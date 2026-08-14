@@ -54,6 +54,8 @@ uv run python orient_videos.py "D:\video\5.746.MP4" --dry-run
 uv run python orient_videos.py "D:\video\5.746.MP4"
 ```
 
+方向校正只修改 MP4/MOV；AVI/MKV 等其他视频会跳过并继续后续 OCR 和分类。
+
 ## OCR 成绩识别 (ocr_timer.py)
 
 从视频最后几秒的画面中识别七段 LED 大显上的还原时间。

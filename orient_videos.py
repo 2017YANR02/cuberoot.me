@@ -37,6 +37,8 @@ DETECTION_MAX_SIDE = 640
 MIN_FACE_FRAMES = 2
 MIN_SCORE_MARGIN = 0.35
 MIN_SCORE_RATIO = 1.2
+MAX_COMPUTE_THREADS = 14
+MAX_WORKERS = 4
 
 # 角度均为播放器显示前应逆时针旋转的角度，与 FFmpeg display_rotation 一致。
 ROTATE_CODES = {
@@ -112,15 +114,17 @@ def chooseRotation(
 
 def detectOrientation(videoPath: Path) -> OrientationResult:
     """快速采样三帧，比较 0/90/180/270 度的人脸检测得分。"""
-    if videoPath.suffix.lower() in SUPPORTED_CONTAINERS:
+    try:
         existingRotation = readDisplayRotation(videoPath)
-        if existingRotation in {90, 180, 270}:
-            return OrientationResult(
-                0,
-                {rotation: 0.0 for rotation in ROTATE_CODES},
-                {rotation: 0 for rotation in ROTATE_CODES},
-                f"已有 {existingRotation}° 方向元数据",
-            )
+    except (OSError, ValueError) as error:
+        return OrientationResult(None, {}, {}, f"无法安全读取方向矩阵: {error}")
+    if existingRotation in {90, 180, 270}:
+        return OrientationResult(
+            0,
+            {rotation: 0.0 for rotation in ROTATE_CODES},
+            {rotation: 0 for rotation in ROTATE_CODES},
+            f"已有 {existingRotation}° 方向元数据",
+        )
 
     frames = extractFrames(videoPath, count=SAMPLE_FRAMES)
     if not frames:
@@ -302,27 +306,40 @@ def main() -> None:
     args = parser.parse_args()
 
     target = Path(args.video_path)
-    if target.is_file() and target.suffix.lower() in VIDEO_EXTENSIONS:
+    skippedContainers = 0
+    if target.is_file() and target.suffix.lower() in SUPPORTED_CONTAINERS:
         videos = [target]
+    elif target.is_file() and target.suffix.lower() in VIDEO_EXTENSIONS:
+        print(f"[保留] {target.name}: 快速无损校正仅支持 MP4/MOV")
+        return
     elif target.is_dir():
-        videos = sorted(
+        allVideos = [
             path
             for path in target.iterdir()
             if path.is_file() and path.suffix.lower() in VIDEO_EXTENSIONS
+        ]
+        videos = sorted(
+            path for path in allVideos if path.suffix.lower() in SUPPORTED_CONTAINERS
         )
+        skippedContainers = len(allVideos) - len(videos)
     else:
         print(f"[失败] 视频或目录不存在/不支持: {target}")
         sys.exit(1)
     if not videos:
-        print(f"[失败] 目录中没有支持的视频: {target}")
+        if skippedContainers:
+            print(f"[保留] 跳过 {skippedContainers} 个非 MP4/MOV 视频")
+            return
+        print(f"[失败] 目录中没有视频: {target}")
         sys.exit(1)
 
-    cv2.setNumThreads(min(14, os.cpu_count() or 4))
+    workers = min(MAX_WORKERS, len(videos), os.cpu_count() or 4)
+    cv2.setNumThreads(max(1, MAX_COMPUTE_THREADS // workers))
     print(f"快速检查 {len(videos)} 个视频的方向...")
+    if skippedContainers:
+        print(f"  [保留] 另有 {skippedContainers} 个非 MP4/MOV 视频，跳过方向校正")
     ensureModels()
 
     results = []
-    workers = min(4, len(videos), os.cpu_count() or 4)
     with ThreadPoolExecutor(max_workers=workers) as pool:
         futures = {pool.submit(detectOrientation, video): video for video in videos}
         for future in tqdm(
