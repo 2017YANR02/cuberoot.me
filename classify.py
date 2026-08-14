@@ -163,6 +163,10 @@ def extractFrames(videoPath: Path, count: int = 3) -> list[np.ndarray]:
     if not cap.isOpened():
         return []
 
+    # 明确启用容器方向元数据，确保快速无损校正后读到的帧已经转正。
+    if hasattr(cv2, "CAP_PROP_ORIENTATION_AUTO"):
+        cap.set(cv2.CAP_PROP_ORIENTATION_AUTO, 1)
+
     totalFrames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
     if totalFrames <= 0:
         cap.release()

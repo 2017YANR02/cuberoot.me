@@ -1,13 +1,14 @@
 <#
 .SYNOPSIS
-    一键处理魔方比赛视频: OCR识别成绩 → 重命名 → 按人脸分类
+    一键处理魔方比赛视频: 方向校正 → OCR识别成绩 → 重命名 → 按人脸分类
 
 .DESCRIPTION
     交互式流程 (推荐): 直接运行脚本, 按提示输入目录、选择步骤、模式
     非交互模式 (老用法兼容): 命令行直接传 switch, 跳过对应提问
 
-    Step 1: 用 ocr_timer.py 提取帧, 识别成绩后重命名 (如 IMG_1234.MP4 → 4.716.MP4)
-    Step 2: 用 classify.py 按人脸识别将视频分到选手文件夹
+    Step 1: 用 orient_videos.py 快速检测方向并无损写入显示矩阵
+    Step 2: 用 ocr_timer.py 提取帧, 识别成绩后重命名 (如 IMG_1234.MP4 → 4.716.MP4)
+    Step 3: 用 classify.py 按人脸识别将视频分到选手文件夹
 
 .PARAMETER VideoDir
     包含视频文件的源目录 (可选, 不提供时交互输入)
@@ -24,6 +25,9 @@
 .PARAMETER SkipClassify
     跳过人脸分类步骤
 
+.PARAMETER SkipOrient
+    跳过视频方向检测和校正
+
 .EXAMPLE
     .\process-videos.ps1                                       # 完全交互模式
     .\process-videos.ps1 "Z:\cube-comp\260307"                 # 给目录, 其余选项交互
@@ -38,7 +42,8 @@ param(
     [switch]$DryRun,
     [switch]$Copy,
     [switch]$SkipOCR,
-    [switch]$SkipClassify
+    [switch]$SkipClassify,
+    [switch]$SkipOrient
 )
 
 $ErrorActionPreference = "Stop"
@@ -200,13 +205,14 @@ if (-not $PSBoundParameters.ContainsKey('DryRun'))
 # ---------- 摘要 ----------
 
 $steps = @()
+if (-not $SkipOrient)   { $steps += "方向校正 (快速无损)" }
 if (-not $SkipOCR)      { $steps += "OCR 重命名" }
 if (-not $SkipClassify) { $steps += "人脸分类 (移动)" }
 
 if ($steps.Count -eq 0)
 {
     Write-Host ""
-    Write-Host "  ⚠ 没有要执行的步骤 (OCR 和 分类 都被跳过), 退出" -ForegroundColor Yellow
+    Write-Host "  ⚠ 没有要执行的步骤 (方向校正、OCR 和分类都被跳过), 退出" -ForegroundColor Yellow
     Wait-Exit 1
 }
 
@@ -221,14 +227,40 @@ Write-Host "  模式    : $(if ($DryRun) { 'Dry Run (仅预览, 不动文件)' }
 
 # ---------- 执行 ----------
 
+$OrientScript = Join-Path $ScriptDir "orient_videos.py"
 $OcrScript = Join-Path $ScriptDir "ocr_timer.py"
 $ClassifyScript = Join-Path $ScriptDir "classify.py"
 
-# Step 1: OCR Rename
+# Step 1: Orientation
+if (-not $SkipOrient)
+{
+    Write-Host ""
+    Write-Host "Step 1/3: Fast Orientation Check" -ForegroundColor Yellow
+    Write-Host "----------------------------------------"
+
+    $orientArgs = @("run", "python", $OrientScript, $VideoDir)
+    if ($DryRun) { $orientArgs += "--dry-run" }
+
+    uv @orientArgs
+
+    if ($LASTEXITCODE -ne 0)
+    {
+        Write-Host "Orientation step failed!" -ForegroundColor Red
+        Wait-Exit 1
+    }
+    Write-Host ""
+}
+else
+{
+    Write-Host ""
+    Write-Host "Step 1/3: Orientation skipped" -ForegroundColor DarkGray
+}
+
+# Step 2: OCR Rename
 if (-not $SkipOCR)
 {
     Write-Host ""
-    Write-Host "Step 1/2: OCR Timer Recognition" -ForegroundColor Yellow
+    Write-Host "Step 2/3: OCR Timer Recognition" -ForegroundColor Yellow
     Write-Host "----------------------------------------"
 
     $ocrArgs = @("run", "python", $OcrScript, $VideoDir, "--rename")
@@ -246,14 +278,14 @@ if (-not $SkipOCR)
 else
 {
     Write-Host ""
-    Write-Host "Step 1/2: OCR skipped" -ForegroundColor DarkGray
+    Write-Host "Step 2/3: OCR skipped" -ForegroundColor DarkGray
 }
 
-# Step 2: Face Classify
+# Step 3: Face Classify
 if (-not $SkipClassify)
 {
     Write-Host ""
-    Write-Host "Step 2/2: Face Classification" -ForegroundColor Yellow
+    Write-Host "Step 3/3: Face Classification" -ForegroundColor Yellow
     Write-Host "----------------------------------------"
 
     $classifyArgs = @("run", "python", $ClassifyScript, $VideoDir)
@@ -272,7 +304,7 @@ if (-not $SkipClassify)
 else
 {
     Write-Host ""
-    Write-Host "Step 2/2: Classify skipped" -ForegroundColor DarkGray
+    Write-Host "Step 3/3: Classify skipped" -ForegroundColor DarkGray
 }
 
 Write-Host "========================================" -ForegroundColor Green

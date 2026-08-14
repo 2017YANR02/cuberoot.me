@@ -102,6 +102,10 @@ def extractLastFrames(
     if not cap.isOpened():
         return []
 
+    # 明确启用容器方向元数据，确保方向校正先于 OCR 生效。
+    if hasattr(cv2, "CAP_PROP_ORIENTATION_AUTO"):
+        cap.set(cv2.CAP_PROP_ORIENTATION_AUTO, 1)
+
     fps = cap.get(cv2.CAP_PROP_FPS)
     totalFrames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
 

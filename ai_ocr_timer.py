@@ -51,6 +51,9 @@ def extractLastFrames(videoPath: Path, seconds: float = 4.0, count: int = 8):
     if not cap.isOpened():
         return []
 
+    if hasattr(cv2, "CAP_PROP_ORIENTATION_AUTO"):
+        cap.set(cv2.CAP_PROP_ORIENTATION_AUTO, 1)
+
     fps = cap.get(cv2.CAP_PROP_FPS)
     total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
     duration = total / fps if fps > 0 else 0
