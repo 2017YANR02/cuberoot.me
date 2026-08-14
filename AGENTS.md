@@ -1,12 +1,13 @@
-# CLAUDE.md
+# AGENTS.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+This file provides guidance to Codex when working with code in this repository.
 
 ## Purpose
 
 魔方比赛视频处理工具 — process Rubik's cube competition videos by:
-1. Reading the seven-segment LED timer display via OCR and renaming the video to its solve time (e.g. `IMG_0001.MP4` → `4.716.MP4`).
-2. Classifying videos into per-competitor folders via face recognition against reference photos in `person/<name>/`.
+1. Detecting sideways footage from sparse face samples and applying lossless display-rotation metadata.
+2. Reading the seven-segment LED timer display via OCR and renaming the video to its solve time (e.g. `IMG_0001.MP4` → `4.716.MP4`).
+3. Classifying videos into per-competitor folders via face recognition against reference photos in `person/<name>/`.
 
 UI text and prompts are in Chinese; keep that convention when editing user-facing strings.
 
@@ -16,11 +17,13 @@ UI text and prompts are in Chinese; keep that convention when editing user-facin
 uv sync                                   # 一次性: 建 .venv 并装齐 pyproject.toml 列出的依赖
 
 .\process-videos.ps1 "Z:\cube-comp\260307" -DryRun   # full pipeline preview
-.\process-videos.ps1 "Z:\cube-comp\260307"           # OCR-rename then face-classify (move)
+.\process-videos.ps1 "Z:\cube-comp\260307"           # orient, OCR-rename, then face-classify (move)
 .\process-videos.ps1 "Z:\cube-comp\260307" -Copy     # classify by copy instead of move
+.\process-videos.ps1 "Z:\cube-comp\260307" -SkipOrient
 .\process-videos.ps1 "Z:\cube-comp\260307" -SkipOCR  # only one stage
 .\process-videos.ps1 "Z:\cube-comp\260307" -SkipClassify
 
+uv run python orient_videos.py "<dir>" --dry-run          # standalone fast orientation pass
 uv run python ocr_timer.py "<dir>" --rename --dry-run     # standalone seven-segment OCR
 uv run python ocr_timer.py "<file.mp4>" --debug           # single-file with per-frame trace
 uv run python classify.py  "<dir>" --threshold 0.35       # standalone face classify

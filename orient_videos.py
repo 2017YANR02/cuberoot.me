@@ -290,6 +290,10 @@ def _scoreText(result: OrientationResult) -> str:
 
 
 def main() -> None:
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
+
     parser = argparse.ArgumentParser(description="快速检测并无损校正视频方向")
     parser.add_argument("video_path", help="单个视频或包含视频文件的目录")
     parser.add_argument(
@@ -307,14 +311,14 @@ def main() -> None:
             if path.is_file() and path.suffix.lower() in VIDEO_EXTENSIONS
         )
     else:
-        print(f"❌ 视频或目录不存在/不支持: {target}")
+        print(f"[失败] 视频或目录不存在/不支持: {target}")
         sys.exit(1)
     if not videos:
-        print(f"❌ 目录中没有支持的视频: {target}")
+        print(f"[失败] 目录中没有支持的视频: {target}")
         sys.exit(1)
 
     cv2.setNumThreads(min(14, os.cpu_count() or 4))
-    print(f"🧭 快速检查 {len(videos)} 个视频的方向...")
+    print(f"快速检查 {len(videos)} 个视频的方向...")
     ensureModels()
 
     results = []
@@ -337,21 +341,21 @@ def main() -> None:
     print()
     for video, result, error in sorted(results, key=lambda item: item[0].name):
         if error is not None:
-            print(f"  ❌ {video.name}: 检测失败: {error}")
+            print(f"  [失败] {video.name}: 检测失败: {error}")
             failed += 1
             continue
         assert result is not None
         scores = _scoreText(result)
         if result.rotation == 0:
             detail = result.reason if not any(result.scores.values()) else scores
-            print(f"  ✓ {video.name}: 方向正常 ({detail})")
+            print(f"  [正常] {video.name}: 方向正常 ({detail})")
             normal += 1
         elif result.rotation is None:
-            print(f"  ⚠ {video.name}: 无法可靠判断，保持原样: {result.reason} ({scores})")
+            print(f"  [保留] {video.name}: 无法可靠判断，保持原样: {result.reason} ({scores})")
             uncertain += 1
         elif args.dry_run:
             print(
-                f"  ↺ {video.name}: 将逆时针旋转 {result.rotation}° "
+                f"  [旋转] {video.name}: 将逆时针旋转 {result.rotation} 度 "
                 f"({result.reason}; {scores})"
             )
             changed += 1
@@ -359,12 +363,12 @@ def main() -> None:
             try:
                 applyDisplayRotation(video, result.rotation)
                 print(
-                    f"  ↺ {video.name}: 已无损校正 {result.rotation}° "
+                    f"  [旋转] {video.name}: 已无损校正 {result.rotation} 度 "
                     f"({result.reason}; {scores})"
                 )
                 changed += 1
             except Exception as applyError:
-                print(f"  ❌ {video.name}: 校正失败: {applyError}")
+                print(f"  [失败] {video.name}: 校正失败: {applyError}")
                 failed += 1
 
     print(
