@@ -118,6 +118,8 @@ def detectOrientation(videoPath: Path) -> OrientationResult:
         existingRotation = readDisplayRotation(videoPath)
     except (OSError, ValueError) as error:
         return OrientationResult(None, {}, {}, f"无法安全读取方向矩阵: {error}")
+    if existingRotation is None:
+        return OrientationResult(None, {}, {}, "不支持的显示矩阵，保持原样")
     if existingRotation in {90, 180, 270}:
         return OrientationResult(
             0,
@@ -226,13 +228,13 @@ def _findVideoMatrixOffset(file) -> int:
 
 
 def readDisplayRotation(videoPath: Path) -> int | None:
-    """读取本工具支持的标准正交显示矩阵。"""
+    """读取正交旋转；平移只影响画面位置，不影响方向。"""
     with videoPath.open("rb") as file:
         offset = _findVideoMatrixOffset(file)
         file.seek(offset)
         matrix = struct.unpack(">9i", file.read(36))
     for rotation, expected in DISPLAY_MATRICES.items():
-        if matrix == expected:
+        if matrix[:6] == expected[:6] and matrix[8] == expected[8]:
             return rotation
     return None
 
@@ -269,7 +271,14 @@ def applyDisplayRotation(videoPath: Path, rotation: int) -> None:
         with tempPath.open("r+b") as file:
             matrixOffset = _findVideoMatrixOffset(file)
             file.seek(matrixOffset)
-            file.write(struct.pack(">9i", *DISPLAY_MATRICES[rotation]))
+            original = struct.unpack(">9i", file.read(36))
+            matrix = list(DISPLAY_MATRICES[rotation])
+            # 随画面旋转已有平移，保留原片的位置变换。
+            x, y = original[6:8]
+            matrix[6] = (x * matrix[0] + y * matrix[3]) // 65536
+            matrix[7] = (x * matrix[1] + y * matrix[4]) // 65536
+            file.seek(matrixOffset)
+            file.write(struct.pack(">9i", *matrix))
             file.flush()
             os.fsync(file.fileno())
 

@@ -196,7 +196,13 @@ if (-not $PSBoundParameters.ContainsKey('SkipOCR') -and -not $PSBoundParameters.
     }
 }
 
-# 3. DryRun
+# 3. 方向校正 (显式传入 SkipOrient 时不再询问)
+if (-not $PSBoundParameters.ContainsKey('SkipOrient'))
+{
+    $SkipOrient = -not (Read-YesNo -Prompt "是否需要方向校正 (快速无损)?" -Default $true)
+}
+
+# 4. DryRun
 if (-not $PSBoundParameters.ContainsKey('DryRun'))
 {
     $DryRun = Read-YesNo -Prompt "`n是否仅预览不实际操作 (DryRun)?" -Default $false

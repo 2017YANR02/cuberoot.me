@@ -25,3 +25,4 @@ jpg/
 .playwright-mcp/
 *.2do
 .tmp_*.txt
+.tmp/
