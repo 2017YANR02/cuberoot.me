@@ -259,8 +259,13 @@ async function launchPairedPhone(selected) {
   await startPairedProxy(tunnel);
   await startPairedProxy(tunnel, '3000');
   const environment = JSON.stringify({ CUBEROOT_IOS_LIVE_URL: `http://[${tunnel.host}]:${port}` });
-  console.log(device('device', 'process', 'launch', '--device', udid, '--terminate-existing', '--timeout', '20',
-    '--environment-variables', environment, bundleId));
+  const { result } = JSON.parse(device('device', 'process', 'launch', '--device', udid, '--terminate-existing',
+    '--timeout', '20', '--quiet', '--json-output', '-', '--environment-variables', environment, bundleId));
+  // Keep a CoreDevice session for this app's lifetime. Otherwise the idle
+  // pairing tunnel can disappear while WebKit still uses its forwarded ports.
+  await startDetached('xcrun', ['devicectl', 'device', 'process', 'awaitTermination',
+    '--device', udid, '--pid', String(result.process.processIdentifier), '--quiet'], join(cache, 'duo-device.log'));
+  console.log('CubeRoot Dev 已在 iPhone 上打开。');
 }
 
 async function launchSimulator(selected) {
