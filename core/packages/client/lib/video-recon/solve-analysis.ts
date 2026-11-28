@@ -1,9 +1,9 @@
-import { mergeAdjacentMoves, toMoveStringStrict } from '@cuberoot/shared/alg-notation';
+import { invertMoveString, mergeAdjacentMoves, toMoveStringStrict } from '@cuberoot/shared/alg-notation';
 import { findCrossLineIndex, hasNormalizableCrossMove, normalizeLines, outerTurnSequence } from '@cuberoot/shared/recon-ground-truth';
 import { getCube3 } from '@cuberoot/shared/recon/cube3';
 import { SLICE_PAIRS } from '@cuberoot/shared/recon-slice';
-import { CUBE_ORIENTATIONS, orientedFaceColors } from '@cuberoot/shared/timer';
-import type { CoreTrack } from '@cuberoot/shared/timer/reconstruct/core-track';
+import { CUBE_ORIENTATIONS, equivalentClean333Scramble, orientedFaceColors } from '@cuberoot/shared/timer';
+import { conjugateCoreTrack, type CoreTrack } from '@cuberoot/shared/timer/reconstruct/core-track';
 import { compactCubeRotations, conjugateSequence, facePermFor, type CubeFace } from '@cuberoot/shared/timer/reconstruct/gyro-orient';
 import { detectSolveMethod } from '@cuberoot/shared/timer/reconstruct/method-walk';
 import { buildReconText, formattedReconMoves, formatReconLine, prepareReconstruction, type ReconTextLine, type ReconTextResult } from '@cuberoot/shared/timer/reconstruct/recon-text';
@@ -132,17 +132,17 @@ export type VideoSolveObservation = ReturnType<typeof observeVideoSolve>;
 
 type VideoReconText = ReconTextResult & { openingRotation: string; inspectionEndMs?: number };
 
-/** A compact scramble can solve the written turns while rotating all of the
- * opening stickers. Require the recognized state in the standard frame. */
-export async function matchVideoOpeningScramble(recognized: string, compact: string) {
-  if (!compact) return recognized;
+/** Separate the camera's opening orientation from the scramble used by the stage analyzer. */
+export function videoOpeningFrame(recognized: string) {
+  const { moves, rotation } = outerTurnSequence(recognized.trim().split(/\s+/));
+  return { scramble: moves.join(' '), rotation: rotation.join(' ') };
+}
+
+/** A shorter setup is usable only if every opening sticker stays in place. */
+export async function compactVideoScramble(scramble: string) {
+  const compact = await equivalentClean333Scramble(scramble);
   const solved = (await getCube3()).defaultPattern();
-  const opening = solved.applyAlg(recognized);
-  for (const rotation of CUBE_GRIP_ROTATIONS) {
-    const candidate = rotation ? `${rotation} ${compact}` : compact;
-    if (solved.applyAlg(candidate).isIdentical(opening)) return candidate;
-  }
-  return recognized;
+  return compact.length < scramble.length && solved.applyAlg(compact).isIdentical(solved.applyAlg(scramble)) ? compact : scramble;
 }
 
 /** Keep the renderer's text offsets paired with recorded frames. A compact
@@ -367,7 +367,7 @@ export function singleLayerCross(result: VideoReconText) {
 
 /** Move the wide notation within one cross stage, retaining the recorded
  * turn order and the full state, including orientation, at the stage cut. */
-function crossWideNotation(result: VideoReconText, observation: VideoSolveObservation, puzzle: KPuzzle) {
+function crossWideNotation(result: VideoReconText, observation: Pick<VideoSolveObservation, 'frameMs' | 'core' | 'opening' | 'uncertain'>, puzzle: KPuzzle) {
   const lineIndex = result.lines.findIndex(line => findCrossLineIndex(formatReconLine(line)) >= 0);
   const line = result.lines[lineIndex];
   const ranges = line?.moveRanges;
@@ -429,17 +429,33 @@ function crossWideNotation(result: VideoReconText, observation: VideoSolveObserv
   return { variants, preferred, lineIndex };
 }
 
-export async function analyzeVideoSolve(observation: VideoSolveObservation, grip: string | undefined, language: 'zh' | 'en') {
-  const { scramble, moves, timeMs, frameMs, core } = observation;
+export async function analyzeVideoSolve(observation: VideoSolveObservation, selectedGrip: string | undefined, language: 'zh' | 'en', inferredScramble = false) {
   const puzzle = await getCube3();
+  const opening = inferredScramble ? videoOpeningFrame(observation.scramble) : { scramble: observation.scramble, rotation: '' };
+  const { scramble, rotation } = opening;
+  const inverse = invertMoveString(rotation);
+  const perm = facePermFor(inverse);
+  const moves = rotation ? observation.moves.map(move => {
+    const m = conjugateVideoMove(move.m, perm);
+    if (!m) throw new Error(`Cannot reorient observed move: ${move.m}`);
+    return { ...move, m };
+  }) : observation.moves;
+  const core = rotation ? conjugateCoreTrack(observation.core, perm) : observation.core;
+  const { timeMs, frameMs } = observation;
+  const inOpeningFrame = (grip: string | undefined) => grip === undefined || !rotation
+    ? grip : compactCubeRotations(`${rotation} ${grip}`);
+  const grip = inOpeningFrame(selectedGrip);
   let raw = puzzle.defaultPattern().applyAlg(scramble);
+  if (inferredScramble && !raw.applyAlg(rotation).isIdentical(puzzle.defaultPattern().applyAlg(observation.scramble))) {
+    throw new Error('Normalized video scramble does not reproduce the opening');
+  }
   const checkpoints = moves.map(({ m }) => (raw = raw.applyMove(m)));
   const solved = raw.experimentalIsSolved({ ignorePuzzleOrientation: true, ignoreCenterOrientation: true });
   const method = detectSolveMethod(scramble, moves, timeMs, undefined, { allowPartial: !solved });
   const prepare = (rotation: string | undefined) => prepareReconstruction(
-    observation, method, language, undefined, { grip: rotation, core },
+    { scramble, moves, timeMs }, method, language, undefined, { grip: rotation, core },
   ).text;
-  const text = prepare(grip ?? observation.estimatedGrip?.rotation);
+  const text = prepare(grip ?? inOpeningFrame(observation.estimatedGrip?.rotation));
   if (!text || !checkpoints.length) return undefined;
 
   // Match whole cubie states modulo orientation at every published cut, not
@@ -497,10 +513,12 @@ export async function analyzeVideoSolve(observation: VideoSolveObservation, grip
     }
   }
   if (best) {
-    const crossNotation = solved ? crossWideNotation(best, observation, puzzle) : undefined;
-    return { result: crossNotation?.variants[crossNotation.preferred] ?? best, method, solved, fallback: false, crossNotation };
+    const crossNotation = solved ? crossWideNotation(best, { ...observation, core }, puzzle) : undefined;
+    return { result: crossNotation?.variants[crossNotation.preferred] ?? best, method, solved, fallback: false, crossNotation,
+      cameraOpeningRotation: compactCubeRotations(`${inverse} ${best.openingRotation}`) };
   }
   const fixed = await report({ ...text, core: { ...core, events: [] } });
-  if (agrees(fixed)) return { result: fixed, method, solved, fallback: true };
+  if (agrees(fixed)) return { result: fixed, method, solved, fallback: true,
+    cameraOpeningRotation: compactCubeRotations(`${inverse} ${fixed.openingRotation}`) };
   throw new Error('Reconstruction notation does not reproduce the recognized states');
 }

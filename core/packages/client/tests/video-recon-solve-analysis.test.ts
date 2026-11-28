@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { invertMoveString, toMoveStringStrict } from '@cuberoot/shared/alg-notation';
 import { getCube3 } from '@cuberoot/shared/recon/cube3';
 import { checkReconCompletion } from '@cuberoot/shared/recon-completion';
+import { conjugateCoreTrack } from '@cuberoot/shared/timer/reconstruct/core-track';
 import { conjugateSequence, facePermFor } from '@cuberoot/shared/timer/reconstruct/gyro-orient';
 import { decodeUrlAlg } from '@/lib/cubedb-url';
 import { buildReconSubmitQuery } from '@/lib/sim-recon-link';
@@ -10,7 +11,7 @@ import { buildColorTimeline } from '@/lib/video-recon/engine/cube-colors';
 import { CAMERA_ORIENTATION, CUBE_GRIP_ROTATIONS, initialGripMoves, openingGripView, relativeCubeGrip } from '@/lib/video-recon/engine/cube-orientation';
 import type { MoveStep } from '@/lib/video-recon/engine/move-search-types';
 import type { MeasuredCubeFrame } from '@/lib/video-recon/engine/projected-cube';
-import { singleLayerCross, analyzeVideoSolve, matchVideoOpeningScramble, observeVideoSolve, playerGrip, videoGripOptions, videoNotationTimeline } from '@/lib/video-recon/solve-analysis';
+import { singleLayerCross, analyzeVideoSolve, compactVideoScramble, videoOpeningFrame, observeVideoSolve, playerGrip, videoGripOptions, videoNotationTimeline } from '@/lib/video-recon/solve-analysis';
 
 const fps = 30;
 const identity: Quaternion = [0, 0, 0, 1];
@@ -37,6 +38,9 @@ describe('video solve reconstruction', () => {
     const steps = raw.split(' ').map((move, i) => commit(3 + 3 * i, move));
     const observation = observeVideoSolve(scramble, steps, [], fps, 0, 4.7);
 
+    const yaw = conjugateSequence('y', facePermFor("x'"))!;
+    observation.core.events.push({ token: yaw, tMs: beforeYaw.split(' ').length * 100 + 50,
+      angleRad: Math.PI / 2, regripOnly: true });
     const analysis = (await analyzeVideoSolve(observation, 'x', 'en'))!;
     expect(analysis).toMatchObject({ solved: true, fallback: false, crossNotation: { preferred: 1, lineIndex: 0 } });
     const { result, crossNotation } = analysis;
@@ -46,6 +50,24 @@ describe('video solve reconstruction', () => {
     expect(single.lines[0].moves.every(move => /^[URFDLB](?:2'?|')?$/.test(move))).toBe(true);
     expect(single.lines[0].moveRanges?.map(range => range.ts)).toEqual(original.lines[0].moveRanges?.map(range => range.ts));
     expect(await checkReconCompletion({ event: '3x3', scramble, solution: single.text })).toEqual({ status: 'solved' });
+    // Same video with its opening inferred in the camera's coordinate system.
+    const recognized = "x' y U' L B R2 B D2 F' L2 F' L2 B R2 U2 L' D B2 U' L' F U";
+    const cameraTurns = conjugateSequence(raw, facePermFor("x' y"))!;
+    const cameraSteps = cameraTurns.split(' ').map((move, i) => commit(3 + 3 * i, move));
+    const camera = observeVideoSolve(recognized, cameraSteps, [], fps, 0, 4.7);
+    camera.core = conjugateCoreTrack(observation.core, facePermFor("x' y"));
+    const inferred = (await analyzeVideoSolve(camera, 'x2 y', 'en', true))!;
+    expect(inferred.result.text).toEqual(result.text);
+    expect(inferred.result.lines).toEqual(result.lines);
+    expect(inferred.result.scramble).toMatch(/^(?:[URFDLB]2?'?\s*)+$/);
+    expect(facePermFor(inferred.cameraOpeningRotation)).toEqual(facePermFor('x2 y'));
+    const automatic = (record: typeof observation, rotation: string, inferred: boolean) =>
+      analyzeVideoSolve({ ...record, estimatedGrip: videoGripOptions(record.centers)
+        .find(option => option.grip.rotation === rotation)!.grip }, undefined, 'en', inferred);
+    const knownAuto = await automatic(observation, 'x', false);
+    const inferredAuto = await automatic(camera, 'x2 y', true);
+    expect(inferredAuto!.result.text).toBe(knownAuto!.result.text);
+    expect(result.lines.map(line => line.label)).toEqual(['Y xcross (RG)', 'BO', 'OG', 'BR/ZBLS', 'ZBLL-U30']);
     expect(result).toBe(alternate);
     expect(original.lines[0].moves.join(' ')).toBe(cross);
     expect(result.text).toContain("R U' r' R' D R' F R U L' D // Y xcross (RG)");
@@ -221,14 +243,13 @@ describe('video solve reconstruction', () => {
     expect(await checkReconCompletion({ event: '3x3', scramble: compact, solution })).toEqual({ status: 'solved' });
     expect(buildColorTimeline(compact, []).initial).not.toEqual(colors);
 
-    const scramble = await matchVideoOpeningScramble(recognized, compact);
-    expect(scramble.endsWith(compact)).toBe(true);
-    expect(buildColorTimeline(scramble, []).initial).toEqual(colors);
-    expect(await checkReconCompletion({ event: '3x3', scramble, solution })).toEqual({ status: 'solved' });
-  });
-
-  it('retains the recognized scramble when rotations cannot match the compact candidate', async () => {
-    expect(await matchVideoOpeningScramble("x' R U", 'R F')).toBe("x' R U");
+    const opening = videoOpeningFrame(recognized);
+    const normalized = await compactVideoScramble(opening.scramble);
+    expect(normalized.length).toBeLessThan(opening.scramble.length);
+    expect(normalized).toMatch(/^(?:[URFDLB]2?'?\s*)+$/);
+    expect(buildColorTimeline(`${normalized} ${opening.rotation}`, []).initial).toEqual(colors);
+    expect(await checkReconCompletion({ event: '3x3', scramble: normalized, solution: `${opening.rotation} ${solution}` }))
+      .toEqual({ status: 'solved' });
   });
 
   it('uses the camera millisecond clock while keeping the actual frame interval for analysis', () => {

@@ -10,7 +10,6 @@ import { useT } from '@/hooks/useT';
 import { useLang } from '@/i18n/tr';
 import { buildCaptionHeader } from '@/lib/recon-stats';
 import { encodeUrlAlg } from '@/lib/cubedb-url';
-import { deriveScrambleFromSolution } from '@/lib/scramble-from-solution';
 import { buildReconSubmitQuery } from '@/lib/sim-recon-link';
 import { checkReconCompletion } from '@cuberoot/shared/recon-completion';
 import { orientedFaceColors } from '@cuberoot/shared/timer';
@@ -21,7 +20,7 @@ import type { MoveStep } from '@/lib/video-recon/engine/move-search-types';
 import type { MeasuredCubeFrame } from '@/lib/video-recon/engine/projected-cube';
 import { timecode } from '@/lib/video-recon/engine/solve-range';
 import {
-  singleLayerCross, analyzeVideoSolve, matchVideoOpeningScramble, observeVideoSolve, playerGrip, videoGripOptions, videoNotationRanges, videoNotationTimeline, type VideoSolveObservation,
+  singleLayerCross, analyzeVideoSolve, compactVideoScramble, observeVideoSolve, playerGrip, videoGripOptions, videoNotationRanges, videoNotationTimeline, type VideoSolveObservation,
 } from '@/lib/video-recon/solve-analysis';
 
 import { measuredGestureTimes } from '@/lib/video-recon/gesture-times';
@@ -81,21 +80,20 @@ export function VideoSolveAnalysis({ scramble, steps, measured, fps, clockFps, s
 
   useEffect(() => {
     let active = true;
-    void analyzeVideoSolve(observation, selection, language).then(async value => {
+    void analyzeVideoSolve(observation, selection, language, inferredScramble).then(async value => {
       let draft: VerifiedVideoDraft | undefined;
       let verifiedInferredScramble: string | undefined;
       const solution = value?.result.text;
       // analyzeVideoSolve replays raw turns and checks every published stage against them.
       // Verify that exact stage notation against the original state before deriving any replacement scramble.
-      const original = inferredScramble ? observation.scramble : draftScramble;
+      const original = inferredScramble ? value?.result.scramble : draftScramble;
       if (active && value?.solved && solution?.trim() && original) {
         const completion = await checkReconCompletion({ event: '3x3', scramble: original, solution });
         if (completion.status === 'solved' && active) {
           if (inferredScramble) {
             verifiedInferredScramble = original;
             try {
-              const candidate = await deriveScrambleFromSolution(solution);
-              if (active) verifiedInferredScramble = await matchVideoOpeningScramble(original, candidate);
+              verifiedInferredScramble = await compactVideoScramble(original);
             } catch { /* The recognized opening already passed verification. */ }
             if (draftScramble === '') draft = { solution, inferredScramble: verifiedInferredScramble };
           } else if (draftScramble) {
@@ -171,7 +169,7 @@ export function VideoSolveAnalysis({ scramble, steps, measured, fps, clockFps, s
     onDraftReady?.(verifiedDraft);
   }, [verifiedDraft, onDraftReady]);
 
-  const openingRotation = selection ?? result?.openingRotation;
+  const openingRotation = selection ?? value?.cameraOpeningRotation;
   const openingPose = observation.opening?.pose.rotation;
   useEffect(() => {
     if (openingPose && openingRotation !== undefined) onOpeningView(openingGripView(openingPose, openingRotation));
