@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -29,6 +29,24 @@ function asc(args: string[], capture = false) {
 }
 function sha256(path: string) {
   return createHash('sha256').update(readFileSync(path)).digest('hex');
+}
+
+// Check the exact exported payload, including bundled web assets and frameworks.
+function validateIpaFonts(ipa: string) {
+  const scratch = join(core, '../.tmp/scratch');
+  mkdirSync(scratch, { recursive: true });
+  const extracted = mkdtempSync(join(scratch, 'ios-release-fonts-'));
+  try {
+    run('/usr/bin/ditto', ['-x', '-k', ipa, extracted]);
+    const appBundle = join(extracted, 'Payload/App.app');
+    if (!existsSync(join(appBundle, 'Info.plist'))) throw new Error('Missing Payload/App.app in exported IPA.');
+    run('/System/Library/Frameworks/ApplicationServices.framework/Frameworks/ATS.framework/Support/FontValidator', [
+      '-platform', 'iOS', '-level', 'minimum', '-appleFonts', '-reportType', 'detailed',
+      '-quiet', '-relativePath', '-onlyFailures', appBundle,
+    ]);
+  } finally {
+    rmSync(extracted, { recursive: true, force: true });
+  }
 }
 
 try {
@@ -86,7 +104,8 @@ try {
     if (identity.bundleId !== app || identity.version !== version || identity.buildNumber !== build) {
       throw new Error('Exported IPA bundle ID, version or build number does not match the release. Nothing uploaded.');
     }
-    writeFileSync(join(dir, 'release.json'), JSON.stringify({ ...receipt, ipaSha256: sha256(ipa) }, null, 2), { mode: 0o600 });
+    validateIpaFonts(ipa);
+    writeFileSync(join(dir, 'release.json'), JSON.stringify({ ...receipt, ipaSha256: sha256(ipa), appleFontsValidated: true }, null, 2), { mode: 0o600 });
     console.log(`Archive and IPA saved to ${dir}. Nothing uploaded.`);
   } else {
     if (!values.dir) throw new Error('upload requires --dir from a completed archive.');
@@ -94,6 +113,8 @@ try {
     const ipa = join(dir, 'App.ipa');
     const receipt = JSON.parse(readFileSync(join(dir, 'release.json'), 'utf8'));
     if (receipt.app !== app || receipt.ipaSha256 !== sha256(ipa)) throw new Error('Release identity or IPA checksum mismatch.');
+    // Older release receipts predate the archive-time font check.
+    if (receipt.appleFontsValidated !== true) validateIpaFonts(ipa);
     const upload = asc(['builds', 'upload', '--app', app, '--ipa', ipa, '--wait', '--output', 'json'], true);
     writeFileSync(join(dir, 'upload.json'), upload + '\n', { mode: 0o600 });
     console.log(upload);
