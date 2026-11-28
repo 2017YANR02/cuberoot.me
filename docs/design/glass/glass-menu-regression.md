@@ -1,4 +1,4 @@
-# 毛玻璃菜单回归检查
+# 菜单背景模糊回归检查
 
 菜单自身的 `backdrop-filter: blur(...)` 不代表它能模糊后面的页面。父工具栏的 `backdrop-filter` 会建立 backdrop root，菜单伸到工具栏以外时，背景采样会被截断。父级 `filter`、透明度、mask 等也可能产生同类边界。另一个常见问题是后方图表建立 stacking context，反而盖住菜单。
 

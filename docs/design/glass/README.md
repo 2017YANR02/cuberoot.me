@@ -8,9 +8,9 @@
 
 ## 文档与登记
 
-- [毛玻璃菜单回归检查](glass-menu-regression.md)
+- [菜单背景模糊回归检查](glass-menu-regression.md)
 - [全站背景与玻璃：实施独立审核](site-glass-implementation-review.md)
 - [全站玻璃 页面 CSS 适配审核](site-glass-page-review.md)
-- [全站背景与液态玻璃实施方案](site-glass-rollout.md)
+- [全站背景与 Liquid Glass 实施方案](site-glass-rollout.md)
 - [全站背景与玻璃 路由审核附录](site-glass-route-audit.md)
 - [全站玻璃共享表面实施与审核记录](site-glass-shared-review.md)

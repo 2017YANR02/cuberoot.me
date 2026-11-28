@@ -1,9 +1,8 @@
 'use client';
 
 /**
- * 通用 iOS UISegmentedControl 风胶囊:容器 frosted glass,active chip 后面
- * 一块共享玻璃材质的 thumb 跟着滑。手指按下后横滑过 chip 边界
- * 即切换 (不用抬手)。Safari / iOS 退一档 CSS frosted thumb。
+ * iOS 风格的分段选择器。轨道模拟标准材质的背景模糊，活动滑块模拟 Liquid Glass。
+ * 按下后滑过分段边界即可切换。Safari / iOS 的滑块使用 CSS 模糊回退。
  */
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import './LiquidGlassChips.css';

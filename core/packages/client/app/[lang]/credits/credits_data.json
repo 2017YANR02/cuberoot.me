@@ -9,8 +9,8 @@
   {
     "name": "Liquid Glass Studio / Charles Yin",
     "url": "https://github.com/iyinchao/liquid-glass-studio",
-    "zh": "网页液态玻璃通过 App Foundation 移植 Liquid Glass Studio 的边缘折射、色散和反光计算。上游采用 MIT 许可。",
-    "en": "Web liquid glass uses App Foundation’s port of Liquid Glass Studio’s edge refraction, dispersion, and highlight calculations. The upstream project is MIT-licensed.",
+    "zh": "网页版 Liquid Glass 效果通过 App Foundation 移植 Liquid Glass Studio 的边缘折射、色散和反光计算。上游采用 MIT 许可。",
+    "en": "The Liquid Glass effect on the web uses App Foundation’s port of Liquid Glass Studio’s edge refraction, dispersion, and highlight calculations. The upstream project is MIT-licensed.",
     "section": "platform"
   },
   {

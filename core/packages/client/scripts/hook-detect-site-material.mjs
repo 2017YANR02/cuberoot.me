@@ -150,7 +150,7 @@ if (process.argv[1] && resolve(process.argv[1]).toLowerCase() === fileURLToPath(
         permissionDecisionReason: violations.some(hit => hit.reason === 'unframed-surface')
           ? '已确认的布局外层或分类标题不应重新加底框/装饰线，伪元素也一样。请保留控件、卡片和弹窗自身的材质；透明容器清单见 scripts/site-surface-policy.mts。独立语义须在声明同一行注明 allow-site-material 及具体理由；CI 使用同一扫描器。'
           : violations.some(hit => hit.reason === 'tooltip-reimplementation')
-          ? '不要用 content: attr(data-tooltip/data-tip/title) 重造悬停气泡。请复用 components/Tooltip，组件统一处理毛玻璃、Portal、焦点和视口钳制。独立语义须在声明同一行注明 /* allow-site-material: 具体理由 */；CI 使用同一扫描器。'
+          ? '不要用 content: attr(data-tooltip/data-tip/title) 重造悬停气泡。请复用 components/Tooltip，组件统一处理背景模糊、Portal、焦点和视口钳制。独立语义须在声明同一行注明 /* allow-site-material: 具体理由 */；CI 使用同一扫描器。'
           : '复用 glass-material.css 的材质 token；承载菜单的工具栏不能直接设置 backdrop-filter，否则菜单无法模糊栏外内容。把工具栏材质画在不承载菜单的 ::before 上，并核对菜单层级。独立语义须在声明同一行注明 /* allow-site-material: 具体理由 */；CI 使用同一扫描器。',
       },
     }));
