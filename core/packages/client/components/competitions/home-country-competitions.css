@@ -10,6 +10,15 @@
     .home-country-competitions .home-competition-views { flex-basis: 100%; }
 }
 
+.home-country-competitions .competition-list-layout {
+    --cl-name-min: 0px;
+}
+.home-country-competitions .comp-list-name-cell {
+    align-items: center;
+}
+.home-country-competitions .cl-name-heading {
+    width: max-content;
+}
 .home-country-competitions-scroll {
     position: relative;
     overflow: auto;

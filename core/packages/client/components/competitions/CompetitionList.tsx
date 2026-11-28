@@ -426,36 +426,21 @@ function regFullTitle(
 const LIST_ROW_H = 44;
 const LIST_BUFFER = 8; // 视口外多渲染几行做缓冲，避免快速滚动时露白
 
-// 列表 name / city / country 各列宽度 cap (px)：上限防极端长名撑爆行；下限保证短名筛选时不至于挤成一团
-const LIST_NAME_MIN_PX = 10 * 16;
-const LIST_NAME_MAX_PX = 34 * 16;
 const LIST_CITY_MIN_PX = 5 * 16;
 const LIST_CITY_MAX_PX = 16 * 16;
 const LIST_COUNTRY_MIN_PX = 3.5 * 16;
 const LIST_COUNTRY_MAX_PX = 12 * 16;
 const LIST_CELL_PAD_PX = 8; // 测得最长后再加一点缓冲，防 ellipsis 误切
 
-/** 用 canvas.measureText 分别测当前可视行 country / name / city 最长那行的实际像素宽,
- *  让三列各自贴最长一行、短名筛选场景下空白几乎消失,且各列起点对齐成独立列。
- *  不再压到视口宽:列各取自然宽(带上下限),整张表超出视口时由 .comp-list 横向滚动
- *  (桌面也滚),保证比赛名 / 国家名永远完整,长名走弹窗的旧妥协移除。O(n)，~30 行可视 ≈ 1ms。 */
-function measureNameCityCols(comps: Competition[], isZh: boolean): { namePx: number; cityPx: number; countryPx: number } {
-  const fallback = { namePx: 18 * 16, cityPx: 11 * 16, countryPx: 6 * 16 };
-  if (typeof document === 'undefined' || comps.length === 0) return fallback;
-  const canvas = document.createElement('canvas');
-  const ctx = canvas.getContext('2d');
+/** Country and city use the same font and have their own size limits. */
+function measureLocationCols(comps: Competition[], isZh: boolean): { cityPx: number; countryPx: number } {
+  const fallback = { cityPx: 11 * 16, countryPx: 6 * 16 };
+  if (comps.length === 0) return fallback;
+  const ctx = document.createElement('canvas').getContext('2d');
   if (!ctx) return fallback;
   const rootFontPx = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
   const bodyFont = getComputedStyle(document.body).fontFamily || 'sans-serif';
-  const nameFontPx = 0.85 * rootFontPx;
-  const cityFontPx = 0.78 * rootFontPx;
-  ctx.font = `500 ${nameFontPx}px ${bodyFont}`;
-  let maxName = 0;
-  for (let i = 0; i < comps.length; i++) {
-    const w = ctx.measureText(localizeName(comps[i], isZh, comps[i].start_date)).width;
-    if (w > maxName) maxName = w;
-  }
-  ctx.font = `400 ${cityFontPx}px ${bodyFont}`;
+  ctx.font = `400 ${0.78 * rootFontPx}px ${bodyFont}`;
   let maxCity = 0;
   let maxCountry = 0;
   for (let i = 0; i < comps.length; i++) {
@@ -464,18 +449,19 @@ function measureNameCityCols(comps: Competition[], isZh: boolean): { namePx: num
     const cw = ctx.measureText(countryName(comps[i].country, isZh)).width;
     if (cw > maxCountry) maxCountry = cw;
   }
-  const nameW = Math.max(LIST_NAME_MIN_PX, Math.min(LIST_NAME_MAX_PX, maxName + LIST_CELL_PAD_PX));
   const cityW = Math.max(LIST_CITY_MIN_PX, Math.min(LIST_CITY_MAX_PX, maxCity + LIST_CELL_PAD_PX));
   const countryW = Math.max(LIST_COUNTRY_MIN_PX, Math.min(LIST_COUNTRY_MAX_PX, maxCountry + LIST_CELL_PAD_PX));
-  return { namePx: nameW, cityPx: cityW, countryPx: countryW };
+  return { cityPx: cityW, countryPx: countryW };
 }
 
 interface RowItem { comp: Competition; key: string }
 
-export function CompetitionList({ comps, isZh, onSelect, onYearChange, outerRef, cancelledCutoffIso, pageRef, compMetric, listSort, eventMetric, eventColumns = EVENT_ORDER, pastMeta, followedIds, debutEventsByComp, hideCountry, hideCity, ratioAsPie, registrationCountNotes, viewportRef, todayForComp }: {
+export function CompetitionList({ comps, isZh, onSelect, onYearChange, outerRef, cancelledCutoffIso, pageRef, compMetric, listSort, eventMetric, eventColumns = EVENT_ORDER, pastMeta, followedIds, debutEventsByComp, hideDateYear, followMarkBeforeFlag, hideCountry, hideCity, ratioAsPie, registrationCountNotes, viewportRef, todayForComp }: {
   comps: Competition[];
   isZh: boolean;
   onSelect?: (c: Competition) => void;
+  hideDateYear?: boolean;
+  followMarkBeforeFlag?: boolean;
   hideCountry?: boolean;
   hideCity?: boolean;
   ratioAsPie?: boolean;
@@ -673,8 +659,15 @@ export function CompetitionList({ comps, isZh, onSelect, onYearChange, outerRef,
     if (!el) return;
     const apply = () => {
       const visibleComps = items.slice(range.start, range.end).map((it) => it.comp);
-      const { namePx, cityPx, countryPx } = measureNameCityCols(visibleComps, isZh);
-      el.style.setProperty('--cl-name-width', `${namePx}px`);
+      const { cityPx, countryPx } = measureLocationCols(visibleComps, isZh);
+      let nameWidth = el.querySelector('.cl-name-heading')?.getBoundingClientRect().width ?? 0;
+      for (const name of el.querySelectorAll<HTMLElement>('.comp-list-name')) {
+        // scrollWidth includes clipped text. The leading offset includes any icon and gap before the name.
+        const cell = name.parentElement!;
+        const leading = name.getBoundingClientRect().left - cell.getBoundingClientRect().left;
+        nameWidth = Math.max(nameWidth, leading + name.scrollWidth);
+      }
+      el.style.setProperty('--cl-name-width', `clamp(var(--cl-name-min, 10rem), ${Math.ceil(nameWidth) + 1}px, 34rem)`);
       el.style.setProperty('--cl-city-width', `${cityPx}px`);
       el.style.setProperty('--cl-country-width', `${countryPx}px`);
       // 读表头 grid 的实际渲染宽（width:max-content，含新列宽）→ 列表最小宽，桌面/移动端统一横向滚
@@ -692,7 +685,7 @@ export function CompetitionList({ comps, isZh, onSelect, onYearChange, outerRef,
       cancelAnimationFrame(raf);
       window.removeEventListener('resize', onResize);
     };
-  }, [range.start, range.end, items, isZh, compMetric, eventMetric, eventColumns, pageRef]);
+  }, [range.start, range.end, items, isZh, compMetric, eventMetric, eventColumns, pageRef, followedIds]);
 
   // 可见 CN 行 → 懒拉 cubing.com 退赛/重开(补进报名 hover)。命中 cnZh 即跳过,只增不重拉,自然收敛。
   useEffect(() => {
@@ -729,7 +722,8 @@ export function CompetitionList({ comps, isZh, onSelect, onYearChange, outerRef,
           const top = idx * LIST_ROW_H;
           const c = it.comp;
           const endDate = c.end_date || c.start_date;
-          const dateStr = formatDateRangeIso(c.start_date, endDate);
+          const dateRange = formatDateRangeIso(c.start_date, endDate);
+          const dateStr = hideDateYear ? dateRange.replace(/\b\d{4}-/g, '') : dateRange;
           const crossYear = c.start_date.slice(0, 4) !== endDate.slice(0, 4);
           // 左边就是日期列(带年,跨年时两半都写全)—— 名字里的年号是重复信息,剥掉。
           const displayName = localizeName(c, isZh, c.start_date);
@@ -746,6 +740,8 @@ export function CompetitionList({ comps, isZh, onSelect, onYearChange, outerRef,
           };
           const showPie = compMetric === 'ratio' && ratioAsPie;
           const pieRatio = showPie ? fillRate(c) : null;
+          const flag = <Flag iso2={c.country} />;
+          const followMark = followedIds.has(c.id) ? <FollowMark /> : null;
           const cells = (tip?: HTMLAttributes<HTMLElement>) => (
             <>
               {(() => {
@@ -770,16 +766,16 @@ export function CompetitionList({ comps, isZh, onSelect, onYearChange, outerRef,
                 );
               })()}
               <span className="comp-list-date mono">
-                {crossYear ? (
+                {crossYear && !hideDateYear ? (
                   <>
                     <span className="cl-date-half">{c.start_date}~</span>
                     <span className="cl-date-half">{endDate}</span>
                   </>
                 ) : dateStr}
               </span>
-              <Flag iso2={c.country} />
+              {followMarkBeforeFlag ? (followMark ?? <span aria-hidden="true" />) : flag}
               <span className="comp-list-name-cell">
-                {followedIds.has(c.id) && <FollowMark />}
+                {followMarkBeforeFlag ? flag : followMark}
                 <span className="comp-list-name">{displayName}</span>
               </span>
               {!hideCountry && <span className="comp-list-country" title={countryName(c.country, isZh)}>{countryName(c.country, isZh)}</span>}

@@ -264,7 +264,7 @@ export function HomeCountryCompetitions({ comps, followedIds, isZh }: {
               {sortHeader('reg', tr({ zh: '报名', en: 'Reg' }), { className: 'cl-reg-head' })}
               {sortHeader('date', tr({ zh: '日期', en: 'Date' }))}
               <span aria-hidden="true" />
-              {sortHeader('name', tr({ zh: '比赛', en: 'Competition' }))}
+              {sortHeader('name', tr({ zh: '比赛', en: 'Competition' }), { className: 'cl-text-sort cl-name-heading' })}
               {sortHeader('days', tr({ zh: '天数', en: 'Days' }), { icon: <CalendarDays size={15} />, className: 'home-competition-icon-sort' })}
               {sortHeader('comp', tr({ zh: '报名占比', en: 'Registration fill' }), { icon: <PieChart size={15} />, className: 'home-competition-icon-sort' })}
               {eventColumns.map(event => sortHeader('event', `${eventDisplayName(event, isZh)} · ${roundsLabel}`, {
@@ -284,6 +284,8 @@ export function HomeCountryCompetitions({ comps, followedIds, isZh }: {
               pageRef={listRef}
               viewportRef={scrollRef}
               todayForComp={todayForComp}
+              hideDateYear
+              followMarkBeforeFlag
               hideCountry
               hideCity
               ratioAsPie
