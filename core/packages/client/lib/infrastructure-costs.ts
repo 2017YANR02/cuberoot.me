@@ -26,10 +26,10 @@ export const RMB_PER_USD = 6.7840;
 export const EXPENSES: readonly { name: LocalizedText; amount: RecurringAmount; purpose: LocalizedText }[] = [
   {
     name: { zh: '实习生', en: 'Internship' },
-    amount: { value: 3600, currency: 'CNY', period: 'month' },
+    amount: { value: 3000, currency: 'CNY', period: 'month' },
     purpose: {
-      zh: '¥300/天，每周 3 天、每月约 12 天；预计月支出',
-      en: 'CN¥300/day, three days/week and approximately 12 days/month; estimated monthly cost',
+      zh: '¥300/天，每月 10 天',
+      en: 'CN¥300/day, 10 days per month',
     },
   },
   {
@@ -39,7 +39,7 @@ export const EXPENSES: readonly { name: LocalizedText; amount: RecurringAmount; 
   },
   {
     name: { zh: 'Codex Pro', en: 'Codex Pro' },
-    amount: { value: 300, currency: 'USD', period: 'month', displayValue: '200+100' },
+    amount: { value: 500, currency: 'USD', period: 'month' },
     purpose: { zh: 'AI 开发工具', en: 'AI development tooling' },
   },
   {
