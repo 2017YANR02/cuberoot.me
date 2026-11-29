@@ -21,15 +21,22 @@ export interface TimerSoloControlsProps {
   settings?: { label: string; disabled?: boolean; onOpen(): void };
 }
 
+function markPracticeToolbar(selectors: HTMLDivElement | null) {
+  const row = selectors?.parentElement;
+  if (!row?.matches('.timer-solo-topbar > .shell-topbar-left')) return;
+  row.setAttribute('data-practice-toolbar', '');
+  return () => row.removeAttribute('data-practice-toolbar');
+}
+
 export function TimerSoloControls({ project, content, method, source, afterSource, layout, settings }: TimerSoloControlsProps) {
   return <>
     {project}
-    {(content || method || source || afterSource) && <div className="timer-solo-practice-selectors">
+    {method ? <div className="timer-solo-practice-selectors" ref={markPracticeToolbar}>
       {content}
       {method}
       {source}
-      {afterSource}
-    </div>}
+    </div> : <>{content}{source}</>}
+    {afterSource}
     {layout && <Tooltip content={layout.label} disabled={layout.hideTooltip}>{tip => (
       <button {...tip} type="button" className="timer-solo-control solo-layout-toggle" data-no-timer
         aria-label={layout.label} aria-pressed={layout.editing} disabled={layout.disabled}
@@ -74,7 +81,7 @@ export function TimerSoloPage({ title, resizeLabel = 'Resize panel', topbar, sta
     <TimerTopbar brand={topbar.brand} availableTopBar={topbar.availableTopBar}
       actions={topbar.liveStatus && <span role="status" className="timer-live-watch-status">{topbar.liveStatus}</span>}
       className={`timer-solo-topbar${stage.fullscreen ? ' timer-solo-topbar--fullscreen' : ''}${topbar.className ? ` ${topbar.className}` : ''}`}
-      controls={<><span className="solver-trigger-slot" ref={setSolverTriggerSlot} />{topbar.controls}</>} />
+      controls={<>{solver && <span className="solver-trigger-slot" ref={setSolverTriggerSlot} />}{topbar.controls}</>} />
     <TimerStageLayout {...stage} inputRef={surfaceRef} previewHostRef={timing.cornerSlot ? setPreviewHost : undefined}
       inputHandlers={{ onContextMenu, onMouseDown, onMouseUp, onPointerDown, onPointerUp, onPointerCancel }}
       className={`timer-solo-main timer-workspace-main timer-solver-stage${stage.className ? ` ${stage.className}` : ''}`}>
