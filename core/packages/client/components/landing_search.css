@@ -45,20 +45,33 @@
 }
 
 .landing-search-controls:has(> .landing-search-chat) {
+  --landing-search-chat-size: 44px;
+  --landing-search-chat-space: 0px;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) var(--landing-search-chat-space);
   align-items: center;
-  gap: 0.5rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .landing-search-controls:has(> .landing-search-chat) {
+    /* Match the desk pet's flight duration and easing. */
+    transition: grid-template-columns 320ms ease-in-out;
+  }
 }
 
 .landing-search-chat {
+  /* Keep the flight target fixed while the input makes room for it. */
+  position: absolute;
+  inset-block: 0;
+  right: 0;
+  margin-block: auto;
   display: grid;
   place-items: center;
-  flex: none;
-  width: 44px;
-  height: 44px;
+  width: var(--landing-search-chat-size);
+  height: var(--landing-search-chat-size);
   border-radius: 50%;
   overflow: hidden;
+  visibility: hidden;
 }
 
 .landing-search-chat > img {
@@ -70,9 +83,8 @@
   outline-offset: 2px;
 }
 
-/* Keep the link's slot in place so the pet has a stable destination. */
-.landing-page .landing-search-chat {
-  visibility: hidden;
+body:has(.clawd-deskpet:is([data-home-pet="expanded"].leaving, [data-home-pet="collapsed"])) .landing-page .landing-search-controls:has(> .landing-search-chat) {
+  --landing-search-chat-space: calc(var(--landing-search-chat-size) + 0.5rem);
 }
 
 body:has(.clawd-deskpet[data-home-pet="collapsed"]) .landing-page .landing-search-chat {
