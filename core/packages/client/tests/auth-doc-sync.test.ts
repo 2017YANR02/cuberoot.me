@@ -7,10 +7,10 @@ import { CORE_ROOT, DOC_PATH, checkAuthDocReview, collectAuthDocSources,
   fingerprintAuthSources, isAuthDocSource } from '../../../scripts/check-auth-doc-sync.mjs';
 
 const entries = [['fixture.ts', 'old behavior']];
-const page = (sources = entries, reason = 'Reviewed sign-in, linking, merging and deletion; behavior matches the diagram.') =>
-  `/* auth-doc-review ${JSON.stringify({ fingerprint: fingerprintAuthSources(sources), reason })} */`;
+const reviewDocument = (sources = entries, reason = 'Reviewed sign-in, linking, merging and deletion; behavior matches the diagram.') =>
+  `<!-- auth-doc-review ${JSON.stringify({ fingerprint: fingerprintAuthSources(sources), reason })} -->`;
 
-describe('/dev/auth source-review drift', () => {
+describe('account lifecycle source-review drift', () => {
   it('tracks restored assistant context ownership', () => {
     for (const file of ['site_assistant_context.ts', 'site_assistant_memory.ts', 'site_assistant_privacy.ts']) {
       expect(isAuthDocSource(`apps/api/src/utils/${file}`)).toBe(true);
@@ -58,7 +58,7 @@ describe('/dev/auth source-review drift', () => {
       'packages/timer-ui/src/timer-live-share.ts',
     ]) expect(isAuthDocSource(path)).toBe(true);
   });
-  it('requires the real page to acknowledge the current authentication sources', () => {
+  it('requires the repository document to acknowledge the current authentication sources', () => {
     const sources = collectAuthDocSources();
     expect(sources.length).toBeGreaterThan(20);
     for (const file of [
@@ -74,17 +74,17 @@ describe('/dev/auth source-review drift', () => {
     expect(sources.map(([path]) => path)).toContain('packages/client/app/[lang]/calendar/_components/GoogleBackupPanel.tsx');
     expect(checkAuthDocReview(readFileSync(resolve(CORE_ROOT, DOC_PATH), 'utf8'), sources)).toEqual([]);
   });
-  it('rejects a code-only change even if the page date changes', () => {
-    expect(checkAuthDocReview(page(), entries)).toEqual([]);
-    expect(checkAuthDocReview(page() + '\n// updated today', [['fixture.ts', 'new behavior']])[0]).toContain('stale');
+  it('rejects a code-only change even if the document date changes', () => {
+    expect(checkAuthDocReview(reviewDocument(), entries)).toEqual([]);
+    expect(checkAuthDocReview(reviewDocument() + '\nUpdated today.', [['fixture.ts', 'new behavior']])[0]).toContain('stale');
   });
   it('detects additions, deletions and renames', () => {
     for (const sources of [[], [...entries, ['new.ts', '']], [['renamed.ts', 'old behavior']]]) {
-      expect(checkAuthDocReview(page(), sources)[0]).toContain('stale');
+      expect(checkAuthDocReview(reviewDocument(), sources)[0]).toContain('stale');
     }
   });
   it('requires an explicit review reason, not just a refreshed fingerprint', () => {
-    for (const text of ['', '/* auth-doc-review not json */', page(entries, ''), page(entries, 'updated')]) {
+    for (const text of ['', '<!-- auth-doc-review not json -->', reviewDocument(entries, ''), reviewDocument(entries, 'updated')]) {
       expect(checkAuthDocReview(text, entries)[0]).toContain('reason');
     }
   });

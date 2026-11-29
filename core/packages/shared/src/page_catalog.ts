@@ -369,7 +369,7 @@ export const PAGE_META: Record<string, PageMetaEntry> = {
   'dev/api': { title: { zh: 'API 端点目录', en: 'API reference' } },
   'dev/auth': {
     title: { zh: '账号全流程', en: 'Account lifecycle' },
-    description: { zh: '直观展示网站、iOS、安卓与小程序的登录、绑定、账号合并、退出和注销流程，区分当前实现与目标方案。', en: 'Visualize sign-in, linking, merging, sign-out, and deletion across website, iOS, Android, and Mini Programs, separating implementation from proposals.' },
+    description: { zh: '了解网站、App 和小程序的账号入口，以及如何登录、绑定、合并、退出和注销 CubeRoot 账号。', en: 'Find account entry points and learn how to sign in, link, merge, sign out, and delete your CubeRoot account on the website, apps, and Mini Programs.' },
   },
   'dev/registration-preview': { title: { zh: '注册流程预览', en: 'Registration preview' } },
   'dev/architecture': { title: { zh: '架构', en: 'Architecture' } },

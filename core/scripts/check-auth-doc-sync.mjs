@@ -5,7 +5,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const CORE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-export const DOC_PATH = 'packages/client/app/[lang]/dev/auth/page.tsx';
+export const DOC_PATH = '../docs/architecture/account-lifecycle.md';
 const ROOTS = [
   'apps/api/src', 'apps/api/migrations', 'apps/miniprogram/src',
   'apps/mobile/src', 'apps/desktop/src', 'apps/desktop/src-tauri/src',
@@ -234,17 +234,17 @@ export function fingerprintAuthSources(entries) {
   return hash.digest('hex');
 }
 
-export function checkAuthDocReview(page, entries) {
-  const match = /\/\* auth-doc-review\s*([\s\S]*?)\*\//.exec(page);
+export function checkAuthDocReview(document, entries) {
+  const match = /<!-- auth-doc-review\s*([\s\S]*?)-->/.exec(document);
   let review;
   try { review = JSON.parse(match?.[1] ?? 'null'); } catch { /* invalid review below */ }
   if (!review || typeof review.reason !== 'string' || review.reason.trim().length < 20) {
-    return ['Missing meaningful auth-doc-review reason in /dev/auth.'];
+    return ['Missing meaningful auth-doc-review reason in docs/architecture/account-lifecycle.md.'];
   }
   const fingerprint = fingerprintAuthSources(entries);
   return review.fingerprint === fingerprint ? [] : [
-    '/dev/auth is stale: authentication sources changed without documentation review.',
-    'Update the affected flow and bilingual text (or explain why behavior is unchanged), then update auth-doc-review.',
+    'Account lifecycle documentation is stale: authentication sources changed without documentation review.',
+    'Update the affected maintenance documentation and any impacted public flow, or explain why behavior is unchanged. Then update auth-doc-review.',
     `Reviewed source fingerprint: ${fingerprint}`,
     'Read docs/contributing/domains.md: 登录系统与流程图同步. Do not merely refresh the fingerprint.',
   ];
@@ -256,6 +256,6 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   else {
     const errors = checkAuthDocReview(readFileSync(resolve(CORE_ROOT, DOC_PATH), 'utf8'), entries);
     if (errors.length) { console.error(errors.join('\n')); process.exitCode = 1; }
-    else console.log(`/dev/auth review matches ${entries.length} source files.`);
+    else console.log(`Account lifecycle review matches ${entries.length} source files.`);
   }
 }

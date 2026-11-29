@@ -276,6 +276,7 @@ const TEST_PATHS = [
   `!${packagePath('platform', '**')}`,
   repoPath('solver', '333opt', 'inject.mjs'),
   repoPath('solver', '333opt', 'data_paths.mjs'),
+  repoPath('docs', 'architecture', 'account-lifecycle.md'),
   repoPath('docs', 'product', 'platform', 'platform-capability-manifest.json'),
   repoPath('docs', 'product', 'platform', 'history', 'platform-unification-plan.md'),
   'sync_upstream.ts',

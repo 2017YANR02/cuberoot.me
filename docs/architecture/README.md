@@ -13,6 +13,7 @@
 - [PowerShell → TypeScript 迁移跟踪](powershell-to-typescript-tracker.md)
 - [Editable public content freshness](public-content-cache.md)
 - [Python → TypeScript / Rust 迁移跟踪](python-to-typescript-rust-tracker.md)
+- [账号生命周期与文档边界](account-lifecycle.md)
 - [邮件与验证码接入及账号事务跟踪](shared-foundation-auth.md)
 - [共享支付包接入记录](shared-foundation-payments.md)
 - [Shared workspace navigation](shared-navigation.md)

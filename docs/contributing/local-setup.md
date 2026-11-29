@@ -110,7 +110,7 @@ brew services stop mysql@8.4
 
 ## 登录配置
 
-WCA OAuth 与其他登录流程以 `core/packages/client/app/[lang]/dev/auth/page.tsx`、现役 API 路由和环境配置为准；退役 Vite 开发端口 `5173` 与旧 Implicit Grant 说明不再作为配置依据。
+WCA OAuth 与其他登录流程以 [账号生命周期与文档边界](../architecture/account-lifecycle.md)、现役 API 路由和环境配置为准；退役 Vite 开发端口 `5173` 与旧 Implicit Grant 说明不再作为配置依据。
 
 ## 前端开发服务器
 

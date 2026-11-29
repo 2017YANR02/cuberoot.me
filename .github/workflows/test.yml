@@ -28,6 +28,7 @@ on:
       - '!core/packages/platform/**'
       - 'solver/333opt/inject.mjs'
       - 'solver/333opt/data_paths.mjs'
+      - 'docs/architecture/account-lifecycle.md'
       - 'docs/product/platform/platform-capability-manifest.json'
       - 'docs/product/platform/history/platform-unification-plan.md'
       - 'sync_upstream.ts'
@@ -155,6 +156,7 @@ jobs:
               - 'core/packages/client/vercel.json'
               - 'core/scripts/vercel-ignore-build.ts'
             client:
+              - 'docs/architecture/account-lifecycle.md'
               - '.githooks/pre-commit'
               - '.codex/hooks/recon-ground-truth-gate.mts'
               - '.codex/hooks.json'
@@ -756,6 +758,7 @@ jobs:
             /solver/experiments/egg-solver/h10-optimize/policy.mts
             # Materialize the hook test workdir without checking out solver tables.
             /solver/experiments/cube48opt-rust/README.md
+            /docs/architecture/account-lifecycle.md
             /docs/product/timer/double-zbll-trainer.md
             /docs/product/assistant/benchmarks/assistant-phase1-cases.json
             /docs/data/artifacts/generated-artifacts.json

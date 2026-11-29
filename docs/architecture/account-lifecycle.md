@@ -1,0 +1,31 @@
+# 账号生命周期与文档边界
+
+状态：REFERENCE。适用于 CubeRoot 网站、安装端和微信、抖音小程序的账号流程。
+
+## 发布范围
+
+- 公开页 /dev/auth 提供用户能执行的操作、各端入口、失败后可采取的行动，以及合并和注销的后果。中英文均按已可用的入口描述。界面因平台或版本而异时，以用户实际看到的选项为准。
+- 服务端鉴权、会话交接、权限判断、内部管理和设备接入的实现放在仓库专题文档。实验或灰度路径、后台配置、环境标识与验收证据同样在仓库维护。真实凭据和个人敏感信息遵循根 AGENTS.md 的本地留存规则。
+- 先用[下方源码入口](#源码入口)核对当前行为。整理前的双语流程细节、版本状态及复核说明见[2026-11-29 归档](history/account-lifecycle-notes-2026-11-29.md)。归档保留记录时点的状态，现行操作仍以源码和对应平台实际发布为准。仓库文档由开发检查读取，不引入客户端或网站内容索引。
+
+## 源码入口
+
+| 主题 | 来源 |
+| --- | --- |
+| 网页账号与安全、跨端产品入口 | [Web 账号面板](../../core/packages/client/components/AuthPanel.tsx)、[App 路线与验收](../product/apps/mobile-app-roadmap.md)、[小程序开发手册](../../core/apps/miniprogram/docs/README.md) |
+| 登录、注册、找回密码、身份选择和绑定 | [账号 API](../../core/apps/api/src/routes/account_auth.ts)、[账号事务与验证码记录](shared-foundation-auth.md) |
+| 合并、删除与数据保留 | [合并实现](../../core/apps/api/src/utils/account_merge.ts)、[注销实现](../../core/apps/api/src/utils/account_delete.ts)、账号面板确认时显示的处理清单 |
+| 付款、自动续费和渠道归属 | [会员与支付](../product/payments/README.md) |
+| 员工、机构、后台和开发接入 | [机构与 Platform](../product/platform/README.md)、[开发预览登记](../contributing/dev-preview-onboarding.md) |
+| AI 助手、访问保护和流量处置 | [助手专题](../product/assistant/README.md)、[流量防护](../operations/observability/traffic-defense.md) |
+
+## 源码复核
+
+按[登录系统与流程图同步](../contributing/domains.md#登录系统与流程图同步)更新下方记录。源码变化影响真实用户操作或边界时，同时检查公开页的流程图、各平台入口和中英文说明。技术细节在其所属文档更新。实现、部署和验收的状态分别记录。
+
+<!-- auth-doc-review
+{
+  "fingerprint": "c7875f2adaf7a798b4181648995752bf41642c7fb44b03ba68f7f85eccd5ed5b",
+  "reason": "Moved the detailed bilingual flows and historical review into repository documentation. Checked the public sign-in and recovery steps, linking restrictions, merge direction, and deletion and subscription consequences against their existing account screens and documentation. This change limits documentation scope; it does not alter account behavior or its release status."
+}
+-->
