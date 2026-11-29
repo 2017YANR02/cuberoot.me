@@ -1,0 +1,28 @@
+import type { DevBrand } from '../_shared/DevDirectory';
+
+export const LANGUAGE_BRANDS: Partial<Record<string, DevBrand>> = {
+  'ts': { src: '/images/dev/language/ts.svg' },
+  'rust': { src: '/images/dev/language/rust.svg', lightSurface: true },
+  'go': { src: '/images/dev/language/go.svg' },
+  'python': { src: '/images/dev/language/python.svg' },
+  'c': { src: '/images/dev/language/c.svg' },
+  'cpp': { src: '/images/dev/language/cpp.svg' },
+  'zig': { src: '/images/dev/language/zig.svg' },
+  'swift': { src: '/images/dev/language/swift.svg' },
+  'kotlin': { src: '/images/dev/language/kotlin.svg' },
+  'java': { src: '/images/dev/language/java.svg' },
+  'javascript': { src: '/images/dev/language/javascript.svg' },
+  'csharp': { src: '/images/dev/language/csharp.svg' },
+  'ruby': { src: '/images/dev/language/ruby.svg' },
+  'php': { src: '/images/dev/language/php.svg' },
+  'lua': { src: '/images/dev/language/lua.gif' },
+  'haskell': { src: '/images/dev/language/haskell.svg' },
+  'wasm': { src: '/images/dev/language/wasm.svg' },
+  'html': { src: '/images/dev/language/html.svg' },
+  'css': { src: '/images/dev/language/css.svg', lightSurface: true },
+  'bash': { src: '/images/dev/language/bash.svg', lightSurface: true },
+  'powershell': { src: '/images/dev/language/powershell.svg', lightSurface: true },
+  'latex': { src: '/images/dev/language/latex.svg', lightSurface: true },
+  'mojo': { src: '/images/dev/language/mojo.svg' },
+  'katex': { src: '/images/dev/language/katex.svg', lightSurface: true },
+};

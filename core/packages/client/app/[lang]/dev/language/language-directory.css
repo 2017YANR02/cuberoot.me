@@ -1,0 +1,42 @@
+.language-directory .dev-directory-hero::before {
+  background: repeating-linear-gradient(to bottom, var(--border-strong) 0 1px, transparent 1px 22px);
+  mask-image: linear-gradient(to right, transparent 5%, var(--foreground) 65%, transparent);
+}
+
+.language-example {
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--foreground);
+  font: 13px/1.7 var(--font-mono);
+}
+
+.language-example figcaption {
+  width: fit-content;
+  padding: 7px 14px 6px;
+  border-bottom: 2px solid var(--accent);
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+
+.language-example pre {
+  padding: 12px 18px 16px;
+  border-top: 1px solid var(--border-default);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+  background: var(--background);
+}
+
+.language-example pre span {
+  color: color-mix(in srgb, var(--signal-info) 75%, var(--foreground));
+}
+.language-example pre strong {
+  color: color-mix(in srgb, var(--signal-success) 70%, var(--foreground));
+  font-weight: inherit;
+}
+.language-example pre em {
+  color: var(--muted-foreground);
+  font-style: normal;
+}
