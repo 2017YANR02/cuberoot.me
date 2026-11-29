@@ -1,0 +1,49 @@
+.guard-reference { padding-block: var(--dev-top-space) 44px; }
+.guard-reference-hero { margin-block: 24px 26px; }
+.guard-reference-hero p,
+.guard-reference-section p {
+  max-width: 70ch;
+  margin: 6px 0 0;
+  color: var(--muted-foreground);
+  line-height: 1.65;
+}
+.guard-reference-section { margin-top: 24px; }
+.guard-reference-section h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: clamp(19px, 2.6vw, 25px);
+  font-weight: 650;
+}
+.guard-reference-section h2 svg,
+.guard-reference-related svg { flex: none; color: var(--accent); }
+.guard-reference-section h3 { margin: 0; font-size: 15px; font-weight: 650; }
+.guard-reference-section p { font-size: 14px; }
+.guard-reference-details { border-bottom: 1px solid var(--border-default); }
+.guard-reference-details summary { min-height: 38px; font-size: 14px; font-weight: 550; }
+.guard-reference-details summary:hover,
+.guard-reference-related { color: var(--accent); }
+.guard-reference-related { display: inline-flex; align-items: center; gap: 7px; margin-top: 24px; font-size: 14px; }
+.guard-diagram-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 17px;
+  font-weight: 650;
+}
+.guard-diagram-title svg { flex: none; color: var(--accent); }
+
+.guard-reference-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 9px;
+  margin-top: 7px;
+  color: var(--muted-foreground);
+  font: 12px/1.5 var(--font-mono);
+}
+.guard-reference-files code { font: inherit; }
+
+@media (max-width: 680px) {
+  .guard-reference-hero { margin-block: 18px 22px; }
+}
