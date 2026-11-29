@@ -34,13 +34,13 @@
   min-height: 100vh;
   background: var(--background);
   color: var(--foreground);
-  padding: 72px 40px 64px;
+  padding: 0 0 64px;
   overflow-x: hidden;
 }
 
 /* ── header ─────────────────────────────── */
-.fn-head { max-width: 1080px; margin: 0 auto 40px; }
-.fn-head > .dev-topbar { margin-bottom: 28px; }
+.fn-head { width: min(1080px, calc(100% - 2 * var(--dev-gutter))); margin: 0 auto 40px; }
+
 
 .fn-title {
   font-family: var(--fn-mono);
@@ -64,7 +64,7 @@
 }
 
 /* ── category ───────────────────────────── */
-.fn-cat { max-width: 1080px; margin: 0 auto 52px; }
+.fn-cat { width: min(1080px, calc(100% - 2 * var(--dev-gutter))); margin: 0 auto 52px; }
 .fn-cat-head {
   display: flex;
   align-items: baseline;
@@ -215,7 +215,7 @@
 .fn-cjk-stack span { color: var(--faint-foreground); }
 
 /* ── footer ─────────────────────────────── */
-.fn-foot { max-width: 1080px; margin: 64px auto 0; padding-top: 24px; border-top: 1px solid var(--border-default); }
+.fn-foot { width: min(1080px, calc(100% - 2 * var(--dev-gutter))); margin: 64px auto 0; padding-top: 24px; border-top: 1px solid var(--border-default); }
 .fn-foot-line {
   display: flex;
   gap: 12px;
@@ -228,7 +228,7 @@
 
 /* ── mobile ─────────────────────────────── */
 @media (max-width: 640px) {
-  .fn { padding: 56px 18px 48px; }
+  .fn { padding: 0 0 48px; }
   .fn-card { grid-template-columns: 1fr; }
   .fn-specimen {
     border-right: none;
@@ -249,3 +249,5 @@
     @apply site-glass-panel;
   }
 }
+
+.fn > .dev-topbar { margin-bottom: 28px; }

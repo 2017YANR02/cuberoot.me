@@ -9,7 +9,7 @@
 .infra-shell {
   width: min(100% - 32px, 1080px);
   margin: 0 auto;
-  padding: 32px 0 88px;
+  padding: 0 0 88px;
 }
 
 .infra-hero {
@@ -535,3 +535,5 @@ html[data-palette-scheme=dark] .infra-brand-logo-light { display: none; }
     background: transparent;
   }
 }
+
+.infra-page > .dev-topbar { margin-bottom: 0; }

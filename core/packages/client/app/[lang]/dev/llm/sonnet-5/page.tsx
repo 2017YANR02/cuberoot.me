@@ -122,9 +122,8 @@ export default function Sonnet5Page() {
 
   return (
     <div className="s5-page">
+      <DevTopbar standalone fallback="/dev/llm" />
       <div className="s5-shell">
-
-        <DevTopbar fallback="/dev/llm" />
 
         {/* ── Hero ── */}
         <header className="s5-hero">

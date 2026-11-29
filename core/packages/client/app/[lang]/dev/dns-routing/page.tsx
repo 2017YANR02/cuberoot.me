@@ -47,8 +47,8 @@ export default function DnsRoutingPage() {
         partOfName: 'CubeRoot Dev',
         partOfUrl: 'https://cuberoot.me/' + (lang === 'zh' ? 'zh/' : '') + 'dev',
       })} />
+      <DevTopbar standalone />
       <div className="dns-wrap">
-        <DevTopbar />
 
         <article>
           <header className="dns-hero">

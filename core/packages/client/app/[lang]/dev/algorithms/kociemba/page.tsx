@@ -17,8 +17,8 @@ export default function KociembaPage() {
     <LangCtx.Provider value={lang}>
       <div className="algo-page" style={{ ['--accent' as string]: ACCENT }}>
         <div className="algo-page-bg" />
+        <DevTopbar standalone fallback="/dev/algorithms" />
         <div className="algo-page-inner">
-          <DevTopbar fallback="/dev/algorithms" />
 
           <header className="algo-page-head">
             <div className="algo-page-tag">{tr({ zh: '经典分治', en: 'Classic D&C'

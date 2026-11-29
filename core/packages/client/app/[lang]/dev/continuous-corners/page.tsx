@@ -37,9 +37,7 @@ export default function ContinuousCornersPage() {
     ['integration', t('接入', 'Use it')], ['sources', t('资料', 'Sources')],
   ];
   return <div className="cc-page">
-    <div className="cc-topbar dev-width">
-      <DevTopbar><a href={REPO}>GitHub ↗</a></DevTopbar>
-    </div>
+    <DevTopbar standalone><a href={REPO}>GitHub ↗</a></DevTopbar>
     <main className="cc-main">
       <header className="cc-hero">
         <div className="cc-hero-copy">

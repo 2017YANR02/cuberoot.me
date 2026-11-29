@@ -203,10 +203,10 @@ export default function GanBlePage() {
     <LangCtx.Provider value={lang}>
       <div className="ganble-page" style={{ ['--accent' as string]: ACCENT }}>
         <div className="ganble-grid-bg" />
+        <DevTopbar standalone fallback="/dev/algorithms">
+          <span className="ganble-tag">AES-128-ECB</span>
+        </DevTopbar>
         <div className="ganble-inner">
-          <DevTopbar fallback="/dev/algorithms">
-            <span className="ganble-tag">AES-128-ECB</span>
-          </DevTopbar>
 
           <header className="ganble-hero">
             <div className="ganble-hero-jargon" aria-hidden>

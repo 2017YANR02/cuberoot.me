@@ -55,12 +55,11 @@
   position: relative;
   max-width: 920px;
   margin: 0 auto;
-  padding: 36px 32px 80px;
+  padding: 0 32px 80px;
 }
 
 /* ── Topbar ──────────────────────────────────────── */
 
-.gd-shell > .dev-topbar { margin-bottom: 52px; }
 
 /* ── Hero ────────────────────────────────────────── */
 
@@ -377,8 +376,8 @@
 /* ── Mobile ──────────────────────────────────────── */
 
 @media (max-width: 640px) {
-  .gd-shell { padding: 24px 16px 56px; }
-  .gd-shell > .dev-topbar { margin-bottom: 32px; }
+  .gd-shell { padding: 0 16px 56px; }
+
   .gd-hero { margin-bottom: 36px; }
   .gd-hero-sub { font-size: 15px; }
   .gd-section { margin-bottom: 40px; }
@@ -413,3 +412,5 @@
 
   body[data-site-scenery] .gd-bg-glow { display: none; }
 }
+
+.gd-page > .dev-topbar { margin-bottom: 36px; }

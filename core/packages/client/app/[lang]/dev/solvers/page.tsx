@@ -652,12 +652,12 @@ export default function SolversPage() {
     <div className="solv-page">
       <div className="solv-bg" aria-hidden="true" />
 
+      <DevTopbar standalone>
+        <span className="solv-snapshot" title={live ? (zh ? '覆盖率实时取自 distribution.json' : 'coverage live from distribution.json') : (zh ? '回退到内置快照' : 'fallback to built-in snapshot')}>
+          {zh ? '数据' : 'data'} {snapshot}{live ? ' ↻' : ''}
+        </span>
+      </DevTopbar>
       <div className="solv-shell">
-        <DevTopbar>
-          <span className="solv-snapshot" title={live ? (zh ? '覆盖率实时取自 distribution.json' : 'coverage live from distribution.json') : (zh ? '回退到内置快照' : 'fallback to built-in snapshot')}>
-            {zh ? '数据' : 'data'} {snapshot}{live ? ' ↻' : ''}
-          </span>
-        </DevTopbar>
 
         <header className="solv-hero">
           <h1 className="solv-title">solvers<span className="solv-cursor">_</span></h1>

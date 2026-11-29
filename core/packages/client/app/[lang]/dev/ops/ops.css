@@ -58,12 +58,11 @@
   position: relative;
   max-width: 920px;
   margin: 0 auto;
-  padding: 36px 32px 80px;
+  padding: 0 32px 80px;
 }
 
 /* ── Topbar ──────────────────────────────────────── */
 
-.ops-shell > .dev-topbar { margin-bottom: 56px; }
 
 /* ── Hero ────────────────────────────────────────── */
 
@@ -719,8 +718,8 @@
 /* ── Mobile ──────────────────────────────────────── */
 
 @media (max-width: 640px) {
-  .ops-shell { padding: 24px 16px 56px; }
-  .ops-shell > .dev-topbar { margin-bottom: 36px; }
+  .ops-shell { padding: 0 16px 56px; }
+
   .ops-hero { margin-bottom: 32px; }
   .ops-hero-title { letter-spacing: -.04em; }
   .ops-card {
@@ -765,3 +764,5 @@
     background: var(--glass-popover-bg);
   }
 }
+
+.ops-page > .dev-topbar { margin-bottom: 36px; }

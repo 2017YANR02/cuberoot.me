@@ -21,6 +21,11 @@
   font-family: var(--font-sans);
 }
 
+.dev-topbar.dev-topbar-standalone {
+  width: min(var(--dev-content-max), calc(100% - 2 * var(--dev-gutter)));
+  padding-top: var(--dev-top-space);
+}
+
 .dev-topbar > .back-home,
 .dev-topbar > .header-toggles { flex: none; }
 .dev-topbar > .back-home { color: var(--muted-foreground); }
@@ -66,3 +71,9 @@
   letter-spacing: -.045em;
   text-wrap: balance;
 }
+
+.dev-photo-page .cube-photo-page {
+  width: min(var(--dev-content-max), calc(100% - 2 * var(--dev-gutter)));
+  padding: var(--dev-top-space) 0 40px;
+}
+.dev-photo-page .cube-photo-header { margin-top: 20px; }

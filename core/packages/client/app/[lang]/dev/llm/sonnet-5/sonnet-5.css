@@ -35,31 +35,6 @@
 }
 
 /* ── top strip ─────────────────────────────────────────── */
-.s5-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 20px 0;
-  font-size: 14px;
-}
-.s5-top-home {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--s5-ink-soft);
-  text-decoration: none;
-}
-.s5-top-home:hover { color: var(--s5-ink); }
-.s5-top-mark {
-  font-family: var(--s5-serif);
-  font-size: 15px;
-  letter-spacing: 0.01em;
-  color: var(--s5-ink);
-}
-.s5-top-mark em {
-  font-style: italic;
-  color: var(--s5-clay);
-}
 
 /* ── hero ──────────────────────────────────────────────── */
 .s5-hero {
@@ -653,3 +628,5 @@
     @apply site-glass-panel;
   }
 }
+
+.s5-page > .dev-topbar { margin-bottom: 20px; }

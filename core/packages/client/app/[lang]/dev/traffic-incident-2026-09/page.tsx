@@ -29,8 +29,8 @@ export default function TrafficIncidentPage() {
   return (
     <main className="incident-page">
       <JsonLd data={{ '@context': 'https://schema.org', '@type': 'Article', headline: tr(meta.title), description: tr(meta.description!), inLanguage: lang === 'zh' ? 'zh-Hans' : 'en', author: { '@type': 'Organization', name: 'CubeRoot' }, image: `https://cuberoot.me${ASSETS}vercel-analytics-sep22-v2.png`, about: { '@type': 'Thing', name: 'CubeRoot September 2026 traffic incident' } }} />
+      <DevTopbar standalone />
       <div className="incident-wrap">
-        <DevTopbar />
 
         <article>
           <header className="incident-hero">

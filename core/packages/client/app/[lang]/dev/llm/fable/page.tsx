@@ -173,9 +173,8 @@ export default function FablePage() {
 
   return (
     <div className="fable-page">
+      <DevTopbar standalone fallback="/dev/llm" />
       <div className="fable-shell">
-
-        <DevTopbar fallback="/dev/llm" />
 
         {/* ── Hero ── */}
         <header className="fable-hero">

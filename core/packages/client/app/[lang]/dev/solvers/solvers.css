@@ -4,7 +4,7 @@
   min-height: 100vh;
   background: var(--background);
   color: var(--foreground);
-  padding: 28px 20px 80px;
+  padding: 0 0 80px;
 }
 .solv-bg {
   position: fixed;
@@ -16,7 +16,7 @@
 }
 .solv-shell {
   position: relative;
-  max-width: 880px;
+  width: min(880px, calc(100% - 2 * var(--dev-gutter)));
   margin: 0 auto;
 }
 
@@ -358,7 +358,7 @@ a.solv-mx-nm:hover { color: var(--accent); }
 .solv-modal-bar { margin: 10px 0; }
 
 @media (max-width: 600px) {
-  .solv-page { padding: 22px 14px 64px; }
+  .solv-page { padding: 0 0 64px; }
   .solv-sec-head { flex-wrap: wrap; }
   .solv-sec-note { margin-left: 24px; width: 100%; }
   .solv-modal-backdrop { padding: 0; align-items: flex-end; }
@@ -379,3 +379,5 @@ a.solv-mx-nm:hover { color: var(--accent); }
     background: var(--glass-popover-bg);
   }
 }
+
+.solv-page > .dev-topbar { margin-bottom: 32px; }

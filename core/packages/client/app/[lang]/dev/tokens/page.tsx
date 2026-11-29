@@ -65,8 +65,8 @@ export default function CodeTokensPage() {
 
   return (
     <div className="tk">
+      <DevTopbar standalone />
       <header className="tk-head">
-        <DevTopbar />
         <h1 className="tk-title">
           <span className="tk-prefix">/</span>tokens
           <span className="tk-cursor">_</span>

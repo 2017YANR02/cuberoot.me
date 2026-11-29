@@ -49,8 +49,8 @@ export default function ExpensesPage() {
   const lang = useLang();
   return (
     <main className="infra-page">
+      <DevTopbar standalone />
       <div className="infra-shell">
-        <DevTopbar />
         <header className="infra-hero">
           <h1>{localize(lang, { zh: '支出与设备', en: 'Expenses & Equipment' })}</h1>
           <p className="infra-lead">{localize(lang, {

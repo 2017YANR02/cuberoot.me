@@ -566,4 +566,5 @@
   .dns-option dl { gap: 10px; }
 }
 
-.dns-wrap > .dev-topbar { padding-block: var(--dev-top-space); }
+
+.dns-page > .dev-topbar { margin-bottom: 0; }

@@ -24,10 +24,9 @@
   z-index: 1;
   max-width: 980px;
   margin: 0 auto;
-  padding: 22px 20px 80px;
+  padding: 0 20px 80px;
 }
 
-.ganble-inner > .dev-topbar { margin-bottom: 36px; }
 .ganble-tag {
   font-family: var(--font-mono, monospace);
   font-size: 11px;
@@ -394,3 +393,5 @@
     @apply site-glass-panel;
   }
 }
+
+.ganble-page > .dev-topbar { margin-bottom: 32px; }

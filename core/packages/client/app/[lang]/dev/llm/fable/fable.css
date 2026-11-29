@@ -37,31 +37,6 @@
 }
 
 /* ── top strip ─────────────────────────────────────────── */
-.fable-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 20px 0;
-  font-size: 14px;
-}
-.fable-top-home {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--fb-ink-soft);
-  text-decoration: none;
-}
-.fable-top-home:hover { color: var(--fb-ink); }
-.fable-top-mark {
-  font-family: var(--fb-serif);
-  font-size: 15px;
-  letter-spacing: 0.01em;
-  color: var(--fb-ink);
-}
-.fable-top-mark em {
-  font-style: italic;
-  color: var(--fb-clay);
-}
 
 /* ── hero ──────────────────────────────────────────────── */
 .fable-hero {
@@ -715,3 +690,5 @@
     @apply site-glass-panel;
   }
 }
+
+.fable-page > .dev-topbar { margin-bottom: 20px; }

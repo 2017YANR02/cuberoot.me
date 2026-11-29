@@ -1,11 +1,12 @@
 .wcif-page {
-    max-width: 56rem;
+    width: min(var(--dev-content-max), calc(100% - 2 * var(--dev-gutter)));
     margin: 0 auto;
-    padding: 1.5rem 1.25rem 4rem;
+    padding: var(--dev-top-space) 0 4rem;
     color: var(--foreground);
 }
 
-.wcif-topbar {
+.wcif-narrow > :not(.dev-topbar) { max-width: 56rem; margin-inline: auto; }
+.wcif-page > .dev-topbar {
     display: flex;
     gap: 1rem;
     align-items: center;
@@ -164,7 +165,6 @@
 /* Reusable wide variant of .wcif-page: opt in when a page has lots of wide
    tables (e.g. wca-export 3-col dumps). Prose stays capped so paragraph lines
    don't stretch unreadably long. */
-.wcif-page-wide { max-width: 72rem; }
 .wcif-page-wide .wcif-section > p,
 .wcif-page-wide .wcif-list {
     max-width: 50rem;

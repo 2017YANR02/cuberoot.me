@@ -215,8 +215,8 @@ export default function OpsPage() {
       <div className="ops-bg" aria-hidden="true" />
       <div className="ops-bg-glow" aria-hidden="true" />
 
+      <DevTopbar standalone />
       <div className="ops-shell">
-        <DevTopbar />
 
         <header className="ops-hero">
           <div className="ops-hero-prompt">

@@ -8,13 +8,13 @@
   min-height: 100vh;
   background: var(--background);
   color: var(--foreground);
-  padding: 72px 40px 64px;
+  padding: 0 0 64px;
   overflow-x: hidden;
 }
 
 /* ── header ─────────────────────────────── */
-.tk-head { max-width: 1080px; margin: 0 auto 40px; }
-.tk-head > .dev-topbar { margin-bottom: 28px; }
+.tk-head { width: min(1080px, calc(100% - 2 * var(--dev-gutter))); margin: 0 auto 40px; }
+
 
 .tk-title {
   font-family: var(--tk-mono);
@@ -38,7 +38,7 @@
 }
 
 /* ── category ───────────────────────────── */
-.tk-cat { max-width: 1080px; margin: 0 auto 52px; }
+.tk-cat { width: min(1080px, calc(100% - 2 * var(--dev-gutter))); margin: 0 auto 52px; }
 .tk-cat-head {
   display: flex;
   align-items: baseline;
@@ -157,7 +157,7 @@
 
 /* ── pairing note ───────────────────────── */
 .tk-pair {
-  max-width: 1080px;
+  width: min(1080px, calc(100% - 2 * var(--dev-gutter)));
   margin: -28px auto 0;
   font-size: 12.5px;
   line-height: 1.7;
@@ -229,7 +229,7 @@
 
 /* ── footer ─────────────────────────────── */
 .tk-foot {
-  max-width: 1080px;
+  width: min(1080px, calc(100% - 2 * var(--dev-gutter)));
   margin: 60px auto 0;
   text-align: center;
   font-family: var(--tk-mono);
@@ -241,7 +241,7 @@
 .tk-foot-line { display: inline-flex; align-items: center; gap: 10px; }
 
 @media (max-width: 640px) {
-  .tk { padding: 56px 16px 40px; }
+  .tk { padding: 0 0 40px; }
   .tk-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
   .tk-strat-row { grid-template-columns: 1fr; gap: 5px; }
   .tk-strat-pages { text-align: left; }
@@ -253,3 +253,5 @@
     background: transparent;
   }
 }
+
+.tk > .dev-topbar { margin-bottom: 28px; }

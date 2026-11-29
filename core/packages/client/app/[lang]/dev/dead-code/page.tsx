@@ -132,8 +132,8 @@ export default function DeadCodePage() {
       <div className="dc-bg" aria-hidden="true" />
       <div className="dc-bg-glow" aria-hidden="true" />
 
+      <DevTopbar standalone />
       <div className="dc-shell">
-        <DevTopbar />
 
         <header className="dc-hero">
           <div className="dc-hero-tag">// {tr({ zh: '死代码防治', en: 'dead-code prevention' })} · knip 6.21</div>

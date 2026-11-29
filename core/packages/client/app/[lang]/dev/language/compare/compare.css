@@ -18,7 +18,7 @@
   background: var(--bg);
   color: var(--text);
   font-family: var(--sans);
-  padding: 80px 40px 60px;
+  padding: var(--dev-top-space) var(--dev-gutter) 60px;
   overflow-x: hidden;
 }
 
@@ -309,7 +309,7 @@
   .compare-rules { padding: 24px 22px; }
 }
 @media (max-width: 560px) {
-  .compare-root { padding: 60px 16px 40px; }
+  .compare-root { padding: var(--dev-top-space) var(--dev-gutter) 40px; }
   .compare-head { margin-bottom: 56px; }
   .compare-rules { margin-bottom: 56px; }
   .compare-grid { gap: 14px; margin-bottom: 56px; }

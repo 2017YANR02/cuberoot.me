@@ -41,7 +41,7 @@ function Table({ children }: { children: React.ReactNode }) {
 export default function WcifPage() {
 
   return (
-    <div className="wcif-page">
+    <div className="wcif-page wcif-narrow">
       <DevTopbar />
 
       <header className="wcif-hero">

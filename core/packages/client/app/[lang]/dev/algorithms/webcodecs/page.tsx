@@ -69,8 +69,8 @@ export default function WebCodecsPage() {
       <div className="wc-page" style={{ ['--accent' as string]: ACCENT }}>
         <div className="wc-bg" />
         <div className="wc-scanlines" aria-hidden />
+        <DevTopbar standalone fallback="/dev/algorithms" />
         <div className="wc-inner">
-          <DevTopbar fallback="/dev/algorithms" />
 
           {/* ── HERO ── */}
           <header className="wc-hero">

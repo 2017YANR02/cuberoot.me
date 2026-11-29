@@ -1,4 +1,4 @@
-.solver-compare { max-width: var(--dev-content-max, 1120px); margin: 0 auto; padding: 24px 32px 48px; color: var(--foreground); }
+.solver-compare { width: min(var(--dev-content-max), calc(100% - 2 * var(--dev-gutter))); margin-inline: auto; padding: var(--dev-top-space) 0 48px; color: var(--foreground); }
 .compare-topbar, .compare-heading, .compare-section-head, .compare-controls, .compare-chart-caption, .compare-footer { display: flex; align-items: center; justify-content: space-between; gap: 24px; }
 .compare-topbar { margin-bottom: 68px; }
 .compare-hero { padding-bottom: 36px; }

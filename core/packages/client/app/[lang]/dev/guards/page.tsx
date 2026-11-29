@@ -21,8 +21,8 @@ export default function GuardsPage() {
       <div className="gd-bg" aria-hidden="true" />
       <div className="gd-bg-glow" aria-hidden="true" />
 
+      <DevTopbar standalone />
       <div className="gd-shell">
-        <DevTopbar />
 
         <header className="gd-hero">
           <div className="gd-hero-tag">// {tr({ zh: '立约束分层', en: 'layered constraints' })} · PreToolUse + CI</div>

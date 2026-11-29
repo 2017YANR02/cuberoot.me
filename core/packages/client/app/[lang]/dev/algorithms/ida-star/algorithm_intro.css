@@ -14,7 +14,7 @@
   background: var(--bg);
   color: var(--text);
   font-family: var(--sans);
-  padding: 80px 40px 80px;
+  padding: 0 0 80px;
   overflow-x: hidden;
 }
 
@@ -30,11 +30,10 @@
 
 .algo-page-inner {
   position: relative;
-  max-width: 860px;
+  width: min(860px, calc(100% - 2 * var(--dev-gutter)));
   margin: 0 auto;
 }
 
-.algo-page-inner > .dev-topbar { margin-bottom: 48px; }
 
 .algo-page-head { margin-bottom: 56px; }
 .algo-page-tag {
@@ -181,7 +180,7 @@
 .algo-page table.algo-table th.num { text-align: right; font-variant-numeric: tabular-nums; }
 
 @media (max-width: 760px) {
-  .algo-page { padding: 60px 18px 50px; }
+  .algo-page { padding: 0 0 50px; }
   .algo-page-head { margin-bottom: 36px; }
   .algo-section { margin-top: 40px; padding-top: 24px; }
 
@@ -223,3 +222,5 @@
     color: var(--code-plain);
   }
 }
+
+.algo-page > .dev-topbar { margin-bottom: 36px; }

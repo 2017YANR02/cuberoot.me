@@ -576,8 +576,8 @@ export default function IdaStarPage() {
     <LangCtx.Provider value={lang}>
       <div className="algo-page" style={{ ['--accent' as string]: ACCENT }}>
         <div className="algo-page-bg" />
+        <DevTopbar standalone fallback="/dev/algorithms" />
         <div className="algo-page-inner">
-          <DevTopbar fallback="/dev/algorithms" />
 
           <header className="algo-page-head">
             <div className="algo-page-tag">

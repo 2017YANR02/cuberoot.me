@@ -202,4 +202,5 @@
   .incident-evidence, .incident-facts, .incident-timeline li, .incident-lane { break-inside: avoid; }
 }
 
-.incident-wrap > .dev-topbar { padding-block: var(--dev-top-space); }
+
+.incident-page > .dev-topbar { margin-bottom: 0; }

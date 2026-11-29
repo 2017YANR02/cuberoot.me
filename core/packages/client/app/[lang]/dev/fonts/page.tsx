@@ -92,8 +92,8 @@ export default function CodeFontsPage() {
 
   return (
     <div className="fn">
+      <DevTopbar standalone />
       <header className="fn-head">
-        <DevTopbar />
         <h1 className="fn-title">
           <span className="fn-prefix">/</span>fonts
           <span className="fn-cursor">_</span>
