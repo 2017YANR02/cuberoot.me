@@ -241,3 +241,15 @@
 }
 
 .tk > .dev-topbar { margin-bottom: 28px; }
+
+.tk-paired-control { display: flex; gap: 12px; }
+.tk-paired-control > span {
+  display: flex; align-items: center; gap: 14px; padding: 12px 16px;
+  border: 1px solid var(--border-strong); border-radius: 2em;
+}
+.tk-paired-control b { font: 550 20px var(--font-sans); }
+.tk-paired-control i { width: 27px; height: 15px; border-radius: 1em; background: var(--accent); }
+.tk-paired-control i::after {
+  content: ''; display: block; width: 9px; height: 9px; margin: 3px 3px 3px auto;
+  border-radius: 50%; background: currentColor;
+}

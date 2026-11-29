@@ -54,3 +54,9 @@
 @media (max-width: 640px) {
   .llm-hub-hero { padding-block: 28px 24px; }
 }
+
+.llm-release-ticks { display: flex; width: fit-content; font: 11px/1.5 var(--font-mono); }
+.llm-release-ticks > div { min-width: 88px; }
+.llm-release-ticks time { display: block; color: var(--muted-foreground); }
+.llm-release-ticks b { display: block; position: relative; margin-top: 6px; padding-top: 8px; border-top: 1px solid var(--border-strong); }
+.llm-release-ticks b::before { content: ''; position: absolute; top: -3px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }

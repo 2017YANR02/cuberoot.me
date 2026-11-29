@@ -237,3 +237,20 @@
 }
 
 .fn > .dev-topbar { margin-bottom: 28px; }
+
+.fn-baseline {
+  display: flex;
+  align-items: baseline;
+  gap: .17em;
+  width: fit-content;
+  padding: 0 .12em;
+  background: linear-gradient(var(--border-default), var(--border-default)) left 76% / 100% 1px no-repeat;
+  font: 52px/1.24 var(--font-sans);
+}
+.fn-baseline span { font-family: 'SF Pro SC', var(--font-sans); }
+.fn-baseline b { color: var(--accent); font: 400 1.25em/1 'Fraunces', serif; }
+.fn-baseline code { font: .5em var(--font-mono); }
+@media (prefers-reduced-motion: no-preference) {
+  .fn-baseline b { animation: fn-weight 5s ease-in-out infinite alternate; }
+}
+@keyframes fn-weight { to { font-weight: 600; } }

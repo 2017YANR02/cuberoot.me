@@ -1,5 +1,6 @@
 'use client';
 
+import { showcaseScramble, showcaseSolution } from '@/lib/solver-showcase';
 import DevTopbar from '../_shared/DevTopbar';
 /**
  * /dev/solvers — 求解器舰队看板 (矩阵版).
@@ -19,8 +20,32 @@ import { tr } from '@/i18n/tr';
 // 纯 TS 非 WCA 求解器舰队数据 (CI 守卫 tests/dev-solvers-fleet-sync.test.ts 锁
 // NONWCA_TS 的 event 集 == CSTIMER_SOLVABLE_IDS). 数据核实自各 solver 头注 + NONWCA_PUZZLE_LOOP.md §1/§2.
 import { NONWCA_TS, NATIVE_TS, NONWCA_TS_PLANNED, TS_TIER_LABEL, TS_QUALITY } from './_fleet';
+import dynamic from 'next/dynamic';
+import { VisualCube } from '@/components/VisualCube';
+import LazyVisible from '@/components/LazyVisible';
 import NativeQuickStart from './_NativeQuickStart';
 import './solvers.css';
+
+const AlgPlayer = dynamic(() => import('@/components/AlgPlayer'), { ssr: false });
+
+const SOLVER_PREVIEW_SIZE = 208;
+
+function SolverPreview() {
+  const [play, setPlay] = useState(false);
+  useEffect(() => {
+    const media = window.matchMedia('(min-width: 721px) and (prefers-reduced-motion: no-preference)');
+    const sync = () => setPlay(media.matches);
+    sync();
+    media.addEventListener('change', sync);
+    return () => media.removeEventListener('change', sync);
+  }, []);
+  return <div className="solv-preview" style={{ width: play ? SOLVER_PREVIEW_SIZE : 84 }} aria-hidden="true" inert>
+    {play ? <LazyVisible rootMargin="0px" minHeight={SOLVER_PREVIEW_SIZE} unmountWhenHidden>
+      <AlgPlayer puzzle="3x3" set="" setup={showcaseScramble} alg={showcaseSolution} autoPlay loop
+        size={SOLVER_PREVIEW_SIZE} moveDurationMs={700} controlMode="none" hideResetView />
+    </LazyVisible> : <VisualCube view="iso" size={84} local alt="" />}
+  </div>;
+}
 
 const BROWSER_TS = [...NONWCA_TS, ...NATIVE_TS].sort((a, b) => a.tier.localeCompare(b.tier));
 
@@ -658,6 +683,7 @@ export default function SolversPage() {
       <div className="solv-shell">
 
         <header className="solv-hero">
+          <SolverPreview />
           <h1 className="dev-page-title">{tr({ zh: '求解器', en: 'Solvers' })}</h1>
           <p className="solv-sub">
             {tr({ zh: '原生统计分析器、浏览器 WASM 与纯 TypeScript 求解器的覆盖率、历史吞吐和表容量。表配置核对日期：2026-11-11。', en: 'Coverage, historical throughput and table sizes for native statistics analyzers, browser WASM and pure TypeScript solvers. Table configuration checked on 2026-11-11.' })}

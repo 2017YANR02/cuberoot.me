@@ -45,22 +45,30 @@ export default function WcaExportPage() {
         <AppLink href="/dev/wcif" className="wcif-back">WCIF</AppLink>
       </DevTopbar>
 
-      <header className="wcif-hero">
-        <h1 className="dev-page-title">WST Export</h1>
-        <p className="wcif-hero-sub">WCA Developer Database Export</p>
-        <p className="wcif-hero-tagline">
-          {tr({
-            zh: '世界魔方协会（WCA）软件团队（WST）每天发布的官方完整数据库快照：自 1982 年以来全部比赛、选手、成绩、轮次配置、打乱、赛程，一个 MySQL .sql.zip 打包。CubeRoot 的所有 WCA 统计、比赛中心、打乱难度、报名人数都从这份导出离线构建，不实时打 WCA 服务器。',
-            en: 'The official full database snapshot the WCA Software Team (WST) publishes daily: every competition, person, result, round config, scramble and schedule since 1982, in one MySQL .sql.zip. Every WCA stat on CubeRoot — the competition hub, scramble difficulty, registration counts — is built offline from this export rather than hitting WCA live.'
-        })}
-        </p>
-        <div className="wcif-hero-meta">
-          <span>{tr({ zh: '每日更新 · MySQL dump', en: 'Daily · MySQL dump' })}</span>
-          <span className="wcif-meta-sep">·</span>
-          <a href="https://www.worldcubeassociation.org/export/developer" target="_blank" rel="noopener noreferrer">
-            {tr({ zh: '官方导出页', en: 'Official export page'
-            })} ↗
-          </a>
+      <header className="wcif-hero dev-illustrated-heading">
+        <div>
+          <h1 className="dev-page-title">WST Export</h1>
+          <p className="wcif-hero-sub">WCA Developer Database Export</p>
+          <p className="wcif-hero-tagline">
+            {tr({
+              zh: '世界魔方协会（WCA）软件团队（WST）每天发布的官方完整数据库快照：自 1982 年以来全部比赛、选手、成绩、轮次配置、打乱、赛程，一个 MySQL .sql.zip 打包。CubeRoot 的所有 WCA 统计、比赛中心、打乱难度、报名人数都从这份导出离线构建，不实时打 WCA 服务器。',
+              en: 'The official full database snapshot the WCA Software Team (WST) publishes daily: every competition, person, result, round config, scramble and schedule since 1982, in one MySQL .sql.zip. Every WCA stat on CubeRoot — the competition hub, scramble difficulty, registration counts — is built offline from this export rather than hitting WCA live.'
+          })}
+          </p>
+          <div className="wcif-hero-meta">
+            <span>{tr({ zh: '每日更新 · MySQL dump', en: 'Daily · MySQL dump' })}</span>
+            <span className="wcif-meta-sep">·</span>
+            <a href="https://www.worldcubeassociation.org/export/developer" target="_blank" rel="noopener noreferrer">
+              {tr({ zh: '官方导出页', en: 'Official export page'
+              })} ↗
+            </a>
+          </div>
+        </div>
+        <div className="wst-snapshot" aria-hidden="true">
+          {['persons', 'competitions', 'results'].map(table => <div key={table}>
+            <code>{table}</code><i /><i /><i />
+          </div>)}
+          <time dateTime="2026-06">2026-06 · .sql.zip</time>
         </div>
       </header>
 

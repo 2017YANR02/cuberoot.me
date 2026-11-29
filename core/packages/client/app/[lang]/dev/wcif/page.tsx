@@ -3,6 +3,7 @@
 // WCIF (WCA Competition Interchange Format) 参考页 — 给开发者 / AI 速查比赛数据结构。
 // 内容据官方 spec v1.1 (github.com/thewca/wcif) + CubeRoot 实战用法整理。
 
+import { EventIcon } from '@/components/EventIcon/EventIcon';
 import DevTopbar from '../_shared/DevTopbar';
 import AppLink from '@/components/AppLink';
 import { tr } from '@/i18n/tr';
@@ -44,23 +45,33 @@ export default function WcifPage() {
     <div className="wcif-page wcif-narrow">
       <DevTopbar />
 
-      <header className="wcif-hero">
-        <h1 className="dev-page-title">WCIF</h1>
-        <p className="wcif-hero-sub">WCA Competition Interchange Format</p>
-        <p className="wcif-hero-tagline">
-          {tr({
-            zh: '世界魔方协会（WCA）比赛数据的标准 JSON 格式。一份 WCIF 完整描述一场比赛：报名选手、项目、轮次、赛程、成绩。CubeRoot 站内的比赛中心、赛程、打乱、报名人数统计全靠它。',
-            en: 'The standard JSON format for World Cube Association (WCA) competition data. One WCIF fully describes a competition: registered competitors, events, rounds, schedule, results. CubeRoot’s competition hub, schedule, scramble and registration stats all read from it.'
-        })}
-        </p>
-        <div className="wcif-hero-meta">
-          <span>{tr({ zh: '版本 1.1 · 稳定', en: 'v1.1 · Stable'
-        })}</span>
-          <span className="wcif-meta-sep">·</span>
-          <a href="https://github.com/thewca/wcif/blob/stable/specification.md" target="_blank" rel="noopener noreferrer">
-            {tr({ zh: '官方规范', en: 'Official spec'
-            })} ↗
-          </a>
+      <header className="wcif-hero dev-illustrated-heading">
+        <div>
+          <h1 className="dev-page-title">WCIF</h1>
+          <p className="wcif-hero-sub">WCA Competition Interchange Format</p>
+          <p className="wcif-hero-tagline">
+            {tr({
+              zh: '世界魔方协会（WCA）比赛数据的标准 JSON 格式。一份 WCIF 完整描述一场比赛：报名选手、项目、轮次、赛程、成绩。CubeRoot 站内的比赛中心、赛程、打乱、报名人数统计全靠它。',
+              en: 'The standard JSON format for World Cube Association (WCA) competition data. One WCIF fully describes a competition: registered competitors, events, rounds, schedule, results. CubeRoot’s competition hub, schedule, scramble and registration stats all read from it.'
+          })}
+          </p>
+          <div className="wcif-hero-meta">
+            <span>{tr({ zh: '版本 1.1 · 稳定', en: 'v1.1 · Stable'
+          })}</span>
+            <span className="wcif-meta-sep">·</span>
+            <a href="https://github.com/thewca/wcif/blob/stable/specification.md" target="_blank" rel="noopener noreferrer">
+              {tr({ zh: '官方规范', en: 'Official spec'
+              })} ↗
+            </a>
+          </div>
+        </div>
+        <div className="wcif-mini-schedule" aria-hidden="true">
+          <div className="wcif-mini-times"><span>09:00</span><span>10:00</span><span>11:00</span></div>
+          {[['333', 'R1', 'A'], ['222', 'R1', 'B'], ['333', 'R2', 'A']].map(([event, round, room]) => (
+            <div className="wcif-mini-row" key={event + round}>
+              <EventIcon event={event} /><code>{round}</code><div className="wcif-mini-lane"><i>{room}</i></div>
+            </div>
+          ))}
         </div>
       </header>
 

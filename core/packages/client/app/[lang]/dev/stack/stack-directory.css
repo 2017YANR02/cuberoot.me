@@ -1,46 +1,48 @@
-.stack-directory .dev-directory-hero::before {
-  background-image: radial-gradient(circle, color-mix(in srgb, var(--signal-info) 42%, transparent) 1px, transparent 1.5px);
-  background-size: 16px 16px;
-  mask-image: radial-gradient(ellipse at 72% 54%, var(--foreground) 26%, transparent 75%);
+.stack-directory .dev-directory-visual {
+  width: min(100%, 318px);
 }
 
-.stack-topology {
-  padding: 14px;
-  border: 1px solid color-mix(in srgb, var(--signal-info) 32%, var(--border-default));
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--signal-info) 6%, var(--background));
+.stack-layers {
+  display: block;
+  width: 100%;
+  height: auto;
+  color: var(--signal-info);
+  fill: none;
+  stroke: currentColor;
+  stroke-linejoin: round;
+  stroke-linecap: round;
 }
 
-.stack-topology figcaption {
-  margin-bottom: 10px;
-  color: var(--muted-foreground);
-  font: 12px/1.5 var(--font-mono);
+.stack-layer-plane {
+  fill: color-mix(in srgb, currentColor 6%, var(--background));
 }
 
-.stack-topology-route {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+.stack-layer-edge {
+  fill: color-mix(in srgb, currentColor 24%, var(--background));
 }
-.stack-topology-route > svg { flex: none; color: var(--signal-info); }
-.stack-topology-route > div {
-  display: grid;
-  justify-items: start;
-  min-width: 0;
-  gap: 4px;
-  padding: 8px;
-  border: 1px solid var(--border-default);
-  border-radius: 5px;
-  background: var(--background);
+
+.stack-layer-trace,
+.stack-layer-link {
+  stroke-opacity: .45;
 }
-.stack-topology-route > div svg { color: var(--signal-info); }
-.stack-topology-route code { color: var(--foreground); font: 12px/1.4 var(--font-mono); }
-.stack-topology-route span { color: var(--muted-foreground); font-size: 12px; }
+
+.stack-layer-packet {
+  stroke-width: 3;
+  stroke-dasharray: .1 1.1;
+  animation: stack-data-transfer 3s linear infinite;
+}
+
+.stack-layers > g:nth-child(2) .stack-layer-packet {
+  animation-delay: 1.5s;
+}
+
+@keyframes stack-data-transfer {
+  0% { stroke-dashoffset: .1; }
+  50%, 100% { stroke-dashoffset: -1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stack-layer-packet { animation: none; stroke-dashoffset: -.45; }
+}
+
 .stack-directory .dev-directory-group h2::before { border-color: var(--signal-info); }
-
-@media (max-width: 360px) {
-  .stack-topology { padding: 10px; }
-  .stack-topology-route { gap: 5px; }
-  .stack-topology-route > div { padding: 6px; }
-  .stack-topology-route > svg { width: 12px; }
-}

@@ -93,14 +93,19 @@ export default function CodeFontsPage() {
   return (
     <div className="fn">
       <DevTopbar standalone />
-      <header className="fn-head">
-        <h1 className="dev-page-title">{tr({ zh: '字体与样张', en: 'Fonts and specimens' })}</h1>
-        <p className="fn-sub">
-          {tr({
-            zh: '正文统一使用自托管 SF Pro Text 与苹方 Web 字体，其余展示、等宽和 PDF 字体按场景加载。下面列出字体样张、字重、用途与加载方式。',
-            en: 'Body text uses self-hosted SF Pro Text and PingFang Web fonts across devices. Display, monospace and PDF fonts load for their respective uses. Browse specimens, weights, usage and loading details below.'
-        })}
-        </p>
+      <header className="fn-head dev-illustrated-heading">
+        <div>
+          <h1 className="dev-page-title">{tr({ zh: '字体与样张', en: 'Fonts and specimens' })}</h1>
+          <p className="fn-sub">
+            {tr({
+              zh: '正文统一使用自托管 SF Pro Text 与苹方 Web 字体，其余展示、等宽和 PDF 字体按场景加载。下面列出字体样张、字重、用途与加载方式。',
+              en: 'Body text uses self-hosted SF Pro Text and PingFang Web fonts across devices. Display, monospace and PDF fonts load for their respective uses. Browse specimens, weights, usage and loading details below.'
+          })}
+          </p>
+        </div>
+        <div className="fn-baseline" aria-hidden="true">
+          <span lang="zh-Hans">魔</span><b>Aa</b><code>03.47</code>
+        </div>
       </header>
 
       {FONT_GROUPS.map((g) => (

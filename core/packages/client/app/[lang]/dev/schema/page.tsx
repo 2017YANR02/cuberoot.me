@@ -1033,6 +1033,9 @@ export default function SchemaPage() {
       <h1>{t('数据库 Schema', 'Database schema')}</h1>
       <InfoTooltip iconSize={18} ariaLabel={t('数据库目录说明', 'About this schema catalog')}
         content={t('PostgreSQL 表目录与迁移记录。WCA 镜像从官方导出重建，其余分类覆盖派生统计和站点业务。可按表名、关键字段、用途或迁移编号检索；空格分隔的关键词需同时匹配。目录列举关键字段，完整结构以 SQL 源码为准。', 'PostgreSQL tables and migrations. WCA mirrors are rebuilt from official exports; other categories cover derived statistics and site features. Search tables, key columns, purposes or migration numbers; space-separated terms must all match. The catalog lists key columns; SQL sources define the complete schema.')} />
+      <div className="schema-mini-relation" aria-hidden="true">
+        <span>recons<code>id</code></span><i /><span>recon_home_pins<code>recon_id</code></span>
+      </div>
     </header>
     <ReferenceCatalog entries={ENTRIES} categories={CATEGORIES} categoryParam="domain" entryParam="t"
       directoryLabel={t('数据库目录', 'Schema directory')}

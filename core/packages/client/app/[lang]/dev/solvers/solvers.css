@@ -21,15 +21,8 @@
   margin: 30px 0 8px;
   padding-block: 8px 16px;
 }
-.solv-hero::before {
-  position: absolute;
-  inset: 0 0 0 36%;
-  z-index: -1;
-  pointer-events: none;
-  content: '';
-  background: repeating-linear-gradient(to right, var(--border-strong) 0 1px, transparent 1px 22px);
-  mask-image: radial-gradient(ellipse at 70% 60%, var(--foreground), transparent 72%);
-}
+.solv-preview { float: right; margin-inline-start: 18px; pointer-events: none; }
+.solv-herostats { clear: both; }
 .solv-sub {
   margin: 14px 0 0;
   max-width: 60ch;

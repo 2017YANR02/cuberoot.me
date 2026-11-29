@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowRight, Braces, Database, PanelsTopLeft } from 'lucide-react';
+import { Braces, Database, PanelsTopLeft } from 'lucide-react';
 import { useT } from '@/hooks/useT';
 import { tr } from '@/i18n/tr';
 import { DevDirectory, DevDirectoryEntry, DevDirectoryGroup } from '../_shared/DevDirectory';
@@ -15,6 +15,35 @@ const GROUPS = [
   { id: 'dev', title: { zh: '开发工具', en: 'Development tools' } },
 ] as const;
 
+const stackLayers = [
+  { x: 206, y: 116, Icon: Database },
+  { x: 147, y: 75, Icon: Braces },
+  { x: 88, y: 34, Icon: PanelsTopLeft },
+];
+
+function StackLayers() {
+  return (
+    <svg className="stack-layers" viewBox="0 0 310 162" aria-hidden="true" focusable="false">
+      {stackLayers.map(({ x, y, Icon }, index) => (
+        <g key={y} transform={`translate(${x} ${y})`}>
+          <path className="stack-layer-edge" d="M-72 0 0 27 72 0v5L0 32-72 5Z" />
+          <path className="stack-layer-plane" d="M0-27 72 0 0 27-72 0Z" />
+          <g transform="matrix(1 .375 -1 .375 0 0)">
+            <Icon x={-15} y={-15} width={30} height={30} strokeWidth={1.8} />
+            <path className="stack-layer-trace" d="M18 0h12l7 7h22M-18 0h-13l-7-7h-16" />
+          </g>
+          {index > 0 && (
+            <g>
+              <path className="stack-layer-link" d="M54 12v16l5 2v11" />
+              <path className="stack-layer-packet" pathLength="1" d="M54 12v16l5 2v11" />
+            </g>
+          )}
+        </g>
+      ))}
+    </svg>
+  );
+}
+
 export default function StackLandingPage() {
   const t = useT();
   return (
@@ -22,18 +51,7 @@ export default function StackLandingPage() {
       className="stack-directory"
       title={t('技术栈', 'Technology stack')}
       description={t('从网页、API 到构建和开发工具，按职责查阅 CubeRoot 使用过的软件。', 'Explore the software behind CubeRoot’s web pages, API, builds, and development workflows.')}
-      visual={
-        <figure className="stack-topology">
-          <figcaption>{t('一次数据请求', 'A data request')}</figcaption>
-          <div className="stack-topology-route">
-            <div><PanelsTopLeft size={20} aria-hidden="true" /><code>Next.js</code><span>{t('页面', 'Web')}</span></div>
-            <ArrowRight size={16} aria-hidden="true" />
-            <div><Braces size={20} aria-hidden="true" /><code>Hono</code><span>API</span></div>
-            <ArrowRight size={16} aria-hidden="true" />
-            <div><Database size={20} aria-hidden="true" /><code>PostgreSQL</code><span>{t('数据', 'Data')}</span></div>
-          </div>
-        </figure>
-      }
+      visual={<StackLayers />}
     >
       {GROUPS.map(group => (
         <DevDirectoryGroup key={group.id} id={group.id} title={tr(group.title)}>

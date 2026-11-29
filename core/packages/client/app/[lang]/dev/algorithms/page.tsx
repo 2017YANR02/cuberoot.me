@@ -57,6 +57,57 @@ const GROUPS = [
   },
 ] as const;
 
+// Each branch starts at the endpoint of its parent.
+const searchBranches = [
+  { x: 14, y: 92, parent: -1 },
+  { x: 81, y: 58, parent: 0 },
+  { x: 81, y: 125, parent: 0 },
+  { x: 154, y: 28, parent: 1 },
+  { x: 154, y: 75, parent: 1 },
+  { x: 154, y: 113, parent: 2 },
+  { x: 154, y: 148, parent: 2 },
+  { x: 227, y: 12, parent: 3 },
+  { x: 227, y: 43, parent: 3 },
+  { x: 227, y: 63, parent: 4 },
+  { x: 227, y: 92, parent: 4 },
+  { x: 227, y: 123, parent: 5 },
+  { x: 227, y: 154, parent: 6 },
+  { x: 308, y: 24, parent: 8 },
+  { x: 308, y: 47, parent: 8 },
+  { x: 308, y: 78, parent: 10 },
+  { x: 308, y: 105, parent: 10 },
+];
+
+function searchPath(indices: number[]) {
+  const root = searchBranches[searchBranches[indices[0]].parent];
+  let path = `M ${root.x} ${root.y}`;
+  for (const index of indices) {
+    const end = searchBranches[index];
+    const start = searchBranches[end.parent];
+    const mid = (start.x + end.x) / 2;
+    path += ` C ${mid} ${start.y}, ${mid} ${end.y}, ${end.x} ${end.y}`;
+  }
+  return path;
+}
+
+function SearchTree() {
+  return (
+    <svg className="algorithm-search-tree" viewBox="0 0 326 168" aria-hidden="true">
+      <g className="algorithm-tree-branches">
+        {searchBranches.slice(1).map((_, i) => <path key={i} d={searchPath([i + 1])} />)}
+      </g>
+      <g className="algorithm-tree-traces">
+        <path className="algorithm-tree-probe" pathLength="1" d={searchPath([1, 3, 8, 13])} />
+        <path className="algorithm-tree-solution" pathLength="1" d={searchPath([1, 4, 10, 15])} />
+      </g>
+      {searchBranches.map(({ x, y }, index) => (
+        <circle key={index} cx={x} cy={y} r={index === 0 ? 5 : 2.8} />
+      ))}
+      <path className="algorithm-tree-goal" d="M308 69 317 78 308 87 299 78Z" />
+    </svg>
+  );
+}
+
 export default function AlgorithmsLandingPage() {
   const t = useT();
 
@@ -65,16 +116,7 @@ export default function AlgorithmsLandingPage() {
       className="algorithms-directory"
       title={t('算法导览', 'Algorithms')}
       description={t('CubeRoot 怎样求解魔方、读取智能魔方的转动，以及处理逐帧视频。', 'How CubeRoot solves cubes, reads smart-cube moves, and processes video frame by frame.')}
-      visual={
-        <figure className="algorithm-decision">
-          <figcaption>{t('IDA* 剪枝判断', 'IDA* pruning decision')}</figcaption>
-          <code className="algorithm-decision-root">f(n) = g(n) + h(n)</code>
-          <div className="algorithm-decision-branches">
-            <div><code>f(n) ≤ bound</code><span>{t('继续搜索', 'Search')}</span></div>
-            <div><code>f(n) &gt; bound</code><span>{t('剪掉分支', 'Prune')}</span></div>
-          </div>
-        </figure>
-      }
+      visual={<SearchTree />}
     >
       {GROUPS.map(group => (
         <DevDirectoryGroup key={group.id} id={`algos-${group.id}`} title={tr(group.title)}>

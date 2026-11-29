@@ -709,3 +709,12 @@
 }
 
 .ops-page > .dev-topbar { margin-bottom: 36px; }
+
+.ops-hero-prompt code::after {
+  content: ''; display: inline-block; width: .55em; height: 1em; margin-inline-start: .35em;
+  vertical-align: -.14em; background: currentColor;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ops-hero-prompt code::after { animation: ops-cursor 1s steps(1, end) 3; }
+}
+@keyframes ops-cursor { 50% { opacity: 0; } }

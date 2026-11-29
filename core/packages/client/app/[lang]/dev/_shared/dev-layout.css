@@ -77,3 +77,13 @@
   padding: var(--dev-top-space) 0 40px;
 }
 .dev-photo-page .cube-photo-header { margin-top: 20px; }
+
+.dev-illustrated-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 20px clamp(24px, 5vw, 72px);
+}
+@media (max-width: 720px) {
+  .dev-illustrated-heading { grid-template-columns: minmax(0, 1fr); }
+}

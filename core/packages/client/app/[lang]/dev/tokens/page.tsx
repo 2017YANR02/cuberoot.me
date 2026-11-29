@@ -11,6 +11,10 @@ import { tr } from '@/i18n/tr';
 import './tokens.css';
 import { GROUPS, type Kind, type Swatch, type Token } from './_tokens';
 
+const tokens = GROUPS.flatMap(group => group.tokens);
+const surfaces = tokens.find(token => token.name === '--card')!;
+const ink = tokens.find(token => token.name === '--foreground')!;
+
 const RECIPES: { code: string; zh: string; en: string }[] = [
   { code: 'color-mix(in srgb, var(--foreground) 8%, transparent)', zh: '半透明叠加(hover 底 / 细分隔线)', en: 'Translucent overlay (hover base, hairline)' },
   { code: 'color-mix(in srgb, var(--accent) 12%, transparent)', zh: 'accent 弱化(tag / 选中底)', en: 'Soft accent (tag / selected bg)' },
@@ -65,14 +69,21 @@ export default function CodeTokensPage() {
   return (
     <div className="tk">
       <DevTopbar standalone />
-      <header className="tk-head">
-        <h1 className="dev-page-title">{tr({ zh: '颜色令牌', en: 'Color tokens' })}</h1>
-        <p className="tk-sub">
-          {tr({
-            zh: '全站配色的单一来源。背景 / 文字 / 品牌 / 状态 / 边框五组令牌,每个都把亮、暗两套真值并排给你看;需要中间色一律 color-mix 从令牌推,绝不硬码灰阶。写 CSS 取色照这页来。',
-            en: 'The single source for every color on the site. Five groups — surface, text, brand, signal, border — each showing its real light and dark value side by side. Need an in-between shade? Derive it from a token with color-mix; never hardcode greys. Pick from here when writing CSS.'
-        })}
-        </p>
+      <header className="tk-head dev-illustrated-heading">
+        <div>
+          <h1 className="dev-page-title">{tr({ zh: '颜色令牌', en: 'Color tokens' })}</h1>
+          <p className="tk-sub">
+            {tr({
+              zh: '全站配色的单一来源。背景 / 文字 / 品牌 / 状态 / 边框五组令牌,每个都把亮、暗两套真值并排给你看;需要中间色一律 color-mix 从令牌推,绝不硬码灰阶。写 CSS 取色照这页来。',
+              en: 'The single source for every color on the site. Five groups — surface, text, brand, signal, border — each showing its real light and dark value side by side. Need an in-between shade? Derive it from a token with color-mix; never hardcode greys. Pick from here when writing CSS.'
+          })}
+          </p>
+        </div>
+        <div className="tk-paired-control" aria-hidden="true">
+          {(['light', 'dark'] as const).map(mode => <span key={mode} style={{
+            backgroundColor: surfaces[mode].css, color: ink[mode].css,
+          }}><b>Aa</b><i /></span>)}
+        </div>
       </header>
 
       {GROUPS.map((g) => (

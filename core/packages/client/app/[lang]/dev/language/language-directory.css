@@ -1,42 +1,49 @@
-.language-directory .dev-directory-hero::before {
-  background: repeating-linear-gradient(to bottom, var(--border-strong) 0 1px, transparent 1px 22px);
-  mask-image: linear-gradient(to right, transparent 5%, var(--foreground) 65%, transparent);
+.language-directory .dev-directory-visual {
+  width: min(100%, 350px);
 }
 
-.language-example {
+.language-logo-wall {
+  display: grid;
+  align-items: center;
+  height: 144px;
+  margin-inline: 14px;
   overflow: hidden;
-  border: 1px solid var(--border-strong);
-  border-radius: 10px;
-  background: var(--card);
-  color: var(--foreground);
-  font: 13px/1.7 var(--font-mono);
+  transform: rotate(-13deg);
+  mask-image: linear-gradient(to right, transparent, var(--foreground) 16% 84%, transparent);
 }
 
-.language-example figcaption {
-  width: fit-content;
-  padding: 7px 14px 6px;
-  border-bottom: 2px solid var(--accent);
-  color: var(--muted-foreground);
-  font-size: 12px;
+.language-logo-rows {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
 }
 
-.language-example pre {
-  padding: 12px 18px 16px;
-  border-top: 1px solid var(--border-default);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  font: inherit;
-  background: var(--background);
+.language-logo-track {
+  display: flex;
+  width: max-content;
+  animation: language-logo-scroll 30s linear infinite;
 }
 
-.language-example pre span {
-  color: color-mix(in srgb, var(--signal-info) 75%, var(--foreground));
+.language-logo-track:nth-child(2) {
+  animation-duration: 36s;
+  animation-delay: -9s;
 }
-.language-example pre strong {
-  color: color-mix(in srgb, var(--signal-success) 70%, var(--foreground));
-  font-weight: inherit;
+
+.language-logo-track:nth-child(3) {
+  animation-delay: -14s;
 }
-.language-example pre em {
-  color: var(--muted-foreground);
-  font-style: normal;
+
+.language-logo-sequence {
+  display: flex;
+  gap: 42px;
+  padding-inline-end: 42px;
+}
+
+@keyframes language-logo-scroll {
+  to { transform: translateX(-50%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .language-logo-track { animation: none; }
+  .language-logo-track:nth-child(2) { transform: translateX(-38px); }
 }

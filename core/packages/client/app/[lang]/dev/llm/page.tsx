@@ -73,9 +73,16 @@ export default function CodeLlmPage() {
   return (
     <main className="llm-hub dev-width">
       <DevTopbar />
-      <header className="llm-hub-hero">
-        <h1 className="dev-page-title">{t('大模型', 'Language models')}</h1>
-        <p>{t('CubeRoot 目前使用 Codex 维护。这里也收录 Claude 的近期版本和早期协作记录。', 'CubeRoot is maintained with Codex. This directory also covers recent Claude models and the project’s earlier work with Claude.')}</p>
+      <header className="llm-hub-hero dev-illustrated-heading">
+        <div>
+          <h1 className="dev-page-title">{t('大模型', 'Language models')}</h1>
+          <p>{t('CubeRoot 目前使用 Codex 维护。这里也收录 Claude 的近期版本和早期协作记录。', 'CubeRoot is maintained with Codex. This directory also covers recent Claude models and the project’s earlier work with Claude.')}</p>
+        </div>
+        <div className="llm-release-ticks" aria-hidden="true">
+          {[...CLAUDE_MODELS].sort((a, b) => a.date.localeCompare(b.date)).map(model => (
+            <div key={model.title}><time dateTime={model.date}>{model.date.slice(5)}</time><b>{model.title.replace('Claude ', '')}</b></div>
+          ))}
+        </div>
       </header>
 
       <section className="llm-hub-section" aria-labelledby="llm-codex">

@@ -3,7 +3,7 @@
 import { Calculator, Database, ListOrdered } from 'lucide-react';
 import { useT } from '@/hooks/useT';
 import { tr } from '@/i18n/tr';
-import { DevDirectory, DevDirectoryEntry, DevDirectoryGroup } from '../_shared/DevDirectory';
+import { DevBrandMark, DevDirectory, DevDirectoryEntry, DevDirectoryGroup } from '../_shared/DevDirectory';
 import { LANGUAGE_BRANDS } from './language-brands';
 import './language-directory.css';
 
@@ -43,6 +43,29 @@ const COMPARISONS = [
   ['scramble', '17 种语言解析打乱', 'Scramble parsing in 17 languages', '用同一个三阶打乱示例，比较解析结果和错误处理。', 'Compare parsing and error handling on the same 3×3 scramble.', 'R U R′ U′', ListOrdered],
 ] as const;
 
+const logoRows = [0, 1, 2].map(row =>
+  LANGUAGES.filter((_, index) => index % 3 === row)
+    .flatMap(([slug]) => LANGUAGE_BRANDS[slug] ?? [])
+);
+
+function LanguageLogoWall() {
+  return (
+    <div className="language-logo-wall" aria-hidden="true">
+      <div className="language-logo-rows">
+        {logoRows.map(brands => (
+          <div className="language-logo-track" key={brands[0].src}>
+            {[0, 1].map(copy => (
+              <div className="language-logo-sequence" key={copy}>
+                {brands.map(brand => <DevBrandMark key={brand.src} brand={brand} size={38} />)}
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export default function LanguageDirectoryPage() {
   const t = useT();
 
@@ -51,12 +74,7 @@ export default function LanguageDirectoryPage() {
       className="language-directory"
       title={t('编程语言', 'Programming languages')}
       description={t('从语言的设计与生态入手，再用同一道魔方题对照各自的实现。', 'Explore language design and ecosystems, then compare implementations of the same cubing problems.')}
-      visual={
-        <figure className="language-example">
-          <figcaption>TypeScript</figcaption>
-          <pre><code><span>const</span>{' result = parse('}<strong>{`"R U R' U'"`}</strong>{');\n'}{'result.ok  '}<em>{'// true'}</em></code></pre>
-        </figure>
-      }
+      visual={<LanguageLogoWall />}
     >
       <DevDirectoryGroup id="language-comparisons" title={t('并排比较', 'Side by side')}>
         {COMPARISONS.map(([slug, titleZh, titleEn, zh, en, example, icon]) => (

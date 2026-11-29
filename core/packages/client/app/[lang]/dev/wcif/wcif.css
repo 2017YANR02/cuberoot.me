@@ -174,3 +174,39 @@
     .wcif-page { padding: 1rem 0.9rem 3rem; }
     .wcif-field-d { min-width: 12rem; }
 }
+
+.wcif-mini-schedule { width: 258px; max-width: 100%; font: 11px var(--font-mono); color: var(--muted-foreground); }
+.wcif-mini-times { display: flex; justify-content: space-between; margin: 0 0 10px 54px; }
+.wcif-mini-row { display: grid; grid-template-columns: 20px 22px 1fr; gap: 6px; align-items: center; margin: 6px 0; }
+.wcif-mini-row > svg { font-size: 18px; }
+.wcif-mini-lane { height: 23px; border-inline-start: 1px solid var(--border-default); }
+.wcif-mini-lane i {
+  display: block; width: 46%; height: 100%; padding-inline: 7px;
+  border-inline-start: 2px solid currentColor; background: color-mix(in srgb, currentColor 12%, transparent);
+  font-style: normal; line-height: 23px;
+}
+.wcif-mini-row:nth-child(3) i { margin-inline-start: 21%; width: 36%; }
+.wcif-mini-row:last-child i { margin-inline-start: 69%; width: 31%; }
+.wcif-mini-row:last-child { color: var(--accent); }
+@media (prefers-reduced-motion: no-preference) {
+  .wcif-mini-row:last-child { animation: wcif-round-focus 5s ease-in-out infinite alternate; }
+}
+@keyframes wcif-round-focus { from { color: var(--muted-foreground); } to { color: var(--accent); } }
+
+.wst-snapshot { position: relative; width: 254px; height: 130px; }
+.wst-snapshot > div {
+  position: absolute; left: 120px; top: 0; width: 116px; height: 68px; padding: 7px 10px;
+  background: var(--background); border: 1px solid var(--border-strong);
+  border-top: 2px solid var(--accent); transform: translate(var(--x), var(--y));
+}
+.wst-snapshot > div:nth-child(1) { --x: -120px; --y: 0px; }
+.wst-snapshot > div:nth-child(2) { --x: -60px; --y: 23px; }
+.wst-snapshot > div:nth-child(3) { --x: 0px; --y: 46px; }
+.wst-snapshot code, .wst-snapshot time { font: 11px var(--font-mono); }
+.wst-snapshot i { display: block; width: 83%; margin-top: 5px; border-top: 1px solid var(--border-strong); }
+.wst-snapshot i:last-child { width: 60%; }
+.wst-snapshot time { position: absolute; bottom: 0; right: 18px; color: var(--muted-foreground); }
+@media (prefers-reduced-motion: no-preference) {
+  .wst-snapshot > div { animation: wst-pack 7s ease-in-out infinite; }
+}
+@keyframes wst-pack { 0%, 23%, 100% { transform: translate(var(--x), var(--y)); } 58%, 78% { transform: translate(calc(var(--x) * .1), calc(40px + var(--y) * .16)); } }
