@@ -27,7 +27,7 @@
 
 <!-- auth-doc-review
 {
-  "fingerprint": "11fbb1c3865131ba8ce9f85e105e966133dc7652f02b4ff4c029b4486400381d",
-  "reason": "Reviewed the account and privacy entry points for the Douyin consent confirmation. Updated the public bilingual sign-in guidance and recorded the separate policy links. Competition follow requests extend the shared HTTP method type without changing session or identity binding rules."
+  "fingerprint": "283de5dd4ace052ddb39aaa823e677b0aceac2f09653d02375dad0227f99621d",
+  "reason": "Reviewed the account and privacy entry points for the Douyin consent confirmation. Updated the public bilingual sign-in guidance and recorded the separate policy links. Competition follow requests extend the shared HTTP method type. Reviewed the isolated legacy competition review redirect, weekly arena route registration and schema, and installed-client timer state changes. These changes leave sign-in, session handoff, identity binding, and deletion behavior unchanged."
 }
 -->
