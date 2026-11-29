@@ -680,7 +680,7 @@ export default function SolversPage() {
           {zh ? '数据' : 'data'} {snapshot}{live ? ' ↻' : ''}
         </span>
       </DevTopbar>
-      <div className="solv-shell">
+      <div className="dev-width">
 
         <header className="solv-hero">
           <SolverPreview />

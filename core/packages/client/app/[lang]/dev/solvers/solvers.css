@@ -6,12 +6,6 @@
   color: var(--foreground);
   padding: 0 0 80px;
 }
-.solv-shell {
-  position: relative;
-  width: min(880px, calc(100% - 2 * var(--dev-gutter)));
-  margin: 0 auto;
-}
-
 .solv-snapshot { color: var(--faint-foreground); letter-spacing: 0.03em; }
 
 /* hero */
