@@ -1,25 +1,18 @@
 @reference "../../../../../components/glass-utilities.css";
-/* Claude Sonnet 5 intro — palette intentionally locked to Anthropic's brand
-   (ivory / ink / book-cloth coral), independent of site theme tokens, mirroring
-   the sibling /dev/llm/fable page. Locked light like /calc (page-scope
-   color-scheme). */
-
 .s5-page {
-  /* Anthropic brand palette */
-  --s5-bg: #F0EEE6;          /* ivory section bg */
-  --s5-bg-raised: #FAF9F5;   /* card / raised ivory */
-  --s5-ink: #141413;         /* near-black ink */
-  --s5-ink-soft: #534F4A;    /* secondary text */
-  --s5-ink-faint: #87827B;   /* tertiary text */
-  --s5-coral: #D97757;       /* Claude coral */
-  --s5-clay: #CC785C;        /* book cloth */
-  --s5-line: #E3DFD3;        /* hairline border */
-  --s5-line-strong: #CFC9BA;
+  --s5-bg: var(--background);
+  --s5-bg-raised: var(--card);
+  --s5-ink: var(--foreground);
+  --s5-ink-soft: var(--muted-foreground);
+  --s5-ink-faint: var(--muted-foreground);
+  --s5-coral: var(--accent);
+  --s5-clay: color-mix(in srgb, var(--accent) 72%, var(--foreground));
+  --s5-line: var(--border-default);
+  --s5-line-strong: var(--border-strong);
   --s5-serif: 'Tiempos Text', 'Source Serif 4', Charter, Georgia, Cambria, 'Songti SC', 'Noto Serif SC', serif;
   --s5-sans: 'Styrene A', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
   --s5-mono: var(--font-mono, ui-monospace, 'Cascadia Code', Menlo, Consolas, monospace);
 
-  color-scheme: light;
   background: var(--s5-bg);
   color: var(--s5-ink);
   font-family: var(--s5-sans);
@@ -29,9 +22,7 @@
 }
 
 .s5-shell {
-  max-width: 1080px;
-  margin: 0 auto;
-  padding: 0 24px 96px;
+  padding-bottom: 96px;
 }
 
 /* ── top strip ─────────────────────────────────────────── */
@@ -101,7 +92,7 @@
   background: var(--s5-ink);
   color: var(--s5-bg-raised);
 }
-.s5-btn-dark:hover { background: #2b2a28; }
+.s5-btn-dark:hover { background: color-mix(in srgb, var(--s5-ink) 85%, var(--s5-bg)); }
 .s5-btn-ghost {
   border: 1px solid var(--s5-line-strong);
   color: var(--s5-ink);
@@ -486,8 +477,8 @@
   align-items: start;
 }
 .s5-code {
-  background: #1F1E1D;
-  color: #EDEAE3;
+  background: var(--muted);
+  color: var(--s5-ink);
   border-radius: 18px;
   padding: 24px;
   font-family: var(--s5-mono);
@@ -496,9 +487,9 @@
   overflow-x: auto;
   margin: 0;
 }
-.s5-code .tok-k { color: #D97757; }
-.s5-code .tok-s { color: #B8C97D; }
-.s5-code .tok-c { color: #8C877E; }
+.s5-code .tok-k { color: var(--s5-clay); }
+.s5-code .tok-s { color: color-mix(in srgb, var(--signal-success) 70%, var(--foreground)); }
+.s5-code .tok-c { color: var(--s5-ink-soft); }
 .s5-dev-notes { display: flex; flex-direction: column; gap: 0; }
 .s5-dev-note {
   display: flex;
@@ -590,7 +581,7 @@
   .s5-ladder-sub { display: none; }
 }
 @media (max-width: 560px) {
-  .s5-shell { padding: 0 16px 72px; }
+  .s5-shell { padding-bottom: 72px; }
   .s5-section { padding-top: 60px; }
   .s5-cap-grid,
   .s5-safety-grid { grid-template-columns: 1fr; }
@@ -609,17 +600,7 @@
 
 /* Site scenery: preserve the original surface when scenery is disabled. */
 @media screen {
-  body[data-site-scenery] .s5-page {
-    --s5-bg: var(--background);
-    --s5-bg-raised: var(--card);
-    --s5-ink: var(--foreground);
-    --s5-ink-soft: var(--muted-foreground);
-    --s5-ink-faint: var(--faint-foreground);
-    --s5-line: var(--border-default);
-    --s5-line-strong: var(--border-strong);
-    color-scheme: inherit;
-    background: transparent;
-  }
+  body[data-site-scenery] .s5-page { background: transparent; }
 
   body[data-site-scenery] .s5-side-card,
   body[data-site-scenery] .s5-bench-card,

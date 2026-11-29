@@ -2,7 +2,7 @@
 
 import { useCopy } from '@/hooks/useCopy';
 import DevTopbar from '../_shared/DevTopbar';
-// /dev/dead-code — 介绍 knip + 本站三层死代码守卫。自包含静态内容,跟 /dev 系其他页独立设计(art-directed dark)。
+// /dev/dead-code documents knip and CubeRoot’s dead-code checks.
 
 import Link from '@/components/AppLink';
 import { CopySuccessIcon } from '@/components/CopySuccessIcon';
@@ -129,17 +129,12 @@ export default function DeadCodePage() {
 
   return (
     <div className="dc-page">
-      <div className="dc-bg" aria-hidden="true" />
-      <div className="dc-bg-glow" aria-hidden="true" />
-
       <DevTopbar standalone />
-      <div className="dc-shell">
+      <div className="dc-shell dev-width">
 
         <header className="dc-hero">
           <div className="dc-hero-tag">// {tr({ zh: '死代码防治', en: 'dead-code prevention' })} · knip 6.21</div>
-          <h1 className="dc-hero-title">
-            dead-code<span className="dc-hero-cursor">_</span>
-          </h1>
+          <h1 className="dev-page-title">{tr({ zh: '死代码检查', en: 'Dead-code checks' })}</h1>
           <p className="dc-hero-sub">
             {tr({
               zh: '没人调用的文件、装了不用的依赖、导出却无人 import 的函数 —— 多 AI 并行开发下,死代码堆得飞快。这页讲我们怎么用 knip 把它扫干净,再用三层守卫把它挡在门外。',

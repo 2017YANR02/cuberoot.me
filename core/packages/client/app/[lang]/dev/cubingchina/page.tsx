@@ -379,10 +379,6 @@ export default function CubingChinaIntroPage() {
   return (
     <LangCtx.Provider value={lang}>
       <div ref={rootRef} className="cc-intro-root">
-        <div className="grid-bg" />
-        <div className="glow glow-tl" />
-        <div className="glow glow-br" />
-
         <nav className="nav dev-article-nav">
           <DevTopbar>
             <ul className="nav-links">
@@ -403,10 +399,9 @@ export default function CubingChinaIntroPage() {
           {/* Hero */}
           <section className="hero">
             <div className="hero-tag">// Cubing China / September 2026 update / v1 archive</div>
-            <h1 className="hero-title">
+            <h1 className="hero-title dev-page-title">
               <span className="hero-name"><L zh="粗饼网" en="CubingChina" /></span>
-              <span className="hero-colon">:</span>
-              <span className="hero-type">ChinaWcaHub</span>
+              <span className="hero-tech">ChinaWcaHub</span>
             </h1>
             <p className="hero-sub">
               <L

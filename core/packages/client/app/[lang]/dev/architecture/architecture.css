@@ -1,6 +1,5 @@
 /* ─── /dev/architecture ────────────────────────
- * 技术文档风。中性色 alias 到 :root token,跟 ThemeToggle 翻 light/dark。
- * 品牌深蓝 accent + hot/green/warn 信号色 page-scope 保留,dark 下提亮 accent。
+ * 技术文档沿用全站主题，图示用状态颜色区分不同路径。
  * ──────────────────────────────────────────────── */
 
 /* ── Sticky sub-nav ────────────────────────────── */
@@ -344,14 +343,13 @@
   --ink-dim: var(--muted-foreground);
   --ink-mute: var(--faint-foreground);
   --rule: var(--border-default);
-  --accent: var(--user-accent, #1F3A6E);
-  --hot: #D97757;
-  --green: #4A7A4A;
-  --warn: #C2410C;
+  --hot: color-mix(in srgb, var(--signal-warning) 70%, var(--foreground));
+  --green: color-mix(in srgb, var(--signal-success) 75%, var(--foreground));
+  --warn: var(--destructive);
 
   --sans: var(--font-sans);
   --serif: 'Charter', 'Iowan Old Style', 'Georgia', 'Times New Roman', serif;
-  --mono: 'Cascadia Code', 'SF Mono', Consolas, monospace;
+  --mono: var(--font-mono);
 
   background: var(--bg);
   color: var(--ink);
@@ -361,12 +359,6 @@
   min-height: 100vh;
   padding: var(--dev-top-space) var(--dev-gutter) 80px;
 }
-
-/* dark 模式提亮品牌深蓝 — #1F3A6E 在 #171717 底上对比度太低 */
-@media (prefers-color-scheme: dark) {
-  html:not([data-theme=light]) .arch-page { --accent: var(--user-accent, #6B8FCE); }
-}
-html[data-theme=dark] .arch-page { --accent: var(--user-accent, #6B8FCE); }
 
 .arch-page code {
   font-family: var(--mono);
@@ -492,7 +484,7 @@ html[data-theme=dark] .arch-page { --accent: var(--user-accent, #6B8FCE); }
   border-radius: 8px;
   padding: 32px 24px;
   margin: 0 0 36px;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.02);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--foreground) 2%, transparent);
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
 }
@@ -777,8 +769,8 @@ html[data-theme=dark] .arch-page { --accent: var(--user-accent, #6B8FCE); }
   line-height: 1.4;
   white-space: nowrap;
 }
-.arch-tag-own  { color: var(--green); border-color: rgba(74, 122, 74, .35); background: color-mix(in srgb, var(--green) 12%, var(--bg-elev)); }
-.arch-tag-port { color: var(--hot);   border-color: rgba(217, 119, 87, .35); background: color-mix(in srgb, var(--hot) 12%, var(--bg-elev)); }
+.arch-tag-own  { color: var(--green); border-color: color-mix(in srgb, var(--green) 35%, transparent); background: color-mix(in srgb, var(--green) 12%, var(--bg-elev)); }
+.arch-tag-port { color: var(--hot);   border-color: color-mix(in srgb, var(--hot) 35%, transparent); background: color-mix(in srgb, var(--hot) 12%, var(--bg-elev)); }
 .arch-tag-fork { color: var(--ink-mute); border-color: var(--rule); background: var(--bg-elev); }
 
 .arch-mod-link {
@@ -1060,8 +1052,8 @@ html[data-theme=dark] .arch-page { --accent: var(--user-accent, #6B8FCE); }
 .tracer-tab.active {
   background: var(--accent);
   border-color: var(--accent);
-  color: var(--user-accent-foreground, #FFF);
-  box-shadow: 0 2px 8px rgba(31, 58, 110, 0.16);
+  color: var(--accent-foreground);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 16%, transparent);
 }
 .tracer-tab-label {
   font-family: var(--sans);
@@ -1069,14 +1061,13 @@ html[data-theme=dark] .arch-page { --accent: var(--user-accent, #6B8FCE); }
   font-weight: 700;
   letter-spacing: -.01em;
 }
-.tracer-tab.active .tracer-tab-label { color: #FFF; }
 .tracer-tab-route {
   font-family: var(--mono);
   font-size: 11px;
   color: var(--ink-mute);
   letter-spacing: -.01em;
 }
-.tracer-tab.active .tracer-tab-route { color: rgba(255, 255, 255, 0.78); }
+.tracer-tab.active .tracer-tab-route { color: var(--accent-foreground); }
 
 .tracer-flow {
   list-style: none;
@@ -1107,17 +1098,17 @@ html[data-theme=dark] .arch-page { --accent: var(--user-accent, #6B8FCE); }
   filter: none;
   border-color: var(--accent);
   background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 14%, var(--bg-elev)) 0%, var(--bg-elev) 100%);
-  box-shadow: 0 2px 10px rgba(31, 58, 110, 0.10);
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--accent) 10%, transparent);
 }
 .tracer-stage.hit {
   border-color: var(--green);
   background: linear-gradient(180deg, color-mix(in srgb, var(--green) 14%, var(--bg-elev)) 0%, var(--bg-elev) 100%);
-  box-shadow: 0 2px 10px rgba(74, 122, 74, 0.14);
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--green) 14%, transparent);
 }
 .tracer-stage.final:not(.hit) {
   border-color: var(--hot);
   background: linear-gradient(180deg, color-mix(in srgb, var(--hot) 14%, var(--bg-elev)) 0%, var(--bg-elev) 100%);
-  box-shadow: 0 2px 10px rgba(217, 119, 87, 0.15);
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--hot) 15%, transparent);
 }
 .tracer-stage-num {
   font-family: var(--mono);
@@ -1154,11 +1145,11 @@ html[data-theme=dark] .arch-page { --accent: var(--user-accent, #6B8FCE); }
   letter-spacing: .08em;
   padding: 2px 6px;
   border-radius: 3px;
-  background: var(--green);
-  color: #FFF;
+  background: color-mix(in srgb, var(--green) 12%, var(--card));
+  color: var(--foreground);
   white-space: nowrap;
 }
-.tracer-stage-badge-end { background: var(--hot); }
+.tracer-stage-badge-end { background: color-mix(in srgb, var(--hot) 12%, var(--card)); }
 .tracer-stage:not(:last-child)::after {
   content: '';
   position: absolute;
@@ -1180,8 +1171,8 @@ html[data-theme=dark] .arch-page { --accent: var(--user-accent, #6B8FCE); }
   font-family: var(--mono);
   font-size: 12px;
   color: var(--hot);
-  background: rgba(217, 119, 87, 0.08);
-  border: 1px solid rgba(217, 119, 87, 0.25);
+  background: color-mix(in srgb, var(--hot) 8%, transparent);
+  border: 1px solid color-mix(in srgb, var(--hot) 25%, transparent);
   padding: 4px 10px;
   border-radius: 4px;
   font-weight: 600;
@@ -1304,12 +1295,12 @@ html[data-theme=dark] .arch-page { --accent: var(--user-accent, #6B8FCE); }
 .tl-entry.tl-migration .tl-date::after { border-color: var(--accent); }
 .tl-entry.tl-dx        .tl-date::after { border-color: var(--green); }
 .tl-entry.tl-feature   .tl-date::after { border-color: var(--hot); }
-.tl-entry.tl-infra     .tl-date::after { border-color: #7E5BAE; }
+.tl-entry.tl-infra     .tl-date::after { border-color: var(--signal-info); }
 .tl-entry.open .tl-date::after { background: currentColor; }
 .tl-entry.tl-migration.open .tl-date::after { background: var(--accent); }
 .tl-entry.tl-dx.open        .tl-date::after { background: var(--green); }
 .tl-entry.tl-feature.open   .tl-date::after { background: var(--hot); }
-.tl-entry.tl-infra.open     .tl-date::after { background: #7E5BAE; }
+.tl-entry.tl-infra.open     .tl-date::after { background: var(--signal-info); }
 
 .tl-body {
   flex: 1;
@@ -1321,11 +1312,11 @@ html[data-theme=dark] .arch-page { --accent: var(--user-accent, #6B8FCE); }
 }
 .tl-trigger:hover .tl-body {
   border-color: var(--accent);
-  box-shadow: 0 2px 8px rgba(31, 58, 110, 0.06);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 6%, transparent);
 }
 .tl-entry.open .tl-body {
   border-color: var(--accent);
-  box-shadow: 0 4px 14px rgba(31, 58, 110, 0.09);
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 9%, transparent);
 }
 
 .tl-head-line {
@@ -1347,10 +1338,10 @@ html[data-theme=dark] .arch-page { --accent: var(--user-accent, #6B8FCE); }
   text-transform: uppercase;
   white-space: nowrap;
 }
-.tl-tag-migration { color: var(--accent); border-color: rgba(31, 58, 110, 0.3); background: rgba(31, 58, 110, 0.06); }
-.tl-tag-dx        { color: var(--green);  border-color: rgba(74, 122, 74, 0.35); background: rgba(74, 122, 74, 0.07); }
-.tl-tag-feature   { color: var(--hot);    border-color: rgba(217, 119, 87, 0.35); background: rgba(217, 119, 87, 0.07); }
-.tl-tag-infra     { color: #7E5BAE;       border-color: rgba(126, 91, 174, 0.35); background: rgba(126, 91, 174, 0.06); }
+.tl-tag-migration { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 30%, transparent); background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.tl-tag-dx        { color: var(--green);  border-color: color-mix(in srgb, var(--green) 35%, transparent); background: color-mix(in srgb, var(--green) 7%, transparent); }
+.tl-tag-feature   { color: var(--hot);    border-color: color-mix(in srgb, var(--hot) 35%, transparent); background: color-mix(in srgb, var(--hot) 7%, transparent); }
+.tl-tag-infra     { color: var(--signal-info);       border-color: color-mix(in srgb, var(--signal-info) 35%, transparent); background: color-mix(in srgb, var(--signal-info) 6%, transparent); }
 
 .tl-title {
   font-family: var(--sans);
@@ -1422,7 +1413,7 @@ html[data-theme=dark] .arch-page { --accent: var(--user-accent, #6B8FCE); }
   margin-bottom: -1px;
   transition: color .12s, background .12s, border-color .12s;
 }
-.history-tab:hover { color: var(--ink); background: rgba(31, 58, 110, 0.04); }
+.history-tab:hover { color: var(--ink); background: color-mix(in srgb, var(--accent) 4%, transparent); }
 .history-tab.active {
   color: var(--accent);
   background: var(--bg-elev);

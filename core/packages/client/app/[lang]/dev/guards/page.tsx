@@ -2,7 +2,6 @@
 
 import DevTopbar from '../_shared/DevTopbar';
 // /dev/guards — 汇总散落仓库各处的「写入即拦」PreToolUse hook + CI 棘轮测试。
-// 自包含静态内容,跟 /dev 系其他页独立设计(art-directed dark,guard-red 主题)。
 // 数据在 ./_guards.ts(与 tests/dev-guards-drift.test.ts 共享,改这页先改那份数据)。
 
 import Link from '@/components/AppLink';
@@ -18,17 +17,12 @@ export default function GuardsPage() {
 
   return (
     <div className="gd-page">
-      <div className="gd-bg" aria-hidden="true" />
-      <div className="gd-bg-glow" aria-hidden="true" />
-
       <DevTopbar standalone />
-      <div className="gd-shell">
+      <div className="gd-shell dev-width">
 
         <header className="gd-hero">
           <div className="gd-hero-tag">// {tr({ zh: '立约束分层', en: 'layered constraints' })} · PreToolUse + CI</div>
-          <h1 className="gd-hero-title">
-            guards<span className="gd-hero-cursor">_</span>
-          </h1>
+          <h1 className="dev-page-title">{tr({ zh: '代码守卫', en: 'Code guards' })}</h1>
           <p className="gd-hero-sub">
             {tr({
               zh: '多 AI 并行写这个仓库,反模式靠记忆口头约定挡不住。每条规则先问"最早能卡在哪":能在落盘那一刻拦的写进 PreToolUse hook,拦不住的(跨文件 / 需要全仓上下文)退到 CI 棘轮兜底,两层一起铺,不只做事后那层。',

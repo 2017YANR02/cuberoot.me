@@ -411,10 +411,6 @@ export default function WcaSiteIntroPage() {
   return (
     <LangCtx.Provider value={lang}>
       <div ref={rootRef} className="wca-intro-root">
-        <div className="grid-bg" />
-        <div className="glow glow-tl" />
-        <div className="glow glow-br" />
-
         <nav className="nav dev-article-nav">
           <DevTopbar>
             <ul className="nav-links">
@@ -434,10 +430,9 @@ export default function WcaSiteIntroPage() {
           {/* Hero */}
           <section className="hero">
             <div className="hero-tag">// 1982 Budapest · WCA est. 2004 · Rails since 2008 · Ruby 3.4 · GPL-3.0 · migrating to Next.js</div>
-            <h1 className="hero-title">
+            <h1 className="hero-title dev-page-title">
               <span className="hero-name"><L zh="WCA 官网" en="WCA Website" /></span>
-              <span className="hero-colon">:</span>
-              <span className="hero-type">SourceOfTruth</span>
+              <span className="hero-tech">SourceOfTruth</span>
             </h1>
             <p className="hero-sub">
               <L

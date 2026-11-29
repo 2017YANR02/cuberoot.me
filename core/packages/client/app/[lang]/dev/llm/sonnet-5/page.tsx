@@ -123,7 +123,7 @@ export default function Sonnet5Page() {
   return (
     <div className="s5-page">
       <DevTopbar standalone fallback="/dev/llm" />
-      <div className="s5-shell">
+      <div className="s5-shell dev-width">
 
         {/* ── Hero ── */}
         <header className="s5-hero">
