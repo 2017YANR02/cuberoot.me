@@ -1,6 +1,8 @@
 'use client';
 
 import { Braces, Database, PanelsTopLeft } from 'lucide-react';
+import { useState } from 'react';
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { useT } from '@/hooks/useT';
 import { tr } from '@/i18n/tr';
 import { DevDirectory, DevDirectoryEntry, DevDirectoryGroup } from '../_shared/DevDirectory';
@@ -8,12 +10,15 @@ import { STACK_BRANDS, STACK_CONCEPT_ICONS } from './_lib/stack-brands';
 import { STACK_TOOLS_META } from './_lib/stack_meta';
 import './stack-directory.css';
 
-const GROUPS = [
-  { id: 'frontend', title: { zh: '前端', en: 'Frontend' } },
-  { id: 'backend', title: { zh: '后端', en: 'Backend' } },
-  { id: 'edge', title: { zh: '边缘与网络', en: 'Edge and networking' } },
-  { id: 'dev', title: { zh: '开发工具', en: 'Development tools' } },
-] as const;
+const GROUPS = ['frontend', 'backend', 'edge', 'dev'] as const;
+type StackGroup = (typeof GROUPS)[number];
+
+const GROUP_LABELS = {
+  frontend: { zh: '前端', en: 'Frontend' },
+  backend: { zh: '后端', en: 'Backend' },
+  edge: { zh: '边缘与网络', en: 'Edge and networking' },
+  dev: { zh: '开发工具', en: 'Development tools' },
+} as const;
 
 const stackLayers = [
   { x: 206, y: 116, Icon: Database },
@@ -46,6 +51,7 @@ function StackLayers() {
 
 export default function StackLandingPage() {
   const t = useT();
+  const [group, setGroup] = useState<StackGroup>('frontend');
   return (
     <DevDirectory
       className="stack-directory"
@@ -53,20 +59,27 @@ export default function StackLandingPage() {
       description={t('从网页、API 到构建和开发工具，按职责查阅 CubeRoot 使用过的软件。', 'Explore the software behind CubeRoot’s web pages, API, builds, and development workflows.')}
       visual={<StackLayers />}
     >
-      {GROUPS.map(group => (
-        <DevDirectoryGroup key={group.id} id={group.id} title={tr(group.title)}>
-          {STACK_TOOLS_META.filter(tool => tool.group === group.id).map(tool => (
-            <DevDirectoryEntry
-              key={tool.slug}
-              href={`/dev/stack/${tool.slug}`}
-              title={tool.name}
-              description={tr({ zh: tool.zh.tagline, en: tool.en.tagline })}
-              brand={STACK_BRANDS[tool.slug]}
-              icon={STACK_CONCEPT_ICONS[tool.slug]}
-            />
-          ))}
-        </DevDirectoryGroup>
-      ))}
+      <LiquidGlassChips
+        className="stack-directory-switch"
+        role="listbox"
+        ariaLabel={t('技术栈分类', 'Technology stack category')}
+        items={GROUPS}
+        value={group}
+        onChange={setGroup}
+        getLabel={item => tr(GROUP_LABELS[item])}
+      />
+      <DevDirectoryGroup id={group} title={tr(GROUP_LABELS[group])}>
+        {STACK_TOOLS_META.filter(tool => tool.group === group).map(tool => (
+          <DevDirectoryEntry
+            key={tool.slug}
+            href={`/dev/stack/${tool.slug}`}
+            title={tool.name}
+            description={tr({ zh: tool.zh.tagline, en: tool.en.tagline })}
+            brand={STACK_BRANDS[tool.slug]}
+            icon={STACK_CONCEPT_ICONS[tool.slug]}
+          />
+        ))}
+      </DevDirectoryGroup>
     </DevDirectory>
   );
 }
