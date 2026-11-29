@@ -1,6 +1,7 @@
 'use client';
 
 import DevTopbar from '../../_shared/DevTopbar';
+import LanguageMark from '../_intro/LanguageMark';
 
 import { installIntroEffects } from '../../_shared/intro-effects';
 import { useEffect, useRef } from 'react';
@@ -10,37 +11,6 @@ import { LangCtx, L, type Lang } from '../_intro/Lang';
 import './csharp_intro.css';
 
 // 256x256 official-purple logo with stylised C# glyph
-const CS_LOGO_SVG = (
-  <svg viewBox="0 0 256 256">
-    <defs>
-      <linearGradient id="cs-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-        <stop offset="0%" stopColor="#8C66F2" />
-        <stop offset="100%" stopColor="#2E1480" />
-      </linearGradient>
-      <linearGradient id="cs-c-grad" x1="0%" y1="0%" x2="0%" y2="100%">
-        <stop offset="0%" stopColor="#FFFFFF" />
-        <stop offset="100%" stopColor="#D5C3FF" />
-      </linearGradient>
-    </defs>
-    <rect width="256" height="256" rx="32" fill="url(#cs-grad)" />
-    {/* C glyph */}
-    <path
-      d="M170 92 C158 80 142 74 124 74 C92 74 68 98 68 132 C68 166 92 190 124 190 C142 190 158 184 170 172"
-      stroke="url(#cs-c-grad)"
-      strokeWidth="20"
-      fill="none"
-      strokeLinecap="round"
-    />
-    {/* # — two horizontal bars + two vertical bars */}
-    <g stroke="#FFFFFF" strokeWidth="9" strokeLinecap="round">
-      <line x1="178" y1="100" x2="226" y2="100" />
-      <line x1="174" y1="138" x2="222" y2="138" />
-      <line x1="192" y1="84" x2="184" y2="156" />
-      <line x1="216" y1="84" x2="208" y2="156" />
-    </g>
-  </svg>
-);
-
 interface HistoryItem {
   year: ReactNode;
   highlight?: boolean;
@@ -505,10 +475,7 @@ export default function CsharpIntroPage() {
 
   return (
     <LangCtx.Provider value={lang}>
-      <div ref={rootRef} className="csharp-intro-root">
-        <div className="grid-bg" />
-        <div className="glow glow-tl" />
-        <div className="glow glow-br" />
+      <div ref={rootRef} className="csharp-intro-root language-article">
 
         <nav className="nav dev-article-nav">
           <DevTopbar fallback="/dev/language">
@@ -531,11 +498,10 @@ export default function CsharpIntroPage() {
           {/* Hero */}
           <section className="hero">
             <div className="hero-tag">// 2000 — 2026 · Microsoft · Anders Hejlsberg · managed code, then everywhere</div>
-            <h1 className="hero-title">
-              <span className="hero-name">C#</span>
-              <span className="hero-colon">:</span>
-              <span className="hero-type">ManagedCode</span>
-            </h1>
+            <div className="hero-heading">
+              <div className="hero-brand"><LanguageMark slug="csharp" size={44} /></div>
+              <h1 className="dev-page-title">C#</h1>
+            </div>
             <p className="hero-sub">
               <L
                 zh={<>Anders Hejlsberg 2000 年在微软<strong>用 Turbo Pascal / Delphi 那一代的肌肉记忆</strong>做出来的现代托管语言。25 年后, C# 仍在<strong>企业后端、Unity 游戏、跨平台 UI</strong>三条战线同时是主力——而<strong>async/await、LINQ、record</strong>这些早被全语言抄完的东西, 头一份就在这里。</>}
@@ -560,26 +526,13 @@ export default function CsharpIntroPage() {
                 <span className="stat-label"><L zh={<>TIOBE / IEEE / RedMonk<br /><em>多年长期 top-5</em></>} en={<>TIOBE / IEEE / RedMonk<br /><em>long-time top-5</em></>} /></span>
               </div>
             </div>
-            <div className="hero-cube">
-              <div className="hero-cube-face f-front">{CS_LOGO_SVG}</div>
-            </div>
-            <div className="hero-floats">
-              <span className="float f1">async/await</span>
-              <span className="float f2">{'IEnumerable<T>'}</span>
-              <span className="float f3">@parameter</span>
-              <span className="float f4">record Point(x,y)</span>
-              <span className="float f5">{'Span<byte>'}</span>
-              <span className="float f6">LINQ from x in xs</span>
-              <span className="float f7">.NET 10</span>
-              <span className="float f8">Roslyn</span>
-              <span className="float f9">Unity</span>
-              <span className="float f10">Blazor WASM</span>
-              <span className="float f11">PTX · ROCm</span>
-              <span className="float f12">Native AOT</span>
-            </div>
-            <div className="scroll-cue">
-              <span>scroll</span>
-              <svg viewBox="0 0 12 24" width="12" height="24"><path d="M6 0v22M2 18l4 4 4-4" stroke="currentColor" fill="none" strokeWidth="1.5" /></svg>
+            <div className="hero-keywords">
+              <code>async/await</code>
+              <code>{'IEnumerable<T>'}</code>
+              <code>@parameter</code>
+              <code>record Point(x,y)</code>
+              <code>{'Span<byte>'}</code>
+              <code>LINQ from x in xs</code>
             </div>
           </section>
 
@@ -1189,7 +1142,7 @@ export default function CsharpIntroPage() {
               </ul>
             </div>
             <div className="footer-col footer-sig">
-              <div className="footer-logo">{CS_LOGO_SVG}</div>
+              <div className="footer-logo"><LanguageMark slug="csharp" size={28} /></div>
               <p className="footer-line"><L zh="单页中文 / English 双语 · 资料截至 2026-05" en="Single-page guide · zh / en · last updated 2026-05" /></p>
               <p className="footer-line dim"><code>{`Console.WriteLine("C#, still here.");`}</code></p>
             </div>

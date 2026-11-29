@@ -1,6 +1,7 @@
 'use client';
 
 import DevTopbar from '../../_shared/DevTopbar';
+import LanguageMark from '../_intro/LanguageMark';
 
 import { installIntroEffects } from '../../_shared/intro-effects';
 import { useEffect, useRef, useMemo, useState } from 'react';
@@ -26,28 +27,6 @@ function TeXBlock({ src }: { src: string }) {
   );
   return <div className="kx-tex-block" dangerouslySetInnerHTML={{ __html: html }} />;
 }
-
-const KATEX_LOGO_SVG = (
-  <svg viewBox="0 0 256 256">
-    <defs>
-      <linearGradient id="kx-shield" x1="0%" y1="0%" x2="0%" y2="100%">
-        <stop offset="0%" stopColor="#48E0C8" />
-        <stop offset="55%" stopColor="#2BB39A" />
-        <stop offset="100%" stopColor="#14644F" />
-      </linearGradient>
-      <linearGradient id="kx-inner" x1="0%" y1="0%" x2="0%" y2="100%">
-        <stop offset="0%" stopColor="#2BB39A" />
-        <stop offset="100%" stopColor="#0A2E26" />
-      </linearGradient>
-    </defs>
-    <rect x="16" y="16" width="224" height="224" rx="36" fill="url(#kx-shield)" />
-    <rect x="32" y="32" width="192" height="192" rx="26" fill="url(#kx-inner)" opacity=".55" />
-    <g fill="#fff" fontFamily="'Cascadia Code', monospace" fontWeight="700">
-      <text x="128" y="146" textAnchor="middle" fontSize="72" letterSpacing="-2">KaTeX</text>
-      <text x="128" y="196" textAnchor="middle" fontSize="22" letterSpacing="6" fillOpacity=".7">{'\\sum \\int \\frac'}</text>
-    </g>
-  </svg>
-);
 
 interface HistoryItem {
   year: ReactNode;
@@ -600,10 +579,7 @@ export default function KatexIntroPage() {
 
   return (
     <LangCtx.Provider value={lang}>
-      <div ref={rootRef} className="katex-intro-root">
-        <div className="grid-bg" />
-        <div className="glow glow-tl" />
-        <div className="glow glow-br" />
+      <div ref={rootRef} className="katex-intro-root language-article">
 
         <nav className="nav dev-article-nav">
           <DevTopbar fallback="/dev/language">
@@ -629,11 +605,10 @@ export default function KatexIntroPage() {
           {/* Hero */}
           <section className="hero">
             <div className="hero-tag">// 2013 — 2026 · Khan Academy · Emily Eisenberg + Sophie Alpert · MIT · math in the browser at 100× MathJax speed</div>
-            <h1 className="hero-title">
-              <span className="hero-name">KaTeX</span>
-              <span className="hero-colon">:</span>
-              <span className="hero-type">{'<math/>'}</span>
-            </h1>
+            <div className="hero-heading">
+              <div className="hero-brand"><LanguageMark slug="katex" size={44} /></div>
+              <h1 className="dev-page-title">KaTeX</h1>
+            </div>
             <p className="hero-sub">
               <L
                 zh={<><strong>KaTeX = 浏览器里 100× MathJax 速度的 LaTeX 数学渲染器</strong>。Khan Academy 2013 立项, 2014 开源, <em>同步</em>返回 HTML 字符串, 1ms 渲一条公式, 250KB 一次缓存。<strong>本页所有公式</strong> (包括下面这条) 都是 KaTeX 实时渲——见 <a href="/dev/language/latex">/dev/language/latex</a> 看它实现的 LaTeX 子集来自哪里。</>}
@@ -661,26 +636,14 @@ export default function KatexIntroPage() {
                 <span className="stat-label"><L zh={<>gzip 总大小<br /><em>vs MathJax ~1.6MB</em></>} en={<>gzipped total<br /><em>vs MathJax ~1.6MB</em></>} /></span>
               </div>
             </div>
-            <div className="hero-cube">
-              {KATEX_LOGO_SVG}
-            </div>
-            <div className="hero-floats">
-              <span className="float f1">{'\\frac{a}{b}'}</span>
-              <span className="float f2">{'\\sum_{i=1}^n'}</span>
-              <span className="float f3">renderToString</span>
-              <span className="float f4">displayMode</span>
-              <span className="float f5">auto-render</span>
-              <span className="float f6">{'\\mathbb{R}'}</span>
-              <span className="float f7">Khan Academy</span>
-              <span className="float f8">Emily Eisenberg</span>
-              <span className="float f9">Pre-Stash</span>
-              <span className="float f10">no MathML deps</span>
-              <span className="float f11">{'\\int_0^1'}</span>
-              <span className="float f12">{'\\ce{H2O}'}</span>
-            </div>
-            <div className="scroll-cue">
-              <span>scroll</span>
-              <svg viewBox="0 0 12 24" width="12" height="24"><path d="M6 0v22M2 18l4 4 4-4" stroke="currentColor" fill="none" strokeWidth="1.5" /></svg>
+
+            <div className="hero-keywords">
+              <code>{'\\frac{a}{b}'}</code>
+              <code>{'\\sum_{i=1}^n'}</code>
+              <code>renderToString</code>
+              <code>displayMode</code>
+              <code>auto-render</code>
+              <code>{'\\mathbb{R}'}</code>
             </div>
           </section>
 
@@ -1292,7 +1255,7 @@ export default function KatexIntroPage() {
               </ul>
             </div>
             <div className="footer-col footer-sig">
-              <div className="footer-logo">{KATEX_LOGO_SVG}</div>
+              <div className="footer-logo"><LanguageMark slug="katex" size={28} /></div>
               <p className="footer-line"><L zh="单页中文 / English 双语 · 资料截至 2026-05" en="Single-page guide · zh / en · last updated 2026-05" /></p>
               <p className="footer-line dim"><code>{'katex.renderToString(src) // returns string, instantly'}</code></p>
             </div>

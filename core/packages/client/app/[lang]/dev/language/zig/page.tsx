@@ -1,6 +1,7 @@
 'use client';
 
 import DevTopbar from '../../_shared/DevTopbar';
+import LanguageMark from '../_intro/LanguageMark';
 
 import { installIntroEffects } from '../../_shared/intro-effects';
 import { useEffect, useRef } from 'react';
@@ -8,16 +9,6 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LangCtx, L, type Lang } from '../_intro/Lang';
 import './zig_intro.css';
-
-const ZIG_LOGO_SVG = (
-  <svg viewBox="0 0 256 256">
-    <rect width="256" height="256" rx="28" fill="#121212" />
-    <path
-      fill="#F7A41D"
-      d="M40 70h60v22l-32 50h32v22H32v-22l32-50H40zm68 0h22v94h-22zm30 0h60v22h-32l32 50v22h-60v-22h32l-32-50z"
-    />
-  </svg>
-);
 
 interface HistoryItem {
   year: ReactNode;
@@ -460,10 +451,7 @@ export default function ZigIntroPage() {
 
   return (
     <LangCtx.Provider value={lang}>
-      <div ref={rootRef} className="zig-intro-root">
-        <div className="grid-bg" />
-        <div className="glow glow-tl" />
-        <div className="glow glow-br" />
+      <div ref={rootRef} className="zig-intro-root language-article">
 
         <nav className="nav dev-article-nav">
           <DevTopbar fallback="/dev/language">
@@ -484,11 +472,10 @@ export default function ZigIntroPage() {
           {/* Hero */}
           <section className="hero">
             <div className="hero-tag">// 2015 — 2026 · Andrew Kelley · Zig Software Foundation</div>
-            <h1 className="hero-title">
-              <span className="hero-name">Zig</span>
-              <span className="hero-colon">:</span>
-              <span className="hero-type">C</span>
-            </h1>
+            <div className="hero-heading">
+              <div className="hero-brand"><LanguageMark slug="zig" size={44} /></div>
+              <h1 className="dev-page-title">Zig</h1>
+            </div>
             <p className="hero-sub">
               <L
                 zh={<>给"系统编程"换一块没有<strong>隐藏控制流</strong>的地基。没有析构、没有异常、没有运算符重载、没有预处理器——你看见什么，CPU 就跑什么。十一年没到 1.0，却已经撑起 Bun / TigerBeetle / Ghostty。</>}
@@ -513,26 +500,13 @@ export default function ZigIntroPage() {
                 <span className="stat-label"><L zh={<>隐藏的内存分配<br /><em>每次 alloc 都看得见</em></>} en={<>hidden allocations<br /><em>every alloc is visible</em></>} /></span>
               </div>
             </div>
-            <div className="hero-cube">
-              <div className="hero-cube-face f-front">{ZIG_LOGO_SVG}</div>
-            </div>
-            <div className="hero-floats">
-              <span className="float f1">comptime</span>
-              <span className="float f2">!T</span>
-              <span className="float f3">defer</span>
-              <span className="float f4">errdefer</span>
-              <span className="float f5">@cImport</span>
-              <span className="float f6">try</span>
-              <span className="float f7">packed</span>
-              <span className="float f8">Allocator</span>
-              <span className="float f9">zig cc</span>
-              <span className="float f10">no hidden</span>
-              <span className="float f11">@TypeOf</span>
-              <span className="float f12">build.zig</span>
-            </div>
-            <div className="scroll-cue">
-              <span>scroll</span>
-              <svg viewBox="0 0 12 24" width="12" height="24"><path d="M6 0v22M2 18l4 4 4-4" stroke="currentColor" fill="none" strokeWidth="1.5" /></svg>
+            <div className="hero-keywords">
+              <code>comptime</code>
+              <code>!T</code>
+              <code>defer</code>
+              <code>errdefer</code>
+              <code>@cImport</code>
+              <code>try</code>
             </div>
           </section>
 
@@ -991,7 +965,7 @@ export default function ZigIntroPage() {
               </ul>
             </div>
             <div className="footer-col footer-sig">
-              <div className="footer-logo">{ZIG_LOGO_SVG}</div>
+              <div className="footer-logo"><LanguageMark slug="zig" size={28} /></div>
               <p className="footer-line"><L zh="单页中文 / English 双语 · 资料截至 2026-05" en="Single-page guide · zh / en · last updated 2026-05" /></p>
               <p className="footer-line dim"><code>{`const future: !Stable = try roadmap.toOne();`}</code></p>
             </div>

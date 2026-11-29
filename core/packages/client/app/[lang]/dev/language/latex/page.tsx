@@ -1,6 +1,7 @@
 'use client';
 
 import DevTopbar from '../../_shared/DevTopbar';
+import LanguageMark from '../_intro/LanguageMark';
 
 import { installIntroEffects } from '../../_shared/intro-effects';
 import { useEffect, useRef, useMemo } from 'react';
@@ -20,26 +21,6 @@ function TeXBlock({ src }: { src: string }) {
   const html = useMemo(() => katex.renderToString(src, { throwOnError: false, output: 'html', strict: 'ignore', displayMode: true }), [src]);
   return <div className="lx-tex-block" dangerouslySetInnerHTML={{ __html: html }} />;
 }
-
-const LATEX_LOGO_SVG = (
-  <svg viewBox="0 0 256 256">
-    <defs>
-      <linearGradient id="lx-bg" x1="0%" y1="0%" x2="0%" y2="100%">
-        <stop offset="0%" stopColor="#2AB5A8" />
-        <stop offset="55%" stopColor="#008080" />
-        <stop offset="100%" stopColor="#004D4D" />
-      </linearGradient>
-    </defs>
-    <rect x="16" y="16" width="224" height="224" rx="20" fill="url(#lx-bg)" />
-    <g fill="#F5EDD8" fontFamily="'Latin Modern Roman', Georgia, serif" fontWeight="700">
-      <text x="36" y="156" fontSize="98" fontStyle="italic">L</text>
-      <text x="84" y="118" fontSize="62" fontStyle="italic">A</text>
-      <text x="128" y="156" fontSize="98" fontStyle="italic">T</text>
-      <text x="170" y="186" fontSize="62" fontStyle="italic">E</text>
-      <text x="200" y="156" fontSize="98" fontStyle="italic">X</text>
-    </g>
-  </svg>
-);
 
 interface HistoryItem {
   year: ReactNode;
@@ -680,10 +661,7 @@ export default function LatexIntroPage() {
 
   return (
     <LangCtx.Provider value={lang}>
-      <div ref={rootRef} className="latex-intro-root">
-        <div className="grid-bg" />
-        <div className="glow glow-tl" />
-        <div className="glow glow-br" />
+      <div ref={rootRef} className="latex-intro-root language-article">
 
         <nav className="nav dev-article-nav">
           <DevTopbar fallback="/dev/language">
@@ -708,11 +686,10 @@ export default function LatexIntroPage() {
           {/* Hero */}
           <section className="hero">
             <div className="hero-tag">// 1978 — 2026 · Donald Knuth · Leslie Lamport · LaTeX2e · TeX 3.141592653 · π</div>
-            <h1 className="hero-title">
-              <span className="hero-name">LaTeX</span>
-              <span className="hero-colon">:</span>
-              <span className="hero-type">{'\\typography{math}'}</span>
-            </h1>
+            <div className="hero-heading">
+              <div className="hero-brand"><LanguageMark slug="latex" size={44} /></div>
+              <h1 className="dev-page-title">LaTeX</h1>
+            </div>
             <p className="hero-sub">
               <L
                 zh={<><strong>LaTeX = TeX + 一套人话宏</strong>——把 Knuth 1978 年那个"<em>给数学排版用的 6 个月的小项目</em>"40 年来逐步外推, 直到它<strong>排出了世界上 90% 的数学论文</strong>。它不漂亮、不轻量、不易学; 但<em>没有替代</em>。</>}
@@ -737,28 +714,14 @@ export default function LatexIntroPage() {
                 <span className="stat-label"><L zh={<>CTAN 包数<br /><em>~4GB · 数学界的 npm</em></>} en={<>CTAN packages<br /><em>~4 GB · the math-world npm</em></>} /></span>
               </div>
             </div>
-            <div className="hero-cube">
-              {LATEX_LOGO_SVG}
-            </div>
-            <div className="hero-floats">
-              <span className="float f1">{'\\frac{1}{2}'}</span>
-              <span className="float f2">{'\\begin{equation}'}</span>
-              <span className="float f3">TikZ</span>
-              <span className="float f4">{'\\documentclass'}</span>
-              <span className="float f5">beamer</span>
-              <span className="float f6">bibtex</span>
-              <span className="float f7">{'\\section{...}'}</span>
-              <span className="float f8">{'\\usepackage{amsmath}'}</span>
-              <span className="float f9">pdflatex</span>
-              <span className="float f10">xelatex</span>
-              <span className="float f11">lualatex</span>
-              <span className="float f12">{'\\maketitle'}</span>
-              <span className="float f13">{'\\cite{knuth1984}'}</span>
-              <span className="float f14">tectonic</span>
-            </div>
-            <div className="scroll-cue">
-              <span>scroll</span>
-              <svg viewBox="0 0 12 24" width="12" height="24"><path d="M6 0v22M2 18l4 4 4-4" stroke="currentColor" fill="none" strokeWidth="1.5" /></svg>
+
+            <div className="hero-keywords">
+              <code>{'\\frac{1}{2}'}</code>
+              <code>{'\\begin{equation}'}</code>
+              <code>TikZ</code>
+              <code>{'\\documentclass'}</code>
+              <code>beamer</code>
+              <code>bibtex</code>
             </div>
           </section>
 
@@ -1275,7 +1238,7 @@ export default function LatexIntroPage() {
               </ul>
             </div>
             <div className="footer-col footer-sig">
-              <div className="footer-logo">{LATEX_LOGO_SVG}</div>
+              <div className="footer-logo"><LanguageMark slug="latex" size={28} /></div>
               <p className="footer-line"><L zh="单页中文 / English 双语 · 资料截至 2026-05" en="Single-page guide · zh / en · last updated 2026-05" /></p>
               <p className="footer-line dim"><code>{'\\documentclass{article} % typography that won\'t die'}</code></p>
             </div>

@@ -1,6 +1,7 @@
 'use client';
 
 import DevTopbar from '../../_shared/DevTopbar';
+import LanguageMark from '../_intro/LanguageMark';
 
 import { installIntroEffects } from '../../_shared/intro-effects';
 import { useEffect, useRef } from 'react';
@@ -11,43 +12,6 @@ import './sql_intro.css';
 import { tr } from '@/i18n/tr';
 
 // Stylized cylinder DB logo — three stacked ellipses with a SELECT wordmark
-const SQL_LOGO_SVG = (
-  <svg viewBox="0 0 256 256">
-    <defs>
-      <linearGradient id="sq-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-        <stop offset="0%" stopColor="#4A8FC4" />
-        <stop offset="100%" stopColor="#1E4868" />
-      </linearGradient>
-      <linearGradient id="sq-cyl" x1="50%" y1="0%" x2="50%" y2="100%">
-        <stop offset="0%" stopColor="#6FAEDB" />
-        <stop offset="100%" stopColor="#336791" />
-      </linearGradient>
-    </defs>
-    <rect width="256" height="256" rx="28" fill="url(#sq-grad)" />
-    {/* DB cylinder body */}
-    <path
-      d="M64 76 L64 180 C64 192 92 200 128 200 C164 200 192 192 192 180 L192 76"
-      fill="url(#sq-cyl)"
-      stroke="#9FCBE8"
-      strokeWidth="2"
-    />
-    {/* top ellipse */}
-    <ellipse cx="128" cy="76" rx="64" ry="14" fill="#9FCBE8" stroke="#fff" strokeWidth="2" />
-    {/* mid divider lines */}
-    <path
-      d="M64 110 C64 122 92 130 128 130 C164 130 192 122 192 110"
-      fill="none" stroke="#9FCBE8" strokeWidth="2" opacity=".55"
-    />
-    <path
-      d="M64 144 C64 156 92 164 128 164 C164 164 192 156 192 144"
-      fill="none" stroke="#9FCBE8" strokeWidth="2" opacity=".4"
-    />
-    {/* SQL wordmark on top ellipse */}
-    <text x="128" y="82" textAnchor="middle" fontFamily="Cascadia Code, monospace"
-      fontSize="22" fontWeight="700" fill="#0A1014" letterSpacing="2">SQL</text>
-  </svg>
-);
-
 interface HistoryItem {
   year: ReactNode;
   highlight?: boolean;
@@ -478,10 +442,7 @@ export default function SqlIntroPage() {
 
   return (
     <LangCtx.Provider value={lang}>
-      <div ref={rootRef} className="sql-intro-root">
-        <div className="grid-bg" />
-        <div className="glow glow-tl" />
-        <div className="glow glow-br" />
+      <div ref={rootRef} className="sql-intro-root language-article">
 
         <nav className="nav dev-article-nav">
           <DevTopbar fallback="/dev/language">
@@ -503,11 +464,10 @@ export default function SqlIntroPage() {
           {/* Hero */}
           <section className="hero">
             <div className="hero-tag">// 1970 — 2026 · Codd · Chamberlin · Boyce · the relational lineage</div>
-            <h1 className="hero-title">
-              <span className="hero-name">SQL</span>
-              <span className="hero-colon">:</span>
-              <span className="hero-type">DeclarativeQuery</span>
-            </h1>
+            <div className="hero-heading">
+              <div className="hero-brand"><LanguageMark slug="sql" size={44} /></div>
+              <h1 className="dev-page-title">SQL</h1>
+            </div>
             <p className="hero-sub">
               <L
                 zh={<>SQL <strong>不是通用编程语言, 是声明式查询语言</strong>——和 Bash 一同住在本站"<em>脚本 / 查询</em>"那一格, 而不是和 C/Rust/Java 同台。1970 年 Codd 的论文给出关系模型, 1974 年 IBM 的 Chamberlin &amp; Boyce 给出 SEQUEL, 1979 Oracle 卖出第一份。<strong>56 年了, 数据层默认还是它</strong>。</>}
@@ -532,26 +492,14 @@ export default function SqlIntroPage() {
                 <span className="stat-label"><L zh={<>地球部署量数据库<br /><em>SQLite · 每台手机 / 浏览器</em></>} en={<>Most-deployed DB on Earth<br /><em>SQLite · every phone / browser</em></>} /></span>
               </div>
             </div>
-            <div className="hero-cube">
-              {SQL_LOGO_SVG}
-            </div>
-            <div className="hero-floats">
-              <span className="float f1">SELECT *</span>
-              <span className="float f2">{'JOIN ... ON'}</span>
-              <span className="float f3">{'WHERE x IS NULL'}</span>
-              <span className="float f4">GROUP BY</span>
-              <span className="float f5">{'ROW_NUMBER() OVER'}</span>
-              <span className="float f6">{'WITH cte AS'}</span>
-              <span className="float f7">EXPLAIN ANALYZE</span>
-              <span className="float f8">BEGIN; COMMIT;</span>
-              <span className="float f9">CREATE INDEX</span>
-              <span className="float f10">UPSERT</span>
-              <span className="float f11">JSONB</span>
-              <span className="float f12">{'PARTITION BY'}</span>
-            </div>
-            <div className="scroll-cue">
-              <span>scroll</span>
-              <svg viewBox="0 0 12 24" width="12" height="24"><path d="M6 0v22M2 18l4 4 4-4" stroke="currentColor" fill="none" strokeWidth="1.5" /></svg>
+
+            <div className="hero-keywords">
+              <code>SELECT *</code>
+              <code>{'JOIN ... ON'}</code>
+              <code>{'WHERE x IS NULL'}</code>
+              <code>GROUP BY</code>
+              <code>{'ROW_NUMBER() OVER'}</code>
+              <code>{'WITH cte AS'}</code>
             </div>
           </section>
 
@@ -1103,7 +1051,7 @@ export default function SqlIntroPage() {
               </ul>
             </div>
             <div className="footer-col footer-sig">
-              <div className="footer-logo">{SQL_LOGO_SVG}</div>
+              <div className="footer-logo"><LanguageMark slug="sql" size={28} /></div>
               <p className="footer-line"><L zh="单页中文 / English 双语 · 资料截至 2026-05" en="Single-page guide · zh / en · last updated 2026-05" /></p>
               <p className="footer-line dim"><code>{`SELECT 'still here' FROM sql_history;`}</code></p>
             </div>

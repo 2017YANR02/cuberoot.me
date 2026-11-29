@@ -1,6 +1,7 @@
 'use client';
 
 import DevTopbar from '../../_shared/DevTopbar';
+import LanguageMark from '../_intro/LanguageMark';
 
 import { installIntroEffects } from '../../_shared/intro-effects';
 import { useEffect, useRef } from 'react';
@@ -8,16 +9,6 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LangCtx, L, type Lang } from '../_intro/Lang';
 import './ts_intro.css';
-
-const TS_LOGO_SVG = (
-  <svg viewBox="0 0 256 256">
-    <rect width="256" height="256" rx="28" fill="#3178C6" />
-    <path
-      fill="#fff"
-      d="M56 116v12h28v82h14v-82h28v-12zm120 76c-9 0-16-3-21-9l11-7c3 4 8 6 12 6s9-2 9-7c0-4-3-6-10-9-13-5-19-11-19-22 0-13 10-21 23-21 9 0 16 3 21 10l-10 7c-3-4-7-6-11-6-5 0-8 3-8 6 0 4 3 6 11 9 12 4 19 11 19 21 0 14-11 22-27 22z"
-    />
-  </svg>
-);
 
 interface HistoryItem {
   year: ReactNode;
@@ -458,10 +449,7 @@ export default function TsIntroPage() {
 
   return (
     <LangCtx.Provider value={lang}>
-      <div ref={rootRef} className="ts-intro-root">
-        <div className="grid-bg" />
-        <div className="glow glow-tl" />
-        <div className="glow glow-br" />
+      <div ref={rootRef} className="ts-intro-root language-article">
 
         <nav className="nav dev-article-nav">
           <DevTopbar fallback="/dev/language">
@@ -482,11 +470,10 @@ export default function TsIntroPage() {
           {/* Hero */}
           <section className="hero">
             <div className="hero-tag">// 2010 — 2026 · Microsoft · Anders Hejlsberg</div>
-            <h1 className="hero-title">
-              <span className="hero-name">TypeScript</span>
-              <span className="hero-colon">:</span>
-              <span className="hero-type">JavaScript</span>
-            </h1>
+            <div className="hero-heading">
+              <div className="hero-brand"><LanguageMark slug="ts" size={44} /></div>
+              <h1 className="dev-page-title">TypeScript</h1>
+            </div>
             <p className="hero-sub">
               <L
                 zh={<>给 JavaScript 加一层<strong>静态类型</strong>，让千行万行的应用在编译期就把错误抓住——这事曾被嘲笑为"工程师式繁文缛节"。十四年后，它成了 GitHub 上贡献者最多的语言、Claude Code / Cursor / VS Code 这一代 AI 工具的母语。</>}
@@ -511,26 +498,13 @@ export default function TsIntroPage() {
                 <span className="stat-label"><L zh={<>LLM 编译错误是类型错<br /><em>2025 学术研究</em></>} en={<>of LLM compile errors are type errors<br /><em>2025 academic study</em></>} /></span>
               </div>
             </div>
-            <div className="hero-cube">
-              <div className="hero-cube-face f-front">{TS_LOGO_SVG}</div>
-            </div>
-            <div className="hero-floats">
-              <span className="float f1">: string</span>
-              <span className="float f2">: number</span>
-              <span className="float f3">: ReactNode</span>
-              <span className="float f4">type Era</span>
-              <span className="float f5">readonly</span>
-              <span className="float f6">infer T</span>
-              <span className="float f7">satisfies</span>
-              <span className="float f8">as const</span>
-              <span className="float f9">extends</span>
-              <span className="float f10">keyof</span>
-              <span className="float f11">{'Promise<T>'}</span>
-              <span className="float f12">{'Partial<T>'}</span>
-            </div>
-            <div className="scroll-cue">
-              <span>scroll</span>
-              <svg viewBox="0 0 12 24" width="12" height="24"><path d="M6 0v22M2 18l4 4 4-4" stroke="currentColor" fill="none" strokeWidth="1.5" /></svg>
+            <div className="hero-keywords">
+              <code>: string</code>
+              <code>: number</code>
+              <code>: ReactNode</code>
+              <code>type Era</code>
+              <code>readonly</code>
+              <code>infer T</code>
             </div>
           </section>
 
@@ -949,7 +923,7 @@ export default function TsIntroPage() {
               </ul>
             </div>
             <div className="footer-col footer-sig">
-              <div className="footer-logo">{TS_LOGO_SVG}</div>
+              <div className="footer-logo"><LanguageMark slug="ts" size={28} /></div>
               <p className="footer-line"><L zh="单页中文 / English 双语 · 资料截至 2026-05" en="Single-page guide · zh / en · last updated 2026-05" /></p>
               <p className="footer-line dim"><code>{`const future: Promise<Typed> = await ecosystem;`}</code></p>
             </div>

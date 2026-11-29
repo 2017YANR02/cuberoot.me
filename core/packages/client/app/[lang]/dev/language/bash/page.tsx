@@ -1,6 +1,7 @@
 'use client';
 
 import DevTopbar from '../../_shared/DevTopbar';
+import LanguageMark from '../_intro/LanguageMark';
 
 import { installIntroEffects } from '../../_shared/intro-effects';
 import { useEffect, useRef } from 'react';
@@ -10,33 +11,6 @@ import { LangCtx, L, type Lang } from '../_intro/Lang';
 import './bash_intro.css';
 
 // Inline SVG: terminal window with a $ prompt + blinking caret
-const BASH_LOGO_SVG = (
-  <svg viewBox="0 0 256 256">
-    <defs>
-      <linearGradient id="bash-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-        <stop offset="0%" stopColor="#1A2218" />
-        <stop offset="100%" stopColor="#060A08" />
-      </linearGradient>
-    </defs>
-    <rect width="256" height="256" rx="28" fill="url(#bash-grad)" />
-    {/* title bar */}
-    <rect x="0" y="0" width="256" height="34" rx="28" fill="#121814" />
-    <rect x="0" y="22" width="256" height="14" fill="#121814" />
-    <circle cx="22" cy="17" r="5" fill="#FF5F56" />
-    <circle cx="40" cy="17" r="5" fill="#FFBD2E" />
-    <circle cx="58" cy="17" r="5" fill="#27C93F" />
-    {/* prompt */}
-    <text x="36" y="120" fontFamily="ui-monospace, Cascadia Code, monospace" fontWeight="700" fontSize="56" fill="#4EAA25">$</text>
-    {/* underscore caret */}
-    <rect x="92" y="108" width="36" height="8" fill="#7BD934">
-      <animate attributeName="opacity" values="1;0;1" dur="1s" repeatCount="indefinite" />
-    </rect>
-    {/* faint command line below */}
-    <text x="36" y="172" fontFamily="ui-monospace, Cascadia Code, monospace" fontSize="18" fill="#5A7050">echo "hello"</text>
-    <text x="36" y="200" fontFamily="ui-monospace, Cascadia Code, monospace" fontSize="18" fill="#5A7050">hello</text>
-  </svg>
-);
-
 interface HistoryItem {
   year: ReactNode;
   highlight?: boolean;
@@ -496,11 +470,7 @@ export default function BashIntroPage() {
 
   return (
     <LangCtx.Provider value={lang}>
-      <div ref={rootRef} className="bash-intro-root">
-        <div className="grid-bg" />
-        <div className="scanlines" />
-        <div className="glow glow-tl" />
-        <div className="glow glow-br" />
+      <div ref={rootRef} className="bash-intro-root language-article">
 
         <nav className="nav dev-article-nav">
           <DevTopbar fallback="/dev/language">
@@ -522,11 +492,10 @@ export default function BashIntroPage() {
           {/* Hero */}
           <section className="hero">
             <div className="hero-tag">// 1989 — 2026 · Brian Fox · GNU · Bourne-again shell · #!/usr/bin/env bash</div>
-            <h1 className="hero-title">
-              <span className="hero-prompt">$</span>
-              <span className="hero-name">bash</span>
-              <span className="hero-cursor" />
-            </h1>
+            <div className="hero-heading">
+              <div className="hero-brand"><LanguageMark slug="bash" size={44} /></div>
+              <h1 className="dev-page-title">Bash</h1>
+            </div>
             <p className="hero-sub">
               <L
                 zh={<><strong>1989 年</strong> Brian Fox 给 GNU 写的 sh 兼容 shell, 名字是 Stallman 的双关 "<strong>Bourne again shell</strong>"。37 年后它还在每台 Linux、每个 Dockerfile、每个 CI/CD 流水线、每段 <code>curl | bash</code> 安装命令的底下。<strong>没有哪门"更好的语言"取代过 shell — 因为没有哪门语言能像 shell 一样默认装在每台机器上</strong>。</>}
@@ -569,23 +538,13 @@ export default function BashIntroPage() {
               </div>
             </div>
 
-            <div className="hero-floats">
-              <span className="float f1">set -euo pipefail</span>
-              <span className="float f2">{'cmd | xargs'}</span>
-              <span className="float f3">trap EXIT</span>
-              <span className="float f4">{'$(date +%F)'}</span>
-              <span className="float f5">{'<<EOF'}</span>
-              <span className="float f6">{'${var%.*}'}</span>
-              <span className="float f7">find -print0</span>
-              <span className="float f8">{'#!/bin/bash'}</span>
-              <span className="float f9">{'<(sort a)'}</span>
-              <span className="float f10">IFS=$'\n\t'</span>
-              <span className="float f11">{'[[ -f $f ]]'}</span>
-              <span className="float f12">curl | bash</span>
-            </div>
-            <div className="scroll-cue">
-              <span>scroll</span>
-              <svg viewBox="0 0 12 24" width="12" height="24"><path d="M6 0v22M2 18l4 4 4-4" stroke="currentColor" fill="none" strokeWidth="1.5" /></svg>
+            <div className="hero-keywords">
+              <code>set -euo pipefail</code>
+              <code>{'cmd | xargs'}</code>
+              <code>trap EXIT</code>
+              <code>{'$(date +%F)'}</code>
+              <code>{'<<EOF'}</code>
+              <code>{'${var%.*}'}</code>
             </div>
           </section>
 
@@ -1073,7 +1032,7 @@ export default function BashIntroPage() {
               </ul>
             </div>
             <div className="footer-col footer-sig">
-              <div className="footer-logo">{BASH_LOGO_SVG}</div>
+              <div className="footer-logo"><LanguageMark slug="bash" size={28} /></div>
               <p className="footer-line"><L zh="单页中文 / English 双语 · 资料截至 2026-05" en="Single-page guide · zh / en · last updated 2026-05" /></p>
               <p className="footer-line dim"><code>{`#!/usr/bin/env bash`}</code></p>
               <p className="footer-line dim"><code>{`set -euo pipefail`}</code></p>

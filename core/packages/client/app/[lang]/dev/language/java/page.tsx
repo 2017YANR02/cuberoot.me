@@ -1,6 +1,7 @@
 'use client';
 
 import DevTopbar from '../../_shared/DevTopbar';
+import LanguageMark from '../_intro/LanguageMark';
 
 import { installIntroEffects } from '../../_shared/intro-effects';
 import { useEffect, useRef } from 'react';
@@ -8,28 +9,6 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LangCtx, L, type Lang } from '../_intro/Lang';
 import './java_intro.css';
-
-const JAVA_LOGO_SVG = (
-  <svg viewBox="0 0 256 256">
-    <defs>
-      <linearGradient id="ja-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-        <stop offset="0%" stopColor="#E76F00" />
-        <stop offset="100%" stopColor="#5382A1" />
-      </linearGradient>
-    </defs>
-    <rect width="256" height="256" rx="28" fill="url(#ja-grad)" />
-    {/* steam wisps */}
-    <path d="M96 56 Q108 44 96 32 Q84 22 96 12" stroke="#fff" strokeWidth="6" fill="none" strokeLinecap="round" opacity=".85" />
-    <path d="M132 60 Q144 48 132 36 Q120 26 132 16" stroke="#fff" strokeWidth="6" fill="none" strokeLinecap="round" opacity=".85" />
-    <path d="M168 56 Q180 44 168 32 Q156 22 168 12" stroke="#fff" strokeWidth="6" fill="none" strokeLinecap="round" opacity=".85" />
-    {/* coffee cup body */}
-    <path d="M64 84 H172 V152 Q172 188 134 188 H102 Q64 188 64 152 Z" fill="#fff" />
-    {/* cup handle */}
-    <path d="M172 100 Q204 100 204 130 Q204 160 172 160" stroke="#fff" strokeWidth="14" fill="none" strokeLinecap="round" />
-    {/* saucer */}
-    <ellipse cx="118" cy="208" rx="80" ry="10" fill="#fff" opacity=".9" />
-  </svg>
-);
 
 interface HistoryItem {
   year: ReactNode;
@@ -465,10 +444,7 @@ export default function JavaIntroPage() {
 
   return (
     <LangCtx.Provider value={lang}>
-      <div ref={rootRef} className="java-intro-root">
-        <div className="grid-bg" />
-        <div className="glow glow-tl" />
-        <div className="glow glow-br" />
+      <div ref={rootRef} className="java-intro-root language-article">
 
         <nav className="nav dev-article-nav">
           <DevTopbar fallback="/dev/language">
@@ -489,11 +465,10 @@ export default function JavaIntroPage() {
           {/* Hero */}
           <section className="hero">
             <div className="hero-tag">// 1991 — 2026 · Sun → Oracle · "Write Once, Run Anywhere"</div>
-            <h1 className="hero-title">
-              <span className="hero-name">Java</span>
-              <span className="hero-colon">:</span>
-              <span className="hero-type">RunAnywhere</span>
-            </h1>
+            <div className="hero-heading">
+              <div className="hero-brand"><LanguageMark slug="java" size={44} /></div>
+              <h1 className="dev-page-title">Java</h1>
+            </div>
             <p className="hero-sub">
               <L
                 zh={<>给地球上每一台机器装一个 <strong>JVM</strong>，写一份字节码就能跑——这是 1995 年的承诺。30 年后 Java 仍在 TIOBE / RedMonk 前三：Spring Boot 是企业级事实框架，HotSpot 是被调优最多次的运行时，Java 21 的虚拟线程让它在高并发服务端把地盘抢了回来。</>}
@@ -518,26 +493,13 @@ export default function JavaIntroPage() {
                 <span className="stat-label"><L zh={<>TIOBE / RedMonk 排名<br /><em>30 年依然</em></>} en={<>TIOBE / RedMonk rank<br /><em>30 years in</em></>} /></span>
               </div>
             </div>
-            <div className="hero-cube">
-              <div className="hero-cube-face f-front">{JAVA_LOGO_SVG}</div>
-            </div>
-            <div className="hero-floats">
-              <span className="float f1">public static void</span>
-              <span className="float f2">{'List<String>'}</span>
-              <span className="float f3">record Point</span>
-              <span className="float f4">var name</span>
-              <span className="float f5">sealed</span>
-              <span className="float f6">@Override</span>
-              <span className="float f7">virtual thread</span>
-              <span className="float f8">Stream.of</span>
-              <span className="float f9">switch (x)</span>
-              <span className="float f10">try-with-res</span>
-              <span className="float f11">Optional&lt;T&gt;</span>
-              <span className="float f12">HotSpot JIT</span>
-            </div>
-            <div className="scroll-cue">
-              <span>scroll</span>
-              <svg viewBox="0 0 12 24" width="12" height="24"><path d="M6 0v22M2 18l4 4 4-4" stroke="currentColor" fill="none" strokeWidth="1.5" /></svg>
+            <div className="hero-keywords">
+              <code>public static void</code>
+              <code>{'List<String>'}</code>
+              <code>record Point</code>
+              <code>var name</code>
+              <code>sealed</code>
+              <code>@Override</code>
             </div>
           </section>
 
@@ -997,7 +959,7 @@ export default function JavaIntroPage() {
               </ul>
             </div>
             <div className="footer-col footer-sig">
-              <div className="footer-logo">{JAVA_LOGO_SVG}</div>
+              <div className="footer-logo"><LanguageMark slug="java" size={28} /></div>
               <p className="footer-line"><L zh="单页中文 / English 双语 · 资料截至 2026-05" en="Single-page guide · zh / en · last updated 2026-05" /></p>
               <p className="footer-line dim"><code>{`public static void main(String[] args) { /* still here */ }`}</code></p>
             </div>

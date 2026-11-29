@@ -1,6 +1,7 @@
 'use client';
 
 import DevTopbar from '../../_shared/DevTopbar';
+import LanguageMark from '../_intro/LanguageMark';
 
 import { installIntroEffects } from '../../_shared/intro-effects';
 import { useEffect, useRef } from 'react';
@@ -10,33 +11,6 @@ import { LangCtx, L, type Lang } from '../_intro/Lang';
 import './powershell_intro.css';
 
 // Inline SVG: PowerShell-blue terminal with ">_" prompt
-const PWSH_LOGO_SVG = (
-  <svg viewBox="0 0 256 256">
-    <defs>
-      <linearGradient id="pwsh-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-        <stop offset="0%" stopColor="#0B1F4D" />
-        <stop offset="100%" stopColor="#012456" />
-      </linearGradient>
-    </defs>
-    <rect width="256" height="256" rx="28" fill="url(#pwsh-grad)" />
-    {/* title bar */}
-    <rect x="0" y="0" width="256" height="34" rx="28" fill="#0B1428" />
-    <rect x="0" y="22" width="256" height="14" fill="#0B1428" />
-    <circle cx="22" cy="17" r="5" fill="#FF5F56" />
-    <circle cx="40" cy="17" r="5" fill="#FFBD2E" />
-    <circle cx="58" cy="17" r="5" fill="#27C93F" />
-    {/* prompt > */}
-    <text x="32" y="124" fontFamily="ui-monospace, Cascadia Code, monospace" fontWeight="700" fontSize="58" fill="#5391FE">{'>'}</text>
-    {/* underscore caret */}
-    <rect x="84" y="110" width="36" height="8" fill="#8EBBFF">
-      <animate attributeName="opacity" values="1;0;1" dur="1s" repeatCount="indefinite" />
-    </rect>
-    {/* faint cmdlet */}
-    <text x="32" y="178" fontFamily="ui-monospace, Cascadia Code, monospace" fontSize="18" fill="#5A7090">Get-Process | Sort CPU</text>
-    <text x="32" y="206" fontFamily="ui-monospace, Cascadia Code, monospace" fontSize="18" fill="#5A7090">{'  -Desc | Select -First 5'}</text>
-  </svg>
-);
-
 interface HistoryItem {
   year: ReactNode;
   highlight?: boolean;
@@ -479,11 +453,7 @@ export default function PowershellIntroPage() {
 
   return (
     <LangCtx.Provider value={lang}>
-      <div ref={rootRef} className="powershell-intro-root">
-        <div className="grid-bg" />
-        <div className="scanlines" />
-        <div className="glow glow-tl" />
-        <div className="glow glow-br" />
+      <div ref={rootRef} className="powershell-intro-root language-article">
 
         <nav className="nav dev-article-nav">
           <DevTopbar fallback="/dev/language">
@@ -505,11 +475,10 @@ export default function PowershellIntroPage() {
           {/* Hero */}
           <section className="hero">
             <div className="hero-tag">// 2006 — 2026 · Jeffrey Snover · Microsoft · object pipeline · #!/usr/bin/env pwsh</div>
-            <h1 className="hero-title">
-              <span className="hero-prompt">{'>'}</span>
-              <span className="hero-name">pwsh</span>
-              <span className="hero-cursor" />
-            </h1>
+            <div className="hero-heading">
+              <div className="hero-brand"><LanguageMark slug="powershell" size={44} /></div>
+              <h1 className="dev-page-title">PowerShell</h1>
+            </div>
             <p className="hero-sub">
               <L
                 zh={<><strong>2006 年</strong> Jeffrey Snover 在微软发布 PowerShell 1.0, 写在 <strong>"Monad Manifesto"</strong> (2002) 之后 4 年。核心命题: <strong>管道传对象, 不传文本</strong>。20 年后, pwsh 7.5 是 Windows / Azure / Microsoft 365 自动化的事实通用语, MIT 开源, 跨平台跑 Linux 与 macOS。<em>2026 在 Windows 上不会写 pwsh, 跟 Linux 上不会 bash 是对称的残缺</em>。</>}
@@ -552,23 +521,13 @@ export default function PowershellIntroPage() {
               </div>
             </div>
 
-            <div className="hero-floats">
-              <span className="float f1">Get-Process</span>
-              <span className="float f2">{'$_ | Where'}</span>
-              <span className="float f3">{'@params'}</span>
-              <span className="float f4">{'-ErrorAction Stop'}</span>
-              <span className="float f5">{'$env:PATH'}</span>
-              <span className="float f6">{'ConvertTo-Json'}</span>
-              <span className="float f7">Invoke-Command</span>
-              <span className="float f8">{'#!/usr/bin/env pwsh'}</span>
-              <span className="float f9">{'HKLM:\\'}</span>
-              <span className="float f10">{'ForEach -Parallel'}</span>
-              <span className="float f11">{'Verb-Noun'}</span>
-              <span className="float f12">{'pwsh -NoProfile'}</span>
-            </div>
-            <div className="scroll-cue">
-              <span>scroll</span>
-              <svg viewBox="0 0 12 24" width="12" height="24"><path d="M6 0v22M2 18l4 4 4-4" stroke="currentColor" fill="none" strokeWidth="1.5" /></svg>
+            <div className="hero-keywords">
+              <code>Get-Process</code>
+              <code>{'$_ | Where'}</code>
+              <code>{'@params'}</code>
+              <code>{'-ErrorAction Stop'}</code>
+              <code>{'$env:PATH'}</code>
+              <code>{'ConvertTo-Json'}</code>
             </div>
           </section>
 
@@ -1048,7 +1007,7 @@ export default function PowershellIntroPage() {
               </ul>
             </div>
             <div className="footer-col footer-sig">
-              <div className="footer-logo">{PWSH_LOGO_SVG}</div>
+              <div className="footer-logo"><LanguageMark slug="powershell" size={28} /></div>
               <p className="footer-line"><L zh="单页中文 / English 双语 · 资料截至 2026-05" en="Single-page guide · zh / en · last updated 2026-05" /></p>
               <p className="footer-line dim"><code>{`#!/usr/bin/env pwsh`}</code></p>
               <p className="footer-line dim"><code>{`$ErrorActionPreference = 'Stop'`}</code></p>

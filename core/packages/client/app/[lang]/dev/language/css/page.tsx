@@ -1,6 +1,7 @@
 'use client';
 
 import DevTopbar from '../../_shared/DevTopbar';
+import LanguageMark from '../_intro/LanguageMark';
 
 import { installIntroEffects } from '../../_shared/intro-effects';
 import { useEffect, useRef, useState } from 'react';
@@ -10,53 +11,6 @@ import { LangCtx, L, type Lang } from '../_intro/Lang';
 import './css_intro.css';
 
 /* CSS3 shield logo — pentagon similar to HTML5 but blue + "3" */
-const CSS_LOGO_SVG = (
-  <svg viewBox="0 0 256 256">
-    <defs>
-      <linearGradient id="css-shield" x1="0%" y1="0%" x2="100%" y2="100%">
-        <stop offset="0%" stopColor="#33A9DC" />
-        <stop offset="100%" stopColor="#1572B6" />
-      </linearGradient>
-      <linearGradient id="css-shield-inner" x1="0%" y1="0%" x2="0%" y2="100%">
-        <stop offset="0%" stopColor="#1572B6" />
-        <stop offset="100%" stopColor="#0B4A78" />
-      </linearGradient>
-    </defs>
-    {/* Outer shield pentagon */}
-    <path
-      d="M40 28 L216 28 L200 220 L128 240 L56 220 Z"
-      fill="url(#css-shield)"
-    />
-    {/* Inner shield (lighter on right half) */}
-    <path
-      d="M128 36 L128 232 L192 214 L206 36 Z"
-      fill="url(#css-shield-inner)"
-      opacity=".55"
-    />
-    {/* "3" */}
-    <text
-      x="128" y="160"
-      textAnchor="middle"
-      fontFamily="'Segoe UI', system-ui, sans-serif"
-      fontSize="118"
-      fontWeight="700"
-      fill="#FFFFFF"
-      letterSpacing="-4"
-    >3</text>
-    {/* "CSS" mark */}
-    <text
-      x="128" y="200"
-      textAnchor="middle"
-      fontFamily="'Cascadia Code', monospace"
-      fontSize="22"
-      fontWeight="600"
-      fill="#E6F1F8"
-      letterSpacing="2"
-      opacity=".85"
-    >CSS</text>
-  </svg>
-);
-
 interface HistoryItem {
   year: ReactNode;
   highlight?: boolean;
@@ -590,10 +544,7 @@ export default function CssIntroPage() {
 
   return (
     <LangCtx.Provider value={lang}>
-      <div ref={rootRef} className="css-intro-root">
-        <div className="grid-bg" />
-        <div className="glow glow-tl" />
-        <div className="glow glow-br" />
+      <div ref={rootRef} className="css-intro-root language-article">
 
         <nav className="nav dev-article-nav">
           <DevTopbar fallback="/dev/language">
@@ -616,11 +567,10 @@ export default function CssIntroPage() {
           {/* Hero */}
           <section className="hero">
             <div className="hero-tag">// 1994 CERN proposal · CSS 1 1996 · CSS Grid 2017 · :has() 2023 · OKLCH 2024 · view transitions 2024</div>
-            <h1 className="hero-title">
-              <span className="hero-name">CSS</span>
-              <span className="hero-colon">:</span>
-              <span className="hero-type">DeclarativeStyle</span>
-            </h1>
+            <div className="hero-heading">
+              <div className="hero-brand"><LanguageMark slug="css" size={44} /></div>
+              <h1 className="dev-page-title">CSS</h1>
+            </div>
             <p className="hero-sub">
               <L
                 zh={<><strong>CSS 不是通用编程语言</strong>——它是 1994 年 Håkon Wium Lie 从 CERN 提出的<strong>声明式样式语言</strong>。30 年里它从 IE6 黑暗时代爬出来, 用 Flexbox / Grid / Custom Properties / <code>:has()</code> / 容器查询接连补齐了 Web 的层叠样式底座。2026 年它已经把 SPA 框架做过的不少事情<strong>原生收回</strong>——"the platform caught up"。<em>顺带一提它图灵完备</em>。</>}
@@ -645,24 +595,13 @@ export default function CssIntroPage() {
                 <span className="stat-label"><L zh={<>仍在演进<br /><em>:has · @container · OKLCH</em></>} en={<>Still evolving<br /><em>:has · @container · OKLCH</em></>} /></span>
               </div>
             </div>
-            <div className="hero-cube">{CSS_LOGO_SVG}</div>
-            <div className="hero-floats">
-              <span className="float f1">display: grid;</span>
-              <span className="float f2">--accent</span>
-              <span className="float f3">{':has(input:checked)'}</span>
-              <span className="float f4">@container</span>
-              <span className="float f5">oklch()</span>
-              <span className="float f6">{'transform: translate3d'}</span>
-              <span className="float f7">view-transition</span>
-              <span className="float f8">{'animation-timeline: scroll()'}</span>
-              <span className="float f9">flex: 1 1 0;</span>
-              <span className="float f10">@scope</span>
-              <span className="float f11">place-items: center</span>
-              <span className="float f12">{'min(100%, 720px)'}</span>
-            </div>
-            <div className="scroll-cue">
-              <span>scroll</span>
-              <svg viewBox="0 0 12 24" width="12" height="24"><path d="M6 0v22M2 18l4 4 4-4" stroke="currentColor" fill="none" strokeWidth="1.5" /></svg>
+            <div className="hero-keywords">
+              <code>display: grid;</code>
+              <code>--accent</code>
+              <code>{':has(input:checked)'}</code>
+              <code>@container</code>
+              <code>oklch()</code>
+              <code>{'transform: translate3d'}</code>
             </div>
           </section>
 
@@ -1230,7 +1169,7 @@ export default function CssIntroPage() {
               </ul>
             </div>
             <div className="footer-col footer-sig">
-              <div className="footer-logo">{CSS_LOGO_SVG}</div>
+              <div className="footer-logo"><LanguageMark slug="css" size={28} /></div>
               <p className="footer-line"><L zh="单页中文 / English 双语 · 资料截至 2026-05" en="Single-page guide · zh / en · last updated 2026-05" /></p>
               <p className="footer-line dim"><code>{`.body { animation: thirty-years 30s linear infinite; }`}</code></p>
             </div>

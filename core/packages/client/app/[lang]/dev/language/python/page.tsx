@@ -1,6 +1,7 @@
 'use client';
 
 import DevTopbar from '../../_shared/DevTopbar';
+import LanguageMark from '../_intro/LanguageMark';
 
 import { installIntroEffects } from '../../_shared/intro-effects';
 import { useEffect, useRef } from 'react';
@@ -8,21 +9,6 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LangCtx, L, type Lang } from '../_intro/Lang';
 import './python_intro.css';
-
-const PY_LOGO_SVG = (
-  <svg viewBox="0 0 256 256">
-    <defs>
-      <linearGradient id="py-blue-logo" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0" stopColor="#5A9FD4" /><stop offset="1" stopColor="#306998" />
-      </linearGradient>
-      <linearGradient id="py-yellow-logo" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0" stopColor="#FFE873" /><stop offset="1" stopColor="#FFD43B" />
-      </linearGradient>
-    </defs>
-    <path fill="url(#py-blue-logo)" d="M127 22c-44 0-41 19-41 19v20h42v6H64s-28-3-28 41 25 42 25 42h22v-25s-1-25 24-25h42s24 0 24-23V45s4-23-46-23zm-23 13a8 8 0 1 1 0 15 8 8 0 0 1 0-15z" />
-    <path fill="url(#py-yellow-logo)" d="M129 234c44 0 41-19 41-19v-20h-42v-6h64s28 3 28-41-25-42-25-42h-22v25s1 25-24 25h-42s-24 0-24 23v40s-4 23 46 23zm23-13a8 8 0 1 1 0-15 8 8 0 0 1 0 15z" />
-  </svg>
-);
 
 interface HistoryItem {
   year: ReactNode;
@@ -496,10 +482,7 @@ export default function PythonIntroPage() {
 
   return (
     <LangCtx.Provider value={lang}>
-      <div ref={rootRef} className="python-intro-root">
-        <div className="grid-bg" />
-        <div className="glow glow-tl" />
-        <div className="glow glow-br" />
+      <div ref={rootRef} className="python-intro-root language-article">
 
         <nav className="nav dev-article-nav">
           <DevTopbar fallback="/dev/language">
@@ -520,11 +503,10 @@ export default function PythonIntroPage() {
           {/* Hero */}
           <section className="hero">
             <div className="hero-tag">// 1989 — 2026 · CWI / PSF · Guido van Rossum</div>
-            <h1 className="hero-title">
-              <span className="hero-name">Python</span>
-              <span className="hero-colon">:</span>
-              <span className="hero-type">batteries included</span>
-            </h1>
+            <div className="hero-heading">
+              <div className="hero-brand"><LanguageMark slug="python" size={44} /></div>
+              <h1 className="dev-page-title">Python</h1>
+            </div>
             <p className="hero-sub">
               <L
                 zh={<>1989 年圣诞假期一个荷兰人写来打发时间的"业余项目"，35 年后撑起全球 AI / 数据科学 / 教学的<strong>半壁江山</strong>——从你电脑里的爬虫脚本，到 ChatGPT 训练用的 PyTorch，再到 NASA 控制土星探测器的代码，全是同一门语言。</>}
@@ -549,26 +531,14 @@ export default function PythonIntroPage() {
                 <span className="stat-label"><L zh={<>摆脱 GIL 锁实验启动<br /><em>3.13t · 2024-10</em></>} en={<>GIL is now optional<br /><em>3.13t · Oct 2024</em></>} /></span>
               </div>
             </div>
-            <div className="hero-cube">
-              {PY_LOGO_SVG}
-            </div>
-            <div className="hero-floats">
-              <span className="float f1">def __init__</span>
-              <span className="float f2">import this</span>
-              <span className="float f3">async def</span>
-              <span className="float f4">@dataclass</span>
-              <span className="float f5">yield from</span>
-              <span className="float f6">list[int]</span>
-              <span className="float f7">with open</span>
-              <span className="float f8">lambda x:</span>
-              <span className="float f9">f"hello"</span>
-              <span className="float f10">match x:</span>
-              <span className="float f11">*args, **kw</span>
-              <span className="float f12">{': -> None'}</span>
-            </div>
-            <div className="scroll-cue">
-              <span>scroll</span>
-              <svg viewBox="0 0 12 24" width="12" height="24"><path d="M6 0v22M2 18l4 4 4-4" stroke="currentColor" fill="none" strokeWidth="1.5" /></svg>
+
+            <div className="hero-keywords">
+              <code>def __init__</code>
+              <code>import this</code>
+              <code>async def</code>
+              <code>@dataclass</code>
+              <code>yield from</code>
+              <code>list[int]</code>
             </div>
           </section>
 
@@ -983,7 +953,7 @@ export default function PythonIntroPage() {
               </ul>
             </div>
             <div className="footer-col footer-sig">
-              <div className="footer-logo">{PY_LOGO_SVG}</div>
+              <div className="footer-logo"><LanguageMark slug="python" size={28} /></div>
               <p className="footer-line"><L zh="单页中文 / English 双语 · 资料截至 2026-05" en="Single-page guide · zh / en · last updated 2026-05" /></p>
               <p className="footer-line dim"><code>import antigravity  # noqa</code></p>
             </div>

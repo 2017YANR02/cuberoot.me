@@ -4,7 +4,7 @@ import DevTopbar from '../../_shared/DevTopbar';
 import Link from '@/components/AppLink';
 import { useTranslation } from 'react-i18next';
 import { LangCtx, L, type Lang } from '../_intro/Lang';
-import './compare.css';
+import '../_intro/language-comparison.css';
 
 interface Snippet {
   slug: string;
@@ -538,27 +538,28 @@ export default function CompareScramblePage() {
 
   return (
     <LangCtx.Provider value={lang}>
-      <div className="compare-root">
-        <div className="compare-bg" />
+      <div className="compare-root language-article">
 
         <header className="compare-head">
           <DevTopbar fallback="/dev/language" />
 
-          <div className="compare-tag">
-            <L zh="// Scramble Parser · 17 Languages · 1 Algorithm" en="// Scramble Parser · 17 Languages · 1 Algorithm" />
+          <div className="compare-heading">
+            <div className="compare-tag">
+              <L zh="// Scramble Parser · 17 Languages · 1 Algorithm" en="// Scramble Parser · 17 Languages · 1 Algorithm" />
+            </div>
+            <h1 className="dev-page-title">
+              <L
+                zh={<>17 种语言<span className="compare-comma">,</span> 一个 <span className="compare-hl">打乱解析器</span></>}
+                en={<>One <span className="compare-hl">scramble parser</span><span className="compare-comma">,</span> seventeen languages</>}
+              />
+            </h1>
+            <p className="compare-sub">
+              <L
+                zh={<>同一个 <strong>scramble → Move[]</strong> 解析器, 17 种语言写一遍。看每门语言怎么表达"12 种合法 token 之一 + 可选后缀", 以及解析失败时怎么把错误回传给调用者——这才是类型系统真正干活的地方。</>}
+                en={<>The same <strong>scramble → Move[]</strong> parser, written in seventeen languages. Watch each language model "one of 12 legal tokens, plus an optional suffix" and how it hands a parse failure back to the caller — that's where a type system actually earns its keep.</>}
+              />
+            </p>
           </div>
-          <h1 className="compare-title">
-            <L
-              zh={<>17 种语言<span className="compare-comma">,</span> 一个 <span className="compare-hl">打乱解析器</span></>}
-              en={<>One <span className="compare-hl">scramble parser</span><span className="compare-comma">,</span> seventeen languages</>}
-            />
-          </h1>
-          <p className="compare-sub">
-            <L
-              zh={<>同一个 <strong>scramble → Move[]</strong> 解析器, 17 种语言写一遍。看每门语言怎么表达"12 种合法 token 之一 + 可选后缀", 以及解析失败时怎么把错误回传给调用者——这才是类型系统真正干活的地方。</>}
-              en={<>The same <strong>scramble → Move[]</strong> parser, written in seventeen languages. Watch each language model "one of 12 legal tokens, plus an optional suffix" and how it hands a parse failure back to the caller — that's where a type system actually earns its keep.</>}
-            />
-          </p>
         </header>
 
         <section className="compare-rules">
@@ -602,7 +603,8 @@ export default function CompareScramblePage() {
             <article
               key={s.slug}
               className="compare-card"
-              style={{ '--accent': s.accent } as React.CSSProperties}
+              data-site-surface="panel"
+              style={{ '--comparison-mark': s.accent } as React.CSSProperties}
             >
               <header className="compare-card-h">
                 <span className="compare-card-name">{s.name}</span>

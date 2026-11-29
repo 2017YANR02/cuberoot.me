@@ -1,6 +1,7 @@
 'use client';
 
 import DevTopbar from '../../_shared/DevTopbar';
+import LanguageMark from '../_intro/LanguageMark';
 
 import { installIntroEffects } from '../../_shared/intro-effects';
 import { useEffect, useRef } from 'react';
@@ -8,16 +9,6 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LangCtx, L, type Lang } from '../_intro/Lang';
 import './c_intro.css';
-
-const C_LOGO_SVG = (
-  <svg viewBox="0 0 256 256">
-    <rect width="256" height="256" rx="28" fill="#03579B" />
-    <path
-      fill="#A8B9CC"
-      d="M128 36c-22 0-43 9-58 25-15 15-22 36-22 67s7 52 22 67c15 16 36 25 58 25 30 0 55-13 70-37l-26-15c-9 14-25 22-44 22-14 0-26-5-36-15-9-9-14-23-14-47s5-38 14-47c10-10 22-15 36-15 19 0 35 8 44 22l26-15c-15-24-40-37-70-37z"
-    />
-  </svg>
-);
 
 interface HistoryItem {
   year: ReactNode;
@@ -477,10 +468,7 @@ export default function CIntroPage() {
 
   return (
     <LangCtx.Provider value={lang}>
-      <div ref={rootRef} className="c-intro-root">
-        <div className="grid-bg" />
-        <div className="glow glow-tl" />
-        <div className="glow glow-br" />
+      <div ref={rootRef} className="c-intro-root language-article">
 
         <nav className="nav dev-article-nav">
           <DevTopbar fallback="/dev/language">
@@ -501,11 +489,10 @@ export default function CIntroPage() {
           {/* Hero */}
           <section className="hero">
             <div className="hero-tag">// 1972 — 2026 · Bell Labs · Dennis Ritchie (1941—2011)</div>
-            <h1 className="hero-title">
-              <span className="hero-name">C</span>
-              <span className="hero-colon">:</span>
-              <span className="hero-type"><L zh="看不见的母语" en="invisible mother tongue" /></span>
-            </h1>
+            <div className="hero-heading">
+              <div className="hero-brand"><LanguageMark slug="c" size={44} /></div>
+              <h1 className="dev-page-title">C</h1>
+            </div>
             <p className="hero-sub">
               <L
                 zh={<>1972 年 Dennis Ritchie 在 Bell Labs 把 B 改造成 C，给即将到来的 Unix 准备一门"能写 OS 的高级语言"。53 年后，<strong>每一台手机、每一台云服务器、每一颗 GPU、每一次 AI 推理</strong>底下都是它在跑——只是你看不见。</>}
@@ -530,26 +517,13 @@ export default function CIntroPage() {
                 <span className="stat-label"><L zh={<>所有 OS 内核都用 C<br /><em>Linux/BSD/XNU/Windows</em></>} en={<>of OS kernels use C<br /><em>Linux/BSD/XNU/Windows</em></>} /></span>
               </div>
             </div>
-            <div className="hero-cube">
-              <div className="hero-cube-face f-front">{C_LOGO_SVG}</div>
-            </div>
-            <div className="hero-floats">
-              <span className="float f1">int *p</span>
-              <span className="float f2">malloc()</span>
-              <span className="float f3">struct</span>
-              <span className="float f4">#include</span>
-              <span className="float f5">extern</span>
-              <span className="float f6">sizeof</span>
-              <span className="float f7">void *</span>
-              <span className="float f8">char[]</span>
-              <span className="float f9">free()</span>
-              <span className="float f10">NULL</span>
-              <span className="float f11">{'a[i] == *(a+i)'}</span>
-              <span className="float f12">0xCAFEBABE</span>
-            </div>
-            <div className="scroll-cue">
-              <span>scroll</span>
-              <svg viewBox="0 0 12 24" width="12" height="24"><path d="M6 0v22M2 18l4 4 4-4" stroke="currentColor" fill="none" strokeWidth="1.5" /></svg>
+            <div className="hero-keywords">
+              <code>int *p</code>
+              <code>malloc()</code>
+              <code>struct</code>
+              <code>#include</code>
+              <code>extern</code>
+              <code>sizeof</code>
             </div>
           </section>
 
@@ -974,7 +948,7 @@ export default function CIntroPage() {
               </ul>
             </div>
             <div className="footer-col footer-sig">
-              <div className="footer-logo">{C_LOGO_SVG}</div>
+              <div className="footer-logo"><LanguageMark slug="c" size={28} /></div>
               <p className="footer-line"><L zh="单页中文 / English 双语 · 资料截至 2026-05" en="Single-page guide · zh / en · last updated 2026-05" /></p>
               <p className="footer-line dim"><code>{`int main(void) { return 0; }`}</code></p>
             </div>

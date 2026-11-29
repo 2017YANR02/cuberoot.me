@@ -1,6 +1,7 @@
 'use client';
 
 import DevTopbar from '../../_shared/DevTopbar';
+import LanguageMark from '../_intro/LanguageMark';
 
 import { installIntroEffects } from '../../_shared/intro-effects';
 import { useEffect, useRef } from 'react';
@@ -12,42 +13,6 @@ import './php_intro.css';
 /* Stylised <?php glyph — official PHP purple square + open-tag wordmark.
  * Elephant felt too cute for the comeback-story tone; the open tag is the
  * single most iconic PHP shape and pairs better with the rest of the site. */
-const PHP_LOGO_SVG = (
-  <svg viewBox="0 0 256 256">
-    <defs>
-      <linearGradient id="ph-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-        <stop offset="0%" stopColor="#9D9FD9" />
-        <stop offset="100%" stopColor="#4F518C" />
-      </linearGradient>
-      <radialGradient id="ph-inner" cx="50%" cy="42%" r="68%">
-        <stop offset="0%" stopColor="#8A8DCB" />
-        <stop offset="100%" stopColor="#4F518C" />
-      </radialGradient>
-    </defs>
-    <rect width="256" height="256" rx="28" fill="url(#ph-grad)" />
-    {/* the famous purple ellipse */}
-    <ellipse cx="128" cy="128" rx="100" ry="60" fill="url(#ph-inner)" opacity=".85" />
-    <ellipse cx="128" cy="128" rx="100" ry="60" fill="none" stroke="#E6E5F2" strokeWidth="2" opacity=".35" />
-    {/* PHP wordmark */}
-    <text
-      x="128"
-      y="146"
-      textAnchor="middle"
-      fill="#FFFFFF"
-      fontSize="52"
-      fontWeight="900"
-      fontFamily="'Trebuchet MS', 'Helvetica Neue', sans-serif"
-      letterSpacing="-2"
-      style={{ paintOrder: 'stroke' }}
-    >
-      php
-    </text>
-    {/* open-tag accents */}
-    <text x="34" y="62" fill="#E6E5F2" fontSize="22" fontWeight="700" fontFamily="monospace" opacity=".55">{'<?'}</text>
-    <text x="200" y="222" fill="#E6E5F2" fontSize="22" fontWeight="700" fontFamily="monospace" opacity=".55">{'?>'}</text>
-  </svg>
-);
-
 interface HistoryItem {
   year: ReactNode;
   highlight?: boolean;
@@ -499,10 +464,7 @@ export default function PhpIntroPage() {
 
   return (
     <LangCtx.Provider value={lang}>
-      <div ref={rootRef} className="php-intro-root">
-        <div className="grid-bg" />
-        <div className="glow glow-tl" />
-        <div className="glow glow-br" />
+      <div ref={rootRef} className="php-intro-root language-article">
 
         <nav className="nav dev-article-nav">
           <DevTopbar fallback="/dev/language">
@@ -523,11 +485,10 @@ export default function PhpIntroPage() {
           {/* Hero */}
           <section className="hero">
             <div className="hero-tag">// 1994 — 2026 · Rasmus Lerdorf · Zeev Suraski · Dmitry Stogov · Taylor Otwell</div>
-            <h1 className="hero-title">
-              <span className="hero-name">PHP</span>
-              <span className="hero-colon">:</span>
-              <span className="hero-type">TheWebItself</span>
-            </h1>
+            <div className="hero-heading">
+              <div className="hero-brand"><LanguageMark slug="php" size={44} /></div>
+              <h1 className="dev-page-title">PHP</h1>
+            </div>
             <p className="hero-sub">
               <L
                 zh={<>从 1994 年一个<strong>人肉简历计数器</strong>, 到 2026 年仍在跑<strong>75% 互联网服务器后端</strong>的语言。被嘲笑 "<em>fractal of bad design</em>" 之后, PHP 7 重写 Zend, PHP 8 加 JIT, 8.1 来了 enum + Fibers, 8.4 有了 property hooks——<strong>2010 年那篇毒辣批评指出的每一处, PHP 都修了</strong>。"PHP 已死" 的迷因还会再喊 30 年。</>}
@@ -552,26 +513,14 @@ export default function PhpIntroPage() {
                 <span className="stat-label"><L zh={<>property hooks · 2024-11<br /><em>下一版 8.5 · 2026-11</em></>} en={<>property hooks · 2024-11<br /><em>next: 8.5 · 2026-11</em></>} /></span>
               </div>
             </div>
-            <div className="hero-cube">
-              {PHP_LOGO_SVG}
-            </div>
-            <div className="hero-floats">
-              <span className="float f1">{'<?php'}</span>
-              <span className="float f2">$user-&gt;name</span>
-              <span className="float f3">composer require</span>
-              <span className="float f4">Eloquent::find</span>
-              <span className="float f5">readonly string</span>
-              <span className="float f6">match($code)</span>
-              <span className="float f7">enum Status</span>
-              <span className="float f8">#[Route]</span>
-              <span className="float f9">Fibers · async</span>
-              <span className="float f10">WordPress</span>
-              <span className="float f11">Zend Engine</span>
-              <span className="float f12">JIT · 8.0</span>
-            </div>
-            <div className="scroll-cue">
-              <span>scroll</span>
-              <svg viewBox="0 0 12 24" width="12" height="24"><path d="M6 0v22M2 18l4 4 4-4" stroke="currentColor" fill="none" strokeWidth="1.5" /></svg>
+
+            <div className="hero-keywords">
+              <code>{'<?php'}</code>
+              <code>$user-&gt;name</code>
+              <code>composer require</code>
+              <code>Eloquent::find</code>
+              <code>readonly string</code>
+              <code>match($code)</code>
             </div>
           </section>
 
@@ -1097,7 +1046,7 @@ export default function PhpIntroPage() {
               </ul>
             </div>
             <div className="footer-col footer-sig">
-              <div className="footer-logo">{PHP_LOGO_SVG}</div>
+              <div className="footer-logo"><LanguageMark slug="php" size={28} /></div>
               <p className="footer-line"><L zh="单页中文 / English 双语 · 资料截至 2026-05" en="Single-page guide · zh / en · last updated 2026-05" /></p>
               <p className="footer-line dim"><code>{'<?php echo "still here, 30 years on"; ?>'}</code></p>
             </div>

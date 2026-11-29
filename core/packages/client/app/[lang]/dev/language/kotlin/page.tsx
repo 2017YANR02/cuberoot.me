@@ -1,6 +1,7 @@
 'use client';
 
 import DevTopbar from '../../_shared/DevTopbar';
+import LanguageMark from '../_intro/LanguageMark';
 
 import { installIntroEffects } from '../../_shared/intro-effects';
 import { useEffect, useRef } from 'react';
@@ -8,26 +9,6 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LangCtx, L, type Lang } from '../_intro/Lang';
 import './kotlin_intro.css';
-
-const KOTLIN_LOGO_SVG = (
-  <svg viewBox="0 0 256 256">
-    <defs>
-      <linearGradient id="kl-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-        <stop offset="0%" stopColor="#7F52FF" />
-        <stop offset="100%" stopColor="#C811E2" />
-      </linearGradient>
-    </defs>
-    <rect width="256" height="256" rx="28" fill="url(#kl-grad)" />
-    <path
-      fill="#fff"
-      d="M188 60H68v136h60l-60-68 60-68m0 0h60l-60 68 60 68h-60l-60-68z"
-      opacity="0"
-    />
-    <polygon points="68,60 188,60 128,128" fill="#fff" />
-    <polygon points="68,60 128,128 68,196" fill="#fff" />
-    <polygon points="128,128 188,196 68,196" fill="#fff" />
-  </svg>
-);
 
 interface HistoryItem {
   year: ReactNode;
@@ -467,10 +448,7 @@ export default function KotlinIntroPage() {
 
   return (
     <LangCtx.Provider value={lang}>
-      <div ref={rootRef} className="kotlin-intro-root">
-        <div className="grid-bg" />
-        <div className="glow glow-tl" />
-        <div className="glow glow-br" />
+      <div ref={rootRef} className="kotlin-intro-root language-article">
 
         <nav className="nav dev-article-nav">
           <DevTopbar fallback="/dev/language">
@@ -491,11 +469,10 @@ export default function KotlinIntroPage() {
           {/* Hero */}
           <section className="hero">
             <div className="hero-tag">// 2010 — 2026 · JetBrains · St. Petersburg, Kotlin Island</div>
-            <h1 className="hero-title">
-              <span className="hero-name">Kotlin</span>
-              <span className="hero-colon">:</span>
-              <span className="hero-type">BetterJava</span>
-            </h1>
+            <div className="hero-heading">
+              <div className="hero-brand"><LanguageMark slug="kotlin" size={44} /></div>
+              <h1 className="dev-page-title">Kotlin</h1>
+            </div>
             <p className="hero-sub">
               <L
                 zh={<>给 JVM 一门"<strong>务实派</strong>"语言：保持 100% Java 互操作，但删掉所有样板、把 null safety 写进类型系统。十四年后，它是 Android 的官方语言、Cash App / Netflix / Spring 的母语，还把 Kotlin Multiplatform 做到了 Android+iOS+桌面+Web 一份代码同跑。</>}
@@ -520,26 +497,13 @@ export default function KotlinIntroPage() {
                 <span className="stat-label"><L zh={<>K2 编译器加速<br /><em>2024 Kotlin 2.0</em></>} en={<>K2 compiler speed-up<br /><em>2024 Kotlin 2.0</em></>} /></span>
               </div>
             </div>
-            <div className="hero-cube">
-              <div className="hero-cube-face f-front">{KOTLIN_LOGO_SVG}</div>
-            </div>
-            <div className="hero-floats">
-              <span className="float f1">val</span>
-              <span className="float f2">String?</span>
-              <span className="float f3">data class</span>
-              <span className="float f4">suspend fun</span>
-              <span className="float f5">sealed</span>
-              <span className="float f6">@Composable</span>
-              <span className="float f7">expect / actual</span>
-              <span className="float f8">by lazy</span>
-              <span className="float f9">when {'{'} ... {'}'}</span>
-              <span className="float f10">it</span>
-              <span className="float f11">{'Flow<T>'}</span>
-              <span className="float f12">coroutineScope</span>
-            </div>
-            <div className="scroll-cue">
-              <span>scroll</span>
-              <svg viewBox="0 0 12 24" width="12" height="24"><path d="M6 0v22M2 18l4 4 4-4" stroke="currentColor" fill="none" strokeWidth="1.5" /></svg>
+            <div className="hero-keywords">
+              <code>val</code>
+              <code>String?</code>
+              <code>data class</code>
+              <code>suspend fun</code>
+              <code>sealed</code>
+              <code>@Composable</code>
             </div>
           </section>
 
@@ -1000,7 +964,7 @@ export default function KotlinIntroPage() {
               </ul>
             </div>
             <div className="footer-col footer-sig">
-              <div className="footer-logo">{KOTLIN_LOGO_SVG}</div>
+              <div className="footer-logo"><LanguageMark slug="kotlin" size={28} /></div>
               <p className="footer-line"><L zh="单页中文 / English 双语 · 资料截至 2026-05" en="Single-page guide · zh / en · last updated 2026-05" /></p>
               <p className="footer-line dim"><code>{`val future: Deferred<Multiplatform> = async { ecosystem }`}</code></p>
             </div>

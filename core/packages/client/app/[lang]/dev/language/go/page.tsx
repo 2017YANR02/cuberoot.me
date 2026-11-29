@@ -1,6 +1,7 @@
 'use client';
 
 import DevTopbar from '../../_shared/DevTopbar';
+import LanguageMark from '../_intro/LanguageMark';
 
 import { installIntroEffects } from '../../_shared/intro-effects';
 import { useEffect, useRef } from 'react';
@@ -8,39 +9,6 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LangCtx, L, type Lang } from '../_intro/Lang';
 import './go_intro.css';
-
-const GO_GOPHER_SVG = (
-  <svg viewBox="0 0 256 256">
-    <defs>
-      <radialGradient id="go-gopher-grad" cx="50%" cy="40%">
-        <stop offset="0%" stopColor="#A4DDEB" />
-        <stop offset="100%" stopColor="#00ADD8" />
-      </radialGradient>
-    </defs>
-    <ellipse cx="128" cy="148" rx="92" ry="92" fill="url(#go-gopher-grad)" />
-    <ellipse cx="128" cy="60" rx="68" ry="46" fill="#A4DDEB" />
-    <rect x="92" y="22" width="10" height="34" rx="5" fill="#A4DDEB" />
-    <rect x="154" y="22" width="10" height="34" rx="5" fill="#A4DDEB" />
-    <ellipse cx="108" cy="62" rx="14" ry="16" fill="#fff" />
-    <ellipse cx="148" cy="62" rx="14" ry="16" fill="#fff" />
-    <circle cx="111" cy="64" r="6" fill="#000" />
-    <circle cx="151" cy="64" r="6" fill="#000" />
-    <circle cx="113" cy="62" r="2" fill="#fff" />
-    <circle cx="153" cy="62" r="2" fill="#fff" />
-    <ellipse cx="128" cy="84" rx="6" ry="4" fill="#FDDD00" />
-    <ellipse cx="128" cy="200" rx="20" ry="6" fill="rgba(0,0,0,.2)" />
-  </svg>
-);
-
-const GO_FOOTER_LOGO_SVG = (
-  <svg viewBox="0 0 256 256" width="40" height="40">
-    <rect width="256" height="256" rx="28" fill="#00ADD8" />
-    <path
-      fill="#fff"
-      d="M62 132c0-3 2-5 5-5h22c3 0 5 2 5 5v8c0 3-2 5-5 5H67c-3 0-5-2-5-5v-8zm-18 28c0-3 2-5 5-5h44c3 0 5 2 5 5v8c0 3-2 5-5 5H49c-3 0-5-2-5-5v-8zm22 28c0-3 2-5 5-5h22c3 0 5 2 5 5v8c0 3-2 5-5 5H71c-3 0-5-2-5-5v-8zm46-72c0-32 24-56 56-56s56 24 56 56-24 56-56 56-56-24-56-56zm66-12c0 3 2 5 5 5h2c3 0 5-2 5-5v-2c0-3-2-5-5-5h-2c-3 0-5 2-5 5v2zm-22 0c0 3 2 5 5 5h2c3 0 5-2 5-5v-2c0-3-2-5-5-5h-2c-3 0-5 2-5 5v2z"
-    />
-  </svg>
-);
 
 interface HistoryItem {
   year: ReactNode;
@@ -518,10 +486,7 @@ export default function GoIntroPage() {
 
   return (
     <LangCtx.Provider value={lang}>
-      <div ref={rootRef} className="go-intro-root">
-        <div className="grid-bg" />
-        <div className="glow glow-tl" />
-        <div className="glow glow-br" />
+      <div ref={rootRef} className="go-intro-root language-article">
 
         <nav className="nav dev-article-nav">
           <DevTopbar fallback="/dev/language">
@@ -542,11 +507,10 @@ export default function GoIntroPage() {
           {/* Hero */}
           <section className="hero">
             <div className="hero-tag">// 2007 — 2026 · Google · Griesemer + Pike + Thompson</div>
-            <h1 className="hero-title">
-              <span className="hero-name">Go</span>
-              <span className="hero-colon">:</span>
-              <span className="hero-type">goroutine</span>
-            </h1>
+            <div className="hero-heading">
+              <div className="hero-brand"><LanguageMark slug="go" size={44} /></div>
+              <h1 className="dev-page-title">Go</h1>
+            </div>
             <p className="hero-sub">
               <L
                 zh={<>2007 年 Google 三位老炮儿因为受不了 C++ 的编译时间，立项做了一门"<strong>能撑起十亿行代码、让人三天上手</strong>"的语言。15 年后，Docker、Kubernetes、Terraform 全用它写——云原生的地基就是 Go；2025 年 Microsoft 又用它把 TypeScript 编译器重写了一遍，10 倍加速。简洁、并发、跑得快——三件套同时拿全。</>}
@@ -571,26 +535,14 @@ export default function GoIntroPage() {
                 <span className="stat-label"><L zh={<>2025 重写 TS 编译器<br /><em>Project Corsa · tsgo</em></>} en={<>2025: rewrites the TS compiler<br /><em>Project Corsa · tsgo</em></>} /></span>
               </div>
             </div>
-            <div className="hero-cube">
-              {GO_GOPHER_SVG}
-            </div>
-            <div className="hero-floats">
-              <span className="float f1">go func()</span>
-              <span className="float f2">chan int</span>
-              <span className="float f3">defer</span>
-              <span className="float f4">interface{'{}'}</span>
-              <span className="float f5">select</span>
-              <span className="float f6">context.Ctx</span>
-              <span className="float f7">err != nil</span>
-              <span className="float f8">struct</span>
-              <span className="float f9">[]byte</span>
-              <span className="float f10">range</span>
-              <span className="float f11">map[string]T</span>
-              <span className="float f12">func()</span>
-            </div>
-            <div className="scroll-cue">
-              <span>scroll</span>
-              <svg viewBox="0 0 12 24" width="12" height="24"><path d="M6 0v22M2 18l4 4 4-4" stroke="currentColor" fill="none" strokeWidth="1.5" /></svg>
+
+            <div className="hero-keywords">
+              <code>go func()</code>
+              <code>chan int</code>
+              <code>defer</code>
+              <code>interface{'{}'}</code>
+              <code>select</code>
+              <code>context.Ctx</code>
             </div>
           </section>
 
@@ -1034,7 +986,7 @@ export default function GoIntroPage() {
               </ul>
             </div>
             <div className="footer-col footer-sig">
-              <div className="footer-logo">{GO_FOOTER_LOGO_SVG}</div>
+              <div className="footer-logo"><LanguageMark slug="go" size={28} /></div>
               <p className="footer-line"><L zh="单页中文导览 · 资料截至 2026-05" en="A single-page guided tour · current as of 2026-05" /></p>
               <p className="footer-line dim"><code>{`go func() { fmt.Println("simplicity") }()`}</code></p>
             </div>

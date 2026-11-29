@@ -1,6 +1,7 @@
 'use client';
 
 import DevTopbar from '../../_shared/DevTopbar';
+import LanguageMark from '../_intro/LanguageMark';
 
 import { installIntroEffects } from '../../_shared/intro-effects';
 import { useEffect, useRef } from 'react';
@@ -8,22 +9,6 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LangCtx, L, type Lang } from '../_intro/Lang';
 import './swift_intro.css';
-
-const SWIFT_LOGO_SVG = (
-  <svg viewBox="0 0 256 256">
-    <defs>
-      <linearGradient id="swift-grad" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0%" stopColor="#F88A36" />
-        <stop offset="100%" stopColor="#F05138" />
-      </linearGradient>
-    </defs>
-    <rect width="256" height="256" rx="56" fill="url(#swift-grad)" />
-    <path
-      fill="#fff"
-      d="M188 188c-22 13-52 14-82 1-24-10-44-29-56-46 6 5 14 10 22 14 32 18 64 17 86 5-32-25-59-58-79-86 4 4 8 7 13 11 19 15 49 34 60 40-22-23-41-52-40-51 35 35 67 55 67 55 1 1 1 2 2 3 1-2 1-5 2-7 3-22-3-46-19-65 36 22 58 63 49 99-1 4-1 7-2 10 3 4 6 9 8 14 16 22 12 46 10 41-8-19-23-13-23-13z"
-    />
-  </svg>
-);
 
 interface HistoryItem {
   year: ReactNode;
@@ -463,10 +448,7 @@ export default function SwiftIntroPage() {
 
   return (
     <LangCtx.Provider value={lang}>
-      <div ref={rootRef} className="swift-intro-root">
-        <div className="grid-bg" />
-        <div className="glow glow-tl" />
-        <div className="glow glow-br" />
+      <div ref={rootRef} className="swift-intro-root language-article">
 
         <nav className="nav dev-article-nav">
           <DevTopbar fallback="/dev/language">
@@ -487,11 +469,10 @@ export default function SwiftIntroPage() {
           {/* Hero */}
           <section className="hero">
             <div className="hero-tag">// 2010 — 2026 · Apple · Chris Lattner</div>
-            <h1 className="hero-title">
-              <span className="hero-name">Swift</span>
-              <span className="hero-colon">:</span>
-              <span className="hero-type">Apple</span>
-            </h1>
+            <div className="hero-heading">
+              <div className="hero-brand"><LanguageMark slug="swift" size={44} /></div>
+              <h1 className="dev-page-title">Swift</h1>
+            </div>
             <p className="hero-sub">
               <L
                 zh={<>给 Apple 全栈生态写一门"<strong>现代 / 安全 / 高效</strong>"的语言——这是 Chris Lattner 在 2010 年立下的目标。十一年后的今天，从 Vision Pro 的空间 UI 到 AirPods 固件、从服务端的 Vapor 到 AWS Lambda 上 40ms 冷启动的函数，都在用 Swift。</>}
@@ -516,26 +497,13 @@ export default function SwiftIntroPage() {
                 <span className="stat-label"><L zh={<>空间计算钦定语言<br /><em>Vision Pro · Swift-only stack</em></>} en={<>Spatial-computing native tongue<br /><em>Vision Pro · Swift-only stack</em></>} /></span>
               </div>
             </div>
-            <div className="hero-cube">
-              <div className="hero-cube-face f-front">{SWIFT_LOGO_SVG}</div>
-            </div>
-            <div className="hero-floats">
-              <span className="float f1">: String?</span>
-              <span className="float f2">@MainActor</span>
-              <span className="float f3">some View</span>
-              <span className="float f4">async throws</span>
-              <span className="float f5">Sendable</span>
-              <span className="float f6">~Copyable</span>
-              <span className="float f7">@resultBuilder</span>
-              <span className="float f8">borrowing</span>
-              <span className="float f9">guard let</span>
-              <span className="float f10">struct Self</span>
-              <span className="float f11">{'protocol P'}</span>
-              <span className="float f12">{'actor Counter'}</span>
-            </div>
-            <div className="scroll-cue">
-              <span>scroll</span>
-              <svg viewBox="0 0 12 24" width="12" height="24"><path d="M6 0v22M2 18l4 4 4-4" stroke="currentColor" fill="none" strokeWidth="1.5" /></svg>
+            <div className="hero-keywords">
+              <code>: String?</code>
+              <code>@MainActor</code>
+              <code>some View</code>
+              <code>async throws</code>
+              <code>Sendable</code>
+              <code>~Copyable</code>
             </div>
           </section>
 
@@ -965,7 +933,7 @@ export default function SwiftIntroPage() {
               </ul>
             </div>
             <div className="footer-col footer-sig">
-              <div className="footer-logo">{SWIFT_LOGO_SVG}</div>
+              <div className="footer-logo"><LanguageMark slug="swift" size={28} /></div>
               <p className="footer-line"><L zh="单页中文 / English 双语 · 资料截至 2026-05" en="Single-page guide · zh / en · last updated 2026-05" /></p>
               <p className="footer-line dim"><code>{`let future: some FullStack = await ecosystem`}</code></p>
             </div>

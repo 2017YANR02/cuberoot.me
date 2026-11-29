@@ -1,6 +1,7 @@
 'use client';
 
 import DevTopbar from '../../_shared/DevTopbar';
+import LanguageMark from '../_intro/LanguageMark';
 
 import { installIntroEffects } from '../../_shared/intro-effects';
 import { useEffect, useRef } from 'react';
@@ -8,46 +9,6 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LangCtx, L, type Lang } from '../_intro/Lang';
 import './ruby_intro.css';
-
-const RUBY_LOGO_SVG = (
-  <svg viewBox="0 0 256 256">
-    <defs>
-      <linearGradient id="rb-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-        <stop offset="0%" stopColor="#E84B3F" />
-        <stop offset="100%" stopColor="#8C1E1A" />
-      </linearGradient>
-      <linearGradient id="rb-facet-top" x1="50%" y1="0%" x2="50%" y2="100%">
-        <stop offset="0%" stopColor="#FFD2C8" />
-        <stop offset="100%" stopColor="#E84B3F" />
-      </linearGradient>
-      <linearGradient id="rb-facet-left" x1="0%" y1="0%" x2="100%" y2="100%">
-        <stop offset="0%" stopColor="#CC342D" />
-        <stop offset="100%" stopColor="#8C1E1A" />
-      </linearGradient>
-      <linearGradient id="rb-facet-right" x1="100%" y1="0%" x2="0%" y2="100%">
-        <stop offset="0%" stopColor="#A82822" />
-        <stop offset="100%" stopColor="#5C1310" />
-      </linearGradient>
-      <linearGradient id="rb-facet-front" x1="50%" y1="0%" x2="50%" y2="100%">
-        <stop offset="0%" stopColor="#E84B3F" />
-        <stop offset="100%" stopColor="#7A1612" />
-      </linearGradient>
-    </defs>
-    <rect width="256" height="256" rx="28" fill="url(#rb-grad)" />
-    {/* faceted gem — table on top, four crown facets, two pavilion facets */}
-    <polygon points="60,86 196,86 168,58 88,58" fill="url(#rb-facet-top)" stroke="#FFE3DC" strokeWidth="0.5" />
-    <polygon points="60,86 88,58 60,58" fill="#9A2521" />
-    <polygon points="196,86 168,58 196,58" fill="#7A1A17" />
-    <polygon points="60,86 128,206 60,140" fill="url(#rb-facet-left)" />
-    <polygon points="196,86 128,206 196,140" fill="url(#rb-facet-right)" />
-    <polygon points="60,86 196,86 128,206" fill="url(#rb-facet-front)" />
-    <polygon points="60,140 128,206 60,86" fill="none" stroke="#FFB5A7" strokeWidth="0.6" opacity=".4" />
-    <polygon points="196,140 128,206 196,86" fill="none" stroke="#FFB5A7" strokeWidth="0.6" opacity=".4" />
-    {/* highlight on table */}
-    <polygon points="78,76 108,68 116,72 96,80" fill="#FFE3DC" opacity=".55" />
-    <polygon points="148,72 168,68 172,72 160,76" fill="#FFE3DC" opacity=".35" />
-  </svg>
-);
 
 interface HistoryItem {
   year: ReactNode;
@@ -517,10 +478,7 @@ export default function RubyIntroPage() {
 
   return (
     <LangCtx.Provider value={lang}>
-      <div ref={rootRef} className="ruby-intro-root">
-        <div className="grid-bg" />
-        <div className="glow glow-tl" />
-        <div className="glow glow-br" />
+      <div ref={rootRef} className="ruby-intro-root language-article">
 
         <nav className="nav dev-article-nav">
           <DevTopbar fallback="/dev/language">
@@ -541,11 +499,10 @@ export default function RubyIntroPage() {
           {/* Hero */}
           <section className="hero">
             <div className="hero-tag">// 1993 — 2026 · Matz (Yukihiro Matsumoto) · Rails · Shopify · YJIT</div>
-            <h1 className="hero-title">
-              <span className="hero-name">Ruby</span>
-              <span className="hero-colon">:</span>
-              <span className="hero-type">happiness</span>
-            </h1>
+            <div className="hero-heading">
+              <div className="hero-brand"><LanguageMark slug="ruby" size={44} /></div>
+              <h1 className="dev-page-title">Ruby</h1>
+            </div>
             <p className="hero-sub">
               <L
                 zh={<>一门<strong>把"程序员幸福"明文写进设计目标</strong>的脚本语言。1995 年从日本筑波寄出, 2004 年靠 Rails 打开全球 Web 2.0, 2021 年靠 Shopify 的 YJIT 重新拿回性能话语权——<strong>33 岁的 Ruby 没火过最大的火, 但也没死过</strong>。GitHub / Shopify / Stripe / 37signals 仍跑在 Rails 上。</>}
@@ -570,26 +527,14 @@ export default function RubyIntroPage() {
                 <span className="stat-label"><L zh={<>Shopify 年收入<br /><em>跑在 Rails 单体上</em></>} en={<>Shopify annual revenue<br /><em>on a Rails monolith</em></>} /></span>
               </div>
             </div>
-            <div className="hero-cube">
-              {RUBY_LOGO_SVG}
-            </div>
-            <div className="hero-floats">
-              <span className="float f1">5.times do</span>
-              <span className="float f2">{':symbol'}</span>
-              <span className="float f3">method_missing</span>
-              <span className="float f4">do |x| ... end</span>
-              <span className="float f5">attr_accessor</span>
-              <span className="float f6">{'@@class_var'}</span>
-              <span className="float f7">module Enumerable</span>
-              <span className="float f8">{'puts "hello"'}</span>
-              <span className="float f9">{'belongs_to :user'}</span>
-              <span className="float f10">{'2.days.ago'}</span>
-              <span className="float f11">{'&:to_s'}</span>
-              <span className="float f12">yield</span>
-            </div>
-            <div className="scroll-cue">
-              <span>scroll</span>
-              <svg viewBox="0 0 12 24" width="12" height="24"><path d="M6 0v22M2 18l4 4 4-4" stroke="currentColor" fill="none" strokeWidth="1.5" /></svg>
+
+            <div className="hero-keywords">
+              <code>5.times do</code>
+              <code>{':symbol'}</code>
+              <code>method_missing</code>
+              <code>do |x| ... end</code>
+              <code>attr_accessor</code>
+              <code>{'@@class_var'}</code>
             </div>
           </section>
 
@@ -1053,7 +998,7 @@ export default function RubyIntroPage() {
               </ul>
             </div>
             <div className="footer-col footer-sig">
-              <div className="footer-logo">{RUBY_LOGO_SVG}</div>
+              <div className="footer-logo"><LanguageMark slug="ruby" size={28} /></div>
               <p className="footer-line"><L zh="单页中文 / English 双语 · 资料截至 2026-05" en="Single-page guide · zh / en · last updated 2026-05" /></p>
               <p className="footer-line dim"><code>{`puts "Hello, programmer happiness"`}</code></p>
             </div>

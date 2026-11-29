@@ -1,6 +1,7 @@
 'use client';
 
 import DevTopbar from '../../_shared/DevTopbar';
+import LanguageMark from '../_intro/LanguageMark';
 
 import MoreToggle from '@/components/MoreToggle';
 import { installIntroEffects } from '../../_shared/intro-effects';
@@ -9,37 +10,6 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LangCtx, L, type Lang } from '../_intro/Lang';
 import './html_intro.css';
-
-const HTML_LOGO_SVG = (
-  <svg viewBox="0 0 256 256">
-    <defs>
-      <linearGradient id="ht-shield" x1="0%" y1="0%" x2="0%" y2="100%">
-        <stop offset="0%" stopColor="#FF7A52" />
-        <stop offset="55%" stopColor="#E34F26" />
-        <stop offset="100%" stopColor="#8A2C0F" />
-      </linearGradient>
-      <linearGradient id="ht-inner" x1="0%" y1="0%" x2="0%" y2="100%">
-        <stop offset="0%" stopColor="#F06529" />
-        <stop offset="100%" stopColor="#5A1A06" />
-      </linearGradient>
-    </defs>
-    {/* pentagonal shield */}
-    <path
-      d="M28 24 L228 24 L210 220 L128 244 L46 220 Z"
-      fill="url(#ht-shield)"
-    />
-    <path
-      d="M48 38 L208 38 L193 208 L128 226 L63 208 Z"
-      fill="url(#ht-inner)"
-      opacity=".55"
-    />
-    {/* HTML5 "5" stylized — clean angle bracket "<>" core */}
-    <g fill="#fff" fontFamily="'Cascadia Code', monospace" fontWeight="700">
-      <text x="128" y="124" textAnchor="middle" fontSize="62" letterSpacing="-2">{'</>'}</text>
-      <text x="128" y="184" textAnchor="middle" fontSize="56" letterSpacing="2">5</text>
-    </g>
-  </svg>
-);
 
 interface HistoryItem {
   year: ReactNode;
@@ -639,10 +609,7 @@ export default function HtmlIntroPage() {
 
   return (
     <LangCtx.Provider value={lang}>
-      <div ref={rootRef} className="html-intro-root">
-        <div className="grid-bg" />
-        <div className="glow glow-tl" />
-        <div className="glow glow-br" />
+      <div ref={rootRef} className="html-intro-root language-article">
 
         <nav className="nav dev-article-nav">
           <DevTopbar fallback="/dev/language">
@@ -665,11 +632,10 @@ export default function HtmlIntroPage() {
           {/* Hero */}
           <section className="hero">
             <div className="hero-tag">// 1989 — 2026 · WHATWG Living Standard · Tim Berners-Lee · markup, not a programming language</div>
-            <h1 className="hero-title">
-              <span className="hero-name">HTML</span>
-              <span className="hero-colon">:</span>
-              <span className="hero-type">{'<markup/>'}</span>
-            </h1>
+            <div className="hero-heading">
+              <div className="hero-brand"><LanguageMark slug="html" size={44} /></div>
+              <h1 className="dev-page-title">HTML</h1>
+            </div>
             <p className="hero-sub">
               <L
                 zh={<><strong>HTML 不是编程语言, 是<em>标记语言</em></strong>——它没有变量、没有循环、不图灵完备。但 <strong>web 上每一个 UI 都从这里开始</strong>: 1991 年 TBL 在 CERN 部署第一个网站, 2026 年 popover / dialog / view transitions 仍在主动外推。<em>35 岁, 还在进化, 还在反吞 JS</em>。</>}
@@ -694,26 +660,14 @@ export default function HtmlIntroPage() {
                 <span className="stat-label"><L zh={<>仍在运行的 HTML 文档<br /><em>web 的物质底层</em></>} en={<>live HTML documents<br /><em>the web's physical substrate</em></>} /></span>
               </div>
             </div>
-            <div className="hero-cube">
-              {HTML_LOGO_SVG}
-            </div>
-            <div className="hero-floats">
-              <span className="float f1">{'<dialog>'}</span>
-              <span className="float f2">{'<canvas>'}</span>
-              <span className="float f3">popover</span>
-              <span className="float f4">{'<picture srcset>'}</span>
-              <span className="float f5">role="button"</span>
-              <span className="float f6">Living Standard</span>
-              <span className="float f7">{'<details>'}</span>
-              <span className="float f8">{'<template>'}</span>
-              <span className="float f9">view-transition-name</span>
-              <span className="float f10">{'<x-rating>'}</span>
-              <span className="float f11">{'<form method>'}</span>
-              <span className="float f12">aria-expanded</span>
-            </div>
-            <div className="scroll-cue">
-              <span>scroll</span>
-              <svg viewBox="0 0 12 24" width="12" height="24"><path d="M6 0v22M2 18l4 4 4-4" stroke="currentColor" fill="none" strokeWidth="1.5" /></svg>
+
+            <div className="hero-keywords">
+              <code>{'<dialog>'}</code>
+              <code>{'<canvas>'}</code>
+              <code>popover</code>
+              <code>{'<picture srcset>'}</code>
+              <code>role="button"</code>
+              <code>Living Standard</code>
             </div>
           </section>
 
@@ -1148,7 +1102,7 @@ export default function HtmlIntroPage() {
               </ul>
             </div>
             <div className="footer-col footer-sig">
-              <div className="footer-logo">{HTML_LOGO_SVG}</div>
+              <div className="footer-logo"><LanguageMark slug="html" size={28} /></div>
               <p className="footer-line"><L zh="单页中文 / English 双语 · 资料截至 2026-05" en="Single-page guide · zh / en · last updated 2026-05" /></p>
               <p className="footer-line dim"><code>{'<html lang="en"> <!-- not a programming language --> </html>'}</code></p>
             </div>

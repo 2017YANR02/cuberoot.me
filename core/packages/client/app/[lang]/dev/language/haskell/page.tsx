@@ -1,6 +1,7 @@
 'use client';
 
 import DevTopbar from '../../_shared/DevTopbar';
+import LanguageMark from '../_intro/LanguageMark';
 
 import { installIntroEffects } from '../../_shared/intro-effects';
 import { useEffect, useRef } from 'react';
@@ -11,30 +12,6 @@ import './haskell_intro.css';
 
 /* Inline logo: the angle-arrow >λ= mark.
    No external assets — drawn from primitives only. */
-const HASKELL_LOGO_SVG = (
-  <svg viewBox="0 0 320 240">
-    <defs>
-      <linearGradient id="hs-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-        <stop offset="0%" stopColor="#9D88D9" />
-        <stop offset="100%" stopColor="#3D3258" />
-      </linearGradient>
-      <linearGradient id="hs-lambda" x1="50%" y1="0%" x2="50%" y2="100%">
-        <stop offset="0%" stopColor="#E0C8FF" />
-        <stop offset="100%" stopColor="#5E5086" />
-      </linearGradient>
-    </defs>
-    <rect width="320" height="240" rx="28" fill="url(#hs-grad)" />
-    {/* the > stroke */}
-    <path d="M30 30 L100 120 L30 210" stroke="url(#hs-lambda)" strokeWidth="22" fill="none" strokeLinecap="round" strokeLinejoin="round" opacity="0.9" />
-    {/* the λ */}
-    <path d="M110 30 L210 210" stroke="#fff" strokeWidth="22" fill="none" strokeLinecap="round" />
-    <path d="M180 30 L120 150" stroke="#fff" strokeWidth="22" fill="none" strokeLinecap="round" />
-    {/* the = (two parallel bars) */}
-    <line x1="220" y1="110" x2="290" y2="110" stroke="#E0C8FF" strokeWidth="14" strokeLinecap="round" />
-    <line x1="220" y1="150" x2="290" y2="150" stroke="#E0C8FF" strokeWidth="14" strokeLinecap="round" />
-  </svg>
-);
-
 interface HistoryItem {
   year: ReactNode;
   highlight?: boolean;
@@ -493,10 +470,7 @@ export default function HaskellIntroPage() {
 
   return (
     <LangCtx.Provider value={lang}>
-      <div ref={rootRef} className="haskell-intro-root">
-        <div className="grid-bg" />
-        <div className="glow glow-tl" />
-        <div className="glow glow-br" />
+      <div ref={rootRef} className="haskell-intro-root language-article">
 
         <nav className="nav dev-article-nav">
           <DevTopbar fallback="/dev/language">
@@ -517,11 +491,10 @@ export default function HaskellIntroPage() {
           {/* Hero */}
           <section className="hero">
             <div className="hero-tag">// 1987 — 2026 · Haskell Curry · Peyton Jones · Wadler · GHC · pure · lazy · type-classed</div>
-            <h1 className="hero-title">
-              <span className="hero-name">Haskell</span>
-              <span className="hero-colon">=</span>
-              <span className="hero-type">λ.types</span>
-            </h1>
+            <div className="hero-heading">
+              <div className="hero-brand"><LanguageMark slug="haskell" size={44} /></div>
+              <h1 className="dev-page-title">Haskell</h1>
+            </div>
             <p className="hero-sub">
               <L
                 zh={<>1987 年由一群研究者在 Portland 用委员会方式设计的<strong>纯惰性函数语言</strong>, 命名致敬<strong>Haskell Curry</strong>。36 年后, 它<strong>从未爆款</strong>、却<strong>影响了所有人</strong>: Rust 的 trait、Swift 的 protocol、TypeScript 的 union、React 的 useState 心智模型, 全都从这里来。Pandoc / Cardano / Standard Chartered 在生产里跑它, GHC 仍是<strong>类型系统的实验台</strong>。</>}
@@ -546,24 +519,13 @@ export default function HaskellIntroPage() {
                 <span className="stat-label"><L zh={<>它<em>影响过</em>的语言<br /><em>Rust · Swift · Scala · TS · F#...</em></>} en={<>languages it <em>influenced</em><br /><em>Rust · Swift · Scala · TS · F#...</em></>} /></span>
               </div>
             </div>
-            <div className="hero-cube">{HASKELL_LOGO_SVG}</div>
-            <div className="hero-floats">
-              <span className="float f1">{`map :: (a -> b)`}</span>
-              <span className="float f2">{`data Maybe a`}</span>
-              <span className="float f3">do notation</span>
-              <span className="float f4">type class</span>
-              <span className="float f5">{`forall a. [a]`}</span>
-              <span className="float f6">{`take 10 [1..]`}</span>
-              <span className="float f7">IO ()</span>
-              <span className="float f8">{`(>>=) :: m a -> (a -> m b)`}</span>
-              <span className="float f9">{`Functor f`}</span>
-              <span className="float f10">{`a %1 -> b`}</span>
-              <span className="float f11">QuickCheck</span>
-              <span className="float f12">{`{-# LANGUAGE GADTs #-}`}</span>
-            </div>
-            <div className="scroll-cue">
-              <span>scroll</span>
-              <svg viewBox="0 0 12 24" width="12" height="24"><path d="M6 0v22M2 18l4 4 4-4" stroke="currentColor" fill="none" strokeWidth="1.5" /></svg>
+            <div className="hero-keywords">
+              <code>{`map :: (a -> b)`}</code>
+              <code>{`data Maybe a`}</code>
+              <code>do notation</code>
+              <code>type class</code>
+              <code>{`forall a. [a]`}</code>
+              <code>{`take 10 [1..]`}</code>
             </div>
           </section>
 
@@ -1004,7 +966,7 @@ export default function HaskellIntroPage() {
               </ul>
             </div>
             <div className="footer-col footer-sig">
-              <div className="footer-logo">{HASKELL_LOGO_SVG}</div>
+              <div className="footer-logo"><LanguageMark slug="haskell" size={28} /></div>
               <p className="footer-line"><L zh="单页中文 / English 双语 · 资料截至 2026-05" en="Single-page guide · zh / en · last updated 2026-05" /></p>
               <p className="footer-line dim"><code>{`main = putStrLn "λ → trait → protocol → useState"`}</code></p>
             </div>

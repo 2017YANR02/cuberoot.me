@@ -1,92 +1,25 @@
-@reference "../../../../../components/glass-utilities.css";
 .compare-root {
-  --bg: #06101F;
-  --bg-2: #0B1A2D;
-  --line: rgba(120, 160, 220, 0.10);
-  --line-2: rgba(120, 160, 220, 0.20);
-  --text: #E6EDF7;
-  --text-dim: #8A9AB6;
-  --text-faint: #4A5772;
-  --hl: #FFCC66;
-  --code-bg: #081628;
-  --code-cmt: #608B4E;
-  --mono: 'Cascadia Code', 'SF Mono', Consolas, monospace;
-  --sans: 'Segoe UI Variable', 'Segoe UI', system-ui, -apple-system, sans-serif;
-
-  position: relative;
-  min-height: 100vh;
-  background: var(--bg);
-  color: var(--text);
-  font-family: var(--sans);
+  --code-cmt: var(--muted-foreground);
   padding: var(--dev-top-space) var(--dev-gutter) 60px;
-  overflow-x: hidden;
-}
-
-.compare-bg {
-  position: absolute; inset: 0;
-  background-image:
-    linear-gradient(rgba(120,160,220,.05) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(120,160,220,.05) 1px, transparent 1px);
-  background-size: 80px 80px;
-  mask-image: radial-gradient(ellipse at 50% 30%, black 0%, transparent 80%);
-  pointer-events: none;
 }
 
 /* ============ Header ============ */
 .compare-head {
   max-width: var(--dev-content-max, 1120px);
-  margin: 0 auto 80px;
+  margin: 0 auto 48px;
   position: relative;
 }
-.compare-head > .dev-topbar { margin-bottom: 40px; }
 
-.compare-tag {
-  font-family: var(--mono);
-  font-size: 13px;
-  color: var(--text-faint);
-  margin-bottom: 24px;
-  letter-spacing: .02em;
-}
+.compare-hl { color: var(--accent); }
 
-.compare-title {
-  font-family: var(--mono);
-  font-size: clamp(40px, 7vw, 88px);
-  font-weight: 700;
-  line-height: 1.05;
-  letter-spacing: -.03em;
-  margin: 0 0 28px;
-  background: linear-gradient(180deg, #fff 0%, #B8C9E5 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-.compare-comma {
-  color: var(--hl);
-  -webkit-text-fill-color: var(--hl);
-  margin-right: .15em;
-}
-.compare-hl {
-  color: var(--hl);
-  -webkit-text-fill-color: var(--hl);
-  font-style: italic;
-  font-weight: 700;
-}
-
-.compare-sub {
-  font-size: clamp(15px, 1.3vw, 18px);
-  color: var(--text-dim);
-  max-width: 720px;
-  line-height: 1.7;
-  margin: 0;
-}
 .compare-sub strong { color: var(--text); font-weight: 600; }
 
 /* ============ Rules ============ */
 .compare-rules {
-  max-width: 980px;
-  margin: 0 auto 80px;
-  background: linear-gradient(135deg, rgba(255,204,102,.06) 0%, var(--bg-2) 60%);
-  border: 1px solid rgba(255,204,102,.18);
+  max-width: var(--dev-content-max);
+  margin: 0 auto 48px;
+  background: linear-gradient(135deg, var(--accent-soft) 0%, var(--bg-2) 60%);
+  border: 1px solid var(--border-default);
   border-left: 3px solid var(--hl);
   border-radius: 10px;
   padding: 32px 36px 28px;
@@ -111,7 +44,7 @@
 .compare-rules-list code {
   font-family: var(--mono);
   font-size: .9em;
-  background: rgba(255,255,255,.05);
+  background: var(--muted);
   padding: 1px 6px;
   border-radius: 3px;
   color: var(--hl);
@@ -134,7 +67,7 @@
   font-size: 11px;
   letter-spacing: .15em;
   color: var(--hl);
-  background: rgba(255,204,102,.12);
+  background: var(--accent-soft);
   padding: 3px 8px;
   border-radius: 3px;
 }
@@ -144,26 +77,26 @@
 /* ============ Grid ============ */
 .compare-grid {
   max-width: var(--dev-content-max, 1120px);
-  margin: 0 auto 80px;
+  margin: 0 auto 48px;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 20px;
 }
 
 .compare-card {
-  --accent: #3178C6;
+  --comparison-ink: color-mix(in srgb, var(--comparison-mark, var(--accent)) 45%, var(--foreground));
+  min-width: 0;
   background: var(--bg-2);
   border: 1px solid var(--line-2);
-  border-top: 3px solid var(--accent);
+  border-top: 2px solid var(--comparison-mark, var(--accent));
   border-radius: 8px;
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  transition: transform .25s, box-shadow .25s;
+  transition: box-shadow .25s;
 }
 .compare-card:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 12px 40px rgba(0,0,0,.4), 0 0 0 1px var(--accent);
+  box-shadow: 0 0 0 1px var(--comparison-mark, var(--accent));
 }
 .compare-card-h {
   display: flex;
@@ -171,13 +104,13 @@
   align-items: baseline;
   padding: 14px 18px 12px;
   border-bottom: 1px solid var(--line);
-  background: rgba(255,255,255,.015);
+  background: var(--card);
 }
 .compare-card-name {
   font-family: var(--mono);
   font-size: 17px;
   font-weight: 700;
-  color: var(--accent);
+  color: var(--comparison-ink);
   letter-spacing: -.01em;
 }
 .compare-card-link {
@@ -188,7 +121,7 @@
   letter-spacing: .04em;
   transition: color .2s;
 }
-.compare-card-link:hover { color: var(--accent); }
+.compare-card-link:hover { color: var(--comparison-ink); }
 
 .compare-code {
   flex: 1;
@@ -203,11 +136,7 @@
   white-space: pre;
 }
 .compare-code code { font-family: inherit; }
-.compare-cmt {
-  color: var(--code-cmt);
-  font-style: italic;
-  opacity: .85;
-}
+.compare-cmt { color: var(--code-cmt); font-style: italic; }
 
 .compare-card-flavor {
   padding: 10px 18px;
@@ -215,7 +144,7 @@
   font-size: 12px;
   color: var(--text-dim);
   border-top: 1px solid var(--line);
-  background: rgba(0,0,0,.15);
+  background: var(--card);
 }
 
 /* ============ Takeaway ============ */
@@ -233,7 +162,7 @@
 }
 .compare-takeaway-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1px;
   background: var(--line);
   border: 1px solid var(--line);
@@ -260,7 +189,7 @@
 .compare-takeaway-grid p strong { color: var(--text); font-weight: 600; }
 .compare-takeaway-grid p code {
   font-family: var(--mono);
-  background: rgba(255,255,255,.05);
+  background: var(--muted);
   padding: 1px 6px;
   border-radius: 3px;
   color: var(--hl);
@@ -291,7 +220,7 @@
   margin: 0;
 }
 .compare-foot-note code {
-  background: rgba(255,255,255,.04);
+  background: var(--muted);
   padding: 1px 5px;
   border-radius: 3px;
   color: var(--text-dim);
@@ -300,8 +229,8 @@
 .compare-meta-dot { opacity: .5; }
 
 /* ============ Responsive ============ */
-@media (max-width: 1280px) {
-  .compare-grid { grid-template-columns: repeat(2, 1fr); }
+@media (max-width: 1060px) {
+  .compare-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 860px) {
   .compare-grid { grid-template-columns: 1fr; }
@@ -310,7 +239,7 @@
 }
 @media (max-width: 560px) {
   .compare-root { padding: var(--dev-top-space) var(--dev-gutter) 40px; }
-  .compare-head { margin-bottom: 56px; }
+  .compare-head { margin-bottom: 28px; }
   .compare-rules { margin-bottom: 56px; }
   .compare-grid { gap: 14px; margin-bottom: 56px; }
   .compare-rules-list { padding-left: 18px; font-size: 13.5px; }
@@ -321,37 +250,4 @@
   }
   .compare-arrow { display: none; }
   .compare-code { font-size: 11.5px; padding: 14px 14px 12px; }
-}
-
-/* Site scenery: preserve the original surface when scenery is disabled. */
-@media screen {
-  body[data-site-scenery] .compare-root {
-    background: transparent;
-  }
-
-  body[data-site-scenery] .compare-root .compare-card {
-    @apply site-glass-panel;
-  }
-
-  body[data-site-scenery] .compare-root {
-    --bg: var(--background);
-    --bg-2: var(--card);
-    --bg-3: var(--muted);
-    --text: var(--foreground);
-    --text-dim: var(--muted-foreground);
-    --text-faint: var(--faint-foreground);
-    --line: var(--border-default);
-    --line-2: var(--border-strong);
-  }
-}
-
-/* Keep the existing code canvas foreground independent of the scenery theme. */
-@media screen {
-  body[data-site-scenery] .compare-root { --code-plain: #E6EDF7; }
-
-  body[data-site-scenery] .compare-root .compare-example code,
-  body[data-site-scenery] .compare-root .compare-code {
-    --text: var(--code-plain);
-    color: var(--code-plain);
-  }
 }

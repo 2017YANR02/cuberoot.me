@@ -1,6 +1,7 @@
 'use client';
 
 import DevTopbar from '../../_shared/DevTopbar';
+import LanguageMark from '../_intro/LanguageMark';
 
 import { installIntroEffects } from '../../_shared/intro-effects';
 import { useEffect, useRef } from 'react';
@@ -8,17 +9,6 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LangCtx, L, type Lang } from '../_intro/Lang';
 import './wasm_intro.css';
-
-const WASM_LOGO_SVG = (
-  <svg viewBox="0 0 256 256">
-    <rect width="256" height="256" rx="28" fill="#0E0A1C" />
-    <path
-      fill="#654FF0"
-      d="M48 80h32l8 56 12-56h32l12 56 8-56h32l-20 96h-36l-12-56-12 56h-36z"
-    />
-    <rect x="40" y="184" width="176" height="6" rx="3" fill="#8B7BFF" />
-  </svg>
-);
 
 interface HistoryItem {
   year: ReactNode;
@@ -521,10 +511,7 @@ export default function WasmIntroPage() {
 
   return (
     <LangCtx.Provider value={lang}>
-      <div ref={rootRef} className="wasm-intro-root">
-        <div className="grid-bg" />
-        <div className="glow glow-tl" />
-        <div className="glow glow-br" />
+      <div ref={rootRef} className="wasm-intro-root language-article">
 
         <nav className="nav dev-article-nav">
           <DevTopbar fallback="/dev/language">
@@ -545,11 +532,10 @@ export default function WasmIntroPage() {
           {/* Hero */}
           <section className="hero">
             <div className="hero-tag">// 2015 — 2026 · W3C Community Group · Bytecode Alliance</div>
-            <h1 className="hero-title">
-              <span className="hero-name">WebAssembly</span>
-              <span className="hero-colon">:</span>
-              <span className="hero-type">Web</span>
-            </h1>
+            <div className="hero-heading">
+              <div className="hero-brand"><LanguageMark slug="wasm" size={44} /></div>
+              <h1 className="dev-page-title">WebAssembly</h1>
+            </div>
             <p className="hero-sub">
               <L
                 zh={<>Web 的通用<strong>字节码</strong>。从 2015 年 W3C 社区组立项，到 2025 年 Component Model 1.0——一份 <code>.wasm</code> 二进制在浏览器、边缘、serverless、插件宿主里跑同一段代码。Figma / Photoshop / Cloudflare / Shopify 都在它上面。</>}
@@ -574,26 +560,13 @@ export default function WasmIntroPage() {
                 <span className="stat-label"><L zh={<>未声明的能力<br /><em>没 import 就没 syscall</em></>} en={<>undeclared capabilities<br /><em>no import → no syscall</em></>} /></span>
               </div>
             </div>
-            <div className="hero-cube">
-              <div className="hero-cube-face f-front">{WASM_LOGO_SVG}</div>
-            </div>
-            <div className="hero-floats">
-              <span className="float f1">module</span>
-              <span className="float f2">memory</span>
-              <span className="float f3">table</span>
-              <span className="float f4">i32</span>
-              <span className="float f5">func</span>
-              <span className="float f6">import</span>
-              <span className="float f7">export</span>
-              <span className="float f8">WAT</span>
-              <span className="float f9">wasm-pack</span>
-              <span className="float f10">wasi</span>
-              <span className="float f11">simd128</span>
-              <span className="float f12">component</span>
-            </div>
-            <div className="scroll-cue">
-              <span>scroll</span>
-              <svg viewBox="0 0 12 24" width="12" height="24"><path d="M6 0v22M2 18l4 4 4-4" stroke="currentColor" fill="none" strokeWidth="1.5" /></svg>
+            <div className="hero-keywords">
+              <code>module</code>
+              <code>memory</code>
+              <code>table</code>
+              <code>i32</code>
+              <code>func</code>
+              <code>import</code>
             </div>
           </section>
 
@@ -1057,7 +1030,7 @@ export default function WasmIntroPage() {
               </ul>
             </div>
             <div className="footer-col footer-sig">
-              <div className="footer-logo">{WASM_LOGO_SVG}</div>
+              <div className="footer-logo"><LanguageMark slug="wasm" size={28} /></div>
               <p className="footer-line"><L zh="单页中文 / English 双语 · 资料截至 2026-05" en="Single-page guide · zh / en · last updated 2026-05" /></p>
               <p className="footer-line dim"><code>{`(module (export "future" (func $next9yrs)))`}</code></p>
             </div>

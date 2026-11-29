@@ -4,7 +4,7 @@ import DevTopbar from '../../_shared/DevTopbar';
 import Link from '@/components/AppLink';
 import { useTranslation } from 'react-i18next';
 import { LangCtx, L, type Lang } from '../_intro/Lang';
-import './compare.css';
+import '../_intro/language-comparison.css';
 
 interface Snippet {
   slug: string;
@@ -392,27 +392,28 @@ export default function CompareAo5Page() {
 
   return (
     <LangCtx.Provider value={lang}>
-      <div className="compare-root">
-        <div className="compare-bg" />
+      <div className="compare-root language-article">
 
         <header className="compare-head">
           <DevTopbar fallback="/dev/language" />
 
-          <div className="compare-tag">
-            <L zh="// WCA Ao5 · 17 Languages · 1 Algorithm" en="// WCA Ao5 · 17 Languages · 1 Algorithm" />
+          <div className="compare-heading">
+            <div className="compare-tag">
+              <L zh="// WCA Ao5 · 17 Languages · 1 Algorithm" en="// WCA Ao5 · 17 Languages · 1 Algorithm" />
+            </div>
+            <h1 className="dev-page-title">
+              <L
+                zh={<>17 种语言<span className="compare-comma">,</span> 一个 <span className="compare-hl">Ao5</span></>}
+                en={<>One <span className="compare-hl">Ao5</span><span className="compare-comma">,</span> Seventeen Languages</>}
+              />
+            </h1>
+            <p className="compare-sub">
+              <L
+                zh={<>同一个 <strong>WCA Average-of-5</strong> 算法, 17 种语言写一遍。看每门语言怎么处理"DNF"——这个"成绩不存在"的情况是每个语言类型系统的试金石。</>}
+                en={<>The same <strong>WCA Average-of-5</strong> algorithm, written in seventeen languages. Watch each language handle "DNF" — that "value doesn't exist" case is a litmus test for any type system.</>}
+              />
+            </p>
           </div>
-          <h1 className="compare-title">
-            <L
-              zh={<>17 种语言<span className="compare-comma">,</span> 一个 <span className="compare-hl">Ao5</span></>}
-              en={<>One <span className="compare-hl">Ao5</span><span className="compare-comma">,</span> Seventeen Languages</>}
-            />
-          </h1>
-          <p className="compare-sub">
-            <L
-              zh={<>同一个 <strong>WCA Average-of-5</strong> 算法, 17 种语言写一遍。看每门语言怎么处理"DNF"——这个"成绩不存在"的情况是每个语言类型系统的试金石。</>}
-              en={<>The same <strong>WCA Average-of-5</strong> algorithm, written in seventeen languages. Watch each language handle "DNF" — that "value doesn't exist" case is a litmus test for any type system.</>}
-            />
-          </p>
         </header>
 
         <section className="compare-rules">
@@ -456,7 +457,8 @@ export default function CompareAo5Page() {
             <article
               key={s.slug}
               className="compare-card"
-              style={{ '--accent': s.accent } as React.CSSProperties}
+              data-site-surface="panel"
+              style={{ '--comparison-mark': s.accent } as React.CSSProperties}
             >
               <header className="compare-card-h">
                 <span className="compare-card-name">{s.name}</span>

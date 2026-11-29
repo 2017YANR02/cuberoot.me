@@ -1,6 +1,7 @@
 'use client';
 
 import DevTopbar from '../../_shared/DevTopbar';
+import LanguageMark from '../_intro/LanguageMark';
 
 import { installIntroEffects } from '../../_shared/intro-effects';
 import { useEffect, useRef } from 'react';
@@ -8,24 +9,6 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LangCtx, L, type Lang } from '../_intro/Lang';
 import './rust_intro.css';
-
-const RUST_LOGO_SVG = (
-  <svg viewBox="0 0 256 256">
-    <circle cx="128" cy="128" r="64" fill="none" stroke="#CE422B" strokeWidth="14" />
-    <g fill="#CE422B">
-      <rect x="120" y="14" width="16" height="32" rx="3" />
-      <rect x="120" y="210" width="16" height="32" rx="3" />
-      <rect x="14" y="120" width="32" height="16" rx="3" />
-      <rect x="210" y="120" width="32" height="16" rx="3" />
-      <rect x="120" y="14" width="16" height="32" rx="3" transform="rotate(45 128 128)" />
-      <rect x="120" y="14" width="16" height="32" rx="3" transform="rotate(-45 128 128)" />
-      <rect x="120" y="210" width="16" height="32" rx="3" transform="rotate(45 128 128)" />
-      <rect x="120" y="210" width="16" height="32" rx="3" transform="rotate(-45 128 128)" />
-    </g>
-    <circle cx="128" cy="128" r="36" fill="#CE422B" />
-    <text x="128" y="142" textAnchor="middle" fill="#fff" fontFamily="Georgia,serif" fontSize="44" fontWeight="700">R</text>
-  </svg>
-);
 
 interface HistoryItem {
   year: ReactNode;
@@ -510,10 +493,7 @@ export default function RustIntroPage() {
 
   return (
     <LangCtx.Provider value={lang}>
-      <div ref={rootRef} className="rust-intro-root">
-        <div className="grid-bg" />
-        <div className="glow glow-tl" />
-        <div className="glow glow-br" />
+      <div ref={rootRef} className="rust-intro-root language-article">
 
         <nav className="nav dev-article-nav">
           <DevTopbar fallback="/dev/language">
@@ -534,11 +514,10 @@ export default function RustIntroPage() {
           {/* Hero */}
           <section className="hero">
             <div className="hero-tag">// 2006 — 2026 · Graydon Hoare · Mozilla → Rust Foundation</div>
-            <h1 className="hero-title">
-              <span className="hero-name">Rust</span>
-              <span className="hero-colon">:</span>
-              <span className="hero-type">SystemsLang</span>
-            </h1>
+            <div className="hero-heading">
+              <div className="hero-brand"><LanguageMark slug="rust" size={44} /></div>
+              <h1 className="dev-page-title">Rust</h1>
+            </div>
             <p className="hero-sub">
               <L
                 zh={<>让 C/C++ 三十年都没解决的内存安全问题，在<strong>编译期</strong>用一套所有权规则一次性了结；运行时不带 GC，不带 VM，跑得比 C++ 不慢，崩得比 C++ 少。这事曾被嘲为"借用检查器太烦了"。十一年后，从 Linux 内核到 Windows 内核到 Python 包管理器，半个工具链都在被它重写一遍。</>}
@@ -563,24 +542,13 @@ export default function RustIntroPage() {
                 <span className="stat-label"><L zh={<>uv vs pip 速度<br /><em>Python 包管理器</em></>} en={<>uv vs pip speedup<br /><em>Python package manager</em></>} /></span>
               </div>
             </div>
-            <div className="hero-cube">{RUST_LOGO_SVG}</div>
-            <div className="hero-floats">
-              <span className="float f1">&amp;mut self</span>
-              <span className="float f2">{'Result<T, E>'}</span>
-              <span className="float f3">{'Option<T>'}</span>
-              <span className="float f4">'static</span>
-              <span className="float f5">trait Send</span>
-              <span className="float f6">async fn</span>
-              <span className="float f7">unsafe</span>
-              <span className="float f8">{'Box<dyn>'}</span>
-              <span className="float f9">match</span>
-              <span className="float f10">impl Trait</span>
-              <span className="float f11">{'Arc<Mutex>'}</span>
-              <span className="float f12">cargo run</span>
-            </div>
-            <div className="scroll-cue">
-              <span>scroll</span>
-              <svg viewBox="0 0 12 24" width="12" height="24"><path d="M6 0v22M2 18l4 4 4-4" stroke="currentColor" fill="none" strokeWidth="1.5" /></svg>
+            <div className="hero-keywords">
+              <code>&amp;mut self</code>
+              <code>{'Result<T, E>'}</code>
+              <code>{'Option<T>'}</code>
+              <code>'static</code>
+              <code>trait Send</code>
+              <code>async fn</code>
             </div>
           </section>
 
@@ -1007,19 +975,7 @@ export default function RustIntroPage() {
               </ul>
             </div>
             <div className="footer-col footer-sig">
-              <div className="footer-logo">
-                <svg viewBox="0 0 256 256" width="40" height="40">
-                  <circle cx="128" cy="128" r="62" fill="none" stroke="#CE422B" strokeWidth="14" />
-                  <g fill="#CE422B">
-                    <rect x="120" y="14" width="16" height="32" rx="3" />
-                    <rect x="120" y="210" width="16" height="32" rx="3" />
-                    <rect x="14" y="120" width="32" height="16" rx="3" />
-                    <rect x="210" y="120" width="32" height="16" rx="3" />
-                  </g>
-                  <circle cx="128" cy="128" r="36" fill="#CE422B" />
-                  <text x="128" y="142" textAnchor="middle" fill="#fff" fontFamily="Georgia,serif" fontSize="44" fontWeight="700">R</text>
-                </svg>
-              </div>
+              <div className="footer-logo"><LanguageMark slug="rust" size={28} /></div>
               <p className="footer-line"><L zh="单页中文导览 · 资料截至 2026-05" en="Single-page bilingual tour · current as of 2026-05" /></p>
               <p className="footer-line dim"><code>{'let future: Result<Safe, !> = systems.rewrite()?;'}</code></p>
             </div>

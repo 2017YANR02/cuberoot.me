@@ -1,6 +1,7 @@
 'use client';
 
 import DevTopbar from '../../_shared/DevTopbar';
+import LanguageMark from '../_intro/LanguageMark';
 
 import { installIntroEffects } from '../../_shared/intro-effects';
 import { useEffect, useRef } from 'react';
@@ -8,47 +9,6 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LangCtx, L, type Lang } from '../_intro/Lang';
 import './lua_intro.css';
-
-const LUA_LOGO_SVG = (
-  <svg viewBox="0 0 256 256">
-    <defs>
-      <radialGradient id="lu-sky" cx="50%" cy="50%" r="55%">
-        <stop offset="0%" stopColor="#2C2D72" />
-        <stop offset="70%" stopColor="#1A1B4E" />
-        <stop offset="100%" stopColor="#0A0B22" />
-      </radialGradient>
-      <radialGradient id="lu-moon" cx="40%" cy="40%" r="60%">
-        <stop offset="0%" stopColor="#F4ECC8" />
-        <stop offset="70%" stopColor="#E8E5D7" />
-        <stop offset="100%" stopColor="#B8B5A8" />
-      </radialGradient>
-      <radialGradient id="lu-glow" cx="50%" cy="50%" r="50%">
-        <stop offset="0%" stopColor="#F4ECC8" stopOpacity=".55" />
-        <stop offset="60%" stopColor="#F4ECC8" stopOpacity=".10" />
-        <stop offset="100%" stopColor="#F4ECC8" stopOpacity="0" />
-      </radialGradient>
-    </defs>
-    <circle cx="128" cy="128" r="128" fill="url(#lu-sky)" />
-    {/* outer ring */}
-    <circle cx="128" cy="128" r="118" fill="none" stroke="#E8E5D7" strokeOpacity=".18" strokeWidth="1.5" />
-    {/* moon halo */}
-    <circle cx="128" cy="128" r="92" fill="url(#lu-glow)" />
-    {/* moon body */}
-    <circle cx="128" cy="128" r="62" fill="url(#lu-moon)" />
-    {/* crater 1 */}
-    <circle cx="108" cy="112" r="8" fill="#B8B5A8" opacity=".55" />
-    <circle cx="146" cy="138" r="6" fill="#B8B5A8" opacity=".45" />
-    <circle cx="138" cy="106" r="4" fill="#B8B5A8" opacity=".40" />
-    <circle cx="116" cy="148" r="5" fill="#B8B5A8" opacity=".40" />
-    {/* small stars */}
-    <circle cx="40" cy="56" r="1.6" fill="#E8E5D7" opacity=".7" />
-    <circle cx="208" cy="62" r="1.2" fill="#E8E5D7" opacity=".6" />
-    <circle cx="62" cy="200" r="1.4" fill="#E8E5D7" opacity=".7" />
-    <circle cx="200" cy="196" r="1.6" fill="#E8E5D7" opacity=".55" />
-    <circle cx="220" cy="120" r="1" fill="#E8E5D7" opacity=".6" />
-    <circle cx="38" cy="148" r="1" fill="#E8E5D7" opacity=".6" />
-  </svg>
-);
 
 interface HistoryItem {
   year: ReactNode;
@@ -512,10 +472,7 @@ export default function LuaIntroPage() {
 
   return (
     <LangCtx.Provider value={lang}>
-      <div ref={rootRef} className="lua-intro-root">
-        <div className="grid-bg" />
-        <div className="glow glow-tl" />
-        <div className="glow glow-br" />
+      <div ref={rootRef} className="lua-intro-root language-article">
 
         <nav className="nav dev-article-nav">
           <DevTopbar fallback="/dev/language">
@@ -536,11 +493,10 @@ export default function LuaIntroPage() {
           {/* Hero */}
           <section className="hero">
             <div className="hero-tag">// 1993 — 2026 · PUC-Rio · Roberto Ierusalimschy · "moon" in Portuguese</div>
-            <h1 className="hero-title">
-              <span className="hero-name">Lua</span>
-              <span className="hero-colon">:</span>
-              <span className="hero-type">200KB</span>
-            </h1>
+            <div className="hero-heading">
+              <div className="hero-brand"><LanguageMark slug="lua" size={44} /></div>
+              <h1 className="dev-page-title">Lua</h1>
+            </div>
             <p className="hero-sub">
               <L
                 zh={<>1993 年生于巴西 PUC-Rio, 设计目标朴素到挑衅: <strong>整个语言塞进 200KB</strong>, <strong>只用 C89</strong>, <strong>零外部依赖</strong>。33 年后 Lua 住在<strong>每个游戏引擎、每个数据库、每个编辑器</strong>里——<em>它不抢风头, 它住在所有东西里面</em>。</>}
@@ -565,26 +521,14 @@ export default function LuaIntroPage() {
                 <span className="stat-label"><L zh={<>Roblox Luau 日活<br /><em>Lua 最大活跃方言</em></>} en={<>Roblox Luau daily<br /><em>Lua's largest active dialect</em></>} /></span>
               </div>
             </div>
-            <div className="hero-cube">
-              {LUA_LOGO_SVG}
-            </div>
-            <div className="hero-floats">
-              <span className="float f1">local t = {'{}'}</span>
-              <span className="float f2">metatable</span>
-              <span className="float f3">coroutine.yield</span>
-              <span className="float f4">require "foo"</span>
-              <span className="float f5">__index</span>
-              <span className="float f6">lua_State *L</span>
-              <span className="float f7">LuaJIT 2.1</span>
-              <span className="float f8">5.1 forever</span>
-              <span className="float f9">setmetatable</span>
-              <span className="float f10">function() end</span>
-              <span className="float f11">redis.call</span>
-              <span className="float f12">nvim init.lua</span>
-            </div>
-            <div className="scroll-cue">
-              <span>scroll</span>
-              <svg viewBox="0 0 12 24" width="12" height="24"><path d="M6 0v22M2 18l4 4 4-4" stroke="currentColor" fill="none" strokeWidth="1.5" /></svg>
+
+            <div className="hero-keywords">
+              <code>local t = {'{}'}</code>
+              <code>metatable</code>
+              <code>coroutine.yield</code>
+              <code>require "foo"</code>
+              <code>__index</code>
+              <code>lua_State *L</code>
             </div>
           </section>
 
@@ -1085,7 +1029,7 @@ export default function LuaIntroPage() {
               </ul>
             </div>
             <div className="footer-col footer-sig">
-              <div className="footer-logo">{LUA_LOGO_SVG}</div>
+              <div className="footer-logo"><LanguageMark slug="lua" size={28} /></div>
               <p className="footer-line"><L zh="单页中文 / English 双语 · 资料截至 2026-05" en="Single-page guide · zh / en · last updated 2026-05" /></p>
               <p className="footer-line dim"><code>{`-- "lua" is Portuguese for moon`}</code></p>
             </div>

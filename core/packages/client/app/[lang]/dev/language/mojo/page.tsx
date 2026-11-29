@@ -1,6 +1,7 @@
 'use client';
 
 import DevTopbar from '../../_shared/DevTopbar';
+import LanguageMark from '../_intro/LanguageMark';
 
 import { installIntroEffects } from '../../_shared/intro-effects';
 import { useEffect, useRef } from 'react';
@@ -8,33 +9,6 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LangCtx, L, type Lang } from '../_intro/Lang';
 import './mojo_intro.css';
-
-const MOJO_LOGO_SVG = (
-  <svg viewBox="0 0 256 256">
-    <defs>
-      <linearGradient id="mo-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-        <stop offset="0%" stopColor="#FF7A33" />
-        <stop offset="100%" stopColor="#993000" />
-      </linearGradient>
-      <linearGradient id="mo-flame" x1="50%" y1="0%" x2="50%" y2="100%">
-        <stop offset="0%" stopColor="#FFD8A8" />
-        <stop offset="40%" stopColor="#FF7A33" />
-        <stop offset="100%" stopColor="#FF4B00" />
-      </linearGradient>
-    </defs>
-    <rect width="256" height="256" rx="28" fill="url(#mo-grad)" />
-    {/* asymmetric flame */}
-    <path
-      d="M138 28 C150 60 178 78 188 116 C198 156 174 196 134 212 C152 188 152 162 134 142 C140 168 124 188 100 196 C72 200 52 178 56 148 C60 124 80 108 96 86 C104 72 102 58 96 44 C112 56 122 48 122 32 C128 38 134 38 138 28 Z"
-      fill="url(#mo-flame)"
-    />
-    <path
-      d="M118 124 C124 142 124 158 114 172 C102 168 96 156 100 142 C104 132 112 128 118 124 Z"
-      fill="#FFE8C8"
-      opacity=".75"
-    />
-  </svg>
-);
 
 interface HistoryItem {
   year: ReactNode;
@@ -434,10 +408,7 @@ export default function MojoIntroPage() {
 
   return (
     <LangCtx.Provider value={lang}>
-      <div ref={rootRef} className="mojo-intro-root">
-        <div className="grid-bg" />
-        <div className="glow glow-tl" />
-        <div className="glow glow-br" />
+      <div ref={rootRef} className="mojo-intro-root language-article">
 
         <nav className="nav dev-article-nav">
           <DevTopbar fallback="/dev/language">
@@ -458,11 +429,10 @@ export default function MojoIntroPage() {
           {/* Hero */}
           <section className="hero">
             <div className="hero-tag">// 2023 — 2026 · Modular · Chris Lattner · Python syntax / C speed / MLIR IR</div>
-            <h1 className="hero-title">
-              <span className="hero-name">Mojo</span>
-              <span className="hero-colon">:</span>
-              <span className="hero-type">AIKernel</span>
-            </h1>
+            <div className="hero-heading">
+              <div className="hero-brand"><LanguageMark slug="mojo" size={44} /></div>
+              <h1 className="dev-page-title">Mojo</h1>
+            </div>
             <p className="hero-sub">
               <L
                 zh={<>用 <strong>Python 的语法</strong>写, 用 <strong>C 的速度</strong>跑, 编译器底下接 <strong>MLIR</strong>——这是 Chris Lattner 2023 年立下的目标。三年后 Mojo 已在前沿 AI 实验室做生产推理, 一份内核 codegen 到 NVIDIA / AMD / Apple Silicon, 是<strong>OpenCL 之后第一个有可信进展的 CUDA 替代</strong>。</>}
@@ -487,26 +457,13 @@ export default function MojoIntroPage() {
                 <span className="stat-label"><L zh={<>编译器开源前夜<br /><em>magic · stable stdlib</em></>} en={<>Pre-1.0 · pre-open<br /><em>magic · stable stdlib</em></>} /></span>
               </div>
             </div>
-            <div className="hero-cube">
-              <div className="hero-cube-face f-front">{MOJO_LOGO_SVG}</div>
-            </div>
-            <div className="hero-floats">
-              <span className="float f1">fn matmul</span>
-              <span className="float f2">{'SIMD[f32, 8]'}</span>
-              <span className="float f3">@parameter</span>
-              <span className="float f4">borrow / inout</span>
-              <span className="float f5">@value</span>
-              <span className="float f6">alias N = 1024</span>
-              <span className="float f7">MLIR</span>
-              <span className="float f8">def vs fn</span>
-              <span className="float f9">@always_inline</span>
-              <span className="float f10">struct Tensor</span>
-              <span className="float f11">PTX · ROCm</span>
-              <span className="float f12">from python import</span>
-            </div>
-            <div className="scroll-cue">
-              <span>scroll</span>
-              <svg viewBox="0 0 12 24" width="12" height="24"><path d="M6 0v22M2 18l4 4 4-4" stroke="currentColor" fill="none" strokeWidth="1.5" /></svg>
+            <div className="hero-keywords">
+              <code>fn matmul</code>
+              <code>{'SIMD[f32, 8]'}</code>
+              <code>@parameter</code>
+              <code>borrow / inout</code>
+              <code>@value</code>
+              <code>alias N = 1024</code>
             </div>
           </section>
 
@@ -970,7 +927,7 @@ export default function MojoIntroPage() {
               </ul>
             </div>
             <div className="footer-col footer-sig">
-              <div className="footer-logo">{MOJO_LOGO_SVG}</div>
+              <div className="footer-logo"><LanguageMark slug="mojo" size={28} /></div>
               <p className="footer-line"><L zh="单页中文 / English 双语 · 资料截至 2026-05" en="Single-page guide · zh / en · last updated 2026-05" /></p>
               <p className="footer-line dim"><code>{`fn main(): print("Mojo, the third one")`}</code></p>
             </div>

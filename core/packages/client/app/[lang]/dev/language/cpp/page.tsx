@@ -1,6 +1,7 @@
 'use client';
 
 import DevTopbar from '../../_shared/DevTopbar';
+import LanguageMark from '../_intro/LanguageMark';
 
 import { installIntroEffects } from '../../_shared/intro-effects';
 import { useEffect, useRef } from 'react';
@@ -8,21 +9,6 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LangCtx, L, type Lang } from '../_intro/Lang';
 import './cpp_intro.css';
-
-const CPP_LOGO_SVG = (
-  <svg viewBox="0 0 256 256">
-    <path
-      fill="#00599C"
-      d="M128 12 L228 70 V186 L128 244 L28 186 V70 Z"
-    />
-    <path
-      fill="#fff"
-      d="M128 56 c-39.7 0-72 32.3-72 72 s32.3 72 72 72 c25.6 0 48-13.4 60.7-33.5 l-31.5-18 c-6 9.7-16.6 16.2-29.2 16.2 c-18.6 0-33.7-15.1-33.7-33.7 s15.1-33.7 33.7-33.7 c12.6 0 23.2 6.5 29.2 16.2 l31.5-18 C176 69.4 153.6 56 128 56 z"
-    />
-    <path fill="#fff" d="M188 116 H180 V108 H172 V116 H164 V124 H172 V132 H180 V124 H188 z" />
-    <path fill="#fff" d="M214 116 H206 V108 H198 V116 H190 V124 H198 V132 H206 V124 H214 z" />
-  </svg>
-);
 
 interface HistoryItem {
   year: ReactNode;
@@ -464,10 +450,7 @@ export default function CppIntroPage() {
 
   return (
     <LangCtx.Provider value={lang}>
-      <div ref={rootRef} className="cpp-intro-root">
-        <div className="grid-bg" />
-        <div className="glow glow-tl" />
-        <div className="glow glow-br" />
+      <div ref={rootRef} className="cpp-intro-root language-article">
 
         <nav className="nav dev-article-nav">
           <DevTopbar fallback="/dev/language">
@@ -488,11 +471,10 @@ export default function CppIntroPage() {
           {/* Hero */}
           <section className="hero">
             <div className="hero-tag">// 1979 — 2026 · Bell Labs · Bjarne Stroustrup</div>
-            <h1 className="hero-title">
-              <span className="hero-name">C++</span>
-              <span className="hero-colon">:</span>
-              <span className="hero-type">Systems</span>
-            </h1>
+            <div className="hero-heading">
+              <div className="hero-brand"><LanguageMark slug="cpp" size={44} /></div>
+              <h1 className="dev-page-title">C++</h1>
+            </div>
             <p className="hero-sub">
               <L
                 zh={<>从 1979 年 Bell Labs 一个"给 C 加上类"的副业项目，到操作系统、浏览器、游戏引擎、数据库内核背后的<strong>性能之王</strong>。46 年过去——它是 PyTorch / TensorFlow 的真实算力，是 Chrome / V8 的引擎本体，是 Unreal Engine 5 / Photoshop / Office 的底盘。AI 越火，它越被需要。</>}
@@ -517,26 +499,13 @@ export default function CppIntroPage() {
                 <span className="stat-label"><L zh={<>C++26 进行时<br /><em>反射 / Profiles / 模式匹配</em></>} en={<>C++26 in motion<br /><em>reflection / profiles / patterns</em></>} /></span>
               </div>
             </div>
-            <div className="hero-cube">
-              <div className="hero-cube-face f-front">{CPP_LOGO_SVG}</div>
-            </div>
-            <div className="hero-floats">
-              <span className="float f1">{`std::vector<T>`}</span>
-              <span className="float f2">unique_ptr</span>
-              <span className="float f3">constexpr</span>
-              <span className="float f4">auto&amp;</span>
-              <span className="float f5">{`<<`}</span>
-              <span className="float f6">RAII</span>
-              <span className="float f7">{`->`}</span>
-              <span className="float f8">virtual</span>
-              <span className="float f9">noexcept</span>
-              <span className="float f10">concept</span>
-              <span className="float f11">{`std::move`}</span>
-              <span className="float f12">consteval</span>
-            </div>
-            <div className="scroll-cue">
-              <span>scroll</span>
-              <svg viewBox="0 0 12 24" width="12" height="24"><path d="M6 0v22M2 18l4 4 4-4" stroke="currentColor" fill="none" strokeWidth="1.5" /></svg>
+            <div className="hero-keywords">
+              <code>{`std::vector<T>`}</code>
+              <code>unique_ptr</code>
+              <code>constexpr</code>
+              <code>auto&amp;</code>
+              <code>{`<<`}</code>
+              <code>RAII</code>
             </div>
           </section>
 
@@ -956,7 +925,7 @@ export default function CppIntroPage() {
               </ul>
             </div>
             <div className="footer-col footer-sig">
-              <div className="footer-logo">{CPP_LOGO_SVG}</div>
+              <div className="footer-logo"><LanguageMark slug="cpp" size={28} /></div>
               <p className="footer-line"><L zh="单页中文 / English 双语 · 资料截至 2026-05" en="Single-page guide · zh / en · last updated 2026-05" /></p>
               <p className="footer-line dim"><code>{`constexpr auto future = make_unique<Performance>();`}</code></p>
             </div>

@@ -1,6 +1,7 @@
 'use client';
 
 import DevTopbar from '../../_shared/DevTopbar';
+import LanguageMark from '../_intro/LanguageMark';
 
 import { installIntroEffects } from '../../_shared/intro-effects';
 import { useEffect, useRef } from 'react';
@@ -8,17 +9,6 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LangCtx, L, type Lang } from '../_intro/Lang';
 import './javascript_intro.css';
-
-const JS_LOGO_SVG = (
-  <svg viewBox="0 0 256 256">
-    <rect width="256" height="256" rx="28" fill="#F7DF1E" />
-    <path
-      fill="#000"
-      d="M134 200c0 14 7 22 19 22 11 0 17-6 17-19v-87h21v87c0 22-13 35-35 35-20 0-32-10-39-22zm87 18 17-10c4 8 11 14 22 14 9 0 15-5 15-11 0-8-6-11-17-16l-6-3c-17-7-28-16-28-35 0-17 13-30 33-30 14 0 25 5 32 18l-17 11c-4-7-8-10-15-10-7 0-12 5-12 10 0 7 4 10 14 14l6 3c20 8 31 17 31 36 0 21-16 32-38 32-21 0-35-10-42-23z"
-      transform="translate(-30 0)"
-    />
-  </svg>
-);
 
 interface HistoryItem {
   year: ReactNode;
@@ -487,9 +477,6 @@ export default function JavaScriptIntroPage() {
   return (
     <LangCtx.Provider value={lang}>
       <div ref={rootRef} className="js-intro-root">
-        <div className="grid-bg" />
-        <div className="glow glow-tl" />
-        <div className="glow glow-br" />
 
         <nav className="nav dev-article-nav">
           <DevTopbar fallback="/dev/language">
@@ -510,11 +497,10 @@ export default function JavaScriptIntroPage() {
           {/* Hero */}
           <section className="hero">
             <div className="hero-tag">// 1995 — 2026 · Brendan Eich · ECMA TC39</div>
-            <h1 className="hero-title">
-              <span className="hero-name">JavaScript</span>
-              <span className="hero-colon">:</span>
-              <span className="hero-type">TheLanguageOfTheWeb</span>
-            </h1>
+            <div className="hero-heading">
+              <div className="hero-brand"><LanguageMark slug="javascript" size={44} /></div>
+              <h1 className="dev-page-title">JavaScript</h1>
+            </div>
             <p className="hero-sub">
               <L
                 zh={<>1995 年 Brendan Eich 在 Netscape 用 <strong>10 天</strong>写出原型——名字是为了蹭 Java 的市场。30 年后，它跑在你打开的每一个网页里、绝大多数后端服务器上、AI 工具的源码里、甚至火星车的仪表盘上。一门最常被批评、也最难被替代的语言。</>}
@@ -539,26 +525,13 @@ export default function JavaScriptIntroPage() {
                 <span className="stat-label"><L zh={<>原型设计周期<br /><em>1995 · Brendan Eich</em></>} en={<>days to prototype<br /><em>1995 · Brendan Eich</em></>} /></span>
               </div>
             </div>
-            <div className="hero-cube">
-              <div className="hero-cube-face f-front">{JS_LOGO_SVG}</div>
-            </div>
-            <div className="hero-floats">
-              <span className="float f1">{'() => {}'}</span>
-              <span className="float f2">async</span>
-              <span className="float f3">await</span>
-              <span className="float f4">Promise</span>
-              <span className="float f5">{'?.??'}</span>
-              <span className="float f6">{'...spread'}</span>
-              <span className="float f7">{'this'}</span>
-              <span className="float f8">prototype</span>
-              <span className="float f9">{'== ==='}</span>
-              <span className="float f10">npm i</span>
-              <span className="float f11">event loop</span>
-              <span className="float f12">closure</span>
-            </div>
-            <div className="scroll-cue">
-              <span>scroll</span>
-              <svg viewBox="0 0 12 24" width="12" height="24"><path d="M6 0v22M2 18l4 4 4-4" stroke="currentColor" fill="none" strokeWidth="1.5" /></svg>
+            <div className="hero-keywords">
+              <code>{'() => {}'}</code>
+              <code>async</code>
+              <code>await</code>
+              <code>Promise</code>
+              <code>{'?.??'}</code>
+              <code>{'...spread'}</code>
             </div>
           </section>
 
@@ -975,7 +948,7 @@ export default function JavaScriptIntroPage() {
               </ul>
             </div>
             <div className="footer-col footer-sig">
-              <div className="footer-logo">{JS_LOGO_SVG}</div>
+              <div className="footer-logo"><LanguageMark slug="javascript" size={28} /></div>
               <p className="footer-line"><L zh="单页中文 / English 双语 · 资料截至 2026-05" en="Single-page guide · zh / en · last updated 2026-05" /></p>
               <p className="footer-line dim"><code>{`// "Always bet on JavaScript." — Brendan Eich`}</code></p>
             </div>
