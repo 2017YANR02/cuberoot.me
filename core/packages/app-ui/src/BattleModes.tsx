@@ -12,6 +12,9 @@ import { normalizeWcaScramble } from '@cuberoot/shared/normalize-wca-scramble';
 import type { Quat } from '@cuberoot/shared/smart-cube/orientation';
 import { hintSmartCubeScramble } from '@cuberoot/shared/smart-cube/scramble-hint';
 import { formatScrambleForEvent } from '@cuberoot/shared/sq1-notation';
+import { SmartCubeAttemptProducer } from '@cuberoot/shared/timer/smart-cube-attempt';
+import { STACKMAT_PAD_HOLD_MS, normalizeStackmatDisplaySettings, usesStackmatPads, type StackmatDisplaySettings } from '@cuberoot/shared/timer/stackmat-display';
+import { TimerDisplayModeSetting, TimerReadout } from '@cuberoot/timer-ui/timer-readout';
 import {
   BATTLE_EVENT_IDS,
   DEFAULT_TIMER_TYPOGRAPHY,
@@ -82,6 +85,7 @@ import {
   type SolveResult,
   type TimerScramblePreviewSettings,
   type TimerStoreSettings,
+  type TimerPracticeContent,
   type TimerTypographySettings,
 } from '@cuberoot/shared/timer';
 import type { TimerSoundOutput } from '@cuberoot/shared/timer/sound-feedback';
@@ -90,22 +94,27 @@ import {
   SegmentTime,
   TimerBattleAppearanceSettings,
   TimerBattleCubeControls,
+  TimerBattlePracticeControls,
+  TimerDeviceCenter,
+  TIMER_DEVICE_CENTER_LABELS,
   TimerCubePreview,
   timerCubePreviewAspect,
   TimerLocalBattlePage,
   TimerLocalBattlePlayer,
   TimerNetBattleEvent,
   TimerNetBattlePage,
-  TimerPenaltyActions,
   TimerPlayersSelect,
   TimerPuzzlePicker,
   TimerRoomIdentity,
   TimerScrambleStrip,
+  TimerSmartCubeDeviceModal,
+  battlePlayerLabel,
   shouldIgnoreTimerTarget,
   useTimerBattleOrientation,
   useNetBattleCountdown,
   useTimerSoundFeedback,
   type TimerNetBattleSettingsProps,
+  type TimerSoloLayoutSettings,
   useNetRecentRooms,
   type TimerPlayersValue,
   type TimerPuzzlePickerGroup,
@@ -120,6 +129,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type CSSProperties,
   type ReactNode,
 } from 'react';
 import { mobileApiUrl } from './data/wca-source-adapter';
@@ -197,9 +207,11 @@ function playerDisplay(
 }
 
 function localPlayerColor(player: LocalBattlePlayerState): string {
-  return player.timer.phase === 'stopped' && player.penalty === 'dnf'
-    ? 'dnf'
-    : player.timer.phase;
+  if (player.timer.phase === 'stopped') {
+    if (player.penalty === 'dnf') return 'penalty-dnf';
+    if (player.penalty === '+2') return 'penalty-plus2';
+  }
+  return player.timer.phase;
 }
 
 function scrambleLabels(copy: BattleCopy) {
@@ -224,16 +236,33 @@ export interface LocalBattleModeProps extends BattleModeBaseProps {
   scrambleProvider?(event: EventId, signal: AbortSignal): Promise<LocalBattleScramble>;
   sourceSettings?(event: EventId): ReactNode;
   renderSource?(value: LocalBattleScramble): ReactNode;
+  renderSmartCubeDevice?(holderControl: ReactNode, title?: string): ReactNode;
+  renderLiveCube?(facelets: string): ReactNode;
+  onOpenPrimaryCube?(anchor: HTMLButtonElement | null): void;
+  onPrepareAdditionalCube?(): Promise<void>;
+  extraSmartCubes?: readonly {
+    cube: InstalledAppSmartCube;
+    renderLiveCube(facelets: string): ReactNode;
+    calibrate?(): void;
+  }[];
   onExportRounds?(rounds: readonly LocalBattleRound[]): Promise<void>;
   onSettingsChange?(patch: Partial<TimerStoreSettings>): void;
+  displaySettings?: StackmatDisplaySettings;
+  source?: 'wca' | 'random';
+  onSourceChange?(source: 'wca' | 'random'): void;
+  onPracticeSelect?(content: TimerPracticeContent, event: EventId): void;
+  roundDetails?(round: LocalBattleRound, rounds: readonly LocalBattleRound[]): ReactNode;
+  recordGyro?: boolean;
   typographySettings?: TimerTypographySettings;
   scramblePreviewSettings?: TimerScramblePreviewSettings;
   onSmartCubeHandlersChange?(handlers: BattleSmartCubeHandlers | null): void;
+  onExtraCubeHandlersChange?(handlers: readonly BattleSmartCubeHandlers[]): void;
   playerCount: 2 | 3 | 4;
   smartCube?: InstalledAppSmartCube;
 }
 
 export interface BattleSmartCubeHandlers {
+  onConnectionLost?(): void;
   onGyro?(quaternion: Quat, timestamp: number): void;
   onMove(move: string, timestamp: number, facelets: string, clock?: MoveClockSample): void;
   onSolved(timestamp: number, clock?: MoveClockSample): void;
@@ -245,8 +274,10 @@ export interface BattleSmartCubeHandlers {
  * pointer/keyboard timers and scramble-provider effects.
  */
 export function LocalBattleMode({
-  scrambleProvider, sourceSettings, renderSource, onExportRounds,
-  scramblePreviewSettings, onSettingsChange,
+  scrambleProvider, sourceSettings, renderSource, renderSmartCubeDevice, renderLiveCube, onExportRounds,
+  onOpenPrimaryCube, onPrepareAdditionalCube, extraSmartCubes, onExtraCubeHandlersChange,
+  scramblePreviewSettings, onSettingsChange, displaySettings = normalizeStackmatDisplaySettings(),
+  source = 'wca', onSourceChange, onPracticeSelect, roundDetails, recordGyro,
   copy,
   deviceControls,
   inputBlocked = false,
@@ -263,16 +294,27 @@ export function LocalBattleMode({
 }: LocalBattleModeProps) {
   const [preferences, setPreferences] = useState(defaultLocalBattlePreferences);
   const preferencesRef = useRef(preferences); preferencesRef.current = preferences;
-  const { hideTime, holdMs, inspectionSec, precision, layout, flipTopRow, syncStart } = preferences;
+  const { hideTime, inspectionSec, precision, layout, flipTopRow, syncStart } = preferences;
+  const padMode = usesStackmatPads(displaySettings);
+  const holdMs = padMode ? STACKMAT_PAD_HOLD_MS : preferences.holdMs;
   const runningPrecision = precision;
-  const showPreview = scramblePreviewSettings?.showCubePreview ?? preferences.showImage;
+  const showPreview = preferences.showImage;
+  const initialPreview = useRef(scramblePreviewSettings?.showCubePreview);
   const updatePreferences = (patch: Partial<LocalBattlePreferences>) => {
     const next = { ...preferencesRef.current, ...patch };
     try { saveLocalBattlePreferences(window.localStorage, next); preferencesRef.current = next; setPreferences(next); setStorageError(''); }
     catch { setStorageError(copy.actionFailed); }
   };
   const setLayout = useCallback((layout: 'side' | 'versus') => setPreferences(current => ({ ...current, layout })), []);
-  useEffect(() => { try { setPreferences(readLocalBattlePreferences(window.localStorage)); } catch { setStorageError(copy.actionFailed); } }, []);
+  useEffect(() => {
+    try {
+      const storage = window.localStorage;
+      const saved = readLocalBattlePreferences(storage);
+      setPreferences(storage.getItem('battle_showImage') === null && initialPreview.current !== undefined
+        ? { ...saved, showImage: initialPreview.current }
+        : saved);
+    } catch { setStorageError(copy.actionFailed); }
+  }, []);
 
   const [randomClient] = useState(createRandomScrambleClient);
   useEffect(() => () => randomClient.reset(), [randomClient]);
@@ -287,11 +329,19 @@ export function LocalBattleMode({
   const [rounds, setRounds] = useState<LocalBattleRound[]>([]);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [layoutEditing, setLayoutEditing] = useState(false);
+  const [extraCubeSlot, setExtraCubeSlot] = useState<number | null>(null);
+  const cubeTriggerRef = useRef<HTMLButtonElement>(null);
+  const extraCubeTokenRef = useRef(0);
+  const closeExtraCubeRef = useRef<() => void>(() => undefined);
+  const battleSurfaceRef = useRef<HTMLElement>(null);
+  const finishLayoutEditing = useCallback(() => setLayoutEditing(false), []);
   useEffect(() => {
-    if (!settingsOpen) return;
-    onOverlayCloseChange?.(() => setSettingsOpen(false));
+    if (!settingsOpen && !layoutEditing && extraCubeSlot === null) return;
+    onOverlayCloseChange?.(extraCubeSlot !== null ? () => closeExtraCubeRef.current()
+      : settingsOpen ? () => setSettingsOpen(false) : finishLayoutEditing);
     return () => onOverlayCloseChange?.(null);
-  }, [settingsOpen, onOverlayCloseChange]);
+  }, [settingsOpen, layoutEditing, extraCubeSlot, finishLayoutEditing, onOverlayCloseChange]);
   const [playerKeys, setPlayerKeys] = useState<string[]>(() => [...LOCAL_BATTLE_DEFAULT_PLAYER_KEYS]);
   const [storageError, setStorageError] = useState('');
   const [failedScrambleEvents, setFailedScrambleEvents] = useState<Set<EventId>>(() => new Set());
@@ -299,13 +349,22 @@ export function LocalBattleMode({
   useTimerBattleOrientation(state.playerCount, setLayout);
 
   const inputBlockedRef = useRef(inputBlocked);
-  inputBlockedRef.current = inputBlocked || historyOpen || settingsOpen;
+  inputBlockedRef.current = inputBlocked || historyOpen || settingsOpen || layoutEditing || extraCubeSlot !== null;
   const stateRef = useRef(state);
   const roundsRef = useRef(rounds);
   const playerKeysRef = useRef(playerKeys);
   const cubeHolderRef = useRef(cubeHolder);
   const roundIdRef = useRef(nextLocalBattleRoundId());
-  const roundTimestampRef = useRef(Date.now());
+  const recordingsRef = useRef(new Map<number, { startedAt: number; producer: SmartCubeAttemptProducer }>());
+  const cubeRef = useRef(smartCube);
+  cubeRef.current = smartCube;
+  const extraCubesRef = useRef(extraSmartCubes);
+  extraCubesRef.current = extraSmartCubes;
+  const cubeMode = extraSmartCubes ? 'own' : 'shared';
+  const cubeModeRef = useRef(cubeMode);
+  cubeModeRef.current = cubeMode;
+  const recordGyroRef = useRef(recordGyro);
+  recordGyroRef.current = recordGyro;
   const roundStoreRef = useRef<ReturnType<typeof createLocalBattleRoundStore> | null>(null);
   const keyStoreRef = useRef<ReturnType<typeof createLocalBattleKeyStore> | null>(null);
   const holdTimersRef = useRef(new Map<number, number>());
@@ -336,7 +395,7 @@ export function LocalBattleMode({
     const transition = transitionLocalBattle(stateRef.current, action, { inspectionSec, syncStart });
     if (!transition.accepted) return false;
     if (action.type === 'set-player-event' || action.type === 'set-player-count' || action.type === 'next-round' || action.type === 'request-next-scramble' && !action.preserveResults) {
-      roundIdRef.current = nextLocalBattleRoundId(); roundTimestampRef.current = Date.now(); setWinners([]);
+      roundIdRef.current = nextLocalBattleRoundId(); recordingsRef.current.clear(); setWinners([]);
     }
     stateRef.current = transition.state;
     setState(transition.state);
@@ -348,7 +407,7 @@ export function LocalBattleMode({
   processEffectsRef.current = (effects) => {
     for (const effect of effects) {
       if (effect.type === 'round-reset') {
-        roundIdRef.current = nextLocalBattleRoundId(); roundTimestampRef.current = Date.now(); setWinners([]);
+        roundIdRef.current = nextLocalBattleRoundId(); recordingsRef.current.clear(); setWinners([]);
         continue;
       }
       if (effect.type === 'request-scramble') {
@@ -380,13 +439,21 @@ export function LocalBattleMode({
       }
       if (effect.type === 'round-complete') {
         setWinners(effect.winners);
+        const existing = roundsRef.current.findIndex(round => round.id === roundIdRef.current);
+        const previous = roundsRef.current[existing];
         const completed = createLocalBattleRound(
           stateRef.current,
           roundIdRef.current,
-          roundTimestampRef.current,
+          previous?.ts ?? Date.now(),
         );
         if (completed) {
-          const existing = roundsRef.current.findIndex((round) => round.id === completed.id);
+          for (const attempt of completed.attempts) {
+            const saved = previous?.attempts.find(item => item.playerId === attempt.playerId)?.solve;
+            const recording = recordingsRef.current.get(attempt.playerId);
+            attempt.solve = saved ? { ...saved, ...attempt.solve }
+              : { ...attempt.solve, ...recording?.producer.finishSolveFields(attempt.solve) };
+          }
+          recordingsRef.current.clear();
           const nextRounds = existing === -1
             ? [...roundsRef.current, completed]
             : roundsRef.current.map((round, index) => index === existing ? completed : round);
@@ -456,19 +523,41 @@ export function LocalBattleMode({
   }, [dispatch, playerCount]);
 
   useEffect(() => {
-    if (!onSmartCubeHandlersChange) return undefined;
-    const handlers: BattleSmartCubeHandlers = {
-      onMove(_move, timestamp, facelets, clock) {
-        if (inputBlockedRef.current) return;
-        const holder = cubeHolderRef.current;
+    const ownerForSlot = (slot: number) =>
+      cubeModeRef.current === 'own' ? slot : slot === 0 ? cubeHolderRef.current : -1;
+    const handlersForSlot = (slot: number): BattleSmartCubeHandlers => ({
+      onConnectionLost() {
+        const owner = ownerForSlot(slot);
+        if (owner >= 0) dispatch({ type: 'player-timer', playerId: owner, action: { type: 'cancel-arm' } });
+      },
+      onMove(move, timestamp, facelets, clock) {
+        const holder = ownerForSlot(slot);
         const player = stateRef.current.players[holder];
         if (!player || player.id >= stateRef.current.playerCount
           || !timerSupportsLocalBattleSmartCube(player.event)) return;
-        dispatch({
-          type: 'player-timer',
-          playerId: holder,
-          action: { type: 'start-from-cube', nowMs: performance.now(), atMs: timestamp, clock },
-        });
+        if (player.timer.phase !== 'running' && !inputBlockedRef.current) {
+          dispatch({
+            type: 'player-timer',
+            playerId: holder,
+            action: { type: 'start-from-cube', nowMs: performance.now(), atMs: timestamp, clock },
+          });
+        }
+        const timer = stateRef.current.players[holder].timer;
+        if (timer.phase === 'running' && timer.startedAtMs !== null) {
+          let recording = recordingsRef.current.get(holder);
+          if (recording?.startedAt !== timer.startedAtMs) {
+            const producer = new SmartCubeAttemptProducer();
+            const connected = slot === 0 ? cubeRef.current : extraCubesRef.current?.[slot - 1]?.cube;
+            producer.begin(timer.startedAtMs, connected?.deviceName
+              ? { name: connected.deviceName, model: connected.model ?? 'gan-v4' } : undefined,
+            undefined, timer.cubeStart);
+            recording = { startedAt: timer.startedAtMs, producer };
+            recordingsRef.current.set(holder, recording);
+          }
+          recording.producer.recordMove(move, timestamp, clock);
+          return;
+        }
+        if (inputBlockedRef.current) return;
         if (facelets === smartCubeTargetFacelets(player.scramble)) {
           dispatch({
             type: 'player-timer',
@@ -477,23 +566,39 @@ export function LocalBattleMode({
           });
         }
       },
+      onGyro(quaternion, timestamp) {
+        if (!recordGyroRef.current) return;
+        const holder = ownerForSlot(slot);
+        const timer = stateRef.current.players[holder]?.timer;
+        const recording = recordingsRef.current.get(holder);
+        if (timer?.phase === 'running' && recording && recording.startedAt === timer.startedAtMs) {
+          recording.producer.recordGyro(quaternion, timestamp - recording.startedAt);
+        }
+      },
       onSolved(timestamp, clock) {
-        const holder = cubeHolderRef.current;
+        const holder = ownerForSlot(slot);
         const player = stateRef.current.players[holder];
-        if (!player || !timerSupportsLocalBattleSmartCube(player.event)) return;
+        if (!player || holder >= stateRef.current.playerCount || !timerSupportsLocalBattleSmartCube(player.event)) return;
         const stopped = dispatch({
           type: 'player-timer',
           playerId: holder,
           action: { type: 'stop-from-cube', nowMs: performance.now(), atMs: timestamp, clock },
         });
-        if (!stopped) return;
+        if (!stopped || cubeModeRef.current !== 'shared') return;
         const next = nextLocalBattleCubeHolder(stateRef.current, holder);
-        if (next !== null) setCubeHolder(next);
+        if (next !== null) {
+          cubeHolderRef.current = next;
+          setCubeHolder(next);
+        }
       },
+    });
+    onSmartCubeHandlersChange?.(handlersForSlot(0));
+    onExtraCubeHandlersChange?.([1, 2, 3].map(handlersForSlot));
+    return () => {
+      onSmartCubeHandlersChange?.(null);
+      onExtraCubeHandlersChange?.([]);
     };
-    onSmartCubeHandlersChange(handlers);
-    return () => onSmartCubeHandlersChange(null);
-  }, [dispatch, onSmartCubeHandlersChange]);
+  }, [dispatch, onSmartCubeHandlersChange, onExtraCubeHandlersChange]);
 
   useEffect(() => {
     onActivityChange(active);
@@ -549,19 +654,25 @@ export function LocalBattleMode({
   }, [visiblePlayers]);
 
   useEffect(() => {
-    if (!inputBlocked && !historyOpen && !settingsOpen) return;
+    if (!inputBlockedRef.current) return;
     cancelPointerPresses();
     for (let playerId = 0;playerId < stateRef.current.playerCount;playerId += 1) {
       dispatch({ type: 'player-timer', playerId, action: { type: 'cancel-press' } });
     }
-  }, [cancelPointerPresses, dispatch, inputBlocked, historyOpen, settingsOpen]);
+  }, [cancelPointerPresses, dispatch, inputBlocked, historyOpen, settingsOpen, layoutEditing, extraCubeSlot]);
 
   useEffect(() => {
+    if (padMode) return;
     const down = new Set<string>();
     const onKeyDown = (event: KeyboardEvent) => {
       if (inputBlockedRef.current || event.repeat || down.has(event.key)) return;
       const playerId = localBattlePlayerForKey(playerKeysRef.current, event.key);
       if (playerId === undefined || playerId >= stateRef.current.playerCount) return;
+      const playerCube = cubeModeRef.current === 'own'
+        ? playerId === 0 ? cubeRef.current : extraCubesRef.current?.[playerId - 1]?.cube
+        : cubeHolderRef.current === playerId ? cubeRef.current : undefined;
+      if (playerCube?.phase === 'connected'
+        && timerSupportsLocalBattleSmartCube(stateRef.current.players[playerId].event)) return;
       if (event.target instanceof HTMLElement && (
         event.target.matches('input,textarea,select,button') || event.target.isContentEditable || Boolean(event.target.closest('[data-no-timer]'))
       )) return;
@@ -591,7 +702,7 @@ export function LocalBattleMode({
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [copy.actionFailed, dispatch]);
+  }, [dispatch, padMode]);
 
   useEffect(() => () => {
     for (const timer of holdTimersRef.current.values()) window.clearTimeout(timer);
@@ -603,6 +714,64 @@ export function LocalBattleMode({
     if (active) return;
     onModeChange(mode);
   };
+
+  const deviceForPlayer = (id: number) => cubeMode === 'own'
+    ? id === 0 ? smartCube : extraSmartCubes?.[id - 1]?.cube
+    : id === cubeHolder ? smartCube : undefined;
+  const extraCube = extraCubeSlot !== null ? extraSmartCubes?.[extraCubeSlot - 1]?.cube : undefined;
+  const supportsCubes = timerSupportsLocalBattleSmartCube(visiblePlayers[0].event);
+  useEffect(() => {
+    extraCubesRef.current?.forEach(({ cube }, index) => {
+      if (supportsCubes && cubeMode === 'own' && index + 1 < playerCount) return;
+      void cube.disconnect().catch(() => undefined);
+    });
+    if (extraCubeSlot !== null && (!supportsCubes || cubeMode !== 'own' || extraCubeSlot >= playerCount)) {
+      extraCubeTokenRef.current++;
+      setExtraCubeSlot(null);
+    }
+  }, [cubeMode, extraCubeSlot, playerCount, supportsCubes]);
+
+  const closeExtraCube = () => {
+    extraCubeTokenRef.current++;
+    setExtraCubeSlot(null);
+    if (extraCube && extraCube.phase !== 'connected') void extraCube.disconnect().catch(() => undefined);
+    else void extraCube?.stopScan?.().catch(() => undefined);
+  };
+  closeExtraCubeRef.current = closeExtraCube;
+  const startExtraCube = async (cube: InstalledAppSmartCube, token: number, scan = false, id?: string) => {
+    await onPrepareAdditionalCube?.();
+    if (token !== extraCubeTokenRef.current) return;
+    if (scan && cube.scanDevices) await cube.scanDevices();
+    else await cube.connect(id);
+  };
+  const openPlayerCube = (slot: number) => {
+    if (slot === 0) {
+      onOpenPrimaryCube?.(cubeTriggerRef.current);
+      return;
+    }
+    const cube = extraSmartCubes?.[slot - 1]?.cube;
+    if (!cube) return;
+    setExtraCubeSlot(slot);
+    const token = ++extraCubeTokenRef.current;
+    if (cube.phase === 'idle' || cube.phase === 'error') {
+      void startExtraCube(cube, token, !!cube.scanDevices).catch(() => undefined);
+    }
+  };
+  const deviceCopy = TIMER_DEVICE_CENTER_LABELS;
+  const battleDevices = extraSmartCubes && cubeMode === 'own' && supportsCubes
+    ? <TimerDeviceCenter triggerRef={cubeTriggerRef} ariaLabel={deviceCopy.title[language]}
+        menuLabel={deviceCopy.menu[language]} triggerLabel={deviceCopy.trigger[language]}
+        items={visiblePlayers.flatMap(player => {
+          const cube = deviceForPlayer(player.id);
+          return cube ? [{
+            id: `player-${player.id}`, kind: 'smart-cube' as const,
+            label: `${battlePlayerLabel(player.id + 1, language)} · ${deviceCopy['smart-cube'][language]}`,
+            detail: cube.deviceName || undefined, active: cube.phase === 'connected',
+            disabled: layoutEditing || cube.phase === 'connected' && player.timer.phase === 'running',
+            onSelect: () => openPlayerCube(player.id),
+          }] : [];
+        })} />
+    : supportsCubes && smartCube && deviceControls;
 
   const renderPlayerScramble = (player: LocalBattlePlayerState) => {
     const scrambleFailed = failedScrambleEvents.has(player.event);
@@ -616,32 +785,31 @@ export function LocalBattleMode({
       })),
       sameEventPlayerIds,
     );
+    const playerCube = deviceForPlayer(player.id);
+    const rawScramble = playerCube?.phase === 'connected' && timerSupportsLocalBattleSmartCube(player.event)
+      ? normalizeWcaScramble(player.scramble) ?? player.scramble
+      : player.scramble;
     return !scrambleHidden ? (
       <TimerScrambleStrip font={typographySettings.scrambleFont} fontScale={preferences.scrambleScale}
         copiedLabel={copy.copied}
-        fallback={scrambleFailed ? copy.retry : copy.battleNoScramble}
+        fallback={copy.battleNoScramble}
         fallbackKind="custom"
-        hint={player.id === cubeHolder
-          && player.timer.phase !== 'running'
-          && smartCube?.phase === 'connected'
+        hint={player.timer.phase !== 'running'
+          && playerCube?.phase === 'connected'
           && timerSupportsLocalBattleSmartCube(player.event)
-          ? hintSmartCubeScramble(player.scramble, smartCube.facelets)
+          ? hintSmartCubeScramble(player.scramble, playerCube.facelets)
           : null}
-        match={player.id === cubeHolder
-          && player.timer.phase !== 'running'
-          && smartCube?.phase === 'connected'
-          && smartCube.facelets
+        match={player.timer.phase !== 'running'
+          && playerCube?.phase === 'connected'
+          && playerCube.facelets
           && timerSupportsLocalBattleSmartCube(player.event)
-          ? smartCube.facelets === smartCubeTargetFacelets(player.scramble)
+          ? playerCube.facelets === smartCubeTargetFacelets(player.scramble)
           : null}
-        onActivate={scrambleFailed
-          ? () => dispatch({ type: 'request-next-scramble', event: player.event, preserveResults: visiblePlayers.every(item => item.result !== null) })
-          : undefined}
-        scramble={smartCube?.phase === 'connected' && player.id === cubeHolder && timerSupportsLocalBattleSmartCube(player.event)
-          ? normalizeWcaScramble(player.scramble) ?? player.scramble
-          : player.scramble}
-        status={scrambleFailed ? { kind: 'error', message: LOCAL_BATTLE_SCRAMBLE_COPY.failed[language] } : !player.scramble ? { kind: 'loading', message: LOCAL_BATTLE_SCRAMBLE_COPY.loading[language] } : undefined}
-        title={scrambleFailed ? copy.retry : undefined}
+        scramble={formatScrambleForEvent(player.event, rawScramble)}
+        status={scrambleFailed ? {
+          kind: 'error', message: LOCAL_BATTLE_SCRAMBLE_COPY.failed[language], retryLabel: copy.retry,
+          onRetry: () => dispatch({ type: 'request-next-scramble', event: player.event, preserveResults: visiblePlayers.every(item => item.result !== null) }),
+        } : !player.scramble ? { kind: 'loading', message: LOCAL_BATTLE_SCRAMBLE_COPY.loading[language] } : undefined}
         verificationLabels={scrambleLabels(copy)}
       >{scrambleRows[player.event] && renderSource?.(scrambleRows[player.event]!)}</TimerScrambleStrip>
     ) : undefined;
@@ -649,24 +817,45 @@ export function LocalBattleMode({
   const sharedScramble = (ids: number[]) => {
     const player = visiblePlayers[ids[0]];
     if (!ids.every((id) => visiblePlayers[id]?.event === player.event)) return undefined;
+    if (timerSupportsLocalBattleSmartCube(player.event) && ids.some(id => deviceForPlayer(id)?.phase === 'connected')) return undefined;
     const holder = visiblePlayers.find((candidate) => candidate.id === cubeHolder && candidate.event === player.event);
     const strip = renderPlayerScramble(holder ?? player);
     return <>
       {strip}
-      {strip && showPreview && player.scramble && <TimerCubePreview
-        event={player.event} scramble={player.scramble} height="var(--timer-cube-h)"
-        ariaLabel={copy.cubeState} visualization={scramblePreviewSettings?.prefer3D ? '3D' : '2D'} />}
+      {strip && showPreview && player.scramble && <div className="timing-surface-cube-frame"
+        style={{ '--timer-cube-aspect': timerCubePreviewAspect(player.event, player.scramble) } as CSSProperties}>
+        <TimerCubePreview event={player.event} scramble={player.scramble} fill
+          ariaLabel={copy.cubeState} visualization="2D" />
+      </div>}
     </>;
   };
   const summaries = summarizeLocalBattleRounds(rounds, state.playerCount);
+  const getLayoutSettings = (): TimerSoloLayoutSettings => ({
+    soloLayout: preferencesRef.current.contentLayout,
+    timerFontScale: preferencesRef.current.timerFontScale,
+    scrambleFontScale: preferencesRef.current.scrambleScale,
+  });
 
-  return <TimerLocalBattlePage className="battle-mode battle-mode--local" ariaLabel={copy.battleLocalTitle}
-    devices={smartCube && deviceControls} toolbar={{
+  return <TimerLocalBattlePage className="battle-mode battle-mode--local" ariaLabel={copy.battleLocalTitle} surfaceRef={battleSurfaceRef}
+    layoutEditor={{
+      editing: layoutEditing,
+      disabled: !layoutEditing && active,
+      onToggle: () => setLayoutEditing(editing => !editing),
+      onDone: finishLayoutEditing,
+      contentKey: JSON.stringify([state.playerCount, layout, flipTopRow, showPreview, scrambleRows]),
+      getSettings: getLayoutSettings,
+      updateSettings: patch => updatePreferences({
+        contentLayout: patch.soloLayout ?? preferencesRef.current.contentLayout,
+        timerFontScale: patch.timerFontScale ?? preferencesRef.current.timerFontScale,
+        scrambleScale: patch.scrambleFontScale ?? preferencesRef.current.scrambleScale,
+      }),
+    }} toolbar={{
       language: language,
-      disabled: active,
+      devices: battleDevices,
+      disabled: active || layoutEditing,
       onHistory: () => setHistoryOpen(true),
       onSettings: () => setSettingsOpen(true),
-      eventControl: <TimerPuzzlePicker dataNoTimer disabled={active} groups={pickerGroups} puzzleLabel={copy.puzzle}
+      eventControl: <TimerPuzzlePicker dataNoTimer disabled={active || layoutEditing} groups={pickerGroups} puzzleLabel={copy.puzzle}
         scrambleTypeLabel={copy.scrambleType}
         selectedEvent={timerEventSelectorId(visiblePlayers[0].event)} onSelect={selectorId => {
           const event = timerEventIdFromSelector(selectorId);
@@ -674,8 +863,12 @@ export function LocalBattleMode({
           try { window.localStorage.setItem('battle_puzzle', event); } catch { setStorageError(copy.actionFailed); }
         }} />,
       startDisabled: visiblePlayers.some((player) => !player.scramble),
-      controls: <TimerPlayersSelect ariaLabel={copy.onePlayer} disabled={active} onlineLabel={copy.online} onlineAvailable={onlineAvailable}
-        onChange={changeMode} playerLabel={copy.players} value={state.playerCount as 2 | 3 | 4} />
+      controls: <>
+        <TimerPlayersSelect ariaLabel={{ en: 'Players', zh: '人数' }[language]} disabled={active || layoutEditing} onlineLabel={copy.online} onlineAvailable={onlineAvailable}
+          onChange={changeMode} playerLabel={copy.players} value={state.playerCount as 2 | 3 | 4} />
+        {onSourceChange && <TimerBattlePracticeControls event={visiblePlayers[0].event} language={language}
+          source={source} disabled={active || layoutEditing} onSourceChange={onSourceChange} onPracticeSelect={onPracticeSelect} />}
+      </>
     }} layout={{
       playerCount: state.playerCount as 2 | 3 | 4,
       layout: layout,
@@ -689,6 +882,13 @@ export function LocalBattleMode({
           .filter(attempt => attempt.playerId === player.id && attempt.solve.event === player.event)
           .map(attempt => attempt.solve));
         const average = averageOfN(averageSolves, 5);
+        const sendPress = (type: 'press-down' | 'press-up' | 'cancel-press') => dispatch({
+          type: 'player-timer', playerId, action: type === 'cancel-press' ? { type } : { type, nowMs: performance.now() },
+        });
+        const displayText = playerDisplay(player, nowMs, { hideTime, inspectionSec, precision, runningPrecision });
+        const playerCube = deviceForPlayer(playerId);
+        const ownsCube = playerCube?.phase === 'connected' && timerSupportsLocalBattleSmartCube(player.event);
+        const renderPlayerCube = cubeMode === 'own' && playerId > 0 ? extraSmartCubes?.[playerId - 1]?.renderLiveCube : renderLiveCube;
 
         const isWinner = result !== null && winners.includes(player.id);
         const sameEventPlayerIds = visiblePlayers
@@ -702,37 +902,40 @@ export function LocalBattleMode({
           sameEventPlayerIds,
         );
         return (
-          <TimerLocalBattlePlayer average={average !== null && <div className="ao5-display">ao5: {Number.isFinite(average) ? formatMs(average, precision) : 'DNF'}</div>} player={{
+          <TimerLocalBattlePlayer timerFontScale={preferences.timerFontScale}
+            average={average !== null && <div className="ao5-display">ao5: {Number.isFinite(average) ? formatMs(average, precision) : 'DNF'}</div>} player={{
             className: "battle-player",
             playerNumber: player.id + 1,
             language: language,
             background: { color: preferences.bgColors[player.id], image: preferences.bgImages[player.id], opacity: preferences.bgOpacity },
             score: summaries.find((summary) => summary.playerId === player.id)?.wins ?? 0,
             winner: isWinner,
-            actions: result ? <TimerPenaltyActions language={language} value={player.penalty}
-              onChange={(penalty) => dispatch({ type: 'set-penalty', playerId: player.id, penalty })} /> : undefined
-          }} timing={{
+          }} penalty={result ? {
+            value: player.penalty,
+            onChange: penalty => dispatch({ type: 'set-penalty', playerId: player.id, penalty }),
+          } : undefined} timing={{
             ariaLabel: copy.battlePlayer(player.id + 1),
             className: "battle-player-timer",
             cornerAspect: timerCubePreviewAspect(player.event, player.scramble),
-            cornerSlot: !cell.hideScramble && !scrambleHidden && showPreview && player.scramble ? (
+            cornerSlot: ownsCube && playerCube?.facelets && showPreview ? renderPlayerCube?.(playerCube.facelets)
+              : !cell.hideScramble && !scrambleHidden && showPreview && player.scramble ? (
               <TimerCubePreview
                 ariaLabel={copy.cubeState}
                 event={player.event}
                 fill
                 scramble={player.scramble}
-                visualization={scramblePreviewSettings?.prefer3D ? '3D' : '2D'}
+                visualization="2D"
               />
             ) : undefined,
             colorClass: `${localPlayerColor(player)} tf-${typographySettings.timerFont}`,
-            fontScale: typographySettings.timerFontScale,
-            digits: <SegmentTime text={playerDisplay(player, nowMs, {
-              hideTime,
-              inspectionSec,
-              precision,
-              runningPrecision,
-            })} />,
-            interactive: player.scramble.length > 0,
+            digits: <TimerReadout text={displayText} settings={displaySettings} language={language}
+              padHost={{
+                playerId, enabled: !inputBlockedRef.current && !ownsCube && player.scramble.length > 0,
+                down: () => sendPress('press-down'), up: () => sendPress('press-up'), cancel: () => sendPress('cancel-press'),
+                running: () => stateRef.current.players[playerId].timer.phase === 'running',
+                indicator: player.timer.phase === 'holding' ? 'holding' : player.timer.phase === 'ready' ? 'ready' : 'idle',
+              }} />,
+            interactive: !padMode && !ownsCube && !layoutEditing && player.scramble.length > 0,
             onContextMenu: (event) => event.preventDefault(),
             onPointerCancel: (event) => {
               if (playerPointersRef.current.get(player.id) !== event.pointerId) return;
@@ -740,12 +943,11 @@ export function LocalBattleMode({
               dispatch({ type: 'player-timer', playerId: player.id, action: { type: 'cancel-press' } });
             },
             onPointerDown: (event) => {
-              if (inputBlockedRef.current || event.button !== 0 || shouldIgnoreTimerTarget(event.target)
+              if (padMode || ownsCube || inputBlockedRef.current || event.button !== 0 || shouldIgnoreTimerTarget(event.target)
                 || playerPointersRef.current.has(player.id)) return;
               event.preventDefault();
               playerPointersRef.current.set(player.id, event.pointerId);
               event.currentTarget.setPointerCapture?.(event.pointerId);
-              setWinners([]);
               dispatch({
                 type: 'player-timer',
                 playerId: player.id,
@@ -782,8 +984,7 @@ export function LocalBattleMode({
         await historyWritesRef.current;
         try {
           await roundStoreRef.current!.clear(); roundsRef.current = []; setRounds([]); setStorageError('');
-          dispatch({ type: 'reset-round' });
-          for (const event of new Set(stateRef.current.players.slice(0, stateRef.current.playerCount).map(player => player.event))) dispatch({ type: 'request-next-scramble', event });
+          dispatch({ type: 'next-round' });
         } catch (error) { setStorageError(copy.actionFailed); throw error; }
       },
       source: sourceSettings?.(visiblePlayers[0].event),
@@ -792,7 +993,7 @@ export function LocalBattleMode({
           updatePreferences({ syncStart: value });
         }
       },
-      keys: playerKeys.slice(0, state.playerCount),
+      keys: padMode ? [] : playerKeys.slice(0, state.playerCount),
       onKeyChange: (playerId, key) => {
         const next = assignLocalBattlePlayerKey(playerKeysRef.current, playerId, key);
         playerKeysRef.current = next; setPlayerKeys(next);
@@ -800,17 +1001,19 @@ export function LocalBattleMode({
       },
       precision: { value: precision, options: LOCAL_BATTLE_PRECISIONS, onChange: value => updatePreferences({ precision: value as LocalBattlePreferences['precision'] }) },
       inspection: { value: inspectionSec, options: LOCAL_BATTLE_INSPECTIONS, onChange: inspectionSec => updatePreferences({ inspectionSec }) },
-      hold: { value: holdMs, onChange: holdMs => updatePreferences({ holdMs }) },
-      preview: { value: showPreview, onChange: showImage => { updatePreferences({ showImage }); onSettingsChange?.({ showCubePreview: showImage }); } },
+      hold: { value: holdMs, disabled: padMode, onChange: holdMs => updatePreferences({ holdMs }) },
+      preview: { value: showPreview, onChange: showImage => updatePreferences({ showImage }) },
       hideTime: { value: hideTime, onChange: hideTime => updatePreferences({ hideTime }) },
-      devices: smartCube && <TimerBattleCubeControls language={language} mode="shared" holder={cubeHolder}
-        onHolderChange={setCubeHolder} deviceControl={() => deviceControls}
-        players={visiblePlayers.map((player) => ({ id: player.id, disabled: active || !timerSupportsLocalBattleSmartCube(player.event) || player.result !== null }))} />, children: <> <TimerBattleAppearanceSettings language={language} playerCount={state.playerCount} value={preferences} onChange={updatePreferences} /> </>
+      children: <>
+        {onSettingsChange && <TimerDisplayModeSetting language={language} settings={displaySettings} onChange={onSettingsChange} />}
+        <TimerBattleAppearanceSettings language={language} playerCount={state.playerCount} value={preferences} onChange={updatePreferences} />
+      </>
     }} history={historyOpen && {
       rounds: rounds,
       playerCount: state.playerCount,
       language: language,
       precision: precision,
+      roundDetails: roundDetails && (round => roundDetails(round, rounds)),
       onClose: () => setHistoryOpen(false),
       onBackChange: onOverlayCloseChange,
       warning: storageError && <p role="alert">{storageError}</p>,
@@ -821,7 +1024,7 @@ export function LocalBattleMode({
         try {
           await roundStoreRef.current!.save(next);
           roundsRef.current = next; setRounds(next); setStorageError('');
-          if (id === roundIdRef.current) dispatch({ type: 'reset-round' });
+          if (id === roundIdRef.current) dispatch({ type: 'next-round' });
         } catch (error) { setStorageError(copy.actionFailed); throw error; }
       },
       onClear: async () => {
@@ -829,11 +1032,34 @@ export function LocalBattleMode({
         try {
           await roundStoreRef.current!.clear();
           roundsRef.current = []; setRounds([]); setStorageError('');
-          dispatch({ type: 'reset-round' });
+          dispatch({ type: 'next-round' });
         } catch (error) { setStorageError(copy.actionFailed); throw error; }
       }
     }}
-    feedback={visiblePlayers.every(player => player.result !== null) && <p aria-live="polite" className="battle-round-status">{copy.battleAllFinished}</p>}
+    feedback={<>
+      {smartCube && renderSmartCubeDevice?.(cubeMode === 'own' ? undefined : <TimerBattleCubeControls language={language} holder={cubeHolder}
+        onHolderChange={setCubeHolder}
+        players={visiblePlayers.map(player => ({ id: player.id, disabled: active || !timerSupportsLocalBattleSmartCube(player.event) || player.result !== null }))} />,
+        cubeMode === 'own' ? `${battlePlayerLabel(1, language)} · ${deviceCopy['smart-cube'][language]}` : undefined)}
+      {extraCube && extraCubeSlot !== null && <TimerSmartCubeDeviceModal
+        anchorRef={cubeTriggerRef} language={language}
+        title={`${battlePlayerLabel(extraCubeSlot + 1, language)} · ${deviceCopy['smart-cube'][language]}`}
+        availableDevices={extraCube.availableDevices} scanning={extraCube.scanning}
+        macPrompt={extraCube.macPrompt ?? undefined}
+        connectionFailure={extraCube.error && <p className="timer-smart-cube-device__failure">{extraCube.error}</p>}
+        snapshot={{ phase: extraCube.phase, deviceName: extraCube.deviceName, battery: extraCube.status?.battery,
+          hasGyro: !!extraCube.quaternion, lastMove: extraCube.lastMove, protocol: extraCube.status?.protocol ?? extraCube.model,
+          solved: extraCube.solved }}
+        onConnect={id => startExtraCube(extraCube, extraCubeTokenRef.current, false, id)}
+        onScan={extraCube.scanDevices ? () => startExtraCube(extraCube, extraCubeTokenRef.current, true) : undefined}
+        onDisconnect={async () => {
+          dispatch({ type: 'player-timer', playerId: extraCubeSlot, action: { type: 'cancel-arm' } });
+          await extraCube.disconnect();
+        }}
+        onResetGyro={extraCube.quaternion ? extraSmartCubes?.[extraCubeSlot - 1]?.calibrate : undefined}
+        onResetState={extraCube.resetDeviceState ?? extraCube.resetState}
+        onClose={closeExtraCube} />}
+    </>}
     error={storageError} />;
 }
 

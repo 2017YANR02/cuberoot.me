@@ -1,5 +1,5 @@
 'use client';
-import { useSearchParams } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useDouyinToolSurface } from '@/lib/douyin-content';
 import { installedCommunityDisabled, isInstalledCommunityHref, useInstalledCommunityDisabled } from '@/lib/installed-content';
 import { douyinContentAvailable } from '@cuberoot/shared/douyin-content';
@@ -31,7 +31,9 @@ import { useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { useQueryState, createParser, parseAsString } from 'nuqs';
 import SoloView from './SoloView';
-import TimerTrainingMenu from './TimerTrainingMenu';
+import { timerBattleTrainingQuery, type EventId, type TimerPracticeContent } from '@cuberoot/shared/timer';
+import { updateSettings } from '../_lib/settings';
+import { set222Type } from '@/lib/scramble-222-mode';
 import { tr } from '@/i18n/tr';
 import { useIsAdmin } from '@/lib/auth-store';
 import TimerPresencePanel from '../_components/TimerPresencePanel';
@@ -64,6 +66,8 @@ export default function TimerShell() {
   const communityDisabled = useInstalledCommunityDisabled();
   const douyin = useDouyinToolSurface();
   const search = useSearchParams();
+  const pathname = usePathname();
+  const router = useRouter();
   const [training] = useQueryState('training', parseAsString.withOptions({ history: 'push' }));
   const notice = <TimerNetOutboxNotice outbox={netRecordingOutbox} language={tr({ en: 'en', zh: 'zh' }) as 'en' | 'zh'} />;
   const [mounted, setMounted] = useState(false);
@@ -113,7 +117,21 @@ export default function TimerShell() {
       onlineAvailable={!communityDisabled}
     />
   );
-  const trainingControl = <TimerTrainingMenu />;
+  const selectBattlePractice = (content: TimerPracticeContent, event: EventId) => {
+    const params = content.timer ? new URLSearchParams({ event: content.timer.event, source: 'random' })
+      : timerBattleTrainingQuery(content, event);
+    if (!params || !pathname) return;
+    if (content.timer) {
+      updateSettings({ scrambleSource: 'random' });
+      if (content.timer.type222) {
+        set222Type(content.timer.type222);
+        params.set('scramble222', content.timer.type222);
+      }
+    } else {
+      params.set('players', String(playerCount));
+    }
+    router.push(`${pathname}?${params}`, { scroll: false });
+  };
   const presenceSnapshot = useTimerPresence(presenceReport, canViewPresence);
   const presenceControl = canViewPresence
     ? <TimerPresencePanel snapshot={presenceSnapshot} />
@@ -152,7 +170,8 @@ export default function TimerShell() {
     return (
       <>{notice}<BattleView
         playerCount={playerCount}
-        playersControl={<>{playersControl}{trainingControl}</>}
+        playersControl={playersControl}
+        onPracticeSelect={selectBattlePractice}
         presenceControl={presenceControl}
         onPresenceChange={setPresenceReport}
       /></>

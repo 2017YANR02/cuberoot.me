@@ -351,6 +351,7 @@ export { TimerDifficultyHelp } from './TimerDifficultyHelp';
 export { createNetOutboxStorage } from './net-outbox-storage';
 export { TimerNetOutboxNotice } from './TimerNetOutboxNotice';
 export * from './TimerBattleSourceSettings';
+export { TimerBattlePracticeControls, type TimerBattlePracticeControlsProps } from './TimerBattlePracticeControls';
 export * from './TimerBattleAppearanceSettings';
 
 export * from './workspace';

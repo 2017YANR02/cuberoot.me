@@ -4,7 +4,7 @@ import { STACKMAT_G5_HAND, STACKMAT_RESET } from './stackmat-artwork-parts';
 import { STACKMAT_G5_PARTS } from './StackmatIcon';
 import StackmatWordmark from './StackmatWordmark';
 import StackmatLcdDigits from './StackmatLcdDigits';
-import type { StackmatG5Skin } from './stackmat-catalog';
+import type { StackmatG5Skin } from '@cuberoot/shared/timer/stackmat-display';
 
 // Same approved contours as the homepage icon, with product-specific material colors.
 // Reference: https://www.speedstacks.com/store/_img/_hd/03017__800.png

@@ -20,7 +20,6 @@ export interface TimerBattleSettingsProps {
   hideTime?: Setting<boolean>;
   syncStart?: Setting<boolean>;
   source?: ReactNode;
-  devices?: ReactNode;
   children?: ReactNode;
 }
 const COPY = {
@@ -48,12 +47,11 @@ export function TimerBattleKeyBindings({ language, keys, onChange }: { language:
     </button>
   </div>)}</fieldset>;
 }
-export function TimerBattleSettings({ language, layout, onClose, keys, onKeyChange, precision, inspection, hold, preview, hideTime, syncStart, source, devices, children, onReset }: TimerBattleSettingsProps) {
+export function TimerBattleSettings({ language, layout, onClose, keys, onKeyChange, precision, inspection, hold, preview, hideTime, syncStart, source, children, onReset }: TimerBattleSettingsProps) {
   const copy = COPY[language];
   const [resetting, setResetting] = useState(false);
   const [category, setCategory] = useState<TimerSettingCategoryId>('timer');
   const categories: TimerSettingCategoryId[] = ['timer'];
-  if (devices) categories.push('smart-cube');
   if (source) categories.push('scramble');
   if (layout || preview || children) categories.push('appearance');
   if (onReset) categories.push('data');
@@ -67,7 +65,6 @@ export function TimerBattleSettings({ language, layout, onClose, keys, onKeyChan
       {hideTime && <BoolToggle label={copy.hide} {...hideTime} />}
       {keys.length > 0 && <TimerBattleKeyBindings language={language} keys={keys} onChange={onKeyChange} />}
     </div>}
-    {category === 'smart-cube' && <div className="timer-battle-settings">{devices}</div>}
     {category === 'scramble' && <div className="settings-section timer-battle-settings">{source}</div>}
     {category === 'appearance' && <div className="settings-section timer-battle-settings">
       {layout && <TimerBattleLayoutControls {...layout} language={language} autoOrientation={false} />}

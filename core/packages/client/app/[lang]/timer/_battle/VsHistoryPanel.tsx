@@ -5,11 +5,11 @@
 
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Waypoints } from '@app-foundation/icons/lucide';
 import dynamic from 'next/dynamic';
-import { TimerBattleHistory, battlePlayerLabel } from '@cuberoot/timer-ui';
+import { TimerBattleHistory } from '@cuberoot/timer-ui';
+import type { TimerBattleRoundReplaysProps } from '@cuberoot/timer-ui/battle-round-replays';
 import {
   useBattleStore,
   timerToBattleEvent,
@@ -25,8 +25,18 @@ import { isWcaEvent } from '@/lib/wca-events';
 import { tr } from '@/i18n/tr';
 import { buildLocalBattleCsv, type LocalBattleRound } from '@cuberoot/shared/timer';
 
-const ReconstructModal = dynamic(() => import('../_components/ReconstructModal'), { ssr: false });
-const SolveRecap = dynamic(() => import('../_components/SolveRecap'), { ssr: false });
+const WebBattleRoundReplays = dynamic<Omit<TimerBattleRoundReplaysProps, 'host'>>(async () => {
+  const [{ TimerBattleRoundReplays }, { useWebReconstructHost }] = await Promise.all([
+    import('@cuberoot/timer-ui/battle-round-replays'),
+    import('../_components/useWebReconstructHost'),
+  ]);
+  return {
+    default: function WebBattleRoundReplays(props) {
+      const host = useWebReconstructHost();
+      return <TimerBattleRoundReplays {...props} host={host} />;
+    },
+  };
+}, { ssr: false });
 
 // NOTE: yyyy-mm-dd —— 列表用
 function formatDateOnly(isoDate: string): string {
@@ -39,6 +49,14 @@ function formatDateOnly(isoDate: string): string {
 }
 
 export { buildLocalBattleCsv } from '@cuberoot/shared/timer';
+
+function findLegacySolve(attempt: LocalBattleRound['attempts'][number]) {
+  // Older rounds only linked P1's solo recording.
+  if (attempt.playerId !== 0 || !attempt.solve.scramble) return null;
+  const { index } = battleReconIndex(attempt.solve.event);
+  const hit = index.get(battleReconKey(attempt.solve.scramble, attempt.solve.timeMs));
+  return hit ? { ...hit, ...attempt.solve } : null;
+}
 
 export function useBattleHistoryProps({ onClose }: { onClose: () => void }): React.ComponentProps<typeof TimerBattleHistory> {
   const store = useBattleStore();
@@ -71,7 +89,8 @@ export function useBattleHistoryProps({ onClose }: { onClose: () => void }): Rea
     onExport: exportCSV,
     warning: warning,
     onDelete: (id) => { const index = rounds.findIndex((round) => round.id === id); if (index >= 0) store.deleteVsRound(index); return !useBattleStore.getState().battleRounds.some(round => round.id === id); },
-    roundDetails: (round) => <RoundReplays round={round} rounds={rounds} isZh={isZh} />,
+    roundDetails: round => <WebBattleRoundReplays round={round} rounds={rounds} language={isZh ? 'zh' : 'en'}
+      findLegacySolve={findLegacySolve} />,
     legacy: <>
       {legacyHistory.records.length > 0 && <>
         <p role="status">{tr({ zh: '旧版个人记录保留为独立记录，不与轮次合并。', en: 'Legacy individual records are preserved separately from verified rounds.' })}</p>
@@ -87,39 +106,6 @@ export function useBattleHistoryProps({ onClose }: { onClose: () => void }): Rea
       {legacyHistory.skippedKeys > 0 && <p role="alert">{tr({ zh: `${legacyHistory.skippedKeys} 组旧版记录已损坏，未参与展示或配对。`, en: `${legacyHistory.skippedKeys} legacy history groups are damaged and were not displayed or paired.` })}</p>}
     </>,
   };
-}
-
-/** Each player's own recording and history feed the same recap used in Solo. */
-function RoundReplays({ round, rounds, isZh }: { round: LocalBattleRound; rounds: LocalBattleRound[]; isZh: boolean }) {
-  return <div className="timer-battle-history-replays">{round.attempts.map(attempt =>
-    <BattleAttemptReplay key={attempt.solve.id} attempt={attempt} rounds={rounds} isZh={isZh} />
-  )}</div>;
-}
-
-function BattleAttemptReplay({ attempt, rounds, isZh }: {
-  attempt: LocalBattleRound['attempts'][number]; rounds: LocalBattleRound[]; isZh: boolean;
-}) {
-  const [expanded, setExpanded] = useState(false);
-  const [dismissed, setDismissed] = useState(false);
-  const recorded = useMemo(() => {
-    if (attempt.solve.moves?.length) return attempt.solve;
-    // Older rounds only linked P1's solo recording; preserve that existing entry.
-    if (attempt.playerId !== 0 || !attempt.solve.scramble) return null;
-    const { index } = battleReconIndex(attempt.solve.event);
-    const hit = index.get(battleReconKey(attempt.solve.scramble, attempt.solve.timeMs));
-    return hit ? { ...hit, ...attempt.solve } : null;
-  }, [attempt]);
-  const history = useMemo(() => rounds.flatMap(round => round.attempts
-    .filter(entry => entry.playerId === attempt.playerId && entry.solve.event === attempt.solve.event)
-    .map(entry => entry.solve)), [rounds, attempt.playerId, attempt.solve.event]);
-  if (!recorded) return null;
-  const label = battlePlayerLabel(attempt.playerId + 1, isZh ? 'zh' : 'en');
-  return <section className="timer-battle-history-replay">
-    <h4>{label}</h4>
-    {dismissed ? <button type="button" onClick={() => setDismissed(false)}><Waypoints size={14} />{tr({ zh: '复盘', en: 'Reconstruction' })}</button>
-      : <SolveRecap solve={recorded} isZh={isZh} history={history} onFull={() => setExpanded(true)} onDismiss={() => setDismissed(true)} />}
-    {expanded && <ReconstructModal solve={recorded} isZh={isZh} history={history} onClose={() => setExpanded(false)} />}
-  </section>;
 }
 
 export default function VsHistoryPanel(props: { onClose: () => void }) {

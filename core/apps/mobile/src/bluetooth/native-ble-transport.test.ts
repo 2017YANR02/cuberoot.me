@@ -171,13 +171,36 @@ describe('NativeBleTransport', () => {
           read: false, write: true, writeWithoutResponse: false,
         } }],
       }]);
-    const transport = new NativeBleTransport(client);
-    await transport.connect('device-a', vi.fn());
-    await transport.connect('device-b', vi.fn());
+    const playerOne = new NativeBleTransport(client);
+    const playerTwo = new NativeBleTransport(client);
+    vi.mocked(client.initialize).mockRejectedValueOnce(new Error('Bluetooth is off'));
+    await expect(playerOne.initialize()).rejects.toThrow('Bluetooth is off');
+    await playerOne.initialize();
+    await playerOne.connect('device-a', vi.fn());
+    await playerTwo.initialize();
+    await playerTwo.connect('device-b', vi.fn());
+    expect(client.initialize).toHaveBeenCalledTimes(2);
 
-    await transport.write('device-a', 'service-a', 'write', Uint8Array.of(1));
-    await transport.write('device-b', 'service-b', 'write', Uint8Array.of(2));
+    await playerOne.write('device-a', 'service-a', 'write', Uint8Array.of(1));
+    await playerTwo.write('device-b', 'service-b', 'write', Uint8Array.of(2));
     expect(client.writeWithoutResponse).toHaveBeenCalledOnce();
     expect(client.write).toHaveBeenCalledOnce();
+  });
+
+  it('allows one native picker at a time and releases it after cancellation', async () => {
+    const client = fakeClient();
+    const playerOne = new NativeBleTransport(client);
+    const playerTwo = new NativeBleTransport(client);
+    const options = {
+      namePrefix: 'GAN',
+      pickerLabels: { availableDevices: 'Available', cancel: 'Cancel', noDeviceFound: 'None', scanning: 'Scanning' },
+    };
+    let cancel!: (error: Error) => void;
+    vi.mocked(client.requestDevice).mockImplementationOnce(() => new Promise((_resolve, reject) => { cancel = reject; }));
+    const first = playerOne.requestDevice(options);
+    await expect(playerTwo.requestDevice(options)).rejects.toThrow('Bluetooth device selection already in progress');
+    cancel(new Error('Cancelled'));
+    await expect(first).rejects.toThrow('Cancelled');
+    await expect(playerTwo.requestDevice(options)).resolves.toMatchObject({ name: 'GAN16ui' });
   });
 });

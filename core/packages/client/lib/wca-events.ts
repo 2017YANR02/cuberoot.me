@@ -1,44 +1,11 @@
 // WCA 项目 ID 单一来源——归一化各种短名到 WCA 标准 id（用于 cubing-icons CSS 类）+ 显示名
 
-import { EVENT_DISPLAY_EN, EVENT_DISPLAY_ZH } from '@cuberoot/shared/wca-events';
+import { EVENT_DISPLAY_EN, EVENT_DISPLAY_ZH, toWcaEventId } from '@cuberoot/shared/wca-events';
 import { cstimerEventDisplayName } from './cstimer-scramble';
 import { shapeModDisplayName } from './shape-mod-scramble';
 import { nativeScrambleDisplayName } from './native-scramble';
 
-// NOTE: 仓库里历史上有 3 套短名约定，全部归一化到 WCA 标准 id（333 / 222 / 333oh ...）
-//   - recon 数据：3x3 / 2x2 / 3bld / oh / mbld / pyra / mega / fmc ...
-//   - upcoming_comps：3 / 2 / 3bf / fm / py / sk / minx / mbf ...
-//   - WCA 标准：333 / 222 / 333bf / 333oh / 333mbf / pyram / minx / ...
-const SHORT_TO_WCA: Record<string, string> = {
-  // recon 短名
-  '3x3': '333', '2x2': '222', '4x4': '444', '5x5': '555', '6x6': '666', '7x7': '777',
-  '3bld': '333bf', '4bld': '444bf', '5bld': '555bf', 'mbld': '333mbf',
-  'oh': '333oh', 'fmc': '333fm', 'feet': '333ft',
-  'pyra': 'pyram', 'mega': 'minx',
-  // upcoming_comps 短名
-  '3': '333', '2': '222', '4': '444', '5': '555', '6': '666', '7': '777',
-  '3bf': '333bf', '4bf': '444bf', '5bf': '555bf', 'mbf': '333mbf',
-  'fm': '333fm', 'ft': '333ft',
-  'py': 'pyram', 'sk': 'skewb',
-  'mbo': '333mbo', 'mag': 'magic', 'mmag': 'mmagic',
-  // 全名（数据库中可能存"Pyraminx" / "Megaminx" / "Square-1" 等）
-  'pyraminx': 'pyram', 'megaminx': 'minx', 'square1': 'sq1', 'square-1': 'sq1',
-  // WCA 标准全名（stats-build SQL 输出 events.name 形如 "5x5x5 Cube" / "Rubik's Cube"）
-  "rubik's cube": '333', "2x2x2 cube": '222', "3x3x3 cube": '333',
-  "4x4x4 cube": '444', "5x5x5 cube": '555', "6x6x6 cube": '666', "7x7x7 cube": '777',
-  "3x3x3 blindfolded": '333bf', "3x3x3 fewest moves": '333fm', "3x3x3 one-handed": '333oh',
-  "rubik's clock": 'clock', "4x4x4 blindfolded": '444bf', "5x5x5 blindfolded": '555bf',
-  "3x3x3 multi-blind": '333mbf', "3x3x3 with feet": '333ft',
-  "rubik's magic": 'magic', "master magic": 'mmagic',
-  "rubik's cube: multiple blind old style": '333mbo',
-};
-
-/** 把任何短名 / 标准 id 归一化为 WCA 标准 id（如 '3x3' / '3' / '333' → '333'）；找不到映射就原样返回。 */
-export function toWcaEventId(input: string | undefined | null): string {
-  if (!input) return '';
-  const s = String(input).trim().toLowerCase();
-  return SHORT_TO_WCA[s] ?? s;
-}
+export { toWcaEventId } from '@cuberoot/shared/wca-events';
 
 // WCA 标准 id → recon 表单短名(ReconSubmitForm EVENTS 用的键)；找不到回退 WCA id。
 const WCA_TO_RECON: Record<string, string> = {

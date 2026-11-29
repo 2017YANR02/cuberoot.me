@@ -18,6 +18,26 @@
 
 ## 1. 审计结论
 
+### 2026-11-29 源码复核
+
+五端正式宿主加载同一 `@cuberoot/app-ui` 入口。Web 和 App 的主计时画布、公共控件和部分页面已共用 `@cuberoot/timer-ui`。以下结果来自当前调用点，历史快照保留在后文。
+
+| 范围 | 已核对的共享实现 | 尚待对齐 |
+| --- | --- | --- |
+| 单人计时、打乱和解法 | `TimerSoloPage`、`TimerWorkspace`、`TimingSurface`、项目及来源选择、真题配置、打乱条及预览、解法面板、布局编辑器。Web 和 App 都从单人页的「设置 → 计时 → 人数」进入多人模式。证据见 [Web SoloView](../../../core/packages/client/app/%5Blang%5D/timer/_shell/SoloView.tsx)、[App 入口](../../../core/packages/app-ui/src/App.tsx)。 | Web 还接入拟真 Stackmat 读数及触控模式。 |
+| 单人设置和设备 | `TimerSettingsPanel`、计时、智能魔方、外观、训练、声音、备份与导入导出等设置组件，以及 `TimerDeviceCenter`、`TimerSmartCubeDeviceModal`。证据见 [Web SettingsPanel](../../../core/packages/client/app/%5Blang%5D/timer/_components/SettingsPanel.tsx)、[App 入口](../../../core/packages/app-ui/src/App.tsx)。 | 设置的可见条件与插槽仍由两端分别组装，例如 Web 的显示模式、页头恢复默认与管理员模拟魔方入口。 |
+| 单人成绩、统计和复盘 | 成绩工作区、成绩/统计切换、分组、成绩详情、动作复盘报告。证据见 [Web HistoryPanel](../../../core/packages/client/app/%5Blang%5D/timer/_components/HistoryPanel.tsx)、[Web SolveModal](../../../core/packages/client/app/%5Blang%5D/timer/_components/SolveModal.tsx)、[App 入口](../../../core/packages/app-ui/src/App.tsx)。 | 详情标题栏的复盘操作、PLL Chain 的预览规则和视频来源仍有差异。 |
+| 手动录成绩 | Web 和大部分 App 共用 `TimerManualEntryModal`，各端共用成绩校验与保存模型。证据见 [Web ManualEntryModal](../../../core/packages/client/app/%5Blang%5D/timer/_components/ManualEntryModal.tsx)、[iOS 原生录入](../../../core/apps/mobile/ios/App/App/TimerManualEntryPlugin.swift)、[App 入口](../../../core/packages/app-ui/src/App.tsx)。 | iOS 优先呈现独立 SwiftUI 表单，原生弹层无法打开时才回退到共享 React 表单。 |
+| 本地 2～4 人 | `TimerLocalBattlePage`、项目与打乱来源工具栏、玩家卡、布局编辑器、比赛筛选、Stackmat 显示与触控板、停表罚时、逐玩家战报复盘均用共享组件。iOS 和 Android 复用 Web 的逐玩家设备入口和连接弹窗，每人可独立连接一颗魔方，计时、实时预览和战报动作按玩家记录。证据见 [Web BattleView](../../../core/packages/client/app/%5Blang%5D/timer/_shell/BattleView.tsx)、[App BattleModes](../../../core/packages/app-ui/src/BattleModes.tsx)、[App 多颗魔方接入](../../../core/packages/app-ui/src/InstalledLocalBattleMode.tsx)。 | iOS 和 Android 的实体多颗魔方待验收。macOS、Windows 和鸿蒙的蓝牙适配仍只有一个 GATT 会话，继续使用一颗轮流。已保存的 App 真题日期范围保留编辑入口。 |
+| 联机 | `TimerNetBattlePage`、大厅、房管、邀请二维码、战报、视频与双人实况组件。证据见 [Web NetBattleView](../../../core/packages/client/app/%5Blang%5D/timer/_shell/NetBattleView.tsx)、[App BattleModes](../../../core/packages/app-ui/src/BattleModes.tsx)。 | 计时输入、工具栏训练控件及部分智能魔方提示仍分别接线。 |
+| 计时工具和训练 | 批量打乱、盲拧助手、通用求解、回放导入、打印控制器、训练选择器已复用。完整训练工作区由 App 的工具页承载网站同一页面。证据见 [Web TimerTrainingMenu](../../../core/packages/client/app/%5Blang%5D/timer/_shell/TimerTrainingMenu.tsx)、[App 入口](../../../core/packages/app-ui/src/App.tsx)。 | 训练入口恢复出题模式的规则仍有差异。App 视频复盘嵌入网站内容，App 弹窗外壳和 Web 的录制联动计时、分析进度、原视频回看还需对齐。见 [App 视频复盘](../../../core/packages/app-ui/src/InstalledTimerVideoReview.tsx)、[Web 视频复盘嵌入入口](../../../core/packages/client/app/%5Blang%5D/timer/_components/EmbeddedVideoReview.tsx)。 |
+
+2026-10-06 优先推进联机视频，当时暂缓多人多魔方。2026-11-29 维护者要求按 Web 对齐，本地多人多魔方恢复推进。[历史记录](./history/mobile-app-history.md)
+
+打乱足迹和观战由 App 链接到网站的 `/timer/marks` 与 `/timer/watch`。Web 智能魔方设置另有 `/timer/accuracy` 入口。Apple Watch 按[跨端合同](./cross-platform-app-contract.md)采用腕上原生界面，共享计时状态机和协议。本次复核取证范围是当前源码和此次改动的模拟器与浏览器验证，五端实体设备验收继续待完成。
+
+### 2026-08-31 审计快照
+
 当前五端 App 还远没有复制完 Web `/timer` 的 UI/UX 与功能。项目选择器已有 43 个入口、手动打乱已开始接入共享队列组件、真题 event map 已迁到 shared，这些只关闭了局部反例，不是整体 parity；某个宿主能构建也不能替代产品面和其他平台验收。
 
 快照中至少存在以下硬性 gap：

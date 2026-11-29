@@ -11,7 +11,7 @@ import { TwistyPlayer } from 'cubing/twisty';
 import { smartCubeTargetFacelets } from '@cuberoot/shared/smart-cube/cubie';
 import { SOLVED_3X3 } from '@cuberoot/puzzle-solvers/timer-333-cube';
 import { act, useState } from 'react';
-import { TimerRoomDialog, type TimerNetBattleSettingsProps } from '@cuberoot/timer-ui';
+import { TimerDeviceCenter, TimerRoomDialog, TimerSmartCubeDeviceModal, type TimerNetBattleSettingsProps } from '@cuberoot/timer-ui';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -169,7 +169,7 @@ describe('installed app multiplayer modes', () => {
     expect(host.querySelector('a[href*="timer"]')).toBeNull();
   });
 
-  it.each([2, 3, 4] as const)('shares local preview slots for %s players and follows preview settings', async (playerCount) => {
+  it.each([2, 3, 4] as const)('uses the local battle preview preference for %s players', async (playerCount) => {
     const draw = (showCubePreview: boolean, prefer3D: boolean) => root.render(
       <LocalBattleMode {...baseProps} playerCount={playerCount}
         scramblePreviewSettings={{ showCubePreview, prefer3D }} />,
@@ -177,12 +177,33 @@ describe('installed app multiplayer modes', () => {
     await act(async () => draw(true, false));
     const readout = host.querySelector('.timer-display');
     await vi.waitFor(() => expect(host.querySelectorAll('[data-visualization="2D"]')).toHaveLength(2));
-    await act(async () => draw(true, true));
-    await vi.waitFor(() => expect(host.querySelectorAll('[data-visualization="3D"]')).toHaveLength(2));
-    expect(host.querySelector('.timer-display')).toBe(readout);
     await act(async () => draw(false, true));
+    expect(host.querySelectorAll('[data-visualization="2D"]')).toHaveLength(2);
+    await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Settings"]')!.click());
+    await act(async () => [...document.querySelectorAll<HTMLButtonElement>('.settings-category-button')]
+      .find(button => button.textContent === 'Appearance')!.click());
+    await act(async () => document.querySelector<HTMLElement>('[role="switch"][aria-label="Show scramble preview"]')!.click());
     expect(host.querySelector('.timing-surface-cube-frame')).toBeNull();
     expect(host.querySelector('.timer-display')).toBe(readout);
+  });
+
+  it('uses the shared Stackmat touch pads and fixed hold in local battle', async () => {
+    vi.useFakeTimers();
+    await act(async () => root.render(<LocalBattleMode {...baseProps} playerCount={2}
+      displaySettings={{ timerDisplayMode: 'stackmat-g5', stackmatSkin: 'classic', stackmatInputMode: '2-pad' }} />));
+    const player = host.querySelector('[data-player-id="0"]')!;
+    expect(player.querySelectorAll('[data-pad]')).toHaveLength(2);
+    const key = (type: string, code: string) => window.dispatchEvent(new KeyboardEvent(type, { code }));
+    await act(async () => {
+      key('keydown', 'Space');
+      expect(player.querySelector('.timer-display.holding')).toBeNull();
+      key('keydown', 'KeyA');
+      key('keydown', 'KeyF');
+      await vi.advanceTimersByTimeAsync(550);
+    });
+    expect(player.querySelector('.timer-display.ready')).not.toBeNull();
+    await act(async () => { key('keyup', 'KeyA'); key('keyup', 'KeyF'); });
+    expect(player.querySelector('.timer-display.running')).not.toBeNull();
   });
 
   it('cancels a held local key when the device dialog opens and blocks new presses', async () => {
@@ -319,8 +340,8 @@ describe('installed app multiplayer modes', () => {
     await act(async () => root.render(<LocalBattleMode {...baseProps} playerCount={2} />));
     await act(async () => Promise.resolve());
 
-    const retry = host.querySelector<HTMLElement>('button.scramble-text')!;
-    expect(retry.textContent).toContain('Unable to load scramble. Retry');
+    const retry = host.querySelector<HTMLElement>('button.scramble-status-retry')!;
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('Unable to load scramble. Retry');
     await act(async () => retry.click());
     await act(async () => Promise.resolve());
 
@@ -345,7 +366,7 @@ describe('installed app multiplayer modes', () => {
     const key = 'cuberoot_local_battle_rounds_v1';
     const original = JSON.parse(localStorage.getItem(key)!)[0];
     expect(original.attempts[0].solve.scramble).toBe('F');
-    const retry = host.querySelector<HTMLElement>('button.scramble-text')!;
+    const retry = host.querySelector<HTMLElement>('button.scramble-status-retry')!;
     await act(async () => retry.click());
     expect(host.querySelector('.scramble-strip')?.textContent).toContain('U');
     expect(JSON.parse(localStorage.getItem(key)!)[0].id).toBe(original.id);
@@ -663,14 +684,21 @@ describe('installed app multiplayer modes', () => {
       lastMove: '',
       phase: 'connected' as const,
     };
-    await act(async () => root.render(
-      <LocalBattleMode
+    function BattleWithDevice() {
+      const [deviceOpen, setDeviceOpen] = useState(false);
+      return <LocalBattleMode
         {...baseProps}
+        deviceControls={<TimerDeviceCenter ariaLabel="Timer devices" menuLabel="Timer devices" triggerLabel="Devices"
+          items={[{ id: 'cube', kind: 'smart-cube', label: 'Smart cube', active: true, onSelect: () => setDeviceOpen(true) }]} />}
+        renderSmartCubeDevice={holder => deviceOpen && <TimerSmartCubeDeviceModal language="en"
+          snapshot={{ phase: smartCube.phase, deviceName: smartCube.deviceName }}
+          footer={holder} onClose={() => setDeviceOpen(false)} />}
         onSmartCubeHandlersChange={(next) => { handlers = next; }}
         playerCount={2}
         smartCube={smartCube}
-      />,
-    ));
+      />;
+    }
+    await act(async () => root.render(<BattleWithDevice />));
     await act(async () => Promise.resolve());
     expect(handlers).not.toBeNull();
     const target = smartCubeTargetFacelets("R U R'")!;
@@ -685,23 +713,103 @@ describe('installed app multiplayer modes', () => {
     await act(async () => handlers!.onMove('U', at + 10, 'U'.repeat(54)));
     clock = at + 1_010;
     await act(async () => handlers!.onSolved(clock));
+    clock = at + 1_200;
+    await act(async () => handlers!.onMove('R', clock, target));
+    clock = at + 1_300;
+    await act(async () => handlers!.onMove('U', clock, 'U'.repeat(54)));
+    clock = at + 2_000;
+    await act(async () => handlers!.onSolved(clock));
     performanceSpy.mockRestore();
 
     await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Settings"]')!.click());
-    await act(async () => [...document.querySelectorAll<HTMLButtonElement>('.settings-category-button')].find(button => button.textContent === 'Smart cube')!.click());
-    const holderButtons = document.querySelectorAll<HTMLButtonElement>('.timer-battle-cube-controls [aria-label="Now up"] button');
+    expect([...document.querySelectorAll('.settings-category-button')].map(button => button.textContent)).not.toContain('Smart cube');
+    expect(document.querySelectorAll('.shell-device-center-trigger')).toHaveLength(1);
+    await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="Close settings"]')!.click());
+    await act(async () => host.querySelector<HTMLButtonElement>('.shell-device-center-trigger')!.click());
+    const deviceDialog = document.querySelector('.timer-smart-cube-device__modal')!;
+    const holderButtons = deviceDialog.querySelectorAll<HTMLButtonElement>('[aria-label="Now up"] button');
     expect(holderButtons[0].getAttribute('aria-pressed')).toBe('false');
     expect(holderButtons[1].getAttribute('aria-pressed')).toBe('true');
-    await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="Close settings"]')!.click());
-    expect(host.querySelectorAll('.timer-penalty-actions')).toHaveLength(1);
-    const penalties = host.querySelectorAll<HTMLButtonElement>('.timer-penalty-actions button');
+    await act(async () => deviceDialog.querySelector<HTMLButtonElement>('[aria-label="Close"]')!.click());
+    expect(host.querySelectorAll('.timer-penalty-actions')).toHaveLength(2);
+    const penalties = host.querySelectorAll<HTMLButtonElement>('[data-player-id="0"] .timer-penalty-actions button');
+    expect(Array.from(penalties, button => button.textContent)).toEqual(['+2', 'DNF']);
     const originalSeconds = Number.parseFloat(host.querySelector('[data-player-id="0"] .battle-player .timer-display')!.textContent!);
-    await act(async () => penalties[1].click());
-    expect(penalties[1].getAttribute('aria-pressed')).toBe('true');
+    await act(async () => penalties[0].click());
+    expect(penalties[0].getAttribute('aria-pressed')).toBe('true');
     expect(Number.parseFloat(host.querySelector('[data-player-id="0"] .battle-player .timer-display')!.textContent!))
       .toBeCloseTo(originalSeconds + 2, 3);
-    await act(async () => penalties[2].click());
+    await act(async () => penalties[0].click());
+    expect(penalties[0].getAttribute('aria-pressed')).toBe('false');
+    await act(async () => penalties[1].click());
     expect(host.querySelector('[data-player-id="0"] .battle-player .timer-display')?.textContent).toBe('DNF');
+    await act(async () => penalties[1].click());
+    expect(Number.parseFloat(host.querySelector('[data-player-id="0"] .battle-player .timer-display')!.textContent!))
+      .toBeCloseTo(originalSeconds, 3);
+
+    const key = 'cuberoot_local_battle_rounds_v1';
+    const first = JSON.parse(localStorage.getItem(key)!)[0];
+    expect(first.attempts.map((attempt: { solve: Solve }) => attempt.solve.moves?.map(move => move.m)))
+      .toEqual([['U'], ['U']]);
+    await act(async () => penalties[0].click());
+    const edited = JSON.parse(localStorage.getItem(key)!)[0];
+    expect(edited.attempts[0].solve).toMatchObject({ penalty: '+2', moves: first.attempts[0].solve.moves });
+    expect(edited.ts).toBe(first.ts);
+  });
+
+  it('keeps local multiplayer smart-cube timers and recordings scoped to their players', async () => {
+    let primary: BattleSmartCubeHandlers | null = null;
+    let others: readonly BattleSmartCubeHandlers[] = [];
+    const target = smartCubeTargetFacelets("R U R'")!;
+    const makeCube = (name: string) => ({
+      connect: vi.fn(async () => name),
+      deviceName: name,
+      disconnect: vi.fn(async () => undefined),
+      facelets: target,
+      lastMove: '',
+      phase: 'connected' as const,
+    });
+    const smartCube = makeCube('GAN16ui-A');
+    const opponent = makeCube('GAN16ui-B');
+    await act(async () => root.render(<LocalBattleMode {...baseProps} playerCount={2}
+      smartCube={smartCube}
+      extraSmartCubes={[{ cube: opponent, renderLiveCube: () => null }]}
+      onSmartCubeHandlersChange={value => { primary = value; }}
+      onExtraCubeHandlersChange={value => { others = value; }} />));
+
+    await act(async () => host.querySelector<HTMLButtonElement>('.shell-device-center-trigger')!.click());
+    expect([...document.querySelectorAll('.shell-device-center-menu button')].map(button => button.textContent))
+      .toEqual([expect.stringContaining('GAN16ui-A'), expect.stringContaining('GAN16ui-B')]);
+    await act(async () => [...document.querySelectorAll<HTMLButtonElement>('.shell-device-center-menu button')][1].click());
+    const deviceDialog = document.querySelector('.timer-smart-cube-device__modal')!;
+    expect(deviceDialog.textContent).toContain('GAN16ui-B');
+    await act(async () => deviceDialog.querySelector<HTMLButtonElement>('[aria-label="Close"]')!.click());
+
+    const start = performance.now();
+    let now = start;
+    const time = vi.spyOn(performance, 'now').mockImplementation(() => now);
+    try {
+      await act(async () => primary!.onMove('R', now, target));
+      now = start + 100;
+      await act(async () => primary!.onMove('U', now, 'U'.repeat(54)));
+      now = start + 200;
+      await act(async () => others[0].onMove('R', now, target));
+      now = start + 300;
+      await act(async () => others[0].onMove('L', now, 'L'.repeat(54)));
+      now = start + 1_000;
+      await act(async () => others[0].onSolved(now));
+      expect(host.querySelector('[data-player-id="0"] .timer-penalty-actions')).toBeNull();
+      expect(host.querySelector('[data-player-id="1"] .timer-penalty-actions')).not.toBeNull();
+      now = start + 1_200;
+      await act(async () => primary!.onSolved(now));
+      const [round] = JSON.parse(localStorage.getItem('cuberoot_local_battle_rounds_v1')!);
+      expect(round.attempts).toMatchObject([
+        { playerId: 0, solve: { timeMs: expect.closeTo(1100), device: { name: 'GAN16ui-A' }, moves: [{ m: 'U' }] } },
+        { playerId: 1, solve: { timeMs: expect.closeTo(700), device: { name: 'GAN16ui-B' }, moves: [{ m: 'L' }] } },
+      ]);
+    } finally {
+      time.mockRestore();
+    }
   });
 
   it('keeps manual input disabled while the server owns a synchronized countdown', async () => {

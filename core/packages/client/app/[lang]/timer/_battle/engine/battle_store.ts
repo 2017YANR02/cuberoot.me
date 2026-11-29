@@ -646,16 +646,6 @@ function applyLocalAction(get: () => BattleState, set: (patch: Partial<BattleSta
 }
 
 const initialBattlePreferences = readLocalBattlePreferences(localStorage);
-function readContentLayout(): SoloLayout {
-  try { return normalizeSoloLayout(JSON.parse(localStorage.getItem(LS_PREFIX + 'contentLayout') || 'null')); }
-  catch { return normalizeSoloLayout(null); }
-}
-function readTimerFontScale(): number {
-  try {
-    const value = Number(localStorage.getItem(LS_PREFIX + 'timerFontScale') ?? 1);
-    return Number.isFinite(value) ? Math.max(0.5, Math.min(2, value)) : 1;
-  } catch { return 1; }
-}
 
 export const useBattleStore = create<BattleState>((set, get) => ({
   // NOTE: 初始值 — 1:1 翻译自 battle.js state 对象（行 99~141）
@@ -676,8 +666,8 @@ export const useBattleStore = create<BattleState>((set, get) => ({
   voice: localStorage.getItem(LS_PREFIX + 'voice') !== 'false',
   phases: parseInt(localStorage.getItem(LS_PREFIX + 'phases') || '1') || 1,
   scrambleScale: initialBattlePreferences.scrambleScale,
-  contentLayout: readContentLayout(),
-  timerFontScale: readTimerFontScale(),
+  contentLayout: initialBattlePreferences.contentLayout,
+  timerFontScale: initialBattlePreferences.timerFontScale,
   bgOpacity: initialBattlePreferences.bgOpacity,
   bgColors: Array.from({ length: MAX_PLAYERS }, (_, i) =>
     localStorage.getItem(LS_PREFIX + `bg_color_${i}`) || ''),

@@ -41,6 +41,7 @@ const SMART_CUBE_NAME_PREFIXES = [
   'Mi Smart Magic Cube', 'Hi-', 'GoCube', 'Rubik', 'MHC', 'MoYu', 'MY-',
 ] as const;
 const SMART_CUBE_SCAN_TIMEOUT_MS = 8_000;
+const occupiedCubeIds = new Set<string>();
 
 function requestOptions(
   language: InstalledAppSmartCubeOptions['language'],
@@ -96,6 +97,7 @@ export function useInstalledSmartCube(
   }, []);
   const calibratingRef = useRef(false);
   const cleanupRef = useRef<Promise<void>>(Promise.resolve());
+  const releaseDeviceRef = useRef<(() => void) | null>(null);
   const scannedDevicesRef = useRef(new Map<string, BleDeviceRef>());
   const scanGenerationRef = useRef(0);
   const scanStopRef = useRef<(() => Promise<void>) | null>(null);
@@ -159,8 +161,10 @@ export function useInstalledSmartCube(
     // Invalidate this connection immediately, but retain its asynchronous native
     // cleanup even after connectionRef is cleared. GATT disconnect is device-wide:
     // a new connection must not race an older stopNotifications/disconnect pair.
+    const release = releaseDeviceRef.current;
+    releaseDeviceRef.current = null;
     const cleanup = Promise.all([cleanupRef.current, connection?.disconnect()])
-      .then(() => undefined);
+      .then(() => undefined).finally(() => release?.());
     cleanupRef.current = cleanup;
     return cleanup;
   }, []);
@@ -273,6 +277,10 @@ export function useInstalledSmartCube(
       let device = scannedDevice
         ?? await transport.requestDevice(requestOptions(language, supportsServiceDiscovery));
       if (!current()) throw new Error('smart cube connection closed');
+      const deviceId = device.id.toLowerCase();
+      if (occupiedCubeIds.has(deviceId)) throw new Error('Smart cube already in use');
+      occupiedCubeIds.add(deviceId);
+      releaseDeviceRef.current = () => occupiedCubeIds.delete(deviceId);
       setPhase('connecting');
       setDeviceName(device.name);
       const namedModel = modelForDeviceName(device.name);
@@ -446,6 +454,8 @@ export function useInstalledSmartCube(
         if (generationRef.current === cleanupGeneration) {
           const detail = error instanceof Error ? error.message : String(error);
           const explanations: Record<string, { en: string; zh: string }> = {
+            'Smart cube already in use': { en: 'This smart cube is already in use.', zh: '这颗智能魔方已被使用。' },
+            'Bluetooth device selection already in progress': { en: 'Finish selecting the current Bluetooth device first.', zh: '请先完成当前的蓝牙设备选择。' },
             'Cube MAC address required': { en: 'Enter the cube’s real Bluetooth MAC address to connect.', zh: '连接需要这颗魔方的真实蓝牙 MAC 地址。' },
             'Cube did not return a valid state; check the MAC address': { en: 'No valid cube state received. Check the MAC address and reconnect.', zh: '未收到有效魔方状态，请核对 MAC 地址后重新连接。' },
             'Cube protocol error; check the MAC address': { en: 'Cube data could not be decoded. Check the MAC address and reconnect.', zh: '无法解码魔方数据，请核对 MAC 地址后重新连接。' },

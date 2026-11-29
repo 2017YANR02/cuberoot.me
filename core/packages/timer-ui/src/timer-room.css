@@ -145,7 +145,7 @@
   justify-content: space-between;
   width: 100%;
 }
-.timer-battle-settings > label, .timer-battle-key-bindings > div, .timer-battle-cube-device { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.timer-battle-settings > label, .timer-battle-key-bindings > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .timer-battle-settings select, .timer-battle-key-bindings button { min-height: 44px; padding: 6px 12px; border: 1px solid var(--border-default); border-radius: 6px; background: var(--background); color: var(--foreground); font: inherit; }
 .timer-battle-key-bindings { border: 0; padding: 0; margin: 0; }
 .timer-battle-key-bindings legend { margin-bottom: 8px; }
@@ -156,10 +156,6 @@
 .timer-battle-settings-reset button { min-height: 44px; padding: 8px 12px; border: 1px solid var(--destructive); border-radius: 6px; color: var(--destructive); background: transparent; font: inherit; cursor: pointer; }
 .timer-battle-appearance-disclosure > summary { padding-block: 12px; cursor: pointer; }
 .timer-battle-appearance-disclosure > summary:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-.timer-battle-cube-controls h3 { margin: 0 0 12px; font-size: inherit; }
-.timer-battle-cube-controls p { font-size: 13px; color: var(--muted-foreground); }
-.timer-battle-cube-device { margin-block: 12px; }
-.timer-battle-cube-device .shell-device-center { position: relative; inset: auto; }
 
 .timer-room-event { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
 

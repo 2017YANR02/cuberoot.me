@@ -22,6 +22,7 @@ export * from './optimal333-pool';
 export * from './cloud-optimal333';
 export * from './equivalent-clean-333';
 export * from './persistence';
+export * from './stackmat-display';
 export * from './pocket-cost';
 export * from './pocket-scramble';
 export * from './print-document';

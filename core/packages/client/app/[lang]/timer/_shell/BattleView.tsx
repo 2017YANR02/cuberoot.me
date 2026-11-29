@@ -4,7 +4,7 @@ import { usesStackmatPads, STACKMAT_PAD_HOLD_MS } from '@/components/stackmat-ca
 
 import TimerReadout from '../_components/TimerReadout';
 import TimerDisplayModeSetting from '../_components/TimerDisplayModeSetting';
-import { LOCAL_BATTLE_SCRAMBLE_COPY, timerSupportsLocalBattleSmartCube } from '@cuberoot/shared/timer';
+import { LOCAL_BATTLE_SCRAMBLE_COPY, timerSupportsLocalBattleSmartCube, type EventId, type TimerPracticeContent } from '@cuberoot/shared/timer';
 import { useBattleCubes, type BattleCubes, type BattleCubeHandle } from '../_battle/useBattleCubes';
 import BluetoothModal from '@/components/BluetoothModal';
 import LiveCubeState from '../_components/LiveCubeState';
@@ -14,9 +14,9 @@ import {
   TimerDeviceCenter,
   battlePlayerLabel,
   TimerBattleSourceSettings,
+  TimerBattlePracticeControls,
   TimerLocalBattlePage,
   TimerLocalBattlePlayer,
-  TimerSoloLayoutEditor,
   type TimerSoloLayoutSettings,
 } from '@cuberoot/timer-ui';
 
@@ -46,8 +46,6 @@ import { MilestoneToast } from '@/app/[lang]/timer/_battle/AdvancedFeatures';
 import { useBattleHistoryProps } from '@/app/[lang]/timer/_battle/VsHistoryPanel';
 import { updateSettings, useSettings } from '@/app/[lang]/timer/_lib/settings';
 import { eventInfo } from '@/app/[lang]/timer/_lib/types';
-import { LayoutTemplate } from '@app-foundation/icons/lucide';
-import { Tooltip } from '@/components/Tooltip';
 import WcaSourceConfig from '@/components/WcaSourceConfig';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { localizeCompName } from '@/lib/comp-localize';
@@ -57,7 +55,6 @@ import {
   TimerBattleSettings,
   TimerCubePreview,
   timerCubePreviewAspect,
-  TimerPenaltyActions,
   TimerPuzzlePicker,
   TimerScrambleStrip,
   TimerWcaScrambleSource,
@@ -445,20 +442,18 @@ export function TimerArea({ playerId, rotated, hideScramble, cellClass, layoutEd
       className={areaClasses}
       ref={areaRef}
     >
-      <TimerLocalBattlePlayer player={{
+      <TimerLocalBattlePlayer timerFontScale={store.timerFontScale} player={{
         background: { color: store.bgColors[playerId], image: store.bgImages[playerId], opacity: store.bgOpacity },
         playerNumber: playerId + 1,
         language: store.locale === 'zh' ? 'zh' : 'en',
         score: player.points,
         winner: store.winners.includes(playerId),
-        actions: player.hasFinished && !player.isTiming && player.time > 0 ? (
-          <TimerPenaltyActions toggleOnly language={store.locale === 'zh' ? 'zh' : 'en'} value={player.penalty}
-            onChange={(penalty) => store.handlePenalty(playerId, penalty)} />
-        ) : undefined
-      }} timing={{
+      }} penalty={player.hasFinished && !player.isTiming && player.time > 0 ? {
+        value: player.penalty,
+        onChange: penalty => store.handlePenalty(playerId, penalty),
+      } : undefined} timing={{
         phase: player.isTiming ? 'running' : player.isInspecting ? 'inspecting' : 'idle',
         colorClass: "",
-        fontSize: `calc(clamp(2.5rem, 12vw, 5rem) * ${store.timerFontScale})`,
         surfaceRef: surfaceRef,
         digits: <BattleTimeReadout playerId={playerId} className={timeClasses} inputBlocked={inputBlocked || layoutEditing}
           live={player.isTiming || player.isInspecting} html={renderTimeContent()} />,
@@ -566,11 +561,12 @@ interface BattleViewProps {
  * The battle store, RAF timer nodes, WCA source and device transports stay here.
  */
   playersControl?: React.ReactNode;
+  onPracticeSelect?(content: TimerPracticeContent, event: EventId): void;
   presenceControl?: React.ReactNode;
   onPresenceChange?: (report: TimerPresenceReport) => void;
 }
 
-export default function BattleView({ playerCount, playersControl, presenceControl, onPresenceChange }: BattleViewProps) {
+export default function BattleView({ playerCount, playersControl, presenceControl, onPresenceChange, onPracticeSelect }: BattleViewProps) {
   const { i18n } = useTranslation();
   const store = useBattleStore();
   const { mode } = store;
@@ -783,17 +779,19 @@ export default function BattleView({ playerCount, playersControl, presenceContro
   const flipTop = store.flipTopRow;
   return <>
     <BattlePresenceReporter playerCount={playerCount} cubes={cubes} onChange={onPresenceChange} />
-    <TimerLocalBattlePage className="battle-container" surfaceRef={surfaceRef} layoutEditing={layoutEditing}
+    <TimerLocalBattlePage className="battle-container" surfaceRef={surfaceRef}
       error={Object.entries(cubeNotices).filter(([slot]) => Number(slot) < playerCount)
         .map(([slot, notice]) => `P${Number(slot) + 1}: ${notice}`).join(' · ') || null}
-      style={{
-        '--battle-scramble-gap': `${store.contentLayout.scrambleGap}px`,
-        '--battle-source-gap': `${store.contentLayout.sourceGap}px`,
-        '--battle-timer-gap': `${store.contentLayout.timerGap}px`,
-        '--battle-cube-gap': `${store.contentLayout.cubeGap}px`,
-        '--battle-source-scale': store.contentLayout.sourceScale,
-        '--battle-cube-scale': store.contentLayout.cubeScale,
-      } as CSSProperties} toolbar={{
+      layoutEditor={{
+        editing: layoutEditing,
+        disabled: !layoutEditing && layoutBusy,
+        onToggle: () => setLayoutEditing(value => !value),
+        onDone: finishLayoutEditing,
+        contentKey: JSON.stringify([playerCount, store.layout, store.flipTopRow, store.showImage,
+          store.puzzleIds, store.scrambles, store.scrambleLoadings, store.scrambleErrors, store.scrambleRows]),
+        getSettings: getBattleLayoutSettings,
+        updateSettings: updateBattleLayoutSettings,
+      }} toolbar={{
       language: i18n.language === 'zh' ? 'zh' : 'en',
       devices: cubeSupported && <TimerDeviceCenter triggerRef={cubeButtonRef}
         ariaLabel={tr({ en: 'Timer devices', zh: '计时设备' })} menuLabel={tr({ en: 'Timer devices', zh: '计时设备' })}
@@ -806,15 +804,13 @@ export default function BattleView({ playerCount, playersControl, presenceContro
           onSelect: () => openCube(slot),
         }))} />,
       eventControl: <BattleEventButton playerId={0} />,
-      layoutControl: <Tooltip content={tr({ zh: '调整布局', en: 'Edit layout' })}>{tip => (
-          <button {...tip} type="button" className="tb-btn solo-layout-toggle" data-no-timer
-            aria-label={tr({ zh: '调整布局', en: 'Edit layout' })} aria-pressed={layoutEditing}
-            disabled={!layoutEditing && layoutBusy}
-            onClick={() => setLayoutEditing(value => !value)}><LayoutTemplate size={18} strokeWidth={1.6} /></button>
-        )}</Tooltip>,
       onSettings: handleSettingsClick,
       onHistory: () => setVsHistoryOpen(true),
-      controls: <>{playersControl}{presenceControl}</>,
+      controls: <>{playersControl}<TimerBattlePracticeControls event={battleToTimerEvent(store.puzzleIds[0])}
+        language={language} disabled={layoutBusy || overlayOpen}
+        source={settings.scrambleSource === 'wca' ? 'wca' : 'random'}
+        onSourceChange={scrambleSource => updateSettings({ scrambleSource })}
+        onPracticeSelect={onPracticeSelect} />{presenceControl}</>,
       brand: <PageBackLink fallback="/" className="tb-btn shell-topbar-home" data-no-timer />
     }} layout={{
       playerCount: playerCount as 2 | 3 | 4,
@@ -837,11 +833,6 @@ export default function BattleView({ playerCount, playersControl, presenceContro
           onSubmitMac={resolveMac} onCancelMac={() => resolveMac(null)}
           onResetGyro={() => setCalibrateTokens(tokens => tokens.map((token, slot) => slot === cubeSlot ? token + 1 : token))} />}
         {toastMsg && <MilestoneToast message={toastMsg} onDone={() => setToastMsg(null)} />}
-        {layoutEditing && <TimerSoloLayoutEditor surfaceRef={surfaceRef}
-          language={tr({ en: 'en', zh: 'zh' }) as 'en' | 'zh'} onDone={finishLayoutEditing}
-          contentKey={JSON.stringify([playerCount, store.layout, store.flipTopRow, store.showImage,
-            store.puzzleIds, store.scrambles, store.scrambleLoadings, store.scrambleErrors, store.scrambleRows])}
-          getSettings={getBattleLayoutSettings} updateSettings={updateBattleLayoutSettings} />}
       </>} />
   </>;
 }

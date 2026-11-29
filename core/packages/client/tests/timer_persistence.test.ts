@@ -62,6 +62,22 @@ describe('shared timer persistence schema', () => {
     expect(activeTimerSolves(parsed!, '333').map((solve) => solve.id)).toEqual(['first', 'later']);
   });
 
+  it('restores Stackmat display preferences and defaults stores from before the preferences existed', () => {
+    const data = createTimerStoreData(100, 'session', 'zh');
+    const { timerDisplayMode, stackmatSkin, stackmatInputMode, ...legacySettings } = data.settings;
+    expect(decodeTimerStoreData({ ...data, settings: legacySettings })?.settings).toMatchObject({
+      timerDisplayMode, stackmatSkin, stackmatInputMode,
+    });
+
+    const preferences = {
+      timerDisplayMode: 'stackmat-g5',
+      stackmatSkin: 'blackout',
+      stackmatInputMode: '4-pad',
+    } as const;
+    Object.assign(data.settings, preferences);
+    expect(parseTimerStoreJson(serializeTimerStoreData(data))?.settings).toMatchObject(preferences);
+  });
+
   it('rejects invalid JSON, unknown versions and missing sessions', () => {
     expect(parseTimerStoreJson('{')).toBeNull();
     expect(decodeTimerStoreData({ schemaVersion: 3 })).toBeNull();

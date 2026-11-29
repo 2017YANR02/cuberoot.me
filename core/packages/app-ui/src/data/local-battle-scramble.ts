@@ -9,7 +9,6 @@ export function createInstalledBattleScrambleProvider(source: 'wca' | 'random', 
   const pool = createMobileWcaPool(undefined, undefined, false);
   return async (event: EventId, signal: AbortSignal): Promise<LocalBattleScramble> => {
     if (source === 'wca' && timerSupportsRealWcaScrambles(event)) {
-      if (settings.wcaScrambleMode === 'comp' && !settings.wcaComp) throw new Error('WCA source is incomplete');
       const spec = { ...settings, event };
       const received = await pool.nextWcaRow(realSpecToWcaSource(spec), signal);
       if (signal.aborted) throw new Error('Cancelled');

@@ -155,13 +155,19 @@
 /* Equal bounded halves keep every player reachable on short viewports. */
 .timer-battle-layout > .timer-battle-cell,
 .timer-battle-layout > .timer-battle-pair { min-height: 150px; }
-.timer-battle-layout > .timer-battle-toolbar { flex: 0 0 auto; }
+.timer-battle-layout > .timer-battle-toolbar {
+  flex: 0 0 auto;
+  /* The glass toolbar is its own stacking context. Keep its menus above the player cells. */
+  z-index: 3;
+}
 .timer-battle-layout:not([data-layout='side']) > .timer-battle-toolbar {
   border-top: 1px solid var(--shell-divider, var(--border-default));
 }
 .timer-battle-layout-controls:empty { display: none; }
 .battle-readout-label { display: inline-flex; align-items: baseline; gap: 8px; font-size: 12px; line-height: 1.4; }
 .battle-readout-score { color: var(--accent); font-variant-numeric: tabular-nums; }
+.timing-surface--local .penalty-plus2 { color: var(--timer-plus2); }
+.timing-surface--local .penalty-dnf { color: var(--timer-dnf); }
 
 /* Keep selectors and actions together in the centered controls column.
    Leave room for the home affordance. Include its variant explicitly
@@ -179,7 +185,13 @@
 .timer-battle-toolbar .timer-room-actions > button { white-space: nowrap; min-width: 32px; min-height: 32px; padding: 0 6px; }
 .timer-battle-toolbar > .middle-logo { grid-column: 1; grid-row: 1; }
 @media (max-width: 480px) {
-  .shell-topbar.timer-battle-toolbar { gap: 2px; padding-inline: 6px; }
+  .shell-topbar.timer-battle-toolbar,
+  .shell-topbar.timer-battle-toolbar:has(.shell-topbar-home) {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 2px;
+    padding-inline: 6px;
+  }
+  .timer-battle-toolbar .shell-topbar-left { width: 100%; flex-wrap: wrap; }
   .timer-battle-toolbar .timer-room-actions { gap: 2px; }
   .timer-battle-toolbar .timer-room-actions > button { min-width: 32px; padding-inline: 6px; }
 }
@@ -189,6 +201,22 @@
 .timer-battle-toolbar .timer-room-actions .pp-trigger {
   border: none;
   background: none;
+}
+
+/* Reuse the solo editor's regions while keeping multiplayer preferences separate.
+   Spacing participates in flow, so long scrambles and enlarged previews stay visible. */
+.timer-local-battle-page .timer-battle-layout .scramble-text { margin-top: var(--battle-scramble-gap, 16px); }
+.timer-local-battle-page .timer-battle-layout .scramble-strip .scramble-src-row {
+    margin-top: calc(var(--battle-source-gap, 16px) - 8px);
+    --timer-scramble-src-fs: calc(12px * var(--battle-source-scale, 1));
+}
+.timer-local-battle-page .timer-battle-layout .timer-display-wrap { margin-top: var(--battle-timer-gap, 20px); }
+.timer-local-battle-page .timer-battle-layout .timing-surface-cube-frame {
+    --cube-h: calc(var(--timer-cube-h) * var(--battle-cube-scale, 1));
+    margin-top: var(--battle-cube-gap, 8px);
+}
+.timer-local-battle-page[data-layout-editing] :is(.scramble-text, .scramble-src-row, .timer-display-wrap, .timing-surface-cube-frame) {
+    position: relative;
 }
 
 .ao5-display {

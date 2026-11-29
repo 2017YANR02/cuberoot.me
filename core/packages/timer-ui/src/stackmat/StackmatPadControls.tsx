@@ -1,11 +1,10 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { PALM_STRAIGHT, PALM_G4 } from '@/components/stackmat-artwork-parts';
-import type { StackmatGeneration } from '@/components/stackmat-catalog';
-import { STACKMAT_G5_PARTS } from '@/components/StackmatIcon';
-import { tr } from '@/i18n/tr';
-import { createPadInput, requiredPads, STACKMAT_PADS, type StackmatPad } from '../_lib/stackmat/pad-input';
+import { PALM_STRAIGHT, PALM_G4 } from './stackmat-artwork-parts';
+import type { StackmatGeneration } from '@cuberoot/shared/timer/stackmat-display';
+import { STACKMAT_G5_PARTS } from './StackmatIcon';
+import { createPadInput, requiredPads, STACKMAT_PADS, type StackmatPad } from '@cuberoot/shared/timer/stackmat-pad-input';
 
 export interface StackmatPadHost {
   down: () => void;
@@ -23,7 +22,18 @@ const KEYSETS = [
 const keyLabel = (code: string) => code === 'Semicolon' ? ';' : code.replace('Key', '');
 const contours = Object.fromEntries(STACKMAT_G5_PARTS.map(([, attributes]) => [attributes.key, attributes.d as string]));
 
-export default function StackmatPadControls({ mode, host, generation }: { mode: '2-pad' | '4-pad'; host: StackmatPadHost; generation: StackmatGeneration }) {
+const COPY = {
+  en: { pads: 'Timer touch pads', pad: 'Touch pad' },
+  zh: { pads: '计时感应区', pad: '感应区' },
+} as const;
+
+export default function StackmatPadControls({ mode, host, generation, language }: {
+  mode: '2-pad' | '4-pad';
+  host: StackmatPadHost;
+  generation: StackmatGeneration;
+  language: keyof typeof COPY;
+}) {
+  const copy = COPY[language];
   const latest = useRef(host);
   latest.current = host;
   const [pressed, setPressed] = useState<ReadonlySet<StackmatPad>>(new Set());
@@ -66,14 +76,14 @@ export default function StackmatPadControls({ mode, host, generation }: { mode: 
   }, [controller, host.enabled, keys, mode]);
 
   return <svg className="timer-stackmat-pads" viewBox={generation === 5 ? "-8 8 816 280" : "0 10 800 260"} data-no-timer data-stackmat-pads
-    aria-label={tr({ zh: '计时感应区', en: 'Timer touch pads' })}>
+    aria-label={copy.pads}>
     {requiredPads(mode).map(pad => {
       const index = STACKMAT_PADS.indexOf(pad);
       return <g key={pad}>
         <path d={generation === 5 ? contours[pad.replace('-palm', '-palm-surface').replace('-thumb', '-thumb-recess')] : generation === 4 ? PALM_G4 : PALM_STRAIGHT}
           transform={generation !== 5 && pad === 'right-palm' ? 'translate(800 0) scale(-1 1)' : undefined}
           data-pad={pad} role="button" tabIndex={host.enabled ? 0 : -1} aria-disabled={!host.enabled}
-          aria-label={`${tr({ zh: '感应区', en: 'Touch pad' })} ${keyLabel(keys[index])}`}
+          aria-label={`${copy.pad} ${keyLabel(keys[index])}`}
           aria-pressed={pressed.has(pad)} className="timer-stackmat-pad"
           onPointerDown={event => {
             if (!host.enabled || event.button !== 0) return;

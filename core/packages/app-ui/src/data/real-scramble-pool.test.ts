@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
+import { DEFAULT_TIMER_WCA_SOURCE_SETTINGS } from '@cuberoot/shared/timer';
+import { createInstalledBattleScrambleProvider } from './local-battle-scramble';
 
 import {
   fetchRealScrambles,
@@ -61,6 +63,27 @@ function memoryStorage() {
 }
 
 describe('real scramble pool', () => {
+  it('loads an official battle scramble with the default unselected competition', async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(Response.json({
+      scrambles: [{
+        scramble: sample333.scramble, ci: sample333.competitionId, cn: sample333.competitionName,
+        e: '333', r: '1', g: 'A', n: 1, x: 0,
+      }],
+    }));
+    vi.stubGlobal('fetch', fetcher);
+    try {
+      const provide = createInstalledBattleScrambleProvider('wca', DEFAULT_TIMER_WCA_SOURCE_SETTINGS);
+      await expect(provide('333', new AbortController().signal)).resolves.toMatchObject({
+        scramble: sample333.scramble, source: { kind: 'wca' }, wca: { ci: sample333.competitionId, n: 1 },
+      });
+      const url = new URL(String(fetcher.mock.calls[0][0]));
+      expect(url.pathname).toBe('/v1/wca/scrambles/random');
+      expect(url.searchParams.get('event')).toBe('333');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('identifies only the all-time date source as eligible for finite progress', () => {
     expect(isAllTimeRealScrambleDateSource({
       event: '333', wcaScrambleMode: 'date', wcaUseOptimal: false,

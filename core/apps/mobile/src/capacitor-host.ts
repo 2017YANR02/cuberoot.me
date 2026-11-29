@@ -41,6 +41,7 @@ export const capacitorHost: InstalledAppHost = {
   addDockedKeyboardListener: isIos ? addDockedKeyboardListener : undefined,
   manualEntrySheet: isIos && Capacitor.isPluginAvailable('TimerManualEntry') ? timerManualEntry : undefined,
   createBleTransport: () => new NativeBleTransport(),
+  multipleSmartCubes: isIos || platform === 'android',
   createStackmatSource: createStackmatMicSource,
   appleMembership: isIos ? handleAppleMembership : undefined,
   get googleMembership() { return usesGooglePayments() ? handleGoogleMembership : undefined; },

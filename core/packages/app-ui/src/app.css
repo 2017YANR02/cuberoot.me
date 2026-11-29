@@ -855,7 +855,13 @@ button {
   margin: 0 auto;
 }
 
-.battle-round-status,
+.battle-mode--local {
+  position: relative;
+  box-sizing: border-box;
+  padding-block-end: var(--app-nav-clearance, 0px);
+}
+.battle-mode--local > .solo-layout-toolbar { bottom: calc(var(--app-nav-clearance, 0px) + 12px); }
+
 .battle-error,
 .battle-empty {
   margin: 0;

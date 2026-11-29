@@ -20,7 +20,10 @@ vi.mock('@/app/[lang]/timer/_lib/storage/db', () => ({
   battleReconIndex: fixture.lookup,
   battleReconKey: (scramble: string, timeMs: number) => `${scramble}:${timeMs}`,
 }));
-vi.mock('@/app/[lang]/timer/_components/SolveRecap', () => ({ default: (props: {
+vi.mock('@/app/[lang]/timer/_components/useWebReconstructHost', () => ({
+  useWebReconstructHost: () => ({ localize: (text: { zh: string }) => text.zh }),
+}));
+vi.mock('@cuberoot/timer-ui/solve-recap', () => ({ default: (props: {
   solve: Solve; history: Solve[]; onFull(): void; onDismiss(): void;
 }) => {
   fixture.recap(props);
@@ -28,7 +31,7 @@ vi.mock('@/app/[lang]/timer/_components/SolveRecap', () => ({ default: (props: {
     createElement('button', { onClick: props.onFull }, 'Full'),
     createElement('button', { onClick: props.onDismiss }, 'Hide'));
 } }));
-vi.mock('@/app/[lang]/timer/_components/ReconstructModal', () => ({ default: ({ solve }: { solve: Solve }) =>
+vi.mock('@cuberoot/timer-ui/reconstruct-modal', () => ({ default: ({ solve }: { solve: Solve }) =>
   createElement('div', { 'data-full': solve.id }, solve.device?.name) }));
 
 const { useBattleHistoryProps } = await import('@/app/[lang]/timer/_battle/VsHistoryPanel');
@@ -49,6 +52,9 @@ it('opens the canonical recap and full report for each player without searching 
   const host = document.createElement('div'); const root = createRoot(host);
   try {
     await act(async () => root.render(createElement(HistoryDetail)));
+    // Resolve both the Web adapter and the lazy shared recap under React's act.
+    await act(async () => vi.dynamicImportSettled());
+    await act(async () => vi.dynamicImportSettled());
     expect(host.querySelectorAll('[data-recap]')).toHaveLength(2);
     expect(fixture.lookup).not.toHaveBeenCalled();
     for (const playerId of [0, 1]) {
@@ -56,6 +62,7 @@ it('opens the canonical recap and full report for each player without searching 
       expect(props.history.map((solve: Solve) => solve.id)).toEqual([`solve-0-${playerId}`, `solve-1-${playerId}`]);
     }
     await act(async () => host.querySelector<HTMLButtonElement>('[data-recap="solve-1-1"] button')!.click());
+    await act(async () => vi.dynamicImportSettled());
     expect(host.querySelector('[data-full="solve-1-1"]')?.textContent).toBe('Cube 1');
     await act(async () => host.querySelectorAll<HTMLButtonElement>('[data-recap="solve-1-0"] button')[1].click());
     expect(host.querySelector('[data-recap="solve-1-0"]')).toBeNull();

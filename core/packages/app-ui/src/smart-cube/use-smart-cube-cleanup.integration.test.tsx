@@ -13,6 +13,7 @@ it.each(['handshake failure', 'manual disconnect', 'pending subscription'] as co
   'waits for real GAN notification and GATT cleanup before retrying after %s', async (scenario) => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   let cube!: InstalledAppSmartCube;
+  let otherCube!: InstalledAppSmartCube;
   let releaseStop!: () => void;
   const stopGate = new Promise<void>((resolve) => { releaseStop = resolve; });
   let releaseSubscribe!: () => void;
@@ -54,6 +55,7 @@ it.each(['handshake failure', 'manual disconnect', 'pending subscription'] as co
   };
   function Harness() {
     cube = useInstalledSmartCube(() => transport, { language: 'en', onMove: () => undefined });
+    otherCube = useInstalledSmartCube(() => transport, { language: 'en', onMove: () => undefined });
     return <output>{cube.phase}</output>;
   }
   const container = document.createElement('div');
@@ -72,11 +74,18 @@ it.each(['handshake failure', 'manual disconnect', 'pending subscription'] as co
       await act(async () => { failed = cube.connect().catch((error: unknown) => error); });
     } else {
       await act(async () => { await cube.connect(); });
+      await act(async () => { await expect(otherCube.connect()).rejects.toThrow('Smart cube already in use'); });
+      expect(cube.phase).toBe('connected');
+      expect(order).toEqual(['connect:1']);
       await act(async () => { failed = cube.disconnect(); });
     }
     expect(cube.phase).toBe('idle');
     const pendingOrder = scenario === 'pending subscription' ? ['connect:1'] : ['connect:1', 'stop:1'];
     expect(order).toEqual(pendingOrder);
+    if (scenario === 'manual disconnect') {
+      await act(async () => { await expect(otherCube.connect()).rejects.toThrow('Smart cube already in use'); });
+      expect(order).toEqual(pendingOrder);
+    }
     await act(async () => { retry = cube.connect().catch((error: unknown) => error); });
     expect(order).toEqual(pendingOrder);
     await act(async () => releaseSubscribe());

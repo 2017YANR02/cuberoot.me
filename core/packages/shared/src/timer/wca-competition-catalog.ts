@@ -2,6 +2,7 @@ import { localizeCity } from '../city_localize';
 import { localizeCompName } from '../comp_localize';
 import { mergeCompetitionIndexes } from '../competition_index';
 import { countryToIso2 } from '../country_flag';
+import { toWcaEventId } from '../wca_events';
 import type { TimerWcaCompetition } from './wca-source-config';
 import type { TimerHttpFetch } from './http';
 
@@ -14,6 +15,7 @@ export function createTimerWcaCompetitionCatalog({ statsUrl, fetcher }: { statsU
     country: string;
     start_date: string;
     end_date?: unknown;
+    events?: unknown;
   }
 
 
@@ -68,6 +70,8 @@ export function createTimerWcaCompetitionCatalog({ statsUrl, fetcher }: { statsU
       country,
       startDate: value.start_date,
       endDate: typeof value.end_date === 'string' ? value.end_date : value.start_date,
+      ...(Array.isArray(value.events) ? { eventIds: value.events
+        .filter((value): value is string => typeof value === 'string').map(toWcaEventId) } : {}),
       searchAliases: nameZh ? [nameZh] : undefined,
     };
   }

@@ -23,6 +23,16 @@ export interface TimerPracticeContent {
   set?: string;
 }
 
+export function timerBattleTrainingQuery(content: TimerPracticeContent, event: EventId): URLSearchParams | null {
+  const href = content.selectPath ?? content.runPath ?? content.path ?? content.recognizePath;
+  if (!href) return null;
+  const [training, query] = href.split('?');
+  const params = new URLSearchParams({ event, training });
+  for (const [key, value] of new URLSearchParams(query)) params.set(`train.${key}`, value);
+  if (content.selectPath || content.runPath) params.set('train.mode', 'recap');
+  return params;
+}
+
 const FORMULA_DIRECTORY = TRAINING_DIRECTORY.filter(group => group.id.startsWith('alg:'));
 
 /** Only naming differences between the existing timer and formula registries. */

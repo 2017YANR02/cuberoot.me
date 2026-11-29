@@ -7,6 +7,7 @@ import { normalizeTimerSoundSettings, type TimerSoundSettings } from './sound-se
 import { normalizeTimerMetronomeSettings, type TimerMetronomeSettings } from './metronome-settings';
 import { normalizeTimerColorNeutralMode, type CnMode } from './color-neutral';
 import { normalizeTimerDisplaySettings, type TimerDisplaySettings } from './display-settings';
+import { normalizeStackmatDisplaySettings, type StackmatDisplaySettings } from './stackmat-display';
 import { normalizeTimerKeymap, type TimerKeymapOverrides } from './input-contract';
 import { normalizeTimerTrainingSettings, TRAINING_START_MODES, type TrainingStartMode, type TimerTrainingSettings } from './training-settings';
 import { DEFAULT_TIMER_TYPOGRAPHY, normalizeTimerTypography, type TimerTypographySettings } from './typography';
@@ -85,6 +86,7 @@ export interface TimerStoreSettings extends TimerSyncSeedSettings,
   TimerSoundSettings,
   TimerPreScrambleSettings,
   TimerDisplaySettings,
+  StackmatDisplaySettings,
   TimerTrainingSettings,
   TimerTypographySettings,
   TimerWcaSourceSettings,
@@ -569,6 +571,7 @@ function decodeSettings(value: unknown): TimerStoreSettings | null {
     ...normalizeTimerTypography(value),
     soloLayout: normalizeSoloLayout(value.soloLayout),
     ...normalizeTimerDisplaySettings(value),
+    ...normalizeStackmatDisplaySettings(value),
     ...normalizeTimerPreScrambleSettings(value),
     ...normalizeTimerSoundSettings(value),
     ...normalizeTimerMetronomeSettings(value),
@@ -733,6 +736,7 @@ export function createTimerStoreSettings(language: 'en' | 'zh' = 'en'): TimerSto
     ...DEFAULT_TIMER_TYPOGRAPHY,
     soloLayout: normalizeSoloLayout(undefined),
     ...normalizeTimerDisplaySettings(),
+    ...normalizeStackmatDisplaySettings(),
     ...normalizeTimerPreScrambleSettings(),
     ...normalizeTimerSoundSettings(),
     ...normalizeTimerMetronomeSettings(),

@@ -9,7 +9,8 @@ import { applyOrientation } from '@cuberoot/shared/smart-cube/orientation';
 import { timerTrainingSummaries } from '@cuberoot/timer-ui';
 import { createPortal } from 'react-dom';
 import { useTimerWcaCompetitionFilters, TimerPracticeContentPicker, TimerPracticeMethodPicker, TimerResultsTabs, TimerSoloLayoutEditor } from '@cuberoot/timer-ui';
-import { timerPracticeContents, selectedTimerPracticeContent, type TimerPracticeContent } from '@cuberoot/shared/timer';
+import { timerBattleTrainingQuery, timerPracticeContents, selectedTimerPracticeContent, type TimerPracticeContent } from '@cuberoot/shared/timer';
+import { TimerBattleRoundReplays } from '@cuberoot/timer-ui/battle-round-replays';
 import { SiteCorners } from "@2017yanr02/continuous-corners/react";
 import { shareOrDownloadBackup } from './file-export';
 import { TimerSoloControls, TimerSoloPage, timerSoloModalState, useTimerSoloCompactLayout } from '@cuberoot/timer-ui/TimerSoloPage';
@@ -352,10 +353,10 @@ import {
 } from './data/wca-source-adapter';
 import { useTimerController } from './hooks/use-timer-controller';
 import {
-  LocalBattleMode,
   NetBattleMode,
   type BattleSmartCubeHandlers,
 } from './BattleModes';
+import { InstalledLocalBattleMode as LocalBattleMode } from './InstalledLocalBattleMode';
 import {
   mobileShellViewportLayout,
   observeVisibleViewportHeight,
@@ -538,6 +539,10 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   timerVisibleRef.current = timerVisible;
   const [battleModeActive, setBattleModeActive] = useState(false);
   const battleOverlayCloseRef = useRef<(() => void) | null>(null);
+  const battleReplayCloseRef = useRef<(() => void) | null>(null);
+  const onBattleReplayCloseChange = useCallback((close: (() => void) | null) => {
+    battleReplayCloseRef.current = close;
+  }, []);
   const onBattleOverlayCloseChange = useCallback((close: (() => void) | null) => {
     battleOverlayCloseRef.current = close;
   }, []);
@@ -1037,6 +1042,15 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       loadMobileWcaCompetitionScrambles(competitionId, fetch, signal)
     ),
   }), [language]);
+  const [battleCompetitions, setBattleCompetitions] = useState<ReadonlyMap<string, TimerWcaCompetition>>(new Map());
+  useEffect(() => {
+    if (view !== 'timer' || typeof timerMode !== 'number' || timerMode < 2 || scrambleSource !== 'wca') return;
+    let subscribed = true;
+    void wcaSourceAdapter.loadCompetitions().then(competitions => {
+      if (subscribed) setBattleCompetitions(new Map(competitions.map(competition => [competition.id, competition])));
+    }).catch(() => undefined);
+    return () => { subscribed = false; };
+  }, [view, timerMode, scrambleSource, wcaSourceAdapter]);
   const activeEventRef = useRef(activeEvent);
   const scramble222ModeRef = useRef<Scramble222Mode>(scramble222Mode);
   const scramble222TypeRef = useRef<Scramble222Type>(scramble222Type);
@@ -2689,6 +2703,10 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       if (statsOpenRef.current) { setStatsOpen(false); return; }
       if (current === 'history' && openOverlayRef.current === null && historyWorkspaceRef.current?.dismiss()) return;
       if (current === 'timer' && timerModeRef.current !== 1 && openOverlayRef.current === null) {
+        if (battleReplayCloseRef.current) {
+          battleReplayCloseRef.current();
+          return;
+        }
         if (battleOverlayCloseRef.current) {
           battleOverlayCloseRef.current();
           return;
@@ -3223,6 +3241,9 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const smartCube = host.useSmartCube({
     language,
     onConnectionEvent: (event) => {
+      if (timerModeRef.current !== 1 && (event.kind === 'disconnected' || event.kind === 'error')) {
+        battleSmartCubeHandlersRef.current?.onConnectionLost?.();
+      }
       if (event.kind === 'disconnected') announce(copy.smartCubeDisconnected);
       else if (event.kind === 'error') announce(copy.smartCubeError);
     },
@@ -3434,6 +3455,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   }, [announce, copy.smartCubeError, smartCube, revokeToolsBle]);
 
   const disconnectSmartCube = useCallback(async () => {
+    if (timerModeRef.current !== 1) battleSmartCubeHandlersRef.current?.onConnectionLost?.();
     await smartCube.disconnect();
     announce(copy.smartCubeDisconnected);
   }, [announce, copy.smartCubeDisconnected, smartCube]);
@@ -4704,11 +4726,46 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     setExternalConnectAttempt(null);
     setOpenOverlay(null);
   };
+  const renderSmartCubeDevice = (holderControl?: ReactNode, title?: string) => openOverlay === TIMER_OVERLAY_IDS.smartCubeDevice && (
+    <TimerSmartCubeDeviceModal
+      anchorRef={bluetoothButtonRef}
+      title={title}
+      availableDevices={smartCube.availableDevices}
+      macPrompt={smartCube.macPrompt ?? undefined}
+      capabilities={{
+        ...timerDeviceRegistry.get('smart-cube')?.capabilities,
+        gyro: Boolean(smartCube.quaternion),
+        scan: Boolean(smartCube.scanDevices),
+      }}
+      connectionFailure={smartCube.phase === 'error'
+        ? <p className="timer-smart-cube-device__failure">{smartCube.error || copy.smartCubeError}</p>
+        : undefined}
+      footer={holderControl}
+      language={language}
+      onClose={closeSmartCubeDevice}
+      onConnect={connectSmartCube}
+      onDisconnect={disconnectSmartCube}
+      onResetGyro={smartCube.quaternion ? resetSmartCubeOrientation : undefined}
+      onResetState={smartCube.resetState ? resetSmartCubeState : undefined}
+      onScan={smartCube.scanDevices ? scanSmartCubes : undefined}
+      scanning={smartCube.scanning}
+      snapshot={{
+        battery: smartCube.status?.battery,
+        deviceName: smartCube.deviceName,
+        hasGyro: Boolean(smartCube.quaternion),
+        lastMove: smartCube.lastMove,
+        phase: smartCube.phase,
+        protocol: smartCube.status?.protocol ?? smartCube.model,
+        solved: smartCube.solved,
+      }}
+    />
+  );
   const smartCubeDeviceCenter = (
     <TimerDeviceCenter
       triggerRef={bluetoothButtonRef}
       ariaLabel={TIMER_DEVICE_CENTER_LABELS.title[language]}
       items={timerDeviceRegistry.list()
+        .filter(device => timerMode === 1 || device.kind === 'smart-cube')
         .map((device) => device.kind !== 'smart-cube' ? ({
           id: device.id, kind: device.kind,
           active: device.kind === 'smart-timer' ? external.timer.status.connected : external.stackmat.status.listening,
@@ -5317,24 +5374,77 @@ children: <>
 
         {view === 'timer' && typeof timerMode === 'number' && timerMode >= 2 && (
           <LocalBattleMode
+            createExtraCubeTransport={host.multipleSmartCubes ? host.createBleTransport : undefined}
+            liveCubeSettings={store!.settings}
+            onOpenPrimaryCube={anchor => {
+              bluetoothButtonRef.current = anchor;
+              openSmartCubeDevice();
+            }}
+            onPrepareAdditionalCube={async () => {
+              await revokeToolsBle();
+              await external.timer.disconnect();
+              external.stackmat.stop();
+            }}
             onlineAvailable={communityAvailable}
             scrambleProvider={battleScrambleProvider}
+            source={scrambleSource === 'wca' ? 'wca' : 'random'}
+            onSourceChange={setScrambleSource}
+            displaySettings={store!.settings}
+            recordGyro={store!.settings.recordGyro}
+            onPracticeSelect={(entry, event) => {
+              if (!entry.timer) {
+                const params = timerBattleTrainingQuery(entry, event);
+                if (params) openToolsRoute(`/timer?${params}`);
+                return;
+              }
+              setScrambleSource('random');
+              if (entry.timer.type222) updateScramble222Type(entry.timer.type222);
+              selectTimerEvent(entry.timer.event);
+              timerModeRef.current = 1;
+              setTimerMode(1);
+            }}
+            roundDetails={(round, rounds) => <TimerBattleRoundReplays round={round} rounds={rounds}
+              language={language} host={reconstructionHost} onReplayCloseChange={onBattleReplayCloseChange} />}
             onExportRounds={rounds => shareOrDownloadBackup(host, buildLocalBattleCsv(rounds, [], timerMode as number), {
               filename: `local-battle_${new Date().toISOString().slice(0, 10)}.csv`, mime: 'text/csv;charset=utf-8',
             })}
             sourceSettings={event => <TimerBattleSourceSettings language={language}
               value={scrambleSource === 'wca' ? 'wca' : 'random'} onChange={setScrambleSource}>
-              <TimerWcaSourceConfig adapter={wcaSourceAdapter} labels={wcaSourceLabels}
+              <TimerWcaSourceConfig adapter={{
+                ...wcaSourceAdapter,
+                loadCompetitions: async () => {
+                  const today = toLocalIsoDate();
+                  const wcaEvent = timerWcaScrambleEventId(event);
+                  return (await wcaSourceAdapter.loadCompetitions()).filter(competition =>
+                    competition.endDate < today && !!wcaEvent && competition.eventIds?.includes(wcaEvent));
+                },
+              }} labels={wcaSourceLabels}
+                competitionFilters={battleSourceSettings.wcaScrambleMode === 'comp' ? wcaCompetitionFilters : undefined}
                 competitionDisplayName={(id, name) => displayMobileWcaCompetitionName(id, name, language)}
                 settings={battleSourceSettings} onChange={patch => updateSettings(patch)}
                 minDate={TIMER_WCA_MIN_DATE} maxDate={toLocalIsoDate()} wcaEventId={timerWcaScrambleEventId(event)}
                 roundLabel={timerWcaRoundShortLabel} renderCountry={country => <Flag iso2={country} />}
                 renderDateRange={props => <DateRangeInput {...props} labels={dateRangeLabels} size="compact" />} />
             </TimerBattleSourceSettings>}
-            renderSource={row => row.wca && <TimerWcaScrambleSource eventLabel={row.wca.e} title={copy.competition}
-              competitionName={displayMobileWcaCompetitionName(row.wca.ci, row.wca.cn, language)}
-              eventId={row.wca.e} groupId={row.wca.g} roundTypeId={row.wca.r} scrambleNumber={row.wca.n}
-              isExtra={row.wca.x === 1} href={`${SITE_ORIGIN}${language === 'zh' ? '/zh' : ''}/scramble/gen?comp=${encodeURIComponent(row.wca.ci)}`} />}
+            renderSource={row => {
+              if (!row.wca) return null;
+              const { ci, cn, e, g, r, n, x } = row.wca;
+              const competition = battleCompetitions.get(ci);
+              const event = timerEventIdFromSelector(e);
+              const path = `/scramble/gen?comp=${encodeURIComponent(ci)}`;
+              return <TimerWcaScrambleSource eventLabel={event ? timerEventPickerName(event, language) : e} title={copy.competition}
+                competitionName={competition?.selectedDisplayName ?? displayMobileWcaCompetitionName(ci, cn, language)}
+                country={competition?.country} eventId={e} groupId={g} roundTypeId={r} scrambleNumber={n}
+                isExtra={x === 1} href={siteRouteUrl(language, path)} onNavigate={() => openToolsRoute(path)} />;
+            }}
+            renderLiveCube={facelets => <div className="timer-live-cube" data-no-timer>
+              <LiveCubeState facelets={facelets} algAnchored={smartCubeAnchor.algAnchored} moves={smartCubeAnchor.moves}
+                liveSource={smartCubeAnchorController} calibrateToken={smartCubeCalibration}
+                calibrationReference={calibrationReferenceRef.current} language={language}
+                mode={store!.settings.liveCubeView} useGyro={store!.settings.gyroEnabled}
+                quatRef={smartCubeQuatRef} sensorBasis={sensorBasisForBrand(smartCube.model)}
+                mirror={mirrorForBrand(smartCube.model)} />
+            </div>}
             onSettingsChange={updateSettings}
             onOverlayCloseChange={onBattleOverlayCloseChange}
             copy={copy}
@@ -5344,6 +5454,7 @@ children: <>
             inspectionSec={store!.settings.inspectionSec}
             language={language}
             deviceControls={smartCubeDeviceCenter}
+            renderSmartCubeDevice={renderSmartCubeDevice}
             inputBlocked={timerOverlayBlocking}
             onActivityChange={setBattleModeActive}
             onModeChange={(mode) => {
@@ -5956,38 +6067,7 @@ children: <>
         onConnect={toolsBlePicker.select}
         onClose={toolsBlePicker.cancel}
       />}
-      {openOverlay === TIMER_OVERLAY_IDS.smartCubeDevice && (
-        <TimerSmartCubeDeviceModal
-          anchorRef={bluetoothButtonRef}
-          availableDevices={smartCube.availableDevices}
-          macPrompt={smartCube.macPrompt ?? undefined}
-          capabilities={{
-            ...timerDeviceRegistry.get('smart-cube')?.capabilities,
-            gyro: Boolean(smartCube.quaternion),
-            scan: Boolean(smartCube.scanDevices),
-          }}
-          connectionFailure={smartCube.phase === 'error'
-            ? <p className="timer-smart-cube-device__failure">{smartCube.error || copy.smartCubeError}</p>
-            : undefined}
-          language={language}
-          onClose={closeSmartCubeDevice}
-          onConnect={connectSmartCube}
-          onDisconnect={disconnectSmartCube}
-          onResetGyro={smartCube.quaternion ? resetSmartCubeOrientation : undefined}
-          onResetState={smartCube.resetState ? resetSmartCubeState : undefined}
-          onScan={smartCube.scanDevices ? scanSmartCubes : undefined}
-          scanning={smartCube.scanning}
-          snapshot={{
-            battery: smartCube.status?.battery,
-            deviceName: smartCube.deviceName,
-            hasGyro: Boolean(smartCube.quaternion),
-            lastMove: smartCube.lastMove,
-            phase: smartCube.phase,
-            protocol: smartCube.status?.protocol ?? smartCube.model,
-            solved: smartCube.solved,
-          }}
-        />
-      )}
+      {(timerMode === 1 || timerMode === 'net') && renderSmartCubeDevice()}
 
       {openOverlay === TIMER_OVERLAY_IDS.smartTimerDevice && <BluetoothTimerModal
         localize={value => value[language]} compact={!wideLayout}

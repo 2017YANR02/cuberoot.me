@@ -91,6 +91,8 @@ function copyManufacturerData(
 }
 
 const ADVERTISEMENT_CAPTURE_TIMEOUT_MS = 3_000;
+const clientInitialization = new WeakMap<NativeBleClientPort, Promise<void>>();
+const activeDevicePickers = new WeakSet<NativeBleClientPort>();
 
 export class NativeBleTransport implements BleTransport {
   private readonly writeModes = new Map<string, Map<string, 'response' | 'without-response'>>();
@@ -101,11 +103,33 @@ export class NativeBleTransport implements BleTransport {
     private readonly platform: string = Capacitor.getPlatform(),
   ) {}
 
-  async initialize(): Promise<void> {
-    await this.client.initialize({ androidNeverForLocation: true });
+  initialize(): Promise<void> {
+    const initialized = clientInitialization.get(this.client);
+    if (initialized) return initialized;
+    // The iOS plugin replaces its CBCentralManager on initialize, which would
+    // invalidate connections already held by other players.
+    const pending = this.client.initialize({ androidNeverForLocation: true }).catch(error => {
+      clientInitialization.delete(this.client);
+      throw error;
+    });
+    clientInitialization.set(this.client, pending);
+    return pending;
   }
 
   async requestDevice(options: BleRequestOptions): Promise<BleDeviceRef> {
+    // The native picker and the follow-up manufacturer data scan are shared.
+    if (activeDevicePickers.has(this.client)) {
+      throw new Error('Bluetooth device selection already in progress');
+    }
+    activeDevicePickers.add(this.client);
+    try {
+      return await this.pickDevice(options);
+    } finally {
+      activeDevicePickers.delete(this.client);
+    }
+  }
+
+  private async pickDevice(options: BleRequestOptions): Promise<BleDeviceRef> {
     await this.client.setDisplayStrings(options.pickerLabels);
     const namePrefixes = options.namePrefixes?.length
       ? options.namePrefixes

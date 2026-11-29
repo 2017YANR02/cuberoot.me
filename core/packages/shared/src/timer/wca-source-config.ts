@@ -89,6 +89,7 @@ export interface TimerWcaCompetition {
   country: string;
   startDate: string;
   endDate: string;
+  eventIds?: readonly string[];
   /** Additional canonical aliases (for example the Chinese competition name). */
   searchAliases?: readonly string[];
 }
