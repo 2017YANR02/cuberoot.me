@@ -338,6 +338,15 @@ body:is(:not([data-site-scenery]), [data-site-scenery=transparent]) .landing-pag
     overflow-wrap: anywhere;
 }
 
+/* The tools web-view ends at the native tab bar, above the phone's safe area. */
+:root[data-miniprogram-tab="tools"] .landing-page > .landing-search {
+    bottom: 8px;
+}
+:root[data-miniprogram-tab="tools"] .landing-page > .landing-search .landing-search-speech-status {
+    position: static;
+    margin: 0.5rem 1rem 0;
+}
+
 .landing-page > .landing-search > :where(.landing-search-controls) > .landing-search-results-surface,
 .landing-page > .landing-search .landing-search-plus-menu {
     /* anchored-panel: safe (bottom-fixed host; panels open upward within the viewport). */

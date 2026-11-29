@@ -42,6 +42,8 @@ export const THEME_BOOTSTRAP = `(() => {
       }
     }
     var de = document.documentElement;
+    var nativeTab = sessionStorage.getItem('cuberoot.native-tab');
+    if (nativeTab) de.setAttribute('data-miniprogram-tab', nativeTab);
     var schemes = ${PALETTE_SCHEMES};
     var pal = localStorage.getItem('palette');
     var eff;
