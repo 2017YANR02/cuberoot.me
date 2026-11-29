@@ -33,11 +33,8 @@
 
 .timing-surface--net { width: 100%; box-sizing: border-box; }
 
-/* Local player cells share a compact readout and independently scrollable
-   scramble area. Rotation and multi-player grids belong to the host. */
+/* Local player cells share the readout and flow layout for multiplayer. */
 .timing-surface--local {
-  --timer-cube-h: min(18vw, 14vh, 140px);
-  --timer-scramble-fs: clamp(12px, 2vw, 18px);
   width: 100%;
   box-sizing: border-box;
   padding: 8px;

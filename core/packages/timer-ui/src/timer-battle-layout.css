@@ -1,6 +1,6 @@
 .timer-battle-layout {
-  --timer-scramble-fs: clamp(11px, min(2vw, 2.6vh), 20px);
-  --timer-scramble-src-fs: 12px;
+  --timer-scramble-fs: clamp(17px, 4.2vw, 25px);
+  --timer-cube-h: min(16vw, 13vh, 96px);
   display: flex;
   flex: 1;
   min-width: 0;
@@ -10,36 +10,36 @@
 }
 .timer-battle-pair {
   display: flex;
-  flex: 1 1 0;
-  min-height: 0;
+  flex: 1 0 0;
+  min-height: min-content;
   min-width: 0;
   flex-direction: column;
 }
 .timer-battle-row {
+  --timer-scramble-fs: clamp(16px, 2.8vw, 23px);
   display: grid;
-  flex: 1;
+  flex: 1 0 auto;
   min-width: 0;
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .timer-battle-cell {
   display: flex;
-  flex: 1 1 0;
+  flex: 1 0 0;
   min-width: 0;
-  min-height: 0;
+  min-height: min-content;
   flex-direction: column;
 }
-.timer-battle-cell > * { flex: 1; min-width: 0; min-height: 0; }
+.timer-battle-cell > * { flex: 1 0 auto; min-width: 0; }
 
 .timer-battle-cell[data-flipped] { transform: rotate(180deg); }
 .timer-battle-pair[data-flipped] { flex-direction: column-reverse; }
 .timer-battle-pair[data-flipped] > .timer-battle-scramble { transform: rotate(180deg); }
 .timer-battle-scramble {
-  --timer-cube-h: min(18vw, 11vh, 110px);
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 6px;
-  padding: 4px 8px;
+  padding: 0 8px;
   flex: 0 0 auto;
 }
 .timer-battle-layout-controls {
@@ -74,76 +74,33 @@
 /* Raise the open picker above adjacent players, including rotated cells. */
 .timer-battle-cell:has(.pp-popup) { position: relative; z-index: 2; }
 
-/* Two players share the available stage, including on short phone screens. */
-.timer-battle-layout .timer-battle-cell,
-.timer-battle-layout[data-layout='side'] .timer-battle-pair {
-  flex: 1 1 0;
-  min-height: 0;
-}
-.timer-battle-layout .timer-battle-row { min-height: 0; }
-.timer-battle-layout .timer-battle-scramble {
-  --timer-cube-h: min(18vw, 12vh, 100px);
-  --timer-scramble-fs: clamp(11px, min(2vw, 2.6vh), 20px);
-  flex: 0 1 auto;
-  min-height: 0;
-  max-height: 55%;
-  padding: 6px;
-  overflow-y: auto;
-}
-
+/* Keep both scramble and source in flow, even when they wrap. Short viewports
+   scroll the battle as a whole, so no player has a clipped scramble panel. */
 .timer-battle-layout .timing-surface--local {
-  --timer-cube-h: min(18vw, 11vh, 100px);
-  --timer-readout-max-size: 10vh;
-  --timer-scramble-fs: clamp(11px, min(2vw, 2.6vh), 20px);
   display: flex;
+  flex: 1 0 auto;
   flex-direction: column;
   align-items: stretch;
 }
-.timer-battle-layout .timing-surface-scramble-top {
+.timer-battle-layout .timing-surface--local .timing-surface-scramble-top {
   position: static;
   inset: auto;
-  transform: none;
-  flex: 0 1 auto;
-  max-height: 55%;
-  min-height: 0;
+  flex: 0 0 auto;
+  max-height: none;
   width: 100%;
+  overflow: visible;
+  scrollbar-gutter: auto;
 }
 .timer-battle-layout .timing-surface-core {
-  flex: 1 1 auto;
-  min-height: 0;
+  flex: 1 0 auto;
   justify-content: center;
-  gap: 4px;
+  gap: 6px;
 }
 
 @supports (height: 100dvh) {
-  .timer-battle-layout { --timer-scramble-fs: clamp(11px, min(2vw, 2.6dvh), 20px); }
-  .timer-battle-scramble { --timer-cube-h: min(18vw, 11dvh, 110px); }
-  .timer-battle-layout .timer-battle-scramble {
-    --timer-cube-h: min(18vw, 12dvh, 100px);
-    --timer-scramble-fs: clamp(11px, min(2vw, 2.6dvh), 20px);
-  }
-  .timer-battle-layout .timing-surface--local {
-    --timer-readout-max-size: 10dvh;
-    --timer-scramble-fs: clamp(11px, min(2vw, 2.6dvh), 20px);
-  }
+  .timer-battle-layout { --timer-cube-h: min(16vw, 13dvh, 96px); }
 }
-@supports (height: 1cqh) and (height: 1dvh) and selector(:has(*)) {
-  .timer-battle-layout .timing-surface--local {
-    container-type: size;
-    --timer-cube-h: min(18vw, 22cqh, 100px);
-    --timer-readout-max-size: min(28cqh, 10dvh);
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr);
-  }
-  .timer-battle-layout .timing-surface--local:has(.timing-surface-scramble-top) {
-    grid-template-rows: minmax(0, 1fr) minmax(0, 2fr);
-  }
-  .timer-battle-layout .timing-surface--local:not(:has(.timing-surface-scramble-top)) {
-    --timer-readout-max-size: min(60cqh, 12dvh);
-  }
-  .timer-battle-layout .timing-surface-scramble-top { max-height: 100%; }
-}
+
 .timer-battle-layout .timing-surface-sub {
   position: static;
   inset: auto;
@@ -152,9 +109,6 @@
   gap: 4px;
 }
 
-/* Equal bounded halves keep every player reachable on short viewports. */
-.timer-battle-layout > .timer-battle-cell,
-.timer-battle-layout > .timer-battle-pair { min-height: 150px; }
 .timer-battle-layout > .timer-battle-toolbar {
   flex: 0 0 auto;
   /* The glass toolbar is its own stacking context. Keep its menus above the player cells. */
@@ -164,7 +118,7 @@
   border-top: 1px solid var(--shell-divider, var(--border-default));
 }
 .timer-battle-layout-controls:empty { display: none; }
-.battle-readout-label { display: inline-flex; align-items: baseline; gap: 8px; font-size: 12px; line-height: 1.4; }
+.battle-readout-label { display: inline-flex; align-items: baseline; gap: 8px; font-size: 13px; line-height: 1.4; }
 .battle-readout-score { color: var(--accent); font-variant-numeric: tabular-nums; }
 .timing-surface--local .penalty-plus2 { color: var(--timer-plus2); }
 .timing-surface--local .penalty-dnf { color: var(--timer-dnf); }
@@ -180,6 +134,11 @@
 }
 .timer-battle-toolbar .shell-topbar-left { grid-column: 2; grid-row: 1; justify-self: center; justify-content: center; flex-wrap: nowrap; }
 .timer-battle-toolbar .shell-topbar-right { grid-column: 3; grid-row: 1; }
+.timer-battle-toolbar .shell-topbar-left .compact-select--plain {
+  width: fit-content;
+  align-self: center;
+}
+.timer-battle-toolbar .shell-topbar-left .compact-select-trigger { padding-inline: 6px; }
 .timer-battle-toolbar .timer-room-actions { flex-wrap: nowrap; gap: 4px; margin-inline-start: 0; }
 .timer-battle-toolbar .timer-room-actions > * { flex-shrink: 0; }
 .timer-battle-toolbar .timer-room-actions > button { white-space: nowrap; min-width: 32px; min-height: 32px; padding: 0 6px; }
@@ -208,9 +167,11 @@
 .timer-local-battle-page .timer-battle-layout .scramble-text { margin-top: var(--battle-scramble-gap, 16px); }
 .timer-local-battle-page .timer-battle-layout .scramble-strip .scramble-src-row {
     margin-top: calc(var(--battle-source-gap, 16px) - 8px);
-    --timer-scramble-src-fs: calc(12px * var(--battle-source-scale, 1));
+    --timer-scramble-src-fs: calc(13px * var(--battle-source-scale, 1));
 }
-.timer-local-battle-page .timer-battle-layout .timer-display-wrap { margin-top: var(--battle-timer-gap, 20px); }
+.timer-local-battle-page .timer-battle-layout .timing-surface-core { margin-top: var(--battle-timer-gap, 20px); }
+.timer-battle-layout .scramble-strip { row-gap: 4px; line-height: 1.4; }
+.timer-battle-layout .scramble-strip .scramble-moves { word-spacing: .18em; text-wrap: balance; }
 .timer-local-battle-page .timer-battle-layout .timing-surface-cube-frame {
     --cube-h: calc(var(--timer-cube-h) * var(--battle-cube-scale, 1));
     margin-top: var(--battle-cube-gap, 8px);
