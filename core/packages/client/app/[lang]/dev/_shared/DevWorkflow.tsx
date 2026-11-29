@@ -19,7 +19,7 @@ export function DevWorkflow({ label, options }: { label: string; options: Workfl
     <div className="dev-workflow">
       <div className="dev-workflow-select" role="group" aria-label={label}>
         {options.map(({ id, icon: Icon, label: optionLabel }, index) => (
-          <button key={id} type="button" aria-pressed={index === selected} aria-controls={panelId}
+          <button key={id} type="button" className="dev-workflow-option" aria-pressed={index === selected} aria-controls={panelId}
             onClick={() => setSelected(index)}>
             <span><Icon size={19} aria-hidden="true" /></span>
             {optionLabel}

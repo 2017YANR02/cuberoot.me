@@ -10,7 +10,7 @@
   padding-inline-end: 24px;
 }
 
-.dev-workflow-select button {
+.dev-workflow-option {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -25,7 +25,7 @@
   cursor: pointer;
 }
 
-.dev-workflow-select button > span {
+.dev-workflow-option > span {
   display: grid;
   place-items: center;
   width: 36px;
@@ -35,13 +35,13 @@
   border-radius: 9px;
 }
 
-.dev-workflow-select button[aria-pressed=true] {
+.dev-workflow-option[aria-pressed=true] {
   background: var(--accent-soft);
   color: var(--accent);
 }
 
-.dev-workflow-select button:hover { background: var(--accent-soft); }
-.dev-workflow-select button:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.dev-workflow-option:hover { background: var(--accent-soft); }
+.dev-workflow-option:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 
 .dev-workflow-panel {
   min-width: 0;
@@ -146,9 +146,9 @@
     gap: 6px;
     padding: 0 0 14px;
   }
-  .dev-workflow-select button { padding: 7px; gap: 6px; font-size: 14px; }
-  .dev-workflow-select button > span { width: 27px; height: 27px; }
-  .dev-workflow-select button svg { width: 15px; }
+  .dev-workflow-option { padding: 7px; gap: 6px; font-size: 14px; }
+  .dev-workflow-option > span { width: 27px; height: 27px; }
+  .dev-workflow-option svg { width: 15px; }
   .dev-workflow-panel {
     padding: 16px 0 0;
     border-inline-start: 0;

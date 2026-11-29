@@ -7,7 +7,7 @@ const source = readFileSync(new URL('../app/[lang]/site/sites.css', import.meta.
 const css = source.replaceAll(':where(.sites-list:not(.is-grid) *)', '').replaceAll(':where(.sites-list.is-grid *)', '');
 
 function mediaBlock(source: string, query: string): string {
-  const start = source.indexOf(`@media ${query}`);
+  const start = source.lastIndexOf(`@media ${query}`);
   if (start < 0) return '';
   const open = source.indexOf('{', start);
   let depth = 1;
@@ -49,11 +49,12 @@ describe('/site list alignment', () => {
     );
   });
 
-  it('preserves action clearance in the stacked mobile row layout', () => {
+  it('places mobile action groups on their own grid row', () => {
     const mobileCss = mediaBlock(css, '(max-width: 720px)');
 
-    expect(mobileCss).toContain('.site-row.has-external-links .site-row-main { padding-right: 62px; }');
-    expect(mobileCss).toContain('.site-row.has-multiple-external-links .site-row-main { padding-right: 88px; }');
-    expect(mobileCss).toContain('.site-row.is-admin .site-row-main { padding-right: 130px; }');
+    expect(mobileCss).toMatch(/\.site-row-main\s*\{[^}]*grid-column: 1 \/ -1;/);
+    expect(mobileCss).toMatch(/\.site-row-external-links,\s*\.site-row-admin\s*\{[^}]*position: static;/);
+    expect(mobileCss).toMatch(/\.site-row-external-links\s*\{[^}]*grid-column: 2;/);
+    expect(mobileCss).toMatch(/\.site-row-admin\s*\{[^}]*grid-column: 3;/);
   });
 });

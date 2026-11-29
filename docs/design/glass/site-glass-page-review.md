@@ -71,7 +71,7 @@
 | [dev/dead-code/dead-code.css](../../../core/packages/client/app/[lang]/dev/dead-code/dead-code.css) | 静态通过，视觉待验收 |
 | [dev/fonts/fonts.css](../../../core/packages/client/app/[lang]/dev/fonts/fonts.css) | 静态通过，视觉待验收 |
 | [dev/guards/guards.css](../../../core/packages/client/app/[lang]/dev/guards/guards.css) | 静态通过，视觉待验收 |
-| [dev/infrastructure/infrastructure.css](../../../core/packages/client/app/[lang]/dev/infrastructure/infrastructure.css) | 静态通过，视觉待验收 |
+| 旧版基础设施样式（已退役） | 静态通过，视觉待验收 |
 | [dev/language/bash/bash_intro.css](../../../core/packages/client/app/[lang]/dev/language/bash/bash_intro.css) | 静态通过，视觉待验收 |
 | [dev/language/c/c_intro.css](../../../core/packages/client/app/[lang]/dev/language/c/c_intro.css) | 静态通过，视觉待验收 |
 | [dev/language/code_landing.css](../../../core/packages/client/app/[lang]/dev/language/code_landing.css) | 静态通过，视觉待验收 |

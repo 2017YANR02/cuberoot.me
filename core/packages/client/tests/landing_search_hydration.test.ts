@@ -53,6 +53,7 @@ vi.mock('@/lib/site-search', () => ({
     compMatches: [],
     reconMatches: searchState.recons,
     glossaryMatches: [],
+    postMatches: [],
     aboutMatches: [],
     stackMatches: [],
     algSetMatches: [],

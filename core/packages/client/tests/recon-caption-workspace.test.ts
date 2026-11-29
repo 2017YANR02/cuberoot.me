@@ -174,9 +174,12 @@ it('previews and exports the verified cues from one review surface, and drops st
     await selectUse('Reconstruction only');
     expect(onApply).toHaveBeenCalledOnce();
     expect(renderReconVideo).not.toHaveBeenCalled();
-    await act(async () => button('Export')!.click());
+    await act(async () => settings.querySelector<HTMLButtonElement>('[aria-label="Export"]')!.click());
+    const fullExport = [...dialog.querySelectorAll<HTMLButtonElement>('[role="option"]')]
+      .find(item => item.textContent === 'Full frame and duration with captions');
+    await act(async () => { fullExport!.click(); await vi.dynamicImportSettled(); });
     expect(renderReconVideo).toHaveBeenCalledWith(file, cues, expect.objectContaining({ ...style, size: 80, cubeScale: 1.25 }),
-      expect.any(Function), expect.any(AbortSignal), cubingCube, undefined);
+      expect.any(Function), expect.any(AbortSignal), cubingCube, undefined, { start: 0, end: 2 });
     const ring = frame.querySelector(':scope > [role="progressbar"]');
     const updateProgress = vi.mocked(renderReconVideo).mock.lastCall![3];
     act(() => updateProgress(54));
@@ -203,7 +206,10 @@ it('previews and exports the verified cues from one review surface, and drops st
     expect(onUse).toHaveBeenCalledTimes(2);
     expect(downloadBlob).toHaveBeenCalledOnce();
     await show(0, false);
-    expect(button('Export')?.disabled).toBe(true);
+    await act(async () => settings.querySelector<HTMLButtonElement>('[aria-label="Export"]')!.click());
+    const exportOptions = [...dialog.querySelectorAll<HTMLButtonElement>('[role="option"]')];
+    expect(exportOptions.find(item => item.textContent === 'Full frame and duration with captions')?.disabled).toBe(true);
+    expect(exportOptions.find(item => item.textContent === 'Download original file')?.disabled).toBe(false);
   } finally {
     act(() => root.unmount());
     dialog.remove();

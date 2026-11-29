@@ -1,3 +1,4 @@
+import { persistItem } from "@/lib/safe-storage";
 import { createVideoWorker } from "./worker-assets";
 import type { SourceFrame } from "./frame-stream";
 import type {CameraCaptureMetrics} from './camera-metrics';
@@ -25,10 +26,8 @@ const qualityKey = 'video-recon-recording-height';
 export const recordingRates = [24, 30, 60, 120] as const;
 
 export function rememberRecordingFormat(height: number, fps: number) {
-  try {
-    if (height === 1080 || height === 2160) localStorage.setItem(qualityKey, String(height));
-    localStorage.setItem(qualityKey + '-fps', String(fps));
-  } catch { /* Storage is optional. */ }
+  if (height === 1080 || height === 2160) persistItem(qualityKey, String(height));
+  persistItem(qualityKey + '-fps', String(fps));
 }
 
 function preferredRecordingHeight() {

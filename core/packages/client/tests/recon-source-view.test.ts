@@ -29,9 +29,9 @@ vi.mock('@/lib/recon-api', async original => ({
 }));
 vi.mock('@/components/recon/ReconPlayerCanvas', () => ({ default: ({ displayText }: { displayText: string }) => createElement('div', { 'data-player-solution': displayText }) }));
 vi.mock('@/components/ScrambleStatistics', () => ({ default: () => null }));
-vi.mock('@/components/ReconNotationBlock', () => ({ ReconNotationBlock: ({ displayText, setCrossNormalized }: {
-  displayText: string; setCrossNormalized: (update: (value: boolean) => boolean) => void;
-}) => createElement('div', null, createElement('button', { 'data-normalize': true, onClick: () => setCrossNormalized(value => !value) }, 'normalize'), displayText) }));
+vi.mock('@/components/ReconNotationBlock', () => ({ ReconNotationBlock: ({ displayText, onToggleCross }: {
+  displayText: string; onToggleCross: () => void;
+}) => createElement('div', null, createElement('button', { 'data-normalize': true, onClick: onToggleCross }, 'normalize'), displayText) }));
 vi.mock('html-to-image', () => ({ toBlob: vi.fn(async () => new Blob(['image'])), getFontEmbedCSS: vi.fn(async () => '') }));
 
 let host: HTMLDivElement;

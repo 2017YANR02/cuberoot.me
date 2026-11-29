@@ -23,9 +23,11 @@
 
 按[登录系统与流程图同步](../contributing/domains.md#登录系统与流程图同步)更新下方记录。源码变化影响真实用户操作或边界时，同时检查公开页的流程图、各平台入口和中英文说明。技术细节在其所属文档更新。实现、部署和验收的状态分别记录。
 
+抖音小程序在「我的」登录前检查协议勾选状态。尚未同意时会弹出确认，可分别打开用户协议和隐私政策。取消会返回账号页，确认后才继续登录。已有账号验证、第三方身份绑定和会话规则沿用原流程。
+
 <!-- auth-doc-review
 {
-  "fingerprint": "c7875f2adaf7a798b4181648995752bf41642c7fb44b03ba68f7f85eccd5ed5b",
-  "reason": "Moved the detailed bilingual flows and historical review into repository documentation. Checked the public sign-in and recovery steps, linking restrictions, merge direction, and deletion and subscription consequences against their existing account screens and documentation. This change limits documentation scope; it does not alter account behavior or its release status."
+  "fingerprint": "11fbb1c3865131ba8ce9f85e105e966133dc7652f02b4ff4c029b4486400381d",
+  "reason": "Reviewed the account and privacy entry points for the Douyin consent confirmation. Updated the public bilingual sign-in guidance and recorded the separate policy links. Competition follow requests extend the shared HTTP method type without changing session or identity binding rules."
 }
 -->
