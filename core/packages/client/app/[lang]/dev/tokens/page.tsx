@@ -19,8 +19,7 @@ const RECIPES: { code: string; zh: string; en: string }[] = [
 ];
 
 const STRATEGY: { mode: string; zh: string; en: string; pages: string }[] = [
-  { mode: '双主题', zh: '走 :root token,跟随用户 light / dark 自动翻', en: 'Follows :root tokens, flips with the user’s light / dark choice', pages: '/alg · /timer · /recon · /mosaic' },
-  { mode: 'dark-locked', zh: 'WCA 统计家族,永远暗色,不参与主题切换', en: 'WCA-stats family — always dark, opts out of the toggle', pages: '/wca/* · /records · /nemesizer' },
+  { mode: 'site-theme', zh: '继承全站主题、系统明暗与配色', en: 'Inherits site appearance, system light/dark mode, and palettes', pages: '/dev · /wca · /timer · /recon' },
   { mode: 'light-locked', zh: '锁 light,page-scope color-scheme: light', en: 'Locked light via page-scoped color-scheme', pages: '/calc' },
 ];
 
@@ -67,10 +66,7 @@ export default function CodeTokensPage() {
     <div className="tk">
       <DevTopbar standalone />
       <header className="tk-head">
-        <h1 className="tk-title">
-          <span className="tk-prefix">/</span>tokens
-          <span className="tk-cursor">_</span>
-        </h1>
+        <h1 className="dev-page-title">{tr({ zh: '颜色令牌', en: 'Color tokens' })}</h1>
         <p className="tk-sub">
           {tr({
             zh: '全站配色的单一来源。背景 / 文字 / 品牌 / 状态 / 边框五组令牌,每个都把亮、暗两套真值并排给你看;需要中间色一律 color-mix 从令牌推,绝不硬码灰阶。写 CSS 取色照这页来。',

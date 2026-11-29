@@ -46,8 +46,7 @@ export default function WcaExportPage() {
       </DevTopbar>
 
       <header className="wcif-hero">
-        <div className="wcif-hero-route">/dev/wca-export</div>
-        <h1 className="wcif-hero-title">WST Export</h1>
+        <h1 className="dev-page-title">WST Export</h1>
         <p className="wcif-hero-sub">WCA Developer Database Export</p>
         <p className="wcif-hero-tagline">
           {tr({

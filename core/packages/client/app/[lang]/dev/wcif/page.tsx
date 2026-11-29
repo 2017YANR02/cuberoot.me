@@ -45,8 +45,7 @@ export default function WcifPage() {
       <DevTopbar />
 
       <header className="wcif-hero">
-        <div className="wcif-hero-route">/dev/wcif</div>
-        <h1 className="wcif-hero-title">WCIF</h1>
+        <h1 className="dev-page-title">WCIF</h1>
         <p className="wcif-hero-sub">WCA Competition Interchange Format</p>
         <p className="wcif-hero-tagline">
           {tr({

@@ -72,8 +72,7 @@ export default function WcaRestApiPage() {
       </DevTopbar>
 
       <header className="wcif-hero">
-        <div className="wcif-hero-route">/dev/wca-rest-api</div>
-        <h1 className="wcif-hero-title">WCA REST API</h1>
+        <h1 className="dev-page-title">WCA REST API</h1>
         <p className="wcif-hero-sub">{tr({ zh: '非官方 WCA 公共 API · Robin Ingelbrecht', en: 'Unofficial WCA Public API · by Robin Ingelbrecht' })}</p>
         <p className="wcif-hero-tagline">
           {tr({

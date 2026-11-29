@@ -1,9 +1,8 @@
 /* /dev/wca-rest-api — co-located visuals only.
    Prose / tables / code blocks reuse ../wcif/wcif.css; this file adds the 图:
-   the build-flow diagram + the endpoint-card grid. Teal identity via --api,
-   scoped to .api-accent so the global --accent token is untouched. */
+   the build-flow diagram + the endpoint-card grid. The diagrams use the site information color. */
 
-.api-accent { --api: #42A893; }
+.api-accent { --api: color-mix(in srgb, var(--signal-info) 74%, var(--foreground)); }
 
 /* ── GET pill + base-url chip ── */
 .api-get {

@@ -3,7 +3,7 @@
  * side by side regardless of the current theme. */
 
 .tk {
-  --tk-mono: 'Fira Code', 'SF Mono', Consolas, monospace;
+  --tk-mono: var(--font-mono);
   position: relative;
   min-height: 100vh;
   background: var(--background);
@@ -13,32 +13,18 @@
 }
 
 /* ── header ─────────────────────────────── */
-.tk-head { width: min(1080px, calc(100% - 2 * var(--dev-gutter))); margin: 0 auto 40px; }
-
-
-.tk-title {
-  font-family: var(--tk-mono);
-  font-size: clamp(48px, 9vw, 104px);
-  font-weight: 700;
-  letter-spacing: -.04em;
-  line-height: .95;
-  margin: 0 0 20px;
-  color: var(--foreground);
-}
-.tk-prefix, .tk-cursor { color: var(--accent); }
-.tk-cursor { animation: tk-blink 1.1s steps(2, end) infinite; }
-@keyframes tk-blink { 50% { opacity: 0; } }
+.tk-head { width: min(var(--dev-content-max), calc(100% - 2 * var(--dev-gutter))); margin: 0 auto 40px; }
 
 .tk-sub {
   font-size: clamp(15px, 1.6vw, 18px);
   color: var(--muted-foreground);
   max-width: 740px;
   line-height: 1.7;
-  margin: 0;
+  margin: 12px 0 0;
 }
 
 /* ── category ───────────────────────────── */
-.tk-cat { width: min(1080px, calc(100% - 2 * var(--dev-gutter))); margin: 0 auto 52px; }
+.tk-cat { width: min(var(--dev-content-max), calc(100% - 2 * var(--dev-gutter))); margin: 0 auto 52px; }
 .tk-cat-head {
   display: flex;
   align-items: baseline;
@@ -157,7 +143,7 @@
 
 /* ── pairing note ───────────────────────── */
 .tk-pair {
-  width: min(1080px, calc(100% - 2 * var(--dev-gutter)));
+  width: min(var(--dev-content-max), calc(100% - 2 * var(--dev-gutter)));
   margin: -28px auto 0;
   font-size: 12.5px;
   line-height: 1.7;
@@ -229,7 +215,7 @@
 
 /* ── footer ─────────────────────────────── */
 .tk-foot {
-  width: min(1080px, calc(100% - 2 * var(--dev-gutter)));
+  width: min(var(--dev-content-max), calc(100% - 2 * var(--dev-gutter)));
   margin: 60px auto 0;
   text-align: center;
   font-family: var(--tk-mono);

@@ -7,9 +7,6 @@
 
 .wcif-narrow > :not(.dev-topbar) { max-width: 56rem; margin-inline: auto; }
 .wcif-page > .dev-topbar {
-    display: flex;
-    gap: 1rem;
-    align-items: center;
     margin-bottom: 2rem;
     font-size: 0.85rem;
 }
@@ -22,24 +19,10 @@
 
 /* ── hero ── */
 .wcif-hero { margin-bottom: 2.5rem; }
-.wcif-hero-route {
-    font-family: 'Roboto Mono', ui-monospace, monospace;
-    font-size: 0.8rem;
-    color: var(--muted-foreground);
-    margin-bottom: 0.5rem;
-}
-.wcif-hero-title {
-    font-family: 'Roboto Mono', ui-monospace, monospace;
-    font-size: clamp(2.4rem, 8vw, 3.6rem);
-    font-weight: 700;
-    letter-spacing: 0.04em;
-    margin: 0;
-    line-height: 1;
-}
 .wcif-hero-sub {
     font-size: 1rem;
     color: var(--muted-foreground);
-    margin: 0.4rem 0 0;
+    margin: 0.75rem 0 0;
 }
 .wcif-hero-tagline {
     font-size: 0.95rem;
@@ -49,6 +32,7 @@
 }
 .wcif-hero-meta {
     display: flex;
+    flex-wrap: wrap;
     gap: 0.5rem;
     align-items: center;
     margin-top: 1rem;
