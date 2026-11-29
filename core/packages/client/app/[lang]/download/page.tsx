@@ -68,7 +68,7 @@ export default function DownloadPage() {
         </div>
         <div className="download-alternative">
           {id === 'macos' && deviceOS === 'macos' && <a className="download-text-link" href={MAC_APP_STORE_WEB_URL}>
-            {tr({ zh: '查看网页版', en: 'View on the web' })}
+            {tr({ zh: 'App Store（Web）', en: 'App Store (Web)' })}
           </a>}
           <span className="download-version">{tr({ zh: '版本', en: 'Version' })} {version}</span>
         </div>
