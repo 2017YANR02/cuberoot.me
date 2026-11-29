@@ -1,9 +1,8 @@
-//! Desktop BLE notification forwarding. Keep BLEC discovery/GATT ownership,
-//! but avoid its capacity-one try_send queue, which panics on notification bursts.
+//! Deliver each device’s BLE notifications in order over Tauri IPC.
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::ipc::Channel;
 
-fn forwarder(
+pub(crate) fn forwarder(
     on_data: Channel<Vec<u8>>,
     on_error: Channel<()>,
 ) -> impl Fn(Vec<u8>) + Send + Sync + 'static {
@@ -17,32 +16,11 @@ fn forwarder(
         if let Err(error) = on_data.send(data) {
             if !failed.swap(true, Ordering::Relaxed) {
                 eprintln!("BLE notification IPC failed: {error}");
-                // The owning frontend session disconnects outside BLEC's
-                // listener lock. A closed webview must not panic this task.
+                // The owning frontend session disconnects outside the notification callback. A closed webview must not panic this task.
                 let _ = on_error.send(());
             }
         }
     }
-}
-
-#[tauri::command]
-pub async fn ble_subscribe(
-    characteristic: String,
-    service: String,
-    on_data: Channel<Vec<u8>>,
-    on_error: Channel<()>,
-) -> Result<(), String> {
-    let characteristic = characteristic
-        .parse()
-        .map_err(|error| format!("Invalid characteristic UUID: {error}"))?;
-    let service = service
-        .parse()
-        .map_err(|error| format!("Invalid service UUID: {error}"))?;
-    tauri_plugin_blec::get_handler()
-        .map_err(|error| error.to_string())?
-        .subscribe(characteristic, Some(service), forwarder(on_data, on_error))
-        .await
-        .map_err(|error| error.to_string())
 }
 
 #[cfg(test)]

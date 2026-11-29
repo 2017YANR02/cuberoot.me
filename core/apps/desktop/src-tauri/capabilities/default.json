@@ -14,7 +14,6 @@
         { "url": "http://*" },
         { "url": "mailto:*" }
       ]
-    },
-    "blec:default"
+    }
   ]
 }

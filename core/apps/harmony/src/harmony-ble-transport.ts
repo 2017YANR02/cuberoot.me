@@ -19,14 +19,24 @@ interface NativeBleDevice {
   name: string;
 }
 
-interface NativeBleValueEvent {
-  characteristic: string;
+interface NativeBleConnectionEvent {
   deviceId: string;
+  connectionId: string;
+}
+
+interface NativeBleValueEvent extends NativeBleConnectionEvent {
+  characteristic: string;
   service: string;
   value: number[];
 }
 
-const disconnectListeners = new Map<string, () => void>();
+interface ConnectionLease {
+  transport: HarmonyBleTransport;
+  connectionId: string;
+  onDisconnect?: () => void;
+}
+
+const connectionOwners = new Map<string, ConnectionLease>();
 const valueListeners = new Map<string, Set<(value: DataView) => void>>();
 
 function characteristicKey(deviceId: string, service: string, characteristic: string): string {
@@ -39,7 +49,6 @@ function dataView(value: number[]): DataView {
 }
 
 function clearDeviceListeners(deviceId: string): void {
-  disconnectListeners.delete(deviceId);
   const prefix = `${deviceId}/`;
   for (const key of valueListeners.keys()) {
     if (key.startsWith(prefix)) valueListeners.delete(key);
@@ -47,16 +56,21 @@ function clearDeviceListeners(deviceId: string): void {
 }
 
 window.addEventListener('cuberoot:ble-disconnect', (event) => {
-  const deviceId = (event as CustomEvent<unknown>).detail;
-  if (typeof deviceId !== 'string') return;
-  const listener = disconnectListeners.get(deviceId);
+  const detail = (event as CustomEvent<Partial<NativeBleConnectionEvent>>).detail;
+  if (typeof detail?.deviceId !== 'string' || typeof detail.connectionId !== 'string') return;
+  const { deviceId, connectionId } = detail;
+  const owner = connectionOwners.get(deviceId);
+  if (owner?.connectionId !== connectionId || !owner.onDisconnect) return;
+  connectionOwners.delete(deviceId);
   clearDeviceListeners(deviceId);
-  listener?.();
+  owner.onDisconnect();
 });
 
 window.addEventListener('cuberoot:ble-value', (event) => {
   const detail = (event as CustomEvent<Partial<NativeBleValueEvent>>).detail;
-  if (typeof detail.deviceId !== 'string'
+  if (typeof detail?.deviceId !== 'string'
+    || typeof detail.connectionId !== 'string'
+    || connectionOwners.get(detail.deviceId)?.connectionId !== detail.connectionId
     || typeof detail.service !== 'string'
     || typeof detail.characteristic !== 'string'
     || !Array.isArray(detail.value)) return;
@@ -75,13 +89,6 @@ function deviceRef(selected: NativeBleDevice): BleDeviceRef {
     manufacturerData: manufacturerData.size ? manufacturerData : undefined,
   };
 }
-
-interface ConnectionLease {
-  transport: HarmonyBleTransport;
-  deviceId: string;
-}
-
-let connectionOwner: ConnectionLease | undefined;
 
 export class HarmonyBleTransport implements BleTransport {
   initialize(): Promise<void> {
@@ -123,38 +130,31 @@ export class HarmonyBleTransport implements BleTransport {
   }
 
   async connect(deviceId: string, onDisconnect: () => void): Promise<void> {
-    if (connectionOwner) throw new Error('Bluetooth connection already active');
-    const lease = { transport: this, deviceId };
-    connectionOwner = lease;
-    disconnectListeners.set(deviceId, () => {
-      if (connectionOwner !== lease) return;
-      connectionOwner = undefined;
-      onDisconnect();
-    });
+    if (connectionOwners.has(deviceId)) throw new Error('Bluetooth connection already active for this device');
+    const lease = { transport: this, connectionId: crypto.randomUUID(), onDisconnect };
+    connectionOwners.set(deviceId, lease);
     try {
-      await bridgeCall<void>(nativeBridge().bleConnect(deviceId));
+      await bridgeCall<void>(nativeBridge().bleConnect(deviceId, lease.connectionId));
     } catch (error) {
-      if (connectionOwner === lease) {
-        connectionOwner = undefined;
-        disconnectListeners.delete(deviceId);
-      }
+      if (connectionOwners.get(deviceId) === lease) connectionOwners.delete(deviceId);
       throw error;
     }
   }
 
   async disconnect(deviceId: string): Promise<void> {
-    const lease = connectionOwner;
-    if (lease?.transport !== this || lease.deviceId !== deviceId) return;
+    const lease = connectionOwners.get(deviceId);
+    if (lease?.transport !== this) return;
+    lease.onDisconnect = undefined;
     clearDeviceListeners(deviceId);
     try {
-      await bridgeCall<void>(nativeBridge().bleDisconnect(deviceId));
+      await bridgeCall<void>(nativeBridge().bleDisconnect(deviceId, lease.connectionId));
     } finally {
-      if (connectionOwner === lease) connectionOwner = undefined;
+      if (connectionOwners.get(deviceId) === lease) connectionOwners.delete(deviceId);
     }
   }
 
   private requireConnection(deviceId: string): void {
-    if (connectionOwner?.transport !== this || connectionOwner.deviceId !== deviceId) {
+    if (connectionOwners.get(deviceId)?.transport !== this) {
       throw new Error('No active Bluetooth connection');
     }
   }
@@ -196,7 +196,7 @@ export class HarmonyBleTransport implements BleTransport {
     onValue: (value: DataView) => void,
   ): Promise<() => Promise<void>> {
     this.requireConnection(deviceId);
-    const lease = connectionOwner;
+    const lease = connectionOwners.get(deviceId);
     const key = characteristicKey(deviceId, service, characteristic);
     const listeners = valueListeners.get(key) ?? new Set<(value: DataView) => void>();
     listeners.add(onValue);
@@ -213,7 +213,7 @@ export class HarmonyBleTransport implements BleTransport {
       if (!active) return;
       active = false;
       listeners.delete(onValue);
-      if (listeners.size || valueListeners.get(key) !== listeners || connectionOwner !== lease) return;
+      if (listeners.size || valueListeners.get(key) !== listeners || connectionOwners.get(deviceId) !== lease) return;
       valueListeners.delete(key);
       await bridgeCall<void>(nativeBridge().bleUnsubscribe(deviceId, service, characteristic));
     };

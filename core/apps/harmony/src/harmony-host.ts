@@ -63,6 +63,7 @@ function useHarmonyTimerEffects(phase: TimerPhase): void {
 
 export const harmonyHost: InstalledAppHost = {
   createBleTransport: () => new HarmonyBleTransport(),
+  multipleSmartCubes: true,
   createStackmatSource: createStackmatMicSource,
   async addBackButtonListener(listener) {
     const remove = addBackEventListener(listener);

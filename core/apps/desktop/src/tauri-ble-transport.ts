@@ -1,25 +1,22 @@
 import { Channel, invoke } from '@tauri-apps/api/core';
-import {
-  checkPermissions,
-  connect as bleConnect,
-  disconnect as bleDisconnect,
-  getAdapterState,
-  getMtu,
-  listServices,
-  read,
-  send,
-  startScan,
-  stopScan,
-  unsubscribe,
-  type BleDevice,
-  type BleService,
-} from '@mnlphlp/plugin-blec';
 import type {
   BleDeviceRef,
   BleRequestOptions,
   BleServiceRef,
   BleTransport,
 } from '@cuberoot/app-ui';
+
+interface BleDevice {
+  address: string;
+  name: string;
+  rssi: number | null;
+  manufacturerData: Record<string, number[]>;
+}
+
+interface BleService {
+  uuid: string;
+  characteristics: { uuid: string; properties: number }[];
+}
 
 const SCAN_TIMEOUT_MS = 8_000;
 const CHAR_READ = 0x02;
@@ -36,14 +33,10 @@ function toDeviceRef(device: BleDevice): BleDeviceRef {
   return {
     id: device.address,
     name: device.name,
-    rssi: device.rssi,
+    rssi: device.rssi ?? undefined,
     manufacturerData: new Map(Object.entries(device.manufacturerData)
       .map(([companyId, value]) => [Number(companyId), Uint8Array.from(value)])),
   };
-}
-
-function characteristicKey(service: string, characteristic: string): string {
-  return `${service.toLowerCase()}/${characteristic.toLowerCase()}`;
 }
 
 function mapServices(services: BleService[]): BleServiceRef[] {
@@ -69,9 +62,9 @@ export function namedDevices(devices: BleDevice[], prefixes: readonly string[]):
     const name = device.name.trim();
     if (!name || !normalized.some((prefix) => name.toLocaleLowerCase().startsWith(prefix))) continue;
     const previous = byAddress.get(device.address);
-    if (!previous || device.rssi > previous.rssi) byAddress.set(device.address, { ...device, name });
+    if (!previous || (device.rssi ?? -Infinity) > (previous.rssi ?? -Infinity)) byAddress.set(device.address, { ...device, name });
   }
-  return [...byAddress.values()].sort((left, right) => right.rssi - left.rssi);
+  return [...byAddress.values()].sort((left, right) => (right.rssi ?? -Infinity) - (left.rssi ?? -Infinity));
 }
 
 export function nearestNamedDevice(devices: BleDevice[], namePrefix: string): BleDevice | undefined {
@@ -79,14 +72,12 @@ export function nearestNamedDevice(devices: BleDevice[], namePrefix: string): Bl
 }
 
 export class TauriBleTransport implements BleTransport {
-  private onDisconnect: (() => void) | null = null;
-  private disconnectTail: Promise<void> = Promise.resolve();
-  private readonly serviceCache = new Map<string, BleServiceRef[]>();
-  private readonly writeModes = new Map<string, Map<string, 'withResponse' | 'withoutResponse'>>();
+  private readonly connections = new Map<string, () => void>();
+  private readonly disconnectTails = new Map<string, Promise<void>>();
 
   async getDeviceMac(deviceId: string): Promise<string | null> {
     // Windows already supplies the real address. Only Apple UUID identities
-    // need the optional native lookup; never replace the BLEC connection ID.
+    // need the optional native lookup; never replace the system connection ID.
     if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(deviceId)) return null;
     let timeout: ReturnType<typeof setTimeout> | undefined;
     try {
@@ -99,25 +90,35 @@ export class TauriBleTransport implements BleTransport {
     }
   }
 
-  async initialize(): Promise<void> {
-    if (!await checkPermissions(true)) throw new Error('Bluetooth permission denied');
-    if (await getAdapterState() !== 'On') throw new Error('Bluetooth unavailable');
+  initialize(): Promise<void> {
+    return invoke('ble_initialize');
   }
 
   async scanDevices(
     options: BleRequestOptions,
     onDevices: (devices: readonly BleDeviceRef[]) => void,
   ): Promise<() => Promise<void>> {
-    await stopScan().catch(() => undefined);
+    const scanId = crypto.randomUUID();
+    const prefixes = namePrefixes(options);
+    const seen = new Map<string, BleDevice>();
+    const onDevicesChannel = new Channel<BleDevice[]>();
     let active = true;
-    await startScan((devices) => {
+    onDevicesChannel.onmessage = (devices) => {
       if (!active) return;
-      onDevices(namedDevices(devices, namePrefixes(options)).map(toDeviceRef));
-    }, SCAN_TIMEOUT_MS);
+      for (const device of devices) {
+        const previous = seen.get(device.address);
+        seen.set(device.address, {
+          ...device,
+          manufacturerData: { ...previous?.manufacturerData, ...device.manufacturerData },
+        });
+      }
+      onDevices(namedDevices([...seen.values()], prefixes).map(toDeviceRef));
+    };
+    await invoke('ble_start_scan', { scanId, prefixes, onDevices: onDevicesChannel });
     return async () => {
       if (!active) return;
       active = false;
-      await stopScan();
+      await invoke('ble_stop_scan', { scanId });
     };
   }
 
@@ -139,56 +140,45 @@ export class TauriBleTransport implements BleTransport {
   }
 
   async connect(deviceId: string, onDisconnect: () => void): Promise<void> {
-    await this.disconnectTail;
-    this.onDisconnect = onDisconnect;
-    await bleConnect(deviceId, () => {
-      if (this.onDisconnect !== onDisconnect) return;
-      this.onDisconnect = null;
+    await this.disconnectTails.get(deviceId);
+    if (this.connections.has(deviceId)) throw new Error('Bluetooth connection already active for this device');
+    const channel = new Channel<void>();
+    const lost = () => {
+      if (this.connections.get(deviceId) !== lost) return;
+      void this.disconnect(deviceId).catch(() => undefined);
       onDisconnect();
-    });
-    const services = await this.loadServices(deviceId);
-    const modes = new Map<string, 'withResponse' | 'withoutResponse'>();
-    for (const service of services) {
-      for (const characteristic of service.characteristics) {
-        const mode = characteristic.properties.writeWithoutResponse && !characteristic.properties.write
-          ? 'withoutResponse'
-          : 'withResponse';
-        modes.set(characteristicKey(service.uuid, characteristic.uuid), mode);
-      }
+    };
+    channel.onmessage = lost;
+    this.connections.set(deviceId, lost);
+    try {
+      await invoke('ble_connect', { deviceId, onDisconnect: channel });
+    } catch (error) {
+      if (this.connections.get(deviceId) === lost) this.connections.delete(deviceId);
+      throw error;
     }
-    this.writeModes.set(deviceId, modes);
   }
 
-  async disconnect(deviceId: string): Promise<void> {
-    this.onDisconnect = null;
-    const cleanup = bleDisconnect();
-    this.disconnectTail = cleanup.catch(() => undefined);
-    try {
-      await cleanup;
-    } finally {
-      this.serviceCache.delete(deviceId);
-      this.writeModes.delete(deviceId);
-    }
+  disconnect(deviceId: string): Promise<void> {
+    const pending = this.disconnectTails.get(deviceId);
+    if (!this.connections.delete(deviceId)) return pending ?? Promise.resolve();
+    const cleanup = invoke<void>('ble_disconnect', { deviceId }).finally(() => {
+      if (this.disconnectTails.get(deviceId) === barrier) this.disconnectTails.delete(deviceId);
+    });
+    const barrier = cleanup.catch(() => undefined);
+    this.disconnectTails.set(deviceId, barrier);
+    return cleanup;
   }
 
   async getServices(deviceId: string): Promise<BleServiceRef[]> {
-    return this.serviceCache.get(deviceId) ?? this.loadServices(deviceId);
+    return mapServices(await invoke<BleService[]>('ble_services', { deviceId }));
   }
 
-  private async loadServices(deviceId: string): Promise<BleServiceRef[]> {
-    const result = await listServices(deviceId);
-    if (typeof result === 'string') throw new Error(result);
-    const services = mapServices(result);
-    this.serviceCache.set(deviceId, services);
-    return services;
+  getMtu(deviceId: string): Promise<number> {
+    return invoke('ble_mtu', { deviceId });
   }
 
-  getMtu(): Promise<number> {
-    return getMtu();
-  }
-
-  async read(_deviceId: string, service: string, characteristic: string): Promise<DataView> {
-    const bytes = Uint8Array.from(await read(characteristic, service));
+  async read(deviceId: string, service: string, characteristic: string): Promise<DataView> {
+    const bytes = Uint8Array.from(await invoke<number[]>('ble_read', { deviceId, service, characteristic }));
     return new DataView(bytes.buffer);
   }
 
@@ -199,24 +189,22 @@ export class TauriBleTransport implements BleTransport {
     onValue: (value: DataView) => void,
   ): Promise<() => Promise<void>> {
     let active = true;
-    const onDisconnect = this.onDisconnect;
+    const owner = this.connections.get(deviceId);
+    if (!owner) throw new Error('Bluetooth device not connected');
     const onData = new Channel<number[]>();
     onData.onmessage = (value) => {
-      if (!active) return;
+      if (!active || this.connections.get(deviceId) !== owner) return;
       const bytes = Uint8Array.from(value);
       onValue(new DataView(bytes.buffer));
     };
     const onError = new Channel<void>();
     onError.onmessage = () => {
-      if (!active || !onDisconnect || this.onDisconnect !== onDisconnect) return;
+      if (!active) return;
       active = false;
-      // Establish the cleanup barrier before publishing connection loss, so a
-      // reconnect cannot race this device-wide native disconnect.
-      void this.disconnect(deviceId).catch(() => undefined);
-      onDisconnect();
+      owner();
     };
     try {
-      await invoke('ble_subscribe', { characteristic, service, onData, onError });
+      await invoke('ble_subscribe', { deviceId, characteristic, service, onData, onError });
     } catch (error) {
       active = false;
       throw error;
@@ -224,7 +212,7 @@ export class TauriBleTransport implements BleTransport {
     return async () => {
       if (!active) return;
       active = false;
-      await unsubscribe(characteristic, service);
+      if (this.connections.get(deviceId) === owner) await invoke('ble_unsubscribe', { deviceId, characteristic, service });
     };
   }
 
@@ -234,8 +222,6 @@ export class TauriBleTransport implements BleTransport {
     characteristic: string,
     value: Uint8Array,
   ): Promise<void> {
-    const mode = this.writeModes.get(deviceId)?.get(characteristicKey(service, characteristic))
-      ?? 'withResponse';
-    return send(characteristic, Array.from(value), mode, service);
+    return invoke('ble_write', { deviceId, characteristic, service, value: Array.from(value) });
   }
 }

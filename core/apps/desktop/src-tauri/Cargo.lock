@@ -429,8 +429,6 @@ dependencies = [
  "objc2-core-bluetooth",
  "objc2-foundation 0.2.2",
  "once_cell",
- "serde",
- "serde_bytes",
  "static_assertions",
  "thiserror 2.0.20",
  "tokio",
@@ -844,16 +842,20 @@ name = "cuberoot-desktop"
 version = "0.1.0"
 dependencies = [
  "arboard",
+ "btleplug",
  "cc",
+ "futures-util",
  "keyring",
+ "serde",
  "serde_json",
  "tauri",
  "tauri-build",
- "tauri-plugin-blec",
  "tauri-plugin-deep-link",
  "tauri-plugin-dialog",
  "tauri-plugin-opener",
  "tauri-plugin-single-instance",
+ "tokio",
+ "uuid",
  "windows-sys 0.61.2",
 ]
 
@@ -3582,16 +3584,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "serde_bytes"
-version = "0.11.19"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a5d440709e79d88e51ac01c4b72fc6cb7314017bb7da9eeff678aa94c10e3ea8"
-dependencies = [
- "serde",
- "serde_core",
-]
-
-[[package]]
 name = "serde_core"
 version = "1.0.229"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4150,30 +4142,6 @@ dependencies = [
  "serde_json",
  "tauri-utils",
  "walkdir",
-]
-
-[[package]]
-name = "tauri-plugin-blec"
-version = "0.12.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0e57316df0c0486b44ba7a8a916130496cc7eaf996e1b374d5f345fd135ef548"
-dependencies = [
- "async-trait",
- "base64 0.22.1",
- "btleplug",
- "enumflags2",
- "futures",
- "once_cell",
- "serde",
- "serde_json",
- "tauri",
- "tauri-build",
- "tauri-plugin",
- "thiserror 2.0.20",
- "tokio",
- "tokio-stream",
- "tracing",
- "uuid",
 ]
 
 [[package]]

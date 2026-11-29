@@ -4,6 +4,7 @@ use keyring::{Entry, Error as KeyringError};
 use tauri::{Emitter, Manager};
 
 mod ble_notifications;
+mod ble_transport;
 mod ble_address;
 mod file_export;
 mod native_print;
@@ -131,7 +132,6 @@ pub fn run() {
             }
         }))
         .plugin(tauri_plugin_deep_link::init())
-        .plugin(tauri_plugin_blec::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .setup(|_app| {
@@ -170,7 +170,7 @@ pub fn run() {
                 let _ = screen_awake::apply(false);
             }
         })
-        .invoke_handler(tauri::generate_handler![copy_text, navigation_menu::configure_navigation_menu, primary_navigation::render_primary_navigation, desktop_distribution, prepare_auth_callback, open_web_link, screen_awake::set_keep_awake, native_print::print_document, file_export::export_file, secure_get, secure_set, secure_remove, ble_notifications::ble_subscribe, ble_address::ble_device_mac, apple_membership::apple_membership, apple_membership::apple_membership_mode])
+        .invoke_handler(tauri::generate_handler![copy_text, navigation_menu::configure_navigation_menu, primary_navigation::render_primary_navigation, desktop_distribution, prepare_auth_callback, open_web_link, screen_awake::set_keep_awake, native_print::print_document, file_export::export_file, secure_get, secure_set, secure_remove, ble_transport::ble_initialize, ble_transport::ble_start_scan, ble_transport::ble_stop_scan, ble_transport::ble_connect, ble_transport::ble_disconnect, ble_transport::ble_services, ble_transport::ble_mtu, ble_transport::ble_read, ble_transport::ble_write, ble_transport::ble_subscribe, ble_transport::ble_unsubscribe, ble_address::ble_device_mac, apple_membership::apple_membership, apple_membership::apple_membership_mode])
         .run(context)
         .expect("error while running CubeRoot");
 }

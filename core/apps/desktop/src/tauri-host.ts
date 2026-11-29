@@ -119,6 +119,7 @@ export const desktopHost: InstalledAppHost = {
     return { remove: async () => unlisten() };
   },
   createBleTransport: () => new TauriBleTransport(),
+  multipleSmartCubes: true,
   createStackmatSource: createStackmatMicSource,
   async addNetworkListener(listener) {
     const update = () => listener(navigator.onLine);

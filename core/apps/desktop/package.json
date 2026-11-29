@@ -27,7 +27,6 @@
     "@cuberoot/app-ui": "workspace:*",
     "@cuberoot/shared": "workspace:*",
     "@cuberoot/timer-ui": "workspace:*",
-    "@mnlphlp/plugin-blec": "0.12.0",
     "@tauri-apps/api": "2.11.1",
     "@tauri-apps/plugin-deep-link": "2.4.10",
     "@tauri-apps/plugin-opener": "2.5.5",

@@ -227,9 +227,6 @@ importers:
       '@cuberoot/timer-ui':
         specifier: workspace:*
         version: link:../../packages/timer-ui
-      '@mnlphlp/plugin-blec':
-        specifier: 0.12.0
-        version: 0.12.0
       '@tauri-apps/api':
         specifier: 2.11.1
         version: 2.11.1
@@ -2339,9 +2336,6 @@ packages:
 
   '@marijn/find-cluster-break@1.0.2':
     resolution: {integrity: sha512-l0h88YhZFyKdXIFNfSWpyjStDjGHwZ/U7iobcK1cQQD8sejsONdQtTVU+1wVN1PBw40PiiHB1vA5S7VTfQiP9g==}
-
-  '@mnlphlp/plugin-blec@0.12.0':
-    resolution: {integrity: sha512-+PvGNfGh7ctRhVnsIXgLl0EnLg9ZkRC9BBQ3j0cHKsdDQEYzoVQBgct+2XUrsMlrREioOvIRvKFbBiPhVgVLzQ==}
 
   '@modelcontextprotocol/sdk@1.32.0':
     resolution: {integrity: sha512-8BviX/hK4Gd2eL1KdTwm0gfl4d3wdoErW0Jd00h6nomUAtk6IJk5vwQJc6kfWtJTzN5OEV/lgIiJKI8fiDGAlA==}
@@ -7958,10 +7952,6 @@ snapshots:
       pbf: 5.1.2
 
   '@marijn/find-cluster-break@1.0.2': {}
-
-  '@mnlphlp/plugin-blec@0.12.0':
-    dependencies:
-      '@tauri-apps/api': 2.11.1
 
   '@modelcontextprotocol/sdk@1.32.0(@cfworker/json-schema@4.1.1)(supports-color@7.2.0)(zod@4.6.7)':
     dependencies:

@@ -3,6 +3,7 @@ import { BusinessError } from '@kit.BasicServicesKit';
 
 const SCAN_TIMEOUT_MS = 8_000;
 const CONNECT_TIMEOUT_MS = 12_000;
+const DEFAULT_ATT_MTU = 23;
 // Native bridge security boundary; services from shared smart-cube protocol and external-timer protocols.
 const SUPPORTED_SERVICES: string[] = ["0000fd50-0000-1000-8000-00805f9b34fb","6e400001-b5a3-f393-e0a9-e50e24dc4179","8653000a-43e6-47b7-9cb0-5fc21d4ae340","00000010-0000-fff7-fff6-fff5fff4fff0","0783b03e-7735-b5a0-1760-a305d2795cb0","0000fff0-0000-1000-8000-00805f9b34fb","0000aadb-0000-1000-8000-00805f9b34fb","0000aaaa-0000-1000-8000-00805f9b34fb","6e400001-b5a3-f393-e0a9-e50e24dcca9e","00001000-0000-1000-8000-00805f9b34fb"];
 
@@ -24,9 +25,13 @@ export interface SelectedBleDevice {
   name: string;
 }
 
-interface BleValueEvent {
-  characteristic: string;
+interface BleConnectionEvent {
   deviceId: string;
+  connectionId: string;
+}
+
+interface BleValueEvent extends BleConnectionEvent {
+  characteristic: string;
   service: string;
   value: number[];
 }
@@ -48,15 +53,18 @@ function sameUuid(left: string, right: string): boolean {
   return left.toLowerCase() === right.toLowerCase();
 }
 
+interface GattSession {
+  connectionId: string;
+  gatt: ble.GattClientDevice;
+  connected: boolean;
+  services: ble.GattService[];
+  cancel?: (error: Error) => void;
+}
+
 export class HarmonyBle {
-  private connected: boolean = false;
-  private connectionGeneration: number = 0;
-  private deviceId: string = '';
-  private eventSink: BleEventSink | undefined = undefined;
-  private gatt: ble.GattClientDevice | undefined = undefined;
-  private mtu: number = 23;
+  private readonly sessions: Map<string, GattSession> = new Map();
   private readonly selectedDeviceIds: Set<string> = new Set();
-  private services: ble.GattService[] = [];
+  private eventSink: BleEventSink | undefined = undefined;
 
   setEventSink(sink: BleEventSink): void {
     this.eventSink = sink;
@@ -166,25 +174,25 @@ export class HarmonyBle {
     });
   }
 
-  async connect(deviceId: string): Promise<void> {
+  async connect(deviceId: string, connectionId: string): Promise<void> {
     if (!this.discoveredIds.has(deviceId) && !this.selectedDeviceIds.has(deviceId)) throw new Error('Bluetooth device was not selected');
-    if (this.gatt) throw new Error('Bluetooth connection already active');
+    if (this.sessions.has(deviceId)) throw new Error('Bluetooth connection already active for this device');
     this.selectedDeviceIds.add(deviceId);
-    const generation = ++this.connectionGeneration;
-    this.deviceId = deviceId;
     let gatt: ble.GattClientDevice;
     try {
       gatt = ble.createGattClientDevice(deviceId);
     } catch (error) {
       throw error as Error;
     }
-    this.gatt = gatt;
+    const session: GattSession = { connectionId, gatt, connected: false, services: [] };
+    this.sessions.set(deviceId, session);
     try {
       gatt.on('BLECharacteristicChange', (value: ble.BLECharacteristic) => {
-        if (this.gatt !== gatt || this.connectionGeneration !== generation) return;
+        if (this.sessions.get(deviceId) !== session) return;
         const event: BleValueEvent = {
           characteristic: value.characteristicUuid,
           deviceId,
+          connectionId,
           service: value.serviceUuid,
           value: bytes(value.characteristicValue)
         };
@@ -196,18 +204,19 @@ export class HarmonyBle {
           if (settled) return;
           settled = true;
           clearTimeout(timeout);
+          session.cancel = undefined;
           if (error) reject(error);
           else resolve();
         };
+        session.cancel = finish;
         const timeout = setTimeout(() => finish(new Error('Bluetooth connection timeout')), CONNECT_TIMEOUT_MS);
         gatt.on('BLEConnectionStateChange', (change: ble.BLEConnectionChangeState) => {
-          if (this.gatt !== gatt || this.connectionGeneration !== generation) return;
+          if (this.sessions.get(deviceId) !== session) return;
           if (change.state === constant.ProfileConnectionState.STATE_CONNECTED) {
-            this.connected = true;
             gatt.getServices().then((services: ble.GattService[]): void => {
-              if (this.gatt !== gatt || this.connectionGeneration !== generation) return;
-              this.services = services;
-              this.mtu = 23;
+              if (settled || this.sessions.get(deviceId) !== session) return;
+              session.services = services;
+              session.connected = true;
               finish();
             }).catch((error: BusinessError) => {
               finish(error as Error);
@@ -215,15 +224,12 @@ export class HarmonyBle {
             return;
           }
           if (change.state === constant.ProfileConnectionState.STATE_DISCONNECTED) {
-            const wasConnected = this.connected;
-            this.connected = false;
             if (!settled) finish(new Error('Bluetooth disconnected while connecting'));
-            else if (wasConnected) {
-              this.gatt = undefined;
-              this.services = [];
-              this.mtu = 23;
+            else if (session.connected) {
+              this.sessions.delete(deviceId);
               this.closeGatt(gatt, false);
-              this.eventSink?.('cuberoot:ble-disconnect', deviceId);
+              const event: BleConnectionEvent = { deviceId, connectionId };
+              this.eventSink?.('cuberoot:ble-disconnect', event);
             }
           }
         });
@@ -234,23 +240,19 @@ export class HarmonyBle {
         }
       });
     } catch (error) {
-      if (this.gatt === gatt && this.connectionGeneration === generation) {
-        await this.disconnect(deviceId);
+      if (this.sessions.get(deviceId) === session) {
+        await this.disconnect(deviceId, session.connectionId);
       }
       throw error as Error;
     }
   }
 
-  async disconnect(deviceId: string): Promise<void> {
-    const gatt = this.gatt;
-    if (gatt && deviceId !== this.deviceId) throw new Error('Bluetooth device mismatch');
-    this.connectionGeneration++;
-    this.gatt = undefined;
-    this.connected = false;
-    this.services = [];
-    this.mtu = 23;
-    if (!gatt) return;
-    this.closeGatt(gatt, true);
+  async disconnect(deviceId: string, connectionId: string): Promise<void> {
+    const session = this.sessions.get(deviceId);
+    if (session?.connectionId !== connectionId) return;
+    this.sessions.delete(deviceId);
+    session.cancel?.(new Error('Bluetooth connection closed'));
+    this.closeGatt(session.gatt, true);
   }
 
   private closeGatt(gatt: ble.GattClientDevice, shouldDisconnect: boolean): void {
@@ -277,14 +279,16 @@ export class HarmonyBle {
   async release(): Promise<void> {
     this.stopScan(this.scanId);
     this.discoveredIds.clear();
-    if (this.gatt) await this.disconnect(this.deviceId);
+    for (const deviceId of this.sessions.keys()) {
+      const session = this.sessions.get(deviceId);
+      if (session) await this.disconnect(deviceId, session.connectionId);
+    }
     this.eventSink = undefined;
     this.selectedDeviceIds.clear();
   }
 
   getServices(deviceId: string): ServiceInfo[] {
-    this.requireGatt(deviceId);
-    return this.services.filter((service: ble.GattService): boolean => SUPPORTED_SERVICES.includes(service.serviceUuid.toLowerCase()))
+    return this.requireSession(deviceId).services.filter((service: ble.GattService): boolean => SUPPORTED_SERVICES.includes(service.serviceUuid.toLowerCase()))
       .map((service: ble.GattService): ServiceInfo => {
         const characteristics: CharacteristicInfo[] = service.characteristics.map((characteristic: ble.BLECharacteristic): CharacteristicInfo => {
           const properties: CharacteristicProperties = {
@@ -299,15 +303,14 @@ export class HarmonyBle {
   }
 
   getMtu(deviceId: string): number | null {
-    return this.requireDevice(deviceId) ? this.mtu : null;
+    return this.sessions.get(deviceId)?.connected ? DEFAULT_ATT_MTU : null;
   }
 
   async read(deviceId: string, service: string, characteristic: string): Promise<number[]> {
-    this.ensureCubeCharacteristic(service, characteristic);
-    const gatt = this.requireGatt(deviceId);
-    const target = this.findCharacteristic(service, characteristic);
+    const session = this.requireSession(deviceId);
+    const target = this.findCharacteristic(session, service, characteristic);
     try {
-      const result = await gatt.readCharacteristicValue(target);
+      const result = await session.gatt.readCharacteristicValue(target);
       return bytes(result.characteristicValue);
     } catch (error) {
       throw error as Error;
@@ -315,10 +318,9 @@ export class HarmonyBle {
   }
 
   async write(deviceId: string, service: string, characteristic: string, value: number[]): Promise<void> {
-    this.ensureCubeCharacteristic(service, characteristic);
-    const gatt = this.requireGatt(deviceId);
-    if (value.length < 1 || value.length > this.mtu - 3) throw new Error('Bluetooth write value too large');
-    const target = this.findCharacteristic(service, characteristic);
+    const session = this.requireSession(deviceId);
+    if (value.length < 1 || value.length > DEFAULT_ATT_MTU - 3) throw new Error('Bluetooth write value too large');
+    const target = this.findCharacteristic(session, service, characteristic);
     const outbound: ble.BLECharacteristic = {
       serviceUuid: target.serviceUuid,
       characteristicUuid: target.characteristicUuid,
@@ -332,7 +334,7 @@ export class HarmonyBle {
       ? ble.GattWriteType.WRITE_NO_RESPONSE
       : ble.GattWriteType.WRITE;
     try {
-      await gatt.writeCharacteristicValue(outbound, writeType);
+      await session.gatt.writeCharacteristicValue(outbound, writeType);
     } catch (error) {
       throw error as Error;
     }
@@ -344,12 +346,11 @@ export class HarmonyBle {
     characteristic: string,
     enabled: boolean
   ): Promise<void> {
-    this.ensureCubeCharacteristic(service, characteristic);
-    const gatt = this.requireGatt(deviceId);
-    const target = this.findCharacteristic(service, characteristic);
+    const session = this.requireSession(deviceId);
+    const target = this.findCharacteristic(session, service, characteristic);
     await new Promise<void>((resolve, reject) => {
       try {
-        gatt.setCharacteristicChangeNotification(target, enabled, (error: BusinessError) => {
+        session.gatt.setCharacteristicChangeNotification(target, enabled, (error: BusinessError) => {
           if (error) reject(error);
           else resolve();
         });
@@ -359,27 +360,20 @@ export class HarmonyBle {
     });
   }
 
-  private requireDevice(deviceId: string): boolean {
-    return this.connected && this.deviceId === deviceId;
+  private requireSession(deviceId: string): GattSession {
+    const session = this.sessions.get(deviceId);
+    if (!session?.connected) throw new Error('Bluetooth device not connected');
+    return session;
   }
 
-  private requireGatt(deviceId: string): ble.GattClientDevice {
-    if (!this.gatt || !this.requireDevice(deviceId)) throw new Error('Bluetooth device not connected');
-    return this.gatt;
-  }
-
-  private findCharacteristic(service: string, characteristic: string): ble.BLECharacteristic {
-    for (const candidateService of this.services) {
+  private findCharacteristic(session: GattSession, service: string, characteristic: string): ble.BLECharacteristic {
+    if (!SUPPORTED_SERVICES.includes(service.toLowerCase())) throw new Error('Bluetooth characteristic denied');
+    for (const candidateService of session.services) {
       if (!sameUuid(candidateService.serviceUuid, service)) continue;
       for (const candidate of candidateService.characteristics) {
         if (sameUuid(candidate.characteristicUuid, characteristic)) return candidate;
       }
     }
     throw new Error('Bluetooth characteristic unavailable');
-  }
-
-  private ensureCubeCharacteristic(service: string, characteristic: string): void {
-    if (!SUPPORTED_SERVICES.includes(service.toLowerCase())) throw new Error('Bluetooth characteristic denied');
-    this.findCharacteristic(service, characteristic);
   }
 }

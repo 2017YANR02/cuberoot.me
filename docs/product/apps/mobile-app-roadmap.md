@@ -209,7 +209,7 @@
 - [x] 已建立 `core/apps/desktop`，Windows 和 macOS 共用同一 Tauri 工程。
 - [ ] Desktop 两平台构建、安装、实体机功能、签名与发布验收完成。macOS 本机已有可启动 `.app` 和经 `hdiutil verify` 的未签名 DMG；Windows 当前源码的 release 可执行文件已构建，并有 Desktop 实际运行与 GAN v4 BLE 使用证据，但正式安装包、升级、签名和完整功能矩阵仍未验收。
 - [ ] `core/apps/harmony` 完成设备安装、ArkWeb/bridge 交互、BLE、签名与发布验收。已在官方手机模拟器验证离线成绩持久化，首个正式包已签名并验签；真机 BLE 和商店验收待完成。
-- [ ] BLE、安全存储、认证、文件、分享、打印、保亮和生命周期 capability contracts 与宿主 adapters 逐项完成。Desktop BLEC 已接共享多协议扫描、选择和连接链路，Windows 的 GAN v4 已实测；其他 Desktop 型号、macOS 与 Harmony 仍缺实体设备 BLE 证据。
+- [ ] BLE、安全存储、认证、文件、分享、打印、保亮和生命周期 capability contracts 与宿主 adapters 逐项完成。五端 BLE 已接共享多协议扫描、选择和连接链路及本地多人独立连接。Windows 旧版已实测单颗 GAN v4，五端同时连接多颗魔方待实体设备验收。
 - [ ] 建立五端 build/安装/真机或实体电脑/签名/发布矩阵；五端全部通过前总体状态保持 `NOT COMPLETE`。
 
 当前证据：
@@ -220,6 +220,7 @@
 - 2026-11-27，`pnpm --filter @cuberoot/harmony build` 和 Hvigor `assembleApp` 均通过。`0.1.0`（`1000`）验证首个公司发布签名流程。`0.1.1`（`1001`）替换 1×1 占位图标，商店使用同一正式图案；对比了编译器缩放后的包内图标。使用上海魔方根科技有限公司发布证书及 AppGallery Profile 签署 `me.cuberoot.app`，DevEco SDK `verify-app` 分别通过 `.app` 和内置 HAP 的验签，两者的证书与 Profile 均和华为下载件一致。当前交付件为 `.local-data/harmony-release/CubeRoot-HarmonyOS-0.1.1-1001-release-signed.app`，SHA-256 为 `e67da90546a3c393988f971611ff07d72e949ba80336ac5c8073bc55d6a45985`。后续版本沿用本次发布密钥。商店进度见[备案与主体迁移汇总](../../compliance/filing-and-identity.md)。
 - Harmony 首次 BLE 现由 `UIAbilityContext` 显式请求 `ACCESS_BLUETOOTH`，Asset Store 机密限定为 `DEVICE_UNLOCKED`，系统备份关闭，native 版本由 build guard 对齐 `package.json`；BLE connect 以 generation + GATT identity 拒绝超时连接的迟到回调，避免同设备快速重连被旧请求断开。ArkTS/HAP 目前只能在已安装的官方 CLT 上本地编译；GitHub CI 尚无官方 Harmony SDK runner，不能把 Vite build 当成 native 回归。旧工作室账号曾完成企业认证；当时自动调试签名因未连接 HarmonyOS NEXT 设备而无法生成 profile，`build-profile.json5` 的 `signingConfigs` 仍为空，Hvigor 明确跳过签名。模拟器不需要签名，真机才需要把设备写入调试 profile；不得为绕过设备门槛手填、生成或提交 `.p12`、密码或本机 profile。
 - Desktop BLE 现有 8 秒实时扫描、按地址去重、RSSI 排序、名称列表选择、连接后 service/characteristic discovery、通知、读写和写入模式选择；关闭弹层、重扫和发起连接都会停止旧扫描。2026-09-27 所有者在 Windows 持续拧动 GAN v4 / MoYu32 时复现假连接，原生日志确认 `tauri-plugin-blec 0.12.0` 的容量 1 通知队列在 `commands.rs:179` 因 `Full(..)` panic，终止 `listen_notify` 却没有断连事件。Desktop 现通过插件公开的 Rust `Handler.subscribe` 直接转发到 Tauri IPC Channel，取消该中间队列；其余扫描、连接、退订与 GATT 仍由 BLEC 管理，不复制厂商协议。IPC 转发失败通过独立错误通道使所属前端会话断开，并等待原生清理后重连；已关闭的 WebView 无法保证收到错误通知。Rust 测试覆盖 4,096 帧顺序完整性和 IPC 失败，adapter 测试覆盖清理屏障及旧订阅迟到错误，Desktop CI 同时运行原生测试。新构建的 GAN v4 / MoYu32 持续拧动及 macOS 真机验证仍待验收，不能用自动化代替实物压力测试。
+- 2026-11-29 本地多人多魔方已接入五端宿主。桌面端改用 btleplug，按设备隔离 GATT、通知与清理，并保留 Tauri IPC 直接转发。鸿蒙按设备存储 GATT 会话，桥事件携带连接标识，断开或重连只影响该设备。macOS `tauri:build --debug --no-sign --no-bundle`、桌面蓝牙桥测试与鸿蒙 `assembleHap` 已通过。Windows BLE 模块通过 `x86_64-pc-windows-msvc` 交叉检查，完整 Tauri 构建因本机缺少 `llvm-rc` 未完成。五端实体多颗魔方验收仍待完成。
 - Android 对不支持安全 main-frame message listener 的旧 WebView 启动即 fail closed，并锁定 release manifest 的 10 项权限及 legacy 权限 `maxSdkVersion=30`/扫描 `neverForLocation`。Capacitor 内部仍注册 Cookies/Http/SystemBars 辅助 JS interface；通用 plugin dispatcher 已主 frame 隔离，但远端 iframe 的 cookie 边界仍是发布前 P2 审核项，文档不得声称“所有原生接口均仅主 frame”。
 - `@cuberoot/app-ui` 已接真实 2/3/4 人 `LocalBattleMode` 与 `NetBattleMode`，三个宿主均注入同一联机 client/session contract；本地模式已有原子轮次、胜场/次数/最佳、按键冲突交换、共享一颗智能魔方轮换与打乱失败的 12 秒超时/原位重试；联机已有 WCA 身份、邀请二维码、房主转让/踢人、历史打乱及 single/ao5/mean。Web 仍有另一套 Battle/Net React 视图，完整设置/视频/每人独立 BLE/高级历史展示、staged API 部署、真实双设备和五平台交互仍未完成。
 - API CORS 与网站 embed bridge 已在本地源码加入 Tauri origins，但本轮未 push/部署；不能把本地代码写成生产 Desktop Tools/Account/登录已通。

@@ -1,7 +1,7 @@
 interface CubeRootHarmonyBridge {
   exportFile(text: string, filename: string): Promise<string>;
-  bleConnect(deviceId: string): Promise<string>;
-  bleDisconnect(deviceId: string): Promise<string>;
+  bleConnect(deviceId: string, connectionId: string): Promise<string>;
+  bleDisconnect(deviceId: string, connectionId: string): Promise<string>;
   bleGetServices(deviceId: string): Promise<string>;
   bleGetMtu(deviceId: string): Promise<string>;
   bleInitialize(): Promise<string>;

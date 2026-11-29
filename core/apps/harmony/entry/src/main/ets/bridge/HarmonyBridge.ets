@@ -191,18 +191,18 @@ export class HarmonyBridge {
     }
   }
 
-  async bleConnect(deviceId: string): Promise<string> {
+  async bleConnect(deviceId: string, connectionId: string): Promise<string> {
     try {
-      await this.bluetooth.connect(deviceId);
+      await this.bluetooth.connect(deviceId, connectionId);
       return success();
     } catch (_) {
       return failure();
     }
   }
 
-  async bleDisconnect(deviceId: string): Promise<string> {
+  async bleDisconnect(deviceId: string, connectionId: string): Promise<string> {
     try {
-      await this.bluetooth.disconnect(deviceId);
+      await this.bluetooth.disconnect(deviceId, connectionId);
       return success();
     } catch (_) {
       return failure();
