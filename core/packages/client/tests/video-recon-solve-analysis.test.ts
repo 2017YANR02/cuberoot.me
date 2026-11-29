@@ -39,8 +39,15 @@ describe('video solve reconstruction', () => {
     const observation = observeVideoSolve(scramble, steps, [], fps, 0, 4.7);
 
     const yaw = conjugateSequence('y', facePermFor("x'"))!;
-    observation.core.events.push({ token: yaw, tMs: beforeYaw.split(' ').length * 100 + 50,
-      angleRad: Math.PI / 2, regripOnly: true });
+    observation.core = {
+      ...observation.core,
+      events: [...observation.core.events, {
+        token: yaw,
+        tMs: beforeYaw.split(' ').length * 100 + 50,
+        angleRad: Math.PI / 2,
+        regripOnly: true,
+      }],
+    };
     const analysis = (await analyzeVideoSolve(observation, 'x', 'en'))!;
     expect(analysis).toMatchObject({ solved: true, fallback: false, crossNotation: { preferred: 1, lineIndex: 0 } });
     const { result, crossNotation } = analysis;
