@@ -1,0 +1,46 @@
+# Logo sources
+
+Project artwork is preserved at its original proportions. Devicon provides the attributed community copies. The marks identify the projects and do not imply endorsement. See DEVICON-LICENSE.txt for the Devicon license. The [Simple Icons collection](https://github.com/simple-icons/simple-icons/blob/2890d4bd37a8a7262442a0d558325cd040217522/LICENSE.md) is available under CC0.
+
+- [react.svg](https://raw.githubusercontent.com/devicons/devicon/32fe1d3b3f36ad11f90ab94f7db59738139c2bf6/icons/react/react-original.svg) — Devicon.
+- [next-js.svg](https://raw.githubusercontent.com/devicons/devicon/32fe1d3b3f36ad11f90ab94f7db59738139c2bf6/icons/nextjs/nextjs-original.svg) — Devicon.
+- [vite.svg](https://vite.dev/logo.svg) — project or vendor asset.
+- [three.svg](https://raw.githubusercontent.com/devicons/devicon/32fe1d3b3f36ad11f90ab94f7db59738139c2bf6/icons/threejs/threejs-original.svg) — Devicon.
+- [tailwind.svg](https://raw.githubusercontent.com/devicons/devicon/32fe1d3b3f36ad11f90ab94f7db59738139c2bf6/icons/tailwindcss/tailwindcss-original.svg) — Devicon.
+- [zustand.svg](https://raw.githubusercontent.com/devicons/devicon/32fe1d3b3f36ad11f90ab94f7db59738139c2bf6/icons/zustand/zustand-original.svg) — Devicon.
+- [react-native.svg](https://raw.githubusercontent.com/devicons/devicon/32fe1d3b3f36ad11f90ab94f7db59738139c2bf6/icons/reactnative/reactnative-original.svg) — Devicon.
+- [hono.svg](https://hono.dev/images/logo.svg) — project or vendor asset.
+- [node.svg](https://nodejs.org/static/logos/nodejsHex.svg) — project or vendor asset.
+- [pm2.svg](https://raw.githubusercontent.com/devicons/devicon/32fe1d3b3f36ad11f90ab94f7db59738139c2bf6/icons/pm2/pm2-original.svg) — Devicon.
+- [postgresql.svg](https://wiki.postgresql.org/images/a/a4/PostgreSQL_logo.3colors.svg) — project asset.
+- [mysql.svg](https://raw.githubusercontent.com/devicons/devicon/32fe1d3b3f36ad11f90ab94f7db59738139c2bf6/icons/mysql/mysql-original.svg) — Devicon.
+- [docker.svg](https://raw.githubusercontent.com/devicons/devicon/32fe1d3b3f36ad11f90ab94f7db59738139c2bf6/icons/docker/docker-original.svg) — Devicon.
+- [systemd.svg](https://systemd.io/assets/systemd-logo.svg) — project or vendor asset.
+- [nginx.svg](https://raw.githubusercontent.com/devicons/devicon/32fe1d3b3f36ad11f90ab94f7db59738139c2bf6/icons/nginx/nginx-original.svg) — Devicon.
+- [cloudflare-dns.svg](https://raw.githubusercontent.com/devicons/devicon/32fe1d3b3f36ad11f90ab94f7db59738139c2bf6/icons/cloudflare/cloudflare-original.svg) — Devicon.
+- [lets-encrypt.svg](https://letsencrypt.org/images/letsencrypt-logo-horizontal.svg) — project or vendor asset.
+- [git.svg](https://git-scm.com/images/logos/downloads/Git-Icon-1788C.svg) — project or vendor asset.
+- [pnpm.svg](https://raw.githubusercontent.com/devicons/devicon/32fe1d3b3f36ad11f90ab94f7db59738139c2bf6/icons/pnpm/pnpm-original.svg) — Devicon.
+- [npm.svg](https://raw.githubusercontent.com/devicons/devicon/32fe1d3b3f36ad11f90ab94f7db59738139c2bf6/icons/npm/npm-original.svg) — Devicon.
+- [bun.svg](https://raw.githubusercontent.com/devicons/devicon/32fe1d3b3f36ad11f90ab94f7db59738139c2bf6/icons/bun/bun-original.svg) — Devicon.
+- [uv.svg](https://raw.githubusercontent.com/devicons/devicon/32fe1d3b3f36ad11f90ab94f7db59738139c2bf6/icons/uv/uv-original.svg) — Devicon.
+- [playwright.svg](https://raw.githubusercontent.com/devicons/devicon/32fe1d3b3f36ad11f90ab94f7db59738139c2bf6/icons/playwright/playwright-original.svg) — Devicon.
+- [vitest.svg](https://raw.githubusercontent.com/devicons/devicon/32fe1d3b3f36ad11f90ab94f7db59738139c2bf6/icons/vitest/vitest-original.svg) — Devicon.
+- [eslint.svg](https://raw.githubusercontent.com/devicons/devicon/32fe1d3b3f36ad11f90ab94f7db59738139c2bf6/icons/eslint/eslint-original.svg) — Devicon.
+- [github.svg](https://github.githubassets.com/favicons/favicon.svg) — project or vendor asset.
+- [curl.svg](https://curl.se/logo/curl-symbol.svg) — project or vendor asset.
+- [windows.svg](https://raw.githubusercontent.com/devicons/devicon/32fe1d3b3f36ad11f90ab94f7db59738139c2bf6/icons/windows11/windows11-original.svg) — Devicon.
+- [zed.svg](https://raw.githubusercontent.com/devicons/devicon/32fe1d3b3f36ad11f90ab94f7db59738139c2bf6/icons/zed/zed-original.svg) — Devicon.
+- [capacitor.svg](https://raw.githubusercontent.com/devicons/devicon/32fe1d3b3f36ad11f90ab94f7db59738139c2bf6/icons/capacitor/capacitor-original.svg) — Devicon.
+- [nuqs.svg](https://nuqs.dev/icon.svg) — project or vendor asset.
+- [github-actions.svg](https://raw.githubusercontent.com/simple-icons/simple-icons/2890d4bd37a8a7262442a0d558325cd040217522/icons/githubactions.svg) — Simple Icons.
+- [tailscale.svg](https://raw.githubusercontent.com/simple-icons/simple-icons/2890d4bd37a8a7262442a0d558325cd040217522/icons/tailscale.svg) — Simple Icons.
+- [wsl2.png](https://raw.githubusercontent.com/microsoft/WSL/f753835d546473f75c813c99093c6afd398cb7e4/Images/Square44x44Logo.altform-unplated_targetsize-256.png) — project asset.
+- [obsidian.svg](https://obsidian.md/images/obsidian-logo-gradient.svg) — project or vendor asset.
+- [mac-mini.png](https://www.apple.com/v/mac-mini/ab/images/overview/contrast/product_tile_mac_mini__gb0ctje8weqa_large.png) — project or vendor asset.
+- [react-router.svg](https://reactrouter.com/_brand/react-router-brand-assets/logo/Light.svg) — project or vendor asset.
+- [maplibre-gl.svg](https://maplibre.org/img/maplibre-logos/maplibre-logo-square-for-light-bg.svg) — project or vendor asset.
+- [turbopack.svg](https://vercel.com/vc-ap-b3331f/_next/static/immutable/media/turbopack-color-light.2ryvurqhv5qv_.svg) — project or vendor asset.
+- [turbo.svg](https://vercel.com/vc-ap-b3331f/_next/static/immutable/media/turbo-color-light.2val6dc8qst2_.svg) — project or vendor asset.
+- [i18next.png](https://avatars.githubusercontent.com/u/8546082?v=4&s=64) — project or vendor asset.
+- [cubing-js.ico](https://raw.githubusercontent.com/cubing/cubing.js/main/src/docs/js.cubing.net/favicon.ico) — project or vendor asset.
