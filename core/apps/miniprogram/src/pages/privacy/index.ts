@@ -1,4 +1,4 @@
-import { PRIVACY_DOCUMENT, type PrivacyNode } from '@cuberoot/shared/privacy';
+import { PRIVACY_DOCUMENT, PRIVACY_INTRO, PRIVACY_SECTIONS, TERMS_SECTIONS, type PrivacyNode } from '@cuberoot/shared/privacy';
 import { applyNativeAppearance } from '../../lib/appearance';
 import { getMiniProgramLocale, tr } from '../../lib/i18n';
 import { isDouyinMiniProgram, miniProgramApi } from '../../lib/platform';
@@ -9,6 +9,10 @@ function text(node: PrivacyNode, locale: 'zh' | 'en'): string {
 
 Page({
   data: { appearanceStyle: '', blocks: [] as Array<{ kind: string; text: string }>, links: [] as Array<{ label: string; value: string }>, copyLabel: '' },
+  documentKind: '',
+  onLoad(options) {
+    this.documentKind = options.document ?? '';
+  },
   onShow() {
     const locale = getMiniProgramLocale();
     const blocks: Array<{ kind: string; text: string }> = [];
@@ -26,8 +30,11 @@ Page({
       }
       if (node.tag !== 'ul') collectLinks(node);
     }
-    PRIVACY_DOCUMENT.forEach(collect);
-    if (isDouyinMiniProgram()) blocks.push(
+    const terms = this.documentKind === 'terms';
+    const privacy = this.documentKind === 'privacy';
+    const document = terms ? TERMS_SECTIONS : privacy ? [PRIVACY_INTRO, ...PRIVACY_SECTIONS] : PRIVACY_DOCUMENT;
+    document.forEach(collect);
+    if (!terms && isDouyinMiniProgram()) blocks.push(
       { kind: 'h2', text: tr({ zh: '抖音小程序 Stackmat 音频输入', en: 'Stackmat audio input in the Douyin mini program' }) },
       { kind: 'p', text: tr({
         zh: '打开 Stackmat 计时器或开始监听时，小程序会申请麦克风权限。设备在本机实时解码计时器信号，录音文件由系统临时保存，小程序不上传音频。停止监听或离开计时页时会结束采集。拒绝权限不影响普通计时。',
@@ -35,7 +42,8 @@ Page({
       }) },
     );
     this.setData({ blocks, links, copyLabel: tr({ zh: '复制', en: 'Copy' }) });
-    miniProgramApi().setNavigationBarTitle({ title: tr({ zh: '协议与隐私', en: 'Agreement and privacy' }) });
+    miniProgramApi().setNavigationBarTitle({ title: terms ? tr({ zh: '用户协议', en: 'User Agreement' })
+      : privacy ? tr({ zh: '隐私政策', en: 'Privacy Policy' }) : tr({ zh: '协议与隐私', en: 'Agreement and privacy' }) });
     applyNativeAppearance();
   },
   copyLink(event: { currentTarget: { dataset: { index?: number | string } } }) {

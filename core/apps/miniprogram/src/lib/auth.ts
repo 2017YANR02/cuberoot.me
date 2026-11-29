@@ -160,7 +160,7 @@ function writeStoredSessionValue(session: SessionData): boolean {
 }
 
 interface JsonRequestOptions {
-    method?: 'GET' | 'POST' | 'DELETE';
+    method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
     body?: WechatMiniprogram.IAnyObject;
     timeoutMs?: number;
     token?: string;

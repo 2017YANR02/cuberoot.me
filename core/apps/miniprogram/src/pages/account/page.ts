@@ -1,3 +1,4 @@
+import { changeSpaceFollow, clearSpaceFollows, emptySpaceFollows, refreshSpaceFollows } from '../../lib/native-space-follows';
 import { findAccentColor, HOME_BACKGROUNDS, type AppearancePreferences } from '@cuberoot/shared/appearance';
 import { appearanceOptionPatch, localAppearanceView, readLocalAppearanceSettings, saveLocalAppearanceSettings } from '../../lib/local-appearance-settings';
 import { ACCOUNT_PROVIDER_LABELS, visibleAccountIdentities, isValidDisplayName, normalizeDisplayName } from '@cuberoot/shared/account';
@@ -35,6 +36,13 @@ function createAccountCopy() {
     : { en: 'WeChat', zh: '微信' });
   return {
     spaceLabel: tr({ en: 'My space', zh: '我的空间' }),
+    copyAccountId: tr({ zh: '复制账号 ID', en: 'Copy account ID' }),
+    followsLabel: tr({ zh: '我关注的比赛', en: 'Competitions I follow' }),
+    noFollows: tr({ zh: '还没有关注的比赛', en: 'No followed competitions yet' }),
+    recentLabel: tr({ zh: '近期公示比赛', en: 'Recently announced competitions' }),
+    followLabel: tr({ zh: '关注', en: 'Follow' }),
+    unfollowLabel: tr({ zh: '取消关注', en: 'Unfollow' }),
+    refreshLabel: tr({ zh: '刷新', en: 'Refresh' }),
     fullSpaceLabel: tr({ en: 'Open full profile', zh: '打开完整空间' }),
     securityLabel: tr({ en: 'Account & security', zh: '账号与安全' }),
     settingsLabel: tr({ en: 'Settings', zh: '设置' }),
@@ -60,9 +68,13 @@ function createAccountCopy() {
     securitySettings: tr({ en: 'Email, phone and password', zh: '邮箱、手机与密码' }),
     wcaLinkHint: tr({ en: 'Complete WCA authorization in your system browser. This page refreshes when you return.', zh: '请在系统浏览器完成 WCA 授权，返回后页面会刷新' }),
     agreementLabel: tr({
-      en: 'I have read and agree to the terms above',
-      zh: '我已阅读并同意以上内容',
+      en: 'I agree to',
+      zh: '我已阅读并同意',
     }),
+    confirmAgreement: tr({ zh: '是否同意并登录？', en: 'Agree and sign in?' }),
+    agreementPrompt: tr({ zh: '登录 CubeRoot 需要你同意', en: 'To sign in to CubeRoot, please agree to the ' }),
+    agreementJoin: tr({ zh: '及', en: ' and ' }),
+    agreeLabel: tr({ zh: '同意', en: 'Agree' }),
     agreementRequired: tr({
       en: 'Read the User Agreement and Privacy Policy, then confirm your agreement before signing in.',
       zh: '请先阅读用户协议和隐私政策，并手动确认同意后再登录',
@@ -176,6 +188,7 @@ interface AccountPageData {
   accountSection: AccountSection;
   isAccountDetail: boolean;
   showFullSpace: boolean;
+  spaceFollows: typeof emptySpaceFollows;
   accountError: string;
   accountLinkPending: boolean;
   accountLinkRequired: boolean;
@@ -189,6 +202,7 @@ interface AccountPageData {
   accountLinkTargetId: number | null;
   accountLinkTargetName: string;
   agreementAccepted: boolean;
+  agreementDialogOpen: boolean;
   copy: typeof ACCOUNT_COPY;
   displayName: string;
   profileInitial: string;
@@ -522,6 +536,7 @@ const accountPageOptions: WechatMiniprogram.Page.Options<AccountPageData, Wechat
     accountSection: 'home',
     isAccountDetail: false,
     showFullSpace: !isDouyinMiniProgram(),
+    spaceFollows: emptySpaceFollows,
     accountError: '',
     accountLinkPending: false,
     accountLinkRequired: false,
@@ -533,6 +548,7 @@ const accountPageOptions: WechatMiniprogram.Page.Options<AccountPageData, Wechat
     existingOnly: false,
     ...EMPTY_LINK_CODE,
     agreementAccepted: false,
+    agreementDialogOpen: false,
     copy: ACCOUNT_COPY,
     displayName: '',
     profileInitial: '',
@@ -637,6 +653,7 @@ const accountPageOptions: WechatMiniprogram.Page.Options<AccountPageData, Wechat
     if (shouldRetryAccountLink) clearPendingIdentity(this as unknown as AccountPageInstance);
     showPublicShareMenu();
     refreshStoredSession(this as unknown as AccountPageInstance);
+    void refreshSpaceFollows(this);
     if (this.wcaLinkTicket && this.data.wcaLinkPending) void refreshWcaLink(this as unknown as AccountPageInstance);
     currentPendingIdentity(this as unknown as AccountPageInstance);
     this.setData({ accountLinkPending: false });
@@ -646,6 +663,7 @@ const accountPageOptions: WechatMiniprogram.Page.Options<AccountPageData, Wechat
   },
 
   onHide() {
+    clearSpaceFollows(this);
     accountActionAttempts.delete(this);
     loadedIdentities.delete(this);
     identityAttempts.delete(this);
@@ -655,6 +673,7 @@ const accountPageOptions: WechatMiniprogram.Page.Options<AccountPageData, Wechat
   },
 
   onUnload() {
+    clearSpaceFollows(this);
     accountActionAttempts.delete(this);
     loadedIdentities.delete(this);
     identityAttempts.delete(this);
@@ -676,6 +695,22 @@ const accountPageOptions: WechatMiniprogram.Page.Options<AccountPageData, Wechat
   },
 
   async loginWithMiniProgram() {
+    if (this.data.requiresAgreement && !this.data.agreementAccepted) {
+      if (!this.data.loginBusy && !this.data.agreementDialogOpen) {
+        this.setData({ agreementDialogOpen: true, loginError: '' });
+      }
+      return;
+    }
+    await completeMiniProgramLogin(this as unknown as AccountPageInstance);
+  },
+
+  cancelAgreementLogin() {
+    this.setData({ agreementDialogOpen: false });
+  },
+
+  async confirmAgreementLogin() {
+    if (!this.data.agreementDialogOpen || this.data.loginBusy) return;
+    this.setData({ agreementAccepted: true, agreementDialogOpen: false });
     await completeMiniProgramLogin(this as unknown as AccountPageInstance);
   },
 
@@ -787,16 +822,18 @@ const accountPageOptions: WechatMiniprogram.Page.Options<AccountPageData, Wechat
 
   toggleAgreement() {
     if (!this.data.requiresAgreement || this.data.loginBusy) return;
+    if (this.data.agreementDialogOpen) return;
     this.setData({
       agreementAccepted: !this.data.agreementAccepted,
       loginError: '',
     });
   },
 
-  openPolicy() {
+  openPolicy(event?: { currentTarget: { dataset: { policy?: string } } }) {
     if ((!this.data.requiresAgreement && !this.data.wechatPhoneRequired) || this.data.loginBusy) return;
     this.setData({ loginError: '' });
     openWebsitePageOnce(this, 'privacy', {
+      policyDocument: this.data.requiresAgreement ? (event?.currentTarget.dataset.policy === 'terms' ? 'terms' : 'privacy') : undefined,
       failureMessage: ACCOUNT_COPY.policyFailure,
       onFailure: (message) => this.setData({ loginError: message }),
     });
@@ -903,7 +940,7 @@ const accountPageOptions: WechatMiniprogram.Page.Options<AccountPageData, Wechat
         if (result.confirm && getStoredSessionSnapshot().session?.token === session.token) {
           if (clearStoredSession()) {
             identityAttempts.delete(this); loadedIdentities.delete(this); profileSessions.delete(this);
-            this.setData({ ...EMPTY_IDENTITIES, accountSection: 'home', editingName: false, nameDraft: '' });
+            this.setData({ ...EMPTY_IDENTITIES, agreementAccepted: false, accountSection: 'home', editingName: false, nameDraft: '' });
             refreshStoredSession(this as unknown as AccountPageInstance);
           } else this.setData({ accountError: ACCOUNT_COPY.storageUnavailable });
         }
@@ -979,8 +1016,24 @@ const accountPageOptions: WechatMiniprogram.Page.Options<AccountPageData, Wechat
       } catch { fail(); }
       return;
     }
+    clearSpaceFollows(this);
     this.setData({ accountSection: section, accountError: '', editingName: false, nameDraft: '' });
     this.refreshAppearanceSettings();
+    void refreshSpaceFollows(this);
+  },
+
+  copyAccountId() {
+    const uid = getStoredSessionSnapshot().session?.user.uid;
+    if (this.data.accountSection === 'space' && uid && String(uid) === this.data.uidText) {
+      miniProgramApi().setClipboardData({ data: String(uid) });
+    }
+  },
+
+  refreshFollows() { return refreshSpaceFollows(this); },
+
+  toggleSpaceFollow(event: WechatMiniprogram.TouchEvent) {
+    const { id, action } = event.currentTarget.dataset;
+    return changeSpaceFollow(this, id, action === 'follow');
   },
 
   hideUnavailableAvatar() { this.setData({ avatarUrl: '' }); },

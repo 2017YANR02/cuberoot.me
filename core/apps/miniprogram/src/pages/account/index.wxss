@@ -41,6 +41,15 @@
 }
 
 .account-name-edit { margin-top: 24rpx; }
+.account-native .space-name-edit, .account-name-editor .text-button { color: var(--cr-text); }
+.space-name-edit + .space-name-edit { margin-left: 24rpx; }
+.space-follows { margin-top: 40rpx; }
+.space-follows-heading, .space-comp-row { display: flex; align-items: center; justify-content: space-between; gap: 20rpx; }
+.space-follows-heading, .space-recent-title { font-weight: 650; }
+.space-recent-title { display: block; margin-top: 32rpx; }
+.space-comp-row { padding: 12rpx 0; overflow-wrap: anywhere; }
+.space-comp-meta { display: block; color: var(--cr-muted); font-size: 24rpx; }
+.space-action { flex: none; color: var(--cr-text); font-size: 26rpx; padding: 18rpx 8rpx; }
 .account-identities { margin-top: 24rpx; display: flex; flex-direction: column; gap: 20rpx; }
 .account-identity { display: flex; flex-direction: column; gap: 8rpx; overflow-wrap: anywhere; }
 .account-name-actions { display: flex; justify-content: flex-end; gap: 24rpx; margin-top: 24rpx; }
@@ -87,22 +96,59 @@
 }
 
 .account-policy {
-  margin-top: 24rpx;
-}
-
-.account-policy-links {
   display: flex;
   flex-wrap: wrap;
-  gap: 8rpx;
+  align-items: center;
+  margin-top: 12rpx;
+  font-size: 24rpx;
 }
 
-.account-policy-link {
-  flex: none;
+.policy-toggle, .policy-link {
+  display: inline-flex;
+  align-items: center;
+  margin: 0;
+  padding: 0;
+  min-height: 64rpx;
+  font-size: inherit;
+  color: var(--cr-muted);
 }
 
-.account-consent-toggle {
-  margin-top: 8rpx;
+.policy-link { color: var(--cr-text); text-decoration: underline; }
+.policy-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26rpx;
+  height: 26rpx;
+  margin-right: 8rpx;
+  border: 1px solid var(--cr-muted);
+  border-radius: 6rpx;
 }
+.policy-check--selected { background: var(--cr-text); border-color: var(--cr-text); color: var(--cr-bg); }
+.account-consent-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.45);
+}
+.account-consent-dialog {
+  width: calc(100% - 64rpx);
+  max-width: 400px;
+  padding: 32rpx;
+  box-sizing: border-box;
+  border-radius: 20rpx;
+  background: var(--cr-surface);
+}
+.account-consent-title { font-weight: 650; }
+.account-consent-message { margin: 16rpx 0 32rpx; color: var(--cr-muted); line-height: 1.6; }
+.account-consent-message .policy-link { display: inline; }
+.account-consent-actions { display: flex; gap: 16rpx; }
+.account-consent-actions > button { flex: 1; padding: 0 12rpx; border-radius: 16rpx; }
+.account-consent-cancel { background: var(--cr-bg); color: var(--cr-text); }
+
 
 .account-note {
   font-size: 24rpx;
@@ -132,11 +178,6 @@
 .account-native .account-link-actions > .account-primary-button {
   border-radius: 20rpx;
   margin-top: 32rpx;
-}
-
-.account-native .account-policy-links .account-policy-link,
-.account-native .account-consent-toggle {
-  padding-inline: 0;
 }
 
 .account-profile {
@@ -274,7 +315,16 @@
 
 .account-native .account-security-row--danger { color: var(--cr-danger); }
 
-.account-native .account-identities {
+.account-native .account-native .space-name-edit, .account-name-editor .text-button { color: var(--cr-text); }
+.space-name-edit + .space-name-edit { margin-left: 24rpx; }
+.space-follows { margin-top: 40rpx; }
+.space-follows-heading, .space-comp-row { display: flex; align-items: center; justify-content: space-between; gap: 20rpx; }
+.space-follows-heading, .space-recent-title { font-weight: 650; }
+.space-recent-title { display: block; margin-top: 32rpx; }
+.space-comp-row { padding: 12rpx 0; overflow-wrap: anywhere; }
+.space-comp-meta { display: block; color: var(--cr-muted); font-size: 24rpx; }
+.space-action { flex: none; color: var(--cr-text); font-size: 26rpx; padding: 18rpx 8rpx; }
+.account-identities {
   background: var(--cr-surface);
   border-radius: 16rpx;
   margin: 12rpx 0;

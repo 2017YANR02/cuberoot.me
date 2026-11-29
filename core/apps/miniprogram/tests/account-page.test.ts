@@ -6,6 +6,7 @@ import appConfig from '../src/app.json';
 
 interface AccountPageData {
   showFullSpace?: boolean;
+  spaceFollows: { followed: { id: string }[]; available: { id: string }[]; busy: boolean };
   accountError: string;
   accountSection: string;
   accountLinkPending: boolean;
@@ -41,6 +42,8 @@ interface AccountPageData {
 }
 
 interface AccountPage {
+  copyAccountId(): void;
+  toggleSpaceFollow(event: { currentTarget: { dataset: { id: string; action: string } } }): Promise<void>;
   signOut(): void;
   loadIdentities(): Promise<void>;
   toggleIdentities(): void;
@@ -76,6 +79,8 @@ interface AccountPage {
   retryMiniProgramSession(): void;
   setData(data: Partial<AccountPageData>): void;
   toggleAgreement(): void;
+  cancelAgreementLogin(): void;
+  confirmAgreementLogin(): Promise<void>;
 }
 
 async function loadPage(
@@ -145,6 +150,43 @@ describe('mini program account page', () => {
     expect(page.data.showFullSpace).toBe(false);
     select('security');
     expect(page.data.accountSection).toBe('security');
+  });
+
+  it('reads and updates Douyin space follows through the signed-in account', async () => {
+    const token = 's'.repeat(20);
+    const session = { token, user: { uid: 42, name: 'Member', wcaId: null, avatar: '' } };
+    const followed = new Set(['EarlierOpen']);
+    const setClipboardData = vi.fn();
+    const request = vi.fn((options: { url: string; method: string; header: Record<string, string>; success(value: unknown): void }) => {
+      if (options.url.endsWith('/comp/announced')) {
+        expect(options.header.Authorization).toBeUndefined();
+        options.success({ statusCode: 200, data: { comps: [{ id: 'NewOpen', name: 'New Open', city: 'Rome', start_date: '2026-12-01', end_date: '2026-12-02' }] } });
+        return;
+      }
+      expect(options.header.Authorization).toBe('Bearer ' + token);
+      if (options.method === 'PUT') followed.add('NewOpen');
+      if (options.method === 'DELETE') followed.delete('NewOpen');
+      options.success({ statusCode: 200, data: { compIds: [...followed] } });
+    });
+    const page = await loadPage({
+      getStorageInfoSync: () => ({ keys: ['cuberoot:session'] }),
+      getStorageSync: (key: string) => key === 'cuberoot:session' ? session : '',
+      getLaunchOptionsSync: normalLaunchOptions, setClipboardData, request,
+    }, 'douyin');
+    page.onLoad();
+    page.selectAccountSection({ currentTarget: { dataset: { section: 'space' } } });
+    await vi.waitFor(() => expect(page.data.spaceFollows.available).toMatchObject([{ id: 'NewOpen' }]));
+    expect(page.data.spaceFollows.followed).toMatchObject([{ id: 'EarlierOpen' }]);
+    page.copyAccountId();
+    expect(setClipboardData).toHaveBeenCalledWith({ data: '42' });
+    const change = (action: string) => page.toggleSpaceFollow({ currentTarget: { dataset: { id: 'NewOpen', action } } });
+    await change('follow');
+    expect(page.data.spaceFollows.followed).toHaveLength(2);
+    await change('unfollow');
+    expect(page.data.spaceFollows.followed).toMatchObject([{ id: 'EarlierOpen' }]);
+    expect(request).toHaveBeenCalledWith(expect.objectContaining({ url: expect.stringMatching(/comp\/follows\/NewOpen$/), method: 'DELETE' }));
+    page.onHide();
+    expect(page.data.spaceFollows.followed).toEqual([]);
   });
 
   it('keeps the WeChat tab at home and pushes only allowed sections onto the native page stack', async () => {
@@ -614,7 +656,9 @@ describe('mini program account page', () => {
     });
     const login = vi.fn((options: { success(result: { code: string }): void }) => options.success({ code: 'douyin-proof' }));
     const page = await loadPage({ getStorageInfoSync, getStorageSync, setStorageSync, removeStorageSync: vi.fn(), login, request, navigateTo, showShareMenu: vi.fn() }, 'douyin');
-    page.onLoad(); page.toggleAgreement(); await page.loginWithMiniProgram();
+    page.onLoad();
+    page.toggleAgreement();
+    await page.loginWithMiniProgram();
     return { page, request, login, getStorageInfoSync, getStorageSync, setStorageSync, navigateTo, ticket };
   }
 
@@ -914,14 +958,19 @@ describe('mini program account page', () => {
 
     expect(page.data).toMatchObject({
       agreementAccepted: false,
-      loginError: '请先阅读用户协议和隐私政策，并手动确认同意后再登录',
+      agreementDialogOpen: true,
       loginRequired: true,
       requiresAgreement: true,
     });
     expect(login).not.toHaveBeenCalled();
 
-    page.toggleAgreement();
+    page.cancelAgreementLogin();
+    await page.confirmAgreementLogin();
+    expect(page.data).toMatchObject({ agreementAccepted: false, agreementDialogOpen: false });
+    expect(login).not.toHaveBeenCalled();
     await page.loginWithMiniProgram();
+    expect(page.data).toMatchObject({ agreementDialogOpen: true });
+    await page.confirmAgreementLogin();
 
     expect(login).toHaveBeenCalledOnce();
     expect(page.data).toMatchObject({

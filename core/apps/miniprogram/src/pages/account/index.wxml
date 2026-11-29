@@ -1,5 +1,15 @@
 <page-meta page-style="{{appearanceStyle}}" />
 <import src="../../templates/native-appearance.wxml" />
+<template name="agreement-row">
+  <view class="account-policy">
+    <button class="policy-toggle" aria-role="checkbox" aria-checked="{{accepted}}" hover-class="press-feedback" bindtap="toggleAgreement">
+      <text class="policy-check {{accepted ? 'policy-check--selected' : ''}}" aria-hidden="true">{{accepted ? '✓' : ''}}</text>
+      {{copy.agreementLabel}}
+    </button>
+    <button class="policy-link" data-policy="terms" hover-class="press-feedback" bindtap="openPolicy">{{copy.userAgreementLabel}}</button>
+    <button class="policy-link" hover-class="press-feedback" bindtap="openPolicy">{{copy.privacyLabel}}</button>
+  </view>
+</template>
 <template name="account-icon">
   <image class="account-icon" src="/assets/tabbar/{{icon}}-{{scheme}}.png" aria-hidden="true" />
 </template>
@@ -31,27 +41,6 @@
 <view wx:elif="{{loginRequired && accountSection !== 'settings'}}" class="page account-login-page">
   <text class="page-title">{{wechatPhoneRequired ? copy.phoneTitle : accountLinkCodeMode ? copy.linkExistingAccountLabel : phoneAccountFound ? copy.phoneFoundTitle : accountLinkRequired ? copy.accountChoiceTitle : copy.pageTitle}}</text>
   <text class="page-intro">{{wechatPhoneRequired ? copy.phoneHint : accountLinkCodeMode ? copy.linkCodeHint : phoneAccountFound ? copy.phoneFoundHint : accountLinkRequired ? copy.accountChoiceNote : loginIntro}}</text>
-  <view wx:if="{{requiresAgreement}}" class="account-policy">
-    <view class="account-policy-links">
-      <button
-        class="text-button account-policy-link"
-        hover-class="press-feedback"
-        bindtap="openPolicy"
-      >{{copy.userAgreementLabel}}</button>
-      <button
-        class="text-button account-policy-link"
-        hover-class="press-feedback"
-        bindtap="openPolicy"
-      >{{copy.privacyLabel}}</button>
-    </view>
-    <button
-      class="text-button account-consent-toggle"
-      aria-label="{{copy.agreementLabel}}"
-      aria-pressed="{{agreementAccepted}}"
-      hover-class="press-feedback"
-      bindtap="toggleAgreement"
-    >{{agreementAccepted ? '✓' : '○'}} {{copy.agreementLabel}}</button>
-  </view>
   <view wx:if="{{wechatPhoneRequired && !loginStorageUnavailable}}" class="account-link-actions">
     <button wx:if="{{wechatPhoneSupported}}" class="primary-button account-primary-button" open-type="getRealtimePhoneNumber" bindtap="beginPhoneAuthorization" bindgetrealtimephonenumber="authorizePhone" disabled="{{loginBusy}}" aria-busy="{{loginBusy}}" hover-class="press-feedback">{{loginBusy ? copy.signingInLabel : copy.phoneAuthorize}}</button>
     <button class="text-button account-create-button" disabled="{{loginBusy}}" hover-class="press-feedback" bindtap="linkExistingAccount">{{copy.phoneOtherLogin}}</button>
@@ -63,7 +52,7 @@
     class="primary-button account-primary-button"
     aria-busy="{{loginBusy}}"
     aria-label="{{loginBusy ? loginButtonBusyLabel : loginButtonLabel}}"
-    disabled="{{loginBusy || (requiresAgreement && !agreementAccepted)}}"
+    disabled="{{loginBusy}}"
     hover-class="press-feedback"
     bindtap="loginWithMiniProgram"
   >
@@ -117,6 +106,7 @@
   >
     {{copy.retrySessionLabel}}
   </button>
+  <template wx:if="{{requiresAgreement && !loginStorageUnavailable}}" is="agreement-row" data="{{copy: copy, accepted: agreementAccepted}}" />
   <text
     wx:if="{{loginError}}"
     class="status-text status-text--error"
@@ -160,12 +150,30 @@
         <button hover-class="press-feedback" class="primary-button" disabled="{{nameBusy || !nameDraft}}" loading="{{nameBusy}}" bindtap="saveDisplayName">{{copy.saveName}}</button>
       </view>
     </view>
-    <button hover-class="press-feedback" wx:elif="{{!wcaId}}" class="text-button account-name-edit" bindtap="editDisplayName">{{copy.editName}}</button>
+    <button hover-class="press-feedback" wx:elif="{{!wcaId}}" class="text-button account-name-edit space-name-edit" bindtap="editDisplayName">{{copy.editName}}</button>
+    <button wx:if="{{!showFullSpace && uidText && !editingName}}" class="text-button account-name-edit space-name-edit" hover-class="press-feedback" bindtap="copyAccountId">{{copy.copyAccountId}}</button>
     <button wx:if="{{showFullSpace}}" class="account-home-row" hover-class="press-feedback" bindtap="openAccount">
       <template is="account-icon" data="{{icon: 'user-round', scheme: appearanceScheme}}" />
       <text>{{copy.fullSpaceLabel}}</text>
       <template is="account-icon" data="{{icon: 'chevron-right', scheme: appearanceScheme}}" />
     </button>
+    <view wx:else class="space-follows">
+      <view class="space-follows-heading">
+        <text>{{copy.followsLabel}}</text>
+        <button class="space-action" hover-class="press-feedback" disabled="{{spaceFollows.busy}}" loading="{{spaceFollows.busy}}" bindtap="refreshFollows">{{copy.refreshLabel}}</button>
+      </view>
+      <text wx:if="{{spaceFollows.error}}" class="account-note" aria-role="status">{{spaceFollows.error}}</text>
+      <text wx:if="{{!spaceFollows.busy && !spaceFollows.error && !spaceFollows.followed.length}}" class="account-note">{{copy.noFollows}}</text>
+      <view wx:for="{{spaceFollows.followed}}" wx:key="id" class="space-comp-row">
+        <view><text>{{item.title}}</text><text wx:if="{{item.detail}}" class="space-comp-meta">{{item.detail}}</text></view>
+        <button class="space-action" data-id="{{item.id}}" data-action="unfollow" disabled="{{spaceFollows.busy}}" hover-class="press-feedback" bindtap="toggleSpaceFollow">{{copy.unfollowLabel}}</button>
+      </view>
+      <text wx:if="{{spaceFollows.available.length}}" class="space-recent-title">{{copy.recentLabel}}</text>
+      <view wx:for="{{spaceFollows.available}}" wx:key="id" class="space-comp-row">
+        <view><text>{{item.title}}</text><text class="space-comp-meta">{{item.detail}}</text></view>
+        <button class="space-action" data-id="{{item.id}}" data-action="follow" disabled="{{spaceFollows.busy}}" hover-class="press-feedback" bindtap="toggleSpaceFollow">{{copy.followLabel}}</button>
+      </view>
+    </view>
   </block>
   <view wx:if="{{accountSection === 'security'}}" class="account-security">
     <button hover-class="press-feedback" class="text-button account-name-edit account-security-row" loading="{{identitiesBusy}}" aria-expanded="{{identitiesOpen}}" bindtap="toggleIdentities">{{copy.identities}}</button>
@@ -242,4 +250,16 @@
   </block>
 </view>
 </scroll-view>
+<view wx:if="{{agreementDialogOpen}}" class="account-consent-overlay">
+  <view class="account-consent-dialog" aria-role="dialog" aria-label="{{copy.confirmAgreement}}">
+    <text class="account-consent-title">{{copy.confirmAgreement}}</text>
+    <view class="account-consent-message">
+      <text>{{copy.agreementPrompt}}</text><text class="policy-link" aria-role="link" data-policy="terms" bindtap="openPolicy">{{copy.userAgreementLabel}}</text><text>{{copy.agreementJoin}}</text><text class="policy-link" aria-role="link" bindtap="openPolicy">{{copy.privacyLabel}}</text>
+    </view>
+    <view class="account-consent-actions">
+      <button class="account-consent-cancel" hover-class="press-feedback" bindtap="cancelAgreementLogin">{{copy.cancelLabel}}</button>
+      <button class="primary-button" hover-class="press-feedback" bindtap="confirmAgreementLogin">{{copy.agreeLabel}}</button>
+    </view>
+  </view>
+</view>
 </view>

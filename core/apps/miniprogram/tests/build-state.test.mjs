@@ -128,6 +128,7 @@ describe('mini program build graph state', () => {
     page.setData = function(values) { Object.assign(this.data, values); };
     page.toggleAgreement();
     await page.loginWithMiniProgram();
+    expect(page.data.agreementDialogOpen).toBe(false);
     expect(payload).toEqual({ code: 'minified-native-login-proof' });
     expect(storedSession.user.uid).toBe(42);
     expect(page.data.uidText).toBe('42');

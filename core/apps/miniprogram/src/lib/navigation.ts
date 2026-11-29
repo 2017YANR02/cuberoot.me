@@ -5,6 +5,7 @@ import { isDouyinMiniProgram, miniProgramApi } from './platform';
 interface WebsitePageNavigationOptions {
   failureMessage: string;
   invalidMessage?: string;
+  policyDocument?: 'terms' | 'privacy';
   onFailure?: (message: string) => void;
 }
 
@@ -59,6 +60,8 @@ export function openWebsitePageOnce(
     miniProgramApi().navigateTo({
       url: isDouyinMiniProgram() && (key === 'account' || key === 'account-link')
         ? `/pages/${key === 'account' ? 'account-settings' : 'account-link'}/index`
+        : key === 'privacy' && options.policyDocument
+        ? `/pages/privacy/index?document=${options.policyDocument}`
         : key === 'privacy' || key === 'contact'
         ? `/pages/${key}/index` : `/pages/web/index?key=${encodeURIComponent(String(key))}`,
       fail,

@@ -1,3 +1,4 @@
+import { fetchAnnouncedCompetitions } from './announced-competitions';
 import { displayCuberName } from '@cuberoot/shared/cuber-name-display';
 import { formatDateRangeIso } from '@cuberoot/shared/iso-date';
 import { formatWcaResult } from '@cuberoot/shared/wca-format-result';
@@ -111,8 +112,7 @@ async function load(page: ToolPage) {
       const data = await requestJson<{ records: { id: string; formattedCn: string; formattedEn: string }[] }>('/wca/recent-records');
       rows = data.records.map(r => ({ id: r.id, title: tr({ en: r.formattedEn, zh: r.formattedCn }), detail: '' }));
     } else {
-      const data = await requestJson<{ comps: { id: string; name: string; name_zh: string | null; city: string; start_date: string; end_date: string }[] }>('/comp/announced');
-      rows = data.comps.map(c => ({ id: c.id, title: tr({ en: c.name, zh: c.name_zh || c.name }), detail: `${formatDateRangeIso(c.start_date, c.end_date)} · ${c.city}` }));
+      rows = await fetchAnnouncedCompetitions();
     }
     if (page.active && page.requestId === id) {
       page.loadedLocale = locale;
