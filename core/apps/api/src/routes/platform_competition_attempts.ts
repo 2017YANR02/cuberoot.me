@@ -99,16 +99,24 @@ platformCompetitionAttemptRoutes.get('/platform/competitions/registrations/:id/a
       checkedInCount: lobby.checkedInCount, readyCount: lobby.readyCount, lobbyPlayers: lobby.lobbyPlayers,
       ownReady: lobby.lobbyPlayers.some(player => player.id === id && player.ready),
     } : {};
-    if (!entry.checked) return {
-      ...lobbyState, waitingForStart: !!lobby,
-      serverNow: new Date(), checkedIn: false, roomId: null, roundNumber: null, startsAt: null,
-      seated: false, completed: false, scramble: null, credentials: null, inspectAt: null, solveAt: null, players: [],
-    };
+    if (!entry.checked) {
+      const snapshot = await competitionArenaSnapshot(db, entry);
+      return {
+        ...lobbyState, waitingForStart: !!lobby && !lobby.hasStarted && snapshot?.roundNumber == null,
+        serverNow: snapshot?.serverNow ?? new Date(), roundNumber: snapshot?.roundNumber ?? null,
+        completed: snapshot?.completed ?? false, players: snapshot?.players ?? [],
+        checkedIn: false, seated: false, roomId: null, startsAt: null,
+        scramble: null, credentials: null, inspectAt: null, solveAt: null,
+      };
+    }
     const round = await lockArenaRound(db, entry);
     if (round) await advanceCompetitionArena(db, round);
     const snapshot = await competitionArenaSnapshot(db, entry);
     const roomId = typeof snapshot?.roomId === 'string' && snapshot.seated ? snapshot.roomId : null;
-    return { ...lobbyState, ...snapshot, waitingForStart: !!lobby && !round && !snapshot?.legacy, checkedIn: true, credentials: roomId ? competitionLiveCredentials(roomId, actor.userId) : null };
+    return {
+      ...lobbyState, ...snapshot, waitingForStart: !!lobby && !lobby.hasStarted && !round && !snapshot?.legacy,
+      checkedIn: true, credentials: roomId ? competitionLiveCredentials(roomId, actor.userId) : null,
+    };
   }));
 });
 

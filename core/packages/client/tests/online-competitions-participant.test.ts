@@ -1111,6 +1111,36 @@ describe('online competition views', () => {
     };
   }
 
+  it('shows the Ao5 leaderboard immediately and fills it from an old API lobby snapshot', async () => {
+    const competition = fixture('early-board', { format: 'average' });
+    const registration = smartEntry('early');
+    let release!: (snapshot: Partial<CompetitionArenaSnapshot>) => void;
+    api.getCompetitionArena.mockReturnValueOnce(new Promise(resolve => { release = resolve; }));
+
+    await act(async () => root.render(createElement(CompetitionAo5Arena, { competition, registration, legacySeat: null })));
+    const board = () => host.querySelector('.competition-arena-desktop-board')!;
+    expect(board().querySelector('[data-own]')?.textContent).toContain('待检录');
+    expect(button('专注模式')).toBeTruthy();
+    expect(host.querySelector('.competition-arena-board-toggle summary')).not.toBeNull();
+
+    await act(async () => release({
+      serverNow: new Date().toISOString(), checkedIn: false, seated: false, players: [],
+      waitingForStart: true, sessionStartsAt: new Date(Date.now() + 60_000).toISOString(),
+      readyCount: 1, totalEntrants: 3, lobbyPlayers: [
+        { id: registration.id, name: registration.displayName, checkedIn: false, ready: false },
+        { id: 'ready', name: 'Ready Cuber', checkedIn: true, ready: true, wcaId: '2024TEST01', countryCode: 'CN' },
+        { id: 'checked', name: 'Checked Cuber', checkedIn: true, ready: false },
+      ],
+    }));
+    expect(board().querySelectorAll('tbody tr')).toHaveLength(3);
+    expect(board().querySelector('[data-own]')?.textContent).toContain('待检录');
+    expect(board().querySelector('[data-player="ready"]')?.textContent).toContain('已就绪');
+    expect(board().querySelector('[data-player="ready"] .country-flag')).not.toBeNull();
+    expect(board().querySelector('[data-player="checked"]')?.textContent).toContain('已检录');
+    expect(host.querySelector('.competition-arena-lobby ul')).toBeNull();
+    expect(button('专注模式')).toBeTruthy();
+  });
+
   it('checks in a paired Ao5 late entrant and calls POST to join an already open arena', async () => {
     api.user = { uid: 7 };
     api.getOnlineCompetition.mockResolvedValue({ competition: fixture('late-check-in', { format: 'average' }) });
@@ -1121,9 +1151,13 @@ describe('online competition views', () => {
     const startsAt = new Date(Date.now() - 20_000).toISOString();
     api.getCompetitionArena.mockImplementation(async () => ({
       serverNow: new Date().toISOString(), checkedIn, seated, completed: false,
-      roomId: checkedIn ? 'already-open-room' : null, roundNumber: checkedIn ? 1 : null,
+      roomId: checkedIn ? 'already-open-room' : null, roundNumber: 1,
       startsAt: checkedIn ? startsAt : null, scramble: seated ? 'R U F2' : null,
-      inspectAt: null, solveAt: null, credentials: null, players: [],
+      inspectAt: null, solveAt: null, credentials: null,
+      waitingForStart: !checkedIn, sessionStartsAt: startsAt,
+      players: [{ id: 'peer', name: 'Zoe', wcaId: null, countryCode: null, attempts: [
+        { attemptNumber: 1, centiseconds: 1021, penalty: 'none', inspectAt: null, solveAt: null, dnfReason: null, replay: false },
+      ] }],
     }));
     api.checkInCompetition.mockImplementation(async () => { checkedIn = true; });
     api.readyCompetitionArena.mockImplementation(async () => { seated = true; });
@@ -1136,7 +1170,11 @@ describe('online competition views', () => {
     await act(async () => { await vi.waitFor(() => expect(host.textContent).toContain('连接魔方并检录')); });
     expect(api.checkInCompetition).not.toHaveBeenCalled();
     expect(api.readyCompetitionArena).not.toHaveBeenCalled();
-    expect(host.textContent).not.toContain('R U F2');
+    expect(host.querySelector('.competition-arena-scramble, .competition-arena-lobby')).toBeNull();
+    const board = host.querySelector('.competition-arena-desktop-board');
+    expect(board?.querySelector('tbody tr')?.textContent).toContain('Zoe');
+    expect(board?.querySelector('[data-player="peer"]')?.textContent).toContain('10.21');
+    expect(board?.querySelector('[data-own]')?.textContent).toContain('待检录');
     await act(async () => button('连接魔方并检录').click());
     expect(cubeFixture.connect).toHaveBeenCalledOnce();
 
@@ -1300,12 +1338,14 @@ describe('online competition views', () => {
     const lobby = () => host.querySelector('.competition-arena-lobby');
     expect(lobby()?.textContent).toContain('已检录就绪 1 / 2');
     expect(lobby()?.textContent).toContain('0:05');
-    expect(lobby()?.textContent).toContain('Bob待检录');
+    expect(lobby()?.textContent).not.toContain('Bob');
+    expect(host.querySelector('.competition-arena-desktop-board [data-player="peer"]')?.textContent).toContain('Bob待检录');
     expect(host.querySelector('.competition-arena-scramble')).toBeNull();
     await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
     expect(lobby()?.textContent).toContain('0:04');
     api.getCompetitionArena.mockClear();
     await act(async () => { await vi.advanceTimersByTimeAsync(4080); });
+    expect(lobby()?.textContent).not.toContain('0:00');
     expect(api.getCompetitionArena.mock.calls.length).toBeGreaterThan(3);
     api.getCompetitionArena.mockResolvedValue({
       serverNow: new Date().toISOString(), checkedIn: true, seated: true, completed: false, roomId: 'room',

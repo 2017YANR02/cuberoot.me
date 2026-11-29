@@ -79,7 +79,13 @@ body:has(.competition-arena) .clawd-deskpet { display: none; }
 .competition-arena-status progress { width: 28px; }
 
 .competition-arena-grid { display: grid; grid-template-columns: minmax(0,1fr); gap: 20px; flex: 1; }
-.competition-arena-grid[data-board] { grid-template-columns: 320px minmax(0,1fr); }
+.competition-arena-grid[data-board]:not([data-focus]) {
+  grid-template-columns: var(--competition-arena-board-width, 320px) 18px minmax(0,1fr);
+  gap: 8px;
+}
+.competition-arena-grid .resize-divider.competition-arena-divider { position: relative; inset: auto; width: 18px; }
+.competition-arena-hardware:has(.competition-arena-focus) { display: flex; align-items: center; gap: 6px; }
+.competition-arena-hardware > .competition-arena-focus { white-space: nowrap; }
 .competition-arena-stage, .competition-arena-seat, .competition-arena-board,
 .competition-arena-score, .competition-arena-recap, .competition-arena-board-toggle {
   min-width: 0;
@@ -268,6 +274,8 @@ body:has(.competition-arena) .clawd-deskpet { display: none; }
 @media (width < 1024px) {
   .competition-arena-grid { gap: 8px; }
   .competition-arena-grid[data-board] { grid-template-columns: minmax(0,1fr); grid-template-rows: auto 1fr; }
+  .competition-arena-grid[data-board]:not([data-focus]) { grid-template-columns: minmax(0,1fr); }
+  :is(.competition-arena-divider, .competition-arena-hardware > .competition-arena-focus) { display: none; }
   .competition-arena-desktop-board { display: none; }
   .competition-arena-board-toggle { display: block; position: relative; font-size: 12px; border-bottom: 1px solid var(--border-default); }
   .competition-arena-board-toggle > .more-toggle-summary {
@@ -326,10 +334,7 @@ body:has(.competition-arena) .clawd-deskpet { display: none; }
   .competition-arena-dock li { min-height: 39px; }
 }
 .competition-arena-lobby { display: grid; gap: 8px; padding: 8px; text-align: center; font-variant-numeric: tabular-nums; }
-.competition-arena-lobby p, .competition-arena-lobby ul { margin: 0; }
-.competition-arena-lobby ul { display: grid; gap: 4px; list-style: none; padding: 0; }
-.competition-arena-lobby li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 8px; text-align: start; }
-.competition-arena-lobby small { color: var(--muted-foreground); }
+.competition-arena-lobby p { margin: 0; }
 @media (width < 640px) {
   .competition-arena-dock { flex-direction: column; gap: 6px; }
   .competition-arena-summary { grid-auto-flow: column; justify-content: space-evenly; gap: 4px; }

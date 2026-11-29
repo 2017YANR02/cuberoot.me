@@ -365,11 +365,15 @@ export type CompetitionArenaAttempt = {
   attemptNumber: number; centiseconds: number | null; penalty: CompetitionAttemptResult['penalty'] | null;
   inspectAt: string | null; solveAt: string | null; dnfReason: CompetitionDnfReason | null; replay: boolean;
 };
-export type CompetitionArenaPlayer = CompetitionArenaIdentity & { id: string; attempts: CompetitionArenaAttempt[] };
+export type CompetitionArenaPlayer = CompetitionArenaIdentity & {
+  id: string; attempts: CompetitionArenaAttempt[]; checkedIn?: boolean; ready?: boolean;
+};
 export type CompetitionArenaSnapshot = {
   waitingForStart?: boolean; sessionStartsAt?: string; ownReady?: boolean;
   totalEntrants?: number; checkedInCount?: number; readyCount?: number;
-  lobbyPlayers?: Array<{ id: string; name: string; checkedIn: boolean; ready: boolean }>;
+  lobbyPlayers?: Array<{
+    id: string; name: string; checkedIn: boolean; ready: boolean; wcaId?: string | null; countryCode?: string | null;
+  }>;
   serverNow: string; checkedIn?: boolean; roundNumber: number | null; seated: boolean; completed: boolean; legacy?: boolean;
   roomId: string | null; startsAt: string | null; scramble: string | null; credentials: NetBattleCredentials | null;
   inspectAt: string | null; solveAt: string | null; players: CompetitionArenaPlayer[];

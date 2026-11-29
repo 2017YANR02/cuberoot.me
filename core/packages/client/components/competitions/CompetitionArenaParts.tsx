@@ -16,7 +16,6 @@ import { Tooltip } from '@/components/Tooltip';
 import { useT } from '@/hooks/useT';
 import { useLang } from '@/i18n/tr';
 import MoreToggle from '@/components/MoreToggle';
-import { displayCuberName } from '@/lib/cuber-name-display';
 import { formatWcaResult } from '@/lib/wca-format-result';
 import type { CompetitionArenaIdentity, CompetitionAttemptResult, OnlineCompetition } from '@/lib/online-competition-api';
 import type { CompetitionDnfReason } from '@cuberoot/shared/timer';
@@ -173,8 +172,8 @@ export function ArenaStatus({ readout, countdownAt, finished, total, correction,
   </div>;
 }
 
-export function ArenaTop({ competition, project, round, status, cube, showConnectionPrompt = false }: {
-  competition: OnlineCompetition; project: string; round: string; status: ReactNode; cube?: ArenaCube; showConnectionPrompt?: boolean;
+export function ArenaTop({ competition, project, round, status, cube, showConnectionPrompt = false, focusMode, onFocusMode }: {
+  competition: OnlineCompetition; project: string; round: string; status: ReactNode; cube?: ArenaCube; showConnectionPrompt?: boolean; focusMode?: boolean; onFocusMode?: () => void;
 }) {
   const t = useT();
   const lang = useLang();
@@ -189,13 +188,16 @@ export function ArenaTop({ competition, project, round, status, cube, showConnec
       {round && <span className="competition-state">{round}</span>}
     </div>
     {status}
-    {cube && device && <div className="competition-arena-hardware">
-      {(!showConnectionPrompt || device.connected) && <button ref={anchor} type="button" onClick={() => cube.openDevice()}
+    {(cube && device || focusMode !== undefined) && <div className="competition-arena-hardware">
+      {focusMode !== undefined && <button type="button" className="competition-secondary competition-arena-focus" aria-pressed={focusMode} onClick={onFocusMode}>
+        {t('专注模式', 'Focus mode')}
+      </button>}
+      {cube && device && (!showConnectionPrompt || device.connected) && <button ref={anchor} type="button" onClick={() => cube.openDevice()}
         className={`competition-arena-device ${device.connected ? 'competition-secondary' : 'competition-primary'}`}>
         {device.connected && <i className="competition-arena-connected" aria-hidden="true" />}<span>{device.connected ? device.deviceName : t('连接魔方', 'Connect cube')}</span>
         {device.connected && device.battery !== null && <><BatteryLevelIcon level={device.battery} /><span>{device.battery}%</span></>}
       </button>}
-      {(cube.deviceOpen || cube.macPrompt) && <BluetoothModal isZh={lang === 'zh'} anchorRef={showConnectionPrompt && !device.connected ? undefined : anchor} cube={cube.cube}
+      {cube && device && (cube.deviceOpen || cube.macPrompt) && <BluetoothModal isZh={lang === 'zh'} anchorRef={showConnectionPrompt && !device.connected ? undefined : anchor} cube={cube.cube}
         allowDeviceCalibration={false} connectAttempt={cube.connectAttempt} onClose={cube.closeDevice} onConnect={cube.connectDevice}
         macPrompt={cube.macPrompt} onSubmitMac={cube.resolveMac} onCancelMac={() => cube.resolveMac(null)} />}
     </div>}
@@ -274,12 +276,10 @@ export function ArenaReadinessDeadline({ at }: { at: number }) {
   </p>;
 }
 
-export function ArenaLobby({ at, total = 0, ready = 0, players, duel }: {
+export function ArenaLobby({ at, total = 0, ready = 0, duel }: {
   at: number; total?: number; ready?: number; duel?: boolean;
-  players?: Array<{ id: string; name: string; checkedIn: boolean; ready: boolean }>;
 }) {
   const t = useT();
-  const language = useLang();
   const [seconds, setSeconds] = useState(() => Math.max(0, Math.ceil((at - performance.now()) / 1000)));
   useEffect(() => {
     const update = () => setSeconds(Math.max(0, Math.ceil((at - performance.now()) / 1000)));
@@ -293,11 +293,7 @@ export function ArenaLobby({ at, total = 0, ready = 0, players, duel }: {
       : t(`已检录就绪 ${ready} / ${total} · 全员到齐或到点自动发打乱`, `${ready} / ${total} ready · Scrambles after everyone is ready or at start time`);
   return <section className="competition-arena-lobby" aria-label={t('赛前候场', 'Pre-start lobby')}>
     <p role="status">{status}</p>
-    <div>{t('距离开赛', 'Starts in')} <strong>{remaining}</strong></div>
-    {players && players.length > 1 && <ul>{players.map(player => <li key={player.id}>
-      <span>{displayCuberName(player.name, language === 'zh')}</span>
-      <small>{player.ready ? t('已就绪', 'Ready') : player.checkedIn ? t('已检录，准备中', 'Checked in · Preparing') : t('待检录', 'Awaiting check-in')}</small>
-    </li>)}</ul>}
+    {seconds > 0 && <div>{t('距离开赛', 'Starts in')} <strong>{remaining}</strong></div>}
   </section>;
 }
 

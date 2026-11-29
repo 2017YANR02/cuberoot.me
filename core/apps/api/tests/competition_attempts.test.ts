@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({ actor: vi.fn(), query: vi.fn(), ready: vi.fn()
 vi.mock('../src/platform/auth.js', () => ({ requirePlatformActor: mocks.actor }));
 vi.mock('../src/platform/db.js', () => ({
   platformDb: () => ({}), platformQuery: mocks.query,
+  platformTransaction: async (run: (db: object) => Promise<unknown>) => run({}),
   withIdempotency: async (_c: unknown, _actor: unknown, _scope: unknown, _body: unknown, run: (db: object) => Promise<unknown>) => run({}),
   sendMutation: (c: { json: (body: unknown, status: number) => Response }, result: { body: unknown; status: number }) => c.json(result.body, result.status),
 }));
@@ -106,5 +107,61 @@ describe('supervised attempts HTTP boundaries', () => {
     expect((await post('/6/result', { centiseconds: 1000, penalty: 'none' })).status).toBe(400);
     expect((await post('/1/result', { centiseconds: -1, penalty: 'none' })).status).toBe(400);
     expect(mocks.query).not.toHaveBeenCalled();
+  });
+});
+
+
+describe('Ao5 leaderboard before check-in', () => {
+  const arenaPath = `/v1/platform/competitions/registrations/${id}/arena`;
+  const sessionId = '22222222-2222-4222-8222-222222222222';
+  const serverNow = new Date('2026-09-10T12:00:05Z');
+  const roster = [{ id, name: 'Entrant', wcaId: '2024TEST01', countryCode: 'CN', checkedIn: false, ready: false }];
+  const players = [{ id: 'peer', name: 'Peer', wcaId: null, countryCode: null, attempts: [
+    { attemptNumber: 1, centiseconds: 1021, penalty: 'none' },
+  ] }];
+
+  it.each([
+    { hasStarted: false, roundNumber: null, completed: false, waitingForStart: true },
+    { hasStarted: true, roundNumber: null, completed: false, waitingForStart: false },
+    { hasStarted: false, roundNumber: 1, completed: false, waitingForStart: false },
+    { hasStarted: true, roundNumber: 3, completed: false, waitingForStart: false },
+    { hasStarted: true, roundNumber: 5, completed: true, waitingForStart: false },
+  ])('keeps the public standings readable at $roundNumber / started=$hasStarted', async ({ hasStarted, roundNumber, completed, waitingForStart }) => {
+    mocks.actor.mockResolvedValue({ userId: 1 });
+    Object.assign(row, { session_id: sessionId, project: '333', device: 'smart', kind: 'self_service', format: 'average', checked: false });
+    const visiblePlayers = roundNumber === null ? [] : players;
+    mocks.query.mockImplementation(async (_db, sql, params) => {
+      if (sql.includes('SELECT r.id::text,r.user_id')) return [row];
+      if (sql.includes('AS "lobbyPlayers"')) {
+        expect(params).toEqual([sessionId, '333', 'smart']);
+        expect(sql).toContain('LEFT JOIN app_users u ON u.id=r.user_id');
+        return [{ sessionStartsAt: serverNow, hasStarted, lobbyPlayers: roster, totalEntrants: 1, checkedInCount: 0, readyCount: 0 }];
+      }
+      if (sql.includes('WITH clock AS')) {
+        expect(params.slice(0, 4)).toEqual([sessionId, '333', 'smart', id]);
+        expect(params[5]).toBe(false);
+        expect(sql).toContain('CASE WHEN $6::boolean AND arena.starts_at<=clock.now THEN arena.scramble');
+        // Even if the query were later changed to fetch private data, the HTTP response must exclude it.
+        return [{ serverNow, roundNumber, completed, players: visiblePlayers,
+          roomId: 'private-room', startsAt: serverNow, seated: true, scramble: 'private',
+          credentials: { token: 'private' }, inspectAt: serverNow, solveAt: serverNow }];
+      }
+      throw new Error(`Unexpected query for an unchecked entry: ${sql}`);
+    });
+
+    const response = await app.request(arenaPath);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      lobbyPlayers: roster, waitingForStart, roundNumber, completed, players: visiblePlayers,
+      checkedIn: false, seated: false, roomId: null, startsAt: null,
+      scramble: null, credentials: null, inspectAt: null, solveAt: null,
+    });
+    expect(mocks.scramble).not.toHaveBeenCalled();
+  });
+
+  it('rejects another user before reading the roster or round', async () => {
+    const response = await app.request(arenaPath);
+    expect(response.status).toBe(403);
+    expect(mocks.query).toHaveBeenCalledTimes(1);
   });
 });

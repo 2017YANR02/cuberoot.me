@@ -72,7 +72,7 @@ type ArenaGroup = Pick<Entry, 'session_id' | 'project' | 'device'>;
 export async function competitionArenaLobby(db: PlatformDb, group: ArenaGroup) {
   const [lobby] = await platformQuery<{
     sessionStartsAt: Date; hasStarted: boolean; registrationClosed: boolean; totalEntrants: number;
-    checkedInCount: number; readyCount: number; lobbyPlayers: Array<{ id: string; name: string; checkedIn: boolean; ready: boolean }>;
+    checkedInCount: number; readyCount: number; lobbyPlayers: Array<{ id: string; name: string; checkedIn: boolean; ready: boolean; wcaId: string | null; countryCode: string | null }>;
   }>(db, `SELECT s.starts_at AS "sessionStartsAt",s.starts_at<=clock_timestamp() AS "hasStarted",
     ${COMPETITION_REGISTRATION_CLOSED} AS "registrationClosed", roster.*
     FROM platform_competition_sessions s JOIN platform_competitions c ON c.event_id=s.event_id
@@ -80,9 +80,10 @@ export async function competitionArenaLobby(db: PlatformDb, group: ArenaGroup) {
       SELECT COUNT(*)::int AS "totalEntrants",COUNT(*) FILTER(WHERE r.checked_in_at IS NOT NULL)::int AS "checkedInCount",
         COUNT(*) FILTER(WHERE readiness.ready)::int AS "readyCount",
         COALESCE(jsonb_agg(jsonb_build_object('id',r.id,'name',o.buyer_display_name_snapshot,
-          'checkedIn',r.checked_in_at IS NOT NULL,'ready',readiness.ready) ORDER BY r.created_at,r.id),'[]') AS "lobbyPlayers"
+          'checkedIn',r.checked_in_at IS NOT NULL,'ready',readiness.ready,'wcaId',u.wca_id,'countryCode',u.country_iso2) ORDER BY r.created_at,r.id),'[]') AS "lobbyPlayers"
       FROM platform_event_registrations r JOIN platform_event_ticket_types t ON t.id=r.ticket_type_id
       JOIN platform_order_items i ON i.id=r.order_item_id JOIN platform_orders o ON o.id=i.order_id
+      LEFT JOIN app_users u ON u.id=r.user_id
       CROSS JOIN LATERAL (SELECT r.status='confirmed' AND r.checked_in_at IS NOT NULL AND r.arena_ready_at IS NOT NULL AS ready) readiness
       WHERE r.competition_session_id=s.id AND r.competition_project=$2 AND t.competition_device=$3 AND r.status IN ('confirmed','attended')
     ) roster WHERE s.id=$1::uuid`, [group.session_id, group.project, group.device]);
@@ -229,13 +230,15 @@ export async function competitionArenaSnapshot(db: PlatformDb, entry: Entry) {
   const [snapshot] = await platformQuery(db, `WITH clock AS (SELECT clock_timestamp() AS now), arena AS (
     SELECT ar.* FROM platform_competition_arena_rounds ar WHERE ar.session_id=$1::uuid AND ar.project=$2 AND ar.device=$3
   )
-  SELECT clock.now AS "serverNow",arena.id AS "roomId",arena.number AS "roundNumber",arena.starts_at AS "startsAt",
+  SELECT clock.now AS "serverNow",arena.number AS "roundNumber",
+    CASE WHEN $6::boolean THEN arena.id END AS "roomId",CASE WHEN $6::boolean THEN arena.starts_at END AS "startsAt",
     arena.completed_at IS NOT NULL AS completed,
-    CASE WHEN arena.starts_at<=clock.now THEN arena.scramble END AS scramble,
-    (SELECT a.inspect_at FROM platform_competition_attempts a WHERE a.registration_id=$4::uuid AND a.attempt_number=arena.number) AS "inspectAt",
+    CASE WHEN $6::boolean AND arena.starts_at<=clock.now THEN arena.scramble END AS scramble,
+    (SELECT a.inspect_at FROM platform_competition_attempts a WHERE $6::boolean AND a.registration_id=$4::uuid AND a.attempt_number=arena.number) AS "inspectAt",
     (SELECT COALESCE(a.solve_at,CASE WHEN arena.device='smart' AND a.inspect_at+$5*INTERVAL '1 millisecond'<=clock.now
-      THEN a.inspect_at+$5*INTERVAL '1 millisecond' END) FROM platform_competition_attempts a WHERE a.registration_id=$4::uuid AND a.attempt_number=arena.number) AS "solveAt",
-    EXISTS(SELECT 1 FROM platform_competition_attempts a WHERE a.registration_id=$4::uuid AND a.arena_round_id=arena.id) AS seated,
+      THEN a.inspect_at+$5*INTERVAL '1 millisecond' END) FROM platform_competition_attempts a WHERE $6::boolean AND a.registration_id=$4::uuid AND a.attempt_number=arena.number) AS "solveAt",
+    EXISTS(SELECT 1 FROM platform_competition_attempts a
+      WHERE $6::boolean AND a.registration_id=$4::uuid AND a.arena_round_id=arena.id) AS seated,
     COALESCE((SELECT jsonb_agg(player) FROM (
       SELECT r.id,o.buyer_display_name_snapshot AS name,u.wca_id AS "wcaId",u.country_iso2 AS "countryCode",
         jsonb_agg(jsonb_build_object('attemptNumber',a.attempt_number,'centiseconds',a.centiseconds,'penalty',a.penalty,
@@ -249,7 +252,8 @@ export async function competitionArenaSnapshot(db: PlatformDb, entry: Entry) {
       WHERE a.arena_round_id=arena.id AND a.issued_at<=clock.now AND r.checked_in_at IS NOT NULL AND r.status IN ('confirmed','attended')
       GROUP BY r.id,o.buyer_display_name_snapshot,u.wca_id,u.country_iso2
     ) player),'[]'::jsonb) AS players
-  FROM clock LEFT JOIN arena ON TRUE`, [entry.session_id, entry.project, entry.device, entry.id, COMPETITION_OBSERVATION_WINDOW_MS]);
+  FROM clock LEFT JOIN arena ON TRUE`, [entry.session_id, entry.project, entry.device, entry.id, COMPETITION_OBSERVATION_WINDOW_MS, entry.checked]);
+  if (!entry.checked) return snapshot;
   if (snapshot?.seated !== true) {
     const legacy = await platformQuery<{
       attemptNumber: number; scramble: string; issuedAt: Date; centiseconds: number | null;
@@ -270,7 +274,7 @@ export async function competitionArenaSnapshot(db: PlatformDb, entry: Entry) {
         startsAt: current?.issuedAt ?? null, inspectAt: current?.inspectAt ?? null, solveAt: current?.solveAt ?? null,
         players: [{ ...identity, attempts: legacy.map(({ scramble: _scramble, ...attempt }) => attempt) }] };
     }
-    if (snapshot?.roomId) return { ...snapshot, scramble: null, players: [] };
+    if (snapshot?.roomId) return { ...snapshot, scramble: null };
   }
   return snapshot;
 }
