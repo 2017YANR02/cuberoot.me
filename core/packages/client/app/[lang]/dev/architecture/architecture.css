@@ -374,8 +374,8 @@
 /* ── Hero ──────────────────────────────────────── */
 
 .arch-hero {
-  max-width: 780px;
   margin: 0 auto 88px;
+  text-align: start;
 }
 
 .arch-hero-meta {
@@ -1624,6 +1624,7 @@
 }
 
 /* Interactive architecture atlas */
+.arch-hero,
 .arch-sec--wide { max-width: var(--dev-content-max); }
 
 .architecture-atlas {
