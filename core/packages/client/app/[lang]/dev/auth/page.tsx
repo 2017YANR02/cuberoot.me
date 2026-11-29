@@ -9,6 +9,7 @@ import { useRef, type ReactNode } from 'react';
 import DevTopbar from '../_shared/DevTopbar';
 import AppLink from '@/components/AppLink';
 import { useT } from '@/hooks/useT';
+import AccountWorkflow from './AccountWorkflow';
 import './auth-flow.css';
 
 function FlowNode({ children, outcome = false }: { children: ReactNode; outcome?: boolean }) {
@@ -44,22 +45,17 @@ export default function AuthFlowPage() {
     },
     block: 'start',
   });
-  return <main className="auth-map-page" ref={pageRef} onClick={event => {
+  return <main className="auth-map-page dev-width" ref={pageRef} onClick={event => {
     const link = (event.target as Element).closest('a');
     const href = link?.getAttribute('href');
     if (href?.startsWith('#')) revealSection(href.slice(1));
   }}>
 <DevTopbar />
 <header className="auth-map-header">
-<h1>{t('账号全流程', 'Account lifecycle')} <InfoTooltip iconSize={18} ariaLabel={t('说明范围与发布状态', 'Scope and release status')} content={t('一个账号可有多种登录方式。浏览器、App 安全存储和内嵌账号页保存各自会话，不是三个账号。源码实现、部署和真机验收分别记录；具体可用入口以当前平台为准。', 'One account can have multiple sign-in methods. Browser, app storage and embedded account pages keep separate sessions, not separate accounts. Implementation, deployment and device acceptance are tracked separately; available options depend on your platform.')} /></h1>
+<h1 className="dev-page-title">{t('账号全流程', 'Account lifecycle')} <InfoTooltip iconSize={18} ariaLabel={t('说明范围与发布状态', 'Scope and release status')} content={t('一个账号可有多种登录方式。浏览器、App 安全存储和内嵌账号页保存各自会话，不是三个账号。源码实现、部署和真机验收分别记录；具体可用入口以当前平台为准。', 'One account can have multiple sign-in methods. Browser, app storage and embedded account pages keep separate sessions, not separate accounts. Implementation, deployment and device acceptance are tracked separately; available options depend on your platform.')} /></h1>
+<p>{t('网站、App 和小程序共用同一个 CubeRoot 账号。了解怎样登录、增加登录方式、合并已有账号，以及退出或注销后会发生什么。', 'CubeRoot uses one account across the website, apps, and Mini Programs. See how to sign in, add a sign-in method, merge existing accounts, or sign out and delete an account.')}</p>
 </header>
-<aside className="auth-map-overview" aria-label={t('账号操作区别', 'Account actions at a glance')}>
-<dl>
-<div><dt>{t('登录', 'Sign in')}</dt><dd>{t('进入已有账号；新身份先确认是否已有账号。', 'Access an existing account; an unrecognized identity first asks whether you already have one.')}</dd></div>
-<div><dt>{t('绑定', 'Link')}</dt><dd>{t('为同一个账号增加登录方式，不迁移其他账号的数据。', 'Add a sign-in method to the same account without moving another account’s data.')}</dd></div>
-<div><dt>{t('合并', 'Merge')}</dt><dd>{t('把 B 的受支持数据并入 A；需验证、确认方向，成功后不可撤销。', 'Move supported data from B into A after verification and direction confirmation. A completed merge cannot be undone.')}</dd></div>
-<div><dt>{t('退出与注销', 'Sign out or delete')}</dt><dd>{t('退出保留账号；注销永久删除账号，但不会自动取消外部订阅。', 'Signing out keeps the account. Deletion is permanent and does not automatically cancel external subscriptions.')}</dd></div>
-</dl></aside>
+<AccountWorkflow />
 <details id="platforms" className="auth-map-reference auth-map-chapter"><MoreToggle as="summary" animate={false}><span><strong>{t('平台入口', 'Platforms')}</strong><small>{t('网站、App 与小程序共用同一个账号。', 'Website, apps and Mini Programs share one account.')}</small></span></MoreToggle><div className="auth-map-reference-body">
 <h2 id="platform-title">{t('从哪里进入？账号不按平台分家', 'Where do you start? Platforms do not create separate account systems')}</h2>
 <p className="auth-map-note">{t('安装端也可从「计时器设置 → 高级」登录、管理或退出账号；此入口与「我的」共用登录和会话流程，关闭设置窗口不会退出账号。', 'Installed apps also offer sign-in, account management and sign-out under Timer settings → Advanced. These actions share the My account authentication and session flow; closing settings does not sign out.')}</p>

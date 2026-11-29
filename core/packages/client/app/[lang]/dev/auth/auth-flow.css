@@ -1,7 +1,12 @@
-.auth-map-page { max-width: 1040px; margin: 0 auto; padding: 28px 20px 64px; color: var(--foreground); }
-.auth-map-header { margin-bottom: 24px; }
-.auth-map-header h1 { font-size: clamp(26px, 4vw, 38px); font-weight: 700; margin: 14px 0; }
-.auth-map-header p { max-width: 760px; line-height: 1.75; color: var(--muted-foreground); }
+.auth-map-page { padding-block: var(--dev-top-space) 40px; color: var(--foreground); }
+.auth-map-header { padding-block: 36px 32px; }
+.auth-map-header h1 { display: flex; align-items: center; gap: 12px; }
+.auth-map-header p { max-width: 760px; margin: 12px 0 0; font-size: 17px; color: var(--muted-foreground); }
+.auth-workflow { margin-bottom: 36px; }
+.auth-workflow-heading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 8px 18px; margin-bottom: 16px; }
+.auth-workflow-heading a { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
+.auth-workflow .dev-workflow-content > h3 { font-size: clamp(19px, 2.4vw, 24px); }
+.auth-workflow .dev-workflow-links a { font-size: 14px; }
 .auth-map-nav { display: flex; flex-wrap: wrap; gap: 10px 22px; margin-top: 22px; font-size: 16px; }
 .auth-map-nav a { padding: 8px 0; }
 .auth-map-section { padding: 28px 0; border-top: 1px solid var(--border-default); }
@@ -52,7 +57,6 @@
 .auth-map-footer span { color: var(--muted-foreground); }
 @media (max-width: 760px) {
   .auth-map-platforms { grid-template-columns: 1fr 1fr; }
-  .auth-map-page { padding: 20px 16px 48px; }
   .auth-map-branches { grid-template-columns: 1fr; gap: 26px; border-top: none; margin-top: 0; }
   .auth-map-branches::before { display: none; }
   .auth-map-lane { border-top: 1px solid var(--border-default); margin-top: 22px; padding-top: 22px; }
@@ -65,14 +69,8 @@
 }
 
 .auth-map-page p { line-height: 1.75; }
-.auth-map-header > p { font-size: 18px; }
-.auth-map-header > .auth-map-note { font-size: 16px; }
 .auth-map-steps .auth-map-arrow { display: none; }
 .auth-map-steps .auth-map-node { border: 0; background: none; text-align: left; padding: 4px 0 10px 8px; }
-.auth-map-overview { margin: 20px 0 28px; }
-.auth-map-overview dl { display: grid; grid-template-columns: 1fr 1fr; gap: 20px 32px; }
-.auth-map-overview dt { font-weight: 650; margin-bottom: 6px; }
-.auth-map-overview dd { margin: 0; font-size: 16px; line-height: 1.7; }
 .auth-map-reference { border-top: 1px solid var(--border-default); padding: 18px 0; }
 .auth-map-reference > summary { display: flex; align-items: center; gap: 16px; width: 100%; font-size: 18px; font-weight: 600; justify-content: space-between; text-align: left; }
 .auth-map-reference-body { padding-top: 16px; overflow-wrap: anywhere; }
@@ -80,14 +78,8 @@
 .auth-map-reference-body > section:first-child { border: 0; padding-top: 0; }
 .auth-map-reference-body h2 { font-size: 19px; }
 .auth-map-page :focus-visible { outline: 2px solid var(--ring); outline-offset: 4px; }
-@media (max-width: 600px) { .auth-map-overview dl { grid-template-columns: 1fr; gap: 16px; } }
 
 /* Default overview stays short; full flows and their anchors remain available. */
-.auth-map-page { max-width: 940px; padding-block: 20px 32px; }
-.auth-map-header { margin-bottom: 16px; }
-.auth-map-header h1 { display: flex; align-items: center; gap: 12px; font-size: 30px; margin: 12px 0; }
-.auth-map-overview { margin: 16px 0 24px; }
-.auth-map-overview dl { gap: 16px 28px; }
 .auth-map-chapter { padding: 12px 0; }
 .auth-map-chapter > summary { padding: 6px 0; }
 .auth-map-chapter > summary strong { display: block; font-size: 18px; }
@@ -96,8 +88,5 @@
 .auth-map-reference-body { padding-top: 12px; }
 .auth-map-footer { margin-top: 8px; }
 @media (max-width: 600px) {
-  .auth-map-header h1 { font-size: 26px; }
-  .auth-map-overview dl { grid-template-columns: 1fr; gap: 12px; }
-  .auth-map-overview dd { line-height: 1.6; }
   .auth-map-chapter > summary small { font-size: 15px; }
 }
