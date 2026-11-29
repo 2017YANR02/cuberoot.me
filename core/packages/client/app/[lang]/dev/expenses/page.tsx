@@ -5,7 +5,7 @@ import { UserRound } from '@app-foundation/icons/lucide';
 import AppLink from '@/components/AppLink';
 import DevTopbar from '../_shared/DevTopbar';
 import { useLang } from '@/i18n/tr';
-import { RMB_PER_USD, EXPENSES, ANNUAL_RECURRING_CNY, EQUIPMENT_GROUPS, ONE_TIME_EXPENSES, ONE_TIME_TOTAL, type RecurringAmount, type EquipmentAmount } from '@/lib/infrastructure-costs';
+import { annualExpenseCny, RMB_PER_USD, EXPENSES, ANNUAL_RECURRING_CNY, EQUIPMENT_GROUPS, ONE_TIME_EXPENSES, ONE_TIME_TOTAL, type RecurringAmount, type EquipmentAmount } from '@/lib/infrastructure-costs';
 import '../infrastructure/infrastructure.css';
 
 type Lang = 'zh' | 'en';
@@ -19,6 +19,18 @@ const EXPENSE_LOGOS: Record<string, { file: string; lightFile?: string; wide?: b
   'CapCut Chinese version': { file: 'jianying.jpg', appIcon: true },
   'Business online banking service fee': { file: 'cmb.png' },
 };
+
+function equipmentPrice(amount: EquipmentAmount): number {
+  if (typeof amount === 'number') return amount;
+  return 'value' in amount ? amount.value : -Infinity;
+}
+
+const recurringByPrice = [...EXPENSES].sort((a, b) => annualExpenseCny(b.amount) - annualExpenseCny(a.amount));
+const oneTimeByPrice = [...ONE_TIME_EXPENSES].sort((a, b) => b.amount - a.amount);
+const equipmentByCategory = EQUIPMENT_GROUPS.map(group => ({
+  ...group,
+  items: [...group.items].sort((a, b) => equipmentPrice(b.amount) - equipmentPrice(a.amount)),
+}));
 
 function localize<T>(lang: Lang, value: { zh: T; en: T }): T {
   return value[lang];
@@ -92,7 +104,7 @@ export default function ExpensesPage() {
           </h3>
           <div className="infra-equipment-groups">
           <dl className="infra-expenses infra-equipment-list">
-            {EXPENSES.map((expense) => {
+            {recurringByPrice.map((expense) => {
               const logo = EXPENSE_LOGOS[expense.name.en];
               return <div key={`${expense.name.en}-${expense.amount.value}`} className="infra-equipment-featured" data-site-surface="panel">
                 {expense.name.en === 'Internship' && <div className="infra-equipment-art infra-brand-art" aria-hidden="true">
@@ -145,7 +157,7 @@ export default function ExpensesPage() {
           </h3>
           <div className="infra-equipment-groups">
             <dl className="infra-expenses infra-equipment-list">
-              {ONE_TIME_EXPENSES.map(expense => (
+              {oneTimeByPrice.map(expense => (
                 <div key={expense.name.en} className="infra-equipment-featured" data-site-surface="panel">
                   <dt>
                     <span>{localize(lang, expense.name)}</span>
@@ -157,7 +169,7 @@ export default function ExpensesPage() {
             </dl>
           </div>
           <div className="infra-equipment-groups">
-            {EQUIPMENT_GROUPS.map((group) => (
+            {equipmentByCategory.map((group) => (
               <section className="infra-equipment-group" key={group.category.en} aria-label={localize(lang, group.category)}>
                 <h3>{localize(lang, group.category)}</h3>
                 <dl className="infra-expenses infra-equipment-list">
