@@ -1,257 +1,195 @@
 'use client';
 
-import { useCopy } from '@/hooks/useCopy';
-import DevTopbar from '../_shared/DevTopbar';
-// /dev/dead-code documents knip and CubeRoot’s dead-code checks.
-
 import Link from '@/components/AppLink';
 import { CopySuccessIcon } from '@/components/CopySuccessIcon';
-import { Copy, FileX2, PackageX, FunctionSquare, Terminal, ShieldCheck, Layers } from '@app-foundation/icons/lucide';
+import MoreToggle from '@/components/MoreToggle';
+import { useCopy } from '@/hooks/useCopy';
+import { tr } from '@/i18n/tr';
+import { ArrowDown, ArrowRight, Code2, Copy, GitFork, ListChecks, ScanSearch, ShieldCheck, Terminal } from '@app-foundation/icons/lucide';
+import DevTopbar from '../_shared/DevTopbar';
+import '../_shared/dev-guard-reference.css';
 import './dead-code.css';
-import { tr, useLang } from '@/i18n/tr';
 
-function CodeBlock({ code, label }: { code: string; label?: string }) {
+const DETECTIONS = [
+  {
+    key: 'files',
+    title: { zh: '未引用的文件', en: 'Unreachable files' },
+    description: { zh: '页面或功能移除后留下的模块，从现有入口已无法访问。', en: 'For example, a module left behind by a removed page with no path from any current entry point.' },
+  },
+  {
+    key: 'dependencies',
+    title: { zh: '闲置的依赖', en: 'Unused dependencies' },
+    description: { zh: '代码已改用其他库，但旧库还留在 package.json 里。', en: 'For example, a package still declared in package.json after the code has switched to a different library.' },
+  },
+  {
+    key: 'unlisted',
+    title: { zh: '漏声明的依赖', en: 'Unlisted dependencies' },
+    description: { zh: '代码直接引用了某个包，但安装时只是由另一个依赖间接带入。', en: 'The code uses a package directly, but it is only installed as a dependency of another package.' },
+  },
+  {
+    key: 'binaries',
+    title: { zh: '漏声明的命令行工具', en: 'Unlisted command-line tools' },
+    description: { zh: '项目脚本调用了某个工具，但项目的依赖里没有声明它。', en: 'A project script calls a tool that the project has not declared as a dependency.' },
+  },
+];
+
+const CLEANUP_STEPS = [
+  {
+    signal: 'TypeScript · noUnusedLocals',
+    title: { zh: '清掉遗留导入', en: 'Remove the stale import' },
+    artifact: "import { exportCsv } from './export-csv';",
+    description: {
+      zh: '去掉导出按钮后，页面仍导入 exportCsv，类型检查会指出这个未使用的导入。',
+      en: 'After the export button is removed, typechecking flags the unused exportCsv import still on the page.',
+    },
+  },
+  {
+    signal: 'Knip · files',
+    title: { zh: '检查导出模块还有没有入口', en: 'Check whether the export module is reachable' },
+    artifact: 'export-csv.ts',
+    description: {
+      zh: '清掉最后一处导入后，如果任何入口都到不了这个模块，Knip 就会把它列为未引用文件。',
+      en: 'Once the last import is removed, Knip reports the module as unused if no entry point can reach it.',
+    },
+  },
+  {
+    signal: 'Knip · dependencies',
+    title: { zh: '复查模块留下的依赖', en: 'Check for leftover dependencies' },
+    artifact: 'package.json → csv-writer',
+    description: {
+      zh: '删除模块后再扫描。如果工作区已没有地方用 csv-writer，就可以从依赖清单中一起移除。',
+      en: 'Scan again after deleting the module. If the workspace no longer uses csv-writer, remove it from the dependency manifest too.',
+    },
+  },
+];
+
+const CI_COMMAND = 'pnpm exec knip --include files,dependencies,unlisted,binaries --no-config-hints';
+
+function CodeBlock({ code, label, description }: { code: string; label: string; description: string }) {
   const { copied, copy } = useCopy();
-  const onCopy = () => copy(code);
   return (
-    <div className="dc-code">
-      {label && <div className="dc-code-label">{label}</div>}
-      <button type="button" className="dc-code-copy" onClick={onCopy} aria-label={copied ? 'Copied' : 'Copy'}>
-        {copied ? <CopySuccessIcon size={13} /> : <Copy size={13} />}
-        <span>{copied ? 'copied' : 'copy'}</span>
-      </button>
-      <pre className="dc-code-pre"><code>{code}</code></pre>
-    </div>
+    <article className="dc-command">
+      <div className="dc-command-heading">
+        <h3>{label}</h3>
+        <button
+          type="button"
+          className="dc-command-copy"
+          aria-label={copied
+            ? tr({ zh: `已复制 ${label}`, en: `Copied ${label}` })
+            : tr({ zh: `复制 ${label} 命令`, en: `Copy command for ${label}` })}
+          onClick={() => copy(code)}
+        >
+          {copied ? <CopySuccessIcon size={15} /> : <Copy size={15} aria-hidden="true" />}
+          {copied ? tr({ zh: '已复制', en: 'Copied' }) : tr({ zh: '复制命令', en: 'Copy command' })}
+        </button>
+      </div>
+      <p>{description}</p>
+      <pre><code>{code}</code></pre>
+    </article>
   );
 }
 
-interface DetectCard {
-  Icon: typeof FileX2;
-  tag: string;
-  zh: { title: string; desc: string };
-  en: { title: string; desc: string };
-  guarded: boolean;
-}
-
-const DETECTS: DetectCard[] = [
-  {
-    Icon: FileX2, tag: 'files', guarded: true,
-    zh: { title: '没人 import 的文件', desc: '整个文件没有任何入口能到达 —— 最值钱的一类,直接删。' },
-    en: { title: 'Unreachable files', desc: 'Whole modules no entry point can reach. The highest-value category — just delete.' },
-  },
-  {
-    Icon: PackageX, tag: 'dependencies', guarded: true,
-    zh: { title: '装了没用的依赖', desc: 'package.json 里声明、代码里却没人用的包。拖慢 install、撑大 lockfile。' },
-    en: { title: 'Unused dependencies', desc: 'Packages declared in package.json that nothing imports. Slows install, bloats the lockfile.' },
-  },
-  {
-    Icon: PackageX, tag: 'unlisted', guarded: true,
-    zh: { title: '用了没声明的依赖', desc: '代码 import 了、package.json 里却没列的包。靠传递依赖侥幸能跑,迟早炸。' },
-    en: { title: 'Unlisted dependencies', desc: 'Packages the code imports but package.json never declares. Works by transitive luck until it breaks.' },
-  },
-  {
-    Icon: Terminal, tag: 'binaries', guarded: true,
-    zh: { title: '脚本里调的幽灵命令', desc: 'package.json scripts 调了、却没作为依赖装的命令行工具。' },
-    en: { title: 'Phantom binaries', desc: 'CLI tools invoked in package.json scripts but never installed as a dependency.' },
-  },
-  {
-    Icon: FunctionSquare, tag: 'exports', guarded: false,
-    zh: { title: '没人用的 export', desc: '导出了却无人 import 的函数 / 类型 / 常量。本站存量大(过度导出),暂不卡 CI,留待逐步收敛。' },
-    en: { title: 'Unused exports', desc: 'Functions / types / consts exported but never imported. Large backlog here (over-export) — not gated in CI yet.' },
-  },
-];
-
-interface LayerCard {
-  n: string;
-  Icon: typeof Layers;
-  status: 'on' | 'skip';
-  zh: { title: string; when: string; desc: string };
-  en: { title: string; when: string; desc: string };
-}
-
-const LAYERS: LayerCard[] = [
-  {
-    n: '0', Icon: ShieldCheck, status: 'on',
-    zh: { title: 'tsconfig 编译期', when: '写入 / typecheck 即拦', desc: 'noUnusedLocals + noUnusedParameters。未用的 import / 局部变量 / 参数在 CI typecheck(tsgo)直接红,最便宜的一层。' },
-    en: { title: 'tsconfig compile-time', when: 'caught at typecheck', desc: 'noUnusedLocals + noUnusedParameters. Unused imports / locals / params turn CI typecheck (tsgo) red. The cheapest layer.' },
-  },
-  {
-    n: '1', Icon: Layers, status: 'skip',
-    zh: { title: 'eslint unused-imports', when: '评估后跳过', desc: 'Layer 0 开了之后高度冗余 —— 未用 import / 变量已被编译期拦死。唯一增量是 eslint --fix 自动删,不值得为此再挂一套 lint。' },
-    en: { title: 'eslint unused-imports', when: 'evaluated, skipped', desc: 'Highly redundant once Layer 0 is on — unused imports / locals are already caught at compile-time. Only upside is auto-fix; not worth a whole lint pass.' },
-  },
-  {
-    n: '2', Icon: ShieldCheck, status: 'on',
-    zh: { title: 'knip CI 棘轮', when: 'commit / CI 兜底', desc: '跨文件的死文件 / 依赖 / 幽灵命令编译期看不见,交给 knip 在 CI 卡。已清零的四类用硬门槛锁住,新债直接红。' },
-    en: { title: 'knip CI ratchet', when: 'caught in CI', desc: 'Cross-file dead files / deps / phantom binaries are invisible to the compiler — knip gates them in CI. The four cleared categories are hard-locked; new debt turns red.' },
-  },
-];
-
-const KNIP_JSON = `{
-  "$schema": "https://unpkg.com/knip@6/schema.json",
-  "ignore": ["cube555-daemon/**", "**/pkg/*_bg.wasm.d.ts"],
-  "ignoreBinaries": ["netstat", "wasm-pack"],
-  "ignoreDependencies": ["tsx"],
-  "workspaces": {
-    "packages/client": {
-      "entry": [
-        "app/**/{page,layout,route,...}.{ts,tsx}",
-        "scripts/**/*.{mjs,cjs,mts,ts}",
-        "tests/**/*.{ts,tsx,cjs,mjs}"
-      ],
-      "ignore": ["public/**", "**/sim/**"]
-    }
-    // ...server / *-build 各包入口
-  }
-}`;
-
-const CI_GUARD = `# .github/workflows/test.yml — 只卡已清零的四类,
-# 不卡 unused exports/types(过度导出噪声,另行收敛)
-pnpm exec knip \\
-  --include files,dependencies,unlisted,binaries \\
-  --no-config-hints`;
-
-const RUN_LOCAL = `# 本地全量扫(含 exports/types 噪声)
-pnpm exec knip
-
-# 只看 CI 卡的四类(应为空)
-pnpm exec knip --include files,dependencies,unlisted,binaries`;
-
 export default function DeadCodePage() {
-  const lang = useLang();
-
-  const results = [
-    { num: '27', zh: '个死文件清除', en: 'dead files removed' },
-    { num: '3', zh: '个未用依赖', en: 'unused deps' },
-    { num: '11', zh: '个未用符号', en: 'unused symbols' },
-    { num: '0', zh: '现存逃逸', en: 'offenders now' },
-  ];
-
   return (
-    <div className="dc-page">
-      <DevTopbar standalone />
-      <div className="dc-shell dev-width">
+    <main className="guard-reference dev-width">
+      <DevTopbar />
+      <header className="guard-reference-hero">
+        <h1 className="dev-page-title">{tr({ zh: '死代码守卫', en: 'Dead-code checks' })}</h1>
+        <p>{tr({ zh: '删除功能或更换依赖后，守卫会找出项目里留下的闲置代码。', en: 'These checks catch unused code left behind after a feature is removed or a dependency is replaced.' })}</p>
+      </header>
 
-        <header className="dc-hero">
-          <div className="dc-hero-tag">// {tr({ zh: '死代码防治', en: 'dead-code prevention' })} · knip 6.21</div>
-          <h1 className="dev-page-title">{tr({ zh: '死代码检查', en: 'Dead-code checks' })}</h1>
-          <p className="dc-hero-sub">
-            {tr({
-              zh: '没人调用的文件、装了不用的依赖、导出却无人 import 的函数 —— 多 AI 并行开发下,死代码堆得飞快。这页讲我们怎么用 knip 把它扫干净,再用三层守卫把它挡在门外。',
-              en: 'Files nobody calls, dependencies nobody uses, exports nobody imports — under multi-AI parallel development, dead code piles up fast. Here is how we sweep it with knip, then keep it out with a three-layer guard.',
-            })}
-          </p>
-          <div className="dc-hero-stats">
-            {results.map((r) => (
-              <div className="dc-stat" key={r.num}>
-                <span className="dc-stat-num">{r.num}</span>
-                <span className="dc-stat-label">{tr(r)}</span>
-              </div>
-            ))}
+      <section className="guard-reference-section" aria-labelledby="dead-code-flow">
+        <h2 id="dead-code-flow">{tr({ zh: '一次改动，两种检查', en: 'Two checks on the same change' })}</h2>
+        <figure className="dc-coverage" aria-labelledby="dead-code-flow">
+          <div className="dc-source guard-diagram-title">
+            <GitFork size={19} aria-hidden="true" />
+            {tr({ zh: '源码与依赖改动', en: 'Source and dependency changes' })}
           </div>
-        </header>
-
-        {/* 01 — why knip */}
-        <section className="dc-section">
-          <header className="dc-sec-head">
-            <span className="dc-sec-num">01</span>
-            <h2 className="dc-sec-title">{tr({ zh: '为什么是 knip', en: 'Why knip' })}</h2>
-          </header>
-          <div className="dc-prose">
-            <p>
-              {tr({
-                zh: 'knip 是 JS/TS 单仓(monorepo)死代码检测的事实标准:从你声明的入口出发做可达性分析,一次报出没人用的文件、导出、依赖、以及脚本里调的幽灵命令。它看的是「整个项目」的依赖图,这正是单文件 linter 看不到的盲区。',
-                en: 'knip is the de-facto standard for dead-code detection in JS/TS monorepos: starting from the entry points you declare, it does reachability analysis and reports unused files, exports, dependencies, and phantom binaries in one pass. It sees the whole-project dependency graph — exactly the blind spot a per-file linter has.',
-              })}
-            </p>
-            <p>
-              {tr({
-                zh: '到 2026 年它仍是首选:老牌的 ts-prune 早已归档停更;Biome、oxlint 很快但本质是 linter,管不了「跨文件没人 import 的整个文件 / 依赖」这类全局问题。knip 名场面是 Vercel 用它一口气删掉约 30 万行死代码。',
-                en: 'In 2026 it is still the first pick: the older ts-prune is long archived; Biome and oxlint are fast but are linters at heart — they cannot answer whole-project questions like "this entire file / dependency is imported by nobody". knip is famous for letting Vercel delete ~300k lines of dead code in one sweep.',
-              })}
-            </p>
-          </div>
-        </section>
-
-        {/* 02 — what it detects */}
-        <section className="dc-section">
-          <header className="dc-sec-head">
-            <span className="dc-sec-num">02</span>
-            <h2 className="dc-sec-title">{tr({ zh: 'knip 抓什么', en: 'What knip detects' })}</h2>
-            <p className="dc-sec-desc">
-              {tr({ zh: '带 CI 标的四类已在本站 CI 卡死;exports 暂不卡(存量大,另行收敛)。', en: 'The four CI-tagged categories are gated here; exports is not gated yet (large backlog, converging separately).' })}
-            </p>
-          </header>
-          <div className="dc-detect-grid">
-            {DETECTS.map((d) => {
-              const t = d[lang];
-              const Icon = d.Icon;
-              return (
-                <div className={`dc-detect-card${d.guarded ? ' is-guarded' : ''}`} key={d.tag}>
-                  <div className="dc-detect-head">
-                    <Icon size={16} strokeWidth={2} />
-                    <span className="dc-detect-tag">{d.tag}</span>
-                    {d.guarded
-                      ? <span className="dc-detect-badge on">CI</span>
-                      : <span className="dc-detect-badge off">{tr({ zh: '暂缓', en: 'later' })}</span>}
-                  </div>
-                  <h3 className="dc-detect-title">{t.title}</h3>
-                  <p className="dc-detect-desc">{t.desc}</p>
+          <div className="dc-split" aria-hidden="true"><ArrowDown size={16} /><ArrowDown size={16} /></div>
+          <div className="dc-branches">
+            <article className="dc-lane">
+              <h3 className="guard-diagram-title">
+                <Code2 size={19} aria-hidden="true" />{tr({ zh: 'TypeScript 类型检查', en: 'TypeScript typecheck' })}
+              </h3>
+              <p>{tr({ zh: '查看单个文件内，哪些声明已经没有用途。', en: 'Finds declarations that are no longer used within a file.' })}</p>
+              <dl className="dc-detections">
+                <div>
+                  <dt>{tr({ zh: '未使用的导入和局部变量', en: 'Unused imports and local variables' })}</dt>
+                  <dd>{tr({ zh: '删掉功能后，原来的导入或中间变量还留在文件里。', en: 'Removing a feature can leave behind an import or an intermediate variable.' })}</dd>
                 </div>
-              );
-            })}
-          </div>
-        </section>
-
-        {/* 03 — three layer guard */}
-        <section className="dc-section">
-          <header className="dc-sec-head">
-            <span className="dc-sec-num">03</span>
-            <h2 className="dc-sec-title">{tr({ zh: '三层守卫', en: 'Three-layer guard' })}</h2>
-            <p className="dc-sec-desc">
-              {tr({ zh: '立约束先问「最早能卡在哪」:编译期 + CI 多层一起铺,别只做事后那层。', en: 'When setting a constraint, ask "what is the earliest gate": stack compile-time + CI together, not just the after-the-fact layer.' })}
-            </p>
-          </header>
-          <div className="dc-layer-list">
-            {LAYERS.map((l) => {
-              const t = l[lang];
-              const Icon = l.Icon;
-              return (
-                <div className={`dc-layer-card status-${l.status}`} key={l.n}>
-                  <div className="dc-layer-n">{l.n}</div>
-                  <div className="dc-layer-body">
-                    <div className="dc-layer-head">
-                      <Icon size={15} strokeWidth={2} />
-                      <h3 className="dc-layer-title">{t.title}</h3>
-                      <span className={`dc-layer-when ${l.status}`}>{t.when}</span>
-                    </div>
-                    <p className="dc-layer-desc">{t.desc}</p>
-                  </div>
+                <div>
+                  <dt>{tr({ zh: '未使用的参数', en: 'Unused parameters' })}</dt>
+                  <dd>{tr({ zh: '函数声明仍接收参数，函数体里却已经用不到它。', en: 'A function still accepts an argument its body no longer uses.' })}</dd>
                 </div>
-              );
-            })}
+              </dl>
+            </article>
+
+            <article className="dc-lane">
+              <h3 className="guard-diagram-title"><ListChecks size={19} aria-hidden="true" />Knip</h3>
+              <p>{tr({ zh: '从项目入口追踪引用。以下四类问题会让 CI 检查失败。', en: 'Follows references from project entry points. The four categories below fail CI.' })}</p>
+              <dl className="dc-detections">
+                {DETECTIONS.map(({ key, title, description }) => (
+                  <div key={key}>
+                    <dt>{tr(title)} <code>{key}</code></dt>
+                    <dd>{tr(description)}</dd>
+                  </div>
+                ))}
+              </dl>
+              <p className="dc-local-coverage">
+                <strong>{tr({ zh: '仅本地全量扫描', en: 'Full local scan only' })}</strong>
+                {tr({ zh: '也报告其他模块未引用的导出函数、类型与常量。', en: 'Also reports exported functions, types and constants that other modules never reference.' })}
+              </p>
+            </article>
           </div>
-        </section>
+        </figure>
+      </section>
 
-        {/* 04 — config + commands */}
-        <section className="dc-section">
-          <header className="dc-sec-head">
-            <span className="dc-sec-num">04</span>
-            <h2 className="dc-sec-title">{tr({ zh: '配置与命令', en: 'Config & commands' })}</h2>
-            <p className="dc-sec-desc">
-              {tr({ zh: '配置在 core/knip.json:显式列出 Next App Router 入口,忽略 public/ 运行时资产与活跃改动目录。', en: 'Config lives in core/knip.json: entry points are listed explicitly, public/ runtime assets and actively-edited dirs are ignored.' })}
-            </p>
-          </header>
-          <CodeBlock code={KNIP_JSON} label="core/knip.json" />
-          <CodeBlock code={CI_GUARD} label={tr({ zh: 'CI 守卫', en: 'CI guard' })} />
-          <CodeBlock code={RUN_LOCAL} label={tr({ zh: '本地跑', en: 'run locally' })} />
-        </section>
+      <section className="guard-reference-section dc-followup" aria-labelledby="dead-code-example">
+        <h2 id="dead-code-example"><ScanSearch size={19} aria-hidden="true" />{tr({ zh: '以移除报表的 CSV 导出为例', en: 'Cleaning up after removing CSV export' })}</h2>
+        <ol className="dc-cleanup-flow" role="list">
+          {CLEANUP_STEPS.map(({ signal, title, artifact, description }, index) => (
+            <li key={signal}>
+              <span className="dc-cleanup-signal">{signal}</span>
+              <h3>{tr(title)}</h3>
+              <code className="dc-cleanup-artifact">{artifact}</code>
+              <p>{tr(description)}</p>
+              {index < CLEANUP_STEPS.length - 1 && <ArrowRight className="dc-cleanup-arrow" size={17} aria-hidden="true" />}
+            </li>
+          ))}
+        </ol>
+        <p>{tr({
+          zh: '移除文件前，先核对它是否由路由、脚本或动态加载路径使用，再复跑扫描确认。',
+          en: 'Before removing a file, check whether a route, script or dynamic loading path uses it. Then rerun the scan.',
+        })}</p>
+      </section>
 
-        <footer className="dc-foot">
-          <span className="dc-foot-text">{tr({ zh: '清零后用硬门槛锁,新债直接红', en: 'cleared to zero, then hard-locked — new debt turns red' })}</span>
-          <Link href="/dev" className="dc-foot-link">/dev</Link>
-        </footer>
-      </div>
-    </div>
+      <section className="guard-reference-section dc-followup" aria-labelledby="dead-code-config">
+        <h2 id="dead-code-config"><Terminal size={19} aria-hidden="true" />{tr({ zh: '在本地扫描与复核', en: 'Scan and verify locally' })}</h2>
+        <p>{tr({ zh: <>两条命令都在 <code>core/</code> 目录运行。</>, en: <>Run both commands from <code>core/</code>.</> })}</p>
+        <div className="dc-command-grid">
+          <CodeBlock
+            code="pnpm exec knip"
+            label={tr({ zh: '全量扫描', en: 'Full scan' })}
+            description={tr({ zh: '盘点待清理的文件、依赖和未使用的导出。', en: 'Find candidates for cleanup, including unused exports.' })}
+          />
+          <CodeBlock
+            code={CI_COMMAND}
+            label={tr({ zh: '复现 CI 检查', en: 'Reproduce the CI check' })}
+            description={tr({ zh: '提交前核对会阻塞 CI 的四类问题。', en: 'Check the four categories that block CI before committing.' })}
+          />
+        </div>
+        <details className="guard-reference-details dc-config">
+          <MoreToggle as="summary">{tr({ zh: '配置文件与检查范围', en: 'Configuration files and scope' })}</MoreToggle>
+          <div className="dc-command-details">
+            <p>{tr({
+              zh: <><code>core/knip.json</code> 登记各工作区入口和排除项。Web 的 <code>tsconfig.json</code> 通过 <code>noUnusedLocals</code> 和 <code>noUnusedParameters</code> 启用文件内的检查。</>,
+              en: <><code>core/knip.json</code> lists entry points and exclusions by workspace. The web app’s <code>tsconfig.json</code> enables checks within files through <code>noUnusedLocals</code> and <code>noUnusedParameters</code>.</>,
+            })}</p>
+          </div>
+        </details>
+      </section>
+
+      <Link href="/dev/guards" className="guard-reference-related"><ShieldCheck size={16} aria-hidden="true" />{tr({ zh: '约束守卫', en: 'Code guards' })}</Link>
+    </main>
   );
 }
