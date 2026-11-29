@@ -71,7 +71,6 @@ const FACES: Face[] = [
       { href: '/dev/dead-code', name: { zh: '死代码守卫', en: 'Dead code' }, description: { zh: '未使用文件、依赖与导出的治理', en: 'Checks for unused files, dependencies and exports' } },
       { href: '/dev/expenses', name: { zh: '支出与设备', en: 'Expenses' }, description: { zh: '设备、工位、人员与服务订阅的投入', en: 'Investment in equipment, workspaces, staffing and subscriptions' } },
       { href: '/dev/traffic-incident-2026-09', name: { zh: '9 月流量事件', en: 'Traffic incident' }, description: { zh: '2026 年 9 月的流量排查与处置记录', en: 'Investigation and response to the September 2026 traffic incident' } },
-      { href: '/admin/team', name: { zh: 'Workspace', en: 'Workspace' }, description: { zh: '项目、工作记录与团队协作', en: 'Projects, work updates and team collaboration' } },
     ],
   },
   {

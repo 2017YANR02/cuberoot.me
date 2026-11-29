@@ -212,28 +212,18 @@ export default function OpsPage() {
 
   return (
     <div className="ops-page">
-      <div className="ops-bg" aria-hidden="true" />
-      <div className="ops-bg-glow" aria-hidden="true" />
-
       <DevTopbar standalone />
-      <div className="ops-shell">
+      <div className="ops-shell dev-width">
 
         <header className="ops-hero">
-          <div className="ops-hero-prompt">
-            <span className="ops-hero-user">cuberoot</span>
-            <span className="ops-hero-at">@</span>
-            <span className="ops-hero-host">runbook</span>
-            <span className="ops-hero-colon">:</span>
-            <span className="ops-hero-path">~</span>
-            <span className="ops-hero-sigil">$</span>
-          </div>
-          <h1 className="ops-hero-title">
-            ops<span className="ops-hero-cursor">_</span>
-          </h1>
+          <h1 className="dev-page-title">{tr({ zh: '运维手册', en: 'Operations runbook' })}</h1>
           <p className="ops-hero-sub">
-            {tr({ zh: '日常维护命令的实战手册。每条带前置条件、耗时、踩坑、复制即跑。', en: "Hands-on runbook of routine commands. Prereqs, runtime, gotchas — copy-and-go."
-            })}
+            {tr({ zh: '按分类查找日常维护命令、执行条件和操作说明。', en: 'Find routine maintenance commands, prerequisites, and instructions by category.' })}
           </p>
+          <div className="ops-hero-prompt" aria-hidden="true">
+            <Terminal size={17} />
+            <code>cuberoot@runbook:~$</code>
+          </div>
         </header>
 
         {isAdmin && (
