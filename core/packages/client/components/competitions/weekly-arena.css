@@ -13,7 +13,7 @@
 .weekly-brand > .compact-select { flex: none; }
 .weekly-project { min-inline-size: 0; }
 .weekly-project .puzzle-picker-trigger { color: var(--accent); }
-.weekly-hardware > button { white-space: nowrap; min-block-size: 32px; font-size: .75rem; }
+.weekly-hardware > .competition-secondary { white-space: nowrap; min-block-size: 32px; font-size: .75rem; }
 .weekly-hardware .competition-arena-connected[data-off] { background: var(--muted-foreground); }
 
 .weekly-grid {
@@ -66,7 +66,7 @@
 .weekly-quick { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 3px 7px; }
 .weekly-chips { display: flex; flex-wrap: wrap; gap: 4px; }
 .weekly-quick > span { color: var(--muted-foreground); font-size: .75rem; }
-.weekly-chips button, .weekly-brands li {
+.weekly-chip, .weekly-brands li {
   border: 1px solid var(--border-default);
   border-radius: 999px;
   background: transparent;
@@ -76,7 +76,7 @@
   font-size: .75rem;
   white-space: nowrap;
 }
-.weekly-chips button[aria-pressed='true'] {
+.weekly-chip[aria-pressed='true'] {
   background: var(--accent-soft);
   border-color: color-mix(in srgb, var(--accent) 45%, var(--border-default));
   color: var(--foreground);
@@ -232,7 +232,7 @@
 .weekly-dock-head { justify-content: space-between; }
 .weekly-dock-summary { font-size: .75rem; color: var(--muted-foreground); }
 .weekly-dock-summary strong { color: var(--foreground); font-family: var(--font-mono), monospace; }
-.weekly-dock-tabs button {
+.weekly-dock-tab {
   padding: 4px 7px;
   color: var(--muted-foreground);
   background: transparent;
@@ -241,7 +241,7 @@
   font: inherit;
   font-size: .8125rem;
 }
-.weekly-dock-tabs button[aria-pressed='true'] { background: var(--accent-soft); color: var(--foreground); border-color: var(--border-default); }
+.weekly-dock-tab[aria-pressed='true'] { background: var(--accent-soft); color: var(--foreground); border-color: var(--border-default); }
 .weekly-slots, .weekly-detail-attempts { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 5px; }
 .weekly-slot {
   display: grid;
@@ -348,7 +348,7 @@ button.weekly-slot:not(:disabled):hover { border-color: var(--accent); backgroun
   .weekly-brand > .compact-select { grid-area: 2 / 1 / 3 / 3; justify-self: start; }
   .weekly-brand > .weekly-project { grid-area: 2 / 3; justify-self: end; }
   .weekly-hud .competition-arena-hardware.weekly-hardware { grid-area: 1 / 3; max-inline-size: min(33vw, 135px); }
-  .weekly-hud .competition-arena-hardware.weekly-hardware > button:not(.competition-arena-device) { display: none; }
+  .weekly-hud .competition-arena-hardware.weekly-hardware > .competition-secondary:not(.competition-arena-device) { display: none; }
   .weekly-hud .competition-arena-hardware.weekly-hardware > .competition-arena-device { font-size: .72rem; min-inline-size: 0; }
   .weekly-hud .competition-arena-status.weekly-status { grid-area: 3 / 1 / 4 / 4; min-block-size: 22px; justify-content: flex-start; padding-inline: 4px; }
   .weekly-stage-center > .competition-arena-cube { --cube-h: 150px; }

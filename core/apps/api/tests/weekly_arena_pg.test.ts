@@ -109,6 +109,16 @@ describe.skipIf(!databaseUrl)('Weekly Arena routes on PostgreSQL', () => {
     }
   });
 
+  it('cascades account deletion from the entry to attempts and device reports', async () => {
+    const attempt = await issue(1);
+    await deviceRun(attempt, 1);
+    await issue(2);
+    await sql`DELETE FROM app_users WHERE id = 1`;
+    expect(await sql`SELECT user_id::int AS id FROM weekly_arena_entries`).toEqual([{ id: 2 }]);
+    expect(await sql`SELECT id FROM weekly_arena_attempts WHERE id = ${attempt.attemptId}`).toHaveLength(0);
+    expect(await sql`SELECT attempt_id FROM weekly_arena_device_reports WHERE attempt_id = ${attempt.attemptId}`).toHaveLength(0);
+  });
+
   it('isolates public data, reuses concurrent scrambles and rate-limits six consecutive abandons', async () => {
     const meta = await request('meta');
     expect(meta.headers.get('Cache-Control')).toBe('public, max-age=10, s-maxage=10');

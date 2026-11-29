@@ -108,8 +108,8 @@ export function WeeklyArenaStage({ cube, active, readout, project, me, loggedIn,
     <div className="weekly-dock">
       <div className="weekly-dock-head">
         <div className="weekly-dock-tabs" aria-label={t('成绩视图', 'Results view')} role="group">
-          <button type="button" aria-pressed={!recent} disabled={stowRecap} onClick={() => setRecent(false)}>{t('Top-20 计分槽位', 'Top-20 scoring slots')}</button>
-          <button type="button" aria-pressed={recent} disabled={stowRecap} onClick={() => setRecent(true)}>{t('最近记录', 'Recent solves')}</button>
+          <button className="weekly-dock-tab" type="button" aria-pressed={!recent} disabled={stowRecap} onClick={() => setRecent(false)}>{t('Top-20 计分槽位', 'Top-20 scoring slots')}</button>
+          <button className="weekly-dock-tab" type="button" aria-pressed={recent} disabled={stowRecap} onClick={() => setRecent(true)}>{t('最近记录', 'Recent solves')}</button>
         </div>
         <div className="weekly-dock-summary">
           {entry?.top20MeanCs != null && <span>{entry.qualified ? t('Top-20 均值', 'Top-20 avg') : t('预估均值', 'Provisional avg')} <strong>{weeklyTime(entry.top20MeanCs, project, true)}</strong></span>}

@@ -187,7 +187,7 @@ body:has(.competitions[data-offstage] .competition-preflight) .bluetooth-modal .
 .competition-offstage-order { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 6px; }
 .competition-offstage-order a { min-width: 0; color: inherit; }
 .competition-offstage-order .competition-icon-button { width: 28px; height: 28px; }
-.competitions[data-offstage] .competition-entry-pass-actions button:disabled { color: var(--muted-foreground); background: var(--muted); opacity: 1; }
+.competitions[data-offstage] .competition-entry-pass-actions .competition-primary:disabled { color: var(--muted-foreground); background: var(--muted); opacity: 1; }
 
 @media (width < 480px) {
   .competitions[data-offstage] .competition-entry-pass-main { grid-template-columns: minmax(0, 1fr); }
@@ -271,8 +271,8 @@ body:has(.competitions[data-offstage] .competition-preflight) .bluetooth-modal {
   padding-inline: 0;
 }
 .competition-registration-options :is(.competition-project, .competition-session)[aria-pressed='true'] { border-color: var(--accent); }
-.competition-registration-options button:not(:disabled, [aria-pressed='true']):hover { background: var(--muted); }
-.competition-registration-options button:disabled { color: var(--muted-foreground); }
+.competition-registration-options :is(.competition-project, .competition-session)[aria-pressed='false']:not(:disabled):hover { background: var(--muted); }
+.competition-registration-options :is(.competition-project, .competition-session):disabled { color: var(--muted-foreground); }
 .competition-registration-options .competition-project > .cubing-icon {
   font-size: 1em;
   color: inherit;

@@ -340,7 +340,7 @@ body:has(.competition-arena) .clawd-deskpet { display: none; }
 .competition-arena-readiness-message { margin: 0 0 8px; color: var(--muted-foreground); }
 .competition-arena-check-in { display: grid; gap: 6px; justify-items: center; margin: 0 auto; max-width: 44ch; }
 .competition-arena-check-in[data-smart] { grid-template-rows: auto auto auto; width: min(100%, 44ch); }
-.competition-arena-check-in[data-smart] > button { grid-row: 2; width: min(100%, 17rem); }
+.competition-arena-check-in[data-smart] > .competition-primary { grid-row: 2; width: min(100%, 17rem); }
 .competition-arena-check-in p { margin: 0; }
 .competition-arena-countdown { display: grid; justify-items: center; gap: 4px; padding: 4px 8px; }
 .competition-arena-countdown > strong { font-size: clamp(28px, 4.2vw, 44px); line-height: 1; }
@@ -583,7 +583,7 @@ body:has(.competition-arena) .clawd-deskpet { display: none; }
   margin: 0;
 }
 .competition-stage-reading .competition-score-form label { min-width: 0; max-width: 125px; }
-.competition-stage-reading .competition-score-form input { min-width: 0; width: 100%; }
+.competition-stage-reading .competition-score-form .platform-field-control[type="number"] { min-width: 0; width: 100%; }
 .competition-duel-recording {
   grid-area: recording;
   align-self: end;

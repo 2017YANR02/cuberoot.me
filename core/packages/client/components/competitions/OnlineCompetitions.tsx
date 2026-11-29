@@ -1458,10 +1458,10 @@ function CompetitionScoreboardRow({ row, rank, own, competition }: {
       </td>
       <td role="cell" className="competition-scoreboard-actions">
         <div>
-          {own && <button type="button" aria-expanded={panel === 'report'} aria-controls={`${id}-report`} onClick={() => toggle('report')}>
+          {own && <button type="button" className="competition-scoreboard-action" aria-expanded={panel === 'report'} aria-controls={`${id}-report`} onClick={() => toggle('report')}>
             {t('战报', 'Report')}
           </button>}
-          <MoreToggle expanded={panel === 'attempts'} animate={false} aria-label={t('五次成绩', 'All attempts')}
+          <MoreToggle className="competition-scoreboard-action" expanded={panel === 'attempts'} animate={false} aria-label={t('五次成绩', 'All attempts')}
             aria-controls={`${id}-attempts`} onClick={() => toggle('attempts')} />
         </div>
       </td>

@@ -980,7 +980,7 @@ body:has(.competitions[data-offstage]) :is(.clawd-deskpet, .deskpet-compact) { d
   justify-content: flex-end;
   gap: var(--competition-space-1);
 }
-.competition-scoreboard-actions button {
+.competition-scoreboard-actions .competition-scoreboard-action {
   box-sizing: border-box;
   display: inline-flex;
   align-items: center;
@@ -998,8 +998,8 @@ body:has(.competitions[data-offstage]) :is(.clawd-deskpet, .deskpet-compact) { d
   cursor: pointer;
 }
 .competition-scoreboard-actions .more-toggle { min-width: var(--competition-control-compact); }
-.competition-scoreboard-actions button:hover { background: var(--card); }
-.competition-scoreboard-actions button:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.competition-scoreboard-actions .competition-scoreboard-action:hover { background: var(--card); }
+.competition-scoreboard-actions .competition-scoreboard-action:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .competition-scoreboard-actions .more-toggle-chevron { width: 1em; height: 1em; }
 .competition-scoreboard .competition-result-table .competition-scoreboard-detail > td {
   padding-block: 0 var(--competition-space-3);
@@ -1118,7 +1118,7 @@ body:has(.competitions[data-offstage]) :is(.clawd-deskpet, .deskpet-compact) { d
   border-block-end-color: var(--competition-scoreboard-divider, var(--border-default));
 }
 .competition-offstage-report .competition-report-attempts li:last-child { border-block-end: 0; }
-.competition-offstage-report .competition-report-share button { min-height: var(--competition-control); }
+.competition-offstage-report .competition-report-share { min-height: var(--competition-control); }
 .competition-report-dialog[data-offstage-report] .competition-report-panel {
   padding: var(--competition-panel-padding);
   border-radius: var(--competition-radius-panel);
@@ -1332,7 +1332,7 @@ body:has(.competitions[data-offstage]) .reconstruct-modal .reconstruct-playback-
   border-radius: var(--competition-radius-panel);
 }
 .competition-priority-notice p { margin: 0; font-size: var(--competition-type-secondary); }
-.competition-priority-notice button { margin-inline-start: auto; }
+.competition-priority-notice .competition-secondary { margin-inline-start: auto; }
 
 @media (width <= 640px) {
   .competition-key-strip, .competition-registration-meta { grid-template-columns: minmax(0, 1fr); }

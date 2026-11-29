@@ -218,11 +218,14 @@ describe('competition arena acceptance', () => {
     await act(async () => root.render(createElement(DeviceProbe, { stage: 'scrambling', scramble: 'R U', live: true })));
     const socket = LiveSocket.current;
     await act(async () => socket.ready());
+    await vi.waitFor(() => expect(host.querySelector('[data-hint="current"]')?.textContent).toBe('R'));
     const wrong = smartCubeTargetFacelets('F')!;
     await act(async () => publishDevice(wrong, 'F'));
-    await vi.waitFor(() => expect(host.querySelector('[data-preview="3d"]')?.getAttribute('data-facelets')).toBe(wrong));
-    expect(host.querySelector('output')?.getAttribute('data-correction')).toBe('true');
-    expect(host.querySelector('[data-hint="correction"]')?.textContent).toBe("F'");
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-preview="3d"]')?.getAttribute('data-facelets')).toBe(wrong);
+      expect(host.querySelector('output')?.getAttribute('data-correction')).toBe('true');
+      expect(host.querySelector('[data-hint="correction"]')?.textContent).toBe("F'");
+    });
     expect(socket.sent.at(-1)).toMatchObject({ type: 'move', round: 2, seq: 1, move: 'F' });
 
     await openArenaDevice();

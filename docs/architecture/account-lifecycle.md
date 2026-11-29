@@ -27,7 +27,7 @@
 
 <!-- auth-doc-review
 {
-  "fingerprint": "283de5dd4ace052ddb39aaa823e677b0aceac2f09653d02375dad0227f99621d",
-  "reason": "Reviewed the account and privacy entry points for the Douyin consent confirmation. Updated the public bilingual sign-in guidance and recorded the separate policy links. Competition follow requests extend the shared HTTP method type. Reviewed the isolated legacy competition review redirect, weekly arena route registration and schema, and installed-client timer state changes. These changes leave sign-in, session handoff, identity binding, and deletion behavior unchanged."
+  "fingerprint": "14020c4044cc4708ee915419c56e8b2996358091fc4f7c312f0f2ed0f47b853f",
+  "reason": "Reviewed the account and privacy entry points for the Douyin consent confirmation. Updated the public bilingual sign-in guidance and recorded the separate policy links. Competition follow requests extend the shared HTTP method type. Reviewed the isolated legacy competition review redirect, weekly arena route registration and schema, and installed-client timer state changes. Sign-in, session handoff and identity binding remain unchanged. Weekly Arena entries, attempts and device reports are removed by account deletion through foreign keys. The existing merge guard stops merges that would discard a source account’s weekly entries."
 }
 -->

@@ -138,10 +138,10 @@ export function WeeklyArenaBoard({ data, me, loggedIn, zones, scope, selection, 
       </div>
       <div className="weekly-quick">
         <div className="weekly-chips">
-          <button type="button" aria-pressed={!selection} disabled={locked} onClick={() => filter('', '')}>{t('全球', 'Worldwide')}</button>
-          {myCountry && <button type="button" aria-pressed={scope.country === myCountry && !scope.region} disabled={locked}
+          <button className="weekly-chip" type="button" aria-pressed={!selection} disabled={locked} onClick={() => filter('', '')}>{t('全球', 'Worldwide')}</button>
+          {myCountry && <button className="weekly-chip" type="button" aria-pressed={scope.country === myCountry && !scope.region} disabled={locked}
             onClick={() => filter(myCountry.toLowerCase(), '')}>{label(myCountry)}</button>}
-          {myCountry && myRegion && <button type="button" aria-pressed={scope.country === myCountry && scope.region === myRegion} disabled={locked}
+          {myCountry && myRegion && <button className="weekly-chip" type="button" aria-pressed={scope.country === myCountry && scope.region === myRegion} disabled={locked}
             onClick={() => filter(myCountry.toLowerCase(), myRegion)}>{label(myCountry, myRegion)}</button>}
         </div>
         {data && <span>{t(`${data.totalQualified} 人上榜`, `${data.totalQualified} ranked`)}</span>}
