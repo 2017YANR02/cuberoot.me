@@ -1,193 +1,149 @@
 'use client';
 
-import { useCopy } from '@/hooks/useCopy';
-import DevTopbar from '../_shared/DevTopbar';
+import { useEffect, useState } from 'react';
+import { Archive, Copy, Database, Folder, Hammer, Pencil, Plus, Sparkles, Terminal, Trash2, UploadCloud, X } from '@app-foundation/icons/lucide';
+import { CopySuccessIcon } from '@/components/CopySuccessIcon';
+import { LoadingIndicator } from '@/components/LoadingIndicator';
 import MoreToggle from '@/components/MoreToggle';
 import { useContentRefreshKey } from '@/hooks/useContentRefreshKey';
-
-// Ported from packages/client-vite/src/pages/code/OpsPage.tsx.
-
-import { useEffect, useMemo, useState } from 'react';
-import Link from '@/components/AppLink';
-import { useTranslation } from 'react-i18next';
-import { CopySuccessIcon } from '@/components/CopySuccessIcon';
-import { Copy, Database, Hammer, UploadCloud, Archive, Terminal, Sparkles, Plus, Pencil, Trash2, X } from '@app-foundation/icons/lucide';
+import { useCopy } from '@/hooks/useCopy';
+import { tr, useLang } from '@/i18n/tr';
 import { useIsAdmin } from '@/lib/auth-store';
 import { createCommand, updateCommand, deleteCommand, listCommands, type OpsCommandInput } from '@/lib/ops-api';
+import DevTopbar from '../_shared/DevTopbar';
 import './ops.css';
-import { tr } from '@/i18n/tr';
-import { LoadingIndicator } from '@/components/LoadingIndicator';
+
+const CATEGORIES = [
+  { id: 'db', zh: '数据库', en: 'Database', Icon: Database },
+  { id: 'build', zh: '构建', en: 'Build', Icon: Hammer },
+  { id: 'deploy', zh: '部署', en: 'Deploy', Icon: UploadCloud },
+  { id: 'backup', zh: '备份', en: 'Backup', Icon: Archive },
+  { id: 'prompt', zh: 'AI 提示词', en: 'AI prompts', Icon: Sparkles },
+] as const;
 
 type Lang = 'zh' | 'en';
-type CategoryId = 'db' | 'build' | 'deploy' | 'backup' | 'prompt';
+type CategoryId = (typeof CATEGORIES)[number]['id'];
 
-interface CategoryDef {
-  id: CategoryId;
-  zh: string;
-  en: string;
-  Icon: typeof Database;
-}
-
-const CATEGORIES: CategoryDef[] = [
-  { id: 'db', zh: '数据库', en: 'Database', Icon: Database
-},
-  { id: 'build', zh: '构建', en: 'Build', Icon: Hammer
-},
-  { id: 'deploy', zh: '部署', en: 'Deploy', Icon: UploadCloud },
-  { id: 'backup', zh: '备份', en: 'Backup', Icon: Archive
-},
-  { id: 'prompt', zh: 'AI 提示词', en: 'AI Prompt', Icon: Sparkles
-},
-];
-
-interface Variant {
-  zh: { label: string; note: string };
-  en: { label: string; note: string };
-  cmd: string;
-}
-
-// DB shape returned by GET /v1/ops/commands (flat title_zh/title_en for SQL friendliness).
-interface OpCommand {
+interface OpCommand extends Omit<OpsCommandInput, 'id' | 'category'> {
   id: string;
   category: CategoryId;
-  cwd?: string;
-  position: number;
-  chips: { zh: string; en: string
- }[];
-  title_zh: string;
-  title_en: string;
-  desc_zh: string;
-  desc_en: string;
-  cmd: string;
-  variants: Variant[];
 }
 
+function RunbookIllustration() {
+  return (
+    <div className="ops-illustration" aria-hidden="true">
+      <div className="ops-illustration-terminal">
+        <div className="ops-illustration-window"><i /><i /><i /></div>
+        <div className="ops-illustration-screen"><Terminal size={27} /><i /><i /></div>
+      </div>
+      <div className="ops-illustration-ports">
+        {CATEGORIES.map(({ id, Icon }) => <span key={id}><Icon size={15} /></span>)}
+      </div>
+    </div>
+  );
+}
 
-function CodeBlock({ cmd, idx, mode = 'shell' }: { cmd: string; idx: string; mode?: 'shell' | 'prompt' }) {
+function CodeBlock({ cmd, isPrompt }: { cmd: string; isPrompt: boolean }) {
   const { copied, copy } = useCopy();
-  const onCopy = () => copy(cmd);
   return (
-    <div className="ops-code" data-idx={idx} data-mode={mode}>
-      <button
-        type="button"
-        className="ops-code-copy"
-        onClick={onCopy}
-        aria-label={copied ? 'Copied' : 'Copy'}
-      >
-        {copied ? <CopySuccessIcon size={14} /> : <Copy size={14} />}
-        <span>{copied ? 'copied' : 'copy'}</span>
-      </button>
-      <pre className="ops-code-pre">
-        {cmd.split('\n').map((line, i) => (
-          <div key={i} className="ops-code-line">
-            {mode === 'shell' && <span className="ops-code-prompt">$</span>}
-            <span className="ops-code-text">{line || ' '}</span>
-          </div>
-        ))}
-      </pre>
-    </div>
-  );
-}
-
-function VariantBlock({ v, lang, idx, mode }: { v: Variant; lang: Lang; idx: string; mode?: 'shell' | 'prompt' }) {
-  return (
-    <div className="ops-variant">
-      <div className="ops-variant-label">
-        <span className="ops-variant-arrow">↳</span>
-        {v[lang].label}
+    <div className="ops-code" data-prompt={isPrompt}>
+      <div className="ops-code-toolbar">
+        {isPrompt ? <Sparkles size={14} aria-hidden="true" /> : <Terminal size={15} aria-hidden="true" />}
+        <button type="button" className="ops-code-copy" onClick={() => copy(cmd)}>
+          {copied ? <CopySuccessIcon size={14} /> : <Copy size={14} aria-hidden="true" />}
+          {copied
+            ? tr({ zh: '已复制', en: 'Copied' })
+            : tr(isPrompt ? { zh: '复制提示词', en: 'Copy prompt' } : { zh: '复制命令', en: 'Copy command' })}
+        </button>
       </div>
-      <div className="ops-variant-note">{v[lang].note}</div>
-      <CodeBlock cmd={v.cmd} idx={idx} mode={mode} />
+      <pre className="ops-code-pre">{isPrompt ? cmd : <code>{cmd}</code>}</pre>
     </div>
   );
 }
 
-function OpCard({ op, lang, isAdmin, onEdit, onDelete }: { op: OpCommand; lang: Lang; isAdmin: boolean; onEdit: () => void; onDelete: () => void }) {
-  const [variantsOpen, setVariantsOpen] = useState(false);
-  const cat = CATEGORIES.find((c) => c.id === op.category)!;
-  const CatIcon = cat.Icon;
+function OpCard({ op, lang, isAdmin, onEdit, onDelete }: {
+  op: OpCommand;
+  lang: Lang;
+  isAdmin: boolean;
+  onEdit: () => void;
+  onDelete: () => void;
+}) {
   const title = lang === 'zh' ? op.title_zh : op.title_en;
-  const desc = lang === 'zh' ? op.desc_zh : op.desc_en;
+  const description = lang === 'zh' ? op.desc_zh : op.desc_en;
+  const labels = op.chips.map(chip => chip[lang]).filter(Boolean);
   const isPrompt = op.category === 'prompt';
-  const Container = isPrompt ? 'details' : 'article';
-  return (
-    <Container className="ops-card" data-cat={op.category}>
-      {isPrompt && (
-        <MoreToggle as="summary" className="ops-prompt-summary">
+  const actions = isAdmin && (
+    <div className="ops-admin-actions">
+      <button type="button" className="ops-admin-btn" onClick={onEdit} aria-label={tr({ zh: `编辑 ${title}`, en: `Edit ${title}` })}>
+        <Pencil size={15} aria-hidden="true" />
+      </button>
+      <button type="button" className="ops-admin-btn ops-admin-btn-danger" onClick={onDelete} aria-label={tr({ zh: `删除 ${title}`, en: `Delete ${title}` })}>
+        <Trash2 size={15} aria-hidden="true" />
+      </button>
+    </div>
+  );
 
-          <h2 className="ops-card-title">{title}</h2>
-        </MoreToggle>
+  const body = (
+    <>
+      {description && <p className="ops-card-desc">{description}</p>}
+      <CodeBlock cmd={op.cmd} isPrompt={isPrompt} />
+      {op.variants?.length > 0 && (
+        <details className="ops-variants">
+          <MoreToggle as="summary">
+            {tr({ zh: `其他用法（${op.variants.length}）`, en: `Other uses (${op.variants.length})` })}
+          </MoreToggle>
+          <div className="ops-variants-body">
+            {op.variants.map((variant, index) => (
+              <section className="ops-variant" key={index}>
+                <h4>{variant[lang].label}</h4>
+                {variant[lang].note && <p>{variant[lang].note}</p>}
+                <CodeBlock cmd={variant.cmd} isPrompt={isPrompt} />
+              </section>
+            ))}
+          </div>
+        </details>
       )}
-      <div className={isPrompt ? 'ops-prompt-content' : undefined}>
-        <div className="ops-card-rail" aria-hidden="true" />
-        <header className="ops-card-head">
-          <div className="ops-card-cat">
-            <CatIcon size={14} strokeWidth={2} />
-            <span>{cat[lang]}</span>
-          </div>
-          <div className="ops-card-head-right">
-            {op.cwd && (
-              <div className="ops-card-cwd" title="CWD">
-                <Terminal size={12} strokeWidth={2} />
-                <span>{op.cwd}</span>
-              </div>
-            )}
-            {isAdmin && (
-              <>
-                <button type="button" className="ops-admin-btn" onClick={onEdit} title={tr({ zh: '编辑', en: 'Edit'
-              })} aria-label={tr({ zh: '编辑', en: 'Edit'
-              })}>
-                  <Pencil size={13} />
-                </button>
-                <button type="button" className="ops-admin-btn ops-admin-btn-danger" onClick={onDelete} title={tr({ zh: '删除', en: 'Delete'
-              })} aria-label={tr({ zh: '删除', en: 'Delete'
-              })}>
-                  <Trash2 size={13} />
-                </button>
-              </>
-            )}
-          </div>
-        </header>
-        {!isPrompt && <h2 className="ops-card-title">{title}</h2>}
-        <div className="ops-card-chips">
-          {op.chips.map((c, i) => (
-            <span key={i} className="ops-chip">{c[lang]}</span>
-          ))}
-        </div>
-        <p className="ops-card-desc">{desc}</p>
-        <CodeBlock cmd={op.cmd} idx={`${op.id}-main`} mode={op.category === 'prompt' ? 'prompt' : 'shell'} />
-        {op.variants && op.variants.length > 0 && (
-          <div className="ops-card-variants">
-            <MoreToggle
-              type="button"
-              className="ops-variants-toggle"
-              onClick={() => setVariantsOpen((o) => !o)}
-              expanded={variantsOpen}
-            >
+    </>
+  );
+  const metadata = (op.cwd || labels.length > 0) && (
+    <span className="ops-card-meta">
+      {op.cwd && <span className="ops-card-cwd"><Folder size={14} aria-hidden="true" /><code>{op.cwd}</code></span>}
+      {labels.map((label, index) => <span key={index}>{label}</span>)}
+    </span>
+  );
 
-              <span>
-                {lang === 'zh' ? `变体 (${op.variants.length})` : `Variants (${op.variants.length})`}
-              </span>
-            </MoreToggle>
-            {variantsOpen && (
-              <div className="ops-variants-body">
-                {op.variants.map((v, i) => (
-                  <VariantBlock key={i} v={v} lang={lang} idx={`${op.id}-v${i}`} mode={op.category === 'prompt' ? 'prompt' : 'shell'} />
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-    </Container>
+  if (isPrompt) {
+    return (
+      <details className="ops-prompt">
+        <MoreToggle as="summary" className="ops-prompt-summary">
+          <span className="ops-prompt-label">
+            <span className="ops-card-title">{title}</span>
+            {metadata}
+          </span>
+        </MoreToggle>
+        <div className="ops-prompt-body">
+          {actions}
+          {body}
+        </div>
+      </details>
+    );
+  }
+
+  return (
+    <article className="ops-card">
+      <header className="ops-card-head">
+        <h3 className="ops-card-title">{title}</h3>
+        {actions}
+      </header>
+      {metadata}
+      {body}
+    </article>
   );
 }
 
 export default function OpsPage() {
-  const { i18n } = useTranslation();
-  const lang: Lang = (i18n.language.startsWith('zh') ? 'zh' : 'en');
+  const lang = useLang();
   const isAdmin = useIsAdmin();
-  const [filter, setFilter] = useState<CategoryId | 'all'>('all');
   const [commands, setCommands] = useState<OpCommand[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [editor, setEditor] = useState<{ mode: 'add' | 'edit'; op?: OpCommand } | null>(null);
@@ -196,127 +152,84 @@ export default function OpsPage() {
   const refresh = () => {
     setErr(null);
     listCommands<OpCommand>()
-      .then((data) => setCommands(data))
+      .then(setCommands)
       .catch((e: Error) => setErr(e.message));
   };
   useEffect(() => { refresh(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [refreshKey]);
 
-  const counts = useMemo(() => {
-    const m: Record<string, number> = { all: commands?.length ?? 0 };
-    for (const c of CATEGORIES) m[c.id] = 0;
-    for (const op of commands ?? []) m[op.category] = (m[op.category] ?? 0) + 1;
-    return m;
-  }, [commands]);
-
-  const visible = !commands ? [] : (filter === 'all' ? commands : commands.filter((op) => op.category === filter));
+  const sections = CATEGORIES.map((category) => ({
+    category,
+    items: commands?.filter(op => op.category === category.id) ?? [],
+  })).filter(({ items }) => items.length > 0);
 
   return (
     <div className="ops-page">
       <DevTopbar standalone />
-      <div className="ops-shell dev-width">
-
+      <main className="ops-shell dev-width">
         <header className="ops-hero">
-          <h1 className="dev-page-title">{tr({ zh: '运维手册', en: 'Operations runbook' })}</h1>
-          <p className="ops-hero-sub">
-            {tr({ zh: '按分类查找日常维护命令、执行条件和操作说明。', en: 'Find routine maintenance commands, prerequisites, and instructions by category.' })}
-          </p>
-          <div className="ops-hero-prompt" aria-hidden="true">
-            <Terminal size={17} />
-            <code>cuberoot@runbook:~$</code>
+          <div>
+            <h1 className="dev-page-title">{tr({ zh: '运维手册', en: 'Operations runbook' })}</h1>
+            <p className="ops-hero-sub">{tr({
+              zh: '查阅维护命令、执行条件和可复用的 AI 提示词。',
+              en: 'Look up maintenance commands, prerequisites, and reusable AI prompts.',
+            })}</p>
           </div>
+          <RunbookIllustration />
         </header>
 
-        {isAdmin && (
-          <div className="ops-admin-bar">
-            <button type="button" className="ops-admin-new" onClick={() => setEditor({ mode: 'add' })}>
-              <Plus size={14} />
-              <span>{tr({ zh: '新建命令', en: 'New command' })}</span>
-            </button>
-            <span className="ops-admin-hint">
-              {tr({ zh: 'admin 模式 · 改动即生效 (5min 公共缓存)', en: 'admin mode · changes are live (5min public cache)'
-            })}
-            </span>
+        {(sections.length > 1 || isAdmin) && (
+          <div className="ops-index">
+            {sections.length > 1 && (
+              <nav aria-label={tr({ zh: '手册目录', en: 'Runbook contents' })}>
+                {sections.map(({ category: { id, Icon, ...label } }) => (
+                  <a key={id} href={`#ops-${id}`}><Icon size={16} aria-hidden="true" />{tr(label)}</a>
+                ))}
+              </nav>
+            )}
+            {isAdmin && (
+              <button type="button" className="ops-admin-new" onClick={() => setEditor({ mode: 'add' })}>
+                <Plus size={16} aria-hidden="true" />{tr({ zh: '新建命令', en: 'New command' })}
+              </button>
+            )}
           </div>
         )}
 
-        <nav className="ops-filters" aria-label={tr({ zh: '分类过滤', en: 'category filter'
-        })}>
-          <button
-            type="button"
-            className={`ops-filter ${filter === 'all' ? 'is-active' : ''}`}
-            onClick={() => setFilter('all')}
-          >
-            <span className="ops-filter-dot" />
-            <span>{tr({ zh: '全部', en: 'All' })}</span>
-            <span className="ops-filter-count">{counts.all}</span>
-          </button>
-          {CATEGORIES.map((c) => {
-            const Icon = c.Icon;
-            const n = counts[c.id] ?? 0;
-            return (
-              <button
-                key={c.id}
-                type="button"
-                className={`ops-filter ${filter === c.id ? 'is-active' : ''}`}
-                data-cat={c.id}
-                onClick={() => setFilter(c.id)}
-                disabled={n === 0}
-              >
-                <Icon size={13} strokeWidth={2} />
-                <span>{c[lang]}</span>
-                <span className="ops-filter-count">{n}</span>
-              </button>
-            );
-          })}
-        </nav>
+        {err && <p className="ops-empty" role="status">{tr({ zh: `加载失败（${err}）`, en: `Could not load commands (${err})` })}</p>}
+        {!err && commands === null && (
+          <div className="ops-empty"><LoadingIndicator>{tr({ zh: '加载中…', en: 'Loading…' })}</LoadingIndicator></div>
+        )}
+        {!err && commands?.length === 0 && <p className="ops-empty">{tr({ zh: '手册暂无内容', en: 'The runbook is empty' })}</p>}
 
-        <main className="ops-list">
-          {err && (
-            <div className="ops-empty">
-              {lang === 'zh' ? `加载失败: ${err}` : `Failed to load: ${err}`}
+        {sections.map(({ category: { id, Icon, ...label }, items }) => (
+          <section className="ops-section" id={`ops-${id}`} key={id} aria-labelledby={`ops-${id}-title`}>
+            <h2 className="ops-section-title" id={`ops-${id}-title`}>
+              <Icon size={20} aria-hidden="true" />{tr(label)}
+            </h2>
+            <div className={id === 'prompt' ? 'ops-prompt-list' : 'ops-command-list'}>
+              {items.map(op => (
+                <OpCard
+                  key={op.id}
+                  op={op}
+                  lang={lang}
+                  isAdmin={isAdmin}
+                  onEdit={() => setEditor({ mode: 'edit', op })}
+                  onDelete={async () => {
+                    const title = lang === 'zh' ? op.title_zh : op.title_en;
+                    if (!window.confirm(tr({ zh: `删除“${title}”（${op.id}）？`, en: `Delete “${title}” (${op.id})?` }))) return;
+                    try { await deleteCommand(op.id); refresh(); }
+                    catch (e) { window.alert((e as Error).message); }
+                  }}
+                />
+              ))}
             </div>
-          )}
-          {!err && commands === null && (
-            <div className="ops-empty"><LoadingIndicator>{tr({ zh: '加载中...', en: 'Loading...'
-            })}</LoadingIndicator></div>
-          )}
-          {visible.map((op) => (
-            <OpCard
-              key={op.id}
-              op={op}
-              lang={lang}
-              isAdmin={isAdmin}
-              onEdit={() => setEditor({ mode: 'edit', op })}
-              onDelete={async () => {
-                const t = lang === 'zh' ? `删除 "${op.title_zh}" (${op.id})?` : `Delete "${op.title_en}" (${op.id})?`;
-                if (!window.confirm(t)) return;
-                try { await deleteCommand(op.id); refresh(); }
-                catch (e) { window.alert((e as Error).message); }
-              }}
-            />
-          ))}
-          {!err && commands !== null && visible.length === 0 && (
-            <div className="ops-empty">
-              {tr({ zh: '这个分类还没有命令', en: 'No commands in this category yet'
-            })}
-            </div>
-          )}
-        </main>
-
-        <footer className="ops-foot">
-          <span className="ops-foot-text">
-            {tr({ zh: '命令会持续增补 · 一处一个原则', en: 'Always growing · one-place principle'
-            })}
-          </span>
-          <Link href="/" className="ops-foot-link">CubeRoot</Link>
-        </footer>
-      </div>
+          </section>
+        ))}
+      </main>
 
       {editor && (
         <OpsEditor
           mode={editor.mode}
           initial={editor.op}
-          lang={lang}
           onClose={() => setEditor(null)}
           onSaved={() => { setEditor(null); refresh(); }}
         />
@@ -359,7 +272,6 @@ function toInput(op: OpCommand): OpsCommandInput {
 function OpsEditor({ mode, initial, onClose, onSaved }: {
   mode: 'add' | 'edit';
   initial?: OpCommand;
-  lang: Lang;
   onClose: () => void;
   onSaved: () => void;
 }) {
