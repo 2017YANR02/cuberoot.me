@@ -381,8 +381,8 @@ export const CI_GUARDS_DRIFT: CiGuard[] = [
   {
     id: 'schema-api-drift',
     test: 'dev-schema-api-drift.test.ts',
-    zh: { title: '/dev/schema + /dev/api 快照漂移', desc: '/dev/schema 的迁移台账须列全 apps/api/migrations 下每个文件;/dev/api 的路由清单须等于 server/src/index.ts 里 app.route(‘/v1’, …) 实际挂载的路由。各自漏一条都红。' },
-    en: { title: '/dev/schema + /dev/api snapshot drift', desc: '/dev/schema’s migration ledger must list every file in apps/api/migrations; /dev/api’s manifest must equal the routes actually mounted via app.route(‘/v1’, …) in server/src/index.ts. Missing either turns CI red.' },
+    zh: { title: '/dev/schema + /dev/api 快照漂移', desc: '/dev/schema 的迁移台账与迁移文件比对。/dev/api 的请求方法和路径与 Hono 挂载、工作台操作及 FMC 转发配置比对，检查缺漏和过期条目。' },
+    en: { title: '/dev/schema + /dev/api snapshot drift', desc: 'The schema ledger is checked against migration files. API methods and paths are checked for missing and stale entries against Hono mounts, workspace actions and FMC proxy configuration.' },
   },
   {
     id: 'auth-doc-sync',

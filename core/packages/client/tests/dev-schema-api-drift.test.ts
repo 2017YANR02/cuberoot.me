@@ -1,24 +1,11 @@
 import { readLocalModuleSource } from '../../../scripts/read-local-module-source.mjs';
-// Drift guards for the two hardcoded-snapshot /dev pages whose source of truth
-// lives in apps/api. Both pages hand-mirror server state, so they silently
-// rot as the backend grows. These pure read-only tests turn CI red the moment the
-// snapshot falls behind — no codegen to maintain.
-//
-//   /dev/schema  — its MIGRATIONS ledger must list every apps/api/migrations
-//                   file. Add migration 0062 without a ledger row → red.
-//                   Fix: add a `{ n, slug, desc }` row to MIGRATIONS in
-//                   app/[lang]/dev/schema/page.tsx.
-//
-//   /dev/api     — its `covers-routes` manifest must equal the route files actually
-//                   mounted beneath /v1 via app.route() in server/src/index.ts. Mount a
-//                   new route without documenting it → red.
-//                   Fix: add the endpoints + the file stem to the manifest in
-//                   app/[lang]/dev/api/page.tsx.
+// Keep the migration ledger and API endpoint directory aligned with their source.
 // guard-registry: tracked at /dev/guards (app/[lang]/dev/guards/_guards.ts)
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { join, dirname } from 'node:path';
+import { join, dirname, resolve, basename } from 'node:path';
+import ts from 'typescript';
 import { workspaceFixturePath } from './workspace-fixture-path';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..'); // packages/client
@@ -45,6 +32,160 @@ const LEAVE_MAKEUP_ENDPOINTS = [
   ['POST', '/v1/teaching/organizations/:orgSlug/me/students/:studentId/sessions/:sessionId/attendance/:attendanceId/leave-requests'],
   ['POST', '/v1/teaching/organizations/:orgSlug/me/students/:studentId/sessions/:sessionId/attendance/:attendanceId/leave-requests/:leaveRequestId/cancel'],
 ] as const;
+
+const HTTP_METHODS = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']);
+const registrationRoots = new Map([
+  ['teaching_saas.ts', join(SERVER, 'src', 'teaching', 'http')],
+  ...['catalog', 'commerce', 'learning'].map(domain =>
+    [`platform_${domain}.ts`, join(SERVER, 'src', 'platform', domain)] as const),
+]);
+
+function literals(node: ts.Expression): string[] {
+  if (ts.isStringLiteralLike(node)) return [node.text];
+  if (ts.isArrayLiteralExpression(node)) return node.elements.flatMap(literals);
+  throw new Error(`Unsupported API registration value: ${node.getText()}`);
+}
+
+function templateValues(expression: ts.Expression): string[] {
+  const name = expression.getText();
+  for (let ancestor = expression.parent; ancestor; ancestor = ancestor.parent) {
+    if (!ts.isForOfStatement(ancestor) || !ts.isVariableDeclarationList(ancestor.initializer)) continue;
+    const binding = ancestor.initializer.declarations[0]?.name;
+    const input = ancestor.expression;
+    const entries = ts.isAsExpression(input) ? input.expression : input;
+    if (!binding || !ts.isArrayLiteralExpression(entries)) continue;
+    if (ts.isPropertyAccessExpression(expression) && expression.expression.getText() === binding.getText()) {
+      return entries.elements.flatMap(entry => {
+        if (!ts.isObjectLiteralExpression(entry)) throw new Error(`Expected API route variants for ${name}`);
+        const property = entry.properties.find(property => property.name?.getText() === expression.name.text);
+        if (!property || !ts.isPropertyAssignment(property)) throw new Error(`Unknown API route field ${name}`);
+        return literals(property.initializer);
+      });
+    }
+    if (ts.isArrayBindingPattern(binding)) {
+      const position = binding.elements.findIndex(element => ts.isBindingElement(element) && element.name.getText() === name);
+      if (position !== -1) return entries.elements.flatMap(entry => {
+        if (!ts.isArrayLiteralExpression(entry) || !entry.elements[position]) throw new Error(`Expected API route tuple for ${name}`);
+        return literals(entry.elements[position]);
+      });
+    }
+  }
+  const declaration = expression.getSourceFile().statements.filter(ts.isVariableStatement)
+    .flatMap(statement => [...statement.declarationList.declarations])
+    .find(declaration => declaration.name.getText() === name);
+  if (declaration?.initializer) return literals(declaration.initializer);
+  throw new Error(`Unresolved API route template value: ${name}`);
+}
+
+function routePaths(node: ts.Expression): string[] {
+  if (!ts.isTemplateExpression(node)) return literals(node);
+  return node.templateSpans.reduce(
+    (paths, span) => paths.flatMap(path => templateValues(span.expression).map(value => path + value + span.literal.text)),
+    [node.head.text],
+  );
+}
+
+function mountedEndpoints(file: string, prefix: string, router: string): string[] {
+  const root = registrationRoots.get(basename(file));
+  const source = root ? readLocalModuleSource(file, { roots: [root] }) : readFileSync(file, 'utf8');
+  const ast = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
+  const exactRouter = file === indexTs || basename(file) === 'mcp_oauth.ts';
+  const imports = new Map<string, { file: string; exportName: string }>();
+  for (const statement of ast.statements) {
+    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
+    const specifier = statement.moduleSpecifier.text;
+    const names = statement.importClause?.namedBindings;
+    if (!specifier.startsWith('.') || !names || !ts.isNamedImports(names)) continue;
+    for (const name of names.elements) {
+      imports.set(name.name.text, {
+        file: resolve(dirname(file), specifier.replace(/\.js$/, '.ts')),
+        exportName: (name.propertyName ?? name.name).text,
+      });
+    }
+  }
+
+  const endpoints: string[] = [];
+  const visit = (node: ts.Node) => {
+    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
+      const { expression: receiver, name } = node.expression;
+      const property = name.text;
+      const method = property.toUpperCase();
+      const [first, second] = node.arguments;
+      const receiverName = receiver.getText(ast);
+      const isRouter = receiverName === router || (!exactRouter && /^(?:routes|\w+Routes)$/.test(receiverName));
+      if (first && isRouter) {
+        if (property === 'route' && second) {
+          const identifier = ts.isCallExpression(second) ? second.expression : second;
+          const mounted = imports.get(identifier.getText(ast));
+          if (!mounted) throw new Error(`Unresolved API mount: ${node.getText(ast).split('\n')[0]}`);
+          const [mount] = routePaths(first);
+          endpoints.push(...mountedEndpoints(mounted.file, prefix + (mount === '/' ? '' : mount), mounted.exportName));
+        } else if (property === 'on' && second) {
+          for (const path of routePaths(second)) {
+            for (const verb of literals(first)) {
+              const endpoint = `${verb} ${prefix}${path}`;
+              if (!isDispatchFallback(endpoint, node)) endpoints.push(endpoint);
+            }
+          }
+        } else if (HTTP_METHODS.has(method) || property === 'all') {
+          for (const path of routePaths(first)) {
+            endpoints.push(`${method} ${prefix}${path === '/' && prefix ? '' : path}`);
+          }
+        }
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(ast);
+  if (!endpoints.length) throw new Error(`No API endpoints found for ${router} in ${file}`);
+  return endpoints;
+}
+
+function isDispatchFallback(endpoint: string, registration: ts.CallExpression): boolean {
+  // The upload handlers register GET for Hono's HEAD dispatch and return 405 to ordinary GETs.
+  if ([
+    'GET /v1/drive/uploads/:id',
+    'GET /v1/platform/instructor/courses/:courseId/lesson-uploads/:id',
+  ].includes(endpoint)) return true;
+
+  // The assistant's two method/path arrays register a cross product. The handlers
+  // reject method/path combinations other than these reads, writes and controls.
+  if (!ts.isArrayLiteralExpression(registration.arguments[1])) return false;
+  const [method, path] = endpoint.split(' ');
+  if (path === '/v1/site-assistant/runs/:id' || path === '/v1/site-assistant/conversations/:conversation') {
+    return method === 'POST';
+  }
+  return method === 'GET' && /^\/v1\/site-assistant\/(?:runs\/:id\/cancel|conversations\/:conversation\/(?:messages|stop|resume))$/.test(path);
+}
+
+function dispatchedEndpoints(endpoint: string): string[] {
+  // The stateless MCP catalog documents the JSON-RPC POST operation.
+  if (endpoint === 'ALL /v1/mcp') return ['POST /v1/mcp'];
+  if (endpoint === 'ALL /v1/workspace/:action') {
+    const service = readFileSync(join(SERVER, 'src', 'workspace', 'service.ts'), 'utf8');
+    const routes = readFileSync(join(routesDir, 'workspace.ts'), 'utf8');
+    const [, reads, writes] = /async get\(identity:[\s\S]*?\{([\s\S]*?)async post\(identity:[\s\S]*?\{([\s\S]*)/.exec(service) ?? [];
+    const directReads = /c\.req\.method === 'GET' && \(([^)]+)\)/.exec(routes)?.[1];
+    if (!reads || !writes || !directReads) throw new Error('Unrecognized workspace action dispatch');
+    const actions = (source: string) => [...source.matchAll(/(?:case |action === )'([^']+)'/g)].map(([, action]) => action);
+    return [
+      ...actions(reads + directReads).map(action => `GET /v1/workspace/${action}`),
+      ...actions(writes).map(action => `POST /v1/workspace/${action}`),
+    ];
+  }
+  return [endpoint];
+}
+
+function fmcEndpoints(): string[] {
+  const proxy = readFileSync(join(ROOT, '..', '..', '..', 'ops', 'nginx', 'www.cuberoot.me.conf'), 'utf8');
+  const solver = readFileSync(join(SERVER, '..', 'fmc-solver', 'cubelib-server', 'src', 'main.rs'), 'utf8');
+  const mount = /location \^~ (\/v1\/fmc\/) \{\s*proxy_pass http:\/\/127\.0\.0\.1:\d+\/;/.exec(proxy)?.[1];
+  const stream = /location \^~ (\/v1\/fmc\/[^ ]+) \{\s*proxy_pass http:\/\/127\.0\.0\.1:\d+(\/[^;]+);/.exec(proxy);
+  const solve = /path\.starts_with\("\/([^"]+)"\)/.exec(solver)?.[1];
+  if (!mount || !stream || !solve || !solver.includes('request.method() != &Method::Get')
+    || !solver.includes(`path == "${stream[2]}"`)) throw new Error('Unrecognized FMC proxy or solver routing');
+  return [`GET ${mount}${solve}`, `GET ${stream[1]}`];
+}
 
 describe('/dev/schema migration ledger drift', () => {
   it('MIGRATIONS lists exactly the migration files on disk', () => {
@@ -113,95 +254,14 @@ describe('/dev/api endpoint catalog drift', () => {
     expect(new Set(names).size, 'endpoint names are catalog selection keys').toBe(names.length);
   });
 
-  it('covers-routes manifest equals the routes mounted in index.ts', () => {
-    const onDisk = new Set(
-      readdirSync(routesDir)
-        .filter((f) => f.endsWith('.ts'))
-        .map((f) => f.slice(0, -3)),
-    );
-    expect(onDisk.size).toBeGreaterThan(0);
-
-    // identifier -> route-file map from the imports, then which identifiers are mounted.
-    const idx = readFileSync(indexTs, 'utf8');
-    const idToFile = new Map<string, string>();
-    for (const m of idx.matchAll(/import\s*\{([^}]*)\}\s*from\s*['"]\.\/routes\/([a-z0-9_]+)\.js['"]/g)) {
-      for (const id of m[1].split(',').map((s) => s.trim()).filter(Boolean)) idToFile.set(id, m[2]);
-    }
-    const mounted = new Set<string>();
-    for (const m of idx.matchAll(/app\.route\(\s*['"]\/v1(?:\/[^'"]*)?['"]\s*,\s*([A-Za-z0-9_]+)\s*\)/g)) {
-      const file = idToFile.get(m[1]);
-      if (file) mounted.add(file);
-    }
-    expect(mounted.size, 'no mounted routes parsed from index.ts').toBeGreaterThan(0);
-
-    // Manifest: tokens between the markers, kept only if they name a real route file
-    // (so the surrounding prose can't pollute the set).
-    const api = readFileSync(apiPage, 'utf8');
-    const s = api.indexOf('covers-routes-start');
-    const e = api.indexOf('covers-routes-end');
-    expect(s, 'covers-routes-start marker missing in /dev/api page').toBeGreaterThan(-1);
-    expect(e, 'covers-routes-end marker missing in /dev/api page').toBeGreaterThan(s);
-    const manifest = new Set(
-      (api.slice(s, e).match(/[a-z0-9_]+/g) ?? []).filter((t) => onDisk.has(t)),
-    );
-
-    const undocumented = [...mounted].filter((f) => !manifest.has(f)).sort();
-    const orphan = [...manifest].filter((f) => !mounted.has(f)).sort();
-
-    expect(undocumented, `route(s) mounted in index.ts but missing from /dev/api manifest`).toEqual([]);
-    expect(orphan, `manifest entr(ies) for route(s) no longer mounted`).toEqual([]);
-  });
-
-  it('lists every teaching SaaS route with the exact method and path', () => {
-    const routeSource = readLocalModuleSource(join(routesDir, 'teaching_saas.ts'), { roots: [join(SERVER, 'src', 'teaching')] });
-    const api = readFileSync(apiPage, 'utf8');
-    const fromRoute = [...routeSource.matchAll(/routes\.(get|post|put|patch|delete)\(\s*'([^']+)'/g)]
-      .map((match) => `${match[1].toUpperCase()} /v1${match[2]}`)
-      .filter((entry) => entry.includes(' /v1/teaching/'))
-      .sort();
-    const fromCatalog = [...api.matchAll(/\{ d: 'teaching-saas', m: '(GET|POST|PUT|PATCH|DELETE)', p: '([^']+)'/g)]
-      .map((match) => `${match[1]} ${match[2]}`)
-      .sort();
-
-    expect(fromRoute.length).toBeGreaterThan(0);
-    expect(fromCatalog).toEqual(fromRoute);
-  });
-
-  it('lists every Platform route with its mounted method and path', () => {
-    const platformFiles = new Map([
-      ['platform_catalog.ts', '/v1'],
-      ['platform_content.ts', '/v1'],
-      ['platform_competitions.ts', '/v1'],
-      ['platform_competition_device_reports.ts', '/v1'],
-      ['platform_competition_brackets.ts', '/v1'],
-      ['platform_organizer_applications.ts', '/v1'],
-      ['platform_competition_attempts.ts', '/v1'],
-      ['platform_competition_evidence.ts', '/v1'],
-      ['platform_competition_settlements.ts', '/v1'],
-      ['platform_refunds.ts', '/v1'],
-      ['platform_learning.ts', '/v1/platform'],
-      ['product_analytics.ts', '/v1/platform'],
-      ['platform_commerce.ts', '/v1/platform'],
-      ['platform_qr.ts', '/v1/platform'],
-    ]);
-    const fromRoutes = [...platformFiles]
-      .flatMap(([file, mount]) => {
-        const source = readLocalModuleSource(join(routesDir, file), {
-          roots: ['platform_catalog.ts', 'platform_learning.ts', 'platform_commerce.ts'].includes(file)
-            ? [join(SERVER, 'src', 'platform', file.replace('platform_', '').replace('.ts', ''))]
-            : [],
-        });
-        return [...source.matchAll(/Routes\.(get|post|put|patch|delete)\(\s*'([^']+)'/g)]
-          .map((match) => `${match[1].toUpperCase()} ${mount}${match[2]}`);
-      })
-      .sort();
-    const api = readFileSync(apiPage, 'utf8');
-    const fromCatalog = [...api.matchAll(/\{ d: 'platform', m: '(GET|POST|PUT|PATCH|DELETE)', p: '([^']+)'/g)]
-      .map((match) => `${match[1]} ${match[2]}`)
-      .sort();
-
-    expect(fromRoutes.length).toBeGreaterThan(0);
-    expect(fromCatalog).toEqual(fromRoutes);
+  it('matches request methods and mounted paths in both directions', () => {
+    const sourceEndpoints = new Set([...mountedEndpoints(indexTs, '', 'app').flatMap(dispatchedEndpoints), ...fmcEndpoints()]);
+    const block = readFileSync(apiPage, 'utf8').split('const ENDPOINTS: Ep[] = [')[1].split('\n];')[0];
+    const catalog = new Set([...block.matchAll(/\bm:\s*'([^']+)',\s*p:\s*'([^']+)'/g)]
+      .map(([, method, path]) => `${method} ${path}`));
+    const missing = [...sourceEndpoints].filter(endpoint => !catalog.has(endpoint)).sort();
+    const stale = [...catalog].filter(endpoint => !sourceEndpoints.has(endpoint)).sort();
+    expect({ missing, stale }).toEqual({ missing: [], stale: [] });
   });
 
   it('freezes leave/makeup endpoint docs and idempotency requirements', () => {

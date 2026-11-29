@@ -13,7 +13,7 @@ import './api.css';
 const BASE = 'api.cuberoot.me';
 
 type Method = 'GET' | 'HEAD' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
-type Gate = 'public' | 'login' | 'admin' | 'webhook';
+type Gate = 'public' | 'login' | 'admin' | 'oauth' | 'proof' | 'webhook';
 type Cache = 'cdn' | 'short' | 'no-store' | 'validate';
 
 interface Ep {
@@ -61,26 +61,7 @@ const DOMAINS: { key: string; zh: string; en: string }[] = [
   { key: 'system', zh: '系统与渲染', en: 'System & render' },
 ];
 
-// 全部对外端点,前缀 /v1。method / path 据 apps/api/src/routes/* 真实定义抽取;
-// 鉴权门据 requireAuth / requireAdmin(X-Admin-Key)/ 支付回调签名判定。
-// ─ covers-routes-start ─ DRIFT-GUARD: route files documented by this catalog.
-//   tests/dev-schema-api-drift.test.ts asserts (tokens here ∩ on-disk route files)
-//   equals the set mounted via app.route('/v1', …) in apps/api/src/index.ts.
-//   CI red here = a newly-mounted route is undocumented: add its endpoints below,
-//   then add the file stem to this list.
-//   career_applications account_auth account_face admin_assistant admin_dashboard admin_disk alg alg_lsll alg_marks alg_preferred_algs alg_srs alg_sets alg_sweep alg_time_attack_order announced_comps app_boot_diagnostics article auth battle_rooms calendar cn_comp_names colpi
-//   chat comp_follows creator_gallery cube cubeopt_solve cubing_live documents downloads drive feedback forum friends geo health historical_ranks pb private_vault
-//   membership membership_benefits membership_apple membership_google membership_subscriptions music nav_sites pets nemesizer notifications ops remote_access dev_preview page_notices paint pattern_examples platform_catalog platform_commerce platform_content platform_learning platform_qr progress quiz recon recon_ground_truth recon_intake recon_capture scramble_555 teacher_directory teaching teaching_saas
-//   smart_cube_macs scramble_marks sim_masks sms_receipt sponsors timer_backups timer_boot_telemetry timer_live_shares timer_presence trainer_rooms wca_format wca_fun_stats wca_person wca_proxy
-//   video_rooms wca_recent_records wca_result_watch wca_schedule wca_scrambles wca_stats_extra wca_teachers wca_teams wca_training_institutions wca_translations wechat_jssdk wechat_pc_opensdk wiki
-//   platform_competitions platform_competition_attempts platform_competition_evidence platform_competition_settlements platform_competition_device_reports platform_competition_brackets platform_organizer_applications platform_refunds
-//   enterprise_verification contests workspace app_releases
-//   mcp mcp_oauth onboarding timer_replay_shares site_assistant site_assistant_shares cube_agents
-//   membership_gallery
-// draw — GET /v1/draw/competitions; GET /v1/draw/competitions/:id/registrations (public accepted registrations)
-// competition_group_awards
-//   product_analytics
-// ─ covers-routes-end ─
+// Match the method and mounted path in apps/api or the FMC proxy and service.
 const ENDPOINTS: Ep[] = [
   { d: 'comp', m: 'GET', p: '/v1/group-awards/competitions/:id', g: 'public', c: 'short', zh: '比赛分组领奖台；独立缓存粗饼来源', en: 'Competition category podiums persisted from Cubing China' },
   { d: 'comp', m: 'GET', p: '/v1/group-awards/persons/:id', g: 'public', c: 'short', zh: '选手已收录分组获奖记录', en: 'Collected category awards for a WCA person' },
@@ -101,6 +82,8 @@ const ENDPOINTS: Ep[] = [
   { d: 'content', m: 'GET', p: '/v1/site-assistant/shares/:id', g: 'public', c: 'no-store', zh: '读取公开消息，不返回用户或请求身份；不缓存、不索引', en: 'Read shared text without owner/request identity; no caching or indexing' },
   { d: 'content', m: 'DELETE', p: '/v1/site-assistant/shares/:id', g: 'login', c: 'no-store', zh: '仅分享创建者可撤销链接', en: 'Only the owner may revoke a link' },
   { d: 'recon', m: 'GET', p: '/v1/recon-intake', g: 'admin', zh: '读取复盘待办队列', en: 'List reconstruction intake' },
+  { d: 'recon', m: 'GET', p: '/v1/recon-intake/sources', g: 'admin', c: 'no-store', zh: '按选手、收录者及收录状态筛选来源复盘', en: 'List source reconstructions by solver, collector and intake status' },
+  { d: 'recon', m: 'GET', p: '/v1/recon-intake/sources/filters', g: 'admin', c: 'no-store', zh: '列出来源复盘可用的选手和收录者筛选项', en: 'List available solver and collector filters for source reconstructions' },
   { d: 'recon', m: 'POST', p: '/v1/recon-intake', g: 'admin', zh: '收录原始录像与批注', en: 'Collect recording and annotations' },
   { d: 'recon', m: 'GET', p: '/v1/recon-intake/:id', g: 'admin', zh: '样本与测试历史', en: 'Case and test history' },
   { d: 'recon', m: 'POST', p: '/v1/recon-intake/:id/claim', g: 'admin', zh: 'AI 原子领取任务', en: 'Claim AI work' },
@@ -137,9 +120,24 @@ const ENDPOINTS: Ep[] = [
   { d: 'account', m: 'POST', p: '/v1/workspace/member-request', g: 'login', c: 'no-store', zh: '按登录账号申请员工权限，重复提交复用待审批申请', en: 'Request employee access for the signed-in account; repeated submissions reuse the pending request' },
   { d: 'account', m: 'GET', p: '/v1/workspace/member-requests', g: 'admin', c: 'no-store', zh: '管理员查看待审批的员工权限申请', en: 'Administrators list pending employee access requests' },
   { d: 'account', m: 'POST', p: '/v1/workspace/member-request-decision', g: 'admin', c: 'no-store', zh: '管理员批准或拒绝申请，批准只开通普通员工权限', en: 'Administrators approve or decline access requests; approval grants the standard employee role' },
-  { d: 'account', m: 'GET', p: '/v1/workspace/:action', g: 'login', c: 'no-store', zh: '员工身份、工作报告、讨论、清单和排期；报告返回编辑/删除权限；超级管理员可查看所有草稿和修订，其余按资格过滤后分页', en: 'Session, reports, discussion, checklists and schedules; reports include edit/delete permissions; super administrators can read all drafts and revisions, others receive access-filtered pagination' },
-  { d: 'account', m: 'POST', p: '/v1/workspace/:action', g: 'login', c: 'no-store', zh: 'report 保存、report-delete 按 id/version 删除记录及评论/修订；作者管理本人记录，超级管理员可通过 memberId 代建并管理所有记录；checklist-move 原子移动事项并检查源与目标版本；清单/排期删除同样检查版本，排期需负责人，member 需管理员', en: 'report saves and report-delete removes a report with comments/revisions by id/version; authors manage their own records, super administrators can create for memberId and manage all reports; checklist-move atomically moves tasks with source and destination version checks; checklist/schedule deletion checks versions, schedules require managers, member requires admins' },
+  { d: 'account', m: 'GET', p: '/v1/workspace/session', g: 'login', c: 'no-store', zh: '读取当前工作台身份、员工资料和目录', en: 'Read the current workspace identity, employee information and directory' },
+  { d: 'account', m: 'GET', p: '/v1/workspace/members', g: 'admin', c: 'no-store', zh: '管理员读取已登记的工作台成员', en: 'List registered workspace members for administrators' },
+  { d: 'account', m: 'GET', p: '/v1/workspace/reports', g: 'login', c: 'no-store', zh: '按查看权限分页读取报告，支持人员、日期及关键词筛选', en: 'List reports within the caller’s access, with pagination and filters for author, date and text' },
+  { d: 'account', m: 'GET', p: '/v1/workspace/detail', g: 'login', c: 'no-store', zh: '读取有权查看的报告及其讨论和修订', en: 'Read an accessible report with its discussion and revisions' },
+  { d: 'account', m: 'GET', p: '/v1/workspace/checklists', g: 'login', c: 'no-store', zh: '分页读取当前员工可查看的清单', en: 'List checklists accessible to the current employee' },
+  { d: 'account', m: 'GET', p: '/v1/workspace/schedules', g: 'login', c: 'no-store', zh: '分页读取当前员工可查看的排期', en: 'List schedules accessible to the current employee' },
+  { d: 'account', m: 'POST', p: '/v1/workspace/member', g: 'admin', c: 'no-store', zh: '管理员维护工作台成员、角色及启用状态', en: 'Administrators update membership, roles and active status' },
+  { d: 'account', m: 'POST', p: '/v1/workspace/report', g: 'login', c: 'no-store', zh: '保存报告草稿或提交报告。超级管理员可代指定员工创建', en: 'Save a report draft or submit a report. Super administrators can create reports for an employee' },
+  { d: 'account', m: 'POST', p: '/v1/workspace/report-delete', g: 'login', c: 'no-store', zh: '作者或超级管理员按版本删除报告、评论及修订', en: 'Authors or super administrators delete a report, its comments and revisions with a version check' },
+  { d: 'account', m: 'POST', p: '/v1/workspace/comment', g: 'login', c: 'no-store', zh: '在有权查看的已提交报告下添加评论', en: 'Add a comment to an accessible submitted report' },
+  { d: 'account', m: 'POST', p: '/v1/workspace/checklist', g: 'login', c: 'no-store', zh: '创建清单或按版本保存清单更新', en: 'Create a checklist or save updates with a version check' },
+  { d: 'account', m: 'POST', p: '/v1/workspace/checklist-move', g: 'login', c: 'no-store', zh: '原子移动清单事项并校验源与目标版本', en: 'Move checklist items atomically with source and destination version checks' },
+  { d: 'account', m: 'POST', p: '/v1/workspace/checklist-delete', g: 'login', c: 'no-store', zh: '按版本删除清单', en: 'Delete a checklist with a version check' },
+  { d: 'account', m: 'POST', p: '/v1/workspace/schedule', g: 'login', c: 'no-store', zh: '由排期负责人创建或更新排期，更新时校验版本', en: 'Schedule managers create or update schedules with a version check on updates' },
+  { d: 'account', m: 'POST', p: '/v1/workspace/schedule-delete', g: 'login', c: 'no-store', zh: '由排期负责人按版本删除排期', en: 'Schedule managers delete schedules with a version check' },
   { d: 'comp', m: 'GET', p: '/v1/contests', g: 'public', c: 'short', zh: 'Contests 公开项目、比赛、纪录、排名及选手；view 选择资源，支持 event/region/group/category/type/history/id/q/offset，成绩格式由 RecordRanks 提供', en: 'Public Contests catalog, competitions, records, rankings and persons; select view, filter by event/region/group/category/type/history/id/q/offset; RecordRanks formats results' },
+  { d: 'comp', m: 'GET', p: '/v1/draw/competitions', g: 'public', c: 'short', zh: '从粗饼查询抽奖比赛列表，支持 q 和 picker', en: 'Find Cubing China competitions for the draw tool using q or picker' },
+  { d: 'comp', m: 'GET', p: '/v1/draw/competitions/:id/registrations', g: 'public', c: 'short', zh: '读取指定比赛的已通过报名名单及来源', en: 'Read accepted registrations and their source for a competition' },
   { d: 'content', m: 'POST', p: '/v1/downloads/events', g: 'public', c: 'no-store', zh: '匿名记录 Android / Windows 下载入口点击；接受 play、apk、windows-installer、windows-portable 渠道与 en/zh 语言，正文最多 256 字节，按 IP 限流', en: 'Record anonymous Android / Windows download clicks; accepts play, apk, windows-installer and windows-portable channels and en/zh languages, with a 256-byte body limit and per-IP rate limiting' },
   { d: 'content', m: 'GET', p: '/v1/admin/app-releases', g: 'admin', c: 'no-store', zh: '读取发布配置状态、当前提交、待处理请求和构建结果', en: 'Read release configuration status, current commit, pending request and build results' },
   { d: 'content', m: 'POST', p: '/v1/admin/app-releases', g: 'admin', c: 'no-store', zh: '按请求 ID、精确提交及平台派发发布，返回防重试回执', en: 'Dispatch a release by request ID, exact commit and platform, returning an idempotent receipt' },
@@ -178,7 +176,7 @@ const ENDPOINTS: Ep[] = [
   { d: 'content', m: 'POST', p: '/v1/site-assistant/speech', g: 'login', c: 'no-store', zh: '仅合成本人已完成且内容匹配的回答；支持指定音色、流式音频、取消与有界缓存', en: 'Synthesize matching completed answers owned by the caller, with voice selection, streaming audio, cancellation and bounded caching' },
   { d: 'content', m: 'GET', p: '/v1/site-assistant/providers', g: 'public', c: 'no-store', zh: '按访客 IP 地区与服务配置返回阿里云／OpenAI 选项；发送时服务端再次校验', en: 'Provider options based on visitor IP region and server configuration; checked again on every send' },
   { d: 'content', m: 'POST', p: '/v1/site-assistant', g: 'login', c: 'no-store', zh: '仅登录且当前绑定真实 WCA ID 的账号可用；接口不要求浏览器验证码，服务器校验资格，拒绝不扣额度；阿里云默认模型或受支持地区可选的 OpenAI结合公开全文索引和受限数据查询，支持 SSE 流式回答、实际查询步骤反馈、正文内来源引用、连续对话、成绩表与 PR 曲线；只读公开内容；全站每天 1000 次持久额度（北京时间零点恢复），失败调用也计数；超额返回 429 daily_limit，普通搜索仍可使用；服务端最多 28 秒，区分验证、限流、超时、模型与数据源失败', en: 'Requires a signed-in account with a current real WCA ID; no browser CAPTCHA on this API; the server checks eligibility before charging quota. Bailian by default, with optional OpenAI in supported regions combines public full-text search and bounded read tools, with opt-in SSE answer streaming, real lookup status, inline source citations, conversation history, result tables and PR charts; a durable site-wide quota of 1000 questions per Beijing calendar day includes failed calls; exhausted quota returns 429 daily_limit while regular search remains available; a 28-second server budget and distinct verification, rate-limit, timeout, model and data-source errors' },
-  { d: 'system', m: 'POST', p: '/v1/mcp', g: 'admin', c: 'no-store', zh: 'OAuth 授权的只读 MCP 工具；限流、查询超时与调用审计', en: 'OAuth-authorized read-only MCP tools with rate limits, query deadlines and audit logs' },
+  { d: 'system', m: 'POST', p: '/v1/mcp', g: 'oauth', c: 'no-store', zh: 'OAuth 授权的只读 MCP 工具；限流、查询超时与调用审计', en: 'OAuth-authorized read-only MCP tools with rate limits, query deadlines and audit logs' },
   { d: 'auth', m: 'GET', p: '/.well-known/oauth-protected-resource/v1/mcp', g: 'public', c: 'no-store', zh: 'MCP 资源与授权服务器发现', en: 'MCP resource and authorization-server discovery' },
   { d: 'auth', m: 'GET', p: '/.well-known/oauth-authorization-server', g: 'public', c: 'no-store', zh: 'OAuth 发现与 S256 PKCE 能力', en: 'OAuth discovery and S256 PKCE capabilities' },
   { d: 'auth', m: 'POST', p: '/v1/mcp/oauth/register', g: 'public', c: 'no-store', zh: '注册限定 ChatGPT 回调的公开客户端', en: 'Register the public client with restricted ChatGPT callbacks' },
@@ -195,10 +193,10 @@ const ENDPOINTS: Ep[] = [
   { d: 'system', m: 'POST', p: '/v1/site-assistant/attachments', g: 'login', c: 'no-store', zh: '保存私有会话图片，按账号与会话去重', en: 'Save owner-scoped conversation images with deduplication' },
   { d: 'system', m: 'GET', p: '/v1/site-assistant/attachments/:id', g: 'login', c: 'no-store', zh: '仅附件所有者读取图片', en: 'Read an image owned by the signed-in account' },
   { d: 'system', m: 'DELETE', p: '/v1/site-assistant/attachments/:id', g: 'login', c: 'no-store', zh: '软删除自己的图片附件', en: 'Soft-delete an owned image attachment' },
-  { d: 'system', m: 'POST', p: '/v1/site-assistant/conversations/:id/messages', g: 'login', c: 'no-store', zh: '幂等接收本人消息；调整当前任务或排队', en: 'Idempotently accept an owned message for steering or queuing' },
-  { d: 'system', m: 'GET', p: '/v1/site-assistant/conversations/:id', g: 'login', c: 'no-store', zh: '读取本人持久消息及进度；不返回工具检查点', en: 'Read owned durable messages and progress without tool checkpoints' },
-  { d: 'system', m: 'POST', p: '/v1/site-assistant/conversations/:id/stop', g: 'login', c: 'no-store', zh: '停止当前任务并暂停后续队列', en: 'Stop the active task and pause its queue' },
-  { d: 'system', m: 'POST', p: '/v1/site-assistant/conversations/:id/resume', g: 'login', c: 'no-store', zh: '从有效工具检查点恢复未完成任务和队列', en: 'Resume unfinished work and its queue using valid tool checkpoints' },
+  { d: 'system', m: 'POST', p: '/v1/site-assistant/conversations/:conversation/messages', g: 'login', c: 'no-store', zh: '幂等接收本人消息；调整当前任务或排队', en: 'Idempotently accept an owned message for steering or queuing' },
+  { d: 'system', m: 'GET', p: '/v1/site-assistant/conversations/:conversation', g: 'login', c: 'no-store', zh: '读取本人持久消息及进度；不返回工具检查点', en: 'Read owned durable messages and progress without tool checkpoints' },
+  { d: 'system', m: 'POST', p: '/v1/site-assistant/conversations/:conversation/stop', g: 'login', c: 'no-store', zh: '停止当前任务并暂停后续队列', en: 'Stop the active task and pause its queue' },
+  { d: 'system', m: 'POST', p: '/v1/site-assistant/conversations/:conversation/resume', g: 'login', c: 'no-store', zh: '从有效工具检查点恢复未完成任务和队列', en: 'Resume unfinished work and its queue using valid tool checkpoints' },
   { d: 'system', m: 'POST', p: '/v1/site-assistant/runs/:id/cancel', g: 'login', c: 'no-store', zh: '请求停止本人指定执行；返回实际状态', en: 'Request cancellation of an owned run; return its actual state' },
   { d: 'system', m: 'GET', p: '/v1/site-assistant/runs/:id', g: 'login', c: 'no-store', zh: '读取本人执行的服务端确认状态', en: 'Read the server-confirmed state of an owned run' },
   { d: 'system', m: 'POST', p: '/v1/site-assistant/requests/:id/events', g: 'login', c: 'no-store', zh: '仅本人问答的评价和页面点击；30天内', en: 'Owner-only feedback and destination clicks within 30 days' },
@@ -248,6 +246,13 @@ const ENDPOINTS: Ep[] = [
   { d: 'auth', m: 'POST', p: '/v1/auth/identity/link-code/preview', g: 'public', c: 'no-store', zh: '验证抖音或微信手机号待确认身份与绑定码后预览目标账号，确认前不绑定或登录', en: 'Verify a pending Douyin or phone-authorized WeChat identity and link code to preview the target account, without linking or signing in' },
   { d: 'auth', m: 'GET', p: '/v1/auth/apple/authorize', g: 'public', c: 'no-store', zh: '生成绑定浏览器 PKCE challenge 的授权 URL、签名 state 与规范站点 origin；link 模式要求 Bearer 并绑定当前 uid', en: 'Create a browser-PKCE-bound authorization URL, signed state and canonical origin; link intent requires Bearer and binds the current uid' },
   { d: 'auth', m: 'GET', p: '/v1/auth/social/authorize', g: 'public', c: 'no-store', zh: '生成第三方授权 URL。绑定时要求登录，并将当前账号纳入 state 签名', en: 'Create a provider authorization URL. Linking requires sign-in and binds the signed state to the current account' },
+  { d: 'auth', m: 'POST', p: '/v1/auth/social/:provider', g: 'public', c: 'no-store', zh: '验证第三方授权码和登录 state，登录或进入账号选择', en: 'Validate the provider code and sign-in state, then sign in or start account selection' },
+  { d: 'auth', m: 'POST', p: '/v1/auth/link/social/:provider', g: 'login', c: 'no-store', zh: '验证授权码和绑定到当前账号的 state，关联第三方身份', en: 'Validate the provider code and account-bound state to link a social identity' },
+  { d: 'auth', m: 'POST', p: '/v1/auth/wechat/wca-link/start', g: 'login', c: 'no-store', zh: '签发微信小程序账号绑定 WCA 的一次性票据', en: 'Issue a one-time ticket for linking WCA to the WeChat Mini Program account' },
+  { d: 'auth', m: 'POST', p: '/v1/auth/wechat/wca-link/complete', g: 'public', c: 'no-store', zh: '凭一次性票据和 WCA access token 完成绑定', en: 'Complete WCA linking with the one-time ticket and WCA access token' },
+  { d: 'auth', m: 'POST', p: '/v1/auth/password/remove', g: 'login', c: 'no-store', zh: '凭当前密码或近期邮件验证移除账号密码', en: 'Remove the account password using the current password or recent email verification' },
+  { d: 'auth', m: 'POST', p: '/v1/auth/account/delete', g: 'login', c: 'no-store', zh: '确认主账号标识后注销本人账号。已设密码时需输入当前密码', en: 'Delete the signed-in account after confirming its primary identifier and current password if set' },
+  { d: 'auth', m: 'POST', p: '/v1/auth/admin/users/:userId/impersonation', g: 'admin', c: 'no-store', zh: '超级管理员记录查看原因并开启只读代看会话', en: 'Super administrators record a reason and open a read-only account viewing session' },
   { d: 'auth', m: 'POST', p: '/v1/auth/apple/callback', g: 'public', c: 'no-store', zh: '接收 Apple form_post 并回到唯一第三方授权回调页，不在 URL 传递会话', en: 'Receive Apple form_post and return to the canonical social callback without a session in the URL' },
   { d: 'auth', m: 'POST', p: '/v1/auth/apple', g: 'public', c: 'no-store', zh: '校验 Apple 授权码、签名与 nonce，登录同一 CubeRoot 账号', en: 'Verify Apple code, signature and nonce, then sign in to the canonical CubeRoot account' },
   { d: 'auth', m: 'POST', p: '/v1/auth/link/apple', g: 'login', c: 'no-store', zh: '核对浏览器 PKCE 与发起时签名 uid，将已验证 Apple 身份绑定到同一账号', en: 'Verify browser PKCE and the signed initiating uid, then link the verified Apple identity to that same account' },
@@ -333,6 +338,10 @@ const ENDPOINTS: Ep[] = [
   { d: 'wca-data', m: 'GET', p: '/v1/wca/historical-ranks/meta', g: 'public', c: 'cdn', zh: '时间线元信息', en: 'Timeline meta' },
   { d: 'wca-data', m: 'GET', p: '/v1/wca/recent-records', g: 'public', zh: '近期纪录(WCA Live 轮询)', en: 'Recent records (WCA Live poll)' },
   { d: 'wca-data', m: 'GET', p: '/v1/wca/teachers', g: 'public', c: 'cdn', zh: '按选手与项目批量读取老师，或按老师反查学生；options=1 返回项目老师筛选目录（no-store）', en: 'Batch-read teachers or students; options=1 returns event teacher filter options (no-store)' },
+  { d: 'wca-data', m: 'GET', p: '/v1/wca/teachers/:teacherId/named-students', g: 'public', c: 'short', zh: '列出该老师登记的暂无 WCA ID 的学员', en: 'List students without a WCA ID in the teacher roster' },
+  { d: 'wca-data', m: 'POST', p: '/v1/wca/teachers/:teacherId/named-students', g: 'login', c: 'no-store', zh: '老师本人或管理员添加暂无 WCA ID 的学员', en: 'The teacher or an administrator adds a student without a WCA ID' },
+  { d: 'wca-data', m: 'PUT', p: '/v1/wca/teachers/:teacherId/named-students/:namedStudentId', g: 'login', c: 'no-store', zh: '老师本人或管理员更新学员资料和项目', en: 'The teacher or an administrator updates the student and events' },
+  { d: 'wca-data', m: 'DELETE', p: '/v1/wca/teachers/:teacherId/named-students/:namedStudentId', g: 'login', c: 'no-store', zh: '老师本人或管理员从名册移除该学员', en: 'The teacher or an administrator removes the student from the roster' },
   { d: 'wca-data', m: 'PUT', p: '/v1/wca/teachers/:studentId/:eventId', g: 'login', zh: '有效会员按项目登记自己；管理员可代填', en: 'Active member self-registration per event; admin assignment' },
   { d: 'wca-data', m: 'DELETE', p: '/v1/wca/teachers/:studentId/:eventId', g: 'login', zh: '老师本人或管理员按项目撤销关系', en: 'Teacher or admin removes an event relation' },
   { d: 'wca-data', m: 'GET', p: '/v1/wca/comp/:id/schedule', g: 'public', c: 'cdn', zh: '比赛赛程(服务端缓存)', en: 'Competition schedule (cached)' },
@@ -349,6 +358,8 @@ const ENDPOINTS: Ep[] = [
   // ---- scramble ----
   { d: 'scramble', m: 'GET', p: '/v1/wca/scrambles', g: 'public', zh: '真题打乱(指定日期 / 比赛)', en: 'Real scrambles (by date / comp)' },
   { d: 'scramble', m: 'GET', p: '/v1/wca/scrambles/random', g: 'public', zh: '随机真题打乱', en: 'Random real scramble' },
+  { d: 'scramble', m: 'GET', p: '/v1/fmc/solve', g: 'public', c: 'cdn', zh: '三阶最少步（FMC）分阶段求解，返回 JSON', en: 'Run the staged fewest-moves (FMC) solver and return JSON' },
+  { d: 'scramble', m: 'GET', p: '/v1/fmc/solve_stream', g: 'public', zh: '以 NDJSON 逐行返回三阶最少步求解进度和解法', en: 'Stream fewest-moves solver progress and solutions as NDJSON' },
   { d: 'scramble', m: 'GET', p: '/v1/wca/scrambles/by-difficulty', g: 'public', zh: '按难度抽真题打乱', en: 'Scrambles by difficulty' },
   { d: 'scramble', m: 'GET', p: '/v1/scramble/555-rs', g: 'public', zh: '5x5 打乱(原生 daemon)', en: '5x5 scramble (native daemon)' },
   { d: 'scramble', m: 'GET', p: '/v1/scramble/555-rs/ready', g: 'public', zh: '5x5 daemon 是否就绪', en: '5x5 daemon readiness' },
@@ -381,6 +392,8 @@ const ENDPOINTS: Ep[] = [
   { d: 'recon', m: 'GET', p: '/v1/recon/:id/same-scramble', g: 'public', zh: '同打乱的其它复盘', en: 'Same-scramble recons' },
   { d: 'recon', m: 'POST', p: '/v1/recon/video', g: 'login', zh: '会员上传复盘视频', en: 'Member recon video upload' },
   { d: 'recon', m: 'GET', p: '/v1/recon/video/:id', g: 'public', zh: '流式读取复盘视频', en: 'Stream recon video' },
+  { d: 'recon', m: 'HEAD', p: '/v1/recon/video/:id', g: 'public', zh: '检查可访问的复盘视频元数据', en: 'Read metadata for an accessible reconstruction video' },
+  { d: 'recon', m: 'GET', p: '/v1/recon/method-cube-history', g: 'public', zh: '按选手和项目读取最近使用的复盘方法和魔方', en: 'List recently used reconstruction methods and cubes by solver and event' },
   { d: 'recon', m: 'POST', p: '/v1/recon', g: 'login', zh: '新建复盘；可选 solutionHtml 保留指法记号，纯文本须与 solution 一致', en: 'Create recon; optional solutionHtml preserves annotations and must match solution text' },
   { d: 'recon', m: 'PUT', p: '/v1/recon/:id', g: 'login', zh: '编辑复盘', en: 'Edit recon' },
   { d: 'recon', m: 'DELETE', p: '/v1/recon/:id', g: 'login', zh: '删除复盘', en: 'Delete recon' },
@@ -440,11 +453,11 @@ const ENDPOINTS: Ep[] = [
   // ---- live ----
   { d: 'live', m: 'GET', p: '/v1/competition-access/challenge', g: 'public', c: 'no-store', zh: '获取手动输入的图片验证码', en: 'Get a manual image challenge' },
   { d: 'live', m: 'POST', p: '/v1/competition-access/verify', g: 'public', c: 'no-store', zh: '核销图片验证码并签发通行凭证', en: 'Consume an image challenge and issue access' },
-  { d: 'live', m: 'GET', p: '/v1/competition-access/check', g: 'public', c: 'no-store', zh: '比赛访问凭证校验（中国大陆 IP 豁免）', en: 'Competition access proof check (mainland China IP exemption)' },
-  { d: 'live', m: 'GET', p: '/v1/cubing-live/:slug', g: 'public', zh: '比赛实时成绩(L2 缓存)', en: 'Live comp results (L2 cache)' },
-  { d: 'live', m: 'GET', p: '/v1/cubing-live/:slug/round/:event/:round', g: 'public', zh: '粗饼单轮成绩刷新', en: 'Cubing China round refresh' },
-  { d: 'live', m: 'GET', p: '/v1/cubing-live/:slug/stream', g: 'public', c: 'no-store', zh: '粗饼成绩更新事件', en: 'Cubing China live result events' },
-  { d: 'live', m: 'GET', p: '/v1/cubing-live-stream/:slug', g: 'public', zh: '实时成绩流(SSE)', en: 'Live result stream (SSE)' },
+  { d: 'live', m: 'GET', p: '/v1/competition-access/check', g: 'public', c: 'no-store', zh: '检查比赛访问凭证及当前访问保护范围', en: 'Competition access proof check (mainland China IP exemption)' },
+  { d: 'live', m: 'GET', p: '/v1/cubing-live/:slug', g: 'proof', zh: '比赛实时成绩(L2 缓存)', en: 'Live comp results (L2 cache)' },
+  { d: 'live', m: 'GET', p: '/v1/cubing-live/:slug/round/:event/:round', g: 'proof', zh: '粗饼单轮成绩刷新', en: 'Cubing China round refresh' },
+  { d: 'live', m: 'GET', p: '/v1/cubing-live/:slug/stream', g: 'proof', c: 'no-store', zh: '粗饼成绩更新事件', en: 'Cubing China live result events' },
+  { d: 'live', m: 'GET', p: '/v1/cubing-live-stream/:slug', g: 'proof', zh: '实时成绩流(SSE)', en: 'Live result stream (SSE)' },
   { d: 'live', m: 'GET', p: '/v1/cubing-registration', g: 'public', zh: '粗饼比赛报名时间与满员状态', en: 'Cubing China registration times and capacity state' },
   { d: 'live', m: 'GET', p: '/v1/cubing-zh/:wcaId', g: 'public', zh: '国内选手中文信息', en: 'CN cuber Chinese info' },
 
@@ -453,6 +466,8 @@ const ENDPOINTS: Ep[] = [
   { d: 'alg', m: 'GET', p: '/v1/alg/sets/:puzzle/catalog', g: 'public', c: 'validate', zh: '公式集目录摘要与封面状态', en: 'Alg catalog summaries and cover states' },
   { d: 'alg', m: 'GET', p: '/v1/alg/sets/:puzzle/order', g: 'public', c: 'validate', zh: '公式库首页卡片顺序', en: 'Alg catalog card order' },
   { d: 'alg', m: 'GET', p: '/v1/alg/sets/:puzzle/:set', g: 'public', c: 'validate', zh: '一套公式的全部 case', en: 'All cases of a set' },
+  { d: 'alg', m: 'PUT', p: '/v1/alg/sets/:puzzle/:set/mirror-links', g: 'admin', zh: '更新公式集的镜像关联，支持管理员会话或 X-Admin-Key', en: 'Update algorithm set mirror links with an administrator session or X-Admin-Key' },
+  { d: 'alg', m: 'GET', p: '/v1/alg/lsll/htm', g: 'public', zh: '用逗号分隔的 keys 批量读取 LSLL 步数。结果完整时可缓存', en: 'Read LSLL move counts for comma-separated keys. Complete results can be cached' },
   { d: 'alg', m: 'POST', p: '/v1/alg/sets/:puzzle/:set/cases', g: 'admin', zh: '新增 case', en: 'Add case' },
   { d: 'alg', m: 'PUT', p: '/v1/alg/sets/:puzzle/:set/cases/:id', g: 'admin', zh: '编辑 case', en: 'Edit case' },
   { d: 'alg', m: 'PUT', p: '/v1/alg/sets/:puzzle/order', g: 'admin', zh: '重排公式库首页卡片', en: 'Reorder alg catalog cards' },
@@ -1025,6 +1040,7 @@ const ENDPOINTS: Ep[] = [
   { d: 'forum', m: 'POST', p: '/v1/forum/video', g: 'login', zh: '上传论坛短视频(原始文件流，服务端校验格式、大小与时长)', en: 'Upload forum short video (raw stream with server-side format, size, and duration validation)' },
   { d: 'forum', m: 'DELETE', p: '/v1/forum/video/:id', g: 'login', zh: '删除本人尚未发布的论坛视频', en: 'Delete one of your unattached forum-video uploads' },
   { d: 'forum', m: 'GET', p: '/v1/forum/video/:token', g: 'public', zh: '播放已绑定且可见的论坛视频，支持 Range', en: 'Stream an attached, visible forum video with Range support' },
+  { d: 'forum', m: 'HEAD', p: '/v1/forum/video/:token', g: 'public', zh: '读取已审核可见的论坛视频元数据', en: 'Read metadata for an approved and visible forum video' },
   { d: 'forum', m: 'POST', p: '/v1/forum/posts', g: 'login', zh: '回帖(新参与者须完整个人资料，锁帖仅管理员)', en: 'Reply (new participants need a complete profile; locked threads admin-only)' },
   { d: 'forum', m: 'PATCH', p: '/v1/forum/posts/:id', g: 'login', zh: '编辑自己的帖子', en: 'Edit own post' },
   { d: 'forum', m: 'DELETE', p: '/v1/forum/posts/:id', g: 'login', zh: '软删帖子(首帖禁单删)', en: 'Soft-delete post (not the first post)' },
@@ -1212,6 +1228,8 @@ const ENDPOINTS: Ep[] = [
   { d: 'timer', m: 'POST', p: '/v1/timer/live-shares', g: 'public', c: 'no-store', zh: '创建 4 小时有效的只读实况链接，返回独立发布/观看凭证', en: 'Create a four-hour live share with separate publisher and viewer capabilities' },
   { d: 'timer', m: 'DELETE', p: '/v1/timer/live-shares/:id', g: 'public', c: 'no-store', zh: '凭发布凭证撤销分享并断开观看者', en: 'Revoke a share using its publisher capability and disconnect viewers' },
   { d: 'timer', m: 'GET', p: '/v1/timer/live-shares/socket', g: 'public', c: 'no-store', zh: '凭证鉴权的 WebSocket；只读观看、快照/增量与成绩详情', en: 'Capability-authenticated WebSocket for read-only viewing, snapshot/deltas and solve details' },
+  { d: 'timer', m: 'POST', p: '/v1/timer/replay-shares', g: 'login', zh: '将单次还原保存为分享快照，返回分享 ID', en: 'Save a solve snapshot and return its replay share ID' },
+  { d: 'timer', m: 'GET', p: '/v1/timer/replay-shares/:id', g: 'public', c: 'short', zh: '凭分享 ID 读取单次还原回放快照', en: 'Read a solve replay snapshot by share ID' },
   { d: 'live', m: 'GET', p: '/v1/calc/live', g: 'public', c: 'no-store', zh: '成绩计算器主播与只读观看者之间的临时 WebSocket 直播', en: 'Ephemeral WebSocket relay between a score-calculator host and read-only viewers' },
   { d: 'timer', m: 'POST', p: '/v1/battle/rooms', g: 'public', zh: '按项目建联机对战房间；打乱由服务端共用生成器产生，并单次返回 playerId + 私有 capability + 房间码', en: 'Create an online battle room for an event; the shared server-side generator creates the scramble, and playerId, a private capability, and the room code are returned once' },
   { d: 'timer', m: 'POST', p: '/v1/battle/rooms/:code/join', g: 'public', zh: '加入对战房间；单次签发该玩家的私有 capability', en: 'Join a battle room and receive that player’s private capability once' },
@@ -1265,20 +1283,24 @@ const ENDPOINTS: Ep[] = [
 ];
 
 const METHODS: Method[] = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'];
-const GATES: Gate[] = ['public', 'login', 'admin', 'webhook'];
+const GATES: Gate[] = ['public', 'login', 'admin', 'oauth', 'proof', 'webhook'];
 
 const GATE_LABEL: Record<Gate, { zh: string; en: string }> = {
   public: { zh: '公开', en: 'Public' },
   login: { zh: '需登录', en: 'Login' },
-  admin: { zh: '需 admin', en: 'Admin' },
-  webhook: { zh: '支付回调', en: 'Webhook' },
+  admin: { zh: '需管理员权限', en: 'Admin' },
+  oauth: { zh: 'MCP OAuth', en: 'MCP OAuth' },
+  proof: { zh: '访问凭证', en: 'Access proof' },
+  webhook: { zh: '服务商回调', en: 'Provider callback' },
 };
 
 const GATE_NOTE: Record<Gate, { zh: string; en: string }> = {
-  public: { zh: '无需鉴权,任何人可调。', en: 'No auth — open to anyone.' },
-  login: { zh: '需带 CubeRoot 登录后的 Bearer JWT；教学平台也可由受信服务端桥接。', en: 'Requires a CubeRoot Bearer JWT; the teaching platform may also use its trusted server bridge.' },
-  admin: { zh: '需 admin 凭据(X-Admin-Key 或管理员账号)。', en: 'Requires admin credentials (X-Admin-Key or an admin account).' },
-  webhook: { zh: '仅供支付服务商服务端回调,带网关签名,前端不调。', en: 'Server-to-server payment callback, gateway-signed — not called by the client.' },
+  public: { zh: '无需 CubeRoot 登录。具体操作可能需要验证码、授权票据或公开分享 ID。', en: 'No CubeRoot sign-in is required. Some operations require a verification code, authorization ticket or public share ID.' },
+  login: { zh: '通常使用 Authorization: Bearer <token>。角色、资源归属或二次验证要求按端点而定，教学平台也支持受信服务端桥接。', en: 'Usually called with Authorization: Bearer <token>. Role, ownership and additional verification requirements depend on the endpoint. The teaching platform also supports a trusted server bridge.' },
+  admin: { zh: '管理员端点按各自规则校验账号角色或专用凭据。仅明确支持 API Key 的端点接受 X-Admin-Key。', en: 'Administrator endpoints check the required account role or dedicated credential. X-Admin-Key is accepted only on endpoints that explicitly support it.' },
+  oauth: { zh: '使用为 CubeRoot MCP 资源签发的 OAuth Bearer token。', en: 'Send an OAuth bearer token issued for the CubeRoot MCP resource.' },
+  proof: { zh: '启用比赛访问保护时，需要有效的浏览器通行凭证或受信服务凭证，服务端按当前保护范围应用豁免。', en: 'When competition access protection is enabled, a valid browser proof or trusted service credential is required. Exemptions follow the active protection scope.' },
+  webhook: { zh: '由服务商服务端发送。按服务商和端点校验签名、签发的通知载荷或 OIDC 凭证。', en: 'Sent by a provider server. Verification uses signatures, signed notification payloads or OIDC credentials depending on the provider and endpoint.' },
 };
 
 const CACHE_LABEL: Record<Cache, { zh: string; en: string }> = {
@@ -1289,8 +1311,8 @@ const CACHE_LABEL: Record<Cache, { zh: string; en: string }> = {
 };
 
 const CACHE_NOTE: Record<Cache, { zh: string; en: string }> = {
-  validate: { zh: '每次请求核对事务版本，复用服务端内容；未变化时返回 304。定时公告每次重新核对生效时间。', en: 'Check the committed version on each request, reuse server content and return 304 when unchanged. Scheduled notices also recheck activation time.' },
-  cdn: { zh: '天然不可变 / 慢变,nginx 走 s-maxage 长缓存,浏览器短缓存。', en: 'Immutable or slow-moving; long s-maxage at nginx, short browser cache.' },
+  validate: { zh: '每次请求核对事务版本，复用服务端内容；客户端的 If-None-Match 匹配时返回 304。定时公告每次重新核对生效时间。', en: 'Check the committed version on each request, reuse server content and return 304 when If-None-Match matches. Scheduled notices also recheck activation time.' },
+  cdn: { zh: '共享缓存可按响应头或网关配置保存结果。缓存时长按端点而定。', en: 'Shared caches may store responses according to their headers or gateway configuration. Lifetimes vary by endpoint.' },
   short: { zh: '会变但不急,几分钟的 max-age 就够,过期即回源。', en: 'Changes, but not urgently — a few minutes of max-age, then revalidate.' },
   'no-store': { zh: '暂态或写操作,发 no-store,从不缓存。', en: 'Transient or a write — sent no-store, never cached.' },
 };
@@ -1390,7 +1412,7 @@ export default function ApiCatalogPage() {
       <Link href="/dev/architecture">{t('系统架构', 'Architecture')}</Link>
       <details className="dev-reference-maintenance">
         <MoreToggle as="summary">{t('调用与维护约定', 'Calling & maintaining the API')}</MoreToggle>
-        <p>{t('前端请求通过 apiUrl() 生成地址，避免硬编码域名。公开接口无需凭据；登录和管理员接口只在对应授权下调用，凭据不放进 URL。端点方法、路径和权限以 core/apps/api/src/routes/ 的实现为准；新增路由时同步本目录。', 'Build client request URLs with apiUrl() instead of hardcoding the origin. Public endpoints need no credentials; authenticated and admin calls require the corresponding authorization. Keep credentials out of URLs. Methods, paths and access rules are defined in core/apps/api/src/routes/; update this catalog when adding routes.')}</p>
+        <p>{t('前端请求通过 apiUrl() 生成地址，避免硬编码域名。公开接口无需凭据；登录和管理员接口只在对应授权下调用，凭据不放进 URL。Hono 端点以 core/apps/api/src 的挂载和处理逻辑为准。FMC 由 nginx 转发到独立求解服务。新增或修改端点时同步本目录。', 'Build client request URLs with apiUrl() instead of hardcoding the origin. Public endpoints need no credentials; authenticated and admin calls require the corresponding authorization. Keep credentials out of URLs. Hono endpoint contracts follow the mounts and handlers in core/apps/api/src. Nginx forwards FMC requests to a separate solver service. Update this catalog when endpoints change.')}</p>
       </details>
     </footer>
   </main>;
