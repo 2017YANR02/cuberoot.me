@@ -57,3 +57,12 @@
     display: none;
   }
 }
+
+.dev-layout .dev-page-title {
+  margin: 0;
+  font-size: clamp(30px, 4.3vw, 52px);
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: -.045em;
+  text-wrap: balance;
+}
