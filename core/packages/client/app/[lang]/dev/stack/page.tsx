@@ -1,10 +1,10 @@
 'use client';
 
-import { ArrowRight, Braces, Database, Film, FolderTree, HardDrive, PanelsTopLeft, RefreshCw, SquareTerminal, type LucideIcon } from 'lucide-react';
+import { ArrowRight, Braces, Database, PanelsTopLeft } from 'lucide-react';
 import { useT } from '@/hooks/useT';
 import { tr } from '@/i18n/tr';
 import { DevDirectory, DevDirectoryEntry, DevDirectoryGroup } from '../_shared/DevDirectory';
-import { STACK_BRANDS } from './_lib/stack-brands';
+import { STACK_BRANDS, STACK_CONCEPT_ICONS } from './_lib/stack-brands';
 import { STACK_TOOLS_META } from './_lib/stack_meta';
 import './stack-directory.css';
 
@@ -14,14 +14,6 @@ const GROUPS = [
   { id: 'edge', title: { zh: '边缘与网络', en: 'Edge and networking' } },
   { id: 'dev', title: { zh: '开发工具', en: 'Development tools' } },
 ] as const;
-
-const CONCEPT_ICONS: Partial<Record<string, LucideIcon>> = {
-  ncdu: HardDrive,
-  webcodecs: Film,
-  monorepo: FolderTree,
-  openssh: SquareTerminal,
-  rsync: RefreshCw,
-};
 
 export default function StackLandingPage() {
   const t = useT();
@@ -52,7 +44,7 @@ export default function StackLandingPage() {
               title={tool.name}
               description={tr({ zh: tool.zh.tagline, en: tool.en.tagline })}
               brand={STACK_BRANDS[tool.slug]}
-              icon={CONCEPT_ICONS[tool.slug]}
+              icon={STACK_CONCEPT_ICONS[tool.slug]}
             />
           ))}
         </DevDirectoryGroup>

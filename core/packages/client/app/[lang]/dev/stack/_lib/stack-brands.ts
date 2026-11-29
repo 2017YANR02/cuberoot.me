@@ -1,3 +1,4 @@
+import { Film, FolderTree, HardDrive, RefreshCw, SquareTerminal, type LucideIcon } from 'lucide-react';
 import type { DevBrand } from '../../_shared/DevDirectory';
 
 export const STACK_BRANDS: Partial<Record<string, DevBrand>> = {
@@ -44,4 +45,12 @@ export const STACK_BRANDS: Partial<Record<string, DevBrand>> = {
   'turbo': { src: '/images/dev/stack/turbo.svg', lightSurface: true },
   'i18next': { src: '/images/dev/stack/i18next.png' },
   'cubing-js': { src: '/images/dev/stack/cubing-js.ico' },
+};
+
+export const STACK_CONCEPT_ICONS: Partial<Record<string, LucideIcon>> = {
+  ncdu: HardDrive,
+  webcodecs: Film,
+  monorepo: FolderTree,
+  openssh: SquareTerminal,
+  rsync: RefreshCw,
 };

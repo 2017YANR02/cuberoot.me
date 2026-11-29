@@ -1,15 +1,14 @@
 'use client';
 
-import DevTopbar from '../_shared/DevTopbar';
-
-import { installIntroEffects } from './intro-effects';
-// Ported from packages/client-vite/src/pages/code/StackToolPage.tsx
-import { useEffect, useRef, useState } from 'react';
-import type { CSSProperties } from 'react';
+import { useEffect, useState } from 'react';
+import { ArrowLeft, ArrowRight, ArrowUpRight } from 'lucide-react';
+import DevTopbar from './DevTopbar';
+import { DevBrandMark } from './DevDirectory';
 import Link from '@/components/AppLink';
 import { useParams } from 'next/navigation';
 import { useEntryRouter as useRouter } from '@/hooks/useEntryRouter';
 import { useTranslation } from 'react-i18next';
+import { STACK_BRANDS, STACK_CONCEPT_ICONS } from '../stack/_lib/stack-brands';
 import { STACK_TOOLS_META } from '../stack/_lib/stack_meta';
 import { loadStackTool } from '../stack/_lib/stack_data';
 import type { StackTool } from '../stack/_lib/stack_tool_types';
@@ -34,119 +33,82 @@ export default function CodeToolIntroClient({ section = 'stack' }: { section?: T
   const router = useRouter();
   const { i18n } = useTranslation();
   const lang: Lang = (i18n.language.startsWith('zh') ? 'zh' : 'en');
-  const rootRef = useRef<HTMLDivElement>(null);
 
   const meta = META.find((t) => t.slug === slug);
   const idx = meta ? META.findIndex((t) => t.slug === slug) : -1;
   const prev = idx > 0 ? META[idx - 1] : null;
   const next = idx >= 0 && idx < META.length - 1 ? META[idx + 1] : null;
 
-  const [detail, setDetail] = useState<StackTool | null>(null);
+  const [loaded, setLoaded] = useState<StackTool | null>(null);
+  const detail = loaded?.slug === slug ? loaded : null;
 
   useEffect(() => {
     if (!slug || !meta) return;
-    setDetail(null);
     let cancelled = false;
-    load(slug).then((d) => { if (!cancelled) setDetail(d); });
+    load(slug).then((d) => { if (!cancelled) setLoaded(d); });
     return () => { cancelled = true; };
-  }, [slug, meta]);
+  }, [slug, meta, load]);
 
   useEffect(() => {
     if (!meta) router.replace(base);
   }, [meta, router, base]);
-
-  useEffect(() => {
-    if (!detail) return;
-    const root = rootRef.current;
-    if (!root) return;
-
-    return installIntroEffects(root, {
-      revealSelector: '.tl-item, .why-card, .def-card, .future-card, .ts-card, .adopter-card, .hero-stats .stat',
-      activeColor: 'var(--ts-bright)',
-      threshold: 0.12,
-      rootMargin: '0px 0px -40px 0px',
-      stagger: () => {
-        root.querySelectorAll<HTMLElement>('.tl-item').forEach((el, i) => { el.style.transitionDelay = `${Math.min(i * 50, 400)}ms`; });
-        root.querySelectorAll<HTMLElement>('.why-card').forEach((el, i) => { el.style.transitionDelay = `${(i % 3) * 70}ms`; });
-        root.querySelectorAll<HTMLElement>('.ts-card').forEach((el, i) => { el.style.transitionDelay = `${(i % 4) * 60}ms`; });
-        root.querySelectorAll<HTMLElement>('.adopter-card').forEach((el, i) => { el.style.transitionDelay = `${(i % 4) * 50}ms`; });
-      },
-    });
-  }, [detail]);
 
   if (!meta) return null;
 
   const mt = meta[lang];
   const t = detail ? detail[lang] : null;
 
-  const themeVars: CSSProperties = {
-    ['--ts' as string]: meta.accent,
-    ['--ts-bright' as string]: meta.bright,
-    ['--ts-soft' as string]: `color-mix(in srgb, ${meta.accent} 20%, transparent)`,
-    ['--ts-glow' as string]: `color-mix(in srgb, ${meta.bright} 45%, transparent)`,
-  };
+  const brand = section === 'stack' ? STACK_BRANDS[meta.slug] : undefined;
+  const ConceptIcon = section === 'stack' ? STACK_CONCEPT_ICONS[meta.slug] : undefined;
 
   return (
     <LangCtx.Provider value={lang}>
-      <div ref={rootRef} className="ts-intro-root stack-tool-root" style={themeVars}>
-        <div className="grid-bg" />
-        <div className="glow glow-tl" style={{ background: `radial-gradient(circle, color-mix(in srgb, ${meta.accent} 40%, transparent) 0%, transparent 70%)` }} />
-        <div className="glow glow-br" style={{ background: `radial-gradient(circle, color-mix(in srgb, ${meta.accent} 33.333%, transparent) 0%, transparent 70%)`, opacity: 0.25 }} />
-
-        <nav className="nav dev-article-nav">
-          <DevTopbar fallback={base}>
-            <ul className="nav-links">
-              <li><a href="#what"><L zh="何为" en="What" /></a></li>
-              <li><a href="#history"><L zh="来路" en="History" /></a></li>
-              <li><a href="#concepts"><L zh="核心" en="Concepts" /></a></li>
-              <li><a href="#why"><L zh="为何" en="Why" /></a></li>
-              <li><a href="#adopters"><L zh="谁用" en="Adopters" /></a></li>
-              <li><a href="#cuberoot"><L zh="本站" en="Here" /></a></li>
-              <li><a href="#outlook"><L zh="前景" en="Outlook" /></a></li>
-            </ul>
-          </DevTopbar>
-        </nav>
-
-        <main id="top">
-          {/* Hero — META alone is enough for instant render */}
-          <section className="hero">
-            <div className="hero-tag">// {meta.group} · {tr({ zh: '诞生', en: 'born'
-            })} {meta.since} · v{meta.version}</div>
-            <h1 className="hero-title">
-              <span className="hero-name">{meta.name}</span>
-              <span className="hero-colon">:</span>
-              <span className="hero-type">{mt.tagline}</span>
-            </h1>
-            {detail && t ? (
-              <>
-                <p className="hero-sub">{t.heroSub}</p>
-                <div className="hero-stats">
-                  {detail.heroStats.map((stat, i) => (
-                    <div className="stat" key={i}>
-                      <span className="stat-num">{stat.num}<small>{stat.unit ?? ''}</small></span>
-                      <span className="stat-label">{tr(stat)}</span>
-                    </div>
-                  ))}
-                </div>
-                <div className="hero-floats">
-                  {detail.floats.map((f, i) => (
-                    <span className={`float f${i + 1}`} key={i}>{f}</span>
-                  ))}
-                </div>
-              </>
-            ) : (
-              <p className="hero-sub" style={{ opacity: 0.5 }}>{mt.role}</p>
-            )}
-            <div className="hero-cube">
-              <div className="hero-cube-face f-front stack-hero-face" style={{ background: meta.accent }}>
-                <span className="stack-hero-glyph">{meta.glyph}</span>
-              </div>
+      <div className="stack-tool-root">
+        <DevTopbar standalone fallback={base} />
+        <main className="dev-width">
+          <header className="stack-hero">
+            <div className="stack-hero-heading">
+              {brand ? <DevBrandMark brand={brand} size={48} /> : ConceptIcon && (
+                <span className="dev-directory-symbol"><ConceptIcon size={24} aria-hidden="true" /></span>
+              )}
+              <h1 className="dev-page-title">{meta.name}</h1>
             </div>
-            <a className="scroll-cue" href="#what">
-              <span>scroll</span>
-              <svg viewBox="0 0 12 24" width="12" height="24"><path d="M6 0v22M2 18l4 4 4-4" stroke="currentColor" fill="none" strokeWidth="1.5" /></svg>
-            </a>
-          </section>
+            <p className="stack-hero-tagline">{mt.tagline}</p>
+            <p className="stack-hero-summary">{t ? t.heroSub : mt.role}</p>
+            <div className="stack-hero-specs">
+              <code><L zh="首发" en="Since" /> {meta.since}</code>
+              <code><L zh="版本" en="Version" /> {meta.version}</code>
+            </div>
+            {detail && detail.floats.length > 0 && (
+              <ul className="stack-hero-terms" aria-label={tr({ zh: '技术关键词', en: 'Technical keywords' })}>
+                {detail.floats.slice(0, 5).map((term, index) => <li key={index}><code>{term}</code></li>)}
+              </ul>
+            )}
+            {detail && detail.heroStats.length > 0 && (
+              <dl className="hero-stats">
+                {detail.heroStats.map((stat, index) => (
+                  <div className="stat" key={index}>
+                    <dt className="stat-label">{tr(stat)}</dt>
+                    <dd className="stat-num">{stat.num}{stat.unit && <small>{stat.unit}</small>}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+          </header>
+
+          {detail && (
+            <nav className="stack-contents" aria-label={tr({ zh: '本文目录', en: 'On this page' })}>
+              <ul>
+                <li><a href="#what"><L zh="简介" en="Overview" /></a></li>
+                <li><a href="#history"><L zh="沿革" en="History" /></a></li>
+                <li><a href="#concepts"><L zh="核心概念" en="Concepts" /></a></li>
+                <li><a href="#why"><L zh="选用理由" en="Why use it" /></a></li>
+                <li><a href="#adopters"><L zh="采用者" en="Adopters" /></a></li>
+                <li><a href="#cuberoot">CubeRoot</a></li>
+                <li><a href="#outlook"><L zh="前景" en="Outlook" /></a></li>
+              </ul>
+            </nav>
+          )}
 
           {detail && t ? (
             <>
@@ -154,10 +116,10 @@ export default function CodeToolIntroClient({ section = 'stack' }: { section?: T
               <section className="section" id="what">
                 <header className="sec-head">
                   <span className="sec-num">01</span>
-                  <h2 className="sec-title"><L zh="何为" en="What is" /> <code>{meta.name}</code></h2>
+                  <h2 className="sec-title"><L zh="简介" en="Overview" /></h2>
                   <p className="sec-desc">{t.whatDesc}</p>
                 </header>
-                <div className="stack-intro-prose stack-prose-wide">
+                <div className="stack-intro-prose">
                   {tr(detail.intro)}
                 </div>
               </section>
@@ -166,7 +128,7 @@ export default function CodeToolIntroClient({ section = 'stack' }: { section?: T
               <section className="section" id="history">
                 <header className="sec-head">
                   <span className="sec-num">02</span>
-                  <h2 className="sec-title"><L zh="来路" en="History" /> <code>: Timeline</code></h2>
+                  <h2 className="sec-title"><L zh="沿革" en="History" /></h2>
                   <p className="sec-desc">{t.historyDesc}</p>
                 </header>
                 <ol className="timeline">
@@ -186,10 +148,10 @@ export default function CodeToolIntroClient({ section = 'stack' }: { section?: T
               <section className="section" id="concepts">
                 <header className="sec-head">
                   <span className="sec-num">03</span>
-                  <h2 className="sec-title">{t.conceptsTitle} <code>: Atoms</code></h2>
+                  <h2 className="sec-title">{t.conceptsTitle}</h2>
                   <p className="sec-desc">{t.conceptsDesc}</p>
                 </header>
-                <div className="ts-grid stack-concept-grid">
+                <div className="stack-concept-grid">
                   {detail.concepts.map((card, i) => (
                     <div className="ts-card" key={i}>
                       <div className="ts-tag">{card.tag}</div>
@@ -205,16 +167,16 @@ export default function CodeToolIntroClient({ section = 'stack' }: { section?: T
               <section className="section" id="why">
                 <header className="sec-head">
                   <span className="sec-num">04</span>
-                  <h2 className="sec-title"><L zh="为何要选" en="Why pick" /> <code>{meta.name}</code></h2>
+                  <h2 className="sec-title"><L zh="选用理由" en="Why use it" /></h2>
                   <p className="sec-desc">{t.whyDesc}</p>
                 </header>
                 <div className="why-grid">
                   {detail.whyCards.map((w, i) => (
                     <div className="why-card" key={i}>
-                      <div className="why-icon">{w.icon}</div>
+                      <div className="why-icon" aria-hidden="true">{w.icon}</div>
                       <h3>{w[lang].title}</h3>
                       <p>{w[lang].desc}</p>
-                      {w.code && <pre className="ts-code why-code"><code>{w.code}</code></pre>}
+                      {w.code && <pre className="ts-code"><code>{w.code}</code></pre>}
                     </div>
                   ))}
                 </div>
@@ -224,7 +186,7 @@ export default function CodeToolIntroClient({ section = 'stack' }: { section?: T
               <section className="section" id="adopters">
                 <header className="sec-head">
                   <span className="sec-num">05</span>
-                  <h2 className="sec-title">{t.adoptersTitle} <code>: WhoUses</code></h2>
+                  <h2 className="sec-title">{t.adoptersTitle}</h2>
                   <p className="sec-desc">{t.adoptersDesc}</p>
                 </header>
                 <div className="adopter-grid">
@@ -253,7 +215,7 @@ export default function CodeToolIntroClient({ section = 'stack' }: { section?: T
                   <h2 className="sec-title"><L zh="它在 cuberoot.me 上做什么" en="What it does on cuberoot.me" /></h2>
                   <p className="sec-desc">{t.role}</p>
                 </header>
-                <div className="stack-intro-prose stack-prose-wide stack-prose-quote">
+                <div className="stack-intro-prose stack-prose-quote">
                   {tr(detail.cuberoot)}
                 </div>
               </section>
@@ -262,7 +224,7 @@ export default function CodeToolIntroClient({ section = 'stack' }: { section?: T
               <section className="section" id="outlook">
                 <header className="sec-head">
                   <span className="sec-num">07</span>
-                  <h2 className="sec-title">{t.outlookTitle} <code>: TheRoadAhead</code></h2>
+                  <h2 className="sec-title">{t.outlookTitle}</h2>
                   <p className="sec-desc">{t.outlookDesc}</p>
                 </header>
                 <div className="future-grid">
@@ -287,6 +249,7 @@ export default function CodeToolIntroClient({ section = 'stack' }: { section?: T
                       <li key={l.href}>
                         <a href={l.href} target="_blank" rel="noopener noreferrer">
                           <span>{l.label}</span>
+                          <ArrowUpRight size={14} aria-hidden="true" />
                           <span className="stack-link-host">{(() => {
                             try { return new URL(l.href).host; } catch { return ''; }
                           })()}</span>
@@ -298,28 +261,26 @@ export default function CodeToolIntroClient({ section = 'stack' }: { section?: T
               )}
             </>
           ) : (
-            <section className="section" style={{ minHeight: 400, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <span style={{ color: 'var(--text-faint)', fontFamily: 'var(--mono)', fontSize: 13, letterSpacing: '.15em' }}>LOADING…</span>
-            </section>
+            <p className="stack-loading" role="status"><L zh="正在加载正文…" en="Loading article…" /></p>
           )}
         </main>
 
-        <nav className="stack-pager">
+        <nav className="stack-pager dev-width" aria-label={tr({ zh: '相邻文章', en: 'Adjacent articles' })}>
           {prev ? (
             <Link href={`${base}/${prev.slug}`} className="stack-pager-link prev">
-              <span className="stack-pager-dir">← {tr({ zh: '上一件', en: 'prev' })}</span>
+              <span className="stack-pager-dir"><ArrowLeft size={14} aria-hidden="true" /><L zh="上一篇" en="Previous" /></span>
               <span className="stack-pager-name">{prev.name}</span>
             </Link>
           ) : <span />}
           {next ? (
             <Link href={`${base}/${next.slug}`} className="stack-pager-link next">
-              <span className="stack-pager-dir">{tr({ zh: '下一件', en: 'next' })} →</span>
+              <span className="stack-pager-dir"><L zh="下一篇" en="Next" /><ArrowRight size={14} aria-hidden="true" /></span>
               <span className="stack-pager-name">{next.name}</span>
             </Link>
           ) : <span />}
         </nav>
 
-        <footer className="stack-foot">
+        <footer className="stack-foot dev-width">
           <Link href={base}>{base}</Link>
           <span>·</span>
           <Link href="/dev">/dev</Link>
