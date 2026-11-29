@@ -18,6 +18,7 @@ import { tr, useLang } from '@/i18n/tr';
 import AppLink from '@/components/AppLink';
 import { ClearButton } from '@/components/ClearButton';
 import { useModalBackdrop } from '@/hooks/useModalDismiss';
+import { useIsAdmin } from '@/lib/auth-store';
 import './ContactDetails.css';
 
 const ICON_SIZE = 16;
@@ -49,14 +50,14 @@ const COMING_SOON = { zh: '即将上线', en: 'Coming soon' } as const;
 const APP_PLATFORMS = [
   { label: { zh: '网站', en: 'Website' }, value: { zh: CONTACT_WEBSITE, en: CONTACT_WEBSITE }, href: '/', qr: '/contact/website-qr.png' },
   { label: { zh: '微信小程序', en: 'WeChat Mini Program' }, value: { zh: '魔方根', en: 'CubeRoot' }, href: null, qr: '/contact/wechat-miniprogram-qr.jpg' },
-  { label: { zh: 'Mac', en: 'Mac' }, value: COMING_SOON, href: null },
-  { label: { zh: 'iPad', en: 'iPad' }, value: COMING_SOON, href: null },
-  { label: { zh: 'iPhone', en: 'iPhone' }, value: COMING_SOON, href: null },
-  { label: { zh: 'Apple Watch', en: 'Apple Watch' }, value: COMING_SOON, href: null },
+  { label: { zh: 'Mac', en: 'Mac' }, href: null, downloadHref: '/download#download-macos-title' },
+  { label: { zh: 'iPad', en: 'iPad' }, href: null, downloadHref: '/download#download-ios-title' },
+  { label: { zh: 'iPhone', en: 'iPhone' }, href: null, downloadHref: '/download#download-ios-title' },
+  { label: { zh: 'Apple Watch', en: 'Apple Watch' }, href: null, downloadHref: '/download#download-ios-title' },
   { label: { zh: '抖音小程序', en: 'Douyin Mini Program' }, value: COMING_SOON, href: null },
-  { label: { zh: '安卓', en: 'Android' }, value: COMING_SOON, href: null },
+  { label: { zh: '安卓', en: 'Android' }, href: null, downloadHref: '/download#download-android-title' },
   { label: { zh: '鸿蒙', en: 'HarmonyOS' }, value: COMING_SOON, href: null },
-  { label: { zh: 'Win 安装版', en: 'Win installer' }, downloadHref: '/download#download-windows-title' },
+  { label: { zh: 'Win 安装版', en: 'Win installer' }, href: null, downloadHref: '/download#download-windows-title' },
   { label: { zh: 'Win 微软商店', en: 'Win Store' }, value: COMING_SOON, href: null },
 ] as const;
 
@@ -136,6 +137,7 @@ function CopyValueButton({ copyKey, value }: { copyKey: string; value: string })
 
 export default function ContactDetails() {
   const lang = useLang();
+  const isAdmin = useIsAdmin();
   const [websiteOpen, setWebsiteOpen] = useState(false);
   const [selectedEmail, setSelectedEmail] = useState<string | null>(null);
   const [selectedPlatform, setSelectedPlatform] = useState<ContactPlatform | null>(null);
@@ -153,7 +155,7 @@ export default function ContactDetails() {
             {APP_PLATFORMS.map((platform) => (
               <span className="contact-app-platform-row" key={platform.label.en}>
                 <span className="contact-app-platform-label">
-                  {'downloadHref' in platform ? (
+                  {'downloadHref' in platform && isAdmin ? (
                     <AppLink className="contact-app-download" href={platform.downloadHref} prefetch={false}>
                       {tr(platform.label)}
                     </AppLink>

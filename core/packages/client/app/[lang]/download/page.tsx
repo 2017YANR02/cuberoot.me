@@ -21,6 +21,15 @@ export default function DownloadPage() {
   const isAdmin = useIsAdmin();
   const [deviceOS, setDeviceOS] = useState<ClientOS>('unknown');
   useEffect(() => { setDeviceOS(detectClientEnvironment().os); }, []);
+  useEffect(() => {
+    // Device detection can move the linked platform into the collapsed list after navigation.
+    const target = document.getElementById(window.location.hash.slice(1));
+    const otherPlatforms = target?.closest<HTMLDetailsElement>('details.download-other');
+    if (target && otherPlatforms && !otherPlatforms.open) {
+      otherPlatforms.open = true;
+      target.scrollIntoView();
+    }
+  }, [deviceOS]);
   const [release, setRelease] = useState<AndroidRelease | null>(null);
   const [windows, setWindows] = useState<WindowsRelease | null>(null);
   const [windowsFailed, setWindowsFailed] = useState(false);
