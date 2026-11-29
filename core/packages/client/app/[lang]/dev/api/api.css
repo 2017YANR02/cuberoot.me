@@ -32,7 +32,9 @@
 .api-reference .dev-reference-topic[aria-current="true"],
 .api-reference .dev-reference-entry[aria-current="true"] { background: var(--accent-soft); }
 .api-reference .dev-reference-topic svg { flex: none; color: var(--muted-foreground); }
-.api-reference .dev-reference-topic[aria-expanded="true"] svg { transform: rotate(90deg); }
+/* Keep the shared disclosure chevron at the start of each topic row. */
+.api-reference .dev-reference-topic > .more-toggle-chevron { order: -1; transform: rotate(-90deg); }
+.api-reference .dev-reference-topic[aria-expanded="true"] > .more-toggle-chevron { transform: rotate(0deg); }
 .api-reference .dev-reference-topic strong { font-size: 14px; font-weight: 600; line-height: 1.4; }
 .api-reference .dev-reference-topic small { margin-inline-start: auto; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
 .api-reference .dev-reference-overview { font-size: 15px; font-weight: 600; }

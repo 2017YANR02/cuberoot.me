@@ -1,10 +1,11 @@
 'use client';
 
-import { useEffect, useId, useRef, type ReactNode, type RefObject } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { parseAsInteger, parseAsString, useQueryStates } from 'nuqs';
-import { ArrowLeft, BookOpen, ChevronRight } from '@app-foundation/icons/lucide';
+import { ArrowLeft, BookOpen } from '@app-foundation/icons/lucide';
 import { ResizeDivider } from '@app-foundation/navigation-ui/resize-divider';
 import '@app-foundation/navigation-ui/resize-divider.css';
+import MoreToggle, { MoreTogglePanel } from '@/components/MoreToggle';
 import { SearchInput } from '@/components/SearchInput';
 import Paginator from '@/components/wca-stats/Paginator';
 import { useT } from '@/hooks/useT';
@@ -29,6 +30,15 @@ interface Topics<E> {
 
 const OVERVIEW = 'overview';
 const ALL = 'all';
+
+function ReferenceTopicPanel({ id, expanded, content }: { id: string; expanded: boolean; content: ReactNode }) {
+  const [lastContent, setLastContent] = useState(content);
+  // Changing categories also replaces the active page. Keep the old page in the closing panel.
+  if (expanded && content !== lastContent) setLastContent(content);
+  return <MoreTogglePanel id={id} expanded={expanded}>
+    <div className="dev-reference-topic-entries">{expanded ? content : lastContent}</div>
+  </MoreTogglePanel>;
+}
 
 /** Shared browsing; each reference registry owns its content and filters. */
 export default function ReferenceCatalog<E extends ReferenceEntry>({ entries, categories, searchText, children, directoryLabel,
@@ -186,14 +196,12 @@ export default function ReferenceCatalog<E extends ReferenceEntry>({ entries, ca
                 const topic = categories.find(item => item.id === id)!;
                 const expanded = id === category;
                 return <div key={id}>
-                  <button className="dev-reference-topic" type="button" aria-expanded={expanded} aria-controls={`${prefix}-${id}`}
-                    onClick={() => navigate({ category: expanded ? null : id, page: 1, entry: null })}>
-                    <ChevronRight size={16} aria-hidden />
+                  <MoreToggle className="dev-reference-topic" expanded={expanded} aria-controls={`${prefix}-${id}`}
+                    onToggle={() => navigate({ category: expanded ? null : id, page: 1, entry: null })}>
                     <strong>{tr(topic)}</strong><small>{matchesByCategory.get(id)?.length}</small>
-                  </button>
-                  <div className="dev-reference-topic-entries" id={`${prefix}-${id}`} hidden={!expanded}>
-                    {expanded && <>{visible.map(renderEntry)}{pagination}</>}
-                  </div>
+                  </MoreToggle>
+                  <ReferenceTopicPanel id={`${prefix}-${id}`} expanded={expanded}
+                    content={expanded ? <>{visible.map(renderEntry)}{pagination}</> : null} />
                 </div>;
               })}
             </div>;
