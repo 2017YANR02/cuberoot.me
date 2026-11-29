@@ -436,8 +436,8 @@ export const PAGE_META: Record<string, PageMetaEntry> = {
     description: { zh: 'CubeRoot 2026 年 9 月流量事件及截至 10 月 5 日的后续处置：停站恢复、全站验证码、七天通行、自动封禁、名单容量和误封修复。', en: 'CubeRoot September 2026 traffic incident and follow-up through October 5: recovery, site-wide CAPTCHA, seven-day access, automatic bans, list capacity and false-positive fixes.' },
   },
   'dev/dns-routing': {
-    title: { zh: '同一个网址，为什么会连到不同的服务器？', en: 'Why can one web address reach different servers?' },
-    description: { zh: '从浏览器打开网页讲起，说明同一网址为何会连到不同服务器、服务器为何会让浏览器改网址，以及 Cloudflare 免费版能否让国内走阿里云、国外走 Cloudflare。', en: 'Follow a browser visit to see why one web address can reach different servers, why the address bar changes, and whether Cloudflare Free can serve overseas visitors while China remains on Alibaba.' },
+    title: { zh: '域名与路由', en: 'DNS and routing' },
+    description: { zh: '通过 CubeRoot 的两条访问线路，了解同一域名如何指向不同服务器，以及如何区分 DNS 分流和网页跳转。', en: 'See how CubeRoot serves the same domain through two routes and how DNS routing differs from an HTTP redirect.' },
   },
   'dev/ops': { title: { zh: '运维', en: 'Ops' } },
   'dev/schema': { title: { zh: '数据库 Schema', en: 'Database schema' } },
