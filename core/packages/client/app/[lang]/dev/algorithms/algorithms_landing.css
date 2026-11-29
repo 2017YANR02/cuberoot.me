@@ -14,7 +14,7 @@
   background: var(--bg);
   color: var(--text);
   font-family: var(--sans);
-  padding: 80px 40px 60px;
+  padding: var(--dev-top-space) var(--dev-gutter) 60px;
   overflow-x: hidden;
 }
 
@@ -29,25 +29,11 @@
 }
 
 .algos-landing-head {
-  max-width: 980px;
+  max-width: var(--dev-content-max);
   margin: 0 auto 72px;
   position: relative;
 }
-.algos-landing-topbar {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 32px;
-  gap: 16px;
-}
-.algos-landing-back {
-  font-family: var(--mono);
-  font-size: 13px;
-  color: var(--text-dim);
-  text-decoration: none;
-  transition: color .2s;
-}
-.algos-landing-back:hover { color: #5BA8FF; }
+.algos-landing-head > .dev-topbar { margin-bottom: 32px; }
 
 .algos-landing-title {
   font-family: var(--mono);

@@ -1,5 +1,7 @@
 'use client';
 
+import DevTopbar from '../../_shared/DevTopbar';
+
 // Claude Fable 5 intro — standalone page styled after anthropic.com's own
 // design language (ivory / ink / book-cloth coral, serif display type),
 // deliberately NOT using site theme tokens. Route: /dev/llm/fable
@@ -7,8 +9,7 @@
 
 import MoreToggle from '@/components/MoreToggle';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, ArrowUpRight, Code2, Eye, FlaskConical, Brain, BarChart3, Bot, ShieldCheck, Dna, Lock, Check, Minus, Gamepad2, Rocket, Microscope, GitBranch, Factory, Orbit, Sparkles } from '@app-foundation/icons/lucide';
-import Link from '@/components/AppLink';
+import { ArrowUpRight, Code2, Eye, FlaskConical, Brain, BarChart3, Bot, ShieldCheck, Dna, Lock, Check, Minus, Gamepad2, Rocket, Microscope, GitBranch, Factory, Orbit, Sparkles } from '@app-foundation/icons/lucide';
 import { tr } from '@/i18n/tr';
 import './fable.css';
 
@@ -174,13 +175,7 @@ export default function FablePage() {
     <div className="fable-page">
       <div className="fable-shell">
 
-        <div className="fable-top">
-          <Link href="/dev/llm" className="fable-top-home" prefetch={false}>
-            <ArrowLeft size={15} strokeWidth={2} />
-            /dev/llm
-          </Link>
-          <span className="fable-top-mark">Claude <em>Fable 5</em></span>
-        </div>
+        <DevTopbar fallback="/dev/llm" />
 
         {/* ── Hero ── */}
         <header className="fable-hero">

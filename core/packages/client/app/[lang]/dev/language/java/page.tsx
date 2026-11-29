@@ -1,5 +1,7 @@
 'use client';
 
+import DevTopbar from '../../_shared/DevTopbar';
+
 import { installIntroEffects } from '../../_shared/intro-effects';
 import { useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
@@ -468,35 +470,19 @@ export default function JavaIntroPage() {
         <div className="glow glow-tl" />
         <div className="glow glow-br" />
 
-        <nav className="nav">
-          <a className="nav-logo" href="#top">
-            <svg viewBox="0 0 256 256" width="28" height="28">
-              <defs>
-                <linearGradient id="ja-nav" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stopColor="#E76F00" />
-                  <stop offset="100%" stopColor="#5382A1" />
-                </linearGradient>
-              </defs>
-              <rect width="256" height="256" rx="28" fill="url(#ja-nav)" />
-              <path d="M96 56 Q108 44 96 32 Q84 22 96 12" stroke="#fff" strokeWidth="6" fill="none" strokeLinecap="round" opacity=".85" />
-              <path d="M132 60 Q144 48 132 36 Q120 26 132 16" stroke="#fff" strokeWidth="6" fill="none" strokeLinecap="round" opacity=".85" />
-              <path d="M168 56 Q180 44 168 32 Q156 22 168 12" stroke="#fff" strokeWidth="6" fill="none" strokeLinecap="round" opacity=".85" />
-              <path d="M64 84 H172 V152 Q172 188 134 188 H102 Q64 188 64 152 Z" fill="#fff" />
-              <path d="M172 100 Q204 100 204 130 Q204 160 172 160" stroke="#fff" strokeWidth="14" fill="none" strokeLinecap="round" />
-            </svg>
-            <span>Java</span>
-            <span className="nav-tag"><L zh=": 中文导览" en=": Guide" /></span>
-          </a>
-          <ul className="nav-links">
-            <li><a href="#what"><L zh="何为" en="What" /></a></li>
-            <li><a href="#history"><L zh="来路" en="History" /></a></li>
-            <li><a href="#system"><L zh="语言" en="Language" /></a></li>
-            <li><a href="#why"><L zh="为何" en="Why" /></a></li>
-            <li><a href="#projects"><L zh="谁用" en="Adopters" /></a></li>
-            <li><a href="#ai"><L zh="现代化" en="Modern Era" /></a></li>
-            <li><a href="#vs"><L zh="对比" en="vs Kotlin" /></a></li>
-            <li><a href="#future"><L zh="前景" en="Outlook" /></a></li>
-          </ul>
+        <nav className="nav dev-article-nav">
+          <DevTopbar fallback="/dev/language">
+            <ul className="nav-links">
+              <li><a href="#what"><L zh="何为" en="What" /></a></li>
+              <li><a href="#history"><L zh="来路" en="History" /></a></li>
+              <li><a href="#system"><L zh="语言" en="Language" /></a></li>
+              <li><a href="#why"><L zh="为何" en="Why" /></a></li>
+              <li><a href="#projects"><L zh="谁用" en="Adopters" /></a></li>
+              <li><a href="#ai"><L zh="现代化" en="Modern Era" /></a></li>
+              <li><a href="#vs"><L zh="对比" en="vs Kotlin" /></a></li>
+              <li><a href="#future"><L zh="前景" en="Outlook" /></a></li>
+            </ul>
+          </DevTopbar>
         </nav>
 
         <main id="top">

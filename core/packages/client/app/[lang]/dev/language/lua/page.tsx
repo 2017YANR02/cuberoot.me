@@ -1,5 +1,7 @@
 'use client';
 
+import DevTopbar from '../../_shared/DevTopbar';
+
 import { installIntroEffects } from '../../_shared/intro-effects';
 import { useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
@@ -45,23 +47,6 @@ const LUA_LOGO_SVG = (
     <circle cx="200" cy="196" r="1.6" fill="#E8E5D7" opacity=".55" />
     <circle cx="220" cy="120" r="1" fill="#E8E5D7" opacity=".6" />
     <circle cx="38" cy="148" r="1" fill="#E8E5D7" opacity=".6" />
-  </svg>
-);
-
-const LUA_LOGO_NAV = (
-  <svg viewBox="0 0 256 256" width="28" height="28">
-    <defs>
-      <radialGradient id="lu-nav-sky" cx="50%" cy="50%" r="55%">
-        <stop offset="0%" stopColor="#2C2D72" />
-        <stop offset="100%" stopColor="#0A0B22" />
-      </radialGradient>
-      <radialGradient id="lu-nav-moon" cx="40%" cy="40%" r="60%">
-        <stop offset="0%" stopColor="#F4ECC8" />
-        <stop offset="100%" stopColor="#B8B5A8" />
-      </radialGradient>
-    </defs>
-    <circle cx="128" cy="128" r="128" fill="url(#lu-nav-sky)" />
-    <circle cx="128" cy="128" r="64" fill="url(#lu-nav-moon)" />
   </svg>
 );
 
@@ -532,22 +517,19 @@ export default function LuaIntroPage() {
         <div className="glow glow-tl" />
         <div className="glow glow-br" />
 
-        <nav className="nav">
-          <a className="nav-logo" href="#top">
-            {LUA_LOGO_NAV}
-            <span>Lua</span>
-            <span className="nav-tag"><L zh=": 中文导览" en=": Guide" /></span>
-          </a>
-          <ul className="nav-links">
-            <li><a href="#what"><L zh="何为" en="What" /></a></li>
-            <li><a href="#history"><L zh="来路" en="History" /></a></li>
-            <li><a href="#system"><L zh="语言" en="Language" /></a></li>
-            <li><a href="#why"><L zh="为何" en="Why" /></a></li>
-            <li><a href="#projects"><L zh="谁用" en="Adopters" /></a></li>
-            <li><a href="#embed"><L zh="嵌入" en="Embedded" /></a></li>
-            <li><a href="#vs"><L zh="对比" en="vs Python" /></a></li>
-            <li><a href="#future"><L zh="前景" en="Outlook" /></a></li>
-          </ul>
+        <nav className="nav dev-article-nav">
+          <DevTopbar fallback="/dev/language">
+            <ul className="nav-links">
+              <li><a href="#what"><L zh="何为" en="What" /></a></li>
+              <li><a href="#history"><L zh="来路" en="History" /></a></li>
+              <li><a href="#system"><L zh="语言" en="Language" /></a></li>
+              <li><a href="#why"><L zh="为何" en="Why" /></a></li>
+              <li><a href="#projects"><L zh="谁用" en="Adopters" /></a></li>
+              <li><a href="#embed"><L zh="嵌入" en="Embedded" /></a></li>
+              <li><a href="#vs"><L zh="对比" en="vs Python" /></a></li>
+              <li><a href="#future"><L zh="前景" en="Outlook" /></a></li>
+            </ul>
+          </DevTopbar>
         </nav>
 
         <main id="top">

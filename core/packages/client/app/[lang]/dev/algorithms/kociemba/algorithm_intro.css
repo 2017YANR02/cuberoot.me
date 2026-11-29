@@ -34,21 +34,7 @@
   margin: 0 auto;
 }
 
-.algo-page-topbar {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 48px;
-  gap: 16px;
-}
-.algo-page-back {
-  font-family: var(--mono);
-  font-size: 13px;
-  color: var(--text-dim);
-  text-decoration: none;
-  transition: color .2s;
-}
-.algo-page-back:hover { color: var(--accent, #5BA8FF); }
+.algo-page-inner > .dev-topbar { margin-bottom: 48px; }
 
 .algo-page-head { margin-bottom: 56px; }
 .algo-page-tag {

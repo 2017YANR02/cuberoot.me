@@ -20,15 +20,6 @@
   margin: 0 auto;
 }
 
-.solv-topbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-family: var(--font-mono);
-  font-size: 12.5px;
-}
-.solv-back { color: var(--muted-foreground); text-decoration: none; }
-.solv-back:hover { color: var(--accent); }
 .solv-snapshot { color: var(--faint-foreground); letter-spacing: 0.03em; }
 
 /* hero */

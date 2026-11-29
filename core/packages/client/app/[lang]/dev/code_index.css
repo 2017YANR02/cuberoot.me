@@ -10,15 +10,12 @@
   --dev-mono: 'Roboto Mono', ui-monospace, 'SF Mono', monospace;
   min-height: 100svh;
   overflow: clip;
-  padding: 28px 28px 20px;
+  padding: var(--dev-top-space) var(--dev-gutter) 20px;
   color: var(--foreground);
 }
 
-.code-index-wrap { max-width: 1440px; margin: 0 auto; }
-.code-index-topbar { display: flex; align-items: center; gap: 12px; margin-bottom: 28px; }
-.code-index-brand { font: 14px var(--dev-mono); color: var(--muted-foreground); text-decoration: none; }
-.code-index-brand:hover { color: var(--foreground); }
-.code-index-heading { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 24px; }
+.code-index-wrap { max-width: var(--dev-content-max); margin: 0 auto; }
+.code-index-heading { margin-top: 28px; display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 24px; }
 .code-index-title-row { display: flex; align-items: baseline; gap: 20px; }
 .code-index-heading h1 { font: 500 clamp(48px, 7vw, 88px)/1 var(--dev-mono); letter-spacing: -.07em; margin: 0; }
 .code-index-heading h1 span { color: var(--accent); }

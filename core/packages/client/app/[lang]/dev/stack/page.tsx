@@ -1,6 +1,6 @@
 'use client';
 
-import PageBackLink from '@/components/PageBackLink';
+import DevTopbar from '../_shared/DevTopbar';
 import Link from '@/components/AppLink';
 import { useTranslation } from 'react-i18next';
 import { STACK_TOOLS_META, type StackToolMeta } from './_lib/stack_meta';
@@ -65,9 +65,7 @@ export default function StackLandingPage() {
       <div className="stack-landing-bg" />
 
       <header className="stack-landing-head">
-        <div className="stack-landing-topbar">
-          <PageBackLink fallback="/dev" className="stack-landing-back" />
-        </div>
+        <DevTopbar />
         <h1 className="stack-landing-title">
           <span className="stack-landing-prefix">/</span>stack
           <span className="stack-landing-cursor">_</span>

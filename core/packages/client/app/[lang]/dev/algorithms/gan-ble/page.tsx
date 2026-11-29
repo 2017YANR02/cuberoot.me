@@ -1,6 +1,6 @@
 'use client';
 
-import PageBackLink from '@/components/PageBackLink';
+import DevTopbar from '../../_shared/DevTopbar';
 import { useState } from 'react';
 import Link from '@/components/AppLink';
 import { useTranslation } from 'react-i18next';
@@ -204,10 +204,9 @@ export default function GanBlePage() {
       <div className="ganble-page" style={{ ['--accent' as string]: ACCENT }}>
         <div className="ganble-grid-bg" />
         <div className="ganble-inner">
-          <div className="ganble-topbar">
-            <PageBackLink fallback="/dev/algorithms" className="ganble-back" />
+          <DevTopbar fallback="/dev/algorithms">
             <span className="ganble-tag">AES-128-ECB</span>
-          </div>
+          </DevTopbar>
 
           <header className="ganble-hero">
             <div className="ganble-hero-jargon" aria-hidden>

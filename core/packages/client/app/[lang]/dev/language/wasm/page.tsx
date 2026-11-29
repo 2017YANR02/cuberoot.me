@@ -1,5 +1,7 @@
 'use client';
 
+import DevTopbar from '../../_shared/DevTopbar';
+
 import { installIntroEffects } from '../../_shared/intro-effects';
 import { useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
@@ -524,26 +526,19 @@ export default function WasmIntroPage() {
         <div className="glow glow-tl" />
         <div className="glow glow-br" />
 
-        <nav className="nav">
-          <a className="nav-logo" href="#top">
-            <svg viewBox="0 0 256 256" width="28" height="28">
-              <rect width="256" height="256" rx="28" fill="#0E0A1C" />
-              <path fill="#654FF0" d="M48 80h32l8 56 12-56h32l12 56 8-56h32l-20 96h-36l-12-56-12 56h-36z" />
-              <rect x="40" y="184" width="176" height="6" rx="3" fill="#8B7BFF" />
-            </svg>
-            <span>WebAssembly</span>
-            <span className="nav-tag"><L zh=": 中文导览" en=": Guide" /></span>
-          </a>
-          <ul className="nav-links">
-            <li><a href="#what"><L zh="何为" en="What" /></a></li>
-            <li><a href="#history"><L zh="来路" en="History" /></a></li>
-            <li><a href="#system"><L zh="精要" en="Essentials" /></a></li>
-            <li><a href="#why"><L zh="为何" en="Why" /></a></li>
-            <li><a href="#projects"><L zh="谁用" en="Adopters" /></a></li>
-            <li><a href="#ai"><L zh="生产" en="In Prod" /></a></li>
-            <li><a href="#vs"><L zh="对比" en="vs JS/Native" /></a></li>
-            <li><a href="#future"><L zh="前景" en="Outlook" /></a></li>
-          </ul>
+        <nav className="nav dev-article-nav">
+          <DevTopbar fallback="/dev/language">
+            <ul className="nav-links">
+              <li><a href="#what"><L zh="何为" en="What" /></a></li>
+              <li><a href="#history"><L zh="来路" en="History" /></a></li>
+              <li><a href="#system"><L zh="精要" en="Essentials" /></a></li>
+              <li><a href="#why"><L zh="为何" en="Why" /></a></li>
+              <li><a href="#projects"><L zh="谁用" en="Adopters" /></a></li>
+              <li><a href="#ai"><L zh="生产" en="In Prod" /></a></li>
+              <li><a href="#vs"><L zh="对比" en="vs JS/Native" /></a></li>
+              <li><a href="#future"><L zh="前景" en="Outlook" /></a></li>
+            </ul>
+          </DevTopbar>
         </nav>
 
         <main id="top">

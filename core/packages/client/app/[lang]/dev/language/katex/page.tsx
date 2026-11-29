@@ -1,5 +1,7 @@
 'use client';
 
+import DevTopbar from '../../_shared/DevTopbar';
+
 import { installIntroEffects } from '../../_shared/intro-effects';
 import { useEffect, useRef, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -603,36 +605,24 @@ export default function KatexIntroPage() {
         <div className="glow glow-tl" />
         <div className="glow glow-br" />
 
-        <nav className="nav">
-          <a className="nav-logo" href="#top">
-            <svg viewBox="0 0 256 256" width="28" height="28">
-              <defs>
-                <linearGradient id="kx-nav" x1="0%" y1="0%" x2="0%" y2="100%">
-                  <stop offset="0%" stopColor="#48E0C8" />
-                  <stop offset="100%" stopColor="#14644F" />
-                </linearGradient>
-              </defs>
-              <rect x="16" y="16" width="224" height="224" rx="36" fill="url(#kx-nav)" />
-              <text x="128" y="156" textAnchor="middle" fontSize="72" fontWeight="700" fontFamily="'Cascadia Code', monospace" fill="#fff">K</text>
-            </svg>
-            <span>KaTeX</span>
-            <span className="nav-tag"><L zh=": math in the browser, fast" en=": math in the browser, fast" /></span>
-          </a>
-          <ul className="nav-links">
-            <li><a href="#what"><L zh="何为" en="What" /></a></li>
-            <li><a href="#history"><L zh="来路" en="History" /></a></li>
-            <li><a href="#prestash"><L zh="Pre-Stash" en="Pre-Stash" /></a></li>
-            <li><a href="#playground"><L zh="试玩" en="Playground" /></a></li>
-            <li><a href="#coverage"><L zh="覆盖度" en="Coverage" /></a></li>
-            <li><a href="#perf"><L zh="性能" en="Perf" /></a></li>
-            <li><a href="#api"><L zh="API" en="API" /></a></li>
-            <li><a href="#options"><L zh="选项" en="Options" /></a></li>
-            <li><a href="#projects"><L zh="生态" en="Ecosystem" /></a></li>
-            <li><a href="#vs"><L zh="对比 MathJax" en="vs MathJax" /></a></li>
-            <li><a href="#why"><L zh="为何" en="Why" /></a></li>
-            <li><a href="#footguns"><L zh="陷阱" en="Footguns" /></a></li>
-            <li><a href="#future"><L zh="前景" en="Outlook" /></a></li>
-          </ul>
+        <nav className="nav dev-article-nav">
+          <DevTopbar fallback="/dev/language">
+            <ul className="nav-links">
+              <li><a href="#what"><L zh="何为" en="What" /></a></li>
+              <li><a href="#history"><L zh="来路" en="History" /></a></li>
+              <li><a href="#prestash"><L zh="Pre-Stash" en="Pre-Stash" /></a></li>
+              <li><a href="#playground"><L zh="试玩" en="Playground" /></a></li>
+              <li><a href="#coverage"><L zh="覆盖度" en="Coverage" /></a></li>
+              <li><a href="#perf"><L zh="性能" en="Perf" /></a></li>
+              <li><a href="#api"><L zh="API" en="API" /></a></li>
+              <li><a href="#options"><L zh="选项" en="Options" /></a></li>
+              <li><a href="#projects"><L zh="生态" en="Ecosystem" /></a></li>
+              <li><a href="#vs"><L zh="对比 MathJax" en="vs MathJax" /></a></li>
+              <li><a href="#why"><L zh="为何" en="Why" /></a></li>
+              <li><a href="#footguns"><L zh="陷阱" en="Footguns" /></a></li>
+              <li><a href="#future"><L zh="前景" en="Outlook" /></a></li>
+            </ul>
+          </DevTopbar>
         </nav>
 
         <main id="top">

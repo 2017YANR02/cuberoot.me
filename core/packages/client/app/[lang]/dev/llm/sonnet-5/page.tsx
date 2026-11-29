@@ -1,5 +1,7 @@
 'use client';
 
+import DevTopbar from '../../_shared/DevTopbar';
+
 // Claude Sonnet 5 intro — standalone page styled after anthropic.com's own
 // design language (ivory / ink / book-cloth coral, serif display type),
 // mirroring the sibling /dev/llm/fable page. Route: /dev/llm/sonnet-5
@@ -10,8 +12,7 @@
 
 import MoreToggle from '@/components/MoreToggle';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, ArrowUpRight, Code2, Terminal, Globe, Bot, ShieldCheck, Lock, Check, Minus, Scale, Sparkles, Rocket, Briefcase, Gauge } from '@app-foundation/icons/lucide';
-import Link from '@/components/AppLink';
+import { ArrowUpRight, Code2, Terminal, Globe, Bot, ShieldCheck, Lock, Check, Minus, Scale, Sparkles, Rocket, Briefcase, Gauge } from '@app-foundation/icons/lucide';
 import { tr } from '@/i18n/tr';
 import './sonnet-5.css';
 
@@ -123,13 +124,7 @@ export default function Sonnet5Page() {
     <div className="s5-page">
       <div className="s5-shell">
 
-        <div className="s5-top">
-          <Link href="/dev/llm" className="s5-top-home" prefetch={false}>
-            <ArrowLeft size={15} strokeWidth={2} />
-            /dev/llm
-          </Link>
-          <span className="s5-top-mark">Claude <em>Sonnet 5</em></span>
-        </div>
+        <DevTopbar fallback="/dev/llm" />
 
         {/* ── Hero ── */}
         <header className="s5-hero">

@@ -1,9 +1,10 @@
 'use client';
 
+import DevTopbar from '../_shared/DevTopbar';
+
 import MoreToggle from '@/components/MoreToggle';
 import type { ReactNode } from 'react';
 import { continuousCorners } from '@2017yanr02/continuous-corners';
-import Link from '@/components/AppLink';
 import { TeX, TeXBlock } from '@/components/math/Tex';
 import { useT } from '@/hooks/useT';
 import { T } from '@/i18n/tr';
@@ -36,9 +37,8 @@ export default function ContinuousCornersPage() {
     ['integration', t('接入', 'Use it')], ['sources', t('资料', 'Sources')],
   ];
   return <div className="cc-page">
-    <div className="cc-topbar">
-      <Link href="/dev" prefetch={false} className="cc-wordmark">CubeRoot <span>/</span> dev</Link>
-      <div className="cc-top-actions"><a href={REPO}>GitHub ↗</a></div>
+    <div className="cc-topbar dev-width">
+      <DevTopbar><a href={REPO}>GitHub ↗</a></DevTopbar>
     </div>
     <main className="cc-main">
       <header className="cc-hero">

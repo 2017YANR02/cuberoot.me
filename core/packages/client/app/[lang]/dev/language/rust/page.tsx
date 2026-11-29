@@ -1,5 +1,7 @@
 'use client';
 
+import DevTopbar from '../../_shared/DevTopbar';
+
 import { installIntroEffects } from '../../_shared/intro-effects';
 import { useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
@@ -513,36 +515,19 @@ export default function RustIntroPage() {
         <div className="glow glow-tl" />
         <div className="glow glow-br" />
 
-        <nav className="nav">
-          <a className="nav-logo" href="#top">
-            <svg viewBox="0 0 256 256" width="28" height="28">
-              <circle cx="128" cy="128" r="64" fill="none" stroke="#CE422B" strokeWidth="14" />
-              <g fill="#CE422B">
-                <rect x="120" y="14" width="16" height="32" rx="3" />
-                <rect x="120" y="210" width="16" height="32" rx="3" />
-                <rect x="14" y="120" width="32" height="16" rx="3" />
-                <rect x="210" y="120" width="32" height="16" rx="3" />
-                <rect x="120" y="14" width="16" height="32" rx="3" transform="rotate(45 128 128)" />
-                <rect x="120" y="14" width="16" height="32" rx="3" transform="rotate(-45 128 128)" />
-                <rect x="120" y="210" width="16" height="32" rx="3" transform="rotate(45 128 128)" />
-                <rect x="120" y="210" width="16" height="32" rx="3" transform="rotate(-45 128 128)" />
-              </g>
-              <circle cx="128" cy="128" r="36" fill="#CE422B" />
-              <text x="128" y="142" textAnchor="middle" fill="#fff" fontFamily="Georgia,serif" fontSize="44" fontWeight="700">R</text>
-            </svg>
-            <span>Rust</span>
-            <span className="nav-tag"><L zh=": 中文导览" en=": a guided tour" /></span>
-          </a>
-          <ul className="nav-links">
-            <li><a href="#what"><L zh="何为" en="What" /></a></li>
-            <li><a href="#history"><L zh="来路" en="History" /></a></li>
-            <li><a href="#system"><L zh="语义" en="Essentials" /></a></li>
-            <li><a href="#why"><L zh="为何" en="Why" /></a></li>
-            <li><a href="#projects"><L zh="谁用" en="Users" /></a></li>
-            <li><a href="#ai"><L zh="大重写" en="Rewrite Era" /></a></li>
-            <li><a href="#vs"><L zh="对比" en="vs C++/Go" /></a></li>
-            <li><a href="#future"><L zh="前景" en="Outlook" /></a></li>
-          </ul>
+        <nav className="nav dev-article-nav">
+          <DevTopbar fallback="/dev/language">
+            <ul className="nav-links">
+              <li><a href="#what"><L zh="何为" en="What" /></a></li>
+              <li><a href="#history"><L zh="来路" en="History" /></a></li>
+              <li><a href="#system"><L zh="语义" en="Essentials" /></a></li>
+              <li><a href="#why"><L zh="为何" en="Why" /></a></li>
+              <li><a href="#projects"><L zh="谁用" en="Users" /></a></li>
+              <li><a href="#ai"><L zh="大重写" en="Rewrite Era" /></a></li>
+              <li><a href="#vs"><L zh="对比" en="vs C++/Go" /></a></li>
+              <li><a href="#future"><L zh="前景" en="Outlook" /></a></li>
+            </ul>
+          </DevTopbar>
         </nav>
 
         <main id="top">

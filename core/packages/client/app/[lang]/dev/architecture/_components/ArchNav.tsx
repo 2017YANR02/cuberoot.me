@@ -1,6 +1,6 @@
 'use client';
 
-import PageBackLink from '@/components/PageBackLink';
+import DevTopbar from '../../_shared/DevTopbar';
 import Link from '@/components/AppLink';
 import { usePathname } from 'next/navigation';
 import { tr } from '@/i18n/tr';
@@ -14,34 +14,30 @@ const TABS = [
 export default function ArchNav() {
   const pathname = usePathname();
   // strip /zh or /en prefix
-  const base = pathname.replace(/^\/(zh|en)/, '');
+  const base = pathname.replace(/^\/(zh|en)(?=\/)/, '');
 
   const isActive = (tabPath: string) => {
     if (tabPath === '/dev/architecture') return base === '/dev/architecture';
     return base.startsWith(tabPath);
   };
 
-  // derive lang prefix for links (/zh or /en)
-  const match = pathname.match(/^\/(zh|en)/);
-  const prefix = match ? `/${match[1]}` : '';
-
   return (
-    <nav className="arch-nav" aria-label="Architecture sections">
-      <PageBackLink fallback={base === "/dev/architecture" ? "/dev" : "/dev/architecture"} className="arch-nav-back" />
-      <div className="arch-nav-tabs" role="tablist">
-        {TABS.map((tab) => (
-          <Link
-            key={tab.path}
-            href={`${prefix}${tab.path}`}
-            prefetch={false}
-            role="tab"
-            aria-selected={isActive(tab.path)}
-            className={`arch-nav-tab${isActive(tab.path) ? ' active' : ''}`}
-          >
-            {tr(tab)}
-          </Link>
-        ))}
-      </div>
-    </nav>
+    <div className="arch-nav">
+      <DevTopbar fallback={base === "/dev/architecture" ? "/dev" : "/dev/architecture"}>
+        <nav className="arch-nav-tabs" aria-label={tr({ zh: "架构页面", en: "Architecture pages" })}>
+          {TABS.map((tab) => (
+            <Link
+              key={tab.path}
+              href={tab.path}
+              prefetch={false}
+              aria-current={isActive(tab.path) ? "page" : undefined}
+              className={`arch-nav-tab${isActive(tab.path) ? ' active' : ''}`}
+            >
+              {tr(tab)}
+            </Link>
+          ))}
+        </nav>
+      </DevTopbar>
+    </div>
   );
 }

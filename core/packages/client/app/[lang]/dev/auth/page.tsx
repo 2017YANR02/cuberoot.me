@@ -6,7 +6,7 @@ import { useHashHighlight } from '@/hooks/useHashHighlight';
 import MoreToggle from '@/components/MoreToggle';
 import { InfoTooltip } from '@/components/InfoTooltip/InfoTooltip';
 import { useRef, type ReactNode } from 'react';
-import PageBackLink from '@/components/PageBackLink';
+import DevTopbar from '../_shared/DevTopbar';
 import AppLink from '@/components/AppLink';
 import { useT } from '@/hooks/useT';
 import './auth-flow.css';
@@ -49,7 +49,8 @@ export default function AuthFlowPage() {
     const href = link?.getAttribute('href');
     if (href?.startsWith('#')) revealSection(href.slice(1));
   }}>
-<header className="auth-map-header"><PageBackLink fallback="/dev" />
+<DevTopbar />
+<header className="auth-map-header">
 <h1>{t('账号全流程', 'Account lifecycle')} <InfoTooltip iconSize={18} ariaLabel={t('说明范围与发布状态', 'Scope and release status')} content={t('一个账号可有多种登录方式。浏览器、App 安全存储和内嵌账号页保存各自会话，不是三个账号。源码实现、部署和真机验收分别记录；具体可用入口以当前平台为准。', 'One account can have multiple sign-in methods. Browser, app storage and embedded account pages keep separate sessions, not separate accounts. Implementation, deployment and device acceptance are tracked separately; available options depend on your platform.')} /></h1>
 </header>
 <aside className="auth-map-overview" aria-label={t('账号操作区别', 'Account actions at a glance')}>

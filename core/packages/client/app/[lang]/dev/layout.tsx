@@ -1,3 +1,4 @@
+import './_shared/dev-layout.css';
 import { pageMetadata } from '../../../lib/page-meta';
 
 // Server layout so this route's <title>/<description> reach the SERVER HTML —
@@ -6,5 +7,5 @@ import { pageMetadata } from '../../../lib/page-meta';
 export const generateMetadata = pageMetadata('dev');
 
 export default function Layout({ children }: { children: React.ReactNode }) {
-  return children;
+  return <div className="dev-layout">{children}</div>;
 }

@@ -63,20 +63,7 @@
 
 /* ── Topbar ──────────────────────────────────────── */
 
-.ops-topbar {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 56px;
-}
-.ops-back {
-  font-family: var(--ops-mono);
-  font-size: 13px;
-  color: var(--ops-text-dim);
-  text-decoration: none;
-  transition: color .2s;
-}
-.ops-back:hover { color: var(--ops-accent); }
+.ops-shell > .dev-topbar { margin-bottom: 56px; }
 
 /* ── Hero ────────────────────────────────────────── */
 
@@ -733,7 +720,7 @@
 
 @media (max-width: 640px) {
   .ops-shell { padding: 24px 16px 56px; }
-  .ops-topbar { margin-bottom: 36px; }
+  .ops-shell > .dev-topbar { margin-bottom: 36px; }
   .ops-hero { margin-bottom: 32px; }
   .ops-hero-title { letter-spacing: -.04em; }
   .ops-card {

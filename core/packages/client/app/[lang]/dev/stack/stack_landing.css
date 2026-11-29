@@ -16,7 +16,7 @@
   background: var(--bg);
   color: var(--text);
   font-family: var(--sans);
-  padding: 80px 40px 60px;
+  padding: var(--dev-top-space) var(--dev-gutter) 60px;
   overflow-x: hidden;
 }
 
@@ -32,25 +32,11 @@
 
 /* ── Header ──────────────────────────────── */
 .stack-landing-head {
-  max-width: 1100px;
+  max-width: var(--dev-content-max);
   margin: 0 auto 56px;
   position: relative;
 }
-.stack-landing-topbar {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 32px;
-  gap: 16px;
-}
-.stack-landing-back {
-  font-family: var(--mono);
-  font-size: 13px;
-  color: var(--text-dim);
-  text-decoration: none;
-  transition: color .2s;
-}
-.stack-landing-back:hover { color: var(--accent-leaf); }
+.stack-landing-head > .dev-topbar { margin-bottom: 32px; }
 
 .stack-landing-title {
   font-family: var(--mono);

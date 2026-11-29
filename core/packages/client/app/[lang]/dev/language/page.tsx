@@ -1,6 +1,6 @@
 'use client';
 
-import PageBackLink from '@/components/PageBackLink';
+import DevTopbar from '../_shared/DevTopbar';
 import Link from '@/components/AppLink';
 import { useTranslation } from 'react-i18next';
 import './code_landing.css';
@@ -513,9 +513,7 @@ export default function CodeLandingPage() {
       <div className="code-landing-bg" />
 
       <header className="code-landing-head">
-        <div className="code-landing-topbar">
-          <PageBackLink fallback="/dev" className="code-landing-back" />
-        </div>
+        <DevTopbar />
         <h1 className="code-landing-title">
           <span className="code-landing-prefix">/</span>language
           <span className="code-landing-cursor">_</span>

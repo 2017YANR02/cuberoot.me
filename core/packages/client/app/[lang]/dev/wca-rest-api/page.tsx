@@ -6,7 +6,7 @@
 // 复用 /dev/wcif 的文档样式 (.wcif-*) + 本页自有 .api-* 视觉块。
 
 import { Fragment } from 'react';
-import PageBackLink from '@/components/PageBackLink';
+import DevTopbar from '../_shared/DevTopbar';
 import AppLink from '@/components/AppLink';
 import { tr } from '@/i18n/tr';
 import '../wcif/wcif.css';
@@ -66,12 +66,10 @@ export default function WcaRestApiPage() {
 
   return (
     <div className="wcif-page wcif-page-wide api-accent">
-      <div className="wcif-topbar">
-        <PageBackLink fallback="/dev" className="wcif-back" />
-        <AppLink href="/dev" className="wcif-back">/dev</AppLink>
+      <DevTopbar>
         <AppLink href="/dev/wca-export" className="wcif-back">WST Export</AppLink>
         <AppLink href="/dev/wcif" className="wcif-back">WCIF</AppLink>
-      </div>
+      </DevTopbar>
 
       <header className="wcif-hero">
         <div className="wcif-hero-route">/dev/wca-rest-api</div>

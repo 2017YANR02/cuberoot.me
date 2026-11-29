@@ -34,25 +34,11 @@
 
 /* ============ Header ============ */
 .compare-head {
-  max-width: 1280px;
+  max-width: var(--dev-content-max, 1120px);
   margin: 0 auto 80px;
   position: relative;
 }
-.compare-topbar {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 40px;
-  gap: 16px;
-}
-.compare-back {
-  font-family: var(--mono);
-  font-size: 13px;
-  color: var(--text-dim);
-  text-decoration: none;
-  transition: color .2s;
-}
-.compare-back:hover { color: var(--hl); }
+.compare-head > .dev-topbar { margin-bottom: 40px; }
 
 .compare-tag {
   font-family: var(--mono);
@@ -157,7 +143,7 @@
 
 /* ============ Grid ============ */
 .compare-grid {
-  max-width: 1480px;
+  max-width: var(--dev-content-max, 1120px);
   margin: 0 auto 80px;
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -234,7 +220,7 @@
 
 /* ============ Takeaway ============ */
 .compare-takeaway {
-  max-width: 1280px;
+  max-width: var(--dev-content-max, 1120px);
   margin: 0 auto 60px;
 }
 .compare-takeaway-h {
@@ -283,7 +269,7 @@
 
 /* ============ Footer ============ */
 .compare-foot {
-  max-width: 1280px;
+  max-width: var(--dev-content-max, 1120px);
   margin: 64px auto 0;
   text-align: center;
   font-family: var(--mono);

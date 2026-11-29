@@ -3,7 +3,7 @@
 import { useEffect, useEffectEvent, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
 import { ArrowUpRight, Code2, Cpu, Globe, Network, Palette, Settings2, type LucideIcon } from 'lucide-react';
 import Link from '@/components/AppLink';
-import BackHome from '@/components/BackHome';
+import DevTopbar from './_shared/DevTopbar';
 import MoreToggle from '@/components/MoreToggle';
 import { Tooltip } from '@/components/Tooltip';
 import { useT } from '@/hooks/useT';
@@ -241,10 +241,7 @@ export default function DevIndexPage() {
     } as CSSProperties}>
       <div className="code-index-wrap">
         <header className="code-index-head">
-          <div className="code-index-topbar">
-            <BackHome />
-            <Link href="/" className="code-index-brand">CubeRoot</Link>
-          </div>
+          <DevTopbar home />
           <div className="code-index-heading">
             <div className="code-index-title-row">
               <h1><span>/</span>dev<span className="code-index-cursor" aria-hidden="true">_</span></h1>

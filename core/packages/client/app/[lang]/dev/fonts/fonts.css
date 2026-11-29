@@ -40,15 +40,7 @@
 
 /* ── header ─────────────────────────────── */
 .fn-head { max-width: 1080px; margin: 0 auto 40px; }
-.fn-topbar { margin-bottom: 28px; }
-.fn-back {
-  font-family: var(--fn-mono);
-  font-size: 13px;
-  color: var(--muted-foreground);
-  text-decoration: none;
-  transition: color .2s;
-}
-.fn-back:hover { color: var(--accent); }
+.fn-head > .dev-topbar { margin-bottom: 28px; }
 
 .fn-title {
   font-family: var(--fn-mono);

@@ -59,19 +59,7 @@
 
 /* ── Topbar ──────────────────────────────────────── */
 
-.dc-topbar {
-  display: flex;
-  align-items: center;
-  margin-bottom: 52px;
-}
-.dc-back {
-  font-family: var(--dc-mono);
-  font-size: 13px;
-  color: var(--dc-text-dim);
-  text-decoration: none;
-  transition: color .2s;
-}
-.dc-back:hover { color: var(--dc-accent); }
+.dc-shell > .dev-topbar { margin-bottom: 52px; }
 
 /* ── Hero ────────────────────────────────────────── */
 
@@ -393,7 +381,7 @@
 
 @media (max-width: 640px) {
   .dc-shell { padding: 24px 16px 56px; }
-  .dc-topbar { margin-bottom: 32px; }
+  .dc-shell > .dev-topbar { margin-bottom: 32px; }
   .dc-hero { margin-bottom: 36px; }
   .dc-hero-sub { font-size: 15px; }
   .dc-section { margin-bottom: 40px; }

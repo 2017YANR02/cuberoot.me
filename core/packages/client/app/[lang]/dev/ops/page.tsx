@@ -1,7 +1,7 @@
 'use client';
 
 import { useCopy } from '@/hooks/useCopy';
-import PageBackLink from '@/components/PageBackLink';
+import DevTopbar from '../_shared/DevTopbar';
 import MoreToggle from '@/components/MoreToggle';
 import { useContentRefreshKey } from '@/hooks/useContentRefreshKey';
 
@@ -216,9 +216,7 @@ export default function OpsPage() {
       <div className="ops-bg-glow" aria-hidden="true" />
 
       <div className="ops-shell">
-        <div className="ops-topbar">
-          <PageBackLink fallback="/dev" className="ops-back" />
-        </div>
+        <DevTopbar />
 
         <header className="ops-hero">
           <div className="ops-hero-prompt">

@@ -1,5 +1,7 @@
 'use client';
 
+import DevTopbar from '../../_shared/DevTopbar';
+
 import { installIntroEffects } from '../../_shared/intro-effects';
 import { useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
@@ -489,25 +491,19 @@ export default function JavaScriptIntroPage() {
         <div className="glow glow-tl" />
         <div className="glow glow-br" />
 
-        <nav className="nav">
-          <a className="nav-logo" href="#top">
-            <svg viewBox="0 0 256 256" width="28" height="28">
-              <rect width="256" height="256" rx="28" fill="#F7DF1E" />
-              <text x="128" y="180" fontFamily="Cascadia Code, monospace" fontSize="120" fontWeight="700" textAnchor="middle" fill="#000">JS</text>
-            </svg>
-            <span>JavaScript</span>
-            <span className="nav-tag"><L zh=": 中文导览" en=": Guide" /></span>
-          </a>
-          <ul className="nav-links">
-            <li><a href="#what"><L zh="何为" en="What" /></a></li>
-            <li><a href="#history"><L zh="来路" en="History" /></a></li>
-            <li><a href="#system"><L zh="语法" en="Essentials" /></a></li>
-            <li><a href="#why"><L zh="为何" en="Why" /></a></li>
-            <li><a href="#projects"><L zh="谁用" en="Adopters" /></a></li>
-            <li><a href="#ai"><L zh="AI 时代" en="AI Era" /></a></li>
-            <li><a href="#vs"><L zh="对比" en="vs TS" /></a></li>
-            <li><a href="#future"><L zh="前景" en="Outlook" /></a></li>
-          </ul>
+        <nav className="nav dev-article-nav">
+          <DevTopbar fallback="/dev/language">
+            <ul className="nav-links">
+              <li><a href="#what"><L zh="何为" en="What" /></a></li>
+              <li><a href="#history"><L zh="来路" en="History" /></a></li>
+              <li><a href="#system"><L zh="语法" en="Essentials" /></a></li>
+              <li><a href="#why"><L zh="为何" en="Why" /></a></li>
+              <li><a href="#projects"><L zh="谁用" en="Adopters" /></a></li>
+              <li><a href="#ai"><L zh="AI 时代" en="AI Era" /></a></li>
+              <li><a href="#vs"><L zh="对比" en="vs TS" /></a></li>
+              <li><a href="#future"><L zh="前景" en="Outlook" /></a></li>
+            </ul>
+          </DevTopbar>
         </nav>
 
         <main id="top">

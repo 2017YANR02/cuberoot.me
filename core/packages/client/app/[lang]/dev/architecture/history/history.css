@@ -1,5 +1,5 @@
 .arch-page.history-page { padding: 56px 32px 60px; }
-.history-journey { max-width: 1440px; margin: 54px auto 0; }
+.history-journey { max-width: var(--dev-content-max, 1120px); margin: 54px auto 0; }
 .journey-trick-feedback { position: absolute; inset: auto 20px 130px; text-align: center; pointer-events: none; font: 15px var(--serif); color: var(--scroll-ink); text-shadow: 0 1px 5px var(--scroll-paper); }
 .journey-trick-feedback.is-boost { color: var(--scroll-vermilion); }
 .journey-landing-cue { display: none; position: absolute; inset: auto 20px 168px; text-align: center; pointer-events: none; font: 13px var(--sans); color: var(--scroll-forest); text-shadow: 0 1px 5px var(--scroll-paper); }
@@ -129,7 +129,6 @@ html[lang='en'] .journey-place-copy h2 { letter-spacing: .02em; }
 .journey-scroll .journey-button:focus-visible, .journey-stage:focus-visible { outline-color: var(--scroll-vermilion); outline-offset: -2px; }
 @media (max-width: 700px) {
   .arch-page.history-page { padding: 36px 16px 48px; }
-  .history-page .arch-nav { margin-inline: -16px; padding-inline: 16px; }
   .history-journey { margin-top: 30px; }
   .journey-heading { margin: 0 0 24px; gap: 20px; align-items: start; flex-direction: column; }
   .journey-heading h1 { font-size: 29px; }

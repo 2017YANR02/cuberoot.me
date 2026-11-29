@@ -1,5 +1,7 @@
 'use client';
 
+import DevTopbar from '../../_shared/DevTopbar';
+
 import { installIntroEffects } from '../../_shared/intro-effects';
 import { useEffect, useRef, useMemo } from 'react';
 import type { ReactNode } from 'react';
@@ -683,35 +685,23 @@ export default function LatexIntroPage() {
         <div className="glow glow-tl" />
         <div className="glow glow-br" />
 
-        <nav className="nav">
-          <a className="nav-logo" href="#top">
-            <svg viewBox="0 0 256 256" width="28" height="28">
-              <defs>
-                <linearGradient id="lx-nav" x1="0%" y1="0%" x2="0%" y2="100%">
-                  <stop offset="0%" stopColor="#2AB5A8" />
-                  <stop offset="100%" stopColor="#004D4D" />
-                </linearGradient>
-              </defs>
-              <rect x="16" y="16" width="224" height="224" rx="32" fill="url(#lx-nav)" />
-              <text x="128" y="170" textAnchor="middle" fontSize="124" fontWeight="700" fontFamily="Georgia, serif" fontStyle="italic" fill="#F5EDD8">T</text>
-            </svg>
-            <span>LaTeX</span>
-            <span className="nav-tag"><L zh=": typography for math" en=": typography for math" /></span>
-          </a>
-          <ul className="nav-links">
-            <li><a href="#what"><L zh="何为" en="What" /></a></li>
-            <li><a href="#history"><L zh="来路" en="History" /></a></li>
-            <li><a href="#anatomy"><L zh="解剖" en="Anatomy" /></a></li>
-            <li><a href="#math"><L zh="数学展示" en="Math" /></a></li>
-            <li><a href="#engines"><L zh="引擎" en="Engines" /></a></li>
-            <li><a href="#packages"><L zh="包生态" en="Packages" /></a></li>
-            <li><a href="#vs"><L zh="对比" en="vs Others" /></a></li>
-            <li><a href="#why"><L zh="为何" en="Why" /></a></li>
-            <li><a href="#footguns"><L zh="陷阱" en="Footguns" /></a></li>
-            <li><a href="#famous"><L zh="名作" en="Famous" /></a></li>
-            <li><a href="#projects"><L zh="生态" en="Ecosystem" /></a></li>
-            <li><a href="#future"><L zh="前景" en="Outlook" /></a></li>
-          </ul>
+        <nav className="nav dev-article-nav">
+          <DevTopbar fallback="/dev/language">
+            <ul className="nav-links">
+              <li><a href="#what"><L zh="何为" en="What" /></a></li>
+              <li><a href="#history"><L zh="来路" en="History" /></a></li>
+              <li><a href="#anatomy"><L zh="解剖" en="Anatomy" /></a></li>
+              <li><a href="#math"><L zh="数学展示" en="Math" /></a></li>
+              <li><a href="#engines"><L zh="引擎" en="Engines" /></a></li>
+              <li><a href="#packages"><L zh="包生态" en="Packages" /></a></li>
+              <li><a href="#vs"><L zh="对比" en="vs Others" /></a></li>
+              <li><a href="#why"><L zh="为何" en="Why" /></a></li>
+              <li><a href="#footguns"><L zh="陷阱" en="Footguns" /></a></li>
+              <li><a href="#famous"><L zh="名作" en="Famous" /></a></li>
+              <li><a href="#projects"><L zh="生态" en="Ecosystem" /></a></li>
+              <li><a href="#future"><L zh="前景" en="Outlook" /></a></li>
+            </ul>
+          </DevTopbar>
         </nav>
 
         <main id="top">

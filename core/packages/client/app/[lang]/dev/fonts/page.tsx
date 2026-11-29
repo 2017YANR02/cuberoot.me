@@ -1,7 +1,7 @@
 'use client';
 
 import { useCopy } from '@/hooks/useCopy';
-import PageBackLink from '@/components/PageBackLink';
+import DevTopbar from '../_shared/DevTopbar';
 // /dev/fonts — single reference for every self-hosted font on the site.
 // Each font shows a live specimen rendered in its actual family, plus role,
 // weights, coverage, where it's used, the token to prefer, files and license.
@@ -93,9 +93,7 @@ export default function CodeFontsPage() {
   return (
     <div className="fn">
       <header className="fn-head">
-        <div className="fn-topbar">
-          <PageBackLink fallback="/dev" className="fn-back" />
-        </div>
+        <DevTopbar />
         <h1 className="fn-title">
           <span className="fn-prefix">/</span>fonts
           <span className="fn-cursor">_</span>

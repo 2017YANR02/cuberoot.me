@@ -1,5 +1,7 @@
 'use client';
 
+import DevTopbar from '../../_shared/DevTopbar';
+
 import { installIntroEffects } from '../../_shared/intro-effects';
 import { useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
@@ -466,31 +468,19 @@ export default function SwiftIntroPage() {
         <div className="glow glow-tl" />
         <div className="glow glow-br" />
 
-        <nav className="nav">
-          <a className="nav-logo" href="#top">
-            <svg viewBox="0 0 256 256" width="28" height="28">
-              <defs>
-                <linearGradient id="swift-nav-grad" x1="0" y1="0" x2="1" y2="1">
-                  <stop offset="0%" stopColor="#F88A36" />
-                  <stop offset="100%" stopColor="#F05138" />
-                </linearGradient>
-              </defs>
-              <rect width="256" height="256" rx="56" fill="url(#swift-nav-grad)" />
-              <path fill="#fff" d="M188 188c-22 13-52 14-82 1-24-10-44-29-56-46 6 5 14 10 22 14 32 18 64 17 86 5-32-25-59-58-79-86 4 4 8 7 13 11 19 15 49 34 60 40-22-23-41-52-40-51 35 35 67 55 67 55 1 1 1 2 2 3 1-2 1-5 2-7 3-22-3-46-19-65 36 22 58 63 49 99-1 4-1 7-2 10 3 4 6 9 8 14 16 22 12 46 10 41-8-19-23-13-23-13z" />
-            </svg>
-            <span>Swift</span>
-            <span className="nav-tag"><L zh=": 中文导览" en=": Guide" /></span>
-          </a>
-          <ul className="nav-links">
-            <li><a href="#what"><L zh="何为" en="What" /></a></li>
-            <li><a href="#history"><L zh="来路" en="History" /></a></li>
-            <li><a href="#system"><L zh="八件套" en="Essentials" /></a></li>
-            <li><a href="#why"><L zh="为何" en="Why" /></a></li>
-            <li><a href="#projects"><L zh="谁用" en="Adopters" /></a></li>
-            <li><a href="#beyond"><L zh="出 Apple" en="Beyond Apple" /></a></li>
-            <li><a href="#vs"><L zh="对比" en="vs Kotlin" /></a></li>
-            <li><a href="#future"><L zh="前景" en="Outlook" /></a></li>
-          </ul>
+        <nav className="nav dev-article-nav">
+          <DevTopbar fallback="/dev/language">
+            <ul className="nav-links">
+              <li><a href="#what"><L zh="何为" en="What" /></a></li>
+              <li><a href="#history"><L zh="来路" en="History" /></a></li>
+              <li><a href="#system"><L zh="八件套" en="Essentials" /></a></li>
+              <li><a href="#why"><L zh="为何" en="Why" /></a></li>
+              <li><a href="#projects"><L zh="谁用" en="Adopters" /></a></li>
+              <li><a href="#beyond"><L zh="出 Apple" en="Beyond Apple" /></a></li>
+              <li><a href="#vs"><L zh="对比" en="vs Kotlin" /></a></li>
+              <li><a href="#future"><L zh="前景" en="Outlook" /></a></li>
+            </ul>
+          </DevTopbar>
         </nav>
 
         <main id="top">

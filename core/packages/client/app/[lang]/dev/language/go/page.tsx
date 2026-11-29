@@ -1,5 +1,7 @@
 'use client';
 
+import DevTopbar from '../../_shared/DevTopbar';
+
 import { installIntroEffects } from '../../_shared/intro-effects';
 import { useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
@@ -27,16 +29,6 @@ const GO_GOPHER_SVG = (
     <circle cx="153" cy="62" r="2" fill="#fff" />
     <ellipse cx="128" cy="84" rx="6" ry="4" fill="#FDDD00" />
     <ellipse cx="128" cy="200" rx="20" ry="6" fill="rgba(0,0,0,.2)" />
-  </svg>
-);
-
-const GO_NAV_LOGO_SVG = (
-  <svg viewBox="0 0 256 256" width="28" height="28">
-    <rect width="256" height="256" rx="28" fill="#00ADD8" />
-    <path
-      fill="#fff"
-      d="M62 132c0-3 2-5 5-5h22c3 0 5 2 5 5v8c0 3-2 5-5 5H67c-3 0-5-2-5-5v-8zm-18 28c0-3 2-5 5-5h44c3 0 5 2 5 5v8c0 3-2 5-5 5H49c-3 0-5-2-5-5v-8zm22 28c0-3 2-5 5-5h22c3 0 5 2 5 5v8c0 3-2 5-5 5H71c-3 0-5-2-5-5v-8zm46-72c0-32 24-56 56-56s56 24 56 56-24 56-56 56-56-24-56-56zm66-12c0 3 2 5 5 5h2c3 0 5-2 5-5v-2c0-3-2-5-5-5h-2c-3 0-5 2-5 5v2zm-22 0c0 3 2 5 5 5h2c3 0 5-2 5-5v-2c0-3-2-5-5-5h-2c-3 0-5 2-5 5v2z"
-    />
   </svg>
 );
 
@@ -531,22 +523,19 @@ export default function GoIntroPage() {
         <div className="glow glow-tl" />
         <div className="glow glow-br" />
 
-        <nav className="nav">
-          <a className="nav-logo" href="#top">
-            {GO_NAV_LOGO_SVG}
-            <span>Go</span>
-            <span className="nav-tag"><L zh=": 简洁与并发" en=": a guided tour" /></span>
-          </a>
-          <ul className="nav-links">
-            <li><a href="#what"><L zh="何为" en="What" /></a></li>
-            <li><a href="#history"><L zh="来路" en="History" /></a></li>
-            <li><a href="#system"><L zh="特性" en="Essentials" /></a></li>
-            <li><a href="#why"><L zh="为何" en="Why" /></a></li>
-            <li><a href="#projects"><L zh="谁用" en="Who Uses" /></a></li>
-            <li><a href="#cloud"><L zh="云原生" en="Cloud-Native" /></a></li>
-            <li><a href="#vs"><L zh="对比" en="Compare" /></a></li>
-            <li><a href="#future"><L zh="前景" en="Future" /></a></li>
-          </ul>
+        <nav className="nav dev-article-nav">
+          <DevTopbar fallback="/dev/language">
+            <ul className="nav-links">
+              <li><a href="#what"><L zh="何为" en="What" /></a></li>
+              <li><a href="#history"><L zh="来路" en="History" /></a></li>
+              <li><a href="#system"><L zh="特性" en="Essentials" /></a></li>
+              <li><a href="#why"><L zh="为何" en="Why" /></a></li>
+              <li><a href="#projects"><L zh="谁用" en="Who Uses" /></a></li>
+              <li><a href="#cloud"><L zh="云原生" en="Cloud-Native" /></a></li>
+              <li><a href="#vs"><L zh="对比" en="Compare" /></a></li>
+              <li><a href="#future"><L zh="前景" en="Future" /></a></li>
+            </ul>
+          </DevTopbar>
         </nav>
 
         <main id="top">

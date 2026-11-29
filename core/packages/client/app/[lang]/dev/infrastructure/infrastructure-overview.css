@@ -1,7 +1,5 @@
-.ia-shell { width: min(1120px, calc(100% - 64px)); margin-inline: auto; padding: 24px 0 32px; }
+.ia-shell { padding: var(--dev-top-space) 0 32px; }
 .infra-atlas { min-height: 100vh; color: var(--foreground); }
-.ia-topbar { display: flex; align-items: center; gap: 16px; }
-.ia-topbar .header-toggles { margin-left: auto; }
 .ia-hero { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; padding: 36px 0 32px; }
 .ia-hero h1 { margin: 0; font-size: clamp(30px, 4.3vw, 52px); font-weight: 650; line-height: 1.2; letter-spacing: -.045em; text-wrap: balance; }
 .ia-text-link { display: inline-flex; align-items: center; gap: 6px; color: var(--muted-foreground); text-decoration: none; font-size: 13px; white-space: nowrap; }
@@ -262,7 +260,6 @@
 .ia-footer { display: flex; justify-content: flex-end; padding-top: 20px; border-top: 1px solid var(--border-default); }
 @keyframes ia-reveal { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
 @media (max-width: 900px) {
-  .ia-shell { width: calc(100% - 40px); }
   .ia-steps { padding-inline-end: 18px; }
   .ia-stage-preview { padding-inline-start: 20px; }
   .ia-workbench { grid-template-columns: minmax(210px, .8fr) minmax(0, 1.6fr); }
@@ -274,8 +271,6 @@
   .ia-server-specs dl { gap: 16px; }
 }
 @media (max-width: 640px) {
-  .ia-shell { width: calc(100% - 32px); padding-top: 16px; }
-  .ia-topbar { gap: 8px; }
   .ia-hero { padding: 32px 0; display: block; }
   .ia-hero > .ia-text-link { margin-top: 17px; }
   .ia-section { margin-bottom: 36px; }

@@ -15,25 +15,9 @@
   outline: 2px solid var(--ring);
   outline-offset: 4px;
 }
-.dns-topbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 18px;
-  min-height: 76px;
-  border-bottom: 1px solid var(--border-default);
-}
-.dns-brand {
-  font-size: 15px;
-  font-weight: 750;
-  letter-spacing: -.025em;
-  text-decoration: none;
-}
-.dns-brand span {
-  margin-left: 8px;
-  color: var(--muted-foreground);
-  font-weight: 400;
-}
+
+
+
 .dns-hero {
   padding-top: 68px;
 }
@@ -567,7 +551,7 @@
   .dns-options dl { grid-template-columns: 1fr 1fr; }
 }
 @media (max-width: 560px) {
-  .dns-brand span { display: none; }
+
   .dns-hero h1 { font-size: clamp(37px, 10vw, 49px); }
   .dns-hero-rule { flex-direction: column; gap: 3px; }
   .dns-toc a { font-size: 12px; }
@@ -581,3 +565,5 @@
   .dns-option-index { font-size: 24px; }
   .dns-option dl { gap: 10px; }
 }
+
+.dns-wrap > .dev-topbar { padding-block: var(--dev-top-space); }

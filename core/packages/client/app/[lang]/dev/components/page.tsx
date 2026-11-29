@@ -1,6 +1,6 @@
 'use client';
 
-import PageBackLink from '@/components/PageBackLink';
+import DevTopbar from '../_shared/DevTopbar';
 import Link from '@/components/AppLink';
 import MoreToggle from '@/components/MoreToggle';
 import { useT } from '@/hooks/useT';
@@ -12,8 +12,8 @@ import './components_gallery.css';
 export default function CodeComponentsPage() {
   const t = useT();
   return <main className="cg dev-reference-page">
+    <DevTopbar />
     <header className="dev-reference-page-heading">
-      <PageBackLink fallback="/dev" />
       <h1>{t('组件库', 'Component library')}</h1>
     </header>
     <ReferenceCatalog directoryLabel={t('组件目录', 'Component directory')} entries={CATALOG} categories={CATEGORIES}

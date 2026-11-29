@@ -43,15 +43,7 @@
   padding: 24px 20px 96px;
 }
 
-.wc-topbar { margin-bottom: 28px; }
-.wc-back {
-  font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 13px;
-  color: var(--muted-foreground);
-  text-decoration: none;
-  padding: 4px 0;
-}
-.wc-back:hover { color: var(--accent); }
+.wc-inner > .dev-topbar { margin-bottom: 28px; }
 
 /* ── HERO ── */
 .wc-hero { position: relative; padding: 8px 0 40px; }

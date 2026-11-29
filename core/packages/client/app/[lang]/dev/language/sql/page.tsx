@@ -1,5 +1,7 @@
 'use client';
 
+import DevTopbar from '../../_shared/DevTopbar';
+
 import { installIntroEffects } from '../../_shared/intro-effects';
 import { useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
@@ -481,42 +483,20 @@ export default function SqlIntroPage() {
         <div className="glow glow-tl" />
         <div className="glow glow-br" />
 
-        <nav className="nav">
-          <a className="nav-logo" href="#top">
-            <svg viewBox="0 0 256 256" width="28" height="28">
-              <defs>
-                <linearGradient id="sq-nav" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stopColor="#4A8FC4" />
-                  <stop offset="100%" stopColor="#1E4868" />
-                </linearGradient>
-                <linearGradient id="sq-nav-cyl" x1="50%" y1="0%" x2="50%" y2="100%">
-                  <stop offset="0%" stopColor="#6FAEDB" />
-                  <stop offset="100%" stopColor="#336791" />
-                </linearGradient>
-              </defs>
-              <rect width="256" height="256" rx="28" fill="url(#sq-nav)" />
-              <path
-                d="M64 76 L64 180 C64 192 92 200 128 200 C164 200 192 192 192 180 L192 76"
-                fill="url(#sq-nav-cyl)"
-                stroke="#9FCBE8"
-                strokeWidth="3"
-              />
-              <ellipse cx="128" cy="76" rx="64" ry="14" fill="#9FCBE8" stroke="#fff" strokeWidth="2" />
-            </svg>
-            <span>SQL</span>
-            <span className="nav-tag"><L zh=": 中文导览" en=": Guide" /></span>
-          </a>
-          <ul className="nav-links">
-            <li><a href="#what"><L zh="何为" en="What" /></a></li>
-            <li><a href="#history"><L zh="来路" en="History" /></a></li>
-            <li><a href="#system"><L zh="语言" en="Language" /></a></li>
-            <li><a href="#dialects"><L zh="方言" en="Dialects" /></a></li>
-            <li><a href="#anti"><L zh="反模式" en="Anti-Patterns" /></a></li>
-            <li><a href="#workload"><L zh="OLTP/OLAP" en="Workloads" /></a></li>
-            <li><a href="#why"><L zh="为何" en="Why" /></a></li>
-            <li><a href="#projects"><L zh="引擎" en="Engines" /></a></li>
-            <li><a href="#future"><L zh="前景" en="Outlook" /></a></li>
-          </ul>
+        <nav className="nav dev-article-nav">
+          <DevTopbar fallback="/dev/language">
+            <ul className="nav-links">
+              <li><a href="#what"><L zh="何为" en="What" /></a></li>
+              <li><a href="#history"><L zh="来路" en="History" /></a></li>
+              <li><a href="#system"><L zh="语言" en="Language" /></a></li>
+              <li><a href="#dialects"><L zh="方言" en="Dialects" /></a></li>
+              <li><a href="#anti"><L zh="反模式" en="Anti-Patterns" /></a></li>
+              <li><a href="#workload"><L zh="OLTP/OLAP" en="Workloads" /></a></li>
+              <li><a href="#why"><L zh="为何" en="Why" /></a></li>
+              <li><a href="#projects"><L zh="引擎" en="Engines" /></a></li>
+              <li><a href="#future"><L zh="前景" en="Outlook" /></a></li>
+            </ul>
+          </DevTopbar>
         </nav>
 
         <main id="top">

@@ -1,5 +1,7 @@
 'use client';
 
+import DevTopbar from '../../_shared/DevTopbar';
+
 import { installIntroEffects } from '../../_shared/intro-effects';
 import { useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
@@ -508,45 +510,21 @@ export default function CsharpIntroPage() {
         <div className="glow glow-tl" />
         <div className="glow glow-br" />
 
-        <nav className="nav">
-          <a className="nav-logo" href="#top">
-            <svg viewBox="0 0 256 256" width="28" height="28">
-              <defs>
-                <linearGradient id="cs-nav" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stopColor="#8C66F2" />
-                  <stop offset="100%" stopColor="#2E1480" />
-                </linearGradient>
-              </defs>
-              <rect width="256" height="256" rx="28" fill="url(#cs-nav)" />
-              <path
-                d="M170 92 C158 80 142 74 124 74 C92 74 68 98 68 132 C68 166 92 190 124 190 C142 190 158 184 170 172"
-                stroke="#fff"
-                strokeWidth="20"
-                fill="none"
-                strokeLinecap="round"
-              />
-              <g stroke="#fff" strokeWidth="9" strokeLinecap="round">
-                <line x1="178" y1="100" x2="226" y2="100" />
-                <line x1="174" y1="138" x2="222" y2="138" />
-                <line x1="192" y1="84" x2="184" y2="156" />
-                <line x1="216" y1="84" x2="208" y2="156" />
-              </g>
-            </svg>
-            <span>C#</span>
-            <span className="nav-tag"><L zh=": 中文导览" en=": Guide" /></span>
-          </a>
-          <ul className="nav-links">
-            <li><a href="#what"><L zh="何为" en="What" /></a></li>
-            <li><a href="#hejlsberg"><L zh="谱系" en="Lineage" /></a></li>
-            <li><a href="#history"><L zh="来路" en="History" /></a></li>
-            <li><a href="#dotnet"><L zh="运行时" en="Runtime" /></a></li>
-            <li><a href="#system"><L zh="语言" en="Language" /></a></li>
-            <li><a href="#why"><L zh="为何" en="Why" /></a></li>
-            <li><a href="#ecosystem"><L zh="生态" en="Ecosystem" /></a></li>
-            <li><a href="#projects"><L zh="谁用" en="Adopters" /></a></li>
-            <li><a href="#vs"><L zh="对比" en="vs Java" /></a></li>
-            <li><a href="#future"><L zh="前景" en="Outlook" /></a></li>
-          </ul>
+        <nav className="nav dev-article-nav">
+          <DevTopbar fallback="/dev/language">
+            <ul className="nav-links">
+              <li><a href="#what"><L zh="何为" en="What" /></a></li>
+              <li><a href="#hejlsberg"><L zh="谱系" en="Lineage" /></a></li>
+              <li><a href="#history"><L zh="来路" en="History" /></a></li>
+              <li><a href="#dotnet"><L zh="运行时" en="Runtime" /></a></li>
+              <li><a href="#system"><L zh="语言" en="Language" /></a></li>
+              <li><a href="#why"><L zh="为何" en="Why" /></a></li>
+              <li><a href="#ecosystem"><L zh="生态" en="Ecosystem" /></a></li>
+              <li><a href="#projects"><L zh="谁用" en="Adopters" /></a></li>
+              <li><a href="#vs"><L zh="对比" en="vs Java" /></a></li>
+              <li><a href="#future"><L zh="前景" en="Outlook" /></a></li>
+            </ul>
+          </DevTopbar>
         </nav>
 
         <main id="top">

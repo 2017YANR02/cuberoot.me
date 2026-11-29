@@ -2,7 +2,7 @@
 
 import { useCopy } from '@/hooks/useCopy';
 import { ArrowRight, Copy } from '@app-foundation/icons/lucide';
-import PageBackLink from '@/components/PageBackLink';
+import DevTopbar from '../_shared/DevTopbar';
 import MoreToggle from '@/components/MoreToggle';
 import Link from '@/components/AppLink';
 import { useT } from '@/hooks/useT';
@@ -1353,8 +1353,8 @@ function ApiQuickStart({ open }: { open: (entry: ApiEntry) => void }) {
 export default function ApiCatalogPage() {
   const t = useT();
   return <main className="dev-reference-page api-reference">
+    <DevTopbar />
     <header className="dev-reference-page-heading">
-      <PageBackLink fallback="/dev" />
       <h1>{t('API 端点目录', 'API endpoints')}</h1>
     </header>
     <ReferenceCatalog entries={ENTRIES} categories={CATEGORIES} categoryParam="domain"

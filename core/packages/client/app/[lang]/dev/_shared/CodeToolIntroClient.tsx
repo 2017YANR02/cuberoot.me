@@ -1,5 +1,7 @@
 'use client';
 
+import DevTopbar from '../_shared/DevTopbar';
+
 import { installIntroEffects } from './intro-effects';
 // Ported from packages/client-vite/src/pages/code/StackToolPage.tsx
 import { useEffect, useRef, useState } from 'react';
@@ -91,21 +93,18 @@ export default function CodeToolIntroClient({ section = 'stack' }: { section?: T
         <div className="glow glow-tl" style={{ background: `radial-gradient(circle, color-mix(in srgb, ${meta.accent} 40%, transparent) 0%, transparent 70%)` }} />
         <div className="glow glow-br" style={{ background: `radial-gradient(circle, color-mix(in srgb, ${meta.accent} 33.333%, transparent) 0%, transparent 70%)`, opacity: 0.25 }} />
 
-        <nav className="nav">
-          <Link className="nav-logo" href={base}>
-            <span className="stack-nav-glyph" style={{ background: meta.accent }}>{meta.glyph}</span>
-            <span>{meta.name}</span>
-            <span className="nav-tag">: {mt.tagline}</span>
-          </Link>
-          <ul className="nav-links">
-            <li><a href="#what"><L zh="何为" en="What" /></a></li>
-            <li><a href="#history"><L zh="来路" en="History" /></a></li>
-            <li><a href="#concepts"><L zh="核心" en="Concepts" /></a></li>
-            <li><a href="#why"><L zh="为何" en="Why" /></a></li>
-            <li><a href="#adopters"><L zh="谁用" en="Adopters" /></a></li>
-            <li><a href="#cuberoot"><L zh="本站" en="Here" /></a></li>
-            <li><a href="#outlook"><L zh="前景" en="Outlook" /></a></li>
-          </ul>
+        <nav className="nav dev-article-nav">
+          <DevTopbar fallback={base}>
+            <ul className="nav-links">
+              <li><a href="#what"><L zh="何为" en="What" /></a></li>
+              <li><a href="#history"><L zh="来路" en="History" /></a></li>
+              <li><a href="#concepts"><L zh="核心" en="Concepts" /></a></li>
+              <li><a href="#why"><L zh="为何" en="Why" /></a></li>
+              <li><a href="#adopters"><L zh="谁用" en="Adopters" /></a></li>
+              <li><a href="#cuberoot"><L zh="本站" en="Here" /></a></li>
+              <li><a href="#outlook"><L zh="前景" en="Outlook" /></a></li>
+            </ul>
+          </DevTopbar>
         </nav>
 
         <main id="top">

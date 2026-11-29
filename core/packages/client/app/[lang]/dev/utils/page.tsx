@@ -1,6 +1,6 @@
 'use client';
 
-import PageBackLink from '@/components/PageBackLink';
+import DevTopbar from '../_shared/DevTopbar';
 import Link from '@/components/AppLink';
 import MoreToggle from '@/components/MoreToggle';
 import { useT } from '@/hooks/useT';
@@ -10,8 +10,8 @@ import { CATALOG, UCATS } from './_catalog';
 export default function CodeUtilsPage() {
   const t = useT();
   return <main className="dev-reference-page">
+    <DevTopbar />
     <header className="dev-reference-page-heading">
-      <PageBackLink fallback="/dev" />
       <h1>{t('Hooks 与工具函数', 'Hooks & utilities')}</h1>
     </header>
     <ReferenceCatalog directoryLabel={t('工具目录', 'Utility directory')} entries={CATALOG} categories={UCATS} searchText={entry => `${entry.sig} ${entry.imp} ${entry.usage ?? ''}`}>

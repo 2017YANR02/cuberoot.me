@@ -1,6 +1,6 @@
 'use client';
 
-import PageBackLink from '@/components/PageBackLink';
+import DevTopbar from '../../_shared/DevTopbar';
 import Link from '@/components/AppLink';
 import { useTranslation } from 'react-i18next';
 import { LangCtx, L, type Lang } from '../_intro/Lang';
@@ -396,9 +396,7 @@ export default function CompareAo5Page() {
         <div className="compare-bg" />
 
         <header className="compare-head">
-          <div className="compare-topbar">
-            <PageBackLink fallback="/dev/language" className="compare-back" />
-          </div>
+          <DevTopbar fallback="/dev/language" />
 
           <div className="compare-tag">
             <L zh="// WCA Ao5 · 17 Languages · 1 Algorithm" en="// WCA Ao5 · 17 Languages · 1 Algorithm" />

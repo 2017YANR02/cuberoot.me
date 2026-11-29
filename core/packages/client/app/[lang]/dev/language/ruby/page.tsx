@@ -1,5 +1,7 @@
 'use client';
 
+import DevTopbar from '../../_shared/DevTopbar';
+
 import { installIntroEffects } from '../../_shared/intro-effects';
 import { useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
@@ -520,34 +522,19 @@ export default function RubyIntroPage() {
         <div className="glow glow-tl" />
         <div className="glow glow-br" />
 
-        <nav className="nav">
-          <a className="nav-logo" href="#top">
-            <svg viewBox="0 0 256 256" width="28" height="28">
-              <defs>
-                <linearGradient id="rb-nav" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stopColor="#E84B3F" />
-                  <stop offset="100%" stopColor="#8C1E1A" />
-                </linearGradient>
-              </defs>
-              <rect width="256" height="256" rx="28" fill="url(#rb-nav)" />
-              <polygon points="60,86 196,86 168,58 88,58" fill="#FFD2C8" opacity=".9" />
-              <polygon points="60,86 128,206 60,140" fill="#9A2521" />
-              <polygon points="196,86 128,206 196,140" fill="#5C1310" />
-              <polygon points="60,86 196,86 128,206" fill="#CC342D" />
-            </svg>
-            <span>Ruby</span>
-            <span className="nav-tag"><L zh=": 中文导览" en=": Guide" /></span>
-          </a>
-          <ul className="nav-links">
-            <li><a href="#what"><L zh="何为" en="What" /></a></li>
-            <li><a href="#history"><L zh="来路" en="History" /></a></li>
-            <li><a href="#system"><L zh="语言" en="Language" /></a></li>
-            <li><a href="#why"><L zh="为何" en="Why" /></a></li>
-            <li><a href="#projects"><L zh="谁用" en="Adopters" /></a></li>
-            <li><a href="#dhh"><L zh="DHH" en="DHH" /></a></li>
-            <li><a href="#vs"><L zh="对比" en="vs Python" /></a></li>
-            <li><a href="#future"><L zh="前景" en="Outlook" /></a></li>
-          </ul>
+        <nav className="nav dev-article-nav">
+          <DevTopbar fallback="/dev/language">
+            <ul className="nav-links">
+              <li><a href="#what"><L zh="何为" en="What" /></a></li>
+              <li><a href="#history"><L zh="来路" en="History" /></a></li>
+              <li><a href="#system"><L zh="语言" en="Language" /></a></li>
+              <li><a href="#why"><L zh="为何" en="Why" /></a></li>
+              <li><a href="#projects"><L zh="谁用" en="Adopters" /></a></li>
+              <li><a href="#dhh"><L zh="DHH" en="DHH" /></a></li>
+              <li><a href="#vs"><L zh="对比" en="vs Python" /></a></li>
+              <li><a href="#future"><L zh="前景" en="Outlook" /></a></li>
+            </ul>
+          </DevTopbar>
         </nav>
 
         <main id="top">

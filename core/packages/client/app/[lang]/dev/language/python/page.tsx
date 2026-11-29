@@ -1,5 +1,7 @@
 'use client';
 
+import DevTopbar from '../../_shared/DevTopbar';
+
 import { installIntroEffects } from '../../_shared/intro-effects';
 import { useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
@@ -499,33 +501,19 @@ export default function PythonIntroPage() {
         <div className="glow glow-tl" />
         <div className="glow glow-br" />
 
-        <nav className="nav">
-          <a className="nav-logo" href="#top">
-            <svg viewBox="0 0 256 256" width="28" height="28">
-              <defs>
-                <linearGradient id="py-blue-nav" x1="0" y1="0" x2="1" y2="1">
-                  <stop offset="0" stopColor="#5A9FD4" /><stop offset="1" stopColor="#306998" />
-                </linearGradient>
-                <linearGradient id="py-yellow-nav" x1="0" y1="0" x2="1" y2="1">
-                  <stop offset="0" stopColor="#FFE873" /><stop offset="1" stopColor="#FFD43B" />
-                </linearGradient>
-              </defs>
-              <path fill="url(#py-blue-nav)" d="M127 22c-44 0-41 19-41 19v20h42v6H64s-28-3-28 41 25 42 25 42h22v-25s-1-25 24-25h42s24 0 24-23V45s4-23-46-23zm-23 13a8 8 0 1 1 0 15 8 8 0 0 1 0-15z" />
-              <path fill="url(#py-yellow-nav)" d="M129 234c44 0 41-19 41-19v-20h-42v-6h64s28 3 28-41-25-42-25-42h-22v25s1 25-24 25h-42s-24 0-24 23v40s-4 23 46 23zm23-13a8 8 0 1 1 0-15 8 8 0 0 1 0 15z" />
-            </svg>
-            <span>Python</span>
-            <span className="nav-tag"><L zh=": 中文导览" en=": Guide" /></span>
-          </a>
-          <ul className="nav-links">
-            <li><a href="#what"><L zh="何为" en="What" /></a></li>
-            <li><a href="#history"><L zh="来路" en="History" /></a></li>
-            <li><a href="#system"><L zh="精要" en="Essentials" /></a></li>
-            <li><a href="#why"><L zh="为何" en="Why" /></a></li>
-            <li><a href="#projects"><L zh="谁用" en="Users" /></a></li>
-            <li><a href="#ai"><L zh="AI 时代" en="AI Era" /></a></li>
-            <li><a href="#vs"><L zh="对比" en="Compare" /></a></li>
-            <li><a href="#future"><L zh="前景" en="Future" /></a></li>
-          </ul>
+        <nav className="nav dev-article-nav">
+          <DevTopbar fallback="/dev/language">
+            <ul className="nav-links">
+              <li><a href="#what"><L zh="何为" en="What" /></a></li>
+              <li><a href="#history"><L zh="来路" en="History" /></a></li>
+              <li><a href="#system"><L zh="精要" en="Essentials" /></a></li>
+              <li><a href="#why"><L zh="为何" en="Why" /></a></li>
+              <li><a href="#projects"><L zh="谁用" en="Users" /></a></li>
+              <li><a href="#ai"><L zh="AI 时代" en="AI Era" /></a></li>
+              <li><a href="#vs"><L zh="对比" en="Compare" /></a></li>
+              <li><a href="#future"><L zh="前景" en="Future" /></a></li>
+            </ul>
+          </DevTopbar>
         </nav>
 
         <main id="top">

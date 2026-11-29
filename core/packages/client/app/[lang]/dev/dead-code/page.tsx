@@ -1,7 +1,7 @@
 'use client';
 
 import { useCopy } from '@/hooks/useCopy';
-import PageBackLink from '@/components/PageBackLink';
+import DevTopbar from '../_shared/DevTopbar';
 // /dev/dead-code — 介绍 knip + 本站三层死代码守卫。自包含静态内容,跟 /dev 系其他页独立设计(art-directed dark)。
 
 import Link from '@/components/AppLink';
@@ -133,9 +133,7 @@ export default function DeadCodePage() {
       <div className="dc-bg-glow" aria-hidden="true" />
 
       <div className="dc-shell">
-        <div className="dc-topbar">
-          <PageBackLink fallback="/dev" className="dc-back" />
-        </div>
+        <DevTopbar />
 
         <header className="dc-hero">
           <div className="dc-hero-tag">// {tr({ zh: '死代码防治', en: 'dead-code prevention' })} · knip 6.21</div>

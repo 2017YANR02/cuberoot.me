@@ -1,5 +1,7 @@
 'use client';
 
+import DevTopbar from '../../_shared/DevTopbar';
+
 import { installIntroEffects } from '../../_shared/intro-effects';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -593,33 +595,21 @@ export default function CssIntroPage() {
         <div className="glow glow-tl" />
         <div className="glow glow-br" />
 
-        <nav className="nav">
-          <a className="nav-logo" href="#top">
-            <svg viewBox="0 0 256 256" width="28" height="28">
-              <defs>
-                <linearGradient id="css-nav" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stopColor="#33A9DC" />
-                  <stop offset="100%" stopColor="#0B4A78" />
-                </linearGradient>
-              </defs>
-              <path d="M40 28 L216 28 L200 220 L128 240 L56 220 Z" fill="url(#css-nav)" />
-              <text x="128" y="160" textAnchor="middle" fontFamily="'Segoe UI', system-ui, sans-serif" fontSize="118" fontWeight="700" fill="#FFFFFF">3</text>
-            </svg>
-            <span>CSS</span>
-            <span className="nav-tag"><L zh=": 中文导览" en=": Guide" /></span>
-          </a>
-          <ul className="nav-links">
-            <li><a href="#what"><L zh="何为" en="What" /></a></li>
-            <li><a href="#history"><L zh="来路" en="History" /></a></li>
-            <li><a href="#system"><L zh="语言" en="Language" /></a></li>
-            <li><a href="#demos"><L zh="实时演示" en="Live Demos" /></a></li>
-            <li><a href="#beforeafter"><L zh="2010 vs 2026" en="Before / After" /></a></li>
-            <li><a href="#why"><L zh="为何" en="Why" /></a></li>
-            <li><a href="#turing"><L zh="图灵完备" en="Turing" /></a></li>
-            <li><a href="#projects"><L zh="生态" en="Ecosystem" /></a></li>
-            <li><a href="#vs"><L zh="对比" en="vs JS" /></a></li>
-            <li><a href="#future"><L zh="前景" en="Outlook" /></a></li>
-          </ul>
+        <nav className="nav dev-article-nav">
+          <DevTopbar fallback="/dev/language">
+            <ul className="nav-links">
+              <li><a href="#what"><L zh="何为" en="What" /></a></li>
+              <li><a href="#history"><L zh="来路" en="History" /></a></li>
+              <li><a href="#system"><L zh="语言" en="Language" /></a></li>
+              <li><a href="#demos"><L zh="实时演示" en="Live Demos" /></a></li>
+              <li><a href="#beforeafter"><L zh="2010 vs 2026" en="Before / After" /></a></li>
+              <li><a href="#why"><L zh="为何" en="Why" /></a></li>
+              <li><a href="#turing"><L zh="图灵完备" en="Turing" /></a></li>
+              <li><a href="#projects"><L zh="生态" en="Ecosystem" /></a></li>
+              <li><a href="#vs"><L zh="对比" en="vs JS" /></a></li>
+              <li><a href="#future"><L zh="前景" en="Outlook" /></a></li>
+            </ul>
+          </DevTopbar>
         </nav>
 
         <main id="top">

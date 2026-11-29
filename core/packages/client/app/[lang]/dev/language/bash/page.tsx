@@ -1,5 +1,7 @@
 'use client';
 
+import DevTopbar from '../../_shared/DevTopbar';
+
 import { installIntroEffects } from '../../_shared/intro-effects';
 import { useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
@@ -32,18 +34,6 @@ const BASH_LOGO_SVG = (
     {/* faint command line below */}
     <text x="36" y="172" fontFamily="ui-monospace, Cascadia Code, monospace" fontSize="18" fill="#5A7050">echo "hello"</text>
     <text x="36" y="200" fontFamily="ui-monospace, Cascadia Code, monospace" fontSize="18" fill="#5A7050">hello</text>
-  </svg>
-);
-
-const BASH_LOGO_SMALL = (
-  <svg viewBox="0 0 256 256" width="28" height="28">
-    <rect width="256" height="256" rx="28" fill="#060A08" />
-    <rect x="0" y="0" width="256" height="42" rx="28" fill="#121814" />
-    <rect x="0" y="28" width="256" height="14" fill="#121814" />
-    <circle cx="26" cy="22" r="6" fill="#FF5F56" />
-    <circle cx="46" cy="22" r="6" fill="#FFBD2E" />
-    <circle cx="66" cy="22" r="6" fill="#27C93F" />
-    <text x="36" y="158" fontFamily="monospace" fontWeight="700" fontSize="100" fill="#4EAA25">$_</text>
   </svg>
 );
 
@@ -512,23 +502,20 @@ export default function BashIntroPage() {
         <div className="glow glow-tl" />
         <div className="glow glow-br" />
 
-        <nav className="nav">
-          <a className="nav-logo" href="#top">
-            {BASH_LOGO_SMALL}
-            <span>Bash</span>
-            <span className="nav-tag"><L zh=": 中文导览" en=": Guide" /></span>
-          </a>
-          <ul className="nav-links">
-            <li><a href="#what"><L zh="何为" en="What" /></a></li>
-            <li><a href="#family"><L zh="家谱" en="Family" /></a></li>
-            <li><a href="#history"><L zh="来路" en="History" /></a></li>
-            <li><a href="#system"><L zh="语法精要" en="Essentials" /></a></li>
-            <li><a href="#idioms"><L zh="名段" en="Idioms" /></a></li>
-            <li><a href="#why"><L zh="为何" en="Why" /></a></li>
-            <li><a href="#shells"><L zh="生态" en="Ecosystem" /></a></li>
-            <li><a href="#vs"><L zh="对比" en="vs" /></a></li>
-            <li><a href="#pitfalls"><L zh="坑与现实" en="Pitfalls" /></a></li>
-          </ul>
+        <nav className="nav dev-article-nav">
+          <DevTopbar fallback="/dev/language">
+            <ul className="nav-links">
+              <li><a href="#what"><L zh="何为" en="What" /></a></li>
+              <li><a href="#family"><L zh="家谱" en="Family" /></a></li>
+              <li><a href="#history"><L zh="来路" en="History" /></a></li>
+              <li><a href="#system"><L zh="语法精要" en="Essentials" /></a></li>
+              <li><a href="#idioms"><L zh="名段" en="Idioms" /></a></li>
+              <li><a href="#why"><L zh="为何" en="Why" /></a></li>
+              <li><a href="#shells"><L zh="生态" en="Ecosystem" /></a></li>
+              <li><a href="#vs"><L zh="对比" en="vs" /></a></li>
+              <li><a href="#pitfalls"><L zh="坑与现实" en="Pitfalls" /></a></li>
+            </ul>
+          </DevTopbar>
         </nav>
 
         <main id="top">

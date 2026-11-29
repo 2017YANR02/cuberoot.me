@@ -65,14 +65,14 @@
   .dev-reference-total { align-self: center; }
 }
 
-.dev-reference-page { max-width: 1440px; margin: 0 auto; height: 100dvh; box-sizing: border-box; display: flex; flex-direction: column; gap: 16px; padding: 20px 24px 16px; color: var(--foreground); }
+.dev-reference-page { width: min(var(--dev-content-max), calc(100% - 2 * var(--dev-gutter))); margin: 0 auto; height: 100dvh; box-sizing: border-box; display: flex; flex-direction: column; gap: 16px; padding: var(--dev-top-space) 0 16px; color: var(--foreground); }
 .dev-reference-page-heading { display: flex; align-items: center; gap: 14px; margin: 0; }
 .dev-reference-page-heading h1 { font-size: 26px; font-weight: 700; margin: 0; }
 .dev-reference-page-footer { display: flex; align-items: baseline; flex-wrap: wrap; gap: 12px 24px; margin: 0; font-size: 14px; }
 .dev-reference-page-footer a { color: var(--accent); }
 .dev-reference-maintenance { margin: 0; font-size: 14px; line-height: 1.75; }
 .dev-reference-maintenance p { max-width: 840px; margin-top: 12px; }
-@media (max-width: 700px) { .dev-reference-page { padding: 16px; gap: 12px; } }
+@media (max-width: 700px) { .dev-reference-page { gap: 12px; } }
 
 .dev-reference-detail p { font-size: 16px; line-height: 1.7; margin: 4px 0 12px; overflow-wrap: anywhere; }
 

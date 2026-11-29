@@ -1,6 +1,6 @@
 'use client';
 
-import PageBackLink from '@/components/PageBackLink';
+import DevTopbar from '../../_shared/DevTopbar';
 import Link from '@/components/AppLink';
 import { useTranslation } from 'react-i18next';
 import { LangCtx, L, type Lang } from '../../_lib/Lang';
@@ -17,9 +17,7 @@ export default function Min2PhasePage() {
       <div className="algo-page" style={{ ['--accent' as string]: ACCENT }}>
         <div className="algo-page-bg" />
         <div className="algo-page-inner">
-          <div className="algo-page-topbar">
-            <PageBackLink fallback="/dev/algorithms" className="algo-page-back" />
-          </div>
+          <DevTopbar fallback="/dev/algorithms" />
 
           <header className="algo-page-head">
             <div className="algo-page-tag">

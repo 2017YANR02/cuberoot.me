@@ -1,5 +1,7 @@
 'use client';
 
+import DevTopbar from '../../_shared/DevTopbar';
+
 import { installIntroEffects } from '../../_shared/intro-effects';
 import { useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
@@ -496,35 +498,19 @@ export default function HaskellIntroPage() {
         <div className="glow glow-tl" />
         <div className="glow glow-br" />
 
-        <nav className="nav">
-          <a className="nav-logo" href="#top">
-            <svg viewBox="0 0 320 240" width="36" height="27">
-              <defs>
-                <linearGradient id="hs-nav" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stopColor="#9D88D9" />
-                  <stop offset="100%" stopColor="#3D3258" />
-                </linearGradient>
-              </defs>
-              <rect width="320" height="240" rx="28" fill="url(#hs-nav)" />
-              <path d="M30 30 L100 120 L30 210" stroke="#E0C8FF" strokeWidth="22" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-              <path d="M110 30 L210 210" stroke="#fff" strokeWidth="22" fill="none" strokeLinecap="round" />
-              <path d="M180 30 L120 150" stroke="#fff" strokeWidth="22" fill="none" strokeLinecap="round" />
-              <line x1="220" y1="110" x2="290" y2="110" stroke="#E0C8FF" strokeWidth="14" strokeLinecap="round" />
-              <line x1="220" y1="150" x2="290" y2="150" stroke="#E0C8FF" strokeWidth="14" strokeLinecap="round" />
-            </svg>
-            <span>Haskell</span>
-            <span className="nav-tag"><L zh=": 中文导览" en=": Guide" /></span>
-          </a>
-          <ul className="nav-links">
-            <li><a href="#what"><L zh="何为" en="What" /></a></li>
-            <li><a href="#history"><L zh="来路" en="History" /></a></li>
-            <li><a href="#system"><L zh="语言" en="Language" /></a></li>
-            <li><a href="#why"><L zh="为何" en="Why" /></a></li>
-            <li><a href="#projects"><L zh="谁用" en="Adopters" /></a></li>
-            <li><a href="#influence"><L zh="影响" en="Influence" /></a></li>
-            <li><a href="#vs"><L zh="对比" en="vs ML" /></a></li>
-            <li><a href="#future"><L zh="前景" en="Outlook" /></a></li>
-          </ul>
+        <nav className="nav dev-article-nav">
+          <DevTopbar fallback="/dev/language">
+            <ul className="nav-links">
+              <li><a href="#what"><L zh="何为" en="What" /></a></li>
+              <li><a href="#history"><L zh="来路" en="History" /></a></li>
+              <li><a href="#system"><L zh="语言" en="Language" /></a></li>
+              <li><a href="#why"><L zh="为何" en="Why" /></a></li>
+              <li><a href="#projects"><L zh="谁用" en="Adopters" /></a></li>
+              <li><a href="#influence"><L zh="影响" en="Influence" /></a></li>
+              <li><a href="#vs"><L zh="对比" en="vs ML" /></a></li>
+              <li><a href="#future"><L zh="前景" en="Outlook" /></a></li>
+            </ul>
+          </DevTopbar>
         </nav>
 
         <main id="top">

@@ -60,19 +60,7 @@
 
 /* ── Topbar ──────────────────────────────────────── */
 
-.gd-topbar {
-  display: flex;
-  align-items: center;
-  margin-bottom: 52px;
-}
-.gd-back {
-  font-family: var(--gd-mono);
-  font-size: 13px;
-  color: var(--gd-text-dim);
-  text-decoration: none;
-  transition: color .2s;
-}
-.gd-back:hover { color: var(--gd-accent); }
+.gd-shell > .dev-topbar { margin-bottom: 52px; }
 
 /* ── Hero ────────────────────────────────────────── */
 
@@ -390,7 +378,7 @@
 
 @media (max-width: 640px) {
   .gd-shell { padding: 24px 16px 56px; }
-  .gd-topbar { margin-bottom: 32px; }
+  .gd-shell > .dev-topbar { margin-bottom: 32px; }
   .gd-hero { margin-bottom: 36px; }
   .gd-hero-sub { font-size: 15px; }
   .gd-section { margin-bottom: 40px; }

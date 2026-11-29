@@ -17,7 +17,7 @@
 .cc-page h1, .cc-page h2, .cc-page h3 { text-wrap: balance; }
 .cc-page h3 { margin: 0 0 14px; font-size: 23px; font-weight: 650; line-height: 1.4; letter-spacing: -.025em; }
 .cc-topbar {
-  max-width: 1200px;
+  max-width: var(--dev-content-max, 1120px);
   margin: auto;
   padding: 24px 32px;
   display: flex;
@@ -29,7 +29,7 @@
 .cc-wordmark span { padding: 0 8px; color: var(--muted-foreground); font-weight: 400; }
 .cc-top-actions { display: flex; align-items: center; gap: 22px; font-size: 14px; }
 .cc-top-actions > a { padding: 10px 0; }
-.cc-main { max-width: 1200px; margin: auto; padding: 0 32px; }
+.cc-main { max-width: var(--dev-content-max, 1120px); margin: auto; padding: 0 32px; }
 .cc-hero { display: grid; grid-template-columns: 1.25fr 1fr; align-items: center; gap: 28px; padding: 72px 0 70px; }
 .cc-eyebrow { color: var(--cc-blue); font-size: 12px; line-height: 1.5; letter-spacing: .13em; font-weight: 700; }
 .cc-hero h1 { font-size: clamp(42px, 5.4vw, 76px); line-height: 1.14; font-weight: 700; letter-spacing: -.065em; margin: 26px 0; }

@@ -3,7 +3,7 @@
 // WCIF (WCA Competition Interchange Format) 参考页 — 给开发者 / AI 速查比赛数据结构。
 // 内容据官方 spec v1.1 (github.com/thewca/wcif) + CubeRoot 实战用法整理。
 
-import PageBackLink from '@/components/PageBackLink';
+import DevTopbar from '../_shared/DevTopbar';
 import AppLink from '@/components/AppLink';
 import { tr } from '@/i18n/tr';
 import './wcif.css';
@@ -42,10 +42,7 @@ export default function WcifPage() {
 
   return (
     <div className="wcif-page">
-      <div className="wcif-topbar">
-        <PageBackLink fallback="/dev" className="wcif-back" />
-        <AppLink href="/dev" className="wcif-back">/dev</AppLink>
-      </div>
+      <DevTopbar />
 
       <header className="wcif-hero">
         <div className="wcif-hero-route">/dev/wcif</div>

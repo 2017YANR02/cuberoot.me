@@ -1,5 +1,7 @@
 'use client';
 
+import DevTopbar from '../../_shared/DevTopbar';
+
 import { installIntroEffects } from '../../_shared/intro-effects';
 import { useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
@@ -467,27 +469,19 @@ export default function CppIntroPage() {
         <div className="glow glow-tl" />
         <div className="glow glow-br" />
 
-        <nav className="nav">
-          <a className="nav-logo" href="#top">
-            <svg viewBox="0 0 256 256" width="28" height="28">
-              <path fill="#00599C" d="M128 12 L228 70 V186 L128 244 L28 186 V70 Z" />
-              <path fill="#fff" d="M128 56 c-39.7 0-72 32.3-72 72 s32.3 72 72 72 c25.6 0 48-13.4 60.7-33.5 l-31.5-18 c-6 9.7-16.6 16.2-29.2 16.2 c-18.6 0-33.7-15.1-33.7-33.7 s15.1-33.7 33.7-33.7 c12.6 0 23.2 6.5 29.2 16.2 l31.5-18 C176 69.4 153.6 56 128 56 z" />
-              <path fill="#fff" d="M188 116 H180 V108 H172 V116 H164 V124 H172 V132 H180 V124 H188 z" />
-              <path fill="#fff" d="M214 116 H206 V108 H198 V116 H190 V124 H198 V132 H206 V124 H214 z" />
-            </svg>
-            <span>C++</span>
-            <span className="nav-tag"><L zh=": 中文导览" en=": Guide" /></span>
-          </a>
-          <ul className="nav-links">
-            <li><a href="#what"><L zh="何为" en="What" /></a></li>
-            <li><a href="#history"><L zh="来路" en="History" /></a></li>
-            <li><a href="#system"><L zh="精要" en="Essence" /></a></li>
-            <li><a href="#why"><L zh="为何" en="Why" /></a></li>
-            <li><a href="#projects"><L zh="谁用" en="Adopters" /></a></li>
-            <li><a href="#ai"><L zh="AI 时代" en="AI Era" /></a></li>
-            <li><a href="#vs"><L zh="对比" en="vs Rust" /></a></li>
-            <li><a href="#future"><L zh="前景" en="Outlook" /></a></li>
-          </ul>
+        <nav className="nav dev-article-nav">
+          <DevTopbar fallback="/dev/language">
+            <ul className="nav-links">
+              <li><a href="#what"><L zh="何为" en="What" /></a></li>
+              <li><a href="#history"><L zh="来路" en="History" /></a></li>
+              <li><a href="#system"><L zh="精要" en="Essence" /></a></li>
+              <li><a href="#why"><L zh="为何" en="Why" /></a></li>
+              <li><a href="#projects"><L zh="谁用" en="Adopters" /></a></li>
+              <li><a href="#ai"><L zh="AI 时代" en="AI Era" /></a></li>
+              <li><a href="#vs"><L zh="对比" en="vs Rust" /></a></li>
+              <li><a href="#future"><L zh="前景" en="Outlook" /></a></li>
+            </ul>
+          </DevTopbar>
         </nav>
 
         <main id="top">

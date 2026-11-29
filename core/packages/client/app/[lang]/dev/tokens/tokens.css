@@ -14,15 +14,7 @@
 
 /* ── header ─────────────────────────────── */
 .tk-head { max-width: 1080px; margin: 0 auto 40px; }
-.tk-topbar { margin-bottom: 28px; }
-.tk-back {
-  font-family: var(--tk-mono);
-  font-size: 13px;
-  color: var(--muted-foreground);
-  text-decoration: none;
-  transition: color .2s;
-}
-.tk-back:hover { color: var(--accent); }
+.tk-head > .dev-topbar { margin-bottom: 28px; }
 
 .tk-title {
   font-family: var(--tk-mono);

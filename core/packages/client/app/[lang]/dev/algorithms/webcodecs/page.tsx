@@ -1,6 +1,6 @@
 'use client';
 
-import PageBackLink from '@/components/PageBackLink';
+import DevTopbar from '../../_shared/DevTopbar';
 import { useState } from 'react';
 import Link from '@/components/AppLink';
 import { useTranslation } from 'react-i18next';
@@ -70,9 +70,7 @@ export default function WebCodecsPage() {
         <div className="wc-bg" />
         <div className="wc-scanlines" aria-hidden />
         <div className="wc-inner">
-          <div className="wc-topbar">
-            <PageBackLink fallback="/dev/algorithms" className="wc-back" />
-          </div>
+          <DevTopbar fallback="/dev/algorithms" />
 
           {/* ── HERO ── */}
           <header className="wc-hero">

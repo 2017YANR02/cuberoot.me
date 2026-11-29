@@ -1,9 +1,10 @@
 'use client';
 
+import DevTopbar from '../_shared/DevTopbar';
+
 import MoreToggle from '@/components/MoreToggle';
 import Image from 'next/image';
 import { ArrowDown, ArrowUpRight, Check, CircleHelp, FileText, ShieldCheck, Activity, Server, Globe2, ScanLine } from '@app-foundation/icons/lucide';
-import AppLink from '@/components/AppLink';
 import JsonLd from '@/components/JsonLd';
 import { useT } from '@/hooks/useT';
 import { tr, useLang } from '@/i18n/tr';
@@ -29,9 +30,7 @@ export default function TrafficIncidentPage() {
     <main className="incident-page">
       <JsonLd data={{ '@context': 'https://schema.org', '@type': 'Article', headline: tr(meta.title), description: tr(meta.description!), inLanguage: lang === 'zh' ? 'zh-Hans' : 'en', author: { '@type': 'Organization', name: 'CubeRoot' }, image: `https://cuberoot.me${ASSETS}vercel-analytics-sep22-v2.png`, about: { '@type': 'Thing', name: 'CubeRoot September 2026 traffic incident' } }} />
       <div className="incident-wrap">
-        <header className="incident-topbar">
-          <AppLink href="/dev" prefetch={false} className="incident-brand">CubeRoot <span>/ {t('开发日志', 'Engineering journal')}</span></AppLink>
-        </header>
+        <DevTopbar />
 
         <article>
           <header className="incident-hero">

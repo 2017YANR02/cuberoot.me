@@ -1,6 +1,6 @@
 'use client';
 
-import PageBackLink from '@/components/PageBackLink';
+import DevTopbar from '../_shared/DevTopbar';
 import MoreToggle from '@/components/MoreToggle';
 import Link from '@/components/AppLink';
 import { InfoTooltip } from '@/components/InfoTooltip/InfoTooltip';
@@ -1028,8 +1028,8 @@ function migrationLink(number: number | string) {
 export default function SchemaPage() {
   const t = useT();
   return <main className="dev-reference-page schema-reference">
+    <DevTopbar />
     <header className="dev-reference-page-heading">
-      <PageBackLink fallback="/dev" />
       <h1>{t('数据库 Schema', 'Database schema')}</h1>
       <InfoTooltip iconSize={18} ariaLabel={t('数据库目录说明', 'About this schema catalog')}
         content={t('PostgreSQL 表目录与迁移记录。WCA 镜像从官方导出重建，其余分类覆盖派生统计和站点业务。可按表名、关键字段、用途或迁移编号检索；空格分隔的关键词需同时匹配。目录列举关键字段，完整结构以 SQL 源码为准。', 'PostgreSQL tables and migrations. WCA mirrors are rebuilt from official exports; other categories cover derived statistics and site features. Search tables, key columns, purposes or migration numbers; space-separated terms must all match. The catalog lists key columns; SQL sources define the complete schema.')} />

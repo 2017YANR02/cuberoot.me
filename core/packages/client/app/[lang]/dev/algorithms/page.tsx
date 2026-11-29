@@ -1,6 +1,6 @@
 'use client';
 
-import PageBackLink from '@/components/PageBackLink';
+import DevTopbar from '../_shared/DevTopbar';
 import Link from '@/components/AppLink';
 import { useTranslation } from 'react-i18next';
 import './algorithms_landing.css';
@@ -142,9 +142,7 @@ export default function AlgorithmsLandingPage() {
       <div className="algos-landing-bg" />
 
       <header className="algos-landing-head">
-        <div className="algos-landing-topbar">
-          <PageBackLink fallback="/dev" className="algos-landing-back" />
-        </div>
+        <DevTopbar />
         <h1 className="algos-landing-title">
           <span className="algos-landing-prefix">/</span>algorithms
           <span className="algos-landing-cursor">_</span>

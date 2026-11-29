@@ -9,31 +9,12 @@
   position: sticky;
   top: 0;
   z-index: 100;
-  display: flex;
-  align-items: center;
-  gap: 0;
-  height: 52px;
-  margin-top: -56px;
-  margin-inline: -32px;
-  margin-bottom: 56px;
-  padding-inline: 32px;
-  background: color-mix(in srgb, var(--background) 88%, transparent);
-  -webkit-backdrop-filter: var(--glass-filter);
-  backdrop-filter: var(--glass-filter);
-  border-bottom: 1px solid var(--rule);
+  padding-block: 8px;
+  margin-top: -8px;
+  margin-bottom: 42px;
+  background: var(--background);
 }
 
-.arch-nav-back {
-  font-family: var(--mono);
-  font-size: 12px;
-  color: var(--ink-mute);
-  text-decoration: none;
-  white-space: nowrap;
-  margin-right: 20px;
-  flex-shrink: 0;
-  transition: color .14s;
-}
-.arch-nav-back:hover { color: var(--accent); }
 
 .arch-nav-tabs {
   display: flex;
@@ -49,7 +30,7 @@
   display: inline-flex;
   align-items: center;
   padding: 0 14px;
-  height: 52px;
+  height: 36px;
   font-family: var(--sans);
   font-size: 13.5px;
   font-weight: 600;
@@ -69,16 +50,11 @@
 
 @media (max-width: 720px) {
   .arch-nav {
-    margin-top: -36px;
-    margin-inline: -18px;
-    margin-bottom: 40px;
-    padding-inline: 18px;
-    height: 48px;
+    margin-bottom: 24px;
   }
-  .arch-nav-tab { font-size: 13px; padding: 0 10px; height: 48px; }
+  .arch-nav-tab { font-size: 13px; padding: 0 10px; height: 36px; }
 }
 @media (max-width: 480px) {
-  .arch-nav-back { display: none; }
   .arch-nav-tab { font-size: 12.5px; padding: 0 8px; }
 }
 
@@ -383,7 +359,7 @@
   font-size: 16px;
   line-height: 1.7;
   min-height: 100vh;
-  padding: 56px 32px 80px;
+  padding: var(--dev-top-space) var(--dev-gutter) 80px;
 }
 
 /* dark 模式提亮品牌深蓝 — #1F3A6E 在 #171717 底上对比度太低 */
@@ -1017,7 +993,7 @@ html[data-theme=dark] .arch-page { --accent: var(--user-accent, #6B8FCE); }
 }
 
 @media (max-width: 720px) {
-  .arch-page { padding: 36px 18px 60px; overflow-x: hidden; }
+  .arch-page { padding: var(--dev-top-space) var(--dev-gutter) 60px; overflow-x: clip; }
   .arch-hero { margin-bottom: 56px; }
   .arch-sec { margin-bottom: 64px; min-width: 0; }
   .arch-diagram { padding: 18px 12px; }
@@ -1657,7 +1633,7 @@ html[data-theme=dark] .arch-page { --accent: var(--user-accent, #6B8FCE); }
 }
 
 /* Interactive architecture atlas */
-.arch-sec--wide { max-width: 1180px; }
+.arch-sec--wide { max-width: var(--dev-content-max); }
 
 .architecture-atlas {
   display: grid;

@@ -1,7 +1,7 @@
 'use client';
 
 import { useCopy } from '@/hooks/useCopy';
-import PageBackLink from '@/components/PageBackLink';
+import DevTopbar from '../_shared/DevTopbar';
 // /dev/tokens — single-source color-token reference for the whole site.
 // Light + dark value of every token shown side by side; derivation via color-mix.
 import type { ReactNode } from 'react';
@@ -66,9 +66,7 @@ export default function CodeTokensPage() {
   return (
     <div className="tk">
       <header className="tk-head">
-        <div className="tk-topbar">
-          <PageBackLink fallback="/dev" className="tk-back" />
-        </div>
+        <DevTopbar />
         <h1 className="tk-title">
           <span className="tk-prefix">/</span>tokens
           <span className="tk-cursor">_</span>

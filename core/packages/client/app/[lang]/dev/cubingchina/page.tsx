@@ -1,5 +1,7 @@
 'use client';
 
+import DevTopbar from '../_shared/DevTopbar';
+
 import { installIntroEffects } from '../_shared/intro-effects';
 import { createContext, useContext, useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
@@ -381,27 +383,20 @@ export default function CubingChinaIntroPage() {
         <div className="glow glow-tl" />
         <div className="glow glow-br" />
 
-        <nav className="nav">
-          <a className="nav-logo" href="#top">
-            <svg viewBox="0 0 256 256" width="28" height="28">
-              <path d="M128 40 L212 84 L128 128 L44 84 Z" fill="#E23B3B" />
-              <path d="M44 84 L128 128 L128 216 L44 172 Z" fill="#8E1A20" />
-              <path d="M212 84 L128 128 L128 216 L212 172 Z" fill="#C1272D" />
-            </svg>
-            <span><L zh="粗饼网" en="CubingChina" /></span>
-            <span className="nav-tag"><L zh=": 技术侧写" en=": Profile" /></span>
-          </a>
-          <ul className="nav-links">
-            <li><a href="#update"><T zh="新版" en="Update" /></a></li>
-            <li><a href="#what"><L zh="何为" en="What" /></a></li>
-            <li><a href="#history"><L zh="来路" en="History" /></a></li>
-            <li><a href="#arch"><L zh="架构" en="Architecture" /></a></li>
-            <li><a href="#why"><L zh="为何" en="Why" /></a></li>
-            <li><a href="#eco"><L zh="生态" en="Ecosystem" /></a></li>
-            <li><a href="#open"><L zh="开源" en="Open Source" /></a></li>
-            <li><a href="#vs"><L zh="三方对比" en="vs" /></a></li>
-            <li><a href="#future"><L zh="前景" en="Outlook" /></a></li>
-          </ul>
+        <nav className="nav dev-article-nav">
+          <DevTopbar>
+            <ul className="nav-links">
+              <li><a href="#update"><T zh="新版" en="Update" /></a></li>
+              <li><a href="#what"><L zh="何为" en="What" /></a></li>
+              <li><a href="#history"><L zh="来路" en="History" /></a></li>
+              <li><a href="#arch"><L zh="架构" en="Architecture" /></a></li>
+              <li><a href="#why"><L zh="为何" en="Why" /></a></li>
+              <li><a href="#eco"><L zh="生态" en="Ecosystem" /></a></li>
+              <li><a href="#open"><L zh="开源" en="Open Source" /></a></li>
+              <li><a href="#vs"><L zh="三方对比" en="vs" /></a></li>
+              <li><a href="#future"><L zh="前景" en="Outlook" /></a></li>
+            </ul>
+          </DevTopbar>
         </nav>
 
         <main id="top">

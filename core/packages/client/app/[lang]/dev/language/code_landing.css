@@ -14,7 +14,7 @@
   background: var(--bg);
   color: var(--text);
   font-family: var(--sans);
-  padding: 80px 40px 60px;
+  padding: var(--dev-top-space) var(--dev-gutter) 60px;
   overflow-x: hidden;
 }
 
@@ -29,28 +29,13 @@
 }
 
 .code-landing-head {
-  max-width: 980px;
+  max-width: var(--dev-content-max);
   margin: 0 auto 80px;
   position: relative;
 }
 
-.code-landing-topbar {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 32px;
-  gap: 16px;
-}
+.code-landing-head > .dev-topbar { margin-bottom: 32px; }
 
-.code-landing-back {
-  display: inline-block;
-  font-family: var(--mono);
-  font-size: 13px;
-  color: var(--text-dim);
-  text-decoration: none;
-  transition: color .2s;
-}
-.code-landing-back:hover { color: #5BA8FF; }
 
 .code-landing-title {
   font-family: var(--mono);
@@ -107,7 +92,7 @@
 }
 
 .code-landing-banner {
-  max-width: 1200px;
+  max-width: var(--dev-content-max, 1120px);
   margin: 0 auto 32px;
   display: grid;
   grid-template-columns: 80px 1fr 32px;
@@ -179,7 +164,7 @@
 }
 
 .code-landing-grid {
-  max-width: 1200px;
+  max-width: var(--dev-content-max, 1120px);
   margin: 0 auto;
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -288,7 +273,7 @@
 }
 
 .code-landing-section {
-  max-width: 1200px;
+  max-width: var(--dev-content-max, 1120px);
   margin: 96px auto 0;
   padding: 0 24px;
 }

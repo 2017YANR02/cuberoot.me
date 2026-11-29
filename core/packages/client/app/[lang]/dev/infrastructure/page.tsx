@@ -3,8 +3,7 @@
 import { useState } from 'react';
 import { ArrowDown, ArrowRight, ArrowUpRight, Box, Check, Code2, Cpu, Database, FileCode2, GitCommitHorizontal, Globe2, HardDrive, Layers3, LockKeyhole, MemoryStick, Monitor, Network, Radio, RotateCcw, Server, ShieldCheck, Triangle, Upload, type LucideIcon } from 'lucide-react';
 import AppLink from '@/components/AppLink';
-import PageBackLink from '@/components/PageBackLink';
-import HeaderToggles from '@/components/HeaderToggles';
+import DevTopbar from '../_shared/DevTopbar';
 import MoreToggle from '@/components/MoreToggle';
 import { useT } from '@/hooks/useT';
 import './infrastructure-overview.css';
@@ -115,11 +114,8 @@ export default function InfrastructurePage() {
 
   return (
     <main className="infra-atlas">
-      <div className="ia-shell">
-        <div className="ia-topbar">
-          <PageBackLink fallback="/dev" />
-          <HeaderToggles />
-        </div>
+      <div className="ia-shell dev-width">
+        <DevTopbar />
 
         <header className="ia-hero">
           <h1>{t('基础设施与运维', 'Infrastructure & operations')}</h1>

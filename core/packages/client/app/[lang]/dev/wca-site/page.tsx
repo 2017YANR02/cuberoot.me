@@ -1,5 +1,7 @@
 'use client';
 
+import DevTopbar from '../_shared/DevTopbar';
+
 import { installIntroEffects } from '../_shared/intro-effects';
 import { createContext, useContext, useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
@@ -413,22 +415,19 @@ export default function WcaSiteIntroPage() {
         <div className="glow glow-tl" />
         <div className="glow glow-br" />
 
-        <nav className="nav">
-          <a className="nav-logo" href="#top">
-            <WcaLogo className="nav-logo-mark" />
-            <span><L zh="WCA 官网" en="WCA Website" /></span>
-            <span className="nav-tag"><L zh=": 技术侧写" en=": Profile" /></span>
-          </a>
-          <ul className="nav-links">
-            <li><a href="#what"><L zh="何为" en="What" /></a></li>
-            <li><a href="#history"><L zh="来路" en="History" /></a></li>
-            <li><a href="#arch"><L zh="架构" en="Architecture" /></a></li>
-            <li><a href="#why"><L zh="为何" en="Why" /></a></li>
-            <li><a href="#eco"><L zh="生态" en="Ecosystem" /></a></li>
-            <li><a href="#open"><L zh="开源" en="Open Source" /></a></li>
-            <li><a href="#fe"><L zh="三前端" en="Frontends" /></a></li>
-            <li><a href="#future"><L zh="前景" en="Outlook" /></a></li>
-          </ul>
+        <nav className="nav dev-article-nav">
+          <DevTopbar>
+            <ul className="nav-links">
+              <li><a href="#what"><L zh="何为" en="What" /></a></li>
+              <li><a href="#history"><L zh="来路" en="History" /></a></li>
+              <li><a href="#arch"><L zh="架构" en="Architecture" /></a></li>
+              <li><a href="#why"><L zh="为何" en="Why" /></a></li>
+              <li><a href="#eco"><L zh="生态" en="Ecosystem" /></a></li>
+              <li><a href="#open"><L zh="开源" en="Open Source" /></a></li>
+              <li><a href="#fe"><L zh="三前端" en="Frontends" /></a></li>
+              <li><a href="#future"><L zh="前景" en="Outlook" /></a></li>
+            </ul>
+          </DevTopbar>
         </nav>
 
         <main id="top">
