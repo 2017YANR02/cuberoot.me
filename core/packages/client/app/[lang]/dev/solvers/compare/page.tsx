@@ -102,8 +102,7 @@ export default function SolverComparisonPage() {
   return <main className="solver-compare">
     <DevTopbar fallback="/dev/solvers" />
     <header className="compare-hero">
-      <div className="compare-heading"><h1>{t('三阶最优求解器', 'Optimal 3×3 solvers')}<span>Benchmark<span className="compare-period">.</span></span></h1>
-      </div>
+      <h1 className="dev-page-title">{t('三阶最优求解器基准', 'Optimal 3×3 solver benchmark')}</h1>
       <AppLink className="compare-help-link" href="/dev/solvers#native-init" prefetch={false}>{t('原生版使用说明', 'Native solver quick start')} <ArrowUpRight size={14} aria-hidden="true" /></AppLink>
     </header>
 

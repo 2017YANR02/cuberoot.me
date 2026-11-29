@@ -1,5 +1,6 @@
-.xcr-exp { max-width: 960px; margin: 0 auto; padding: 24px 20px 56px; color: var(--foreground); }
-.xcr-exp h1 { font-size: clamp(24px, 4vw, 36px); margin: 12px 0; }
+.xcr-exp { padding-block: var(--dev-top-space) 56px; color: var(--foreground); }
+.xcr-hero { margin-top: 24px; }
+.xcr-hero p { margin-top: 12px; }
 .xcr-exp h2 { font-size: 20px; margin: 0 0 16px; }
 .xcr-exp p, .xcr-exp li { line-height: 1.75; }
 .xcr-exp li + li { margin-top: 10px; }

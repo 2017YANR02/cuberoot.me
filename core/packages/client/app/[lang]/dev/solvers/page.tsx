@@ -650,8 +650,6 @@ export default function SolversPage() {
 
   return (
     <div className="solv-page">
-      <div className="solv-bg" aria-hidden="true" />
-
       <DevTopbar standalone>
         <span className="solv-snapshot" title={live ? (zh ? '覆盖率实时取自 distribution.json' : 'coverage live from distribution.json') : (zh ? '回退到内置快照' : 'fallback to built-in snapshot')}>
           {zh ? '数据' : 'data'} {snapshot}{live ? ' ↻' : ''}
@@ -660,7 +658,7 @@ export default function SolversPage() {
       <div className="solv-shell">
 
         <header className="solv-hero">
-          <h1 className="solv-title">solvers<span className="solv-cursor">_</span></h1>
+          <h1 className="dev-page-title">{tr({ zh: '求解器', en: 'Solvers' })}</h1>
           <p className="solv-sub">
             {tr({ zh: '原生统计分析器、浏览器 WASM 与纯 TypeScript 求解器的覆盖率、历史吞吐和表容量。表配置核对日期：2026-11-11。', en: 'Coverage, historical throughput and table sizes for native statistics analyzers, browser WASM and pure TypeScript solvers. Table configuration checked on 2026-11-11.' })}
           </p>
