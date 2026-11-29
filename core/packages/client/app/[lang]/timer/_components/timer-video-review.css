@@ -28,21 +28,21 @@
   min-height: 44px;
   padding: 6px 12px;
 }
-.timer-video-review > .timer-video-source-actions > button {
+.timer-video-review > .timer-video-source-actions > .timer-video-source-action {
   background: transparent;
   color: inherit;
   border: 0;
   box-shadow: none;
 }
 @media (hover: hover) {
-  .timer-video-review > .timer-video-source-actions > button:enabled:hover {
+  .timer-video-review > .timer-video-source-actions > .timer-video-source-action:enabled:hover {
     background: var(--accent-soft);
   }
 }
-.timer-video-review > .timer-video-source-actions > button:enabled:active {
+.timer-video-review > .timer-video-source-actions > .timer-video-source-action:enabled:active {
   background: var(--muted);
 }
-.timer-video-review > .timer-video-source-actions > button:focus-visible {
+.timer-video-review > .timer-video-source-actions > .timer-video-source-action:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
@@ -194,7 +194,7 @@
   backdrop-filter: var(--glass-filter);
   cursor: pointer;
 }
-[data-viewfinder] .camera-flip select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+[data-viewfinder] .camera-flip .video-recon-camera-choice { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 [data-viewfinder] .camera-flip:focus-within { outline: 2px solid var(--camera-ink); }
 [data-viewfinder] .timer-video-source-action span { position: absolute; clip-path: inset(50%); }
 [data-viewfinder] .camera-timed-capture { font-size: 0; }

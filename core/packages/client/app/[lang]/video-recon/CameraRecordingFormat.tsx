@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { X, Zap, ZapOff } from '@app-foundation/icons/lucide';
+import { ClearButton } from '@/components/ClearButton';
+import { Zap, ZapOff } from '@app-foundation/icons/lucide';
 import { useT } from '@/hooks/useT';
 import { recordingRates, rememberRecordingFormat } from '@/lib/video-recon/engine/camera-source';
 import { nativeRecordingFormats, type NativeRecordingFormat } from '@/lib/video-recon/engine/native-review-camera';
@@ -129,21 +130,21 @@ export function CameraRecordingFormat({ track, disabled, onChanging, onSystemCam
   const zooms = [0.5, 1, 2].filter(z => caps.zoom?.min !== undefined && caps.zoom?.max !== undefined && z >= caps.zoom.min && z <= caps.zoom.max);
   return <>
     <div className="camera-format-trigger">
-      {hasTorch && !nativeFormat && <button type="button" disabled={disabled} aria-pressed={torch} aria-label={t('补光灯', 'Torch')}
+      {hasTorch && !nativeFormat && <button className="camera-format-control" type="button" disabled={disabled} aria-pressed={torch} aria-label={t('补光灯', 'Torch')}
         onClick={() => void apply(size, fps, {torch: !torch})}>{torch ? <Zap /> : <ZapOff />}</button>}
-      <button type="button" ref={trigger} aria-label={t('格式', 'Format')} aria-expanded={open} aria-controls={id} disabled={disabled}
+      <button className="camera-format-control" type="button" ref={trigger} aria-label={t('格式', 'Format')} aria-expanded={open} aria-controls={id} disabled={disabled}
         onClick={() => { setOpen(!open); setError(''); setSystemFallback(false); }}><span>{label(size)}</span><small>{fps}</small></button>
     </div>
     {zooms.length > 1 && !nativeFormat && <div className="camera-zooms" role="group" aria-label={t('变焦', 'Zoom')}>
-      {zooms.map(z => <button type="button" key={z} aria-label={`${z}×`} aria-pressed={zoom === z} disabled={disabled}
+      {zooms.map(z => <button className="camera-format-control" type="button" key={z} aria-label={`${z}×`} aria-pressed={zoom === z} disabled={disabled}
         onClick={() => void apply(size, fps, { zoom: z })}>{z === .5 ? '.5' : z}{zoom === z && '×'}</button>)}
     </div>}
     {open && <div id={id} ref={sheet} className="camera-format-sheet" role="dialog" aria-label={t('格式', 'Format')}>
-      <header><button type="button" aria-label={t('关闭格式', 'Close format')} onClick={close}><X size={21} /></button>
+      <header><ClearButton variant="standalone" className="camera-format-control" ariaLabel={t('关闭格式', 'Close format')} onClick={close} />
         <span>{t('格式', 'Format')}</span></header>
       <div className="camera-format-row" role="group" aria-label={t('分辨率', 'Resolution')}>
         <span>{t('分辨率', 'Resolution')}</span>
-        {[1080, 2160].map(h => <button type="button" key={h} disabled={disabled || !recordingRates.some(rate => supported(h, rate))}
+        {[1080, 2160].map(h => <button className="camera-format-control" type="button" key={h} disabled={disabled || !recordingRates.some(rate => supported(h, rate))}
           aria-pressed={size === h} onClick={() => {
             const rates = recordingRates.filter(rate => supported(h, rate));
             const nextRate = rates.filter(rate => rate <= fps).pop() ?? rates[0];
@@ -155,7 +156,7 @@ export function CameraRecordingFormat({ track, disabled, onChanging, onSystemCam
         {recordingRates.map(rate => {
           const selectable = supported(size, rate);
           const external = !selectable && systemAvailable;
-          return <button type="button" key={rate} disabled={disabled || !selectable && !external}
+          return <button className="camera-format-control" type="button" key={rate} disabled={disabled || !selectable && !external}
             data-external={external || undefined} aria-pressed={fps === rate}
             aria-label={external ? t(`${rate} 帧，查看系统相机选项`, `${rate} fps, view system camera options`) : undefined}
             onClick={() => {
@@ -165,7 +166,7 @@ export function CameraRecordingFormat({ track, disabled, onChanging, onSystemCam
         })}
       </div>
       {error && <p className="camera-format-message" role="status">{error}</p>}
-      {systemFallback && onSystemCamera && <button className="camera-system-format" type="button" disabled={disabled}
+      {systemFallback && onSystemCamera && <button className="camera-format-control camera-system-format" type="button" disabled={disabled}
         onClick={() => { close(); onSystemCamera(); }}>{t('打开系统相机', 'Open system camera')}</button>}
     </div>}
     {!open && error && <span className="camera-format-error" role="status">{error}</span>}
