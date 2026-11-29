@@ -460,16 +460,14 @@ body[data-site-scenery] .landing-search-plus-menu.af-glass-surface[data-site-sur
 
 /* Paint glass behind the controls. Filtering the dialog itself composites
    sharp message text beneath the dock's blur in Chromium. */
-body[data-site-scenery] .site-assistant-dialog[data-site-surface="panel"],
-.site-assistant-compose .site-assistant-input {
+body[data-site-scenery] .site-assistant-dialog[data-site-surface="panel"] {
   isolation: isolate;
   background: transparent;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
 
-body[data-site-scenery] .site-assistant-dialog[data-site-surface="panel"]::before,
-.site-assistant-compose .site-assistant-input::before {
+body[data-site-scenery] .site-assistant-dialog[data-site-surface="panel"]::before {
   content: '';
   position: absolute;
   inset: 0;

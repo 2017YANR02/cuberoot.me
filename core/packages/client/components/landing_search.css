@@ -147,33 +147,6 @@ body:has(.clawd-deskpet[data-home-pet="collapsed"]) .landing-page .landing-searc
   to { --landing-search-glow-angle: 255deg; }
 }
 
-/* Keep the lavender outline separate from the shared glass background. */
-.site-assistant-compose .site-assistant-input {
-  --landing-search-lavender: #b9a0ea;
-  border-color: transparent;
-}
-
-.site-assistant-compose .site-assistant-input::after {
-  content: '';
-  position: absolute;
-  inset: -1px;
-  padding: 1.5px;
-  border-radius: inherit;
-  pointer-events: none;
-  background: linear-gradient(115deg,
-    var(--landing-search-lavender),
-    color-mix(in srgb, var(--landing-search-lavender) 55%, white) 48%,
-    color-mix(in srgb, var(--landing-search-lavender) 80%, var(--signal-info)));
-  -webkit-mask: linear-gradient(black 0 0) content-box, linear-gradient(black 0 0);
-  mask: linear-gradient(black 0 0) content-box, linear-gradient(black 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-}
-
-.site-assistant-compose .site-assistant-input:focus-within {
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--landing-search-lavender) 18%, transparent);
-}
-
 /* 拖视频文件到搜索框上 */
 .landing-search-input.is-drag-over {
   border-color: var(--accent);
