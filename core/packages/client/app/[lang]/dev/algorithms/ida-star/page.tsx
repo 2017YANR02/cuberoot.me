@@ -5,10 +5,8 @@ import type { ReactNode } from 'react';
 import Link from '@/components/AppLink';
 import { useTranslation } from 'react-i18next';
 import { LangCtx, L, type Lang } from '../../_lib/Lang';
-import './algorithm_intro.css';
 import { tr } from '@/i18n/tr';
 
-const ACCENT = '#5BA8FF';
 
 interface Section {
   num: string;
@@ -574,22 +572,22 @@ export default function IdaStarPage() {
 
   return (
     <LangCtx.Provider value={lang}>
-      <div className="algo-page" style={{ ['--accent' as string]: ACCENT }}>
-        <div className="algo-page-bg" />
+      <div className="algo-page dev-algorithm-article" data-algorithm="ida-star">
         <DevTopbar standalone fallback="/dev/algorithms" />
-        <div className="algo-page-inner">
+        <div className="dev-algorithm-inner">
 
-          <header className="algo-page-head">
+          <header className="dev-algorithm-heading">
             <div className="algo-page-tag">
               <L zh="通用底座" en="Foundation" />
             </div>
-            <h1 className="algo-page-title">IDA* + prune tables</h1>
-            <p className="algo-page-sub">
+            <h1 className="dev-page-title"><L zh="IDA* 与剪枝表" en="IDA* and pruning tables" /></h1>
+            <p className="dev-algorithm-lead">
               <L
                 zh={<>所有魔方求解器共用的搜索底座:迭代加深 A* 配 admissible 启发式;状态距离用逆向 BFS 预计算压成 4-bit 查表。本页拆开讲每一步在做什么 —— 站内的 Kociemba / min2phase / CFOP 多阶段三种实现全都建在它上面。</>}
                 en={<>The search engine every cube solver shares: iterative deepening A* with an admissible heuristic. State distance is pre-computed by reverse BFS into a 4-bit lookup table. This page unpacks each piece — the site’s Kociemba / min2phase / CFOP-multi-stage solvers all sit on this.</>}
               />
             </p>
+            <div className="dev-algorithm-readout"><code>g(n) + h(n) ≤ bound</code></div>
           </header>
 
           <div className="algo-callout">

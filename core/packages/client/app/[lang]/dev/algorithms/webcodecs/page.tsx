@@ -8,7 +8,6 @@ import { LangCtx, L, type Lang } from '../../_lib/Lang';
 import './webcodecs.css';
 import { tr } from '@/i18n/tr';
 
-const ACCENT = '#22D3EE';
 
 interface PipeNode { sym: string; name: { zh: string; en: string }; detail: { zh: string; en: string } }
 
@@ -66,27 +65,22 @@ export default function WebCodecsPage() {
 
   return (
     <LangCtx.Provider value={lang}>
-      <div className="wc-page" style={{ ['--accent' as string]: ACCENT }}>
-        <div className="wc-bg" />
-        <div className="wc-scanlines" aria-hidden />
+      <div className="wc-page dev-algorithm-article" data-algorithm="webcodecs">
         <DevTopbar standalone fallback="/dev/algorithms" />
-        <div className="wc-inner">
+        <div className="dev-algorithm-inner">
 
           {/* ── HERO ── */}
-          <header className="wc-hero">
-            <div className="wc-jargon" aria-hidden>
-              <span>VideoDecoder</span><span>EncodedVideoChunk</span><span>VideoFrame</span>
-              <span>mp4box.js</span><span>avc1.640033</span><span>I / P / B</span>
-            </div>
-            <div className="wc-tag">{tr({ zh: '浏览器原生编解码', en: 'Browser-native codecs' })}</div>
-            <h1 className="wc-title">WebCodecs</h1>
-            <p className="wc-sub">
+          <header className="dev-algorithm-heading">
+            <div className="algo-page-tag">{tr({ zh: '浏览器原生编解码', en: 'Browser-native codecs' })}</div>
+            <h1 className="dev-page-title">WebCodecs</h1>
+            <p className="dev-algorithm-lead">
               <L
                 zh={<>浏览器把 H.264 / HEVC 的<strong>硬件编解码器</strong>直接开放给 JavaScript。CubeRoot 用它做两件 <code>&lt;video&gt;</code> 标签做不到的事:把一段比赛录像<strong>逐帧、精确到微秒</strong>地拆开来数帧判罚,以及把魔方动画<strong>确定性地</strong>编码成稳定 60fps 的视频。</>}
                 en={<>The browser exposes its <strong>hardware H.264 / HEVC codecs</strong> straight to JavaScript. CubeRoot uses it for two things a plain <code>&lt;video&gt;</code> tag cannot do: pull a solve recording apart <strong>frame by frame, accurate to the microsecond</strong> for judging, and encode cube animations into a rock-steady <strong>deterministic</strong> 60fps clip.</>}
               />
             </p>
-            <div className="wc-stats">
+            <div className="dev-algorithm-readout"><code>EncodedVideoChunk → VideoDecoder → VideoFrame</code></div>
+            <div className="wc-stats dev-algorithm-stats">
               <div className="wc-stat"><span className="wc-stat-n">94+</span><span className="wc-stat-l"><L zh="Chrome / Edge 起步版本" en="Chrome / Edge baseline" /></span></div>
               <div className="wc-stat"><span className="wc-stat-n">μs</span><span className="wc-stat-l"><L zh="每帧时间戳精度" en="per-frame timestamp" /></span></div>
               <div className="wc-stat"><span className="wc-stat-n">60<span className="wc-stat-u">fps</span></span><span className="wc-stat-l"><L zh="确定性导出帧率" en="deterministic export" /></span></div>

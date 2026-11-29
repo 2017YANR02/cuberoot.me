@@ -4,10 +4,8 @@ import DevTopbar from '../../_shared/DevTopbar';
 import Link from '@/components/AppLink';
 import { useTranslation } from 'react-i18next';
 import { LangCtx, L, type Lang } from '../../_lib/Lang';
-import './algorithm_intro.css';
 import './cfop_solver.css';
 
-const ACCENT = '#E879A6';
 
 const FIG_BASE = '/images/algorithms/cfop';
 
@@ -17,19 +15,18 @@ export default function CfopStdSolverPage() {
 
   return (
     <LangCtx.Provider value={lang}>
-      <div className="algo-page" style={{ ['--accent' as string]: ACCENT }}>
-        <div className="algo-page-bg" />
+      <div className="algo-page dev-algorithm-article" data-algorithm="cfop-std-solver">
         <DevTopbar standalone fallback="/dev/algorithms" />
-        <div className="algo-page-inner">
+        <div className="dev-algorithm-inner">
 
-          <header className="algo-page-head">
+          <header className="dev-algorithm-heading">
             <div className="algo-page-tag">
               <L zh="自研 · 多阶段" en="Self-built · multi-stage" />
             </div>
-            <h1 className="algo-page-title">
+            <h1 className="dev-page-title">
               <L zh="CFOP 多阶段求解器" en="CFOP multi-stage solver" />
             </h1>
-            <p className="algo-page-sub">
+            <p className="dev-algorithm-lead">
               <L
                 zh={
                   <>
@@ -52,6 +49,7 @@ export default function CfopStdSolverPage() {
                 }
               />
             </p>
+            <div className="dev-algorithm-readout"><code>Cross → XCross → F2L</code></div>
           </header>
 
           {/* ============================================================ */}

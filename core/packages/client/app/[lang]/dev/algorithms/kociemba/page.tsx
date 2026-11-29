@@ -4,10 +4,8 @@ import DevTopbar from '../../_shared/DevTopbar';
 import Link from '@/components/AppLink';
 import { useTranslation } from 'react-i18next';
 import { LangCtx, L, type Lang } from '../../_lib/Lang';
-import './algorithm_intro.css';
 import { tr } from '@/i18n/tr';
 
-const ACCENT = '#7BD389';
 
 export default function KociembaPage() {
   const { i18n } = useTranslation();
@@ -15,19 +13,19 @@ export default function KociembaPage() {
 
   return (
     <LangCtx.Provider value={lang}>
-      <div className="algo-page" style={{ ['--accent' as string]: ACCENT }}>
-        <div className="algo-page-bg" />
+      <div className="algo-page dev-algorithm-article" data-algorithm="kociemba">
         <DevTopbar standalone fallback="/dev/algorithms" />
-        <div className="algo-page-inner">
+        <div className="dev-algorithm-inner">
 
-          <header className="algo-page-head">
+          <header className="dev-algorithm-heading">
             <div className="algo-page-tag">{tr({ zh: '经典分治', en: 'Classic D&C'
             })}</div>
-            <h1 className="algo-page-title">Kociemba 二阶段</h1>
-            <p className="algo-page-sub">
+            <h1 className="dev-page-title"><L zh="Kociemba 二阶段算法" en="Kociemba’s two-phase algorithm" /></h1>
+            <p className="dev-algorithm-lead">
               {tr({ zh: '1992 年 Herbert Kociemba 提出的二阶段算法:先把任意状态降到 G1 = ⟨U, D, L², R², F², B²⟩ 子群,再在 G1 内完成归位。两阶段各自跑 IDA*,使用各自坐标的剪枝表。解的长度与耗时取决于实现、搜索预算和运行环境,并非固定平均 22 步:LK Forge 的 JavaScript min2phase 测试在 25–40 次随机转动后得到平均约 20.5 步 (HTM),平均求解耗时低于 1 毫秒,不含初始化。', en: 'The 1992 two-phase algorithm by Herbert Kociemba: drop any state into the subgroup G1 = ⟨U, D, L², R², F², B²⟩ first, then solve inside G1. Each phase runs IDA* with pruning tables over its own coordinates. Solution length and runtime depend on the implementation, search budget and environment, rather than a fixed average of 22 moves: LK Forge reports about 20.5 moves (HTM) after 25–40 random turns with its JavaScript min2phase build, averaging under 1 ms per solve excluding initialization.'
             })}
             </p>
+            <div className="dev-algorithm-readout"><code>G₀ → G₁ → e</code></div>
           </header>
 
           {/* ────────────────────────── 1 历史背景 ────────────────────────── */}

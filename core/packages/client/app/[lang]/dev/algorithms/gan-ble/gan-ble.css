@@ -1,71 +1,6 @@
 @reference "../../../../../components/glass-utilities.css";
 /* /dev/algorithms/gan-ble — BLE protocol + AES teardown. All colors via tokens. */
 
-.ganble-page {
-  position: relative;
-  min-height: 100vh;
-  background: var(--background);
-  color: var(--foreground);
-  overflow: hidden;
-}
-.ganble-grid-bg {
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  background-image:
-    linear-gradient(color-mix(in srgb, var(--accent) 7%, transparent) 1px, transparent 1px),
-    linear-gradient(90deg, color-mix(in srgb, var(--accent) 7%, transparent) 1px, transparent 1px);
-  background-size: 30px 30px;
-  mask-image: radial-gradient(ellipse 80% 50% at 50% 0%, black, transparent 75%);
-}
-.ganble-inner {
-  position: relative;
-  z-index: 1;
-  max-width: 980px;
-  margin: 0 auto;
-  padding: 0 20px 80px;
-}
-
-.ganble-tag {
-  font-family: var(--font-mono, monospace);
-  font-size: 11px;
-  letter-spacing: 0.06em;
-  padding: 4px 10px;
-  border-radius: 999px;
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
-  border: 1px solid color-mix(in srgb, var(--accent) 32%, transparent);
-}
-
-/* Hero */
-.ganble-hero { margin-bottom: 54px; }
-.ganble-hero-jargon {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 14px;
-  margin-bottom: 18px;
-  font-family: var(--font-mono, monospace);
-  font-size: 12px;
-}
-.ganble-hero-jargon span {
-  color: color-mix(in srgb, var(--accent) 70%, var(--muted-foreground));
-  opacity: 0.7;
-}
-.ganble-title {
-  font-size: clamp(28px, 6vw, 46px);
-  font-weight: 800;
-  line-height: 1.08;
-  letter-spacing: -0.02em;
-  margin: 0 0 18px;
-}
-.ganble-lede {
-  font-size: clamp(15px, 2.4vw, 18px);
-  line-height: 1.7;
-  color: var(--muted-foreground);
-  max-width: 70ch;
-  margin: 0 0 28px;
-}
 .ganble-herostats {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -378,20 +313,13 @@
   .ganble-pipe-arrow { display: none; }
 }
 @media (max-width: 480px) {
-  .ganble-inner { padding: 16px 14px 60px; }
-  .ganble-pipe-detail { flex-direction: column; gap: 10px; }
+  .ganble-pipe-detail { flex-direction: column; align-items: stretch; gap: 10px; }
   .ganble-pipe-detail-no { font-size: 28px; }
 }
 
 /* Site scenery: preserve the original surface when scenery is disabled. */
 @media screen {
-  body[data-site-scenery] .ganble-page {
-    background: transparent;
-  }
-
   body[data-site-scenery] .ganble-puzzle-card {
     @apply site-glass-panel;
   }
 }
-
-.ganble-page > .dev-topbar { margin-bottom: 32px; }

@@ -3,7 +3,7 @@
 .algo-page figure.algo-figure {
   margin: 24px 0 28px;
   padding: 16px;
-  background: rgba(120, 160, 220, 0.03);
+  background: var(--muted);
   border: 1px solid var(--line);
   border-radius: 10px;
 }
@@ -12,7 +12,7 @@
   width: 100%;
   height: auto;
   border-radius: 6px;
-  background: rgba(11, 26, 45, 0.4);
+  background: var(--muted);
 }
 .algo-page figure.algo-figure figcaption {
   margin-top: 12px;
@@ -29,7 +29,7 @@
   font-family: var(--mono);
   font-size: 14px;
   color: var(--text);
-  background: rgba(120, 160, 220, 0.04);
+  background: var(--muted);
   border: 1px solid var(--line);
   border-radius: 6px;
   padding: 10px 14px;
@@ -41,7 +41,7 @@
   font-family: var(--mono);
   font-size: 16px;
   font-weight: 700;
-  color: var(--accent, #5BA8FF);
+  color: var(--accent);
   letter-spacing: -.01em;
   margin: 28px 0 12px;
 }

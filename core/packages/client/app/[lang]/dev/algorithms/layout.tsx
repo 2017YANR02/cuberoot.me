@@ -1,3 +1,4 @@
+import './algorithm-article.css';
 import { pageMetadata } from '../../../../lib/page-meta';
 
 // Server layout so this route's <title>/<description> reach the SERVER HTML —

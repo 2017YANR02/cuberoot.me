@@ -1,0 +1,255 @@
+.dev-algorithm-article {
+  min-height: 100vh;
+  color: var(--foreground);
+  overflow-wrap: anywhere;
+}
+
+.dev-algorithm-article > .dev-topbar { margin-bottom: 32px; }
+
+.dev-algorithm-inner {
+  width: min(900px, calc(100% - 2 * var(--dev-gutter)));
+  margin-inline: auto;
+  padding-bottom: 72px;
+}
+
+.dev-algorithm-heading {
+  position: relative;
+  isolation: isolate;
+  margin-bottom: 40px;
+  padding-block: 10px 28px;
+  border-bottom: 1px solid var(--border-default);
+}
+
+.dev-algorithm-heading::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 0 25%;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--algorithm-heading-pattern);
+  background-size: var(--algorithm-heading-cell, 100% 100%);
+  mask-image: radial-gradient(ellipse at 73% 46%, var(--foreground) 8%, transparent 76%);
+}
+
+[data-algorithm="ida-star"] {
+  --algorithm-heading-pattern:
+    linear-gradient(to right, var(--border-strong) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--border-strong) 1px, transparent 1px);
+  --algorithm-heading-cell: 18px 18px;
+}
+
+[data-algorithm="kociemba"] {
+  --algorithm-heading-pattern:
+    radial-gradient(ellipse at 62% 54%, transparent 42%, var(--border-strong) 43%, transparent 44%),
+    radial-gradient(ellipse at 62% 54%, transparent 66%, var(--border-strong) 67%, transparent 68%);
+  --algorithm-mark: var(--signal-success);
+}
+
+[data-algorithm="min2phase"] {
+  --algorithm-heading-pattern:
+    repeating-linear-gradient(45deg, var(--border-strong) 0 1px, transparent 1px 20px),
+    repeating-linear-gradient(-45deg, var(--border-strong) 0 1px, transparent 1px 20px);
+}
+
+[data-algorithm="cfop-std-solver"] {
+  --algorithm-heading-pattern:
+    linear-gradient(90deg, transparent 62%, var(--border-strong) 63% 65%, transparent 66%),
+    linear-gradient(transparent 62%, var(--border-strong) 63% 65%, transparent 66%);
+  --algorithm-heading-cell: 27px 27px;
+  --algorithm-mark: var(--signal-info);
+}
+
+[data-algorithm="gan-ble"] {
+  --algorithm-heading-pattern: radial-gradient(circle, var(--signal-info) 1px, transparent 1.5px);
+  --algorithm-heading-cell: 14px 14px;
+}
+
+[data-algorithm="webcodecs"] {
+  --algorithm-heading-pattern: repeating-linear-gradient(var(--border-strong) 0 1px, transparent 1px 8px);
+  --algorithm-mark: var(--signal-info);
+}
+
+.dev-algorithm-heading .dev-page-title {
+  max-width: 24ch;
+  text-wrap: pretty;
+}
+
+.dev-algorithm-lead {
+  max-width: 70ch;
+  margin: 14px 0 0;
+  color: var(--muted-foreground);
+  font-size: clamp(16px, 2vw, 18px);
+  line-height: 1.7;
+}
+
+.dev-algorithm-readout {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: fit-content;
+  max-width: 100%;
+  margin-top: 22px;
+  padding: 7px 12px;
+  border-inline-start: 2px solid var(--algorithm-mark, var(--accent));
+  color: color-mix(in srgb, var(--algorithm-mark, var(--accent)) 70%, var(--foreground));
+  background: color-mix(in srgb, var(--algorithm-mark, var(--accent)) 7%, var(--background));
+  font: 13px/1.55 var(--font-mono);
+}
+
+.dev-algorithm-readout code { font: inherit; }
+.dev-algorithm-heading .dev-directory-logo { margin-bottom: 12px; }
+.dev-algorithm-heading .dev-algorithm-stats { margin-top: 22px; }
+
+.algo-page {
+  --bg: var(--background);
+  --bg-2: var(--card);
+  --bg-3: var(--muted);
+  --line: var(--border-default);
+  --line-2: var(--border-strong);
+  --text: var(--foreground);
+  --text-dim: var(--muted-foreground);
+  --text-faint: var(--muted-foreground);
+  --mono: var(--font-mono);
+  --sans: var(--font-sans);
+}
+
+.algo-page-tag {
+  font-family: var(--mono);
+  font-size: 12px;
+  letter-spacing: .08em;
+  color: var(--accent);
+  text-transform: uppercase;
+  margin-bottom: 14px;
+}
+
+.algo-section {
+  margin-top: 56px;
+  padding-top: 32px;
+  border-top: 1px solid var(--line);
+}
+.algo-section-head {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  margin-bottom: 18px;
+}
+.algo-section-num {
+  font-family: var(--mono);
+  font-size: 13px;
+  color: var(--accent);
+  letter-spacing: .08em;
+}
+.algo-section-title {
+  font-family: var(--font-sans);
+  font-size: clamp(22px, 2.6vw, 30px);
+  font-weight: 700;
+  letter-spacing: -.02em;
+  color: var(--text);
+  margin: 0;
+}
+.algo-section p {
+  font-size: 15.5px;
+  line-height: 1.8;
+  color: var(--text-dim);
+  margin: 0 0 16px;
+}
+.algo-section p strong { color: var(--text); font-weight: 600; }
+.algo-section p code,
+.algo-section li code {
+  font-family: var(--mono);
+  font-size: .92em;
+  background: var(--muted);
+  border: 1px solid var(--line-2);
+  padding: 1px 6px;
+  border-radius: 4px;
+  color: var(--text);
+}
+.algo-section ul, .algo-section ol {
+  margin: 0 0 16px;
+  padding-left: 22px;
+  color: var(--text-dim);
+  font-size: 15.5px;
+  line-height: 1.85;
+}
+.algo-section li { margin-bottom: 6px; }
+.algo-section li strong { color: var(--text); font-weight: 600; }
+
+.algo-callout {
+  margin: 24px 0;
+  padding: 20px 22px;
+  border-left: 3px solid var(--accent);
+  background: var(--muted);
+  border-radius: 0 8px 8px 0;
+}
+.algo-callout-tag {
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: .08em;
+  color: var(--accent);
+  text-transform: uppercase;
+  margin-bottom: 8px;
+}
+.algo-callout p { margin: 0; color: var(--text); font-size: 14.5px; line-height: 1.75; }
+
+.algo-page-foot {
+  margin-top: 72px;
+  padding-top: 24px;
+  border-top: 1px solid var(--line);
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--text-faint);
+  text-align: center;
+}
+.algo-page-foot a { color: var(--text-dim); text-decoration: none; }
+.algo-page-foot a:hover { color: var(--accent); }
+
+.algo-page pre.algo-code {
+  font-family: var(--mono);
+  font-size: 13px;
+  line-height: 1.7;
+  padding: 16px 18px;
+  background: var(--muted);
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  overflow-x: auto;
+  color: var(--text);
+  margin: 12px 0 20px;
+}
+.algo-page table.algo-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 16px 0 24px;
+  font-size: 14px;
+}
+.algo-page table.algo-table th,
+.algo-page table.algo-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  color: var(--text-dim);
+}
+.algo-page table.algo-table th {
+  font-family: var(--mono);
+  font-weight: 600;
+  font-size: 12px;
+  letter-spacing: .04em;
+  color: var(--text);
+  text-transform: uppercase;
+  background: var(--muted);
+}
+.algo-page table.algo-table td.num,
+.algo-page table.algo-table th.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+@media (max-width: 760px) {
+  .algo-section { margin-top: 40px; padding-top: 24px; }
+
+  /* Inline (non-pre) code in prose must wrap instead of clipping at the page
+     root. Block code in pre.algo-code and the .algo-eq display blocks keep
+     their own overflow-x:auto scrolling and are excluded. */
+  .algo-section p code,
+  .algo-section li code {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+}

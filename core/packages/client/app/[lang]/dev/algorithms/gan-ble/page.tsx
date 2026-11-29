@@ -1,5 +1,6 @@
 'use client';
 
+import { DevBrandMark } from '../../_shared/DevDirectory';
 import DevTopbar from '../../_shared/DevTopbar';
 import { useState } from 'react';
 import Link from '@/components/AppLink';
@@ -7,7 +8,6 @@ import { useTranslation } from 'react-i18next';
 import { LangCtx, L, type Lang } from '../../_lib/Lang';
 import './gan-ble.css';
 
-const ACCENT = '#4C6EF5';
 
 // Real base key / IV from timer/_lib/bluetooth/gan_v2.ts (= v3/v4, cstimer KEYS[2]/KEYS[3]).
 const KEY_BASE = ['01', '02', '42', '28', '31', '91', '16', '07', '20', '05', '18', '54', '42', '11', '12', '53'];
@@ -201,28 +201,22 @@ export default function GanBlePage() {
 
   return (
     <LangCtx.Provider value={lang}>
-      <div className="ganble-page" style={{ ['--accent' as string]: ACCENT }}>
-        <div className="ganble-grid-bg" />
-        <DevTopbar standalone fallback="/dev/algorithms">
-          <span className="ganble-tag">AES-128-ECB</span>
-        </DevTopbar>
-        <div className="ganble-inner">
+      <div className="ganble-page dev-algorithm-article" data-algorithm="gan-ble">
+        <DevTopbar standalone fallback="/dev/algorithms" />
+        <div className="dev-algorithm-inner">
 
-          <header className="ganble-hero">
-            <div className="ganble-hero-jargon" aria-hidden>
-              <span>Nordic UART</span><span>watchAdvertisements()</span><span>mod 255</span>
-              <span>reversed MAC</span><span>rolling window</span><span>company-id</span><span>SBOX</span>
-            </div>
-            <h1 className="ganble-title">
+          <header className="dev-algorithm-heading">
+            <DevBrandMark brand={{ src: '/images/brands/gan-color.svg' }} size={44} />
+            <h1 className="dev-page-title">
               <L zh="GAN 智能魔方蓝牙协议与 AES 解密" en="GAN smart cube: BLE protocol & AES" />
             </h1>
-            <p className="ganble-lede">
+            <p className="dev-algorithm-lead">
               <L
                 zh="一颗 GAN 智能魔方每转一下，就在蓝牙上推一帧加密字节。要在浏览器里把它变成 R U R′，得先解决一个 GAN 没打算让你解决的问题：每颗魔方的 AES 密钥都从它的 MAC 地址派生——而 Web Bluetooth 故意不给你 MAC。"
                 en="Every turn, a GAN smart cube pushes one frame of encrypted bytes over Bluetooth. Turning that into R U R′ in a browser means solving a problem GAN never meant you to solve: each cube's AES key is derived from its MAC address — and Web Bluetooth deliberately hides the MAC."
               />
             </p>
-            <div className="ganble-herostats">
+            <div className="ganble-herostats dev-algorithm-stats">
               <div><b>3</b><span><L zh="代协议 v2/v3/v4" en="protocol gens v2/v3/v4" /></span></div>
               <div><b>AES-128</b><span><L zh="纯 TS 同步实现" en="pure-TS, synchronous" /></span></div>
               <div><b>mod 255</b><span><L zh="不是 256，不是 XOR" en="not 256, not XOR" /></span></div>

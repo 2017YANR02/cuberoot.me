@@ -4,9 +4,7 @@ import DevTopbar from '../../_shared/DevTopbar';
 import Link from '@/components/AppLink';
 import { useTranslation } from 'react-i18next';
 import { LangCtx, L, type Lang } from '../../_lib/Lang';
-import './algorithm_intro.css';
 
-const ACCENT = '#F0A04B';
 
 export default function Min2PhasePage() {
   const { i18n } = useTranslation();
@@ -14,22 +12,22 @@ export default function Min2PhasePage() {
 
   return (
     <LangCtx.Provider value={lang}>
-      <div className="algo-page" style={{ ['--accent' as string]: ACCENT }}>
-        <div className="algo-page-bg" />
+      <div className="algo-page dev-algorithm-article" data-algorithm="min2phase">
         <DevTopbar standalone fallback="/dev/algorithms" />
-        <div className="algo-page-inner">
+        <div className="dev-algorithm-inner">
 
-          <header className="algo-page-head">
+          <header className="dev-algorithm-heading">
             <div className="algo-page-tag">
               <L zh="实用化改进" en="Practical refinement" />
             </div>
-            <h1 className="algo-page-title">min2phase</h1>
-            <p className="algo-page-sub">
+            <h1 className="dev-page-title">min2phase</h1>
+            <p className="dev-algorithm-lead">
               <L
                 zh="Shuang Chen (cs0x7f) 的 Java 实现,把 Kociemba 二阶段往实用方向推到极致:对称压缩让剪枝表小一个数量级,Huge 剪枝表给 phase1 更准的下界,phase1 解里提前找最短 phase2 总解。csTimer / TNoodle 用的就是它。"
                 en="Shuang Chen (cs0x7f)'s Java implementation pushes Kociemba two-phase to its practical limit. Symmetry compression shrinks tables by an order of magnitude, huge prune tables tighten phase-1 lower bounds, and the search interleaves phase-1 candidates with phase-2 to minimise total length. It's what csTimer and TNoodle ship."
               />
             </p>
+            <div className="dev-algorithm-readout"><code>CubieCube → CoordCube → Search</code></div>
           </header>
 
           {/* ─────────────── 1. 项目身份 ─────────────── */}

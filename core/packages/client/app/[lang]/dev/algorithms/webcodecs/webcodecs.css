@@ -1,104 +1,13 @@
 /* WebCodecs 深度页 — 视频信号 / 编解码主题. 全部走 theme token + color-mix, 局部 --accent. */
 
-.wc-page {
-  position: relative;
-  min-height: 100vh;
-  background: var(--background);
-  color: var(--foreground);
-  overflow: hidden;
-  font-family: var(--font-sans, system-ui, sans-serif);
-}
-
-.wc-bg {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  background:
-    radial-gradient(60% 50% at 80% -10%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 70%),
-    radial-gradient(50% 40% at 0% 0%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 70%);
-  z-index: 0;
-}
-
-/* 隐隐约约的视频扫描线 */
-.wc-scanlines {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 0;
-  background: repeating-linear-gradient(
-    to bottom,
-    color-mix(in srgb, var(--foreground) 3.5%, transparent) 0px,
-    color-mix(in srgb, var(--foreground) 3.5%, transparent) 1px,
-    transparent 1px,
-    transparent 4px
-  );
-  opacity: 0.5;
-}
-
-.wc-inner {
-  position: relative;
-  z-index: 1;
-  max-width: 960px;
-  margin: 0 auto;
-  padding: 0 20px 96px;
-}
-
-
-/* ── HERO ── */
-.wc-hero { position: relative; padding: 8px 0 40px; }
-.wc-jargon {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 14px;
-  margin-bottom: 22px;
-  font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 11px;
-}
-.wc-jargon span {
-  color: var(--faint-foreground);
-  border: 1px solid color-mix(in srgb, var(--foreground) 12%, transparent);
-  border-radius: 4px;
-  padding: 2px 8px;
-}
-.wc-tag {
-  display: inline-block;
-  font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 11px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
-  border-radius: 4px;
-  padding: 4px 10px;
-  margin-bottom: 16px;
-}
-.wc-title {
-  font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: clamp(40px, 9vw, 72px);
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  margin: 0 0 18px;
-  line-height: 1;
-  background: linear-gradient(100deg, var(--foreground), color-mix(in srgb, var(--accent) 85%, var(--foreground)));
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-}
-.wc-sub {
-  font-size: 17px;
-  line-height: 1.7;
-  max-width: 720px;
-  color: color-mix(in srgb, var(--foreground) 88%, transparent);
-  margin: 0 0 30px;
-}
-.wc-sub code, .wc-page code {
+.wc-page code {
   font-family: var(--font-mono, ui-monospace, monospace);
   font-size: 0.86em;
   background: color-mix(in srgb, var(--foreground) 7%, transparent);
   border-radius: 4px;
   padding: 1px 5px;
 }
-.wc-sub strong { color: var(--foreground); }
+.wc-page .dev-algorithm-lead strong { color: var(--foreground); }
 
 .wc-stats {
   display: grid;
@@ -389,7 +298,6 @@
   .wc-stats { grid-template-columns: repeat(2, 1fr); }
 }
 @media (max-width: 480px) {
-  .wc-inner { padding: 18px 14px 72px; }
   .wc-sec-head h2 { font-size: 20px; }
   .wc-order-label { flex-basis: 100%; }
   /* 流水线竖排, 箭头转向下 */
@@ -398,12 +306,3 @@
   .wc-pipe-node { min-width: 0; }
   .wc-pipe-arrow { transform: rotate(90deg); padding: 4px 0; align-self: center; }
 }
-
-/* Site scenery: preserve the original surface when scenery is disabled. */
-@media screen {
-  body[data-site-scenery] .wc-page {
-    background: transparent;
-  }
-}
-
-.wc-page > .dev-topbar { margin-bottom: 28px; }
