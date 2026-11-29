@@ -10,10 +10,10 @@ import { useContentRefreshKey } from '@/hooks/useContentRefreshKey';
  *
  * 1:1 port from packages/client-vite/src/pages/sites/SitesPage.tsx (Vite SPA).
  * URL state (?q query, ?topic topics, ?events events, ?sets alg sets, ?methods methods,
- * ?countries countries, ?view list|grid) is managed via nuqs.
+ * ?countries countries, ?view list|grid, ?page page number) is managed via nuqs.
  */
 import { Suspense, memo, useMemo, useCallback, useState, useEffect, useLayoutEffect, useRef } from 'react';
-import { useQueryState, useQueryStates, parseAsArrayOf, parseAsString, parseAsStringEnum } from 'nuqs';
+import { useQueryStates, parseAsArrayOf, parseAsInteger, parseAsString, parseAsStringEnum } from 'nuqs';
 import { useTranslation } from 'react-i18next';
 import { Search, AlertTriangle, Pencil, Trash2, ArrowUp, ArrowDown, Plus, LayoutGrid, List } from '@app-foundation/icons/lucide';
 import Fuse from 'fuse.js';
@@ -22,7 +22,7 @@ import { WCA_AUTHOR_BY_CREDIT } from './data/wca-authors';
 import type { GroupId, Site } from './data/types';
 import { GROUPS } from './data/categories';
 import { SITE_ICON_CACHE_STORAGE_PREFIX, siteIconSources } from './site-icons';
-import { captureView, visibleSiteElements, type ViewSnapshot } from './view-transition';
+import { captureView, siteViewMetrics, visibleSiteElements, type ViewSnapshot } from './view-transition';
 import { useIsAdmin } from '@/lib/auth-store';
 import { firstGlyph } from '@/lib/first-glyph';
 import BackHome from '@/components/BackHome';
@@ -39,6 +39,7 @@ import { useT } from '@/hooks/useT';
 import SiteEditor from './SiteEditor';
 import './sites.css';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
+import Paginator from '@/components/wca-stats/Paginator';
 
 function YouTubeBadge() {
   return (
@@ -480,11 +481,9 @@ function SitesPageInner() {
   const { i18n } = useTranslation();
   const lang: 'en' | 'zh' = (i18n.language.startsWith('zh') ? 'zh' : 'en');
   const admin = useIsAdmin();
-  const [viewMode, setViewMode] = useQueryState(
-    'view',
-    parseAsStringEnum<ViewMode>(VIEW_MODES).withDefault('list').withOptions({ history: 'replace', clearOnDefault: false }),
-  );
+  const resultsRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const [pageSizes, setPageSizes] = useState({ list: 1, grid: 1 });
   const flipState = useRef<ViewSnapshot | null>(null);
   const flipAnimation = useRef<Animation[]>([]);
   const preparedView = useRef<{ state: ViewSnapshot; time: number } | null>(null);
@@ -510,7 +509,10 @@ function SitesPageInner() {
     preparedView.current = null;
     flipAnimation.current.forEach(animation => animation.cancel());
     flipAnimation.current = [];
-    void setViewMode(next);
+    // Keep the visible page's first entry in the destination so its shared
+    // elements stay mounted when the two layouts have different capacities.
+    const nextPage = Math.floor(pageStart / pageSizes[next]) + 1;
+    void setQuery({ view: next, page: nextPage });
   }
 
   const [params, setQuery] = useQueryStates(
@@ -521,9 +523,13 @@ function SitesPageInner() {
       sets: parseAsArrayOf(parseAsString).withDefault([]),
       methods: parseAsArrayOf(parseAsString).withDefault([]),
       countries: parseAsArrayOf(parseAsString).withDefault([]),
+      view: parseAsStringEnum<ViewMode>(VIEW_MODES).withDefault('list').withOptions({ clearOnDefault: false }),
+      page: parseAsInteger.withDefault(1),
     },
     { history: 'replace', scroll: false },
   );
+  const viewMode = params.view;
+  const pageSize = pageSizes[viewMode];
   const query = params.q || '';
   const selectedTopics = useMemo(() => {
     const seen = new Set<string>();
@@ -605,7 +611,7 @@ function SitesPageInner() {
         const oldKey = topicKey(splitLangTag(tag)[lang], lang);
         const selection = selectedTopics.flatMap((value) => topicKey(value, lang) !== oldKey
           ? [value] : replacement ? [splitLangTag(replacement)[lang]] : []);
-        void setQuery({ topic: selection.length ? selection : null });
+        void setQuery({ topic: selection.length ? selection : null, page: null });
       }
       setEditingTopic(null);
       setTopicName('');
@@ -635,7 +641,7 @@ function SitesPageInner() {
     if (inputValue === query) return;
     if (composing) return;
     const t = setTimeout(() => {
-      void setQuery({ q: inputValue || null });
+      void setQuery({ q: inputValue || null, page: null });
     }, 150);
     return () => clearTimeout(t);
   }, [inputValue, composing, query, setQuery]);
@@ -722,6 +728,7 @@ function SitesPageInner() {
       ? selectedTopics.filter((topic) => topicKey(topic, lang) !== key)
       : [...selectedTopics, label];
     void setQuery({
+      page: null,
       topic: next.length > 0 ? next : null,
       sets: selectedAlgSetIds.length > 0 ? selectedAlgSetIds : null,
       methods: selectedMethodIds.length > 0 ? selectedMethodIds : null,
@@ -778,6 +785,7 @@ function SitesPageInner() {
     else next.add(id);
     const ordered = algSetOptions.map((option) => option.id).filter((optionId) => next.has(optionId));
     void setQuery({
+      page: null,
       sets: ordered.length > 0 ? ordered : null,
       methods: selectedMethodIds.length > 0 ? selectedMethodIds : null,
       countries: selectedCountryIds.length > 0 ? selectedCountryIds : null,
@@ -792,6 +800,7 @@ function SitesPageInner() {
     else next.add(id);
     const ordered = methodOptions.map((option) => option.id).filter((optionId) => next.has(optionId));
     void setQuery({
+      page: null,
       methods: ordered.length > 0 ? ordered : null,
       sets: selectedAlgSetIds.length > 0 ? selectedAlgSetIds : null,
       countries: selectedCountryIds.length > 0 ? selectedCountryIds : null,
@@ -806,6 +815,7 @@ function SitesPageInner() {
     else next.add(id);
     const ordered = countryOptions.map((option) => option.id).filter((optionId) => next.has(optionId));
     void setQuery({
+      page: null,
       countries: ordered.length > 0 ? ordered : null,
       sets: selectedAlgSetIds.length > 0 ? selectedAlgSetIds : null,
       methods: selectedMethodIds.length > 0 ? selectedMethodIds : null,
@@ -818,7 +828,7 @@ function SitesPageInner() {
     const next = new Set(selectedEvents);
     if (next.has(eventId)) next.delete(eventId);
     else next.add(eventId);
-    void setQuery({ events: SITE_PROJECT_IDS.filter((id) => next.has(id)) });
+    void setQuery({ events: SITE_PROJECT_IDS.filter((id) => next.has(id)), page: null });
   }, [selectedEvents, setQuery]);
 
   const fuse = useMemo(
@@ -900,6 +910,42 @@ function SitesPageInner() {
     selectedEventIds, lang, fuse,
   ]);
 
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const page = Math.min(totalPages, Math.max(1, params.page));
+  const pageStart = (page - 1) * pageSize;
+
+  useLayoutEffect(() => {
+    const results = resultsRef.current;
+    if (!results) return;
+
+    const pageCapacity = (view: ViewMode) => {
+      const { gap, columns, style } = siteViewMetrics(results, view);
+      const rowHeight = Number.parseFloat(style.getPropertyValue(
+        view === 'grid' ? '--site-grid-page-row' : '--site-list-page-row',
+      ));
+      const headingHeight = view === 'list'
+        ? Number.parseFloat(style.getPropertyValue('--site-list-heading-space'))
+        : 0;
+      const rows = Math.max(1, Math.floor((results.clientHeight - headingHeight) / (rowHeight + gap)));
+      return rows * columns;
+    };
+    const measure = () => {
+      const list = pageCapacity('list');
+      const grid = pageCapacity('grid');
+      if (!Number.isFinite(list) || !Number.isFinite(grid)) return;
+      setPageSizes((current) => current.list === list && current.grid === grid ? current : { list, grid });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(results);
+    return () => observer.disconnect();
+  }, []);
+
+  useLayoutEffect(() => {
+    const results = resultsRef.current;
+    if (results?.scrollTop) results.scrollTop = 0;
+  }, [page, pageSize, filtered, viewMode]);
+
   useLayoutEffect(() => {
     preparedView.current = null;
     const invalidate = () => { preparedView.current = null; };
@@ -920,7 +966,7 @@ function SitesPageInner() {
       list?.removeEventListener('load', invalidate, true);
       document.fonts.removeEventListener('loadingdone', invalidate);
     };
-  }, [viewMode, filtered, admin, lang]);
+  }, [viewMode, filtered, admin, lang, page]);
 
   useLayoutEffect(() => {
     const state = flipState.current;
@@ -930,9 +976,9 @@ function SitesPageInner() {
 
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     if (reducedMotion.matches) return;
-    // The directory has hundreds of entries. Only tween rows that intersect the
-    // viewport in either layout, including all of their shared child elements.
-    const inViewport = (bounds: DOMRect) => bounds.bottom > 0 && bounds.top < window.innerHeight;
+    // Only tween rows intersecting the result area in either layout.
+    const area = resultsRef.current?.getBoundingClientRect();
+    const inViewport = (bounds: DOMRect) => bounds.bottom > (area?.top ?? 0) && bounds.top < (area?.bottom ?? window.innerHeight);
     const visibleBefore = new Set<Element | null>([...state].filter(([, bounds]) => inViewport(bounds)).map(([element]) => element.closest('article')));
     const visibleAfter = new Set(visibleSiteElements(list));
     const roots = Array.from(list.children).filter(element => visibleAfter.has(element) || visibleBefore.has(element));
@@ -985,7 +1031,7 @@ function SitesPageInner() {
       window.removeEventListener('resize', finish);
       reducedMotion.removeEventListener('change', finish);
     };
-  }, [viewMode, filtered, admin]);
+  }, [viewMode, filtered, admin, page]);
 
 
   function applySaved(saved: Site) {
@@ -1078,7 +1124,7 @@ function SitesPageInner() {
                 <ClearButton
                   onClick={() => {
                     setInputValue('');
-                    void setQuery({ q: null });
+                    void setQuery({ q: null, page: null });
                   }}
                   preserveFocus
                 />
@@ -1100,7 +1146,7 @@ function SitesPageInner() {
                 <ClearButton
                   variant="standalone"
                   ariaLabel={TEXTS.clearProjects[lang]}
-                  onClick={() => void setQuery({ events: [] })}
+                  onClick={() => void setQuery({ events: [], page: null })}
                 />
               )}
             </div>
@@ -1120,6 +1166,7 @@ function SitesPageInner() {
                     variant="standalone"
                     ariaLabel={TEXTS.clearAlgSets[lang]}
                     onClick={() => void setQuery({
+                      page: null,
                       sets: null,
                       methods: selectedMethodIds.length > 0 ? selectedMethodIds : null,
                       countries: selectedCountryIds.length > 0 ? selectedCountryIds : null,
@@ -1145,6 +1192,7 @@ function SitesPageInner() {
                     variant="standalone"
                     ariaLabel={TEXTS.clearMethods[lang]}
                     onClick={() => void setQuery({
+                      page: null,
                       methods: null,
                       sets: selectedAlgSetIds.length > 0 ? selectedAlgSetIds : null,
                       countries: selectedCountryIds.length > 0 ? selectedCountryIds : null,
@@ -1171,6 +1219,7 @@ function SitesPageInner() {
                     variant="standalone"
                     ariaLabel={TEXTS.clearCountries[lang]}
                     onClick={() => void setQuery({
+                      page: null,
                       countries: null,
                       sets: selectedAlgSetIds.length > 0 ? selectedAlgSetIds : null,
                       methods: selectedMethodIds.length > 0 ? selectedMethodIds : null,
@@ -1259,34 +1308,49 @@ function SitesPageInner() {
         )}
 
 
-        {loadErr ? (
-          <div className="sites-empty">{TEXTS.err[lang]}: {loadErr}</div>
-        ) : !sites ? (
-          <div className="sites-empty"><LoadingIndicator>{TEXTS.loading[lang]}</LoadingIndicator></div>
-        ) : filtered.length === 0 ? (
-          <div className="sites-empty">{TEXTS.noResults[lang]}</div>
-        ) : (
-          <div ref={listRef} className={`sites-list${viewMode === 'grid' ? ' is-grid' : ''}`}>
-            <div className="sites-list-head" aria-hidden>
-              <span />
-              <span>{TEXTS.colName[lang]}</span>
-              <span>{TEXTS.colAuthor[lang]}</span>
-              <span>{TEXTS.colDesc[lang]}</span>
+        <div className="sites-results" ref={resultsRef}>
+          {loadErr ? (
+            <div className="sites-empty">{TEXTS.err[lang]}: {loadErr}</div>
+          ) : !sites ? (
+            <div className="sites-empty"><LoadingIndicator>{TEXTS.loading[lang]}</LoadingIndicator></div>
+          ) : filtered.length === 0 ? (
+            <div className="sites-empty">{TEXTS.noResults[lang]}</div>
+          ) : (
+            <div ref={listRef} className={`sites-list${viewMode === 'grid' ? ' is-grid' : ''}`}>
+              <div className="sites-list-head" aria-hidden>
+                <span />
+                <span>{TEXTS.colName[lang]}</span>
+                <span>{TEXTS.colAuthor[lang]}</span>
+                <span>{TEXTS.colDesc[lang]}</span>
+              </div>
+              {filtered.slice(pageStart, pageStart + pageSize).map((s, index) => {
+                const i = pageStart + index;
+                const rowProps = {
+                  site: s,
+                  lang,
+                  admin,
+                  reorderable: !query.trim() && selectedTopics.length === 0 && selectedEventIds.length === 0 && selectedAlgSetIds.length === 0 && selectedMethodIds.length === 0 && selectedCountryIds.length === 0,
+                  canMoveUp: i > 0 && filtered[i - 1].group === s.group,
+                  canMoveDown: i < filtered.length - 1 && filtered[i + 1].group === s.group,
+                  onEdit: setEditing,
+                  onDelete: handleDelete,
+                  onMove: handleMove,
+                } satisfies RowProps;
+                return <SiteEntry key={s.id} {...rowProps} />;
+              })}
             </div>
-            {filtered.map((s, i) => {
-              const rowProps = {
-                site: s,
-                lang,
-                admin,
-                reorderable: !query.trim() && selectedTopics.length === 0 && selectedEventIds.length === 0 && selectedAlgSetIds.length === 0 && selectedMethodIds.length === 0 && selectedCountryIds.length === 0,
-                canMoveUp: i > 0 && filtered[i - 1].group === s.group,
-                canMoveDown: i < filtered.length - 1 && filtered[i + 1].group === s.group,
-                onEdit: setEditing,
-                onDelete: handleDelete,
-                onMove: handleMove,
-              } satisfies RowProps;
-              return <SiteEntry key={s.id} {...rowProps} />;
-            })}
+          )}
+        </div>
+        {filtered.length > 0 && (
+          <div className="sites-pagination-slot">
+            {totalPages > 1 && (
+              <Paginator
+                page={page}
+                totalPages={totalPages}
+                className="sites-pagination"
+                onPageChange={(next) => void setQuery({ page: next })}
+              />
+            )}
           </div>
         )}
       </main>

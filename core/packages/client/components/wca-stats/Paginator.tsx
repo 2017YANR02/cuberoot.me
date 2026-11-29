@@ -5,16 +5,16 @@ import { useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight } from '@app-foundation/icons/lucide';
 import { tr } from '@/i18n/tr';
 
-interface Props {
+type Props = {
   page: number;
   totalPages: number;
-  size: number;
-  pageSizeOptions: number[];
-  isZh: boolean;
+  isZh?: boolean;
   className?: string;
   onPageChange: (p: number) => void;
-  onSizeChange: (s: number) => void;
-}
+} & (
+  | { size: number; pageSizeOptions: number[]; onSizeChange: (s: number) => void }
+  | { size?: never; pageSizeOptions?: never; onSizeChange?: never }
+);
 
 export default function Paginator({
   page, totalPages, size, pageSizeOptions,
@@ -32,8 +32,8 @@ export default function Paginator({
   };
 
   return (
-    <div className={className}>
-      <button className="wse-page-btn" aria-label={tr({ zh: '上一页', en: 'Previous page' })} disabled={page <= 1} onClick={() => onPageChange(page - 1)}>
+    <nav className={className} aria-label={tr({ zh: '分页', en: 'Pagination' })}>
+      <button type="button" className="wse-page-btn" aria-label={tr({ zh: '上一页', en: 'Previous page' })} disabled={page <= 1} onClick={() => onPageChange(page - 1)}>
         <ChevronLeft size={14} />
       </button>
       <span className="paginator-text">
@@ -52,13 +52,13 @@ export default function Paginator({
         />
         {' / ' + totalPages}
       </span>
-      <button className="wse-page-btn" aria-label={tr({ zh: '下一页', en: 'Next page' })} disabled={page >= totalPages} onClick={() => onPageChange(page + 1)}>
+      <button type="button" className="wse-page-btn" aria-label={tr({ zh: '下一页', en: 'Next page' })} disabled={page >= totalPages} onClick={() => onPageChange(page + 1)}>
         <ChevronRight size={14} />
       </button>
-      <select aria-label={tr({ zh: '每页条数', en: 'Entries per page' })} className="wse-page-select" value={size} onChange={e => onSizeChange(parseInt(e.target.value, 10))}>
+      {pageSizeOptions && <select aria-label={tr({ zh: '每页条数', en: 'Entries per page' })} className="wse-page-select" value={size} onChange={e => onSizeChange(parseInt(e.target.value, 10))}>
         {pageSizeOptions.map(s => <option key={s} value={s}>{s}/{tr({ zh: '页', en: 'pg'
         })}</option>)}
-      </select>
-    </div>
+      </select>}
+    </nav>
   );
 }

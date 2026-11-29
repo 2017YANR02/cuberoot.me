@@ -13,7 +13,7 @@
 }
 
 .sites-page {
-  min-height: 100vh;
+  height: calc(100dvh - var(--page-notice-h, 0px));
   background: var(--sites-bg);
   color: var(--sites-text);
   font-family: var(--font-sans);
@@ -549,11 +549,6 @@
     align-items: start;
     padding: 10px 28px 10px 4px;
   }
-  .site-row:where(.sites-list:not(.is-grid) *).has-external-links .site-row-main:where(.sites-list:not(.is-grid) *) { padding-right: 62px; }
-  .site-row:where(.sites-list:not(.is-grid) *).has-multiple-external-links .site-row-main:where(.sites-list:not(.is-grid) *) { padding-right: 88px; }
-  .site-row:where(.sites-list:not(.is-grid) *).is-admin .site-row-main:where(.sites-list:not(.is-grid) *) { padding-right: 130px; }
-  .site-row:where(.sites-list:not(.is-grid) *).is-admin.has-external-links .site-row-main:where(.sites-list:not(.is-grid) *) { padding-right: 166px; }
-  .site-row:where(.sites-list:not(.is-grid) *).is-admin.has-multiple-external-links .site-row-main:where(.sites-list:not(.is-grid) *) { padding-right: 192px; }
   .site-row-icon:where(.sites-list:not(.is-grid) *) { grid-area: icon; align-items: flex-start; padding-top: 2px; }
   .site-row-title:where(.sites-list:not(.is-grid) *) { grid-area: title; }
   .site-row-author:where(.sites-list:not(.is-grid) *) { grid-area: author; }
@@ -583,7 +578,77 @@
 
 .sites-main {
   max-width: 1400px;
-  padding: 20px 16px 48px;
+  height: 100%;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  padding: 20px 16px max(10px, env(safe-area-inset-bottom));
+}
+
+.sites-main > :not(.sites-results) {
+  flex: none;
+}
+
+.sites-results {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-gutter: stable;
+}
+
+.sites-pagination-slot {
+  min-height: 44px;
+  display: grid;
+  align-items: end;
+}
+
+.sites-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
+
+.sites-pagination .wse-page-btn,
+.sites-pagination .paginator-input {
+  appearance: none;
+  box-sizing: border-box;
+  height: 36px;
+  border: 1px solid var(--border-default);
+  border-radius: 6px;
+  background: var(--card);
+  color: var(--foreground);
+  font: inherit;
+}
+
+.sites-pagination .wse-page-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  padding: 0;
+  cursor: pointer;
+}
+
+.sites-pagination .wse-page-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.sites-pagination .paginator-input {
+  width: 3.5em;
+  text-align: center;
+  appearance: textfield;
+  font-variant-numeric: tabular-nums;
+}
+
+.sites-pagination .paginator-input::-webkit-inner-spin-button,
+.sites-pagination .paginator-input::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
 }
 
 .sites-page-header {
@@ -730,6 +795,14 @@
   margin-bottom: 14px;
 }
 
+.sites-topics > .sites-topic-list,
+.sites-topic-manager {
+  max-height: clamp(50px, 12dvh, 124px);
+  overflow: auto;
+  padding: 3px;
+  margin-inline: -3px;
+}
+
 .sites-topics-heading {
   margin-bottom: 8px;
 }
@@ -740,7 +813,7 @@
 
 
 
-.sites-list {
+.sites-results {
   --sites-list-columns: 40px minmax(0, 1.3fr) minmax(0, 0.8fr) minmax(0, 2.1fr);
   --sites-list-column-gap: 14px;
   --site-list-gap: 6px;
@@ -749,6 +822,12 @@
   --site-grid-min-width: 250px;
   --site-grid-min-height: 190px;
   --site-grid-column-count: 0;
+  --site-list-heading-space: 36px;
+  --site-list-page-row: 90px;
+  --site-grid-page-row: 270px;
+}
+
+.sites-list {
   gap: var(--site-list-gap);
 }
 .site-row:where(.sites-list:not(.is-grid) *) { min-height: var(--site-list-min-height); }
@@ -1082,13 +1161,20 @@ body[data-site-scenery] .site-card:where(.sites-list.is-grid *) {
 }
 
 @media (max-width: 720px) {
-  .sites-main { padding: 14px 12px 40px; }
+  .sites-main { padding: 14px 12px max(8px, env(safe-area-inset-bottom)); min-height: 0; }
   .sites-page-header { flex-direction: column; align-items: stretch; }
   .sites-page-actions { width: 100%; justify-content: stretch; }
   .sites-search { flex: 1 1 auto; min-width: 0; width: auto; }
   .sites-view-toggle { flex: 0 0 auto; }
   .sites-filter-row { padding: 8px; }
+  .sites-topics > .sites-topic-list { flex-wrap: nowrap; }
+  .sites-topics > .sites-topic-list > .sites-topic { flex: none; }
+  .site-row:where(.sites-list:not(.is-grid) *) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
   .site-row-main:where(.sites-list:not(.is-grid) *) {
+    grid-column: 1 / -1;
     grid-template-columns: 36px minmax(0, 1fr);
     grid-template-areas:
       'icon title'
@@ -1102,13 +1188,35 @@ body[data-site-scenery] .site-card:where(.sites-list.is-grid *) {
   .site-row-title:where(.sites-list:not(.is-grid) *) { grid-area: title; }
   .site-row-author:where(.sites-list:not(.is-grid) *) { grid-area: author; }
   .site-row-desc:where(.sites-list:not(.is-grid) *) { grid-area: desc; }
-  .site-row-alts:where(.sites-list:not(.is-grid) *) { padding: 0 14px 10px 61px; }
-  .sites-list { --site-grid-min-width: 210px; --site-grid-gap: 10px; }
+  .site-row-alts:where(.sites-list:not(.is-grid) *) { grid-column: 1 / -1; padding: 0 14px 10px 61px; }
+  .site-row-external-links:where(.sites-list:not(.is-grid) *),
+  .site-row-admin:where(.sites-list:not(.is-grid) *) {
+    position: static;
+    inset: auto;
+    transform: none;
+    align-self: center;
+    margin: 0 8px 8px 0;
+  }
+  .site-row-external-links:where(.sites-list:not(.is-grid) *) { grid-column: 2; }
+  .site-row-admin:where(.sites-list:not(.is-grid) *) { grid-column: 3; opacity: 1; pointer-events: auto; }
+  .sites-results {
+    --site-grid-min-width: 210px;
+    --site-grid-gap: 10px;
+    --site-list-heading-space: 0px;
+    --site-list-page-row: 170px;
+  }
 }
 
 @media (max-width: 480px) {
-  .sites-list { --site-grid-column-count: 1; }
+  .sites-results { --site-grid-column-count: 1; }
   .sites-list.is-grid { grid-template-columns: 1fr; }
   .sites-page-actions { align-items: stretch; }
   .sites-view-toggle { margin-left: auto; }
+}
+
+@media (max-height: 400px) {
+  .sites-main { padding-top: 6px; }
+  .sites-page-header, .sites-filter-row, .sites-topics { margin-bottom: 6px; }
+  .sites-topics-heading { margin-bottom: 2px; }
+  .sites-topics > .sites-topic-list { max-height: 32px; }
 }
