@@ -14,7 +14,40 @@
   grid-column: 3;
 }
 .shell-topbar.timer-solo-topbar--fullscreen { display: none; }
-.solver-trigger-slot { display: inline-flex; align-items: center; }
+.solver-trigger-slot {
+  display: inline-flex;
+  flex: 0 0 var(--timer-topbar-control-size, 32px);
+  align-items: center;
+  justify-content: center;
+}
+
+/* Practice adds or removes text controls inside this track. Keep the
+   neighboring icon slots independent of those labels and control counts. */
+.timer-solo-practice-selectors { display: contents; }
+.timer-solo-topbar .timer-solo-practice-selectors {
+  display: flex;
+  flex: 0 1 240px;
+  width: 240px;
+  min-width: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.timer-solo-topbar .timer-solo-practice-selectors :is(.timer-practice-control, .pp, .compact-select, .timer-scramble-source-select) {
+  min-width: 0;
+  max-width: 100%;
+}
+.timer-solo-topbar .timer-solo-practice-selectors :is(.pp-trigger, .compact-select-trigger, .timer-scramble-source-trigger) {
+  min-width: 0;
+  max-width: 100%;
+  justify-content: center;
+}
+.timer-solo-topbar .timer-solo-practice-selectors .pp-trigger-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .shell-topbar.timer-solo-topbar .shell-topbar-left :is(
   .tb-btn, .shell-players-select, .pp-trigger, .compact-select-trigger,
   .timer-scramble-source-trigger, .timer-difficulty-trigger, .timer-solo-control, .solver-light-trigger
@@ -104,17 +137,23 @@
     height: 44px;
   }
   .shell-topbar.timer-solo-topbar .shell-topbar-left {
-    --timer-topbar-control-size: 44px;
-    gap: 0;
+    --timer-topbar-control-size: clamp(32px, 9.45vw, 44px);
+    gap: 2px;
   }
-  .shell-topbar.timer-solo-topbar .shell-topbar-left > :not(.shell-topbar-diff) {
-    flex: 1 1 0;
-    min-width: 0;
+  .shell-topbar.timer-solo-topbar .shell-topbar-left > :is(
+    .timer-solo-control, .timer-camera-toggle, .shell-device-center, .solver-trigger-slot, .pp, .timer-practice-control
+  ) {
+    flex: 0 0 var(--timer-topbar-control-size);
+    width: var(--timer-topbar-control-size);
     margin-inline: 0;
+    justify-content: center;
   }
-  .shell-topbar.timer-solo-topbar .timer-practice-control :is(.timer-practice-control, .pp, .timer-scramble-source-select) {
+  .shell-topbar.timer-solo-topbar .timer-solo-practice-selectors {
+    flex: 1 1 0;
+    gap: 4px;
+  }
+  .shell-topbar.timer-solo-topbar .shell-topbar-left > .timer-practice-control > .pp {
     width: 100%;
-    min-width: 0;
   }
   .shell-topbar.timer-solo-topbar .shell-topbar-left :is(.shell-device-center-trigger, .pp-trigger, .timer-scramble-source-trigger, .solver-panel-head, .solo-layout-toggle, .settings-popover-trigger) {
     width: 100%;
@@ -122,6 +161,18 @@
     min-height: 44px;
     padding-inline: 2px;
     justify-content: center;
+  }
+  .shell-topbar.timer-solo-topbar .timer-solo-practice-selectors .compact-select-trigger {
+    height: 44px;
+    padding-inline: 2px;
+  }
+}
+
+@media (max-width: 360px) {
+  .shell-topbar.timer-solo-topbar .shell-topbar-left { flex-wrap: wrap; }
+  .shell-topbar.timer-solo-topbar .timer-solo-practice-selectors {
+    flex: 0 0 100%;
+    order: 1;
   }
 }
 
