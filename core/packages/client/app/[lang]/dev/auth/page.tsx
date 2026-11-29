@@ -1,6 +1,7 @@
 'use client';
 
 import { useRef, type ReactNode } from 'react';
+import { AppWindow, Blocks, CircleUserRound, Smartphone } from 'lucide-react';
 import AppLink from '@/components/AppLink';
 import MoreToggle from '@/components/MoreToggle';
 import { useHashHighlight } from '@/hooks/useHashHighlight';
@@ -51,9 +52,21 @@ export default function AuthFlowPage() {
       if (href?.startsWith('#')) revealSection(href.slice(1));
     }}>
       <DevTopbar />
-      <header className="auth-map-header">
-        <h1 className="dev-page-title">{t('账号全流程', 'Account lifecycle')}</h1>
-        <p>{t('网站、App 和小程序共用同一个 CubeRoot 账号。你可以用不同的方式登录，再到「账号与安全」管理登录方式和账号。', 'The website, apps, and Mini Programs share one CubeRoot account. You can sign in with different methods and manage them in Account & security.')}</p>
+      <header className="auth-map-header dev-illustrated-heading">
+        <div>
+          <h1 className="dev-page-title">{t('账号全流程', 'Account lifecycle')}</h1>
+          <p>{t('网站、App 和小程序共用同一个 CubeRoot 账号。你可以用不同的方式登录，再到「账号与安全」管理登录方式和账号。', 'The website, apps, and Mini Programs share one CubeRoot account. You can sign in with different methods and manage them in Account & security.')}</p>
+        </div>
+        <svg className="auth-account-mark" viewBox="0 0 202 90" aria-hidden="true" focusable="false">
+          <AppWindow x={5} y={3} size={24} />
+          <Smartphone x={5} y={33} size={24} />
+          <Blocks x={5} y={63} size={24} />
+          <g className="auth-account-paths">
+            <path d="M39 15h22c29 0 23 30 53 30M39 75h22c29 0 23-30 53-30M39 45h110" />
+          </g>
+          <path className="auth-account-signal" pathLength="1" d="M39 15h22c29 0 23 30 53 30h35" />
+          <CircleUserRound className="auth-account-avatar" x={153} y={25} size={40} strokeWidth={1.5} />
+        </svg>
       </header>
       <AccountWorkflow />
 

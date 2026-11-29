@@ -66,9 +66,23 @@ export default function ExpensesPage() {
   return (
     <main className="expenses-page dev-width">
       <DevTopbar />
-      <header className="expenses-hero">
-        <h1 className="dev-page-title">{t('支出与设备', 'Expenses & Equipment')}</h1>
-        <AppLink href="/dev/infrastructure" prefetch={false}>{t('基础设施与运维', 'Infrastructure & operations')}</AppLink>
+      <header className="expenses-hero dev-illustrated-heading">
+        <div>
+          <h1 className="dev-page-title">{t('支出与设备', 'Expenses & Equipment')}</h1>
+          <AppLink href="/dev/infrastructure" prefetch={false}>{t('基础设施与运维', 'Infrastructure & operations')}</AppLink>
+        </div>
+        <svg className="expenses-desk" viewBox="0 0 216 82" aria-hidden="true" focusable="false">
+          <path className="expenses-desk-line" d="M6 72h204" />
+          <rect x="17" y="9" width="96" height="51" rx="4" />
+          <path d="M17 53h96M60 60l-2 9m13-9 2 9m-22 1h29" />
+          <rect x="93" y="62" width="37" height="9" rx="3" />
+          <path d="M99 66.5h4m3 0h4" />
+          <g className="expenses-receipt">
+            <path d="M147 10h41v54l-4-3-4 3-4-3-4 3-4-3-4 3-4-3-4 3-5-3-4 3Z" />
+            <path d="M155 19h14m-14 8h18m5 0h3m-26 7h13m10 0h3m-26 9h26" />
+            <path className="expenses-receipt-check" pathLength="1" d="m169 52 4 4 8-9" />
+          </g>
+        </svg>
       </header>
 
       <dl className="expenses-summary">

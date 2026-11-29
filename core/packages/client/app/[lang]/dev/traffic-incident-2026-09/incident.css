@@ -1,5 +1,8 @@
 .incident-page {
-  padding-block: var(--dev-top-space) 44px;
+  --incident-body: clamp(1rem, 0.9rem + 0.25vw, 1.125rem);
+  --incident-label: clamp(.875rem, .8rem + .2vw, 1rem);
+  --incident-caption: clamp(.8125rem, .75rem + .17vw, .9375rem);
+  padding-block: var(--dev-top-space) 64px;
   color: var(--foreground);
 }
 
@@ -8,12 +11,32 @@
 .incident-disclosure p {
   max-width: 72ch;
   color: var(--muted-foreground);
-  font-size: 14px;
+  font-size: var(--incident-body);
   line-height: 1.65;
 }
 .incident-hero p { margin: 10px 0 0; }
 
-.incident-section { margin-top: 32px; scroll-margin-top: 20px; }
+.incident-log-lens {
+  width: clamp(88px, 18vw, 212px);
+  fill: none;
+  stroke-linecap: round;
+  stroke-width: 2;
+}
+.incident-log-rows { stroke: var(--border-strong); }
+.incident-lens { stroke: var(--accent); }
+.incident-lens circle { fill: var(--background); }
+@media (prefers-reduced-motion: no-preference) {
+  .incident-lens { animation: incident-inspect 6s ease-in-out infinite alternate; }
+}
+@keyframes incident-inspect {
+  0%, 18% { transform: translate(-22px, 6px); }
+  82%, 100% { transform: translate(4px, -4px); }
+}
+@media (max-width: 720px) {
+  .incident-hero.dev-illustrated-heading { grid-template-columns: minmax(0, 1fr) auto; gap: 12px; }
+}
+
+.incident-section { margin-top: clamp(32px, 3vw, 52px); scroll-margin-top: 20px; }
 .incident-heading { display: flex; align-items: center; gap: 6px; }
 .incident-heading > svg { flex: none; color: var(--accent); }
 .incident-section > .incident-heading { position: relative; }
@@ -23,14 +46,14 @@
 }
 .incident-section h2 {
   margin: 0;
-  font-size: clamp(19px, 2.3vw, 25px);
+  font-size: clamp(22px, 2vw, 32px);
   font-weight: 650;
 }
 
 .incident-overview {
   display: grid;
   gap: 14px;
-  width: min(100%, 121svh);
+  min-width: 0;
   margin: 14px 0 10px;
 }
 .incident-metrics {
@@ -39,10 +62,10 @@
   gap: 14px;
   margin: 0;
 }
-.incident-metrics dt { color: var(--muted-foreground); font-size: 13px; }
+.incident-metrics dt { color: var(--muted-foreground); font-size: var(--incident-label); }
 .incident-metrics dd {
   margin: 3px 0 0;
-  font-size: clamp(24px, 3vw, 34px);
+  font-size: clamp(26px, 3vw, 46px);
   font-weight: 650;
   font-variant-numeric: tabular-nums;
   line-height: 1.2;
@@ -51,7 +74,7 @@
 .incident-disclosure {
   scroll-margin-top: 20px;
 }
-.incident-disclosure summary { min-height: 36px; font-size: 14px; font-weight: 550; }
+.incident-disclosure summary { min-height: 44px; font-size: var(--incident-body); font-weight: 550; }
 .incident-disclosure summary:hover { color: var(--accent); }
 .incident-disclosure > div { padding-block: 0 12px; }
 .incident-disclosure p { margin: 0 0 8px; }
@@ -72,7 +95,7 @@
   gap: 5px;
   margin-top: 4px;
   color: var(--muted-foreground);
-  font-size: 12px;
+  font-size: var(--incident-caption);
 }
 
 .incident-request-layout { display: grid; gap: 18px; }
@@ -86,7 +109,7 @@
 .incident-request-share h3,
 .incident-firewall h3 {
   margin: 0;
-  font-size: 15px;
+  font-size: clamp(17px, 1.4vw, 21px);
   font-weight: 650;
   line-height: 1.5;
 }
@@ -105,13 +128,13 @@
   mask-image: radial-gradient(farthest-side, transparent calc(100% - 12px), black calc(100% - 11px));
 }
 .incident-donut strong { font-size: 31px; line-height: 1.15; font-variant-numeric: tabular-nums; }
-.incident-donut small { color: var(--muted-foreground); font-size: 11px; }
+.incident-donut small { color: var(--muted-foreground); font-size: var(--incident-caption); }
 .incident-chart-time {
   color: var(--muted-foreground);
-  font: 12px/1.4 var(--font-mono);
+  font: var(--incident-caption)/1.5 var(--font-mono);
 }
 .incident-request-share h3 { margin-top: 4px; }
-.incident-request-share p { margin: 5px 0 0; font-size: 13px; }
+.incident-request-share p { margin: 5px 0 0; font-size: var(--incident-label); }
 .incident-firewall-charts {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -133,7 +156,7 @@
   justify-content: space-between;
   gap: 5px;
   padding-bottom: 9px;
-  font-size: 13px;
+  font-size: var(--incident-label);
 }
 .incident-bar dd {
   margin: 0;
@@ -153,19 +176,19 @@
 .incident-bar[data-action="allowed"] { --bar-color: var(--signal-info); }
 .incident-bar[data-action="denied"] { --bar-color: var(--destructive); }
 .incident-bar[data-action="challenged"] { --bar-color: var(--signal-warning); }
-.incident-firewall .incident-chart-scale { margin: 6px 0 0; font-size: 12px; }
+.incident-firewall .incident-chart-scale { margin: 6px 0 0; font-size: var(--incident-caption); }
 
 .incident-timeline { list-style: none; padding: 0; margin: 6px 0 0; }
 .incident-milestones { margin-top: 14px; }
 .incident-milestones li {
   display: grid;
-  grid-template-columns: 108px minmax(0, 1fr);
+  grid-template-columns: 8.5em minmax(0, 1fr);
   align-items: baseline;
 }
-.incident-milestone-date { color: var(--accent); font: 600 13px/1.7 var(--font-mono); }
+.incident-milestone-date { color: var(--accent); font: 600 var(--incident-label)/1.7 var(--font-mono); }
 .incident-milestone-copy {
   position: relative;
-  padding: 0 0 19px 18px;
+  padding: 0 0 26px 22px;
 }
 .incident-milestones li:not(:last-child) .incident-milestone-copy::after {
   content: '';
@@ -188,14 +211,14 @@
 .incident-milestones li:first-child .incident-milestone-copy::before,
 .incident-milestones li:last-child .incident-milestone-copy::before { background: var(--accent); }
 .incident-milestones li:last-child .incident-milestone-copy { padding-bottom: 8px; }
-.incident-milestone-copy h3 { font-size: 16px; line-height: 1.45; font-weight: 650; }
-.incident-milestone-copy p { margin: 4px 0 0; color: var(--muted-foreground); font-size: 14px; line-height: 1.55; }
+.incident-milestone-copy h3 { font-size: clamp(17px, 1.4vw, 21px); line-height: 1.45; font-weight: 650; }
+.incident-milestone-copy p { margin: 4px 0 0; color: var(--muted-foreground); font-size: var(--incident-body); line-height: 1.55; }
 .incident-timeline-full li {
   display: grid;
-  grid-template-columns: 150px minmax(0, 1fr);
+  grid-template-columns: 13em minmax(0, 1fr);
   gap: 4px 12px;
   padding-block: 5px;
-  font-size: 14px;
+  font-size: var(--incident-body);
   line-height: 1.5;
 }
 .incident-timeline-full li > span { color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
@@ -203,12 +226,12 @@
 .incident-findings {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 18px 26px;
-  margin: 16px 0 10px;
+  gap: 24px clamp(24px, 3vw, 48px);
+  margin: 22px 0 24px;
 }
 .incident-findings svg { color: var(--accent); }
-.incident-findings h3 { margin: 6px 0 4px; font-size: 16px; font-weight: 650; }
-.incident-findings p { margin: 0; color: var(--muted-foreground); font-size: 14px; line-height: 1.65; }
+.incident-findings h3 { margin: 6px 0 4px; font-size: clamp(17px, 1.4vw, 21px); font-weight: 650; }
+.incident-findings p { margin: 0; color: var(--muted-foreground); font-size: var(--incident-body); line-height: 1.65; }
 .incident-links { padding: 0; margin: 0; list-style: none; }
 .incident-sources { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-top: 14px; }
 .incident-links a, .incident-sources a {
@@ -216,16 +239,30 @@
   align-items: center;
   gap: 5px;
   color: var(--accent);
-  font-size: 13px;
+  font-size: var(--incident-label);
   line-height: 1.7;
 }
 
-@media (min-width: 641px) and (max-height: 760px) {
-  .incident-page { padding-bottom: 28px; }
-  .incident-hero { margin-block-start: 20px; }
-  .incident-section { margin-top: 24px; }
-  .incident-overview { width: min(100%, 108svh); }
-  .incident-milestone-copy { padding-bottom: 15px; }
+@media (min-width: 1100px) {
+  .incident-page { --dev-content-max: 1360px; }
+  .incident-hero { margin-block: 36px 32px; }
+  .incident-overview {
+    grid-template-columns: minmax(190px, 1fr) minmax(0, 4fr);
+    align-items: start;
+    gap: clamp(32px, 4vw, 72px);
+    margin-block: 24px;
+  }
+  .incident-metrics { grid-template-columns: 1fr; gap: 28px; }
+  .incident-request-layout {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    align-items: center;
+    gap: clamp(32px, 4vw, 64px);
+    padding-block: 12px 20px;
+  }
+  .incident-firewall-chart { padding: 18px; }
+  .incident-timeline-full li { padding-block: 8px; }
+  .incident-milestones { margin-top: 22px; }
+  .incident-milestone-copy p { max-width: 70ch; }
 }
 
 @media (max-width: 640px) {

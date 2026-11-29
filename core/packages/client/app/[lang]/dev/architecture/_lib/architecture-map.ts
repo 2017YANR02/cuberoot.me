@@ -38,7 +38,7 @@ export const ARCHITECTURE_LANES: Array<{ id: ArchitectureLaneId; label: Localize
 
 export const ARCHITECTURE_NODES: ArchitectureNode[] = [
   {
-    id: 'people', lane: 'entry', x: 10, y: 16, eyebrow: 'HTTP', sourcePaths: [],
+    id: 'people', lane: 'entry', x: 12.5, y: 16, eyebrow: 'HTTP', sourcePaths: [],
     label: { zh: '用户与设备', en: 'People & devices' },
     zh: '浏览器、手机、桌面端和小程序从不同入口使用同一套账号与业务能力。',
     en: 'Browsers, phones, desktops, and Mini Programs enter through different surfaces while sharing account and product capabilities.',
@@ -48,7 +48,7 @@ export const ARCHITECTURE_NODES: ArchitectureNode[] = [
     ],
   },
   {
-    id: 'delivery', lane: 'entry', x: 10, y: 48, eyebrow: 'ROUTING',
+    id: 'delivery', lane: 'entry', x: 12.5, y: 48, eyebrow: 'ROUTING',
     sourcePaths: ['ops/nginx', '.github/workflows'],
     label: { zh: '生产交付入口', en: 'Production delivery' },
     zh: '同一份 Web 代码通过两条线路交付；API、静态资源和博客保持独立入口。',
@@ -67,7 +67,7 @@ export const ARCHITECTURE_NODES: ArchitectureNode[] = [
     ],
   },
   {
-    id: 'development', lane: 'entry', x: 10, y: 81, eyebrow: 'DEV',
+    id: 'development', lane: 'entry', x: 12.5, y: 81, eyebrow: 'DEV',
     sourcePaths: ['core/packages/client/next.config.ts', 'ops/nginx/www.cuberoot.me.conf', 'ops/dev-preview/machines.json', 'core/scripts/dev-preview', 'ops/nginx/dev-machines.conf'],
     label: { zh: '本地与外网开发', en: 'Local & remote development' },
     zh: '本机直接连接 Next 开发服务；外网预览经 TLS 反向代理接入，维护者入口沿用 frp，按设备登记的入口使用独立 SSH 反向隧道。',
@@ -85,7 +85,7 @@ export const ARCHITECTURE_NODES: ArchitectureNode[] = [
     ],
   },
   {
-    id: 'web', lane: 'product', x: 35, y: 18, eyebrow: 'WEB', sourcePaths: ['core/packages/client'],
+    id: 'web', lane: 'product', x: 37.5, y: 18, eyebrow: 'WEB', sourcePaths: ['core/packages/client'],
     label: { zh: 'Web 前端', en: 'Web frontend' },
     zh: '唯一网站前端，负责页面、路由、服务端渲染、交互和多语言。',
     en: 'The sole web frontend, responsible for pages, routing, server rendering, interaction, and localization.',
@@ -97,7 +97,7 @@ export const ARCHITECTURE_NODES: ArchitectureNode[] = [
     ],
   },
   {
-    id: 'installed', lane: 'product', x: 35, y: 43, eyebrow: 'APP',
+    id: 'installed', lane: 'product', x: 37.5, y: 43, eyebrow: 'APP',
     sourcePaths: ['core/packages/app-ui', 'core/apps/mobile', 'core/apps/desktop', 'core/apps/harmony'],
     label: { zh: '已安装客户端', en: 'Installed clients' },
     zh: 'Android、iOS、Windows、macOS 和 HarmonyOS 共用 React 产品层，各宿主只接系统能力。',
@@ -109,7 +109,7 @@ export const ARCHITECTURE_NODES: ArchitectureNode[] = [
     ],
   },
   {
-    id: 'miniprogram', lane: 'product', x: 35, y: 68, eyebrow: 'MINI APP', sourcePaths: ['core/apps/miniprogram'],
+    id: 'miniprogram', lane: 'product', x: 37.5, y: 68, eyebrow: 'MINI APP', sourcePaths: ['core/apps/miniprogram'],
     label: { zh: '微信与抖音小程序', en: 'WeChat & Douyin Mini Programs' },
     zh: '独立运行时，共享协议和规则，但不复用 React DOM 界面。',
     en: 'A separate runtime that shares contracts and rules, but not React DOM UI.',
@@ -119,7 +119,7 @@ export const ARCHITECTURE_NODES: ArchitectureNode[] = [
     ],
   },
   {
-    id: 'blog', lane: 'product', x: 35, y: 91, eyebrow: 'BLOG', sourcePaths: ['ops/nginx/www.cuberoot.me.conf', 'core/packages/client/next.config.ts'],
+    id: 'blog', lane: 'product', x: 37.5, y: 91, eyebrow: 'BLOG', sourcePaths: ['ops/nginx/www.cuberoot.me.conf', 'core/packages/client/next.config.ts'],
     label: { zh: '独立博客', en: 'Independent blog' },
     zh: '博客内容在独立仓库维护为静态归档。Next 的 /blog 入口跳转到博客域名，自有 nginx 同时保留 /blog/ 静态目录。',
     en: 'Blog content is maintained as a static archive in a separate repository. Next redirects /blog to the blog domain, while self-hosted nginx also serves the /blog/ static directory.',
@@ -129,7 +129,7 @@ export const ARCHITECTURE_NODES: ArchitectureNode[] = [
     ],
   },
   {
-    id: 'api', lane: 'service', x: 60, y: 21, eyebrow: 'API', sourcePaths: ['core/apps/api'],
+    id: 'api', lane: 'service', x: 62.5, y: 21, eyebrow: 'API', sourcePaths: ['core/apps/api'],
     label: { zh: 'Hono API', en: 'Hono API' },
     zh: '负责登录、权限、业务读写和数据访问的主要业务后端；FMC 求解由独立服务承担。',
     en: 'The main business backend for sign-in, authorization, business reads and writes, and data access; FMC solving runs in a separate service.',
@@ -141,7 +141,7 @@ export const ARCHITECTURE_NODES: ArchitectureNode[] = [
     ],
   },
   {
-    id: 'fmc', lane: 'service', x: 60, y: 50, eyebrow: 'RUST', sourcePaths: ['core/apps/fmc-solver'],
+    id: 'fmc', lane: 'service', x: 62.5, y: 50, eyebrow: 'RUST', sourcePaths: ['core/apps/fmc-solver'],
     label: { zh: 'FMC 求解服务', en: 'FMC solver service' },
     zh: '独立构建和部署的计算服务，通过固定 HTTP 边界提供求解能力。',
     en: 'A separately built and deployed compute service exposed through a stable HTTP boundary.',
@@ -154,7 +154,7 @@ export const ARCHITECTURE_NODES: ArchitectureNode[] = [
     ],
   },
   {
-    id: 'jobs', lane: 'service', x: 60, y: 79, eyebrow: 'JOBS',
+    id: 'jobs', lane: 'service', x: 62.5, y: 79, eyebrow: 'JOBS',
     sourcePaths: ['core/jobs/alg-build', 'core/jobs/scramble-stats-build', 'core/jobs/stats-build', 'core/jobs/wb-build'],
     label: { zh: '离线生成任务', en: 'Offline build jobs' },
     zh: '在请求之外批量计算公式、打乱统计、WCA 统计和非官方纪录。',
@@ -166,7 +166,7 @@ export const ARCHITECTURE_NODES: ArchitectureNode[] = [
     ],
   },
   {
-    id: 'database', lane: 'foundation', x: 86, y: 12, eyebrow: 'DATA', sourcePaths: ['core/apps/api/src/db/schema.pg.sql', 'core/apps/api/migrations'],
+    id: 'database', lane: 'foundation', x: 87.5, y: 12, eyebrow: 'DATA', sourcePaths: ['core/apps/api/src/db/schema.pg.sql', 'core/apps/api/migrations'],
     label: { zh: 'PostgreSQL', en: 'PostgreSQL' },
     zh: '账号、内容、权限和业务数据的关系型事实源。',
     en: 'The relational source of truth for accounts, content, permissions, and product data.',
@@ -177,7 +177,7 @@ export const ARCHITECTURE_NODES: ArchitectureNode[] = [
     ],
   },
   {
-    id: 'static', lane: 'foundation', x: 86, y: 36, eyebrow: 'STATIC', sourcePaths: ['tools', 'stats'],
+    id: 'static', lane: 'foundation', x: 87.5, y: 36, eyebrow: 'STATIC', sourcePaths: ['tools', 'stats'],
     label: { zh: '静态工具与数据', en: 'Static tools & data' },
     zh: '大型工具、统计 JSON 和上游静态资源从独立静态入口分发。',
     en: 'Large tools, statistics JSON, and upstream assets are served from a separate static origin.',
@@ -188,7 +188,7 @@ export const ARCHITECTURE_NODES: ArchitectureNode[] = [
     ],
   },
   {
-    id: 'shared', lane: 'foundation', x: 86, y: 62, eyebrow: 'SHARED',
+    id: 'shared', lane: 'foundation', x: 87.5, y: 62, eyebrow: 'SHARED',
     sourcePaths: [
       'core/packages/cuberoot-js', 'core/packages/event-icon', 'core/packages/puzzle-render-core',
       'core/packages/puzzle-solvers',
@@ -206,7 +206,7 @@ export const ARCHITECTURE_NODES: ArchitectureNode[] = [
     ],
   },
   {
-    id: 'governance', lane: 'foundation', x: 86, y: 89, eyebrow: 'OWNERSHIP', sourcePaths: [],
+    id: 'governance', lane: 'foundation', x: 87.5, y: 89, eyebrow: 'OWNERSHIP', sourcePaths: [],
     label: { zh: '自研、移植与上游代码', en: 'Own, port & upstream code' },
     zh: '自研能力在本站维护；port 把上游能力改写进产品；fork 保留上游实现并只维护固定包装边界。',
     en: 'First-party capabilities are maintained here; ports rewrite upstream work into the product; forks preserve upstream implementations behind fixed wrappers.',

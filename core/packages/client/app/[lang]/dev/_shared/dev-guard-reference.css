@@ -47,3 +47,42 @@
 @media (max-width: 680px) {
   .guard-reference-hero { margin-block: 18px 22px; }
 }
+
+.guard-header-mark {
+  display: block;
+  width: 208px;
+  color: var(--accent);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.guard-mark-guide { stroke: var(--border-strong); }
+.gd-pass, .gd-stop { stroke-width: 3; }
+.dc-modules { fill: var(--background); stroke: var(--muted-foreground); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .gd-pass { animation: gd-pass 5s ease-in-out infinite; }
+  .gd-stop { animation: gd-stop 5s ease-in-out infinite; }
+  .dc-scan-brackets { animation: dc-scan 5s ease-in-out infinite; }
+}
+@keyframes gd-pass {
+  0%, 100% { transform: translateX(-28px); opacity: 0; }
+  14%, 73% { opacity: 1; }
+  87% { transform: translateX(123px); opacity: 0; }
+}
+@keyframes gd-stop {
+  0%, 100% { transform: translateX(-28px); opacity: 0; }
+  14%, 68% { opacity: 1; }
+  50%, 87% { transform: translateX(35px); }
+  87% { opacity: 0; }
+}
+@keyframes dc-scan {
+  0%, 100% { opacity: .32; }
+  45%, 65% { opacity: 1; }
+}
+@media (max-width: 720px) {
+  .guard-reference-hero.dev-illustrated-heading { grid-template-columns: minmax(0, 1fr) auto; gap: 10px; }
+  .guard-header-mark { width: clamp(72px, 19vw, 130px); }
+}

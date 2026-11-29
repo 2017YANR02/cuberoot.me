@@ -1,6 +1,24 @@
 .auth-map-page { padding-block: var(--dev-top-space) 40px; color: var(--foreground); }
 .auth-map-header { padding-block: 36px 32px; }
 .auth-map-header p { max-width: 760px; margin: 12px 0 0; font-size: 17px; line-height: 1.75; color: var(--muted-foreground); }
+.auth-account-mark { width: clamp(100px, 18vw, 210px); color: var(--muted-foreground); }
+.auth-account-paths, .auth-account-signal { fill: none; stroke-width: 1.6; stroke-linecap: round; }
+.auth-account-paths { stroke: var(--border-strong); }
+.auth-account-avatar { color: var(--accent); }
+.auth-account-signal { stroke: var(--accent); stroke-dasharray: .09 1.02; stroke-dashoffset: -.76; }
+@media (prefers-reduced-motion: no-preference) {
+  .auth-account-signal { animation: auth-account-connect 4s ease-in-out infinite; }
+}
+@keyframes auth-account-connect {
+  0%, 12% { stroke-dashoffset: .09; }
+  80%, 100% { stroke-dashoffset: -1; }
+}
+@media (max-width: 720px) {
+  .auth-map-header.dev-illustrated-heading { grid-template-columns: minmax(0, 1fr) auto; gap: 12px; }
+  .auth-map-header > div { display: contents; }
+  .auth-account-mark { grid-area: 1 / 2; }
+  .auth-map-header p { grid-column: 1 / -1; margin: 0; }
+}
 .auth-map-page [id] { scroll-margin-top: 80px; }
 .auth-map-page a { color: var(--accent); text-underline-offset: 4px; }
 .auth-map-page a:hover { text-decoration: underline; }

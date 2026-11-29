@@ -42,9 +42,21 @@ export default function TrafficIncidentPage() {
       <JsonLd data={{ '@context': 'https://schema.org', '@type': 'Article', headline: tr(meta.title), description: tr(meta.description!), inLanguage: lang === 'zh' ? 'zh-Hans' : 'en', author: { '@type': 'Organization', name: 'CubeRoot' }, image: `https://cuberoot.me${analyticsImage}` }} />
       <DevTopbar />
       <article>
-        <header id="story" className="incident-hero">
-          <h1 className="dev-page-title">{t('9 月流量事件', 'September traffic incident')}</h1>
-          <p>{t('2026 年 9 月 22 日，成绩计算器流量突增。站点一度暂停访问，随后分阶段恢复。', 'On September 22, 2026, traffic to the results calculator surged. The site paused access and later reopened in stages.')}</p>
+        <header id="story" className="incident-hero dev-illustrated-heading">
+          <div>
+            <h1 className="dev-page-title">{t('9 月流量事件', 'September traffic incident')}</h1>
+            <p>{t('2026 年 9 月 22 日，成绩计算器流量突增。站点一度暂停访问，随后分阶段恢复。', 'On September 22, 2026, traffic to the results calculator surged. The site paused access and later reopened in stages.')}</p>
+          </div>
+          <svg className="incident-log-lens" viewBox="0 0 212 80" aria-hidden="true" focusable="false">
+            <g className="incident-log-rows">
+              <path d="M12 15h14m8 0h55m8 0h22M12 28h14m8 0h37m8 0h70M12 41h14m8 0h62m8 0h36M12 54h14m8 0h44m8 0h41M12 67h14m8 0h61" />
+            </g>
+            <g className="incident-lens">
+              <path d="m166 53 19 19" strokeWidth="4" />
+              <circle cx="149" cy="36" r="24" />
+              <path d="M134 29h8m6 0h13M132 37h22m5 0h6M137 45h16" />
+            </g>
+          </svg>
         </header>
 
         <section id="evidence" className="incident-section" aria-labelledby="incident-impact">

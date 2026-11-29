@@ -16,7 +16,7 @@ export default function ArchFlowPage() {
 
   return (
     <LangCtx.Provider value={lang}>
-      <div className="arch-page">
+      <div className="arch-page arch-flow-page">
         <ArchNav />
 
         <header className="arch-subhero">

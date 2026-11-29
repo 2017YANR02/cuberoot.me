@@ -80,12 +80,21 @@ export default function GuardsPage() {
   return (
     <main className="guard-reference dev-width">
       <DevTopbar />
-      <header className="guard-reference-hero">
-        <h1 className="dev-page-title">{tr({ zh: '约束守卫', en: 'Code guards' })}</h1>
-        <p>{tr({
-          zh: '有些问题在工具运行前就能拦下，有些要等到 CI 拿到完整源码才能发现。',
-          en: 'Some problems can be stopped before a tool runs. Others need the full source tree in CI.',
-        })}</p>
+      <header className="guard-reference-hero dev-illustrated-heading">
+        <div>
+          <h1 className="dev-page-title">{tr({ zh: '约束守卫', en: 'Code guards' })}</h1>
+          <p>{tr({
+            zh: '有些问题在工具运行前就能拦下，有些要等到 CI 拿到完整源码才能发现。',
+            en: 'Some problems can be stopped before a tool runs. Others need the full source tree in CI.',
+          })}</p>
+        </div>
+        <svg className="guard-header-mark" viewBox="0 0 208 64" aria-hidden="true" focusable="false">
+          <path className="guard-mark-guide" d="M10 20h181M10 45h89" />
+          <path d="M103 6v8m0 12v30m5-50v8m0 12v30" />
+          <path className="gd-pass" d="M42 20h13" />
+          <path className="gd-stop" d="M42 45h13" />
+          <path d="m182 17 4 4 8-9m-100 29 7 7m0-7-7 7" />
+        </svg>
       </header>
 
       <section className="guard-reference-section" aria-labelledby="gd-flow-title">

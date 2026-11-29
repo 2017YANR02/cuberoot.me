@@ -4,6 +4,28 @@
 }
 
 .expenses-hero { margin-block: 24px 20px; }
+.expenses-desk {
+  width: clamp(84px, 18vw, 216px);
+  fill: var(--background);
+  stroke: var(--muted-foreground);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.expenses-desk-line { stroke: var(--border-strong); }
+.expenses-receipt { stroke: var(--accent); }
+.expenses-receipt-check { fill: none; stroke-width: 2; }
+@media (prefers-reduced-motion: no-preference) {
+  .expenses-receipt-check { stroke-dasharray: 1; animation: expenses-tick 5s ease-in-out infinite; }
+}
+@keyframes expenses-tick {
+  0%, 16% { stroke-dashoffset: 1; opacity: 0; }
+  40%, 85% { stroke-dashoffset: 0; opacity: 1; }
+  100% { stroke-dashoffset: 0; opacity: 0; }
+}
+@media (max-width: 720px) {
+  .expenses-hero.dev-illustrated-heading { grid-template-columns: minmax(0, 1fr) auto; gap: 12px; }
+}
 .expenses-hero a {
   display: inline-block;
   margin-top: 8px;

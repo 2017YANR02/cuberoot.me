@@ -31,15 +31,15 @@ interface OpCommand extends Omit<OpsCommandInput, 'id' | 'category'> {
 
 function RunbookIllustration() {
   return (
-    <div className="ops-illustration" aria-hidden="true">
-      <div className="ops-illustration-terminal">
-        <div className="ops-illustration-window"><i /><i /><i /></div>
-        <div className="ops-illustration-screen"><Terminal size={27} /><i /><i /></div>
-      </div>
-      <div className="ops-illustration-ports">
-        {CATEGORIES.map(({ id, Icon }) => <span key={id}><Icon size={15} /></span>)}
-      </div>
-    </div>
+    <svg className="ops-illustration" viewBox="0 0 224 94" aria-hidden="true" focusable="false">
+      <g transform="rotate(-6 112 48)">
+        <path className="ops-book-shadow" d="M20 29q42-9 81 2 30-15 78-12l3 55q-44-4-78 12-39-12-81-3Z" />
+        <path className="ops-book" d="M19 20q43-8 82 4 32-16 76-13l3 56q-43-4-77 12-40-12-81-4Z" />
+        <path d="m101 24 2 55M36 35q23-3 46 3m-46 9q16-2 33 0" />
+        <path className="ops-book-command" d="m124 34 7 5-7 8m14-3 11-2" />
+        <path className="ops-book-ribbon" d="m156 11 10-1 1 21-5-3-5 5Z" />
+      </g>
+    </svg>
   );
 }
 

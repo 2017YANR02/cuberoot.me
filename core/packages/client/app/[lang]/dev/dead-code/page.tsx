@@ -93,9 +93,22 @@ export default function DeadCodePage() {
   return (
     <main className="guard-reference dev-width">
       <DevTopbar />
-      <header className="guard-reference-hero">
-        <h1 className="dev-page-title">{tr({ zh: '死代码守卫', en: 'Dead-code checks' })}</h1>
-        <p>{tr({ zh: '删除功能或更换依赖后，守卫会找出项目里留下的闲置代码。', en: 'These checks catch unused code left behind after a feature is removed or a dependency is replaced.' })}</p>
+      <header className="guard-reference-hero dev-illustrated-heading">
+        <div>
+          <h1 className="dev-page-title">{tr({ zh: '死代码守卫', en: 'Dead-code checks' })}</h1>
+          <p>{tr({ zh: '删除功能或更换依赖后，守卫会找出项目里留下的闲置代码。', en: 'These checks catch unused code left behind after a feature is removed or a dependency is replaced.' })}</p>
+        </div>
+        <svg className="guard-header-mark" viewBox="0 0 208 64" aria-hidden="true" focusable="false">
+          <path className="guard-mark-guide" d="M18 33h26c14 0 14-17 29-17h45M44 33c14 0 14 16 29 16h26" />
+          <g className="dc-modules">
+            <rect x="11" y="27" width="12" height="12" rx="2" />
+            <rect x="70" y="11" width="10" height="10" rx="2" />
+            <rect x="115" y="11" width="10" height="10" rx="2" />
+            <rect x="92" y="44" width="10" height="10" rx="2" />
+          </g>
+          <rect x="166" y="35" width="12" height="12" rx="2" strokeDasharray="3 3" />
+          <path className="dc-scan-brackets" d="M157 34v-8h8m14 0h8v8m0 14v8h-8m-14 0h-8v-8" />
+        </svg>
       </header>
 
       <section className="guard-reference-section" aria-labelledby="dead-code-flow">

@@ -26,18 +26,18 @@ ${executable} init --memory ${tiers[variant - 1]}`;
   return <section className="solv-section solv-start" id="native-init" aria-labelledby="native-init-title">
     <header className="solv-sec-head">
       <Terminal size={16} aria-hidden="true" />
-      <h2 id="native-init-title">{t('原生版：选档建表', 'Native solver: build your tables')}</h2>
+      <h2 id="native-init-title">{t('原生求解器建表', 'Build native solver tables')}</h2>
     </header>
     <ol className="solv-start-steps">
       <li>
-        <h3>{t('打开电脑上的终端', 'Open a terminal on your computer')}</h3>
-        <p>{t('先安装 Git、Rust 和 Node.js 24 或更新版本。建表在你的电脑上运行，无需启动网站。', 'Install Git, Rust and Node.js 24 or later. Tables are generated on your computer; the website does not need to run.')}{' '}
+        <h3>{t('准备环境', 'Set up your environment')}</h3>
+        <p>{t('本地建表需要 Git、Rust 和 Node.js 24 或更高版本。', 'Local table generation requires Git, Rust and Node.js 24 or later.')}{' '}
           <a href="https://rustup.rs/" target="_blank" rel="noreferrer">{t('安装 Rust', 'Install Rust')}</a>{' · '}
           <a href="https://nodejs.org/en/download" target="_blank" rel="noreferrer">{t('安装 Node.js', 'Install Node.js')}</a>
         </p>
       </li>
       <li>
-        <h3>{t('选择档位，执行命令', 'Choose a size and run the commands')}</h3>
+        <h3>{t('选择容量并建表', 'Choose a table size and build')}</h3>
         <div className="solv-start-controls">
           <label>{t('表档位', 'Table size')}{' '}
             <select className="solv-start-tier" value={variant} onChange={event => setVariant(Number(event.target.value))}>
@@ -50,13 +50,13 @@ ${executable} init --memory ${tiers[variant - 1]}`;
           </button>
         </div>
         <pre tabIndex={0} aria-label={t('下载、编译和建表命令', 'Clone, build and initialize commands')}><code>{commands}</code></pre>
-        <p>{t('已有仓库可跳过 git clone，进入对应目录执行。编译只需一次，之后只运行最后一行；终端会显示建表进度。', 'If you already have the repository, skip git clone and enter its solver directory. Build once; later, run only the last line. Generation progress appears in the terminal.')}</p>
-        <p>{t('档位表示表容量，运行还需要额外内存。此入口支持 Opt1–9，32G Opt10 仍使用独立流程。', 'The size describes the table; execution needs additional memory. This entry supports Opt1–9. The 32G Opt10 version has a separate workflow.')}</p>
+        <p>{t('已有仓库可跳过 git clone。编译后，在同一目录运行最后一行即可重新建表。', 'Skip git clone if you have the repository. After compiling, rerun the last line from the same directory to initialize again.')}</p>
+        <p>{t('运行所需内存高于表容量。32G 的 Opt10 需单独建表。', 'Allow memory beyond the table size. The 32G Opt10 table has a separate build process.')}</p>
       </li>
       <li>
-        <h3>{t('保存结果，下次直接复用', 'Keep the files for the next run')}</h3>
-        <p>{t('生成结果位于仓库内：', 'Files are saved inside the repository:')}{' '}<code>solver/tables/cubeopt/opt{variant}/</code></p>
-        <p>{t('再次执行同一条建表命令会校验并复用完整表。换电脑时复制整个目录，包括 .dat、small-memory.bin 和两份 JSON 文件。', 'Running the same initialization command again verifies and reuses complete tables. To move to another computer, copy the whole directory, including the .dat, small-memory.bin and both JSON files.')}</p>
+        <h3>{t('复用或迁移', 'Reuse or move the tables')}</h3>
+        <p>{t('输出目录：', 'Output directory:')}{' '}<code>solver/tables/cubeopt/opt{variant}/</code></p>
+        <p>{t('重复建表会校验并复用完整文件。迁移到另一台电脑时，复制整个目录。', 'Initialization verifies and reuses complete tables. To move them to another computer, copy the entire directory.')}</p>
         <details>
           <MoreToggle as="summary">{t('Linux：建表后的求解示例', 'Linux: solve after initialization')}</MoreToggle>
           <p>{t('仍在上面的求解器目录执行，随后按“标识、Tab、打乱”输入，每行一条。', 'Run from the same solver directory, then enter an ID, a Tab and a scramble, one per line.')}</p>

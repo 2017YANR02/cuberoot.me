@@ -1,5 +1,12 @@
+.stack-directory .dev-directory-hero {
+  flex-wrap: nowrap;
+  align-items: flex-end;
+  padding-block: 24px 18px;
+}
+.stack-directory .dev-directory-hero p { margin-top: 8px; }
+.stack-layer-socket { color-scheme: light; fill: Canvas; stroke: var(--border-strong); }
 .stack-directory .dev-directory-visual {
-  width: min(100%, 318px);
+  width: clamp(190px, 25vw, 310px);
 }
 
 .stack-layers {
@@ -32,7 +39,7 @@
   animation: stack-data-transfer 3s linear infinite;
 }
 
-.stack-layers > g:nth-child(2) .stack-layer-packet {
+.stack-layers > g:nth-last-child(2) .stack-layer-packet {
   animation-delay: 1.5s;
 }
 
@@ -58,4 +65,16 @@
   padding-inline: 6px;
   white-space: normal;
   line-height: 1.25;
+}
+
+@media (max-width: 680px) {
+  .stack-directory .dev-directory-hero {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) min(30vw, 150px);
+    align-items: center;
+    gap: 6px 12px;
+  }
+  .stack-directory .dev-directory-hero > div:first-child { display: contents; }
+  .stack-directory .dev-directory-hero p { grid-column: 1 / -1; grid-row: 2; margin: 0; }
+  .stack-directory .dev-directory-visual { grid-area: 1 / 2; width: 100%; }
 }

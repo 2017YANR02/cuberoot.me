@@ -686,18 +686,16 @@ export default function SolversPage() {
           <SolverPreview />
           <h1 className="dev-page-title">{tr({ zh: '求解器', en: 'Solvers' })}</h1>
           <p className="solv-sub">
-            {tr({ zh: '原生统计分析器、浏览器 WASM 与纯 TypeScript 求解器的覆盖率、历史吞吐和表容量。表配置核对日期：2026-11-11。', en: 'Coverage, historical throughput and table sizes for native statistics analyzers, browser WASM and pure TypeScript solvers. Table configuration checked on 2026-11-11.' })}
+            {tr({ zh: '比较原生分析器的性能与内存需求，查看浏览器求解器支持的魔方和求解方法。', en: 'Compare native analyzer performance and memory use, or explore the puzzles and methods supported by browser solvers.' })}
           </p>
-          <p className="solv-sub">
+          <div className="solv-sub solv-related">
             <Link href="/dev/solvers/compare" prefetch={false}>
               {tr({ zh: '三阶最优求解器对比：CubeRoot / Egg', en: '3×3 optimal solver comparison: CubeRoot / Egg' })}
             </Link>
-          </p>
-          <p className="solv-sub">
             <Link href="/dev/solvers/xcross-ranking" prefetch={false}>
               {tr({ zh: '实验：XC / XXC 结构排序', en: 'Experiment: XC / XXC structural ranking' })}
             </Link>
-          </p>
+          </div>
           <div className="solv-herostats">
             <div className="solv-stat"><span className="solv-stat-num">{NATIVE.length}</span><span className="solv-stat-label">{zh ? '原生分析器' : 'native analyzers'}</span></div>
             <div className="solv-stat"><span className="solv-stat-num">128<small>GiB</small></span><span className="solv-stat-label">{tr({ zh: '验收主机内存', en: 'validation host RAM' })}</span></div>
@@ -783,11 +781,8 @@ export default function SolversPage() {
           <header className="solv-sec-head">
             <Boxes size={15} strokeWidth={2} />
             <h2>{zh ? '纯 TS 非 WCA 求解器' : 'Pure-TS non-WCA solvers'}</h2>
-            <span className="solv-sec-note">{tr({ zh: '浏览器端 · 精确查表 / 搜索', en: 'browser-side · exact tables / search' })}</span>
           </header>
-          <p className="solv-tbl-intro">{zh
-            ? '给 /scramble/gen 的非 WCA 魔方依次造的浏览器端整解求解器 (lib/<x>-solver.ts):状态可整枚举的现场全 BFS 出可证最短 (TIER A);现场 BFS 太重 (>1.5s 或 >100MB) 时改离线预计算精确距离表 + 浏览器 fetch 查表 + 梯度下降, 仍可证最优 (TIER B);可证单实例最短的 IDA* (TIER C);状态空间天文级的两阶段约简则近最优 / 有效有界 (TIER D, 诚实标)。点行末「方法」看实现。'
-            : 'Browser-side whole-solve solvers built one-by-one for the non-WCA puzzles on /scramble/gen (lib/<x>-solver.ts): full BFS for provably shortest where the state space enumerates (TIER A); for closures where live BFS is too heavy (>1.5s or >100MB), an offline-precomputed exact-distance table fetched + looked up + gradient-descended in the browser — still provably optimal (TIER B); per-instance IDA* (TIER C); two-phase reduction for the astronomical ones — near-optimal or valid+bounded (TIER D, honestly labeled). Tap “method” at the row end for the implementation.'}</p>
+          <p className="solv-tbl-intro">{tr({ zh: 'A 至 C 档可求最短解。D 档分两阶段求解，解的质量因魔方而异。', en: 'Tiers A–C can find shortest solutions. Tier D uses two phases, and solution quality varies by puzzle.' })}</p>
           <div className="solv-mx-wrap">
             <table className="solv-mx">
               <thead>
@@ -833,15 +828,13 @@ export default function SolversPage() {
             </table>
           </div>
           <p className="solv-ts-planned">
-            <span className="solv-ts-planned-h">{zh ? '规划中 (未建):' : 'Planned (not built):'}</span>{' '}
+            <span className="solv-ts-planned-h">{tr({ zh: "规划中", en: "Planned" })}</span>{' '}
             {NONWCA_TS_PLANNED.map((p, i) => (
               <span key={p.event}>{i > 0 ? ' · ' : ''}{zh ? p.zh : p.en}</span>
             ))}
           </p>
           <p className="solv-browser-note">
-            {zh
-              ? 'TIER A/C 分布是全空间精确直方图 (A) 或离线采样直方图 (C);TIER D 分布一律离线预计算 → 静态 dist_<event>.json, 分布页只 fetch+渲染, 不在浏览器现场求解采样。'
-              : 'TIER A/C distributions are exact full-space histograms (A) or offline-sampled (C); every TIER D distribution is precomputed offline into a static dist_<event>.json — the distribution page only fetches and renders, never solves live.'}
+            {tr({ zh: '步数分布：A 档统计全部状态，C 档离线采样，D 档展示离线预计算结果。', en: 'Move-count distributions cover every state for tier A, use offline samples for C, and use precomputed results for D.' })}
           </p>
         </section>
 
@@ -849,8 +842,8 @@ export default function SolversPage() {
         <section className="solv-section">
           <header className="solv-sec-head">
             <Gauge size={15} strokeWidth={2} />
-            <h2>{zh ? '计时器按步数度量(纯 TS)' : 'Timer by-steps metrics (pure TS)'}</h2>
-            <span className="solv-sec-note">{zh ? '按步数生成 · 真题筛选 · 分布多口径 · 单一源' : 'by-move-count generation · real-scramble filter · multi-metric dist · single source'}</span>
+            <h2>{tr({ zh: "计时器的步数指标", en: "Timer move counts" })}</h2>
+            <span className="solv-sec-note">{tr({ zh: "打乱生成、真题筛选和步数统计共用同一套指标。", en: "Scramble generation, competition filters and statistics use the same metrics." })}</span>
           </header>
           <div className="solv-mx-wrap">
             <table className="solv-mx">
@@ -912,8 +905,8 @@ export default function SolversPage() {
         <section className="solv-section">
           <header className="solv-sec-head">
             <Boxes size={15} strokeWidth={2} />
-            <h2>{zh ? '纯 TS 3×3 STM 最优(研究级)' : 'Pure-TS 3×3 STM optimal (research)'}</h2>
-            <span className="solv-sec-note">{zh ? '可证最优 · Node daemon · UI 待接' : 'provably optimal · Node daemon · UI pending'}</span>
+            <h2>{tr({ zh: "三阶 STM 最优求解", en: "Optimal 3\u00d73 slice-turn solutions" })}</h2>
+            <span className="solv-sec-note">{tr({ zh: "研究用 TypeScript 引擎，暂无网页入口。", en: "Research TypeScript engine. A web interface is pending." })}</span>
           </header>
           <div className="solv-mx-wrap">
             <table className="solv-mx">
@@ -953,8 +946,8 @@ export default function SolversPage() {
         <section className="solv-section">
           <header className="solv-sec-head">
             <Boxes size={15} strokeWidth={2} />
-            <h2>{zh ? '纯 TS WCA 项目最优(魔表)' : 'Pure-TS WCA-event optimal (Clock)'}</h2>
-            <span className="solv-sec-note">{zh ? '可证最优 · 浏览器现算 · 零下载表' : 'provably optimal · in-browser · no downloaded tables'}</span>
+            <h2>{tr({ zh: "魔表最优求解", en: "Optimal Clock solutions" })}</h2>
+            <span className="solv-sec-note">{tr({ zh: "浏览器本地建表求解。", en: "Tables are built in the browser." })}</span>
           </header>
           <div className="solv-mx-wrap">
             <table className="solv-mx">
