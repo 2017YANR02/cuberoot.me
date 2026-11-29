@@ -179,7 +179,7 @@ export default function FablePage() {
         {/* ── Hero ── */}
         <header className="fable-hero">
           <div>
-            <div className="fable-eyebrow">{tr({ zh: 'Anthropic · 2026 年 6 月 9 日发布', en: 'Anthropic · Released June 9, 2026'
+            <div className="fable-eyebrow">{tr({ zh: '历史版本 · 2026-06-09', en: 'Archive · 2026-06-09'
             })}</div>
             <h1>{tr({ zh: '迄今最强的 Claude,', en: 'The most capable Claude yet,'
             })}<br /><em>{tr({ zh: '首次面向所有人。', en: 'now for everyone.' })}</em></h1>
@@ -190,6 +190,9 @@ export default function FablePage() {
             })}
             </p>
             <div className="fable-hero-ctas">
+              <a className="fable-btn fable-btn-ghost" href="https://www.anthropic.com/claude/fable">
+                {tr({ zh: '查看 Claude Fable 5.2', en: 'See Claude Fable 5.2' })}<ArrowUpRight size={15} aria-hidden="true" />
+              </a>
               <a className="fable-btn fable-btn-dark" href="https://www.anthropic.com/news/claude-fable-5-mythos-5" target="_blank" rel="noopener noreferrer">
                 {tr({ zh: '官方公告', en: 'Official announcement' })}
                 <ArrowUpRight size={15} />

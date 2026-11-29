@@ -1,69 +1,56 @@
-.llm-hub {
-  padding-block: var(--dev-top-space) 48px;
-}
+.llm-hub { padding-block: var(--dev-top-space) 48px; }
+.llm-hub-hero { padding-block: 36px 32px; }
+.llm-hub-hero p { margin: 12px 0 0; color: var(--muted-foreground); font-size: 17px; line-height: 1.65; }
+.llm-hub-section + .llm-hub-section { margin-top: 30px; }
+.llm-hub-section-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 14px; margin-bottom: 12px; }
+.llm-hub-section-heading h2 { margin: 0; font-size: clamp(21px, 2.4vw, 27px); font-weight: 650; }
+.llm-hub-product { display: inline-flex; align-items: center; gap: 7px; color: var(--muted-foreground); font-size: 14px; }
+.llm-hub-product:hover { color: var(--accent); }
 
-.llm-hub-hero {
-  padding-block: 36px 32px;
-}
-
-.llm-hub-hero p {
-  margin: 12px 0 0;
-  color: var(--muted-foreground);
-  font-size: 17px;
-  line-height: 1.65;
-}
-
-.llm-hub-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-  padding: 0;
-  margin: 0;
-  list-style: none;
-}
-
+.llm-hub-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); gap: 14px; padding: 0; margin: 0; list-style: none; }
 .llm-hub-card {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 14px;
+  gap: 8px;
   height: 100%;
-  padding: clamp(16px, 2.5vw, 26px);
-  background: var(--card);
+  padding: 18px 20px;
   border: 1px solid var(--border-default);
   border-radius: 12px;
+  background: var(--card);
   color: var(--foreground);
   text-decoration: none;
 }
-
 .llm-hub-card:hover { border-color: var(--accent); }
-.llm-hub-card:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
-.llm-hub-card-heading {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  align-self: stretch;
-  gap: 12px;
+.llm-hub-card:focus-visible, .llm-hub-archive a:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
+.llm-hub-card-art { display: flex; justify-content: space-between; align-items: flex-start; color: var(--muted-foreground); }
+.llm-hub-card-art img { display: block; object-fit: contain; object-position: left center; }
+/* Anthropic supplies these dark wordmarks for light surfaces. Keep the original colors. */
+.llm-hub-grid[data-provider="claude"] .llm-hub-card-art img {
+  color-scheme: light;
+  background: Canvas;
+  object-position: center;
+  box-sizing: border-box;
+  padding: 7px 12px;
+  border-radius: 6px;
 }
+.llm-hub-grid[data-provider="openai"] .llm-hub-card-art img { border-radius: 6px; }
+.llm-hub-card:hover .llm-hub-card-art svg { color: var(--accent); }
+.llm-hub-card h3 { margin: 2px 0 0; font-size: 19px; font-weight: 650; }
+.llm-hub-card p { margin: 0; color: var(--muted-foreground); line-height: 1.6; }
+.llm-hub-card time { margin-top: auto; font: 12px/1.7 var(--font-mono); color: var(--muted-foreground); }
 
-.llm-hub-card-heading > span {
-  display: grid;
-  place-items: center;
-  min-width: 42px;
-  min-height: 42px;
-  border-radius: 10px;
-  background: var(--accent-soft);
-  color: var(--accent);
-  font: 19px var(--font-mono);
+.llm-hub-archive {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 22px;
+  border-top: 1px solid var(--border-default);
+  padding: 10px 0 0;
+  margin: 0;
+  list-style: none;
 }
-
-.llm-hub-card-heading > svg { color: var(--accent); }
-.llm-hub-card h2 { margin: 0; font-size: 20px; font-weight: 650; }
-.llm-hub-card p { margin: 0; color: var(--muted-foreground); line-height: 1.65; }
-.llm-hub-card-heading p, .llm-hub-card small { font-size: 13px; }
-.llm-hub-card small { margin-top: auto; color: var(--muted-foreground); }
+.llm-hub-archive a { display: inline-flex; align-items: center; gap: 6px; padding: 7px 0; color: var(--muted-foreground); }
+.llm-hub-archive a:hover { color: var(--accent); }
 
 @media (max-width: 640px) {
-  .llm-hub-grid { grid-template-columns: 1fr; }
-  .llm-hub-hero { padding-block: 32px 24px; }
+  .llm-hub-hero { padding-block: 28px 24px; }
 }

@@ -128,7 +128,7 @@ export default function Sonnet5Page() {
         {/* ── Hero ── */}
         <header className="s5-hero">
           <div>
-            <div className="s5-eyebrow">{tr({ zh: '2026 年 6 月 30 日发布', en: 'Released June 30, 2026' })}</div>
+            <div className="s5-eyebrow">{tr({ zh: '历史版本 · 2026-06-30', en: 'Archive · 2026-06-30' })}</div>
             <h1>{tr({ zh: '最敏捷的 Sonnet,', en: 'The most agentic Sonnet yet,' })}<br /><em>{tr({ zh: '价格只是 Opus 的零头。', en: 'at a fraction of Opus pricing.' })}</em></h1>
             <p className="s5-lede">
               {tr({
@@ -137,6 +137,9 @@ export default function Sonnet5Page() {
               })}
             </p>
             <div className="s5-hero-ctas">
+              <a className="s5-btn s5-btn-ghost" href="https://www.anthropic.com/claude/sonnet">
+                {tr({ zh: '查看 Claude Sonnet 5.5', en: 'See Claude Sonnet 5.5' })}<ArrowUpRight size={15} aria-hidden="true" />
+              </a>
               <a className="s5-btn s5-btn-dark" href="https://www.anthropic.com/news/claude-sonnet-5" target="_blank" rel="noopener noreferrer">
                 {tr({ zh: '官方公告', en: 'Official announcement' })}
                 <ArrowUpRight size={15} />
