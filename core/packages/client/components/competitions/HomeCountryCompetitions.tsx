@@ -191,7 +191,7 @@ export function HomeCountryCompetitions({ comps, followedIds, isZh }: {
     (isZh ? '/zh' : '') + homeCompetitionHref(target);
   const openCompetitions = (target: Parameters<typeof homeCompetitionHref>[0]) =>
     window.open(localizedCompetitionHref(target), '_blank', 'noopener');
-  const pickedCompetition = (comp: Comp) => ({
+  const pickedCompetition = (comp: Pick<Comp, 'start_date' | 'country' | 'id'>) => ({
     month: parseLocalDate(comp.start_date),
     countries: comp.country ? [comp.country] : [],
     query: comp.id,
