@@ -33,6 +33,7 @@ declare global {
     readonly value?: DataView;
     readonly service: BluetoothRemoteGATTService;
     readonly properties?: {
+      readonly notify?: boolean;
       readonly write?: boolean;
       readonly writeWithoutResponse?: boolean;
     };

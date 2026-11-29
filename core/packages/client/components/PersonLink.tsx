@@ -28,6 +28,8 @@ interface Props {
   className?: string;
   prefetch?: boolean;
   title?: string;
+  target?: ComponentProps<typeof AppLink>['target'];
+  rel?: ComponentProps<typeof AppLink>['rel'];
   children?: ReactNode;
   /** Optional flag rendered between the team badge and the name link. */
   flag?: ReactNode;
@@ -37,14 +39,14 @@ interface Props {
 }
 
 export default function PersonLink({
-  wcaId, name, isZh = false, className, prefetch = false, title, children, showTeam = true, flag, onClick,
+  wcaId, name, isZh = false, className, prefetch = false, title, target, rel, children, showTeam = true, flag, onClick,
 }: Props) {
   const body = children ?? (name != null ? displayCuberName(name, isZh) : wcaId);
   if (!isWcaIdFormat(wcaId)) {
     return <WcaPersonIdentity showTeam={showTeam} flag={flag}><span className={className} title={title}>{body}</span></WcaPersonIdentity>;
   }
   return (
-    <WcaPersonIdentity wcaId={wcaId} showTeam={showTeam} flag={flag}><AppLink href={personHref(wcaId)} prefetch={prefetch} className={className} title={title} onClick={onClick}>
+    <WcaPersonIdentity wcaId={wcaId} showTeam={showTeam} flag={flag}><AppLink href={personHref(wcaId)} prefetch={prefetch} className={className} title={title} target={target} rel={rel} onClick={onClick}>
       {body}
     </AppLink></WcaPersonIdentity>
   );

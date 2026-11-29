@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { GAN_V1_CHARACTERISTICS } from '@cuberoot/shared/smart-cube/gan-v1';
 import {
   classifyUnifiedBluetoothDevice,
   GAN_V1_DEVICE_INFORMATION_SERVICE,
@@ -10,13 +11,21 @@ import {
 import {
   BLUETOOTH_TIMER_DRIVERS,
   GAN_TIMER_SERVICE,
+  GAN_TIMER_STATE_CHAR,
 } from '@/app/[lang]/timer/_lib/bluetooth/timer';
+
+type FakeCharacteristic = { uuid: string; properties?: { notify: boolean } };
+
+const GAN_SHARED_SERVICES = [GAN_TIMER_SERVICE, GAN_V1_DEVICE_INFORMATION_SERVICE];
 
 function fakeDevice(
   name: string,
   serviceUuids: string[] = [],
   options: {
     rejectEnumeration?: boolean;
+    rejectDirectServiceLookup?: boolean;
+    ganCharacteristics?: FakeCharacteristic[];
+    rejectCharacteristicEnumeration?: boolean;
     disconnectPoisonsNextConnect?: boolean;
   } = {},
 ) {
@@ -25,6 +34,22 @@ function fakeDevice(
   const disconnect = vi.fn(() => {
     connected = false;
     if (options.disconnectPoisonsNextConnect) poisoned = true;
+  });
+  const services = serviceUuids.map((uuid) => {
+    const characteristics = options.ganCharacteristics;
+    if (uuid !== GAN_TIMER_SERVICE || !characteristics) return { uuid };
+    return {
+      uuid,
+      getCharacteristics: async () => {
+        if (options.rejectCharacteristicEnumeration) throw new DOMException('Enumeration unavailable.', 'NotSupportedError');
+        return characteristics;
+      },
+      getCharacteristic: async (characteristicUuid: string) => {
+        const characteristic = characteristics.find(({ uuid }) => uuid === characteristicUuid);
+        if (characteristic) return characteristic;
+        throw new DOMException('Characteristic not found.', 'NotFoundError');
+      },
+    };
   });
   const server = {
     get connected() { return connected; },
@@ -44,8 +69,9 @@ function fakeDevice(
           'NetworkError',
         );
       }
-      const matched = serviceUuids.find((serviceUuid) => serviceUuid === uuid);
-      if (matched) return { uuid: matched };
+      if (options.rejectDirectServiceLookup) throw new DOMException('Lookup unavailable.', 'NotSupportedError');
+      const matched = services.find((service) => service.uuid === uuid);
+      if (matched) return matched;
       throw new DOMException(`Service ${String(uuid)} was not found.`, 'NotFoundError');
     }),
     getPrimaryServices: vi.fn(async () => {
@@ -55,7 +81,7 @@ function fakeDevice(
       if (options.rejectEnumeration) {
         throw new DOMException('Service enumeration is unavailable.', 'NotSupportedError');
       }
-      return serviceUuids.map((uuid) => ({ uuid }));
+      return services;
     }),
   } as unknown as BluetoothRemoteGATTServer;
   const device = { name, gatt: server } as unknown as BluetoothDevice;
@@ -111,17 +137,47 @@ describe('unified Bluetooth picker', () => {
     expect(server.connect).not.toHaveBeenCalled();
   });
 
-  it('probes a generic GAN timer but routes a model-specific GAN cube before GATT', async () => {
-    const timer = fakeDevice('GAN-Timer', [GAN_TIMER_SERVICE]);
+  it.each(['GAN-STv4953', 'GAN-Timer', 'GAN Timer', 'GanTimer', 'gan_st049'])('routes %s as a GAN timer without opening GATT', async (name) => {
+    const timer = fakeDevice(name, GAN_SHARED_SERVICES, {
+      ganCharacteristics: [{ uuid: GAN_TIMER_STATE_CHAR, properties: { notify: true } }],
+    });
     await expect(classifyUnifiedBluetoothDevice(timer.device)).resolves.toBe('smart-timer');
-    expect(timer.server.connect).toHaveBeenCalledOnce();
+    expect(timer.server.connect).not.toHaveBeenCalled();
     expect(timer.disconnect).not.toHaveBeenCalled();
+  });
 
+  it('routes a model-specific GAN cube before GATT', async () => {
     const cube = fakeDevice('GAN16ui_C296', ['6e400001-b5a3-f393-e0a9-e50e24dc4179']);
     await expect(classifyUnifiedBluetoothDevice(cube.device)).resolves.toBe('smart-cube');
     expect(cube.server.connect).not.toHaveBeenCalled();
     expect(cube.disconnect).not.toHaveBeenCalled();
   });
+
+  it('routes a GAN-XXXX timer with FFF5 notifications and Device Information', async () => {
+    const timer = fakeDevice('GAN-XXXX', GAN_SHARED_SERVICES, {
+      ganCharacteristics: [{ uuid: GAN_TIMER_STATE_CHAR, properties: { notify: true } }],
+    });
+
+    await expect(classifyUnifiedBluetoothDevice(timer.device)).resolves.toBe('smart-timer');
+    expect(timer.server.getPrimaryService).toHaveBeenCalledWith(GAN_TIMER_SERVICE);
+    expect(timer.server.getPrimaryService).not.toHaveBeenCalledWith(GAN_V1_DEVICE_INFORMATION_SERVICE);
+    expect(timer.disconnect).not.toHaveBeenCalled();
+  });
+
+  it.each([GAN_TIMER_STATE_CHAR, GAN_V1_CHARACTERISTICS.times, GAN_V1_CHARACTERISTICS.battery])(
+    'routes a legacy GAN cube with polling characteristic %s', async (uuid) => {
+      const cube = fakeDevice('GAN-12345', GAN_SHARED_SERVICES, {
+        ganCharacteristics: uuid === GAN_TIMER_STATE_CHAR
+          ? [{ uuid, properties: { notify: false } }]
+          : [{ uuid: GAN_TIMER_STATE_CHAR, properties: { notify: true } }, { uuid }],
+      });
+
+      await expect(classifyUnifiedBluetoothDevice(cube.device)).resolves.toBe('smart-cube');
+      expect(cube.server.getPrimaryService).toHaveBeenNthCalledWith(1, GAN_TIMER_SERVICE);
+      expect(cube.server.getPrimaryService).toHaveBeenNthCalledWith(2, GAN_V1_DEVICE_INFORMATION_SERVICE);
+      expect(cube.disconnect).not.toHaveBeenCalled();
+    },
+  );
 
   it('hands an ambiguous GAN v2 cube to its connector without a disconnect/reconnect race', async () => {
     const cubeService = '6e400001-b5a3-f393-e0a9-e50e24dc4179';
@@ -142,12 +198,41 @@ describe('unified Bluetooth picker', () => {
   });
 
   it('routes a GAN timer when the Bluetooth bridge cannot enumerate services', async () => {
-    const timer = fakeDevice('GAN-Timer', [GAN_TIMER_SERVICE], { rejectEnumeration: true });
+    const timer = fakeDevice('GAN-XXXX', GAN_SHARED_SERVICES, { rejectEnumeration: true });
 
     await expect(classifyUnifiedBluetoothDevice(timer.device)).resolves.toBe('smart-timer');
     expect(timer.server.getPrimaryService).toHaveBeenCalledWith(GAN_TIMER_SERVICE);
     expect(timer.server.getPrimaryServices).not.toHaveBeenCalled();
     expect(timer.disconnect).not.toHaveBeenCalled();
+  });
+
+  it('routes a timer whose bridge omits characteristic properties', async () => {
+    const timer = fakeDevice('GAN-XXXX', GAN_SHARED_SERVICES, {
+      ganCharacteristics: [{ uuid: GAN_TIMER_STATE_CHAR }],
+      rejectCharacteristicEnumeration: true,
+    });
+
+    await expect(classifyUnifiedBluetoothDevice(timer.device)).resolves.toBe('smart-timer');
+    expect(timer.disconnect).not.toHaveBeenCalled();
+  });
+
+  it('finds legacy polling characteristics when service and characteristic discovery use fallbacks', async () => {
+    const cube = fakeDevice('GAN-12345', GAN_SHARED_SERVICES, {
+      rejectDirectServiceLookup: true,
+      rejectCharacteristicEnumeration: true,
+      ganCharacteristics: [{ uuid: GAN_V1_CHARACTERISTICS.times }],
+    });
+
+    await expect(classifyUnifiedBluetoothDevice(cube.device)).resolves.toBe('smart-cube');
+    expect(cube.server.getPrimaryServices).toHaveBeenCalledOnce();
+    expect(cube.disconnect).not.toHaveBeenCalled();
+  });
+
+  it('disconnects if neither service lookup nor enumeration succeeds', async () => {
+    const cube = fakeDevice('GAN-X', [], { rejectEnumeration: true });
+
+    await expect(classifyUnifiedBluetoothDevice(cube.device)).rejects.toMatchObject({ name: 'NotFoundError' });
+    expect(cube.disconnect).toHaveBeenCalledOnce();
   });
 
   it('routes a specifically named legacy GAN v1 cube without opening GATT', async () => {

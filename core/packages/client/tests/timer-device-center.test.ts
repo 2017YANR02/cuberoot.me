@@ -81,6 +81,25 @@ describe('TimerDeviceCenter', () => {
     expect(first).not.toHaveBeenCalled();
   });
 
+  it('keeps external timers available alongside a connected smart cube', async () => {
+    const onSelect = vi.fn();
+    await act(async () => root.render(createElement(TimerDeviceCenter, {
+      ariaLabel: 'Timer devices', menuLabel: 'Available timer devices', triggerLabel: 'Devices',
+      items: [
+        { id: 'cube', kind: 'smart-cube', label: 'Smart cube', active: true, onSelect: vi.fn() },
+        { id: 'timer', kind: 'smart-timer', label: 'Smart timer', onSelect },
+        { id: 'stackmat', kind: 'stackmat', label: 'Stackmat', onSelect: vi.fn() },
+      ],
+    })));
+    const trigger = host.querySelector<HTMLButtonElement>('.shell-device-center-trigger')!;
+    expect(trigger.getAttribute('aria-haspopup')).toBe('menu');
+    await act(async () => trigger.click());
+    const items = [...host.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
+    expect(items.map(item => item.textContent)).toEqual(['Smart cube', 'Smart timer', 'Stackmat']);
+    await act(async () => items[1].click());
+    expect(onSelect).toHaveBeenCalledOnce();
+  });
+
   it.each([false, true])('invokes the sole trainer action synchronously, disabled=%s', async (disabled) => {
     const onSelect = vi.fn();
     await act(async () => root.render(createElement(TimerDeviceCenter, {

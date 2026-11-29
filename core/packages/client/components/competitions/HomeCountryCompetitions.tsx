@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { CalendarDays, PieChart } from '@app-foundation/icons/lucide';
+import AppLink from '@/components/AppLink';
 import { EventIcon } from '@/components/EventIcon';
 import { SortArrow } from '@/components/SortArrow';
 import { tr } from '@/i18n/tr';
@@ -12,10 +13,10 @@ import { competitionCountryOptions, defaultCancelledCutoffIso, loadComps, search
 import { expandCountrySelection } from '@/lib/continent';
 import { personFlagIso2 } from '@/lib/country-flags';
 import { loadIpCountry } from '@/lib/ip-country';
-import { compLocalDate } from '@/lib/wca-date';
+import { compLocalDate, formatDateRangeIso } from '@/lib/wca-date';
 import { getPerson, WCA_ID_REGEX } from '@/lib/wca-api';
 import { eventDisplayName } from '@/lib/wca-events';
-import { CompetitionList, competitionEventColumns, parseLocalDate, type Competition, type ListSort, type SortCol } from './CompetitionList';
+import { CompetitionList, competitionEventColumns, localizeName, parseLocalDate, type Competition, type ListSort, type SortCol } from './CompetitionList';
 import { CompetitionSearchFilters } from './CompetitionSearchFilters';
 import { CompetitionViewToggle } from './CompetitionViewToggle';
 import './home-country-competitions.css';
@@ -218,6 +219,10 @@ export function HomeCountryCompetitions({ comps, followedIds, isZh }: {
 
   return (
     <section className="home-country-competitions" aria-label={tr({ zh: '近期比赛', en: 'Upcoming competitions' })}>
+      <header className="home-country-competitions-heading">
+        <h2>{tr({ zh: '近期比赛', en: 'Upcoming competitions' })}</h2>
+        <AppLink href={homeCompetitionHref({ countries })} prefetch={false}>{tr({ zh: '查看全部', en: 'View all' })}</AppLink>
+      </header>
       <div className="competition-search-toolbar home-competition-search">
         <CompetitionSearchFilters
           isZh={isZh}
@@ -250,9 +255,25 @@ export function HomeCountryCompetitions({ comps, followedIds, isZh }: {
         <p className="landing-slot-message">{!country
           ? tr({ zh: '暂时无法识别所在国家或地区', en: 'Country or region unavailable' })
           : tr({ zh: '暂无匹配的近期比赛', en: 'No matching upcoming competitions' })}</p>
-      ) : (
+      ) : <>
+        <div className="home-country-competition-rows">
+        {[...rows].sort((a, b) => a.start_date.localeCompare(b.start_date) || a.id.localeCompare(b.id)).slice(0, 5).map(comp => {
+          const [year, month, day] = comp.start_date.split('-');
+          return <AppLink key={comp.id} href={homeCompetitionHref(pickedCompetition(comp))} prefetch={false}
+            className="competition-list-row home-country-competition-row" data-site-surface="panel" target="_blank" rel="noopener noreferrer">
+            <span className="competition-list-date" aria-hidden><span>{year}.{month}</span><strong>{day}</strong></span>
+            <div className="competition-list-info">
+              <h3 className="competition-list-title">{localizeName(comp, isZh, comp.start_date)}</h3>
+              <p className="competition-list-description">{formatDateRangeIso(comp.start_date, comp.end_date)}{comp.city ? ` · ${comp.city}` : ''}</p>
+              {!!comp.events?.length && <span className="home-country-competition-events">
+                {comp.events.map(event => <span key={event} aria-label={eventDisplayName(event, isZh)}><EventIcon event={event} aria-hidden /></span>)}
+              </span>}
+            </div>
+          </AppLink>;
+        })}
+        </div>
         <div
-          className="competition-list-layout"
+          className="competition-list-layout home-country-competition-table"
           ref={listRef}
           style={{ '--cl-event-count': eventColumns.length } as CSSProperties}
           data-no-events={eventColumns.length === 0 ? '' : undefined}
@@ -293,7 +314,7 @@ export function HomeCountryCompetitions({ comps, followedIds, isZh }: {
             />
           </div>
         </div>
-      )}
+      </>}
     </section>
   );
 }

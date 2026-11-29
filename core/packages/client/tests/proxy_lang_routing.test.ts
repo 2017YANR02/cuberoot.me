@@ -45,6 +45,19 @@ describe('retired architecture URLs', () => {
   });
 });
 
+it.each([
+  ['/zh/competitions/admin/review', {}, '/zh/competitions/workspace/review'],
+  ['/en/competitions/admin/review', {}, '/competitions/workspace/review'],
+  ['/competitions/admin/review', { cookie: 'lang=en' }, '/competitions/workspace/review'],
+  ['/competitions/admin/review', { 'accept-language': 'zh-CN' }, '/zh/competitions/workspace/review'],
+] as const)('redirects the legacy review alias %s before rendering', async (path, headers, target) => {
+  const res = await request(`http://localhost:3000${path}?tab=organizers`, headers);
+  expect(res.status).toBe(307);
+  const url = new URL(res.headers.get('location')!);
+  expect(url.pathname).toBe(target);
+  expect(url.searchParams.get('tab')).toBe('organizers');
+});
+
 describe('retired common-competitor view', () => {
   it('returns the retired view to 404 before the competition shell, preserving other views', async () => {
     const config = await nextConfig.rewrites!();

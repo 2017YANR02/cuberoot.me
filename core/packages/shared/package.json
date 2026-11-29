@@ -47,6 +47,7 @@
       "./workspace-planning": "runtime-neutral",
       "./workspace-contracts": "runtime-neutral",
       "./competition-access": "runtime-neutral",
+      "./weekly-arena": "runtime-neutral",
       "./googlebot": "node",
       "./dev-preview": "runtime-neutral",
       "./remote-access": "runtime-neutral",
@@ -441,6 +442,10 @@
     "./workspace-contracts": {
       "node": "./dist/workspace-contracts.js",
       "default": "./src/workspace-contracts.ts"
+    },
+    "./weekly-arena": {
+      "node": "./dist/weekly_arena.js",
+      "default": "./src/weekly_arena.ts"
     },
     "./competition-access": {
       "node": "./dist/competition-access.js",

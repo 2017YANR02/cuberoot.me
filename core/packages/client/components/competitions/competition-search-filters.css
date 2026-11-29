@@ -1,3 +1,39 @@
+/* Selection and offstage competition surfaces share this scale. */
+:root {
+  --competition-type-title: 1.5rem;
+  --competition-type-section: 1.0625rem;
+  --competition-type-body: .9375rem;
+  --competition-type-secondary: .8125rem;
+  --competition-type-label: .75rem;
+  --competition-type-number: 1.375rem;
+  --competition-leading-body: 1.5;
+  --competition-leading-heading: 1.3;
+  --competition-radius-small: 6px;
+  --competition-radius-control: 10px;
+  --competition-radius-panel: 14px;
+  --competition-radius-pill: 999px;
+  --competition-space-1: 4px;
+  --competition-space-2: 8px;
+  --competition-space-3: 12px;
+  --competition-space-4: 16px;
+  --competition-space-6: 24px;
+  --competition-space-8: 32px;
+  --competition-control: 36px;
+  --competition-control-compact: 32px;
+  --competition-content-width: 920px;
+  --competition-panel-padding: var(--competition-space-4);
+  --competition-radius-nested: max(var(--competition-radius-small), calc(var(--competition-radius-panel) - var(--competition-panel-padding)));
+  --competition-state-success: color-mix(in srgb, var(--signal-success) 45%, var(--foreground));
+  --competition-state-info: color-mix(in srgb, var(--signal-info) 45%, var(--foreground));
+  --competition-state-warning: color-mix(in srgb, var(--signal-warning) 45%, var(--foreground));
+  --competition-state-neutral: color-mix(in srgb, var(--muted-foreground) 78%, var(--foreground));
+  --competition-state-danger: color-mix(in srgb, var(--destructive) 68%, var(--foreground));
+}
+
+@media (width <= 640px) {
+  :root { --competition-panel-padding: var(--competition-space-3); }
+}
+
 .competition-search-toolbar {
     display: flex;
     flex-wrap: wrap;
@@ -17,10 +53,10 @@
     background: var(--card);
     border: 1px solid var(--border-default);
     color: var(--foreground);
-    border-radius: 8px;
+    border-radius: var(--competition-radius-control);
     padding: 0.5rem 0.75rem;
     padding-right: 28px;
-    font-size: 0.85rem;
+    font-size: var(--competition-type-secondary);
     font-family: inherit;
     outline: none;
     transition: border-color 0.15s, box-shadow 0.15s;
@@ -40,12 +76,18 @@
         height: 44px;
         min-height: 44px;
         box-sizing: border-box;
-        border-radius: 8px;
-        font-size: 16px;
+        border-radius: var(--competition-radius-control);
+        font-size: var(--competition-type-body);
         font-weight: 400;
         line-height: 1.25;
     }
     /* 搜索让出空间，地区与筛选入口始终保持在同一行。 */
     .competition-search-toolbar .search-box-comp { min-width: 0; flex: 1 1 0; }
     .competition-search-toolbar .country-filter { flex: 0 1 125px; min-width: 0; }
+}
+
+.home-competition-search .competition-search-toolbar :is(.comp-picker-input, .region-picker-trigger),
+.home-competition-search .competition-view-toggle {
+    min-height: var(--competition-control);
+    height: var(--competition-control);
 }

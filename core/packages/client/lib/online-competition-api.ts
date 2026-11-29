@@ -137,6 +137,7 @@ export interface MyCompetitionEntry {
   titleZh: string;
   titleEn: string;
   status: string;
+  project?: string | null;
   device: CompetitionDevice | null;
   orderId: string;
   sessionStartsAt: string;
@@ -209,11 +210,11 @@ function publicGet<T>(url: string): Promise<T> {
 
 export const listOnlineCompetitions = (managed = false) => managed
   ? request<{ competitions: OnlineCompetitionSummary[] }>(`${base}/manage?v=4`)
-  : publicGet<{ competitions: OnlineCompetitionSummary[] }>(`${base}?v=4`);
+  : publicGet<{ competitions: OnlineCompetitionSummary[] }>(`${base}?v=5`);
 export const listSupervisedCompetitions = () => request<{ competitions: OnlineCompetitionSummary[] }>(`${base}/me/supervised?v=4`);
 export const getCompetitionHostOverview = () => request<CompetitionHostOverview>(`${base}/host/overview`);
 export async function listMyCompetitionEntries() {
-  const response = await sessionFetch(apiUrl(`${base}/me/entries?v=3`), { headers: authHeaders(false), cache: 'no-store' });
+  const response = await sessionFetch(apiUrl(`${base}/me/entries?v=4`), { headers: authHeaders(false), cache: 'no-store' });
   // The website can reach an older API revision during independent rollouts.
   if (response.status === 404) return { entries: [] };
   return handleApi<{ entries: MyCompetitionEntry[] }>(response);

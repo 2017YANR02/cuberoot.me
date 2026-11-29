@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Bluetooth, Video } from '@app-foundation/icons/lucide';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
 import { MoreTogglePanel } from '@/components/MoreToggle';
 import { useT } from '@/hooks/useT';
@@ -23,8 +22,8 @@ function stopCamera(stream: MediaStream | null) {
   stream?.getTracks().forEach(track => track.stop());
 }
 
-export function CompetitionPreflight({ mode, device, onReady }: {
-  mode: CompetitionMode; device: CompetitionDevice; onReady?: () => void;
+export function CompetitionPreflight({ mode, device, onReady, inline = false, onIssue }: {
+  mode: CompetitionMode; device: CompetitionDevice; onReady?: () => void; inline?: boolean; onIssue?: (value: string) => void;
 }) {
   const t = useT();
   const camera = mode !== 'offline' && (mode === 'supervised' || device === 'ordinary');
@@ -35,14 +34,14 @@ export function CompetitionPreflight({ mode, device, onReady }: {
     [camera, smart, cameraVerified, cubeVerified, onReady]);
   if (!camera && !smart) return null;
 
-  return <section className="competition-preflight" data-site-surface="panel">
-    <h3>{t('赛前设备自检', 'Equipment check')}</h3>
-    {camera && <CameraPreflight onReady={() => setCameraVerified(true)} />}
-    {smart && <CubePreflight onReady={() => setCubeVerified(true)} />}
+  return <section className="competition-preflight" data-inline={inline || undefined} data-site-surface={inline ? undefined : 'panel'}>
+    {!inline && <h3>{t('赛前设备自检', 'Equipment check')}</h3>}
+    {camera && <CameraPreflight onReady={() => setCameraVerified(true)} onIssue={onIssue} />}
+    {smart && <CubePreflight onReady={() => setCubeVerified(true)} onIssue={onIssue} />}
   </section>;
 }
 
-function CameraPreflight({ onReady }: { onReady(): void }) {
+function CameraPreflight({ onReady, onIssue }: { onReady(): void; onIssue?: (value: string) => void }) {
   const t = useT();
   const [check, setCheck] = useState<CameraCheck>('idle');
   const [stream, setStream] = useState<MediaStream | null>(null);
@@ -110,35 +109,39 @@ function CameraPreflight({ onReady }: { onReady(): void }) {
     missing: t('未检测到可用摄像头。请连接摄像头后重试。', 'No camera was found. Connect a camera and try again.'),
     failed: t('无法打开摄像头。请关闭占用摄像头的应用后重试。', 'Could not open the camera. Close other apps using it and try again.'),
   };
+  const issue = failed ? errors[check] : undefined;
+  useEffect(() => { if (issue) onIssue?.(issue); }, [issue, onIssue]);
   return <div className="competition-preflight-check">
     <div className="competition-preflight-row">
-      <strong><Video size={17} aria-hidden />{t('摄像头', 'Camera')}</strong>
+      <strong>{t('摄像头', 'Camera')}</strong>
+      <span className="competition-preflight-status" role="status" data-device-state={failed ? 'failed' : check}>
+        {failed ? t('检测失败', 'Check failed') : check === 'ready' ? (stream ? t('画面正常', 'Camera is working') : t('摄像头检查完成。', 'Camera check complete.'))
+          : check === 'checking' ? t('检测中', 'Checking') : t('未检测', 'Not tested')}
+      </span>
       <button type="button" className="competition-secondary" disabled={check === 'checking' && !stream}
         onClick={stream ? closePreview : () => { void checkCamera(); }}>
         {stream ? t('结束预览', 'End preview') : check === 'checking' ? <LoadingIndicator>{t('正在打开…', 'Opening…')}</LoadingIndicator>
           : failed ? t('重新检测', 'Test again') : t('测试摄像头', 'Test camera')}
       </button>
     </div>
-    {failed && <p className="competition-error" role="alert">{errors[check]}</p>}
+    {issue && !onIssue && <p className="competition-error" role="alert">{issue}</p>}
     <MoreTogglePanel expanded={!!stream} keepMounted>
       <div className="competition-preflight-camera">
         <video ref={video} playsInline muted autoPlay aria-label={t('摄像头实时预览', 'Live camera preview')}
           onPlaying={() => { if (currentStream.current) { setCheck('ready'); onReady(); } }} />
       </div>
     </MoreTogglePanel>
-    {check === 'ready' && <p className="competition-preflight-feedback" data-tone="success" role="status">
-      {stream ? t('画面正常，请确认双手与魔方在取景框内。', 'Camera is working. Check that both hands and the cube are in view.')
-        : t('摄像头检查完成。', 'Camera check complete.')}
-    </p>}
   </div>;
 }
 
-function CubePreflight({ onReady }: { onReady(): void }) {
+function CubePreflight({ onReady, onIssue }: { onReady(): void; onIssue?: (value: string) => void }) {
   const t = useT();
   const lang = useLang();
   const anchor = useRef<HTMLButtonElement>(null);
   const resolveMac = useRef<((value: string | null) => void) | null>(null);
   const [available, setAvailable] = useState<boolean | null>(null);
+  const connecting = useRef(false);
+  const [deviceOpen, setDeviceOpen] = useState(false);
   const [attempt, setAttempt] = useState<Promise<void> | null>(null);
   const [macPrompt, setMacPrompt] = useState<{ deviceName: string; isWrongKey?: boolean } | null>(null);
   const cube = useBluetoothCube({
@@ -165,29 +168,44 @@ function CubePreflight({ onReady }: { onReady(): void }) {
     resolveMac.current = null;
     setMacPrompt(null);
   }
-  function connect(pick?: ConnectPickOptions) {
-    const result = cube.connect(pick);
-    void result.catch(() => {});
-    setAttempt(result);
-    return result;
+  async function connect(pick?: ConnectPickOptions) {
+    connecting.current = true;
+    try {
+      await cube.connect(pick);
+    } finally {
+      connecting.current = false;
+    }
   }
+
+  function openDevice() {
+    setDeviceOpen(true);
+    if (cube.status.connected) return;
+    const pending = connect();
+    void pending.catch(() => {});
+    setAttempt(pending);
+  }
+
+  const issue = available === false ? t('当前环境不支持蓝牙连接。请使用支持蓝牙的浏览器、小程序或 CubeRoot App。', 'Bluetooth is unavailable here. Use a Bluetooth-capable browser, the Mini Program, or the CubeRoot app.') : undefined;
+  useEffect(() => { if (issue) onIssue?.(issue); }, [issue, onIssue]);
 
   return <div className="competition-preflight-check">
     <div className="competition-preflight-row">
-      <strong><Bluetooth size={17} aria-hidden />{t('智能魔方', 'Smart cube')}</strong>
-      {available && <button ref={anchor} type="button" className="competition-secondary"
-        onClick={() => { if (cube.status.connected) cube.disconnect(); else void connect(); }}>
-        {cube.status.connected ? t('断开魔方', 'Disconnect cube') : t('连接测试魔方', 'Connect test cube')}
+      <strong>{t('智能魔方', 'Smart cube')}</strong>
+      <span className="competition-preflight-status" role="status" data-device-state={cube.status.connected ? 'ready' : available === false ? 'failed' : 'idle'}>
+        {cube.status.connected ? t('魔方连接正常', 'Cube connected') : available === false ? t('蓝牙不可用', 'Bluetooth unavailable') : t('未连接', 'Not connected')}
+      </span>
+      {available && <button ref={anchor} type="button" className="competition-secondary" onClick={openDevice}>
+        {cube.status.connected ? cube.status.deviceName : t('连接测试魔方', 'Connect test cube')}
       </button>}
     </div>
-    {available === false && <p className="competition-preflight-feedback" data-tone="warning" role="status">
-      {t('当前环境不支持蓝牙连接。请使用桌面 Chrome、小程序或 CubeRoot App 参赛。', 'Bluetooth is unavailable here. Use desktop Chrome, the Mini Program, or the CubeRoot app to compete.')}
-    </p>}
-    {cube.status.connected && <p className="competition-preflight-feedback" data-tone="success" role="status">
-      {t('魔方连接正常', 'Cube connected')} · {cube.status.deviceName}
-    </p>}
-    {attempt && <BluetoothModal isZh={lang === 'zh'} anchorRef={anchor} cube={cube} connectAttempt={attempt}
-      onConnect={pick => cube.connect(pick)} macPrompt={macPrompt} onSubmitMac={finishMac} onCancelMac={() => finishMac(null)}
-      onClose={() => { finishMac(null); if (!cube.status.connected) cube.disconnect(); setAttempt(null); }} />}
+    {issue && !onIssue && <p className="competition-preflight-feedback" data-tone="warning" role="status">{issue}</p>}
+    {deviceOpen && <BluetoothModal isZh={lang === 'zh'} anchorRef={anchor} cube={cube} connectAttempt={attempt}
+      onConnect={connect} macPrompt={macPrompt} onSubmitMac={finishMac} onCancelMac={() => finishMac(null)}
+      onClose={() => {
+        finishMac(null);
+        if (connecting.current && !cube.status.connected) cube.disconnect();
+        setDeviceOpen(false);
+        setAttempt(null);
+      }} />}
   </div>;
 }

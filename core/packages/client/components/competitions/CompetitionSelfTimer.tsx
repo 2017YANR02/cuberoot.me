@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
 import { COMPETITION_STAGE_LIMIT_MS, inspectionPenalty } from '@cuberoot/shared/timer';
 import { formatWcaResult } from '@/lib/wca-format-result';
 import { attemptValue } from './competition-results';
@@ -9,9 +9,10 @@ import { useCompetitionTimerControls } from './useCompetitionTimerControls';
 const INSPECTION_SECONDS = 15;
 const DNF = { centiseconds: null, penalty: 'DNF' } as const;
 
-export function CompetitionSelfTimer({ disabled, onResult, onPhase, project = '333' }: {
+export function CompetitionSelfTimer({ disabled, onResult, onPhase, project = '333', arena }: {
   disabled: boolean; project?: string; onResult: (result: CompetitionAttemptResult) => void;
   onPhase?: (phase: 'inspecting' | 'solving', inspectionMs?: number) => void;
+  arena?: { preview: ReactNode; controls: ReactNode };
 }) {
   const t = useT();
   const [inspectAt, setInspectAt] = useState<number | null>(null);
@@ -76,14 +77,14 @@ export function CompetitionSelfTimer({ disabled, onResult, onPhase, project = '3
       : inspection === '+2' ? '+2' : `${Math.max(0, Math.ceil(INSPECTION_SECONDS - elapsed / 1000))}s`;
 
   const face = <output aria-label={t('内置计时', 'Built-in timer')} aria-live="off" data-ready={controls.ready || undefined}>{display}</output>;
-  return <div className="competition-duel-timer competition-self-timer">
-    {phase === 'solve' && !result ? <button type="button" className="competition-timer-face"
-      aria-label={t('点击计时数字停表', 'Tap the time to stop')} onClick={stop}>{face}</button> : face}
-    {!result && <p className="competition-muted">{phase === 'solve' ? t('按任意键或点击停表。', 'Press any key or tap to stop.')
+  const clock = phase === 'solve' && !result ? <button type="button" className="competition-timer-face"
+      aria-label={t('点击计时数字停表', 'Tap the time to stop')} onClick={stop}>{face}</button> : face;
+  const hint = !result && <p className="competition-muted">{phase === 'solve' ? t('按任意键或点击停表。', 'Press any key or tap to stop.')
       : controls.ready ? t('已就绪，松开起表。', 'Ready. Release to start.')
         : phase === 'inspection' ? t('长按空格或按钮，松开起表。', 'Hold Space or the button, then release to start.')
-          : t('打乱后按空格开始观察。', 'Press Space after scrambling to start inspection.')}</p>}
-    {!result && <button type="button" className="competition-secondary" disabled={locked} data-competition-timer-control
+          : t('打乱后按空格开始观察。', 'Press Space after scrambling to start inspection.')}</p>;
+  const actions = !result && <>
+    <button type="button" className="competition-secondary" disabled={locked} data-competition-timer-control
       onPointerDown={event => {
         heldPointer.current = phase === 'inspection' && event.button === 0;
         if (!heldPointer.current) return;
@@ -97,7 +98,18 @@ export function CompetitionSelfTimer({ disabled, onResult, onPhase, project = '3
         if (phase === 'scramble') inspect();
         else if (phase === 'solve') stop();
         else if (event.detail === 0) start();
-      }}>{phase === 'solve' ? t('停表', 'Stop timer') : phase === 'inspection' ? t('长按准备', 'Hold to start') : t('开始观察', 'Start inspection')}</button>}
-    {!result && phase !== 'solve' && <button type="button" className="competition-secondary" disabled={locked} onClick={() => finish(DNF)}>DNF</button>}
+      }}>{phase === 'solve' ? t('停表', 'Stop timer') : phase === 'inspection' ? t('长按准备', 'Hold to start') : t('开始观察', 'Start inspection')}</button>
+    {phase !== 'solve' && <button type="button" className="competition-secondary" disabled={locked} onClick={() => finish(DNF)}>DNF</button>}
+  </>;
+  if (arena) return <div className="competition-duel-timer competition-self-timer" data-arena>
+    <div className="competition-stage-center" data-timer>
+      {phase === 'scramble' && !result ? arena.preview : <div className="competition-duel-clock" key={result ? 'finished' : phase}>{clock}</div>}
+    </div>
+    <div className="competition-stage-reading competition-ordinary-controls">
+      <div className="competition-ordinary-hints" key={phase}>{hint}</div>
+      <div className="competition-toolbar competition-duel-actions">{actions}</div>
+      {arena.controls}
+    </div>
   </div>;
+  return <div className="competition-duel-timer competition-self-timer">{clock}{hint}{actions}</div>;
 }

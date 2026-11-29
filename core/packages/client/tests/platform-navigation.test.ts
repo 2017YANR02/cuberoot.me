@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { getPathMatch } from 'next/dist/shared/lib/router/utils/path-match';
-import { PLATFORM_ADMIN_NAV, platformAdminNavigationState, platformNavigationState, platformNavigationHref, platformSharedPathname, platformWorkspaceRoutes } from '@/lib/platform-navigation';
+import { PLATFORM_ADMIN_NAV, PLATFORM_SECTION_NAV, platformAdminNavigationState, platformNavigationState, platformNavigationHref, platformSharedPathname, platformWorkspaceRoutes } from '@/lib/platform-navigation';
 import { matchPlatformRoute, resolvePlatformCanonicalPath, PLATFORM_CANONICAL_REWRITES, PLATFORM_ROUTES } from '@/lib/platform-routes';
 
 describe('Platform navigation context', () => {
@@ -25,7 +25,9 @@ describe('Platform navigation context', () => {
     expect(platformNavigationState('/platform/teachers/apply')).toMatchObject({ primary: 'teachers', secondary: null });
     expect(platformNavigationState('/platform/orders')).toMatchObject({ primary: null, secondary: null });
     expect(platformNavigationState('/platform/progress')).toMatchObject({ primary: null, secondary: null });
-    expect(platformNavigationState('/platform/events')).toMatchObject({ primary: 'events', secondary: 'events' });
+    expect(PLATFORM_SECTION_NAV.events).toEqual([]);
+    expect(platformNavigationState('/platform/events')).toMatchObject({ primary: 'events', secondary: null });
+    expect(platformNavigationState('/platform/events/example')).toMatchObject({ primary: 'events', secondary: null });
     expect(platformNavigationState('/competitions/example')).toMatchObject({ primary: null, secondary: null });
     expect(platformNavigationState('/competitions/workspace/manage/example')).toMatchObject({ primary: null, secondary: null });
     expect(platformNavigationState('/platform/news')).toMatchObject({ primary: null, secondary: null });

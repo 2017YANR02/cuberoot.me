@@ -281,6 +281,8 @@ export function transitionTimer(
       state: {
         ...state,
         phase: 'stopped',
+        cubeStart: undefined,
+        trainingStartMode: undefined,
         lastMs: timeMs,
         startedAtMs: null,
         inspectionStartedAtMs: null,

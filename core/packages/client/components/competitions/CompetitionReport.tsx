@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { useEffect, useId, useRef, useState } from 'react';
-import { Download, Medal } from '@app-foundation/icons/lucide';
+import { Download, Medal } from 'lucide-react';
 import { ClearButton } from '@/components/ClearButton';
 import { useModalBackdrop } from '@/hooks/useModalDismiss';
 import { useT } from '@/hooks/useT';
@@ -65,8 +65,22 @@ export function CompetitionRank({ rank, final, podium = final }: { rank: number 
   return <span className="competition-podium-rank" data-place={rank}>{rank}</span>;
 }
 
-export function CompetitionReport({ data, share, renderAttempt }: { data: ReportData; share: boolean; renderAttempt?: (value: string, number: number) => ReactNode }) {
+export function CompetitionReport({ data, share, renderAttempt, offstage = false }: { data: ReportData; share: boolean; offstage?: boolean; renderAttempt?: (value: string, number: number) => ReactNode }) {
   const t = useT();
+  if (offstage) return <section className="competition-report competition-offstage-report" data-site-surface="panel">
+    <header className="competition-offstage-report-heading">
+      <div><h3>{t('完赛战报', 'Competition report')}</h3><p>{data.division}</p></div>
+      {share && <CompetitionReportShare data={data} offstage />}
+    </header>
+    <dl className="competition-report-metrics">
+      {data.metrics[0] && <div><dt>{data.metrics[0].label}</dt><dd>{data.metrics[0].value}</dd></div>}
+      <div><dt>{data.final ? t('最终名次', 'Final rank') : t('组内暂列', 'Provisional rank')}</dt><dd>{data.rank ?? '—'}</dd></div>
+    </dl>
+    {data.attempts && <ol className="competition-report-attempts" aria-label={t('五次成绩', 'All attempts')}>
+      {data.attempts.map((value, index) => <li key={index}><span>{t(`第 ${index + 1} 把`, `Attempt ${index + 1}`)}</span>
+        <strong>{renderAttempt ? renderAttempt(value, index + 1) : value}</strong></li>)}
+    </ol>}
+  </section>;
   return <section className="competition-report" data-site-surface="panel">
     <div className="competition-report-heading">
       <Medal size={23} aria-hidden />
@@ -81,18 +95,19 @@ export function CompetitionReport({ data, share, renderAttempt }: { data: Report
   </section>;
 }
 
-export function CompetitionReportShare({ data, label }: { data: ReportData; label?: string }) {
+export function CompetitionReportShare({ data, label, offstage = false }: { data: ReportData; label?: string; offstage?: boolean }) {
   const t = useT();
   const [open, setOpen] = useState(false);
+  const actionLabel = label ?? (data.final ? t('完赛证书', 'Finisher certificate') : t('生成战报图', 'Share result image'));
   return <>
-    <button className="competition-secondary competition-report-share" type="button" onClick={() => setOpen(true)}>
-      <Download size={16} aria-hidden />{label ?? (data.final ? t('完赛证书', 'Finisher certificate') : t('生成战报图', 'Share result image'))}
+    <button className="competition-secondary competition-report-share" type="button" aria-label={offstage ? actionLabel : undefined} onClick={() => setOpen(true)}>
+      <Download size={16} aria-hidden />{offstage ? t('分享', 'Share') : actionLabel}
     </button>
-    {open && <ReportDialog data={data} onClose={() => setOpen(false)} />}
+    {open && <ReportDialog data={data} offstage={offstage} onClose={() => setOpen(false)} />}
   </>;
 }
 
-function ReportDialog({ data, onClose: onDismiss }: { data: ReportData; onClose: () => void }) {
+function ReportDialog({ data, offstage, onClose: onDismiss }: { data: ReportData; offstage: boolean; onClose: () => void }) {
   const t = useT();
   const titleId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -124,7 +139,7 @@ function ReportDialog({ data, onClose: onDismiss }: { data: ReportData; onClose:
     function draw() {
       const style = getComputedStyle(ctx.canvas);
       const color = (token: string) => style.getPropertyValue(token).trim();
-      const font = 'system-ui, sans-serif';
+      const font = offstage ? style.getPropertyValue('--font-sans').trim() || 'sans-serif' : 'system-ui, sans-serif';
       function label(value: string, x: number, y: number, size: number, token = '--foreground', weight = 500, max = 664) {
         ctx.fillStyle = color(token);
         ctx.font = `${weight} ${size}px ${font}`;
@@ -134,6 +149,26 @@ function ReportDialog({ data, onClose: onDismiss }: { data: ReportData; onClose:
       ctx.textBaseline = 'alphabetic';
       ctx.fillStyle = color('--background');
       ctx.fillRect(0, 0, width, height);
+      if (offstage) {
+        label(title, 48, 64, 19, '--muted-foreground', 600);
+        label(data.competition, 48, 111, 33, '--foreground', 650);
+        label(`${data.organizer} · ${data.division}`, 48, 142, 16, '--muted-foreground');
+        label(data.name, 48, 200, 28, '--foreground', 600);
+        if (data.metrics[0]) {
+          label(data.metrics[0].label, 48, 253, 16, '--muted-foreground');
+          label(data.metrics[0].value, 48, 307, 46, '--foreground', 650, 325);
+        }
+        label(data.final ? t('最终名次', 'Final rank') : t('组内暂列', 'Provisional rank'), 382, 253, 16, '--muted-foreground');
+        label(data.rank == null ? '—' : String(data.rank), 382, 307, 46, '--foreground', 650, 325);
+        data.attempts?.forEach((value, index) => {
+          const x = 48 + index * 133;
+          label(t(`第 ${index + 1} 把`, `Attempt ${index + 1}`), x, 379, 14, '--muted-foreground', 500, 124);
+          label(value, x, 410, 23, '--foreground', 600, 124);
+        });
+        label(data.date, 48, 472, 16, '--muted-foreground');
+        label('CubeRoot', 615, 472, 16, '--muted-foreground');
+        return;
+      }
       ctx.fillStyle = color('--card');
       ctx.beginPath();
       ctx.roundRect(24, 24, width - 48, height - 48, 20);
@@ -175,7 +210,7 @@ function ReportDialog({ data, onClose: onDismiss }: { data: ReportData; onClose:
     scheme.addEventListener('change', draw);
     html.addEventListener('transitionend', draw);
     return () => { scheme.removeEventListener('change', draw); html.removeEventListener('transitionend', draw); theme.disconnect(); };
-  }, [data, status, t, title]);
+  }, [data, offstage, status, t, title]);
 
   function download() {
     if (!canvas.current?.getContext('2d')) return;
@@ -193,7 +228,7 @@ function ReportDialog({ data, onClose: onDismiss }: { data: ReportData; onClose:
     }, 'image/png');
   }
 
-  return <dialog ref={dialog} className="competition-report-dialog" aria-labelledby={titleId}
+  return <dialog ref={dialog} className="competition-report-dialog" data-offstage-report={offstage || undefined} aria-labelledby={titleId}
     onClose={onDismiss} onCancel={event => { event.preventDefault(); onClose(); }} {...backdropProps}>
     <div className="competition-report-panel" data-site-surface="popover">
       <header><h3 id={titleId}>{title}</h3><ClearButton variant="standalone" ariaLabel={t('关闭', 'Close')} onClick={onClose} /></header>

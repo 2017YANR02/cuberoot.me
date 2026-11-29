@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { parseAsStringEnum, useQueryState } from 'nuqs';
 import { Flag } from '@/components/Flag';
+import { CompactSelect } from '@/components/CompactSelect';
+import MoreToggle from '@/components/MoreToggle';
 import PersonLink from '@/components/PersonLink';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
 import { useT } from '@/hooks/useT';
@@ -53,12 +55,13 @@ export function useCompetitionBrackets(id: string | null, finalized: boolean) {
   };
 }
 
-export function CompetitionBracket({ competition, registrations, manage, allowGeneration, bracket }: {
+export function CompetitionBracket({ competition, registrations, manage, allowGeneration, bracket, offstage = false }: {
   competition: OnlineCompetition; registrations: CompetitionRegistration[]; manage: boolean; allowGeneration: boolean;
-  bracket: ReturnType<typeof useCompetitionBrackets>;
+  bracket: ReturnType<typeof useCompetitionBrackets>; offstage?: boolean;
 }) {
   const t = useT();
   const lang = useLang();
+  const [treeOpen, setTreeOpen] = useState(false);
   const [division, setDivision] = useState('');
   const [tab, setTab] = useQueryState('bracketTab', parseAsStringEnum(['bracket', 'live', 'standings']).withDefault('bracket'));
   const [busy, setBusy] = useState(false);
@@ -66,8 +69,9 @@ export function CompetitionBracket({ competition, registrations, manage, allowGe
   const { brackets, error, refresh } = bracket;
   useEffect(() => {
     if (window.location.hash !== '#competition-bracket') return;
+    if (offstage) setTreeOpen(true);
     document.getElementById('competition-bracket')?.scrollIntoView?.();
-  }, []);
+  }, [offstage]);
 
   const entryIds = new Set(registrations.filter(entry => ['confirmed', 'attended'].includes(entry.status)).map(entry => entry.id));
   const own = (match: CompetitionBracketMatch) => (!!match.playerA && entryIds.has(match.playerA)) || (!!match.playerB && entryIds.has(match.playerB));
@@ -76,6 +80,7 @@ export function CompetitionBracket({ competition, registrations, manage, allowGe
   const matches = brackets?.matches.filter(match => match.ticketId === primaryDivision) ?? [];
   const standings = brackets?.standings.filter(row => row.ticketId === primaryDivision).sort((a, b) => a.rank - b.rank) ?? [];
   const project = competition.projects.find(p => p.id === primaryDivision);
+  const divisions = competition.projects.map(p => ({ value: p.id, label: `${eventDisplayName(p.project, lang === 'zh')} · ${competitionDeviceName(p.device, t)}` }));
   const divisionFinal = matches.filter(match => match.side === 'grand_final').sort((a, b) => b.round - a.round)[0];
   function done(row: CompetitionBracketStanding) {
     if (competition.finalizedAt) return true;
@@ -117,16 +122,20 @@ export function CompetitionBracket({ competition, registrations, manage, allowGe
         .map(([key, label]) => <button type="button" key={key} className="competition-section-tab"
           aria-pressed={tab === key} onClick={() => { void setTab(key); }}>{label}</button>)}
     </nav>
-    {competition.projects.length > 1 && <select aria-label={t('对阵组别', 'Bracket division')} className="platform-field-control" value={primaryDivision} onChange={event => setDivision(event.target.value)}>
-      {competition.projects.map(p => <option key={p.id} value={p.id}>{eventDisplayName(p.project, lang === 'zh')} · {competitionDeviceName(p.device, t)}</option>)}
-    </select>}
+    {divisions.length > 1 && <CompactSelect className="competition-bracket-division" ariaLabel={t('对阵组别', 'Bracket division')}
+      label={divisions.find(item => item.value === primaryDivision)?.label} value={primaryDivision ?? ''} items={divisions} onChange={setDivision} showArrow />}
     {(generationError || error) && <p role="alert" className="competition-error">{generationError || error}</p>}
     {!brackets && !error && <LoadingIndicator>{t('读取对阵…', 'Loading bracket…')}</LoadingIndicator>}
     {brackets && !brackets.generated && <p className="competition-muted">{t('报名截止后生成对阵。', 'The bracket is generated after registration closes.')}</p>}
     {manage && allowGeneration && !brackets?.generated && <button className="competition-primary" type="button" disabled={busy} onClick={() => void generate()}>{t('生成对阵', 'Generate bracket')}</button>}
     {brackets?.generated && matches.length === 0 && <p className="competition-muted">{t('该组别有效报名不足两位。', 'This division has fewer than two confirmed entries.')}</p>}
-    {matches.length > 0 && tab !== 'standings' && <CompetitionBracketTree key={primaryDivision} matches={matches} labels={labels}
-      ownMatch={ownMatches.find(match => match.ticketId === primaryDivision)} registrationIds={entryIds} activeOnly={tab === 'live'} />}
+    {matches.length > 0 && tab !== 'standings' && (offstage && tab === 'bracket' ? <details className="competition-offstage-tree"
+      open={treeOpen} onToggle={event => setTreeOpen(event.currentTarget.open)}>
+      <MoreToggle as="summary">{t('展开对阵树', 'Show bracket tree')}</MoreToggle>
+      <CompetitionBracketTree key={primaryDivision} matches={matches} labels={labels}
+        ownMatch={ownMatches.find(match => match.ticketId === primaryDivision)} registrationIds={entryIds} />
+    </details> : <CompetitionBracketTree key={primaryDivision} matches={matches} labels={labels}
+      ownMatch={ownMatches.find(match => match.ticketId === primaryDivision)} registrationIds={entryIds} activeOnly={tab === 'live'} />)}
     {tab === 'standings' && <div className="competition-bracket-standings">
       <h3>{competition.finalizedAt ? t('最终名次', 'Final standings') : t('暂列名次', 'Provisional standings')}</h3>
       {!standings.length ? <p className="competition-muted">{t('暂无名次。', 'Standings are unavailable yet.')}</p> : <>
@@ -142,13 +151,13 @@ export function CompetitionBracket({ competition, registrations, manage, allowGe
               <th scope="row"><PersonLink wcaId={row.wcaId ?? ''} name={row.name} isZh={lang === 'zh'}
                 flag={row.countryCode ? <Flag iso2={row.countryCode} spanClassName="country-flag" imgClassName="country-flag-ct" /> : <span className="competition-empty-flag" aria-hidden />} />
               </th>
-              <td>{stage}</td><td>{row.matchWins != null && row.matchLosses != null ? `${row.matchWins}–${row.matchLosses}` : '—'}</td>
-              <td>{row.wins}</td><td>{row.best == null ? '—' : formatWcaResult(row.best, project?.project ?? '333', 'single')}</td>
+              <td data-metric={offstage ? t('最终阶段', 'Stage') : undefined}>{stage}</td><td data-metric={offstage ? t('大场战绩', 'Match W–L') : undefined}>{row.matchWins != null && row.matchLosses != null ? `${row.matchWins}–${row.matchLosses}` : '—'}</td>
+              <td data-metric={offstage ? t('胜局', 'Games won') : undefined}>{row.wins}</td><td data-metric={offstage ? t('最佳', 'Best') : undefined}>{row.best == null ? '—' : formatWcaResult(row.best, project?.project ?? '333', 'single')}</td>
             </tr>;
           })}</tbody>
         </table></div>
       </>}
-      {ownReports.map(row => <CompetitionReport key={row.id} data={reportData(row)} share />)}
+      {ownReports.map(row => <CompetitionReport key={row.id} data={reportData(row)} share offstage={offstage} />)}
     </div>}
   </section>;
 }

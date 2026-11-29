@@ -44,7 +44,7 @@ function testError(cause: unknown, t: ReturnType<typeof useT>) {
   }
 }
 
-export function CompetitionTestCreateButton({ onCreated }: { onCreated?: (id: string) => void }) {
+export function CompetitionTestCreateButton() {
   const t = useT();
   const user = useAuthUser();
   const [open, setOpen] = useState(false);
@@ -53,11 +53,11 @@ export function CompetitionTestCreateButton({ onCreated }: { onCreated?: (id: st
     <button className="competition-secondary" type="button" onClick={() => setOpen(true)}>
       <FlaskConical size={16} aria-hidden />{t('一键测试赛', 'Quick test competition')}
     </button>
-    {open && <CreateTestDialog userId={user?.uid} onCreated={onCreated} onClose={() => setOpen(false)} />}
+    {open && <CreateTestDialog userId={user?.uid} onClose={() => setOpen(false)} />}
   </>;
 }
 
-function CreateTestDialog({ userId, onClose, onCreated }: { userId?: number; onClose: () => void; onCreated?: (id: string) => void }) {
+function CreateTestDialog({ userId, onClose }: { userId?: number; onClose: () => void }) {
   const t = useT();
   const lang = useLang();
   const router = useEntryRouter();
@@ -119,8 +119,7 @@ function CreateTestDialog({ userId, onClose, onCreated }: { userId?: number; onC
         : competitionWorkspaceHref('manage', result.id);
       pending.current = false;
       close();
-      if (onCreated && !result.registrationId) onCreated(result.id);
-      else router.push((lang === 'zh' ? '/zh' : '') + href);
+      router.push((lang === 'zh' ? '/zh' : '') + href);
     } catch (cause) {
       setError(testError(cause, t));
     } finally {
@@ -190,8 +189,8 @@ function CreateTestDialog({ userId, onClose, onCreated }: { userId?: number; onC
   </dialog>;
 }
 
-export function CompetitionTestControls({ competition, canStart, onStarted, onCleanedUp }: {
-  competition: OnlineCompetition; canStart: boolean; onStarted: () => void; onCleanedUp?: () => void;
+export function CompetitionTestControls({ competition, canStart, onStarted }: {
+  competition: OnlineCompetition; canStart: boolean; onStarted: () => void;
 }) {
   const t = useT();
   const lang = useLang();
@@ -223,8 +222,7 @@ export function CompetitionTestControls({ competition, canStart, onStarted, onCl
         setNotice(t('测试赛已开始', 'Test competition started'));
       } else {
         await cleanupCompetitionTest(competition.id, key);
-        if (onCleanedUp) onCleanedUp();
-        else router.push((lang === 'zh' ? '/zh' : '') + competitionWorkspaceHref('manage'));
+        router.push((lang === 'zh' ? '/zh' : '') + competitionWorkspaceHref('manage'));
       }
     } catch (cause) {
       setError(testError(cause, t));

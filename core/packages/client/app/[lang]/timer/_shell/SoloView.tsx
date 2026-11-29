@@ -1605,7 +1605,11 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
     if (!multiEnabledRef.current) nextScramble();
   }, [attemptSplitRecorder, isDesktop, nextScramble, settings.autoOpenSolution, settings.precision, settings.autoRecap, stopCameraCapture]);
 
-  const trainingTimingMode = () => (isPllChain || timerSupportsTrainingTiming(event))
+  type ExternalTimerInput = 'bluetooth' | 'stackmat';
+  const externalTimerActiveRef = useRef(false);
+  const externalTimerOwnerRef = useRef<ExternalTimerInput | null>(null);
+  const trainingTimingMode = () => !externalTimerActiveRef.current && externalTimerOwnerRef.current === null
+    && (isPllChain || timerSupportsTrainingTiming(event))
     && bluetoothCubeRef.current?.status.connected ? isPllChain ? 'first-turn' as const : getSettings().trainingStartMode : undefined;
   const trainingTimingModeRef = useRef(trainingTimingMode);
   trainingTimingModeRef.current = trainingTimingMode;
@@ -1689,7 +1693,7 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
     multiEnabledRef.current || (supportsSmartCube && bluetoothCubeRef.current?.status.connected) || cubeStartedRef.current
   ), [supportsSmartCube]);
   const onPressDown = useCallback((withWarmup = false): boolean => {
-    if (layoutEditingRef.current) return false;
+    if (externalTimerActiveRef.current || layoutEditingRef.current) return false;
     if (simulationFile && phaseSnapshotRef.current !== 'running' &&
       (!simulationAllowed || cameraWaiting || !cameraWorkspace?.getSnapshot().timerReady)) return false;
     if (isPllChain && bluetoothCubeRef.current?.status.connected) {
@@ -1719,7 +1723,7 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
     return true;
   }, [isPllChain, smartCubeInputBlocked, timer.onPressDown, timer.armFromCube, simulationFile, simulationAllowed, cameraWaiting, cameraWorkspace]);
   const onPressUp = useCallback((): boolean => {
-    if (layoutEditingRef.current || smartCubeInputBlocked()) return false;
+    if (externalTimerActiveRef.current || layoutEditingRef.current || smartCubeInputBlocked()) return false;
     if (!multiEnabledRef.current && !attemptCanStartRef.current && phaseSnapshotRef.current !== 'running') {
       timer.cancelArm();
       return false;
@@ -1817,6 +1821,7 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
       ? !multiResetPendingRef.current && scrambleSourceCurrentRef.current
         && Boolean(multiTrainingRef.current?.active()?.context?.scramble) : attemptCanStartRef.current),
     isInputBlocked: () => autoRecapInputBlockedRef.current,
+    isExternalTimerActive: () => externalTimerActiveRef.current || externalTimerOwnerRef.current !== null,
     getPhase: () => phaseSnapshotRef.current,
     correctionLimit: () => getSettings().smartCubeCorrectionLimit,
     isTimingEnabled: () => getSettings().timingEnabled,
@@ -2321,48 +2326,55 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
   }, []);
 
   // ── External timing devices (BLE smart timer / Stackmat mic) ───
-  // Record the time the device measured verbatim rather than re-timing locally.
-  // A BLE timer drives the page's live display while it runs, then supplies an
-  // explicit event/scramble snapshot and exact hardware reading when it stops.
-  type ExternalAttempt = { event: EventId; scramble: string; pllOrder?: string[] };
-  type ExternalRecordContext = ExternalAttempt & { inspectionMs?: number };
-  const externalTimeRecordRef = useRef<((ms: number, context?: ExternalRecordContext) => void) | null>(null);
-  externalTimeRecordRef.current = (ms: number, context?: ExternalRecordContext) => {
-    if (layoutEditingRef.current) return;
+  // Both devices use the normal attempt recorder. The first RUNNING edge owns
+  // the attempt until that same device stops or resets it.
+  const claimExternalAttempt = (kind: ExternalTimerInput): boolean => {
+    const phase = phaseSnapshotRef.current;
+    if (externalTimerOwnerRef.current !== null || phase === 'running'
+      || (multiEnabledRef.current && !multiTraining.active()?.context)) return false;
+    if (phase === 'ready' || phase === 'inspecting' || phase === 'holding') timer.cancelArm();
+    externalTimerOwnerRef.current = kind;
+    return true;
+  };
+  const setExternalCubeRunning = (running: boolean) => {
+    if (!multiEnabledRef.current) smartCubeSoloController.setRunning(running);
+    else if (running) multiTraining.startExternal();
+    else multiTraining.finishActive();
+  };
+  const cancelExternalAttempt = (kind: ExternalTimerInput): boolean => {
+    if (externalTimerOwnerRef.current !== kind) return false;
+    externalTimerOwnerRef.current = null;
+    timer.reset();
+    phaseSnapshotRef.current = 'idle';
+    setExternalCubeRunning(false);
+    return true;
+  };
+  const stopExternalAttempt = (kind: ExternalTimerInput, ms: number, inspectionMs?: number) => {
+    if (externalTimerOwnerRef.current !== kind || phaseSnapshotRef.current !== 'running') return;
     if (!Number.isFinite(ms) || ms < 0) {
+      cancelExternalAttempt(kind);
       setInfoToast({
         msg: tr({ zh: '计时器返回了无效读数，未保存成绩', en: 'The timer returned an invalid reading; no result was saved' }),
       });
       return;
     }
-    const solveEvent = context?.event ?? eventAtStartRef.current;
-    const solve = makeSolve({
-      timeMs: Math.round(ms),
-      scramble: context?.scramble ?? scrambleAtStartRef.current,
-      event: solveEvent,
-      penalty: 'ok',
-    });
-    if (solveEvent === 'pll-chain') solve.pllChain = { order: context?.pllOrder ?? pllChainRef.current.orderSnapshot(), verified: false, splits: [] };
-    if (context?.inspectionMs !== undefined
-      && Number.isFinite(context.inspectionMs)
-      && context.inspectionMs > 0) {
-      solve.inspectionMs = Math.round(context.inspectionMs);
-    }
-    setLastPenalty('ok');
-    setByEvent(prev => ({ ...prev, [solveEvent]: [...(prev[solveEvent] ?? []), solve] }));
-    submitTimerTrainingEvidence(trainingDestinationRef.current, solve);
-    nextScramble();
+    // onStart already captured the attempt and applied its smart-cube orientation.
+    timer.stopExternal(ms, inspectionMs);
+    phaseSnapshotRef.current = 'stopped';
+    setExternalCubeRunning(false);
+    externalTimerOwnerRef.current = null;
   };
-  const stackmatAttemptRef = useRef<ExternalAttempt | null>(null);
   const stackmat = useStackmat({
+    onEvent: ({ state }) => {
+      if (state === 'IDLE' || state === 'DISCONNECT') cancelExternalAttempt('stackmat');
+    },
     onStart: () => {
-      stackmatAttemptRef.current = !layoutEditingRef.current && attemptCanStartRef.current ? { event, scramble, pllOrder: isPllChain ? pllChainRef.current.orderSnapshot() : undefined } : null;
+      if (layoutEditingRef.current || !attemptCanStartRef.current || !claimExternalAttempt('stackmat')) return;
+      timer.startNow();
+      phaseSnapshotRef.current = 'running';
+      setExternalCubeRunning(true);
     },
-    onStop: (ms) => {
-      const attempt = stackmatAttemptRef.current;
-      stackmatAttemptRef.current = null;
-      if (attempt) externalTimeRecordRef.current?.(ms, attempt);
-    },
+    onStop: (ms) => stopExternalAttempt('stackmat', ms),
   });
 
   const [bluetoothTimerMacPrompt, setBluetoothTimerMacPrompt] = useState<{
@@ -2379,61 +2391,26 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
     bluetoothTimerMacResolverRef.current = null;
     setBluetoothTimerMacPrompt(null);
   }, []);
-  const bluetoothTimerAttemptRef = useRef<ExternalAttempt | null>(null);
   const bluetoothTimer = useBluetoothTimer({
     onNeedMac: requestBluetoothTimerMac,
     onEvent: (timerEvent) => {
-      if (layoutEditingRef.current) return;
-      if (timerEvent.state === 'IDLE' || timerEvent.state === 'GAN_RESET') {
-        bluetoothTimerAttemptRef.current = null;
-        timer.reset();
-        phaseSnapshotRef.current = 'idle';
-        return;
-      }
-      if (timerEvent.state === 'DISCONNECT') {
-        if (bluetoothTimerAttemptRef.current !== null) timer.reset();
-        bluetoothTimerAttemptRef.current = null;
-        phaseSnapshotRef.current = 'idle';
-        return;
-      }
-      if (timerEvent.state === 'HANDS_ON'
-        || timerEvent.state === 'GET_SET'
-        || timerEvent.state === 'INSPECTION') {
-        if (attemptCanStartRef.current) {
-          bluetoothTimerAttemptRef.current ??= { event, scramble, pllOrder: isPllChain ? pllChainRef.current.orderSnapshot() : undefined };
-        } else {
-          bluetoothTimerAttemptRef.current = null;
-        }
+      if (timerEvent.state === 'IDLE' || timerEvent.state === 'GAN_RESET' || timerEvent.state === 'DISCONNECT') {
+        cancelExternalAttempt('bluetooth');
       }
       if (timerEvent.state === 'RUNNING') {
-        if (!attemptCanStartRef.current) {
-          bluetoothTimerAttemptRef.current = null;
-          timer.reset();
-          phaseSnapshotRef.current = 'idle';
-          return;
-        }
-        bluetoothTimerAttemptRef.current ??= { event, scramble, pllOrder: isPllChain ? pllChainRef.current.orderSnapshot() : undefined };
+        if (!attemptCanStartRef.current) return;
+        if (layoutEditingRef.current || !claimExternalAttempt('bluetooth')) return;
         // QiYi reports the device reading when RUNNING begins, then csTimer
         // advances the browser display locally until the exact STOPPED frame.
         // Starting from that reading mirrors cstimer/src/js/timer/bttimer.js.
         timer.startNow(timerEvent.solveTime ?? 0);
         phaseSnapshotRef.current = 'running';
+        setExternalCubeRunning(true);
       }
     },
-    onStop: (ms, timerEvent) => {
-      const attempt = bluetoothTimerAttemptRef.current;
-      if (phaseSnapshotRef.current !== 'running' || attempt === null) return;
-      eventAtStartRef.current = attempt.event;
-      scrambleAtStartRef.current = attempt.scramble;
-      timer.stopExternal(ms, timerEvent.inspectTime);
-      phaseSnapshotRef.current = 'stopped';
-      bluetoothTimerAttemptRef.current = null;
-    },
+    onStop: (ms, timerEvent) => stopExternalAttempt('bluetooth', ms, timerEvent.inspectTime),
     onConnectionLost: () => {
-      const interrupted = bluetoothTimerAttemptRef.current !== null;
-      bluetoothTimerAttemptRef.current = null;
-      if (interrupted) timer.reset();
-      phaseSnapshotRef.current = 'idle';
+      const interrupted = cancelExternalAttempt('bluetooth');
       setInfoToast({
         msg: interrupted
           ? tr({ zh: '蓝牙计时器已断开，这一次可能无法自动记录', en: 'Bluetooth timer disconnected; this attempt may not be recorded automatically' })
@@ -2441,6 +2418,14 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
       });
     },
   });
+  const externalTimerActive = bluetoothTimer.status.connected || stackmat.status.listening;
+  externalTimerActiveRef.current = externalTimerActive;
+  useEffect(() => {
+    const phase = phaseSnapshotRef.current;
+    if (externalTimerActive && (phase === 'ready' || phase === 'inspecting' || phase === 'holding')) {
+      timer.cancelArm();
+    }
+  }, [externalTimerActive, timer.cancelArm, timer.phase]);
 
   // ── Metronome ───────────────────────────────────────────────────
   // Holds the shared metronome on for the inspect/solve stretch instead of
@@ -2802,25 +2787,14 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
     });
   }, []);
 
-  // Preserve the user gesture: requestDevice starts in this click handler.
+  // Start the connection in this click handler to preserve user activation.
   const connectExternalBluetooth = useCallback(() => {
-    if (!supportsSmartCube || mayUseMiniProgramBridge()) {
-      setBluetoothTimerOpen(true);
-      const attempt = bluetoothTimer.connect();
-      setBluetoothTimerConnectAttempt(attempt);
-      void attempt.catch(() => undefined);
-      return;
-    }
-    if (bluetoothTimer.status.connected) {
-      setBluetoothTimerOpen(true);
-      return;
-    }
-    setBluetoothOpen(true);
-    if (multiEnabledRef.current || bluetoothCube.status.connected || bluetoothConnectingRef.current) return;
-    const attempt = connectFromBluetoothModal();
-    setBluetoothConnectAttempt(attempt);
+    setBluetoothTimerOpen(true);
+    if (bluetoothTimer.status.connected) return;
+    const attempt = bluetoothTimer.connect();
+    setBluetoothTimerConnectAttempt(attempt);
     void attempt.catch(() => undefined); // The status dialog displays failures.
-  }, [supportsSmartCube, bluetoothTimer.connect, bluetoothTimer.status.connected, bluetoothCube.status.connected, connectFromBluetoothModal]);
+  }, [bluetoothTimer.connect, bluetoothTimer.status.connected]);
 
   const connectSmartCubeCenter = useCallback(() => {
     if (!supportsSmartCube) return;
@@ -2936,13 +2910,13 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
     // covering the timer cancels gestures; returning starts a fresh lifetime.
     // Multi-cube handoff is driven by each ticket's scramble verification;
     // single-cube gestures must not arm a different cube's waiting attempt.
-    enabled: !isPllChain && !multiEnabled && !trainingTimingActive && settings.timingEnabled && attemptCanStart && !anyModalOpen
+    enabled: !externalTimerActive && !isPllChain && !multiEnabled && !trainingTimingActive && settings.timingEnabled && attemptCanStart && !anyModalOpen
       && (timer.phase === 'idle' || timer.phase === 'inspecting' || timer.phase === 'stopped')
       && (settings.bluetoothAutoReady === 'still' || settings.bluetoothAutoReady === 'double-flick')
       && cubeConnected,
     mode: settings.bluetoothAutoReady === 'double-flick' ? 'double-flick' : 'still',
     onReady: () => {
-      if (multiEnabledRef.current || !getSettings().timingEnabled || anyModalOpenRef.current) return;
+      if (externalTimerActiveRef.current || multiEnabledRef.current || !getSettings().timingEnabled || anyModalOpenRef.current) return;
       const ph = phaseSnapshotRef.current;
       if (ph === 'idle' || ph === 'stopped') {
         warmupSound();
@@ -3006,7 +2980,7 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
           onPressUp();
           return;
         case 'reset':
-          if (event.repeat) return;
+          if (event.repeat || externalTimerOwnerRef.current !== null) return;
           if (phaseSnapshotRef.current === 'running' && smartCubeInputBlocked()) {
             abortingSmartCubeRef.current = true;
             try {
@@ -3599,7 +3573,7 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
               if (!file || !simulationAllowed || cameraToggleDisabled) return;
               simulateCamera(file, () => {
                 const clock = timerHandleRef.current;
-                if (simulationAttempt.current && clock.snapshot().phase === 'running') clock.onPressDown();
+                if (!externalTimerActiveRef.current && simulationAttempt.current && clock.snapshot().phase === 'running') clock.onPressDown();
               });
               setSimulationFile(file);
               setCameraMounted(true);

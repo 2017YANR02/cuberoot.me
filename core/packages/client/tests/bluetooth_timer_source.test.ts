@@ -1,5 +1,8 @@
 // @vitest-environment jsdom
 
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
+import ts from 'typescript';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   bluetoothTimerPickerOptions,
@@ -72,6 +75,44 @@ afterEach(() => {
     value: undefined,
   });
   vi.restoreAllMocks();
+});
+
+describe('Web timer device center', () => {
+  it.each([false, true])('opens the timer modal with cube training active (timer connected: %s)', (connected) => {
+    const soloView = readFileSync('app/[lang]/timer/_shell/SoloView.tsx', 'utf8');
+    const source = ts.createSourceFile('SoloView.tsx', soloView, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    const findHandler = (node: ts.Node): ts.Expression | undefined => {
+      if (ts.isVariableDeclaration(node) && node.name.getText(source) === 'connectExternalBluetooth'
+        && node.initializer && ts.isCallExpression(node.initializer)) {
+        return node.initializer.arguments[0];
+      }
+      return ts.forEachChild(node, findHandler);
+    };
+    const handler = findHandler(source);
+    if (!handler) throw new Error('Web smart-timer selection handler not found');
+    const attempt = Promise.resolve();
+    const connect = vi.fn(() => attempt);
+    const setBluetoothTimerOpen = vi.fn();
+    const setBluetoothTimerConnectAttempt = vi.fn();
+
+    runInNewContext(`(${handler.getText(source)})()`, {
+      supportsSmartCube: true,
+      bluetoothCube: { status: { connected: true } },
+      multiEnabledRef: { current: true },
+      bluetoothTimer: { status: { connected }, connect },
+      setBluetoothTimerOpen,
+      setBluetoothTimerConnectAttempt,
+    });
+
+    expect(setBluetoothTimerOpen).toHaveBeenCalledWith(true);
+    if (connected) {
+      expect(connect).not.toHaveBeenCalled();
+      expect(setBluetoothTimerConnectAttempt).not.toHaveBeenCalled();
+    } else {
+      expect(connect).toHaveBeenCalledOnce();
+      expect(setBluetoothTimerConnectAttempt).toHaveBeenCalledWith(attempt);
+    }
+  });
 });
 
 describe('Bluetooth smart-timer source', () => {

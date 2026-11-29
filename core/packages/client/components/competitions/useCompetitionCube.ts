@@ -3,11 +3,12 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import {
   CompetitionCubeAttempt, COMPETITION_INSPECTION_MS, COMPETITION_LIVE_PATH,
+  type CompetitionDnfReason,
   type CompetitionCubePhase, type NetBattleCredentials,
 } from '@cuberoot/shared/timer';
 import { fromFaceletString } from '@cuberoot/shared/timer/reconstruct/state';
 import type { Solve333 } from '@cuberoot/shared/smart-cube/anchor';
-import { smartCubeTargetFacelets } from '@cuberoot/shared/smart-cube/cubie';
+import { smartCubeTargetFacelets, SOLVED_SMART_CUBE_FACELETS } from '@cuberoot/shared/smart-cube/cubie';
 import { createSmartCubeGuidanceController, type SmartCubeGuidanceState } from '@cuberoot/shared/smart-cube/scramble-guidance';
 import { mirrorForBrand, sensorBasisForBrand, type Quat } from '@cuberoot/shared/smart-cube/orientation';
 import { useNetBattleLiveCube } from '@cuberoot/timer-ui';
@@ -23,11 +24,21 @@ import {
   type CompetitionArenaPhase, type CompetitionTelemetryReport,
 } from '@/lib/online-competition-api';
 import { preloadCompetitionReconstruction, replaySolve } from './CompetitionReconstruction';
+import { canResetCompetitionCube } from './competition-cube-reset';
 
 type CubeRound = { number: number; issued: string; scramble: string; inspectAt: string | null };
 type PendingReport = { key: string; report: Omit<CompetitionTelemetryReport, 'runId'> };
 type Run = { id: string; startKey: string; runId?: string; solveKey?: string; solveSent?: boolean; terminalKey?: string; terminalSending?: boolean; terminalSent?: boolean };
-type Attempt = { id: string; round: CubeRound; target: string; machine: CompetitionCubeAttempt };
+type Attempt = { id: string; round: CubeRound; target: string; machine: CompetitionCubeAttempt; transport?: CompetitionCubeTransport };
+
+export type CompetitionCubeTransport = {
+  start(body: { serverIssuedAt: string; scramble: string; startFacelets: string }, key: string): Promise<{ runId?: string; status?: string }>;
+  phase(phase: CompetitionArenaPhase, key: string, inspectionMs?: number, reason?: CompetitionDnfReason): Promise<unknown>;
+  report(body: CompetitionTelemetryReport, key: string): Promise<unknown>;
+  firstTurnRequired?: boolean;
+  keepScrambleUntilAligned?: boolean;
+  retainInterrupted?: boolean;
+};
 
 const defaultGuidance: SmartCubeGuidanceState = { correctionActive: false, hint: null, match: null };
 const solveAnchor: Solve333 = async state => {
@@ -35,9 +46,9 @@ const solveAnchor: Solve333 = async state => {
   return solve333(state);
 };
 
-export function useCompetitionCube({ id, duel, smart, roomId, credentials, roundNumber, round, settled, offset, refresh }: {
+export function useCompetitionCube({ id, duel, smart, roomId, credentials, roundNumber, round, settled, offset, refresh, transport }: {
   id: string; duel: boolean; smart: boolean; roomId: string | null; credentials: NetBattleCredentials | null;
-  roundNumber: number; round: CubeRound | null; settled: boolean; offset: number; refresh(): void;
+  roundNumber: number; round: CubeRound | null; settled: boolean; offset: number; refresh(): void; transport?: CompetitionCubeTransport;
 }) {
   const settledRef = useRef(settled);
   settledRef.current = settled;
@@ -62,6 +73,7 @@ export function useCompetitionCube({ id, duel, smart, roomId, credentials, round
   const run = useRef<Run | null>(null);
   const draining = useRef(false);
   const lastFacelets = useRef<string | null>(null);
+  const resetRound = useRef<string | null>(null);
   const mounted = useRef(false);
   const beep = useRef(0);
   const roundId = round ? `${id}:${round.number}:${round.issued}` : '';
@@ -102,8 +114,12 @@ export function useCompetitionCube({ id, duel, smart, roomId, credentials, round
   const status = useRef(cube.status);
   status.current = cube.status;
   const phase = phaseState?.id === roundId ? phaseState.phase : null;
+  useEffect(() => {
+    if (active.current?.id === roundId) active.current.transport = transport;
+  }, [roundId, transport]);
 
-  async function submitPhase(attempt: Attempt, value: CompetitionArenaPhase, key: string, inspectionMs?: number) {
+  async function submitPhase(attempt: Attempt, value: CompetitionArenaPhase, key: string, inspectionMs?: number, reason?: CompetitionDnfReason) {
+    if (attempt.transport) return attempt.transport.phase(value, key, inspectionMs, reason);
     const number = attempt.round.number;
     return duel ? setCompetitionDuelPhase(id, number, value, key, inspectionMs)
       : setCompetitionArenaPhase(id, number, value, key, inspectionMs);
@@ -121,7 +137,7 @@ export function useCompetitionCube({ id, duel, smart, roomId, credentials, round
       context.terminalSending = true;
       context.terminalKey ??= crypto.randomUUID();
       try {
-        await submitPhase(attempt, current.reason === 'disconnected' ? 'disconnected' : 'timeout', context.terminalKey);
+        await submitPhase(attempt, current.reason === 'disconnected' ? 'disconnected' : 'timeout', context.terminalKey, undefined, current.reason);
         context.terminalSent = true;
         if (stillCurrent()) setSyncError(false);
       } catch {
@@ -136,9 +152,10 @@ export function useCompetitionCube({ id, duel, smart, roomId, credentials, round
     draining.current = true;
     try {
       if (!context.runId) {
-        const response = await startCompetitionTelemetry(id, duel, attempt.round.number, {
-          serverIssuedAt: attempt.round.issued, scramble: attempt.round.scramble, startFacelets: attempt.target,
-        }, context.startKey);
+        const proof = { serverIssuedAt: attempt.round.issued, scramble: attempt.round.scramble, startFacelets: attempt.target };
+        const transport = attempt.transport;
+        const response = await (transport ? transport.start(proof, context.startKey)
+          : startCompetitionTelemetry(id, duel, attempt.round.number, proof, context.startKey));
         if (!stillCurrent() || !response.runId) return;
         context.runId = response.runId;
       }
@@ -150,7 +167,10 @@ export function useCompetitionCube({ id, duel, smart, roomId, credentials, round
       }
       const queued = pending.current;
       if (queued && stillCurrent()) {
-        await reportCompetitionTelemetry(id, duel, attempt.round.number, { ...queued.report, runId: context.runId }, queued.key);
+        const report = { ...queued.report, runId: context.runId };
+        const transport = attempt.transport;
+        if (transport) await transport.report(report, queued.key);
+        else await reportCompetitionTelemetry(id, duel, attempt.round.number, report, queued.key);
         if (stillCurrent()) pending.current = null;
         try { localStorage.removeItem(`competition-arena-report:${attempt.id}`); } catch { /* Already recorded. */ }
       }
@@ -201,6 +221,7 @@ export function useCompetitionCube({ id, duel, smart, roomId, credentials, round
 
   useEffect(() => {
     active.current = null;
+    resetRound.current = null;
     pending.current = null;
     run.current = null;
     if (round) {
@@ -247,7 +268,7 @@ export function useCompetitionCube({ id, duel, smart, roomId, credentials, round
         }
         void flush();
       },
-    });
+    }, transport);
     try {
       const stored = JSON.parse(localStorage.getItem(`competition-arena-report:${roundId}`) ?? 'null') as { startKey: string; pending: PendingReport } | null;
       if (stored?.pending?.report.serverIssuedAt === round.issued && typeof stored.startKey === 'string') {
@@ -260,8 +281,9 @@ export function useCompetitionCube({ id, duel, smart, roomId, credentials, round
     if (!pending.current && round.inspectAt) {
       // The server has a run whose device stream was lost on a reload.
       machine.phase = { kind: 'finished', at: performance.now(), durationMs: 0, reason: 'disconnected' };
+      if (transport?.retainInterrupted) context.terminalSent = true;
     }
-    active.current = { id: roundId, round, target, machine };
+    active.current = { id: roundId, round, target, machine, transport };
     setPhase({ id: roundId, phase: machine.phase });
     if (pending.current || round.inspectAt) void flush();
     // Snapshot updates must not replace a live attempt or rebase its monotonic clock.
@@ -278,6 +300,7 @@ export function useCompetitionCube({ id, duel, smart, roomId, credentials, round
       const machine = attempt.machine;
       if (machine.phase.kind === 'scrambling') {
         if (metadata?.futureHistory) return;
+        resetRound.current = null;
         const observation = controller.observe(facelets, move);
         machine.aligned(facelets, observation.completedNow, at);
       } else {
@@ -304,9 +327,17 @@ export function useCompetitionCube({ id, duel, smart, roomId, credentials, round
 
   useEffect(() => {
     if (!cube.status.connected || !cube.facelets) return;
+    const previous = lastFacelets.current;
     lastFacelets.current = cube.facelets;
     const attempt = active.current;
     if (!attempt || settledRef.current || attempt.machine.phase.kind !== 'scrambling') return;
+    // Calibration can emit multiple state frames. Only a subsequent turn may complete the scramble.
+    if (resetRound.current === attempt.id) {
+      if (cube.facelets === previous) return;
+      if (cube.facelets === SOLVED_SMART_CUBE_FACELETS) controller.restartFromFacelets(cube.facelets);
+      else controller.syncFacelets(cube.facelets);
+      return;
+    }
     const observation = controller.observe(cube.facelets);
     attempt.machine.aligned(cube.facelets, observation.completedNow, performance.now());
   }, [controller, cube.facelets, cube.status.connected, roundId]);
@@ -344,8 +375,39 @@ export function useCompetitionCube({ id, duel, smart, roomId, credentials, round
     setDeviceOpen(false);
     setConnectAttempt(null);
   }
+  function assertResettable() {
+    // Check the live machine again in case it advanced before React hid the button.
+    if (!canResetCompetitionCube('idle', active.current?.machine.phase.kind)) {
+      throw new Error('Cube reset is unavailable during a solve');
+    }
+  }
+
+  function restartScrambleAfterReset() {
+    const attempt = active.current;
+    if (settledRef.current || attempt?.machine.phase.kind !== 'scrambling') return;
+    resetRound.current = attempt.id;
+    lastFacelets.current = SOLVED_SMART_CUBE_FACELETS;
+    controller.restartFromFacelets(SOLVED_SMART_CUBE_FACELETS);
+  }
+
+  const resetDeviceState = cube.resetDeviceState;
   return {
-    cube, anchor, quatRef, calibration, hasGyro, guidance, phase, moves, recap, live, connecting,
+    cube: {
+      ...cube,
+      resetState() {
+        assertResettable();
+        cube.resetState();
+        restartScrambleAfterReset();
+      },
+      resetDeviceState: resetDeviceState ? async () => {
+        assertResettable();
+        // The Bluetooth controller publishes the software reset before awaiting the device write.
+        const write = resetDeviceState();
+        restartScrambleAfterReset();
+        await write;
+      } : undefined,
+    },
+    anchor, quatRef, calibration, hasGyro, guidance, phase, moves, recap, live, connecting,
     macPrompt, resolveMac, deviceOpen, connectAttempt, connectDevice, openDevice, closeDevice, syncError,
     resetView: () => { calibrationRef.current = quatRef.current; setCalibration(value => value + 1); },
     inspectionMs: COMPETITION_INSPECTION_MS,

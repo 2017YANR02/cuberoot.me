@@ -121,6 +121,8 @@ import { enterpriseVerificationRoutes } from './routes/enterprise_verification.j
 import { teachingSaasRoutes } from './routes/teaching_saas.js';
 import { platformCatalogRoutes } from './routes/platform_catalog.js';
 import { platformContentRoutes } from './routes/platform_content.js';
+import { weeklyArenaRoutes } from './routes/weekly_arena.js';
+import { startWeeklyArenaMaintenance } from './platform/weekly_arena.js';
 import { platformCompetitionRoutes } from './routes/platform_competitions.js';
 import { platformCompetitionAttemptRoutes } from './routes/platform_competition_attempts.js';
 import { platformCompetitionEvidenceRoutes } from './routes/platform_competition_evidence.js';
@@ -302,6 +304,7 @@ app.route('/v1', teachingSaasRoutes);
 app.route('/v1', enterpriseVerificationRoutes);
 app.route('/v1', platformCatalogRoutes);
 app.route('/v1', platformContentRoutes);
+app.route('/v1', weeklyArenaRoutes);
 app.route('/v1', platformCompetitionRoutes);
 app.route('/v1', platformCompetitionAttemptRoutes);
 app.route('/v1', platformCompetitionEvidenceRoutes);
@@ -461,6 +464,7 @@ startCalendarReminderSweep();
 startRecordPushSweep();
 startRecordNotificationSweep();
 startCompetitionRegistrationReminders();
+startWeeklyArenaMaintenance();
 
 // 首页「今日公示」数据源:后台轮询 WCA announced_at(独立于监控门控).启动 90s 后首拉,之后每 20min.
 startAnnouncedCompsPoller();

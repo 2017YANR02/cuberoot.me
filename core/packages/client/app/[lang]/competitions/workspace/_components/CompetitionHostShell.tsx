@@ -11,51 +11,78 @@ import PageBackLink from '@/components/PageBackLink';
 import { PlatformState } from '@/components/platform/PlatformState';
 import { CompetitionHostAccessContext, useCompetitionRole } from '@/hooks/useCompetitionRole';
 import { useT } from '@/hooks/useT';
+import { useLiveUrlSuffix } from '@/hooks/useLiveUrlSuffix';
 import { hasAdminAccess, nextQuery, useAuthUser, useOwnerKey } from '@/lib/auth-store';
 import { COMPETITIONS_PATH, COMPETITION_ACTIVITIES_PATH, COMPETITION_ACTIVITIES_TITLE, COMPETITION_HOST_PATH, COMPETITION_HOST_TITLE, COMPETITION_WORKSPACES, competitionWorkspaceHref, matchCompetitionHostRoute } from '@/lib/competition-links';
 
 export function CompetitionHostShell({ children }: { children: ReactNode }) {
   const t = useT();
   const pathname = usePathname();
+  const urlSuffix = useLiveUrlSuffix();
   const user = useAuthUser();
   const owner = useOwnerKey();
   const admin = hasAdminAccess(user);
   const supervisor = useCompetitionRole(admin ? null : 'supervisor');
   const organizer = useCompetitionRole(admin ? null : 'organizer');
-  const allowed = Boolean(user) && (admin || organizer.allowed);
+  const canHost = Boolean(user) && (admin || organizer.allowed);
+  const canSupervise = Boolean(user) && (admin || supervisor.allowed);
   const path = pathname.replace(/^\/(?:en|zh)(?=\/|$)/, '');
   const route = matchCompetitionHostRoute(path.slice(COMPETITION_HOST_PATH.length).split('/').filter(Boolean));
   const active = route?.mode;
-  let fallback = COMPETITION_HOST_PATH;
-  if (active === 'overview') fallback = COMPETITIONS_PATH;
-  if (route?.id) fallback = active === 'activities' ? COMPETITION_ACTIVITIES_PATH : competitionWorkspaceHref('manage');
+  const judging = active === 'supervise';
+  const adminOnly = active === 'review' || active === 'activities';
+  const ready = adminOnly || (judging ? supervisor.ready : organizer.ready);
+  const allowed = judging ? canSupervise : adminOnly ? admin : canHost;
+  const superviseHref = competitionWorkspaceHref('supervise');
+  const workspaceReturn = canHost ? COMPETITION_HOST_PATH : canSupervise ? superviseHref : COMPETITIONS_PATH;
+  let fallback = workspaceReturn;
+  if ((active === 'overview' && allowed) || (judging && !route?.id && !canHost)) fallback = COMPETITIONS_PATH;
+  if (allowed && route?.id) {
+    if (active === 'activities') fallback = COMPETITION_ACTIVITIES_PATH;
+    else if (judging) fallback = superviseHref;
+    else if (active === 'manage') fallback = competitionWorkspaceHref('manage');
+  }
   const supervise = COMPETITION_WORKSPACES.supervise.title;
   const review = COMPETITION_WORKSPACES.review.title;
-  const supervisionItem = { id: 'supervise', href: competitionWorkspaceHref('supervise'), label: t(supervise.zh, supervise.en), icon: <Video size={19} /> };
+  const supervisionItem = { id: 'supervise', href: superviseHref, label: t(supervise.zh, supervise.en), icon: <Video size={19} /> };
   const items = [
-    ...(admin || supervisor.allowed ? [supervisionItem] : []),
     { id: 'overview', href: COMPETITION_HOST_PATH, label: t('概览', 'Overview'), icon: <LayoutDashboard size={19} /> },
     { id: 'manage', href: competitionWorkspaceHref('manage'), label: t(COMPETITION_WORKSPACES.manage.title.zh, COMPETITION_WORKSPACES.manage.title.en), icon: <ListChecks size={19} /> },
     { id: 'create', href: competitionWorkspaceHref('create'), label: t(COMPETITION_WORKSPACES.create.title.zh, COMPETITION_WORKSPACES.create.title.en), icon: <Plus size={19} /> },
+    ...(canSupervise ? [supervisionItem] : []),
     ...(admin ? [
       { id: 'review', href: competitionWorkspaceHref('review'), label: t(review.zh, review.en), icon: <ShieldCheck size={19} /> },
       { id: 'activities', href: COMPETITION_ACTIVITIES_PATH, label: t(COMPETITION_ACTIVITIES_TITLE.zh, COMPETITION_ACTIVITIES_TITLE.en), icon: <CalendarDays size={19} /> },
     ] : []),
   ];
 
-  const body = !user ? <PlatformState kind="permission" permissionHref={'/account' + nextQuery(pathname)} />
-    : !organizer.ready ? <PlatformState kind="loading" />
-      : !allowed ? <PlatformState kind="permission"
-        message={t('通过主办资格审核后可使用办赛工作台。', 'The competition workspace is available to approved organizers.')}
-        permissionHref={competitionWorkspaceHref('apply')}
-        permissionLabel={t('查看主办资格申请', 'View organizer application')} />
-        : active === 'activities' && !admin ? <PlatformState kind="permission"
-          message={t('只有网站管理员可以管理活动。', 'Event management requires a site administrator.')}
-          permissionHref={COMPETITION_HOST_PATH} permissionLabel={t('返回办赛概览', 'Back to workspace overview')} />
-          : <CompetitionHostAccessContext key={owner} value>{children}</CompetitionHostAccessContext>;
+  const navigationItems = canHost ? items : canSupervise ? [supervisionItem] : [];
+  const returnTo = pathname + (urlSuffix.match(/[?#].*$/)?.[0] ?? '');
+  let body: ReactNode;
+  if (!user) {
+    body = <PlatformState kind="permission" permissionHref={'/account' + nextQuery(returnTo)} />;
+  } else if (!ready) {
+    body = <PlatformState kind="loading" />;
+  } else if (allowed) {
+    body = <CompetitionHostAccessContext key={owner} value>{children}</CompetitionHostAccessContext>;
+  } else if (judging || adminOnly) {
+    const reason = judging ? t('当前账号没有执场监考权限。', 'This account does not have judging access.')
+      : active === 'review' ? t('只有网站管理员可以审核赛事。', 'Competition review requires a site administrator.')
+        : t('只有网站管理员可以管理活动。', 'Event management requires a site administrator.');
+    const returnLabel = canHost ? t('返回办赛概览', 'Back to workspace overview')
+      : canSupervise ? t('返回执场监考', 'Back to judging assignments')
+        : t('返回赛事大厅', 'Back to the competition lobby');
+    body = <PlatformState kind="permission" message={reason}
+      permissionHref={workspaceReturn} permissionLabel={returnLabel} />;
+  } else {
+    body = <PlatformState kind="permission"
+      message={t('通过主办资格审核后可使用办赛工作台。', 'The competition workspace is available to approved organizers.')}
+      permissionHref={competitionWorkspaceHref('apply')}
+      permissionLabel={t('查看主办资格申请', 'View organizer application')} />;
+  }
 
   return <NavigationShell className="competition-host" mainClassName="competition-host-main competition-center" contentAs="main"
-    showNavigation={allowed || supervisor.allowed} items={allowed ? items.map(item => ({ ...item, active: item.id === active })) : supervisor.allowed ? [supervisionItem] : []}
+    showNavigation={navigationItems.length > 0} items={navigationItems.map(item => ({ ...item, active: item.id === active }))}
     labels={{
       navigation: t('办赛工作台导航', 'Competition workspace navigation'),
       show: t('展开侧栏', 'Expand sidebar'), hide: t('收起侧栏', 'Collapse sidebar'),

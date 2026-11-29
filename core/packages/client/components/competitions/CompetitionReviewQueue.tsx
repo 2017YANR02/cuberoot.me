@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { ArrowUpRight } from '@app-foundation/icons/lucide';
 import AppLink from '@/components/AppLink';
 import { EventIcon } from '@/components/EventIcon/EventIcon';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
@@ -74,7 +75,9 @@ function ReviewDetails({ item, supervisors, onSaved }: { item: OnlineCompetition
     {item.offlineVenue && <p>{[item.offlineVenue.city, item.offlineVenue.address, item.offlineVenue.contact, item.offlineVenue.checkinGuide].filter(Boolean).join(' · ')}</p>}
     <p className="competition-review-policy">{item.refundPolicy}</p>
     <p className="competition-review-policy">{item.recordingPolicy}</p>
-    <AppLink href={competitionHref(id)} prefetch={false}>{t('预览报名页', 'Preview registration')}</AppLink>
+    <AppLink className="competition-secondary" href={competitionHref(id)} prefetch={false} target="_blank" rel="noopener noreferrer">
+      {t('预览报名页', 'Preview registration')} <ArrowUpRight size={15} aria-hidden />
+    </AppLink>
     {item.sessions.filter(s => !s.kind || s.kind === 'supervised').map(s => <div className="competition-field competition-review-session" key={s.id}>
       <span>{date(s.startsAt)} – {date(s.endsAt)} · {t(`${s.capacity} 位`, `${s.capacity} places`)}</span>
       {s.staffed ? <span>{t('已排班', 'Assigned')}</span> : s.assistanceRequested && <label className="competition-field">

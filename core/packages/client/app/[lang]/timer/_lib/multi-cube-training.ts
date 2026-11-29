@@ -171,6 +171,14 @@ export class MultiCubeTrainingController<
     this.drainFinished();
   }
 
+  startExternal(): void {
+    const cube = this.activeId ? this.cubes.get(this.activeId) : undefined;
+    if (!cube) return;
+    cube.stage = 'running';
+    cube.controller.setRunning(true);
+    this.emit();
+  }
+
   /** Called after an explicit host abort/reset; other cubes keep their tickets. */
   finishActive(): void {
     if (this.activeId) { this.finishedId = this.activeId; this.drainFinished(); }
@@ -181,7 +189,8 @@ export class MultiCubeTrainingController<
     const beforeActive = this.activeId;
     const beforeScramble = this.scrambleId;
     const phase = this.options.timer.getPhase();
-    if (active?.connected && active.stage === 'active' && this.options.timer.autoReadyOnScramble()
+    if (active?.connected && active.stage === 'active' && !this.options.timer.isExternalTimerActive?.()
+      && this.options.timer.autoReadyOnScramble()
       && (phase === 'idle' || phase === 'stopped')
       && this.options.timer.canStartAttempt() && this.options.timer.isTimingEnabled()) {
       this.options.timer.armFromCube();
@@ -235,7 +244,8 @@ export class MultiCubeTrainingController<
           this.activeId = cube.id;
           cube.stage = 'active';
           this.options.onActive(cube.id, cube.context);
-          if (this.options.timer.autoReadyOnScramble() && this.options.timer.canStartAttempt()
+          if (!this.options.timer.isExternalTimerActive?.()
+            && this.options.timer.autoReadyOnScramble() && this.options.timer.canStartAttempt()
             && this.options.timer.isTimingEnabled()) this.options.timer.armFromCube(timestamp, source?.id === cube.id ? source.clock : undefined);
         }
       }

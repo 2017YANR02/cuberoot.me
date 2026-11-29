@@ -14,6 +14,7 @@ export function PlatformState({
   onRetry,
   permissionHref = '/account',
   permissionLabel,
+  compact,
 }: {
   kind: StateKind;
   title?: string;
@@ -21,8 +22,15 @@ export function PlatformState({
   onRetry?: () => void;
   permissionHref?: string;
   permissionLabel?: string;
+  compact?: boolean;
 }) {
   const t = useT();
+  if (compact && kind === 'permission') {
+    return <div className="competition-offstage-permission" role="status">
+      <p>{message ?? t('请登录后继续。', 'Sign in to continue.')}</p>
+      <AppLink href={permissionHref} className="competition-primary" prefetch={false}>{permissionLabel ?? t('前往登录', 'Sign in')}</AppLink>
+    </div>;
+  }
   if (kind === 'permission' && !message) {
     return (
       <div className="platform-state platform-state-permission platform-sign-in-state" role="status">

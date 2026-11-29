@@ -46,6 +46,7 @@ export class CompetitionCubeAttempt {
       finish(phase: Extract<CompetitionCubePhase, { kind: 'finished' }>, inspectionMs: number, recording: ReturnType<SmartCubeAttemptProducer['finish']>): void;
       device(): { device?: SmartCubeAttemptDevice; grip?: SmartCubeStartingGrip };
     },
+    private readonly options: { firstTurnRequired?: boolean; keepScrambleUntilAligned?: boolean } = {},
   ) {
     this.phase = { kind: 'scrambling', at: issuedAt };
   }
@@ -60,6 +61,11 @@ export class CompetitionCubeAttempt {
 
   move({ move, at, facelets, clock }: Move) {
     if (this.phase.kind === 'confirming' || this.phase.kind === 'inspecting') {
+      const deadline = competitionSolveStart(this.alignedAt!);
+      if (this.options.firstTurnRequired && at >= deadline) {
+        this.finish(deadline, 'solve_timeout');
+        return;
+      }
       this.start(competitionSolveStart(this.alignedAt!, at));
     }
     this.tick(at);
@@ -73,9 +79,11 @@ export class CompetitionCubeAttempt {
       this.setPhase({ kind: 'inspecting', at: this.phase.at + COMPETITION_SCRAMBLE_CONFIRM_MS });
     }
     if (this.phase.kind === 'inspecting' && at >= competitionSolveStart(this.alignedAt!)) {
-      this.start(competitionSolveStart(this.alignedAt!));
+      const deadline = competitionSolveStart(this.alignedAt!);
+      if (this.options.firstTurnRequired) this.finish(deadline, 'solve_timeout');
+      else this.start(deadline);
     }
-    if (this.phase.kind === 'scrambling' && at >= this.issuedAt + COMPETITION_STAGE_LIMIT_MS) {
+    if (this.phase.kind === 'scrambling' && !this.options.keepScrambleUntilAligned && at >= this.issuedAt + COMPETITION_STAGE_LIMIT_MS) {
       this.finish(this.issuedAt + COMPETITION_STAGE_LIMIT_MS, 'scramble_timeout');
     } else if (this.phase.kind === 'running' && at >= this.phase.at + COMPETITION_STAGE_LIMIT_MS) {
       this.finish(this.phase.at + COMPETITION_STAGE_LIMIT_MS, 'solve_timeout');
@@ -84,6 +92,7 @@ export class CompetitionCubeAttempt {
 
   disconnected(at: number) {
     this.tick(at);
+    if (this.options.keepScrambleUntilAligned && this.phase.kind === 'scrambling') return;
     if (at >= this.issuedAt && this.phase.kind !== 'finished') this.finish(at, 'disconnected');
   }
 

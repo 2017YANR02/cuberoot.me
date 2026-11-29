@@ -50,6 +50,7 @@ it('keeps the Platform instructor catalog public and read-only even for a signed
     await act(async () => root.render(tree));
     expect(host.querySelector('.platform-route-header h1:not(.sr-only)')?.textContent).toBe('全部讲师');
     expect([...host.querySelectorAll('.platform-course-grid .platform-course-card h2')].map(node => node.textContent)).toEqual(['公开讲师']);
+    expect(host.querySelector('.platform-course-catalog-grid')).toBeNull();
     expect(host.querySelector('.platform-course-card-link')?.getAttribute('href')).toBe('/platform/teachers/1');
     expect(host.querySelector('.directory-entry')).toBeNull();
     expect(mocks.ownedEntries).not.toHaveBeenCalled();

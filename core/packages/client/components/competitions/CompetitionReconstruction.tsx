@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
 import { Play } from 'lucide-react';
 import type { Solve } from '@cuberoot/shared/timer';
@@ -9,6 +9,7 @@ import { useT } from '@/hooks/useT';
 import { onIdle } from '@/lib/on-idle';
 import { useWebReconstructHost } from '@/lib/use-web-reconstruct-host';
 import { getCompetitionAttemptReplay, type CompetitionReplay } from '@/lib/online-competition-api';
+import { animateArenaMotion } from './CompetitionArenaFrame';
 
 const loadRecap = () => import('@cuberoot/timer-ui/solve-recap');
 const loadModal = () => import('@cuberoot/timer-ui/reconstruct-modal');
@@ -34,8 +35,19 @@ export function replaySolve(id: string, replay: CompetitionReplay | null): Solve
 export function CompetitionRecap({ solve, onDismiss, onFull }: { solve: Solve; onDismiss(): void; onFull(): void }) {
   const host = useWebReconstructHost();
   const lang = useLang();
-  return <div className="competition-arena-recap" data-site-surface="panel">
-    <SolveRecap host={host} isZh={lang === 'zh'} solve={solve} history={[]} onDismiss={onDismiss} onFull={onFull} previewOnly />
+  const panel = useRef<HTMLDivElement>(null);
+  const exit = useRef<Animation | undefined>(undefined);
+  useEffect(() => () => exit.current?.cancel(), []);
+  function dismiss() {
+    if (exit.current) return;
+    exit.current = panel.current ? animateArenaMotion(panel.current,
+      { opacity: 1, transform: 'none' },
+      { opacity: 0, transform: 'translateY(4px)' }) : undefined;
+    if (exit.current) void exit.current.finished.then(onDismiss, () => {});
+    else onDismiss();
+  }
+  return <div ref={panel} className="competition-arena-recap" data-site-surface="panel">
+    <SolveRecap host={host} isZh={lang === 'zh'} solve={solve} history={[]} onDismiss={dismiss} onFull={onFull} previewOnly />
   </div>;
 }
 
@@ -53,8 +65,8 @@ export function CompetitionReplayDialog({ own, opponent, onClose }: { own: Solve
   return <ReconstructModal solve={solve} host={host} isZh={lang === 'zh'} onClose={onClose} headerControls={controls} />;
 }
 
-export function CompetitionReplayButton({ registrationId, number, publicReplay, children }: {
-  registrationId: string; number: number; publicReplay?: boolean; children: ReactNode;
+export function CompetitionReplayButton({ registrationId, number, publicReplay, children, offstage = false }: {
+  registrationId: string; number: number; publicReplay?: boolean; children: ReactNode; offstage?: boolean;
 }) {
   const t = useT();
   const [solve, setSolve] = useState<Solve | null>(null);
@@ -72,7 +84,7 @@ export function CompetitionReplayButton({ registrationId, number, publicReplay, 
     finally { setBusy(false); }
   }
   return <>
-    <button className="competition-secondary competition-replay-button" type="button" disabled={busy} onClick={() => void open()}>
+    <button className="competition-secondary competition-replay-button" data-offstage-replay={offstage || undefined} type="button" disabled={busy} onClick={() => void open()}>
       {children} <Play size={11} aria-hidden />
       <span className="sr-only">{t(`查看第 ${number} 把复盘`, `Replay attempt ${number}`)}</span>
     </button>

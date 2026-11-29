@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { competitionDateTime } from '@/lib/competition-date';
-import type { CompetitionRegistration, CompetitionSession } from '@/lib/online-competition-api';
+import type { CompetitionRegistration, CompetitionSession, OnlineCompetition } from '@/lib/online-competition-api';
 
 export const COMPETITION_RESERVATION_MS = 30 * 60 * 1000;
 
@@ -60,4 +60,32 @@ export function focusCompetitionElement(element: HTMLElement | null | undefined)
     block: 'center',
   });
   element.focus({ preventScroll: true });
+}
+
+/** Presentation of published competition times in the same zone as the registration controls. */
+export function competitionRelativeTime(value: string, now: number, t: (zh: string, en: string) => string) {
+  const minutes = (Date.parse(value) - now) / 60_000;
+  if (!now || !Number.isFinite(minutes)) return '';
+  if (minutes < 0) {
+    const elapsed = Math.floor(-minutes);
+    return t(`已过 ${elapsed} 分钟`, `${elapsed} min ago`);
+  }
+  if (minutes >= 60) {
+    const hours = Math.round(minutes / 60);
+    return t(`约 ${hours} 小时后`, `In about ${hours} h`);
+  }
+  const upcoming = Math.ceil(minutes);
+  return t(`约 ${upcoming} 分钟后`, `In about ${upcoming} min`);
+}
+
+export function competitionPriceWithCurrency(minor: number, currency: string) {
+  return `${competitionMoney(minor, currency)} ${currency}`;
+}
+
+/** The two published refund templates have a known cutoff. Custom policies do not. */
+export function competitionRefundRestricted(competition: Pick<OnlineCompetition, 'startsAt' | 'refundTemplate'>, now: number) {
+  const starts = Date.parse(competition.startsAt);
+  if (!now || !Number.isFinite(starts)) return false;
+  if (competition.refundTemplate === 'before_24h') return now > starts - 86_400_000;
+  return competition.refundTemplate === 'before_start' && now >= starts;
 }

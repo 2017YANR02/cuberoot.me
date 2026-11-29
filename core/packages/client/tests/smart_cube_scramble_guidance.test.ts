@@ -29,6 +29,28 @@ const target = (scramble: string) => {
   return facelets;
 };
 
+it('drops a pending correction and rebuilds the original first step on a device reset', async () => {
+  const pending = deferred<string | null>();
+  const solve = vi.fn(() => pending.promise);
+  const controller = createSmartCubeGuidanceController({ solve });
+  controller.setConnected(true);
+  controller.setContext({ id: 1, scramble: 'R U', targetFacelets: target('R U') });
+  controller.observe(target('F'));
+  expect(solve).toHaveBeenCalledOnce();
+
+  const reset = controller.restartFromFacelets(target(''));
+  expect(reset).toMatchObject({ correctionActive: false, match: false, hint: {
+    done: [], current: 'R', pending: ['U'], displayMoves: [
+      expect.objectContaining({ token: 'R', state: 'current' }),
+      expect.objectContaining({ token: 'U', state: 'pending' }),
+    ],
+  } });
+  pending.resolve("F' R U");
+  await flush();
+  expect(controller.snapshot()).toBe(reset);
+  controller.dispose();
+});
+
 it('invalidates correction work when the grip changes even if the physical target is unchanged', async () => {
   const pending = deferred<string | null>();
   const controller = createSmartCubeGuidanceController({ solve: () => pending.promise });

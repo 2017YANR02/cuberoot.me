@@ -1086,6 +1086,40 @@ it('records one exact Stackmat reading with its starting scramble and keeps the 
   expect(saved()[0]).toMatchObject({timeMs:12345, penalty:'ok', event:'333', scramble:'R'});
 });
 
+it('lets Stackmat stop a solve while the connected cube supplies the replay', async () => {
+  const disconnect = vi.fn(async () => undefined);
+  await act(async () => setRadio({ ...radio, disconnect }));
+  await act(async () => move('R', 1_100));
+  expect(phase).toBe('ready');
+  await act(async () => container.querySelector<HTMLButtonElement>('.shell-device-center-trigger')!.click());
+  const item = [...container.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(button => button.textContent?.includes('Stackmat'))!;
+  await act(async () => item.click());
+  expect(disconnect).not.toHaveBeenCalled();
+  expect(phase).toBe('idle');
+
+  const emit = async (event: ExternalTimerEvent) => act(async () => {
+    for (const listener of stackmatListeners) listener(event);
+  });
+  now = 2_000;
+  await emit({ state: 'RUNNING' });
+  await act(async () => {
+    options.onGyro?.({ w: 1, x: 0, y: 0, z: 0 }, 2_100);
+    move("R'", 2_300);
+    options.onSolved?.(2_300);
+  });
+  expect(phase).toBe('running');
+  expect(saved()).toHaveLength(0);
+
+  await emit({ state: 'STOPPED', solveTime: 1_234 });
+  await settle();
+  expect(saved()).toHaveLength(1);
+  expect(saved()[0]).toMatchObject({
+    timeMs: 1_234, scramble: 'R', moves: [{ m: "R'", ts: 300 }],
+    device: { model: 'gan-v4', name: 'GAN16ui' }, gyro: expect.any(String),
+    stageSegments: { solvedMs: 1_234 },
+  });
+});
+
 it('blocks cube starts in full statistics and Back closes the dialog before history', async () => {
   await act(async () => { wideViewport = true; mediaListeners.forEach(fn => fn()); });
   await act(async () => container.querySelector<HTMLButtonElement>('.shell-stat-rail')!.click());

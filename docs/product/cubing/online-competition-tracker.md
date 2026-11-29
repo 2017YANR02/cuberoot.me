@@ -1,10 +1,10 @@
 # CubeRoot 线上赛事规划与跟踪
 
-状态：Web 和 API 已接入统一赛事流程，完成本地集成验证。创建日期：2026-09-10。最新更新：2026-11-25。
+状态：Web 和 API 已接入统一赛事流程，完成本地集成验证。创建日期：2026-09-10。最新更新：2026-11-28。
 
 ## 当前流程设计
 
-[赛事大厅](http://127.0.0.1:3000/zh/competitions) 展示公开赛事、个人参赛安排和三项筛选。[办赛工作台](http://127.0.0.1:3000/zh/competitions/workspace) 提供报名与收款概览、赛事管理和三步发赛向导。[审核台](http://127.0.0.1:3000/zh/competitions/admin/review) 集中处理赛事和主办资质申请。外部主办方提审后，由平台核定收费结算条款及协助排班。退回意见保留在草稿和站内通知中。
+[赛事大厅](http://127.0.0.1:3000/zh/competitions) 展示公开赛事、个人参赛安排和三项筛选。[办赛工作台](http://127.0.0.1:3000/zh/competitions/workspace) 提供报名与收款概览、赛事管理和三步发赛向导。[审核台](http://127.0.0.1:3000/zh/competitions/workspace/review) 集中处理赛事和主办资质申请。外部主办方提审后，由平台核定收费结算条款及协助排班。退回意见保留在草稿和站内通知中。
 
 | 赛型 | 报名与执行 | 成绩 |
 | --- | --- | --- |
@@ -96,7 +96,7 @@ WCA 比赛中心 `/wca/comp`、RecordRanks `/contests` 和 CubeRoot 自办赛分
 
 ## 5. 产品入口与页面
 
-当前公开入口为 `/competitions`，详情为 `/competitions/:id`。管理员和获准办赛的机构负责人从赛事首页进入 `/competitions/workspace`，在概览查看最近草稿，从工作台进入 `/competitions/workspace/create` 或 `/competitions/workspace/manage`。管理员在工作台可进入主办方审核和普通活动管理。执场与主办方申请继续使用 `/competitions/supervise` 和 `/competitions/apply`。退役的赛事管理路径返回 404。报名、订单和付款复用平台活动与交易后端。
+当前公开入口为 `/competitions`，详情为 `/competitions/:id`。管理员和获准办赛的机构负责人从赛事首页进入 `/competitions/workspace`，在概览查看最近草稿，从工作台进入 `/competitions/workspace/create` 或 `/competitions/workspace/manage`。受分配的监考员通过 `/competitions/workspace/supervise` 进入同一工作台外壳。管理员在 `/competitions/workspace/review` 审核赛事和主办资质，并可从侧栏进入普通活动管理。主办方申请使用 `/competitions/apply`。旧执场和审核入口重定向到相应工作台栏目，退役的赛事管理路径返回 404。报名、订单和付款复用平台活动与交易后端。
 
 新建线上比赛分为比赛信息和时间安排两步。主办方填写比赛名称、赛制、魔方类型、比赛项目、报名费、人数上限及报名和比赛各自的开始与结束时间。普通魔方可选现役 WCA 用时项目，智能魔方当前支持三阶。免费比赛的报名费填 0，金额以人民币分保存。保存后在赛事管理中查看或修改草稿。报名截止后由系统依据报名名单生成赛程及对阵。当前迭代交付草稿，公开报名和自动排赛接入后开放发布。
 

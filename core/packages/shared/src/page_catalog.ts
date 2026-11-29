@@ -468,6 +468,10 @@ export const PAGE_META: Record<string, PageMetaEntry> = {
       en: 'Find CubeRoot self-service, supervised and in-person partner competitions, register and view results.',
     },
   },
+  'competitions/weekly': {
+    title: { zh: '周擂台赛', en: 'Weekly Arena' },
+    description: { zh: '用蓝牙智能魔方挑战每周 Top-20 算术平均榜。', en: 'Compete on the weekly Top 20 average leaderboard with a Bluetooth smart cube.' },
+  },
   'competitions/[...segments]': { title: { zh: '比赛详情', en: 'Competition details' } },
   'contests': {
     title: { zh: '非官方比赛与纪录', en: 'Unofficial contests & records' },

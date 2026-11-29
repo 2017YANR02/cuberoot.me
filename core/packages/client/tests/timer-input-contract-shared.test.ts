@@ -496,11 +496,12 @@ describe('Web migration consumes the shared contract', () => {
       compilerOptions: { target: ts.ScriptTarget.ES2022 },
     }).outputText;
     for (const mode of [undefined, 'manual']) {
-      for (const blocked of ['none', 'layout', 'unready', 'mismatch', 'timing-disabled']) {
+      for (const blocked of ['none', 'layout', 'unready', 'mismatch', 'timing-disabled', 'external']) {
         const timer = { armFromCube: vi.fn(() => true), onPressDown: vi.fn() };
         const context = {
           isPllChain: false,
           multiEnabledRef: { current: false },
+          externalTimerActiveRef: { current: blocked === 'external' },
           layoutEditingRef: { current: blocked === 'layout' },
           simulationFile: undefined,
           trainingTimingModeRef: { current: () => mode },
@@ -514,7 +515,7 @@ describe('Web migration consumes the shared contract', () => {
         };
         const press = runInNewContext(code, context) as () => boolean;
         const allowed = mode === 'manual' ? blocked === 'none'
-          : !['layout', 'unready'].includes(blocked);
+          : !['layout', 'unready', 'external'].includes(blocked);
         expect(press(), String(mode) + ':' + blocked).toBe(allowed);
         expect(timer.armFromCube).toHaveBeenCalledTimes(allowed && mode === 'manual' ? 1 : 0);
         expect(timer.onPressDown).toHaveBeenCalledTimes(allowed && !mode ? 1 : 0);

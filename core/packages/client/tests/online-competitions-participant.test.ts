@@ -10,10 +10,14 @@ import { OnlineCompetitions } from '@/components/competitions/OnlineCompetitions
 import { CompetitionReportShare } from '@/components/competitions/CompetitionReport';
 import type { CompetitionCameraState } from '@/components/competitions/CompetitionVideoRoom';
 import CompetitionCenter from '@/app/[lang]/competitions/page';
+import CompetitionPage, * as competitionPageModule from '@/app/[lang]/competitions/[...segments]/page';
+import CompetitionHostPage, { generateStaticParams as generateWorkspaceParams } from '@/app/[lang]/competitions/workspace/[[...sections]]/page';
+import { COMPETITION_ADMIN_DESTINATIONS, DESTINATION_SECTIONS } from '@/app/[lang]/admin/sections';
 import { CompetitionHostShell } from '@/app/[lang]/competitions/workspace/_components/CompetitionHostShell';
 import { CompetitionHostOverview } from '@/app/[lang]/competitions/workspace/_components/CompetitionHostOverview';
 import type { CompetitionArenaSnapshot, CompetitionBracketMatch, CompetitionRegistration, MyCompetitionEntry, OnlineCompetition, OrganizerApplication } from '@/lib/online-competition-api';
-import { matchCompetitionHostRoute, matchCompetitionRoute } from '@/lib/competition-links';
+import { competitionWorkspaceHref, matchCompetitionHostRoute, matchCompetitionRoute } from '@/lib/competition-links';
+import { isRetiredRoute } from '@/lib/retired-routes';
 
 const api = vi.hoisted(() => ({
   user: null as { uid: number; isAdmin?: boolean } | null,
@@ -119,6 +123,7 @@ vi.mock('@cuberoot/timer-ui', async importOriginal => ({
 }));
 const cubeFixture = vi.hoisted(() => ({
   connected: false, facelets: null as string | null, connect: vi.fn(), mounted: vi.fn(), unmounted: vi.fn(),
+  deviceOpen: false, phase: null as { kind: 'scrambling'; at: number } | null,
   remote: {} as Record<string, NetBattleLiveCubePlayer>, version: 0, listeners: new Set<() => void>(),
 }));
 function subscribeCube(listener: () => void) {
@@ -140,9 +145,9 @@ vi.mock('@/components/competitions/useCompetitionCube', () => ({
         status: { connected: cubeFixture.connected, brand: 'gan', deviceName: 'GAN 16 test', battery: null },
         facelets: cubeFixture.facelets,
       },
-      openDevice: cubeFixture.connect,
+      deviceOpen: cubeFixture.deviceOpen, openDevice: cubeFixture.connect, closeDevice: () => {},
       anchor: { moves: [], algAnchored: false },
-      guidance: { correctionActive: false }, phase: null, moves: 0, recap: null, live: { players: cubeFixture.remote },
+      guidance: { correctionActive: false }, phase: cubeFixture.phase, moves: 0, recap: null, live: { players: cubeFixture.remote },
     };
   },
 }));
@@ -192,6 +197,8 @@ describe('online competition views', () => {
     api.user = null;
     api.push.mockReset();
     cubeFixture.connected = false;
+    cubeFixture.deviceOpen = false;
+    cubeFixture.phase = null;
     cubeFixture.facelets = null;
     cubeFixture.connect.mockReset().mockResolvedValue(undefined);
     cubeFixture.mounted.mockClear();
@@ -208,7 +215,10 @@ describe('online competition views', () => {
     api.competitionSupervisors.mockReset().mockResolvedValue({ supervisors: [{ id: 8, name: '监督员' }] });
     api.listCompetitionReviewQueue.mockReset().mockResolvedValue({ competitions: [], supervisors: [] });
     api.listOrganizerReviewQueue.mockReset().mockResolvedValue({ applications: [] });
-    api.getCompetitionHostOverview.mockReset();
+    api.getCompetitionHostOverview.mockReset().mockResolvedValue({
+      currency: 'CNY', competitionCount: 0, competitions: [],
+      totals: { registered: 0, netCollectedMinor: '0', refundedMinor: '0', organizerAmountMinor: '0' },
+    });
     api.listTeachingOrganizations.mockReset().mockResolvedValue([]);
     api.createOnlineCompetition.mockReset();
     api.updateCompetitionDraft.mockReset().mockResolvedValue({ id: 'draft', status: 'draft' });
@@ -245,6 +255,16 @@ describe('online competition views', () => {
     })));
   }
 
+  async function renderWorkspace(sections: string[] = [], searchParams: { tab?: string } = {}) {
+    api.pathname = ['/zh/competitions/workspace', ...sections].join('/');
+    const content = await CompetitionHostPage({
+      params: Promise.resolve({ lang: 'zh', sections }), searchParams: Promise.resolve(searchParams),
+    });
+    await act(async () => root.render(createElement(NuqsTestingAdapter, {
+      children: createElement(CompetitionHostShell, { children: content }),
+    })));
+  }
+
   function button(label: string) {
     return [...host.querySelectorAll('button')].find(element => element.textContent?.trim() === label)!;
   }
@@ -264,10 +284,29 @@ describe('online competition views', () => {
     api.listOnlineCompetitions.mockResolvedValue({ competitions: [fixture('past', { status: 'completed' }), fixture('open')] });
     await render();
     expect([...host.querySelectorAll('.competition-list-row')].map(row => row.getAttribute('href')))
+      .toEqual(['/competitions/open']);
+    const archive = host.querySelector<HTMLDetailsElement>('details.competition-archive')!;
+    await act(async () => { archive.open = true; archive.dispatchEvent(new Event('toggle')); });
+    expect([...host.querySelectorAll('.competition-list-row')].map(row => row.getAttribute('href')))
       .toEqual(['/competitions/open', '/competitions/past']);
     expect(host.querySelector('.competition-list-row')?.textContent).toContain('普通魔方');
     expect(host.querySelector('details.competition-archive > summary')?.textContent).toContain('已结束的比赛');
     expect(host.querySelector('details.competition-archive a')?.textContent).toContain('查看成绩');
+  });
+
+  it('shows past competitions immediately when no active rows match and tolerates old ticket data', async () => {
+    api.listOnlineCompetitions.mockResolvedValue({ competitions: [fixture('archived', { status: 'completed' })] });
+    await render();
+    expect(host.querySelector('details.competition-archive')).toBeNull();
+    expect(host.querySelector('.competition-list-row')?.textContent).toContain('查看成绩');
+    expect(host.textContent).toContain('当前暂无进行中或报名中的比赛');
+
+    const open = fixture('legacy-open');
+    api.listOnlineCompetitions.mockResolvedValue({ competitions: [open] });
+    await act(async () => root.render(null));
+    await render();
+    expect(host.querySelector('.competition-list-capacity')).toBeNull();
+    expect(host.querySelector('.competition-list-row .competition-list-action')?.textContent).toBe('报名');
   });
 
   it('shows registration controls only during registration', async () => {
@@ -320,52 +359,117 @@ describe('online competition views', () => {
     expect(registered.hasAttribute('data-low')).toBe(false);
     expect(payment.hasAttribute('data-low')).toBe(false);
     expect([full, registered, payment, open].map(card => card.querySelector('.competition-option-price')?.textContent))
-      .toEqual(['免费', '¥10.00', '¥38.00', '¥25.00']);
+      .toEqual(['免费', '¥10.00 CNY', '¥38.00 CNY', '¥25.00 CNY']);
+    expect(host.querySelector('.competition-key-strip')?.textContent).not.toContain('¥25.00 CNY');
     expect(registered.disabled).toBe(true);
     expect(registered.textContent).toContain('已报名');
     expect(payment.disabled).toBe(true);
     expect(payment.textContent).toContain('待付款');
     expect(open.getAttribute('aria-pressed')).toBe('true');
-    expect(open.hasAttribute('data-low')).toBe(true);
+    expect(open.textContent).not.toContain('余');
     expect(host.querySelector('.competition-session')?.getAttribute('aria-pressed')).toBe('true');
     await act(async () => full.click());
     expect(open.getAttribute('aria-pressed')).toBe('true');
     expect(api.createCompetitionOrder).not.toHaveBeenCalled();
   });
 
-  it('guides both registration buttons to valid controls and keeps consent on project and session changes', async () => {
+  async function verifyRegistrationCamera() {
+    const track = new EventTarget();
+    Object.assign(track, { stop: vi.fn() });
+    const media = { getTracks: () => [track], getVideoTracks: () => [track] };
+    const original = Object.getOwnPropertyDescriptor(navigator, 'mediaDevices');
+    const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+    Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: async () => media } });
+    try {
+      await act(async () => button('测试摄像头').click());
+      const video = host.querySelector<HTMLVideoElement>('.competition-preflight-camera video')!;
+      await act(async () => video.dispatchEvent(new Event('playing')));
+      await act(async () => button('结束预览').click());
+    } finally {
+      play.mockRestore();
+      if (original) Object.defineProperty(navigator, 'mediaDevices', original);
+      else Reflect.deleteProperty(navigator, 'mediaDevices');
+    }
+  }
+
+  it('keeps the absolute deadline readable and announces only urgency transitions', async () => {
+    vi.useFakeTimers();
+    const now = Date.now();
+    const competition = fixture('deadline-bands', { registrationClosesAt: new Date(now + 3_601_000).toISOString() });
+    api.getOnlineCompetition.mockResolvedValue({ competition });
+    await render(competition.id);
+    const countdown = host.querySelector('.competition-key-strip .competition-priority-countdown')!;
+    const clock = countdown.querySelector('[aria-live="off"]')!;
+    const announcement = countdown.querySelector('[aria-live="polite"]')!;
+    expect(countdown.getAttribute('data-urgency')).toBe('normal');
+    expect(clock.getAttribute('aria-hidden')).toBe('true');
+    expect(countdown.querySelector('.sr-only:not([aria-live])')?.textContent).toMatch(/目标时间 \d{4}-\d{2}-\d{2}/);
+    await act(async () => { vi.advanceTimersByTime(2000); });
+    expect(countdown.getAttribute('data-urgency')).toBe('warning');
+    expect(announcement.textContent).toContain('不足 1 小时');
+    await act(async () => { vi.advanceTimersByTime(3_000_000); });
+    expect(countdown.getAttribute('data-urgency')).toBe('danger');
+    expect(announcement.textContent).toContain('不足 10 分钟');
+    await act(async () => { vi.advanceTimersByTime(1000); });
+    expect(clock.textContent).toContain('00:09:58');
+    expect(announcement.textContent).toContain('不足 10 分钟');
+  });
+
+  it('keeps an observed competition time change visible until acknowledged', async () => {
+    const competition = fixture('published-time-change');
+    const key = `cuberoot:competition:notice:${competition.id}`;
+    localStorage.setItem(key, JSON.stringify({ startsAt: Date.parse(competition.startsAt) - 3600000 }));
+    api.getOnlineCompetition.mockResolvedValue({ competition });
+    await render(competition.id);
+    expect(host.querySelector('.competition-priority-notice')?.textContent).toContain('开赛时间已变更');
+    expect(JSON.parse(localStorage.getItem(key)!).change).toBe(Date.parse(competition.startsAt));
+    await act(async () => button('知道了').click());
+    expect(host.querySelector('.competition-priority-notice')).toBeNull();
+    expect(JSON.parse(localStorage.getItem(key)!).acknowledged).toBe(`schedule:${Date.parse(competition.startsAt)}`);
+    localStorage.removeItem(key);
+  });
+
+  it('shows the blocked registration step, opens inline rules and preserves consent when changing choices', async () => {
     api.user = { uid: 7 };
     const competition = fixture('guided');
     competition.projects.push({ ...competition.projects[0], id: 'second-ticket', project: '222' });
     competition.sessions.push({ ...competition.sessions[0], id: 'second-session' });
     api.getOnlineCompetition.mockResolvedValue({ competition });
     await render('guided');
-    const desktop = host.querySelector<HTMLButtonElement>('.competition-desktop-registration button')!;
-    const mobile = host.querySelector<HTMLButtonElement>('.competition-mobile-registration button')!;
+    const submit = host.querySelector<HTMLButtonElement>('.competition-registration-submit button')!;
     const [project, secondProject] = host.querySelectorAll<HTMLButtonElement>('.competition-project');
     const [session, secondSession] = host.querySelectorAll<HTMLButtonElement>('.competition-session');
     const consent = host.querySelector<HTMLButtonElement>('[role="switch"]')!;
-    expect(desktop.disabled).toBe(false);
-    await act(async () => desktop.click());
-    expect(document.activeElement).toBe(project);
-    expect(project.hasAttribute('data-registration-focus')).toBe(true);
-    expect(host.querySelector('.competition-guidance')?.textContent).toContain('参赛项目');
+    const reason = () => host.querySelector('.competition-registration-submit [role="status"]')?.textContent;
+
+    expect(submit.tabIndex).toBe(0);
+    expect(submit.getAttribute('aria-disabled')).toBe('true');
+    expect(reason()).toContain('选择参赛项目');
+    await act(async () => submit.click());
+    expect(api.createCompetitionOrder).not.toHaveBeenCalled();
     await act(async () => project.click());
-    expect(mobile.textContent).toBe('去选场次');
-    await act(async () => mobile.click());
-    expect(document.activeElement).toBe(session);
+    expect(reason()).toContain('选择监督场次');
     await act(async () => session.click());
-    await act(async () => desktop.click());
-    expect(document.activeElement).toBe(consent);
-    await act(async () => button('查看规则').click());
-    expect(host.querySelector<HTMLDetailsElement>('#competition-rules')?.open).toBe(true);
-    expect(document.activeElement).toBe(host.querySelector('#competition-rules summary'));
+    expect(reason()).toBe('请完成设备检查并同意规则。');
+
+    const rules = button('查看规则');
+    const panel = document.getElementById(rules.getAttribute('aria-controls')!)!;
+    expect(rules.getAttribute('aria-expanded')).toBe('false');
+    await act(async () => rules.click());
+    expect(rules.getAttribute('aria-expanded')).toBe('true');
+    expect(panel.textContent).toContain('录像与争议处理');
+    expect(host.querySelector('#competition-rules, dialog')).toBeNull();
 
     await act(async () => consent.click());
+    expect(reason()).toContain('设备检查');
+    expect(submit.getAttribute('aria-disabled')).toBe('true');
+    await verifyRegistrationCamera();
+    expect(submit.getAttribute('aria-disabled')).toBe('false');
+    expect(host.querySelector('.competition-confirmation-summary')?.textContent).toContain('摄像头');
     await act(async () => secondProject.click());
     await act(async () => secondSession.click());
     expect(consent.getAttribute('aria-checked')).toBe('true');
-    expect(host.querySelectorAll('.competition-ready-list [data-ready]')).toHaveLength(3);
+    expect(submit.getAttribute('aria-disabled')).toBe('true');
     expect(api.createCompetitionOrder).not.toHaveBeenCalled();
   });
 
@@ -378,9 +482,12 @@ describe('online competition views', () => {
     api.createCompetitionOrder.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
     await render('free');
     api.listCompetitionRegistrations.mockReturnValueOnce(new Promise(() => {}));
-    expect(host.querySelector('.competition-entry-fee')?.textContent).toBe('免费参赛');
+    expect(host.querySelector('.competition-option-price')?.textContent?.trim()).toBe('免费');
+    expect(host.querySelector('.competition-key-strip')?.textContent).not.toContain('免费');
+    expect(host.querySelector('button.competition-project')).toBeNull();
     await act(async () => host.querySelector<HTMLButtonElement>('[role="switch"]')!.click());
-    const submit = host.querySelector<HTMLButtonElement>('.competition-desktop-registration button')!;
+    await verifyRegistrationCamera();
+    const submit = host.querySelector<HTMLButtonElement>('.competition-registration-submit button')!;
     await act(async () => submit.click());
     expect(submit.disabled).toBe(true);
     expect(submit.textContent).toContain('正在锁定席位');
@@ -419,12 +526,31 @@ describe('online competition views', () => {
     }] });
     await render('duel-before-check-in');
 
-    expect(host.querySelector('.competition-entry-pass-actions')?.textContent).toContain('检录开放');
+    expect(host.querySelector('.competition-entry-key-times')?.textContent).toContain('检录开放');
+    expect(host.querySelector('.competition-waiting-timeline')).toBeNull();
     const matchPass = host.querySelector('.competition-passport:not(.competition-entry-pass)');
-    expect(matchPass?.textContent).toContain('等待对阵');
-    expect(matchPass?.textContent).not.toContain('检录');
-    const clock = host.querySelector('.competition-registration-clock');
-    expect(clock?.querySelector('strong')?.previousSibling?.textContent).toBe(' ');
+    expect(matchPass).toBeNull();
+    expect(host.querySelector('.competition-entry-matchup')?.textContent).toContain('等待对阵');
+    expect(host.querySelector('.competition-entry-key-times [aria-live="off"]')?.textContent).toContain('距检录开放');
+  });
+
+  it('keeps the order in the match passport once the entrant has checked in and has a match', async () => {
+    api.user = { uid: 7 };
+    const competition = fixture('duel-passport', { format: 'advancement' });
+    const entry = { ...smartEntry('entry'), checkedInAt: new Date().toISOString(), device: 'ordinary' };
+    api.getOnlineCompetition.mockResolvedValue({ competition });
+    api.listCompetitionRegistrations.mockResolvedValue({ registrations: [entry] });
+    api.getCompetitionBrackets.mockResolvedValue({ generated: true, standings: [], matches: [{
+      id: 'match', ticketId: 'ticket', side: 'winners', round: 1, number: 1, bestOf: 3,
+      playerA: entry.id, playerB: 'rival', nameA: entry.displayName, nameB: '对手', status: 'ready',
+    }] });
+    await render('duel-passport');
+
+    expect(host.querySelector('.competition-entry-pass')).toBeNull();
+    const passport = host.querySelector('.competition-passport');
+    expect(passport?.textContent).toContain('对手已就位');
+    expect(passport?.querySelector('a')?.getAttribute('href')).toBe('/platform/orders/order');
+    expect(passport?.querySelector('button')?.textContent).toContain('进入对战席');
   });
 
   it('shows a paid reservation, ticks each second, warns near expiry and releases the project for retry', async () => {
@@ -435,13 +561,16 @@ describe('online competition views', () => {
     api.createCompetitionOrder.mockResolvedValue({ id: 'paid-order', status: 'pending_payment', totalAmountMinor: 2000 });
     await render('paid');
     await act(async () => host.querySelector<HTMLButtonElement>('[role="switch"]')!.click());
-    await act(async () => host.querySelector<HTMLButtonElement>('.competition-desktop-registration button')!.click());
+    await verifyRegistrationCamera();
+    const submit = host.querySelector<HTMLButtonElement>('.competition-registration-submit button')!;
+    expect(submit.textContent).toBe('去支付');
+    await act(async () => submit.click());
     const pass = host.querySelector('.competition-entry-pass')!;
     expect(pass.textContent).toContain('席位已锁定 · 待完成付款');
-    expect(pass.querySelector('a')?.textContent).toBe('立即前往付款（¥20.00）');
-    expect(pass.querySelector('[role="timer"]')?.textContent).toBe('30:00');
+    expect(pass.querySelector('a')?.textContent).toBe('立即前往付款（¥20.00 CNY）');
+    expect(pass.querySelector('.competition-entry-reservation [aria-live="off"]')?.textContent).toBe('付款还剩 30:00');
     await act(async () => { vi.advanceTimersByTime(1000); });
-    expect(pass.querySelector('[role="timer"]')?.textContent).toBe('29:59');
+    expect(pass.querySelector('.competition-entry-reservation [aria-live="off"]')?.textContent).toBe('付款还剩 29:59');
     const start = Date.now() - 1000;
     const registration: CompetitionRegistration = {
       ...smartEntry('paid-registration'), orderId: 'paid-order', device: 'ordinary', status: 'reserved',
@@ -456,7 +585,7 @@ describe('online competition views', () => {
     api.listCompetitionRegistrations.mockResolvedValue({ registrations: [{ ...registration, status: 'cancelled' }] });
     await act(async () => { vi.advanceTimersByTime(15_000); });
     expect(pass.textContent).toContain('锁位已到期');
-    expect(pass.querySelector('[role="timer"]')).toBeNull();
+    expect(pass.querySelector('.competition-entry-reservation [aria-live="off"]')).toBeNull();
     expect(pass.querySelector('.competition-primary[href]')).toBeNull();
     await act(async () => button('重新报名').click());
     expect(document.activeElement).toBe(host.querySelector('.competition-project:not(:disabled)'));
@@ -483,6 +612,7 @@ describe('online competition views', () => {
       openCamera.mockRejectedValueOnce(new DOMException('denied', 'NotAllowedError')).mockResolvedValueOnce(media);
       await act(async () => button('测试摄像头').click());
       expect(host.querySelector('.competition-preflight [role="alert"]')?.textContent).toContain('权限被拒绝');
+      expect(host.querySelector('.competition-priority-notice')).toBeNull();
       await act(async () => button('重新检测').click());
       const video = host.querySelector<HTMLVideoElement>('.competition-preflight-camera video')!;
       expect(video.srcObject).toBe(media);
@@ -531,7 +661,7 @@ describe('online competition views', () => {
     });
     try {
       api.createCompetitionTest.mockReset().mockResolvedValue({ id: 'id', slug: 'test-fixture', registrationId: 'entry' });
-      await act(async () => root.render(createElement(NuqsTestingAdapter, null, createElement(OnlineCompetitions, { mode: 'manage' }))));
+      await renderWorkspace();
       await act(async () => button('一键测试赛').click());
       expect(host.querySelector('dialog')?.open).toBe(true);
       expect(host.textContent).toContain('创建后直接进入赛场');
@@ -575,7 +705,7 @@ describe('online competition views', () => {
     });
     try {
       api.createCompetitionTest.mockResolvedValue({ id: 'id', slug: 'test-fixture', registrationId: null });
-      await act(async () => root.render(createElement(NuqsTestingAdapter, null, createElement(OnlineCompetitions, { mode: 'manage' }))));
+      await renderWorkspace();
       await act(async () => button('一键测试赛').click());
       const select = async (value: string) => {
         const field = host.querySelector<HTMLOptionElement>(`dialog option[value="${value}"]`)?.closest('select');
@@ -591,6 +721,7 @@ describe('online competition views', () => {
       expect(api.createCompetitionTest).toHaveBeenCalledWith(
         expect.objectContaining({ format: 'advancement', autoEnter: false, capacity: 32 }), expect.any(String),
       );
+      expect(api.push).toHaveBeenCalledWith('/zh/competitions/workspace/manage/id');
     } finally {
       for (const [name, original] of [['showModal', showModal], ['close', close]] as const) {
         if (original) Object.defineProperty(HTMLDialogElement.prototype, name, original);
@@ -624,15 +755,19 @@ describe('online competition views', () => {
     const competition = fixture('managed-duel', { format: 'advancement', supervisionMode: 'supervised', canManage: true });
     api.getOnlineCompetition.mockResolvedValue({ competition });
     const entry: CompetitionRegistration = {
-      id: 'entrant', userId: 8, displayName: '选手甲', project: '333', device: 'ordinary', sessionId: 'session',
+      id: 'entrant', userId: 8, displayName: '选手甲', wcaId: '2021MIKE01', project: '333', device: 'ordinary', sessionId: 'session',
       orderId: 'order', status: 'confirmed', checkedInAt: competition.startsAt, canCheckIn: false,
       canRecordResult: false, canJoinVideo: true, resultRecordedAt: null, matchId: 'assigned-match',
     };
     api.listCompetitionRegistrations.mockResolvedValue({ registrations: [
-      entry, { ...entry, id: 'waiting', userId: 9, matchId: null },
+      entry, { ...entry, id: 'waiting', userId: 9, wcaId: null, matchId: null },
     ] });
-    await act(async () => root.render(createElement(NuqsTestingAdapter, null,
-      createElement(OnlineCompetitions, { mode: 'manage', id: competition.id }))));
+    await renderWorkspace(['manage', competition.id]);
+    const profile = host.querySelector<HTMLAnchorElement>('.competition-roster-table a[href="/wca/persons/2021MIKE01"]');
+    expect(profile?.textContent).toBe('选手甲');
+    expect(profile?.target).toBe('_blank');
+    expect(profile?.rel).toBe('noopener noreferrer');
+    expect(host.querySelectorAll('.competition-roster-table a[href^="/wca/persons/"]')).toHaveLength(1);
     const links = Array.from(host.querySelectorAll('button')).filter(element => element.textContent === '进入监督视频');
     expect(links).toHaveLength(1);
     await act(async () => links[0].click());
@@ -682,19 +817,34 @@ describe('online competition views', () => {
   });
 
   it.each([
-    ['guest', null, [], false],
-    ['member', { uid: 7 }, [], false],
-    ['organizer', { uid: 7 }, ['approved'], true],
-    ['admin', { uid: 7, isAdmin: true }, [], true],
-  ] as const)('shows hosting only to authorized %s accounts', async (role, user, eligibleOrganizationIds, visible) => {
+    { role: 'guest', user: null, hostAccess: false, links: [] },
+    { role: 'member', user: { uid: 7 }, hostAccess: false, links: [] },
+    { role: 'organizer', user: { uid: 7 }, hostAccess: true, links: [] },
+    { role: 'admin', user: { uid: 7, isAdmin: true }, hostAccess: true, links: ['/competitions/workspace/review'] },
+    { role: 'supervisor', user: { uid: 7 }, hostAccess: false, links: ['/competitions/workspace/supervise'] },
+    { role: 'applicant', user: { uid: 7 }, hostAccess: false, links: ['/competitions/apply'] },
+  ])('shows the routed lobby entries for $role', async ({ role, user, hostAccess, links }) => {
     api.user = user;
-    api.listOrganizerApplications.mockResolvedValue({ applications: [], eligibleOrganizationIds });
-    await act(async () => root.render(createElement(CompetitionCenter)));
-    expect(Boolean(button('办赛工作台'))).toBe(visible);
+    api.pathname = '/zh/competitions';
+    api.listOrganizerApplications.mockResolvedValue({ applications: [], eligibleOrganizationIds: role === 'organizer' ? ['approved'] : [] });
+    api.listSupervisedCompetitions.mockResolvedValue({ competitions: role === 'supervisor' ? [fixture('assigned')] : [] });
+    api.listTeachingOrganizations.mockResolvedValue(role === 'applicant' ? [{ id: 'org', role: 'owner', status: 'active' }] : []);
+    api.listOnlineCompetitions.mockResolvedValue({ competitions: [fixture('public-event')] });
+    await act(async () => root.render(createElement(NuqsTestingAdapter, null, createElement(CompetitionCenter))));
+
+    const workspace = host.querySelector('header a.competition-primary[href="/competitions/workspace"]');
+    expect(workspace?.textContent ?? null).toBe(hostAccess ? '办赛工作台' : null);
+    const secondary = host.querySelector('.competition-workspace-links');
+    expect(!!secondary).toBe(links.length > 0);
+    expect(Array.from(secondary?.querySelectorAll('a') ?? [], link => link.getAttribute('href'))).toEqual(links);
+    expect(secondary?.querySelector('.competition-primary, .competition-secondary, button') ?? null).toBeNull();
+    expect(host.querySelector('nav[aria-label="办赛工作台栏目"], .competition-inline-workspace')).toBeNull();
+    expect(host.querySelector('a[href="/competitions/workspace/create"]')).toBeNull();
     expect(button('创建比赛')).toBeUndefined();
-    expect(host.querySelector('nav a[href^="/competitions/"]')).toBeNull();
-    expect(Boolean(button('赛事审核台'))).toBe(role === 'admin');
-    expect(host.querySelector('.my-competitions')).toBeNull();
+    expect(button('一键测试赛')).toBeUndefined();
+    expect(host.querySelector('.competition-list-row')?.getAttribute('href')).toBe('/competitions/public-event');
+    expect(api.getCompetitionHostOverview).not.toHaveBeenCalled();
+    expect(api.listCompetitionReviewQueue).not.toHaveBeenCalled();
     if (!user) expect(api.listMyCompetitionEntries).not.toHaveBeenCalled();
   });
 
@@ -724,74 +874,197 @@ describe('online competition views', () => {
     expect(host.querySelector('.competition-registrations, .competition-supervision-desk')).toBeNull();
   });
 
-  it('opens the workspace and individual management and judging panels on the competition home page', async () => {
+  it('keeps workspace navigation in the sidebar and quick test creation on overview only', async () => {
     api.user = { uid: 7, isAdmin: true };
-    api.pathname = '/zh/competitions';
-    const path = window.location.pathname;
     const managed = fixture('managed', { canManage: true, isEntrant: false });
-    const assigned = fixture('assigned', { canSupervise: true, isEntrant: false });
-    const totals = { registered: 0, netCollectedMinor: '0', refundedMinor: '0', organizerAmountMinor: '0' };
-    api.getCompetitionHostOverview.mockResolvedValue({
-      currency: 'CNY', competitionCount: 1, totals,
-      competitions: [{ id: managed.id, titleZh: '概览中的比赛', titleEn: 'Overview competition', ...totals }],
-    });
-    api.listOnlineCompetitions.mockImplementation(async (manage?: boolean) => ({ competitions: [manage ? managed : fixture('public-event')] }));
-    api.listSupervisedCompetitions.mockResolvedValue({ competitions: [assigned] });
-    api.getOnlineCompetition.mockImplementation(async (id: string) => ({ competition: id === assigned.id ? assigned : managed }));
-    await act(async () => root.render(createElement(NuqsTestingAdapter, null, createElement(CompetitionCenter))));
-    expect(host.textContent).toContain('public-event');
-    await act(async () => button('办赛工作台').click());
-    expect(host.textContent).not.toContain('public-event');
-    const mainNav = host.querySelector('nav[aria-label="赛事视图"]')!;
-    const hostTabs = () => host.querySelector('nav[aria-label="办赛工作台栏目"]');
-    expect(Array.from(hostTabs()!.querySelectorAll('button'), item => item.textContent))
-      .toEqual(['概览', '赛事管理', '创建比赛', '活动管理']);
-    expect(Array.from(mainNav.querySelectorAll('button[aria-pressed="true"]'))).toEqual([button('办赛工作台')]);
-    expect(Array.from(mainNav.querySelectorAll('button.competition-primary'))).toEqual([button('办赛工作台')]);
+    api.listOnlineCompetitions.mockResolvedValue({ competitions: [managed] });
+    api.getOnlineCompetition.mockResolvedValue({ competition: managed });
 
-    await act(async () => button('赛事审核台').click());
-    expect(button('赛事审核台').getAttribute('aria-pressed')).toBe('true');
-    expect(button('办赛工作台').getAttribute('aria-pressed')).toBe('false');
-    expect(Array.from(mainNav.querySelectorAll('button[aria-pressed="true"]'))).toEqual([button('赛事审核台')]);
-    expect(Array.from(mainNav.querySelectorAll('button.competition-primary'))).toEqual([button('赛事审核台')]);
-    expect(hostTabs()).toBeNull();
-    expect(api.listCompetitionReviewQueue).toHaveBeenCalledOnce();
+    await renderWorkspace();
+    expect(Array.from(host.querySelectorAll('.af-nav-sidebar nav a'), link => link.getAttribute('href'))).toEqual([
+      '/competitions/workspace', '/competitions/workspace/manage', '/competitions/workspace/create',
+      '/competitions/workspace/supervise', '/competitions/workspace/review', '/competitions/workspace/activities',
+    ]);
+    const heading = host.querySelector('.competition-host-page-heading');
+    expect(heading?.querySelector('h1')?.textContent).toBe('概览');
+    expect(heading?.querySelector('button')?.textContent).toBe('一键测试赛');
+    expect(heading?.querySelector('a[href="/competitions/workspace/create"]')?.textContent).toBe('创建比赛');
+    expect(host.querySelectorAll('a[href="/competitions/workspace/create"]')).toHaveLength(2);
 
-    await act(async () => button('办赛工作台').click());
-    await act(async () => button('概览中的比赛').click());
-    expect(api.getOnlineCompetition).toHaveBeenCalledWith(managed.id);
-    expect(host.querySelector('.competition-inline-workspace h1')?.textContent).toBe(managed.titleZh);
-    await act(async () => button('返回赛事管理列表').click());
-    const row = host.querySelector<HTMLButtonElement>('button.competition-list-row');
-    expect(row?.textContent).toContain(managed.titleZh);
-    await act(async () => row!.click());
-    expect(host.querySelector('.competition-inline-workspace h1')?.textContent).toBe(managed.titleZh);
-    await act(async () => button('执场监考').click());
-    const judging = host.querySelector<HTMLButtonElement>('button.competition-list-row');
-    expect(judging?.textContent).toContain(assigned.titleZh);
-    await act(async () => judging!.click());
-    expect(host.querySelector('.competition-inline-workspace h1')?.textContent).toBe(assigned.titleZh);
-    await act(async () => button('返回执场列表').click());
-    expect(host.querySelector('button.competition-list-row')?.textContent).toContain(assigned.titleZh);
-    await act(async () => button('赛事大厅').click());
-    expect(host.textContent).toContain('public-event');
-    expect(host.querySelector('.competition-inline-workspace')).toBeNull();
-    expect(api.push).not.toHaveBeenCalled();
-    expect(window.location.pathname).toBe(path);
+    await renderWorkspace(['manage']);
+    const body = host.querySelector('.competition-host-main')!;
+    expect(body.querySelector('h1')?.textContent).toBe('赛事管理');
+    expect(body.querySelector('a.competition-list-row')?.getAttribute('href')).toBe('/competitions/workspace/manage/managed');
+    expect(host.querySelectorAll('a[href="/competitions/workspace/create"]')).toHaveLength(1);
+    expect(button('创建比赛')).toBeUndefined();
+    expect(button('一键测试赛')).toBeUndefined();
+
+    await renderWorkspace(['manage', managed.id]);
+    expect(host.querySelector('.competition-host-main h1')?.textContent).toBe(managed.titleZh);
+    expect(host.querySelector('.competition-host-main a[href="/competitions/workspace/manage"]')).toBeNull();
+    const publicPage = host.querySelector<HTMLAnchorElement>('.competition-toolbar a[href="/competitions/managed"]');
+    expect(publicPage?.textContent?.trim()).toBe('公开赛事页');
+    expect(publicPage?.target).toBe('_blank');
+    expect(publicPage?.rel).toBe('noopener noreferrer');
   });
 
   it('reserves workspaces within the competition area alongside public details', () => {
     expect(matchCompetitionHostRoute([])).toMatchObject({ mode: 'overview' });
     expect(matchCompetitionHostRoute(['create'])).toMatchObject({ mode: 'create' });
     expect(matchCompetitionHostRoute(['manage', 'draft'])).toEqual({ mode: 'manage', id: 'draft' });
+    expect(competitionWorkspaceHref('supervise')).toBe('/competitions/workspace/supervise');
+    expect(competitionWorkspaceHref('supervise', 'session')).toBe('/competitions/workspace/supervise/session');
+    expect(competitionWorkspaceHref('review')).toBe('/competitions/workspace/review');
+    expect(competitionWorkspaceHref('apply')).toBe('/competitions/apply');
+    expect(matchCompetitionHostRoute(['supervise'])).toMatchObject({ mode: 'supervise' });
+    expect(matchCompetitionHostRoute(['supervise', 'session'])).toEqual({ mode: 'supervise', id: 'session' });
+    expect(matchCompetitionHostRoute(['review'])).toMatchObject({ mode: 'review' });
+    expect(matchCompetitionHostRoute(['review', 'unexpected'])).toBeNull();
+    expect(matchCompetitionRoute(['supervise'])).toMatchObject({ mode: 'supervise' });
     expect(matchCompetitionRoute(['supervise', 'session'])).toEqual({ mode: 'supervise', id: 'session' });
     expect(matchCompetitionHostRoute(['organizer-applications'])).toBeNull();
+    expect(isRetiredRoute('/competitions/workspace/organizer-applications')).toBe(true);
+    expect(generateWorkspaceParams()).toEqual(expect.arrayContaining([{ sections: ['supervise'] }, { sections: ['review'] }]));
+    expect(competitionPageModule).not.toHaveProperty('generateStaticParams');
     expect(matchCompetitionHostRoute(['activities', 'new'])).toEqual({ mode: 'activities', id: 'new' });
     expect(matchCompetitionHostRoute(['activities', 'event'])).toEqual({ mode: 'activities', id: 'event' });
+    expect(matchCompetitionRoute(['admin', 'review'])).toEqual({ mode: 'review' });
     expect(matchCompetitionRoute(['admin', 'organizer-applications'])).toEqual({ mode: 'review' });
     expect(matchCompetitionRoute(['sample'])).toEqual({ mode: 'browse', id: 'sample' });
     expect(matchCompetitionRoute(['create'])).toBeNull();
     expect(matchCompetitionHostRoute(['create', 'unexpected'])).toBeNull();
+  });
+
+  it('links admin competition destinations to their workspace sections', () => {
+    const paths = COMPETITION_ADMIN_DESTINATIONS.map(destination => destination.href);
+    expect(paths).toEqual(['/competitions/workspace/manage', '/competitions/workspace/review', '/competitions/workspace/supervise']);
+    for (const path of paths) expect(DESTINATION_SECTIONS[path]).toBe('commerce');
+  });
+
+  it.each([
+    { lang: 'zh', segments: ['supervise'], query: {}, target: '/zh/competitions/workspace/supervise' },
+    { lang: 'en', segments: ['supervise', 'session'], query: { match: 'table', tag: ['a', 'b'] },
+      target: '/competitions/workspace/supervise/session?match=table&tag=a&tag=b' },
+    { lang: 'zh', segments: ['admin', 'review'], query: {}, target: '/zh/competitions/workspace/review' },
+    { lang: 'en', segments: ['admin', 'organizer-applications'], query: { tab: 'events' },
+      target: '/competitions/workspace/review?tab=organizers' },
+  ])('redirects legacy $lang entry $segments to $target', async ({ lang, segments, query, target }) => {
+    await expect(CompetitionPage({
+      params: Promise.resolve({ lang, segments }), searchParams: Promise.resolve(query),
+    })).rejects.toMatchObject({ digest: `NEXT_REDIRECT;replace;${target};307;` });
+  });
+
+  it.each([
+    ['', '', '/competitions'],
+    ['manage', '/manage', '/competitions/workspace'],
+    ['manage/draft', '/manage', '/competitions/workspace/manage'],
+    ['create', '/create', '/competitions/workspace'],
+    ['supervise', '/supervise', '/competitions/workspace'],
+    ['supervise/session', '/supervise', '/competitions/workspace/supervise'],
+    ['review', '/review', '/competitions/workspace'],
+    ['activities', '/activities', '/competitions/workspace'],
+    ['activities/new', '/activities', '/competitions/workspace/activities'],
+    ['activities/event', '/activities', '/competitions/workspace/activities'],
+  ])('highlights the administrator section for %s and links back to its parent', async (path, current, fallback) => {
+    api.user = { uid: 7, isAdmin: true };
+    api.pathname = '/zh/competitions/workspace' + (path ? '/' + path : '');
+    await act(async () => root.render(createElement(CompetitionHostShell, { children: createElement('p', null, '内容') })));
+    expect(host.querySelector('nav a[aria-current="page"]')?.getAttribute('href')).toBe('/competitions/workspace' + current);
+    expect(host.querySelector('.competition-host-header a')?.getAttribute('href')).toBe(fallback);
+  });
+
+  it('gives a pure supervisor a list and details in the same shell while organizer access is pending', async () => {
+    api.user = { uid: 7 };
+    api.listOrganizerApplications.mockReturnValue(new Promise(() => {}));
+    const assigned = fixture('assigned', { canSupervise: true, isEntrant: false });
+    api.listSupervisedCompetitions.mockResolvedValue({ competitions: [assigned] });
+    api.getOnlineCompetition.mockResolvedValue({ competition: assigned });
+
+    await renderWorkspace(['supervise']);
+    const nav = () => Array.from(host.querySelectorAll('nav a'), link => link.getAttribute('href'));
+    expect(nav()).toEqual(['/competitions/workspace/supervise']);
+    expect(host.querySelector('nav a[aria-current="page"]')?.getAttribute('href')).toBe('/competitions/workspace/supervise');
+    expect(host.querySelector('.competition-host-header a')?.getAttribute('href')).toBe('/competitions');
+    expect(host.querySelector('.competition-list-row')?.getAttribute('href')).toBe('/competitions/workspace/supervise/assigned');
+    expect(api.listSupervisedCompetitions).toHaveBeenCalledTimes(2);
+
+    await renderWorkspace(['supervise', 'assigned']);
+    expect(nav()).toEqual(['/competitions/workspace/supervise']);
+    expect(host.querySelector('nav a[aria-current="page"]')?.getAttribute('href')).toBe('/competitions/workspace/supervise');
+    expect(host.querySelector('.competition-host-header a')?.getAttribute('href')).toBe('/competitions/workspace/supervise');
+    expect(host.querySelector('.competition-host-main h1')?.textContent).toBe(assigned.titleZh);
+    const publicPage = host.querySelector<HTMLAnchorElement>('.competition-toolbar a[href="/competitions/assigned"]');
+    expect(publicPage?.target).toBe('_blank');
+    expect(publicPage?.rel).toBe('noopener noreferrer');
+
+    api.getOnlineCompetition.mockResolvedValue({ competition: fixture('unassigned', { canSupervise: false }) });
+    await renderWorkspace(['supervise', 'unassigned']);
+    expect(host.querySelector('main .platform-state a')?.getAttribute('href')).toBe('/competitions/workspace/supervise');
+  });
+
+  it.each(['', '/manage', '/create', '/review', '/activities', '/activities/new'])('keeps the pure supervisor return path accessible from denied section %s', async section => {
+    api.user = { uid: 7 };
+    api.pathname = '/zh/competitions/workspace' + section;
+    api.listSupervisedCompetitions.mockResolvedValue({ competitions: [fixture('assigned')] });
+    await act(async () => root.render(createElement(CompetitionHostShell, {
+      children: createElement('article', { id: 'protected-content' }),
+    })));
+    expect(host.querySelector('#protected-content')).toBeNull();
+    expect(host.querySelector('main .platform-state-permission')).not.toBeNull();
+    expect(Array.from(host.querySelectorAll('nav a'), link => link.getAttribute('href'))).toEqual(['/competitions/workspace/supervise']);
+    expect(host.querySelector('.competition-host-header a')?.getAttribute('href')).toBe('/competitions/workspace/supervise');
+    if (section === '/review' || section.startsWith('/activities')) {
+      const action = host.querySelector('main .platform-state-permission a');
+      expect(action?.getAttribute('href')).toBe('/competitions/workspace/supervise');
+      expect(action?.textContent).toBe('返回执场监考');
+    }
+  });
+
+  it.each(['/supervise', '/supervise/session', '/review', '/activities', '/activities/new'])(
+    'returns an ordinary member from the denied %s section to the competition lobby',
+    async section => {
+      api.user = { uid: 7 };
+      api.pathname = '/zh/competitions/workspace' + section;
+      await act(async () => root.render(createElement(CompetitionHostShell, {
+        children: createElement('article', { id: 'protected-content' }),
+      })));
+      expect(host.querySelector('#protected-content')).toBeNull();
+      const action = host.querySelector('main .platform-state-permission a');
+      expect(action?.getAttribute('href')).toBe('/competitions');
+      expect(action?.textContent).toBe('返回赛事大厅');
+      expect(host.querySelector('.competition-host-header a')?.getAttribute('href')).toBe('/competitions');
+    },
+  );
+
+  it('selects the organizer queue from a review URL and previews the registration in a new tab', async () => {
+    api.user = { uid: 7, isAdmin: true };
+    api.listCompetitionReviewQueue.mockResolvedValue({
+      competitions: [fixture('pending-review', { status: 'pending_approval' })], supervisors: [],
+    });
+    await renderWorkspace(['review'], { tab: 'organizers' });
+    expect(button('主办方资质申请').getAttribute('aria-pressed')).toBe('true');
+    expect(api.listOrganizerReviewQueue).toHaveBeenCalledOnce();
+    expect(api.listCompetitionReviewQueue).not.toHaveBeenCalled();
+    await act(async () => button('待审赛事').click());
+    await act(async () => button('审核赛事').click());
+    const preview = host.querySelector<HTMLAnchorElement>('.competition-review-card a[href="/competitions/pending-review"]');
+    expect(preview?.textContent?.trim()).toBe('预览报名页');
+    expect(preview?.querySelector('svg.lucide-arrow-up-right')?.getAttribute('aria-hidden')).toBe('true');
+    expect(preview?.target).toBe('_blank');
+    expect(preview?.rel).toBe('noopener noreferrer');
+  });
+
+  it('opens organization management in a new tab from the workspace', async () => {
+    api.user = { uid: 7, isAdmin: true };
+    api.listOrganizerApplications.mockResolvedValue({
+      applications: [{ ...rejectedApplication, status: 'approved', organizationSlug: 'event-team' }],
+      eligibleOrganizationIds: [],
+    });
+    await renderWorkspace(['create']);
+    const organization = host.querySelector<HTMLAnchorElement>('main a[href="/platform/org/event-team"]');
+    expect(organization?.textContent).toBe('管理主办组织');
+    expect(organization?.target).toBe('_blank');
+    expect(organization?.rel).toBe('noopener noreferrer');
   });
 
   it.each([
@@ -810,15 +1083,27 @@ describe('online competition views', () => {
     expect(host.querySelector('nav a[href^="/platform"]')).toBeNull();
     expect(host.querySelector('nav a[href$="/organizer-applications"]')).toBeNull();
     if (visible) expect(host.querySelector('nav a[aria-current="page"]')?.getAttribute('href')).toBe('/competitions/workspace/manage');
+    else if (role === 'guest') {
+      const signIn = host.querySelector('main a[href^="/account?next="]')?.getAttribute('href') ?? '';
+      expect(new URL(signIn, window.location.origin).searchParams.get('next')).toBe('/zh/competitions/workspace/manage/draft');
+    } else {
+      expect(host.querySelector('main a[href="/competitions/apply"]')?.textContent).toBe('查看主办资格申请');
+    }
   });
 
-  it('prevents approved organizers from opening the activity editor directly', async () => {
+  it.each([
+    ['/activities/new', '只有网站管理员可以管理活动'],
+    ['/review', '只有网站管理员可以审核赛事'],
+    ['/supervise', '当前账号没有执场监考权限'],
+  ])('guards the %s section for an organizer without its role', async (section, reason) => {
     api.user = { uid: 7 };
-    api.pathname = '/zh/competitions/workspace/activities/new';
+    api.pathname = '/zh/competitions/workspace' + section;
     api.listOrganizerApplications.mockResolvedValue({ applications: [], eligibleOrganizationIds: ['approved'] });
     await act(async () => root.render(createElement(CompetitionHostShell, null, createElement('article', { id: 'protected-content' }))));
     expect(host.querySelector('#protected-content')).toBeNull();
-    expect(host.textContent).toContain('只有网站管理员可以管理活动');
+    expect(host.textContent).toContain(reason);
+    expect(host.querySelector('main .platform-state a')?.getAttribute('href')).toBe('/competitions/workspace');
+    expect(host.querySelector('.competition-host-header a')?.getAttribute('href')).toBe('/competitions/workspace');
   });
 
   it('loads the organizer queue only for site administrators', async () => {
@@ -858,14 +1143,15 @@ describe('online competition views', () => {
     expect(host.textContent).toContain('还没有可管理的赛事');
   });
 
-  it.each([false, true])('collects three setup steps and retries the same draft safely (inline=%s)', async inline => {
+  it('collects three setup steps and retries the same draft safely before opening its management URL', async () => {
     api.user = { uid: 7, isAdmin: true };
     api.listOrganizerApplications.mockResolvedValue({ applications: [], eligibleOrganizationIds: ['org'] });
     api.listTeachingOrganizations.mockResolvedValue([{ id: 'org', role: 'owner', status: 'active', name: '主办方' }]);
     api.createOnlineCompetition.mockRejectedValueOnce(new Error('Connection lost'))
       .mockResolvedValueOnce({ id: 'new-draft', status: 'draft' });
-    const onNavigate = vi.fn();
-    await act(async () => root.render(createElement(OnlineCompetitions, { mode: 'create', onNavigate: inline ? onNavigate : undefined })));
+    await renderWorkspace(['create']);
+    expect(host.querySelectorAll('a[href="/competitions/workspace/create"]')).toHaveLength(1);
+    expect(button('创建比赛')).toBeUndefined();
     expect(host.querySelector('.competition-setup-panel h2')?.textContent).toBe('比赛与项目');
     expect(host.querySelector('input[type="datetime-local"]')).toBeNull();
     await act(async () => button('下一步').click());
@@ -916,12 +1202,7 @@ describe('online competition views', () => {
       registrationOpensAt: '2030-04-01T04:00:00.000Z', registrationClosesAt: '2030-04-03T04:00:00.000Z',
       startsAt: '2030-04-04T04:00:00.000Z', endsAt: '2030-04-04T07:00:00.000Z',
     });
-    if (inline) {
-      expect(onNavigate).toHaveBeenCalledExactlyOnceWith('manage', 'new-draft');
-      expect(api.push).not.toHaveBeenCalled();
-    } else {
-      expect(api.push).toHaveBeenCalledWith('/zh/competitions/workspace/manage/new-draft');
-    }
+    expect(api.push).toHaveBeenCalledWith('/zh/competitions/workspace/manage/new-draft');
   });
 
   it('keeps an unstaffed competition editable and blocks direct publication', async () => {
@@ -1082,7 +1363,8 @@ describe('online competition views', () => {
     });
     await act(async () => button('提交异议').click());
     expect(api.raiseCompetitionDispute).toHaveBeenCalledWith('my-bracket-entry', '小局罚时需要复核');
-    expect(form.textContent).toContain('异议已提交');
+    expect(form.querySelector('.competition-dispute-status')?.textContent).toBe('待处理');
+    expect(host.querySelector('#competition-appeal-deadline')?.textContent).toContain('成绩定稿前');
   });
 
   it('links directly to the bracket and updates a payment reservation countdown', async () => {
@@ -1095,12 +1377,30 @@ describe('online competition views', () => {
       ...entry, registrationId: 'pay-entry', titleZh: '待支付场次', status: 'reserved', action: 'pay',
       reservationExpiresAt: new Date(Date.now() + 65_000).toISOString(),
     }] });
-    await act(async () => root.render(createElement(CompetitionCenter)));
+    await act(async () => root.render(createElement(NuqsTestingAdapter, null, createElement(CompetitionCenter))));
     expect(host.querySelector('header')?.textContent).toContain('线上比赛与线下合作赛');
     expect(host.querySelector('a.competition-primary[href="/competitions/my-bracket#competition-bracket"]')?.textContent).toBe('进入对阵');
-    expect(host.querySelector('.competition-reservation-remaining')?.textContent).toBe('锁位剩余 1:05');
+    const remaining = () => host.querySelector('.competition-reservation-remaining [aria-live="off"]')?.textContent;
+    expect(remaining()).toBe('锁位剩余 1:05');
     await act(async () => { vi.advanceTimersByTime(3000); });
-    expect(host.querySelector('.competition-reservation-remaining')?.textContent).toBe('锁位剩余 1:02');
+    expect(remaining()).toBe('锁位剩余 1:02');
+  });
+
+  it('keeps every urgent entry visible and omits an unavailable event name in old entries', async () => {
+    api.user = { uid: 7 };
+    const base = { competitionId: 'mine', titleZh: '我的场次', titleEn: 'My session',
+      status: 'confirmed', device: 'smart', orderId: 'order', sessionStartsAt: new Date().toISOString() } as const;
+    const actions = ['pay', 'check_in', 'enter', 'enter_bracket', 'upcoming', 'results'] as const;
+    api.listMyCompetitionEntries.mockResolvedValue({ entries: actions.map((action, index) => ({
+      ...base, registrationId: 'own-' + index, action, ...(index === 0 ? { project: '333' } : {}),
+    })) });
+    await act(async () => root.render(createElement(NuqsTestingAdapter, null, createElement(CompetitionCenter))));
+    expect(host.querySelectorAll('.my-competition-group .my-competition-row')).toHaveLength(4);
+    const visible = host.querySelectorAll('.my-competition-group .my-competition-row');
+    expect(visible[0]?.textContent).toContain('三阶');
+    expect(visible[1]?.textContent).not.toContain('三阶');
+    expect(visible[1]?.textContent).toContain('智能魔方');
+    expect(host.querySelector<HTMLDetailsElement>('.my-competition-more')?.open).toBe(false);
   });
 
   function smartEntry(id: string): CompetitionRegistration {
@@ -1308,6 +1608,37 @@ describe('online competition views', () => {
     expect(host.textContent).toContain('正在确认双方摄像头已开启');
   });
 
+  it.each(['Ao5', 'duel'] as const)('hides the %s reset when the server is inspecting but local guidance is still scrambling', async arena => {
+    const competition = fixture('reset-gate', { supervisionMode: 'self_service' });
+    const registration = { ...smartEntry('seat'), checkedInAt: competition.startsAt, canCheckIn: false };
+    const now = new Date();
+    const start = new Date(now.getTime() - 2000).toISOString();
+    let inspectAt: string | null = null;
+    api.getCompetitionArena.mockImplementation(async () => ({
+      serverNow: now.toISOString(), checkedIn: true, seated: true, players: [], roundNumber: 1,
+      startsAt: start, scramble: 'R U', inspectAt,
+    }));
+    api.getCompetitionDuel.mockImplementation(async () => ({
+      id: 'match', eventId: competition.id, project: '333', device: 'smart', registrationId: registration.id,
+      status: 'in_progress', gameNumber: 1, ownName: '甲', opponentName: '乙', ownScore: 0, opponentScore: 0,
+      serverNow: now.toISOString(), canPlay: true, checkedIn: true, ownReady: true,
+      startAt: start, scramble: 'R U', activeGame: { inspectAt },
+    }));
+    cubeFixture.deviceOpen = true;
+    cubeFixture.phase = { kind: 'scrambling', at: 0 };
+    publishCubeState(true, SOLVED_SMART_CUBE_FACELETS);
+    await import('@/components/BluetoothModal');
+    await act(async () => root.render(arena === 'Ao5'
+      ? createElement(CompetitionAo5Arena, { competition, registration, legacySeat: null })
+      : createElement(CompetitionDuelArena, { competition, id: 'match', onNextMatch: () => {} })));
+    const actions = () => document.querySelector('.bluetooth-modal .timer-smart-cube-device__actions')?.textContent;
+    await vi.waitFor(() => expect(actions()).toContain('重置'));
+    inspectAt = now.toISOString();
+    await act(async () => document.dispatchEvent(new Event('visibilitychange')));
+    expect(actions()).toBe('断开');
+    expect(host.querySelector('.competition-arena-scramble')?.getAttribute('data-stage')).toBe('scrambling');
+  });
+
   it('keeps the smart-cube arena for an already issued legacy supervised attempt', async () => {
     const competition = fixture('legacy-smart');
     const registration = { ...smartEntry('seat'), sessionKind: 'supervised' as const,
@@ -1391,7 +1722,7 @@ describe('online competition views', () => {
     const competition = fixture('session');
     const registration = { ...smartEntry('seat'), checkedInAt: competition.startsAt, canCheckIn: false };
     const attempts = [837, 1140, 1030, 1050, 831].map((centiseconds, index) => ({
-      centiseconds, attemptNumber: index + 1, penalty: 'none' as const, replay: false, inspectAt: null, solveAt: null, dnfReason: null,
+      centiseconds, attemptNumber: index + 1, penalty: 'none' as const, replay: true, inspectAt: null, solveAt: null, dnfReason: null,
     }));
     const snapshot = (number: number, waiting = false, completed = false): CompetitionArenaSnapshot => ({
       serverNow: new Date().toISOString(), checkedIn: true, seated: true, completed, roomId: 'arena', credentials: null,
@@ -1399,21 +1730,34 @@ describe('online competition views', () => {
       inspectAt: null, solveAt: null, players: [{ id: registration.id, name: registration.displayName, wcaId: null, countryCode: null,
         attempts: attempts.slice(0, completed || number === 1 ? number : number - 1) }],
     });
+    api.getCompetitionAttemptReplay.mockClear();
     api.getCompetitionArena.mockResolvedValue(snapshot(1));
     await act(async () => root.render(createElement(CompetitionAo5Arena, {
       competition, registration, legacySeat: 'Legacy seat', onFinished,
     })));
     const time = () => host.querySelector('.competition-arena-time')?.textContent;
     expect(time()).toContain('8.37');
+    expect(host.querySelector('.competition-arena-recap, .competition-replay-button')).toBeNull();
     api.getCompetitionArena.mockResolvedValue(snapshot(2, true));
     await act(async () => { await vi.advanceTimersByTimeAsync(1200); });
     expect(time()).toContain('8.37');
     expect(host.querySelector('.competition-arena-best')?.textContent).toBe('本场最佳');
     expect(host.querySelector('.competition-arena-countdown')?.textContent).toContain('第 2 把即将开始打乱');
     expect(host.querySelector('.competition-arena-scramble')).toBeNull();
+    expect(host.querySelector('.competition-arena-recap, .competition-replay-button')).toBeNull();
+    expect(api.getCompetitionAttemptReplay).not.toHaveBeenCalled();
 
     api.getCompetitionArena.mockResolvedValue(snapshot(5));
     await act(async () => { await vi.advanceTimersByTimeAsync(1200); });
+    expect(host.querySelector('.competition-arena-dock li[data-current]')?.textContent).toContain('#5');
+    expect(host.querySelector('[data-final-attempt]')?.textContent).toContain('第五把平均范围');
+    expect(host.querySelector('.competition-arena-desktop-board')).not.toBeNull();
+    await act(async () => button('专注模式').click());
+    expect(host.querySelector('.competition-arena-desktop-board')).toBeNull();
+    expect(host.querySelector('.competition-arena-board-toggle')).not.toBeNull();
+    expect(localStorage.getItem('cuberoot:competition:arena-focus:v1')).toBe('1');
+    await act(async () => button('专注模式').click());
+    expect(host.querySelector('.competition-arena-desktop-board')).not.toBeNull();
     api.getCompetitionArena.mockResolvedValue(snapshot(5, false, true));
     await act(async () => { await vi.advanceTimersByTimeAsync(1200); });
     expect(onFinished).toHaveBeenCalledOnce();
@@ -1422,6 +1766,7 @@ describe('online competition views', () => {
 
     await act(async () => { await vi.advanceTimersByTimeAsync(1800); });
     expect(host.querySelector('.competition-report-attempts')?.textContent).toContain('(8.31)');
+    expect(host.querySelectorAll('.competition-report-attempts .competition-replay-button')).toHaveLength(5);
     expect(host.querySelector('.competition-arena-board')).not.toBeNull();
     expect(host.querySelector('.competition-arena-dock')).toBeNull();
     expect(host.textContent).not.toContain('Legacy seat');
@@ -1457,7 +1802,12 @@ describe('online competition views', () => {
       status: 'attended', sessionId: 'session', orderId: 'order', canCheckIn: false, canRecordResult: false,
       reviewAttempts: [{ attemptNumber: 3, centiseconds: 1000, penalty: 'none' }],
     }] });
-    await act(async () => root.render(createElement(NuqsTestingAdapter, null, createElement(OnlineCompetitions, { mode: 'manage', id: 'spot' }))));
+    await act(async () => root.render(createElement(NuqsTestingAdapter, {
+      hasMemory: true, children: createElement(OnlineCompetitions, { mode: 'manage', id: 'spot' }),
+    })));
+    expect(host.querySelector('.competition-host-kpis')?.textContent).toContain('已完赛');
+    expect(host.querySelector('.competition-spot-checks')).toBeNull();
+    await act(async () => button('成绩与异议').click());
     expect(host.querySelector('.competition-spot-checks')?.textContent).toContain('自助赛抽检');
     await act(async () => button('核验通过').click());
     expect(api.reviewCompetitionSelfAttempt).toHaveBeenCalledWith('spot-entry', 3, 'approve');
@@ -1617,7 +1967,7 @@ describe('online competition views', () => {
       status: 'confirmed', device: 'ordinary', orderId: 'order', sessionStartsAt: new Date().toISOString(), action: 'check_in',
     };
     api.listMyCompetitionEntries.mockResolvedValue({ entries: [entry] });
-    await act(async () => root.render(createElement(CompetitionCenter)));
+    await act(async () => root.render(createElement(NuqsTestingAdapter, null, createElement(CompetitionCenter))));
     const next = host.querySelector<HTMLButtonElement>('.my-competition-row button')!;
     expect(next.textContent).toBe('检录');
     await act(async () => next.click());
@@ -1632,7 +1982,7 @@ describe('online competition views', () => {
       status: 'confirmed', device: 'smart', orderId: 'order', sessionStartsAt: new Date().toISOString(), action: 'check_in',
     };
     api.listMyCompetitionEntries.mockResolvedValue({ entries: [entry] });
-    await act(async () => root.render(createElement(CompetitionCenter)));
+    await act(async () => root.render(createElement(NuqsTestingAdapter, null, createElement(CompetitionCenter))));
 
     const link = host.querySelector<HTMLAnchorElement>('.my-competition-row a.competition-primary');
     expect(link?.textContent).toBe('连接魔方检录');

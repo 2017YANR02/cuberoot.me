@@ -7,7 +7,7 @@ const item = (id: string, href: string, zh: string, en: string): NavItem => ({ i
 
 export const PLATFORM_SECTION_NAV: Record<PlatformPrimary, readonly NavItem[]> = {
   discover: [],
-  events: [item('events', '/platform/events', '全部活动', 'All events')],
+  events: [],
   courses: [],
   community: [item('community-feed', '/platform/community/feed', '动态', 'Feed'), item('community', '/platform/community', '版块', 'Boards'), item('leaderboard', '/platform/leaderboard', '学习榜', 'Learning leaderboard')],
   teachers: [],
@@ -81,7 +81,7 @@ export function platformNavigationState(pathname: string): {
   } else if (['courses', 'membership'].includes(segments[0])) {
     primary = 'courses';
   } else if (segments[0] === 'events') {
-    primary = 'events'; secondary = 'events';
+    primary = 'events';
   } else if (definition?.id === 'home' || segments[0] === 'paths') {
     primary = 'discover';
   }

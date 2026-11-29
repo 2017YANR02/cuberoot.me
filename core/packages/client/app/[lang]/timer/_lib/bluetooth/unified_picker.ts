@@ -1,14 +1,22 @@
 import {
+  GAN_V1_CHARACTERISTICS,
+  GAN_V1_META_SERVICE_UUID,
+} from '@cuberoot/shared/smart-cube/gan-v1';
+import {
   CUBE_DRIVERS,
   pickerOptions,
   requestBluetoothDevice,
 } from './index';
-import { BLUETOOTH_TIMER_DRIVERS } from './timer';
+import { BLUETOOTH_TIMER_DRIVERS, GAN_TIMER_SERVICE, GAN_TIMER_STATE_CHAR } from './timer';
 
 export type UnifiedBluetoothDeviceKind = 'smart-cube' | 'smart-timer';
 
-/** GAN v1 cubes share FFF0 with GAN timers but additionally expose 180A. */
-export const GAN_V1_DEVICE_INFORMATION_SERVICE = '0000180a-0000-1000-8000-00805f9b34fb';
+/** Standard Device Information service, also exposed by some GAN timers. */
+export const GAN_V1_DEVICE_INFORMATION_SERVICE = GAN_V1_META_SERVICE_UUID;
+
+const GAN_TIMER_NAME = /^gan[-\s_]?(?:st|timer)/i;
+const GAN_HEX_SUFFIX_NAME = /^gan-[0-9a-f]{4,}$/i;
+const GAN_V1_POLLING_CHARACTERISTICS = [GAN_V1_CHARACTERISTICS.times, GAN_V1_CHARACTERISTICS.battery];
 
 function unique<T>(values: readonly T[]): T[] {
   return Array.from(new Set(values));
@@ -43,14 +51,36 @@ export function requestUnifiedBluetoothDevice(): Promise<BluetoothDevice | null>
   return requestBluetoothDevice(unifiedBluetoothPickerOptions);
 }
 
-/**
- * GAN cubes and GAN timers share their advertised name, so their primary GATT
- * service is the only reliable discriminator. Other supported devices can be
- * routed from the driver registries without opening GATT first.
- */
+async function hasLegacyGanPolling(service: BluetoothRemoteGATTService): Promise<boolean> {
+  const isLegacyCharacteristic = (characteristic: BluetoothRemoteGATTCharacteristic) => {
+    const uuid = characteristic.uuid.toLowerCase();
+    return GAN_V1_POLLING_CHARACTERISTICS.includes(uuid)
+      || (uuid === GAN_TIMER_STATE_CHAR && characteristic.properties?.notify === false);
+  };
+
+  try {
+    const characteristics = await service.getCharacteristics();
+    return characteristics.some(isLegacyCharacteristic);
+  } catch {
+    // Some bridges only support looking up characteristics by UUID.
+  }
+  for (const uuid of [...GAN_V1_POLLING_CHARACTERISTICS, GAN_TIMER_STATE_CHAR]) {
+    try {
+      if (isLegacyCharacteristic(await service.getCharacteristic(uuid))) return true;
+    } catch {
+      // A missing or inaccessible characteristic does not identify a cube.
+    }
+  }
+  return false;
+}
+
+/** Use names first and inspect GATT only when both device categories match. */
 export async function classifyUnifiedBluetoothDevice(
   device: BluetoothDevice,
 ): Promise<UnifiedBluetoothDeviceKind> {
+  const name = device.name ?? '';
+  if (GAN_TIMER_NAME.test(name)) return 'smart-timer';
+
   const cubeMatches = CUBE_DRIVERS.filter((driver) => driver.matches(device));
   const cubeMatch = cubeMatches.length > 0;
   const timerMatches = BLUETOOTH_TIMER_DRIVERS.filter((driver) => driver.matches(device));
@@ -66,7 +96,9 @@ export async function classifyUnifiedBluetoothDevice(
   // GAN12 and GAN16. Those precise cube names need no GATT classification.
   // Route them before connecting so connectDevice() can recover the MAC from
   // advertisements; a GAN cube stops advertising once GATT is open.
-  if (cubeMatches.some((driver) => driver.brand === 'gan-v3' || driver.brand === 'gan-v4')) {
+  // A bare hex suffix such as GAN-12345 can also match a model prefix.
+  if (!GAN_HEX_SUFFIX_NAME.test(name)
+    && cubeMatches.some((driver) => driver.brand === 'gan-v3' || driver.brand === 'gan-v4')) {
     return 'smart-cube';
   }
   if (!cubeMatch) return 'smart-timer';
@@ -74,42 +106,27 @@ export async function classifyUnifiedBluetoothDevice(
 
   const server = await device.gatt.connect();
   try {
-    const timerServices = new Set(timerMatches.map((driver) => driver.service.toLowerCase()));
-
-    // Legacy GAN v1 cubes expose the same FFF0 primary service as the GAN
-    // timer. csTimer distinguishes them by the cube's additional Device
-    // Information service (180A), so probe that exact service before FFF0.
-    // The cube connector will then either select a supported cube driver or
-    // report that this legacy protocol is unsupported; it must never subscribe
-    // to the cube's FFF5 move history as though it were timer state.
-    if (timerMatches.some((driver) => driver.kind === 'gan-timer')) {
-      try {
-        await server.getPrimaryService(GAN_V1_DEVICE_INFORMATION_SERVICE);
-        return 'smart-cube';
-      } catch {
-        // No 180A: continue with the direct smart-timer service probe.
-      }
-    }
-
-    // Ask for the known timer service directly, as csTimer does. Some Web
-    // Bluetooth bridges can resolve a specific service but cannot enumerate
-    // every primary service, so enumeration must only be the fallback.
+    // Some bridges resolve specific services without supporting enumeration.
+    let timerService: BluetoothRemoteGATTService | undefined;
     let directProbeError: unknown;
     for (const driver of timerMatches) {
       try {
-        await server.getPrimaryService(driver.service);
-        return 'smart-timer';
+        timerService = await server.getPrimaryService(driver.service);
+        break;
       } catch (error) {
         directProbeError ??= error;
       }
     }
 
-    try {
-      const services = await server.getPrimaryServices();
-      const isTimer = services.some((service) => timerServices.has(service.uuid.toLowerCase()));
-      if (isTimer) return 'smart-timer';
-    } catch {
-      throw directProbeError;
+    let services: BluetoothRemoteGATTService[] | undefined;
+    if (!timerService) {
+      try {
+        services = await server.getPrimaryServices();
+      } catch {
+        throw directProbeError;
+      }
+      const timerUuids = new Set(timerMatches.map((driver) => driver.service.toLowerCase()));
+      timerService = services.find((service) => timerUuids.has(service.uuid.toLowerCase()));
     }
 
     // Keep the classifier's GATT connection alive for the selected connector.
@@ -117,6 +134,22 @@ export async function classifyUnifiedBluetoothDevice(
     // resolves, leaving a server that looks connected but rejects the first
     // getPrimaryService() with code 19. The cube and timer connectors already
     // reuse an open GATT server and own cleanup after this hand-off.
+    if (!timerService) return 'smart-cube';
+    if (timerService.uuid.toLowerCase() !== GAN_TIMER_SERVICE || !await hasLegacyGanPolling(timerService)) {
+      return 'smart-timer';
+    }
+
+    // Both devices can expose 180A. It only identifies the legacy cube in
+    // combination with polling characteristics on their shared FFF0 service.
+    if (services) {
+      return services.some((service) => service.uuid.toLowerCase() === GAN_V1_DEVICE_INFORMATION_SERVICE)
+        ? 'smart-cube' : 'smart-timer';
+    }
+    try {
+      await server.getPrimaryService(GAN_V1_DEVICE_INFORMATION_SERVICE);
+    } catch {
+      return 'smart-timer';
+    }
     return 'smart-cube';
   } catch (error) {
     try { server.disconnect(); } catch { /* ignore cleanup errors */ }

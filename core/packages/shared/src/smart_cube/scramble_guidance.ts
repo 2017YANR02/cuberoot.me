@@ -60,13 +60,13 @@ export function createSmartCubeGuidanceController(deps: {
   let retainCorrections = false;
   const pendingGenerations = new Set<number>();
 
-  const emit = (next: SmartCubeGuidanceState): SmartCubeGuidanceState => {
+  const emit = (next: SmartCubeGuidanceState, replaceDisplay = false): SmartCubeGuidanceState => {
     // GAN can deliver several moves synchronously. Accumulate completed moves
     // here so React batching cannot discard a correction followed by a new error.
     presentation = projectSmartCubeScrambleDisplay(presentation, next.hint, context?.scramble);
     if (!next.hint) retainCorrections = false;
     else if (next.hint.corrections?.length) retainCorrections = true;
-    state = retainCorrections && next.hint
+    state = (retainCorrections || replaceDisplay) && next.hint
       ? { ...next, hint: { ...next.hint, displayMoves: presentation.moves } }
       : next;
     deps.onChange?.(state);
@@ -127,6 +127,7 @@ export function createSmartCubeGuidanceController(deps: {
     facelets: string,
     allowCompletion: boolean,
     move?: string,
+    replaceDisplay = false,
   ): SmartCubeGuidanceObservation => {
     if (disposed || !connected || running || !context) {
       return { completedNow: false, state };
@@ -194,7 +195,7 @@ export function createSmartCubeGuidanceController(deps: {
       correctionActive: Boolean(correction || hint?.corrections?.length),
       hint,
       match: false,
-    });
+    }, replaceDisplay);
     if (wanted) requestCorrection(context.targetFacelets, generation);
     return { completedNow: false, state: next };
   };
@@ -243,6 +244,14 @@ export function createSmartCubeGuidanceController(deps: {
     /** Refresh from an authoritative state frame without manufacturing a move edge. */
     syncFacelets(facelets: string): SmartCubeGuidanceState {
       return evaluate(facelets, false).state;
+    },
+
+    /** Restart guidance after a device reset and replace the displayed move history. */
+    restartFromFacelets(facelets: string): SmartCubeGuidanceState {
+      if (disposed) return state;
+      generation++;
+      clear(true, false);
+      return evaluate(facelets, false, undefined, true).state;
     },
 
     snapshot: () => state,

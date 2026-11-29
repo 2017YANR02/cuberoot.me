@@ -1,6 +1,7 @@
 'use client';
 
-import { CalendarDays, Earth, LayoutGrid, List } from '@app-foundation/icons/lucide';
+import { CalendarDays, Earth, LayoutGrid, List } from 'lucide-react';
+import { Tooltip } from '@/components/Tooltip';
 import { tr } from '@/i18n/tr';
 import { COMPETITION_VIEWS, type CompetitionView } from '@/lib/competition-calendar';
 import './competition-view-toggle.css';
@@ -22,18 +23,17 @@ export function CompetitionViewToggle({ view, onViewChange }: {
         const { Icon, label } = VIEWS[option];
         const name = tr(label);
         return (
-          <button
-            key={option}
+          <Tooltip key={option} content={name}>{tip => <button
+            {...tip}
             type="button"
             role="tab"
             aria-selected={option === view}
             className={`competition-view-btn${option === view ? ' is-active' : ''}`}
             onClick={() => onViewChange(option)}
             aria-label={name}
-            title={name}
           >
             <Icon size={16} strokeWidth={1.75} />
-          </button>
+          </button>}</Tooltip>
         );
       })}
     </div>

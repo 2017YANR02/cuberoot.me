@@ -180,7 +180,7 @@ describe('Platform shell ownership during shared-page navigation', () => {
       for(const path of ['/zh/platform','/zh/platform/courses','/zh/platform/membership','/zh/platform/events','/zh/platform/teachers','/zh/platform/teachers/apply','/zh/platform/organizations/join']) {
         pathname.mockReturnValue(path);
         await act(async()=>root.render(createElement(PlatformShell,{children:null})));
-        if (path === '/zh/platform/courses' || path === '/zh/platform/membership') expect(host.querySelector('.platform-context-nav')).toBeNull();
+        if (['/zh/platform/courses', '/zh/platform/membership', '/zh/platform/events'].includes(path)) expect(host.querySelector('.platform-context-nav')).toBeNull();
         const brand=host.querySelector('.platform-masthead-brand');
         expect(brand?.querySelector('a.platform-home-logo img')).not.toBeNull();
         expect(brand?.querySelector('a')?.getAttribute('href')).toBe('/zh');

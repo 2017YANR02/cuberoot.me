@@ -11,6 +11,7 @@ function harness(ids = ['A', 'B']) {
   let phase: TimerPhase = 'idle';
   let nextCount = 0;
   let autoReady = true;
+  let externalTimerActive = false;
   const arms: (number | undefined)[] = [];
   const starts: string[] = [];
   const records: string[] = [];
@@ -22,6 +23,7 @@ function harness(ids = ['A', 'B']) {
       canStartAttempt: () => true,
       isTimingEnabled: () => true,
       autoReadyOnScramble: () => autoReady,
+      isExternalTimerActive: () => externalTimerActive,
       armFromCube: at => {
         if (phase !== 'idle' && phase !== 'stopped') return false;
         phase = 'ready'; arms.push(at); return true;
@@ -54,12 +56,42 @@ function harness(ids = ['A', 'B']) {
   controller.setContext(ticket(1, 'R U'));
   return { controller, move, arms, starts, records, stops, displays,
     phase: () => phase, nextCount: () => nextCount,
+    setPhase: (value: TimerPhase) => { phase = value; },
+    setExternalTimerActive: (value: boolean) => { externalTimerActive = value; },
     manual: () => { autoReady = false; },
     cancel: () => { phase = 'stopped'; controller.finishActive(); },
   };
 }
 
 describe('one athlete training with multiple smart cubes', () => {
+  it('records the active cube and hands off its ticket when the external timer stops', () => {
+    const h = harness();
+    h.setExternalTimerActive(true);
+    h.move('A', 'R U', 'U', 100);
+    h.controller.resume();
+    expect(h.controller.active()?.id).toBe('A');
+    expect(h.arms).toEqual([]);
+    h.controller.setContext(ticket(2, 'F U'));
+
+    h.setPhase('running');
+    h.controller.startExternal();
+    h.move('A', 'R', "U'", 250);
+    h.move('B', 'F U', 'U', 300);
+    h.move('A', '', "R'", 350);
+    h.controller.solved('A', 350);
+    expect(h.records).toEqual(["A:U'", "A:R'"]);
+    expect(h.stops).toEqual([]);
+    expect(h.controller.active()?.stage).toBe('running');
+
+    h.setPhase('stopped');
+    h.controller.finishActive();
+    expect(h.controller.active()?.id).toBe('B');
+    expect(h.arms).toEqual([]);
+    h.setExternalTimerActive(false);
+    h.controller.resume();
+    expect(h.phase()).toBe('ready');
+  });
+
   it.each([0, 15].flatMap(inspectionSec => ['before', 'after'].map(order => ({ inspectionSec, order }))))(
     'hands off full 3x3 solves with $inspectionSec-second inspection when B is prepared $order A stops', ({ inspectionSec, order }) => {
       let now = 0;

@@ -1,14 +1,21 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { ArrowRight } from '@app-foundation/icons/lucide';
+import { ArrowRight, Plus } from '@app-foundation/icons/lucide';
 import AppLink from '@/components/AppLink';
 import { PlatformState } from '@/components/platform/PlatformState';
 import { useT } from '@/hooks/useT';
 import { competitionWorkspaceHref } from '@/lib/competition-links';
 import { getCompetitionHostOverview, type CompetitionHostOverview as Overview } from '@/lib/online-competition-api';
 
-export function CompetitionHostOverview({ onManage }: { onManage?: (id?: string) => void }) {
+export function CompetitionHostCreateButton() {
+  const t = useT();
+  return <AppLink href={competitionWorkspaceHref('create')} prefetch={false} className="competition-primary">
+    <Plus size={16} aria-hidden />{t('创建比赛', 'Create competition')}
+  </AppLink>;
+}
+
+export function CompetitionHostOverview() {
   const t = useT();
   const [request, setRequest] = useState(0);
   const [overview, setOverview] = useState<Overview | 'error' | null>(null);
@@ -61,9 +68,7 @@ export function CompetitionHostOverview({ onManage }: { onManage?: (id?: string)
     <section className="competition-host-breakdown" aria-labelledby="competition-host-breakdown-heading">
       <div className="competition-host-section-heading">
         <h2 id="competition-host-breakdown-heading">{t('赛事明细', 'Competition breakdown')}</h2>
-        {onManage
-          ? <button type="button" className="competition-secondary" onClick={() => onManage()}>{t('赛事管理', 'Competition management')}<ArrowRight size={16} aria-hidden /></button>
-          : <AppLink href={competitionWorkspaceHref('manage')} prefetch={false}>{t('赛事管理', 'Competition management')}<ArrowRight size={16} aria-hidden /></AppLink>}
+        <AppLink href={competitionWorkspaceHref('manage')} prefetch={false}>{t('赛事管理', 'Competition management')}<ArrowRight size={16} aria-hidden /></AppLink>
       </div>
       {overview.competitions.length ? <>
         {overview.competitionCount > overview.competitions.length && <p className="competition-host-overview-note">
@@ -80,9 +85,7 @@ export function CompetitionHostOverview({ onManage }: { onManage?: (id?: string)
             </tr></thead>
             <tbody>{overview.competitions.map(row => <tr key={row.id}>
               <th scope="row">
-                {onManage
-                  ? <button type="button" className="competition-host-entity-button" onClick={() => onManage(row.id)}>{t(row.titleZh || row.titleEn, row.titleEn || row.titleZh)}</button>
-                  : <AppLink href={competitionWorkspaceHref('manage', row.id)} prefetch={false}>{t(row.titleZh || row.titleEn, row.titleEn || row.titleZh)}</AppLink>}
+                <AppLink href={competitionWorkspaceHref('manage', row.id)} prefetch={false}>{t(row.titleZh || row.titleEn, row.titleEn || row.titleZh)}</AppLink>
                 <span>{[row.organizationName, row.status ? statuses[row.status] : null].filter(Boolean).join(' · ')}</span>
               </th>
               <td>{integer.format(row.registered)}</td>

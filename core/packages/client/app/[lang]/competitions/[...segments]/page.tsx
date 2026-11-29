@@ -1,4 +1,4 @@
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { OnlineCompetitions } from '@/components/competitions/OnlineCompetitions';
 import { COMPETITIONS_PATH, COMPETITION_WORKSPACES, competitionWorkspaceHref, isCompetitionTestSlug, matchCompetitionRoute } from '@/lib/competition-links';
 import { apiUrl } from '@/lib/api-base';
@@ -7,8 +7,6 @@ import { CompetitionHeader } from '../_components/CompetitionHeader';
 
 type RouteParams = { params: Promise<{ lang: string; segments: string[] }> };
 const publicMetadata = pageMetadata('competitions/[...segments]');
-
-export function generateStaticParams() { return [{ segments: ['admin', COMPETITION_WORKSPACES.review.slug] }]; }
 
 export async function generateMetadata({ params }: RouteParams) {
   const { lang, segments } = await params;
@@ -28,14 +26,26 @@ export async function generateMetadata({ params }: RouteParams) {
   return { ...metadataFromEntry({ title }, lang), robots: { index: false, follow: false } };
 }
 
-export default async function CompetitionPage({ params }: RouteParams) {
+export default async function CompetitionPage({ params, searchParams }: RouteParams & {
+  searchParams?: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const { lang, segments } = await params;
   const match = matchCompetitionRoute(segments);
   if (!match) notFound();
-  const fallback = match.mode !== 'browse' && match.id ? competitionWorkspaceHref(match.mode) : COMPETITIONS_PATH;
-  const title = match.mode !== 'browse' && !match.id ? COMPETITION_WORKSPACES[match.mode].title[lang === 'zh' ? 'zh' : 'en'] : undefined;
+  if (match.mode === 'supervise' || match.mode === 'review') {
+    const query = new URLSearchParams();
+    for (const [key, values] of Object.entries(await searchParams ?? {})) {
+      for (const value of Array.isArray(values) ? values : [values]) {
+        if (value !== undefined) query.append(key, value);
+      }
+    }
+    if (segments[1] === 'organizer-applications') query.set('tab', 'organizers');
+    const prefix = lang === 'zh' ? '/zh' : '';
+    redirect(`${prefix}${competitionWorkspaceHref(match.mode, match.id)}${query.size ? `?${query}` : ''}`);
+  }
+  const title = match.mode === 'apply' ? COMPETITION_WORKSPACES.apply.title[lang === 'zh' ? 'zh' : 'en'] : undefined;
   return <main className="competition-center">
-    <CompetitionHeader fallback={fallback} title={title} />
-    <OnlineCompetitions mode={match.mode} id={match.id} initialReview={segments[1] === 'organizer-applications' ? 'organizers' : 'events'} />
+    <CompetitionHeader fallback={COMPETITIONS_PATH} title={title} />
+    <OnlineCompetitions mode={match.mode} id={match.id} />
   </main>;
 }

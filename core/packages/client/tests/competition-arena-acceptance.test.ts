@@ -1,24 +1,31 @@
 // @vitest-environment jsdom
-import { act, createElement, Fragment } from 'react';
+import { act, createElement, Fragment, useSyncExternalStore } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ArenaBoardToggle, ArenaLocalCube, ArenaRemoteCube, type ArenaCube } from '@/components/competitions/CompetitionArenaParts';
-import { SOLVED_SMART_CUBE_FACELETS } from '@cuberoot/shared/smart-cube/cubie';
+import { ArenaBoardToggle, ArenaLocalCube, ArenaRemoteCube, ArenaTop, type ArenaCube, type Readout } from '@/components/competitions/CompetitionArenaParts';
+import { smartCubeTargetFacelets, SOLVED_SMART_CUBE_FACELETS } from '@cuberoot/shared/smart-cube/cubie';
 import { rankArena } from '@/components/competitions/competition-results';
 import { useCompetitionCube } from '@/components/competitions/useCompetitionCube';
 import { setInstalledBleBridge } from '@/lib/installed-ble-bridge';
-import type { CompetitionArenaPlayer } from '@/lib/online-competition-api';
+import type { CompetitionArenaPlayer, OnlineCompetition } from '@/lib/online-competition-api';
+import type { useBluetoothCube } from '@/lib/bluetooth';
+import { TimerScrambleStrip } from '@cuberoot/timer-ui';
+import { CompetitionPreflight } from '@/components/competitions/CompetitionPreflight';
+import { canResetCompetitionCube } from '@/components/competitions/competition-cube-reset';
 
 const mock = vi.hoisted(() => ({
   arenaPhase: vi.fn(), duelPhase: vi.fn(), start: vi.fn(), report: vi.fn(), refresh: vi.fn(),
-  connect: vi.fn(), disconnect: vi.fn(), publishMove: vi.fn(), publishGyro: vi.fn(),
-  anchor: { move: vi.fn() },
+  connect: vi.fn(), disconnect: vi.fn(), resetState: vi.fn(), resetDeviceState: vi.fn(),
+  device: {
+    facelets: null as string | null, version: 0, hardwareReset: false, listeners: new Set<() => void>(),
+    onMove: undefined as NonNullable<Parameters<typeof useBluetoothCube>[0]>['onMove'],
+  },
 }));
 
-vi.mock('@cuberoot/timer-ui', () => ({
+vi.mock('@cuberoot/timer-ui', async importOriginal => ({
+  ...await importOriginal<typeof import('@cuberoot/timer-ui')>(),
   TimerCubePreview: ({ event, scramble, visualization }: { event: string; scramble: string; visualization: string }) =>
     createElement('div', { 'data-preview': visualization, 'data-event': event }, scramble || 'solved'),
-  useNetBattleLiveCube: () => ({ players: {}, ready: false, publishMove: mock.publishMove, publishGyro: mock.publishGyro }),
 }));
 vi.mock('@cuberoot/timer-ui/LiveCubeState', () => ({
   default: ({ mode, facelets }: { mode: string; facelets: string }) =>
@@ -30,13 +37,38 @@ vi.mock('@/lib/online-competition-api', () => ({
   startCompetitionTelemetry: mock.start,
   reportCompetitionTelemetry: mock.report,
 }));
-vi.mock('@/lib/bluetooth', () => ({
+function publishDevice(facelets: string | null, move?: string) {
+  mock.device.facelets = facelets;
+  if (facelets && move) mock.device.onMove?.(move, performance.now(), facelets);
+  mock.device.version++;
+  for (const listener of mock.device.listeners) listener();
+}
+
+function subscribeDevice(listener: () => void) {
+  mock.device.listeners.add(listener);
+  return () => { mock.device.listeners.delete(listener); };
+}
+
+vi.mock('@/lib/bluetooth', async importOriginal => ({
+  ...await importOriginal<typeof import('@/lib/bluetooth')>(),
   mayUseMiniProgramBridge: () => false,
-  useBluetoothCube: () => ({ status: { connected: false }, facelets: null, connect: mock.connect, disconnect: mock.disconnect }),
+  useBluetoothCube: (options: Parameters<typeof useBluetoothCube>[0]) => {
+    useSyncExternalStore(subscribeDevice, () => mock.device.version);
+    mock.device.onMove = options?.onMove;
+    return {
+      status: { connected: !!mock.device.facelets, deviceId: 'cube', deviceName: 'GAN16ui', brand: 'gan-v4', hasGyro: true, battery: null },
+      facelets: mock.device.facelets,
+      connect: mock.connect, disconnect: mock.disconnect, resetState: mock.resetState,
+      resetDeviceState: mock.device.hardwareReset ? mock.resetDeviceState : undefined,
+    };
+  },
 }));
-vi.mock('@/app/[lang]/timer/_shared/useLiveCubeAnchor', () => ({
-  useLiveCubeAnchor: () => ({ anchor: mock.anchor, moves: [], algAnchored: false }),
+vi.mock('@/i18n/tr', () => ({ useLang: () => 'en', tr: ({ en }: { en: string }) => en }));
+vi.mock('@/hooks/useT', () => ({ useT: () => translate }));
+vi.mock('@/components/AppLink', () => ({
+  default: ({ href, children }: { href: string; children: React.ReactNode }) => createElement('a', { href }, children),
 }));
+function translate(_zh: string, en: string) { return en; }
 vi.mock('@/app/[lang]/timer/_lib/bluetooth/scramble_fixup', () => ({ fixupScramble: vi.fn() }));
 vi.mock('@/app/[lang]/timer/_lib/sound', () => ({ play: vi.fn(), playInspectionBeep: vi.fn(), warmupSound: vi.fn() }));
 vi.mock('@/components/competitions/CompetitionReconstruction', () => ({ preloadCompetitionReconstruction: vi.fn(), replaySolve: () => null }));
@@ -46,9 +78,18 @@ let root: Root;
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.stubGlobal('matchMedia', (media: string) => ({
+    media, matches: media.includes('prefers-reduced-motion'), addEventListener() {}, removeEventListener() {},
+  }));
   localStorage.clear();
   mock.arenaPhase.mockResolvedValue({});
   mock.duelPhase.mockResolvedValue({});
+  mock.device.facelets = null;
+  mock.device.hardwareReset = false;
+  mock.connect.mockReset().mockImplementation(async () => { publishDevice(SOLVED_SMART_CUBE_FACELETS); });
+  mock.disconnect.mockReset().mockImplementation(() => publishDevice(null));
+  mock.resetState.mockReset().mockImplementation(() => publishDevice(SOLVED_SMART_CUBE_FACELETS));
+  mock.resetDeviceState.mockReset().mockImplementation(async () => { publishDevice(SOLVED_SMART_CUBE_FACELETS); });
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -57,6 +98,7 @@ afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
   setInstalledBleBridge(null);
+  vi.unstubAllGlobals();
   vi.useRealTimers();
 });
 
@@ -70,7 +112,171 @@ function Reload({ duel, inspected, settled = false }: { duel: boolean; inspected
   return createElement('output', null, cube.phase?.kind === 'finished' ? cube.phase.reason : cube.phase?.kind);
 }
 
+const competition = { id: 'competition', titleEn: 'Cube challenge', titleZh: '魔方赛' } as OnlineCompetition;
+const credentials = { playerId: 'player01', playerToken: 'test-token' };
+
+function DeviceProbe({ stage = 'idle', scramble, live = false }: { stage?: Readout['stage']; scramble?: string; live?: boolean }) {
+  const cube = useCompetitionCube({
+    id: 'seat', duel: live, smart: true, roomId: live ? 'match' : null, credentials: live ? credentials : null, roundNumber: 2,
+    round: scramble ? { number: 2, issued, scramble, inspectAt: null } : null,
+    offset: Date.parse(issued), settled: false, refresh: mock.refresh,
+  });
+  return createElement(Fragment, null,
+    createElement(ArenaTop, { competition, project: '333', round: '2', cube, status: null,
+      allowDeviceCalibration: canResetCompetitionCube(stage, cube.phase?.kind) }),
+    createElement(ArenaLocalCube, { cube, project: '333', scramble: scramble ?? '' }),
+    scramble && createElement(TimerScrambleStrip, {
+      scramble, hint: cube.guidance.hint, match: cube.guidance.match, correctionActive: cube.guidance.correctionActive,
+      copiedLabel: 'Copied', verificationLabels: { copiedCorrection: 'Correction copied' },
+    }),
+    createElement('output', { 'data-phase': cube.phase?.kind, 'data-view-resets': cube.calibration,
+      'data-correction': cube.guidance.correctionActive }, cube.moves),
+  );
+}
+
+const modal = () => document.querySelector('.bluetooth-modal');
+const modalButton = (label: string) => [...modal()?.querySelectorAll('button') ?? []].find(button => button.textContent?.trim() === label);
+const click = async (element: HTMLElement) => act(async () => element.click());
+const openArenaDevice = async () => {
+  await import('@/components/BluetoothModal');
+  await click(host.querySelector<HTMLButtonElement>('.competition-arena-device')!);
+  await vi.waitFor(() => expect(modal()).not.toBeNull());
+};
+
+class LiveSocket extends EventTarget {
+  static OPEN = 1;
+  static current: LiveSocket;
+  readyState = LiveSocket.OPEN;
+  sent: Record<string, unknown>[] = [];
+  constructor() { super(); LiveSocket.current = this; }
+  send(text: string) { this.sent.push(JSON.parse(text)); }
+  close() { this.readyState = 3; }
+  ready() {
+    this.dispatchEvent(new Event('open'));
+    this.dispatchEvent(new MessageEvent('message', { data: JSON.stringify({ type: 'ready', version: 1 }) }));
+  }
+}
+
 describe('competition arena acceptance', () => {
+  it.each([
+    ['idle', undefined, true],
+    ['resting', 'finished', true],
+    ['scrambling', 'scrambling', true],
+    ['finished', 'finished', true],
+    ['confirming', 'scrambling', false],
+    ['inspecting', undefined, false],
+    ['running', 'finished', false],
+    ['idle', 'confirming', false],
+    ['scrambling', 'inspecting', false],
+    ['finished', 'running', false],
+  ] as const)('gates device resets in UI stage %s with local phase %s', (stage, phase, expected) => {
+    expect(canResetCompetitionCube(stage, phase)).toBe(expected);
+  });
+
+  it.each([
+    ['idle', true],
+    ['scrambling', true],
+    ['finished', false],
+  ] as const)('uses the timer modal in %s (hardware reset=%s)', async (stage, hardwareReset) => {
+    mock.device.hardwareReset = hardwareReset;
+    publishDevice(SOLVED_SMART_CUBE_FACELETS);
+    await act(async () => root.render(createElement(DeviceProbe, { stage })));
+    await openArenaDevice();
+    expect(modalButton('Disconnect')).toBeTruthy();
+    expect(modalButton('Connect next')).toBeUndefined();
+    await click(modalButton('Reset')!);
+    expect(mock.resetDeviceState).toHaveBeenCalledTimes(hardwareReset ? 1 : 0);
+    expect(mock.resetState).toHaveBeenCalledTimes(hardwareReset ? 0 : 1);
+    expect(host.querySelector('output')?.getAttribute('data-view-resets')).toBe('1');
+    expect(modal()?.textContent).toContain('State reset');
+
+    for (const blocked of ['confirming', 'inspecting', 'running'] as const) {
+      await act(async () => root.render(createElement(DeviceProbe, { stage: blocked })));
+      expect(modalButton('Reset')).toBeUndefined();
+      expect(modalButton('Disconnect')).toBeTruthy();
+    }
+  });
+
+  it('keeps the shared hardware write failure feedback', async () => {
+    mock.device.hardwareReset = true;
+    mock.resetDeviceState.mockImplementationOnce(async () => {
+      publishDevice(SOLVED_SMART_CUBE_FACELETS);
+      throw new Error('Device write failed');
+    });
+    publishDevice(SOLVED_SMART_CUBE_FACELETS);
+    await act(async () => root.render(createElement(DeviceProbe)));
+    await openArenaDevice();
+    await click(modalButton('Reset')!);
+    expect(modal()?.textContent).toContain('Software state was reset, but writing to the device failed.');
+    expect(host.querySelector('output')?.getAttribute('data-view-resets')).toBe('1');
+  });
+
+  it('restarts the scramble and sends a solved snapshot without adding a turn or starting telemetry', async () => {
+    vi.stubGlobal('WebSocket', LiveSocket);
+    mock.device.hardwareReset = true;
+    publishDevice(SOLVED_SMART_CUBE_FACELETS);
+    await act(async () => root.render(createElement(DeviceProbe, { stage: 'scrambling', scramble: 'R U', live: true })));
+    const socket = LiveSocket.current;
+    await act(async () => socket.ready());
+    const wrong = smartCubeTargetFacelets('F')!;
+    await act(async () => publishDevice(wrong, 'F'));
+    await vi.waitFor(() => expect(host.querySelector('[data-preview="3d"]')?.getAttribute('data-facelets')).toBe(wrong));
+    expect(host.querySelector('output')?.getAttribute('data-correction')).toBe('true');
+    expect(host.querySelector('[data-hint="correction"]')?.textContent).toBe("F'");
+    expect(socket.sent.at(-1)).toMatchObject({ type: 'move', round: 2, seq: 1, move: 'F' });
+
+    await openArenaDevice();
+    await click(modalButton('Reset')!);
+    expect(host.querySelector('[data-preview="3d"]')?.getAttribute('data-facelets')).toBe(SOLVED_SMART_CUBE_FACELETS);
+    expect(socket.sent.at(-1)).toMatchObject({ type: 'snapshot', round: 2, seq: 1, facelets: SOLVED_SMART_CUBE_FACELETS });
+    expect(host.querySelector('output')?.getAttribute('data-correction')).toBe('false');
+    expect(host.querySelector('[data-hint="current"]')?.textContent).toBe('R');
+    expect(host.querySelector('[data-hint="correction"], [data-hint="done"]')).toBeNull();
+
+    // Device calibration can republish snapshots without a turn event.
+    await act(async () => publishDevice(smartCubeTargetFacelets('R U')!));
+    await act(async () => publishDevice(SOLVED_SMART_CUBE_FACELETS));
+    expect(host.querySelector('output')?.getAttribute('data-phase')).toBe('scrambling');
+    expect(host.querySelector('output')?.textContent).toBe('0');
+    expect(mock.duelPhase).not.toHaveBeenCalled();
+    expect(mock.start).not.toHaveBeenCalled();
+    expect(mock.report).not.toHaveBeenCalled();
+    expect(socket.sent.filter(packet => packet.type === 'move')).toHaveLength(1);
+
+    await act(async () => publishDevice(smartCubeTargetFacelets('R')!, 'R'));
+    await act(async () => {
+      publishDevice(smartCubeTargetFacelets('R U')!, 'U');
+      // The state machine advances on the same turn, before React commits the new stage.
+      modalButton('Reset')!.click();
+    });
+    expect(host.querySelector('output')?.getAttribute('data-phase')).toBe('confirming');
+    expect(modalButton('Reset')).toBeUndefined();
+    expect(mock.resetDeviceState).toHaveBeenCalledOnce();
+  });
+
+  it('reopens the connected preflight device from the same button and resets or disconnects in the modal', async () => {
+    setInstalledBleBridge(window.location.origin);
+    mock.device.hardwareReset = true;
+    await act(async () => root.render(createElement(CompetitionPreflight, { mode: 'self_service', device: 'smart' })));
+    const device = host.querySelector<HTMLButtonElement>('.competition-preflight-row button')!;
+    expect(device.textContent).toBe('Connect test cube');
+    await click(device);
+    await vi.waitFor(() => expect(modalButton('Disconnect')).toBeTruthy());
+    await click(modal()!.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!);
+    expect(modal()).toBeNull();
+    expect(device.textContent).toBe('GAN16ui');
+    await click(device);
+    await vi.waitFor(() => expect(modalButton('Reset')).toBeTruthy());
+    await click(modalButton('Reset')!);
+    expect(mock.resetDeviceState).toHaveBeenCalledOnce();
+    expect(mock.connect).toHaveBeenCalledOnce();
+    expect(mock.disconnect).not.toHaveBeenCalled();
+    await click(modalButton('Disconnect')!);
+    expect(mock.disconnect).toHaveBeenCalledOnce();
+    expect(modal()).toBeNull();
+    expect(device.textContent).toBe('Connect test cube');
+  });
+
   it.each([false, true])('automatically reports DNF for an interrupted run on reload (duel=%s)', async duel => {
     await act(async () => root.render(createElement(Reload, { duel, inspected: true })));
     const phase = duel ? mock.duelPhase : mock.arenaPhase;

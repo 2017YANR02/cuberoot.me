@@ -63,6 +63,17 @@ const DOMAINS: { key: string; zh: string; en: string }[] = [
 
 // Match the method and mounted path in apps/api or the FMC proxy and service.
 const ENDPOINTS: Ep[] = [
+  { d: 'platform', m: 'GET', p: '/v1/competitions/weekly/meta', g: 'public', c: 'short', zh: '本周、历史周次和智能项目', en: 'Current week, history and smart events' },
+  { d: 'platform', m: 'GET', p: '/v1/competitions/weekly/:week/leaderboard', g: 'public', c: 'short', zh: '读取分区 Top-20 榜单', en: 'Read regional Top-20 standings' },
+  { d: 'platform', m: 'GET', p: '/v1/competitions/weekly/:week/entries/:entryId', g: 'public', c: 'short', zh: '读取上榜选手的计分明细', en: 'Read a ranked cuber’s scoring solves' },
+  { d: 'platform', m: 'GET', p: '/v1/competitions/weekly/:week/attempts/:attemptId/replay', g: 'public', c: 'short', zh: '读取计分把次公开复盘', en: 'Read a public scoring replay' },
+  { d: 'platform', m: 'GET', p: '/v1/competitions/weekly/:week/me', g: 'login', c: 'no-store', zh: '读取个人名次、进度和未完成打乱', en: 'Read own rank, progress and open scramble' },
+  { d: 'platform', m: 'GET', p: '/v1/competitions/weekly/:week/me/attempts/:attemptId/replay', g: 'login', c: 'no-store', zh: '读取本人的逐把复盘', en: 'Read own solve replay' },
+  { d: 'platform', m: 'POST', p: '/v1/competitions/weekly/:week/attempts/next', g: 'login', c: 'no-store', zh: '领取或恢复未完成的打乱', en: 'Issue or resume an open scramble' },
+  { d: 'platform', m: 'POST', p: '/v1/competitions/weekly/:week/attempts/:attemptId/phase', g: 'login', c: 'no-store', zh: '记录周擂台赛阶段或 DNF', en: 'Record a phase or DNF' },
+  { d: 'platform', m: 'POST', p: '/v1/competitions/weekly/:week/attempts/:attemptId/telemetry/start', g: 'login', c: 'no-store', zh: '验证对齐并绑定设备记录', en: 'Verify alignment and bind a device run' },
+  { d: 'platform', m: 'POST', p: '/v1/competitions/weekly/:week/attempts/:attemptId/telemetry', g: 'login', c: 'no-store', zh: '复验动作流并更新 Top-20 榜', en: 'Verify moves and update Top-20 standings' },
+  { d: 'platform', m: 'POST', p: '/v1/competitions/weekly/:week/sync-location', g: 'login', c: 'no-store', zh: '补全并锁定本周地区', en: 'Complete and lock the weekly region' },
   { d: 'comp', m: 'GET', p: '/v1/group-awards/competitions/:id', g: 'public', c: 'short', zh: '比赛分组领奖台；独立缓存粗饼来源', en: 'Competition category podiums persisted from Cubing China' },
   { d: 'comp', m: 'GET', p: '/v1/group-awards/persons/:id', g: 'public', c: 'short', zh: '选手已收录分组获奖记录', en: 'Collected category awards for a WCA person' },
   { d: 'recon', m: 'GET', p: '/v1/recon-captures/status', g: 'admin', c: 'no-store', zh: '上传前核对采集服务、同库 Drive 及当前身份', en: 'Check capture service, same-database Drive and identity before upload' },

@@ -104,6 +104,10 @@ const TABLES: Table[] = [
   { name: 'record_notification_events', domain: 'comp', origin: '0238', purpose: { zh: '跨成绩来源去重的纪录事件及待投递状态', en: 'Source-independent record event deduplication and pending delivery' } },
   { name: 'auth_identity_pending', domain: 'account', origin: '0232', purpose: { zh: '首次身份认证的 15 分钟尝试；票据只存摘要，另存已验证身份资料及必要加密凭据，明确创建或绑定后单次核销，不提前创建账号', en: '15-minute first-time identity attempts; tickets are hashed, with verified identity data and required encrypted credentials stored separately; consumed once after explicit creation or linking without creating an account in advance' } },
   { name: 'platform_organizer_applications', domain: 'platform', origin: '0229', purpose: { zh: '主办方申请、关联组织与平台审批记录', en: 'Organizer applications, linked organizations and platform reviews' } },
+  { name: 'weekly_arena_seasons', domain: 'platform', origin: '0372', naturalKey: true, purpose: { zh: 'UTC ISO 周的赛期和封榜状态', en: 'UTC ISO week windows and finalization' } },
+  { name: 'weekly_arena_entries', domain: 'platform', origin: '0372', naturalKey: true, purpose: { zh: '按周、项目、账号汇总的 Top-20 及地区快照，注销后级联删除', en: 'Per-week, project and account scores and location snapshots, cascaded on account deletion' } },
+  { name: 'weekly_arena_attempts', domain: 'platform', origin: '0372', naturalKey: true, purpose: { zh: '逐把打乱、阶段时刻、罚分和有效厘秒，单人同项目仅留一把未结算', en: 'Scrambles, stage timestamps, penalties and effective times, with one open solve per entry' } },
+  { name: 'weekly_arena_device_reports', domain: 'platform', origin: '0372', naturalKey: true, purpose: { zh: '智能魔方动作记录及 Top-20 长期复盘保留', en: 'Smart cube evidence with long-term retention for Top-20 replays' } },
   { name: 'platform_competitions', domain: 'platform', origin: '0224 / 0354 / 0355 / 0356', evolved: [365], purpose: { zh: '赛制、审核、报名窗口、结算与测试赛隔离', en: 'Format, review, registration window, settlement and test competition isolation' } },
   { name: 'platform_event_registrations', domain: 'platform', origin: '0167', evolved: [224, 366], purpose: { zh: '活动报名、赛事检录与同步赛场就绪时间', en: 'Event registration, competition check-in and synchronized arena readiness' } },
   { name: 'platform_competition_matches', domain: 'platform', origin: '0357', purpose: { zh: '项目分组的双败对阵、比分与胜败晋级指向', en: 'Per-division double-elimination match scores and winner and loser paths' } },
@@ -618,6 +622,7 @@ const TABLES: Table[] = [
 ];
 
 const MIGRATIONS: { n: number; slug: string; desc: Bi }[] = [
+  { n: 372, slug: 'weekly_arena', desc: { zh: '新增独立的周擂台赛季、地区榜、逐把成绩与智能魔方复盘。', en: 'Add weekly seasons, regional standings, attempts and smart cube replays.' } },
   { n: 371, slug: 'account_site_settings', desc: { zh: '按账号保存网站通用及外观设置。', en: 'Save general and appearance settings per account.' } },
   { n: 370, slug: 'vault_item_order', desc: { zh: '保存每位用户的资料库条目顺序及排序版本。', en: 'Store each user’s vault item order and its revision.' } },
   { n: 369, slug: 'competition_duel_seats', desc: { zh: '记录对局报到时间、弃权原因和监考房版本。', en: 'Track duel readiness deadlines, forfeits and supervision room generations.' } },

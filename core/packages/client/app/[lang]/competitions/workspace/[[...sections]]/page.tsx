@@ -1,13 +1,11 @@
 import { notFound } from 'next/navigation';
-import { Plus } from '@app-foundation/icons/lucide';
-import AppLink from '@/components/AppLink';
 import { CompetitionTestCreateButton } from '@/components/competitions/CompetitionTestActions';
 import { OnlineCompetitions } from '@/components/competitions/OnlineCompetitions';
 import { PlatformRouteView } from '@/components/platform/PlatformRouteView';
-import { COMPETITION_ACTIVITIES_PATH, COMPETITION_HOST_TITLE, COMPETITION_WORKSPACES, competitionWorkspaceHref, matchCompetitionHostRoute } from '@/lib/competition-links';
+import { COMPETITION_ACTIVITIES_PATH, COMPETITION_HOST_TITLE, COMPETITION_WORKSPACES, matchCompetitionHostRoute } from '@/lib/competition-links';
 import { matchPlatformRoute } from '@/lib/platform-routes';
 import { metadataFromEntry } from '@/lib/page-meta';
-import { CompetitionHostOverview } from '../_components/CompetitionHostOverview';
+import { CompetitionHostCreateButton, CompetitionHostOverview } from '../_components/CompetitionHostOverview';
 
 type RouteParams = { params: Promise<{ lang: string; sections?: string[] }> };
 const overview = { zh: '概览', en: 'Overview' } as const;
@@ -19,7 +17,7 @@ function activityRoute(id?: string) {
 }
 
 export function generateStaticParams() {
-  return [[], ['manage'], ['create'], ['activities'], ['activities', 'new']].map(sections => ({ sections }));
+  return [[], ['manage'], ['create'], ['supervise'], ['review'], ['activities'], ['activities', 'new']].map(sections => ({ sections }));
 }
 
 export async function generateMetadata({ params }: RouteParams) {
@@ -32,7 +30,9 @@ export async function generateMetadata({ params }: RouteParams) {
   return { ...metadataFromEntry({ title }, lang), robots: { index: false, follow: false } };
 }
 
-export default async function CompetitionHostPage({ params }: RouteParams) {
+export default async function CompetitionHostPage({ params, searchParams }: RouteParams & {
+  searchParams?: Promise<{ tab?: string | string[] }>;
+}) {
   const { lang, sections = [] } = await params;
   const match = matchCompetitionHostRoute(sections);
   if (!match) notFound();
@@ -41,17 +41,13 @@ export default async function CompetitionHostPage({ params }: RouteParams) {
   if (match.mode === 'overview') return <>
     <header className="competition-host-page-heading">
       <h1>{overview[locale]}</h1>
-      <div className="competition-toolbar">
-        <AppLink className="competition-primary" href={competitionWorkspaceHref('create')} prefetch={false}>
-          <Plus size={16} aria-hidden />{COMPETITION_WORKSPACES.create.title[locale]}
-        </AppLink>
-        <CompetitionTestCreateButton />
-      </div>
+      <div className="competition-host-heading-actions"><CompetitionTestCreateButton /><CompetitionHostCreateButton /></div>
     </header>
     <CompetitionHostOverview />
   </>;
+  const initialReview = match.mode === 'review' && (await searchParams)?.tab === 'organizers' ? 'organizers' : 'events';
   return <>
     {!match.id && <header className="competition-host-page-heading"><h1>{COMPETITION_WORKSPACES[match.mode].title[locale]}</h1></header>}
-    <OnlineCompetitions mode={match.mode} id={match.id} />
+    <OnlineCompetitions key={initialReview} mode={match.mode} id={match.id} initialReview={initialReview} />
   </>;
 }

@@ -51,6 +51,8 @@ export interface SmartCubeSoloTimerControllerOptions<
   canStartAttempt(): boolean;
   /** Pause preparation while a recap owns cube input; keep delivering its gestures. */
   isInputBlocked?(): boolean;
+  /** External timing takes over the clock while the cube still guides and records. */
+  isExternalTimerActive?(): boolean;
   getPhase(): TimerPhase;
   isTimingEnabled(): boolean;
   onGuidanceChange?(state: SmartCubeGuidanceState): void;
@@ -178,6 +180,7 @@ export class SmartCubeSoloTimerController<
       const phase = this.options.getPhase();
       if (context
         && (phase === 'inspecting' || phase === 'holding' || phase === 'ready')
+        && !this.options.isExternalTimerActive?.()
         && timerSmartCubeStartsAttemptOnTurn(context.event)
         && this.options.isTimingEnabled()
         && this.options.canStartAttempt()
@@ -205,6 +208,7 @@ export class SmartCubeSoloTimerController<
       }
       if (observation.completedNow
         && contextRevision === this.contextRevision
+        && !this.options.isExternalTimerActive?.()
         && timerSmartCubeStartsAttemptOnTurn(context.event)
         && this.options.isTimingEnabled()
         && this.options.canStartAttempt()
@@ -233,6 +237,7 @@ export class SmartCubeSoloTimerController<
   }
 
   private finish(timestamp?: number, clock?: MoveClockSample): boolean {
+    if (this.options.isExternalTimerActive?.()) return false;
     const stopped = this.options.stopFromCube(timestamp, clock);
     if (stopped) this.setRunning(false);
     return stopped;

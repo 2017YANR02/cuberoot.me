@@ -70,11 +70,10 @@ export function parseCompetitionSettlementTerms(terms: { rate: string; days: str
   return { commissionBps: Math.round(Number(terms.rate) * 100), settlementDays: Number(terms.days), settlementAnchor: terms.anchor };
 }
 
-export function CompetitionDraftForm({ organizers = [], competition, onSaved, onCreated }: {
+export function CompetitionDraftForm({ organizers = [], competition, onSaved }: {
   organizers?: Array<{ id: string; name: string }>;
   competition?: OnlineCompetition;
   onSaved?: () => void;
-  onCreated?: (id: string) => void;
 }) {
   const t = useT();
   const lang = useLang();
@@ -252,7 +251,6 @@ export function CompetitionDraftForm({ organizers = [], competition, onSaved, on
       }
       setSaved(submit ? admin ? t('比赛已发布。', 'Competition published.') : t('已提交平台审核。', 'Submitted for review.') : t('草稿已保存。', 'Draft saved.'));
       if (competition) onSaved?.();
-      else if (onCreated) onCreated(draftId);
       else router.push((lang === 'zh' ? '/zh' : '') + competitionWorkspaceHref('manage', draftId));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t('保存或提交失败，请重试。', 'Could not save or submit. Try again.'));
@@ -391,8 +389,7 @@ export function CompetitionDraftForm({ organizers = [], competition, onSaved, on
         </div>
       </fieldset>
     </form>
-    {!competition && savedDraftId && (onCreated
-      ? <button className="competition-secondary" type="button" onClick={() => onCreated(savedDraftId)}>{t('查看已保存赛事', 'View saved competition')}</button>
-      : <AppLink href={competitionWorkspaceHref('manage', savedDraftId)}>{t('查看已保存赛事', 'View saved competition')}</AppLink>)}
+    {!competition && savedDraftId &&
+      <AppLink href={competitionWorkspaceHref('manage', savedDraftId)}>{t('查看已保存赛事', 'View saved competition')}</AppLink>}
   </section>;
 }

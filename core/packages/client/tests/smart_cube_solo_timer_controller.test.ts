@@ -25,6 +25,7 @@ function harness(initialContext: SmartCubeSoloTimerContext = {
   let timingEnabled = true;
   let canStart = true;
   let inputBlocked = false;
+  let externalTimerActive = false;
   let autoReady = true;
   let onMove: ((move: string) => void) | null = null;
   let beforeStart: ((timestamp: number) => void) | null = null;
@@ -40,6 +41,7 @@ function harness(initialContext: SmartCubeSoloTimerContext = {
     autoReadyOnScramble: () => autoReady,
     canStartAttempt: () => canStart,
     isInputBlocked: () => inputBlocked,
+    isExternalTimerActive: () => externalTimerActive,
     getPhase: () => phase,
     isTimingEnabled: () => timingEnabled,
     onMove: ({ move }) => { order.push(`deliver:${move}`); onMove?.(move); },
@@ -69,6 +71,7 @@ function harness(initialContext: SmartCubeSoloTimerContext = {
     setAutoReady: (value: boolean) => { autoReady = value; },
     setBeforeStart: (callback: ((timestamp: number) => void) | null) => { beforeStart = callback; },
     setCanStart: (value: boolean) => { canStart = value; },
+    setExternalTimerActive: (value: boolean) => { externalTimerActive = value; },
     setInputBlocked: (value: boolean) => { inputBlocked = value; },
     setOnMove: (callback: (move: string) => void) => { onMove = callback; },
     setPhase: (value: TimerPhase) => { phase = value; },
@@ -77,6 +80,61 @@ function harness(initialContext: SmartCubeSoloTimerContext = {
 }
 
 describe('SmartCubeSoloTimerController', () => {
+  it('keeps scramble guidance and recording with an external clock, then restores cube timing', () => {
+    const context = { event: '333' as const, id: 1, scramble: 'R U', targetFacelets: target('R U') };
+    const state = harness(context);
+    state.setExternalTimerActive(true);
+    const move = (move: string, alg: string, timestamp: number) =>
+      state.controller.move({ facelets: target(alg), move, timestamp });
+
+    state.controller.syncFacelets(target(''));
+    expect(move('R', 'R', 100).guidancePenultimate).toBe(true);
+    expect(move('U', 'R U', 200).guidanceCompleted).toBe(true);
+    expect(state.phase()).toBe('idle');
+    expect(state.order).toEqual(['deliver:R', 'deliver:U']);
+
+    state.setPhase('running');
+    state.controller.setRunning(true);
+    expect(move("U'", 'R', 350).recorded).toBe(true);
+    expect(move("R'", '', 500)).toMatchObject({ recorded: true, delivered: true });
+    expect(state.controller.solved(500)).toBe(false);
+    expect(state.phase()).toBe('running');
+    expect(state.order.slice(-4)).toEqual(["record:U'", "deliver:U'", "record:R'", "deliver:R'"]);
+
+    state.setPhase('stopped');
+    state.controller.setRunning(false);
+    state.setExternalTimerActive(false);
+    state.controller.setContext({ ...context, id: 2 });
+    state.controller.syncFacelets(target(''));
+    move('R', 'R', 750);
+    expect(move('U', 'R U', 850).guidanceCompleted).toBe(true);
+    expect(state.phase()).toBe('ready');
+    expect(move("U'", 'R', 1_000).started).toBe(true);
+    move("R'", '', 1_100);
+    expect(state.controller.solved(1_100)).toBe(true);
+    expect(state.phase()).toBe('stopped');
+  });
+
+  it.each(['ready', 'inspecting', 'holding'] as const)('does not start from a cube turn while %s under external timing', (phase) => {
+    const state = harness();
+    state.setExternalTimerActive(true);
+    state.setPhase(phase);
+    expect(state.controller.move({ facelets: target('R U'), move: 'U', timestamp: 100 })).toMatchObject({ started: false, recorded: false });
+    expect(state.order).toEqual(['deliver:U']);
+    expect(state.phase()).toBe(phase);
+  });
+
+  it('records a partial training finish without stopping the external clock', () => {
+    const state = harness({ event: 'oll', id: 1, scramble: 'U R', targetFacelets: target('U R') });
+    state.setExternalTimerActive(true);
+    state.controller.syncFacelets(target('U R'));
+    state.setPhase('running');
+    state.controller.setRunning(true);
+    expect(state.controller.move({ facelets: target('U'), move: "R'", timestamp: 500 }).recorded).toBe(true);
+    expect(state.phase()).toBe('running');
+    expect(state.order).toEqual(["record:R'", "deliver:R'"]);
+  });
+
   it.each(['R', "R'", 'U', "U'"])('keeps recap dismissal %s and its inverse out of scramble history', (move) => {
     const state = harness({ event: '333', id: 2, scramble: 'R U F', targetFacelets: target('R U F') });
     state.setPhase('stopped');

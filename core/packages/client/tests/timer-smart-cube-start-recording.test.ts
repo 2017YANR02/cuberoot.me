@@ -2,9 +2,14 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import { describe, expect, it, vi } from 'vitest';
+import { smartCubeTargetFacelets } from '@cuberoot/shared/smart-cube/cubie';
+import { SmartCubeSoloTimerController, type SmartCubeSoloTimerControllerOptions } from '@cuberoot/shared/smart-cube/solo-timer';
 import { SmartCubeAttemptProducer } from '@cuberoot/shared/timer/smart-cube-attempt';
 import { shouldAutoRecap } from '@cuberoot/shared/timer/reconstruct/recap';
-import { timerSmartCubeAttemptScramble } from '@cuberoot/shared/timer';
+import {
+  initialTimerMachineState, timerSmartCubeAttemptScramble, timerSmartCubeTrainingOrientation,
+  timerSupportsStageSplits, transitionTimer, type Solve, type TimerMachineAction,
+} from '@cuberoot/shared/timer';
 
 const source = ts.createSourceFile('SoloView.tsx', readFileSync(
   new URL('../app/[lang]/timer/_shell/SoloView.tsx', import.meta.url), 'utf8',
@@ -23,7 +28,23 @@ function callback(find: (node: ts.Node) => ts.Node | undefined, context: Record<
   const { outputText } = ts.transpileModule(`(${match.getText(source)})`, {
     compilerOptions: { target: ts.ScriptTarget.ES2022 },
   });
-  return runInNewContext(outputText, context) as (timestamp?: number) => unknown;
+  return runInNewContext(outputText, context) as (...args: unknown[]) => unknown;
+}
+
+function declaration(name: string) {
+  return (node: ts.Node) => ts.isVariableDeclaration(node) && node.name.getText(source) === name
+    ? node.initializer : undefined;
+}
+
+function hookOption(hook: string, property: string) {
+  return (node: ts.Node) => {
+    if (!ts.isCallExpression(node) || node.expression.getText(source) !== hook) return;
+    const options = node.arguments[0];
+    if (options && ts.isObjectLiteralExpression(options)) {
+      const option = options.properties.find(prop => prop.name?.getText(source) === property);
+      if (option && ts.isPropertyAssignment(option)) return option.initializer;
+    }
+  };
 }
 
 describe('Web solo attempt recording lifecycle', () => {
@@ -96,5 +117,103 @@ describe('Web solo attempt recording lifecycle', () => {
       expect(shouldAutoRecap(recording, { autoRecap: false })).toBe(false);
     }
     expect(clearLiveSolve).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(['Bluetooth', 'Stackmat'])('saves the exact %s result with the cube recording and start orientation', (input) => {
+    const ref = <T>(current: T) => ({ current });
+    const producer = new SmartCubeAttemptProducer();
+    const phaseSnapshotRef = ref('ready');
+    const scrambleAtStartRef = ref('');
+    const quat = { w: 1, x: 0, y: 0, z: 0 };
+    const entry = { scramble: 'R', wca: null, scrambleSource: null, caseId: 'fixture' };
+    let machine = initialTimerMachineState();
+    let byEvent: Record<string, Solve[]> = {};
+    const dispatch = (action: TimerMachineAction) => {
+      const transition = transitionTimer(machine, action, { inspectionSec: 0 });
+      machine = transition.state;
+      if (transition.effects.includes('run-started')) onStart(machine.startedAtMs, machine.cubeStart);
+      if (transition.solve) recordSolve(transition.solve);
+    };
+    const timer = {
+      cancelArm: vi.fn(() => dispatch({ type: 'cancel-arm' })),
+      startNow: vi.fn((elapsedMs = 0) => dispatch({ type: 'start-now', nowMs: 1_000, elapsedMs })),
+      stopExternal: vi.fn((timeMs: number, inspectionMs?: number) => dispatch({ type: 'stop-external', timeMs, inspectionMs })),
+      reset: vi.fn(() => dispatch({ type: 'reset' })),
+      stopFromCube: vi.fn(),
+    };
+    const context: Record<string, unknown> = {
+      timer, phaseSnapshotRef, scrambleAtStartRef,
+      event: 'pll', isPllChain: false, supportsSmartCube: true,
+      attemptCanStartRef: ref(true), layoutEditingRef: ref(false), multiEnabledRef: ref(false),
+      externalTimerActiveRef: ref(true), externalTimerOwnerRef: ref(null),
+      scrambleHistRef: ref({ list: [entry], idx: 0 }),
+      wcaAtStartRef: ref(null), scrambleSourceAtStartRef: ref(null), caseIdAtStartRef: ref(null),
+      eventAtStartRef: ref('pll'), simulationAttempt: ref(false), simulationFile: undefined, cameraOpen: false,
+      attemptStartedAtRef: ref(0), gyroStartRef: ref(0), liveCompletionRef: ref(null),
+      settings: { bldMemo: false, multiStage: true, recordGyro: true, autoRecap: false },
+      getSettings: () => ({ preScrT: 'z2' }),
+      timerSmartCubeAttemptScramble, timerSmartCubeTrainingOrientation, timerSupportsStageSplits,
+      bluetoothCubeRef: ref({ status: { connected: true, brand: 'gan-v4', deviceName: 'GAN16ui' } }),
+      scrambleGyroRef: ref(quat), gyroQuatRef: ref(quat), bluetoothSubscribersRef: ref(new Set()),
+      smartCubeAttemptProducerRef: ref(producer), clearLiveSolve: vi.fn(), publishLiveSolve: vi.fn(),
+      setScrambleGuidance: vi.fn(), timerHandleRef: ref(timer),
+      attemptSplitRecorder: { begin: vi.fn(), observeMoves: vi.fn(), finish: () => ({}) },
+      makeSolve: (fields: object) => ({ id: 'external-solve', ...fields }),
+      stopCameraCapture: vi.fn(), reconstructionAnalyzer: { handoff: vi.fn() }, getActiveSessionId: () => 'session',
+      setLastPenalty: vi.fn(), byEventRef: ref(byEvent), bestSingle: () => null, bestAverageOfN: () => null,
+      setByEvent: (update: (previous: typeof byEvent) => typeof byEvent) => { byEvent = update(byEvent); },
+      trackFeatureUse: vi.fn(), submitTimerTrainingEvidence: vi.fn(), trainingDestinationRef: ref(null),
+      abortingSmartCubeRef: ref(false), shouldAutoRecap, autoRecapDismissGestureRef: ref({ reset: vi.fn() }),
+      autoRecapInputBlockedRef: ref(false), setRecapId: vi.fn(), nextScramble: vi.fn(),
+    };
+    const onStart = callback(node => ts.isCallExpression(node) && node.expression.getText(source) === 'useTimer'
+      ? node.arguments[1] : undefined, context);
+    const recordSolve = callback(node => {
+      const initializer = declaration('recordSolve')(node);
+      return initializer && ts.isCallExpression(initializer) ? initializer.arguments[0] : undefined;
+    }, context);
+    const options = callback(node => {
+      const initializer = declaration('smartCubeTimerOptions')(node);
+      return initializer && ts.isCallExpression(initializer) ? initializer.arguments[0] : undefined;
+    }, context)() as SmartCubeSoloTimerControllerOptions;
+    const cube = new SmartCubeSoloTimerController(options);
+    cube.setConnected(true);
+    cube.setContext({ event: 'pll', id: 1, scramble: 'R', targetFacelets: smartCubeTargetFacelets('L') });
+    context.smartCubeSoloController = cube;
+    for (const name of ['claimExternalAttempt', 'setExternalCubeRunning', 'cancelExternalAttempt', 'stopExternalAttempt']) {
+      context[name] = callback(declaration(name), context);
+    }
+    const bluetoothEvent = callback(hookOption('useBluetoothTimer', 'onEvent'), context);
+    const stackmatStart = callback(hookOption('useStackmat', 'onStart'), context);
+    const bluetoothStop = callback(hookOption('useBluetoothTimer', 'onStop'), context);
+    const stackmatStop = callback(hookOption('useStackmat', 'onStop'), context);
+    dispatch({ type: 'arm-from-cube', nowMs: 900 });
+    const run = () => input === 'Bluetooth' ? bluetoothEvent({ state: 'RUNNING', solveTime: 20 }) : stackmatStart();
+    const stop = (ms: number) => input === 'Bluetooth' ? bluetoothStop(ms, { inspectTime: 300 }) : stackmatStop(ms);
+    run();
+    expect(timer.cancelArm).toHaveBeenCalledOnce();
+    expect(scrambleAtStartRef.current).toBe('L');
+    expect(cube.move({ facelets: smartCubeTargetFacelets(''), move: "L'", timestamp: 1_150 }).recorded).toBe(true);
+    expect(cube.solved(1_150)).toBe(false);
+    expect(timer.stopFromCube).not.toHaveBeenCalled();
+    expect(byEvent).toEqual({});
+    run();
+    expect(timer.startNow).toHaveBeenCalledOnce();
+    if (input === 'Bluetooth') stackmatStop(5_000);
+    else bluetoothStop(5_000, {});
+    expect(machine.phase).toBe('running');
+    expect(byEvent).toEqual({});
+
+    stop(1_234);
+    stop(1_234);
+    expect(machine.phase).toBe('stopped');
+    expect(byEvent.pll).toHaveLength(1);
+    expect(byEvent.pll[0]).toMatchObject({
+      timeMs: 1_234, scramble: 'L', moves: [{ m: "L'", ts: input === 'Bluetooth' ? 170 : 150 }],
+      device: { model: 'gan-v4', name: 'GAN16ui' }, gyro: expect.any(String),
+      stageSegments: { solvedMs: 1_234 },
+    });
+    expect(byEvent.pll[0].trainingStartMode).toBeUndefined();
+    expect(cube.move({ facelets: null, move: 'U', timestamp: 2_500 }).recorded).toBe(false);
   });
 });

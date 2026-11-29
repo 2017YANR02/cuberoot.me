@@ -37,10 +37,8 @@ export interface TimerDeviceCenterProps {
  * Capability-driven device chooser for the timer chrome.
  *
  * Hosts provide adapter-backed devices and optional utility actions. The center
- * owns the compact trigger, focus return, dismissal and the shared list shape;
- * a connected smart cube opens its host action directly when no utility needs
- * to remain reachable through the menu.
- * it does not know about BLE, microphones or platform permissions.
+ * owns the compact trigger, focus return, dismissal and the shared list shape.
+ * A connected smart cube opens directly when it is the sole action.
  */
 export function TimerDeviceCenter({
   triggerRef: suppliedTriggerRef,
@@ -62,10 +60,9 @@ export function TimerDeviceCenter({
   if (items.length === 0) return null;
 
   const active = items.some((item) => item.active);
-  // Host utilities must remain reachable even with a cube connected.
-  const connectedCube = items.some((item) => !item.kind) || items.filter(item => item.kind === 'smart-cube').length > 1 ? undefined
-    : items.find((item) => item.kind === 'smart-cube' && item.active && !item.disabled);
-  const directItem = directSingleItem && items.length === 1 ? items[0] : connectedCube;
+  const soleItem = items.length === 1 ? items[0] : undefined;
+  const directItem = soleItem && (directSingleItem
+    || (soleItem.kind === 'smart-cube' && soleItem.active && !soleItem.disabled)) ? soleItem : undefined;
   return (
     <div className={`shell-device-center${active ? ' is-active' : ''}${className ? ` ${className}` : ''}`} data-no-timer>
       <button

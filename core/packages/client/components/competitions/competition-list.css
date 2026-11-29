@@ -71,11 +71,11 @@
 .competition-list-layout .comp-list-empty {
     text-align: center;
     color: var(--muted-foreground);
-    font-size: 0.85rem;
+    font-size: var(--competition-type-body);
     padding: 3rem 1rem;
     background: var(--card);
     border: 1px solid var(--border-default);
-    border-radius: 12px;
+    border-radius: var(--competition-radius-panel);
 }
 /* 虚拟滚动容器 */
 .competition-list-layout .comp-list-virtual {
@@ -101,7 +101,7 @@
 }
 .competition-list-layout .cl-year-num {
     font-family: var(--font-serif);
-    font-size: 1.15rem;
+    font-size: var(--competition-type-section);
     font-weight: 500;
     letter-spacing: -0.01em;
     color: var(--foreground);
@@ -111,11 +111,11 @@
 /* 年内比赛数计数 pill —— 放在「比赛名」列头排序按钮里(AZ 图标右侧) */
 .competition-list-layout .cl-list-count {
     margin-left: 5px;
-    font-size: 0.7rem;
+    font-size: var(--competition-type-label);
     color: var(--muted-foreground);
     background: var(--muted);
     padding: 2px 7px;
-    border-radius: 10px;
+    border-radius: var(--competition-radius-control);
 }
 /* 日期列头：年份格子变可点排序按钮 */
 .competition-list-layout button.cl-year-cell {
@@ -146,8 +146,8 @@
     padding: 0 12px;
     border: 1px solid var(--border-default);
     background: var(--card);
-    border-radius: 8px;
-    font-size: 0.85rem;
+    border-radius: var(--competition-radius-control);
+    font-size: var(--competition-type-body);
     font-family: inherit;
     color: var(--foreground);
     cursor: pointer;
@@ -162,7 +162,7 @@
 }
 .competition-list-layout .comp-list-date {
     color: var(--muted-foreground);
-    font-size: 0.78rem;
+    font-size: var(--competition-type-secondary);
 }
 /* 跨年比赛日期: 两半各自 nowrap, 用 block 强制 ~ 后换行 */
 .competition-list-layout .cl-date-half {
@@ -172,7 +172,7 @@
 /* 国家名列：比赛名右侧、城市左侧的国家文字，弱色、过长截断。 */
 .competition-list-layout .comp-list-country {
     color: var(--muted-foreground);
-    font-size: 0.78rem;
+    font-size: var(--competition-type-secondary);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -200,7 +200,7 @@
 /* city 独立一列：所有行起点对齐 */
 .competition-list-layout .comp-list-city {
     color: var(--muted-foreground);
-    font-size: 0.78rem;
+    font-size: var(--competition-type-secondary);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -211,7 +211,7 @@
     display: inline-flex;
     align-items: baseline;
     gap: 0.3rem;
-    font-size: 0.7rem;
+    font-size: var(--competition-type-label);
     font-weight: 600;
     line-height: 1;
     min-width: 0;
@@ -234,14 +234,14 @@
     justify-self: start;
     justify-content: flex-start;
     gap: 2px;
-    font-size: 0.8rem;
+    font-size: var(--competition-type-secondary);
     font-weight: 600;
     cursor: pointer;
 }
 .competition-list-layout .cl-reg-head-text { line-height: 1; }
 .competition-list-layout .cl-event-cell {
     text-align: center;
-    font-size: 0.7rem;
+    font-size: var(--competition-type-label);
     font-weight: 600;
     color: var(--foreground);
     font-variant-numeric: tabular-nums;
@@ -254,7 +254,7 @@
     justify-content: center;
     min-width: 1.3em;
     height: 1.3em;
-    border-radius: 999px;
+    border-radius: var(--competition-radius-pill);
     box-shadow: inset 0 0 0 1.5px var(--accent);
     color: var(--accent);
 }
@@ -265,7 +265,7 @@
     justify-content: center;
     min-width: 1.3em;
     height: 1.3em;
-    border-radius: 999px;
+    border-radius: var(--competition-radius-pill);
     background: color-mix(in srgb, var(--signal-info) 18%, transparent);
     box-shadow: inset 0 0 0 1.5px var(--signal-info);
     color: var(--signal-info);
@@ -273,7 +273,7 @@
 /* 天数 / 人数 / 上限列：数字右对齐，多位数按个位对齐 */
 .competition-list-layout .cl-days-cell {
     text-align: right;
-    font-size: 0.72rem;
+    font-size: var(--competition-type-label);
     font-weight: 600;
     color: var(--muted-foreground);
     font-variant-numeric: tabular-nums;
@@ -282,7 +282,7 @@
 /* 人数列：实际参赛人数(走 text，是主值) + 人数上限(走 text-sub，次值) */
 .competition-list-layout .cl-people-cell {
     text-align: right;
-    font-size: 0.72rem;
+    font-size: var(--competition-type-label);
     font-weight: 600;
     color: var(--foreground);
     font-variant-numeric: tabular-nums;
@@ -336,11 +336,11 @@
     }
     .competition-list-layout[data-comp-peoplelimit] { --cl-comp-w: 2.3rem; }
     .competition-list-layout .event-chips-grid { padding: 4px 8px; gap: 4px; }
-    .competition-list-layout .comp-list-row { gap: 4px; padding: 0 8px; font-size: 0.78rem; }
+    .competition-list-layout .comp-list-row { gap: 4px; padding: 0 8px; font-size: var(--competition-type-secondary); }
     .competition-list-layout .comp-list-name-cell { margin-left: -4px; }
-    .competition-list-layout .comp-list-date { font-size: 0.7rem; }
-    .competition-list-layout .cl-event-cell { font-size: 0.65rem; }
-    .competition-list-layout .cl-year-num { font-size: 1rem; }
+    .competition-list-layout .comp-list-date { font-size: var(--competition-type-label); }
+    .competition-list-layout .cl-event-cell { font-size: var(--competition-type-label); }
+    .competition-list-layout .cl-year-num { font-size: var(--competition-type-body); }
 }
 
 .competition-list-layout[data-hide-country] { --cl-country-col: ; }
@@ -351,7 +351,7 @@
     justify-self: center;
     inline-size: 1.1rem;
     block-size: 1.1rem;
-    border-radius: 50%;
+    border-radius: var(--competition-radius-pill);
     background: conic-gradient(var(--accent) var(--cl-fill-percent), var(--border-strong) 0);
 }
 .competition-list-layout .cl-fill-pie.is-unknown {

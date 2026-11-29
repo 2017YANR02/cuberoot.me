@@ -1771,6 +1771,13 @@ export const CATALOG: ComponentEntry[] = [
     Demo: BackHomeDemo,
   },
   {
+    name: 'WeeklyArenaLobbyCard',
+    import: "import { WeeklyArenaLobbyCard } from '@/components/competitions/WeeklyArenaLobbyCard';",
+    category: 'more',
+    zh: '周擂台赛入口，显示 UTC 周次、榜单人数和个人参赛进度。',
+    en: 'Weekly Arena entry with the UTC week, qualified count, and personal progress.',
+  },
+  {
     name: 'PageBackLink',
     import: "import PageBackLink from '@/components/PageBackLink';",
     category: 'nav',
@@ -1950,8 +1957,8 @@ export const CATALOG: ComponentEntry[] = [
     name: 'BluetoothModal',
     import: "import BluetoothModal from '@/components/BluetoothModal';",
     category: 'more',
-    zh: 'Web 计时器和线上赛场共用的智能魔方连接弹窗。提供浏览器指引、连接错误和 MAC 地址查询。赛场禁用设备状态重置。',
-    en: 'Smart-cube connection dialog shared by the Web timer and competition arenas. It provides browser guidance, connection errors and MAC lookup instructions. Competition seats disable device state reset.',
+    zh: 'Web 计时器和线上赛场共用的智能魔方连接弹窗。提供浏览器指引、连接错误和 MAC 地址查询。赛场仅在打乱确认、观察和还原阶段禁用设备状态重置。',
+    en: 'Smart-cube connection dialog shared by the Web timer and competition arenas. It provides browser guidance, connection errors and MAC lookup instructions. Competition seats disable device state reset only during scramble confirmation, inspection and solving.',
   },
   {
     name: 'BluetoothTimerModal / StackmatModal',

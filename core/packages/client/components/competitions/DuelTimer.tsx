@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { COMPETITION_STAGE_LIMIT_MS, inspectionPenalty } from '@cuberoot/shared/timer';
 import { useT } from '@/hooks/useT';
 import { formatWcaResult } from '@/lib/wca-format-result';
@@ -13,8 +13,8 @@ import { useCompetitionTimerControls } from './useCompetitionTimerControls';
 const DNF = { centiseconds: null, penalty: 'DNF' } as const;
 type PendingResult = { result: CompetitionAttemptResult; key: string };
 
-export function DuelTimer({ duel, clockOffset, onSaved, onReadout }: {
-  duel: CompetitionDuel; clockOffset: number; onSaved: () => void; onReadout?: (readout: Readout | null) => void;
+export function DuelTimer({ duel, clockOffset, onSaved, onReadout, preview }: {
+  duel: CompetitionDuel; clockOffset: number; onSaved: () => void; onReadout?: (readout: Readout | null) => void; preview?: ReactNode;
 }) {
   const t = useT();
   const [localPhase, setLocalPhase] = useState<{ inspectAt: string | null; solveAt: string | null }>({ inspectAt: null, solveAt: null });
@@ -137,28 +137,35 @@ export function DuelTimer({ duel, clockOffset, onSaved, onReadout }: {
 
   const running = !!solveAt && !pending && !expired;
   const output = <output aria-label={t('对战计时', 'Match timer')} aria-live="off" data-ready={heldReady || undefined}>{display}</output>;
+  const clockStage = pending ? 'finished' : running ? 'running' : inspectAt ? 'inspecting' : 'scrambling';
   return <div className="competition-duel-timer">
-    <div className="competition-duel-clock">
-      {running ? <button type="button" className="competition-timer-hotzone" onClick={stop}
-        aria-label={t('停表', 'Stop timer')} data-competition-timer-control>{output}</button> : output}
-      {!pending && <>
-        <p className="competition-muted competition-keyboard-hint">{running
-          ? t('按任意键或点击计时区停表。', 'Press any key or click the timer to stop.')
-          : inspectAt ? heldReady ? t('已就绪，松开空格起表。', 'Ready. Release Space to start.')
-            : t('长按空格准备，松开起表。', 'Hold Space to get ready, then release to start.')
-            : t('核对打乱图后，按空格进入观察。', 'Check the cube net, then press Space to inspect.')}</p>
-        <p className="competition-muted competition-touch-hint">{running
-          ? t('轻触计时热区停表。', 'Tap the timer area to stop.')
-          : inspectAt ? t('点击下方按钮开始还原。', 'Tap below to start solving.')
-            : t('核对打乱图后点击下方按钮进入观察。', 'Check the cube net, then tap below to inspect.')}</p>
-      </>}
-      {error && <p className="competition-error" role="alert">{error}</p>}
+    <div className="competition-stage-center" data-timer>
+      {preview && !inspectAt && !solveAt && !pending ? preview : <div className="competition-duel-clock" key={clockStage}>
+        {running ? <button type="button" className="competition-timer-hotzone" onClick={stop}
+          aria-label={t('停表', 'Stop timer')} data-competition-timer-control>{output}</button> : output}
+      </div>}
     </div>
-    <div className="competition-toolbar competition-duel-actions">
-      {pending ? <button className="competition-primary competition-focus-action" type="button" disabled={busy || saved} onClick={() => void submit(pending)}>{t('提交本局成绩', 'Submit game result')}</button>
-        : <button className="competition-primary competition-focus-action" type="button" disabled={busy || expired} data-competition-timer-control
-          onClick={solveAt ? stop : () => void changePhase(inspectAt ? 'solving' : 'inspecting')}>{solveAt ? t('停表', 'Stop timer') : inspectAt ? t('开始还原', 'Start solve') : t('打乱完成，开始观察', 'Scrambled, start inspection')}</button>}
-      {!pending && !solveAt && <button className="competition-secondary" type="button" disabled={busy} onClick={() => queue(DNF)}>DNF</button>}
+    <div className="competition-stage-reading competition-ordinary-controls">
+      <div className="competition-ordinary-hints">
+        {!pending && <div key={clockStage} className="competition-arena-fade">
+          <p className="competition-muted competition-keyboard-hint">{running
+            ? t('按任意键或点击计时区停表。', 'Press any key or click the timer to stop.')
+            : inspectAt ? heldReady ? t('已就绪，松开空格起表。', 'Ready. Release Space to start.')
+              : t('长按空格准备，松开起表。', 'Hold Space to get ready, then release to start.')
+              : t('核对打乱图后，按空格进入观察。', 'Check the cube net, then press Space to inspect.')}</p>
+          <p className="competition-muted competition-touch-hint">{running
+            ? t('轻触计时热区停表。', 'Tap the timer area to stop.')
+            : inspectAt ? t('点击下方按钮开始还原。', 'Tap below to start solving.')
+              : t('核对打乱图后点击下方按钮进入观察。', 'Check the cube net, then tap below to inspect.')}</p>
+        </div>}
+        {error && <p className="competition-error" role="alert">{error}</p>}
+      </div>
+      <div className="competition-toolbar competition-duel-actions">
+        {pending ? <button className="competition-primary competition-focus-action" type="button" disabled={busy || saved} onClick={() => void submit(pending)}>{t('提交本局成绩', 'Submit game result')}</button>
+          : <button className="competition-primary competition-focus-action" type="button" disabled={busy || expired} data-competition-timer-control
+            onClick={solveAt ? stop : () => void changePhase(inspectAt ? 'solving' : 'inspecting')}>{solveAt ? t('停表', 'Stop timer') : inspectAt ? t('开始还原', 'Start solve') : t('打乱完成，开始观察', 'Scrambled, start inspection')}</button>}
+        {!pending && !solveAt && <button className="competition-secondary" type="button" disabled={busy} onClick={() => queue(DNF)}>DNF</button>}
+      </div>
     </div>
   </div>;
 }

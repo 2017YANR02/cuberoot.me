@@ -2906,7 +2906,10 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const [smartCubeRenderedView, setSmartCubeRenderedView] = useState('net');
   const connectedSmartCubeRef = useRef<Solve['device']>(undefined);
   const smartCubeAttemptDeviceRef = useRef<Solve['device']>(undefined);
-  const trainingTimingMode = () => timerSupportsTrainingTiming(activeEventRef.current) && connectedSmartCubeRef.current
+  const externalActiveRef = useRef(false);
+  const externalAttemptRef = useRef<{ kind: 'smart-timer' | 'stackmat'; sessionId: string } | null>(null);
+  const trainingTimingMode = () => !externalActiveRef.current && externalAttemptRef.current === null
+    && timerSupportsTrainingTiming(activeEventRef.current) && connectedSmartCubeRef.current
     ? storeRef.current?.settings.trainingStartMode ?? 'first-turn' : undefined;
   const [attemptSplitState, setAttemptSplitState] = useState<TimerAttemptSplitState>({ stages: {} });
   const [attemptSplitRecorder] = useState(() => new TimerAttemptSplitRecorder(setAttemptSplitState));
@@ -2918,8 +2921,6 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       : null, store?.settings.liveSolutionAnalysis ?? true);
   const [liveStageTarget, setLiveStageTarget] = useState<HTMLDivElement | null>(null);
   const timerDisplayMsRef = useRef(0);
-  const externalAttemptRef = useRef<{kind: 'smart-timer' | 'stackmat'; sessionId: string; snapshot: MobileScrambleAttemptSnapshot; running: boolean} | null>(null);
-  const externalActiveRef = useRef(false);
   const externalOperationRef = useRef(0);
   const [externalConnectAttempt, setExternalConnectAttempt] = useState<{kind: 'smart-timer' | 'stackmat'; promise: Promise<void>} | null>(null);
   const completeSolve = useCallback((result: SolveResult) => {
@@ -3117,39 +3118,40 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const timerRef = useRef(timer);
   timerRef.current = timer;
   const external = useExternalDevices(host, language, (kind, event) => {
+    const attempt = externalAttemptRef.current;
     if (event.state === 'DISCONNECT' || event.state === 'IDLE' || event.state === 'GAN_RESET') {
-      if (externalAttemptRef.current?.kind === kind) {
+      if (attempt?.kind === kind) {
         externalAttemptRef.current = null;
         attemptRef.current = null;
         timer.reset();
+        smartCubeSoloController.setRunning(false);
       }
       return;
     }
-    const canReceiveStart = timerMode === 1 && timerVisible && view !== 'settings'
-      && !timerContextMutationBusy && !statsOpen && !historyModalOpen && !replayBlocking && attemptCanStartRef.current;
-    if (canReceiveStart && !externalAttemptRef.current
-      && (event.state === 'HANDS_ON' || event.state === 'GET_SET' || event.state === 'INSPECTION' || event.state === 'RUNNING')) {
+    if (event.state === 'RUNNING') {
+      if (attempt || timerPhaseRef.current === 'running' || timerMode !== 1 || !timerVisible || view === 'settings'
+        || timerContextMutationBusy || statsOpen || historyModalOpen || replayBlocking || !attemptCanStartRef.current) return;
       const sessionId = storeRef.current?.database.activeSessionId;
       const entry = scrambleHistoryRef.current.list[scrambleHistoryRef.current.idx];
-      if (sessionId && entry) externalAttemptRef.current = {
-        kind, sessionId, snapshot: mobileScrambleAttemptSnapshot(entry), running: false,
-      };
-    }
-    const attempt = externalAttemptRef.current;
-    if (event.state === 'RUNNING' && canReceiveStart && attempt?.kind === kind
-      && !attempt.running && timerPhaseRef.current !== 'running') {
+      if (!sessionId || !entry) return;
+      if (['ready', 'inspecting', 'holding'].includes(timerPhaseRef.current)) timer.cancelArm();
+      externalAttemptRef.current = { kind, sessionId };
       if (timer.startExternal(event.solveTime ?? 0)) {
-        attempt.running = true;
-        attemptRef.current = attempt.snapshot;
+        smartCubeSoloController.setRunning(true);
       } else externalAttemptRef.current = null;
     }
-    if (event.state === 'STOPPED' && attempt?.kind === kind && attempt.running
+    if (event.state === 'STOPPED' && attempt?.kind === kind && timerPhaseRef.current === 'running'
       && typeof event.solveTime === 'number' && Number.isFinite(event.solveTime) && event.solveTime >= 0) {
       timer.stopExternal(event.solveTime, event.inspectTime);
+      smartCubeSoloController.setRunning(false);
       externalAttemptRef.current = null;
     }
   });
-  externalActiveRef.current = external.timer.status.connected || external.stackmat.status.listening;
+  const externalActive = external.timer.status.connected || external.stackmat.status.listening;
+  externalActiveRef.current = externalActive;
+  useEffect(() => {
+    if (externalActive && ['ready', 'inspecting', 'holding'].includes(timerPhaseRef.current)) timer.cancelArm();
+  }, [externalActive, timer.cancelArm, timer.machine.phase]);
   const externalModalOpen = openOverlay === TIMER_OVERLAY_IDS.smartTimerDevice || openOverlay === TIMER_OVERLAY_IDS.stackmatDevice;
   const previousExternalModalRef = useRef(false);
   useEffect(() => {
@@ -3211,6 +3213,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     autoReadyOnScramble: () => trainingTimingMode() ? trainingTimingMode() !== 'manual'
       : storeRef.current?.settings.bluetoothAutoReady === 'scrambled',
     canStartAttempt: () => attemptCanStartRef.current,
+    isExternalTimerActive: () => externalActiveRef.current || externalAttemptRef.current !== null,
     getPhase: () => timerPhaseRef.current,
     correctionLimit: () => storeRef.current?.settings.smartCubeCorrectionLimit,
     isTimingEnabled: () => timingEnabledRef.current,
@@ -3291,6 +3294,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   if (smartCube.facelets) smartCubeLastFaceletsRef.current = smartCube.facelets;
   useAutoReady({
     enabled: view !== 'settings' && timerVisible && timerMode === 1 && smartCube.phase === 'connected' && timingEnabled
+      && !externalActive
       && !trainingTimingMode()
       && attemptCanStart
       && !manualEntryOpen && !timerOverlayBlocking
@@ -3298,7 +3302,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       && !timerContextMutationBusy
       && (store?.settings.bluetoothAutoReady === 'still' || store?.settings.bluetoothAutoReady === 'double-flick'),
     mode: store?.settings.bluetoothAutoReady === 'double-flick' ? 'double-flick' : 'still',
-    onReady: () => { timer.armFromCube(); },
+    onReady: () => { if (!externalActiveRef.current) timer.armFromCube(); },
     onMoveSubscriber: (callback) => {
       smartCubeMoveSubscribersRef.current.add(callback);
       return () => { smartCubeMoveSubscribersRef.current.delete(callback); };
@@ -3374,16 +3378,13 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     try {
       await revokeToolsBle();
       if (token !== externalOperationRef.current) return;
-      await external.timer.disconnect();
-      if (token !== externalOperationRef.current) return;
-      external.stackmat.stop();
       const name = await smartCube.connect(deviceId);
       announce(copy.smartCubeConnected(name));
     } catch (error) {
       announce(copy.smartCubeError);
       throw error;
     }
-  }, [announce, copy, smartCube, external.timer, external.stackmat]);
+  }, [announce, copy, smartCube, revokeToolsBle]);
 
   useEffect(() => {
     if (view !== 'tools') void revokeToolsBle();
@@ -4707,8 +4708,6 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     const token = ++externalOperationRef.current;
     await revokeToolsBle();
     if (token !== externalOperationRef.current) return;
-    await smartCube.disconnect();
-    if (token !== externalOperationRef.current) return;
     external.stackmat.stop();
     await external.timer.connect();
   };
@@ -4716,7 +4715,6 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     const token = ++externalOperationRef.current;
     await revokeToolsBle();
     if (token !== externalOperationRef.current) return;
-    await smartCube.disconnect();
     await external.timer.disconnect();
     if (token !== externalOperationRef.current) return;
     await external.stackmat.start(deviceId);
@@ -4846,7 +4844,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         choice={resolveAppearanceScheme(appearance, systemDark) === 'dark' ? appearance.darkBackground : appearance.lightBackground}
         scheme={resolveAppearanceScheme(appearance, systemDark)} assetRoot={`${SITE_ORIGIN}/assets/home-backgrounds/v1`} />}
       <SiteCorners exclude=".maplibregl-map, [data-floating-navigation] > .primary-nav, .tools-search-toggle" containers=".cg-card, .rc-card, .recon-card, .sortable-card, .timer-workspace-panel" />
-      {view === 'timer' && timerMode === 1 && timer.machine.phase === 'running' && smartCubeAttemptDeviceRef.current && (
+      {view === 'timer' && timerMode === 1 && timer.machine.phase === 'running' && !externalActive && smartCubeAttemptDeviceRef.current && (
         <button type="button" className="smart-cube-abort" data-no-timer aria-label={copy.stopSmartCube}
           onClick={() => {
             if (timer.abortRun()) smartCubeSoloController.setRunning(false);

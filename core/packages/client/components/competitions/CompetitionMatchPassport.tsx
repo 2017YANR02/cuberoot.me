@@ -4,11 +4,11 @@ import { useT } from '@/hooks/useT';
 import type { CompetitionBracketMatch } from '@/lib/online-competition-api';
 import { competitionMatchCode } from './competition-results';
 
-export function CompetitionMatchPassport({ title, code, status, tone, children, action }: {
+export function CompetitionMatchPassport({ title, code, status, tone, children, action, offstage = false }: {
   title: string; code?: string; status: string; tone: 'waiting' | 'ready' | 'done' | 'lost';
-  children?: ReactNode; action?: ReactNode;
+  offstage?: boolean; children?: ReactNode; action?: ReactNode;
 }) {
-  return <section className="competition-passport" data-tone={tone}>
+  return <section className="competition-passport" data-tone={tone} data-offstage-passport={offstage || undefined} data-site-surface={offstage ? 'panel' : undefined}>
     <header><h2>{title}</h2>{code && <span className="competition-code">{code}</span>}</header>
     <div className="competition-passport-body"><div><strong role="status">{status}</strong>{children}</div>{action}</div>
   </section>;

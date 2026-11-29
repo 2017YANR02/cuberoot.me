@@ -31,7 +31,7 @@ const LIST = `SELECT e.id::text,e.slug,e.title_zh AS "titleZh",e.title_en AS "ti
   c.review_status AS "reviewStatus",c.finalized_at AS "finalizedAt",c.is_test AS "isTest",
   ${DRAFT_SETUP},
   COALESCE((SELECT jsonb_agg(jsonb_build_object('id',t.id::text,'project',t.competition_project,'device',t.competition_device,
-    'amountMinor',t.amount_minor,'currency',t.currency,'capacity',t.capacity) ORDER BY t.competition_project,t.competition_device)
+    'amountMinor',t.amount_minor,'currency',t.currency,'capacity',t.capacity,'available',GREATEST(t.capacity - t.reserved_quantity - t.sold_quantity, 0)) ORDER BY t.competition_project,t.competition_device)
     FROM platform_event_ticket_types t WHERE t.event_id=e.id AND t.competition_project IS NOT NULL AND t.status='active'),'[]'::jsonb) AS projects
   FROM platform_competitions c JOIN platform_events e ON e.id=c.event_id
   JOIN organizations o ON o.id=c.organization_id`;
@@ -72,7 +72,7 @@ platformCompetitionRoutes.get('/platform/competitions/me/entries', async (c) => 
   const entries = await platformQuery(platformDb(), `
     WITH own_entries AS (
       SELECT r.id::text AS "registrationId", e.id::text AS "competitionId",
-        e.title_zh AS "titleZh", e.title_en AS "titleEn", r.status, t.competition_device AS device,cc.is_test AS "isTest",
+        e.title_zh AS "titleZh", e.title_en AS "titleEn", r.status, t.competition_project AS project, t.competition_device AS device,cc.is_test AS "isTest",
         i.order_id::text AS "orderId", s.starts_at AS "sessionStartsAt", s.session_kind AS "sessionKind",
         CASE WHEN r.status='reserved' AND o.status='pending_payment' THEN r.reservation_expires_at END AS "reservationExpiresAt",
         CASE

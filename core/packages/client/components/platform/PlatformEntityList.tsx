@@ -1,7 +1,12 @@
 'use client';
 
-import { ArrowRight, CalendarDays, MapPin, Plus, Trophy } from '@app-foundation/icons/lucide';
-import { useEffect, useState } from 'react';
+import { ArrowRight, MapPin, Plus, Trophy } from '@app-foundation/icons/lucide';
+import { useEffect, useMemo, useState } from 'react';
+import { isValidZone, wallPartsIn } from '@cuberoot/shared/tz';
+import { EventIcon } from '@/components/EventIcon/EventIcon';
+import { useLang } from '@/i18n/tr';
+import type { CompetitionVenue, OnlineCompetitionSummary } from '@/lib/online-competition-api';
+import { eventDisplayName } from '@/lib/wca-events';
 import AppLink from '@/components/AppLink';
 import { competitionHref } from '@/lib/competition-links';
 import { entityStatusLabel } from '@/components/teaching/TeachingUi';
@@ -14,45 +19,127 @@ import { PlatformCourseCover, PlatformCourseLabels } from './PlatformCourseCatal
 import { ContentReviewBadge } from './PlatformContentReview';
 import { commerceMoney, commerceRecord } from '@/lib/platform-commerce-format';
 
-function EventCards({ items }: { items: PlatformEntity[] }) {
-  const t = useT();
-  const [onlineIds, setOnlineIds] = useState<ReadonlySet<string> | null>(null);
+type EventState = 'active' | 'upcoming' | 'ended';
+type CatalogCompetition = OnlineCompetitionSummary & { offlineVenue?: CompetitionVenue | null };
+
+export function useEventCatalog(items: PlatformEntity[], enabled: boolean) {
+  const [competitions, setCompetitions] = useState<ReadonlyMap<string, CatalogCompetition> | null>(null);
   const [now, setNow] = useState(0);
   useEffect(() => {
+    if (!enabled) return;
     let active = true;
-    setNow(Date.now());
-    void import('@/lib/online-competition-api').then(api => api.listOnlineCompetitions()).then(result => {
-      if (active) setOnlineIds(new Set(result.competitions.map(competition => competition.id)));
-    }).catch(() => { if (active) setOnlineIds(new Set()); });
-    return () => { active = false; };
-  }, []);
-  return <div className="platform-event-grid">{items.map(item => {
+    const updateClock = () => setNow(Date.now());
+    updateClock();
+    const timer = window.setInterval(updateClock, 60_000);
+    void import('@/lib/online-competition-api').then(async api => {
+      const { competitions } = await api.listOnlineCompetitions();
+      if (!active) return;
+      const entries = new Map<string, CatalogCompetition>(competitions.map(competition => [competition.id, competition]));
+      setCompetitions(entries);
+      // Offline competition venues are published on the detail endpoint.
+      const offline = competitions.filter(competition => competition.supervisionMode === 'offline');
+      const details = await Promise.allSettled(offline.map(async summary => {
+        const { competition } = await api.getOnlineCompetition(summary.id);
+        return { ...summary, offlineVenue: competition.offlineVenue };
+      }));
+      if (!active || !details.some(detail => detail.status === 'fulfilled')) return;
+      const enriched = new Map(entries);
+      for (const detail of details) {
+        if (detail.status === 'fulfilled') enriched.set(detail.value.id, detail.value);
+      }
+      setCompetitions(enriched);
+    }).catch(() => { if (active) setCompetitions(new Map()); });
+    return () => { active = false; window.clearInterval(timer); };
+  }, [enabled]);
+
+  return useMemo(() => enabled ? items.map(item => {
     const data = item.data ?? {};
     const venue = commerceRecord(data.venue);
-    const competition = onlineIds?.has(item.id) === true;
-    const online = venue.online === true || competition;
-    const location = [venue.city, venue.name, venue.address].filter(Boolean).map(String).join(' · ');
-    const starts = typeof data.startsAt === 'string' ? Date.parse(data.startsAt) : NaN;
+    const competition = competitions?.get(item.id);
+    const online = competition?.supervisionMode !== 'offline' && (venue.online === true || Boolean(competition));
+    const offlineVenue = competition?.offlineVenue;
+    const location = [...new Set([offlineVenue?.city || venue.city, venue.name, offlineVenue?.address || venue.address]
+      .filter((value): value is string => typeof value === 'string' && Boolean(value.trim()))
+      .map(value => value.trim()))].join(' · ');
+    const start = typeof data.startsAt === 'string' ? data.startsAt : '';
+    const starts = Date.parse(start);
     const ends = typeof data.endsAt === 'string' ? Date.parse(data.endsAt) : NaN;
-    let date = '';
-    if (Number.isFinite(starts)) {
-      const options = { dateStyle: 'medium', timeStyle: 'short' } as const;
-      try { date = new Intl.DateTimeFormat(t('zh-CN', 'en-US'), { ...options, timeZone: typeof data.timezone === 'string' ? data.timezone : 'UTC' }).format(starts); }
-      catch { date = new Intl.DateTimeFormat(t('zh-CN', 'en-US'), { ...options, timeZone: 'UTC' }).format(starts); }
-    }
-    const state = now && Number.isFinite(ends) && now >= ends ? t('已结束', 'Ended') : now && Number.isFinite(starts) && now >= starts ? t('进行中', 'In progress') : t('即将开始', 'Upcoming');
-    const price = typeof data.fromAmountMinor === 'number' || typeof data.fromAmountMinor === 'string' ? Number(data.fromAmountMinor) : NaN;
-    const href = competition ? competitionHref(item.id) : `/platform/events/${encodeURIComponent(item.id)}`;
-    const content = <>
-      <div className="platform-event-card-banner"><span className="platform-event-card-icon">{competition ? <Trophy aria-hidden /> : <CalendarDays aria-hidden />}</span><span className="platform-status">{state}</span></div>
-      <div className="platform-event-card-content"><div className="platform-event-card-tags"><span>{online ? t('线上', 'Online') : t('线下', 'In person')}</span>{typeof data.category === 'string' && data.category && <span>{data.category}</span>}</div><h2>{item.title}</h2>
-        {date && <p><CalendarDays size={16} aria-hidden />{date}</p>}{(online || location) && <p><MapPin size={16} aria-hidden />{online ? t('线上活动', 'Online event') : location}</p>}
-        {item.summary && <p className="platform-event-summary">{item.summary}</p>}
-        <div className="platform-event-card-footer"><strong>{Number.isFinite(price) ? price === 0 ? t('免费', 'Free') : `${commerceMoney(price, String(data.currency ?? 'CNY'))} ${t('起', 'and up')}` : t('查看详情', 'View details')}</strong><ArrowRight size={18} aria-hidden /></div></div></>;
-    return <article className="platform-event-card" data-site-surface="panel" key={item.id}>
-      {online && onlineIds === null ? <div className="platform-event-card-link" aria-busy>{content}</div> : <AppLink href={href} className="platform-event-card-link" prefetch={false}>{content}</AppLink>}
-    </article>;
-  })}</div>;
+    const state: EventState = now && now >= ends ? 'ended' : now && now >= starts ? 'active' : 'upcoming';
+    return { item, competition, online, location, state, start, starts, linkPending: online && competitions === null };
+  }) : [], [items, enabled, now, competitions]);
+}
+
+type CatalogEvent = ReturnType<typeof useEventCatalog>[number];
+
+function EventCard({ event }: { event: CatalogEvent }) {
+  const t = useT();
+  const isZh = useLang() === 'zh';
+  const { item, competition, online, location, state, start, starts, linkPending } = event;
+  const data = item.data ?? {};
+  const zone = typeof data.timezone === 'string' && isValidZone(data.timezone) ? data.timezone : 'UTC';
+  const parts = Number.isFinite(starts) ? wallPartsIn(zone, new Date(starts)) : null;
+  const pad = (part: number) => String(part).padStart(2, '0');
+  const month = parts ? `${String(parts.y).padStart(4, '0')}-${pad(parts.mo)}` : '';
+  const day = parts ? pad(parts.d) : '';
+  const date = parts ? `${month}-${day} ${pad(parts.h)}:${pad(parts.mi)}` : '';
+  const status = state === 'active' ? t('进行中', 'In progress') : state === 'ended' ? t('已结束', 'Ended') : t('即将开始', 'Upcoming');
+  const format = online ? (competition ? t('线上赛', 'Online contest') : t('线上活动', 'Online event')) : t('线下活动', 'In person');
+  const venueDetail = !online ? location : competition?.supervisionMode === 'supervised' ? t('视频监考', 'Live judging')
+    : competition?.supervisionMode === 'self_service' ? t('自助参赛', 'Self-service') : '';
+  const organizer = competition?.organizationName || (typeof data.organizationName === 'string' ? data.organizationName : '');
+  const projects = [...new Set(competition?.projects?.map(project => project.project))];
+  const rawPrice = data.fromAmountMinor;
+  const price = (typeof rawPrice === 'number' || (typeof rawPrice === 'string' && rawPrice.trim())) ? Number(rawPrice) : NaN;
+  const currency = typeof data.currency === 'string' && /^[A-Z]{3}$/.test(data.currency) ? data.currency : 'CNY';
+  const priceLabel = price === 0 ? t('免费', 'Free') : Number.isFinite(price) && price > 0 ? t(`${commerceMoney(price, currency)} 起`, `From ${commerceMoney(price, currency)}`) : '';
+  const showResults = Boolean(competition && competition.format !== 'advancement' && online && state === 'ended');
+  const href = competition ? competitionHref(item.id) + (showResults ? '#competition-results' : '') : `/platform/events/${encodeURIComponent(item.id)}`;
+  const content = <>
+    <div className="platform-event-date-tile" aria-hidden>
+      <span>{month.replace('-', '.')}</span><strong>{day || '—'}</strong>
+    </div>
+    <div className="platform-event-card-content">
+      <div className="platform-event-title-row"><h2>{item.title}</h2><span className="platform-event-status">{status}</span></div>
+      <div className="platform-event-meta">
+        {date && <time dateTime={start}>{date}</time>}
+        <span className="platform-event-format">{online ? <Trophy size={13} aria-hidden /> : <MapPin size={13} aria-hidden />}
+          <span>{format}{venueDetail && ` · ${venueDetail}`}</span>
+        </span>
+        {organizer && <span className="platform-event-organizer">{organizer}</span>}
+      </div>
+      {projects.length > 0 && <ul className="platform-event-projects" aria-label={t('比赛项目', 'Competition events')}>
+        {projects.slice(0, 4).map(project => <li key={project}>
+          <EventIcon event={project} aria-hidden /><span>{eventDisplayName(project, isZh)}</span>
+        </li>)}
+        {projects.length > 4 && <li aria-label={t(`另有 ${projects.length - 4} 个项目`, `${projects.length - 4} more events`)}>+{projects.length - 4}</li>}
+      </ul>}
+    </div>
+    <div className="platform-event-card-footer">
+      {priceLabel && <strong>{priceLabel}</strong>}
+      <span>{showResults ? t('赛果', 'Results') : t('详情', 'Details')}<ArrowRight size={13} aria-hidden /></span>
+    </div>
+  </>;
+  return <article className="platform-event-card" data-site-surface="panel" data-event-state={state}>
+    {linkPending ? <div className="platform-event-card-link" aria-busy>{content}</div>
+      : <AppLink href={href} className="platform-event-card-link" prefetch={false}>{content}</AppLink>}
+  </article>;
+}
+
+export function EventCards({ events, showGroups }: { events: CatalogEvent[]; showGroups: boolean }) {
+  const t = useT();
+  const grid = (items: CatalogEvent[]) => <div className="platform-event-grid">
+    {items.map(event => <EventCard key={event.item.id} event={event} />)}
+  </div>;
+  if (!showGroups) return grid(events);
+  return <div className="platform-event-groups">
+    {[
+      { key: 'current', label: t('进行中与即将开始', 'In progress and upcoming'), items: events.filter(event => event.state !== 'ended') },
+      { key: 'past', label: t('往期活动', 'Past events'), items: events.filter(event => event.state === 'ended') },
+    ].map(({ key, label, items }) => items.length > 0 && <section key={key} aria-label={label}>
+      <div className="platform-event-group-label" aria-hidden>{label}</div>
+      {grid(items)}
+    </section>)}
+  </div>;
 }
 
 function favoriteType(definition: PlatformRouteDefinition, item: PlatformEntity): 'course' | 'product' | 'event' | 'news' {
@@ -109,7 +196,6 @@ export function PlatformEntityList({
   definition,
   items,
   detailBaseHref,
-  onOpenDetail,
   redeemedCourseIds,
   onAction,
   actionBusy,
@@ -117,13 +203,11 @@ export function PlatformEntityList({
   definition: PlatformRouteDefinition;
   items: PlatformEntity[];
   detailBaseHref?: string;
-  onOpenDetail?: (id: string) => void;
   redeemedCourseIds: ReadonlySet<string>;
   onAction: (action: PlatformActionId, id: string, payload?: Record<string, unknown>) => void;
   actionBusy: string | null;
 }) {
   const t = useT();
-  if (definition.id === 'events') return <EventCards items={items} />;
   const baseActions = definition.kind === 'collection' || definition.kind === 'dashboard'
     ? (definition.actions ?? []).filter((action) => ['favorite', 'wishlist', 'enroll', 'cancel-order', 'delete-course', 'delete-note'].includes(action))
     : [];
@@ -222,9 +306,7 @@ export function PlatformEntityList({
             <div className="platform-entity-heading">
               <div>
                 {item.eyebrow ? <span>{item.eyebrow}</span> : null}
-                <h2>{onOpenDetail
-                  ? <button className="platform-button" type="button" onClick={() => onOpenDetail(item.id)}>{title}</button>
-                  : href ? <AppLink href={href} prefetch={false}>{title}</AppLink> : title}</h2>
+                <h2>{href ? <AppLink href={href} prefetch={false}>{title}</AppLink> : title}</h2>
               </div>
               {learnerCourses && redeemedCourseIds.has(item.id) ? <span className="platform-course-redeemed">{t('已兑换', 'Redeemed')}</span> : null}
               {!learnerContent && item.status ? <span className="platform-status">{orderContent ? orderStatuses[item.status] ?? t('等待确认', 'Awaiting confirmation') : platformStatusLabel(item.status, t)}</span> : null}

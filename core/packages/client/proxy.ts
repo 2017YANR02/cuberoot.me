@@ -28,6 +28,7 @@ import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { fillPlatformParams, matchPlatformRoute } from './lib/platform-routes';
 import { competitionGate } from './lib/competition-gate';
+import { competitionWorkspaceHref } from './lib/competition-links';
 import { isRetiredAlgTrainer, retiredAlgTrainerHref } from './lib/timer-training-catalog';
 import { canonicalTimerPracticeSearch } from './lib/timer-practice-url';
 import { isRetiredRoute } from './lib/retired-routes';
@@ -216,6 +217,16 @@ function routeLanguage(req: NextRequest) {
     target.pathname = queryLang === 'en' ? sub || '/' : `/${queryLang}${sub}`;
     const res = NextResponse.redirect(target, 307);
     setLangCookie(res, queryLang);
+    return res;
+  }
+
+  // Send the legacy review redirect before the language layout starts streaming.
+  if (rest.replace(/\/$/, '') === '/competitions/admin/review') {
+    const lang = locale ?? preferredLocale(req);
+    const target = url.clone();
+    target.pathname = (lang === 'zh' ? '/zh' : '') + competitionWorkspaceHref('review');
+    const res = NextResponse.redirect(target, 307);
+    setLangCookie(res, lang);
     return res;
   }
 

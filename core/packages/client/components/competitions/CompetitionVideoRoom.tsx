@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { isTrackReference, LiveKitRoom, VideoTrack, useConnectionState, useLocalParticipant, useTracks } from '@livekit/components-react';
 import { ConnectionState, Track, VideoPresets, type RoomOptions } from 'livekit-client';
 import { COMPETITION_STREAM_MBPS } from '@cuberoot/shared/timer';
@@ -11,6 +11,7 @@ import { getCompetitionVideoToken, VideoDeniedError, type VideoToken } from '@/l
 import MoreToggle from '@/components/MoreToggle';
 import { useT } from '@/hooks/useT';
 import { tr } from '@/i18n/tr';
+import { animateArenaMotion } from './CompetitionArenaFrame';
 
 function LocalRecording({ getStream, onRecordingChange, ownsStream = false, primaryStart = false, dock = false, finished = false, hint }: { getStream: () => Promise<MediaStream>; onRecordingChange?: (active: boolean) => void; ownsStream?: boolean; primaryStart?: boolean; dock?: boolean; finished?: boolean; hint?: string }) {
   const t = useT();
@@ -18,6 +19,14 @@ function LocalRecording({ getStream, onRecordingChange, ownsStream = false, prim
   const [savedFile, setSavedFile] = useState<{ file: Blob; filename: string } | null>(null);
   const [elapsed, setElapsed] = useState(0);
   const video = useRef<HTMLVideoElement>(null);
+  const previewPanel = useRef<HTMLDivElement>(null);
+  const previewMotion = useRef<Animation | undefined>(undefined);
+  const previewClosing = useRef(false);
+  useEffect(() => () => {
+    previewMotion.current?.cancel();
+    previewMotion.current = undefined;
+    previewClosing.current = false;
+  }, [preview]);
   useEffect(() => {
     const element = video.current;
     if (!preview) return;
@@ -114,14 +123,36 @@ function LocalRecording({ getStream, onRecordingChange, ownsStream = false, prim
   }
   const clock = <><span className="competition-live-dot" aria-hidden />
     {t('录制中', 'Recording')} <time>{String(Math.floor(elapsed / 60)).padStart(2, '0')}:{String(elapsed % 60).padStart(2, '0')}</time></>;
-  const previewVideo = preview && <div className="competition-camera-preview">
+  function togglePreview(event: MouseEvent<HTMLElement>) {
+    const details = event.currentTarget.parentElement;
+    const panel = previewPanel.current;
+    if (!(details instanceof HTMLDetailsElement) || !panel) return;
+    event.preventDefault();
+    const open = !details.open || previewClosing.current;
+    const hidden = { opacity: 0, transform: 'translateY(4px)' };
+    const shown = { opacity: 1, transform: 'none' };
+    const current = details.open ? getComputedStyle(panel) : null;
+    const from = current ? { opacity: current.opacity, transform: current.transform } : hidden;
+    previewMotion.current?.cancel();
+    if (open) details.open = true;
+    const animation = animateArenaMotion(panel, from, open ? shown : hidden);
+    previewMotion.current = animation;
+    previewClosing.current = !open && !!animation;
+    if (!animation) details.open = open;
+    else animation.onfinish = () => {
+      details.open = open;
+      previewClosing.current = false;
+      previewMotion.current = undefined;
+    };
+  }
+  const previewVideo = preview && <div ref={previewPanel} className="competition-camera-preview">
     <video ref={video} muted playsInline autoPlay aria-label={t('本地摄像头取景', 'Local camera preview')} />
     <span className="competition-recording-indicator">{clock}</span>
   </div>;
   return <div className="competition-recording" data-recording={recording || undefined} data-dock={dock || undefined}>
     {dock && recording ? <>
       <details className="competition-recording-disclosure">
-        <MoreToggle as="summary">{clock} · {t('预览', 'Preview')}</MoreToggle>
+        <MoreToggle as="summary" animate={false} onClick={togglePreview}>{clock} · {t('预览', 'Preview')}</MoreToggle>
         {previewVideo}
       </details>
       <button type="button" className="competition-secondary competition-recording-save" onClick={() => recorder.current?.stop()}>
