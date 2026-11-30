@@ -25,9 +25,11 @@
 
 抖音小程序在「我的」登录前检查协议勾选状态。尚未同意时会弹出确认，可分别打开用户协议和隐私政策。取消会返回账号页，确认后才继续登录。已有账号验证、第三方身份绑定和会话规则沿用原流程。
 
+Agent 的追问状态随当前账号的私有对话保存。恢复父轮时，服务端同时核对账号、对话、父请求和 30 天保留期限。状态可记录选手和项目、纪录截止日、赛事列表顺序，以及用户描述的手表补传编号与回执；切换话题时会清除上一轮的隐式引用。
+
 <!-- auth-doc-review
 {
-  "fingerprint": "14020c4044cc4708ee915419c56e8b2996358091fc4f7c312f0f2ed0f47b853f",
-  "reason": "Reviewed the account and privacy entry points for the Douyin consent confirmation. Updated the public bilingual sign-in guidance and recorded the separate policy links. Competition follow requests extend the shared HTTP method type. Reviewed the isolated legacy competition review redirect, weekly arena route registration and schema, and installed-client timer state changes. Sign-in, session handoff and identity binding remain unchanged. Weekly Arena entries, attempts and device reports are removed by account deletion through foreign keys. The existing merge guard stops merges that would discard a source account’s weekly entries."
+  "fingerprint": "761698c4634c83f2e569554494d7e8e10390d514c8becc9d789314c5b7305924",
+  "reason": "Reviewed Agent query scopes against the account, conversation, parent request and expiration checks used to restore private context. Reviewed the account and privacy entry points for the Douyin consent confirmation. Updated the public bilingual sign-in guidance and recorded the separate policy links. Competition follow requests extend the shared HTTP method type. Reviewed the isolated legacy competition review redirect, weekly arena route registration and schema, and installed-client timer state changes. Sign-in, session handoff and identity binding remain unchanged. Weekly Arena entries, attempts and device reports are removed by account deletion through foreign keys. The existing merge guard stops merges that would discard a source account’s weekly entries."
 }
 -->
