@@ -98,16 +98,82 @@ export function assistantAlgorithmsText(a: AssistantAlgorithms): string {
   ].join('\n');
 }
 export type AssistantArtifact = AssistantTable | AssistantChart | AssistantAlgorithms | import('./cube-photo/result').CubePhotoArtifact;
+// Match complete tokens from left to right. An unfamiliar condition or additional
+// request leaves a remainder and is handed back to the planner.
+export function assistantPhraseWords(words:string) {
+  const tokens=words.trim().split(/\s+/u).sort((a,b)=>b.length-a.length);
+  return (text:string) => {
+    const input=text.normalize('NFKC').replace(/[\s,。!?:、]/gu,'');
+    const reachable=new Set([0]);
+    for (const offset of reachable) {
+      if (offset===input.length) return true;
+      for (const token of tokens) {
+        if (input.startsWith(token,offset)) reachable.add(offset+token.length);
+      }
+    }
+    return false;
+  };
+}
+
+const menuPointerWords=assistantPhraseWords(`
+  给我 帮我 请 麻烦 替我 帮忙 直接 现在 还是 只是 只 就 再 改 返回 之前 先前 此前 起初 最初
+  回到 回头看 换回 切回 回 刚才 刚刚 刚列过 列出的 刚列的 列表 菜单 清单 单子 功能 选项 序号 编号
+  对应 页面 那一页 那页 一组 那组 那一组 这一组 那份 这份 那一份 那张 这张 盲拧训练 盲拧 对战计时
+  把 你 上面 原来 原先 原 中 里面 里 的 这次 进去看看 看看 那个 那一项 它 我 吧 也 从
+`);
+/** Resolve the action independently of its position before or after the index. */
+export function assistantMenuSelection(question:string) {
+  let text=question.normalize('NFKC').trim();
+  if (text.length>180) return;
+  const digit='[1-9]\\d?|十[一二三四五六七八九]?|[一二两三四五六七八九]';
+  const number=new RegExp('(?:排)?第('+digit+')(?:项|个|条|的)|(?:序号|编号)('+digit+')|('+digit+')号|(排?最后(?:的)?(?:那一项|一项|一个))','u').exec(text);
+  if (!number) return;
+  text=text.replace(number[0],'');
+  const link=/只(?:给|发|要)|(?:发|给).{0,6}(?:地址|网址|链接)|是什么入口/u.test(text) && /链接|网址|地址|入口/u.test(text);
+  const open=/打开|点开|点进去|带我进去|直接开|这次开|进去|进|改开/u.test(text);
+  if (!link && !open) return;
+  text=text.replace(/不用开|不用跳转|不要跳转/gu, m=>link?'':m)
+    .replace(/是什么入口|链接|网址|地址|打开|改开|直接开|这次开|点开|点进去|带我进去|进去|进|发|给/gu,'');
+  if (!menuPointerWords(text)) return;
+  const raw=number[1] ?? number[2] ?? number[3];
+  const numerals='零一二三四五六七八九';
+  const index=!raw ? -1 : /^\d+$/u.test(raw)?Number(raw):raw.startsWith('十')?10+numerals.indexOf(raw.slice(1)):numerals.indexOf(raw.replace('两','二'));
+  return {index,mode:link?'link' as const:'open' as const};
+}
 export function assistantOpenTarget(question:string):string|undefined {
   const text=question.normalize('NFKC').trim().replace(/[。.！!？?]+$/u,'').trim();
-  const command=/^(?:请(?:帮我)?|麻烦(?:你)?(?:帮我)?|帮我)?(?:直接)?(?:带我去|跳转到|前往|打开|进入)\s*(.+)$|^(?:please )?(?:open|take me to|go to) (.+)$/i;
-  const direct=command.exec(text);
+  const selectionIntent=assistantMenuSelection(text);
+  if (selectionIntent) return selectionIntent.mode==='open' ? (selectionIntent.index<0?'最后一项':'第'+selectionIntent.index+'项') : undefined;
+  const redirect=/^(?:现在)?(?:请|帮我)?(?:直接)?(?:带我到|切到)([^,。?!]+)$|^(?:改成|换成)([^,。?!]+),直接过去$/u.exec(text);
+  if (redirect && !/[不别没“”「」]|如果|是否|怎么|解释/u.test(text)) return redirect[1] ?? redirect[2];
+  // Match a numbered selection only when the visitor explicitly requests opening it.
+  const menuChoice=/^(?:回到|从|原来|刚才|我要|现在|你|请|麻烦|帮我|打开|进去|进|上面|刚列的|列表里|那份|那张|原|菜单|清单|盲拧|对战计时|的|也|改开|,|\s)*(第(?:\d{1,2}|十[一二三四五六七八九]?|[一二两三四五六七八九])(?:项|个))(?:也?帮我打开|,打开它)?$/u.exec(text);
+  if (menuChoice && /打开|进去|改开|进第/u.test(text)) return menuChoice[1];
+  const explicitChoice=/^(?:你列的|请打开你刚列的)?(第(?:\d{1,2}|十[一二三四五六七八九]?|[一二两三四五六七八九])(?:项|个))(?:吧?,(?:帮我打开吧?|带我进去))?$/u.exec(text);
+  if (explicitChoice && /打开|带我进去/u.test(text)) return explicitChoice[1];
+  const selection=/^(?:我点|我决定用|我选|我要)(第(?:\d{1,2}|十[一二三四五六七八九]?|[一二两三四五六七八九])(?:项|个)),(?:帮我进去|直接进去|帮我打开|打开吧?)$/u.exec(text);
+  if (selection) return selection[1];
+  const ordinal=/^(?:麻烦)?(?:就打开你列的|选)(第(?:\d{1,2}|十[一二三四五六七八九]?|[一二两三四五六七八九]))(?:项|种|个)(?:进去|,替我打开|吧)?$/u.exec(text);
+  if (ordinal) return ordinal[1]+'项';
+  const namedCommand=/^([^,。;!?]{1,55}),\s*(?:请|帮我)?(?:直接打开|带我进去|点进去|直接进去吧?)$/u.exec(text);
+  if (namedCommand && !/[“「『"'不别没]|假如|是否|怎么|解释|问/u.test(namedCommand[1])) return namedCommand[1].replace(/^(?:这次)?换成|^改(?=在线)/u,'');
+  const spoken=text.replace(/^这次要(?=直接打开)/u,'').replace(/^现在去(.+?),帮我直接打开$/u,'打开$1').replace(/^(?:现在)?帮我开(?=(?:双人|两人|三人|四人|联机对战|普通)计时器?$)/u,'打开')
+    .replace(/^(?:帮我进(?!入|行)|进一下|那就去)/u,'打开')
+    .replace(/^(?:换成|改用)([^,]+),帮我打开它$/u,'打开$1')
+    .replace(/^可以(?:帮我打开|带我进)(.+)吗$/u,'打开$1')
+    .replace(/^(?:帮忙打开|替我进入|麻烦进一下|去一下)/u,'打开').replace(/^现在就带我去/u,'带我去')
+    .replace(/(?:好了|给我)$/u,'').replace(/^(?:那就|现在)(?=带我去)/u,'')
+    .replace(/^(?:请直接去|带我直接去)/u,'带我去').replace(/^现在请(?=进入|打开)/u,'请').replace(/^替我(?=打开)/u,'帮我').replace(/用一下(?=吧?$)/u,'').replace(/^(?:好|好的)[,，]\s*/u,'').replace(/^我现在要(?=进入|打开)/u,'').replace(/^就进(?=第)/u,'进入').replace(/^(?:我(?:想|选|要)|那就|现在|就)(?=打开)/u,'')
+    .replace(/^可以(带我去.+)吗$/u,'$1').replace(/吧$/u,'')
+    .replace(/^我(?:选|要)(第(?:\d{1,2}|十[一二三四五六七八九]?|[一二两三四五六七八九])(?:个|项))(?:,|，)(?:直接进去|帮我打开)$/u,'打开$1');
+  const command=/^(?:请(?:帮我)?|麻烦(?:你)?(?:帮我)?|帮我)?(?:直接)?(?:带我去|带我进入|跳转到|前往|打开|进入|开一下|进(?=第))\s*(.+)$|^(?:please )?(?:open|take me to|go to) (.+)$/i;
+  const direct=command.exec(spoken);
   if (direct) return direct[1] ?? direct[2];
 
   // A first-person setup can precede a separate request. Speech transcripts
   // often omit the comma; require an explicit addressee at that boundary.
-  const trailing=/^((?:我?想|我要)[^，,。；;！？!?]{1,60})[，,。；;]\s*(?:请|帮我)?(?:直接)?(?:带我去|带我过去|帮我打开)$/u.exec(text);
-  if (trailing && !/[“”「」『』"'‘’]|不要|别|如果|假如|怎么|解释|说|翻译/.test(trailing[1])) return trailing[1];
+  const trailing=/^(?:这次)?((?:我?想|我要)[^，,。；;！？!?]{1,60})[，,。；;]\s*(?:请|帮我)?(?:直接)?(?:带我去|带我过去|帮我打开)$/u.exec(text);
+  if (trailing && !/[“”「」『』"'‘’]|不要|别|如果|假如|怎么|解释|说|翻译/.test(trailing[1])) return trailing[1].replace(/^我?想(?:要)?|^我要/u,'');
   const scene=/^((?:想|我想|我要|我在|我和|我跟|我俩|我们)[^，,。；;！？!?]{1,80}?)(?:[，,。；;]\s*|(?=请帮我|帮我|麻烦你))(.+)$/u.exec(text);
   if (!scene || /[“”「」『』"'‘’]|不|别|没|假如|如果|要是|是否|知道|了解|问|怎么|如何|为什么|举例|解释|说|告诉|让|以为|教|翻译|引用|这句话|这句指令|听到|写下/.test(scene[1])) return;
   return command.exec(scene[2])?.[1];

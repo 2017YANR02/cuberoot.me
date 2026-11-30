@@ -2,7 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { answerSiteQuestion } from '../src/utils/site_assistant.js';
 import { modelResponse, wireEvidence } from './fixtures/site_assistant_model.js';
 
-vi.mock('../src/utils/site_assistant_people.js',()=>({findAssistantPeople:vi.fn(async()=>[])}));
+vi.mock(import('../src/utils/site_assistant_people.js'),async original=>({
+  ...await original(),
+  findAssistantPeople:vi.fn(async()=>[])}));
 
 const config={key:'test-secret',baseUrl:'https://model.example/v1',model:'qwen3.8-flash'};
 

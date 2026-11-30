@@ -4,6 +4,26 @@ import { answerSiteQuestion } from '../src/utils/site_assistant.js';
 import { assistantNavigationRequest } from '../src/utils/site_assistant_navigation.js';
 
 describe('spoken and typed site navigation',()=>{
+  it('reselects the displayed ordinal from the named menu across a different menu',()=>{
+    const h:AssistantMessage[]=[];
+    const add=(q:string)=>{
+      const reply=assistantNavigationRequest(q,h,'zh')!;
+      h.push({role:'user',content:q},{role:'assistant',content:assistantAnswerHistory(reply,'https://cuberoot.me')});
+      return reply;
+    };
+    const timers=add('把所有对战计时入口编号给我');
+    const blind=add('盲拧训练的页面能不能全列出来让我选？');
+    expect(timers.navigation).toBe('choose');
+    expect(blind.navigation).toBe('choose');
+    expect(add('回头看对战计时那份列表，打开第3项').actions).toEqual([timers.actions![2]]);
+    expect(add('换回盲拧那张菜单，进第二项').actions).toEqual([blind.actions![1]]);
+    const link=add('回对战计时原菜单，发第四项的链接，不用开。');
+    expect(link.navigation).toBe('link');
+    expect(link.actions).toEqual([timers.actions![3]]);
+    expect(add('回到对战计时的选项，打开排最后的那一项').actions).toEqual([timers.actions!.at(-1)]);
+    expect(assistantNavigationRequest('为什么进第二项？',h,'zh')?.navigation).not.toBe('open');
+  });
+
   it('opens Frame Count without a model or a catalog read even when a provider is configured',async()=>{
     const fetcher=vi.fn<typeof fetch>(async()=>{throw Error('Unexpected network call');});
     const result=await answerSiteQuestion('打开数帧','zh',{key:'test',baseUrl:'https://model.example/v1',model:'qwen3.8-flash'},AbortSignal.timeout(1000),fetcher);
@@ -12,6 +32,7 @@ describe('spoken and typed site navigation',()=>{
     expect(result.actions?.map(a=>a.href)).toEqual(['/frame-count']);
   });
   it.each([
+    ['别跳转，把模拟器链接给我就好','link','/sim'],['魔方模拟器怎么进去？','link','/sim'],['模拟器页面在哪里','link','/sim'],['我从哪里能进入模拟器','link','/sim'],['带我去模拟器','open','/sim'],
     ['计时器入口在哪','link','/timer'],['带我去计时器','open','/timer'],
     ['请打开十字训练','open','/cross_trainer'],['带我去查三盲公式','open','/alg/3bld/lookup'],
     ['我想练盲拧','choose','/alg/3bld/memo'],['带我去视频数帧','open','/frame-count'],
@@ -31,11 +52,50 @@ describe('spoken and typed site navigation',()=>{
     expect(answer.navigation).toBe(mode);
     expect(answer.actions?.[0].href).toBe(first);
   });
+  it('allows an address request after a no-jump prefix and never opens a conflicting command',()=>{
+    expect(assistantNavigationRequest('暂时别跳，给我复盘页面地址。',[],'zh')?.navigation).toBe('link');
+    expect(assistantNavigationRequest('暂时别跳，打开复盘页面。',[],'zh')?.navigation).not.toBe('open');
+  });
+  it('explains the whole-puzzle and stage solvers and keeps their choice order',()=>{
+    const answer=assistantNavigationRequest('魔方求解器的两个入口怎么选？',[],'zh')!;
+    expect(answer.navigation).toBe('choose');
+    expect(answer.answer).toMatch(/scramble\/solver.*整个魔方/);
+    expect(answer.answer).toMatch(/nav:\/solver.*XCross/);
+    const history:AssistantMessage[]=[{role:'assistant',content:assistantAnswerHistory(answer,'https://cuberoot.me')}];
+    expect(assistantNavigationRequest('我选第二个，直接进去',history,'zh')?.actions?.[0].href).toBe('/solver');
+  });
+  it('lists all registered battle modes and follows the fourth choice',()=>{
+    const choices=assistantNavigationRequest('想找对战计时，把不同入口都给我看看',[],'zh')!;
+    expect(choices.navigation).toBe('choose');
+    expect(choices.actions?.map(a=>a.href)).toEqual(['2','3','4','net'].map(n=>'/timer?players='+n));
+    const history:AssistantMessage[]=[{role:'assistant',content:assistantAnswerHistory(choices,'https://cuberoot.me')}];
+    expect(assistantNavigationRequest('请打开你刚列的第四个',history,'zh')?.actions).toEqual([choices.actions![3]]);
+  });
+  it('lists the blindfold trainers while keeping the listed edge trainer selectable',()=>{
+    const choices=assistantNavigationRequest('想练盲拧，有哪些训练入口可选？',[],'zh')!;
+    expect(choices.actions?.map(a=>a.href)).toEqual(expect.arrayContaining([
+      '/alg/3bld/memo','/alg/3bld/edge','/alg/3bld/corner','/alg/3bld/flip','/alg/3bld/twist','/alg/3bld/2c2c','/alg/3bld/2e2e',
+    ]));
+    const history:AssistantMessage[]=[{role:'assistant',content:assistantAnswerHistory(choices,'https://cuberoot.me')}];
+    for (const [question,index] of [['打开第二个',1],['请打开你刚列的第十一项',10]] as const) {
+      expect(assistantNavigationRequest(question,history,'zh')?.actions).toEqual([choices.actions![index]]);
+    }
+  });
+  it('reselects from the displayed menu across an open and clarifies a mismatched menu',()=>{
+    const choices=assistantNavigationRequest('对战计时一共有哪些入口？把它们列个编号。',[],'zh')!;
+    const shown=(r:typeof choices):AssistantMessage=>({role:'assistant',content:assistantAnswerHistory(r,'https://cuberoot.me')});
+    const history=[shown(choices)];
+    const open=assistantNavigationRequest('帮我进去第3项。',history,'zh')!;
+    history.push({role:'user',content:'帮我进去第3项。'},shown(open));
+    expect(assistantNavigationRequest('从原菜单进第二项。',history,'zh')?.actions).toEqual([choices.actions![1]]);
+    expect(assistantNavigationRequest('刚才盲拧菜单的第二个也帮我打开。',history,'zh')?.actions).toBeUndefined();
+  });
   it('keeps an unspecified battle timer ambiguous and opens only the selected mode',()=>{
     const choices=assistantNavigationRequest('请打开对战计时',[],'zh')!;
     expect(choices.navigation).toBe('choose');
     expect(choices.actions?.map(a=>a.href)).toEqual(['/timer?players=2','/timer?players=net']);
     const history:AssistantMessage[]=[{role:'assistant',content:assistantAnswerHistory(choices,'https://cuberoot.me')}];
+    expect(assistantNavigationRequest('就打开第二个吧',history,'zh')?.actions).toEqual([choices.actions![1]]);
     expect(assistantNavigationRequest('打开第二个',history,'zh')?.actions).toEqual([choices.actions![1]]);
   });
   it('explains a quoted command using the registered destination without navigating',()=>{
