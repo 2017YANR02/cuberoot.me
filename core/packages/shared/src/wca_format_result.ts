@@ -4,6 +4,7 @@
 export type ResultKind = 'single' | 'average';
 
 export interface FormatOptions {
+  timeUnit?: 'seconds';
   fmcAverage?: 'decimal' | 'rounded';
   zero?: 'dash' | 'empty';
   failure?: 'dnf' | 'dash';
@@ -30,7 +31,7 @@ export function formatWcaResult(
     return formatMbld(value);
   }
 
-  return formatTimeCs(value);
+  return opts.timeUnit==='seconds' ? (value/100).toFixed(2) : formatTimeCs(value);
 }
 
 /** 0=single, 1=average */

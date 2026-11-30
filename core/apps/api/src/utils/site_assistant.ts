@@ -25,7 +25,9 @@ import { attendanceLocationFollowUp, attendanceCountryPrompt, personalCountriesR
 import { personalCityRequest, personalCityAnswer } from './site_assistant_city.js';
 import { medalComparison, compareRoundAttempt, standingsAnswer, standingsRequest, latestCompletedWorlds, validateWorldsFile, worldsDirectoryUrl, type RoundCall } from './site_assistant_round.js';
 import { checkedFaceColourAnswer, cubeConceptFacts, asksForBeginnerSolve, beginnerLessonAnswer, pairColourMatch, pairFindingDrill, matchScrambledState, repeatedEdgeColour, repeatedCornerOrientation, lastPairExchange, cubieRepresentation, oddCubeCornerExchange, reductionDefinition, reductionParityGuide, clubDirectoryAnswer, clubDirectoryUrl, brandRosterAnswer } from './site_assistant_cubing_help.js';
-import { cachedFourths, introductoryF2lDrill, publicReadCache, fourthsId, fourthsUrl, needsScopedLeaderboard, publicLeaderboard, worldsFinalRequest } from './site_assistant_public_queries.js';
+import { resolveWinName, exactPublishedPeople, publishedPeopleUrl, findAssistantPeople, findPublicAssistantPeople } from './site_assistant_people.js';
+import { latestWinRequest, readLatestWin, sharedWinHistory, publishedCompetitionDates } from './site_assistant_latest_win.js';
+import { historicalWorldRecord, cachedFourths, introductoryF2lDrill, publicReadCache, fourthsId, fourthsUrl, needsScopedLeaderboard, publicLeaderboard, worldsFinalRequest } from './site_assistant_public_queries.js';
 import { assistantExecutionBoundary, assistantExecutionMessages, checkpointAssistantTool, readAssistantBatch, withAssistantSourceSlot } from './site_assistant_execution.js';
 import { setTimeout as retryDelay } from 'node:timers/promises';
 import { requestsStatisticsMetadata, statisticsMetadataFollowUp, assistantPageAudience, readStatisticsMetadata } from './site_assistant_statistics_metadata.js';
@@ -90,8 +92,13 @@ const contentOrigin = 'https://next.cuberoot.me';
 const pendingRoundFiles = new Map<string, Promise<unknown>>();
 const worldsFiles = new Map<string, ReturnType<typeof publicReadCache<unknown>>>();
 const competitionGroupFiles = new Map<string, ReturnType<typeof publicReadCache<unknown>>>();
+const readPeopleIndex=publicReadCache<unknown[]>(300_000);
 const readRankingIndex = publicReadCache<unknown>(60_000);
 const readPublicPages = publicReadCache<Record<string, unknown>>(60_000);
+// Only successful public WCA reads are shared. Registration metadata has a
+// short TTL; private conversations and organizer capacity never enter this map.
+const wcaLookupFiles=new Map<string,ReturnType<typeof publicReadCache<unknown>>>();
+const readWcaCountries=publicReadCache<unknown>(86_400_000);
 const readPublicPll = publicReadCache<unknown>(60_000);
 const chinaFaqCache = publicReadCache<ReturnType<typeof chinaFaqEntries>>(300_000);
 const ukIndexCache = publicReadCache<string>(300_000);
@@ -160,6 +167,7 @@ function pairedPersonalBests(question:string) {
 
 export function canReadPublicResult(input:Pick<import('@cuberoot/shared/site-assistant').AssistantDurableInput,'question'|'history'|'images'|'references'|'provider'> & {timeZone?:string}) {
   if (!input.images?.length && !input.references?.length && !input.history.some(message=>message.images?.length) && (publicCountRequest(resolveAssistantTime(input.question,new Date(),input.timeZone).normalizedQuestion,input.history)
+      || latestWinRequest(input.question,input.history) || historicalWorldRecord(input.question,resolveAssistantTime(input.question,new Date(),input.timeZone).today,input.history)
       || upcomingEntryRequest(input.question,input.history,input.timeZone) || listedEntryRequest(input.question,input.history)
       || competitionScheduleRequest(input.question)?.listEvents || assistantNavigationRequest(input.question,input.history,'en'))) return true;
   if (input.provider==='openai' || input.images?.length || input.references?.length || input.history.some(message=>message.images?.length)) return false;
@@ -262,7 +270,7 @@ web_search {query,recency?:any|day|week|month|year,from?:ISO date,to?:ISO date,d
 news {from?:ISO date,to?:ISO date,limit:1..10}: read dated WCA official news from the current official RSS feed. Use for WCA official announcements; broader cubing-community news can also use web_search. Use timeContext for requested publication dates. This covers WCA announcements only, not the entire cubing community or a complete historical archive. State that coverage when reporting only this feed. Cite the returned original article sources and publication dates. An empty feed match is not proof there is no news. Never substitute a competition schedule or old static knowledge passages as current news. For site-specific changes use pages instead.
 analysis_schema {datasets:[] or selected names}: discover public raw-data columns, units, joins and the structured query language. Available: results (one ROUND, best is its best attempt), attempts (one individual solve attempt, including DNF/DNS/empty slots), competitions, persons, countries, recons, alg_cases, wiki_terms. Select the dataset matching the unit being counted: attempt/solve DNF rates need attempts, never results.best or results.average. Use this when an existing read tool/precomputed table cannot answer a numerical question. No precomputed answer does NOT mean raw data cannot be queried.
 analysis_query {title,description,query}: compute a new analysis from those public rows using the plan returned by analysis_schema. You MUST read analysis_schema first. Supports filters, joins, distinct counts, grouping, conditional expressions, arithmetic, medians, windows and up to three untruncated intermediate steps. Use known identities and timeContext; never guess units or compute totals from truncated rows. Compute derived rates/differences in the query too. Review query predicates and resulting totals against the requested method; successful execution alone does not establish correctness. Correct inconsistent tables by querying again, never by substituting different numbers only in prose. Correct a rejected plan within the remaining budget. Do not ask the user to write a query or manually calculate an answer that these datasets support.
-records {event:"333",region:"world" or ISO2}: current single/average record VALUES, all tied holders. This cannot answer record counts, streaks or how long records stood; use statistics for those questions and do not substitute current holders.
+records {event:"333",region:"world" or ISO2,asOf?:ISO date,metric?:"single"|"average"}: current or as-of single/average record VALUES, all tied holders. This cannot answer record counts, streaks or how long records stood; use statistics for those questions and do not substitute current holders.
 find_person {query:name}: resolve names or WCA IDs from imported WCA competitors. Pass the user's original spelling: search supports partial names and tone-free pinyin, including homophones written with different Chinese characters and either surname order. Exact matches take priority; match:pinyin is a phonetic candidate, not an exact written-name match. Never guess an ID. For one match, continue to person and answer with results without asking for the WCA ID or spelling confirmation. For multiple equally strong matches, show the candidates and ask which person; never silently choose one.
 person {wcaId,event:"333" or "all",progress:false,view:"records"|"profile",metric?:"single"|"average",rankings?:boolean}: Use view:"profile" for lifetime profile facts without a PB table; filtered participation belongs to person_competitions. For a request for ONLY one PB metric, set metric to that metric and rankings:false unless rankings were requested. Do not retrieve or display the other metric, rankings or progression just because they are available. Omit metric for both single and average. For all official PBs/PRs across events use event:"all" in ONE call. progress:true requires ONE specific event; set metric if only that progression was requested. For comparison call person for each identified person.
 competition_round {compId,event,round,limit,details?,people?}: published placings, singles and averages. Set details:true for attempts in competition order and discarded solves. Set people to specific WCA IDs to retrieve their rows irrespective of rank; semifinal resolves the round immediately before the final. Use final for a final, and compare the returned ranked rows. Resolve unknown competition IDs with competitions first.
@@ -493,7 +501,8 @@ export async function answerSiteQuestion(
     signal.throwIfAborted();
     let pending=cache.get(url);
     if (!pending) {
-      const readOnce=(requestSignal:AbortSignal)=>withAssistantSourceSlot(new URL(url).origin,AbortSignal.any([requestSignal,AbortSignal.timeout(8000)]),async readDeadline=>{
+      const sourceTimeout=/^https:\/\/www\.worldcubeassociation\.org\/api\/v0\/persons\/\d{4}[A-Z]{4}\d{2}\/(?:results(?:\?event_id=[a-z0-9]+)?|competitions)$/.test(url) ? 15000 : 8000;
+      const readOnce=(requestSignal:AbortSignal)=>withAssistantSourceSlot(new URL(url).origin,AbortSignal.any([requestSignal,AbortSignal.timeout(sourceTimeout)]),async readDeadline=>{
         const headers: Record<string,string>={Accept:url===WCA_NEWS_URL?'application/rss+xml':'application/json'};
         const organizer = /^https:\/\/api\.cubing\.com\/competitions\/[A-Za-z0-9-]+(?:\/registration\/availability|\/schedule)?$/.test(url);
         if (organizer) headers['User-Agent'] = 'cuberoot.me-server/1.0 (+https://cuberoot.me)';
@@ -505,6 +514,10 @@ export async function answerSiteQuestion(
         // The published rolling-average file is ~37 MB; allow that fixed data
         // origin a bounded 64 MB read, while other JSON sources retain 20 MB.
         const limit=/^https:\/\/static\.cuberoot\.me\/stats\/[a-z0-9_]+\.json$/.test(url)?64_000_000:20_000_000;
+        if (url===publishedPeopleUrl && response.body) {
+          const decoded=new Response(response.body.pipeThrough(new DecompressionStream('gzip')));
+          return JSON.parse(await limitedText(decoded,20_000_000));
+        }
         const text=await limitedText(response,url===WCA_NEWS_URL?500_000:organizer?1_000_000:limit);
         return url===WCA_NEWS_URL ? parseAssistantNews(text) : JSON.parse(text);
       });
@@ -519,6 +532,34 @@ export async function answerSiteQuestion(
       };
       pending=assistantStage('data',()=>{
         if(fetcher!==fetch) return readWithRetry(readSignal);
+        if (url===publishedPeopleUrl) return assistantDeadline(()=>readPeopleIndex(async()=>{
+          const rows=await readOnce(AbortSignal.timeout(7000));
+          if (!Array.isArray(rows) || !rows.length) throw new AssistantFailure('source_unavailable');
+          return rows;
+        }),readSignal);
+        const officialId=/^https:\/\/www\.worldcubeassociation\.org\/api\/v0\/competitions\/([A-Za-z0-9_-]{1,100})$/.exec(url)?.[1];
+        const personSearch=url.startsWith('https://www.worldcubeassociation.org/api/v0/search/persons?q=');
+        const catalog=url==='https://static.cuberoot.me/stats/all_upcoming_comps.json';
+        const names=url==='https://static.cuberoot.me/stats/comp_names_zh.json';
+        if (officialId || personSearch || catalog || names) {
+          let file=wcaLookupFiles.get(url);
+          if (!file) {
+            if (wcaLookupFiles.size>=40) wcaLookupFiles.delete(wcaLookupFiles.keys().next().value!);
+            file=publicReadCache(officialId ? 30_000 : 300_000);
+            wcaLookupFiles.set(url,file);
+          }
+          return assistantDeadline(()=>file(async()=>{
+            const data=await readWithRetry(AbortSignal.timeout(8000));
+            if ((officialId && data?.id!==officialId) || (personSearch && !Array.isArray(data?.result))
+                || (catalog && !Array.isArray(data)) || (names && (!data || typeof data!=='object' || Array.isArray(data)))) throw new AssistantFailure('source_unavailable');
+            return data;
+          }),readSignal);
+        }
+        if (url==='https://www.worldcubeassociation.org/api/v0/countries') return assistantDeadline(()=>readWcaCountries(async()=>{
+          const countries=await readWithRetry(AbortSignal.timeout(8000));
+          if (!Array.isArray(countries) || !countries.length || !countries.every(c=>typeof c?.iso2==='string' && typeof c.continent_id==='string')) throw new AssistantFailure('source_unavailable');
+          return countries;
+        }),readSignal);
         if (url===contentOrigin+'/assistant/pages.json') return assistantDeadline(()=>readPublicPages(async()=>{
           const file=await readWithRetry(AbortSignal.timeout(8000));
           if(!Array.isArray(file?.pages)) throw new AssistantFailure('source_unavailable');
@@ -610,8 +651,69 @@ export async function answerSiteQuestion(
       : {...result,sources,actions:result.actions?.filter(action=>sources.some(source=>source.id===action.id && source.href===action.href))};
     return rememberAssistantConversation(rememberAssistantContext(safe,observations,priorContext),question,history,priorContext);
   };
+  const publishedNameMatches=async(name:string)=>{
+    const index=await read(publishedPeopleUrl).catch(()=>undefined);
+    signal.throwIfAborted();
+    return exactPublishedPeople(index,name);
+  };
+  // A planner-selected lookup must still work when the imported person database is unavailable.
+  const lookupWithPublicFallback:typeof findAssistantPeople=async name=>{
+    try { return await findAssistantPeople(name); }
+    catch {
+      signal.throwIfAborted();
+      const exact=await publishedNameMatches(name);
+      return exact.length ? exact : findPublicAssistantPeople(name,read);
+    }
+  };
   const plainDirectAnswer = !skipDirectAnswers && !hasImages && !presentation.json && !presentation.sentences && !presentation.localTail;
   if (plainDirectAnswer && requestedEvidence === 'auto') {
+    const priorWin=priorContext?.queryScope?.kind==='win' ? priorContext.queryScope : undefined;
+    const won=latestWinRequest(question,history,priorWin);
+    if (won) {
+      try {
+        let id=won.subject.toUpperCase(), prefix='';
+        if (!/^\d{4}[A-Z]{4}\d{2}$/.test(id)) {
+          const call={tool:'find_person' as const,query:won.subject};
+          await emit?.({type:'status',status:{phase:'querying',tool:call.tool}});
+          const lookup=(name:string)=>resolveWinName(()=>publishedNameMatches(name),
+            ()=>findPublicAssistantPeople(name,read),()=>findAssistantPeople(name).catch(()=>[]));
+          const found=await assistantStage('tool',()=>runDataTool(call,lang,read,lookup),0,call.tool,undefined,call);
+          observations.push({call,result:found});
+          const candidates=found.evidence as {wcaId:string;name:string;match:string}[];
+          if (candidates.length!==1 || candidates[0].match==='partial') return withContext({
+            answer:candidates.length ? (lang==='zh'?'请确认要查哪位选手，或提供 WCA ID。':'Please confirm the competitor or give their WCA ID.')
+              : (lang==='zh'?'没有找到匹配的选手，请核对姓名或提供 WCA ID。':'No matching competitor was found. Check the name or provide the WCA ID.'),
+            sources:found.sources,artifacts:found.artifacts});
+          id=candidates[0].wcaId;
+          if (candidates[0].match==='pinyin') prefix=lang==='zh'?`按拼音匹配到 ${candidates[0].name}（${id}）。\n`:`Phonetic match: ${candidates[0].name} (${id}).\n`;
+        }
+        const call={tool:'person_competitions' as const,wcaId:id,event:won.event,view:'latest_win' as const};
+        await emit?.({type:'status',status:{phase:'querying',tool:call.tool}});
+        const historyReader=fetcher===fetch ? (id:string)=>assistantDeadline(()=>sharedWinHistory(id,url=>read(url,AbortSignal.timeout(15500)),won.event,()=>assistantDeadline(()=>publishedCompetitionDates(url=>read(url,AbortSignal.timeout(7500))),AbortSignal.timeout(1600))),signal) : undefined;
+        const result=await assistantStage('tool',()=>checkpointAssistantTool(call,()=>readLatestWin(call,lang,boundedScheduleRead,historyReader)),0,call.tool,undefined,call);
+        observations.push({call,result});
+        return rememberQueryScope(withContext({answer:prefix+result.factualSummary,sources:result.sources,artifacts:result.artifacts}),
+          {kind:'win',subject:id,first:priorWin?.first ?? id,event:won.event});
+      } catch {
+        signal.throwIfAborted();
+        return withContext({answer:lang==='zh'?'暂时无法读取选手的正式比赛记录，请稍后重试。':'Official competition results could not be retrieved. Please retry.',sources:[]});
+      }
+    }
+    const record=historicalWorldRecord(question,timeContext.today,history,priorContext?.queryScope?.kind==='record' ? priorContext.queryScope : undefined);
+    if (record) {
+      await emit?.({type:'status',status:{phase:'querying',tool:'records'}});
+      try {
+        const result=await assistantStage('tool',()=>runDataTool(record,lang,read),0,'records',undefined,record);
+        signal.throwIfAborted();
+        observations.push({call:record,result});
+        return rememberQueryScope(withContext({answer:result.factualSummary!,sources:result.sources,artifacts:result.artifacts}),
+          {kind:'record',asOf:record.asOf,event:record.event,metric:record.metric});
+      } catch {
+        signal.throwIfAborted();
+        return withContext({answer:lang==='zh' ? `暂时无法核实截至 ${record.asOf} 的历史纪录，请稍后重试。`
+          : `Record history for ${record.asOf} could not be verified. Please retry.`,sources:[]});
+      }
+    }
     const window=recentChampionWindow(question,timeContext.today);
     if(window)return withContext(await runRecentChampionQuery(window,lang,signal,emit));
   }
@@ -3059,7 +3161,7 @@ export async function answerSiteQuestion(
           if(parsed.data.tool==='analysis_schema') { analysisSchemaRead=true; return describeAnalysis(parsed.data.datasets); }
           if(parsed.data.tool==='analysis_query') return analysisSchemaRead ? checkpointAssistantTool(parsed.data,()=>runAnalysisQuery(parsed.data as Extract<AssistantToolCall,{tool:'analysis_query'}>,lang,signal,resolvedPeople,undefined,{question,normalizedQuestion:timeContext.normalizedQuestion,viewerWcaId:viewerWcaId ?? undefined}),true) : {sources:[],artifacts:[],evidence:{error:'Call analysis_schema before constructing a query.',notEvidence:true}};
           const call=parsed.data;
-          return call.tool==='navigation' ? checkpointAssistantTool(call,()=>navigation(call),true) : call.tool==='pages' ? checkpointAssistantTool(call,()=>pages(call),true) : runDataTool(call,lang,read,undefined,timeContext.today,timeContext.timeZone);
+          return call.tool==='navigation' ? checkpointAssistantTool(call,()=>navigation(call),true) : call.tool==='pages' ? checkpointAssistantTool(call,()=>pages(call),true) : runDataTool(call,lang,read,lookupWithPublicFallback,timeContext.today,timeContext.timeZone);
         },round,parsed.data.tool,undefined,parsed.data),Math.min(14000,Math.max(0,40000-evidenceCharacters)));
         observations.push({call:parsed.data,result});
         const outcome=assistantToolOutcome(result);

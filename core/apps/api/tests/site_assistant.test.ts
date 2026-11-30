@@ -8,7 +8,9 @@ import { cubeAgentConfig } from '../src/utils/cube_agents.js';
 import { runAnalysisQuery } from '../src/utils/site_assistant_analysis_db.js';
 import { findAssistantPeople } from '../src/utils/site_assistant_people.js';
 vi.mock('../src/utils/site_assistant_analysis_db.js',async importOriginal=>({...(await importOriginal<object>()),runAnalysisQuery:vi.fn()}));
-vi.mock('../src/utils/site_assistant_people.js',()=>({findAssistantPeople:vi.fn(async(query:string)=>query==='Max Park'?[{wcaId:'2012PARK03',name:'Max Park',country:'USA',match:'exact'}]:[])}));
+vi.mock(import('../src/utils/site_assistant_people.js'),async original=>({
+  ...await original(),
+  findAssistantPeople:vi.fn(async(query:string)=>query==='Max Park'?[{wcaId:'2012PARK03',name:'Max Park',country:'USA',match:'exact'}]:[])}));
 
 const createSiteAssistantRoutes = (deps: Omit<Parameters<typeof createRoutes>[0], 'reserve' | 'authenticate'> & { reserve?: () => Promise<{ allowed: boolean; retryAfter: number }> }) => createRoutes({ authenticate: async () => ({ uid: 1, wcaId: '2017YANR02' }), reserve: async () => ({ allowed: true, retryAfter: 60 }), ...deps });
 

@@ -8,7 +8,9 @@ import { modelResponse as model, wireEvidence } from './fixtures/site_assistant_
 import { chunkKnowledge } from '../src/utils/site_assistant_knowledge.js';
 import { withAssistantProgress } from '../src/utils/site_assistant_progress.js';
 import * as analysis from '../src/utils/site_assistant_analysis_db.js';
-vi.mock('../src/utils/site_assistant_people.js',()=>({findAssistantPeople:vi.fn(async()=>[])}));
+vi.mock(import('../src/utils/site_assistant_people.js'),async original=>({
+  ...await original(),
+  findAssistantPeople:vi.fn(async()=>[])}));
 
 const config={key:'private-model-key',baseUrl:'https://model.example/v1',model:'test'};
 const createSiteAssistantRoutes = (deps: Omit<Parameters<typeof createRoutes>[0], 'authenticate'>) => createRoutes({ authenticate: async () => ({ uid: 1, wcaId: '2017YANR02' }), ...deps });

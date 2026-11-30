@@ -16,6 +16,7 @@ import { CONTINENT_CODES, CONTINENT_NAMES } from '@cuberoot/shared/continent';
 import { mergeCompetitionIndexes } from '@cuberoot/shared/competition-index';
 import type { AssistantAnswer, AssistantArtifact, AssistantSource, AssistantTable } from '@cuberoot/shared/site-assistant';
 import { PHOTO_ALG_SETS, POCKET_PHOTO_ALG_SETS, FOUR_PHOTO_ALG_SETS } from '@cuberoot/shared/cube-photo/lookup';
+import { readLatestWin } from './site_assistant_latest_win.js';
 import { findAssistantPeople } from './site_assistant_people.js';
 import { analysisSchemaCall, analysisQueryCall } from './site_assistant_analysis.js';
 import { readAssistantNews } from './site_assistant_news.js';
@@ -40,10 +41,10 @@ export const toolCallSchema = z.discriminatedUnion('tool', [
   z.object({ tool: z.literal('deliberate') }).strict(),
   z.object({ tool: z.literal('web_search'), query: z.string().trim().min(2).max(300), recency: z.enum(['any','day','week','month','year']).default('any'), from: date.optional(), to: date.optional(), dateBasis: z.enum(['publication','event']).optional() }).strict().refine(value=>!value.from || !value.to || value.from<=value.to,{message:'Date range is reversed'}),
   z.object({ tool: z.literal('news'), from: date.optional(), to: date.optional(), limit: z.number().int().min(1).max(10).default(5) }).strict().refine(value=>!value.from || !value.to || value.from<=value.to,{message:'Date range is reversed'}),
-  z.object({ tool: z.literal('records'), event, region: z.string().regex(/^(world|[A-Z]{2})$/).default('world') }).strict(),
+  z.object({ tool: z.literal('records'), event, asOf:date.optional(),metric:z.enum(['single','average']).optional(), region: z.string().regex(/^(world|[A-Z]{2})$/).default('world') }).strict(),
   z.object({ tool: z.literal('find_person'), query }).strict(),
   z.object({ tool: z.literal('person_countries'), location: z.object({country:z.string().regex(/^[A-Z]{2}$/), view:z.enum(['regions','cities','competitions']),region:z.string().trim().min(1).max(40).regex(/^[\p{L} .’-]+$/u).optional()}).strict().optional(), wcaId: z.string().regex(/^\d{4}[A-Z]{4}\d{2}$/), event: z.enum(WCA_EVENT_ORDER).optional(), from: date.optional(), to: date.optional() }).strict().refine(value=>!value.from || !value.to || value.from<=value.to,{message:'Date range is reversed'}),
-  z.object({ tool: z.literal('person_competitions'), wcaId: z.string().regex(/^\d{4}[A-Z]{4}\d{2}$/), event: z.enum(WCA_EVENT_ORDER).optional(), from: date.optional(), to: date.optional(), groupBy: z.literal('year').optional(), view: z.literal('latest').optional() }).strict().refine(value=>!value.from || !value.to || value.from<=value.to,{message:'Date range is reversed'}).refine(value=>!value.groupBy || !value.view),
+  z.object({ tool: z.literal('person_competitions'), wcaId: z.string().regex(/^\d{4}[A-Z]{4}\d{2}$/), event: z.enum(WCA_EVENT_ORDER).optional(), from: date.optional(), to: date.optional(), groupBy: z.literal('year').optional(), view: z.enum(['latest','latest_win']).optional() }).strict().refine(value=>!value.from || !value.to || value.from<=value.to,{message:'Date range is reversed'}).refine(value=>!value.groupBy || !value.view),
   z.object({ tool: z.literal('person'), wcaId: z.string().regex(/^\d{4}[A-Z]{4}\d{2}$/), event: z.enum([...WCA_EVENT_ORDER, 'all']).default('333'), metric: z.enum(['single','average']).optional(), rankings: z.boolean().optional(), progress: z.boolean().default(false), view: z.enum(['records','profile']).optional() }).strict().refine(value=>value.event!=='all' || !value.progress,{path:['event'],message:'Progress charts require one event; use all only for current personal bests.'}).refine(value=>value.view!=='profile' || (!value.metric && !value.progress && value.rankings===undefined),{path:['view'],message:'Use records view for metric, rankings or progress requests.'}),
   z.object({ tool: z.literal('rankings'), event, type: z.enum(['single','average']).default('single'), country: z.string().regex(/^([A-Z]{2}|_Asia|_Europe|_Africa|_North America|_South America|_Oceania)?$/).default(''), year: z.number().int().min(2003).max(2100).optional(), limit: z.number().int().min(1).max(20).default(10) }).strict(),
   z.object({ tool: z.literal('competitions'), continent:z.enum(CONTINENT_CODES).optional(), preferRegistrationWindow:z.boolean().optional(), query: z.string().max(100).default(''), city: z.string().trim().min(1).max(100).optional(), country: z.string().regex(/^([A-Z]{2})?$/).default(''), upcoming: z.boolean().default(true), from:date.optional(),to:date.optional(), limit: z.number().int().min(1).max(20).default(10) }).strict().refine(value=>!value.from || !value.to || value.from<=value.to,{message:'Date range is reversed'}),
@@ -392,6 +393,7 @@ function selectAttendance(data: {results: Array<{competition_id: string; event_i
 
 /** Only fixed public origins/endpoints. Never forwards cookies or credentials. */
 async function executeDataTool(call: Exclude<AssistantToolCall, {tool:'pages'|'navigation'|'analysis_schema'|'analysis_query'|'web_search'|'deliberate'|'lookup_cube_photo'|'my_formula_reviews'}>, lang: 'zh'|'en', read: JsonReader, findPeople = findAssistantPeople,today=new Date().toISOString().slice(0,10),timeZone='UTC'): Promise<ToolResult> {
+  if (call.tool === 'person_competitions' && call.view==='latest_win') return readLatestWin(call,lang,read);
   if (call.tool === 'person_countries' && call.location) return attendanceLocationResult(call,call.location,lang,read);
   if (call.tool === 'annual_attendance') return annualAnswer(lang,call.limit);
   if (call.tool === 'competition_round') return roundAnswer(call,lang,read);
@@ -400,7 +402,7 @@ async function executeDataTool(call: Exclude<AssistantToolCall, {tool:'pages'|'n
   if (call.tool === 'news') return readAssistantNews(call, lang, read, timeZone);
   const label = (zh: string, en: string) => ({ zh, en })[lang];
   const name = (raw: string) => displayCuberName(raw, lang === 'zh');
-  const compNames = lang === 'zh' && ['records','rankings','competitions'].includes(call.tool) ? await read(`${stat}/comp_names_zh.json`).catch(() => ({})) : {};
+  const compNames = lang === 'zh' && !(call.tool==='records' && call.asOf) && ['records','rankings','competitions'].includes(call.tool) ? await read(`${stat}/comp_names_zh.json`).catch(() => ({})) : {};
   const compName = (id:string, raw:string, date?:string) => localizeCompName(id,raw,lang === 'zh',{date,resolveNameZh:n=>compNames[n] ?? n});
   const out: ToolResult = { evidence: null, sources: [], artifacts: [] };
   const table = (title: string, columns: string[], rows: string[][], links?: string[], columnKinds?: AssistantTable['columnKinds'], cellLinks?: AssistantTable['cellLinks']) => out.artifacts.push({ kind:'table', title, columns, rows, links, ...(columnKinds ? {columnKinds} : {}), ...(cellLinks ? {cellLinks} : {}) });
@@ -461,12 +463,27 @@ async function executeDataTool(call: Exclude<AssistantToolCall, {tool:'pages'|'n
     }
   } else if (call.tool === 'records') {
     const data = await read(`${stat}/records/history/${call.region === 'world' ? 'world' : `country/${call.region}`}.json`);
-    const rows = selectCurrentRecords((data.rows as WcaRecordRow[]).filter(r => r.e === call.event));
-    const href = `/wca/results?tab=records&rshow=current&rregion=${call.region}&revent=${call.event}`;
+    if (call.asOf && (!isValidIsoDate(data.updated) || data.updated<call.asOf || !Array.isArray(data.rows) || !data.rows.length)) throw new Error('Record history does not cover cutoff');
+    const rows = selectCurrentRecords((data.rows as WcaRecordRow[]).filter(r => r.e === call.event
+      && (!call.asOf || r.d<=call.asOf) && (!call.metric || r.t===(call.metric==='single'?'s':'a'))));
+    const href = `/wca/results?tab=records&rshow=${call.asOf?'history':'current'}&rregion=${call.region}&revent=${call.event}`;
     const formatted = rows.map(r => [r.t === 's' ? label('单次','Single') : label('平均','Average'), formatWcaResult(r.v, r.e, r.t === 's' ? 'single' : 'average'), name(r.pn), r.p, compName(r.c,r.cn,r.d), r.d]);
-    out.evidence = { updated: data.updated, event:call.event, region:call.region, columns:['type','result','person','wcaId','competition','date'], rows:formatted };
+    out.evidence = { updated: data.updated, event:call.event, region:call.region, ...(call.asOf && {asOf:call.asOf}), columns:['type','result','person','wcaId','competition','date'], rows:formatted };
     out.sources.push(source(`records:${call.region}:${call.event}`, label('WCA 纪录','WCA records'), href));
-    table(label('当前纪录','Current records'), [label('类型','Type'),label('成绩','Result'),label('选手','Person'),'WCA ID',label('比赛','Competition'),label('日期','Date')], formatted,undefined,['text','text','text','text','text','date'],rows.map(r=>[null,null,null,null,`/wca/comp/${r.c}`,null]));
+    if (call.asOf) {
+      const eventName=({zh:EVENT_DISPLAY_ZH,en:EVENT_DISPLAY_EN})[lang][call.event];
+      const region=call.region==='world' ? label('世界','world') : call.region;
+      const ref=' [['+out.sources[0].id+']]';
+      const values=formatted.map(([kind,value,person,,competition,date])=>label(
+        `${kind}：${value}${/^\d+\.\d+$/.test(value) && call.event!=='333fm' ? ' 秒' : ''}，${person}，${competition}（${date}）。`,
+        `${kind}: ${value}, ${person}, ${competition} (${date}).`)+ref);
+      for (const [type,zh,en] of [['s','单次','single'],['a','平均','average']] as const) {
+        if ((!call.metric || call.metric===en) && !rows.some(row=>row.t===type)) values.push(label('截至该日，历史数据中尚无'+zh+'纪录。','No '+en+' record appears by this date.')+ref);
+      }
+      out.factualSummary=[label(`截至 ${call.asOf}，${eventName}${region}纪录（按比赛开始日期统计）：`,
+        `As of ${call.asOf}, ${eventName} ${region} records by competition start date:`),...values].join('\n');
+    }
+    table(call.asOf ? label('截至 '+call.asOf+' 的纪录','Records as of '+call.asOf) : label('当前纪录','Current records'), [label('类型','Type'),label('成绩','Result'),label('选手','Person'),'WCA ID',label('比赛','Competition'),label('日期','Date')], formatted,undefined,['text','text','text','text','text','date'],rows.map(r=>[null,null,null,null,`/wca/comp/${r.c}`,null]));
   } else if (call.tool === 'find_person') {
     const rows = await findPeople(call.query);
     out.evidence = rows;
