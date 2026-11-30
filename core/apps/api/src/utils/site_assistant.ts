@@ -20,6 +20,8 @@ import {
   guideComparisonScenario, guideScenarioCalculations, podiumScenario, rankSumExample, recordTierExample, revisedPersonalBest,
 } from './site_assistant_guide_examples.js';
 import { publishedFactAnswer, publishedFactIntent, guideForQuestion, guideEvidence, derivedGuideFact, guideLookupRequested, previousGuideTurns, rankedGuideContinuation, guideReplyInstructions, guideScenarioInstructions, guideQuestionParts, multipartGuideInstructions, readMultipartGuideReply, readGuideReply } from './site_assistant_page_facts.js';
+import type { WatchCheckpoint } from './site_assistant_feature_scenarios.js';
+import { featureHelp } from './site_assistant_feature_help.js';
 import { assistantNavigationRequest } from './site_assistant_navigation.js';
 import { attendanceLocationFollowUp, attendanceCountryPrompt, personalCountriesRequest } from './site_assistant_locations.js';
 import { personalCityRequest, personalCityAnswer } from './site_assistant_city.js';
@@ -666,6 +668,15 @@ export async function answerSiteQuestion(
     }
   };
   const plainDirectAnswer = !skipDirectAnswers && !hasImages && !presentation.json && !presentation.sentences && !presentation.localTail;
+  if (lang === 'zh' && plainDirectAnswer && !presentationInstruction && requestedEvidence !== 'statistics_metadata') {
+    const watch: WatchCheckpoint = {previous: priorContext?.queryScope?.kind === 'watch' ? priorContext.queryScope : undefined};
+    const help = featureHelp(question, history, watch);
+    if (help) {
+      const answer = withContext(help);
+      return watch.next && answer.sources.some(source => source.id === 'help:apps/apple-watch-timer')
+        ? rememberQueryScope(answer, watch.next) : answer;
+    }
+  }
   if (plainDirectAnswer && requestedEvidence === 'auto') {
     const priorWin=priorContext?.queryScope?.kind==='win' ? priorContext.queryScope : undefined;
     const won=latestWinRequest(question,history,priorWin);
