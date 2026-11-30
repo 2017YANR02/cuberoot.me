@@ -20,6 +20,10 @@ for (const [code, canonical] of Object.entries(canonicalCountryNamesByIso2())) {
   for (const alias of [canonical, en, zh]) regions.set(alias.toLowerCase(), region);
 }
 
+export function competitionHostRegion(name:string) {
+  return regions.get(name.trim().toLowerCase());
+}
+
 // The shared time resolver expands relative ranges in the visitor's timezone.
 // Accept its compact ISO ranges as well as explicitly written years and months.
 function countPeriod(text:string) {
@@ -63,8 +67,12 @@ const publicMeasures = [
   {metric:'countries', zh:/^(?:有)?(?:多少|几)个(?:不同)?国家(?:或地区)?(?:举办|举行)(?:了|过)?(?:WCA\s*)?(?:比赛|赛事)$/i, en:'(?:different )?countries(?: or regions)? hosted (?:wca )?competitions'},
 ] as const;
 
+export function hasStandingCompetitionConstraint(history:readonly {role:string;content:string}[]) {
+  return history.some(message=>message.role==='user' && /(?:接下来|之后|后续|以后|本次对话|这次对话).{0,30}(?:只|仅|一律|始终|都|统一)|(?:from now on|for the rest of (?:this|our) (?:chat|conversation)|always (?:use|count|exclude|include))/i.test(message.content));
+}
+
 export function publicCountRequest(normalizedQuestion:string,history:readonly {role:string;content:string}[]=[]) {
-  if (history.some(message=>message.role==='user' && /(?:接下来|之后|后续|以后|本次对话|这次对话).{0,30}(?:只|仅|一律|始终|都|统一)|(?:from now on|for the rest of (?:this|our) (?:chat|conversation)|always (?:use|count|exclude|include))/i.test(message.content))) return;
+  if (hasStandingCompetitionConstraint(history)) return;
   const text=normalizedQuestion.trim().replace(/[?？。.!！]+$/, '').trim();
   const period=countPeriod(text);
   if (!period || text.includes('@')) return;

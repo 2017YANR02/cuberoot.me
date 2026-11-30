@@ -60,13 +60,13 @@ import { WCA_FAQ, couldBeWcaFaq, readWcaFaq, matchedWcaFaq, organizerQuestion, o
 import { fullCubeHandoff } from './site_assistant_full_cube.js';
 import { competitionScheduleRequest, publicWcifSchedule } from './site_assistant_competition_schedule.js';
 import { cubingHttp } from './cubing_source.js';
-import { weekendCompetitionAnswer, weekendCompetitionRequest } from './site_assistant_competition_lookup.js';
+import { listedEntryAnswer, listedEntryRequest, upcomingEntryAnswer, upcomingEntryRequest, weekendCompetitionAnswer, weekendCompetitionRequest } from './site_assistant_competition_lookup.js';
 import { publicCountRequest } from './site_assistant_competition_scope.js';
 import { publicCountAnswer } from './site_assistant_competition_count.js';
 import { describeAnalysis, runAnalysisQuery } from './site_assistant_analysis_db.js';
 import { personalBestRequest, assistantAttendanceScope, applyAttendanceScope, attendanceScopeError, attendanceRequiresAnalysis } from './site_assistant_scope.js';
 import { championListPresentation, assistantPresentationContract, assistantPresentationInstruction, assistantPresentationViolation, assistantJsonAnswer, assistantLocalTailBoundary, assistantPlanSupplement } from './site_assistant_presentation.js';
-import { assistantContextFollowUpCall, assistantContextPeople, assistantContextSources, rememberAssistantContext, rememberAssistantConversation, resolveAssistantSnapshotAnswer, type AssistantContext, type AssistantObservation } from './site_assistant_context.js';
+import { assistantContextFollowUpCall, assistantContextPeople, assistantContextSources, rememberQueryScope, rememberAssistantContext, rememberAssistantConversation, resolveAssistantSnapshotAnswer, type AssistantContext, type AssistantObservation } from './site_assistant_context.js';
 import { ASSISTANT_MODE_DESTINATIONS, resolveAssistantTime, SITE_ASSISTANT_ANSWER_MAX_LENGTH, isAssistantSourceHref, type AssistantProvider, type AssistantThinkingMode, type AssistantStreamEvent, type AssistantAnswer, type AssistantSource, type AssistantTable, type AssistantMessage, type AssistantImage } from '@cuberoot/shared/site-assistant';
 export type { AssistantSource, AssistantAnswer } from '@cuberoot/shared/site-assistant';
 import { SITE_DIRECTORY_GROUPS, SITE_DIRECTORY_TEXTS } from '@cuberoot/shared/site-directory';
@@ -159,11 +159,12 @@ function pairedPersonalBests(question:string) {
 }
 
 export function canReadPublicResult(input:Pick<import('@cuberoot/shared/site-assistant').AssistantDurableInput,'question'|'history'|'images'|'references'|'provider'> & {timeZone?:string}) {
-  if (!input.images?.length && !input.references?.length && !input.history.some(message=>message.images?.length) && publicCountRequest(resolveAssistantTime(input.question,new Date(),input.timeZone).normalizedQuestion,input.history)) return true;
+  if (!input.images?.length && !input.references?.length && !input.history.some(message=>message.images?.length) && (publicCountRequest(resolveAssistantTime(input.question,new Date(),input.timeZone).normalizedQuestion,input.history)
+      || upcomingEntryRequest(input.question,input.history,input.timeZone) || listedEntryRequest(input.question,input.history)
+      || competitionScheduleRequest(input.question)?.listEvents || assistantNavigationRequest(input.question,input.history,'en'))) return true;
   if (input.provider==='openai' || input.images?.length || input.references?.length || input.history.some(message=>message.images?.length)) return false;
   if (!input.history.length && (publishedFactIntent(input.question) || procedureQuestion(input.question) || fewestMovesQuestion(input.question) ||
       multiBlindTimeCount(input.question)!==undefined || inspectionScenario(input.question) || suppliedAverageAnswer(input.question,'zh'))) return true;
-  if (assistantNavigationRequest(input.question,input.history,'en')) return true;
   if (competitionScheduleRequest(input.question) || weekendCompetitionRequest(input.question) || fullCubeHandoff(input.question, false, 'en')) return true;
   const { course, review } = personalLearningRequest(input.question);
   if (course) return true;
@@ -265,12 +266,12 @@ records {event:"333",region:"world" or ISO2}: current single/average record VALU
 find_person {query:name}: resolve names or WCA IDs from imported WCA competitors. Pass the user's original spelling: search supports partial names and tone-free pinyin, including homophones written with different Chinese characters and either surname order. Exact matches take priority; match:pinyin is a phonetic candidate, not an exact written-name match. Never guess an ID. For one match, continue to person and answer with results without asking for the WCA ID or spelling confirmation. For multiple equally strong matches, show the candidates and ask which person; never silently choose one.
 person {wcaId,event:"333" or "all",progress:false,view:"records"|"profile",metric?:"single"|"average",rankings?:boolean}: Use view:"profile" for lifetime profile facts without a PB table; filtered participation belongs to person_competitions. For a request for ONLY one PB metric, set metric to that metric and rankings:false unless rankings were requested. Do not retrieve or display the other metric, rankings or progression just because they are available. Omit metric for both single and average. For all official PBs/PRs across events use event:"all" in ONE call. progress:true requires ONE specific event; set metric if only that progression was requested. For comparison call person for each identified person.
 competition_round {compId,event,round,limit,details?,people?}: published placings, singles and averages. Set details:true for attempts in competition order and discarded solves. Set people to specific WCA IDs to retrieve their rows irrespective of rank; semifinal resolves the round immediately before the final. Use final for a final, and compare the returned ranked rows. Resolve unknown competition IDs with competitions first.
-competition_schedule {compId,event?,round?:"first"|"second"|"third"|"final",rounds?:array of those selectors (2..4),groups?:boolean,group?:string,schedule?:true,registration?:false,waitlist?:boolean,personalRegistration?:boolean}: read published round or group times in each venue's local time, plus WCA and supported organizer registration sources. Use round for one round and rounds for several in the same event. Use groups:true for a group schedule and group with the requested group number or name when supplied. If only a round block is available, label it accordingly. Use schedule:false for registration-only and registration:true for entry status. Include waitlist:true for waitlist questions and personalRegistration:true for individual acceptance. Report window, capacity and waitlist evidence separately. Direct users to the signed-in registration page for personal acceptance or assignment. Resolve IDs via competitions, person_competitions view:"latest", or the visitor's supplied match/link. For city/date queries discover competitions first, then read the requested information for each candidate within available calls. Preserve confirmed details if one source fails. Do not infer a group time from a round time, or entry eligibility from a public quota. For "last time I competed", use verifiedViewerWcaId with person_competitions view:"latest" then query that competition separately; preserve same-date ties and the import cutoff.
+competition_schedule {compId,listEvents?:boolean,event?,round?:"first"|"second"|"third"|"final",rounds?:array of those selectors (2..4),groups?:boolean,group?:string,schedule?:true,registration?:false,waitlist?:boolean,personalRegistration?:boolean}: read published round or group times in each venue's local time, plus WCA and supported organizer registration sources. Use round for one round and rounds for several in the same event. Use groups:true for a group schedule and group with the requested group number or name when supplied. If only a round block is available, label it accordingly. Use schedule:false for registration-only and registration:true for entry status. Use listEvents:true for the published event list, including when registration status is also requested. Include waitlist:true for waitlist questions and personalRegistration:true for individual acceptance. Report window, capacity and waitlist evidence separately. Direct users to the signed-in registration page for personal acceptance or assignment. Resolve IDs via competitions, person_competitions view:"latest", or the visitor's supplied match/link. For city/date queries discover competitions first, then read the requested information for each candidate within available calls. Preserve confirmed details if one source fails. Do not infer a group time from a round time, or entry eligibility from a public quota. For "last time I competed", use verifiedViewerWcaId with person_competitions view:"latest" then query that competition separately; preserve same-date ties and the import cutoff.
 annual_attendance {limit}: global leaders by each person\x27s peak number of distinct official competitions in one calendar year (all events). Only unfiltered global requests. For a specified country, event or date range use analysis_query.
 person_countries {wcaId,event?:event ID,from?:ISO date,to?:ISO date,location?:{country:ISO2,view:regions|cities|competitions,region?:displayed province or region}}: For a follow-up about places or competitions inside a displayed country, preserve the referenced person's previous event and date filters and set location. A count alone cannot identify any place. Without location, list the countries/regions where ONE person has officially competed, grouped by competition host location, with counts of distinct competitions. Supports optional event and inclusive competition START-date filters on complete imported results. Prefer this tool to analysis for a person's country list, including year/event-filtered follow-ups; retain all active attendanceScope filters. The event filter selects exactly one event; event exclusions, multiple-event unions/intersections and other extra predicates require analysis_schema then analysis_query. No filters means lifetime/all events. Never substitute nationality, a global leaderboard or personal bests for participation.
 person_competitions {wcaId,event?:event ID,from?:ISO date,to?:ISO date,groupBy?:"year",view?:"latest"}: count ONE person's distinct competitions from complete imported results, optionally filtered by event and inclusive competition START dates. For the latest result-bearing competition use view:"latest" without groupBy. Prefer this tool for simple counts, including year/event-filtered follow-ups; retain all active attendanceScope filters. Request groupBy:"year" ONLY for a requested year-by-year breakdown; omit it for a total. The event filter selects exactly one event. Event exclusions, multiple-event unions/intersections or grouped comparisons, monthly/weekly grouping, country filters and calculated changes require analysis_schema and analysis_query; do not call this single-event tool repeatedly for a multi-event scope. Use timeContext for relative dates. Missing dates are reported separately; this covers published participation, not future registrations.
 rankings {event,type:"single"|"average",country:"" or ISO2 or _Asia/_Europe/_Africa/_North America/_South America/_Oceania,year?:number,limit:1..20}: cumulative current or year-end rankings. A year-qualified ranking defaults to the year-end snapshot: call this tool directly, without analysis_schema or a parallel annual-performance query. Earlier-year PBs remain eligible through the cutoff. Row dates are achievement dates. Use analysis_query instead ONLY when the user explicitly asks for performances achieved within that year rather than a ranking snapshot.
-competitions {query:"",city?:name,country:"" or ISO2,upcoming:true,from?:ISO date,to?:ISO date,limit:1..20}: find competitions and IDs. Use city for an exact host city (English or Chinese) and query for name/ID search. from/to filter competitions overlapping an inclusive date range. Use timeContext for this weekend.
+competitions {query:"",city?:name,country:"" or ISO2,continent?:AF|AS|EU|NA|OC|SA,preferRegistrationWindow?:boolean,upcoming:true,from?:ISO date,to?:ISO date,limit:1..20}: find competitions and IDs. Use city for an exact host city (English or Chinese) and query for name/ID search. from/to filter competitions overlapping an inclusive date range. Use timeContext for this weekend. Use continent for a host continent before limiting rows. For upcoming entry options, preferRegistrationWindow prioritizes candidates from the catalog. Read competition_schedule with registration:true for current status and list each competition’s published events separately.
 timeContext is computed from the server clock in the visitor's time zone. A time zone is NOT the visitor's location. For nearby recommendations, ask for a city/area if the user has not supplied one; never infer residence/current location from timeZone, past competitions or language. Use its concrete periods for relative years/days/weeks/months across ALL topics, never your training cutoff or a date in old conversation history. Weeks start Monday. Use from/to for dated competition queries and upcoming:false for historical periods. Time resolution is not factual evidence: still read the appropriate tools. Multiple periods, weekday-qualified weeks, rolling durations or dates relative to another event require careful interpretation; do not silently substitute one period or the current clock for an explicit event anchor. Ask a brief clarification if ambiguous.
 For historical World Championship dates use competitions with query:"WC" (all editions) or "WC 2025 2023" (selected years), upcoming:false, limit:20. Dates are start_date/end_date of actual competitions, not solve dates or registration dates. Do not invent missing editions.
 scrambles {compId,event:"333",round:"f"}: official scramble groups. First resolve unknown competition IDs.
@@ -1003,15 +1004,38 @@ export async function answerSiteQuestion(
       return withContext({ answer: result.factualSummary!, sources: result.sources, artifacts: result.artifacts,
         actions: result.sources.map(({ id, title, href }) => ({ id, title, href })) });
     }
-    if (weekend) {
-      const answer = await weekendCompetitionAnswer(weekend, timeContext, lang, async call => {
+    const entry=upcomingEntryRequest(question,history,timeZone);
+    const savedList=priorContext?.queryScope?.kind==='calendar' ? priorContext.queryScope : undefined;
+    const listed=listedEntryRequest(question,history,savedList);
+    if (weekend || entry || listed) {
+      let catalogIds:string[]=[];
+      const run:Parameters<typeof weekendCompetitionAnswer>[3]=async call => {
         await emit?.({ type: 'status', status: { phase: 'querying', tool: call.tool } });
-        const result = await assistantStage('tool', () => runDataTool(call, lang, boundedScheduleRead, undefined, timeContext.today, timeZone), 0, call.tool, undefined, call);
+        // The published calendar backs these fields when a WCA detail is slow.
+        // Registration questions retain their own deadline and require a live source.
+        const readEntry=call.tool==='competition_schedule' && !call.schedule
+          ? (url:string)=>url.endsWith('/'+call.compId)
+            ? read(url,AbortSignal.any([signal,AbortSignal.timeout(call.registration ? 8100 : 1600)])) : boundedScheduleRead(url)
+          : boundedScheduleRead;
+        const result = await assistantStage('tool', () => runDataTool(call, lang, readEntry, undefined, timeContext.today, timeZone), 0, call.tool, undefined, call);
+        if (entry && call.tool==='competitions') {
+          const catalog=result.evidence as {competitions?:{id:string}[]};
+          catalogIds=catalog.competitions?.map(row=>row.id) ?? [];
+        }
         observations.push({ call, result });
         return result;
-      }, viewerWcaId, signal);
+      };
+      const answer=listed ? await listedEntryAnswer(listed,lang,run,signal)
+        : entry ? await upcomingEntryAnswer(entry,timeContext.today,lang,run,signal)
+        : await weekendCompetitionAnswer(weekend!,timeContext,lang,run,viewerWcaId,signal);
       signal.throwIfAborted();
-      if (answer) return withContext(answer);
+      if (answer) {
+        const response=withContext(answer);
+        if (listed) return rememberQueryScope(response,{kind:'calendar',ids:listed.catalog,
+          ordinal:listed.ids.length===1 ? listed.ordinal : undefined,facets:listed.facets});
+        if (catalogIds.length) return rememberQueryScope(response,{kind:'calendar',ids:catalogIds});
+        return response;
+      }
     }
   }
   if (!usesExplicitContext && !replayDraft && (!moveVerification || asksForBeginnerSolve(question))

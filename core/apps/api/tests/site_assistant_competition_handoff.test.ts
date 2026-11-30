@@ -1,7 +1,9 @@
+import { assistantAnswerHistory } from '@cuberoot/shared/site-assistant';
 import { EDGE_FACELET, SOLVED_FACELET } from '@cuberoot/shared/cube-facelet';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { answerSiteQuestion, canReadPublicResult } from '../src/utils/site_assistant.js';
 import { fullCubeHandoff } from '../src/utils/site_assistant_full_cube.js';
+import { listedEntryRequest, upcomingEntryRequest } from '../src/utils/site_assistant_competition_lookup.js';
 import { competitionScheduleRequest } from '../src/utils/site_assistant_competition_schedule.js';
 
 const deadline = () => AbortSignal.timeout(5000);
@@ -333,4 +335,155 @@ describe('public WCA schedule and registration', () => {
     expect(result.artifacts).toHaveLength(3);
     expect(fetcher.mock.calls.filter(([url]) => String(url).endsWith('/schedule'))).toHaveLength(2);
   });
+});
+
+describe('upcoming competition registration discovery', () => {
+  const question = '最近有什么比赛，分别有哪些项目可以报名';
+  const history = [{role:'user' as const, content:'今年亚洲有多少场比赛'}, {role:'assistant' as const, content:'按举办地统计。'}];
+
+  it('answers the screenshot in deep mode and keeps the host continent before limiting results', async () => {
+    vi.setSystemTime(now);
+    const comp = (id:string, country:string, date:string, events:string[]) => ({
+      id,name:id,city:'Host',country,start_date:date,end_date:date,events,
+      registration_open:'2026-11-01T00:00:00Z',registration_close:'2026-11-27T00:00:00Z',
+    });
+    const rows = [
+      ...['A','B','C','D'].map(id=>comp(id+'US2026','US','2026-11-25',['3'])),
+      {...comp('Closed2026','JP','2026-11-25',['3']),registration_close:now.toISOString()},
+      comp('Baku2026','AZ','2026-11-25',['3']),
+      comp('Tokyo2026','JP','2026-11-28',['3','py']),
+      comp('Seoul2026','KR','2026-11-29',['3bf','oh']),
+      comp('Manila2026','PH','2026-11-30',['sk','sq1']),
+    ];
+    const fetcher = vi.fn<typeof fetch>(async url => {
+      const path = new URL(String(url)).pathname;
+      if (path.endsWith('comp_names_zh.json')) return json({});
+      if (path.endsWith('all_upcoming_comps.json')) return json(rows);
+      if (path.endsWith('/countries')) return json(['JP','KR','PH','AZ'].map(iso2=>({iso2,continent_id:iso2==='AZ'?'_Europe':'_Asia'})));
+      if (path.endsWith('Tokyo2026')) return json({...openRecord('Tokyo2026'),event_ids:['222','pyram']});
+      if (path.endsWith('Seoul2026')) return json({...openRecord('Seoul2026'),'registration_full?':true});
+      if (path.endsWith('Manila2026')) return new Response(null,{status:404});
+      throw new Error('Unexpected read '+path);
+    });
+    expect(canReadPublicResult({question,history,provider:'openai'})).toBe(true);
+    const result = await answerSiteQuestion(question,'zh',null,deadline(),fetcher,history,undefined,undefined,'Asia/Shanghai',[],'deep');
+    expect(result.answer).toContain('亚洲');
+    expect(result.answer).toMatch(/Tokyo2026[^\n]*二阶、金字塔/);
+    expect(result.answer).toMatch(/Seoul2026[^\n]*三盲、单手[^\n]*已满/);
+    const manila = result.answer.split('\n').find(line => line.includes('Manila2026'));
+    expect(manila).toMatch(/斜转、SQ1.*赛历公布的报名时段已开放.*实时名额.*核对官方报名页/);
+    expect(manila).not.toMatch(/已满|未标记额满/);
+    expect(result.answer).not.toMatch(/US2026|Closed2026|Baku2026/);
+    expect(result.sources.some(s=>s.href.endsWith('Tokyo2026/register'))).toBe(true);
+    expect(fetcher).toHaveBeenCalledTimes(6);
+  });
+  it('lists the entire scoped month, keeps the published city and resolves the last displayed event',async()=>{
+    vi.setSystemTime(now);
+    const rows=['A','B','C','D'].map((prefix,i)=>({id:prefix+'Open2026',name:prefix,city:'Ota, Tokyo',country:'JP',events:['3'],start_date:'2026-12-0'+(i+1),end_date:'2026-12-0'+(i+1)}));
+    const fetcher=vi.fn<typeof fetch>(async url=>{
+      if(String(url).endsWith('all_upcoming_comps.json')) return json(rows);
+      if(String(url).endsWith('comp_names_zh.json')) return json({});
+      return json({...openRecord(String(url).split('/').at(-1)!),event_ids:['333']});
+    });
+    const question='日本下个月有哪些比赛，各场的项目有哪些？';
+    const result=await answerSiteQuestion(question,'zh',null,deadline(),fetcher);
+    expect(result.answer).toContain('列出 4 场');
+    expect(result.answer).toContain('Ota, Tokyo');
+    const history=[{role:'user',content:question},{role:'assistant',content:assistantAnswerHistory(result,'https://cuberoot.me')}];
+    expect(listedEntryRequest('最后一场还可以报名吗？',history)).toMatchObject({ids:['DOpen2026'],facets:{registration:true}});
+    expect(listedEntryRequest('最后一场的报名费呢？',history)).toBeUndefined();
+  });
+  it('uses a newly specified country, remembers a city and does not infer a location from a competitor', () => {
+    expect(upcomingEntryRequest('那日本最近有哪些比赛？每场能报哪些项目？',history)?.country).toBe('JP');
+    expect(upcomingEntryRequest(question,[{role:'user',content:'上海近期有哪些比赛？'}])?.city).toBe('上海');
+    const previous=[...history,{role:'user',content:'这位日本选手上场比赛成绩如何？'}];
+    expect(upcomingEntryRequest(question,previous)).toMatchObject({country:'',continent:undefined,city:undefined});
+    expect(upcomingEntryRequest(question,[{role:'user',content:'本次对话只看三盲比赛'}])).toBeUndefined();
+    expect(upcomingEntryRequest('附近最近有哪些比赛，每场能报哪些项目',[])).toBeUndefined();
+    expect(upcomingEntryRequest(question+'，报名费是多少？',[])).toBeUndefined();
+    expect(upcomingEntryRequest('最近有什么三盲比赛，分别有哪些项目可以报名',[])).toBeUndefined();
+  });
+
+  it('distinguishes a catalog outage from a successful search with no matches', async () => {
+    vi.setSystemTime(now);
+    const empty=await answerSiteQuestion(question,'zh',null,deadline(),async()=>json([]),history);
+    expect(empty.answer).toContain('亚洲');
+    expect(empty.answer).toContain('没有匹配');
+    const outage=await answerSiteQuestion(question,'zh',null,deadline(),async()=>new Response(null,{status:404}));
+    expect(outage.answer).toContain('全球');
+    expect(outage.answer).toContain('目录暂时无法读取');
+  });
+
+  it('looks up the location and events of the same listed competition using its official city',async()=>{
+    const initial=[{role:'user' as const,content:question},{role:'assistant' as const,content:'共列 2 场。\n1. A [[comp:A2026]]\n2. B [[comp:B2026]]'}];
+    const q='第二场的举办地和项目是什么？';
+    const fetcher=vi.fn<typeof fetch>(async()=>json({...openRecord('B2026'),city:'Lausanne (VD)',event_ids:['333fm']}));
+    const answer=await answerSiteQuestion(q,'zh',null,deadline(),fetcher,initial);
+    expect(answer.answer).toContain('Lausanne (VD)');
+    expect(answer.answer).toContain('最少步');
+    const history=[...initial,{role:'user' as const,content:q},{role:'assistant' as const,content:assistantAnswerHistory(answer,'https://cuberoot.me')}];
+    expect(listedEntryRequest('同一场报名还开放吗？',history)).toMatchObject({ids:['B2026'],facets:{registration:true}});
+    expect(listedEntryRequest('第二场的举办地和奖金是多少？',initial)).toBeUndefined();
+  });
+
+  it('uses an exact published calendar row for stable fields during an official outage',async()=>{
+    const history=[{role:'assistant' as const,content:'共列 2 场。\n1. A [[comp:A2026]]\n2. B [[comp:B2026]]'}];
+    const fetcher=vi.fn<typeof fetch>(async url=>String(url).endsWith('/all_upcoming_comps.json')
+      ? json([{id:'A2026',city:'Wrong city',events:['333']},{id:'B2026',name:'B Open',city:'Lausanne (VD)',events:['fmc','5']}])
+      : new Response('',{status:503}));
+    const answer=await answerSiteQuestion('第二场的举办地和项目是什么？','zh',null,deadline(),fetcher,history);
+    expect(answer.answer).toContain('Lausanne (VD)');
+    expect(answer.answer).toContain('最少步');
+    expect(answer.answer).toContain('五阶');
+    expect(answer.sources.filter(s=>s.read).every(s=>s.href==='/wca/comp/B2026')).toBe(true);
+    expect(answer.answer).not.toContain('Wrong city');
+  });
+
+  it('rechecks the displayed competition and retains that numbering across an ordinal follow-up', async () => {
+    const rows='亚洲，共列 3 场。\n\n1. A [[comp:A2026]]\n2. B [[comp:B2026]]\n3. C [[comp:C2026]]';
+    const list=[{role:'user' as const,content:question},{role:'assistant' as const,content:rows}];
+    const fetcher=vi.fn<typeof fetch>(async url=>{
+      const id=String(url).split('/').pop()!;
+      return json({...openRecord(id),event_ids:['333bf','333fm'],'registration_full?':true});
+    });
+    vi.setSystemTime(now);
+    expect(listedEntryRequest('第一场和第三场分别有哪些项目？',list)?.ids).toEqual(['A2026','C2026']);
+    expect(listedEntryRequest('列表里的第二场还能报吗？',list)).toMatchObject({ids:['B2026'],facets:{registration:true,listEvents:false}});
+    const q='第二场现在还能报名吗？有哪些项目？';
+    const result=await answerSiteQuestion(q,'zh',null,deadline(),fetcher,list);
+    expect(result.answer).toContain('B2026');
+    expect(result.answer).toContain('三盲、最少步');
+    expect(result.answer).toContain('已满');
+    const after=[...list,{role:'user' as const,content:q},{role:'assistant' as const,content:result.answer}];
+    const next=await answerSiteQuestion('那第三场呢？','zh',null,deadline(),fetcher,after);
+    expect(next.answer).toContain('C2026');
+    expect(next.answer).toContain('已满');
+    expect(fetcher.mock.calls.map(([url])=>String(url).split('/').pop())).toEqual(['B2026','C2026']);
+    const rendered=assistantAnswerHistory({answer:rows,sources:['A2026','B2026','C2026'].map(id=>({id:'comp:'+id,title:id,href:'/wca/comp/'+id,read:true}))},'https://cuberoot.me');
+    const fromClient=[list[0],{role:'assistant' as const,content:rendered}];
+    expect(listedEntryRequest(q,fromClient)?.ids).toEqual(['B2026']);
+    expect(listedEntryRequest('那第三场呢？',[...fromClient,{role:'user',content:q},{role:'assistant',content:assistantAnswerHistory(result,'https://cuberoot.me')}])?.ids).toEqual(['C2026']);
+    expect(listedEntryRequest(q,[...list,{role:'assistant',content:'其他话题'}])).toBeUndefined();
+    expect(listedEntryRequest(q,list.map(turn=>({...turn,content:turn.content.replace('3. C [[comp:C2026]]','')})))).toBeUndefined();
+    expect(listedEntryRequest(q+'报名费是多少？',list)).toBeUndefined();
+  });
+
+  it('uses the requested weekend in the visitor’s timezone and sorts event-only questions by start date', async () => {
+    vi.setSystemTime(new Date('2026-11-27T17:00:00Z'));
+    const comp=(id:string,date:string,open:boolean)=>({id,name:id,city:'Tokyo',country:'JP',start_date:date,end_date:date,events:['3'],
+      registration_open:'2026-11-01T00:00:00Z',registration_close:open?'2026-11-30T00:00:00Z':'2026-11-20T00:00:00Z'});
+    const rows=[comp('Fri2026','2026-11-27',true),comp('Sat2026','2026-11-28',false),comp('Sun2026','2026-11-29',true),comp('Mon2026','2026-11-30',true)];
+    const fetcher=vi.fn<typeof fetch>(async url=>{
+      const path=String(url);
+      if (path.endsWith('/all_upcoming_comps.json')) return json(rows);
+      if (path.endsWith('/comp_names_zh.json')) return json({});
+      const id=path.split('/').pop()!;
+      return json({...openRecord(id),event_ids:['pyram']});
+    });
+    const result=await answerSiteQuestion('日本这周末有哪些比赛？每场分别开设哪些项目？','zh',null,deadline(),fetcher,[],undefined,undefined,'Asia/Tokyo');
+    expect(result.answer).toContain('2026-11-28 至 2026-11-29');
+    expect(result.answer).toMatch(/Sat2026.*金字塔[\s\S]*Sun2026.*金字塔/);
+    expect(result.answer).not.toMatch(/Fri2026|Mon2026|报名时段/);
+  });
+
 });

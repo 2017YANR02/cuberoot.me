@@ -1,5 +1,6 @@
+import { scopeWords } from './site_assistant_event_scope.js';
 import { isScheduleGroupCode, parseActivityCode, trimWcif, type RawWcif, type ScheduleData } from '@cuberoot/shared/comp-schedule';
-import { EVENT_DISPLAY_EN, EVENT_DISPLAY_ZH, WCA_EVENT_ORDER } from '@cuberoot/shared/wca-events';
+import { EVENT_DISPLAY_EN, EVENT_DISPLAY_ZH, WCA_EVENT_ORDER, toWcaEventId } from '@cuberoot/shared/wca-events';
 import { z } from 'zod';
 import { readOrganizerCompetition, type OrganizerCompetition } from './site_assistant_competition_organizer.js';
 import { roundEventMentions } from './site_assistant_scope.js';
@@ -15,11 +16,13 @@ export const competitionScheduleCall = z.object({
   rounds: z.array(roundSelector).min(2).max(4).optional(),
   groups: z.boolean().optional(),
   group: z.string().regex(/^[A-Za-z0-9]{1,16}$/).optional(),
+  listEvents: z.boolean().optional(),
+  listLocation: z.boolean().optional(),
   schedule: z.boolean().default(true),
   registration: z.boolean().default(false),
   waitlist: z.boolean().optional(),
   personalRegistration: z.boolean().optional(),
-}).strict().refine(call => (call.schedule || call.registration) && !(call.round && call.rounds)
+}).strict().refine(call => (call.schedule || call.registration || call.listEvents || call.listLocation) && !(call.round && call.rounds)
   && (call.schedule || !(call.groups || call.group)) && (call.registration || !(call.personalRegistration || call.waitlist)));
 
 type ScheduleCall = z.infer<typeof competitionScheduleCall>;
@@ -60,6 +63,70 @@ export function competitionRoundTiming(text: string): Pick<ScheduleCall, 'event'
   return { event, ...(rounds.length > 1 ? { rounds } : { round: rounds[0] }), ...(groups ? { groups, group } : {}) };
 }
 
+/** Accept only clauses whose information we actually retrieve. */
+const fieldWording=scopeWords(`
+  逐场 每场 按比赛 分别 各 这次 现在 同样 还 是否 能不能 开没开 开着 接受 能 可以 目前
+  我想看 我想知道 我只想 只要 给我 告诉我 想知道 都想知道 麻烦 请 帮我 看下 看 列一下 列
+  开设 设 开 办 能比 比什么 有哪些 哪些 哪个 举办 举行 所在 具体 怎样 怎么样 是 在 的
+  和 与 以及 都 也 只 问 查 它 我 呢 吗 一下 名单 地址所在 逐个 比赛 公布 原表 还有 我要 报名现状 有 个 哪座 办赛 按场 附上 列全 开放 状态 情况 现状 入口 一起说 说 么 给 什么 了
+`);
+export function competitionEntryFacets(text:string) {
+  const fields={listEvents:false,registration:false,listLocation:false};
+  const residual=text.replace(/在哪座城市/u,'城市').replace(/报名(?:情况|状态|窗口|现状)?|举办地|地点|城市|在哪(?:儿|里)?(?:办)?|设项(?!目)|项目/gu,field=>{
+    if (field.startsWith('报名')) fields.registration=true;
+    else if (field==='项目' || field==='设项') fields.listEvents=true;
+    else fields.listLocation=true;
+    return '';
+  });
+  if ((fields.listEvents || fields.registration || fields.listLocation) && fieldWording(residual))
+    return {listEvents:fields.listEvents,registration:fields.registration,...(fields.listLocation?{listLocation:true}:{})};
+  const clauses=text.normalize('NFKC').replace(/\s+/g,'').split(/[,;。?!]+|、(?=(?:有|在|设|能|报|可以比|现在还能报))/u).filter(Boolean);
+  let listEvents=false, registration=false, listLocation=false;
+  for (const clause of clauses) {
+    if (clause==='呢') continue;
+    const q=clause.replace(/^(?:我想知道|我想看|想看|先告诉我|只告诉我|只查|这回只要|按场次说说|给我逐场|官方|也想看|也查一下|它)(?=每场|地点|项目|设项|设的|开设|举办|城市|报名|有哪些|比赛|$)/u,'')
+      .replace(/^(?:把)?(.+?)(?:逐场配好|请分场写|都给一下|列全)$/u,'$1')
+      .replace(/^(?:把)?它设的项目$/u,'项目').replace(/城市名$/u,'城市')
+      .replace(/^(?:每场)?在哪办|^在哪儿$|^具体哪个城市$/u,'在哪儿举行')
+      .replace(/^可以比哪些项目$/u,'设哪些项目').replace(/^设哪些项$/u,'设哪些项目')
+      .replace(/^(?:怎么个|目前的)报名状态$/u,'报名状态').replace(/^目前的报名情况$/u,'报名情况')
+      .replace(/^现在报名开着吗$/u,'报名开放').replace(/^额满了吗$/u,'报名状态')
+      .replace(/^把(?=地点|项目|举办地)/u,'').replace(/^(?:按场列|逐场告诉我|请给出|列出它的|同场的|这一场|只要)/u,'')
+      .replace(/^(?:呢)?$/u,'').replace(/(?:一起列出来|一块列|也报一下|也给一下|一起看)$/u,'')
+      .replace(/^(?:在哪个城市举行|在哪儿办|举办地是哪儿)$/u,'在哪儿举行')
+      .replace(/^(?:报得上名|能否报名|报名还有开放|报名还可以|报名开着没有)(?:吗)?$/u,'报名开放')
+      .replace(/^(?:有些?什么项目|有哪些项目)$/u,'设哪些项目')
+      .replace(/^(?:看它的|只问|该场的|列出该场的|每一场的|查一下|看它|逐场列)/u,'')
+      .replace(/(?:都写出来|也说一下|一起给我|都给我|也列上)$/u,'').replace(/^只列/u,'').replace(/^能不能报名$/u,'现在能不能报名')
+      .replace(/还能报名不能/u,'还能报名').replace(/报名还开着/u,'报名开放')
+      .replace(/^(?:是哪座城市办的|在哪座城市|在哪举办|在哪)$/u,'在哪儿举行')
+      .replace(/设了哪几个项目/u,'设哪些项目').replace(/^(?:告诉我|请逐场列|报一下|请逐场)/u,'').replace(/(?:都告诉我|一起列|一起看)$/u,'')
+      .replace(/什么项目/u,'哪些项目').replace(/^在哪里举办$/u,'在哪儿举行').replace(/^在哪儿$/u,'在哪儿举行')
+      .replace(/^报名(?:(?:现在)?开着|开始没有)/u,'报名开放')
+      .replace(/了(?=吗$)|^还(?=开放报名)/gu,'').replace(/^开放报名/u,'报名开放')
+      .replace(/^也?查一下|^请把|^只看它/u,'').replace(/^逐场/u,'').replace(/^的/u,'')
+      .replace(/具体|比赛(?=项目)/gu,'').replace(/设了|设置了/gu,'设有')
+      .replace(/^(?:它们|每场(?:比赛)?|各场(?:比赛)?)?(?:分别|各自|各)?(?:都)?/u,'')
+      .replace(/^的/u,'').replace(/[呢吗]$/u,'');
+    if (!q) continue;
+    const fields=q.replace(/^(?:列出|给出|列)/u,'').replace(/(?:能说一下|也列一下|也给我|也说一下|也要|都要|是什么|又有哪些|分别是什么|有哪些)$/u,'').split(/和|以及|、/u);
+    if (fields.every(f=>/^(?:项目|设项|地点|举办地|城市|举办城市|报名(?:状态|情况))$/u.test(f))) {
+      listEvents ||= fields.some(f=>/^(?:项目|设项)$/u.test(f));
+      registration ||= fields.some(f=>f.startsWith('报名'));
+      listLocation ||= fields.some(f=>/地点|举办地|城市/u.test(f));
+    } else if (/^(?:(?:地点|举办地|(?:举办)?城市)(?:是?在哪(?:里|儿)?|是哪里|叫什么)|(?:是)?在(?:什么|哪个)城市(?:举办)?|在哪儿举行)$/u.test(q)) listLocation=true;
+    else if (/^(?:列出项目|项目(?:照样列|列出来|能列一下)?|(?:开|开了|设|开设|设有)(?:哪些|什么)项目)$/u.test(q)
+      || /^(?:项目(?:都有|有|是)(?:哪些|什么|哪几个)|项目清单(?:给我)?(?:一下)?)$/u.test(q)
+      || /^(?:有|开设|设有|举办)(?:哪些|什么|哪几个)项目(?:(?:还)?(?:能|可以|可)报(?:名)?)?$/u.test(q)
+      || /^(?:还)?(?:能|可以|可)?报(?:名)?(?:哪些|什么|哪几个)项目$/u.test(q)) {
+      listEvents=true;
+      registration ||= q.includes('报');
+    } else if (/^(?:报名状态|(?:现在|目前)?(?:还)?(?:能不能|能|可以|可)报(?:名)?|(?:现在)?报名(?:已经|还)?(?:结束了|开放))$/u.test(q)) registration=true;
+    else return;
+  }
+  if (listEvents || registration || listLocation) return {listEvents,registration,...(listLocation?{listLocation:true}:{})};
+}
+
 export function competitionScheduleRequest(question: string): ScheduleCall | undefined {
   const text = question.normalize('NFKC').trim();
   const link = /(?:https:\/\/(?:www\.)?worldcubeassociation\.org\/competitions\/|(?:https:\/\/(?:www\.)?cuberoot\.me)?\/(?:zh\/|en\/)?wca\/comp\/)([A-Za-z0-9_-]{1,100})(?=[/?#\s，。！？,]|$)(?:[/?#][^\s，。！？,]*)?/i;
@@ -70,6 +137,14 @@ export function competitionScheduleRequest(question: string): ScheduleCall | und
   if (outsideScheduleScope.test(rest)
     || /上次|顺便|资格|报名费|报名流程|报名时间|什么时候(?:开始报名|截止)|报名(?:何时|什么时候|几点|截止时间)|\b(?:entry fee|eligible|last competed|when (?:does )?registration|(?:when|what time) can I (?:register|sign up))\b/i.test(rest)
     || link.test(rest) || explicitId.test(rest)) return;
+  const facets=competitionEntryFacets(rest);
+  if (facets?.listEvents || facets?.listLocation) {
+    const parsed=competitionScheduleCall.safeParse({tool:'competition_schedule',compId:match[1] ?? match[0],schedule:false,...facets});
+    return parsed.success ? parsed.data : undefined;
+  }
+  // Do not silently drop the event list or an additional obligation by
+  // degrading a compound request to a registration-status-only answer.
+  if (rest.normalize('NFKC').split(/[,;。?!]+/u).some(clause=>{const f=competitionEntryFacets(clause);return f?.listEvents || f?.listLocation;})) return;
   const personalRegistration = personalRegistrationIntent.test(rest);
   const registration = personalRegistration || registrationIntent.test(rest);
   const timing = competitionRoundTiming(rest);
@@ -130,11 +205,17 @@ function scheduleRows(call: ScheduleCall, schedule: ScheduleData, label: Label, 
 
 function registrationStatus(record: Record<string, unknown>, now: number, label: Label) {
   if (record.cancelled_at) return { state: 'cancelled', text: label('官方资料显示赛事已取消。', 'The official competition record marks it cancelled.') };
-  if (record.use_wca_registration === false && typeof record.external_registration_page === 'string' && record.external_registration_page.trim()) {
-    return { state: 'external', text: label('赛事使用外部报名，请从 WCA 官方页进入并核对当前状态。', 'This competition uses external registration. Follow the official WCA page to check its status.') };
-  }
   const open = instant(record.registration_open);
   const close = instant(record.registration_close);
+  if (record.use_wca_registration === false && typeof record.external_registration_page === 'string' && record.external_registration_page.trim()) {
+    let period='';
+    if (Number.isFinite(open) && Number.isFinite(close) && open<close) {
+      if (now>=close) period=label('WCA 公示的报名时段已结束。','The registration window published by WCA has closed. ');
+      else if (now<open) period=label('WCA 公示的报名时段尚未开始。','The registration window published by WCA has not opened yet. ');
+      else period=label('当前在 WCA 公示的报名时段内。','The current time is within the registration window published by WCA. ');
+    }
+    return { state: 'external', text: period+label('赛事使用外部报名，请从 WCA 官方页进入并核对当前状态。', 'This competition uses external registration. Follow the official WCA page to check its status.') };
+  }
   if (record.use_wca_registration !== true || !Number.isFinite(open) || !Number.isFinite(close) || open >= close) {
     return { state: 'unknown', text: label('公开资料未能确认报名时段，请核对官方报名页。', 'The public record does not confirm a registration window. Check the official registration page.') };
   }
@@ -195,6 +276,19 @@ function publishedSchedule(schedule: unknown): schedule is ScheduleData {
   return !!data && Array.isArray(data.activities) && Array.isArray(data.venues) && !!data.rounds;
 }
 
+/** Competition start dates may tie across weekends. Use a published final
+ * only when every matching block has the same, known venue-local day. */
+export function competitionFinalDate(raw:unknown,eventId:string) {
+  if (!publishedSchedule(raw)) return;
+  const event=WCA_EVENT_ORDER.find(id=>id===eventId);
+  if (!event) return;
+  const {rows,total}=scheduleRows({tool:'competition_schedule',compId:'',event,round:'final',schedule:true,registration:false},
+    raw,(_zh,en)=>en,EVENT_DISPLAY_EN,false);
+  if (!rows.length || total!==rows.length || rows.some(row=>row[4].includes('unknown'))) return;
+  const dates=new Set(rows.flatMap(row=>[row[2].slice(0,10),row[3].slice(0,10)]));
+  return dates.size===1 ? [...dates][0] : undefined;
+}
+
 export function publicWcifSchedule(data: unknown, compId: string): ScheduleData | undefined {
   const raw = data as (RawWcif & { id?: string }) | undefined;
   if (raw?.id !== compId || !Array.isArray(raw.schedule?.venues)) return;
@@ -214,9 +308,9 @@ export async function readCompetitionSchedule(call: ScheduleCall, lang: 'zh' | '
   const cachedRead = call.schedule ? read(`https://api.cuberoot.me/v1/wca/comp/${compId}/schedule`).then(value => value?.schedule).catch(() => undefined) : undefined;
   const readRecord = () => read(competitionApi)
     .then(record => record?.id === compId ? record as Record<string, unknown> : undefined).catch(() => undefined);
-  const recordRead = call.registration || wantsGroups ? readRecord()
+  const recordRead = call.listLocation || call.listEvents || call.registration || wantsGroups ? readRecord()
     : cachedRead?.then(cached => publishedSchedule(cached) ? undefined : readRecord());
-  const organizerRead = recordRead?.then(record => record
+  const organizerRead = recordRead?.then(record => record && (call.registration || call.schedule)
     ? readOrganizerCompetition(record, compId, lang, read, call.registration, call.schedule) : undefined);
   const wcifRead = wantsGroups ? cachedRead?.then(async cached => {
     if (publishedSchedule(cached) && Array.isArray(cached.groupActivities)) return;
@@ -227,12 +321,19 @@ export async function readCompetitionSchedule(call: ScheduleCall, lang: 'zh' | '
     } catch { /* Retain the available cached round blocks when WCIF is unavailable. */ }
   }) : undefined;
   const [cached, registration, organizer] = await Promise.all([cachedRead, recordRead, organizerRead]);
+  // A dated catalog can establish published fields, never live entry status.
+  let catalog: {name?:string;city?:string;events?:string[];registration_open?:string;registration_close?:string} | undefined;
+  if (!registration && (call.listLocation || call.listEvents || call.registration)) {
+    const rows:unknown=await read('https://static.cuberoot.me/stats/all_upcoming_comps.json').catch(()=>undefined);
+    if (Array.isArray(rows)) catalog=rows.find(row=>row?.id===compId);
+  }
+  const fieldHref=catalog ? '/wca/comp/'+compId : officialHref;
   const out: ToolResult = { evidence: null, sources: [], artifacts: [] };
   const lines: string[] = [];
   let scheduleState: string | undefined, registrationState: string | undefined;
   let waitlistState: string | undefined;
   let rows: string[][] = [];
-  const title = typeof registration?.name === 'string' && registration.name.trim() ? registration.name.trim().slice(0, 160) : compId;
+  const title = typeof registration?.name === 'string' && registration.name.trim() ? registration.name.trim().slice(0, 160) : typeof catalog?.name==='string' ? catalog.name : compId;
   const cancelled = !!registration?.cancelled_at || /^cancel(?:l)?ed$/.test(organizer?.competition?.status ?? '');
   if (call.schedule) {
     const hasGroups = wantsGroups && [organizer?.schedule, cached].some(data => {
@@ -291,11 +392,38 @@ export async function readCompetitionSchedule(call: ScheduleCall, lang: 'zh' | '
         : label('WCA 赛事资料可核对。', 'The WCA competition record is available.')) + ` [[${metadataId}]]`);
     }
   }
+  const publishedEvents=registration?.event_ids ?? (Array.isArray(catalog?.events) ? catalog.events.filter(e=>typeof e==='string').map(toWcaEventId) : undefined);
+  const eventIds=Array.isArray(publishedEvents) ? publishedEvents.filter((id):id is string=>typeof id==='string') : undefined;
+  const city=typeof registration?.city==='string' ? registration.city.trim() : typeof catalog?.city==='string' ? catalog.city.trim() : '';
+  if (catalog) lines.push(label('据站内已公布赛历。','From the published site calendar.'));
+  if (call.listLocation) {
+    const id='location:'+compId;
+    out.sources.push({id,title:label(title+' 举办地',title+' location'),href:fieldHref,read:!!city});
+    lines.push(city ? label('举办地：','City: ')+city+' [['+id+']]' : label('暂时无法核实举办城市。','The host city could not be verified.'));
+  }
+  if (call.listEvents) {
+    const id='events:'+compId;
+    out.sources.push({id,title:label(title+' 比赛项目',title+' events'),href:fieldHref,read:!!eventIds?.length});
+    lines.push(eventIds?.length ? label('公布项目：','Published events: ')+eventIds.map(event=>eventNames[event] ?? event).join(label('、',', '))+' [['+id+']]'
+      : label('暂时无法核实该场的项目清单。','The event list could not be verified.'));
+    if (call.registration && eventIds?.length) lines.push(label('单项资格及限报条件以报名页为准。','Check the registration page for event-specific eligibility and limits.'));
+  }
+  const registrationLineStart=lines.length;
   if (call.registration) {
     const registrationId = `registration:${compId}`;
     const status = registration ? registrationStatus(registration, now, label) : {
       state: 'unavailable', text: label('暂时无法核实报名状态，请查看 WCA 官方报名页。', 'Registration status could not be verified. Check the official WCA registration page.'),
     };
+    if (!registration && catalog) {
+      const open=instant(catalog.registration_open), close=instant(catalog.registration_close);
+      if (open<close) {
+        const period=now<open ? label('尚未开始','has not opened') : now>=close ? label('已结束','has closed') : label('已开放','is open');
+        const sourceId='comp:'+compId;
+        out.sources.push({id:sourceId,title,href:fieldHref,read:true});
+        status.text=label('站内赛历公布的报名时段','The window in the published calendar ')+period+
+          label('。实时名额、候补及个人受理情况请核对官方报名页。','; confirm capacity, waitlisting and acceptance on the official page.')+' [['+sourceId+']]';
+      }
+    }
     const organizerId = `organizer-registration:${compId}`;
     const organizerStatus = organizer ? organizerRegistrationStatus(organizer, now, label) : undefined;
     registrationState = organizerStatus?.state ?? status.state;
@@ -313,10 +441,13 @@ export async function readCompetitionSchedule(call: ScheduleCall, lang: 'zh' | '
       'Sign in to the registration page to check whether your entry was accepted or waitlisted. Public capacity does not establish your status.'));
   }
   const hasRead = out.sources.some(source => source.read);
-  const incomplete = out.sources.some(source => !source.read) || scheduleState === 'groups_unconfirmed'
+  const incomplete = (call.listEvents && !eventIds?.length) || out.sources.some(source => !source.read) || scheduleState === 'groups_unconfirmed'
     || (call.registration && !!organizer?.competition && !organizer.capacity && registrationState !== 'cancelled');
   out.outcome = { state: !hasRead ? 'temporary_failure' : incomplete ? 'partial' : 'success' };
-  out.evidence = { compId, name: title, scheduleState, registrationState, waitlistState, capacity: organizer?.capacity,
+  out.evidence = { compId, name: title, city,
+    registrationSummary:call.registration ? lines.slice(registrationLineStart).join(' ') : undefined,
+    eventIds,
+    scheduleState, registrationState, waitlistState, capacity: organizer?.capacity,
     personalRegistration: personalRegistration ? 'check_signed_in_registration_page' : undefined,
     event: call.event, round: call.round, rounds: call.rounds, group: call.group, rows,
     registrationCheckedAt: registration ? new Date(now).toISOString() : undefined,

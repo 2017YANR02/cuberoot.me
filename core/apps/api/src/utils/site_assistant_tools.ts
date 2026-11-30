@@ -12,6 +12,7 @@ import { localizeCompName } from '@cuberoot/shared/comp-localize';
 import { localizeCity } from '@cuberoot/shared/city-localize';
 import { formatDateRangeIso, isValidIsoDate } from '@cuberoot/shared/iso-date';
 import { roundChronologicalOrder } from '@cuberoot/shared/wca-round';
+import { CONTINENT_CODES, CONTINENT_NAMES } from '@cuberoot/shared/continent';
 import { mergeCompetitionIndexes } from '@cuberoot/shared/competition-index';
 import type { AssistantAnswer, AssistantArtifact, AssistantSource, AssistantTable } from '@cuberoot/shared/site-assistant';
 import { PHOTO_ALG_SETS, POCKET_PHOTO_ALG_SETS, FOUR_PHOTO_ALG_SETS } from '@cuberoot/shared/cube-photo/lookup';
@@ -45,7 +46,7 @@ export const toolCallSchema = z.discriminatedUnion('tool', [
   z.object({ tool: z.literal('person_competitions'), wcaId: z.string().regex(/^\d{4}[A-Z]{4}\d{2}$/), event: z.enum(WCA_EVENT_ORDER).optional(), from: date.optional(), to: date.optional(), groupBy: z.literal('year').optional(), view: z.literal('latest').optional() }).strict().refine(value=>!value.from || !value.to || value.from<=value.to,{message:'Date range is reversed'}).refine(value=>!value.groupBy || !value.view),
   z.object({ tool: z.literal('person'), wcaId: z.string().regex(/^\d{4}[A-Z]{4}\d{2}$/), event: z.enum([...WCA_EVENT_ORDER, 'all']).default('333'), metric: z.enum(['single','average']).optional(), rankings: z.boolean().optional(), progress: z.boolean().default(false), view: z.enum(['records','profile']).optional() }).strict().refine(value=>value.event!=='all' || !value.progress,{path:['event'],message:'Progress charts require one event; use all only for current personal bests.'}).refine(value=>value.view!=='profile' || (!value.metric && !value.progress && value.rankings===undefined),{path:['view'],message:'Use records view for metric, rankings or progress requests.'}),
   z.object({ tool: z.literal('rankings'), event, type: z.enum(['single','average']).default('single'), country: z.string().regex(/^([A-Z]{2}|_Asia|_Europe|_Africa|_North America|_South America|_Oceania)?$/).default(''), year: z.number().int().min(2003).max(2100).optional(), limit: z.number().int().min(1).max(20).default(10) }).strict(),
-  z.object({ tool: z.literal('competitions'), query: z.string().max(100).default(''), city: z.string().trim().min(1).max(100).optional(), country: z.string().regex(/^([A-Z]{2})?$/).default(''), upcoming: z.boolean().default(true), from:date.optional(),to:date.optional(), limit: z.number().int().min(1).max(20).default(10) }).strict().refine(value=>!value.from || !value.to || value.from<=value.to,{message:'Date range is reversed'}),
+  z.object({ tool: z.literal('competitions'), continent:z.enum(CONTINENT_CODES).optional(), preferRegistrationWindow:z.boolean().optional(), query: z.string().max(100).default(''), city: z.string().trim().min(1).max(100).optional(), country: z.string().regex(/^([A-Z]{2})?$/).default(''), upcoming: z.boolean().default(true), from:date.optional(),to:date.optional(), limit: z.number().int().min(1).max(20).default(10) }).strict().refine(value=>!value.from || !value.to || value.from<=value.to,{message:'Date range is reversed'}),
   z.object({ tool: z.literal('annual_attendance'), limit:z.number().int().min(1).max(20).default(3) }).strict(),
   z.object({ tool: z.literal('competition_round'), compId:competitionId,event,details:z.boolean().optional(),people:z.array(z.string().regex(/^\d{4}[A-Z]{4}\d{2}$/)).min(1).max(20).optional(),round:z.enum(['semifinal','final','first','second','third','f','c','1','2','3','d','e','g','b','h','0']).default('final'),limit:z.number().int().min(1).max(20).default(10) }).strict(),
   z.object({ tool: z.literal('scrambles'), compId: competitionId, event, round: z.string().regex(/^[a-z0-9]{1,2}$/).default('f') }).strict(),
@@ -598,7 +599,14 @@ async function executeDataTool(call: Exclude<AssistantToolCall, {tool:'pages'|'n
     out.sources.push(source('rankings',label('WCA 排名','WCA rankings'),'/wca/results'));
     table(label('排名','Rankings'),[label('名次','Rank'),label('选手','Person'),'WCA ID',label('成绩','Result'),label('地区','Country'),label('比赛','Competition'),label('日期','Date')],rows,data.rows.map((r:any)=>`/wca/persons/${r.wcaId}`),['text','text','text','text','country','text','date'],data.rows.map((r:any)=>[null,null,null,null,null,r.compId ? `/wca/comp/${r.compId}` : null,null]));
   } else if (call.tool === 'competitions') {
-    const upcoming = await read(`${stat}/all_upcoming_comps.json`);
+    const [upcoming,countries]=await Promise.all([
+      read(`${stat}/all_upcoming_comps.json`),
+      call.continent ? read('https://www.worldcubeassociation.org/api/v0/countries') : undefined,
+    ]);
+    const continentId=call.continent && '_'+CONTINENT_NAMES[call.continent].en;
+    const hostCountries=continentId ? new Set((countries as Array<{iso2:string;continent_id:string}>)
+      .filter(country=>country.continent_id===continentId).map(country=>country.iso2)) : undefined;
+    if (hostCountries?.size===0 && upcoming.length) throw new Error('WCA host continent unavailable');
     // WC editions use canonical WCA IDs even when their names change. An
     // explicit edition is historical discovery, not an upcoming-only query.
     const worldQuery=/^(?:wc|世锦赛|世界(?:魔方)?锦标赛|(?:rubik'?s?\s+)?(?:wca\s+)?world\s+(?:cube\s+|rubik'?s?\s+cube\s+)?championships?)(?:\s*(?:19|20)\d{2})*$/i.test(call.query.trim());
@@ -615,11 +623,17 @@ async function executeDataTool(call: Exclude<AssistantToolCall, {tool:'pages'|'n
       return [host, municipality, localizeCity(municipality, true, country)].some(name => cityKey(name) === city);
     };
     const localizedQuery = lang === 'zh' && /[\u3400-\u9fff]/.test(q);
-    const matches=all.filter((c:any)=>(!upcomingOnly || c.end_date >= today) && (!call.from || c.end_date>=call.from) && (!call.to || c.start_date<=call.to) && (!call.country || c.country===call.country)
+    const checkedAt=Date.now();
+    const registrationPriority=(c:{registration_open?:string;registration_close?:string;registered?:number;competitor_limit?:number})=>{
+      if (!(Date.parse(c.registration_open ?? '')<=checkedAt && checkedAt<Date.parse(c.registration_close ?? ''))) return 2;
+      return c.competitor_limit && c.competitor_limit>0 && c.registered!==undefined && c.registered>=c.competitor_limit ? 1 : 0;
+    };
+    const matches=all.filter((c:any)=>(!hostCountries || hostCountries.has(c.country)) && (!upcomingOnly || c.end_date >= today) && (!call.from || c.end_date>=call.from) && (!call.to || c.start_date<=call.to) && (!call.country || c.country===call.country)
       && matchesCity(c.city,c.country)
       && (worldQuery ? /^WC(?:19|20)\d{2}$/.test(c.id) && (!years.length || years.includes(c.id.slice(2))) : !q || `${c.id} ${c.name} ${c.city}`.toLocaleLowerCase().replace(/\s/g,'').includes(q)
       || (localizedQuery && compName(c.id,c.name,c.start_date).replace(/\s/g,'').includes(q))))
-      .sort((a:any,b:any)=>upcomingOnly ? a.start_date.localeCompare(b.start_date) : b.start_date.localeCompare(a.start_date));
+      .sort((a:any,b:any)=>(upcomingOnly && call.preferRegistrationWindow ? registrationPriority(a)-registrationPriority(b) : 0)
+        || (upcomingOnly ? a.start_date.localeCompare(b.start_date) : b.start_date.localeCompare(a.start_date)));
     const rows=matches.slice(0,call.limit);
     out.evidence={...call,total:matches.length,returnedRows:rows.length,truncated:rows.length<matches.length,
       coverage:'Matching competitions in the imported site catalogs, filtered before the output limit. total is the full matched catalog count; returnedRows is only the displayed list length. Do not report returnedRows as the total when truncated. This is schedule metadata, not published results or champions, and does not establish that a competition has results. Catalog coverage is not a live exhaustive WCA check. Date filters use competition date overlap, not individual round or solve dates.',
