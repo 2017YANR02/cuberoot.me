@@ -1,5 +1,7 @@
 import { roundRowSchema } from './site_assistant_round.js';
 import { z } from 'zod';
+import { WCA_EVENT_ORDER } from '@cuberoot/shared/wca-events';
+import { isValidIsoDate } from '@cuberoot/shared/iso-date';
 import { isAssistantSourceHref, type AssistantAnswer, type AssistantMessage, type AssistantSource, type AssistantTable } from '@cuberoot/shared/site-assistant';
 import type { QueryRunner } from '../db/connection.js';
 import { toolCallSchema, type AssistantToolCall, type ToolResult } from './site_assistant_tools.js';
@@ -20,8 +22,21 @@ const factSchema = z.record(z.string().max(80), z.union([z.string().max(500), z.
 const observationSchema = z.object({ call: z.lazy(()=>toolCallSchema), sourceIds: z.array(z.string().max(200)).min(1).max(12),
   dataVersion: z.string().max(120).nullable(), facts: factSchema, roundRows:z.array(roundRowSchema).max(20).optional(), tables: z.array(tableSchema).max(3),
 }).strict();
+const wcaIdSchema=z.string().regex(/^\d{4}[A-Z]{4}\d{2}$/);
+const watchIds = z.array(z.string().regex(/^[A-Za-z0-9_-]{1,100}$/)).max(160);
+const queryScopeSchema=z.discriminatedUnion('kind',[
+  z.object({kind:z.literal('watch'), declared:watchIds, seen:watchIds, active:watchIds, pending:watchIds,
+    awaiting:watchIds, dispatchOrder:watchIds.optional(), unassignedReceipt:z.enum(['success','failure']).optional(), receiptCandidates:watchIds.optional(), showReceipts:z.boolean().optional(), deltaOnly:z.boolean().optional(), preferDelta:z.boolean().optional(), lastRemoved:watchIds, lastAdded:z.number().int().nonnegative().optional()}).strict(),
+  z.object({kind:z.literal('win'), subject:wcaIdSchema, first:wcaIdSchema, event:z.enum(WCA_EVENT_ORDER).optional()}).strict(),
+  z.object({kind:z.literal('record'), event:z.enum(WCA_EVENT_ORDER), asOf:z.string().refine(isValidIsoDate),
+    metric:z.enum(['single','average']).optional()}).strict(),
+  z.object({kind:z.literal('calendar'), ids:z.array(z.string().regex(/^[A-Za-z0-9_-]{1,100}$/)).min(1).max(20),
+    ordinal:z.number().int().min(1).max(20).optional(), facets:z.object({listEvents:z.boolean(),registration:z.boolean(),listLocation:z.boolean().optional()}).optional()}).strict(),
+]);
+export type QueryScope=z.infer<typeof queryScopeSchema>;
 const contextSchema = z.object({ version: z.literal(ASSISTANT_CONTEXT_VERSION), createdAt: z.string().datetime(), expiresAt: z.string().datetime(),
   sources: z.array(sourceSchema).max(12), observations: z.array(observationSchema).max(6), memory: assistantMemorySchema.optional(),
+  queryScope:queryScopeSchema.optional(),
   scenario: z.object({key:z.string().regex(/^[0-9a-f]{64}$/), log:z.string().max(10000)}).strict().optional(),
 }).strict();
 export type AssistantContext = z.infer<typeof contextSchema>;
@@ -29,6 +44,17 @@ export interface AssistantObservation { call: AssistantToolCall; result: ToolRes
 // Internal metadata never enters JSON/SSE, public shares or model-authored answers.
 const answerContexts = new WeakMap<AssistantAnswer, AssistantContext>();
 export const assistantAnswerContext = (answer: AssistantAnswer) => answerContexts.get(answer);
+
+// Keep the identity or order established by this answer, never cached standings or availability.
+export function rememberQueryScope(answer:AssistantAnswer,scope:QueryScope) {
+  const context=answerContexts.get(answer);
+  const valid=queryScopeSchema.safeParse(scope);
+  if (context && valid.success) {
+    const next={...context,queryScope:valid.data};
+    if (Buffer.byteLength(JSON.stringify(next))<=ASSISTANT_CONTEXT_MAX_BYTES) answerContexts.set(answer,next);
+  }
+  return answer;
+}
 
 /** Attach only a server-validated worked example to the private conversation state. */
 export function rememberScenarioLog(answer:AssistantAnswer, scenario:NonNullable<AssistantContext['scenario']>) {
@@ -56,6 +82,7 @@ export function rememberAssistantConversation(answer: AssistantAnswer, question:
   // Source-backed snapshots keep priority over optional derived memory at the
   // persistence boundary. Neither the journal nor the 30-day retention expands.
   if (Buffer.byteLength(JSON.stringify(context)) > ASSISTANT_CONTEXT_MAX_BYTES) delete context.memory;
+  delete context.queryScope; // A topic switch must end implicit references.
   delete context.scenario; // Only an answer that applied the matching example may bind the next turn.
   answerContexts.set(answer, context);
   return answer;
