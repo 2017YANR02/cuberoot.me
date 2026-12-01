@@ -1,5 +1,6 @@
 /* Shared download controls also serve the admin release page. */
 .download-page {
+  --download-card-gap: 20px;
   max-width: 920px;
   margin: 0 auto;
   padding: max(24px, var(--sat)) max(24px, var(--sar)) 64px max(24px, var(--sal));
@@ -12,7 +13,7 @@
 .download-app-icon { width: 72px; height: 72px; flex-shrink: 0; border-radius: 16px; }
 .download-page h1 { margin: 0 0 8px; font-size: clamp(1.7rem, 4vw, 2.25rem); font-weight: 650; letter-spacing: -.035em; line-height: 1.2; }
 .download-app-description { margin: 0; color: var(--muted-foreground); line-height: 1.6; }
-.download-platforms { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: stretch; }
+.download-platforms { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--download-card-gap); align-items: stretch; }
 .download-device-first > .download-platform-section { max-width: 660px; }
 .download-device-first > .download-platform-section { padding: clamp(20px, 4vw, 36px); }
 .download-device-first > .download-platform-section h2 { font-size: 1.65rem; }
@@ -96,14 +97,16 @@
 }
 
 @media (max-width: 640px) {
+  .download-page { --download-card-gap: 16px; }
   .download-nav { margin-bottom: 32px; }
   .download-app { align-items: flex-start; gap: 16px; margin-bottom: 40px; }
   .download-app-icon { width: 56px; height: 56px; border-radius: 12px; }
-  .download-platforms { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .download-platforms { grid-template-columns: minmax(0, 1fr); }
   .download-platform-section { padding: 20px; }
   .download-alternative { min-height: 0; }
   .download-upcoming { margin-top: 24px; gap: 8px; }
 }
 
+#frame-count-desktop { margin-block-start: var(--download-card-gap); }
 .download-frame-counter-builds { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 1rem; }
 .download-frame-counter-builds .download-requirement { margin-top: .5rem; }
