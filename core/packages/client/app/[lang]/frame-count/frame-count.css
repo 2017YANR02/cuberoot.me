@@ -444,8 +444,8 @@
 .fc-file-input { display: none; }
 
 /* ── 控制栏 ── */
-.fc-seek-filmstrip { padding: 4px 14px; }
-.fc-seek-filmstrip .video-timeline-trimmer { margin: 0; }
+.fc-seek-filmstrip { position: relative; padding: 0 14px; }
+.fc-seek-filmstrip .video-timeline-trimmer { margin: 0; height: clamp(64px, 9cqw, 96px); }
 .fc-seek-filmstrip .video-timeline-time { bottom: 2px; transform: none; font-size: .65rem; }
 .fc-seek-filmstrip[data-trailing=true] .video-timeline-time { transform: translateX(-100%); }
 .fc-seek-filmstrip .video-source-filmstrip { height: 100%; }
@@ -456,11 +456,14 @@
 
 /* Mark 三角标行 — 贴在时间轴下方 */
 .fc-mark-tri-row {
-  position: relative;
+  position: absolute;
+  inset: auto 14px 0;
   height: 14px;
-  margin-bottom: -4px;
+  z-index: 6;
+  pointer-events: none;
 }
 .fc-mark-tri {
+  pointer-events: auto;
   position: absolute;
   top: 0;
   transform: translateX(-50%);

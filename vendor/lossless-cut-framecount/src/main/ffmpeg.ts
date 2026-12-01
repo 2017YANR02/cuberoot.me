@@ -572,13 +572,12 @@ export async function getDuration(filePath: string) {
 const enableLog = false;
 const encode = true;
 
-export function createMediaSourceProcess({ path, videoStreamIndex, audioStreamIndexes, seekTo, size, fps, rotate, forceColorspace, ffmpegHwaccel }: {
+export function createMediaSourceProcess({ path, videoStreamIndex, audioStreamIndexes, seekTo, size, rotate, forceColorspace, ffmpegHwaccel }: {
   path: string,
   videoStreamIndex?: number | undefined,
   audioStreamIndexes: number[],
   seekTo: number,
   size?: number | undefined,
-  fps?: number | undefined,
   rotate: number | undefined,
   forceColorspace?: boolean | undefined,
   ffmpegHwaccel: FfmpegHwAccel,
@@ -609,9 +608,6 @@ export function createMediaSourceProcess({ path, videoStreamIndex, audioStreamIn
       };
 
       videoFilters.push(
-        // Not sure but I think fps filter should be first to discard unneeded frames early (for performance)
-        ...(fps != null ? [`fps=${fps}`] : []),
-
         // When dealing with certain PRORES 10 bit files, possibly due to invaid color space info (example fixture clipcanvas_14348_PRORES_HQ-every-frame-keyframe.mov)
         // we need to ensure a correct colorspace first, or else the scale filter could fail with e.g.:
         // [swscaler @ 0x999fb8000] Unsupported input (Operation not supported): fmt:yuv422p10le csp:bt709 prim:reserved trc:reserved -> fmt:yuv420p csp:bt709 prim:reserved trc:reserved
@@ -704,6 +700,7 @@ export function createMediaSourceProcess({ path, videoStreamIndex, audioStreamIn
       ...(videoStreamIndex != null ? [
         '-map', '[video]',
         '-c:v', ...videoEncodeArgs,
+        '-enc_time_base:v', 'demux', // Preserve source timestamps, including variable frame intervals.
 
         '-g', '1', // reduces latency and buffering
       ] : ['-vn']),
@@ -718,7 +715,8 @@ export function createMediaSourceProcess({ path, videoStreamIndex, audioStreamIn
       '-c', 'copy',
     ]),
 
-    '-f', 'mp4', '-movflags', '+frag_keyframe+empty_moov+default_base_moof', '-',
+    // Write the initial timestamps after AAC encoder priming is known.
+    '-f', 'mp4', '-movflags', '+frag_keyframe+delay_moov+default_base_moof', '-',
   ];
 
   logger.info(getFfCommandLine('ffmpeg', args));

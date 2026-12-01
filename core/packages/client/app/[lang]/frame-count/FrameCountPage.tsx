@@ -336,6 +336,7 @@ export default function FrameCountPage({ active, onReconstruct }: {
     currentProjectRef.current = { file: videoFile, solves, fps: videoFps, method: startFrameMethod, readyFile };
   }, [videoFile, solves, videoFps, startFrameMethod, readyFile]);
   // 持久化记忆的目录句柄列表(IndexedDB,MRU 顺序)。拖放/选文件时遍历查找同名视频。
+  const restoringDirsRef = useRef<Promise<void> | null>(null);
   const rememberedDirsRef = useRef<FileSystemDirectoryHandle[]>([]);
 
   // UI 状态
@@ -1098,7 +1099,7 @@ export default function FrameCountPage({ active, onReconstruct }: {
     if (parsed) showToast(t('frameCount.toast.splitsLoaded', { count: parsed.solves.length }));
   }, [loadFile, showToast, t]);
 
-  // First import requests its parent directory. Browsers cannot derive/write the parent from a File.
+  // Only the explicit folder button requests access to the video’s parent directory.
   const chooseVideoDirectory = useCallback(async (file: File) => {
     if (!('showDirectoryPicker' in window)) {
       showToast(t('frameCount.toast.folderNotSupported'));
@@ -1142,21 +1143,20 @@ export default function FrameCountPage({ active, onReconstruct }: {
     return false;
   }, [loadFromDirectoryEntry, rememberDirectory]);
 
-  const importVideo = useCallback(async (file: File, requestDirectory = true) => {
+  const importVideo = useCallback(async (file: File) => {
     if (!isVideoFileName(file.name) && !file.type.startsWith('video/')) return;
     if (file.name.startsWith('._')) return;
     await saveQueueRef.current;
+    await restoringDirsRef.current;
     if (await tryLoadViaRememberedDir(file)) return;
     setSaveTarget(null);
     setSaveStatus('permission');
-    // Request before slow FPS detection consumes the browser's transient user activation.
-    if (requestDirectory && await chooseVideoDirectory(file)) return;
     await loadFile(file);
-  }, [chooseVideoDirectory, loadFile, tryLoadViaRememberedDir]);
+  }, [loadFile, tryLoadViaRememberedDir]);
 
   // 启动时恢复记忆的目录列表(不 prompt 权限,等用户操作时再请求)
   useEffect(() => {
-    fsLoadDirs().then((arr) => {
+    restoringDirsRef.current = fsLoadDirs().then((arr) => {
       rememberedDirsRef.current = arr;
       if (arr.length > 0) console.log(`[FS] restored ${arr.length} remembered dir(s)`);
     });
@@ -1198,8 +1198,7 @@ export default function FrameCountPage({ active, onReconstruct }: {
 
   useEffect(() => {
     const pending = consumePendingVideo();
-    // Route navigation has no picker user activation; the visible permission button handles it.
-    if (pending) void importVideo(pending, false);
+    if (pending) void importVideo(pending);
   }, [importVideo]);
 
   // Snapshot + serialize writes: switching videos cannot redirect a pending save to a new file.
@@ -2060,9 +2059,12 @@ export default function FrameCountPage({ active, onReconstruct }: {
                   visibility={playbackVisibility} playing={isPlaying}
                   position={currentFrame} total={Math.max(0, totalFrames - 1)} step={1} time={transportTime}
                   onPlay={togglePlay} onSeek={frame => {
-                    videoRef.current?.pause();
-                    setIsPlaying(false);
-                    seekToFrame(frame);
+                    const video = videoRef.current;
+                    if (video && !video.paused && videoFps > 0) {
+                      video.currentTime = (frame + 0.5) / videoFps;
+                    } else {
+                      seekToFrame(frame);
+                    }
                   }}
                   actions={<>
                     <VideoFrameStepButtons onStep={stepFrames} active={active} showShortcuts />

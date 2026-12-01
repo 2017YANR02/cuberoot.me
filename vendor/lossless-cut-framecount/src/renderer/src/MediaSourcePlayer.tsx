@@ -7,13 +7,12 @@ import { FaVideo } from 'react-icons/fa';
 import isDev from './isDev';
 import type { ChromiumHTMLVideoElement } from './types';
 import type { FFprobeStream } from '../../common/ffprobe';
-import { getFrameDuration } from './util';
 import type { FfmpegHwAccel } from '../../common/types';
 
 const { compatPlayer: { createMediaSourceStream } } = window.require('@electron/remote').require('./index.js');
 
 
-async function startPlayback({ path, slaveVideo, masterVideo, videoStreamIndex, audioStreamIndexes, seekTo, signal, size, fps, rotate, onCanPlay, onResetNeeded, onWaiting, ffmpegHwaccel }: {
+async function startPlayback({ path, slaveVideo, masterVideo, videoStreamIndex, audioStreamIndexes, seekTo, signal, size, rotate, onCanPlay, onResetNeeded, onWaiting, ffmpegHwaccel }: {
   path: string,
   slaveVideo: ChromiumHTMLVideoElement,
   masterVideo: ChromiumHTMLVideoElement,
@@ -22,7 +21,6 @@ async function startPlayback({ path, slaveVideo, masterVideo, videoStreamIndex, 
   seekTo: number,
   signal: AbortSignal,
   size?: number | undefined,
-  fps?: number | undefined,
   rotate: number | undefined,
   onCanPlay: () => void,
   onResetNeeded: () => void,
@@ -90,7 +88,7 @@ async function startPlayback({ path, slaveVideo, masterVideo, videoStreamIndex, 
     throw new Error(`Unsupported MIME type or codec: ${mimeCodec}`);
   }
 
-  mediaSourceProcess = createMediaSourceStream({ path, videoStreamIndex, audioStreamIndexes, seekTo, size, fps, rotate, ffmpegHwaccel });
+  mediaSourceProcess = createMediaSourceStream({ path, videoStreamIndex, audioStreamIndexes, seekTo, size, rotate, ffmpegHwaccel });
   console.log('Waiting for media source process to emit first data...');
   const readChunk = await mediaSourceProcess.promise;
   if (readChunk == null) {
@@ -110,7 +108,7 @@ async function startPlayback({ path, slaveVideo, masterVideo, videoStreamIndex, 
   // console.log(mediaSource.readyState); // open
 
   const sourceBuffer = mediaSource.addSourceBuffer(mimeCodec);
-  sourceBuffer.timestampOffset = seekTo - getFrameDuration(fps); // subtract 1 frame in order to attempt to avoid this issue: https://github.com/mifi/lossless-cut/issues/2591#issuecomment-3478018458
+  sourceBuffer.timestampOffset = seekTo;
 
   signal.addEventListener('abort', () => sourceBuffer.abort());
 
@@ -350,7 +348,8 @@ function MediaSourcePlayer({ rotate, filePath, videoStream, audioStreams, master
       setShowCanvas(true);
       setLoading(true);
 
-      const seekTo = masterVideo.currentTime;
+      // Include the frame spanning the requested time when seeking between frame boundaries.
+      const seekTo = Math.max(0, masterVideo.currentTime - 1);
 
       try {
         let size: number | undefined;
@@ -358,10 +357,6 @@ function MediaSourcePlayer({ rotate, filePath, videoStream, audioStreams, master
           if (mediaSourceQuality === 0) size = 800;
           else if (mediaSourceQuality === 1) size = 420;
         }
-
-        let fps: number | undefined;
-        if (mediaSourceQuality === 0) fps = 30;
-        else if (mediaSourceQuality === 1) fps = 15;
 
         await startPlayback({
           signal: abortController.signal,
@@ -372,7 +367,6 @@ function MediaSourcePlayer({ rotate, filePath, videoStream, audioStreams, master
           audioStreamIndexes,
           seekTo,
           size,
-          fps,
           rotate,
           onCanPlay: () => {
             setLoading(false);
