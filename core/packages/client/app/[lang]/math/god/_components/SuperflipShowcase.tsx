@@ -8,6 +8,7 @@
  * antipodes tab: 列出另外 11 个 distance-20 antipode 代表(superflip 及其复合、
  * Reid/Rokicki 公开的具体反例)。
  */
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { useState } from 'react';
 import { VisualCube } from '@/components/VisualCube';
 import { invertAlg } from '@/lib/cube3';
@@ -108,14 +109,15 @@ export default function SuperflipShowcase({ isZh }: Props) {
 
   return (
     <div className="god-sf-wrap">
-      <div className="god-chain-tabs">
-        <button className={`god-metric-tab ${tab === 'about' ? 'is-on' : ''}`} onClick={() => setTab('about')}>
-          {t('什么是 Superflip', 'What is Superflip')}
-        </button>
-        <button className={`god-metric-tab ${tab === 'antipodes' ? 'is-on' : ''}`} onClick={() => setTab('antipodes')}>
-          {t('Antipode 列表', 'Antipode bestiary')}
-        </button>
-      </div>
+      <LiquidGlassChips
+        ariaLabel={t('Superflip 视图', 'Superflip view')}
+        items={[
+          { value: 'about', label: t('什么是 Superflip', 'What is Superflip') },
+          { value: 'antipodes', label: t('Antipode 列表', 'Antipode bestiary') },
+        ] as const}
+        value={tab}
+        onChange={setTab}
+      />
 
       {tab === 'about' && (
         <div className="god-sf-about">

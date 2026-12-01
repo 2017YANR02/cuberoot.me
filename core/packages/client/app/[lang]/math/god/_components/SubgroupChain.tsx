@@ -6,6 +6,7 @@
  * 用嵌套环显示 G0 ⊃ G1 ⊃ ... ⊃ {e},每一层标注 |Gi| 和到下一层的"陪集数"|Gi/Gi+1|。
  * tab 切两个算法。点某一层显示生成元集 + 最大步数。
  */
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { useState } from 'react';
 import { TeX, MathText } from './Tex';
 import { tr } from '@/i18n/tr';
@@ -132,15 +133,13 @@ export default function SubgroupChain({ isZh }: Props) {
 
   return (
     <div className="god-chain-wrap">
-      <div className="god-chain-tabs">
-        {(['kociemba', 'thistlethwaite'] as AlgoKey[]).map((k) => (
-          <button key={k}
-                  className={`god-metric-tab ${algo === k ? 'is-on' : ''}`}
-                  onClick={() => { setAlgo(k); setActive(null); }}>
-            {ALGOS[k].name}
-          </button>
-        ))}
-      </div>
+      <LiquidGlassChips
+        ariaLabel={t('算法', 'Algorithm')}
+        items={(['kociemba', 'thistlethwaite'] as AlgoKey[])}
+        getLabel={k => ALGOS[k].name}
+        value={algo}
+        onChange={k => { setAlgo(k); setActive(null); }}
+      />
 
       <div className="god-chain-meta">
         <span>{t('总步数上界', 'Total upper bound')}: <b>{A.max}</b> HTM</span>

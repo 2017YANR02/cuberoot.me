@@ -2,6 +2,7 @@
 // NOTE: 图例弹窗 + 7 个药丸开关
 // 1:1 翻译自 viz/index.html L100-137 + viz.js setupControls() 的开关逻辑
 
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { useState, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useVizStore } from '../_stores/viz_store';
@@ -47,15 +48,9 @@ export default function LegendPanel() {
     <>
       {/* 视图模式切换 */}
       <div className="view-mode-group">
-        {VIEW_MODES.map(v => (
-          <button
-            key={v.key}
-            className={`view-btn${viewMode === v.key ? ' active' : ''}`}
-            onClick={() => useVizStore.getState().setViewMode(v.key)}
-          >
-            {v.label}
-          </button>
-        ))}
+        <LiquidGlassChips ariaLabel={tr({ zh: '图表视图', en: 'Chart view' })}
+          items={VIEW_MODES.map(({ key, label }) => ({ value: key, label }))}
+          value={viewMode} onChange={useVizStore.getState().setViewMode} />
         <button
           className="view-btn"
           title={tr({ zh: '重置缩放范围 (双击画布也可重置)', en: 'Reset zoom (double-click canvas also resets)'

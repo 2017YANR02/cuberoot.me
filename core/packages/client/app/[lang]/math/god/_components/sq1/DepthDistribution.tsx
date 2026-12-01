@@ -4,6 +4,7 @@
  * SQ1 最优步分布:扭转口径(Masonjones 2005,0..13)与面转口径(Chen 2017,0..31)
  * 两套**穷举**分布切换。第三套 WCA 12c4 没有分布——因为它的上帝之数还没人算过。
  */
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { useMemo, useState } from 'react';
 import { TWIST_DIST, FACE_DIST, METRICS, sci, type DepthRow } from './sq1_data';
 
@@ -51,19 +52,15 @@ export default function DepthDistribution({ isZh }: Props) {
       </div>
 
       <div className="sq1-tabs">
-        <button className={`sq1-tab ${metric === 'twist' ? 'is-on' : ''}`} onClick={() => { setMetric('twist'); setHover(null); }}>
-          {t('扭转口径 上帝之数 13', 'Twist, God 13')}
-        </button>
-        <button className={`sq1-tab ${metric === 'face' ? 'is-on' : ''}`} onClick={() => { setMetric('face'); setHover(null); }}>
-          {t('面转口径 上帝之数 31', 'Face-turn, God 31')}
-        </button>
+        <LiquidGlassChips ariaLabel={t('步数口径', 'Move metric')} items={[
+          { value: 'twist', label: t('扭转口径 上帝之数 13', 'Twist, God 13') },
+          { value: 'face', label: t('面转口径 上帝之数 31', 'Face-turn, God 31') },
+        ] as const} value={metric} onChange={next => { setMetric(next); setHover(null); }} />
         <span style={{ flex: 1 }} />
-        <button className={`sq1-tab ${view === 'count' ? 'is-on' : ''}`} onClick={() => setView('count')}>
-          {t('状态数 (log)', 'Count (log)')}
-        </button>
-        <button className={`sq1-tab ${view === 'cum' ? 'is-on' : ''}`} onClick={() => setView('cum')}>
-          {t('累积 %', 'Cumulative %')}
-        </button>
+        <LiquidGlassChips ariaLabel={t('分布视图', 'Distribution view')} items={[
+          { value: 'count', label: t('状态数 (log)', 'Count (log)') },
+          { value: 'cum', label: t('累积 %', 'Cumulative %') },
+        ] as const} value={view} onChange={setView} />
       </div>
 
       <div className="sq1-stats">

@@ -11,6 +11,7 @@
  *   - 切换 "状态数 / 累积概率" 视图
  *   - 标记 FMC WR (16) + 平均人类 (~28) + 上帝之数 (20) 三条标线
  */
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { useMemo, useState } from 'react';
 import {
   CUBE3_STATES, GOD_DIST_333, GOD_DIST_333_NORMALIZED, type GodBinKind,
@@ -88,14 +89,15 @@ export default function DistanceDistribution({ isZh }: Props) {
 
   return (
     <div className="god-dist-wrap">
-      <div className="god-dist-tabs">
-        <button className={`god-metric-tab ${mode === 'count' ? 'is-on' : ''}`} onClick={() => setMode('count')}>
-          {t('状态数 (log)', 'Count (log)')}
-        </button>
-        <button className={`god-metric-tab ${mode === 'cum' ? 'is-on' : ''}`} onClick={() => setMode('cum')}>
-          {t('累积占比', 'Cumulative %')}
-        </button>
-      </div>
+      <LiquidGlassChips
+        ariaLabel={t('分布视图', 'Distribution view')}
+        items={[
+          { value: 'count', label: t('状态数 (log)', 'Count (log)') },
+          { value: 'cum', label: t('累积占比', 'Cumulative %') },
+        ] as const}
+        value={mode}
+        onChange={setMode}
+      />
 
       <div className="god-dist-summary">
         <div>

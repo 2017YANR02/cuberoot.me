@@ -7,6 +7,7 @@
  * 论文用 C=205 (Human's Number) 得到 |S|/1,541,939 那个系数;C=20 是
  * "close pair" 论证后的小常数,把样本量从 ~3e8 降到 5e5 级。
  */
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { useMemo } from 'react';
 import { TeX } from '../../god/_components/Tex';
 import { tr } from '@/i18n/tr';
@@ -148,18 +149,15 @@ export default function HoeffdingExplorer({
           <div className="dg-ctrl-label">
             <span>{t('上界常数 ', 'Bound constant ')}<TeX src="C" /></span>
           </div>
-          <div className="dg-radio-row" role="tablist">
-            <button
-              type="button"
-              className={`dg-radio-btn${cMode === 'human' ? ' is-active' : ''}`}
-              onClick={() => onCMode('human')}
-            >C = 205</button>
-            <button
-              type="button"
-              className={`dg-radio-btn${cMode === 'close' ? ' is-active' : ''}`}
-              onClick={() => onCMode('close')}
-            >C = 20</button>
-          </div>
+          <LiquidGlassChips
+            ariaLabel={'C'}
+            items={[
+              { value: 'human', label: "C = 205" },
+              { value: 'close', label: "C = 20" },
+            ] as const}
+            value={cMode}
+            onChange={onCMode}
+          />
           <div className="dg-ctrl-label" style={{ fontSize: '0.72rem', marginTop: 4, fontWeight: 400 }}>
             {cMode === 'human'
               ? t('朴素:Human\'s Number 给出 d(s) ∈ [0,205]', "Naive: Human's Number gives d(s) ∈ [0,205]")

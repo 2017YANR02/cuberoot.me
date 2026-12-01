@@ -1,5 +1,6 @@
 'use client';
 
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { useState, useMemo, useEffect } from 'react';
 import { GTSec, L, TeX, TeXBlock, useLang } from '../primitives';
 import { tr } from '@/i18n/tr';
@@ -396,19 +397,17 @@ function PegBoardChoose() {
 
   return (
     <div className="gt-peg-choose">
-      <div className="gt-peg-choose-tabs">
-        {(['english', 'european', 'triangle', 'diamond'] as BoardName[]).map(b => (
-          <button key={b} type="button"
-            className={`gt-chip ${name === b ? 'gt-chip-active' : ''}`}
-            onClick={() => setName(b)}>
-            {b === 'english'  ? tr({ zh: '英式 33', en: 'English 33' })
-            : b === 'european' ? tr({ zh: '欧式 37', en: 'European 37'
-                                })
-            : b === 'triangle' ? tr({ zh: '三角 15', en: 'Triangle 15' })
-            :                    tr({ zh: '菱形 25', en: 'Diamond 25' })}
-          </button>
-        ))}
-      </div>
+      <LiquidGlassChips
+        ariaLabel={tr({ zh: '棋盘', en: 'Board' })}
+        items={(['english', 'european', 'triangle', 'diamond'] as BoardName[])}
+        getLabel={b => b === 'english'  ? tr({ zh: '英式 33', en: 'English 33' })
+                  : b === 'european' ? tr({ zh: '欧式 37', en: 'European 37'
+                                      })
+                  : b === 'triangle' ? tr({ zh: '三角 15', en: 'Triangle 15' })
+                  :                    tr({ zh: '菱形 25', en: 'Diamond 25' })}
+        value={name}
+        onChange={setName}
+      />
       <div className="gt-peg">
         <div className={`gt-peg-board gt-peg-board-${name}`}
              style={{ gridTemplateColumns: `repeat(${board.cols}, 34px)`,

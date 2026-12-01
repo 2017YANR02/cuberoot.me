@@ -18,36 +18,7 @@
 }
 
 /* ── 标签条(Steps / Exclude 共用) ── */
-.chx-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  padding: 3px;
-  background: var(--muted);
-  border-radius: 9px;
-}
-.chx-tab {
-  position: relative;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  padding: 5px 14px;
-  border: none;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--muted-foreground);
-  cursor: pointer;
-  transition: background 0.15s, color 0.15s;
-}
-.chx-tab:hover {
-  color: var(--foreground);
-}
-.chx-tab.is-active {
-  background: var(--card);
-  color: var(--foreground);
-  box-shadow: 0 1px 2px color-mix(in srgb, var(--foreground) 14%, transparent);
-}
-.chx-tab.is-dim:not(.is-active) {
+.chx-inactive-step {
   opacity: 0.5;
 }
 .chx-tab-dot {
@@ -459,13 +430,6 @@
     width: 100%;
     max-width: 320px;
     margin: 0 auto;
-  }
-  .chx-tabs {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-  }
-  .chx-tab {
-    flex: 0 0 auto;
   }
 }
 @media (max-width: 480px) {

@@ -15,6 +15,7 @@
  * averages 8.7556/10.666, |G| = 7! x 3^6.  No subgroup diameters are presented
  * as the puzzle's God's number.
  */
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { Suspense, lazy, useMemo, useState } from 'react';
 import { Boxes, Calculator } from '@app-foundation/icons/lucide';
 import {
@@ -143,15 +144,13 @@ export default function Cube222({ isZh }: { isZh: boolean; eventId?: string }) {
         )}
       >
         <div className="god-dist-wrap">
-          <div className="god-dist-tabs" role="tablist">
-            {(['htm', 'qtm'] as MetricKey[]).map((k) => (
-              <button key={k} role="tab" aria-selected={metric === k}
-                      className={`god-metric-tab ${metric === k ? 'is-on' : ''}`}
-                      onClick={() => { setMetric(k); setHover(null); }}>
-                {tr(METRIC[k].name)}
-              </button>
-            ))}
-          </div>
+          <LiquidGlassChips
+            ariaLabel={tr({ zh: '步数口径', en: 'Move metric' })}
+            items={(['htm', 'qtm'] as MetricKey[])}
+            getLabel={k => tr(METRIC[k].name)}
+            value={metric}
+            onChange={k => { setMetric(k); setHover(null); }}
+          />
 
           <div className="god-dist-summary">
             <div>

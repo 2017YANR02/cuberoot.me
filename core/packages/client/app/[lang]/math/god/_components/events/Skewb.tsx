@@ -19,6 +19,7 @@
  *   §4  the 11-coincidence (2×2 / Pyraminx / Skewb), cross-event links
  *   references
  */
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { useMemo, useState } from 'react';
 import Link from '@/components/AppLink';
 import { Layers, GitCompareArrows } from '@app-foundation/icons/lucide';
@@ -223,14 +224,15 @@ export default function Skewb({ isZh }: { isZh: boolean; eventId?: string }) {
             <SkewbNet mode={mode} accent={V.accent} warn={V.warn} mute={V.mute} border={V.border} surface={V.surface} />
           </div>
           <div style={{ flex: '1 1 220px', minWidth: 0 }}>
-            <div className="god-chain-tabs" style={{ marginBottom: '0.5rem' }}>
-              <button className={`god-metric-tab ${mode === 'axis' ? 'is-on' : ''}`} onClick={() => setMode('axis')}>
-                {t('独立的 4 角', 'The 4 independent corners')}
-              </button>
-              <button className={`god-metric-tab ${mode === 'parity' ? 'is-on' : ''}`} onClick={() => setMode('parity')}>
-                {t('被奇偶约束的 4 角', 'The 4 parity-bound corners')}
-              </button>
-            </div>
+            <LiquidGlassChips
+              ariaLabel={t('角块', 'Corners')}
+              items={[
+                { value: 'axis', label: t('独立的 4 角', 'The 4 independent corners') },
+                { value: 'parity', label: t('被奇偶约束的 4 角', 'The 4 parity-bound corners') },
+              ] as const}
+              value={mode}
+              onChange={setMode}
+            />
             <p style={{ fontSize: '0.9rem', color: 'var(--god-text-sub)', margin: 0 }}>
               {mode === 'axis'
                 ? t(
@@ -346,15 +348,13 @@ export default function Skewb({ isZh }: { isZh: boolean; eventId?: string }) {
           )}
         </p>
 
-        <div className="god-dist-tabs" style={{ marginBottom: '0.5rem' }}>
-          {(['skewb', 'pyram', '222'] as const).map((k) => (
-            <button key={k}
-                    className={`god-metric-tab ${coincTab === k ? 'is-on' : ''}`}
-                    onClick={() => setCoincTab(k)}>
-              {coinc[k].name}
-            </button>
-          ))}
-        </div>
+        <LiquidGlassChips
+          ariaLabel={t('项目', 'Event')}
+          items={(['skewb', 'pyram', '222'] as const)}
+          getLabel={k => coinc[k].name}
+          value={coincTab}
+          onChange={setCoincTab}
+        />
         <div className="god-dist-summary" style={{ marginTop: 0 }}>
           <div>
             <div className="god-dist-stat-label">{t('合法状态数', 'Reachable states')}</div>

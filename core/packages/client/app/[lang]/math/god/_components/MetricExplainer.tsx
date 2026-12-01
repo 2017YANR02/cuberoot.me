@@ -9,6 +9,7 @@
  * 示例打乱 "R U R' U' R' F R2 U' R' U' R U R' F'" 在三种度量下分别 14 / 19 / 14。
  * 用户切换度量,组件高亮"哪几步会折算成 2"。
  */
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { useState } from 'react';
 import { htm, moveCost, qtm, stm, tokenizeMoves } from '@cuberoot/shared/alg-notation';
 import { MathText } from './Tex';
@@ -48,15 +49,13 @@ export default function MetricExplainer({ isZh }: Props) {
 
   return (
     <div className="god-metric-wrap">
-      <div className="god-metric-tabs">
-        {(['HTM', 'QTM', 'STM'] as Metric[]).map((m) => (
-          <button key={m}
-                  className={`god-metric-tab ${metric === m ? 'is-on' : ''}`}
-                  onClick={() => setMetric(m)}>
-            {m}
-          </button>
-        ))}
-      </div>
+      <LiquidGlassChips
+        ariaLabel={t('步数口径', 'Move metric')}
+        items={(['HTM', 'QTM', 'STM'] as Metric[])}
+        getLabel={m => m}
+        value={metric}
+        onChange={setMetric}
+      />
 
       <div className="god-metric-defn">
         {metric === 'HTM' && (

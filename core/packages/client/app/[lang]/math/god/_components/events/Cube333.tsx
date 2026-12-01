@@ -14,6 +14,7 @@
  * Ground truth: god_data.ts ('333') + god_deep_data.ts ('333'). STM is BOUNDS ONLY
  * (18–20), never published as an exact value — kept as a bound everywhere.
  */
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { Suspense, lazy, useState } from 'react';
 import Link from '@/components/AppLink';
 import { Cog, Layers, Sparkles, CheckCircle2, CircleDashed } from '@app-foundation/icons/lucide';
@@ -268,15 +269,12 @@ export default function Cube333({ isZh }: { isZh: boolean; eventId?: string }) {
           'How few moves depends entirely on how you count a move. The 3×3 has three common metrics: two have proven God\'s numbers, the third has only bounds. Tap a button or a bar below to switch.',
         )}
       >
-        <div className="god-metric-tabs" style={{ marginBottom: 16 }}>
-          {METRICS.map((m) => (
-            <button key={m.key}
-                    className={`god-metric-tab ${metric === m.key ? 'is-on' : ''}`}
-                    onClick={() => setMetric(m.key)}>
-              {m.key}
-            </button>
-          ))}
-        </div>
+        <LiquidGlassChips
+          ariaLabel={tr({ zh: '步数口径', en: 'Move metric' })}
+          items={METRICS.map((m) => ({ value: m.key, label: m.key }))}
+          value={metric}
+          onChange={setMetric}
+        />
 
         <div className="god-metric-wrap">
           <MetricChart isZh={isZh} active={metric} onPick={setMetric} />

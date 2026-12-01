@@ -16,6 +16,7 @@
  * → Exclude Solutions 标签(排除某步解重算)。共用一个 3D 播放器。
  */
 
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import BoolToggle from '@/components/BoolToggle';
 import '@cuberoot/timer-ui/compact-select.css';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -639,17 +640,12 @@ export default function ChainExplorer({ scramble, lang }: Props) {
       {/* ── Steps ── */}
       <div className="chx-block">
         <h3 className="chx-h">{t('分步', 'Steps')}</h3>
-        <div className="chx-tabs">
-          {TABS.map(({ key, label }) => (
-            <button
-              key={key}
-              className={`chx-tab${activeTab === key ? ' is-active' : ''}${(key === 'fr' && !frEnabled) || (key === 'rzp' && !useTriggers) ? ' is-dim' : ''}`}
-              onClick={() => setActiveTab(key)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        <LiquidGlassChips ariaLabel={t('分步', 'Steps')}
+          items={TABS.map(({ key, label }) => ({
+            value: key,
+            label: <span className={activeTab !== key && ((key === 'fr' && !frEnabled) || (key === 'rzp' && !useTriggers))
+              ? 'chx-inactive-step' : undefined}>{label}</span>,
+          }))} value={activeTab} onChange={setActiveTab} />
         {renderStepPanel(activeTab)}
       </div>
 
@@ -771,18 +767,10 @@ export default function ChainExplorer({ scramble, lang }: Props) {
       {/* ── Exclude Solutions ── */}
       <div className="chx-block">
         <h3 className="chx-h">{t('排除解', 'Exclude Solutions')}</h3>
-        <div className="chx-tabs">
-          {TABS.filter(({ key }) => key !== 'rzp').map(({ key, label }) => (
-            <button
-              key={key}
-              className={`chx-tab${excludeTab === key ? ' is-active' : ''}`}
-              onClick={() => setExcludeTab(key)}
-            >
-              {label}
-              {excluded[key].length > 0 && <span className="chx-tab-dot" />}
-            </button>
-          ))}
-        </div>
+        <LiquidGlassChips ariaLabel={t('排除解', 'Exclude Solutions')}
+          items={TABS.filter(({ key }) => key !== 'rzp').map(({ key, label }) => ({
+            value: key, label: <>{label}{excluded[key].length > 0 && <span className="chx-tab-dot" />}</>,
+          }))} value={excludeTab} onChange={setExcludeTab} />
         <div className="chx-panel">
           {(() => {
             const j = currentSol ? stepIndexForKind(currentSol, excludeTab) : -1;

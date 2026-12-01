@@ -16,6 +16,7 @@
  * Never invent an upper bound for 6×6 / 7×7. 7×7 has 218 total surface cubies
  * (212 movable). No exact diameter is known for ANY cube larger than 3×3.
  */
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { Suspense, lazy, useState } from 'react';
 import Link from '@/components/AppLink';
 import { Layers, AlertTriangle } from '@app-foundation/icons/lucide';
@@ -356,18 +357,12 @@ function BoundsByN({ isZh, focusN }: { isZh: boolean; focusN: number }) {
   return (
     <div className="god-growth-wrap">
       {/* focused-N control (chips) */}
-      <div className="god-metric-tabs" style={{ marginBottom: 14 }}>
-        {ALL_N.map((s) => (
-          <button
-            key={s.n}
-            className={`god-metric-tab ${focus === s.n ? 'is-on' : ''}`}
-            onClick={() => setFocus(s.n)}
-            aria-pressed={focus === s.n}
-          >
-            {s.n}×{s.n}
-          </button>
-        ))}
-      </div>
+      <LiquidGlassChips
+        ariaLabel={t('阶数', 'Cube size')}
+        items={ALL_N.map((s) => ({ value: s.n, label: <>{s.n}×{s.n}</> }))}
+        value={focus}
+        onChange={setFocus}
+      />
 
       <svg
         viewBox={`0 0 ${W} ${H}`}

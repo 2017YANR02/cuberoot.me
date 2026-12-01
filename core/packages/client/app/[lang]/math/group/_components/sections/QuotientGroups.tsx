@@ -1,5 +1,6 @@
 'use client';
 
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { useState } from 'react';
 import { GTSec, L, TeX, TeXBlock, useLang } from '../primitives';
 import { tr } from '@/i18n/tr';
@@ -65,15 +66,12 @@ function QuotientGroupBuilder() {
   const opt = QUOTIENT_OPTIONS.find(o => o.id === picked)!;
   return (
     <div className="gt-quotient">
-      <div className="gt-quotient-tabs">
-        {QUOTIENT_OPTIONS.map(o => (
-          <button
-            key={o.id}
-            className={`gt-quotient-tab ${picked === o.id ? 'active' : ''}`}
-            onClick={() => setPicked(o.id)}
-          >{lang === 'zh' ? o.nameZh : o.nameEn}</button>
-        ))}
-      </div>
+      <LiquidGlassChips
+        ariaLabel={lang === 'zh' ? '商群' : 'Quotient group'}
+        items={QUOTIENT_OPTIONS.map((o) => ({ value: o.id, label: lang === 'zh' ? o.nameZh : o.nameEn }))}
+        value={picked}
+        onChange={setPicked}
+      />
       <div className="gt-quotient-body">
         <div className="gt-quotient-eqn">
           <TeXBlock src={opt.indexLatex} />

@@ -1,5 +1,6 @@
 'use client';
 
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { useState, useMemo, useEffect, useCallback } from 'react';
 import { GTSec, L, TeX, TeXBlock, useLang } from '../primitives';
 import { tr } from '@/i18n/tr';
@@ -496,20 +497,19 @@ function WilsonSliding() {
 
   return (
     <div className="gt-rot-wilson">
-      <div className="gt-rot-wilson-tabs">
-        <button type="button" className={`gt-wilson-tab${mode === 'cycle' ? ' is-active' : ''}`} onClick={() => setMode('cycle')}>
-          {tr({ zh: '环 C_n', en: 'cycle C_n'
-        })}
-        </button>
-        <button type="button" className={`gt-wilson-tab${mode === 'theta' ? ' is-active' : ''}`} onClick={() => setMode('theta')}>
-          {tr({ zh: 'θ₀ (7 点例外)', en: 'θ₀ (7-point exception)'
-        })}
-        </button>
-        <button type="button" className={`gt-wilson-tab${mode === 'fifteen' ? ' is-active' : ''}`} onClick={() => setMode('fifteen')}>
-          {tr({ zh: '15-滑块 (4×4 grid)', en: '15-puzzle (4×4 grid)'
-        })}
-        </button>
-      </div>
+      <LiquidGlassChips
+        ariaLabel={tr({ zh: '图类型', en: 'Graph type' })}
+        items={[
+          { value: 'cycle', label: tr({ zh: '环 C_n', en: 'cycle C_n'
+                }) },
+          { value: 'theta', label: tr({ zh: 'θ₀ (7 点例外)', en: 'θ₀ (7-point exception)'
+                }) },
+          { value: 'fifteen', label: tr({ zh: '15-滑块 (4×4 grid)', en: '15-puzzle (4×4 grid)'
+                }) },
+        ] as const}
+        value={mode}
+        onChange={setMode}
+      />
       <svg width="320" height="220" viewBox="0 0 320 220" className="gt-rot-wilson-svg">
         {mode === 'cycle' && (() => {
           const N = 8;

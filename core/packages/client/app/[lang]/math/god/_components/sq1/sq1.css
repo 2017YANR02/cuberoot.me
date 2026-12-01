@@ -189,23 +189,6 @@
 }
 
 .sq1-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
-.sq1-tab {
-  padding: 6px 12px;
-  font-size: 0.85rem;
-  border-radius: 7px;
-  border: 1px solid var(--sq1-border);
-  background: transparent;
-  color: var(--sq1-text-sub);
-  cursor: pointer;
-  transition: all 0.12s ease;
-}
-.sq1-tab:hover { border-color: var(--sq1-border-strong); color: var(--sq1-text); }
-.sq1-tab.is-on {
-  background: var(--sq1-accent-soft);
-  border-color: var(--sq1-accent);
-  color: var(--sq1-text);
-  font-weight: 600;
-}
 
 .sq1-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .sq1-chip {
