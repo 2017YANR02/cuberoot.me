@@ -1,4 +1,5 @@
 .scramble-statistics {
+    --scramble-statistics-label-width: 5.5em;
     min-width: 0;
     width: min(100%, 30rem);
     margin-block: 0.6rem;
@@ -9,7 +10,7 @@
 }
 .scramble-statistics-header {
     display: grid;
-    grid-template-columns: 24% repeat(5, minmax(0, 1fr));
+    grid-template-columns: var(--scramble-statistics-label-width) repeat(5, minmax(0, 1fr));
     align-items: start;
     margin-block: 0.6rem;
 }
@@ -42,7 +43,7 @@
     font-variant-numeric: tabular-nums;
 }
 .scramble-statistics .scramble-statistics-matrix th:first-child {
-    width: 24%;
+    width: var(--scramble-statistics-label-width);
     text-align: left;
     overflow-wrap: anywhere;
 }
@@ -51,7 +52,7 @@
 .scramble-statistics .scramble-statistics-other { margin-top: 0.45rem; }
 .scramble-statistics-group {
     display: grid;
-    grid-template-columns: 24% minmax(0, 1fr);
+    grid-template-columns: var(--scramble-statistics-label-width) minmax(0, 1fr);
     align-items: start;
     padding-block: 0.4rem;
 }

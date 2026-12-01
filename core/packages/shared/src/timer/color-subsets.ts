@@ -46,7 +46,8 @@ export const TIMER_COLOR_MODE_ORDER: readonly TimerColorMode[] = [
   'dual', 'cn', 'single', 'quad',
 ];
 
-export const TIMER_COLOR_SWATCH_ORDER: readonly TimerColorLetter[] = ['B', 'O', 'Y', 'G', 'R', 'W'];
+// Clockwise from the left edge: white up, yellow down, opposite faces across the center.
+export const TIMER_COLOR_SWATCH_ORDER: readonly TimerColorLetter[] = ['B', 'W', 'R', 'G', 'Y', 'O'];
 
 export function timerColorSwatchBackground(colors: readonly TimerColorLetter[]): string | undefined {
   if (colors.length <= 1) return colors[0] ? TIMER_COLOR_HEX[colors[0]] : undefined;
