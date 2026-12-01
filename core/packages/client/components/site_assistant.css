@@ -91,7 +91,9 @@
 .site-assistant-body:has(+ .site-assistant-compose)::after {
   content:''; position:absolute; inset:auto 0 0; height:calc(var(--assistant-overlap) + 24px);
   pointer-events:none;
-  background:linear-gradient(to bottom, transparent, var(--background) 48px);
+  background:linear-gradient(to bottom, transparent 24px, var(--background));
+  -webkit-backdrop-filter:var(--af-glass-frost); backdrop-filter:var(--af-glass-frost);
+  mask-image:linear-gradient(to bottom, transparent, black 40px);
 }
 .site-assistant-body:has(+ .site-assistant-compose) .site-assistant-messages {
   scroll-padding-bottom:var(--assistant-overlap);
