@@ -391,14 +391,15 @@ const EventRoundsList = memo(function EventRoundsList({
     });
   }, [baseSorted, sort, eventId, mbld, metricValues, aoxrMap, reconFilter, reconLookup]);
 
-  const previewRows = useMemo(() => {
-    const competitionIds = new Set<string>();
-    return displayRows.filter(({ competition_id }) => {
-      if (competitionIds.has(competition_id)) return true;
-      if (competitionIds.size >= PREVIEW_COMPETITION_LIMIT) return false;
-      competitionIds.add(competition_id);
+  const { previewRows, previewCompetitionIds } = useMemo(() => {
+    const previewCompetitionIds = new Set<string>();
+    const previewRows = displayRows.filter(({ competition_id }) => {
+      if (previewCompetitionIds.has(competition_id)) return true;
+      if (previewCompetitionIds.size >= PREVIEW_COMPETITION_LIMIT) return false;
+      previewCompetitionIds.add(competition_id);
       return true;
     });
+    return { previewRows, previewCompetitionIds };
   }, [displayRows]);
   const visibleRows = expanded ? displayRows : previewRows;
   // 展开后再渐进补齐，避免一次性挂载数百轮成绩。
@@ -461,7 +462,7 @@ const EventRoundsList = memo(function EventRoundsList({
   }, [selectRow]);
 
   // 已挂载的行在 idle 追加下一批时保持不变，避免每批重新构造数千个成绩按钮。
-  const renderRow = useCallback((r: WcaResultRow, showComp: boolean, aoxrSpan: number) => {
+  const renderRow = useCallback((r: WcaResultRow, showComp: boolean, aoxrSpan: number, reveal: boolean) => {
     const cmp = compById.get(r.competition_id);
     const rowKey = wcaResultRowKey(r);
     const rank = r.live ? prRankLive?.get(rowKey) : prRank.get(rowKey);
@@ -510,6 +511,7 @@ const EventRoundsList = memo(function EventRoundsList({
       <tr
         key={rowKey}
         id={`r-${r.competition_id}-${eventId}-${r.round_type_id}`}
+        data-result-reveal={reveal ? true : undefined}
         className={`wp-row-anchorable ${showComp ? 'wp-row-comp-first' : ''} ${hasChange ? 'wp-row-changed' : ''} ${r.live ? 'wp-row-live' : ''} ${hasReconStats || hasTimingStats ? 'wp-row-has-recon-stats' : ''}`}
         onClick={(e) => handleRowClick(e, r.competition_id, r.round_type_id)}
       >
@@ -867,6 +869,7 @@ const EventRoundsList = memo(function EventRoundsList({
               row={row}
               showComp={!grouped || index === 0 || row.competition_id !== visibleRows[index - 1].competition_id}
               aoxrSpan={aoxrSpans[index]}
+              reveal={expanded && !previewCompetitionIds.has(row.competition_id)}
               render={renderRow}
             />
           ))}
@@ -883,7 +886,7 @@ const EventRoundsList = memo(function EventRoundsList({
       </div>
       {!expanded && previewRows.length < displayRows.length && (
         <div className="wp-results-expand">
-          <MoreToggle className="btn-primary" expanded={false} aria-controls={resultsBodyId} onToggle={() => setExpandedEventId(eventId)}>
+          <MoreToggle expanded={false} aria-controls={resultsBodyId} onToggle={() => setExpandedEventId(eventId)}>
             {tr({ zh: '展开', en: 'Show all' })}
           </MoreToggle>
         </div>
@@ -892,13 +895,14 @@ const EventRoundsList = memo(function EventRoundsList({
   );
 });
 
-const EventResultRow = memo(function EventResultRow({ row, showComp, aoxrSpan, render }: {
+const EventResultRow = memo(function EventResultRow({ row, showComp, aoxrSpan, reveal, render }: {
   row: WcaResultRow;
   showComp: boolean;
   aoxrSpan: number;
-  render: (row: WcaResultRow, showComp: boolean, aoxrSpan: number) => React.ReactNode;
+  reveal: boolean;
+  render: (row: WcaResultRow, showComp: boolean, aoxrSpan: number, reveal: boolean) => React.ReactNode;
 }) {
-  return render(row, showComp, aoxrSpan);
+  return render(row, showComp, aoxrSpan, reveal);
 });
 
 function formatMetricValue(value: number | null | undefined, eventId: string, mode: WcaResultMetricMode): string {

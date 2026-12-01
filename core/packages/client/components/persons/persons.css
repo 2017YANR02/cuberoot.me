@@ -935,6 +935,15 @@ html[data-theme=dark] .wp-page {
     padding-block: 16px;
 }
 .wp-results-expand .more-toggle { min-block-size: 44px; }
+@media (prefers-reduced-motion: no-preference) {
+    .wp-results-tab .wp-bycomp-table tr[data-result-reveal] {
+        animation: wp-result-reveal 220ms ease-out;
+    }
+}
+@keyframes wp-result-reveal {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
 /* 赛事 / 项目统计 / 点亮城市 表同理:列随内容,不撑满(否则末列被推到最右、中间留大空隙) */
 .wp-main .wp-comps-table,
 .wp-main .wp-event-stats-table,
