@@ -1,5 +1,6 @@
 'use client';
 
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { installedCommunityDisabled, useInstalledCommunityDisabled } from '@/lib/installed-content';
 
 import PageHeading from '@/components/PageHeading';
@@ -2682,20 +2683,9 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
                     {tr({ zh: '。若确属有意,请选择原因:', en: '. If intentional, pick a reason:' })}
                   </span>
                 </div>
-                <div className="dup-reason-options" role="radiogroup">
-                  {DUP_REASON_OPTIONS.map(opt => (
-                    <button
-                      key={opt.value}
-                      type="button"
-                      role="radio"
-                      aria-checked={form.dupReason === opt.value}
-                      className={`dup-reason-chip${form.dupReason === opt.value ? ' active' : ''}`}
-                      onClick={() => setField('dupReason', opt.value)}
-                    >
-                      {tr(opt.label)}
-                    </button>
-                  ))}
-                </div>
+                <LiquidGlassChips ariaLabel={tr({ zh: '重复原因', en: 'Reason for duplicate' })}
+                  items={DUP_REASON_OPTIONS.map(opt => ({ value: opt.value, label: tr(opt.label) }))}
+                  value={form.dupReason || null} onChange={value => setField('dupReason', value)} />
                 {renderSubmitError('dupReason')}
               </div>
             )}

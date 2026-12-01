@@ -1,4 +1,4 @@
-export type ReconImageStyle = 'black' | 'white' | 'white-outline';
+export type ReconImageStyle = 'black' | 'white' | 'black-outline' | 'white-outline';
 export type ReconImageFont = 'original' | 'roboto-condensed';
 
 /** Capture the displayed reconstruction using the site's existing DOM image exporter. */
@@ -25,12 +25,19 @@ export async function exportReconImages(source: HTMLElement, styles: readonly Re
     position: 'fixed', left: '-100000px', top: '0', width: 'max-content',
     maxWidth: 'none', margin: '0', padding: '12px', background: 'transparent',
   });
-  snapshot.querySelectorAll('.recon-cross-toggle, .detail-cursor').forEach(node => node.remove());
+  snapshot.querySelectorAll('.recon-cross-toggle, .detail-cursor, .recon-stage-duration').forEach(node => node.remove());
   snapshot.querySelectorAll('.recon-scramble-copy').forEach(button => {
     const text = snapshot.ownerDocument.createElement('span');
     text.className = 'recon-case-line-text';
     text.textContent = button.textContent;
     button.replaceWith(text);
+  });
+  snapshot.querySelectorAll<HTMLElement>('.recon-comment-link, .sml-case-link').forEach(link => {
+    link.style.textDecoration = 'none';
+  });
+  snapshot.querySelectorAll<HTMLElement>('.recon-line-free-pair').forEach(badge => {
+    badge.style.background = 'transparent';
+    badge.style.color = 'inherit';
   });
   snapshot.querySelectorAll('.recon-move-current').forEach(node => node.classList.remove('recon-move-current'));
   snapshot.querySelectorAll<HTMLElement>('.detail-scramble-line, .detail-solution-text').forEach(node => {
@@ -48,11 +55,10 @@ export async function exportReconImages(source: HTMLElement, styles: readonly Re
     const images: { color: ReconImageStyle; blob: Blob }[] = [];
     for (const color of styles) {
       // Fixed export ink requested by the user, independent of the site's theme.
-      // Only text changes; cube stickers and colour-chip borders keep their colours.
       snapshot.querySelectorAll<HTMLElement>('.detail-caption-header, .detail-scramble-line, .detail-solution-text, .recon-step-label, .recon-comment-link').forEach(node => {
-        node.style.color = color === 'black' ? 'black' : 'white';
-        node.style.webkitTextStroke = color === 'white-outline' ? '1.5px black' : '0px';
-        // Stroke underneath the fill keeps the white letter interiors intact.
+        node.style.color = color.startsWith('black') ? 'black' : 'white';
+        node.style.webkitTextStroke = color === 'white-outline' ? '1.5px black' : color === 'black-outline' ? '1.5px white' : '0px';
+        // Stroke underneath the fill keeps the letter interiors intact.
         node.style.paintOrder = 'stroke fill';
       });
       const blob = await toBlob(snapshot, {

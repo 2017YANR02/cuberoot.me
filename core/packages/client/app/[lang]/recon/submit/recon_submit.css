@@ -830,25 +830,6 @@
   gap: 8px;
 }
 .submit-dup-reason-head svg { flex: none; margin-top: 2px; }
-.dup-reason-options { display: flex; gap: 8px; flex-wrap: wrap; }
-.dup-reason-chip {
-  appearance: none;
-  font: inherit;
-  font-size: 0.8rem;
-  padding: 5px 12px;
-  border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--signal-warning) 45%, transparent);
-  background: transparent;
-  color: var(--signal-warning);
-  cursor: pointer;
-}
-.dup-reason-chip:hover { background: color-mix(in srgb, var(--signal-warning) 14%, transparent); }
-.dup-reason-chip.active {
-  background: var(--signal-warning);
-  color: var(--background);
-  border-color: var(--signal-warning);
-  font-weight: 600;
-}
 
 /* —— 可见性下拉 —— */
 .submit-visibility { display: flex; flex-direction: column; gap: 8px; }

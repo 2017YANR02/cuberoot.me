@@ -6,3 +6,75 @@
   font-display: swap;
   src: url('/fonts/roboto-condensed-latin-400-normal.woff2') format('woff2');
 }
+
+.compact-select-popup.recon-image-menu[data-site-surface='popover'] {
+  background-color: var(--glass-popover-bg);
+  -webkit-backdrop-filter: var(--af-glass-frost);
+  backdrop-filter: var(--af-glass-frost);
+}
+
+.recon-image-font {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+}
+
+.recon-image-font-select {
+  width: fit-content;
+  max-width: 100%;
+  font: inherit;
+}
+
+.recon-image-menu {
+  --recon-menu-font-size: 13px;
+}
+
+/* Match the mobile select focus-zoom guard in globals.css. */
+@media (max-width: 768px) {
+  .recon-image-menu { --recon-menu-font-size: 16px; }
+}
+
+.recon-image-menu :is(.compact-select-option, .recon-image-font, .recon-image-font-select) {
+  font-size: var(--recon-menu-font-size);
+}
+
+/* Reserve the expanded strip within the toolbar. Buttons never cover the player. */
+.recon-more {
+  position: relative;
+  height: 44px;
+  --action-offset: 0px;
+  --action-opacity: 0;
+}
+.detail-page:has(.recon-more-edit) .detail-title-edit--accent { display: none; }
+.recon-more-glass, .recon-more-outline, .recon-more-items {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.recon-more > .recon-more-glass {
+  position: absolute;
+  border-radius: 22px;
+}
+.recon-more .detail-source-copy {
+  position: relative;
+  width: 44px;
+  height: 44px;
+}
+.recon-more-items > * {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  opacity: var(--action-opacity);
+}
+.recon-more-items > .recon-more-edit { position: absolute; }
+.recon-more[data-expanded="true"] .recon-more-items > * { pointer-events: auto; }
+.recon-more-copy { transform: translateX(var(--action-offset)); }
+.recon-more-download { transform: translateX(calc(2 * var(--action-offset))); }
+.recon-more-edit { transform: translateX(calc(3 * var(--action-offset))); }
+
+@media (max-width: 390px) {
+  .detail-notation-toolbar:has(.recon-more) { column-gap: 4px; }
+}

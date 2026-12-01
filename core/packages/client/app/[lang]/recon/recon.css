@@ -180,7 +180,6 @@
   .recon-comp-filter,
   .recon-record-filter { width: 100%; min-width: 0; max-width: none; }
   .recon-toolbar > .compact-select { order: 2; }
-  .recon-toolbar > .recon-view-toggle { order: 3; grid-column: 3; justify-self: end; }
   .recon-toolbar-event { order: 1; min-width: 0; justify-self: start; }
   .recon-toolbar-event .pp-trigger { min-height: 44px; }
   .recon-toolbar .recon-actions {
@@ -429,41 +428,6 @@ img.recon-inline-flag {
 .recon-toolbar-event .pp-trigger { min-height: 44px; font-weight: 600; }
 
 /* --- 视图切换（列表 / 卡片）：仅图标与中间分隔线 --- */
-.recon-view-toggle {
-  display: flex;
-  align-items: center;
-  gap: 0;
-}
-.recon-view-toggle .toggle-btn {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  color: var(--muted-foreground);
-  cursor: pointer;
-}
-.recon-view-toggle .toggle-btn + .toggle-btn::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 14px;
-  bottom: 14px;
-  width: 1px;
-  background: var(--border-default);
-}
-.recon-view-toggle .toggle-btn.active { color: var(--accent); }
-.recon-view-toggle .toggle-btn:hover { color: var(--foreground); }
-.recon-view-toggle .toggle-btn.active:hover { color: var(--accent); }
-.recon-view-toggle .toggle-btn:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: -2px;
-}
 
 /* --- 卡片视图：筛选 + 排序栏（共用同一份 store filter）--- */
 .recon-grid-filters {

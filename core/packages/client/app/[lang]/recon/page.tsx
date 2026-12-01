@@ -1,5 +1,6 @@
 'use client';
 
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { currentEntryHref } from '@/lib/entry-navigation';
 /**
  * /recon — list page. Full port of packages/client-vite/src/pages/recon/ReconListPage.tsx
@@ -972,26 +973,15 @@ export default function ReconListPage() {
             <Link href="/frame-count?mode=detector">{tr({ zh: '视频复盘', en: 'Video reconstruction' })}</Link>
           </PageHeading>
         </div>
-        <div className="recon-view-toggle">
-          <button
-            className={`toggle-btn${viewMode === 'list' ? ' active' : ''}`}
-            onClick={() => setViewMode('list')}
-            aria-label={tr({ zh: '列表视图', en: 'List view' })}
-            aria-pressed={viewMode === 'list'}
-            title={tr({ zh: '列表视图', en: 'List view' })}
-          >
-            <List size={16} />
-          </button>
-          <button
-            className={`toggle-btn${viewMode === 'grid' ? ' active' : ''}`}
-            onClick={() => setViewMode('grid')}
-            aria-label={tr({ zh: '卡片视图', en: 'Gallery view' })}
-            aria-pressed={viewMode === 'grid'}
-            title={tr({ zh: '卡片视图', en: 'Gallery view' })}
-          >
-            <LayoutGrid size={16} />
-          </button>
-        </div>
+        <LiquidGlassChips
+          ariaLabel={tr({ zh: '复盘视图', en: 'Reconstruction view' })}
+          items={[
+            { value: 'list', label: <List size={16} />, title: tr({ zh: '列表视图', en: 'List view' }), iconOnly: true },
+            { value: 'grid', label: <LayoutGrid size={16} />, title: tr({ zh: '卡片视图', en: 'Gallery view' }), iconOnly: true },
+          ] as const}
+          value={viewMode}
+          onChange={setViewMode}
+        />
         <div className="recon-actions">
           <span className="recon-stats-count">
             {t('recon.count', { count: filtered.length })}

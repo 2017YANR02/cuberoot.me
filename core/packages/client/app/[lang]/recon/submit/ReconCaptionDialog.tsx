@@ -490,7 +490,7 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
       <div className="settings-popover-panel" data-site-surface="popover">
         <strong>{cubeStyleLabel}</strong>
         <LiquidGlassChips items={['transparent', 'black']} value={solidFoundation ? 'black' : 'transparent'}
-          role="listbox" ariaLabel={cubeStyleLabel} onChange={value => review.setSolidFoundation(value === 'black')}
+          ariaLabel={cubeStyleLabel} onChange={value => review.setSolidFoundation(value === 'black')}
           getLabel={value => value === 'black' ? t('黑色', 'Black') : t('透明', 'Transparent')} />
       </div>
     </div>}
