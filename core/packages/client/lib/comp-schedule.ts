@@ -5,7 +5,7 @@
 // server proxy and backfill all agree on the exact shape.
 // All timezone conversion uses native Intl.DateTimeFormat — no luxon/date-fns.
 
-import { eventDisplayName } from './wca-events';
+import { eventDisplayName, isWcaEvent } from './wca-events';
 import { apiUrl } from './api-base';
 import { persistItem } from './safe-storage';
 import {
@@ -197,6 +197,9 @@ const ACTIVITY_NAMES: Record<string, { zh: string; en: string
 // 常见 misc / 杂项活动名(组织者自由填的英文)→ 中文。WCA 站只显示原名,我们额外补中译;
 // 键统一小写去空白比对,表外的名字(已是中文或太特殊)原样显示。
 const MISC_NAME_ZH: Record<string, string> = {
+  'check-in': '签到',
+  'check in': '签到',
+  'checkin': '签到',
   'opening': '开幕式',
   'opening ceremony': '开幕式',
   'opening intro': '开场介绍',
@@ -232,6 +235,13 @@ const MISC_NAME_ZH: Record<string, string> = {
   'clean-up': '清理',
   'q&a': '问答',
 };
+
+// 组织者可能把项目检录填在 misc 或 checkin 下。复用项目别名和中文名。
+function eventCheckInName(name: string): string | undefined {
+  const match = /^(.+?)\s+check[-\s]?in$|^check[-\s]?in\s+for\s+(.+)$/i.exec(name.replace(/\s+/g, ' '));
+  const event = match?.[1] ?? match?.[2];
+  if (event && isWcaEvent(event)) return eventDisplayName(event, true) + '检录';
+}
 
 // 杂项活动名本地化:英文环境原样;中文环境查已知名表,翻不了原样(组织者已自定义)。
 function localizeMiscName(name: string, isZh: boolean): string {
@@ -277,6 +287,10 @@ export function localizeActivityName(
     const key = activity.activityCode.split('-')[1] ?? '';
     const dict = ACTIVITY_NAMES[key];
     const name = activity.name.trim();
+    if (key === 'checkin' || key === 'misc' || !dict) {
+      const checkIn = eventCheckInName(name);
+      if (checkIn) return isZh ? checkIn : activity.name;
+    }
     // 语义类型(签到 / 午餐 / 颁奖…)用字典翻译,组织者留默认英文名也显示中文。
     // `misc` 是杂项兜底、或未知类型:真正的标签在 activity.name(如 "Opening Intro"),
     // 按常见名表翻成中文,翻不了就原样;name 为空再退回字典「其他」。

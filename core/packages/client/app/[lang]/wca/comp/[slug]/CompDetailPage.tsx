@@ -37,7 +37,8 @@ import { usePopoverDismiss } from '@/hooks/usePopoverDismiss';
 import '@cuberoot/timer-ui/compact-select.css';
 import { stripRecordNewsPrefix } from '@/lib/record-news';
 import { countryFlag } from '@cuberoot/shared/record-news';
-import { eventDisplayName, isWcaEvent } from '@/lib/wca-events';
+import { eventDisplayName } from '@/lib/wca-events';
+import { ALL_EVENT_IDS } from '@/lib/event-constants';
 import { displayCuberName } from '@/lib/cuber-name-display';
 import { countryToIso2, loadFlagData, compFlagIso2 } from '@/lib/country-flags';
 import { countryName } from '@/lib/country-name';
@@ -52,7 +53,7 @@ import { hasAdminAccess, useAuthUser, authActions } from '@/lib/auth-store';
 import { fetchAccountBasicProfile } from '@/lib/account-api';
 import { fetchPb, prefetchPbs, type PbByEvent } from '@/lib/wca-pb';
 import { fetchCompInfo, fetchCubingZh, type CompInfo, type CubingZhMeta } from '@/lib/comp-wcif';
-import { fetchCompSchedule } from '@/lib/comp-schedule';
+import { eventOfActivity, fetchCompSchedule } from '@/lib/comp-schedule';
 import { loadNoScrambleIds } from '@/lib/comp-no-scrambles';
 import { fetchWcaScrambles } from '@/lib/wca-results-api';
 import { formatDateRangeIso, formatCompDateTime, formatCubingDeadline, toIsoDate, weekdayRangeLabel } from '@/lib/wca-date';
@@ -65,7 +66,7 @@ import { calcCompetitionHref } from '@/lib/calc-link';
 import WcaEventSelector from '@/components/WcaEventSelector';
 import BoolToggle from '@/components/BoolToggle';
 import type { CompPersonalRecordSlot } from '@cuberoot/shared';
-import { EventIcon } from '@/components/EventIcon';
+import { EventIcon, eventIconClass } from '@/components/EventIcon/EventIcon';
 import { formatWcaResult } from '@/lib/wca-format-result';
 import { summarizeAoxr } from '@/lib/wca-aoxr';
 import { isMbldEvent, computeMbfMo3 } from '@/lib/mbf-average';
@@ -1078,7 +1079,7 @@ export default function CompDetailPage() {
     });
     return () => { active = false; };
   }, [slug, zoneMenuSlug]);
-  const [scheduleSettledSlug, setScheduleSettledSlug] = useState('');
+  const [loadedSchedule, setLoadedSchedule] = useState<{ slug: string; eventIds: string[] }>();
   useEffect(() => {
     if (!slug || !isSchedule) return;
     let alive = true;
@@ -1087,8 +1088,10 @@ export default function CompDetailPage() {
     const schedule = fetchCompSchedule(slug);
     const view = import('./ScheduleView');
     const calendar = schedView === 'calendar' ? import('./ScheduleCalendar') : Promise.resolve();
-    void Promise.allSettled([schedule, view, calendar]).then(() => {
-      if (alive) setScheduleSettledSlug(slug);
+    void Promise.allSettled([schedule, view, calendar]).then(([result]) => {
+      if (!alive) return;
+      const activities = result.status === 'fulfilled' ? result.value?.activities : undefined;
+      setLoadedSchedule({ slug, eventIds: [...new Set(activities?.map(eventOfActivity).filter(Boolean))] });
     });
     return () => { alive = false; };
   }, [slug, isSchedule, schedView]);
@@ -1096,7 +1099,7 @@ export default function CompDetailPage() {
   // 浏览器空闲不代表关键网络请求已结束;先让当前视图的数据/代码就绪。
   // 相似比赛直链直接放行,避免入口可见性和请求互相等待。
   const canLoadSimilar = explicitView === 'similar' || (
-    data?.slug === slug && compInfoSettled && (!isSchedule || scheduleSettledSlug === slug)
+    data?.slug === slug && compInfoSettled && (!isSchedule || loadedSchedule?.slug === slug)
   );
   useEffect(() => {
     setSimilarComps([]);
@@ -1709,7 +1712,7 @@ export default function CompDetailPage() {
   const onToggleSchedEvent = (eventId: string) => {
     const cur = new Set(schedEventIds);
     if (cur.has(eventId)) cur.delete(eventId); else cur.add(eventId);
-    const ordered = data ? data.events.filter(e => cur.has(e.i)).map(e => e.i) : [...cur];
+    const ordered = scheduleEventIds.filter(id => cur.has(id));
     setSchedEventParam(ordered.length ? ordered.join(',') : null);
   };
 
@@ -1733,13 +1736,12 @@ export default function CompDetailPage() {
   }, [data, psychEventParam]);
   const psychSelectedSet = useMemo(() => new Set(psychEventIds), [psychEventIds]);
 
-  // 赛程选中的项目集合(同 psychEventIds 逻辑). 空 = 展示全部项目的完整赛程.
+  // 筛选按钮、URL 和日历都以本场赛程活动的项目为准。
+  const scheduleEventIds = useMemo(() => loadedSchedule?.slug === slug ? loadedSchedule.eventIds : [], [loadedSchedule, slug]);
   const schedEventIds = useMemo(() => {
-    if (!data) return [] as string[];
-    const valid = new Set(data.events.map(e => e.i));
-    const want = new Set(schedEventParam.split(',').map(s => s.trim()).filter(s => valid.has(s)));
-    return data.events.filter(e => want.has(e.i)).map(e => e.i);
-  }, [data, schedEventParam]);
+    const want = new Set(schedEventParam.split(',').map(s => s.trim()));
+    return scheduleEventIds.filter(id => want.has(id));
+  }, [scheduleEventIds, schedEventParam]);
   const schedSelectedSet = useMemo(() => new Set(schedEventIds), [schedEventIds]);
 
   if (loading) {
@@ -1792,10 +1794,10 @@ export default function CompDetailPage() {
       (data.resultsByRound[roundKey(event.i, round.i)] ?? []).some(result => result.n === meCompetitor.number)
     )
   );
-  const availableEventIds = new Set(data.events.filter(e => isWcaEvent(e.i)).map(e => e.i));
-  const nonWcaEvents = data.events
-    .filter(e => !isWcaEvent(e.i))
-    .map(e => ({ id: e.i, iconClass: '', textLabel: eventDisplayName(e.i, isZh) }));
+  const availableEventIds = new Set(isSchedule ? scheduleEventIds : data.events.map(e => e.i));
+  const additionalEvents = [...availableEventIds]
+    .filter(id => !ALL_EVENT_IDS.includes(id))
+    .map(id => ({ id, iconClass: eventIconClass(id) ?? '', textLabel: eventDisplayName(id, isZh) }));
   const validRoundsFor = (eventId: string) => {
     const ev = data.events.find(e => e.i === eventId);
     if (!ev) return [];
@@ -2074,7 +2076,7 @@ export default function CompDetailPage() {
               onlyAvailable
               badges={isSchedule ? h2hBadges : isPsych ? {} : eventBadges}
               topBadges={isPsych ? {} : eventTopBadges}
-              appendEvents={nonWcaEvents}
+              appendEvents={additionalEvents}
             />
             {/* 双轮只控制成绩表合并;预排名 / 赛程没有对应语义。 */}
             {viewParam === 'result' && currentIsDual && (

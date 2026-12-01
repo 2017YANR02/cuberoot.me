@@ -12,7 +12,7 @@ import { loadLandingComps, type Comp } from '@/lib/comp-search';
 import { compLinkProps } from '@/lib/comp-link';
 import { localizeCompName } from '@/lib/comp-localize';
 import { Flag } from '@/components/Flag';
-import { compLocalDate, toIsoDate, formatDateRangeIso } from '@/lib/wca-date';
+import { compLocalDate, shiftIso, toIsoDate, formatDateRangeIso } from '@/lib/wca-date';
 import { countryName } from '@/lib/country-name';
 import { RecentRecordsList, type RecentRecord } from '@/components/RecentRecords';
 import { useAnnouncedComps, AnnouncedCard } from '@/components/AnnouncedComps';
@@ -45,12 +45,6 @@ const TAB_SCOPE: Record<TabKey, { zh: string; en: string; }> = {
 function pickScope(key: TabKey): string {
   const o = TAB_SCOPE[key];
   return tr(o);
-}
-
-function shiftIso(iso: string, days: number): string {
-  const d = new Date(iso + 'T00:00:00');
-  d.setDate(d.getDate() + days);
-  return toIsoDate(d);
 }
 
 // 多地比赛(跨国 / 跨洲 / 全球,如 FMC World)的 WCA「国家」用 X 系码表示 —— 永远排最前。

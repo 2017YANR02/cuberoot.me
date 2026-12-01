@@ -9,6 +9,12 @@ export function toIsoDate(d: Date): string {
   return toLocalIsoDate(d);
 }
 
+export function shiftIso(iso: string, days: number): string {
+  const d = new Date(iso + 'T00:00:00');
+  d.setDate(d.getDate() + days);
+  return toIsoDate(d);
+}
+
 // 比赛日期(start_date/end_date)存的是「比赛当地时区」的日历日。若用用户浏览器本地 today
 // 分桶,领先时区正在进行的比赛会被误判:中国比赛在美洲看像「明天才开始」而落进「未来」。
 // 已知中国大陆赛事使用北京时间，其余赛事按经度估算 UTC 偏移(≈ 经度/15 小时)。

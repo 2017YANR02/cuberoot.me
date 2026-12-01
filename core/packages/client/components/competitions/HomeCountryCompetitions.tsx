@@ -13,7 +13,7 @@ import { competitionCountryOptions, defaultCancelledCutoffIso, loadComps, search
 import { expandCountrySelection } from '@/lib/continent';
 import { personFlagIso2 } from '@/lib/country-flags';
 import { loadIpCountry } from '@/lib/ip-country';
-import { compLocalDate, formatDateRangeIso } from '@/lib/wca-date';
+import { compLocalDate, formatDateRangeIso, shiftIso } from '@/lib/wca-date';
 import { getPerson, WCA_ID_REGEX } from '@/lib/wca-api';
 import { eventDisplayName } from '@/lib/wca-events';
 import { CompetitionList, competitionEventColumns, localizeName, parseLocalDate, type Competition, type ListSort, type SortCol } from './CompetitionList';
@@ -80,7 +80,7 @@ export function HomeCountryCompetitions({ comps, followedIds, isZh }: {
   );
   const rows = useMemo<Competition[]>(() => {
     if (!comps || !country || now === null) return [];
-    return comps.filter(c => c.country === country && (c.end_date || c.start_date) >= todayForComp(c))
+    return comps.filter(c => c.country === country && (c.end_date || c.start_date) >= shiftIso(todayForComp(c), -30))
       .map(c => ({
         ...c,
         city: c.city ?? '',
