@@ -61,6 +61,7 @@ function generatedToolArtifact(file, entry){
   return false;
  }
  if(!entry.isFile())return false;
+ if(/\/target\/(?:debug|release)\/incremental\/[^/]+\/s-[^/]+\/(?:dep-graph|query-cache|work-products)\.bin$/.test(file))return true;
  if(/\/Build\/Intermediates\.noindex\/.+\.build\/Objects-normal\/[^/]+\/[^/]+_dependency_info\.dat$/.test(file))return true;
  if(/\/site-packages\/pip\/_vendor\/rich\/(?:progress\.py|__pycache__\/progress\.cpython-\d+\.pyc)$/.test(file))return true;
  if(/\/node_modules\/[^/]+\/scripts\/lib\/progress\.mjs$/.test(file))return true;
