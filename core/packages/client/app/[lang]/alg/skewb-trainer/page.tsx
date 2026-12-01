@@ -1,5 +1,6 @@
 'use client';
 
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import PageHeading from '@/components/PageHeading';
 import TrainingStatsPanel from '@/components/TrainingStatsPanel';
 
@@ -85,19 +86,12 @@ export default function SkewbTrainerPage() {
         </Link>
 
         {/* mode switcher */}
-        <div className="sk-modes">
-          {modes.map((m) => (
-            <button
-              key={m.key}
-              type="button"
-              className={t.mode === m.key ? 'sk-mode-btn is-active' : 'sk-mode-btn'}
-              onClick={() => t.setMode(m.key)}
-            >
-              {m.icon}
-              {tr(m)}
-            </button>
-          ))}
-        </div>
+        <LiquidGlassChips
+          ariaLabel={tr({ zh: '训练模式', en: 'Training mode' })}
+          items={modes.map((m) => ({ value: m.key, label: <>{m.icon}{tr(m)}</> }))}
+          value={t.mode}
+          onChange={t.setMode}
+        />
 
         <div className="sk-body">
           {t.mode === 'flt' ? (

@@ -861,47 +861,7 @@ body:where(:not([data-site-scenery]), [data-site-scenery='transparent']) .alg-ca
   color: var(--faint-foreground);
 }
 .alg-case-setup-copy:hover { color: var(--foreground); }
-
-.alg-ori-tabs {
-  display: flex;
-  gap: 4px;
-  border-bottom: 1px solid var(--border-default);
-  padding-bottom: 4px;
-  flex-wrap: wrap;
-}
 /* Global page-level ori switcher (above all cases). Larger hit area, denser layout. */
-.alg-ori-tabs-global {
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: 8px 24px 0;
-  border-bottom: none;
-  gap: 6px;
-}
-.alg-ori-tabs-global .alg-ori-tab {
-  font-size: 13px;
-  padding: 6px 14px;
-  border-radius: 6px;
-  border: 1px solid var(--border-default);
-  font-weight: 600;
-  letter-spacing: 0.04em;
-}
-.alg-ori-tab {
-  background: transparent;
-  border: 1px solid transparent;
-  border-bottom: none;
-  font-size: 11px;
-  padding: 3px 8px;
-  border-radius: 4px 4px 0 0;
-  color: var(--muted-foreground);
-  cursor: pointer;
-}
-.alg-ori-tab:hover { color: var(--foreground); }
-.alg-ori-tab.is-active {
-  background: var(--background);
-  border-color: var(--border-default);
-  color: var(--foreground);
-  font-weight: 600;
-}
 
 .alg-case-algs {
   display: flex;

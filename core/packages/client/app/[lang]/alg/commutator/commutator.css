@@ -75,27 +75,8 @@
     overflow-x: auto;
 }
 
-.cmt-tab {
-    padding: 8px 14px;
-    border: none;
-    background: transparent;
-    color: var(--cmt-text-sub);
-    font-family: inherit;
-    font-size: 0.88rem;
-    font-weight: 500;
-    cursor: pointer;
-    border-bottom: 2px solid transparent;
-    margin-bottom: -1px;
-    transition: all 0.15s;
-    white-space: nowrap;
-}
-
-.cmt-tab:hover { color: var(--cmt-text); }
-.cmt-tab.is-active { color: var(--cmt-accent); border-bottom-color: var(--cmt-accent); }
-
 @media (max-width: 480px) {
     .cmt-tabs { padding: 8px 1rem 0; }
-    .cmt-tab { padding: 8px 10px; font-size: 0.82rem; }
 }
 
 /* ── Main pane ── */

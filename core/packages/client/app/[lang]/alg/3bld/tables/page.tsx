@@ -12,6 +12,7 @@
 // 与穷举全集(37MB,只在 iframe 版 /blddb)的区别:那个是「任意 case 都能查到一条」,
 // 这里是「每个 case 挑一条背」,加起来 235KB。
 
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import PageHeading from '@/components/PageHeading';
 import { useEffect, useMemo, useState, type JSX } from 'react';
 import { parseAsStringEnum } from 'nuqs';
@@ -116,16 +117,9 @@ function SelectedGrid({ type, scheme }: { type: SelectedType; scheme: SchemeId }
     <>
       <div className="bld-tb-buffers">
         <span className="bld-db-group-label">{tr({ zh: '缓冲', en: 'Buffer' })}</span>
-        {groups.map((g) => (
-          <button
-            key={g.letter}
-            type="button"
-            className={`bld-seg-btn${g.letter === active?.letter ? ' is-on' : ''}`}
-            onClick={() => void setBuffer(g.letter)}
-          >
-            {g.position}
-          </button>
-        ))}
+        <LiquidGlassChips ariaLabel={tr({ zh: '缓冲', en: 'Buffer' })}
+          items={groups.map(g => ({ value: g.letter, label: g.position }))}
+          value={active?.letter} onChange={setBuffer} />
       </div>
       {active && (
         <div className="bld-tb-pairs">

@@ -8,6 +8,7 @@
  * Source / About) inside one React page. Persistence via localStorage replaces
  * upstream's cookie.js.
  */
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { useCopy } from '@/hooks/useCopy';
 import PageHeading from '@/components/PageHeading';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -131,13 +132,14 @@ export default function CommutatorPage() {
                 </a>
             </header>
 
-            <nav className="cmt-tabs" role="tablist">
-                <TabBtn active={tab === 'home'} onClick={() => setTab('home')}>{t('首页', 'Home')}</TabBtn>
-                <TabBtn active={tab === 'decompose'} onClick={() => setTab('decompose')}>{t('魔方公式', "Rubik's cube")}</TabBtn>
-                <TabBtn active={tab === 'excel'} onClick={() => setTab('excel')}>Excel</TabBtn>
-                <TabBtn active={tab === 'intro'} onClick={() => setTab('intro')}>{t('理论', 'Introduction')}</TabBtn>
-                <TabBtn active={tab === 'about'} onClick={() => setTab('about')}>{t('关于', 'About')}</TabBtn>
-            </nav>
+            <LiquidGlassChips ariaLabel={t('交换子工具视图', 'Commutator tool view')}
+                items={[
+                    { value: 'home', label: t('首页', 'Home') },
+                    { value: 'decompose', label: t('魔方公式', "Rubik's cube") },
+                    { value: 'excel', label: 'Excel' },
+                    { value: 'intro', label: t('理论', 'Introduction') },
+                    { value: 'about', label: t('关于', 'About') },
+                ] as const} value={tab} onChange={setTab} />
 
             <main className="cmt-main">
                 {tab === 'home' && <HomeTab onTry={() => setTab('decompose')} t={t} />}
@@ -150,19 +152,6 @@ export default function CommutatorPage() {
     );
 }
 
-function TabBtn({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
-    return (
-        <button
-            type="button"
-            role="tab"
-            aria-selected={active}
-            className={`cmt-tab${active ? ' is-active' : ''}`}
-            onClick={onClick}
-        >
-            {children}
-        </button>
-    );
-}
 
 function SettingsPanel({
     settings, updateSetting, t,

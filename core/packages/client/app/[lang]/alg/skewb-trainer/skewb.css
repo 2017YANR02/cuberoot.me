@@ -46,45 +46,6 @@
   color: color-mix(in srgb, var(--accent) 80%, var(--foreground));
 }
 
-/* ─── mode switcher (3 segmented buttons) ─── */
-.sk-modes {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding: 4px;
-  margin-bottom: 22px;
-  background: color-mix(in srgb, var(--foreground) 4%, transparent);
-  border: 1px solid color-mix(in srgb, var(--foreground) 10%, transparent);
-  border-radius: 999px;
-}
-.sk-mode-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 18px;
-  border: none;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--muted-foreground);
-  font-size: 0.92rem;
-  font-weight: 600;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background 0.12s, color 0.12s;
-}
-.sk-mode-btn:hover {
-  background: color-mix(in srgb, var(--foreground) 6%, transparent);
-  color: var(--foreground);
-}
-.sk-mode-btn.is-active {
-  background: var(--accent);
-  color: var(--accent-foreground);
-}
-.sk-mode-btn.is-active:hover {
-  background: color-mix(in srgb, var(--accent) 90%, black);
-  color: var(--accent-foreground);
-}
-
 /* ─── two-column body: stage + settings sidebar ─── */
 .sk-body {
   display: grid;
@@ -193,33 +154,6 @@
 .sk-toggle-btn:hover {
   background: color-mix(in srgb, var(--foreground) 6%, transparent);
   border-color: color-mix(in srgb, var(--foreground) 30%, transparent);
-}
-
-/* selection-mode switch (Category vs Case ID) — small inline segmented */
-.sk-select-mode {
-  display: inline-flex;
-  gap: 4px;
-  padding: 3px;
-  background: color-mix(in srgb, var(--foreground) 4%, transparent);
-  border: 1px solid color-mix(in srgb, var(--foreground) 10%, transparent);
-  border-radius: 999px;
-}
-.sk-select-mode-btn {
-  padding: 5px 12px;
-  border: none;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--muted-foreground);
-  font-size: 0.8rem;
-  font-weight: 600;
-  cursor: pointer;
-}
-.sk-select-mode-btn:hover {
-  color: var(--foreground);
-}
-.sk-select-mode-btn.is-active {
-  background: color-mix(in srgb, var(--accent) 18%, transparent);
-  color: color-mix(in srgb, var(--accent) 70%, var(--foreground));
 }
 
 /* ─── stage (scramble text + image + actions) ─── */
@@ -565,16 +499,6 @@
 @media (max-width: 480px) {
   .sk-root {
     padding: 16px 12px;
-  }
-  .sk-modes {
-    display: flex;
-    width: 100%;
-  }
-  .sk-mode-btn {
-    flex: 1 1 auto;
-    justify-content: center;
-    padding: 8px 10px;
-    font-size: 0.82rem;
   }
   .sk-scramble-text {
     font-size: 1.15rem;

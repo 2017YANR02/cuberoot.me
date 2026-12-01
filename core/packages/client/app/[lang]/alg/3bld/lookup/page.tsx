@@ -18,6 +18,7 @@
 // 六条对着上游页面实测的 fixture)。显示开关(起手 / 镜像 / 逆 case / 换位子写法 / 排序 /
 // 按成绩筛)在 _store/blddb-prefs-store.ts,对齐上游 /settings。
 
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import MoreToggle from '@/components/MoreToggle';
 import PageHeading from '@/components/PageHeading';
 import { useCallback, useEffect, useMemo, useState, type JSX } from 'react';
@@ -639,26 +640,15 @@ export default function BlddbLookupPage(): JSX.Element {
         {/* 编码方案就地切换 —— 与全站 3BLD 共用 bld-config-store,改这里别处跟着变。
             这页用不到缓冲设置(缓冲就是编码的第一个字母),所以不上整条 BldConfigBar。 */}
         {hydrated && (
-          <div className="bld-seg" role="tablist" aria-label={tr({ zh: '编码方案', en: 'Lettering scheme' })}>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={scheme === 'chichu'}
-              className={`bld-seg-btn${scheme === 'chichu' ? ' is-on' : ''}`}
-              onClick={() => setConfig({ scheme: 'chichu' })}
-            >
-              {tr({ zh: '彳亍', en: 'Chichu' })}
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={scheme === 'speffz'}
-              className={`bld-seg-btn${scheme === 'speffz' ? ' is-on' : ''}`}
-              onClick={() => setConfig({ scheme: 'speffz' })}
-            >
-              Speffz
-            </button>
-          </div>
+          <LiquidGlassChips
+            ariaLabel={tr({ zh: '编码方案', en: 'Lettering scheme' })}
+            items={[
+              { value: 'chichu', label: tr({ zh: '彳亍', en: 'Chichu' }) },
+              { value: 'speffz', label: "Speffz" },
+            ] as const}
+            value={scheme}
+            onChange={scheme => setConfig({ scheme })}
+          />
         )}
       </div>
 

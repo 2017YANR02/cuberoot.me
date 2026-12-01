@@ -1,5 +1,6 @@
 'use client';
 
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 
 import { useT } from '@/hooks/useT';
@@ -21,27 +22,6 @@ const panelStyle: CSSProperties = {
   gap: 16,
   minWidth: 0,
 };
-
-const tabRowStyle: CSSProperties = {
-  display: 'flex',
-  alignItems: 'center',
-  gap: 16,
-  borderBottom: '1px solid var(--border-default)',
-};
-
-function tabStyle(selected: boolean): CSSProperties {
-  return {
-    appearance: 'none',
-    border: 0,
-    borderBottom: selected ? '2px solid var(--accent)' : '2px solid transparent',
-    background: 'transparent',
-    color: selected ? 'var(--foreground)' : 'var(--muted-foreground)',
-    cursor: 'pointer',
-    font: 'inherit',
-    fontWeight: selected ? 600 : 400,
-    padding: '8px 2px 7px',
-  };
-}
 
 export function SkewbDrawPanel({ onDocumentChange }: SkewbDrawPanelProps) {
   const t = useT();
@@ -126,26 +106,15 @@ export function SkewbDrawPanel({ onDocumentChange }: SkewbDrawPanelProps) {
 
   return (
     <div style={panelStyle}>
-      <div role="tablist" aria-label={t('Skewb 绘图视图', 'Skewb drawing view')} style={tabRowStyle}>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={view === 'net'}
-          style={tabStyle(view === 'net')}
-          onClick={() => setView('net')}
-        >
-          {t('展开图', 'Net')}
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={view === 'stereo'}
-          style={tabStyle(view === 'stereo')}
-          onClick={() => setView('stereo')}
-        >
-          {t('立体图', '3D')}
-        </button>
-      </div>
+      <LiquidGlassChips
+        ariaLabel={t('Skewb 绘图视图', 'Skewb drawing view')}
+        items={[
+          { value: 'net', label: t('展开图', 'Net') },
+          { value: 'stereo', label: t('立体图', '3D') },
+        ] as const}
+        value={view}
+        onChange={setView}
+      />
 
       <div role="tabpanel" hidden={view !== 'net'}>
         <DrawCanvas

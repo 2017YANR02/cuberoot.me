@@ -1,5 +1,6 @@
 'use client';
 
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import {
   useCallback,
   useEffect,
@@ -54,13 +55,6 @@ const panelStyle: CSSProperties = {
   minWidth: 0,
 };
 
-const tabRowStyle: CSSProperties = {
-  display: 'flex',
-  alignItems: 'center',
-  gap: 16,
-  borderBottom: '1px solid var(--border-default)',
-};
-
 const fieldStyle: CSSProperties = {
   display: 'grid',
   gap: 5,
@@ -86,20 +80,6 @@ const selectStyle: CSSProperties = {
   fontSize: 13,
   padding: '4px 8px',
 };
-
-function tabStyle(selected: boolean): CSSProperties {
-  return {
-    appearance: 'none',
-    border: 0,
-    borderBottom: selected ? '2px solid var(--accent)' : '2px solid transparent',
-    background: 'transparent',
-    color: selected ? 'var(--foreground)' : 'var(--muted-foreground)',
-    cursor: 'pointer',
-    font: 'inherit',
-    fontWeight: selected ? 600 : 400,
-    padding: '8px 2px 7px',
-  };
-}
 
 function actionButtonStyle(primary: boolean, disabled: boolean): CSSProperties {
   return {
@@ -493,14 +473,15 @@ export function Sq1DrawPanel({ onDocumentChange }: Sq1DrawPanelProps) {
 
   return (
     <div style={panelStyle}>
-      <div role="tablist" aria-label={t('SQ1 绘图视图', 'SQ1 drawing view')} style={tabRowStyle}>
-        <button type="button" role="tab" aria-selected={view === 'single'} style={tabStyle(view === 'single')} onClick={() => setView('single')}>
-          {t('俯视图', 'Top view')}
-        </button>
-        <button type="button" role="tab" aria-selected={view === 'double'} style={tabStyle(view === 'double')} onClick={() => setView('double')}>
-          {t('双层图', 'Double view')}
-        </button>
-      </div>
+      <LiquidGlassChips
+        ariaLabel={t('SQ1 绘图视图', 'SQ1 drawing view')}
+        items={[
+          { value: 'single', label: t('俯视图', 'Top view') },
+          { value: 'double', label: t('双层图', 'Double view') },
+        ] as const}
+        value={view}
+        onChange={setView}
+      />
 
       <div role="tabpanel" hidden={view !== 'single'}>
         <DrawCanvas

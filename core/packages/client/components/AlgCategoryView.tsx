@@ -1,4 +1,5 @@
 'use client';
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import AlgSetupModeSelect from '@/components/AlgSetupModeSelect';
 import { requires3x3AlgCaseSetup } from '@cuberoot/shared/alg';
 
@@ -1676,18 +1677,9 @@ export default function AlgCategoryView({ puzzleParam, set, subgroupParam, initi
         const oriNames = data.cases[0]?.oriNames;
         if (!oriNames || oriNames.length <= 1 || f2lSlots.length > 1) return null;
         return (
-          <div className="alg-ori-tabs alg-ori-tabs-global">
-            {oriNames.map((name, i) => (
-              <button
-                key={i}
-                type="button"
-                className={`alg-ori-tab${activeOri === i ? ' is-active' : ''}`}
-                onClick={() => { setActiveOri(i); setCaseOri({}); }}
-              >
-                {shortOriName(name)}
-              </button>
-            ))}
-          </div>
+          <LiquidGlassChips ariaLabel={tr({ zh: '朝向', en: 'Orientation' })}
+            items={oriNames.map((name, value) => ({ value, label: shortOriName(name) }))}
+            value={activeOri} onChange={i => { setActiveOri(i); setCaseOri({}); }} />
         );
       })()}
 

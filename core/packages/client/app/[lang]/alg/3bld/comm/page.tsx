@@ -1,4 +1,5 @@
 'use client';
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import PageHeading from '@/components/PageHeading';
 import '@cuberoot/timer-ui/compact-select.css';
 
@@ -239,28 +240,17 @@ export default function CommLibraryPage(): JSX.Element {
 
       {/* ── toolbar: kind toggle + search ── */}
       <div className="bld-comm-toolbar">
-        <div className="bld-seg" role="tablist" aria-label={tr({ zh: '块类型', en: 'Piece type' })}>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={kind === 'corner'}
-            className={`bld-seg-btn${kind === 'corner' ? ' is-on' : ''}`}
-            onClick={() => setKind('corner')}
-          >
-            <Boxes size={15} />
-            {kindLabel('corner')}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={kind === 'edge'}
-            className={`bld-seg-btn${kind === 'edge' ? ' is-on' : ''}`}
-            onClick={() => setKind('edge')}
-          >
-            <Square size={15} />
-            {kindLabel('edge')}
-          </button>
-        </div>
+        <LiquidGlassChips
+          ariaLabel={tr({ zh: '块类型', en: 'Piece type' })}
+          items={[
+            { value: 'corner', label: <><Boxes size={15} />
+                      {kindLabel('corner')}</> },
+            { value: 'edge', label: <><Square size={15} />
+                      {kindLabel('edge')}</> },
+          ] as const}
+          value={kind}
+          onChange={setKind}
+        />
 
         <div className="bld-comm-search-wrap">
           <span className="bld-comm-search-icon">

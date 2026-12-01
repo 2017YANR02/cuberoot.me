@@ -1,5 +1,6 @@
 'use client';
 
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { useState } from 'react';
 import { HelpCircle, RefreshCw } from '@app-foundation/icons/lucide';
 import BoolToggle from '@/components/BoolToggle';
@@ -100,24 +101,17 @@ export default function AlgPanel({
         })}</h2>
 
         {/* category vs case-id view switch */}
-        <div className="sk-select-mode">
-          <button
-            type="button"
-            className={view === 'category' ? 'sk-select-mode-btn is-active' : 'sk-select-mode-btn'}
-            onClick={() => onView('category')}
-          >
-            {tr({ zh: '按类别', en: 'By Category'
-            })}
-          </button>
-          <button
-            type="button"
-            className={view === 'id' ? 'sk-select-mode-btn is-active' : 'sk-select-mode-btn'}
-            onClick={() => onView('id')}
-          >
-            {tr({ zh: '按案例编号', en: 'By Case ID'
-            })}
-          </button>
-        </div>
+        <LiquidGlassChips
+          ariaLabel={tr({ zh: '案例视图', en: 'Case view' })}
+          items={[
+            { value: 'category', label: tr({ zh: '按类别', en: 'By Category'
+                      }) },
+            { value: 'id', label: tr({ zh: '按案例编号', en: 'By Case ID'
+                      }) },
+          ] as const}
+          value={view}
+          onChange={onView}
+        />
 
         {/* convenience toggles */}
         <div className="sk-toggle-group">
