@@ -88,6 +88,8 @@
   overflow: hidden;
   line-height: 0;
 }
+.rs-base-examples { display: flex; flex-wrap: wrap; gap: 0.35rem 1rem; margin-top: 0.35rem; }
+.rs-base-examples > span { display: inline-flex; align-items: center; gap: 0.35rem; }
 .rs-scard-body {
   display: flex;
   flex-direction: column;

@@ -179,18 +179,12 @@ function subsetDotTitle(colors: ColorLetter[], winner?: ColorLetter): string {
     : base;
 }
 
-function homeBaseLabel(colors: ColorLetter[], winner?: ColorLetter): string {
-  if (!colors.length) return '';
-  const base = winner ?? colors[0];
-  const label = tr({ zh: `${COLOR_NAME[base].zh}底`, en: `${COLOR_NAME[base].en} base` });
-  if (colors.length === 1) return label;
-  const pool = colors.length === 6 ? tr({ zh: '六色', en: 'All colors' }) : tr({
-    zh: colors.map(c => COLOR_NAME[c].zh).join('、'),
-    en: colors.map(c => COLOR_NAME[c].en).join('/'),
-  });
-  return winner ? tr({ zh: `${pool}中取优（${label}）`, en: `${pool} (best: ${label})` })
-    : tr({ zh: `${pool}中取优`, en: `Best of ${pool}` });
-}
+const baseExamples: { colors: ColorLetter[]; highlight?: ColorLetter; zh: string; en: string }[] = [
+  { colors: ['W'], zh: '单色底', en: 'Single' },
+  { colors: ['W', 'Y'], highlight: 'Y', zh: '双色底 · 黄底最优', en: 'Dual · yellow is best' },
+  { colors: ['W', 'Y', 'R', 'O'], highlight: 'O', zh: '四色底 · 橙底最优', en: 'Four colors · orange is best' },
+  { colors: [...COLOR_LETTERS], highlight: 'G', zh: '六色底 · 绿底最优', en: 'All six · green is best' },
+];
 
 // 稀有卡顶标签:变体 + 类型(相同则合一)+ 步数,与下钻视图两个下拉口径一致。
 function rarityTag(uiVariant: string, metric: string, step: number, isZh: boolean): string {
@@ -321,7 +315,7 @@ function ScrambleCard({ event, scramble, m, lp, isZh, ssTarget, color, dotColors
       )}
       <div className="rs-scard-cube">
         <div className="rs-scard-actions">
-        {browse && dotList.length > 0 && (
+        {dotList.length > 0 && (
           <span className="rs-scard-dot" title={dotTitle} aria-label={dotTitle} aria-hidden={dotTitle ? undefined : true}>
             <SubsetSwatch colors={dotList} highlight={dotList.length > 1 ? color : undefined} />
           </span>
@@ -339,7 +333,7 @@ function ScrambleCard({ event, scramble, m, lp, isZh, ssTarget, color, dotColors
       <div className="rs-scard-body">
         {rarity && (
           <div className="rs-scard-rarity">
-            <span className="rs-scard-rtag">{[!browse && homeBaseLabel(dotList, color), rarity.tag].filter(Boolean).join(' · ')}</span>
+            <span className="rs-scard-rtag">{rarity.tag}</span>
             {rarity.prob && <span className="rs-scard-rprob">{rarity.prob}</span>}
           </div>
         )}
@@ -623,6 +617,18 @@ function RecentScramblesBrowser({ data, dist, eventsJson, isZh, lp, groups, date
         <button type="button" className="rs-browser-reset" onClick={() => update({ method: 'std', stage: 'cross', colors: 'BGORWY', moves: null, match: 'max', scope: 'recent' })}>{tr({ zh: '重置', en: 'Reset' })}</button>
       </div>}
     </div>
+    {event === '333' && !(custom && method === WHOLE_SOLVE) && (
+      <div className="rs-browser-note">
+        <div className="rs-base-examples">
+          {baseExamples.map(example => (
+            <span key={example.colors.length}>
+              <span className="rs-scard-dot" aria-hidden="true"><SubsetSwatch colors={example.colors} highlight={example.highlight} /></span>
+              {tr(example)}
+            </span>
+          ))}
+        </div>
+      </div>
+    )}
     {custom && event === '333' && <div className="rs-browser-summary" aria-live="polite">
       {archive && <h3>{tr({ zh: '历史打乱', en: 'Archived scrambles' })}</h3>}
       <AppLink href={`/scramble/stats?${distributionQuery}`} prefetch={false}>{tr({ zh: '查看分布', en: 'View distribution' })}</AppLink>
