@@ -21,6 +21,24 @@
   },
   "manualContracts": [
     {
+      "id": "desktop-macos-push-signing-profile",
+      "from": "apps/desktop/scripts/macos-push-config.ts",
+      "to": "macOS security and plutil",
+      "phase": "subprocess-native",
+      "mechanism": "Shell-free system calls decode an explicitly supplied provisioning profile and convert its public entitlements and the local signing plist.",
+      "owner": "desktop build",
+      "rationale": "Use the provisioning profile to validate the app identifier, team and APNs environment before producing the Tauri signing override.",
+      "replacement": "Keep these calls in the explicit macOS signing CLI and keep the provisioning profile at its supplied path.",
+      "subprocessCalls": [
+        { "file": "apps/desktop/scripts/macos-push-config.ts", "mechanism": "execFileSync", "target": "security", "count": 1 },
+        { "file": "apps/desktop/scripts/macos-push-config.ts", "mechanism": "execFileSync", "target": "plutil", "count": 3 }
+      ],
+      "evidence": [
+        { "file": "core/apps/desktop/scripts/macos-push-config.ts", "contains": "execFileSync('security', ['cms', '-D', '-i', profile])" },
+        { "file": "core/apps/desktop/scripts/macos-push-config.ts", "contains": "execFileSync('plutil', ['-extract', 'Entitlements', 'json'" }
+      ]
+    },
+    {
       "id": "assistant-scramble-example-regression",
       "from": "apps/api/tests/site_assistant_community_accuracy.test.ts",
       "to": "C++17 compiler, temporary test binary and isolated Python interpreter",

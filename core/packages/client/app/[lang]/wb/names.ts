@@ -187,10 +187,10 @@ for (const [name, zh] of Object.entries(wbTerms)) terms.set(name, zh);
 // Match whole names before shorter names and modifiers, keeping unknown upstream names intact.
 const escaped = [...terms.keys()].sort((a, b) => b.length - a.length)
   .map(key => key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-const pattern = new RegExp(`(?<![a-z0-9])(?:${escaped.join('|')})(?![a-z0-9])`, 'gi');
+const pattern = new RegExp(`(^|[^a-z0-9])(${escaped.join('|')})(?![a-z0-9])`, 'gi');
 
 export function wbEventZh(name: string): string {
-  return name.replace(pattern, part => terms.get(part.toLowerCase())!)
+  return name.replace(pattern, (_, prefix: string, part: string) => prefix + terms.get(part.toLowerCase())!)
     .replace(/\b(\d+)x\1x\1\b/gi, (_, size: string) => EVENT_DISPLAY_ZH[size.repeat(3)] ?? `${size}阶`)
     .replace(/\b(\d+) puzzle\b/gi, '$1 数码')
     .replace(/\b(\d+)-man\b/gi, '$1 人')

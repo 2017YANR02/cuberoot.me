@@ -2,6 +2,7 @@ import { sessionFetch } from '@/lib/session-fetch';
 import { apiUrl } from './api-base';
 import { authHeaders, handleApi } from './admin-api';
 import i18n, { normalizeAppLang } from '@/i18n/i18n-client';
+import { tr } from '@/i18n/tr';
 import type { RecordNotificationPreferences } from '@cuberoot/shared/record-notifications';
 import type { CompetitionNotificationPreferences } from '@cuberoot/shared/competition-notifications';
 
@@ -59,8 +60,7 @@ export async function fetchNotifications(limit = 30, search?: { q: string; kinds
   if (search?.q) {
     const result = await handleApi<{ items: SiteNotification[] }>(r);
     if (!Array.isArray(result.items)) {
-      throw new Error(normalizeAppLang(i18n.language) === 'zh'
-        ? '当前服务器尚未启用消息搜索。' : 'Notification search is not enabled on this server yet.');
+      throw new Error(tr({ zh: '当前服务器尚未启用消息搜索。', en: 'Notification search is not enabled on this server yet.' }));
     }
     return result.items;
   }

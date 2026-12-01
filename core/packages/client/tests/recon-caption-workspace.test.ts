@@ -179,7 +179,7 @@ it('previews and exports the verified cues from one review surface, and drops st
       .find(item => item.textContent === 'Full frame and duration with captions');
     await act(async () => { fullExport!.click(); await vi.dynamicImportSettled(); });
     expect(renderReconVideo).toHaveBeenCalledWith(file, cues, expect.objectContaining({ ...style, size: 80, cubeScale: 1.25 }),
-      expect.any(Function), expect.any(AbortSignal), cubingCube, undefined, { start: 0, end: 2 });
+      expect.any(Function), expect.any(AbortSignal), cubingCube, undefined, { start: 0, end: 2 }, undefined);
     const ring = frame.querySelector(':scope > [role="progressbar"]');
     const updateProgress = vi.mocked(renderReconVideo).mock.lastCall![3];
     act(() => updateProgress(54));

@@ -85,8 +85,10 @@ export function CompetitionPublicDetail({
   const countdown = useCompetitionCountdown(open || status === 'registration_upcoming' ? Date.parse(deadline) : NaN);
   const registrationTime = <div className="competition-public-range">
     <time dateTime={competition.registrationOpensAt}>{competitionDateTime(competition.registrationOpensAt)}</time>
-    <span aria-hidden="true">–</span>
-    <time dateTime={competition.registrationClosesAt}>{competitionDateTime(competition.registrationClosesAt)}</time>
+    <span className="competition-public-range-end">
+      <span aria-hidden="true">–</span>
+      <time dateTime={competition.registrationClosesAt}>{competitionDateTime(competition.registrationClosesAt)}</time>
+    </span>
   </div>;
   const price = feeRange(competition, t('免费', 'Free'));
   const devices = Array.from(new Set(competition.projects.map(project => competitionDeviceName(project.device, t)))).join(' / ');

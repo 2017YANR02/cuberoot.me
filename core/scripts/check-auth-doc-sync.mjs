@@ -101,7 +101,7 @@ const EXACT = new Set([
   'apps/mobile/src/native/secure-storage.ts', 'apps/desktop/src/tauri-host.ts',
   'apps/mobile/src/native/notification-open.ts', 'packages/app-ui/src/notification-navigation.ts',
   'packages/shared/src/notification_push.ts',
-  'apps/mobile/src/native/record-push.ts', 'apps/mobile/src/native/record-push-controller.ts',
+  'apps/mobile/src/native/record-push.ts', 'packages/app-ui/src/inbox-push.ts', 'apps/desktop/src/inbox-push.ts',
   'apps/mobile/src/native/record-push-plugin.ts',
   'apps/api/src/routes/notifications.ts', 'apps/api/src/utils/push_device.ts',
   'apps/desktop/src-tauri/src/lib.rs', 'apps/harmony/src/harmony-host.ts',

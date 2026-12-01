@@ -162,7 +162,7 @@ describe('account lifecycle source-review drift', () => {
     ['@cuberoot/client', 'app/auth/social/callback/page.tsx'], ['@cuberoot/client', 'components/account/AccountSettings.tsx'],
     ['@cuberoot/shared', 'src/auth/web_session.ts'], ['@cuberoot/app-ui', 'src/auth/installed-auth.ts'],
     ['@cuberoot/mobile', 'src/mobile-auth.ts'], ['@cuberoot/desktop', 'src-tauri/src/lib.rs'],
-    ['@cuberoot/mobile', 'src/native/record-push.ts'], ['@cuberoot/mobile', 'src/native/record-push-controller.ts'],
+    ['@cuberoot/mobile', 'src/native/record-push.ts'], ['@cuberoot/app-ui', 'src/inbox-push.ts'], ['@cuberoot/desktop', 'src/inbox-push.ts'],
     ['@cuberoot/mobile', 'android/app/src/main/java/me/cuberoot/app/RecordPushPlugin.java'],
     ['@cuberoot/mobile', 'ios/App/App/AppleMembershipPlugin.swift'],
     ['@cuberoot/mobile', 'android/app/src/main/java/me/cuberoot/app/GoogleMembershipPlugin.java'],

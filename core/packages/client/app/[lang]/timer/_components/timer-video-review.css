@@ -50,10 +50,10 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-.timer-video-scramble-toggle + .timer-video-source-actions > button:first-child {
+.timer-video-scramble-toggle + .timer-video-source-actions > .timer-video-source-action:first-child {
   justify-content: flex-start;
 }
-.timer-video-scramble-toggle + .timer-video-source-actions > button:last-child {
+.timer-video-scramble-toggle + .timer-video-source-actions > .timer-video-source-action:last-child {
   justify-content: flex-end;
 }
 @media (hover: hover) {

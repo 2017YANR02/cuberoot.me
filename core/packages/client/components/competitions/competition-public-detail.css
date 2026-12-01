@@ -155,6 +155,7 @@ body[data-site-scenery] .competitions.competition-public-detail[data-offstage] .
 .competition-public-schedule dd { margin: 0; text-align: end; font-size: .8125rem; }
 .competition-public-range { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 2px 5px; }
 .competition-public-range time { white-space: nowrap; }
+.competition-public-range-end { display: inline-flex; align-items: baseline; gap: 5px; }
 .competition-public-overview :is(.competition-public-fold, .competition-rules) {
   margin: 0;
   border-block-end: 1px solid var(--border-default);
