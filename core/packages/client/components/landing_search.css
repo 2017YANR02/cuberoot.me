@@ -131,7 +131,7 @@ body:has(.clawd-deskpet[data-home-pet="collapsed"]) .landing-page .landing-searc
 @media screen and (prefers-reduced-motion: no-preference) {
   @supports (mask-composite: exclude) or (-webkit-mask-composite: xor) {
     /* Paint the moving highlight within the existing one-pixel rim. */
-    .landing-page > .landing-search .landing-search-input:not(.is-drag-over)::after {
+    .agent-composer-surface:not(.is-drag-over)::after {
       --landing-search-glow-tail: color-mix(in srgb, var(--landing-search-lavender) 72%, transparent);
       content: '';
       position: absolute;

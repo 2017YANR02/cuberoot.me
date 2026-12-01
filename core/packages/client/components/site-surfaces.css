@@ -390,7 +390,7 @@ body:not([data-site-scenery]) .landing-search-results-surface {
 }
 
 body[data-site-scenery] :is(
-  .landing-search-input:not(.is-drag-over),
+  .landing-search-input:where(:not(.agent-composer-surface)):not(.is-drag-over),
   .landing-search-results-surface,
   .landing-search-results-surface .landing-search-item
 ) {
@@ -403,12 +403,11 @@ body[data-site-scenery] :is(
   background: transparent;
 }
 
-body[data-site-scenery] .landing-search-input:not(.is-drag-over) {
+body[data-site-scenery] .landing-search-input:where(:not(.agent-composer-surface)):not(.is-drag-over) {
   --af-glass-width: 0px;
 }
 
 body[data-site-scenery] :is(
-  .landing-page > .landing-search .landing-search-input:not(.is-drag-over),
   .landing-search-results-surface,
   .landing-search-results-surface .landing-search-item
 ) {
@@ -432,22 +431,20 @@ body[data-site-scenery] .landing-search-results-surface .landing-search-item:hov
   --af-glass-rim: linear-gradient(var(--accent), var(--accent));
 }
 
-.landing-page > .landing-search .landing-search-input:not(.is-drag-over) {
+/* Both Agent inputs float over changing content, even on a plain theme. */
+.af-glass-surface.agent-composer-surface:not(.is-drag-over) {
+  --af-glass-content: '';
+  --af-glass-width: 1px;
+  --af-glass-tint: var(--glass-surface-bg);
   --landing-search-lavender: #b9a0ea;
-  --landing-search-edge: color-mix(in srgb, var(--landing-search-lavender) 72%, var(--border-default));
+  --af-glass-edge: color-mix(in srgb, var(--landing-search-lavender) 72%, var(--border-default));
+  background: transparent;
+  border-color: transparent;
 }
 
-.landing-page > .landing-search .landing-search-input:not(.is-drag-over):focus-within {
-  --landing-search-edge: var(--landing-search-lavender);
+.af-glass-surface.agent-composer-surface:not(.is-drag-over):focus-within {
+  --af-glass-edge: var(--landing-search-lavender);
   box-shadow: none;
-}
-
-body:not([data-site-scenery]) .landing-page > .landing-search .landing-search-input:not(.is-drag-over) {
-  border-color: var(--landing-search-edge);
-}
-
-body[data-site-scenery] .landing-page > .landing-search .landing-search-input:not(.is-drag-over) {
-  --af-glass-edge: var(--landing-search-edge);
 }
 
 body[data-site-scenery] .landing-search-plus-menu.af-glass-surface[data-site-surface='popover'] {
