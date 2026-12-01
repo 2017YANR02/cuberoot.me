@@ -1,4 +1,5 @@
 'use client';
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { useCopy } from '@/hooks/useCopy';
 import PageHeading from '@/components/PageHeading';
 import MoreToggle from '@/components/MoreToggle';
@@ -848,21 +849,9 @@ export default function SymmetryPage() {
         </p>
       </header>
 
-      <nav className="sym-tabs" aria-label={t('视图', 'View')}>
-        {VIEWS.map((v) => (
-          <button
-            key={v}
-            type="button"
-            className={`sym-tab${view === v ? ' is-on' : ''}`}
-            aria-pressed={view === v}
-            onClick={() => setView(v)}
-          >
-            {v === 'search' && t('搜索', 'Search')}
-            {v === 'analyze' && t('分析', 'Analyze')}
-            {v === 'catalog' && t('图鉴', 'Catalog')}
-          </button>
-        ))}
-      </nav>
+      <LiquidGlassChips ariaLabel={t('视图', 'View')} items={VIEWS}
+        value={view} onChange={setView}
+        getLabel={v => v === 'search' ? t('搜索', 'Search') : v === 'analyze' ? t('分析', 'Analyze') : t('图鉴', 'Catalog')} />
 
       {view === 'search' && <SearchView t={t} typeIdx={safeIdx} setTypeIdx={pick} />}
       {view === 'analyze' && <AnalyzeView t={t} />}

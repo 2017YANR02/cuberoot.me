@@ -152,7 +152,6 @@ function GenPageInner() {
           <div ref={setCompHeaderSlot} className="gen-comp-header-slot" />
         )}
         <LiquidGlassChips<Mode>
-          className="gen-mode-chips"
           items={MODE_ORDER}
           value={mode}
           onChange={setMode}

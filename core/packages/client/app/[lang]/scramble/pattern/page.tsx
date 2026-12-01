@@ -9,6 +9,7 @@
  * and the clock SVG helper from sibling /scramble/gen.
  */
 
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { useCopy } from '@/hooks/useCopy';
 import PageHeading from '@/components/PageHeading';
 import { useEffect, useMemo, useState } from 'react';
@@ -164,27 +165,9 @@ export default function PatternsPage() {
               if (next) setPuzzle(next);
             }}
           />
-          <nav className="pat-filters" role="tablist">
-            <button
-              type="button"
-              role="tab"
-              className={`pat-filter${filter === ALL ? ' is-active' : ''}`}
-              onClick={() => setFilter(ALL)}
-            >
-              {t('全部', 'All')}
-            </button>
-            {categories.map((c) => (
-              <button
-                key={c}
-                type="button"
-                role="tab"
-                className={`pat-filter${filter === c ? ' is-active' : ''}`}
-                onClick={() => setFilter(c)}
-              >
-                {pick(CATEGORY_LABEL[c])}
-              </button>
-            ))}
-          </nav>
+          <LiquidGlassChips ariaLabel={t('图案分类', 'Pattern category')}
+            items={[ALL, ...categories]} value={filter} onChange={setFilter}
+            getLabel={category => category === ALL ? t('全部', 'All') : pick(CATEGORY_LABEL[category])} />
         </div>
 
         {visiblePatterns.length === 0 ? (

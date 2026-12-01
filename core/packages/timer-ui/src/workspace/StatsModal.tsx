@@ -1,4 +1,5 @@
 'use client';
+import LiquidGlassChips from '../LiquidGlassChips';
 import { browserClipboardTransport, useClipboardFeedback } from '../browser-clipboard';
 import MoreToggle from '../MoreToggle';
 import { TimerRoomDialog } from '../TimerRoomDialog';
@@ -195,31 +196,13 @@ export default function StatsModal({ event, solves: rawSolves, isZh, onClose, on
     <TimerRoomDialog className="timer-modal stats-modal" language={isZh ? 'zh' : 'en'} onClose={onClose} title={tr({en:'Full stats',zh:'完整统计'}) + ' — ' + evName}>
         <div className={`stats-modal-body stats-tab-${tab}`}>
 
-        <div className="stats-tab-bar" role="tablist">
-          {([
-            { id: 'overview' as const, labelZh: '概览', labelEn: 'Overview', Icon: LayoutDashboard
-            },
-            { id: 'daily'    as const, labelZh: '按天', labelEn: 'By day',  Icon: CalendarDays
-            },
-            { id: 'charts'   as const, labelZh: '图表', labelEn: 'Charts',   Icon: BarChart3
-            },
-            { id: 'cases'    as const, labelZh: '案例', labelEn: 'Cases',    Icon: Layers },
-          ]).map(({ id, labelZh, labelEn, Icon }) => {
-            const active = tab === id;
-            return (
-              <button
-                key={id}
-                role="tab"
-                aria-selected={active}
-                onClick={() => setTab(id)}
-                className={active ? 'stats-tab active' : 'stats-tab'}
-              >
-                <Icon size={14} aria-hidden />
-                <span>{tr({zh: labelZh, en: labelEn})}</span>
-              </button>
-            );
-          })}
-        </div>
+        <LiquidGlassChips ariaLabel={tr({ zh: '统计视图', en: 'Statistics view' })}
+          items={[
+            { value: 'overview', label: <><LayoutDashboard size={14} />{tr({ zh: '概览', en: 'Overview' })}</> },
+            { value: 'daily', label: <><CalendarDays size={14} />{tr({ zh: '按天', en: 'By day' })}</> },
+            { value: 'charts', label: <><BarChart3 size={14} />{tr({ zh: '图表', en: 'Charts' })}</> },
+            { value: 'cases', label: <><Layers size={14} />{tr({ zh: '案例', en: 'Cases' })}</> },
+          ] as const} value={tab} onChange={setTab} />
 
         <div className="modal-section" data-tab="overview">
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
