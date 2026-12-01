@@ -40,3 +40,25 @@ test('file reuse requires the same detector input and restores the output tracke
   expect((await cache.probe({ ...read, timestamp: .08 }, bitmap, tracker, settings))?.result).toBe(detection);
   expect(tracker.state).toEqual(new RoiTracker().state);
 });
+
+test('an exposure on the movie clock survives encoding and interleaved missing frames', async () => {
+  const fingerprint = vi.fn(async () => Uint8Array.of(0));
+  const cache = new RecordedFrameObservations(fingerprint);
+  const bitmap = { width: 1920, height: 1080 } as ImageBitmap;
+  const settings: Settings = { thresholds: [.4], presenceThreshold: .05, bboxThreshold: .25, roiPadding: .4 };
+  const tracker = new RoiTracker();
+  const capture = { mode: 'capture' as const, movieClock: true, takeId: 'take', timestamp: .100001 };
+  const saved = await cache.probe(capture, bitmap, tracker, settings);
+  const cube = { box: [400, 500, 500, 600] as [number, number, number, number], score: .9 };
+  tracker.initialize(cube, 1920, 1080, .4);
+  const result = { cube, detections: [{}] } as FrameResult;
+  saved?.save?.(result);
+  const review = { ...capture, mode: 'review' as const, timestamp: .1 };
+  expect((await cache.probe(review, bitmap, tracker, settings))?.result).toBe(result);
+  expect(await cache.probe({ ...review, timestamp: .12 }, bitmap, tracker, settings)).toBeUndefined();
+  expect(await cache.probe({ ...review, takeId: 'different' }, bitmap, tracker, settings)).toBeUndefined();
+  expect(await cache.probe(review, { width: 1080, height: 1920 } as ImageBitmap, tracker, settings)).toBeUndefined();
+  tracker.initialize({ ...cube, box: [50, 40, 100, 95] }, 1920, 1080, .4);
+  expect(await cache.probe(review, bitmap, tracker, settings)).toBeUndefined();
+  expect(fingerprint).not.toHaveBeenCalled();
+});

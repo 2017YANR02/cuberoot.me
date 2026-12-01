@@ -85,9 +85,9 @@ final class ReviewCamera: NSObject, WKScriptMessageHandlerWithReply {
             let camera = ReviewCaptureController(device: device, format: format, rate: rate, url: url)
             let split = body["splitReview"] as? Bool == true
             if split {
-                camera.sendFrame = { jpeg, timestamp, completed in
-                    web.callAsyncJavaScript("await window.cubeRootReviewFrame?.(jpeg, timestamp)",
-                                            arguments: ["jpeg": jpeg, "timestamp": timestamp],
+                camera.sendFrame = { jpeg, timestamp, movieClock, completed in
+                    web.callAsyncJavaScript("await window.cubeRootReviewFrame?.(jpeg, timestamp, movieClock)",
+                                            arguments: ["jpeg": jpeg, "timestamp": timestamp, "movieClock": movieClock],
                                             in: message.frameInfo, in: .page) { _ in completed() }
                 }
             }
@@ -216,7 +216,7 @@ private final class ReviewCaptureController: UIViewController, AVCaptureFileOutp
         CATransaction.commit()
     }
 
-    var sendFrame: ((String, Double, @escaping () -> Void) -> Void)?
+    var sendFrame: ((String, Double, Bool, @escaping () -> Void) -> Void)?
     private(set) var movieSeconds = 0.0
     private let samples = AVCaptureVideoDataOutput()
     private let sampleQueue = DispatchQueue(label: "me.cuberoot.camera.analysis", qos: .utility)
@@ -224,6 +224,7 @@ private final class ReviewCaptureController: UIViewController, AVCaptureFileOutp
     private let rgb = CGColorSpace(name: CGColorSpace.sRGB)!
     private let surface = ReviewCaptureSurface()
     private var framePending = false
+    private var movieStartPTS: Double?
     private var firstSample: Double?
     private var firstMovieTime = 0.0
     private var lastSample = -Double.infinity
@@ -394,12 +395,15 @@ private final class ReviewCaptureController: UIViewController, AVCaptureFileOutp
             let elapsed = movie.recordedDuration.seconds
             firstMovieTime = elapsed.isFinite ? max(0, elapsed) : 0
         }
-        let elapsed = pts - (firstSample ?? pts)
+        if #available(iOS 18.2, *), movieStartPTS == nil { return }
+        let aligned = movieStartPTS != nil
+        let elapsed = pts - (movieStartPTS ?? firstSample ?? pts)
+        guard elapsed >= 0 else { return }
         // Match the file detector's FrameSelector: preserve low-rate inputs;
         // for faster inputs take the first available frame in each 1/30s bucket.
         let bucket = Int(floor(elapsed * 30 + 0.0001))
         guard rate <= 30 || bucket > lastAnalysisBucket else { return }
-        let timestamp = elapsed + firstMovieTime
+        let timestamp = aligned ? elapsed : elapsed + firstMovieTime
         let image = CIImage(cvPixelBuffer: buffer)
         guard let jpeg = context.jpegRepresentation(of: image, colorSpace: rgb, options: [:]) else { return }
         lastSample = pts
@@ -407,7 +411,7 @@ private final class ReviewCaptureController: UIViewController, AVCaptureFileOutp
         framePending = true
         let encoded = jpeg.base64EncodedString()
         DispatchQueue.main.async {
-            sendFrame(encoded, timestamp) {
+            sendFrame(encoded, timestamp, aligned) {
                 self.sampleQueue.async { self.framePending = false }
             }
         }
@@ -418,6 +422,15 @@ private final class ReviewCaptureController: UIViewController, AVCaptureFileOutp
         queue.async { if self.movie.isRecording { self.movie.stopRecording() } }
     }
     func fileOutput(_ output: AVCaptureFileOutput, didStartRecordingTo fileURL: URL, from connections: [AVCaptureConnection]) {
+        recordingDidStart()
+    }
+    @available(iOS 18.2, *)
+    func fileOutput(_ output: AVCaptureFileOutput, didStartRecordingTo fileURL: URL, startPTS: CMTime,
+                    from connections: [AVCaptureConnection]) {
+        sampleQueue.async { self.movieStartPTS = startPTS.seconds }
+        recordingDidStart()
+    }
+    private func recordingDidStart() {
         DispatchQueue.main.async {
             self.shutter.isEnabled = true
             self.timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in

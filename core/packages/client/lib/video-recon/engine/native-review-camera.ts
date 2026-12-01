@@ -27,7 +27,7 @@ export async function nativeRecordingFormats(front: boolean): Promise<string[]> 
 
 interface NativeFrames {
   accepts(): boolean;
-  frame(bitmap: ImageBitmap, timestamp: number): void;
+  frame(bitmap: ImageBitmap, timestamp: number, movieClock: boolean): void;
 }
 
 export async function recordNativeMovie({ front, height, rate }: NativeRecordingFormat, frames: NativeFrames) {
@@ -39,12 +39,13 @@ export async function recordNativeMovie({ front, height, rate }: NativeRecording
   input.hidden = true;
   input.dataset.nativeReviewFile = '';
   document.body.append(input);
-  const frameWindow = window as Window & { cubeRootReviewFrame?: (jpeg: string, timestamp: number) => Promise<void> };
-  const receiveFrame = async (jpeg: string, timestamp: number) => {
+  const frameWindow = window as Window & { cubeRootReviewFrame?: (jpeg: string, timestamp: number, movieClock?: boolean) => Promise<void> };
+  const receiveFrame = async (jpeg: string, timestamp: number, movieClock = false) => {
     if (!frames.accepts() || !Number.isFinite(timestamp) || timestamp < 0) return;
-    const bytes = Uint8Array.from(atob(jpeg), c => c.charCodeAt(0));
+    const bytes = typeof Uint8Array.fromBase64 === 'function'
+      ? Uint8Array.fromBase64(jpeg) : Uint8Array.from(atob(jpeg), c => c.charCodeAt(0));
     const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/jpeg' }));
-    frames.frame(bitmap, timestamp);
+    frames.frame(bitmap, timestamp, movieClock);
   };
   frameWindow.cubeRootReviewFrame = receiveFrame;
   try {

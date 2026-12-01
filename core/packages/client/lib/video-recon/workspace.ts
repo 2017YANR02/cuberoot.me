@@ -75,7 +75,7 @@ function memoizeLast<Args extends unknown[], Result>(calculate: (...args: Args) 
  * keep ownership of admitted frames. React observes immutable UI snapshots. */
 export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: WorkspaceTab, onReviewFile?: (file: File, scramble: string, live?: TimerReconstructionResult) => void) {
   type Wireframe = { timestamp: number; width: number; height: number; polygons: [number, number][][] };
-  type TakeObservations = { takeId: string; origin: number; wireframes: Wireframe[] };
+  type TakeObservations = { takeId: string; origin: number; movieClock?: boolean; wireframes: Wireframe[] };
   let liveObservations: TakeObservations | undefined;
   const recordings = new WeakMap<File, TakeObservations>();
   let reusedDetections = 0;
@@ -1257,10 +1257,11 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     const current = () => !disposed && state.cameraRecording?.id === id && state.cameraRecording.phase === 'recording';
     return {
       accepts: () => current() && state.status === 'ready' && state.running && cameraQueue.length < queueLimit,
-      frame(bitmap: ImageBitmap, timestamp: number) {
+      frame(bitmap: ImageBitmap, timestamp: number, movieClock = true) {
         if (!current() || !selector.accept(timestamp) || cameraQueue.length >= queueLimit) { bitmap.close(); return; }
         // Bound full-resolution buffered images by bytes as well as frames.
         queueLimit = Math.max(2, Math.min(30, Math.floor(64 * 1024 ** 2 / (4 * bitmap.width * bitmap.height))));
+        if (liveObservations) liveObservations.movieClock = movieClock;
         lastTimestamp = timestamp;
         admitted++;
         enqueueCameraFrame({ bitmap, timestamp });
@@ -1496,10 +1497,10 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     let recordingCache: RecordingCacheRequest | undefined;
     if (counted && !crop) {
       if (currentFrame.camera && liveObservations) {
-        recordingCache = { mode: 'capture', takeId: liveObservations.takeId, timestamp: timestamp - liveObservations.origin };
+        recordingCache = { mode: 'capture', takeId: liveObservations.takeId, timestamp: timestamp - liveObservations.origin, movieClock: liveObservations.movieClock };
       } else if (state.sourceKind === 'video' && state.uploadedFile) {
         const take = recordings.get(state.uploadedFile);
-        if (take) recordingCache = { mode: 'review', takeId: take.takeId, timestamp };
+        if (take) recordingCache = { mode: 'review', takeId: take.takeId, timestamp, movieClock: take.movieClock };
       }
     }
     send(

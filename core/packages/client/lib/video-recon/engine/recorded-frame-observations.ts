@@ -4,11 +4,13 @@ export interface RecordingCacheRequest {
   mode: 'capture' | 'review';
   takeId: string;
   timestamp: number;
+  movieClock?: boolean;
 }
 
 interface Observation {
   input: string;
-  pixels: Promise<Uint8Array | undefined>;
+  pixels?: Promise<Uint8Array | undefined>;
+  movieClock: boolean;
   output: TrackingState;
   result: FrameResult;
 }
@@ -51,16 +53,27 @@ export class RecordedFrameObservations {
       this.rows.clear();
       this.takeId = takeId;
     }
-    // WebCodecs timestamps are expressed in integer microseconds.
-    const time = Math.round(timestamp * 1e6);
+    // Media timestamps from the same recorded exposure can round differently
+    // across the capture clock and the encoded track's time base.
+    const movieClock = request.movieClock === true;
+    const time = Math.round(timestamp * (movieClock ? 1000 : 1e6));
     const row = this.rows.get(time);
     if (mode === 'review' ? !row : this.rows.size >= 1800) return;
-    const input = JSON.stringify([bitmap.width, bitmap.height, settings, tracker.state]);
-    if (mode === 'review' && row?.input !== input) return;
-    const fingerprint = this.fingerprint(bitmap, tracker.roi);
+    const input = JSON.stringify([bitmap.width, bitmap.height, settings, movieClock ? null : tracker.state]);
+    if (mode === 'review' && (row?.movieClock !== movieClock || row.input !== input)) return;
+    // Native preview and encoded movie are two encodings of the same exposure.
+    // Keep its observed points, then run fitting in the complete movie sequence.
+    if (movieClock && row && mode === 'review') {
+      const roi = tracker.roi, cube = row.result.cube?.box;
+      if (!cube || row.result.trackingLost || !row.result.detections.length) return;
+      if (roi && (cube[2] <= roi[0] || cube[0] >= roi[2] || cube[3] <= roi[1] || cube[1] >= roi[3])) return;
+      tracker.restore(row.output);
+      return { result: row.result };
+    }
+    const fingerprint = movieClock ? undefined : this.fingerprint(bitmap, tracker.roi);
     if (mode === 'capture') {
       return { save: (result: FrameResult) => {
-        this.rows.set(time, { input, pixels: fingerprint, output: tracker.state, result });
+        this.rows.set(time, { input, movieClock, pixels: fingerprint, output: tracker.state, result });
       } };
     }
     const [captured, pixels] = await Promise.all([row?.pixels, fingerprint]);
