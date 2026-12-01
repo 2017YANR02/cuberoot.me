@@ -27,6 +27,14 @@ const onResume = (sync: () => void) => CapacitorApp.addListener('appStateChange'
 
 export function useMobileAuth(language: SupportedLanguage) {
   const auth = useInboxPushAuth(useInstalledAuth(language, mobileAuthPort), recordPush, onResume);
+  const { accountReadError, refreshAccountSession, retryAccountRead } = auth;
+  useEffect(() => {
+    // The system browser, Settings, or another device may have changed the account.
+    const refresh = accountReadError ? retryAccountRead : refreshAccountSession;
+    const handle = onResume(() => { void refresh().catch(() => undefined); });
+    return () => { void handle.then(listener => listener.remove()).catch(() => undefined); };
+  }, [accountReadError, refreshAccountSession, retryAccountRead]);
+
   useEffect(() => {
     const session = auth.session;
     if (Capacitor.getPlatform() !== 'ios' || !session?.user.uid || auth.loading) return;

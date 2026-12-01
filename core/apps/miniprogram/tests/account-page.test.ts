@@ -152,6 +152,37 @@ describe('mini program account page', () => {
     expect(page.data.accountSection).toBe('security');
   });
 
+  it.each(['wechat', 'douyin'] as const)('revalidates the cached account and ignores expired responses for a previous login on %s', async target => {
+    const account = (name: string, uid: number) => ({
+      token: name.repeat(20), user: { uid, name, avatar: '', wcaId: null },
+    });
+    let stored: ReturnType<typeof account> | null = account('A', 1);
+    let finish!: (statusCode: number) => void;
+    const page = await loadPage({
+      getStorageInfoSync: () => ({ keys: stored ? ['cuberoot:session'] : [] }),
+      getStorageSync: (key: string) => key === 'cuberoot:session' ? stored : null,
+      removeStorageSync: () => { stored = null; },
+      getLaunchOptionsSync: normalLaunchOptions,
+      request: (options: { success(value: unknown): void }) => {
+        finish = statusCode => options.success({ statusCode, data: {} });
+      },
+    }, target);
+    page.onLoad();
+    page.onShow();
+    stored = account('B', 2);
+    finish(401);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(stored?.user.name).toBe('B');
+    page.onShow();
+    finish(503);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(page.data.displayName).toBe('B');
+    page.onShow();
+    finish(401);
+    await vi.waitFor(() => expect(page.data.loginRequired).toBe(true));
+    expect(stored).toBeNull();
+  });
+
   it('reads and updates Douyin space follows through the signed-in account', async () => {
     const token = 's'.repeat(20);
     const session = { token, user: { uid: 42, name: 'Member', wcaId: null, avatar: '' } };

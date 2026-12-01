@@ -1,5 +1,6 @@
 'use client';
 
+import { embeddedSessionHeader } from './embedded-session-scope';
 import { useSyncExternalStore } from 'react';
 import { decodeIdentityChoicePending, IDENTITY_CHOICE_PROVIDERS, type PendingIdentity } from '@cuberoot/shared/auth/web-session';
 
@@ -80,7 +81,7 @@ export async function rememberIdentityChoice(error: AccountChoiceRequired, retur
     return;
   }
   const response = await fetch('/api/identity-choice', { method: 'POST', credentials: 'same-origin', cache: 'no-store',
-    headers: { 'Content-Type': 'application/json', ...(window.parent !== window ? { 'X-Web-Session-Embedded': '1' } : {}) },
+    headers: { 'Content-Type': 'application/json', ...embeddedSessionHeader() },
     body: JSON.stringify({ operation: 'store', ticket: error.pending.ticket, expiresInSeconds: error.pending.expiresInSeconds }) });
   const stored = await response.json() as { handle?: unknown };
   if (!response.ok || typeof stored.handle !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(stored.handle)) throw new Error('Could not save account choice');
@@ -101,7 +102,7 @@ export function clearIdentityChoice(ticket?: string): void {
   choiceRevision++;
   const handle = cached?.ticket;
   if (handle) void fetch('/api/identity-choice', { method: 'POST', credentials: 'same-origin', cache: 'no-store',
-    headers: { 'Content-Type': 'application/json', ...(window.parent !== window ? { 'X-Web-Session-Embedded': '1' } : {}) },
+    headers: { 'Content-Type': 'application/json', ...embeddedSessionHeader() },
     body: JSON.stringify({ operation: 'clear', ticket: handle }) }).catch(() => undefined);
   try { sessionStorage.removeItem(KEY); } catch { /* unavailable storage cannot authorize a pending operation */ }
   cached = null; cachedRaw = null; emit();

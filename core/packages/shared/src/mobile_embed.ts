@@ -30,6 +30,8 @@ export interface MobileEmbedChrome {
 export interface MobileEmbedInitMessage {
   surface: MobileEmbedSurface;
   type: 'cuberoot:mobile:init';
+  /** Undefined while identity is unknown or the tools tab is inactive. Null confirms a guest. */
+  toolsUid?: number | null;
   authProviders?: readonly MobileAuthProvider[];
   accountManagement?: boolean;
   appleMembership?: boolean;
@@ -117,6 +119,8 @@ export interface MobileEmbedAccountManageResultMessage {
 }
 
 export interface MobileEmbedNavigationMessage {
+  /** Null acknowledges that the current tools document already has the requested identity. */
+  sessionRequest?: { uid: number; requestId: string } | null;
   usesChrome?: true;
   inlineAccountSettings?: true;
   depth: number;
@@ -138,13 +142,13 @@ export interface MobileEmbedAuthRequestMessage {
 
 export interface MobileEmbedAuthClearMessage {
   reason?: 'user-action';
-  surface: 'account';
+  surface: MobileEmbedSurface;
   type: 'cuberoot:mobile:auth-clear';
 }
 
 export interface MobileEmbedWebSessionMessage {
   requestId?: string;
-  surface: 'account';
+  surface: MobileEmbedSurface;
   ticket: string;
   type: 'cuberoot:mobile:web-session';
 }
@@ -153,7 +157,7 @@ export interface MobileEmbedWebSessionResultMessage {
   ok: boolean;
   keepsDocument?: true;
   requestId?: string;
-  surface: 'account';
+  surface: MobileEmbedSurface;
   type: 'cuberoot:mobile:web-session-result';
 }
 
@@ -197,7 +201,7 @@ export function mobileEmbedBackMessage(surface: MobileEmbedSurface): MobileEmbed
 
 export function mobileEmbedInitMessage(
   surface: MobileEmbedSurface,
-  capabilities?: Pick<MobileEmbedInitMessage, 'authProviders' | 'accountManagement' | 'appleMembership' | 'googleMembership' | 'webMembership' | 'bluetooth' | 'shellNavigation' | 'appearance' | 'chrome' | 'inlineAccountSettings' | 'accountDetailNavigation'>,
+  capabilities?: Pick<MobileEmbedInitMessage, 'toolsUid' | 'authProviders' | 'accountManagement' | 'appleMembership' | 'googleMembership' | 'webMembership' | 'bluetooth' | 'shellNavigation' | 'appearance' | 'chrome' | 'inlineAccountSettings' | 'accountDetailNavigation'>,
 ): MobileEmbedInitMessage {
   return { surface, type: 'cuberoot:mobile:init', ...capabilities };
 }
@@ -216,26 +220,28 @@ export function mobileEmbedAuthRequestMessage(
   return { provider, surface: 'account', type: 'cuberoot:mobile:auth-request' };
 }
 
-export function mobileEmbedAuthClearMessage(reason?: MobileEmbedAuthClearMessage['reason']): MobileEmbedAuthClearMessage {
-  return { surface: 'account', type: 'cuberoot:mobile:auth-clear', ...(reason ? { reason } : {}) };
+export function mobileEmbedAuthClearMessage(reason?: MobileEmbedAuthClearMessage['reason'], surface: MobileEmbedSurface = 'account'): MobileEmbedAuthClearMessage {
+  return { surface, type: 'cuberoot:mobile:auth-clear', ...(reason ? { reason } : {}) };
 }
 
 export function mobileEmbedWebSessionMessage(
   ticket: string,
   requestId: string,
+  surface: MobileEmbedSurface = 'account',
 ): MobileEmbedWebSessionMessage {
   return requestId
-    ? { requestId, surface: 'account', ticket, type: 'cuberoot:mobile:web-session' }
-    : { surface: 'account', ticket, type: 'cuberoot:mobile:web-session' };
+    ? { requestId, surface, ticket, type: 'cuberoot:mobile:web-session' }
+    : { surface, ticket, type: 'cuberoot:mobile:web-session' };
 }
 
 export function mobileEmbedWebSessionResultMessage(
   ok: boolean,
   requestId: string | undefined,
   keepsDocument = false,
+  surface: MobileEmbedSurface = 'account',
 ): MobileEmbedWebSessionResultMessage {
   return {
-    ok, surface: 'account', type: 'cuberoot:mobile:web-session-result',
+    ok, surface, type: 'cuberoot:mobile:web-session-result',
     ...(requestId ? { requestId } : {}),
     ...(ok && keepsDocument ? { keepsDocument: true } : {}),
   };
@@ -263,6 +269,9 @@ export function decodeMobileEmbedNavigation(value: unknown): MobileEmbedNavigati
   const candidate = value as Partial<MobileEmbedNavigationMessage>;
   if (candidate.type !== 'cuberoot:mobile:navigation'
     || (candidate.surface !== 'tools' && candidate.surface !== 'account')
+    || (candidate.sessionRequest !== undefined && (candidate.surface !== 'tools' || (candidate.sessionRequest !== null
+      && (!Number.isSafeInteger(candidate.sessionRequest.uid) || candidate.sessionRequest.uid <= 0
+        || !isMobileEmbedRequestId(candidate.sessionRequest.requestId)))))
     || typeof candidate.href !== 'string'
     || (candidate.usesChrome !== undefined && candidate.usesChrome !== true)
     || (candidate.inlineAccountSettings !== undefined && (candidate.surface !== 'account' || candidate.inlineAccountSettings !== true))
@@ -301,6 +310,7 @@ export function decodeMobileEmbedInit(value: unknown): MobileEmbedInitMessage | 
   const candidate = value as Partial<MobileEmbedInitMessage>;
   if (candidate.type !== 'cuberoot:mobile:init'
     || (candidate.surface !== 'tools' && candidate.surface !== 'account')
+    || (candidate.toolsUid !== undefined && (candidate.surface !== 'tools' || (candidate.toolsUid !== null && (!Number.isSafeInteger(candidate.toolsUid) || candidate.toolsUid <= 0))))
     || (candidate.authProviders !== undefined && (!Array.isArray(candidate.authProviders)
       || !candidate.authProviders.every(isMobileAuthProvider)
       || new Set(candidate.authProviders).size !== candidate.authProviders.length))
@@ -351,7 +361,7 @@ export function decodeMobileEmbedAuthRequest(value: unknown): MobileEmbedAuthReq
 export function decodeMobileEmbedAuthClear(value: unknown): MobileEmbedAuthClearMessage | null {
   if (!value || typeof value !== 'object') return null;
   const candidate = value as Partial<MobileEmbedAuthClearMessage>;
-  if (candidate.type !== 'cuberoot:mobile:auth-clear' || candidate.surface !== 'account'
+  if (candidate.type !== 'cuberoot:mobile:auth-clear' || (candidate.surface !== 'account' && candidate.surface !== 'tools')
     || (candidate.reason !== undefined && candidate.reason !== 'user-action')) {
     return null;
   }
@@ -362,7 +372,7 @@ export function decodeMobileEmbedWebSession(value: unknown): MobileEmbedWebSessi
   if (!value || typeof value !== 'object') return null;
   const candidate = value as Partial<MobileEmbedWebSessionMessage>;
   if (candidate.type !== 'cuberoot:mobile:web-session'
-    || candidate.surface !== 'account'
+    || (candidate.surface !== 'account' && candidate.surface !== 'tools')
     || (candidate.requestId !== undefined && !isMobileEmbedRequestId(candidate.requestId))
     || !isWebSessionTicket(candidate.ticket)) {
     return null;
@@ -376,7 +386,7 @@ export function decodeMobileEmbedWebSessionResult(
   if (!value || typeof value !== 'object') return null;
   const candidate = value as Partial<MobileEmbedWebSessionResultMessage>;
   if (candidate.type !== 'cuberoot:mobile:web-session-result'
-    || candidate.surface !== 'account'
+    || (candidate.surface !== 'account' && candidate.surface !== 'tools')
     || (candidate.requestId !== undefined && !isMobileEmbedRequestId(candidate.requestId))
     || typeof candidate.ok !== 'boolean'
     || (candidate.keepsDocument !== undefined && (candidate.keepsDocument !== true || !candidate.ok))) {

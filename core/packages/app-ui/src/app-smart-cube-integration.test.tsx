@@ -527,13 +527,27 @@ describe('installed App GAN lifecycle integration', () => {
     expect(logout).toHaveBeenCalledOnce();
   });
 
+  it('opens the installed sign-in form from a signed-out Tools account link', async () => {
+    const onlineHost = { ...host, getNetworkStatus: async () => true };
+    await act(async () => root.render(<App host={onlineHost} />));
+    await act(async () => container.querySelector<HTMLButtonElement>('.primary-nav button[aria-label="Tools"]')!.click());
+    const frame = container.querySelector<HTMLIFrameElement>('.web-surface iframe')!;
+    await act(async () => window.dispatchEvent(new MessageEvent('message', {
+      origin: 'https://cuberoot.me', source: frame.contentWindow,
+      data: { type: 'cuberoot:mobile:select-tab', surface: 'tools', tab: 'account' },
+    })));
+    expect(container.querySelector('.primary-nav [aria-current="page"]')?.getAttribute('aria-label')).toBe('Me');
+    expect(container.querySelector('.installed-account input[type=email]')).not.toBeNull();
+  });
+
   it('opens notification destinations in the real Tools surface after auth, reuses the shell and ignores duplicate/foreign taps', async () => {
     let loading = true;
+    let accountReadError = true;
     let receive!: (value: import('@cuberoot/shared/notification-push').NotificationOpen) => void;
     const tap = { kind: 'comp_announcement' as const, notificationId: '42', recipientUid: '7', link: '/zh/wca/comp/Test2026' };
     const external = vi.fn(async () => undefined);
     const notificationHost: InstalledAppHost = { ...host, openExternal: external,
-      useAuth: () => ({ ...host.useAuth('en'), loading, session: { token: 'local-fixture', user: {
+      useAuth: () => ({ ...host.useAuth('en'), loading, accountReadError, session: { token: 'local-fixture', user: {
         uid: 7, wcaId: null, name: 'Test', avatar: '', avatarSource: 'auto', avatarPreset: null, isAdmin: false,
       } } }),
       addNotificationOpenListener: async listener => {
@@ -544,6 +558,9 @@ describe('installed App GAN lifecycle integration', () => {
     await act(async () => root.render(<App host={notificationHost} />));
     expect(container.querySelector('iframe')).toBeNull();
     loading = false;
+    await act(async () => root.render(<App host={notificationHost} />));
+    expect(container.querySelector('iframe')).toBeNull();
+    accountReadError = false;
     await act(async () => root.render(<App host={notificationHost} />));
     const first = container.querySelector<HTMLIFrameElement>('iframe')!;
     expect(new URL(first.src).pathname).toBe('/en/wca/comp/Test2026');
@@ -694,8 +711,8 @@ describe('installed App GAN lifecycle integration', () => {
       await click(bulb);
       expect(container.querySelector('.history-view')).not.toBeNull();
       expect(container.querySelector(solver)).toBeNull();
-      await click('.history-view .shell-panel-tab:nth-child(2)');
-      expect(container.querySelector('.history-view .shell-panel-tab.active')?.textContent).toContain('Stats');
+      await click('.history-view .shell-panel-tabs [role="radio"]:nth-child(2)');
+      expect(container.querySelector('.history-view .shell-panel-tabs [role="radio"][aria-checked="true"]')?.textContent).toContain('Stats');
       await click('.history-view .shell-panel-close');
       expect(container.querySelector(solver)).not.toBeNull();
       await act(async () => move('R', 1_000));
@@ -1158,7 +1175,7 @@ it('lets Stackmat stop a solve while the connected cube supplies the replay', as
 it('blocks cube starts in full statistics and Back closes the dialog before history', async () => {
   await act(async () => { wideViewport = true; mediaListeners.forEach(fn => fn()); });
   await act(async () => container.querySelector<HTMLButtonElement>('.shell-stat-rail')!.click());
-  const view = [...container.querySelectorAll<HTMLButtonElement>('.shell-panel-tab')].find(button => button.textContent === 'Stats')!;
+  const view = [...container.querySelectorAll<HTMLButtonElement>('.shell-panel-tabs [role="radio"]')].find(button => button.textContent === 'Stats')!;
   await act(async () => view.click());
   const full=[...container.querySelectorAll<HTMLButtonElement>('button')].find(button=>button.textContent==='Full stats')!;
   await act(async () => full.click());

@@ -16,6 +16,8 @@ import {
 import { apiUrl } from './api-base';
 import { sessionFetch } from './session-fetch';
 import { clearWebSession, establishWebSession, getWebAccessToken, getWebSessionMarker, subscribeWebSession, WEB_SESSION_MARKER_KEY } from './web-session';
+import { openInstalledAccount } from './installed-shell-navigation';
+import { webSessionStorageKey } from './embedded-session-scope';
 import { persistItem } from './safe-storage';
 import { resolveAccountAvatar } from './account-avatar';
 import { isMiniProgramWebView, openMiniProgramWcaLink } from './miniprogram-bridge';
@@ -56,7 +58,6 @@ const WCA_CLIENT_ID = 'mPeg5FiAn7l0CcyQ9CdiSEn3XlBrcA7IMw6Vd9AOsz4';
 const WCA_AUTHORIZE_URL = 'https://www.worldcubeassociation.org/oauth/authorize';
 
 const SESSION_KEY = 'wca_user';
-const TOKEN_KEY = 'wca_access_token';
 const STATE_KEY = 'wca_oauth_state';
 const RETURN_URL_KEY = 'wca_return_url';
 const PREVIEW_KEY = 'cuberoot_role_preview';
@@ -66,25 +67,27 @@ export interface RolePreview { id: string; role: PreviewRole; token: string; use
 
 export function getRolePreview(): RolePreview | null {
   if (typeof window === 'undefined') return null;
-  try { return JSON.parse(sessionStorage.getItem(PREVIEW_KEY) || 'null') as RolePreview | null; }
+  try { return JSON.parse(sessionStorage.getItem(webSessionStorageKey(PREVIEW_KEY)) || 'null') as RolePreview | null; }
   catch { return null; }
 }
 
 export function canTestRoles(): boolean {
   if (typeof window === 'undefined') return false;
-  try { return isAdminWcaId(JSON.parse(localStorage.getItem(SESSION_KEY) || 'null')?.wcaId); }
+  try { return isAdminWcaId(JSON.parse(localStorage.getItem(webSessionStorageKey(SESSION_KEY)) || 'null')?.wcaId); }
   catch { return false; }
 }
 
 export async function startRolePreview(role: TestRole): Promise<void> {
+  const marker = getWebSessionMarker();
   const current = getRolePreview();
   if (current) await revokeRolePreview(current.id);
   const response = await sessionFetch(apiUrl('/v1/auth/role-preview'), {
-    method: 'POST', headers: { Authorization: `Bearer ${getWebSessionMarker()}`, 'Content-Type': 'application/json' },
+    method: 'POST', headers: { Authorization: `Bearer ${marker}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ role }),
   });
   if (!response.ok) throw new Error('Could not start role test.');
   const result = await response.json();
+  if (!marker || getWebSessionMarker() !== marker) throw new Error('Session changed.');
   const user = result.user ? decodeWebSessionUserEnvelope({ user: result.user })?.user : null;
   if (typeof result.id !== 'string' || result.role !== role || typeof result.token !== 'string'
     || (role !== 'guest' && !user)) throw new Error('Invalid role test response.');
@@ -92,7 +95,7 @@ export async function startRolePreview(role: TestRole): Promise<void> {
     id: result.id, role, token: result.token,
     user: user ? { ...user, wcaId: user.wcaId ?? '', country: '' } : null,
   };
-  sessionStorage.setItem(PREVIEW_KEY, JSON.stringify(preview));
+  sessionStorage.setItem(webSessionStorageKey(PREVIEW_KEY), JSON.stringify(preview));
   // Reload clears queries, open files and owner-scoped state from the previous identity.
   window.location.reload();
 }
@@ -102,16 +105,18 @@ export async function startUserImpersonation(
   reason: string,
   targetWindow: Pick<Window, 'sessionStorage'>,
 ): Promise<void> {
+  const marker = getWebSessionMarker();
   const normalizedReason = reason.trim();
   if (!Number.isSafeInteger(userId) || userId <= 0) throw new Error('Invalid user id.');
   if (normalizedReason.length < 5 || normalizedReason.length > 200) throw new Error('Invalid viewing reason.');
   const response = await sessionFetch(apiUrl(`/v1/auth/admin/users/${userId}/impersonation`), {
     method: 'POST',
-    headers: { Authorization: `Bearer ${getWebSessionMarker()}`, 'Content-Type': 'application/json' },
+    headers: { Authorization: `Bearer ${marker}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ reason: normalizedReason }),
   });
   if (!response.ok) throw new Error('Could not start user viewing session.');
   const result = await response.json();
+  if (!marker || getWebSessionMarker() !== marker) throw new Error('Session changed.');
   const user = result.user ? decodeWebSessionUserEnvelope({ user: result.user })?.user : null;
   if (typeof result.id !== 'string' || result.role !== 'impersonation' || typeof result.token !== 'string'
     || !user || !Number.isSafeInteger(user.uid)) throw new Error('Invalid user viewing response.');
@@ -142,7 +147,8 @@ export async function endRolePreview(): Promise<void> {
   const preview = getRolePreview();
   if (!preview) return;
   await revokeRolePreview(preview.id);
-  sessionStorage.removeItem(PREVIEW_KEY);
+  if (getRolePreview()?.id !== preview.id) return;
+  sessionStorage.removeItem(webSessionStorageKey(PREVIEW_KEY));
   window.location.reload();
 }
 
@@ -152,7 +158,7 @@ function readUser(): WcaUser | null {
   if (preview) return preview.user;
   if (!getWebSessionMarker()) return null;
   try {
-    const raw = localStorage.getItem(SESSION_KEY);
+    const raw = localStorage.getItem(webSessionStorageKey(SESSION_KEY));
     if (!raw) return null;
     const user = JSON.parse(raw) as WcaUser;
     const avatarSource = user.avatarSource ?? 'auto';
@@ -215,6 +221,7 @@ export const useAuthStore = create<AuthState & AuthActions>()((set) => ({
 
   login: () => {
     if (typeof window === 'undefined') return;
+    if (openInstalledAccount()) return;
     const href = loginHref();
     if (navigate) navigate(href);
     else window.location.assign(href);
@@ -249,10 +256,7 @@ export const useAuthStore = create<AuthState & AuthActions>()((set) => ({
   logout: () => {
     if (typeof window === 'undefined') return;
     if (getRolePreview()) { void endRolePreview(); return; }
-    localStorage.removeItem(SESSION_KEY);
-    localStorage.removeItem(TOKEN_KEY);
-    void clearWebSession().catch(() => undefined);
-    set({ user: null });
+    clearCurrentSession();
   },
 
   refresh: () => {
@@ -260,10 +264,22 @@ export const useAuthStore = create<AuthState & AuthActions>()((set) => ({
   },
 }));
 
+function clearCurrentSession(): void {
+  try { localStorage.removeItem(webSessionStorageKey(SESSION_KEY)); } catch { /* unavailable storage */ }
+  void clearWebSession().catch(() => undefined);
+  useAuthStore.setState({ user: null });
+}
+
+/** A host logout ends both the displayed preview and the underlying website identity. */
+export function clearInstalledFrameSession(): void {
+  try { sessionStorage.removeItem(webSessionStorageKey(PREVIEW_KEY)); } catch { /* unavailable storage */ }
+  clearCurrentSession();
+}
+
 /** The server owns persistent credentials; only user metadata and a marker are stored. */
 function persistSessionUser(user: WebSessionUser | null): void {
   if (!user) {
-    try { localStorage.removeItem(SESSION_KEY); } catch { /* unavailable storage */ }
+    try { localStorage.removeItem(webSessionStorageKey(SESSION_KEY)); } catch { /* unavailable storage */ }
     useAuthStore.setState({ user: null });
     return;
   }
@@ -273,8 +289,8 @@ function persistSessionUser(user: WebSessionUser | null): void {
     avatarSource: user.avatarSource, avatarPreset: user.avatarPreset,
     country: '', uid: user.uid, isAdmin: user.isAdmin,
   };
-  if (!persistAuthItem(SESSION_KEY, JSON.stringify(wu))) {
-    try { localStorage.removeItem(SESSION_KEY); } catch { /* avoid displaying the previous identity after reload */ }
+  if (!persistAuthItem(webSessionStorageKey(SESSION_KEY), JSON.stringify(wu))) {
+    try { localStorage.removeItem(webSessionStorageKey(SESSION_KEY)); } catch { /* avoid displaying the previous identity after reload */ }
   }
   useAuthStore.setState({ user: wu });
 }
@@ -324,7 +340,7 @@ export function getSessionToken(): string {
 if (typeof window !== 'undefined') {
   subscribeWebSession(user => { if (!getRolePreview()) persistSessionUser(user); });
   window.addEventListener('storage', (e) => {
-    if (e.key === null || e.key === WEB_SESSION_MARKER_KEY || e.key === SESSION_KEY) {
+    if (e.key === null || e.key === webSessionStorageKey(WEB_SESSION_MARKER_KEY) || e.key === webSessionStorageKey(SESSION_KEY)) {
       useAuthStore.getState().refresh();
     }
   });

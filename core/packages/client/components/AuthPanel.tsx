@@ -1003,47 +1003,10 @@ function AccountSecurity({ expectedAppleUid, miniProgramLogin = false }: { expec
  * 前者要求人先认一眼这是哪个账号 —— 多账号的人最容易在这里删错。
  */
 export function DeleteAccountPanel({ backHref }: { backHref: string }) {
-  const t = useT();
   const user = useAuthUser();
-  const logout = authActions.logout;
-  const [handle, setHandle] = useState<string | null>(null);
-  const [hasPassword, setHasPassword] = useState(false);
-  const [confirm, setConfirm] = useState('');
-  const [pw, setPw] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState(false);
-  const [renewalBlocked, setRenewalBlocked] = useState(false);
-
-  useEffect(() => {
-    void fetchIdentities().then((acct) => {
-      setHandle(primaryHandle(acct.identities, user?.uid));
-      setHasPassword(acct.hasPassword);
-    }).catch(() => setHandle(''));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // 大小写折叠比对,与服务端同一判据 —— 邮箱按小写存、WCA ID 全大写,照抄时对不上很常见。
-  const matched = !!handle && confirm.trim().toLowerCase() === handle.toLowerCase();
-
-  const submit = useCallback(async () => {
-    setError(null);
-    setRenewalBlocked(false);
-    setBusy(true);
-    try {
-      await deleteAccount(confirm.trim(), hasPassword ? pw : undefined);
-      logout();       // 账号已经没了,本地会话立刻清掉,别留一个指向空账号的 token
-      setDone(true);
-    } catch (e) {
-      const message = e instanceof Error ? e.message : String(e);
-      setError(authErrorText(message, t));
-      setRenewalBlocked(message.toLowerCase().includes('cancel automatic renewal before deleting account'));
-      setBusy(false);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [confirm, pw, hasPassword, logout, t]);
-
-  if (done) {
+  const t = useT();
+  const [deletedUid, setDeletedUid] = useState<number | null>(null);
+  if (deletedUid !== null && (!user || user.uid === deletedUid)) {
     return (
       <>
         <h2 className="auth-title">{t('账号已注销', 'Account deleted')}</h2>
@@ -1057,6 +1020,52 @@ export function DeleteAccountPanel({ backHref }: { backHref: string }) {
       </>
     );
   }
+
+  return <DeleteAccountForm key={user?.uid ?? user?.wcaId} uid={user?.uid} backHref={backHref} onDeleted={setDeletedUid} />;
+}
+
+function DeleteAccountForm({ uid, backHref, onDeleted }: { uid?: number; backHref: string; onDeleted: (uid: number) => void }) {
+  const t = useT();
+  const logout = authActions.logout;
+  const [handle, setHandle] = useState<string | null>(null);
+  const [hasPassword, setHasPassword] = useState(false);
+  const [confirm, setConfirm] = useState('');
+  const [pw, setPw] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [renewalBlocked, setRenewalBlocked] = useState(false);
+
+  useEffect(() => {
+    let live = true;
+    void fetchIdentities().then((acct) => {
+      if (!live) return;
+      setHandle(primaryHandle(acct.identities, uid));
+      setHasPassword(acct.hasPassword);
+    }).catch(() => { if (live) setHandle(''); });
+    return () => { live = false; };
+  }, [uid]);
+
+  // 大小写折叠比对,与服务端同一判据 —— 邮箱按小写存、WCA ID 全大写,照抄时对不上很常见。
+  const matched = !!handle && confirm.trim().toLowerCase() === handle.toLowerCase();
+
+  const submit = useCallback(async () => {
+    if (!uid || !matched || busy || getAuthUser()?.uid !== uid) return;
+    setError(null);
+    setRenewalBlocked(false);
+    setBusy(true);
+    try {
+      await deleteAccount(confirm.trim(), hasPassword ? pw : undefined);
+      if (getAuthUser()?.uid !== uid) return;
+      onDeleted(uid);
+      logout();       // 账号已经没了,本地会话立刻清掉,别留一个指向空账号的 token
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e);
+      setError(authErrorText(message, t));
+      setRenewalBlocked(message.toLowerCase().includes('cancel automatic renewal before deleting account'));
+      setBusy(false);
+    }
+  }, [uid, matched, busy, confirm, pw, hasPassword, logout, onDeleted, t]);
+
 
   return (
     <>

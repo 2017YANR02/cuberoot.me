@@ -16,10 +16,7 @@ import { createStackmatMicSource } from '@cuberoot/timer-ui/external';
 import packageInfo from '../package.json';
 import {
   addBackEventListener,
-  addLaunchUrlListener,
   addNetworkEventListener,
-  drainLaunchUrls,
-  pushLaunchUrls,
 } from './harmony-events';
 import { HarmonyBleTransport } from './harmony-ble-transport';
 import { bridgeCall, harmonySecureStorage, nativeBridge } from './harmony-native';
@@ -45,14 +42,17 @@ const harmonyAuth = new InstalledAuthClient({
 
 const harmonyAuthPort: InstalledAuthPort = {
   client: harmonyAuth,
-  async getLaunchUrls() {
-    const nativeUrls = await bridgeCall<string[]>(nativeBridge().takeLaunchUrls());
-    pushLaunchUrls(nativeUrls);
-    return drainLaunchUrls();
-  },
+  getLaunchUrls: () => bridgeCall<string[]>(nativeBridge().takeLaunchUrls()),
   async listen(listener) {
-    const remove = addLaunchUrlListener(listener);
-    return { remove: async () => remove() };
+    const drain = async () => {
+      const urls = await harmonyAuthPort.getLaunchUrls();
+      urls.forEach(listener);
+    };
+    const signal = () => { void drain().catch(() => undefined); };
+    window.addEventListener('cuberoot:launch-url', signal);
+    return { remove: async () => {
+      window.removeEventListener('cuberoot:launch-url', signal);
+    } };
   },
 };
 

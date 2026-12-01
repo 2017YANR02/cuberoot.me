@@ -21,9 +21,11 @@ import {
   mobileEmbedDisablesGenerativeAi,
   mobileEmbedWebSessionResultMessage,
   type MobileEmbedInitMessage,
+  type MobileEmbedNavigationMessage,
 } from '@cuberoot/shared/mobile-embed';
-import { applySession, getSessionToken, authActions, getAuthUser, subscribeExplicitAuthLogout } from '@/lib/auth-store';
+import { applySession, clearInstalledFrameSession, getRolePreview, getSessionToken, authActions, getAuthUser, subscribeAuthUser, subscribeExplicitAuthLogout } from '@/lib/auth-store';
 import { blurMobileEmbedAuthEntry, isMobileEmbedAppleLink, mobileEmbedAccountAuthRequest, mobileEmbedSupportsApple } from '@/lib/mobile-embed-auth';
+import { activateToolsWebSession } from '@/lib/web-session';
 import { exchangeWebSessionTicket } from '@/lib/web-session-handoff';
 import { tr } from '@/i18n/tr';
 import { installedContentUnavailable } from '@cuberoot/shared/installed-content';
@@ -56,7 +58,7 @@ function isTimerTraining(search: URLSearchParams): boolean {
  * Bridge for the canonical website surfaces reused inside installed-app hosts. It keeps
  * navigation in the website, delegates third-party OAuth to the system Browser,
  * and accepts only a short-lived one-time ticket when the native session needs
- * to hydrate the Account iframe. Long-lived JWTs never cross postMessage.
+ * to hydrate the current website document. Long-lived JWTs never cross postMessage.
  */
 export default function MobileEmbedBridge() {
   const pathname = usePathname();
@@ -74,6 +76,7 @@ export default function MobileEmbedBridge() {
     let hostOwnsSafeTop = false;
     const stack = [window.location.href];
     let index = 0;
+    let toolsRequest: MobileEmbedNavigationMessage['sessionRequest'];
     let pendingWebTicket: string | null = null;
     let webSessionGeneration = 0;
     let active = true;
@@ -193,13 +196,21 @@ export default function MobileEmbedBridge() {
     };
 
     const postNavigation = () => {
-      postToParent(mobileEmbedNavigationMessage(
+      const navigation = mobileEmbedNavigationMessage(
         surface,
         stack[index] ?? window.location.href,
         index,
         applyChrome(),
         inlineAccount(),
-      ));
+      );
+      const uid = capabilities?.toolsUid;
+      if (surface === 'tools' && uid && (!getSessionToken() || getAuthUser()?.uid !== uid)) {
+        toolsRequest ??= { uid, requestId: crypto.randomUUID() };
+        navigation.sessionRequest = toolsRequest;
+      } else if (surface === 'tools' && uid && !pendingWebTicket && !toolsRequest) {
+        navigation.sessionRequest = null;
+      }
+      postToParent(navigation);
     };
 
     const recordRoute = (href: string) => {
@@ -319,9 +330,19 @@ export default function MobileEmbedBridge() {
         if (surface === 'account') document.documentElement.setAttribute('data-installed-account-frame', '');
         hostOwnsSafeTop = true;
         parentOrigin = event.origin;
+        if (surface === 'tools' && Object.hasOwn(init, 'toolsUid') && activateToolsWebSession()) authActions.refresh();
+        if (surface === 'tools' && init.toolsUid !== capabilities?.toolsUid) {
+          invalidateWebSession();
+          toolsRequest = undefined;
+          if (init.toolsUid !== undefined && (getRolePreview() || (getSessionToken() && getAuthUser()?.uid !== init.toolsUid))) {
+            clearingFromHost = true;
+            try { clearInstalledFrameSession(); } finally { clearingFromHost = false; }
+          }
+        }
         capabilities = init;
         setInstalledShellNavigation(init.shellNavigation === true || inlineAccount() || init.accountDetailNavigation === true
-          ? () => postToParent(mobileEmbedOpenSettingsMessage(surface)) : null, surface, inlineAccount(), init.accountDetailNavigation === true);
+          ? () => postToParent(mobileEmbedOpenSettingsMessage(surface)) : null, surface, inlineAccount(), init.accountDetailNavigation === true,
+          init.shellNavigation && surface === 'tools' ? () => postToParent(mobileEmbedSelectTabMessage(surface, 'account')) : null);
         if (init.appearance) applyHostAppearance(init.appearance);
         setInstalledBleBridge(surface === 'tools' && init.bluetooth === true ? event.origin : null);
         setAppleMembershipBridge(init.appleMembership === true, postToParent);
@@ -353,16 +374,18 @@ export default function MobileEmbedBridge() {
       }
 
       const clear = decodeMobileEmbedAuthClear(event.data);
-      if (surface === 'account' && clear) {
+      if (clear?.surface === surface) {
         invalidateWebSession();
+        toolsRequest = undefined;
         clearingFromHost = true;
-        try { authActions.logout(); }
+        try { clearInstalledFrameSession(); }
         finally { clearingFromHost = false; }
         return;
       }
 
       const webSession = decodeMobileEmbedWebSession(event.data);
-      if (surface !== 'account' || !webSession || pendingWebTicket === webSession.ticket) return;
+      if (webSession?.surface !== surface || pendingWebTicket === webSession.ticket) return;
+      if (surface === 'tools' && (!toolsRequest || toolsRequest.requestId !== webSession.requestId)) return;
       pendingWebTicket = webSession.ticket;
       const generation = ++webSessionGeneration;
       const current = () => active && generation === webSessionGeneration;
@@ -371,23 +394,35 @@ export default function MobileEmbedBridge() {
       // request: an old response may never restore a logged-out/replaced user.
       void exchangeWebSessionTicket(webSession.ticket).then(async (session) => {
         if (!current()) return;
+        if (surface === 'tools' && session.user.uid !== toolsRequest?.uid) throw new Error('Session changed');
         const persisted = await applySession(session.token, session.user, current);
         if (!current()) return;
         const ok = persisted && current() && Boolean(getSessionToken());
-        postToParent(mobileEmbedWebSessionResultMessage(ok, webSession.requestId, true));
+        if (ok) toolsRequest = undefined;
+        postToParent(mobileEmbedWebSessionResultMessage(ok, webSession.requestId, true, surface));
       }).catch(() => {
-        if (current()) postToParent(mobileEmbedWebSessionResultMessage(false, webSession.requestId));
+        if (current()) postToParent(mobileEmbedWebSessionResultMessage(false, webSession.requestId, false, surface));
       }).finally(() => {
         if (current()) pendingWebTicket = null;
       });
     };
-    const unsubscribeAuth = surface === 'account'
-      ? subscribeExplicitAuthLogout(() => {
-        if (clearingFromHost) return;
-        invalidateWebSession();
-        postToParent(mobileEmbedAuthClearMessage('user-action'));
-      })
-      : () => undefined;
+    // A new document can initially read the saved profile, then lose it when
+    // WebKit rejects its embedded cookie. Recheck after that restore settles.
+    const unsubscribeUser = subscribeAuthUser((user, previous) => {
+      if (!parentOrigin || clearingFromHost || user?.uid === previous?.uid) return;
+      const generation = webSessionGeneration;
+      queueMicrotask(() => {
+        if (!active || webSessionGeneration !== generation || pendingWebTicket) return;
+        if (surface === 'tools' && capabilities?.toolsUid && (getAuthUser()?.uid !== capabilities.toolsUid || !getSessionToken())) postNavigation();
+        if (surface === 'account' && previous && !getAuthUser()) postToParent(mobileEmbedAuthClearMessage());
+      });
+    });
+    const unsubscribeAuth = subscribeExplicitAuthLogout(() => {
+      if (clearingFromHost) return;
+      invalidateWebSession();
+      toolsRequest = undefined;
+      if (surface === 'account' || capabilities?.toolsUid) postToParent(mobileEmbedAuthClearMessage('user-action', surface));
+    });
 
     document.addEventListener('click', onClick, true);
     document.addEventListener('keydown', onKeyDown, true);
@@ -423,6 +458,7 @@ export default function MobileEmbedBridge() {
       window.removeEventListener('home-background-change', commitAppearance);
       window.removeEventListener('storage', restoreHostAppearance);
       unsubscribeAuth();
+      unsubscribeUser();
     };
   }, []);
 

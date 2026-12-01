@@ -46,6 +46,17 @@ export function useInstalledAuth(
   useEffect(() => {
     let active = true;
     const startupVersion = sessionVersion.current;
+    // Purchases and host adapters restore through the same secure client as Me.
+    const unsubscribe = port.client.subscribeSession((session, change) => {
+      if (change === 'commit') {
+        sessionVersion.current++;
+        setState({ busy: false, error: false, loading: false, accountReadError: false, session });
+        return;
+      }
+      setState(current => !current.loading && !current.accountReadError
+        && JSON.stringify(current.session) === JSON.stringify(session) ? current
+        : { ...current, session, loading: false, accountReadError: false });
+    });
     let listener: InstalledAppListener | undefined;
 
     const acceptCallback = async (url: string) => {
@@ -78,6 +89,7 @@ export function useInstalledAuth(
 
     return () => {
       active = false;
+      unsubscribe();
       sessionVersion.current++;
       void listener?.remove();
     };

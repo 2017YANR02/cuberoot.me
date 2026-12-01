@@ -40,8 +40,18 @@ export class RecordPushController {
   async logout(): Promise<void> {
     this.loggedOutToken = this.desired?.token ?? null;
     this.desired = null;
-    // Stop locally before waiting for pending network operations.
-    try { await this.port.stop(); } finally { await this.sync(null); }
+    // Stop immediately, but make the next account wait for that stop and the
+    // previous device revocation before it can register.
+    const stopped = Promise.allSettled([this.queue, this.port.stop()]);
+    const run = stopped.then(async ([, stop]) => {
+      const device = await this.read();
+      if (device) await this.revoke(device);
+      this.startedFor = null;
+      this.registered = '';
+      if (stop.status === 'rejected') throw stop.reason;
+    });
+    this.queue = run;
+    return run;
   }
 
   private async read(): Promise<PushIdentity | null> {
@@ -151,7 +161,7 @@ export function useInboxPushAuth(auth: InstalledAppAuth, push: RecordPushControl
     };
   }, [auth.loading, auth.accountReadError, auth.session, push, listenResume]);
   const logout = useCallback(async () => {
-    try { await push?.logout(); } catch { /* Offline revocations remain in secure storage. */ }
+    void push?.logout().catch(() => { /* Offline revocations remain in secure storage. */ });
     await auth.logout();
   }, [push, auth.logout]);
   return { ...auth, logout };

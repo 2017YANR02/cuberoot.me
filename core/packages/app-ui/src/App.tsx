@@ -1930,10 +1930,15 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     webHandshakeRetryRef.current[surface] = null;
   }, []);
 
+  const toolsUid = auth.loading || auth.busy || auth.accountReadError || (auth.session && view !== 'tools')
+    ? undefined : auth.session?.user.uid ?? null;
+  const toolsHandoff = useRef<{ id: string; frame: Window; uid: number } | null>(null);
+  const [toolsAuthStatus, setToolsAuthStatus] = useState<{ requestId: string; status: 'loading' | 'error' } | null>(null);
   const postWebSurfaceInit = useCallback((surface: MobileEmbedSurface) => {
     webFrameRefs.current[surface]?.contentWindow?.postMessage(
       mobileEmbedInitMessage(surface, {
         authProviders: MOBILE_AUTH_PROVIDERS,
+        toolsUid: surface === 'tools' ? toolsUid : undefined,
         accountManagement: true,
         // Older websites use this flag to hide the Account Settings tab.
         shellNavigation: surface === 'tools',
@@ -1947,7 +1952,13 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         chrome: embeddedChromeRef.current,
       }), SITE_ORIGIN,
     );
-  }, [host.appleMembership, host.googleMembership, host.webMembership, host.createBleTransport]);
+  }, [host.appleMembership, host.googleMembership, host.webMembership, host.createBleTransport, toolsUid]);
+
+  useEffect(() => {
+    toolsHandoff.current = null;
+    setToolsAuthStatus(null);
+    postWebSurfaceInit('tools');
+  }, [postWebSurfaceInit, webSurfaceRevision.tools, toolsWebUrl]);
 
   const beginWebSurfaceHandshake = useCallback((surface: MobileEmbedSurface) => {
     clearWebSurfaceHandshake(surface);
@@ -2272,6 +2283,13 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     frame.postMessage(mobileEmbedWebSessionMessage(pending.ticket, requestId), SITE_ORIGIN);
   }, [announce, auth.issueWebSessionTicket, auth.session?.token, clearAccountSyncTimeout, connection, copy.authError]);
 
+  useEffect(() => {
+    if (toolsAuthStatus?.status !== 'loading') return;
+    const timeout = window.setTimeout(() => setToolsAuthStatus(current =>
+      current === toolsAuthStatus ? { ...current, status: 'error' } : current), MOBILE_EMBED_WEB_SESSION_ACK_TIMEOUT_MS);
+    return () => window.clearTimeout(timeout);
+  }, [toolsAuthStatus]);
+
   const revealAccountWebSession = useCallback(() => {
     const pending = accountSyncInFlightRef.current;
     if (!pending?.confirmed) return;
@@ -2299,6 +2317,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       mobileEmbedAuthClearMessage(),
       SITE_ORIGIN,
     );
+    webFrameRefs.current.tools?.contentWindow?.postMessage(mobileEmbedAuthClearMessage(undefined, 'tools'), SITE_ORIGIN);
     await auth.logout();
     navigateAccount('home');
   }, [auth.logout, clearAccountCachedRoute, clearAccountSyncTimeout, navigateAccount]);
@@ -2433,6 +2452,12 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       const accountSource = Boolean(accountFrame && event.source === accountFrame.contentWindow);
       const authClear = decodeMobileEmbedAuthClear(event.data);
       const explicitAuthClear = authClear?.reason === 'user-action';
+      const toolsFrame = webFrameRefs.current.tools?.contentWindow;
+      if (authClear?.surface === 'tools' && toolsFrame && event.source === toolsFrame && viewRef.current === 'tools' && explicitAuthClear) {
+        if (authSessionRef.current) void logoutEverywhereRef.current();
+        return;
+      }
+      if (authClear && authClear.surface !== 'account') return;
       if (authClear && parkedAccountSessionRef.current?.document.frame === event.source) {
         parkedAccountSessionRef.current = null;
         setParkedAccountFrame(null);
@@ -2508,8 +2533,11 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       if (shellAction) {
         const frame = webFrameRefs.current[shellAction.surface];
         if (!frame || event.source !== frame.contentWindow || viewRef.current !== shellAction.surface) return;
-        if (selectTab) selectPrimaryView(selectTab.tab);
-        else openAppAppearance();
+        if (selectTab) {
+          const selected = selectPrimaryView(selectTab.tab);
+          if (selected && selectTab.tab === 'account' && selectTab.surface === 'tools'
+            && !auth.loading && !auth.busy && !auth.accountReadError && !auth.session) navigateAccount('sign-in');
+        } else openAppAppearance();
         return;
       }
       const purchase = decodeAppleMembershipRequest(event.data) ?? decodeGoogleMembershipRequest(event.data) ?? decodeWebMembershipRequest(event.data);
@@ -2578,6 +2606,14 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       }
 
       const webSessionResult = decodeMobileEmbedWebSessionResult(event.data);
+      if (webSessionResult?.surface === 'tools') {
+        const pending = toolsHandoff.current;
+        if (pending && event.source === toolsFrame && pending.frame === toolsFrame
+          && pending.uid === authSessionRef.current?.user.uid && pending.id === webSessionResult.requestId) {
+          setToolsAuthStatus(webSessionResult.ok ? null : { requestId: pending.id, status: 'error' });
+        }
+        return;
+      }
       if (accountSource && webSessionResult) {
         const pending = accountSyncInFlightRef.current;
         if (!pending?.sent || pending.requestId !== webSessionResult.requestId) return;
@@ -2614,6 +2650,22 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       } catch {
         return;
       }
+      const request = navigation.sessionRequest;
+      if (request === null && navigation.surface === 'tools' && toolsHandoff.current) {
+        toolsHandoff.current = null;
+        setToolsAuthStatus(null);
+      }
+      if (request && viewRef.current === 'tools' && toolsFrame && event.source === toolsFrame && request.uid === authSessionRef.current?.user.uid
+        && request.requestId !== toolsHandoff.current?.id) {
+        const pending = { id: request.requestId, frame: toolsFrame, uid: request.uid };
+        toolsHandoff.current = pending;
+        setToolsAuthStatus({ requestId: pending.id, status: 'loading' });
+        const current = () => toolsHandoff.current === pending && authSessionRef.current?.user.uid === pending.uid
+          && webFrameRefs.current.tools?.contentWindow === toolsFrame;
+        void auth.issueWebSessionTicket().then(({ ticket }) => {
+          if (current()) toolsFrame.postMessage(mobileEmbedWebSessionMessage(ticket, pending.id, 'tools'), SITE_ORIGIN);
+        }).catch(() => { if (current()) setToolsAuthStatus({ requestId: pending.id, status: 'error' }); });
+      }
       const previousHref = webLastHrefRef.current[navigation.surface];
       webLastHrefRef.current[navigation.surface] = navigation.href;
       if (host.listenDesktopNavigation && navigation.surface === 'tools') {
@@ -2649,7 +2701,12 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     accountEntryLocale,
     accountEntryUrl,
     auth.login,
+    auth.loading,
+    auth.busy,
+    auth.accountReadError,
+    auth.session,
     auth.logout,
+    auth.issueWebSessionTicket,
     clearAccountCachedRoute,
     clearAccountSyncTimeout,
     copy.actionFailed,
@@ -3097,7 +3154,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   }, [host, notificationOpens]);
   useEffect(() => {
     const route = notificationOpens.take(auth.session?.user.uid,
-      !auth.loading && store !== null,
+      !auth.loading && !auth.busy && !auth.accountReadError && store !== null,
       !['idle', 'stopped'].includes(timer.machine.phase) || battleModeActive || timerContextMutationBusyRef.current);
     if (!route) return;
     if (route === '/notifications') {
@@ -3115,7 +3172,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     setWebSurfaceReloadUrl(current => ({ ...current, tools: null }));
     setWebSurfaceRevision(current => ({ ...current, tools: current.tools + 1 }));
     openToolsRoute(route);
-  }, [notificationOpens, notificationRevision, auth.loading, auth.session?.user.uid, store,
+  }, [notificationOpens, notificationRevision, auth.loading, auth.busy, auth.accountReadError, auth.session?.user.uid, store,
     timer.machine.phase, battleModeActive, clearWebSurfaceHandshake, openToolsRoute, selectPrimaryView, navigateAccount]);
   useEffect(() => {
     if (timer.machine.phase !== 'running') smartCubeAttemptDeviceRef.current = undefined;
@@ -5566,11 +5623,11 @@ children: <>
 
         {MOBILE_EMBED_SURFACES.map((surface) => {
           if (!openedWebViews[surface]) return null;
-          const status = webSurfaceStatus[surface];
+          const status = (surface === 'tools' && toolsAuthStatus?.status) || webSurfaceStatus[surface];
           const title = surface === 'tools' ? copy.tools : copy.my;
           const canonicalUrl = surface === 'tools' ? toolsWebUrl : accountWebUrl;
           const frameUrl = webSurfaceReloadUrl[surface] ?? canonicalUrl;
-          const showState = connection !== 'online' || status !== 'ready' || (surface === 'account' && !accountDetailsReady);
+          const showState = connection !== 'online' || status !== 'ready' || (surface === 'account' && (!accountDetailsReady || accountSyncedTokenRef.current !== auth.session?.token));
           const showLoadingMark = connection !== 'offline' && status !== 'error';
           const stateLabel = connection === 'offline'
             ? copy.offline
@@ -5631,7 +5688,7 @@ children: <>
                   : 'clipboard-write; fullscreen'}
                 aria-hidden={parked || showState}
                 hidden={parked}
-                inert={parked || (showState && (surface === 'account' || host.generativeAiDisabled))}
+                inert={parked || (showState && (surface === 'account' || !!toolsAuthStatus || host.generativeAiDisabled))}
                 key={key}
                 name={(host.generativeAiDisabled ? MOBILE_EMBED_NO_GENERATIVE_AI_FRAME_NAMES : MOBILE_EMBED_FRAME_NAMES)[surface]}
                 onLoad={() => {

@@ -22,9 +22,10 @@ export function isSameOriginSessionRequest(request: Request): boolean {
 }
 
 export function sessionCookieName(request: Request): string {
-  const embedded = request.headers.get('X-Web-Session-Embedded') === '1';
+  const scope = request.headers.get('X-Web-Session-Embedded');
+  const suffix = scope === 'tools' ? '-tools-embedded' : scope === '1' ? '-embedded' : '';
   const secure = new URL(request.url).protocol === 'https:' || request.headers.get('origin')?.startsWith('https:') || request.headers.get('x-forwarded-proto') === 'https';
-  return `${secure ? '__Host-' : ''}cuberoot-web-session${embedded ? '-embedded' : ''}`;
+  return `${secure ? '__Host-' : ''}cuberoot-web-session${suffix}`;
 }
 
 export function readSessionCookie(request: Request, name = sessionCookieName(request)): StoredWebSession | null {
@@ -79,9 +80,9 @@ export async function verifyBrowserAccessUser(token: string, signal: AbortSignal
     headers: { Authorization: `Bearer ${token}` }, redirect: 'error', cache: 'no-store',
     signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]),
   });
-  if (!response.ok) throw new Error('unauthorized');
+  if (!response.ok) throw new Error(response.status === 401 ? 'unauthorized' : 'unavailable');
   const session = decodeWebSessionUserEnvelope(await response.json());
-  if (!session) throw new Error('unauthorized');
+  if (!session) throw new Error('invalid session response');
   return session.user.uid;
 }
 

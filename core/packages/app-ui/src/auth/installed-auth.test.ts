@@ -145,11 +145,14 @@ describe('mobile auth', () => {
     const authUrl = new URL(openBrowser.mock.calls[0][0]);
     const state = authUrl.searchParams.get('state');
 
+    const notify = vi.fn();
+    client.subscribeSession(notify);
     const session = await client.finish(
       `me.cuberoot.app://auth/callback?ticket=${TICKET}&state=${state}`,
     );
 
     expect(session?.user.uid).toBe(42);
+    expect(notify).toHaveBeenCalledExactlyOnceWith(session, 'commit');
     expect(fetcher).toHaveBeenCalledTimes(1);
     expect(fetcher.mock.calls[0][0]).toBe(
       'https://api.cuberoot.me/v1/auth/mobile-session/exchange',
@@ -212,6 +215,35 @@ describe('mobile auth', () => {
     expect(JSON.parse(storage.values.get('session')!).user.name).toBe('Updated');
   });
 
+  it('shares concurrent account checks and notifies the rendered account of background invalidation', async () => {
+    const { storage, client, fetcher } = setup();
+    storage.values.set('session', JSON.stringify({ token: token(), user: USER }));
+    fetcher.mockResolvedValueOnce(response({}, 401));
+    const notify = vi.fn();
+    const unsubscribe = client.subscribeSession(notify);
+    await Promise.all([client.restore(), client.restore()]);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(notify).toHaveBeenCalledExactlyOnceWith(null, 'restore');
+    unsubscribe();
+    await client.restore();
+    expect(notify).toHaveBeenCalledTimes(1);
+  });
+
+  it('processes a valid auth callback arriving alongside an unrelated launch URL or stale state', async () => {
+    const { client, fetcher, openBrowser } = setup();
+    await client.start('en');
+    const state = new URL(openBrowser.mock.calls[0][0]).searchParams.get('state');
+    fetcher.mockResolvedValueOnce(response({ token: token(), user: USER }));
+    const base = 'me.cuberoot.app://auth/callback?ticket=' + TICKET + '&state=';
+    const unrelated = client.finish('me.cuberoot.app://notifications');
+    const stale = client.finish(base + 's'.repeat(43));
+    const valid = client.finish(base + state);
+    await expect(unrelated).resolves.toBeNull();
+    await expect(stale).rejects.toThrow('state mismatch');
+    await expect(valid).resolves.toMatchObject({ user: USER });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps a valid cached session while offline and clears it on an explicit 401', async () => {
     const offline = vi.fn<typeof fetch>().mockRejectedValue(new TypeError('offline'));
     const first = setup(offline);
@@ -225,6 +257,17 @@ describe('mobile auth', () => {
     second.storage.values.set('session', JSON.stringify(session));
     await expect(second.client.restore()).resolves.toBeNull();
     expect(second.storage.values.has('session')).toBe(false);
+  });
+
+  it('does not restore a rejected credential when keyring removal temporarily fails', async () => {
+    const { client, storage, fetcher } = setup();
+    storage.values.set('session', JSON.stringify({ token: token(), user: USER }));
+    vi.spyOn(storage, 'removeItem').mockRejectedValueOnce(new Error('keyring locked'));
+    fetcher.mockResolvedValueOnce(response({}, 401));
+    await expect(client.restore()).resolves.toBeNull();
+    await expect(client.restore()).resolves.toBeNull();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(storage.values.has('session')).toBe(false);
   });
 
   it('removes both the session and an unfinished login on logout', async () => {

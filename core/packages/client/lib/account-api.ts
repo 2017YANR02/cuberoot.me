@@ -1,5 +1,6 @@
 'use client';
 
+import { embeddedSessionHeader } from './embedded-session-scope';
 import { decodeSiteSettings, type SiteSettings } from '@cuberoot/shared/appearance';
 import type { TeacherSignature } from '@cuberoot/shared/account';
 
@@ -69,7 +70,7 @@ async function authJson<T>(path: string, init: RequestInit = {}): Promise<{ resp
 async function post<T>(path: string, body: unknown, auth = false, signal?: AbortSignal): Promise<T> {
   const existingIdentity = existingAccountRequired() ? getIdentityChoice()?.ticket : undefined;
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-  if (path.startsWith('/api/') && window.parent !== window) headers['X-Web-Session-Embedded'] = '1';
+  if (path.startsWith('/api/')) Object.assign(headers, embeddedSessionHeader());
   if (auth) {
     const tok = getSessionToken();
     if (tok) headers.Authorization = `Bearer ${tok}`;

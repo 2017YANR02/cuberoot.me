@@ -136,3 +136,17 @@ it('does not exchange a short token for a durable login without a marker', async
   await expect(session.establishWebSession(short)).rejects.toThrow('No durable web session');
   expect(fetcher).not.toHaveBeenCalled();
 });
+
+it('restores the existing session after a temporary rotation failure', async () => {
+  const generation = crypto.randomUUID();
+  const previous = `web-session:${generation}`;
+  localStorage.setItem(session.WEB_SESSION_MARKER_KEY, previous);
+  const short = `header.${btoa(JSON.stringify({ browserAccess: true, uid: 7 }))}.signature`;
+  const fetcher = vi.fn(async (_: unknown, init: RequestInit) =>
+    init.method === 'PATCH' ? new Response(null, { status: 503 }) : response(generation));
+  vi.stubGlobal('fetch', fetcher);
+  await expect(session.establishWebSession(short)).rejects.toThrow();
+  expect(session.getWebSessionMarker()).toBe(previous);
+  expect(await session.getWebAccessToken(previous)).toBe(access);
+  expect(fetcher.mock.calls.map(([, init]) => init.method)).toEqual(['PATCH', 'GET']);
+});

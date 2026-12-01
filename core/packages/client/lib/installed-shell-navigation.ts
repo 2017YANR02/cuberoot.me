@@ -4,6 +4,7 @@ import { useSyncExternalStore } from 'react';
 import type { MobileEmbedSurface } from '@cuberoot/shared/mobile-embed';
 
 let openAppearance: (() => void) | null = null;
+let openAccount: (() => void) | null = null;
 let surface: MobileEmbedSurface | null = null;
 let inlineAccountSettings = false;
 let accountDetailNavigation = false;
@@ -18,13 +19,14 @@ const surfaceSnapshot = () => surface;
 const serverSurfaceSnapshot = () => null;
 
 /** Set only after MobileEmbedBridge validates the parent init and capability. */
-export function setInstalledShellNavigation(open: (() => void) | null, nextSurface: MobileEmbedSurface | null = null, inlineSettings = false, detailNavigation = false): void {
+export function setInstalledShellNavigation(open: (() => void) | null, nextSurface: MobileEmbedSurface | null = null, inlineSettings = false, detailNavigation = false, accountAction: (() => void) | null = null): void {
   const wasAvailable = snapshot();
   const previousSurface = surface;
   const previousInlineSettings = inlineAccountSettings;
   const previousDetailNavigation = accountDetailNavigation;
   openAppearance = open;
   surface = open ? nextSurface : null;
+  openAccount = surface === 'tools' ? accountAction : null;
   inlineAccountSettings = surface === 'account' && inlineSettings;
   accountDetailNavigation = surface === 'account' && detailNavigation;
   if (wasAvailable !== snapshot() || previousSurface !== surface || previousInlineSettings !== inlineAccountSettings
@@ -39,6 +41,12 @@ export function useInstalledShellSurface(): MobileEmbedSurface | null {
 
 export function useInstalledShellNavigation(): boolean {
   return useSyncExternalStore(subscribe, snapshot, serverSnapshot);
+}
+
+export function openInstalledAccount(): boolean {
+  if (!openAccount) return false;
+  openAccount();
+  return true;
 }
 
 export function openInstalledAppearance(): boolean {

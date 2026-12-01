@@ -93,6 +93,15 @@ describe('applySession persistence boundary', () => {
     expect(fetcher).not.toHaveBeenCalled();
     expect(auth.getSessionToken()).toBe('');
   });
+  it('clears the primary session together with its role preview on an installed host logout', () => {
+    localStorage.setItem('cuberoot_web_session_marker', 'web-session:primary');
+    sessionStorage.setItem('cuberoot_role_preview', JSON.stringify({ id: 'preview', role: 'guest', token: '', user: null }));
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 204 })));
+    auth.clearInstalledFrameSession();
+    expect(auth.getRolePreview()).toBeNull();
+    expect(auth.getSessionToken()).toBe('');
+    expect(localStorage.getItem('cuberoot_web_session_marker')).toBeNull();
+  });
   it('keeps preview credentials tab-scoped and refuses to replace the primary login', async () => {
     localStorage.setItem('cuberoot_web_session_marker', 'web-session:primary');
     sessionStorage.setItem('cuberoot_role_preview', JSON.stringify({ id: 'preview', role: 'user', token: 'preview-token', user }));

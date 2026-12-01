@@ -106,20 +106,27 @@ function decodeManifest(value: Uint8Array | null): AssetManifest | null {
 export class SecureAuthStore {
   private tail: Promise<void> = Promise.resolve();
 
-  async getItem(key: string): Promise<string | null> {
+  getItem(key: string): Promise<string | null> {
     ensureAllowedKey(key);
-    await this.tail;
-    const manifest = decodeManifest(await readSecret(manifestAlias(key)));
-    if (!manifest) return null;
+    const operation = this.tail.then(() => this.getItemOnce(key));
+    this.tail = operation.then(() => undefined, () => undefined);
+    return operation;
+  }
+
+  private async getItemOnce(key: string): Promise<string | null> {
+    const raw = await readSecret(manifestAlias(key));
+    if (!raw) return null;
+    const manifest = decodeManifest(raw);
+    if (!manifest) throw new Error('invalid secure-storage manifest');
     const combined = new Uint8Array(manifest.bytes);
     let offset = 0;
     for (let index = 0; index < manifest.chunks; index++) {
       const chunk = await readSecret(chunkAlias(key, manifest.generation, index));
-      if (!chunk || offset + chunk.length > combined.length) return null;
+      if (!chunk || offset + chunk.length > combined.length) throw new Error('invalid secure-storage chunk');
       combined.set(chunk, offset);
       offset += chunk.length;
     }
-    if (offset !== manifest.bytes) return null;
+    if (offset !== manifest.bytes) throw new Error('incomplete secure-storage value');
     return decode(combined);
   }
 
@@ -155,14 +162,17 @@ export class SecureAuthStore {
       await this.removeGeneration(key, generation, count);
       throw error as Error;
     }
-    if (oldManifest) await this.removeGeneration(key, oldManifest.generation, oldManifest.chunks);
+    if (oldManifest) {
+      // The new session is already committed. A subsequent write or logout
+      // will retry cleanup if the retired generation is temporarily locked.
+      await this.removeGeneration(key, oldManifest.generation, oldManifest.chunks).catch(() => undefined);
+    }
   }
 
   private async removeItemOnce(key: string): Promise<void> {
-    const manifest = decodeManifest(await readSecret(manifestAlias(key)));
     await removeSecret(manifestAlias(key));
-    if (manifest) await this.removeGeneration(key, manifest.generation, manifest.chunks);
-    await this.removeGeneration(key, manifest?.generation === 'a' ? 'b' : 'a', MAX_CHUNKS);
+    await this.removeGeneration(key, 'a', MAX_CHUNKS);
+    await this.removeGeneration(key, 'b', MAX_CHUNKS);
   }
 
   private async removeGeneration(key: string, generation: string, count: number): Promise<void> {

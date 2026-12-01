@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, useEffect } from 'react';
+import { act, StrictMode, useEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -27,6 +27,7 @@ describe('useInstalledAuth', () => {
   it('keeps the ticket callback stable across renders and handles listener failure', async () => {
     const callbacks: Array<() => Promise<unknown>> = [];
     const client = {
+      subscribeSession: () => () => {},
       restore: vi.fn(async () => null),
       issueWebSessionTicket: vi.fn(),
     } as unknown as InstalledAuthClient;
@@ -53,6 +54,7 @@ describe('useInstalledAuth', () => {
     let callback: ((url: string) => void) | undefined;
     let login: (() => Promise<void>) | undefined;
     const client = {
+      subscribeSession: () => () => {},
       restore: vi.fn(async () => null),
       start: vi.fn(async () => undefined),
       finish: vi.fn(async () => { throw new Error('mobile auth request unavailable'); }),
@@ -78,6 +80,7 @@ describe('useInstalledAuth', () => {
     let rejectRestore!: (reason: Error) => void;
     const session = { token: 'synthetic-session', user: { uid: 42 } };
     const client = {
+      subscribeSession: () => () => {},
       restore: vi.fn(() => new Promise((_resolve, reject) => { rejectRestore = reject; })),
       finish: vi.fn(async () => session),
     } as unknown as InstalledAuthClient;
@@ -96,6 +99,39 @@ describe('useInstalledAuth', () => {
     expect(container.textContent).toBe('false:42');
   });
 
+  it('accepts a one-shot launch URL consumed by the first Strict Mode effect', async () => {
+    const session = { token: 'test-session', user: { uid: 42 } };
+    const listeners = new Set<(value: typeof session, change: 'commit') => void>();
+    let finish!: () => void;
+    let finishRestore!: () => void;
+    const client = {
+      subscribeSession(listener: (value: typeof session, change: 'commit') => void) {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+      restore: () => new Promise(resolve => { finishRestore = () => resolve(null); }),
+      finish: () => new Promise(resolve => {
+        finish = () => {
+          for (const listener of listeners) listener(session, 'commit');
+          resolve(session);
+        };
+      }),
+    };
+    const port: InstalledAuthPort = {
+      client: client as unknown as InstalledAuthClient,
+      getLaunchUrls: vi.fn().mockResolvedValueOnce(['one-shot-url']).mockResolvedValue([]),
+      listen: async () => ({ remove: async () => {} }),
+    };
+    function Harness() {
+      const auth = useInstalledAuth('en', port);
+      return <output>{auth.session?.user.uid ?? 'guest'}</output>;
+    }
+    await act(async () => root.render(<StrictMode><Harness /></StrictMode>));
+    await act(async () => finish());
+    await act(async () => finishRestore());
+    expect(container.textContent).toBe('42');
+  });
+
   it('shows an account read failure and recovers the signed-in home through Retry', async () => {
     const session = { token: 'synthetic-session', user: { uid: 42, name: 'Test account' } };
     const restore = vi.fn()
@@ -103,7 +139,7 @@ describe('useInstalledAuth', () => {
       .mockRejectedValueOnce(new Error('storage still unavailable'))
       .mockResolvedValueOnce(session);
     const port: InstalledAuthPort = {
-      client: { restore } as unknown as InstalledAuthClient,
+      client: { restore, subscribeSession: () => () => {} } as unknown as InstalledAuthClient,
       getLaunchUrls: async () => [],
       listen: async () => ({ remove: async () => undefined }),
     };

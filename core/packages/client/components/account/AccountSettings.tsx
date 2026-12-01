@@ -7,7 +7,7 @@
  * 未登录就在设置内渲染登录表单,登录后按 next 回到来处。一次性绑定令牌只从
  * fragment 续接,不能进入 query、服务端日志或 Referer。
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { installedPetAvailable } from '@/lib/installed-content';
 import { useEntryRouter as useRouter } from '@/hooks/useEntryRouter';
 import { useQueryState, parseAsInteger, parseAsStringEnum } from 'nuqs';
@@ -191,7 +191,8 @@ function AvatarChooser({ onClose }: { onClose: () => void }) {
       : prepared?.previewUrl ?? (user?.avatarSource === 'upload' ? user.avatar : '');
   const canSave = source === 'pet' ? petAvailable : source === 'wca' ? Boolean(wcaAvatar) : Boolean(prepared);
   const save = async () => {
-    if (!canSave || saving || preparing) return;
+    const current = () => user?.uid !== undefined && getAuthUser()?.uid === user.uid;
+    if (!canSave || saving || preparing || !current()) return;
     setSaving(true);
     setError(null);
     try {
@@ -201,8 +202,10 @@ function AvatarChooser({ onClose }: { onClose: () => void }) {
         choice = { kind: 'upload', imageId: image.id };
       } else if (source === 'wca') choice = { kind: 'wca' };
       else choice = { kind: 'clawd', preset };
+      if (!current()) return;
       const session = await updateAvatar(choice);
-      if (!(await applySession(session.token, session.user))) throw new Error('session persistence failed');
+      if (!current() || session.user.uid !== user?.uid) return;
+      if (!(await applySession(session.token, session.user, current))) throw new Error('session persistence failed');
       onClose();
     } catch {
       setError(t('头像保存失败，请稍后重试。', 'Could not save the avatar. Try again later.'));
@@ -384,8 +387,11 @@ function AccountProfileSections() {
   const user = useAuthUser();
   if (!user) return null;
   const save = async (name: string) => {
+    const current = () => user.uid !== undefined && getAuthUser()?.uid === user.uid;
+    if (!current()) return;
     const session = await updateDisplayName(name);
-    if (!(await applySession(session.token, session.user))) throw new Error('session persistence failed');
+    if (!current() || session.user.uid !== user.uid) return;
+    if (!(await applySession(session.token, session.user, current))) throw new Error('session persistence failed');
   };
   return (
     <section className="account-profile-section" aria-labelledby="account-profile-title">
@@ -485,6 +491,7 @@ function BasicProfileEditor() {
     setError(null);
   };
   const save = async () => {
+    if (!user?.uid || getAuthUser()?.uid !== user.uid) return;
     const fullName = normalizeDisplayName(fullNameValue) || null;
     if (fullName !== null && !isValidDisplayName(fullName)) {
       setError(t(`请输入不超过 ${DISPLAY_NAME_MAX_LENGTH} 个字符的姓名，不能包含换行或控制字符。`, `Enter a name of up to ${DISPLAY_NAME_MAX_LENGTH} characters without line breaks or control characters.`));
@@ -980,7 +987,7 @@ export default function AccountSettings({ embedded = false }: { embedded?: boole
           ? <AdminUserEditor key={managedUserId} userId={managedUserId} />
           : <p className="auth-error" role="alert">{t('只有管理员可以编辑用户资料。', 'Only administrators can edit user profiles.')}</p>
       ) : (
-        <>
+        <Fragment key={user?.uid ?? user?.wcaId}>
           <div className="account-id-row account-identity-heading">
             <AvatarEditor />
             <div className="account-identity-details">
@@ -1060,7 +1067,7 @@ export default function AccountSettings({ embedded = false }: { embedded?: boole
               <FollowedComps isZh={uiLang === 'zh'} lang={uiLang} />
             </>
           )}
-        </>
+        </Fragment>
       )}
 
       {mode === 'me' && isAdmin && view === 'submissions' && (

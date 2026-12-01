@@ -1,6 +1,7 @@
 'use client';
 
 import { decodeWebSession, type WebSessionUser } from '@cuberoot/shared/auth/web-session';
+import { embeddedSessionHeader, enableToolsSessionScope, webSessionStorageKey } from './embedded-session-scope';
 import { persistItem } from './safe-storage';
 
 export const WEB_SESSION_MARKER_KEY = 'cuberoot_web_session_marker';
@@ -14,21 +15,28 @@ let pending: { marker: string; promise: Promise<string> } | null = null;
 let mutation: Promise<unknown> = Promise.resolve();
 const listeners = new Set<(user: WebSessionUser | null) => void>();
 
+export function activateToolsWebSession(): boolean {
+  if (!enableToolsSessionScope()) return false;
+  revision++;
+  cached = null;
+  pending = null;
+  legacyToken = null;
+  legacyRead = true;
+  return true;
+}
+
 export function subscribeWebSession(listener: (user: WebSessionUser | null) => void): () => void {
   listeners.add(listener);
   return () => { listeners.delete(listener); };
 }
 function markerFromStorage(): string {
-  try { return localStorage.getItem(WEB_SESSION_MARKER_KEY) ?? ''; } catch { return ''; }
-}
-function embeddedHeader(): Record<string, string> {
-  return typeof window !== 'undefined' && window.parent !== window ? { 'X-Web-Session-Embedded': '1' } : {};
+  try { return localStorage.getItem(webSessionStorageKey(WEB_SESSION_MARKER_KEY)) ?? ''; } catch { return ''; }
 }
 function notify(user: WebSessionUser | null): void { listeners.forEach(listener => listener(user)); }
 function removeLegacy(): void {
   legacyToken = null;
   for (const key of ['cuberoot_jwt', 'wca_access_token']) {
-    try { localStorage.removeItem(key); } catch { /* no new credentials are persisted */ }
+    try { localStorage.removeItem(webSessionStorageKey(key)); } catch { /* no new credentials are persisted */ }
   }
 }
 function forgetLocalWebSession(): void {
@@ -37,7 +45,7 @@ function forgetLocalWebSession(): void {
   pending = null;
   legacyRead = true;
   removeLegacy();
-  try { localStorage.removeItem(WEB_SESSION_MARKER_KEY); } catch { /* unavailable storage */ }
+  try { localStorage.removeItem(webSessionStorageKey(WEB_SESSION_MARKER_KEY)); } catch { /* unavailable storage */ }
   notify(null);
 }
 export function isWebSessionMarker(token: string): boolean { return token.startsWith(PREFIX); }
@@ -48,11 +56,11 @@ export function getWebSessionMarker(): string {
   let marker = markerFromStorage();
   if (!legacyRead) {
     legacyRead = true;
-    try { legacyToken = localStorage.getItem('cuberoot_jwt'); } catch { /* unavailable storage */ }
+    try { legacyToken = localStorage.getItem(webSessionStorageKey('cuberoot_jwt')); } catch { /* unavailable storage */ }
   }
   if (!marker && legacyToken) {
     marker = PREFIX + crypto.randomUUID();
-    if (!persistItem(WEB_SESSION_MARKER_KEY, marker)) return '';
+    if (!persistItem(webSessionStorageKey(WEB_SESSION_MARKER_KEY), marker)) return '';
   }
   return marker;
 }
@@ -96,22 +104,29 @@ export async function establishWebSession(token: string, isCurrent: () => boolea
   const marker = PREFIX + crypto.randomUUID();
   const expectedRevision = ++revision;
   cached = null;
-  if (!persistItem(WEB_SESSION_MARKER_KEY, marker) || markerFromStorage() !== marker) {
+  if (!persistItem(webSessionStorageKey(WEB_SESSION_MARKER_KEY), marker) || markerFromStorage() !== marker) {
     throw new Error('Could not save your session marker.');
   }
+  let serverAccepted = false;
   const promise = enqueue(async () => {
     if (expectedRevision !== revision || markerFromStorage() !== marker) throw new Error('Session changed.');
     const response = await fetch(ENDPOINT, {
       method: rotate ? 'PATCH' : 'POST', credentials: 'same-origin', cache: 'no-store',
-      headers: { ...embeddedHeader(), 'Content-Type': 'application/json', 'X-Web-Session': (rotate ? previousMarker : marker).slice(PREFIX.length) },
+      headers: { ...embeddedSessionHeader(), 'Content-Type': 'application/json', 'X-Web-Session': (rotate ? previousMarker : marker).slice(PREFIX.length) },
       body: JSON.stringify({ token, generation: marker.slice(PREFIX.length) }),
     });
+    serverAccepted = response.ok;
     return accept(response, marker, expectedRevision, isCurrent);
   });
   pending = { marker, promise };
   try { await promise; return marker; }
   catch (error) {
     if (expectedRevision === revision && markerFromStorage() === marker) {
+      if (rotate && !serverAccepted && persistItem(webSessionStorageKey(WEB_SESSION_MARKER_KEY), previousMarker)) {
+        // The previous cookie can still serve authenticated reads. Let the next
+        // restore validate it, including when the network lost the response.
+        throw error;
+      }
       // The response may already have set HttpOnly cookies before a caller unmounts.
       // Clear that exact generation as well as local state; never touch a newer login.
       await clearWebSession().catch(() => undefined);
@@ -134,11 +149,14 @@ export async function getWebAccessToken(token: string): Promise<string> {
   if (pending?.marker === token) return pending.promise;
   const expectedRevision = revision;
   const oldToken = legacyToken;
-  const request = () => fetch(ENDPOINT, {
-    method: oldToken ? 'POST' : 'GET', credentials: 'same-origin', cache: 'no-store',
-    headers: { ...embeddedHeader(), 'X-Web-Session': token.slice(PREFIX.length), ...(oldToken ? { 'Content-Type': 'application/json' } : {}) },
-    ...(oldToken ? { body: JSON.stringify({ token: oldToken, generation: token.slice(PREFIX.length) }) } : {}),
-  });
+  const request = () => {
+    if (expectedRevision !== revision || markerFromStorage() !== token) throw new Error('Session changed.');
+    return fetch(ENDPOINT, {
+      method: oldToken ? 'POST' : 'GET', credentials: 'same-origin', cache: 'no-store',
+      headers: { ...embeddedSessionHeader(), 'X-Web-Session': token.slice(PREFIX.length), ...(oldToken ? { 'Content-Type': 'application/json' } : {}) },
+      ...(oldToken ? { body: JSON.stringify({ token: oldToken, generation: token.slice(PREFIX.length) }) } : {}),
+    });
+  };
   const promise = (oldToken ? enqueue(request) : request()).then(response => {
     // A rejected cookie restore leaves no usable session for this marker. Do not
     // clear cookies or touch a newer login, and keep transient failures retryable.
@@ -155,11 +173,12 @@ export async function getWebAccessToken(token: string): Promise<string> {
 /** Invalidate locally before the asynchronous cookie deletion can finish. */
 export function clearWebSession(): Promise<void> {
   const marker = markerFromStorage();
+  const headers = { ...embeddedSessionHeader(), 'X-Web-Session': marker.slice(PREFIX.length) };
   forgetLocalWebSession();
   return enqueue(async () => {
     const response = await fetch(ENDPOINT, {
       method: 'DELETE', credentials: 'same-origin', cache: 'no-store', keepalive: true,
-      headers: { ...embeddedHeader(), 'X-Web-Session': marker.slice(PREFIX.length) },
+      headers,
     });
     if (!response.ok) throw new Error('Could not clear the session cookie.');
   });
@@ -167,7 +186,7 @@ export function clearWebSession(): Promise<void> {
 
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', event => {
-    if (event.key !== null && event.key !== WEB_SESSION_MARKER_KEY) return;
+    if (event.key !== null && event.key !== webSessionStorageKey(WEB_SESSION_MARKER_KEY)) return;
     revision++;
     cached = null;
     pending = null;

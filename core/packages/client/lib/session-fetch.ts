@@ -1,4 +1,5 @@
 import { apiUrl, directApiUrl, assistantStreamApiUrl } from './api-base';
+import { embeddedSessionHeader } from './embedded-session-scope';
 import { getWebAccessToken } from './web-session';
 
 const WEB_SESSION_PREFIX = 'web-session:';
@@ -82,8 +83,8 @@ async function fetchWithSession(input: RequestInfo | URL, init: RequestInit | un
   if (destination.authSuffix !== undefined || identityChoice) {
     if (typeof window === 'undefined') throw new Error('Web session account requests require a browser origin.');
     headers.set('X-Web-Session', token.slice(WEB_SESSION_PREFIX.length));
-    if (window.parent !== window) headers.set('X-Web-Session-Embedded', '1');
-    else headers.delete('X-Web-Session-Embedded');
+    headers.delete('X-Web-Session-Embedded');
+    for (const [key, value] of Object.entries(embeddedSessionHeader())) headers.set(key, value);
     const bridgedInit: RequestInit = { ...init, headers, credentials: 'same-origin', redirect: 'error' };
     if (destination.authSuffix !== undefined) {
       headers.delete('Authorization');

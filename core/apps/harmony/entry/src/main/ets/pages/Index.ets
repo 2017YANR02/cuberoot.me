@@ -50,7 +50,7 @@ struct Index {
     this.bridge.bind(context, () => this.hasInternet(), (name: string, detail: Object) => this.dispatch(name, detail));
     DeepLinkInbox.shared().setListener((url: string) => {
       if (url.startsWith('me.cuberoot.app://notification/')) this.dispatch('cuberoot:notification-open', true);
-      else this.dispatch('cuberoot:launch-url', url);
+      else this.dispatch('cuberoot:launch-url', true);
     });
     this.startNetworkListener();
   }
@@ -190,6 +190,7 @@ struct Index {
         })
         .onPageEnd(() => {
           this.webReady = true;
+          this.dispatch('cuberoot:launch-url', true);
           this.emitNetwork();
         })
     }

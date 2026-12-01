@@ -10,7 +10,9 @@ import { decodeMobileEmbedInit, decodeMobileEmbedSelectTab, decodeMobileEmbedOpe
 import { DEFAULT_APPEARANCE_PREFERENCES } from '@cuberoot/shared/appearance';
 const state = vi.hoisted(() => ({ path: '/en/account', back: null as string | null, post: vi.fn() }));
 vi.mock('next/navigation', () => ({ usePathname: () => state.path }));
-vi.mock('@/lib/auth-store', () => ({ getSessionToken: () => null, getAuthUser: () => null,
+vi.mock('@/lib/auth-store', () => ({
+  clearInstalledFrameSession: vi.fn(), getRolePreview: () => null,
+  subscribeAuthUser: () => () => undefined, getSessionToken: () => null, getAuthUser: () => null,
   applySession: vi.fn(), authActions: { logout: vi.fn() }, subscribeExplicitAuthLogout: () => () => undefined }));
 vi.mock('@/lib/web-session-handoff', () => ({ exchangeWebSessionTicket: vi.fn() }));
 vi.mock('@/i18n/tr', () => ({ tr: ({ en }: { en: string }) => en }));
@@ -19,7 +21,7 @@ vi.mock('@/components/AppLink', () => ({ default: ({ navigation: _nav, prefetch:
 vi.mock('@/components/HomeLink', () => ({ default: ({ miniProgramTarget: _target, prefetch: _prefetch, ...props }: ComponentProps<'a'> & { miniProgramTarget?: string; prefetch?: false }) => createElement('a', { ...props, href: '/' }) }));
 import MobileEmbedBridge from '@/components/MobileEmbedBridge';
 import PageBackLink from '@/components/PageBackLink';
-import { openInstalledAppearance, useInstalledShellNavigation } from '@/lib/installed-shell-navigation';
+import { openInstalledAccount, openInstalledAppearance, useInstalledShellNavigation } from '@/lib/installed-shell-navigation';
 import { retiredAlgTrainerHref } from '@/lib/timer-training-catalog';
 let host: HTMLDivElement; let root: Root;
 const parent = { postMessage: state.post }; const originalParent = window.parent;
@@ -46,6 +48,16 @@ afterEach(async () => {
   Object.defineProperty(window, 'parent', { configurable: true, value: originalParent });
   vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers();
   document.documentElement.removeAttribute('data-theme');
+});
+it('routes imperative login buttons in the tools frame to the installed account entry', async () => {
+  window.name = 'cuberoot-mobile-tools';
+  await act(async () => root.render(createElement(MobileEmbedBridge)));
+  expect(openInstalledAccount()).toBe(false);
+  send(mobileEmbedInitMessage('tools', { shellNavigation: true }));
+  expect(openInstalledAccount()).toBe(true);
+  expect(state.post).toHaveBeenCalledWith(mobileEmbedSelectTabMessage('tools', 'account'), origin);
+  await act(async () => root.render(null));
+  expect(openInstalledAccount()).toBe(false);
 });
 it.each(['tools', 'account'] as const)('uses the host top safe area only after trusted %s init and restores it on cleanup', async surface => {
   window.name = `cuberoot-mobile-${surface}`;

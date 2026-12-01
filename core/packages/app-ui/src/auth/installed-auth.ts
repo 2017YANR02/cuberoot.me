@@ -87,20 +87,24 @@ async function fetchWithTimeout(
   fetcher: typeof fetch,
   input: string,
   init: RequestInit,
-): Promise<Response> {
+): Promise<{ status: number; ok: boolean; body: unknown }> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   try {
-    return await fetcher(input, { ...init, signal: controller.signal });
+    const response = await fetcher(input, { ...init, signal: controller.signal });
+    return { status: response.status, ok: response.ok, body: response.ok ? await response.json() : null };
   } finally {
     clearTimeout(timeout);
   }
 }
 
 export class InstalledAuthClient {
-  private finishing: Promise<WebSession | null> | null = null;
+  private finishing: { url: string; promise: Promise<WebSession | null> } | null = null;
+  private restoring: { revision: number; promise: Promise<WebSession | null> } | null = null;
+  private readonly sessionListeners = new Set<(session: WebSession | null, change: 'restore' | 'commit') => void>();
   private starting: Promise<void> | null = null;
   private sessionRevision = 0;
+  private rejectedRevision: number | null = null;
   private storageWrites: Promise<void> = Promise.resolve();
   // Android may deliver the same intent through appUrlOpen and getLaunchUrl.
   // Remember only a successfully consumed callback, never a session to replay.
@@ -128,11 +132,20 @@ export class InstalledAuthClient {
     return this.mutateStorage(revision, () => this.runtime.storage.removeItem(SESSION_KEY));
   }
 
+  private async rejectSession(revision: number): Promise<null> {
+    if (revision === this.sessionRevision) this.rejectedRevision = revision;
+    // A temporarily unavailable keyring must not turn a definitive 401 into
+    // an offline login. Retry removal the next time this generation is read.
+    await this.clearSession(revision).catch(() => false);
+    return null;
+  }
+
   private async readSession(revision: number): Promise<WebSession | null> {
     await this.storageWrites;
     const raw = await this.runtime.storage.getItem(SESSION_KEY);
     if (revision !== this.sessionRevision) return null;
     if (!raw) return null;
+    if (revision === this.rejectedRevision) return this.rejectSession(revision);
     try {
       const session = decodeWebSession(JSON.parse(raw));
       if (session) return session;
@@ -153,22 +166,42 @@ export class InstalledAuthClient {
         { method: 'POST', headers: { Authorization: `Bearer ${session.token}` } },
       );
       if (revision !== this.sessionRevision) return null;
-      if (response.status === 401) {
-        await this.clearSession(revision);
-        return null;
-      }
+      if (response.status === 401) return this.rejectSession(revision);
       if (!response.ok) return session;
-      const refreshed = decodeWebSession(await response.json());
+      const refreshed = decodeWebSession(response.body);
       if (revision !== this.sessionRevision) return null;
       if (!refreshed) return session;
+      if (refreshed.user.uid !== session.user.uid) return this.rejectSession(revision);
       return await this.saveSession(refreshed, revision) ? refreshed : null;
     } catch {
       return revision === this.sessionRevision ? session : null;
     }
   }
 
-  async restore(): Promise<WebSession | null> {
+  subscribeSession(listener: (session: WebSession | null, change: 'restore' | 'commit') => void): () => void {
+    this.sessionListeners.add(listener);
+    return () => { this.sessionListeners.delete(listener); };
+  }
+
+  private publishSession(session: WebSession | null, change: 'restore' | 'commit'): void {
+    for (const listener of this.sessionListeners) listener(session, change);
+  }
+
+  restore(): Promise<WebSession | null> {
     const revision = this.sessionRevision;
+    if (this.restoring?.revision === revision) return this.restoring.promise;
+    const promise = this.restoreOnce(revision).then(session => {
+      if (revision !== this.sessionRevision) return null;
+      this.publishSession(session, 'restore');
+      return session;
+    }).finally(() => {
+      if (this.restoring?.promise === promise) this.restoring = null;
+    });
+    this.restoring = { revision, promise };
+    return promise;
+  }
+
+  private async restoreOnce(revision: number): Promise<WebSession | null> {
     const stored = await this.readSession(revision);
     if (!stored) return null;
     const session = await this.refreshIfNeeded(stored, revision);
@@ -180,13 +213,11 @@ export class InstalledAuthClient {
         { headers: { Authorization: `Bearer ${session.token}` } },
       );
       if (revision !== this.sessionRevision) return null;
-      if (response.status === 401) {
-        await this.clearSession(revision);
-        return null;
-      }
+      if (response.status === 401) return this.rejectSession(revision);
       if (!response.ok) return session;
-      const envelope = decodeWebSessionUserEnvelope(await response.json());
+      const envelope = decodeWebSessionUserEnvelope(response.body);
       if (revision !== this.sessionRevision) return null;
+      if (envelope && envelope.user.uid !== session.user.uid) return this.rejectSession(revision);
       // Both profiles have the canonical field order from decodeWebSessionUser.
       if (!envelope || JSON.stringify(envelope.user) === JSON.stringify(session.user)) return session;
       const validated = { ...session, user: envelope.user };
@@ -272,18 +303,23 @@ export class InstalledAuthClient {
     // Ticket availability governs the embedded page. The native session is
     // validated separately through restore() and the account endpoints.
     if (!response.ok) throw new Error('web session ticket request failed');
-    const ticket = decodeWebSessionTicketEnvelope(await response.json());
+    const ticket = decodeWebSessionTicketEnvelope(response.body);
     if (revision !== this.sessionRevision) throw new Error('mobile auth session changed');
     if (!ticket) throw new Error('invalid web session ticket response');
     return ticket;
   }
 
   finish(callbackUrl: string): Promise<WebSession | null> {
-    if (this.finishing) return this.finishing;
-    const operation = this.finishOnce(callbackUrl).finally(() => {
-      if (this.finishing === operation) this.finishing = null;
+    if (!decodeMobileAuthCallback(callbackUrl) || this.completedCallback === callbackUrl) return Promise.resolve(null);
+    if (this.finishing?.url === callbackUrl) return this.finishing.promise;
+    const revision = this.sessionRevision;
+    const previous = this.finishing?.promise;
+    const operation = (previous ? previous.catch(() => null) : Promise.resolve()).then(() =>
+      revision === this.sessionRevision ? this.finishOnce(callbackUrl) : null
+    ).finally(() => {
+      if (this.finishing?.promise === operation) this.finishing = null;
     });
-    this.finishing = operation;
+    this.finishing = { url: callbackUrl, promise: operation };
     return operation;
   }
 
@@ -303,7 +339,9 @@ export class InstalledAuthClient {
         else await this.runtime.storage.removeItem(SESSION_KEY);
       }
     });
-    return saved && isCurrent() ? validated : null;
+    if (!saved || !isCurrent()) return null;
+    this.publishSession(validated, 'commit');
+    return validated;
   }
 
   private async finishOnce(callbackUrl: string): Promise<WebSession | null> {
@@ -337,13 +375,14 @@ export class InstalledAuthClient {
       if (response.status === 401) await this.mutateStorage(revision, () => this.runtime.storage.removeItem(PENDING_KEY));
       throw new Error('mobile auth exchange failed');
     }
-    const session = decodeWebSession(await response.json());
+    const session = decodeWebSession(response.body);
     if (revision !== this.sessionRevision) return null;
     if (!session) throw new Error('invalid mobile auth session');
     const nextRevision = ++this.sessionRevision;
     if (!await this.saveSession(session, nextRevision)) return null;
     if (!await this.mutateStorage(nextRevision, () => this.runtime.storage.removeItem(PENDING_KEY))) return null;
     this.completedCallback = callbackUrl;
+    this.publishSession(session, 'commit');
     try {
       await this.runtime.closeBrowser();
     } catch {
@@ -354,11 +393,13 @@ export class InstalledAuthClient {
 
   async logout(): Promise<void> {
     const revision = ++this.sessionRevision;
-    await this.mutateStorage(revision, async () => {
-      await Promise.all([
+    const cleared = await this.mutateStorage(revision, async () => {
+      const results = await Promise.allSettled([
         this.runtime.storage.removeItem(SESSION_KEY),
         this.runtime.storage.removeItem(PENDING_KEY),
       ]);
+      for (const result of results) if (result.status === 'rejected') throw result.reason;
     });
+    if (cleared) this.publishSession(null, 'commit');
   }
 }

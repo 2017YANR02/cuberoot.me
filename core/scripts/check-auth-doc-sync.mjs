@@ -98,6 +98,8 @@ const EXACT = new Set([
   'packages/client/app/[lang]/competition-verify/page.tsx',
   'packages/client/app/v1/competition-access/verify/route.ts',
   'packages/app-ui/src/App.tsx', 'apps/mobile/src/capacitor-host.ts',
+  'packages/client/lib/installed-shell-navigation.ts', 'apps/harmony/src/harmony-events.ts',
+  'apps/harmony/entry/src/main/ets/pages/Index.ets',
   'apps/mobile/src/native/secure-storage.ts', 'apps/desktop/src/tauri-host.ts',
   'apps/mobile/src/native/notification-open.ts', 'packages/app-ui/src/notification-navigation.ts',
   'packages/shared/src/notification_push.ts',
@@ -124,7 +126,7 @@ export function isAuthDocSource(path) {
   if (/\.(?:test|spec)\.|\/(?:tests|fixtures)\//.test(normalized)) return false;
   const name = normalized.slice(normalized.lastIndexOf('/') + 1);
   if (CONFIG.includes(normalized) || NATIVE.some(root => normalized.startsWith(`${root}/`) && NATIVE_NAME.test(name))) return true;
-  if (!/\.(?:[cm]?[jt]sx?|css|json|wxml|wxss|sql|rs|ets)$/.test(normalized)) return false;
+  if (!/\.(?:[cm]?[jt]sx?|css|json|wxml|wxss|sql|rs|ets|m)$/.test(normalized)) return false;
   if (EXACT.has(normalized)) return true;
   if (normalized.startsWith('packages/client/app/auth/')
     || normalized.startsWith('packages/client/app/[lang]/account/')

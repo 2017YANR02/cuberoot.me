@@ -1,7 +1,11 @@
 mod inbox_push;
 mod navigation_menu;
 mod screen_awake;
-use keyring::{Entry, Error as KeyringError};
+use keyring::Entry;
+#[cfg(not(target_os = "windows"))]
+use keyring::Error as KeyringError;
+#[cfg(target_os = "windows")]
+mod windows_credentials;
 use tauri::{Emitter, Manager};
 
 mod ble_notifications;
@@ -42,7 +46,26 @@ fn desktop_distribution() -> &'static str {
 }
 
 #[tauri::command]
-fn prepare_auth_callback(_app: tauri::AppHandle) -> Result<(), String> {
+async fn open_auth_session(window: tauri::WebviewWindow, url: String) -> Result<bool, String> {
+    let url = tauri::Url::parse(&url).map_err(|_| "Invalid login URL")?;
+    if window.label() != "main" || url.origin().ascii_serialization() != "https://cuberoot.me"
+        || url.path() != "/auth/mobile" || !url.username().is_empty() || url.password().is_some() {
+        return Err("Unsupported login URL".into());
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let href = std::ffi::CString::new(url.as_str()).map_err(|_| "Invalid login URL")?;
+        let (send, receive) = tokio::sync::oneshot::channel();
+        window.run_on_main_thread(move || {
+            unsafe extern "C" { fn cuberoot_open_auth_session(url: *const std::ffi::c_char) -> i32; }
+            let _ = send.send(unsafe { cuberoot_open_auth_session(href.as_ptr()) });
+        }).map_err(|e| e.to_string())?;
+        return match receive.await.map_err(|e| e.to_string())? {
+            1 => Ok(true),
+            0 => Ok(false), // macOS before 10.15 uses the registered URL scheme.
+            _ => Err("Could not start system login".into()),
+        };
+    }
     // Standalone Windows binaries have no installer to register their login callback.
     // Register only when signing in, not every time a second installation is launched.
     // MSIX owns protocol registration through AppxManifest.xml. Never overwrite
@@ -50,9 +73,10 @@ fn prepare_auth_callback(_app: tauri::AppHandle) -> Result<(), String> {
     #[cfg(all(target_os = "windows", not(feature = "microsoft-store")))]
     {
         use tauri_plugin_deep_link::DeepLinkExt;
-        _app.deep_link().register_all().map_err(|error| error.to_string())?;
+        window.app_handle().deep_link().register_all().map_err(|error| error.to_string())?;
     }
-    Ok(())
+    #[cfg(not(target_os = "macos"))]
+    Ok(false)
 }
 
 #[tauri::command]
@@ -89,6 +113,9 @@ fn entry(key: &str) -> Result<Entry, String> {
 
 #[tauri::command]
 fn secure_get(key: String) -> Result<Option<String>, String> {
+    #[cfg(target_os = "windows")]
+    return windows_credentials::read(&key);
+    #[cfg(not(target_os = "windows"))]
     match entry(&key)?.get_password() {
         Ok(value) => Ok(Some(value)),
         Err(KeyringError::NoEntry) => Ok(None),
@@ -98,11 +125,17 @@ fn secure_get(key: String) -> Result<Option<String>, String> {
 
 #[tauri::command]
 fn secure_set(key: String, value: String) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    return windows_credentials::write(&key, &value);
+    #[cfg(not(target_os = "windows"))]
     entry(&key)?.set_password(&value).map_err(|error| error.to_string())
 }
 
 #[tauri::command]
 fn secure_remove(key: String) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    return windows_credentials::remove(&key);
+    #[cfg(not(target_os = "windows"))]
     match entry(&key)?.delete_credential() {
         Ok(()) | Err(KeyringError::NoEntry) => Ok(()),
         Err(error) => Err(error.to_string()),
@@ -175,7 +208,7 @@ pub fn run() {
                 let _ = screen_awake::apply(false);
             }
         })
-        .invoke_handler(tauri::generate_handler![inbox_push::desktop_push, inbox_push::pending_push_open, copy_text, navigation_menu::configure_navigation_menu, primary_navigation::render_primary_navigation, desktop_distribution, prepare_auth_callback, open_web_link, screen_awake::set_keep_awake, native_print::print_document, file_export::export_file, secure_get, secure_set, secure_remove, ble_transport::ble_initialize, ble_transport::ble_start_scan, ble_transport::ble_stop_scan, ble_transport::ble_connect, ble_transport::ble_disconnect, ble_transport::ble_services, ble_transport::ble_mtu, ble_transport::ble_read, ble_transport::ble_write, ble_transport::ble_subscribe, ble_transport::ble_unsubscribe, ble_address::ble_device_mac, apple_membership::apple_membership, apple_membership::apple_membership_mode])
+        .invoke_handler(tauri::generate_handler![inbox_push::desktop_push, inbox_push::pending_push_open, copy_text, navigation_menu::configure_navigation_menu, primary_navigation::render_primary_navigation, desktop_distribution, open_auth_session, open_web_link, screen_awake::set_keep_awake, native_print::print_document, file_export::export_file, secure_get, secure_set, secure_remove, ble_transport::ble_initialize, ble_transport::ble_start_scan, ble_transport::ble_stop_scan, ble_transport::ble_connect, ble_transport::ble_disconnect, ble_transport::ble_services, ble_transport::ble_mtu, ble_transport::ble_read, ble_transport::ble_write, ble_transport::ble_subscribe, ble_transport::ble_unsubscribe, ble_address::ble_device_mac, apple_membership::apple_membership, apple_membership::apple_membership_mode])
         .run(context)
         .expect("error while running CubeRoot");
 }

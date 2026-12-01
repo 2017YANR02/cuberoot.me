@@ -27,6 +27,16 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 describe('same-origin account bridge', () => {
+  it('keeps tools and account generations independent even when WebKit sends both cookies', async () => {
+    const cookie = (name: string, value: string) => `__Host-cuberoot-web-session-${name}=${encodeURIComponent(JSON.stringify({ token: long, generation: value }))}`;
+    const cookies = cookie('embedded', generation) + '; ' + cookie('tools-embedded', nextGeneration);
+    for (const [scope, expected, other] of [['tools', nextGeneration, generation], ['1', generation, nextGeneration]]) {
+      const headers = { Cookie: cookies, 'X-Web-Session-Embedded': scope, 'X-Web-Session': expected };
+      expect((await GET(request('/account/me', 'GET', undefined, headers), context('me'))).status).toBe(200);
+      expect((await GET(request('/account/me', 'GET', undefined, { ...headers, 'X-Web-Session': other }), context('me'))).status).toBe(401);
+    }
+  });
+
   it('bridges onboarding reads and idempotent writes without widening PUT access', async () => {
     fetcher.mockImplementation(async () => json({ seen: true }));
     for (const [method, handler] of [['GET', GET], ['PUT', PUT]] as const) {

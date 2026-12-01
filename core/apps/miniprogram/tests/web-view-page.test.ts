@@ -667,28 +667,60 @@ describe('shared web-view page state', () => {
     );
   });
 
-  it('clears the native session after the hosted account page logs out', () => {
+  it.each(['current', 'old-account', 'old-document'] as const)('checks the source of a queued website logout: %s', async scenario => {
     const removeStorageSync = vi.fn();
-    vi.stubGlobal('wx', { removeStorageSync });
-    const context = createContext();
-    const options = createWebViewPageOptions() as unknown as {
-      handleWebViewMessage(
-        this: WebViewPageContext,
-        event: { detail: { data: unknown[] } },
-      ): void;
-    };
-
-    options.handleWebViewMessage.call(context, {
-      detail: {
-        data: [
-          { type: 'unrelated', action: 'logout' },
-          { type: 'cuberoot:session', action: 'logout' },
-        ],
-      },
+    let token = 't'.repeat(20);
+    Object.assign(wx, {
+      removeStorageSync,
+      getStorageSync: (key: string) => key === 'cuberoot:session' ? { token, user: { name: 'Member', wcaId: null } } : null,
     });
+    const page = { ...createWebViewPageOptions(), ...createContext() } as any;
+    await openWebRoute(page, 'logout');
+    const attempt = page.data.viewAttempt;
+    if (scenario === 'old-document') await openWebRoute(page, 'logout');
+    if (scenario === 'old-account') token = 'n'.repeat(20);
+    page.handleWebViewMessage({
+      currentTarget: { dataset: { attempt } },
+      detail: { data: [{ type: 'cuberoot:session', action: 'logout' }] },
+    });
+    expect(removeStorageSync).toHaveBeenCalledTimes(scenario === 'current' ? 1 : 0);
+  });
 
-    expect(removeStorageSync).toHaveBeenCalledOnce();
-    expect(removeStorageSync).toHaveBeenCalledWith('cuberoot:session');
+  it('retries an optional public tab handoff on reconnect without hiding the public page on failure', async () => {
+    const request = vi.fn()
+      .mockImplementationOnce(({ success }) => success({ statusCode: 503, data: {} }))
+      .mockImplementationOnce(({ success }) => success({ statusCode: 200, data: { ticket: 'A'.repeat(43), expiresIn: 90 } }));
+    Object.assign(wx, {
+      getStorageSync: (key: string) => key === 'cuberoot:session' ? { token: 't'.repeat(20), user: { name: 'Member', wcaId: null } } : null,
+      request,
+    });
+    const page = { ...createWebViewPageOptions('home'), ...createContext() } as any;
+    page.onLoad({});
+    page.onShow();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(page.data.src).toContain('/zh');
+    for (const listener of networkListeners) listener({ isConnected: true, networkType: 'wifi' });
+    await vi.waitFor(() => expect(page.data.src).toContain('ticket='));
+    expect(request).toHaveBeenCalledTimes(2);
+  });
+
+  it('opens the full account flow if WeChat needs phone authorization from a protected feature', async () => {
+    const switchTab = vi.fn();
+    Object.assign(wx, {
+      switchTab,
+      login: ({ success }: WechatMiniprogram.LoginOption) => success?.({ code: 'login-code', errMsg: 'login:ok' }),
+      request: ({ success }: { success(value: unknown): void }) =>
+        success({ statusCode: 409, data: { code: 'WECHAT_PHONE_REQUIRED' } }),
+    });
+    const page = { ...createWebViewPageOptions('training', { requireMiniProgramSession: true }), ...createContext() } as any;
+    page.onLoad({});
+    await page.loginWithMiniProgram();
+    expect(switchTab).toHaveBeenCalledWith({ url: '/pages/account/index' });
+    const navigateTo = vi.fn();
+    Object.assign(wx, { navigateTo });
+    const { resumeRequiredSessionDestination } = await import('../src/lib/required-session');
+    expect(resumeRequiredSessionDestination()).toBe(true);
+    expect(navigateTo).toHaveBeenCalledWith(expect.objectContaining({ url: '/pages/training/index' }));
   });
 
   it('ignores unrelated web-view messages', () => {
@@ -721,7 +753,7 @@ describe('shared web-view page state', () => {
     expect(context.data.canRetry).toBe(true);
   });
 
-  it('clears an expired Mini Program session and falls back to the public website route', async () => {
+  it('clears an expired Mini Program session and the corresponding hosted website account', async () => {
     const token = 't'.repeat(20);
     const removeStorageSync = vi.fn();
     vi.stubGlobal('wx', {
@@ -740,10 +772,10 @@ describe('shared web-view page state', () => {
     await openWebRoute(context, 'timer');
 
     expect(removeStorageSync).toHaveBeenCalledWith('cuberoot:session');
-    expect(context.data.src).toBe('https://cuberoot.me/zh/timer#wechat_redirect');
+    expect(context.data.src).toContain('action=logout&next=%2Fzh%2Ftimer');
   });
 
-  it('does not clear a newer session when an older handoff request is rejected', async () => {
+  it.each([200, 401])('hands off the current account when the old account gets a %s response', async statusCode => {
     const oldToken = 'o'.repeat(20);
     const newToken = 'n'.repeat(20);
     let storedSession: unknown = {
@@ -760,7 +792,8 @@ describe('shared web-view page state', () => {
       request(options: {
         success(result: { statusCode: number; data: unknown }): void;
       }) {
-        finishRequest = options.success;
+        if (finishRequest) options.success({ statusCode: 200, data: { ticket: 'B'.repeat(43), expiresIn: 90 } });
+        else finishRequest = options.success;
       },
     });
     const context = createContext();
@@ -771,8 +804,8 @@ describe('shared web-view page state', () => {
       user: { name: 'New account', wcaId: null },
     };
     finishRequest?.({
-      statusCode: 401,
-      data: { error: 'Authentication required' },
+      statusCode,
+      data: statusCode === 401 ? { error: 'Authentication required' } : { ticket: 'A'.repeat(43), expiresIn: 90 },
     });
     await opening;
 
@@ -781,7 +814,7 @@ describe('shared web-view page state', () => {
       token: newToken,
       user: { name: 'New account', wcaId: null },
     });
-    expect(context.data.src).toBe('https://cuberoot.me/zh/timer#wechat_redirect');
+    expect(context.data.src).toContain('ticket=' + 'B'.repeat(43));
   });
 
   it('keeps a timed-out handoff in a retryable state instead of opening as a guest', async () => {
@@ -973,7 +1006,8 @@ describe('shared web-view page state', () => {
     });
     await opening;
 
-    expect(context.data.src).toBe('https://cuberoot.me/zh/timer#wechat_redirect');
+    expect(context.data.src).toContain('action=logout&next=%2Fzh%2Ftimer');
+    expect(context.data.src).not.toContain('ticket=');
   });
 
   it('ignores a handoff result after the page has been unloaded', async () => {

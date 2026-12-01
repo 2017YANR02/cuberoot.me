@@ -78,11 +78,11 @@ export default function AuthFlowPage() {
           </div>
           <div id="app-handoff">
             <dt>App</dt>
-            <dd>{t('在「我的」登录或管理账号。使用第三方登录时，按提示完成授权并返回 App。', 'Open My account to sign in or manage your account. For provider sign-in, follow the authorization prompts and return to the app.')}</dd>
+            <dd>{t('在「我的」登录后，打开「工具 → 日历」即可查看自己的日程。使用第三方登录时，按提示完成授权并返回 App。', 'Sign in under My account, then open Tools → Calendar to see your events. For provider sign-in, follow the authorization prompts and return to the app.')}</dd>
           </div>
           <div id="mini">
             <dt id="mini-title">{t('微信和抖音小程序', 'WeChat and Douyin Mini Programs')}</dt>
-            <dd>{t('在「我的」登录或管理账号。抖音小程序登录前会提示阅读并同意用户协议和隐私政策。已有 CubeRoot 账号时，按提示验证原账号即可继续使用已有资料。', 'Open My account to sign in or manage your account. Douyin prompts you to review and accept the User Agreement and Privacy Policy before signing in. If you already have a CubeRoot account, follow the prompts to verify it and keep using its data.')}</dd>
+            <dd>{t('在「我的」登录或管理账号。在微信工具中遇到手机号验证或账号绑定提示时，可以前往「我的」完成，再返回原工具。抖音小程序登录前会提示阅读并同意用户协议和隐私政策。已有 CubeRoot 账号时，按提示验证原账号即可继续使用已有资料。', 'Open My account to sign in or manage your account. If a WeChat tool asks for phone verification or account linking, complete it in My account and return to the tool. Douyin prompts you to review and accept the User Agreement and Privacy Policy before signing in. If you already have a CubeRoot account, follow the prompts to verify it and keep using its data.')}</dd>
           </div>
         </dl>
         <p>{t('登录方式因平台而异，以当前页面显示的选项为准。', 'Sign-in options vary by platform. Use the options shown on your current screen.')}</p>

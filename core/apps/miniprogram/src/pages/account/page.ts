@@ -237,6 +237,7 @@ interface AccountPageInstance {
   browserLoginExistingOnly?: boolean;
   wcaLinkTicket?: string;
   wcaLinkBaseline?: string;
+  wcaLinkSessionToken?: string;
   data: AccountPageData;
   setData(data: Partial<AccountPageData>): void;
 }
@@ -244,6 +245,7 @@ interface AccountPageInstance {
 type PagePendingIdentity = PendingIdentity & { expiresAt: number; sessionToken: string | undefined };
 const pendingIdentities = new WeakMap<AccountPageInstance, PagePendingIdentity>();
 const disposedPages = new WeakSet<AccountPageInstance>();
+const sessionChecks = new WeakMap<AccountPageInstance, object>();
 const profileAttempts = new WeakMap<object, object>();
 const profileSessions = new WeakMap<object, string>();
 const identityAttempts = new WeakMap<object, object>();
@@ -329,19 +331,31 @@ async function finishMiniProgramLogin(page: AccountPageInstance, session: Sessio
   resumeRequiredSessionDestination();
 }
 
-async function refreshWcaLink(page: AccountPageInstance): Promise<void> {
-  const ticket = page.wcaLinkTicket;
-  if (!ticket || disposedPages.has(page)) return;
-  const snapshot = getStoredSessionSnapshot();
-  if (snapshot.status !== 'available' || !snapshot.session) return;
+async function revalidateAccount(page: AccountPageInstance): Promise<void> {
+  const stored = getStoredSessionSnapshot().session;
+  const check = {};
+  sessionChecks.set(page, check);
+  if (!stored) return;
+  const current = () => sessionChecks.get(page) === check && getStoredSessionSnapshot().session?.token === stored.token;
   try {
-    const session = await validateStoredSession(snapshot.session);
-    if (disposedPages.has(page) || page.wcaLinkTicket !== ticket) return;
-    if (!session.user.wcaId || session.user.wcaId === page.wcaLinkBaseline) return;
-    page.wcaLinkTicket = undefined;
-    page.setData({ ...sessionView(session), wcaLinkPending: false, accountError: tr({ en: 'WCA linked.', zh: 'WCA 已绑定' }) });
-  } catch {
-    // The next onShow can retry; the browser flow remains independent.
+    const session = await validateStoredSession(stored, current);
+    if (!current()) return;
+    page.setData(sessionView(session));
+    if (!page.wcaLinkTicket) return;
+    if (page.wcaLinkSessionToken && page.wcaLinkSessionToken !== stored.token) {
+      page.wcaLinkTicket = undefined;
+      page.setData({ wcaLinkPending: false });
+    } else if (session.user.wcaId && session.user.wcaId !== page.wcaLinkBaseline) {
+      page.wcaLinkTicket = undefined;
+      page.setData({ wcaLinkPending: false, accountError: tr({ en: 'WCA linked.', zh: 'WCA 已绑定' }) });
+    }
+  } catch (error) {
+    if (!current() || !(error instanceof ApiError) || error.status !== 401) return;
+    if (clearStoredSession()) {
+      refreshStoredSession(page);
+    } else {
+      page.setData({ ...sessionView(null), loginStorageUnavailable: true, loginError: ACCOUNT_COPY.storageUnavailable });
+    }
   }
 }
 
@@ -598,6 +612,7 @@ const accountPageOptions: WechatMiniprogram.Page.Options<AccountPageData, Wechat
     if (!isDouyinMiniProgram() && wcaLink && wcaUrl) {
       const snapshot = getStoredSessionSnapshot();
       this.wcaLinkTicket = wcaLink;
+      this.wcaLinkSessionToken = snapshot.session?.token;
       this.wcaLinkBaseline = snapshot.status === 'available' ? snapshot.session?.user.wcaId ?? '' : '';
       this.setData({ wcaLinkPending: true, accountError: '' });
       let externalUrl = wcaUrl;
@@ -654,7 +669,7 @@ const accountPageOptions: WechatMiniprogram.Page.Options<AccountPageData, Wechat
     showPublicShareMenu();
     refreshStoredSession(this as unknown as AccountPageInstance);
     void refreshSpaceFollows(this);
-    if (this.wcaLinkTicket && this.data.wcaLinkPending) void refreshWcaLink(this as unknown as AccountPageInstance);
+    void revalidateAccount(this as unknown as AccountPageInstance);
     currentPendingIdentity(this as unknown as AccountPageInstance);
     this.setData({ accountLinkPending: false });
     if (shouldRetryAccountLink) {
@@ -663,6 +678,7 @@ const accountPageOptions: WechatMiniprogram.Page.Options<AccountPageData, Wechat
   },
 
   onHide() {
+    sessionChecks.delete(this as unknown as AccountPageInstance);
     clearSpaceFollows(this);
     accountActionAttempts.delete(this);
     loadedIdentities.delete(this);
@@ -673,6 +689,7 @@ const accountPageOptions: WechatMiniprogram.Page.Options<AccountPageData, Wechat
   },
 
   onUnload() {
+    sessionChecks.delete(this as unknown as AccountPageInstance);
     clearSpaceFollows(this);
     accountActionAttempts.delete(this);
     loadedIdentities.delete(this);
@@ -818,6 +835,7 @@ const accountPageOptions: WechatMiniprogram.Page.Options<AccountPageData, Wechat
   retryMiniProgramSession() {
     if (this.data.isTimelineEntry) return;
     refreshStoredSession(this as unknown as AccountPageInstance);
+    void revalidateAccount(this as unknown as AccountPageInstance);
   },
 
   toggleAgreement() {

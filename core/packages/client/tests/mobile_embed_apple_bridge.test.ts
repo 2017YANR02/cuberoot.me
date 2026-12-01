@@ -5,12 +5,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mobileEmbedInitMessage, mobileEmbedAccountManageResultMessage, mobileEmbedAuthClearMessage, mobileEmbedWebSessionMessage } from '@cuberoot/shared/mobile-embed';
 
 const mocks = vi.hoisted(() => ({
+  userListeners: new Set<(user: { uid: number } | null, previous: { uid: number } | null) => void>(),
   logoutListeners: new Set<() => void>(),
   post: vi.fn(), alert: vi.fn(), token: vi.fn(() => 'iframe-session'),
   applySession: vi.fn((_token: string, _user: unknown, _isCurrent?: () => boolean) => false), logout: vi.fn(), exchange: vi.fn(),
 }));
 vi.mock('next/navigation', () => ({ usePathname: () => '/account' }));
 vi.mock('@/lib/auth-store', () => ({
+  clearInstalledFrameSession: mocks.logout, getRolePreview: () => null,
+  subscribeAuthUser: (listener: (user: { uid: number } | null, previous: { uid: number } | null) => void) => {
+    mocks.userListeners.add(listener);
+    return () => mocks.userListeners.delete(listener);
+  },
   getSessionToken: mocks.token, applySession: mocks.applySession,
   getAuthUser: () => ({ uid: 42 }),
   authActions: { logout: () => {
@@ -54,6 +60,44 @@ describe('session ticket lifecycle under Apple bridge reuse', () => {
   const ticketB = 'b'.repeat(43);
   const sessionA = { token: 'old-A', user: { uid: 1 } };
   const sessionB = { token: 'new-B', user: { uid: 2 } };
+
+  it('recovers a tools document after cookie restore fails, and fences tickets across account changes and logout', async () => {
+    await act(async () => root.render(null));
+    window.name = 'cuberoot-mobile-tools';
+    await act(async () => root.render(createElement(MobileEmbedBridge)));
+    send(mobileEmbedInitMessage('tools', { toolsUid: 42 }));
+    expect(mocks.post.mock.calls.at(-1)?.[0].sessionRequest).toBeNull();
+
+    mocks.token.mockReturnValue('');
+    try {
+      for (const listener of mocks.userListeners) listener(null, { uid: 42 });
+      await act(async () => vi.runAllTicks());
+      const request = mocks.post.mock.calls.at(-1)?.[0].sessionRequest;
+      expect(request.uid).toBe(42);
+      send(mobileEmbedInitMessage('tools', { toolsUid: 42 }));
+      expect(mocks.post.mock.calls.at(-1)?.[0].sessionRequest).toEqual(request);
+
+      const old = deferredSession();
+      mocks.exchange.mockReturnValueOnce(old.promise);
+      send(mobileEmbedWebSessionMessage(ticketA, request.requestId, 'tools'));
+      send(mobileEmbedInitMessage('tools', { toolsUid: 2 }));
+      const replacement = mocks.post.mock.calls.at(-1)?.[0].sessionRequest;
+      expect(replacement.uid).toBe(2);
+      expect(replacement.requestId).not.toBe(request.requestId);
+      await act(async () => old.resolve({ token: 'old', user: { uid: 42 } }));
+      expect(mocks.applySession).not.toHaveBeenCalled();
+
+      const next = deferredSession();
+      mocks.exchange.mockReturnValueOnce(next.promise);
+      send(mobileEmbedWebSessionMessage(ticketB, replacement.requestId, 'tools'));
+      send(mobileEmbedAuthClearMessage(undefined, 'tools'));
+      await act(async () => next.resolve(sessionB));
+      expect(mocks.applySession).not.toHaveBeenCalled();
+      expect(mocks.post).not.toHaveBeenCalledWith(mobileEmbedAuthClearMessage('user-action', 'tools'), origin);
+    } finally {
+      mocks.token.mockReturnValue('iframe-session');
+    }
+  });
 
   it('does not restore a session after native logout while its ticket exchange is pending', async () => {
     const pending = deferredSession(); mocks.exchange.mockReturnValueOnce(pending.promise);

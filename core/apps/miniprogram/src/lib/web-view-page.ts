@@ -84,6 +84,7 @@ const shareMetadata = new WeakMap<WebViewPageContext, PageShareMessage>();
 const preferencesAtOpen = new WeakMap<WebViewPageContext, string>();
 const nativeTabs = new WeakMap<WebViewPageContext, 'tools' | 'timer' | 'web'>();
 // Only reuse a web session in the same mounted tab after its destination loaded.
+const pendingTabHandoffs = new WeakSet<WebViewPageContext>();
 const loadedTabSessions = new WeakMap<WebViewPageContext, string>();
 const sessionsAtOpen = new WeakMap<WebViewPageContext, string | null>();
 const pendingTabPaths: Partial<Record<'home' | 'timer', string>> = {};
@@ -182,9 +183,9 @@ function startNetworkRecovery(context: WebViewPageContext): void {
       !result.isConnected
       || disposedPages.has(context)
       || !visiblePages.has(context)
-      || !context.data.canRetry
     ) return;
-    retryWebRoute(context);
+    if (pendingTabHandoffs.has(context)) void openWebRoute(context, context.data.routeKey);
+    else if (context.data.canRetry) retryWebRoute(context);
   };
 
   try {
@@ -354,6 +355,7 @@ export async function openWebRoute(context: WebViewPageContext, key: unknown, pr
     return false;
   }
 
+  pendingTabHandoffs.delete(context);
   preferencesAtOpen.set(context, JSON.stringify(readNativePreferences()));
   const attempt = beginRouteAttempt(context);
   updateNavigationTitle(route.title);
@@ -384,6 +386,7 @@ export async function openWebRoute(context: WebViewPageContext, key: unknown, pr
   );
   const previousToken = sessionsAtOpen.get(context);
   if (publicTab && stored.status === 'unavailable') {
+    pendingTabHandoffs.add(context);
     context.setData({ src: withNativePreferences(route.url, tab) });
     return true;
   }
@@ -397,81 +400,50 @@ export async function openWebRoute(context: WebViewPageContext, key: unknown, pr
   const session = stored.session;
   const signedOut = !session && Boolean(sessionsAtOpen.get(context));
   sessionsAtOpen.set(context, session?.token ?? null);
-  if (publicTab && session && (!previousToken || previousToken === session.token)) {
-    const src = withNativePreferences(route.url, tab);
-    context.setData({ src });
-    try {
-      const { ticket } = await createWebSessionTicket(session);
-      if (isCurrentAttempt(context, attempt) && getStoredSessionSnapshot().session?.token === session.token) {
-        // Reuse the exact document URL (including the preference nonce). Only
-        // the fragment changes, so the open page can consume the ticket.
-        context.setData({ src: src + (src.includes('#') ? '&' : '#') + 'ticket=' + ticket });
-      }
-    } catch (error) {
-      if (isCurrentAttempt(context, attempt) && error instanceof ApiError && error.status === 401
-        && getStoredSessionSnapshot().session?.token === session.token) clearStoredSession();
-      // The page remains usable if the optional session handoff fails.
-    }
-    return true;
-  }
-  if (preferencesOnly && session && loadedTabSessions.get(context) === session.token) {
-    context.setData({ src: withNativePreferences(route.url, nativeTabs.get(context)) });
+  const publicSrc = publicTab && session && (!previousToken || previousToken === session.token)
+    ? withNativePreferences(route.url, tab) : '';
+  const logoutUrl = `${SITE_ORIGIN}/auth/miniprogram#action=logout&next=${encodeURIComponent(route.path)}`;
+  if (publicSrc) {
+    context.setData({ src: publicSrc });
+  } else if (preferencesOnly && session && loadedTabSessions.get(context) === session.token) {
+    context.setData({ src: withNativePreferences(route.url, tab) });
     return true;
   }
   loadedTabSessions.delete(context);
   if (!session || !route.sessionHandoff) {
-    if (isCurrentAttempt(context, attempt)
-      && (!route.sessionHandoff || !requireMiniProgramSession(context))) {
-      context.setData({ src: withNativePreferences(signedOut
-        ? `${SITE_ORIGIN}/auth/miniprogram#action=logout&next=${encodeURIComponent(route.path)}`
-        : route.url, nativeTabs.get(context)) });
+    if (!route.sessionHandoff || !requireMiniProgramSession(context)) {
+      context.setData({ src: withNativePreferences(signedOut ? logoutUrl : route.url, tab) });
     }
     return true;
   }
 
   try {
     const { ticket } = await createWebSessionTicket(session);
-    if (isCurrentAttempt(context, attempt)) {
-      const current = getStoredSessionSnapshot();
-      if (current.status === 'unavailable') {
-        if (!requireMiniProgramSession(context, true)) showWebSessionHandoffFailure(context);
-      } else if (current.session?.token !== session.token
-        && sessionRequiredPages.has(context)) {
-        if (current.session) {
-          void openWebRoute(context, key);
-        } else {
-          showMiniProgramLoginGate(context);
-        }
-      } else {
-        context.setData({
-          src: current.session?.token === session.token
-            ? withNativePreferences(createWebSessionHandoffUrl(route.path, ticket), nativeTabs.get(context))
-            : withNativePreferences(route.url, nativeTabs.get(context)),
-        });
-      }
+    if (!isCurrentAttempt(context, attempt)) return true;
+    const current = getStoredSessionSnapshot();
+    if (current.status === 'unavailable') {
+      if (publicSrc) pendingTabHandoffs.add(context);
+      else if (!requireMiniProgramSession(context, true)) showWebSessionHandoffFailure(context);
+    } else if (current.session?.token !== session.token) {
+      return openWebRoute(context, key);
+    } else {
+      // Keep the mounted public document and its preference nonce; replace only its fragment.
+      context.setData({ src: publicSrc
+        ? publicSrc + (publicSrc.includes('#') ? '&' : '#') + 'ticket=' + ticket
+        : withNativePreferences(createWebSessionHandoffUrl(route.path, ticket), tab) });
     }
   } catch (error) {
     if (!isCurrentAttempt(context, attempt)) return true;
-
     const current = getStoredSessionSnapshot();
-    const sessionWasReplaced = current.status === 'available'
-      && current.session?.token !== session.token;
-    const sessionExpired = error instanceof ApiError && error.status === 401;
-    if (sessionExpired && current.status === 'available'
-      && current.session?.token === session.token) {
-      clearStoredSession();
+    if (current.status === 'available' && current.session?.token !== session.token) {
+      return openWebRoute(context, key);
     }
-    if (sessionExpired || sessionWasReplaced) {
-      if (sessionRequiredPages.has(context)) {
-        if (sessionWasReplaced && current.session) {
-          void openWebRoute(context, key);
-        } else {
-          showMiniProgramLoginGate(context);
-        }
-      } else {
-        context.setData({ src: withNativePreferences(route.url, nativeTabs.get(context)) });
-      }
-    } else {
+    if (current.status === 'available' && error instanceof ApiError && error.status === 401 && clearStoredSession()) {
+      sessionsAtOpen.set(context, null);
+      if (!requireMiniProgramSession(context)) context.setData({ src: withNativePreferences(logoutUrl, tab) });
+    } else if (publicSrc) {
+      pendingTabHandoffs.add(context);
+    } else if (current.status !== 'unavailable' || !requireMiniProgramSession(context, true)) {
       showWebSessionHandoffFailure(context);
     }
   }
@@ -532,7 +504,11 @@ async function loginToOpenWebRoute(
   const attempt = beginLoginAttempt(context);
   context.setData({ loginBusy: true, loginError: '' });
   try {
-    await loginWithMiniProgram();
+    const isCurrent = () => {
+      const snapshot = getStoredSessionSnapshot();
+      return isCurrentLoginAttempt(context, attempt) && snapshot.status === 'available' && !snapshot.session;
+    };
+    await loginWithMiniProgram({ isCurrent });
     if (!isCurrentLoginAttempt(context, attempt)) return;
     if (visiblePages.has(context)) {
       await openWebRoute(context, context.data.routeKey);
@@ -540,7 +516,13 @@ async function loginToOpenWebRoute(
       sessionGateResumes.add(context);
     }
   } catch (error) {
-    if (isCurrentLoginAttempt(context, attempt)) {
+    if (!isCurrentLoginAttempt(context, attempt)) return;
+    if (getStoredSessionSnapshot().session) {
+      await openWebRoute(context, context.data.routeKey);
+    } else if (error instanceof ApiError && (error.pending || error.code === 'WECHAT_PHONE_REQUIRED'
+      || error.code === 'WECHAT_ACCOUNT_LINK_REQUIRED')) {
+      openRequiredSessionLogin(destination);
+    } else {
       context.setData({ loginError: loginErrorMessage(error) });
     }
   } finally {
@@ -557,6 +539,7 @@ function sessionResumeDestination(
 ): RequiredSessionDestination {
   if (fixedRouteKey === 'timer') return { tab: true, url: '/pages/timer/index' };
   if (fixedRouteKey === 'home') return { tab: true, url: '/pages/tools/index' };
+  if (fixedRouteKey === 'training') return { tab: false, url: '/pages/training/index' };
   return {
     tab: false,
     url: `/pages/web/index?key=${encodeURIComponent(routeKey)}`,
@@ -686,7 +669,7 @@ export function createWebViewPageOptions(
       const changedPreferences = preferencesAtOpen.has(this)
         && preferencesAtOpen.get(this) !== JSON.stringify(readNativePreferences());
       const stalePreferences = stalePreferencePages.delete(this);
-      if (changedSession || stalePreferences || changedPreferences) {
+      if (changedSession || stalePreferences || changedPreferences || pendingTabHandoffs.has(this)) {
         // Reissue session handoff rather than replaying a consumed ticket URL.
         const metadata = shareMetadata.get(this);
         const path = metadata?.path ?? sharedDestinations.get(this);
@@ -754,7 +737,9 @@ export function createWebViewPageOptions(
         if (metadata) shareMetadata.set(this, metadata);
       }
       if (messages.some((message) => decodeMiniProgramSessionMessage(message))) {
-        clearStoredSession();
+        const token = sessionsAtOpen.get(this);
+        if (token && isCurrentAttempt(this, Number(event.currentTarget?.dataset?.attempt))
+          && getStoredSessionSnapshot().session?.token === token) clearStoredSession();
       }
     },
 

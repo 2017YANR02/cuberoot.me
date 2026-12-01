@@ -46,8 +46,7 @@ const desktopAuth = new InstalledAuthClient({
   },
   getAppId: async () => 'me.cuberoot.app',
   async openBrowser(url) {
-    await invoke('prepare_auth_callback');
-    await openUrl(url);
+    if (!await invoke<boolean>('open_auth_session', { url })) await openUrl(url);
   },
   closeBrowser: async () => undefined,
 });

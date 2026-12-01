@@ -394,7 +394,7 @@ export async function completeMiniProgramIdentity(
   return saveLoginResponse(response, options.isCurrent, action !== 'create' ? options.expectedUid : undefined);
 }
 
-export async function validateStoredSession(session: SessionData): Promise<SessionData> {
+export async function validateStoredSession(session: SessionData, isCurrent: () => boolean = () => true): Promise<SessionData> {
   const response = await requestJson<unknown>('/auth/me', { token: session.token });
   const envelope = decodeWebSessionUserEnvelope(response);
   if (!envelope) throw new ApiError(502, 'invalid user response');
@@ -405,7 +405,7 @@ export async function validateStoredSession(session: SessionData): Promise<Sessi
   const next = { ...session, user: { ...session.user, ...user } };
   const stored = readStoredSessionValue();
   const current = stored.available ? decodeStoredSession(stored.value) : null;
-  if (current?.token === session.token && !writeStoredSessionValue(next)) {
+  if (current?.token === session.token && isCurrent() && !writeStoredSessionValue(next)) {
     throw new ApiError(STORAGE_ERROR_STATUS, 'session storage unavailable');
   }
   return next;
