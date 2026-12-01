@@ -95,7 +95,8 @@ export async function sweepCompetitionRegistrationReminders(): Promise<void> {
           const when = new Date(reminder.at).toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
           const open = reminder.kind === 'comp_registration_open';
           await notify({ recipients: [owner(user)], kind: reminder.kind, actorKey: '', actorName: '',
-            title: comp.name, excerpt: localized(user.lang,
+            title: localized(user.lang, `你关注的比赛：${comp.name}`, `Competition you follow: ${comp.name}`),
+            excerpt: localized(user.lang,
               `${open ? '报名开放' : '报名截止'}：${when}`, `${open ? 'Registration opens' : 'Registration closes'}: ${when}`),
             link: `/wca/comp/${compId}`, dedupeKey: reminder.key, email: false });
         }

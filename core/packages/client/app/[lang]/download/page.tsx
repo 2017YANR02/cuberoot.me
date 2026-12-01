@@ -32,6 +32,7 @@ export default function DownloadPage() {
   }, [deviceOS]);
   const [release, setRelease] = useState<AndroidRelease | null>(null);
   const [windows, setWindows] = useState<WindowsRelease | null>(null);
+  const [appleVersions, setAppleVersions] = useState<{ ios: string | null; macos: string | null }>({ ios: null, macos: null });
   const [windowsFailed, setWindowsFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -40,6 +41,12 @@ export default function DownloadPage() {
     const timeout = setTimeout(() => controller.abort(), 10_000);
     setWindowsFailed(false);
     void Promise.allSettled([
+      fetch('/api/downloads/apple-versions', { signal: controller.signal }).then(async response => {
+        if (response.ok) {
+          const versions = await response.json();
+          if (active) setAppleVersions(versions);
+        }
+      }),
       fetchAndroidRelease(controller.signal).then(value => { if (active) setRelease(value); }),
       fetchWindowsRelease(controller.signal).then(value => { if (active) setWindows(value); })
         .catch(() => { if (active) setWindowsFailed(true); }),
@@ -49,8 +56,8 @@ export default function DownloadPage() {
   const apkUrl = release?.url ?? ANDROID_APK_URL;
   const platforms = [
     ...([
-      { id: 'ios', name: 'iOS', devices: 'iPhone · iPad · Apple Watch', version: '1.0.1', Icon: Smartphone, href: IOS_APP_STORE_URL, badge: 'app-store', store: 'App Store' },
-      { id: 'macos', name: 'macOS', devices: 'Mac', version: '0.1.1', Icon: Laptop, href: deviceOS === 'macos' ? MAC_APP_STORE_NATIVE_URL : MAC_APP_STORE_WEB_URL, badge: 'mac-app-store', store: 'Mac App Store' },
+      { id: 'ios', name: 'iOS', devices: 'iPhone · iPad · Apple Watch', version: appleVersions.ios, Icon: Smartphone, href: IOS_APP_STORE_URL, badge: 'app-store', store: 'App Store' },
+      { id: 'macos', name: 'macOS', devices: 'Mac', version: appleVersions.macos, Icon: Laptop, href: deviceOS === 'macos' ? MAC_APP_STORE_NATIVE_URL : MAC_APP_STORE_WEB_URL, badge: 'mac-app-store', store: 'Mac App Store' },
     ] as const).map(({ id, name, devices, version, Icon, href, badge, store }) => (
       <section key={id} className="download-platform-section" data-site-surface="panel" aria-labelledby={`download-${id}-title`}>
         <header className="download-platform-header">
@@ -70,7 +77,7 @@ export default function DownloadPage() {
           {id === 'macos' && deviceOS === 'macos' && <a className="download-text-link" href={MAC_APP_STORE_WEB_URL}>
             {tr({ zh: 'App Store（Web）', en: 'App Store (Web)' })}
           </a>}
-          <span className="download-version">{tr({ zh: '版本', en: 'Version' })} {version}</span>
+          {version && <span className="download-version">{tr({ zh: '版本', en: 'Version' })} {version}</span>}
         </div>
       </section>
     )),
