@@ -695,9 +695,9 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
           </Link>
         )}
       </div>} />
-      <div className="landing-notice-row">
+      {activeSection === 'home' && <div className="landing-notice-row">
         <PageNoticeBar />
-        {activeSection === 'home' && <div className="landing-featured-notices">
+        <div className="landing-featured-notices">
         {featuredNotices.map((featuredNotice) => {
           const { href } = featuredNotice;
           if (!href || dismissed[featuredNotice.id] === featuredNotice.updatedAt) return null;
@@ -735,8 +735,8 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
             </div>
           );
         })}
-        </div>}
-      </div>
+        </div>
+      </div>}
       <LandingSearch cards={searchCards} lang={lang} workspaceEntry showChatLink />
       <div className="landing-home-content" hidden={activeSection !== 'home'}>
       <div className="landing-shortcuts-and-notices">
