@@ -39,7 +39,7 @@ import { knowledgeIndexSchema, lexicalKnowledge, isDeveloperKnowledge, knowledge
 import { boundAssistantEvidence, boundAssistantToolResult, assistantToolOutcome } from './site_assistant_evidence.js';
 import { hybridKnowledge } from './site_assistant_knowledge_db.js';
 import { createAssistantModel, AssistantOutputError } from './site_assistant_model.js';
-import { singleOrientationAnswer, hasExplicitCubeMoveCheck, notationExampleEvidence, inverseMoveAnswer, moveVerificationInputHelp, requestsCubeMoveVerification, verifyAssistantCubeMoves, verifySuppliedCubeMoves } from './site_assistant_moves.js';
+import { formulaConversationRequest, formulaHistoryScope, suppliedFormulaAnswer, singleOrientationAnswer, hasExplicitCubeMoveCheck, notationExampleEvidence, inverseMoveAnswer, moveVerificationInputHelp, requestsCubeMoveVerification, verifyAssistantCubeMoves, verifySuppliedCubeMoves } from './site_assistant_moves.js';
 import { assistantSelectedReplay, selectedReplayAnswer } from './site_assistant_replay.js';
 import { readMyFormulaReviews } from './site_assistant_formula_reviews.js';
 import { personalLearningRequest, answerPersonalLearningRequest } from './site_assistant_course_progress.js';
@@ -168,7 +168,7 @@ function pairedPersonalBests(question:string) {
 }
 
 export function canReadPublicResult(input:Pick<import('@cuberoot/shared/site-assistant').AssistantDurableInput,'question'|'history'|'images'|'references'|'provider'> & {timeZone?:string}) {
-  if (!input.images?.length && !input.references?.length && !input.history.some(message=>message.images?.length) && (publicCountRequest(resolveAssistantTime(input.question,new Date(),input.timeZone).normalizedQuestion,input.history)
+  if (!input.images?.length && !input.references?.length && !input.history.some(message=>message.images?.length) && (formulaConversationRequest(input.question, formulaHistoryScope(input.history)) || publicCountRequest(resolveAssistantTime(input.question,new Date(),input.timeZone).normalizedQuestion,input.history)
       || latestWinRequest(input.question,input.history) || historicalWorldRecord(input.question,resolveAssistantTime(input.question,new Date(),input.timeZone).today,input.history)
       || upcomingDirectoryRequest(input.question,input.history) || upcomingEntryRequest(input.question,input.history,input.timeZone) || listedEntryRequest(input.question,input.history)
       || competitionScheduleRequest(input.question)?.listEvents || assistantNavigationRequest(input.question,input.history,'en'))) return true;
@@ -667,6 +667,16 @@ export async function answerSiteQuestion(
       return exact.length ? exact : findPublicAssistantPeople(name,read);
     }
   };
+  if (!usesExplicitContext && !hasImages && !replayDraft && !entryOnlyRequest
+    && requestedEvidence === 'auto' && !presentationInstruction && !presentation.json && !presentation.sentences && !presentation.localTail) {
+    const previous = priorContext?.queryScope;
+    const scope = previous?.kind === 'formula' || !priorContext ? formulaHistoryScope(history, previous?.kind === 'formula' ? previous : undefined) : undefined;
+    const request = formulaConversationRequest(question, scope);
+    if (request) {
+      const parts = await Promise.all(request.operations.map(operation => suppliedFormulaAnswer({alg: request.alg, operation}, lang, signal)));
+      return rememberQueryScope(withContext({answer: parts.map(part => part.answer).join('\n'), sources: []}), request);
+    }
+  }
   const plainDirectAnswer = !skipDirectAnswers && !hasImages && !presentation.json && !presentation.sentences && !presentation.localTail;
   if (lang === 'zh' && plainDirectAnswer && !presentationInstruction && requestedEvidence !== 'statistics_metadata') {
     const watch: WatchCheckpoint = {previous: priorContext?.queryScope?.kind === 'watch' ? priorContext.queryScope : undefined};

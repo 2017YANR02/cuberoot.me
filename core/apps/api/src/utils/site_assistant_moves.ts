@@ -1,9 +1,11 @@
 import { parseCubeAlg } from '@cuberoot/shared/alg-transform';
 import { type Alg, Move, Grouping, Commutator, Conjugate } from 'cubing/alg';
+import { KTransformation } from 'cubing/kpuzzle';
 import { puzzles } from 'cubing/puzzles';
 import { canonicalize3x3WideMoves, countMoves, tokenizeMoves } from '@cuberoot/shared/alg-notation';
-import { getCube3, invertAlg } from '@cuberoot/shared/recon/cube3';
+import { getCube3, invertAlg, mirrorAlg, simplifyAlg } from '@cuberoot/shared/recon/cube3';
 import type { AssistantAnswer, AssistantMessage } from '@cuberoot/shared/site-assistant';
+import type { QueryScope } from './site_assistant_context.js';
 import { z } from 'zod';
 
 const sequence = z.string().trim().min(1).max(480);
@@ -318,6 +320,272 @@ function moveAction(alg: string, suffix: string, title: string, setup?: string, 
 }
 
 const forEngine = (alg: string) => canonicalize3x3WideMoves(alg).replace(/\b[mse]/g, move => move.toUpperCase());
+
+type FormulaScope = Extract<QueryScope, { kind: 'formula' }>;
+type FormulaOperation = FormulaScope['operations'][number];
+
+/** A single verified operation on a standalone user operand. */
+export function suppliedFormulaRequest(question: string): { operation: FormulaOperation; alg: string } | undefined {
+  const request = formulaConversationRequest(question);
+  if (request?.operations.length === 1) return {alg: request.alg, operation: request.operations[0]};
+}
+
+const mirrorPlanes = [
+  ['M', /左右|left[- /]right/i], ['E', /上下|up[- /]down|top[- /]bottom/i],
+  ['S', /前后|front[- /]back/i],
+] as const;
+
+// A replacement operand without an explicit metric may inherit the last
+// operation only when the remaining words actually request that substitution.
+const replacementCue = /换|替|改(?:成|为|练)|同(?:样|方向|口径)|条件(?:相同|不变|照旧)|沿用|仍(?:照|用|按|只看)|照(?:旧|刚才)|刚才.{0,5}方向|方向.{0,4}(?:不变|不动)|还用|镜面不动|再(?:算|数)|其余|其他沿用|照搬|都保留|改算|仍要|两(?:个)?(?:指标|统计项)|同样的两项|方法不动|问题不变|还是数|这个方向|\b(?:instead|replace|same|new sequence)\b/i;
+const extraFormulaTask = /为什么|原理|解释|证明|几步|步数|转角|公式名|哪一类|叫什么|哪些(?:块|角|棱)|哪几个|分别是哪|具体(?:位置|编号)|手法|建议|教程|链接|视频|动画|打开|打印|报名|比赛|选手|天气|价格|手表|训练计划|颜色|奇偶性|翻转数量|最短|最优|中心块|顶层|底层|某个|求逆|逆序|等价|时钟|魔表|八面体|计划|HTM|QTM|why|explain|also show me how|inverse|link|algorithm name/i;
+
+// Source references describe operands. Remove them before looking for operations:
+// “这次镜像的输入，求周期” asks for a period, not another mirror as well.
+const inputReference = /(?:(?:这次|上次|上一步|上一轮|上一问|刚才参与)?(?:第[一二两]次|第[一二两]步)?镜像(?:时用)?的输入(?:公式)?|第[一二两]步的输入|别把上次镜像结果当输入)/g;
+// Require a reference to an existing answer or a result explicitly supplied as
+// input. “给我一个前后镜像版本” requests a new result, not the previous output.
+const answerTime = '(?:上(?:一)?(?:步|次|轮|条|问|回|行|个|句|版)|前一(?:条|版|答|问|步)|上面|此前|方才|先前|前面|最近|最新|最后|刚(?:刚|才)?|这份|这个|那份)';
+const artifact = '(?:镜像(?:后)?的?)?(?:成品|产物|结果|输出|答案|版本|公式|手顺|动作串?|转法|底稿|串|条|版|套|行|镜像)';
+const article = '(?:的|了|那|这|最后|最新|新|一|份|个|条|版)*';
+const speaker = '(?:你(?:的)?|(?:手顺|公式)(?=映出来)|' + answerTime + ')(?:你|的|刚刚?|才|最后|一次|那份|前面|新|最新|回复里)*';
+const produced = '(?:返回|返还|返给我|回给我|回我|回|给我|给出|给|生成|产生|所得|得到|得出|加工好|写(?:下|出(?:来)?)?|(?:做|翻|照|算|变换?|映|转|镜像)(?:好|完|出(?:来)?))';
+// A possessive phrase or completed action can name the output without saying
+// when it was produced. Require a product noun, so a request to produce a new
+// mirror ("帮我生成一个镜像") does not silently reuse the last output.
+const ownedAnswer = new RegExp('(?:你的?|前一|上(?:一)?|最近的?)' + article + '(?:答案|答复|回复|输出|成品)(?:里|中)?(?:的)?(?:镜像)?');
+const completedProduct = new RegExp('(?:(?:做|写|改写?|列|贴|翻|映|算|镜射|镜像|照镜子|变换?)(?:好|出(?:来)?|过|完|到)(?:一次|以后)?|生成|产生|交给我|得到)的' + article + artifact);
+// A result described as the object of a calculation names an operand. The
+// same noun following "给我一个左右镜像" instead names the requested product.
+const referencedProduct = new RegExp(
+  '(?:[这那上](?:个|串|份|条|版)|最后一次|当前的?|目前的?|最新那份|第二遍)'
+  + '(?:镜像|镜射)(?:出来|之后|后)?(?:的|给出的)?(?:成品|成稿|输出|结果|转序|答案|产物|那份|那版|(?=转一遍|做一遍))'
+);
+const deliveredSequence = new RegExp(
+  '(?:你(?:刚才?|才|上(?:一)?条|上面)?|刚才?|上(?:一)?条)(?:写给我|发(?:给我|回来|过来)?|回给我|给(?:我)?|输出|算(?=的))'
+  + '(?:的|过|了)*' + article + '(?:最新)?' + artifact
+);
+// Resolve references by who supplied the operand. In particular, the verb
+// between “你” and “的公式” may be 列、贴、改写 or another description of the
+// previous answer. Do not cross a clause, a new subject, or an instruction.
+const referenceHead = '(?:镜像(?:后)?的?)?(?:成稿|成品|镜像|结果|输出|答案|版本|公式|手顺|动作串?|转序|转法|整串|串|条|版|套|行)';
+const relativeArticle = '(?:那|这|整|新|一|份|个|条|版)*';
+const relativeModifier = '(?:(?:给我|回我)|[^你我请帮想要能把将，。；？！,:：]){0,14}';
+const assistantOperand = new RegExp('(?<!给)你' + relativeModifier + '的' + article + referenceHead);
+const priorOperand = new RegExp('(?:刚才?|方才|先前|上一?(?:步|轮|条|次|回|句))'
+  + '(?!的|问的|[^，。；？！,:：]{0,8}(?:输入|录入|贴进|录进|替换|换进))' + relativeModifier + '(?:的|出来)' + relativeArticle + referenceHead);
+const mirrorNoun = /(?:插问|问(?:周期|遍数)?)(?:之|以)?前的(?:成品|镜像(?:版|结果|成品)?)|(?:你的|你(?:的)?上一份)镜像(?=出发|开始|再|接着)|(?:^|从|以|用|取|对|拿|看|在|插问前的|之前的|以前的)(?:你(?:的)?|这份|那份|最后的)?镜像(?:后)?的?(?:结果|成品|成稿|输出|版本|手顺|答案|产物)/;
+const outputReferences = [
+  /(?:最后|最近|之前)?(?:那|这)(?:一)?次(?:镜射|镜像)(?:之后|出来)?的(?:结果|输出|成品)/,
+  assistantOperand, priorOperand, mirrorNoun, /镜像后的成稿|镜像回复里的(?:转法|串|公式)/, referencedProduct, deliveredSequence,
+  // Consume the entire operand phrase so its noun ("镜像") does not become
+  // an additional operation when the user only asks for statistics.
+  new RegExp(speaker + produced + '(?:出|来|过)*' + article + artifact),
+  new RegExp(answerTime + '(?:的)?(?:回复|回答|答复|答案)(?:(?:里|中)?(?:给出|给我)?的?)?' + article + '(?:' + artifact + ')?'),
+  new RegExp(answerTime + article + '(?:镜像|镜射)(?:后|完)?(?:所得|的?(?:结果|答案|输出|成品|产物|版本|公式|串|版)|(?=的?(?:角|棱)|[。，,？?]|$))'),
+  new RegExp(answerTime + '(?:的)?(?:输出(?:的镜像公式)?|转法|成品|结果)'),
+  /镜像(?:的|后的)?(?:成品|产物)|你的成品|(?:对|用|拿|看|算)(?:刚才的|那份|这份)?成品/,
+  /(?:刚才|之前|前)(?:做完|做好)(?:镜像|镜射)?的(?:那|这)(?:版|条|串)(?:镜像)?|(?:做|翻)好的(?:那|这)(?:版|条|串)镜像/,
+  /(?:用|拿|把|以)(?:上次的?|刚才的?)?镜像(?:结果|输出)|上(?:一)?(?:轮|次)的?镜像(?=当|作为|为|继续|再)/,
+  ownedAnswer, completedProduct, /(?:那个|这个|那份|这份)(?:答案|成品)(?=再|接着|继续|做|转|的角|的棱)/,
+  /(?:这|那|上(?:一)?|前一)(?:份|条|个|步|次|回|版)(?:的)?镜像(?:后)?(?:的?(?:手顺|答案|转法|结果|成品|输出)|(?=直接拿|再|接着|继续))/,
+  /(?:the )?(?:previous|last) (?:mirror(?:ed)? (?:result|sequence)|output)/i,
+];
+// Names of the user-supplied operand can survive many derived transforms.
+// “刚才镜像的输入” refers to the preceding operation, handled separately above.
+const originalReference = /我给你的输入(?:本身)?|(?:换的|新的)输入本身|(?:我手上)?起初那一串|原手顺|(?:刚|新|后)(?:贴进|录进)(?:去|来)的(?:新)?(?:手顺|公式|那条)|源公式|原题(?:那|的)?(?:串|手顺|公式)?|(?:最初那版|第[二两]个)输入|原始(?:的)?(?:那|这)(?:串|条|版)|(?:回|看|用|按|算)(?:到)?新输入|新输入(?:本身|原样)|(?:底稿|原式)|(?:最初|最早)的(?:手顺|公式)|原始(?:手顺|公式|动作|版本)|原(?:串|稿|版|公式)|(?:最初|原先|最开始)(?:的)?输入|我(?:一开始|最初|第二次)(?:给|发|写)的(?:手顺|公式|那串)|(?:我(?:自己|本人)?|最初|原先|最开始|后来|后(?=贴|录|输入|写|发|给|敲|抄)|第二次|一开始)[^你，。；,]{0,9}(?:贴|录入|录|输入|写|敲|打出?|抄给|抄|发|给)(?:下|来|的|进来|进去|过来|给你|过)*(?:第[一二]条)?(?:那|这|一|套|份|个|条|串|手顺|公式|动作|版本|转法){1,7}|第二(?:道题?|套)(?:的)?原版|original (?:sequence|input|algorithm)/i;
+const pastMetric = /周期那一问之前|(?:算|问)(?:完)?(?:周期|遍数)(?:之)?前|(?:算(?:完)?|问完|插问完|看完)?周期(?:说完了?|前(?=做)|看完了?|问完了?|算完了?|问题前|[之以]前)|(?:算完|问完|看完|先暂停)周期|周期先放下|先暂停镜像/g;
+const periodMetric = /(?:回原样|还原|复原)(?:所需|需要|的)?遍数|周期|几遍|多少遍|哪一遍|第几次|第几遍|几轮|几次|多少次|重复次数|复原(?:所需)?遍数|period|repetitions?/i;
+const movedMetric = /位置变了|位移|换了?(?:几|多少)个?位置|移位|挪位|挪动|(?:挪|移)走|换位|错位|离开|不在原|换(?:了)?位置|变了位置|位置变化|(?:挪|移|动)(?:了|动)?(?:几|多少)|(?:位置|动了).{0,8}(?:几|数量)|moved|displaced|out of place/i;
+const cycleMetric = /非平凡|几元循环|(?:循环|轮换).{0,5}(?:长度|多长)|长度.{0,5}循环|置换[^。？！]{0,32}长度|cycle lengths?/i;
+// Once a concrete replacement is supplied, a reference to the preceding
+// columns or question carries the complete operation list onto the new input.
+const previousMeasures = /(?:那对|前一个问题的|上问的)统计|两种数|数据项|(?:一样|同样|刚才|上(?:一|个)?(?:问|题)?)(?:的)?(?:数据|问法|两项)|两(?:个|种)?(?:栏|列|项|样|量|指标|统计|(?:统计)?(?:结果|口径))|一对指标|那组统计|(?:同一?个|照上道的)问法|(?:[这那](?:套|组)|同样的?|一样的?|上(?:一|个|面)(?:问|题)?的?|前一(?:题|问)的?)(?:统计|口径|指标|要求|问题|问法)|(?:指标|要求)(?:都)?(?:留着|跟前题|照旧|不变)/;
+const negatedMeasure = /(?:先不|不要|不用|不做|不再|不求|不问|不看|别)(?:做|看|算|问|用)?(?:镜像|翻面|遍数|重复|次数|周期)|(?:遍数|次数|周期)先(?:放一放|放下|不问)/g;
+
+// A standalone noun phrase can identify the operand independently of the action
+// in the next clause. Do not consume clauses that request a calculation.
+function operandClause(clause: string): 'root' | 'output' | undefined {
+  if (clause.length > 38 || /求|核对|统计|算一下|给个|帮|做个|多少|周期|移位|长度|前后|左右|上下/.test(clause)) return;
+  if (/(?:我(?:自己)?[^你，]{0,10}(?:贴|交|抄|录|敲|输入|写|发)|用户给|没(?:有)?(?:动|翻)|未(?:变换|镜像)|源(?:手顺|动作|算法)|输入原)/.test(clause)) return 'root';
+  if (/(?:镜(?:面|像|射)|照镜子|翻(?:过|完|好))[^，]{0,12}(?:稿|品|版|输出|结果|动作|手顺|那条)|(?:从你|你刚|你上|你交)[^，]{0,14}(?:稿|版|行|品|串)/.test(clause)) return 'output';
+}
+
+export function formulaConversationRequest(question: string, previous?: FormulaScope): FormulaScope | undefined {
+  const explicitPieceStats = movedMetric.test(question) && cycleMetric.test(question);
+  if (!previous && !explicitPieceStats && !/镜像|镜面|镜射|反射|对称|合并|约掉|连续|抵消|相邻|角|corners?|mirror|reflect|adjacent|consecutive/i.test(question)) return;
+  if (question.length > 1200 || extraFormulaTask.test(question) || cubeOrder(question) !== 3) return;
+  const spans = suppliedSequences(question);
+  if (!spans || spans.length > 1 || (!previous && !spans.length)) return;
+  const span = spans[0];
+  if (span && suppliesSetup(question, span) && !(/^\s*(?:出发|起步|开始)/.test(question.slice(span.end))
+    && /镜像|镜射|镜面/.test(question) && !/打乱|局面|状态/.test(question))) return;
+  let prose = span ? question.slice(0, span.start) + ' ' + question.slice(span.end) : question;
+  prose = prose.replace(/3\s*[x×]\s*3(?:\s*[x×]\s*3)?|3\s*阶/gi, '').replace(inputReference, ' ')
+    .replace(/第[二两]次(?=镜像|录入|输入的|发的|给的|贴的)/g, '');
+  prose = prose.replace(/刚翻第二次的(?=成品|结果|手顺)/g, '刚翻好的');
+  const skipMirror = /镜像(?:步骤|变换)?(?:不必|不用|无需|不要)再?做|跳过(?:之前的)?镜像|(?:不(?:用|要|必|再)|别)(?:(?:给它|再|先|做|翻|沿用|重复|重新|前面的|之前的|原来的)\s*)*(?:镜像(?:变换)?|镜射|翻面)/g;
+  // Exclusions describe which steps to drop. Strip those clauses before
+  // scanning for mirror axes and numerical measures.
+  prose = prose.replace(/(?:没(?:有)?|未)(?:照镜子|镜像|镜射)(?:[之以]前)?的(?=原式|原稿|原版)/g, '');
+  if (span) prose = prose.replace(/(?:^|[，,。；;])([^，,。；;？?]+)/g, (part, clause: string) => {
+    if (/^(?:略过|跳过|无需|不用|不必|不要|别|不再)/.test(clause) && /镜像|镜面|翻面|周期|方向/.test(clause)
+      && !/而|但|只|改|再求|再问/.test(clause)) return ' ';
+    if (/^(?:镜面|镜像|翻面)(?:处理|那步|步骤|操作)?(?:就|先)?(?:省掉|免掉|免了|不用了)/.test(clause)) return ' ';
+    return part;
+  });
+  const omitsMirror = skipMirror.test(prose) || (!!span && /(?:略过|跳过|无需|不用|不要|不再)[^，。]{0,10}(?:翻面|镜像)|(?:镜像|镜面)[^，。]{0,5}省掉/.test(question));
+  prose = prose.replace(skipMirror, '').replace(/第二遍(?=镜像(?:出|完))/, '最新那份');
+  if (/第一条|最早那条|一开始的|哪(?:个|种)(?:方向|镜面)|或者|还是.{0,8}(?:镜像|镜面)|更好|还是要|[\d^=+*/]|(?:两|二|三|四|五|多)(?:次|遍)|\b(?:twice|thrice)\b|\b[A-Z]\b/.test(prose)) return;
+
+  prose = prose.replace(/(?:插问|问|算)(?:完)?(?:周期|遍数)?(?:之|以)?前的(?=镜像|成品|输出|结果)/g, '上次的');
+  prose = prose.replace(/(?:不用|别用|不要用|不拿)(?:上次|刚才|上一轮)的?镜像(?:结果|输出|版本)/g, '');
+  // In “刚才问的是成品，现在改用新原式”, the first operand is background.
+  prose = prose.replace(/(?:刚才|上次|上一问)(?:问|算|用|看)的是[^，。；]{1,20}[，,](?=(?:现在|这次|改用|换回))|(?:不用|别用|不要用)(?:我贴的|我的)?原(?:稿|式|串|版)/g, '').replace(pastMetric, '');
+  prose = prose.replace(/别回原(?:式|稿|串)|别动原(?:式|稿|串)[，,]|(?:跳过|不用|别用)(?:刚才的|上次的)?(?:镜像)?成品|(?:镜像)?成品先放着|原(?:式|串|稿|版)先放着|(?:(?:作为|当作?)(?:下一步的|新的)?|(?<!改|换|变)为(?:新的|下一步的))(?:原式|原串|底稿)/g, '');
+  const subjects = new Set<'root' | 'output'>();
+  if (previous && !span) prose = prose.replace(/(?:^|[，,：:；;])([^，,：:；;。？！?]+)(?=[，,：:；;])/g, (part, clause: string) => {
+    const subject = operandClause(clause);
+    if (!subject) return part;
+    subjects.add(subject);
+    return '，';
+  });
+  const outputReference = !span && outputReferences.find(pattern => pattern.test(prose));
+  const originalAlg = span?.alg ?? previous?.originalAlg;
+  const asksForOriginal = !span && (subjects.has('root') || originalReference.test(prose));
+  const usesOutput = !!outputReference || subjects.has('output');
+  if (usesOutput && asksForOriginal) return;
+  let alg = asksForOriginal ? originalAlg : span?.alg ?? previous?.alg;
+  const previousPlanes = previous?.operations.filter(op => op === 'M' || op === 'E' || op === 'S') ?? [];
+  const lastMirror = previous && previousPlanes.length === 1
+    ? {alg: previous.alg, plane: previousPlanes[0]} : previous?.lastMirror;
+  if (usesOutput) {
+    if (!lastMirror) return;
+    alg = mirrorAlg(lastMirror.alg, lastMirror.plane).replace(/2'/g, '2');
+    if (outputReference) prose = prose.replace(outputReference, ' ');
+  }
+  if (!alg || !plainCubeAlg(alg)) return;
+  prose = prose.replace(negatedMeasure, '').replace(/(?:不(?:是|按|用)|从)\s*(?:左右|上下|前后)\s*(?:方向|镜面)?(?=\s*[,，]?\s*(?:而是|改|换|切))/g, '');
+  if (/(?:另外|顺便|并且|以及|同时|还要|还想)(?![^。？；]{0,32}(?:角|棱|移|位置|循环|轮换|长度|镜像|镜面|周期))/.test(prose)) return;
+
+  const ops: FormulaOperation[] = [];
+  const axes = mirrorPlanes.map(([op, re]) => ({op, index: prose.search(re)}))
+    .filter(match => match.index >= 0).sort((a,b) => a.index - b.index).map(match => match.op);
+  const mirror = /镜像|镜射|镜面|镜子|对称|互换|反射|mirror|reflect/i.test(prose);
+  if (axes.length) {
+    // Accept an axis correction in an active mirror task; exclude ordinary
+    // uses of the same words (上下班、前后端、左右手疼 etc.).
+    if (!mirror && ((!previousPlanes.length && !((usesOutput || asksForOriginal) && /翻|照|方向|再加工|做一次/.test(prose))) || /上下(?:班|文|限|楼)|前后(?:端|台)|左右(?:眼|手疼)|[秒分米]左右/.test(prose))) return;
+    ops.push(...axes);
+  } else if (mirror) {
+    if (!previousPlanes.length) return;
+    ops.push(...previousPlanes);
+  }
+  const both = /角|corner/i.test(prose) && /棱|edge/i.test(prose);
+  const oneOrbit = /角|棱|corner|edge/i.test(prose) && !both;
+  const refersToPieces = /各|分别|角棱|复原|还原|移位|挪位|错位|净置换|循环长度|轮换长度|块数|同.{0,4}(?:口径|指标)|重复次数|原串|这串|这条|挪了|displaced|cycle lengths/i.test(prose);
+  // An explicit new sequence and both permutation metrics are self-contained,
+  // even if the preceding model response could not persist a formula scope.
+  const pair = both || (!oneOrbit && ((!!previous && (refersToPieces || !!span)) || (!!span && explicitPieceStats)));
+  if (pair && periodMetric.test(prose)) ops.push('period');
+  if (pair && movedMetric.test(prose)) ops.push('moved');
+  if (pair && cycleMetric.test(prose)) ops.push('cycles');
+  if (/(?:相邻|挨在一起|连续|连着|adjacent|consecutive)/i.test(prose) && /同一?面|同层|same[- ]face/i.test(prose)
+    && /合并|化简|抵消|约掉|simplify|cancel|combin|merge/i.test(prose)) ops.push('reduce');
+  const isMeasure = (op: FormulaOperation): op is 'moved' | 'cycles' | 'period' => op === 'moved' || op === 'cycles' || op === 'period';
+  const previousMetrics = previous?.operations.filter(isMeasure) ?? [];
+  const lastPair = previousMetrics.length === 2 ? previousMetrics : previous?.lastMeasurePair;
+  const wantsPair = /(?:[两双](?:个|种|项|列|栏)?(?:项|列|栏|种|指标|统计|数字|块统计)|两项|那对|一对|成对|两个指标)/.test(prose);
+  if (!ops.length && span && lastPair && wantsPair) ops.push(...lastPair);
+  if (!ops.length) {
+    if (!span || !previous || oneOrbit || (!replacementCue.test(prose) && !previousMeasures.test(prose) && !/相同|同一(?:个)?指标|照办|方法不动|操作保留|方向不变|重复次数|^\s*(?:那)?\s*[呢?？。\s]*$/.test(prose))) return;
+    // Inherit the requested measurements, never replay a cancelled transform.
+    let carried = previous.operations;
+    if (/统计|指标|两(?:栏|列)/.test(prose)) {
+      carried = carried.filter(op => op === 'moved' || op === 'cycles' || op === 'period');
+    } else if (omitsMirror) {
+      carried = carried.filter(op => op !== 'M' && op !== 'E' && op !== 'S');
+    }
+    if (!carried.length) return;
+    ops.push(...carried);
+  }
+  // Retain the last unambiguous mirror across a read of the same formula.
+  // Replacing the operand or displaying several mirrors starts a new reference.
+  const retainMirror = lastMirror && !span && !axes.length && !ops.some(op => op === 'M' || op === 'E' || op === 'S');
+  // Preserve the two-column analysis across an intervening period or mirror.
+  // Explicit requests above always determine which operations run this turn.
+  const metrics = ops.filter(isMeasure);
+  const retainedPair = metrics.length === 2 ? metrics : !span ? lastPair : undefined;
+  return {kind: 'formula', alg, operations: ops, ...(retainedPair ? {lastMeasurePair: retainedPair} : {}), ...(originalAlg ? {originalAlg} : {}), ...(retainMirror ? {lastMirror} : {})};
+}
+
+/** Older sessions and stateless clients may have only the displayed history.
+ * Reconstruct contiguous, answered formula turns from user operands, never
+ * parse a suggested algorithm out of model prose. A topic change resets it. */
+export function formulaHistoryScope(history: AssistantMessage[], saved?: FormulaScope): FormulaScope | undefined {
+  if (saved?.originalAlg) return saved;
+  let scope: FormulaScope | undefined;
+  for (let i = Math.max(0, history.length - 12); i + 1 < history.length; i++) {
+    const user = history[i], answer = history[i+1];
+    if (user.role !== 'user' || answer.role !== 'assistant') continue;
+    const rendered = /^(?:(?:左右|上下|前后)镜像 →|合并后为|合并后为空序列|角块首次全部复原需要|做完一遍，有|角块循环长度：|The (?:left–right|up–down|front–back) mirror|After merging adjacent moves:|The sequence cancels completely|Corners first return after|After one pass,|Corner cycle lengths:)/.test(answer.content);
+    scope = rendered && !user.images?.length ? formulaConversationRequest(user.content, scope) : undefined;
+  }
+  if (!saved) return scope;
+  // Old snapshots stored only the effective operand. Recover its source from
+  // contiguous history when the replay agrees with the persisted calculation.
+  if (scope?.originalAlg && scope.alg === saved.alg && scope.operations.join() === saved.operations.join())
+    return {...saved, originalAlg: scope.originalAlg};
+  return saved;
+}
+
+function permutationCycles(permutation: number[]): number[] {
+  const visited = new Set<number>();
+  const lengths: number[] = [];
+  for (let i = 0; i < permutation.length; i++) {
+    if (visited.has(i)) continue;
+    let length = 0;
+    for (let j = i; !visited.has(j); j = permutation[j]) {
+      visited.add(j);
+      length++;
+    }
+    if (length > 1) lengths.push(length);
+  }
+  return lengths.sort((a, b) => a - b);
+}
+
+export async function suppliedFormulaAnswer(
+  request: NonNullable<ReturnType<typeof suppliedFormulaRequest>>, lang: 'zh' | 'en', signal: AbortSignal,
+): Promise<AssistantAnswer> {
+  const { operation, alg } = request;
+  const zh = lang === 'zh';
+  let answer: string;
+  if (operation === 'reduce') {
+    const result = simplifyAlg(forEngine(alg));
+    answer = result ? (zh ? '合并后为' : 'After merging adjacent moves:') + ' `' + result + '`' : (zh ? '合并后为空序列，无需转动。' : 'The sequence cancels completely.');
+  } else if (operation === 'M' || operation === 'E' || operation === 'S') {
+    const plane = { M: ['左右', 'left–right'], E: ['上下', 'up–down'], S: ['前后', 'front–back'] }[operation];
+    const result = mirrorAlg(alg, operation).replace(/2'/g, '2');
+    answer = (zh ? plane[0] + '镜像' : 'The ' + plane[1] + ' mirror') + ' → `' + result + '`';
+  } else {
+    const puzzle = await getCube3();
+    signal.throwIfAborted();
+    const data = puzzle.algToTransformation(forEngine(alg)).transformationData;
+    const [corners, edges] = (['CORNERS', 'EDGES'] as const).map(orbit => {
+      if (operation === 'period') {
+        const isolated = { ...puzzle.identityTransformation().transformationData, [orbit]: data[orbit] };
+        return new KTransformation(puzzle, isolated).repetitionOrder();
+      }
+      const lengths = permutationCycles(data[orbit].permutation);
+      if (operation === 'moved') return lengths.reduce((sum, n) => sum + n, 0);
+      return lengths.join(zh ? '、' : ', ') || (zh ? '无' : 'none');
+    });
+    if (operation === 'period') answer = zh ? `角块首次全部复原需要 ${corners} 遍，棱块需要 ${edges} 遍。两者都计入位置和朝向。` : `Corners first return after ${corners} repetitions and edges after ${edges}, including both position and orientation.`;
+    else if (operation === 'moved') answer = zh ? `做完一遍，有 ${corners} 个角块、${edges} 个棱块离开原位。只比较块的位置。` : `After one pass, ${corners} corners and ${edges} edges have changed position.`;
+    else answer = zh ? `角块循环长度：${corners}。棱块循环长度：${edges}。已略去固定点。` : `Corner cycle lengths: ${corners}. Edge cycle lengths: ${edges}. Fixed points are omitted.`;
+  }
+  return { answer, sources: [] };
+}
 
 function requestedMoveMetrics(text:string) {
   return (['htm', 'qtm'] as const).filter(metric => metric === 'htm'

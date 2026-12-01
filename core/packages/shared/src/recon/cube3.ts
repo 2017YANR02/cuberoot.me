@@ -129,17 +129,15 @@ export function simplifyTwistyAlg(alg: string): string {
 export function simplifyAlg(alg: string): string {
   if (!alg) return '';
   try {
-    const simplified = new Alg(alg).experimentalSimplify({ cancel: true });
-    const out: string[] = [];
-    for (const m of simplified.experimentalLeafMoves()) {
-      const wrapped = ((m.amount % 4) + 4) % 4;
-      if (wrapped === 0) continue;
-      const newAmount = wrapped === 3 ? -1 : wrapped;
-      // modified() 保留宽层 / 层号(new Move(m.family, n) 会把 3r 退成 r)。
-      const newMove = m.amount === newAmount ? m : m.modified({ amount: newAmount });
-      out.push(newMove.toString());
+    const out: Move[] = [];
+    for (const move of new Alg(alg).experimentalLeafMoves()) {
+      const previous = out.at(-1);
+      const amount = previous?.quantum.isIdentical(move.quantum)
+        ? move.amount + out.pop()!.amount : move.amount;
+      const wrapped = ((amount % 4) + 4) % 4;
+      if (wrapped) out.push(move.modified({ amount: wrapped === 3 ? -1 : wrapped }));
     }
-    return out.join(' ');
+    return out.map(move => move.toString()).join(' ');
   } catch {
     return alg;
   }

@@ -25,6 +25,10 @@ const observationSchema = z.object({ call: z.lazy(()=>toolCallSchema), sourceIds
 const wcaIdSchema=z.string().regex(/^\d{4}[A-Z]{4}\d{2}$/);
 const watchIds = z.array(z.string().regex(/^[A-Za-z0-9_-]{1,100}$/)).max(160);
 const queryScopeSchema=z.discriminatedUnion('kind',[
+  z.object({kind:z.literal('formula'), alg:z.string().min(1).max(600), originalAlg:z.string().min(1).max(600).optional(),
+    lastMeasurePair:z.array(z.enum(['moved','cycles','period'])).length(2).optional(),
+    lastMirror:z.object({alg:z.string().min(1).max(600),plane:z.enum(['M','E','S'])}).strict().optional(),
+    operations:z.array(z.enum(['M','E','S','reduce','period','moved','cycles'])).min(1).max(7)}).strict(),
   z.object({kind:z.literal('watch'), declared:watchIds, seen:watchIds, active:watchIds, pending:watchIds,
     awaiting:watchIds, dispatchOrder:watchIds.optional(), unassignedReceipt:z.enum(['success','failure']).optional(), receiptCandidates:watchIds.optional(), showReceipts:z.boolean().optional(), deltaOnly:z.boolean().optional(), preferDelta:z.boolean().optional(), lastRemoved:watchIds, lastAdded:z.number().int().nonnegative().optional()}).strict(),
   z.object({kind:z.literal('win'), subject:wcaIdSchema, first:wcaIdSchema, event:z.enum(WCA_EVENT_ORDER).optional()}).strict(),

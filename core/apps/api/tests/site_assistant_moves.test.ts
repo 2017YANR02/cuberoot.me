@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { answerSiteQuestion } from '../src/utils/site_assistant.js';
-import { requestsCubeMoveVerification, verifyAssistantCubeMoves } from '../src/utils/site_assistant_moves.js';
+import type { AssistantMessage } from '@cuberoot/shared/site-assistant';
+import { assistantAnswerContext } from '../src/utils/site_assistant_context.js';
+import { formulaConversationRequest, formulaHistoryScope, suppliedFormulaRequest, requestsCubeMoveVerification, verifyAssistantCubeMoves } from '../src/utils/site_assistant_moves.js';
 import { modelResponse } from './fixtures/site_assistant_model.js';
 
 const signal = () => AbortSignal.timeout(5000);
@@ -183,4 +185,193 @@ it('honors the original or inverse end turn, one-line format, and extra tasks',a
   const wire=JSON.parse(String(fetcher.mock.calls[0][1]?.body));
   expect(JSON.stringify(wire.messages)).toContain("verified the inverse of F U as U' F'");
 
+});
+
+describe('explicit calculations on one supplied 3×3 sequence', () => {
+  it.each([
+    ["给我 `R U F'` 的上下镜像怎么写？", "R' D' F"],
+    ["把 `R U2 U2 R' F2` 的相邻同面动作合并。", '合并后为 `F2`'],
+    ["三阶 `R U R' U'` 的角块和棱块周期分别是多少？", '角块首次全部复原需要 6 遍，棱块需要 3 遍'],
+    ["从复原态做 `F2`，有几个角块和棱块移位？", '4 个角块、4 个棱块'],
+    ["`R2` 的角块和棱块循环长度分别是多少？", '角块循环长度：2、2。棱块循环长度：2、2'],
+    ["`R R'` 的角块和棱块循环长度？", '角块循环长度：无。棱块循环长度：无'],
+  ])('%s', async (question, expected) => {
+    const fetcher = vi.fn<typeof fetch>();
+    const response = await answerSiteQuestion(question, 'zh', null, signal(), fetcher);
+    expect(response.answer).toContain(expected);
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    "四阶手顺 `R U R'` 的左右镜像？", "请说明 `R Q F` 的左右镜像。",
+    "求 `R` 和 `F` 各自的左右镜像。", "公式 `U` 连做两遍，几个角块和棱块移位？",
+    "给我 `R U` 的左右镜像，顺便求逆。", "列出 `F` 的角块和棱块循环长度以及周期。",
+    "带我去模拟器。", "PLL的左右镜像是什么意思？",
+  ])('leaves compound, ambiguous or unsupported request to the planner: %s', question => {
+    expect(suppliedFormulaRequest(question)).toBeUndefined();
+  });
+});
+
+describe('formula follow-ups', () => {
+  it('updates the input, plane and requested measures independently across turns', async () => {
+    let context: ReturnType<typeof assistantAnswerContext>;
+    const history: AssistantMessage[] = [];
+    const fetcher = vi.fn<typeof fetch>();
+    async function turn(question: string) {
+      const answer = await answerSiteQuestion(question, 'zh', null, signal(), fetcher, history, undefined,
+        undefined, 'UTC', [], 'auto', {}, context);
+      history.push({role:'user',content:question},{role:'assistant',content:answer.answer});
+      context = assistantAnswerContext(answer);
+      expect(context?.queryScope?.kind).toBe('formula');
+      return answer.answer;
+    }
+    expect(await turn("做 `F R` 的左右镜像。")).toContain("`F' L'`");
+    expect(await turn('镜面换到前后。')).toContain("`B' R'`");
+    expect(await turn("换成 `R U`，条件不变。")).toContain("`R' U'`");
+    expect(await turn('新原式的上下和左右镜像各写一条。')).toBe("上下镜像 → `R' D'`\n左右镜像 → `L' U'`");
+    await turn("换成 `R2`，角棱复原周期分别多少？");
+    const detail = await turn('那一次移位多少？也列出各自的循环长度。');
+    expect(detail).toContain('4 个角块、4 个棱块');
+    expect(detail).toContain('角块循环长度：2、2。棱块循环长度：2、2');
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it('distinguishes a source formula from the explicitly requested preceding output', () => {
+    const scope = formulaConversationRequest("把 `F R` 做左右镜像。");
+    expect(formulaConversationRequest('用刚才的镜像结果做前后镜像。', scope))
+      .toEqual({kind:'formula',alg:"F' L'",originalAlg:"F R",operations:['S']});
+    expect(formulaConversationRequest('改为上下班通勤怎么走？',scope)).toBeUndefined();
+    expect(formulaConversationRequest('改用 `Q R`，其余相同。',scope)).toBeUndefined();
+    expect(formulaConversationRequest('左右镜像还是上下镜像更好？',scope)).toBeUndefined();
+  });
+
+  it('restores stateless dialogue only through consecutive completed formula answers', () => {
+    const history: AssistantMessage[] = [{role:'user',content:"`F R` 的左右镜像？"},{role:'assistant',content:"左右镜像 → `F' L'`"}];
+    expect(formulaHistoryScope(history)?.alg).toBe('F R');
+    history.push({role:'user',content:'计时器入口？'},{role:'assistant',content:'计时器'});
+    expect(formulaHistoryScope(history)).toBeUndefined();
+  });
+});
+
+describe('formula operands across chained mirrors and measurements', () => {
+  const original = formulaConversationRequest("将 `R2 F U` 左右镜像。")!;
+  it('uses the prior emitted mirror, and distinguishes a request for a new mirror', () => {
+    const next = formulaConversationRequest('把上一条答复里的公式作为输入，再做上下镜像。', original)!;
+    expect(next).toMatchObject({alg:"L2 F' U'", operations:['E']});
+    expect(formulaConversationRequest('给我一个上下镜像版本。', original))
+      .toMatchObject({alg:'R2 F U', operations:['E']});
+    expect(formulaConversationRequest('不用上次的镜像结果，仍按原式做上下镜像。', original))
+      .toMatchObject({alg:'R2 F U', operations:['E']});
+    expect(formulaConversationRequest('用上次的镜像结果做前后镜像。', {...original,operations:['E','M']}))
+      .toBeUndefined();
+  });
+  it('retains an unambiguous mirror through a measurement, then discards it on replacement', () => {
+    const read = formulaConversationRequest('对刚才的输入，角和棱复原周期各是多少？', original)!;
+    expect(formulaConversationRequest('拿上次的镜像结果再做上下镜像。', read)?.alg).toBe("L2 F' U'");
+    const changed = formulaConversationRequest('公式替换成 `D F`，口径照旧。', read)!;
+    expect(changed).toMatchObject({alg:'D F',operations:['period']});
+    expect(formulaConversationRequest('拿上次的镜像结果再做上下镜像。', changed)).toBeUndefined();
+    expect(formulaConversationRequest('发薪周期是多久？', read)).toBeUndefined();
+  });
+  it('answers the requested quantities and does not revive a cancelled period', () => {
+    const first = formulaConversationRequest("把 `F2 D` 的角块和棱块复原周期分开算。");
+    const measures = formulaConversationRequest('不看周期了，只想知道这一遍移了多少角棱，以及各有几元循环。',first)!;
+    expect(measures.operations).toEqual(['moved','cycles']);
+    expect(formulaConversationRequest("同一口径换 `B2 U`。", measures))
+      .toMatchObject({alg:'B2 U',operations:['moved','cycles']});
+  });
+});
+
+describe('original input and most recent mirror are separate references', () => {
+  it('switches back to the typed input, preserves the last mirror through a read, and resets on replacement', () => {
+    const a = formulaConversationRequest("沿左右镜像 `R U`。")!;
+    const b = formulaConversationRequest('把刚返回的镜像成品沿上下再翻一次。', a)!;
+    expect(b).toMatchObject({alg:"L' U'",originalAlg:'R U',operations:['E']});
+    const read = formulaConversationRequest('请对我的原稿分开求角棱周期。', b)!;
+    expect(read).toMatchObject({alg:'R U',operations:['period']});
+    expect(formulaConversationRequest('利用最近的镜像输出做前后镜像。', read))
+      .toMatchObject({alg:'L D',originalAlg:'R U',operations:['S']});
+    const stats = formulaConversationRequest('原版的角棱移位数、循环长度呢？', read)!;
+    const next = formulaConversationRequest("把对象改算成 `D B`，指标保留。", stats)!;
+    expect(next).toMatchObject({alg:'D B',originalAlg:'D B',operations:['moved','cycles']});
+    expect(next.lastMirror).toBeUndefined();
+  });
+
+  it('retains a pair of metrics through a period question, and applies just that pair to the replacement', () => {
+    const pair = formulaConversationRequest("给 `R U` 做前后镜像，并报角棱移位数和循环长度。")!;
+    const period = formulaConversationRequest('镜像后的那一版，角棱复原周期各是多少？', pair)!;
+    expect(period).toMatchObject({alg:"R' U'", operations:['period']});
+    const next = formulaConversationRequest("新串 `F D` 只填之前的两栏，略过后来问的周期。", period)!;
+    expect(next).toMatchObject({alg:'F D', originalAlg:'F D', operations:['moved','cycles']});
+    expect(next.lastMirror).toBeUndefined();
+    expect(formulaConversationRequest("换成 `B L`，只求角棱周期。", period))
+      .toMatchObject({alg:'B L', operations:['period']});
+  });
+
+  it('does not read the axis in a mirror request as a reference to a later user input', () => {
+    const previous = formulaConversationRequest("把 `F U` 做左右镜像。")!;
+    expect(formulaConversationRequest('已经翻好的那条，按前后镜面再写一遍？', previous))
+      .toMatchObject({alg:"F' U'", operations:['S']});
+  });
+
+  it('recovers explicit statistics on a new operand without a usable prior answer', () => {
+    expect(formulaConversationRequest("换成 `F U`，只看移位数和循环长度，不要重做镜像。"))
+      .toMatchObject({alg:'F U', operations:['moved','cycles']});
+    expect(formulaConversationRequest("换成 `F U`，只看之前那两栏。")).toBeUndefined();
+  });
+
+  it('accepts trailing result references and exclusions without creating another mirror operation', () => {
+    const seed = formulaConversationRequest("给 `F U` 做左右镜像，并报角棱移位数、循环长度。")!;
+    const read = formulaConversationRequest('角棱回原样的遍数是多少？我说的是最后那次镜射的结果。', seed)!;
+    expect(read).toMatchObject({alg:"F' U'", operations:['period']});
+    expect(formulaConversationRequest("上回分两列报的结果。新手顺是 `D R`，镜面步骤先省掉。",read))
+      .toMatchObject({alg:'D R', operations:['moved','cycles']});
+    expect(formulaConversationRequest('用没照镜子之前的原式算角棱移位数和循环长度。',read))
+      .toMatchObject({alg:'F U', operations:['moved','cycles']});
+  });
+
+  it('distinguishes the product of a mirror from a correction to its direction', () => {
+    const mirror = formulaConversationRequest("把 `U F` 做前后镜像。")!;
+    expect(formulaConversationRequest('按刚才镜像所得，数角棱移位数和循环长度。', mirror))
+      .toMatchObject({alg:"U' B'", operations:['moved','cycles']});
+    expect(formulaConversationRequest('上次镜像方向换成上下。', mirror))
+      .toMatchObject({alg:'U F', operations:['E']});
+    expect(formulaConversationRequest('把你的成品和我贴的原稿分别做左右镜像。', mirror)).toBeUndefined();
+  });
+
+  it('carries both statistics to a new operand but does not inherit them for an unrelated question', () => {
+    const both = formulaConversationRequest("对 `U F` 求角棱移位数和循环长度。")!;
+    expect(formulaConversationRequest("给 `D F` 也出一份一样的统计。", both))
+      .toMatchObject({alg:'D F', operations:['moved','cycles']});
+    expect(formulaConversationRequest("这条公式 `D F` 有什么问题？", both)).toBeUndefined();
+  });
+
+  it('inherits just the measurements when a replacement explicitly cancels the previous mirror', () => {
+    const prior = formulaConversationRequest("做 `R U` 的上下镜像，并报角棱移位数、循环长度。")!;
+    expect(prior.operations).toEqual(['E','moved','cycles']);
+    const next = formulaConversationRequest("给 `F D` 本身也算这两列，不用给它做镜像。", prior)!;
+    expect(next).toMatchObject({alg:'F D',originalAlg:'F D',operations:['moved','cycles']});
+    expect(next.lastMirror).toBeUndefined();
+  });
+
+  it('resolves the sender of a referenced formula after reading the original period', () => {
+    const first = formulaConversationRequest("把 `R F` 做左右镜像。")!;
+    const period = formulaConversationRequest('读原串的角棱复原周期。', first)!;
+    expect(formulaConversationRequest('接你整理好的手顺，再按上下镜像。', period))
+      .toMatchObject({alg:"L' F'",operations:['E']});
+    expect(formulaConversationRequest('按上次的公式求角棱移位数。', period))
+      .toMatchObject({alg:'R F',operations:['moved']});
+    expect(formulaConversationRequest('按我给你的源公式，做上下镜像。', period))
+      .toMatchObject({alg:'R F',operations:['E']});
+  });
+
+  it('recovers a legacy original only if the visible history reproduces its saved selection', () => {
+    const old = {kind:'formula' as const,alg:"L' U'",operations:['E' as const]};
+    const hist: AssistantMessage[]=[
+      {role:'user',content:"镜像 `R U`，方向左右。"}, {role:'assistant',content:"左右镜像 → `L' U'`"},
+      {role:'user',content:'拿上一轮的镜像输出做上下镜像。'}, {role:'assistant',content:'上下镜像 → `L D`'},
+    ];
+    expect(formulaHistoryScope(hist,old)?.originalAlg).toBe('R U');
+    expect(formulaConversationRequest('用我原稿做前后镜像。',formulaHistoryScope([],old))).toBeUndefined();
+  });
 });
