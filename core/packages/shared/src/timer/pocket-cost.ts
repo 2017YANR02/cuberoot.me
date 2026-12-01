@@ -95,3 +95,19 @@ export function pocketCost(sequence: string, ignoreErrors = false): number | str
   }
   return Math.min(dp[0], dp[1], dp[2]);
 }
+
+/** 相邻同步合并为 180°("R R"→"R2","U' U'"→"U2"),与上游 UI 预处理一致。 */
+export function replaceDouble(str: string): string {
+  const segs = str.split(' ');
+  for (let i = 1; i < segs.length; i++) {
+    if (segs[i] === segs[i - 1] && (segs[i].length === 1 || (segs[i].length === 2 && segs[i][1] === "'"))) {
+      segs.splice(i - 1, 2, segs[i][0] + '2');
+    }
+  }
+  return segs.join(' ');
+}
+
+/** 上游 calc() 的单行预处理:合并相邻同步 + "2'"→"2"。 */
+export function normalizeLine(line: string): string {
+  return replaceDouble(line).replaceAll("2'", '2');
+}

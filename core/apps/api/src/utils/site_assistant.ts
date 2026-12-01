@@ -39,6 +39,7 @@ import { knowledgeIndexSchema, lexicalKnowledge, isDeveloperKnowledge, knowledge
 import { boundAssistantEvidence, boundAssistantToolResult, assistantToolOutcome } from './site_assistant_evidence.js';
 import { hybridKnowledge } from './site_assistant_knowledge_db.js';
 import { createAssistantModel, AssistantOutputError } from './site_assistant_model.js';
+import { siteMetricCalculation } from './site_assistant_metric_calculators.js';
 import { formulaConversationRequest, formulaHistoryScope, suppliedFormulaAnswer, singleOrientationAnswer, hasExplicitCubeMoveCheck, notationExampleEvidence, inverseMoveAnswer, moveVerificationInputHelp, requestsCubeMoveVerification, verifyAssistantCubeMoves, verifySuppliedCubeMoves } from './site_assistant_moves.js';
 import { assistantSelectedReplay, selectedReplayAnswer } from './site_assistant_replay.js';
 import { readMyFormulaReviews } from './site_assistant_formula_reviews.js';
@@ -168,7 +169,7 @@ function pairedPersonalBests(question:string) {
 }
 
 export function canReadPublicResult(input:Pick<import('@cuberoot/shared/site-assistant').AssistantDurableInput,'question'|'history'|'images'|'references'|'provider'> & {timeZone?:string}) {
-  if (!input.images?.length && !input.references?.length && !input.history.some(message=>message.images?.length) && (formulaConversationRequest(input.question, formulaHistoryScope(input.history)) || publicCountRequest(resolveAssistantTime(input.question,new Date(),input.timeZone).normalizedQuestion,input.history)
+  if (!input.images?.length && !input.references?.length && !input.history.some(message=>message.images?.length) && (siteMetricCalculation(input.question) || formulaConversationRequest(input.question, formulaHistoryScope(input.history)) || publicCountRequest(resolveAssistantTime(input.question,new Date(),input.timeZone).normalizedQuestion,input.history)
       || latestWinRequest(input.question,input.history) || historicalWorldRecord(input.question,resolveAssistantTime(input.question,new Date(),input.timeZone).today,input.history)
       || upcomingDirectoryRequest(input.question,input.history) || upcomingEntryRequest(input.question,input.history,input.timeZone) || listedEntryRequest(input.question,input.history)
       || competitionScheduleRequest(input.question)?.listEvents || assistantNavigationRequest(input.question,input.history,'en'))) return true;
@@ -667,6 +668,11 @@ export async function answerSiteQuestion(
       return exact.length ? exact : findPublicAssistantPeople(name,read);
     }
   };
+  if (lang === 'zh' && !usesExplicitContext && !hasImages && !replayDraft && !entryOnlyRequest &&
+      !presentationInstruction && !presentation.json && !presentation.sentences && !presentation.localTail && requestedEvidence === 'auto') {
+    const calculation = siteMetricCalculation(question);
+    if (calculation) return withContext(calculation);
+  }
   if (!usesExplicitContext && !hasImages && !replayDraft && !entryOnlyRequest
     && requestedEvidence === 'auto' && !presentationInstruction && !presentation.json && !presentation.sentences && !presentation.localTail) {
     const previous = priorContext?.queryScope;
