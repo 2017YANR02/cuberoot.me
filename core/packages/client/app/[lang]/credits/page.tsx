@@ -7,7 +7,7 @@ import CREDITS from './credits_data.json';
 import './credits.css';
 
 type Text = { zh: string; en: string };
-type Credit = Text & { name: string; url: string; section?: string; space?: boolean };
+type Credit = Text & { name: string; url: string; demoUrl?: string; section?: string; space?: boolean };
 type CreditSection = { id: string; title: Text; summary?: Text };
 
 const GENERAL_SECTIONS: CreditSection[] = [
@@ -67,6 +67,9 @@ function CreditGroup({ id, title, summary }: CreditSection) {
         {creditsBySection.get(id)?.map((credit) => (
           <li key={`${credit.url}#${credit.name}`}>
             <a href={credit.url} target="_blank" rel="noopener noreferrer">{credit.name}</a>
+            {credit.demoUrl && <> · <a href={credit.demoUrl} target="_blank" rel="noopener noreferrer">
+              {tr({ zh: '在线演示', en: 'Live demo' })}
+            </a></>}
             <p>{tr(credit)}</p>
           </li>
         ))}
