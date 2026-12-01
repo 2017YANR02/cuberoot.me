@@ -65,6 +65,8 @@ const PLATFORM_TABLES = [
   'platform_qr_card_jobs',
   'platform_privacy_consents',
   'platform_analytics_events',
+  'platform_product_analytics_reports',
+  'platform_product_analytics_changes',
   'platform_analytics_daily_aggregates',
   'platform_retention_jobs',
   'platform_reconciliation_records',
