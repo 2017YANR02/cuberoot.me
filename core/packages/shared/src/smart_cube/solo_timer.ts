@@ -9,6 +9,7 @@ import { timerSmartCubeTrainingComplete, timerSmartCubeTrainingFrames, timerSmar
 import type { CnMode } from '../timer/color-neutral';
 import {
   createSmartCubeGuidanceController,
+  isPenultimateScrambleHint,
   type SmartCubeGuidanceState,
 } from './scramble_guidance';
 
@@ -199,10 +200,7 @@ export class SmartCubeSoloTimerController<
         || contextRevision !== this.contextRevision) return outcome;
       const observation = this.guidance.observe(event.facelets, event.move);
       outcome.guidanceCompleted = observation.completedNow;
-      const hint = observation.state.hint;
-      if (!this.penultimateObserved && hint && !hint.complete
-        && !hint.corrections?.length
-        && hint.done.length > 0 && hint.current !== null && hint.pending.length === 0) {
+      if (!this.penultimateObserved && isPenultimateScrambleHint(observation.state.hint)) {
         this.penultimateObserved = true;
         outcome.guidancePenultimate = true;
       }

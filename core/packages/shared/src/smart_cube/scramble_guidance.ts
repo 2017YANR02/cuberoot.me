@@ -32,6 +32,12 @@ export interface SmartCubeGuidanceContext {
   orientation?: string;
 }
 
+/** The user has completed at least one turn and has one normal turn left. */
+export function isPenultimateScrambleHint(hint: SmartCubeScrambleHint | null | undefined): boolean {
+  return Boolean(hint && !hint.complete && !hint.corrections?.length
+    && hint.done.length > 0 && hint.current !== null && hint.pending.length === 0);
+}
+
 const EMPTY_STATE: SmartCubeGuidanceState = {
   correctionActive: false,
   hint: null,
