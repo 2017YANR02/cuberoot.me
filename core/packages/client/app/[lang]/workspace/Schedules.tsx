@@ -22,12 +22,13 @@ export default function Schedules({ actor }: { actor: StaffActor }) {
   const [removing, setRemoving] = useState(false);
   const [deletedIds, setDeletedIds] = useState(() => new Set<string>());
   const [task, setTask] = useState<ScheduleTask | null>(null);
+  const [renameGroup, setRenameGroup] = useState<string | null>(null);
   const [editorScope, setEditorScope] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const operation = useRef(0);
   const live = useRef(false);
   useEffect(() => { live.current = true; return () => { live.current = false; operation.current++; }; }, []);
-  useEffect(() => { operation.current++; setTask(null); setEditing(null); setRemoving(false); }, [selected]);
+  useEffect(() => { operation.current++; setRenameGroup(null); setTask(null); setEditing(null); setRemoving(false); }, [selected]);
   const newId = useRef('');
   const manager = actor.kind === 'admin' || actor.role === 'manager';
   const schedules = (resource.data?.schedules ?? []).filter(row => !deletedIds.has(row.id));
@@ -52,15 +53,15 @@ export default function Schedules({ actor }: { actor: StaffActor }) {
     if ((scheduleRange(tasks)?.days ?? 0) > 732) throw new Error(t('单份排期最多跨两年', 'A schedule can span up to two years'));
     await mutate({ ...schedule, tasks }, () => setTask(null));
   }
-  function begin(mode: 'new' | 'settings' | 'copy') { operation.current++; setEditorScope(schedule?.id ?? null); newId.current = crypto.randomUUID(); setEditing(mode); setRemoving(false); setTask(null); }
-  function editTask(next: ScheduleTask) { operation.current++; setEditorScope(schedule?.id ?? null); setEditing(null); setTask(next); }
+  function begin(mode: 'new' | 'settings' | 'copy') { operation.current++; setRenameGroup(null); setEditorScope(schedule?.id ?? null); newId.current = crypto.randomUUID(); setEditing(mode); setRemoving(false); setTask(null); }
+  function editTask(next: ScheduleTask) { operation.current++; setRenameGroup(null); setEditorScope(schedule?.id ?? null); setEditing(null); setTask(next); }
   return <fieldset disabled={busy} className="workspace-controls workspace-schedules" aria-busy={busy}>
     <div className="staff-actions workspace-toolbar">
       <Field label={t('排期', 'Schedule')}><select className="workspace-toolbar-select" value={schedule?.id ?? ''} onChange={event => { void setSelected(event.target.value); setEditing(null); setTask(null); }}><option value="" disabled>{t('选择排期', 'Select schedule')}</option>{choices.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}</select></Field>
       <Field label={t('视图', 'View')}><select className="workspace-toolbar-select" value={scale} onChange={event => void setScale(event.target.value as typeof scale)}><option value="fit">{t('总览', 'Overview')}</option><option value="day">{t('日', 'Day')}</option><option value="week">{t('周', 'Week')}</option><option value="month">{t('月', 'Month')}</option></select></Field>
-      <Field label={t('状态', 'Status')}><select className="workspace-toolbar-select" value={status} onChange={event => { setStatus(event.target.value); setEditing(null); setTask(null); }}><option value="active">{t('进行中', 'Active')}</option><option value="all">{t('含已归档', 'Include archived')}</option></select></Field>
+      <Field label={t('状态', 'Status')}><select className="workspace-toolbar-select" value={status} onChange={event => { setStatus(event.target.value); setRenameGroup(null); setEditing(null); setTask(null); }}><option value="active">{t('进行中', 'Active')}</option><option value="all">{t('含已归档', 'Include archived')}</option></select></Field>
       {manager && <Button className="workspace-text-action" action="add" iconOnly={false} variant="secondary" onClick={() => begin('new')}>{t('新建排期', 'New schedule')}</Button>}
-      <div className="staff-toolbar-actions"><Button action="reload" variant="secondary" onClick={() => { setEditing(null); setTask(null); resource.reload(); }}>{t('重新加载', 'Reload')}</Button>
+      <div className="staff-toolbar-actions"><Button action="reload" variant="secondary" onClick={() => { setEditing(null); setTask(null); setRenameGroup(null); resource.reload(); }}>{t('重新加载', 'Reload')}</Button>
         {schedule?.canEdit && <Button action="settings" variant="secondary" onClick={() => begin('settings')}>{t('设置', 'Settings')}</Button>}
         {schedule && manager && <Button action="copy" variant="secondary" onClick={() => begin('copy')}>{t('复制排期', 'Copy schedule')}</Button>}
       </div>
@@ -100,7 +101,23 @@ export default function Schedules({ actor }: { actor: StaffActor }) {
         const tasks = next === null ? schedule.tasks.filter(row => row.id !== task.id) : schedule.tasks.some(row => row.id === next.id) ? schedule.tasks.map(row => row.id === next.id ? next : row) : [...schedule.tasks, next];
         await saveTasks(tasks);
       }} />}
-      <ScheduleTimeline key={schedule.id} tasks={schedule.tasks} scale={scale} editable={editable} onEdit={editTask} />
+      {renameGroup !== null && editable && editorScope === schedule.id && <EditorDialog title={t('重命名分组', 'Rename group')} onClose={() => setRenameGroup(null)}>
+        <Form submit={async data => {
+          const name = value(data, 'group').trim();
+          if (!name) throw new Error(t('请输入分组名', 'Enter a group name'));
+          if (name === renameGroup) { setRenameGroup(null); return; }
+          const tasks = schedule.tasks.map(row => row.group === renameGroup ? { ...row, group: name } : row);
+          await mutate({ ...schedule, tasks }, () => setRenameGroup(null));
+        }}>
+          <Field label={t('分组名', 'Group name')}><input name="group" required maxLength={60} defaultValue={renameGroup} autoFocus onFocus={event => event.target.select()} /></Field>
+          <div className="staff-actions staff-form-actions"><Button action="save" type="submit">{t('保存', 'Save')}</Button></div>
+        </Form>
+      </EditorDialog>}
+      <ScheduleTimeline key={schedule.id} tasks={schedule.tasks} scale={scale} editable={editable} onEdit={editTask} onRenameGroup={group => {
+        operation.current++;
+        setEditorScope(schedule.id);
+        setRenameGroup(group);
+      }} />
     </>}
     {resource.data && !schedule && !editing && <p className="staff-empty">{t('暂无排期', 'No schedules')}</p>}
     {resource.data && (page > 1 || resource.data.hasMore) && <div className="staff-pagination"><Button action="previous" variant="secondary" disabled={page <= 1} onClick={() => { void setSelected(''); void setPage(page - 1); }}>{t('上一页', 'Previous')}</Button><span>{page}</span><Button action="next" variant="secondary" disabled={!resource.data.hasMore} onClick={() => { void setSelected(''); void setPage(page + 1); }}>{t('下一页', 'Next')}</Button></div>}
@@ -110,6 +127,7 @@ export default function Schedules({ actor }: { actor: StaffActor }) {
 function TaskEditor({ task, groups, existing, onSave, onCancel }: { task: ScheduleTask; groups: string[]; existing: boolean; onSave: (task: ScheduleTask | null) => Promise<void>; onCancel: () => void }) {
   const t = useT();
   const { Button } = useWorkspace();
+  const [selectedGroup, setSelectedGroup] = useState(groups.includes(task.group) ? task.group : '');
   const [kind, setKind] = useState(task.kind);
   const [completed, setCompleted] = useState(task.progress === 100);
   const [start, setStart] = useState(task.start);
@@ -121,7 +139,18 @@ function TaskEditor({ task, groups, existing, onSave, onCancel }: { task: Schedu
     await onSave({ id: task.id, name: value(data, 'name'), group: value(data, 'group'), owner: value(data, 'owner'), start, end, kind, progress: completed ? 100 : 0 });
   }}>
     <Field label={t('名称', 'Name')}><input autoComplete="off" name="name" required maxLength={120} defaultValue={task.name} /></Field>
-    <div className="staff-form-row"><Field label={t('分组', 'Group')}><input autoComplete="off" name="group" required maxLength={60} defaultValue={task.group} list="workspace-schedule-groups" /><datalist id="workspace-schedule-groups">{groups.map(group => <option key={group} value={group} />)}</datalist></Field><Field label={t('负责人（选填）', 'Owner (optional)')}><input name="owner" maxLength={60} defaultValue={task.owner} /></Field></div>
+    <div className="staff-form-row">
+      {groups.length > 0 && <Field label={t('分组', 'Group')}>
+        <select name={selectedGroup ? 'group' : undefined} value={selectedGroup} onChange={event => setSelectedGroup(event.target.value)}>
+          {groups.map(group => <option key={group} value={group}>{group}</option>)}
+          <option value="">{t('新建分组…', 'New group…')}</option>
+        </select>
+      </Field>}
+      {!selectedGroup && <Field label={t('新分组名', 'New group name')}>
+        <input autoComplete="off" name="group" placeholder={t('输入新分组名', 'Enter a new group name')} required maxLength={60} defaultValue={groups.length ? '' : task.group} />
+      </Field>}
+      <Field label={t('负责人（选填）', 'Owner (optional)')}><input name="owner" maxLength={60} defaultValue={task.owner} /></Field>
+    </div>
     <div className="staff-form-row"><Field label={t('类型', 'Type')}><select value={kind} onChange={event => setKind(event.target.value as ScheduleTask['kind'])}><option value="task">{t('任务', 'Task')}</option><option value="milestone">{t('里程碑', 'Milestone')}</option></select></Field><Field width="short" label={t('状态', 'Status')}><BoolToggle value={completed} onChange={setCompleted} label={t('完成', 'Complete')} /></Field></div>
     <div className="staff-form-row"><Field width="date" label={t('开始日期', 'Start date')}><DateInput name="start" required value={start} onChange={setStart} /></Field>{kind === 'task' && <Field width="date" label={t('结束日期', 'End date')}><DateInput name="end" required min={start} defaultValue={task.end} /></Field>}</div>
     {removing && <p role="alert">{t('移除这个任务？保存后将不再显示在排期中。', 'Remove this task from the schedule?')}</p>}

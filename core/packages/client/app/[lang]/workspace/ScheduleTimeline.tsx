@@ -10,8 +10,8 @@ import { useT } from '@/hooks/useT';
 import { Tooltip } from '@/components/Tooltip';
 import { schedulePhases, scheduleTaskLabel } from '@/lib/workspace-schedule';
 
-export default function ScheduleTimeline({ tasks, scale: requestedScale, editable, onEdit }: {
-  tasks: ScheduleTask[]; scale: 'fit' | 'day' | 'week' | 'month'; editable: boolean; onEdit: (task: ScheduleTask) => void;
+export default function ScheduleTimeline({ tasks, scale: requestedScale, editable, onEdit, onRenameGroup }: {
+  tasks: ScheduleTask[]; scale: 'fit' | 'day' | 'week' | 'month'; editable: boolean; onEdit: (task: ScheduleTask) => void; onRenameGroup: (group: string) => void;
 }) {
   const t = useT();
   const regionId = useId();
@@ -100,7 +100,17 @@ export default function ScheduleTimeline({ tasks, scale: requestedScale, editabl
         const contentId = `${regionId}-${groupIndex}`;
         return <Fragment key={group}>
         <div className={`workspace-gantt-row workspace-gantt-group${collapsed ? ' workspace-gantt-lane' : ''}`} style={{ '--gantt-color': colors[groupIndex % colors.length] } as CSSProperties}>
-          <div className="workspace-gantt-label">{collapsible ? <MoreToggle type="button" className="workspace-lane-toggle" aria-label={group} expanded={!collapsed} aria-controls={contentId} onClick={() => toggle(group)}><span>{scheduleTaskLabel(group)}</span></MoreToggle> : <strong>{scheduleTaskLabel(group)}</strong>}{collapsed && <small>{t(`完成 ${completedCount}/${groupTasks.length}`, `Complete ${completedCount}/${groupTasks.length}`)}</small>}</div>
+          <div className="workspace-gantt-label"
+            title={editable ? t('右键重命名分组', 'Right-click to rename group') : undefined}
+            tabIndex={editable && !collapsible ? 0 : undefined}
+            onContextMenu={editable ? event => { event.preventDefault(); onRenameGroup(group); } : undefined}
+            onKeyDown={editable ? event => {
+              if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
+                event.preventDefault();
+                onRenameGroup(group);
+              }
+            } : undefined}
+          >{collapsible ? <MoreToggle type="button" className="workspace-lane-toggle" aria-label={group} expanded={!collapsed} aria-controls={contentId} onClick={() => toggle(group)}><span>{scheduleTaskLabel(group)}</span></MoreToggle> : <strong>{scheduleTaskLabel(group)}</strong>}{collapsed && <small>{t(`完成 ${completedCount}/${groupTasks.length}`, `Complete ${completedCount}/${groupTasks.length}`)}</small>}</div>
           <div className="workspace-gantt-track">
             {todayLine}
             {collapsed && phases.map(phase => {
