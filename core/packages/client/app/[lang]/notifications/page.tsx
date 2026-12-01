@@ -11,6 +11,7 @@ import {
   Hourglass, CircleCheck, CircleX, Plane, BellRing, CalendarPlus, CalendarCheck,
   FilePenLine, UserPlus, UserCheck, Settings,
 } from '@app-foundation/icons/lucide';
+import SearchInput from '@/components/SearchInput';
 import PageBackLink from '@/components/PageBackLink';
 import AppLink from '@/components/AppLink';
 import BoolToggle from '@/components/BoolToggle';
@@ -45,7 +46,17 @@ const KIND_ICON: Record<NotificationKind, typeof MessageSquare> = {
   comp_announcement: Flag,
   comp_registration_open: CalendarPlus,
   comp_registration_close: CalendarCheck,
+  quiz_report: Flag,
+  quiz_hidden: CircleX,
+  sponsor_claim_pending: Hourglass,
+  sponsor_claim_approved: CircleCheck,
+  sponsor_claim_rejected: CircleX,
+  sponsor_claim_revoked: CircleX,
+  competition_ready_reminder: BellRing,
+  competition_approved: CircleCheck,
+  competition_rejected: CircleX,
   wca_record: BellRing,
+  wca_result_change: FilePenLine,
   membership_payment: BellRing,
   document_change: FilePenLine,
   cal_reminder: BellRing,
@@ -83,6 +94,11 @@ function NotificationsContent() {
 
   useEffect(() => { setMounted(true); }, []);
 
+  const [query, setQuery] = useState('');
+  const term = query.trim();
+  const [before, setBefore] = useState<number>();
+  const [hasMore, setHasMore] = useState(false);
+  const [loading, setLoading] = useState(false);
   const kindText = (k: NotificationKind): string => ({
     assistant_alert: t('AI 服务告警', 'AI service alert'),
     recon_alt: t('另解', 'Alternative'),
@@ -100,6 +116,16 @@ function NotificationsContent() {
     comp_announcement: t('比赛公示', 'Competition announced'),
     comp_registration_open: t('报名开放提醒', 'Registration opening'),
     comp_registration_close: t('报名截止提醒', 'Registration closing'),
+    wca_result_change: t('往期成绩变更', 'Past result change'),
+    quiz_report: t('题目举报', 'Quiz report'),
+    quiz_hidden: t('题目已下架', 'Quiz question hidden'),
+    sponsor_claim_pending: t('赞助认领待审', 'Supporter claim pending'),
+    sponsor_claim_approved: t('赞助认领通过', 'Supporter claim approved'),
+    sponsor_claim_rejected: t('赞助认领未通过', 'Supporter claim declined'),
+    sponsor_claim_revoked: t('赞助认领已解除', 'Supporter claim revoked'),
+    competition_ready_reminder: t('对局就绪提醒', 'Match readiness reminder'),
+    competition_approved: t('赛事已发布', 'Competition published'),
+    competition_rejected: t('赛事退回修改', 'Competition changes requested'),
     wca_record: t('纪录快讯', 'Record news'),
     membership_payment: t('会员收款成功', 'Membership payment received'),
     document_change: t('文件更新', 'File update'),
@@ -110,25 +136,37 @@ function NotificationsContent() {
     friend_request: t('好友申请', 'Friend request'),
     friend_accepted: t('好友申请通过', 'Friend request accepted'),
     friend_message: t('私信', 'Message'),
-  }[k]);
+  }[k] ?? t('消息', 'Notification'));
 
+  const matchingKinds = Object.keys(KIND_ICON).filter(k =>
+    kindText(k as NotificationKind).toLowerCase().includes(term.toLowerCase())).join(',');
   useEffect(() => {
     if (!user || !mounted) return;
     let active = true;
     setErr(null);
-    fetchNotifications(50)
+    setLoading(true);
+    if (!before) setItems(null);
+    fetchNotifications(51, { q: term, kinds: matchingKinds.split(',').filter(Boolean), before })
       .then(async (list) => {
         if (!active) return;
-        setItems(list);
+        // Older API deployments ignore the cursor on an unfiltered inbox.
+        if (before && list.some(row => row.id === before)) {
+          setHasMore(false);
+          return;
+        }
+        setHasMore(list.length > 50);
+        list = list.slice(0, 50);
+        setItems(previous => before ? [...(previous ?? []), ...list] : list);
         const unreadIds = list.filter(n => !n.read).map(n => n.id);
         if (unreadIds.length) {
           await markNotificationsRead(unreadIds).catch(() => {});
           if (active) await refreshNotificationsUnread();
         }
       })
-      .catch((e) => { if (active) setErr(e instanceof Error ? e.message : String(e)); });
+      .catch((e) => { if (active) setErr(e instanceof Error ? e.message : String(e)); })
+      .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [user, mounted]);
+  }, [user, mounted, term, matchingKinds, before]);
 
   useEffect(() => {
     if (!user || !mounted) return;
@@ -191,12 +229,15 @@ function NotificationsContent() {
           <RecordPreferences key={user.uid ?? user.wcaId} />
           <CompetitionPreferences key={`competitions:${user.uid ?? user.wcaId}`} />
           </SettingsDialog>}
+          <SearchInput className="ntf-search" withSearchIcon value={query} debounceMs={220}
+            onChange={value => { setBefore(undefined); setHasMore(false); setQuery(value); }}
+            placeholder={t('搜索消息', 'Search notifications')} ariaLabel={t('搜索消息', 'Search notifications')} />
           {err && <div className="ntf-error">{err}</div>}
           {!items && !err && <ContentSkeleton variant="list" />}
           {items && items.length === 0 && (
             <div className="ntf-empty">
               <Check size={16} />
-              <span>{t('还没有新消息。', 'Nothing new yet.')}</span>
+              <span>{term ? t('没有找到匹配的消息。', 'No matching notifications.') : t('还没有新消息。', 'Nothing new yet.')}</span>
             </div>
           )}
 
@@ -224,6 +265,10 @@ function NotificationsContent() {
               );
             })}
           </div>
+          {hasMore && items?.length ? <button type="button" className="ntf-login-btn"
+            disabled={loading} onClick={() => setBefore(items[items.length - 1]!.id)}>
+            {t('加载更多', 'Load more')}
+          </button> : null}
         </>
       )}
     </div>

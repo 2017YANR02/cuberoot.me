@@ -1,0 +1,36 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import type { InstalledAppHost } from '@cuberoot/app-ui';
+const native = vi.hoisted(() => ({ invoke: vi.fn(), listen: vi.fn(), current: vi.fn(), urls: vi.fn() }));
+vi.mock('@tauri-apps/api/core', () => ({ invoke: native.invoke }));
+vi.mock('@tauri-apps/api/event', () => ({ listen: native.listen }));
+vi.mock('@tauri-apps/plugin-deep-link', () => ({ getCurrent: native.current, onOpenUrl: native.urls }));
+vi.mock('@tauri-apps/api/app', () => ({ getIdentifier: vi.fn() }));
+import { withDesktopInboxPush } from './inbox-push';
+const storage = { getItem: vi.fn(), setItem: vi.fn(), removeItem: vi.fn() };
+const inbox = { kind: 'inbox', link: '/notifications', notificationId: '72', recipientUid: '5' };
+afterEach(() => { vi.resetAllMocks(); vi.unstubAllGlobals(); });
+it('forwards a cold Windows notification and ignores login callbacks and invalid destinations', async () => {
+  vi.stubGlobal('navigator', { userAgent: 'Windows NT' });
+  const url = 'me.cuberoot.app://notification/open?' + new URLSearchParams(inbox);
+  const stop = vi.fn();
+  native.urls.mockResolvedValue(stop);
+  native.current.mockResolvedValue(['me.cuberoot.app://oauth/callback', url]);
+  const receive = vi.fn();
+  const sub = await withDesktopInboxPush({} as InstalledAppHost, storage).addNotificationOpenListener!(receive);
+  native.urls.mock.calls[0][0]([url.replace('%2Fnotifications', '%2Fadmin')]);
+  expect(receive.mock.calls).toEqual([[inbox]]);
+  await sub.remove();
+  expect(stop).toHaveBeenCalledOnce();
+});
+it('drains a retained Mac tap only after subscribing and validates its recipient', async () => {
+  vi.stubGlobal('navigator', { userAgent: 'Mac OS X' });
+  native.listen.mockResolvedValue(vi.fn());
+  native.invoke.mockResolvedValueOnce(inbox).mockResolvedValueOnce({ ...inbox, recipientUid: undefined });
+  const receive = vi.fn();
+  const sub = await withDesktopInboxPush({} as InstalledAppHost, storage).addNotificationOpenListener!(receive);
+  expect(native.listen.mock.invocationCallOrder[0]).toBeLessThan(native.invoke.mock.invocationCallOrder[0]);
+  native.listen.mock.calls[0][1]();
+  await Promise.resolve();
+  expect(receive.mock.calls).toEqual([[inbox]]);
+  await sub.remove();
+});

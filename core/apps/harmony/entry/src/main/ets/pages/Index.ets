@@ -48,7 +48,10 @@ struct Index {
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
     this.rawfiles = new RawfileResponder(context);
     this.bridge.bind(context, () => this.hasInternet(), (name: string, detail: Object) => this.dispatch(name, detail));
-    DeepLinkInbox.shared().setListener((url: string) => this.dispatch('cuberoot:launch-url', url));
+    DeepLinkInbox.shared().setListener((url: string) => {
+      if (url.startsWith('me.cuberoot.app://notification/')) this.dispatch('cuberoot:notification-open', true);
+      else this.dispatch('cuberoot:launch-url', url);
+    });
     this.startNetworkListener();
   }
 
@@ -142,12 +145,16 @@ struct Index {
         .javaScriptProxy({
           object: this.bridge,
           name: 'cubeRootHarmony',
-          methodList: [],
-          asyncMethodList: [
+          // Return each native Promise to ArkWeb so callers can await its result.
+          methodList: [
             'secureGet',
             'secureSet',
             'secureRemove',
             'takeLaunchUrls',
+            'takeNotificationOpen',
+            'pushStart',
+            'pushStatus',
+            'pushStop',
             'openExternal',
             'exportFile',
             'exitApp',

@@ -1,14 +1,17 @@
 import { dueCompetitionReminders, parseCompetitionNotificationPreferences, COMPETITION_REMINDER_GRACE_MS } from '@cuberoot/shared/competition-notifications';
-import type { NotificationPushKind } from '@cuberoot/shared/notification-push';
+import { NOTIFICATION_PUSH_KINDS } from '@cuberoot/shared/notification-push';
 import { fetchCompetitionRegistration } from './competition_notifications.js';
 import { randomBytes } from 'node:crypto';
 import { query, withTransaction } from '../db/connection.js';
 import { ApnsError, sendApnsRecord, type ApnsEnvironment } from './apns.js';
 import { pushConfigured, type PushProvider } from './push_provider.js';
 import { sendRecordPush } from './getui.js';
+import { sendHuawei } from './huawei_push.js';
+import { ExpiredWnsChannel, sendWns } from './wns.js';
 
-const supported = `(n.kind = 'wca_record' OR (d.push_version >= 2
-      AND n.kind IN ('comp_announcement', 'comp_registration_open', 'comp_registration_close')
+const competitionKinds = "'comp_announcement', 'comp_registration_open', 'comp_registration_close'";
+const supported = `(n.kind = 'wca_record' OR (d.push_version >= 3 AND n.kind NOT IN (${competitionKinds})) OR (d.push_version >= 2
+      AND n.kind IN (${competitionKinds})
       AND EXISTS (SELECT 1 FROM competition_notification_preferences pref WHERE pref.user_id = u.id
         AND pref.preferences->>'systemPush' = 'true' AND pref.updated_at <= n.created_at
         AND ((n.kind = 'comp_announcement' AND pref.preferences->>'announcements' = 'true')
@@ -21,8 +24,8 @@ export async function sweepRecordPush(): Promise<void> {
   await query("DELETE FROM notification_push_devices WHERE refreshed_at < NOW() - INTERVAL '30 days'");
   await query(`DELETE FROM notification_push_deliveries p USING notifications n
     WHERE p.notification_id = n.id AND n.created_at < NOW() - INTERVAL '7 days'`);
-  const targets = ['me.cuberoot.app', 'me.cuberoot.app.debug'].flatMap(app =>
-    (['getui', 'apns'] as const).flatMap(provider =>
+  const targets = ['me.cuberoot.app', 'me.cuberoot.app.debug', 'me.cuberoot.desktop'].flatMap(app =>
+    (['getui', 'apns', 'huawei', 'wns'] as const).flatMap(provider =>
       (['sandbox', 'production'] as const).filter(environment => pushConfigured(app, provider, environment))
         .map(environment => [app, provider, environment])));
   if (!targets.length) return;
@@ -39,7 +42,7 @@ export async function sweepRecordPush(): Promise<void> {
   // an in-flight send, then removes the device and all queued deliveries atomically.
   for (let index = 0; index < 30; index++) {
     const processed = await withTransaction(async run => {
-      const rows = await run<{ id: number; installation_id: string; provider: PushProvider; environment: ApnsEnvironment; app_id: string; client_id: string; notification_id: number; title: string; excerpt: string; link: string; attempts: number; kind: NotificationPushKind; dedupe_key: string | null; user_id: string; push_version: number; created_at: string; preferences: unknown; followed_at: number | null; preferences_at: string | null }>(
+      const rows = await run<{ id: number; installation_id: string; provider: PushProvider; environment: ApnsEnvironment; app_id: string; client_id: string; notification_id: number; title: string; excerpt: string; link: string; attempts: number; kind: string; dedupe_key: string | null; user_id: string; push_version: number; created_at: string; preferences: unknown; followed_at: number | null; preferences_at: string | null }>(
         `SELECT p.id, d.installation_id, d.provider, d.environment, p.attempts, p.notification_id, d.app_id, d.client_id, n.title, n.excerpt, n.link, n.kind, n.dedupe_key, n.created_at, d.user_id, d.push_version,
            pref.preferences, pref.updated_at AS preferences_at, f.created_at AS followed_at
          FROM notification_push_deliveries p JOIN notification_push_devices d USING (installation_id)
@@ -82,19 +85,28 @@ export async function sweepRecordPush(): Promise<void> {
           JOIN notification_push_devices d ON d.installation_id = ? JOIN app_users u ON u.id = d.user_id
           WHERE n.id = ? AND ${supported} AND u.merged_into_user_id IS NULL`, [row.installation_id, row.notification_id]);
         if (!allowed.length) return true;
-        await (row.provider === 'apns'
-          ? (appId: string, input: Parameters<typeof sendRecordPush>[1]) => sendApnsRecord(appId, row.environment, input)
-          : sendRecordPush)(row.app_id, { clientId: row.client_id, requestId: randomBytes(16).toString('hex'),
-          notificationId: Number(row.notification_id), title: row.title, excerpt: row.excerpt, link: row.link,
-          kind: row.kind, recipientUid: String(row.user_id), pushVersion: row.push_version, expiresAt });
+        const publicKind = NOTIFICATION_PUSH_KINDS.find(kind => kind !== 'inbox' && kind === row.kind);
+        // Keep private content inside the authenticated inbox. This also covers future inbox categories.
+        const message = publicKind
+          ? { kind: publicKind, link: row.link, title: row.title, excerpt: row.excerpt }
+          : { kind: 'inbox' as const, link: '/notifications', title: 'CubeRoot', excerpt: '你有一条新消息 / New message' };
+        const input = { ...message, clientId: row.client_id, requestId: randomBytes(16).toString('hex'),
+          notificationId: Number(row.notification_id), recipientUid: String(row.user_id), pushVersion: row.push_version, expiresAt };
+        switch (row.provider) {
+          case 'apns': await sendApnsRecord(row.app_id, row.environment, input); break;
+          case 'getui': await sendRecordPush(row.app_id, input); break;
+          case 'wns': await sendWns(row.app_id, input); break;
+          case 'huawei': await sendHuawei(row.app_id, input, row.kind); break;
+          default: throw new Error('Unsupported push transport');
+        }
         await run('UPDATE notification_push_deliveries SET accepted_at = NOW(), attempts = attempts + 1, last_error = NULL WHERE id = ?', [row.id]);
       } catch (error) {
-        if (error instanceof ApnsError && error.invalidDevice) {
+        if (error instanceof ExpiredWnsChannel || (error instanceof ApnsError && error.invalidDevice)) {
           await run('DELETE FROM notification_push_devices WHERE installation_id = ?', [row.installation_id]);
           return true;
         }
         // Keep diagnostic codes only; never persist provider response bodies/tokens/CIDs.
-        const message = error instanceof ApnsError ? error.message : error instanceof Error && /^getui (?:HTTP|auth|push) \d+$/.test(error.message) ? error.message : 'Push attempt failed';
+        const message = error instanceof ApnsError ? error.message : error instanceof Error && /^(?:getui|wns|huawei) (?:HTTP|auth|push) \d+$/.test(error.message) ? error.message : 'Push attempt failed';
         await run(`UPDATE notification_push_deliveries SET attempts = ?, last_error = ?,
           next_attempt_at = NOW() + make_interval(secs => ?) WHERE id = ?`, [error instanceof ApnsError && !error.retryable ? 5 : row.attempts + 1, message, Math.min(900, 30 * 2 ** row.attempts), row.id]);
       }

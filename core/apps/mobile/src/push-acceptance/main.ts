@@ -3,7 +3,7 @@ import { Capacitor } from '@capacitor/core';
 import { NotificationOpenQueue } from '@cuberoot/app-ui/notification-navigation';
 import { NOTIFICATION_PUSH_KINDS, parseNotificationOpen, type NotificationOpen } from '@cuberoot/shared/notification-push';
 import type { WebSession } from '@cuberoot/shared/auth/web-session';
-import { RecordPushController } from '../native/record-push-controller';
+import { RecordPushController } from '@cuberoot/app-ui/inbox-push';
 import { recordPushPlugin } from '../native/record-push-plugin';
 import { addNotificationOpenListener } from '../native/notification-open';
 import { acceptanceRequest } from './config';

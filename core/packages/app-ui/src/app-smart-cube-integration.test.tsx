@@ -393,6 +393,41 @@ describe('installed App GAN lifecycle integration', () => {
     expect(retriedFrame.closest('section')?.hidden).toBe(true);
   });
 
+  it.each(['account button', 'system notification'])('opens the complete inbox with the native session via %s', async entry => {
+    const issueWebSessionTicket = vi.fn(async () => ({ ticket: 'a'.repeat(43), expiresIn: 90 }));
+    let tap: Parameters<NonNullable<InstalledAppHost['addNotificationOpenListener']>>[0] | undefined;
+    const accountHost: InstalledAppHost = { ...host, getNetworkStatus: async () => true,
+      addNotificationOpenListener: async listener => { tap = listener; return { remove: async () => {} }; },
+      useAuth: () => ({ ...host.useAuth('en'), issueWebSessionTicket,
+        session: { token: 'test-session', user: {
+          uid: 7, wcaId: null, name: 'Test', avatar: '', avatarSource: 'auto', avatarPreset: null, isAdmin: false,
+        } },
+      }),
+    };
+    await act(async () => root.render(<App host={accountHost} />));
+    if (entry === 'account button') {
+      await act(async () => container.querySelector<HTMLButtonElement>('.primary-nav button[aria-label="Me"]')!.click());
+      const inbox = [...container.querySelectorAll<HTMLButtonElement>('.installed-account-action')]
+        .find(button => button.textContent?.trim() === 'Notifications')!;
+      await act(async () => inbox.click());
+    } else {
+      await act(async () => tap!({ kind: 'inbox', link: '/notifications', notificationId: '42', recipientUid: '7' }));
+    }
+    const frame = container.querySelector<HTMLIFrameElement>('.web-surface--account iframe')!;
+    expect(new URL(frame.src).pathname).toBe('/en/notifications');
+    expect(frame.getAttribute('aria-hidden')).toBe('true');
+    const post = vi.spyOn(frame.contentWindow!, 'postMessage');
+    const send = (data: object) => act(async () => window.dispatchEvent(new MessageEvent('message', {
+      origin: 'https://cuberoot.me', source: frame.contentWindow, data,
+    })));
+    await send({ type: 'cuberoot:mobile:navigation', surface: 'account', href: frame.src, depth: 0 });
+    const handoff = post.mock.calls.find(([data]) => data.type === 'cuberoot:mobile:web-session')?.[0];
+    expect(handoff?.requestId).toBeDefined();
+    await send({ type: 'cuberoot:mobile:web-session-result', surface: 'account', requestId: handoff.requestId, ok: true, keepsDocument: true });
+    expect(frame.getAttribute('aria-hidden')).not.toBe('true');
+    expect(issueWebSessionTicket).toHaveBeenCalledOnce();
+  });
+
   it('keeps the Pro loading screen through the legacy reload until membership content is ready', async () => {
     const issueWebSessionTicket = vi.fn(async () => ({ ticket: 'a'.repeat(43), expiresIn: 90 }));
     const accountHost: InstalledAppHost = { ...host, getNetworkStatus: async () => true,

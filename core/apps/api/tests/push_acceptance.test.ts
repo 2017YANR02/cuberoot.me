@@ -35,6 +35,15 @@ describe('isolated acceptance API', () => {
       expect(text).not.toContain(device.clientId); expect(text).not.toContain(device.secret); expect(text).not.toContain(token);
     }
   });
+  it('requires v3 to open a generic alert in the account inbox', async () => {
+    const { request, login } = setup();
+    const token = await login();
+    await request('/v1/notifications/push/device', 'PUT', token, device);
+    expect((await request('/__acceptance/notification', 'POST', token, { kind: 'inbox' })).status).toBe(400);
+    await request('/v1/notifications/push/device', 'PUT', token, { ...device, pushVersion: 3 });
+    const response = await request('/__acceptance/notification', 'POST', token, { kind: 'inbox' });
+    expect(await response.json()).toMatchObject({ delivery: 'fixture-only', notification: { kind: 'inbox', link: '/notifications', recipientUid: '900001' } });
+  });
   it('isolates test accounts and requires the device secret for logout revocation', async () => {
     const { request, login } = setup(); const a = await login(); const b = await login(900002);
     await request('/v1/notifications/push/device', 'PUT', a, device);

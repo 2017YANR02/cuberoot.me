@@ -1,11 +1,10 @@
 import { pushOpen, pushExpiry, type NotificationPushInput } from './push_message.js';
-import { recordPushUrl } from './record_push_link.js';
 import { readFileSync } from 'node:fs';
 import { connect, type ClientHttp2Session } from 'node:http2';
 import jwt from 'jsonwebtoken';
-import { readApnsConfig } from './apns_config.js';
+import { readApnsConfig, type ApnsEnvironment } from './apns_config.js';
 
-export type ApnsEnvironment = 'sandbox' | 'production';
+export type { ApnsEnvironment } from './apns_config.js';
 export class ApnsError extends Error {
   constructor(public readonly status: number, public readonly reason: string) {
     super(`apns ${status} ${reason}`);
@@ -13,25 +12,26 @@ export class ApnsError extends Error {
   get invalidDevice(): boolean { return this.reason === 'Unregistered' || this.reason === 'BadDeviceToken' || this.reason === 'DeviceTokenNotForTopic'; }
   get retryable(): boolean { return this.status === 429 || this.status >= 500 || this.reason === 'ExpiredProviderToken'; }
 }
-export function apnsConfig(appId: string) {
-  return readApnsConfig(appId, process.env);
+export function apnsConfig(appId: string, environment: ApnsEnvironment) {
+  return readApnsConfig(appId, process.env, environment);
 }
 const sessions = new Map<string, ClientHttp2Session>();
-let cached: { identity: string; token: string; expires: number } | undefined;
-function providerToken(config: NonNullable<ReturnType<typeof apnsConfig>>): string {
-  const identity = `${config.teamId}:${config.keyId}:${config.keyPath}`;
-  if (cached?.identity === identity && cached.expires > Date.now()) return cached.token;
+const tokens = new Map<string, { token: string; expires: number }>();
+function providerToken(config: NonNullable<ReturnType<typeof apnsConfig>>, identity: string): string {
+  const cached = tokens.get(identity);
+  if (cached && cached.expires > Date.now()) return cached.token;
   const token = jwt.sign({ iss: config.teamId, iat: Math.floor(Date.now() / 1000) }, readFileSync(config.keyPath),
     { algorithm: 'ES256', keyid: config.keyId });
-  cached = { identity, token, expires: Date.now() + 50 * 60_000 };
+  tokens.set(identity, { token, expires: Date.now() + 50 * 60_000 });
   return token;
 }
-function sessionFor(origin: string): ClientHttp2Session {
-  const existing = sessions.get(origin);
+function sessionFor(origin: string, identity: string): ClientHttp2Session {
+  const sessionKey = JSON.stringify([origin, identity]);
+  const existing = sessions.get(sessionKey);
   if (existing && !existing.closed && !existing.destroyed) return existing;
   const session = connect(origin);
-  sessions.set(origin, session);
-  const forget = () => { if (sessions.get(origin) === session) sessions.delete(origin); };
+  sessions.set(sessionKey, session);
+  const forget = () => { if (sessions.get(sessionKey) === session) sessions.delete(sessionKey); };
   session.on('error', () => { forget(); session.destroy(); });
   session.on('goaway', () => { forget(); session.close(); });
   session.on('close', forget);
@@ -41,21 +41,21 @@ function sessionFor(origin: string): ClientHttp2Session {
 }
 export type ApnsRecordInput = NotificationPushInput;
 export function apnsPayload(input: ApnsRecordInput) {
-  recordPushUrl(input.link);
   const opened = pushOpen(input);
   return { aps: { alert: { title: Array.from(input.title).slice(0, 80).join(''),
     body: Array.from(input.excerpt || input.title).slice(0, 400).join('') }, sound: 'default', 'thread-id': opened.kind },
   ...opened };
 }
 export async function sendApnsRecord(appId: string, environment: ApnsEnvironment, input: ApnsRecordInput): Promise<void> {
-  const config = apnsConfig(appId);
+  const config = apnsConfig(appId, environment);
   if (!config) throw new Error('APNs not configured');
   const body = JSON.stringify(apnsPayload(input));
   if (Buffer.byteLength(body) > 4096) throw new Error('APNs payload too large');
-  const token = providerToken(config);
+  const identity = JSON.stringify([config.teamId, config.keyId, config.keyPath]);
+  const token = providerToken(config, identity);
   const origin = environment === 'sandbox' ? 'https://api.sandbox.push.apple.com' : 'https://api.push.apple.com';
   await new Promise<void>((resolve, reject) => {
-    const request = sessionFor(origin).request({ ':method': 'POST', ':path': `/3/device/${input.clientId}`,
+    const request = sessionFor(origin, identity).request({ ':method': 'POST', ':path': `/3/device/${input.clientId}`,
       authorization: `bearer ${token}`, 'apns-topic': config.topic, 'apns-push-type': 'alert',
       'apns-priority': '10', 'apns-expiration': String(Math.floor(pushExpiry(input) / 1000)),
       'apns-collapse-id': `${input.kind ?? 'wca_record'}:${input.notificationId}` });
@@ -70,7 +70,7 @@ export async function sendApnsRecord(appId: string, environment: ApnsEnvironment
       if (status === 200) { resolve(); return; }
       let reason = 'Unknown';
       try { const parsed = JSON.parse(response); if (typeof parsed.reason === 'string' && /^[A-Za-z]{1,64}$/.test(parsed.reason)) reason = parsed.reason; } catch { /* No response body is retained. */ }
-      if (reason === 'ExpiredProviderToken') cached = undefined;
+      if (reason === 'ExpiredProviderToken' && tokens.get(identity)?.token === token) tokens.delete(identity);
       reject(new ApnsError(status || 503, reason));
     });
     request.end(body);

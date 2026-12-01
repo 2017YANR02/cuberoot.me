@@ -622,6 +622,7 @@ const TABLES: Table[] = [
 ];
 
 const MIGRATIONS: { n: number; slug: string; desc: Bi }[] = [
+  { n: 373, slug: 'inbox_push', desc: { zh: '支持五端设备注册和所有站内消息的系统通知。', en: 'Register devices across five platforms for inbox notifications.' } },
   { n: 372, slug: 'weekly_arena', desc: { zh: '新增独立的周擂台赛季、地区榜、逐把成绩与智能魔方复盘。', en: 'Add weekly seasons, regional standings, attempts and smart cube replays.' } },
   { n: 371, slug: 'account_site_settings', desc: { zh: '按账号保存网站通用及外观设置。', en: 'Save general and appearance settings per account.' } },
   { n: 370, slug: 'vault_item_order', desc: { zh: '保存每位用户的资料库条目顺序及排序版本。', en: 'Store each user’s vault item order and its revision.' } },

@@ -57,7 +57,7 @@ export function createPushAcceptanceApi(pairingToken: string) {
   app.get('/v1/notifications/push/config', c => c.json({ enabled: true, fixture: true }));
   app.put('/v1/notifications/push/device', async c => {
     const parsed = parsePushDevice(await c.req.json().catch(() => null));
-    if (!parsed || parsed.pushVersion !== 2) return c.json({ error: 'A version 2 device is required' }, 400);
+    if (!parsed || parsed.pushVersion < 2) return c.json({ error: 'A version 2 or later device is required' }, 400);
     if (device && (device.installationId !== parsed.installationId || !equal(device.secretHash, parsed.secretHash))) return c.json({ error: 'Only one acceptance device can bind; revoke it or restart the fixture API' }, 409);
     device = { ...parsed, uid: c.get('fixtureUid') };
     return c.json({ ok: true });
@@ -66,10 +66,10 @@ export function createPushAcceptanceApi(pairingToken: string) {
   app.post('/__acceptance/notification', async c => {
     if (!device || device.uid !== c.get('fixtureUid')) return c.json({ error: 'Bind this test account first' }, 409);
     const body = await c.req.json().catch(() => null);
-    if (!NOTIFICATION_PUSH_KINDS.includes(body?.kind)) return c.json({ error: 'Unsupported notification kind' }, 400);
+    if (!NOTIFICATION_PUSH_KINDS.includes(body?.kind) || (body.kind === 'inbox' && device.pushVersion < 3)) return c.json({ error: 'Unsupported notification kind' }, 400);
     const notification = pushOpen({ clientId: device.clientId, notificationId: ++sequence, title: 'Push acceptance fixture', excerpt: '',
-      link: '/wca/comp/PushAcceptance2026', kind: body.kind, recipientUid: String(device.uid), pushVersion: 2 });
-    return c.json({ notification, url: notificationOpenUrl(device.appId, notification), delivery: 'fixture-only' });
+      link: body.kind === 'inbox' ? '/notifications' : '/wca/comp/PushAcceptance2026', kind: body.kind, recipientUid: String(device.uid), pushVersion: device.pushVersion });
+    return c.json({ notification, url: notificationOpenUrl(device.appId === 'me.cuberoot.desktop' ? 'me.cuberoot.app' : device.appId, notification), delivery: 'fixture-only' });
   });
   return app;
 }

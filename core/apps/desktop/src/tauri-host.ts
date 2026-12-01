@@ -25,6 +25,7 @@ import { browserClipboardTransport } from '@cuberoot/timer-ui';
 import packageInfo from '../package.json';
 import { TauriBleTransport } from './tauri-ble-transport';
 import { withDesktopDistribution } from './distribution';
+import { withDesktopInboxPush } from './inbox-push';
 import { withMacAppleMembership } from './apple-membership';
 
 const desktopSecureStorage = {
@@ -156,6 +157,6 @@ export async function loadDesktopHost(): Promise<InstalledAppHost> {
     macPrimaryNavigation.render(null).catch(() => false),
   ]);
   const host = nativeNavigation ? { ...desktopHost, primaryNavigation: macPrimaryNavigation } : desktopHost;
-  const configured = withDesktopDistribution(host, channel, version);
+  const configured = withDesktopInboxPush(withDesktopDistribution(host, channel, version), desktopSecureStorage);
   return channel === 'mac-app-store' ? withMacAppleMembership(configured, desktopAuth) : configured;
 }

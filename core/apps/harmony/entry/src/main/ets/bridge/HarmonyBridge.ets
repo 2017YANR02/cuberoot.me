@@ -1,6 +1,8 @@
 import { util } from '@kit.ArkTS';
 import { picker, fileIo } from '@kit.CoreFileKit';
 import { abilityAccessCtrl, common, type Permissions } from '@kit.AbilityKit';
+import { notificationManager } from '@kit.NotificationKit';
+import { pushService } from '@kit.PushKit';
 import { window } from '@kit.ArkUI';
 
 import { DeepLinkInbox } from './DeepLinkInbox';
@@ -23,6 +25,11 @@ function isExternalUrl(url: string): boolean {
   return url.startsWith('https://') || url.startsWith('http://');
 }
 
+interface HarmonyPushStatus {
+  enabled: boolean;
+  clientId: string | null;
+}
+
 interface ScanEvent { id: string; devices: SelectedBleDevice[]; }
 
 export class HarmonyBridge {
@@ -30,6 +37,9 @@ export class HarmonyBridge {
   backHandlerReady: boolean = false;
   private context: common.UIAbilityContext | undefined = undefined;
   private getNetworkStatusValue: (() => boolean) | undefined = undefined;
+  private pushToken: string | null = null;
+  private pushGeneration: number = 0;
+  private pushIssued: boolean | undefined = undefined;
   private readonly bluetooth: HarmonyBle = new HarmonyBle();
   private readonly storage: SecureAuthStore = new SecureAuthStore();
 
@@ -74,6 +84,58 @@ export class HarmonyBridge {
 
   async takeLaunchUrls(): Promise<string> {
     return successValue(DeepLinkInbox.shared().takeAll());
+  }
+
+  async takeNotificationOpen(): Promise<string> {
+    return successValue(DeepLinkInbox.shared().takeNotification());
+  }
+
+  async pushStatus(): Promise<string> {
+    try {
+      const enabled = await notificationManager.isNotificationEnabled();
+      if (!enabled) this.pushToken = null;
+      return successValue({ enabled, clientId: this.pushToken } as HarmonyPushStatus);
+    } catch (_) { return failure(); }
+  }
+
+  async pushStart(): Promise<string> {
+    if (!this.context) return failure();
+    const generation = this.pushGeneration;
+    try {
+      if (!await notificationManager.isNotificationEnabled()) {
+        try { await notificationManager.requestEnableNotification(this.context); }
+        catch (_) { return await this.pushStatus(); }
+      }
+      if (generation !== this.pushGeneration || !await notificationManager.isNotificationEnabled()) return await this.pushStatus();
+      const token = await pushService.getToken();
+      if (generation !== this.pushGeneration) {
+        await pushService.deleteToken();
+        return await this.pushStatus();
+      }
+      // Retain only a marker so logout after a cold launch can retire the
+      // native registration and clear banners even before the next server sync.
+      this.pushIssued = true;
+      await this.storage.setItem('huawei_push_issued', '1');
+      if (generation === this.pushGeneration) this.pushToken = token;
+      return await this.pushStatus();
+    } catch (_) { return failure(); }
+  }
+
+  async pushStop(): Promise<string> {
+    this.pushGeneration++;
+    this.pushToken = null;
+    try {
+      if (this.pushIssued === undefined) {
+        this.pushIssued = (await this.storage.getItem('huawei_push_issued')) === '1';
+      }
+      if (this.pushIssued) {
+        try { await notificationManager.cancelAll(); }
+        finally { await pushService.deleteToken(); }
+        await this.storage.removeItem('huawei_push_issued');
+        this.pushIssued = false;
+      }
+      return success();
+    } catch (_) { return failure(); }
   }
 
   async exportFile(text: string, filename: string): Promise<string> {

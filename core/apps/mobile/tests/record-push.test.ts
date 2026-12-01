@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { WebSession } from '@cuberoot/shared/auth/web-session';
-import { RecordPushController, type RecordPushPort, type PushStatus } from '../src/native/record-push-controller';
+import { RecordPushController, type RecordPushPort, type PushStatus } from '@cuberoot/app-ui/inbox-push';
 
 const session = (uid: number): WebSession => ({ token: `token${uid}`, user: {
   uid, wcaId: null, name: 'Test', avatar: '', avatarSource: 'preset', avatarPreset: null, isAdmin: false,
@@ -55,6 +55,17 @@ describe('native record push lifecycle', () => {
     expect(vi.mocked(port.request).mock.calls.map(call => call[0])).toEqual(['DELETE', 'GET', 'PUT']);
     expect(vi.mocked(port.request).mock.calls[0][3]).toBeUndefined();
     expect(vi.mocked(port.request).mock.calls[2][3]).toBe('token2');
+  });
+  it('revokes the server binding even when the native unregister fails', async () => {
+    const { controller, port, storage } = setup();
+    await controller.sync(session(1));
+    vi.mocked(port.stop).mockRejectedValue(new Error('native unregister failed'));
+    await expect(controller.logout()).rejects.toThrow('native unregister failed');
+    expect(vi.mocked(port.request).mock.calls.at(-1)?.[0]).toBe('DELETE');
+    expect(JSON.parse(storage.get('record_push_device')!)).toMatchObject({ uid: 1, revoke: true });
+    vi.mocked(port.stop).mockResolvedValue(undefined);
+    await controller.sync(null);
+    expect(storage.size).toBe(0);
   });
   it('does not bind after logout while native consent is pending', async () => {
     const { controller, port, status } = setup();

@@ -1,6 +1,6 @@
 /** Public competition destinations shared by the API and installed clients. */
-export const NOTIFICATION_PUSH_VERSION = 2;
-export const NOTIFICATION_PUSH_KINDS = ['wca_record', 'comp_announcement', 'comp_registration_open', 'comp_registration_close'] as const;
+export const NOTIFICATION_PUSH_VERSION = 3;
+export const NOTIFICATION_PUSH_KINDS = ['wca_record', 'comp_announcement', 'comp_registration_open', 'comp_registration_close', 'inbox'] as const;
 export type NotificationPushKind = typeof NOTIFICATION_PUSH_KINDS[number];
 export interface NotificationOpen {
   kind: NotificationPushKind;
@@ -10,12 +10,13 @@ export interface NotificationOpen {
 }
 export function competitionPushLink(value: unknown): value is string {
   return typeof value === 'string' && value.length <= 512
-    && /^\/(?:zh\/)?wca\/comp\/[A-Za-z0-9_-]{1,64}(?:\?[A-Za-z0-9_=&%.~-]*)?$/.test(value);
+    && /^\/(?:zh\/)?wca\/comp\/[A-Za-z0-9_-]{1,64}(?:\/result\/[A-Za-z0-9_-]+\/[A-Za-z0-9_-]+\/(?:[A-Za-z0-9_-]+|name%3A(?:[A-Za-z0-9_.'()~-]|%[0-9A-Fa-f]{2})+))?(?:\?[A-Za-z0-9_=&%.~-]*)?$/.test(value);
 }
 export function parseNotificationOpen(value: unknown): NotificationOpen | null {
   if (!value || typeof value !== 'object') return null;
   const v = value as Record<string, unknown>;
-  if (!(NOTIFICATION_PUSH_KINDS as readonly unknown[]).includes(v.kind) || !competitionPushLink(v.link)
+  if (!(NOTIFICATION_PUSH_KINDS as readonly unknown[]).includes(v.kind) || typeof v.link !== 'string'
+    || !(v.kind === 'inbox' ? v.link === '/notifications' : competitionPushLink(v.link))
     || typeof v.notificationId !== 'string' || !/^[1-9]\d{0,18}$/.test(v.notificationId)
     || (v.recipientUid !== undefined && (typeof v.recipientUid !== 'string' || !/^[1-9]\d{0,18}$/.test(v.recipientUid)))
     || (v.kind !== 'wca_record' && v.recipientUid === undefined)) return null;

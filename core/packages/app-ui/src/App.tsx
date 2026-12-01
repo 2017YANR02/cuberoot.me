@@ -394,12 +394,12 @@ const TOOLS_PRELOAD_DELAY_MS = 250;
 const repository = new TimerRepository(new IndexedDbTimerStoreDriver());
 const netRecordingOutbox = new NetRecordingOutbox(({ context, solve }) => repository.saveNetSolve(context.sessionId, solve), createNetOutboxStorage());
 
-type AccountDetailPage = Extract<AccountPage, 'profile' | 'security' | 'membership'>;
+type AccountDetailPage = Extract<AccountPage, 'profile' | 'security' | 'membership' | 'notifications'>;
 type AccountDocument = { frame: Window; id: string; contentReady: boolean; page?: AccountDetailPage };
 type ParkedAccountFrame = { page: AccountDetailPage; revision: number; src: string; override: string | null };
 
 function isAccountDetailsPage(page: AccountPage): page is AccountDetailPage {
-  return page === 'security' || page === 'membership' || page === 'profile';
+  return page === 'security' || page === 'membership' || page === 'profile' || page === 'notifications';
 }
 
 type AppView = 'timer' | 'tools' | 'account' | 'history' | 'settings' | 'appearance';
@@ -731,8 +731,8 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     ? siteRouteUrl(language, toolsEntryRoute)
     : siteUrl(language), language);
   const accountEntryLocale = accountFrameLocale ?? language;
-  const accountEntryUrl = useCallback((page: AccountDetailPage) => installedWebEntryUrl(page === 'membership'
-    ? siteRouteUrl(accountEntryLocale, '/membership')
+  const accountEntryUrl = useCallback((page: AccountDetailPage) => installedWebEntryUrl(page === 'membership' || page === 'notifications'
+    ? siteRouteUrl(accountEntryLocale, `/${page}`)
     : accountUrl(accountEntryLocale, page === 'security' ? 'signin' : undefined), accountEntryLocale), [accountEntryLocale]);
   const accountWebUrl = accountEntryUrl(accountFramePage);
   const auth = host.useAuth(language);
@@ -2028,7 +2028,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       && document.frame === webFrameRefs.current.account?.contentWindow
       && accountEntryUrl(document.page) === webLastHrefRef.current.account;
 
-    if (isAccountDetailsPage(page) && (page === 'membership') !== (accountFramePage === 'membership')) {
+    if (isAccountDetailsPage(page) && page !== 'notifications' && accountFramePage !== 'notifications' && (page === 'membership') !== (accountFramePage === 'membership')) {
       const parked = parkedAccountSessionRef.current;
       const savedFrame = parkedAccountFrame;
       if (reusable && document && token) {
@@ -2063,7 +2063,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       }
     }
 
-    if (reusable && document && isAccountDetailsPage(page)) {
+    if (reusable && document && isAccountDetailsPage(page) && page !== 'notifications' && accountFramePage !== 'notifications') {
       if (document.page === page) {
         accountPageRef.current = page;
         setAccountPage(page);
@@ -3097,6 +3097,10 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       !auth.loading && store !== null,
       !['idle', 'stopped'].includes(timer.machine.phase) || battleModeActive || timerContextMutationBusyRef.current);
     if (!route) return;
+    if (route === '/notifications') {
+      if (selectPrimaryView('account')) navigateAccount('notifications');
+      return;
+    }
     // Reuse Tools' real website surface and its back/auth bridge, including when
     // another Tools page was already open or a retry URL was retained.
     clearWebSurfaceHandshake('tools');
@@ -3109,7 +3113,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     setWebSurfaceRevision(current => ({ ...current, tools: current.tools + 1 }));
     openToolsRoute(route);
   }, [notificationOpens, notificationRevision, auth.loading, auth.session?.user.uid, store,
-    timer.machine.phase, battleModeActive, clearWebSurfaceHandshake, openToolsRoute]);
+    timer.machine.phase, battleModeActive, clearWebSurfaceHandshake, openToolsRoute, selectPrimaryView, navigateAccount]);
   useEffect(() => {
     if (timer.machine.phase !== 'running') smartCubeAttemptDeviceRef.current = undefined;
   }, [timer.machine.phase]);
@@ -5557,6 +5561,7 @@ children: <>
                   <AccountBack language={language} onBack={() => navigateAccount('home')} />
                   <strong>{accountPage === 'security'
                     ? ({ zh: '账号与安全', en: 'Account & security' })[language]
+                    : accountPage === 'notifications' ? ({ zh: '消息', en: 'Notifications' })[language]
                     : accountPage === 'membership' ? ({ zh: '订阅 Pro', en: 'Subscribe to Pro' })[language]
                       : ({ zh: '我的空间', en: 'My space' })[language]}</strong>
                 </header>

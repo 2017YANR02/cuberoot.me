@@ -37,3 +37,10 @@ pnpm --filter @cuberoot/desktop build:mac-iap-sandbox --config "$mac_iap_config"
 ## Windows 发布工作
 
 等待公司核验时，可从 `core/` 运行 `pnpm --filter @cuberoot/desktop store:materials --online`，检查公开链接/套餐并导出双语商店草稿、审核备注及空白身份模板；不加 `--online` 则仅离线准备。源文件在 `store/`，产物在 `.local-data/windows-store/materials-<unique>/`；它不生成 Windows 截图、正式身份或安装包，也不上传商店。`store:materials:check` 只校验不写文件。
+
+## 桌面系统消息
+
+桌面宿主复用 App 的账号消息箱、设备绑定、退出撤销与点击校验。WNS 或 APNs 将横幅交给操作系统，用户点击后回到登录账号的消息列表。实际配置的 provider 必须与构建渠道和签名一致。
+
+- macOS 在 Apple Developer 为商店包 `me.cuberoot.app` 或官网包 `me.cuberoot.desktop` 启用 Push Notifications 后，取得匹配的 Mac 描述文件。用 `node scripts/macos-push-config.ts store /path/to/profile`（官网版传 `direct`）生成本次签名构建的额外 `--config` 值。脚本从描述文件取实际 APNs 环境，并保留该渠道已有 entitlements。安装后用 `codesign -d --entitlements :- /path/to/CubeRoot.app` 核对 `com.apple.developer.aps-environment`。[Apple 帐号与 APNs 注册说明](https://developer.apple.com/documentation/usernotifications/registering-your-app-with-apns)
+- Windows 关闭进程后的接收使用有包身份的 MSIX。先配置 Windows App Runtime 1.8（含 push 所需的 Singleton 包），并完成微软的 PFN 与 Entra 应用映射。构建环境提供 `WINDOWS_PUSH_APP_ID`（Entra Application/client ID），`WINDOWS_PUSH_REMOTE_ID`（WNS 通道的 Entra remote GUID），`WINDOWS_APP_SDK_METADATA`（Microsoft.WindowsAppSDK.Foundation 1.8 NuGet 包的 metadata 目录）和 Windows SDK 的 `cppwinrt.exe`（可用 `CPPWINRT_EXE` 指定路径）。原有 `build:store` 会生成 Windows App Runtime 依赖和推送 COM 类声明；凭据仍由服务端保存。官网无包身份的 EXE 未接入关闭进程后的系统推送。[微软 WNS 桌面注册与后台送达要求](https://learn.microsoft.com/en-us/windows/apps/develop/notifications/push-notifications/push-quickstart)

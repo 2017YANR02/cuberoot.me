@@ -26,10 +26,27 @@ describe('offline APNs config check', () => {
   it('checks an actual local P-256 key without network/token creation and retains runtime gate semantics', () => {
     expect(checkApnsConfig(complete, options)).toMatchObject({ errors: [], configured: true, privateKeyStatus: 'EC-P256-sign-verify-passed' });
     expect(checkApnsConfig(complete, { ...options, environment: 'production' }).errors).toEqual([]);
-    expect(readApnsConfig(options.topic, complete)?.topic).toBe(options.topic);
-    expect(readApnsConfig(options.topic, { ...complete, RECORD_PUSH_ENABLED: '0' })).toBeNull();
-    expect(readApnsConfig('unsupported', complete)).toBeNull();
-    expect(readApnsConfig('me.cuberoot.app.debug', complete)?.topic).toBe('me.cuberoot.app.debug');
+    expect(readApnsConfig(options.topic, complete, 'sandbox')?.topic).toBe(options.topic);
+    expect(readApnsConfig(options.topic, { ...complete, RECORD_PUSH_ENABLED: '0' }, 'sandbox')).toBeNull();
+    expect(readApnsConfig('unsupported', complete, 'production')).toBeNull();
+    expect(readApnsConfig('me.cuberoot.app.debug', complete, 'sandbox')?.topic).toBe('me.cuberoot.app.debug');
+  });
+
+  it('checks the key selected for each environment and refuses a partial sandbox override', () => {
+    const production = { ...options, environment: 'production' };
+    const sandbox = { ...complete, APNS_SANDBOX_KEY_ID: 'SANDBOX_FIXTURE', APNS_SANDBOX_PRIVATE_KEY_PATH: keyPath };
+    expect(checkApnsConfig({ ...sandbox, APNS_PRIVATE_KEY_PATH: undefined, APNS_KEY_ID: undefined }, options))
+      .toMatchObject({ configured: true, errors: [], privateKeyStatus: 'EC-P256-sign-verify-passed' });
+    expect(readApnsConfig(options.topic, sandbox, 'sandbox')?.keyId).toBe('SANDBOX_FIXTURE');
+    expect(readApnsConfig(options.topic, sandbox, 'production')?.keyId).toBe(complete.APNS_KEY_ID);
+    for (const field of ['APNS_SANDBOX_KEY_ID', 'APNS_SANDBOX_PRIVATE_KEY_PATH']) {
+      const partial = { ...sandbox, [field]: '' };
+      expect(checkApnsConfig(partial, options)).toMatchObject({ configured: false, errors: [`${field}: missing`] });
+      expect(checkApnsConfig(partial, production)).toMatchObject({ configured: true, errors: [] });
+    }
+    const wrongPath = { ...sandbox, APNS_SANDBOX_PRIVATE_KEY_PATH: join(directory, 'absent') };
+    expect(checkApnsConfig(wrongPath, options).errors.join()).toContain('APNS_SANDBOX_PRIVATE_KEY_PATH');
+    expect(checkApnsConfig(wrongPath, production).errors).toEqual([]);
   });
 
   it('rejects wrong curves, malformed/missing keys and unsupported topic/environment', () => {

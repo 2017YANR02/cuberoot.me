@@ -31,7 +31,7 @@ const request = (method: string, body: unknown) => notificationRoutes.request('/
 
 describe.skipIf(process.env.RECORD_PUSH_TEST_PG !== '1')('record push migration, ownership and queue (PostgreSQL)', () => {
   beforeAll(async () => {
-    sql = postgres({ host: '127.0.0.1', port: 5433, user: 'postgres', password: 'dev', database: 'cuberoot_db', max: 2, connection: { search_path: schema } });
+    sql = postgres({ host: process.env.RECORD_PUSH_TEST_SOCKET ?? '127.0.0.1', port: 5433, user: 'postgres', password: 'dev', database: 'cuberoot_db', max: 2, connection: { search_path: schema } });
     await sql.unsafe(`CREATE SCHEMA "${schema}"`);
     await sql.unsafe(`CREATE TABLE app_users (id BIGINT PRIMARY KEY, wca_id TEXT, merged_into_user_id BIGINT);
       CREATE TABLE notifications (id BIGSERIAL PRIMARY KEY, user_key TEXT, kind TEXT, title TEXT, excerpt TEXT, link TEXT, dedupe_key TEXT, created_at TIMESTAMPTZ DEFAULT NOW());
@@ -39,6 +39,7 @@ describe.skipIf(process.env.RECORD_PUSH_TEST_PG !== '1')('record push migration,
     await sql.unsafe(await readFile(new URL('../migrations/0239_record_push.sql', import.meta.url), 'utf8'));
     await sql.unsafe(await readFile(new URL('../migrations/0255_ios_record_push.sql', import.meta.url), 'utf8'));
     await sql.unsafe(await readFile(new URL('../migrations/0318_competition_push.sql', import.meta.url), 'utf8'));
+    await sql.unsafe(await readFile(new URL('../migrations/0373_inbox_push.sql', import.meta.url), 'utf8'));
     await sql.unsafe('CREATE TABLE comp_follows (wca_id TEXT, comp_id TEXT, created_at BIGINT)');
     await sql.unsafe(await readFile(new URL('../migrations/0317_competition_notifications.sql', import.meta.url), 'utf8'));
   });
@@ -165,6 +166,29 @@ describe.skipIf(process.env.RECORD_PUSH_TEST_PG !== '1')('record push migration,
       await sql`UPDATE competition_notification_preferences SET preferences = preferences || '{"systemPush":false}'::jsonb`;
       await sweepRecordPush(); expect(mocks.apns).toHaveBeenCalledTimes(1);
       vi.unstubAllGlobals();
+    }
+  });
+
+  it('fans out private and future inbox kinds only to a bound v3 recipient using redacted alerts', async () => {
+    await sql`TRUNCATE notification_push_devices, notifications, competition_notification_preferences, comp_follows CASCADE`;
+    mocks.send.mockReset();
+    mocks.apns.mockReset();
+    mocks.authenticated = true;
+    mocks.owner = 'u1';
+    for (const version of [1, 2, 3]) {
+      expect((await request('PUT', { ...device, installationId: randomUUID(), clientId: 'device-token-test-' + version, pushVersion: version })).status).toBe(200);
+    }
+    await sql`INSERT INTO notifications (user_key, kind, title, excerpt, link) VALUES
+      ('u1','wca_result_change','private name','private score','/wca/result-watch'),
+      ('u1','new_kind','private title','private text','/example'),
+      ('u2','chat','wrong account','private text','/chat'),
+      ('u1','comp_announcement','requires pref','private text','/wca/comp/X')`;
+    await sweepRecordPush();
+    await sweepRecordPush();
+    expect(mocks.send).toHaveBeenCalledTimes(2);
+    for (const [,input] of mocks.send.mock.calls) {
+      expect(input).toMatchObject({ kind: 'inbox', link: '/notifications', recipientUid: '1', title: 'CubeRoot', clientId: 'device-token-test-3' });
+      expect(JSON.stringify(input)).not.toContain('private');
     }
   });
 

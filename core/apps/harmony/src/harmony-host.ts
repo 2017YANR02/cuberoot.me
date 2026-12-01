@@ -7,6 +7,8 @@ import {
   type InstalledAppHost,
   type InstalledAuthPort,
 } from '@cuberoot/app-ui';
+import { createInstalledInboxPush, useInboxPushAuth } from '@cuberoot/app-ui/inbox-push';
+import { parseNotificationOpenUrl } from '@cuberoot/shared/notification-push';
 import type { TimerPhase } from '@cuberoot/shared/timer';
 import { browserClipboardTransport, browserPrintTransport } from '@cuberoot/timer-ui';
 import { createStackmatMicSource } from '@cuberoot/timer-ui/external';
@@ -54,6 +56,19 @@ const harmonyAuthPort: InstalledAuthPort = {
   },
 };
 
+async function harmonyPushStatus(operation: Promise<string>) {
+  const status = await bridgeCall<{ enabled: boolean; clientId: string | null }>(operation);
+  return { ...status, configured: true, provider: 'huawei' as const, environment: 'production' as const };
+}
+
+const inboxPush = createInstalledInboxPush({
+  storage: harmonySecureStorage,
+  appId: async () => 'me.cuberoot.app',
+  start: () => harmonyPushStatus(nativeBridge().pushStart()),
+  status: () => harmonyPushStatus(nativeBridge().pushStatus()),
+  stop: () => bridgeCall<void>(nativeBridge().pushStop()),
+});
+
 const requestHarmonyScreenWakeLock = createNativeScreenWakeLock(
   (enabled) => bridgeCall<void>(nativeBridge().setKeepScreenOn(String(enabled))),
 );
@@ -75,6 +90,17 @@ export const harmonyHost: InstalledAppHost = {
       },
     };
   },
+  async addNotificationOpenListener(listener) {
+    const drain = async () => {
+      const raw = await bridgeCall<string | null>(nativeBridge().takeNotificationOpen());
+      const opened = raw && parseNotificationOpenUrl(raw);
+      if (opened) listener(opened);
+    };
+    const receive = () => { void drain().catch(() => undefined); };
+    window.addEventListener('cuberoot:notification-open', receive);
+    receive();
+    return { remove: async () => { window.removeEventListener('cuberoot:notification-open', receive); } };
+  },
   async addNetworkListener(listener) {
     const remove = addNetworkEventListener(listener);
     return { remove: async () => remove() };
@@ -92,7 +118,7 @@ export const harmonyHost: InstalledAppHost = {
     if (!await bridgeCall<boolean>(nativeBridge().exportFile(text, filename))) throw new DOMException('Export cancelled', 'AbortError');
   },
   writeClipboardText: browserClipboardTransport,
-  useAuth: (language) => useInstalledAuth(language, harmonyAuthPort),
+  useAuth: (language) => useInboxPushAuth(useInstalledAuth(language, harmonyAuthPort), inboxPush),
   useSmartCube: (options) => useInstalledSmartCube(() => new HarmonyBleTransport(), options),
   useTimerEffects: useHarmonyTimerEffects,
   version: packageInfo.version,

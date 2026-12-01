@@ -30,6 +30,10 @@
             ]
           },
           {
+            "actions": [""],
+            "uris": [{ "scheme": "me.cuberoot.app", "host": "notification", "path": "open" }]
+          },
+          {
             "entities": [
               "entity.system.browsable"
             ],

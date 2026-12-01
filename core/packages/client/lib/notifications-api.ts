@@ -13,7 +13,16 @@ export type NotificationKind =
   | 'instructor_approved' | 'instructor_rejected'
   | 'comp_reg'
   | 'comp_announcement' | 'comp_registration_open' | 'comp_registration_close'
-  | 'wca_record'
+  | 'quiz_report'
+  | 'quiz_hidden'
+  | 'sponsor_claim_pending'
+  | 'sponsor_claim_approved'
+  | 'sponsor_claim_rejected'
+  | 'sponsor_claim_revoked'
+  | 'competition_ready_reminder'
+  | 'competition_approved'
+  | 'competition_rejected'
+  | 'wca_record' | 'wca_result_change'
   | 'membership_payment'
   | 'document_change'
   | 'cal_reminder' | 'cal_invite' | 'cal_rsvp'
@@ -35,11 +44,26 @@ export interface SiteNotification {
   read: boolean;
 }
 
-export async function fetchNotifications(limit = 30): Promise<SiteNotification[]> {
-  const r = await sessionFetch(apiUrl(`/v1/notifications?limit=${limit}`), {
+export async function fetchNotifications(limit = 30, search?: { q: string; kinds: string[]; before?: number }): Promise<SiteNotification[]> {
+  const params = new URLSearchParams({ limit: String(limit) });
+  if (search?.q) {
+    params.set('q', search.q);
+    params.set('kinds', search.kinds.join(','));
+    params.set('tz', Intl.DateTimeFormat().resolvedOptions().timeZone);
+  }
+  if (search?.before) params.set('before', String(search.before));
+  const r = await sessionFetch(apiUrl(`/v1/notifications?${params}`), {
     headers: authHeaders(false),
     cache: 'no-store',
   });
+  if (search?.q) {
+    const result = await handleApi<{ items: SiteNotification[] }>(r);
+    if (!Array.isArray(result.items)) {
+      throw new Error(normalizeAppLang(i18n.language) === 'zh'
+        ? '当前服务器尚未启用消息搜索。' : 'Notification search is not enabled on this server yet.');
+    }
+    return result.items;
+  }
   return handleApi<SiteNotification[]>(r);
 }
 

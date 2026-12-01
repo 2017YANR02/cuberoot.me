@@ -40,13 +40,29 @@ export function readIdentity(env: NodeJS.ProcessEnv): StoreIdentity {
 
 const xml = (value: string) => value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll("'", '&apos;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 
-export function renderManifest(identity: StoreIdentity): string {
+function pushGuid(raw: string | undefined): string | undefined {
+  if (raw === undefined || raw === '') return undefined;
+  if (!/^[a-fA-F0-9]{8}(-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}$/.test(raw)
+    || /^0{8}-0{4}-0{4}-0{4}-0{12}$/.test(raw)) throw new Error('Expected a Windows push identity GUID');
+  return raw;
+}
+
+export function renderManifest(identity: StoreIdentity, pushAppId?: string): string {
+  const id = pushGuid(pushAppId);
+  const framework = id ? '<PackageDependency Name="Microsoft.WindowsAppRuntime.1.8" Publisher="CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US" MinVersion="8000.0.0.0" />' : '';
+  const com = id ? `
+        <com:Extension Category="windows.comServer"><com:ComServer>
+          <com:ExeServer Executable="cuberoot-desktop.exe" DisplayName="CubeRoot" Arguments="----WindowsAppRuntimePushServer:">
+            <com:Class Id="${id}" DisplayName="CubeRoot push" />
+          </com:ExeServer>
+        </com:ComServer></com:Extension>` : '';
   return `<?xml version="1.0" encoding="utf-8"?>
 <Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
   xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
-  IgnorableNamespaces="uap uap3 rescap">
+  xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
+  IgnorableNamespaces="uap uap3 rescap com">
   <Identity Name="${xml(identity.name)}" Publisher="${xml(identity.publisher)}" Version="${identity.version}" ProcessorArchitecture="x64" />
   <Properties>
     <DisplayName>CubeRoot</DisplayName>
@@ -54,7 +70,7 @@ export function renderManifest(identity: StoreIdentity): string {
     <Logo>Assets\\StoreLogo.png</Logo>
   </Properties>
   <Resources><Resource Language="en-US" /><Resource Language="zh-CN" /></Resources>
-  <Dependencies><TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" /></Dependencies>
+  <Dependencies><TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />${framework}</Dependencies>
   <Applications>
     <Application Id="CubeRoot" Executable="cuberoot-desktop.exe" EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements DisplayName="CubeRoot" Description="CubeRoot" BackgroundColor="transparent"
@@ -62,7 +78,7 @@ export function renderManifest(identity: StoreIdentity): string {
       <Extensions>
         <uap3:Extension Category="windows.protocol">
           <uap3:Protocol Name="me.cuberoot.app" Parameters="&quot;%1&quot;" />
-        </uap3:Extension>
+        </uap3:Extension>${com}
       </Extensions>
     </Application>
   </Applications>
@@ -114,7 +130,10 @@ export function main(mode: string | undefined): void {
   if (mode !== 'check' && mode !== 'build') throw new Error('Usage: windows-store.ts check|build');
   const identity = readIdentity(process.env);
   checkInputs();
-  const manifest = renderManifest(identity);
+  const appId = pushGuid(process.env.WINDOWS_PUSH_APP_ID);
+  const remoteId = pushGuid(process.env.WINDOWS_PUSH_REMOTE_ID);
+  if (Boolean(appId) !== Boolean(remoteId)) throw new Error('Set both Windows push application and remote identity IDs');
+  const manifest = renderManifest(identity, appId);
   if (mode === 'check') {
     console.log(JSON.stringify({ ...identity, arch: 'x64', channel: 'microsoft-store', payment: 'existing-membership', signing: 'unsigned-for-store', nativeBuild: 'not-run' }, null, 2));
     return;

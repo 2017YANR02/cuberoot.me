@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Crown, LogOut, Settings, Shield, UserRound } from 'lucide-react';
+import { Bell, ChevronLeft, ChevronRight, Crown, LogOut, Settings, Shield, UserRound } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { SupportedLanguage } from '../copy';
 import type { InstalledAppAuth } from '../platform';
@@ -6,7 +6,7 @@ import { InstalledSignIn } from './InstalledSignIn';
 import './credential-forms.css';
 import './account-home.css';
 
-export type AccountPage = 'home' | 'sign-in' | 'recover-password' | 'profile' | 'security' | 'membership';
+export type AccountPage = 'home' | 'sign-in' | 'recover-password' | 'profile' | 'security' | 'membership' | 'notifications';
 
 export function AccountBack({ language, onBack, label }: { language: SupportedLanguage; label?: string; onBack: () => void }) {
   return <button className="installed-account-back" aria-label={label ?? { zh: '返回「我的」', en: 'Back to My account' }[language]}
@@ -70,6 +70,7 @@ export function AccountHome({ auth, language, page, onNavigate, onSettings, onLo
         <div className="installed-account-actions">
           {user && <>
             <AccountAction icon={<UserRound />} label={t('我的空间', 'My space')} onClick={() => onNavigate('profile')} />
+            <AccountAction icon={<Bell />} label={t('消息', 'Notifications')} onClick={() => onNavigate('notifications')} />
             <AccountAction icon={<Shield />} label={t('账号与安全', 'Account & security')} onClick={() => onNavigate('security')} />
           </>}
           <AccountAction icon={<Settings />} label={t('设置', 'Settings')} onClick={onSettings} />

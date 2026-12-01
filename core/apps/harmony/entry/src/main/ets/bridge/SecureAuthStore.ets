@@ -6,7 +6,7 @@ const NOT_FOUND = 24000002;
 const CHUNK_BYTES = 900;
 const MAX_VALUE_BYTES = 16 * 1024;
 const MAX_CHUNKS = Math.ceil(MAX_VALUE_BYTES / CHUNK_BYTES);
-const ALLOWED_KEYS = ['session', 'pending_auth', 'net_battle_session'];
+const ALLOWED_KEYS = ['session', 'pending_auth', 'net_battle_session', 'record_push_device', 'huawei_push_issued'];
 
 interface AssetManifest {
   bytes: number;

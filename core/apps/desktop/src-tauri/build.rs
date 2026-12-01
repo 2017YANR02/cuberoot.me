@@ -35,11 +35,42 @@ fn build_apple_membership() {
     println!("cargo:rerun-if-changed=src/apple_membership.swift");
 }
 
+// Generate matching Windows and App SDK projections. MSIX declares the
+// framework dependency; the Rust host links the native registration code.
+fn build_windows_push() {
+    let metadata = PathBuf::from(env::var_os("WINDOWS_APP_SDK_METADATA")
+        .expect("Set WINDOWS_APP_SDK_METADATA to the Windows App SDK 1.8 Foundation metadata directory"));
+    let projection = PathBuf::from(env::var_os("OUT_DIR").unwrap()).join("push_projection");
+    std::fs::create_dir_all(&projection).expect("Cannot create push headers directory");
+    let cppwinrt = env::var_os("CPPWINRT_EXE").unwrap_or_else(|| "cppwinrt.exe".into());
+    let status = Command::new(cppwinrt)
+        .args(["-input", "sdk", "-input"]).arg(metadata.join("Microsoft.Windows.PushNotifications.winmd"))
+        .arg("-output").arg(&projection).status()
+        .expect("Install C++/WinRT from the Windows SDK or set CPPWINRT_EXE");
+    assert!(status.success(), "Windows App SDK notification projection failed");
+    cc::Build::new().cpp(true).std("c++17").flag("/EHsc").flag("/bigobj")
+        .include(projection).file("wns/push.cpp").compile("cuberoot_wns");
+    println!("cargo:rustc-link-lib=windowsapp");
+    println!("cargo:rustc-cfg=desktop_wns");
+    println!("cargo:rustc-env=CUBEROOT_WNS_REMOTE_ID={}", env::var("WINDOWS_PUSH_REMOTE_ID").unwrap());
+}
+
 fn main() {
+    println!("cargo:rustc-check-cfg=cfg(desktop_wns)");
+    for key in ["WINDOWS_PUSH_APP_ID", "WINDOWS_PUSH_REMOTE_ID", "WINDOWS_APP_SDK_METADATA", "CPPWINRT_EXE"] {
+        println!("cargo:rerun-if-env-changed={key}");
+    }
+    println!("cargo:rerun-if-changed=wns/push.cpp");
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows")
+        && env::var_os("CARGO_FEATURE_MICROSOFT_STORE").is_some()
+        && env::var("WINDOWS_PUSH_REMOTE_ID").is_ok_and(|id| !id.is_empty()) {
+        build_windows_push();
+    }
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
         cc::Build::new()
             .file("src/ble_address.m")
             .file("src/native_print.m")
+            .file("src/inbox_push.m")
             .file("src/web_link.m")
             .file("src/primary_navigation.m")
             .file("src/tools_search.m")
@@ -49,6 +80,9 @@ fn main() {
         println!("cargo:rustc-link-lib=framework=CoreBluetooth");
         println!("cargo:rustc-link-lib=framework=Foundation");
         println!("cargo:rustc-link-lib=framework=AppKit");
+        println!("cargo:rustc-link-arg=-Wl,-weak_framework,UserNotifications");
+        println!("cargo:rustc-link-lib=framework=Security");
+        println!("cargo:rerun-if-changed=src/inbox_push.m");
         println!("cargo:rustc-link-lib=framework=WebKit");
         println!("cargo:rustc-link-lib=framework=IOKit");
         println!("cargo:rerun-if-changed=src/screen_awake.m");

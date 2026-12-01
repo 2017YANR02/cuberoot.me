@@ -3,7 +3,8 @@ import { handleAppleMembership, listenForAppleMembership } from '../apple-member
 import { handleGoogleMembership, listenForGoogleMembership } from '../google-membership';
 import { usesGooglePayments } from '../distribution';
 import { App as CapacitorApp } from '@capacitor/app';
-import { useCallback, useEffect } from 'react';
+import { useEffect } from 'react';
+import { useInboxPushAuth } from '@cuberoot/app-ui/inbox-push';
 import {
   useInstalledAuth,
   type InstalledAuthPort,
@@ -22,17 +23,10 @@ const mobileAuthPort: InstalledAuthPort = {
   listen: (listener) => CapacitorApp.addListener('appUrlOpen', ({ url }) => listener(url)),
 };
 
+const onResume = (sync: () => void) => CapacitorApp.addListener('appStateChange', ({ isActive }) => { if (isActive) sync(); });
+
 export function useMobileAuth(language: SupportedLanguage) {
-  const auth = useInstalledAuth(language, mobileAuthPort);
-  useEffect(() => {
-    const push = recordPush;
-    if (!push || auth.loading || auth.accountReadError) return;
-    const sync = () => { void push.sync(auth.session).catch(() => undefined); };
-    sync();
-    const timer = window.setInterval(sync, 30_000);
-    const listener = CapacitorApp.addListener('appStateChange', ({ isActive }) => { if (isActive) sync(); });
-    return () => { window.clearInterval(timer); void listener.then(handle => handle.remove()); };
-  }, [auth.loading, auth.accountReadError, auth.session]);
+  const auth = useInboxPushAuth(useInstalledAuth(language, mobileAuthPort), recordPush, onResume);
   useEffect(() => {
     const session = auth.session;
     if (Capacitor.getPlatform() !== 'ios' || !session?.user.uid || auth.loading) return;
@@ -62,10 +56,5 @@ export function useMobileAuth(language: SupportedLanguage) {
     const updates = listenForGoogleMembership(sync);
     return () => { window.clearInterval(timer); void active.then(h => h.remove()); void updates.then(h => h.remove()); };
   }, [auth.loading, auth.session]);
-  const logout = useCallback(async () => {
-    // Offline revocation stays in secure storage and is retried without retaining the JWT.
-    try { await recordPush?.logout(); } catch { /* SDK stopped; revoke remains pending. */ }
-    await auth.logout();
-  }, [auth.logout]);
-  return { ...auth, logout };
+  return auth;
 }

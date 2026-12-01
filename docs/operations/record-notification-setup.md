@@ -1,20 +1,26 @@
-# 纪录与比赛通知：邮件及 Android / iOS 推送配置
+# 站内消息、纪录订阅邮件与五端系统推送
 
-2026-11-08 更新。本地实现不等于生产已启用；当前入口见 [App 路线图](../product/apps/mobile-app-roadmap.md)，原批次约束见[通知历史记录](../product/apps/history/mobile-app-history.md#2026-09-15-纪录订阅与通知未完成)。本轮没有购买套餐、注册开发者身份或向真实用户群发。
+2026-11-28 更新。本地实现不等于生产已启用；当前入口见 [App 路线图](../product/apps/mobile-app-roadmap.md)，原批次约束见[通知历史记录](../product/apps/history/mobile-app-history.md#2026-09-15-纪录订阅与通知未完成)。本轮没有购买套餐、注册开发者身份或向真实用户群发。
 
 ## 共用行为
 
 网站和各 App 的「我的 → 消息」复用 `/notifications`：项目、单次/平均、纪录级别、选手所属地区共用同一份服务端偏好。绑定 WCA 的本人纪录（含 PR）自动纳入，不受这些筛选排除；邮件仍尊重已验证邮箱与邮件开关，手机仍尊重隐私同意和系统通知权限。比赛首次抓取只建立基线，已有成绩不补发。
 
-手机队列从既有站内通知派生，不重复实现成绩判定或订阅匹配。Android 首次登录后，在客户端和服务端均配置的前提下显示 SDK 隐私同意，再请求系统通知权限。拒绝不影响其他功能；在系统设置重新开启后回到 App。退出/换号先关闭本机推送并撤销旧设备绑定，离线保留仅能撤销该设备的随机凭据，联网重试；不保存旧 JWT 供重试。
+系统推送队列从既有站内通知派生，不重复实现成绩判定或订阅匹配。Android 首次登录后，在客户端和服务端均配置的前提下显示 SDK 隐私同意，再请求系统通知权限。拒绝不影响其他功能；在系统设置重新开启后回到 App。退出/换号先关闭本机推送并撤销旧设备绑定，离线保留仅能撤销该设备的随机凭据，联网重试；不保存旧 JWT 供重试。
 
 ## 比赛系统通知与版本兼容
 
 消息设置中的「同时发送手机系统通知」默认关闭，不改变既有只进消息箱的订阅。需新版 App 已登录、授予通知权限、完成设备绑定，并在服务端配置相应通道。公示按地区/项目订阅，报名开放/截止复用比赛关注与提前量。关闭开关、取消关注、账号切换后不再派发相应待处理消息；已被服务商接受的在途通知不能保证撤回。
 
-迁移 0318 将现存设备标为版本 1，仅收纪录；新版注册时声明版本 2。能力版本发生变化会重设绑定时刻，不追发旧通知。后台每次尝试重新核对报名官方详情，回源失败则退避，取消/变更/过期终止旧提醒。有效期不晚于原触发点后 10 分钟；提前提醒不晚于里程碑，开报提醒不晚于报名截止。Getui TTL 与 APNs expiration 都按剩余有效期计算，重试不续期。服务商离线保留到期不等于移除设备上已经展示的通知。
+版本 1 的设备接收纪录，版本 2 增加已订阅的比赛公示和报名提醒。迁移 0372 允许版本 3 的五端设备接收账号的所有站内消息。能力版本发生变化会重设绑定时刻，不追发旧通知。后台每次尝试重新核对报名官方详情，回源失败则退避，取消/变更/过期终止旧提醒。有效期不晚于原触发点后 10 分钟；提前提醒不晚于里程碑，开报提醒不晚于报名截止。Getui TTL 与 APNs expiration 都按剩余有效期计算，重试不续期。服务商离线保留到期不等于移除设备上已经展示的通知。
 
-Android 在线与厂商消息共用受限的显式 Activity intent，release/debug 各绑定自己的包名；iOS 使用四类 kind 与对应 thread/collapse ID。目的地仅公开比赛页，不能塞入登录回调、外部网址或私有页面；不通过通知 URL 携带登录票据，也不因点击自动标已读。协议依据：[个推公共参数](https://docs.getui.com/getui/server/rest_v2/common_args/)、[APNs 请求与过期头](https://developer.apple.com/documentation/usernotifications/sending-notification-requests-to-apns)。
+版本 3 将其他类别（包括改分、私信、评论和审核）作为 `inbox` 通知投递，新类别自动适用。系统横幅显示「你有一条新消息」，点击后通过账号会话打开 `/notifications` 查看正文。公开比赛通知保留比赛深链。Android 在线与厂商消息使用绑定包名的 Activity intent。协议依据：[个推公共参数](https://docs.getui.com/getui/server/rest_v2/common_args/)、[APNs 请求与过期头](https://developer.apple.com/documentation/usernotifications/sending-notification-requests-to-apns)。
+
+## Windows、macOS 与 HarmonyOS NEXT
+
+- Windows 通过有包身份的 MSIX 注册 WNS 通道。服务端使用 `WNS_TENANT_ID`、`WNS_CLIENT_ID`、`WNS_CLIENT_SECRET`。构建侧的公开标识、Windows App SDK、PFN 映射和 macOS 描述文件入口见[桌面宿主说明](../../core/apps/desktop/README.md#桌面系统消息)。
+- macOS 使用 APNs。商店包和官网包各自需要与 Bundle ID、APNs 环境匹配的描述文件、签名及服务端凭据。App 会从已签名的 entitlement 识别环境。
+- 鸿蒙使用 Push Kit V3。为应用启用 Push Kit、更新签名 Profile，在服务端设置 `HUAWEI_PUSH_PROJECT_ID` 和 `HUAWEI_PUSH_SERVICE_ACCOUNT_FILE`。后者指向受限权限的服务账号文件。设备在用户授权后取得 token，新消息点击进入对应账号的收件箱。[华为 Push Kit 配置](https://developer.huawei.com/consumer/en/doc/harmonyos-guides/push-config-setting/)
 
 ## 费用与账号
 
@@ -106,13 +112,13 @@ API 服务端另需 `GETUI_APP_ID`、`GETUI_APP_KEY`、`GETUI_MASTER_SECRET`；�
 
 ## 5. iOS APNs
 
-iOS 复用同一订阅、站内消息、设备控制器和投递队列，通过薄 Swift RecordPush 插件接 APNs，不引入 Android FCM。允许 wca_record、comp_announcement、comp_registration_open、comp_registration_close；后三类须主动开启比赛系统通知且设备上报 pushVersion=2。既有 comp_reg（指定选手报名动态）与 Bark/运维消息不进入本队列。
+iOS 通过 Swift RecordPush 插件接 APNs，与其他端复用站内消息及设备绑定流程。已入箱的指定选手报名和往期成绩变更也适用版本 3。仅通过 Bark 发送的消息仍由 Bark 交付。
 
 ### Apple 与服务端配置
 
 1. 在 Apple Developer 的 Identifiers 中核对实际 Bundle ID（当前 Xcode Debug/Release 都是 me.cuberoot.app），启用 Push Notifications。更新对应签名 profile；不要仅凭 Xcode 源码 capability 判断线上已开通。
 2. 在 Apple Developer 的 Keys 创建或使用具有 APNs 权限且覆盖该 topic 的 key，记录 Key ID、Team ID。将 .p8 安全放到服务器仅运行用户可读的文件，不能放入 App、Git、聊天或日志。
-3. 服务端设置 APNS_TEAM_ID、APNS_KEY_ID、APNS_PRIVATE_KEY_PATH。APNS_ENABLED=1 与既有 RECORD_PUSH_ENABLED=1 必须同时成立；默认关闭。修改线上环境与发布按仓库发布授权执行，不由文档自动授权。
+3. 服务端设置共用的 `APNS_TEAM_ID`，将生产 key 配在 `APNS_KEY_ID`、`APNS_PRIVATE_KEY_PATH`，将沙盒专用 key 配在 `APNS_SANDBOX_KEY_ID`、`APNS_SANDBOX_PRIVATE_KEY_PATH`。两项沙盒配置都留空时，沙盒会使用默认 key，适用于已有的双环境 key。只填一项时暂停沙盒通道。APNS_ENABLED=1 与既有 RECORD_PUSH_ENABLED=1 必须同时成立；默认关闭。修改线上环境与发布按仓库发布授权执行，不由文档自动授权。
 4. 迁移 0255 扩展原设备表，旧 Android 行默认为 getui/production；APNs 的 provider、environment、app_id、client_id 联合隔离。上线由既有 Actions 先迁移再重载 API，不手工 ALTER。
 
 ### APNs 本地离线检查与凭据清单
@@ -124,8 +130,10 @@ APNs 私钥属于 API 服务端，不注入 Mobile、Vite 或 iOS 打包 CI。�
 | `RECORD_PUSH_ENABLED` | 共用发送开关，运行时必须为 `1`；准备阶段保持 `0` |
 | `APNS_ENABLED` | APNs 通道开关，运行时必须为 `1`；准备阶段保持 `0` |
 | `APNS_TEAM_ID` | 拥有该 APNs key 的 Apple Developer Team ID |
-| `APNS_KEY_ID` | Apple Developer 中该 APNs key 的 Key ID |
+| `APNS_KEY_ID` | 生产或兼容双环境 key 的 Key ID |
 | `APNS_PRIVATE_KEY_PATH` | 未加密 EC P-256 私钥文件路径；对应 `.p8` 必须确有 APNs 权限，不能把 ASC/IAP key 当作已授权的 APNs key |
+| `APNS_SANDBOX_KEY_ID` | 沙盒专用 key 的 Key ID，与沙盒私钥路径配对 |
+| `APNS_SANDBOX_PRIVATE_KEY_PATH` | 沙盒专用 EC P-256 私钥文件路径 |
 
 从 `core/` 执行，配置文件参数相对 API 包目录：
 
@@ -135,10 +143,10 @@ pnpm --filter @cuberoot/server apns:check --push-env-file .env.apns.local --envi
 pnpm --filter @cuberoot/server apns:check --push-env-file .env.apns.local --environment production --require-enabled
 ```
 
-- 不传文件时只检查当前进程环境；不会自动加载 `.env`。已有环境变量（包括空值）优先于文件。读取完整 API `.env` 时只保留 APNs 的五个字段，其他字段不输出也不使用；未知 `APNS_*` 名称会报错，避免拼写错误被忽略。使用专用 `--push-env-file`，不要改成会被 Node/pnpm 提前处理的 `--env-file`。
+- 不传文件时只检查当前进程环境；不会自动加载 `.env`。已有环境变量（包括空值）优先于文件。读取完整 API `.env` 时只保留 APNs 所需字段，其他字段不输出也不使用；未知 `APNS_*` 名称会报错，避免拼写错误被忽略。使用专用 `--push-env-file`，不要改成会被 Node/pnpm 提前处理的 `--env-file`。
 - 全部未配置且 APNs 未开启时报告 disabled/missing，可退出成功。提供部分凭据、APNs 已开启却缺凭据、开关不是 `0/1`、不支持的 topic/环境或私钥不合格时失败。`--require-enabled` 额外要求两个开关都为 `1` 且凭据完整；该参数只检查，不设置开关。不要为通过检查直接开启生产全队列。
 - 私钥检查包含当前检查进程可读取、普通文件且不超过 16 KiB、未加密 EC P-256，以及本地签名/验签。Unix 文件不得给予 group/other 权限，建议 `0600`；Windows 需另查 ACL。不打印 Team ID、Key ID、私钥路径、内容、签名或原始文件/加密库异常。相对私钥路径按 API 工作目录解析，建议使用绝对路径。
-- 默认 topic 为 `me.cuberoot.app`，与当前 Xcode Debug/Release 相同。服务端保留对 `me.cuberoot.app.debug` 的兼容，但这不代表当前有该 Bundle ID 的 iOS 签名包。`--environment sandbox|production` 仅记录**期望环境**，不会从 `.p8` 推断环境、Team、Key ID、授权 topic、是否撤销或 Apple 控制台状态。
+- 默认 topic 为 `me.cuberoot.app`，与当前 Xcode Debug/Release 相同。服务端保留对 `me.cuberoot.app.debug` 的兼容，但这不代表当前有该 Bundle ID 的 iOS 签名包。用 `--environment sandbox|production` 选择该环境实际使用的 key，两种环境分别检查。Apple 后台决定 key 授权的环境和 topic。[Apple APNs 签名密钥说明](https://developer.apple.com/documentation/usernotifications/establishing-a-token-based-connection-to-apns)
 - 私钥本地有效、`Runtime configuration gate: configured` 和退出码 0 均不等于推送可用。最终仍须核对实际导出 App 的 entitlement / Info.plist / profile 环境一致、Apple key 授权及服务器运行用户可读；检查进程可读不证明生产进程可读。当前缺项与验证结果记录在[路线图](../product/apps/mobile-app-roadmap.md)，真机送达与点击另行验收。
 
 ### 构建与权限
@@ -149,7 +157,7 @@ Xcode 工程已有 App.entitlements、Push capability、设备 token 回调。AP
 
 登录且服务端配置完整后才申请系统通知权限。拒绝不影响登录；之后可在 iOS 设置 → 通知 → CubeRoot 修改权限，再回 App 刷新。内容筛选继续在「我的 → 消息」配置，只有一份账号偏好；本轮不新增独立的 iOS 订阅页面或 App 内设备开关。系统通知权限控制本机是否显示，服务端按账号订阅和设备绑定投递。
 
-设备 token 每次注册更新后通过既有控制器绑定当前账号；退出/换号先 unregister、清除已展示通知，再撤销服务端绑定，离线保留设备专用撤销凭据重试。已被 APNs 接收的在途系统消息无法由服务端撤回；可见内容只含公开纪录和比赛信息，账号归属只作为路由元数据，不在锁屏展示或携带登录凭据。
+设备 token 每次注册更新后通过既有控制器绑定当前账号；退出/换号先 unregister、清除已展示通知，再撤销服务端绑定，离线保留设备专用撤销凭据重试。已被 APNs 接收的在途系统消息无法由服务端撤回；可见内容为公开纪录和比赛信息，或通用新消息提示，账号归属只作为路由元数据，不在锁屏展示或携带登录凭据。
 
 ### 送达与点击
 
@@ -175,7 +183,7 @@ pnpm --filter @cuberoot/mobile push:acceptance:dev
 1. API 固定监听 `127.0.0.1:3339`；页面为 `http://127.0.0.1:4175/`，端口占用会失败，不自动改端口、启动代理或回退生产。
 2. API 把随机配对令牌写入本机 `core/apps/api/.push-acceptance/session.json`（目录 `0700`，新文件 `0600`，已忽略）。把 `pairingToken` 填到页面密码框；不用真实账号 JWT。令牌不放 URL、日志或构建产物。已有同名文件时拒绝覆盖；异常退出遗留文件须确认旧 API 已停止后手动删除，再启动。
 3. 选测试账号 A/B，点击“连接并绑定”。浏览器使用模拟的 native adapter，但复用正式 `RecordPushController`；服务端复用设备字段校验和通知 payload 契约。测试身份、设备凭据、CID/token 全部只在内存中，既不读取正常 App Keychain，也不接生产账号/数据库。
-4. 选择四类通知之一并生成测试 payload，再模拟点击；可检查重复点击、勾选暂缓后恢复、切换测试账号后点击旧通知、退出撤销。点击复用共享 `NotificationOpenQueue`，只展示目标路径，不加载生产网站或跳外部浏览器。
+4. 选择公开比赛通知或通用消息箱通知并生成测试 payload，再模拟点击；可检查重复点击、勾选暂缓后恢复、切换测试账号后点击旧通知、退出撤销。点击复用共享 `NotificationOpenQueue`，只展示目标路径，不加载生产网站或跳外部浏览器。
 5. API 一次只允许一台测试设备绑定；两名测试用户的 session 互相隔离，同用户重新配对替换旧 session。整轮一小时后失效，需要重启。页面刷新会丢失本机内存撤销凭据；要绑定新实例需重启 API，不能拿生产设备 secret 解锁。正常 Ctrl-C 会删除当前进程创建的配对文件。
 
 这是 **fixture API**：没有 PG、业务扫描、邮件、Bark、APNs/个推发送器或测试群发入口；不会读取 API `.env`，即使 shell 带有生产 DB/推送变量也不启用相应组件。生成 payload 不代表服务商接受、消息入箱、订阅调度、真实送达或正式 Tools 页面落页通过；这些证据仍分开验收。

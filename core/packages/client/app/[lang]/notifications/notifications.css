@@ -176,3 +176,5 @@
 .ntf-record-fields { border: 0; padding: 0; margin: 16px 0 0; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
 .ntf-record-fields legend { margin-bottom: 12px; }
 .ntf-record-options { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+
+.ntf-search { width: 100%; margin-bottom: 16px; }

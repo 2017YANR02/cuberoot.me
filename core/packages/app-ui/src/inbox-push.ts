@@ -1,11 +1,14 @@
 import { NOTIFICATION_PUSH_VERSION } from '@cuberoot/shared/notification-push';
 import type { WebSession } from '@cuberoot/shared/auth/web-session';
-import type { MobileSecureStorage } from './secure-storage';
+import { useCallback, useEffect } from 'react';
+import type { MobileAuthStorage } from './auth/installed-auth';
+import type { InstalledAppAuth } from './platform';
+import { mobileApiUrl } from './data/api-url';
 
-export interface PushStatus { configured: boolean; enabled: boolean; clientId: string | null; provider?: 'getui' | 'apns'; environment?: 'sandbox' | 'production' }
+export interface PushStatus { configured: boolean; enabled: boolean; clientId: string | null; provider?: 'getui' | 'apns' | 'huawei' | 'wns'; environment?: 'sandbox' | 'production' }
 interface PushIdentity { installationId: string; secret: string; uid: number; revoke: boolean }
 export interface RecordPushPort {
-  storage: MobileSecureStorage;
+  storage: MobileAuthStorage;
   appId(): Promise<string>;
   identity(): { installationId: string; secret: string };
   request(method: 'GET' | 'PUT' | 'DELETE', path: string, body?: unknown, token?: string): Promise<{ enabled?: boolean }>;
@@ -55,8 +58,13 @@ export class RecordPushController {
     this.startedFor = null;
     this.registered = '';
     await this.port.storage.setItem(KEY, JSON.stringify({ ...device, revoke: true }));
-    await this.port.stop();
-    await this.port.request('DELETE', '/notifications/push/device', { installationId: device.installationId, secret: device.secret });
+    const results = await Promise.allSettled([
+      this.port.stop(),
+      this.port.request('DELETE', '/notifications/push/device', { installationId: device.installationId, secret: device.secret }),
+    ]);
+    for (const result of results) {
+      if (result.status === 'rejected') throw result.reason;
+    }
     await this.port.storage.removeItem(KEY);
   }
 
@@ -105,4 +113,46 @@ export class RecordPushController {
     this.registered = binding;
     this.registeredAt = Date.now();
   }
+}
+
+type NativeInboxPush = Pick<RecordPushPort, 'storage' | 'appId' | 'start' | 'status' | 'stop'>;
+
+export function createInstalledInboxPush(native: NativeInboxPush): RecordPushController {
+  return new RecordPushController({
+    ...native,
+    identity: () => ({
+      installationId: crypto.randomUUID(),
+      secret: Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, '0')).join(''),
+    }),
+    async request(method, path, body, token) {
+      const response = await fetch(mobileApiUrl(`/v1${path}`), {
+        method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(12_000),
+      });
+      if (!response.ok) throw new Error(`Push registration ${response.status}`);
+      return response.json();
+    },
+  });
+}
+
+export function useInboxPushAuth(auth: InstalledAppAuth, push: RecordPushController | null,
+  listenResume?: (sync: () => void) => Promise<{ remove(): Promise<void> }>): InstalledAppAuth {
+  useEffect(() => {
+    if (!push || auth.loading || auth.accountReadError) return;
+    const sync = () => { void push.sync(auth.session).catch(() => undefined); };
+    sync();
+    const timer = window.setInterval(sync, 30_000);
+    window.addEventListener('focus', sync);
+    const listener = listenResume?.(sync);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', sync);
+      void listener?.then(handle => handle.remove()).catch(() => undefined);
+    };
+  }, [auth.loading, auth.accountReadError, auth.session, push, listenResume]);
+  const logout = useCallback(async () => {
+    try { await push?.logout(); } catch { /* Offline revocations remain in secure storage. */ }
+    await auth.logout();
+  }, [push, auth.logout]);
+  return { ...auth, logout };
 }

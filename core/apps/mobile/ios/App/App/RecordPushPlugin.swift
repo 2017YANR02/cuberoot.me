@@ -18,7 +18,7 @@ final class RecordPushState {
     }
     func recordTap(_ info: [AnyHashable: Any]) {
         guard let kind = info["kind"] as? String,
-              ["wca_record", "comp_announcement", "comp_registration_open", "comp_registration_close"].contains(kind),
+              ["wca_record", "comp_announcement", "comp_registration_open", "comp_registration_close", "inbox"].contains(kind),
               let link = info["link"] as? String, let id = info["notificationId"] as? String else { return }
         var opened: [String: Any] = ["kind": kind, "link": link, "notificationId": id]
         if let uid = info["recipientUid"] as? String { opened["recipientUid"] = uid }
@@ -98,7 +98,7 @@ final class RecordPushPlugin: CAPPlugin, CAPBridgedPlugin, NotificationHandlerPr
     func willPresent(notification: UNNotification) -> UNNotificationPresentationOptions {
         let active = Thread.isMainThread ? state.active : DispatchQueue.main.sync { state.active }
         guard active, let kind = notification.request.content.userInfo["kind"] as? String,
-              ["wca_record", "comp_announcement", "comp_registration_open", "comp_registration_close"].contains(kind) else { return [] }
+              ["wca_record", "comp_announcement", "comp_registration_open", "comp_registration_close", "inbox"].contains(kind) else { return [] }
         return [.banner, .list, .sound]
     }
     func didReceive(response: UNNotificationResponse) {

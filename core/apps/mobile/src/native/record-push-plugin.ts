@@ -1,5 +1,5 @@
 import { registerPlugin, type PluginListenerHandle } from '@capacitor/core';
-import type { PushStatus } from './record-push-controller';
+import type { PushStatus } from '@cuberoot/app-ui/inbox-push';
 
 export const recordPushPlugin = registerPlugin<{
   start(): Promise<PushStatus>; status(): Promise<PushStatus>; stop(): Promise<PushStatus>;

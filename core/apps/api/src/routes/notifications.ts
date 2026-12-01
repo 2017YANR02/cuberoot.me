@@ -35,7 +35,9 @@ notificationRoutes.put('/notifications/push/device', async (c) => {
       VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (installation_id) DO UPDATE SET
         user_id = EXCLUDED.user_id, app_id = EXCLUDED.app_id, client_id = EXCLUDED.client_id,
         provider = EXCLUDED.provider, environment = EXCLUDED.environment, push_version = EXCLUDED.push_version,
-        bound_at = CASE WHEN notification_push_devices.user_id = EXCLUDED.user_id AND notification_push_devices.push_version = EXCLUDED.push_version
+        bound_at = CASE WHEN notification_push_devices.user_id = EXCLUDED.user_id
+          AND notification_push_devices.push_version = EXCLUDED.push_version AND notification_push_devices.app_id = EXCLUDED.app_id
+          AND notification_push_devices.provider = EXCLUDED.provider AND notification_push_devices.environment = EXCLUDED.environment
           THEN notification_push_devices.bound_at ELSE NOW() END, refreshed_at = NOW()
       WHERE notification_push_devices.secret_hash = EXCLUDED.secret_hash RETURNING installation_id`,
     [device.installationId, device.secretHash, id, device.appId, device.clientId, device.provider, device.environment, device.pushVersion]);
@@ -222,13 +224,40 @@ notificationRoutes.get('/notifications', async (c) => {
   c.header('Cache-Control', 'no-store');
   const user = await requireAuth(c);
   const limit = Math.min(100, Math.max(1, Number(c.req.query('limit') ?? 30)));
+  const term = (c.req.query('q') ?? '').trim();
+  const params: unknown[] = [user.wcaId];
+  let filter = '';
+  if (term) {
+    const kinds = (c.req.query('kinds') ?? '').split(',').filter(Boolean);
+    let zone = c.req.query('tz') || 'UTC';
+    try {
+      zone = new Intl.DateTimeFormat('en', { timeZone: zone }).resolvedOptions().timeZone;
+    } catch {
+      zone = 'UTC';
+    }
+    filter = ` AND (strpos(lower(concat_ws(' ', actor_name, actor_key, title, excerpt, link,
+      to_char(created_at AT TIME ZONE ?, 'YYYY-MM-DD HH24:MI'))), lower(?)) > 0
+      OR kind = ANY(?::text[]))`;
+    params.push(zone, term, kinds);
+  }
+  const before = c.req.query('before');
+  if (before && /^\d{1,18}$/.test(before)) {
+    if (term) {
+      filter += ' AND id < ?';
+      params.push(before);
+    } else {
+      filter += ' AND (created_at, id) < (SELECT created_at, id FROM notifications WHERE user_key = ? AND id = ?)';
+      params.push(user.wcaId, before);
+    }
+  }
+  const order = term ? 'id DESC' : 'created_at DESC, id DESC';
   const rows = await query<NotificationRow>(
     `SELECT id, kind, actor_key, actor_name, title, excerpt, link, created_at, read_at
-       FROM notifications WHERE user_key = ? ORDER BY created_at DESC LIMIT ?`,
-    [user.wcaId, limit],
+       FROM notifications WHERE user_key = ?${filter} ORDER BY ${order} LIMIT ?`,
+    [...params, limit],
   );
   const userIds = await publicUserIdsForOwnerKeys(rows.map((r) => r.actor_key));
-  return c.json(rows.map((r) => ({
+  const items = rows.map((r) => ({
     id: Number(r.id),
     kind: r.kind,
     actorKey: r.actor_key,
@@ -239,7 +268,8 @@ notificationRoutes.get('/notifications', async (c) => {
     link: r.link,
     createdAt: r.created_at,
     read: r.read_at != null,
-  })));
+  }));
+  return c.json(term ? { items } : items);
 });
 
 // GET /v1/notifications/unread?lang=zh|en — 未读数(给红点角标)

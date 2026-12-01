@@ -2,7 +2,7 @@ import { readFileSync, statSync } from 'node:fs';
 import { createPrivateKey, createPublicKey, sign, verify } from 'node:crypto';
 import { parseArgs, parseEnv } from 'node:util';
 import { pathToFileURL } from 'node:url';
-import { APNS_APP_IDS, APNS_CONFIG_KEYS, readApnsConfig, type ApnsConfigEnv } from '../src/utils/apns_config.js';
+import { APNS_APP_IDS, APNS_CONFIG_KEYS, apnsKeyFields, readApnsConfig, type ApnsConfigEnv } from '../src/utils/apns_config.js';
 
 // Read only the APNs fields, never source/evaluate a shell file or mutate process.env.
 // Explicitly supports the existing API .env as well as the APNs-only template.
@@ -28,7 +28,9 @@ export function checkApnsConfig(env: ApnsConfigEnv, options: { topic: string; en
     if (value !== undefined && !['0', '1'].includes(value)) errors.push(`${key}: expected 0 or 1`);
     if (options.requireEnabled && value !== '1') errors.push(`${key}: must be 1 for --require-enabled`);
   }
-  const credentialKeys = ['APNS_TEAM_ID', 'APNS_KEY_ID', 'APNS_PRIVATE_KEY_PATH'] as const;
+  const environment = options.environment === 'sandbox' || options.environment === 'production' ? options.environment : null;
+  const [idField, pathField] = apnsKeyFields(environment ?? 'production', env);
+  const credentialKeys = ['APNS_TEAM_ID', idField, pathField] as const;
   const present = credentialKeys.filter(key => Boolean(env[key]?.trim()));
   const enabled = env.RECORD_PUSH_ENABLED === '1' && env.APNS_ENABLED === '1';
   for (const key of credentialKeys) {
@@ -39,23 +41,22 @@ export function checkApnsConfig(env: ApnsConfigEnv, options: { topic: string; en
   }
   const validTopic = APNS_APP_IDS.some(id => id === options.topic);
   if (!validTopic) errors.push('Unsupported APNs topic');
-  const validEnvironment = ['sandbox', 'production'].includes(options.environment);
-  if (!validEnvironment) errors.push('Expected APNs environment sandbox or production');
+  if (!environment) errors.push('Expected APNs environment sandbox or production');
   let privateKeyStatus = 'not-checked';
   let permissionStatus = process.platform === 'win32' ? 'not-checked-windows-acl' : 'not-checked';
-  const keyPath = env.APNS_PRIVATE_KEY_PATH?.trim();
+  const keyPath = env[pathField]?.trim();
   if (keyPath) {
     try {
       const metadata = statSync(keyPath);
       if (!metadata.isFile() || metadata.size === 0 || metadata.size > 16_384) throw new Error();
       if (process.platform !== 'win32') {
         permissionStatus = (metadata.mode & 0o077) === 0 ? 'owner-only' : 'too-broad';
-        if (permissionStatus === 'too-broad') errors.push('APNS_PRIVATE_KEY_PATH: restrict file permissions to its owner (0600)');
+        if (permissionStatus === 'too-broad') errors.push(`${pathField}: restrict file permissions to its owner (0600)`);
       }
       const key = createPrivateKey({ key: readFileSync(keyPath), format: 'pem' });
       if (key.asymmetricKeyType !== 'ec' || key.asymmetricKeyDetails?.namedCurve !== 'prime256v1') {
         privateKeyStatus = 'invalid';
-        errors.push('APNS_PRIVATE_KEY_PATH: expected an unencrypted EC P-256 private key');
+        errors.push(`${pathField}: expected an unencrypted EC P-256 private key`);
       } else {
         const probe = Buffer.from('CubeRoot APNs offline key check');
         if (!verify('sha256', probe, createPublicKey(key), sign('sha256', probe, key))) throw new Error();
@@ -63,20 +64,20 @@ export function checkApnsConfig(env: ApnsConfigEnv, options: { topic: string; en
       }
     } catch {
       privateKeyStatus = 'invalid';
-      errors.push('APNS_PRIVATE_KEY_PATH: unreadable, oversized or invalid unencrypted private key');
+      errors.push(`${pathField}: unreadable, oversized or invalid unencrypted private key`);
     }
   }
   return {
     rows, errors, privateKeyStatus,
     topic: validTopic ? options.topic : 'invalid',
-    environment: validEnvironment ? options.environment : 'invalid',
-    configured: readApnsConfig(options.topic, env) !== null,
+    environment: environment ?? 'invalid',
+    configured: environment !== null && readApnsConfig(options.topic, env, environment) !== null,
     enabled, permissionStatus,
   };
 }
 
 export function reportApnsConfig(report: ReturnType<typeof checkApnsConfig>): boolean {
-  console.log(`APNs offline check: topic=${report.topic}; expected environment=${report.environment}`);
+  console.log(`APNs offline check: topic=${report.topic}; environment=${report.environment}`);
   for (const row of report.rows) console.log(`${row.name}: ${row.status}`);
   console.log(`Private key: ${report.privateKeyStatus}`);
   console.log(`Runtime configuration gate: ${report.configured ? 'configured' : 'disabled-or-incomplete'}`);

@@ -53,7 +53,7 @@ describe('Getui record transport', () => {
     }
     expect(parsePushDevice({ installationId: device.installationId, secret: device.secret }, true)).toBeTruthy();
     expect(parsePushDevice({ ...device, pushVersion: 2 })?.pushVersion).toBe(2);
-    expect(parsePushDevice({ ...device, pushVersion: 3 })).toBeNull();
+    expect(parsePushDevice({ ...device, pushVersion: 4 })).toBeNull();
   });
   it('uses a package-bound app intent and remaining TTL for version 2', () => {
     const expiresAt = Date.now() + 90_000;

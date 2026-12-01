@@ -22,6 +22,22 @@ describe('notification navigation', () => {
     }
     q.offer({ ...tap, notificationId: '44' }); expect(q.take(undefined, true, false)).toBeNull();
   });
+  it('opens the signed-in recipient’s inbox without accepting a private destination from the push', () => {
+    const inbox = { ...tap, kind: 'inbox' as const, link: '/notifications' };
+    const q = new NotificationOpenQueue();
+    q.offer({ ...inbox, recipientUid: undefined });
+    expect(q.take(7, true, false)).toBeNull();
+    q.offer({ ...inbox, link: '/wca/comp/Test2026' });
+    expect(q.take(7, true, false)).toBeNull();
+    q.offer(inbox);
+    expect(q.take(7, true, false)).toBe('/notifications');
+  });
+  it('opens a published result link with its competitor identity', () => {
+    const link = '/wca/comp/Test2026/result/333/f/2025LIAN01';
+    const q = new NotificationOpenQueue();
+    q.offer({ ...tap, kind: 'wca_record', link });
+    expect(q.take(7, true, false)).toBe(link);
+  });
   it('roundtrips release/debug intents while rejecting auth, duplicate keys and foreign schemes', () => {
     for (const appId of ['me.cuberoot.app', 'me.cuberoot.app.debug']) {
       const url = notificationOpenUrl(appId, tap);

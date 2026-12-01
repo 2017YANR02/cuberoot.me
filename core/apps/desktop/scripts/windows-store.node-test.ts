@@ -41,3 +41,13 @@ test('packaging rejects non-PE, truncated PE and mismatched architecture', () =>
   pe.writeUInt32LE(127, 0x3c);
   assert.throws(() => verifyX64Executable(pe));
 });
+
+test('declares the push COM identity and framework only for a configured MSIX', () => {
+  const identity = readIdentity(env);
+  const appId = '35805974-073c-44ee-ab93-b8ce66c3d529';
+  assert.ok(!renderManifest(identity).includes('<com:ComServer>'));
+  assert.throws(() => renderManifest(identity, 'invalid-id'));
+  const push = renderManifest(identity, appId);
+  assert.ok(push.includes('<com:Class Id="' + appId + '"'));
+  assert.ok(push.includes('Name="Microsoft.WindowsAppRuntime.1.8"'));
+});
