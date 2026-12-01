@@ -16,7 +16,7 @@
 | Android 工信部 ICP 变更 | 2026-11-27 回读阿里云订单，仍在管局审核。App 信息显示安卓平台，未见鸿蒙字段。页面预估 11 个工作日，以实际结果为准。 | 等待管局结果，收到补正后按通知处理。通过后在同一 App 核对 Android 字段，再按正式签名材料办理鸿蒙接入。[阿里云我的备案](https://beian.aliyun.com/pcContainer/myorder) |
 | 鸿蒙应用市场中国大陆提审 | 华为实名认证于 2026-11-24 通知通过。2026-11-27 已用上海魔方根科技有限公司创建手机端 HarmonyOS 应用「魔方根」，包名 `me.cuberoot.app`，华为 APP ID `6917622938812608607`。发布证书及 AppGallery 发布 Profile 已生效，有效期至 2029-11-27。带正式图标的 `0.1.1`（`1001`）通过 SDK 双层验签，华为软件包合法性「已达标」，上架自检「检测中」。大陆草稿已保存，关联正式包、三张鸿蒙模拟器截图、中文简介和隐私政策链接；已保存官网、工具分类和标签、正式图标。「工具」页实测可见 AI 助手入口，草稿已勾选涉及文本生成及个人信息收集。版本状态「未提交」。[构建证据](../product/apps/mobile-app-roadmap.md) | 阿里云安卓在办单仍处管局审核，App 记录「变更」按钮禁用。该单结束后用本次发布证书特征新增鸿蒙运行平台。华为要求在「授权书及其他材料」上传 AI 生成标识材料和相关资质，百炼现有证明适用的是 Apple App ID，先核对鸿蒙适用范围与终版。继续补内容分级、细项隐私标签、审核测试账号、经短信验证的负责人联系方式及适用资质，核对自检后再提交。[华为发布草稿](https://developer.huawei.com/consumer/cn/hdc-console/#/app/v2093002396023167296?appId=6917622938812608607&projectId=101653523865899490) · [华为备案指引](https://developer.huawei.com/consumer/cn/doc/App/50130/) |
 | 抖音小程序工信部 ICP 与发布 | 2026-11-26 查到新公司小程序管局「审核通过」，实际通过日期未显示。版本 `1.0.0` 于 2026-11-25 提交，当前审核中，暂无线上版本。 | 版本通过后按授权发布并核对真机。公安小程序登记结果在公安工作台查看。[备案页](https://developer.open-douyin.com/microapp/tt550923b4cb7781f301/setting/base/registration) · [版本管理](https://developer.open-douyin.com/microapp/tt550923b4cb7781f301/publish) |
-| iOS、macOS 商店版本 | 2026-11-27，iOS `1.0.2` 构建 `8` 因 iPhone 和 iPad 登录卡在浏览器回跳被拒（2.1(a)）。构建 `9` 使用 App 内邮箱密码登录，已用 ASC CLI 于 03:46 PST 沿原审核单与月卡、年卡、订阅组一并重送。提交和版本均回读为「等待审核」，中国大陆和美国均为可用分发地区。macOS `0.1.2` 构建 `7` 回读为「等待审核」。总排期已更新 27E 和 27F。 | [iOS 审核详情](https://appstoreconnect.apple.com/apps/6816632957/distribution/reviewsubmissions/details/63c0190e-a8d1-4682-9c35-f979b1c14667) · [macOS 审核详情](https://appstoreconnect.apple.com/apps/6816632957/distribution/reviewsubmissions/details/f90c912a-b32d-4ae2-8377-2ab397ccbb3f)。等待 Apple 审核。通过后核验自动发布、大陆和美国商店下载、订阅入口及权益。 |
+| iOS、macOS 商店版本 | 2026-11-27，iOS `1.0.2` 构建 `8` 因 iPhone 和 iPad 登录卡在浏览器回跳被拒（2.1(a)）。构建 `9` 使用 App 内邮箱密码登录，已用 ASC CLI 于 03:46 PST 沿原审核单与月卡、年卡、订阅组一并重送。提交和版本均回读为「等待审核」，中国大陆和美国均为可用分发地区。macOS `0.1.2` 构建 `7` 回读为「等待审核」。总排期已更新 27E 和 27F。2026-11-30 复核，iOS 构建 `9` 的版本和审核单均进入「审核中」，仍设为通过后自动发布。中国大陆和美国商店当前均为 `1.0.1`。 | [iOS 审核详情](https://appstoreconnect.apple.com/apps/6816632957/distribution/reviewsubmissions/details/63c0190e-a8d1-4682-9c35-f979b1c14667) · [macOS 审核详情](https://appstoreconnect.apple.com/apps/6816632957/distribution/reviewsubmissions/details/f90c912a-b32d-4ae2-8377-2ab397ccbb3f)。等待 Apple 审核。通过后核验自动发布、大陆和美国商店下载、订阅入口及权益。 |
 | 公安安全评估 | 新公司历史记录为空，待审核的 CubeRoot 暂不可作为评估对象。 | 原登记通过后再核对实际开放的平台及功能，添加待评估版本，填写自评、下载并用实体公章签盖报告，再上传。 |
 | 百炼授权、上海网信办登记及 Apple 大陆 AI | 2026-11-27 看到通义千问 API 合作证明截图，公司为上海魔方根科技有限公司，所列标识对应 CubeRoot 的 Apple App ID。画面可见甲方章，未核实乙方盖章终版。阿里云审核列表的原申请单显示「已撤回」，未见其他审核单。 | 向百炼核对撤回原因及乙方盖章终版，核对实际调用型号与备案号。若后续用于鸿蒙，向百炼核对是否需另列华为 App ID。上海网信办登记及 Apple AI 合规待办。[阿里云审核单](https://smartservice.console.aliyun.com/service/audit-list) |
 
@@ -58,6 +58,12 @@ Google Play 开发者身份资料与商家收款资料分开维护；旧资料�
 上海魔方根科技有限公司已通过新账号向华为开发者联盟提交企业实名认证资料。控制台回执显示「实名认证审核中」，类型为企业用户，预计 1–2 个工作日，审核通过后邮件通知。旧工作室账号的认证记录只适用于旧主体。
 
 2026-11-27 核对维护者提供的 2026-11-24 认证通过邮件，当前提审准备状态见上表。企业实名认证的提交和通过分别记录。鸿蒙应用尚未提审。
+
+## 2026-11-29 鸿蒙推送自分类权益
+
+上海魔方根科技有限公司已为中国大陆版「魔方根」0.1.1（me.cuberoot.app）开通 Push Kit。华为控制台显示「即时聊天」「订阅」「工作事项提醒」三项均于北京时间 2026-11-29 23:31 提交，状态为「审核中」。可在应用管理的「推送服务 → 配置 → 自分类权益」查看进展和补件要求。[华为分类说明](https://developer.huawei.com/consumer/cn/doc/HarmonyOS-Guides/push-apply-right/)
+
+带推送权限的本地签名包已通过验签，服务器凭据已通过华为鉴权。后续需在已授权通知的鸿蒙真机上验证送达，并回读权益审核结果。工作台总排期已更新并回读。[工作台总排期](https://cuberoot.me/zh/admin/team?section=schedule&schedule=bb5a92ca-79f6-4b19-a548-9af52de60225)
 
 ## 2026-11-22 App 中文名称调整
 
