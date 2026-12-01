@@ -4,6 +4,7 @@
 //   • 看它还原 (watch) — auto-plays the scramble → solve with shared controls.
 //   • 你来拧 (play)   — drag a face to turn it, or drag empty space to orbit.
 
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { RotateCcw } from '@app-foundation/icons/lucide';
@@ -50,18 +51,15 @@ export default function LiveHero() {
         />
       </div>
 
-      <div className="wc-livehero-modes" role="tablist" aria-label={t('魔方互动', 'Cube interaction')}>
-        <button
-          type="button" role="tab" aria-selected={mode === 'watch'}
-          className={`wc-livehero-mode${mode === 'watch' ? ' is-active' : ''}`}
-          onClick={() => switchMode('watch')}
-        >{t('看它还原', 'Watch it solve')}</button>
-        <button
-          type="button" role="tab" aria-selected={mode === 'play'}
-          className={`wc-livehero-mode${mode === 'play' ? ' is-active' : ''}`}
-          onClick={() => switchMode('play')}
-        >{t('你来拧', 'You try')}</button>
-      </div>
+      <LiquidGlassChips
+        ariaLabel={t('魔方互动', 'Cube interaction')}
+        items={[
+          { value: 'watch', label: t('看它还原', 'Watch it solve') },
+          { value: 'play', label: t('你来拧', 'You try') },
+        ] as const}
+        value={mode}
+        onChange={switchMode}
+      />
 
       {mode === 'play' && (
         <div className="wc-livehero-pad">

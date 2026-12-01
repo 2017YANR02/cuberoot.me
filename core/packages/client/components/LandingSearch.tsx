@@ -1245,7 +1245,7 @@ export default function LandingSearch({
         {/* allow-manual-search: Results update on change. The form identifies the field to password managers. */}
         <form
           className={`af-glass-surface landing-search-input${usesAssistantWorkspace ? ' agent-composer-surface' : ''}`}
-          data-af-glass-optics={usesAssistantWorkspace ? 'lens' : undefined}
+          data-af-glass-optics={usesAssistantWorkspace ? 'frosted' : undefined}
           role="search"
           method="get"
           onSubmit={event => event.preventDefault()}
@@ -1364,7 +1364,7 @@ export default function LandingSearch({
           </div>
         )}
         {usesAssistantWorkspace && showDropdown && !assistantDialog && (
-          <div className="af-glass-surface landing-search-results-surface">{searchResults}</div>
+          <div className="af-glass-surface landing-search-results-surface" data-af-glass-role="popover" data-af-glass-optics="frosted">{searchResults}</div>
         )}
       </div>
 

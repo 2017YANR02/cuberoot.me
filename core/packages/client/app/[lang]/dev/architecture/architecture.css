@@ -1392,35 +1392,6 @@
 
 /* ── 11 History toggle (列表 ↔ 日历) ───────────── */
 
-.history-tabs {
-  display: flex;
-  gap: 6px;
-  margin: 0 0 24px;
-  border-bottom: 1px solid var(--rule);
-  padding-bottom: 0;
-}
-.history-tab {
-  background: transparent;
-  border: 1px solid transparent;
-  border-bottom: 0;
-  padding: 10px 18px;
-  font-family: var(--sans);
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--ink-mute);
-  cursor: pointer;
-  border-radius: 6px 6px 0 0;
-  margin-bottom: -1px;
-  transition: color .12s, background .12s, border-color .12s;
-}
-.history-tab:hover { color: var(--ink); background: color-mix(in srgb, var(--accent) 4%, transparent); }
-.history-tab.active {
-  color: var(--accent);
-  background: var(--bg-elev);
-  border-color: var(--rule);
-  border-bottom-color: var(--bg-elev);
-}
-
 /* ── 11 Commits calendar ──────────────────────── */
 
 .cal-stack {
@@ -1615,7 +1586,6 @@
   .cal-note { font-size: 10px; -webkit-line-clamp: 5; }
   .cal-month-head { padding: 10px 14px 8px; }
   .cal-month-title { font-size: 15px; }
-  .history-tab { padding: 8px 12px; font-size: 13px; }
 }
 @media (max-width: 480px) {
   .arch-page .cal-grid .week-row { min-height: 72px; }

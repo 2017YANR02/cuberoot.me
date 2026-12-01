@@ -64,7 +64,6 @@ export default function StackLandingPage() {
     >
       <LiquidGlassChips
         className="stack-directory-switch"
-        role="listbox"
         ariaLabel={t('技术栈分类', 'Technology stack category')}
         items={GROUPS}
         value={group}

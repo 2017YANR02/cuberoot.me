@@ -11,6 +11,7 @@
  *
  * Ported from packages/client-vite/src/pages/memo/colpi/ColpiPage.tsx.
  */
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { ChevronDown } from '@app-foundation/icons/lucide';
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { useParams, usePathname } from 'next/navigation';
@@ -477,26 +478,16 @@ export default function ColpiClient() {
         </div>
 
         <div className="colpi-actions">
-          <div className="colpi-pill-group" role="tablist" aria-label={tr({ zh: '视图', en: 'View'
-        })}>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={viewMode === 'all'}
-              className={`colpi-pill-btn ${viewMode === 'all' ? 'on' : ''}`}
-              onClick={() => setViewMode('all')}
-            >{tr({ zh: '全部', en: 'All' })}</button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={viewMode === 'mine'}
-              className={`colpi-pill-btn ${viewMode === 'mine' ? 'on' : ''}`}
-              disabled={!user}
-              onClick={() => setViewMode('mine')}
-              title={user ? '' : tr({ zh: '需要登录', en: 'Login required'
-                          })}
-            >{tr({ zh: '我的', en: 'Mine' })}</button>
-          </div>
+          <LiquidGlassChips
+            ariaLabel={tr({ zh: '视图', en: 'View' })}
+            items={[
+              { value: 'all', label: tr({ zh: '全部', en: 'All' }) },
+              { value: 'mine', label: tr({ zh: '我的', en: 'Mine' }), disabled: !user,
+                title: user ? undefined : tr({ zh: '需要登录', en: 'Login required' }) },
+            ] as const}
+            value={viewMode}
+            onChange={setViewMode}
+          />
           <button
             className={`colpi-toggle-btn ${hideOffensive ? 'on' : ''}`}
             onClick={() => setHideOffensive(v => !v)}

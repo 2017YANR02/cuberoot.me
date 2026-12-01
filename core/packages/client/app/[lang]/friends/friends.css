@@ -19,29 +19,7 @@
 }
 
 .friends-actions a.friends-action { text-decoration: none; }
-
-.friends-tabs {
-  position: relative;
-  isolation: isolate;
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  width: min(100%, 480px);
-  margin-bottom: 24px;
-}
-.friends-tabs::before {
-  content: '';
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 25%;
-  border-radius: 8px;
-  background: var(--accent-soft);
-  transform: translateX(0);
-  transition: transform 180ms ease;
-  pointer-events: none;
-}
-.friends-tabs[data-view='friends']::before { transform: translateX(100%); }
-.friends-tabs[data-view='requests']::before { transform: translateX(200%); }
-.friends-tabs[data-view='blocked']::before { transform: translateX(300%); }
+.friends-view-picker { margin-bottom: 24px; }
 .friends-view {
   min-width: 0;
   min-height: max(560px, calc(100vh - 220px));
@@ -55,7 +33,6 @@
 }
 @keyframes friends-view-enter { from { opacity: 0; } to { opacity: 1; } }
 
-.friends-tab,
 .friends-action {
   appearance: none;
   display: inline-flex;
@@ -69,14 +46,6 @@
   font: inherit;
   font-size: 14px;
   cursor: pointer;
-}
-
-.friends-tab { position: relative; min-width: 0; min-height: 44px; padding: 7px 8px; white-space: nowrap; }
-.friends-tab:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-.friends-tab:hover { color: var(--foreground); }
-.friends-tab[aria-selected='true'] {
-  color: var(--foreground);
-  font-weight: 600;
 }
 
 .friends-search-section,
@@ -256,9 +225,6 @@ a.friends-identity:hover strong { color: var(--accent); }
 @keyframes friends-spin { to { transform: rotate(360deg); } }
 
 @media (max-width: 480px) {
-  .friends-tabs { width: 100%; margin-bottom: 20px; }
-  .friends-tab { font-size: 12px; padding-inline: 4px; gap: 4px; }
-  .friends-tab svg { width: 14px; height: 14px; flex-shrink: 0; }
   .friends-user-row { align-items: flex-start; flex-wrap: wrap; }
   .friends-identity { flex: 0 0 100%; width: 100%; }
   .friends-actions { margin-left: 48px; }
@@ -281,6 +247,5 @@ a.friends-identity:hover strong { color: var(--accent); }
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .friends-tabs::before { transition: none; }
   .friends-view { animation: none; }
 }

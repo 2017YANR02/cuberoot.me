@@ -613,33 +613,6 @@
 }
 
 /* segmented / select */
-.paint-seg {
-  display: inline-flex;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  overflow: hidden;
-  flex: 1;
-}
-.paint-seg .paint-seg-btn {
-  flex: 1;
-  border: none;
-  background: var(--bg);
-  color: var(--muted);
-  height: 28px;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 12px;
-  border-right: 1px solid var(--border);
-}
-.paint-seg .paint-seg-btn:last-child {
-  border-right: none;
-}
-.paint-seg .paint-seg-btn.is-on {
-  background: var(--accent);
-  color: var(--user-accent-foreground, #fff);
-}
 .paint-select {
   flex: 1;
   height: 28px;
@@ -1150,8 +1123,7 @@
 
   /* fatter inspector controls for fingers */
   .paint-field,
-  .paint-select,
-  .paint-seg .paint-seg-btn {
+  .paint-select {
     height: 34px;
   }
   .paint-swatch {

@@ -1,5 +1,6 @@
 'use client';
 
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import MoreToggle from '@/components/MoreToggle';
 import { useContentRefreshKey } from '@/hooks/useContentRefreshKey';
 
@@ -487,6 +488,8 @@ function SitesPageInner() {
   const flipState = useRef<ViewSnapshot | null>(null);
   const flipAnimation = useRef<Animation[]>([]);
   const preparedView = useRef<{ state: ViewSnapshot; time: number } | null>(null);
+
+  const pointerViewSelection = useRef(false);
 
   function prepareView(next: ViewMode) {
     const list = listRef.current;
@@ -1229,13 +1232,13 @@ function SitesPageInner() {
                 )}
               </div>
             )}
-            <div className="sites-view-toggle" role="group" aria-label={t('视图', 'View')}>
-              <button type="button" className={`sites-view-btn${viewMode === 'list' ? ' is-active' : ''}`} onPointerEnter={() => prepareView('list')} onPointerDown={() => prepareView('list')} onFocus={() => prepareView('list')} onClick={(event) => changeViewMode('list', event.detail > 0)} aria-label={t('列表视图', 'List view')} aria-pressed={viewMode === 'list'} title={t('列表视图', 'List view')}>
-                <List size={16} />
-              </button>
-              <button type="button" className={`sites-view-btn${viewMode === 'grid' ? ' is-active' : ''}`} onPointerEnter={() => prepareView('grid')} onPointerDown={() => prepareView('grid')} onFocus={() => prepareView('grid')} onClick={(event) => changeViewMode('grid', event.detail > 0)} aria-label={t('卡片视图', 'Card view')} aria-pressed={viewMode === 'grid'} title={t('卡片视图', 'Card view')}>
-                <LayoutGrid size={16} />
-              </button>
+            <div onPointerEnter={() => prepareView(viewMode === 'list' ? 'grid' : 'list')}
+              onPointerDownCapture={() => { pointerViewSelection.current = true; }}
+              onKeyDownCapture={() => { pointerViewSelection.current = false; }}>
+              <LiquidGlassChips ariaLabel={t('视图', 'View')} items={[
+                { value: 'list', label: <List size={16} />, iconOnly: true, title: t('列表视图', 'List view') },
+                { value: 'grid', label: <LayoutGrid size={16} />, iconOnly: true, title: t('卡片视图', 'Card view') },
+              ] as const} value={viewMode} onChange={next => changeViewMode(next, pointerViewSelection.current)} />
             </div>
           </div>
         )}

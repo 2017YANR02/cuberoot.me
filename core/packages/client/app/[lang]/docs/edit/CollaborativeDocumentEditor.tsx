@@ -1,5 +1,6 @@
 'use client';
 
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   Bell, BellOff, Check, CheckSquare, Clock3, Image as ImageIcon, Link2, MessageSquare,
@@ -272,7 +273,11 @@ export function CollaborativeDocumentEditor({ session, details, title, onError, 
     {searchOpen && <div className="doc-searchbar"><Search size={16} />{/* allow-manual-search: Typing finds the first match; Enter advances to the next match. */}<SearchInput inputClassName="doc-search-input" value={searchText} onChange={setSearchText} onKeyDown={(event) => { if (event.key === 'Enter') findNext(); }} placeholder={tr({ zh: '查找', en: 'Find' })} autoFocus /><input autoComplete="off" className="doc-search-input" value={replaceText} onChange={(event) => setReplaceText(event.target.value)} placeholder={tr({ zh: '替换为', en: 'Replace with' })} /><button className="doc-search-action" type="button" onClick={findNext}><T zh="下一个" en="Next" /></button><button className="doc-search-action" type="button" disabled={!canEdit} onClick={replaceCurrent}><T zh="替换" en="Replace" /></button><button className="doc-search-action" type="button" disabled={!canEdit} onClick={replaceAll}><T zh="全部替换" en="Replace all" /></button><ClearButton variant="standalone" ariaLabel={tr({ zh: '关闭查找', en: 'Close find' })} onClick={() => setSearchOpen(false)} /></div>}
     {mode === 'suggest' && !readOnly && <p className="doc-mode-notice"><MessageSquare size={16} /><T zh="建议模式不会直接改正文。选择文字或放置光标后，在建议侧栏提交替换内容。" en="Suggesting mode does not edit directly. Select text or place the cursor, then submit a replacement in the sidebar." /></p>}
     <DocumentCanvas editor={editor} zoom={zoom} wide={widePage}>{sideOpen && <aside className="doc-sidebar">
-      <div className="doc-side-head"><div className="doc-side-tabs" role="tablist"><button className="doc-side-tab" type="button" role="tab" aria-label={tr({ zh: '批注', en: 'Comments' })} aria-selected={sideTab === 'comments'} onClick={() => setSideTab('comments')}><MessageSquare size={16} /><span>{openComments.length}</span></button><button className="doc-side-tab" type="button" role="tab" aria-label={tr({ zh: '建议', en: 'Suggestions' })} aria-selected={sideTab === 'suggestions'} onClick={() => setSideTab('suggestions')}><Pilcrow size={16} /><span>{openSuggestions.length}</span></button><button className="doc-side-tab" type="button" role="tab" aria-label={tr({ zh: '修改记录', en: 'Activity' })} aria-selected={sideTab === 'activity'} onClick={() => setSideTab('activity')}><Clock3 size={16} /></button></div><ClearButton variant="standalone" ariaLabel={tr({ zh: '关闭侧栏', en: 'Close sidebar' })} onClick={() => setSideOpen(false)} /></div>
+      <div className="doc-side-head"><LiquidGlassChips ariaLabel={tr({ zh: '侧栏视图', en: 'Sidebar view' })} items={[
+        { value: 'comments', label: <><MessageSquare size={16} />{openComments.length}</>, iconOnly: true, title: tr({ zh: '批注', en: 'Comments' }) },
+        { value: 'suggestions', label: <><Pilcrow size={16} />{openSuggestions.length}</>, iconOnly: true, title: tr({ zh: '建议', en: 'Suggestions' }) },
+        { value: 'activity', label: <Clock3 size={16} />, iconOnly: true, title: tr({ zh: '修改记录', en: 'Activity' }) },
+      ] as const} value={sideTab} onChange={setSideTab} /><ClearButton variant="standalone" ariaLabel={tr({ zh: '关闭侧栏', en: 'Close sidebar' })} onClick={() => setSideOpen(false)} /></div>
       {sideTab === 'comments' && <CollaborativeComments ydoc={session.ydoc} canComment={!readOnly} quote={selectedText()} focus={focusComment} createAnchor={() => {
         const { from, to } = editor.state.selection; const mapping = mappingFor(editor);
         return mapping && to > from ? createDocumentAnchor(session.ydoc.getXmlFragment('default'), mapping, from, to, selectedText()) : null;

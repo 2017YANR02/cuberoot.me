@@ -30,11 +30,11 @@ export default function AssistantComposerSettings({ provider, thinking, openaiAv
   const combined = model + ' · ' + mode;
   const modelChips = (close?: () => void) => (
     <LiquidGlassChips items={providers} value={provider} getLabel={id => modelNames[id]}
-      role="listbox" ariaLabel={modelTitle} onChange={onProviderChange} onCommit={close} />
+      ariaLabel={modelTitle} onChange={onProviderChange} onCommit={close} />
   );
   const modeChips = (close?: () => void) => (
     <LiquidGlassChips items={thinkingModes} value={thinking} getLabel={id => tr(modeNames[id])}
-      role="listbox" ariaLabel={modeTitle} onChange={onThinkingChange} onCommit={close} />
+      ariaLabel={modeTitle} onChange={onThinkingChange} onCommit={close} />
   );
   const menu = {
     items: [], onChange: () => {}, side: 'top', align: 'center', variant: 'plain',

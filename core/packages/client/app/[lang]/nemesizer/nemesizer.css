@@ -78,7 +78,6 @@
 .nemesizer-loading { text-align: center; padding: 48px 16px; color: var(--muted-foreground); }
 .nemesizer-flag-icon { display: inline-block; width: 22px; vertical-align: middle; margin-right: 6px; }
 @media (max-width: 480px) {
-  .nemesizer-tabs .lg-chips-chip { padding-inline: 10px; }
   .nemesizer-sort { width: 100%; }
   .nemesizer-whatif-row { gap: 8px; padding-inline: 8px; }
   .nemesizer-page .wse-table th,

@@ -1,5 +1,6 @@
 'use client';
 
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import MoreToggle from '@/components/MoreToggle';
 import { useEffect, useState, useMemo, useCallback } from 'react';
 import { ChevronLeft, ChevronRight } from '@app-foundation/icons/lucide';
@@ -213,14 +214,11 @@ export default function HistoryArchive() {
   const [mode, setMode] = useState<'list' | 'calendar'>('list');
   return (
     <>
-      <div className="history-tabs" role="tablist">
-        <button type="button" className={`history-tab${mode === 'list' ? ' active' : ''}`} onClick={() => setMode('list')} aria-selected={mode === 'list'}>
-          {lang === 'zh' ? `列表  ·  ${TIMELINE.length} 件重大` : `List  ·  ${TIMELINE.length} majors`}
-        </button>
-        <button type="button" className={`history-tab${mode === 'calendar' ? ' active' : ''}`} onClick={() => setMode('calendar')} aria-selected={mode === 'calendar'}>
-          {lang === 'zh' ? `日历  ·  逐日总结 (${DAYS.length} 天)` : `Calendar  ·  per-day summary (${DAYS.length} days)`}
-        </button>
-      </div>
+      <LiquidGlassChips ariaLabel={lang === 'zh' ? '历史视图' : 'History view'}
+        items={[
+          { value: 'list', label: lang === 'zh' ? `列表  ·  ${TIMELINE.length} 件重大` : `List  ·  ${TIMELINE.length} majors` },
+          { value: 'calendar', label: lang === 'zh' ? `日历  ·  逐日总结 (${DAYS.length} 天)` : `Calendar  ·  per-day summary (${DAYS.length} days)` },
+        ] as const} value={mode} onChange={setMode} />
       {mode === 'list' ? <Timeline /> : <CommitsCalendar />}
     </>
   );

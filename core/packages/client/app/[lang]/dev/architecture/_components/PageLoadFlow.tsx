@@ -1,5 +1,6 @@
 'use client';
 
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { useState } from 'react';
 import { tr } from '@/i18n/tr';
 
@@ -93,14 +94,15 @@ export default function PageLoadFlow() {
 
   return (
     <div className="plf-root">
-      <div className="plf-tabs" role="tablist">
-        <button type="button" role="tab" aria-selected={variant === 'fork'} className={`plf-tab${variant === 'fork' ? ' active' : ''}`} onClick={() => setVariant('fork')}>
-          {tr({ zh: '双轨对比', en: 'Path comparison' })}
-        </button>
-        <button type="button" role="tab" aria-selected={variant === 'swimlane'} className={`plf-tab${variant === 'swimlane' ? ' active' : ''}`} onClick={() => setVariant('swimlane')}>
-          {tr({ zh: '分层泳道', en: 'Layer swimlane' })}
-        </button>
-      </div>
+      <LiquidGlassChips
+        ariaLabel={tr({ zh: '流程视图', en: 'Flow view' })}
+        items={[
+          { value: 'fork', label: tr({ zh: '双轨对比', en: 'Path comparison' }) },
+          { value: 'swimlane', label: tr({ zh: '分层泳道', en: 'Layer swimlane' }) },
+        ] as const}
+        value={variant}
+        onChange={setVariant}
+      />
       <div className="plf-body">{variant === 'fork' ? <ForkDiagram /> : <SwimlaneDiagram />}</div>
       <p className="plf-caption">{tr({ zh: '实际耗时取决于网络、缓存、页面与数据量，因此这里展示顺序而不是伪精确数字。', en: 'Actual timing depends on the network, cache, page, and data size, so this view shows order instead of false precision.' })}</p>
     </div>

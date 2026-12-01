@@ -96,35 +96,7 @@
 
 .colpi-search-input.search-control--with-clear { padding-right: 30px; }
 
-.colpi-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-
-/* Segmented pill toggle (e.g. 全部 / 我的). */
-.colpi-pill-group {
-  display: inline-flex;
-  border: 1px solid var(--c-border);
-  border-radius: 4px;
-  background: #fff;
-  overflow: hidden;
-}
-.colpi-pill-group .colpi-pill-btn {
-  border: none;
-  background: transparent;
-  padding: 6px 10px;
-  font-size: 12px;
-  cursor: pointer;
-  color: var(--c-text);
-  font-family: inherit;
-  border-right: 1px solid var(--c-border);
-}
-.colpi-pill-group .colpi-pill-btn:last-child { border-right: none; }
-.colpi-pill-group .colpi-pill-btn.on {
-  background: var(--c-active);
-  color: var(--accent-foreground);
-}
-.colpi-pill-group .colpi-pill-btn:disabled {
-  color: var(--c-faded);
-  cursor: not-allowed;
-}.colpi-toggle-btn {
+.colpi-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }.colpi-toggle-btn {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -706,7 +678,6 @@ html[data-theme=dark] .colpi-page {
 }
 
 @media (prefers-color-scheme: dark) {html:not([data-theme=light]) .colpi-page .colpi-search .colpi-search-input,
-html:not([data-theme=light]) .colpi-page .colpi-pill-group,
 html:not([data-theme=light]) .colpi-page .colpi-toggle-btn:not(.on),
 html:not([data-theme=light]) .colpi-page .colpi-langpicker-trigger,
 html:not([data-theme=light]) .colpi-page .colpi-detail-submit .colpi-submit-input,
@@ -719,7 +690,6 @@ html:not([data-theme=light]) .colpi-page .colpi-flag-btn {
     background: var(--card);
   }
 }html[data-theme=dark] .colpi-page .colpi-search .colpi-search-input,
-html[data-theme=dark] .colpi-page .colpi-pill-group,
 html[data-theme=dark] .colpi-page .colpi-toggle-btn:not(.on),
 html[data-theme=dark] .colpi-page .colpi-langpicker-trigger,
 html[data-theme=dark] .colpi-page .colpi-detail-submit .colpi-submit-input,

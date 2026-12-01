@@ -1,5 +1,6 @@
 'use client';
 
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import BoolToggle from '@/components/BoolToggle';
 
 import { useEffect, useRef, useState } from 'react';
@@ -240,10 +241,17 @@ function LessonCreator({ courseId, draftKey, nextOrdinal, entity, busy, runActio
       <div><h1>{t('新增课时', 'Add lesson')}</h1><p>{entity?.title}</p></div>
       <span className="platform-lesson-draft-status" role="status">{draftMessage || (saved ? t('草稿自动保存在此设备', 'Draft autosaved on this device') : t('无法保存本地草稿', 'Local draft unavailable'))}</span>
     </div>
-    <div className="platform-lesson-create-modes" aria-label={t('课时类型', 'Lesson type')}>
-      <button type="button" className={`platform-button${draft.mode === 'video' ? ' platform-button-primary' : ''}`} aria-pressed={draft.mode === 'video'} disabled={saving} onClick={() => update({ mode: 'video' })}>{t('视频课时', 'Video lesson')}</button>
-      <button type="button" className={`platform-button${draft.mode === 'text' ? ' platform-button-primary' : ''}`} aria-pressed={draft.mode === 'text'} disabled={saving} onClick={() => update({ mode: 'text' })}>{t('图文课时', 'Text lesson')}</button>
-    </div>
+    <fieldset disabled={saving} className="segment-fieldset">
+      <LiquidGlassChips
+        ariaLabel={t('课时类型', 'Lesson type')}
+        items={[
+          { value: 'video', label: t('视频课时', 'Video lesson') },
+          { value: 'text', label: t('图文课时', 'Text lesson') },
+        ] as const}
+        value={draft.mode}
+        onChange={mode => update({ mode })}
+      />
+    </fieldset>
     {draft.mode === 'video' && <>
       <PlatformLessonVideoUpload key={draft.slug} courseId={courseId} video={video} disabled={saving || !!busy}
         onVideoChange={(next, same) => { if (!same) setCover(undefined); update({ video: next, durationSeconds: same ? latest.current.durationSeconds : undefined }); }}

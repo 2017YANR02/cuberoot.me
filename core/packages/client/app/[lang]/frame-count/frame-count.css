@@ -58,15 +58,6 @@
   padding: 16px clamp(12px, 3vw, 30px) 0;
 }
 
-.video-tools-modes {
-  display: flex;
-  flex: 1;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 6px;
-}
-
-.video-tools-mode,
 .fc-reconstruct-btn {
   display: inline-flex;
   align-items: center;
@@ -77,21 +68,10 @@
   font-size: 0.85rem;
 }
 
-.video-tools-mode[aria-pressed='true'] {
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
 @media (max-width: 760px) {
   .video-tools-page > .fc-header {
     flex-wrap: wrap;
   }
-  .video-tools-modes {
-    flex: 0 0 100%;
-    order: 1;
-    justify-content: flex-start;
-  }
-  .video-tools-mode { min-height: 44px; }
 }
 
 .fc-title {
@@ -740,26 +720,6 @@
   color: var(--muted-foreground);
   margin-right: 4px;
   letter-spacing: 0.3px;
-}
-.fc-method-opt {
-  background: color-mix(in srgb, var(--foreground) 4%, transparent);
-  border: 1px solid color-mix(in srgb, var(--foreground) 10%, transparent);
-  color: var(--muted-foreground);
-  padding: 3px 9px;
-  border-radius: 10px;
-  font-size: 0.72rem;
-  cursor: pointer;
-  transition: background 0.15s, color 0.15s, border-color 0.15s;
-}
-.fc-method-opt:hover {
-  background: color-mix(in srgb, var(--foreground) 8%, transparent);
-  color: var(--foreground);
-}
-.fc-method-opt.active {
-  background: color-mix(in srgb, var(--accent) 15%, transparent);
-  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
-  color: var(--accent);
-  font-weight: 600;
 }
 .fc-method-wca-badge {
   display: inline-block;

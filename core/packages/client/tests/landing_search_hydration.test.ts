@@ -109,21 +109,21 @@ describe('LandingSearch placeholder hydration', () => {
     vi.unstubAllGlobals();
   });
 
-  it('keeps the mobile glass lens on the floating field when switching to dictation', async () => {
+  it('keeps the frosted material on the floating field when switching to dictation', async () => {
     const host = document.createElement('div');
     const root = createRoot(host);
-    const lens = '[data-af-glass-optics="lens"]';
+    const frosted = '[data-af-glass-optics="frosted"]';
     try {
       await act(async () => root.render(createElement(LandingSearch, { cards: [], lang: 'zh', persistentResults: true })));
-      expect(host.querySelector(lens)).toBeNull();
+      expect(host.querySelector(frosted)).toBeNull();
 
       await act(async () => root.render(createElement(LandingSearch, { cards: [], lang: 'zh', workspaceEntry: true })));
-      expect(host.querySelectorAll(lens)).toHaveLength(1);
-      expect(host.querySelector(lens)).toBe(host.querySelector('form.landing-search-input'));
+      expect(host.querySelectorAll(frosted)).toHaveLength(1);
+      expect(host.querySelector(frosted)).toBe(host.querySelector('form.landing-search-input'));
 
       await act(async () => host.querySelector<HTMLButtonElement>('.landing-search-dictation')!.click());
-      expect(host.querySelectorAll(lens)).toHaveLength(1);
-      expect(host.querySelector(lens)).toBe(host.querySelector('form.landing-search-input'));
+      expect(host.querySelectorAll(frosted)).toHaveLength(1);
+      expect(host.querySelector(frosted)).toBe(host.querySelector('form.landing-search-input'));
       expect(host.querySelector('.landing-search-field')).toBeTruthy();
     } finally {
       await act(async () => root.unmount());

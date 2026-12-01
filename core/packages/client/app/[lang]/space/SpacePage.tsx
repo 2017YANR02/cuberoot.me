@@ -1,5 +1,6 @@
 'use client';
 
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import BackHome from '@/components/BackHome';
 import MoreToggle from '@/components/MoreToggle';
 import { useEffect, useRef, useState } from 'react';
@@ -282,11 +283,15 @@ export default function SpacePage() {
         <aside className="space-inspector" aria-label={tr({ zh: '摆放工具', en: 'Placement tools' })}>
           <CompactSelect label={name || tr({ zh: '选择物件', en: 'Select object' })} ariaLabel={tr({ zh: '空间中的魔方', en: 'Cubes in the space' })} value={active?.id ?? ''} valueText={name || tr({ zh: '选择物件', en: 'Select object' })} items={objects.map((o, i) => ({ value: o.id, label: `${tr(PUZZLES[o.kind])} ${i + 1}` }))} onChange={id => { cancel(); setSelected(id); }} />
           {active ? <>
-            <div className="space-modes space-row">
-              <button className="space-control" aria-pressed={mode === 'translate'} onClick={() => setMode('translate')}><Move size={16} />{tr({ zh: '移动', en: 'Move' })}</button>
-              <button className="space-control" aria-pressed={mode === 'rotate'} onClick={() => setMode('rotate')}><RotateCw size={16} />{tr({ zh: '摆放旋转', en: 'Rotate object' })}</button>
-              <button className="space-control" aria-pressed={mode === 'twist'} onClick={() => { setMode('twist'); scene.current?.focus(); }}><RotateCcw size={16} />{tr({ zh: '拧魔方', en: 'Twist puzzle' })}</button>
-            </div>
+            <LiquidGlassChips ariaLabel={tr({ zh: '操作模式', en: 'Interaction mode' })}
+              items={[
+                { value: 'translate', label: <><Move size={16} />{tr({ zh: '移动', en: 'Move' })}</> },
+                { value: 'rotate', label: <><RotateCw size={16} />{tr({ zh: '摆放旋转', en: 'Rotate object' })}</> },
+                { value: 'twist', label: <><RotateCcw size={16} />{tr({ zh: '拧魔方', en: 'Twist puzzle' })}</> },
+              ] as const} value={mode} onChange={next => {
+                setMode(next);
+                if (next === 'twist') scene.current?.focus();
+              }} />
             {mode === 'twist' ? <div className="space-turns space-row">
               {active.kind !== 'sq1' && <button className="space-control" aria-pressed={inverse} onClick={() => setInverse(v => !v)}>{tr({ zh: '逆时针', en: 'Inverse' })}</button>}
               {turnButtons(active.kind).map(move => <button className="space-control" key={move} disabled={!sceneReady || turnLimitReached} onClick={() => setTurnBlocked(!scene.current?.twist(move + (inverse && active.kind !== 'sq1' ? "'" : '')))}>{move}{inverse && active.kind !== 'sq1' ? "'" : ''}</button>)}

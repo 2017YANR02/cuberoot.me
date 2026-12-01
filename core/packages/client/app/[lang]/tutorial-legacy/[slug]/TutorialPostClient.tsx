@@ -1,5 +1,6 @@
 'use client';
 
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import PageBackLink from '@/components/PageBackLink';
 import { useState } from 'react';
 import { useParams } from 'next/navigation';
@@ -74,20 +75,15 @@ export default function TutorialPostClient() {
         }) : isSpeffz ? tr({ zh: 'Speffz 字母编码', en: 'Speffz Letter Scheme' }) : title}</strong>
         </div>
         {hasPretty ? (
-          <div className="tutorial-lang-switch" role="tablist" aria-label={tr({ zh: '版式', en: 'Layout' })}>
-            <button
-              className={'tutorial-lang-chip tutorial-btn' + (view === 'pretty' ? ' is-active' : '')}
-              onClick={() => setView('pretty')}
-            >
-              {tr({ zh: '精美版', en: 'Polished' })}
-            </button>
-            <button
-              className={'tutorial-lang-chip tutorial-btn' + (view === 'raw' ? ' is-active' : '')}
-              onClick={() => setView('raw')}
-            >
-              {tr({ zh: '原始版', en: 'Original' })}
-            </button>
-          </div>
+          <LiquidGlassChips
+            ariaLabel={tr({ zh: '版式', en: 'Layout' })}
+            items={[
+              { value: 'pretty', label: tr({ zh: '精美版', en: 'Polished' }) },
+              { value: 'raw', label: tr({ zh: '原始版', en: 'Original' }) },
+            ] as const}
+            value={view}
+            onChange={setView}
+          />
         ) : (
           <div className="tutorial-lang-switch">
             <button

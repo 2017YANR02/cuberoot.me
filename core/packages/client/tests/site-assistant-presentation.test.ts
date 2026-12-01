@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, createElement, type AnchorHTMLAttributes, type ReactNode, type ComponentProps } from 'react';
 import { createRoot } from 'react-dom/client';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SITE_ASSISTANT_QUESTION_MAX_LENGTH, type AssistantAnswer } from '@cuberoot/shared/site-assistant';
 
 vi.mock('next/link',()=>({useLinkStatus:()=>({pending:false}),default:({children,prefetch:_prefetch,...props}:AnchorHTMLAttributes<HTMLAnchorElement> & {children?:ReactNode;prefetch?:boolean})=>createElement('a',props,children)}));
@@ -31,6 +31,10 @@ const result:AssistantAnswer={answer:'日期见下表。',sources,actions:source
     rows:[['World Championship','Seattle','US','2025-07-03~06'],['Taipei','Taipei','TW','2026-01-01']]}],
 };
 const roots:Array<ReturnType<typeof createRoot>>=[];
+beforeEach(() => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+  vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false, addEventListener() {}, removeEventListener() {} })));
+});
 afterEach(async()=>{await act(async()=>{roots.forEach(root=>root.unmount());});roots.length=0;document.body.innerHTML='';});
 async function render(answer:AssistantAnswer,overrides:Partial<ComponentProps<typeof SiteAssistantDialog>>={}) {
   changeAppLanguage('zh');
@@ -237,7 +241,7 @@ describe('assistant general conversation controls',()=>{
     const button=document.querySelector<HTMLButtonElement>('[aria-label="聊天模型"]')!;
     expect(button.textContent).toContain('Qwen-3.8 Flash');
     await act(async()=>button.click());
-    const options=[...document.querySelectorAll<HTMLElement>('[role="option"]')];
+    const options=[...document.querySelectorAll<HTMLElement>('[role="radio"]')];
     expect(options.map(option=>option.textContent)).toEqual(['Qwen-3.8 Flash','DeepSeek Flash']);
     await act(async()=>options[1].click());
     expect(props.onProviderChange).toHaveBeenCalledWith('deepseek');
@@ -247,15 +251,16 @@ describe('assistant general conversation controls',()=>{
     const trigger = document.querySelector<HTMLButtonElement>('button[aria-label="模型和思考模式"]')!;
     await act(async () => trigger.click());
     const panel = document.querySelector('.site-assistant-settings-menu')!;
-    const [models, modes] = panel.querySelectorAll('.lg-chips[role="listbox"]');
-    const choices = (group: Element) => Array.from(group.querySelectorAll<HTMLButtonElement>('[role="option"]'));
+    const [models, modes] = panel.querySelectorAll('[role="radiogroup"]');
+    const choices = (group: Element) => Array.from(group.querySelectorAll<HTMLButtonElement>('[role="radio"]'));
     expect(choices(models).map(item => item.textContent)).toEqual(['GPT-6 Luna', 'Qwen-3.8 Flash', 'DeepSeek Flash']);
     await act(async () => choices(models)[2].click());
     await act(async () => choices(modes)[1].click());
     expect(props.onProviderChange).toHaveBeenCalledWith('deepseek');
     expect(props.onThinkingChange).toHaveBeenCalledWith('fast');
-    expect(models.querySelector('[aria-selected="true"]')?.textContent).toBe('DeepSeek Flash');
-    expect(modes.querySelector('[aria-selected="true"]')?.textContent).toBe('快速');
+    await act(async () => roots.at(-1)!.render(createElement(SiteAssistantDialog, { ...props, provider: 'deepseek', thinking: 'fast' })));
+    expect(models.querySelector('[aria-checked="true"]')?.textContent).toBe('DeepSeek Flash');
+    expect(modes.querySelector('[aria-checked="true"]')?.textContent).toBe('快速');
     expect(trigger.getAttribute('aria-expanded')).toBe('true');
   });
   it('shows actual execution states and collapses them after completion while revealing a complete answer and table immediately',async()=>{
@@ -327,7 +332,7 @@ describe('assistant general conversation controls',()=>{
     expect(document.body.textContent).toContain('写作与翻译');
     const choose=document.querySelector<HTMLButtonElement>('button[aria-label="思考模式"]')!;
     await act(async()=>choose.click());
-    await act(async()=>{Array.from(document.querySelectorAll<HTMLButtonElement>('[role="option"]')).find(option=>option.textContent==='深入')!.click();});
+    await act(async()=>{Array.from(document.querySelectorAll<HTMLButtonElement>('[role="radio"]')).find(option=>option.textContent==='深入')!.click();});
     expect(props.onThinkingChange).toHaveBeenCalledWith('deep');
     await act(async()=>document.querySelector<HTMLButtonElement>('.site-assistant-compose button[type="submit"]')!.click());
     expect(props.onAsk).toHaveBeenCalledWith(draft,false,[],[],'queue');

@@ -54,18 +54,6 @@
 
 .stack-directory .dev-directory-group h2::before { border-color: var(--signal-info); }
 
-.stack-directory .stack-directory-switch {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  width: min(100%, 520px);
-}
-
-.stack-directory-switch .lg-chips-chip {
-  min-height: 40px;
-  padding-inline: 6px;
-  white-space: normal;
-  line-height: 1.25;
-}
 
 @media (max-width: 680px) {
   .stack-directory .dev-directory-hero {

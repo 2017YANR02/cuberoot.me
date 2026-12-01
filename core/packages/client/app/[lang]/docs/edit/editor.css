@@ -119,9 +119,6 @@
   background: var(--background); box-shadow: 0 8px 25px color-mix(in srgb, var(--foreground) 8%, transparent);
 }
 .doc-side-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 8px; padding: 8px; border-bottom: 1px solid var(--border-default); background: var(--background); }
-.doc-side-tabs { display: flex; align-items: center; gap: 3px; }
-.doc-side-tab { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; padding: 5px 9px; border: 0; border-radius: calc(var(--radius) - 4px); background: transparent; color: var(--muted-foreground); cursor: pointer; }
-.doc-side-tab[aria-selected='true'] { background: var(--muted); color: var(--primary); }
 .doc-side-head > .clear-btn { margin-left: auto; }
 .doc-side-content { padding: 14px 16px 22px; }
 .doc-side-content h2 { margin: 0 0 14px; font-size: 1rem; }

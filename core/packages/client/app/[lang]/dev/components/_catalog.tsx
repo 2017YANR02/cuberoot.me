@@ -2400,9 +2400,8 @@ export const CATALOG: ComponentEntry[] = [
     name: 'LiquidGlassChips',
     import: "import LiquidGlassChips from '@/components/LiquidGlassChips';",
     category: 'toggle',
-    zh: `iOS 分段控件风的胶囊切换器,active thumb 用 liquid-glass 渲染并跟手滑动,横滑过界即切,泛型单选。`,
-    en: `iOS segmented-control-style chip switcher with a liquid-glass thumb that follows the finger and switches on drag-over; generic single-select.`,
-    note: { zh: `使用全站共用的折射滤镜。浏览器不支持折射时显示实色。`, en: `Uses the site-wide refraction filter, with a solid fallback for unsupported browsers.` },
+    zh: `全站分段选择器。并排切换同一内容区的视图、模式或筛选条件，按住或拖动时显示 Glisse 的玻璃透镜。`,
+    en: `Site-wide segmented control for mutually exclusive views, modes, or filters. Hold or drag to lift Glisse’s glass lens.`,
   },
   {
     name: 'Scramble222ModePicker',

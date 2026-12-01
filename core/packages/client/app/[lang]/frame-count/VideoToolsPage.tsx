@@ -1,5 +1,6 @@
 'use client';
 
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { Film, HelpCircle, MonitorDown, Timer } from '@app-foundation/icons/lucide';
 import dynamic from 'next/dynamic';
 import { parseAsStringEnum, useQueryState } from 'nuqs';
@@ -66,12 +67,14 @@ export default function VideoToolsPage({ title }: { title: string }) {
           <HelpCircle size={18} strokeWidth={1.75} aria-hidden />
         </Link>}</Tooltip>
       </h1>
-      <div className="video-tools-modes" role="group" aria-label={title}>
-        {tabs.map(({ value, label, Icon }) => <button key={value} type="button" className="btn-secondary video-tools-mode"
-          aria-pressed={counting === (value === 'frames')} disabled={timerBusy} onClick={() => { if (counting !== (value === 'frames')) void setMode(value); }}>
-          <Icon size={16} aria-hidden />{label}
-        </button>)}
-      </div>
+      <fieldset className="segment-fieldset" disabled={timerBusy}>
+          <LiquidGlassChips
+            ariaLabel={title}
+            items={tabs.map(({ value, label, Icon }) => ({ value, label: <><Icon size={16} aria-hidden />{label}</> }))}
+            value={counting ? 'frames' : lastReconMode}
+            onChange={value => { if (counting !== (value === 'frames')) void setMode(value); }}
+          />
+        </fieldset>
       {counting && <Link className="fc-offline-link" href="/download#frame-count-desktop" aria-label={t('离线桌面版', 'Offline desktop app')}>
         <MonitorDown size={15} strokeWidth={1.75} aria-hidden />
         <span>{t('离线桌面版', 'Offline desktop app')}</span>

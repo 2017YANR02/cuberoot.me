@@ -1,5 +1,6 @@
 'use client';
 
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlignStartVertical,
@@ -149,33 +150,23 @@ export default function Inspector() {
             </div>
             <div className="paint-insp-row">
               <span className="paint-insp-label">{t('端', 'Cap')}</span>
-              <div className="paint-seg">
-                {(['butt', 'round', 'square'] as const).map((c) => (
-                  <button
-                    key={c}
-                    type="button"
-                    className={`paint-seg-btn${common(sel, (s) => s.strokeLinecap ?? 'butt') === c ? ' is-on' : ''}`}
-                    onClick={() => update({ strokeLinecap: c }, true)}
-                  >
-                    {c === 'butt' ? t('平', 'Butt') : c === 'round' ? t('圆', 'Round') : t('方', 'Sq')}
-                  </button>
-                ))}
-              </div>
+              <LiquidGlassChips
+                ariaLabel={t('线端', 'Stroke cap')}
+                items={(['butt', 'round', 'square'] as const)}
+                getLabel={c => c === 'butt' ? t('平', 'Butt') : c === 'round' ? t('圆', 'Round') : t('方', 'Sq')}
+                value={common(sel, s => s.strokeLinecap ?? 'butt')}
+                onChange={c => update({ strokeLinecap: c }, true)}
+              />
             </div>
             <div className="paint-insp-row">
               <span className="paint-insp-label">{t('角', 'Join')}</span>
-              <div className="paint-seg">
-                {(['miter', 'round', 'bevel'] as const).map((j) => (
-                  <button
-                    key={j}
-                    type="button"
-                    className={`paint-seg-btn${common(sel, (s) => s.strokeLinejoin ?? 'miter') === j ? ' is-on' : ''}`}
-                    onClick={() => update({ strokeLinejoin: j }, true)}
-                  >
-                    {j === 'miter' ? t('尖', 'Miter') : j === 'round' ? t('圆', 'Round') : t('斜', 'Bevel')}
-                  </button>
-                ))}
-              </div>
+              <LiquidGlassChips
+                ariaLabel={t('线角', 'Stroke join')}
+                items={(['miter', 'round', 'bevel'] as const)}
+                getLabel={j => j === 'miter' ? t('尖', 'Miter') : j === 'round' ? t('圆', 'Round') : t('斜', 'Bevel')}
+                value={common(sel, s => s.strokeLinejoin ?? 'miter')}
+                onChange={j => update({ strokeLinejoin: j }, true)}
+              />
             </div>
           </section>
 
@@ -523,37 +514,17 @@ function TextSection({
       </div>
       <div className="paint-insp-row" style={{ marginTop: 7 }}>
         <span className="paint-insp-label paint-insp-label--wide">{t('对齐', 'Align')}</span>
-        <div className="paint-seg">
-          {(['left', 'center', 'right'] as const).map((a) => (
-            <button
-              key={a}
-              type="button"
-              className={`paint-seg-btn${text.textAlign === a ? ' is-on' : ''}`}
-              title={
-                a === 'left'
-                  ? t('左对齐', 'Left')
-                  : a === 'center'
-                    ? t('居中', 'Center')
-                    : t('右对齐', 'Right')
-              } aria-label={
-                a === 'left'
-                  ? t('左对齐', 'Left')
-                  : a === 'center'
-                    ? t('居中', 'Center')
-                    : t('右对齐', 'Right')
-              }
-              onClick={() => update({ textAlign: a } as Partial<Shape>, true)}
-            >
-              {a === 'left' ? (
-                <AlignLeft size={14} />
-              ) : a === 'center' ? (
-                <AlignCenter size={14} />
-              ) : (
-                <AlignRight size={14} />
-              )}
-            </button>
-          ))}
-        </div>
+        <LiquidGlassChips
+          ariaLabel={t('文本对齐', 'Text alignment')}
+          items={(['left', 'center', 'right'] as const)}
+          getLabel={align => {
+            const Icon = align === 'left' ? AlignLeft : align === 'center' ? AlignCenter : AlignRight;
+            const label = align === 'left' ? t('左对齐', 'Left') : align === 'center' ? t('居中', 'Center') : t('右对齐', 'Right');
+            return <Icon size={14} role="img" aria-label={label}><title>{label}</title></Icon>;
+          }}
+          value={text.textAlign}
+          onChange={a => update({ textAlign: a } as Partial<Shape>, true)}
+        />
       </div>
     </section>
   );

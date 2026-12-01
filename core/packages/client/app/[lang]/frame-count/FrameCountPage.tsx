@@ -5,6 +5,7 @@
  * 数帧工具 — ReconViewer 风格，支持多 Solve 和 Split Mark。
  * 加载本地视频，逐帧控制，标记帧，计算精确时间差。
  */
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { copyClipboardText } from '@/lib/clipboard';
 import {
   ChevronDown, Keyboard as IconKeyboard, Upload as IconUpload,
@@ -2167,24 +2168,21 @@ export default function FrameCountPage({ active, onReconstruct }: {
                 )}
                 {startFramePreview && (
                   <div className="fc-start-suggest">
-                    <div className="fc-method-toggle" role="radiogroup" aria-label={t('frameCount.start.method')}>
+                    <div className="fc-method-toggle">
                       <span className="fc-method-toggle-label">{t('frameCount.start.label')}</span>
-                      <button
-                        type="button"
-                        role="radio"
-                        aria-checked={startFrameMethod === 'fps'}
-                        className={`fc-method-opt ${startFrameMethod === 'fps' ? 'active' : ''}`}
-                        onClick={() => { setStartFrameMethod('fps'); if (startFramePreview) seekToFrame(startFramePreview.byFps); }}
-                        title={t('frameCount.start.fpsTip')}
-                      >FPS <span className="fc-method-wca-badge">WCA</span></button>
-                      <button
-                        type="button"
-                        role="radio"
-                        aria-checked={startFrameMethod === 'timestamp'}
-                        className={`fc-method-opt ${startFrameMethod === 'timestamp' ? 'active' : ''}`}
-                        onClick={() => { setStartFrameMethod('timestamp'); if (startFramePreview?.byTs != null) seekToFrame(startFramePreview.byTs); }}
-                        title={t('frameCount.start.timestampTip')}
-                      >Timestamp</button>
+                      <LiquidGlassChips
+                        ariaLabel={t('frameCount.start.method')}
+                        items={[
+                          { value: 'fps', label: <>FPS <span className="fc-method-wca-badge">WCA</span></>, title: t('frameCount.start.fpsTip') },
+                          { value: 'timestamp', label: 'Timestamp', title: t('frameCount.start.timestampTip') },
+                        ] as const}
+                        value={startFrameMethod}
+                        onChange={method => {
+                          setStartFrameMethod(method);
+                          const frame = method === 'fps' ? startFramePreview.byFps : startFramePreview.byTs;
+                          if (frame != null) seekToFrame(frame);
+                        }}
+                      />
                     </div>
                     {startFrameMethod === 'fps' && (
                       <button
