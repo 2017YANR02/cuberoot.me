@@ -93,10 +93,10 @@ import {
   sensorBasisForBrand,
   SLICE_ORIENTATION_FOLLOW_MS,
   SLICE_ORIENTATION_TAU_MS,
-  slerpTowards,
   type Quat,
   type SensorBasisName,
 } from '@cuberoot/shared/smart-cube/orientation';
+import { LiveOrientationFollow } from './live-orientation-follow';
 import { rotationQuaternionForToken } from '@cuberoot/shared/timer/reconstruct/rotation-detect';
 
 /** Below this the pose is "unchanged" and we skip the render entirely. */
@@ -325,7 +325,6 @@ export default function SimCubeView(props: SimCubeViewProps): JSX.Element {
   //    re-subscribe (and the component must not re-render) per BLE sample. ──
   const rawRef = useRef<Quat | null>(null);
   const referenceRef = useRef<Quat | null>(calibrationReference ? calibrate(calibrationReference) : null);
-  const smoothedRef = useRef<Quat | null>(null);
   const appliedRef = useRef<Quat | null>(null);
   const pendingCalibrationRef = useRef(false);
   const calibrationTransitionMsRef = useRef(0);
@@ -403,6 +402,7 @@ export default function SimCubeView(props: SimCubeViewProps): JSX.Element {
       if (!host) return;
       gyroViewActiveRef.current = hasValidOrientation(externalQuatRef.current?.current ?? rawRef.current);
 
+      const orientationFollow = new LiveOrientationFollow();
       let cachedInput: { raw: Quat; reference: Quat | null; basis: SensorBasisName;
         mirror: boolean; frame: Quat; target: Quat } | null = null;
 
@@ -459,10 +459,7 @@ export default function SimCubeView(props: SimCubeViewProps): JSX.Element {
               ? SLICE_ORIENTATION_TAU_MS
               : orientationTauRef.current;
           calibrationTransitionMsRef.current = Math.max(0, calibrationTransitionMsRef.current - dtMs);
-          const next = smoothedRef.current
-            ? slerpTowards(smoothedRef.current, target, dtMs, orientationTauMs)
-            : target;
-          smoothedRef.current = next;
+          const next = orientationFollow.update(target, dtMs, orientationTauMs);
           const prev = appliedRef.current;
           if (prev && quatAngleTo(prev, next) <= STILL_EPS_RAD) return cameraChanged;
           appliedRef.current = next;

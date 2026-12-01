@@ -9,8 +9,9 @@ import { normalizeWcaScramble } from '@cuberoot/shared/normalize-wca-scramble';
 import { invertAlg } from '@cuberoot/shared/alg-transform';
 import {
   applyOrientation, calibrate, mirrorForBrand, sensorBasisForBrand,
-  quatAngleTo, quatConjugate, quatMul, QUAT_IDENTITY, slerpTowards, type Quat,
+  quatAngleTo, quatConjugate, quatMul, QUAT_IDENTITY, type Quat,
 } from '@cuberoot/shared/smart-cube/orientation';
+import { LiveOrientationFollow } from './live-orientation-follow';
 import { rotationQuaternionForToken } from '@cuberoot/shared/timer/reconstruct/rotation-detect';
 import './live-cube.css';
 
@@ -121,7 +122,7 @@ export default function TwizzleCubeView(props: SimCubeViewProps) {
       let reference = props.calibrationReference ? calibrate(props.calibrationReference) : null;
       let token = props.calibrateToken;
       let pendingCalibration = false;
-      let smoothed: Quat | null = null;
+      let orientationFollow = new LiveOrientationFollow();
       let applied: Quat | null = null;
       let raw: Quat | null = null;
       let hasGyro = false;
@@ -138,7 +139,7 @@ export default function TwizzleCubeView(props: SimCubeViewProps) {
           token = current.calibrateToken;
           reference = current.calibrationReference ? calibrate(current.calibrationReference) : reference;
           pendingCalibration = !current.calibrationReference;
-          smoothed = null;
+          orientationFollow = new LiveOrientationFollow();
         }
         if (raw && [raw.w, raw.x, raw.y, raw.z].every(Number.isFinite)
           && Math.hypot(raw.w, raw.x, raw.y, raw.z) > 1e-6) {
@@ -149,8 +150,7 @@ export default function TwizzleCubeView(props: SimCubeViewProps) {
             mirror: current.mirror ?? mirrorForBrand(null),
           });
           const target = quatMul(quatMul(grip, measured), quatConjugate(grip));
-          const next = smoothed ? slerpTowards(smoothed, target, now - lastMs, current.orientationTauMs) : target;
-          smoothed = next;
+          const next = orientationFollow.update(target, now - lastMs, current.orientationTauMs);
           if (!applied || quatAngleTo(applied, next) > 1e-4) {
             puzzle.quaternion.set(next.x, next.y, next.z, next.w);
             puzzle.updateMatrix();

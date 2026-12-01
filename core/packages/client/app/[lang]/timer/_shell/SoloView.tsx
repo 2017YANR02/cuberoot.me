@@ -2807,12 +2807,18 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
       bluetoothConnectingRef.current = true;
       setBluetoothReconnect({ phase: 'connecting', deviceId: lastDeviceId });
       attempt = bluetoothCube.preconnectGrantedDevice(lastDeviceId).catch(() => false)
-        .then(connected => {
+        .then(async connected => {
           if (requestId !== bluetoothRequestIdRef.current) return;
           if (connected) setBluetoothReconnect(null);
           else {
             if (macResolverRef.current) resolveMac(null);
-            showOtherCubes(lastDeviceId);
+            const devices = await listOtherGrantedSmartCubes(lastDeviceId);
+            if (requestId !== bluetoothRequestIdRef.current) return;
+            setBluetoothReconnect({ phase: 'picker', devices });
+            if (!devices.length && navigator.userActivation?.isActive !== false) {
+              bluetoothConnectingRef.current = false;
+              await connectCubeManually();
+            }
           }
         })
         .finally(() => {
@@ -2823,7 +2829,7 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
     }
     setBluetoothConnectAttempt(attempt);
     void attempt.catch(() => undefined);
-  }, [supportsSmartCube, bluetoothCube, connectCubeManually, resolveMac, showOtherCubes]);
+  }, [supportsSmartCube, bluetoothCube, connectCubeManually, resolveMac]);
 
   const skipRememberedReconnect = useCallback(() => {
     if (bluetoothReconnect?.phase !== 'connecting') return;

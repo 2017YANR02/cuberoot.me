@@ -226,7 +226,8 @@ async function getGrantedDevices(rememberedId?: string): Promise<BluetoothDevice
 }
 
 export async function listOtherGrantedSmartCubes(rememberedId: string): Promise<BluetoothDevice[]> {
-  return (await getGrantedDevices()).filter(device => device.id !== rememberedId && pickDriver(device));
+  const devices = await withTimeout(getGrantedDevices(), 600);
+  return (devices ?? []).filter(device => device.id !== rememberedId && pickDriver(device));
 }
 
 /**
@@ -1526,10 +1527,16 @@ function createBluetoothCubeConnection(shared: boolean) {
       };
     });
     cancelRememberedReconnect = cancel;
+    // Leave time for the click to open a chooser when an offline cube never
+    // answers. Once GATT is up, give protocol/MAC negotiation the full budget.
+    const discoveryTimer = setTimeout(() => {
+      if (!device?.gatt?.connected) disconnect();
+    }, 2000);
     const timer = setTimeout(() => disconnect(), 10_000);
     try {
       return await Promise.race([attempt(), cancelled]);
     } finally {
+      clearTimeout(discoveryTimer);
       clearTimeout(timer);
       if (cancelRememberedReconnect === cancel) cancelRememberedReconnect = undefined;
     }
