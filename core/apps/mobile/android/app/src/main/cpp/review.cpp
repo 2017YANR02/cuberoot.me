@@ -196,6 +196,7 @@ struct Engine {
     std::unique_ptr<JSContext, decltype(&JS_FreeContext)> context{nullptr, JS_FreeContext};
     JSValue api = JS_UNDEFINED;
     void *pipeline = nullptr;
+    const void *recorded = nullptr;  // Owned by the selected clip throughout reconstruction.
     bool closed = false;
     std::atomic<bool> cancelled{false};
     YuvImage *image = nullptr;
@@ -355,7 +356,7 @@ std::string Engine::finish(void *capture, const std::vector<uint64_t>& ticks, in
     detectors.reset();
     closed = true;
     std::unique_ptr<char, decltype(&review_free)> result(
-        capture ? review_capture_search(pipeline, capture, ticks.data(), ticks.size(), repaired, width, height) : review_finish(pipeline), review_free);
+        capture ? review_capture_search(pipeline, capture, ticks.data(), ticks.size(), repaired) : review_finish(pipeline), review_free);
     if (!result || cancelled)
         throw std::runtime_error("Cancelled");
     auto searched = Clock::now();
@@ -447,6 +448,12 @@ extern "C" JNIEXPORT jboolean JNICALL JNI_REVIEW(frame)(JNIEnv *env, jclass, jlo
         auto &e = *reinterpret_cast<Engine *>(handle);
         if (e.cancelled)
             return false;
+        if (e.recorded) {
+            if (const char *input = review_capture_observation(e.recorded, tick)) {
+                JsValue restored(e.context.get(), e.invoke("restoreTracking", {JS_NewString(e.context.get(), input)}));
+                return review_frame(e.pipeline, input);
+            }
+        }
         bool swap = rotation == 90 || rotation == 270;
         if (rotation != 0 && rotation != 90 && rotation != 180 && rotation != 270)
             throw std::runtime_error("Invalid video rotation");
@@ -480,14 +487,24 @@ extern "C" JNIEXPORT jstring JNICALL JNI_REVIEW(takePreview)(JNIEnv *env, jclass
     // Rust serializes only ASCII keys, numbers and booleans.
     return batch ? env->NewStringUTF(batch.get()) : nullptr;
 }
+static std::vector<uint64_t> reviewTicks(JNIEnv *env, jintArray frameTicks) {
+    if (!frameTicks) return {};
+    std::vector<jint> values(env->GetArrayLength(frameTicks));
+    env->GetIntArrayRegion(frameTicks, 0, values.size(), values.data());
+    return {values.begin(), values.end()};
+}
+extern "C" JNIEXPORT void JNICALL JNI_REVIEW(capturePreview)(JNIEnv *env, jclass, jlong handle, jlong capture, jintArray frameTicks, jint width, jint height) {
+    try {
+        auto ticks = reviewTicks(env, frameTicks);
+        auto &engine = *reinterpret_cast<Engine *>(handle);
+        engine.recorded = reinterpret_cast<void *>(capture);
+        review_capture_preview(engine.pipeline, engine.recorded,
+                               ticks.data(), ticks.size(), width, height);
+    } catch (const std::exception &ex) { throwJava(env, ex); }
+}
 extern "C" JNIEXPORT jbyteArray JNICALL JNI_REVIEW(finish)(JNIEnv *env, jclass, jlong handle, jlong capture, jintArray frameTicks, jint width, jint height, jboolean repaired) {
     try {
-        std::vector<uint64_t> ticks;
-        if (frameTicks) {
-            std::vector<jint> values(env->GetArrayLength(frameTicks));
-            env->GetIntArrayRegion(frameTicks, 0, values.size(), values.data());
-            ticks.assign(values.begin(), values.end());
-        }
+        auto ticks = reviewTicks(env, frameTicks);
         auto result = reinterpret_cast<Engine *>(handle)->finish(reinterpret_cast<void *>(capture), ticks, width, height, repaired);
         auto bytes = env->NewByteArray(result.size());
         if (bytes)

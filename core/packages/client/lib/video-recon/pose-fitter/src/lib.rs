@@ -1,5 +1,5 @@
 pub mod browser;
-#[cfg(feature = "native-review")]
+#[cfg(any(feature = "native-review", all(test, feature = "cpu-pipeline")))]
 mod native_review;
 pub mod final_bank;
 pub mod move_search;

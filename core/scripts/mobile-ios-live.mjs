@@ -13,7 +13,7 @@ const cache = fileURLToPath(new URL('../../.tmp/cache/ios-live/', import.meta.ur
 const bundleId = 'me.cuberoot.app';
 const watchBundleId = `${bundleId}.watchkitapp`;
 const simulatorProducts = join(tmpdir(), 'cuberoot-mobile-ios-derived-data/Build/Products');
-const pairedPreviewBuild = 29;
+const pairedPreviewBuild = 30;
 // The API already permits this loopback origin for installed-client development.
 const port = '1420';
 const url = `http://127.0.0.1:${port}`;

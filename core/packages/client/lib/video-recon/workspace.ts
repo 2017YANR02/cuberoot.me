@@ -557,6 +557,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
 
 
   let fileEnded = false;
+  let playingDuringSearch = false;
   let reviewFrame: SourceFrame | undefined;
   let reviewEof = false;
   const reviewClock = new ReviewPlaybackClock();
@@ -627,7 +628,9 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
   });
   const needsPose = () => state.timerCamera || state.activeTab === 'timer' || showPose || state.searchEnabled;
   const inferenceAllowed = () => (state.timerCamera || !moveSearch?.solved) && !(state.sourceKind === "video" && state.videoInputComplete);
-  const displayPose = () => state.showWireframe && (state.sourceKind !== "video" || !state.trimming);
+  const displayPose = (): boolean => state.sourceKind === 'video'
+    ? !state.trimming && (state.showWireframe || state.fileReviewId !== undefined && !derived.reconstructionComplete)
+    : state.showWireframe;
   const clockFps = () => state.sourceKind === 'video' || state.sourceKind === 'camera' ? MEDIA_CLOCK_HZ : state.sourceFps || 30;
   const poseFittingOptions = () => state.timerCamera ? {scramble:'',turningStartFrame:null,originSeconds:0,camera:true} : ({scramble:moveSearch?.config.scramble ?? state.initialScramble.trim(),
     camera:state.sourceKind==='camera',video:state.sourceKind==='video',
@@ -664,6 +667,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
       if (token !== generation || disposed) return;
       const wasSolved=state.searchResult?.status==="solved"||state.searchResult?.status==="already_solved";
       state.searchResult = value;
+      if (derived.reconstructionComplete) stopSearchPlayback();
       if (runId) recording.saveSearch(token, config, value,runId,moveSearch?.actions);
       if(!wasSolved&&(value.status==="solved"||value.status==="already_solved")){
         state.running=false;seekResume=false;refreshPending=false;cancelScheduled();
@@ -677,6 +681,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
       }
     }, message => { if (token === generation) {
       state.searchError = message;
+      stopSearchPlayback();
       if(state.sourceKind === 'video'){
         state.running=false;seekResume=false;state.videoInputComplete=true;fileEnded=true;cancelScheduled();
       }
@@ -709,8 +714,16 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
         poseFitter = undefined;
         resetPose = true;
       }
+      if (activeSearch && !derived.reconstructionComplete && !playingDuringSearch && fileSource) {
+        playingDuringSearch = true;
+        restartFittedPlayback();
+      }
     }
-    try { await activeSearch?.end(); } catch (cause) { if (token === generation) state.searchError = cause instanceof Error ? cause.message : String(cause); }
+    try { await activeSearch?.end(); } catch (cause) {
+      if (token !== generation || activeSearch !== moveSearch) return;
+      stopSearchPlayback();
+      state.searchError = cause instanceof Error ? cause.message : String(cause);
+    }
   }
   function submitCachedFrame(row: SavedVideoResult) {
     if (!row.result.fittedPose || !moveSearch || state.videoInputComplete) return;
@@ -1155,6 +1168,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
 
   function resetSource(keepPendingDetection: boolean) {
     autoReviewFile = undefined;
+    playingDuringSearch = false;
     reusedDetections = 0;
     state.fileReviewId = undefined;
     clearTimeout(recordingReviewDeadline);
@@ -1716,6 +1730,24 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     }
   }
 
+  function stopSearchPlayback() {
+    if (!playingDuringSearch) return;
+    playingDuringSearch = false;
+    fileEnded = true;
+    state.running = false;
+    cancelScheduled();
+  }
+
+  function restartFittedPlayback() {
+    if (!fileSource) return;
+    releaseReviewFrame();
+    fileSource.seek(state.solveStart, { fullRate: true });
+    reviewClock.start(state.solveStart, 1, performance.now());
+    fileEnded = false;
+    state.running = true;
+    scheduleNext();
+  }
+
   function scheduleReview() {
     if (seeking) return;
     if (!reviewFrame && !reviewEof) {
@@ -1728,6 +1760,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
       return;
     }
     if (!reviewFrame) {
+      if (playingDuringSearch) { restartFittedPlayback(); return; }
       fileEnded = true;
       state.running = false;
       return;
@@ -1761,7 +1794,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
       if (state.captureStopped) { state.running = false; void finishMoveSearch(); }
       return;
     }
-    if (state.sourceKind === "video" && derived.reconstructionComplete) {
+    if (state.sourceKind === "video" && (playingDuringSearch || derived.reconstructionComplete)) {
       scheduleReview();
       return;
     }
@@ -1835,25 +1868,25 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
 
   function drawExportWireframe(ctx: CanvasRenderingContext2D, timestamp: number, exportCrop?: PixelCrop) {
     const size = state.videoSize;
-    if (!size || timestamp < state.solveStart || timestamp > state.solveEnd) return;
+    if (!size || timestamp < state.solveStart || timestamp > state.solveEnd) return false;
     const frame = findSavedResult(timestamp, 1 / 30 + .001)?.result;
-    if (!frame?.fittedPose?.pose) return;
+    const polygons = projectionForFrame(frame);
+    if (!frame || !polygons.length) return false;
     // Detection coordinates start at the analysis crop; the encoder canvas starts at the export crop.
     const analysis = cropPixels(state.sourceCrop, size.width, size.height);
     ctx.save();
     ctx.scale(ctx.canvas.width / (exportCrop?.width ?? size.width), ctx.canvas.height / (exportCrop?.height ?? size.height));
     ctx.translate((analysis?.x ?? 0) - (exportCrop?.x ?? 0), (analysis?.y ?? 0) - (exportCrop?.y ?? 0));
-    drawWireframe(ctx, analysis?.width ?? size.width, analysis?.height ?? size.height, frame);
+    const width = analysis?.width ?? size.width, height = analysis?.height ?? size.height;
+    strokeWireframe(ctx, polygons, width / frame.transform.sourceWidth, height / frame.transform.sourceHeight, width);
     ctx.restore();
+    return true;
   }
 
   function drawTimerMovieWireframe(ctx: CanvasRenderingContext2D, file: File, timestamp: number) {
     if (state.uploadedFile === file && state.sourceKind === 'video') {
       if (timestamp < state.solveStart || timestamp > state.solveEnd) return;
-      if (findSavedResult(timestamp, 1 / 30 + .001)) {
-        drawExportWireframe(ctx, timestamp);
-        return;
-      }
+      if (drawExportWireframe(ctx, timestamp)) return;
     }
     const take = recordings.get(file) ?? (state.cameraRecording?.file === file ? liveObservations : undefined);
     if (!take) return;

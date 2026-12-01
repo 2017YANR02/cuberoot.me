@@ -14,7 +14,9 @@ import androidx.test.platform.app.InstrumentationRegistry;
 import com.getcapacitor.JSObject;
 import java.io.File;
 import java.nio.ByteBuffer;
+import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Future;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import org.junit.Test;
@@ -22,13 +24,54 @@ import org.junit.runner.RunWith;
 
 @RunWith(AndroidJUnit4.class)
 public class RecordedFitTest {
+    private Future<JSObject> checkPreview(ExecutorService worker, ReviewEngine engine, Callable<JSObject> review, double duration) throws Exception {
+        Future<JSObject> result = worker.submit(review);
+        long deadline = SystemClock.elapsedRealtime() + 60_000;
+        double previous = -1, firstGrid = -1, lastGrid = -1;
+        while (!result.isDone() && SystemClock.elapsedRealtime() < deadline) {
+            String preview = engine.takePreview();
+            if (preview != null) {
+                JSObject batch = new JSObject(preview);
+                org.json.JSONArray frames = batch.getJSONArray("frames");
+                for (int i = 0; i < frames.length(); i++) {
+                    org.json.JSONObject frame = frames.getJSONObject(i);
+                    double time = frame.getDouble("timestamp");
+                    assertTrue("Out-of-order preview at " + time, time > previous);
+                    previous = time;
+                    if (frame.getJSONArray("polygons").length() > 0) {
+                        if (firstGrid < 0) firstGrid = time;
+                        lastGrid = time;
+                    }
+                }
+                if (batch.getBoolean("complete")) break;
+            }
+            SystemClock.sleep(60);
+        }
+        android.util.Log.i("CubeReview", "Fixture preview grids from " + firstGrid + " to " + lastGrid + " s");
+        assertTrue("Missing opening grid", firstGrid >= 0 && firstGrid < duration / 4);
+        assertTrue("Missing closing grid", lastGrid > duration - .15);
+        return result;
+    }
+
     // Pass -e reviewClip <app-cache-filename> with a known solved video on the device.
     @Test public void liveEncodedSamplesProduceTheSameReconstructionAsTheMovie() throws Exception {
+        reviewFixture(false);
+    }
+
+    @Test public void recordingWithAMissingTailPreviewsBothRecordedAndRepairedGrids() throws Exception {
+        reviewFixture(true);
+    }
+
+    private void reviewFixture(boolean missingTail) throws Exception {
         String filename = InstrumentationRegistry.getArguments().getString("reviewClip");
         assumeNotNull(filename);
         Context app = InstrumentationRegistry.getInstrumentation().getTargetContext();
         android.app.Instrumentation instrumentation = InstrumentationRegistry.getInstrumentation();
         Activity foreground = instrumentation.startActivitySync(new Intent(app, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        instrumentation.runOnMainSync(() -> {
+            foreground.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            if (android.os.Build.VERSION.SDK_INT >= 27) foreground.setTurnScreenOn(true);
+        });
         File movie = new File(app.getCacheDir(), filename);
         ExecutorService worker = Executors.newSingleThreadExecutor();
         ReviewCaptureFits fits = new ReviewCaptureFits(app);
@@ -51,21 +94,27 @@ public class RecordedFitTest {
                 // Input order may differ from presentation order for H.264 with B frames.
                 long wait = Math.round(samples * 1000 / fps) - (SystemClock.elapsedRealtime() - began);
                 if (wait > 0) SystemClock.sleep(wait);
-                fits.offer(bytes, source.getSampleTime(), source.getSampleFlags());
+                // Leave the original movie intact, as when the camera fitter falls behind the encoder.
+                if (!missingTail || source.getSampleTime() < (end - .5) * 1e6)
+                    fits.offer(bytes, source.getSampleTime(), source.getSampleFlags());
                 samples++;
                 bytes.clear();
                 source.advance();
             }
             long stopped = SystemClock.elapsedRealtime();
             fits.finishInput();
-            JSObject live = worker.submit(() -> {
+            ReviewEngine recorded = new ReviewEngine();
+            Future<JSObject> search = checkPreview(worker, recorded, () -> {
                 assertTrue("Sealed native fits", fits.sealed() != 0);
-                return new ReviewEngine().run(app.getAssets(), models, fits, movie, fps, 0, end, null, "", "zh", value -> {});
-            }).get(60, TimeUnit.SECONDS);
+                return recorded.run(app.getAssets(), models, fits, movie, fps, 0, end, null, "", "zh", value -> {});
+            }, end);
+            JSObject live = search.get(60, TimeUnit.SECONDS);
             android.util.Log.i("CubeReview", "Fixture stop to formula: " + (SystemClock.elapsedRealtime() - stopped) + " ms");
-            JSObject fromFile = worker.submit(() -> new ReviewEngine().run(app.getAssets(), models, null, movie,
-                fps, 0, end, null, "", "zh", value -> {})).get(60, TimeUnit.SECONDS);
             assertFalse(live.getString("text").isEmpty());
+            if (missingTail) return;
+            ReviewEngine fromLibrary = new ReviewEngine();
+            JSObject fromFile = checkPreview(worker, fromLibrary, () -> fromLibrary.run(app.getAssets(), models, null, movie,
+                fps, 0, end, null, "", "zh", value -> {}), end).get(60, TimeUnit.SECONDS);
             android.util.Log.i("CubeReview", "Fixture formula: " + live.getString("text"));
             for (String key : new String[]{"text", "scramble", "rawMoves", "timeline", "wireframes", "cubeReplay"})
                 assertEquals(key, fromFile.get(key).toString(), live.get(key).toString());

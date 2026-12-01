@@ -27,6 +27,7 @@ declare function reviewAlgorithm(name: string): string;
 declare const reviewPresentation: undefined | ((fields: object) => void);
 declare function reviewComplete(text: string, error: string): void;
 const tracker = new RoiTracker();
+let captureTracking = false;
 let sourceWidth = 0, sourceHeight = 0;
 const settings = { thresholds: manifest.classThresholds, presenceThreshold: manifest.presenceThreshold,
   bboxThreshold: manifest.bbox.threshold, roiPadding: manifest.tracking.roiPadding };
@@ -52,9 +53,15 @@ export function frame(width: number, height: number, tick: number) {
   const output = tracker.roi && prediction(true, t);
   const detections = output ? decode(output.data, output.shape, t, manifest, settings) : [];
   tracker.observe(detections, width, height, manifest.tracking.gain, manifest.tracking.padding);
-  return JSON.stringify(pipelineFrame({ transform: t, detections } as FrameResult, tick));
+  const observations = pipelineFrame({ transform: t, detections } as FrameResult, tick);
+  return JSON.stringify(captureTracking ? { ...observations, tracking: tracker.state } : observations);
+}
+// A repair window may begin mid-turn with more than one cube in view.
+export function restoreTracking(observations: string) {
+  tracker.restore(JSON.parse(observations).tracking);
 }
 export function configuration(scramble: string, fps: number, start: number, end: number, preview = false) {
+  captureTracking = !preview;
   const config = createSearchConfig({scramble, fps, video: true, originSeconds:start, startSeconds:start, endSeconds:end,
     inferScramble: !scramble, bidirectional: !!scramble, diagnostics:false});
   return JSON.stringify({config, preview, input:{frames:[], fps:config.fps, turning_start_frame:config.turning_start_frame,

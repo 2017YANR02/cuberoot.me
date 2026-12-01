@@ -27,6 +27,7 @@ final class ReviewEngine {
     private static native boolean frame(long handle, ByteBuffer y, int yr, int yp, ByteBuffer u, int ur, int up,
         ByteBuffer v, int vr, int vp, int width, int height, int left, int top, int rotation, int standard, int range,
         int x, int cropY, int w, int h, int tick);
+    private static native void capturePreview(long handle, long captured, int[] ticks, int width, int height);
     private static native String takePreview(long handle);
     private static native byte[] finish(long handle, long captured, int[] ticks, int width, int height, boolean repaired);
     private static native String centerKey(long handle, String scramble);
@@ -222,6 +223,7 @@ final class ReviewEngine {
                     else if (capture.contains(tick + 1)) ticks[i] = tick + 1;
                     else missing.add(tick);
                 }
+                capturePreview(handle, cached, ticks, area.width(), area.height());
                 Log.i("CubeReview", "Recorded fits reused " + (ticks.length - missing.size()) + "/" + ticks.length);
                 if (!missing.isEmpty()) {
                     // The fitter uses neighboring poses across a 180 ms window. Recover only that context

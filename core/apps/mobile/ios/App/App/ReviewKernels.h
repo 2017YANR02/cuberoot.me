@@ -16,7 +16,9 @@ char *review_take_preview(void *session);
 char *review_finish(void *session);
 void *review_capture_seal(void *session);
 void review_capture_free(void *capture);
-char *review_capture_search(void *repair, const void *capture, const uint64_t *ticks, size_t n, bool repaired, int width, int height);
+const char *review_capture_observation(const void *capture, size_t tick);
+void review_capture_preview(void *session, const void *capture, const uint64_t *ticks, size_t n, int width, int height);
+char *review_capture_search(void *repair, const void *capture, const uint64_t *ticks, size_t n, bool repaired);
 void review_free(char *output);
 #ifdef __cplusplus
 }

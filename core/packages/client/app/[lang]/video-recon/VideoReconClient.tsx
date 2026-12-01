@@ -152,7 +152,7 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
   const autoStart = !!timerSource?.recorded;
   const timerFileStarted = !!timerFile && view?.sourceFile === timerFile && !view.trimming && view.fileReviewId !== undefined;
   const processingFile = timerFileStarted && !view.reconstructionComplete && !view.mediaError && !view.poseError && view.status !== 'error';
-  const finishedTake = timerFileStarted && !processingFile ? timerFile : liveMovie;
+  const finishedTake = processingFile ? undefined : timerFileStarted ? timerFile : liveMovie;
   const takeCamera = timerSource?.takeCamera;
   const submissionFile = submitReview?.file ?? timerFile;
   const submissionScramble = submitReview?.scramble ?? timerScramble;
@@ -345,7 +345,7 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
     if (finishedCamera) workspace?.stopSource();
   }, [workspace, finishedCamera]);
   const splitRecording = viewfinder || !!finishedTake;
-  const originalFile = finishedTake ?? (filming && timerSource && !viewfinder && !hasReplay && view?.recordingReview !== 'range'
+  const originalFile = finishedTake ?? (filming && timerSource && !processingFile && !viewfinder && !hasReplay && view?.recordingReview !== 'range'
     ? view?.cameraRecordingFile : undefined);
   const originalPlayer = useRef<HTMLVideoElement>(null);
   const readMovieTime = useCallback(() => originalPlayer.current?.currentTime ?? 0, []);

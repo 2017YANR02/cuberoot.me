@@ -97,10 +97,6 @@ final class ReviewEngine {
     private var currentPixel: CVPixelBuffer?
     private var captureAPI: JSValue?
     private var captureTicks = Set<Int>()
-    // Overlapping repair windows can reuse the detector input for their fitted neighbours.
-    // Keep this optional context bounded independently of recording length.
-    private var captureObservations: [Int: String] = [:]
-    private var observationBytes = 0
     private var captureSize = CGSize.zero
     private var captureKey: String?
 
@@ -143,10 +139,6 @@ final class ReviewEngine {
         defer { currentPixel = nil }
         if let frame = api.invokeMethod("frame", withArguments: [w, h, tick]), api.context.exception == nil,
            let observations = frame.toString(), review_frame(session, observations) {
-            if observationBytes + observations.utf8.count <= 16 * 1024 * 1024 {
-                captureObservations[tick] = observations
-                observationBytes += observations.utf8.count
-            }
             captureTicks.insert(tick)
             captureSize = CGSize(width: w, height: h)
         } else { cancel() }
@@ -160,7 +152,7 @@ final class ReviewEngine {
         captureAPI = nil
         discardModels()
         guard let data else { return nil }
-        return CapturedReviewFits(data, ticks: captureTicks, observations: captureObservations, size: captureSize, key: captureKey)
+        return CapturedReviewFits(data, ticks: captureTicks, size: captureSize, key: captureKey)
     }
 
     func run(url: URL, start: Double, end: Double, scramble: String, language: String,
@@ -239,6 +231,7 @@ final class ReviewEngine {
                     windows[windows.count - 1] = last.lowerBound..<max(last.upperBound, window.upperBound)
                 } else { windows.append(window) }
             }
+            review_capture_preview(pipeline, cache.handle, replayTicks, replayTicks.count, Int32(bounds.width), Int32(bounds.height))
         }
         var lastTick = -1
         var acceptingFrames = true
@@ -263,7 +256,9 @@ final class ReviewEngine {
                     let bucket = Int(floor((time - origin!) * 30 + 0.0001))
                     guard cache != nil || fps <= 30.001 || bucket > lastBucket else { return }
                     lastBucket = bucket; lastTick = tick
-                    if let matched = matchedTicks[tick], let observations = cache?.observations[matched] {
+                    if let matched = matchedTicks[tick], let cache, let observations = review_capture_observation(cache.handle, matched) {
+                        api.invokeMethod("restoreTracking", withArguments: [String(cString: observations)])
+                        if let exception { throw ReviewFailure(exception) }
                         acceptingFrames = review_frame(pipeline, observations)
                         return
                     }
@@ -290,7 +285,7 @@ final class ReviewEngine {
             #if DEBUG
             print("Native capture review: \(reused)/\(replayTicks.count) recorded fits reused, \(windows.count) repair windows")
             #endif
-            output = review_capture_search(pipeline, cache.handle, replayTicks, replayTicks.count, lastTick >= 0, Int32(bounds.width), Int32(bounds.height))
+            output = review_capture_search(pipeline, cache.handle, replayTicks, replayTicks.count, lastTick >= 0)
         } else { output = review_finish(pipeline) }
         guard let result = output else { throw ReviewFailure("Pose reconstruction") }
         defer { review_free(result) }
@@ -317,11 +312,10 @@ final class ReviewEngine {
 final class CapturedReviewFits {
     let handle: UnsafeMutableRawPointer
     let ticks: Set<Int>
-    let observations: [Int: String]
     let size: CGSize
     let key: String?
-    init(_ handle: UnsafeMutableRawPointer, ticks: Set<Int>, observations: [Int: String], size: CGSize, key: String?) {
-        self.handle = handle; self.ticks = ticks; self.observations = observations; self.size = size; self.key = key
+    init(_ handle: UnsafeMutableRawPointer, ticks: Set<Int>, size: CGSize, key: String?) {
+        self.handle = handle; self.ticks = ticks; self.size = size; self.key = key
     }
     deinit { review_capture_free(handle) }
 }

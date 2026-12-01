@@ -1,7 +1,7 @@
 //! One file review per invocation. No process-wide engine, browser host or serialized fit banks.
 use crate::{move_search, pipeline, Geometry};
 use serde::{Deserialize, Serialize};
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use serde_json::{json, Value};
 use std::ffi::{c_char, CStr, CString};
 use std::sync::{Arc, OnceLock, atomic::{AtomicBool, Ordering}, Mutex, mpsc::{sync_channel, Receiver, SyncSender}};
@@ -81,26 +81,80 @@ struct PreviewFrame {
     pose: Option<PreviewPose>,
 }
 
-#[derive(Default, Serialize)]
-struct Preview {
-    frames: VecDeque<PreviewFrame>,
-    complete: bool,
+// Keep only the projection inputs while the player is behind. Retaining full fit banks or
+// polygons here would make long clips expensive; dropping old rows loses the opening grid.
+struct PreviewSample {
+    tick: usize,
+    width: f64,
+    height: f64,
+    pose: Option<(PreviewPose, [f64; 3])>,
 }
 
-fn preview_frame(tick: usize, width: f64, height: f64, measured: Option<&crate::Fit>) -> PreviewFrame {
-    let polygons = measured.map(|fit| {
-            let camera = crate::startup::camera_for_size(width, height);
+impl PreviewSample {
+    fn new(tick: usize, width: f64, height: f64, fit: Option<&crate::Fit>) -> Self {
+        let pose = fit.map(|fit| {
             let p = &fit.params;
-            let surface = crate::projection::surface(geometry(), &camera, fit.axis, fit.angles,
-                [p[0], p[1], p[2]], [p[3], p[4], p[5]]);
+            (PreviewPose { rotation_vector: [p[0], p[1], p[2]], axis: fit.axis, angles: fit.angles },
+                [p[3], p[4], p[5]])
+        });
+        Self { tick, width, height, pose }
+    }
+
+    fn project(self) -> PreviewFrame {
+        let polygons = self.pose.as_ref().map(|(pose, translation)| {
+            let camera = crate::startup::camera_for_size(self.width, self.height);
+            let surface = crate::projection::surface(geometry(), &camera, pose.axis, pose.angles,
+                pose.rotation_vector, *translation);
             surface.face_polygons.into_iter().zip(surface.face_front)
                 .filter_map(|(face, front)| front.then(|| face.map(|xy| xy.map(|v| v.round() as i32))))
                 .collect()
         }).unwrap_or_default();
-    let pose = measured.map(|fit| PreviewPose {
-        rotation_vector: [fit.params[0], fit.params[1], fit.params[2]], axis: fit.axis, angles: fit.angles,
-    });
-    PreviewFrame {timestamp: tick as f64 / 1000., width, height, polygons, pose}
+        PreviewFrame { timestamp: self.tick as f64 / 1000., width: self.width, height: self.height,
+            polygons, pose: self.pose.map(|(pose, _)| pose) }
+    }
+}
+
+#[derive(Default)]
+struct Preview {
+    frames: VecDeque<PreviewSample>,
+    complete: bool,
+    recording: Option<CachedPreview>,
+}
+
+impl Preview {
+    fn take(&mut self) -> (Vec<PreviewSample>, bool) {
+        const BATCH: usize = 60;
+        let Some(replay) = self.recording.as_mut() else {
+            let frames = self.frames.drain(..self.frames.len().min(BATCH)).collect();
+            return (frames, self.complete && self.frames.is_empty());
+        };
+        let mut frames = Vec::new();
+        while let Some(&tick) = replay.ticks.get(replay.next) {
+            let tick = tick as usize;
+            while self.frames.front().is_some_and(|row| row.tick < tick) { self.frames.pop_front(); }
+            let fresh = self.frames.front().is_some_and(|row| row.tick == tick)
+                .then(|| self.frames.pop_front().unwrap());
+            if let Ok(i) = replay.rows.binary_search_by_key(&tick, |row| row.frame) {
+                let row = &replay.rows[i];
+                let captured = PreviewSample::new(tick, replay.width, replay.height,
+                    row.bank.first().filter(|_| row.flagged != Some(true)));
+                frames.push(match fresh {
+                    Some(repaired) if captured.pose.is_none() && repaired.pose.is_some() => repaired,
+                    _ => captured,
+                });
+            } else if let Some(row) = fresh {
+                frames.push(row);
+            } else if self.frames.is_empty() && !self.complete {
+                // This movie frame still needs a file fit. Keep its place in the playback clock.
+                break;
+            } else {
+                frames.push(PreviewSample::new(tick, replay.width, replay.height, None));
+            }
+            replay.next += 1;
+            if frames.len() == BATCH { break; }
+        }
+        (frames, replay.next == replay.ticks.len())
+    }
 }
 
 fn fit_frames(review: Review, frames: Receiver<SeededFrame>, preview: &Mutex<Preview>, active: impl Fn() -> bool) -> Result<Vec<move_search::Frame>, String> {
@@ -111,11 +165,8 @@ fn fit_frames(review: Review, frames: Receiver<SeededFrame>, preview: &Mutex<Pre
     let fitted = pipeline::run_seeded_stream(geometry(), review.input, frames, &|| active() && memory.check().is_ok(), |frame, bank| {
         if !review.preview { return; }
         let flagged = move_search::reliability::reason(bank, Some(frame.observations.points.len()), frame.colors.len()).is_some();
-        let row = preview_frame(frame.frame, frame.width, frame.height, bank.first().filter(|_| !flagged));
-        let mut batch = preview.lock().unwrap();
-        // A suspended player must not grow the native transfer queue indefinitely.
-        if batch.frames.len() == 120 { batch.frames.pop_front(); }
-        batch.frames.push_back(row);
+        let row = PreviewSample::new(frame.frame, frame.width, frame.height, bank.first().filter(|_| !flagged));
+        preview.lock().unwrap().frames.push_back(row);
     });
     preview.lock().unwrap().complete = true;
     memory.check()?;
@@ -163,7 +214,7 @@ fn search_frames(config: move_search::Config, frames: impl Iterator<Item=move_se
 
 pub struct Session {
     preview: Arc<Mutex<Preview>>,
-    cached_preview: Mutex<Option<CachedPreview>>,
+    capture_inputs: Option<Mutex<CaptureInputs>>,
     frames: Mutex<Option<SyncSender<pipeline::Frame>>>,
     active: Arc<AtomicBool>,
     config: move_search::Config,
@@ -179,6 +230,7 @@ pub unsafe extern "C" fn review_begin(config: *const c_char) -> *mut Session {
     let preview = Arc::new(Mutex::new(Preview::default()));
     let output = preview.clone();
     let config = review.config.clone();
+    let capture_inputs = (!review.preview).then(|| Mutex::new(CaptureInputs::default()));
     // The detector can start the next video frame while PnP generates hypotheses and the
     // ordered fitter finalizes earlier frames. Both queues apply bounded backpressure.
     let worker = thread::spawn(move || thread::scope(|scope| {
@@ -193,33 +245,31 @@ pub unsafe extern "C" fn review_begin(config: *const c_char) -> *mut Session {
         });
         fit_frames(review, ordered, &output, || running.load(Ordering::Relaxed))
     }));
-    Box::into_raw(Box::new(Session {config, preview, cached_preview: Mutex::new(None), frames:Mutex::new(Some(frames)), active, worker:Mutex::new(Some(worker))}))
+    Box::into_raw(Box::new(Session {config, preview, capture_inputs, frames:Mutex::new(Some(frames)), active, worker:Mutex::new(Some(worker))}))
 }
 #[no_mangle]
 pub unsafe extern "C" fn review_frame(session: &Session, frame: *const c_char) -> bool {
     if !session.active.load(Ordering::Relaxed) { return false; }
-    let Ok(frame) = serde_json::from_slice(CStr::from_ptr(frame).to_bytes()) else { return false; };
+    let input = CStr::from_ptr(frame);
+    let Ok(frame): Result<pipeline::Frame, _> = serde_json::from_slice(input.to_bytes()) else { return false; };
+    if let Some(capture) = &session.capture_inputs {
+        let mut capture = capture.lock().unwrap();
+        let bytes = input.to_bytes_with_nul().len();
+        if capture.bytes + bytes <= 16 * 1024 * 1024 {
+            capture.rows.insert(frame.frame, input.to_owned());
+            capture.bytes += bytes;
+        }
+    }
     session.frames.lock().unwrap().as_ref().is_some_and(|sender| sender.send(frame).is_ok())
 }
 #[no_mangle]
 pub extern "C" fn review_take_preview(session: &Session) -> *mut c_char {
-    if let Some(replay) = session.cached_preview.lock().unwrap().as_mut() {
-        // Project only the next few seconds requested by the player, without re-running the detector.
-        let end = (replay.next + 60).min(replay.ticks.len());
-        let frames = replay.ticks[replay.next..end].iter().filter_map(|tick| {
-            let index = replay.rows.binary_search_by_key(&(*tick as usize), |row| row.frame).ok()?;
-            let row = &replay.rows[index];
-            Some(preview_frame(row.frame, replay.width, replay.height, row.bank.first().filter(|_| row.flagged != Some(true))))
-        }).collect();
-        replay.next = end;
-        let batch = Preview {frames, complete: end == replay.ticks.len()};
-        return CString::new(serde_json::to_vec(&batch).unwrap()).unwrap().into_raw();
-    }
-    let mut queue = session.preview.lock().unwrap();
-    if queue.frames.is_empty() && !queue.complete { return std::ptr::null_mut(); }
-    let batch = std::mem::take(&mut *queue);
-    drop(queue);
-    CString::new(serde_json::to_vec(&batch).unwrap()).unwrap().into_raw()
+    let (frames, complete) = session.preview.lock().unwrap().take();
+    if frames.is_empty() && !complete { return std::ptr::null_mut(); }
+    let frames: Vec<_> = frames.into_iter().map(PreviewSample::project).collect();
+    #[derive(Serialize)]
+    struct Batch { frames: Vec<PreviewFrame>, complete: bool }
+    CString::new(serde_json::to_vec(&Batch { frames, complete }).unwrap()).unwrap().into_raw()
 }
 
 #[no_mangle]
@@ -232,7 +282,16 @@ fn drain(session: &Session) -> Result<Vec<move_search::Frame>,String> {
         .and_then(|worker| worker.join().unwrap_or_else(|_|Err("Pose worker stopped".into())))
 }
 
-pub struct Capture(Arc<Vec<move_search::Frame>>);
+#[derive(Default)]
+struct CaptureInputs {
+    rows: BTreeMap<usize, CString>,
+    bytes: usize,
+}
+
+pub struct Capture {
+    fits: Arc<Vec<move_search::Frame>>,
+    inputs: CaptureInputs,
+}
 
 struct CachedPreview {
     rows: Arc<Vec<move_search::Frame>>,
@@ -244,11 +303,21 @@ struct CachedPreview {
 
 #[no_mangle]
 pub extern "C" fn review_capture_seal(session: &Session) -> *mut Capture {
-    drain(session).ok().map(|rows| Box::into_raw(Box::new(Capture(Arc::new(rows))))).unwrap_or(std::ptr::null_mut())
+    drain(session).ok().map(|rows| {
+        let inputs = session.capture_inputs.as_ref().map(|inputs| std::mem::take(&mut *inputs.lock().unwrap())).unwrap_or_default();
+        Box::into_raw(Box::new(Capture { fits: Arc::new(rows), inputs }))
+    }).unwrap_or(std::ptr::null_mut())
 }
 
 #[no_mangle]
 pub unsafe extern "C" fn review_capture_free(capture: *mut Capture) { drop(Box::from_raw(capture)); }
+
+// Owned by the sealed capture for its lifetime. MP4 and camera clocks can differ by one millisecond.
+#[no_mangle]
+pub extern "C" fn review_capture_observation(capture: &Capture, tick: usize) -> *const c_char {
+    [tick, tick.saturating_sub(1), tick.saturating_add(1)].iter()
+        .find_map(|t| capture.inputs.rows.get(t)).map_or(std::ptr::null(), |s| s.as_ptr())
+}
 
 fn response(result: Result<Value,String>) -> *mut c_char {
     CString::new(result.unwrap_or_else(|error| json!({"error":error})).to_string()).unwrap().into_raw()
@@ -260,19 +329,24 @@ pub extern "C" fn review_finish(session: &Session) -> *mut c_char {
         || session.active.load(Ordering::Relaxed))))
 }
 
-// The movie clock determines membership: ignore samples that were never written
-// by AVFoundation. The caller submits missing movie frames to the repair session.
+// Install the movie clock before decoding any repair windows. The player can immediately
+// consume recorded poses, then pick up newly fitted gaps in the same timestamp order.
 #[no_mangle]
-pub unsafe extern "C" fn review_capture_search(session: &Session, capture: &Capture, ticks: *const u64, n: usize, repaired: bool, width: i32, height: i32) -> *mut c_char {
+pub unsafe extern "C" fn review_capture_preview(session: &Session, capture: &Capture, ticks: *const u64, n: usize, width: i32, height: i32) {
+    if n == 0 { return; }
+    session.preview.lock().unwrap().recording = Some(CachedPreview {
+        rows: capture.fits.clone(), ticks: std::slice::from_raw_parts(ticks, n).to_vec(),
+        next: 0, width: width as f64, height: height as f64,
+    });
+}
+
+// The movie clock determines membership: ignore samples that were never written by the encoder.
+#[no_mangle]
+pub unsafe extern "C" fn review_capture_search(session: &Session, capture: &Capture, ticks: *const u64, n: usize, repaired: bool) -> *mut c_char {
     let ticks = std::slice::from_raw_parts(ticks,n);
-    if !repaired {
-        *session.cached_preview.lock().unwrap() = Some(CachedPreview {
-            rows: capture.0.clone(), ticks: ticks.to_vec(), next: 0, width: width as f64, height: height as f64,
-        });
-    }
     let result = (|| {
         let extra = if repaired { drain(session)? } else { drop(session.frames.lock().unwrap().take()); Vec::new() };
-        let rows: std::collections::BTreeMap<_,_> = extra.iter().chain(capture.0.iter())
+        let rows: std::collections::BTreeMap<_,_> = extra.iter().chain(capture.fits.iter())
             .map(|row| (row.frame as u64,row)).collect();
         if ticks.iter().any(|t| !rows.contains_key(t)) { return Err("Missing captured pose".into()); }
         search_frames(session.config.clone(), ticks.iter().map(|t| rows[t].clone()), || session.active.load(Ordering::Relaxed))
@@ -288,4 +362,30 @@ pub unsafe extern "C" fn review_destroy(session: *mut Session) {
     let session = Box::from_raw(session);
     review_cancel(&session);
     if session.worker.lock().unwrap().is_some() { let _ = drain(&session); }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn playback_joins_recorded_and_repaired_frames_on_the_movie_clock() {
+        let mut preview = Preview { recording: Some(CachedPreview {
+            rows: Arc::new([100, 166, 200].map(|frame| move_search::Frame { frame, ..Default::default() }).into()),
+            ticks: vec![100, 133, 166, 200], next: 0, width: 640., height: 480.,
+        }), ..Default::default() };
+        let (opening, complete) = preview.take();
+        assert_eq!(opening.iter().map(|r| r.tick).collect::<Vec<_>>(), [100]);
+        assert!(!complete);
+        assert!(preview.take().0.is_empty());
+        // Context overlaps recorded samples, and the repair decoder can deliver a whole window at once.
+        for tick in [67, 100, 133, 166] { preview.frames.push_back(PreviewSample::new(tick, 320., 240., None)); }
+        let mut repaired = PreviewSample::new(200, 320., 240., None);
+        repaired.pose = Some((PreviewPose { rotation_vector: [0.; 3], axis: 0, angles: [0.; 3] }, [0.; 3]));
+        preview.frames.push_back(repaired);
+        let (rest, complete) = preview.take();
+        assert!(rest.last().unwrap().pose.is_some());
+        assert_eq!(rest.iter().map(|r| (r.tick, r.width)).collect::<Vec<_>>(), [(133, 320.), (166, 640.), (200, 320.)]);
+        assert!(complete);
+    }
 }
