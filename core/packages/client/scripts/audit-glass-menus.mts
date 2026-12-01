@@ -11,6 +11,10 @@ mkdirSync(output, { recursive: true });
 
 type Fixture = { name: string; path: string; panel: string; open: (page: Page) => Promise<unknown> };
 const fixtures: Fixture[] = [
+  { name: 'sim-workspace', path: '/zh/sim', panel: '.sim-select-menu', open: p =>
+    p.getByRole('button', { name: '工作模式', exact: true }).click() },
+  { name: 'sim-playback', path: '/zh/sim', panel: '.sim-playback-settings-panel', open: p =>
+    p.getByRole('button', { name: '播放设置', exact: true }).click() },
   { name: 'appearance', path: '/zh', panel: '.appearance-menu', open: async p => {
     // The server placeholder has the same label but no handlers or menu role.
     const button = p.locator('button[aria-label="设置"][aria-haspopup="menu"]').first();
@@ -50,7 +54,8 @@ function inspectMenu(element: Element) {
   const rect = element.getBoundingClientRect();
   const style = getComputedStyle(element);
   const issues: string[] = [];
-  if (document.body.hasAttribute('data-site-scenery') && style.backdropFilter === 'none') issues.push('Menu has no backdrop filter');
+  const expectsGlass = document.body.hasAttribute('data-site-scenery') || element.matches('.sim-select-menu, .sim-playback-settings-panel');
+  if (expectsGlass && style.backdropFilter === 'none') issues.push('Menu has no backdrop filter');
   if (rect.left < -1 || rect.right > innerWidth + 1) issues.push('Menu exceeds viewport width');
   for (let ancestor = element.parentElement; ancestor; ancestor = ancestor.parentElement) {
     const s = getComputedStyle(ancestor), r = ancestor.getBoundingClientRect();

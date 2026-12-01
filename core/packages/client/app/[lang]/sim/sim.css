@@ -1,3 +1,5 @@
+@reference "../../../components/glass-utilities.css";
+
 .sim-mirror-six-note {
   font-size: 12px;
   color: var(--muted-foreground);
@@ -637,6 +639,29 @@
   border-radius: 7px;
   font-weight: 500;
 }
+/* The cube is the backdrop even without site wallpaper. Floating menus may
+   portal to body or the fullscreen element, outside the simulator subtree. */
+body:has(.sim-page:not([hidden])) {
+  & :is(.compact-select-popup, .pp-popup, .sim-playback-settings-panel,
+    .sim-move-menu, .sim-color-select-panel, .sim-keymap-modal, .sim-drawer,
+    .vkb-popup, .site-tooltip, .vc-export-formats) {
+    @apply site-glass-panel;
+    background-color: var(--glass-popover-bg);
+  }
+  @media screen {
+    @media not (prefers-reduced-transparency: reduce) {
+      &:not([data-site-scenery-failed]) :is(.compact-select-popup, .sim-playback-settings-panel) {
+        background-image: var(--af-studio-rim, none);
+        background-origin: border-box;
+        background-size: 100% 100%;
+        background-repeat: no-repeat;
+      }
+    }
+  }
+  & .vkb-popup-item:not(.active) { color: var(--foreground); }
+  & .vkb-popup::after { border-top-color: var(--glass-popover-bg); }
+}
+
 .compact-select-popup.sim-select-menu { padding: 6px; }
 .sim-select-menu .compact-select-option {
   padding-inline: 14px;
