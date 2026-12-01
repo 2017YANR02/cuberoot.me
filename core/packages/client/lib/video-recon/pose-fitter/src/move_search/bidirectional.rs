@@ -482,54 +482,37 @@ impl Bidirectional {
         let p = &frames[index];
         let mut result = vec![];
         if p.resolve_orientation {
-            let required_bank = after.and_then(|index| p.geometry(index)).map(|g| g.bank_index);
+            // The base endpoint is always allowed. Only a requested symmetry
+            // variant needs the nearest-rotation check, and only within its own
+            // fit bank. Preserve the original parent and base traversal order.
+            let end = after.and_then(|index| p.geometry(index));
+            let variants: Vec<_> = end.filter(|g| g.index >= 6).map_or_else(Vec::new, |end| {
+                p.geometries.iter().filter(|g| g.bank_index == end.bank_index).collect()
+            });
             for (&before, (_, prior, _)) in &p.orientation_parents {
-                for base in p.geometries.iter().filter(|g| {
-                    g.index < 6 && (!self.infer_scramble || required_bank.is_none_or(|bank| bank == g.bank_index))
-                }) {
-                    let mut endpoints = vec![base.index];
-                    if prior.is_none_or(|r| super::orientations::angle(r, base.rotation) > 45.) {
-                        let variants: Vec<_> = p
-                            .geometries
-                            .iter()
-                            .filter(|g| g.bank_index == base.bank_index)
-                            .collect();
-                        if let Some(prior) = prior {
-                            if let Some(closest) = variants.iter().min_by(|a, b| {
-                                super::orientations::similarity(*prior, b.rotation)
-                                    .total_cmp(&super::orientations::similarity(*prior, a.rotation))
-                            }) {
-                                endpoints.push(closest.index);
-                            }
-                        } else if self.infer_scramble {
-                            if let Some(endpoint) = after.filter(|endpoint| {
-                                variants.iter().any(|g| g.index == *endpoint)
-                            }) {
-                                endpoints.push(endpoint);
-                            }
-                        } else if p.rotation_limit.is_some() {
-                            if let Some(best) = variants.iter().min_by(|a, b| {
-                                frontier::color(t, a, &t.identity, &self.color_ids)
-                                    .0
-                                    .total_cmp(
-                                        &frontier::color(t, b, &t.identity, &self.color_ids).0,
-                                    )
-                            }) {
-                                endpoints.push(best.index);
-                            }
+                for base in p.geometries.iter().take_while(|g| g.index < 6) {
+                    let endpoint = match end {
+                        None if after.is_none() => base.index,
+                        Some(g) if g.index == base.index => base.index,
+                        Some(g) if g.index >= 6 && g.bank_index == base.bank_index => {
+                            let closest = if let Some(prior) = prior {
+                                if super::orientations::angle(*prior, base.rotation) <= 45. { continue; }
+                                variants.iter().map(|v| (v.index, super::orientations::similarity(*prior, v.rotation)))
+                                    .min_by(|a, b| b.1.total_cmp(&a.1)).map(|v| v.0)
+                            } else if self.infer_scramble {
+                                Some(g.index)
+                            } else if p.rotation_limit.is_some() {
+                                variants.iter().map(|v| (v.index, frontier::color(t, v, &t.identity, &self.color_ids).0))
+                                    .min_by(|a, b| a.1.total_cmp(&b.1)).map(|v| v.0)
+                            } else {
+                                None
+                            };
+                            if closest != after { continue; }
+                            g.index
                         }
-                    }
-                    endpoints.sort_unstable();
-                    endpoints.dedup();
-                    for endpoint in endpoints {
-                        if after.is_some_and(|a| a != endpoint)
-                            || (after.is_none() && endpoint >= 6)
-                        {
-                            continue;
-                        }
-                        let rows = prepared::orientation_rows(t, p, before, endpoint);
-                        result.push(rows);
-                    }
+                        _ => continue,
+                    };
+                    result.push(prepared::orientation_rows(t, p, before, endpoint));
                 }
             }
         } else {

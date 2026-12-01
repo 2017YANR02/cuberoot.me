@@ -128,7 +128,7 @@ fn hidden(count: usize) -> Arc<Vec<Vec<Group>>> {
     cache.lock().unwrap().insert(count, Arc::clone(&value));
     value
 }
-#[derive(Clone)]
+#[derive(Clone, Copy)]
 struct Phase {
     axis: usize,
     delta: [f64; 2],
@@ -143,24 +143,14 @@ fn phase(axis: usize, start: [f64; 3], end: [f64; 3]) -> Phase {
 }
 fn add(
     unique: &mut BTreeMap<Vec<Group>, (f64, Route)>,
-    groups: Vec<Group>,
-    phases: Vec<Phase>,
+    groups: impl FnOnce() -> Vec<Group>,
+    phases: impl IntoIterator<Item = Phase>,
     budget: f64,
     double: f64,
     slice_budget: f64,
 ) {
-    let mut merged: Vec<Phase> = vec![];
-    for mut p in phases {
-        if merged.last().is_some_and(|a| a.axis == p.axis) {
-            let old = merged.pop().unwrap();
-            for i in 0..2 {
-                p.delta[i] += old.delta[i];
-            }
-        }
-        merged.push(p);
-    }
     let (mut degrees, mut fraction) = (0., 0.);
-    for p in merged {
+    let mut charge = |p: Phase| {
         degrees += travel(p.delta);
         let mut f: f64 = 0.;
         for i in 0..2 {
@@ -177,7 +167,19 @@ fn add(
         let slice = slice_travel(p.delta);
         f = f.max(if slice_budget > 0. { slice / slice_budget } else if slice == 0. { 0. } else { f64::INFINITY });
         fraction += f;
+    };
+    let mut pending: Option<Phase> = None;
+    for mut p in phases {
+        if let Some(old) = pending {
+            if p.axis == old.axis {
+                for i in 0..2 { p.delta[i] += old.delta[i]; }
+            } else {
+                charge(old);
+            }
+        }
+        pending = Some(p);
     }
+    if let Some(last) = pending { charge(last); }
     fraction = fraction.max(if double > 0. {
         degrees / double
     } else if degrees == 0. {
@@ -186,7 +188,7 @@ fn add(
         f64::INFINITY
     });
     if fraction <= 1. + 1e-9 {
-        let groups = normalize(&groups);
+        let groups = normalize(&groups());
         let route = Route {
             groups: groups.clone(),
             degrees,
@@ -218,8 +220,8 @@ pub fn between_with_slice_limit(before: &Shape, after: &Shape, budget: f64, slic
                 let end = std::array::from_fn(|i| after.angles[i] + 90. * q[i] as f64);
                 add(
                     &mut unique,
-                    vec![Group { axis, offsets: q }],
-                    vec![phase(axis, before.angles, end)],
+                    || vec![Group { axis, offsets: q }],
+                    [phase(axis, before.angles, end)],
                     budget,
                     double,
                     slice_budget,
@@ -227,45 +229,27 @@ pub fn between_with_slice_limit(before: &Shape, after: &Shape, budget: f64, slic
             }
         }
     }
+    let entries = boundary(after, double, false);
     for (exit, ec, eq) in boundary(before, double, true) {
-        for (entry, ic, iq) in boundary(after, double, false) {
+        let exiting = before.axis.map(|axis| phase(axis, before.angles, eq.map(|q| 90. * q as f64)));
+        for (entry, ic, iq) in &entries {
             if ec + ic > double + 1e-9 {
                 continue;
             }
-            let mut phases = vec![];
-            if let Some(axis) = before.axis {
-                phases.push(phase(axis, before.angles, eq.map(|q| 90. * q as f64)));
-            }
-            if let Some(axis) = after.axis {
-                phases.push(phase(
-                    axis,
-                    [0.; 3],
-                    std::array::from_fn(|i| after.angles[i] + 90. * iq[i] as f64),
-                ));
-            }
-            let mut groups = exit.clone();
-            groups.extend(entry.clone());
-            add(&mut unique, groups, phases.clone(), budget, double, slice_budget);
+            let entering = after.axis.map(|axis| {
+                phase(axis, [0.; 3], std::array::from_fn(|i| after.angles[i] + 90. * iq[i] as f64))
+            });
+            add(&mut unique, || exit.iter().chain(entry).cloned().collect(),
+                exiting.into_iter().chain(entering), budget, double, slice_budget);
             let limit = ((double - ec - ic + 1e-9) / 90.).floor().max(0.) as usize;
             for count in 1..=limit {
-                if phases.is_empty() && count as f64 * 90. > budget + 1e-9 {
+                if exiting.is_none() && entering.is_none() && count as f64 * 90. > budget + 1e-9 {
                     continue;
                 }
                 for middle in hidden(count).iter() {
-                    let mut ps = vec![];
-                    if before.axis.is_some() {
-                        ps.push(phases[0].clone());
-                    }
-                    for g in middle {
-                        ps.push(phase(g.axis, [0.; 3], g.offsets.map(|q| 90. * q as f64)));
-                    }
-                    if after.axis.is_some() {
-                        ps.push(phases.last().unwrap().clone());
-                    }
-                    let mut gs = exit.clone();
-                    gs.extend(middle.clone());
-                    gs.extend(entry.clone());
-                    add(&mut unique, gs, ps, budget, double, slice_budget);
+                    let turns = middle.iter().map(|g| phase(g.axis, [0.; 3], g.offsets.map(|q| 90. * q as f64)));
+                    add(&mut unique, || exit.iter().chain(middle).chain(entry).cloned().collect(),
+                        exiting.into_iter().chain(turns).chain(entering), budget, double, slice_budget);
                 }
             }
         }

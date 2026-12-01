@@ -12,10 +12,37 @@ struct CubiePath {
     end: [i32; 3],
     rotation: M3,
 }
+// Cubies with the same endpoint slabs and the same discrete rotation produce
+// the same two matrix products at any fitted angles. Keep the first witness
+// in cubie order, just as the final exact matrix deduplication does.
+#[derive(Default)]
+struct CubiePaths {
+    cubies: Box<[CubiePath]>,
+    representatives: [Option<Box<[u8]>>; 16],
+}
+impl CubiePaths {
+    fn representatives(&mut self, old: Option<usize>, new: Option<usize>) -> impl Iterator<Item = &CubiePath> {
+        let cubies = &self.cubies;
+        let indices = self.representatives[old.unwrap_or(3) * 4 + new.unwrap_or(3)].get_or_insert_with(|| {
+            let mut indices = Vec::<u8>::new();
+            for (index, cubie) in cubies.iter().enumerate() {
+                let known = indices.iter().any(|&i| {
+                    let prior = &cubies[usize::from(i)];
+                    old.is_none_or(|axis| prior.start[axis] == cubie.start[axis])
+                        && new.is_none_or(|axis| prior.end[axis] == cubie.end[axis])
+                        && prior.rotation == cubie.rotation
+                });
+                if !known { indices.push(index as u8); }
+            }
+            indices.into_boxed_slice()
+        });
+        indices.iter().map(|&i| &cubies[usize::from(i)])
+    }
+}
 const MAX_MATERIAL_PATHS: usize = 4096;
 #[derive(Default)]
 pub struct MaterialCache {
-    paths: RefCell<HashMap<Vec<Group>, Box<[CubiePath]>>>,
+    paths: RefCell<HashMap<Vec<Group>, CubiePaths>>,
 }
 impl MaterialCache {
     /// The discrete cubie path depends on the moves alone. Reuse it across
@@ -37,12 +64,12 @@ impl MaterialCache {
         if !cache.contains_key(groups) && cache.len() < MAX_MATERIAL_PATHS {
             cache.insert(groups.to_vec(), cubie_paths(groups));
         }
-        let uncached;
-        let paths = if let Some(paths) = cache.get(groups) {
-            paths.as_ref()
+        let mut uncached;
+        let paths = if let Some(paths) = cache.get_mut(groups) {
+            paths
         } else {
             uncached = cubie_paths(groups);
-            uncached.as_ref()
+            &mut uncached
         };
         let slabs = |shape: &Shape| {
             std::array::from_fn::<_, 3, _>(|layer| {
@@ -55,7 +82,7 @@ impl MaterialCache {
         let before = slabs(old).map(transpose);
         let after = slabs(new);
         let mut result = vec![];
-        for path in paths {
+        for path in paths.representatives(old.axis, new.axis) {
             let first = old.axis.map_or(0, |axis| (path.start[axis] + 1) as usize);
             let last = new.axis.map_or(0, |axis| (path.end[axis] + 1) as usize);
             let delta = mm(mm(after[last], path.rotation), before[first]);
@@ -66,7 +93,7 @@ impl MaterialCache {
         result.into_boxed_slice()
     }
 }
-fn cubie_paths(groups: &[Group]) -> Box<[CubiePath]> {
+fn cubie_paths(groups: &[Group]) -> CubiePaths {
     let mut paths = Vec::with_capacity(27);
     for x in -1..=1 {
         for y in -1..=1 {
@@ -90,7 +117,7 @@ fn cubie_paths(groups: &[Group]) -> Box<[CubiePath]> {
             }
         }
     }
-    paths.into_boxed_slice()
+    CubiePaths { cubies: paths.into_boxed_slice(), ..Default::default() }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize)]
@@ -196,7 +223,7 @@ mod tests {
                     axis: 0,
                     offsets: [index as i32, 0, 0],
                 }],
-                Box::default(),
+                CubiePaths::default(),
             );
         }
         let old = Shape::new(1, [30., 0., -15.]);
