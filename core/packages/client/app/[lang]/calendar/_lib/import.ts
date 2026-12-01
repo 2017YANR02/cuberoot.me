@@ -105,7 +105,7 @@ async function resolveCalendar(
 
 /** 送一批,撞限流就退避重试(导入是一次性动作,等几秒也比丢一半强)。 */
 async function sendBatch(
-  calendarId: number, batch: ParsedIcsEvent[], importId: number,
+  calendarId: number, batch: ParsedIcsEvent[], importId: number, checkOwner: () => void,
 ): Promise<{ added: number; failed: number }> {
   const payload = batch.map((p) => ({
     title: p.title, description: p.description, location: p.location,
@@ -116,6 +116,7 @@ async function sendBatch(
   }));
   for (let attempt = 0; ; attempt++) {
     try {
+      checkOwner();
       return await importEvents(calendarId, payload, importId);
     } catch (e) {
       if (!isRateLimit(e) || attempt >= MAX_RETRY) throw e;
@@ -134,8 +135,12 @@ export async function importCalendarFile(opts: {
   tz: string;
   calendars: CalendarMeta[];
   defaultCalendarId: number;
+  isCurrentOwner?: () => boolean;
   onProgress?: (p: ImportProgress) => void;
 }): Promise<ImportResult> {
+  const checkOwner = () => {
+    if (opts.isCurrentOwner && !opts.isCurrentOwner()) throw new DOMException('Account changed', 'AbortError');
+  };
   const sources = (await readIcsSources(opts.file, opts.tz)).filter((s) => s.events.length > 0);
   const total = sources.reduce((n, s) => n + s.events.length, 0);
   if (total === 0) return { added: 0, failed: 0, calendars: [], importId: null };
@@ -143,12 +148,14 @@ export async function importCalendarFile(opts: {
   const needsExtendedColor = sources.some(s => extendedColor(s.color) || s.events.some(e => extendedColor(e.color)));
   const needsEventStatus = sources.some(s => s.events.some(e => e.status === 'tentative'));
   if (needsExtendedColor || needsEventStatus) {
+    checkOwner();
     const bootstrap = await fetchBootstrap(opts.tz);
     if (needsExtendedColor && bootstrap.colorFormatVersion !== 2) throw new Error('calendar_color_upgrade_required');
     if (needsEventStatus && !bootstrap.supportsEventStatus) throw new Error('calendar_event_status_upgrade_required');
   }
 
   // 批次先开:后面建的日历、塞的事件都挂在它下面,一次「撤销」就能全收回。
+  checkOwner();
   const importId = await startImport(opts.file.name);
 
   const known = [...opts.calendars];
@@ -161,13 +168,14 @@ export async function importCalendarFile(opts: {
   for (const src of sources) {
     // 单份 .ics 且名字撞不上已有日历时也照建 —— 用户导进来的是「另一个日历」,
     // 混进主日历就分不开了。
+    checkOwner();
     const target = await resolveCalendar(src.name, known, opts.defaultCalendarId, src.tz || opts.tz, importId, src.color);
     if (target.created) known.push(target.created);
     if (target.name) landed.add(target.name);
 
     for (let i = 0; i < src.events.length; i += ICS_IMPORT_BATCH) {
       const batch = src.events.slice(i, i + ICS_IMPORT_BATCH);
-      const r = await sendBatch(target.id, batch, importId);
+      const r = await sendBatch(target.id, batch, importId, checkOwner);
       added += r.added;
       failed += r.failed;
       done += batch.length;

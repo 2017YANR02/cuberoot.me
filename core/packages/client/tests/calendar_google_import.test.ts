@@ -329,6 +329,18 @@ describe('Google 导出的 .zip', () => {
       expect(progress).toEqual([0, ICS_IMPORT_BATCH, ICS_IMPORT_BATCH * 2, n]);
     });
 
+    it('stops subsequent batches after an account switch', async () => {
+      let current = true;
+      const file = new File([manyEvents('大日历', ICS_IMPORT_BATCH + 1)], 'big.ics');
+      const pending = importCalendarFile({
+        file, tz: SH, defaultCalendarId: 1, calendars: [cal(1, '大日历')],
+        isCurrentOwner: () => current,
+        onProgress: ({ done }) => { if (done > 0) current = false; },
+      });
+      await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+      expect(sent).toHaveBeenCalledTimes(1);
+    });
+
     it('撞限流会退避重试,不丢那一批', async () => {
       vi.useFakeTimers();
       try {

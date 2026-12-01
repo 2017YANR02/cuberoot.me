@@ -8,7 +8,7 @@
 // 写操作一律「服务端为准」:改完重拉当前窗口,而不是在本地猜结果 —— 重复事件的
 // 「只改这一次 / 此后所有」会在服务端拆出新行,本地猜不准。
 
-import { create } from 'zustand';
+import { createStore } from 'zustand/vanilla';
 import {
   createCalendar, createEvent, deleteCalendar, deleteEvent, fetchBootstrap, fetchEvents,
   rotateShareToken, rsvp, saveShare, updateCalendar, updateEvent,
@@ -115,7 +115,7 @@ interface Actions {
   rotateShare: () => Promise<void>;
 }
 
-export const useCalendarStore = create<State & Actions>()((set, get) => ({
+export const createCalendarStore = () => createStore<State & Actions>()((set, get) => ({
   ready: false,
   supportsEventStatus: false,
   loading: false,

@@ -22,7 +22,7 @@ import '@app-foundation/navigation-ui/navigation.css';
 import AppLink from '@/components/AppLink';
 import { ListSelect } from '@/components/ListSelect';
 import { ClearButton } from '@/components/ClearButton';
-import { useAuthUser, nextQuery } from '@/lib/auth-store';
+import { getAuthUser, useAuthUser, nextQuery } from '@/lib/auth-store';
 import { useIsMobile } from '@/hooks/useIsMobile';
 import { useModalBackdrop } from '@/hooks/useModalDismiss';
 import { DateTime } from 'luxon';
@@ -33,7 +33,8 @@ import { calendarCompetitionId, eventsToIcs, type CalEvent, type CalendarImport,
 import { colorHex, readableInk } from '@/lib/calendar-colors';
 import { useEffectiveTheme } from '@/lib/theme';
 import { calendarClockZone, calendarZoneLabel, calendarZoneSelectItems } from '@/lib/tz-zones';
-import { expandRange, parseOccurrenceKey, useCalendarStore } from '@/lib/calendar-store';
+import { useStore } from 'zustand';
+import { expandRange, parseOccurrenceKey, createCalendarStore } from '@/lib/calendar-store';
 import { exportIcs, fetchEvents, listImports, undoImport } from '@/lib/calendar-api';
 import { importCalendarFile, type ImportProgress } from './_lib/import';
 import CalendarGrid, { type GridHandle, type GridRange } from '@/components/calendar/CalendarGrid';
@@ -70,16 +71,26 @@ interface PendingMove {
 }
 
 export default function CalendarClient() {
+  const user = useAuthUser();
+  return <AccountCalendar key={user?.uid ?? user?.wcaId} user={user} />;
+}
+
+function AccountCalendar({ user }: { user: ReturnType<typeof useAuthUser> }) {
   const lang = useLang();
   const isZh = lang === 'zh';
-  const user = useAuthUser();
   const theme = useEffectiveTheme();
   const eventColor = useCallback((key: string) => colorHex(key, theme), [theme]);
   const isMobile = useIsMobile(900);
   const gridRef = useRef<GridHandle>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const store = useCalendarStore();
+  const [calendarStore] = useState(createCalendarStore);
+  const store = useStore(calendarStore);
+  const isCurrentOwner = useCallback(() => {
+    const current = getAuthUser();
+    if (!user || !current) return false;
+    return user.uid !== undefined ? current.uid === user.uid : !!user.wcaId && current.wcaId === user.wcaId;
+  }, [user]);
   const { calendars, events, hidden, prefs, share, me } = store;
 
   const [mounted, setMounted] = useState(false);
@@ -179,11 +190,10 @@ export default function CalendarClient() {
   const [undoingId, setUndoingId] = useState<number | null>(null);
 
   // ── 加载 ────────────────────────────────────────────────────────────────
+  const signedIn = !!user;
   useEffect(() => {
-    if (!mounted || !user) return;
-    void store.init(displayTz);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- store 是 zustand 单例,依赖它会每帧重跑
-  }, [mounted, user, displayTz]);
+    if (mounted && signedIn) void store.init(displayTz);
+  }, [mounted, signedIn, displayTz, store.init]);
 
   useEffect(() => {
     if (!store.ready) return;
@@ -426,6 +436,7 @@ export default function CalendarClient() {
         tz: displayTz,
         calendars,
         defaultCalendarId,
+        isCurrentOwner,
         onProgress: setImporting,
       });
       if (r.added === 0 && r.failed === 0) {
@@ -455,7 +466,7 @@ export default function CalendarClient() {
       setImporting(null);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [defaultCalendarId, displayTz, calendars, sharedCalendarWriteBlocked]);
+  }, [defaultCalendarId, displayTz, calendars, sharedCalendarWriteBlocked, isCurrentOwner]);
 
   // 撤销一次导入。整批走服务端一条 DELETE —— 几千条事件靠前端逐条删既慢又会半途而废。
   const onUndoImport = useCallback(async (im: CalendarImport) => {
@@ -482,6 +493,7 @@ export default function CalendarClient() {
       const text = await exportIcs().catch(() => eventsToIcs({
         name: 'CubeRoot', tz: displayTz, events,
       }));
+      if (!isCurrentOwner()) return;
       const url = URL.createObjectURL(new Blob([text], { type: 'text/calendar;charset=utf-8' }));
       const a = document.createElement('a');
       a.href = url;
@@ -491,7 +503,7 @@ export default function CalendarClient() {
     } catch (e) {
       setToast((e as Error).message);
     }
-  }, [events, displayTz]);
+  }, [events, displayTz, isCurrentOwner]);
 
   // ── 导航 ────────────────────────────────────────────────────────────────
   const gotoDate = useCallback((ms: number) => {
