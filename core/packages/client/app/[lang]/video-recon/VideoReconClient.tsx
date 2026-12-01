@@ -102,7 +102,7 @@ export interface VideoReviewSurface {
     'presentedTimestamp' | 'running' | 'solveEnd' | 'solveStart' | 'sourceFps' | 'thumbnails'> & { showWireframe?: boolean };
 }
 
-export function VideoReconWorkspace({ mode, handoff, submission: submitReview, onModeChange, onTimerBusyChange, onWorkspace, simulatedCamera, timerSource }: {
+export function VideoReconWorkspace({ mode, handoff, submission: submitReview, onModeChange, onTimerBusyChange, onWorkspace, simulatedCamera, timedCameraControls, timerSource }: {
   mode: WorkspaceTab | null;
   handoff?: VideoReconHandoff;
   submission?: NonNullable<VideoSolveAnalysisProps['draftTarget']> & { file: File; captions?: (surface: VideoReviewSurface) => ReactNode };
@@ -121,6 +121,7 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
     onTimedCapture?: (deviceId?: string) => void;
     switchSourceAction?: ReactNode;
   };
+  timedCameraControls?: { close(): void; locked: boolean };
   simulatedCamera?: { pick: () => void; disconnect: () => void };
 }) {
   const t = useT();
@@ -548,21 +549,21 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
         {!finishedTake && !nativeCapturing && !detector && (filming || cameraConnected || onModeChange) && <div className="video-recon-actions">
           {filming ? <CameraRecordingAction onRecord={nativeFormat ? startNativeRecording : undefined} changingQuality={changingQuality} viewfinder={viewfinder} connected={cameraConnected} view={view} workspace={workspace} />
             : cameraConnected && workspace && <CameraDisconnectButton
-              textOnly={activeMode === 'timer'} disabled={timerBusy || !!view.recordingReview}
-              onDisconnect={simulatedCamera?.disconnect ?? workspace.stopSource} />}
+              textOnly={activeMode === 'timer'} disabled={timerBusy || view.cameraSwitchLocked || timedCameraControls?.locked || !!view.recordingReview}
+              onDisconnect={simulatedCamera?.disconnect ?? timedCameraControls?.close ?? workspace.stopSource} />}
           {!liveCapture && filming && cameraConnected && !simulatedCamera && stream?.getVideoTracks()[0] && <CameraRecordingFormat
             key={stream.id} track={stream.getVideoTracks()[0]} disabled={changingQuality || timerBusy || view.cameraSwitchLocked}
             nativeFormat={nativeFormat} onNativeFormat={timerSource ? setNativeFormat : undefined}
             onChanging={setChangingQuality} onSystemCamera={timerSource ? () => nativeRecorder.current?.click() : undefined} />}
           {!liveCapture && cameraConnected && !simulatedCamera && workspace && view?.stream && <CameraSelector viewfinder={viewfinder} stream={view.stream}
-            workspace={workspace} disabled={changingQuality || view.cameraConnecting || timerBusy || view.cameraSwitchLocked} />}
+            workspace={workspace} disabled={changingQuality || view.cameraConnecting || timerBusy || view.cameraSwitchLocked || !!timedCameraControls?.locked} />}
           {!liveCapture && filming && !nativeFormat && timerSource?.onTimedCapture && cameraConnected && view?.timerReady && !view.cameraRecordFileOnly &&
-            <button type="button" className="btn-secondary camera-timed-capture" title={t('跟随计时器录制', 'Record with the timer')} disabled={timerBusy || view.cameraSwitchLocked}
+            <button type="button" className="btn-secondary camera-timed-capture" disabled={timerBusy || view.cameraSwitchLocked}
               onClick={() => {
                 const id = view.stream?.getVideoTracks()[0]?.getSettings().deviceId;
                 workspace?.stopSource();
                 timerSource.onTimedCapture?.(id);
-              }}><Timer size={16} aria-hidden />{t('跟随计时器录制', 'Record with the timer')}</button>}
+              }}><Timer size={16} aria-hidden />{t('同步计时', 'Sync with timer')}</button>}
           {filming && timerSource && mediaError && !cameraConnected &&
             <button type="button" className="btn-secondary video-recon-system-camera" onClick={() => nativeRecorder.current?.click()}>
               <Video size={16} aria-hidden />{t('用系统相机录制', 'Record with device camera')}

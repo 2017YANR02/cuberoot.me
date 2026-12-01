@@ -3,6 +3,7 @@
 import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ReviewExitConfirmation, ReviewSourceAction, ReviewSourceChooser } from '@cuberoot/timer-ui/video/review';
+import { Timer } from '@app-foundation/icons/lucide';
 import { ClearButton } from '@/components/ClearButton';
 import SettingsDialog from '@/components/SettingsDialog';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
@@ -78,6 +79,10 @@ export function TimerVideoReview({ scramble, onTimedCapture, onBusyChange, onSou
     role={mode && 'region'} aria-label={mode && (mode === 'record' ? t('录制', 'Record') : t('视频复盘', 'Video reconstruction'))}>
     {!source && <ReviewSourceChooser t={t} scramble={scramble} enabled={useTimerScramble} onChange={setUseTimerScramble}>
       {recordButton}{chooseVideoButton}
+      {onTimedCapture && <button type="button" className="btn-secondary timer-video-source-action timer-sync-action"
+        disabled={busy} onClick={() => onTimedCapture()}>
+        <Timer size={18} aria-hidden /><span>{t('同步计时', 'Sync with timer')}</span>
+      </button>}
     </ReviewSourceChooser>}
     <input type="file" ref={input} hidden accept="video/*,.mp4,.mov,.webm" onChange={event => {
       const file = event.currentTarget.files?.[0];

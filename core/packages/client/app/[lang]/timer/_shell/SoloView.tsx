@@ -1491,12 +1491,12 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
   const [cameraOpen, setCameraOpen] = useState(false);
   const [cameraMounted, setCameraMounted] = useState(false);
   const cameraSupportedEvent = event === '333' || event === '333oh';
-  const simulationAllowed = isAdmin && !douyin && !multiEnabled && cameraSupportedEvent;
+  const timedCameraAllowed = isAdmin && !douyin && !multiEnabled && cameraSupportedEvent;
   const [simulationFile, setSimulationFile] = useState<File>();
   const simulationFileInput = useRef<HTMLInputElement>(null);
   const simulationAttempt = useRef(false);
   const [simulationResult, setSimulationResult] = useState<{ solve: Solve; fileRecovery?: boolean; liveMessage?: string }>();
-  const { attach: attachCamera, connect: connectCamera, simulate: simulateCamera, cancelConnect: cancelCameraConnect, start: startCameraCapture, stop: stopCameraCapture, cancel: cancelCameraCapture, waiting: cameraWaiting, workspace: cameraWorkspace, recovery: cameraRecovery, capturing: cameraCapturing, isPending: isCameraPending } =
+  const { attach: attachCamera, connect: connectCamera, simulate: simulateCamera, cancelConnect: cancelCameraConnect, start: startCameraCapture, stop: stopCameraCapture, cancel: cancelCameraCapture, waiting: cameraWaiting, workspace: cameraWorkspace, recovery: cameraRecovery, latestMovie, capturing: cameraCapturing, isPending: isCameraPending } =
     useCameraTimerCapture(({ id, event, moves, inferredScramble, simulated, fileRecovery, liveMessage }) => {
       const patch: Partial<Solve> = moves
         ? { moves, videoReconstruction: 'solved', gyro: undefined, device: undefined, stageSegments: undefined,
@@ -1516,10 +1516,11 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
       });
     });
   const closeCamera = useCallback(() => {
+    cancelCameraCapture();
     cancelCameraConnect();
     setCameraOpen(false);
     setSimulationFile(undefined);
-  }, [cancelCameraConnect]);
+  }, [cancelCameraCapture, cancelCameraConnect]);
 
   const recordSolve = useCallback((res: SolveResult) => {
     const ev = eventAtStartRef.current;
@@ -1628,7 +1629,7 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
     }
     eventAtStartRef.current = event;
     simulationAttempt.current = !!simulationFile;
-    if (cameraOpen && !multiEnabledRef.current && (event === '333' || event === '333oh')) {
+    if (cameraOpen && timedCameraAllowed) {
       if (simulationFile && getSettings().scrambleSource !== 'manual') scrambleAtStartRef.current = '';
       startCameraCapture(scrambleAtStartRef.current, startedAtMs, simulationFile);
     }
@@ -1654,11 +1655,11 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
     if (timer.phase === 'idle') cancelCameraCapture();
   }, [timer.phase, cancelCameraCapture]);
   useEffect(() => {
-    if (simulationFile && !simulationAllowed) {
-      if (timer.snapshot().phase === 'running') timer.reset();
+    if (cameraOpen && !timedCameraAllowed) {
+      if (simulationFile && timer.snapshot().phase === 'running') timer.reset();
       closeCamera();
     }
-  }, [simulationFile, simulationAllowed, closeCamera, timer.reset, timer.snapshot]);
+  }, [cameraOpen, simulationFile, timedCameraAllowed, closeCamera, timer.reset, timer.snapshot]);
   cancelArmForScrambleChangeRef.current = timer.cancelArm;
   timerDisplayMsRef.current = timer.displayMs;
 
@@ -1695,7 +1696,7 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
   const onPressDown = useCallback((withWarmup = false): boolean => {
     if (externalTimerActiveRef.current || layoutEditingRef.current) return false;
     if (simulationFile && phaseSnapshotRef.current !== 'running' &&
-      (!simulationAllowed || cameraWaiting || !cameraWorkspace?.getSnapshot().timerReady)) return false;
+      (!timedCameraAllowed || cameraWaiting || !cameraWorkspace?.getSnapshot().timerReady)) return false;
     if (isPllChain && bluetoothCubeRef.current?.status.connected) {
       if (!attemptCanStartRef.current || !getSettings().timingEnabled
         || !['idle', 'stopped'].includes(phaseSnapshotRef.current)) return false;
@@ -1721,7 +1722,7 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
     if (withWarmup) warmupSound();
     timer.onPressDown();
     return true;
-  }, [isPllChain, smartCubeInputBlocked, timer.onPressDown, timer.armFromCube, simulationFile, simulationAllowed, cameraWaiting, cameraWorkspace]);
+  }, [isPllChain, smartCubeInputBlocked, timer.onPressDown, timer.armFromCube, simulationFile, timedCameraAllowed, cameraWaiting, cameraWorkspace]);
   const onPressUp = useCallback((): boolean => {
     if (externalTimerActiveRef.current || layoutEditingRef.current || smartCubeInputBlocked()) return false;
     if (!multiEnabledRef.current && !attemptCanStartRef.current && phaseSnapshotRef.current !== 'running') {
@@ -2591,7 +2592,9 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
   const cameraReplay = useSyncExternalStore(cameraWorkspace?.subscribe ?? subscribeNoCamera, () =>
     cameraReplayId ? cameraWorkspace?.getSnapshot().timerReplays[cameraReplayId] : undefined,
     noCameraReplay);
-  const cameraSourceVideo = cameraReplay?.complete && <CameraSourceReplay key={cameraReplay.id} clip={cameraReplay} />;
+  const sourceMovie = latestMovie && latestMovie.id === cameraReplayId ? latestMovie.file : undefined;
+  const cameraSourceVideo = (sourceMovie || cameraReplay?.complete) &&
+    <CameraSourceReplay key={cameraReplayId} clip={cameraReplay} movie={sourceMovie} />;
   const fullscreenRecapId = modalSolve?.autoRecap && !modalSolve.simulated ? modalSolve.s.id : null;
   useEffect(() => {
     if (!fullscreenRecapId) {
@@ -3261,6 +3264,7 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
   const cameraLabel = cameraOpen ? tr({ zh: '关闭摄像头计时', en: 'Close camera timer' }) : tr({ zh: '视频复盘', en: 'Video reconstruction' });
   const cameraToggleDisabled = !timerCanSwitchScramble(timer.phase) || cameraWaiting;
   const openTimedCamera = (deviceId?: string) => {
+    if (!timedCameraAllowed || cameraToggleDisabled) return;
     void setVideoReview(null);
     connectCamera(deviceId);
     if (!cameraMounted) {
@@ -3272,7 +3276,7 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
   const simulationLabel = tr({ zh: '模拟', en: 'Simulate' });
   const simulationReportTitle = tr({ zh: '模拟复盘', en: 'Simulated reconstruction' });
   const chooseSimulationFile = () => {
-    if (simulationAllowed && !cameraToggleDisabled) simulationFileInput.current?.click();
+    if (timedCameraAllowed && !cameraToggleDisabled) simulationFileInput.current?.click();
   };
 
   // ── Side-panel body ─────────────────────────────────────────────
@@ -3520,7 +3524,7 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
       {pllChain.orderOpen && <PllChainOrderDialog order={pllChain.order} cases={pllChain.cases} defaults={pllChain.defaults}
         onSave={pllChain.saveOrder} onClose={() => pllChain.setOrderOpen(false)} />}
       {videoReview && <TimerVideoReviewDialog scramble={cameraSupportedEvent ? reviewScramble ?? scramble : ''} onClose={() => void setVideoReview(null)}
-        onTimedCapture={cameraSupportedEvent ? openTimedCamera : undefined} />}
+        onTimedCapture={timedCameraAllowed && !cameraToggleDisabled ? openTimedCamera : undefined} />}
       <TimerPrintController
         currentResult={digitsText}
         currentScramble={displayScramble}
@@ -3570,13 +3574,13 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
               }}>
               <Video size={16} aria-hidden />
             </button>}
-          {simulationAllowed && <>
+          {timedCameraAllowed && <>
             <button type="button" className="shell-players-select" data-no-timer disabled={cameraToggleDisabled}
               aria-pressed={!!simulationFile} onClick={chooseSimulationFile}>{simulationLabel}</button>
             <input ref={simulationFileInput} hidden type="file" accept="video/*,.mp4,.mov,.webm" onChange={event => {
               const file = event.currentTarget.files?.[0];
               event.currentTarget.value = '';
-              if (!file || !simulationAllowed || cameraToggleDisabled) return;
+              if (!file || !timedCameraAllowed || cameraToggleDisabled) return;
               simulateCamera(file, () => {
                 const clock = timerHandleRef.current;
                 if (!externalTimerActiveRef.current && simulationAttempt.current && clock.snapshot().phase === 'running') clock.onPressDown();
@@ -3904,10 +3908,11 @@ children: <>
         narrowRecap={liveSolutionPanel}
         capturePreview={<>
           {cameraMounted && <div className="timer-camera-preview" hidden={!cameraOpen || !cameraSupportedEvent}>
-            {simulationFile && simulationAllowed && <p>{simulationLabel} · <bdi>{simulationFile.name}</bdi></p>}
+            {simulationFile && timedCameraAllowed && <p>{simulationLabel} · <bdi>{simulationFile.name}</bdi></p>}
             <CameraTimerWorkspace
-              mode={cameraOpen && (cameraSupportedEvent || cameraWaiting) && !multiEnabled && (!simulationFile || simulationAllowed) ? 'timer' : null}
-              simulatedCamera={simulationFile && simulationAllowed ? { pick: chooseSimulationFile, disconnect: closeCamera } : undefined}
+              mode={cameraOpen && timedCameraAllowed ? 'timer' : null}
+              simulatedCamera={simulationFile && timedCameraAllowed ? { pick: chooseSimulationFile, disconnect: closeCamera } : undefined}
+              timedCameraControls={simulationFile ? undefined : { close: closeCamera, locked: cameraToggleDisabled }}
               onWorkspace={attachCamera} />
           </div>}
         </>}

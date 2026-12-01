@@ -1,1 +1,8 @@
 @import '@cuberoot/timer-ui/video/review.css';
+
+.timer-video-review .timer-video-source-actions:has(.timer-sync-action) {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr));
+}
+.timer-video-review .timer-video-source-actions:has(.timer-sync-action) > button {
+  justify-content: center;
+}
