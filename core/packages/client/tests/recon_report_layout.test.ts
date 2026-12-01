@@ -211,7 +211,7 @@ describe('关闭连续陀螺仪仍回放已识别转体', () => {
   const pb = read(join(TIMER_UI, 'reconstruct', 'PlaybackPanel.tsx'));
 
   it('文字复盘的转体事件传进回放面板', () => {
-    expect(report).toMatch(/<PlaybackPanel[\s\S]{0,500}rotations=\{reconText\?\.rotations\}/);
+    expect(report).toMatch(/<PlaybackPanel(?:(?!\/>)[\s\S])*?rotations=\{reconText\?\.rotations\}/);
   });
 
   it('关闭时执行重建动作，开启时读取原始姿态', () => {

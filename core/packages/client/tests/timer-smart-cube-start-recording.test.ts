@@ -55,6 +55,7 @@ describe('Web solo attempt recording lifecycle', () => {
     const clearLiveSolve = vi.fn();
     const liveCompletionRef = ref<unknown>(null);
     const context: Record<string, unknown> = {
+      syncedCameraAttempt: ref(false),
       performance: { now: () => 1_000 },
       competitionRef: ref({ enabled: false }),
       multiEnabledRef: ref(mode === 'multi cube'),
@@ -142,6 +143,7 @@ describe('Web solo attempt recording lifecycle', () => {
       stopFromCube: vi.fn(),
     };
     const context: Record<string, unknown> = {
+      syncedCameraAttempt: ref(false),
       timer, phaseSnapshotRef, scrambleAtStartRef,
       event: 'pll', isPllChain: false, supportsSmartCube: true,
       attemptCanStartRef: ref(true), layoutEditingRef: ref(false), multiEnabledRef: ref(false),
