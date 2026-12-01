@@ -1597,7 +1597,8 @@
   }
   /* Native selects share the tool typography; text inputs retain the iOS zoom guard. */
   .sim-alg-tools select.sim-transform-select { font-size: 14px !important; text-align: center; }
-  .sim-edit-tools > .sim-transform-scope { grid-column: 1 / -1; margin-top: 8px; }
+  .sim-edit-tools > .sim-menu-select { grid-column: 1 / -1; margin-top: 8px; }
+  .sim-edit-tools .sim-menu-select .compact-select-trigger { width: 100%; min-height: 44px; justify-content: center; }
   .sim-stage-controls .playback-bar-btn,
   .sim-player button:not(.pill-toggle):not(.bool-toggle-label),
   .sim-float-close,

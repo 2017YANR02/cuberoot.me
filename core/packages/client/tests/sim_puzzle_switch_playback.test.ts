@@ -188,11 +188,11 @@ describe('sim playback across active cube changes', () => {
     await mount();
     await act(async () => button('Step forward').click());
     expectState('R U');
-    await act(async () => {
-      const scope = host.querySelector<HTMLSelectElement>('select[aria-label="Transform scope"]')!;
-      scope.value = 'solution';
-      scope.dispatchEvent(new Event('change', { bubbles: true }));
-    });
+    await act(async () => button('Transform scope').click());
+    const options = document.querySelectorAll<HTMLButtonElement>('[role="listbox"][aria-label="Transform scope"] [role="option"]');
+    const solutionOnly = [...options].find(option => option.textContent === 'Solution only')!;
+    await act(async () => solutionOnly.click());
+    expect(button('Transform scope').textContent).toBe('Solution only');
     await act(async () => {
       if (value) {
         const select = host.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`)!;
@@ -219,7 +219,7 @@ describe('sim playback across active cube changes', () => {
 
   it('defaults to transforming both fields and restores both on undo', async () => {
     await mount();
-    expect(host.querySelector<HTMLSelectElement>('select[aria-label="Transform scope"]')?.value).toBe('both');
+    expect(button('Transform scope').textContent).toBe('Scramble and solution');
     await act(async () => {
       const select = host.querySelector<HTMLSelectElement>('select[aria-label="Mirror"]')!;
       select.value = 'M';
