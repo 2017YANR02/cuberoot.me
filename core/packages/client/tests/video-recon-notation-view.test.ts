@@ -21,12 +21,12 @@ vi.mock('@/components/ReconNotationBlock', () => ({
 it('places the shared toolbar before the video result and copies the camera notation from the raw view', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   const clipboard = vi.fn(async () => {});
-  vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { clipboard: { writeText: clipboard } }));
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: clipboard } });
   const host = document.createElement('div');
   document.body.append(host);
   const root = createRoot(host);
   const onReady = vi.fn();
-  const clickTab = (index: number) => act(async () => host.querySelectorAll<HTMLButtonElement>('[role="tab"]')[index].click());
+  const clickTab = (index: number) => act(async () => host.querySelectorAll<HTMLButtonElement>('.detail-notation-toolbar [role="radio"]')[index].click());
   try {
     await act(async () => root.render(createElement(VideoSolveAnalysis, {
       scramble: 'R', steps: [], measured: [], fps: 30, start: 0, end: 1, position: 0,
@@ -35,7 +35,7 @@ it('places the shared toolbar before the video result and copies the camera nota
     })));
     const notation = host.querySelector<HTMLDivElement>('.detail-scramble-solution')!;
     expect(host.querySelector('.detail-notation-toolbar')?.nextElementSibling).toBe(notation);
-    expect(host.querySelectorAll('[role="tab"]')).toHaveLength(3);
+    expect(host.querySelectorAll('.detail-notation-toolbar [role="radio"]')).toHaveLength(3);
     expect(notation.hidden).toBe(false);
     await clickTab(1);
     expect(notation.hidden).toBe(true);
@@ -48,6 +48,7 @@ it('places the shared toolbar before the video result and copies the camera nota
   } finally {
     await act(async () => root.unmount());
     host.remove();
+    Reflect.deleteProperty(navigator, 'clipboard');
     vi.unstubAllGlobals();
   }
 });

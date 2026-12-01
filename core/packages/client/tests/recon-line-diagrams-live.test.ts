@@ -8,14 +8,14 @@ import { applyScramble } from '@cuberoot/shared/timer/reconstruct/state';
 import { FACE_COLOR_KEY } from '@cuberoot/shared/timer/reconstruct/orient';
 
 const mocks = vi.hoisted(() => ({ annotations: vi.fn(), load: vi.fn(), unmount: vi.fn() }));
-vi.mock('@/lib/recon-f2l-links', () => ({ reconF2lAnnotations: mocks.annotations }));
+vi.mock('@cuberoot/timer-ui/recon/f2l-links', () => ({ reconF2lAnnotations: mocks.annotations }));
 vi.mock('@cuberoot/shared/alg', async original => ({
   ...await original<typeof import('@cuberoot/shared/alg')>(), loadAlg: mocks.load,
 }));
 vi.mock('@cuberoot/shared/timer/reconstruct/library-correction', () => ({
   identifyLibraryCase: async () => ({ sticker: { kind: 'raw', tag: 'recognized', attrs: {} } }),
 }));
-vi.mock('@/lib/alg_thumb_plan', () => ({ cubeThumbParams: (_puzzle: string, _set: string, sticker: { tag: string }) => ({ mask: sticker.tag || 'fallback', view: 'oll' }) }));
+vi.mock('@cuberoot/puzzle-render-core/alg-thumb-plan', () => ({ cubeThumbParams: (_puzzle: string, _set: string, sticker: { tag: string }) => ({ mask: sticker.tag || 'fallback', view: 'oll' }) }));
 vi.mock('@/components/VisualCube', () => ({ VisualCube: (props: { faceletColors?: string; mask?: string; setup?: string; local?: boolean }) => {
   useEffect(() => () => mocks.unmount(), []);
   return createElement('span', { 'data-diagram': props.faceletColors ?? props.mask ?? 'cube', 'data-setup': props.setup, 'data-local': props.local });

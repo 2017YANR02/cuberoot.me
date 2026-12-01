@@ -117,9 +117,9 @@ it('previews and exports the verified cues from one review surface, and drops st
     const currentCube = overlay.querySelector<HTMLButtonElement>('.recon-caption-cube-handle')!;
     const cubePanel = () => overlay.querySelector('[role="dialog"][aria-label="Cube appearance"]');
     await act(async () => currentCube.click());
-    const choices = [...cubePanel()!.querySelectorAll<HTMLButtonElement>('[role="option"]')];
+    const choices = [...cubePanel()!.querySelectorAll<HTMLButtonElement>('[role="radio"]')];
     expect(choices.map(choice => choice.textContent)).toEqual(['Transparent', 'Black']);
-    expect(choices[0].getAttribute('aria-selected')).toBe('true');
+    expect(choices[0].getAttribute('aria-checked')).toBe('true');
     await act(async () => choices[1].click());
     expect(setSolidFoundation).toHaveBeenCalledWith(true);
     await show(1.2, true, 'cubing', true);

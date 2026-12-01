@@ -25,6 +25,7 @@ export default defineConfig({
     alias: [{ find: /^@\//, replacement: `${root}/` }],
   },
   test: {
+    setupFiles: ['./tests/browser-environment.ts'],
     include: ['tests/**/*.test.ts', 'lib/**/*.test.ts'],
     // 各 puzzle 求解器的正确性/最优性证明(tests/*_solver.test.ts)是确定性的:结果只取决于
     // 求解器代码,「证一次就成立」,没必要每次 push 在 CI 重跑(bic 那条还含 ~104s 全 110 万

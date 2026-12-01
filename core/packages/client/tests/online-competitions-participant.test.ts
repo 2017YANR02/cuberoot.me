@@ -1059,7 +1059,7 @@ describe('online competition views', () => {
       competitions: [fixture('pending-review', { status: 'pending_approval' })], supervisors: [],
     });
     await renderWorkspace(['review'], { tab: 'organizers' });
-    expect(button('主办方资质申请').getAttribute('aria-pressed')).toBe('true');
+    expect(button('主办方资质申请').getAttribute('aria-checked')).toBe('true');
     expect(api.listOrganizerReviewQueue).toHaveBeenCalledOnce();
     expect(api.listCompetitionReviewQueue).not.toHaveBeenCalled();
     await act(async () => button('待审赛事').click());

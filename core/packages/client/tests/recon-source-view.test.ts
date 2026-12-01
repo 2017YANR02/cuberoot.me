@@ -47,7 +47,7 @@ beforeEach(() => {
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); });
 const render = () => act(async () => root.render(createElement(ReconDetailClient)));
-const choose = (index: number) => act(async () => (host.querySelectorAll('[role="tab"]')[index] as HTMLButtonElement).click());
+const choose = (index: number) => act(async () => (host.querySelectorAll('.detail-notation-toolbar [role="radio"]')[index] as HTMLButtonElement).click());
 
 it('lets a guest read and copy exact source, independently of normalized display', async () => {
   await render();
@@ -60,7 +60,8 @@ it('lets a guest read and copy exact source, independently of normalized display
   expect(host.querySelector('.detail-source-text')?.textContent).toBe("R U R'\n" + fixture.source);
   expect(host.querySelector('.detail-scramble-solution')?.hasAttribute('hidden')).toBe(true);
   expect(host.querySelector('[data-player-solution]')?.getAttribute('data-player-solution')).toBe(fixture.source);
-  await act(async () => (host.querySelector('.detail-source-copy') as HTMLButtonElement).click());
+  await act(async () => host.querySelector<HTMLButtonElement>('.recon-more-trigger')!.click());
+  await act(async () => host.querySelector<HTMLButtonElement>('.recon-more-copy button')!.click());
   expect(writeText).toHaveBeenCalledWith("R U R'\n" + fixture.source);
   await choose(0);
   expect(host.querySelector('.detail-source-text')).toBeNull();
@@ -72,13 +73,13 @@ it.each([[7, false], [8, false], [8, true]] as const)('keeps the edit entry avai
   fixture.user = { uid, wcaId: '' }; fixture.isAdmin = isAdmin;
   await render();
   expect(host.querySelector('a[href$="/recon/submit/2795"]')).not.toBeNull();
-  expect([...host.querySelectorAll('[role="tab"]')].map(tab => tab.textContent)).toEqual(['Recon', 'Raw', 'Solve']);
+  expect([...host.querySelectorAll('.detail-notation-toolbar [role="radio"]')].map(tab => tab.textContent)).toEqual(['Recon', 'Raw', 'Solve']);
 });
 
 it('does not expose source through the existing private-recon error gate', async () => {
   fixture.error = 'This reconstruction is private';
   await render();
-  expect(host.querySelectorAll('[role="tab"]')).toHaveLength(0);
+  expect(host.querySelectorAll('.detail-notation-toolbar [role="radio"]')).toHaveLength(0);
   expect(host.textContent).not.toContain(fixture.source);
 });
 
@@ -109,6 +110,7 @@ it('does not add an empty scramble block when no scramble is saved', async () =>
   fixture.scramble = '';
   await render(); await choose(1);
   expect(host.querySelector('.detail-source-text')?.textContent).toBe(fixture.source);
-  await act(async () => (host.querySelector('.detail-source-copy') as HTMLButtonElement).click());
+  await act(async () => host.querySelector<HTMLButtonElement>('.recon-more-trigger')!.click());
+  await act(async () => host.querySelector<HTMLButtonElement>('.recon-more-copy button')!.click());
   expect(writeText).toHaveBeenCalledWith(fixture.source);
 });

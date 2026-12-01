@@ -12,7 +12,7 @@ import { assistantAnswerText } from '@/lib/assistant-answer-export';
 import { assistantPdfDocument } from '@/lib/assistant-pdf';
 import { documentExportText } from '@/lib/document-export';
 
-vi.mock('@/i18n/tr', () => ({ tr: ({ zh }: { zh: string }) => zh }));
+vi.mock('@/i18n/tr', () => ({ useLang: () => 'zh', tr: ({ zh }: { zh: string }) => zh }));
 vi.mock('@/components/AppLink', () => ({ default: ({ prefetch: _, children, ...props }: any) => createElement('a', props, children) }));
 vi.mock('@cuberoot/shared/alg', async original => ({ ...await original<object>(), loadAlg: async () => fixture.libraries.pll }));
 vi.mock('@/app/[lang]/alg/[puzzle]/[set]/[subgroup]/AlgCaseView', () => ({ default: ({ embedded }: { embedded: boolean }) => createElement('div', { 'data-embedded': embedded }, 'case view') }));

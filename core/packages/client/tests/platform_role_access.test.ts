@@ -622,6 +622,7 @@ it('groups events, enriches competitions and applies inline filters across API p
   await render('events');
   expect(host.querySelector('.platform-catalog-header [role="status"]')?.textContent).toBe('共 2 场活动');
   expect([...host.querySelectorAll('.platform-event-group-label')].map(node => node.textContent)).toEqual(['进行中与即将开始', '往期活动']);
+  await act(async () => { await vi.dynamicImportSettled(); });
   const pastCard = host.querySelector('[data-event-state="ended"]')!;
   expect(pastCard.querySelector('time')?.textContent).toBe('2020-01-02 00:05');
   expect(pastCard.querySelector('.platform-event-organizer')?.textContent).toBe('魔方协会');
