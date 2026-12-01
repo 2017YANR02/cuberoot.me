@@ -921,7 +921,8 @@ jobs:
     needs: changes
     if: ${{ inputs.scope != 'core' && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || needs.changes.outputs.mobile == 'true') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # Cold builds compile native review for four ABIs in debug and release.
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v6
         with:
