@@ -22,6 +22,7 @@
         "components/glass-utilities.css",
         "app/**/timer/_lib/bluetooth/{legacy_session,types}.ts",
         "app/**/timer/_lib/scramble/kociemba/{coords,kociemba.worker,randomstate}.ts",
+        "lib/video-recon/native-review-runtime.ts",
         "lib/video-recon/engine/{capture,inference,move-search,move-search-side,pose}.worker.ts",
         "lib/video-recon/pose-fitter/tools/build-opencv-wasm.mjs",
         "app/**/{page,layout,template,loading,error,not-found,route,default,global-error,sitemap,robots,manifest,opengraph-image,twitter-image,icon,apple-icon}.{ts,tsx}",
@@ -57,7 +58,7 @@
       ]
     },
     "apps/mobile": {
-      "entry": ["src/startup.css", "src/push-acceptance/main.ts", "src/push-acceptance/style.css", "scripts/build-watch-runtime.ts", "scripts/watch-lookup-build.ts", "src/watch-cube-runtime.ts", "src/watch-scene-runtime.ts", "src/watch-replay-runtime.ts", "src/watch-scramble-runtime.ts"],
+      "entry": ["src/startup.css", "src/push-acceptance/main.ts", "src/push-acceptance/style.css", "scripts/build-android-review-assets.ts", "scripts/prepare-android-review-sdk.mjs", "scripts/build-watch-runtime.ts", "scripts/watch-lookup-build.ts", "src/watch-cube-runtime.ts", "src/watch-scene-runtime.ts", "src/watch-replay-runtime.ts", "src/watch-scramble-runtime.ts"],
       "ignore": [
         "android/app/build/**",
         "android/app/src/main/assets/public/**",
