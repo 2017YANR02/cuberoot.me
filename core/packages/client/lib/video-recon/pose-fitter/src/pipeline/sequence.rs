@@ -89,7 +89,7 @@ impl Sequence<'_> {
             self.neighbor(selected - 1);
         }
     }
-    fn finalize(&mut self, i: usize) {
+    fn finalize(&mut self, i: usize, on_fit: &mut impl FnMut(&Frame, &[Fit])) {
         let frame = &self.input.frames[i];
         let mut bank = self.oriented[i].clone();
         if !bank.is_empty() && self.startups[i].is_some() && !static_frame(&self.input, frame) {
@@ -141,10 +141,11 @@ impl Sequence<'_> {
             let w = work(frame, &pose(first), None, vec![], vec![], false);
             crate::final_bank::select(self.g, &w, &bank).bank
         } else { bank };
+        on_fit(frame, &self.final_banks[i]);
     }
 }
 
-pub(super) fn stream(g: &Geometry, input: Input, frames: impl Iterator<Item=(Frame, Option<Vec<startup::Seed>>)>, active: &impl Fn() -> bool) -> Result<Output, String> {
+pub(super) fn stream(g: &Geometry, input: Input, frames: impl Iterator<Item=(Frame, Option<Vec<startup::Seed>>)>, active: &impl Fn() -> bool, mut on_fit: impl FnMut(&Frame, &[Fit])) -> Result<Output, String> {
     opencv::diagnostic("CPU pipeline: finalized_unflagged_core_startup");
     let mut s = Sequence {
         g,
@@ -187,7 +188,7 @@ pub(super) fn stream(g: &Geometry, input: Input, frames: impl Iterator<Item=(Fra
                 - s.input.frames[s.final_cursor].frame as f64 / s.input.fps
                 > 0.18
         {
-            s.finalize(s.final_cursor);
+            s.finalize(s.final_cursor, &mut on_fit);
             s.final_cursor += 1;
         }
         let frame = &s.input.frames[i];
@@ -208,7 +209,7 @@ pub(super) fn stream(g: &Geometry, input: Input, frames: impl Iterator<Item=(Fra
     let n = s.input.frames.len();
     s.advance_initial(n, true);
     while s.final_cursor < n {
-        s.finalize(s.final_cursor);
+        s.finalize(s.final_cursor, &mut on_fit);
         s.final_cursor += 1;
     }
     let stages = s.input.capture_stages.then(|| {

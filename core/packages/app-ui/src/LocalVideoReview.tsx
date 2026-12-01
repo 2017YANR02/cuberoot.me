@@ -3,7 +3,7 @@ import { TimerRoomDialog } from '@cuberoot/timer-ui';
 import { SolutionView } from '@cuberoot/timer-ui/recon/SolutionView';
 import { TimerMoviePlayer } from '@cuberoot/timer-ui/video/movie-player';
 import { ReviewExitConfirmation, ReviewResultPanels, ReviewSourceAction, ReviewSourceChooser, SolveRange,
-  type NativeReviewProcessing, type ReviewMovie, type ReviewResult } from '@cuberoot/timer-ui/video/review';
+  type NativeReviewProcessing, type ReviewMovie, type ReviewPreview, type ReviewResult } from '@cuberoot/timer-ui/video/review';
 import { VideoFrameProgressRing } from '@cuberoot/timer-ui/video/review-progress';
 import { INITIAL_VIDEO_TRANSFORM, VideoImageTools, videoImageTransformCss } from '@cuberoot/timer-ui/video/image-tools';
 import { VideoCropSelection } from '@cuberoot/timer-ui/video/crop-selection';
@@ -32,6 +32,8 @@ export function LocalVideoReview({ language, scramble, origin, processing, onClo
   const [confirmExit, setConfirmExit] = useState(false);
   const [error, setError] = useState('');
   const [progress, setProgress] = useState(0);
+  const previewRows = useRef<ReviewPreview['frames']>([]);
+  const [fittedThrough, setFittedThrough] = useState<number>();
   const [result, setResult] = useState<ReviewResult>();
   const player = useRef<HTMLVideoElement>(null);
   const selected = useRef<string | undefined>(undefined);
@@ -101,11 +103,21 @@ export function LocalVideoReview({ language, scramble, origin, processing, onClo
     setProgress(0);
     setError('');
     setResult(undefined);
+    previewRows.current = [];
+    setFittedThrough(range.start);
     setPhase('processing');
     setPosition(range.start);
     try {
       const review = await processing.reconstruct({ session, id: clip.id, ...range, crop, language, scramble: useSelectedScramble ? selectedScramble : '' },
-        value => { if (alive.current) setProgress(Math.round(100 * Math.max(0, Math.min(1, value)))); });
+        value => { if (alive.current) setProgress(Math.round(100 * Math.max(0, Math.min(1, value)))); },
+        batch => {
+          if (!alive.current) return;
+          if (!batch) { setFittedThrough(undefined); return; }
+          for (const frame of batch.frames) previewRows.current.push(frame);
+          const last = batch.frames.at(-1);
+          if (batch.complete) setFittedThrough(range.end);
+          else if (last) setFittedThrough(last.timestamp);
+        });
       if (alive.current) { setResult(review); setPhase('result'); }
     } catch (cause) {
       if (alive.current) {
@@ -118,7 +130,7 @@ export function LocalVideoReview({ language, scramble, origin, processing, onClo
         else if (code === 'review_search_limit') setError(t('动作搜索超时，请缩短视频范围后重试。', 'Move search timed out. Shorten the video range and try again.'));
         else setError(t('未能完成复盘，请检查所选时间范围后重试。', 'Reconstruction incomplete. Check the selected range and try again.'));
       }
-    } finally { pending.current = false; }
+    } finally { pending.current = false; previewRows.current = []; }
   }
 
   const inspection = useMemo(() => new Map(result?.inspectionColors), [result]);
@@ -127,8 +139,8 @@ export function LocalVideoReview({ language, scramble, origin, processing, onClo
   const title = t('视频复盘', 'Video review');
   const movie = clip && <TimerMoviePlayer key={clip.id} url={clip.url} label={t('复盘视频', 'Review video')} playerRef={player}
     drawWireframe={split ? (ctx, timestamp) => {
-      if (!result?.wireframes?.length || !result.width || !result.height) return;
-      const rows = result.wireframes;
+      const rows = phase === 'processing' ? previewRows.current : result?.wireframes;
+      if (!rows?.length) return;
       let lo = 0, hi = rows.length;
       while (lo < hi) {
         const mid = (lo + hi) >>> 1;
@@ -137,12 +149,15 @@ export function LocalVideoReview({ language, scramble, origin, processing, onClo
       const a = rows[Math.max(0, lo - 1)], b = rows[Math.min(lo, rows.length - 1)];
       const row = Math.abs(a.timestamp - timestamp) <= Math.abs(b.timestamp - timestamp) ? a : b;
       if (Math.abs(row.timestamp - timestamp) > 1 / 30 + .001) return;
+      const dimensions = phase === 'processing' ? previewRows.current[0] : result;
+      if (!dimensions?.width || !dimensions.height) return;
       const { width, height } = ctx.canvas;
       ctx.save();
       ctx.translate((crop?.x ?? 0) * width, (crop?.y ?? 0) * height);
-      strokeWireframe(ctx, row.polygons, width * (crop?.width ?? 1) / result.width, height * (crop?.height ?? 1) / result.height, width);
+      strokeWireframe(ctx, row.polygons, width * (crop?.width ?? 1) / dimensions.width, height * (crop?.height ?? 1) / dimensions.height, width);
       ctx.restore();
     } : undefined}
+    fittedThrough={phase === 'processing' ? fittedThrough : undefined}
     start={split ? range.start : 0} end={split ? range.end : undefined} autoPlay={split} onPosition={setPosition} />;
   const region = !cropping && crop || { x: 0, y: 0, width: 1, height: 1 };
   const ratio = clip ? (clip.width / clip.height) * region.width / region.height : 1;

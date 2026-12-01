@@ -4,12 +4,13 @@ interface MovieOverlay {
   drawTimerMovieWireframe(ctx: CanvasRenderingContext2D, file: File, timestamp: number): void;
 }
 
-export function TimerMoviePlayer({ playerRef, file, url, workspace, onPosition, start, end, label, drawWireframe, autoPlay = true }: {
+export function TimerMoviePlayer({ playerRef, file, url, workspace, onPosition, start, end, label, drawWireframe, fittedThrough, autoPlay = true }: {
   playerRef: RefObject<HTMLVideoElement | null>;
   file?: File;
   url?: string;
   label: string;
   autoPlay?: boolean;
+  fittedThrough?: number;
   workspace?: MovieOverlay;
   drawWireframe?: (ctx: CanvasRenderingContext2D, time: number) => void;
   onPosition: (seconds: number) => void;
@@ -20,6 +21,10 @@ export function TimerMoviePlayer({ playerRef, file, url, workspace, onPosition, 
   drawRef.current = drawWireframe;
   const hasOverlay = Boolean(workspace || drawWireframe);
   const overlay = useRef<HTMLCanvasElement>(null);
+  const redraw = useRef<() => void>(undefined);
+  const limit = useRef(fittedThrough);
+  limit.current = fittedThrough;
+  const bufferedPreview = fittedThrough !== undefined;
   useEffect(() => {
     const video = playerRef.current;
     const canvas = overlay.current;
@@ -50,7 +55,8 @@ export function TimerMoviePlayer({ playerRef, file, url, workspace, onPosition, 
         video.currentTime = start;
       if (callback === undefined) sync();
     };
-    const unsubscribe = workspace?.subscribe(() => draw(displayedTime));
+    redraw.current = () => draw(displayedTime);
+    const unsubscribe = workspace?.subscribe(redraw.current);
     video.addEventListener('loadedmetadata', metadata);
     video.addEventListener('seeking', sync);
     video.addEventListener('seeked', sync);
@@ -59,6 +65,7 @@ export function TimerMoviePlayer({ playerRef, file, url, workspace, onPosition, 
     const objectURL = file && URL.createObjectURL(file);
     video.src = objectURL ?? url!;
     return () => {
+      redraw.current = undefined;
       unsubscribe?.();
       if (callback !== undefined) video.cancelVideoFrameCallback(callback);
       video.removeEventListener('loadedmetadata', metadata);
@@ -70,8 +77,42 @@ export function TimerMoviePlayer({ playerRef, file, url, workspace, onPosition, 
       if (objectURL) URL.revokeObjectURL(objectURL);
     };
   }, [playerRef, file, url, workspace, hasOverlay, start, end]);
+  useEffect(() => {
+    const video = playerRef.current;
+    if (!video || !bufferedPreview) return;
+    let buffering = true;
+    let animation: number;
+    const pace = () => {
+      const through = limit.current;
+      if (through === undefined) return;
+      const ahead = through - video.currentTime;
+      const complete = end !== undefined && through >= end;
+      // Follow the fitter's clock. A small lead absorbs uneven frame batches.
+      if (buffering) {
+        if (video.readyState >= 2 && (complete || ahead >= 0.15)) {
+          buffering = false;
+          void video.play().catch(() => {});
+        }
+      } else if (!video.paused && !complete && ahead < 0.025) {
+        buffering = true;
+        video.pause();
+      }
+      const rate = complete ? 1 : Math.min(1, Math.max(0.25, Math.round(ahead / 0.30 * 20) / 20));
+      if (video.playbackRate !== rate) video.playbackRate = rate;
+      animation = requestAnimationFrame(pace);
+    };
+    animation = requestAnimationFrame(pace);
+    return () => {
+      cancelAnimationFrame(animation);
+      video.playbackRate = 1;
+      if (buffering && autoPlay) void video.play().catch(() => {});
+    };
+  }, [bufferedPreview, playerRef, end, autoPlay]);
+  useEffect(() => {
+    if (playerRef.current?.paused) redraw.current?.();
+  }, [fittedThrough, playerRef]);
   return <>
-    <video ref={playerRef} className="timer-recorded-video" controls autoPlay={autoPlay} muted loop={autoPlay} playsInline
+    <video ref={playerRef} className="timer-recorded-video" controls autoPlay={autoPlay && !bufferedPreview} muted loop={autoPlay} playsInline
       onTimeUpdate={event => onPosition(event.currentTarget.currentTime)}
       aria-label={label} />
     {hasOverlay && <canvas ref={overlay} className="timer-movie-wireframe" aria-hidden="true" />}

@@ -438,13 +438,17 @@ pub fn matches(input: &Input) -> Vec<Match> {
 }
 
 pub fn camera(input: &Input) -> Camera {
-    let f = input.width.max(input.height) * 1.2;
+    camera_for_size(input.width, input.height)
+}
+
+pub(crate) fn camera_for_size(width: f64, height: f64) -> Camera {
+    let f = width.max(height) * 1.2;
     Camera {
         rvec: [0.; 3],
         tvec: [0.; 3],
         k: [
-            [f, 0., input.width / 2.],
-            [0., f, input.height / 2.],
+            [f, 0., width / 2.],
+            [0., f, height / 2.],
             [0., 0., 1.],
         ],
         dist: vec![0.; 4],

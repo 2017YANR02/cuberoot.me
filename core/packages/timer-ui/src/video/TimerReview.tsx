@@ -123,10 +123,15 @@ export interface ReviewResult {
   inspectionColors?: [number, string][];
   wasteBrackets?: [number, string][];
 }
+export type ReviewWireframe = NonNullable<ReviewResult['wireframes']>[number];
+export interface ReviewPreview {
+  frames: (ReviewWireframe & {width: number; height: number})[];
+  complete: boolean;
+}
 export interface NativeReviewProcessing {
   pick(session: string, source: 'library' | 'camera'): Promise<ReviewMovie | undefined>;
   thumbnails(session: string, id: string): Promise<string[]>;
   reconstruct(options: {session: string; id: string; start: number; end: number; crop?: ReviewCrop; scramble: string; language: 'en' | 'zh'},
-    onProgress: (fraction: number) => void): Promise<ReviewResult>;
+    onProgress: (fraction: number) => void, onPreview?: (batch?: ReviewPreview) => void): Promise<ReviewResult>;
   release(session: string, id?: string): Promise<void>;
 }

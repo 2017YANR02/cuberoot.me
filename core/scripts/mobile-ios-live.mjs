@@ -13,7 +13,7 @@ const cache = fileURLToPath(new URL('../../.tmp/cache/ios-live/', import.meta.ur
 const bundleId = 'me.cuberoot.app';
 const watchBundleId = `${bundleId}.watchkitapp`;
 const simulatorProducts = join(tmpdir(), 'cuberoot-mobile-ios-derived-data/Build/Products');
-const pairedPreviewBuild = 24;
+const pairedPreviewBuild = 26;
 // The API already permits this loopback origin for installed-client development.
 const port = '1420';
 const url = `http://127.0.0.1:${port}`;
@@ -229,7 +229,7 @@ async function startPairedProxy({ host, peer }, listenPort = port) {
 }
 
 function installOnPhoneIfNeeded(udid) {
-  // The paired build includes the native high-frame-rate camera.
+  // Build 26 streams fitted wireframes to the player during native video review.
   const { result } = JSON.parse(device('device', 'info', 'apps', '--device', udid, '--timeout', '15',
     '--filter', `bundleIdentifier == '${bundleId}'`, '--quiet', '--json-output', '-'));
   const installed = result.apps[0];

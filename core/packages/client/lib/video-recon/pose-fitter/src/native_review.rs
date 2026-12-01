@@ -1,6 +1,7 @@
 //! One file review per invocation. No process-wide engine, browser host or serialized fit banks.
 use crate::{move_search, pipeline, Geometry};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
+use std::collections::VecDeque;
 use serde_json::{json, Value};
 use std::ffi::{c_char, CStr, CString};
 use std::sync::{Arc, OnceLock, atomic::{AtomicBool, Ordering}, Mutex, mpsc::{sync_channel, Receiver, SyncSender}};
@@ -48,6 +49,8 @@ impl MemoryBudget {
 
 #[derive(Deserialize)]
 struct Review {
+    #[serde(default)]
+    preview: bool,
     config: move_search::Config,
     input: pipeline::Input,
 }
@@ -61,12 +64,49 @@ fn geometry() -> &'static Geometry {
     )).expect("bundled pose geometry"))
 }
 
-fn reconstruct(review: Review, frames: Receiver<SeededFrame>, active: impl Fn() -> bool) -> Result<Value, String> {
+#[derive(Serialize)]
+struct PreviewFrame {
+    timestamp: f64,
+    width: f64,
+    height: f64,
+    polygons: Vec<[[i32; 2]; 4]>,
+}
+
+#[derive(Default, Serialize)]
+struct Preview {
+    frames: VecDeque<PreviewFrame>,
+    complete: bool,
+}
+
+fn preview_frame(frame: &pipeline::Frame, bank: &[crate::Fit]) -> PreviewFrame {
+    let measured = bank.first().filter(|_| move_search::reliability::reason(
+        bank, Some(frame.observations.points.len()), frame.colors.len()).is_none());
+    let polygons = measured.map(|fit| {
+            let camera = crate::startup::camera_for_size(frame.width, frame.height);
+            let p = &fit.params;
+            let surface = crate::projection::surface(geometry(), &camera, fit.axis, fit.angles,
+                [p[0], p[1], p[2]], [p[3], p[4], p[5]]);
+            surface.face_polygons.into_iter().zip(surface.face_front)
+                .filter_map(|(face, front)| front.then(|| face.map(|xy| xy.map(|v| v.round() as i32))))
+                .collect()
+        }).unwrap_or_default();
+    PreviewFrame {timestamp: frame.frame as f64 / 1000., width: frame.width, height: frame.height, polygons}
+}
+
+fn reconstruct(review: Review, frames: Receiver<SeededFrame>, preview: &Mutex<Preview>, active: impl Fn() -> bool) -> Result<Value, String> {
     let memory = MemoryBudget::new();
     let mut observations = Vec::new();
     let frames = frames.into_iter().inspect(|(f, _)| observations.push((f.observations.points.len(), f.colors.clone())));
     memory.check()?;
-    let fitted = pipeline::run_seeded_stream(geometry(), review.input, frames, &|| active() && memory.check().is_ok());
+    let fitted = pipeline::run_seeded_stream(geometry(), review.input, frames, &|| active() && memory.check().is_ok(), |frame, bank| {
+        if !review.preview { return; }
+        let row = preview_frame(frame, bank);
+        let mut batch = preview.lock().unwrap();
+        // A suspended player must not grow the native transfer queue indefinitely.
+        if batch.frames.len() == 120 { batch.frames.pop_front(); }
+        batch.frames.push_back(row);
+    });
+    preview.lock().unwrap().complete = true;
     memory.check()?;
     let fits = fitted?.frames;
     let mut search = move_search::Engine::new(review.config)?;
@@ -103,6 +143,7 @@ fn reconstruct(review: Review, frames: Receiver<SeededFrame>, active: impl Fn() 
 }
 
 pub struct Session {
+    preview: Arc<Mutex<Preview>>,
     frames: Mutex<Option<SyncSender<SeededFrame>>>,
     active: Arc<AtomicBool>,
     worker: Mutex<Option<JoinHandle<Result<Value,String>>>>,
@@ -114,8 +155,10 @@ pub unsafe extern "C" fn review_begin(config: *const c_char) -> *mut Session {
     let (frames, receiver) = sync_channel(8);
     let active = Arc::new(AtomicBool::new(true));
     let running = active.clone();
-    let worker = thread::spawn(move || reconstruct(review, receiver, || running.load(Ordering::Relaxed)));
-    Box::into_raw(Box::new(Session {frames:Mutex::new(Some(frames)), active, worker:Mutex::new(Some(worker))}))
+    let preview = Arc::new(Mutex::new(Preview::default()));
+    let output = preview.clone();
+    let worker = thread::spawn(move || reconstruct(review, receiver, &output, || running.load(Ordering::Relaxed)));
+    Box::into_raw(Box::new(Session {preview, frames:Mutex::new(Some(frames)), active, worker:Mutex::new(Some(worker))}))
 }
 #[no_mangle]
 pub unsafe extern "C" fn review_frame(session: &Session, frame: *const c_char) -> bool {
@@ -126,6 +169,15 @@ pub unsafe extern "C" fn review_frame(session: &Session, frame: *const c_char) -
     let seeds = pipeline::validate_frame(&frame, None).is_ok().then(|| pipeline::frame_seeds(geometry(), &frame));
     session.frames.lock().unwrap().as_ref().is_some_and(|sender| sender.send((frame, seeds)).is_ok())
 }
+#[no_mangle]
+pub extern "C" fn review_take_preview(session: &Session) -> *mut c_char {
+    let mut queue = session.preview.lock().unwrap();
+    if queue.frames.is_empty() && !queue.complete { return std::ptr::null_mut(); }
+    let batch = std::mem::take(&mut *queue);
+    drop(queue);
+    CString::new(serde_json::to_vec(&batch).unwrap()).unwrap().into_raw()
+}
+
 #[no_mangle]
 pub extern "C" fn review_cancel(session: &Session) { session.active.store(false,Ordering::Relaxed); }
 

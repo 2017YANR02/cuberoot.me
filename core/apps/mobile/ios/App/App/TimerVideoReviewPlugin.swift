@@ -9,7 +9,7 @@ final class TimerVideoReviewPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCon
                                    UIImagePickerControllerDelegate, UINavigationControllerDelegate, UIAdaptivePresentationControllerDelegate {
     let identifier = "TimerVideoReviewPlugin"
     let jsName = "TimerVideoReview"
-    let pluginMethods: [CAPPluginMethod] = ["pick", "thumbnails", "reconstruct", "release"].map {
+    let pluginMethods: [CAPPluginMethod] = ["pick", "thumbnails", "preview", "reconstruct", "release"].map {
         CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise)
     }
 
@@ -151,6 +151,12 @@ final class TimerVideoReviewPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCon
                 }
                 call.resolve(["images": images])
             }
+        }
+    }
+    @objc func preview(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            guard let (id, _) = self.clip(for: call) else { return }
+            call.resolve(self.jobs[id]?.takePreview() ?? [:])
         }
     }
     @objc func reconstruct(_ call: CAPPluginCall) {

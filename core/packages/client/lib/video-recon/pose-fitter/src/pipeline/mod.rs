@@ -390,7 +390,7 @@ pub fn run(g: &Geometry, input: Input) -> Result<Output, String> {
     run_stream(g, input, frames.into_iter(), &|| true)
 }
 pub fn run_stream(g: &Geometry, input: Input, frames: impl Iterator<Item=Frame>, active: &impl Fn() -> bool) -> Result<Output, String> {
-    run_seeded_stream(g, input, frames.map(|f| (f, None)), active)
+    run_seeded_stream(g, input, frames.map(|f| (f, None)), active, |_, _| {})
 }
 
 pub(crate) fn frame_seeds(g: &Geometry, frame: &Frame) -> Vec<startup::Seed> {
@@ -399,7 +399,8 @@ pub(crate) fn frame_seeds(g: &Geometry, frame: &Frame) -> Vec<startup::Seed> {
 }
 
 pub(crate) fn run_seeded_stream(g: &Geometry, input: Input,
-    frames: impl Iterator<Item=(Frame, Option<Vec<startup::Seed>>)>, active: &impl Fn() -> bool) -> Result<Output, String> {
+    frames: impl Iterator<Item=(Frame, Option<Vec<startup::Seed>>)>, active: &impl Fn() -> bool,
+    on_fit: impl FnMut(&Frame, &[Fit])) -> Result<Output, String> {
     validate_input(&input)?;
-    sequence::stream(g, input, frames, active)
+    sequence::stream(g, input, frames, active, on_fit)
 }

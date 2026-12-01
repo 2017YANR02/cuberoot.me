@@ -24,6 +24,7 @@ final class ReviewEngine {
     private static native boolean frame(long handle, ByteBuffer y, int yr, int yp, ByteBuffer u, int ur, int up,
         ByteBuffer v, int vr, int vp, int width, int height, int left, int top, int rotation, int standard, int range,
         int x, int cropY, int w, int h, int tick);
+    private static native String takePreview(long handle);
     private static native byte[] finish(long handle);
     private static native void stop(long handle);
     private static native void destroy(long handle);
@@ -45,6 +46,8 @@ final class ReviewEngine {
             executor.execute(() -> { if (models != 0) discard(take()); });
         }
     }
+
+    synchronized String takePreview() { return handle == 0 ? null : takePreview(handle); }
 
     synchronized void cancel() {
         cancelled = true;

@@ -8,6 +8,7 @@ import type { NativeReviewProcessing, ReviewResult } from '@cuberoot/timer-ui/vi
 it('uses the installed processor with the chosen range and scramble and renders its timed notation locally', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   const context = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+  const playback = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
   const loadVideo = vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {});
   const root = createRoot(document.createElement('div'));
   let finish!: (value: ReviewResult) => void;
@@ -36,7 +37,7 @@ it('uses the installed processor with the chosen range and scramble and renders 
       start.blur();
     });
     await act(async () => button('Reconstruct').click());
-    expect(reconstruct).toHaveBeenCalledExactlyOnceWith({ session, id: 'clip', start: .5, end: 4.7, crop: undefined, scramble: '', language: 'en' }, expect.any(Function));
+    expect(reconstruct).toHaveBeenCalledExactlyOnceWith({ session, id: 'clip', start: .5, end: 4.7, crop: undefined, scramble: '', language: 'en' }, expect.any(Function), expect.any(Function));
     expect(document.querySelector('[role=progressbar]')?.getAttribute('aria-valuenow')).toBe('50');
     await act(async () => finish({ text: 'R U // cross', scramble: "U' R'", timeline: [{ offset: 1, timestampMs: 1000 }], openingMs: 0 }));
     expect(document.querySelector('.timer-live-review pre')?.textContent).toContain('R U');
@@ -46,6 +47,7 @@ it('uses the installed processor with the chosen range and scramble and renders 
     expect(document.querySelector('iframe')).toBeNull();
   } finally {
     await act(async () => root.unmount());
+    playback.mockRestore();
     loadVideo.mockRestore();
     context.mockRestore();
     vi.unstubAllGlobals();

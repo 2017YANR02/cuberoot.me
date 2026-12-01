@@ -177,6 +177,14 @@ public class TimerVideoReviewPlugin extends Plugin {
         });
     }
 
+    @PluginMethod public synchronized void preview(PluginCall call) {
+        Clip clip = clip(call);
+        if (clip == null) return;
+        String batch = clip.job == null ? null : clip.job.takePreview();
+        try { call.resolve(batch == null ? new JSObject() : new JSObject(batch)); }
+        catch (org.json.JSONException error) { call.reject("Invalid preview frame", error); }
+    }
+
     @PluginMethod public synchronized void reconstruct(PluginCall call) {
         Clip clip = clip(call);
         if (clip == null) return;

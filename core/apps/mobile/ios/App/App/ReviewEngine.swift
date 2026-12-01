@@ -61,6 +61,15 @@ final class ReviewEngine {
     var active: Bool { lock.lock(); defer { lock.unlock() }; return !stopped }
     func cancel() { lock.lock(); stopped = true; if let session { review_cancel(session) }; lock.unlock() }
 
+    func takePreview() -> [String: Any]? {
+        lock.lock()
+        let output = session.flatMap { review_take_preview($0) }
+        lock.unlock()
+        guard let output else { return nil }
+        defer { review_free(output) }
+        return (try? JSONSerialization.jsonObject(with: Data(bytes: output, count: strlen(output)))) as? [String: Any]
+    }
+
     // The picker and this engine use the same serial queue for model access.
     private var acquisitionModel: DetectorModel?
     private var poseModel: DetectorModel?
@@ -138,7 +147,7 @@ final class ReviewEngine {
         if let exception { throw ReviewFailure(exception) }
         let api = js.objectForKeyedSubscript("Review")!
         guard reader.startReading() else { throw reader.error ?? ReviewFailure("Video decoder") }
-        guard let config = api.invokeMethod("configuration", withArguments: [scramble, fps > 0 ? fps : 30, start, end])?.toString(),
+        guard let config = api.invokeMethod("configuration", withArguments: [scramble, fps > 0 ? fps : 30, start, end, true])?.toString(),
               let pipeline = review_begin(config) else { throw ReviewFailure(exception ?? "Pose configuration") }
         lock.lock(); session = pipeline; lock.unlock()
         var closed = false

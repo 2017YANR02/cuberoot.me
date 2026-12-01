@@ -38,10 +38,10 @@ export function frame(width: number, height: number, tick: number) {
   tracker.observe(detections, width, height, manifest.tracking.gain, manifest.tracking.padding);
   return JSON.stringify(pipelineFrame({ transform: t, detections } as FrameResult, tick));
 }
-export function configuration(scramble: string, fps: number, start: number, end: number) {
+export function configuration(scramble: string, fps: number, start: number, end: number, preview = false) {
   const config = createSearchConfig({scramble, fps, video: true, originSeconds:start, startSeconds:start, endSeconds:end,
     inferScramble: !scramble, bidirectional: !!scramble, diagnostics:false});
-  return JSON.stringify({config, input:{frames:[], fps:config.fps, turning_start_frame:config.turning_start_frame,
+  return JSON.stringify({config, preview, input:{frames:[], fps:config.fps, turning_start_frame:config.turning_start_frame,
     expected_center_colors:centerColorsForScramble(scramble)}});
 }
 export async function notation(raw: string, current: string, fps: number, start: number, end: number, language: 'zh'|'en') {

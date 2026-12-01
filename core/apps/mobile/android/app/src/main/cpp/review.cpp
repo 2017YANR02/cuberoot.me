@@ -323,7 +323,7 @@ void Engine::initialize() {
     evaluate(source.c_str(), source.size(), "Review.js");
     api = JS_GetPropertyStr(ctx, global.value, "Review");
     JsValue config(ctx, invoke("configuration", {JS_NewString(ctx, scramble.c_str()), JS_NewFloat64(ctx, fps),
-                                                 JS_NewFloat64(ctx, start), JS_NewFloat64(ctx, end)}));
+                                                 JS_NewFloat64(ctx, start), JS_NewFloat64(ctx, end), JS_TRUE}));
     if (!detectors)
         detectors = std::make_unique<Detectors>(assets);
     pipeline = review_begin(stringValue(ctx, config.value).c_str());
@@ -451,6 +451,12 @@ extern "C" JNIEXPORT jboolean JNICALL JNI_REVIEW(frame)(JNIEnv *env, jclass, jlo
         throwJava(env, ex);
         return false;
     }
+}
+extern "C" JNIEXPORT jstring JNICALL JNI_REVIEW(takePreview)(JNIEnv *env, jclass, jlong handle) {
+    auto engine = reinterpret_cast<Engine *>(handle);
+    std::unique_ptr<char, decltype(&review_free)> batch(review_take_preview(engine->pipeline), review_free);
+    // Rust serializes only ASCII keys, numbers and booleans.
+    return batch ? env->NewStringUTF(batch.get()) : nullptr;
 }
 extern "C" JNIEXPORT jbyteArray JNICALL JNI_REVIEW(finish)(JNIEnv *env, jclass, jlong handle) {
     try {

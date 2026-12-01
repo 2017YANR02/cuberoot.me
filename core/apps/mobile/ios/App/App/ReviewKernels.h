@@ -11,6 +11,7 @@ void *review_begin(const char *config);
 bool review_frame(void *session, const char *frame);
 void review_destroy(void *session);
 void review_cancel(void *session);
+char *review_take_preview(void *session);
 char *review_finish(void *session);
 void review_free(char *output);
 #ifdef __cplusplus
