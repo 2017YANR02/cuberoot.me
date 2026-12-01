@@ -5,7 +5,7 @@
  *   - removed   整条成绩消失(成绩取消 / 比赛成绩被撤回)
  *   - modified  某条成绩字段变了(成绩值 / 名次 / 单步 / 纪录标记被修正)
  * 检出的变更写入 wca_result_changes(append-only),供 /wca/result-watch 页只读;
- * 每位选手若本轮有变更,额外推一条 Bark 汇总(best-effort,同 MONITOR_PUSH_ENABLED 门)。
+ * 每条变更同时写入站长的站内消息；每位选手若本轮有变更,额外推一条 Bark 汇总(best-effort,同 MONITOR_PUSH_ENABLED 门)。
  *
  * 设计:
  *   - 不报「新增 added」:正常参赛产生的新成绩不是「往期成绩更改」,只会刷屏。
@@ -15,12 +15,14 @@
  *   - content_hash 整体未变 → 跳过 diff/写入,只刷新 checked_at。
  */
 import { createHash } from 'node:crypto';
-import { query } from '../db/connection.js';
+import { query, withTransaction, type QueryRunner } from '../db/connection.js';
+import { insertNotifications, type NotifyInput } from '../utils/notify.js';
+import { SITE_CREATOR_PROFILE } from '@cuberoot/shared/site-directory';
 import { getWatchedPersons } from './watched.js';
 import { sendBark } from './bark.js';
 import { startPoller } from './poll.js';
 import { isChineseRegion, SITE_BASE } from './config.js';
-import { formatTime } from '../utils/record_format.js';
+import { formatWcaResult } from '@cuberoot/shared/wca-format-result';
 import { resolveRoundPlacementEvidence } from './wca_round_placement_evidence.js';
 
 const WCA_API = 'https://www.worldcubeassociation.org/api/v0';
@@ -251,14 +253,15 @@ async function loadSnapshot(wcaId: string): Promise<SnapRow | null> {
 }
 
 async function saveSnapshot(
+  run: QueryRunner,
   wcaId: string,
   name: string | null,
   iso2: string | null,
   map: FpMap,
   hash: string,
-  contentChanged: boolean,
-): Promise<void> {
-  await query(
+  expectedHash: string | null,
+): Promise<boolean> {
+  const rows = await run(
     `INSERT INTO wca_person_results_snapshot
        (wca_id, person_name, country_iso2, results_json, result_count, content_hash, checked_at, updated_at)
      VALUES (?, ?, ?, ?::jsonb, ?, ?, NOW(), NOW())
@@ -269,9 +272,12 @@ async function saveSnapshot(
        result_count = EXCLUDED.result_count,
        content_hash = EXCLUDED.content_hash,
        checked_at   = NOW(),
-       updated_at   = ${contentChanged ? 'NOW()' : 'wca_person_results_snapshot.updated_at'}`,
-    [wcaId, name, iso2 ? iso2.toUpperCase() : null, map, Object.keys(map).length, hash],
+       updated_at   = NOW()
+     WHERE wca_person_results_snapshot.content_hash = ?
+     RETURNING wca_id`,
+    [wcaId, name, iso2 ? iso2.toUpperCase() : null, map, Object.keys(map).length, hash, expectedHash],
   );
+  return rows.length > 0;
 }
 
 /** 只刷新 checked_at(整体未变时)。 */
@@ -286,12 +292,12 @@ async function touchChecked(wcaId: string, name: string | null, iso2: string | n
   );
 }
 
-async function insertChanges(wcaId: string, changes: DetectedChange[]): Promise<void> {
+async function insertChanges(run: QueryRunner, wcaId: string, displayName: string, changes: DetectedChange[]): Promise<void> {
   for (const ch of changes) {
-    await query(
+    const [row] = await run<{ id: string }>(
       `INSERT INTO wca_result_changes
          (wca_id, result_id, competition_id, event_id, round_type_id, change_type, fields, before_json, after_json)
-       VALUES (?, ?, ?, ?, ?, ?, ?::jsonb, ?::jsonb, ?::jsonb)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?::jsonb, ?::jsonb, ?::jsonb) RETURNING id`,
       [
         wcaId,
         ch.resultId,
@@ -304,6 +310,7 @@ async function insertChanges(wcaId: string, changes: DetectedChange[]): Promise<
         ch.after ? ch.after : null,
       ],
     );
+    await insertNotifications(resultChangeNotice(row!.id, wcaId, displayName, ch), run);
   }
 }
 
@@ -331,7 +338,7 @@ function fmtFieldVal(field: string, value: unknown, eventId: string): string {
   if (field === 'regional_single_record' || field === 'regional_average_record') {
     return value ? String(value) : '—';
   }
-  return formatTime(Number(value), eventId); // best/average:百分秒 / FMC / MBLD
+  return formatWcaResult(Number(value), eventId, field === 'average' ? 'average' : 'single'); // best/average:百分秒 / FMC / MBLD
 }
 
 // 一条变更的具体描述:`333 二轮 @ Comp: 平均 4.52→4.87, 名次 #1→#2`。
@@ -339,7 +346,7 @@ function describeChange(c: DetectedChange): string {
   const ctx = `${c.eventId} ${roundShortZh(c.roundTypeId)} @ ${c.competitionId}`;
   if (c.changeType === 'removed') {
     const b = c.before;
-    const v = b ? formatTime(b.b, c.eventId) + (b.a > 0 ? ` / ${formatTime(b.a, c.eventId)}` : '') : '';
+    const v = b ? formatWcaResult(b.b, c.eventId, 'single') + (b.a > 0 ? ` / ${formatWcaResult(b.a, c.eventId, 'average')}` : '') : '';
     return `移除 ${ctx}${v ? `(${v})` : ''}`;
   }
   const segs = FIELD_PUSH_ORDER
@@ -347,6 +354,27 @@ function describeChange(c: DetectedChange): string {
     .filter((f): f is ChangeField => !!f)
     .map((f) => `${FIELD_LABEL_ZH[f.field]} ${fmtFieldVal(f.field, f.old, c.eventId)}→${fmtFieldVal(f.field, f.new, c.eventId)}`);
   return segs.length ? `${ctx}: ${segs.join(', ')}` : `修改 ${ctx}`;
+}
+
+export function resultChangeNotice(id: string, wcaId: string, displayName: string, change: DetectedChange): NotifyInput {
+  const detail = [describeChange(change)];
+  if (change.before && change.after) {
+    const before = change.before.at;
+    const after = change.after.at;
+    for (let i = 0; i < Math.max(before.length, after.length); i++) {
+      const oldValue = before[i] ?? 0;
+      const newValue = after[i] ?? 0;
+      if (oldValue === newValue) continue;
+      const oldResult = formatWcaResult(oldValue, change.eventId, 'single');
+      const newResult = formatWcaResult(newValue, change.eventId, 'single');
+      detail.push(`第${i + 1}把 ${oldResult}→${newResult}`);
+    }
+  }
+  return {
+    recipients: [SITE_CREATOR_PROFILE.wcaId], kind: 'wca_result_change', actorKey: '', actorName: '',
+    title: displayName, excerpt: detail.join('，'), link: `/wca/result-watch?wcaId=${encodeURIComponent(wcaId)}`,
+    dedupeKey: `wca-result-change:${id}`,
+  };
 }
 
 async function pushSummary(
@@ -373,36 +401,27 @@ async function pushSummary(
 // ── 单人处理 ──────────────────────────────────────────────────────────────────
 
 async function processPerson(wcaId: string, fallbackName: string | null): Promise<number> {
+  const prev = await loadSnapshot(wcaId);
   const { map: newMap, name: fetchedName, iso2 } = await fetchResultsFp(wcaId);
   const name = fetchedName ?? fallbackName;
   const newHash = snapshotHash(newMap);
 
-  const prev = await loadSnapshot(wcaId);
-
-  // 首跑:静默吸收,不记变更、不推。
-  if (!prev) {
-    await saveSnapshot(wcaId, name, iso2, newMap, newHash, true);
-    return 0;
-  }
-
-  // 整体未变:只刷新 checked_at。
-  if (prev.content_hash === newHash) {
+  if (prev?.content_hash === newHash) {
     await touchChecked(wcaId, name, iso2);
     return 0;
   }
 
-  const changes = detectChanges(prev.results_json ?? {}, newMap);
+  const changes = prev ? detectChanges(prev.results_json, newMap) : [];
+  const displayName = name?.trim() || wcaId;
+  // Advance only the snapshot we compared. A failed inbox write rolls back the
+  // snapshot and changes together so the next poll can retry.
+  const saved = await withTransaction(async (run) => {
+    if (!await saveSnapshot(run, wcaId, name, iso2, newMap, newHash, prev?.content_hash ?? null)) return false;
+    await insertChanges(run, wcaId, displayName, changes);
+    return true;
+  });
+  if (!saved || changes.length === 0) return 0;
 
-  // 仅 added(无 removed/modified):更新快照吸收,不记不推。
-  if (changes.length === 0) {
-    await saveSnapshot(wcaId, name, iso2, newMap, newHash, true);
-    return 0;
-  }
-
-  await insertChanges(wcaId, changes);
-  await saveSnapshot(wcaId, name, iso2, newMap, newHash, true);
-
-  const displayName = (name ?? wcaId).trim() || wcaId;
   console.log(`[wca-past-results] ${wcaId} ${displayName}: ${changes.length} change(s)`);
   try {
     await pushSummary(wcaId, displayName, iso2, changes);
