@@ -1,15 +1,17 @@
-import { useEffect, useRef, type RefObject } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 interface MovieOverlay {
   subscribe(listener: () => void): () => void;
   drawTimerMovieWireframe(ctx: CanvasRenderingContext2D, file: File, timestamp: number): void;
 }
 
-export function TimerMoviePlayer({ playerRef, file, url, workspace, onPosition, onPlayingChange, start, end, label, drawWireframe, fittedThrough, autoPlay = true }: {
+export function TimerMoviePlayer({ playerRef, file, url, workspace, onPosition, onPlayingChange, start, end, label, drawWireframe, fittedThrough, autoPlay = true, completed = false, controlsOnDemand = completed }: {
   playerRef: RefObject<HTMLVideoElement | null>;
   file?: File;
   url?: string;
   label: string;
   autoPlay?: boolean;
+  completed?: boolean;
+  controlsOnDemand?: boolean;
   fittedThrough?: number;
   workspace?: MovieOverlay;
   drawWireframe?: (ctx: CanvasRenderingContext2D, time: number) => void;
@@ -18,6 +20,11 @@ export function TimerMoviePlayer({ playerRef, file, url, workspace, onPosition, 
   start: number;
   end?: number;
 }) {
+  const [revealed, setRevealed] = useState(false);
+  useEffect(() => { setRevealed(false); }, [completed, controlsOnDemand, url, file]);
+  const finished = useRef(completed);
+  finished.current = completed;
+  const showControls = !controlsOnDemand || revealed;
   const drawRef = useRef(drawWireframe);
   drawRef.current = drawWireframe;
   const hasOverlay = Boolean(workspace || drawWireframe);
@@ -52,8 +59,12 @@ export function TimerMoviePlayer({ playerRef, file, url, workspace, onPosition, 
     const sync = () => { displayedTime = video.currentTime; draw(displayedTime); };
     const metadata = () => { if (start > 0) video.currentTime = start; sync(); };
     const playback = () => {
-      if (!video.paused && end !== undefined && (video.currentTime >= end || video.currentTime + .01 < start))
+      if (!video.paused && end !== undefined && video.currentTime >= end && finished.current) {
+        video.pause();
+        video.currentTime = end;
+      } else if (!video.paused && end !== undefined && (video.currentTime >= end || video.currentTime + .01 < start)) {
         video.currentTime = start;
+      }
       if (callback === undefined) sync();
     };
     redraw.current = () => draw(displayedTime);
@@ -112,9 +123,18 @@ export function TimerMoviePlayer({ playerRef, file, url, workspace, onPosition, 
   useEffect(() => {
     if (playerRef.current?.paused) redraw.current?.();
   }, [fittedThrough, playerRef]);
+  useEffect(() => {
+    if (completed) playerRef.current?.pause();
+  }, [completed, playerRef]);
   return <>
-    <video ref={playerRef} className="timer-recorded-video" controls autoPlay={autoPlay && !bufferedPreview} muted loop={autoPlay} playsInline
-      onPlay={() => onPlayingChange?.(true)} onPause={() => onPlayingChange?.(false)}
+    <video ref={playerRef} className="timer-recorded-video" controls={showControls} tabIndex={showControls ? undefined : 0}
+      onClick={() => setRevealed(true)} onKeyDown={event => {
+        if (!showControls && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); setRevealed(true); }
+      }} autoPlay={autoPlay && !bufferedPreview} muted loop={autoPlay} playsInline
+      onPlay={event => {
+        if (completed && end !== undefined && event.currentTarget.currentTime >= end) event.currentTarget.currentTime = start;
+        onPlayingChange?.(true);
+      }} onPause={() => onPlayingChange?.(false)}
       onTimeUpdate={event => onPosition(event.currentTarget.currentTime)}
       aria-label={label} />
     {hasOverlay && <canvas ref={overlay} className="timer-movie-wireframe" aria-hidden="true" />}

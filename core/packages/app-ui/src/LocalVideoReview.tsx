@@ -162,7 +162,7 @@ export function LocalVideoReview({ language, scramble, origin, processing, onSav
 
   const split = phase !== 'trim';
   const title = t('视频复盘', 'Video review');
-  const movie = clip && <TimerMoviePlayer key={clip.id} url={clip.url} label={t('复盘视频', 'Review video')} playerRef={player}
+  const movie = clip && <TimerMoviePlayer key={clip.id} controlsOnDemand completed={phase === 'result'} url={clip.url} label={t('复盘视频', 'Review video')} playerRef={player}
     drawWireframe={split ? (ctx, timestamp) => {
       const rows = phase === 'processing' ? previewRows.current : result?.wireframes;
       if (!rows?.length) return;
@@ -183,7 +183,7 @@ export function LocalVideoReview({ language, scramble, origin, processing, onSav
       ctx.restore();
     } : undefined}
     fittedThrough={phase === 'processing' ? fittedThrough : undefined}
-    start={split ? range.start : 0} end={split ? range.end : undefined} autoPlay={split} onPlayingChange={setPlaying} onPosition={setPosition} />;
+    start={split ? range.start : 0} end={split ? range.end : undefined} autoPlay={phase === 'processing'} onPlayingChange={setPlaying} onPosition={setPosition} />;
   const region = !cropping && crop || { x: 0, y: 0, width: 1, height: 1 };
   const ratio = clip ? (clip.width / clip.height) * region.width / region.height : 1;
   const turned = !cropping && transform.rotation % 180 !== 0;
