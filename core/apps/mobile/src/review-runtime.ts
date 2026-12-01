@@ -1,4 +1,4 @@
-// Pure computation hosted in JavaScriptCore. All inputs, models and algorithm sets are local.
+// The installed apps host this computation in JavaScriptCore or QuickJS using bundled models and algorithms.
 import { configureAlgFileLoader, type AlgFile } from '@cuberoot/shared/alg';
 import { installOllLookup } from '@cuberoot/shared/recon/oll-lookup';
 import { installZbllLabels } from '@cuberoot/shared/recon/zbll-lookup';

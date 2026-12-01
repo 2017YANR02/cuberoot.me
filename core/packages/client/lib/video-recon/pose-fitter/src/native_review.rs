@@ -21,7 +21,12 @@ fn available_memory() -> usize {
     extern "C" { fn review_simulator_footprint() -> usize; }
     usize::MAX.saturating_sub(unsafe { review_simulator_footprint() })
 }
-#[cfg(not(target_os = "ios"))]
+#[cfg(target_os = "android")]
+fn available_memory() -> usize {
+    extern "C" { fn review_android_headroom() -> usize; }
+    unsafe { review_android_headroom() }
+}
+#[cfg(not(any(target_os = "ios", target_os = "android")))]
 fn available_memory() -> usize { usize::MAX }
 
 struct MemoryBudget { remaining_floor: usize, exhausted: std::cell::Cell<bool> }

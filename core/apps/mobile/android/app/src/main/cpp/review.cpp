@@ -1,0 +1,474 @@
+// Android owns decoding and inference. The notation runtime is a standalone
+// interpreter and the pose/search session is shared with the iOS implementation.
+#include <jni.h>
+#include <android/asset_manager_jni.h>
+#include <android/log.h>
+#include <net.h>
+#include <gpu.h>
+#include <opencv2/core.hpp>
+#include <opencv2/imgproc.hpp>
+#include "quickjs.h"
+#include "ReviewKernels.h"
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <chrono>
+#include <fstream>
+#include <memory>
+#include <string>
+#include <vector>
+#include <unistd.h>
+
+namespace {
+using Clock = std::chrono::steady_clock;
+using Asset = std::unique_ptr<AAsset, decltype(&AAsset_close)>;
+constexpr char bootstrap[] = R"JS(
+globalThis.performance={now:Date.now};
+globalThis.console={log(){},warn(){},debug(){},info(){},error(){}};
+globalThis.setTimeout=f=>(Promise.resolve().then(f),0);
+globalThis.clearTimeout=()=>{};
+globalThis.atob=s=>{const abc='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+ let out='',n=0,bits=0;for(const c of s){if(c==='=')break;const v=abc.indexOf(c);if(v<0)continue;
+ n=(n<<6)|v;bits+=6;if(bits>=8){bits-=8;out+=String.fromCharCode((n>>bits)&255);}}return out;};
+globalThis.reviewPresentation=v=>{globalThis.reviewFields=v;};
+globalThis.reviewComplete=(text,error)=>{globalThis.reviewResult=JSON.stringify({...globalThis.reviewFields,text,error});};
+)JS";
+
+struct JsValue {
+    JSContext *ctx;
+    JSValue value;
+    JsValue(JSContext *ctx, JSValue value) : ctx(ctx), value(value) {}
+    ~JsValue() { JS_FreeValue(ctx, value); }
+    JsValue(const JsValue &) = delete;
+};
+
+std::string stringValue(JSContext *ctx, JSValueConst value) {
+    size_t length = 0;
+    const char *bytes = JS_ToCStringLen(ctx, &length, value);
+    if (!bytes)
+        throw std::runtime_error("Review string conversion failed");
+    std::string text(bytes, length);
+    JS_FreeCString(ctx, bytes);
+    return text;
+}
+
+void checkJS(JSContext *ctx, JSValue value) {
+    if (JS_IsException(value)) {
+        JsValue error(ctx, JS_GetException(ctx));
+        throw std::runtime_error(stringValue(ctx, error.value));
+    }
+}
+
+std::string fromJava(JNIEnv *env, jstring value) {
+    const char *chars = env->GetStringUTFChars(value, nullptr);
+    if (!chars)
+        throw std::runtime_error("Review string unavailable");
+    std::string result(chars);
+    env->ReleaseStringUTFChars(value, chars);
+    return result;
+}
+
+struct Model {
+    int size;
+    std::vector<float> input;
+    ncnn::Net net;
+    AAssetManager *assets;
+    std::string name;
+
+    Model(AAssetManager *assets, const std::string &name, int size, bool gpu)
+        : size(size), input(3 * size * size), assets(assets), name(name) {
+        load(gpu);
+    }
+
+    void load(bool gpu) {
+        net.opt.use_vulkan_compute = gpu;
+        net.opt.use_fp16_arithmetic = false;
+        net.opt.use_fp16_storage = false;
+        net.opt.use_fp16_packed = false;
+        net.opt.num_threads = 4;
+        const auto path = "review/" + name;
+        if (net.load_param(assets, (path + ".param").c_str()) != 0 ||
+            net.load_model(assets, (path + ".bin").c_str()) != 0)
+            throw std::runtime_error("Could not load " + name + " model");
+    }
+
+    bool extract(ncnn::Mat &result) {
+        ncnn::Mat pixels(size, size, 3, input.data());
+        auto extractor = net.create_extractor();
+        return extractor.input("in0", pixels) == 0 && extractor.extract("out0", result) == 0 && !result.empty() &&
+               result.elembits() == 32 && result.elempack == 1;
+    }
+
+    ncnn::Mat predict() {
+        ncnn::Mat result;
+        if (extract(result))
+            return result;
+        if (net.opt.use_vulkan_compute) {
+            // Some drivers accept the model but reject its first dispatch.
+            __android_log_print(ANDROID_LOG_WARN, "CubeReview", "%s GPU inference failed; retrying on CPU",
+                                name.c_str());
+            net.clear();
+            load(false);
+            if (extract(result))
+                return result;
+        }
+        throw std::runtime_error("Detector inference failed");
+    }
+};
+
+struct Plane {
+    const uint8_t *data;
+    int row, pixel;
+};
+Plane plane(JNIEnv *env, jobject buffer, int row, int pixel, int w, int h) {
+    auto p = static_cast<const uint8_t *>(env->GetDirectBufferAddress(buffer));
+    auto len = env->GetDirectBufferCapacity(buffer);
+    if (!p || row <= 0 || pixel <= 0 || w <= 0 || h <= 0 || int64_t(h - 1) * row + int64_t(w - 1) * pixel >= len)
+        throw std::runtime_error("Invalid video plane");
+    return {p, row, pixel};
+}
+struct YuvImage {
+    Plane Y, U, V;
+    int width, height, left, top, rotation, colorStandard, colorRange;
+    cv::Rect selection;
+    cv::Mat pixels(cv::Rect region) const {
+        if (region.empty() || (region & cv::Rect(0, 0, selection.width, selection.height)) != region)
+            throw std::runtime_error("Invalid model input region");
+        region.x += selection.x;
+        region.y += selection.y;
+        cv::Mat rgb(region.height, region.width, CV_8UC3);
+        bool full = colorRange == 1;
+        const double kr = colorStandard == 1 ? .2126 : colorStandard == 6 ? .2627 : .299;
+        const double kb = colorStandard == 1 ? .0722 : colorStandard == 6 ? .0593 : .114;
+        const double sy = full ? 1. : 255. / 219., sc = full ? 1. : 255. / 224.;
+        for (int j = 0; j < region.height; j++) {
+            auto *dest = rgb.ptr<cv::Vec3b>(j);
+            for (int i = 0; i < region.width; i++) {
+                int x = region.x + i, yy = region.y + j, sx = x, sy0 = yy;
+                if (rotation == 90) {
+                    sx = yy;
+                    sy0 = height - 1 - x;
+                } else if (rotation == 180) {
+                    sx = width - 1 - x;
+                    sy0 = height - 1 - yy;
+                } else if (rotation == 270) {
+                    sx = width - 1 - yy;
+                    sy0 = x;
+                }
+                sx += left;
+                sy0 += top;
+                double l = (Y.data[sy0 * Y.row + sx * Y.pixel] - (full ? 0 : 16)) * sy;
+                double cb = (U.data[(sy0 / 2) * U.row + (sx / 2) * U.pixel] - 128) * sc;
+                double cr = (V.data[(sy0 / 2) * V.row + (sx / 2) * V.pixel] - 128) * sc;
+                double r = l + 2 * (1 - kr) * cr, b = l + 2 * (1 - kb) * cb;
+                dest[i] = {cv::saturate_cast<uint8_t>(r),
+                           cv::saturate_cast<uint8_t>((l - kr * r - kb * b) / (1 - kr - kb)),
+                           cv::saturate_cast<uint8_t>(b)};
+            }
+        }
+        return rgb;
+    }
+};
+struct Detectors {
+    std::unique_ptr<Model> bbox, pose;
+    explicit Detectors(AAssetManager *assets) {
+        const bool gpu = ncnn::get_gpu_count() > 0;
+        try {
+            bbox = std::make_unique<Model>(assets, "bbox", 640, gpu);
+            pose = std::make_unique<Model>(assets, "pose", 256, gpu);
+        } catch (const std::exception &) {
+            if (!gpu)
+                throw;
+            bbox.reset();
+            pose.reset();
+            bbox = std::make_unique<Model>(assets, "bbox", 640, false);
+            pose = std::make_unique<Model>(assets, "pose", 256, false);
+        }
+        __android_log_print(ANDROID_LOG_INFO, "CubeReview", "Native detector: %s",
+                            pose->net.opt.use_vulkan_compute ? ncnn::get_gpu_info().device_name() : "CPU");
+    }
+};
+
+struct Engine {
+    AAssetManager *assets;
+    std::unique_ptr<Detectors> detectors;
+    std::unique_ptr<JSRuntime, decltype(&JS_FreeRuntime)> runtime{JS_NewRuntime(), JS_FreeRuntime};
+    std::unique_ptr<JSContext, decltype(&JS_FreeContext)> context{nullptr, JS_FreeContext};
+    JSValue api = JS_UNDEFINED;
+    void *pipeline = nullptr;
+    bool closed = false;
+    std::atomic<bool> cancelled{false};
+    YuvImage *image = nullptr;
+    std::string scramble, language;
+    double fps, start, end, inferenceMs = 0;
+    Engine(AAssetManager *assets, std::string scramble, std::string language, double fps, double start, double end)
+        : assets(assets), scramble(std::move(scramble)), language(std::move(language)), fps(fps), start(start),
+          end(end) {
+        if (!runtime)
+            throw std::bad_alloc();
+        JS_SetMemoryLimit(runtime.get(), 192ul << 20);
+        JS_SetMaxStackSize(runtime.get(), 640ul << 10);
+        context.reset(JS_NewContext(runtime.get()));
+        if (!context)
+            throw std::bad_alloc();
+        JS_SetContextOpaque(context.get(), this);
+        JS_SetInterruptHandler(
+            runtime.get(), [](JSRuntime *, void *p) { return static_cast<Engine *>(p)->cancelled.load() ? 1 : 0; },
+            this);
+    }
+    ~Engine() {
+        if (pipeline) {
+            if (!closed) {
+                review_cancel(pipeline);
+                review_free(review_finish(pipeline));
+            }
+            review_destroy(pipeline);
+        }
+        JS_FreeValue(context.get(), api);
+    }
+    Asset asset(const std::string &name) {
+        Asset result(AAssetManager_open(assets, ("review/" + name).c_str(), AASSET_MODE_BUFFER), AAsset_close);
+        if (!result || !AAsset_getBuffer(result.get()))
+            throw std::runtime_error("Missing review asset: " + name);
+        return result;
+    }
+    void evaluate(const char *text, size_t length, const char *name) {
+        JsValue v(context.get(), JS_Eval(context.get(), text, length, name, JS_EVAL_TYPE_GLOBAL));
+        checkJS(context.get(), v.value);
+    }
+    JSValue invoke(const char *name, std::vector<JSValue> args) {
+        auto ctx = context.get();
+        JsValue method(ctx, JS_GetPropertyStr(ctx, api, name));
+        JSValue result = JS_Call(ctx, method.value, api, static_cast<int>(args.size()), args.data());
+        for (auto arg : args)
+            JS_FreeValue(ctx, arg);
+        checkJS(ctx, result);
+        return result;
+    }
+    void initialize();
+    std::string finish();
+};
+
+static JSValue algorithm(JSContext *ctx, JSValueConst, int argc, JSValueConst *argv) {
+    try {
+        if (argc != 1)
+            throw std::runtime_error("Missing algorithm name");
+        auto name = stringValue(ctx, argv[0]);
+        if (name.empty() || name.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-") != std::string::npos)
+            throw std::runtime_error("Invalid algorithm name");
+        auto file = static_cast<Engine *>(JS_GetContextOpaque(ctx))
+                        ->asset(name == "lookup" ? "lookup.json" : "algorithms/" + name + ".json");
+        return JS_NewStringLen(ctx, static_cast<const char *>(AAsset_getBuffer(file.get())),
+                               AAsset_getLength64(file.get()));
+    } catch (const std::exception &ex) {
+        return JS_ThrowInternalError(ctx, "%s", ex.what());
+    }
+}
+static JSValue predict(JSContext *ctx, JSValueConst, int argc, JSValueConst *argv) {
+    try {
+        auto &e = *static_cast<Engine *>(JS_GetContextOpaque(ctx));
+        if (argc != 2 || !e.image)
+            throw std::runtime_error("No decoder output");
+        auto &m = JS_ToBool(ctx, argv[0]) ? *e.detectors->pose : *e.detectors->bbox;
+        auto field = [&](const char *key) {
+            JsValue v(ctx, JS_GetPropertyStr(ctx, argv[1], key));
+            int32_t n;
+            if (JS_ToInt32(ctx, &n, v.value) < 0)
+                throw std::runtime_error("Invalid input crop");
+            return n;
+        };
+        cv::Mat resized;
+        int w = field("resizedWidth"), h = field("resizedHeight"), x = field("padX"), y = field("padY");
+        cv::resize(
+            e.image->pixels(cv::Rect(field("cropX"), field("cropY"), field("cropWidth"), field("cropHeight"))),
+            resized, cv::Size(w, h), 0, 0, m.size == 256 ? cv::INTER_AREA : cv::INTER_LINEAR_EXACT);
+        if (x < 0 || y < 0 || x + w > m.size || y + h > m.size)
+            throw std::runtime_error("Invalid padding");
+        if (w != m.size || h != m.size)
+            std::fill(m.input.begin(), m.input.end(), 114.f / 255);
+        const int stride = m.size * m.size;
+        for (int row = 0; row < h; row++) {
+            const auto *pixels = resized.ptr<cv::Vec3b>(row);
+            for (int col = 0; col < w; col++) {
+                int i = (y + row) * m.size + x + col;
+                for (int c = 0; c < 3; c++)
+                    m.input[c * stride + i] = pixels[col][c] / 255.f;
+            }
+        }
+        auto before = Clock::now();
+        auto output = m.predict();
+        e.inferenceMs += std::chrono::duration<double, std::milli>(Clock::now() - before).count();
+        if (output.dims != 2 || output.w != (m.size == 256 ? 1344 : 8400) || output.h != (m.size == 256 ? 16 : 5))
+            throw std::runtime_error("Unexpected detector tensor dimensions");
+        JsValue buffer(ctx, JS_NewArrayBufferCopy(ctx, static_cast<const uint8_t *>(output.data),
+                                                  size_t(output.w) * output.h * sizeof(float)));
+        checkJS(ctx, buffer.value);
+        JSValue args[] = {buffer.value, JS_NewInt32(ctx, 0), JS_UNDEFINED};
+        return JS_NewTypedArray(ctx, 3, args, JS_TYPED_ARRAY_FLOAT32);
+    } catch (const std::exception &ex) {
+        return JS_ThrowInternalError(ctx, "%s", ex.what());
+    }
+}
+
+void Engine::initialize() {
+    auto ctx = context.get();
+    JsValue global(ctx, JS_GetGlobalObject(ctx));
+    JS_SetPropertyStr(ctx, global.value, "reviewPredict", JS_NewCFunction(ctx, predict, "reviewPredict", 2));
+    JS_SetPropertyStr(ctx, global.value, "reviewAlgorithm", JS_NewCFunction(ctx, algorithm, "reviewAlgorithm", 1));
+    evaluate(bootstrap, sizeof(bootstrap) - 1, "review-host");
+    auto script = asset("Review.js");
+    // JS_Eval requires a trailing zero byte even when a length is supplied.
+    std::string source(static_cast<const char *>(AAsset_getBuffer(script.get())),
+                       AAsset_getLength64(script.get()));
+    evaluate(source.c_str(), source.size(), "Review.js");
+    api = JS_GetPropertyStr(ctx, global.value, "Review");
+    JsValue config(ctx, invoke("configuration", {JS_NewString(ctx, scramble.c_str()), JS_NewFloat64(ctx, fps),
+                                                 JS_NewFloat64(ctx, start), JS_NewFloat64(ctx, end)}));
+    if (!detectors)
+        detectors = std::make_unique<Detectors>(assets);
+    pipeline = review_begin(stringValue(ctx, config.value).c_str());
+    if (!pipeline)
+        throw std::runtime_error("Invalid reconstruction configuration");
+}
+
+std::string Engine::finish() {
+    auto finishStart = Clock::now();
+    detectors.reset();
+    closed = true;
+    std::unique_ptr<char, decltype(&review_free)> result(review_finish(pipeline), review_free);
+    if (!result || cancelled)
+        throw std::runtime_error("Cancelled");
+    auto searched = Clock::now();
+    auto ctx = context.get();
+    JsValue completion(ctx,
+                       invoke("notation", {JS_NewString(ctx, result.get()), JS_NewString(ctx, scramble.c_str()),
+                                           JS_NewFloat64(ctx, fps), JS_NewFloat64(ctx, start),
+                                           JS_NewFloat64(ctx, end), JS_NewString(ctx, language.c_str())}));
+    JSContext *pending;
+    while (JS_IsJobPending(runtime.get())) {
+        if (cancelled)
+            throw std::runtime_error("Cancelled");
+        if (JS_ExecutePendingJob(runtime.get(), &pending) < 0)
+            checkJS(pending, JS_EXCEPTION);
+    }
+    JsValue global(ctx, JS_GetGlobalObject(ctx));
+    JsValue fields(ctx, JS_GetPropertyStr(ctx, global.value, "reviewResult"));
+    if (!JS_IsString(fields.value))
+        throw std::runtime_error("Missing reconstruction result");
+    __android_log_print(ANDROID_LOG_INFO, "CubeReview",
+                        "Detector inference %.0f ms, finish search %.0f ms, notation %.0f ms", inferenceMs,
+                        std::chrono::duration<double, std::milli>(searched - finishStart).count(),
+                        std::chrono::duration<double, std::milli>(Clock::now() - searched).count());
+    return stringValue(ctx, fields.value);
+}
+
+void throwJava(JNIEnv *env, const std::exception &e) {
+    env->ThrowNew(env->FindClass("java/lang/IllegalStateException"), e.what());
+}
+
+} // namespace
+
+extern "C" size_t review_android_headroom() {
+    // Limit growth of this review as well as the system's currently available RAM.
+    uint64_t totalPages = 0, residentPages = 0;
+    std::ifstream stat("/proc/self/statm");
+    stat >> totalPages >> residentPages;
+    const uint64_t rss = residentPages * sysconf(_SC_PAGESIZE);
+    uint64_t total = 0, available = 0, kib;
+    std::string key, unit;
+    std::ifstream mem("/proc/meminfo");
+    while (mem >> key >> kib >> unit) {
+        if (key == "MemTotal:")
+            total = kib * 1024;
+        if (key == "MemAvailable:") {
+            available = kib * 1024;
+            break;
+        }
+    }
+    const uint64_t cap = std::clamp<uint64_t>(total / 6, 768ull << 20, 1536ull << 20);
+    const uint64_t headroom = rss < cap ? cap - rss : 0;
+    return static_cast<size_t>(available ? std::min(headroom, available) : headroom);
+}
+
+#define JNI_REVIEW(name) Java_me_cuberoot_app_ReviewEngine_##name
+extern "C" JNIEXPORT jlong JNICALL JNI_REVIEW(prepare)(JNIEnv *env, jclass, jobject assets) {
+    try {
+        return reinterpret_cast<jlong>(new Detectors(AAssetManager_fromJava(env, assets)));
+    } catch (const std::exception &ex) {
+        throwJava(env, ex);
+        return 0;
+    }
+}
+extern "C" JNIEXPORT void JNICALL JNI_REVIEW(discard)(JNIEnv *, jclass, jlong prepared) {
+    delete reinterpret_cast<Detectors *>(prepared);
+}
+extern "C" JNIEXPORT jlong JNICALL JNI_REVIEW(create)(JNIEnv *env, jclass, jobject assets, jlong prepared,
+                                                      jstring scramble, jstring language, jdouble fps,
+                                                      jdouble start, jdouble end) {
+    try {
+        std::unique_ptr<Detectors> models(reinterpret_cast<Detectors *>(prepared));
+        auto engine = std::make_unique<Engine>(AAssetManager_fromJava(env, assets), fromJava(env, scramble),
+                                               fromJava(env, language), fps, start, end);
+        engine->detectors = std::move(models);
+        engine->initialize();
+        return reinterpret_cast<jlong>(engine.release());
+    } catch (const std::exception &ex) {
+        throwJava(env, ex);
+        return 0;
+    }
+}
+extern "C" JNIEXPORT jboolean JNICALL JNI_REVIEW(frame)(JNIEnv *env, jclass, jlong handle, jobject y, int yr,
+                                                        int yp, jobject u, int ur, int up, jobject v, int vr,
+                                                        int vp, int width, int height, int left, int top,
+                                                        int rotation, int colorStandard, int colorRange, int cx,
+                                                        int cy, int cw, int ch, int tick) {
+    try {
+        auto &e = *reinterpret_cast<Engine *>(handle);
+        if (e.cancelled)
+            return false;
+        bool swap = rotation == 90 || rotation == 270;
+        if (rotation != 0 && rotation != 90 && rotation != 180 && rotation != 270)
+            throw std::runtime_error("Invalid video rotation");
+        if (cx < 0 || cy < 0 || cw <= 0 || ch <= 0 || left < 0 || top < 0 ||
+            int64_t(cx) + cw > (swap ? height : width) || int64_t(cy) + ch > (swap ? width : height))
+            throw std::runtime_error("Invalid video crop");
+        auto Y = plane(env, y, yr, yp, left + width, top + height);
+        auto U = plane(env, u, ur, up, (left + width + 1) / 2, (top + height + 1) / 2);
+        auto V = plane(env, v, vr, vp, (left + width + 1) / 2, (top + height + 1) / 2);
+        // Convert only the selected upright region. MediaCodec's flexible 420
+        // planes may be planar or interleaved and can have independent strides.
+        YuvImage image{Y, U, V, width, height, left, top, rotation, colorStandard, colorRange, {cx, cy, cw, ch}};
+        e.image = &image;
+        struct ResetImage {
+            Engine &engine;
+            ~ResetImage() { engine.image = nullptr; }
+        } reset{e};
+        auto ctx = e.context.get();
+        JsValue observed(ctx,
+                         e.invoke("frame", {JS_NewInt32(ctx, cw), JS_NewInt32(ctx, ch), JS_NewInt32(ctx, tick)}));
+        return review_frame(e.pipeline, stringValue(ctx, observed.value).c_str());
+    } catch (const std::exception &ex) {
+        throwJava(env, ex);
+        return false;
+    }
+}
+extern "C" JNIEXPORT jbyteArray JNICALL JNI_REVIEW(finish)(JNIEnv *env, jclass, jlong handle) {
+    try {
+        auto result = reinterpret_cast<Engine *>(handle)->finish();
+        auto bytes = env->NewByteArray(result.size());
+        if (bytes)
+            env->SetByteArrayRegion(bytes, 0, result.size(), reinterpret_cast<const jbyte *>(result.data()));
+        return bytes;
+    } catch (const std::exception &ex) {
+        throwJava(env, ex);
+        return nullptr;
+    }
+}
+extern "C" JNIEXPORT void JNICALL JNI_REVIEW(stop)(JNIEnv *, jclass, jlong handle) {
+    auto e = reinterpret_cast<Engine *>(handle);
+    e->cancelled = true;
+    review_cancel(e->pipeline);
+}
+extern "C" JNIEXPORT void JNICALL JNI_REVIEW(destroy)(JNIEnv *, jclass, jlong handle) {
+    delete reinterpret_cast<Engine *>(handle);
+}

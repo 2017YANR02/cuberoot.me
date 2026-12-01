@@ -1,0 +1,32 @@
+cmake_minimum_required(VERSION 3.22)
+project(cube_review LANGUAGES C CXX)
+set(CMAKE_CXX_STANDARD 17)
+get_filename_component(MOBILE "${CMAKE_CURRENT_SOURCE_DIR}/../../../../.." ABSOLUTE)
+set(FITTER "${MOBILE}/../../packages/client/lib/video-recon/pose-fitter")
+set(QUICKJS "${MOBILE}/ios/App/WatchJS/Sources/WatchJS/vendor")
+find_package(OpenCV REQUIRED CONFIG)
+set(ncnn_DIR "${REVIEW_SDK}/ncnn-shared/${ANDROID_ABI}/lib/cmake/ncnn")
+find_package(ncnn REQUIRED CONFIG)
+set(rust_arm64-v8a aarch64-linux-android)
+set(rust_armeabi-v7a armv7-linux-androideabi)
+set(rust_x86 i686-linux-android)
+set(rust_x86_64 x86_64-linux-android)
+set(triple "${rust_${ANDROID_ABI}}")
+set(archive "${CMAKE_CURRENT_BINARY_DIR}/rust/${triple}/release/libcube_pose_fitter.a")
+find_program(RUSTUP rustup HINTS "$ENV{HOME}/.cargo/bin" REQUIRED)
+find_program(CARGO cargo HINTS "$ENV{HOME}/.cargo/bin" REQUIRED)
+file(GLOB_RECURSE rust_sources CONFIGURE_DEPENDS "${FITTER}/src/*.rs" "${FITTER}/tables/*.json" "${FITTER}/vendor/*" "${FITTER}/../../../public/vendor/video-recon/pose/geometry.*.json")
+add_custom_command(OUTPUT "${archive}" DEPENDS ${rust_sources} "${FITTER}/Cargo.toml" "${FITTER}/Cargo.lock"
+  COMMAND "${RUSTUP}" target add "${triple}"
+  COMMAND "${CARGO}" rustc --manifest-path "${FITTER}/Cargo.toml" --target-dir "${CMAKE_CURRENT_BINARY_DIR}/rust"
+    --locked --release --lib --target "${triple}" --features native-review --crate-type staticlib VERBATIM)
+add_custom_target(fit_rust DEPENDS "${archive}")
+add_library(cube_review SHARED review.cpp "${FITTER}/tools/opencv-pnp.cpp"
+  "${QUICKJS}/quickjs.c" "${QUICKJS}/cutils.c" "${QUICKJS}/dtoa.c" "${QUICKJS}/libregexp.c" "${QUICKJS}/libunicode.c")
+add_dependencies(cube_review fit_rust)
+# ncnn is built without exceptions. The JNI boundary translates C++ failures into Java errors.
+set_source_files_properties(review.cpp "${FITTER}/tools/opencv-pnp.cpp" PROPERTIES COMPILE_OPTIONS "-fexceptions;-frtti")
+target_compile_options(cube_review PRIVATE -O3 -ffp-contract=off)
+target_compile_definitions(cube_review PRIVATE _GNU_SOURCE CONFIG_VERSION="2026-06-04")
+target_include_directories(cube_review PRIVATE "${QUICKJS}" "${MOBILE}/ios/App/App")
+target_link_libraries(cube_review PRIVATE "${archive}" OpenCV::opencv_java5 ncnn android log dl m)

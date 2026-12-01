@@ -1290,10 +1290,17 @@
     "section": "platform"
   },
   {
+    "name": "ncnn / Tencent",
+    "url": "https://github.com/Tencent/ncnn",
+    "zh": "Android 视频复盘使用 ncnn 执行魔方检测和姿态模型推理，支持 Vulkan GPU 加速。",
+    "en": "Android video reconstruction runs the cube detection and pose models with ncnn and supports Vulkan GPU acceleration.",
+    "section": "platform"
+  },
+  {
     "name": "QuickJS / Fabrice Bellard & Charlie Gordon",
     "url": "https://bellard.org/quickjs/",
-    "zh": "Apple Watch 通过 MIT 许可的 QuickJS 核心直接运行既有智能魔方共享代码，避免另写协议和计时规则。",
-    "en": "Apple Watch uses the MIT-licensed QuickJS core to run existing shared smart-cube code without duplicating protocols or timing rules.",
+    "zh": "Apple Watch 通过 MIT 许可的 QuickJS 核心直接运行既有智能魔方共享代码，Android 视频复盘使用同一运行时生成公式。",
+    "en": "Apple Watch uses the MIT-licensed QuickJS core to run existing shared smart-cube code and Android video reconstruction uses the same runtime to generate notation.",
     "section": "platform"
   },
   {

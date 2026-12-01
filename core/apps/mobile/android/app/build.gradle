@@ -55,7 +55,13 @@ if (System.getenv('MOBILE_REQUIRE_RELEASE_SIGNING') == 'true' && !hasUploadSigni
 }
 
 android {
-    buildFeatures { buildConfig true }
+    buildFeatures { buildConfig true; prefab true }
+    ndkVersion '28.2.13676358'
+    externalNativeBuild {
+        cmake { path file('src/main/cpp/CMakeLists.txt'); version '3.22.1' }
+    }
+    sourceSets.main.assets.srcDir layout.buildDirectory.dir('generated/reviewAssets')
+    androidResources { noCompress += ['bin'] }
     namespace = "me.cuberoot.app"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
@@ -67,6 +73,9 @@ android {
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode mobileVersionCode
         versionName mobilePackage.version.toString()
+        externalNativeBuild {
+            cmake { arguments '-DANDROID_STL=c++_shared', "-DREVIEW_SDK=${layout.buildDirectory.get()}/reviewSdk/20261020" }
+        }
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -110,6 +119,7 @@ repositories {
 }
 
 dependencies {
+    implementation 'org.opencv:opencv:5.0.0'
     implementation 'com.android.billingclient:billing:9.1.0'
     implementation 'com.getui:gtsdk:3.3.15.0'
     implementation 'com.getui:gtc:3.3.3.0'
@@ -152,3 +162,30 @@ try {
 } catch(Exception e) {
     logger.info("google-services.json not found; optional Google services plugin not applied")
 }
+
+def reviewSdkDirectory = layout.buildDirectory.dir('reviewSdk/20261020')
+def reviewSdk = tasks.register('prepareReviewSdk', Exec) {
+    def cmakeName = System.getProperty('os.name').startsWith('Windows') ? 'cmake.exe' : 'cmake'
+    workingDir file('../..')
+    commandLine 'node', 'scripts/prepare-android-review-sdk.mjs', reviewSdkDirectory.get().asFile.absolutePath,
+        new File(android.sdkDirectory, "cmake/3.22.1/bin/" + cmakeName).absolutePath
+    inputs.file('../../scripts/prepare-android-review-sdk.mjs')
+    outputs.dir(reviewSdkDirectory)
+}
+tasks.configureEach {
+    if (name.startsWith('configureCMake') || name.startsWith('buildCMake')) dependsOn reviewSdk
+}
+
+def reviewAssets = tasks.register('prepareReviewAssets', Exec) {
+    dependsOn reviewSdk
+    def output = layout.buildDirectory.dir('generated/reviewAssets/review')
+    workingDir file('../..')
+    commandLine 'node', 'scripts/build-android-review-assets.ts', output.get().asFile.absolutePath, reviewSdkDirectory.get().asFile.absolutePath
+    inputs.file('../../ios/App/WatchJS/Sources/WatchJS/vendor/LICENSE')
+    inputs.files(fileTree('../../src') { include 'review-runtime.ts' }, fileTree('../../scripts') { include '*review*', 'watch-lookup-build.ts' },
+        fileTree('../../../../packages/shared/src') { include '**/*.ts', '**/*.json' },
+        fileTree('../../../../packages/client/public/vendor/video-recon/models'))
+    inputs.files(fileTree('../../../../packages/client/lib') { include '**/*.ts', '**/*.mjs', '**/*.json'; exclude '**/target/**', '**/node_modules/**' })
+    outputs.dir(output)
+}
+tasks.named('preBuild') { dependsOn reviewAssets }

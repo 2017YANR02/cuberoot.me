@@ -22,6 +22,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         SplashScreen.installSplashScreen(this);
+        registerPlugin(TimerVideoReviewPlugin.class);
         registerPlugin(TimerPrintPlugin.class);
         registerPlugin(NativeFilesPlugin.class);
         registerPlugin(ScreenAwakePlugin.class);
