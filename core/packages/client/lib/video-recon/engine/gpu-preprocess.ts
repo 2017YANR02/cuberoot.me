@@ -130,7 +130,6 @@ export class GpuPreprocessor {
   private textureHeight = 0;
   private horizontal?: GPUBuffer;
   private viewPixels?: GPUBuffer;
-  private scratchShape = "";
   private input?: GPUBuffer;
   private inputBytes = 0;
   private readonly uniform: GPUBuffer;
@@ -231,7 +230,9 @@ export class GpuPreprocessor {
     const { device } = this;
     const width = t.cropWidth,
       height = t.cropHeight;
-    if (width !== this.textureWidth || height !== this.textureHeight) {
+    // A tracked square changes size as the cube moves. Only the uploaded
+    // rectangle is sampled, so the same texture can serve smaller crops.
+    if (width > this.textureWidth || height > this.textureHeight) {
       this.texture?.destroy();
       this.texture = device.createTexture({
         size: [width, height],
@@ -300,19 +301,19 @@ export class GpuPreprocessor {
     };
     if (isPose) {
       const bytes = vw * height * 16;
-      const shape = `${vw}/${vh}/${height}`;
-      if (shape !== this.scratchShape) {
+      if (!this.horizontal || bytes > this.horizontal.size) {
         this.horizontal?.destroy();
-        this.viewPixels?.destroy();
         this.horizontal = device.createBuffer({
           size: bytes,
           usage: GPUBufferUsage.STORAGE,
         });
+      }
+      if (!this.viewPixels || vw * vh * 16 > this.viewPixels.size) {
+        this.viewPixels?.destroy();
         this.viewPixels = device.createBuffer({
           size: vw * vh * 16,
           usage: GPUBufferUsage.STORAGE,
         });
-        this.scratchShape = shape;
       }
       const xs = this.area(width, vw),
         ys = this.area(height, vh);

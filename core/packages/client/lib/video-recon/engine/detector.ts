@@ -251,6 +251,7 @@ export function decode(
   }
   const count = dims[2];
   const candidates: Detection[] = [];
+  const minimumScore = Math.min(...settings.thresholds);
   const at = (channel: number, i: number) => data[channel * count + i];
   for (let i = 0; i < count; i++) {
     let classId = 0;
@@ -258,7 +259,7 @@ export function decode(
       if (at(4 + c, i) > at(4 + classId, i)) classId = c;
     }
     const score = at(4 + classId, i);
-    if (!Number.isFinite(score) || score <= Math.min(...settings.thresholds))
+    if (!Number.isFinite(score) || score <= minimumScore)
       continue;
     const cx = at(0, i),
       cy = at(1, i),

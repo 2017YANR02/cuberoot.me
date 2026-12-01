@@ -144,8 +144,10 @@ async function runStage(
     const { context, canvas } = stage;
     // Crop at native pixel resolution. Resizing is explicit and tested against
     // the renderer's OpenCV kernels, rather than browser-dependent drawImage scaling.
-    canvas.width = t.cropWidth;
-    canvas.height = t.cropHeight;
+    if (canvas.width !== t.cropWidth) canvas.width = t.cropWidth;
+    if (canvas.height !== t.cropHeight) canvas.height = t.cropHeight;
+    // Copy replacement preserves alpha even if this surface is reused.
+    context.globalCompositeOperation = 'copy';
     context.drawImage(
       bitmap,
       t.cropX,
@@ -348,13 +350,11 @@ scope.onmessage = async ({ data }) => {
       profile.poseDecodeMs = performance.now() - postStart;
       postStart = performance.now();
       // Renderer tracking has its own presence filter, separate from display filtering.
-      const trackingPoints = decode(
-        output.data,
-        output.dims,
-        transform,
-        manifest,
-        { ...settings, presenceThreshold: manifest.tracking.presenceThreshold },
-      );
+      const trackingPoints = settings.presenceThreshold === manifest.tracking.presenceThreshold
+        ? detections
+        : decode(output.data, output.dims, transform, manifest, {
+          ...settings, presenceThreshold: manifest.tracking.presenceThreshold,
+        });
       profile.trackingDecodeMs = performance.now() - postStart;
       postStart = performance.now();
       tracker.observe(
