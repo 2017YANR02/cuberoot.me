@@ -987,7 +987,8 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     }
     if (completed.camera && state.timerCamera) {
       const snapshot = completed.snapshot;
-      if (snapshot) timerReplayStore.capture(completed.timestamp,packet.result,()=>snapshot.convertToBlob({type:'image/jpeg',quality:.8}));
+      timerReplayStore.capture(completed.timestamp, packet.result, snapshot
+        ? () => snapshot.convertToBlob({type:'image/jpeg',quality:.8}) : undefined);
       timerReconstruction.accept(completed.timestamp, packet.result);
     }
     if (completed.counted) {
@@ -1449,7 +1450,8 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
   function analysisSnapshot(bitmap: ImageBitmap, crop?: PixelCrop) {
     // During timer file analysis the original movie is the visible player. Only
     // detection needs the decoded bitmap; a second full-size canvas has no viewer.
-    if (onReviewFile && state.sourceKind === 'video' && state.fileReviewId !== undefined && !state.trimming)
+    if (onReviewFile && (state.sourceKind === 'camera' && state.activeTab === 'record' ||
+      state.sourceKind === 'video' && state.fileReviewId !== undefined && !state.trimming))
       return undefined;
     return presenter.captureFrame(bitmap, crop);
   }

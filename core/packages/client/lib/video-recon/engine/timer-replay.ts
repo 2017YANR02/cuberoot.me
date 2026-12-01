@@ -30,14 +30,14 @@ export class TimerReplayStore {
     this.clips.set(id,{id,start,captureStart,clockFps,retainImages,closed:false,frames:[],ready:[],published:0});
   }
   stop(id:string,stop:number,tailSeconds=TIMER_TAIL_SECONDS){const clip=this.clips.get(id);if(clip&&!clip.closed){clip.end=stop+tailSeconds;this.emit(clip);}}
-  capture(timestamp:number,result:FrameResult,encode:()=>Promise<Blob>){
+  capture(timestamp:number,result:FrameResult,encode?:()=>Promise<Blob>){
     let image:Promise<Blob|undefined>|undefined;
     for(const clip of this.clips.values()){
       if(clip.closed||timestamp<clip.captureStart)continue;
       if(clip.end!==undefined&&timestamp>=clip.end){void this.finish(clip);continue;}
       // convertToBlob snapshots pixels synchronously; the presenter's canvas
       // can then be reused while the browser encodes that snapshot off-thread.
-      if(clip.retainImages&&clip.id===this.latestId&&!image){try{image=encode().catch(()=>undefined);}catch{image=Promise.resolve(undefined);}}
+      if(clip.retainImages&&encode&&clip.id===this.latestId&&!image){try{image=encode().catch(()=>undefined);}catch{image=Promise.resolve(undefined);}}
       const index=clip.frames.length;
       const rendered=replayResult(result);
       clip.frames.push((clip.id===this.latestId&&image?image:Promise.resolve(undefined)).then(image=>{
