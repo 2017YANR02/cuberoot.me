@@ -1,3 +1,4 @@
+import { setTimeout as delay } from 'node:timers/promises';
 import { createHash } from 'node:crypto';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { build } from 'esbuild';
@@ -16,7 +17,15 @@ export async function buildReviewAlgorithms(outDir: string) {
     let cached: string | undefined;
     if (process.env.WATCH_REFRESH_ALGORITHMS !== '1') try { cached = await readFile(target, 'utf8'); } catch {}
     if (!cached) {
-      const response = await fetch(source + '/3x3/' + set);
+      const url = source + '/3x3/' + set;
+      let response = await fetch(url);
+      // The API may restart during deployment while native builds are running.
+      for (const wait of [1000, 3000, 8000, 15000]) {
+        if (![502, 503, 504].includes(response.status)) break;
+        await response.body?.cancel();
+        await delay(wait);
+        response = await fetch(url);
+      }
       if (!response.ok) throw new Error('Watch algorithm snapshot ' + set + ': ' + response.status);
       cached = await response.text();
     }
