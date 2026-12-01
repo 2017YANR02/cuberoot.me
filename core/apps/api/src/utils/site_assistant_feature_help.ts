@@ -5,6 +5,7 @@ import type { AssistantAnswer } from '@cuberoot/shared/site-assistant';
 
 import { backupHelp, sheetHelp, watchHelp, type SupportFeature as Feature } from './site_assistant_feature_data.js';
 
+import { catalogHelp } from './site_assistant_catalog_help.js';
 import { clarifiedReceiptId, watchScenario, type WatchCheckpoint } from './site_assistant_feature_scenarios.js';
 
 const draw: Feature = {
@@ -97,7 +98,7 @@ const meet: Feature = {
   ],
 };
 
-const features = [draw, multi, stats, meet, sheetHelp, watchHelp, backupHelp];
+const features = [draw, multi, stats, meet, sheetHelp, watchHelp, backupHelp, ...catalogHelp];
 
 function sourceHref(feature: Feature): string {
   const path = feature.path ?? `docs/product/${feature.doc}.md`;
@@ -105,6 +106,10 @@ function sourceHref(feature: Feature): string {
 }
 
 const referencesByFeature: Record<string, RegExp> = {
+  'timer/double-zbll-trainer': /(?:最后一转|完整状态|打乱匹配|上下两层|包含\s*PLL|覆盖进度|离线包|缓存失败)/i,
+  'timer/cross-trainer-difficulty': /(?:标为空|采样预算|目标深度|最优槽|候选底色|难度档)/,
+  'collaboration/workspace': /(?:泳道|阶段条|里程碑|首尾相邻|总览视图)/,
+  'community/shop': /(?:网络断.{0,12}预览|款式预览|购物车|待定价|混合币种|旧报价|优惠码)/,
   'sheet/access': /授权|仅受邀|副本|一般访问|公开访问|还能看|档位|外链|分享|资格|地址|留言|读|格子|单独|下载|链接|成员|权限|邀请|单元格|表格|表数|编辑|评论|导出|管理员|批注|XLSX|CSV/i,
   'apps/apple-watch-timer': /手表|四个当前值|四栏|计时|收件箱|原组|恢复组|记录号|成绩号|待传|名单|几把|删|新号|号码|[A-Z]+[-_]?[0-9]+|剩|迟到|重试|名单|手机号|凭据|确认|编号|UUID|同号|原包|列表里|回执|队尾|排头|旧包|封包|差[额异]|回单|重传|秒数|事务|入库|落盘|收据|三[栏项]|上次|变动|改动|对照|对账|回信|那笔|回了|沿用上条格式|[先后前]面那[条张]|没带号|上一轮|[哪第]一?笔|先发的|后发的|结果|记录|一条|同样快/i,
   'timer/cloud-backup': /上传|云端|云上|快照|上传动作|顺序|先后|对换|互换|成功|账号|交换|两端|失败|报错|云备份|次序|重试|哪份|取回|成败|赢家|来源|前后|倒序|本地|较晚|成绩时间/i,
@@ -117,6 +122,7 @@ const outsideSupport = /带我去|跳转|(?:请|直接)打开|帮我打开(?![�
 
 // Short second clauses can ask for a detail already supplied by the matching fact.
 const detailFields: [RegExp, RegExp][] = [
+  [/角.{0,5}(?:没|未)归位/, /顶面完成.{0,32}角块尚未归位/],
   [/谁(?:成功|失败)|(?:确定|判断|认定).{0,6}(?:哪|谁)/, /请说明哪个编号/], [/候选池|参加.{0,6}抽取|没显示到的票/, /整个候选池/], [/展示几(?:个|条)|多少条记录/, /最近 50 条/], [/几组|顺序如何/, /一组.*两组.*先角后棱/],
   [/路径.*解析/, /路径.*提取数字/], [/下一批|下批/, /批次之间/], [/说下来源|哪个号|哪一笔/, /授权|通用链接|说明哪个编号/], [/停表.*正确/, /没有自动判定/], [/权来自哪里|谁给我什么权限|权从哪来/, /授权|链接/], [/远程收回|旧副本/, /不能远程收回/], [/上限|最长/, /上限|最多/], [/记几次|第[二三2-9]次提交/, /首次|第一次|只记/],
   [/算分母|平均时|跨浏览器/, /不计入|浏览器/], [/最多看得|抽的范围/, /候选池/], [/总次数|扣掉|更早的/, /累计/],
@@ -151,7 +157,10 @@ export function featureHelp(question: string, history: readonly {role: string; c
   }
   if (history.at(-1)?.role !== 'assistant') priorFeature = undefined;
   const feature = explicit[0] ?? priorFeature;
-  if (!feature) return;
+  if (!feature || feature.exclude?.test(q)) return;
+  // Product guides explain behaviour. A request about a particular person's
+  // award, a specific track, or an account change still needs its normal tools.
+  if (catalogHelp.includes(feature) && /(?:帮我|替我|给我)(?:直接)?(?:删除|领养|上传|下架|恢复|下载)|(?:是谁|谁得了|哪些人获奖|查一下我的)|网易云|Spotify|QQ音乐/i.test(q)) return;
   // An unrelated standalone question can contain a generic term like “位置” or “下载”.
   // Carry unlabelled requests only when their grammar points back to the previous answer.
   const continuation = /^(?:那|这|它|他|她|我|把|如果|要是|要确认|可以|能否|能不能|能依靠|有没有|是不是|会不会|原来|原始|刚才|再|换|还有|也|反过来|相反|两人|两边|两把|每人|同一|同账号|后来|后准备|只|已经|还没|中间|会|第[一二]|什么时候|怎么|练到|练完|压着|到了|对于|隔天|切换|复制|直接粘|手机收到|云端|不想|不知道|成绩随包|连同|想让|想真的|所以|另外|改成|离开|所有者|撤掉|在手机|以后)/;

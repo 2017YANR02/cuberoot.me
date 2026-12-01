@@ -7,7 +7,10 @@ export function requestsStatisticsMetadata(question: string): boolean {
   // Remove that noun phrase only, so a separate mention of a leaderboard still counts.
   const catalogSubject = question.replace(/训练统计(?:面板)?|training stat(?:istic)?s\b/gi, '');
   const subject = /统计|榜单|排名榜|平均榜|题库|预计算表|剪枝表|距离表|全状态|精确分布|LSLL|ZBLL|\b(?:statistics?|stats|rankings?|leaderboards?|corpus|precomputed|pruning tables?|distance tables?|distributions?)\b/i.test(catalogSubject);
-  const scopeStripped=question.replace(/已(?:经)?发布(?:的)?(?=榜|表|行|记录|数据)/g,'');
+  // Local offline access concerns the trainer. Preserve independent maintenance
+  // terms (e.g. 生成耗时) so compound questions still reach the metadata tool.
+  const scopeStripped=question.replace(/已(?:经)?发布(?:的)?(?=榜|表|行|记录|数据)/g,'')
+    .replace(/离线(?:包|查(?:询)?题库|使用|缓存|练习|练题)/g, '');
   const maintenance = /运行|执行状态|最近.{0,8}(?:成功|失败)|(?:当前|最新|线上).{0,8}版本|计算量|计算成本|耗时|耗内存|耗\s*(?:CPU|算力)|最耗|重计算|离线|生成|更新|刷新|全量|增量|续算|发布|上线|打开页面.*计算|\b(?:cost|expensive|CPU|memory|offline|generat\w*|updat\w*|refresh\w*|incremental|recomput\w*|publish\w*|pipeline|runs?)\b/i.test(scopeStripped);
   return subject && maintenance;
 }

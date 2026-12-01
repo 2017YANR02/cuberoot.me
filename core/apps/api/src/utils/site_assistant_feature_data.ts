@@ -8,6 +8,7 @@ export interface SupportFeature {
   doc: string;
   path?: string;
   topic: RegExp;
+  exclude?: RegExp;
   facts: SupportFact[];
   contextual?: (question: string, priorQuestions: string[]) => string | undefined;
 }

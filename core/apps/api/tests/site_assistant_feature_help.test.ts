@@ -31,6 +31,29 @@ describe('documented feature support', () => {
   });
 });
 
+describe('feature-specific answers outside the training catalog', () => {
+  it.each([
+    ['拍照查公式找不到共同解，能不能直接挑个候选？', '每个候选', 'cube-photo-lookup'],
+    ['拍照查公式时顶面已经完成，如果角还没归位呢？', 'CMLL', 'cube-photo-lookup'],
+    ['分组获奖解析上游失败，会影响原先保存的结果吗？', '保留旧快照', 'competition-group-awards'],
+    ['根号兽可以做舞步时一共要多少 XP？', '270 XP', 'pet-experience'],
+    ['音乐播放器刷新之后还会记住音量吗？', '音量', 'music-player-tracker'],
+    ['音乐曲库上传到一半中断能接上吗？', '不支持断点续传', 'music-player-tracker'],
+  ])('answers %s from the corresponding product source', (q, fact, doc) => {
+    const result = featureHelp(q, []);
+    expect(result?.answer).toContain(fact);
+    expect(result?.sources[0].href).toContain(doc);
+  });
+
+  it.each([
+    '带我去拍照查公式', '分组获奖的冠军是谁？', '帮我下架音乐曲库的歌',
+    '音乐播放器刷新时怎么让 Spotify 换设备？',
+    '分组获奖多久刷新？另外告诉我下周的天气？',
+  ])('defers actions and unsupported details: %s', q => {
+    expect(featureHelp(q, [])).toBeUndefined();
+  });
+});
+
 describe('training statistics and the published catalog', () => {
   it('identifies the product even when a question mentions generating or refreshing', async () => {
     const { requestedAssistantEvidence } = await import('../src/utils/site_assistant');
@@ -348,5 +371,33 @@ describe('support examples after changing one condition', () => {
     const history = [{role:'user',content:'手表回传两条不同 ID 的成绩。'}, {role:'assistant', content:''}];
     expect(featureHelp('重传同号会重复吗？',history)?.answer).toContain('不会重复记账');
     expect(featureHelp('今年三阶世界排名呢？',history)).toBeUndefined();
+  });
+});
+
+describe('training, workspace and shop guides', () => {
+  it.each([
+    ['双底 ZBLL 的全库有多少个有序配对？', '243,049'],
+    ['十字随机难度用完预算，是否能证明不存在？', '只有证明组合为空'],
+    ['排期甘特图复制以后还用原表的编号吗？', '新 ID'],
+    ['站内周边店的报价会因换收货地址而失效吗？', '原报价失效'],
+  ])('answers documented behaviour for %s', (question, fact) => {
+    expect(featureHelp(question, [])?.answer).toContain(fact);
+  });
+
+  it.each([
+    '替我复制工作台总排期到下周',
+    '周边商店替我提交订单并前往支付页',
+    '周边商店这个图案现在库存还剩多少？',
+  ])('leaves actions and live account data to the regular route: %s', question => {
+    expect(featureHelp(question, [])).toBeUndefined();
+  });
+
+  it('keeps local cache questions out of the maintenance route', async () => {
+    const { requestedAssistantEvidence } = await import('../src/utils/site_assistant.js');
+    for (const question of ['双底 ZBLL 清理本站浏览器数据以后，原先的离线包还在吗？', '双底 ZBLL 打乱是每次现求解还是离线查题库？']) {
+      expect(requestedAssistantEvidence(question)).not.toBe('statistics_metadata');
+      expect(featureHelp(question, [])?.answer).toContain('重新缓存');
+    }
+    expect(requestedAssistantEvidence('双底 ZBLL 离线包的生成耗时是多少？')).toBe('statistics_metadata');
   });
 });
