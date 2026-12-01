@@ -122,6 +122,12 @@ export interface Solve {
   moves?: SolveMove[];
   /** Video reconstruction linked to this timer attempt by solve ID. */
   videoReconstruction?: 'pending' | 'solved' | 'failed';
+  /** Verified notation from the camera, including its physical opening grip and measured turn ranges. */
+  videoNotation?: {
+    method: import('./reconstruct/methods').MethodId;
+    grip: string;
+    result: import('./reconstruct/recon_text').ReconTextResult;
+  };
   /** Inspection time actually used before the start, ms. Recorded only when
    *  inspection ran (settings.inspection > 0 and the countdown was entered);
    *  absent on old solves and on attempts started without inspection. */

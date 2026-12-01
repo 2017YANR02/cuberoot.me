@@ -14,6 +14,9 @@ import { TimerBattleRoundReplays } from '@cuberoot/timer-ui/battle-round-replays
 import { SiteCorners } from "@2017yanr02/continuous-corners/react";
 import { shareOrDownloadBackup } from './file-export';
 import { TimerSoloControls, TimerSoloPage, timerSoloModalState, useTimerSoloCompactLayout } from '@cuberoot/timer-ui/TimerSoloPage';
+import { encodeGyroTrack, GyroRecorder } from '@cuberoot/shared/smart-cube/gyro-track';
+import { capturedCubeSampler } from '@cuberoot/timer-ui/video/captured-cube-replay';
+import { identity as reviewIdentity, videoRenderRotation, multiply as composeReviewRotation } from '@cuberoot/timer-ui/video/cube-replay-motion';
 import { InstalledTimerVideoReview } from './InstalledTimerVideoReview';
 import { InstalledBleHost, installedBleRequestPort } from './installed-ble-host';
 import { pickInstalledBleDevice, type InstalledBlePicker } from './installed-ble-picker';
@@ -4888,6 +4891,29 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
 
 
       {openOverlay === TIMER_OVERLAY_IDS.videoReview && <InstalledTimerVideoReview
+        onSave={activeAuthSession && store ? async (review, id, start) => {
+          if (authSessionRef.current?.user.uid !== activeAuthSession.user.uid) return;
+          const notation = review.notation;
+          const scramble = review.rawScramble;
+          if (!notation?.analysis.solved || !review.rawMoves?.length || scramble === undefined) return;
+          const track = new GyroRecorder();
+          const replay = review.cubeReplay;
+          if (replay) {
+            const sample = capturedCubeSampler(replay);
+            const view = replay.views[notation.analysis.cameraOpeningRotation ?? ''] ?? reviewIdentity;
+            for (const row of replay.rows) {
+              const [x, y, z, w] = videoRenderRotation(composeReviewRotation(view, sample(row.frame)!.rotation));
+              track.push({ w, x, y, z }, Math.max(0, Math.round(row.frame - start * 1000)));
+            }
+          }
+          const gyro = encodeGyroTrack(track.take(), 'scramble');
+          await commitSessionMutation(() => repository.saveVideoSolve(store.database.activeSessionId, {
+            id, ts: Date.now(), event: activeEvent === '333oh' ? '333oh' : '333', penalty: 'ok',
+            timeMs: notation.observation.timeMs, scramble, moves: review.rawMoves,
+            videoReconstruction: 'solved', videoNotation: {method: notation.analysis.method, grip: notation.analysis.result.openingRotation,
+              result: notation.analysis.result}, ...(gyro && { gyro }),
+          }));
+        } : undefined}
         language={language} appearance={appearance} processing={host.videoReviewProcessing} scramble={activeEvent === '333' || activeEvent === '333oh' ? scramble : ''} origin={host.videoReviewOrigin ?? SITE_ORIGIN}
         onClose={() => setOpenOverlay(null)} onDismissChange={registerToolDismiss} />}
       <TimerWorkspace className="view-container" soloLayout={store?.settings.soloLayout} active={timerMode === 1 && timerVisible}

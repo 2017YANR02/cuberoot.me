@@ -1,4 +1,4 @@
-import type { NativeReviewProcessing } from '@cuberoot/timer-ui/video/review';
+import type { NativeReviewProcessing, ReviewResult } from '@cuberoot/timer-ui/video/review';
 import { LocalVideoReview } from './LocalVideoReview';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AppearancePreferences } from '@cuberoot/shared/appearance';
@@ -6,6 +6,7 @@ import { TimerRoomDialog } from '@cuberoot/timer-ui';
 
 type ReviewProps = {
   language: 'en' | 'zh'; origin: string; scramble: string; appearance: AppearancePreferences | null; onClose(): void;
+  onSave?(review: ReviewResult, id: string, start: number): Promise<void>;
   onDismissChange(dismiss: (() => boolean) | null): void;
 };
 export function InstalledTimerVideoReview({processing, ...props}: ReviewProps & { processing?: NativeReviewProcessing }) {

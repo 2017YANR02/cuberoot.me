@@ -101,7 +101,7 @@ export function reportHasLibraryNotation(recon: ReconTextResult | null, method: 
 /** The final notation projection used by both React and native reports.
  * It never changes the physical track or its original timing ranges. */
 export function projectReconNotation(recon: ReconTextResult | null, method: ReconstructionType, simplified = true) {
-  const simplifiedRecon = recon?.presentation ?? (method === 'cfop' && recon ? simplifyF2lRotations(recon) : recon);
+  const simplifiedRecon = recon?.cameraNotation ? recon : recon?.presentation ?? (method === 'cfop' && recon ? simplifyF2lRotations(recon) : recon);
   const originalRecon = recon ? originalReconNotation(recon) : recon;
   const shownRecon = simplified ? simplifiedRecon : originalRecon;
   // Measured wide turns are real gestures. The legacy cross normalizer expands
@@ -109,7 +109,7 @@ export function projectReconNotation(recon: ReconTextResult | null, method: Reco
   // what the user did. Keep the entire cross frame when it contains one.
   const hasWideCross = shownRecon?.lines.some(line => line.kind === 'cross'
     && line.moves.some(move => /^(?:[rludfb]|[RLUDFB]w)(?:2'?|')?$/.test(move)));
-  const normalizedText = method === 'cfop' && shownRecon && !hasWideCross && hasNormalizableCrossMove(shownRecon.text)
+  const normalizedText = !recon?.cameraNotation && method === 'cfop' && shownRecon && !hasWideCross && hasNormalizableCrossMove(shownRecon.text)
     ? buildNormalizedSolution(shownRecon.inspection ? shownRecon.text : `// insp\n${shownRecon.text}`) : null;
   const normalized = simplified && normalizedText !== null;
   const displayText = normalized ? normalizedText : shownRecon?.text ?? '';

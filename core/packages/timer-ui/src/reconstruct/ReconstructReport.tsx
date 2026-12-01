@@ -136,8 +136,8 @@ function ReconstructReportBody({
   const methodMoves = moves.map(move => move.m).join(' ');
   // Classification uses move order, never elapsed time. Timer ticks must not
   // repeat the orientation search or invalidate the report's method.
-  const method = useMemo(() => live ? 'cfop' : detectSolveMethod(solve.scramble,
-    methodMoves ? methodMoves.split(' ').map((m,ts)=>({m,ts})) : [], 0), [solve.scramble,methodMoves,live]);
+  const method = useMemo(() => live ? 'cfop' : solve.videoNotation?.method ?? detectSolveMethod(solve.scramble,
+    methodMoves ? methodMoves.split(' ').map((m,ts)=>({m,ts})) : [], 0), [solve.scramble,methodMoves,live,solve.videoNotation]);
   const slices = useMemo(
     () => sliceReconstruction(moves, solve.timeMs, solve.bld?.memoMs),
     [moves, solve.timeMs, solve.bld?.memoMs],
@@ -201,9 +201,10 @@ function ReconstructReportBody({
       && analysisState.input.text.language === (isZh ? 'zh' : 'en')))
     ? analysisState.snapshot : analysisInput && !live ? reconstructionAnalyzer.peek(analysisInput, solve.id) : null;
   const displayedMethod = live ? analysis?.method ?? method : method;
-  const reconText = useMemo(() => analysis?.text
+  const captured = solve.videoNotation;
+  const reconText = useMemo(() => captured ? { ...captured.result, cameraNotation: true } : analysis?.text
     ? displayedMethod === 'cfop' ? applyReconTextOverride(analysis.text, solve.reconstruction) : analysis.text
-    : null, [analysis?.text, solve.reconstruction, displayedMethod]);
+    : null, [captured, analysis?.text, solve.reconstruction, displayedMethod]);
   useEffect(() => {
     if (!live && !analysis?.provisional && reconText?.methodStages) rememberMethodStages(solve, method, reconText.methodStages);
   }, [live, analysis?.provisional, reconText?.methodStages, solve, method]);
@@ -232,8 +233,8 @@ function ReconstructReportBody({
     totalRecognitionMs: reconText.methodStages.reduce((sum, stage) => sum + (stage.recognitionMs ?? 0), 0),
     totalExecutionMs: reconText.methodStages.reduce((sum, stage) => sum + (stage.executionMs ?? 0), 0),
   } : rawWalk, [rawWalk, reconText?.methodStages]);
-  const playbackRecon = useMemo(() => reconText && method === 'cfop'
-    ? simplifyF2lRotations(reconText) : reconText, [reconText, method]);
+  const playbackRecon = useMemo(() => !captured && reconText && method === 'cfop'
+    ? simplifyF2lRotations(reconText) : reconText, [reconText, method, captured]);
   const playbackLines = playbackRecon?.lines ?? [];
   const reviewSnapshot = useMemo(() => !live && solve.event === '333' && method === 'cfop'
     && analysis?.status === 'complete' && !analysis.provisional && reconText
@@ -487,13 +488,13 @@ function ReconstructReportBody({
     playback:<PlaybackPanel
           key={solve.id}
           stageTimeline={timeline}
-          recordedView={reviewRotation === undefined ? undefined : {rotation:reviewRotation}}
+          recordedView={captured || reviewRotation === undefined ? undefined : {rotation:reviewRotation}}
           replayRangeRef={replayRange}
           method={method}
           event={solve.event}
           scramble={solve.scramble}
           moves={moves}
-          viewRotation={view.rotation}
+          viewRotation={captured?.grip ?? view.rotation}
           inspection={playbackRecon?.inspection}
           totalMs={solve.timeMs}
           isZh={isZh}

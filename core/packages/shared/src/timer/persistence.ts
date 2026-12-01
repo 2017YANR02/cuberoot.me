@@ -318,6 +318,20 @@ export function decodeTimerSolve(value: unknown, event: EventId): Solve | null {
       identity: value.scrambleSource.identity,
     };
   }
+  if (value.videoReconstruction === 'solved' || value.videoReconstruction === 'pending' || value.videoReconstruction === 'failed') {
+    decoded.videoReconstruction = value.videoReconstruction;
+    const notation = value.videoNotation;
+    if (value.videoReconstruction === 'solved' && isRecord(notation) && typeof notation.grip === 'string'
+      && (notation.method === 'cfop' || notation.method === 'roux' || notation.method === 'zz')) {
+      const result = notation.result;
+      if (isRecord(result) && typeof result.text === 'string' && typeof result.scramble === 'string'
+        && typeof result.inspection === 'string' && Array.isArray(result.rotations) && Array.isArray(result.lines)
+        && result.lines.every(line => isRecord(line) && typeof line.key === 'string' && Array.isArray(line.moves)
+          && line.moves.every((move: unknown) => typeof move === 'string'))) {
+        decoded.videoNotation = { method: notation.method, grip: notation.grip, result: result as unknown as NonNullable<Solve['videoNotation']>['result'] };
+      }
+    }
+  }
   if (value.moves !== undefined) {
     if (!Array.isArray(value.moves)) return null;
     const moves: NonNullable<Solve['moves']> = [];

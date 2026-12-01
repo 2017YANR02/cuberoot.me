@@ -15,8 +15,9 @@ import type { ReviewCrop } from '@cuberoot/timer-ui/video/review';
 import { strokeWireframe } from '@cuberoot/timer-ui/video/wireframe';
 import { trimRange } from '@cuberoot/timer-ui/video/solve-range';
 
-export function LocalVideoReview({ language, scramble, origin, processing, onClose, onDismissChange }: {
+export function LocalVideoReview({ language, scramble, origin, processing, onSave, onClose, onDismissChange }: {
   language: 'en' | 'zh'; scramble: string; origin: string; processing: NativeReviewProcessing;
+  onSave?(review: ReviewResult, id: string, start: number): Promise<void>;
   onClose(): void; onDismissChange(dismiss: (() => boolean) | null): void;
 }) {
   const t = useCallback((zh: string, en: string) => language === 'zh' ? zh : en, [language]);
@@ -136,7 +137,15 @@ export function LocalVideoReview({ language, scramble, origin, processing, onClo
           if (batch.complete) setFittedThrough(range.end);
           else if (last) setFittedThrough(last.timestamp);
         });
-      if (alive.current) { setResult(review); setPhase('result'); }
+      if (alive.current) {
+        setResult(review);
+        setPhase('result');
+        try {
+          await onSave?.(review, `video-${clip.id}-${Math.round(range.start * 1000)}-${Math.round(range.end * 1000)}`, range.start);
+        } catch {
+          if (alive.current) setError(t('复盘已完成，成绩保存失败。', 'Reconstruction complete. Could not save the solve.'));
+        }
+      }
     } catch (cause) {
       if (alive.current) {
         setPhase('trim');

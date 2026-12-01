@@ -118,6 +118,8 @@ export interface ReconTextLine {
 }
 
 export interface ReconTextResult {
+  /** The video analyzer has already selected and verified the displayed gestures. */
+  cameraNotation?: boolean;
   /** Confirmed live display projection; later turns must not optimize it again. */
   presentation?: ReconTextResult;
   currentStage?: { key: string; zh: string; en: string };

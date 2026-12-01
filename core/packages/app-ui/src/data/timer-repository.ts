@@ -309,6 +309,22 @@ export class TimerRepository {
     });
   }
 
+  saveVideoSolve(sessionId: string, solve: Solve): Promise<TimerStoreData> {
+    return this.run(async () => {
+      const data = await this.loadUnlocked();
+      const byEvent = data.database.dataBySession[sessionId];
+      if (!byEvent) throw new TimerSessionRepositoryError('unknown-session');
+      const solves = byEvent[solve.event] ?? [];
+      const previous = solves.find(item => item.id === solve.id) ?? solves.find(item =>
+        item.videoReconstruction === 'solved' && !item.videoNotation && item.timeMs === solve.timeMs
+        && item.scramble === solve.scramble && JSON.stringify(item.moves) === JSON.stringify(solve.moves));
+      byEvent[solve.event] = previous
+        ? solves.map(item => item === previous ? { ...item, videoNotation: solve.videoNotation, gyro: solve.gyro } : item)
+        : [...restoreTimerHistorySolve(solves, solve).solves];
+      return this.writeSessionData(data);
+    });
+  }
+
   restoreSolve(sessionId: string, solve: Solve): Promise<TimerStoreData> {
     return this.run(async () => {
       const data = await this.loadUnlocked();
