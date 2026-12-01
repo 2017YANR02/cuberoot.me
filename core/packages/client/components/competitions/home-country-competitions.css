@@ -1,4 +1,9 @@
-.home-country-competitions { min-width: 0; max-width: var(--competition-content-width); margin-bottom: var(--competition-space-6); }
+.home-country-competitions {
+  min-width: 0;
+  max-width: var(--competition-content-width);
+  margin-inline: auto;
+  margin-bottom: var(--competition-space-6);
+}
 .home-country-competitions-heading {
   display: flex;
   align-items: baseline;
