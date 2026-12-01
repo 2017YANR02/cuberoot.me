@@ -1,0 +1,209 @@
+import AVFoundation
+import Capacitor
+import PhotosUI
+import UniformTypeIdentifiers
+
+/// The timer owns the React review screen. Only system media acquisition and computation cross this bridge.
+@objc(TimerVideoReviewPlugin)
+final class TimerVideoReviewPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewControllerDelegate,
+                                   UIImagePickerControllerDelegate, UINavigationControllerDelegate, UIAdaptivePresentationControllerDelegate {
+    let identifier = "TimerVideoReviewPlugin"
+    let jsName = "TimerVideoReview"
+    let pluginMethods: [CAPPluginMethod] = ["pick", "thumbnails", "reconstruct", "release"].map {
+        CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise)
+    }
+
+    private struct Clip {
+        let session: String
+        let file: URL
+        let duration: Double
+        let fps: Double
+        var prepared: ReviewEngine? = nil
+    }
+    private var clips: [String: Clip] = [:]
+    private var jobs: [String: ReviewEngine] = [:]
+    private var pickerEngine: ReviewEngine?
+    private var pickerCall: CAPPluginCall?
+    private weak var picker: UIViewController?
+    private let work = DispatchQueue(label: "me.cuberoot.review.generate", qos: .userInitiated)
+
+    @objc func pick(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            guard call.getString("session") != nil, let parent = self.bridge?.viewController,
+                  parent.presentedViewController == nil, self.pickerCall == nil else { call.reject("Video picker unavailable"); return }
+            let controller: UIViewController
+            if call.getString("source") == "camera" {
+                guard UIImagePickerController.isSourceTypeAvailable(.camera) else { call.reject("Camera unavailable"); return }
+                let camera = UIImagePickerController()
+                camera.sourceType = .camera
+                camera.mediaTypes = [UTType.movie.identifier]
+                camera.cameraCaptureMode = .video
+                camera.videoQuality = .typeHigh
+                camera.delegate = self
+                controller = camera
+            } else {
+                var config = PHPickerConfiguration(photoLibrary: .shared())
+                config.filter = .videos
+                config.selectionLimit = 1
+                config.preferredAssetRepresentationMode = .current
+                let library = PHPickerViewController(configuration: config)
+                library.delegate = self
+                controller = library
+                self.pickerEngine = self.prepareEngine()
+            }
+            self.pickerCall = call
+            self.picker = controller
+            parent.present(controller, animated: true)
+            controller.presentationController?.delegate = self
+        }
+    }
+
+    // Model weights are independent of the selected clip, trim and scramble.
+    // Opening Photos gives the system time to load them while the user chooses.
+    private func prepareEngine() -> ReviewEngine {
+        let engine = ReviewEngine()
+        work.async { [weak engine] in try? engine?.prepareModels() }
+        work.asyncAfter(deadline: .now() + 30) { [weak engine] in engine?.discardModels() }
+        return engine
+    }
+
+    func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
+        if presentationController.presentedViewController === picker { dismissPicker() }
+    }
+    private func dismissPicker() {
+        let call = pickerCall
+        pickerCall = nil
+        pickerEngine = nil
+        picker?.dismiss(animated: true)
+        picker = nil
+        call?.resolve(["cancelled": true])
+    }
+    func imagePickerControllerDidCancel(_ picker: UIImagePickerController) { dismissPicker() }
+    func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
+        guard let provider = results.first?.itemProvider, let call = pickerCall else { dismissPicker(); return }
+        picker.dismiss(animated: true)
+        provider.loadFileRepresentation(forTypeIdentifier: UTType.movie.identifier) { url, error in
+            self.keepCopy(url, error, call: call)
+        }
+    }
+    func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
+        guard let call = pickerCall else { return }
+        let file = info[.mediaURL] as? URL
+        self.work.async { self.keepCopy(file, nil, call: call) }
+        picker.dismiss(animated: true)
+    }
+
+    // A Photos provider URL is valid only during its callback. Copy it directly to disk.
+    private func keepCopy(_ source: URL?, _ error: Error?, call: CAPPluginCall) {
+        let id = UUID().uuidString
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(id).appendingPathExtension(source?.pathExtension ?? "mov")
+        do {
+            guard let source, let session = call.getString("session") else { throw error ?? CocoaError(.fileReadUnknown) }
+            try FileManager.default.copyItem(at: source, to: file)
+            let asset = AVURLAsset(url: file)
+            let duration = asset.duration.seconds
+            guard duration.isFinite, duration > 0, let track = asset.tracks(withMediaType: .video).first else { throw CocoaError(.fileReadCorruptFile) }
+            let size = track.naturalSize.applying(track.preferredTransform)
+            let fps = Double(track.nominalFrameRate)
+            let clip = Clip(session: session, file: file, duration: duration, fps: fps > 0 && fps.isFinite ? fps : 30)
+            DispatchQueue.main.async {
+                guard self.pickerCall === call else { try? FileManager.default.removeItem(at: file); return }
+                self.pickerCall = nil
+                defer { self.pickerEngine = nil }
+                self.picker = nil
+                guard let preview = self.bridge?.portablePath(fromLocalURL: file) else {
+                    try? FileManager.default.removeItem(at: file)
+                    call.reject("Video preview unavailable"); return
+                }
+                var selection = clip
+                selection.prepared = self.pickerEngine ?? self.prepareEngine()
+                self.clips[id] = selection
+                call.resolve(["id": id, "url": preview.absoluteString, "duration": duration, "fps": clip.fps, "width": abs(size.width), "height": abs(size.height)])
+            }
+        } catch {
+            try? FileManager.default.removeItem(at: file)
+            DispatchQueue.main.async {
+                guard self.pickerCall === call else { return }
+                self.pickerCall = nil; self.picker = nil; self.pickerEngine = nil
+                call.reject(error.localizedDescription)
+            }
+        }
+    }
+
+    private func clip(for call: CAPPluginCall) -> (String, Clip)? {
+        guard let id = call.getString("id"), let clip = clips[id], clip.session == call.getString("session") else {
+            call.reject("Video selection expired"); return nil
+        }
+        return (id, clip)
+    }
+    @objc func thumbnails(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            guard let (_, clip) = self.clip(for: call) else { return }
+            DispatchQueue.global(qos: .utility).async {
+                let generator = AVAssetImageGenerator(asset: AVURLAsset(url: clip.file))
+                generator.appliesPreferredTrackTransform = true
+                generator.maximumSize = CGSize(width: 144, height: 96)
+                let images = (0..<10).map { index -> String in
+                    let time = CMTime(seconds: clip.duration * (Double(index) + 0.5) / 10, preferredTimescale: 60000)
+                    guard let cg = try? generator.copyCGImage(at: time, actualTime: nil),
+                          let jpg = UIImage(cgImage: cg).jpegData(compressionQuality: 0.7) else { return "" }
+                    return "data:image/jpeg;base64," + jpg.base64EncodedString()
+                }
+                call.resolve(["images": images])
+            }
+        }
+    }
+    @objc func reconstruct(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            guard let (id, clip) = self.clip(for: call) else { return }
+            guard self.jobs[id] == nil, let start = call.getDouble("start"), let end = call.getDouble("end"),
+                  start >= 0, end > start, end <= clip.duration + 0.000001 else { call.reject("Invalid review range"); return }
+            var region: CGRect?
+            if let crop = call.getObject("crop") {
+                guard let x = crop["x"] as? Double, let y = crop["y"] as? Double,
+                      let w = crop["width"] as? Double, let h = crop["height"] as? Double,
+                      x >= 0, y >= 0, w > 0, h > 0, x + w <= 1.000001, y + h <= 1.000001 else {
+                    call.reject("Invalid crop"); return
+                }
+                region = CGRect(x: x, y: y, width: w, height: h)
+            }
+            let job = clip.prepared ?? ReviewEngine()
+            self.clips[id]?.prepared = nil
+            self.jobs[id] = job
+            let opening = call.getString("scramble") ?? ""
+            let language = call.getString("language") ?? "en"
+            self.work.async {
+                var presentation = [String: Any]()
+                let result = autoreleasepool { Result { try job.run(url: clip.file, start: start, end: end,
+                    scramble: opening, language: language, region: region, presentation: { presentation = $0 }) { progress in
+                    DispatchQueue.main.async {
+                        if self.jobs[id] === job { self.notifyListeners("progress", data: ["id": id, "value": progress]) }
+                    }
+                } } }
+                DispatchQueue.main.async {
+                    self.jobs[id] = nil
+                    if self.clips[id] == nil {
+                        try? FileManager.default.removeItem(at: clip.file)
+                        call.reject("Cancelled"); return
+                    }
+                    switch result {
+                    case .success(let text): presentation["text"] = text; call.resolve(presentation)
+                    case .failure(let limit as ReviewLimit): call.reject(limit.rawValue, limit.rawValue)
+                    case .failure(let error): call.reject(error.localizedDescription)
+                    }
+                }
+            }
+        }
+    }
+    @objc func release(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            guard let session = call.getString("session") else { call.reject("Missing review session"); return }
+            if call.getString("id") == nil && self.pickerCall?.getString("session") == session { self.dismissPicker() }
+            for (id, clip) in self.clips where clip.session == session && (call.getString("id") == nil || call.getString("id") == id) {
+                self.clips[id] = nil
+                if let job = self.jobs[id] { job.cancel() } else { try? FileManager.default.removeItem(at: clip.file) }
+            }
+            call.resolve()
+        }
+    }
+}

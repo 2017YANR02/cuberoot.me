@@ -1,3 +1,4 @@
+import { nativeVideoReview } from './native-video-review';
 import { primaryNavigation } from './primary-navigation';
 import { timerManualEntry } from './timer-manual-entry';
 import { addDockedKeyboardListener } from './viewport-layout';
@@ -31,7 +32,9 @@ import {
 const platform = Capacitor.getPlatform();
 const isIos = platform === 'ios';
 
+
 export const capacitorHost: InstalledAppHost = {
+  videoReviewProcessing: isIos ? nativeVideoReview : undefined,
   videoReviewOrigin: import.meta.env.DEV && location.hostname === '127.0.0.1' ? 'http://127.0.0.1:3000' : undefined,
   uuRemote,
   addNotificationOpenListener,

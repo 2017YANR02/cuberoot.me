@@ -27,7 +27,7 @@ import ollData from '../../data/oll.json';
 import { EDGE_STICKERS } from './sticker_tables';
 import { lookupOllAlgs } from './oll_lookup';
 import { lookupPllAlgs } from './pll_lookup';
-import { lookupZbllAlgsRobust } from './zbll_lookup';
+import { lookupZbllCaseName } from './zbll_lookup';
 import { ollCommentName, pllCommentLabel, isEpll, zbllCommentLabel } from './alg_case_display';
 
 /** Recognize an executed corner-orientation alg by its move order, not by
@@ -90,7 +90,7 @@ async function recognizeZbllCase(pattern: KPattern): Promise<string | null> {
     // cost ~9.5s to build). crossFaceHome is only a hint — it can be wrong for
     // ambiguous LL states, so the search falls back to the colour that solves.
     const info = await detectStage(pattern);
-    return (await lookupZbllAlgsRobust(pattern, info.crossFaceHome))[0]?.caseName ?? null;
+    return await lookupZbllCaseName(pattern, info.crossFaceHome);
   } catch { return null; }
 }
 

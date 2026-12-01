@@ -1,0 +1,32 @@
+#!/bin/sh
+set -eu
+export PATH="$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
+mobile="$SRCROOT/../.."
+client="$mobile/../../packages/client"
+fitter="$client/lib/video-recon/pose-fitter"
+cache="$SRCROOT/../../../../../.local-data/native-video-review"
+output="$DERIVED_FILE_DIR/review-native"
+mkdir -p "$output"
+node "$mobile/scripts/build-review-runtime.mjs" "$DERIVED_FILE_DIR/Review.js"
+for arch in $ARCHS; do
+  case "$PLATFORM_NAME:$arch" in
+    iphoneos:arm64) triple=aarch64-apple-ios ;;
+    iphonesimulator:arm64) triple=aarch64-apple-ios-sim ;;
+    iphonesimulator:x86_64) triple=x86_64-apple-ios ;;
+    *) echo "Unsupported native review target $PLATFORM_NAME/$arch" >&2; exit 1 ;;
+  esac
+  cv="$cache/$PLATFORM_NAME-$arch"
+  sh "$mobile/scripts/build-review-cv.sh" "$cache" "$PLATFORM_NAME" "$arch" "$cv"
+  cargo rustc --lib --manifest-path "$fitter/Cargo.toml" --release --locked --target "$triple" --features native-review --crate-type staticlib
+  src="$cache/opencv-5.0.0/modules"
+  for file in "$fitter/tools/opencv-pnp.cpp" "$SRCROOT/App/ReviewKernels.cpp"; do
+    xcrun --sdk "$PLATFORM_NAME" clang++ -isysroot "$SDKROOT" -arch "$arch" -std=c++17 -O3 -ffp-contract=off \
+      -I"$cv" -I"$src/core/include" -I"$src/geometry/include" -I"$src/imgproc/include" -I"$src/flann/include" \
+      -c "$file" -o "$output/$(basename "$file").o"
+  done
+  xcrun libtool -static -o "$output/$arch.a" "$output/opencv-pnp.cpp.o" "$output/ReviewKernels.cpp.o" \
+    "$fitter/target/$triple/release/libcube_pose_fitter.a" "$cv"/lib/libopencv_*.a
+done
+set --
+for arch in $ARCHS; do set -- "$@" "$output/$arch.a"; done
+xcrun lipo -create "$@" -output "$output/libReview.a"

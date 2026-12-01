@@ -1,11 +1,18 @@
+import type { NativeReviewProcessing } from '@cuberoot/timer-ui/video/review';
+import { LocalVideoReview } from './LocalVideoReview';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AppearancePreferences } from '@cuberoot/shared/appearance';
 import { TimerRoomDialog } from '@cuberoot/timer-ui';
 
-export function InstalledTimerVideoReview({ language, origin, scramble, appearance, onClose, onDismissChange }: {
+type ReviewProps = {
   language: 'en' | 'zh'; origin: string; scramble: string; appearance: AppearancePreferences | null; onClose(): void;
   onDismissChange(dismiss: (() => boolean) | null): void;
-}) {
+};
+export function InstalledTimerVideoReview({processing, ...props}: ReviewProps & { processing?: NativeReviewProcessing }) {
+  if (processing) return <LocalVideoReview {...props} processing={processing} />;
+  return <EmbeddedReview {...props} />;
+}
+function EmbeddedReview({language, origin, scramble, appearance, onClose, onDismissChange}: ReviewProps) {
   const title = { zh: '视频复盘', en: 'Video review' }[language];
   const [src] = useState(() => {
     const url = new URL(`/${language}/timer?video=review`, origin);

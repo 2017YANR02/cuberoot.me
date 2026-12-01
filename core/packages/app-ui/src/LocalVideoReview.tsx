@@ -1,0 +1,198 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { TimerRoomDialog } from '@cuberoot/timer-ui';
+import { SolutionView } from '@cuberoot/timer-ui/recon/SolutionView';
+import { TimerMoviePlayer } from '@cuberoot/timer-ui/video/movie-player';
+import { ReviewExitConfirmation, ReviewResultPanels, ReviewSourceAction, ReviewSourceChooser, SolveRange,
+  type NativeReviewProcessing, type ReviewMovie, type ReviewResult } from '@cuberoot/timer-ui/video/review';
+import { VideoFrameProgressRing } from '@cuberoot/timer-ui/video/review-progress';
+import { INITIAL_VIDEO_TRANSFORM, VideoImageTools, videoImageTransformCss } from '@cuberoot/timer-ui/video/image-tools';
+import { VideoCropSelection } from '@cuberoot/timer-ui/video/crop-selection';
+import type { ReviewCrop } from '@cuberoot/timer-ui/video/review';
+import { strokeWireframe } from '@cuberoot/timer-ui/video/wireframe';
+import { trimRange } from '@cuberoot/timer-ui/video/solve-range';
+
+export function LocalVideoReview({ language, scramble, origin, processing, onClose, onDismissChange }: {
+  language: 'en' | 'zh'; scramble: string; origin: string; processing: NativeReviewProcessing;
+  onClose(): void; onDismissChange(dismiss: (() => boolean) | null): void;
+}) {
+  const t = useCallback((zh: string, en: string) => language === 'zh' ? zh : en, [language]);
+  const [session] = useState(() => crypto.randomUUID());
+  const [clip, setClip] = useState<ReviewMovie>();
+  const [enabled, setEnabled] = useState(true);
+  const [range, setRange] = useState({ start: 0, end: 0 });
+  const [crop, setCrop] = useState<ReviewCrop>();
+  const [cropping, setCropping] = useState(false);
+  const [transform, setTransform] = useState(INITIAL_VIDEO_TRANSFORM);
+  const [selectedScramble, setSelectedScramble] = useState('');
+  const [useSelectedScramble, setUseSelectedScramble] = useState(false);
+  const [images, setImages] = useState<string[]>([]);
+  const [position, setPosition] = useState(0);
+  const [phase, setPhase] = useState<'trim' | 'processing' | 'result'>('trim');
+  const [picking, setPicking] = useState(false);
+  const [confirmExit, setConfirmExit] = useState(false);
+  const [error, setError] = useState('');
+  const [progress, setProgress] = useState(0);
+  const [result, setResult] = useState<ReviewResult>();
+  const player = useRef<HTMLVideoElement>(null);
+  const selected = useRef<string | undefined>(undefined);
+  const alive = useRef(false);
+  const pending = useRef(false);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      void processing.release(session).catch(() => {});
+    };
+  }, [session, processing]);
+  const canClose = useCallback(() => {
+    if (phase !== 'processing') return true;
+    setConfirmExit(true);
+    return false;
+  }, [phase]);
+  useEffect(() => {
+    onDismissChange(() => { if (canClose()) onClose(); return true; });
+    return () => onDismissChange(null);
+  }, [onClose, canClose, onDismissChange]);
+
+  async function pick(source: 'library' | 'camera') {
+    if (pending.current) return;
+    pending.current = true;
+    setPicking(true);
+    setError('');
+    try {
+      const movie = await processing.pick(session, source);
+      if (!movie || !alive.current) return;
+      const previous = selected.current;
+      selected.current = movie.id;
+      setClip(movie);
+      setImages([]);
+      setCrop(undefined);
+      setCropping(false);
+      setTransform(INITIAL_VIDEO_TRANSFORM);
+      setSelectedScramble(scramble.trim());
+      setUseSelectedScramble(enabled);
+      setResult(undefined);
+      setRange({ start: 0, end: movie.duration });
+      setPosition(0);
+      setPhase('trim');
+      if (previous) void processing.release(session, previous).catch(() => {});
+      void processing.thumbnails(session, movie.id).then(frames => {
+        if (alive.current && selected.current === movie.id) setImages(frames);
+      }).catch(() => {});
+    } catch {
+      if (alive.current) setError(source === 'camera'
+        ? t('无法使用摄像头。请检查相机权限，或选择已有视频。', 'Camera unavailable. Check camera permission or choose an existing video.')
+        : t('无法打开视频，请重新选择。', 'Could not open the video. Choose it again.'));
+    } finally {
+      pending.current = false;
+      if (alive.current) setPicking(false);
+    }
+  }
+  function seek(time: number) {
+    if (!clip || !Number.isFinite(time)) return;
+    const next = Math.min(clip.duration, Math.max(0, time));
+    if (player.current) player.current.currentTime = next;
+    setPosition(next);
+  }
+  async function reconstruct() {
+    if (!clip || pending.current) return;
+    pending.current = true;
+    setConfirmExit(false);
+    setProgress(0);
+    setError('');
+    setResult(undefined);
+    setPhase('processing');
+    setPosition(range.start);
+    try {
+      const review = await processing.reconstruct({ session, id: clip.id, ...range, crop, language, scramble: useSelectedScramble ? selectedScramble : '' },
+        value => { if (alive.current) setProgress(Math.round(100 * Math.max(0, Math.min(1, value)))); });
+      if (alive.current) { setResult(review); setPhase('result'); }
+    } catch (cause) {
+      if (alive.current) {
+        setPhase('trim');
+        const code = cause instanceof Error ? cause.message : '';
+        if (useSelectedScramble && selectedScramble && (code === 'review_memory_budget' || code === 'review_search_limit')) {
+          setError(t('已停止搜索。视频里的打乱可能与计时器不同，请关闭“使用计时器当前打乱”后重试。',
+            'Search stopped. The video may use a different scramble. Turn off “Use current timer scramble” and try again.'));
+        } else if (code === 'review_memory_budget') setError(t('可用内存不足，请缩短视频范围后重试。', 'Available memory is low. Shorten the video range and try again.'));
+        else if (code === 'review_search_limit') setError(t('动作搜索超时，请缩短视频范围后重试。', 'Move search timed out. Shorten the video range and try again.'));
+        else setError(t('未能完成复盘，请检查所选时间范围后重试。', 'Reconstruction incomplete. Check the selected range and try again.'));
+      }
+    } finally { pending.current = false; }
+  }
+
+  const inspection = useMemo(() => new Map(result?.inspectionColors), [result]);
+  const waste = useMemo(() => new Map(result?.wasteBrackets), [result]);
+  const split = phase !== 'trim';
+  const title = t('视频复盘', 'Video review');
+  const movie = clip && <TimerMoviePlayer key={clip.id} url={clip.url} label={t('复盘视频', 'Review video')} playerRef={player}
+    drawWireframe={split ? (ctx, timestamp) => {
+      if (!result?.wireframes?.length || !result.width || !result.height) return;
+      const rows = result.wireframes;
+      let lo = 0, hi = rows.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >>> 1;
+        if (rows[mid].timestamp < timestamp) lo = mid + 1; else hi = mid;
+      }
+      const a = rows[Math.max(0, lo - 1)], b = rows[Math.min(lo, rows.length - 1)];
+      const row = Math.abs(a.timestamp - timestamp) <= Math.abs(b.timestamp - timestamp) ? a : b;
+      if (Math.abs(row.timestamp - timestamp) > 1 / 30 + .001) return;
+      const { width, height } = ctx.canvas;
+      ctx.save();
+      ctx.translate((crop?.x ?? 0) * width, (crop?.y ?? 0) * height);
+      strokeWireframe(ctx, row.polygons, width * (crop?.width ?? 1) / result.width, height * (crop?.height ?? 1) / result.height, width);
+      ctx.restore();
+    } : undefined}
+    start={split ? range.start : 0} end={split ? range.end : undefined} autoPlay={split} onPosition={setPosition} />;
+  const region = !cropping && crop || { x: 0, y: 0, width: 1, height: 1 };
+  const ratio = clip ? (clip.width / clip.height) * region.width / region.height : 1;
+  const turned = !cropping && transform.rotation % 180 !== 0;
+  const frameAspect = turned ? 1 / ratio : ratio;
+  const actions = <><ReviewSourceAction kind="record" busy={picking} onClick={() => void pick('camera')} t={t} />
+    <ReviewSourceAction kind="library" busy={picking} onClick={() => void pick('library')} t={t} /></>;
+  return <TimerRoomDialog title={title} language={language} onClose={onClose} canClose={canClose}
+    className={`installed-video-review timer-video-dialog timer-video-glass af-glass-surface${clip ? ' is-workspace' : ''}${split ? ' is-viewfinder' : ''}`}>
+    {confirmExit && phase === 'processing' && <ReviewExitConfirmation t={t} onContinue={() => setConfirmExit(false)} onDiscard={onClose} />}
+    <div className="timer-video-review" data-source={clip ? 'detector' : undefined}>
+      {!clip ? <ReviewSourceChooser scramble={scramble} enabled={enabled} onChange={setEnabled} t={t}>{actions}</ReviewSourceChooser>
+        : <section className="video-recon-page" data-viewfinder={split ? '' : undefined} data-live-review={split ? '' : undefined}>
+          {split ? <ReviewResultPanels label={title} movie={movie} notation={result
+            ? <div className="detail-scramble-solution"><SolutionView text={result.text} scramble={result.scramble} event="3x3" inspectionColors={inspection} wasteBrackets={waste}
+                tr={labels => labels[language]} renderLink={(href, children) =>
+                  <a className="recon-comment-link" href={new URL(href, origin).href} target="_blank" rel="noreferrer">{children}</a>}
+                playback={{ offset: result.timeline.filter(row => row.timestampMs <= (position - range.start) * 1000).at(-1)?.offset ?? null,
+                  onSeek: offset => seek(range.start + (result.timeline.filter(row => row.offset <= offset).at(-1)?.timestampMs ?? result.openingMs) / 1000) }} /></div>
+            : <div className="local-review-progress" role="status"><VideoFrameProgressRing progress={progress} label={title} />
+                {t('生成复盘...', 'Generating reconstruction...')} {progress}%</div>} />
+          : <section className="video-recon-source-panel" data-timer-trimming="">
+              <div className="video-recon-player-frame local-review-frame" style={{ '--frame-aspect': frameAspect } as CSSProperties}>
+                <div className="local-review-image" style={{ width: turned ? `${ratio * 100}%` : '100%', height: turned ? `${100 / ratio}%` : '100%',
+                  transform: `translate(-50%, -50%) ${cropping ? '' : videoImageTransformCss(transform)}` }}>
+                  <div className="local-review-source" style={{ left: `${-100 * region.x / region.width}%`, top: `${-100 * region.y / region.height}%`,
+                    width: `${100 / region.width}%`, height: `${100 / region.height}%` }}>{movie}</div>
+                </div>
+                {cropping && <VideoCropSelection hint={t('拖动选择裁切区域', 'Drag to select crop area')} onCancel={() => setCropping(false)}
+                  onSelect={({ top, left, right, bottom }) => { setCrop({ x: left, y: top, width: right - left, height: bottom - top }); setCropping(false); }} />}
+              </div>
+              <div className="video-recon-actions">
+                <VideoImageTools transform={transform} onTransform={setTransform} cropping={cropping}
+                  onCrop={() => { player.current?.pause(); setCropping(!cropping); }}
+                  onResetCrop={cropping && crop ? () => { setCrop(undefined); setCropping(false); } : undefined}
+                  labels={{ flipV: t('垂直翻转', 'Flip Vertical'), flipH: t('水平翻转', 'Flip Horizontal'),
+                    rotate: t(`旋转 90° (当前 ${transform.rotation}°)`, `Rotate 90° (${transform.rotation}°)`),
+                    crop: cropping ? t('退出裁切', 'Exit Crop') : t('裁切', 'Crop'), reset: t('重置裁切', 'Reset crop') }} />
+                {actions}
+              </div>
+              <SolveRange t={t} view={{ solveStart: range.start, solveEnd: range.end, position, duration: clip.duration, sourceFps: clip.fps,
+                thumbnails: images, cropPreview: cropping, initialScramble: useSelectedScramble ? selectedScramble : '', status: picking ? 'loading' : 'ready' }}
+                showScramble={false} timerScramble={selectedScramble} onBegin={() => void reconstruct()}
+                workspace={{ previewSelection: seek, changeTrim(edge, value) {
+                  const next = trimRange(range, edge, value, clip.duration, clip.fps);
+                  setRange(next); seek(next[edge]);
+                }, stepPreview: step => seek(position + step / clip.fps), setScramble: value => setUseSelectedScramble(!!value) }} />
+            </section>}
+        </section>}
+      {error && <p className="video-recon-error" role="alert">{error}</p>}
+    </div>
+  </TimerRoomDialog>;
+}

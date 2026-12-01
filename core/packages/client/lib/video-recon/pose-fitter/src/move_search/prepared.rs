@@ -45,11 +45,12 @@ impl std::ops::Deref for RowBatch {
     }
 }
 fn scoring_indices(rows: &[Row]) -> Vec<usize> {
-    let mut seen = HashSet::new();
+    // Tables interns equal source arrays across every route in this engine.
+    let mut seen = HashSet::with_capacity(rows.len());
     rows.iter()
         .enumerate()
         .filter_map(|(i, row)| {
-            seen.insert((row.before, row.after, row.sources.as_slice()))
+            seen.insert((row.before, row.after, Arc::as_ptr(&row.sources)))
                 .then_some(i)
         })
         .collect()
@@ -106,6 +107,7 @@ impl Prepared {
 pub struct MechanicalRoute {
     route: routes::Route,
     material: Box<[crate::M3]>,
+    permutation: std::cell::OnceCell<super::cube::SharedPermutation>,
 }
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub struct ShapeKey(Option<usize>, [u64; 3]);
@@ -268,7 +270,7 @@ fn rows(t: &Tables, frame: &Prepared, previous: Option<&Prepared>) -> Vec<Row> {
         for (before_index, old) in &before {
             for route in routes::between_with_slice_limit(old, shape, frame.limit, frame.slice_limit) {
                 let (sources, moves) = t.shared_permutation(&route.groups);
-                let key = (*before_index, after, moves.clone());
+                let key = (*before_index, after, Arc::as_ptr(&moves));
                 if let Some(&index) = seen.get(&key) {
                     let row: &mut Row = &mut rows[index];
                     row.degrees = row.degrees.min(route.degrees);
@@ -318,7 +320,7 @@ pub fn orientation_rows(
                         } else {
                             Box::new([])
                         };
-                        MechanicalRoute { route, material }
+                        MechanicalRoute { route, material, permutation: Default::default() }
                     })
                     .collect(),
             );
@@ -346,13 +348,13 @@ pub fn orientation_rows(
             }) {
                 continue;
             }
-            let (sources, moves) = t.shared_permutation(&route.groups);
-            if let Some(&i) = seen.get(&moves) {
+            let (sources, moves) = prepared.permutation.get_or_init(|| t.shared_permutation(&route.groups)).clone();
+            if let Some(&i) = seen.get(&Arc::as_ptr(&moves)) {
                 let row: &mut Row = &mut result[i];
                 row.degrees = row.degrees.min(route.degrees);
                 row.budget = route.budget;
             } else {
-                seen.insert(moves.clone(), result.len());
+                seen.insert(Arc::as_ptr(&moves), result.len());
                 result.push(Row {
                     before,
                     after,

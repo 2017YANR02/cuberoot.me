@@ -4888,7 +4888,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
 
 
       {openOverlay === TIMER_OVERLAY_IDS.videoReview && <InstalledTimerVideoReview
-        language={language} appearance={appearance} scramble={activeEvent === '333' || activeEvent === '333oh' ? scramble : ''} origin={host.videoReviewOrigin ?? SITE_ORIGIN}
+        language={language} appearance={appearance} processing={host.videoReviewProcessing} scramble={activeEvent === '333' || activeEvent === '333oh' ? scramble : ''} origin={host.videoReviewOrigin ?? SITE_ORIGIN}
         onClose={() => setOpenOverlay(null)} onDismissChange={registerToolDismiss} />}
       <TimerWorkspace className="view-container" soloLayout={store?.settings.soloLayout} active={timerMode === 1 && timerVisible}
         data-fold-solver={upperPaneVisible && foldSolverOpen ? '' : undefined}

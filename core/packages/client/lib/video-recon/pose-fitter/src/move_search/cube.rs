@@ -1,9 +1,9 @@
 use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-type SharedPermutation = (Arc<Vec<usize>>, Arc<Vec<String>>);
+pub(super) type SharedPermutation = (Arc<Vec<usize>>, Arc<Vec<String>>);
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct Group {
@@ -31,8 +31,22 @@ pub struct Tables {
     #[serde(skip)]
     permutations: RefCell<HashMap<Vec<Group>, SharedPermutation>>,
     #[serde(skip)]
+    source_arrays: RefCell<HashSet<Arc<Vec<usize>>>>,
+    #[serde(skip)]
+    move_arrays: RefCell<HashSet<Arc<Vec<String>>>>,
+    #[serde(skip)]
     pub material_cache:super::motion::MaterialCache,
 }
+// Orientation alternatives and different group sequences often generate the
+// same sticker permutation or move spelling. Compare values once at creation.
+fn intern<T: Eq + std::hash::Hash>(pool: &RefCell<HashSet<Arc<Vec<T>>>>, value: Vec<T>) -> Arc<Vec<T>> {
+    let mut pool = pool.borrow_mut();
+    if let Some(existing) = pool.get(&value) { return Arc::clone(existing); }
+    let value = Arc::new(value);
+    pool.insert(Arc::clone(&value));
+    value
+}
+
 impl Tables {
     pub fn load() -> Self {
         serde_json::from_str(include_str!("../../tables/move-tables.json")).unwrap()
@@ -77,7 +91,7 @@ impl Tables {
             sources = spec.sources.iter().map(|&i| sources[i]).collect();
             moves.extend(spec.moves.clone());
         }
-        let value = (Arc::new(sources), Arc::new(moves));
+        let value = (intern(&self.source_arrays, sources), intern(&self.move_arrays, moves));
         self.permutations.borrow_mut().insert(groups.to_vec(), value.clone());
         value
     }

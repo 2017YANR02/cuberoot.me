@@ -7,7 +7,7 @@ use super::*;
 
 struct Sequence<'a> {
     g: &'a Geometry,
-    input: &'a Input,
+    input: Input,
     startups: Vec<Option<Pose>>,
     reference_cores: Vec<Option<V2>>,
     motion_allowances: Vec<f64>,
@@ -38,7 +38,7 @@ impl Sequence<'_> {
             frame,
             self.initial[i].clone(),
             neighbors,
-            static_frame(self.input, frame),
+            static_frame(&self.input, frame),
         );
         self.orient(i);
     }
@@ -75,7 +75,7 @@ impl Sequence<'_> {
                 frame,
                 source,
                 self.previous.clone(),
-                static_frame(self.input, frame),
+                static_frame(&self.input, frame),
             );
             if let Some(first) = self.initial[i].first() {
                 self.previous = Some(pose(first));
@@ -92,7 +92,7 @@ impl Sequence<'_> {
     fn finalize(&mut self, i: usize) {
         let frame = &self.input.frames[i];
         let mut bank = self.oriented[i].clone();
-        if !bank.is_empty() && self.startups[i].is_some() && !static_frame(self.input, frame) {
+        if !bank.is_empty() && self.startups[i].is_some() && !static_frame(&self.input, frame) {
             let time = frame.frame as f64 / self.input.fps;
             let (mut lo, mut hi) = (i, i);
             while lo > 0 && time - self.input.frames[lo - 1].frame as f64 / self.input.fps <= 0.18 {
@@ -144,22 +144,21 @@ impl Sequence<'_> {
     }
 }
 
-pub(super) fn run(g: &Geometry, input: &Input) -> Result<Output, String> {
+pub(super) fn stream(g: &Geometry, input: Input, frames: impl Iterator<Item=(Frame, Option<Vec<startup::Seed>>)>, active: &impl Fn() -> bool) -> Result<Output, String> {
     opencv::diagnostic("CPU pipeline: finalized_unflagged_core_startup");
-    let n = input.frames.len();
     let mut s = Sequence {
         g,
         input,
-        startups: vec![None; n],
-        reference_cores: vec![None; n],
-        motion_allowances: vec![0.; n],
+        startups: vec![],
+        reference_cores: vec![],
+        motion_allowances: vec![],
         anchors: vec![],
-        initial: vec![vec![]; n],
-        temporal: vec![vec![]; n],
-        oriented: vec![vec![]; n],
-        final_banks: vec![vec![]; n],
-        targets: vec![None; n],
-        recovered: vec![false; n],
+        initial: vec![],
+        temporal: vec![],
+        oriented: vec![],
+        final_banks: vec![],
+        targets: vec![],
+        recovered: vec![],
         initial_cursor: 0,
         final_cursor: 0,
         previous: None,
@@ -167,25 +166,32 @@ pub(super) fn run(g: &Geometry, input: &Input) -> Result<Output, String> {
         core_history: vec![],
         has_startup: false,
     };
-    for (i, frame) in input.frames.iter().enumerate() {
+    for (frame, seeds) in frames {
+        let i = s.input.frames.len();
+        let tick = frame.frame;
+        super::validate_frame(&frame, s.input.frames.last())?;
+        s.input.frames.push(frame);
+        s.startups.push(None);
+        s.reference_cores.push(None);
+        s.motion_allowances.push(0.);
+        s.initial.push(vec![]);
+        s.temporal.push(vec![]);
+        s.oriented.push(vec![]);
+        s.final_banks.push(vec![]);
+        s.targets.push(None);
+        s.recovered.push(false);
+        if !active() { return Err("Cancelled".into()); }
         while s.has_startup
             && s.final_cursor + 1 < i
-            && frame.frame as f64 / input.fps
-                - input.frames[s.final_cursor].frame as f64 / input.fps
+            && tick as f64 / s.input.fps
+                - s.input.frames[s.final_cursor].frame as f64 / s.input.fps
                 > 0.18
         {
             s.finalize(s.final_cursor);
             s.final_cursor += 1;
         }
-        let candidates = startup::seeds(
-            g,
-            &startup::Input {
-                width: frame.width,
-                height: frame.height,
-                observations: frame.observations.clone(),
-                landmark_presence: frame.landmark_presence.clone(),
-            },
-        );
+        let frame = &s.input.frames[i];
+        let candidates = seeds.unwrap_or_else(|| super::frame_seeds(g, frame));
         let (reference, allowance) = startup::selection_context(&s.core_history, frame.frame);
         s.reference_cores[i] = reference;
         s.motion_allowances[i] = allowance;
@@ -197,13 +203,15 @@ pub(super) fn run(g: &Geometry, input: &Input) -> Result<Output, String> {
                 s.anchors.push(i);
             }
         }
-        s.advance_initial(i + 1, i + 1 == n);
+        s.advance_initial(i + 1, false);
     }
+    let n = s.input.frames.len();
+    s.advance_initial(n, true);
     while s.final_cursor < n {
         s.finalize(s.final_cursor);
         s.final_cursor += 1;
     }
-    let stages = input.capture_stages.then(|| {
+    let stages = s.input.capture_stages.then(|| {
         let mut map = std::collections::BTreeMap::new();
         let mut state = State {
             startups: s.startups.clone(),
@@ -228,7 +236,7 @@ pub(super) fn run(g: &Geometry, input: &Input) -> Result<Output, String> {
         map
     });
     Ok(Output {
-        frames: input
+        frames: s.input
             .frames
             .iter()
             .enumerate()
@@ -237,7 +245,7 @@ pub(super) fn run(g: &Geometry, input: &Input) -> Result<Output, String> {
                 startup: s.startups[i].clone(),
                 startup_reference_core: s.reference_cores[i],
                 startup_motion_allowance: s.motion_allowances[i],
-                bank: s.final_banks[i].clone(),
+                bank: std::mem::take(&mut s.final_banks[i]),
                 depth_recovery: s.recovered[i],
             })
             .collect(),

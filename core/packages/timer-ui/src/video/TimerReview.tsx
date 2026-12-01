@@ -1,0 +1,132 @@
+'use client';
+import { ChevronLeft, ChevronRight, FolderOpen, Images, Video } from 'lucide-react';
+import type { ReactNode } from 'react';
+import BoolToggle from '../BoolToggle';
+import { Tooltip } from '../Tooltip';
+import { VideoTrimTimeline } from './VideoTrimTimeline';
+import { timecode } from './solve-range';
+import './review-setup.css';
+import './timer-video-review.css';
+
+export type ReviewTranslate = (zh: string, en: string) => string;
+export function ReviewSourceAction({ kind, busy, onClick, t }: {
+  kind: 'record' | 'library' | 'replace-recording'; busy: boolean; onClick(): void; t: ReviewTranslate;
+}) {
+  const Icon = kind === 'record' ? Video : kind === 'library' ? FolderOpen : Images;
+  return <button type="button" className="btn-secondary timer-video-source-action" disabled={busy} onClick={onClick}>
+    <Icon size={kind === 'replace-recording' ? 22 : 18} aria-hidden /><span>{kind === 'record' ? t('录制', 'Record') : t('选视频', 'Choose video')}</span>
+  </button>;
+}
+export function ReviewSourceChooser({ scramble, enabled, onChange, children, t }: {
+  scramble: string; enabled: boolean; onChange(value: boolean): void; children: ReactNode; t: ReviewTranslate;
+}) {
+  return <>
+    <BoolToggle className="timer-video-scramble-toggle" label={t('使用当前打乱', 'Use current scramble')}
+      disabled={!scramble.trim()} value={enabled && !!scramble.trim()} onChange={onChange} />
+    <div className="timer-video-source-actions">{children}</div>
+  </>;
+}
+export function ReviewExitConfirmation({ onContinue, onDiscard, t }: {
+  onContinue(): void; onDiscard(): void; t: ReviewTranslate;
+}) {
+  return <div className="timer-video-confirm-exit" role="alert">
+    <p>{t('退出会丢弃正在进行的录制或复盘。', 'Leaving will discard the recording or reconstruction in progress.')}</p>
+    <div className="timer-video-source-actions">
+      <button type="button" className="btn-secondary timer-video-source-action" autoFocus onClick={onContinue}>{t('继续', 'Continue')}</button>
+      <button type="button" className="btn-secondary timer-video-source-action" onClick={onDiscard}>{t('丢弃并退出', 'Discard and leave')}</button>
+    </div>
+  </div>;
+}
+export function SolveRange({ view, workspace, onBegin, showScramble = true, timerScramble, t }: {
+  view: { solveStart: number; solveEnd: number; duration: number; thumbnails: readonly string[];
+    position: number; sourceFps: number; initialScramble: string; cropLoading?: boolean; cropPreview?: unknown; status: string };
+  workspace: { previewSelection(time: number): void; changeTrim(edge: 'start' | 'end', time: number): void;
+    stepPreview(direction: -1 | 1): void; setScramble(scramble: string): void };
+  t: ReviewTranslate;
+  onBegin: () => void;
+  showScramble?: boolean;
+  timerScramble?: string;
+}) {
+  const { solveStart, solveEnd, duration, thumbnails, position, sourceFps } = view;
+  const start = t('开始', 'Start');
+  const end = t('结束', 'End');
+  return <section className="video-recon-setup">
+    <VideoTrimTimeline total={duration} start={solveStart} end={solveEnd} position={position}
+      timeLabel={timecode(position)} step={1 / (sourceFps || 30)}
+      labels={{ start, end, seek: t('视频进度', 'Video position') }}
+      onSeek={workspace.previewSelection} onTrim={(side, timestamp) => workspace.changeTrim(side === 'left' ? 'start' : 'end', timestamp)}
+      thumbnails={Array.from({ length: 10 }, (_, index) => (
+        <div className="video-timeline-thumb" key={index}>
+          {/* eslint-disable-next-line @next/next/no-img-element -- Browser-generated object URLs. */}
+          {thumbnails[index] && <img src={thumbnails[index]} alt="" draggable={false} />}
+        </div>
+      ))} />
+    <div className="video-recon-actions">
+      {([-1, 1] as const).map(direction => {
+        const label = direction < 0 ? t('上一帧', 'Previous frame') : t('下一帧', 'Next frame');
+        return <Tooltip key={direction} content={label}>{tip =>
+          <button {...tip} type="button" className="btn-secondary" aria-label={label}
+            disabled={view.cropLoading || !!view.cropPreview}
+            onClick={() => workspace.stepPreview(direction)}>
+            {direction < 0 ? <ChevronLeft size={16} aria-hidden /> : <ChevronRight size={16} aria-hidden />}
+          </button>
+        }</Tooltip>;
+      })}
+      <label className="video-recon-inline-label">{t('开始（秒）', 'Start (s)')}
+        <input key={`start-${solveStart}`} type="number" min={0} max={solveEnd} step="0.01" defaultValue={solveStart.toFixed(2)}
+          onBlur={event => {
+            if (event.currentTarget.value) workspace.changeTrim('start', event.currentTarget.valueAsNumber);
+          }}
+          onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur(); }} />
+      </label>
+      <label className="video-recon-inline-label">{t('结束（秒）', 'End (s)')}
+        <input key={`end-${solveEnd}`} type="number" min={solveStart} max={duration} step="0.01" defaultValue={solveEnd.toFixed(2)}
+          onBlur={event => {
+            if (event.currentTarget.value) workspace.changeTrim('end', event.currentTarget.valueAsNumber);
+          }}
+          onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur(); }} />
+      </label>
+    </div>
+    {timerScramble && <BoolToggle className="video-recon-scramble-toggle"
+      label={t('使用计时器当前打乱', 'Use the current timer scramble')}
+      value={view.initialScramble === timerScramble}
+      onChange={enabled => workspace.setScramble(enabled ? timerScramble : '')} />}
+    {showScramble && <label className="video-recon-field">{t('打乱（选填）', 'Scramble (optional)')}
+      <input type="text" value={view.initialScramble} onChange={event => workspace.setScramble(event.currentTarget.value)}
+        autoComplete="off" autoCapitalize="none" spellCheck={false} />
+    </label>}
+    <button type="button" className="btn-primary video-recon-start" onClick={onBegin}
+      disabled={view.status !== 'ready' || view.cropLoading || !!view.cropPreview}>
+      {t('开始复盘', 'Reconstruct')}
+    </button>
+  </section>;
+}
+
+/** The timer presents the source movie above the notation in portrait and beside it in landscape. */
+export function ReviewResultPanels({ movie, notation, label }: { movie: ReactNode; notation: ReactNode; label: string }) {
+  return <div className="video-recon-camera-layout">
+    <section className="video-recon-source-panel">{movie}</section>
+    <aside className="timer-live-review" aria-label={label}>{notation}</aside>
+  </div>;
+}
+
+export interface ReviewCrop { x: number; y: number; width: number; height: number }
+export interface ReviewMovie { id: string; url: string; duration: number; fps: number; width: number; height: number }
+export interface ReviewResult {
+  text: string;
+  timeline: {offset: number; timestampMs: number}[];
+  openingMs: number;
+  scramble: string;
+  width?: number;
+  height?: number;
+  wireframes?: {timestamp: number; polygons: [number, number][][]}[];
+  inspectionColors?: [number, string][];
+  wasteBrackets?: [number, string][];
+}
+export interface NativeReviewProcessing {
+  pick(session: string, source: 'library' | 'camera'): Promise<ReviewMovie | undefined>;
+  thumbnails(session: string, id: string): Promise<string[]>;
+  reconstruct(options: {session: string; id: string; start: number; end: number; crop?: ReviewCrop; scramble: string; language: 'en' | 'zh'},
+    onProgress: (fraction: number) => void): Promise<ReviewResult>;
+  release(session: string, id?: string): Promise<void>;
+}

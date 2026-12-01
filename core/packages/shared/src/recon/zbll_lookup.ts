@@ -4,15 +4,9 @@
  * ZBLL applies when F2L is done AND all 4 last-layer edges are oriented; it then
  * solves the cube in one alg (like PLL but with corners possibly twisted).
  *
- * This is a frame-invariant brute search, NOT a fingerprint table. The earlier
- * per-cross-colour fingerprint tables were both slow (~30k sims / ~9.5s to build
- * on the first Tab of each colour) AND fragile — the raw-colour fingerprint +
- * centre-alignment missed non-yellow / tilted crosses entirely (an `x z`
- * inspection white-cross solve returned zero matches). Instead, mirroring the
- * F2L robust fix: try every DB alg under every cross-on-D rotation (×pre-AUF
- * ×post-AUF) on the user's RAW state, and keep those that FULLY SOLVE the cube,
- * verified by pure piece identity in the centres-home frame. Colour-neutral,
- * complete for every orientation, no per-colour table, no warmup.
+ * Algorithm suggestions search the database in the user's frame. Offline
+ * reconstruction can install a build-time index for case labels. Both paths
+ * verify that the algorithm solves every edge and corner after center alignment.
  */
 
 import type { KPattern, KTransformation } from 'cubing/kpuzzle';
@@ -128,6 +122,14 @@ export async function lookupZbllAlgsRobust(
   crossFaceHint?: number,
 ): Promise<ZbllRobustEntry[]> {
   const [algs, preMods, postAufTs] = await Promise.all([getFlatZbll(), getPreMods(), getPostAufTs()]);
+  for (const cf of crossFaceOrder(crossFaceHint)) {
+    const r = await searchAtCrossFace(rawStart, cf, algs, preMods, postAufTs);
+    if (r.length > 0) return r;
+  }
+  return [];
+}
+
+function crossFaceOrder(crossFaceHint?: number): number[] {
   // Try the hint first, then its OPPOSITE face: when the hint is wrong it's
   // almost always the cross/LL mix-up (the real cross is the face opposite the
   // detected one), so this resolves the ambiguous case in 2 searches not 6.
@@ -136,9 +138,63 @@ export async function lookupZbllAlgsRobust(
   const push = (f: number) => { if (f != null && f >= 0 && !order.includes(f)) order.push(f); };
   if (crossFaceHint != null) { push(crossFaceHint); push(OPP[crossFaceHint]); }
   for (let f = 0; f < 6; f++) push(f);
-  for (const cf of order) {
-    const r = await searchAtCrossFace(rawStart, cf, algs, preMods, postAufTs);
-    if (r.length > 0) return r;
+  return order;
+}
+
+type LabelEntry = [caseName: string, solution: string];
+type LabelIndex = Record<string, LabelEntry>;
+let installedLabels: LabelIndex | undefined;
+
+// Relabel the pieces by the inverse center rotation on the left. This preserves
+// the spatial frame in which the candidate algorithm will be executed. Encode
+// every edge and corner, ignoring only the unobserved center twists.
+async function labelKey(pattern: KPattern): Promise<string | undefined> {
+  const home = await defaultCentersTransform(pattern);
+  if (!home) return;
+  let key = '';
+  for (const [orbit, orientations] of [['EDGES', 2], ['CORNERS', 3]] as const) {
+    const rotation = home.transformationData[orbit];
+    const { pieces, orientation } = pattern.patternData[orbit];
+    for (let i = 0; i < pieces.length; i++) {
+      const piece = pieces[i];
+      const twist = (rotation.orientationDelta[piece] + orientation[i]) % orientations;
+      key += String.fromCharCode(65 + rotation.permutation[piece] * orientations + twist);
+    }
   }
-  return [];
+  return key;
+}
+
+/** Build once from exactly the algorithm snapshot packaged with the app. */
+export async function exportZbllLabels(): Promise<LabelIndex> {
+  const solved = (await getCube3()).defaultPattern();
+  const posts = await getPostAufTs();
+  const labels: LabelIndex = {};
+  for (const { t, alg, caseName } of await getFlatZbll()) {
+    for (const [i, post] of posts.entries()) {
+      const key = await labelKey(solved.applyTransformation(t.applyTransformation(post).invert()));
+      if (key && !labels[key]) labels[key] = [caseName, [alg, POST_AUFS[i]].filter(Boolean).join(' ')];
+    }
+  }
+  return labels;
+}
+
+export function installZbllLabels(labels: LabelIndex): void { installedLabels = labels; }
+
+export async function lookupZbllCaseName(pattern: KPattern, hint?: number): Promise<string | null> {
+  if (installedLabels) {
+    const pre = await getPreMods();
+    for (const face of crossFaceOrder(hint)) {
+      for (const mod of pre) {
+        const base = pattern.applyTransformation(mod.t);
+        if (base.patternData.CENTERS.pieces[5] !== face) continue;
+        const key = await labelKey(base);
+        const hit = key && installedLabels[key];
+        if (!hit) continue;
+        const after = base.applyAlg(hit[1]);
+        const home = await defaultCentersTransform(after);
+        if (home && allPiecesHome(after.applyTransformation(home)) && simplifyAlg(mod.alg + ' ' + hit[1])) return hit[0];
+      }
+    }
+  }
+  return (await lookupZbllAlgsRobust(pattern, hint))[0]?.caseName ?? null;
 }

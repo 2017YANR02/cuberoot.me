@@ -392,6 +392,10 @@ export async function detectStage(pattern: KPattern, crossFaceHome?: number): Pr
     // becomes solved under the same face turn, not an unrelated free pair.
     let pseudo: StageInfo | undefined;
     for (const f of faces) {
+      // A face turn only cycles these four edges. If a cross edge is on
+      // another layer, none of the three alignments can bring it home.
+      const edges = CROSS_EDGES_BY_FACE[f];
+      if (!edges.every(slot => edges.includes(home.patternData.EDGES.pieces[slot]))) continue;
       const m = FACE_MOVE[f];
       for (const mv of [m, `${m}2`, `${m}'`]) {
         const aligned = home.applyAlg(mv);

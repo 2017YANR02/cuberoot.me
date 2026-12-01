@@ -1,4 +1,6 @@
 pub mod browser;
+#[cfg(feature = "native-review")]
+mod native_review;
 pub mod final_bank;
 pub mod move_search;
 mod math;

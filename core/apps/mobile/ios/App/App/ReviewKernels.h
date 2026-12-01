@@ -1,0 +1,18 @@
+#pragma once
+#include <stdbool.h>
+#include <stdint.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
+bool review_pixels(const uint8_t *bgra, int width, int height, int stride, int a, int b, int c, int d,
+                   int x, int y, int w, int h, int resized_width, int resized_height, int pad_x, int pad_y,
+                   int size, bool area, float *chw);
+void *review_begin(const char *config);
+bool review_frame(void *session, const char *frame);
+void review_destroy(void *session);
+void review_cancel(void *session);
+char *review_finish(void *session);
+void review_free(char *output);
+#ifdef __cplusplus
+}
+#endif

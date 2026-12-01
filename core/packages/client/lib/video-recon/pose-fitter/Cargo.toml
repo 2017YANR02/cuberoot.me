@@ -6,9 +6,10 @@ publish = false
 
 [features]
 cpu-pipeline = []
+native-review = ["cpu-pipeline"]
 
 [lib]
-crate-type = ["rlib", "cdylib"]
+crate-type = ["rlib", "cdylib", "staticlib"]
 
 [[bin]]
 name = "pose-benchmark"

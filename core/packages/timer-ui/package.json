@@ -19,6 +19,15 @@
     "runtime": {
       "./video/video-strip.css": "asset",
       "./video/video-call.css": "asset",
+      "./video/review": "react-dom",
+      "./video/trim-timeline": "react-dom",
+      "./video/solve-range": "runtime-neutral",
+      "./video/review.css": "asset",
+      "./video/movie-player": "react-dom",
+      "./video/review-progress": "react-dom",
+      "./recon/SolutionView": "react-dom",
+      "./recon/solution-view.css": "asset",
+      "./recon/text-tokens": "runtime-neutral",
       "./video/TimerBattleVideo": "react-dom",
       "./video/video-call": "react-dom",
       "./video/VideoTiles": "react-dom",
@@ -177,12 +186,26 @@
       "./reconstruct/report-player": "mixed",
       "./tooltip": "react-dom",
       "./live-watch": "react-dom",
-      "./bool-toggle": "react-dom"
+      "./bool-toggle": "react-dom",
+      "./video/image-tools": "react-dom",
+      "./video/crop-selection": "react-dom",
+      "./video/crop-bounds": "runtime-neutral",
+      "./video/wireframe": "react-dom",
+      "./video/tools.css": "asset"
     }
   },
   "exports": {
     "./video/video-strip.css": "./src/video/video-strip.css",
     "./video/video-call.css": "./src/video/video-call.css",
+    "./video/review": "./src/video/TimerReview.tsx",
+    "./video/trim-timeline": "./src/video/VideoTrimTimeline.tsx",
+    "./video/solve-range": "./src/video/solve-range.ts",
+    "./video/review.css": "./src/video/timer-video-review.css",
+    "./video/movie-player": "./src/video/TimerMoviePlayer.tsx",
+    "./video/review-progress": "./src/video/ReviewFrameProgress.tsx",
+    "./recon/SolutionView": "./src/recon/SolutionView.tsx",
+    "./recon/solution-view.css": "./src/recon/solution-view.css",
+    "./recon/text-tokens": "./src/recon/text-tokens.ts",
     "./video/TimerBattleVideo": "./src/video/TimerBattleVideo.tsx",
     "./video/video-call": "./src/video/video-call.ts",
     "./video/VideoTiles": "./src/video/VideoTiles.tsx",
@@ -341,7 +364,12 @@
     "./reconstruct/report-player": "./src/reconstruct/report-player.ts",
     "./tooltip": "./src/Tooltip.tsx",
     "./live-watch": "./src/TimerLiveWatch.tsx",
-    "./bool-toggle": "./src/BoolToggle.tsx"
+    "./bool-toggle": "./src/BoolToggle.tsx",
+    "./video/image-tools": "./src/video/VideoImageTools.tsx",
+    "./video/crop-selection": "./src/video/VideoCropSelection.tsx",
+    "./video/crop-bounds": "./src/video/crop-bounds.ts",
+    "./video/wireframe": "./src/video/wireframe.ts",
+    "./video/tools.css": "./src/video/video-tools.css"
   },
   "sideEffects": [
     "./src/index.ts",

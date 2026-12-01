@@ -1,8 +1,8 @@
 //! OpenCV 5 camera kernels. The WASM host bridges to the pinned C++ build.
 use crate::{math::*, Camera, Pose};
 
-#[cfg(target_arch = "wasm32")]
-#[link(wasm_import_module = "env")]
+#[cfg(any(target_arch = "wasm32", feature = "native-review"))]
+#[cfg_attr(target_arch = "wasm32", link(wasm_import_module = "env"))]
 extern "C" {
     fn pose_cv(
         mode: i32,
@@ -16,6 +16,7 @@ extern "C" {
         output: *mut f64,
         capacity: i32,
     ) -> i32;
+    #[cfg(target_arch = "wasm32")]
     fn pose_diagnostic(pointer: *const u8, length: usize);
 }
 pub(crate) fn diagnostic(message: &str) {
@@ -27,7 +28,7 @@ pub(crate) fn diagnostic(message: &str) {
     eprintln!("{message}");
 }
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(not(any(target_arch = "wasm32", feature = "native-review")))]
 unsafe fn pose_cv(
     _: i32,
     _: *const f64,

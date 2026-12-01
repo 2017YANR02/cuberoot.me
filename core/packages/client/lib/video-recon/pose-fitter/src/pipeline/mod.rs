@@ -297,6 +297,11 @@ fn validate_input(input: &Input) -> Result<(), String> {
         );
     }
     for (i, frame) in input.frames.iter().enumerate() {
+        validate_frame(frame, i.checked_sub(1).map(|j| &input.frames[j]))?;
+    }
+    Ok(())
+}
+pub(crate) fn validate_frame(frame: &Frame, previous: Option<&Frame>) -> Result<(), String> {
         if frame.width <= 0.
             || frame.height <= 0.
             || !frame.pixel_scale.is_finite()
@@ -313,10 +318,9 @@ fn validate_input(input: &Input) -> Result<(), String> {
                 frame.frame
             ));
         }
-        if i > 0 && input.frames[i - 1].frame >= frame.frame {
+        if previous.is_some_and(|f| f.frame >= frame.frame) {
             return Err("Frame indices must increase strictly".into());
         }
-    }
     Ok(())
 }
 
@@ -381,6 +385,21 @@ pub fn run_stage(g: &Geometry, request: StageRequest) -> Result<State, String> {
     Ok(state)
 }
 pub fn run(g: &Geometry, input: Input) -> Result<Output, String> {
+    let mut input = input;
+    let frames = std::mem::take(&mut input.frames);
+    run_stream(g, input, frames.into_iter(), &|| true)
+}
+pub fn run_stream(g: &Geometry, input: Input, frames: impl Iterator<Item=Frame>, active: &impl Fn() -> bool) -> Result<Output, String> {
+    run_seeded_stream(g, input, frames.map(|f| (f, None)), active)
+}
+
+pub(crate) fn frame_seeds(g: &Geometry, frame: &Frame) -> Vec<startup::Seed> {
+    startup::seeds(g, &startup::Input { width: frame.width, height: frame.height,
+        observations: frame.observations.clone(), landmark_presence: frame.landmark_presence.clone() })
+}
+
+pub(crate) fn run_seeded_stream(g: &Geometry, input: Input,
+    frames: impl Iterator<Item=(Frame, Option<Vec<startup::Seed>>)>, active: &impl Fn() -> bool) -> Result<Output, String> {
     validate_input(&input)?;
-    sequence::run(g, &input)
+    sequence::stream(g, input, frames, active)
 }

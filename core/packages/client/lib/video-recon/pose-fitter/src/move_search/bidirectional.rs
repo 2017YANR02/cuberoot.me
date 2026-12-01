@@ -704,7 +704,8 @@ impl Bidirectional {
             let mut moves = HashSet::new();
             let mut prior_rank = None;
             let mut admission = 0;
-            for candidate in candidates {
+            let mut ranked = candidates.into_iter();
+            while let Some(candidate) = ranked.next() {
                 self.stats.attempted_transitions += 1;
                 let Candidate { choice, rank } = candidate;
                 let mut step = choice.step;
@@ -732,6 +733,12 @@ impl Bidirectional {
                 }
                 let preserve = c.preserve_hold && step.state_moves.is_empty();
                 if !unrestricted && !preserve && admission > *c.branch_widths.last().unwrap() {
+                    // Stable rank order makes every subsequent admission at
+                    // least this large. Only a preserved hold could bypass it.
+                    if !c.preserve_hold {
+                        self.stats.attempted_transitions += ranked.len();
+                        break;
+                    }
                     continue;
                 }
                 let mut window = node.window.clone();
