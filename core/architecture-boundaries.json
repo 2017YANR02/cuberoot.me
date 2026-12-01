@@ -21,6 +21,24 @@
   },
   "manualContracts": [
     {
+      "id": "android-native-review-model-tools",
+      "from": "apps/mobile/scripts",
+      "to": "CMake archive extraction and the pinned pnnx converter",
+      "phase": "subprocess-native",
+      "mechanism": "Invoke CMake to unpack checksum-verified SDK archives, then convert the bundled pose and bbox models with the extracted host converter.",
+      "owner": "mobile build",
+      "rationale": "Produce the Vulkan model files required by the Android review engine.",
+      "replacement": "Keep native conversion in the Gradle build and ship only the resulting model assets.",
+      "subprocessCalls": [
+        {"file":"apps/mobile/scripts/prepare-android-review-sdk.mjs","mechanism":"execFileSync","target":"<dynamic>","count":1},
+        {"file":"apps/mobile/scripts/build-android-review-assets.ts","mechanism":"execFileSync","target":"<dynamic>","count":1}
+      ],
+      "evidence": [
+        {"file":"core/apps/mobile/scripts/prepare-android-review-sdk.mjs","contains":"createHash('sha256')"},
+        {"file":"core/apps/mobile/scripts/build-android-review-assets.ts","contains":"execFileSync(converter"}
+      ]
+    },
+    {
       "id": "desktop-macos-push-signing-profile",
       "from": "apps/desktop/scripts/macos-push-config.ts",
       "to": "macOS security and plutil",
@@ -1923,24 +1941,6 @@
     {
       "file": "packages/client/lib/trainer-store.ts",
       "importKind": "type-only",
-      "mechanism": "static-import",
-      "sourceKind": "runtime",
-      "specifier": "@cuberoot/shared",
-      "rule": "shared-root-import",
-      "target": "shared"
-    },
-    {
-      "file": "packages/client/lib/wca-round-meta.ts",
-      "importKind": "runtime",
-      "mechanism": "static-export",
-      "sourceKind": "runtime",
-      "specifier": "@cuberoot/shared",
-      "rule": "shared-root-import",
-      "target": "shared"
-    },
-    {
-      "file": "packages/client/lib/wca-round-meta.ts",
-      "importKind": "runtime",
       "mechanism": "static-import",
       "sourceKind": "runtime",
       "specifier": "@cuberoot/shared",

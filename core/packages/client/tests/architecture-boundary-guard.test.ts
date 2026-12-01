@@ -46,7 +46,7 @@ function rules(file: string, content: string): string[] {
 describe('architecture boundary guard', () => {
   it('pins the complete current dependency baseline by exact finding identity', () => {
     // PlatformDomainActions now consumes the public platform export, removing one shared-root import.
-    expect(MANIFEST.legacyFindings).toHaveLength(187);
+    expect(MANIFEST.legacyFindings).toHaveLength(185);
     expect(compareFindings(uncontractedFindings(CURRENT, MANIFEST.manualContracts), MANIFEST.legacyFindings)).toEqual({ additions: [], stale: [] });
     // Reviewed native adapters, the Android release build, isolated fixtures, diagnostics, geometry/solver proofs,
     // deployment-only pgvector provisioning and remote-access host commands, plus
@@ -66,13 +66,13 @@ describe('architecture boundary guard', () => {
     // registered resource-supervision contracts.
     // The scramble example regression compiles C++, runs its binary and invokes Python.
     // The macOS signing CLI declares security and plutil as two exact subprocess identities.
-    expect(CURRENT).toHaveLength(MANIFEST.legacyFindings.length + 56);
-    expect(MANIFEST.legacyFindings.filter((finding: { rule: string }) => finding.rule === 'shared-root-import')).toHaveLength(139);
+    expect(CURRENT).toHaveLength(MANIFEST.legacyFindings.length + 58);
+    expect(MANIFEST.legacyFindings.filter((finding: { rule: string }) => finding.rule === 'shared-root-import')).toHaveLength(137);
     expect(MANIFEST.legacyFindings.filter((finding: { rule: string }) => finding.rule === 'cross-package-alias-import')).toHaveLength(0);
   });
 
   it('keeps every semantic edge contract tied to live repository evidence', () => {
-    expect(MANIFEST.manualContracts).toHaveLength(47);
+    expect(MANIFEST.manualContracts).toHaveLength(48);
     expect(validateManifestSchema(MANIFEST)).toEqual([]);
     expect(validateManualContracts(MANIFEST.manualContracts)).toEqual([]);
     expect(new Set(MANIFEST.manualContracts.map((item: { phase: string }) => item.phase))).toEqual(new Set([

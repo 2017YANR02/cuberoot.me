@@ -8,11 +8,10 @@ const build = resolve(dirname(output), '../../reviewBuild');
 await mkdir(output, { recursive: true });
 await mkdir(build, { recursive: true });
 await copyFile(resolve('ios/App/WatchJS/Sources/WatchJS/vendor/LICENSE'), join(output, 'QuickJS-LICENSE.txt'));
-execFileSync(process.execPath, ['scripts/build-review-runtime.mjs', join(output, 'Review.js')], { stdio: 'inherit' });
 const { algorithmFile } = await buildReviewAlgorithms(build);
 await copyFile(algorithmFile, join(output, 'lookup.json'));
 await cp(join(build, 'WatchAlgorithms'), join(output, 'algorithms'), { recursive: true });
-const models = resolve('../../packages/client/public/vendor/video-recon/models');
+const models = resolve(process.argv[4]);
 const manifest = JSON.parse(await readFile(join(models, 'detector.json'), 'utf8'));
 const converter = join(resolve(process.argv[3]), 'converter', process.platform === 'win32' ? 'pnnx.exe' : 'pnnx');
 for (const [name, descriptor] of [

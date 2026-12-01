@@ -29,7 +29,7 @@ async function install(repo, name, hash, destination) {
     const archive = Buffer.from(await response.arrayBuffer());
     if (createHash('sha256').update(archive).digest('hex') !== hash) throw new Error('Invalid checksum for ' + name);
     await writeFile(join(staging, 'archive.zip'), archive);
-    execFileSync(cmake, ['-E','tar','xf','archive.zip'], {cwd: staging});
+    execFileSync(existsSync(cmake) ? cmake : 'cmake', ['-E','tar','xf','archive.zip'], {cwd: staging});
     await rename(join(staging, name), join(root, destination));
   } finally { await rm(staging, {recursive:true, force:true}); }
 }

@@ -7,7 +7,7 @@ fitter="$client/lib/video-recon/pose-fitter"
 cache="$SRCROOT/../../../../../.local-data/native-video-review"
 output="$DERIVED_FILE_DIR/review-native"
 mkdir -p "$output"
-node "$mobile/scripts/build-review-runtime.mjs" "$DERIVED_FILE_DIR/Review.js"
+node "$client/scripts/build-native-review.mjs" "$DERIVED_FILE_DIR/Review.js"
 for arch in $ARCHS; do
   case "$PLATFORM_NAME:$arch" in
     iphoneos:arm64) triple=aarch64-apple-ios ;;

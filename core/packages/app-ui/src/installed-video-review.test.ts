@@ -2,11 +2,13 @@
 import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
-import { InstalledTimerVideoReview } from '../../app-ui/src/InstalledTimerVideoReview';
+import { InstalledTimerVideoReview } from './InstalledTimerVideoReview';
 import type { NativeReviewProcessing, ReviewResult } from '@cuberoot/timer-ui/video/review';
 
 it.each(['Choose video', 'Record'])('smooths native progress from %s and renders its timed notation locally', async source => {
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   const context = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
   const playback = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();

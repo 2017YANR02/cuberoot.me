@@ -176,17 +176,29 @@ tasks.configureEach {
     if (name.startsWith('configureCMake') || name.startsWith('buildCMake')) dependsOn reviewSdk
 }
 
+def reviewModels = layout.buildDirectory.dir('reviewBuild/models')
+def reviewBundle = layout.buildDirectory.file('generated/nativeReview/Review.js')
+def bundleReview = tasks.register('bundleReviewRuntime', Exec) {
+    workingDir file('../../../../packages/client')
+    commandLine 'node', 'scripts/build-native-review.mjs', reviewBundle.get().asFile.absolutePath, reviewModels.get().asFile.absolutePath
+    inputs.files(fileTree('../../../../packages/client/lib') { include '**/*.ts', '**/*.mjs', '**/*.json'; exclude '**/target/**', '**/node_modules/**' },
+        fileTree('../../../../packages/client/public/vendor/video-recon/models'), file('../../../../packages/client/scripts/build-native-review.mjs'),
+        fileTree('../../../../packages/shared/src'), fileTree('../../../../packages/timer-ui/src'))
+    outputs.file(reviewBundle)
+    outputs.dir(reviewModels)
+}
 def reviewAssets = tasks.register('prepareReviewAssets', Exec) {
-    dependsOn reviewSdk
+    dependsOn reviewSdk, bundleReview
     def output = layout.buildDirectory.dir('generated/reviewAssets/review')
     workingDir file('../..')
-    commandLine 'node', 'scripts/build-android-review-assets.ts', output.get().asFile.absolutePath, reviewSdkDirectory.get().asFile.absolutePath
+    commandLine 'node', 'scripts/build-android-review-assets.ts', output.get().asFile.absolutePath, reviewSdkDirectory.get().asFile.absolutePath, reviewModels.get().asFile.absolutePath
     inputs.file('../../ios/App/WatchJS/Sources/WatchJS/vendor/LICENSE')
-    inputs.files(fileTree('../../src') { include 'review-runtime.ts' }, fileTree('../../scripts') { include '*review*', 'watch-lookup-build.ts' },
+    inputs.files(reviewBundle, reviewModels, fileTree('../../scripts') { include '*review*', 'watch-lookup-build.ts' },
         fileTree('../../../../packages/shared/src') { include '**/*.ts', '**/*.json' },
         fileTree('../../../../packages/client/public/vendor/video-recon/models'))
     inputs.files(fileTree('../../../../packages/client/lib') { include '**/*.ts', '**/*.mjs', '**/*.json'; exclude '**/target/**', '**/node_modules/**' })
     inputs.files(fileTree('../../../../packages/timer-ui/src') { include '**/*.ts' })
+    doLast { copy { from reviewBundle; into output } }
     outputs.dir(output)
 }
 tasks.named('preBuild') { dependsOn reviewAssets }
