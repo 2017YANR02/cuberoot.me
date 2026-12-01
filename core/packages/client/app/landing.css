@@ -228,6 +228,8 @@ body:has(.landing-page) { --landing-content-max: 1100px; }
         max-width: calc(49.25rem + var(--landing-hero-column-gap));
     }
     .landing-page .tr-primary .recon-card-media {
+        /* Keep the cover full-width when Safari caps its aspect-ratio height. */
+        width: 100%;
         height: auto;
         aspect-ratio: 2 / 1;
         max-height: clamp(7rem, calc(40vw - 10rem), 11.5rem);
