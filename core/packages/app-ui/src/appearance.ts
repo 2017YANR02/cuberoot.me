@@ -5,6 +5,9 @@ import {
 } from '@cuberoot/shared/appearance';
 import { setAccentRoot } from './appearance-accent';
 
+export { useHoverDisclosure } from '@app-foundation/ui-controls/hover-disclosure';
+export { Glass, SegmentedControl as GlassSegmentedControl, TabBar as GlassTabBar } from '@app-foundation/ui-controls/glisse';
+export { animateGlassMorph } from '@app-foundation/ui-controls/glass-morph';
 export { runViewTransition } from './view-transition';
 export { setAccentRoot } from './appearance-accent';
 export { AppearanceBackground } from './AppearanceBackground';

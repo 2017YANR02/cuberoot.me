@@ -1,55 +1,25 @@
-/* iOS UISegmentedControl 风胶囊 + liquid-glass thumb (LiquidGlassChips) */
-
-.lg-chips {
-    position: relative;
-    display: inline-flex;
-    border: 1px solid transparent;
-    border-radius: 999px;
-    padding: 3px;
-    gap: 0;
-    touch-action: pan-y;
-    user-select: none;
-    -webkit-user-select: none;
+/* Host layout only. Glisse owns the track, thumb, focus and motion. */
+.segment-viewport {
+  display: inline-flex;
+  width: max-content;
+  max-width: 100%;
+  min-width: 0;
+  justify-self: start;
+  vertical-align: middle;
 }
-
-/* Shared optical thumb stays below labels and never receives pointer events. */
-.lg-chips-thumb-layer {
-    position: absolute;
-    inset: 0;
-    z-index: 0;
-    pointer-events: none;
-    overflow: hidden;
-    border-radius: inherit;
+.segment-viewport[data-overflow] {
+  overflow-x: auto;
+  padding-block: 12px;
+  margin-block: -12px;
+  overscroll-behavior-inline: contain;
 }
-/* One thumb consumes the document material, including browser fallbacks. */
-.lg-chips-thumb-fallback {
-    position: absolute;
-    transform: translate(-50%, -50%);
-    border-radius: 999px;
-    border: 1px solid transparent;
-    transition: top 0.2s ease-out, left 0.2s ease-out, width 0.2s ease-out, height 0.2s ease-out;
+.site-segment-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .3em;
+  width: max-content;
+  white-space: nowrap;
 }
-
-.lg-chips-chip {
-    position: relative;
-    z-index: 1;
-    border: none;
-    background: transparent;
-    color: color-mix(in srgb, currentColor 65%, transparent);
-    padding: 5px 16px;
-    border-radius: 999px;
-    font-size: 0.85rem;
-    font-weight: 500;
-    cursor: pointer;
-    transition: color 200ms ease-out;
-    white-space: nowrap;
-    /* 让父级 pointer 事件接管,chip 本身只是命中目标,不要触发 OS 双击/长按菜单 */
-    touch-action: none;
-    -webkit-tap-highlight-color: transparent;
-}
-.lg-chips-chip:hover { color: currentColor; }
-.lg-chips-chip.is-active {
-    /* 玻璃 thumb 半透明,用宿主文字色 + 加粗即可,无需反白 */
-    color: currentColor;
-    font-weight: 600;
-}
+.segment-fieldset { margin: 0; padding: 0; min-width: 0; border: 0; }
+.site-segment-label[data-disabled], .segment-fieldset:disabled .segment-viewport { opacity: .5; }

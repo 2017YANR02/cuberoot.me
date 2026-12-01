@@ -14,4 +14,6 @@ Careers UI 0.1.0 is a shared local candidate for the careers browser and detail 
 
 UI Controls 0.2.7 provides the shared Liquid Glass Studio optics and material tokens. Both sites pin identical bytes from [App Foundation v0.8.3](https://github.com/2017YANR02/app-foundation/releases/tag/v0.8.3).
 
-CubeRoot locally pins UI Controls 0.2.8, which adds an explicit frosted track for nested liquid lenses. The candidate checksum is in SHA256SUMS.
+CubeRoot previously pinned UI Controls 0.2.10, which includes the explicit frosted track and shared hover disclosure and glass morph timing for expansion and collapse. The candidate checksum is in SHA256SUMS.
+
+CubeRoot locally pins UI Controls 0.2.13 with the upstream Glisse segmented control and shared frosted material tokens. The Foundation package pins the upstream npm dependency. Its checksum is in SHA256SUMS.

@@ -7,6 +7,7 @@
     "kind": "library",
     "externalRuntime": {
       "@app-foundation/navigation-ui": "react-dom",
+      "@app-foundation/ui-controls": "react-dom",
       "@livekit/components-react": "react-dom",
       "livekit-client": "react-dom",
       "cubing": "react-dom",
@@ -408,6 +409,7 @@
   "dependencies": {
     "html-to-image": "^1.11.13",
     "@app-foundation/navigation-ui": "file:../../vendor/app-foundation/app-foundation-navigation-ui-0.2.9.tgz",
+    "@app-foundation/ui-controls": "file:../../vendor/app-foundation/app-foundation-ui-controls-0.2.13.tgz",
     "@livekit/components-react": "^2.9.23",
     "livekit-client": "^2.21.0",
     "@cuberoot/event-icon": "workspace:*",

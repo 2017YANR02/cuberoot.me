@@ -196,8 +196,8 @@ export function CompactSelect<T extends string | number>({
     if (!open || !panelVisible || !focusOptionOnOpen.current) return;
     focusOptionOnOpen.current = false;
     const panel = panelRef.current;
-    const option = panel?.querySelector<HTMLButtonElement>('button[role="option"][aria-selected="true"]:enabled')
-      ?? panel?.querySelector<HTMLButtonElement>('button[role="option"]:enabled');
+    const option = panel?.querySelector<HTMLButtonElement>('button[role="option"][aria-selected="true"]:enabled, button[role="radio"][aria-checked="true"]:enabled')
+      ?? panel?.querySelector<HTMLButtonElement>('button[role="option"]:enabled, button[role="radio"]:enabled');
     option?.focus();
   }, [open, panelVisible]);
 
@@ -254,7 +254,7 @@ export function CompactSelect<T extends string | number>({
           triggerRef.current?.focus();
           return;
         }
-        if (!keyboardListNavigation) return;
+        if (!keyboardListNavigation || event.defaultPrevented) return;
         if (open && event.key === 'Tab') {
           triggerRef.current?.focus();
           close();
@@ -270,7 +270,7 @@ export function CompactSelect<T extends string | number>({
           return;
         }
         const group = horizontal ? document.activeElement?.closest('[role="listbox"]') : null;
-        const options = Array.from((group ?? panelRef.current)?.querySelectorAll<HTMLButtonElement>('button[role="option"]:enabled') ?? []);
+        const options = Array.from((group ?? panelRef.current)?.querySelectorAll<HTMLButtonElement>('button[role="option"]:enabled, button[role="radio"]:enabled') ?? []);
         const current = options.indexOf(document.activeElement as HTMLButtonElement);
         let next = current + (event.key === 'ArrowUp' || event.key === 'ArrowLeft' ? -1 : 1);
         if (event.key === 'Home') next = 0;

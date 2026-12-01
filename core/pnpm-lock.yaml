@@ -578,8 +578,8 @@ importers:
         specifier: file:../../vendor/continuous-corners-0.3.2.tgz
         version: file:vendor/continuous-corners-0.3.2.tgz(patch_hash=81fff432eb9408346d3e6ce997250c7dcc9cf00a2d343abace0dc2bbc360517d)(react@19.2.4)
       '@app-foundation/ui-controls':
-        specifier: file:../../vendor/app-foundation/app-foundation-ui-controls-0.2.8.tgz
-        version: file:vendor/app-foundation/app-foundation-ui-controls-0.2.8.tgz(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
+        specifier: file:../../vendor/app-foundation/app-foundation-ui-controls-0.2.13.tgz
+        version: file:vendor/app-foundation/app-foundation-ui-controls-0.2.13.tgz(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
       '@cuberoot/puzzle-solvers':
         specifier: workspace:*
         version: link:../puzzle-solvers
@@ -1219,6 +1219,9 @@ importers:
       '@app-foundation/navigation-ui':
         specifier: file:../../vendor/app-foundation/app-foundation-navigation-ui-0.2.9.tgz
         version: file:vendor/app-foundation/app-foundation-navigation-ui-0.2.9.tgz(patch_hash=9d937274f78575bc85c53e427aa2df2b28f0a06d1d2e812a186d63b01fe7d8ee)(@2017yanr02/continuous-corners@file:vendor/continuous-corners-0.3.2.tgz(patch_hash=81fff432eb9408346d3e6ce997250c7dcc9cf00a2d343abace0dc2bbc360517d)(react@19.2.4))(react@19.2.4)
+      '@app-foundation/ui-controls':
+        specifier: file:../../vendor/app-foundation/app-foundation-ui-controls-0.2.13.tgz
+        version: file:vendor/app-foundation/app-foundation-ui-controls-0.2.13.tgz(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
       '@cuberoot/event-icon':
         specifier: workspace:*
         version: link:../event-icon
@@ -1406,9 +1409,9 @@ packages:
     version: 0.1.1
     engines: {node: '>=16.13'}
 
-  '@app-foundation/ui-controls@file:vendor/app-foundation/app-foundation-ui-controls-0.2.8.tgz':
-    resolution: {integrity: sha512-aMsxd4IIJOWYE52Ddj9108nfeqU9auyb3oMMpdsC0vDH5CH6jueMfabkKh8W/j5cOLVOpHICiC2yvpI+bqzROw==, tarball: file:vendor/app-foundation/app-foundation-ui-controls-0.2.8.tgz}
-    version: 0.2.8
+  '@app-foundation/ui-controls@file:vendor/app-foundation/app-foundation-ui-controls-0.2.13.tgz':
+    resolution: {integrity: sha512-iE0wxWafyxQMmBDXjxyt8gQv2JiDc49vyIwwo8RJXoavlqMJ1zB+rNTHTjAgmdtkj2sErEHySRd/K63g4VAY4A==, tarball: file:vendor/app-foundation/app-foundation-ui-controls-0.2.13.tgz}
+    version: 0.2.13
     engines: {node: '>=22'}
     peerDependencies:
       react: '>=19'
@@ -4595,6 +4598,12 @@ packages:
   gl-matrix@3.4.4:
     resolution: {integrity: sha512-latSnyDNt/8zYUB6VIJ6PCh2jBjJX6gnDsoCZ7LyW7GkqrD51EWwa9qCoGixj8YqBtETQK/xY7OmpTF8xz1DdQ==}
 
+  glisse@1.0.0:
+    resolution: {integrity: sha512-Hxvw6En/cc00JOJ51M8sIvCZlt6bKP/c5oTLCRooVPNJ54CDscK/+yk2tMgDuIQYe0giiGORKWRxdekvvt8bEQ==}
+    peerDependencies:
+      react: '>=18'
+      react-dom: '>=18'
+
   glob-parent@5.1.2:
     resolution: {integrity: sha512-AOIgSQCepiJYwP3ARnGx+5VnTu2HBYdzbGP45eLw1vr3zB3vZLeyed1sC9hnbcOc9/SrMyM5RPQrkGz4aS9Zow==}
     engines: {node: '>= 6'}
@@ -6996,8 +7005,9 @@ snapshots:
 
   '@app-foundation/sms@https://github.com/2017YANR02/app-foundation/releases/download/v0.3.1/app-foundation-sms-0.1.1.tgz': {}
 
-  '@app-foundation/ui-controls@file:vendor/app-foundation/app-foundation-ui-controls-0.2.8.tgz(react-dom@19.2.4(react@19.2.4))(react@19.2.4)':
+  '@app-foundation/ui-controls@file:vendor/app-foundation/app-foundation-ui-controls-0.2.13.tgz(react-dom@19.2.4(react@19.2.4))(react@19.2.4)':
     dependencies:
+      glisse: 1.0.0(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
       react: 19.2.4
       react-dom: 19.2.4(react@19.2.4)
 
@@ -8855,7 +8865,7 @@ snapshots:
 
   '@types/ws@8.18.1':
     dependencies:
-      '@types/node': 25.5.0
+      '@types/node': 22.19.15
 
   '@typescript-eslint/parser@8.72.2(eslint@9.39.4(jiti@2.7.0)(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3)':
     dependencies:
@@ -9251,7 +9261,7 @@ snapshots:
 
   buffer-image-size@0.6.4:
     dependencies:
-      '@types/node': 25.5.0
+      '@types/node': 22.19.15
 
   bytes@3.1.2: {}
 
@@ -10055,6 +10065,11 @@ snapshots:
 
   gl-matrix@3.4.4: {}
 
+  glisse@1.0.0(react-dom@19.2.4(react@19.2.4))(react@19.2.4):
+    dependencies:
+      react: 19.2.4
+      react-dom: 19.2.4(react@19.2.4)
+
   glob-parent@5.1.2:
     dependencies:
       is-glob: 4.0.3
@@ -10105,7 +10120,7 @@ snapshots:
 
   happy-dom@21.0.4:
     dependencies:
-      '@types/node': 25.5.0
+      '@types/node': 22.19.15
       '@types/whatwg-mimetype': 3.0.2
       '@types/ws': 8.18.1
       buffer-image-size: 0.6.4

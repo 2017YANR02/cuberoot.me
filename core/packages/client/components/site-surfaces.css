@@ -25,31 +25,7 @@ body:is(:not([data-site-scenery]), [data-site-scenery=transparent]) .landing-pag
 }
 
 /* Cards and panels that already have a material, never unframed prose or cells. */
-body[data-site-scenery] :is(
-  .alg-card:not(:where(.af-glass-surface, .alg-bento .alg-card, .alg-card--subgroup-plain)),
-  .chx-panel,
-  .chx-chain,
-  .chx-tabs,
-  .recon-card:not(.af-glass-surface),
-  .recon-player-backview,
-  .rc-card:not(.af-glass-surface),
-  .vcs-card,
-  .pets-roster-option,
-  .pet-home,
-  .vc-arrow-builder,
-  .vc-api-doc,
-  .ns-dist-card,
-  .t10h-stage,
-  .t10h-metric-toggle,
-  .t10h-speed,
-  .wcaa-stat,
-  .wcaa-formula,
-  .wcaa-code,
-  .comp-gate-input,
-  .comp-gate-rules
-),
-body[data-site-scenery] .competition-view-toggle,
-body[data-site-scenery] .calendar-page :is(.calendar, .mode-toggle) {
+body[data-site-scenery] .competition-view-toggle, body[data-site-scenery] .calendar-page :is(.calendar, .mode-toggle) {
   background: var(--glass-surface-bg);
   -webkit-backdrop-filter: var(--glass-filter);
   backdrop-filter: var(--glass-filter);
@@ -108,28 +84,6 @@ body[data-site-scenery] .calendar-page .event-chip-rounds {
 }
 
 /* These fills have independent hover, selection or category borders. */
-body[data-site-scenery] :is(
-  .wca-stats-section-title:not(:hover),
-  .wca-stats-index-tab:not(.active),
-  .alg-cat-metric,
-  .alg-ori-tab.is-active,
-  .alg-case-y-btn,
-  .cuber-search-chip,
-  .wp-ms-order,
-  .wp-ms-chip,
-  .wp-ms-tag:not(.wp-ms-tag-medal):not(.wp-ms-tag-record),
-  .sched-subtoggle-btn:not(.is-active),
-  .sched-day-pill:not(.is-active),
-  .iclock-btn,
-  .sim-stage-reset,
-  .ns-dist .scramble-hist-legend-btn:not(:hover),
-  .wr-chart-wrap canvas,
-  .comp-lineage-box:not(.comp-lineage-box-canonical):not(.comp-lineage-box-fast),
-  .ca-step:not(.is-highlight),
-  .gla-step:not(.is-highlight),
-  .pa-step:not(.is-highlight),
-  .wcaa-step:not(.is-highlight)
-),
 body[data-site-scenery] .calendar-page :is(.comp-list-row:not(:hover), .comp-list-empty) {
   background: var(--glass-surface-bg);
   -webkit-backdrop-filter: var(--glass-filter);
@@ -381,17 +335,12 @@ body[data-site-scenery] :is(
   --af-glass-content: none;
 }
 
-body:not([data-site-scenery]) .landing-search-results-surface {
-  --af-glass-fill: var(--popover);
-  --af-glass-tint: var(--af-glass-fill);
-  --af-glass-filter: none;
-  --af-glass-reflection: none;
+.landing-search-results-surface {
   --af-glass-width: 0px;
 }
 
 body[data-site-scenery] :is(
   .landing-search-input:where(:not(.agent-composer-surface)):not(.is-drag-over),
-  .landing-search-results-surface,
   .landing-search-results-surface .landing-search-item
 ) {
   --af-glass-content: '';
@@ -407,20 +356,9 @@ body[data-site-scenery] .landing-search-input:where(:not(.agent-composer-surface
   --af-glass-width: 0px;
 }
 
-body[data-site-scenery] :is(
-  .landing-search-results-surface,
-  .landing-search-results-surface .landing-search-item
-) {
+body[data-site-scenery] .landing-search-results-surface .landing-search-item {
   --af-glass-width: 1px;
   border-color: transparent;
-}
-
-body[data-site-scenery] .landing-search-results-surface {
-  --af-glass-fill: var(--popover);
-  --af-glass-tint: var(--glass-popover-bg);
-}
-
-body[data-site-scenery] .landing-search-results-surface .landing-search-item {
   position: relative;
 }
 

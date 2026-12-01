@@ -148,9 +148,9 @@ describe('site materials have one definition and shared scenery tokens', () => {
 
   it('keeps the homepage search results fallback out of the glass layout', () => {
     const layout = readFileSync(join(ROOT, 'app/landing.css'), 'utf8');
-    const surfaces = readFileSync(join(ROOT, 'components/site-surfaces.css'), 'utf8');
+    const component = readFileSync(join(ROOT, 'components/LandingSearch.tsx'), 'utf8');
     expect(layout).not.toMatch(/\.landing-search-results-surface\s*(?:,[^{}]*)?\{[^{}]*\bbackground(?:-[\w-]+)?\s*:/);
-    expect(surfaces).toMatch(/body:not\(\[data-site-scenery\]\) \.landing-search-results-surface\s*\{[^{}]*--af-glass-fill: var\(--popover\);[^{}]*--af-glass-filter: none;/);
+    expect(component).toMatch(/className="af-glass-surface landing-search-results-surface" data-af-glass-role="popover" data-af-glass-optics="frosted"/);
   });
 
   it('leaves icon-only calendar navigation frameless and gives homepage cards a single glass layer', () => {

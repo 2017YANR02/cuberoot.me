@@ -1,136 +1,104 @@
 'use client';
 
-/**
- * iOS 风格的分段选择器。轨道模拟标准材质的背景模糊，活动滑块模拟 Liquid Glass。
- * 按下后滑过分段边界即可切换。Safari / iOS 的滑块使用 CSS 模糊回退。
- */
-import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { SegmentedControl, TabBar } from '@app-foundation/ui-controls/glisse';
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import './LiquidGlassChips.css';
 
-interface Props<T extends string | number> {
-  items: readonly T[];
-  value: T;
-  onChange: (v: T) => void;
-  getLabel: (item: T) => string;
-  /** 额外加在 root 上的 class,用于宿主页面控制布局/响应式。 */
-  className?: string;
+type Key = string | number;
+type Choice<T extends Key> = { value: T; label: ReactNode; title?: string; iconOnly?: boolean; disabled?: boolean };
+
+type Choices<T extends Key> =
+  | { items: readonly T[]; getLabel: (item: T) => ReactNode }
+  | { items: readonly Choice<T>[]; getLabel?: undefined };
+
+type Props<T extends Key> = Choices<T> & {
+  value: NoInfer<T> | null | undefined;
+  onChange: (value: T) => void;
   ariaLabel?: string;
-  role?: 'tablist' | 'listbox';
-  /** A completed click, tap or keyboard choice, after drag previews have settled. */
+  controls?: string;
+  className?: string;
+  role?: 'tablist';
   onCommit?: () => void;
-}
+};
 
-export default function LiquidGlassChips<T extends string | number>({
-  items, value, onChange, getLabel, className, ariaLabel, role = 'tablist', onCommit,
-}: Props<T>) {
-  const containerRef = useRef<HTMLDivElement>(null);
-  const chipRefs = useRef<(HTMLButtonElement | null)[]>([]);
-  const draggingRef = useRef(false);
-  // Optimistic local selection: drives the thumb + active chip immediately on
-  // drag, instead of waiting for `value` to round-trip back from the parent.
-  // Next.js routes selection through `router.replace` (async App Router
-  // transition), so the controlled `value` lags by hundreds of ms and the thumb
-  // never follows the finger. Mirror `value` into local state and re-sync
-  // whenever the parent's value changes.
-  const [localValue, setLocalValue] = useState<T>(value);
-  useEffect(() => { setLocalValue(value); }, [value]);
-  const select = (next: T) => {
-    setLocalValue(next);
-    onChange(next);
-  };
-  const [chipBox, setChipBox] = useState<{ centerX: number; centerY: number; w: number; h: number }>(
-    { centerX: 0, centerY: 0, w: 0, h: 0 },
-  );
+export default function LiquidGlassChips<T extends Key>(props: Props<T>) {
+  const options: readonly Choice<T>[] = props.getLabel
+    ? props.items.map(item => ({ value: item, label: props.getLabel(item) }))
+    : props.items;
+  const viewport = useRef<HTMLDivElement>(null);
+  const control = useRef<HTMLDivElement>(null);
+  const keys = JSON.stringify(options.map(option => option.value));
+  useLayoutEffect(() => {
+    const host = viewport.current;
+    const bar = control.current;
+    if (!host || !bar || props.role === 'tablist') return;
+    const labels = Array.from(bar.querySelectorAll<HTMLElement>('button .site-segment-label'));
+    if (!labels.length) return;
+    const nativeWidth = parseFloat(getComputedStyle(bar).getPropertyValue('--lg-tab-width'));
+    if (!nativeWidth) return;
+    const fit = () => {
+      const minimum = Math.ceil(Math.max(...labels.map(label => label.offsetWidth))) + 12;
+      const preferred = Math.max(nativeWidth, minimum);
+      host.style.width = `${preferred * labels.length}px`;
+      if (!host.clientWidth) return;
+      const slot = Math.max(minimum, Math.min(preferred, host.clientWidth / labels.length));
+      if (slot === nativeWidth) bar.style.removeProperty('--lg-tab-width');
+      else bar.style.setProperty('--lg-tab-width', `${slot}px`);
+      host.toggleAttribute('data-overflow', minimum * labels.length > host.clientWidth);
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(host);
+    labels.forEach(label => observer.observe(label));
+    return () => {
+      observer.disconnect();
+      host.style.removeProperty('width');
+      host.removeAttribute('data-overflow');
+      bar.style.removeProperty('--lg-tab-width');
+    };
+  }, [keys, props.role]);
+  // Keep the selected choice in the visible part of a narrow toolbar.
+  useLayoutEffect(() => {
+    const host = viewport.current;
+    const button = control.current?.querySelector<HTMLButtonElement>('button[data-selected]');
+    if (!host?.hasAttribute('data-overflow') || !button) return;
+    const bounds = host.getBoundingClientRect();
+    const selected = button.getBoundingClientRect();
+    if (selected.left < bounds.left) host.scrollLeft += selected.left - bounds.left;
+    else if (selected.right > bounds.right) host.scrollLeft += selected.right - bounds.right;
+  }, [keys, props.value]);
 
-  const syncBox = () => {
-    const idx = items.indexOf(localValue);
-    const chip = chipRefs.current[idx];
-    if (!chip) return;
-    setChipBox({
-      centerX: chip.offsetLeft + chip.offsetWidth / 2,
-      centerY: chip.offsetTop + chip.offsetHeight / 2,
-      w: chip.offsetWidth,
-      h: chip.offsetHeight,
+  // Glisse 1.0 accepts labels and keys. Preserve the native disabled button
+  // state for choices that depend on permissions or available data.
+  useLayoutEffect(() => {
+    const buttons = control.current?.querySelectorAll('button');
+    options.forEach((option, index) => {
+      const button = buttons?.[index];
+      if (button) button.disabled = !!option.disabled;
     });
-  };
-  // value / items / 文本变化都可能改 chip 宽 → 重测
-  useLayoutEffect(syncBox, [localValue, items, getLabel]);
-  useEffect(() => {
-    const onResize = () => syncBox();
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [localValue]);
+  }, [options]);
 
-  const idxAtX = (clientX: number): number => {
-    const rects = chipRefs.current.map((el) => el?.getBoundingClientRect() ?? null);
-    for (let i = 0; i < rects.length; i++) {
-      const r = rects[i];
-      if (r && clientX >= r.left && clientX <= r.right) return i;
-    }
-    if (rects[0] && clientX < rects[0].left) return 0;
-    return items.length - 1;
-  };
-
-  const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
-    draggingRef.current = true;
-    e.currentTarget.setPointerCapture?.(e.pointerId);
-    const next = items[idxAtX(e.clientX)];
-    if (next !== localValue) select(next);
-  };
-  const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (!draggingRef.current) return;
-    const next = items[idxAtX(e.clientX)];
-    if (next !== localValue) select(next);
-  };
-  const onPointerEnd = (e: ReactPointerEvent<HTMLDivElement>) => {
-    draggingRef.current = false;
-    e.currentTarget.releasePointerCapture?.(e.pointerId);
-  };
-
+  const Control = props.role === 'tablist' ? TabBar : SegmentedControl;
   return (
-    <div
-      ref={containerRef}
-      className={`lg-chips af-glass-surface${className ? ` ${className}` : ''}`}
-      data-af-glass-optics="frosted"
-      role={role}
-      aria-orientation="horizontal"
-      onClick={onCommit}
-      aria-label={ariaLabel}
-      onPointerDown={onPointerDown}
-      onPointerMove={onPointerMove}
-      onPointerUp={onPointerEnd}
-      onPointerCancel={onPointerEnd}
-    >
-      <div className="lg-chips-thumb-layer">
-        {chipBox.w > 0 && (
-          <div
-            className="lg-chips-thumb-fallback af-glass-surface"
-            data-af-glass-role="popover"
-            data-af-glass-optics="lens"
-            aria-hidden="true"
-            style={{
-              top: chipBox.centerY,
-              left: chipBox.centerX,
-              width: chipBox.w,
-              height: chipBox.h,
-            }}
-          />
-        )}
-      </div>
-      {items.map((item, i) => (
-        <button
-          key={String(item)}
-          ref={(el) => { chipRefs.current[i] = el; }}
-          type="button"
-          role={role === 'listbox' ? 'option' : 'tab'}
-          aria-selected={item === localValue}
-          className={`lg-chips-chip${item === localValue ? ' is-active' : ''}`}
-          onClick={() => select(item)}
-        >
-          {getLabel(item)}
-        </button>
-      ))}
+    <div className={['segment-viewport', props.className].filter(Boolean).join(' ')} ref={viewport}>
+      <Control
+        ref={control}
+        aria-label={props.ariaLabel}
+        aria-controls={props.controls}
+        items={options.map(({ value, label, title, iconOnly, disabled }) => ({
+          value: JSON.stringify(value),
+          label: <span className="site-segment-label" title={title} data-disabled={disabled || undefined}
+            role={iconOnly ? 'img' : undefined} aria-label={iconOnly ? title : undefined}>{label}</span>,
+        }))}
+        value={props.value == null ? null : JSON.stringify(props.value)}
+        onValueChange={key => {
+          const option = options.find(item => JSON.stringify(item.value) === key);
+          if (option && !option.disabled && !control.current?.closest('fieldset:disabled')) props.onChange(option.value);
+        }}
+        onClick={props.onCommit && (event => {
+          if (!event.defaultPrevented && (event.target as Element).closest('button:enabled')) props.onCommit?.();
+        })}
+      />
     </div>
   );
 }

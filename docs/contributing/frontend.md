@@ -37,11 +37,20 @@
 - **按钮**用去 UA 样式的 `<button>` 或 `AppLink`，图标可用 lucide-react。禁 div/span 点击（iOS Safari），特例 div 加 `role="button"`、`tabIndex`、`onKeyDown`、`allow-static-onclick`（Hook + CI ratchet）。
 - **返回（2026-10-20）**页面不新增返回按钮，wizard 步骤除外。已有或确需的导航仅显示箭头，保留 `aria-label` / `sr-only`，暂不加 Hook。恢复内容操作除外。回首页用 `BackHome`，放正文同宽容器，禁直挂 full-bleed root。其余复用现有返回组件。
 - **共享控件**。选择、搜索框非空用 `components/ClearButton`。密码用带显隐眼睛的 `components/PasswordInput`，禁手写 `type="password"`。切换默认下拉，≤4 项且需横比才用 chip。chip、tab、下拉项不显示计数。答题对错用 `components/TrainingFeedbackOverlay` 的绿 ✅、红 ❌。
-- **开关**。布尔用 `BoolToggle`，含独立标签的 DOM 一律左文右开关，禁 `row-reverse` / `order` 反转。同组纵向设置行撑满，开关右齐。二选一用原生 `<select>`，`PillToggle` 仅作无文字开关底层。禁裸 checkbox，特例标 `allow-checkbox: <理由>`（Hook + CI ratchet）。`block-toggle-side.mts` 和 `toggle-side-guard.test.ts` 共用扫描器覆盖 client/timer-ui/app-ui，Hook 查增量，CI 查全集及共享 DOM 顺序。
+- **开关**。布尔用 `BoolToggle`，含独立标签的 DOM 一律左文右开关，禁 `row-reverse` / `order` 反转。同组纵向设置行撑满，开关右齐。折叠显示的二选一设置用原生 `<select>`，同时展示的互斥分段见下节，`PillToggle` 仅作无文字开关底层。禁裸 checkbox，特例标 `allow-checkbox: <理由>`（Hook + CI ratchet）。`block-toggle-side.mts` 和 `toggle-side-guard.test.ts` 共用扫描器覆盖 client/timer-ui/app-ui，Hook 查增量，CI 查全集及共享 DOM 顺序。
 - **菜单与表格**。下拉宽度 `fit-content`，列 flex 加 `align-self:flex-start`，禁固定 `min-width`。absolute + `top:100%` 锚定面板用 `hooks/usePanelClamp`，标 `anchored-panel: clamped`。确证安全标 `anchored-panel: safe (<理由>)`（Hook + CI ratchet，`audit:overflow` popup 已通过）。表头排序用 `components/SortArrow`，只在当前列文字右侧显示（CI）。吸顶表头用 `components/sticky-table.css` 的 `.sticky-scroll`、`.sticky-thead`，契约见文件头。
 - **CSS 定位**。共享控件用 `.共享class.角色class` 等明确作用域，禁止同优先级单 class 覆盖。absolute/fixed 改 relative 重置原 inset/top/left 等。改 static 重置 transform/translate，未生效的 inset 无需修。全局固定按钮右沿用 `right: max(16px, calc((100vw - <content-max-width>) / 2))`。定位守卫为 `block-css-position-cascade.mts` 和 `css-position-cascade-guard.test.ts`（共用扫描器）。规则内 `allow-css-position: 具体理由` 可豁免，动态 class 或复杂选择器须浏览器复核。
 - **项目选择**统一 `components/PuzzlePicker`，禁自写菜单（Hook + CI `component-reuse-guard`）。WCA 选择器、内联例外和比赛表头按下文链接的 wca-event。
 - **共享元素的位置稳定（维护者要求，2026-11-25）**：在相同视口下，同类页面或同一流程各状态共用的主图、导航、操作按钮等元素，应相对各自的容器保持稳定。随步骤出现、消失或改变长度的控件和文案，放在共享元素下方或独立区域。验收时对照切换前后的元素位置，同时检查外框尺寸。
+
+### 分段选择器
+
+同一处并排展示几个选项、同一时间选中一项、选中后切换同一内容区的视图、模式或筛选条件，统一用 **分段选择器（segmented control）**。复盘详情的「复盘 / 原始 / 求解」是参照。网站从 `@/components/LiquidGlassChips` 导入，计时器共享 UI 从 `@cuberoot/timer-ui/liquid-glass-chips` 导入，两者使用同一个 App Foundation Glisse `SegmentedControl`。
+
+传入受控的 `value`、`onChange`、带双语标签的 `items` 和整组的 `ariaLabel`。页面继续负责 URL、筛选、权限和持久化。短标签沿用上游默认尺寸，长标签和窄容器由共享入口适配。使用 Glisse 自带的选中滑块、按住/拖动透镜和键盘操作；避免再画一层边框、滑块或 hover 效果。
+
+独立操作（复制、下载）、多选筛选、布尔开关、下拉表单和跳转页面的导航有各自语义。判断依据是选项之间的关系，不能只看胶囊外形。
+
 
 ### 身份、品牌与公式
 
@@ -58,7 +67,7 @@
 - **图片透明与缓存**。用真实透明抠图，禁烘焙底色（含棋盘格）。验产品外像素透明度并预览深浅背景。`next/image` 保留 `unoptimized`（曾输出白底 JPEG）。替换浏览过的同名图须换 URL。见[素材记录](../design/equipment-images.md)。
 - **材质命名**按 Apple 的两类材质区分：标准材质（standard materials）和 Liquid Glass。中英文文案均使用 Liquid Glass，描述模糊效果时统一用“背景模糊”（background blur）。Foundation 的 `frosted`、`lens` 是 Web 实现的光学参数；Apple 为 Liquid Glass 定义的两种变体是 `regular` 和 `clear`。见 [Apple 材质指南](https://developer.apple.com/design/human-interface-guidelines/materials)。
 - **玻璃**定义在 `@app-foundation/ui-controls/glass-surface.css`，经 `@cuberoot/app-ui/appearance.css` 接入。本站 `appearance-material.css` 绑定主题并兼容旧变量，`site-surfaces.css` 适配旧页面。新表面用 `data-site-surface="panel|popover|heading"`，独立绘制层用 `af-glass-surface`。页面负责布局和状态色，共享材质负责折射、反光边、无障碍回退。多余底框只约束已确认位置，候选不自动扩大范围，复用材质 Hook/CI。截图巡检按需，不作日常开发或提交门槛。见[玻璃回归](../design/glass/glass-menu-regression.md)。
-- 既有页面的玻璃选择器通过 `@reference` 引用 `components/glass-utilities.css`，按用途使用 `site-glass-panel/menu/dialog/heading`，保留页面作用域。分段选择器用 `LiquidGlassChips`，轨道用 Foundation 的 `frosted`，活动滑块用 `lens`。场景选择器只在有图片时生效，独立交互控件可在纯色主题继续显示材质。
+- 既有页面的玻璃选择器通过 `@reference` 引用 `components/glass-utilities.css`，按用途使用 `site-glass-panel/menu/dialog/heading`，保留页面作用域。分段选择器沿用 [Glisse 共享组件](#分段选择器) 的轨道、滑块和透镜。场景选择器只在有图片时生效，独立交互控件可在纯色主题继续显示材质。
 - **提示**。按钮或链接的短悬停提示用 `components/Tooltip`，如 `<Tooltip content={tr({zh,en})}>{(tip) => <button {...tip}>…</button>}</Tooltip>`。触发 props 挂实际元素，合并同名事件。组件处理 hover/focus、Escape、移入提示、Portal、视口钳制。页面禁自写气泡、blur/透明度或以原生 `title` 代替设计提示。Hook/CI 共用材质扫描器拦截 `content: attr(data-tooltip/data-tip/title)` 伪元素，范围不含任意 JSX 或动态样式。可交互内容避开 Tooltip。点击说明用 InfoTooltip。Portal 继承全站主题，局部配色预览单独核验。
 
 ## 项目菜单短名

@@ -7,10 +7,17 @@
     "section": "practice"
   },
   {
+    "name": "Glisse / Kelvin Zhang",
+    "url": "https://github.com/0kzh/glisse",
+    "zh": "网站通过 App Foundation 使用 Glisse 的毛玻璃材质和分段选择器。按住选项时，滑块会浮起并折射下方的文字，松手后回到选中位置。Glisse 采用 MIT 许可。",
+    "en": "Through App Foundation, the site uses Glisse for frosted glass surfaces and segmented controls. Holding a segment lifts a lens that refracts the labels beneath it and settles onto the selected option on release. Glisse is MIT-licensed.",
+    "section": "platform"
+  },
+  {
     "name": "Liquid Glass Studio / Charles Yin",
     "url": "https://github.com/iyinchao/liquid-glass-studio",
-    "zh": "网页版 Liquid Glass 效果通过 App Foundation 移植 Liquid Glass Studio 的边缘折射、色散和反光计算。上游采用 MIT 许可。",
-    "en": "The Liquid Glass effect on the web uses App Foundation’s port of Liquid Glass Studio’s edge refraction, dispersion, and highlight calculations. The upstream project is MIT-licensed.",
+    "zh": "网页版 Liquid Glass 效果通过 App Foundation 移植 Liquid Glass Studio 的边缘折射、色散和反光计算。复盘工具栏还移植了上游的平滑融合函数，用于按钮展开和收起时的轮廓变形。上游采用 MIT 许可。",
+    "en": "The Liquid Glass effect on the web uses App Foundation’s port of Liquid Glass Studio’s edge refraction, dispersion, and highlight calculations. The reconstruction toolbar also ports its smooth union function to morph the button outlines during expansion and collapse. The upstream project is MIT-licensed.",
     "section": "platform"
   },
   {
