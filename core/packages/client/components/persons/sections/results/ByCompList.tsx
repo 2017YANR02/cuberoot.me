@@ -18,7 +18,7 @@ import { computePrRank } from '../../logic/progress';
 import { computeAoxr, aoxrKey, type AoxrCell } from '../../logic/aoxr';
 import { AoxrValue, aoxrHint } from './AoxrValue';
 import { useAoxrWorldRecords } from '../../logic/use-aoxr-records';
-import { ROUND_ORDER, ROUND_HINT_ZH, ROUND_HINT_EN, roundLabel, roundClass } from '@/lib/wca-round-meta';
+import { ROUND_ORDER, PERSON_ROUND_HINT, resultRoundLabel, resultPlacement, roundClass } from '@/lib/wca-round-meta';
 import { AttemptsList } from './AttemptsList';
 import { AverageValueCell } from './AverageValueCell';
 import { AttemptRanksToggle } from './AttemptRanksToggle';
@@ -252,7 +252,7 @@ export default function ByCompList({ wcaId, personName, personCountry, results, 
                         className={`wp-round-tag wp-round-tag-link ${roundClass(r.round_type_id)}`}
                         title={tr({ zh: '复制到链接', en: 'Copy link to this row' })}
                       >
-                        {roundLabel(r.round_type_id)}
+                        {resultRoundLabel(r)}
                       </Link>
                       <PendingProposals pending={pending} eventId={r.event_id} isAdmin={admin} onModerated={refreshChanges} />
                     </span>
@@ -272,7 +272,7 @@ export default function ByCompList({ wcaId, personName, personCountry, results, 
                 <td className={`wp-cell-pos ${effPos === 1 ? 'wp-pos-first' : ''} ${oldPos.length > 0 ? 'wp-cell-changed' : ''}`}>
                   <span className="record-num-cell">
                     <ResultChangeChain oldValues={oldPos} eventId={r.event_id} kind="pos" note={chain?.[chain.length - 1]?.note} />
-                    {effPos > 0 ? effPos : '—'}
+                    {resultPlacement(effPos, r.dual_round_pos)}
                   </span>
                 </td>
                 <td className={`wp-cell-result ${isMbldEvent(r.event_id) ? 'wp-cell-result--mbld' : ''} ${oldBest.length > 0 ? 'wp-cell-changed' : ''}`}>
@@ -427,7 +427,7 @@ export default function ByCompList({ wcaId, personName, personCountry, results, 
               <th>
                 <span className="wp-th-info">
                   {t('轮次', 'Round')}
-                  <InfoTooltip content={t(ROUND_HINT_ZH, ROUND_HINT_EN)} />
+                  <InfoTooltip content={tr(PERSON_ROUND_HINT)} />
                 </span>
               </th>
               <th className="wp-th-narrow">{t('排名', 'Pos')}</th>

@@ -128,9 +128,10 @@ const TABLES: Table[] = [
   { name: 'role_preview_events', domain: 'account', origin: '0217', evolved: [246], purpose: { zh: '角色测试写入及指定用户查看中的已拦截写入审计，不记录正文或凭据', en: 'Audit role-test writes and blocked writes during specific-user viewing without bodies or credentials' } },
   // ── WCA mirror ──────────────────────────────────────────
   { name: 'wca_results_flat', domain: 'mirror', origin: '0042', evolved: [7, 42], purpose: { zh: '扁平化的全量成绩(每把一行),站内绝大多数 WCA 查询的主表', en: 'Flattened all-time results (one row per solve) — the main WCA query table' } },
-  { name: 'wca_person_results', domain: 'mirror', origin: '0098', purpose: { zh: '选手页专用的全量成绩(一条成绩一行,含整轮 DNF 与轮次名次)', en: 'Person-page results (one row per result, DNF rounds and round position included)' }, cols: [
+  { name: 'wca_person_results', domain: 'mirror', origin: '0098', evolved: [376], purpose: { zh: '选手页专用的全量成绩(一条成绩一行,含整轮 DNF 与轮次名次)', en: 'Person-page results (one row per result, DNF rounds and round position included)' }, cols: [
     { name: 'pos', note: { zh: '轮次名次 —— flat 里没有,里程碑首金/首银与成绩表排序要它', en: 'Round position — absent from flat; needed by medal milestones and results sorting' } },
     { name: 'best', note: { zh: 'WCA 编码:>0 有效 / -1 DNF / -2 DNS。负值正是 flat 丢掉的那批', en: 'WCA encoding: >0 valid, -1 DNF, -2 DNS — the negatives flat drops' } },
+    { name: 'dual_round_pos', note: { zh: '双重轮合并名次，普通轮次留空。', en: 'Combined placement for Dual Rounds. Empty for other rounds.' } },
   ] },
   { name: 'wca_person_avatar', domain: 'mirror', origin: '0098', purpose: { zh: '头像 URL 懒缓存 —— 官方 dump 里唯一没有的一样,按访问回源一次', en: 'Lazy avatar-URL cache — the one field the official dump omits, fetched once per visit' } },
   { name: 'wca_persons', domain: 'mirror', origin: 'snapshot', evolved: [52], purpose: { zh: '全部 WCA 选手(~25 万行小表)', en: 'Every WCA person (~250k-row lookup)' } },
@@ -623,6 +624,7 @@ const TABLES: Table[] = [
 ];
 
 const MIGRATIONS: { n: number; slug: string; desc: Bi }[] = [
+  { n: 376, slug: 'wca_person_dual_round', desc: { zh: '为个人成绩镜像添加双重轮合并名次。', en: 'Add combined Dual Round placements to the person results mirror.' } },
   { n: 375, slug: 'product_analytics_reports', desc: { zh: '保存最近一次成功的产品使用统计，并记录待同步的事件变更。', en: 'Store the last successful product analytics reports and queue event changes.' } },
   { n: 374, slug: 'magic_stew_nav_site', desc: { zh: '将 Magic Stew 加入复盘工具目录。', en: 'Add Magic Stew to the reconstruction tools directory.' } },
   { n: 373, slug: 'inbox_push', desc: { zh: '支持五端设备注册和所有站内消息的系统通知。', en: 'Register devices across five platforms for inbox notifications.' } },

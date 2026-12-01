@@ -130,6 +130,7 @@ interface ResultRow {
   roundTypeId: string;
   formatId: string;
   pos: number;
+  dualRoundPos: number | null;
   attempts: (number | null)[];  // 5 attempts inline(主 SQL 走 result_attempts GROUP_CONCAT 子查询)
 }
 
@@ -451,12 +452,14 @@ async function main() {
       SELECT r.id, r.person_id, r.best, r.average, r.country_id, r.competition_id,
              r.regional_single_record, r.regional_average_record,
              r.round_type_id, r.format_id, r.pos,
+             CASE WHEN rd.linked_round_id IS NOT NULL THEN r.global_pos END AS dual_round_pos,
              c.start_date AS sd,
              (SELECT GROUP_CONCAT(ra.value ORDER BY ra.attempt_number)
               FROM result_attempts ra WHERE ra.result_id = r.id) AS attempts_csv
       FROM results r
       JOIN competitions c ON c.id = r.competition_id
       JOIN round_types rt_order ON rt_order.id = r.round_type_id
+      LEFT JOIN rounds rd ON rd.id = r.round_id
       WHERE r.event_id = ? AND c.start_date IS NOT NULL
       ORDER BY c.start_date ASC, c.id ASC, rt_order.rank ASC, r.id ASC
     `, [eventId]);
@@ -481,6 +484,7 @@ async function main() {
         roundTypeId: r['round_type_id'] as string,
         formatId: r['format_id'] as string,
         pos: r['pos'] as number,
+        dualRoundPos: r['dual_round_pos'] as number | null,
         attempts,
       };
     });
@@ -599,7 +603,7 @@ async function main() {
         personResultsStream.write(
           `${pgEsc(r.pid)}\t${pgEsc(r.compId)}\t${r.compDate}\t${eventId}\t${rt}\t${fm}\t` +
           `${r.pos}\t${r.best}\t${r.average}\t${intArr(r.attempts)}\t` +
-          `${pgEsc(r.regSingleRecord ?? '')}\t${pgEsc(r.regAvgRecord ?? '')}\n`,
+          `${pgEsc(r.regSingleRecord ?? '')}\t${pgEsc(r.regAvgRecord ?? '')}\t${num(r.dualRoundPos)}\n`,
         );
         wprCount++;
       }
@@ -1287,7 +1291,7 @@ async function main() {
   await conn.end();
 
   const flatDigests = await digestFile(wrfSource, 5);
-  const personDigests = await digestFile(wprSource, 1);
+  const personDigests = await digestFile(wprSource, 1, true);
   const { changed: changedComps, hashes: compHash } = planIncremental(previous, flatDigests, personDigests);
   const compMaxCount = compHash.size;
   writeFileSync(resolve(outDir, 'wca_comp_updated_at.copy.tsv'), [...compHash].map(([id, hash]) => id + '\t' + hash + '\n').join(''));
@@ -1336,7 +1340,7 @@ CREATE INDEX IF NOT EXISTS fs_peys_country ON wca_fs_person_event_year_solves (c
 CREATE TABLE IF NOT EXISTS wca_championship_podiums (wca_id VARCHAR(20) NOT NULL, comp_id VARCHAR(50) NOT NULL, event_id VARCHAR(20) NOT NULL, level VARCHAR(30) NOT NULL, place SMALLINT NOT NULL, best INTEGER NOT NULL, average INTEGER NOT NULL DEFAULT 0, attempts INTEGER[], single_record VARCHAR(3) NOT NULL DEFAULT '', average_record VARCHAR(3) NOT NULL DEFAULT '', PRIMARY KEY (wca_id, comp_id, event_id, level));
 CREATE INDEX IF NOT EXISTS wcp_wca ON wca_championship_podiums (wca_id);
 -- 选手页专用全量成绩表(migration 0098 建;这里同样内联幂等 DDL,理由同上).
-CREATE TABLE IF NOT EXISTS wca_person_results (wca_id VARCHAR(20) NOT NULL, comp_id VARCHAR(50) NOT NULL, comp_date DATE NOT NULL, event_id VARCHAR(20) NOT NULL, round_type_id VARCHAR(2) NOT NULL DEFAULT '', format_id VARCHAR(2) NOT NULL DEFAULT '', pos SMALLINT NOT NULL DEFAULT 0, best INTEGER NOT NULL, average INTEGER NOT NULL DEFAULT 0, attempts INTEGER[], single_record VARCHAR(3) NOT NULL DEFAULT '', average_record VARCHAR(3) NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS wca_person_results (wca_id VARCHAR(20) NOT NULL, comp_id VARCHAR(50) NOT NULL, comp_date DATE NOT NULL, event_id VARCHAR(20) NOT NULL, round_type_id VARCHAR(2) NOT NULL DEFAULT '', format_id VARCHAR(2) NOT NULL DEFAULT '', pos SMALLINT NOT NULL DEFAULT 0, best INTEGER NOT NULL, average INTEGER NOT NULL DEFAULT 0, attempts INTEGER[], single_record VARCHAR(3) NOT NULL DEFAULT '', average_record VARCHAR(3) NOT NULL DEFAULT '', dual_round_pos INTEGER);
 CREATE INDEX IF NOT EXISTS wpr_person ON wca_person_results (wca_id);
 CREATE INDEX IF NOT EXISTS wpr_comp ON wca_person_results (comp_id);
 CREATE INDEX IF NOT EXISTS wpr_final_winners ON wca_person_results (event_id, comp_id) WHERE pos = 1 AND round_type_id IN ('f', 'c');
@@ -1545,7 +1549,7 @@ BEGIN
     FROM before_rounds JOIN after_rounds USING (comp_id, event_id, round_type_id);
   END IF;
   DELETE FROM wca_person_results WHERE comp_id IN (SELECT comp_id FROM _wrf_del);
-  INSERT INTO wca_person_results SELECT * FROM _wpr_delta;
+  INSERT INTO wca_person_results (${wprCols}) SELECT ${wprCols} FROM _wpr_delta;
   SELECT count(*) INTO n FROM wca_person_results;
   IF n <> ${fullWprTotal} THEN
     RAISE EXCEPTION 'wca_person_results count % != expected ${fullWprTotal} after incremental apply; aborting', n;

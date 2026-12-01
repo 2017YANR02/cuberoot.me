@@ -26,7 +26,7 @@ import { computePrRank, countPersonalRecords } from '../../logic/progress';
 import { computeAoxr, aoxrKey } from '../../logic/aoxr';
 import { AoxrValue, aoxrHint } from './AoxrValue';
 import { useAoxrWorldRecords } from '../../logic/use-aoxr-records';
-import { ROUND_ORDER, ROUND_HINT_ZH, ROUND_HINT_EN, roundLabel, roundClass } from '@/lib/wca-round-meta';
+import { ROUND_ORDER, PERSON_ROUND_HINT, resultRoundLabel, resultPlacement, roundClass } from '@/lib/wca-round-meta';
 import { AttemptsList } from './AttemptsList';
 import { AverageValueCell } from './AverageValueCell';
 import { AttemptRanksToggle } from './AttemptRanksToggle';
@@ -539,7 +539,7 @@ const EventRoundsList = memo(function EventRoundsList({
                 className={`wp-round-tag wp-round-tag-link ${roundClass(r.round_type_id)}`}
                 title={tr({ zh: '复制到链接', en: 'Copy link to this row' })}
               >
-                {roundLabel(r.round_type_id)}
+                {resultRoundLabel(r)}
               </Link>
               <PendingProposals pending={pending} eventId={eventId} isAdmin={admin} onModerated={refreshChanges} />
             </span>
@@ -559,7 +559,7 @@ const EventRoundsList = memo(function EventRoundsList({
         <td className={`wp-cell-pos ${effPos === 1 ? 'wp-pos-first' : ''} ${oldPos.length > 0 ? 'wp-cell-changed' : ''}`}>
           <span className="record-num-cell">
             <ResultChangeChain oldValues={oldPos} eventId={eventId} kind="pos" note={chain?.[chain.length - 1]?.note} />
-            {effPos > 0 ? effPos : '—'}
+            {resultPlacement(effPos, r.dual_round_pos)}
           </span>
         </td>
         <td className={`wp-cell-result ${mbld ? 'wp-cell-result--mbld' : ''} ${(mbld || singleMetricMode === 'singles') && oldBest.length > 0 ? 'wp-cell-changed' : ''}`}>
@@ -762,7 +762,7 @@ const EventRoundsList = memo(function EventRoundsList({
             <th>
               <span className="wp-th-info">
                 {t('轮次', 'Round')}
-                <InfoTooltip content={t(ROUND_HINT_ZH, ROUND_HINT_EN)} />
+                <InfoTooltip content={tr(PERSON_ROUND_HINT)} />
               </span>
             </th>
             <th className="wp-th-narrow">

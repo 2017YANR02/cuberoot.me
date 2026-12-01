@@ -5,7 +5,8 @@ import { once } from 'node:events';
 import { createInterface } from 'node:readline';
 
 export const FLAT_COLUMNS = 'event_id, is_avg, value, wca_id, person_country_id, comp_id, comp_date, attempts, round_type_id, format_id, record_tag';
-export const PERSON_COLUMNS = 'wca_id, comp_id, comp_date, event_id, round_type_id, format_id, pos, best, average, attempts, single_record, average_record';
+const PERSON_BASE_COLUMNS = 'wca_id, comp_id, comp_date, event_id, round_type_id, format_id, pos, best, average, attempts, single_record, average_record';
+export const PERSON_COLUMNS = PERSON_BASE_COLUMNS + ', dual_round_pos';
 const HEADER = '# wca-row-fingerprints 1';
 const EMPTY = '0:0:0';
 export type RowDigest = { count: number; a: bigint; b: bigint };
@@ -24,10 +25,12 @@ export function signature(digest?: RowDigest): string {
   return digest ? `${digest.count}:${digest.a}:${digest.b}` : EMPTY;
 }
 
-export async function digestFile(path: string, compColumn: number): Promise<RowDigests> {
+export async function digestFile(path: string, compColumn: number, omitTrailingNull = false): Promise<RowDigests> {
   const digests: RowDigests = new Map();
   for await (const line of createInterface({ input: createReadStream(path), crlfDelay: Infinity })) {
-    addRow(digests, line.split('\t')[compColumn]!, line);
+    // Keep the pre-migration signature for rows without Dual Round metadata.
+    const row = omitTrailingNull && line.endsWith('\t\\N') ? line.slice(0, -3) : line;
+    addRow(digests, line.split('\t')[compColumn]!, row);
   }
   return digests;
 }
@@ -94,9 +97,11 @@ function copyText(column: string): string {
   const value = column === 'is_avg' ? "CASE WHEN is_avg THEN 't' ELSE 'f' END" : `${column}::text`;
   return `COALESCE(replace(replace(replace(replace(${value}, chr(92), chr(92)||chr(92)), chr(9), chr(92)||'t'), chr(10), chr(92)||'n'), chr(13), chr(92)||'r'), chr(92)||'N')`;
 }
-function aggregate(table: string, columns: string) {
+function aggregate(table: string, columns: string, optionalLastField?: string) {
+  const fields = columns.split(', ').map(copyText);
+  if (optionalLastField) fields.push(optionalLastField);
   return `SELECT comp_id, count(*)::text || ':' || sum(('x'||substr(d,1,15))::bit(60)::bigint)::text || ':' || sum(('x'||substr(d,17,15))::bit(60)::bigint)::text AS signature
-FROM (SELECT comp_id, md5(concat_ws(chr(9), ${columns.split(', ').map(copyText).join(', ')})) AS d FROM ${table}) rows
+FROM (SELECT comp_id, md5(concat_ws(chr(9), ${fields.join(', ')})) AS d FROM ${table}) rows
 GROUP BY comp_id`;
 }
 export function fingerprintSnapshotSql(): string {
@@ -108,7 +113,7 @@ SET LOCAL DateStyle = 'ISO, YMD';
 DO $$ BEGIN IF NOT pg_try_advisory_xact_lock(1129665108,1398030676) THEN RAISE EXCEPTION 'Stats import active'; END IF; END $$;
 SELECT '${HEADER}';
 WITH f AS (${aggregate('wca_results_flat', FLAT_COLUMNS)}),
-p AS (${aggregate('wca_person_results', PERSON_COLUMNS)}),
+p AS (${aggregate('wca_person_results', PERSON_BASE_COLUMNS, 'dual_round_pos::text')}),
 ids AS (SELECT comp_id FROM f UNION SELECT comp_id FROM p UNION SELECT comp_id FROM wca_comp_updated_at)
 SELECT ids.comp_id, COALESCE(m.content_hash::text, '-'), COALESCE(f.signature, '${EMPTY}'), COALESCE(p.signature, '${EMPTY}')
 FROM ids LEFT JOIN f USING(comp_id) LEFT JOIN p USING(comp_id) LEFT JOIN wca_comp_updated_at m USING(comp_id)

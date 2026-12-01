@@ -29,7 +29,7 @@ const CACHE_HEADER = 'public, max-age=300, s-maxage=86400';
 interface PersonRow { wca_id: string; name: string; gender: string | null; iso2: string | null }
 interface ResultRow {
   comp_id: string; comp_date: string; event_id: string; round_type_id: string; format_id: string;
-  pos: number; best: number; average: number; attempts: number[] | null;
+  pos: number; dual_round_pos: number | null; best: number; average: number; attempts: number[] | null;
   single_record: string; average_record: string;
 }
 interface RanksRow extends PersonRanksRow { is_avg: boolean }
@@ -50,7 +50,7 @@ wcaPersonRoutes.get('/wca/person-page', async (c) => {
 
   const results = await query<ResultRow>(
     `SELECT comp_id, comp_date, event_id, round_type_id, format_id,
-            pos, best, average, attempts, single_record, average_record
+            pos, dual_round_pos, best, average, attempts, single_record, average_record
        FROM wca_person_results
       WHERE wca_id = ?
       ORDER BY comp_date, comp_id, event_id, round_type_id`,
@@ -118,6 +118,7 @@ wcaPersonRoutes.get('/wca/person-page', async (c) => {
       best: r.best,
       average: r.average,
       pos: r.pos,
+      dual_round_pos: r.dual_round_pos ?? undefined,
       attempts: r.attempts ?? [],
       regional_single_record: r.single_record || null,
       regional_average_record: r.average_record || null,

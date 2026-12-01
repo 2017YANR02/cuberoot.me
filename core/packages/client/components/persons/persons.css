@@ -1044,11 +1044,14 @@ html[data-theme=dark] .wp-bycomp-table tbody tr.wp-row-target td:not(.wp-cell-ao
 
 .wp-cell-pos { font-variant-numeric: tabular-nums; color: var(--wp-text-sub); }
 .wp-pos-first { color: var(--wp-pink); font-weight: 700; }
-/* 排名右对齐;单次 / 平均 居中(表头压在 成绩+badge 整体正中);详细成绩内每次成绩各自右对齐 */
+/* 单次 / 平均 居中(表头压在 成绩+badge 整体正中);详细成绩内每次成绩各自右对齐 */
 .wp-bycomp-table thead th:nth-child(4),
 .wp-bycomp-table thead th:nth-child(5) { text-align: center; }
 .wp-bycomp-table thead th.wp-th-narrow { text-align: right !important; }
 .wp-bycomp-table .wp-cell-pos { text-align: right; }
+/* 个人成绩的括号名次接在轮内名次之后，所有行从轮内名次的首位对齐。 */
+.wp-results-tab .wp-bycomp-table thead th.wp-th-narrow { text-align: left !important; }
+.wp-results-tab .wp-bycomp-table .wp-cell-pos { text-align: left; }
 .wp-bycomp-table .wp-cell-pos .record-num-cell { padding-right: 0; }
 .wp-bycomp-table .wp-cell-result { text-align: center; }
 .wp-metric-th { display: inline-flex; align-items: center; gap: 2px; }
@@ -1069,11 +1072,9 @@ html[data-theme=dark] .wp-bycomp-table tbody tr.wp-row-target td:not(.wp-cell-ao
 .wp-bycomp-table .wp-cell-changed .record-num-cell .wp-old-result {
     margin: 1px 0 0;
 }
-/* 名次列(text-align:right):变更行当前名次 + 旧名次都右对齐,与其它行的名次个位同列。
-   单次/平均列居中(表头压正中)不动,故只 override 名次列为 flex-end;旧值红胶囊 -4px 右外边距
-   抵消其 4px 内边距 → 划线数字(非胶囊边缘)右缘对齐当前名次。 */
-.wp-bycomp-table .wp-cell-pos.wp-cell-changed .record-num-cell { align-items: flex-end; }
-.wp-bycomp-table .wp-cell-pos.wp-cell-changed .record-num-cell .wp-old-result { margin: 1px -4px 0 0; }
+/* 旧名次胶囊的左外边距抵消其内边距，使划线数字与当前名次左缘对齐。 */
+.wp-results-tab .wp-bycomp-table .wp-cell-pos.wp-cell-changed .record-num-cell { align-items: flex-start; }
+.wp-results-tab .wp-bycomp-table .wp-cell-pos.wp-cell-changed .record-num-cell .wp-old-result { margin: 1px 0 0 -4px; }
 /* 非官方平均(head-to-head 决赛等 WCA 不记平均的轮次):值居中,右侧上下角标 —— Ao{N} 在右上、非官方在右下 */
 .wp-unof-avg-cell { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
 .wp-unof-avg-corner {

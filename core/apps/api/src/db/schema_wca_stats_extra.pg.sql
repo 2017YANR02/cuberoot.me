@@ -38,7 +38,8 @@ CREATE TABLE IF NOT EXISTS wca_person_results (
   average        INTEGER     NOT NULL DEFAULT 0,
   attempts       INTEGER[],
   single_record  VARCHAR(3)  NOT NULL DEFAULT '',
-  average_record VARCHAR(3)  NOT NULL DEFAULT ''
+  average_record VARCHAR(3)  NOT NULL DEFAULT '',
+  dual_round_pos INTEGER                          -- WCA global_pos, only for linked rounds
 );
 CREATE INDEX IF NOT EXISTS wpr_person ON wca_person_results (wca_id);
 CREATE INDEX IF NOT EXISTS wpr_comp   ON wca_person_results (comp_id);

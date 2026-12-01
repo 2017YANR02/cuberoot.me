@@ -103,7 +103,7 @@ function mirrorBundle(wcaId: string): Promise<PersonPageBundle | null> {
   if (hit) return hit;
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), MIRROR_TIMEOUT_MS);
-  const p = fetch(apiUrl(`/v1/wca/person-page?wcaId=${encodeURIComponent(wcaId)}&v=1`), { signal: ctrl.signal })
+  const p = fetch(apiUrl(`/v1/wca/person-page?wcaId=${encodeURIComponent(wcaId)}&v=2`), { signal: ctrl.signal })
     .then(async (r): Promise<PersonPageBundle | null> => {
       if (!r.ok) return null;
       const j = await r.json() as Partial<PersonPageBundle>;
@@ -179,6 +179,8 @@ export interface WcaResultRow {
   best: number;
   average: number;
   pos: number;
+  /** WCA combined placement, present only for a result in a Dual Round. */
+  dual_round_pos?: number;
   attempts: number[];
   /** WR / NR / AfR / AsR / ER / NAR / OcR / SAR — null if not a regional record. */
   regional_single_record?: string | null;
@@ -196,9 +198,13 @@ export function wcaResultRowKey(
   return `${row.competition_id}|${row.event_id}|${row.round_type_id}`;
 }
 
-async function officialResults(wcaId: string): Promise<WcaResultRow[]> {
-  const arr = await wcaJson<any[]>(`/persons/${encodeURIComponent(wcaId)}/results`);
-  return arr.map((r) => ({
+type OfficialResult = Omit<WcaResultRow, 'dual_round_pos'> & {
+  ranking_mode?: string;
+  global_pos?: number;
+};
+
+function normalizeOfficialResults(rows: OfficialResult[]): WcaResultRow[] {
+  return rows.map((r) => ({
     id: r.id,
     competition_id: r.competition_id,
     event_id: r.event_id,
@@ -207,23 +213,49 @@ async function officialResults(wcaId: string): Promise<WcaResultRow[]> {
     best: r.best,
     average: r.average,
     pos: r.pos,
+    dual_round_pos: r.ranking_mode === 'linked_round' ? r.global_pos : undefined,
     attempts: Array.isArray(r.attempts) ? r.attempts : [],
     regional_single_record: r.regional_single_record ?? null,
     regional_average_record: r.regional_average_record ?? null,
-  })) as WcaResultRow[];
+  }));
+}
+
+async function officialResults(path: string): Promise<WcaResultRow[]> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), WCA_TIMEOUT_MS);
+  const rows: OfficialResult[] = [];
+  try {
+    for (let page = 1; ; page += 1) {
+      const response = await fetch(`https://www.worldcubeassociation.org/api/v1${path}?per_page=100&page=${page}`, {
+        signal: ctrl.signal,
+      });
+      if (!response.ok) throw new Error(`WCA API ${response.status}`);
+      rows.push(...await response.json() as OfficialResult[]);
+      // WCA paginates by competition, with a variable number of results on each page.
+      if (!response.headers.get('Link')?.includes('rel="next"')) break;
+    }
+    return normalizeOfficialResults(rows);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export async function fetchWcaPersonResults(
   wcaId: string,
   onFresh?: (rows: WcaResultRow[]) => void,
 ): Promise<WcaResultRow[]> {
+  const path = `/persons/${encodeURIComponent(wcaId)}/results`;
+  const cacheKey = `wca:results:v3:${wcaId}`;
   const bundle = await mirrorBundle(wcaId);
   if (bundle) {
-    enhanceFromOfficial(`wca:results:v2:${wcaId}`, () => officialResults(wcaId), onFresh);
+    enhanceFromOfficial(cacheKey, () => officialResults(path), onFresh);
     return bundle.results;
   }
-  // v2: 加了 regional_single_record / regional_average_record 字段,需让旧缓存 miss
-  return cachedFetch(`wca:results:v2:${wcaId}`, () => officialResults(wcaId), onFresh);
+  try {
+    return await cachedFetch(cacheKey, () => officialResults(path), onFresh);
+  } catch {
+    return cachedFetch(`wca:results:v2:${wcaId}`, async () => normalizeOfficialResults(await wcaJson<OfficialResult[]>(path)), onFresh);
+  }
 }
 
 // 历史身份(曾用名 / 曾用国籍)。WCA 公开 API 不含此项,走我们后端的 wca_person_aka 小表。
