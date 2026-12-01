@@ -4,6 +4,12 @@
 .settings-dialog:has(.timer-video-dialog .video-recon-page) {
   width: min(100%, 72rem);
 }
+.timer-recorded-video {
+  display: block;
+  width: 100%;
+  max-height: max(8rem, calc(var(--review-available-height, 90dvh) - 7rem));
+  object-fit: contain;
+}
 .timer-video-review {
   container-type: inline-size;
   width: 100%;
@@ -13,6 +19,12 @@
    provide the visible keyboard focus indicator. */
 .timer-video-review[tabindex="-1"]:focus {
   outline: none;
+}
+.timer-video-review > .timer-video-scramble-toggle {
+  display: flex;
+  justify-content: space-between;
+  min-height: 44px;
+  margin: 0 12px 8px;
 }
 .timer-video-source-actions {
   display: flex;
@@ -34,6 +46,16 @@
   border: 0;
   box-shadow: none;
 }
+.timer-video-scramble-toggle + .timer-video-source-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.timer-video-scramble-toggle + .timer-video-source-actions > button:first-child {
+  justify-content: flex-start;
+}
+.timer-video-scramble-toggle + .timer-video-source-actions > button:last-child {
+  justify-content: flex-end;
+}
 @media (hover: hover) {
   .timer-video-review > .timer-video-source-actions > .timer-video-source-action:enabled:hover {
     background: var(--accent-soft);
@@ -53,7 +75,7 @@
 }
 @container (max-width: 42rem) {
   .timer-video-review .video-recon-columns { grid-template-columns: minmax(0, 1fr); }
-  .timer-video-review .video-recon-results { grid-template-areas: "source" "notation" "cube"; grid-template-rows: auto; }
+  .timer-video-review .video-recon-results { grid-template-areas: "source" "cube" "notation"; grid-template-rows: auto; }
 }
 .timer-video-dialog > .settings-dialog-heading .clear-btn--standalone {
   min-width: 44px;
@@ -150,7 +172,7 @@
 .timer-video-review:has([data-viewfinder]),
 .timer-video-embedded:has([data-viewfinder]) { height: 100dvh; }
 .timer-video-review .video-recon-page[data-viewfinder] {
-  container-type: size;
+  container: timer-viewfinder / size;
   display: block;
   position: relative;
   width: 100%;
@@ -252,7 +274,7 @@
   background: var(--popover);
   color: var(--foreground);
 }
-@container (orientation: landscape) {
+@container timer-viewfinder (orientation: landscape) {
   .timer-video-review [data-viewfinder] button[data-shutter] {
     left: auto;
     right: clamp(max(78px, env(safe-area-inset-right) + 74px), calc((100cqw - 100cqh * var(--camera-aspect)) / 4), 16cqw);
@@ -285,7 +307,7 @@
 }
 
 [data-viewfinder]:has(.camera-format-sheet) :is(.camera-mode,.camera-flip,.timer-video-source-action,.camera-timed-capture,.video-recon-camera-disconnect) { opacity: 0; visibility: hidden; pointer-events: none; }
-@container (orientation: portrait) {
+@container timer-viewfinder (orientation: portrait) {
   .timer-video-review [data-viewfinder]:has(.camera-format-sheet) button[data-shutter] {
     bottom: min(calc(var(--camera-sheet-height, 11rem) + 60px), 52cqh);
   }
@@ -306,3 +328,65 @@
 
 [data-viewfinder] button[data-shutter='saving']::before { opacity: .55; }
 [data-viewfinder]:has(button[data-shutter='saving']) .camera-format-trigger { visibility: hidden; }
+
+.timer-video-review .timer-replay-picture { position: relative; overflow: hidden; }
+.timer-video-review .timer-replay-picture > video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+}
+.timer-video-review .video-recon-page > [hidden] { display: none; }
+
+/* Use the recording viewport, not the camera sensor ratio, to place the two panes. */
+.timer-video-review [data-live-review] > .video-recon-camera-layout {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template: minmax(0, 57fr) minmax(0, 43fr) / minmax(0, 1fr);
+  gap: 0;
+}
+.timer-video-review [data-live-review] .video-recon-camera-layout > .video-recon-source-panel {
+  position: relative;
+  inset: auto;
+  container-type: size;
+  min-width: 0;
+  min-height: 0;
+}
+.timer-live-review {
+  color-scheme: dark;
+  --foreground: var(--camera-ink);
+  --muted-foreground: color-mix(in srgb, var(--camera-ink) 72%, var(--camera-black));
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 12px max(16px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+}
+.timer-video-review [data-live-review] .timer-recorded-video {
+  grid-area: 1 / 1;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  max-height: none;
+}
+.timer-movie-wireframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.timer-live-review .detail-scramble-solution { overflow-wrap: anywhere; }
+@container timer-viewfinder (orientation: landscape) {
+  .timer-video-review [data-live-review] > .video-recon-camera-layout {
+    grid-template: minmax(0, 1fr) / minmax(0, 57fr) minmax(0, 43fr);
+  }
+  .timer-live-review { padding-top: max(16px, env(safe-area-inset-top)); }
+}
+
+.timer-video-review .recon-stage-duration { display: none; }

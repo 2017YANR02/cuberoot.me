@@ -1,4 +1,5 @@
 import AVFoundation
+import CoreImage
 import UIKit
 import WebKit
 
@@ -6,6 +7,7 @@ import WebKit
 final class ReviewCamera: NSObject, WKScriptMessageHandlerWithReply {
     weak var presenter: UIViewController?
     private var active = false
+    private weak var splitCamera: ReviewCaptureController?
     private var picker: AnyObject?
     private let directory = FileManager.default.temporaryDirectory.appendingPathComponent("review-camera", isDirectory: true)
     // WebKit may retain the selected file for the lifetime of the web view.
@@ -41,6 +43,17 @@ final class ReviewCamera: NSObject, WKScriptMessageHandlerWithReply {
             reply(nil, "Unavailable"); return
         }
         guard #available(iOS 18.4, *), let web = message.webView else { reply(nil, "Unavailable"); return }
+        if action == "previewWindow" {
+            let values = body["bounds"] as? [String: CGFloat]
+            if let x = values?["x"], let y = values?["y"], let w = values?["width"], let h = values?["height"],
+               [x, y, w, h].allSatisfy({ $0.isFinite }), w > 0, h > 0 {
+                splitCamera?.previewWindow = CGRect(x: x, y: y, width: w, height: h)
+            } else {
+                splitCamera?.previewWindow = nil
+            }
+            reply(nil, nil)
+            return
+        }
         let front = body["front"] as? Bool == true
         let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: front ? .front : .back)
         if action == "formats" {
@@ -70,8 +83,16 @@ final class ReviewCamera: NSObject, WKScriptMessageHandlerWithReply {
         self.picker = picker
         picker.open = { [weak self] completion in
             let camera = ReviewCaptureController(device: device, format: format, rate: rate, url: url)
+            let split = body["splitReview"] as? Bool == true
+            if split {
+                camera.sendFrame = { jpeg, timestamp, completed in
+                    web.callAsyncJavaScript("await window.cubeRootReviewFrame?.(jpeg, timestamp)",
+                                            arguments: ["jpeg": jpeg, "timestamp": timestamp],
+                                            in: message.frameInfo, in: .page) { _ in completed() }
+                }
+            }
             camera.finished = { [weak camera] error in
-                camera?.dismiss(animated: false) {
+                let complete = {
                     self?.active = false
                     self?.picker = nil
                     if let error {
@@ -80,12 +101,29 @@ final class ReviewCamera: NSObject, WKScriptMessageHandlerWithReply {
                         reply(nil, error.localizedDescription)
                     } else {
                         completion([url])
-                        reply(true, nil)
+                        reply(split ? camera?.movieSeconds ?? 0 : true as Any, nil)
                     }
                 }
+                if split {
+                    camera?.willMove(toParent: nil)
+                    camera?.view.removeFromSuperview()
+                    camera?.removeFromParent()
+                    complete()
+                } else { camera?.dismiss(animated: false, completion: complete) }
             }
-            camera.modalPresentationStyle = .overFullScreen
-            presenter.present(camera, animated: false)
+            if split {
+                self?.splitCamera = camera
+                presenter.addChild(camera)
+                camera.view.frame = presenter.view.bounds
+                camera.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+                presenter.view.addSubview(camera.view)
+                camera.didMove(toParent: presenter)
+                camera.view.layoutIfNeeded()
+                camera.startCapture()
+            } else {
+                camera.modalPresentationStyle = .overFullScreen
+                presenter.present(camera, animated: false)
+            }
         }
         picker.failed = { [weak self] in
             self?.picker = nil
@@ -139,7 +177,58 @@ private final class ReviewFilePicker: NSObject, WKUIDelegate {
     }
 }
 
-private final class ReviewCaptureController: UIViewController, AVCaptureFileOutputRecordingDelegate {
+// Only the viewfinder receives native touches. The adjacent WKWebView keeps
+// handling scrolling and notation controls while the original movie is written.
+private final class ReviewCaptureSurface: UIView {
+    let cameraPane = UIView()
+    var previewHole = CGRect.null
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        guard cameraPane.frame.contains(point), !previewHole.contains(point) else { return nil }
+        return super.hitTest(point, with: event)
+    }
+}
+
+private final class ReviewCaptureController: UIViewController, AVCaptureFileOutputRecordingDelegate, AVCaptureVideoDataOutputSampleBufferDelegate {
+    var previewWindow: CGRect? {
+        didSet { if isViewLoaded { updatePreviewHole() } }
+    }
+    private let previewMask = CAShapeLayer()
+    private func updatePreviewHole() {
+        let pane = surface.cameraPane
+        guard let rect = previewWindow else {
+            surface.previewHole = .null
+            pane.layer.mask = nil
+            return
+        }
+        let size = surface.bounds.size
+        let hole = CGRect(x: rect.minX * size.width, y: rect.minY * size.height,
+                          width: rect.width * size.width, height: rect.height * size.height).intersection(pane.frame)
+        surface.previewHole = hole
+        guard !hole.isNull else { pane.layer.mask = nil; return }
+        let path = UIBezierPath(rect: pane.bounds)
+        path.append(UIBezierPath(rect: surface.convert(hole, to: pane)))
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        previewMask.frame = pane.bounds
+        previewMask.fillRule = .evenOdd
+        previewMask.path = path.cgPath
+        pane.layer.mask = previewMask
+        CATransaction.commit()
+    }
+
+    var sendFrame: ((String, Double, @escaping () -> Void) -> Void)?
+    private(set) var movieSeconds = 0.0
+    private let samples = AVCaptureVideoDataOutput()
+    private let sampleQueue = DispatchQueue(label: "me.cuberoot.camera.analysis", qos: .utility)
+    private let context = CIContext(options: [.cacheIntermediates: false])
+    private let rgb = CGColorSpace(name: CGColorSpace.sRGB)!
+    private let surface = ReviewCaptureSurface()
+    private var framePending = false
+    private var firstSample: Double?
+    private var firstMovieTime = 0.0
+    private var lastSample = -Double.infinity
+    private var lastAnalysisBucket = -1
+    private var started = false
     private let device: AVCaptureDevice
     private let format: AVCaptureDevice.Format
     private let rate: Int
@@ -163,11 +252,15 @@ private final class ReviewCaptureController: UIViewController, AVCaptureFileOutp
     }
     required init?(coder: NSCoder) { nil }
 
+    override func loadView() { view = surface }
+
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = .black
+        surface.cameraPane.backgroundColor = .black
+        surface.cameraPane.clipsToBounds = true
+        view.addSubview(surface.cameraPane)
         preview.videoGravity = .resizeAspect
-        view.layer.addSublayer(preview)
+        surface.cameraPane.layer.addSublayer(preview)
         if #available(iOS 17, *) {
             let coordinator = AVCaptureDevice.RotationCoordinator(device: device, previewLayer: preview)
             rotationCoordinator = coordinator
@@ -188,7 +281,7 @@ private final class ReviewCaptureController: UIViewController, AVCaptureFileOutp
         stopShape.frame = CGRect(x: 19, y: 19, width: 26, height: 26)
         shutter.addSubview(stopShape)
         shutter.isEnabled = false
-        view.addSubview(shutter)
+        surface.cameraPane.addSubview(shutter)
         clock.text = "00:00:00"
         clock.font = .monospacedDigitSystemFont(ofSize: 16, weight: .semibold)
         clock.textAlignment = .center
@@ -196,7 +289,7 @@ private final class ReviewCaptureController: UIViewController, AVCaptureFileOutp
         clock.backgroundColor = .systemRed
         clock.layer.cornerRadius = 7
         clock.clipsToBounds = true
-        view.addSubview(clock)
+        surface.cameraPane.addSubview(clock)
     }
 
     private var orientation: AVCaptureVideoOrientation {
@@ -210,15 +303,22 @@ private final class ReviewCaptureController: UIViewController, AVCaptureFileOutp
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        preview.frame = view.bounds
+        let bounds = view.bounds
+        let landscape = bounds.width > bounds.height
+        var pane = bounds
+        if sendFrame != nil {
+            if landscape { pane.size.width *= 0.57 } else { pane.size.height *= 0.57 }
+        }
+        surface.cameraPane.frame = pane
+        updatePreviewHole()
+        preview.frame = surface.cameraPane.bounds
         if let connection = preview.connection {
             if #available(iOS 17, *), let coordinator = rotationCoordinator as? AVCaptureDevice.RotationCoordinator,
                connection.isVideoRotationAngleSupported(coordinator.videoRotationAngleForHorizonLevelPreview) {
                 connection.videoRotationAngle = coordinator.videoRotationAngleForHorizonLevelPreview
             } else if connection.isVideoOrientationSupported { connection.videoOrientation = orientation }
         }
-        let safe = view.safeAreaLayoutGuide.layoutFrame
-        let landscape = safe.width > safe.height
+        let safe = pane.intersection(view.safeAreaLayoutGuide.layoutFrame)
         shutter.frame = CGRect(x: landscape ? safe.maxX - 88 : safe.midX - 32,
                                y: landscape ? safe.midY - 32 : safe.maxY - 80, width: 64, height: 64)
         clock.frame = CGRect(x: safe.midX - 46, y: safe.minY + 10, width: 92, height: 28)
@@ -226,6 +326,12 @@ private final class ReviewCaptureController: UIViewController, AVCaptureFileOutp
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        startCapture()
+    }
+
+    func startCapture() {
+        guard !started else { return }
+        started = true
         let orientation = self.orientation
         let captureAngle: CGFloat?
         if #available(iOS 17, *), let coordinator = rotationCoordinator as? AVCaptureDevice.RotationCoordinator {
@@ -239,6 +345,11 @@ private final class ReviewCaptureController: UIViewController, AVCaptureFileOutp
                 self.session.addInput(input)
                 guard self.session.canAddOutput(self.movie) else { self.session.commitConfiguration(); throw CocoaError(.featureUnsupported) }
                 self.session.addOutput(self.movie)
+                if self.sendFrame != nil, self.session.canAddOutput(self.samples) {
+                    self.samples.alwaysDiscardsLateVideoFrames = true
+                    self.samples.setSampleBufferDelegate(self, queue: self.sampleQueue)
+                    self.session.addOutput(self.samples)
+                }
                 self.session.sessionPreset = .inputPriority
                 do {
                     try self.device.lockForConfiguration()
@@ -253,6 +364,15 @@ private final class ReviewCaptureController: UIViewController, AVCaptureFileOutp
                 if #available(iOS 17, *), let captureAngle, connection.isVideoRotationAngleSupported(captureAngle) {
                     connection.videoRotationAngle = captureAngle
                 } else if connection.isVideoOrientationSupported { connection.videoOrientation = orientation }
+                if let analysis = self.samples.connection(with: .video) {
+                    if #available(iOS 17, *), let captureAngle, analysis.isVideoRotationAngleSupported(captureAngle) {
+                        analysis.videoRotationAngle = captureAngle
+                    } else if analysis.isVideoOrientationSupported { analysis.videoOrientation = orientation }
+                    if analysis.isVideoMirroringSupported {
+                        analysis.automaticallyAdjustsVideoMirroring = false
+                        analysis.isVideoMirrored = connection.isVideoMirrored
+                    }
+                }
                 if self.movie.availableVideoCodecTypes.contains(.hevc) {
                     self.movie.setOutputSettings([AVVideoCodecKey: AVVideoCodecType.hevc], for: connection)
                 }
@@ -261,6 +381,35 @@ private final class ReviewCaptureController: UIViewController, AVCaptureFileOutp
                 self.movie.startRecording(to: self.url, recordingDelegate: self)
                 DispatchQueue.main.async { self.view.setNeedsLayout() }
             } catch { self.finish(error) }
+        }
+    }
+
+    func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
+        guard let sendFrame, movie.isRecording, !framePending,
+              let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        let pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer).seconds
+        guard pts.isFinite, pts > lastSample else { return }
+        if firstSample == nil {
+            firstSample = pts
+            let elapsed = movie.recordedDuration.seconds
+            firstMovieTime = elapsed.isFinite ? max(0, elapsed) : 0
+        }
+        let elapsed = pts - (firstSample ?? pts)
+        // Match the file detector's FrameSelector: preserve low-rate inputs;
+        // for faster inputs take the first available frame in each 1/30s bucket.
+        let bucket = Int(floor(elapsed * 30 + 0.0001))
+        guard rate <= 30 || bucket > lastAnalysisBucket else { return }
+        let timestamp = elapsed + firstMovieTime
+        let image = CIImage(cvPixelBuffer: buffer)
+        guard let jpeg = context.jpegRepresentation(of: image, colorSpace: rgb, options: [:]) else { return }
+        lastSample = pts
+        lastAnalysisBucket = bucket
+        framePending = true
+        let encoded = jpeg.base64EncodedString()
+        DispatchQueue.main.async {
+            sendFrame(encoded, timestamp) {
+                self.sampleQueue.async { self.framePending = false }
+            }
         }
     }
 
@@ -280,6 +429,8 @@ private final class ReviewCaptureController: UIViewController, AVCaptureFileOutp
     }
     func fileOutput(_ output: AVCaptureFileOutput, didFinishRecordingTo outputFileURL: URL,
                     from connections: [AVCaptureConnection], error: Error?) {
+        let duration = movie.recordedDuration.seconds
+        movieSeconds = duration.isFinite ? max(0, duration) : 0
         let saved = (error as NSError?)?.userInfo[AVErrorRecordingSuccessfullyFinishedKey] as? Bool
         finish(saved == true ? nil : error)
     }

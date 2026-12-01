@@ -33,6 +33,27 @@ export function solutionCues(solution: string, start: number): CaptionCue[] {
   });
 }
 
+/** A notation rewrite describes the same filmed gestures, including when the
+ * author uses a different opening grip or rounds a stage duration differently. */
+export function editedCaptionCues(solution: string, recorded: CaptionCue[] | undefined, start: number): CaptionCue[] {
+  const rows = solutionCues(solution, start);
+  if (!recorded || rows.length !== recorded.length) return rows;
+  return recorded.map((cue, i) => {
+    const text = rows[i].text;
+    const old = findTokenPositions(cue.text);
+    const next = findTokenPositions(text);
+    if (!cue.marks || old.length === next.length) return { ...cue, text };
+    // After an insertion/deletion keep the measured marks on unchanged ends.
+    let head = 0, tail = 0;
+    const common = Math.min(old.length, next.length);
+    while (head < common && old[head].text === next[head].text) head++;
+    while (tail < common - head && old[old.length - 1 - tail].text === next[next.length - 1 - tail].text) tail++;
+    const marks = next.map((_, index) => index < head ? cue.marks![index]
+      : index >= next.length - tail ? cue.marks![index + old.length - next.length] : null);
+    return { ...cue, text, marks };
+  });
+}
+
 export async function readCaptionSegments(file: File, texts: string[], duration: number): Promise<CaptionCue[]> {
   const content = (await file.text()).replace(/^\uFEFF/, '');
   let segments: { start?: unknown; end?: unknown }[];

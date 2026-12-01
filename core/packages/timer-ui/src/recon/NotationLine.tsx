@@ -73,6 +73,9 @@ export default function NotationLine({ line, lineStart = 0, cursorOffset = null,
   // 切点:0 / 行尾 / 光标 / 高亮起止 / 色块位置 → 分段渲染。
   const movesEnd = commentStart < 0 ? line.length : commentStart;
   const cuts = new Set<number>([0, line.length]);
+  // Keep the original character offsets for playback even when a host hides the time.
+  const timeStart = commentStart < 0 ? undefined : /\s*\(\d+(?:\.\d+)?(?:\s*\+\s*\d+(?:\.\d+)?)*\)\s*$/.exec(line)?.index;
+  if (timeStart !== undefined && timeStart > commentStart) cuts.add(timeStart);
   for (const run of annotations) {
     if (run.start > lineStart && run.start < lineStart + line.length) cuts.add(run.start - lineStart);
     if (run.end > lineStart && run.end < lineStart + line.length) cuts.add(run.end - lineStart);
@@ -142,7 +145,9 @@ export default function NotationLine({ line, lineStart = 0, cursorOffset = null,
       createElement(tag.match(/^<([a-z]+)/)![1], tag.includes('wavy') ? { style: { textDecorationStyle: 'wavy' } } : {}, child), seg);
     const inHl = hasHl && a >= Math.max(0, hlS) && b <= Math.min(line.length, hlE);
     const link = links.find(link => a >= link.start && b <= link.end);
-    if (inHl) parts.push(<span key={`h${a}`} className="recon-move-current">{marked}</span>);
+    if (timeStart !== undefined && a >= timeStart && timeStart > commentStart)
+      parts.push(<span key={`time${a}`} className="recon-stage-duration" data-recon-text-length={b - a}>{marked}</span>);
+    else if (inHl) parts.push(<span key={`h${a}`} className="recon-move-current">{marked}</span>);
     else if (link) parts.push(<Fragment key={`link${a}`}>{renderLink(link.href, marked)}</Fragment>);
     else parts.push(<Fragment key={`text${a}`}>{marked}</Fragment>);
   }

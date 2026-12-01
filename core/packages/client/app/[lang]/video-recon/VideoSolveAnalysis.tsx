@@ -1,14 +1,16 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ExternalLink } from '@app-foundation/icons/lucide';
+import { AlgorithmInputRow, type SimAlgHighlightSpan } from '@/components/AlgorithmInputRow';
 import { CompactSelect } from '@/components/CompactSelect';
 import AppLink from '@/components/AppLink';
 import { ContentSkeleton } from '@/components/ContentSkeleton';
 import CubeOrientationSelect from '@/components/CubeOrientationSelect';
+import SolutionView from '@/components/SolutionView';
 import { ReconNotationBlock } from '@/components/ReconNotationBlock';
 import { ReconNotationToolbar, ReconSourceText, ReconStageSolver, type NotationView } from '@/components/recon/ReconNotationToolbar';
 import { useT } from '@/hooks/useT';
 import { useLang } from '@/i18n/tr';
-import { buildCaptionHeader } from '@/lib/recon-stats';
+import { buildCaptionHeader, computeStm } from '@/lib/recon-stats';
 import { encodeUrlAlg } from '@/lib/cubedb-url';
 import { buildReconSubmitQuery } from '@/lib/sim-recon-link';
 import { checkReconCompletion } from '@cuberoot/shared/recon-completion';
@@ -25,7 +27,7 @@ import {
 
 import { measuredGestureTimes } from '@/lib/video-recon/gesture-times';
 import { findTokenPositions } from '@/lib/recon-alg-utils';
-import type { CaptionCue } from '@/lib/video-tools/recon-captions';
+import { editedCaptionCues, type CaptionCue } from '@/lib/video-tools/recon-captions';
 
 export interface VerifiedVideoDraft {
   cues?: CaptionCue[];
@@ -43,11 +45,13 @@ export interface VideoSolveAnalysisProps {
   end: number;
   position: number;
   onSeek: (timestamp: number) => void;
-  onOpeningView: (view: Quaternion) => void;
+  onOpeningView?: (view: Quaternion) => void;
   onAnalysisResolved?: (verified: boolean) => void;
   inferredScramble?: boolean;
   draftTarget?: {
+    openEditor?: boolean;
     scramble: string;
+    onPreview?: (draft?: VerifiedVideoDraft) => void;
     onReady?: (draft?: VerifiedVideoDraft) => void;
     onApply?: (draft: VerifiedVideoDraft) => void;
   };
@@ -56,9 +60,35 @@ export interface VideoSolveAnalysisProps {
 type CrossMode = 'original' | 'rewrite' | 'single';
 type Analysis = Awaited<ReturnType<typeof analyzeVideoSolve>>;
 
+type MoveTimeline = ReturnType<typeof videoNotationTimeline>;
+
+// Keep recorded frames outside the changed run. A replacement uses the recorded
+// interval it replaces; newly inserted moves share the nearest recorded frame.
+function editTimeline(before: string, after: string, timeline: MoveTimeline): MoveTimeline {
+  const old = findTokenPositions(before);
+  const next = findTokenPositions(after);
+  let prefix = 0;
+  while (prefix < Math.min(old.length, next.length) && old[prefix].text === next[prefix].text) prefix++;
+  let suffix = 0;
+  while (suffix < Math.min(old.length, next.length) - prefix
+    && old[old.length - suffix - 1].text === next[next.length - suffix - 1].text) suffix++;
+  const times = new Map(timeline.map(move => [move.offset, move.timestampMs]));
+  const removed = old.length - prefix - suffix;
+  const added = next.length - prefix - suffix;
+  return next.flatMap((token, i) => {
+    let index = i;
+    if (i >= next.length - suffix) index += old.length - next.length;
+    else if (i >= prefix) index = removed
+      ? prefix + Math.round((i - prefix) * (removed - 1) / Math.max(1, added - 1))
+      : Math.max(0, prefix - 1);
+    const timestampMs = times.get(old[index]?.end);
+    return timestampMs === undefined ? [] : [{ offset: token.end, timestampMs }];
+  });
+}
+
 export function VideoSolveAnalysis({ scramble, steps, measured, fps, clockFps, start, end, position, onSeek, onOpeningView, onAnalysisResolved, draftTarget, inferredScramble,
-  sourceAlgorithm, fallbackNotation,
-}: VideoSolveAnalysisProps & { sourceAlgorithm: string; fallbackNotation?: ReactNode }) {
+  sourceAlgorithm, fallbackNotation, solutionOnly,
+}: VideoSolveAnalysisProps & { solutionOnly?: boolean; sourceAlgorithm?: string; fallbackNotation?: ReactNode }) {
   const t = useT();
   const language = useLang();
   const observation = useMemo(() => observeVideoSolve(scramble, steps, measured, fps, start, end, clockFps),
@@ -92,9 +122,11 @@ export function VideoSolveAnalysis({ scramble, steps, measured, fps, clockFps, s
         if (completion.status === 'solved' && active) {
           if (inferredScramble) {
             verifiedInferredScramble = original;
-            try {
-              verifiedInferredScramble = await compactVideoScramble(original);
-            } catch { /* The recognized opening already passed verification. */ }
+            if (!solutionOnly || draftScramble !== undefined) {
+              try {
+                verifiedInferredScramble = await compactVideoScramble(original);
+              } catch { /* The recognized opening already passed verification. */ }
+            }
             if (draftScramble === '') draft = { solution, inferredScramble: verifiedInferredScramble };
           } else if (draftScramble) {
             draft = { solution };
@@ -136,7 +168,7 @@ export function VideoSolveAnalysis({ scramble, steps, measured, fps, clockFps, s
       if (active) setAnalysis({ observation, grip: selection, language, draftScramble, inferred: inferredScramble });
     });
     return () => { active = false; };
-  }, [observation, selection, language, draftScramble, inferredScramble, start, end, fps, steps, measured, clockFps]);
+  }, [observation, selection, language, draftScramble, inferredScramble, solutionOnly, start, end, fps, steps, measured, clockFps]);
 
   const value = current?.value;
   const { crossNotation, method, solved, fallback } = value ?? {};
@@ -149,13 +181,29 @@ export function VideoSolveAnalysis({ scramble, steps, measured, fps, clockFps, s
     { value: 'rewrite' as const, label: t('改写', 'Equivalent rewrite'), disabled: !rewrite },
     { value: 'single' as const, label: t('单层', 'Single-layer notation'), disabled: !single }];
   const crossLine = crossNotation?.lineIndex ?? 0;
-  const verifiedDraft = useMemo(() => {
+  const [edit, setEdit] = useState<{ result: typeof result; text: string; timeline: MoveTimeline; error?: string; saving?: boolean }>();
+  const [saved, setSaved] = useState<{ result: typeof result; text: string; timeline: MoveTimeline }>();
+  const editing = edit && edit.result === result ? edit : undefined;
+  const manual = saved && saved.result === result ? saved.text : undefined;
+  const solution = manual ?? result?.text ?? '';
+  const generatedDraft = useMemo(() => {
     const draft = current?.draft;
     if (!draft || !result || draft.solution === result.text) return draft;
     return { ...draft, solution: result.text, cues: draft.cues?.map((cue, index) => index === crossLine
       ? { ...cue, text: formatReconLine(result.lines[index]), marks: mode === 'single' && single
         ? single.sourceIndices.map(i => cue.marks?.[i] ?? null) : cue.marks } : cue) };
   }, [current?.draft, result, crossLine, mode, single]);
+  const verifiedDraft = useMemo(() => manual === undefined || !generatedDraft ? generatedDraft : {
+    ...generatedDraft, solution: manual, cues: editedCaptionCues(manual, generatedDraft.cues, start),
+  }, [manual, generatedDraft, start]);
+  const liveText = editing?.text;
+  const onPreview = draftTarget?.onPreview;
+  useEffect(() => {
+    if (liveText !== undefined) onPreview?.({ ...generatedDraft, solution: liveText,
+      cues: editedCaptionCues(liveText, generatedDraft?.cues, start) });
+    else onPreview?.(undefined);
+  }, [liveText, generatedDraft, start, onPreview]);
+  useEffect(() => () => onPreview?.(undefined), [onPreview]);
   const verified = !!current?.value?.solved && (draftScramble === undefined || !!verifiedDraft);
   useEffect(() => {
     if (current) onAnalysisResolved?.(verified);
@@ -172,24 +220,60 @@ export function VideoSolveAnalysis({ scramble, steps, measured, fps, clockFps, s
   const openingRotation = selection ?? value?.cameraOpeningRotation;
   const openingPose = observation.opening?.pose.rotation;
   useEffect(() => {
-    if (openingPose && openingRotation !== undefined) onOpeningView(openingGripView(openingPose, openingRotation));
+    if (openingPose && openingRotation !== undefined) onOpeningView?.(openingGripView(openingPose, openingRotation));
   }, [openingPose, openingRotation, onOpeningView]);
   const relativeMs = Math.round((position - start) * 1000);
   const openingMs = Math.round(((observation.opening?.timestamp ?? start) - start) * 1000);
-  const timeline = useMemo(() => result ? videoNotationTimeline(result, openingMs) : [], [result, openingMs]);
+  const recorded = useMemo(() => result ? videoNotationTimeline(result, openingMs) : [], [result, openingMs]);
+  const timeline = editing?.timeline ?? (saved && saved.result === result ? saved.timeline : recorded);
+  const editorRef = useRef<HTMLTextAreaElement>(null);
+  const editorId = useId();
+  const isEditing = !!editing;
+  useEffect(() => { if (isEditing) editorRef.current?.focus(); }, [isEditing]);
   const activeOffset = timeline.findLast(move => move.timestampMs <= relativeMs)?.offset ?? null;
+  const editorTokens = useMemo(() => findTokenPositions(editing?.text ?? ''), [editing?.text]);
+  const spans: SimAlgHighlightSpan[] = [];
+  if (editing) {
+    let offset = 0;
+    for (const move of editorTokens) {
+      if (offset < move.start) spans.push({ text: editing.text.slice(offset, move.start) });
+      spans.push({ text: move.text, moveEnd: move.end, current: move.end === activeOffset });
+      offset = move.end;
+    }
+    spans.push({ text: editing.text.slice(offset) });
+  }
+  function seekEditorMove(offset: number) {
+    const move = timeline.find(item => item.offset === offset);
+    if (move) onSeek(start + move.timestampMs / 1000);
+  }
   const displayMethod = method === 'roux' ? 'Roux' : method?.toUpperCase();
   const displayScramble = current?.verifiedInferredScramble ?? result?.scramble ?? '';
-  const captionHeader = useMemo(() => result ? buildCaptionHeader(result.text, result.seconds, '3x3') : '', [result]);
-  const clipboard = result ? [captionHeader, displayScramble, result.text].filter(Boolean).join('\n') : '';
+  const captionHeader = useMemo(() => result ? buildCaptionHeader(solution, result.seconds, '3x3') : '', [result, solution]);
+  const clipboard = result ? [captionHeader, displayScramble, solution].filter(Boolean).join('\n') : '';
   const sourceText = [scramble, sourceAlgorithm].filter(Boolean).join('\n');
   const canSolve = Boolean(displayScramble.trim());
   const view = notationView === 'solver' && !canSolve ? 'recon' : notationView;
   let editorHref: string | undefined;
-  if (!draftTarget && result && displayScramble && displayMethod && solved && (!inferredScramble || current?.verifiedInferredScramble)) {
-    const params = new URLSearchParams(buildReconSubmitQuery('3x3', inferredScramble ? '' : displayScramble, result.text, { method: displayMethod }));
+  if ((!draftTarget || draftTarget.openEditor) && result && displayScramble && displayMethod && solved && (!inferredScramble || current?.verifiedInferredScramble)) {
+    const params = new URLSearchParams(buildReconSubmitQuery('3x3', inferredScramble ? '' : displayScramble, solution, { method: displayMethod }));
     if (inferredScramble) params.set('generic', encodeUrlAlg(displayScramble));
     editorHref = `/recon/submit?${params}`;
+  }
+  async function saveEdit() {
+    if (!editing || editing.saving) return;
+    const text = editing.text.trim();
+    setEdit({ ...editing, saving: true });
+    try {
+      const completion = await checkReconCompletion({ event: '3x3', scramble: displayScramble, solution: text });
+      if (completion.status === 'solved') {
+        setSaved(text === result?.text ? undefined : { result, text, timeline: editing.timeline });
+        setEdit(undefined);
+        return;
+      }
+      setEdit({ ...editing, error: t('这份解法无法还原当前打乱，请检查动作。', 'Check the moves. This solution does not solve the scramble.') });
+    } catch {
+      setEdit({ ...editing, error: t('暂时无法校验解法，请重试。', 'Could not verify the solution. Please try again.') });
+    }
   }
   function applyOpeningGrip(rotation: string) {
     setOpeningSelection({ observation, rotation });
@@ -213,6 +297,18 @@ export function VideoSolveAnalysis({ scramble, steps, measured, fps, clockFps, s
       }}>y</button>
     </span>
   ) : undefined;
+  const playback = { offset: activeOffset, onSeek: (offset: number) => {
+    const move = timeline.findLast(item => item.offset <= offset);
+    onSeek(start + (move?.timestampMs ?? openingMs) / 1000);
+  } };
+  if (solutionOnly) {
+    if (!current) return <ContentSkeleton variant="text" label={t('正在识别解法和分段…', 'Identifying the method and stages…')} />;
+    if (!verified || !result) return <span role="status">{t('未能完成复盘', 'Reconstruction incomplete')}</span>;
+    return <div className="detail-scramble-solution">
+      <SolutionView text={result.text} event="3x3" scramble={displayScramble} autoWaste
+        playback={playback} />
+    </div>;
+  }
   return <div className="video-recon-notation">
     {!result?.text && openingOrientation?.()}
     {!openingOrientation && <span className="video-recon-muted">{t('起手姿态未拍清，按固定朝向分段。', 'The opening grip is unavailable. Stages use a fixed orientation.')}</span>}
@@ -237,21 +333,43 @@ export function VideoSolveAnalysis({ scramble, steps, measured, fps, clockFps, s
       </details>}
       <ReconNotationToolbar view={view} canSolve={canSolve} onChange={view => setSelectedView({ observation, view })}
         formattedText={clipboard} sourceText={sourceText} copyKey={view === 'source' ? sourceText : clipboard}
-        imageRef={imageRef} imageName="video-recon" />
+        imageRef={imageRef} imageName="video-recon" onEdit={editing ? undefined : () => setEdit({ result, text: solution, timeline })} />
+      {view === 'recon' && editing && <div className="recon-caption-editor">
+        <label className="sr-only" htmlFor={editorId + 'sim-alg'}>{t('编辑复盘', 'Edit reconstruction')}</label>
+        <div inert={editing.saving}>
+          <AlgorithmInputRow idPrefix={editorId} is3x3 algStm={computeStm(editing.text, '3x3')}
+            onHoverMove={seekEditorMove} alg={{
+              text: editing.text, elementRef: editorRef, spans, showOverlay: true, error: editing.error ?? '', autoSpace: true,
+              onChange: text => {
+                const next = editTimeline(editing.text, text, timeline);
+                setEdit({ result, text, timeline: next.length ? next : editTimeline(result.text, text, recorded) });
+              },
+              onCaretChange: (text, caret) => {
+                if (text !== editing.text) return;
+                const move = editorTokens.find(token => token.start < caret && caret <= token.end)
+                  ?? editorTokens.find(token => token.start === caret);
+                if (move) seekEditorMove(move.end);
+              },
+            }} />
+        </div>
+        {editing.error && <p id={editorId + 'sim-alg-error'} role="alert">{editing.error}</p>}
+        <div className="video-recon-actions">
+          <button type="button" className="btn-primary" disabled={editing.saving || !editing.text.trim()}
+            onClick={() => void saveEdit()}>{t('保存', 'Save')}</button>
+          <button type="button" className="btn-secondary" disabled={editing.saving} onClick={() => setEdit(undefined)}>{t('取消', 'Cancel')}</button>
+        </div>
+      </div>}
       {view === 'source' && <ReconSourceText text={sourceText} />}
       {view === 'solver' && <ReconStageSolver scramble={displayScramble} lang={language} />}
-      <div className="detail-scramble-solution" ref={imageRef} hidden={view !== 'recon'}>
-        <ReconNotationBlock openingOrientation={openingOrientation} captionHeader={captionHeader} scramble={displayScramble} scrambleCubeOrder={3}
-          displayScramble={displayScramble} solutionText={result.text} displayText={result.text} rawDisplayText={result.text}
-          canToggle={!!(single || rewrite)} crossLineIdx={crossLine + Number(!!result.inspection)}
-          crossControl={value && (single || rewrite) && <CompactSelect<CrossMode> ariaLabel={t('十字记法', 'Cross notation')}
+      <div className="detail-scramble-solution" ref={imageRef} hidden={view !== 'recon' || !!editing}>
+        <ReconNotationBlock openingOrientation={manual === undefined ? openingOrientation : undefined} captionHeader={captionHeader} scramble={displayScramble} scrambleCubeOrder={3}
+          displayScramble={displayScramble} solutionText={solution} displayText={solution} rawDisplayText={solution}
+          canToggle={manual === undefined && !!(single || rewrite)} crossLineIdx={crossLine + Number(!!result.inspection)}
+          crossControl={manual === undefined && value && (single || rewrite) && <CompactSelect<CrossMode> ariaLabel={t('十字记法', 'Cross notation')}
             value={mode} showArrow={false} keyboardListNavigation unstyledTrigger triggerClassName="recon-annotation-badge"
             items={crossModes} label={crossModes.find(item => item.value === mode)?.label}
             onChange={mode => setCrossChoice({ analysis: value, mode })} />}
-          solve={{ event: '3x3' }} playback={{ offset: activeOffset, onSeek: offset => {
-            const move = timeline.findLast(item => item.offset <= offset);
-            onSeek(start + (move?.timestampMs ?? openingMs) / 1000);
-          } }} />
+          solve={{ event: '3x3' }} playback={timeline.length ? playback : undefined} />
       </div>
       {(applyButton || editorHref) && <div className="video-recon-actions">
         {applyButton}

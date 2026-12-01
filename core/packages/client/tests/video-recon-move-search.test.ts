@@ -72,6 +72,7 @@ it.each(['', 'R U'])('uses decoded time for fitting and dense search ordinals wi
       return fit;
     });
     await fitter.flush();
+    fitter.dispose(); // The timer releases CPU workers before its final move search.
     await search.end();
     const ticks = [2055, 2088, 2119, 2220];
     expect((await Promise.all(fits)).map(fit => fit.sourceFrame)).toEqual(ticks);

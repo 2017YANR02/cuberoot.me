@@ -10,7 +10,7 @@ import type {
   WorkerRequest,
   WorkerResponse,
 } from "./engine/detector";
-import { FrameQueue, openVideoFile } from "./engine/frame-stream";
+import { FrameQueue, FrameSelector, openVideoFile } from "./engine/frame-stream";
 import type { SourceFrame, VideoFileSource } from "./engine/frame-stream";
 import { closeVideoCamera, requestVideoCamera, startCameraCapture } from "./engine/camera-source";
 import type { CameraCapture, VideoCameraInput } from "./engine/camera-source";
@@ -19,6 +19,7 @@ import { startCameraRecording } from "./engine/camera-recording";
 import { PoseFitter, type PoseFittingOptions } from "./engine/pose-fitter";
 import type { FittedPose } from "./engine/pose-types";
 import { OrderedStage } from "./engine/ordered-stage";
+import type { RecordingCacheRequest } from "./engine/recorded-frame-observations";
 import { VideoResultCache, videoResultKey } from "./engine/video-result-cache";
 import type { SavedVideoResult } from "./engine/video-result-cache";
 import { MoveSearch } from "./engine/move-search";
@@ -72,7 +73,13 @@ function memoizeLast<Args extends unknown[], Result>(calculate: (...args: Args) 
 
 /** Browser-side detector and timer session. The workers and ordered pipeline
  * keep ownership of admitted frames. React observes immutable UI snapshots. */
-export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: WorkspaceTab) {
+export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: WorkspaceTab, onReviewFile?: (file: File, scramble: string, live?: TimerReconstructionResult) => void) {
+  type Wireframe = { timestamp: number; width: number; height: number; polygons: [number, number][][] };
+  type TakeObservations = { takeId: string; origin: number; wireframes: Wireframe[] };
+  let liveObservations: TakeObservations | undefined;
+  const recordings = new WeakMap<File, TakeObservations>();
+  let reusedDetections = 0;
+  let autoReviewFile: File | undefined;
   const listeners = new Set<() => void>();
   let publishPending = false;
   let fileReviewSequence = 0;
@@ -108,6 +115,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     bboxThreshold: 0.25,
     roiPadding: 0.4,
     showRoi: false,
+    showWireframe: true,
     searchEnabled: true,
     initialScramble: "",
     openingHoldSeconds: 0,
@@ -173,7 +181,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
       const search = new MoveSearch(baseUrl, config, (value, ended) => {
         timerDiagnostics.search(id, config, value, search.actions, ended);
         onResult(value, ended);
-      }, onError);
+      }, onError, config.frame_clock === 'video_milliseconds');
       return search;
     },
     (id, value) => {
@@ -242,13 +250,14 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
       timerReplayStore.stop(precedingTail.id, precedingTail.stop, precedingTail.tail);
     }
     const captureStart = timerCaptureGate.start(id, start, filming ? 0 : undefined);
+    if (filming && onReviewFile) liveObservations = { takeId: id, origin: captureStart, wireframes: [] };
     const config = timerReconstruction.start(
       id, scramble, start, state.sourceFps || 30, !filming && state.searchDiagnostics,
-      captureStart, filming, filming || !!simulatedCamera, !filming,
+      captureStart, filming, filming || !!simulatedCamera, !filming, filming && !!onReviewFile,
     );
-    timerPoseOptions.set(id, { scramble: config.scramble, turningStartFrame: config.turning_start_frame, camera: true });
+    timerPoseOptions.set(id, { scramble: config.scramble, turningStartFrame: config.turning_start_frame, camera: !(filming && onReviewFile), video: filming && !!onReviewFile });
     if (!filming) timerReplayCache.begin(id, !simulatedCamera);
-    timerReplayStore.start(id,start,config.fps,captureStart);
+    timerReplayStore.start(id,start,config.fps,captureStart, !(filming && onReviewFile));
     timerPreviewStart = captureStart;
     state.timerCapturePhase='capturing';capture?.resume(captureStart);
     const simulation = simulatedCamera;
@@ -274,11 +283,14 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     }
   }
   let cameraRecorder: ReturnType<typeof startCameraRecording> | undefined;
+  let sparseTake: { id: string; file: File } | undefined;
   let recordingDeadline: ReturnType<typeof setTimeout> | undefined;
   let recordingDrainDeadline: ReturnType<typeof setTimeout> | undefined;
   let recordingFinishDeadline: ReturnType<typeof setTimeout> | undefined;
 
   function clearCameraRecording() {
+    sparseTake = undefined;
+    liveObservations = undefined;
     clearTimeout(recordingDeadline);
     clearTimeout(recordingDrainDeadline);
     clearTimeout(recordingFinishDeadline);
@@ -297,7 +309,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     state.cameraRecordingError = '';
   }
 
-  function finishCameraRecording() {
+  function finishCameraRecording(clockMs = performance.timeOrigin + performance.now()) {
     const attempt = state.cameraRecording;
     const recorder = cameraRecorder;
     if (!attempt || attempt.phase !== 'recording' || !recorder) return;
@@ -306,8 +318,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     if (attempt.fileOnly) {
       void recorder.stop().then(file => {
         if (disposed || state.cameraRecording?.id !== attempt.id) return;
-        state.cameraRecording = { ...attempt, file, phase: 'error' };
-        reviewCameraRecording();
+        reviewSavedCameraFile(file);
       }, cause => {
         if (!disposed && state.cameraRecording?.id === attempt.id) {
           state.cameraRecording = { ...attempt, phase: 'error', error: String(cause) };
@@ -315,7 +326,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
       }).finally(() => { if (cameraRecorder === recorder) cameraRecorder = undefined; });
       return;
     }
-    stopTimerSolve(attempt.id, performance.timeOrigin + performance.now());
+    stopTimerSolve(attempt.id, clockMs);
     recordingDrainDeadline = setTimeout(() => {
       if (attempt.id !== state.cameraRecording?.id || state.timerCapturePhase !== 'capturing') return;
       closeTimerInput('The camera stopped delivering frames.');
@@ -353,6 +364,10 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
   function reviewCameraRecording() {
     const attempt = state.cameraRecording;
     if (disposed || state.activeTab !== 'record' || !attempt?.file || recordingPhase() !== 'error' || state.recordingReview) return;
+    if (onReviewFile) {
+      reviewSavedCameraFile(attempt.file);
+      return;
+    }
     clearTimeout(recordingDrainDeadline);
     clearTimeout(recordingFinishDeadline);
     timerReplayStore.remove(attempt.id);
@@ -368,10 +383,25 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
       if (token === generation && !disposed) finishRecordingReview(String(cause));
     });
   }
-  function reviewSimulatedCameraFile(id: string, file: File) {
-    if (state.activeTab !== 'record' || state.cameraRecording) return;
-    state.cameraRecording = { id, scramble: '', phase: 'error', file };
+  function reviewSavedCameraFile(file: File) {
+    const attempt = state.cameraRecording;
+    if (!attempt) return;
+    if (onReviewFile) {
+      const live = state.timerReconstructions[attempt.id];
+      if (liveObservations) recordings.set(file, liveObservations);
+      clearCameraRecording();
+      stopSource();
+      onReviewFile(file, attempt.scramble, live);
+      return;
+    }
+    state.cameraRecording = { ...attempt, phase: 'error', file };
     reviewCameraRecording();
+  }
+  function reviewRecordedFile(id: string, file: File) {
+    if (disposed || state.activeTab !== 'record' || recordingBusy() || state.recordingReview) return;
+    clearCameraRecording();
+    state.cameraRecording = { id, scramble: state.initialScramble.trim(), phase: 'finalizing' };
+    reviewSavedCameraFile(file);
   }
   function updateRecordingReview() {
     const error = state.mediaError || state.poseError || state.searchError || (state.status === 'error' && state.error);
@@ -466,6 +496,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
 
   const size = 256;
   let backend: InferenceBackend = "webgpu";
+  let detectorRuntime: { backend: InferenceBackend; threads: number; isolated: boolean; fallbackReason?: string } | undefined;
   let detectorIdentity:Extract<WorkerResponse,{type:'ready'}>['models'],detectorPreprocessing='gpu';
   let activeRunId:string|undefined;
 
@@ -505,6 +536,10 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
 
   let still: HTMLImageElement | undefined;
   let worker: Worker | undefined;
+  let detectorReleasedAfterReview = false;
+  function prepareNextReviewInput() {
+    if (detectorReleasedAfterReview && !disposed) void loadModel();
+  }
 
   let fileSource: VideoFileSource | undefined;
   let capture: CameraCapture | undefined;
@@ -529,6 +564,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
   type CameraFrame=SourceFrame&{close():void;timerReset?:boolean;timerPose?:PoseFittingOptions};
   const cameraQueue = new FrameQueue<CameraFrame|CameraEnd>();
   const presenter = new FramePresenter();
+  let recognitionPreview: HTMLCanvasElement | null = null;
   let timer = 0,
     generation = 0,
     lastResultTime = 0,
@@ -538,7 +574,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
   let modelGeneration = 0;
   let currentFrame:
     | {
-        snapshot: OffscreenCanvas;
+        snapshot?: OffscreenCanvas;
         generation: number;
         fitPose: boolean;
         fittingOptions: PoseFittingOptions;
@@ -591,7 +627,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
   });
   const needsPose = () => state.timerCamera || state.activeTab === 'timer' || showPose || state.searchEnabled;
   const inferenceAllowed = () => (state.timerCamera || !moveSearch?.solved) && !(state.sourceKind === "video" && state.videoInputComplete);
-  const displayPose = () => showPose && (state.sourceKind !== "video" || !state.trimming);
+  const displayPose = () => state.showWireframe && (state.sourceKind !== "video" || !state.trimming);
   const clockFps = () => state.sourceKind === 'video' || state.sourceKind === 'camera' ? MEDIA_CLOCK_HZ : state.sourceFps || 30;
   const poseFittingOptions = () => state.timerCamera ? {scramble:'',turningStartFrame:null,originSeconds:0,camera:true} : ({scramble:moveSearch?.config.scramble ?? state.initialScramble.trim(),
     camera:state.sourceKind==='camera',video:state.sourceKind==='video',
@@ -613,11 +649,13 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
       state.searchError="Cleanup color tolerance must be between 0 and 1.";return;
     }
     const token = generation;
+    // The timer displays the result against the original movie; it does not export detector diagnostics.
+    const omitDiagnostics = !!state.recordingReview || !!onReviewFile && state.sourceKind === 'video';
     const config = createSearchConfig({scramble:state.initialScramble,fps:state.sourceFps||30,camera:state.sourceKind==='camera',video:state.sourceKind==='video',
-      openingHoldSeconds: state.openingHoldSeconds,diagnostics:!state.recordingReview && state.searchDiagnostics,bidirectional:state.searchBidirectional&&state.sourceKind==="video",originSeconds:state.sourceKind==="video"?searchOriginTimestamp:0,
+      openingHoldSeconds: state.openingHoldSeconds,diagnostics:!omitDiagnostics && state.searchDiagnostics,bidirectional:state.searchBidirectional&&state.sourceKind==="video",originSeconds:state.sourceKind==="video"?searchOriginTimestamp:0,
       postprocessIdentityLoops:state.searchCleanup,postprocessColorTolerance:state.searchCleanup?state.searchCleanupTolerance:0.08,inferScramble,
       startSeconds:state.sourceKind==="video"?state.solveStart:undefined,endSeconds:state.sourceKind==="video"?state.solveEnd:undefined});
-    const runId=state.recordingReview ? undefined : recording.startRun(token,config,{policyVersion:POLICY_VERSION,appOrigin:location.origin,
+    const runId=omitDiagnostics ? undefined : recording.startRun(token,config,{policyVersion:POLICY_VERSION,appOrigin:location.origin,
       poseWorkers:poseWorkerCount(navigator.hardwareConcurrency),admissionCapacity:ADMISSION_CAPACITY,
       detector:{poseSize:size,backend,preprocessing:detectorPreprocessing,settings:settings(),models:detectorIdentity}});
     activeRunId=runId;
@@ -654,7 +692,24 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     await waitForPipelineIdle();
     if (token !== generation || disposed || activeSearch !== moveSearch) return;
     if (state.captureStopped) closeTimerInput();
-    if (state.sourceKind === "video") state.videoInputComplete = true;
+    if (state.sourceKind === "video") {
+      state.videoInputComplete = true;
+      // All admitted fits and ordered presentations are settled. The search now
+      // owns its input; file playback uses saved poses. Release the timer's
+      // WASM fitting workers before the final search grows its frontier.
+      if (onReviewFile) {
+        // Playback reads the original file and the search already owns all fits.
+        // Keeping both ONNX sessions here overlaps the next source's warmup.
+        if (worker) {
+          worker.terminate();
+          worker = undefined;
+          detectorReleasedAfterReview = true;
+        }
+        poseFitter?.dispose();
+        poseFitter = undefined;
+        resetPose = true;
+      }
+    }
     try { await activeSearch?.end(); } catch (cause) { if (token === generation) state.searchError = cause instanceof Error ? cause.message : String(cause); }
   }
   function submitCachedFrame(row: SavedVideoResult) {
@@ -769,16 +824,18 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
   }
   async function makeThumbnails(token: number) {
     const source = fileSource; if (!source) return;
-    for (let index = 0; index < 10 && token === generation; index++) {
+    const visible = () => token === generation && (!onReviewFile || state.trimming && state.fileReviewId === undefined);
+    for (let index = 0; index < 10 && visible(); index++) {
       try {
         const frame = await source.preview(state.duration * (index + 0.5) / 10, true); if (!frame) continue;
         let url = "";
         try {
+          if (!visible()) return;
           const canvas = new OffscreenCanvas(frame.bitmap.width, frame.bitmap.height);
           canvas.getContext("2d")!.drawImage(frame.bitmap, 0, 0);
           url = URL.createObjectURL(await canvas.convertToBlob({ type: "image/jpeg", quality: 0.75 }));
         } finally { frame.bitmap.close(); }
-        if (token !== generation) { URL.revokeObjectURL(url); return; }
+        if (!visible()) { URL.revokeObjectURL(url); return; }
         state.thumbnails = Object.assign(state.thumbnails.slice(), { [index]: url });
       } catch { /* The range remains usable if an optional thumbnail cannot decode. */ }
     }
@@ -823,6 +880,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     releaseReviewFrame();
     moveSearch?.dispose(); moveSearch = undefined; state.searchResult = undefined; state.searchError = "";
     state.previewSearch = undefined;
+    prepareNextReviewInput();
     state.trimming = true; state.cropLocked = false; state.videoInputComplete = false; await previewTrim(state.solveStart);
   }
   function send(message: WorkerRequest, transfer: Transferable[] = []) {
@@ -853,6 +911,12 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
   async function completeFrame(packet: DetectedFrame | CachedFrame | TimerEnd) {
     if('timerEnd' in packet){
       if(packet.generation===generation&&!disposed){
+        if (sparseTake?.id === packet.id && state.cameraRecording?.id === packet.id) {
+          // All admitted frames have now been observed. Continue on the saved
+          // movie without first searching a sequence missing most of its input.
+          reviewSavedCameraFile(sparseTake.file);
+          return;
+        }
         timerReplayStore.finishThrough(packet.timestamp);timerReconstruction.finishThrough(packet.timestamp);
         timerPoseOptions.delete(packet.id);
         if(timerCaptureGate.finish(packet.id)){
@@ -887,9 +951,16 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
       }
     }
     if (token !== generation || disposed) return;
+    if (completed.camera && liveObservations) {
+      liveObservations.wireframes.push({
+        timestamp: completed.timestamp - liveObservations.origin,
+        width: packet.result.transform.sourceWidth, height: packet.result.transform.sourceHeight,
+        polygons: projectionForFrame(packet.result),
+      });
+    }
     const overlayStart = performance.now();
-    presenter.presentFrame(stage, completed.snapshot, state.showRoi || displayPose()
-      ? (context, width, height) => drawOverlay(context, width, height, packet.result) : undefined, state.sourceKind === 'camera' && state.activeTab === 'record');
+    if (completed.snapshot) presenter.presentFrame(recognitionPreview ?? stage, completed.snapshot, state.showRoi || displayPose()
+      ? (context, width, height) => drawOverlay(context, width, height, packet.result) : undefined, state.sourceKind === 'camera' && state.activeTab === 'record' && !recognitionPreview);
     const presentedAtMs = performance.now();
     packet.result.pipeline = {
       detectorStartedAtMs: completed.sentAt,
@@ -906,7 +977,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     state.presentedTimestamp=completed.timestamp;
     if (completed.recording.sourceKind === "video" && (!completed.fitPose || packet.result.fittedPose))
       videoResults.put(completed.cacheKey, completed.timestamp, packet.result);
-    const retainDetection = state.activeTab !== 'record' &&
+    const retainDetection = state.activeTab !== 'record' && !(onReviewFile && completed.recording.sourceKind === 'video') &&
       (completed.recording.sourceKind !== 'camera' || !state.timerCamera || timerReconstruction.includes(completed.timestamp));
     if (retainDetection && (completed.counted || completed.recording.sourceKind === "image" || completed.recording.sourceKind === "video")) {
       const sequence = recording.append(packet.result, completed.recording);
@@ -915,7 +986,8 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
       }
     }
     if (completed.camera && state.timerCamera) {
-      timerReplayStore.capture(completed.timestamp,packet.result,()=>completed.snapshot.convertToBlob({type:'image/jpeg',quality:.8}));
+      const snapshot = completed.snapshot;
+      if (snapshot) timerReplayStore.capture(completed.timestamp,packet.result,()=>snapshot.convertToBlob({type:'image/jpeg',quality:.8}));
       timerReconstruction.accept(completed.timestamp, packet.result);
     }
     if (completed.counted) {
@@ -937,8 +1009,10 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     scheduledAt = 0;
   }
 
-  async function loadModel(forceWasm = false) {
+  async function loadModel(gpuFailure?: string) {
+    detectorReleasedAfterReview = false;
     const request = ++modelGeneration;
+    detectorRuntime = undefined;
     state.status = "loading";
     cancelScheduled();
     // Finish an admitted frame before restarting the model; keep the file cursor
@@ -956,9 +1030,11 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     worker = undefined;
     state.modelDownload = undefined;
     try {
-      const gpuAvailable = !forceWasm && window.isSecureContext && await hasWebGpuAdapter(navigator.gpu);
+      const gpuAvailable = gpuFailure === undefined && window.isSecureContext && await hasWebGpuAdapter(navigator.gpu);
       if (disposed || request !== modelGeneration) return;
       backend = gpuAvailable ? 'webgpu' : 'wasm';
+      const fallbackReason = gpuAvailable ? undefined : gpuFailure ??
+        (window.isSecureContext ? 'No WebGPU adapter available' : 'WebGPU requires a secure context');
       if (!state.manifest) {
         const response = await fetch(new URL("models/detector.json", baseUrl));
         if (
@@ -989,11 +1065,11 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
       if (disposed || request !== modelGeneration) return;
       const currentWorker = createVideoWorker("inference");
       worker = currentWorker;
-      const retryGpuInitializationOnCpu = () => {
+      const retryGpuInitializationOnCpu = (reason: string) => {
         if (state.status !== 'loading' || backend !== 'webgpu') return false;
         currentWorker.terminate();
         worker = undefined;
-        void loadModel(true);
+        void loadModel(reason);
         return true;
       };
       currentWorker.onmessage = async ({ data }: MessageEvent<WorkerResponse>) => {
@@ -1002,6 +1078,8 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
           state.modelDownload = { receivedBytes: data.receivedBytes, totalBytes: data.totalBytes };
         }
         if (data.type === "ready") {
+          detectorRuntime = { backend, threads: data.threads, isolated: data.isolated, fallbackReason };
+          if (fallbackReason) console.warn('[video-recon] Using WASM for inference', detectorRuntime);
           detectorIdentity=data.models;detectorPreprocessing=data.preprocessing;
           state.status = "ready";
           lastResultTime = 0;
@@ -1010,7 +1088,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
           else if (presenter.snapshot) void inferFrame();
         }
         if (data.type === "error") {
-          if (retryGpuInitializationOnCpu()) return;
+          if (retryGpuInitializationOnCpu(data.message)) return;
           state.status = "error";
           state.error = data.message;
           capture?.pause();
@@ -1023,26 +1101,11 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
         if (data.type === "result") {
           const completed = currentFrame;
           currentFrame = undefined;
-          if (completed) {
-            const packet: DetectedFrame = { context: completed, result: data.result,
-              detectorCompletedAt: performance.now() };
-            if (completed.fitPose) {
-              poseFitter ??= new PoseFitter(baseUrl);
-              packet.fitter = poseFitter;
-              packet.fitStartedAtMs = performance.now();
-              try {
-                packet.fitting = poseFitter.fit(data.result, completed.resetPose,
-                  completed.timestamp, completed.recording.sourceFps, completed.fittingOptions).finally(() => {
-                    packet.fitCompletedAtMs = performance.now();
-                  });
-              } catch (cause) { packet.fitting = Promise.reject(cause); }
-              // Admission continues while the ordered presenter awaits an earlier fit.
-              void packet.fitting.catch(() => {});
-              moveSearch?.submit(completed.timestamp, data.result, packet.fitting);
-              if(completed.camera&&state.timerCamera&&completed.generation===generation)
-                timerReconstruction.submit(completed.timestamp,data.result,packet.fitting);
-            }
-            completionQueue.enqueue(packet);
+          if (completed && completed.generation !== generation) {
+            presenter.releaseFrame(completed.snapshot);
+          } else if (completed) {
+            if (data.reused) reusedDetections++;
+            queueDetection(completed, data.result);
           }
           // GPU admission is released at detector completion, independently of
           // the ordered fitting/presentation stage.
@@ -1051,8 +1114,8 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
         }
 
       };
-      currentWorker.onerror = () => {
-        if (currentWorker !== worker || retryGpuInitializationOnCpu()) return;
+      currentWorker.onerror = event => {
+        if (currentWorker !== worker || retryGpuInitializationOnCpu(event.message || 'WebGPU worker failed to start')) return;
         state.status = "error";
         state.error = "The detector worker could not start. Reload the detector.";
         capture?.pause();
@@ -1076,6 +1139,12 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
   }
 
   function stopSource() {
+    resetSource(false);
+  }
+
+  function resetSource(keepPendingDetection: boolean) {
+    autoReviewFile = undefined;
+    reusedDetections = 0;
     state.fileReviewId = undefined;
     clearTimeout(recordingReviewDeadline);
     state.recordingReview = undefined;
@@ -1133,7 +1202,9 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     lastStarted = -Infinity;
     previousFrameStart = 0;
     state.fps = 0;
-    if (busy) {
+    // Let the outstanding detector request release its slot. The next take
+    // can then use the loaded model, including on its opening frame.
+    if (busy && !(keepPendingDetection && currentFrame)) {
       worker?.terminate();
       worker = undefined;
       if (currentFrame) presenter.releaseFrame(currentFrame.snapshot);
@@ -1143,8 +1214,87 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     }
   }
 
+  function enqueueCameraFrame(frame: SourceFrame) {
+    const admission = state.timerCamera ? timerCaptureGate.admit(frame.timestamp) : undefined;
+    for (const end of admission?.ends ?? []) {
+      cameraQueue.push({timerEnd:true,id:end.id,timestamp:end.timestamp,close(){}});
+      if (end.latest) {
+        capture?.idle();
+        simulatedCamera?.rewind();
+        state.timerCapturePhase='draining';
+      }
+    }
+    if (admission && !admission.frame) {
+      frame.bitmap.close();
+      capture?.acknowledge();
+      if (state.timerCapturePhase==='idle') capture?.idle();
+    } else {
+      const attempt = admission?.frame;
+      cameraQueue.push({ ...frame, timerReset:attempt?.reset,
+        timerPose:attempt ? timerPoseOptions.get(attempt.id) : undefined, close:() => frame.bitmap.close() });
+    }
+    state.queuedFrames = cameraQueue.length;
+    scheduleNext();
+  }
+
+  // AVFoundation timestamps are relative to the original movie, even when
+  // its full-resolution track cannot be exposed through getUserMedia.
+  function beginNativeTake(id: string, rate: number) {
+    resetSource(true);
+    prepareNextReviewInput();
+    clearCameraRecording();
+    state.cameraRecording = { id, scramble: state.initialScramble.trim(), phase: 'recording' };
+    state.sourceKind = 'camera';
+    state.timerCamera = true;
+    state.running = true;
+    state.sourceFps = rate;
+    state.cameraClockOriginMs = performance.timeOrigin + performance.now();
+    startTimerSolve(id, state.initialScramble.trim(), state.cameraClockOriginMs);
+    let lastTimestamp = -1;
+    let admitted = 0;
+    let queueLimit = 2;
+    const selector = new FrameSelector(rate);
+    const current = () => !disposed && state.cameraRecording?.id === id && state.cameraRecording.phase === 'recording';
+    return {
+      accepts: () => current() && state.status === 'ready' && state.running && cameraQueue.length < queueLimit,
+      frame(bitmap: ImageBitmap, timestamp: number) {
+        if (!current() || !selector.accept(timestamp) || cameraQueue.length >= queueLimit) { bitmap.close(); return; }
+        // Bound full-resolution buffered images by bytes as well as frames.
+        queueLimit = Math.max(2, Math.min(30, Math.floor(64 * 1024 ** 2 / (4 * bitmap.width * bitmap.height))));
+        lastTimestamp = timestamp;
+        admitted++;
+        enqueueCameraFrame({ bitmap, timestamp });
+      },
+      finish(file: File, duration: number) {
+        if (!current()) return;
+        if (lastTimestamp < 0 || state.cameraClockOriginMs === undefined) {
+          reviewSavedCameraFile(file);
+          return;
+        }
+        const result = Promise.resolve(file);
+        cameraRecorder = { result, stop: () => result, cancel() {} };
+        const end = Math.max(lastTimestamp + .001, duration);
+        const expected = end * Math.min(rate, selector.targetFps);
+        if (onReviewFile && !state.initialScramble.trim() && expected >= 30 && admitted * 2 < expected)
+          sparseTake = { id, file };
+        finishCameraRecording(state.cameraClockOriginMs + end * 1000);
+        for (const closed of timerCaptureGate.admit(end + .001).ends) {
+          cameraQueue.push({ timerEnd: true, id: closed.id, timestamp: closed.timestamp, close() {} });
+        }
+        state.timerCapturePhase = 'draining';
+        scheduleNext();
+      },
+      cancel() {
+        if (!current()) return;
+        stopSource();
+        clearCameraRecording();
+      },
+    };
+  }
+
   async function camera(request?: Promise<VideoCameraInput>) {
     stopSource();
+    prepareNextReviewInput();
     state.timerCamera = state.activeTab !== 'detector';
     state.cameraConnecting = true;
     state.mediaError = "";
@@ -1172,26 +1322,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
             return;
           }
           state.cameraClockOriginMs = frame.clockOriginMs;
-          const admission = state.timerCamera ? timerCaptureGate.admit(frame.timestamp) : undefined;
-          for (const end of admission?.ends ?? []) {
-            cameraQueue.push({timerEnd:true,id:end.id,timestamp:end.timestamp,close(){}});
-            if (end.latest) {
-              capture?.idle();
-              simulatedCamera?.rewind();
-              state.timerCapturePhase='draining';
-            }
-          }
-          if (admission && !admission.frame) {
-            frame.bitmap.close();
-            capture?.acknowledge();
-            if (state.timerCapturePhase==='idle') capture?.idle();
-          } else {
-            const attempt = admission?.frame;
-            cameraQueue.push({ ...frame, timerReset:attempt?.reset,
-              timerPose:attempt ? timerPoseOptions.get(attempt.id) : undefined, close:() => frame.bitmap.close() });
-          }
-          state.queuedFrames = cameraQueue.length;
-          scheduleNext();
+          enqueueCameraFrame(frame);
         },
         (message) => {
           if (token !== generation || disposed) return;
@@ -1202,7 +1333,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
           scheduleNext();
         },
         metrics=>{if(token===generation&&!disposed){state.captureFps=metrics.captureFps;}},
-        state.activeTab === 'record' && !simulation ? 640 : undefined,
+        state.activeTab === 'record' && !onReviewFile && !simulation ? 640 : undefined,
       );
       if (token !== generation || disposed) {
         activeCapture.stop();
@@ -1230,13 +1361,27 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     }
   }
 
-  async function openFile(file?: File, crop?: SourceCrop, range?: {start: number; end: number; position?: number}) {
+  function openLocalReview({ file, scramble, autoStart = false, range }: {
+    file: File; scramble: string; autoStart?: boolean; range?: { start: number; end: number };
+  }) {
+    // A stopped take may still be reported as busy by the last React snapshot.
+    // Switch ownership synchronously: a later selectTab('detector') must not
+    // stop the file while its decoder is opening.
+    state.activeTab = 'detector';
+    state.initialScramble = scramble;
+    const opening = openFile(file, undefined, range, !autoStart);
+    if (autoStart) autoReviewFile = file;
+    return opening;
+  }
+
+  async function openFile(file?: File, crop?: SourceCrop, range?: {start: number; end: number; position?: number}, thumbnails = true) {
     if (!file || disposed) return;
     stopSource();
+    prepareNextReviewInput();
     state.uploadedFile = file; state.sourceCrop = crop;
     state.mediaError = "";
     const token = generation;
-    if (state.activeTab !== 'record') recording.setSourceFile(token,file);
+    if (!onReviewFile && state.activeTab !== 'record') recording.setSourceFile(token,file);
     try {
       if (file.type.startsWith("image/")) {
         const url = URL.createObjectURL(file);
@@ -1269,13 +1414,43 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
         state.solveStart = Math.max(0, Math.min(range?.start ?? 0, state.duration));
         state.solveEnd = Math.max(state.solveStart, Math.min(range?.end ?? state.duration, state.duration)); state.trimming = true;
         await previewTrim(range?.position ?? state.solveStart);
-        if (state.activeTab !== 'record' || state.duration > AUTO_RECON_MAX_SECONDS) void makeThumbnails(token);
+        if (thumbnails && (state.activeTab !== 'record' || state.duration > AUTO_RECON_MAX_SECONDS)) void makeThumbnails(token);
       } else throw new Error("Choose an image or a video file.");
     } catch (cause) {
       if (token === generation)
         state.mediaError =
           cause instanceof Error ? cause.message : "Unable to read this file.";
     }
+  }
+
+  function queueDetection(completed: FrameContext, result: FrameResult) {
+    const packet: DetectedFrame = { context: completed, result: result,
+      detectorCompletedAt: performance.now() };
+    if (completed.fitPose) {
+      poseFitter ??= new PoseFitter(baseUrl);
+      packet.fitter = poseFitter;
+      packet.fitStartedAtMs = performance.now();
+      try {
+        packet.fitting = poseFitter.fit(result, completed.resetPose,
+          completed.timestamp, completed.recording.sourceFps, completed.fittingOptions).finally(() => {
+            packet.fitCompletedAtMs = performance.now();
+          });
+      } catch (cause) { packet.fitting = Promise.reject(cause); }
+      // Admission continues while the ordered presenter awaits an earlier fit.
+      void packet.fitting.catch(() => {});
+      moveSearch?.submit(completed.timestamp, result, packet.fitting);
+      if(completed.camera&&state.timerCamera&&completed.generation===generation)
+        timerReconstruction.submit(completed.timestamp,result,packet.fitting);
+    }
+    completionQueue.enqueue(packet);
+  }
+
+  function analysisSnapshot(bitmap: ImageBitmap, crop?: PixelCrop) {
+    // During timer file analysis the original movie is the visible player. Only
+    // detection needs the decoded bitmap; a second full-size canvas has no viewer.
+    if (onReviewFile && state.sourceKind === 'video' && state.fileReviewId !== undefined && !state.trimming)
+      return undefined;
+    return presenter.captureFrame(bitmap, crop);
   }
 
   function dispatch(bitmap: ImageBitmap, timestamp: number, counted: boolean,captureMetrics?:CameraCaptureMetrics, crop?:PixelCrop, timerPose?:PoseFittingOptions) {
@@ -1285,7 +1460,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
       bitmap.close();markIdle();continuePipeline();return;
     }
     const drawStart = performance.now();
-    const snapshot = presenter.captureFrame(bitmap, crop);
+    const snapshot = analysisSnapshot(bitmap, crop);
     const sentAt = performance.now();
     const appliedSettings = settings();
     const fittingOptions = timerPose ?? poseFittingOptions();
@@ -1318,12 +1493,22 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
       intervalMs:
         counted && previousFrameStart ? lastStarted - previousFrameStart : 0,
     };
+    let recordingCache: RecordingCacheRequest | undefined;
+    if (counted && !crop) {
+      if (currentFrame.camera && liveObservations) {
+        recordingCache = { mode: 'capture', takeId: liveObservations.takeId, timestamp: timestamp - liveObservations.origin };
+      } else if (state.sourceKind === 'video' && state.uploadedFile) {
+        const take = recordings.get(state.uploadedFile);
+        if (take) recordingCache = { mode: 'review', takeId: take.takeId, timestamp };
+      }
+    }
     send(
       {
         type: "frame",
         bitmap,
         crop,
         settings: appliedSettings,
+        recordingCache,
         resetTracking: resetTracking || state.sourceKind === "image",
         preserveAlpha: state.sourceKind === "image",
       },
@@ -1431,7 +1616,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
         // A cached island closes the preceding numerical segment. Present it
         // through the same queue so it cannot overtake an earlier pending fit.
         void flushPose(); resetTracking = true; resetPose = true;
-        const snapshot = presenter.captureFrame(frame.bitmap, crop);
+        const snapshot = analysisSnapshot(frame.bitmap, crop);
         frame.bitmap.close();
         completionQueue.enqueue({ saved, context: { snapshot, generation, timestamp: frame.timestamp } });
         markIdle();
@@ -1449,12 +1634,12 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
 
   function presentSavedFrame(bitmap: ImageBitmap, saved: SavedVideoResult) {
     try {
-      const snapshot = presenter.captureFrame(bitmap, inputCrop(bitmap));
+      const snapshot = analysisSnapshot(bitmap, inputCrop(bitmap));
       presentSavedSnapshot(snapshot, saved);
     } finally { bitmap.close(); }
   }
-  function presentSavedSnapshot(snapshot: OffscreenCanvas, saved: SavedVideoResult) {
-    presenter.presentFrame(stage, snapshot, state.showRoi || displayPose()
+  function presentSavedSnapshot(snapshot: OffscreenCanvas | undefined, saved: SavedVideoResult) {
+    if (snapshot) presenter.presentFrame(recognitionPreview ?? stage, snapshot, state.showRoi || displayPose()
       ? (ctx, width, height) => drawOverlay(ctx, width, height, saved.result) : undefined);
     state.result = saved.result; state.position = saved.timestamp;
     state.presentedTimestamp=saved.timestamp;
@@ -1613,20 +1798,56 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
       );
       ctx.setLineDash([]);
     }
-    if (displayPose() && frame.fittedPose?.pose) {
-      ctx.strokeStyle = "#64f6dd";
-      ctx.lineWidth = Math.max(1.5, width / 650);
-      ctx.lineJoin = "round";
-      const polygons = projectionForFrame(frame);
-      for (const polygon of polygons) {
-        if (!polygon.length) continue;
-        ctx.beginPath();
-        ctx.moveTo(polygon[0][0] * sx, polygon[0][1] * sy);
-        for (const point of polygon.slice(1)) ctx.lineTo(point[0] * sx, point[1] * sy);
-        ctx.closePath();
-        ctx.stroke();
+    if (displayPose()) drawWireframe(ctx, width, height, frame);
+  }
+
+  function drawWireframe(ctx: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D,
+    width: number, height: number, frame: FrameResult) {
+    strokeWireframe(ctx, projectionForFrame(frame), width / frame.transform.sourceWidth, height / frame.transform.sourceHeight, width);
+  }
+
+  function strokeWireframe(ctx: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D,
+    polygons: Wireframe['polygons'], sx: number, sy: number, width: number) {
+    ctx.strokeStyle = "#64f6dd";
+    ctx.lineWidth = Math.max(1.5, width / 650);
+    ctx.lineJoin = "round";
+    for (const polygon of polygons) {
+      if (!polygon.length) continue;
+      ctx.beginPath();
+      ctx.moveTo(polygon[0][0] * sx, polygon[0][1] * sy);
+      for (const point of polygon.slice(1)) ctx.lineTo(point[0] * sx, point[1] * sy);
+      ctx.closePath();
+      ctx.stroke();
+    }
+  }
+
+  function drawExportWireframe(ctx: CanvasRenderingContext2D, timestamp: number, exportCrop?: PixelCrop) {
+    const size = state.videoSize;
+    if (!size || timestamp < state.solveStart || timestamp > state.solveEnd) return;
+    const frame = findSavedResult(timestamp, 1 / 30 + .001)?.result;
+    if (!frame?.fittedPose?.pose) return;
+    // Detection coordinates start at the analysis crop; the encoder canvas starts at the export crop.
+    const analysis = cropPixels(state.sourceCrop, size.width, size.height);
+    ctx.save();
+    ctx.scale(ctx.canvas.width / (exportCrop?.width ?? size.width), ctx.canvas.height / (exportCrop?.height ?? size.height));
+    ctx.translate((analysis?.x ?? 0) - (exportCrop?.x ?? 0), (analysis?.y ?? 0) - (exportCrop?.y ?? 0));
+    drawWireframe(ctx, analysis?.width ?? size.width, analysis?.height ?? size.height, frame);
+    ctx.restore();
+  }
+
+  function drawTimerMovieWireframe(ctx: CanvasRenderingContext2D, file: File, timestamp: number) {
+    if (state.uploadedFile === file && state.sourceKind === 'video') {
+      if (timestamp < state.solveStart || timestamp > state.solveEnd) return;
+      if (findSavedResult(timestamp, 1 / 30 + .001)) {
+        drawExportWireframe(ctx, timestamp);
+        return;
       }
     }
+    const take = recordings.get(file) ?? (state.cameraRecording?.file === file ? liveObservations : undefined);
+    if (!take) return;
+    const row = take.wireframes[reviewIndex(take.wireframes, timestamp)];
+    if (row && Math.abs(row.timestamp - timestamp) <= 1 / 15)
+      strokeWireframe(ctx, row.polygons, ctx.canvas.width / row.width, ctx.canvas.height / row.height, ctx.canvas.width);
   }
 
   function redrawOverlay() {
@@ -1894,10 +2115,12 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
       replayStorageError: state.replayStorageError,
       status: state.status,
       modelDownload: state.modelDownload,
+      detectorRuntime,
       error: state.error,
       mediaError: state.mediaError,
       sourceName: state.sourceName,
       sourceFile: state.uploadedFile,
+      reusedDetections,
       timerReady: cameraReady() || canRecordFileOnly(),
       cameraRecordFileOnly: canRecordFileOnly(),
       cameraSwitchLocked: state.timerCapturePhase !== 'idle' || recordingBusy() || !!state.recordingReview,
@@ -1933,6 +2156,8 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
       cropPreview: state.cropPreview,
       sourceCrop: state.sourceCrop,
       videoSize: state.videoSize,
+      showWireframe: state.showWireframe,
+      previewFraming: presenter.framing,
       presentedAspect: presenter.snapshot && stage.height ? stage.width / stage.height : undefined,
       thumbnails: state.thumbnails,
       showCameraPreview: derived.showCameraPreview,
@@ -1958,6 +2183,10 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
   function publish() {
     publishPending = false;
     if (disposed) return;
+    if (autoReviewFile && autoReviewFile === state.uploadedFile && state.trimming && state.status === 'ready') {
+      autoReviewFile = undefined;
+      void beginReconstruction();
+    }
     if (state.recordingReview) updateRecordingReview();
     const flagged = derived.displayedPoseFlagged;
     const choice = derived.reconstructionChoices.get(state.result?.fittedPose?.sourceFrame ?? -1);
@@ -1966,7 +2195,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
       displayedChoice = choice;
       redrawOverlay();
     }
-    if (!state.reviewInitialized && state.sourceKind === 'video' && derived.reconstructionComplete && !state.trimming) {
+    if (!onReviewFile && !state.reviewInitialized && state.sourceKind === 'video' && derived.reconstructionComplete && !state.trimming) {
       state.reviewInitialized = true;
       void requestReview(derived.reviewRows[0]?.timestamp ?? state.solveStart);
     }
@@ -1975,7 +2204,17 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
   }
 
   return {
-    selectTab, camera, startTimerSolve, stopTimerSolve, deleteTimerSolve, clearTimerSession, openFile, stopSource, editCrop, applyCrop, closeCrop, changeTrim, previewSelection, stepPreview, beginReconstruction, editSolveRange, togglePlayback, changePlaybackSpeed, requestReview, seekReviewIndex, stepReview, downloadTimerDiagnostics, loadModel, cleanup, reviewKeydown,
+    setRecognitionPreview(canvas: HTMLCanvasElement | null) {
+      recognitionPreview = canvas;
+      if (state.sourceKind === 'video' && state.result)
+        presenter.redraw(canvas ?? stage, state.showRoi || displayPose() ? drawOverlay : undefined);
+    },
+    selectTab, camera, beginNativeTake, startTimerSolve, stopTimerSolve, deleteTimerSolve, clearTimerSession, openLocalReview, openFile, stopSource, editCrop, applyCrop, closeCrop, changeTrim, previewSelection, stepPreview, beginReconstruction, editSolveRange, togglePlayback, changePlaybackSpeed, requestReview, seekReviewIndex, stepReview, downloadTimerDiagnostics, loadModel, cleanup, reviewKeydown,
+    drawExportWireframe, drawTimerMovieWireframe,
+    setShowWireframe(value: boolean) {
+      state.showWireframe = value;
+      redrawOverlay();
+    },
     setPreviewFraming(crop: SourceCrop | null | undefined) {
       if (disposed) return;
       presenter.displayCropOverride = crop;
@@ -1990,7 +2229,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
       return () => { listeners.delete(listener); };
     },
     recordCamera, reviewCameraRecording, cancelRecordingReview: () => stopSource(), finishCameraRecording: () => finishCameraRecording(),
-    reviewSimulatedCameraFile,
+    reviewRecordedFile,
     setScramble: (value: string) => { state.initialScramble = value; },
     setTimerBusy: (value: boolean) => { state.timerBusy = value; },
     selectTimerReplay: (id?: string) => { timerReplayCache.select(id); },

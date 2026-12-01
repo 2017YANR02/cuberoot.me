@@ -6,7 +6,8 @@ import { findTokenPositions } from '../recon-alg-utils';
 import { captionCubeRect, type CubePosition, type PreparedCaptions } from './recon-captions';
 
 export interface CaptionCube {
-  capture(time: number, edge: number): HTMLCanvasElement;
+  visibleAt(time: number): boolean;
+  capture(time: number, edge: number): HTMLCanvasElement | undefined;
   draw(ctx: CanvasRenderingContext2D, time: number, width: number, height: number, position?: CubePosition, scale?: number): void;
   setSolidFoundation?(solid: boolean): void;
   dispose(): void;
@@ -22,9 +23,14 @@ export async function createCaptionCube(scramble: string, solution: string, capt
   const model = engine === 'cubing' ? await mountCubingCaptionCube(host, signal)
     : mountReplayCube(host, { interactive: false });
   const settledAt = turns.map(turn => turn.commit ? turn.from : turn.to);
+  // Source video seconds, shared by the paused preview, live playback and trimmed exports.
+  const visibleFrom = Math.max(0, Math.min(...turns.map(turn => turn.from)) - 1);
+  const visibleUntil = Math.max(...settledAt) + 1;
+  const visibleAt = (time: number) => time >= visibleFrom && time < visibleUntil;
   let applied = -1;
   let previousTime = -Infinity;
   function capture(time: number, edge: number) {
+    if (!visibleAt(time)) return;
     let count = time < previousTime ? 0 : Math.max(0, applied);
     previousTime = time;
     while (count < turns.length && time >= settledAt[count]) count++;
@@ -40,10 +46,12 @@ export async function createCaptionCube(scramble: string, solution: string, capt
     return model.capture(edge);
   }
   return {
+    visibleAt,
     capture,
     draw(ctx, time, width, height, position, scale) {
       const { left, top, edge } = captionCubeRect(width, height, position, scale);
-      ctx.drawImage(capture(time, edge), left, top, edge, edge);
+      const image = capture(time, edge);
+      if (image) ctx.drawImage(image, left, top, edge, edge);
     },
     setSolidFoundation: 'setSolidFoundation' in model ? model.setSolidFoundation : undefined,
     dispose: model.dispose,

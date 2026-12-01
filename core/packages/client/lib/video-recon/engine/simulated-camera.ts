@@ -102,7 +102,7 @@ export async function reviewSimulationFile(id: string, file: File, signal: Abort
       }
       signal.addEventListener('abort', abort, { once: true });
       onWorkspace(workspace);
-      workspace.reviewSimulatedCameraFile(id, file);
+      workspace.reviewRecordedFile(id, file);
       void workspace.loadModel();
     });
   } finally {

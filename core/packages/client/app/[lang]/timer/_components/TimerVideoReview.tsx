@@ -3,11 +3,13 @@
 import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FolderOpen, Images, Video } from '@app-foundation/icons/lucide';
+import BoolToggle from '@/components/BoolToggle';
 import { ClearButton } from '@/components/ClearButton';
 import SettingsDialog from '@/components/SettingsDialog';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
 import { useT } from '@/hooks/useT';
 import { closeVideoCamera, requestVideoCamera } from '@/lib/video-recon/engine/camera-source';
+import type { TimerReconstructionResult } from '@/lib/video-recon/engine/cube-timer';
 import './timer-video-review.css';
 
 function LoadingWorkspace() {
@@ -28,8 +30,11 @@ interface Props {
 
 export function TimerVideoReview({ scramble, onTimedCapture, onBusyChange, onSourceOpen, onViewfinderChange }: Props) {
   const t = useT();
-  const [source, setSource] = useState<{ mode: 'record' | 'detector'; scramble: string; file?: File }>();
+  const [source, setSource] = useState<{ mode: 'record' | 'detector'; scramble: string; file?: File; recorded?: { live?: TimerReconstructionResult }; inferScramble?: boolean }>();
   const [busy, setBusy] = useState(false);
+  const [useTimerScramble, setUseTimerScramble] = useState(true);
+  const opening = useTimerScramble ? scramble.trim() : '';
+  const selectedOpening = useRef('');
   const reviewRegion = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const pending = useRef<Promise<MediaStream> | undefined>(undefined);
@@ -50,10 +55,13 @@ export function TimerVideoReview({ scramble, onTimedCapture, onBusyChange, onSou
     setBusy(value);
     onBusyChange?.(value);
   }, [onBusyChange]);
-  const openFile = (file: File) => {
+  const reviewTake = useCallback((file: File, opening: string, live?: TimerReconstructionResult) => {
+    setSource({ mode: 'detector', scramble: opening, file, recorded: { live } });
+  }, []);
+  const openFile = (file: File, opening: string) => {
     releasePending();
     onSourceOpen?.();
-    setSource({ mode: 'detector', scramble, file });
+    setSource({ mode: 'detector', scramble: opening, file });
   };
   const recordButton = <button className="btn-secondary timer-video-source-action" type="button" disabled={busy} onClick={() => {
     releasePending();
@@ -61,22 +69,29 @@ export function TimerVideoReview({ scramble, onTimedCapture, onBusyChange, onSou
     // Keep the permission request attached while the workspace is loading.
     void pending.current.catch(() => {});
     onSourceOpen?.();
-    setSource({ mode: 'record', scramble });
+    setSource({ mode: 'record', scramble: opening, inferScramble: !opening });
   }}><Video size={18} aria-hidden />{t('录制', 'Record')}</button>;
-  const chooseVideoButton = <button className="btn-secondary timer-video-source-action" type="button" disabled={busy} onClick={() => input.current?.click()}>
+  const chooseVideoButton = <button className="btn-secondary timer-video-source-action" type="button" disabled={busy} onClick={() => {
+    selectedOpening.current = opening;
+    input.current?.click();
+  }}>
     {mode === 'record' ? <Images size={22} aria-hidden /> : <FolderOpen size={18} aria-hidden />}<span>{t('选视频', 'Choose video')}</span>
   </button>;
   return <div className="timer-video-review" data-source={mode} ref={reviewRegion} tabIndex={mode && -1}
     role={mode && 'region'} aria-label={mode && (mode === 'record' ? t('录制', 'Record') : t('视频复盘', 'Video reconstruction'))}>
-    {!source && <div className="timer-video-source-actions">{recordButton}{chooseVideoButton}</div>}
+    {!source && <>
+      <BoolToggle className="timer-video-scramble-toggle" label={t('使用当前打乱', 'Use current scramble')}
+        disabled={!scramble.trim()} value={!!opening} onChange={setUseTimerScramble} />
+      <div className="timer-video-source-actions">{recordButton}{chooseVideoButton}</div>
+    </>}
     <input type="file" ref={input} hidden accept="video/*,.mp4,.mov,.webm" onChange={event => {
       const file = event.currentTarget.files?.[0];
       event.currentTarget.value = '';
-      if (file) openFile(file);
+      if (file) openFile(file, selectedOpening.current);
     }} />
-    {source && <Workspace key={source.mode} mode={source.mode} onTimerBusyChange={reportBusy}
-      timerSource={{ scramble: source.scramble, file: source.file, takeCamera, onTimedCapture, onViewfinderChange, onRecordedFile: openFile,
-        switchSourceAction: source.mode === 'record' ? chooseVideoButton : recordButton }} />}
+    {source && <Workspace mode={source.mode} onTimerBusyChange={reportBusy}
+        timerSource={{ scramble: source.scramble, file: source.file, recorded: source.recorded, takeCamera, onSelectFile: file => openFile(file, opening), onReviewFile: reviewTake, onTimedCapture: source.inferScramble ? undefined : onTimedCapture, onViewfinderChange,
+          switchSourceAction: source.mode === 'record' ? chooseVideoButton : recordButton }} />}
   </div>;
 }
 

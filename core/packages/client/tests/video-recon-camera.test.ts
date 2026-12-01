@@ -229,6 +229,19 @@ describe('camera solve capture windows', () => {
     reconstruction.cancel();
   });
 
+  it('keeps the timeline without encoding a second video when the original movie is available', async () => {
+    const publish = vi.fn();
+    const replay = new TimerReplayStore(publish);
+    const encode = vi.fn(async () => new Blob());
+    replay.start('movie', 0, 1000, 0, false);
+    for (const time of [0, 0.04, 0.08]) replay.capture(time, {} as FrameResult, encode);
+    replay.stop('movie', 0.1, 0);
+    replay.finishThrough(0.1);
+    await vi.waitFor(() => expect(publish.mock.lastCall?.[0].complete).toBe(true));
+    expect(encode).not.toHaveBeenCalled();
+    expect(publish.mock.lastCall?.[0].frames.map((row: { timestamp: number }) => row.timestamp)).toEqual([0, 0.04, 0.08]);
+  });
+
   it('finishes publishing a retained camera frame when the search times out', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
     try {

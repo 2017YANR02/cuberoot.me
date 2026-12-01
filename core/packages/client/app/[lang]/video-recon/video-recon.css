@@ -773,3 +773,43 @@
 }
 
 .video-recon-source-viewport[data-camera-overlay] { z-index: 1; pointer-events: none; }
+
+.video-recon-source-viewport:has(> .video-recon-analysis-preview) { position: relative; }
+.video-recon-analysis-preview {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  container-type: size;
+  pointer-events: none;
+}
+
+.recognition-preview-area {
+  position: absolute;
+  inset: 8px;
+  z-index: 5;
+  pointer-events: none;
+}
+[data-live-review] .recognition-preview-area {
+  inset: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
+    max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+}
+.recognition-preview-tile {
+  position: absolute;
+  width: clamp(64px, 22%, 144px);
+  max-width: 100%;
+  max-height: 100%;
+  overflow: hidden;
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+}
+.recognition-preview-tile:active { cursor: grabbing; }
+.recognition-preview-tile > canvas.timer-recognition-preview {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: min(96px, 100%);
+  object-fit: contain;
+}

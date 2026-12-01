@@ -16,6 +16,10 @@ export class FramePresenter {
   previewCrop?: SourceCrop;
   displayCropOverride?: SourceCrop | null;
 
+  get framing() {
+    return this.displayCropOverride === undefined ? this.previewCrop : this.displayCropOverride ?? undefined;
+  }
+
   get snapshot() {
     return this.displayed;
   }
@@ -39,8 +43,8 @@ export class FramePresenter {
     return frame;
   }
 
-  releaseFrame(frame: OffscreenCanvas) {
-    if (frame !== this.displayed && this.reusable.length < 4) this.reusable.push(frame);
+  releaseFrame(frame: OffscreenCanvas | undefined) {
+    if (frame && frame !== this.displayed && this.reusable.length < 4) this.reusable.push(frame);
   }
 
   presentFrame(target: HTMLCanvasElement, frame: OffscreenCanvas, overlay?: OverlayPainter, overlayOnly = false) {
@@ -88,7 +92,7 @@ export class FramePresenter {
     }
     // Only this final blit touches the visible frame. Resizing happens after
     // composition too, so a new source size cannot clear the old view early.
-    const framing = this.displayCropOverride === undefined ? this.previewCrop : this.displayCropOverride ?? undefined;
+    const framing = this.framing;
     const crop = cropPixels(framing, width, height);
     const targetWidth = crop?.width ?? width, targetHeight = crop?.height ?? height;
     if (target.width !== targetWidth) target.width = targetWidth;

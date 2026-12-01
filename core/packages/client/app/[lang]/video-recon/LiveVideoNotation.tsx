@@ -13,7 +13,8 @@ function matchingMoves(before: Moves, after: Moves) {
   return mismatch < 0 ? before.length : mismatch;
 }
 
-export function LiveVideoNotation({ scramble, steps, frame, fps, start }: {
+export function LiveVideoNotation({ scramble, steps, frame, fps, start, recording }: {
+  recording?: { fileOnly: boolean; error?: string };
   scramble: string; steps: readonly MoveStep[]; frame: number; fps: number; start: number;
 }) {
   const language = useLang();
@@ -49,6 +50,13 @@ export function LiveVideoNotation({ scramble, steps, frame, fps, start }: {
   const stages = report?.lines.filter(line => line.key !== 'tail' && line.toIdx < matched) ?? [];
   const crossColor = crossColorFromLabels(stages.map(line => line.label));
   let from = 0;
+  if (recording && !moves.length) {
+    const status = recording.error ? tr({ zh: '实时识别中断，原片可在停录后复盘。', en: 'Live tracking interrupted. Review the video after recording.' })
+      : recording.fileOnly ? tr({ zh: '停录后从原片识别', en: 'Moves will be identified from the saved recording.' })
+      : scramble ? tr({ zh: '等待动作', en: 'Waiting for moves' })
+      : tr({ zh: '正在跟踪，停录后从还原状态推断打乱。', en: 'Tracking the cube. The scramble is inferred from the solved ending after recording.' });
+    return <span className="video-recon-muted" role="status">{status}</span>;
+  }
   const rows = stages.map(stage => {
     const raw = moves.slice(from, stage.toIdx + 1).map(move => move.m).join(' ');
     from = stage.toIdx + 1;

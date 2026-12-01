@@ -8,7 +8,10 @@ const renderWorkspace = vi.hoisted(() => vi.fn((props: { timerSource: { switchSo
 vi.mock('next/dynamic', () => ({ default: () => renderWorkspace }));
 vi.mock('@/hooks/useT', () => ({ useT: () => (_zh: string, en: string) => en }));
 
-it('opens a local video without camera permission, keeps its scramble, and releases a late camera grant after closing', async () => {
+it.each([
+  ['Use current scramble', 'R U'],
+  ['Without scramble', ''],
+])('imports with %s and releases a late camera grant after closing', async (choice, expected) => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   const stop = vi.fn();
   let grant!: (stream: MediaStream) => void;
@@ -19,16 +22,21 @@ it('opens a local video without camera permission, keeps its scramble, and relea
   const root = createRoot(host);
   try {
     await act(async () => root.render(createElement(TimerVideoReview, { scramble: 'R U' })));
-    expect([...host.querySelectorAll('button')].map(button => button.textContent)).toEqual(['Record', 'Choose video']);
+    expect([...host.querySelectorAll('.timer-video-source-action')].map(button => button.textContent)).toEqual(['Record', 'Choose video']);
     expect(getUserMedia).not.toHaveBeenCalled();
     const file = new File(['local clip'], 'solve.mp4', { type: 'video/mp4' });
     const picker = host.querySelector('input')!;
+    const choose = (label: string) => [...host.querySelectorAll('button')].find(button => button.textContent === label)!.click();
+    const showPicker = vi.spyOn(picker, 'click');
+    if (choice === 'Without scramble') await act(async () => choose('Use current scramble'));
+    await act(async () => choose('Choose video'));
+    expect(showPicker).toHaveBeenCalledOnce();
     Object.defineProperty(picker, 'files', { value: [file] });
     await act(async () => { picker.dispatchEvent(new Event('change', { bubbles: true })); });
     expect(document.activeElement?.getAttribute('aria-label')).toBe('Video reconstruction');
     await act(async () => root.render(createElement(TimerVideoReview, { scramble: 'F' })));
     expect(renderWorkspace.mock.lastCall?.[0]).toMatchObject({
-      mode: 'detector', timerSource: { file, scramble: 'R U' },
+      mode: 'detector', timerSource: { file, scramble: expected },
     });
     expect(getUserMedia).not.toHaveBeenCalled();
     await act(async () => host.querySelector('button')!.click());
@@ -42,4 +50,27 @@ it('opens a local video without camera permission, keeps its scramble, and relea
     vi.unstubAllGlobals();
   }
   await vi.waitFor(() => expect(stop).toHaveBeenCalledOnce());
+});
+
+it.each([
+  ['Record', 'R U', true],
+  ['Record without scramble', '', false],
+])('%s passes the selected scramble to the shared recorder', async (_label, expected, followsTimer) => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: vi.fn(() => Promise.reject(new Error('Unavailable'))) } });
+  const rootElement = document.createElement('div');
+  const root = createRoot(rootElement);
+  const onTimedCapture = vi.fn();
+  try {
+    await act(async () => root.render(createElement(TimerVideoReview, { scramble: 'R U', onTimedCapture })));
+    if (!followsTimer) await act(async () => rootElement.querySelector<HTMLButtonElement>('[role=switch]')!.click());
+    await act(async () => rootElement.querySelector<HTMLButtonElement>('.timer-video-source-action')!.click());
+    await act(async () => root.render(createElement(TimerVideoReview, { scramble: 'F', onTimedCapture })));
+    expect(renderWorkspace.mock.lastCall?.[0]).toMatchObject({
+      mode: 'record', timerSource: { scramble: expected, onTimedCapture: followsTimer ? onTimedCapture : undefined },
+    });
+  } finally {
+    act(() => root.unmount());
+    vi.unstubAllGlobals();
+  }
 });

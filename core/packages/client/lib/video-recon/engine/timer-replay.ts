@@ -13,7 +13,7 @@ export function replayWithoutImages(clip:TimerReplay):TimerReplay {
   if(!clip.frames.some(frame=>frame.image))return clip;
   return {...clip,frames:clip.frames.map(({image:_image,...frame})=>frame),missingImages:clip.frames.length};
 }
-interface Clip {id:string;start:number;captureStart:number;end?:number;clockFps:number;closed:boolean;frames:Promise<TimerReplayFrame>[];
+interface Clip {id:string;start:number;captureStart:number;end?:number;clockFps:number;retainImages:boolean;closed:boolean;frames:Promise<TimerReplayFrame>[];
   ready:TimerReplayFrame[];published:number;timer?:ReturnType<typeof setTimeout>}
 
 /** Encode the admitted opening, solve and tail. Encoding never blocks fitting. */
@@ -21,13 +21,13 @@ export class TimerReplayStore {
   private clips=new Map<string,Clip>();
   private latestId?:string;
   constructor(private publish:(clip:TimerReplay)=>void) {}
-  start(id:string,start:number,clockFps:number,captureStart=start){
+  start(id:string,start:number,clockFps:number,captureStart=start,retainImages=true){
     this.latestId=id;
     for(const previous of this.clips.values()){
       previous.ready=previous.ready.map(({image:_image,...frame})=>frame);
       previous.frames=previous.frames.map(promise=>promise.then(({image:_image,...frame})=>frame));
     }
-    this.clips.set(id,{id,start,captureStart,clockFps,closed:false,frames:[],ready:[],published:0});
+    this.clips.set(id,{id,start,captureStart,clockFps,retainImages,closed:false,frames:[],ready:[],published:0});
   }
   stop(id:string,stop:number,tailSeconds=TIMER_TAIL_SECONDS){const clip=this.clips.get(id);if(clip&&!clip.closed){clip.end=stop+tailSeconds;this.emit(clip);}}
   capture(timestamp:number,result:FrameResult,encode:()=>Promise<Blob>){
@@ -37,10 +37,10 @@ export class TimerReplayStore {
       if(clip.end!==undefined&&timestamp>=clip.end){void this.finish(clip);continue;}
       // convertToBlob snapshots pixels synchronously; the presenter's canvas
       // can then be reused while the browser encodes that snapshot off-thread.
-      if(clip.id===this.latestId&&!image){try{image=encode().catch(()=>undefined);}catch{image=Promise.resolve(undefined);}}
+      if(clip.retainImages&&clip.id===this.latestId&&!image){try{image=encode().catch(()=>undefined);}catch{image=Promise.resolve(undefined);}}
       const index=clip.frames.length;
       const rendered=replayResult(result);
-      clip.frames.push((clip.id===this.latestId?image!:Promise.resolve(undefined)).then(image=>{
+      clip.frames.push((clip.id===this.latestId&&image?image:Promise.resolve(undefined)).then(image=>{
         const frame={timestamp,result:rendered,image:clip.id===this.latestId?image:undefined};clip.ready[index]=frame;
         if(clip.end!==undefined&&!clip.closed&&this.clips.get(clip.id)===clip&&clip.timer===undefined)
           clip.timer=setTimeout(()=>{clip.timer=undefined;this.emit(clip);},100);

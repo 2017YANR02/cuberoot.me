@@ -9,7 +9,7 @@ import { useVideoViewport } from '@/hooks/useVideoViewport';
 import { downloadBlob } from '@/lib/scramble-dist/download';
 import { renderReconVideo } from '@/lib/video-tools/export';
 
-const [cube, cubingCube] = vi.hoisted(() => Array.from({ length: 2 }, () => ({ capture: vi.fn(), draw: vi.fn(), dispose: vi.fn(), setSolidFoundation: vi.fn() })));
+const [cube, cubingCube] = vi.hoisted(() => Array.from({ length: 2 }, () => ({ visibleAt: () => true, capture: vi.fn(), draw: vi.fn(), dispose: vi.fn(), setSolidFoundation: vi.fn() })));
 vi.mock('@/lib/video-tools/caption-cube', () => ({
   createCaptionCube: (_scramble: string, _solution: string, _cues: unknown, engine: string) => engine === 'cubing' ? cubingCube : cube,
 }));

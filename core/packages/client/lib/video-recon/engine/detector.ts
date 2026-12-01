@@ -136,6 +136,7 @@ export type WorkerRequest =
       crop?: import('./source-crop').PixelCrop;
       settings: Settings;
       resetTracking: boolean;
+      recordingCache?: import('./recorded-frame-observations').RecordingCacheRequest;
       /** Preserve the existing canvas alpha conversion for still images. */
       preserveAlpha?: boolean;
     };
@@ -149,7 +150,7 @@ export type WorkerResponse =
       models?:{pose:{file:string;size:number;bytes:number;sha256:string};bbox:{file:string;size:number;bytes:number;sha256:string}};
     }
   | { type: "error"; message: string }
-  | { type: "result"; result: FrameResult };
+  | { type: "result"; result: FrameResult; reused?: boolean };
 
 export const COLORS = [
   "#ffffff",
@@ -441,11 +442,24 @@ export function squareRoi(
   return [x, y, x + pixels, y + pixels];
 }
 
+export interface TrackingState { roi: Box | null; cube: CubeBox | null; baseSide: number }
+
 /** Port of experiment-records/src/live_recognition/roi_tracking.py: bbox acquisition, then pose-point tracking. */
 export class RoiTracker {
   roi: Box | null = null;
   cube: CubeBox | null = null;
   private baseSide = 0;
+
+  // Boxes are replaced, never mutated, when tracking advances.
+  get state(): TrackingState {
+    return { roi: this.roi, cube: this.cube, baseSide: this.baseSide };
+  }
+
+  restore(state: TrackingState) {
+    this.roi = state.roi;
+    this.cube = state.cube;
+    this.baseSide = state.baseSide;
+  }
 
   reset() {
     this.roi = null;

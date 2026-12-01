@@ -3,9 +3,10 @@
 import { useState, type RefObject } from 'react';
 import dynamic from 'next/dynamic';
 import { CopySuccessIcon } from '@/components/CopySuccessIcon';
-import { Copy, Download } from '@app-foundation/icons/lucide';
+import { Copy, Download, Pencil } from '@app-foundation/icons/lucide';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { CompactSelect } from '@/components/CompactSelect';
+import { Tooltip } from '@/components/Tooltip';
 import { useCopy } from '@/hooks/useCopy';
 import { tr } from '@/i18n/tr';
 import { saveBlob } from '@/lib/puzzle-image/image-export';
@@ -17,7 +18,7 @@ const NOTATION_VIEWS = ['recon', 'source'] as const;
 const SOLVER_NOTATION_VIEWS = ['recon', 'source', 'solver'] as const;
 export type NotationView = typeof SOLVER_NOTATION_VIEWS[number];
 
-export function ReconNotationToolbar({ view, onChange, canSolve, formattedText, sourceText, copyKey, imageRef, imageName, className }: {
+export function ReconNotationToolbar({ view, onChange, canSolve, formattedText, sourceText, copyKey, imageRef, imageName, className, onEdit }: {
   view: NotationView;
   onChange: (view: NotationView) => void;
   canSolve: boolean;
@@ -27,12 +28,15 @@ export function ReconNotationToolbar({ view, onChange, canSolve, formattedText, 
   imageRef: RefObject<HTMLDivElement | null>;
   imageName: string;
   className?: string;
+  onEdit?: () => void;
 }) {
   const { copiedKey, copy } = useCopy();
   const sourceView = view === 'source';
   const key = `${copyKey}:${view}`;
   const copied = copiedKey === key;
   const copyLabel = sourceView ? tr({ zh: '复制原文', en: 'Copy raw text' }) : tr({ zh: '复制复盘', en: 'Copy reconstruction' });
+
+  const editLabel = tr({ zh: '编辑复盘', en: 'Edit reconstruction' });
 
   async function downloadImage(style: ReconImageStyle | 'both', font: ReconImageFont) {
     if (!imageRef.current) throw new Error('Reconstruction image unavailable');
@@ -50,6 +54,11 @@ export function ReconNotationToolbar({ view, onChange, canSolve, formattedText, 
         <span className="sr-only" aria-live="polite">{copied ? tr({ zh: '已复制', en: 'Copied' }) : copyLabel}</span>
       </button>
       <ReconImageDownload onDownload={downloadImage} />
+      {!sourceView && onEdit && <Tooltip content={editLabel}>{tip => (
+        <button {...tip} type="button" className="detail-source-copy" aria-label={editLabel} onClick={onEdit}>
+          <Pencil size={14} aria-hidden />
+        </button>
+      )}</Tooltip>}
     </>}
   </div>;
 }

@@ -53,7 +53,8 @@ export async function exportVideoClip(file: File, range: { start: number; end: n
   downloadBlob(`${file.name.replace(/\.[^.]+$/, '')}_export.mp4`, blob);
 }
 
-export async function renderReconVideo(file: File, cues: PreparedCaptions, style: CaptionStyle, onProgress: (n: number) => void, signal: AbortSignal, cube?: CaptionCube, crop?: PixelCrop, range?: SolveRange) {
+export async function renderReconVideo(file: File, cues: PreparedCaptions, style: CaptionStyle, onProgress: (n: number) => void, signal: AbortSignal, cube?: CaptionCube, crop?: PixelCrop, range?: SolveRange,
+  paintWireframe?: (ctx: CanvasRenderingContext2D, seconds: number, crop?: PixelCrop) => void) {
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d');
   if (!ctx) throw Error('Canvas unavailable');
@@ -68,6 +69,7 @@ export async function renderReconVideo(file: File, cues: PreparedCaptions, style
       sample.draw(ctx, 0, 0);
       // Conversion rebases trimmed samples to the start of the exported clip.
       const sourceTime = sample.timestamp + (range?.start ?? 0);
+      paintWireframe?.(ctx, sourceTime, crop);
       cube?.draw(ctx, sourceTime, canvas.width, canvas.height, style.cubePosition, style.cubeScale);
       paintCaption(ctx, cues, sourceTime, canvas.width, canvas.height, style);
       return canvas;

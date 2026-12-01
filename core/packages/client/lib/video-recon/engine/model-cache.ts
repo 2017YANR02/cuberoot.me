@@ -60,7 +60,20 @@ export async function loadModelBytes(baseUrl: string, variant: Pick<ModelVariant
     const model = await verify(buffer, variant.bytes, revision);
     if (!model) throw new Error(`Model integrity check failed: ${variant.file}`);
     if (cache) {
-      try { await cache.put(url, new Response(buffer)); } catch { /* Out of quota: use the downloaded bytes. */ }
+      try {
+        // A Response constructed directly from an ArrayBuffer copies the whole
+        // model. Cache the verified bytes in slices while we still own them.
+        let offset = 0;
+        const stream = new ReadableStream<Uint8Array>({
+          pull(controller) {
+            const end = Math.min(offset + 256 * 1024, buffer.byteLength);
+            controller.enqueue(new Uint8Array(buffer, offset, end - offset));
+            offset = end;
+            if (offset === buffer.byteLength) controller.close();
+          },
+        });
+        await cache.put(url, new Response(stream));
+      } catch { /* Out of quota: use the downloaded bytes. */ }
     }
     return model;
   }

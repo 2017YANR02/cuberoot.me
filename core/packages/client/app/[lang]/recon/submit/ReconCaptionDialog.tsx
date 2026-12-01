@@ -7,6 +7,7 @@ import { CompactSelect } from '@/components/CompactSelect';
 import { usePopoverPosition } from '@cuberoot/timer-ui/popover-position';
 import { usePopoverDismiss } from '@/hooks/usePopoverDismiss';
 import '@/components/training-settings.css';
+import '../../video-recon/video-review-captions.css';
 import { createPortal } from 'react-dom';
 import type { VideoReviewSurface } from '../../video-recon/VideoReconClient';
 import { cropPixels, type PixelCrop } from '@/lib/video-recon/engine/source-crop';
@@ -57,6 +58,7 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
   const [loadingFont, setLoadingFont] = useState(false);
   const [videoSource, setSource] = useState({ width: 0, height: 0, duration: 0 });
   const workspace = review?.workspace;
+  const paintWireframe = review?.view.showWireframe ? workspace?.drawExportWireframe : undefined;
   const cubeEngine = review?.cubeEngine ?? 'three';
   const solidFoundation = cubeEngine === 'cubing' && !!review?.solidFoundation;
   const source = review ? { width: review.view.videoSize?.width ?? 0, height: review.view.videoSize?.height ?? 0, duration: review.view.duration } : videoSource;
@@ -200,7 +202,7 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
   }, [progress]);
   const canEditCaption = !!captionRect && !busy && media.width > 0 && media.height > 0 && (!review || !!review.overlay);
   const styleEditorVisible = styleEditorOpen && canEditCaption;
-  const showCubeHandle = !!cube && !busy && media.width > 0 && media.height > 0;
+  const showCubeHandle = !!cube?.visibleAt(position) && !busy && media.width > 0 && media.height > 0;
   const canEditCube = showCubeHandle && !!review?.overlay && cubeEngine === 'cubing';
   const cubeEditorVisible = cubeEditorOpen && canEditCube;
   const cubePanelStyle = usePopoverPosition({
@@ -249,7 +251,7 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
     setOutput(undefined);
     setProgress(undefined);
     return () => { task.current?.abort(); };
-  }, [file, style, prepared, cube, useCube, crop, solidFoundation]);
+  }, [file, style, prepared, cube, useCube, crop, solidFoundation, paintWireframe]);
   const paint = useCallback((time: number) => {
     const layer = canvas.current, player = video.current;
     const ctx = layer?.getContext('2d');
@@ -276,7 +278,7 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
     cube.setSolidFoundation?.(solidFoundation);
     const image = cube.capture(time, edge);
     ctx.clearRect(0, 0, edge, edge);
-    ctx.drawImage(image, 0, 0, edge, edge);
+    if (image) ctx.drawImage(image, 0, 0, edge, edge);
   }, [cube, cubeRect.edge, solidFoundation]);
   const overlay = review?.overlay;
   const readPlaybackTime = review?.view.running && !review.view.trimming ? workspace?.readReviewPlaybackTime : undefined;
@@ -412,11 +414,12 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
     task.current = controller; setProgress(0); setError('');
     try {
       const { renderReconVideo } = await import('@/lib/video-tools/export');
+      controller.signal.throwIfAborted();
       cube?.setSolidFoundation?.(solidFoundation);
       const overlays = selection?.captions !== false;
       const result = await renderReconVideo(file, overlays ? prepared : [], style, percent => {
         if (!controller.signal.aborted) setProgress(Math.min(percent, 99));
-      }, controller.signal, overlays ? cube : undefined, selection ? selection.crop : crop, selection?.range);
+      }, controller.signal, overlays ? cube : undefined, selection ? selection.crop : crop, selection?.range, paintWireframe);
       if (controller.signal.aborted) return;
       if (matchesPreview) setOutput(result);
       setProgress(100);
@@ -591,7 +594,9 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
           if (value === 'solution') onApply?.();
           else void render(true);
         }} />}
-      <CompactSelect label={t('导出', 'Export')} ariaLabel={t('导出', 'Export')} disabled={busy}
+      {busy ? <button type="button" className="btn-secondary" onClick={() => task.current?.abort()}>
+        {t('取消导出', 'Cancel export')}
+      </button> : <CompactSelect label={t('导出', 'Export')} ariaLabel={t('导出', 'Export')}
         triggerClassName="btn-primary" unstyledTrigger keyboardListNavigation showArrow
         items={[
           { value: 'solve', label: t('复盘区间（含字幕）', 'Solve clip with captions'), disabled: !valid || !ready },
@@ -602,7 +607,7 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
           if (value === 'source') downloadBlob(file.name, file);
           else if (value === 'custom') setCustomExport(file);
           else void render(false, value === 'solve' ? { range: solveRange, crop } : { range: { start: 0, end: duration } });
-        }} />
+        }} />}
       <button type="button" className="submit-reuse-btn" onClick={downloadAss}
         disabled={!valid || framing?.file !== file || !media.width || !media.height || busy}>{t('下载 ASS 字幕', 'Download ASS subtitles')}</button>
       {customExport === file && <ReconExportEditor file={file} duration={duration} initial={{ range: solveRange, crop }}
@@ -617,6 +622,8 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
     {error && <p className="submit-hint submit-hint-warn" role="alert">{error}</p>}
   </>;
   const playerSettings = <>
+    {workspace?.setShowWireframe && <BoolToggle value={!!review?.view.showWireframe}
+      onChange={workspace.setShowWireframe} disabled={busy} label={t('魔方追踪线框', 'Cube tracking wireframe')} />}
     {event === '3x3' && <BoolToggle value={useCube} onChange={setUseCube} disabled={busy}
       label={t('动画', 'Animation')} />}
     {detectedCrop && !manualCrop && <BoolToggle value={trimBars} onChange={setTrimBars} disabled={busy}

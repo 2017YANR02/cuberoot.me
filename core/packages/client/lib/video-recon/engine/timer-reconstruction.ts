@@ -36,13 +36,13 @@ export class TimerReconstruction {
   private windows=new Map<string,Window>();
   constructor(private factory:TimerSearchFactory,private update:(id:string,value:TimerReconstructionResult)=>void,
     private finished:(id:string)=>void=()=>{}) {}
-  start(id:string,scramble:string,start:number,fps:number,diagnostics=true,captureStart=start,recording=false,inferMissingScramble=recording,verifyKnownOpening=false) {
+  start(id:string,scramble:string,start:number,fps:number,diagnostics=true,captureStart=start,recording=false,inferMissingScramble=recording,verifyKnownOpening=false, videoRecording=false) {
     const knownOpening = verifyKnownOpening && scramble.trim()
       ? { scramble: scramble.trim(), frames: [], remainingMs: KNOWN_OPENING_REVERSE_LIMIT_MS }
       : undefined;
     const inferScramble = !!knownOpening || inferMissingScramble && !scramble.trim();
-    const config=createSearchConfig({scramble: knownOpening ? '' : scramble,fps,camera:true,originSeconds:captureStart,startSeconds:start,
-      openingHoldSeconds:inferScramble ? 0 : Math.max(0,start-captureStart),diagnostics,bidirectional:!recording,inferScramble});
+    const config=createSearchConfig({scramble: knownOpening ? '' : scramble,fps,camera:!videoRecording,video:videoRecording,originSeconds:captureStart,startSeconds:start,
+      openingHoldSeconds:inferScramble ? 0 : Math.max(0,start-captureStart),diagnostics,bidirectional:videoRecording || !recording,inferScramble});
     this.windows.set(id,{id,start:captureStart,config,knownOpening,frames:0,submitted:new Set(),closed:false,disposed:false,paused:false,
       searchReady:false,remainingMs:TIMER_SEARCH_LIMIT_MS});
     this.update(id,{status:'collecting'});this.prioritize();return config;

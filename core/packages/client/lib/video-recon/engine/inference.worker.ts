@@ -1,3 +1,4 @@
+import { RecordedFrameObservations } from './recorded-frame-observations';
 import { paddedPixels, posePixels, resizeLinear } from "./preprocess";
 import type * as Ort from "onnxruntime-web";
 import { loadModelBytes } from "./model-cache";
@@ -45,19 +46,32 @@ let preprocessing: "cpu" | "gpu" = "cpu";
 let frameWidth = 0,
   frameHeight = 0;
 const tracker = new RoiTracker();
+const observations = new RecordedFrameObservations();
 const send = (message: WorkerResponse) => scope.postMessage(message);
+
+async function loadSession(baseUrl: string, variant: ModelVariant, reportBytes: (bytes: number) => void) {
+  const { bytes, sha256 } = await loadModelBytes(baseUrl, variant, reportBytes);
+  const identity = { file: variant.file, size: variant.size, bytes: bytes.byteLength, sha256 };
+  reportBytes(identity.bytes);
+  try {
+    const session = await ort.InferenceSession.create(bytes, {
+      executionProviders: [backend],
+      graphOptimizationLevel: "all",
+    });
+    return { session, identity };
+  } finally {
+    // ORT copies the external model into its own WASM heap during create().
+    // Release the download before warmup allocates activations and GPU inputs.
+    if (bytes.byteLength) bytes.buffer.transfer?.(0);
+  }
+}
 
 async function loadStage(
   baseUrl: string,
   variant: ModelVariant,
   reportBytes: (bytes: number) => void,
 ): Promise<Stage> {
-  const { bytes, sha256 } = await loadModelBytes(baseUrl, variant, reportBytes);
-  reportBytes(bytes.byteLength);
-  const session = await ort.InferenceSession.create(bytes, {
-    executionProviders: [backend],
-    graphOptimizationLevel: "all",
-  });
+  const { session, identity } = await loadSession(baseUrl, variant, reportBytes);
   const canvas = new OffscreenCanvas(variant.size, variant.size);
   const context = canvas.getContext("2d", { willReadFrequently: true });
   if (!context)
@@ -85,9 +99,7 @@ async function loadStage(
           await import("./gpu-preprocess")
         ).GpuPreprocessor.create(await ort.env.webgpu.device)
       : undefined;
-  const identity={file:variant.file,size:variant.size,bytes:bytes.length,
-    sha256};
-  return { session, variant, canvas, context, gpu,identity };
+  return { session, variant, canvas, context, gpu, identity };
 }
 
 async function runStage(
@@ -223,10 +235,11 @@ scope.onmessage = async ({ data }) => {
       if (!variant)
         throw new Error("This pose input size has not been exported.");
       const runtime = new URL("runtime/", data.baseUrl);
-      ort.env.wasm.wasmPaths = backend === 'wasm' ? {
-        mjs: new URL('ort-wasm-simd-threaded.512m.mjs', runtime).href,
-        wasm: new URL('ort-wasm-simd-threaded.wasm', runtime).href,
-      } : runtime.href;
+      const loader = backend === 'webgpu' ? 'ort-wasm-simd-threaded.asyncify' : 'ort-wasm-simd-threaded';
+      ort.env.wasm.wasmPaths = {
+        mjs: new URL(`${loader}.512m.mjs`, runtime).href,
+        wasm: new URL(`${loader}.wasm`, runtime).href,
+      };
       ort.env.wasm.numThreads = wasmThreadCount(
         backend,
         self.crossOriginIsolated,
@@ -272,6 +285,12 @@ scope.onmessage = async ({ data }) => {
       tracker.reset();
     frameWidth = width;
     frameHeight = height;
+    const cached = data.recordingCache && !data.crop && !data.preserveAlpha
+      ? await observations.probe(data.recordingCache, bitmap, tracker, settings) : undefined;
+    if (cached?.result) {
+      send({ type: "result", result: cached.result, reused: true });
+      return;
+    }
     let roiSource: FrameResult["roiSource"] = tracker.roi ? "tracker" : "none";
     let bboxMs: number | null = null;
     // The full-frame detector runs only to acquire/reacquire, never on a healthy tracked frame.
@@ -371,24 +390,23 @@ scope.onmessage = async ({ data }) => {
         profile.trackingDecodeMs -
         profile.roiUpdateMs,
     );
-    send({
-      type: "result",
-      result: {
-        inputCrop,
-        detectorHashes:{pose:pose.identity.sha256,bbox:bbox.identity.sha256},
-        detections,
-        transform,
-        cube,
-        roi,
-        roiSource,
-        trackingLost,
-        bboxMs,
-        poseMs,
-        inferenceMs: (bboxMs ?? 0) + (poseMs ?? 0),
-        totalMs,
-        profile,
-      },
-    });
+    const result: FrameResult = {
+      inputCrop,
+      detectorHashes:{pose:pose.identity.sha256,bbox:bbox.identity.sha256},
+      detections,
+      transform,
+      cube,
+      roi,
+      roiSource,
+      trackingLost,
+      bboxMs,
+      poseMs,
+      inferenceMs: (bboxMs ?? 0) + (poseMs ?? 0),
+      totalMs,
+      profile,
+    };
+    cached?.save?.(result);
+    send({ type: "result", result });
   } catch (error) {
     send({
       type: "error",

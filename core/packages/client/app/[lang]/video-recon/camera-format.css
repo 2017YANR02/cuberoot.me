@@ -75,7 +75,7 @@
 .camera-format-sheet .camera-format-control[data-external], .camera-format-sheet .camera-format-control:disabled { opacity: .36; cursor: default; }
 .camera-format-sheet .camera-system-format { display: block; margin: 0 auto; min-height: 36px; font-size: .8em; }
 .camera-format-error { position: absolute; left: 50%; transform: translateX(-50%); bottom: 15rem; z-index: 6; color: var(--camera-ink, var(--foreground)); background: var(--camera-control, var(--popover)); }
-@container (orientation: landscape) {
+@container timer-viewfinder (orientation: landscape) {
   [data-viewfinder] .camera-format-trigger { left: max(28px,env(safe-area-inset-left)); top: 50%; transform: translateY(-50%); flex-direction: column-reverse; }
   [data-viewfinder] .camera-format-trigger:has(.camera-format-control[aria-pressed]) { margin-left: 0; margin-top: 22px; }
   [data-viewfinder] .camera-zooms { bottom: 50%; left: auto; right: max(12px,calc((100cqw - 100cqh * var(--camera-aspect)) / 2 + 8px)); transform: translateY(50%); flex-direction: column-reverse; }

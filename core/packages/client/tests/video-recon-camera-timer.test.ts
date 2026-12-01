@@ -22,14 +22,14 @@ it('continues file recovery past the live error and returns the decoded reconstr
   const workspace = {
     subscribe(listener: () => void) { notify = listener; return unsubscribe; },
     getSnapshot: () => snapshot,
-    reviewSimulatedCameraFile: vi.fn(() => notify()),
+    reviewRecordedFile: vi.fn(() => notify()),
     loadModel: vi.fn(),
     cleanup: vi.fn(),
   };
   vi.mocked(createVideoWorkspace).mockReturnValueOnce(workspace as unknown as VideoWorkspace);
   const pending = reviewSimulationFile('simulated', file, new AbortController().signal, () => {});
   await vi.waitFor(() => expect(workspace.loadModel).toHaveBeenCalledOnce());
-  expect(workspace.reviewSimulatedCameraFile).toHaveBeenCalledWith('simulated', file);
+  expect(workspace.reviewRecordedFile).toHaveBeenCalledWith('simulated', file);
   expect(unsubscribe).not.toHaveBeenCalled();
   snapshot = { cameraRecordingPhase: 'complete', cameraRecordingResult: result };
   notify();

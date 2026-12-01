@@ -61,17 +61,18 @@ export function VideoPlaybackControls({ playing, label, visibility, keepVisible,
     onPointerEnter={event => { if (event.pointerType !== 'touch') setHovered(true); }}
     onPointerMove={event => event.stopPropagation()}
     onPointerLeave={() => { setHovered(false); visibility.reveal(); }}>
-    <VideoSeekBar position={position} total={total} buffered={buffered} step={step} time={time} onSeek={onSeek} filmstrip={filmstrip} />
-    <div className="lesson-video-toolbar">
-      <div className="lesson-video-left">
-        <button type="button" className="lesson-video-button lesson-video-icon"
-          aria-label={playLabel} onClick={onPlay} disabled={playDisabled}>
-          {playing ? <Pause fill="currentColor" /> : <Play fill="currentColor" />}
-        </button>
-        {afterPlay}
-        <span className="lesson-video-time">{time}</span>
+    <VideoSeekBar position={position} total={total} buffered={buffered} step={step} time={time} onSeek={onSeek} filmstrip={filmstrip}>
+      <div className="lesson-video-toolbar">
+        <div className="lesson-video-left">
+          <button type="button" className="lesson-video-button lesson-video-icon"
+            aria-label={playLabel} onClick={onPlay} disabled={playDisabled}>
+            {playing ? <Pause fill="currentColor" /> : <Play fill="currentColor" />}
+          </button>
+          {afterPlay}
+          <span className="lesson-video-time">{time}</span>
+        </div>
+        <div className="lesson-video-right">{actions}</div>
       </div>
-      <div className="lesson-video-right">{actions}</div>
-    </div>
+    </VideoSeekBar>
   </div>;
 }

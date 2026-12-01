@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useT } from '@/hooks/useT';
 import { buildColorTimeline } from '@/lib/video-recon/engine/cube-colors';
 import { TIMER_TAIL_SECONDS, type TimerReconstructionResult } from '@/lib/video-recon/engine/cube-timer';
@@ -11,9 +11,27 @@ import { timecode } from '@/lib/video-recon/engine/solve-range';
 import { ProjectedCube, useVideoCubeEngine } from './ProjectedCube';
 import { ReviewControls } from './ReviewControls';
 
+import { VideoStatsStage } from './VideoStatsStage';
+import { VideoReviewCaptions } from './VideoReviewCaptions';
+import type { VerifiedVideoDraft } from './VideoSolveAnalysis';
+import type { VideoReviewSurface } from './VideoReconClient';
+import type { SourceCrop } from '@/lib/video-recon/engine/source-crop';
+import { VideoSourceFilmstrip } from '@/components/video/VideoSourceFilmstrip';
+
 export type ReplaySeek = { timestamp: number; revision: number };
 
-export function TimerReplay({ clip, reconstruction, disabled, seekRequest, onPosition, sourceFile, sourceOnly, tailSeconds = TIMER_TAIL_SECONDS }: {
+export function replayTimelines(clip: ReplayClip, reconstruction: TimerReconstructionResult) {
+  const steps = reconstruction.result?.steps ?? [];
+  try {
+    const colors = buildColorTimeline(reconstruction.config?.scramble ?? '', steps);
+    return buildCubeReplayTimelines(clip.frames, colors, {
+      fps: clip.clockFps, solved: reconstruction.status === 'solved', steps,
+      turningStartFrame: reconstruction.config?.turning_start_frame,
+    });
+  } catch { return { measured: [], projected: [] }; }
+}
+
+export function TimerReplay({ clip, reconstruction, disabled, seekRequest, onPosition, sourceFile, sourceOnly, timerReview, fileOrigin = 0, tailSeconds = TIMER_TAIL_SECONDS }: {
   clip: ReplayClip;
   reconstruction: TimerReconstructionResult;
   disabled?: boolean;
@@ -21,12 +39,22 @@ export function TimerReplay({ clip, reconstruction, disabled, seekRequest, onPos
   onPosition: (position: number) => void;
   tailSeconds?: number;
   sourceFile?: File;
+  fileOrigin?: number;
+  timerReview?: { scramble: string; onRetry: () => void };
   sourceOnly?: boolean;
 }) {
   const t = useT();
   const [cubeEngine, setCubeEngine] = useVideoCubeEngine();
   const canvas = useRef<HTMLCanvasElement>(null);
   const video = useRef<HTMLVideoElement>(null);
+  const [settings, setSettings] = useState<HTMLDivElement | null>(null);
+  const [playerMenu, setPlayerMenu] = useState<HTMLDivElement | null>(null);
+  const [overlay, setOverlay] = useState<HTMLDivElement | null>(null);
+  const [solidFoundation, setSolidFoundation] = useState(false);
+  const [metadata, setMetadata] = useState({ width: 0, height: 0, duration: 0 });
+  const [crop, setCrop] = useState<SourceCrop | null>();
+  const [preview, setPreview] = useState<VerifiedVideoDraft>();
+  const [saved, setDraft] = useState<VerifiedVideoDraft>();
   const start = clip.frames[0]?.timestamp ?? clip.start;
   const end = clip.frames.at(-1)?.timestamp ?? start;
   const [position, setPosition] = useState(start);
@@ -42,15 +70,9 @@ export function TimerReplay({ clip, reconstruction, disabled, seekRequest, onPos
       ? clip.frames.findLastIndex(row => timerReplayFrameId(row, clip.clockFps) <= lastStep.frame_index)
       : -1;
     const coverage = coverageIndex >= 0 ? { ordinal: coverageIndex + 1, timestamp: clip.frames[coverageIndex].timestamp } : undefined;
-    let timelines: ReturnType<typeof buildCubeReplayTimelines> = { measured: [], projected: [] };
-    if (!sourceOnly) try {
-      const colors = buildColorTimeline(reconstruction.config?.scramble ?? '', steps);
-      timelines = buildCubeReplayTimelines(clip.frames, colors, {
-        fps: clip.clockFps, solved, steps, turningStartFrame: reconstruction.config?.turning_start_frame,
-      });
-    } catch { /* The saved clip can be reviewed without a valid cube state. */ }
-    return { steps, solved, measured: timelines.measured, timeline: timelines.projected, coverage };
-  }, [clip.frames, clip.clockFps, reconstruction, sourceOnly]);
+    const timelines = !sourceOnly && replayTimelines(clip, reconstruction);
+    return { steps, solved, measured: timelines ? timelines.measured : [], timeline: timelines ? timelines.projected : [], coverage };
+  }, [clip, reconstruction, sourceOnly]);
   const hasRecording = useMemo(() => clip.frames.some(frame => !!frame.image), [clip.frames]);
   const index = reviewIndex(clip.frames, position);
   const current = clip.frames[index];
@@ -76,9 +98,9 @@ export function TimerReplay({ clip, reconstruction, disabled, seekRequest, onPos
   }, [sourceFile]);
   useEffect(() => {
     const element = video.current;
-    if (!sourceFile || !element || playing || Math.abs(element.currentTime - position) < 0.001) return;
-    element.currentTime = position;
-  }, [sourceFile, playing, position]);
+    if (!sourceFile || !element || playing || Math.abs(element.currentTime + fileOrigin - position) < 0.001) return;
+    element.currentTime = Math.max(0, position - fileOrigin);
+  }, [sourceFile, playing, position, fileOrigin]);
   useEffect(() => { if (disabled) setPlaying(false); }, [disabled]);
   useEffect(() => {
     if (!seekRequest) return;
@@ -97,18 +119,18 @@ export function TimerReplay({ clip, reconstruction, disabled, seekRequest, onPos
     const element = sourceFile ? video.current : null;
     let cancelled = false;
     if (element) {
-      element.currentTime = origin;
+      element.currentTime = Math.max(0, origin - fileOrigin);
       element.playbackRate = speed;
       void element.play().catch(() => { if (!cancelled) setPlaying(false); });
     }
     let animation = requestAnimationFrame(function tick(now) {
-      const next = Math.min(end, element ? element.currentTime : origin + (now - wall) * speed / 1000);
+      const next = Math.min(end, element ? element.currentTime + fileOrigin : origin + (now - wall) * speed / 1000);
       setPosition(next);
       if (next < end && !element?.ended) animation = requestAnimationFrame(tick);
       else setPlaying(false);
     });
     return () => { cancelled = true; cancelAnimationFrame(animation); element?.pause(); };
-  }, [playing, disabled, end, speed, sourceFile]);
+  }, [playing, disabled, end, speed, sourceFile, fileOrigin]);
 
   useEffect(() => {
     const element = canvas.current;
@@ -152,30 +174,58 @@ export function TimerReplay({ clip, reconstruction, disabled, seekRequest, onPos
     setPosition(Math.max(start, Math.min(end, timestamp)));
   }
 
-  function advance(direction: -1 | 1) {
+  function advance(direction: number) {
     const time = steppedTimestamp(clip.frames, position, direction);
     if (time !== undefined) seek(time);
   }
 
+  // Recognition uses the live camera clock. Caption cues and the movie start at file time zero.
+  const draft = preview ?? saved;
+  const fileDraft = useMemo(() => !fileOrigin || !draft?.cues ? draft : {
+    ...draft, cues: draft.cues.map(cue => ({ ...cue, start: cue.start - fileOrigin, end: cue.end - fileOrigin,
+      marks: cue.marks?.map(mark => mark && ({ ...mark, start: mark.start - fileOrigin,
+        end: mark.end === undefined ? undefined : mark.end - fileOrigin })) })),
+  }, [draft, fileOrigin]);
+  const seekFile = useCallback(async (time: number) => {
+    setPlaying(false);
+    setPosition(Math.max(start, Math.min(end, time + fileOrigin)));
+  }, [start, end, fileOrigin]);
+  const playback = useMemo<VideoReviewSurface['workspace']>(() => ({
+    setPreviewFraming: setCrop, previewSelection: seekFile, requestReview: seekFile,
+    readReviewPlaybackTime: () => video.current?.currentTime ?? currentPosition.current - fileOrigin,
+  }), [seekFile, fileOrigin]);
+  const fullReview = !!timerReview && !!sourceFile;
+  const transport = {
+    playing, speed, end, origin: start, position, index, length: clip.frames.length, disabled,
+    onPlay: () => { if (position >= end) setPosition(start); setPlaying(value => !value); },
+    onSpeed: setSpeed, onSeekIndex: (frame: number) => { const row = clip.frames[frame]; if (row) seek(row.timestamp); },
+    onStep: advance,
+  };
   return <section className="video-recon-replay" aria-label={t('还原回放', 'Solve replay')} onKeyDown={event => {
     if (disabled || event.defaultPrevented) return;
     const direction = frameArrow(event.nativeEvent, event.target instanceof Element ? event.target : null);
     if (direction) { event.preventDefault(); advance(direction); }
   }}>
-    <ReviewControls playing={playing} speed={speed} end={end} origin={start}
-      position={position} index={index} length={clip.frames.length} disabled={disabled}
-      onPlay={() => { if (position >= end) setPosition(start); setPlaying(value => !value); }}
-      onSpeed={setSpeed} onSeekIndex={frame => {
-        const row = clip.frames[frame];
-        if (row) seek(row.timestamp);
-      }} onStep={advance} />
+    {!fullReview && <ReviewControls {...transport} />}
     {coverage && reconstruction.status === 'failed' && <p className="video-recon-muted" role="status">
       {t(`部分复盘 · 已识别至第 ${coverage.ordinal} 帧（${timecode(coverage.timestamp - start)}）`,
         `Partial reconstruction · Recognized through frame ${coverage.ordinal} (${timecode(coverage.timestamp - start)})`)}
       {pose && index >= coverage.ordinal && t('。当前显示最后一个有效状态。', '. Showing the last available cube state.')}
     </p>}
-    <div className={!sourceOnly && (sourceFile || hasRecording) ? 'video-recon-columns' : undefined}>
-      {sourceFile && <div className="video-recon-stage">
+    <div className={fullReview ? 'video-recon-columns video-recon-results' : !sourceOnly && (sourceFile || hasRecording) ? 'video-recon-columns' : undefined}>
+      {fullReview && <section className="video-recon-source-panel">
+        <VideoStatsStage className="video-recon-stage" fileName={sourceFile.name} settingsSlotRef={setPlayerMenu}
+          frameAspect={metadata.height ? metadata.width * (crop?.width ?? 1) / (metadata.height * (crop?.height ?? 1)) : undefined}
+          playback={{ ...transport, filmstrip: <VideoSourceFilmstrip source={sourceFile} start={start - fileOrigin} end={end - fileOrigin} /> }}>
+          <div className="video-recon-source-viewport timer-replay-picture" ref={setOverlay}>
+            <video ref={video} playsInline preload="auto" aria-label={t('回放原录像', 'Original recording')}
+              onLoadedMetadata={({ currentTarget: player }) => setMetadata({ width: player.videoWidth, height: player.videoHeight, duration: Number.isFinite(player.duration) ? player.duration : end - fileOrigin })}
+              style={crop ? { width: (100 / crop.width) + '%', height: (100 / crop.height) + '%',
+                left: (-100 * crop.x / crop.width) + '%', top: (-100 * crop.y / crop.height) + '%' } : undefined} />
+          </div>
+        </VideoStatsStage>
+      </section>}
+      {!fullReview && sourceFile && <div className="video-recon-stage">
         <video ref={video} muted playsInline preload="auto" aria-label={t('回放原录像', 'Original recording')} />
       </div>}
       {!sourceFile && hasRecording && <div className="video-recon-stage">
@@ -183,9 +233,19 @@ export function TimerReplay({ clip, reconstruction, disabled, seekRequest, onPos
         {drawError && <p role="status">{t('无法显示此帧的相机画面。', 'The camera image is unavailable for this frame.')}</p>}
       </div>}
       {!sourceOnly && <ProjectedCube engine={cubeEngine} onEngineChange={setCubeEngine} pose={pose} sourceTimestamp={current?.timestamp ?? position}
-        solved={solved} steps={steps} timeline={timeline} sourceFrame={frame} sourceFps={sourceFps} clockFps={clip.clockFps} playbackSpeed={playing ? speed : 1}
+        solidFoundation={solidFoundation} solved={solved} steps={steps} timeline={timeline} sourceFrame={frame} sourceFps={sourceFps} clockFps={clip.clockFps} playbackSpeed={playing ? speed : 1}
         analysis={showAnalysis ? { scramble, steps, measured, fps:sourceFps, clockFps:clip.clockFps,
-          start:solveStart, end:stop, position, onSeek:seek, inferredScramble: !!reconstruction.result?.inferred_scramble } : undefined} />}
+          start:solveStart, end:stop, position, onSeek:seek, draftTarget: fullReview ? { scramble: timerReview.scramble, onReady: setDraft, onPreview: setPreview, openEditor: true } : undefined, inferredScramble: !!reconstruction.result?.inferred_scramble } : undefined}>
+        {fullReview && <div className="video-recon-actions video-recon-caption-actions"><div ref={setSettings} />
+          <button type="button" className="btn-secondary" onClick={timerReview.onRetry}>{t('重试', 'Retry')}</button>
+        </div>}
+      </ProjectedCube>}
     </div>
+    {fullReview && <VideoReviewCaptions event="3x3" file={sourceFile} scramble={timerReview.scramble} review={{
+      workspace: playback, cubeEngine, solidFoundation, setSolidFoundation, verifiedDraft: preview ? undefined : fileDraft, previewDraft: preview ? fileDraft : undefined, settings, playerMenu, overlay,
+      view: { videoSize: metadata, duration: metadata.duration, sourceCrop: undefined, trimming: false,
+        position: position - fileOrigin, presentedTimestamp: position - fileOrigin, running: playing, solveStart: solveStart - fileOrigin,
+        solveEnd: stop - fileOrigin, sourceFps, thumbnails: [] },
+    }} />}
   </section>;
 }
