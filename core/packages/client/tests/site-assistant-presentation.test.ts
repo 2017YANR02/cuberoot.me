@@ -454,11 +454,24 @@ describe('assistant linked table presentation',()=>{
     expect(loadFlagData).toHaveBeenCalledWith({persons:false});
   });
 
+  it('renders a saved single-country directory once and retains new details outside the rows',async()=>{
+    const source={id:'comp:Nanchang2026',title:'南昌冬季赛',href:'/wca/comp/Nanchang2026',read:true};
+    const row={...result.artifacts![0],kind:'table' as const,title:'比赛',columns:['比赛','城市','地区','日期'],
+      columnKinds:['text','text','country','date'] as const,rows:[['南昌冬季赛','Nanchang, Jiangxi','CN','2026-11-29']],links:[source.href]};
+    await render({answer:'接下来在中国举行的比赛有：\n\n- 11月29日：南昌冬季赛（江西南昌）\n\n报名截止时间尚待确认。 [[comp:Nanchang2026]]',
+      sources:[source],actions:[source],artifacts:[{...row,columnKinds:[...row.columnKinds]}]});
+    expect(document.querySelector('.site-assistant-prose')?.textContent).toBe('报名截止时间尚待确认。');
+    expect(document.querySelectorAll('a[href="/zh/wca/comp/Nanchang2026"]')).toHaveLength(1);
+    expect(document.querySelector('.site-assistant-table')?.textContent).toContain('南昌');
+    expect(document.querySelector('.site-assistant-table')?.textContent).not.toMatch(/Nanchang|Jiangxi|地区/);
+    expect(document.querySelector('.site-assistant-table .country-flag')).toBeNull();
+  });
+
   it('uses canonical country flags, including the Chinese Taipei asset, and date cells',async()=>{
     await render(result);
     const countries=document.querySelectorAll('td.site-assistant-country');
     expect(countries[0].querySelector('.fi-us.country-flag')).not.toBeNull();
-    expect(countries[0].textContent).toBe('');
+    expect(countries[0].textContent?.trim()).toBe('美国');
     expect(countries[1].querySelector('img.cr-flag-img.country-flag-ct')?.getAttribute('alt')).toBe('Chinese Taipei');
     expect(document.querySelectorAll('.comp-cell')).toHaveLength(2);
     expect([...document.querySelectorAll('td.site-assistant-date')].map(n=>n.textContent)).toEqual(['2025-07-03~06','2026-01-01']);

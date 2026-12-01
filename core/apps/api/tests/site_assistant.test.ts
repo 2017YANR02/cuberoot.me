@@ -326,7 +326,7 @@ describe('site assistant grounding', () => {
     const requests=fetcher.mock.calls.filter(([url])=>String(url).includes('/chat/completions')).map(([,options])=>JSON.parse(String(options?.body)));
     for(const request of requests)expect(JSON.parse(request.messages[1].content)).toMatchObject({now:'2026-12-31',timeContext:{today:'2026-12-31',timeZone:'America/Los_Angeles',periods:[{start:'2027-01-04',end:'2027-01-10'}]}});
     expect(result.sources.map(s=>s.id)).toEqual(['comp:InWeek']);
-    expect(result.artifacts?.[0]).toMatchObject({rows:[['In Week','City','US','2027-01-04']]});
+    expect(result.artifacts?.[0]).toMatchObject({rows:[['In Week','City','2027-01-04']]});
   });
   it('passes the validated browser time zone through the authenticated route',async()=>{
     const answer=vi.fn<typeof answerSiteQuestion>().mockResolvedValue({answer:'OK',sources:[]});
@@ -350,7 +350,7 @@ describe('site assistant grounding', () => {
       throw new Error(`Unexpected request: ${url}`);
     });
     const result=await answerSiteQuestion(question,'zh',config,AbortSignal.timeout(5000),fetcher);
-    expect(result.answer).toBe('查到 2 届世锦赛，日期见下表；点击比赛名可查看详情。');
+    expect(result.answer).toBe('世锦赛日期（2 届）');
     expect(result.sources.map(s=>s.id)).toEqual(['comp:WC2025','comp:WC2023']);
     expect(result.actions).toBeUndefined();
     expect(result.artifacts[0]).toMatchObject({links:['/wca/comp/WC2025','/wca/comp/WC2023'],columnKinds:['text','text','country','date']});
@@ -360,8 +360,8 @@ describe('site assistant grounding', () => {
       {id:'WC1982',name:"Rubik's Cube World Championship 1982",city:'Budapest',country:'HU',start_date:'1982-06-05',end_date:'1982-06-05'},
     ] : String(input).endsWith('/comp_names_zh.json') ? {} : []));
     const all=await answerSiteQuestion('历年世锦赛的日期是什么？','zh',config,AbortSignal.timeout(5000),fetcher);
-    expect(all.answer).toBe('查到 1 届世锦赛，日期见下表；点击比赛名可查看详情。');
-    expect(all.artifacts[0]).toMatchObject({rows:[['鲁比克世界锦标赛','Budapest','HU','1982-06-05']]});
+    expect(all.answer).toBe('世锦赛日期（1 届） · 匈牙利');
+    expect(all.artifacts[0]).toMatchObject({rows:[['鲁比克世界锦标赛','布达佩斯','1982-06-05']]});
     const missing=await answerSiteQuestion('WC2021 的日期是什么？','zh',config,AbortSignal.timeout(5000),fetcher);
     expect(missing.answer).toContain('未找到 2021 年世锦赛的日期');
     expect(missing.sources).toEqual([]);

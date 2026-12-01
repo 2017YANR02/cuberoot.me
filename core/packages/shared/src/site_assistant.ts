@@ -277,7 +277,7 @@ export async function* readAssistantEvents(body: ReadableStream<Uint8Array>): As
   } finally { await reader.cancel(); reader.releaseLock(); }
 }
 
-export { assistantAnswerText, assistantAnswerHistory, assistantSpokenText } from './site_assistant_export';
+export { assistantTableProse, assistantAnswerText, assistantAnswerHistory, assistantSpokenText } from './site_assistant_export';
 
 export const ASSISTANT_ERROR_TEXT: Record<AssistantErrorCode, { zh: string; en: string }> = {
   conversation_full: {zh:'本会话已达到消息上限，请新建会话。',en:'This chat has reached its message limit. Start a new chat.'},

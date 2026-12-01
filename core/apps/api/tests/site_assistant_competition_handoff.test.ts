@@ -1,9 +1,9 @@
-import { assistantAnswerHistory } from '@cuberoot/shared/site-assistant';
+import { assistantAnswerHistory, assistantAnswerText } from '@cuberoot/shared/site-assistant';
 import { EDGE_FACELET, SOLVED_FACELET } from '@cuberoot/shared/cube-facelet';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { answerSiteQuestion, canReadPublicResult } from '../src/utils/site_assistant.js';
 import { fullCubeHandoff } from '../src/utils/site_assistant_full_cube.js';
-import { listedEntryRequest, upcomingEntryRequest } from '../src/utils/site_assistant_competition_lookup.js';
+import { listedEntryRequest, upcomingDirectoryRequest, upcomingEntryRequest } from '../src/utils/site_assistant_competition_lookup.js';
 import { competitionScheduleRequest } from '../src/utils/site_assistant_competition_schedule.js';
 
 const deadline = () => AbortSignal.timeout(5000);
@@ -486,4 +486,29 @@ describe('upcoming competition registration discovery', () => {
     expect(result.answer).not.toMatch(/Fri2026|Mon2026|报名时段/);
   });
 
+});
+
+describe('upcoming competition directory',()=>{
+  it.each([['找找接下来在中国举行的比赛。','zh'],['Find upcoming competitions in China.','en']] as const)('returns one linked table for %s',async(question,lang)=>{
+    vi.setSystemTime(now);
+    const rows=['Nanchang, Jiangxi','Multiple Cities'].map((city,i)=>({id:'Open'+i,name:'Open '+i,city,country:'CN',start_date:'2026-12-31',end_date:'2027-01-01'}));
+    const fetcher=vi.fn<typeof fetch>(async url=>String(url).endsWith('/comp_names_zh.json')?json({'Open 0':'冬季赛','Open 1':'联赛'}):json(rows));
+    expect(canReadPublicResult({question,history:[],provider:'openai'})).toBe(true);
+    const answer=await answerSiteQuestion(question,lang,null,deadline(),fetcher);
+    expect(answer.artifacts).toHaveLength(1);
+    const table=answer.artifacts![0];
+    if(table.kind!=='table') throw Error('Expected a directory table');
+    expect(answer.answer).toBe(table.title);
+    expect(table.rows[0]).toHaveLength(3);
+    expect(table.rows[0][2]).toBe('2026-12-31~2027-01-01');
+    expect(table.rows[1][1]).toBe(lang==='zh'?'多地':'Multiple Cities');
+    expect(table.rows[0][1]).toMatch(lang==='zh'?/南昌.*江西/:/Nanchang, Jiangxi/);
+    expect(table.links).toEqual(['/wca/comp/Open0','/wca/comp/Open1']);
+    expect(assistantAnswerText(answer,'https://cuberoot.me')).toContain('https://cuberoot.me/wca/comp/Open1');
+    expect(assistantAnswerHistory(answer,'https://cuberoot.me')).toContain('/wca/comp/Open1');
+  });
+  it('leaves extra registration and event questions with the corresponding tools',()=>{
+    expect(upcomingDirectoryRequest('找找接下来在中国举行的比赛，还有哪些项目可以报名？',[])).toBeUndefined();
+    expect(upcomingDirectoryRequest('Find upcoming competitions in China with 4x4 finals.',[])).toBeUndefined();
+  });
 });

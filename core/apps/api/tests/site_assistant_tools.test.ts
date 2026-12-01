@@ -178,7 +178,7 @@ describe('assistant public data adapters',()=>{
       {id:'WC2025',name:"Rubik's WCA World Championship 2025",city:'Seattle',country:'US',start_date:'2025-07-03',end_date:'2025-07-06'},
     ] : []);
     expect(result.sources.map(s=>s.id)).toEqual(['comp:WC2025']);
-    expect(result.artifacts[0]).toMatchObject({rows:[["Rubik's World Championship",'Seattle','US','2025-07-03~06']]});
+    expect(result.artifacts[0]).toMatchObject({title:'Competitions · USA',rows:[["Rubik's World Championship",'Seattle','2025-07-03~06']]});
   });
   it('groups all attended competitions by host country, deduplicates rounds and preserves missing-location limits',async()=>{
     const result=await runDataTool({tool:'person_countries',wcaId:'2017YANR02'},'en',async url=>url.includes('/meta')?{lastImportedAt:'2026-10-01'}:{

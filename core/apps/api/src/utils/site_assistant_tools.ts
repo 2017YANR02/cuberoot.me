@@ -9,6 +9,7 @@ import { selectCurrentRecords, personalRecordFlags, type WcaRecordRow } from '@c
 import { displayCuberName } from '@cuberoot/shared/cuber-name-display';
 import { WCA_EVENT_ORDER, EVENT_DISPLAY_ZH, EVENT_DISPLAY_EN } from '@cuberoot/shared/wca-events';
 import { localizeCompName } from '@cuberoot/shared/comp-localize';
+import { presentCompetitionTable } from '@cuberoot/shared/site-assistant-competition-table';
 import { localizeCity } from '@cuberoot/shared/city-localize';
 import { formatDateRangeIso, isValidIsoDate } from '@cuberoot/shared/iso-date';
 import { roundChronologicalOrder } from '@cuberoot/shared/wca-round';
@@ -656,7 +657,14 @@ async function executeDataTool(call: Exclude<AssistantToolCall, {tool:'pages'|'n
       coverage:'Matching competitions in the imported site catalogs, filtered before the output limit. total is the full matched catalog count; returnedRows is only the displayed list length. Do not report returnedRows as the total when truncated. This is schedule metadata, not published results or champions, and does not establish that a competition has results. Catalog coverage is not a live exhaustive WCA check. Date filters use competition date overlap, not individual round or solve dates.',
       competitions:rows.map((c:any)=>({...c,name:compName(c.id,c.name,c.start_date)}))};
     out.sources=rows.map((c:any)=>source(`comp:${c.id}`,compName(c.id,c.name,c.start_date),`/wca/comp/${c.id}`));
-    table(label('比赛','Competitions'),[label('比赛','Competition'),label('城市','City'),label('地区','Country'),label('日期','Dates')],rows.map((c:any)=>[compName(c.id,c.name,c.start_date),c.city,c.country,formatDateRangeIso(c.start_date,c.end_date)]),rows.map((c:any)=>`/wca/comp/${c.id}`),['text','text','country','date']);
+    const title = matches.length > rows.length
+      ? label(`比赛（共 ${matches.length} 场，列出前 ${rows.length} 场）`, `Competitions (first ${rows.length} of ${matches.length})`)
+      : label('比赛','Competitions');
+    out.artifacts.push(presentCompetitionTable({
+      kind:'table', title:call.continent ? title+' · '+CONTINENT_NAMES[call.continent][lang] : title, columns:[label('比赛','Competition'),label('城市','City'),label('国家或地区','Country or region'),label('日期','Dates')],
+      columnKinds:['text','text','country','date'], links:out.sources.map(source=>source.href),
+      rows:rows.map((c:any)=>[compName(c.id,c.name,c.start_date), (lang==='zh' && c.city_zh) || c.city || '', c.country, formatDateRangeIso(c.start_date,c.end_date)]),
+    }, lang));
   } else if (call.tool === 'scrambles') {
     const all=await read(url(`${api}/wca/scrambles`,{compId:call.compId}));
     const rows=all.filter((r:any)=>r.event_id===call.event && r.round_type_id===call.round).slice(0,40);

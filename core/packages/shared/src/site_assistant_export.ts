@@ -1,4 +1,5 @@
-import { assistantAlgorithmsText, isAssistantSourceHref, SITE_ASSISTANT_HISTORY_MESSAGE_MAX_LENGTH, type AssistantAnswer, type AssistantArtifact } from './site_assistant';
+import { assistantAlgorithmsText, isAssistantSourceHref, SITE_ASSISTANT_HISTORY_MESSAGE_MAX_LENGTH, type AssistantAnswer, type AssistantArtifact, type AssistantTable } from './site_assistant';
+import { countryName } from './country-name';
 import { formatWcaResult } from './wca_format_result';
 
 function assistantArtifactText(a: AssistantArtifact, origin: string, context = false): string {
@@ -18,14 +19,50 @@ function assistantArtifactText(a: AssistantArtifact, origin: string, context = f
   return [a.title, ...a.points.map(p => [p.date, formatWcaResult(p.value, a.event, a.metric), ...(context ? [p.person, p.label] : [])].join('\t'))].join('\n');
 }
 
+/** Only discard Markdown rows when every cell is already present in a structured table. */
+export function assistantTableProse(result: AssistantAnswer): string {
+  const tables=(result.artifacts ?? []).filter(a=>a.kind==='table');
+  if (!tables.length) return result.answer;
+  const links=new Set(tables.flatMap(a=>[...a.links ?? [],...a.cellLinks?.flat() ?? []]));
+  let body=result.answer.replace(/(?:\s*\[\[[^\]\n]+\]\])+\s*$/u, suffix=>suffix.replace(/\[\[([^\]\n]+)\]\]/gu,(marker,id)=>{
+    const source=result.sources.find(source=>source.id===id);
+    return source && links.has(source.href) ? '' : marker;
+  })).trimEnd();
+  if (body.includes('|') && !/^(?: {0,3})(?:```|~~~)/m.test(body)) {
+    body=body.replace(/(?:^\|[^\n]*\|[ \t]*(?:\n|$))+/gm, block=>{
+      const grid=block.trim().split('\n').map(line=>line.trim().slice(1,-1).split('|').map(cell=>cell.trim()));
+      if (grid.length<3 || !grid[1].every(cell=>/^:?-{3,}:?$/.test(cell))) return block;
+      const [header,,...rows]=grid;
+      const same=(cells:string[],other:string[])=>cells.length===other.length && cells.every((cell,i)=>cell===other[i]);
+      return tables.some(t=>same(header,t.columns) && rows.length===t.rows.length &&
+        rows.every((row,i)=>same(row,t.rows[i]))) ? '' : block;
+    }).trim();
+  }
+  return tables.some(table=>table.title===body) ? '' : body;
+}
+
+function linkedTableText(table: AssistantTable, origin: string) {
+  const escape=(value:string)=>value.replace(/[\\|`*_\[\]<>]/g,'\\$&').replace(/\s*\n\s*/g,' ');
+  const line=(cells:string[])=>'| '+cells.join(' | ')+' |';
+  const zh=table.columns.some(column=>/[\u3400-\u9fff]/u.test(column));
+  return [table.title,'',line(table.columns.map(escape)),line(table.columns.map(()=>'---')),
+    ...table.rows.map((row,i)=>line(row.map((cell,j)=>{
+      const label=escape(table.columnKinds?.[j]==='country' ? countryName(cell,zh) : cell);
+      const href=table.cellLinks?.[i]?.[j] ?? (j===0 ? table.links?.[i] : undefined);
+      return href && isAssistantSourceHref(href) ? `[${label}](<${new URL(href,origin).href}>)` : label;
+    })))].join('\n');
+}
+
 /** Export a single answer, including its citations and structured results. */
 export function assistantAnswerText(result: AssistantAnswer, origin: string) {
-  const text = result.answer.replace(/\[\[([^\]\n]+)\]\]/g, (_marker, id: string) => {
+  const text = assistantTableProse(result).replace(/\[\[([^\]\n]+)\]\]/g, (_marker, id: string) => {
     const source = result.sources.find(s => s.id === id && isAssistantSourceHref(s.href));
     return source ? `[${source.title}](${new URL(source.href, origin).href})` : '';
   });
-  const tables = (result.artifacts ?? []).map(a => assistantArtifactText(a, origin));
-  return [text, ...tables].join('\n\n');
+  const tables = (result.artifacts ?? []).map(a =>
+    a.kind === 'table' && (a.links?.some(Boolean) || a.cellLinks?.some(row=>row.some(Boolean)))
+      ? linkedTableText(a, origin) : assistantArtifactText(a, origin));
+  return [text, ...tables].filter(Boolean).join('\n\n');
 }
 
 /** Preserve what the visitor actually saw so "the second person" has a subject. */
@@ -56,6 +93,6 @@ export function assistantAnswerHistory(result: AssistantAnswer, origin: string):
 }
 
 export function assistantSpokenText(text: string) {
-  return text.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/https?:\/\/\S+/g, '')
+  return text.replace(/^\|(?:\s*:?-{3,}:?\s*\|)+[ \t]*$/gm, '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/https?:\/\/\S+/g, '')
     .replace(/[*_`#>|]/g, '').trim();
 }

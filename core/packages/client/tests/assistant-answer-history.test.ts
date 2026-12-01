@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {SITE_ASSISTANT_HISTORY_MESSAGE_MAX_LENGTH, type AssistantAnswer} from '@cuberoot/shared/site-assistant';
+import {assistantTableProse, SITE_ASSISTANT_HISTORY_MESSAGE_MAX_LENGTH, type AssistantAnswer} from '@cuberoot/shared/site-assistant';
 import {assistantAnswerHistory, assistantAnswerText} from '@/lib/assistant-answer-export';
 
 const origin = 'https://www.cuberoot.me';
@@ -23,7 +23,19 @@ describe('assistant follow-up context', () => {
     expect(history.indexOf('比赛一')).toBeLessThan(history.indexOf('比赛二'));
     expect(history).toContain('周末冠军 (/wca/results)');
     expect(history).toContain('reverify facts with tools');
-    expect(assistantAnswerText(answer, origin)).toBe('现场计算结果见下表。\n\n周末冠军\n比赛\t选手\t平均\n比赛一\t选手一\t7.12\n比赛二\t颜瑞民\t8.53');
+    const copied = assistantAnswerText(answer, origin);
+    expect(copied).toContain('| [比赛二](<https://www.cuberoot.me/wca/comp/Second2026>) | [颜瑞民](<https://www.cuberoot.me/wca/persons/2017YANR02>) | 8.53 |');
+    expect(copied).not.toContain('UI row');
+  });
+  it('removes an identical Markdown table and keeps extra conclusions, sources and different rows', () => {
+    const table = {kind:'table' as const, title:'积分', columns:['选手','分数'], rows:[['甲','8']], links:['/wca/results']};
+    const markdown = '| 选手 | 分数 |\n| --- | --- |\n| 甲 | 8 |';
+    const result = {answer:markdown+'\n分数按决赛计算。 [[row]] [[rules]]', sources:[
+      {id:'row', title:'选手积分', href:'/wca/results', read:true},
+      {id:'rules', title:'规则', href:'/wca/regulations', read:true},
+    ], artifacts:[table]};
+    expect(assistantTableProse(result).trim()).toMatch(/^分数按决赛计算。\s*\[\[rules\]\]$/);
+    expect(assistantTableProse({...result,answer:markdown.replace('甲 | 8','甲 | 9')})).toContain('甲 | 9');
   });
   it('makes displayed row positions explicit when prose mentions a different order', () => {
     const result: AssistantAnswer = {answer:'最快的是耿暄一，其次是连允之。',sources:[],artifacts:[{

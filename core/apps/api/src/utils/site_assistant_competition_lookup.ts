@@ -155,6 +155,21 @@ function discoverParts(question:string,timeZone:string) {
   if (parts && facets?.listEvents) return {search:parts[1],registration:facets.registration};
 }
 
+/** A plain directory request has no event, registration, or ranking qualifiers. */
+export function upcomingDirectoryRequest(question:string, history:readonly {role:string;content:string}[]) {
+  if (hasStandingCompetitionConstraint(history)) return;
+  const text=question.normalize('NFKC').trim().replace(/[?.!。]+$/u,'').trim();
+  const zh=text.replace(/\s+/g,'').replace(/^(?:请|帮我)?(?:找找|查查|列出|看看|查一下)?/u,'');
+  const match=/^(?:接下来|即将|近期)在(.+?)(?:举行|举办)的(?:WCA)?(?:魔方)?(?:比赛|赛事)$/iu.exec(zh)
+    ?? /^(.+?)(?:接下来|近期|即将)(?:有|会有|举办|举行)(?:哪些|什么|哪几场)(?:WCA)?(?:魔方)?(?:比赛|赛事)$/iu.exec(zh)
+    ?? /^(?:接下来|近期)(.+?)有(?:哪些|什么|哪几场)(?:WCA)?(?:魔方)?(?:比赛|赛事)$/iu.exec(zh)
+    ?? /^(?:(?:please )?(?:find|list|show(?: me)?) |what are (?:the )?)?(?:the )?upcoming (?:wca )?competitions in (.+)$/i.exec(text);
+  const region=match && competitionHostRegion(match[1]);
+  if (!region) return;
+  const continent=region.kind==='continent' ? CONTINENT_CODES.find(code=>CONTINENT_NAMES[code].en===region.en) : undefined;
+  return {tool:'competitions' as const, query:'',country:region.kind==='country' ? region.id : '',continent,upcoming:true,limit:CALENDAR_ENTRY_LIMIT};
+}
+
 export function upcomingEntryRequest(question:string, history:readonly {role:string;content:string}[], timeZone='UTC') {
   const parts=discoverParts(question,timeZone);
   if (!parts || hasStandingCompetitionConstraint(history)) return;

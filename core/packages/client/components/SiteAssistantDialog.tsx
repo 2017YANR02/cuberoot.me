@@ -33,7 +33,7 @@ import AssistantAlgorithmCards from './AssistantAlgorithmCards';
 import type { AssistantAlgorithmCard } from '@cuberoot/shared/site-assistant';
 import ReconCaseLink from './ReconCaseLink';
 import AssistantImagePreview from './AssistantImagePreview';
-import { assistantAnswerText, SITE_ASSISTANT_REFERENCE_MAX_LENGTH, type AssistantReference } from '@cuberoot/shared/site-assistant';
+import { assistantTableProse, assistantAnswerText, SITE_ASSISTANT_REFERENCE_MAX_LENGTH, type AssistantReference } from '@cuberoot/shared/site-assistant';
 import type { AssistantProgress } from '@cuberoot/shared/site-assistant';
 import { prepareAssistantImage } from '@/lib/site-assistant-images';
 import { ClearButton } from '@/components/ClearButton';
@@ -41,6 +41,7 @@ import { CompactSelect } from '@/components/CompactSelect';
 import AssistantComposerSettings from './AssistantComposerSettings';
 import AssistantAnswerBody from './AssistantAnswerBody';
 import Link from '@/components/AppLink';
+import { compactCompetitionProse, isCompetitionDirectoryTable, presentCompetitionTable } from '@cuberoot/shared/site-assistant-competition-table';
 import { Flag } from '@/components/Flag';
 import { CompCell } from '@/components/CompCell/CompCell';
 import { loadFlagData } from '@/lib/country-flags';
@@ -240,7 +241,11 @@ function AssistantAnswerPaint({text,animate,requestId,onComplete,complete}:{text
 function answerPresentation(result:AssistantAnswer,partial?:boolean) {
   const sources=result.sources.filter(source=>isAssistantSourceHref(source.href));
   // Do not flash incomplete citation syntax as provider chunks arrive.
-  const text=result.answer.replace(/\[\[[^\]\n]*\]?$/, '').replace(/\[$/, '');
+  let text=(partial ? result.answer : assistantTableProse(result)).replace(/\[\[[^\]\n]*\]?$/, '').replace(/\[$/, '');
+  const only=result.artifacts?.length===1 ? result.artifacts[0] : undefined;
+  if (!partial && only?.kind==='table' && isCompetitionDirectoryTable(only)) {
+    text=compactCompetitionProse(text,only,only.columns[1]==='城市'?'zh':'en');
+  }
   const linkedInTable=result.artifacts?.some(a=>a.kind==='table' && (a.links?.includes(sources[0]?.href) || a.cellLinks?.some(row=>row.includes(sources[0]?.href))));
   const withFallback=!partial && !text.includes('[[') && sources.length===1 && !linkedInTable ? text+`[[${sources[0].id}]]` : text;
   return {sources,text,withFallback};
@@ -253,6 +258,7 @@ export function SiteAssistantAnswerText({result,partial,requestId,shared=false,a
     const index=sources.findIndex(source=>source.id===id);
     return index<0 ? '' : `[${index+1}](#assistant-source-${index})`;
   });
+  if (!markdown) return <AssistantAnswerPaint text={result.answer} animate={animate} requestId={requestId} complete={!partial} onComplete={onRevealComplete}/>;
   return <div className="site-assistant-prose"><Suspense fallback={<p>{text.replace(/\[\[[^\]\n]+\]\]/g, '')}</p>}><Markdown skipHtml remarkPlugins={[remarkGfm,remarkAssistantLinks(resolveLink)]}
     allowedElements={['p','strong','em','del','code','pre','ul','ol','li','blockquote','h1','h2','h3','h4','hr','br','a','span','table','thead','tbody','tr','th','td']}
     components={{table:({children})=><div className="site-assistant-table"><table>{children}</table></div>,a:({href,children})=>{
@@ -278,14 +284,16 @@ function AssistantModal({ children, onClose, motionRef }: { children: ReactNode;
   return createPortal(<div ref={motionRef} className="site-assistant-backdrop" {...backdrop}>{children}</div>, document.body);
 }
 
-export function SiteAssistantResult({artifact: a, lang}: {artifact: NonNullable<AssistantAnswer['artifacts']>[number]; lang: 'en' | 'zh'}) {
+export function SiteAssistantResult({artifact, lang}: {artifact: NonNullable<AssistantAnswer['artifacts']>[number]; lang: 'en' | 'zh'}) {
+  const a=artifact.kind==='table' ? presentCompetitionTable(artifact,lang) : artifact;
+  const directory=a.kind==='table' && isCompetitionDirectoryTable(a);
   if (a.kind === 'algorithms') return <AssistantAlgorithmCards result={a}/>;
   return a.kind==='cube-photo'?<PhotoChatResult result={a}/>:a.kind==='progress'?<Progress chart={a}/>:<section><h4>{a.title}</h4><div className="site-assistant-table"><table><thead><tr>{a.columns.map((c,k)=><th key={k}>{c}</th>)}</tr></thead><tbody>{a.rows.map((row,k)=><tr key={k}>{row.map((cell,c)=>{
             const kind=a.columnKinds?.[c];
             const href=a.cellLinks?.[k]?.[c] ?? (c===0 ? a.links?.[k] : undefined);
             const compId=href && /^\/wca\/comp\/([A-Za-z0-9_-]+)$/.exec(href)?.[1];
             const dateColumn=a.columnKinds?.indexOf('date') ?? -1;
-            const content=kind==='country' && cell ? <span title={countryName(cell,lang==='zh')}><Flag iso2={cell} spanClassName="country-flag" imgClassName="country-flag-ct"/></span> : compId ? <CompCell compId={compId} compName={cell} isZh={lang==='zh'} date={dateColumn>=0 ? row[dateColumn] : null}/> : cell;
+            const content=kind==='country' && cell ? <span title={countryName(cell,lang==='zh')}><Flag iso2={cell} spanClassName="country-flag" imgClassName="country-flag-ct"/>{directory && ' '+countryName(cell,lang==='zh')}</span> : compId ? <CompCell noFlag={!!directory} compId={compId} compName={cell} isZh={lang==='zh'} date={dateColumn>=0 ? row[dateColumn] : null}/> : cell;
             return <td key={c} className={kind==='date' ? 'site-assistant-date' : kind==='country' ? 'site-assistant-country' : undefined}>{href && isAssistantSourceHref(href) ? <Link prefetch={false} href={href} {...sourceLinkProps(href)}>{content}</Link> : content}</td>;
           })}</tr>)}</tbody></table></div></section>;
 }
@@ -585,7 +593,7 @@ export default function SiteAssistantDialog({practiceChatId,onAuthSend,authSendL
           {revealDone && !!remainingActions.length && <div className="site-assistant-response-actions site-assistant-navigation">{remainingActions.map(actionLink)}</div>}
           {turn.result.artifacts?.map((a,j)=>!revealDone && a.kind!=='algorithms' ? null : a.kind==='algorithms'?<AssistantAlgorithmCards key={j} result={a} onAsk={busy ? undefined : question=>onAsk(question)} onChange={onAlgorithmChange && !turn.partial ? (card,expected,next)=>changeAlgorithm(i,j,card,expected,next) : undefined}/>:<SiteAssistantResult key={j} artifact={a} lang={lang}/>)}
         </AssistantAnswerBody>}
-          {turn.result && revealDone && !(isRunning(turn,i)) && <AssistantAnswerActions key={turn.requestId ?? i} turn={turn} lang={lang} active={active} onFeedback={onFeedback} onQuote={()=>useQuote(quote(turn,i,'assistant'))} onRetry={i===turns.length-1 && !error && !paused && !busy && editing===null ? ()=>turn.references?.length ? onAsk(turn.question,true,turn.images,turn.references) : onAsk(turn.question,true,turn.images) : undefined} onBranch={onBranch && !turn.partial && !busy ? ()=>onBranch(i) : undefined} preview={<><SiteAssistantAnswerText result={turn.result}/>{turn.result.artifacts?.filter(a=>a.kind==='algorithms').map((a,j)=><AssistantAlgorithmCards key={j} result={a}/>)}</>}/>}
+          {turn.result && revealDone && !(isRunning(turn,i)) && <AssistantAnswerActions key={turn.requestId ?? i} turn={turn} lang={lang} active={active} onFeedback={onFeedback} onQuote={()=>useQuote(quote(turn,i,'assistant'))} onRetry={i===turns.length-1 && !error && !paused && !busy && editing===null ? ()=>turn.references?.length ? onAsk(turn.question,true,turn.images,turn.references) : onAsk(turn.question,true,turn.images) : undefined} onBranch={onBranch && !turn.partial && !busy ? ()=>onBranch(i) : undefined} preview={<><SiteAssistantAnswerText result={turn.result}/>{turn.result.artifacts?.map((a,j)=><SiteAssistantResult key={j} artifact={a} lang={lang}/>)}</>}/>}
           {turn.partial && hasPartialContent && !(isRunning(turn,i)) && <p className="site-assistant-incomplete">{tr({zh:'回答未完成',en:'Answer incomplete'})}</p>}
           {turn===recoveryTurn && recovery}
         </section>;})}
