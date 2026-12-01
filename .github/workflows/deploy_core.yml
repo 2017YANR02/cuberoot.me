@@ -285,7 +285,7 @@ jobs:
           set -euo pipefail
           staging="$1"
           live=/root/core-api/dist
-          for file in server.bundle.js server.bundle.js.map search-worker-entry.js drive-video.mjs index-assistant-knowledge.mjs recheck-recon-completion.mjs; do
+          for file in server.bundle.js server.bundle.js.map search-worker-entry.js product-analytics-worker.mjs drive-video.mjs index-assistant-knowledge.mjs recheck-recon-completion.mjs; do
             if [ -f "$live/$file" ]; then cp -p "$live/$file" "$staging/dist/$file"; fi
           done
           if [ -d "$live/photo-runtime" ]; then cp -a "$live/photo-runtime" "$staging/dist/"; fi
@@ -299,6 +299,7 @@ jobs:
             "$API_DIR/dist/server.bundle.js" \
             "$API_DIR/dist/server.bundle.js.map" \
             "$API_DIR/dist/search-worker-entry.js" \
+            "$API_DIR/dist/product-analytics-worker.mjs" \
             "$API_DIR/dist/drive-video.mjs" \
             "$API_DIR/dist/index-assistant-knowledge.mjs" \
             "$API_DIR/dist/recheck-recon-completion.mjs" \
@@ -467,6 +468,7 @@ jobs:
           test -f "$staging/dist/server.bundle.js"
           test -f "$staging/dist/drive-video.mjs"
           test -f "$staging/dist/search-worker-entry.js"
+          test -f "$staging/dist/product-analytics-worker.mjs"
           test -f "$staging/dist/cubeopt/prepare.mjs"
           test -f "$staging/dist/cubeopt/prepare-egg.mjs"
           test -f "$staging/dist/cubeopt/provision.mjs"

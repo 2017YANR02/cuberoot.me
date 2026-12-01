@@ -726,7 +726,7 @@ const ENDPOINTS: Ep[] = [
   { d: 'platform', m: 'POST', p: '/v1/platform/me/privacy/consents', g: 'login', c: 'no-store', zh: '明确授予或撤回分析授权，需要幂等键', en: 'Explicitly grant or withdraw analytics consent with an idempotency key' },
   { d: 'platform', m: 'POST', p: '/v1/platform/analytics', g: 'login', c: 'no-store', zh: '仅在已授权时记录最小化分析事件', en: 'Record a minimized analytics event only after consent' },
   { d: 'platform', m: 'POST', p: '/v1/platform/analytics/events', g: 'public', c: 'no-store', zh: '默认批量记录登录及匿名白名单事件，按事件 ID 去重', en: 'Ingest default member and anonymous allowlisted events with event-ID deduplication' },
-  { d: 'platform', m: 'GET', p: '/v1/platform/admin/product-analytics', g: 'admin', c: 'no-store', zh: '按人群聚合页面、入口漏斗与登录用户使用频率', en: 'Aggregate pages, entry funnels and account usage frequency by audience' },
+  { d: 'platform', m: 'GET', p: '/v1/platform/admin/product-analytics', g: 'admin', c: 'no-store', zh: '读取最近一次成功的产品使用统计，首次生成时返回待处理状态', en: 'Read the last successful product analytics report or its initial pending status' },
   { d: 'platform', m: 'POST', p: '/v1/platform/courses/:courseId/enrollment', g: 'login', c: 'no-store', zh: '领取免费课程权益', en: 'Claim a free-course entitlement' },
   { d: 'platform', m: 'POST', p: '/v1/platform/invites/redeem', g: 'login', c: 'no-store', zh: '核销邀请并授予权益', en: 'Redeem an invite and grant entitlement' },
   { d: 'platform', m: 'POST', p: '/v1/platform/learning/lessons/:lessonId/quiz', g: 'login', c: 'no-store', zh: '提交测验并评分', en: 'Submit and grade a lesson quiz' },

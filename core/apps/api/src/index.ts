@@ -132,6 +132,7 @@ import { platformCompetitionDeviceReportRoutes } from './routes/platform_competi
 import { platformOrganizerApplicationRoutes } from './routes/platform_organizer_applications.js';
 import { platformLearningRoutes } from './routes/platform_learning.js';
 import { productAnalyticsRoutes } from './routes/product_analytics.js';
+import { startProductAnalyticsReports } from './platform/product_analytics_scheduler.js';
 import { startProductAnalyticsCleanup } from './platform/product_analytics.js';
 import { platformDb } from './platform/db.js';
 import { platformCommerceRoutes } from './routes/platform_commerce.js';
@@ -455,6 +456,7 @@ startPrewarmCron();
 startMonitors();
 startIdentityChoiceCleanup();
 startProductAnalyticsCleanup(platformDb());
+const stopProductAnalyticsReports = startProductAnalyticsReports();
 startAssistantMonitorCleanup();
 startTranslationSync();
 
@@ -494,5 +496,5 @@ const server = serve({ fetch: app.fetch, port: PORT, hostname: '0.0.0.0' }, () =
 });
 const stopRuntimeDiagnostics = startRuntimeDiagnostics();
 const stopAssistantWorker = durableAssistantWorker.start();
-server.once('close', () => { void stopRuntimeDiagnostics(); void stopAssistantWorker(); });
+server.once('close', () => { void stopRuntimeDiagnostics(); void stopAssistantWorker(); void stopProductAnalyticsReports(); });
 injectWebSocket(server);

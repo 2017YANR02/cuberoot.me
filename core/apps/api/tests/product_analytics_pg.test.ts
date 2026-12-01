@@ -11,6 +11,7 @@ vi.mock('../src/platform/auth.js', () => ({
 }));
 import { productAnalyticsRoutes as app } from '../src/routes/product_analytics.js';
 import { cleanupProductAnalytics } from '../src/platform/product_analytics.js';
+import { createProductAnalyticsRefresh } from '../src/platform/product_analytics_refresh.js';
 import type { PlatformDb } from '../src/platform/db.js';
 
 const event = (extra: Partial<ProductAnalyticsEvent> = {}): ProductAnalyticsEvent => ({
@@ -33,6 +34,7 @@ it('normalizes private/dynamic routes and rejects payload contents outside the v
 const url = process.env.PRODUCT_ANALYTICS_TEST_DATABASE_URL;
 describe.skipIf(!url)('default product analytics with real PostgreSQL', () => {
   let db: ReturnType<typeof postgres>;
+  let refresh: ReturnType<typeof createProductAnalyticsRefresh>;
   const schema = `analytics_${randomUUID().replaceAll('-', '')}`;
   const subjectToken = randomUUID();
   const sessionId = randomUUID();
@@ -55,8 +57,11 @@ describe.skipIf(!url)('default product analytics with real PostgreSQL', () => {
     }
     // Verify the exact migration against PG 13, rather than mocking SQL strings.
     await db.unsafe(readFileSync(new URL('../migrations/0309_product_analytics.sql', import.meta.url), 'utf8'));
+    await db.unsafe(readFileSync(new URL('../migrations/0375_product_analytics_reports.sql', import.meta.url), 'utf8'));
+    // Force historical reads, modifications and matching funnel events across batches.
+    refresh = createProductAnalyticsRefresh(db, { batchSize: 2, pauseMs: 0 });
   });
-  afterAll(async () => { if (db) { await db.unsafe(`DROP SCHEMA ${schema} CASCADE`); await db.end(); } });
+  afterAll(async () => { refresh?.close(); if (db) { await db.unsafe(`DROP SCHEMA ${schema} CASCADE`); await db.end(); } });
 
   it('accepts anonymous and member events without consent and deduplicates retries', async () => {
     const events = [event()];
@@ -83,10 +88,17 @@ describe.skipIf(!url)('default product analytics with real PostgreSQL', () => {
     expect((await write('/analytics/events', { sessionId, events }, true)).status).toBe(202);
     state.admin = true;
     await write('/analytics/events', { sessionId: randomUUID(), events: [event()] }, true);
+    const pending = await app.request('/admin/product-analytics?v=3&days=28');
+    expect(pending.status).toBe(202);
+    expect(pending.headers.get('Retry-After')).toBe('10');
+    expect(await pending.json()).toEqual({ status: 'pending' });
+    expect((await app.request('/admin/product-analytics?v=2&days=28')).status).toBe(503);
+    await refresh.run();
     const response = await app.request('/admin/product-analytics?days=28');
     expect(response.headers.get('Cache-Control')).toBe('private, no-store');
     const report = await response.json();
     expect(response.status, JSON.stringify(report)).toBe(200);
+    expect(report.generatedAt).toEqual(expect.any(String));
     expect(report.coverage).toBe('default_web');
     expect(report.features.find((row: {feature:string}) => row.feature === 'timer')).toMatchObject({interactingSessions:1, usingSessions:1});
     expect(report.summary.accountUsers).toBe(1);
@@ -96,6 +108,11 @@ describe.skipIf(!url)('default product analytics with real PostgreSQL', () => {
     expect(JSON.stringify(report)).not.toContain(sessionId);
     await db.unsafe("UPDATE platform_analytics_events SET occurred_at=NOW()-INTERVAL '32 days', expires_at=NOW()-INTERVAL '1 day'");
     await cleanupProductAnalytics(db as unknown as PlatformDb);
+    const stale = await app.request('/admin/product-analytics?v=3&days=28&refresh=1');
+    expect(await stale.json()).toEqual(report);
+    await refresh.run([{ days: 28, audience: 'public' }]);
+    const updated = await (await app.request('/admin/product-analytics?v=3&days=28')).json();
+    expect(updated.summary.events).toBe(0);
     expect((await db.unsafe('SELECT COUNT(*)::int AS count FROM platform_analytics_events'))[0].count).toBe(0);
     state.admin = false;
   });
@@ -134,6 +151,7 @@ describe.skipIf(!url)('default product analytics with real PostgreSQL', () => {
     await db.unsafe('UPDATE platform_analytics_events SET occurred_at = $1 WHERE id = $2', [at(-1_802_000), boundaryImpression.id]);
     await db.unsafe('UPDATE platform_analytics_events SET occurred_at = $1 WHERE id = $2', [at(-1_801_000), boundaryClick.id]);
     state.admin = true;
+    await refresh.run();
     for (const audience of ['public', 'member', 'anonymous', 'admin']) {
       const response = await app.request('/admin/product-analytics?days=28&audience=' + audience);
       const report = await response.json();
@@ -143,6 +161,18 @@ describe.skipIf(!url)('default product analytics with real PostgreSQL', () => {
         expect(report.entries[0]).toMatchObject({ impressions: 6, clicks: 4, usedAfterClick: 1 });
       } else expect(report.entries).toEqual([]);
     }
+    const first = await (await app.request('/admin/product-analytics?days=28')).json();
+    await db.unsafe("DELETE FROM platform_analytics_events WHERE event_name = 'web.feature_use'");
+    // Inject a failed save after changes have been consumed. The previous snapshot
+    // must remain readable, and retry must use the corrected projection.
+    await db.unsafe("ALTER TABLE platform_product_analytics_reports ADD CONSTRAINT reject_fixture_report CHECK (false) NOT VALID");
+    await expect(refresh.run([{ days: 28, audience: 'public' }])).rejects.toThrow();
+    expect(await (await app.request('/admin/product-analytics?days=28')).json()).toEqual(first);
+    await db.unsafe('ALTER TABLE platform_product_analytics_reports DROP CONSTRAINT reject_fixture_report');
+    await refresh.run([{ days: 28, audience: 'public' }]);
+    const latest = await (await app.request('/admin/product-analytics?days=28')).json();
+    expect(latest.entries[0]).toMatchObject({ impressions: 6, clicks: 4, usedAfterClick: 0 });
+    expect(latest.frequency).toEqual([]);
     state.admin = false;
   });
 

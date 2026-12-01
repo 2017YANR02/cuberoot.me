@@ -36,6 +36,8 @@ export async function recordAnalyticsBatch(subject: AnalyticsSubject, sessionId:
 export async function cleanupProductAnalytics(db: PlatformDb): Promise<void> {
   await platformQuery(db, `DELETE FROM platform_analytics_events WHERE id IN (
     SELECT id FROM platform_analytics_events WHERE expires_at <= NOW() ORDER BY expires_at LIMIT 5000)`);
+  await platformQuery(db, `DELETE FROM platform_product_analytics_changes WHERE expires_at <= NOW() AND event_id IN (
+    SELECT event_id FROM platform_product_analytics_changes WHERE expires_at <= NOW() ORDER BY expires_at LIMIT 5000)`);
 }
 
 export function startProductAnalyticsCleanup(db: PlatformDb): void {

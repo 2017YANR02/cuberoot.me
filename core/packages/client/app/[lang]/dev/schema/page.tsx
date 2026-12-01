@@ -432,6 +432,7 @@ const TABLES: Table[] = [
     'platform_invite_redemptions', 'platform_qr_codes', 'platform_qr_revisions', 'platform_qr_scans',
     'platform_qr_templates', 'platform_qr_card_jobs', 'platform_privacy_consents',
     'platform_analytics_events', 'platform_analytics_daily_aggregates', 'platform_retention_jobs',
+    'platform_product_analytics_reports', 'platform_product_analytics_changes',
     'platform_reconciliation_records', 'platform_audit_events', 'platform_outbox_events',
     'platform_idempotency_requests',
   ] },
@@ -622,6 +623,7 @@ const TABLES: Table[] = [
 ];
 
 const MIGRATIONS: { n: number; slug: string; desc: Bi }[] = [
+  { n: 375, slug: 'product_analytics_reports', desc: { zh: '保存最近一次成功的产品使用统计，并记录待同步的事件变更。', en: 'Store the last successful product analytics reports and queue event changes.' } },
   { n: 374, slug: 'magic_stew_nav_site', desc: { zh: '将 Magic Stew 加入复盘工具目录。', en: 'Add Magic Stew to the reconstruction tools directory.' } },
   { n: 373, slug: 'inbox_push', desc: { zh: '支持五端设备注册和所有站内消息的系统通知。', en: 'Register devices across five platforms for inbox notifications.' } },
   { n: 372, slug: 'weekly_arena', desc: { zh: '新增独立的周擂台赛季、地区榜、逐把成绩与智能魔方复盘。', en: 'Add weekly seasons, regional standings, attempts and smart cube replays.' } },

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { InfoTooltip } from '@/components/InfoTooltip/InfoTooltip';
 import { SkeletonBlock } from '@/components/ContentSkeleton';
 import { DashboardChart } from '../Dashboard';
@@ -12,8 +12,8 @@ import AppLink from '@/components/AppLink';
 import { CompactSelect } from '@/components/CompactSelect';
 import MoreToggle from '@/components/MoreToggle';
 import { useT } from '@/hooks/useT';
-import { useAuthUser, useIsAdmin } from '@/lib/auth-store';
-import { fetchProductAnalytics } from '@/lib/product-analytics-api';
+import { useIsAdmin, useOwnerKey } from '@/lib/auth-store';
+import { fetchProductAnalytics, type ProductAnalyticsSnapshot } from '@/lib/product-analytics-api';
 import '@/components/sticky-table.css';
 import '../admin.css';
 import './product-analytics.css';
@@ -26,37 +26,79 @@ const percent = (part: number, total: number) => total > 0 ? `${(part / total * 
 export default function ProductAnalyticsPage() {
   const t = useT();
   const admin = useIsAdmin();
-  const user = useAuthUser();
-  const owner = user?.uid ?? user?.wcaId;
+  const owner = useOwnerKey();
   const [mounted, setMounted] = useState(false);
-  const [days, setDays] = useState(28);
-  const [audience, setAudience] = useState<AnalyticsReportAudience>('public');
-  const [view, setView] = useState<View>('features');
-  const [refresh, setRefresh] = useState(0);
-  const [data, setData] = useState<ProductAnalyticsReport | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
   useEffect(() => setMounted(true), []);
-  useEffect(() => {
-    setError(false);
-    if (!mounted || !admin) return;
-    const controller = new AbortController();
-    let current = true;
-    const timeout = setTimeout(() => controller.abort(), 15_000);
-    setLoading(true);
-    void fetchProductAnalytics(days, audience, controller.signal).then(result => {
-      if (current) setData(result);
-    }).catch(() => { if (current) setError(true); }).finally(() => {
-      clearTimeout(timeout);
-      if (current) setLoading(false);
-    });
-    return () => { current = false; clearTimeout(timeout); controller.abort(); };
-  }, [mounted, admin, owner, days, audience, refresh]);
 
   if (!mounted) return <main className="admin-hub" />;
   if (!admin) return <main className="admin-hub"><h1>{t('产品使用分析', 'Product usage analytics')}</h1>
     <p className="admin-hub__status">{t('只有管理员可以查看统计数据。', 'Only administrators can view analytics.')}</p>
     <AppLink href="/account" prefetch={false}>{t('前往账号页', 'Go to account')}</AppLink></main>;
+
+  return <ProductAnalyticsContent key={owner} />;
+}
+
+function ProductAnalyticsContent() {
+  const t = useT();
+  const [days, setDays] = useState(28);
+  const [audience, setAudience] = useState<AnalyticsReportAudience>('public');
+  const [view, setView] = useState<View>('features');
+  const [refresh, setRefresh] = useState(0);
+  const lastRefresh = useRef(0);
+  const [snapshots, setSnapshots] = useState<Record<string, ProductAnalyticsSnapshot>>({});
+  const [request, setRequest] = useState<{ key: string; status: 'loading' | 'ready' | 'pending' | 'error' }>();
+  const key = `${days}:${audience}`;
+  const data = snapshots[key];
+  const status = request?.key === key ? request.status : 'loading';
+  const loading = status === 'loading';
+
+  useEffect(() => {
+    let current = true;
+    let controller: AbortController | undefined;
+    let poll: ReturnType<typeof setTimeout>;
+    let manual = refresh !== lastRefresh.current;
+    let autoPoll = false;
+    lastRefresh.current = refresh;
+    setRequest({ key, status: 'loading' });
+
+    const load = async () => {
+      controller = new AbortController();
+      const timeout = setTimeout(() => controller?.abort(), 15_000);
+      let pollMs = 60_000;
+      try {
+        const result = await fetchProductAnalytics(days, audience, controller.signal, manual);
+        if (!current) return;
+        autoPoll = !result || Boolean(result.generatedAt);
+        if (result) {
+          setSnapshots(previous => result.generatedAt && previous[key]?.generatedAt === result.generatedAt
+            ? previous
+            : { ...previous, [key]: result });
+        } else {
+          pollMs = 10_000;
+        }
+        setRequest({ key, status: result ? 'ready' : 'pending' });
+      } catch {
+        if (current) setRequest({ key, status: 'error' });
+      } finally {
+        manual = false;
+        clearTimeout(timeout);
+        if (current && autoPoll) poll = setTimeout(checkVisible, pollMs);
+      }
+    };
+    const checkVisible = () => {
+      if (document.visibilityState === 'hidden') {
+        poll = setTimeout(checkVisible, 10_000);
+      } else {
+        void load();
+      }
+    };
+    void load();
+    return () => {
+      current = false;
+      controller?.abort();
+      clearTimeout(poll);
+    };
+  }, [key, days, audience, refresh]);
 
   const audienceItems: Array<{ value: AnalyticsReportAudience; label: string }> = [
     { value: 'public', label: t('公开用户', 'Public users') },
@@ -79,13 +121,17 @@ export default function ProductAnalyticsPage() {
         <InfoTooltip icon={HelpCircle} iconSize={15} ariaLabel={t('人群说明', 'About audiences')} content={t('公开用户包含登录账号和匿名会话，排除管理员。匿名会话不能去重为独立访客。', 'Public users include signed-in accounts and anonymous sessions, excluding administrators. Anonymous sessions cannot be deduplicated into unique visitors.')} />
         <button type="button" className="admin-boot__refresh" disabled={loading} onClick={() => setRefresh(value => value + 1)}><RefreshCw size={16} aria-hidden />{t('刷新', 'Refresh')}</button>
       </div>
-        {data?.summary.lastEventAt && <p className="admin-dashboard__updated">{t('最新事件（UTC）', 'Latest event (UTC)')}：{data?.summary.lastEventAt.replace('T', ' ').slice(0, 19)}</p>}
+      {data?.generatedAt && <p className="admin-dashboard__updated">{t('统计更新时间（UTC）', 'Report updated (UTC)')}：{data.generatedAt.replace('T', ' ').slice(0, 19)}</p>}
+      {data?.summary.lastEventAt && <p className="admin-dashboard__updated">{t('最新事件（UTC）', 'Latest event (UTC)')}：{data?.summary.lastEventAt.replace('T', ' ').slice(0, 19)}</p>}
       {loading && !data && <div role="status" aria-label={t('正在加载统计…', 'Loading analytics…')}>
         <div className="admin-dashboard__metrics">{Array.from({ length: 4 }, (_, i) => <div key={i} data-site-surface="panel"><SkeletonBlock style={{ width: '45%', height: 22 }} /><strong><SkeletonBlock className="admin-dashboard__number-skeleton" /></strong></div>)}</div>
         <div className="admin-dashboard__toolbar"><SkeletonBlock style={{ width: 240, height: 38 }} /></div>
         <section className="admin-dashboard__panel" data-site-surface="panel"><SkeletonBlock style={{ width: 120, height: 24 }} /><SkeletonBlock className="admin-dashboard__chart admin-dashboard__chart-placeholder" /></section>
       </div>}
-      {error && <p role="alert">{t('统计暂时不可用，请稍后刷新。', 'Analytics is unavailable. Refresh to try again.')}</p>}
+      {status === 'pending' && !data && <p role="status">{t('后台正在生成统计，完成后会自动显示。', 'Analytics is being prepared and will appear automatically.')}</p>}
+      {status === 'error' && <p role="alert">{data
+        ? t('暂时无法读取最新统计，当前显示上次成功的结果。', 'The latest report could not be loaded. Showing the last successful result.')
+        : t('统计暂时不可用，请稍后刷新。', 'Analytics is unavailable. Refresh to try again.')}</p>}
       {data && <>
         <div className="admin-dashboard__metrics">
           {[[t('统计会话', 'Sessions'), data.summary.sessions], [t('登录账号', 'Signed-in accounts'), data.summary.accountUsers],
