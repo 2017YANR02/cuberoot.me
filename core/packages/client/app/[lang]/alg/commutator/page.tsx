@@ -132,7 +132,7 @@ export default function CommutatorPage() {
                 </a>
             </header>
 
-            <LiquidGlassChips ariaLabel={t('交换子工具视图', 'Commutator tool view')}
+            <LiquidGlassChips ariaLabel={t('换位子工具视图', 'Commutator tool view')}
                 items={[
                     { value: 'home', label: t('首页', 'Home') },
                     { value: 'decompose', label: t('魔方公式', "Rubik's cube") },
