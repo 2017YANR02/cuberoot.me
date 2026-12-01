@@ -37,6 +37,7 @@
 import { reportSeconds } from './report-presentation';
 import ReportContent from './ReportContent';
 import { REPLAY_SPEEDS, reportPlayback, reportPlayerAction, playbackMoveDurationTicks, type ReportPlayerState } from './report-player';
+import type { PlaybackGesture } from './report-notation';
 import type { ReportAction } from './report-content';
 import { lazy, Suspense, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import type { ReactNode, Ref } from 'react';
@@ -80,7 +81,7 @@ interface Props {
   /** 已从姿态流确认、并排除了中层/宽层的整体转体。关闭陀螺仪时用它驱动离散姿态。 */
   rotations?: readonly HumanRotation[];
   /** 右栏。拿得到游标和 seek,所以是渲染 prop 而不是普通 children。 */
-  side?: (ctx: { idx: number; seek: (i: number) => void; playFrom: (i: number, atMs?: number) => void }) => ReactNode;
+  side?: (ctx: { idx: number; gesture?: PlaybackGesture; seek: (i: number) => void; playFrom: (i: number, atMs?: number) => void }) => ReactNode;
   /** 这把录到的姿态流(base64,见 `_lib/bluetooth/gyro_track.ts`)。有才给开关。 */
   gyro?: string | null;
   /** 录这把的魔方型号,用来挑传感器基。 */
@@ -144,6 +145,9 @@ export default function PlaybackPanel({
     const index = typeof next === 'function' ? next(previous.track === moves ? previous.index : indexForTrack()) : next;
     return previous.track === moves && previous.index === index ? previous : { track: moves, index };
   });
+  // The rebuilt track emits one entry per displayed gesture, including
+  // rotations that consume no encoder event and therefore share a raw index.
+  const gestures = useMemo(() => lines?.flatMap(line => line.moveRanges?.map((_, index) => ({ line, index })) ?? []), [lines]);
   const rawIdx = idx > 0 ? moves[idx - 1].rawAfter : 0;
   const playerRef=useRef<ReportPlayerState>({index:0,timeMs:0,playing:false,speed:1,posed:false,run:0});
   const rangeEndMs = playerRef.current.rangeEndMs;
@@ -339,6 +343,6 @@ export default function PlaybackPanel({
           currentIdx={rawIdx}
           onSeek={seekRaw}
         />,
-    notation:side?.({idx:rawIdx,seek:seekRaw,playFrom}),
+    notation:side?.({idx:rawIdx,gesture:useRebuilt ? gestures?.[idx - 1] : undefined,seek:seekRaw,playFrom}),
   }}/></>;
 }

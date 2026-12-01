@@ -1,7 +1,8 @@
 import type { ReferenceResult, StageReference } from '@cuberoot/shared/timer/reconstruct/reference';
 import type { ReconstructLocalize } from './report-content';
-import { buildNormalizedSolution, findCrossLineIndex, hasNormalizableCrossMove } from '@cuberoot/shared/recon-ground-truth';
+import { buildNormalizedSolution, findCrossLineIndex, normalizeLines, hasNormalizableCrossMove } from '@cuberoot/shared/recon-ground-truth';
 import { formattedReconMoves, originalReconNotation, simplifyF2lRotations, type ReconTextResult } from '@cuberoot/shared/timer/reconstruct/recon-text';
+import { findTokenPositions } from '../recon/text-tokens';
 import { METHODS } from '@cuberoot/shared/timer/reconstruct/methods';
 import { reconCommentLinks, type ReconCommentCases } from '@cuberoot/shared/recon/comment-links';
 import { cubeColorGroups, cubeColorGroupPunctuation, leadingCubeColors, crossColorFromLabels, f2lDisplayColors } from '../cube-color-model';
@@ -118,7 +119,13 @@ export function projectReconNotation(recon: ReconTextResult | null, method: Reco
   const inspection = normalized && inspectionOffset ? normalizedLines[0].split('//')[0].trim() : shownRecon?.inspection ?? '';
   const lines = (shownRecon?.lines ?? []).map((line, i) => {
     const normalizedLine = normalized && i + inspectionOffset <= crossLine;
-    return { line, normalizedLine, groupKey: reconNotationGroup(line, method), moves: normalizedLine
+    // Normalization lifts rotations into inspection and expands slices into two
+    // outer turns. Preserve which original gesture produced each written turn.
+    const sourceIndices = normalizedLine
+      ? normalizeLines(line.moves.map(move => findTokenPositions(move).map(token => token.text)),
+        { expandSlices: true }).perLine.flatMap((moves, index) => moves.map(() => index))
+      : undefined;
+    return { line, normalizedLine, sourceIndices, groupKey: reconNotationGroup(line, method), moves: normalizedLine
       ? normalizedLines[i + inspectionOffset].split('//')[0].trim().split(/\s+/).filter(Boolean)
       : formattedReconMoves(line) };
   });

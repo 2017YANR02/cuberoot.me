@@ -27,6 +27,7 @@ export interface ReportNode {
   columns?: ReportNode[]; rows?: { id: string; label: string; className?: string; cells: ReportNode[] }[];
   tone?: number; href?: string; state?: string; stage?: string; colors?: string; fills?: string[];
   segments?: {id:string;fraction:number;tone:number;label:string}[];
+  highlight?: [number, number];
   tokens?: {token:string;before:ReportAction;after:ReportAction}[];
 }
 export interface ReportUIState {

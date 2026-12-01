@@ -8,6 +8,10 @@ import { loadAlg } from '@cuberoot/shared/alg';
 import './notation-line.css';
 import { algHtmlRuns } from '@cuberoot/shared/alg-html';
 
+export function CurrentMove({ children }: { children: ReactNode }) {
+  return <span className="recon-move-current" aria-current="step">{children}</span>;
+}
+
 /** Shared case-name lookup; both hosts consume the same library index. */
 export function useNotationCases(text: string, enabled = true): ReconCommentCases {
   const sets = useMemo(() => enabled ? [...new Set(text.split('\n').flatMap(line =>
@@ -147,7 +151,7 @@ export default function NotationLine({ line, lineStart = 0, cursorOffset = null,
     const link = links.find(link => a >= link.start && b <= link.end);
     if (timeStart !== undefined && a >= timeStart && timeStart > commentStart)
       parts.push(<span key={`time${a}`} className="recon-stage-duration" data-recon-text-length={b - a}>{marked}</span>);
-    else if (inHl) parts.push(<span key={`h${a}`} className="recon-move-current">{marked}</span>);
+    else if (inHl) parts.push(<CurrentMove key={`h${a}`}>{marked}</CurrentMove>);
     else if (link) parts.push(<Fragment key={`link${a}`}>{renderLink(link.href, marked)}</Fragment>);
     else parts.push(<Fragment key={`text${a}`}>{marked}</Fragment>);
   }

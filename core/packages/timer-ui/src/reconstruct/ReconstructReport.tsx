@@ -501,13 +501,13 @@ function ReconstructReportBody({
           rotations={reconText?.rotations}
           gyro={solve.gyro ?? null}
           deviceModel={solve.device?.model ?? null}
-          side={playbackRecon ? ({ idx, playFrom }) => (
+          side={playbackRecon ? ({ idx, gesture, playFrom }) => (
             <StepMoveList
               method={method}
               recon={reconText}
               reference={analysis?.reference ?? null}
               slotReference={analysis?.slotReference ?? null}
-              currentIdx={idx}
+              currentIdx={idx} currentGesture={gesture}
               onSeek={playFrom}
               notice={<ReportContent node={extras.notice} dispatch={()=>host.onEnableGyro?.()}/>}
               feedback={<ReportContent node={extras.feedback} dispatch={action=>onReconFeedback?.(reduceReportUI(initialReportUI(solve.reconOk),action).feedback??undefined)}/>}
@@ -584,8 +584,8 @@ function TrainingReportBody({ solve, isZh, history, onUseScramble, onReconFeedba
     playback: <PlaybackPanel method="training" event={solve.event} scramble={solve.scramble} moves={solve.moves ?? []}
       viewRotation={view.rotation} totalMs={solve.timeMs} isZh={isZh} lines={recon.lines} rotations={recon.rotations}
       gyro={solve.gyro ?? null} deviceModel={solve.device?.model ?? null}
-      side={({ idx, playFrom }) => <StepMoveList method="training" recon={recon} reference={null} slotReference={null}
-        currentIdx={idx} onSeek={playFrom}
+      side={({ idx, gesture, playFrom }) => <StepMoveList method="training" recon={recon} reference={null} slotReference={null}
+        currentIdx={idx} currentGesture={gesture} onSeek={playFrom}
         notice={<ReportContent node={extras.notice} dispatch={() => host.onEnableGyro?.()} />}
         feedback={<ReportContent node={extras.feedback} dispatch={action => onReconFeedback?.(
           reduceReportUI(initialReportUI(solve.reconOk), action).feedback ?? undefined)} />} />} />,

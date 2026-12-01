@@ -119,6 +119,31 @@ describe('SolutionView caret mapping', () => {
     expect(text).toBe(`${moves} // OLL(CP)`);
   });
 
+  it('follows each playback gesture within a line, including a rotation with no encoder turn', async () => {
+    const moves = ['R2', 'y', "U'"];
+    const line: ReconTextResult['lines'][number] = {
+      kind: 'pll', key: 'pll', moves, fromIdx: 0, toIdx: 2, label: 'PLL',
+      recognitionMs: null, executionMs: null, stepMs: null,
+      moveRanges: moves.map((token, i) => ({ token, startIdx: i === 0 ? 0 : 2,
+        endIdx: i === 2 ? 2 : 1, ts: 100 * (i + 1), endTs: 100 * (i + 1) })),
+    };
+    const recon = { scramble: 'F', inspection: '', lines: [line], text: formatReconLine(line),
+      turns: 2, stm: 2, seconds: 1, tps: 2, rotations: [], blindPairs: 0 };
+    async function show(currentIdx: number, index?: number) {
+      await act(async () => root.render(createElement(ReconstructHostContext.Provider, { value: {
+        localize: value => value.en, writeClipboardText: async () => {}, replayUrl: () => '', recordGyro: false,
+      } }, createElement(StepMoveList, { method: 'training', recon, reference: null, slotReference: null,
+        currentIdx, currentGesture: index === undefined ? undefined : { line, index } }))));
+      return [...host.querySelectorAll('.recon-move-current')].map(el => el.textContent);
+    }
+    expect(await show(0)).toEqual([]);
+    expect(await show(2, 0)).toEqual(['R2']);
+    expect(await show(2, 1)).toEqual(['y']);
+    expect(await show(3, 2)).toEqual(["U'"]);
+    expect(await show(1)).toEqual(['R2']);
+    expect(await show(0)).toEqual([]);
+  });
+
   it.each([true, false])('copies a whole timer row with playback enabled=%s', async canSeek => {
     const lines: ReconTextResult['lines'] = [{ kind: 'pll', key: 'pll', moves: ['R', 'U', "R'"],
       label: 'PLL-T', fromIdx: 7, toIdx: 9, recognitionMs: null, executionMs: null, stepMs: null }];

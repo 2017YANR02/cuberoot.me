@@ -1030,7 +1030,6 @@ button.stl-track:focus-visible { outline: 2px solid var(--ring); outline-offset:
 .sml-scramble .sml-diagram { top: calc((1.7em - 21px) / 2); }
 .sml-line + .sml-line { margin-top: 6px; }
 .sml-line[data-state='future'] { opacity: 0.42; }
-.sml-line[data-state='now'] .sml-moves { font-weight: 700; }
 /* 「第 n 对」和动作同一行(见 StepMoveList.tsx),所以它自己带小字号和弱化色,
    不再靠一个包住整行的 .sml-sub 容器。 */
 .sml-sub-name { font-size: 11px; color: var(--muted-foreground); }

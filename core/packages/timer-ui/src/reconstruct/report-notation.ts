@@ -7,6 +7,8 @@ import type { ReconstructLocalize } from './report-content';
 import { reportHasLibraryNotation, projectReconNotation, projectReconComment, reconCommentFills, reconNotationState } from './report-presentation';
 import { groupNode, textNode, buttonNode, type ReportNode, type ReportUIState, type ReportAction } from './report-content';
 
+export type PlaybackGesture = { line: ReconTextResult['lines'][number]; index: number };
+
 export const RECON_NOTATION_COPY = {
   original: { zh: '显示原始记录', en: 'Show original record' },
   simplified: { zh: '显示化简记录', en: 'Show simplified record' },
@@ -14,7 +16,7 @@ export const RECON_NOTATION_COPY = {
 };
 
 export function reportNotation(recon:ReconTextResult|null,method:ReconstructionType,state:ReportUIState,tr:ReconstructLocalize,options:{
-  copyMode?:'copy'|'system';prepared?:ReturnType<typeof prepareReportNotation>;currentIdx?:number|null; canSeek?:boolean; cases?:ReconCommentCases;
+  copyMode?:'copy'|'system';prepared?:ReturnType<typeof prepareReportNotation>;currentIdx?:number|null; currentGesture?:PlaybackGesture; canSeek?:boolean; cases?:ReconCommentCases;
   caseHref?:(line:number,colors:string)=>string|undefined;
   inspectionColors?:(moves:string)=>string|undefined;
   wasteBrackets?:(text:string,scramble:string)=>Map<number,string>;
@@ -27,22 +29,43 @@ export function reportNotation(recon:ReconTextResult|null,method:ReconstructionT
   const labels=recon.lines.map(line=>line.label);
   const color=(id:string,colors:string):ReportNode=>({id,kind:'color',colors:f2lDisplayColors(colors,crossColorFromLabels(labels)),fills:reconCommentFills(colors,labels),className:'sml-label-chip'});
   for(const [i,item] of projection.lines.entries()){
-    const {line,normalizedLine}=item,sourceLine=i+projection.inspectionOffset;
+    const {line,sourceIndices}=item,sourceLine=i+projection.inspectionOffset;
     const tokens=options.wasteBrackets&&method==='cfop'?(decorated.split(/\r?\n/)[sourceLine]??'').split('//')[0].trim().split(/\s+/).filter(Boolean):item.moves;
     const copyText=(decorated.split(/\r?\n/)[sourceLine]??'').trim();
     const rowAction:ReportAction=options.canSeek?{type:'play-from',value:line.fromIdx,timeMs:line.fromMs,copyText}:{type:'copy-line',copyText};
+    const gesture = options.currentGesture;
+    const rawIndex = (options.currentIdx ?? 0) - 1;
+    const playedRange = gesture?.line.moveRanges?.[gesture.index];
+    let activeIndex = -1;
+    if (gesture?.line.key === line.key && playedRange) {
+      const same = line.moveRanges?.[gesture.index];
+      if (same && same.token === playedRange.token && same.startIdx === playedRange.startIdx &&
+          same.endIdx === playedRange.endIdx && same.ts === playedRange.ts) activeIndex = gesture.index;
+    }
+    if (activeIndex < 0 && (!gesture || gesture.line.key === line.key)) {
+      activeIndex = line.moveRanges?.findIndex(range => range.startIdx <= rawIndex && rawIndex <= range.endIdx)
+        ?? (line.toIdx - line.fromIdx + 1 === line.moves.length ? rawIndex - line.fromIdx : -1);
+    }
+    let highlight: [number, number] | undefined;
+    let offset = 0;
     const ranges=tokens.map((token,j)=>{
-      const range=normalizedLine?undefined:line.moveRanges?.[j];
+      const index = sourceIndices ? sourceIndices[j] : j;
+      const range = index === undefined ? undefined : line.moveRanges?.[index];
+      if (index === activeIndex && activeIndex >= 0) {
+        const start = offset + (token.startsWith('(') ? 1 : 0);
+        highlight = [highlight?.[0] ?? start, offset + token.length - (token.endsWith(')') ? 1 : 0)];
+      }
+      offset += token.length + 1;
       const before:ReportAction={type:'play-from',value:range?.startIdx??line.fromIdx,timeMs:range?.ts,copyText};
       const after:ReportAction=range?{type:'play-from',value:(range.seekEndIdx??range.endIdx)+1,timeMs:range.endTs,copyText}:before;
       return {token,before,after};
     });
     const comments=projectReconComment(line.label??'',libraryNotation ? 'cfop' : method,options.cases??new Map(),colors=>options.caseHref?.(sourceLine,colors)).map((part,j)=>({...part.colors?color(String(j),part.colors):textNode(String(j),part.text),href:part.href}));
     const body=groupNode('body',[
-      {id:'moves',kind:'moves',text:tokens.join(' '),tokens:ranges,action:rowAction,className:`sml-moves${options.canSeek?' is-seek':''}`,title:options.canSeek?tr({zh:'复制本行并定位回放',en:'Copy this line and seek playback'}):tr({zh:'复制本行',en:'Copy this line'})},
+      {id:'moves',kind:'moves',text:tokens.join(' '),highlight,tokens:ranges,action:rowAction,className:`sml-moves${options.canSeek?' is-seek':''}`,title:options.canSeek?tr({zh:'复制本行并定位回放',en:'Copy this line and seek playback'}):tr({zh:'复制本行',en:'Copy this line'})},
       comments.length?groupNode('comment',comments,'sml-label','flow'):null,
     ],'sml-body','flow');
-    const row:ReportNode={...groupNode(line.key,[line.kind!=='inspection'?{id:`diagram:${sourceLine}`,kind:'slot' as const}:null,body],'sml-line sml-line-with-diagram','flow'),state:reconNotationState(line,options.currentIdx)??undefined};
+    const row:ReportNode={...groupNode(line.key,[line.kind!=='inspection'?{id:`diagram:${sourceLine}`,kind:'slot' as const}:null,body],'sml-line sml-line-with-diagram','flow'),state:highlight?'now':reconNotationState(line,options.currentIdx)??undefined};
     const lineText=tokens.join(' ')+(line.label?' // '+line.label:'');
     row.notation=method==='training'&&!libraryNotation?undefined:{line:lineText,crossColor:crossColorFromLabels(labels),
       links:libraryNotation?reconCommentLinks(lineText,options.cases,set=>options.caseHref?.(sourceLine,set)).flatMap(link=>{

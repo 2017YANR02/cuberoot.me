@@ -31,7 +31,7 @@
 import { useClipboardFeedback } from '../browser-clipboard';
 import ReportContent from './ReportContent';
 import { reportHasLibraryNotation } from './report-presentation';
-import { reportNotation, prepareReportNotation } from './report-notation';
+import { reportNotation, prepareReportNotation, type PlaybackGesture } from './report-notation';
 import { initialReportUI, reduceReportUI } from './report-content';
 import { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -45,6 +45,7 @@ import type { ReferenceResult, SlotReference } from '@cuberoot/shared/timer/reco
 import type { ReconstructionType } from '@cuberoot/shared/timer/reconstruct/recon-text';
 
 export interface StepMoveListProps {
+  currentGesture?: PlaybackGesture;
   method?: ReconstructionType;
   recon: ReconTextResult | null;
   /** 保留调用契约；公式列表不显示参考步数评价。 */
@@ -69,7 +70,7 @@ export interface StepMoveListProps {
 
 const NoLineDiagrams: NonNullable<ReconstructHost['LineDiagramProvider']> = ({ children }) => children(() => null, () => undefined);
 
-export default function StepMoveList({method='cfop',recon,currentIdx,onSeek,notice,feedback,clipboardText,toolbar}:StepMoveListProps) {
+export default function StepMoveList({method='cfop',recon,currentIdx,currentGesture,onSeek,notice,feedback,clipboardText,toolbar}:StepMoveListProps) {
   const host=useReconstructHost(), {LineDiagramProvider=NoLineDiagrams}=host;
   const [ui,setUI]=useState(initialReportUI);
   const libraryNotation = reportHasLibraryNotation(recon, method);
@@ -80,7 +81,7 @@ export default function StepMoveList({method='cfop',recon,currentIdx,onSeek,noti
   const { copy, feedback: copyFeedback } = useClipboardFeedback(copyScope, host.writeClipboardText);
   if(!recon)return null;
   return <LineDiagramProvider scramble={recon.scramble} text={projection.displayText} enabled={libraryNotation}>{(diagramAt,caseHrefAt)=>{
-    const content=reportNotation(recon,method,{...ui,copied:copyFeedback?.copied ? copyFeedback.target : null},host.localize,{prepared,currentIdx,canSeek:Boolean(onSeek),cases:commentCases,caseHref:caseHrefAt,inspectionColors:host.inspectionColors,wasteBrackets:host.wasteBrackets,
+    const content=reportNotation(recon,method,{...ui,copied:copyFeedback?.copied ? copyFeedback.target : null},host.localize,{prepared,currentIdx,currentGesture,canSeek:Boolean(onSeek),cases:commentCases,caseHref:caseHrefAt,inspectionColors:host.inspectionColors,wasteBrackets:host.wasteBrackets,
       notice:notice?{id:'notice',kind:'slot'}:null,feedback:feedback?{id:'feedback',kind:'slot'}:null});
     const slots:Record<string,React.ReactNode>={notice,feedback,
       'diagram:scramble':host.renderScrambleDiagram?.(recon.scramble)};

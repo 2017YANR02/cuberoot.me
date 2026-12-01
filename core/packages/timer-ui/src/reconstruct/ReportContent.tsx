@@ -9,7 +9,7 @@ import { TimerDifficultyHelp } from '../TimerDifficultyHelp';
 import CubeColorChip from '../CubeColorChip';
 import { useReconstructHost } from './ReconstructHost';
 import { getTextOffsetInElement, snapCaretToLine } from '../recon/text-cursor';
-import NotationLine from '../recon/NotationLine';
+import NotationLine, { CurrentMove } from '../recon/NotationLine';
 import { notationHit } from './report-notation';
 import type { ReportNode, ReportAction } from './report-content';
 
@@ -40,7 +40,11 @@ export default function ReportContent({node,dispatch,slots={}}:{node:ReportNode|
   const Toggle=host.BoolToggle??BoolToggle;
   switch(node.kind){
     case 'color':return <CubeColorChip localize={host.localize} colors={node.colors??''} className={node.className}/>;
-    case 'moves':return node.action?<span role="button" tabIndex={0} className={node.className} title={node.title} onKeyDown={event=>{
+    case 'moves': {
+      const text = node.text ?? '';
+      const mark = node.highlight;
+      const content = mark ? <>{text.slice(0, mark[0])}<CurrentMove>{text.slice(mark[0], mark[1])}</CurrentMove>{text.slice(mark[1])}</> : text;
+      return node.action?<span role="button" tabIndex={0} className={node.className} title={node.title} onKeyDown={event=>{
       if(event.key==='Enter'||event.key===' '){event.preventDefault();dispatch(node.action!);}
     }} onClick={event=>{
       const raw=event.detail?getTextOffsetInElement(event.currentTarget,{x:event.clientX,y:event.clientY}):-1;
@@ -48,7 +52,8 @@ export default function ReportContent({node,dispatch,slots={}}:{node:ReportNode|
       let start=0;const positions=(node.tokens??[]).map(t=>{const p={start,end:start+t.token.length,text:t.token};start=p.end+1;return p;});
       const offset=snapCaretToLine(raw,node.text??'',positions),index=positions.findIndex(p=>p.end>=offset);
       const action=notationHit(node,index,index>=0&&offset>positions[index].start);if(action)dispatch(action);
-    }}>{node.text}</span>:<span className={node.className}>{node.text}</span>;
+    }}>{content}</span>:<span className={node.className}>{content}</span>;
+    }
     case 'bar':return <div className="sa-bar" role="img" aria-label={node.text}>{node.segments?.map(s=><span key={s.id} className="sa-bar-seg" data-tone={s.tone} style={{width:s.fraction*100+'%'}} title={s.label}/>)}</div>;
     case 'slot':return slots[node.id]??null;
     case 'text':return node.icon==='info'&&node.title
