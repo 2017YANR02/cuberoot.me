@@ -48,6 +48,26 @@
 .admin-hub__status { margin: 16px 0; color: var(--muted-foreground); }
 .admin-hub__account-link { color: var(--accent); }
 
+.admin-tax__portals { row-gap: 24px; }
+.admin-tax__steps { margin: 16px 0; padding-inline-start: 1.5em; list-style: decimal; line-height: 1.6; }
+.admin-tax__steps li + li { margin-top: 16px; }
+.admin-tax__steps p { margin: 4px 0 0; }
+.admin-tax__menu-path { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.admin-tax__menu-segment { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
+.admin-tax__menu-arrow { color: var(--muted-foreground); }
+.admin-tax__menu-node {
+  padding: 2px 8px;
+  border: 1px solid color-mix(in srgb, var(--signal-info) 65%, var(--background));
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--signal-info) 32%, var(--background));
+  color: var(--foreground);
+  font-size: .875rem;
+  overflow-wrap: anywhere;
+}
+.admin-tax__deadlines { font-size: .9375rem; line-height: 1.6; }
+.admin-tax__deadlines h3 { margin: 0 0 4px; font-size: 1em; }
+.admin-tax__deadlines p { margin: 0 0 6px; }
+
 .admin-hub.admin-hub--dashboard { width: min(1240px, calc(100% - 32px)); }
 .admin-dashboard { margin-bottom: 40px; }
 .admin-dashboard h2, .admin-dashboard h3, .admin-dashboard h4 { margin: 0 0 12px; font-weight: 600; }
