@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { renderUnfoldedSvg } from '@cuberoot/shared/cube-unfolded-svg';
 import { ReviewCubeOrbit } from '@cuberoot/timer-ui/video/cube-orbit';
 import { capturedCubeSampler } from '@cuberoot/timer-ui/video/captured-cube-replay';
@@ -22,8 +22,8 @@ import '@cuberoot/timer-ui/StageSolver.css';
 
 const StageSolver = lazy(() => import('@cuberoot/timer-ui/StageSolver'));
 
-export function InstalledReviewResult({ result, language, origin, timeMs, onSeek, movieTime, playing, readTime, engine, onEngineChange }: {
-  engine: VideoCubeEngine; onEngineChange(engine: VideoCubeEngine): void;
+export function InstalledReviewResult({ actions, result, language, origin, timeMs, onSeek, movieTime, playing, readTime, engine, onEngineChange }: {
+  actions: ReactNode; engine: VideoCubeEngine; onEngineChange(engine: VideoCubeEngine): void;
   movieTime:number; playing:boolean; readTime():number;
   result: ReviewResult; language: 'zh' | 'en'; origin: string; timeMs: number; onSeek(ms: number): void;
 }) {
@@ -120,6 +120,8 @@ export function InstalledReviewResult({ result, language, origin, timeMs, onSeek
       <CuberReconPlayer order={3} scramble={result.rawScramble ?? result.scramble} alg={raw} playerRef={cube} backView={false} hideControls />
     </div>}
     <section className="video-recon-result-notation" aria-label={tr({zh: '复盘结果', en: 'Reconstruction'})}>
+      <div className="installed-review-tools">
+      <div className="video-recon-actions">{actions}</div>
       <ReconNotationToolbar view={view} onChange={setView} tr={tr} canSolve={!!result.scramble} sourceText={source}
         formattedText={formatted} copyKey={view === 'source' ? source : formatted} onEdit={edit === undefined ? () => { setView('recon'); setEdit(text); setError(''); } : undefined}
         downloadImage={async (style, font) => {
@@ -132,7 +134,7 @@ export function InstalledReviewResult({ result, language, origin, timeMs, onSeek
             anchor.click();
             setTimeout(() => URL.revokeObjectURL(anchor.href), 0);
           }
-        }} />
+        }} /></div>
       {view === 'source' && <ReconSourceText text={source} label={tr({zh: '复盘原文', en: 'Reconstruction source'})} />}
       {view === 'solver' && <Suspense><StageSolver scramble={scramble} lang={language} compact allowProgressiveReveal inlineSolutions /></Suspense>}
       {view === 'recon' && edit !== undefined && <div className="recon-caption-editor">

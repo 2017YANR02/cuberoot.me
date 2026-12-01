@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { Replace, RotateCcw } from 'lucide-react';
 import { TimerRoomDialog } from '@cuberoot/timer-ui';
 import { ReviewCubeOrbit } from '@cuberoot/timer-ui/video/cube-orbit';
 import { measuredCubeSampler } from '@cuberoot/timer-ui/video/captured-cube-replay';
@@ -188,19 +189,21 @@ export function LocalVideoReview({ language, scramble, origin, processing, onSav
   const ratio = clip ? (clip.width / clip.height) * region.width / region.height : 1;
   const turned = !cropping && transform.rotation % 180 !== 0;
   const frameAspect = turned ? 1 / ratio : ratio;
-  const actions = <><ReviewSourceAction kind="record" busy={picking} onClick={() => void pick('camera')} t={t} />
+  const sourceActions = <><ReviewSourceAction kind="record" busy={picking} onClick={() => void pick('camera')} t={t} />
     <ReviewSourceAction kind="library" busy={picking} onClick={() => void pick('library')} t={t} /></>;
+  const replaceVideo = <button type="button" className="btn-secondary timer-video-source-action" disabled={picking}
+    onClick={() => void pick('library')}><Replace size={18} aria-hidden /><span>{t('更换', 'Replace')}</span></button>;
   return <TimerRoomDialog glassOptics="frosted" title={title} language={language} onClose={onClose} canClose={canClose}
     className={`installed-video-review timer-video-dialog timer-video-glass af-glass-surface${clip ? ' is-workspace' : ''}${split ? ' is-review-result' : clip ? ' is-trimming' : ''}`}>
     {confirmExit && phase === 'processing' && <ReviewExitConfirmation t={t} onContinue={() => setConfirmExit(false)} onDiscard={onClose} />}
     <div className="timer-video-review" data-source={clip ? 'detector' : undefined}>
-      {!clip ? <ReviewSourceChooser scramble={scramble} enabled={enabled} onChange={setEnabled} t={t}>{actions}</ReviewSourceChooser>
+      {!clip ? <ReviewSourceChooser scramble={scramble} enabled={enabled} onChange={setEnabled} t={t}>{sourceActions}</ReviewSourceChooser>
         : <section className="video-recon-page" data-review-results={split ? '' : undefined}>
-          {split ? <ReviewResultPanels movie={movie} actions={result && <>
-            <button type="button" className="btn-secondary" disabled={picking} onClick={() => void pick('library')}>{t('更换', 'Replace')}</button>
-            <button type="button" className="btn-secondary" onClick={() => { setPhase('trim'); seek(range.start); }}>{t('重试', 'Retry')}</button>
-          </>}>
-            {result ? <InstalledReviewResult engine={cubeEngine} onEngineChange={setCubeEngine} movieTime={position} playing={playing} readTime={readMovieTime} result={result} language={language} origin={origin} timeMs={(position - range.start) * 1000}
+          {split ? <ReviewResultPanels movie={movie}>
+            {result ? <InstalledReviewResult actions={<>{replaceVideo}
+              <button type="button" className="btn-secondary timer-video-source-action" onClick={() => { setPhase('trim'); seek(range.start); }}>
+                <RotateCcw size={18} aria-hidden /><span>{t('重试', 'Retry')}</span>
+              </button></>} engine={cubeEngine} onEngineChange={setCubeEngine} movieTime={position} playing={playing} readTime={readMovieTime} result={result} language={language} origin={origin} timeMs={(position - range.start) * 1000}
               onSeek={ms => seek(range.start + ms / 1000)} /> : <>
               <ReviewCubeOrbit live engine={cubeEngine} onEngineChange={setCubeEngine} t={t}
                 clockFps={1000} sourceTimestamp={position} pose={liveCube.current?.sample(position * 1000)}
@@ -228,7 +231,7 @@ export function LocalVideoReview({ language, scramble, origin, processing, onSav
                   labels={{ flipV: t('垂直翻转', 'Flip Vertical'), flipH: t('水平翻转', 'Flip Horizontal'),
                     rotate: t(`旋转 90° (当前 ${transform.rotation}°)`, `Rotate 90° (${transform.rotation}°)`),
                     crop: cropping ? t('退出裁切', 'Exit Crop') : t('裁切', 'Crop'), reset: t('重置裁切', 'Reset crop') }} />
-                {actions}
+                {replaceVideo}
               </div>
               <SolveRange t={t} view={{ solveStart: range.start, solveEnd: range.end, position, duration: clip.duration, sourceFps: clip.fps,
                 thumbnails: images, cropPreview: cropping, initialScramble: useSelectedScramble ? selectedScramble : '', status: picking ? 'loading' : 'ready' }}

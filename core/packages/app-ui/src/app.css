@@ -1194,6 +1194,10 @@ button {
   overflow: auto;
   overscroll-behavior: contain;
 }
+.installed-video-review.is-trimming [data-timer-trimming] > .video-recon-setup {
+  padding-top: 0;
+}
+.installed-video-review.is-trimming [data-timer-trimming] { row-gap: 4px; }
 .installed-video-review.is-trimming .video-timeline-time {
   transform: translateX(var(--time-label-shift));
 }
@@ -1227,3 +1231,16 @@ button {
   width: 100%;
   border: 0;
 }
+
+.installed-review-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  margin-bottom: 12px;
+}
+.installed-review-tools > * { flex-shrink: 0; white-space: nowrap; }
+.installed-review-tools > .video-recon-actions { flex-wrap: nowrap; }
+.installed-review-tools .timer-video-source-action { justify-content: center; line-height: 1; }
+.installed-review-tools .timer-video-source-action svg { display: block; flex-shrink: 0; }
+.installed-review-tools > .detail-notation-toolbar { flex-wrap: nowrap; margin-bottom: 0; }
