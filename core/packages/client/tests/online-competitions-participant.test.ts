@@ -265,6 +265,10 @@ describe('online competition views', () => {
     })));
   }
 
+  async function showRegistrationForm() {
+    await act(async () => button('选择项目报名').click());
+  }
+
   function button(label: string) {
     return [...host.querySelectorAll('button')].find(element => element.textContent?.trim() === label)!;
   }
@@ -313,10 +317,18 @@ describe('online competition views', () => {
     api.getOnlineCompetition.mockResolvedValueOnce({ competition: fixture('open') })
       .mockResolvedValueOnce({ competition: fixture('upcoming', { registrationOpensAt: new Date(Date.now() + 3600000).toISOString() }) });
     await render('open');
-    expect(host.textContent).toContain('登录报名');
+    expect(host.querySelector('.competition-registration-panel')).toBeNull();
+    expect(host.querySelector('.competition-public-schedule')?.textContent).toContain('报名时间');
+    expect(host.querySelector('.competition-public-clock time')?.getAttribute('datetime')).toBeTruthy();
+    expect(host.querySelector('.competition-public-schedule dl > div:last-child')?.querySelectorAll('time')).toHaveLength(1);
+    await showRegistrationForm();
+    expect(host.querySelector('.competition-registration-panel h2')?.textContent).toBe('比赛报名');
+    expect(host.querySelector('.competition-registration-submit a')?.getAttribute('href')).toContain('register%3Dtrue');
+    await act(async () => button('比赛详情').click());
+    expect(host.querySelector('.competition-registration-panel')).toBeNull();
     await render('upcoming');
-    expect(host.textContent).toContain('报名开始');
-    expect(host.textContent).not.toContain('登录报名');
+    expect(host.textContent).toContain('待开赛');
+    expect(button('选择项目报名')).toBeUndefined();
   });
 
   it('shows the matching payment action and omits a duplicate single-project form', async () => {
@@ -360,7 +372,7 @@ describe('online competition views', () => {
     expect(payment.hasAttribute('data-low')).toBe(false);
     expect([full, registered, payment, open].map(card => card.querySelector('.competition-option-price')?.textContent))
       .toEqual(['免费', '¥10.00 CNY', '¥38.00 CNY', '¥25.00 CNY']);
-    expect(host.querySelector('.competition-key-strip')?.textContent).not.toContain('¥25.00 CNY');
+    expect(host.querySelector('.competition-public-form-summary .competition-public-amount')?.textContent).toBe('¥25.00 CNY');
     expect(registered.disabled).toBe(true);
     expect(registered.textContent).toContain('已报名');
     expect(payment.disabled).toBe(true);
@@ -398,7 +410,7 @@ describe('online competition views', () => {
     const competition = fixture('deadline-bands', { registrationClosesAt: new Date(now + 3_601_000).toISOString() });
     api.getOnlineCompetition.mockResolvedValue({ competition });
     await render(competition.id);
-    const countdown = host.querySelector('.competition-key-strip .competition-priority-countdown')!;
+    const countdown = host.querySelector('.competition-public-schedule .competition-priority-countdown')!;
     const clock = countdown.querySelector('[aria-live="off"]')!;
     const announcement = countdown.querySelector('[aria-live="polite"]')!;
     expect(countdown.getAttribute('data-urgency')).toBe('normal');
@@ -436,6 +448,7 @@ describe('online competition views', () => {
     competition.sessions.push({ ...competition.sessions[0], id: 'second-session' });
     api.getOnlineCompetition.mockResolvedValue({ competition });
     await render('guided');
+    await showRegistrationForm();
     const submit = host.querySelector<HTMLButtonElement>('.competition-registration-submit button')!;
     const [project, secondProject] = host.querySelectorAll<HTMLButtonElement>('.competition-project');
     const [session, secondSession] = host.querySelectorAll<HTMLButtonElement>('.competition-session');
@@ -481,9 +494,10 @@ describe('online competition views', () => {
     let finish!: (value: { id: string; status: string; totalAmountMinor: number }) => void;
     api.createCompetitionOrder.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
     await render('free');
+    await showRegistrationForm();
     api.listCompetitionRegistrations.mockReturnValueOnce(new Promise(() => {}));
     expect(host.querySelector('.competition-option-price')?.textContent?.trim()).toBe('免费');
-    expect(host.querySelector('.competition-key-strip')?.textContent).not.toContain('免费');
+    expect(host.querySelector('.competition-public-form-summary .competition-public-amount')?.textContent).toBe('免费');
     expect(host.querySelector('button.competition-project')).toBeNull();
     await act(async () => host.querySelector<HTMLButtonElement>('[role="switch"]')!.click());
     await verifyRegistrationCamera();
@@ -560,6 +574,7 @@ describe('online competition views', () => {
     api.getOnlineCompetition.mockResolvedValue({ competition });
     api.createCompetitionOrder.mockResolvedValue({ id: 'paid-order', status: 'pending_payment', totalAmountMinor: 2000 });
     await render('paid');
+    await showRegistrationForm();
     await act(async () => host.querySelector<HTMLButtonElement>('[role="switch"]')!.click());
     await verifyRegistrationCamera();
     const submit = host.querySelector<HTMLButtonElement>('.competition-registration-submit button')!;
@@ -607,6 +622,7 @@ describe('online competition views', () => {
     api.getOnlineCompetition.mockResolvedValue({ competition });
     try {
       await render('camera');
+    await showRegistrationForm();
       const [first, second] = host.querySelectorAll<HTMLButtonElement>('.competition-project');
       await act(async () => first.click());
       openCamera.mockRejectedValueOnce(new DOMException('denied', 'NotAllowedError')).mockResolvedValueOnce(media);

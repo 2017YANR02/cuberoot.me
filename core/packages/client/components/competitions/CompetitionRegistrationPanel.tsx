@@ -126,7 +126,7 @@ export function CompetitionRulesContent({ competition }: { competition: Pick<Onl
 }
 
 export function CompetitionRegistrationPanel({
-  competition, routeId, ticketId, sessionId, onProject, onSession, entryFor, now, signedIn, preview, expanded, onOrdered, onRefresh,
+  competition, routeId, ticketId, sessionId, onProject, onSession, entryFor, now, signedIn, preview, expanded, onOrdered, onRefresh, publicLayout = false,
 }: {
   competition: OnlineCompetition;
   routeId: string;
@@ -138,6 +138,7 @@ export function CompetitionRegistrationPanel({
   now: number;
   signedIn: boolean;
   preview: boolean;
+  publicLayout?: boolean;
   expanded: boolean;
   onOrdered(receipt: CompetitionOrderReceipt): void;
   onRefresh(): void;
@@ -220,6 +221,7 @@ export function CompetitionRegistrationPanel({
   }
 
   const loginParams = new URLSearchParams();
+  if (publicLayout) loginParams.set('register', 'true');
   if (project) loginParams.set('project', project.id);
   if (supervised && session) loginParams.set('session', session.id);
   else if (sessionId) loginParams.set('session', sessionId);
@@ -232,11 +234,26 @@ export function CompetitionRegistrationPanel({
   const cameraRequired = !!project && mode !== 'offline' && (mode === 'supervised' || project.device === 'ordinary');
   const someTicketAvailable = competition.projects.some(item => item.available !== 0);
 
+  const summary = publicLayout && <aside className="competition-public-form-summary" data-site-surface="panel">
+    <h3>{t('报名摘要', 'Registration summary')}</h3>
+    <p className="competition-public-amount">{project
+      ? project.amountMinor ? competitionPriceWithCurrency(project.amountMinor, project.currency) : t('免费', 'Free')
+      : t('待选项目', 'Choose an event')}</p>
+    <dl>
+      <div><dt>{t('项目', 'Event')}</dt><dd>{project ? <>{eventDisplayName(project.project, lang === 'zh')} / {competitionDeviceName(project.device, t)}</>
+        : t('尚未选择', 'Not selected')}</dd></div>
+      <div><dt>{supervised ? t('场次', 'Session') : t('比赛时间', 'Competition time')}</dt><dd>{session
+        ? <time dateTime={session.startsAt}>{competitionDateTime(session.startsAt)} {t('北京时间', 'UTC+8')}</time>
+        : t('尚未选择', 'Not selected')}</dd></div>
+    </dl>
+  </aside>;
   return <section className="competition-registration-panel" aria-labelledby={registrationTitleId}>
-    <h2 id={registrationTitleId}>{t('报名', 'Registration')}</h2>
-    <div className="competition-registration-card" data-site-surface="panel">
+    <h2 id={registrationTitleId}>{publicLayout ? t('比赛报名', 'Registration') : t('报名', 'Registration')}</h2>
+    <div className="competition-registration-card" data-site-surface={publicLayout ? undefined : "panel"}>
       <section className="competition-registration-group" aria-labelledby={projectTitleId}>
-        <h3 className="sr-only" id={projectTitleId}>{t('项目', 'Event')}</h3>
+        <h3 className={publicLayout ? 'competition-public-form-label' : 'sr-only'} id={projectTitleId}>
+          {publicLayout ? t('项目与设备', 'Event and equipment') : t('项目', 'Event')}
+        </h3>
         <div className="competition-registration-options" role="group" aria-labelledby={projectTitleId}>
           {competition.projects.map(item => {
             const state = entryFor(item);
@@ -289,6 +306,7 @@ export function CompetitionRegistrationPanel({
       </section>
 
       {project && !preview && expanded && mode !== 'offline' && <div className="competition-registration-group">
+        {publicLayout && <h3 className="competition-public-form-label">{t('设备检查', 'Equipment check')}</h3>}
         <CompetitionPreflight key={project.id} mode={mode} device={project.device} inline
           onReady={() => setVerifiedProjects(current => current.has(project.id) ? current : new Set(current).add(project.id))} />
       </div>}
@@ -302,6 +320,12 @@ export function CompetitionRegistrationPanel({
         </div>
       </section>
 
+      {publicLayout && project && <div className="competition-public-mobile-summary">
+        <div><strong>{eventDisplayName(project.project, lang === 'zh')} / {competitionDeviceName(project.device, t)}</strong>
+          {session && <time dateTime={session.startsAt}>{competitionDateTime(session.startsAt)} {t('北京时间', 'UTC+8')}</time>}
+        </div>
+        <strong>{project.amountMinor ? competitionPriceWithCurrency(project.amountMinor, project.currency) : t('免费', 'Free')}</strong>
+      </div>}
       {competition.isTest && competition.canManage && <p className="competition-muted">
         {t('报名后，你将以选手身份参赛，本场管理和立即开赛权限将关闭。', 'Once you register, you enter as a competitor and lose management and start-now access for this competition.')}
       </p>}
@@ -321,6 +345,7 @@ export function CompetitionRegistrationPanel({
         {error && <p className="competition-error" role="alert">{error}</p>}
       </footer>}
     </div>
+    {summary}
     <MoreTogglePanel id={rulesId} expanded={rulesOpen} animate={false} className="competition-registration-rules">
       <section data-site-surface="panel">
         <h3 ref={rulesHeading} tabIndex={-1}>{t('参赛与退款规则', 'Participation and refund policies')}</h3>

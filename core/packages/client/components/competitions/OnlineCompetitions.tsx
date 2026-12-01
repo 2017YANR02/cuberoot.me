@@ -2,7 +2,7 @@
 
 import MoreToggle, { MoreTogglePanel } from '@/components/MoreToggle';
 import { useCallback, useContext, useEffect, useEffectEvent, useId, useRef, useState } from 'react';
-import { parseAsString, parseAsStringEnum, useQueryState, useQueryStates } from 'nuqs';
+import { parseAsBoolean, parseAsString, parseAsStringEnum, useQueryState, useQueryStates } from 'nuqs';
 import { ArrowUpRight, Check, ChevronDown, ChevronRight, Link2, RefreshCw } from '@app-foundation/icons/lucide';
 import AppLink from '@/components/AppLink';
 import { COMPETITIONS_PATH as ROOT, COMPETITION_HOST_PATH, COMPETITION_WORKSPACES, competitionHref as href, competitionWorkspaceHref as workspaceHref, isCompetitionTestSlug, type CompetitionWorkspaceMode } from '@/lib/competition-links';
@@ -15,6 +15,7 @@ import { CompetitionMatchEnter, CompetitionMatchFeeder, CompetitionMatchPassport
 import { CompetitionReplayButton } from './CompetitionReconstruction';
 import { CompetitionDeadline, CompetitionMatchChange, CompetitionNotice } from './CompetitionPriority';
 import { CompetitionEntryPass } from './CompetitionEntryPass';
+import { CompetitionPublicDetail } from './CompetitionPublicDetail';
 import { CompetitionRegistrationFacts, CompetitionRegistrationPanel, CompetitionRulesContent, type CompetitionOrderReceipt } from './CompetitionRegistrationPanel';
 import { competitionMoney as money, competitionPriceWithCurrency, competitionReservationDeadline, competitionReservationExpired, focusCompetitionElement, isCompetitionPaymentPending } from './competition-registration';
 import { downloadBlob } from '@/lib/scramble-dist/download';
@@ -376,16 +377,6 @@ function CompetitionShareLink({ id, compact = false }: { id: string; compact?: b
   </div>;
 }
 
-function CompetitionWaitingTimeline({ competition }: { competition: OnlineCompetition }) {
-  const t = useT();
-  const checkIn = Date.parse(competition.startsAt) - COMPETITION_CHECK_IN_LEAD_MS;
-  if (competition.supervisionMode === 'offline' || !Number.isFinite(checkIn)) return null;
-  const at = new Date(checkIn).toISOString();
-  return <p className="competition-waiting-milestone">
-    {t('检录开放', 'Check-in opens')} · <time dateTime={at}>{dateText(at)}</time>
-  </p>;
-}
-
 function CompetitionDetail({ id, view }: {
   id: string; view: 'entry' | 'manage' | 'supervise';
 }) {
@@ -407,7 +398,7 @@ function CompetitionDetail({ id, view }: {
   const [checkInError, setCheckInError] = useState('');
   const [receipts, setReceipts] = useState<CompetitionOrderReceipt[]>([]);
   const recentOrderId = receipts.at(-1)?.orderId;
-  const [addMore, setAddMore] = useState(false);
+  const [registerPanel, setRegisterPanel] = useQueryState('register', parseAsBoolean);
   const registrationRegion = useRef<HTMLDivElement>(null);
   const focusProject = useCallback((projectId: string) => {
     const options = registrationRegion.current?.querySelectorAll<HTMLButtonElement>('.competition-project:not(:disabled)');
@@ -416,10 +407,10 @@ function CompetitionDetail({ id, view }: {
   }, []);
   const retryFocus = useRef('');
   useEffect(() => {
-    if (!addMore || !retryFocus.current) return;
+    if (!registerPanel || !retryFocus.current) return;
     focusProject(retryFocus.current);
     retryFocus.current = '';
-  }, [addMore, focusProject]);
+  }, [registerPanel, focusProject]);
 
   const [autoJoinVideo, setAutoJoinVideo] = useState(false);
   const bracket = useCompetitionBrackets(competition?.format === 'advancement'
@@ -502,7 +493,7 @@ function CompetitionDetail({ id, view }: {
 
   function onOrdered(receipt: CompetitionOrderReceipt) {
     setReceipts(items => [...items, receipt]);
-    setAddMore(false);
+    void setRegisterPanel(false);
     refresh();
   }
 
@@ -595,12 +586,14 @@ function CompetitionDetail({ id, view }: {
   const showRegistration = participant && (registrationOpen || draftPreview) && !selectedRegistration && (!user || registrationsLoaded)
     && competition.projects.some(ticket => !registrationFor(ticket));
   const hasLivePass = competition.projects.some(ticket => !!entryFor(ticket));
+  function openRegistration(projectId = ticketId) {
+    retryFocus.current = projectId || 'registration';
+    void setRegisterPanel(true);
+  }
   function retryRegistration(projectId: string) {
     void setTicketId(projectId);
-    if (hasLivePass && !addMore) {
-      retryFocus.current = projectId;
-      setAddMore(true);
-    } else focusProject(projectId);
+    if (registerPanel) focusProject(projectId);
+    else openRegistration(projectId);
   }
   const assignedSessions = new Set(competition.sessions.filter(item => item.supervisorUserId === user?.uid).map(item => item.id));
   const rosterLabels: Record<CompetitionDuelStatus, string> = {
@@ -777,15 +770,8 @@ function CompetitionDetail({ id, view }: {
     <CompetitionRulesContent competition={competition} />
   </details>;
   const offstage = participant && !participation;
-  const registrationPage = offstage && (registrationOpen || draftPreview || status === 'registration_upcoming' || status === 'registration_closed');
-  const registrationExpanded = showRegistration && (!hasLivePass || addMore);
-  const selectedFee = competition.projects.find(item => item.id === ticketId && item.available !== 0 && !entryFor(item));
-  const remainingProjects = competition.projects.filter(item => item.available !== 0 && !entryFor(item));
-  const priceProject = selectedFee ?? (remainingProjects.length === 1 ? remainingProjects[0] : undefined)
-    ?? (competition.projects.length === 1 ? competition.projects[0] : undefined);
+  const registrationExpanded = showRegistration && (registerPanel ?? (!hasLivePass && Boolean(ticketId || sessionId)));
   const registered = registrations.some(item => item.userId === user?.uid && ['confirmed', 'attended'].includes(item.status));
-  const passHasStart = !isPastCompetition(status) && passes.some(item => item.status === 'confirmed'
-    && !item.resultRecordedAt && competition.sessions.some(session => session.id === item.sessionId));
   const canShowResults = competition.format !== 'advancement' && ['published', 'completed'].includes(competition.status)
     && !selectedRegistration && (isPastCompetition(status) || now >= Date.parse(competition.startsAt));
   const appealDeadlineId = 'competition-appeal-deadline';
@@ -810,24 +796,69 @@ function CompetitionDetail({ id, view }: {
             onRetry={project && showRegistration && !entryFor(project) ? () => retryRegistration(project.id) : undefined} />;
         })}
       </div>;
-  return <div className="competitions" data-competition-view={view} data-offstage={offstage || undefined} data-registration-page={registrationPage || undefined} data-duel={competition.format === 'advancement' || undefined}>
-    {error ? <p role="alert" className="competition-error">{error}</p> : null}
-    {offstage && <CompetitionNotice id={competition.id} status={competition.status} startsAt={competition.startsAt} />}
-    {offstage ? <header className="competition-heading competition-detail-heading">
-      <div className="competition-detail-title">
-        <h1>{t(competition.titleZh || competition.titleEn, competition.titleEn || competition.titleZh)}</h1>
-        <CompetitionShareLink id={competition.slug || competition.id} compact={registrationPage} />
-      </div>
-      <div className="competition-detail-status-line">
-        <span className="competition-state" data-status={reviewState} aria-live="polite">{statusLabel(reviewState, t)}</span>
-        {competition.isTest && <CompetitionTestBadge />}
-        <span>{competitionModeName(supervision, t)}</span>
-        <span>{competitionFormatName(competition.format ?? 'average', t)}</span>
-        <span>{t('北京时间', 'UTC+8')}</span>
-      </div>
-      <CompetitionRegistrationFacts competition={competition} status={status} offstage now={now} project={priceProject}
-        registered={registered || passHasStart} passHasStart={passHasStart} showRegistrationInfo={registrationExpanded} />
-    </header> : <header className="competition-heading competition-detail-heading">
+  const errors = <>
+    {error && <p role="alert" className="competition-error">{error}</p>}
+    {checkInError && <p className="competition-error" role="alert">{checkInError}</p>}
+    {registrationLoadError && <div className="competition-error" role="alert">
+      <p>{registrationLoadError}</p>
+      <button type="button" onClick={refresh} className="competition-secondary">{t('重试', 'Retry')}</button>
+    </div>}
+  </>;
+  if (offstage) {
+    const showBracket = competition.format === 'advancement' && ['published', 'completed'].includes(competition.status);
+    const personal = (duelDivisionPicker || (!isPastCompetition(status) && passCards) || (!showMatchPassport && personalSchedule) || duelPassport) ? <>
+      {duelDivisionPicker && <div className="competition-registration-status">{duelDivisionPicker}</div>}
+      {!isPastCompetition(status) && passCards}
+      {!showMatchPassport && personalSchedule && <section className="competition-offstage-schedule">
+        <h2>{t('我的赛程', 'My schedule')}</h2>
+        {personalSchedule}
+      </section>}
+      {duelPassport}
+    </> : null;
+    const history = <>
+      {entries}
+      {isPastCompetition(status) && passCards && <details className="competition-rules competition-entry-history">
+        <MoreToggle as="summary">{t('参赛记录', 'Your entries')}</MoreToggle>
+        {passCards}
+      </details>}
+    </>;
+    const scores = <>
+      {showBracket && status === 'provisional_results' && <p className="competition-muted">{t('成绩公示', 'Provisional results')}</p>}
+      {registered && isPastCompetition(status) && <p className="competition-appeal-deadline" id={appealDeadlineId}>
+        {showAppeals ? t('成绩定稿前可提交申诉。', 'You can appeal before results are finalized.')
+          : t('申诉已截止', 'Appeals closed')}
+      </p>}
+      {canShowResults && <CompetitionResults competition={competition} revision={revision} ownEntries={registrations} offstage />}
+      {showBracket && <CompetitionBracket competition={competition} bracket={bracket} registrations={registrations}
+        manage={false} allowGeneration={false} offstage />}
+      {showAppeals && registrations.filter(item => item.userId === user?.uid && ['confirmed', 'attended'].includes(item.status)
+        && (competition.format === 'advancement' || item.resultRecordedAt || item.status === 'attended')).map(item => <section key={item.id} className="competition-bracket-dispute">
+          <h2>{t('成绩申诉', 'Result dispute')}</h2>
+          <p className="competition-muted">{eventDisplayName(item.project, lang === 'zh')} · {competitionDeviceName(item.device, t)}</p>
+          <CompetitionDisputeForm registrationId={item.id} onSaved={refresh} offstageCompetitionId={competition.id} revision={revision} deadlineDescriptionId={appealDeadlineId} />
+          <CompetitionEvidenceFiles registrationId={item.id} canUpload />
+      </section>)}
+    </>;
+    const registration = registrationExpanded ? <div ref={registrationRegion} className="competition-registration-region" tabIndex={-1}>
+      <CompetitionRegistrationPanel competition={competition} routeId={id} ticketId={ticketId} sessionId={sessionId}
+        onProject={value => { void setTicketId(value); }} onSession={value => { void setSessionId(value); }}
+        entryFor={entryFor} now={now} signedIn={!!user} preview={!!draftPreview} expanded
+        onOrdered={onOrdered} onRefresh={refresh} publicLayout />
+    </div> : undefined;
+    return <CompetitionPublicDetail competition={competition} title={t(competition.titleZh || competition.titleEn, competition.titleEn || competition.titleZh)} status={status}
+      hrefToResults={showBracket ? '#competition-bracket' : canShowResults ? '#competition-results' : undefined}
+      badge={competition.isTest && <CompetitionTestBadge />}
+      share={<CompetitionShareLink id={competition.slug || competition.id} compact />}
+      notice={<CompetitionNotice id={competition.id} status={competition.status} startsAt={competition.startsAt} />}
+      errors={errors} personal={personal} rules={rules} history={history} scores={scores} registration={registration}
+      venue={competition.offlineVenue && <CompetitionVenue venue={competition.offlineVenue} />}
+      onRegister={showRegistration ? () => openRegistration() : undefined}
+      onCloseRegistration={() => { void setRegisterPanel(false); }}
+      hasLivePass={hasLivePass} isDraftPreview={!!draftPreview} />;
+  }
+  return <div className="competitions" data-competition-view={view} data-duel={competition.format === 'advancement' || undefined}>
+    {errors}
+    <header className="competition-heading competition-detail-heading">
       {!participant && <p className="competition-workspace-crumb" aria-current="page">{t(COMPETITION_WORKSPACES[view].title.zh, COMPETITION_WORKSPACES[view].title.en)}</p>}
       <span className="competition-state" data-status={reviewState}>{statusLabel(reviewState, t)}</span>{competition.isTest && <CompetitionTestBadge />}
       <div className="competition-detail-title">
@@ -842,7 +873,7 @@ function CompetitionDetail({ id, view }: {
       </div>
       {participant && status === 'registration_upcoming' && competition.projects.length > 0 &&
         <p>{competitionProjectSummary(competition.projects, lang, t)}</p>}
-    </header>}
+    </header>
     {view === 'manage' && competition.isTest && hasAdminAccess(user) && <CompetitionTestControls key={competition.id} competition={competition}
       canStart={competition.status === 'published' && now > 0 && now < Date.parse(competition.startsAt)}
       onStarted={() => { setNow(Date.now()); refresh(); bracket.refresh(); }} />}
@@ -852,61 +883,11 @@ function CompetitionDetail({ id, view }: {
       </AppLink>
       <button type="button" className="competition-icon-button" aria-label={t('刷新赛事', 'Refresh competition')} onClick={refresh}><RefreshCw size={17} /></button>
     </div>}
-    {participant && (participation ? <>
+    {participant && participation && <>
       <button type="button" className="competition-secondary" onClick={() => { void setActiveRegistration(null); }}>{t('参赛安排', 'Your entries')}</button>
       {participation}
-    </> : <>
-      {duelDivisionPicker && <div className="competition-registration-status">{duelDivisionPicker}</div>}
-      {!isPastCompetition(status) && passCards}
-      {!showMatchPassport && personalSchedule && <section className="competition-offstage-schedule">
-        <h2>{t('我的赛程', 'My schedule')}</h2>
-        {personalSchedule}
-      </section>}
-      {duelPassport}
-      {entries}
-    </>)}
-    {checkInError && <p className="competition-error" role="alert">{checkInError}</p>}
-    {registrationLoadError && <div className="competition-error" role="alert">
-      <p>{registrationLoadError}</p>
-      <button type="button" onClick={refresh} className="competition-secondary">{t('重试', 'Retry')}</button>
-    </div>}
-    {settingUp && competition.canManage ? <CompetitionDraftForm key={competition.id} competition={competition} onSaved={refresh} />
-    : showRegistration ? <div ref={registrationRegion} className="competition-registration-region" tabIndex={-1}>
-      {hasLivePass && <MoreToggle className="competition-secondary" expanded={addMore}
-        aria-controls="competition-other-registration" onClick={() => setAddMore(open => !open)}>
-        {t('增报其他项目', 'Register for another event')}
-      </MoreToggle>}
-      <MoreTogglePanel id="competition-other-registration" expanded={!hasLivePass || addMore} animate={hasLivePass}>
-        <CompetitionRegistrationPanel competition={competition} routeId={id} ticketId={ticketId} sessionId={sessionId}
-          onProject={value => { void setTicketId(value); }} onSession={value => { void setSessionId(value); }}
-          entryFor={entryFor} now={now} signedIn={!!user} preview={!!draftPreview} expanded={!hasLivePass || addMore}
-          onOrdered={onOrdered} onRefresh={refresh} />
-      </MoreTogglePanel>
-    </div> : null}
-    {offstage && registered && isPastCompetition(status) && <p className="competition-appeal-deadline" id={appealDeadlineId}>
-      {showAppeals ? t('申诉截止：成绩定稿前', 'Appeal deadline: before results are finalized')
-        : t('申诉已截止', 'Appeals closed')}
-    </p>}
-    {offstage && canShowResults && <CompetitionResults competition={competition} revision={revision} ownEntries={registrations} offstage />}
-    {offstage && competition.format === 'advancement' && ['published', 'completed'].includes(competition.status) &&
-      <CompetitionBracket competition={competition} bracket={bracket} registrations={registrations} manage={false} allowGeneration={false} offstage />}
-    {showAppeals && registrations.filter(item => item.userId === user?.uid && ['confirmed', 'attended'].includes(item.status)
-      && (competition.format === 'advancement' || item.resultRecordedAt || item.status === 'attended')).map(item => <section key={item.id} className="competition-bracket-dispute">
-        <h2>{t('成绩申诉', 'Result dispute')}</h2>
-        <p className="competition-muted">{eventDisplayName(item.project, lang === 'zh')} · {competitionDeviceName(item.device, t)}</p>
-        <CompetitionDisputeForm registrationId={item.id} onSaved={refresh} offstageCompetitionId={competition.id} revision={revision} deadlineDescriptionId={appealDeadlineId} />
-        <CompetitionEvidenceFiles registrationId={item.id} canUpload />
-    </section>)}
-    {offstage && isPastCompetition(status) && passCards && <details className="competition-rules competition-entry-history">
-      <MoreToggle as="summary">{t('参赛记录', 'Your entries')}</MoreToggle>
-      {passCards}
-    </details>}
-    {participant && (!showRegistration || offstage) && !selectedRegistration && competition.offlineVenue && <CompetitionVenue venue={competition.offlineVenue} />}
-    {offstage && status === 'registration_upcoming' && competition.projects.length > 0 &&
-      <p className="competition-muted">{competitionProjectSummary(competition.projects, lang, t)}</p>}
-    {offstage && !passHasStart && !showRegistration && (status === 'registration_upcoming' || status === 'registration_closed') &&
-      <CompetitionWaitingTimeline competition={competition} />}
-    {participant && !selectedRegistration && !registrationExpanded && rules}
+    </>}
+    {settingUp && competition.canManage && <CompetitionDraftForm key={competition.id} competition={competition} onSaved={refresh} />}
     {view === 'manage' && !settingUp && <>
       <dl className="competition-host-kpis">
         {[[t('已报名', 'Registered'), registrations.filter(item => ['confirmed', 'attended'].includes(item.status)).length],
@@ -931,10 +912,10 @@ function CompetitionDetail({ id, view }: {
       : <CompetitionSupervisionDesk entries={supervisorsEntries}
         activeId={activeRegistration} onSelect={id => { void setActiveRegistration(id); }}
         renderSeat={entry => renderParticipation(entry, true)} />)}
-    {!offstage && competition.format === 'advancement' && ['published', 'completed'].includes(competition.status) && !selectedRegistration && view !== 'supervise' && (!duelRoster || hostTab === 'tables') &&
+    {competition.format === 'advancement' && ['published', 'completed'].includes(competition.status) && !selectedRegistration && view !== 'supervise' && (!duelRoster || hostTab === 'tables') &&
       <CompetitionBracket competition={competition} bracket={bracket} registrations={participant ? registrations : []} manage={view === 'manage'}
         allowGeneration={competition.status === 'published' && now >= Date.parse(competition.registrationClosesAt)} />}
-    {!offstage && competition.format !== 'advancement' && view !== 'supervise' && (view !== 'manage' || hostTab === 'tables') && ['published', 'completed'].includes(competition.status) && (!participant || (!selectedRegistration && (['completed', 'provisional_results'].includes(status) || now >= Date.parse(competition.startsAt))))
+    {competition.format !== 'advancement' && view !== 'supervise' && (view !== 'manage' || hostTab === 'tables') && ['published', 'completed'].includes(competition.status) && (!participant || (!selectedRegistration && (['completed', 'provisional_results'].includes(status) || now >= Date.parse(competition.startsAt))))
       ? <CompetitionResults competition={competition} revision={revision} ownEntries={participant ? registrations : []} /> : null}
     {view === 'manage' && !settingUp && competition.canManage && (hostTab === 'results' || (!duelRoster && hostTab === 'tables'))
       ? <CompetitionManagement competition={competition} registrations={registrations} bracket={bracket.brackets} revision={revision} onSaved={refresh}

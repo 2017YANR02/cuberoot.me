@@ -1,5 +1,6 @@
 import { notFound, redirect } from 'next/navigation';
 import { OnlineCompetitions } from '@/components/competitions/OnlineCompetitions';
+import { CompetitionPublicHeader } from '@/components/competitions/CompetitionPublicDetail';
 import { COMPETITIONS_PATH, COMPETITION_WORKSPACES, competitionWorkspaceHref, isCompetitionTestSlug, matchCompetitionRoute } from '@/lib/competition-links';
 import { apiUrl } from '@/lib/api-base';
 import { metadataFromEntry, pageMetadata } from '@/lib/page-meta';
@@ -44,8 +45,8 @@ export default async function CompetitionPage({ params, searchParams }: RoutePar
     redirect(`${prefix}${competitionWorkspaceHref(match.mode, match.id)}${query.size ? `?${query}` : ''}`);
   }
   const title = match.mode === 'apply' ? COMPETITION_WORKSPACES.apply.title[lang === 'zh' ? 'zh' : 'en'] : undefined;
-  return <main className="competition-center">
-    <CompetitionHeader fallback={COMPETITIONS_PATH} title={title} />
+  return <main className={match.mode === 'browse' ? 'competition-center competition-public-page' : 'competition-center'}>
+    {match.mode === 'browse' ? <CompetitionPublicHeader /> : <CompetitionHeader fallback={COMPETITIONS_PATH} title={title} />}
     <OnlineCompetitions mode={match.mode} id={match.id} />
   </main>;
 }
