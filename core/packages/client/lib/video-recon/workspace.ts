@@ -1,3 +1,4 @@
+import { strokeWireframe } from '@cuberoot/timer-ui/video/wireframe';
 import { FramePresenter } from "./engine/frame-presenter";
 import { compactDetectionCapture } from "./engine/diagnostic-capture";
 import { DetectionRecording } from "./engine/detection-recording";
@@ -23,6 +24,8 @@ import { prepareNativeReviewPose } from './engine/native-review-pose';
 import type { RecordingCacheRequest } from "./engine/recorded-frame-observations";
 import { VideoResultCache, videoResultKey } from "./engine/video-result-cache";
 import type { SavedVideoResult } from "./engine/video-result-cache";
+import { readTimerFileReview, reviewFileDigest, saveTimerFileReview, type ReviewWireframe as Wireframe, type TimerFileReview } from './engine/timer-file-review-cache';
+import poseManifest from '../../public/vendor/video-recon/pose/pipeline.json';
 import { MoveSearch } from "./engine/move-search";
 import type { MoveSearchResult } from "./engine/move-search-types";
 import { AUTO_RECON_MAX_SECONDS, trimRange } from "./engine/solve-range";
@@ -75,7 +78,9 @@ function memoizeLast<Args extends unknown[], Result>(calculate: (...args: Args) 
 /** Browser-side detector and timer session. The workers and ordered pipeline
  * keep ownership of admitted frames. React observes immutable UI snapshots. */
 export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: WorkspaceTab, onReviewFile?: (file: File, scramble: string, live?: TimerReconstructionResult) => void) {
-  type Wireframe = { timestamp: number; width: number; height: number; polygons: [number, number][][] };
+  let fileIdentity: string | undefined;
+  let pendingReviewSettings: string | undefined;
+  let cachedReview: TimerFileReview | undefined;
   type TakeObservations = { takeId: string; origin: number; movieClock?: boolean; wireframes: Wireframe[] };
   let liveObservations: TakeObservations | undefined;
   const recordings = new WeakMap<File, TakeObservations>();
@@ -550,6 +555,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
   const size = 256;
   let backend: InferenceBackend = "webgpu";
   let detectorRuntime: { backend: InferenceBackend; threads: number; isolated: boolean; fallbackReason?: string } | undefined;
+  let poseExecutionProvider: InferenceBackend | 'coreml' | undefined;
   let detectorIdentity:Extract<WorkerResponse,{type:'ready'}>['models'],detectorPreprocessing='gpu';
   let activeRunId:string|undefined;
 
@@ -743,6 +749,16 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
         state.previewSearch = value;
     });
   }
+  function releaseTimerFileWorkers() {
+    if (worker) {
+      worker.terminate();
+      worker = undefined;
+      detectorReleasedAfterReview = true;
+    }
+    poseFitter?.dispose();
+    poseFitter = undefined;
+    resetPose = true;
+  }
   async function finishMoveSearch() {
     const token = generation, activeSearch = moveSearch;
     activeSearch?.startDeadline();
@@ -754,18 +770,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
       // All admitted fits and ordered presentations are settled. The search now
       // owns its input; file playback uses saved poses. Release the timer's
       // WASM fitting workers before the final search grows its frontier.
-      if (onReviewFile) {
-        // Playback reads the original file and the search already owns all fits.
-        // Keeping both ONNX sessions here overlaps the next source's warmup.
-        if (worker) {
-          worker.terminate();
-          worker = undefined;
-          detectorReleasedAfterReview = true;
-        }
-        poseFitter?.dispose();
-        poseFitter = undefined;
-        resetPose = true;
-      }
+      if (onReviewFile) releaseTimerFileWorkers();
       if (activeSearch && !derived.reconstructionComplete && !playingDuringSearch && fileSource) {
         playingDuringSearch = true;
         restartFittedPlayback();
@@ -906,7 +911,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     }
   }
   async function beginReconstruction() {
-    if (!fileSource || !state.trimming || state.status !== "ready" || state.cropPreview || state.cropLoading) return;
+    if (state.fileReviewId !== undefined || !fileSource || !state.trimming || state.status !== "ready" || state.cropPreview || state.cropLoading) return;
     state.fileReviewId = ++fileReviewSequence;
     releaseReviewFrame();
     state.cropLocked = true;
@@ -916,6 +921,23 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     }
     const token = generation; state.mediaError = ""; previewVersion++; busy = true;
     try {
+      if (onReviewFile && state.searchEnabled && detectorIdentity && state.solveEnd - state.solveStart <= AUTO_RECON_MAX_SECONDS) {
+        pendingReviewSettings = JSON.stringify([poseManifest, detectorIdentity, detectorPreprocessing, poseExecutionProvider, size, backend, settings(),
+          state.solveStart, state.solveEnd, state.sourceCrop, state.initialScramble.trim(), state.openingHoldSeconds,
+          state.searchBidirectional, state.searchCleanup, state.searchCleanupTolerance]);
+        cachedReview = fileIdentity ? readTimerFileReview(fileIdentity + pendingReviewSettings) : undefined;
+        if (cachedReview) {
+          pendingReviewSettings = undefined;
+          state.searchResult = cachedReview.result;
+          state.trimming = false;
+          state.videoInputComplete = true;
+          state.running = false;
+          fileEnded = true;
+          releaseTimerFileWorkers();
+          markIdle();
+          return;
+        }
+      }
       fileSource.seek(state.solveStart); const frame = await fileSource.next();
       if (!frame) throw new Error("There are no video frames in this solve range.");
       if (token !== generation || disposed) { frame.bitmap.close(); return; }
@@ -934,13 +956,13 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     } catch (cause) {
       if (token !== generation) return;
       markIdle();
-      if (state.trimming) state.cropLocked = false;
+      if (state.trimming) { state.cropLocked = false; state.fileReviewId = undefined; }
       state.mediaError = cause instanceof Error ? cause.message : String(cause);
     }
   }
   async function editSolveRange() {
     if (!derived.reconstructionComplete) return;
-    state.fileReviewId = undefined;
+    state.fileReviewId = undefined; cachedReview = undefined; pendingReviewSettings = undefined;
     state.running = false; cancelScheduled(); await waitForPipelineIdle();
     releaseReviewFrame();
     moveSearch?.dispose(); moveSearch = undefined; state.searchResult = undefined; state.searchError = "";
@@ -1162,6 +1184,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
         if (data.type === "ready") {
           detectorRuntime = { backend, threads: data.threads, isolated: data.isolated, fallbackReason };
           if (fallbackReason) console.warn('[video-recon] Using WASM for inference', detectorRuntime);
+          poseExecutionProvider = nativePose ? 'coreml' : backend;
           detectorIdentity=data.models;detectorPreprocessing=data.preprocessing;
           state.status = "ready";
           lastResultTime = 0;
@@ -1186,6 +1209,13 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
           if (completed && completed.generation !== generation) {
             presenter.releaseFrame(completed.snapshot);
           } else if (completed) {
+            const provider = data.result.profile?.pose?.executionProvider;
+            if (!data.reused && provider && provider !== poseExecutionProvider) {
+              // A native failure retries the same frame on ONNX. A mixed run
+              // cannot be reused as a complete run of either predictor.
+              pendingReviewSettings = undefined;
+              poseExecutionProvider = provider;
+            }
             if (data.reused) reusedDetections++;
             queueDetection(completed, data.result);
           }
@@ -1228,6 +1258,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
   function resetSource(keepPendingDetection: boolean) {
     autoReviewFile = undefined;
     playingDuringSearch = false;
+    fileIdentity = undefined; cachedReview = undefined; pendingReviewSettings = undefined;
     reusedDetections = 0;
     state.fileReviewId = undefined;
     clearTimeout(recordingReviewDeadline);
@@ -1495,6 +1526,15 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
         if (token !== generation || disposed) {
           decoded.close();
           return;
+        }
+        if (onReviewFile && !recordings.has(file)) {
+          // Identity is optional: slow hashing or an unavailable fingerprint
+          // must never hold up starting the detector.
+          void reviewFileDigest(file).then(async digest => {
+            if (!digest) return;
+            const identity = JSON.stringify([digest, await runtimeFingerprints()]);
+            if (token === generation && !disposed) fileIdentity = identity;
+          }).catch(() => {});
         }
         fileSource = decoded;
         state.duration = decoded.duration;
@@ -1890,7 +1930,9 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     }
     // Camera timestamps already pace frame admission. Drain its FIFO as fast as
     // inference/backpressure permit, so short UI stalls can be caught up.
-    const interval = state.sourceKind === "camera" ? 0 : playbackTiming(state.sourceFps).frameIntervalMs;
+    // The timer plays the original movie separately. Its analysis needs only
+    // source timestamps and pipeline backpressure, even for low-frame-rate files.
+    const interval = state.sourceKind === "camera" || onReviewFile ? 0 : playbackTiming(state.sourceFps).frameIntervalMs;
     scheduledAt = performance.now();
     const remaining = interval - (scheduledAt - lastStarted);
     if (remaining <= 0) {
@@ -1941,34 +1983,24 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     strokeWireframe(ctx, projectionForFrame(frame), width / frame.transform.sourceWidth, height / frame.transform.sourceHeight, width);
   }
 
-  function strokeWireframe(ctx: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D,
-    polygons: Wireframe['polygons'], sx: number, sy: number, width: number) {
-    ctx.strokeStyle = "#64f6dd";
-    ctx.lineWidth = Math.max(1.5, width / 650);
-    ctx.lineJoin = "round";
-    for (const polygon of polygons) {
-      if (!polygon.length) continue;
-      ctx.beginPath();
-      ctx.moveTo(polygon[0][0] * sx, polygon[0][1] * sy);
-      for (const point of polygon.slice(1)) ctx.lineTo(point[0] * sx, point[1] * sy);
-      ctx.closePath();
-      ctx.stroke();
-    }
-  }
+
 
   function drawExportWireframe(ctx: CanvasRenderingContext2D, timestamp: number, exportCrop?: PixelCrop) {
     const size = state.videoSize;
     if (!size || timestamp < state.solveStart || timestamp > state.solveEnd) return false;
     const frame = findSavedResult(timestamp, 1 / 30 + .001)?.result;
-    const polygons = projectionForFrame(frame);
-    if (!frame || !polygons.length) return false;
+    const row = cachedReview?.wireframes[reviewIndex(cachedReview.wireframes, timestamp)];
+    const cached = row?.polygons.length && Math.abs(row.timestamp - timestamp) <= 1 / 30 + .001 ? row : undefined;
+    const overlay = cached ?? (frame && { polygons: projectionForFrame(frame),
+      width: frame.transform.sourceWidth, height: frame.transform.sourceHeight });
+    if (!overlay?.polygons.length) return false;
     // Detection coordinates start at the analysis crop; the encoder canvas starts at the export crop.
     const analysis = cropPixels(state.sourceCrop, size.width, size.height);
     ctx.save();
     ctx.scale(ctx.canvas.width / (exportCrop?.width ?? size.width), ctx.canvas.height / (exportCrop?.height ?? size.height));
     ctx.translate((analysis?.x ?? 0) - (exportCrop?.x ?? 0), (analysis?.y ?? 0) - (exportCrop?.y ?? 0));
     const width = analysis?.width ?? size.width, height = analysis?.height ?? size.height;
-    strokeWireframe(ctx, polygons, width / frame.transform.sourceWidth, height / frame.transform.sourceHeight, width);
+    strokeWireframe(ctx, overlay.polygons, width / overlay.width, height / overlay.height, width);
     ctx.restore();
     return true;
   }
@@ -2169,8 +2201,9 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
   ) => colors ? buildCubeReplayTimelines(rows, colors, {
     fps, solved, steps: search?.steps ?? [], turningStartFrame,
   }) : undefined);
+  const moveSteps = memoizeLast((search: MoveSearchResult | undefined) => (search?.steps ?? []).filter(step => step.state_moves.length > 0));
   const previewMetadata = memoizeLast((search: MoveSearchResult | undefined, scramble: string) => {
-    const steps = (search?.steps ?? []).filter(step => step.state_moves.length > 0);
+    const steps = moveSteps(search);
     try { return { steps, colors: buildColorTimeline(scramble, steps) }; }
     catch { return { steps, colors: undefined }; }
   });
@@ -2178,7 +2211,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     timestamp: number, result: FrameResult, colors: NonNullable<ReturnType<typeof previewMetadata>['colors']>,
     fps: number, turningStartFrame: number | null, step: MoveSearchResult['steps'][number] | undefined,
   ) => measuredCubeFrame({ timestamp, result }, colors, { fps, solved: true, turningStartFrame }, step));
-  const reconstructedScramble = () => state.searchResult?.inferred_scramble ?? moveSearch?.config.scramble ?? '';
+  const reconstructedScramble = () => state.searchResult?.inferred_scramble ?? moveSearch?.config.scramble ?? (cachedReview ? state.initialScramble.trim() : '');
 
   function liveReconstruction() {
     if (state.sourceKind !== 'video' || state.trimming || derived.reconstructionComplete || !moveSearch) return;
@@ -2218,9 +2251,9 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
       const key = needsPose() || videoResults.count(normal) ? normal : currentCacheKey(true);
       return readReview(state.sourceKind, key, state.solveStart, state.solveEnd, videoResults.revision);
     },
-    get currentReviewIndex() { return reviewIndex(derived.reviewRows, state.presentedTimestamp); },
+    get currentReviewIndex() { return reviewIndex(cachedReview?.wireframes ?? derived.reviewRows, state.presentedTimestamp); },
     get cubeReplayTimelines() {
-      if (!derived.reconstructionComplete || state.trimming || state.sourceKind !== 'video') return undefined;
+      if (cachedReview || !derived.reconstructionComplete || state.trimming || state.sourceKind !== 'video') return undefined;
       return projection(derived.reviewRows, searchMetadata(state.searchResult, reconstructedScramble()).colors,
         clockFps(), derived.cubeSolved, state.searchResult, moveSearch?.config.turning_start_frame);
     },
@@ -2302,9 +2335,9 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
       cubeSolved: derived.cubeSolved,
       coloredProjection: derived.coloredProjection,
       projectedTimeline: derived.projectedTimeline,
-      measuredCubeTimeline: derived.cubeReplayTimelines?.measured,
+      measuredCubeTimeline: cachedReview?.measured ?? derived.cubeReplayTimelines?.measured,
       currentReviewIndex: reviewing ? derived.currentReviewIndex : -1,
-      reviewLength: reviewing ? derived.reviewRows.length : 0,
+      reviewLength: reviewing ? (cachedReview?.wireframes.length ?? derived.reviewRows.length) : 0,
       presentedTimestamp: state.presentedTimestamp,
       result: state.result,
     };
@@ -2333,6 +2366,16 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
       void requestReview(derived.reviewRows[0]?.timestamp ?? state.solveStart);
     }
     view = getView();
+    if (pendingReviewSettings && fileIdentity && view.reconstructionComplete && view.searchResult?.status === 'solved' && view.measuredCubeTimeline?.length) {
+      const key = fileIdentity + pendingReviewSettings;
+      pendingReviewSettings = undefined;
+      const rows = derived.reviewRows;
+      if (rows.length && rows.length <= 900) {
+        const wireframes = rows.map(({ timestamp, result }) => ({ timestamp, width: result.transform.sourceWidth,
+          height: result.transform.sourceHeight, polygons: projectionForFrame(result) }));
+        saveTimerFileReview(key, { result: view.searchResult, measured: view.measuredCubeTimeline, wireframes });
+      }
+    }
     listeners.forEach(listener => listener());
   }
 
