@@ -57,6 +57,8 @@ const host: WorkspaceHost = {
   DateInput,
 };
 beforeEach(() => {
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
   HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); };
   HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); };
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -247,7 +249,7 @@ it('collapses overlapping work into lanes while retaining milestones and editabl
   const base = schedules[0].tasks[0];
   const tasks = [base, { ...base, id: 'parallel', name: 'Publish Android' }, { ...base, id: 'goal', name: 'Release target', kind: 'milestone' as const, start: '2027-01-02', end: '2027-01-02' }];
   const onEdit = vi.fn();
-  await mount(h(ScheduleTimeline, { tasks, scale: 'fit', editable: true, onEdit }));
+  await mount(h(ScheduleTimeline, { tasks, scale: 'fit', editable: true, onRenameGroup: vi.fn(), onEdit }));
   expect(container.querySelectorAll('.workspace-gantt-phase')).toHaveLength(1);
   expect(container.querySelectorAll('.workspace-gantt-task')).toHaveLength(1);
   expect(container.querySelector('.workspace-gantt-key-label')?.textContent).toContain('Release target');
@@ -260,10 +262,10 @@ it('collapses overlapping work into lanes while retaining milestones and editabl
   expect(onEdit).toHaveBeenCalledWith(base);
   await act(async () => toggle.click());
   expect(container.querySelectorAll('.workspace-gantt-task')).toHaveLength(1);
-  await mount(h(ScheduleTimeline, { tasks, scale: 'week', editable: false, onEdit }));
+  await mount(h(ScheduleTimeline, { tasks, scale: 'week', editable: false, onRenameGroup: vi.fn(), onEdit }));
   expect(container.querySelectorAll('.workspace-gantt-task')).toHaveLength(3);
   expect(container.querySelector('.workspace-lane-toggle')).toBeNull();
-  await mount(h(ScheduleTimeline, { tasks, scale: 'fit', editable: false, onEdit }));
+  await mount(h(ScheduleTimeline, { tasks, scale: 'fit', editable: false, onRenameGroup: vi.fn(), onEdit }));
   await act(async () => container.querySelector<HTMLButtonElement>('.workspace-lane-toggle')!.click());
   expect(container.querySelectorAll('.workspace-gantt-task')).toHaveLength(3);
   expect(onEdit).toHaveBeenCalledTimes(1);
@@ -279,7 +281,7 @@ it('fits a cross-year plan and thins ticks on narrow screens without moving task
   });
   try {
     const tasks = [{ ...schedules[0].tasks[0], start: '2026-10-25', end: '2027-01-15' }];
-    await mount(h(ScheduleTimeline, { tasks, scale: 'fit', editable: true, onEdit: vi.fn() }));
+    await mount(h(ScheduleTimeline, { tasks, scale: 'fit', editable: true, onRenameGroup: vi.fn(), onEdit: vi.fn() }));
     expect(container.querySelector('.workspace-gantt-fit')).not.toBeNull();
     const bar = container.querySelector<HTMLButtonElement>('.workspace-gantt-bar')!;
     const position = [bar.style.left, bar.style.width];
@@ -289,13 +291,13 @@ it('fits a cross-year plan and thins ticks on narrow screens without moving task
     expect(container.querySelectorAll('.workspace-gantt-tick').length).toBeLessThan(wideTicks);
     expect(container.querySelectorAll('.workspace-gantt-tick').length).toBeGreaterThan(0);
     expect([bar.style.left, bar.style.width]).toEqual(position);
-    await mount(h(ScheduleTimeline, { tasks: [], scale: 'fit', editable: true, onEdit: vi.fn() }));
+    await mount(h(ScheduleTimeline, { tasks: [], scale: 'fit', editable: true, onRenameGroup: vi.fn(), onEdit: vi.fn() }));
     expect(disconnect).toHaveBeenCalled();
   } finally { vi.unstubAllGlobals(); }
 });
 
 it('separates cross-year calendar headings from day ticks and uses proportional task positions', async () => {
-  await mount(h(ScheduleTimeline, { tasks: schedules[0].tasks, scale: 'day', editable: true, onEdit: vi.fn() }));
+  await mount(h(ScheduleTimeline, { tasks: schedules[0].tasks, scale: 'day', editable: true, onRenameGroup: vi.fn(), onEdit: vi.fn() }));
   expect([...container.querySelectorAll('.workspace-gantt-period')].map(node => node.getAttribute('datetime'))).toEqual(['2026-12', '2027-01']);
   expect([...container.querySelectorAll('.workspace-gantt-tick time')].map(node => node.textContent)).toEqual(['30', '31', '01', '02', '03', '04', '05']);
   const bar = container.querySelector<HTMLButtonElement>('.workspace-gantt-bar')!;
@@ -309,14 +311,14 @@ it('separates cross-year calendar headings from day ticks and uses proportional 
 
 it('aligns week ticks to Mondays and month ticks to real calendar boundaries across leap February', async () => {
   const tasks = [{ ...schedules[0].tasks[0], start: '2028-02-28', end: '2028-03-02' }];
-  await mount(h(ScheduleTimeline, { tasks, scale: 'week', editable: true, onEdit: vi.fn() }));
+  await mount(h(ScheduleTimeline, { tasks, scale: 'week', editable: true, onRenameGroup: vi.fn(), onEdit: vi.fn() }));
   expect([...container.querySelectorAll('.workspace-gantt-tick time')].map(node => node.getAttribute('datetime'))).toEqual(['2028-02-28', '2028-03-06', '2028-03-13', '2028-03-20']);
-  await mount(h(ScheduleTimeline, { tasks, scale: 'month', editable: true, onEdit: vi.fn() }));
+  await mount(h(ScheduleTimeline, { tasks, scale: 'month', editable: true, onRenameGroup: vi.fn(), onEdit: vi.fn() }));
   const ticks = [...container.querySelectorAll<HTMLElement>('.workspace-gantt-tick')];
   expect(ticks.map(node => node.textContent)).toEqual(['2028-02', '2028-03', '2028-04']);
   expect(parseFloat(ticks[1].style.left)).toBeCloseTo(29 / 90 * 100);
   expect(parseFloat(ticks[2].style.left)).toBeCloseTo(60 / 90 * 100);
-  await mount(h(ScheduleTimeline, { tasks: [{ ...tasks[0], start: '2027-05-31', end: '2027-06-02' }], scale: 'week', editable: true, onEdit: vi.fn() }));
+  await mount(h(ScheduleTimeline, { tasks: [{ ...tasks[0], start: '2027-05-31', end: '2027-06-02' }], scale: 'week', editable: true, onRenameGroup: vi.fn(), onEdit: vi.fn() }));
   const partialMonth = container.querySelector('.workspace-gantt-period')!;
   expect(partialMonth.getAttribute('aria-label')).toBe('2027-05');
   expect(partialMonth.textContent).toBe('');
@@ -474,14 +476,14 @@ it('applies checklist filters directly and excludes archived tasks from progress
   expect(progress()).toBe('1/2');
   await click('Filters');
   expect(document.querySelector('.workspace-check-filters select')).toBeNull();
-  expect(document.querySelectorAll('.workspace-check-filters [role="tablist"]')).toHaveLength(3);
+  expect(document.querySelectorAll('.workspace-check-filters [role="radiogroup"]')).toHaveLength(3);
   await click('Archived');
   expect(texts()).toEqual(['Archived incomplete', 'Archived completed']);
   expect(progress()).toBe('1/2');
   await click('Completed');
   expect(texts()).toEqual(['Archived completed']);
   expect(progress()).toBe('1/2');
-  const archiveFilters = document.querySelector('[role="tablist"][aria-label="Task archive"]')!;
+  const archiveFilters = document.querySelector('[role="radiogroup"][aria-label="Task archive"]')!;
   await act(async () => [...archiveFilters.querySelectorAll('button')].find(button => button.textContent === 'All')!.click());
   expect(texts()).toEqual(['Active completed', 'Archived completed']);
   expect(progress()).toBe('1/2');
