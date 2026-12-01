@@ -12,7 +12,14 @@ export function multiply(a:Quaternion,b:Quaternion):Quaternion {return [
  a[3]*b[1]-a[0]*b[2]+a[1]*b[3]+a[2]*b[0],
  a[3]*b[2]+a[0]*b[1]-a[1]*b[0]+a[2]*b[3],
  a[3]*b[3]-a[0]*b[0]-a[1]*b[1]-a[2]*b[2]];}
-function slerp(a:Quaternion,b:Quaternion,t:number):Quaternion {
+// Recognition uses R/B/U as its positive puzzle axes, and image right/down/depth
+// as its camera axes. Both project renderers use R/U/F and look from +Z.
+const CAMERA_BASIS = axisAngle([Math.PI, 0, 0]);
+const PUZZLE_BASIS_INVERSE = axisAngle([Math.PI / 2, 0, 0]);
+export function videoRenderRotation(rotation: Quaternion) {
+ return multiply(multiply(CAMERA_BASIS, rotation), PUZZLE_BASIS_INVERSE);
+}
+export function slerp(a:Quaternion,b:Quaternion,t:number):Quaternion {
  let cosine=a.reduce((sum,v,i)=>sum+v*b[i],0);
  if(cosine<0){b=b.map(v=>-v) as Quaternion;cosine=-cosine;}
  const angle=Math.acos(Math.min(1,cosine)),s=Math.sin(angle);

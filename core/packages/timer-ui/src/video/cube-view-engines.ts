@@ -1,5 +1,5 @@
 import type NxnCube from '@cuberoot/puzzle-render-core/engine/nxn/cube';
-import { axisAngle, multiply, type DisplayPose as CubePose } from './cube-replay-motion';
+import { videoRenderRotation, type DisplayPose as CubePose } from './cube-replay-motion';
 
 import { fractionForAngle, mountTimedCubingCube } from './timed-cubing-cube';
 
@@ -9,16 +9,8 @@ export interface VideoCubeViewEngine {
   dispose(): void;
 }
 
-// Recognition uses R/B/U as its positive puzzle axes, and image right/down/depth
-// as its camera axes. Both project renderers use R/U/F and look from +Z.
-const CAMERA_BASIS = axisAngle([Math.PI, 0, 0]);
-const PUZZLE_BASIS_INVERSE = axisAngle([Math.PI / 2, 0, 0]);
 const LAYER_AXES = ['x', 'z', 'y'] as const;
 const RADIANS_PER_DEGREE = Math.PI / 180;
-
-function renderRotation(pose: CubePose) {
-  return multiply(multiply(CAMERA_BASIS, pose.rotation), PUZZLE_BASIS_INVERSE);
-}
 
 /** Right-handed angles in the destination puzzle's low-to-high layer order. */
 function renderAngles(pose: CubePose) {
@@ -68,7 +60,7 @@ export async function mountVideoThreeView(host: HTMLElement, signal: AbortSignal
             group.angle = angle;
           }
         });
-        cube.quaternion.set(...renderRotation(pose));
+        cube.quaternion.set(...videoRenderRotation(pose.rotation));
         cube.updateMatrix();
       }
       mounted.invalidate();
@@ -110,7 +102,7 @@ export async function mountVideoCubingView(host: HTMLElement, signal: AbortSigna
             fraction: fractionForAngle(Math.abs(degrees) / (90 * quarterTurns)),
           }];
         });
-        object.quaternion.set(...renderRotation(pose));
+        object.quaternion.set(...videoRenderRotation(pose.rotation));
         object.updateMatrix();
         object.onPositionChange({ pattern, movesInProgress });
       }
