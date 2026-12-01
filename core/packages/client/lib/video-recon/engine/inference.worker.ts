@@ -25,19 +25,22 @@ import type {
 
 const scope = self as unknown as {
   onmessage: (event: MessageEvent<WorkerRequest>) => void;
-  postMessage: (message: WorkerResponse) => void;
+  postMessage: (message: WorkerResponse, transfer?: Transferable[]) => void;
 };
-interface Stage {
+interface StageSurface {
   identity:{file:string;size:number;bytes:number;sha256:string};
-  session: Ort.InferenceSession;
   variant: ModelVariant;
   canvas: OffscreenCanvas;
   context: OffscreenCanvasRenderingContext2D;
+}
+interface OrtStage extends StageSurface {
+  session: Ort.InferenceSession;
   gpu?: import("./gpu-preprocess").GpuPreprocessor;
   gpuBuffer?: GPUBuffer;
   gpuTensor?: Ort.Tensor;
   gpuShape?: string;
 }
+type Stage = OrtStage | (StageSurface & { fallback: () => Promise<OrtStage> });
 let pose: Stage | undefined;
 let bbox: Stage | undefined;
 let manifest: ModelManifest;
@@ -66,18 +69,22 @@ async function loadSession(baseUrl: string, variant: ModelVariant, reportBytes: 
   }
 }
 
-async function loadStage(
-  baseUrl: string,
-  variant: ModelVariant,
-  reportBytes: (bytes: number) => void,
-): Promise<Stage> {
-  const { session, identity } = await loadSession(baseUrl, variant, reportBytes);
+function stageSurface(variant: ModelVariant) {
   const canvas = new OffscreenCanvas(variant.size, variant.size);
   const context = canvas.getContext("2d", { willReadFrequently: true });
   if (!context)
     throw new Error(
       "This browser does not support offscreen image processing.",
     );
+  return { variant, canvas, context };
+}
+
+async function loadStage(
+  baseUrl: string,
+  variant: ModelVariant,
+  reportBytes: (bytes: number) => void,
+): Promise<OrtStage> {
+  const { session, identity } = await loadSession(baseUrl, variant, reportBytes);
   const input = new ort.Tensor(
     "float32",
     new Float32Array(3 * variant.size ** 2),
@@ -99,7 +106,33 @@ async function loadStage(
           await import("./gpu-preprocess")
         ).GpuPreprocessor.create(await ort.env.webgpu.device)
       : undefined;
-  return { session, variant, canvas, context, gpu, identity };
+  return { session, ...stageSurface(variant), gpu, identity };
+}
+
+// Only one model inference is outstanding. Ignore a late reply after the
+// native predictor was replaced by its ONNX fallback.
+let nextNativeRequest = 0;
+let pendingNative: { id: number; complete: (output?: Float32Array) => void } | undefined;
+
+function predictNativePose(rgba: Uint8ClampedArray): Promise<Float32Array | undefined> {
+  const id = ++nextNativeRequest;
+  return new Promise(resolve => {
+    const complete = (output?: Float32Array) => {
+      clearTimeout(timeout);
+      pendingNative = undefined;
+      resolve(output);
+    };
+    const timeout = setTimeout(complete, 3000);
+    pendingNative = { id, complete };
+    scope.postMessage({ type: 'native-pose', requestId: id, rgba }, [rgba.buffer as ArrayBuffer]);
+  });
+}
+
+interface ModelOutput {
+  data: Float32Array;
+  dims: readonly number[];
+  ms: number;
+  profile: StageTimings;
 }
 
 async function runStage(
@@ -107,10 +140,11 @@ async function runStage(
   bitmap: ImageBitmap,
   t: Transform,
   preserveAlpha = false,
-) {
-  const gpu = preserveAlpha ? undefined : stage.gpu;
+): Promise<ModelOutput> {
+  const gpu = !preserveAlpha && 'session' in stage ? stage.gpu : undefined;
   const profile: StageTimings = {
     preprocessing: gpu ? "gpu" : "cpu",
+    executionProvider: 'fallback' in stage ? 'coreml' : backend,
     gpuSubmitMs: 0,
     pixelReadMs: 0,
     resizeMs: 0,
@@ -121,7 +155,7 @@ async function runStage(
   let mark = performance.now();
   const { variant } = stage;
   let input: Ort.Tensor;
-  if (gpu) {
+  if (gpu && 'session' in stage) {
     const prepared = gpu.prepare(
       bitmap,
       t,
@@ -188,6 +222,18 @@ async function runStage(
           );
     profile.resizeMs = performance.now() - mark;
     mark = performance.now();
+    if ('fallback' in stage) {
+      const output = await predictNativePose(pixels);
+      profile.inferenceMs = performance.now() - mark;
+      const dims = variant.outputShape;
+      if (output && output.length === dims.reduce((count, dimension) => count * dimension, 1)) {
+        return { data: output, dims, ms: profile.inferenceMs, profile };
+      }
+      // Finish this same frame using the verified ONNX. Subsequent frames
+      // use that session directly even if the native bridge remains present.
+      pose = await stage.fallback();
+      return runStage(pose, bitmap, t, preserveAlpha);
+    }
     input = new ort.Tensor("float32", rgbaToChw(pixels), [
       1,
       3,
@@ -220,6 +266,10 @@ async function runStage(
 
 scope.onmessage = async ({ data }) => {
   try {
+    if (data.type === 'native-pose-result') {
+      if (pendingNative?.id === data.requestId) pendingNative.complete(data.output);
+      return;
+    }
     if (data.type === "init") {
       manifest = data.manifest;
       backend = data.backend;
@@ -251,7 +301,17 @@ scope.onmessage = async ({ data }) => {
       const totalBytes = bboxBytes + variant.bytes;
       const report = (receivedBytes: number) => send({ type: "progress", receivedBytes, totalBytes });
       bbox = await loadStage(data.baseUrl, manifest.bbox, report);
-      pose = await loadStage(data.baseUrl, variant, received => report(bboxBytes + received));
+      const sha256 = data.nativePose;
+      if (sha256 && /^[0-9a-f]{64}$/.test(sha256) && variant.file.endsWith(`.${sha256.slice(0, 16)}.onnx`)) {
+        pose = {
+          ...stageSurface(variant),
+          identity: { file: variant.file, size: variant.size, bytes: variant.bytes, sha256 },
+          fallback: () => loadStage(data.baseUrl, variant, () => {}),
+        };
+        report(totalBytes);
+      } else {
+        pose = await loadStage(data.baseUrl, variant, received => report(bboxBytes + received));
+      }
       tracker.reset();
       send({
         type: "ready",

@@ -19,6 +19,7 @@ import { startCameraRecording } from "./engine/camera-recording";
 import { PoseFitter, type PoseFittingOptions } from "./engine/pose-fitter";
 import type { FittedPose } from "./engine/pose-types";
 import { OrderedStage } from "./engine/ordered-stage";
+import { prepareNativeReviewPose } from './engine/native-review-pose';
 import type { RecordingCacheRequest } from "./engine/recorded-frame-observations";
 import { VideoResultCache, videoResultKey } from "./engine/video-result-cache";
 import type { SavedVideoResult } from "./engine/video-result-cache";
@@ -1064,6 +1065,9 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
         state.roiPadding = state.manifest.tracking.roiPadding;
       }
       if (disposed || request !== modelGeneration) return;
+      const poseModel = state.manifest.variants.find(item => item.size === size);
+      const nativePose = onReviewFile && poseModel ? await prepareNativeReviewPose(poseModel.file) : undefined;
+      if (disposed || request !== modelGeneration) return;
       const currentWorker = createVideoWorker("inference");
       worker = currentWorker;
       const retryGpuInitializationOnCpu = (reason: string) => {
@@ -1075,6 +1079,12 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
       };
       currentWorker.onmessage = async ({ data }: MessageEvent<WorkerResponse>) => {
         if (currentWorker !== worker) return;
+        if (data.type === 'native-pose') {
+          const output = await nativePose?.predict(data.rgba).catch(() => undefined);
+          if (currentWorker === worker)
+            currentWorker.postMessage({ type: 'native-pose-result', requestId: data.requestId, output }, output ? [output.buffer] : []);
+          return;
+        }
         if (data.type === "progress") {
           state.modelDownload = { receivedBytes: data.receivedBytes, totalBytes: data.totalBytes };
         }
@@ -1130,6 +1140,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
         type: "init",
         baseUrl,
         manifest: state.manifest,
+        nativePose: nativePose?.hash,
         size,
         backend,
       });

@@ -80,6 +80,7 @@ export interface StageTimings {
   pixelReadMs: number;
   resizeMs: number;
   tensorMs: number;
+  executionProvider?: "wasm" | "webgpu" | "coreml";
   inferenceMs: number;
   copyCleanupMs: number;
 }
@@ -124,12 +125,14 @@ export type WorkerRequest =
   | {
       type: "init";
       baseUrl: string;
+      nativePose?: string;
       manifest: ModelManifest;
       size: number;
       backend: InferenceBackend;
       /** Developer benchmark override; GPU preprocessing is the WebGPU default. */
       preprocessing?: "cpu" | "gpu";
     }
+  | { type: "native-pose-result"; requestId: number; output?: Float32Array }
   | {
       type: "frame";
       bitmap: ImageBitmap;
@@ -141,6 +144,7 @@ export type WorkerRequest =
       preserveAlpha?: boolean;
     };
 export type WorkerResponse =
+  | { type: "native-pose"; requestId: number; rgba: Uint8ClampedArray }
   | { type: "progress"; receivedBytes: number; totalBytes: number }
   | {
       type: "ready";
