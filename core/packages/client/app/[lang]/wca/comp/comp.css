@@ -472,7 +472,6 @@
   margin-right: auto;
 }
 /* Schedule needs the full content width (calendar timegrid), not fit-content. */
-.comp-table-section:has(.sched-subtoggle),
 .comp-table-section:has(.sched-loading) {
   width: 100%;
 }
@@ -493,29 +492,7 @@
   margin-left: 12px;
   padding-bottom: 6px;
 }
-.comp-view-tab {
-  background: transparent;
-  border: none;
-  border-bottom: 2px solid transparent;
-  padding: 8px 14px;
-  font-size: 0.95rem;
-  font-weight: 500;
-  color: var(--muted-foreground);
-  cursor: pointer;
-  margin-bottom: -1px;
-}
-.comp-view-tab:hover { color: var(--foreground); }
-.comp-view-tab.is-active {
-  color: var(--foreground);
-  border-bottom-color: var(--accent);
-}
 /* 打乱 tab:页内视图,但带个前导图标(Shuffle),给它 inline-flex 让图标 + 文字垂直居中。 */
-.comp-view-tab--icon {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-.comp-view-tab--icon svg { opacity: 0.7; flex: none; }
 
 /* 编辑模式铅笔 + .comp-att-recon 链接已退役:点成绩统一走 AttemptPopover(复盘/判罚/编辑/视频),
    触发件提示类改用共享 .att-trig-recon / .att-trig-plain(见 result-change.css)。 */
@@ -1864,18 +1841,6 @@ td.is-pr {
 
 /* ── Schedule (赛程) ─────────────────────────────────────────────── */
 
-.sched-subtoggle { display: flex; gap: 4px; }
-.sched-subtoggle-btn {
-  display: inline-flex; align-items: center; justify-content: center;
-  padding: 7px 10px; border: 1px solid var(--border-default); border-radius: 6px;
-  background: var(--card, var(--background)); color: var(--muted-foreground);
-  cursor: pointer;
-}
-.sched-subtoggle-btn:hover { color: var(--foreground); border-color: var(--border-strong); }
-.sched-subtoggle-btn.is-active {
-  color: var(--accent-foreground); background: var(--accent); border-color: var(--accent);
-}
-
 .sched-loading {
   display: flex; align-items: center; justify-content: center; gap: 10px;
   padding: 60px 20px; color: var(--muted-foreground); font-size: 0.95rem;
@@ -1892,17 +1857,6 @@ td.is-pr {
 .sched-fc .sched-h2h-marker { margin-left: 0.38em; }
 
 /* Mobile day switcher (calendar) */
-.sched-day-switcher {
-  display: none; gap: 6px; margin-bottom: 10px; overflow-x: auto;
-  -webkit-overflow-scrolling: touch; padding-bottom: 2px;
-}
-.sched-day-pill {
-  flex-shrink: 0; padding: 6px 12px; border: 1px solid var(--border-default);
-  border-radius: 16px; background: var(--card, var(--background));
-  color: var(--muted-foreground); font-size: 0.82rem; font-weight: 500;
-  white-space: nowrap; cursor: pointer;
-}
-.sched-day-pill.is-active { background: var(--accent); color: var(--accent-foreground); border-color: var(--accent); }
 .sched-block-icon { width: 12px; height: 12px; flex: none; display: inline-block; vertical-align: -1px; margin-right: 3px; }
 
 /* Calendar — FullCalendar timeGrid (same engine as the WCA site). Map FC's
@@ -2039,7 +1993,6 @@ td.is-pr {
 
 /* Mobile <=480: calendar single-day (matches useIsMobile(480)) */
 @media (max-width: 480px) {
-  .sched-day-switcher { display: flex; }
   .sched-grid-container { grid-template-columns: 48px 1fr; }
   .sched-day-headers { display: none; }
   .sched-time-gutter { padding-top: 0; }

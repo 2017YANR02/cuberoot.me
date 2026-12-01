@@ -1,5 +1,6 @@
 'use client';
 
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { useCallback, useEffect, useState } from 'react';
 import { parseAsStringEnum, useQueryState } from 'nuqs';
 import { Flag } from '@/components/Flag';
@@ -117,11 +118,11 @@ export function CompetitionBracket({ competition, registrations, manage, allowGe
   }
 
   return <section id="competition-bracket" className="competition-bracket">
-    <nav className="competition-section-tabs" aria-label={t('赛事分区', 'Competition sections')}>
-      {([['bracket', t('对阵签表', 'Bracket')], ['live', t('进行中桌台', 'Live tables')], ['standings', t('最终名次', 'Final standings')]] as const)
-        .map(([key, label]) => <button type="button" key={key} className="competition-section-tab"
-          aria-pressed={tab === key} onClick={() => { void setTab(key); }}>{label}</button>)}
-    </nav>
+    <LiquidGlassChips ariaLabel={t('赛事分区', 'Competition sections')} items={[
+      { value: 'bracket', label: t('对阵签表', 'Bracket') },
+      { value: 'live', label: t('进行中桌台', 'Live tables') },
+      { value: 'standings', label: t('最终名次', 'Final standings') },
+    ] as const} value={tab} onChange={setTab} />
     {divisions.length > 1 && <CompactSelect className="competition-bracket-division" ariaLabel={t('对阵组别', 'Bracket division')}
       label={divisions.find(item => item.value === primaryDivision)?.label} value={primaryDivision ?? ''} items={divisions} onChange={setDivision} showArrow />}
     {(generationError || error) && <p role="alert" className="competition-error">{generationError || error}</p>}

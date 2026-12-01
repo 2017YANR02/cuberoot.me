@@ -1,4 +1,5 @@
 'use client';
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import '@cuberoot/timer-ui/compact-select.css';
 
 /**
@@ -590,20 +591,16 @@ function AllResultsPageInner() {
   };
 
   const viewTabs = (
-    <nav className="wca-stats-tab-bar wca-stats-tab-bar-connected" aria-label={tr({ zh: '排名视图', en: 'Ranking views' })}>
-      <button type="button" className={`wca-stats-tab${!recordsActive && view !== 'medals' ? ' active' : ''}`}
-        aria-pressed={!recordsActive && view !== 'medals'} onClick={() => changeTab('rank')}>
-        {tr({ zh: '排名', en: 'Rankings' })}
-      </button>
-      <button type="button" className={`wca-stats-tab${recordsActive ? ' active' : ''}`}
-        aria-pressed={recordsActive} onClick={() => changeTab('records')}>
-        {tr({ zh: '纪录', en: 'Records' })}
-      </button>
-      <button type="button" className={`wca-stats-tab${view === 'medals' ? ' active' : ''}`}
-        aria-pressed={view === 'medals'} onClick={() => changeTab('medals')}>
-        {tr({ zh: '获奖', en: 'Medals' })}
-      </button>
-    </nav>
+    <LiquidGlassChips
+      ariaLabel={tr({ zh: '排名视图', en: 'Ranking views' })}
+      items={[
+        { value: 'rank', label: tr({ zh: '排名', en: 'Rankings' }) },
+        { value: 'records', label: tr({ zh: '纪录', en: 'Records' }) },
+        { value: 'medals', label: tr({ zh: '获奖', en: 'Medals' }) },
+      ] as const}
+      value={recordsActive ? 'records' : view === 'medals' ? 'medals' : 'rank'}
+      onChange={changeTab}
+    />
   );
 
   return (
@@ -806,14 +803,12 @@ function AllResultsPageInner() {
             {genderSelect}
             <div className="wse-filter wse-filter-show">
               <label>{tr({ zh: '排序', en: 'Sort' })}</label>
-              <div className="wse-show-toggle">
-                <button type="button" className={`wse-show-btn${psort === 'name' ? ' active' : ''}`} onClick={() => setSort('name')}>
-                  {tr({ zh: '首字母', en: 'A–Z' })}
-                </button>
-                <button type="button" className={`wse-show-btn${psort === 'len' ? ' active' : ''}`} onClick={() => setSort('len')}>
-                  {tr({ zh: '名字长度', en: 'Name length' })}
-                </button>
-              </div>
+              <LiquidGlassChips ariaLabel={tr({ zh: '排序', en: 'Sort' })}
+                items={[
+                  { value: 'name', label: tr({ zh: '首字母', en: 'A–Z' }) },
+                  { value: 'len', label: tr({ zh: '名字长度', en: 'Name length' }) },
+                ] as const}
+                value={psort} onChange={setSort} />
             </div>
             <div className="wse-filter wse-filter-show">
               <label title={tr({ zh: '按当前名字口径的字符数筛选', en: 'Filter by character count of the current name form' })}>

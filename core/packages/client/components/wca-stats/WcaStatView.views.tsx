@@ -6,6 +6,7 @@
 // Aox/SectionsView, MetricPanelsView → SourcePanelsView → PanelsView) is internal.
 // Guard-forced adaptation vs the original inline code: the four
 // `isZh ? '<literal>' : '<literal>'` text ternaries use tr({zh,en}).
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import MoreToggle from '@/components/MoreToggle';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { BarChart3, Play, Pause } from '@app-foundation/icons/lucide';
@@ -574,24 +575,12 @@ export function PanelsView({ leadingControls, panels, searchTerm, isZh, selected
     <>
       <div className="wca-stats-tab-bar">
         {leadingControls}
-        {metrics.length >= 2 && metrics.map(m => (
-          <button
-            key={m}
-            className={`wca-stats-tab ${m === activeMetric ? 'active' : ''}`}
-            onClick={() => setMetric(m)}
-          >
-            {m === 'Single' ? tr({ zh: '单次', en: 'Single' }) : m === 'Average' ? tr({ zh: '平均', en: 'Average' }) : m}
-          </button>
-        ))}
-        {panelNavigation ?? panels.map((p, i) => (
-          <button
-            key={p.id}
-            className={`wca-stats-tab wca-stats-panel-tab ${i === activePanel ? 'active' : ''}`}
-            onClick={() => onSetActivePanel(i)}
-          >
-            {(isZh ? p.labelZh : p.labelEn)}
-          </button>
-        ))}
+        {metrics.length >= 2 && <LiquidGlassChips ariaLabel={tr({ zh: '成绩类型', en: 'Result type' })}
+          items={metrics} value={activeMetric} onChange={setMetric}
+          getLabel={m => m === 'Single' ? tr({ zh: '单次', en: 'Single' }) : m === 'Average' ? tr({ zh: '平均', en: 'Average' }) : m} />}
+        {panelNavigation ?? <LiquidGlassChips ariaLabel={tr({ zh: '统计视图', en: 'Statistics view' })}
+          items={panels.map((p, value) => ({ value, label: isZh ? p.labelZh : p.labelEn }))}
+          value={activePanel} onChange={onSetActivePanel} />}
         {showDedup && (
           <BoolToggle
             className="wca-stats-dedup-toggle"
@@ -695,15 +684,9 @@ export function SourcePanelsView({ sourcePanels, searchTerm, isZh, selectedEvent
             onChange={on => onSetSource(on ? 1 : 0)}
             label={(isZh ? sourceBool!.labelZh : sourceBool!.labelEn)}
           />
-        ) : sourcePanels.map((sp, i) => (
-          <button
-            key={sp.id}
-            className={`wca-stats-tab ${i === activeSource ? 'active' : ''}`}
-            onClick={() => onSetSource(i)}
-          >
-            {(isZh ? sp.labelZh : sp.labelEn)}
-          </button>
-        ))}
+        ) : <LiquidGlassChips ariaLabel={tr({ zh: '数据来源', en: 'Data source' })}
+          items={sourcePanels.map((source, value) => ({ value, label: isZh ? source.labelZh : source.labelEn }))}
+          value={activeSource} onChange={onSetSource} />}
       </div>
       {source && (
         <PanelsView panels={source.panels} searchTerm={searchTerm} isZh={isZh} selectedEvent={selectedEvent}
@@ -773,17 +756,9 @@ export function MetricPanelsView({ leadingControls, metricPanels, metricGroups, 
       <div className="wca-stats-tab-bar">
         {leadingControls}
         {!hideSelector && (allMetricItems.length < 4 ? (
-          <>
-            {allMetricItems.map(({ idx, label }) => (
-              <button
-                key={idx}
-                className={`wca-stats-tab${idx === activeMetric ? ' active' : ''}`}
-                onClick={() => onSetActiveMetric(idx)}
-              >
-                {label}
-              </button>
-            ))}
-          </>
+          <LiquidGlassChips ariaLabel={tr({ zh: '统计指标', en: 'Statistic metric' })}
+            items={allMetricItems.map(({ idx, label }) => ({ value: idx, label }))}
+            value={activeMetric} onChange={onSetActiveMetric} />
         ) : (
           <CompactSelect
             className="wca-stats-metric-select"

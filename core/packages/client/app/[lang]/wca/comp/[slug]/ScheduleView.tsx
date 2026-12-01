@@ -1,5 +1,6 @@
 'use client';
 
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { useEffect, useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { CalendarDays, Table as TableIcon, ImageDown, CalendarPlus } from '@app-foundation/icons/lucide';
@@ -147,37 +148,12 @@ function ScheduleToolbar({ view, onChange }: {
   view: View; onChange: (v: View) => void; isZh: boolean;
 }) {
   return (
-    <div className="sched-subtoggle">
-      <button
-        type="button"
-        className={`sched-subtoggle-btn${view === 'calendar' ? ' is-active' : ''}`}
-        onClick={() => onChange('calendar')}
-        aria-label={tr({ zh: '日历', en: 'Calendar'
-        })}
-        title={tr({ zh: '日历', en: 'Calendar'
-        })}
-      >
-        <CalendarDays size={16} />
-      </button>
-      <button
-        type="button"
-        className={`sched-subtoggle-btn${view === 'poster' ? ' is-active' : ''}`}
-        onClick={() => onChange('poster')}
-        aria-label={tr({ zh: '分享图', en: 'Share image' })}
-        title={tr({ zh: '分享图', en: 'Share image' })}
-      >
-        <ImageDown size={16} />
-      </button>
-      <button
-        type="button"
-        className={`sched-subtoggle-btn${view === 'table' ? ' is-active' : ''}`}
-        onClick={() => onChange('table')}
-        aria-label={tr({ zh: '表格', en: 'Table' })}
-        title={tr({ zh: '表格', en: 'Table' })}
-      >
-        <TableIcon size={16} />
-      </button>
-    </div>
+    <LiquidGlassChips ariaLabel={tr({ zh: '赛程视图', en: 'Schedule view' })}
+      items={[
+        { value: 'calendar', label: <CalendarDays size={16} />, iconOnly: true, title: tr({ zh: '日历', en: 'Calendar' }) },
+        { value: 'poster', label: <ImageDown size={16} />, iconOnly: true, title: tr({ zh: '分享图', en: 'Share image' }) },
+        { value: 'table', label: <TableIcon size={16} />, iconOnly: true, title: tr({ zh: '表格', en: 'Table' }) },
+      ] as const} value={view} onChange={onChange} />
   );
 }
 
@@ -198,18 +174,9 @@ function CalendarSection({ data, tz, isZh }: {
   return (
     <>
       {singleDay && (
-        <div className="sched-day-switcher">
-          {dayKeys.map((k, i) => (
-            <button
-              key={k}
-              type="button"
-              className={`sched-day-pill${i === activeIdx ? ' is-active' : ''}`}
-              onClick={() => setDayIdx(i)}
-            >
-              {dayHeaderLabel(k, tz, isZh)}
-            </button>
-          ))}
-        </div>
+        <LiquidGlassChips ariaLabel={tr({ zh: '比赛日期', en: 'Competition day' })}
+          items={dayKeys.map((key, value) => ({ value, label: dayHeaderLabel(key, tz, isZh) }))}
+          value={activeIdx} onChange={setDayIdx} />
       )}
       <ScheduleCalendar
         data={data}

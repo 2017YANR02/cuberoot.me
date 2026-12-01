@@ -1,4 +1,5 @@
 'use client';
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import '@/components/wca-stats/wca-stats-tabs.css';
 
 // 成绩 tab:按项目 / 按比赛 子切换 + 项目图标条(在按项目模式下).
@@ -76,16 +77,15 @@ export default function ResultsTab({ profile, results, comps, liveResults, liveC
   return (
     <div className="wp-results-tab">
       <div className="wp-comp-subtoggle">
-        <div className="wca-stats-tab-bar wca-stats-tab-bar-connected" role="group" aria-label={t('成绩分组', 'Group results')}>
-          <button type="button" className={`wca-stats-tab${sub === 'event' ? ' active' : ''}`}
-            aria-pressed={sub === 'event'} onClick={() => setQ({ sub: null })}>
-            {t('按项目', 'By event')}
-          </button>
-          <button type="button" className={`wca-stats-tab${sub === 'comp' ? ' active' : ''}`}
-            aria-pressed={sub === 'comp'} onClick={() => setQ({ sub: 'comp' })}>
-            {t('按比赛', 'By competition')}
-          </button>
-        </div>
+        <LiquidGlassChips
+          ariaLabel={t('成绩分组', 'Group results')}
+          items={[
+            { value: 'event', label: t('按项目', 'By event') },
+            { value: 'comp', label: t('按比赛', 'By competition') },
+          ] as const}
+          value={sub}
+          onChange={next => setQ({ sub: next === 'comp' ? 'comp' : null })}
+        />
         {sub === 'comp' && <>
           <BoolToggle
             label={t('成绩', 'Results')}

@@ -5,6 +5,7 @@
 // Upcoming / past: grouped by date, country flag prefix on each chip.
 // Data: recent_past_comps.json + all_upcoming_comps.json; full history remains
 // lazy behind homepage search input.
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { useRetainedState } from '@/hooks/useRetainedState';
 import { useEffect, useMemo, useState } from 'react';
 import Link from '@/components/AppLink';
@@ -232,24 +233,9 @@ export default function OngoingComps({ lang, compFollows, records }: Props) {
   const activity = (
     <div className="ongoing-comps">
       <div className="ongoing-comps-tabbar">
-        <div className="ongoing-comps-tabs" role="tablist">
-          {tabs.map(t => {
-            const isActive = t.key === active;
-            return (
-              <button
-                key={t.key}
-                type="button"
-                role="tab"
-                aria-selected={isActive}
-                className={`ongoing-comps-tab${isActive ? ' is-active' : ''}`}
-                onClick={() => setTab(t.key)}
-                title={pickScope(t.key)}
-              >
-                <span>{tr(t)}</span>
-              </button>
-            );
-          })}
-        </div>
+        <LiquidGlassChips ariaLabel={tr({ zh: '赛事范围', en: 'Competition scope' })}
+          items={tabs.map(t => ({ value: t.key, label: tr(t), title: pickScope(t.key) }))}
+          value={active} onChange={setTab} />
         <span className="ongoing-comps-scope">{pickScope(active)}</span>
       </div>
       <div className={`ongoing-comps-groups scroll-panel${groups.length > 0 ? ' is-flow' : ''}`}>

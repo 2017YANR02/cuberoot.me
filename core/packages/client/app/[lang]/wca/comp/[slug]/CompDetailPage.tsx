@@ -1,4 +1,5 @@
 'use client';
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { useWcaTeams } from '@/hooks/useWcaTeams';
 import { ListSelect } from '@/components/ListSelect';
 import { wcaTeamSelectItems } from '@/components/wca-team-select-items';
@@ -1792,18 +1793,13 @@ export default function CompDetailPage() {
           {compInfo && <CompInfoPanel zone={zone} info={compInfo} isZh={isZh} cubingZh={cubingZh} />}
           {(compInfo || showPublicSchedule) && (
             <div className="comp-view-tabs">
-              <button type="button" className={`comp-view-tab${explicitView === 'result' ? ' is-active' : ''}`}
-                onClick={() => onChangeView('result')}>
-                {tr({ zh: '成绩', en: 'Results' })}
-              </button>
-              <button type="button" className={`comp-view-tab${!showPublicSchedule && explicitView !== 'result' ? ' is-active' : ''}`}
-                onClick={() => onChangeView('psych')}>
-                {tr({ zh: '预排名', en: 'Psych Sheet' })}
-              </button>
-              <button type="button" className={`comp-view-tab${showPublicSchedule ? ' is-active' : ''}`}
-                onClick={() => onChangeView('schedule')}>
-                {tr({ zh: '赛程', en: 'Schedule' })}
-              </button>
+              <LiquidGlassChips ariaLabel={tr({ zh: '比赛视图', en: 'Competition view' })}
+                items={[
+                  { value: 'result', label: tr({ zh: '成绩', en: 'Results' }) },
+                  { value: 'psych', label: tr({ zh: '预排名', en: 'Psych Sheet' }) },
+                  { value: 'schedule', label: tr({ zh: '赛程', en: 'Schedule' }) },
+                ] as const} value={showPublicSchedule ? 'schedule' : explicitView === 'result' ? 'result' : 'psych'}
+                onChange={onChangeView} />
               {showPublicSchedule && (
                 <ScheduleControls view={schedView} onViewChange={onChangeSchedView}
                   detailsExpanded={schedDetailsExpanded} onToggleDetails={() => setSchedDetailsExpanded(v => !v)} isZh={isZh} />
@@ -2034,65 +2030,16 @@ export default function CompDetailPage() {
         {compInfo && <CompInfoPanel zone={zone} info={compInfo} isZh={isZh} cubingZh={cubingZh} />}
 
         <div className="comp-view-tabs">
-          {hasPodiumTab && (
-            <button
-              type="button"
-              className={`comp-view-tab${isPodium ? ' is-active' : ''}`}
-              onClick={() => onChangeView('podium')}
-            >
-              {compRecords.length > 0 || recordNews.length > 0
-                ? tr({ zh: '纪录和领奖台', en: 'Records & Podiums'
-                })
-                : tr({ zh: '领奖台', en: 'Podiums'
-                })}
-            </button>
-          )}
-          <button
-            type="button"
-            className={`comp-view-tab${(viewParam === 'result') ? ' is-active' : ''}`}
-            onClick={() => onChangeView('result')}
-          >
-            {(isZh ? '成绩' : (isWca ? 'Results' : 'Live'))}
-          </button>
-          <button
-            type="button"
-            className={`comp-view-tab${isPsych ? ' is-active' : ''}`}
-            onClick={() => onChangeView('psych')}
-          >
-            {tr({ zh: '预排名', en: 'Psych Sheet'
-            })}
-          </button>
-          <button
-            type="button"
-            className={`comp-view-tab${isSchedule ? ' is-active' : ''}`}
-            onClick={() => onChangeView('schedule')}
-          >
-            {tr({ zh: '赛程', en: 'Schedule'
-            })}
-          </button>
-          {/* 相似比赛:名字只差版本号(I/II/III…)或年份的同系列比赛。有 ≥1 场才显示入口。 */}
-          {showSimilarTab && (
-            <button
-              type="button"
-              className={`comp-view-tab${isSimilar ? ' is-active' : ''}`}
-              onClick={() => onChangeView('similar')}
-            >
-              {tr({ zh: '相似比赛', en: 'Similar'
-              })}
-            </button>
-          )}
-          {/* 打乱:页内视图(与成绩/预排名/赛程同级),把 /scramble/gen 的比赛模式整套内嵌进来,
-              不再跳出本页。WCA 未公布打乱的比赛(未来赛 / 老赛无 scrambles)隐藏入口。 */}
-          {showScramblesTab && (
-          <button
-            type="button"
-            className={`comp-view-tab${isScramble ? ' is-active' : ''}`}
-            onClick={() => onChangeView('scramble')}
-          >
-            {tr({ zh: '打乱', en: 'Scrambles'
-            })}
-          </button>
-          )}
+          <LiquidGlassChips ariaLabel={tr({ zh: '比赛视图', en: 'Competition view' })}
+            items={[
+              ...(hasPodiumTab ? [{ value: 'podium' as const, label: compRecords.length || recordNews.length
+                ? tr({ zh: '纪录和领奖台', en: 'Records & Podiums' }) : tr({ zh: '领奖台', en: 'Podiums' }) }] : []),
+              { value: 'result', label: isZh ? '成绩' : isWca ? 'Results' : 'Live' },
+              { value: 'psych', label: tr({ zh: '预排名', en: 'Psych Sheet' }) },
+              { value: 'schedule', label: tr({ zh: '赛程', en: 'Schedule' }) },
+              ...(showSimilarTab ? [{ value: 'similar' as const, label: tr({ zh: '相似比赛', en: 'Similar' }) }] : []),
+              ...(showScramblesTab ? [{ value: 'scramble' as const, label: tr({ zh: '打乱', en: 'Scrambles' }) }] : []),
+            ] as const} value={viewParam} onChange={onChangeView} />
           {isSchedule && (
             <ScheduleControls
               view={schedView}

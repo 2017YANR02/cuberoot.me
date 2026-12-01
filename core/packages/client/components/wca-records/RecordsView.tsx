@@ -1,5 +1,6 @@
 'use client';
 
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { selectCurrentRecords } from '@cuberoot/shared/wca-records';
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
@@ -255,18 +256,15 @@ export default function RecordsView({ embedded = false, leadingControls }: { emb
               {fullColumns && <span>{tr({ zh: '（可横向滑动）', en: '(scroll horizontally)' })}</span>}
             </div>
           )}
-          {!sorScope && !derived && <div className="wca-stats-tab-bar wca-stats-tab-bar-connected"
-            role="group" aria-label={tr({ zh: '纪录范围', en: 'Record scope' })}>
-            <button type="button" className={`wca-stats-tab${show === 'current' ? ' active' : ''}`}
-              aria-pressed={show === 'current'} onClick={() => update('show', 'current')}>
-              {tr({ zh: '当前', en: 'Current' })}
-            </button>
-            <button type="button" className={`wca-stats-tab${show !== 'current' ? ' active' : ''}`}
-              aria-pressed={show !== 'current'}
-              onClick={() => update('show', requestedShow === 'mixed' ? 'mixed' : 'history')}>
-              {tr({ zh: '历史', en: 'History' })}
-            </button>
-          </div>}
+          {!sorScope && !derived && <LiquidGlassChips
+                                      ariaLabel={tr({ zh: '纪录范围', en: 'Record scope' })}
+                                      items={[
+                                        { value: 'current', label: tr({ zh: '当前', en: 'Current' }) },
+                                        { value: 'history', label: tr({ zh: '历史', en: 'History' }) },
+                                      ] as const}
+                                      value={show === 'current' ? 'current' : 'history'}
+                                      onChange={next => update('show', next === 'history' && requestedShow === 'mixed' ? 'mixed' : next)}
+                                    />}
           {canArrangeHistory && <label className="wse-filter">
             <span>{tr({ zh: '排列', en: 'Layout' })}</span>
             <select className="wse-filter-select" value={show === 'mixed' ? 'mixed' : 'history'}

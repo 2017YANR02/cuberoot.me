@@ -1,7 +1,4 @@
 /* WCA 筛选框共用尺寸与表面；菜单和搜索行为仍由原组件负责。 */
-.wse-page :is(.wca-stats-controls, .wca-stats-tab-bar-connected) {
-  --wca-stats-control-height: 40px;
-}
 
 .wse-page .wca-stats-controls {
   display: flex;
@@ -21,16 +18,6 @@
   color: var(--foreground);
   font-size: 14px;
   line-height: 1.25;
-}
-
-.wse-page .wca-stats-tab-bar-connected .wca-stats-tab {
-  box-sizing: border-box;
-  height: var(--wca-stats-control-height);
-  min-height: var(--wca-stats-control-height);
-}
-
-.wse-results-page > .wca-stats-tab-bar-connected {
-  margin: 0 0 16px;
 }
 
 .wse-page .wca-stats-controls :is(.search-control--with-clear, .cuber-search-chip) { padding-right: 34px; }

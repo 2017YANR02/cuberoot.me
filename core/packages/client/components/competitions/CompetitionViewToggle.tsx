@@ -1,10 +1,9 @@
 'use client';
 
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { CalendarDays, Earth, LayoutGrid, List } from 'lucide-react';
-import { Tooltip } from '@/components/Tooltip';
 import { tr } from '@/i18n/tr';
 import { COMPETITION_VIEWS, type CompetitionView } from '@/lib/competition-calendar';
-import './competition-view-toggle.css';
 
 const VIEWS = {
   calendar: { Icon: CalendarDays, label: { zh: '日历', en: 'Calendar' } },
@@ -18,24 +17,14 @@ export function CompetitionViewToggle({ view, onViewChange }: {
   onViewChange: (view: CompetitionView) => void;
 }) {
   return (
-    <div className="competition-view-toggle" role="tablist" aria-label={tr({ zh: '视图切换', en: 'View toggle' })}>
-      {COMPETITION_VIEWS.map(option => {
-        const { Icon, label } = VIEWS[option];
-        const name = tr(label);
-        return (
-          <Tooltip key={option} content={name}>{tip => <button
-            {...tip}
-            type="button"
-            role="tab"
-            aria-selected={option === view}
-            className={`competition-view-btn${option === view ? ' is-active' : ''}`}
-            onClick={() => onViewChange(option)}
-            aria-label={name}
-          >
-            <Icon size={16} strokeWidth={1.75} />
-          </button>}</Tooltip>
-        );
+    <LiquidGlassChips
+      ariaLabel={tr({ zh: '视图切换', en: 'View toggle' })}
+      items={COMPETITION_VIEWS.map(value => {
+        const { Icon, label } = VIEWS[value];
+        return { value, label: <Icon size={16} strokeWidth={1.75} />, iconOnly: true, title: tr(label) };
       })}
-    </div>
+      value={view}
+      onChange={onViewChange}
+    />
   );
 }

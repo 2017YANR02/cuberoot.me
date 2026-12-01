@@ -11,6 +11,7 @@
  * useNavigate → useRouter().push, '../utils/X' → '@/lib/<kebab>',
  * '../components/X' → '@/components/X', Flag from utils/flag → '@/components/Flag'.
  */
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback } from 'react';
 import Link from '@/components/AppLink';
 import BoolToggle from '@/components/BoolToggle';
@@ -3077,19 +3078,18 @@ export default function GlobeMapClient({ embedded = false }: { embedded?: boolea
                     setCurrentIndex(Number(e.target.value));
                   }}
                 />
-                <div className="cuber-view-toggle" title={tr({ zh: '视图切换', en: 'View'
-                })}>
-                  <button
-                    className={`view-btn ${cuberView === 'arc' ? 'is-active' : ''}`}
-                    onClick={() => setCuberView('arc')}
-                  >{tr({ zh: '轨迹', en: 'Trail'
-                })}</button>
-                  <button
-                    className={`view-btn ${cuberView === 'pillar' ? 'is-active' : ''}`}
-                    onClick={() => setCuberView('pillar')}
-                  >{tr({ zh: '柱状', en: 'Pillar'
-                })}</button>
-                </div>
+                <LiquidGlassChips
+                  ariaLabel={tr({ zh: '视图切换', en: 'View'
+                                })}
+                  items={[
+                    { value: 'arc', label: tr({ zh: '轨迹', en: 'Trail'
+                                  }) },
+                    { value: 'pillar', label: tr({ zh: '柱状', en: 'Pillar'
+                                  }) },
+                  ] as const}
+                  value={cuberView}
+                  onChange={setCuberView}
+                />
                 <div className="cuber-speed">
                   {([0.5, 1, 2] as Speed[]).map((s) => (
                     <button
@@ -3288,39 +3288,25 @@ export default function GlobeMapClient({ embedded = false }: { embedded?: boolea
 
         <div className="globe-topbar-spacer" />
 
-        <div className="mode-toggle" role="tablist">
-          <button role="tab" aria-selected={mode === 'upcoming'}
-            className={`range-btn ${mode === 'upcoming' ? 'is-active' : ''}`}
-            onClick={() => setMode('upcoming')}>
-            {t('globe.modeComps')}
-          </button>
-          <button role="tab" aria-selected={mode === 'wr'}
-            className={`range-btn ${mode === 'wr' ? 'is-active' : ''}`}
-            onClick={() => setMode('wr')}>
-            {t('globe.modeWr')}
-          </button>
-        </div>
+        <LiquidGlassChips
+          ariaLabel={tr({ zh: '地图模式', en: 'Map mode' })}
+          items={[
+            { value: 'upcoming', label: t('globe.modeComps') },
+            { value: 'wr', label: t('globe.modeWr') },
+          ] as const}
+          value={mode}
+          onChange={setMode}
+        />
         {mode === 'upcoming' && (
-          <div className="density-style-picker" role="tablist" title={tr({ zh: '密度显示风格', en: 'Density style'
-        })}>
-            {(['scale', 'heat', 'country'] as DensityStyle[]).map((s) => {
-              const Icon = s === 'scale' ? Layers : s === 'heat' ? Flame : Globe;
-              return (
-                <button
-                  key={s}
-                  role="tab"
-                  aria-selected={densityStyle === s}
-                  className={`density-btn ${densityStyle === s ? 'is-active' : ''}`}
-                  onClick={() => setDensityStyle(s)}
-                  title={t(`globe.density_${s}`) as string}
-                  aria-label={t(`globe.density_${s}`) as string}
-                >
-                  <Icon size={14} strokeWidth={1.75} className="density-btn-icon" />
-                  <span className="density-btn-label">{t(`globe.density_${s}`)}</span>
-                </button>
-              );
-            })}
-          </div>
+          <LiquidGlassChips
+            ariaLabel={tr({ zh: '密度显示风格', en: 'Density style' })}
+            items={['scale', 'heat', 'country'] as const}
+            value={densityStyle} onChange={setDensityStyle}
+            getLabel={style => {
+              const Icon = style === 'scale' ? Layers : style === 'heat' ? Flame : Globe;
+              return <><Icon size={14} strokeWidth={1.75} />{t(`globe.density_${style}`)}</>;
+            }}
+          />
         )}
         {mode === 'upcoming' && (
           <span className="include-past-toggle" title={tr({ zh: '在地图上叠加显示往期比赛（蓝色）', en: 'Overlay past competitions (blue)' })}>

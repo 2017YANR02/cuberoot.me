@@ -1,5 +1,6 @@
 'use client';
 
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import MoreToggle, { MoreTogglePanel } from '@/components/MoreToggle';
 import { useCallback, useContext, useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import { parseAsBoolean, parseAsString, parseAsStringEnum, useQueryState, useQueryStates } from 'nuqs';
@@ -345,10 +346,15 @@ function CompetitionList({ mode: view, initialReview, queryState, registeredIds 
       <MoreToggle as="summary">{t('已结束的比赛', 'Past competitions')}</MoreToggle>
       <MoreTogglePanel expanded={archiveOpen}><div className="competition-list">{finished.map(renderRow)}</div></MoreTogglePanel>
     </details>)}
-    {view === 'review' && <div className="competition-review-tabs" role="group" aria-label={t('审核分类', 'Review category')}>
-      <button type="button" className={reviewTab === 'events' ? 'competition-primary' : 'competition-secondary'} aria-pressed={reviewTab === 'events'} onClick={() => setReviewTab('events')}>{t('待审赛事', 'Pending competitions')}</button>
-      <button type="button" className={reviewTab === 'organizers' ? 'competition-primary' : 'competition-secondary'} aria-pressed={reviewTab === 'organizers'} onClick={() => setReviewTab('organizers')}>{t('主办方资质申请', 'Organizer applications')}</button>
-    </div>}
+    {view === 'review' && <LiquidGlassChips
+                            ariaLabel={t('审核分类', 'Review category')}
+                            items={[
+                              { value: 'events', label: t('待审赛事', 'Pending competitions') },
+                              { value: 'organizers', label: t('主办方资质申请', 'Organizer applications') },
+                            ] as const}
+                            value={reviewTab}
+                            onChange={setReviewTab}
+                          />}
     {view === 'review' && reviewTab === 'events' ? <CompetitionReviewQueue />
       : application && user ? <CompetitionOrganizerEditor key={user.uid} mode={view} /> : null}
   </div>;
@@ -898,11 +904,11 @@ function CompetitionDetail({ id, view }: {
           ] : [[t('已完赛', 'Finished'), registrations.filter(item => item.resultRecordedAt || item.status === 'attended').length]])].map(([label, value]) =>
           <div key={label} data-site-surface="panel"><dt>{label}</dt><dd>{value}</dd></div>)}
       </dl>
-      <nav className="competition-section-tabs" aria-label={t('办赛工作台分区', 'Competition workspace sections')}>
-        {([['roster', t('参赛名单', 'Competitors')], ['tables', duelRoster ? t('桌台与签表', 'Tables and bracket') : t('成绩与异议', 'Results and disputes')], ['results', t('赛后处理与结算', 'Results and settlement')]] as const)
-          .map(([key, label]) => <button type="button" key={key} className="competition-section-tab"
-            aria-pressed={hostTab === key} onClick={() => { void setHostTab(key); }}>{label}</button>)}
-      </nav>
+      <LiquidGlassChips ariaLabel={t('办赛工作台分区', 'Competition workspace sections')} items={[
+        { value: 'roster', label: t('参赛名单', 'Competitors') },
+        { value: 'tables', label: duelRoster ? t('桌台与签表', 'Tables and bracket') : t('成绩与异议', 'Results and disputes') },
+        { value: 'results', label: t('赛后处理与结算', 'Results and settlement') },
+      ] as const} value={hostTab} onChange={setHostTab} />
     </>}
     {view === 'manage' && !settingUp && <>{hostTab === 'roster' && entries}{hostTab === 'tables' && participation}</>}
     {view === 'supervise' && (competition.format === 'advancement'

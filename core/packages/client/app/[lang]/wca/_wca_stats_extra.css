@@ -358,34 +358,6 @@ th.wse-sor-evcell { padding: 4px 2px !important; }
 /* Show toggle 所在 filter 不强制 140px min-width,让 toggle 后紧贴下一项 filter */
 .wse-filter.wse-filter-show { min-width: 0; }
 
-/* Show toggle (Persons / Results), segmented pill — 与其它 filter 同高 */
-.wse-show-toggle {
-  display: inline-flex;
-  align-items: stretch;
-  align-self: flex-start;  /* 不被 .wse-filter 的 stretch 拉宽 → 避免右侧露空 */
-  border: 1px solid color-mix(in srgb, var(--foreground) 12%, transparent);
-  border-radius: 6px;
-  overflow: hidden;
-  background: color-mix(in srgb, var(--foreground) 4%, transparent);
-  height: 34px;
-}
-.wse-show-toggle .wse-show-btn {
-  appearance: none;
-  border: none;
-  background: transparent;
-  color: var(--muted-foreground);
-  padding: 0 16px;
-  font-size: 14px;
-  cursor: pointer;
-  line-height: 1;
-}
-.wse-show-toggle .wse-show-btn:hover { color: var(--foreground); }
-.wse-show-toggle .wse-show-btn.active {
-  background: var(--accent-soft);
-  color: var(--foreground);
-  font-weight: 500;
-}
-
 /* Search input (with × clear button) */
 .wse-refresh-region { position: relative; }
 .wse-refresh-status {

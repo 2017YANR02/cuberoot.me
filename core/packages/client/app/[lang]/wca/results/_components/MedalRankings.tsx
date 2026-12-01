@@ -1,5 +1,6 @@
 'use client';
 
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { useEffect, useState, type ReactNode } from 'react';
 import WcaEventSelector from '@/components/WcaEventSelector';
 import PersonLink, { personHref } from '@/components/PersonLink';
@@ -83,13 +84,13 @@ export default function MedalRankings({ medal, eventId, country, countries, isZh
     <div className="wse-filters wca-stats-controls">
       <WcaEventSelector availableEvents={EVENTS} selectedEvent={event} onSelect={onEventChange}
         isZh={isZh} allowAll onlyAvailable />
-      <div className="wca-stats-tab-bar wca-stats-tab-bar-connected" role="group"
-        aria-label={tr({ zh: '奖牌类型', en: 'Medal type' })}>
-        {MEDALS.map(item => <button key={item.id} type="button"
-          className={`wca-stats-tab${medal === item.id ? ' active' : ''}`}
-          aria-pressed={medal === item.id} onClick={() => onMedalChange(item.id)}>{tr(item)}</button>)}
-      </div>
       {leadingControls}
+      <LiquidGlassChips
+        ariaLabel={tr({ zh: '奖牌类型', en: 'Medal type' })}
+        items={MEDALS.map((item) => ({ value: item.id, label: tr(item) }))}
+        value={medal}
+        onChange={onMedalChange}
+      />
       <RegionCountrySelect hideLabel countries={countries} value={country} isZh={isZh} onChange={onCountryChange} />
       {teamControl}
     </div>

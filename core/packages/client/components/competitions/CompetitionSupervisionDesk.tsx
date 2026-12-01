@@ -1,3 +1,4 @@
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowLeft, Camera, ChevronRight } from '@app-foundation/icons/lucide';
 import { ResizeDivider } from '@app-foundation/navigation-ui/resize-divider';
@@ -47,7 +48,7 @@ export function CompetitionDuelSupervisionDesk({ competitionId, matches, entries
   const lang = useLang();
   const mobile = useIsMobile(859);
   const assigned = new Set(entries.map(entry => entry.id));
-  const [filter, setFilter] = useState('all');
+  const [filter, setFilter] = useState<'all' | 'ready' | 'waiting' | 'in_progress' | 'completed'>('all');
   const [batchSize, setBatchSize] = useState<number | null>(null);
   const [cameras, setCameras] = useState<Record<string, { a: boolean; b: boolean }>>({});
   const [participants, setParticipants] = useState<Record<string, { a: string; b: string }>>({});
@@ -157,12 +158,18 @@ export function CompetitionDuelSupervisionDesk({ competitionId, matches, entries
   return <div ref={workspace} className="competition-supervision competition-judge-desk" data-selected={!!selected || undefined}>
     <aside ref={queue} id="competition-judge-queue" className="competition-supervision-queue" aria-label={t('按桌排队', 'Match queue')}>
       <h2>{t('按桌排队', 'Match queue')}</h2>
-      <div className="competition-section-tabs" aria-label={t('筛选桌台状态', 'Filter tables by status')}>
-        {([['all', t('全部', 'All')], ['ready', t('候场', 'Ready seats')], ['waiting', t('待落位', 'Awaiting seats')],
-          ['in_progress', t('监考中', 'In progress')], ['completed', t('已完成', 'Complete')]] as const).map(([key, label]) =>
-          <button key={key} type="button" className="competition-section-tab" aria-pressed={filter === key}
-            onClick={() => { setFilter(key); onSelect(null); }}>{label}</button>)}
-      </div>
+      <LiquidGlassChips
+        ariaLabel={t('筛选桌台状态', 'Filter tables by status')}
+        items={[
+          { value: 'all', label: t('全部', 'All') },
+          { value: 'ready', label: t('候场', 'Ready seats') },
+          { value: 'waiting', label: t('待落位', 'Awaiting seats') },
+          { value: 'in_progress', label: t('监考中', 'In progress') },
+          { value: 'completed', label: t('已完成', 'Complete') },
+        ] as const}
+        value={filter}
+        onChange={key => { setFilter(key); onSelect(null); }}
+      />
       {!rows.length && <p className="competition-muted">{t('此状态下暂无已分配桌台。', 'No assigned tables with this status.')}</p>}
       <ul>{rows.map(match => <li key={match.id}>
         <button type="button" className="competition-queue-entry competition-judge-entry" aria-current={match.id === selected?.id ? 'true' : undefined}

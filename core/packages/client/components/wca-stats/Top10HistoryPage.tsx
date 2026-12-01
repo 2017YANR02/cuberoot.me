@@ -3,6 +3,7 @@
 // NOTE: Top 10 History — bar chart race(对齐参考视频的视觉:黑底 + X 轴刻度 + 横条)
 // 数据源:stats/top10_history.json(主索引) + stats/top10_history/{eventId}.json(per-event lazy)
 // 当前仅作 wr_metric ranking 面板的嵌入(embedded)使用。
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import Link from '@/components/AppLink';
 import { useTranslation } from 'react-i18next';
@@ -519,26 +520,16 @@ export default function Top10HistoryPage({
               onSelect={setEventId}
               isZh={isZh}
             />
-            <div className="t10h-metric-toggle" role="tablist">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={metric === 'single'}
-                className={`t10h-metric-btn${metric === 'single' ? ' active' : ''}`}
-                onClick={() => setMetric('single')}
-              >{tr({ zh: '单次', en: 'Single'
-            })}</button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={metric === 'average'}
-                className={`t10h-metric-btn${metric === 'average' ? ' active' : ''}`}
-                onClick={() => hasAverage && setMetric('average')}
-                disabled={!hasAverage}
-                title={!hasAverage ? tr({ zh: '该项目没有平均成绩', en: 'No average for this event'
-                                }) : undefined}
-              >{tr({ zh: '平均', en: 'Average' })}</button>
-            </div>
+            <LiquidGlassChips
+              ariaLabel={tr({ zh: '成绩类型', en: 'Result type' })}
+              items={[
+                { value: 'single', label: tr({ zh: '单次', en: 'Single' }) },
+                { value: 'average', label: tr({ zh: '平均', en: 'Average' }), disabled: !hasAverage,
+                  title: hasAverage ? undefined : tr({ zh: '该项目没有平均成绩', en: 'No average for this event' }) },
+              ] as const}
+              value={metric === 'single' || metric === 'average' ? metric : null}
+              onChange={setMetric}
+            />
             <LangToggle />
           </div>
         )}

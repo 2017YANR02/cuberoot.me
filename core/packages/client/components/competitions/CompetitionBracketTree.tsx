@@ -1,3 +1,4 @@
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { CornerDownRight, LocateFixed } from '@app-foundation/icons/lucide';
 import { CompactSelect } from '@/components/CompactSelect';
@@ -200,13 +201,22 @@ export function CompetitionBracketTree({ matches, labels, ownMatch, registration
 
   return <>
     {!activeOnly && <nav className="competition-bracket-nav" aria-label={t('签表跳转', 'Jump through bracket')}>
-      <div className="competition-section-tabs">
-        {(['winners', 'losers', 'grand_final', 'all'] as const).filter(side => side === 'all' || matches.some(match => match.side === side)).map(side =>
-          <button key={side} type="button" className="competition-section-tab" aria-pressed={section === side} onClick={() => {
-            setSection(side); setRound(1); setLocated(null); setSearch('');
-            if (scroll.current) { scroll.current.scrollTop = 0; scroll.current.scrollLeft = 0; }
-          }}>{navLabel[side]}</button>)}
-      </div>
+      <LiquidGlassChips
+        ariaLabel={t('签表分区', 'Bracket section')}
+        items={(['winners', 'losers', 'grand_final', 'all'] as const).filter(side => side === 'all' || matches.some(match => match.side === side))}
+        getLabel={side => navLabel[side]}
+        value={section}
+        onChange={side => {
+              setSection(side);
+              setRound(1);
+              setLocated(null);
+              setSearch('');
+              if (scroll.current) {
+                scroll.current.scrollTop = 0;
+                scroll.current.scrollLeft = 0;
+              }
+            }}
+      />
       <SearchInput type="search" withSearchIcon className="competition-bracket-search" inputClassName="competition-bracket-search-input"
         value={search} onChange={setSearch} ariaLabel={t('搜索选手或桌号', 'Search player or table')} placeholder={t('选手或桌号', 'Player or table')} />
       {!compact && <CompactSelect ariaLabel={t('签表缩放', 'Bracket zoom')} label={zoomOptions.find(option => option.value === zoom)?.label}

@@ -9,11 +9,6 @@
   vertical-align: middle;
 }
 
-.wca-stats-tab-bar-connected {
-  gap: 0;
-  flex-wrap: nowrap;
-}
-
 .wca-stats-tab {
   padding: 8px 20px;
   border: 1px solid var(--border-default);
