@@ -100,7 +100,7 @@ it('exports the formatted notation while the source view is active', async () =>
     expect(snapshot.textContent).toContain('psxcross');
     return new Blob(['image']);
   });
-  await exportReconImages(notation, ['black']);
+  await exportReconImages(notation, ['black-outline']);
   expect(notation.hidden).toBe(true);
   expect(host.querySelector('.detail-source-text')?.textContent).toBe("R U R'\n" + fixture.source);
 });

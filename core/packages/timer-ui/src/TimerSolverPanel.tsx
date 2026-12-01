@@ -12,6 +12,8 @@ import { useModalDismiss } from './useModalDismiss';
 import { modalFocusableElements } from './modal-focus';
 import './timer-solver-panel.css';
 
+export { SolverTargetContext } from './solver-trigger-context';
+
 const TimerSolverBody = lazy(() => import('./TimerSolverBody'));
 const persistItem = (key: string, value: string) => { try { localStorage.setItem(key, value); } catch { /* storage unavailable */ } };
 const phoneSubscribe = (notify: () => void) => {

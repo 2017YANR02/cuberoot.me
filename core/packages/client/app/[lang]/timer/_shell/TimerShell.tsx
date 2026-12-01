@@ -31,6 +31,7 @@ import { useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { useQueryState, createParser, parseAsString } from 'nuqs';
 import SoloView from './SoloView';
+import TimerSolverPanel, { SolverTargetContext } from '@cuberoot/timer-ui/TimerSolverPanel';
 import { timerBattleTrainingQuery, type EventId, type TimerPracticeContent } from '@cuberoot/shared/timer';
 import { updateSettings } from '../_lib/settings';
 import { set222Type } from '@/lib/scramble-222-mode';
@@ -148,6 +149,17 @@ export default function TimerShell() {
     <p>{tr({ zh: '抖音小程序提供基础计时，此训练模式暂不提供。', en: 'Douyin offers basic timing; this training mode is unavailable.' })}</p>
     <AppLink href="/timer">{tr({ zh: '基础计时', en: 'Basic timer' })}</AppLink>
   </main>;
+  const linkedScramble = search.get('scramble')?.trim();
+  if (search.get('hints') === 'true' && linkedScramble) {
+    const stage = search.get('stage');
+    const target = stage ? { stage, subset: search.get('subset') ?? undefined,
+      bottom: search.get('bottom') ?? undefined, optimal: search.get('optimal') ?? undefined } : null;
+    return <SolverTargetContext.Provider value={target}>
+      <TimerSolverPanel key={search.toString()} scramble={linkedScramble} suppressRail sheetOpen
+      language={tr({ en: 'en', zh: 'zh' }) as 'en' | 'zh'}
+      onSheetOpenChange={open => { if (!open) router.replace(pathname || '/timer'); }} />
+    </SolverTargetContext.Provider>;
+  }
   if (training) {
     return <TimerTrainingWorkspace />;
   }

@@ -217,79 +217,6 @@ export default function ReconDetailClient({ initialSolve, initialSameScramble }:
 
   return (
     <div className={`recon-page detail-page${fullscreen ? ' detail-page--fullscreen' : ''}`}>
-      <div className="detail-header-block">
-
-        <div className="detail-header">
-          <PageHeading backHref="/recon" titleClassName="detail-title">
-            {/* 成绩 + 纪录标志同处一个 inline 项,标志才能 vertical-align:super 成右上角标
-                (.detail-title 是 flex 容器,直接子项的 vertical-align 会被忽略) */}
-            <span className="detail-result">
-              {formatReconSingle(solve.event, solve.value, solve.rawTime)}
-              <RecordBadge record={solve.regionalSingleRecord} variant="inline" iso2={solve.personCountry} />
-            </span>
-            {solve.event && (
-              <>{' '}<EventIcon event={solve.event} />{' '}{eventDisplayName(solve.event, isZh)}</>
-            )}
-            {cubers.map((c, i) => (
-              <Fragment key={i}>
-                {' '}
-                <span className="detail-cuber">
-                  {i > 0 && <span className="detail-cuber-sep">&amp;{' '}</span>}
-                  <WcaPersonTeamBadge wcaId={c.id} />{c.country && <Flag iso2={c.country} className="recon-inline-flag" />}
-                  {c.id ? (
-                    <><Link
-                      href={i === 0 ? personLinkForSolve(solve, isZh) : personHref(c.id, isZh)}
-                      className="detail-person-link"
-                    >
-                      {displayCuberName(c.name, isZh)}
-                    </Link></>
-                  ) : displayCuberName(c.name, isZh)}
-                </span>
-              </Fragment>
-            ))}
-            {' '}
-            {solve.method && <span className="detail-method-badge" title={t('recon.method')}>{solve.method}</span>}
-            {' '}
-            {solutionText && !communityDisabled && <span className="detail-share-target" ref={setShareTarget} />}
-            {' '}
-            {(!communityDisabled || solve.visibility === 'private') && <Link href={`/recon/submit/${solve.id}`} className="detail-title-edit detail-title-edit--accent" title={t('recon.edit')} aria-label={t('recon.edit')}>
-              <Pencil size={14} />
-            </Link>}
-          </PageHeading>
-        </div>
-        <div className="detail-meta-bar">
-          {solve.date && <span className="detail-meta-item">{solve.date.slice(0, 10)}</span>}
-          {solve.comp && (
-            <span className="detail-meta-item">
-              <span>
-                {/* 同一条 meta bar 左边已经写着日期 —— 比赛名里的年号剥掉 */}
-                {solve.compWcaId ? (
-                  <Link {...compLinkProps(solve.compWcaId)}>
-                    <CompCell compId={solve.compWcaId ?? ''} compName={solve.comp} country={solve.country} isZh={isZh} date={solve.date ?? null} />
-                  </Link>
-                ) : <CompCell compId={solve.compWcaId ?? ''} compName={solve.comp} country={solve.country} isZh={isZh} date={solve.date ?? null} />}
-                {solve.round && tr({ zh: `，${localizeRound(solve.round, t)}`, en: `, ${localizeRound(solve.round, t)}` })}
-                {solve.groupId && tr({ zh: ` ${solve.groupId} 组`, en: ` Group ${solve.groupId}` })}
-                {solve.solveNum != null && tr({ zh: ` 第 ${solve.solveNum} 把`, en: ` Attempt ${solve.solveNum}` })}
-              </span>
-            </span>
-          )}
-          {solve.city && <span className="detail-meta-item">{displayCity(solve.city, isZh)}</span>}
-          <ReconCompletionBadge recordType={solve.recordType} status={solve.completionStatus} />
-          {/* 可见性徽标——仅非公开(不公开列出 / 私享)时显示,提示当前分享状态 */}
-          {solve.visibility === 'unlisted' && (
-            <span className="detail-meta-item recon-vis-badge" title={tr({ zh: '不在列表中显示,仅凭链接可访问', en: 'Not listed; accessible only via the link' })}>
-              <Link2 size={13} /> {tr({ zh: '不公开列出', en: 'Unlisted' })}
-            </span>
-          )}
-          {solve.visibility === 'private' && (
-            <span className="detail-meta-item recon-vis-badge recon-vis-badge--private" title={tr({ zh: '仅添加者本人可见', en: 'Visible only to you' })}>
-              <Lock size={13} /> {tr({ zh: '私享', en: 'Private' })}
-            </span>
-          )}
-        </div>
-      </div>
-
       <ReconDetailBody
         scramble={scramble}
         solutionText={solutionText}
@@ -300,12 +227,85 @@ export default function ReconDetailClient({ initialSolve, initialSameScramble }:
         fullscreenButton={fullscreenButton}
         shareTarget={shareTarget}
         communityDisabled={communityDisabled}
-      />
+      >
+        <div className="detail-heading-info">
+          <div className="detail-header">
+            <PageHeading backHref="/recon" titleClassName="detail-title">
+              {/* 成绩 + 纪录标志同处一个 inline 项,标志才能 vertical-align:super 成右上角标
+                  (.detail-title 是 flex 容器,直接子项的 vertical-align 会被忽略) */}
+              <span className="detail-result">
+                {formatReconSingle(solve.event, solve.value, solve.rawTime)}
+                <RecordBadge record={solve.regionalSingleRecord} variant="inline" iso2={solve.personCountry} />
+              </span>
+              {solve.event && (
+                <>{' '}<EventIcon event={solve.event} />{' '}{eventDisplayName(solve.event, isZh)}</>
+              )}
+              {cubers.map((c, i) => (
+                <Fragment key={i}>
+                  {' '}
+                  <span className="detail-cuber">
+                    {i > 0 && <span className="detail-cuber-sep">&amp;{' '}</span>}
+                    <WcaPersonTeamBadge wcaId={c.id} />{c.country && <Flag iso2={c.country} className="recon-inline-flag" />}
+                    {c.id ? (
+                      <><Link
+                        href={i === 0 ? personLinkForSolve(solve, isZh) : personHref(c.id, isZh)}
+                        className="detail-person-link"
+                      >
+                        {displayCuberName(c.name, isZh)}
+                      </Link></>
+                    ) : displayCuberName(c.name, isZh)}
+                  </span>
+                </Fragment>
+              ))}
+              {' '}
+              {solve.method && <span className="detail-method-badge" title={t('recon.method')}>{solve.method}</span>}
+              {' '}
+              {solutionText && !communityDisabled && <span className="detail-share-target" ref={setShareTarget} />}
+              {' '}
+              {(!communityDisabled || solve.visibility === 'private') && <Link href={`/recon/submit/${solve.id}`} className="detail-title-edit detail-title-edit--accent" title={t('recon.edit')} aria-label={t('recon.edit')}>
+                <Pencil size={14} />
+              </Link>}
+            </PageHeading>
+          </div>
+          <div className="detail-meta-bar">
+            {solve.date && <span className="detail-meta-item">{solve.date.slice(0, 10)}</span>}
+            {solve.comp && (
+              <span className="detail-meta-item">
+                <span>
+                  {/* 同一条 meta bar 左边已经写着日期 —— 比赛名里的年号剥掉 */}
+                  {solve.compWcaId ? (
+                    <Link {...compLinkProps(solve.compWcaId)}>
+                      <CompCell compId={solve.compWcaId ?? ''} compName={solve.comp} country={solve.country} isZh={isZh} date={solve.date ?? null} />
+                    </Link>
+                  ) : <CompCell compId={solve.compWcaId ?? ''} compName={solve.comp} country={solve.country} isZh={isZh} date={solve.date ?? null} />}
+                  {solve.round && tr({ zh: `，${localizeRound(solve.round, t)}`, en: `, ${localizeRound(solve.round, t)}` })}
+                  {solve.groupId && tr({ zh: ` ${solve.groupId} 组`, en: ` Group ${solve.groupId}` })}
+                  {solve.solveNum != null && tr({ zh: ` 第 ${solve.solveNum} 把`, en: ` Attempt ${solve.solveNum}` })}
+                </span>
+              </span>
+            )}
+            {solve.city && <span className="detail-meta-item">{displayCity(solve.city, isZh)}</span>}
+            <ReconCompletionBadge recordType={solve.recordType} status={solve.completionStatus} />
+            {/* 可见性徽标——仅非公开(不公开列出 / 私享)时显示,提示当前分享状态 */}
+            {solve.visibility === 'unlisted' && (
+              <span className="detail-meta-item recon-vis-badge" title={tr({ zh: '不在列表中显示,仅凭链接可访问', en: 'Not listed; accessible only via the link' })}>
+                <Link2 size={13} /> {tr({ zh: '不公开列出', en: 'Unlisted' })}
+              </span>
+            )}
+            {solve.visibility === 'private' && (
+              <span className="detail-meta-item recon-vis-badge recon-vis-badge--private" title={tr({ zh: '仅添加者本人可见', en: 'Visible only to you' })}>
+                <Lock size={13} /> {tr({ zh: '私享', en: 'Private' })}
+              </span>
+            )}
+          </div>
+        </div>
+      </ReconDetailBody>
     </div>
   );
 }
 
-function ReconDetailBody({ scramble, solutionText, solve, comments, onUpdate, initialSameScramble, fullscreenButton, shareTarget, communityDisabled }: {
+function ReconDetailBody({ children, scramble, solutionText, solve, comments, onUpdate, initialSameScramble, fullscreenButton, shareTarget, communityDisabled }: {
+  children: ReactNode;
   scramble: string;
   solutionText: string;
   solve: ReconSolve;
@@ -412,11 +412,15 @@ function ReconDetailBody({ scramble, solutionText, solve, comments, onUpdate, in
 
   return (
     <>
-            {solve.recordType !== 'timing' && (solutionText || canSolveScramble) &&
-              <ReconNotationToolbar className="detail-header-block" view={notationView} canSolve={canSolveScramble}
-                onChange={view => setSelectedView({ id: solve.id, view })}
-                formattedText={fullCopyText} sourceText={sourceText} copyKey={String(solve.id)}
-                imageRef={imageRef} imageName={`recon-${solve.id}`} />}
+    <div className="detail-header-block">
+      {children}
+      {solve.recordType !== 'timing' && (solutionText || canSolveScramble) &&
+        <ReconNotationToolbar view={notationView} canSolve={canSolveScramble}
+          detailActions={{ editHref: !communityDisabled || solve.visibility === 'private' ? `/recon/submit/${solve.id}` : undefined }}
+          onChange={view => setSelectedView({ id: solve.id, view })}
+          formattedText={fullCopyText} sourceText={sourceText} copyKey={String(solve.id)}
+          imageRef={imageRef} imageName={`recon-${solve.id}`} />}
+    </div>
     <div className="detail-layout">
       {solve.recordType !== 'timing' && !solverView && <div className="detail-player-pane" data-player-fullscreen-surface>
         {/* 有解法 → 播放复盘;无解法(只录了 WCA 成绩 + 打乱)→ alg 为空,
@@ -462,11 +466,17 @@ function ReconDetailBody({ scramble, solutionText, solve, comments, onUpdate, in
         )}
 
         <ScrambleStatistics
+          solutionScramble={scramble}
           compId={solve.compWcaId}
           event={solve.event}
           scramble={solve.wcaScramble || solve.scramble || scramble}
           optimalScramble={solve.optimalScramble}
           resolveOriginal
+          emptyContent={canSolveScramble && (
+            <Link className="recon-optimal-link" href={`/timer?${new URLSearchParams({ hints: 'true', scramble })}`}>
+              {tr({ zh: '查看解法', en: 'View solutions' })}
+            </Link>
+          )}
         />
 
         <SameScrambleNav key={`same-scramble-${solve.id}`} solve={solve} initial={initialSameScramble} />

@@ -311,6 +311,8 @@ interface Props {
   initialStage?: number;
   /** 深链初始视角(0..5 = FACES 索引 D/U/L/R/F/B);首次就绪时锁定该视角并出解,覆盖默认自动选最优。 */
   initialFace?: number;
+  initialSubsetKey?: string;
+  initialBottom?: string;
   /** 选中方法/阶段变化时回调(analyzer 用它把 method/stage 同步进 URL,可分享/可深链)。 */
   onSelectionChange?: (method: Method, stage: number) => void;
   /** 深链初始槽位组合(逗号分隔索引,如 "2" / "0,1");''/缺省 = 自动挑最优。 */
@@ -337,7 +339,7 @@ interface Props {
   onNextScramble?: () => void;
 }
 
-export default function StageSolver({ scramble, lang, initialMethod = 'std', initialStage = 0, initialFace, onSelectionChange, initialSlot = '', onSlotChange, initialBase = '', onBaseChange, compact = false, inlineSolutions = false, playerBesideList = false, allowProgressiveReveal = false, practicalSolutions = false, settingsSlot, navigationSlot, scrambleEditAction, onPrevScramble, onNextScramble, onDismissChange, onBlockingChange }: Props) {
+export default function StageSolver({ scramble, lang, initialMethod = 'std', initialStage = 0, initialBottom, initialSubsetKey, initialFace = FACES.findIndex(({ face }) => FACE_LETTER[face] === initialBottom), onSelectionChange, initialSlot = '', onSlotChange, initialBase = '', onBaseChange, compact = false, inlineSolutions = false, playerBesideList = false, allowProgressiveReveal = false, practicalSolutions = false, settingsSlot, navigationSlot, scrambleEditAction, onPrevScramble, onNextScramble, onDismissChange, onBlockingChange }: Props) {
   const playerInList = inlineSolutions && !playerBesideList;
   const t = (zh: string, en: string) => (lang === 'zh' ? zh : en);
   const [revealEnabled, setRevealEnabled] = useState(false);
@@ -416,7 +418,7 @@ export default function StageSolver({ scramble, lang, initialMethod = 'std', ini
 
   // 「底色」子集(六色/四色/双色/单色)——只显示选中底色对应的视角格(色中性 cross 选择)。
   // 纯显示/选择层:6 面照常全算,过滤只影响展示与「自动选最优」的候选集。
-  const subsetSel = useSubsetSelection('dual');
+  const subsetSel = useSubsetSelection('dual', initialSubsetKey);
   const visibleColors = useMemo(() => new Set(subsetSel.selectedColors), [subsetSel.selectedColors]);
   const faceVisible = useCallback((i: number) => visibleColors.has(FACE_LETTER[FACES[i].face]), [visibleColors]);
 

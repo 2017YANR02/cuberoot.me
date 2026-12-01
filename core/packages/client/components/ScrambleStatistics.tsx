@@ -1,10 +1,11 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import AppLink from '@/components/AppLink';
 import { tr } from '@/i18n/tr';
 import { SubsetColorPicker, useSubsetSelection } from '@/components/SubsetColorPicker/SubsetColorPicker';
-import { COMP_STEP_STAGES, minimumCompSteps, type CompStepsVariant } from '@/lib/comp-steps';
+import { COMP_STEP_COLORS, COMP_STEP_STAGES, minimumCompSteps, type CompStepsVariant } from '@/lib/comp-steps';
 import { fetchScrambleStatistics, type ScrambleStatisticsData } from '@/lib/scramble-statistics';
 import { stageLabel, variantLabel, VARIANT_ORDER } from '@/lib/scramble-variants';
 import { toWcaEventId } from '@/lib/wca-events';
@@ -26,15 +27,17 @@ interface Props {
   scramble: string;
   optimalScramble?: string;
   resolveOriginal?: boolean;
+  emptyContent?: ReactNode;
+  solutionScramble?: string;
 }
 
 export default function ScrambleStatistics(props: Props) {
-  if (!props.compId || !props.scramble.trim() || !supportsScrambleStatistics(props.event)) return null;
+  if (!props.compId || !props.scramble.trim() || !supportsScrambleStatistics(props.event)) return props.emptyContent ?? null;
   // Remount on a different scramble so loading never shows a previous solve's numbers.
   return <StatisticsBody key={`${props.compId}:${props.scramble}`} {...props} compId={props.compId} />;
 }
 
-function StatisticsBody({ compId, scramble, optimalScramble, resolveOriginal = false }: Props & { compId: string }) {
+function StatisticsBody({ compId, scramble, optimalScramble, solutionScramble, resolveOriginal = false, emptyContent }: Props & { compId: string }) {
   const { i18n } = useTranslation();
   const isZh = i18n.language.startsWith('zh');
   const subset = useSubsetSelection('cn');
@@ -54,21 +57,38 @@ function StatisticsBody({ compId, scramble, optimalScramble, resolveOriginal = f
   const optimal = optimalScramble || data?.optimalScramble;
   const wholeSteps = optimal ? countMovesExpanded(optimal) : null;
   const hasStages = data && Object.values(data.steps).some(values => values.some(value => value >= 0));
+  const hideWhenEmpty = emptyContent !== undefined;
+  if (hideWhenEmpty && !hasStages && wholeSteps === null) return data ? emptyContent : null;
   const valueFor = (variant: CompStepsVariant, index: number) =>
     minimumCompSteps(data?.steps[variant], index, subset.selectedColors);
   const missing = hasStages && (Object.keys(COMP_STEP_STAGES) as CompStepsVariant[])
     .some(variant => COMP_STEP_STAGES[variant].some((_, index) => valueFor(variant, index) === null));
-  const renderValue = (value: number | null) => value === null
-    ? <span className="scramble-statistics-missing" aria-label={tr({ zh: '暂无统计数据', en: 'Statistics unavailable' })}>—</span>
-    : <b>{value}</b>;
+  const renderValue = (variant: CompStepsVariant | '333', index = 0) => {
+    const whole = variant === '333';
+    const value = whole ? wholeSteps : valueFor(variant, index);
+    if (value === null) return <span className="scramble-statistics-missing" aria-label={tr({ zh: '暂无统计数据', en: 'Statistics unavailable' })}>—</span>;
+    if (!solutionScramble) return <b>{value}</b>;
+    const stage = whole ? '333' : COMP_STEP_STAGES[variant][index];
+    const params = new URLSearchParams({ hints: 'true', scramble: solutionScramble, stage });
+    if (whole && optimal) {
+      params.set('optimal', optimal);
+    } else if (!whole) {
+      const color = subset.selectedColors.find(c => data?.steps[variant]?.[6 * index + COMP_STEP_COLORS.indexOf(c)] === value);
+      params.set('subset', subset.subsetKey);
+      if (color) params.set('bottom', color);
+    }
+    return <AppLink href={`/timer?${params}`} aria-label={`${variantLabel(variant, isZh)} · ${stageLabel(stage, isZh)} · ${value}`}>
+      <b>{value}</b>
+    </AppLink>;
+  };
 
   const header = (
       <div className="scramble-statistics-header">
         <span>{tr({ zh: '最少步', en: 'Fewest Moves' })}</span>
-        {(wholeSteps !== null || hasStages) && <span className="scramble-statistics-whole scramble-statistics-summary-metric"><span>{variantLabel('333', isZh)}</span>{renderValue(wholeSteps)}</span>}
+        {(wholeSteps !== null || hasStages) && <span className="scramble-statistics-whole scramble-statistics-summary-metric"><span>{variantLabel('333', isZh)}</span>{renderValue('333')}</span>}
         {hasStages && (['eoline', 'dr'] as const).flatMap(variant => COMP_STEP_STAGES[variant].map((stage, index) =>
           <span className="scramble-statistics-summary-metric" key={`${variant}:${stage}`}>
-            <span>{stageLabel(stage, isZh)}</span>{renderValue(valueFor(variant, index))}
+            <span>{stageLabel(stage, isZh)}</span>{renderValue(variant, index)}
           </span>,
         ))}
       </div>
@@ -77,7 +97,7 @@ function StatisticsBody({ compId, scramble, optimalScramble, resolveOriginal = f
   return (
     <section className="scramble-statistics" aria-label={tr({ zh: '打乱统计', en: 'Scramble statistics' })} aria-busy={!data}>
       {!hasStages && header}
-      {!data && <p className="scramble-statistics-status" role="status">{tr({ zh: '统计加载中…', en: 'Loading statistics…' })}</p>}
+      {!hideWhenEmpty && !data && <p className="scramble-statistics-status" role="status">{tr({ zh: '统计加载中…', en: 'Loading statistics…' })}</p>}
       {hasStages && <>
         <table className="scramble-statistics-matrix">
           <thead><tr>
@@ -92,7 +112,7 @@ function StatisticsBody({ compId, scramble, optimalScramble, resolveOriginal = f
             <th scope="row">{variantLabel(variant, isZh)}</th>
             {COMP_STEP_STAGES.std.map((_, index) => <td key={index}>
               {index < COMP_STEP_STAGES[variant].length
-                ? renderValue(valueFor(variant, index))
+                ? renderValue(variant, index)
                 : <span aria-label={tr({ zh: '不适用', en: 'Not applicable' })}>·</span>}
             </td>)}
           </tr>)}</tbody>
@@ -105,17 +125,17 @@ function StatisticsBody({ compId, scramble, optimalScramble, resolveOriginal = f
               : tr({ zh: '其他类型', en: 'Other types' })}</dt>
             <dd><dl className="scramble-statistics-metrics">
               {group.variants.flatMap(variant => COMP_STEP_STAGES[variant].map((stage, index) => <div key={`${variant}:${stage}`}>
-                <dt>{stageLabel(stage, isZh)}</dt><dd>{renderValue(valueFor(variant, index))}</dd>
+                <dt>{stageLabel(stage, isZh)}</dt><dd>{renderValue(variant, index)}</dd>
               </div>))}
             </dl></dd>
           </div>)}
         </dl>
       </>}
-      {data && !hasStages && <p className="scramble-statistics-status">
+      {!hideWhenEmpty && data && !hasStages && <p className="scramble-statistics-status">
         {tr({ zh: '此打乱暂无阶段统计', en: 'Stage statistics are not yet available for this scramble' })}
       </p>}
       {missing && !data?.failed && <p className="scramble-statistics-status">{tr({ zh: '— 暂无统计数据', en: '— Statistics unavailable' })}</p>}
-      {data?.failed && <p className="scramble-statistics-status" role="status">
+      {data?.failed && (!hideWhenEmpty || hasStages) && <p className="scramble-statistics-status" role="status">
         {tr({ zh: '部分统计加载失败', en: 'Some statistics could not be loaded' })}
         {' '}<button type="button" className="scramble-statistics-retry" onClick={() => setAttempt(value => value + 1)}>{tr({ zh: '重试', en: 'Retry' })}</button>
       </p>}

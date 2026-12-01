@@ -1,8 +1,12 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useContext, useCallback, useEffect, useRef, useState } from 'react';
 import { Check, Pencil, X } from 'lucide-react';
 import { normalizeSolverScrambleDraft, TIMER_SOLVER_SCRAMBLE_EDITOR_COPY } from '@cuberoot/shared/timer/manual-scramble-queue';
 import { ManualScrambleQueueEditor } from './ManualScrambleQueueEditor';
 import StageSolver from './StageSolver';
+import CuberReconPlayer from './CuberReconPlayer';
+import { invertAlg } from '@cuberoot/shared/alg-transform';
+import { stageLabel, STAGE_SOLVER_METHODS, VARIANT_STAGES } from '@cuberoot/shared/timer/scramble-variants';
+import { SolverTargetContext } from './solver-trigger-context';
 import './TimerStepSolve.css';
 import './manual-scramble-queue.css';
 const TimerStepSolve = lazy(() => import('./TimerStepSolve'));
@@ -16,6 +20,9 @@ export default function TimerSolverBody({ view = 'solutions', scramble, onScramb
   onBlockingChange?(blocked: boolean): void;
   onDismissChange?(dismiss: (() => boolean) | null): void;
 }) {
+  const target = useContext(SolverTargetContext);
+  const method = target && STAGE_SOLVER_METHODS.find(key => VARIANT_STAGES[key].includes(target.stage));
+  const wholeSolution = target?.stage === '333' && target.optimal ? invertAlg(target.optimal) : '';
   const tr = (copy: { zh: string; en: string }) => copy[language];
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
@@ -66,11 +73,16 @@ export default function TimerSolverBody({ view = 'solutions', scramble, onScramb
       </form> : (scramble.trim() || onScrambleChange) && <div className="solver-panel-scramble solver-scramble-row">
         <span>{scramble}</span>
       </div>}
-      <StageSolver allowProgressiveReveal inlineSolutions playerBesideList={playerBesideList} scramble={scramble} lang={language} compact={compact} settingsSlot={settingsSlot} navigationSlot={navigationSlot}
+      {wholeSolution ? <section>
+        <strong>{stageLabel('333', language === 'zh')}</strong>
+        <p>{wholeSolution}</p>
+        <CuberReconPlayer order={3} scramble={scramble} alg={wholeSolution} backView={false} />
+      </section> : <StageSolver initialMethod={method || undefined} initialStage={method && target ? VARIANT_STAGES[method].indexOf(target.stage) : 0}
+        initialSubsetKey={target?.subset} initialBottom={target?.bottom} allowProgressiveReveal inlineSolutions playerBesideList={playerBesideList} scramble={scramble} lang={language} compact={compact} settingsSlot={settingsSlot} navigationSlot={navigationSlot}
         scrambleEditAction={onScrambleChange && <button type="button" className="stsv-settings-toggle" data-no-swipe
           disabled={editing} aria-expanded={editing} aria-label={tr(TIMER_SOLVER_SCRAMBLE_EDITOR_COPY.edit)}
           onClick={() => { setDraft(scramble); setEditing(true); }}><Pencil size={18} /></button>}
-        onPrevScramble={onPrevScramble} onNextScramble={onNextScramble} onDismissChange={registerStage} onBlockingChange={setStageBlocking} />
+        onPrevScramble={onPrevScramble} onNextScramble={onNextScramble} onDismissChange={registerStage} onBlockingChange={setStageBlocking} />}
     </> : <Suspense fallback={null}>
       <TimerStepSolve scramble={scramble} isZh={language === 'zh'} onDismissChange={registerCompare} onBlockingChange={setCompareBlocking} />
     </Suspense>}
