@@ -12,7 +12,7 @@ export function reportVersion(report: string) {
   return source[1];
 }
 export async function publishDrift(label: string, title: string, report: string, github: Github) {
-  if (!['icons-drift', 'best2x2-drift', 'regulation-drift', 'sq1-pbl-drift'].includes(label)) throw new Error('Unknown drift detector');
+  if (!['icons-drift', 'best2x2-drift', 'regulation-drift', 'sq1-pbl-drift', 'wb-sync'].includes(label)) throw new Error('Unknown drift detector');
   const hash = reportVersion(report);
   const marker = `<!-- drift-issue ${label} ${hash} -->`;
   const body = `${marker}\n${report.trim()}\n`;

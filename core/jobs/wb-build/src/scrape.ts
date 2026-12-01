@@ -6,7 +6,7 @@
  * with each event spanning ~5 rows for single/avg5/avg12/avg50/avg100).
  * We virtualize rowspan/colspan into a 2D grid before parsing rows.
  */
-import { writeFileSync, mkdirSync } from 'node:fs';
+import { existsSync, readFileSync, renameSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as cheerio from 'cheerio';
@@ -20,7 +20,7 @@ const OUT_PATH = resolve(fileURLToPath(import.meta.url), '../../../../../stats/w
 
 const CATEGORY_LABELS: Record<string, WbBilingual> = {
   'official':    { en: 'Official Events',          zh: '官方项目' },
-  'bigcubes':    { en: 'Big Cubes',                zh: '大盘' },
+  'bigcubes':    { en: 'Big Cubes',                zh: '高阶魔方' },
   'relays':      { en: 'Relays',                   zh: '接力' },
   'minxes':      { en: 'Minxes',                   zh: 'Minx 系列' },
   'methods':     { en: '3x3x3 Methods',            zh: '3x3x3 解法' },
@@ -31,7 +31,7 @@ const CATEGORY_LABELS: Record<string, WbBilingual> = {
   'mods':        { en: 'Shape & Sticker Mods',     zh: '异形 / 贴纸改造' },
   'sized':       { en: 'Different-Sized Puzzles',  zh: '尺寸变体' },
   'solution':    { en: 'Solution-Limited Puzzles', zh: '解法受限' },
-  'timeAttack':  { en: 'Time Attacks',             zh: '识别速度赛' },
+  'timeAttack':  { en: 'Time Attacks',             zh: '公式速拧挑战' },
   'multibld':    { en: 'Multi-Blind',              zh: '多盲' },
   'highdim':     { en: 'High-Dimensional',         zh: '高维' },
   'other':       { en: 'Other',                    zh: '其他' },
@@ -277,7 +277,8 @@ function walk($: cheerio.CheerioAPI): RawRecord[] {
   let h3: string | null = null;
   let h4: string | null = null;
   const all: RawRecord[] = [];
-  container.children().each((_, el) => {
+  container.find('h2, h3, h4, table').each((_, el) => {
+    if ($(el).parents('#toc, table').length) return;
     const tag = (el as any).tagName?.toLowerCase();
     const $el = $(el);
     if (tag === 'h2') { h2 = headingText($el); h3 = null; h4 = null; }
@@ -324,7 +325,7 @@ function determineTabCat(h2: string, h3: string | null, h4: string | null): { ta
       return { tab: 'oh', tabName: { en: 'One-Handed', zh: '单手' }, cat: h4 ? categoryIdFromH3(h4) : 'official' };
     }
     if (h3k === 'with feet') {
-      return { tab: 'wf', tabName: { en: 'With Feet', zh: '脚解' }, cat: h4 ? categoryIdFromH3(h4) : 'official' };
+      return { tab: 'wf', tabName: { en: 'With Feet', zh: '脚拧' }, cat: h4 ? categoryIdFromH3(h4) : 'official' };
     }
     if (h3k === 'blindfolded') {
       return { tab: 'bld', tabName: { en: 'Blindfolded', zh: '盲拧' }, cat: h4 ? categoryIdFromH3(h4) : 'official' };
@@ -383,36 +384,15 @@ function organize(raw: RawRecord[]): WbTab[] {
 // ── main ──
 
 async function main() {
-  console.log(`Fetching ${SOURCE_URL}…`);
-  // NOTE: Cloudflare on speedsolving.com checks UA + browser-fingerprint headers (sec-ch-ua, sec-fetch-*).
-  //       Full Chrome header set passes from residential IPs; on datacenter IPs (CI runners) CF may still
-  //       block via IP reputation regardless. On failure we dump cf-ray + body snippet to confirm cause.
-  const res = await fetch(SOURCE_URL, {
-    headers: {
-      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
-      'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8',
-      'Accept-Language': 'en-US,en;q=0.9',
-      'Accept-Encoding': 'gzip, deflate, br, zstd',
-      'Cache-Control': 'max-age=0',
-      'Sec-Ch-Ua': '"Chromium";v="131", "Google Chrome";v="131", "Not_A Brand";v="24"',
-      'Sec-Ch-Ua-Mobile': '?0',
-      'Sec-Ch-Ua-Platform': '"Windows"',
-      'Sec-Fetch-Dest': 'document',
-      'Sec-Fetch-Mode': 'navigate',
-      'Sec-Fetch-Site': 'none',
-      'Sec-Fetch-User': '?1',
-      'Upgrade-Insecure-Requests': '1',
-    },
-  });
-  if (!res.ok) {
-    const cfRay = res.headers.get('cf-ray');
-    const server = res.headers.get('server');
-    const body = await res.text().catch(() => '');
-    console.error(`HTTP ${res.status} | server=${server} | cf-ray=${cfRay}`);
-    console.error(`Body (first 500 chars): ${body.slice(0, 500)}`);
-    throw new Error(`HTTP ${res.status}`);
+  const htmlFile = process.argv[2];
+  let html: string;
+  if (htmlFile) {
+    html = readFileSync(htmlFile, 'utf8');
+  } else {
+    const res = await fetch(SOURCE_URL, { signal: AbortSignal.timeout(60_000) });
+    if (!res.ok) throw new Error(`Speedsolving Wiki returned HTTP ${res.status}`);
+    html = await res.text();
   }
-  const html = await res.text();
   console.log(`Fetched ${html.length} bytes`);
 
   const $ = cheerio.load(html);
@@ -427,6 +407,27 @@ async function main() {
   }
 
   const tabs = organize(raw);
+  const baseline: WbDataset | undefined = existsSync(OUT_PATH)
+    ? JSON.parse(readFileSync(OUT_PATH, 'utf8')) : undefined;
+  const requiredTabs = baseline?.tabs.map(tab => tab.id) ?? ['standard', 'oh', 'wf', 'bld', 'fm', 'virtual', 'team'];
+  for (const id of requiredTabs) {
+    const next = tabs.find(tab => tab.id === id);
+    if (!next) throw new Error(`Incomplete source: missing ${id} section`);
+    const previous = baseline?.tabs.find(tab => tab.id === id);
+    for (const category of previous?.categories ?? []) {
+      const updated = next.categories.find(item => item.id === category.id);
+      const count = (events: typeof category.events) => events.reduce((sum, event) => sum + event.records.length, 0);
+      const previousCount = count(category.events);
+      // A short table can lose a handful of rows when upstream moves an event.
+      if (!updated || previousCount - count(updated.events) > Math.max(5, previousCount * 0.2)) {
+        throw new Error(`Unexpected record loss in ${id}/${category.id}; review source before updating`);
+      }
+    }
+  }
+  if (JSON.stringify(tabs) === JSON.stringify(baseline?.tabs)) {
+    console.log('WB snapshot already matches the source.');
+    return;
+  }
   const dataset: WbDataset = {
     scrapedAt: new Date().toISOString(),
     sourceUrl: SOURCE_URL,
@@ -434,7 +435,9 @@ async function main() {
   };
 
   mkdirSync(dirname(OUT_PATH), { recursive: true });
-  writeFileSync(OUT_PATH, JSON.stringify(dataset, null, 2));
+  const candidate = `${OUT_PATH}.${process.pid}.next`;
+  writeFileSync(candidate, JSON.stringify(dataset, null, 2));
+  renameSync(candidate, OUT_PATH);
   console.log(`Wrote ${OUT_PATH}`);
   const totalEvents = tabs.reduce((s, t) => s + t.categories.reduce((s2, c) => s2 + c.events.length, 0), 0);
   const totalRecords = tabs.reduce((s, t) => s + t.categories.reduce((s2, c) => s2 + c.events.reduce((s3, e) => s3 + e.records.length, 0), 0), 0);

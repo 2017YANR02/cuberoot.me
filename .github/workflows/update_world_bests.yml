@@ -1,0 +1,74 @@
+name: Sync unofficial world records
+
+on:
+  schedule:
+    - cron: '23 19 * * 0'
+  workflow_dispatch:
+
+concurrency:
+  group: update-world-bests
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: write
+      actions: write
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: core/package.json
+      - working-directory: core
+        run: pnpm install --frozen-lockfile --filter @cuberoot/wb-build...
+      - name: Load published baseline
+        id: baseline
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node scripts/wca-data/snapshot-cli.ts hydrate-ci stats
+          cp stats/world_bests.json "$RUNNER_TEMP/wb-baseline.json"
+      - name: Read wiki tables in Chrome
+        id: source
+        run: |
+          timeout 120 google-chrome --headless --disable-gpu --dump-dom \
+            'https://www.speedsolving.com/wiki/index.php?title=List_of_Unofficial_World_Records' > "$RUNNER_TEMP/world-bests.html"
+      - name: Parse and validate wiki tables
+        id: parse
+        working-directory: core
+        run: pnpm --filter @cuberoot/wb-build scrape "$RUNNER_TEMP/world-bests.html"
+      - name: Submit WB changes through the statistics release workflow
+        id: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/wca-data/snapshot-cli.ts submit world-bests stats
+
+      - name: Record published changes for translation review
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node core/jobs/wb-build/src/report.mts "$RUNNER_TEMP/wb-baseline.json" stats/world_bests.json "$RUNNER_TEMP/wb-update.md"
+          if test -s "$RUNNER_TEMP/wb-update.md"; then
+            node core/scripts/drift-issue.mts wb-sync 'WB 非官方世界纪录每周同步' "$RUNNER_TEMP/wb-update.md"
+          fi
+
+      - name: Report a blocked sync in the WB tracking issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STAGES: ${{ steps.baseline.outcome }}/${{ steps.source.outcome }}/${{ steps.parse.outcome }}/${{ steps.publish.outcome }}
+        run: |
+          fingerprint=$(printf '%s' "$STAGES" | sha256sum | cut -d' ' -f1)
+          report="$RUNNER_TEMP/wb-report.md"
+          cat > "$report" <<REPORT
+          <!-- drift-source $fingerprint -->
+          WB 每周同步未完成。阶段顺序为读取线上基线、获取 Wiki、解析校验、发布。
+          本次结果为 $STAGES。请检查[运行日志]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)。
+          REPORT
+          node core/scripts/drift-issue.mts wb-sync 'WB 非官方世界纪录每周同步' "$report"

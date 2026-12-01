@@ -9,6 +9,8 @@ import MoreToggle from '@/components/MoreToggle';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Search, ExternalLink, Trophy, Play } from '@app-foundation/icons/lucide';
+import { useT } from '@/hooks/useT';
+import { wbEventZh } from './names';
 import { useWbData } from './use_wb_data';
 import type { WbCategory, WbEvent, WbRecord, WbTab } from './types';
 import { displayCuberName } from '@/lib/cuber-name-display';
@@ -23,7 +25,7 @@ const SOURCE_URL = 'https://www.speedsolving.com/wiki/index.php?title=List_of_Un
 export default function WbPage() {
   const { i18n } = useTranslation();
   const lang: 'zh' | 'en' = (i18n.language.startsWith('zh') ? 'zh' : 'en');
-  const t = (zh: string, en: string) => (lang === 'zh' ? zh : en);
+  const t = useT();
 
   const { data, error } = useWbData();
   const [tabId, setTabId] = useState<string | null>(null);
@@ -43,12 +45,13 @@ export default function WbPage() {
     return activeTab.categories
       .map((c) => ({
         ...c,
-        events: c.events
-          .map((e) => ({
-            ...e,
-            records: e.records.filter((r) => recordMatches(r, e.name, q)),
-          }))
-          .filter((e) => e.records.length > 0 || matchesText(e.name, q)),
+        events: c.events.map(event => {
+          const eventMatches = matchesText(event.name, q) || matchesText(wbEventZh(event.name), q);
+          return eventMatches ? event : {
+            ...event,
+            records: event.records.filter(record => recordMatches(record, q)),
+          };
+        }).filter(event => event.records.length > 0),
       }))
       .filter((c) => c.events.length > 0);
   }, [activeTab, q]);
@@ -124,7 +127,7 @@ export default function WbPage() {
               {!isCollapsed && (
                 <div className="wb-event-grid">
                   {cat.events.map((e) => (
-                    <EventCard key={e.id + '/' + e.name} event={e} lang={lang} q={q} />
+                    <EventCard key={e.id + '/' + e.name} event={e} lang={lang} />
                   ))}
                 </div>
               )}
@@ -143,15 +146,14 @@ export default function WbPage() {
   );
 }
 
-function EventCard({ event, lang, q }: { event: WbEvent; lang: 'zh' | 'en'; q: string }) {
-  const records = q
-    ? event.records.filter((r) => recordMatches(r, event.name, q))
-    : event.records;
+function EventCard({ event, lang }: { event: WbEvent; lang: 'zh' | 'en' }) {
+  const t = useT();
+  const records = event.records;
   if (records.length === 0) return null;
   return (
     <article className="wb-event">
       <header className="wb-event-header">
-        <h3>{event.name}</h3>
+        <h3 title={event.name}>{t(wbEventZh(event.name), event.name)}</h3>
         <span className="wb-event-count">{records.length}</span>
       </header>
       <ul className="wb-record-list">
@@ -193,9 +195,8 @@ function matchesText(s: string, q: string): boolean {
   return s.toLowerCase().includes(q);
 }
 
-function recordMatches(r: WbRecord, eventName: string, q: string): boolean {
+function recordMatches(r: WbRecord, q: string): boolean {
   return (
-    matchesText(eventName, q) ||
     matchesText(r.cuber, q) ||
     matchesText(r.country, q) ||
     matchesText(r.format, q)
