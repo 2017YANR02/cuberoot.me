@@ -372,7 +372,7 @@ export default function GodNumberPage() {
 
         {/* ────────────── 3×3 DISTANCE DISTRIBUTION ────────────── */}
         <section className="god-section">
-          <h2>{t('三阶最少步分布 — 互动:FMC 的天花板', '3×3 minimum-solution distribution — interactive: the FMC ceiling')}</h2>
+          <h2>{t('三阶最少步分布 — 互动:FMC 的天花板', '3×3 Fewest Moves distribution — interactive: the FMC ceiling')}</h2>
           <p className="god-sec-lead">{<T zh={<>把"距离 <TeX src="d" /> (HTM) 处有多少个三阶状态"画出来,就是 FMC 选手实质要面对的"最少步分布"。Rokicki 团队公布了 <TeX src="d = 0, \ldots, 15" /> 的精确值;<TeX src="d = 16, \ldots, 20" /> 因总和被 <TeX src="4.3 \times 10^{19}" /> 约束,只有估算。</>} en={<>Plot "how many 3×3 states are at distance <TeX src="d" /> (HTM)" and you get the distribution every FMC solver implicitly faces. Rokicki has published exact counts for <TeX src="d = 0, \ldots, 15" />; <TeX src="d = 16, \ldots, 20" /> are estimates constrained by the total sum <TeX src="4.3 \times 10^{19}" />.</>} />}</p>
           <Suspense fallback={<div className="god-loading">…</div>}>
             <DistanceDistribution isZh={isZh} />

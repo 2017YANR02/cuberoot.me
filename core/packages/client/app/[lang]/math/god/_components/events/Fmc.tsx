@@ -168,7 +168,7 @@ export default function Fmc({ isZh }: { isZh: boolean; eventId?: string }) {
         <p>
           {t(
             `下面这张最少步分布把每个最优长度 d 对应的状态数画出来。重点不是“最坏 20 步”,而是“绝大多数题目都贴着上限”:约 ${SHARE_17_19} 的随机态最优解落在 17、18、19 步,把 16 步也算上就是 ${SHARE_16_19},平均约 ${MEAN} 步。换句话说,你拿到的几乎每一道 FMC 题,理论最短解都在 16-19 之间。`,
-            `The minimum-solution distribution below plots how many states have each optimal length d. The point is not the worst case of 20 — it is that almost every scramble sits right against the ceiling: about ${SHARE_17_19} of random states are optimal at 17, 18 or 19 moves (${SHARE_16_19} once you include 16), averaging about ${MEAN}. In other words, nearly every FMC scramble you are dealt has a theoretical optimum somewhere in 16-19.`,
+            `The Fewest Moves distribution below plots how many states have each optimal length d. The point is not the worst case of 20 — it is that almost every scramble sits right against the ceiling: about ${SHARE_17_19} of random states are optimal at 17, 18 or 19 moves (${SHARE_16_19} once you include 16), averaging about ${MEAN}. In other words, nearly every FMC scramble you are dealt has a theoretical optimum somewhere in 16-19.`,
           )}
         </p>
         <Suspense fallback={<div className="god-loading"><LoadingIndicator>{t('加载分布图…', 'Loading distribution…')}</LoadingIndicator></div>}>

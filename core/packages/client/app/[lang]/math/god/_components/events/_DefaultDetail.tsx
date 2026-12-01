@@ -106,7 +106,7 @@ export default function DefaultDetail({ isZh, eventId }: { isZh: boolean; eventI
           title={interactive === 'bfs'
             ? t('2×2 现场 BFS', '2×2 live BFS')
             : interactive === 'dist'
-            ? t('三阶最少步分布', '3×3 minimum-solution distribution')
+            ? t('三阶最少步分布', '3×3 Fewest Moves distribution')
             : t('NxN 增长', 'N×N growth')}
         >
           <Suspense fallback={<div className="god-loading">…</div>}>

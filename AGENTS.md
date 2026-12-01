@@ -15,6 +15,7 @@
 - **外星人**：Alienware m17 R4 笔记本，Windows 11。
 - **显示器**：2026 款 27 英寸 Apple Studio Display XDR，纳米纹理玻璃面板，可调倾斜度和高度的支架。
 - **设备界面验收**：维护者已打开 Xcode Device Hub，或明确要求检查某台设备的外屏、折叠态或横屏时，优先在 Device Hub 中使用对应设备、屏幕与姿态复现并验收，包括设备 Safari 内的本地网页。内置浏览器仍用于常规网页任务，其尺寸模拟不能代替设备验收。Device Hub 不可用时先说明，再由维护者决定是否使用其他方式。
+- **iPhone 真机测试**：每次先用 iPhone Use 连接目标手机，在当前 Codex 对话中打开或复用「iPhone 屏幕」标签页，确认能看到当前真机画面，测试期间保持标签页可见。若显示「未连接」，先检查设备和服务连接，再开始操作。
 
 ## 按任务读取
 
@@ -27,7 +28,7 @@
 | 审批、备案、主体迁移、商店送审与上架 | [合规入口与工作台更新规则](docs/compliance/README.md) |
 | React/CSS、组件/交互、身份展示、日期展示、主题、图片、导航 | [前端规范](docs/contributing/frontend.md) |
 | URL/路由、SSR/SSG、标题/metadata/SEO、API 地址/缓存、nuqs | [网址与渲染](docs/contributing/routing.md) |
-| 文案、多语言、WCA 翻译/规则引用、违禁词 | [多语言与翻译](docs/contributing/localization.md) |
+| 中英文文案、魔方术语（双向先查本站 /wiki 词典）、WCA 翻译/规则引用、违禁词 | [多语言与翻译](docs/contributing/localization.md) |
 | 战队导入、WCA 统计、登录同步、指法、Space/Blender、论坛视频 | [业务专项](docs/contributing/domains.md) |
 | 本地求解、建表、基准、长期/批量计算、打乱统计、求解器 loop | [计算保护](docs/contributing/compute.md)，启动前全文读取，按具体授权与资源保护执行 |
 | 创建、移动、清理本地产物，表/断点/证据的存放与交接 | [文件生命周期](docs/data/artifacts/local-artifact-lifecycle.md) |

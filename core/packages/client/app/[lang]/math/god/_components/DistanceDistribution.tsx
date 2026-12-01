@@ -216,7 +216,7 @@ export default function DistanceDistribution({ isZh }: Props) {
       <p className="god-dist-caption">
         <MathText>{t(
           '这张表就是"最少步分布":随机抽一个三阶打乱,问它最少几步能解。约 97% 落在 17-19 步,16-19 步合起来超过 99.7%。恰好 20 步的"超难"状态约占 10⁻¹¹ —— 大约 4.9 亿个 antipode,在 4.3 × 10¹⁹ 总状态里几乎撞不到。反过来,FMC 世界纪录 16 步难的不是遇上一个 ≤16 步就能解的打乱(那有约 2.7%),而是人要在一小时里真把那条最优解找出来。',
-          'This is the "minimum-solution-length distribution": pick a random 3×3 state, ask how few moves it needs. About 97% land at 17-19; 16-19 together is over 99.7%. The exact-20 antipodes are about 10⁻¹¹ of all states (~490 million out of 4.3 × 10¹⁹) — you will essentially never draw one. Conversely, the hard part of a 16-move FMC world record is not drawing a scramble whose optimal is ≤16 (about 2.7% are), but actually finding that optimal solution within the hour.'
+          'This is the "Fewest Moves distribution": pick a random 3×3 state, ask how few moves it needs. About 97% land at 17-19; 16-19 together is over 99.7%. The exact-20 antipodes are about 10⁻¹¹ of all states (~490 million out of 4.3 × 10¹⁹) — you will essentially never draw one. Conversely, the hard part of a 16-move FMC world record is not drawing a scramble whose optimal is ≤16 (about 2.7% are), but actually finding that optimal solution within the hour.'
         )}</MathText>
       </p>
     </div>

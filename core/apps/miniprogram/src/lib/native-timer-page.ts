@@ -261,7 +261,7 @@ function buildCopy(language: MiniProgramLocale) {
   caseSolving: tr(TIMER_RANDOM_DIFFICULTY_CASE_COPY.solving), caseError: tr(TIMER_RANDOM_DIFFICULTY_CASE_COPY.error),
   difficultyMethod: tr({ en: 'Method', zh: '方法' }), difficultyStage: tr({ en: 'Stage', zh: '阶段' }),
   difficultyColors: tr({ en: 'Base colors', zh: '底色' }), difficultySteps: tr({ en: 'Moves', zh: '步数' }),
-  minDifficultySteps: tr({ en: 'Minimum moves', zh: '最少步数' }),
+  minDifficultySteps: tr({ en: 'Fewest Moves', zh: '最少步数' }),
   maxDifficultySteps: tr({ en: 'Maximum moves', zh: '最多步数' }),
   clearDifficulty: tr({ en: 'Any difficulty', zh: '不限难度' }), applyDifficulty: tr({ en: 'Apply', zh: '应用' }),
   difficultyUnavailable: tr({ en: 'This competition has no difficulty index yet.', zh: '这场比赛的难度数据尚未入库。' }),

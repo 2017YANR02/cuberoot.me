@@ -64,7 +64,7 @@ function StatisticsBody({ compId, scramble, optimalScramble, resolveOriginal = f
 
   const header = (
       <div className="scramble-statistics-header">
-        <span>{tr({ zh: '最少步', en: 'Minimum moves' })}</span>
+        <span>{tr({ zh: '最少步', en: 'Fewest Moves' })}</span>
         {(wholeSteps !== null || hasStages) && <span className="scramble-statistics-whole scramble-statistics-summary-metric"><span>{variantLabel('333', isZh)}</span>{renderValue(wholeSteps)}</span>}
         {hasStages && (['eoline', 'dr'] as const).flatMap(variant => COMP_STEP_STAGES[variant].map((stage, index) =>
           <span className="scramble-statistics-summary-metric" key={`${variant}:${stage}`}>

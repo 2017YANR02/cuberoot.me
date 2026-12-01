@@ -11,7 +11,7 @@
 - 全站只 en + zh-Hans。守卫:hook `block-handwritten-trad` + CI `i18n-removal-guard`(含 en/zh key 对齐)。
 - 文案走 `tr({en,zh})` / `<T en zh/>` / `useT()`;长文/复用走 `t()` + `en.json`/`zh.json`;HTML lang `en`/`zh-Hans`。
 - 禁内联 `isZh`/`i18n.language` 文案三元(`isZh ? '中' : 'EN'`);`isZh` 仅可作 util 参数。守卫:hook + CI ratchet。细则调 skill `i18n`。
-- 一般社区魔方术语 zh 查 `client/app/[lang]/wiki/glossary.json`，WCA 专名与规则语境按下条官方来源核对，禁凭语感直译；陷阱表+黑名单守卫见 skill `i18n`。
+- 新增或修改中英文魔方文案时，两个方向都先查[本站 /wiki 词典](../../core/packages/client/app/[lang]/wiki/glossary.json)的中英文词头和释义，WCA 专名与规则语境按下条官方来源核对，禁凭语感直译；陷阱表+黑名单守卫见 skill `i18n`。
 - WCA 委员会的中英文公告标题按[官方机构名称与公告标题简称规则](../../core/packages/client/public/regulation/wca-translation-reference.md#官方机构名称--official-organization-names)使用简称。
 - 翻译 WCA 规则、公告或意外事件记录前，先读 [WCA 英中翻译参考](../../core/packages/client/public/regulation/wca-translation-reference.md)，再按条款号查同目录 `wca-regulations-bilingual.md`；机构、菜单和页面用语直接查 WCA Weblate 简体中文项目（如 WIC = 廉政委员会）。网页入口 `/regulation/translation`。保留版本、主体、义务强弱和处罚范围，历史 WDC/WAC 不替换成当前机构或缩写，原译疑点单列，不把对齐语料视为已逐句审核。一般社区术语仍查词典。
 - **`/regulation` 正文链接优先站内**：新增或同步规则、公告、日志和引用资料前，读取[引用阅读页与站内链接维护说明](../data/translations/wca-reference-translations/README.md)，复用 `regulation-links.ts` 与 `RegulationLink` / `RegulationHtml`；保留源记录的原始 URL，由统一解析器映射，禁止逐篇硬改生成 JSON 或另建映射副本。官方来源、邮箱及无对应内容的引用保留原用途，历史版本不得误映射到现行规则；未取得正文不创建空阅读页，摘要不得冒充全文译文。

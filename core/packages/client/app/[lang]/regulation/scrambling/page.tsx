@@ -109,7 +109,7 @@ export default function ScramblingChapter() {
             <thead>
               <tr>
                 <th>{t('项目', 'Event')}</th>
-                <th>{t('最少步数', 'Minimum moves')}</th>
+                <th>{t('最少步数', 'Fewest Moves')}</th>
                 <th>{t('规则', 'Regulation')}</th>
               </tr>
             </thead>
