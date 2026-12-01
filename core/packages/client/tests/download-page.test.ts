@@ -75,7 +75,7 @@ describe('download availability', () => {
     expect([...host.querySelectorAll('.download-upcoming-platforms > span')].map(node => node.textContent))
       .toEqual(['HarmonyOS NEXT']);
     for (const [url, badge] of [
-      ['https://apps.apple.com/app/id6816632957?platform=iphone', 'app-store'],
+      ['https://apps.apple.com/cn/app/cuberoot/id6816632957', 'app-store'],
       ['https://apps.apple.com/cn/app/cuberoot/id6816632957?platform=mac', 'mac-app-store'],
     ]) {
       const image = host.querySelector(`a[href="${url}"] img`);

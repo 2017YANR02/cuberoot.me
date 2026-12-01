@@ -12,7 +12,7 @@ import BackHome from '@/components/BackHome';
 import AppLink from '@/components/AppLink';
 import { Tooltip } from '@/components/Tooltip';
 import { tr, useLang } from '@/i18n/tr';
-import { FRAME_COUNT_MAC_DMG, FRAME_COUNT_WINDOWS_ZIP, ANDROID_APK_URL, APP_STORE_URL, GOOGLE_PLAY_URL, MAC_APP_STORE_NATIVE_URL, MAC_APP_STORE_WEB_URL, trackDownload } from '@/lib/app-downloads';
+import { FRAME_COUNT_MAC_DMG, FRAME_COUNT_WINDOWS_ZIP, ANDROID_APK_URL, IOS_APP_STORE_URL, GOOGLE_PLAY_URL, MAC_APP_STORE_NATIVE_URL, MAC_APP_STORE_WEB_URL, trackDownload } from '@/lib/app-downloads';
 import { useIsAdmin } from '@/lib/auth-store';
 import './download.css';
 
@@ -49,7 +49,7 @@ export default function DownloadPage() {
   const apkUrl = release?.url ?? ANDROID_APK_URL;
   const platforms = [
     ...([
-      { id: 'ios', name: 'iOS', devices: 'iPhone · iPad · Apple Watch', version: '1.0.1', Icon: Smartphone, href: `${APP_STORE_URL}?platform=iphone`, badge: 'app-store', store: 'App Store' },
+      { id: 'ios', name: 'iOS', devices: 'iPhone · iPad · Apple Watch', version: '1.0.1', Icon: Smartphone, href: IOS_APP_STORE_URL, badge: 'app-store', store: 'App Store' },
       { id: 'macos', name: 'macOS', devices: 'Mac', version: '0.1.1', Icon: Laptop, href: deviceOS === 'macos' ? MAC_APP_STORE_NATIVE_URL : MAC_APP_STORE_WEB_URL, badge: 'mac-app-store', store: 'Mac App Store' },
     ] as const).map(({ id, name, devices, version, Icon, href, badge, store }) => (
       <section key={id} className="download-platform-section" data-site-surface="panel" aria-labelledby={`download-${id}-title`}>
