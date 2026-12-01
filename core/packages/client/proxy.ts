@@ -207,7 +207,7 @@ function routeLanguage(req: NextRequest) {
     trainerQuery.delete('lang');
     const href = retiredAlgTrainerHref(`${lang === 'zh' ? '/zh' : ''}${rest}?${trainerQuery}`);
     const res = NextResponse.redirect(new URL(href, req.url), locale && !queryLang ? 308 : 307);
-    setLangCookie(res, lang);
+    if (queryLang === lang) setLangCookie(res, lang);
     return res;
   }
   if (queryLang === 'zh' || queryLang === 'en') {
@@ -235,7 +235,7 @@ function routeLanguage(req: NextRequest) {
   //    redirect here would fight that rewrite into a /foo↔/en/foo loop). English
   //    keeps a single canonical URL via the BARE rel=canonical instead — old
   //    /en links still resolve, Google consolidates them to the bare URL.
-  //    Refresh cookie, inject x-lang for SSR, emit SEO links. The bare→/en
+  //    Keep the saved preference, inject x-lang for SSR, emit SEO links. The bare→/en
   //    rewrite below re-enters middleware here on its /en target; on that
   //    runtime (dev) THIS serve pass produces the final response, so the
   //    canonical must be set here. On runtimes that don't re-enter (Vercel) the
@@ -244,7 +244,6 @@ function routeLanguage(req: NextRequest) {
     const requestHeaders = new Headers(req.headers);
     requestHeaders.set('x-lang', locale);
     const res = NextResponse.next({ request: { headers: requestHeaders } });
-    if (req.cookies.get('lang')?.value !== locale) setLangCookie(res, locale);
     setSeoLinkHeaders(res, rest, locale);
     return res;
   }

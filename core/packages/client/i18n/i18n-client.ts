@@ -81,13 +81,18 @@ export function ensureLangInUrl(lang: string): void {
   history.replaceState(null, '', newUrl);
 }
 
-export function persistAppLanguage(lang: string): void {
+export function persistLanguagePreference(lang: string): void {
   if (typeof window === 'undefined') return;
   persistItem('trainer-lang', lang);
-  document.documentElement.lang = lang;
   // Mirror to cookie so proxy.ts can read it on the next SSR request and
   // render in the right language from the first paint (no en→zh flash).
   document.cookie = `lang=${lang}; max-age=${60 * 60 * 24 * 365}; path=/; samesite=lax`;
+}
+
+export function persistAppLanguage(lang: string): void {
+  if (typeof window === 'undefined') return;
+  persistLanguagePreference(lang);
+  document.documentElement.lang = lang;
 }
 
 export function syncLangToUrl(lang: string): void {

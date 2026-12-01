@@ -222,6 +222,12 @@ describe('proxy: 其它分支不受影响', () => {
     expect(res.headers.get('location')).toMatch(/\/en$/);
   });
 
+  it.each([['zh', 'en'], ['en', 'zh']])('serves /%s without overwriting the saved %s preference', async (route, saved) => {
+    const res = await request(`http://localhost:3000/${route}`, { cookie: `lang=${saved}` });
+    expect(res.headers.get('location')).toBeNull();
+    expect(res.cookies.get('lang')).toBeUndefined();
+  });
+
   it('?lang= 显式切换先落 cookie 再规范化路径', async () => {
     const res = await request('https://dev.cuberoot.me/zh/timer?lang=en', FORWARDED_HTTPS);
     expect(res.status).toBe(307);

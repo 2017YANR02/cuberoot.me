@@ -36,8 +36,8 @@ export default function I18nProvider({
       if (instance.language !== initialLang) {
         void instance.changeLanguage(initialLang);
       }
-      // [lang]-prefixed route: persist for cross-visit consistency.
-      persistItem('trainer-lang', initialLang);
+      // The route selects this document's language independently of the saved preference.
+      document.documentElement.lang = initialLang;
       return;
     }
     // Legacy bare-path route: detect from URL/localStorage/navigator.

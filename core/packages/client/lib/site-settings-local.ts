@@ -2,7 +2,7 @@ import { applyAppearancePreferences, persistAppearancePreferences, readAppearanc
 import { decodeSiteSettings, type SiteSettings } from '@cuberoot/shared/appearance';
 import { readDeskPetPreference, restoreDeskPetPreference } from '@/hooks/useDeskPetVisible';
 import { readHomeBackgroundChoice, restoreImage, restoreHomeBackgroundChoices } from '@/hooks/useHomeBackgroundChoice';
-import i18n, { normalizeAppLang, persistAppLanguage } from '@/i18n/i18n-client';
+import i18n, { normalizeAppLang, persistLanguagePreference } from '@/i18n/i18n-client';
 import { applyDisplayTimeZone, readDisplayTimeZoneChoice } from './display-time-zone';
 import { persistItem } from './safe-storage';
 
@@ -21,7 +21,7 @@ export function applyDeviceSettings(settings: SiteSettings, navigate: (path: str
     value !== settings[key as keyof SiteSettings]);
   if (appearanceChanged) {
     try { persistAppearancePreferences(settings); } catch { /* Still paint this document. */ }
-    applyAppearancePreferences(settings);
+    applyAppearancePreferences({ ...settings, locale: normalizeAppLang(i18n.language) });
     window.dispatchEvent(new Event('theme-change'));
   }
   if (ownerChanged || old.lightBackground !== settings.lightBackground || old.darkBackground !== settings.darkBackground
@@ -31,15 +31,15 @@ export function applyDeviceSettings(settings: SiteSettings, navigate: (path: str
   if (ownerChanged || old.deskPetVisible !== settings.deskPetVisible) restoreDeskPetPreference(settings.deskPetVisible);
   if (old.timeZone !== settings.timeZone) applyDisplayTimeZone(settings.timeZone);
 
+  if (old.locale !== settings.locale || !document.cookie.split(';').some(c => c.trim() === `lang=${settings.locale}`)) {
+    persistLanguagePreference(settings.locale);
+  }
   const url = new URL(window.location.href);
-  if (/^\/(api|auth)(\/|$)/.test(url.pathname)) return;
-  const zh = /^\/zh(\/|$)/.test(url.pathname);
-  if (old.locale !== settings.locale || zh !== (settings.locale === 'zh')) {
-    persistAppLanguage(settings.locale);
-    const bare = url.pathname.replace(/^\/(en|zh)(?=\/|$)/, '') || '/';
-    const path = settings.locale === 'zh' ? '/zh' + (bare === '/' ? '' : bare) : bare;
-    if (url.searchParams.has('lang')) url.searchParams.set('lang', settings.locale);
-    if (path !== url.pathname) navigate(path + url.search + url.hash);
+  // A localized link owns this visit, including later background syncs. Only
+  // bare routes use the account preference when it arrives after the server render.
+  if (/^\/(en|zh|api|auth)(\/|$)/.test(url.pathname) || url.searchParams.has('lang')) return;
+  if (settings.locale === 'zh') {
+    navigate('/zh' + (url.pathname === '/' ? '' : url.pathname) + url.search + url.hash);
   }
 }
 

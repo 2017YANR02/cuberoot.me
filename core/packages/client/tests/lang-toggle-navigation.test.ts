@@ -82,6 +82,8 @@ it('changes the route locale after commit without updating mounted subscribers d
 
 it.each(['en', 'zh'] as const)('notifies a newly mounted %s route after its language subscriptions are installed', async (initialLang) => {
   await i18n.changeLanguage(initialLang === 'en' ? 'zh' : 'en');
+  const saved = initialLang === 'en' ? 'zh' : 'en';
+  localStorage.setItem('trainer-lang', saved);
   function PageText() {
     const t = useT();
     return createElement('p', null, t('中文', 'English'), '|', tr({ zh: '中文', en: 'English' }));
@@ -96,6 +98,8 @@ it.each(['en', 'zh'] as const)('notifies a newly mounted %s route after its lang
       createElement(PageText), createElement(NamespaceText), createElement(T, { zh: '中文', en: 'English' })),
   })));
   expect(i18n.language).toBe(initialLang);
+  expect(document.documentElement.lang).toBe(initialLang);
+  expect(localStorage.getItem('trainer-lang')).toBe(saved);
   expect(host.textContent).toBe(initialLang === 'en' ? 'English|EnglishenEnglish' : '中文|中文zh中文');
 });
 

@@ -56,10 +56,24 @@ it('imports device settings only for a new account, restores guests and applies 
   login(1);
   await vi.advanceTimersByTimeAsync(1);
   expect(readDeviceSettings()).toEqual(personal);
-  expect(location.pathname).toBe('/account');
+  expect(location.pathname).toBe('/zh/account');
   login(2);
   await vi.advanceTimersByTimeAsync(1);
   expect(remote.get(2)).toMatchObject({ timeZone: 'Asia/Tokyo', deskPetVisible: true });
+});
+
+it('keeps an explicit Chinese URL across account sync, reload and focus while retaining the English preference', async () => {
+  navigate('/zh?view=list#recent');
+  remote.set(1, { ...DEFAULT_SITE_SETTINGS, locale: 'en' });
+  login(1); await vi.advanceTimersByTimeAsync(1);
+  stop(); stop = startAccountSiteSettings(navigate);
+  window.dispatchEvent(new Event('focus')); await vi.advanceTimersByTimeAsync(1);
+  expect(location.pathname + location.search + location.hash).toBe('/zh?view=list#recent');
+  expect(readDeviceSettings().locale).toBe('en');
+  expect(document.cookie).toContain('lang=en');
+  expect(remote.get(1)?.locale).toBe('en');
+  expect(syncSiteSettings).toHaveBeenCalled();
+  expect(vi.mocked(syncSiteSettings).mock.calls.every(([, , update]) => !update)).toBe(true);
 });
 
 it('retains edits when offline and sends only changed fields after reloading', async () => {
