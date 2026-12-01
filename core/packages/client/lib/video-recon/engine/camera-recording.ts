@@ -1,4 +1,6 @@
-export function startCameraRecording(stream: MediaStream) {
+import { openRecordingFrames } from './frame-stream';
+
+export function startCameraRecording(stream: MediaStream, analyze = false) {
   const track = stream.getVideoTracks().find(track => track.readyState === 'live');
   if (!track) throw new Error('Camera video is unavailable.');
   if (typeof MediaRecorder === 'undefined') throw new Error('This browser does not support camera recording.');
@@ -8,7 +10,14 @@ export function startCameraRecording(stream: MediaStream) {
   const { width, height } = track.getSettings();
   const pixels = (width ?? 0) * (height ?? 0);
   const videoBitsPerSecond = pixels >= 3840 * 2160 ? 40_000_000 : pixels >= 1920 * 1080 ? 10_000_000 : undefined;
-  const recorder = new MediaRecorder(new MediaStream([track]), { mimeType, videoBitsPerSecond });
+  const analyzeMovie = analyze && typeof VideoDecoder !== 'undefined';
+  const options = { mimeType, videoBitsPerSecond, ...(analyzeMovie && { videoKeyFrameIntervalDuration: 400 }) };
+  const recorder = new MediaRecorder(new MediaStream([track]), options);
+  let writer: ReadableStreamDefaultController<Blob> | undefined;
+  const frames = analyzeMovie ? openRecordingFrames(new ReadableStream<Blob>({
+    start(controller) { writer = controller; },
+    cancel() { writer = undefined; },
+  }), track.getSettings().frameRate || 30) : undefined;
   const chunks: Blob[] = [];
   let stopRequested = false;
   let settle: (file: File) => void;
@@ -29,6 +38,9 @@ export function startCameraRecording(stream: MediaStream) {
 
   function discard(cause: unknown) {
     detach();
+    writer?.error(cause);
+    writer = undefined;
+    frames?.close();
     chunks.length = 0;
     fail(cause instanceof Error ? cause : new Error('Camera recording failed.'));
   }
@@ -40,11 +52,16 @@ export function startCameraRecording(stream: MediaStream) {
   }
 
   recorder.ondataavailable = event => {
-    if (event.data.size) chunks.push(event.data);
+    if (event.data.size) {
+      chunks.push(event.data);
+      writer?.enqueue(event.data);
+    }
   };
   recorder.onerror = () => discard(new Error('Camera recording failed.'));
   recorder.onstop = () => {
     detach();
+    writer?.close();
+    writer = undefined;
     const type = (chunks[0]?.type || recorder.mimeType).split(';')[0];
     if (!chunks.length) {
       fail(new Error('The camera did not record any video.'));
@@ -56,9 +73,10 @@ export function startCameraRecording(stream: MediaStream) {
     settle(file);
   };
 
-  recorder.start(1000);
+  recorder.start(frames ? 250 : 1000);
   return {
     result,
+    frames,
     stop() {
       try { requestStop(); }
       catch (cause) { discard(cause); }

@@ -91,7 +91,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     cameraClockOriginMs: undefined as number | undefined,
     cameraConnecting: false,
     cameraRecording: undefined as {
-      id: string; scramble: string; phase: 'recording' | 'finalizing' | 'error'; fileOnly?: boolean; file?: File; error?: string; reviews?: number; recovered?: boolean;
+      id: string; scramble: string; phase: 'recording' | 'finalizing' | 'error'; fileOnly?: boolean; file?: File; error?: string; reviews?: number; recovered?: boolean; movieAnalyzed?: boolean;
     } | undefined,
     cameraRecordingError: '',
     recordingReview: undefined as 'opening' | 'ready' | 'range' | 'running' | undefined,
@@ -234,7 +234,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     const attempt = state.cameraRecording;
     if (!attempt) return state.cameraRecordingError ? 'error' : 'idle';
     if (attempt.phase !== 'finalizing') return attempt.phase;
-    if (!attempt.file && !attempt.error) return 'finalizing';
+    if ((!attempt.file && !attempt.error) || (movieInput?.id === attempt.id && !movieInput.done)) return 'finalizing';
     const reconstruction = state.timerReconstructions[attempt.id];
     if (reconstruction?.status === 'failed') return 'error';
     if (reconstruction?.status !== 'solved' || !state.cameraRecordingReplay?.complete) return 'finalizing';
@@ -243,24 +243,27 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
   const recordingBusy = () => ['recording', 'finalizing'].includes(recordingPhase());
   function startTimerSolve(id: string, scramble: string, clockMs: number) {
     if (state.cameraClockOriginMs === undefined) return;
-    const start = (clockMs - state.cameraClockOriginMs) / 1000;
+    const encoded = movieInput?.id === id;
+    const start = encoded ? 0 : (clockMs - state.cameraClockOriginMs) / 1000;
     const filming = id === state.cameraRecording?.id;
-    const precedingTail = timerCaptureGate.shortenTailBefore(start);
+    const precedingTail = encoded ? undefined : timerCaptureGate.shortenTailBefore(start);
     if (precedingTail) {
       timerReconstruction.stop(precedingTail.id, precedingTail.stop, precedingTail.tail);
       timerReplayStore.stop(precedingTail.id, precedingTail.stop, precedingTail.tail);
     }
-    const captureStart = timerCaptureGate.start(id, start, filming ? 0 : undefined);
-    if (filming && onReviewFile) liveObservations = { takeId: id, origin: captureStart, wireframes: [] };
+    const captureStart = encoded ? 0 : timerCaptureGate.start(id, start, filming ? 0 : undefined);
+    if (filming && onReviewFile) liveObservations = { takeId: id, origin: captureStart, movieClock: encoded, wireframes: [] };
     const config = timerReconstruction.start(
       id, scramble, start, state.sourceFps || 30, !filming && state.searchDiagnostics,
-      captureStart, filming, filming || !!simulatedCamera, !filming, filming && !!onReviewFile,
+      captureStart, filming, filming || !!simulatedCamera, !filming, encoded || filming && !!onReviewFile,
     );
-    timerPoseOptions.set(id, { scramble: config.scramble, turningStartFrame: config.turning_start_frame, camera: !(filming && onReviewFile), video: filming && !!onReviewFile });
+    timerPoseOptions.set(id, { scramble: config.scramble, turningStartFrame: config.turning_start_frame, camera: !encoded && !(filming && onReviewFile), video: encoded || filming && !!onReviewFile });
     if (!filming) timerReplayCache.begin(id, !simulatedCamera);
-    timerReplayStore.start(id,start,config.fps,captureStart, !(filming && onReviewFile));
+    timerReplayStore.start(id,start,config.fps,captureStart, !encoded && !(filming && onReviewFile));
     timerPreviewStart = captureStart;
-    state.timerCapturePhase='capturing';capture?.resume(captureStart);
+    state.timerCapturePhase='capturing';
+    if (encoded) capture?.pause();
+    else capture?.resume(captureStart);
     const simulation = simulatedCamera;
     if (simulation) void simulation.play().catch(error => {
       if (simulation === simulatedCamera) state.mediaError = error instanceof Error ? error.message : String(error);
@@ -283,14 +286,37 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
       timerCaptureGate.stop(id, timestamp, tail);
     }
   }
-  let cameraRecorder: ReturnType<typeof startCameraRecording> | undefined;
+  type MovieFrames = NonNullable<ReturnType<typeof startCameraRecording>['frames']>;
+  let cameraRecorder: Omit<ReturnType<typeof startCameraRecording>, 'frames'> | undefined;
+  let movieInput: { id: string; frames: MovieFrames; done: boolean; count: number } | undefined;
+  function releaseMovieInput() {
+    movieInput?.frames.close();
+    movieInput = undefined;
+  }
   let sparseTake: { id: string; file: File } | undefined;
   let recordingDeadline: ReturnType<typeof setTimeout> | undefined;
   let recordingDrainDeadline: ReturnType<typeof setTimeout> | undefined;
   let recordingFinishDeadline: ReturnType<typeof setTimeout> | undefined;
 
+  // A streaming decoder can fail even when MediaRecorder can finish writing
+  // the file. Keep the original take and transfer it to ordinary file review.
+  function fallBackToMovie() {
+    const input = movieInput;
+    const attempt = state.cameraRecording;
+    if (!input || attempt?.id !== input.id) return false;
+    releaseMovieInput();
+    timerReconstruction.cancelSolve(input.id);
+    timerReplayStore.remove(input.id);
+    timerPoseOptions.delete(input.id);
+    state.timerCapturePhase = 'idle';
+    state.cameraRecording = { ...attempt, fileOnly: true };
+    if (attempt.phase === 'finalizing' && attempt.file) reviewSavedCameraFile(attempt.file);
+    return true;
+  }
+
   function clearCameraRecording() {
     sparseTake = undefined;
+    releaseMovieInput();
     liveObservations = undefined;
     clearTimeout(recordingDeadline);
     clearTimeout(recordingDrainDeadline);
@@ -327,8 +353,9 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
       }).finally(() => { if (cameraRecorder === recorder) cameraRecorder = undefined; });
       return;
     }
-    stopTimerSolve(attempt.id, clockMs);
-    recordingDrainDeadline = setTimeout(() => {
+    const encoded = movieInput?.id === attempt.id;
+    if (!encoded) stopTimerSolve(attempt.id, clockMs);
+    if (!encoded) recordingDrainDeadline = setTimeout(() => {
       if (attempt.id !== state.cameraRecording?.id || state.timerCapturePhase !== 'capturing') return;
       closeTimerInput('The camera stopped delivering frames.');
       capture?.idle();
@@ -337,6 +364,10 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     recordingFinishDeadline = setTimeout(() => {
       const current = state.cameraRecording;
       if (current?.id !== attempt.id || !recordingBusy()) return;
+      if (encoded && current.file) {
+        reviewSavedCameraFile(current.file);
+        return;
+      }
       timerReconstruction.cancelSolve(current.id, 'Live reconstruction timed out.');
       timerReplayStore.closeInput();
       state.cameraRecording = { ...current, phase: 'error', error: current.error || 'Live reconstruction timed out.' };
@@ -344,11 +375,23 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
       stopSource();
     }, 45_000);
     void recorder.stop().then(file => {
-      if (attempt.id === state.cameraRecording?.id && state.cameraRecording.phase === 'finalizing' && !disposed)
+      if (attempt.id === state.cameraRecording?.id && state.cameraRecording.phase === 'finalizing' && !disposed) {
+        if (state.cameraRecording.fileOnly) { reviewSavedCameraFile(file); return; }
         state.cameraRecording = { ...state.cameraRecording, file };
+        if (encoded && onReviewFile) {
+          capture?.stop();
+          capture = undefined;
+          releaseCameraInput();
+        }
+      }
     }, cause => {
-      if (attempt.id === state.cameraRecording?.id && state.cameraRecording.phase === 'finalizing' && !disposed)
-        state.cameraRecording = { ...state.cameraRecording, error: cause instanceof Error ? cause.message : String(cause) };
+      if (attempt.id !== state.cameraRecording?.id || disposed) return;
+      releaseMovieInput();
+      timerReconstruction.cancelSolve(attempt.id);
+      timerReplayStore.remove(attempt.id);
+      timerPoseOptions.delete(attempt.id);
+      state.timerCapturePhase = 'idle';
+      state.cameraRecording = { ...state.cameraRecording, phase: 'error', error: cause instanceof Error ? cause.message : String(cause) };
     }).finally(() => { if (cameraRecorder === recorder) cameraRecorder = undefined; });
   }
 
@@ -387,6 +430,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
   function reviewSavedCameraFile(file: File) {
     const attempt = state.cameraRecording;
     if (!attempt) return;
+    releaseMovieInput();
     if (onReviewFile) {
       const live = state.timerReconstructions[attempt.id];
       if (liveObservations) recordings.set(file, liveObservations);
@@ -453,7 +497,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     let recorder: ReturnType<typeof startCameraRecording>;
     try {
       state.sourceFps = state.stream.getVideoTracks()[0]?.getSettings().frameRate || state.sourceFps;
-      recorder = startCameraRecording(state.stream);
+      recorder = startCameraRecording(state.stream, state.status !== 'error');
     } catch (cause) {
       state.cameraRecordingError = cause instanceof Error ? cause.message : String(cause);
       return;
@@ -462,9 +506,17 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     cameraRecorder = recorder;
     try {
       const id = crypto.randomUUID();
-      const fileOnly = canRecordFileOnly();
+      if (recorder.frames) movieInput = { id, frames: recorder.frames, done: false, count: 0 };
+      const fileOnly = !movieInput && canRecordFileOnly();
+      if (movieInput) {
+        state.cameraClockOriginMs = performance.timeOrigin + performance.now();
+        state.running = true;
+        resetTracking = true;
+        resetPose = true;
+      }
       state.cameraRecording = { id, scramble: state.initialScramble.trim(), phase: 'recording', fileOnly };
       if (!fileOnly) startTimerSolve(id, state.initialScramble.trim(), performance.timeOrigin + performance.now());
+      scheduleNext();
       const ended = () => { if (cameraRecorder === recorder) finishCameraRecording(); };
       void recorder.result.then(ended, ended);
       recordingDeadline = setTimeout(finishCameraRecording, RECORDING_LIMIT_MS);
@@ -930,6 +982,13 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
           reviewSavedCameraFile(sparseTake.file);
           return;
         }
+        if (movieInput?.id === packet.id) {
+          movieInput.done = true;
+          state.running = !!state.stream?.active;
+          if (state.cameraRecording?.id === packet.id)
+            state.cameraRecording = { ...state.cameraRecording, movieAnalyzed: true };
+          state.timerCapturePhase = 'idle';
+        }
         timerReplayStore.finishThrough(packet.timestamp);timerReconstruction.finishThrough(packet.timestamp);
         timerPoseOptions.delete(packet.id);
         if(timerCaptureGate.finish(packet.id)){
@@ -1115,7 +1174,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
           state.status = "error";
           state.error = data.message;
           capture?.pause();
-          closeTimerInput(data.message);
+          if (!fallBackToMovie()) closeTimerInput(data.message);
           if (currentFrame) presenter.releaseFrame(currentFrame.snapshot);
           currentFrame = undefined;
           markIdle();
@@ -1142,7 +1201,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
         state.status = "error";
         state.error = "The detector worker could not start. Reload the detector.";
         capture?.pause();
-        closeTimerInput(state.error);
+        if (!fallBackToMovie()) closeTimerInput(state.error);
         if (currentFrame) presenter.releaseFrame(currentFrame.snapshot);
         currentFrame = undefined;
         markIdle();
@@ -1174,6 +1233,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     clearTimeout(recordingReviewDeadline);
     state.recordingReview = undefined;
     if (recordingBusy()) clearCameraRecording();
+    else releaseMovieInput();
     state.cameraConnecting = false;
     closeCrop(); state.uploadedFile = undefined; state.sourceCrop = undefined; state.cropLocked = false; state.cropLoading = false;
     closeTimerInput('Camera disconnected before the complete solve window was processed');
@@ -1345,6 +1405,11 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
         (frame) => {
           if (token !== generation || disposed) {
             frame.bitmap.close();
+            return;
+          }
+          if (movieInput) {
+            frame.bitmap.close();
+            capture?.acknowledge();
             return;
           }
           state.cameraClockOriginMs = frame.clockOriginMs;
@@ -1587,9 +1652,30 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     const acquireStart = lastStarted;
     const token = generation;
     const activeWorker = worker;
+    const input = movieInput?.done ? undefined : movieInput;
     try {
-      const frame =
+      const frame = input ? await input.frames.next() :
         state.sourceKind === "video" ? await fileSource?.next() : cameraQueue.shift();
+      if (input && (input !== movieInput || token !== generation || disposed)) {
+        if (frame && 'bitmap' in frame) frame.bitmap.close();
+        if (token === generation && !disposed) markIdle();
+        return;
+      }
+      if (input && !frame) {
+        if (!input.count || !state.cameraRecording || state.cameraRecording.phase === 'recording')
+          throw new Error('The recorded frame stream ended early.');
+        // MediaRecorder has emitted the last bytes. Close the search on the
+        // encoded end time, after the last ordered fit has been delivered.
+        const end = input.frames.end;
+        timerReconstruction.stop(input.id, end, 0);
+        timerReplayStore.stop(input.id, end, 0);
+        state.timerCapturePhase = 'draining';
+        state.running = false;
+        void flushPose();
+        completionQueue.enqueue({ timerEnd: true, id: input.id, timestamp: end, generation: token });
+        markIdle();
+        return;
+      }
       acquireMs = performance.now() - acquireStart;
       state.queuedFrames = cameraQueue.length;
       if(frame&&'timerEnd' in frame){
@@ -1622,10 +1708,14 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
         return;
       }
       if('timerReset' in frame&&frame.timerReset){resetPose=true;resetTracking=true;}
-      admitFrame(frame);
+      if (input) {
+        input.count++;
+        admitFrame({ ...frame, timerPose: timerPoseOptions.get(input.id) });
+      } else admitFrame(frame);
     } catch (cause) {
       if (token !== generation) return;
       markIdle();
+      if (input && (movieInput !== input || fallBackToMovie())) return;
       state.running = false;
       capture?.pause();
       state.mediaError = cause instanceof Error ? cause.message : String(cause);
@@ -1790,7 +1880,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
       state.sourceKind === "image"
     )
       return;
-    if (state.sourceKind === "camera" && !cameraQueue.length) {
+    if (state.sourceKind === "camera" && !cameraQueue.length && (!movieInput || movieInput.done)) {
       if (state.captureStopped) { state.running = false; void finishMoveSearch(); }
       return;
     }
@@ -2164,13 +2254,14 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
       sourceFile: state.uploadedFile,
       reusedDetections,
       timerReady: cameraReady() || canRecordFileOnly(),
-      cameraRecordFileOnly: canRecordFileOnly(),
+      cameraRecordFileOnly: state.cameraRecording?.fileOnly ?? canRecordFileOnly(),
       cameraSwitchLocked: state.timerCapturePhase !== 'idle' || recordingBusy() || !!state.recordingReview,
       cameraConnecting: state.cameraConnecting,
       cameraRecordingPhase: recordingPhase(),
       cameraRecordingAttempt: recording && `${recording.id}:${recording.reviews ?? 0}`,
       cameraRecordingFile: recording?.file,
-      cameraRecordingRetried: !!recording?.reviews,
+      cameraRecordingNeedsFileReview: !!recording?.file && !recording.reviews && !recording.movieAnalyzed,
+      cameraRecordingHasMovieFrames: !!recording?.movieAnalyzed,
       cameraRecordingRecovered: recording?.recovered,
       recordingReview: state.recordingReview,
       cameraRecordingError: recording?.error || state.cameraRecordingError || (recordingResult?.status === 'failed' ? recordingResult.message : undefined),

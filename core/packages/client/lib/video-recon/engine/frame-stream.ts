@@ -116,6 +116,51 @@ async function fileDecoderOptions(track: InputVideoTrack): Promise<VideoSinkDeco
   } catch { /* The platform default remains available if hints or software decoding are unavailable. */ }
 }
 
+/** Read the same encoded samples that the recorder saves, on the movie's own
+ * presentation clock. Pulling one bitmap at a time leaves backpressure on
+ * compressed media while the detector or the ordered fitter is occupied. */
+export function openRecordingFrames(chunks: ReadableStream<Blob>, fps: number) {
+  let closeInput: (() => void) | undefined;
+  let closed = false;
+  let end = 0;
+  const controller = new AbortController();
+  async function* decode() {
+    const { Input, ReadableStreamSource, ALL_FORMATS, CanvasSink } = await import('mediabunny');
+    if (closed) return;
+    const bytes = chunks.pipeThrough(new TransformStream<Blob, Uint8Array>({
+      async transform(blob, output) { output.enqueue(new Uint8Array(await blob.arrayBuffer())); },
+    }), { signal: controller.signal });
+    const input = new Input({ source: new ReadableStreamSource(bytes), formats: ALL_FORMATS });
+    closeInput = () => input.dispose();
+    try {
+      const track = await input.getPrimaryVideoTrack();
+      if (!track || !await track.canDecode()) throw new Error('Cannot decode the recording while it is being written.');
+      const sink = new CanvasSink(track, { poolSize: 2, decoderOptions: await fileDecoderOptions(track) });
+      const selector = new FrameSelector(fps);
+      for await (const sample of sink.canvases()) {
+        if (closed) return;
+        end = Math.max(end, sample.timestamp + (sample.duration || 1 / (fps || 30)));
+        if (sample.timestamp >= 0 && selector.accept(sample.timestamp))
+          yield { timestamp: sample.timestamp, bitmap: await createImageBitmap(sample.canvas) };
+      }
+    } finally {
+      closeInput = undefined;
+      input.dispose();
+    }
+  }
+  const iterator = decode();
+  return {
+    async next() { return (await iterator.next()).value; },
+    get end() { return end; },
+    close() {
+      closed = true;
+      controller.abort();
+      closeInput?.();
+      void iterator.return(undefined).catch(() => {});
+    },
+  };
+}
+
 /** Sequential decoding with one selected frame prepared ahead of inference. */
 export async function openVideoFile(file: File) {
   // Keep demux/decoder code out of the camera/image startup bundle.

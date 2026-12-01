@@ -257,8 +257,8 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
 
   useEffect(() => {
     if (mode === 'record' && view?.activeTab === 'record' && view.cameraRecordingPhase === 'error' &&
-      view.cameraRecordingFile && !view.cameraRecordingRetried) workspace?.reviewCameraRecording();
-  }, [mode, view?.activeTab, view?.cameraRecordingPhase, view?.cameraRecordingFile, view?.cameraRecordingRetried, workspace]);
+      view.cameraRecordingNeedsFileReview) workspace?.reviewCameraRecording();
+  }, [mode, view?.activeTab, view?.cameraRecordingPhase, view?.cameraRecordingNeedsFileReview, workspace]);
 
   const stream = view?.stream;
   const [selectedNativeFormat, setNativeFormat] = useState<NativeRecordingFormat>();
@@ -416,18 +416,20 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
     } else if (analysis) {
       // The projected cube owns the full frame-count notation and editing tools.
       recordingNotation = null;
-    } else if (reviewing || mediaError || view?.searchError || view?.status === 'error') {
-      const canRetry = reviewing && workspace && timerFile;
+    } else if (reviewing || mediaError || view?.searchError || view?.status === 'error' || recordingPhase === 'error') {
+      const canRetry = workspace && (reviewing && timerFile || liveMovie && timerSource?.onSelectFile);
       const hasScramble = !!view?.initialScramble.trim();
       recordingNotation = <>
-        <span role="status">{reviewing ? reconstructionFailure(view.searchResult, view.searchError, t)
+        <span role="status">{recordingPhase === 'error' ? reconstructionFailure(liveTake?.result, view?.cameraRecordingError ?? '', t)
+          : reviewing ? reconstructionFailure(view.searchResult, view.searchError, t)
           : t('未能完成复盘', 'Reconstruction incomplete')}</span>
         {canRetry && <div className="video-recon-actions">
           {hasScramble && <span>{t('请确认当前打乱与视频一致。', 'Check that the current scramble matches the video.')}</span>}
           <button type="button" className="btn-secondary" onClick={() => {
+            if (liveMovie && timerSource?.onSelectFile) { timerSource.onSelectFile(liveMovie); return; }
             workspace.setScramble('');
             void workspace.editSolveRange();
-          }}>{hasScramble ? t('关闭当前打乱并调整区间', 'Turn off current scramble and adjust range')
+          }}>{hasScramble && !liveMovie ? t('关闭当前打乱并调整区间', 'Turn off current scramble and adjust range')
             : t('调整区间', 'Adjust range')}</button>
         </div>}
       </>;
@@ -645,7 +647,7 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
     {!finishedTake && filming && !viewfinder && hasReplay && view?.cameraRecordingReplay && view.cameraRecordingResult
       && <TimerReplay key={view.cameraRecordingReplay.id} clip={view.cameraRecordingReplay}
         reconstruction={view.cameraRecordingResult} onPosition={ignoreReplayPosition} tailSeconds={0}
-        sourceFile={timerSource || view.cameraRecordingRecovered ? view.cameraRecordingFile : undefined}
+        sourceFile={timerSource || view.cameraRecordingRecovered || view.cameraRecordingHasMovieFrames ? view.cameraRecordingFile : undefined}
         fileOrigin={timerSource && !view.cameraRecordingRecovered ? view.cameraRecordingReplay.start : 0}
         timerReview={timerSource && { scramble: timerSource.scramble, onRetry: () => workspace?.reviewRecordedFile(crypto.randomUUID(), view.cameraRecordingFile!) }} />}
     {filming && timerSource && <input ref={nativeRecorder} type="file" accept="video/*" capture="environment" hidden
