@@ -4,10 +4,119 @@ import { cubingRoundMeta, normalizeCubingRound } from '@cuberoot/shared/cubing-l
 import { collectCubingResults, fetchCubingMeta } from '../src/utils/cubing_live';
 import { cubingLiveRoutes } from '../src/routes/cubing_live';
 import { cubingHttp } from '../src/utils/cubing_source';
+import { query } from '../src/db/connection.js';
 
 vi.mock('../src/db/connection.js', () => ({ query: vi.fn() }));
 
 afterEach(() => { cubingHttp.clear(); vi.unstubAllGlobals(); });
+
+describe('upcoming competition snapshots', () => {
+  const startDate = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
+  const roster = (slug: string, ageMs: number) => ({
+    slug, source: 'wca', availableSources: ['wca'], name: 'Saved roster', type: 'WCA',
+    events: [], users: { '1': { number: 1, name: 'Saved competitor' } }, resultsByRound: {},
+    membersByFilter: { females: [], children: [], newcomers: [] }, fetchedAt: Date.now() - ageMs,
+  });
+
+  afterEach(() => { vi.mocked(query).mockReset(); });
+
+  it('serves a fresh database roster without fetching upstream data or rebuilding results', async () => {
+    const slug = 'UpcomingFreshRoster';
+    const saved = roster(slug, 1000);
+    const upstream = vi.fn(() => { throw new Error('unexpected upstream fetch'); });
+    vi.stubGlobal('fetch', upstream);
+    vi.mocked(query).mockImplementation(async sql => {
+      if (sql.includes('FROM wca_competitions')) return [{ start_date: startDate, end_date: startDate }];
+      if (sql.includes('FROM comp_snapshots') && sql.includes('source = ANY')) {
+        return [{ payload: saved, expired: false, age_ms: 1000 }];
+      }
+      throw new Error(`unexpected query: ${sql}`);
+    });
+    const response = await cubingLiveRoutes.request(`/cubing-live/${slug}`);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(saved);
+    expect(upstream).not.toHaveBeenCalled();
+  });
+
+  it('serves the expired roster through JSON and SSE while one refresh writes the replacement', async () => {
+    const slug = 'UpcomingExpiredRoster';
+    const saved = roster(slug, 11 * 60_000);
+    const upstreamRoster = Promise.withResolvers<void>();
+    const write = Promise.withResolvers<unknown>();
+    vi.mocked(query).mockImplementation(async (sql, params) => {
+      if (sql.includes('FROM wca_competitions')) return [{ start_date: startDate, end_date: startDate }];
+      if (sql.includes('FROM comp_snapshots') && sql.includes('source = ANY')) {
+        return [{ payload: saved, expired: true, age_ms: 11 * 60_000 }];
+      }
+      if (sql.includes('INSERT INTO comp_snapshots')) write.resolve(params?.[3]);
+      return [];
+    });
+    const upstream = vi.fn(async (url: string) => {
+      if (url.endsWith('/wcif/public')) {
+        await upstreamRoster.promise;
+        return Response.json({
+          name: 'Refreshed roster', persons: [{
+            registrantId: 1, name: 'New competitor', registration: { status: 'accepted', eventIds: ['333'] },
+          }],
+        });
+      }
+      if (url.endsWith('/results')) return Response.json([]);
+      if (url.includes('api.cubing.com/competitions?')) return Response.json({ data: [], total: 0, skip: 0 });
+      if (url.includes('live.worldcubeassociation.org/api')) return Response.json({ data: { competitions: [] } });
+      return Response.json({ name: 'Refreshed roster' });
+    });
+    vi.stubGlobal('fetch', upstream);
+
+    try {
+      const [first, parallel, stream] = await Promise.all([
+        cubingLiveRoutes.request(`/cubing-live/${slug}`),
+        cubingLiveRoutes.request(`/cubing-live/${slug}`),
+        cubingLiveRoutes.request(`/cubing-live-stream/${slug}`),
+      ]);
+      expect(await first.json()).toEqual(saved);
+      expect(await parallel.json()).toEqual(saved);
+      expect(await stream.text()).toContain('Saved competitor');
+      expect(upstream.mock.calls.filter(([url]) => url.endsWith('/wcif/public'))).toHaveLength(1);
+      upstreamRoster.resolve();
+      expect(await write.promise).toMatchObject({ slug, users: { '1': { name: 'New competitor' } } });
+      await vi.waitFor(async () => {
+        const response = await cubingLiveRoutes.request(`/cubing-live/${slug}`);
+        expect(await response.json()).toMatchObject({ users: { '1': { name: 'New competitor' } } });
+      });
+      expect(upstream.mock.calls.filter(([url]) => url.endsWith('/wcif/public'))).toHaveLength(1);
+    } finally {
+      upstreamRoster.resolve();
+    }
+  });
+
+  it('keeps the expired roster after an upstream failure and avoids an immediate retry', async () => {
+    const slug = 'UpcomingRosterRefreshFailure';
+    const saved = roster(slug, 11 * 60_000);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.mocked(query).mockImplementation(async sql => {
+      if (sql.includes('FROM wca_competitions')) return [{ start_date: startDate, end_date: startDate }];
+      if (sql.includes('FROM comp_snapshots') && sql.includes('source = ANY')) {
+        return [{ payload: saved, expired: true, age_ms: 11 * 60_000 }];
+      }
+      return [];
+    });
+    const upstream = vi.fn(async () => new Response(null, { status: 503 }));
+    vi.stubGlobal('fetch', upstream);
+    try {
+      const path = `/cubing-live/${slug}`;
+      expect(await (await cubingLiveRoutes.request(path)).json()).toEqual(saved);
+      await vi.waitFor(() => expect(warn).toHaveBeenCalledWith(
+        `[cubing-live] upcoming roster refresh failed for ${slug}:`, 'WCA WCIF HTTP 503',
+      ));
+      const attempts = upstream.mock.calls.length;
+      expect(await (await cubingLiveRoutes.request(path)).json()).toEqual(saved);
+      expect(upstream).toHaveBeenCalledTimes(attempts);
+      expect(vi.mocked(query).mock.calls.some(([sql]) => sql.includes('INSERT INTO comp_snapshots'))).toBe(false);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+});
 
 it('coalesces the same WCA rebuild and limits distinct cold competitions through HTTP and SSE', async () => {
   vi.stubEnv('COMPETITION_WCA_REBUILD_CONCURRENCY', '1');
