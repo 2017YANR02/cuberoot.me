@@ -412,6 +412,12 @@ button {
   right: 0;
 }
 
+/* Keep device popovers above the timing area even when the toolbar stays in the grid. */
+.app-shell .shell-topbar.timer-solo-topbar:not([data-use-top-bar]) {
+  position: relative;
+  z-index: 5;
+}
+
 .timer-view .timing-surface-scramble {
   color: var(--foreground);
 }
