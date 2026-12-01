@@ -15,6 +15,20 @@ import '../admin.css';
 import './careers-admin.css';
 
 type Application = { id: string; position_id: string; city: string; applicant_name: string; phone: string; email: string; education: string; experience: string; channel: string; computer: string; mobile: string; ai_tools: string; ai_subscription_cost: string; github: string; website: string; resume_name: string; photo_name: string | null; created_at: string };
+
+function ApplicationExternalLink({ value }: { value: string }) {
+  try {
+    const url = new URL(value);
+    if (url.protocol === 'http:' || url.protocol === 'https:') {
+      return <a href={url.href} target="_blank" rel="noopener noreferrer">{value}</a>;
+    }
+  } catch {
+    return value;
+  }
+
+  return value;
+}
+
 function ResumePreview({ application }: { application: Application }) {
   const t = useT();
   const [content, setContent] = useState<{ url?: string; html?: string; text?: string } | null>(null);
@@ -110,7 +124,19 @@ export default function CareersManagement() {
         {!applications.length && <p>{t('暂无申请。', 'No applications yet.')}</p>}
         {applications.map(item => <article key={item.id} className="careers-admin-item" data-site-surface="panel">
           <h2>{item.applicant_name}</h2><p>{item.position_id === 'engineering' ? t('全栈工程师', 'Full-stack engineer') : item.position_id === 'content-operations' ? t('内容运营与视频剪辑', 'Content operations and video editor') : t('其他岗位', 'Other position')} · {Object.hasOwn(CAREER_WORK_ARRANGEMENTS, item.city) ? tr(CAREER_WORK_ARRANGEMENTS[item.city as CareerWorkArrangementId]) : item.city} · <time dateTime={item.created_at}>{new Date(item.created_at).toLocaleString()}</time></p>
-          <dl><dt>{t('手机号码', 'Phone')}</dt><dd>{item.phone}</dd><dt>{t('邮箱', 'Email')}</dt><dd>{item.email}</dd>{item.education && <><dt>{t('最高学历', 'Education')}</dt><dd>{item.education}</dd></>}{item.experience && <><dt>{t('工作经历', 'Experience')}</dt><dd>{item.experience}</dd></>}{item.computer && <><dt>{t('电脑系统与型号', 'Computer OS and model')}</dt><dd>{item.computer}</dd></>}{item.mobile && <><dt>{t('手机系统与型号', 'Phone OS and model')}</dt><dd>{item.mobile}</dd></>}{item.ai_tools && <><dt>{t('使用的 AI 模型或工具', 'AI models or tools used')}</dt><dd>{item.ai_tools}</dd></>}{item.ai_subscription_cost && <><dt>{t('套餐总费用', 'Total subscription cost')}</dt><dd>{item.ai_subscription_cost}</dd></>}{item.github && <><dt>{t('GitHub 仓库', 'GitHub repository')}</dt><dd>{item.github}</dd></>}{item.website && <><dt>{t('个人网站', 'Personal website')}</dt><dd>{item.website}</dd></>}{item.channel && <><dt>{t('招聘渠道', 'Source')}</dt><dd>{item.channel}</dd></>}</dl>
+          <dl>
+            <dt>{t('手机号码', 'Phone')}</dt><dd>{item.phone}</dd>
+            <dt>{t('邮箱', 'Email')}</dt><dd>{item.email}</dd>
+            {item.education && <><dt>{t('最高学历', 'Education')}</dt><dd>{item.education}</dd></>}
+            {item.experience && <><dt>{t('工作经历', 'Experience')}</dt><dd>{item.experience}</dd></>}
+            {item.computer && <><dt>{t('电脑系统与型号', 'Computer OS and model')}</dt><dd>{item.computer}</dd></>}
+            {item.mobile && <><dt>{t('手机系统与型号', 'Phone OS and model')}</dt><dd>{item.mobile}</dd></>}
+            {item.ai_tools && <><dt>{t('使用的 AI 模型或工具', 'AI models or tools used')}</dt><dd>{item.ai_tools}</dd></>}
+            {item.ai_subscription_cost && <><dt>{t('套餐总费用', 'Total subscription cost')}</dt><dd>{item.ai_subscription_cost}</dd></>}
+            {item.github && <><dt>{t('GitHub 仓库', 'GitHub repository')}</dt><dd><ApplicationExternalLink value={item.github} /></dd></>}
+            {item.website && <><dt>{t('个人网站', 'Personal website')}</dt><dd><ApplicationExternalLink value={item.website} /></dd></>}
+            {item.channel && <><dt>{t('招聘渠道', 'Source')}</dt><dd>{item.channel}</dd></>}
+          </dl>
           <div className="careers-admin-files"><button className="careers-admin-action" type="button" aria-expanded={previewId === item.id} onClick={() => setPreviewId(previewId === item.id ? null : item.id)}>{previewId === item.id ? t('收起预览', 'Close preview') : t('预览简历', 'Preview resume')}</button><button className="careers-admin-action" type="button" onClick={() => void download(item.id, 'resume', item.resume_name)}>{t('下载简历', 'Download resume')}: <span className="careers-admin-filename">{item.resume_name}</span></button>{item.photo_name && <button className="careers-admin-action" type="button" onClick={() => void download(item.id, 'photo', item.photo_name!)}>{t('下载照片', 'Download photo')}: <span className="careers-admin-filename">{item.photo_name}</span></button>}<button type="button" className="careers-admin-action careers-admin-delete" disabled={deleting !== null} onClick={() => void remove(item.id)}>{deleting === item.id ? t('正在删除…', 'Deleting…') : t('删除申请', 'Delete application')}</button></div>
           {previewId === item.id && <ResumePreview key={item.id} application={item} />}
         </article>)}

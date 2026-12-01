@@ -4,6 +4,7 @@
 .careers-admin-item dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 20px; margin: 16px 0; font-size: .9375rem; line-height: 1.5; }
 .careers-admin-item dt { color: var(--muted-foreground); }
 .careers-admin-item dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.careers-admin-item dd a { text-decoration: underline; }
 .careers-admin-files, .careers-admin-pages { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; }
 .careers-admin-files { padding-top: 4px; }
 .careers-admin-pages { margin-top: 20px; }
