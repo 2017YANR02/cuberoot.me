@@ -3,7 +3,7 @@
 import { createHash } from 'node:crypto';
 import { setImmediate } from 'node:timers';
 import type { AssistantAnswer, AssistantQueueSnapshot } from '@cuberoot/shared/site-assistant';
-import { act, createElement, StrictMode, type AnchorHTMLAttributes, type ReactNode } from 'react';
+import { act, createElement, StrictMode, type AnchorHTMLAttributes, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { createRoot, hydrateRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -22,9 +22,15 @@ const speechState = vi.hoisted(() => ({ supported: false, listening: false, stat
 vi.mock('next/dynamic', () => ({ default: () => () => null }));
 vi.mock('next/link', () => ({
   useLinkStatus: () => ({ pending: false }),
-  default: ({ children, prefetch: _prefetch, ...props }: AnchorHTMLAttributes<HTMLAnchorElement> & { children?: ReactNode; prefetch?: boolean }) => (
-    createElement('a', props, children)
-  ),
+  default: ({ children, prefetch: _prefetch, onNavigate, onClick, ...props }: AnchorHTMLAttributes<HTMLAnchorElement> & {
+    children?: ReactNode; prefetch?: boolean; onNavigate?: (event: {preventDefault(): void}) => void;
+  }) => createElement('a', {...props, onClick: (event: ReactMouseEvent<HTMLAnchorElement>) => {
+    onClick?.(event);
+    if (!event.defaultPrevented && !event.ctrlKey && !event.metaKey && !event.shiftKey && event.button === 0) {
+      event.preventDefault();
+      onNavigate?.({preventDefault: () => event.preventDefault()});
+    }
+  }}, children),
 }));
 vi.mock('next/navigation', () => ({
   useParams: () => ({ lang: routeState.lang }),
@@ -119,6 +125,25 @@ describe('LandingSearch placeholder hydration', () => {
       expect(host.querySelectorAll(lens)).toHaveLength(1);
       expect(host.querySelector(lens)).toBe(host.querySelector('form.landing-search-input'));
       expect(host.querySelector('.landing-search-field')).toBeTruthy();
+    } finally {
+      await act(async () => root.unmount());
+    }
+  });
+
+  it('opens an empty conversation from the home pet link and retains the previous conversation', async () => {
+    authState.user = {uid:720062, wcaId:'2017YANR02'};
+    const owner = assistantOwner(authState.user);
+    assistantConversations.create(owner, 'previous', '未发送的草稿');
+    assistantConversations.patch(owner, 'previous', {conversationId:'previous', turns:[{question:'上次的问题'}]});
+    const host = document.createElement('div');
+    const root = createRoot(host);
+    try {
+      await act(async () => root.render(createElement(LandingSearch, {cards:[], lang:'zh', workspaceEntry:true, showChatLink:true})));
+      await act(async () => host.querySelector<HTMLAnchorElement>('.landing-search-chat')!.click());
+      const {activeId, conversations} = assistantConversations.read(owner);
+      expect(conversations).toHaveLength(2);
+      expect(conversations.find(chat=>chat.id===activeId)?.snapshot).toEqual({draft:'', images:[], turns:[], conversationId:null});
+      expect(conversations.find(chat=>chat.id==='previous')?.snapshot).toMatchObject({draft:'未发送的草稿', turns:[{question:'上次的问题'}]});
     } finally {
       await act(async () => root.unmount());
     }

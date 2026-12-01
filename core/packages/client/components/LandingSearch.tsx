@@ -1336,7 +1336,8 @@ export default function LandingSearch({
             </button>}
         </form>
         {workspaceEntry && showChatLink && (
-          <Link href="/chat" className="landing-search-chat" aria-label={chatLinkLabel} title={chatLinkLabel}>
+          <Link href="/chat" className="landing-search-chat" aria-label={chatLinkLabel} title={chatLinkLabel}
+            onNavigate={() => assistantConversations.create(owner, crypto.randomUUID())}>
             <img src={THEMES.rootbeast.thumb} alt="" width={32} height={32}
               style={{ scale: THEMES.rootbeast.thumbScale }} />
           </Link>

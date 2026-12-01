@@ -353,9 +353,12 @@ function DeskPetOverlay() {
   const returnedTriggers = useRef(new WeakSet<HTMLButtonElement>());
   const practiceTriggers = useRef(new Map<string, { owner: string; trigger: HTMLButtonElement }>());
   const restoredAuthDraft = useRef('');
-  const setSearchOpen = useCallback((open: boolean) => {
+  const setSearchOpen = useCallback((open: boolean, draft?: string) => {
     const prefix = pathname?.startsWith('/zh') ? '/zh' : '';
     if (open) {
+      if (!searchOpen && (homeRoute || draft !== undefined)) {
+        assistantConversations.create(owner, crypto.randomUUID(), draft);
+      }
       assistantConversations.setOpen(owner, true);
       if (!searchOpen) router.push(`${prefix}/chat`);
     } else {
@@ -364,7 +367,7 @@ function DeskPetOverlay() {
       if (chatRoute) router.push(prefix || '/');
       if (pageOverlay?.trigger?.isConnected) requestAnimationFrame(() => pageOverlay.trigger?.focus());
     }
-  }, [owner, pathname, router, searchOpen, chatRoute, pageOverlay]);
+  }, [owner, pathname, router, searchOpen, homeRoute, chatRoute, pageOverlay]);
   // Pet gesture listeners live across navigation; always use the current route
   // and account without restarting the animation/gesture lifecycle.
   const searchNavigationRef = useRef(setSearchOpen);
@@ -2195,12 +2198,7 @@ function DeskPetOverlay() {
         style={{ position: 'fixed', bottom: 0, left: 0, width: 1, height: 1, opacity: 0, padding: 0, margin: 0, border: 0, fontSize: 16, background: 'transparent', pointerEvents: 'none', zIndex: -1 }}
       />
       {compact && visible && !searchOpen && <CompactPet key={`compact:${owner}`} lang={curLang}
-        onCompose={draft => {
-          const id = crypto.randomUUID();
-          assistantConversations.create(owner, id);
-          if (draft) assistantConversations.patch(owner, id, { draft });
-          setSearchOpen(true);
-        }} />}
+        onCompose={(draft = '') => setSearchOpen(true, draft)} />}
       <div style={!showFullPet || searchOpen ? { display: 'none' } : maskInitialNight ? { visibility: 'hidden' } : undefined} className={`clawd-deskpet${touchActionsVisible ? ' touch-actions' : ''}`} data-home-pet={homeRoute ? (showFullPet ? 'expanded' : 'collapsed') : undefined} data-size={size} data-char={character} data-original={ORIGINAL_CHARACTERS.some(pet => pet.id === character)} data-pixel={THEMES[character].pixel} ref={rootRef}>
         <style>{CSS}</style>
         <AdminTools centerX={VC[character][0]} />
