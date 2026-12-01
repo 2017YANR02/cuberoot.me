@@ -326,6 +326,7 @@ describe('online competition views', () => {
     expect(host.querySelector('.competition-registration-submit a')?.getAttribute('href')).toContain('register%3Dtrue');
     await act(async () => button('比赛详情').click());
     expect(host.querySelector('.competition-registration-panel')).toBeNull();
+    expect(document.activeElement).toBe(button('选择项目报名'));
     await render('upcoming');
     expect(host.textContent).toContain('待开赛');
     expect(button('选择项目报名')).toBeUndefined();

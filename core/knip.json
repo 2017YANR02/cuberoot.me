@@ -36,7 +36,8 @@
       "ignoreDependencies": ["playwright"]
     },
     "apps/desktop": {
-      "entry": ["src-tauri/src/tools-input.js", "src/startup.css"]
+      "entry": ["src-tauri/src/tools-input.js", "src/startup.css"],
+      "ignoreBinaries": ["security"]
     },
     "apps/harmony": {
       "entry": ["hvigorfile.ts", "entry/hvigorfile.ts"],
@@ -108,7 +109,7 @@
       "entry": ["*.{mjs,ts,mts}", "src/**/*.{mjs,ts,mts}", "tests/**/*.test.ts"]
     },
     "{packages/wb-build,jobs/wb-build}": {
-      "entry": ["src/**/*.{mjs,ts}"]
+      "entry": ["src/**/*.{mjs,ts}", "src/report.mts"]
     },
     "{packages/stats-build,jobs/stats-build}": {
       "entry": ["src/**/*.{mjs,ts}", "scripts/**/*.{mjs,ts}"],

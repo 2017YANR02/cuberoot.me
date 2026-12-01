@@ -1,6 +1,6 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { ArrowLeft, ArrowRight, CircleUserRound } from '@app-foundation/icons/lucide';
 import { usePathname } from 'next/navigation';
 import AppLink from '@/components/AppLink';
@@ -71,6 +71,13 @@ export function CompetitionPublicDetail({
 }) {
   const t = useT();
   const lang = useLang();
+  const registerAction = useRef<HTMLButtonElement>(null);
+  const returnFocus = useRef(false);
+  useEffect(() => {
+    if (registration || !returnFocus.current) return;
+    returnFocus.current = false;
+    registerAction.current?.focus({ preventScroll: true });
+  }, [registration]);
   const past = status === 'completed' || status === 'provisional_results';
   const ongoing = status === 'in_progress';
   const open = status === 'registration_open';
@@ -137,7 +144,10 @@ export function CompetitionPublicDetail({
   </div>;
   return <div className="competitions competition-public-detail" data-offstage data-registration-page={registration ? true : undefined}>
     <div className="competition-public-breadcrumb">
-      {registration ? <button type="button" className="competition-public-quiet" onClick={onCloseRegistration}>
+      {registration ? <button type="button" className="competition-public-quiet" onClick={() => {
+        returnFocus.current = true;
+        onCloseRegistration();
+      }}>
         <ArrowLeft size={16} aria-hidden="true" />{t('比赛详情', 'Competition details')}
       </button> : <>
         <PageBackLink fallback={COMPETITIONS_PATH} label={t('返回线上比赛', 'Back to online competitions')} className="competition-public-back" />
@@ -173,7 +183,7 @@ export function CompetitionPublicDetail({
               <div><dt>{t('比赛方式', 'Competition mode')}</dt><dd>{modeLabel}</dd></div>
               {devices && <div><dt>{t('参赛设备', 'Equipment')}</dt><dd>{devices}</dd></div>}
             </dl></>}
-          {onRegister ? <button type="button" className="competition-primary" onClick={onRegister}>
+          {onRegister ? <button type="button" className="competition-primary" onClick={onRegister} ref={registerAction}>
             {actionLabel}<ArrowRight size={15} aria-hidden="true" />
           </button> : hrefToResults ? <AppLink href={hrefToResults} prefetch={false} className="competition-primary">
             {competition.format === 'advancement' ? t('查看对阵', 'View bracket') : t('查看成绩', 'View results')}<ArrowRight size={15} aria-hidden="true" />
