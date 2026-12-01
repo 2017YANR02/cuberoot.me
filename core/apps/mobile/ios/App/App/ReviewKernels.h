@@ -1,4 +1,5 @@
 #pragma once
+#include <stddef.h>
 #include <stdbool.h>
 #include <stdint.h>
 #ifdef __cplusplus
@@ -13,6 +14,9 @@ void review_destroy(void *session);
 void review_cancel(void *session);
 char *review_take_preview(void *session);
 char *review_finish(void *session);
+void *review_capture_seal(void *session);
+void review_capture_free(void *capture);
+char *review_capture_search(void *repair, const void *capture, const uint64_t *ticks, size_t n, bool repaired, int width, int height);
 void review_free(char *output);
 #ifdef __cplusplus
 }

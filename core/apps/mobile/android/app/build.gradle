@@ -186,6 +186,7 @@ def reviewAssets = tasks.register('prepareReviewAssets', Exec) {
         fileTree('../../../../packages/shared/src') { include '**/*.ts', '**/*.json' },
         fileTree('../../../../packages/client/public/vendor/video-recon/models'))
     inputs.files(fileTree('../../../../packages/client/lib') { include '**/*.ts', '**/*.mjs', '**/*.json'; exclude '**/target/**', '**/node_modules/**' })
+    inputs.files(fileTree('../../../../packages/timer-ui/src') { include '**/*.ts' })
     outputs.dir(output)
 }
 tasks.named('preBuild') { dependsOn reviewAssets }

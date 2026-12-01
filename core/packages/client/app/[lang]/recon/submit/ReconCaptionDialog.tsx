@@ -597,7 +597,7 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
       {busy ? <button type="button" className="btn-secondary" onClick={() => task.current?.abort()}>
         {t('取消导出', 'Cancel export')}
       </button> : <CompactSelect label={t('导出', 'Export')} ariaLabel={t('导出', 'Export')}
-        triggerClassName="btn-primary" unstyledTrigger keyboardListNavigation showArrow
+        triggerClassName="btn-secondary" unstyledTrigger keyboardListNavigation showArrow
         items={[
           { value: 'solve', label: t('复盘区间（含字幕）', 'Solve clip with captions'), disabled: !valid || !ready },
           { value: 'full', label: t('完整原片（含字幕）', 'Full frame and duration with captions'), disabled: !valid || !ready },
@@ -608,7 +608,7 @@ export default function ReconCaptionEditor({ file, review, solution, recognition
           else if (value === 'custom') setCustomExport(file);
           else void render(false, value === 'solve' ? { range: solveRange, crop } : { range: { start: 0, end: duration } });
         }} />}
-      <button type="button" className="submit-reuse-btn" onClick={downloadAss}
+      <button type="button" className="btn-secondary" onClick={downloadAss}
         disabled={!valid || framing?.file !== file || !media.width || !media.height || busy}>{t('下载 ASS 字幕', 'Download ASS subtitles')}</button>
       {customExport === file && <ReconExportEditor file={file} duration={duration} initial={{ range: solveRange, crop }}
         fps={review?.view.sourceFps || 30} thumbnails={review?.view.thumbnails} onClose={() => setCustomExport(undefined)}

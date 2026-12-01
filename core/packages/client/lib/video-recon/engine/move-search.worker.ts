@@ -1,5 +1,6 @@
 import { loadCpuFitter, type OpenCvModule } from "../pose-fitter/runtime/wasm-host.mjs";
 import {IncrementalSearch} from "../pose-fitter/runtime/incremental-search.mjs";
+import {runSearchRequest, SINGLE_SEARCH_BYTES} from "../pose-fitter/runtime/search-memory.mjs";
 let engine: Awaited<ReturnType<typeof loadCpuFitter>>;
 let initialized: Promise<void>;
 let driver:IncrementalSearch;
@@ -16,9 +17,7 @@ self.onmessage=({data}:MessageEvent)=>{
       // Move search imports no camera kernels and downloads no OpenCV module.
       const noCamera={_pose_cv(){throw new Error("Move search attempted camera inference");}} as unknown as OpenCvModule;
       engine=await loadCpuFitter(await binary.arrayBuffer(),new TextEncoder().encode(JSON.stringify({geometry:await geometry.json(),workloads:[],probes:[]})),noCamera);
-      driver=new IncrementalSearch(request=>{
-        const result=engine.call("move_search_json",request);if(result.Err)throw new Error(result.Err);return result.Ok;
-      },{version:manifest.rust,report:message=>self.postMessage({type:"result",...message}),error:fail});
+      driver=new IncrementalSearch(request=>runSearchRequest(engine, request, SINGLE_SEARCH_BYTES),{version:manifest.rust,report:message=>self.postMessage({type:"result",...message}),error:fail});
       driver.request({type:"init",config:data.config});
     })();void initialized.catch(fail);return;
   }

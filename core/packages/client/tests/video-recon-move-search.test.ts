@@ -88,3 +88,52 @@ it.each(['', 'R U'])('uses decoded time for fitting and dense search ordinals wi
     vi.unstubAllGlobals();
   }
 });
+
+it('checks WASM memory before and after a batch and preserves other engine errors', async () => {
+  const { runSearchRequest, SEARCH_MEMORY_ERROR } = await import('@/lib/video-recon/pose-fitter/runtime/search-memory.mjs');
+  const engine = { memoryBytes: 10, call: vi.fn(() => ({ Ok: 'ready' })) };
+  expect(() => runSearchRequest(engine, {}, 10)).toThrow(SEARCH_MEMORY_ERROR);
+  expect(engine.call).not.toHaveBeenCalled();
+  expect(runSearchRequest(engine, {}, 20)).toBe('ready');
+  engine.call.mockImplementationOnce(() => { engine.memoryBytes = 20; return { Ok: 'running' }; });
+  expect(() => runSearchRequest(engine, {}, 20)).toThrow(SEARCH_MEMORY_ERROR);
+  engine.memoryBytes = 10;
+  engine.call.mockImplementationOnce(() => { throw Error('Invalid opening move'); });
+  expect(() => runSearchRequest(engine, {}, 20)).toThrow('Invalid opening move');
+});
+
+it.each(['worker', 'meeting keys'])('stops both search directions on a reverse %s limit', async kind => {
+  const { ParallelSearch } = await import('@/lib/video-recon/pose-fitter/runtime/parallel-search.mjs');
+  const { SEARCH_MEMORY_ERROR } = await import('@/lib/video-recon/pose-fitter/runtime/search-memory.mjs');
+  const errors = vi.fn(), disposals = [vi.fn(), vi.fn()];
+  const driver = new ParallelSearch({ maxMeetingKeys: 1, report() {}, error: errors, spawn(direction) {
+    return { dispose: disposals[direction], async request(request) {
+      if (request.type !== 'advance_side') return { stats: { evaluated_states: 0 } };
+      if (!direction) return new Promise(() => {});
+      if (kind === 'worker') throw Error(SEARCH_MEMORY_ERROR);
+      return { stats: { evaluated_states: 1 }, meeting_states: [[1, 0, null, [1]], [2, 0, null, [2]]] };
+    } };
+  } });
+  driver.request({ type: 'init', config: { state_limit: 100 } });
+  driver.request({ type: 'end' });
+  await vi.waitFor(() => expect(errors).toHaveBeenCalledWith(Error(SEARCH_MEMORY_ERROR)));
+  disposals.forEach(dispose => expect(dispose).toHaveBeenCalledOnce());
+});
+
+it('terminates an unresponsive file search at its original deadline', async () => {
+  const { RECONSTRUCTION_TIMEOUT_MS, RECONSTRUCTION_TIMEOUT_MESSAGE } = await import('@/lib/video-recon/engine/move-search-types');
+  vi.useFakeTimers();
+  const terminate = vi.fn(), error = vi.fn();
+  vi.stubGlobal('Worker', class { postMessage() {} terminate = terminate; });
+  try {
+    const config = createSearchConfig({ scramble: '', inferScramble: true, fps: 30, video: true });
+    const job = new MoveSearch('http://localhost/', config, vi.fn(), error, true);
+    job.startDeadline();
+    vi.advanceTimersByTime(RECONSTRUCTION_TIMEOUT_MS - 1);
+    await job.end();
+    expect(error).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(terminate).toHaveBeenCalledOnce();
+    expect(error).toHaveBeenCalledWith(RECONSTRUCTION_TIMEOUT_MESSAGE);
+  } finally { vi.unstubAllGlobals(); vi.useRealTimers(); }
+});

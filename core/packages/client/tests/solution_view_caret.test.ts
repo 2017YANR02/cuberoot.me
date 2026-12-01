@@ -22,7 +22,7 @@ vi.mock('@cuberoot/shared/alg', async importOriginal => ({
   ...await importOriginal<typeof import('@cuberoot/shared/alg')>(),
   loadAlg: vi.fn(async () => ({ cases: [] })),
 }));
-vi.mock('@/lib/recon-f2l-links', () => ({
+vi.mock('@cuberoot/timer-ui/recon/f2l-links', () => ({
   reconF2lAnnotations: vi.fn(async () => ({ links: new Map([
     [0, new Map([['RG', '/alg/3x3/f2l/a+']])],
     [1, new Map([['F2L', '/alg/3x3/f2l/b+']])],

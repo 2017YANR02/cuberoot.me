@@ -50,3 +50,18 @@
 .compact-select-popup.recon-caption-font-menu { scrollbar-width: none; }
 .recon-caption-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem .6rem; }
 .recon-caption-monitor .recon-caption-actions { margin-top: .75rem; }
+
+.video-recon-caption-actions, .recon-caption-actions { gap: 8px; }
+.recon-caption-actions .compact-select-arrow { color: currentColor; }
+.video-recon-caption-actions :is(.btn-primary, .btn-secondary),
+.recon-caption-actions :is(.btn-primary, .btn-secondary) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 12px;
+  font-size: .875rem;
+  line-height: 1.35;
+  white-space: nowrap;
+}

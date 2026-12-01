@@ -5,7 +5,8 @@ import { expect, it, vi } from 'vitest';
 import { InstalledTimerVideoReview } from '../../app-ui/src/InstalledTimerVideoReview';
 import type { NativeReviewProcessing, ReviewResult } from '@cuberoot/timer-ui/video/review';
 
-it('uses the installed processor with the chosen range and scramble and renders its timed notation locally', async () => {
+it.each(['Choose video', 'Record'])('smooths native progress from %s and renders its timed notation locally', async source => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   const context = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
   const playback = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
@@ -13,7 +14,7 @@ it('uses the installed processor with the chosen range and scramble and renders 
   const root = createRoot(document.createElement('div'));
   let finish!: (value: ReviewResult) => void;
   const reconstruct = vi.fn<NativeReviewProcessing['reconstruct']>((_options, progress) => {
-    progress(.5);
+    if (source === 'Choose video') progress(.60);
     return new Promise(resolve => { finish = resolve; });
   });
   const processing: NativeReviewProcessing = {
@@ -27,8 +28,8 @@ it('uses the installed processor with the chosen range and scramble and renders 
       onClose() {}, onDismissChange() {}, processing,
     })));
     expect(document.querySelector('iframe')).toBeNull();
-    await act(async () => button('Use current scramble').click());
-    await act(async () => button('Choose video').click());
+    expect(document.querySelector('[role=switch]')?.getAttribute('aria-checked')).toBe('false');
+    await act(async () => button(source).click());
     const session = vi.mocked(processing.pick).mock.calls[0][0];
     const start = document.querySelector<HTMLInputElement>('input[type=number]')!;
     await act(async () => {
@@ -38,9 +39,29 @@ it('uses the installed processor with the chosen range and scramble and renders 
     });
     await act(async () => button('Reconstruct').click());
     expect(reconstruct).toHaveBeenCalledExactlyOnceWith({ session, id: 'clip', start: .5, end: 4.7, crop: undefined, scramble: '', language: 'en' }, expect.any(Function), expect.any(Function));
-    expect(document.querySelector('[role=progressbar]')?.getAttribute('aria-valuenow')).toBe('50');
+    const bar = document.querySelector<HTMLProgressElement>('.local-review-progress progress')!;
+    const number = document.querySelector('.local-review-progress strong')!;
+    const advance = async (ms: number) => { await act(async () => vi.advanceTimersByTime(ms)); };
+    expect(bar.value).toBe(0);
+    await advance(2000);
+    expect(bar.value).toBeGreaterThan(0);
+    expect(bar.value).toBeLessThan(60);
+    const before = bar.value;
+    const report = reconstruct.mock.calls[0][1];
+    report(.94);
+    expect(bar.value).toBe(before);
+    await advance(50);
+    expect(bar.value - before).toBeCloseTo(1);
+    report(.60);
+    await advance(5000);
+    expect(bar.value).toBeGreaterThan(before + 1);
+    expect(number.textContent).toBe(bar.value.toFixed(1) + '%');
+    report(1);
+    await advance(60000);
+    expect(bar.value).toBeLessThan(100);
     await act(async () => finish({ text: 'R U // cross', scramble: "U' R'", timeline: [{ offset: 1, timestampMs: 1000 }], openingMs: 0 }));
-    expect(document.querySelector('.timer-live-review pre')?.textContent).toContain('R U');
+    expect(document.querySelector('.local-review-progress')).toBeNull();
+    expect(document.querySelector('.video-recon-result-notation pre')?.textContent).toContain('R U');
     const video = document.querySelector('video')!;
     await act(async () => { video.currentTime = 1.6; video.dispatchEvent(new Event('timeupdate')); });
     expect(document.querySelector('.recon-move-current')?.textContent).toBe('R');
@@ -50,6 +71,7 @@ it('uses the installed processor with the chosen range and scramble and renders 
     playback.mockRestore();
     loadVideo.mockRestore();
     context.mockRestore();
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   }
   expect(processing.release).toHaveBeenCalledWith(vi.mocked(processing.pick).mock.calls[0][0]);

@@ -1,8 +1,10 @@
+import { SEARCH_MEMORY_ERROR } from './search-memory.mjs';
+
 /** Two independent Rust instances. Only admitted-state records cross workers;
  * neither direction can mutate the other's queue or candidate admission. */
 export class ParallelSearch {
-  constructor({spawn,report,error,now=()=>performance.now()}) {
-    Object.assign(this,{spawn,report,error,now});this.workers=[];this.stopped=false;this.paused=false;this.ready=false;
+  constructor({spawn,report,error,maxMeetingKeys=Infinity,now=()=>performance.now()}) {
+    Object.assign(this,{spawn,report,error,now,maxMeetingKeys});this.workers=[];this.stopped=false;this.paused=false;this.ready=false;
     this.frames=[];this.actions=[];this.snapshots=[];this.inflight=[null,null];this.reserved=[0,0];this.finished=[false,false];
     this.seen=[new Map(),new Map()];this.lastReport=0;this.prepareMs=0;this.searchStart=0;
   }
@@ -47,7 +49,7 @@ export class ParallelSearch {
         for(const frame of this.frames){if(this.stopped)return;await worker.request({type:'frame',frame});}
         this.snapshots[direction]=await worker.request({type:'end'});
       }catch(error){
-        if(direction===0)throw error;
+        if(direction===0 || error?.message===SEARCH_MEMORY_ERROR)throw error;
         this.finished[1]=true;this.fallback='Backward worker could not start; continuing forward';worker.dispose();
       }
     }));
@@ -98,7 +100,7 @@ export class ParallelSearch {
     }).catch(error=>{
       this.inflight[direction]=null;this.reserved[direction]=0;
       if(this.stopped)return;
-      if(direction===1){
+      if(direction===1 && error?.message!==SEARCH_MEMORY_ERROR){
         // A failed reverse worker must not take the independent forward search down with it.
         this.finished[1]=true;this.fallback='Backward worker stopped; continuing forward';
         this.workers[1].dispose();this.publish(this.snapshot(),true);
@@ -114,7 +116,10 @@ export class ParallelSearch {
     for(const [id,depth,cue,state]of records??[]){
       const key=depth+':'+cue+':'+String.fromCharCode(...state);
       const other=this.seen[1-direction].get(key);if(other!==undefined){this.meetingKey=key;return direction===0?[id,other]:[other,id];}
-      if(!this.seen[direction].has(key))this.seen[direction].set(key,id);
+      if(!this.seen[direction].has(key)){
+        if(this.seen[0].size + this.seen[1].size >= this.maxMeetingKeys)throw Error(SEARCH_MEMORY_ERROR);
+        this.seen[direction].set(key,id);
+      }
     }
   }
   async settle(){await Promise.allSettled(this.inflight.filter(Boolean));if(this.stopped)throw Error('Search disposed');}
@@ -142,7 +147,12 @@ export class ParallelSearch {
   }
   finish(result){this.publish(result,true);this.dispose();}
   fail(error){if(this.stopped)return;this.dispose();this.error(error);}
-  dispose(){this.stopped=true;for(const worker of this.workers)worker.dispose();this.seen[0].clear();this.seen[1].clear();}
+  dispose(){
+    if(this.stopped)return;
+    this.stopped=true;
+    for(const worker of this.workers)worker.dispose();
+    this.workers=[];this.frames=[];this.snapshots=[];this.seen[0].clear();this.seen[1].clear();
+  }
 }
 
 /** Fixed 64-byte records: node/depth u32, cue byte, 54 encoded stickers, pad. */

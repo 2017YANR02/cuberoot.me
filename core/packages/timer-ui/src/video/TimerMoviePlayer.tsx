@@ -4,7 +4,7 @@ interface MovieOverlay {
   drawTimerMovieWireframe(ctx: CanvasRenderingContext2D, file: File, timestamp: number): void;
 }
 
-export function TimerMoviePlayer({ playerRef, file, url, workspace, onPosition, start, end, label, drawWireframe, fittedThrough, autoPlay = true }: {
+export function TimerMoviePlayer({ playerRef, file, url, workspace, onPosition, onPlayingChange, start, end, label, drawWireframe, fittedThrough, autoPlay = true }: {
   playerRef: RefObject<HTMLVideoElement | null>;
   file?: File;
   url?: string;
@@ -13,6 +13,7 @@ export function TimerMoviePlayer({ playerRef, file, url, workspace, onPosition, 
   fittedThrough?: number;
   workspace?: MovieOverlay;
   drawWireframe?: (ctx: CanvasRenderingContext2D, time: number) => void;
+  onPlayingChange?: (playing: boolean) => void;
   onPosition: (seconds: number) => void;
   start: number;
   end?: number;
@@ -113,6 +114,7 @@ export function TimerMoviePlayer({ playerRef, file, url, workspace, onPosition, 
   }, [fittedThrough, playerRef]);
   return <>
     <video ref={playerRef} className="timer-recorded-video" controls autoPlay={autoPlay && !bufferedPreview} muted loop={autoPlay} playsInline
+      onPlay={() => onPlayingChange?.(true)} onPause={() => onPlayingChange?.(false)}
       onTimeUpdate={event => onPosition(event.currentTarget.currentTime)}
       aria-label={label} />
     {hasOverlay && <canvas ref={overlay} className="timer-movie-wireframe" aria-hidden="true" />}

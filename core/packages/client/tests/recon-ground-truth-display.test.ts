@@ -33,8 +33,8 @@ vi.mock('@/components/VisualCube', () => ({
     createElement('span', { 'data-diagram': ['oll', 'pll'].includes(props.view) ? 'plan' : props.view, 'data-view': props.view, 'data-setup': props.setup, 'data-facelets': props.faceletColors, 'data-mask': props.mask, 'data-scheme': props.scheme, 'data-hide-grey': props.hideGreySides }),
 }));
 const jobs = vi.hoisted(() => [] as Promise<unknown>[]);
-vi.mock('@/lib/recon-f2l-links', async original => {
-  const module = await original<typeof import('@/lib/recon-f2l-links')>();
+vi.mock('@cuberoot/timer-ui/recon/f2l-links', async original => {
+  const module = await original<typeof import('@cuberoot/timer-ui/recon/f2l-links')>();
   return { ...module, reconF2lAnnotations: (...args: Parameters<typeof module.reconF2lAnnotations>) => {
     const job = module.reconF2lAnnotations(...args); jobs.push(job); return job;
   } };

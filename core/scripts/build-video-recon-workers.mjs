@@ -32,7 +32,7 @@ const { metafile } = await build({
 const files = {
   scheduler: ['pose-fitter/runtime/buffered-pipeline.mjs'],
   policy: ['pose-fitter/runtime/reconstruction-policy.mjs'],
-  searchDriver: ['pose-fitter/runtime/incremental-search.mjs', 'pose-fitter/runtime/parallel-search.mjs'],
+  searchDriver: ['pose-fitter/runtime/incremental-search.mjs', 'pose-fitter/runtime/parallel-search.mjs', 'pose-fitter/runtime/search-memory.mjs'],
   frameAdapter: ['engine/pose-fitter.ts'],
   colors: ['engine/cube-colors.ts'],
 };

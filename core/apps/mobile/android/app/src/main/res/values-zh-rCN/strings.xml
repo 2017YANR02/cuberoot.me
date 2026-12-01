@@ -2,4 +2,6 @@
 <resources>
     <string name="app_name">魔方根</string>
     <string name="webview_update_required">CubeRoot 需要较新的 Android System WebView 才能安全运行。请更新 Android System WebView 或 Chrome，然后重新打开 App。</string>
+    <string name="review_camera_record">录制</string>
+    <string name="review_camera_stop">停止录制</string>
 </resources>

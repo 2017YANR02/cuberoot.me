@@ -37,13 +37,21 @@ export function ReviewExitConfirmation({ onContinue, onDiscard, t }: {
     </div>
   </div>;
 }
+export function ReviewStartButton({ onBegin, disabled, t, className = '' }: {
+  onBegin: () => void; disabled?: boolean; t: ReviewTranslate; className?: string;
+}) {
+  return <button type="button" className={`btn-primary video-recon-start ${className}`} onClick={onBegin} disabled={disabled}>
+    {t('开始复盘', 'Reconstruct')}
+  </button>;
+}
+
 export function SolveRange({ view, workspace, onBegin, showScramble = true, timerScramble, t }: {
   view: { solveStart: number; solveEnd: number; duration: number; thumbnails: readonly string[];
     position: number; sourceFps: number; initialScramble: string; cropLoading?: boolean; cropPreview?: unknown; status: string };
   workspace: { previewSelection(time: number): void; changeTrim(edge: 'start' | 'end', time: number): void;
     stepPreview(direction: -1 | 1): void; setScramble(scramble: string): void };
   t: ReviewTranslate;
-  onBegin: () => void;
+  onBegin?: () => void;
   showScramble?: boolean;
   timerScramble?: string;
 }) {
@@ -95,27 +103,45 @@ export function SolveRange({ view, workspace, onBegin, showScramble = true, time
       <input type="text" value={view.initialScramble} onChange={event => workspace.setScramble(event.currentTarget.value)}
         autoComplete="off" autoCapitalize="none" spellCheck={false} />
     </label>}
-    <button type="button" className="btn-primary video-recon-start" onClick={onBegin}
-      disabled={view.status !== 'ready' || view.cropLoading || !!view.cropPreview}>
-      {t('开始复盘', 'Reconstruct')}
-    </button>
+    {onBegin && <ReviewStartButton onBegin={onBegin} t={t}
+      disabled={view.status !== 'ready' || view.cropLoading || !!view.cropPreview} />}
   </section>;
 }
 
-/** The timer presents the source movie above the notation in portrait and beside it in landscape. */
-export function ReviewResultPanels({ movie, notation, label }: { movie: ReactNode; notation: ReactNode; label: string }) {
-  return <div className="video-recon-camera-layout">
-    <section className="video-recon-source-panel">{movie}</section>
-    <aside className="timer-live-review" aria-label={label}>{notation}</aside>
-  </div>;
+/** Keep the detector canvas mounted when the workspace enters its result layout. */
+export function ReviewWorkspaceLayout({ results, className, hidden, children }: {
+  results?: boolean; className?: string; hidden?: boolean; children: ReactNode;
+}) {
+  return <div hidden={hidden} className={results ? 'video-recon-columns video-recon-results' : className}>{children}</div>;
+}
+
+export function ReviewResultPanels({ movie, actions, children }: { movie: ReactNode; actions?: ReactNode; children: ReactNode }) {
+  return <ReviewWorkspaceLayout results>
+    <section className="video-recon-source-panel">
+      <div className="review-result-movie">{movie}</div>
+      {actions && <div className="video-recon-actions">{actions}</div>}
+    </section>
+    {children}
+  </ReviewWorkspaceLayout>;
 }
 
 export interface ReviewCrop { x: number; y: number; width: number; height: number }
 export interface ReviewMovie { id: string; url: string; duration: number; fps: number; width: number; height: number }
 export interface ReviewResult {
+  cubeReplay?: import('./captured-cube-replay').CapturedCubeReplay;
   text: string;
   timeline: {offset: number; timestampMs: number}[];
   openingMs: number;
+  notation?: {
+    analysis: NonNullable<Awaited<ReturnType<typeof import('./solve-notation').formatObservedSolve>>>;
+    observation: import('./solve-notation').VideoNotationObservation;
+    options: {value: string; grip: import('./solve-notation').VideoGrip}[];
+    inferred: boolean;
+  };
+  rawScramble?: string;
+  rawMoves?: { m: string; ts: number }[];
+  editorQuery?: string;
+  captionHeader?: string;
   scramble: string;
   width?: number;
   height?: number;
@@ -125,10 +151,11 @@ export interface ReviewResult {
 }
 export type ReviewWireframe = NonNullable<ReviewResult['wireframes']>[number];
 export interface ReviewPreview {
-  frames: (ReviewWireframe & {width: number; height: number})[];
+  frames: (ReviewWireframe & {width: number; height: number; pose?: import('./captured-cube-replay').MeasuredCubePose})[];
   complete: boolean;
 }
 export interface NativeReviewProcessing {
+  prepare?(session: string): Promise<void>;
   pick(session: string, source: 'library' | 'camera'): Promise<ReviewMovie | undefined>;
   thumbnails(session: string, id: string): Promise<string[]>;
   reconstruct(options: {session: string; id: string; start: number; end: number; crop?: ReviewCrop; scramble: string; language: 'en' | 'zh'},

@@ -1098,25 +1098,25 @@
   margin-right: auto;
 }
 .settings-dialog-backdrop:has(.submit-video-review) {
-  padding: 0;
+  padding: max(12px, var(--sat)) max(12px, var(--sar)) max(12px, var(--sab)) max(12px, var(--sal));
 }
-
 .settings-dialog:has(> .submit-video-review) {
-  width: 100%;
-  height: 100%;
+  width: min(100%, var(--video-review-max-width, 75rem));
+}
+.settings-dialog .settings-popover-panel.settings-dialog-panel.submit-video-review {
+  scrollbar-gutter: stable;
+  max-height: 90vh;
+  max-height: 90dvh;
+  padding: 0 clamp(12px, 2vw, 24px) 16px;
   background: var(--background);
 }
-
-.settings-dialog .settings-popover-panel.settings-dialog-panel.submit-video-review {
-  --video-review-gutter: clamp(12px, 3vw, 32px);
-  scrollbar-gutter: stable;
-  height: 100%;
-  max-height: none;
-  padding: 0 max(var(--video-review-gutter), var(--sar)) max(16px, var(--sab)) max(var(--video-review-gutter), var(--sal));
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
+@media (max-width: 720px) {
+  .settings-dialog-backdrop:has(.submit-video-review) { padding: 0; }
+  .settings-dialog .settings-popover-panel.settings-dialog-panel.submit-video-review {
+    max-height: 100vh; max-height: 100dvh;
+    padding-inline: max(12px, var(--sal)) max(12px, var(--sar));
+    padding-bottom: max(16px, var(--sab));
+  }
 }
 
 .submit-video-review > .settings-dialog-heading {

@@ -10,6 +10,7 @@ import android.media.MediaMetadataRetriever;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.MediaStore;
+import android.util.Log;
 import android.util.Base64;
 import androidx.activity.result.ActivityResult;
 import com.getcapacitor.FileUtils;
@@ -34,14 +35,23 @@ import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-@CapacitorPlugin(name = "TimerVideoReview", permissions = @Permission(alias = "camera", strings = Manifest.permission.CAMERA))
+@CapacitorPlugin(name = "TimerVideoReview", permissions = {
+    @Permission(alias = "camera", strings = Manifest.permission.CAMERA),
+    @Permission(alias = "microphone", strings = Manifest.permission.RECORD_AUDIO)
+})
 public class TimerVideoReviewPlugin extends Plugin {
     private final ExecutorService reviews = Executors.newSingleThreadExecutor();
     private final ExecutorService media = Executors.newSingleThreadExecutor();
     private final Map<String, Clip> clips = new HashMap<>();
     private PluginCall picking;
     private ReviewEngine.Preparation preparing;
+    private String warmSession;
+    private ReviewEngine.Preparation warmModels;
+    private ReviewCaptureCamera camera;
+    private ReviewCaptureFits cameraFits;
     private void endPicker() {
+        if (camera != null) { camera.cancel(); camera = null; }
+        if (cameraFits != null) { cameraFits.close(reviews); cameraFits = null; }
         picking = null;
         if (preparing != null) preparing.cancel(reviews);
         preparing = null;
@@ -53,6 +63,7 @@ public class TimerVideoReviewPlugin extends Plugin {
         final double duration, fps;
         final int width, height;
         ReviewEngine job;
+        ReviewCaptureFits capture;
         ReviewEngine.Preparation preparation;
         Clip(File file, String session) throws Exception {
             this.file = file;
@@ -84,11 +95,28 @@ public class TimerVideoReviewPlugin extends Plugin {
 
     }
 
+    private void discardWarmModels() {
+        if (warmModels != null) warmModels.cancel(reviews);
+        warmModels = null; warmSession = null;
+    }
+    @PluginMethod public synchronized void prepare(PluginCall call) {
+        String session = call.getString("session");
+        if (session == null) { call.reject("Missing review session"); return; }
+        if (picking == null && !session.equals(warmSession)) {
+            discardWarmModels();
+            warmSession = session;
+            ReviewEngine.Preparation models = new ReviewEngine.Preparation();
+            warmModels = models;
+            reviews.execute(() -> models.load(getContext().getAssets()));
+        }
+        call.resolve();
+    }
     @PluginMethod public synchronized void pick(PluginCall call) {
         if (picking != null || call.getString("session") == null) { call.reject("Video picker unavailable"); return; }
         picking = call;
-        if ("camera".equals(call.getString("source")) && getPermissionState("camera") != PermissionState.GRANTED) {
-            requestPermissionForAlias("camera", call, "cameraGranted");
+        if ("camera".equals(call.getString("source")) && (getPermissionState("camera") != PermissionState.GRANTED
+            || getPermissionState("microphone") == PermissionState.PROMPT)) {
+            requestPermissionForAliases(new String[]{"camera", "microphone"}, call, "cameraGranted");
         } else launchPicker(call);
     }
     @PermissionCallback private synchronized void cameraGranted(PluginCall call) {
@@ -97,15 +125,61 @@ public class TimerVideoReviewPlugin extends Plugin {
         else { endPicker(); call.reject("Camera permission required"); }
     }
     private void launchPicker(PluginCall call) {
-        Intent intent = "camera".equals(call.getString("source")) ? new Intent(MediaStore.ACTION_VIDEO_CAPTURE)
-            : new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("video/*");
         try {
-            startActivityForResult(call, intent, "picked");
-            ReviewEngine.Preparation models = new ReviewEngine.Preparation();
+            ReviewEngine.Preparation models;
+            if (call.getString("session").equals(warmSession)) {
+                models = warmModels;
+                warmModels = null; warmSession = null;
+            } else {
+                discardWarmModels();
+                models = new ReviewEngine.Preparation();
+                reviews.execute(() -> models.load(getContext().getAssets()));
+            }
             preparing = models;
-            reviews.execute(() -> models.load(getContext().getAssets()));
+            if ("camera".equals(call.getString("source"))) {
+                boolean audio = getPermissionState("microphone") == PermissionState.GRANTED;
+                File file = temporaryClip();
+                ReviewCaptureFits fits = new ReviewCaptureFits(getContext());
+                cameraFits = fits;
+                reviews.execute(() -> fits.prepare(getContext().getAssets(), models));
+                camera = new ReviewCaptureCamera(getActivity(), file, audio, models, reviews, cameraFits,
+                    (movie, error, started) -> recorded(call, movie, error, started));
+                getActivity().runOnUiThread(() -> {
+                    synchronized (this) {
+                        if (call != picking) return;
+                        try { camera.show(); }
+                        catch (RuntimeException e) { endPicker(); call.reject(e.getMessage(), e); }
+                    }
+                });
+            } else {
+                Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("video/*");
+                startActivityForResult(call, intent, "picked");
+            }
+        } catch (Exception e) { endPicker(); call.reject(e.getMessage(), e); }
+    }
+
+    private synchronized void recorded(PluginCall call, File movie, Exception error, boolean started) {
+        if (picking != call) { if (movie != null) movie.delete(); return; }
+        camera = null;
+        if (error != null && !started && !getActivity().isFinishing()) {
+            // Some older camera HALs cannot configure concurrent preview and encoder surfaces.
+            // Preserve their system camera picker and use file recognition after capture.
+            if (cameraFits != null) { cameraFits.close(reviews); cameraFits = null; }
+            Log.w("CubeReview", "Opening platform camera after a viewfinder failure", error);
+            try { startActivityForResult(call, new Intent(MediaStore.ACTION_VIDEO_CAPTURE), "picked"); return; }
+            catch (RuntimeException unavailable) { error.addSuppressed(unavailable); }
         }
-        catch (RuntimeException e) { endPicker(); call.reject(e.getMessage(), e); }
+        if (movie == null) {
+            endPicker();
+            if (error == null) call.resolve(new JSObject().put("cancelled", true)); else call.reject(error.getMessage(), error);
+            return;
+        }
+        media.execute(() -> ownClip(call, movie));
+    }
+    private File temporaryClip() throws java.io.IOException {
+        File dir = new File(getContext().getCacheDir(), "video-review");
+        Files.createDirectories(dir.toPath());
+        return File.createTempFile("clip-", ".mp4", dir);
     }
     @ActivityCallback private synchronized void picked(PluginCall call, ActivityResult result) {
         if (call == null || picking != call) return;
@@ -118,18 +192,26 @@ public class TimerVideoReviewPlugin extends Plugin {
     private void importClip(PluginCall call, Uri uri) {
         File copy = null;
         try {
-            File dir = new File(getContext().getCacheDir(), "video-review");
-            Files.createDirectories(dir.toPath());
-            copy = File.createTempFile("clip-", ".mp4", dir);
+            copy = temporaryClip();
             try (InputStream in = getContext().getContentResolver().openInputStream(uri)) {
                 if (in == null) throw new IllegalStateException("Video unavailable");
                 Files.copy(in, copy.toPath(), StandardCopyOption.REPLACE_EXISTING);
             }
+            ownClip(call, copy);
+            copy = null;
+        } catch (Exception e) {
+            synchronized (this) { if (picking == call) { endPicker(); call.reject(e.getMessage(), e); } }
+        } finally { if (copy != null) copy.delete(); }
+    }
+    private void ownClip(PluginCall call, File copy) {
+        try {
             Clip clip = new Clip(copy, call.getString("session"));
             String id = UUID.randomUUID().toString();
             String url = FileUtils.getPortablePath(getContext(), getBridge().getLocalUrl(), Uri.fromFile(copy));
             synchronized (this) {
                 if (picking != call) return;
+                clip.capture = cameraFits;
+                cameraFits = null;
                 clip.preparation = preparing;
                 preparing = null;
                 clips.put(id, clip);
@@ -200,7 +282,7 @@ public class TimerVideoReviewPlugin extends Plugin {
         String id = call.getString("id");
         reviews.execute(() -> {
             try {
-                JSObject result = job.run(getContext().getAssets(), clip.preparation, clip.file, clip.fps, start, end, crop,
+                JSObject result = job.run(getContext().getAssets(), clip.preparation, clip.capture, clip.file, clip.fps, start, end, crop,
                     call.getString("scramble", ""), call.getString("language", "en"), value ->
                         notifyListeners("progress", new JSObject().put("id", id).put("value", value)));
                 synchronized (this) {
@@ -214,6 +296,7 @@ public class TimerVideoReviewPlugin extends Plugin {
     @PluginMethod public synchronized void release(PluginCall call) {
         String session = call.getString("session"), id = call.getString("id");
         if (session == null) { call.reject("Missing review session"); return; }
+        if (id == null && session.equals(warmSession)) discardWarmModels();
         if (id == null && picking != null && session.equals(picking.getString("session"))) {
             picking.resolve(new JSObject().put("cancelled", true)); endPicker();
         }
@@ -221,15 +304,19 @@ public class TimerVideoReviewPlugin extends Plugin {
             Clip clip = entry.getValue();
             if (!session.equals(clip.session) || (id != null && !id.equals(entry.getKey()))) return false;
             clip.preparation.cancel(reviews);
+            if (clip.capture != null) clip.capture.close(reviews);
             if (clip.job != null) clip.job.cancel(); else clip.file.delete();
             return true;
         });
         call.resolve();
     }
+    @Override protected synchronized void handleOnPause() { if (camera != null) camera.cancel(); }
     @Override protected synchronized void handleOnDestroy() {
+        discardWarmModels();
         endPicker();
         for (Clip clip : clips.values()) {
             clip.preparation.cancel(reviews);
+            if (clip.capture != null) clip.capture.close(reviews);
             if (clip.job != null) clip.job.cancel(); else clip.file.delete();
         }
         clips.clear();

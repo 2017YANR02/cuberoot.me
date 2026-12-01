@@ -1,3 +1,4 @@
+import { reconFreePairLines } from '@cuberoot/timer-ui/recon/text-tokens';
 /**
  * 复盘统计引擎——1:1 对齐 scripts/recon_stats.py
  * 关键算法：基于子串搜索 / 整行抽取，识别 inline `// label` 形式的阶段注释
@@ -5,7 +6,7 @@
  */
 import type { ReconStatsResult } from '@cuberoot/shared';
 import { stm } from '@cuberoot/shared/alg-notation';
-import { formatTime, truncateCs } from './recon-utils';
+import { computeTps, formatCaptionHeader } from '@cuberoot/timer-ui/recon/caption-time';
 import { sq1MoveCounts } from './sq1-metrics';
 
 /** 删除每行 `//` 之后的注释，去掉空行 */
@@ -166,13 +167,7 @@ export function computeStm(recon: string, event?: string): number {
 }
 
 // FMC(最少步)的 rawTime 存的是步数而非秒数,stm/rawTime 算不出有意义的 TPS —— 直接不算。
-function computeTps(stm: number, single: number, event?: string): number {
-  if (event === 'fmc') return 0;
-  if (!stm || !single || single <= 0) return 0;
-  const floored = truncateCs(single);
-  if (floored <= 0) return 0;
-  return Math.round((stm / floored) * 100) / 100;
-}
+
 
 /** Cross STM */
 function computeCrossStm(recon: string): number {
@@ -260,27 +255,7 @@ function computeLl(recon: string): number {
 }
 
 /** 按既有 Free Pair 统计规则返回原文行号，供总数与行内标记共用。 */
-export function reconFreePairLines(recon: string): Set<number> {
-  const rows = new Set<number>();
-  if (!recon) return rows;
-  const xcMatch = recon.match(/( cross| xcross| xxcross| xxxcross| xxxxcross)/i);
-  if (!xcMatch) return rows;
-  const xcType = xcMatch[1];
-  let xcPos = recon.indexOf(xcType);
-  if (xcPos < 0) xcPos = recon.toLowerCase().indexOf(xcType.toLowerCase());
-  if (xcPos < 0) return rows;
-  const start = xcPos + xcType.length;
-  const firstLine = recon.slice(0, start).split('\n').length - 1;
-  recon.slice(start).split(/\r?\n/).forEach((line, index) => {
-    if (!line.includes('//')) return;
-    const cleaned = line.replace(/[ ()'’‘`xyz23·↑↓.]/g, '').trim().replace(/^U+/, '');
-    const alg = cleaned.slice(0, cleaned.indexOf('//'));
-    if (alg.length >= 1 && alg.length <= 4 && !['LRUR', 'RLUL'].includes(alg.trim())) {
-      rows.add(firstLine + index);
-    }
-  });
-  return rows;
-}
+export { reconFreePairLines } from '@cuberoot/timer-ui/recon/text-tokens';
 
 /** OLL 全名抽取 */
 function _ciFind(text: string, kw: string): number {
@@ -395,10 +370,7 @@ const ROTATION_LINE_RE = /^(?:[xyz][2']?\s*)+$/;
  */
 export function buildCaptionHeader(solutionText: string, single: number, event?: string): string {
   const stm = computeStm(solutionText, event);
-  if (event === 'fmc') return `${stm}STM`;
-  const tps = computeTps(stm, single, event);
-  const unit = event === 'sq1' ? 'SPS' : 'TPS';
-  return `${stm}STM/ ${formatTime(single)}=${tps.toFixed(2)}${unit}`;
+  return formatCaptionHeader(stm, single, event);
 }
 
 /**

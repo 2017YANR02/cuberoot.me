@@ -5,8 +5,8 @@ import { applyCubeMove } from "./cube-colors";
 import type { CubeColor, CubeStateSnapshot } from "./cube-colors";
 import type { FittedGeometry } from "./pose-types";
 import type { ColoredFace } from "./reconstruction-view";
-export type V3=[number,number,number];
-export type Quaternion=[number,number,number,number];
+import { axisAngle, multiply, preparedTransition, span, type Quaternion, type V3 } from '@cuberoot/timer-ui/video/cube-replay-motion';
+export { axisAngle, multiply, easeOutCubic, type Quaternion, type V3 } from '@cuberoot/timer-ui/video/cube-replay-motion';
 export interface CubePose {rotation:Quaternion;axis:number;angles:V3;state:CubeStateSnapshot}
 export interface CubeSurface {face:number;sticker:number;color:CubeColor;points:V3[];normal:V3}
 export interface LayerPhase {axis:number;start:V3;end:V3;state:CubeStateSnapshot}
@@ -14,26 +14,9 @@ const zero=():V3=>[0,0,0];
 const dot=(a:V3,b:V3)=>a.reduce((sum,v,i)=>sum+v*b[i],0);
 const cross=(a:V3,b:V3):V3=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
 const unit=(a:V3)=>a.map(v=>v/Math.hypot(...a)) as V3;
-export function axisAngle(v:V3):Quaternion {
- const angle=Math.hypot(...v);if(angle<1e-15)return [0,0,0,1];
- const s=Math.sin(angle/2)/angle;return [v[0]*s,v[1]*s,v[2]*s,Math.cos(angle/2)];
-}
-export function multiply(a:Quaternion,b:Quaternion):Quaternion {return [
- a[3]*b[0]+a[0]*b[3]+a[1]*b[2]-a[2]*b[1],
- a[3]*b[1]-a[0]*b[2]+a[1]*b[3]+a[2]*b[0],
- a[3]*b[2]+a[0]*b[1]-a[1]*b[0]+a[2]*b[3],
- a[3]*b[3]-a[0]*b[0]-a[1]*b[1]-a[2]*b[2]];}
 export function rotate(q:Quaternion,p:V3):V3 {
  const u=q.slice(0,3) as V3,t=cross(u,p).map(v=>2*v) as V3,c=cross(u,t);
  return p.map((v,i)=>v+q[3]*t[i]+c[i]) as V3;
-}
-function slerp(a:Quaternion,b:Quaternion,t:number):Quaternion {
- let cosine=a.reduce((sum,v,i)=>sum+v*b[i],0);
- if(cosine<0){b=b.map(v=>-v) as Quaternion;cosine=-cosine;}
- const angle=Math.acos(Math.min(1,cosine)),s=Math.sin(angle);
- const left=s<1e-8?1-t:Math.sin((1-t)*angle)/s,right=s<1e-8?t:Math.sin(t*angle)/s;
- const q=a.map((v,i)=>v*left+b[i]*right),length=Math.hypot(...q);
- return q.map(v=>v/length) as Quaternion;
 }
 export function makeCubePose(fit:Pick<FittedGeometry,"axis"|"params"|"angles">,state:CubeStateSnapshot,
  orientationSymmetry?:number|null):CubePose|undefined {
@@ -87,8 +70,6 @@ export function relativeTurns(from:readonly string[],to:readonly string[]):TurnA
  for(let i=common;i<to.length;i++)add(to[i],false,to.slice(0,i+1));
  return actions;
 }
-const span=(phase:LayerPhase)=>Math.max(...phase.start.map((v,i)=>Math.abs(phase.end[i]-v)));
-export const easeOutCubic=(t:number)=>1-(1-Math.max(0,Math.min(1,t)))**3;
 /** Rebase discrete commits into slab angles, then interpolate a legal cube
  * configuration. Perpendicular turns meet only at aligned layer boundaries.
  * Retargeting starts from the sampled configuration, cutting off the old curve. */
@@ -115,17 +96,5 @@ export function layerTransition(from:CubePose,to:CubePose) {
  if(last&&last.axis===to.axis&&current.angles.every(v=>Math.abs(v)<1e-8)){
   last.end=to.angles;last.state=to.state;if(span(last)<1e-8)phases.pop();
  } else add(to.axis,current.angles,to.angles,to.state);
- const total=phases.reduce((sum,phase)=>sum+span(phase),0);
- return {phases,sample(progress:number,easing:(t:number)=>number=easeOutCubic):CubePose {
-  if(progress<=0)return from;if(progress>=1)return to;
-  const t=easing(progress),rotation=slerp(from.rotation,to.rotation,t);
-  let distance=t*total;
-  for(const phase of phases){
-   const length=span(phase);
-   if(distance<=length)return {rotation,axis:phase.axis,state:phase.state,
-    angles:phase.start.map((v,i)=>v+(phase.end[i]-v)*distance/length) as V3};
-   distance-=length;
-  }
-  return {...to,rotation};
- }};
+ return preparedTransition(from,to,phases);
 }

@@ -28,7 +28,8 @@ it.each([
     const picker = host.querySelector('input')!;
     const choose = (label: string) => [...host.querySelectorAll('button')].find(button => button.textContent === label)!.click();
     const showPicker = vi.spyOn(picker, 'click');
-    if (choice === 'Without scramble') await act(async () => choose('Use current scramble'));
+    expect(host.querySelector('[role=switch]')?.getAttribute('aria-checked')).toBe('false');
+    if (choice === 'Use current scramble') await act(async () => choose('Use current scramble'));
     await act(async () => choose('Choose video'));
     expect(showPicker).toHaveBeenCalledOnce();
     Object.defineProperty(picker, 'files', { value: [file] });
@@ -36,7 +37,7 @@ it.each([
     expect(document.activeElement?.getAttribute('aria-label')).toBe('Video reconstruction');
     await act(async () => root.render(createElement(TimerVideoReview, { scramble: 'F' })));
     expect(renderWorkspace.mock.lastCall?.[0]).toMatchObject({
-      mode: 'detector', timerSource: { file, scramble: expected },
+      mode: 'detector', timerSource: { file, scramble: expected, availableScramble: 'R U' },
     });
     expect(getUserMedia).not.toHaveBeenCalled();
     await act(async () => host.querySelector('button')!.click());
@@ -63,7 +64,7 @@ it.each([
   const onTimedCapture = vi.fn();
   try {
     await act(async () => root.render(createElement(TimerVideoReview, { scramble: 'R U', onTimedCapture })));
-    if (!followsTimer) await act(async () => rootElement.querySelector<HTMLButtonElement>('[role=switch]')!.click());
+    if (followsTimer) await act(async () => rootElement.querySelector<HTMLButtonElement>('[role=switch]')!.click());
     await act(async () => rootElement.querySelector<HTMLButtonElement>('.timer-video-source-action')!.click());
     await act(async () => root.render(createElement(TimerVideoReview, { scramble: 'F', onTimedCapture })));
     expect(renderWorkspace.mock.lastCall?.[0]).toMatchObject({

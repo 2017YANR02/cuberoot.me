@@ -92,36 +92,89 @@ final class ReviewEngine {
         poseModel = nil
     }
 
-    func run(url: URL, start: Double, end: Double, scramble: String, language: String,
-             region: CGRect? = nil, presentation: (([String: Any]) -> Void)? = nil,
-             progress: @escaping (Double) -> Void) throws -> String {
-        let began = ProcessInfo.processInfo.systemUptime
-        let asset = AVURLAsset(url: url)
-        guard let track = asset.tracks(withMediaType: .video).first,
-              let script = Bundle.main.url(forResource: "Review", withExtension: "js"),
+    private var transform = CGAffineTransform.identity
+    private var cropOrigin = CGPoint.zero
+    private var currentPixel: CVPixelBuffer?
+    private var captureAPI: JSValue?
+    private var captureTicks = Set<Int>()
+    // Overlapping repair windows can reuse the detector input for their fitted neighbours.
+    // Keep this optional context bounded independently of recording length.
+    private var captureObservations: [Int: String] = [:]
+    private var observationBytes = 0
+    private var captureSize = CGSize.zero
+    private var captureKey: String?
+
+    private func context() throws -> JSContext {
+        guard let script = Bundle.main.url(forResource: "Review", withExtension: "js"),
               let js = JSContext() else { throw ReviewFailure("Video runtime") }
-        let fps = Double(track.nominalFrameRate)
-        let reader = try AVAssetReader(asset: asset)
-        reader.timeRange = CMTimeRange(start: CMTime(seconds: start, preferredTimescale: 60000),
-                                        end: CMTime(seconds: end, preferredTimescale: 60000))
-        let out = AVAssetReaderTrackOutput(track: track, outputSettings: [
-            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA])
-        out.alwaysCopiesSampleData = false
-        reader.add(out)
-        defer { reader.cancelReading() }
-        defer { discardModels() }
-        try prepareModels()
-        var cropOrigin = CGPoint.zero
-        var current: CVPixelBuffer?
-        let transform = track.preferredTransform
-        var exception: String?
-        js.exceptionHandler = { _, value in exception = value?.toString() }
         let predict: @convention(block) (Bool, JSValue) -> JSValue? = { [weak self, weak js] isPose, crop in
-            guard let current, let js, let detector = isPose ? self?.poseModel : self?.acquisitionModel else { return nil }
-            do { return try detector.predict(current, transform, crop, origin: cropOrigin, in: js) }
+            guard let self, let current = self.currentPixel, let js, let detector = isPose ? self.poseModel : self.acquisitionModel else { return nil }
+            do { return try detector.predict(current, self.transform, crop, origin: self.cropOrigin, in: js) }
             catch { js.exception = JSValue(newErrorFromMessage: error.localizedDescription, in: js); return nil }
         }
         js.setObject(predict, forKeyedSubscript: "reviewPredict" as NSString)
+        let decode64: @convention(block) (String) -> String? = { value in
+            Data(base64Encoded: value).map { String(decoding: $0.map(UInt16.init), as: UTF16.self) }
+        }
+        js.setObject(decode64, forKeyedSubscript: "atob" as NSString)
+        js.evaluateScript("globalThis.performance={now:Date.now};globalThis.console={log(){},warn(){},error(){},debug(){},info(){}};globalThis.setTimeout=(f)=>{Promise.resolve().then(f);return 0};globalThis.clearTimeout=()=>{}")
+        js.evaluateScript(try String(contentsOf: script, encoding: .utf8))
+        if let exception = js.exception { throw ReviewFailure(exception.toString()) }
+        return js
+    }
+
+    // Called on the analysis queue. Never retain a camera pixel after its inference.
+    func startCapture() throws {
+        try prepareModels()
+        let js = try context()
+        let api = js.objectForKeyedSubscript("Review")!
+        let config = api.invokeMethod("configuration", withArguments: ["", 30, 0, 1])!
+        guard let handle = review_begin(config.toString()) else { throw ReviewFailure("Pose configuration") }
+        lock.lock(); session = handle; lock.unlock()
+        captureKey = api.invokeMethod("centerKey", withArguments: [""])?.toString()
+        captureAPI = api
+    }
+
+    func capture(_ pixel: CVPixelBuffer, at time: Double) {
+        let tick = Int((time * 1000).rounded())
+        guard let api = captureAPI, let session, active, !captureTicks.contains(tick) else { return }
+        let w = CVPixelBufferGetWidth(pixel), h = CVPixelBufferGetHeight(pixel)
+        currentPixel = pixel
+        defer { currentPixel = nil }
+        if let frame = api.invokeMethod("frame", withArguments: [w, h, tick]), api.context.exception == nil,
+           let observations = frame.toString(), review_frame(session, observations) {
+            if observationBytes + observations.utf8.count <= 16 * 1024 * 1024 {
+                captureObservations[tick] = observations
+                observationBytes += observations.utf8.count
+            }
+            captureTicks.insert(tick)
+            captureSize = CGSize(width: w, height: h)
+        } else { cancel() }
+    }
+
+    func finishCapture() -> CapturedReviewFits? {
+        guard let handle = session else { return nil }
+        let data = review_capture_seal(handle)
+        lock.lock(); session = nil; lock.unlock()
+        review_destroy(handle)
+        captureAPI = nil
+        discardModels()
+        guard let data else { return nil }
+        return CapturedReviewFits(data, ticks: captureTicks, observations: captureObservations, size: captureSize, key: captureKey)
+    }
+
+    func run(url: URL, start: Double, end: Double, scramble: String, language: String,
+             region: CGRect? = nil, captured: CapturedReviewFits? = nil, presentation: (([String: Any]) -> Void)? = nil,
+             progress: @escaping (Double) -> Void) throws -> String {
+        let began = ProcessInfo.processInfo.systemUptime
+        let asset = AVURLAsset(url: url)
+        guard let track = asset.tracks(withMediaType: .video).first else { throw ReviewFailure("Video track") }
+        let fps = Double(track.nominalFrameRate)
+        transform = track.preferredTransform
+        let js = try context()
+        var exception: String?
+        js.exceptionHandler = { _, value in exception = value?.toString() }
+        defer { discardModels() }
         let watch = Bundle.main.bundleURL.appendingPathComponent("Watch/CubeRootWatch.app")
         let algorithm: @convention(block) (String) -> String? = { name in
             guard name.allSatisfy({ $0.isLetter || $0.isNumber }) else { return nil }
@@ -138,15 +191,7 @@ final class ReviewEngine {
             }
             js.setObject(receive, forKeyedSubscript: "reviewPresentation" as NSString)
         }
-        let decode64: @convention(block) (String) -> String? = { value in
-            Data(base64Encoded: value).map { String(decoding: $0.map(UInt16.init), as: UTF16.self) }
-        }
-        js.setObject(decode64, forKeyedSubscript: "atob" as NSString)
-        js.evaluateScript("globalThis.performance={now:Date.now};globalThis.console={log(){},warn(){},error(){},debug(){},info(){}};globalThis.setTimeout=(f)=>{Promise.resolve().then(f);return 0};globalThis.clearTimeout=()=>{}")
-        js.evaluateScript(try String(contentsOf: script, encoding: .utf8))
-        if let exception { throw ReviewFailure(exception) }
         let api = js.objectForKeyedSubscript("Review")!
-        guard reader.startReading() else { throw reader.error ?? ReviewFailure("Video decoder") }
         guard let config = api.invokeMethod("configuration", withArguments: [scramble, fps > 0 ? fps : 30, start, end, true])?.toString(),
               let pipeline = review_begin(config) else { throw ReviewFailure(exception ?? "Pose configuration") }
         lock.lock(); session = pipeline; lock.unlock()
@@ -159,40 +204,95 @@ final class ReviewEngine {
             review_destroy(pipeline)
         }
         let ready = ProcessInfo.processInfo.systemUptime
-        var origin: Double?, lastBucket = -1, lastTick = -1
-        var acceptingFrames = true
-        while active, acceptingFrames, let sample = out.copyNextSampleBuffer() {
-            try autoreleasepool {
-                let time = CMSampleBufferGetPresentationTimeStamp(sample).seconds
-                let tick = Int((time * 1000).rounded())
-                guard time >= start - 1e-7, time < end, tick > lastTick, let pixel = CMSampleBufferGetImageBuffer(sample) else { return }
-                if origin == nil { origin = time }
-                let bucket = Int(floor((time - origin!) * 30 + 0.0001))
-                guard (fps > 0 && fps <= 30.001) || bucket > lastBucket else { return }
-                lastBucket = bucket; lastTick = tick; current = pixel
-                defer { current = nil }
-                let w = CVPixelBufferGetWidth(pixel), h = CVPixelBufferGetHeight(pixel), swap = abs(transform.b) > 0.5
-                let full = CGRect(x: 0, y: 0, width: swap ? h : w, height: swap ? w : h)
-                let sourceBounds = region.map {
-                    CGRect(x: $0.minX * full.width, y: $0.minY * full.height,
-                           width: $0.width * full.width, height: $0.height * full.height).integral.intersection(full)
-                } ?? full
-                cropOrigin = sourceBounds.origin
-                let value = api.invokeMethod("frame", withArguments: [Int(sourceBounds.width), Int(sourceBounds.height), tick])
-                if let exception { throw ReviewFailure(exception) }
-                guard let frame = value?.toString() else { throw ReviewFailure("Frame observations") }
-                // A stopped worker keeps its specific failure for review_finish.
-                acceptingFrames = review_frame(pipeline, frame)
-                progress((time - start) / (end - start) * 0.6)
+        let size = track.naturalSize.applying(transform)
+        let full = CGRect(x: 0, y: 0, width: abs(size.width), height: abs(size.height))
+        let bounds = region.map { CGRect(x: $0.minX * full.width, y: $0.minY * full.height,
+            width: $0.width * full.width, height: $0.height * full.height).integral.intersection(full) } ?? full
+        cropOrigin = bounds.origin
+        api.invokeMethod("setSourceSize", withArguments: [Int(bounds.width), Int(bounds.height)])
+        let key = api.invokeMethod("centerKey", withArguments: [scramble])?.toString()
+        let cache = captured.flatMap { region == nil && $0.size == full.size && $0.key == key ? $0 : nil }
+        #if DEBUG
+        if let captured, cache == nil {
+            print("Native capture: using file frames (capture \(captured.size), movie \(full.size), cropped \(region != nil), matching centers \(captured.key == key))")
+        }
+        #endif
+        var matchedTicks: [Int: Int] = [:]
+        var replayTicks: [UInt64] = []
+        var windows = [start..<end]
+        var reused = 0
+        if let cache {
+            // Compressed sample timestamps verify exactly which camera frames actually made it into the movie.
+            let movieTicks = try readMovieTicks(asset, track, start, end)
+            windows = []
+            for tick in movieTicks {
+                let match = [tick, tick - 1, tick + 1].first(where: cache.ticks.contains)
+                replayTicks.append(UInt64(match ?? tick))
+                if let match {
+                    matchedTicks[tick] = match
+                    reused += 1
+                    continue
+                }
+                let t = Double(tick) / 1000
+                let window = max(start, t - 0.20)..<min(end, t + 0.20)
+                if let last = windows.last, last.upperBound >= window.lowerBound {
+                    windows[windows.count - 1] = last.lowerBound..<max(last.upperBound, window.upperBound)
+                } else { windows.append(window) }
             }
         }
+        var lastTick = -1
+        var acceptingFrames = true
+        for window in windows {
+            try prepareModels()
+            let reader = try AVAssetReader(asset: asset)
+            reader.timeRange = CMTimeRange(start: CMTime(seconds: window.lowerBound, preferredTimescale: 60000),
+                end: CMTime(seconds: window.upperBound, preferredTimescale: 60000))
+            let out = AVAssetReaderTrackOutput(track: track, outputSettings: [
+                kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA])
+            out.alwaysCopiesSampleData = false
+            reader.add(out)
+            guard reader.startReading() else { throw reader.error ?? ReviewFailure("Video decoder") }
+            defer { reader.cancelReading() }
+            var origin: Double?, lastBucket = -1
+            while active, acceptingFrames, let sample = out.copyNextSampleBuffer() {
+                try autoreleasepool {
+                    let time = CMSampleBufferGetPresentationTimeStamp(sample).seconds
+                    let tick = Int((time * 1000).rounded())
+                    guard time >= start - 1e-7, time < end, tick > lastTick, let pixel = CMSampleBufferGetImageBuffer(sample) else { return }
+                    if origin == nil { origin = time }
+                    let bucket = Int(floor((time - origin!) * 30 + 0.0001))
+                    guard cache != nil || fps <= 30.001 || bucket > lastBucket else { return }
+                    lastBucket = bucket; lastTick = tick
+                    if let matched = matchedTicks[tick], let observations = cache?.observations[matched] {
+                        acceptingFrames = review_frame(pipeline, observations)
+                        return
+                    }
+                    currentPixel = pixel
+                    defer { currentPixel = nil }
+                    let value = api.invokeMethod("frame", withArguments: [Int(bounds.width), Int(bounds.height), tick])
+                    if let exception { throw ReviewFailure(exception) }
+                    guard let frame = value?.toString() else { throw ReviewFailure("Frame observations") }
+                    acceptingFrames = review_frame(pipeline, frame)
+                    progress((time - start) / (end - start) * 0.6)
+                }
+            }
+            if let error = reader.error { throw error }
+        }
         guard active else { throw CancellationError() }
-        if let error = reader.error { throw error }
-        guard lastTick >= 0 else { throw ReviewFailure("Video contains no frames") }
+        guard lastTick >= 0 || !replayTicks.isEmpty else { throw ReviewFailure("Video contains no frames") }
         let detected = ProcessInfo.processInfo.systemUptime
+        // A recording can reuse every fitted frame and skip the decoder callbacks.
+        progress(0.60)
         discardModels()
         closed = true
-        guard let result = review_finish(pipeline) else { throw ReviewFailure("Pose reconstruction") }
+        let output: UnsafeMutablePointer<CChar>?
+        if let cache {
+            #if DEBUG
+            print("Native capture review: \(reused)/\(replayTicks.count) recorded fits reused, \(windows.count) repair windows")
+            #endif
+            output = review_capture_search(pipeline, cache.handle, replayTicks, replayTicks.count, lastTick >= 0, Int32(bounds.width), Int32(bounds.height))
+        } else { output = review_finish(pipeline) }
+        guard let result = output else { throw ReviewFailure("Pose reconstruction") }
         defer { review_free(result) }
         guard active else { throw CancellationError() }
         let solved = ProcessInfo.processInfo.systemUptime
@@ -211,4 +311,34 @@ final class ReviewEngine {
         #endif
         return notation
     }
+}
+
+
+final class CapturedReviewFits {
+    let handle: UnsafeMutableRawPointer
+    let ticks: Set<Int>
+    let observations: [Int: String]
+    let size: CGSize
+    let key: String?
+    init(_ handle: UnsafeMutableRawPointer, ticks: Set<Int>, observations: [Int: String], size: CGSize, key: String?) {
+        self.handle = handle; self.ticks = ticks; self.observations = observations; self.size = size; self.key = key
+    }
+    deinit { review_capture_free(handle) }
+}
+
+private func readMovieTicks(_ asset: AVAsset, _ track: AVAssetTrack, _ start: Double, _ end: Double) throws -> [Int] {
+    let reader = try AVAssetReader(asset: asset)
+    reader.timeRange = CMTimeRange(start: CMTime(seconds: start, preferredTimescale: 60000),
+                                   end: CMTime(seconds: end, preferredTimescale: 60000))
+    let out = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
+    out.alwaysCopiesSampleData = false
+    reader.add(out)
+    guard reader.startReading() else { throw reader.error ?? ReviewFailure("Movie timestamps") }
+    var ticks = Set<Int>()
+    while let sample = out.copyNextSampleBuffer() {
+        let time = CMSampleBufferGetPresentationTimeStamp(sample).seconds
+        if time >= start - 1e-7 && time < end { ticks.insert(Int((time * 1000).rounded())) }
+    }
+    if let error = reader.error { throw error }
+    return ticks.sorted()
 }

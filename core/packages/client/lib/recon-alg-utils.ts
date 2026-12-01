@@ -1,3 +1,5 @@
+import { TOKEN_RE, findTokenPositions, type TokenPosition } from '@cuberoot/timer-ui/recon/text-tokens';
+export { findTokenPositions, type TokenPosition } from '@cuberoot/timer-ui/recon/text-tokens';
 /**
  * Alg text utilities — strip comments / zero-width chars, count expanded moves,
  * extract alg from recon-prefixed text. Ported from packages/client-vite/src/utils/recon_alg_utils.ts.
@@ -39,20 +41,7 @@ export function cleanForPlayer(text: string): string {
   return cleanReconAlgForPlayer(text);
 }
 
-/** Diagram boundaries include the initial scramble and the state after each row.
- * Clean the complete prefix so completed repeats still expand. Any remaining
- * parentheses belong to a grouping annotation crossing the current boundary;
- * they are not turns and cannot be passed to the strict diagram parser. */
-export function reconLineSetups(scramble: string, text: string): string[] {
-  let prefix = scramble;
-  const setup = () => cleanForPlayer(prefix).replace(/[()]/g, ' ').replace(/\s+/g, ' ').trim();
-  const boundaries = [setup()];
-  for (const line of text.replace(/\r\n?/g, '\n').split('\n')) {
-    prefix += `\n${line}`;
-    boundaries.push(setup());
-  }
-  return boundaries;
-}
+export { reconLineSetups } from '@cuberoot/timer-ui/recon/line-setups';
 
 /** Stage masks follow the reconstruction's bottom, independently of playback position. */
 export function reconPlaybackOrientation(text: string): string {
@@ -144,36 +133,6 @@ export function syncPlayerToMoveCount(player: any, moveCount: number, autoplay =
 }
 
 // ── Token position helpers (caret-driven sync) ──
-
-export interface TokenPosition {
-  start: number;
-  end: number;
-  text: string;
-}
-
-const TOKEN_RE = /(?:\d+(?:-\d+)?)?[RUFLDBrufldbxyzMSE]w?(?:\d+'?|'\d*)?/g;
-
-export function findTokenPositions(text: string): TokenPosition[] {
-  if (!text) return [];
-  const tokens: TokenPosition[] = [];
-  const lines = text.split('\n');
-  let offset = 0;
-  for (const line of lines) {
-    const commentIdx = line.indexOf('//');
-    const instrPart = commentIdx >= 0 ? line.substring(0, commentIdx) : line;
-    TOKEN_RE.lastIndex = 0;
-    let m: RegExpExecArray | null;
-    while ((m = TOKEN_RE.exec(instrPart)) !== null) {
-      tokens.push({
-        start: offset + m.index,
-        end: offset + m.index + m[0].length,
-        text: m[0],
-      });
-    }
-    offset += line.length + 1;
-  }
-  return tokens;
-}
 
 /** NxN playback expands repeats, but each played move still points to its original text. */
 export function reconPlaybackTokenPositions(text: string): TokenPosition[] {

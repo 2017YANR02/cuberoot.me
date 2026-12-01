@@ -18,6 +18,7 @@ final class TimerVideoReviewPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCon
         let file: URL
         let duration: Double
         let fps: Double
+        var capture: CapturedReviewFits? = nil
         var prepared: ReviewEngine? = nil
     }
     private var clips: [String: Clip] = [:]
@@ -33,6 +34,20 @@ final class TimerVideoReviewPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCon
                   parent.presentedViewController == nil, self.pickerCall == nil else { call.reject("Video picker unavailable"); return }
             let controller: UIViewController
             if call.getString("source") == "camera" {
+                if #available(iOS 18.2, *),
+                   let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back),
+                   let format = ReviewCamera.format(device, height: 1080, rate: 30) {
+                    self.pickerCall = call
+                    Task { @MainActor in
+                        let permitted = await AVCaptureDevice.requestAccess(for: .video)
+                        guard self.pickerCall === call else { return }
+                        guard permitted else { self.pickerCall = nil; call.reject("Camera unavailable"); return }
+                        let audio = await AVCaptureDevice.requestAccess(for: .audio)
+                        guard self.pickerCall === call else { return }
+                        self.record(call, parent, device, format, audio)
+                    }
+                    return
+                }
                 guard UIImagePickerController.isSourceTypeAvailable(.camera) else { call.reject("Camera unavailable"); return }
                 let camera = UIImagePickerController()
                 camera.sourceType = .camera
@@ -58,6 +73,38 @@ final class TimerVideoReviewPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCon
         }
     }
 
+    private func record(_ call: CAPPluginCall, _ parent: UIViewController, _ device: AVCaptureDevice,
+                        _ format: AVCaptureDevice.Format, _ audio: Bool) {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".mov")
+        let camera = ReviewCaptureController(device: device, format: format, rate: 30, url: file)
+        let engine = ReviewEngine()
+        let capacity = DispatchSemaphore(value: 4)
+        work.async { try? engine.startCapture() }
+        camera.includeAudio = audio
+        camera.analyzePixel = { [work] pixel, time in
+            guard capacity.wait(timeout: .now()) == .success else { return }
+            work.async {
+                autoreleasepool { engine.capture(pixel, at: time) }
+                capacity.signal()
+            }
+        }
+        camera.finished = { [weak camera] error in
+            camera?.dismiss(animated: true)
+            self.work.async {
+                let capture = engine.finishCapture()
+                defer { try? FileManager.default.removeItem(at: file) }
+                if error is CancellationError {
+                    DispatchQueue.main.async { if self.pickerCall === call { self.dismissPicker() } }
+                } else {
+                    self.keepCopy(error == nil ? file : nil, error, call: call, capture: capture)
+                }
+            }
+        }
+        camera.modalPresentationStyle = .fullScreen
+        self.picker = camera
+        parent.present(camera, animated: true)
+    }
+
     // Model weights are independent of the selected clip, trim and scramble.
     // Opening Photos gives the system time to load them while the user chooses.
     private func prepareEngine() -> ReviewEngine {
@@ -74,6 +121,7 @@ final class TimerVideoReviewPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCon
         let call = pickerCall
         pickerCall = nil
         pickerEngine = nil
+        (picker as? ReviewCaptureController)?.cancelCapture()
         picker?.dismiss(animated: true)
         picker = nil
         call?.resolve(["cancelled": true])
@@ -94,7 +142,7 @@ final class TimerVideoReviewPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCon
     }
 
     // A Photos provider URL is valid only during its callback. Copy it directly to disk.
-    private func keepCopy(_ source: URL?, _ error: Error?, call: CAPPluginCall) {
+    private func keepCopy(_ source: URL?, _ error: Error?, call: CAPPluginCall, capture: CapturedReviewFits? = nil) {
         let id = UUID().uuidString
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(id).appendingPathExtension(source?.pathExtension ?? "mov")
         do {
@@ -116,7 +164,8 @@ final class TimerVideoReviewPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCon
                     call.reject("Video preview unavailable"); return
                 }
                 var selection = clip
-                selection.prepared = self.pickerEngine ?? self.prepareEngine()
+                selection.capture = capture
+                if capture == nil { selection.prepared = self.pickerEngine ?? self.prepareEngine() }
                 self.clips[id] = selection
                 call.resolve(["id": id, "url": preview.absoluteString, "duration": duration, "fps": clip.fps, "width": abs(size.width), "height": abs(size.height)])
             }
@@ -181,7 +230,7 @@ final class TimerVideoReviewPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCon
             self.work.async {
                 var presentation = [String: Any]()
                 let result = autoreleasepool { Result { try job.run(url: clip.file, start: start, end: end,
-                    scramble: opening, language: language, region: region, presentation: { presentation = $0 }) { progress in
+                    scramble: opening, language: language, region: region, captured: clip.capture, presentation: { presentation = $0 }) { progress in
                     DispatchQueue.main.async {
                         if self.jobs[id] === job { self.notifyListeners("progress", data: ["id": id, "value": progress]) }
                     }

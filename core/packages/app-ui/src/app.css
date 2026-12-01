@@ -1183,6 +1183,44 @@ button {
   overflow: hidden;
 }
 .timer-room-dialog.installed-video-review.is-workspace { width: min(100%, 1080px); }
+.installed-video-review.is-trimming { box-sizing: border-box; }
+.installed-video-review.is-trimming > .timer-room-dialog-head {
+  flex: none;
+  margin-bottom: 4px;
+}
+.installed-video-review.is-trimming > .timer-video-review {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.installed-video-review.is-trimming .video-timeline-time {
+  transform: translateX(var(--time-label-shift));
+}
+@media (max-width: 720px) {
+  .installed-video-review.is-trimming [data-timer-trimming] {
+    --video-stage-height: clamp(7rem, 34vh, 24rem);
+  }
+}
+.local-review-footer {
+  flex: none;
+  display: grid;
+  padding-top: 10px;
+}
+.installed-video-review.is-trimming .video-recon-setup > .video-recon-actions {
+  display: grid;
+  grid-template-columns: auto auto repeat(2, minmax(0, 1fr));
+}
+.installed-video-review.is-trimming .video-recon-inline-label {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.installed-video-review.is-trimming .video-recon-inline-label input {
+  box-sizing: border-box;
+  min-width: 0;
+  width: 100%;
+}
 .installed-video-review > iframe {
   flex: 0 1 auto;
   min-height: 0;

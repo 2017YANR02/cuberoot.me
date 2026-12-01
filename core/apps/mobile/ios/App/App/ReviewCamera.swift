@@ -188,7 +188,7 @@ private final class ReviewCaptureSurface: UIView {
     }
 }
 
-private final class ReviewCaptureController: UIViewController, AVCaptureFileOutputRecordingDelegate, AVCaptureVideoDataOutputSampleBufferDelegate {
+final class ReviewCaptureController: UIViewController, AVCaptureFileOutputRecordingDelegate, AVCaptureVideoDataOutputSampleBufferDelegate {
     var previewWindow: CGRect? {
         didSet { if isViewLoaded { updatePreviewHole() } }
     }
@@ -216,6 +216,9 @@ private final class ReviewCaptureController: UIViewController, AVCaptureFileOutp
         CATransaction.commit()
     }
 
+    var analyzePixel: ((CVPixelBuffer, Double) -> Void)?
+    var includeAudio = false
+    private let cancelButton = UIButton(type: .system)
     var sendFrame: ((String, Double, Bool, @escaping () -> Void) -> Void)?
     private(set) var movieSeconds = 0.0
     private let samples = AVCaptureVideoDataOutput()
@@ -238,7 +241,7 @@ private final class ReviewCaptureController: UIViewController, AVCaptureFileOutp
     private let movie = AVCaptureMovieFileOutput()
     private let queue = DispatchQueue(label: "me.cuberoot.camera.record")
     private let shutter = UIButton(type: .custom)
-    private let stopShape = UIView()
+    private let shutterMark = UIView()
     private let clock = UILabel()
     private var timer: Timer?
     private var rotationCoordinator: AnyObject?
@@ -270,19 +273,25 @@ private final class ReviewCaptureController: UIViewController, AVCaptureFileOutp
             }
         }
         NotificationCenter.default.addObserver(self, selector: #selector(stop), name: UIApplication.didEnterBackgroundNotification, object: nil)
-        shutter.layer.cornerRadius = 32
+        shutter.bounds.size = CGSize(width: 80, height: 80)
+        shutter.layer.cornerRadius = shutter.bounds.width / 2
         shutter.layer.borderWidth = 2
-        shutter.layer.borderColor = UIColor.white.cgColor
-        shutter.backgroundColor = UIColor.black.withAlphaComponent(0.45)
-        shutter.accessibilityLabel = NSLocalizedString("Stop recording", comment: "")
-        shutter.addTarget(self, action: #selector(stop), for: .touchUpInside)
-        stopShape.backgroundColor = .systemRed
-        stopShape.isUserInteractionEnabled = false
-        stopShape.layer.cornerRadius = 5
-        stopShape.frame = CGRect(x: 19, y: 19, width: 26, height: 26)
-        shutter.addSubview(stopShape)
+        shutter.layer.borderColor = UIColor.white.withAlphaComponent(0.32).cgColor
+        shutter.backgroundColor = UIColor(white: 0.143, alpha: 0.91)
+        shutter.addTarget(self, action: #selector(toggleRecording), for: .touchUpInside)
+        shutterMark.backgroundColor = UIColor(red: 1, green: 56 / 255, blue: 61 / 255, alpha: 1)
+        shutterMark.isUserInteractionEnabled = false
+        shutter.addSubview(shutterMark)
+        updateShutter(recording: analyzePixel == nil)
         shutter.isEnabled = false
         surface.cameraPane.addSubview(shutter)
+        if analyzePixel != nil {
+            cancelButton.setImage(UIImage(systemName: "xmark.circle.fill"), for: .normal)
+            cancelButton.accessibilityLabel = NSLocalizedString("Cancel", comment: "")
+            cancelButton.tintColor = .white
+            cancelButton.addTarget(self, action: #selector(cancelCapture), for: .touchUpInside)
+            surface.cameraPane.addSubview(cancelButton)
+        }
         clock.text = "00:00:00"
         clock.font = .monospacedDigitSystemFont(ofSize: 16, weight: .semibold)
         clock.textAlignment = .center
@@ -320,8 +329,10 @@ private final class ReviewCaptureController: UIViewController, AVCaptureFileOutp
             } else if connection.isVideoOrientationSupported { connection.videoOrientation = orientation }
         }
         let safe = pane.intersection(view.safeAreaLayoutGuide.layoutFrame)
-        shutter.frame = CGRect(x: landscape ? safe.maxX - 88 : safe.midX - 32,
-                               y: landscape ? safe.midY - 32 : safe.maxY - 80, width: 64, height: 64)
+        let radius = shutter.bounds.width / 2
+        shutter.center = CGPoint(x: landscape ? safe.maxX - 24 - radius : safe.midX,
+                                 y: landscape ? safe.midY : safe.maxY - 16 - radius)
+        cancelButton.frame = CGRect(x: safe.minX + 12, y: safe.minY + 6, width: 44, height: 44)
         clock.frame = CGRect(x: safe.midX - 46, y: safe.minY + 10, width: 92, height: 28)
     }
 
@@ -346,7 +357,16 @@ private final class ReviewCaptureController: UIViewController, AVCaptureFileOutp
                 self.session.addInput(input)
                 guard self.session.canAddOutput(self.movie) else { self.session.commitConfiguration(); throw CocoaError(.featureUnsupported) }
                 self.session.addOutput(self.movie)
-                if self.sendFrame != nil, self.session.canAddOutput(self.samples) {
+                if self.includeAudio, let microphone = AVCaptureDevice.default(for: .audio),
+                   let audioInput = try? AVCaptureDeviceInput(device: microphone), self.session.canAddInput(audioInput) {
+                    self.session.addInput(audioInput)
+                }
+                if self.sendFrame != nil || self.analyzePixel != nil, self.session.canAddOutput(self.samples) {
+                    if self.analyzePixel != nil {
+                        self.samples.automaticallyConfiguresOutputBufferDimensions = false
+                        self.samples.deliversPreviewSizedOutputBuffers = false
+                        self.samples.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
+                    }
                     self.samples.alwaysDiscardsLateVideoFrames = true
                     self.samples.setSampleBufferDelegate(self, queue: self.sampleQueue)
                     self.session.addOutput(self.samples)
@@ -379,14 +399,15 @@ private final class ReviewCaptureController: UIViewController, AVCaptureFileOutp
                 }
                 self.session.startRunning()
                 guard self.session.isRunning else { throw CocoaError(.featureUnsupported) }
-                self.movie.startRecording(to: self.url, recordingDelegate: self)
+                if self.analyzePixel == nil { self.movie.startRecording(to: self.url, recordingDelegate: self) }
+                else { DispatchQueue.main.async { self.shutter.isEnabled = true } }
                 DispatchQueue.main.async { self.view.setNeedsLayout() }
             } catch { self.finish(error) }
         }
     }
 
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
-        guard let sendFrame, movie.isRecording, !framePending,
+        guard movie.isRecording, !framePending,
               let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         let pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer).seconds
         guard pts.isFinite, pts > lastSample else { return }
@@ -404,6 +425,12 @@ private final class ReviewCaptureController: UIViewController, AVCaptureFileOutp
         let bucket = Int(floor(elapsed * 30 + 0.0001))
         guard rate <= 30 || bucket > lastAnalysisBucket else { return }
         let timestamp = aligned ? elapsed : elapsed + firstMovieTime
+        if let analyzePixel {
+            if aligned { analyzePixel(buffer, timestamp) }
+            lastSample = pts; lastAnalysisBucket = bucket
+            return
+        }
+        guard let sendFrame else { return }
         let image = CIImage(cvPixelBuffer: buffer)
         guard let jpeg = context.jpegRepresentation(of: image, colorSpace: rgb, options: [:]) else { return }
         lastSample = pts
@@ -417,6 +444,36 @@ private final class ReviewCaptureController: UIViewController, AVCaptureFileOutp
         }
     }
 
+    // Match the Web viewfinder's 80-point shutter, 2-point rim and 4-point inner gap.
+    private func updateShutter(recording: Bool, animated: Bool = false) {
+        let inset: CGFloat = recording ? 23 : 6
+        let mark = shutter.bounds.insetBy(dx: inset, dy: inset)
+        let update = {
+            self.shutterMark.frame = mark
+            self.shutterMark.layer.cornerRadius = mark.width * (recording ? 0.16 : 0.5)
+        }
+        shutter.accessibilityLabel = recording
+            ? NSLocalizedString("Stop recording", comment: "")
+            : NSLocalizedString("Record video", comment: "")
+        if animated && !UIAccessibility.isReduceMotionEnabled {
+            UIView.animate(withDuration: 0.2, delay: 0, options: [.beginFromCurrentState, .curveEaseOut], animations: update)
+        } else {
+            update()
+        }
+    }
+
+    @objc private func toggleRecording() {
+        if analyzePixel == nil || movie.isRecording { stop(); return }
+        shutter.isEnabled = false
+        cancelButton.isHidden = true
+        queue.async { self.movie.startRecording(to: self.url, recordingDelegate: self) }
+    }
+    @objc func cancelCapture() {
+        queue.async {
+            if self.movie.isRecording { self.movie.stopRecording() }
+            else { self.finish(CancellationError()) }
+        }
+    }
     @objc private func stop() {
         shutter.isEnabled = false
         queue.async { if self.movie.isRecording { self.movie.stopRecording() } }
@@ -432,6 +489,7 @@ private final class ReviewCaptureController: UIViewController, AVCaptureFileOutp
     }
     private func recordingDidStart() {
         DispatchQueue.main.async {
+            self.updateShutter(recording: true, animated: self.analyzePixel != nil)
             self.shutter.isEnabled = true
             self.timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
                 guard let self else { return }
@@ -450,6 +508,7 @@ private final class ReviewCaptureController: UIViewController, AVCaptureFileOutp
     private func finish(_ error: Error?) {
         queue.async {
             self.session.stopRunning()
+            self.sampleQueue.sync {}
             DispatchQueue.main.async {
                 self.timer?.invalidate()
                 let callback = self.finished

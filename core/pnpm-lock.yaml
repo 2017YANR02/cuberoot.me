@@ -1243,6 +1243,9 @@ importers:
       flag-icons:
         specifier: ^7.5.0
         version: 7.5.0
+      html-to-image:
+        specifier: ^1.11.13
+        version: 1.11.13
       livekit-client:
         specifier: ^2.21.0
         version: 2.21.0(@types/dom-mediacapture-record@1.0.22)

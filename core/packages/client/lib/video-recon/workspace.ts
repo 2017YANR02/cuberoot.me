@@ -565,7 +565,6 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
   type CameraFrame=SourceFrame&{close():void;timerReset?:boolean;timerPose?:PoseFittingOptions};
   const cameraQueue = new FrameQueue<CameraFrame|CameraEnd>();
   const presenter = new FramePresenter();
-  let recognitionPreview: HTMLCanvasElement | null = null;
   let timer = 0,
     generation = 0,
     lastResultTime = 0,
@@ -960,8 +959,8 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
       });
     }
     const overlayStart = performance.now();
-    if (completed.snapshot) presenter.presentFrame(recognitionPreview ?? stage, completed.snapshot, state.showRoi || displayPose()
-      ? (context, width, height) => drawOverlay(context, width, height, packet.result) : undefined, state.sourceKind === 'camera' && state.activeTab === 'record' && !recognitionPreview);
+    if (completed.snapshot) presenter.presentFrame(stage, completed.snapshot, state.showRoi || displayPose()
+      ? (context, width, height) => drawOverlay(context, width, height, packet.result) : undefined, state.sourceKind === 'camera' && state.activeTab === 'record');
     const presentedAtMs = performance.now();
     packet.result.pipeline = {
       detectorStartedAtMs: completed.sentAt,
@@ -1459,10 +1458,9 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
   }
 
   function analysisSnapshot(bitmap: ImageBitmap, crop?: PixelCrop) {
-    // During timer file analysis the original movie is the visible player. Only
-    // detection needs the decoded bitmap; a second full-size canvas has no viewer.
-    if (onReviewFile && (state.sourceKind === 'camera' && state.activeTab === 'record' ||
-      state.sourceKind === 'video' && state.fileReviewId !== undefined && !state.trimming))
+    // The live camera already presents its original stream. File analysis draws
+    // each fitted frame and its wireframe together on the single main canvas.
+    if (onReviewFile && state.sourceKind === 'camera' && state.activeTab === 'record')
       return undefined;
     return presenter.captureFrame(bitmap, crop);
   }
@@ -1653,7 +1651,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     } finally { bitmap.close(); }
   }
   function presentSavedSnapshot(snapshot: OffscreenCanvas | undefined, saved: SavedVideoResult) {
-    if (snapshot) presenter.presentFrame(recognitionPreview ?? stage, snapshot, state.showRoi || displayPose()
+    if (snapshot) presenter.presentFrame(stage, snapshot, state.showRoi || displayPose()
       ? (ctx, width, height) => drawOverlay(ctx, width, height, saved.result) : undefined);
     state.result = saved.result; state.position = saved.timestamp;
     state.presentedTimestamp=saved.timestamp;
@@ -2067,14 +2065,11 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     const { steps, colors } = previewMetadata(search, openingScramble);
     const current = state.result;
     const currentFrame = current?.fittedPose?.sourceFrame ?? Math.round(state.presentedTimestamp * fps);
-    const step = search?.steps.findLast(candidate => candidate.frame_index <= currentFrame);
-    // The forward search can be behind the detector. Render the frame that
-    // owns its sticker state instead of applying that state to a later fit.
-    const earlier = step && step.frame_index < currentFrame;
-    const saved = earlier ? videoResults.get(currentCacheKey(true), step.frame_index / fps, 0.5 / fps + 0.00001) : undefined;
-    const timestamp = saved?.timestamp ?? (earlier ? step.frame_index / fps : state.presentedTimestamp);
-    const result = earlier ? saved?.result : current;
-    const cube = result && colors ? previewFrame(timestamp, result, colors, fps, turning_start_frame, step) : undefined;
+    // Preview the latest measured pose while the search catches up. A geometry
+    // choice belongs only to its own frame. Sticker colors use confirmed moves.
+    const step = search?.steps.findLast(candidate => candidate.frame_index === currentFrame);
+    const timestamp = state.presentedTimestamp;
+    const cube = current && colors ? previewFrame(timestamp, current, colors, fps, turning_start_frame, step) : undefined;
     return { steps, timestamp, cube, scramble: openingScramble };
   }
 
@@ -2218,11 +2213,6 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
   }
 
   return {
-    setRecognitionPreview(canvas: HTMLCanvasElement | null) {
-      recognitionPreview = canvas;
-      if (state.sourceKind === 'video' && state.result)
-        presenter.redraw(canvas ?? stage, state.showRoi || displayPose() ? drawOverlay : undefined);
-    },
     selectTab, camera, beginNativeTake, startTimerSolve, stopTimerSolve, deleteTimerSolve, clearTimerSession, openLocalReview, openFile, stopSource, editCrop, applyCrop, closeCrop, changeTrim, previewSelection, stepPreview, beginReconstruction, editSolveRange, togglePlayback, changePlaybackSpeed, requestReview, seekReviewIndex, stepReview, downloadTimerDiagnostics, loadModel, cleanup, reviewKeydown,
     drawExportWireframe, drawTimerMovieWireframe,
     setShowWireframe(value: boolean) {

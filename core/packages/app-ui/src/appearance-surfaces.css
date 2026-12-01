@@ -21,9 +21,6 @@ body[data-site-scenery] [data-site-surface='popover']:not(:where(.af-glass-surfa
 .timer-video-glass.af-glass-surface {
   --af-glass-inset: 0px;
   --af-glass-fill: var(--popover);
-  --af-glass-tint: var(--glass-popover-bg);
-}
-.timer-video-glass:is(.is-workspace, :has(.timer-video-review[data-source])) {
   --af-glass-tint: var(--glass-menu-bg);
 }
 
@@ -58,7 +55,7 @@ body[data-site-scenery] .timer-modal.settings-modal {
   padding: 0;
 }
 .settings-dialog:has(.timer-video-dialog [data-viewfinder]),
-.settings-dialog .settings-dialog-panel.timer-video-dialog:has([data-viewfinder]),
+.settings-dialog:has(.timer-video-dialog [data-viewfinder]) > .settings-dialog-panel.timer-video-dialog,
 .timer-room-dialog.installed-video-review.is-viewfinder {
   box-sizing: border-box;
   width: 100%;
@@ -103,3 +100,17 @@ body[data-site-scenery] .timer-modal.settings-modal {
   -webkit-backdrop-filter: var(--glass-filter);
   backdrop-filter: var(--glass-filter);
 }
+
+/* File reconstruction is a full-page, scrollable workspace, including on a phone. */
+.settings-dialog-backdrop:has([data-review-results]), .timer-room-overlay:has(.is-review-result) { padding: 0; }
+.settings-dialog:has(.timer-video-dialog [data-review-results]),
+.settings-dialog:has([data-review-results]) > .settings-dialog-panel.timer-video-dialog,
+.timer-room-dialog.installed-video-review.is-review-result {
+  box-sizing: border-box;
+  width: 100%; max-width: none; height: 100%; max-height: none;
+  margin: 0; border-radius: 0; overflow: auto;
+  background: var(--background); color: var(--foreground);
+}
+.timer-video-glass:has([data-review-results]) { padding: max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+.timer-video-glass:has([data-review-results])::before,
+.timer-video-glass:has([data-review-results])::after { display: none; }

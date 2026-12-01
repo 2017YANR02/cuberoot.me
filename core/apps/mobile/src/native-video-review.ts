@@ -1,4 +1,4 @@
-import { registerPlugin, type PluginListenerHandle } from '@capacitor/core';
+import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
 import type { ReviewPreview } from '@cuberoot/timer-ui/video/review';
 import type { InstalledAppHost } from '@cuberoot/app-ui';
 
@@ -6,6 +6,7 @@ type Processing = NonNullable<InstalledAppHost['videoReviewProcessing']>;
 type Movie = NonNullable<Awaited<ReturnType<Processing['pick']>>>;
 type Options = Parameters<Processing['reconstruct']>[0];
 const native = registerPlugin<{
+  prepare(options: {session: string}): Promise<void>;
   pick(options: {session: string; source: 'library' | 'camera'}): Promise<Movie | {cancelled: true}>;
   thumbnails(options: {session: string; id: string}): Promise<{images: string[]}>;
   preview(options: {session: string; id: string}): Promise<Partial<ReviewPreview>>;
@@ -15,6 +16,7 @@ const native = registerPlugin<{
 }>('TimerVideoReview');
 
 export const nativeVideoReview: Processing = {
+  prepare: Capacitor.getPlatform() === 'android' ? session => native.prepare({session}) : undefined,
   async pick(session, source) {
     const result = await native.pick({session, source});
     if ('id' in result) return result;

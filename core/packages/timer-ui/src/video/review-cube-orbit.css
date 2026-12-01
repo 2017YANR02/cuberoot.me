@@ -1,0 +1,82 @@
+.video-recon-orbit {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  border-radius: 8px;
+  background: var(--muted);
+}
+
+.video-recon-orbit-interaction {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: inherit;
+  touch-action: none;
+}
+
+.video-recon-page :is(input:not([type='range']), select:not(:where(.playback-speed-select))),
+.video-recon-modal-body :is(input:not([type='range']), select:not(:where(.playback-speed-select))) {
+  max-width: 100%;
+  min-height: 36px;
+  padding: 6px 9px;
+  border: 1px solid var(--input);
+  border-radius: 6px;
+  background: var(--background);
+  color: var(--foreground);
+  font: inherit;
+}
+
+.video-recon-orbit-engine {
+  appearance: none;
+  -webkit-appearance: none;
+  color-scheme: inherit;
+  position: absolute;
+  inset-block-start: 8px;
+  inset-inline-end: 8px;
+  max-inline-size: calc(100% - 16px);
+  z-index: 2;
+}
+
+.video-recon-orbit-reset.playback-bar-btn {
+  position: absolute;
+  inset-block-end: 8px;
+  inset-inline-start: 8px;
+  inline-size: 44px;
+  block-size: 44px;
+  z-index: 2;
+}
+
+.video-recon-orbit-interaction > .video-recon-orbit-shimmer {
+  position: absolute;
+  inset: 0;
+  height: auto;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.video-recon-cube-renderer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.video-recon-orbit-status {
+  z-index: 1;
+  text-align: center;
+}
+
+.video-recon-orbit p {
+  z-index: 1;
+  padding: 10px;
+  color: var(--muted-foreground);
+  text-align: center;
+}
+
+.video-recon-roll-ring {
+  position: absolute;
+  width: 63%;
+  aspect-ratio: 1;
+  border: 1px dashed var(--border-strong);
+  border-radius: 50%;
+  pointer-events: none;
+}

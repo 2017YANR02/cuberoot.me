@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, type PointerEvent, type ReactNode, type RefObject } from 'react';
+import { useRef, type CSSProperties, type PointerEvent, type ReactNode, type RefObject } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import './trim-timeline.css';
 
@@ -99,7 +99,9 @@ export function VideoTrimTimeline({
       {...control('left', start, labels.start, 0, end)}><ChevronLeft size={14} aria-hidden /></div>
     <div className="video-timeline-handle video-timeline-handle-right" style={{ left: `${total ? percentage(end) : 100}%` }}
       {...control('right', end, labels.end, start, total)}><ChevronRight size={14} aria-hidden /></div>
-    {total > 0 && <div ref={playheadRef} className="video-timeline-playhead" style={{ left: `${percentage(playhead)}%` }}>
+    {total > 0 && <div ref={playheadRef} className="video-timeline-playhead" style={{
+      left: `${percentage(playhead)}%`, '--time-label-shift': `${-percentage(playhead)}%`,
+    } as CSSProperties}>
       <span ref={tooltipRef} className="video-timeline-time">{timeLabel}</span>
     </div>}
     <div className="video-timeline-seek-area" {...control('seek', playhead, labels.seek, start, end)} aria-valuetext={timeLabel} />

@@ -1,10 +1,9 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ExternalLink } from '@app-foundation/icons/lucide';
 import { AlgorithmInputRow, type SimAlgHighlightSpan } from '@/components/AlgorithmInputRow';
-import { CompactSelect } from '@/components/CompactSelect';
+import { ReviewCrossControl, ReviewOpeningControl, ReviewEditorLink } from '@cuberoot/timer-ui/video/notation-controls';
+import { editTimeline } from '@cuberoot/timer-ui/video/solve-notation';
 import AppLink from '@/components/AppLink';
 import { ContentSkeleton } from '@/components/ContentSkeleton';
-import CubeOrientationSelect from '@/components/CubeOrientationSelect';
 import SolutionView from '@/components/SolutionView';
 import { ReconNotationBlock } from '@/components/ReconNotationBlock';
 import { ReconNotationToolbar, ReconSourceText, ReconStageSolver, type NotationView } from '@/components/recon/ReconNotationToolbar';
@@ -61,30 +60,6 @@ type CrossMode = 'original' | 'rewrite' | 'single';
 type Analysis = Awaited<ReturnType<typeof analyzeVideoSolve>>;
 
 type MoveTimeline = ReturnType<typeof videoNotationTimeline>;
-
-// Keep recorded frames outside the changed run. A replacement uses the recorded
-// interval it replaces; newly inserted moves share the nearest recorded frame.
-function editTimeline(before: string, after: string, timeline: MoveTimeline): MoveTimeline {
-  const old = findTokenPositions(before);
-  const next = findTokenPositions(after);
-  let prefix = 0;
-  while (prefix < Math.min(old.length, next.length) && old[prefix].text === next[prefix].text) prefix++;
-  let suffix = 0;
-  while (suffix < Math.min(old.length, next.length) - prefix
-    && old[old.length - suffix - 1].text === next[next.length - suffix - 1].text) suffix++;
-  const times = new Map(timeline.map(move => [move.offset, move.timestampMs]));
-  const removed = old.length - prefix - suffix;
-  const added = next.length - prefix - suffix;
-  return next.flatMap((token, i) => {
-    let index = i;
-    if (i >= next.length - suffix) index += old.length - next.length;
-    else if (i >= prefix) index = removed
-      ? prefix + Math.round((i - prefix) * (removed - 1) / Math.max(1, added - 1))
-      : Math.max(0, prefix - 1);
-    const timestampMs = times.get(old[index]?.end);
-    return timestampMs === undefined ? [] : [{ offset: token.end, timestampMs }];
-  });
-}
 
 export function VideoSolveAnalysis({ scramble, steps, measured, fps, clockFps, start, end, position, onSeek, onOpeningView, onAnalysisResolved, draftTarget, inferredScramble,
   sourceAlgorithm, fallbackNotation, solutionOnly,
@@ -177,9 +152,6 @@ export function VideoSolveAnalysis({ scramble, steps, measured, fps, clockFps, s
   const rewrite = crossNotation?.variants[crossNotation.preferred || 1];
   const mode = crossChoice && crossChoice.analysis === value ? crossChoice.mode : crossNotation?.preferred ? 'rewrite' : 'original';
   const result = (mode === 'single' ? single?.result : mode === 'rewrite' ? rewrite : original) ?? original;
-  const crossModes = [{ value: 'original' as const, label: t('原始', 'Original') },
-    { value: 'rewrite' as const, label: t('改写', 'Equivalent rewrite'), disabled: !rewrite },
-    { value: 'single' as const, label: t('单层', 'Single-layer notation'), disabled: !single }];
   const crossLine = crossNotation?.lineIndex ?? 0;
   const [edit, setEdit] = useState<{ result: typeof result; text: string; timeline: MoveTimeline; error?: string; saving?: boolean }>();
   const [saved, setSaved] = useState<{ result: typeof result; text: string; timeline: MoveTimeline }>();
@@ -283,19 +255,15 @@ export function VideoSolveAnalysis({ scramble, steps, measured, fps, clockFps, s
   const choice = options.find(option => option.grip.rotation === (openingRotation ?? initial?.rotation));
   const selected = choice?.grip ?? initial;
   const openingOrientation = observation.opening && selected ? (colors?: string) => (
-    <span className="video-recon-grip-controls">
-      <CubeOrientationSelect value={choice?.value ?? ''} triggerColors={colors} variant="plain"
-        ariaLabel={t('起手朝向', 'Opening orientation')} layout="grid"
-        onChange={value => {
-          const grip = options.find(option => option.value === value)?.grip;
-          if (grip) applyOpeningGrip(grip.rotation);
-        }} />
-      <button type="button" className="recon-annotation-badge" aria-label={t('转体 90°（y）', 'Rotate 90° (y)')} onClick={() => {
+    <ReviewOpeningControl language={language} value={choice?.value ?? ''} colors={colors}
+      onChange={value => {
+        const grip = options.find(option => option.value === value)?.grip;
+        if (grip) applyOpeningGrip(grip.rotation);
+      }} onRotate={() => {
         const { U, F } = orientedFaceColors(`${selected.rotation} y`);
         const next = playerGrip(U, F);
         if (next) applyOpeningGrip(next.rotation);
-      }}>y</button>
-    </span>
+      }} />
   ) : undefined;
   const playback = { offset: activeOffset, onSeek: (offset: number) => {
     const move = timeline.findLast(item => item.offset <= offset);
@@ -365,17 +333,13 @@ export function VideoSolveAnalysis({ scramble, steps, measured, fps, clockFps, s
         <ReconNotationBlock openingOrientation={manual === undefined ? openingOrientation : undefined} captionHeader={captionHeader} scramble={displayScramble} scrambleCubeOrder={3}
           displayScramble={displayScramble} solutionText={solution} displayText={solution} rawDisplayText={solution}
           canToggle={manual === undefined && !!(single || rewrite)} crossLineIdx={crossLine + Number(!!result.inspection)}
-          crossControl={manual === undefined && value && (single || rewrite) && <CompactSelect<CrossMode> ariaLabel={t('十字记法', 'Cross notation')}
-            value={mode} showArrow={false} keyboardListNavigation unstyledTrigger triggerClassName="recon-annotation-badge"
-            items={crossModes} label={crossModes.find(item => item.value === mode)?.label}
+          crossControl={manual === undefined && value && (single || rewrite) && <ReviewCrossControl language={language} value={mode} rewrite={!!rewrite} single={!!single}
             onChange={mode => setCrossChoice({ analysis: value, mode })} />}
           solve={{ event: '3x3' }} playback={timeline.length ? playback : undefined} />
       </div>
       {(applyButton || editorHref) && <div className="video-recon-actions">
         {applyButton}
-        {editorHref && <AppLink className="btn-secondary" href={editorHref} target="_blank" rel="noopener noreferrer">
-          <ExternalLink size={15} aria-hidden />{t('在复盘中编辑', 'Edit in Reconstruction')}
-        </AppLink>}
+        {editorHref && <ReviewEditorLink language={language} href={editorHref} Link={AppLink} />}
       </div>}
     </>}
   </div>;

@@ -1,0 +1,10 @@
+.video-recon-grip-controls {
+  display: inline-flex;
+  margin-inline-start: 1ch;
+  column-gap: 1ch;
+  vertical-align: middle;
+  align-items: center;
+  justify-self: end;
+}
+.video-recon-grip-controls .cube-orientation-select { width: fit-content; }
+.video-recon-grip-controls .compact-select-current { display: inline-flex; }

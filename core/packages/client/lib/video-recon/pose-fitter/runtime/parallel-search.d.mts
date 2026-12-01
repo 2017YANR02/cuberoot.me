@@ -4,7 +4,7 @@ export interface SearchSide {
  dispose():void;
 }
 export class ParallelSearch {
- constructor(options:{spawn:(direction:number)=>SearchSide;report:(message:{result:any;ended:boolean;actions:SearchAction[]})=>void;error:(error:unknown)=>void;now?:()=>number});
+ constructor(options:{spawn:(direction:number)=>SearchSide;report:(message:{result:any;ended:boolean;actions:SearchAction[]})=>void;error:(error:unknown)=>void;maxMeetingKeys?:number;now?:()=>number});
  request(request:any):void;
  dispose():void;
 }

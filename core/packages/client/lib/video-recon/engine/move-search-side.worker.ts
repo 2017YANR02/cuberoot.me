@@ -1,5 +1,6 @@
 import {loadCpuFitter,type OpenCvModule} from '../pose-fitter/runtime/wasm-host.mjs';
 import {packMeetings} from '../pose-fitter/runtime/parallel-search.mjs';
+import {runSearchRequest, PARALLEL_SIDE_BYTES} from '../pose-fitter/runtime/search-memory.mjs';
 let engine:Awaited<ReturnType<typeof loadCpuFitter>>;
 let version='';
 self.onmessage=async({data}:MessageEvent)=>{
@@ -12,8 +13,8 @@ self.onmessage=async({data}:MessageEvent)=>{
    engine=await loadCpuFitter(await binary.arrayBuffer(),new TextEncoder().encode(JSON.stringify({geometry:await geometry.json(),workloads:[],probes:[]})),
     {_pose_cv(){throw Error('Move search cannot run fitting');}} as unknown as OpenCvModule);
   }
-  const value=engine.call('move_search_json',data.request);if(value.Err)throw Error(value.Err);
-  const result={...value.Ok,pipelineVersion:version},meetings=result.meeting_states;delete result.meeting_states;
+  const value=runSearchRequest(engine, data.request, PARALLEL_SIDE_BYTES);
+  const result={...value,pipelineVersion:version},meetings=result.meeting_states;delete result.meeting_states;
   if(meetings){const buffer=packMeetings(meetings);self.postMessage({id:data.id,result:{...result,meeting_buffer:buffer}},{transfer:[buffer]});}
   else self.postMessage({id:data.id,result});
  }catch(cause){self.postMessage({id:data.id,error:cause instanceof Error?cause.message:String(cause)});}

@@ -10,9 +10,7 @@
 
 .video-recon-heading,
 .video-recon-section-heading,
-.video-recon-actions,
-.video-recon-modes,
-.video-recon-inline-label {
+.video-recon-modes {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -106,18 +104,6 @@
   display: none;
 }
 
-.video-recon-results {
-  grid-template-areas:
-    "source notation"
-    "cube notation";
-  /* The right column can grow without pushing the cube below the video controls. */
-  grid-template-rows: max-content minmax(min-content, 1fr);
-}
-
-.video-recon-results > .video-recon-source-panel { grid-area: source; }
-.video-recon-results > .video-recon-cube { display: contents; }
-.video-recon-results > .video-recon-cube > .video-recon-orbit { grid-area: cube; }
-.video-recon-results > .video-recon-cube > .video-recon-result-notation { grid-area: notation; }
 .video-recon-stage > .lesson-video-controls {
   anchor-name: --video-recon-controls;
   z-index: 2;
@@ -160,14 +146,11 @@
 .video-recon-panel,
 .video-recon-cube,
 .video-recon-result-notation,
-.video-recon-source-panel,
 .video-recon-tps {
   display: grid;
   gap: 14px;
   min-width: 0;
 }
-
-.video-recon-source-panel { grid-template-columns: minmax(0, 1fr); }
 
 .video-recon-panel {
   padding: clamp(12px, 2vw, 20px);
@@ -335,7 +318,6 @@
   padding: 12px;
 }
 
-.video-recon-setup,
 .video-recon-transport,
 .video-recon-modal-body,
 .video-recon-replay,
@@ -349,19 +331,7 @@
 .video-recon-caption-actions > div { min-width: 0; }
 .video-recon-caption-actions > div:empty { display: none; }
 
-.video-recon-grip-controls {
-  display: inline-flex;
-  margin-inline-start: 1ch;
-  column-gap: 1ch;
-  vertical-align: middle;
-  align-items: center;
-  justify-self: end;
-}
 
-.video-recon-setup {
-  padding-top: 12px;
-}
-.video-recon-setup > .video-recon-start { width: 100%; }
 
 .video-recon-transport {
   container-type: inline-size;
@@ -402,33 +372,9 @@
   gap: 4px;
 }
 
-.video-recon-page :is(input:not([type='range']), select:not(:where(.playback-speed-select))),
-.video-recon-modal-body :is(input:not([type='range']), select:not(:where(.playback-speed-select))) {
-  max-width: 100%;
-  min-height: 36px;
-  padding: 6px 9px;
-  border: 1px solid var(--input);
-  border-radius: 6px;
-  background: var(--background);
-  color: var(--foreground);
-  font: inherit;
-}
-
 .video-recon-page input[type='number'],
 .video-recon-modal-body input[type='number'] {
   width: 6rem;
-}
-
-/* Leave room for the timeline handles at the boundaries. */
-.video-recon-setup .video-timeline-trimmer {
-  margin: 1.5rem 14px 0;
-}
-
-.video-recon-setup .video-timeline-thumb img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
 }
 
 .video-recon-source-viewport {
@@ -459,74 +405,6 @@
   overflow-wrap: anywhere;
 }
 
-.video-recon-orbit {
-  position: relative;
-  aspect-ratio: 4 / 3;
-  border-radius: 8px;
-  background: var(--muted);
-}
-
-.video-recon-orbit-interaction {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  border-radius: inherit;
-  touch-action: none;
-}
-
-.video-recon-orbit-engine {
-  position: absolute;
-  inset-block-start: 8px;
-  inset-inline-end: 8px;
-  max-inline-size: calc(100% - 16px);
-  z-index: 2;
-}
-
-.video-recon-orbit-reset.playback-bar-btn {
-  position: absolute;
-  inset-block-end: 8px;
-  inset-inline-start: 8px;
-  inline-size: 44px;
-  block-size: 44px;
-  z-index: 2;
-}
-
-.video-recon-orbit-interaction > .video-recon-orbit-shimmer {
-  position: absolute;
-  inset: 0;
-  height: auto;
-  border-radius: inherit;
-  pointer-events: none;
-}
-
-.video-recon-cube-renderer {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-
-.video-recon-orbit-status {
-  z-index: 1;
-  text-align: center;
-}
-
-.video-recon-orbit p {
-  z-index: 1;
-  padding: 10px;
-  color: var(--muted-foreground);
-  text-align: center;
-}
-
-.video-recon-roll-ring {
-  position: absolute;
-  width: 63%;
-  aspect-ratio: 1;
-  border: 1px dashed var(--border-strong);
-  border-radius: 50%;
-  pointer-events: none;
-}
-
 .video-recon-live-notation {
   font-family: var(--font-mono);
   overflow-wrap: anywhere;
@@ -555,8 +433,6 @@
   color: var(--accent-foreground);
 }
 
-.video-recon-grip-controls .cube-orientation-select { width: fit-content; }
-.video-recon-grip-controls .compact-select-current { display: inline-flex; }
 
 .video-recon-tps svg {
   display: block;
@@ -669,10 +545,6 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .video-recon-results {
-    grid-template-areas: "source" "notation" "cube";
-    grid-template-rows: auto;
-  }
 
   .video-recon-camera-layout {
     gap: 12px;
@@ -773,43 +645,3 @@
 }
 
 .video-recon-source-viewport[data-camera-overlay] { z-index: 1; pointer-events: none; }
-
-.video-recon-source-viewport:has(> .video-recon-analysis-preview) { position: relative; }
-.video-recon-analysis-preview {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  container-type: size;
-  pointer-events: none;
-}
-
-.recognition-preview-area {
-  position: absolute;
-  inset: 8px;
-  z-index: 5;
-  pointer-events: none;
-}
-[data-live-review] .recognition-preview-area {
-  inset: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
-    max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
-}
-.recognition-preview-tile {
-  position: absolute;
-  width: clamp(64px, 22%, 144px);
-  max-width: 100%;
-  max-height: 100%;
-  overflow: hidden;
-  pointer-events: auto;
-  touch-action: none;
-  user-select: none;
-  cursor: grab;
-}
-.recognition-preview-tile:active { cursor: grabbing; }
-.recognition-preview-tile > canvas.timer-recognition-preview {
-  display: block;
-  width: 100%;
-  height: auto;
-  max-height: min(96px, 100%);
-  object-fit: contain;
-}

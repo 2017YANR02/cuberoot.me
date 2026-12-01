@@ -245,8 +245,8 @@ struct Engine {
         checkJS(ctx, result);
         return result;
     }
-    void initialize();
-    std::string finish();
+    void initialize(bool preview);
+    std::string finish(void *capture, const std::vector<uint64_t>& ticks, int width, int height, bool repaired);
 };
 
 static JSValue algorithm(JSContext *ctx, JSValueConst, int argc, JSValueConst *argv) {
@@ -267,7 +267,7 @@ static JSValue algorithm(JSContext *ctx, JSValueConst, int argc, JSValueConst *a
 static JSValue predict(JSContext *ctx, JSValueConst, int argc, JSValueConst *argv) {
     try {
         auto &e = *static_cast<Engine *>(JS_GetContextOpaque(ctx));
-        if (argc != 2 || !e.image)
+        if ((argc != 2 && argc != 3) || !e.image)
             throw std::runtime_error("No decoder output");
         auto &m = JS_ToBool(ctx, argv[0]) ? *e.detectors->pose : *e.detectors->bbox;
         auto field = [&](const char *key) {
@@ -300,8 +300,28 @@ static JSValue predict(JSContext *ctx, JSValueConst, int argc, JSValueConst *arg
         e.inferenceMs += std::chrono::duration<double, std::milli>(Clock::now() - before).count();
         if (output.dims != 2 || output.w != (m.size == 256 ? 1344 : 8400) || output.h != (m.size == 256 ? 16 : 5))
             throw std::runtime_error("Unexpected detector tensor dimensions");
-        JsValue buffer(ctx, JS_NewArrayBufferCopy(ctx, static_cast<const uint8_t *>(output.data),
-                                                  size_t(output.w) * output.h * sizeof(float)));
+        // Reject exactly the columns the shared decoder discards by score. Keep source order
+        // and float32 values for tie-breaking, NMS, geometry and ROI tracking in QuickJS.
+        const float* values = static_cast<const float*>(output.data);
+        size_t count = size_t(output.w) * output.h;
+        std::vector<float> candidates;
+        if (argc == 3) {
+            double threshold;
+            if (JS_ToFloat64(ctx, &threshold, argv[2]) < 0) throw std::runtime_error("Invalid detector threshold");
+            const int lastScore = m.size == 256 ? output.h - 3 : output.h;
+            std::vector<int> columns;
+            for (int i = 0; i < output.w; ++i) {
+                for (int c = 4; c < lastScore; ++c) {
+                    if (values[c * output.w + i] > threshold) { columns.push_back(i); break; }
+                }
+            }
+            candidates.reserve(columns.size() * output.h);
+            for (int c = 0; c < output.h; ++c)
+                for (int i : columns) candidates.push_back(values[c * output.w + i]);
+            count = candidates.size();
+            if (count) values = candidates.data();
+        }
+        JsValue buffer(ctx, JS_NewArrayBufferCopy(ctx, reinterpret_cast<const uint8_t*>(values), count * sizeof(float)));
         checkJS(ctx, buffer.value);
         JSValue args[] = {buffer.value, JS_NewInt32(ctx, 0), JS_UNDEFINED};
         return JS_NewTypedArray(ctx, 3, args, JS_TYPED_ARRAY_FLOAT32);
@@ -310,10 +330,11 @@ static JSValue predict(JSContext *ctx, JSValueConst, int argc, JSValueConst *arg
     }
 }
 
-void Engine::initialize() {
+void Engine::initialize(bool preview) {
     auto ctx = context.get();
     JsValue global(ctx, JS_GetGlobalObject(ctx));
     JS_SetPropertyStr(ctx, global.value, "reviewPredict", JS_NewCFunction(ctx, predict, "reviewPredict", 2));
+    JS_SetPropertyStr(ctx, global.value, "reviewCandidates", JS_NewCFunction(ctx, predict, "reviewCandidates", 3));
     JS_SetPropertyStr(ctx, global.value, "reviewAlgorithm", JS_NewCFunction(ctx, algorithm, "reviewAlgorithm", 1));
     evaluate(bootstrap, sizeof(bootstrap) - 1, "review-host");
     auto script = asset("Review.js");
@@ -323,23 +344,23 @@ void Engine::initialize() {
     evaluate(source.c_str(), source.size(), "Review.js");
     api = JS_GetPropertyStr(ctx, global.value, "Review");
     JsValue config(ctx, invoke("configuration", {JS_NewString(ctx, scramble.c_str()), JS_NewFloat64(ctx, fps),
-                                                 JS_NewFloat64(ctx, start), JS_NewFloat64(ctx, end), JS_TRUE}));
-    if (!detectors)
-        detectors = std::make_unique<Detectors>(assets);
+                                                 JS_NewFloat64(ctx, start), JS_NewFloat64(ctx, end), JS_NewBool(ctx, preview)}));
     pipeline = review_begin(stringValue(ctx, config.value).c_str());
     if (!pipeline)
         throw std::runtime_error("Invalid reconstruction configuration");
 }
 
-std::string Engine::finish() {
+std::string Engine::finish(void *capture, const std::vector<uint64_t>& ticks, int width, int height, bool repaired) {
     auto finishStart = Clock::now();
     detectors.reset();
     closed = true;
-    std::unique_ptr<char, decltype(&review_free)> result(review_finish(pipeline), review_free);
+    std::unique_ptr<char, decltype(&review_free)> result(
+        capture ? review_capture_search(pipeline, capture, ticks.data(), ticks.size(), repaired, width, height) : review_finish(pipeline), review_free);
     if (!result || cancelled)
         throw std::runtime_error("Cancelled");
     auto searched = Clock::now();
     auto ctx = context.get();
+    JsValue size(ctx, invoke("setSourceSize", {JS_NewInt32(ctx, width), JS_NewInt32(ctx, height)}));
     JsValue completion(ctx,
                        invoke("notation", {JS_NewString(ctx, result.get()), JS_NewString(ctx, scramble.c_str()),
                                            JS_NewFloat64(ctx, fps), JS_NewFloat64(ctx, start),
@@ -404,13 +425,13 @@ extern "C" JNIEXPORT void JNICALL JNI_REVIEW(discard)(JNIEnv *, jclass, jlong pr
 }
 extern "C" JNIEXPORT jlong JNICALL JNI_REVIEW(create)(JNIEnv *env, jclass, jobject assets, jlong prepared,
                                                       jstring scramble, jstring language, jdouble fps,
-                                                      jdouble start, jdouble end) {
+                                                      jdouble start, jdouble end, jboolean preview) {
     try {
         std::unique_ptr<Detectors> models(reinterpret_cast<Detectors *>(prepared));
         auto engine = std::make_unique<Engine>(AAssetManager_fromJava(env, assets), fromJava(env, scramble),
                                                fromJava(env, language), fps, start, end);
         engine->detectors = std::move(models);
-        engine->initialize();
+        engine->initialize(preview);
         return reinterpret_cast<jlong>(engine.release());
     } catch (const std::exception &ex) {
         throwJava(env, ex);
@@ -438,6 +459,7 @@ extern "C" JNIEXPORT jboolean JNICALL JNI_REVIEW(frame)(JNIEnv *env, jclass, jlo
         // Convert only the selected upright region. MediaCodec's flexible 420
         // planes may be planar or interleaved and can have independent strides.
         YuvImage image{Y, U, V, width, height, left, top, rotation, colorStandard, colorRange, {cx, cy, cw, ch}};
+        if (!e.detectors) e.detectors = std::make_unique<Detectors>(e.assets);
         e.image = &image;
         struct ResetImage {
             Engine &engine;
@@ -458,9 +480,15 @@ extern "C" JNIEXPORT jstring JNICALL JNI_REVIEW(takePreview)(JNIEnv *env, jclass
     // Rust serializes only ASCII keys, numbers and booleans.
     return batch ? env->NewStringUTF(batch.get()) : nullptr;
 }
-extern "C" JNIEXPORT jbyteArray JNICALL JNI_REVIEW(finish)(JNIEnv *env, jclass, jlong handle) {
+extern "C" JNIEXPORT jbyteArray JNICALL JNI_REVIEW(finish)(JNIEnv *env, jclass, jlong handle, jlong capture, jintArray frameTicks, jint width, jint height, jboolean repaired) {
     try {
-        auto result = reinterpret_cast<Engine *>(handle)->finish();
+        std::vector<uint64_t> ticks;
+        if (frameTicks) {
+            std::vector<jint> values(env->GetArrayLength(frameTicks));
+            env->GetIntArrayRegion(frameTicks, 0, values.size(), values.data());
+            ticks.assign(values.begin(), values.end());
+        }
+        auto result = reinterpret_cast<Engine *>(handle)->finish(reinterpret_cast<void *>(capture), ticks, width, height, repaired);
         auto bytes = env->NewByteArray(result.size());
         if (bytes)
             env->SetByteArrayRegion(bytes, 0, result.size(), reinterpret_cast<const jbyte *>(result.data()));
@@ -477,4 +505,21 @@ extern "C" JNIEXPORT void JNICALL JNI_REVIEW(stop)(JNIEnv *, jclass, jlong handl
 }
 extern "C" JNIEXPORT void JNICALL JNI_REVIEW(destroy)(JNIEnv *, jclass, jlong handle) {
     delete reinterpret_cast<Engine *>(handle);
+}
+
+extern "C" JNIEXPORT jlong JNICALL JNI_REVIEW(seal)(JNIEnv *, jclass, jlong handle) {
+    auto &engine = *reinterpret_cast<Engine *>(handle);
+    engine.closed = true;
+    return reinterpret_cast<jlong>(review_capture_seal(engine.pipeline));
+}
+extern "C" JNIEXPORT void JNICALL JNI_REVIEW(freeCapture)(JNIEnv *, jclass, jlong capture) {
+    review_capture_free(reinterpret_cast<void *>(capture));
+}
+extern "C" JNIEXPORT jstring JNICALL JNI_REVIEW(centerKey)(JNIEnv *env, jclass, jlong handle, jstring scramble) {
+    try {
+        auto &engine = *reinterpret_cast<Engine *>(handle);
+        auto ctx = engine.context.get();
+        JsValue key(ctx, engine.invoke("centerKey", {JS_NewString(ctx, fromJava(env, scramble).c_str())}));
+        return env->NewStringUTF(stringValue(ctx, key.value).c_str());
+    } catch (const std::exception &ex) { throwJava(env, ex); return nullptr; }
 }

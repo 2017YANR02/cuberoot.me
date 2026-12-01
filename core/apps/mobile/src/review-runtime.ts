@@ -7,17 +7,22 @@ import { decode, decodeCube, letterbox, roiTransform, RoiTracker, type Transform
 import manifest from '../../../packages/client/public/vendor/video-recon/models/detector.json';
 import { pipelineFrame } from '../../../packages/client/lib/video-recon/engine/pose-fitter';
 import { buildColorTimeline, centerColorsForScramble } from '../../../packages/client/lib/video-recon/engine/cube-colors';
-import { measuredCubeFrame } from '../../../packages/client/lib/video-recon/engine/projected-cube';
-import { observeVideoSolve, analyzeVideoSolve, videoNotationTimeline } from '../../../packages/client/lib/video-recon/solve-analysis';
+import { layerTransition } from '../../../packages/client/lib/video-recon/engine/cube-motion';
+import { openingGripView } from '../../../packages/client/lib/video-recon/engine/cube-orientation';
+import { buildCubeReplayTimelines } from '../../../packages/client/lib/video-recon/engine/projected-cube';
+import { observeVideoSolve, analyzeVideoSolve, videoNotationTimeline, videoGripOptions } from '../../../packages/client/lib/video-recon/solve-analysis';
 import { createSearchConfig } from '../../../packages/client/lib/video-recon/pose-fitter/runtime/reconstruction-policy.mjs';
 import type { FittedPose } from '../../../packages/client/lib/video-recon/engine/pose-types';
 import type { MoveSearchResult } from '../../../packages/client/lib/video-recon/engine/move-search-types';
 
 import { videoCubeProjection } from '../../../packages/client/lib/video-recon/engine/cube-projection';
 import { poseIsFlagged, projectedGeometryIndex } from '../../../packages/client/lib/video-recon/engine/reconstruction-view';
+import { buildCaptionHeader } from '../../../packages/client/lib/recon-stats';
+import { encodeUrlAlg } from '../../../packages/client/lib/cubedb-url';
 import { reconInspectionOrientations, reconWasteBrackets } from '../../../packages/client/lib/recon-alg-utils';
 
 declare function reviewPredict(pose: boolean, transform: Transform): Float32Array;
+declare const reviewCandidates: undefined | ((pose: boolean, transform: Transform, threshold: number) => Float32Array);
 declare function reviewAlgorithm(name: string): string;
 declare const reviewPresentation: undefined | ((fields: object) => void);
 declare function reviewComplete(text: string, error: string): void;
@@ -25,16 +30,27 @@ const tracker = new RoiTracker();
 let sourceWidth = 0, sourceHeight = 0;
 const settings = { thresholds: manifest.classThresholds, presenceThreshold: manifest.presenceThreshold,
   bboxThreshold: manifest.bbox.threshold, roiPadding: manifest.tracking.roiPadding };
+export const centerKey = (scramble: string) => JSON.stringify(centerColorsForScramble(scramble));
+export function setSourceSize(width: number, height: number) { sourceWidth = width; sourceHeight = height; }
+const minimumPoseScore = Math.min(...settings.thresholds);
+function prediction(pose: boolean, transform: Transform) {
+  const shape = pose ? manifest.variants[0].outputShape : manifest.bbox.outputShape;
+  if (typeof reviewCandidates !== 'function') return { data: reviewPredict(pose, transform), shape };
+  const data = reviewCandidates(pose, transform, pose ? minimumPoseScore : settings.bboxThreshold);
+  return { data, shape: [1, shape[1], data.length / shape[1]] };
+}
 export function frame(width: number, height: number, tick: number) {
   sourceWidth = width; sourceHeight = height;
   if (!tracker.roi) {
     const t = letterbox(width, height, manifest.bbox.size, false);
-    const cube = decodeCube(reviewPredict(false, t), manifest.bbox.outputShape, t, settings.bboxThreshold);
+    const {data, shape} = prediction(false, t);
+    const cube = decodeCube(data, shape, t, settings.bboxThreshold);
     if (cube) tracker.initialize(cube, width, height, settings.roiPadding);
   }
   const t = tracker.roi ? roiTransform(width, height, manifest.defaultSize, tracker.roi)
     : letterbox(width, height, manifest.defaultSize, false);
-  const detections = tracker.roi ? decode(reviewPredict(true, t), manifest.variants[0].outputShape, t, manifest, settings) : [];
+  const output = tracker.roi && prediction(true, t);
+  const detections = output ? decode(output.data, output.shape, t, manifest, settings) : [];
   tracker.observe(detections, width, height, manifest.tracking.gain, manifest.tracking.padding);
   return JSON.stringify(pipelineFrame({ transform: t, detections } as FrameResult, tick));
 }
@@ -58,12 +74,9 @@ export async function notation(raw: string, current: string, fps: number, start:
     const scramble = search.inferred_scramble ?? current;
     const colors = buildColorTimeline(scramble, search.steps);
     const steps = new Map(search.steps.map(step => [step.frame_index,step]));
-    const measured = data.poses.flatMap(fittedPose => {
-      const tick = fittedPose.sourceFrame!;
-      const row = measuredCubeFrame({timestamp:tick / 1000,result:{fittedPose}}, colors,
-        {fps:1000,solved:true}, steps.get(tick));
-      return row ? [row] : [];
-    });
+    const { measured, projected } = buildCubeReplayTimelines(data.poses.map(fittedPose => ({
+      timestamp: fittedPose.sourceFrame! / 1000, result: { fittedPose } as FrameResult,
+    })), colors, {fps: 1000, solved: true, steps: search.steps});
     const observation = observeVideoSolve(scramble, search.steps, measured, fps, start, end, 1000);
     const value = await analyzeVideoSolve(observation, undefined, language, !current);
     if (!value?.solved || !value.result.text) throw Error('unverified');
@@ -80,7 +93,29 @@ export async function notation(raw: string, current: string, fps: number, start:
           face.points.map(([x, y]) => [Math.round(x), Math.round(y)]));
         return [{ timestamp: tick / 1000, polygons }];
       });
-      reviewPresentation({ wireframes, width: sourceWidth, height: sourceHeight, timeline: videoNotationTimeline(value.result, openingMs), scramble: value.result.scramble, openingMs,
+      const queryKey = search.inferred_scramble ? 'generic' : 'scramble';
+      const editorQuery = queryKey + '=' + encodeURIComponent(encodeUrlAlg(value.result.scramble))
+        + '&alg=' + encodeURIComponent(encodeUrlAlg(value.result.text));
+      const { centers, opening, ...observed } = observation;
+      const moves: string[][] = [];
+      const stateIds = new Map<string, number>();
+      function stateId(history: readonly string[]) {
+        const key = history.join(' ');
+        if (!stateIds.has(key)) { stateIds.set(key, moves.length); moves.push([...history]); }
+        return stateIds.get(key)!;
+      }
+      const rows = projected.map(({ frame, pose }, index) => ({
+        frame, pose: { ...pose, state: stateId(pose.state.moves) },
+        phases: index ? layerTransition(projected[index - 1].pose, pose).phases.map(phase => ({
+          ...phase, state: stateId(phase.state.moves),
+        })) : [],
+      }));
+      const options = videoGripOptions(centers);
+      const views = Object.fromEntries(opening ? options.map(({grip}) =>
+        [grip.rotation, openingGripView(opening.pose.rotation, grip.rotation)]) : []);
+      reviewPresentation({ cubeReplay: {moves, rows, views}, notation: { analysis: value, observation: { ...observed, opening: !!opening || undefined },
+        options, inferred: !current }, rawScramble: scramble, rawMoves: observation.moves, editorQuery,
+        captionHeader: buildCaptionHeader(value.result.text, value.result.seconds, '3x3'), wireframes, width: sourceWidth, height: sourceHeight, timeline: videoNotationTimeline(value.result, openingMs), scramble: value.result.scramble, openingMs,
         inspectionColors: reconInspectionOrientations(value.result.text).map(row => [row.line, row.colors]),
         wasteBrackets: [...reconWasteBrackets(value.result.text, value.result.scramble)] });
     }
