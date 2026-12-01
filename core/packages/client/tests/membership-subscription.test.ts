@@ -9,7 +9,8 @@ vi.mock('@/hooks/useT', () => ({ useT: () => (zh: string) => zh }));
 vi.mock('next/navigation', () => ({ usePathname: () => '/zh/membership/subscription' }));
 vi.mock('@/lib/auth-store', () => ({
   useOwnerKey: () => mocks.owner, nextQuery: (path: string) => `?next=${encodeURIComponent(path)}`,
-  useAuthUser: () => ({ uid: 1 }), getAuthUser: () => ({ uid: 1 }), authActions: { logout: mocks.logout },
+  useAuthUser: () => mocks.owner ? { uid: Number(mocks.owner.slice(1)) } : null,
+  getAuthUser: () => mocks.owner ? { uid: Number(mocks.owner.slice(1)) } : null, authActions: { logout: mocks.logout },
   useAuthStore: (selector: (state: unknown) => unknown) => selector({ user: { uid: 1 }, logout: mocks.logout }),
 }));
 vi.mock('@/i18n/tr', () => ({ useLang: () => 'zh', tr: ({ zh }: { zh: string }) => zh }));
@@ -233,6 +234,31 @@ describe('membership subscription cancellation', () => {
     expect(host.textContent).toContain('请先取消自动续费，确认退订成功后再注销账号');
     expect(host.querySelector('a[href="/membership/subscription"]')?.textContent).toBe('管理并取消自动续费');
     expect(mocks.logout).not.toHaveBeenCalled();
+  });
+
+  it('resets deletion confirmation on account switch and ignores the previous deletion response', async () => {
+    mocks.logout.mockReset();
+    const identities = (email: string) => ({
+      identities: [{ provider: 'email', providerUid: email, createdAt: '' }], hasPassword: false,
+    });
+    mocks.fetchIdentities.mockResolvedValueOnce(identities('first@example.test')).mockResolvedValueOnce(identities('second@example.test'));
+    let finish!: () => void;
+    mocks.deleteAccount.mockImplementationOnce(() => new Promise<void>(resolve => { finish = resolve; }));
+    const show = () => act(async () => root.render(createElement(DeleteAccountPanel, { backHref: '/account' })));
+    await show();
+    const input = host.querySelector('input')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'first@example.test');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await click('永久注销账号');
+    mocks.owner = 'u2';
+    await show();
+    expect(host.querySelector('input')?.value).toBe('');
+    expect(host.textContent).toContain('second@example.test');
+    await act(async () => finish());
+    expect(mocks.logout).not.toHaveBeenCalled();
+    expect(host.textContent).not.toContain('账号已注销');
   });
 
   it.each(['apple', 'google'] as const)('manages %s subscriptions without loading website records or a catalog', async (store) => {

@@ -42,3 +42,15 @@ it('an empty device purchase query still reconciles persisted refunds', async ()
   await handleGoogleMembership(request('restore'), session);
   expect(mocks.fetch.mock.calls.at(-1)![0]).toContain('/google/sync');
 });
+
+it('skips another CubeRoot account’s Play receipt and sends unattributed purchases to server verification', async () => {
+  mocks.purchases.mockResolvedValue({ purchases: [
+    { status: 'purchased', purchaseToken: 'foreign', obfuscatedAccountId: 'other-account' },
+    { status: 'purchased', purchaseToken: 'own', obfuscatedAccountId: 'fixture-account' },
+    { status: 'purchased', purchaseToken: 'unattributed' },
+  ] });
+  await handleGoogleMembership(request('sync'), session);
+  const verified = mocks.fetch.mock.calls.filter(([url]) => url.endsWith('/verify'))
+    .map(([, init]) => JSON.parse(init.body).purchaseToken);
+  expect(verified).toEqual(['own', 'unattributed']);
+});

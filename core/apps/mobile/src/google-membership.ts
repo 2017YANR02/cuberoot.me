@@ -43,6 +43,11 @@ export function handleGoogleMembership(request: GoogleMembershipRequest, initial
       let failed = false;
       for (const purchase of purchases) {
         if (purchase.status !== 'purchased') continue;
+        // Play lists subscriptions for the store account, which can span CubeRoot users.
+        if (purchase.obfuscatedAccountId && purchase.obfuscatedAccountId !== obfuscatedAccountId) {
+          failed = true;
+          continue;
+        }
         try { await api(session, 'verify', { purchaseToken: purchase.purchaseToken }); } catch { failed = true; }
       }
       // Also query persisted tokens: refunded/expired purchases disappear from the device query.

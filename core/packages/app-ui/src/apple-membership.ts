@@ -54,7 +54,8 @@ export function createAppleMembershipHandler({ apiBase, native, restoreSession, 
       if (request.action === 'purchase') {
         const { appAccountToken } = await api(session, 'me');
         if (!request.productId || !APPLE_MEMBERSHIP_PRODUCT_IDS.includes(request.productId) || typeof appAccountToken !== 'string') throw new Error('Invalid purchase request');
-      const result = await native.purchase({ productId: request.productId, appAccountToken, sandboxOnly });
+        if ((await restoreSession())?.user.uid !== session.user.uid) throw new Error('Account changed');
+        const result = await native.purchase({ productId: request.productId, appAccountToken, sandboxOnly });
         if (result.status !== 'purchased') return { status: result.status };
         if (!result.signedTransaction || !result.transactionId) throw new Error('Missing transaction');
         await verify(result as AppleTransaction);
