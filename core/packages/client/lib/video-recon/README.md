@@ -17,7 +17,7 @@ identify the assets used by this integration. The CPU pipeline includes CubeRoot
 | --- | --- |
 | Cube bounding-box ONNX | `eb8735b0c9b90b6eb2c8612681ad005bbdcc003b0f8c2a2f35d632e7eef17382` |
 | Cube pose ONNX | `1a86b6967d44313662a8d4dc784fd638634f0949c724dc9fdc4830cff06d91aa` |
-| CPU pipeline WASM | `885fd660c2557eb3b88f2e49d7e485428cbd81dac76315a05764683cfa8e7816` |
+| CPU pipeline WASM | `4200f416b1b72c3e8c9db82dca573b292f94ae46861ec0b1c2767d1b03c5cde3` |
 | OpenCV PnP WASM | `83e9da3fbae4564ded4fb316d4853892e407979ac18881bb09f1c4edc9f8d96b` |
 
 Confirm permission for the source and ONNX exports with the author before

@@ -29,6 +29,17 @@ fn inside(point: V2, poly: [V2; 4]) -> bool {
         .collect();
     c.iter().all(|&v| v >= -1e-4) || c.iter().all(|&v| v <= 1e-4)
 }
+fn sticker_penalty(obs: &crate::Observations, index: usize, distance: f64, diameter: f64, limit: f64) -> (f64, f64) {
+    let uncertainty = if obs.uncertainties.len() == obs.stickers.len() {
+        obs.uncertainties[index].max(1.)
+    } else { 1. };
+    let weight = if uncertainty.is_finite() { 1. / (uncertainty * uncertainty) } else { 0. };
+    let gate = limit / diameter;
+    let tolerance = (0.02 + (uncertainty / diameter).min(0.01)).min(gate - 1e-9);
+    let f = ((distance / diameter - tolerance) / (gate - tolerance).max(1e-12)).clamp(0., 1.);
+    (weight, weight * f * f * (3. - 2. * f))
+}
+
 fn metrics(
     g: &Geometry,
     w: &Workload,
@@ -84,12 +95,6 @@ fn metrics(
     let mut penalty = 0.;
     let mut total = 0.;
     for (i, &p) in obs.stickers.iter().enumerate() {
-        let u = if obs.uncertainties.len() == obs.stickers.len() {
-            obs.uncertainties[i].max(1.)
-        } else {
-            1.
-        };
-        let weight = if u.is_finite() { 1. / (u * u) } else { 0. };
         let mut best = f64::INFINITY;
         let mut active_best = f64::INFINITY;
         let mut support = [false; 3];
@@ -108,11 +113,9 @@ fn metrics(
         for l in 0..3 {
             m.layer_support[l] += usize::from(support[l]);
         }
+        let (weight, loss) = sticker_penalty(obs, i, best, diameter, limit);
         if best.is_finite() && weight > 0. {
-            let gate = limit / diameter;
-            let tolerance = (0.02 + (u / diameter).min(0.01)).min(gate - 1e-9);
-            let f = ((best / diameter - tolerance) / (gate - tolerance).max(1e-12)).clamp(0., 1.);
-            penalty += weight * f * f * (3. - 2. * f);
+            penalty += loss;
             total += weight;
             weighted.push((best / diameter, weight));
             if best < limit {
@@ -285,7 +288,7 @@ fn equivalent(g: &Geometry, c: &Camera, first: &Fit, second: &Fit) -> bool {
     }
     true
 }
-fn shortlist(g: &Geometry, c: &Camera, mut fits: Vec<Fit>, size: usize) -> Vec<Fit> {
+fn shortlist(g: &Geometry, c: &Camera, mut fits: Vec<Fit>, size: usize, include_near_ties: bool) -> Vec<Fit> {
     fits.retain(|f| f.score.is_finite());
     fits.sort_by(compare_fits);
     let mut ranked: Vec<Fit> = vec![];
@@ -294,7 +297,10 @@ fn shortlist(g: &Geometry, c: &Camera, mut fits: Vec<Fit>, size: usize) -> Vec<F
             break;
         }
         if !ranked.iter().any(|a| equivalent(g, c, a, &f)) {
-            ranked.push(f)
+            ranked.push(f);
+            if !include_near_ties && ranked.len() == size {
+                return ranked;
+            }
         }
     }
     if ranked.is_empty() {
@@ -396,6 +402,42 @@ pub(crate) fn assignment_bank(g: &Geometry, mut fits: Vec<Fit>, size: usize) -> 
     }
     selected
 }
+// Each projected point has seven possible positions. Sort the distances once per
+// observation and keep the angle masks for which that projection is visible.
+struct SweepDistance {
+    distance: f64,
+    visible: [u8; 3],
+}
+
+fn sweep_distances(
+    observations: &[V2],
+    layers: &[usize],
+    visibility: &[[[u8; 3]; 7]],
+    compatible: impl Fn(usize, usize) -> bool,
+    projected: impl Fn(usize, usize) -> V2,
+) -> Vec<Vec<SweepDistance>> {
+    observations.iter().enumerate().map(|(i, &observation)| {
+        let mut candidates = Vec::new();
+        for (point, &layer) in layers.iter().enumerate() {
+            if !compatible(i, point) { continue; }
+            for angle in 0..7 {
+                let mut visible = visibility[point][angle];
+                visible[layer] &= 1 << angle;
+                if visible.contains(&0) { continue; }
+                let distance = distance(observation, projected(point, angle));
+                if distance.is_finite() { candidates.push(SweepDistance { distance, visible }); }
+            }
+        }
+        candidates.sort_unstable_by(|a, b| a.distance.total_cmp(&b.distance));
+        candidates
+    }).collect()
+}
+
+fn nearest_visible(candidates: &[SweepDistance], angles: [u8; 3]) -> Option<f64> {
+    candidates.iter().find(|candidate| (0..3).all(|l| candidate.visible[l] & angles[l] != 0))
+        .map(|candidate| candidate.distance)
+}
+
 pub(crate) fn sweep(g: &Geometry, w: &Workload, camera: &Pose) -> Vec<Fit> {
     let arot = align(g, camera.rvec, rodrigues(w.camera.rvec).0);
     let rvec = matrix_rvec(arot);
@@ -413,13 +455,8 @@ pub(crate) fn sweep(g: &Geometry, w: &Workload, camera: &Pose) -> Vec<Fit> {
             .step_by(15)
             .map(|angle| projection::surface(g, &c, axis, [angle as f64; 3], rvec, c.tvec))
             .collect();
-        let middle: Vec<(V3, f64)> = (-45..=45)
-            .step_by(15)
-            .map(|v| {
-                let rv = matrix_rvec(mm(arot, axis_rotation(axis, v as f64)));
-                let dia = projection::cube_diameter(g, &c, rv, c.tvec);
-                (rv, dia)
-            })
+        let middle: Vec<V3> = (-45..=45).step_by(15)
+            .map(|v| matrix_rvec(mm(arot, axis_rotation(axis, v as f64))))
             .collect();
         // Diameter depends only on the middle angle, not the two outer angles.
         // Keep the round trip through rvec: using `arot` here changes rounding.
@@ -451,6 +488,12 @@ pub(crate) fn sweep(g: &Geometry, w: &Workload, camera: &Pose) -> Vec<Fit> {
         };
         let point_visibility = visibility(a.points.len(), false);
         let face_visibility = visibility(g.faces.len(), true);
+        let obs = &w.observations;
+        let points = sweep_distances(&obs.points, &a.layers, &point_visibility,
+            |i, p| obs.classes[i] < 0 || a.classes[p] < 0 || obs.classes[i] == a.classes[p],
+            |p, row| cached[row].points[p]);
+        let stickers = sweep_distances(&obs.stickers, &a.face_layers, &face_visibility, |_, _| true,
+            |p, row| if row == 6 { cached[0].centers[a.face_aliases[p]] } else { cached[row].centers[p] });
         for i in 0..7 {
             for j in 0..7 {
                 for k in 0..7 {
@@ -459,41 +502,33 @@ pub(crate) fn sweep(g: &Geometry, w: &Workload, camera: &Pose) -> Vec<Fit> {
                     }
                     let indices = [i, j, k];
                     let angles = indices.map(|i| -45. + 15. * i as f64);
-                    let mut s = cached[0].clone();
-                    s.matrices = indices.map(|i| cached[if i == 6 { 0 } else { i }].matrices[0]);
-                    for p in 0..a.points.len() {
-                        let row = indices[a.layers[p]];
-                        let source = if row == 6 { a.point_aliases[p] } else { p };
-                        let data = &cached[if row == 6 { 0 } else { row }];
-                        s.objects[p] = data.objects[source];
-                        s.points[p] = cached[row].points[p];
-                        s.point_front[p] = data.point_front[source];
-                        s.point_visible[p] = (0..3).all(|l|
-                            point_visibility[p][row][l] & (1 << indices[l]) != 0);
-                    }
-                    for f in 0..g.faces.len() {
-                        let row = indices[a.face_layers[f]];
-                        let source = if row == 6 { a.face_aliases[f] } else { f };
-                        let data = &cached[if row == 6 { 0 } else { row }];
-                        s.centers[f] = data.centers[source];
-                        s.face_polygons[f] = data.face_polygons[source];
-                        s.face_front[f] = data.face_front[source];
-                        s.face_visible[f] = (0..3).all(|l|
-                            face_visibility[f][row][l] & (1 << indices[l]) != 0);
-                    }
-                    let (rv, _) = middle[j];
+                    let mask = indices.map(|row| 1u8 << row);
+                    let rv = middle[j];
                     let d = diameters[j];
-                    let (m, _, _, _) = metrics(
-                        g,
-                        w,
-                        &s,
-                        axis,
-                        angles,
-                        d,
-                        original_limit * d / base_d,
-                        original_limit,
-                        false,
-                    );
+                    let mut sum = 0.;
+                    let mut count = 0;
+                    for observation in &points {
+                        if let Some(best) = nearest_visible(observation, mask) {
+                            sum += best / d;
+                            count += 1;
+                        }
+                    }
+                    if count == 0 { continue; }
+                    let mut penalty = 0.;
+                    let mut total = 0.;
+                    for (index, observation) in stickers.iter().enumerate() {
+                        if let Some(best) = nearest_visible(observation, mask) {
+                            let (weight, loss) = sticker_penalty(obs, index, best, d, original_limit * d / base_d);
+                            if weight > 0. {
+                                penalty += loss;
+                                total += weight;
+                            }
+                        }
+                    }
+                    if total == 0. { continue; }
+                    // Only the score is consumed until a shortlisted fit is materialized.
+                    let m = Metrics { keypoint_error: sum / f64::from(count),
+                        sticker_error: g.sticker_scale * penalty / total.max(1e-12), ..Metrics::default() };
                     let score = cost(g, &m);
                     if !score.is_finite() {
                         continue;
@@ -534,11 +569,10 @@ pub(crate) fn sweep(g: &Geometry, w: &Workload, camera: &Pose) -> Vec<Fit> {
                 }
             }
         }
-        let state = projection::surface(g, &c, axis, [0.; 3], rvec, c.tvec);
         let (m, _, _, _) = metrics(
             g,
             w,
-            &state,
+            &cached[3],
             axis,
             [0.; 3],
             base_d,
@@ -634,13 +668,13 @@ pub fn fit_frame(g: &Geometry, w: &Workload, traces: &mut Vec<RefinementTrace>) 
                     .filter(|f| f.axis == axis && [f.angles[0] != 0., f.angles[2] != 0.] == mask)
                     .cloned()
                     .collect();
-                seeds.extend(shortlist(g, &w.camera, group, 2).into_iter().take(2));
+                seeds.extend(shortlist(g, &w.camera, group, 2, false));
             }
         }
         proposals.extend(swept);
     }
     let mut fits = w.retained.clone();
-    for f in shortlist(g, &w.camera, proposals, 5) {
+    for f in shortlist(g, &w.camera, proposals, 5, true) {
         if let Some(f) = materialize(g, w, f.axis, f.params) {
             fits.push(f)
         }

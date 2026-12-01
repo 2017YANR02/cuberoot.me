@@ -27,11 +27,12 @@ fn tilt(c: &Camera) -> M3 {
         r,
     )
 }
-pub fn project(c: &Camera, rot: M3, drot: [M3; 3], t: V3, obj: V3) -> (V2, J6) {
-    let p = add(mv(rot, obj), t);
-    let iz = if p[2] != 0. { 1. / p[2] } else { 1. };
-    let x = p[0] * iz;
-    let y = p[1] * iz;
+fn distort(c: &Camera, x: f64, y: f64) -> (f64, f64, V2, V2) {
+    // Video inputs use a pinhole camera. The calibration path below is only
+    // needed when the supplied lens model actually changes the projection.
+    if c.dist.iter().all(|&v| v == 0.) {
+        return (x, y, [1., 0.], [0., 1.]);
+    }
     let r2 = x * x + y * y;
     let r4 = r2 * r2;
     let r6 = r4 * r2;
@@ -79,6 +80,14 @@ pub fn project(c: &Camera, rot: M3, drot: [M3; 3], t: V3, obj: V3) -> (V2, J6) {
         u = q[0] / q[2];
         v = q[1] / q[2];
     }
+    (u, v, du, dv)
+}
+pub fn project(c: &Camera, rot: M3, drot: [M3; 3], t: V3, obj: V3) -> (V2, J6) {
+    let p = add(mv(rot, obj), t);
+    let iz = if p[2] != 0. { 1. / p[2] } else { 1. };
+    let x = p[0] * iz;
+    let y = p[1] * iz;
+    let (u, v, du, dv) = distort(c, x, y);
     let fx = c.k[0][0];
     let fy = c.k[1][1];
     let trans = [
@@ -103,7 +112,10 @@ pub fn project(c: &Camera, rot: M3, drot: [M3; 3], t: V3, obj: V3) -> (V2, J6) {
     ([fx * u + c.k[0][2], fy * v + c.k[1][2]], jac)
 }
 pub fn project_uv(c: &Camera, rot: M3, t: V3, obj: V3) -> V2 {
-    project(c, rot, [[[0.; 3]; 3]; 3], t, obj).0
+    let p = add(mv(rot, obj), t);
+    let iz = if p[2] != 0. { 1. / p[2] } else { 1. };
+    let (u, v, _, _) = distort(c, p[0] * iz, p[1] * iz);
+    [c.k[0][0] * u + c.k[0][2], c.k[1][1] * v + c.k[1][2]]
 }
 pub fn cube_diameter(g: &Geometry, c: &Camera, rvec: V3, tvec: V3) -> f64 {
     let rot = rodrigues(rvec).0;
@@ -117,6 +129,9 @@ pub fn cube_diameter(g: &Geometry, c: &Camera, rvec: V3, tvec: V3) -> f64 {
 pub fn undistort(c: &Camera, p: V2) -> V3 {
     let mut x0 = (p[0] - c.k[0][2]) / c.k[0][0];
     let mut y0 = (p[1] - c.k[1][2]) / c.k[1][1];
+    if c.dist.iter().all(|&v| v == 0.) {
+        return [x0, y0, 1.];
+    }
     if coeff(c, 12) != 0. || coeff(c, 13) != 0. {
         let m = nalgebra::Matrix3::from_row_slice(&tilt(c).concat())
             .try_inverse()
@@ -204,6 +219,16 @@ pub fn surface(
     rvec: V3,
     tvec: V3,
 ) -> Surface {
+    surface_with_derivatives::<false>(g, c, axis, angles, rvec, tvec)
+}
+fn surface_with_derivatives<const DERIVATIVES: bool>(
+    g: &Geometry,
+    c: &Camera,
+    axis: usize,
+    angles: [f64; 3],
+    rvec: V3,
+    tvec: V3,
+) -> Surface {
     let a = &g.axes[axis];
     let matrices = angles.map(|v| axis_rotation(axis, v));
     let (rotation, rotation_jac) = rodrigues(rvec);
@@ -232,10 +257,19 @@ pub fn surface(
         let visible = front
             && (0..3)
                 .all(|l| entry(g, origin, sub(obj, origin), matrices[l], axis, l) >= 1. - 1e-5);
-        let (p, j) = project(c, rotation, rotation_jac, tvec, obj);
+        let p = if DERIVATIVES && !visible {
+            // The least-squares matcher only reads visible candidate values.
+            s.point_jac.push([[0.; 6]; 2]);
+            [0.; 2]
+        } else if DERIVATIVES {
+            let (p, j) = project(c, rotation, rotation_jac, tvec, obj);
+            s.point_jac.push(j);
+            p
+        } else {
+            project_uv(c, rotation, tvec, obj)
+        };
         s.objects.push(obj);
         s.points.push(p);
-        s.point_jac.push(j);
         s.point_visible.push(visible);
         s.point_front.push(front);
     }
@@ -249,7 +283,19 @@ pub fn surface(
                 .all(|l| entry(g, origin, sub(center, origin), matrices[l], axis, l) >= 1. - 1e-5);
         let mut poly = [[0.; 2]; 4];
         let mut jac = [[0.; 6]; 2];
+        if DERIVATIVES && !visible {
+            s.centers.push([0.; 2]);
+            s.face_polygons.push(poly);
+            s.center_jac.push(jac);
+            s.face_visible.push(false);
+            s.face_front.push(front);
+            continue;
+        }
         for k in 0..4 {
+            if !DERIVATIVES {
+                poly[k] = project_uv(c, rotation, tvec, objects[k]);
+                continue;
+            }
             let (p, j) = project(c, rotation, rotation_jac, tvec, objects[k]);
             poly[k] = p;
             for row in 0..2 {
@@ -263,7 +309,9 @@ pub fn surface(
             (poly[0][1] + poly[1][1] + poly[2][1] + poly[3][1]) * 0.25,
         ]);
         s.face_polygons.push(poly);
-        s.center_jac.push(jac);
+        if DERIVATIVES {
+            s.center_jac.push(jac);
+        }
         s.face_visible.push(visible);
         s.face_front.push(front);
     }
@@ -275,7 +323,7 @@ pub fn evaluate(
     axis: usize,
     x: &[f64; 8],
 ) -> (Vec<f64>, Vec<[f64; 8]>) {
-    let s = surface(
+    let s = surface_with_derivatives::<true>(
         g,
         &w.camera,
         axis,
