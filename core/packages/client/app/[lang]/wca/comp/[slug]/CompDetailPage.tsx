@@ -927,20 +927,15 @@ export default function CompDetailPage() {
     const target = resolveCompRecord(data, eventParam, recordParam);
     if (target) router.replace(`${isZh ? '/zh' : ''}${compResultHref(slug, target, data.users[String(target.number)])}`, { scroll: false });
   }, [recordParam, data, slug, fullLoaded, eventParam, isZh, router]);
-  const [compInfo, setCompInfo] = useState<CompInfo | null>(null);
-  const [compInfoSettled, setCompInfoSettled] = useState(false);
+  const [infoResult, setInfoResult] = useState<{ slug: string; info: CompInfo | null }>();
+  const compInfoSettled = infoResult?.slug === slug;
+  const compInfo = compInfoSettled ? infoResult.info : null;
   useEffect(() => {
     if (!slug) return;
     let cancel = false;
-    // 切比赛先清上一场的 info:站内 A→B 导航时 B 的 data 先到而 compInfo/cubingZh 还是 A 的,
-    // 会把 A 的中文名/国旗写进 B 的「最近浏览」(issue #33)。compInfo 归 null 也会让下面的
-    // cubingZh effect 立即清掉旧中文名。
-    setCompInfo(null);
-    setCompInfoSettled(false);
     fetchCompInfo(slug)
-      .then(info => { if (!cancel) setCompInfo(info); })
-      .catch(() => {})
-      .finally(() => { if (!cancel) setCompInfoSettled(true); });
+      .catch(() => null)
+      .then(info => { if (!cancel) setInfoResult({ slug, info }); });
     return () => { cancel = true; };
   }, [slug]);
   useEffect(() => {
@@ -1131,39 +1126,36 @@ export default function CompDetailPage() {
     setError(null);
     setProgress(null);
     let done = false;
-    let resolved = false;
     let es: EventSource | null = null;
     const apiAbort = new AbortController();
     let resolveOuter: () => void = () => {};
     const promise = new Promise<void>((resolve) => { resolveOuter = resolve; });
-    const resolveOnce = () => { if (!resolved) { resolved = true; resolveOuter(); } };
     const cancel = () => {
       if (done) return;
       done = true;
+      clearTimeout(deadline);
       if (es) { try { es.close(); } catch { /* ignore */ } }
       try { apiAbort.abort(); } catch { /* ignore */ }
-      resolveOnce();
+      resolveOuter();
     };
-    const finishWith = (j: CompData, partial = false) => {
+    const finishWith = (j: CompData) => {
       if (done) return;
       setData(j);
       // 认响应里的 partial 标记而不是请求参数:项目没成绩时服务端会自己回退成全量。
       if (!j.partial) setFullLoaded(true);
       setProgress(null);
-      resolveOnce();
-      if (partial) return;
-      done = true;
-      if (es) { try { es.close(); } catch { /* ignore */ } }
-      try { apiAbort.abort(); } catch { /* ignore */ }
+      cancel();
     };
     const failWith = (msg: string) => {
       if (done) return;
-      done = true;
       setError(msg);
       setProgress(null);
-      if (es) { try { es.close(); } catch { /* ignore */ } }
-      resolveOnce();
+      cancel();
     };
+    const deadline = setTimeout(() => failWith(tr({
+      zh: '比赛数据加载超时，请重试。',
+      en: 'Loading competition data timed out. Please try again.',
+    })), 75_000);
 
     let retried = false;
     const retryBusy = (retryAfter: number, retry: () => void) => {
@@ -1744,7 +1736,45 @@ export default function CompDetailPage() {
   }, [scheduleEventIds, schedEventParam]);
   const schedSelectedSet = useMemo(() => new Set(schedEventIds), [schedEventIds]);
 
-  if (loading) {
+  const wcaLink = slug && (
+    <a href={`https://www.worldcubeassociation.org/competitions/${encodeURIComponent(slug)}`} target="_blank" rel="noopener noreferrer" className="comp-title-icon" title="WCA">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/icons/upstream/wca.svg" alt="WCA" />
+    </a>
+  );
+  const scheduleContent = (name: string) => schedView === 'poster' ? (
+    <CompPoster
+      tz={zone}
+      slug={slug}
+      compName={name}
+      compIso2={compInfo?.country_iso2?.toLowerCase() || compFlagIso2(slug)}
+      info={compInfo}
+      isZh={isZh}
+    />
+  ) : (
+    <ScheduleView
+      tz={zone}
+      slug={slug}
+      isZh={isZh}
+      compName={name}
+      view={schedView}
+      detailsExpanded={schedDetailsExpanded}
+      eventFilter={schedSelectedSet}
+    />
+  );
+  if (loading || error || !data) {
+    const showPublicSchedule = isSchedule && !!slug;
+    const publicInfo = compInfo && (
+      <header className="comp-detail-header">
+        <PageHeading backHref="/wca/comp" titleClassName="comp-detail-title">
+          <span className="comp-title-main">
+            <Flag iso2={compInfo.country_iso2} className="comp-flag comp-title-flag" />
+            {localizeCompName(slug, decodeEntities(compInfo.name), isZh, { date: compInfo.start_date })}
+          </span>
+          {wcaLink}
+        </PageHeading>
+      </header>
+    );
     const pct = progress && progress.total > 0 ? Math.round(100 * progress.done / progress.total) : 0;
     const stepLabel = (() => {
       if (!progress) return tr({ zh: '加载中…', en: 'Loading…'
@@ -1757,23 +1787,41 @@ export default function CompDetailPage() {
     })();
     return (
       <div className="comp-detail-page">
-        <div className="comp-loading">
-          <div className="comp-loading-label">{stepLabel} {progress ? `(${progress.done}/${progress.total})` : ''}</div>
-          <div className="comp-loading-bar"><div className="comp-loading-bar-fill" style={{ width: `${pct}%` }} /></div>
-        </div>
-      </div>
-    );
-  }
-  if (error || !data) {
-    return (
-      <div className="comp-detail-page">
-
-        <div className="comp-err comp-err-block">
-          <div className="comp-err-title">{tr({ zh: '加载失败', en: 'Failed to load'
-        })}</div>
-          <div className="comp-err-detail">{error || 'No data'}</div>
-          <button type="button" className="comp-go-btn" onClick={refresh}>{tr({ zh: '重试', en: 'Retry'
-        })}</button>
+        <div className="comp-table-section">
+          {publicInfo}
+          {compInfo && <CompInfoPanel zone={zone} info={compInfo} isZh={isZh} cubingZh={cubingZh} />}
+          {(compInfo || showPublicSchedule) && (
+            <div className="comp-view-tabs">
+              <button type="button" className={`comp-view-tab${explicitView === 'result' ? ' is-active' : ''}`}
+                onClick={() => onChangeView('result')}>
+                {tr({ zh: '成绩', en: 'Results' })}
+              </button>
+              <button type="button" className={`comp-view-tab${!showPublicSchedule && explicitView !== 'result' ? ' is-active' : ''}`}
+                onClick={() => onChangeView('psych')}>
+                {tr({ zh: '预排名', en: 'Psych Sheet' })}
+              </button>
+              <button type="button" className={`comp-view-tab${showPublicSchedule ? ' is-active' : ''}`}
+                onClick={() => onChangeView('schedule')}>
+                {tr({ zh: '赛程', en: 'Schedule' })}
+              </button>
+              {showPublicSchedule && (
+                <ScheduleControls view={schedView} onViewChange={onChangeSchedView}
+                  detailsExpanded={schedDetailsExpanded} onToggleDetails={() => setSchedDetailsExpanded(v => !v)} isZh={isZh} />
+              )}
+            </div>
+          )}
+          {showPublicSchedule ? scheduleContent(compInfo?.name ?? compNameTitle) : loading || refreshing ? (
+            <div className="comp-loading" role="status">
+              <div className="comp-loading-label">{stepLabel} {progress ? `(${progress.done}/${progress.total})` : ''}</div>
+              <div className="comp-loading-bar"><div className="comp-loading-bar-fill" style={{ width: `${pct}%` }} /></div>
+            </div>
+          ) : (
+            <div className="comp-err comp-err-block">
+              <div className="comp-err-title">{tr({ zh: '加载失败', en: 'Failed to load' })}</div>
+              <div className="comp-err-detail">{error || tr({ zh: '暂无比赛数据', en: 'Competition data is unavailable' })}</div>
+              <button type="button" className="comp-go-btn" onClick={refresh}>{tr({ zh: '重试', en: 'Retry' })}</button>
+            </div>
+          )}
         </div>
       </div>
     );
@@ -1865,7 +1913,6 @@ export default function CompDetailPage() {
               // compFlagIso2 还没数据,会丢旗 + 丢 cubing.com 图标,故用 compInfo 兜底。
               const iso2 = compInfo?.country_iso2?.toLowerCase() || compFlagIso2(slug);
               const cubingSlug = data.cubingSlug || nameToCubingSlug(data.name) || wcaIdToCubingSlug(data.slug);
-              const wcaUrl = `https://www.worldcubeassociation.org/competitions/${data.slug}`;
               // WCA Live 链接用内部数字 id(不含比赛名):有比赛 id 时深链到当前选中的轮次
               // (/competitions/<compLiveId>/rounds/<roundLiveId>),否则回退首页。
               const wcaLiveUrl = data.wcaLiveId
@@ -1892,10 +1939,7 @@ export default function CompDetailPage() {
                     </button>
                     {nameCopied && <CopySuccessIcon size={18} className="comp-title-name-check" />}
                   </span>
-                  <a href={wcaUrl} target="_blank" rel="noopener noreferrer" className="comp-title-icon" title="WCA">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src="/icons/upstream/wca.svg" alt="WCA" />
-                  </a>
+                  {wcaLink}
                   {/* WCA Live 没有独立 logo(与 WCA 主站几乎一致),用 lucide Radio 表「实时成绩」。
                       中国比赛走 cubing.com 直播,没有 WCA Live 页面,故 CN 不显示此图标;
                       比赛还没开始时 WCA Live 页面也不存在,同样不显示。 */}
@@ -2097,26 +2141,7 @@ export default function CompDetailPage() {
         ) : isSimilar ? (
           <SimilarCompsView series={similarComps} sameCity={sameCityComps} isZh={isZh} lang={isZh ? 'zh' : 'en'} />
         ) : isSchedule ? (
-          schedView === 'poster' ? (
-            <CompPoster
-              tz={zone}
-              slug={slug}
-              compName={compNameTitle}
-              compIso2={compInfo?.country_iso2?.toLowerCase() || compFlagIso2(slug)}
-              info={compInfo}
-              isZh={isZh}
-            />
-          ) : (
-            <ScheduleView
-              tz={zone}
-              slug={slug}
-              isZh={isZh}
-              compName={compNameTitle}
-              view={schedView}
-              detailsExpanded={schedDetailsExpanded}
-              eventFilter={schedSelectedSet}
-            />
-          )
+          scheduleContent(compNameTitle)
         ) : isPodium ? (
           <>
             {recordCounts && Object.values(recordCounts).some(count => count > 0) && <div className="comp-record-counts" title={tr({ zh: '全场所有轮次，单次与平均分别按最高纪录级别计数；新人世界纪录按首次还原与首场比赛另计', en: 'All rounds; each single and average counts at its highest record level. Newcomer WRs count separately for first solve and first competition.' })}>
