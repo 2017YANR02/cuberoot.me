@@ -5,11 +5,13 @@ import { NavigationMenu } from '@app-foundation/navigation-ui';
 import { parseAsString, useQueryState, useQueryStates } from 'nuqs';
 import { ArrowLeft, ArrowRight } from '@app-foundation/icons/lucide';
 import { T, tr } from '@/i18n/tr';
+import Link from '@/components/AppLink';
 import { activeChapters, chapters as allChapters, lessonSourceChapter, practiceExampleOrder, practiceReviewLocation } from './curriculum';
 import LessonContent from './LessonContent';
 import LessonThumbnail from './LessonThumbnail';
 import { SolveOverviewFlowchart } from './SolveFlowchart';
 import PracticeRoute from './PracticeRoute';
+import { smartPracticeHref } from './smart-practice-cases';
 import Walkthrough from './Walkthrough';
 import SectionMenu from '../components/SectionMenu';
 import TutorialNavigationShell, { sectionItems, sectionLink } from '../components/TutorialNavigationShell';
@@ -71,6 +73,9 @@ function LblLessonView({ archive }: { archive: boolean }) {
     step: currentChapter.id,
     case: currentLesson.id === 'white-edge' ? 'white-edge' : String(Math.max(0, practiceOrder.indexOf(practiceIndex)) + 1),
   };
+  const hasSmartPractice = isDaisyOverview || (currentChapter.id !== 'daisy'
+    && (Boolean(currentLesson.practiceIndices?.length) || currentLesson.id === 'white-edge'));
+  const smartLink = hasSmartPractice ? smartPracticeHref(currentChapter.id) : undefined;
   useEffect(() => {
     if ((!isDaisyLift && (!isDaisyOverview || showDaisyTerms))) return;
     function switchHandWithSpace(event: KeyboardEvent) {
@@ -223,6 +228,9 @@ function LblLessonView({ archive }: { archive: boolean }) {
           <button className="lbl-footer-button tutorial-page-button" aria-label={tr({ zh: '上一节', en: 'Previous section' })} type="button" disabled={chapter === 0 && section === 0} onClick={() => advance(-1)}><ArrowLeft size={17} aria-hidden="true" /></button>
           <SectionMenu label={tr(currentLesson.title)}>{navigation}</SectionMenu>
           <div className="lbl-footer-actions" id="lbl-footer-actions">
+            {smartLink && <Link className="lbl-footer-button lbl-footer-next tutorial-practice-button" href={smartLink} prefetch={false}>
+              <T zh="智能练习" en="Smart cube" />
+            </Link>}
             {currentLesson.kind !== 'overview' && currentLesson.kind !== 'complete' && currentLesson.kind !== 'flowchart' && currentLesson.kind !== 'layers' &&
             !(currentLesson.kind === 'terms' && ['daisy', 'middle'].includes(sourceChapter.id)) &&
             sourceChapter.id !== 'structure' && (sourceChapter.examples.length > 0 || currentLesson.practiceIndices?.some(index => currentChapter.examples[index])) && <button className="lbl-footer-button lbl-footer-next lbl-practice-button tutorial-practice-button" type="button" onClick={() => void setPracticeRoute({ view: 'practice', step: practiceLocation.step, case: practiceLocation.case }, { history: 'push' })}>

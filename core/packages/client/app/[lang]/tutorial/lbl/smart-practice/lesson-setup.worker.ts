@@ -1,12 +1,12 @@
-import { planDirectYellowCrossSetup, planLessonSetup, type LessonSetupRequest } from './lesson-setup';
+import { cubieToFacelet } from '@cuberoot/shared/cube-facelet';
+import { m2pScrambleForFacelets } from '@/lib/m2p-scramble';
+import { MAX_LESSON_SETUP_MOVES, solveLessonSetupPath, type LessonSetupPath } from './lesson-setup';
 
 const worker = self as unknown as DedicatedWorkerGlobalScope;
-worker.onmessage = async ({ data }: MessageEvent<LessonSetupRequest>) => {
-  const nearby = planLessonSetup(data);
-  if (nearby || data.stage !== 'yellow-cross') {
-    worker.postMessage(nearby ?? null);
-    return;
-  }
-  const { m2pScrambleForFacelets } = await import('@/lib/m2p-scramble');
-  worker.postMessage(await planDirectYellowCrossSetup(data, m2pScrambleForFacelets) ?? null);
+
+worker.onmessage = async ({ data }: MessageEvent<LessonSetupPath>) => {
+  const alg = await solveLessonSetupPath(data, relative => m2pScrambleForFacelets(cubieToFacelet(relative), {
+    maxDepth: MAX_LESSON_SETUP_MOVES, probeMax: 300_000,
+  }));
+  worker.postMessage(alg);
 };

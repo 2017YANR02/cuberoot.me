@@ -17,7 +17,7 @@
 .lbl-thumbnail { position: relative; display: inline-flex; }
 .lbl-learning { min-width: 0; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) minmax(40px, auto) auto; }
 .lbl-demo-toolbar { min-width: 0; display: flex; justify-content: center; align-items: start; gap: 8px; }
-.lbl-footer-actions { display: flex; justify-content: flex-end; margin-inline-start: auto; }
+.lbl-footer-actions { display: flex; justify-content: flex-end; gap: 4px; margin-inline-start: auto; }
 .lbl-footer-actions .lbl-complete-toolbar { position: static; }
 /* Keep exercise navigation stationary while lesson content varies. */
 .lbl-support-page.lbl-practice-page { box-sizing: border-box; max-width: 1180px; height: 100dvh; display: grid; grid-template-rows: 40px minmax(0, 1fr); padding: 12px 20px 16px; }

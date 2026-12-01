@@ -1,192 +1,79 @@
 import { cubeMove } from '@cuberoot/puzzle-solvers/timer-333-cube';
+import { fillState } from '@cuberoot/puzzle-solvers/cross-trainer/fill';
 import { invertAlg } from '@cuberoot/shared/alg-transform';
 import { mergeAdjacentMoves } from '@cuberoot/shared/alg-notation';
-import { cubieToFacelet } from '@cuberoot/shared/cube-facelet';
+import { cubieToFacelet, validateFacelet, type CubieCube } from '@cuberoot/shared/cube-facelet';
 import { normalizeWcaScramble } from '@cuberoot/shared/normalize-wca-scramble';
 import { smartCubeTargetFacelets } from '@cuberoot/shared/smart-cube/cubie';
 import { smartCubeFixupState } from '@cuberoot/shared/smart-cube/scramble-hint';
-import { MIDDLE_LEFT, MIDDLE_RIGHT } from '../content';
-import { LBL_LESSON_RUNS, LBL_LESSON_STAGE_IDS, type LblLessonStageId } from '../lesson-runs';
-import { YELLOW_CROSS_ACTIONS, YELLOW_CROSS_DEMO_SETUPS, type YellowCrossCase } from '../yellow-cross-demo-state';
-import { buildLessonGuide, lessonCanStart, lessonGoalReached, lessonMiddleEdgesSolved, lessonStartMatcher, PRACTICE_GRIP, teachingFacelets } from './lesson-guide';
+import { orientCubeFacelets, orientedFaceColors } from '@cuberoot/shared/timer';
+import type { LblLessonStageId } from '../lesson-runs';
+import { drawSmartPracticeCase, type SmartPracticeCase } from '../smart-practice-cases';
+import { lessonCanStart, PRACTICE_GRIP } from './lesson-guide';
+import { lessonCase } from './lesson-case';
 
-export type LessonSetupRequest = {
-  stage: LblLessonStageId;
-  source: string;
-  opening: readonly string[];
-  requestedCase?: YellowCrossCase;
-  excluded?: string;
-};
+export type LessonSetupTarget = { facelets: string; title?: { zh: string; en: string } };
+export type LessonSetupPath = { source: string; target: string };
+export const MAX_LESSON_SETUP_MOVES = 22;
 
-export type LessonSetupPlan = {
-  source: string;
-  facelets: string;
-  deviceAlg?: string;
-  prerequisite?: LblLessonStageId;
-};
+const bottomSlots = [4, 5, 6, 7];
+const bottomPins = bottomSlots.map(slot => ({ slot, piece: slot, ori: 0 }));
+const deviceColors = orientedFaceColors(PRACTICE_GRIP);
+const inverseGrip = invertAlg(PRACTICE_GRIP);
 
-const faces = 'URFDLB';
-const turns = Array.from(faces, face => ['', "'", '2'].map(suffix => face + suffix));
-const topTurns = ['', 'U', 'U2', "U'"];
-const MAX_SETUP_DEPTH = 4;
-
-/** Stop at the first state that the live practice would accept. */
-export function firstLessonSetupStart(source: string, alg: string, eligible: (state: string) => boolean) {
-  let facelets = source;
-  const prefix: string[] = [];
-  for (const move of alg.trim().split(/\s+/).filter(Boolean)) {
-    if (move.endsWith('2')) {
-      for (const quarter of [move[0], `${move[0]}'`]) {
-        const intermediate = cubeMove(facelets, quarter);
-        if (eligible(intermediate)) return { source, facelets: intermediate, deviceAlg: [...prefix, quarter].join(' ') };
-      }
-    }
-    facelets = cubeMove(facelets, move);
-    prefix.push(move);
-    if (eligible(facelets)) return { source, facelets, deviceAlg: prefix.join(' ') };
-  }
+function sampleEarlyStage(stage: 'cross' | 'corners' | 'middle', rng: () => number): string {
+  const whiteEdges = [...bottomSlots];
+  const edgePins = stage === 'cross' ? bottomSlots.map((_, slot) => ({
+    slot, piece: whiteEdges.splice(Math.floor(rng() * whiteEdges.length), 1)[0], ori: 0,
+  })) : bottomPins;
+  const cube = fillState(edgePins, stage === 'middle' ? bottomPins : [], rng);
+  const facelets = orientCubeFacelets(cubieToFacelet(cube), inverseGrip);
+  return Array.from(facelets, face => deviceColors[face as keyof typeof deviceColors]).join('');
 }
 
-function findNearbySetup(source: string, matches: (state: string) => boolean): string[] | undefined {
-  const path: string[] = [];
-  const visit = (state: string, remaining: number, previousFace: number): boolean => {
-    if (remaining === 0) return matches(state);
-    for (const [face, moves] of turns.entries()) {
-      // Same-face turns combine. Opposite faces commute, so pick one order.
-      if (face === previousFace || face === previousFace - 3) continue;
-      for (const move of moves) {
-        path.push(move);
-        if (visit(cubeMove(state, move), remaining - 1, face)) return true;
-        path.pop();
-      }
+export function drawLessonSetupTarget(
+  stage: LblLessonStageId,
+  source: string,
+  exercise?: SmartPracticeCase,
+  previous?: string,
+  rng = Math.random,
+): LessonSetupTarget | undefined {
+  if (stage === 'daisy') return undefined;
+  if (exercise === undefined && (stage === 'cross' || stage === 'corners' || stage === 'middle')) {
+    for (let attempt = 0; attempt < 32; attempt++) {
+      const facelets = sampleEarlyStage(stage, rng);
+      if (facelets !== source && facelets !== previous && validateFacelet(facelets) === null
+        && lessonCanStart(stage, facelets)) return { facelets };
     }
-    return false;
-  };
-  for (let depth = 1; depth <= MAX_SETUP_DEPTH; depth++) {
-    if (visit(source, depth, -1)) return path;
+    return undefined;
   }
+
+  // Draw the taught case first so cases with more rotations do not appear more often.
+  const drawn = exercise === undefined ? drawSmartPracticeCase(stage, rng) : undefined;
+  const selected = exercise ?? drawn?.id;
+  if (selected === undefined) return undefined;
+  const states = [...new Set(lessonCase(stage, selected).presets.map(setup => smartCubeTargetFacelets(setup, PRACTICE_GRIP)))]
+    .filter((state): state is string => state !== null && state !== source && lessonCanStart(stage, state, undefined, selected));
+  const fresh = states.filter(state => state !== previous);
+  const candidates = fresh.length ? fresh : states;
+  const facelets = candidates[Math.floor(rng() * candidates.length)];
+  return facelets ? { facelets, title: drawn?.example.title } : undefined;
 }
 
-function inverseCases(stage: LblLessonStageId, requestedCase?: YellowCrossCase): string[] {
-  if (stage === 'yellow-cross') {
-    if (requestedCase === 'line') return [invertAlg(YELLOW_CROSS_ACTIONS[0])];
-    if (requestedCase === 'elbow') return [invertAlg(YELLOW_CROSS_ACTIONS[1])];
-    if (requestedCase === 'dot') return YELLOW_CROSS_DEMO_SETUPS;
-    return YELLOW_CROSS_ACTIONS.slice(0, 2).map(invertAlg);
+/** Solve one relative state and verify the exact endpoint before showing the turns. */
+export async function solveLessonSetupPath(
+  { source, target }: LessonSetupPath,
+  solve: (relative: CubieCube) => Promise<string>,
+): Promise<string | null> {
+  if (source === target) return '';
+  const relative = smartCubeFixupState(source, target);
+  if (!relative) return null;
+  try {
+    const alg = normalizeWcaScramble(await solve(relative));
+    const moves = alg && mergeAdjacentMoves(alg).split(' ').filter(Boolean);
+    return moves && moves.length <= MAX_LESSON_SETUP_MOVES && moves.reduce(cubeMove, source) === target
+      ? moves.join(' ') : null;
+  } catch {
+    return null;
   }
-  if (stage === 'cross') return ['F2 R2 B2 L2'];
-  const stageInverses = LBL_LESSON_RUNS.map(run => invertAlg(run.stages[stage]));
-  if (stage !== 'middle') return stageInverses;
-  const singleInsertions = [MIDDLE_LEFT, MIDDLE_RIGHT].flatMap(alg =>
-    ['', 'y', 'y2', "y'"].map(rotation => `${rotation} ${invertAlg(alg)}`));
-  return [...singleInsertions, ...stageInverses];
-}
-
-function prerequisiteSetup({ stage, source, opening }: LessonSetupRequest, eligible: (state: string) => boolean): LessonSetupPlan | undefined {
-  const index = LBL_LESSON_STAGE_IDS.indexOf(stage);
-  for (let earlier = index - 1; earlier >= 0; earlier--) {
-    const prerequisite = LBL_LESSON_STAGE_IDS[earlier];
-    if (!lessonCanStart(prerequisite, source)) continue;
-    try {
-      const guide = buildLessonGuide(prerequisite, source, opening);
-      const moves: string[] = [];
-      for (const action of guide.actions) {
-        moves.push(action.deviceAlg);
-        if (lessonGoalReached(prerequisite, action.after)) {
-          const deviceAlg = moves.join(' ');
-          return firstLessonSetupStart(source, deviceAlg, eligible)
-            ?? { source, facelets: action.after, deviceAlg, prerequisite };
-        }
-      }
-    } catch {
-      // Try the preceding stage if this lesson cannot guide the current state.
-    }
-  }
-}
-
-export function planLessonSetup(request: LessonSetupRequest): LessonSetupPlan | undefined {
-  const { stage, source, requestedCase, excluded } = request;
-  const frame = teachingFacelets(source);
-  const excludedFrame = excluded && teachingFacelets(excluded);
-  const canStart = lessonStartMatcher(stage, requestedCase);
-  const matches = (value: string) => value !== excludedFrame && canStart(value);
-  const eligible = (value: string) => matches(teachingFacelets(value));
-  if (matches(frame)) return { source, facelets: source, deviceAlg: '' };
-
-  const completed = lessonGoalReached(stage, source);
-  if (completed && stage !== 'daisy') {
-    const candidates = inverseCases(stage, requestedCase).flatMap(alg => topTurns.flatMap(before =>
-      topTurns.map(after => normalizeWcaScramble(`${PRACTICE_GRIP} ${before} ${alg} ${after}`) ?? '')));
-    const plans = [...new Set(candidates.map(mergeAdjacentMoves))].flatMap(alg => {
-      const plan = firstLessonSetupStart(source, alg, eligible);
-      return plan ? [{ plan, length: plan.deviceAlg.split(' ').length,
-        singleEdge: stage === 'middle' && lessonMiddleEdgesSolved(plan.facelets) === 3 }] : [];
-    });
-    plans.sort((a, b) => Number(b.singleEdge) - Number(a.singleEdge) || a.length - b.length);
-    if (plans[0]) return plans[0].plan;
-  }
-
-  const nearby = findNearbySetup(frame, matches);
-  if (nearby) return firstLessonSetupStart(source, normalizeWcaScramble(`${PRACTICE_GRIP} ${nearby.join(' ')}`)!, eligible);
-
-  if (stage === 'yellow-cross') return;
-  const previous = LBL_LESSON_STAGE_IDS[LBL_LESSON_STAGE_IDS.indexOf(stage) - 1];
-  if (!completed && previous && !lessonGoalReached(previous, source)) return prerequisiteSetup(request, eligible);
-}
-
-const MAX_TOP_CROSS_TARGETS = 16;
-
-/** Pick a short verified route to any qualifying last layer, with white still on bottom. */
-export async function planDirectYellowCrossSetup(
-  { source, opening, requestedCase, excluded }: LessonSetupRequest,
-  solve: (facelets: string, budget: { maxDepth: number; probeMax: number }) => Promise<string>,
-): Promise<LessonSetupPlan | undefined> {
-  const matches = lessonStartMatcher('yellow-cross', requestedCase);
-  const eligible = (state: string) => state !== excluded && matches(teachingFacelets(state));
-  const targets = new Map<string, string>();
-  for (const auf of topTurns) {
-    for (const rotation of ['', 'y', "y'", 'y2']) {
-      for (const setup of YELLOW_CROSS_DEMO_SETUPS) {
-        const alg = normalizeWcaScramble(`${PRACTICE_GRIP} ${rotation} ${setup} ${auf}`);
-        if (!alg) continue;
-        const state = smartCubeTargetFacelets(alg);
-        if (state && !targets.has(state) && eligible(state)) targets.set(state, alg);
-      }
-    }
-  }
-
-  let best: LessonSetupPlan | undefined;
-  let bestLength = Infinity;
-  const tryPath = (alg: string, target?: string) => {
-    const normalized = mergeAdjacentMoves(alg);
-    const moves = normalized.split(' ').filter(Boolean);
-    if (target && moves.reduce(cubeMove, source) !== target) return;
-    const plan = firstLessonSetupStart(source, moves.slice(0, bestLength - 1).join(' '), eligible);
-    if (!plan) return;
-    best = plan;
-    bestLength = plan.deviceAlg.split(' ').length;
-  };
-
-  // The verified live opening already gives a path back toward solved.
-  const toSolved = invertAlg(opening.join(' '));
-  tryPath(toSolved);
-  for (const [target, alg] of targets) tryPath(`${toSolved} ${alg}`, target);
-
-  const shortlist = [...targets.keys()].slice(0, MAX_TOP_CROSS_TARGETS);
-  for (const [index, target] of shortlist.entries()) {
-    if (bestLength <= 5) break; // The setup search has already checked up to four turns.
-    const relative = smartCubeFixupState(source, target);
-    if (!relative) continue;
-    try {
-      const alg = await solve(cubieToFacelet(relative), {
-        maxDepth: Math.min(21, bestLength - 1),
-        probeMax: index === 0 ? 10_000 : 4_000,
-      });
-      const normalized = normalizeWcaScramble(alg);
-      if (normalized) tryPath(normalized, target);
-    } catch {
-      // Exhausting one target's budget must not discard the paths already found.
-    }
-  }
-  return best;
 }

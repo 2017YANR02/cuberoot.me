@@ -26,6 +26,7 @@ import { practiceNextMove, practiceCompletedMoves, practiceRecoveryMoves, practi
 import { practiceObjective } from './practice-objective';
 import { crossMask, crossStickering } from './cross-display';
 import { daisyPracticeExample, DAISY_PRACTICE_TARGET } from './daisy-practice';
+import { smartPracticeHref } from './smart-practice-cases';
 
 /* 暂停按钮操作时保留的动作标签。
 const practiceMoves = [
@@ -58,22 +59,19 @@ export default function Practice({ step, initialIndex, exampleOrder, extraExampl
   const orderedExamples = exampleOrder ? exampleOrder.map(index => chapterExamples[index]) : chapterExamples;
   const examples = extraExample ? [extraExample, ...orderedExamples] : orderedExamples;
   const selectIndex = (next: number) => { setIndex(next); onIndexChange?.(next); };
-  const exerciseCase = extraExample && index === 0 ? 'white-edge' : String(extraExample ? index : index + 1);
-  const smartPracticeHref = '/tutorial/lbl/smart-practice?' + new URLSearchParams({ step: step.id, case: exerciseCase });
   return <main className="lbl-support-page lbl-support-practice-page lbl-practice-page">
     <header className="lbl-header">
       <button type="button" className="lbl-button lbl-practice-back" onClick={onClose} aria-label={tr({ zh: '回看本节教程', en: 'Review this lesson' })}><ArrowLeft size={18} /></button>
       <h1><T zh="分步练习" en="Guided practice" /></h1>
     </header>
-    <Exercise key={index} smartPracticeHref={smartPracticeHref} stepHints={stepHints} setStepHints={setStepHints} step={step} example={examples[index]} index={index} total={examples.length}
+    <Exercise key={index} stepHints={stepHints} setStepHints={setStepHints} step={step} example={examples[index]} index={index} total={examples.length}
       onNext={() => { if (index < examples.length - 1) selectIndex(index + 1); else onNextChapter?.(); }}
       canPrevious={index > 0 || !!onPreviousChapter} canNext={index < examples.length - 1 || !!onNextChapter}
       onClose={onClose} onPrevious={() => { if (index > 0) selectIndex(index - 1); else onPreviousChapter?.(); }} />
   </main>;
 }
 
-function Exercise({ step, example, index, total, onNext, onClose, onPrevious, canPrevious, canNext, stepHints, setStepHints, smartPracticeHref }: {
-  smartPracticeHref: string;
+function Exercise({ step, example, index, total, onNext, onClose, onPrevious, canPrevious, canNext, stepHints, setStepHints }: {
   step: typeof LBL_STEPS[number]; example: LblExample; index: number; total: number; onNext: () => void; onClose: () => void;
   onPrevious: () => void; canPrevious: boolean; canNext: boolean; stepHints: boolean; setStepHints: (value: boolean) => void;
   // textMoves: boolean; onTextMovesChange: (value: boolean) => void;
@@ -293,7 +291,7 @@ function Exercise({ step, example, index, total, onNext, onClose, onPrevious, ca
         <ChevronLeft size={17} aria-hidden="true" />{exerciseTitle}
       </button></h1> : <h2>{exerciseTitle}</h2>}
       <div className="lbl-practice-heading-actions">
-        <Link className="lbl-smart-practice-link" href={smartPracticeHref} prefetch={false}>
+        <Link className="lbl-smart-practice-link" href={smartPracticeHref(step.id)} prefetch={false}>
           <T zh="智能魔方练习" en="Smart cube practice" />
         </Link>
         <span className="lbl-basic-progress">{index + 1} / {total}</span>
