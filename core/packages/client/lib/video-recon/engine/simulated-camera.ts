@@ -75,37 +75,3 @@ export async function openSimulatedVideoCamera(file: File, onEnded: () => void, 
     throw error;
   }
 }
-import type { VideoWorkspace } from '../workspace';
-import type { TimerReconstructionResult } from './cube-timer';
-
-
-/** Same file-decoding and reconstruction path used to recover a live recording. */
-export async function reviewSimulationFile(id: string, file: File, signal: AbortSignal,
-  onWorkspace: (workspace: VideoWorkspace) => void): Promise<TimerReconstructionResult | undefined> {
-  const { createVideoWorkspace } = await import('../workspace');
-  signal.throwIfAborted();
-  const workspace = createVideoWorkspace(document.createElement('canvas'), 'record');
-  try {
-    return await new Promise((resolve, reject) => {
-      const abort = () => { dispose(); reject(signal.reason); };
-      const stop = workspace.subscribe(() => {
-        const view = workspace.getSnapshot();
-        if (view.cameraRecordingPhase === 'complete') {
-          dispose(); resolve(view.cameraRecordingResult);
-        } else if ((!view.recordingReview && view.cameraRecordingPhase === 'error') || view.recordingReview === 'range') {
-          dispose(); resolve(undefined);
-        }
-      });
-      function dispose() {
-        stop();
-        signal.removeEventListener('abort', abort);
-      }
-      signal.addEventListener('abort', abort, { once: true });
-      onWorkspace(workspace);
-      workspace.reviewRecordedFile(id, file);
-      void workspace.loadModel();
-    });
-  } finally {
-    workspace.cleanup();
-  }
-}

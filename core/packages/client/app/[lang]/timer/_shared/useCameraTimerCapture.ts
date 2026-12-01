@@ -109,8 +109,8 @@ export function useCameraTimerCapture(onResult: (result: CameraTimerResult) => v
       if (!file || !active) return { ...outcome, moves: null };
       const review = fileReviews.then(async () => {
         controller.signal.throwIfAborted();
-        const { reviewSimulationFile } = await import('@/lib/video-recon/engine/simulated-camera');
-        let result = await reviewSimulationFile(id, file, controller.signal, workspace => setRecovery({ id, workspace }));
+        const { reviewTimedCameraFile } = await import('@/lib/video-recon/engine/review-timed-camera-file');
+        let result = await reviewTimedCameraFile(id, file, controller.signal, workspace => setRecovery({ id, workspace }), !simulatedFile);
         if (result?.config && !simulatedFile) {
           // The recorded file starts at timer start. Ignore the file analyzer's
           // inferred start when assigning turns to the ordinary timer's clock.
@@ -133,7 +133,11 @@ export function useCameraTimerCapture(onResult: (result: CameraTimerResult) => v
       const results = workspace.getSnapshot().timerReconstructions;
       for (const attempt of pending.current.values()) {
         const result = results[attempt.id];
-        if (resolved.has(attempt.id) || attempt.live && result?.status !== 'solved' && result?.status !== 'failed') continue;
+        if (resolved.has(attempt.id)) continue;
+        if (attempt.live && result?.status !== 'solved' && result?.status !== 'failed') {
+          const view = workspace.getSnapshot();
+          if (view.status !== 'error' && !view.poseError && !view.mediaError) continue;
+        }
         resolved.add(attempt.id);
         void analyze(attempt, attempt.live ? result : undefined).catch((): CameraTimerResult => ({
           id: attempt.id, event: attempt.event, elapsedMs: attempt.elapsedMs, moves: null,

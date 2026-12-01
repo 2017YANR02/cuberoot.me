@@ -64,6 +64,11 @@ it.each([
   const onTimedCapture = vi.fn();
   try {
     await act(async () => root.render(createElement(TimerVideoReview, { scramble: 'R U', onTimedCapture })));
+    const sync = [...rootElement.querySelectorAll('button')].find(button => button.textContent === 'Sync with timer');
+    expect(sync).toBeDefined();
+    await act(async () => sync!.click());
+    expect(onTimedCapture).toHaveBeenCalledExactlyOnceWith();
+    expect(navigator.mediaDevices.getUserMedia).not.toHaveBeenCalled();
     if (followsTimer) await act(async () => rootElement.querySelector<HTMLButtonElement>('[role=switch]')!.click());
     await act(async () => rootElement.querySelector<HTMLButtonElement>('.timer-video-source-action')!.click());
     await act(async () => root.render(createElement(TimerVideoReview, { scramble: 'F', onTimedCapture })));

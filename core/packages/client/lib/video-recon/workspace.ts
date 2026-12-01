@@ -1470,7 +1470,8 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     } catch (cause) {
       if (token !== generation) return;
       capture?.stop();
-      if (state.activeTab === 'record' && state.stream?.active && typeof MediaRecorder !== 'undefined') {
+      if ((state.activeTab === 'record' || state.activeTab === 'timer' && !simulatedCamera) &&
+          state.stream?.active && typeof MediaRecorder !== 'undefined') {
         state.sourceKind = 'camera';
         state.sourceName = 'Camera';
         return;

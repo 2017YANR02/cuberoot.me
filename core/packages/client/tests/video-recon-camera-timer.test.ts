@@ -6,14 +6,17 @@ import { useTimer, type TimerHandle } from '@/app/[lang]/timer/_shared/useTimer'
 import { cameraTimerMoves, useCameraTimerCapture } from '@/app/[lang]/timer/_shared/useCameraTimerCapture';
 import type { TimerReconstructionResult } from '@/lib/video-recon/engine/cube-timer';
 import type { MoveSearchResult } from '@/lib/video-recon/engine/move-search-types';
-import { reviewSimulationFile } from '@/lib/video-recon/engine/simulated-camera';
+import { TIMER_CAMERA_END_VIEW_SECONDS } from '@/lib/video-recon/engine/cube-timer';
+import { startCameraRecording } from '@/lib/video-recon/engine/camera-recording';
+import { reviewTimedCameraFile } from '@/lib/video-recon/engine/review-timed-camera-file';
 import { createVideoWorkspace, type VideoWorkspace } from '@/lib/video-recon/workspace';
 
 vi.mock('@/app/[lang]/timer/_lib/sound', () => ({ timerSound: {} }));
 vi.mock('@cuberoot/timer-ui', () => ({ useTimerSoundFeedback: () => () => {} }));
+vi.mock('@/lib/video-recon/engine/camera-recording', () => ({ startCameraRecording: vi.fn() }));
 vi.mock('@/lib/video-recon/workspace', () => ({ createVideoWorkspace: vi.fn() }));
 
-it('continues file recovery past the live error and returns the decoded reconstruction', async () => {
+it.each([false, true])('recovers a bounded movie (timer-owned: %s) and returns the decoded reconstruction', async timed => {
   const result = { status: 'solved' } as const;
   const file = new File(['sample'], 'sample.mp4', { type: 'video/mp4' });
   let notify!: () => void;
@@ -23,14 +26,21 @@ it('continues file recovery past the live error and returns the decoded reconstr
     subscribe(listener: () => void) { notify = listener; return unsubscribe; },
     getSnapshot: () => snapshot,
     reviewRecordedFile: vi.fn(() => notify()),
+    beginReconstruction: vi.fn(),
     loadModel: vi.fn(),
     cleanup: vi.fn(),
   };
   vi.mocked(createVideoWorkspace).mockReturnValueOnce(workspace as unknown as VideoWorkspace);
-  const pending = reviewSimulationFile('simulated', file, new AbortController().signal, () => {});
+  const pending = reviewTimedCameraFile('simulated', file, new AbortController().signal, () => {}, timed);
   await vi.waitFor(() => expect(workspace.loadModel).toHaveBeenCalledOnce());
   expect(workspace.reviewRecordedFile).toHaveBeenCalledWith('simulated', file);
   expect(unsubscribe).not.toHaveBeenCalled();
+  if (timed) {
+    snapshot = { cameraRecordingPhase: 'error', recordingReview: 'range' };
+    notify();
+    expect(workspace.beginReconstruction).toHaveBeenCalledOnce();
+    expect(unsubscribe).not.toHaveBeenCalled();
+  }
   snapshot = { cameraRecordingPhase: 'complete', cameraRecordingResult: result };
   notify();
   await expect(pending).resolves.toBe(result);
@@ -137,6 +147,57 @@ it('uses the ordinary timer clock and delivers verified camera moves to the same
         id, event: '333', elapsedMs: 2750, moves: [{ m: "R'", ts: 500 }],
       }));
     });
+  } finally {
+    act(() => root.unmount());
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+});
+
+it('ends each original movie after the tail, cuts overlapping tails, and discards a reset attempt', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.useFakeTimers();
+  const movies: ReturnType<typeof startCameraRecording>[] = [];
+  vi.mocked(startCameraRecording).mockImplementation(() => {
+    const { promise, resolve, reject } = Promise.withResolvers<File>();
+    const file = new File(['video'], 'solve.webm');
+    const recorder = { result: promise, frames: undefined,
+      stop: vi.fn(() => { resolve(file); return promise; }), cancel: vi.fn(() => reject(new Error('cancelled'))) };
+    movies.push(recorder);
+    return recorder;
+  });
+  const view = { timerReady: true, stream: { active: true }, timerReconstructions: {} };
+  const workspace = {
+    getSnapshot: () => view, subscribe: () => () => {}, startTimerSolve: vi.fn(),
+    stopTimerSolve: vi.fn(), deleteTimerSolve: vi.fn(),
+  } as unknown as VideoWorkspace;
+  let camera!: ReturnType<typeof useCameraTimerCapture>;
+  function Harness() {
+    camera = useCameraTimerCapture(() => {});
+    return null;
+  }
+  const root = createRoot(document.createElement('div'));
+  const tail = TIMER_CAMERA_END_VIEW_SECONDS * 1000;
+  try {
+    act(() => root.render(createElement(Harness)));
+    act(() => camera.attach(workspace));
+    const start = () => act(() => camera.start('R', performance.now()));
+    const stop = () => { let id: string | undefined; act(() => { id = camera.stop('333', 500); }); return id; };
+    start();
+    stop();
+    act(() => vi.advanceTimersByTime(tail - 1));
+    expect(movies[0].stop).not.toHaveBeenCalled();
+    start();
+    expect(movies[0].stop).toHaveBeenCalledOnce();
+    const secondId = stop();
+    await act(async () => vi.advanceTimersByTime(tail));
+    expect(movies[1].stop).toHaveBeenCalledOnce();
+    expect(camera.latestMovie).toEqual({ id: secondId, file: await movies[1].result });
+    start();
+    act(() => camera.cancel());
+    expect(movies[2].cancel).toHaveBeenCalledOnce();
+    expect(workspace.deleteTimerSolve).toHaveBeenCalledOnce();
+    expect(stop()).toBeUndefined();
   } finally {
     act(() => root.unmount());
     vi.useRealTimers();

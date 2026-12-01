@@ -1495,6 +1495,7 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
   const [simulationFile, setSimulationFile] = useState<File>();
   const simulationFileInput = useRef<HTMLInputElement>(null);
   const simulationAttempt = useRef(false);
+  const syncedCameraAttempt = useRef(false);
   const [simulationResult, setSimulationResult] = useState<{ solve: Solve; fileRecovery?: boolean; liveMessage?: string }>();
   const { attach: attachCamera, connect: connectCamera, simulate: simulateCamera, cancelConnect: cancelCameraConnect, start: startCameraCapture, stop: stopCameraCapture, cancel: cancelCameraCapture, waiting: cameraWaiting, workspace: cameraWorkspace, recovery: cameraRecovery, latestMovie, capturing: cameraCapturing, isPending: isCameraPending } =
     useCameraTimerCapture(({ id, event, moves, inferredScramble, simulated, fileRecovery, liveMessage }) => {
@@ -1545,6 +1546,8 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
     if (cameraId) {
       solve.id = cameraId;
       solve.videoReconstruction = 'pending';
+    } else if (syncedCameraAttempt.current) {
+      solve.videoReconstruction = 'failed';
     }
     if (simulationAttempt.current) {
       solve.videoReconstruction ??= 'failed';
@@ -1629,7 +1632,8 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
     }
     eventAtStartRef.current = event;
     simulationAttempt.current = !!simulationFile;
-    if (cameraOpen && timedCameraAllowed) {
+    syncedCameraAttempt.current = cameraOpen && timedCameraAllowed;
+    if (syncedCameraAttempt.current) {
       if (simulationFile && getSettings().scrambleSource !== 'manual') scrambleAtStartRef.current = '';
       startCameraCapture(scrambleAtStartRef.current, startedAtMs, simulationFile);
     }
