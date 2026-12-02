@@ -5,7 +5,6 @@
 .eg-reading h2 + p, .eg-reading p + p { margin-block-start: .6rem; }
 .eg-reading p, .eg-reading li { line-height: 1.5; }
 .eg-reading a { color: var(--accent); text-underline-offset: 3px; }
-.eg-reading .eg-note { margin-block-start: 1rem; color: var(--muted-foreground); }
 .eg-reading :is(ol, ul) { margin-block-start: 1rem; }
 .eg-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-block: .75rem; }
 .eg-actions > *, .eg-copy > .eg-control, .eg-reading > .eg-control { min-height: 44px; }
@@ -586,48 +585,20 @@
   line-height: 1.45;
 }
 .eg-dialog-scramble > span { display: grid; place-items: center; block-size: 1lh; }
+.eg-dialog-scramble > code { font-size: inherit; white-space: normal; }
 
-.course-caption.eg-walkthrough-caption { justify-content: safe center; overflow: clip; }
-.eg-walkthrough-caption > .eg-copy {
-  --eg-scramble-height: max(44px, 2.75rem);
-  --eg-stages-spacing: .65rem;
-  --eg-stage-gap: .25rem;
-  --eg-stage-padding: .45rem;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  padding-block: 0;
-  font-size: clamp(1.125rem, 3cqw, 1.5rem);
-  line-height: 1.5;
-  /* Reserve four two-line stages so the toolbar and list stay put when the case changes. */
-  block-size: calc(var(--eg-scramble-height) + var(--eg-stages-spacing) + 4 * (2lh + 2 * var(--eg-stage-padding)) + 3 * var(--eg-stage-gap));
+.eg-walkthrough-case-diagram { margin-block-start: .5rem; }
+.eg-walkthrough-case-diagram .puzzle-art {
+  width: clamp(64px, 19cqh, 144px) !important;
+  max-width: 100%;
+  height: auto !important;
+  aspect-ratio: 1;
 }
-.course-copy .eg-walkthrough-scramble {
-  display: flex; flex: none; align-items: center; gap: .5rem;
-  font-size: clamp(.9375rem, 3cqw, 1.0625rem);
+.eg-walkthrough-case-diagram svg { width: 100%; height: 100%; }
+@container course-stage (max-width: 439px) and (orientation: portrait) {
+  .eg-walkthrough-case-diagram .puzzle-art { width: clamp(64px, 13cqh, 112px) !important; }
 }
-.eg-walkthrough-scramble code {
-  flex: 1; min-width: 0; white-space: nowrap;
-  height: var(--eg-scramble-height); line-height: var(--eg-scramble-height);
-  overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: thin;
-}
-.eg-walkthrough-scramble .eg-random-case { flex: none; display: grid; place-items: center; width: 44px; height: var(--eg-scramble-height); padding: 0; }
-.eg-walkthrough-scramble .eg-random-case:disabled { opacity: .55; cursor: default; }
-.eg-walkthrough-caption .eg-walkthrough-stages {
-  flex: 1 1 0; min-height: 0; max-height: none;
-  overflow-y: auto; overscroll-behavior-y: contain; overflow-anchor: none; scrollbar-gutter: stable;
-}
-.eg-demo-stages { list-style: none; padding: 0; margin-block: var(--eg-stages-spacing) 0; display: grid; gap: var(--eg-stage-gap); }
-.eg-demo-stages .eg-demo-stage-button {
-  display: block; width: 100%; min-height: 44px; padding: var(--eg-stage-padding) .55rem;
-  border: 0; border-inline-start: 2px solid var(--border-default); background: transparent;
-  color: inherit; font: inherit; text-align: start; cursor: pointer;
-}
-.eg-demo-stages .eg-demo-stage-button:hover { background: var(--muted); }
-.eg-demo-stages .eg-demo-stage-button[aria-current="step"] { border-inline-color: var(--accent); background: var(--accent-soft); }
-.eg-demo-stages .eg-demo-stage-button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
-.eg-demo-stages :is(.eg-demo-stage-title, code) { display: block; font-size: inherit; }
-.eg-beyond li + li { margin-block-start: .5rem; }
+
 
 @container course-stage (orientation: landscape) and (min-width: 440px) and (min-height: 360px) {
   .course-stage[data-tutorial-layout='F'] .course-caption.eg-quiz-caption {

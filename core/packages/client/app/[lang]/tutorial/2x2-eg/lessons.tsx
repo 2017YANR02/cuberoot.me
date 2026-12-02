@@ -1,28 +1,22 @@
 'use client';
 
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, Dice5, Play, Shuffle } from '@app-foundation/icons/lucide';
-import AlgPlayer, { type AlgPlayerHandle } from '@/components/AlgPlayer/AlgPlayer';
+import { Fragment, useState } from 'react';
+import { ArrowDown, Play, Shuffle } from '@app-foundation/icons/lucide';
 import { AlgFormulaReadRow } from '@/components/AlgFormulaRow';
 import { Tooltip } from '@/components/Tooltip';
 import { T, tr } from '@/i18n/tr';
-import { syncPlayerToMoveCount } from '@/lib/recon-alg-utils';
-import { CUBE_FRAMING_EDGE, LessonPane, TutorialAlgDemo } from '../components/InteractiveTutorial';
-import useTeachingFollow from '../components/useTeachingFollow';
+import { TutorialAlgDemo } from '../components/InteractiveTutorial';
 import { TWO_BY_TWO_ORIENTATION } from '../lib/2x2-state';
 import { BottomDiagram, BottomRecognitionDiagram, TopDiagram } from './diagrams';
 import CaseComparisonDialog from './CaseComparisonDialog';
 import GroupRecognitionDialog, { groupRecognition, type GroupObservation } from './GroupRecognitionDialog';
 import SolveComparison from './SolveComparison';
 import {
-  EG_BOTTOM, EG_BOTTOM_ROW_LABELS, EG_CASES, EG_SETS, EG_SHAPES, egCase, egCaseName, egMoves, splitEgAlgGroups,
+  EG_BOTTOM, EG_BOTTOM_ROW_LABELS, EG_CASES, EG_SETS, EG_SHAPES, egCase, egCaseName, splitEgAlgGroups,
   type EgCase, type EgSet, type EgShape,
 } from './lesson-data';
 import { egPalette, useEgOrientation } from './orientation';
-import {
-  EG_SCRAMBLE_ORIENTATION, EG_WALKTHROUGH, inTeachingColors, loadEgWalkthrough, planEgWalkthrough,
-  randomEgWalkthrough, type EgWalkthrough,
-} from './walkthrough-data';
+import { EG_WALKTHROUGH, inTeachingColors } from './walkthrough-data';
 
 export function Overview() {
   return <figure className="eg-reading eg-overview">
@@ -217,126 +211,5 @@ export function CaseIndex({ set, shape }: { set: EgSet; shape: EgShape }) {
       onReset={() => setObservations([])} onClose={closeRecognition} onLearn={setDemo} />}
     {demo && <EgAlgDialog entry={demo} onClose={() => setDemo(null)} />}
     {showComparison && selected.length === 2 && <CaseComparisonDialog first={selected[0]} second={selected[1]} onClose={() => setShowComparison(false)} />}
-  </div>;
-}
-
-function walkthroughStages(example: EgWalkthrough | null, orientation: string) {
-  if (!example) return { stages: [], solve: '', markers: [] };
-  const { face, hold, regrip, align, entry, finish } = example;
-  const bottom = egPalette(orientation).name('D');
-  const set = EG_SETS.find(item => item.id === entry.set)!.name;
-  const caseName = egCaseName(entry.id);
-  const sections = [
-    { alg: face, title: { zh: `拼${bottom.zh}面`, en: `Build the ${bottom.en} face` } },
-    { alg: egMoves(hold, regrip, align), title: { zh: '摆好公式起手位', en: 'Set up the algorithm starting position' } },
-    { alg: entry.alg, title: { zh: `选 ${set} 的 ${caseName.zh} 公式`, en: `Use the ${set} algorithm for ${caseName.en}` } },
-    { alg: finish, title: { zh: '对齐顶层（AUF）', en: 'AUF' } },
-  ].filter(section => section.alg);
-  let moves = 0;
-  const stages = sections.map(section => {
-    const from = moves;
-    moves += section.alg.split(' ').length;
-    return { ...section, from };
-  });
-  return { stages, solve: egMoves(...stages.map(stage => stage.alg)), markers: stages.slice(1).map(stage => stage.from) };
-}
-
-export function Walkthrough() {
-  const orientation = useEgOrientation();
-  const player = useRef<AlgPlayerHandle>(null);
-  const [scramble, setScramble] = useState(EG_WALKTHROUGH);
-  const [step, setStep] = useState(0);
-  const [loading, setLoading] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const example = useMemo(() => planEgWalkthrough(scramble, orientation), [scramble, orientation]);
-  const { stages, solve, markers } = useMemo(() => walkthroughStages(example, orientation), [example, orientation]);
-  const current = stages.findLastIndex(stage => step >= stage.from);
-  const lessonKey = `${scramble.start}:${orientation}`;
-  const randomCaseLabel = tr({ zh: '随机换例', en: 'Random case' });
-  const { paneProps, playbackProps } = useTeachingFollow(step, lessonKey);
-
-  useEffect(() => {
-    if (example) return;
-    let cancelled = false;
-    void loadEgWalkthrough(scramble.start).then(prepared => {
-      if (!cancelled) setScramble(current => current === scramble ? prepared : current);
-    }, () => {
-      if (!cancelled) setFailed(true);
-    });
-    return () => { cancelled = true; };
-  }, [example, scramble]);
-
-  async function shuffle() {
-    setLoading(true);
-    setFailed(false);
-    try {
-      setScramble(await randomEgWalkthrough(scramble.start));
-      setStep(0);
-    } catch {
-      setFailed(true);
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  return <LessonPane layout="B" captionProps={{ className: 'eg-walkthrough-caption' }}
-    cube={<div className="course-cube" data-course-cube {...playbackProps}>
-      <AlgPlayer ref={player} key={lessonKey} puzzle="2x2" set="" engine="sim" fillPane maxFramingEdge={CUBE_FRAMING_EDGE}
-        orientation={EG_SCRAMBLE_ORIENTATION} setup={scramble.start} alg={solve} stepMarkers={markers}
-        pauseAfterSteps={markers} sectionPauseMs={600} moveDurationMs={720} onStepChange={setStep} />
-    </div>}>
-    <div className="course-copy eg-copy" data-course-section="eg-walkthrough">
-      <p className="eg-walkthrough-scramble">
-        <Tooltip content={tr({ zh: '白顶绿前', en: 'White up, green front' })}>{tip =>
-          <span {...tip} tabIndex={0} role="img" aria-label={tr({ zh: '打乱，白顶绿前', en: 'Scramble, white up and green front' })}>
-            <Shuffle size="1em" aria-hidden="true" />
-          </span>}
-        </Tooltip>
-        <code key={scramble.start} tabIndex={0}>{scramble.start}</code>
-        <Tooltip content={randomCaseLabel} disabled={loading}>{tip =>
-          <button {...tip} type="button" className="btn-secondary eg-random-case" aria-label={randomCaseLabel}
-            disabled={loading} aria-busy={loading} onClick={shuffle}>
-            <Dice5 size={16} aria-hidden="true" />
-          </button>
-        }</Tooltip>
-      </p>
-      <div className="eg-walkthrough-stages" {...paneProps}>
-        <ol className="eg-demo-stages">
-          {stages.map((stage, index) => <li key={stage.from}>
-            <button type="button" className="eg-demo-stage-button" aria-current={index === current ? 'step' : undefined}
-              onClick={() => syncPlayerToMoveCount(player.current?.getPlayer(), stage.from)}>
-              <span className="eg-demo-stage-title"><T {...stage.title} /></span>
-              <code>{stage.alg}</code>
-            </button>
-          </li>)}
-        </ol>
-      </div>
-      {failed && <p role="status">{example
-        ? <T zh="换例失败，请重试。" en="Couldn’t load another case. Try again." />
-        : <T zh="示范加载失败，请随机换例。" en="Couldn’t load the walkthrough. Try another case." />}</p>}
-    </div>
-  </LessonPane>;
-}
-
-export function Beyond() {
-  const top = egPalette(useEgOrientation()).name('U');
-  return <div className="eg-reading eg-beyond">
-    <h2><T zh="把识别提到观察阶段" en="Move recognition into inspection" /></h2>
-    <ol>
-      <li><T zh="先追踪拼底面时会落下去的角，预判底层是 CLL、EG-1 还是 EG-2。"
-        en="Trace the corners that will go down and predict whether you will get CLL, EG-1 or EG-2." /></li>
-      <li><T zh={`然后在转动之前预判顶层的${top.zh}格形状。练熟后再加侧色，尝试预判到具体公式。`}
-        en={`Next, predict the pattern of ${top.en} stickers before turning. Once that is comfortable, track the side colors and predict the exact algorithm.`} /></li>
-      <li><T zh="最后练 AUF。选一个显眼的顶角侧色，记住它做完公式会去哪一面，再和底排对齐。"
-        en="Add AUF last. Follow one distinctive top-corner side sticker through the algorithm and use its destination to align with the bottom." /></li>
-    </ol>
-    <h3><T zh="补充演示" en="More demonstrations" /></h3>
-    <ul>
-      <li><a href="https://jperm.net/2x2/faster" target="_blank" rel="noreferrer"><T zh="J Perm 二阶进阶系列（含底面规划与 EG-1）" en="J Perm’s advanced 2×2 series, including first-face planning and EG-1" /></a></li>
-      <li><a href="https://www.youtube.com/watch?v=FGffhaPiryE" target="_blank" rel="noreferrer"><T zh="J Perm 的 EG-2 与 Anti-CLL 示范" en="J Perm’s EG-2 and Anti-CLL demonstration" /></a></li>
-      <li><a href="https://www.youtube.com/watch?v=6-7YaX1Lcs0" target="_blank" rel="noreferrer"><T zh="J Perm 的一观预判示范" en="J Perm’s one-looking demonstration" /></a></li>
-    </ul>
-    <p className="eg-note"><T zh="公式沿用 CubeRoot《2×2 EG》讲义的分组与编号，部分 case 的公式来自站内公式库。"
-      en="The case groups and labels come from CubeRoot’s 2×2 EG handout. Some algorithms come from the site’s catalog." /></p>
   </div>;
 }

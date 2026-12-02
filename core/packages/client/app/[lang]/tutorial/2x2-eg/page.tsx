@@ -10,9 +10,10 @@ import InteractiveTutorial, { type CourseChapter, type CoursePosition } from '..
 import { TWO_BY_TWO_ORIENTATION } from '../lib/2x2-state';
 import { egCase, EG_SETS, EG_SHAPES } from './lesson-data';
 import { TopDiagram } from './diagrams';
-import { Beyond, CaseIndex, Overview, SetGuide, Walkthrough, WhyEg } from './lessons';
+import { CaseIndex, Overview, SetGuide, WhyEg } from './lessons';
 import GroupSelectionPractice from './GroupSelectionPractice';
 import { EgOrientationContext } from './orientation';
+import Walkthrough from './Walkthrough';
 import './eg-course.css';
 
 const chapters: CourseChapter[] = [
@@ -40,10 +41,7 @@ const chapters: CourseChapter[] = [
   })),
   {
     id: 'practice', title: { zh: '完整示范', en: 'Full walkthrough' },
-    sections: [
-      { id: 'walkthrough', title: { zh: '完整示范', en: 'Full walkthrough' }, stage: () => <Walkthrough /> },
-      { id: 'inspection', title: { zh: '预判与视频', en: 'Inspection and videos' }, index: () => <Beyond /> },
-    ],
+    sections: [{ id: 'walkthrough', title: { zh: '完整示范', en: 'Full walkthrough' }, stage: () => <Walkthrough /> }],
   },
 ];
 

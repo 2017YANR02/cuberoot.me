@@ -70,7 +70,7 @@ const tutorialSamples = new Map([
     ['', '.eg-overview'],
     ['?step=cll&section=o', '.eg-case-grid'],
     ['?section=side-colors', '[data-course-section="side-colors"]'],
-    ['?step=practice', '[data-course-section="eg-walkthrough"]'],
+    ['?step=practice', '[data-course-section="walkthrough"]'],
   ]],
   ['lbl', [
     ['?step=structure', '.lbl-lesson-scroll [data-tutorial-layout]'],
