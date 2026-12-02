@@ -245,7 +245,8 @@ describe('shared TimerMoreMenu interaction and viewport contract', () => {
 
     await openMenu();
     await act(async () => document.body.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })));
-    expect(document.querySelector('.more-menu-panel')).toBeNull();
+    expect(first.trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(document.querySelector('.more-menu-panel:not([inert])')).toBeNull();
   });
 
   it('runs a real bound effect, closes, and makes unbound/disabled actions inert', async () => {

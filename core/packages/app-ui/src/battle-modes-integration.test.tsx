@@ -91,6 +91,7 @@ describe('installed app multiplayer modes', () => {
   let root: Root;
 
   beforeEach(() => {
+    vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
     // Room fixtures never contact the production live relay.
     vi.stubGlobal('WebSocket', class extends EventTarget {
       static OPEN = 1;
