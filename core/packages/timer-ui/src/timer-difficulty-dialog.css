@@ -22,7 +22,6 @@
 .timer-difficulty-trigger:disabled,
 .timer-difficulty-actions button:disabled { opacity: .5; cursor: default; }
 .timer-room-dialog.timer-difficulty-dialog {
-  --af-glass-content: none;
   /* anchored-panel: clamped (trigger geometry and viewport bounds in TimerDifficultyDialog). */
   position: fixed;
   z-index: 80;
@@ -30,7 +29,7 @@
   width: min(380px, calc(100vw - 16px));
   max-height: calc(100dvh - 16px);
   box-sizing: border-box;
-  background: var(--popover);
+  background: transparent;
   box-shadow: 0 8px 24px color-mix(in srgb, var(--foreground) 14%, transparent);
 }
 .timer-difficulty-dialog .timer-random-difficulty-body,

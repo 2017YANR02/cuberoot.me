@@ -44,7 +44,7 @@ describe('TimerDeviceCenter', () => {
       .find((button) => button.textContent?.includes('Smart cube'))!;
     await act(async () => item.click());
     expect(onSmartCube).toHaveBeenCalledOnce();
-    expect(document.body.querySelector('[role="menu"]')).toBeNull();
+    await vi.waitFor(() => expect(document.body.querySelector('[role="menu"]')).toBeNull());
     expect(onStackmat).not.toHaveBeenCalled();
   });
 
@@ -114,7 +114,7 @@ describe('TimerDeviceCenter', () => {
       // The browser picker must run before this click loses user activation.
       expect(onSelect).toHaveBeenCalledTimes(disabled ? 0 : 1);
     });
-    expect(host.querySelector('[role="menu"]')).toBeNull();
+    await vi.waitFor(() => expect(host.querySelector('[role="menu"]')).toBeNull());
   });
 
   it('closes on Escape and outside pointer-down, returning focus to the trigger', async () => {
@@ -128,12 +128,12 @@ describe('TimerDeviceCenter', () => {
     const trigger = document.body.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')!;
     await act(async () => trigger.click());
     await act(async () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
-    expect(document.body.querySelector('[role="menu"]')).toBeNull();
+    await vi.waitFor(() => expect(document.body.querySelector('[role="menu"]')).toBeNull());
     expect(document.activeElement).toBe(trigger);
 
     await act(async () => trigger.click());
     await act(async () => document.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
-    expect(document.body.querySelector('[role="menu"]')).toBeNull();
+    await vi.waitFor(() => expect(document.body.querySelector('[role="menu"]')).toBeNull());
   });
 
   it('keeps the fake-cube utility below Stackmat and reachable while a cube is connected', async () => {
@@ -153,6 +153,6 @@ describe('TimerDeviceCenter', () => {
     await act(async () => items[2].click());
     expect(onFakeCube).toHaveBeenCalledOnce();
     expect(onCube).not.toHaveBeenCalled();
-    expect(host.querySelector('[role="menu"]')).toBeNull();
+    await vi.waitFor(() => expect(host.querySelector('[role="menu"]')).toBeNull());
   });
 });

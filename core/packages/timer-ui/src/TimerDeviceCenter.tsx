@@ -1,8 +1,9 @@
 import { Bluetooth, Mic, Timer } from 'lucide-react';
-import { useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 
 import type { TimerDeviceKind } from '@cuberoot/shared/timer/device-contract';
-import { usePopoverDismiss } from './usePopoverDismiss';
+import { Menu } from '@app-foundation/ui-controls/glisse';
+import './timer-menu-surface.css';
 import { usePanelClamp } from './usePanelClamp';
 
 export { TIMER_DEVICE_CENTER_LABELS } from '@cuberoot/shared/timer/device-contract';
@@ -50,73 +51,65 @@ export function TimerDeviceCenter({
   menuLabel,
   hideTooltip = false,
 }: TimerDeviceCenterProps) {
-  const [open, setOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [card, setCard] = useState<HTMLDivElement | null>(null);
   const ownTriggerRef = useRef<HTMLButtonElement>(null);
   const triggerRef = suppliedTriggerRef ?? ownTriggerRef;
   const panelRef = useRef<HTMLDivElement>(null);
-  usePopoverDismiss(open, () => setOpen(false), panelRef, triggerRef);
-  usePanelClamp(open, panelRef);
-
-  if (items.length === 0) return null;
-
-  const active = items.some((item) => item.active);
+  const active = items.some(item => item.active);
   const soleItem = items.length === 1 ? items[0] : undefined;
   const directItem = soleItem && (directSingleItem
     || (soleItem.kind === 'smart-cube' && soleItem.active && !soleItem.disabled)) ? soleItem : undefined;
+  const hasMenu = items.length > 0 && !directItem;
+  useLayoutEffect(() => {
+    const menu = menuRef.current;
+    if (!menu) return;
+    const trigger = menu.querySelector<HTMLButtonElement>('button')!;
+    triggerRef.current = trigger;
+    trigger.classList.add('shell-device-center-trigger');
+    if (!hideTooltip) trigger.title = ariaLabel;
+    const syncCard = () => {
+      const panel = menu.querySelector<HTMLDivElement>('.lg-menu-card[data-phase="open"]');
+      if (panel) panel.setAttribute('aria-label', menuLabel);
+      panelRef.current = panel;
+      setCard(panel);
+    };
+    const escapeOutsideCard = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && trigger.getAttribute('aria-expanded') === 'true'
+        && !panelRef.current?.contains(event.target as Node)) {
+        trigger.click();
+        trigger.focus();
+      }
+    };
+    document.addEventListener('keydown', escapeOutsideCard);
+    syncCard();
+    const observer = new MutationObserver(syncCard);
+    observer.observe(menu, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-phase'] });
+    return () => {
+      observer.disconnect();
+      document.removeEventListener('keydown', escapeOutsideCard);
+      if (triggerRef.current === trigger) triggerRef.current = null;
+      trigger.removeAttribute('title');
+    };
+  }, [hasMenu, triggerRef, hideTooltip, ariaLabel, menuLabel]);
+  usePanelClamp(Boolean(card && hasMenu), panelRef);
+
+  if (!items.length) return null;
   return (
     <div className={`shell-device-center${active ? ' is-active' : ''}${className ? ` ${className}` : ''}`} data-no-timer>
-      <button
-        aria-expanded={directItem ? undefined : open}
-        aria-haspopup={directItem ? 'dialog' : 'menu'}
-        aria-label={directItem?.label ?? ariaLabel}
-        className="shell-device-center-trigger"
-        disabled={directItem?.disabled}
-        onClick={() => {
-          if (directItem) {
-            setOpen(false);
-            directItem.onSelect();
-          } else {
-            setOpen((value) => !value);
-          }
-        }}
-        ref={triggerRef}
-        title={hideTooltip ? undefined : directItem?.label ?? ariaLabel}
-        type="button"
-      >
+      {directItem ? <button type="button" aria-haspopup="dialog" aria-label={directItem.label}
+        className="shell-device-center-trigger" disabled={directItem.disabled} onClick={directItem.onSelect}
+        ref={triggerRef} title={hideTooltip ? undefined : directItem.label}>
         <Bluetooth aria-hidden="true" size={16} />
-      </button>
-      {open && (
-        <div
-          aria-label={menuLabel}
-          className="shell-device-center-menu"
-          data-site-surface="popover"
-          ref={panelRef}
-          role="menu"
-        >
-          {items.map((item) => (
-            <button
-              aria-disabled={item.disabled || undefined}
-              className={`shell-device-center-item${item.active ? ' is-active' : ''}`}
-              disabled={item.disabled}
-              key={item.id}
-              onClick={() => {
-                setOpen(false);
-                item.onSelect();
-              }}
-              role="menuitem"
-              type="button"
-            >
-              <span className="shell-device-center-item-icon">
-                {item.icon ?? iconForKind(item.kind ?? 'smart-cube')}
-              </span>
-              <span className="shell-device-center-item-copy">
-                <strong>{item.label}</strong>
-                {item.detail && <small>{item.detail}</small>}
-              </span>
-            </button>
-          ))}
-        </div>
-      )}
+      </button> : <Menu ref={menuRef} aria-label={ariaLabel} icon={<Bluetooth aria-hidden="true" size={16} />}
+        items={items.map(item => ({
+          icon: item.icon ?? iconForKind(item.kind ?? 'smart-cube'),
+          label: <span className="shell-device-center-item-copy" data-connected={item.active || undefined}>
+            <strong>{item.label}</strong>{item.detail && <small>{item.detail}</small>}
+          </span>,
+          disabled: item.disabled,
+          onSelect: item.onSelect,
+        }))} />}
       {children}
     </div>
   );

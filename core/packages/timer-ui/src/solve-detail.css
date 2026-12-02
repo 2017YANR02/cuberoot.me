@@ -37,7 +37,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: max(20px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right))
+  padding: max(20px, var(--sat, env(safe-area-inset-top))) max(20px, env(safe-area-inset-right))
     max(20px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
   background: var(--modal-overlay, var(--foreground));
 }
@@ -368,7 +368,7 @@
 
 .timer-solve-detail-full-head {
   flex: none;
-  padding: max(10px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 10px
+  padding: max(10px, var(--sat, env(safe-area-inset-top))) max(16px, env(safe-area-inset-right)) 10px
     max(16px, env(safe-area-inset-left));
   border-bottom: 1px solid var(--shell-divider);
 }
@@ -420,7 +420,7 @@
 
 @media (max-width: 540px) {
   .timer-solve-detail-overlay {
-    padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
+    padding: max(8px, var(--sat, env(safe-area-inset-top))) max(8px, env(safe-area-inset-right))
       max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
   }
 

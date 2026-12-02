@@ -1918,7 +1918,7 @@ export function createNativeTimerPageOptions(): WechatMiniprogram.Page.Options<R
       p.replayRequest?.abort(); p.replayRequest = undefined;
       p.difficultyPress = undefined;
       p.draft = '';
-      this.setData({ sheet: p.sheet, resultsWorkspace, orientationMenu: null, toolbarMenu: Boolean(menu), toolbarMenuStyle: menu ? menuPosition() : '', draft: p.draft, formError: '',
+      this.setData({ sheet: p.sheet, resultsWorkspace, orientationMenu: null, toolbarMenu: Boolean(menu), toolbarMenuLeaving: false, toolbarMenuStyle: menu ? menuPosition() : '', draft: p.draft, formError: '',
         ...(settings ? { ...nativeSettingsData(p, timer, p.locale ?? getMiniProgramLocale()), settings: timer.settings,
           ...nativeLivePreviewData(p, timer.cubeConnected ? timer.facelets : null, nativeTimerLiveView(timer.settings.liveCubeView)),
           inspectionAlertsHelp: null, liveShare: p.liveShare?.snapshot() ?? null, liveShareCopy: nativeTimerLiveShareCopy(p.locale),
@@ -2042,9 +2042,16 @@ export function createNativeTimerPageOptions(): WechatMiniprogram.Page.Options<R
       }
       stopNativeSolver(p, true);
       stopNativeBulkScrambles(p);
+      // A selection may hand focus straight to the manual editor or device picker.
+      const closingMenu = e && p.sheet && nativeToolbarMenus[p.sheet];
       p.sheet = ''; p.nativeTimer?.setAutoReadyBlocked(Boolean(p.localBattle || p.netMode || p.layoutEditing || p.manualEditing)); p.sheetGeneration = (p.sheetGeneration ?? 0) + 1;
       p.competitionRequest = (p.competitionRequest ?? 0) + 1;
-      this.setData({ sheet: '', resultsWorkspace: false, orientationMenu: null, inspectionAlertsHelp: null, bulkProjectMenu: null });
+      const clearSheet = () => this.setData({ sheet: '', toolbarMenuLeaving: false, resultsWorkspace: false, orientationMenu: null, inspectionAlertsHelp: null, bulkProjectMenu: null });
+      if (closingMenu) {
+        const generation = p.sheetGeneration;
+        this.setData({ toolbarMenuLeaving: true });
+        setTimeout(() => { if (p.active && generation === p.sheetGeneration) clearSheet(); }, 150);
+      } else clearSheet();
       refresh(p);
     },
     choosePlayerCount(e: WechatMiniprogram.PickerChange) {

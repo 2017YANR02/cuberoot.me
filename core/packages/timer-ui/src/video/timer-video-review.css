@@ -82,7 +82,7 @@
   flex-shrink: 0;
 }
 .settings-dialog-backdrop:has(.timer-video-dialog):not(:has([data-viewfinder], [data-review-results])) {
-  --review-top: max(12px, env(safe-area-inset-top));
+  --review-top: max(12px, var(--sat, env(safe-area-inset-top)));
   --review-bottom: max(12px, env(safe-area-inset-bottom));
   padding: var(--review-top) max(12px, env(safe-area-inset-right)) var(--review-bottom) max(12px, env(safe-area-inset-left));
 }
@@ -246,7 +246,7 @@
 [data-viewfinder] button[data-shutter='stop']::before { inset: 27%; border-radius: 16%; }
 [data-viewfinder] .timer-video-source-action { left: max(16px, env(safe-area-inset-left)); bottom: max(12px, env(safe-area-inset-bottom)); }
 [data-viewfinder] .camera-flip { right: max(16px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom)); }
-[data-viewfinder] .camera-timed-capture { top: max(12px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right)); }
+[data-viewfinder] .camera-timed-capture { top: max(12px, var(--sat, env(safe-area-inset-top))); right: max(16px, env(safe-area-inset-right)); }
 [data-viewfinder] .camera-mode {
   position: absolute;
   left: 50%;
@@ -276,14 +276,14 @@
     bottom: 50%;
     transform: translate(50%, 50%);
   }
-  [data-viewfinder] .camera-flip { top: max(12px, env(safe-area-inset-top)); bottom: auto; }
+  [data-viewfinder] .camera-flip { top: max(12px, var(--sat, env(safe-area-inset-top))); bottom: auto; }
   [data-viewfinder] .timer-video-source-action { left: auto; right: max(16px, env(safe-area-inset-right)); }
   [data-viewfinder] .camera-timed-capture { top: auto; right: auto; bottom: max(12px, env(safe-area-inset-bottom)); left: max(16px, env(safe-area-inset-left)); }
   [data-viewfinder] .camera-mode { left: auto; right: max(6px, env(safe-area-inset-right)); bottom: 50%; writing-mode: vertical-rl; transform: translateY(50%); padding: 12px 3px; }
 }
 [data-viewfinder] .camera-clock {
   position: absolute;
-  top: max(12px, env(safe-area-inset-top));
+  top: max(12px, var(--sat, env(safe-area-inset-top)));
   left: 50%;
   transform: translateX(-50%);
   border-radius: 8px;
@@ -296,7 +296,7 @@
 [data-viewfinder] .video-recon-camera-disconnect {
   position: absolute;
   left: max(12px, env(safe-area-inset-left));
-  top: calc(max(12px, env(safe-area-inset-top)) + 54px);
+  top: calc(max(12px, var(--sat, env(safe-area-inset-top))) + 54px);
   width: 44px;
   height: 44px;
 }
@@ -381,7 +381,7 @@
   .timer-video-review [data-live-review] > .video-recon-camera-layout {
     grid-template: minmax(0, 1fr) / minmax(0, 57fr) minmax(0, 43fr);
   }
-  .timer-live-review { padding-top: max(16px, env(safe-area-inset-top)); }
+  .timer-live-review { padding-top: max(16px, var(--sat, env(safe-area-inset-top))); }
 }
 
 .timer-video-review [data-viewfinder] .recon-stage-duration { display: none; }

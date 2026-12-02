@@ -6,7 +6,7 @@
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+  padding: max(12px, var(--sat, env(safe-area-inset-top))) max(12px, env(safe-area-inset-right))
     max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
   background: var(--modal-overlay, var(--foreground));
   overscroll-behavior: contain;
@@ -212,7 +212,7 @@
 @media (max-width: 480px) {
   .timer-drill-picker__backdrop {
     align-items: stretch;
-    padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
+    padding: max(8px, var(--sat, env(safe-area-inset-top))) max(8px, env(safe-area-inset-right))
       max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
   }
 

@@ -284,7 +284,6 @@ import {
 } from '@cuberoot/timer-ui';
 import {
   Video,
-  Clock3,
   Grid2X2,
   Settings as SettingsIcon,
   Search,
@@ -6200,7 +6199,7 @@ children: <>
           onClick={() => selectPrimaryView('timer')}
           type="button"
         >
-          <Clock3 aria-hidden="true" size={20} />
+          <span className="timer-navigation-icon" aria-hidden="true" />
           {showNavigationLabels && <span>{copy.timer}</span>}
         </button>
         <button

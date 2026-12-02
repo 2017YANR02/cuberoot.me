@@ -1,18 +1,18 @@
 /* Shared roles consume one material; host adapters retain their own geometry. */
-[data-site-surface='panel']:not(:where(.af-glass-surface)) { background: var(--card); }
-:is([data-site-surface='dialog'], [data-site-surface='popover'], [data-site-surface='heading']):not(:where(.af-glass-surface)) {
+[data-site-surface='panel']:not(:where(.af-glass-surface, .timer-glisse-panel)) { background: var(--card); }
+:is([data-site-surface='dialog'], [data-site-surface='popover'], [data-site-surface='heading']):not(:where(.af-glass-surface, .timer-glisse-panel)) {
   background: var(--popover);
 }
 
-body[data-site-scenery] [data-site-surface='panel']:not(:where(.af-glass-surface)) {
+body[data-site-scenery] [data-site-surface='panel']:not(:where(.af-glass-surface, .timer-glisse-panel)) {
   background-color: var(--glass-surface-bg);
 }
-body[data-site-scenery] [data-site-surface='heading']:not(:where(.af-glass-surface)) {
+body[data-site-scenery] [data-site-surface='heading']:not(:where(.af-glass-surface, .timer-glisse-panel)) {
   background: var(--sticky-thead-background, var(--glass-popover-bg));
   -webkit-backdrop-filter: var(--glass-filter);
   backdrop-filter: var(--glass-filter);
 }
-body[data-site-scenery] [data-site-surface='popover']:not(:where(.af-glass-surface)) {
+body[data-site-scenery] [data-site-surface='popover']:not(:where(.af-glass-surface, .timer-glisse-panel)) {
   background-color: var(--glass-popover-bg);
   box-shadow: var(--glass-shadow);
 }
@@ -25,7 +25,7 @@ body[data-site-scenery] [data-site-surface='popover']:not(:where(.af-glass-surfa
 }
 
 /* Legacy roles paint directly for compatibility with their existing layout. */
-body[data-site-scenery] :is([data-site-surface='panel'], [data-site-surface='popover']):not(:where(.af-glass-surface)) {
+body[data-site-scenery] :is([data-site-surface='panel'], [data-site-surface='popover']):not(:where(.af-glass-surface, .timer-glisse-panel)) {
   --af-glass-border-image: var(--af-studio-rim, none), var(--af-glass-border-gradient, none);
   --af-glass-border-clip: border-box, var(--af-glass-border-region, padding-box);
   background-image: var(--af-glass-border-image);
@@ -78,7 +78,7 @@ body[data-site-scenery] .timer-modal.settings-modal {
 .timer-video-glass:is(.is-viewfinder, :has([data-viewfinder])) > :is(.timer-room-dialog-head, .settings-dialog-heading) {
   position: absolute;
   z-index: 6;
-  inset: max(12px, env(safe-area-inset-top)) auto auto max(12px, env(safe-area-inset-left));
+  inset: max(12px, var(--sat, env(safe-area-inset-top))) auto auto max(12px, env(safe-area-inset-left));
   width: auto;
   margin: 0;
 }
@@ -111,7 +111,7 @@ body[data-site-scenery] .timer-modal.settings-modal {
   margin: 0; border-radius: 0; overflow: auto;
   background: var(--background); color: var(--foreground);
 }
-.timer-video-glass:has([data-review-results]) { padding: max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+.timer-video-glass:has([data-review-results]) { padding: max(12px, var(--sat, env(safe-area-inset-top))) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
 :root[data-host-viewport] .timer-room-overlay:has(> .installed-video-review.is-review-result) {
   padding: 0;
 }

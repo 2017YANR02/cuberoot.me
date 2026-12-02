@@ -1,6 +1,7 @@
 'use client';
 
 // Ported from packages/client-vite/src/components/CountryInput/CountryInput.tsx.
+import { TimerMenuPresence, TimerMenuSurface, useInsideTimerMenu } from './TimerMenuSurface';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Globe } from 'lucide-react';
@@ -217,6 +218,8 @@ export function CountryInput(props: CountryInputProps & { host: CountryInputHost
     );
   };
 
+  const insideMenu = useInsideTimerMenu();
+  const Panel = insideMenu ? TimerMenuSurface : 'div';
   return (
     <div ref={ref} className={`country-input ${className ?? ''}${isMulti ? ' country-input--multi' : ''}`.trim()}>
       {(showFlag || showFlagMulti) && <Flag iso2={singleSelected || selected[0]} className="country-input-flag" />}
@@ -245,8 +248,8 @@ export function CountryInput(props: CountryInputProps & { host: CountryInputHost
           preserveFocus
         />
       )}
-      {open && (matches.length > 0 || allLabel || continentGroups.length > 0) && (
-        <div ref={panelRef} className="country-input-popup" data-site-surface="popover" onKeyDown={event => { if (event.key === 'Escape') setOpen(false); }}>
+      <TimerMenuPresence animate={insideMenu}>{open && (matches.length > 0 || allLabel || continentGroups.length > 0) && (
+        <Panel {...(insideMenu ? { anchorRef: ref } : {})} ref={panelRef} className="country-input-popup" data-site-surface="popover" onKeyDown={event => { if (event.key === 'Escape') setOpen(false); }}>
           {isMulti && selected.length > 0 && (
             <div className="country-input-chips">
               {selected.map(renderChip)}
@@ -281,8 +284,8 @@ export function CountryInput(props: CountryInputProps & { host: CountryInputHost
           )}
           {pinned.map(renderCountry)}
           {others.map(renderCountry)}
-        </div>
-      )}
+        </Panel>
+      )}</TimerMenuPresence>
     </div>
   );
 

@@ -54,7 +54,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+  padding: max(16px, var(--sat, env(safe-area-inset-top))) max(16px, env(safe-area-inset-right))
     max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
   background: color-mix(in srgb, var(--background) 55%, transparent);
   backdrop-filter: var(--timer-overlay-filter, var(--glass-filter));
@@ -171,7 +171,7 @@
 @media (max-width: 480px) {
   .timer-history-compare-backdrop {
     align-items: stretch;
-    padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
+    padding: max(8px, var(--sat, env(safe-area-inset-top))) max(8px, env(safe-area-inset-right))
       max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
   }
 

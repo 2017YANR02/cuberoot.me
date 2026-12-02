@@ -1,5 +1,6 @@
 'use client';
 
+import { TimerMenuPresence, TimerMenuSurface } from './TimerMenuSurface';
 import { getUsableViewport } from './host-viewport';
 import type { TimerMoreActionId, TimerMoreActionState } from '@cuberoot/shared/timer';
 import {
@@ -237,7 +238,7 @@ export function TimerMoreMenu({
   } satisfies CSSProperties : undefined;
 
   const menu = open && typeof document !== 'undefined' ? createPortal(
-    <div
+    <TimerMenuSurface anchorRef={triggerRef}
       aria-label={triggerLabel}
       className="more-menu-panel"
       data-site-surface="popover"
@@ -294,7 +295,7 @@ export function TimerMoreMenu({
           </button>
         );
       })}
-    </div>,
+    </TimerMenuSurface>,
     document.body,
   ) : null;
 
@@ -319,7 +320,7 @@ export function TimerMoreMenu({
       >
         <MoreHorizontal aria-hidden="true" size={14} />
       </button>
-      {menu}
+      <TimerMenuPresence>{menu}</TimerMenuPresence>
     </div>
   );
 }

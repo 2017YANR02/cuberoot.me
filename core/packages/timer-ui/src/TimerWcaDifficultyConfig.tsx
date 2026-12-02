@@ -1,3 +1,4 @@
+import { TimerMenuPresence } from './TimerMenuSurface';
 import BoolToggle from './BoolToggle';
 import './compact-select.css';
 import { MethodStagePicker } from './TimerPuzzlePicker';
@@ -197,7 +198,7 @@ export function TimerWcaDifficultyConfig({
       {topControlsSlot ? createPortal(<>{mergeSlot === undefined && mergeControl}{!toggleSlot && difficultyToggle}</>, topControlsSlot) : localControls}
       {toggleSlot && createPortal(difficultyToggle, toggleSlot)}
       {mergeSlot && createPortal(mergeControl, mergeSlot)}
-      {draft !== null && (
+      <TimerMenuPresence>{draft !== null && (
         <TimerDifficultyDialog anchorRef={difficultyTriggerRef} language={language} disabled={disabled} canApply={!model.locked}
           onClose={() => setDraft(null)}
           onApply={() => { persist(draft); setDraft(null); }}
@@ -252,7 +253,7 @@ export function TimerWcaDifficultyConfig({
             </div>
           )}
         </TimerDifficultyDialog>
-      )}
+      )}</TimerMenuPresence>
     </>
   );
 }

@@ -770,6 +770,15 @@ button {
   color: var(--accent);
 }
 
+.primary-nav .timer-navigation-icon {
+  width: 34px;
+  height: 13px;
+  flex: none;
+  background: currentColor;
+  -webkit-mask: url('./timer-navigation.svg') center / contain no-repeat;
+  mask: url('./timer-navigation.svg') center / contain no-repeat;
+}
+
 .primary-nav button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;

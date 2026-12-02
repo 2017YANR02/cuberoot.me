@@ -154,9 +154,8 @@
   padding: 8px max(18px, env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
 }
 @media (min-width: 721px) {
-  .nt-backdrop.nt-settings-backdrop { align-items: center; justify-content: center; padding: 16px; background: color-mix(in srgb, var(--cr-bg) 70%, transparent); }
-  .nt-sheet.nt-settings { display: grid; grid-template-columns: 180px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); width: min(800px, 100%); height: min(640px, 100%); border: 1px solid var(--cr-line); border-radius: 8px; }
-  .nt-settings-head { grid-column: 1 / -1; padding: 12px 20px; min-height: 0; }
+  .nt-sheet.nt-settings { display: grid; grid-template-columns: 180px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .nt-settings-head { grid-column: 1 / -1; }
   .nt-settings-picker { display: none; }
   .nt-settings-rail { display: block; height: 100%; min-width: 0; }
   .nt-settings-rail-items { display: flex; flex-direction: column; gap: 3px; padding: 16px 12px; }
@@ -773,8 +772,8 @@
 .nt-project-choice .nt-icon, .nt-project-tag { flex-shrink: 0; }
 .nt-project-tag { min-width: 1em; font-size: 10px; font-weight: 700; white-space: nowrap; }
 .nt-choice-label { min-width: 0; overflow-wrap: anywhere; }
-.nt-sheet--project .nt-project-choice:not(.is-current) .nt-icon { filter: grayscale(1); }
-.nt-theme-dark .nt-sheet--project .nt-project-choice:not(.is-current) .nt-icon { filter: grayscale(1) brightness(1.5); }
+.nt-sheet--project .nt-project-choice .nt-icon { filter: grayscale(1); }
+.nt-theme-dark .nt-sheet--project .nt-project-choice .nt-icon { filter: grayscale(1) brightness(1.5); }
 .nt-sheet--devices { padding: 6px; border-radius: 12px; }
 .nt-device-menu-option { width: 100%; min-height: 46px; padding: 9px 10px; border-radius: 8px; text-align: left; }
 .nt-device-menu-option.is-active { color: var(--cr-ready); }
@@ -787,12 +786,21 @@
 .nt-sheet.nt-device-dialog { width: min(100%, 420px); padding: 14px; border: 1px solid var(--cr-line); border-radius: 14px; font-size: 14px; }
 .nt-backdrop.nt-smart-timer-backdrop { background: color-mix(in srgb, var(--cr-text) 70%, transparent); }
 .nt-smart-timer-backdrop .nt-device-dialog { width: 100%; border-radius: 8px; font-size: 13px; }
-@supports (backdrop-filter: blur(1px)) {
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .nt-sheet--popover,
   .nt-smart-timer-backdrop .nt-device-dialog,
   .nt-sheet.nt-video-dialog {
     background: color-mix(in srgb, var(--cr-surface) 38%, transparent);
     border-color: color-mix(in srgb, var(--cr-text) 22%, transparent);
+    -webkit-backdrop-filter: blur(10px);
     backdrop-filter: blur(10px);
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .nt-sheet--popover {
+    background: var(--cr-surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
 }
 .nt-device-dialog .nt-sheet-content { height: auto; max-height: 66vh; }
@@ -1062,4 +1070,34 @@
 @media (max-width: 480px) {
   .nt-steps-line .nt-steps-notation { font-size: 12px; }
   .nt-steps-line .nt-steps-comment { font-size: 11px; }
+}
+
+/* Shared by the native WeChat and Douyin toolbar menus. */
+.nt-sheet.nt-sheet--popover {
+  padding: 6px;
+  border-radius: 20px;
+  transform-origin: top center;
+  animation: nt-menu-open 180ms cubic-bezier(.2,.8,.2,1) both;
+}
+.nt-sheet--popover .nt-result { border-radius: 14px; }
+.nt-sheet--popover .nt-choice.is-current,
+.nt-sheet--popover .nt-source-option.is-current {
+  color: var(--cr-text);
+  background-color: color-mix(in srgb, var(--cr-text) 10%, transparent);
+}
+.nt-sheet--popover .nt-result.press-feedback { background-color: color-mix(in srgb, var(--cr-text) 12%, transparent); }
+.nt-sheet.nt-sheet--popover.nt-sheet--leaving {
+  pointer-events: none;
+  animation: nt-menu-close 150ms ease-in both;
+}
+@keyframes nt-menu-open {
+  from { opacity: 0; transform: translateY(-4px) scale(.8,.65); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes nt-menu-close {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: translateY(-4px) scale(.8,.65); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nt-sheet.nt-sheet--popover, .nt-sheet.nt-sheet--popover.nt-sheet--leaving { animation: none; }
 }

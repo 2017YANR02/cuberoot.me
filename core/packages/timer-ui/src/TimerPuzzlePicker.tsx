@@ -1,3 +1,4 @@
+import { TimerMenuPresence, TimerMenuSurface } from './TimerMenuSurface';
 import { variantLabel, stageLabel } from '@cuberoot/shared/timer/scramble-variants';
 import { CubingIcon } from '@cuberoot/event-icon';
 import { TIMER_333_SCRAMBLE_TYPES, timerEventIdFromSelector, timerPuzzleSelection } from '@cuberoot/shared/timer';
@@ -12,6 +13,7 @@ import {
 } from './timer-overlay-control';
 import { CompactSelect } from './CompactSelect';
 import { SearchInput } from './SearchInput';
+import { usePopoverDismiss } from './usePopoverDismiss';
 import { usePopoverPosition } from './usePopoverPosition';
 
 export interface TimerPuzzlePickerItem {
@@ -233,24 +235,10 @@ export function TimerPuzzlePicker({
     }
   }, [controlledOpen, open]);
 
-  useEffect(() => {
-    if (!open) return;
-    const onDocumentMouseDown = (event: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(event.target as Node)) close('outside');
-    };
-    const onDocumentKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        if (submenuId) closeSubmenu();
-        else close('escape', true);
-      }
-    };
-    document.addEventListener('mousedown', onDocumentMouseDown);
-    document.addEventListener('keydown', onDocumentKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', onDocumentMouseDown);
-      document.removeEventListener('keydown', onDocumentKeyDown);
-    };
-  }, [close, closeSubmenu, open, submenuId]);
+  usePopoverDismiss(open, reason => {
+    if (reason === 'escape' && submenuId) closeSubmenu();
+    else close(reason, reason === 'escape');
+  }, rootRef);
 
   // Vite's modern CSS transform can emit Media Queries level-4 range syntax,
   // which older Android System WebViews ignore. Keep the shared picker responsive
@@ -339,8 +327,8 @@ export function TimerPuzzlePicker({
         {triggerContent}
         {showArrow && <ChevronDown className={pill ? `compact-select-arrow${open ? ' open' : ''}` : 'pp-trigger-chevron'} size={14} aria-hidden="true" />}
       </button>
-      {open && (
-        <div className={`pp-popup${hasSubmenus ? ' pp-popup--nested' : ''}${discovery ? ' pp-popup--discovery' : ''}${searchOnly ? ' pp-popup--search-only' : ''}`} id={popupId} ref={panelRef} role="menu"
+      <TimerMenuPresence>{open && (
+        <TimerMenuSurface anchorRef={triggerRef} className={`pp-popup${hasSubmenus ? ' pp-popup--nested' : ''}${discovery ? ' pp-popup--discovery' : ''}${searchOnly ? ' pp-popup--search-only' : ''}`} id={popupId} ref={panelRef} role="menu"
           popover="manual" style={panelStyle}
           data-site-surface={hasSubmenus || searchOnly ? 'popover' : undefined}
           onKeyDown={event => {
@@ -435,8 +423,8 @@ export function TimerPuzzlePicker({
               </button>
             ))}
           </div>}
-        </div>
-      )}
+        </TimerMenuSurface>
+      )}</TimerMenuPresence>
     </div>
     {!combineScrambleTypes && separateTypes && selectedPuzzle === '333' && scrambleTypes.length > 1 && (
       <CompactSelect

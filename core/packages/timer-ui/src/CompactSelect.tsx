@@ -1,5 +1,6 @@
 'use client';
 
+import { TimerMenuPresence, TimerMenuSurface } from './TimerMenuSurface';
 import { ChevronDown } from 'lucide-react';
 import {
   useEffect,
@@ -238,6 +239,8 @@ export function CompactSelect<T extends string | number>({
     </button>
   );
 
+  const toolbarMenu = !panelContainer && Boolean(triggerRef.current?.closest('.shell-topbar, .timer-training-workspace__toolbar'));
+  const Panel = toolbarMenu ? TimerMenuSurface : 'div';
   return (
     <div
       className={[
@@ -282,8 +285,8 @@ export function CompactSelect<T extends string | number>({
         ? <Tooltip content={triggerTooltip} disabled={disabled || open}>{trigger}</Tooltip>
         : trigger()}
 
-      {open && !disabled && typeof document !== 'undefined' && createPortal(
-        <div
+      <TimerMenuPresence animate={toolbarMenu}>{open && !disabled && typeof document !== 'undefined' && createPortal(
+        <Panel {...(toolbarMenu ? { anchorRef: triggerRef } : {})}
           ref={panelRef}
           className={['compact-select-popup', popupClassName].filter(Boolean).join(' ')}
           popover={triggerRef.current?.closest('dialog, [role="dialog"]') ? 'manual' : undefined}
@@ -338,11 +341,11 @@ export function CompactSelect<T extends string | number>({
             })}
           </div>}
           {footer?.(close)}
-        </div>,
+        </Panel>,
         // Native modal dialogs make the rest of the document inert. Keep the
         // shared, viewport-clamped popup in its trigger's top-layer surface.
         panelContainer ?? triggerRef.current?.closest('dialog, [role="dialog"]') ?? document.body,
-      )}
+      )}</TimerMenuPresence>
     </div>
   );
 }

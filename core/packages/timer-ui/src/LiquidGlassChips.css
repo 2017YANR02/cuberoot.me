@@ -14,7 +14,7 @@
   overscroll-behavior-inline: contain;
 }
 .site-segment-label {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   justify-content: center;
   gap: .3em;

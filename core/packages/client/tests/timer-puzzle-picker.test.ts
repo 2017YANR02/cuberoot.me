@@ -265,7 +265,12 @@ describe('shared timer puzzle picker', () => {
     act(() => render(true));
     expect(host.querySelector('.pp-popup')).not.toBeNull();
 
-    act(() => document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })));
+    // A timing surface may consume the press before it bubbles to document.
+    document.body.addEventListener('pointerdown', event => {
+      event.preventDefault();
+      event.stopPropagation();
+    }, { once: true });
+    act(() => document.body.dispatchEvent(new Event('pointerdown', { bubbles: true, cancelable: true })));
     expect(onOpenChange).toHaveBeenLastCalledWith(false, {
       id: TIMER_OVERLAY_IDS.puzzlePicker,
       reason: 'outside',

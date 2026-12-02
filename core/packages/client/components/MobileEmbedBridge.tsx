@@ -185,7 +185,7 @@ export default function MobileEmbedBridge() {
       const supportedPage = pathname === (surface === 'tools' ? '/' : '/account');
       if (surface === 'tools') applyToolsSearch(chrome, supportedPage);
       document.documentElement.toggleAttribute('data-installed-top-bar', Boolean(chrome?.top && supportedPage));
-      document.documentElement.toggleAttribute('data-installed-tools-insets', surface === 'tools' && supportedPage && chrome?.insetByHost === true);
+      document.documentElement.toggleAttribute('data-installed-tools-insets', surface === 'tools' && chrome?.insetByHost === true);
       for (const [side, value] of Object.entries({
         left: chrome?.top?.left, right: chrome?.top?.right, bottom: chrome?.bottom,
       })) {

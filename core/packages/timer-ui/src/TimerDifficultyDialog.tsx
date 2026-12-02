@@ -1,3 +1,4 @@
+import { TimerMenuSurface } from './TimerMenuSurface';
 import { getUsableViewport } from './host-viewport';
 import { useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
@@ -50,8 +51,8 @@ export function TimerDifficultyDialog({ anchorRef, language, disabled, canApply 
       if (panel?.contains(document.activeElement)) anchorRef.current?.focus();
     };
   }, [anchorRef]);
-  return createPortal(<div ref={panelRef} role="dialog" aria-label={{ en: 'Difficulty', zh: '难度' }[language]} tabIndex={-1}
-    className="timer-room-dialog timer-difficulty-dialog af-glass-surface" data-af-glass-role="dialog" data-site-surface="popover" data-no-timer
+  return createPortal(<TimerMenuSurface anchorRef={anchorRef} ref={panelRef} role="dialog" aria-label={{ en: 'Difficulty', zh: '难度' }[language]} tabIndex={-1}
+    className="timer-room-dialog timer-difficulty-dialog" data-site-surface="popover" data-no-timer
     onKeyUp={event => event.stopPropagation()} onKeyDown={event => {
       event.stopPropagation();
       if (event.key === 'Escape') { onClose(); anchorRef.current?.focus(); }
@@ -68,5 +69,5 @@ export function TimerDifficultyDialog({ anchorRef, language, disabled, canApply 
         {{ en: 'Apply', zh: '应用' }[language]}
       </button>
     </footer>
-  </div>, document.body);
+  </TimerMenuSurface>, document.body);
 }

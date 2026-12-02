@@ -130,7 +130,7 @@
   align-items: center;
   gap: 8px;
   flex: 0 0 auto;
-  padding: calc(10px + env(safe-area-inset-top)) var(--solver-sheet-padding) 10px;
+  padding: calc(10px + var(--sat, env(safe-area-inset-top))) var(--solver-sheet-padding) 10px;
   border-bottom: 1px solid var(--shell-divider, var(--border-default));
 }
 .solver-view-picker { align-self: center; flex: 0 0 auto; min-width: 0; }

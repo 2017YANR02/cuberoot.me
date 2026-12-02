@@ -68,13 +68,13 @@ API_AVAILABLE(macos(26.0))
 @property (nonatomic) CGFloat verticalDrag;
 @property (nonatomic, strong) NSShadow *liftShadow;
 @property (nonatomic, strong) NSColor *accent;
-- (instancetype)initWithWebView:(WKWebView *)webView;
+- (instancetype)initWithWebView:(WKWebView *)webView timerIcon:(NSImage *)timerIcon;
 - (BOOL)render:(id)state;
 @end
 
 @implementation CubeRootPrimaryNavigation
 
-- (instancetype)initWithWebView:(WKWebView *)webView {
+- (instancetype)initWithWebView:(WKWebView *)webView timerIcon:(NSImage *)timerIcon {
     self = [super init];
     if (!self) return nil;
     _webView = webView;
@@ -98,11 +98,12 @@ API_AVAILABLE(macos(26.0))
     [_tabGroup addSubview:_selection];
 
     NSImageSymbolConfiguration *tabSymbol = [NSImageSymbolConfiguration configurationWithPointSize:15 weight:NSFontWeightMedium];
-    NSArray<NSString *> *symbols = @[@"clock", @"square.grid.2x2", @"person.crop.circle"];
-    NSMutableArray<NSButton *> *tabs = [NSMutableArray arrayWithCapacity:symbols.count];
-    for (NSInteger index = 0; index < (NSInteger)symbols.count; index++) {
-        NSImage *icon = [NSImage imageWithSystemSymbolName:symbols[index] accessibilityDescription:nil];
-        NSButton *tab = [NSButton buttonWithTitle:@"" image:[icon imageWithSymbolConfiguration:tabSymbol]
+    NSArray<NSImage *> *icons = @[timerIcon,
+        [[NSImage imageWithSystemSymbolName:@"square.grid.2x2" accessibilityDescription:nil] imageWithSymbolConfiguration:tabSymbol],
+        [[NSImage imageWithSystemSymbolName:@"person.crop.circle" accessibilityDescription:nil] imageWithSymbolConfiguration:tabSymbol]];
+    NSMutableArray<NSButton *> *tabs = [NSMutableArray arrayWithCapacity:icons.count];
+    for (NSInteger index = 0; index < (NSInteger)icons.count; index++) {
+        NSButton *tab = [NSButton buttonWithTitle:@"" image:icons[index]
                                           target:self action:@selector(switchTab:)];
         tab.bordered = NO;
         tab.imagePosition = NSImageLeading;
@@ -334,7 +335,7 @@ API_AVAILABLE(macos(26.0))
 
 #endif
 
-bool cuberoot_render_primary_navigation(void *pointer, const char *json) {
+bool cuberoot_render_primary_navigation(void *pointer, const char *json, const uint8_t *timerSvg, size_t timerSvgLen) {
 #if __MAC_OS_X_VERSION_MAX_ALLOWED >= 260000
     if (@available(macOS 26.0, *)) {
         WKWebView *webView = (__bridge WKWebView *)pointer;
@@ -344,7 +345,10 @@ bool cuberoot_render_primary_navigation(void *pointer, const char *json) {
         CubeRootPrimaryNavigation *navigation = objc_getAssociatedObject(webView, &navigationKey);
         if (!navigation && state == NSNull.null) return true;
         if (!navigation) {
-            navigation = [[CubeRootPrimaryNavigation alloc] initWithWebView:webView];
+            NSImage *timerIcon = [[NSImage alloc] initWithData:[NSData dataWithBytes:timerSvg length:timerSvgLen]];
+            if (!timerIcon) return false;
+            timerIcon.template = YES;
+            navigation = [[CubeRootPrimaryNavigation alloc] initWithWebView:webView timerIcon:timerIcon];
             objc_setAssociatedObject(webView, &navigationKey, navigation, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         }
         return [navigation render:state];

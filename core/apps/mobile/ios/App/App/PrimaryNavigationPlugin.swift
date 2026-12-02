@@ -141,6 +141,10 @@ private final class SystemNavigationCapsule: UIView, UITabBarDelegate {
     init(onSelect: @escaping (String) -> Void) {
         self.onSelect = onSelect
         super.init(frame: .zero)
+        // This standalone bar has three icon-only slots even in a full-width iPad window.
+        if #available(iOS 17, *), traitCollection.userInterfaceIdiom == .pad {
+            tabBar.traitOverrides.horizontalSizeClass = .compact
+        }
         tabBar.delegate = self
         tabBar.tintColor = .label
         tabBar.unselectedItemTintColor = .label
@@ -171,7 +175,8 @@ private final class SystemNavigationCapsule: UIView, UITabBarDelegate {
             ids = incomingIDs
             let configuration = UIImage.SymbolConfiguration(pointSize: 18, weight: .medium)
             tabBar.setItems(items.map { item in
-                let symbol = UIImage(systemName: item.symbol, withConfiguration: configuration)
+                let symbol = item.id == "timer" ? UIImage(named: item.symbol)
+                    : UIImage(systemName: item.symbol, withConfiguration: configuration)
                 return UITabBarItem(
                     title: nil,
                     image: vertical ? symbol.map(uprightSidebarImage) : symbol,
@@ -234,7 +239,7 @@ private struct NavigationCapsule: View {
         init?(_ value: [String: Any]) {
             guard let id = value["id"] as? String, let label = value["label"] as? String else { return nil }
             switch id {
-            case "timer": symbol = "clock"
+            case "timer": symbol = "StackmatG5"
             case "tools": symbol = "square.grid.2x2"
             case "account": symbol = "person"
             default: return nil
@@ -303,7 +308,13 @@ private struct NavigationCapsule: View {
                         Button {
                             select(item)
                         } label: {
-                            NavigationIcon(symbol: item.symbol)
+                            Group {
+                                if item.id == "timer" {
+                                    Image(item.symbol).renderingMode(.template)
+                                } else {
+                                    NavigationIcon(symbol: item.symbol)
+                                }
+                            }
                                 .frame(width: slotWidth, height: slotHeight)
                                 .contentShape(Rectangle())
                         }

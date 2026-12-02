@@ -1,4 +1,5 @@
 'use client';
+import { TimerMenuPresence } from './TimerMenuSurface';
 import { MethodStagePicker } from './TimerPuzzlePicker';
 
 /**
@@ -96,7 +97,7 @@ export function TimerRandomDifficultyConfig({
       {/* 设置仅在弹窗中显示，来源条不留空的内联面板。 */}
       {toggleSlot && createPortal(diffToggle, toggleSlot)}
       {!toggleSlot && diffToggle}
-      {draft !== null && (
+      <TimerMenuPresence>{draft !== null && (
         <TimerDifficultyDialog anchorRef={difficultyTriggerRef} language={language} disabled={disabled} onClose={() => setDraft(null)}
           onApply={() => { persist(draft); setDraft(null); }}
           onClear={() => { persist({ genDiffOn: false }); setDraft(null); }}>
@@ -174,7 +175,7 @@ export function TimerRandomDifficultyConfig({
             )}
           </div>
         </TimerDifficultyDialog>
-      )}
+      )}</TimerMenuPresence>
     </>
   );
 }

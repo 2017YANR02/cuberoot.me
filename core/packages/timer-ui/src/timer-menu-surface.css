@@ -1,0 +1,49 @@
+/* Geometry stays on the host panel. Glisse draws the same optical surface as Menu. */
+body .timer-glisse-panel.timer-glisse-panel {
+  isolation: isolate;
+  background: transparent;
+  border: 0;
+  border-radius: 20px;
+  box-shadow: 0 12px 40px var(--lg-shadow);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.timer-glisse-material {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.timer-glisse-panel :is([role="menuitem"], [role="option"]) {
+  border-radius: 14px;
+  transition: background-color 100ms ease-out;
+}
+/* Keep the current choice visible while the pointer highlights a different row. */
+.timer-glisse-panel :is(.pp-item--active, .compact-select-option.active,
+  .timer-scramble-source-option.active, .country-input-item--active) {
+  background-color: var(--lg-selection);
+  color: var(--foreground);
+}
+.timer-glisse-panel .pp-item--active .pp-item-icon,
+.timer-glisse-panel .country-input-check { color: currentColor; }
+.timer-glisse-panel :is([role="menuitem"], [role="option"]):active:not(:disabled) {
+  background-color: var(--lg-highlight);
+}
+.shell-device-center:has(.lg-menu-card[data-phase="open"]) { z-index: 201; }
+.shell-device-center .lg-menu-card { width: max-content; max-width: calc(100vw - 16px); }
+.shell-device-center .lg-menu-item { min-height: 40px; }
+.shell-device-center .lg-button.shell-device-center-trigger {
+  color: var(--bluetooth-blue);
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .timer-glisse-panel :is([role="menuitem"], [role="option"]) { transition: none; }
+}
+
+.shell-device-center-item-copy[data-connected] { color: var(--signal-success); }
+
+.timer-glisse-panel > .timer-menu-highlight { z-index: -1; }

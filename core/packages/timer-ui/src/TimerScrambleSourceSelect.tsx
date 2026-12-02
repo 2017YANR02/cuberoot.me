@@ -1,3 +1,4 @@
+import { TimerMenuPresence, TimerMenuSurface } from './TimerMenuSurface';
 import { getUsableViewport } from './host-viewport';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { TIMER_333_TRAINING_GROUPS } from '@cuberoot/shared/timer';
@@ -271,8 +272,8 @@ export function TimerScrambleSourceSelect<
         />}
       </button>
 
-      {open && !disabled && createPortal(
-        <div
+      <TimerMenuPresence>{open && !disabled && createPortal(
+        <TimerMenuSurface anchorRef={triggerRef}
           aria-label={labels.ariaLabel}
           className={['timer-scramble-source-popup', popupClassName].filter(Boolean).join(' ')}
           data-site-surface="popover"
@@ -363,9 +364,9 @@ export function TimerScrambleSourceSelect<
               >{item.label}</button>
             ))}
           </div>}
-        </div>,
+        </TimerMenuSurface>,
         triggerRef.current?.closest('dialog, [role="dialog"]') ?? document.body,
-      )}
+      )}</TimerMenuPresence>
     </div>
   );
 }
