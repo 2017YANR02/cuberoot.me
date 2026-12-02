@@ -2,7 +2,7 @@ import { pinyin } from 'pinyin-pro';
 import { PAGE_META } from '@cuberoot/shared/page-catalog';
 import { SITE_DIRECTORY_GROUPS, SITE_DIRECTORY_TEXTS } from '@cuberoot/shared/site-directory';
 import { ALG_CATALOG } from '@cuberoot/shared/alg-catalog';
-import { ASSISTANT_FEATURE_LINKS, ASSISTANT_MODE_DESTINATIONS, assistantOpenTarget, assistantMenuSelection, assistantPhraseWords, type AssistantAnswer, type AssistantMessage } from '@cuberoot/shared/site-assistant';
+import { ASSISTANT_FEATURE_LINKS, ASSISTANT_MODE_DESTINATIONS, assistantOpenTarget, isAssistantPracticeDestination, assistantPracticeNavigation, assistantMenuSelection, assistantPhraseWords, type AssistantAnswer, type AssistantMessage } from '@cuberoot/shared/site-assistant';
 
 type Lang = 'zh' | 'en';
 const normalize = (value:string) => value.normalize('NFKC').toLowerCase().replace(/[。．.!！?？]+$/u,'').replace(/\s+/g,'').trim();
@@ -174,6 +174,18 @@ const menuEnumeration=assistantPhraseWords(`
   重新 编号 编上 序号 号码 挨个 逐个 可选 都列 都 给我 我想 我要 想 让我 把 挑 选 换成 训练 也给
 `);
 export function assistantNavigationRequest(question:string,history:AssistantMessage[],lang:Lang):AssistantAnswer|undefined {
+  const practice=assistantPracticeNavigation(question);
+  if(practice) {
+    const last=history.at(-1);
+    const previous=practice.previous && last?.role==='assistant'
+      ? /^Navigation destination: (\/[^\s]+)$/m.exec(last.content)?.[1] : undefined;
+    const href=practice.href ?? (previous && isAssistantPracticeDestination(previous,question) ? previous : undefined);
+    if(href && destinations.has(href)) {
+      const action={id:'nav:'+href,href,title:destinations.get(href)![lang]};
+      return {answer:'[['+action.id+']]',sources:[{...action,read:false}],actions:[action],navigation:practice.mode};
+    }
+    if(practice.previous && (previous || /训练|练习|小游戏|trainer|drill/i.test(question)))return {answer:lang==='zh'?'你想打开哪个训练工具？请告诉我名称。':'Which training tool would you like to open?',sources:[]};
+  }
   let normalized=question.normalize('NFKC').trim().replace(/[。?!]+$/u,'');
   // Link-only instructions override any navigation verbs inside the negation.
   if (/入口|链接|地址|网址|页面发我/u.test(normalized) && !assistantOpenTarget(normalized)) {

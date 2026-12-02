@@ -140,8 +140,56 @@ export function assistantMenuSelection(question:string) {
   const index=!raw ? -1 : /^\d+$/u.test(raw)?Number(raw):raw.startsWith('十')?10+numerals.indexOf(raw.slice(1)):numerals.indexOf(raw.replace('两','二'));
   return {index,mode:link?'link' as const:'open' as const};
 }
+// Resolve only training tools whose complete noun phrase is unambiguous.
+// Both the server and the chat client use the same explicit-open decision.
+const practiceDestinations: Array<[string,RegExp]> = [
+  ['/sq1/cs/name/train', /(?:单层)?形状(?:命名|名字|名称)|shape nam(?:e|ing)/i],
+  ['/alg/sq1/train', /(?:上下层)?形状组合|shape pair/i],
+  ['/alg/sq1/algorithm-trainer', /(?:方一|sq[ -]?1|square[ -]?1)\s*的?(?:公式(?:练习|训练)|练公式)|square[ -]?1 algorithm train(?:er|ing)?/i],
+  ['/alg/sq1/parity-game', /(?:方一|sq[ -]?1|square[ -]?1)\s*的?(?:奇偶(?:小?游戏)|parity game)|parity game(?: link)? for square[ -]?1/i],
+  ['/alg/skewb-trainer', /(?:skewb|斜转)\s*(?:技巧|专项|练习|训练)/i],
+  ['/xcross_trainer', /拓展十字|扩展十字|x[ -]?cross/i],
+  ['/cross_trainer', /(?<!拓展|扩展|伪)(?:三阶|底层|普通)?十字|(?<!x)cross trainer/i],
+];
+const practiceNavigationWords=assistantPhraseWords(`
+ 方一 sq1 square-1 有没有 专练 单层 形状 名字 名称 的 地方 哪里 在 哪儿 哪 训练器 训练 练习 游戏 小
+ 站内 上下层 组合 工具 页面 页 直达 地址 网址 入口 链接 跳转 只要 发 给 我 替 帮 把 让 请 个 有 也
+ 项 又 只 先 不用 不要 别 打开 不 跳 它 这次 直接 想 换成 改成 再 收藏 就 行 好 啊 吗 呢 下 一下 还 自己 点
+ 刚才 刚 那 那个 这个 这 上面 说 你 去 到 带 进 进入 进去 来 可以 了 现在 就是 吧 成 对 还是 练
+ 看 命名 暂时 方才 贴 个 贴下 麻烦 改 主意 好了 上条 上一条 什么 用 哪个 换 一个 过去 跳过去 点开 点进 开 找 是 先发 不用 过来 的那个 能
+ 决定 那一页 后面那个 sq-1 告诉 下一条 器 也发 后发 后面 最近 最后 上次 发来 发给 发的 接着 下一条 接下来 这会儿 仍然 收着 然后 拿到 目标 发下 新的 最后给的 暂时 过 自动 先别 再贴 后来 发过 打开它
+ next i'd like a regular time this the more recent of those two last reply your in could taking there
+ actually only please one without opening it take can i find where is the square-1 just send its link now shape naming trainer for me that game you linked go ahead and open to
+`);
+export function isAssistantPracticeDestination(href:string, reference:string) {
+  if (!practiceDestinations.some(([path])=>path===href)) return false;
+  if (/游戏|\bgame\b/i.test(reference)) return href==='/alg/sq1/parity-game';
+  if (/命名|\bnaming\b/i.test(reference)) return href==='/sq1/cs/name/train';
+  if (/组合/.test(reference)) return href==='/alg/sq1/train';
+  return true;
+}
+export function assistantPracticeNavigation(question:string) {
+  const q=question.normalize('NFKC').trim().toLowerCase();
+  if(q.length>110)return;
+  const link=/链接|入口|地址|网址|在哪|哪里|(?:发|贴).{0,6}(?:一下|给我)|where is|\blink\b/.test(q);
+  const denyOpen=/(?:先?别|不(?:要|用|想|必|能)?)\s*(?:替我|帮我|直接)?(?:跳|开|打开|带我|进)|without (?:opening|taking)|(?:别|不要)自动(?:进|跳)|\b(?:don't|do not) (?:open|take me)\b|(?<!不用我)自己点/.test(q);
+  const locates=/哪(?:里|儿)?(?:能|可以)?打开|在哪|哪里|where (?:is|can)|只(?:要|给|发)|just (?:send|link)\b/i.test(q);
+  const open=!locates && !denyOpen && /打开|带我(?:去|进)|(?:请|直接)进(?:去|入)|直接去|(?:帮我|那就)进|直接进|(?:^|请)开一下|直接点开|(?:直接|替我|帮我)开|^开(?:后面|刚才|那个)|跳到|直接进去|直接把我带过|帮我点进|替我跳过|\btake me to\b|\bopen\b/.test(q);
+  if(!link && !open)return;
+  const matches=practiceDestinations.filter(([,re])=>re.test(q));
+  if(matches.length>1)return;
+  const target=matches[0];
+  const remainder=(target?q.replace(target[1],''):q).replace(/[.,!?，。！？]/g,' ');
+  if(!practiceNavigationWords(remainder))return;
+  const previous=!target && open && /刚|方才|上条|上一条|上面|那个|这个|后发|后面|最后|刚发|that|more recent|last reply|you (?:just )?linked/.test(q);
+  if(!target && !previous)return;
+  return {href:target?.[0],previous,mode:open?'open' as const:'link' as const};
+}
+
 export function assistantOpenTarget(question:string):string|undefined {
   const text=question.normalize('NFKC').trim().replace(/[。.！!？?]+$/u,'').trim();
+  const practice=assistantPracticeNavigation(text);
+  if(practice)return practice.mode==='open' ? practice.href ?? text : undefined;
   const selectionIntent=assistantMenuSelection(text);
   if (selectionIntent) return selectionIntent.mode==='open' ? (selectionIntent.index<0?'最后一项':'第'+selectionIntent.index+'项') : undefined;
   const redirect=/^(?:现在)?(?:请|帮我)?(?:直接)?(?:带我到|切到)([^,。?!]+)$|^(?:改成|换成)([^,。?!]+),直接过去$/u.exec(text);

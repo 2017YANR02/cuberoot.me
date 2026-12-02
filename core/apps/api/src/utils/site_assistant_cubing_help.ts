@@ -1,5 +1,6 @@
 import { applyScramble, toFaceletString } from '@cuberoot/shared/timer/reconstruct/state';
 import { parseHTML } from 'linkedom';
+import { PAGE_META } from '@cuberoot/shared/page-catalog';
 import { assistantDeadline } from './site_assistant_diagnostics.js';
 import { publicReadCache } from './site_assistant_public_queries.js';
 import { displayCuberName } from '@cuberoot/shared/cuber-name-display';
@@ -8,6 +9,47 @@ import type { AssistantAnswer, AssistantMessage } from '@cuberoot/shared/site-as
 import { asksToLocatePair, assistantObservationOnlyPlan, assistantPlanPieceFacts, assistantPlanShape, assistantPlanTimeBounds } from './site_assistant_plan.js';
 
 type Lang = 'zh'|'en';
+
+const squareOneName = /(?<![a-z0-9])(?:sq(?:uare)?[\s‐‑–-]*(?:1|one))(?![a-z0-9])|方块一号|正方一号|方一/i;
+const cubeShapeName = /复形|復形|还原形状|cube[ -]?shape/i;
+
+/** General practice and cube-shape drills can be answered from the published
+ * trainer instructions. Leave named cases, personal targets and extra tasks
+ * to the normal formula or planning paths. */
+export function squareOnePractice(question: string, lang: Lang, history: AssistantMessage[]): AssistantAnswer | undefined {
+  const text = question.normalize('NFKC').toLowerCase().trim();
+  if (text.length > 140) return;
+  const shape = cubeShapeName.test(text);
+  if (!squareOneName.test(text)) {
+    const previous = history.at(-1);
+    if (!shape || previous?.role !== 'assistant' || !previous.content.includes('/alg/sq1/train')) return;
+  }
+  const request = text.replace(squareOneName, ' ').replace(cubeShapeName, ' ')
+    .replace(/[，,。.!！?？]/g, ' ').trim().replace(/\s+/g, ' ');
+  const zh = request.replace(/\s+/g,'').replace(/^(?:请问|我想知道|请教一下|我是新手|我是初学者|刚入门|刚开始|零基础|新手|初学者|请|那|的)+/,'');
+  const zhPractice = /^(?:(?:我)?(?:应该|可以|要|该)?(?:怎么|怎样|如何)(?:开始)?(?:练习|练|学|入门)|从哪(?:里|儿)?开始(?:练习|练|学)?|先练什么|该练什么|想(?:练习|练|学)|(?:有(?:没有)?|求)?(?:入门)?(?:练习|训练)建议|入门练习)(?:呢|才好|好|吗)?$/.test(zh);
+  const enPractice = /^(?:(?:how (?:do i|should i|can i|to)|what['’]s the best way to) (?:train|practi[cs]e|learn|(?:start|get started)(?: practi[cs]ing| training| learning)?)|where (?:do|should) i start|practice tips)(?: (?:for|on|at|with))?(?: (?:as|for) a beginner)?$/.test(request);
+  if (!zhPractice && !enPractice && !(shape && zh === '呢')) return;
+  const page = (key: string) => ({id:'page:'+key, title:PAGE_META[key].title[lang], href:'/'+key, read:false});
+  const drill = page('alg/sq1/train');
+  if (shape) {
+    const answer = lang === 'zh'
+      ? '复形的目标是让上下两层都回到正方形。先在形状组合练习里固定一组上下层形状，生成打乱并在实物上摆好。每次斜切前先指出切口，确认切线没有穿过任何一块，再转动。连续几次能独立复形后，换一组形状；最后混合练习，看看只看外形还能不能认出来。'
+      : 'Cube shape is complete when both layers are square again. Choose one top and bottom shape pair in the drill and set up its scramble on your puzzle. Before each slice, point out the cut and check that it clears every piece. Once you can restore that pair several times unaided, try a different pair, then mix them and recognise each by sight.';
+    return {answer:answer+' [['+drill.id+']]',sources:[drill]};
+  }
+  const trainer = page('alg/sq1/algorithm-trainer');
+  const steps = lang === 'zh' ? [
+    '1. 先熟悉转法。从复原状态试着只转一层，再原路转回。记号 (a,b) 的两个数分别表示上、下层各转多少个 30°；遇到 /，先看切线有没有穿过块，对齐后再斜切半圈。',
+    '2. 单练复形。在形状组合练习里选一组上下层形状，照打乱摆好。先只练到上下两层都变回正方形，暂时不用管颜色；能独立完成后再换形状。',
+    '3. 串成整把。复形后，先练角块、棱块的上下层分色，再练角块、棱块的排列。挑一个常卡住的情况到公式训练里反复做，最后用新打乱完整还原一次，记下哪一步还需要回看。'
+  ] : [
+    '1. Learn the turns on a solved puzzle. Turn just one layer, then undo it. In (a,b), the numbers count 30° turns of the top and bottom layers respectively. Before a /, align both cuts so they clear every piece, then slice a half turn.',
+    '2. Practise cube shape on its own. Pick one top and bottom shape pair in the drill and apply its scramble. Restore both layers to squares without worrying about colours. Once you can do it unaided, try a different shape pair.',
+    '3. Build up to a full solve. After cube shape, practise getting corners and edges onto their correct layers, then permuting the corners and edges. Drill one case that makes you pause. Try a fresh full scramble and note the first step where you need help.'
+  ];
+  return {answer:[steps[0],steps[1]+' [['+drill.id+']]',steps[2]+' [['+trainer.id+']]'].join('\n\n'),sources:[drill,trainer]};
+}
 
 // The LBL page accepts chapter and lesson IDs, which stay stable when the visible chapter order changes.
 const beginnerLessons = {

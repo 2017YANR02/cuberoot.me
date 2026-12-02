@@ -27,6 +27,7 @@ import { assistantNavigationRequest } from './site_assistant_navigation.js';
 import { attendanceLocationFollowUp, attendanceCountryPrompt, personalCountriesRequest } from './site_assistant_locations.js';
 import { personalCityRequest, personalCityAnswer } from './site_assistant_city.js';
 import { medalComparison, compareRoundAttempt, standingsAnswer, standingsRequest, latestCompletedWorlds, validateWorldsFile, worldsDirectoryUrl, type RoundCall } from './site_assistant_round.js';
+import { eventPracticeAnswer } from './site_assistant_practice.js';
 import { checkedFaceColourAnswer, cubeConceptFacts, asksForBeginnerSolve, beginnerLessonAnswer, pairColourMatch, pairFindingDrill, matchScrambledState, repeatedEdgeColour, repeatedCornerOrientation, lastPairExchange, cubieRepresentation, oddCubeCornerExchange, reductionDefinition, reductionParityGuide, clubDirectoryAnswer, clubDirectoryUrl, brandRosterAnswer } from './site_assistant_cubing_help.js';
 import { resolveWinName, exactPublishedPeople, publishedPeopleUrl, findAssistantPeople, findPublicAssistantPeople } from './site_assistant_people.js';
 import { latestWinRequest, readLatestWin, sharedWinHistory, publishedCompetitionDates } from './site_assistant_latest_win.js';
@@ -693,6 +694,10 @@ export async function answerSiteQuestion(
     }
   }
   const plainDirectAnswer = !skipDirectAnswers && !hasImages && !presentation.json && !presentation.sentences && !presentation.localTail;
+  if (plainDirectAnswer && !presentationInstruction && requestedEvidence === 'auto') {
+    const practice = eventPracticeAnswer(question, lang, history);
+    if (practice) return withContext(practice);
+  }
   if (plainDirectAnswer && !presentationInstruction && ['auto','navigation','pages'].includes(requestedEvidence)) {
     const request = algorithmTopicRequest(question);
     if (request) {
