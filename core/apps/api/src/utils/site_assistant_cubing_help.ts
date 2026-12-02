@@ -195,6 +195,7 @@ export function reductionDefinition(question:string,lang:Lang) {
 export function reductionParityGuide(question: string, lang: Lang): AssistantAnswer|undefined {
   if (!/(?:四|4)阶|4\s*[×x]\s*4/i.test(question) || !/降阶|配.{0,3}棱|reduction|paired|parity|奇偶/i.test(question) ||
       !/单.{0,3}翻|翻.{0,5}(?:一|1|棱)|两.{0,4}棱.{0,4}(?:换|交换)|OLL\s*parity|PLL\s*parity|flipped edge|edge.{0,12}(?:flipped|swap)/i.test(question)) return;
+  if (/(?:这|一)张卡|(?:公式|案例|图文)卡|case card/i.test(question)) return;
   // An algorithm opt-out still permits a diagnostic explanation.
   const scope = question.replace(/(?:不要|不用|无需|不需要)(?:给|写|贴)?(?:长)?公式|(?:no|without) (?:long )?algorithms?/gi,'');
   const wantsMoves = /公式|算法|手顺|转法|步骤|怎样拧|怎么拧|如何操作|\b(?:algorithms?|moves?|sequence|notation|how to (?:fix|solve|execute))\b/i.test(scope);

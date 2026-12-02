@@ -68,6 +68,7 @@ import type { AssistantBrowserTiming } from '@cuberoot/shared/site-assistant';
 import { assistantTurnHistory } from '@/lib/assistant-turn-history';
 import type { AssistantReference } from '@cuberoot/shared/site-assistant';
 import { replaceAssistantAlgorithm } from '@cuberoot/shared/site-assistant-algorithms';
+import { missingOverviewExamples } from '@/lib/assistant-algorithms';
 import type { AssistantConversationSnapshot } from '@/lib/assistant-conversations';
 import { ALG_PUZZLES, type AlgCase } from '@cuberoot/shared/alg';
 
@@ -300,6 +301,24 @@ export default function LandingSearch({
     const next=typeof update==='function' ? update(turnsRef.current) : update;
     turnsRef.current=next;setAssistantTurnsState(next);
   },[]);
+  const chatVisible = conversation?.active ?? assistantDialog;
+  useEffect(() => {
+    if (!chatVisible) return;
+    let current = true;
+    const pending = assistantTurns.flatMap(turn => {
+      const load = missingOverviewExamples(turn, lang);
+      return load ? [load.then(cards => [turn, cards] as const)] : [];
+    });
+    if (pending.length) void Promise.all(pending).then(results => {
+      const additions = new Map(results.filter(([,cards]) => cards.length));
+      if (!current || !additions.size) return;
+      setAssistantTurns(turns => turns.map(turn => {
+        const cards = additions.get(turn);
+        return cards && turn.result ? {...turn, result:{...turn.result, artifacts:[...(turn.result.artifacts ?? []), ...cards]}} : turn;
+      }));
+    });
+    return () => { current = false; };
+  }, [assistantTurns, chatVisible, lang, setAssistantTurns]);
   const submissionEpoch=useRef(0);
   const [durableId,setDurableId]=useState<string|null>(conversation?.initial.conversationId ?? null);
   const [queueRefresh,setQueueRefresh]=useState(0);

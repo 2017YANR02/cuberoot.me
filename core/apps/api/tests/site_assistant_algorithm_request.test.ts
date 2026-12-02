@@ -26,6 +26,9 @@ describe('natural-language formula requests',()=>{
   it.each(['PLL 的 T 怎么拧？','PLL T','给我一条 T 公式','T公式是什么','只展示公式T','T怎么拧','有没有 Tperm 的公式？',"What's the algorithm for T perm?",'我想学 T perm'])('resolves an actual case without a fixed display verb: %s',async question=>{
     expect(await resolveAssistantAlgorithmRequest(question,[],'zh',load)).toMatchObject({selection:{puzzle:'3x3',set:'pll',caseId:902,display:'both'}});
   });
+  it.each(['介绍一下 OLL 57','OLL 57 是什么？','Explain OLL 57'])('keeps the explanation and selects the specified case: %s',async question=>{
+    expect(await resolveAssistantAlgorithmRequest(question,[],'zh',load)).toMatchObject({selection:{set:'oll',caseId:3002},explain:true});
+  });
   it.each(['给我 OLL57 的公式','OLL 57 怎么做','OLL57'])('treats a printed case number as a name, never a database ID: %s',async question=>{
     expect(await resolveAssistantAlgorithmRequest(question,[],'zh',load)).toMatchObject({selection:{set:'oll',caseId:3002}});
   });
@@ -36,6 +39,25 @@ describe('natural-language formula requests',()=>{
     const read=vi.fn(load);
     expect(await resolveAssistantAlgorithmRequest(question,[],'zh',read)).toBeUndefined();
     expect(read).not.toHaveBeenCalled();
+  });
+  it('applies a move ordinal to the current case even when a numeric case exists',async()=>{
+    const data={...oll,cases:[...oll.cases,makeCase(3003,'OLL 2')]};
+    const prev=history(data,{puzzle:'3x3',set:'oll',caseId:3002});
+    for(const q of ['这张卡的第二条手顺','库里的第 2 个手顺','这张卡的手顺栏选第二项','Use the second algorithm for this case']) {
+      expect(await resolveAssistantAlgorithmRequest(q,prev,'zh',async()=>data)).toMatchObject({selection:{caseId:3002,alternative:1}});
+    }
+    expect(await resolveAssistantAlgorithmRequest('给我 OLL 2 的第二条公式',prev,'zh',async()=>data)).toMatchObject({selection:{caseId:3003,alternative:1}});
+  });
+  it('resolves the displayed position and the move sequence independently in one turn',async()=>{
+    const prev=history(pll,{puzzle:'3x3',set:'pll'});
+    const result=await resolveAssistantAlgorithmRequest('把列表第二位的案例切到第 2 个手顺',prev,'zh',load);
+    expect(result).toMatchObject({selection:{caseId:902,alternative:1}});
+  });
+  it('can change display without advancing the chosen alternative',async()=>{
+    const prev=history(pll,{puzzle:'3x3',set:'pll',caseId:902,alternative:1});
+    for(const q of ['刚才那条备选只看图','Show just the diagram for this alternative','Keep the selected alternative, only the diagram']) {
+      expect(await resolveAssistantAlgorithmRequest(q,prev,'zh',load)).toMatchObject({selection:{caseId:902,alternative:1,display:'image'}});
+    }
   });
   it('answers concrete recognition questions without loading formulas and honors an explicit diagram',async()=>{
     const read=vi.fn(load);

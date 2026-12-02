@@ -1,5 +1,5 @@
 import {describe,it,expect,vi} from 'vitest';
-import {algorithmCards,explicitAlgorithmDisplay} from '../src/utils/site_assistant_algorithms.js';
+import {algorithmCards,algorithmOverviewSets,explicitAlgorithmDisplay} from '../src/utils/site_assistant_algorithms.js';
 import {answerSiteQuestion} from '../src/utils/site_assistant.js';
 import {modelResponse} from './fixtures/site_assistant_model.js';
 import {runDataTool,toolCallSchema} from '../src/utils/site_assistant_tools.js';
@@ -11,6 +11,36 @@ const data:AlgFile={puzzle:'3x3',set:'pll',source:'fixture',scrapedAt:'2026-11-1
   {id:2,name:'Ua Perm',subgroup:'Edges',setup:'',sticker:{kind:'raw',tag:'',attrs:{}},algs:[[{alg:"R U R'"}]]},
 ]};
 describe('assistant library cards',()=>{
+  it.each([
+    ['为我介绍 1LLL', ['3x3/1lll']], ['讲讲 1LLL，它适合新手吗？', ['3x3/1lll']], ['OLL 和 PLL 有什么区别？', ['3x3/oll','3x3/pll']],
+    ['What is the difference between OLL and PLL?', ['3x3/oll','3x3/pll']], ['解释四阶 PLL Parity', ['4x4/pll-parity']],
+    ['What does CMLL solve?', ['3x3/cmll']], ['在 Roux 里面，CMLL 这一步负责什么？', ['3x3/cmll']],
+    ['回到概念，OLL 与 PLL 有什么区别？', ['3x3/oll','3x3/pll']], ['对比 OLL 和 2-Look OLL。', ['3x3/oll','3x3/2-look-oll']],
+    ['只说概念，F2L 是什么，不用附卡片。', []], ['1LLL 指什么？不要给我例子或公式。', []],
+    ['介绍 OLL，并分析我录像中的停顿', []], ['介绍 PLL 训练页面', []], ['OLL 21 是什么？', []], ['只要文字介绍 PLL', []],
+    ['介绍 1LLL，不要公式', []], ['打开 1LLL 公式库', []], ['介绍我的 PLL 训练成绩', []],
+  ] as const)('selects only the named overview subjects for %s', (q, expected) => {
+    expect(algorithmOverviewSets(q).map(t => t.puzzle+'/'+t.set)).toEqual(expected);
+  });
+  it.each([true,false])('keeps the catalog definition when its example is available=%s',async available=>{
+    const fetcher=vi.fn<typeof fetch>(async url=>{
+      if(String(url).endsWith('/3x3/catalog')) return available ? Response.json({puzzle:'3x3',sets:[
+        {slug:'1lll',count:200,first:{...data.cases[0],id:134,name:'1LLL 1 1'}},
+      ]}) : new Response('',{status:404});
+      throw Error('Unexpected network request');
+    });
+    const answer=await answerSiteQuestion('为我介绍 1LLL','zh',{key:'fixture',baseUrl:'https://model.example/v1',model:'test'},AbortSignal.timeout(5000),fetcher);
+    expect(answer.answer).toContain('所有顶层块的朝向和位置');
+    expect(answer.sources.map(s=>s.id)).toContain('alg:3x3:1lll');
+    const cards=answer.artifacts?.filter(a=>a.kind==='algorithms') ?? [];
+    expect(cards).toHaveLength(available ? 1 : 0);
+    if(available) {
+      expect(isAssistantAlgorithms(cards[0])).toBe(true);
+      expect(cards[0]).toMatchObject({set:'1lll',total:200,nextOffset:1,cards:[{caseId:134,alg:data.cases[0].algs[0][0].alg}]});
+      expect(assistantAnswerHistory(answer,'https://cuberoot.me')).toContain('caseId=134');
+    }
+    expect(fetcher.mock.calls.filter(([url])=>String(url).endsWith('/3x3/catalog'))).toHaveLength(1);
+  });
   it.each(['展示所有COLL公式','请列出 3x3 COLL 公式。','Show all COLL algorithms'])('resolves an unambiguous display request from the shared catalog: %s',question=>{
     expect(explicitAlgorithmDisplay(question)).toEqual({puzzle:'3x3',set:'coll',display:'both',limit:24});
   });

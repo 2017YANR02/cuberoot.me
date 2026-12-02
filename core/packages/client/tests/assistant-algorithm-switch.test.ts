@@ -2,7 +2,7 @@ import {describe,expect,it,vi} from 'vitest';
 import {assistantAlgorithmSelection,createAssistantAlgorithmLoader,nextAssistantAlgorithm,replaceAssistantAlgorithm} from '@cuberoot/shared/site-assistant-algorithms';
 import {assistantAnswerHistory,type AssistantAlgorithmCard,type AssistantAnswer} from '@cuberoot/shared/site-assistant';
 import type {AlgFile} from '@cuberoot/shared/alg-types';
-import {assistantCardPlayback} from '@/lib/assistant-algorithms';
+import {assistantCardPlayback, missingOverviewExamples} from '@/lib/assistant-algorithms';
 import {assistantPdfDocument} from '@/lib/assistant-pdf';
 import {documentExportText} from '@/lib/document-export';
 
@@ -14,6 +14,21 @@ const card:AssistantAlgorithmCard={caseId:1,name:'T',puzzle:'3x3',set:'pll',href
 const answer:AssistantAnswer={answer:'如下',sources:[],artifacts:[{kind:'algorithms',version:1,title:'PLL',puzzle:'3x3',set:'pll',display:'both',offset:0,total:2,cards:[card,{...card,caseId:2}]}]};
 
 describe('in-place algorithm selections',()=>{
+  it('only fills the missing set of a completed chat reply from the public catalog', async()=>{
+    const fetcher=vi.spyOn(globalThis,'fetch').mockResolvedValue(Response.json({puzzle:'3x3',sets:[
+      {slug:'oll',count:57,first:{...file.cases[0],name:'OLL 27'}},
+    ]}));
+    try {
+      const turn={question:'OLL 和 PLL 有什么区别',result:answer};
+      expect(missingOverviewExamples({...turn,partial:true},'zh')).toBeUndefined();
+      expect(missingOverviewExamples({...turn,question:'讲讲 OLL，它适合新手吗？不要公式卡片'},'zh')).toBeUndefined();
+      expect(missingOverviewExamples({...turn,question:'为我介绍 PLL'},'zh')).toBeUndefined();
+      expect(fetcher).not.toHaveBeenCalled();
+      const cards=await missingOverviewExamples(turn,'zh');
+      expect(cards?.map(a=>[a.set,a.cards[0].name])).toEqual([['oll','OLL 27']]);
+      expect(fetcher).toHaveBeenCalledTimes(1);
+    } finally { fetcher.mockRestore(); }
+  });
   it('cycles the exact case and clears an obsolete per-formula drawing setup',()=>{
     const next=nextAssistantAlgorithm(file,card);
     expect(next).toMatchObject({caseId:1,alternative:1,alternativeCount:2,alg:"R U2 R'"});

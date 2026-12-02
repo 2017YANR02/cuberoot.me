@@ -1,7 +1,8 @@
 import { ALG_CATALOG, getAlgSetMeta, type AlgFile, type AlgPuzzle } from '@cuberoot/shared/alg';
-import { assistantAlgorithmSelection } from '@cuberoot/shared/site-assistant-algorithms';
+export { excludesFormulaCards, requestedAlgorithmDisplay, requestsDiagramInstead } from '@cuberoot/shared/site-assistant-algorithms';
+import { assistantAlgorithmSelection, excludesFormulaCards, requestedAlgorithmDisplay, requestsDiagramInstead } from '@cuberoot/shared/site-assistant-algorithms';
 import type { AssistantMessage, AssistantAlgorithms } from '@cuberoot/shared/site-assistant';
-import { algorithmCards, algorithmCaseAliases, matchingAlgorithmCases, type AlgorithmSelection } from './site_assistant_algorithms.js';
+import { algorithmIntroductionSubject, algorithmCards, algorithmCaseAliases, matchingAlgorithmCases, type AlgorithmSelection } from './site_assistant_algorithms.js';
 
 type CardReference = {id:number; name:string; alg:string; alternative:number};
 type DisplayReference = {puzzle:AlgPuzzle; set:string; display:AssistantAlgorithms['display']; offset:number; total:number; nextOffset?:number; query?:string; cards:CardReference[]};
@@ -24,7 +25,7 @@ function setsIn(text:string,puzzle?:AlgPuzzle) {
     .map(({start:_start,end:_end,...m})=>[`${m.puzzle}/${m.set}`,m])).values()];
 }
 function ordinal(text:string) {
-  const match=text.match(/第\s*([一二两三四五六七八九十\d]+)\s*(?:个|张|条)|\b(first|second|third|\d+(?:st|nd|rd|th))\b/i);
+  const match=text.match(/第\s*([一二两三四五六七八九十\d]+)\s*(?:个|张|条|位)|\b(first|second|third|\d+(?:st|nd|rd|th))\b/i);
   if(!match)return;
   const value=match[1] ?? match[2].toLowerCase().replace(/^(\d+)(st|nd|rd|th)$/,'$1');
   const digits:Record<string,number>={一:1,二:2,两:2,三:3,四:4,五:5,六:6,七:7,八:8,九:9,first:1,second:2,third:3};
@@ -57,34 +58,10 @@ function displayed(history:AssistantMessage[]) {
   }
 }
 
-export function excludesFormulaCards(question:string) {
-  // Declining a link or an explanation still permits the formula itself.
-  question=question.replace(/(?:不要|不用|别|无需)(?:给我|给|附上)?公式(?:库)?(?:链接|入口|网址|讲解|解释)/g,'');
-  const negative=/(?:不要|不用|不必|不需要|无需|别)(?:再|任何|给我|给|提供|列出|附上|显示|展示|写|发|用|加)*(?:任何)?(?:公式|算法卡|卡片)|\b(?:no|without) (?:any )?(?:algorithms?|formulas?|algorithm cards?)\b|\b(?:do not|don't) (?:give|show|include|use) (?:me )?(?:any )?(?:algorithms?|formulas?)\b/i;
-  if (negative.test(question)) return true;
-  const recognitionOnly=/(?:只|仅)(?:讲|说|解释)(?:如何)?(?:辨认|辨别|识别)/.test(question);
-  const wantsCards=/(?:给我|给|展示|显示|附上|带上|列出|提供)[^。！？，；]{0,18}(?:公式|手顺|算法卡|卡片)/.test(question);
-  return recognitionOnly && !wantsCards;
-}
-
-export function requestsDiagramInstead(question:string) {
-  return excludesFormulaCards(question) && /(?:给我|给|要|看|画|显示|展示|附|加)[^，。！？；]{0,16}?(?:状态图|图片|图像|图(?=[，。！？；\s]|$))|\b(?:show|give|draw|only)\b[^.!?]{0,24}\b(?:diagrams?|images?)\b/i.test(question)
-    && !/(?:不要|不用|无需|别)(?:给我|给|显示|展示)?(?:状态图|图片|图像)/.test(question);
-}
-
-/** A formula card carries both parts unless the visitor requests a different format. */
-export function requestedAlgorithmDisplay(question:string):AssistantAlgorithms['display']|undefined {
-  const text=question.normalize('NFKC');
-  if(requestsDiagramInstead(text))return 'image';
-  if(/(?:只|仅|换成|改成)[^，。！？；]{0,16}(?:文字|文本)|(?:不要|不用|不需要|无需|别)(?:给我|给|配|放|显示|展示|附上)?(?:状态图|示意图|图片|图像|图)(?!文)|\b(?:text only|only text|no (?:images?|diagrams?))\b/i.test(text))return 'text';
-  if(/(?:只|仅)(?:要|给|看|显示|展示|提供)?\s*(?:状态图|示意图|图片|图像|图)(?!文)|(?:换成|改成)\s*(?:状态图|示意图|图片|图像|图)(?!文)|\b(?:images?|diagrams?)\s+only\b|\bonly\s+(?:images?|diagrams?)\b/i.test(text))return 'image';
-  if(/(?:带|加|附|配|要|看|看看)[^，。！？；]{0,16}(?:状态图|示意图|图片|图像|图)|图文|状态图和公式|\b(?:with|add|both)[^.!?]{0,35}(?:images?|diagrams?)\b/i.test(text))return 'both';
-}
-
 /** Resolve concrete formula requests centrally for every client. Case names
  * come from the selected library, so sentence wording is not a fixed command.
  * Concept/navigation questions remain with the ordinary planner. */
-const squareOne = /\b(?:sq|square)[\s‐‑–-]*1\b|正方一号/i;
+const squareOne = /\b(?:sq|square)[\s‐‑–-]*1\b|正方一号|方一/i;
 export function isBigCubeParity(question: string) {
   return !squareOne.test(question) && /parit(?:y|ies)|特殊情况|奇偶/i.test(question)
     && /(?:高|大|[四五六七八九4-9])阶|[4-9]\s*[x×]\s*[4-9]|\b(?:higher[ -]order|big(?:ger)?|larger?|even[ -](?:order|layered))\s+(?:rubik.?s\s+)?cubes?\b/i.test(question);
@@ -106,7 +83,7 @@ export async function resolveAssistantAlgorithmRequest(question:string,history:A
   const previous=displayed(history);
   const size=text.match(/([2-7])\s*[x×]\s*\1|([二三四五六七2-7])\s*阶/i);
   const n=size?.[1] ?? (size?.[2] ? String(Number(size[2]) || '零一二三四五六七'.indexOf(size[2])) : undefined);
-  const puzzle=(n ? `${n}x${n}` : squareOne.test(text) ? 'sq1' : undefined) as AlgPuzzle|undefined;
+  const puzzle=(n ? `${n}x${n}` : squareOne.test(text) ? 'sq1' : /五魔|megaminx/i.test(text) ? 'megaminx' : /金字塔|pyraminx/i.test(text) ? 'pyraminx' : /斜转|skewb/i.test(text) ? 'skewb' : undefined) as AlgPuzzle|undefined;
   // A catalog slug called "parity" is not enough to identify the puzzle.
   // Higher-order is a family, not an instruction to default to a specific size.
   if (!puzzle && isBigCubeParity(text)) return;
@@ -141,13 +118,32 @@ export async function resolveAssistantAlgorithmRequest(question:string,history:A
     && (!puzzle || puzzle==='3x3'))targets=[{puzzle:'3x3',set:'pll',length:0}];
 
   const nextCase=/(?:下一个|换一个|另一个)\s*(?:case|情况|状态)|^(?:那|看)?下(?:一)?个(?:呢|吧)?[?？。!！\s]*$|\bnext\s+case\b/i.test(text);
-  const another=!nextCase && /换(?:一(?:条|个|种|下)|条|个|种|公式)|再来|另一|(?:其他|其它|别的).*(?:公式|手顺|算法)|还有别|还有其他|还有其它|\b(?:another|alternative|different)\b/i.test(text);
-  const more=/^(?:请|再)?(?:继续|接着|剩下的|还有呢|后面的)[。！?？\s]*$|(?:继续|加载|剩下|后面).*(?:公式|case)|\b(?:continue|remaining|load more|next page)\b/i.test(text);
+  // Only a change request advances the variant. A reference to the current
+  // alternative can accompany a format change without changing the moves.
+  const changeRequest = text.replace(/(?:别|不(?:要|用)?)(?:再)?换[^，,。；;!?！？]*/gi,'')
+    .replace(/\b(?:this|that|same|current) alternative\b/gi,'');
+  const keepVariant = /(?:沿用|保留|保持|不换).{0,8}(?:选好|原来|刚才|当前|手顺|公式)|\bkeep\b.{0,18}\b(?:alternative|algorithm|moves|sequence)\b/i.test(text);
+  const another=!nextCase && !keepVariant && /(?:选|给|看)(?:一条|个)?备选|换(?:一(?:条|个|种|下)|条|个|种|公式)|再来|另一|(?:其他|其它|别的).*(?:公式|手顺|算法)|还有别|还有其他|还有其它|\b(?:another|alternative|different)\b/i.test(changeRequest);
+  const more=/^(?:请|再)?(?:继续|接着|剩下的|还有呢|后面的)[。！?？\s]*$|(?:继续(?:展示|加载|看|列)|加载|剩下的|后面的).*(?:公式|case)|\b(?:continue|remaining|load more|next page)\b/i.test(text);
+  // An ordinal attached to "moves" identifies a variant within one case.
+  // A bare card ordinal can still select the second case in a displayed list.
+  const variant = text.match(/第\s*([一二两三四五六七八九十\d]+)\s*(?:条|(?:个|种|项)\s*(?:备选)?(?:手顺|走法|算法)|种\s*公式)/)
+    ?? text.match(/(?:手顺|公式)(?:栏|列表)?(?:选|里|中)?的?\s*第\s*([一二两三四五六七八九十\d]+)\s*(?:个|项)/)
+    ?? text.match(/编号\s*([一二两三四五六七八九十\d]+)\s*的?(?:手顺|走法)/);
+  const enVariant = text.match(/\b(?:algorithm|alternative|variant|move sequence)\s+(?:number\s+)?(one|two|three|\d+)\b|\b(first|second|third|\d+(?:st|nd|rd|th))\s+(?:algorithm|alternative|variant|move sequence)\b/i);
+  const numbered:Record<string,number> = {one:1, two:2, three:3};
+  const enNumber = enVariant?.[1]?.toLowerCase();
+  const variantIndex = variant ? ordinal('第'+variant[1]+'条') : enNumber
+    ? (numbered[enNumber] ?? Number(enNumber)) : enVariant ? ordinal(enVariant[0]) : undefined;
   const format=requestedAlgorithmDisplay(text);
-  const refer=/[这那](?:个|条|张)|刚才|刚刚|上(?:一)?[个条]|第\s*[一二两三四五六七八九十\d]+\s*个|\b(?:this|that|previous|first|second|third)\b/i.test(text);
-  const formula=/公式|手顺|算法|case|卡片|状态图|\b(?:algorithms?|moves?|perms?)\b/i.test(text);
+  const lastOfPair = /(?:后(?:面)?(?:那|这|一)(?:张|例|个)|右边那张)/.test(text);
+  const ordinalSubject = text.replace(/(?:别(?:回到|选)|先不看|不要(?:选|看))\s*第\s*[一二两三四五六七八九十\d]+\s*(?:个|张)(?:案例|公式卡|case)?/gi,' ')
+    .replace(variant?.[0] ?? enVariant?.[0] ?? /^$/, ' ');
+  const position = ordinal(ordinalSubject);
+  const refer=lastOfPair || position!==undefined || /[这那](?:个|条|张)|刚才|刚刚|上(?:一)?[个条]|第\s*[一二两三四五六七八九十\d]+\s*个|\b(?:this|that|previous|first|second|third)\b/i.test(text);
+  const formula=/公式|手顺|算法|(?:案例|图文)卡|case|\bcards?\b|(?:这|一)张卡|(?:卡片|的卡(?:吗|呢|给|[。！？?]|$))|状态图|\b(?:algorithms?|moves?|perms?)\b/i.test(text);
   const want=/(?:给|发|来|要|看|有哪些|列出|展示|显示|附上|提供|怎么做|怎么拧|怎么转|如何做|如何拧)|\b(?:show|give|list|want|need|see|how.*(?:do|solve|execute))\b/i.test(text);
-  const contextual=!!previous && (previous.immediate || formula || refer) && (another||more||nextCase||refer||!!format);
+  const contextual=!!previous && (previous.immediate || formula || refer) && (another||more||nextCase||refer||!!format||variantIndex!==undefined);
   if(!targets.length)return contextual ? say('你想看哪个公式集或 case？','Which algorithm set or case do you mean?') : undefined;
   if(targets.length!==1)return contextual ? say('你指的是哪个公式集或 case？请说出名称。','Which algorithm set or case do you mean? Please name it.') : undefined;
   const target=targets[0];
@@ -156,8 +152,9 @@ export async function resolveAssistantAlgorithmRequest(question:string,history:A
   const short=clean(text.replace(/(?:那|呢|吧|吗|的|公式|case|[?？。!！])/gi,''));
   const implicitCase=!!prior && /^[a-z0-9][a-z0-9+-]{0,11}$/i.test(short);
   const meta=getAlgSetMeta(target.puzzle,target.set);
+  const introSubject=algorithmIntroductionSubject(text);
   const namedCase=explicit && [meta?.slug,meta?.short,meta?.zh,meta?.en].some(name=>name &&
-    new RegExp(`^${escape(name)}\\s*(?:的\\s*)?[a-z0-9][a-z0-9+\\-\\s]{0,11}[?？]?$`,'i').test(text));
+    new RegExp(`^${escape(name)}\\s*(?:的\\s*)?[a-z0-9][a-z0-9+\\-\\s]{0,11}[?？]?$`,'i').test(introSubject ?? text));
   // Mentioning a set in a page, glossary or reconstruction question is not a
   // request to fetch its formulas. Keep concise case names such as "PLL T".
   const execution=/(?:怎么|如何)(?:拧|转|做)|\bhow\b.*\b(?:do|solve|execute)\b/i.test(text);
@@ -172,7 +169,10 @@ export async function resolveAssistantAlgorithmRequest(question:string,history:A
   // Strip the suffix on every explicit PLL name, including hyphenated aliases.
   const permPattern=/(?<![a-z0-9])([a-z](?:[abcd+]|-(?=[\s-]))?)\s*[- ]?perm(?:utation)?\b/gi;
   const permNames=target.set==='pll'?[...text.matchAll(permPattern)].map(m=>m[1]):[];
-  const caseText=permNames.length?text.replace(permPattern,'$1 '):text;
+  const variantToken = variant?.[0] ?? enVariant?.[0];
+  const caseSubject = variantToken ? text.replace(variantToken,' ') : text;
+  const caseText=(permNames.length?caseSubject.replace(permPattern,'$1 '):caseSubject)
+    .replace(/第\s*[一二两三四五六七八九十\d]+\s*(?:张|个|条)(?:案例|公式卡|case)?/gi,' ');
   const unknown=permNames.find(name=>!data.cases.some(c=>[c.name,...algorithmCaseAliases(data,c.name)].some(alias=>clean(alias)===clean(name))));
   if (unknown && permNames.length>1) return say('在该公式集中未找到 '+unknown+'，请核对这个名称。','Could not find '+unknown+' in this set. Please check the name.');
   const named=data.cases.filter(c=>mentioned(caseText,c.name) || mentioned(caseText,c.name.replace(/\s+perm(?:utation)?$/i,'')) || (perm && clean(c.name)===clean(perm[1]))
@@ -180,17 +180,17 @@ export async function resolveAssistantAlgorithmRequest(question:string,history:A
     || algorithmCaseAliases(data,c.name).some(alias=>mentioned(caseText,alias) || (perm && clean(alias)===clean(perm[1]))));
 
   const display=format ?? (!explicit && prior ? prior.display : 'both');
-  const explain=/解释|讲解|原理|识别|记忆|怎么记|如何记|为什么|区别|区分|认混|对比|比较|\b(?:explain|recognize|recognise|why|memorize|differences?|distinguish|compare|tell.+apart)\b/i.test(text);
+  const explain=!!introSubject || !(format==='image' && /(?:练识别|猜做法|让我认|我想.{0,5}(?:认|猜)|so I can recogni[sz]e)/i.test(text)) && /解释|讲解|原理|识别|记忆|怎么记|如何记|为什么|区别|区分|认混|对比|比较|\b(?:explain|recognize|recognise|why|memorize|differences?|distinguish|compare|tell.+apart)\b/i.test(text);
   const start=text.match(/从第\s*(\d+)\s*个\s*(?:case)?\s*开始|starting at case\s*(\d+)/i);
-  if(start && more) {
+  if(start && (more || /继续|continue/i.test(text))) {
     const offset=Number(start[1] ?? start[2])-1;
     if(offset<0 || offset>50000)return;
     return {selection:{puzzle:target.puzzle,set:target.set,query:prior?.query,offset,display,limit:24},explain};
   }
-  const row=ordinal(text);
+  const row=lastOfPair && prior?.cards.length===2 ? 2 : position;
   let selected=named.length===1 ? named[0] : undefined;
   if (named.length>1 && named.length<=24 &&
-      /分别|各[自给用有]|对比|比较|区别|区分|与|和|、|\b(?:and|both|each|compare|difference|versus|vs)\b/i.test(text) &&
+      /先.{1,25}后|分别|各[自给用有]|对比|比较|区别|区分|与|和|、|\b(?:and|then|both|each|compare|difference|versus|vs)\b/i.test(text) &&
       !/二选一|选一个|还是|\b(?:either|or|choose one)\b/i.test(text)) {
     const order=(name:string)=>Math.min(...[name,...algorithmCaseAliases(data,name)].map(alias=>{
       const index=caseText.search(new RegExp('(?<![a-z0-9+])'+escape(alias)+'(?![a-z0-9+\\-])','i'));
@@ -201,12 +201,12 @@ export async function resolveAssistantAlgorithmRequest(question:string,history:A
     if (cards.length===named.length) return {selection,explain,cards,namedGroup:true};
   }
   if(named.length>1)return say('你想看哪个 case？请补充完整名称。','Which case do you mean? Please give its full name.');
-  if(!selected && row && !/第\s*[一二两三四五六七八九十\d]+\s*条/.test(text)) {
+  if(!selected && row) {
     const ref=!explicit && prior ? prior.cards[row-1] : undefined;
     selected=!explicit && prior ? data.cases.find(c=>c.id===ref?.id) : data.cases[row-1];
     if(!selected)return say('这个位置没有已展示的 case，请指定名称。','There is no displayed case at that position. Please name the case.');
   }
-  if(!selected && (another||nextCase||refer||format||row) && prior?.cards.length===1)selected=data.cases.find(c=>c.id===prior.cards[0].id);
+  if(!selected && (another||nextCase||refer||format||row||variantIndex!==undefined) && prior?.cards.length===1)selected=data.cases.find(c=>c.id===prior.cards[0].id);
   if((another||nextCase||refer) && !selected && !more && !format)return say('你指哪个 case？请说名称，或“第几个 case”。','Which case do you mean? Give its name or position in the displayed cards.');
   if(nextCase && selected) {
     const cases=matchingAlgorithmCases(data,{puzzle:target.puzzle,set:target.set,query:prior?.query});
@@ -221,11 +221,11 @@ export async function resolveAssistantAlgorithmRequest(question:string,history:A
       const entries=selected.algs[0]?.filter(entry=>entry.alg.trim()) ?? [];
       const current=ref ? entries.findIndex(entry=>entry.alg===ref.alg) : -1;
       alternative=entries.length ? ((current>=0?current:ref?.alternative ?? 0)+1)%entries.length : 0;
-    } else if(!nextCase && !explicit && ref && (format||refer)) {
+    } else if(!nextCase && ref && (format||refer)) {
       const entries=selected.algs[0]?.filter(entry=>entry.alg.trim()) ?? [];
       alternative=Math.max(0,entries.findIndex(entry=>entry.alg===ref.alg));
     }
-    if(/第\s*[一二两三四五六七八九十\d]+\s*条/.test(text) && row)alternative=row-1;
+    if(variantIndex!==undefined)alternative=variantIndex-1;
     if(!assistantAlgorithmSelection(selected,target.puzzle,target.set,alternative))return say('这个 case 没有对应的备选公式。','This case has no algorithm at that alternative position.');
     return {selection:{puzzle:target.puzzle,set:target.set,caseId:selected.id,alternative,display},explain};
   }
