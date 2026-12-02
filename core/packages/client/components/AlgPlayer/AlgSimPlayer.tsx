@@ -141,6 +141,7 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
   lockView?: boolean;
   wholeCubeDrag?: EmbeddedWholeCubeDrag;
   onUserMove?: (move: string) => void;
+  lockUserTurns?: () => boolean;
   allowUserLayerTurn?: (move: string) => boolean;
   onBlockedUserLayerTurn?: BlockedLayerTurnHandler;
   onCubeletTap?: (selection: CubeletTap) => void;
@@ -162,7 +163,7 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
   fillPane?: boolean;
 }>(function AlgSimPlayer({
   alg, puzzle, puzzleOrder, set, additionalStickering, hiddenStickers, outlinedStickers, highlightedStickers, frontFaceArrow, moveHint, moveHintRecovery = false, stickerColorOverrides, setup, orientation = '', sceneRot, startSolved = false, autoPlay = false, playRequest = 0, loop = false, resetAfterPlayback = false, controlMode = 'full', stepMarkers, hideResetView = false, interactionMode = 'view', lockView = false, wholeCubeDrag, onUserMove, onCubeletTap, orbitSnapDegrees, orbitSnapLocked, pauseAfterSteps, sectionPauseMs, onStepChange, onReady, stickeringAtStep, highlightDaisyAlignment = false, showHands = false, moveDurationMs, size = 260, fillPane = false,
-  stageOverlay, daisyAlignmentFace, hintFacelets = false, maxFramingEdge, allowUserLayerTurn, onBlockedUserLayerTurn, cornerSlotHint, handsVisible = true, holdReferenceThumb = false, moveHintStyle, livePosition, liveOrientation,
+  stageOverlay, daisyAlignmentFace, hintFacelets = false, maxFramingEdge, lockUserTurns, allowUserLayerTurn, onBlockedUserLayerTurn, cornerSlotHint, handsVisible = true, holdReferenceThumb = false, moveHintStyle, livePosition, liveOrientation,
 }, ref) {
   const t = useT();
   const [handsUnavailable, setHandsUnavailable] = useState(false);
@@ -366,6 +367,7 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
     applyUserMove: (move: string) => {
       const mount = mountRef.current;
       if (!mount || !ready || interactionMode !== 'turn' || controlMode !== 'none' || typeof mount.world.puzzleKind !== 'number') return false;
+      if (userTurnsLocked.current?.()) return false;
       const steps = resolveSimPreviewMoves(puzzle, move);
       const blocked = steps.find(step => layerTurnGuard.current?.(step) === false);
       if (blocked) {
@@ -427,6 +429,8 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
   interactionOptionsRef.current = { interactionMode, lockView, wholeCubeDrag, handlesCubeletTaps, orbitSnapDegrees };
   const updateInteractionRef = useRef<(() => void) | null>(null);
   useEffect(() => { updateInteractionRef.current?.(); }, [interactionMode, lockView, wholeCubeDrag, handlesCubeletTaps, orbitSnapDegrees]);
+  const userTurnsLocked = useRef(lockUserTurns);
+  userTurnsLocked.current = lockUserTurns;
   const layerTurnGuard = useRef(allowUserLayerTurn);
   layerTurnGuard.current = allowUserLayerTurn;
   const blockedLayerTurnCallback = useRef(onBlockedUserLayerTurn);
@@ -559,6 +563,7 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
         world, dom: m.renderer.domElement, mode: options.interactionMode,
         lockView: options.lockView, wholeCubeDrag: options.wholeCubeDrag,
         onUserMove: reportUserMove,
+        lockUserTurns: () => userTurnsLocked.current?.() === true,
         allowUserLayerTurn: move => layerTurnGuard.current?.(move) !== false,
         onBlockedUserLayerTurn: (move, point) => blockedLayerTurnCallback.current?.(move, point),
         onCubeletTap: options.handlesCubeletTaps ? selection => onCubeletTapRef.current?.(selection) : undefined,

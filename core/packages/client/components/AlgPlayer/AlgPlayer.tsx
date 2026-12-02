@@ -150,6 +150,8 @@ interface Props {
   wholeCubeDrag?: EmbeddedWholeCubeDrag;
   /** `interactionMode='turn'` 时返回 `/sim` 产生的标准转动记号。 */
   onUserMove?: (move: string) => void;
+  /** Sim NxN: switch pointer gestures to view-only and reject manual moves while locked. */
+  lockUserTurns?: () => boolean;
   /** Sim NxN: decide whether a dragged layer or manual layer input can commit. */
   allowUserLayerTurn?: (move: string) => boolean;
   onBlockedUserLayerTurn?: BlockedLayerTurnHandler;
@@ -277,6 +279,7 @@ const AlgPlayer = forwardRef<AlgPlayerHandle, Props>(function AlgPlayer(props, r
         wholeCubeDrag={props.wholeCubeDrag}
         onUserMove={props.onUserMove}
         onCubeletTap={props.onCubeletTap}
+        lockUserTurns={props.lockUserTurns}
         allowUserLayerTurn={props.allowUserLayerTurn}
         onBlockedUserLayerTurn={props.onBlockedUserLayerTurn}
         orbitSnapDegrees={props.orbitSnapDegrees}

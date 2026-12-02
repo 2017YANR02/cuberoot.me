@@ -29,6 +29,7 @@ interface EmbeddedSimInteractionOptions {
   lockView?: boolean;
   wholeCubeDrag?: EmbeddedWholeCubeDrag;
   onUserMove?: (move: string) => void;
+  lockUserTurns?: () => boolean;
   allowUserLayerTurn?: (move: string) => boolean;
   onBlockedUserLayerTurn?: BlockedLayerTurnHandler;
   onCubeletTap?: (selection: CubeletTap) => void;
@@ -55,6 +56,7 @@ export function attachEmbeddedSimInteraction({
   lockView = false,
   wholeCubeDrag,
   onUserMove,
+  lockUserTurns,
   allowUserLayerTurn,
   onBlockedUserLayerTurn,
   onCubeletTap,
@@ -181,13 +183,15 @@ export function attachEmbeddedSimInteraction({
     world.controller.onOrbit = snapAngle ? orbitWithSnap : orbit;
     world.controller.userTwist.push(emit);
     if (pick) controller.taps.push(tap);
-    toucher.init(dom, pick || snapAngle || fixedLayerView || onBlockedUserLayerTurn ? action => {
+    toucher.init(dom, pick || snapAngle || fixedLayerView || onBlockedUserLayerTurn || lockUserTurns ? action => {
       if (action.type === 'mousedown' || action.type === 'touchstart') {
         snappedThisDrag = snapFrame !== null;
         extraPitch = 0;
         extraYaw = 0;
       }
       if (fixedLayerView) action.alt = false;
+      // Read the lock before the controller can grab a layer for this gesture.
+      controller.turnsLocked = mode === 'turn' && lockUserTurns?.() === true;
       pointerAction = action;
       try {
         controller.touch(action);

@@ -393,7 +393,7 @@ function TurnExploration({ section, task, puzzle, orientation, onQuizComplete }:
   const movesRef = useRef<string[]>([]);
   const [blockedTurn, setBlockedTurn] = useState<{ face: string; message: Text; clientX: number; clientY: number } | null>(null);
   const [roundFeedback, setRoundFeedback] = useState<{ count: number; solved: boolean } | null>(null);
-  const reportedRounds = useRef(0);
+  const lastRound = useRef({ count: 0, solved: false });
   const board = useRef<HTMLDivElement>(null);
   const feedbackTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => {
@@ -470,10 +470,11 @@ function TurnExploration({ section, task, puzzle, orientation, onQuizComplete }:
       const completedMoves = movesRef.current.length - insertionStart - queuedMoves;
       if (completedMoves <= 0 || completedMoves % insertion.steps.length !== 0) return;
       const count = completedMoves / insertion.steps.length;
-      if (count <= reportedRounds.current) return;
+      if (count <= lastRound.current.count) return;
       const solved = matchesStickers(handle, insertion.solvedStickers);
-      reportedRounds.current = count;
-      setRoundFeedback({ count, solved });
+      const result = { count, solved };
+      lastRound.current = result;
+      setRoundFeedback(result);
       if (solved) setInserted(true);
     };
     const checkSettled = () => {
@@ -509,7 +510,7 @@ function TurnExploration({ section, task, puzzle, orientation, onQuizComplete }:
         setQuiz(nextQuiz);
         setAttempt({ stage: 'entry', position: null });
         setInserted(false);
-        reportedRounds.current = 0;
+        lastRound.current = { count: 0, solved: false };
         setInsertionStart(start);
       }
     } finally {
@@ -529,6 +530,17 @@ function TurnExploration({ section, task, puzzle, orientation, onQuizComplete }:
     movesRef.current = [...movesRef.current, move];
     setMoves(movesRef.current);
   };
+  const insertionTurnsLocked = () => {
+    if (!inserting) return false;
+    if (lastRound.current.solved) return true;
+    const count = movesRef.current.length - insertionStart;
+    const handle = player.current;
+    if (!handle || count <= 0 || count % insertion.steps.length !== 0 || count / insertion.steps.length <= lastRound.current.count) return false;
+    // Lock the next gesture as soon as the solving turn is recorded, before its animation settles.
+    return handle.isUserMovePending?.(false)
+      ? section.exercise.isComplete(puzzleHistory(movesRef.current))
+      : matchesStickers(handle, insertion.solvedStickers);
+  };
   const allowTurn = (move: string) => {
     if (caseTransition.current) return false;
     if (rotating) return /^[xyz](?:[1-9]\d*)?'?$/.test(move);
@@ -536,16 +548,11 @@ function TurnExploration({ section, task, puzzle, orientation, onQuizComplete }:
       && exploration.freeFaces.some(item => item.face === move[0]);
     const count = movesRef.current.length - insertionStart;
     const index = count % insertion.steps.length;
-    const handle = player.current;
-    if (demoOpen || move !== insertion.steps[index].notation) return false;
-    if (count === 0 || index !== 0 || !handle) return true;
-    return handle.isUserMovePending?.(false)
-      ? !section.exercise.isComplete(puzzleHistory(movesRef.current))
-      : !matchesStickers(handle, insertion.solvedStickers);
+    return !demoOpen && move === insertion.steps[index].notation && !insertionTurnsLocked();
   };
   const showBlockedTurn: BlockedLayerTurnHandler = (move, point) => {
     const bounds = board.current?.getBoundingClientRect();
-    if (!bounds || !move || finishingTurn || caseTransition.current) return;
+    if (!bounds || !move || insertionTurnsLocked() || caseTransition.current) return;
     clearTimeout(feedbackTimer.current);
     const face = move[0].toUpperCase();
     const expected = insertion.steps[(movesRef.current.length - insertionStart) % insertion.steps.length].notation;
@@ -592,13 +599,13 @@ function TurnExploration({ section, task, puzzle, orientation, onQuizComplete }:
       : { zh: '试转魔方。用 F、U、R、B、D、L 转层，Shift 反向。', en: 'Try turning the cube. Use F, U, R, B, D, and L for layer turns. Shift reverses.' })} onKeyDown={keyInput}
       data-course-cube data-ready={ready} data-drag-enabled={ready && !changingCase} data-move-count={moves.length} data-last-move={moves.at(-1)}>
       <AlgPlayer ref={player} puzzle={puzzle} set="" orientation={orientation} engine="sim" controlMode="none"
-        setup={section.exercise.setup} alg="" sceneRot={task.view} interactionMode={inserted || changingCase ? 'view' : 'turn'}
+        setup={section.exercise.setup} alg="" sceneRot={task.view} interactionMode={changingCase ? 'view' : 'turn'}
         lockView={changingCase} orbitSnapDegrees={task.orbitSnapDegrees} orbitSnapLocked={!rotating}
         wholeCubeDrag={rotating ? 'rotate-only' : undefined} hintFacelets hiddenStickers={exploration.mutedStickers}
         moveHint={inserting && !inserted && !finishingTurn && !changingCase ? insertion.steps[insertionStep].notation : undefined}
         maxFramingEdge={CUBE_FRAMING_EDGE}
         stickerColorOverrides={stickerColorOverrides} cornerSlotHint={cornerSlotHint}
-        allowUserLayerTurn={allowTurn} onBlockedUserLayerTurn={showBlockedTurn}
+        lockUserTurns={insertionTurnsLocked} allowUserLayerTurn={allowTurn} onBlockedUserLayerTurn={showBlockedTurn}
         onUserMove={record} onReady={() => setReady(true)} hideResetView fillPane />
       <div className="course-answer-feedback" data-turn-feedback role="status" aria-atomic="true">
         {blockedTurn && <CornerAnswerBubble clientX={blockedTurn.clientX} clientY={blockedTurn.clientY}
