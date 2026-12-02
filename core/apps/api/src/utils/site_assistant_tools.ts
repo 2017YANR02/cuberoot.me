@@ -46,7 +46,7 @@ export const toolCallSchema = z.discriminatedUnion('tool', [
   z.object({ tool: z.literal('find_person'), query }).strict(),
   z.object({ tool: z.literal('person_countries'), location: z.object({country:z.string().regex(/^[A-Z]{2}$/), view:z.enum(['regions','cities','competitions']),region:z.string().trim().min(1).max(40).regex(/^[\p{L} .’-]+$/u).optional()}).strict().optional(), wcaId: z.string().regex(/^\d{4}[A-Z]{4}\d{2}$/), event: z.enum(WCA_EVENT_ORDER).optional(), from: date.optional(), to: date.optional() }).strict().refine(value=>!value.from || !value.to || value.from<=value.to,{message:'Date range is reversed'}),
   z.object({ tool: z.literal('person_competitions'), wcaId: z.string().regex(/^\d{4}[A-Z]{4}\d{2}$/), event: z.enum(WCA_EVENT_ORDER).optional(), from: date.optional(), to: date.optional(), groupBy: z.literal('year').optional(), view: z.enum(['latest','latest_win']).optional() }).strict().refine(value=>!value.from || !value.to || value.from<=value.to,{message:'Date range is reversed'}).refine(value=>!value.groupBy || !value.view),
-  z.object({ tool: z.literal('person'), wcaId: z.string().regex(/^\d{4}[A-Z]{4}\d{2}$/), event: z.enum([...WCA_EVENT_ORDER, 'all']).default('333'), metric: z.enum(['single','average']).optional(), rankings: z.boolean().optional(), progress: z.boolean().default(false), view: z.enum(['records','profile']).optional() }).strict().refine(value=>value.event!=='all' || !value.progress,{path:['event'],message:'Progress charts require one event; use all only for current personal bests.'}).refine(value=>value.view!=='profile' || (!value.metric && !value.progress && value.rankings===undefined),{path:['view'],message:'Use records view for metric, rankings or progress requests.'}),
+  z.object({ tool: z.literal('person'), wcaId: z.string().regex(/^\d{4}[A-Z]{4}\d{2}$/), event: z.enum([...WCA_EVENT_ORDER, 'all']).default('333'), metric: z.enum(['single','average']).optional(), rankings: z.boolean().optional(), rankRegion: z.string().regex(/^(world|national|[A-Z]{2})$/).optional(), progress: z.boolean().default(false), view: z.enum(['records','profile']).optional() }).strict().refine(value=>value.event!=='all' || !value.progress,{path:['event'],message:'Progress charts require one event; use all only for current personal bests.'}).refine(value=>value.view!=='profile' || (!value.metric && !value.progress && value.rankings===undefined && !value.rankRegion),{path:['view'],message:'Use records view for metric, rankings or progress requests.'}),
   z.object({ tool: z.literal('rankings'), event, type: z.enum(['single','average']).default('single'), country: z.string().regex(/^([A-Z]{2}|_Asia|_Europe|_Africa|_North America|_South America|_Oceania)?$/).default(''), year: z.number().int().min(2003).max(2100).optional(), limit: z.number().int().min(1).max(20).default(10) }).strict(),
   z.object({ tool: z.literal('competitions'), continent:z.enum(CONTINENT_CODES).optional(), preferRegistrationWindow:z.boolean().optional(), query: z.string().max(100).default(''), city: z.string().trim().min(1).max(100).optional(), country: z.string().regex(/^([A-Z]{2})?$/).default(''), upcoming: z.boolean().default(true), from:date.optional(),to:date.optional(), limit: z.number().int().min(1).max(20).default(10) }).strict().refine(value=>!value.from || !value.to || value.from<=value.to,{message:'Date range is reversed'}),
   z.object({ tool: z.literal('annual_attendance'), limit:z.number().int().min(1).max(20).default(3) }).strict(),
@@ -72,6 +72,7 @@ export const toolCallSchema = z.discriminatedUnion('tool', [
 export type AssistantToolCall = z.infer<typeof toolCallSchema>;
 export interface ToolResult {
   roundRows?: RoundRow[];
+  recordHolders?: WcaRecordRow[];
   evidence: unknown; sources: AssistantSource[]; artifacts: AssistantArtifact[];
   outcome?: { state: 'success' | 'empty' | 'partial' | 'temporary_failure' | 'blocked'; reason?: string };
   /** Exact published choices, for visitors explicitly asking to choose conditions first. */
@@ -467,6 +468,7 @@ async function executeDataTool(call: Exclude<AssistantToolCall, {tool:'pages'|'n
     if (call.asOf && (!isValidIsoDate(data.updated) || data.updated<call.asOf || !Array.isArray(data.rows) || !data.rows.length)) throw new Error('Record history does not cover cutoff');
     const rows = selectCurrentRecords((data.rows as WcaRecordRow[]).filter(r => r.e === call.event
       && (!call.asOf || r.d<=call.asOf) && (!call.metric || r.t===(call.metric==='single'?'s':'a'))));
+    out.recordHolders = rows;
     const href = `/wca/results?tab=records&rshow=${call.asOf?'history':'current'}&rregion=${call.region}&revent=${call.event}`;
     const formatted = rows.map(r => [r.t === 's' ? label('单次','Single') : label('平均','Average'), formatWcaResult(r.v, r.e, r.t === 's' ? 'single' : 'average'), name(r.pn), r.p, compName(r.c,r.cn,r.d), r.d]);
     out.evidence = { updated: data.updated, event:call.event, region:call.region, ...(call.asOf && {asOf:call.asOf}), columns:['type','result','person','wcaId','competition','date'], rows:formatted };
@@ -563,8 +565,21 @@ async function executeDataTool(call: Exclude<AssistantToolCall, {tool:'pages'|'n
       out.sources.push(source(`person:${call.wcaId}`,title,`/wca/persons/${call.wcaId}`));
       return out;
     }
+    const region = call.rankRegion ?? 'world';
+    const country = profile.person.country_iso2;
+    const national = region !== 'world';
+    const rankField = national ? 'country_rank' : 'world_rank';
+    const rankLabel = national
+      ? (region === 'national' ? label('全国排名','National rank') : label(new Intl.DisplayNames(['zh'], {type:'region'}).of(region) + '排名', 'Rank in ' + new Intl.DisplayNames(['en'], {type:'region'}).of(region)))
+      : label('世界排名','World rank');
+    if (national && region !== 'national' && country !== region) {
+      out.factualSummary = label(`选手档案未列出${title}的${rankLabel}。国内名次按选手代表的国家或地区统计。`, `The profile does not list a rank in ${region} for ${title}. National ranks are for the country or region represented.`);
+      out.evidence = {wcaId:call.wcaId,country,requestedRegion:region,rankAvailable:false};
+      out.sources.push(source(`person:${call.wcaId}:rank:${region}`,title,`/wca/persons/${call.wcaId}`));
+      return out;
+    }
     const eventOrder: readonly string[] = WCA_EVENT_ORDER;
-    const personal = Object.entries(profile.personal_records ?? {}).sort(([a],[b])=>eventOrder.indexOf(a)-eventOrder.indexOf(b)).map(([eventId, v]: [string,any]) => ({ event:eventId, single:formatWcaResult(v.single?.best ?? 0,eventId,'single'), average:formatWcaResult(v.average?.best ?? 0,eventId,'average'), singleRank:v.single?.world_rank, averageRank:v.average?.world_rank }));
+    const personal = Object.entries(profile.personal_records ?? {}).sort(([a],[b])=>eventOrder.indexOf(a)-eventOrder.indexOf(b)).map(([eventId, v]: [string,any]) => ({ event:eventId, single:formatWcaResult(v.single?.best ?? 0,eventId,'single'), average:formatWcaResult(v.average?.best ?? 0,eventId,'average'), singleRank:v.single?.[rankField], averageRank:v.average?.[rankField] }));
     const selected = personal.filter(r=>call.event==='all' || r.event===call.event);
     const metrics = call.metric ? [call.metric] : ['single','average'] as const;
     const rankings = call.rankings !== false;
@@ -572,9 +587,9 @@ async function executeDataTool(call: Exclude<AssistantToolCall, {tool:'pages'|'n
       [metric,call.metric && !(profile.personal_records[record.event]?.[metric]?.best>0) ? null : record[metric]],
       ...(rankings ? [[metric+'Rank',record[metric==='single'?'singleRank':'averageRank']]] : []),
     ]))}));
-    out.evidence = { updated, wcaId:call.wcaId, name:title, event:call.event, ...(call.metric ? {metric:call.metric} : {country:profile.person.country_iso2,competitionCount:profile.competition_count,medals:profile.medals,historicalRecordBreaks:profile.records}), personalRecords:records };
+    out.evidence = { updated, wcaId:call.wcaId, name:title, event:call.event, ...(call.metric ? {metric:call.metric} : {country:profile.person.country_iso2,competitionCount:profile.competition_count,medals:profile.medals,historicalRecordBreaks:profile.records}), ...(rankings ? {rankScope:region,rankField} : {}), personalRecords:records };
     const href = `/wca/persons/${call.wcaId}`;
-    const sourceId = call.metric || !rankings ? `person:${call.wcaId}:${call.event}:${call.metric ?? 'both'}:${rankings?'ranks':'no-ranks'}:${call.progress?'progress':'current'}` : `person:${call.wcaId}`;
+    const sourceId = national ? `person:${call.wcaId}:${call.event}:${call.metric ?? 'both'}:rank:${region}` : call.metric || !rankings ? `person:${call.wcaId}:${call.event}:${call.metric ?? 'both'}:${rankings?'ranks':'no-ranks'}:${call.progress?'progress':'current'}` : `person:${call.wcaId}`;
     const metricName = call.metric==='single' ? label('单次','single') : label('平均','average');
     const eventName = call.event==='all' ? label('全部项目','all events') : ({zh:EVENT_DISPLAY_ZH,en:EVENT_DISPLAY_EN})[lang][call.event];
     // A scalar's citation must still distinguish people/events when several
@@ -586,8 +601,13 @@ async function executeDataTool(call: Exclude<AssistantToolCall, {tool:'pages'|'n
       out.factualSummary = raw>0
         ? formatted
         : label(`${title}没有已导入的${eventName}有效${metricName}成绩。`,`${title} has no imported valid ${eventName} ${metricName} result.`);
-    } else table(title, [label('项目','Event'),...metrics.flatMap(metric=>[metric==='single'?label('单次','Single'):label('平均','Average'),...(rankings?[label('世界排名','World rank')]:[])])], records.map(record=>[({zh:EVENT_DISPLAY_ZH,en:EVENT_DISPLAY_EN})[lang][record.event] ?? record.event,...metrics.flatMap(metric=>[String((record as Record<string,unknown>)[metric] ?? '—'),...(rankings?[String((record as Record<string,unknown>)[metric+'Rank'] ?? '—')]:[])])]));
+    } else table(title, [label('项目','Event'),...metrics.flatMap(metric=>[metric==='single'?label('单次','Single'):label('平均','Average'),...(rankings?[rankLabel]:[])])], records.map(record=>[({zh:EVENT_DISPLAY_ZH,en:EVENT_DISPLAY_EN})[lang][record.event] ?? record.event,...metrics.flatMap(metric=>[String((record as Record<string,unknown>)[metric] ?? '—'),...(rankings?[String((record as Record<string,unknown>)[metric+'Rank'] ?? '—')]:[])])]));
     if(call.event==='all') out.factualSummary=label(`已列出${title}全部 ${selected.length} 个有成绩项目的官方个人最佳成绩。`,`Showing ${title}'s official personal bests for all ${selected.length} events with results.`);
+    if (call.rankRegion && rankings) {
+      out.factualSummary = selected.length
+        ? label(`${title}的${rankLabel}见表，按最近导入的 WCA 个人最佳成绩统计。空缺表示没有对应名次。`, `${title} · ${rankLabel}, based on the latest imported WCA personal bests. A dash means no rank is available.`)
+        : label(`${title}没有该项目已导入的正式成绩。`, `No official result is available for ${title} in this event.`);
+    }
     if (call.progress && call.event!=='all') {
       const dates = new Map<string,string>(data.comps.map((c:any)=>[c.id,c.start_date]));
       const competitions = new Map<string,any>(data.comps.map((c:any)=>[c.id,c]));
@@ -673,8 +693,8 @@ async function executeDataTool(call: Exclude<AssistantToolCall, {tool:'pages'|'n
     table(label('官方打乱','Official scrambles'),[label('组','Group'),label('序号','Number'),label('备打','Extra'),label('打乱','Scramble')],rows.map((r:any)=>[String(r.group_id),String(r.scramble_num),r.is_extra ? label('是','Yes') : '',r.scramble]));
   } else if (call.tool === 'recons') {
     const data=await read(url(`${api}/recon/list`,{wcaId:call.wcaId,comp:call.compId}));
-    const rows=(Array.isArray(data)?data:data.rows ?? data.recons ?? []).filter((r:any)=>(!call.event || r.event===call.event || (call.event==='333' && r.event==='3x3')) && (call.value===undefined || Number(r.value)===call.value || Number(r.rawTime)===call.value)).slice(0,call.limit);
-    out.evidence=rows.map((r:any)=>({id:r.id,person:r.person,personId:r.personId,event:r.event,value:r.value,rawTime:r.rawTime,comp:r.comp,compWcaId:r.compWcaId,official:r.official,date:r.date,stm:r.stm,tps:r.tps,method:r.method}));
+    const rows=(Array.isArray(data)?data:data.rows ?? data.recons ?? []).filter((r:any)=>(!call.compId || r.compWcaId===call.compId) && (!call.wcaId || r.personId===call.wcaId) && (!call.event || r.event===call.event || (call.event==='333' && r.event==='3x3')) && (call.value===undefined || Number(r.value)===call.value || Number(r.rawTime)===call.value)).slice(0,call.limit);
+    out.evidence=rows.map((r:any)=>({id:r.id,person:r.person,personId:r.personId,event:r.event,value:r.value,rawTime:r.rawTime,comp:r.comp,compWcaId:r.compWcaId,official:r.official,recordType:r.recordType,regionalSingleRecord:r.regionalSingleRecord,date:r.date,stm:r.stm,tps:r.tps,method:r.method}));
     out.sources=rows.map((r:any)=>source(`recon:${r.id}`,`${name(r.person)} · ${r.value ?? r.rawTime ?? '—'}`,`/recon/${r.id}`));
     out.factualSummary=label(`已列出 ${rows.length} 条公开复盘。比赛或练习场景以表格中的原始记录为准。`,`Showing ${rows.length} public reconstructions. Competition or practice settings follow the original records in the table.`);
     table(label('公开复盘','Public reconstructions'),[label('选手','Person'),label('成绩','Result'),label('比赛或场景','Competition or setting'),label('日期','Date')],rows.map((r:any)=>[name(r.person),String(r.value??r.rawTime??''),r.comp??'',r.date??'']),rows.map((r:any)=>`/recon/${r.id}`));
@@ -682,7 +702,7 @@ async function executeDataTool(call: Exclude<AssistantToolCall, {tool:'pages'|'n
     const r=await read(`${api}/recon/${call.id}`);
     if (r.visibility && r.visibility !== 'public') throw new Error('Only published reconstructions are indexed');
     // A deliberate public field projection: never pass author/account fields to the model.
-    out.evidence=Object.fromEntries(['id','person','event','value','rawTime','method','date','comp','official','compWcaId','stm','tps','scramble','optimalScramble','wcaScramble','solution','reconstruction','note','oll','pll'].filter(k=>r[k]!=null).map(k=>[k,r[k]]));
+    out.evidence=Object.fromEntries(['id','person','personId','event','value','rawTime','method','date','comp','official','compWcaId','stm','tps','scramble','optimalScramble','wcaScramble','solution','reconstruction','note','oll','pll'].filter(k=>r[k]!=null).map(k=>[k,r[k]]));
     if (typeof r.solution === 'string') {
       Object.assign(out.evidence as object,{solutionLineCount:r.solution.split('\n').filter(Boolean).length,
         annotationMeaning:'The oll/pll legacy storage fields may contain ZBLS/ZBLL or other method labels. They do not establish an OLL/PLL classification. Quote the recorded label without reclassifying it.'});

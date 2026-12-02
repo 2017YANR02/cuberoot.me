@@ -15,6 +15,50 @@ const aliases = [
 
 const normalize = (question: string) => question.normalize('NFKC').trim().toLowerCase()
   .replace(/^(?:请问[，,]?|(?:could|can) you (?:please )?tell me )/u, '').replace(/[\s\p{P}]+/gu, '');
+/** Match a complete newcomer checklist request, leaving named competitions,
+ * additional questions and specific rule disputes to the normal planner. */
+type GuideTopic = 'overview' | 'packing' | 'checkin' | 'signing';
+function newcomerTopic(question:string, followUp=false):GuideTopic | undefined {
+  const text=question.normalize('NFKC').trim().replace(/[?!.。]+$/,'');
+  const en=/^(?:what (?:should|do) I (?:know|expect)|how (?:should|do|can) I prepare) (?:before|at|for) my first (?:WCA |cubing |speedcubing )?competition$/i;
+  if (en.test(text)) return 'overview';
+  if (/^what should I (?:bring|pack) (?:to|for) my first (?:WCA |cubing )?competition$/i.test(text) || followUp && /^what should I (?:bring|pack)$/i.test(text)) return 'packing';
+  const subject=/(?:(?:新手|新人)?(?:第一次|首次|头一次|头一回|头次|初次)(?:要去|去)?(?:参加(?:正式)?(?:WCA)?(?:魔方)?比赛|打比赛|比魔方|参赛)|(?:新手|新人)参赛|首场(?:WCA)?(?:魔方)?比赛|从没参加过魔方比赛,第一次去)/i;
+  const compact=text.replace(/\s/g,'');
+  if (!subject.test(compact) && !followUp) return;
+  const intent=compact.replace(subject,'');
+  // A second clause may request a fee, a specific event or a ruling. Only
+  // consume words from the general checklist and its three common follow-ups.
+  const words=/注意事项|注意|留意|攻略|提醒|准备|建议|细节|问题|现场流程|基本流程|物品清单|清单|随身|证件|参赛魔方|物品|东西|出门|带上|带|到(?:了)?现场|到场|签到|先去|哪儿|先做|干什么|做什么|之后|以后|然后|停表|拧完|成绩单|确认|请问|有没有|给我|求|讲讲|这是|一份|一个|入门|哪些|些|什么|事项|怎么|如何|需要|应该|可以|要|是|的|了|都|该|有|我|新手|和|先|前|后|吗|能|,|、/g;
+  if (intent.replace(words,'')) return;
+  if (/成绩单|拧完|停表/.test(intent)) return 'signing';
+  if (/签到|到了?现场|到场/.test(intent)) return 'checkin';
+  if (/物品|东西|带|证件/.test(intent)) return 'packing';
+  if (/流程|注意|留意|提醒|攻略|准备|建议/.test(intent)) return 'overview';
+}
+
+export function firstCompetitionGuide(question:string, lang:Lang, history:readonly {role:string;content:string}[]=[]):AssistantAnswer | undefined {
+  let continued=false;
+  for (const turn of history) if (turn.role==='user') continued=!!newcomerTopic(turn.content,continued);
+  const topic=newcomerTopic(question,continued);
+  if (!topic) return;
+  const zhPacking = '带上各报名项目用的合规魔方，以及能核验姓名、出生日期和代表国家或地区的证件或照片。出发前看主办方的签到说明。';
+  const enPacking = 'Bring a legal puzzle for each event and documents or photos that verify your name, date of birth and citizenship. Check the organizer’s check-in instructions.';
+  const checkedIn=/签到(?:以|之)?后/.test(question);
+  const arrival = lang==='zh' ? (checkedIn ? '签到后' : '先按赛事通知去签到台报到，')+'确认已报项目、分组、轮次和工位安排。签到后留意新人讲解、检录叫号和自己的裁判任务。' : 'Check in as directed by the organizer. Confirm your events, groups and assignments, then listen for the newcomer briefing and group calls.';
+  const signing = lang==='zh' ? '停表后先保持魔方原样，让裁判检查并记录成绩和判罚。核对成绩单上的时间和判罚后签字；有异议当场请裁判或 WCA 代表处理。' : 'Leave the puzzle untouched for the judge to inspect. Check the recorded result and penalties before signing, and raise any concern with the judge or WCA Delegate.';
+  const answer = topic==='signing' ? signing : topic==='checkin' ? arrival : topic==='packing' ? (lang === 'zh' ? zhPacking : enPacking) : lang === 'zh'
+    ? ['1. 出发前确认报名已获接受，核对项目、地点、签到时间和分组。' + zhPacking,
+       '2. 到场先签到，留意新人讲解和叫号。轮到自己的组时按指示交魔方打乱，也要看自己有没有裁判或打乱任务。',
+       '3. 上场听裁判指示。速拧结束后先放下魔方，再用双手停表，和裁判核对成绩后签字。有疑问当场请裁判或 WCA 代表处理。'].join('\n')
+    : ['1. Confirm your registration was accepted, then check your events, venue, check-in time and groups. ' + enPacking,
+       '2. Check in, listen for a newcomer briefing and group calls, hand in your puzzle for scrambling and check your judging or scrambling assignments.',
+       '3. Follow the judge’s instructions. For speed solving, release the puzzle before stopping the timer with both hands. Check the result and sign. Ask the judge or WCA Delegate about any incident at the station.'].join('\n');
+  const href = '/regulation/competitors';
+  return {answer: answer + ' [[guide:first-competition]]', sources: [{id:'guide:first-competition',
+    title:lang === 'zh' ? '参赛选手指南' : 'Competitor guide', href, read:true}]};
+}
+
 export function couldBeWcaFaq(question: string) {
   const text = question.trim();
   if (text.length > 260 || /\d|https?:|\n/i.test(text)) return false;

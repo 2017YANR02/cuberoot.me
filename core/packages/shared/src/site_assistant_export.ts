@@ -1,3 +1,4 @@
+import { compactCompetitionProse, isCompetitionDirectoryTable } from './site_assistant_competition_table';
 import { assistantAlgorithmsText, isAssistantSourceHref, SITE_ASSISTANT_HISTORY_MESSAGE_MAX_LENGTH, type AssistantAnswer, type AssistantArtifact, type AssistantTable } from './site_assistant';
 import { countryName } from './country-name';
 import { formatWcaResult } from './wca_format_result';
@@ -28,6 +29,13 @@ export function assistantTableProse(result: AssistantAnswer): string {
     const source=result.sources.find(source=>source.id===id);
     return source && links.has(source.href) ? '' : marker;
   })).trimEnd();
+  const directories = tables.filter(isCompetitionDirectoryTable);
+  if (directories.length && !/^(?: {0,3})(?:```|~~~)/m.test(body)) {
+    const linked = new Set(directories.flatMap(table=>table.links ?? []));
+    const rowIds = new Set(result.sources.filter(source=>linked.has(source.href)).map(source=>source.id));
+    body = body.replace(/[ \t]*\[\[([^\]\n]+)\]\]/gu,(marker,id)=>rowIds.has(id) ? '' : marker);
+    for (const table of directories) body = compactCompetitionProse(body,table,table.columns[1]==='城市'?'zh':'en');
+  }
   if (body.includes('|') && !/^(?: {0,3})(?:```|~~~)/m.test(body)) {
     body=body.replace(/(?:^\|[^\n]*\|[ \t]*(?:\n|$))+/gm, block=>{
       const grid=block.trim().split('\n').map(line=>line.trim().slice(1,-1).split('|').map(cell=>cell.trim()));

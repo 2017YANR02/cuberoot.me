@@ -32,7 +32,9 @@ export function compactCompetitionProse(text: string, table: AssistantTable, lan
   if (!isCompetitionDirectoryTable(table)) return text;
   const country = table.columnKinds?.indexOf('country') ?? -1;
   const date = table.columnKinds!.indexOf('date');
-  const lines = text.split('\n');
+  // A model may put the date interpretation, several dated groups, and a
+  // registration caveat in one paragraph. Test each group against the rows.
+  const lines = text.match(/[^\n。；;]*[。；;]|[^\n。；;]+/gu) ?? [];
   let removed = false;
   const kept = lines.filter(line => {
     let rest = line.trim().replace(/^(?:[-*•]|\d+[.)、])\s+/u, '');
@@ -41,7 +43,8 @@ export function compactCompetitionProse(text: string, table: AssistantTable, lan
     for (const row of named) {
       rest = rest.replaceAll(row[0], '');
       const city = localizeCity(row[1], lang === 'zh', row[country]);
-      for (const part of [row[1], city, ...city.split(/[,，]/)].filter(Boolean)) rest = rest.replaceAll(part.trim(), '');
+      for (const part of [row[1], city, ...row[1].split(/[,，]/), ...city.split(/[,，]/)].filter(Boolean)) rest = rest.replaceAll(part.trim(), '');
+      rest = rest.replace(/(\d)\s*([年月日])\s*/gu,'$1$2');
       const [start, last] = row[date].split('~');
       rest = rest.replaceAll(row[date], '');
       for (const day of [start, last && start.slice(0, start.length-last.length)+last]) {
@@ -52,7 +55,9 @@ export function compactCompetitionProse(text: string, table: AssistantTable, lan
         }
       }
     }
-    if (rest.replace(/[\s.,:：，、·。()（）~～至–—-]/gu,'')) return true;
+    rest = rest.replace(/^(?:已查到的|查到的|已公布的)?(?:近期|最近|接下来)?(?:赛事|比赛)(?:包括|有)[：:]/u,'')
+      .replace(/(?:以及|还有|举办的赛事|举办的比赛|[和的在于])/gu,'');
+    if (rest.replace(/[\s.,:：；;，、·。()（）~～至–—-]/gu,'')) return true;
     removed = true;
     return false;
   });

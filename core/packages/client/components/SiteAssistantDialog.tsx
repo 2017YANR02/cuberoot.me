@@ -41,7 +41,7 @@ import { CompactSelect } from '@/components/CompactSelect';
 import AssistantComposerSettings from './AssistantComposerSettings';
 import AssistantAnswerBody from './AssistantAnswerBody';
 import Link from '@/components/AppLink';
-import { compactCompetitionProse, isCompetitionDirectoryTable, presentCompetitionTable } from '@cuberoot/shared/site-assistant-competition-table';
+import { isCompetitionDirectoryTable, presentCompetitionTable } from '@cuberoot/shared/site-assistant-competition-table';
 import { Flag } from '@/components/Flag';
 import { CompCell } from '@/components/CompCell/CompCell';
 import { loadFlagData } from '@/lib/country-flags';
@@ -241,11 +241,7 @@ function AssistantAnswerPaint({text,animate,requestId,onComplete,complete}:{text
 function answerPresentation(result:AssistantAnswer,partial?:boolean) {
   const sources=result.sources.filter(source=>isAssistantSourceHref(source.href));
   // Do not flash incomplete citation syntax as provider chunks arrive.
-  let text=(partial ? result.answer : assistantTableProse(result)).replace(/\[\[[^\]\n]*\]?$/, '').replace(/\[$/, '');
-  const only=result.artifacts?.length===1 ? result.artifacts[0] : undefined;
-  if (!partial && only?.kind==='table' && isCompetitionDirectoryTable(only)) {
-    text=compactCompetitionProse(text,only,only.columns[1]==='城市'?'zh':'en');
-  }
+  const text=(partial ? result.answer : assistantTableProse(result)).replace(/\[\[[^\]\n]*\]?$/, '').replace(/\[$/, '');
   const linkedInTable=result.artifacts?.some(a=>a.kind==='table' && (a.links?.includes(sources[0]?.href) || a.cellLinks?.some(row=>row.includes(sources[0]?.href))));
   const withFallback=!partial && !text.includes('[[') && sources.length===1 && !linkedInTable ? text+`[[${sources[0].id}]]` : text;
   return {sources,text,withFallback};
@@ -298,7 +294,7 @@ export function SiteAssistantResult({artifact, lang}: {artifact: NonNullable<Ass
           })}</tr>)}</tbody></table></div></section>;
 }
 
-export default function SiteAssistantDialog({practiceChatId,onAuthSend,authSendLabel,authPlaceholder,authNotice,onAlgorithmChange,onAnswerRevealed,turns,draft,images,onImagesChange:setImages,onDraftChange:setDraft,provider,openaiAvailable=false,onProviderChange,thinking,onThinkingChange,status={phase:'planning'},busy,paused=false,recovering=false,activeMessageId,onResume,stopping=false,stopUnconfirmed=false,error,lang,onAsk,onStop,onClose:onClosed,onNew,onFeedback,embedded=false,active=true,searchResults,onBranch}:Props) {
+export default function SiteAssistantDialog({practiceChatId,onAuthSend,authSendLabel,authPlaceholder,authNotice,onAlgorithmChange,onAnswerRevealed,turns,draft,images,onImagesChange:setImages,onDraftChange:setDraft,provider,providers=[],onProviderChange,thinking,onThinkingChange,status={phase:'planning'},busy,paused=false,recovering=false,activeMessageId,onResume,stopping=false,stopUnconfirmed=false,error,lang,onAsk,onStop,onClose:onClosed,onNew,onFeedback,embedded=false,active=true,searchResults,onBranch}:Props) {
   useEffect(()=>{if(active && !readyMarkdown)void loadMarkdown();},[active]);
   const [deliveryMode,setDeliveryMode]=useState<'steer'|'queue'|'parallel'>('steer');
   const isRunning=(turn:AssistantTurn,index:number)=>busy && (activeMessageId?turn.messageId===activeMessageId:index===turns.length-1);

@@ -156,15 +156,40 @@ function discoverParts(question:string,timeZone:string) {
 }
 
 /** A plain directory request has no event, registration, or ranking qualifiers. */
-export function upcomingDirectoryRequest(question:string, history:readonly {role:string;content:string}[]) {
+type DirectoryCall = Extract<AssistantToolCall,{tool:'competitions'}>;
+export function upcomingDirectoryRequest(question:string, history:readonly {role:string;content:string}[], today?:string): DirectoryCall | undefined {
   if (hasStandingCompetitionConstraint(history)) return;
   const text=question.normalize('NFKC').trim().replace(/[?.!。]+$/u,'').trim();
-  const zh=text.replace(/\s+/g,'').replace(/^(?:请|帮我)?(?:找找|查查|列出|看看|查一下)?/u,'');
-  const match=/^(?:接下来|即将|近期)在(.+?)(?:举行|举办)的(?:WCA)?(?:魔方)?(?:比赛|赛事)$/iu.exec(zh)
-    ?? /^(.+?)(?:接下来|近期|即将)(?:有|会有|举办|举行)(?:哪些|什么|哪几场)(?:WCA)?(?:魔方)?(?:比赛|赛事)$/iu.exec(zh)
-    ?? /^(?:接下来|近期)(.+?)有(?:哪些|什么|哪几场)(?:WCA)?(?:魔方)?(?:比赛|赛事)$/iu.exec(zh)
+  const zh=text.replace(/\s+/g,'').replace(/^(?:请问[,，]?|请)?(?:帮我)?(?:我想看|给我一份|列一下|找找|查查|列出|看看|查一下)?/u,'')
+    .replace(/,?(?:能给我列个表|带上比赛链接|可以去看看)(?:吗)?$/u,'').replace(/(?:吗|呢)$/u,'')
+    .replace(/^国内/u,'中国').replace(/(?:清单|日历)$/u,'').replace(/(最近|近期|接下来)的/u,'$1');
+  const global = /^(?:全球|世界各地)?(?:最近|近期|接下来|即将|这两周)(?:全球|世界各地)?(?:有(?:哪些|什么|哪几场)|有哪些即将举行的|的)?(?:WCA)?(?:魔方)?(?:比赛|赛事)(?:有哪些|有什么)?$/iu.test(zh)
+    || /^(?:有哪些|有什么|有哪几场)(?:近期|最近|即将)(?:举行|举办)?的?(?:WCA)?(?:魔方)?(?:比赛|赛事)$/iu.test(zh)
+    || /^(?:what (?:are|cubing competitions are) coming up|(?:list (?:the )?|show me (?:the )?|what are the )?upcoming (?:wca |cubing )?competitions)(?: worldwide)?$/i.test(text);
+  if (global) {
+    // A country or a registration filter from the previous turn can still apply.
+    const previous = history.filter(turn=>turn.role==='user').at(-1);
+    if (previous && !/全球|世界各地|worldwide/i.test(text) && /比赛|赛事|参赛|报名|competit|register/i.test(previous.content)) return;
+    today ??= resolveAssistantTime('',new Date(),'UTC').today;
+    const end = new Date(today+'T00:00:00Z');
+    end.setUTCDate(end.getUTCDate()+13);
+    return {tool:'competitions' as const,query:'',country:'',upcoming:true,from:today,to:end.toISOString().slice(0,10),limit:CALENDAR_ENTRY_LIMIT};
+  }
+  const previousIndex=history.map(turn=>turn.role).lastIndexOf('user');
+  if (previousIndex>=0) {
+    // A change of venue only carries over a verified, plain directory request.
+    const change=/^(?:那|把地点换成|改看)(.+?)(?:呢,也列给我|呢|的)?$/u.exec(zh)
+      ?? /^(.+?)也来一份$/u.exec(zh) ?? /^what about (.+)$/i.exec(text);
+    const host=change && competitionHostRegion(change[1]);
+    const prior=host && upcomingDirectoryRequest(history[previousIndex].content,history.slice(0,previousIndex),today);
+    if (prior && host.kind==='country') return {...prior,continent:undefined,country:host.id};
+  }
+  const match=/^(?:接下来|即将|近期|最近)在(.+?)(?:举行|举办)的(?:WCA)?(?:魔方)?(?:比赛|赛事)(?:有哪些)?$/iu.exec(zh)
+    ?? /^(.+?)(?:接下来|近期|最近|即将)(?:有|会有|举办|举行)(?:哪些|什么|哪几场)(?:WCA)?(?:魔方)?(?:比赛|赛事)$/iu.exec(zh)
+    ?? /^(?:接下来|近期|最近)在?(.+?)有(?:哪些|什么|哪几场)(?:WCA)?(?:魔方)?(?:比赛|赛事)$/iu.exec(zh)
+    ?? /^(.+?)(?:接下来|近期|最近)的?(?:WCA)?(?:魔方)?(?:比赛|赛事)$/iu.exec(zh)
     ?? /^(?:(?:please )?(?:find|list|show(?: me)?) |what are (?:the )?)?(?:the )?upcoming (?:wca )?competitions in (.+)$/i.exec(text);
-  const region=match && competitionHostRegion(match[1]);
+  const region=match && competitionHostRegion(match[1].replace(/^the /i,''));
   if (!region) return;
   const continent=region.kind==='continent' ? CONTINENT_CODES.find(code=>CONTINENT_NAMES[code].en===region.en) : undefined;
   return {tool:'competitions' as const, query:'',country:region.kind==='country' ? region.id : '',continent,upcoming:true,limit:CALENDAR_ENTRY_LIMIT};

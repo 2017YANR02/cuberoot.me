@@ -1,3 +1,4 @@
+import { rankSumRequest, rankSumAnswer } from './site_assistant_rank_sum.js';
 import { attendanceBucketAnswer, monthBadgeAnswer, regionDaysAnswer } from './site_assistant_guide_attendance.js';
 import { rememberScenarioLog } from './site_assistant_context.js';
 import { suppliedGuideCorrection } from './site_assistant_scenario_edits.js';
@@ -29,6 +30,7 @@ import { medalComparison, compareRoundAttempt, standingsAnswer, standingsRequest
 import { checkedFaceColourAnswer, cubeConceptFacts, asksForBeginnerSolve, beginnerLessonAnswer, pairColourMatch, pairFindingDrill, matchScrambledState, repeatedEdgeColour, repeatedCornerOrientation, lastPairExchange, cubieRepresentation, oddCubeCornerExchange, reductionDefinition, reductionParityGuide, clubDirectoryAnswer, clubDirectoryUrl, brandRosterAnswer } from './site_assistant_cubing_help.js';
 import { resolveWinName, exactPublishedPeople, publishedPeopleUrl, findAssistantPeople, findPublicAssistantPeople } from './site_assistant_people.js';
 import { latestWinRequest, readLatestWin, sharedWinHistory, publishedCompetitionDates } from './site_assistant_latest_win.js';
+import { worldRecordReconRequest, worldRecordRecon } from './site_assistant_record_recon.js';
 import { historicalWorldRecord, cachedFourths, introductoryF2lDrill, publicReadCache, fourthsId, fourthsUrl, needsScopedLeaderboard, publicLeaderboard, worldsFinalRequest } from './site_assistant_public_queries.js';
 import { assistantExecutionBoundary, assistantExecutionMessages, checkpointAssistantTool, readAssistantBatch, withAssistantSourceSlot } from './site_assistant_execution.js';
 import { setTimeout as retryDelay } from 'node:timers/promises';
@@ -63,7 +65,7 @@ import { toolCallSchema, runDataTool, glossaryDefinitionExcerpt, glossaryItemPre
 import { explicitAlgorithmDisplay, algorithmDisplaySummary, pllRecognition } from './site_assistant_algorithms.js';
 import { isBigCubeParity, excludesFormulaCards, requestedAlgorithmDisplay, resolveAssistantAlgorithmRequest } from './site_assistant_algorithm_request.js';
 import { cubePhotoImages, requiresCubePhotoEvidence, runCubePhotoTool } from './site_assistant_cube_photo.js';
-import { WCA_FAQ, couldBeWcaFaq, readWcaFaq, matchedWcaFaq, organizerQuestion, organizerFaqUrl, organizerFaqAnswer, ukGuideIndex, ukGuideQuestion, ukGuideArticle, ukGuideAnswer } from './site_assistant_wca_faq.js';
+import { WCA_FAQ, firstCompetitionGuide, couldBeWcaFaq, readWcaFaq, matchedWcaFaq, organizerQuestion, organizerFaqUrl, organizerFaqAnswer, ukGuideIndex, ukGuideQuestion, ukGuideArticle, ukGuideAnswer } from './site_assistant_wca_faq.js';
 import { fullCubeHandoff } from './site_assistant_full_cube.js';
 import { competitionScheduleRequest, publicWcifSchedule } from './site_assistant_competition_schedule.js';
 import { cubingHttp } from './cubing_source.js';
@@ -71,7 +73,7 @@ import { listedEntryAnswer, listedEntryRequest, upcomingDirectoryRequest, upcomi
 import { publicCountRequest } from './site_assistant_competition_scope.js';
 import { publicCountAnswer } from './site_assistant_competition_count.js';
 import { describeAnalysis, runAnalysisQuery } from './site_assistant_analysis_db.js';
-import { personalBestRequest, assistantAttendanceScope, applyAttendanceScope, attendanceScopeError, attendanceRequiresAnalysis } from './site_assistant_scope.js';
+import { personalRankRequest, personalBestRequest, assistantAttendanceScope, applyAttendanceScope, attendanceScopeError, attendanceRequiresAnalysis } from './site_assistant_scope.js';
 import { championListPresentation, assistantPresentationContract, assistantPresentationInstruction, assistantPresentationViolation, assistantJsonAnswer, assistantLocalTailBoundary, assistantPlanSupplement } from './site_assistant_presentation.js';
 import { assistantContextFollowUpCall, assistantContextPeople, assistantContextSources, rememberQueryScope, rememberAssistantContext, rememberAssistantConversation, resolveAssistantSnapshotAnswer, type AssistantContext, type AssistantObservation } from './site_assistant_context.js';
 import { ASSISTANT_MODE_DESTINATIONS, resolveAssistantTime, SITE_ASSISTANT_ANSWER_MAX_LENGTH, isAssistantSourceHref, type AssistantProvider, type AssistantThinkingMode, type AssistantStreamEvent, type AssistantAnswer, type AssistantSource, type AssistantTable, type AssistantMessage, type AssistantImage } from '@cuberoot/shared/site-assistant';
@@ -170,8 +172,8 @@ function pairedPersonalBests(question:string) {
   if(metric)return [match[1],match[2]].map(id=>({tool:'person' as const,wcaId:id.toUpperCase(),...metric,progress:false,rankings:false}));
 }
 
-export function canReadPublicResult(input:Pick<import('@cuberoot/shared/site-assistant').AssistantDurableInput,'question'|'history'|'images'|'references'|'provider'> & {timeZone?:string}) {
-  if (!input.images?.length && !input.references?.length && !input.history.some(message=>message.images?.length) && (siteMetricCalculation(input.question) || timerControlExample(input.question, input.history) || puzzleNotationAnswer(input.question, input.history) || formulaConversationRequest(input.question, formulaHistoryScope(input.history)) || publicCountRequest(resolveAssistantTime(input.question,new Date(),input.timeZone).normalizedQuestion,input.history)
+export function canReadPublicResult(input:Pick<import('@cuberoot/shared/site-assistant').AssistantDurableInput,'question'|'history'|'images'|'references'|'provider'> & {timeZone?:string; thinking?: AssistantThinkingMode}) {
+  if (!input.images?.length && !input.references?.length && !input.history.some(message=>message.images?.length) && (rankSumRequest(input.question,input.history) || (input.thinking==='fast' && firstCompetitionGuide(input.question,'zh',input.history)) || worldRecordReconRequest(input.question,input.history) || personalRankRequest(input.question,input.history) || siteMetricCalculation(input.question) || timerControlExample(input.question, input.history) || puzzleNotationAnswer(input.question, input.history) || formulaConversationRequest(input.question, formulaHistoryScope(input.history)) || publicCountRequest(resolveAssistantTime(input.question,new Date(),input.timeZone).normalizedQuestion,input.history)
       || latestWinRequest(input.question,input.history) || historicalWorldRecord(input.question,resolveAssistantTime(input.question,new Date(),input.timeZone).today,input.history)
       || upcomingDirectoryRequest(input.question,input.history) || upcomingEntryRequest(input.question,input.history,input.timeZone) || listedEntryRequest(input.question,input.history)
       || competitionScheduleRequest(input.question)?.listEvents || assistantNavigationRequest(input.question,input.history,'en'))) return true;
@@ -277,7 +279,7 @@ analysis_schema {datasets:[] or selected names}: discover public raw-data column
 analysis_query {title,description,query}: compute a new analysis from those public rows using the plan returned by analysis_schema. You MUST read analysis_schema first. Supports filters, joins, distinct counts, grouping, conditional expressions, arithmetic, medians, windows and up to three untruncated intermediate steps. Use known identities and timeContext; never guess units or compute totals from truncated rows. Compute derived rates/differences in the query too. Review query predicates and resulting totals against the requested method; successful execution alone does not establish correctness. Correct inconsistent tables by querying again, never by substituting different numbers only in prose. Correct a rejected plan within the remaining budget. Do not ask the user to write a query or manually calculate an answer that these datasets support.
 records {event:"333",region:"world" or ISO2,asOf?:ISO date,metric?:"single"|"average"}: current or as-of single/average record VALUES, all tied holders. This cannot answer record counts, streaks or how long records stood; use statistics for those questions and do not substitute current holders.
 find_person {query:name}: resolve names or WCA IDs from imported WCA competitors. Pass the user's original spelling: search supports partial names and tone-free pinyin, including homophones written with different Chinese characters and either surname order. Exact matches take priority; match:pinyin is a phonetic candidate, not an exact written-name match. Never guess an ID. For one match, continue to person and answer with results without asking for the WCA ID or spelling confirmation. For multiple equally strong matches, show the candidates and ask which person; never silently choose one.
-person {wcaId,event:"333" or "all",progress:false,view:"records"|"profile",metric?:"single"|"average",rankings?:boolean}: Use view:"profile" for lifetime profile facts without a PB table; filtered participation belongs to person_competitions. For a request for ONLY one PB metric, set metric to that metric and rankings:false unless rankings were requested. Do not retrieve or display the other metric, rankings or progression just because they are available. Omit metric for both single and average. For all official PBs/PRs across events use event:"all" in ONE call. progress:true requires ONE specific event; set metric if only that progression was requested. For comparison call person for each identified person.
+person {wcaId,event:"333" or "all",progress:false,view:"records"|"profile",metric?:"single"|"average",rankings?:boolean,rankRegion?:"world"|"national"|country ISO2}: Choose the requested ranking scope explicitly. A national rank belongs to the represented country only. Never describe a world rank as a national rank. Use view:"profile" for lifetime profile facts without a PB table; filtered participation belongs to person_competitions. For a request for ONLY one PB metric, set metric to that metric and rankings:false unless rankings were requested. Do not retrieve or display the other metric, rankings or progression just because they are available. Omit metric for both single and average. For all official PBs/PRs across events use event:"all" in ONE call. progress:true requires ONE specific event; set metric if only that progression was requested. For comparison call person for each identified person.
 competition_round {compId,event,round,limit,details?,people?}: published placings, singles and averages. Set details:true for attempts in competition order and discarded solves. Set people to specific WCA IDs to retrieve their rows irrespective of rank; semifinal resolves the round immediately before the final. Use final for a final, and compare the returned ranked rows. Resolve unknown competition IDs with competitions first.
 competition_schedule {compId,listEvents?:boolean,event?,round?:"first"|"second"|"third"|"final",rounds?:array of those selectors (2..4),groups?:boolean,group?:string,schedule?:true,registration?:false,waitlist?:boolean,personalRegistration?:boolean}: read published round or group times in each venue's local time, plus WCA and supported organizer registration sources. Use round for one round and rounds for several in the same event. Use groups:true for a group schedule and group with the requested group number or name when supplied. If only a round block is available, label it accordingly. Use schedule:false for registration-only and registration:true for entry status. Use listEvents:true for the published event list, including when registration status is also requested. Include waitlist:true for waitlist questions and personalRegistration:true for individual acceptance. Report window, capacity and waitlist evidence separately. Direct users to the signed-in registration page for personal acceptance or assignment. Resolve IDs via competitions, person_competitions view:"latest", or the visitor's supplied match/link. For city/date queries discover competitions first, then read the requested information for each candidate within available calls. Preserve confirmed details if one source fails. Do not infer a group time from a round time, or entry eligibility from a public quota. For "last time I competed", use verifiedViewerWcaId with person_competitions view:"latest" then query that competition separately; preserve same-date ties and the import cutoff.
 annual_attendance {limit}: global leaders by each person\x27s peak number of distinct official competitions in one calendar year (all events). Only unfiltered global requests. For a specified country, event or date range use analysis_query.
@@ -656,6 +658,10 @@ export async function answerSiteQuestion(
       : {...result,sources,actions:result.actions?.filter(action=>sources.some(source=>source.id===action.id && source.href===action.href))};
     return rememberAssistantConversation(rememberAssistantContext(safe,observations,priorContext),question,history,priorContext);
   };
+  if (!skipDirectAnswers && !hasImages) {
+    const rankSum=rankSumRequest(question,history);
+    if (rankSum) return withContext(await rankSumAnswer(rankSum,lang,signal));
+  }
   const publishedNameMatches=async(name:string)=>{
     const index=await read(publishedPeopleUrl).catch(()=>undefined);
     signal.throwIfAborted();
@@ -687,6 +693,10 @@ export async function answerSiteQuestion(
     }
   }
   const plainDirectAnswer = !skipDirectAnswers && !hasImages && !presentation.json && !presentation.sentences && !presentation.localTail;
+  if (thinkingMode === 'fast' && plainDirectAnswer && !presentationInstruction && requestedEvidence === 'auto') {
+    const guide = firstCompetitionGuide(question, lang, history);
+    if (guide) return withContext(guide);
+  }
   if (lang === 'zh' && plainDirectAnswer && !presentationInstruction && requestedEvidence !== 'statistics_metadata') {
     const watch: WatchCheckpoint = {previous: priorContext?.queryScope?.kind === 'watch' ? priorContext.queryScope : undefined};
     const help = featureHelp(question, history, watch);
@@ -697,6 +707,15 @@ export async function answerSiteQuestion(
     }
   }
   if (plainDirectAnswer && requestedEvidence === 'auto') {
+    const reconFacet = !presentationInstruction && worldRecordReconRequest(question,history);
+    if (reconFacet) {
+      return withContext(await worldRecordRecon(lang, async call => {
+        await emit?.({type:'status',status:{phase:'querying',tool:call.tool}});
+        const result = await assistantStage('tool',()=>runDataTool(call,lang,read),0,call.tool,undefined,call);
+        observations.push({call,result});
+        return result;
+      }, signal, reconFacet));
+    }
     const priorWin=priorContext?.queryScope?.kind==='win' ? priorContext.queryScope : undefined;
     const won=latestWinRequest(question,history,priorWin);
     if (won) {
@@ -1136,7 +1155,7 @@ export async function answerSiteQuestion(
       return withContext({ answer: result.factualSummary!, sources: result.sources, artifacts: result.artifacts,
         actions: result.sources.map(({ id, title, href }) => ({ id, title, href })) });
     }
-    const directory=!presentationInstruction && upcomingDirectoryRequest(question,history);
+    const directory=!presentationInstruction && upcomingDirectoryRequest(question,history,timeContext.today);
     if (directory) {
       await emit?.({type:'status',status:{phase:'querying',tool:directory.tool}});
       const result=await assistantStage('tool',()=>runDataTool(directory,lang,boundedScheduleRead,undefined,timeContext.today,timeZone),0,directory.tool,undefined,directory).catch(()=>undefined);
@@ -1145,7 +1164,10 @@ export async function answerSiteQuestion(
       observations.push({call:directory,result});
       const table=result.artifacts.find((item):item is AssistantTable=>item.kind==='table');
       if (table?.rows.length) {
-        const answer=withContext({answer:table.title,sources:result.sources,artifacts:[table]});
+        const period = directory.from && directory.to ? directory.from+' – '+directory.to
+          : lang==='zh' ? timeContext.today+' 起（含进行中）' : 'from '+timeContext.today+' (including ongoing events)';
+        const displayed = {...table,title:table.title+' · '+period};
+        const answer=withContext({answer:displayed.title,sources:result.sources,artifacts:[displayed]});
         return rememberQueryScope(answer,{kind:'calendar',ids:result.sources.map(source=>source.id.slice('comp:'.length))});
       }
       return withContext({answer:lang==='zh'?'已公布的近期赛事中没有符合条件的比赛。':'No upcoming competitions match in the published catalog.',sources:result.sources});
@@ -1223,6 +1245,15 @@ export async function answerSiteQuestion(
         }
       }
       return withContext({answer:lines.join('\n'),sources});
+    }
+    const rank = !presentationInstruction && personalRankRequest(question,history);
+    if (rank) {
+      if (!viewerWcaId) return withContext({answer:lang === 'zh' ? '请提供或绑定你的 WCA ID，我可以按项目查你的排名。' : 'Please provide or link your WCA ID to look up your rankings.',sources:[]});
+      const call = {tool:'person' as const, wcaId:viewerWcaId, ...rank, rankings:true, progress:false};
+      await emit?.({type:'status',status:{phase:'querying',tool:'person'}});
+      const result = await assistantStage('tool',()=>runDataTool(call,lang,read),0,'person',undefined,call);
+      observations.push({call,result});
+      return withContext({answer:result.factualSummary + ' [[' + result.sources[0].id + ']]',sources:result.sources,artifacts:result.artifacts});
     }
     const personalBest=personalBestRequest(question);
     if (personalBest) {

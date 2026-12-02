@@ -13,6 +13,39 @@ const attendance = /参赛|比赛|\bcompetitions?\b|\bcompeted\b|\bparticipat|\b
 const self = /我(?:\s|\d{4}年|的|在|去|参|比|一共|总共|总计|已经|今年|去年|前年|历年|生涯|所有|全部|不限)|\bmy\b|\bI\s+(?:have\s+|did\s+)?(?:compet|attend|participat|visit)/i;
 const scopedEvent = (scope:AttendanceScope) => scope.event && eventForLabel(scope.event.text);
 
+/** Consume the whole question before answering a current personal rank directly. */
+function currentSelfRank(question: string) {
+  const text = question.normalize('NFKC').trim().replace(/[?!.。]+$/, '');
+  if (!/我|自己|\b(?:my|I)\b/i.test(text) || !/排名|排第|排多少|排到|第几|名次|\brank(?:ing)?s?\b/i.test(text)) return;
+  const area = text.match(/中国|全国|国内|世界|全球|\b(?:china|national|world|global)\b/gi);
+  if (area?.length !== 1) return;
+  const rankRegion = /中国|china/i.test(area[0]) ? 'CN' : /世界|全球|world|global/i.test(area[0]) ? 'world' : 'national';
+  let rest = text.replace(area[0], '');
+  const event = singleRoundEvent(rest);
+  if (event) rest = rest.replace(event.label, '');
+  const metrics = rest.match(/单次|平均|\b(?:single|average)\b/gi) ?? [];
+  const metric = metrics.length === 1 ? (/单次|single/i.test(metrics[0]) ? 'single' as const : 'average' as const) : undefined;
+  rest = rest.replace(/单次|平均|所有项目|各项目|全部项目|项目|个人最佳|成绩|排名|名次|排到|排|多少|第几|几名|[第名]|现在|目前|帮我查|请问|请列出|都列出来|想查|想看|自己|我的?|能|在|是|的|和|分别|呢|[?,]|\b(?:what(?:'s| is| are)?|where|how|do|my|I|rank(?:ing)?s?|in|the|single|average|and|results?|currently)\b|\s/gi, '');
+  if (rest) return;
+  return {event:event?.event ?? 'all' as const, metric, rankRegion};
+}
+
+export function personalRankRequest(question:string, history:readonly {role:string;content:string}[] = []) {
+  let scope:ReturnType<typeof currentSelfRank>;
+  for (const text of [...history.filter(turn=>turn.role==='user').map(turn=>turn.content), question]) {
+    const explicit=currentSelfRank(text);
+    if (explicit || !scope) { scope=explicit; continue; }
+    const change=text.normalize('NFKC').trim().replace(/[?.!。]+$/,'').replace(/^(?:那|换成|改看|项目改成|and in )/i,'').replace(/(?:的名次|排名)?呢?$/,'');
+    const region=/^(?:在)?(中国|全国|国内|世界|全球|China)$/i.exec(change);
+    const event=singleRoundEvent(change);
+    if (region) scope={...scope,rankRegion:/中国|China/i.test(change)?'CN':/世界|全球/.test(change)?'world':'national'};
+    else if (event && event.label===change) scope={...scope,event:event.event};
+    else if (/^(平均|单次)$/.test(change)) scope={...scope,metric:change==='平均'?'average':'single'};
+    else scope=undefined;
+  }
+  return scope;
+}
+
 /** A single current official PB. Comparisons, ranks and date filters need separate scopes. */
 export function personalBestRequest(question:string) {
   const q=question.normalize('NFKC').trim().replace(/[?!.。]+$/,'');

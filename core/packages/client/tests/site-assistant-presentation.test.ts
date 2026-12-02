@@ -459,6 +459,22 @@ describe('assistant linked table presentation',()=>{
     expect(loadFlagData).toHaveBeenCalledWith({persons:false});
   });
 
+  it('shows dates and registration notes but no second list or citation strip in a saved paragraph',async()=>{
+    const sources = [
+      {id:'comp:A',title:'台北公开赛',href:'/wca/comp/A',read:true},
+      {id:'comp:B',title:'东京冬季赛',href:'/wca/comp/B',read:true},
+    ];
+    await render({answer:'“最近”按 12 月 1 至 14 日理解。已查到的近期赛事包括：12 月 2 日，台北的台北公开赛；12 月 4 日，东京的东京冬季赛。 [[comp:A]] [[comp:B]] 报名截止时间尚待确认。',
+      sources,artifacts:[{kind:'table',title:'比赛（共 5 场，列出前 2 场）',columns:['比赛','城市','国家或地区','日期'],columnKinds:['text','text','country','date'],
+        rows:[['台北公开赛','台北','TW','2026-12-02'],['东京冬季赛','东京','JP','2026-12-04']],links:sources.map(s=>s.href)}]});
+    const prose=document.querySelector('.site-assistant-prose')?.textContent;
+    expect(prose).toContain('12 月 1 至 14 日');
+    expect(prose).toContain('报名截止时间尚待确认');
+    expect(prose).not.toMatch(/公开赛|冬季赛/);
+    expect(document.querySelectorAll('.site-assistant-citation')).toHaveLength(0);
+    expect(document.querySelectorAll('.site-assistant-table tbody tr')).toHaveLength(2);
+  });
+
   it('renders a saved single-country directory once and retains new details outside the rows',async()=>{
     const source={id:'comp:Nanchang2026',title:'南昌冬季赛',href:'/wca/comp/Nanchang2026',read:true};
     const row={...result.artifacts![0],kind:'table' as const,title:'比赛',columns:['比赛','城市','地区','日期'],
