@@ -200,9 +200,9 @@ export default function SmartPracticePage() {
     {showLesson && calibrationDialog && <PracticeReferenceSheet title={<T zh="朝向校准" en="Grip calibration" />} onClose={() => setCalibrationDialog(null)}>
       <div className="lbl-smart-help lbl-smart-calibration">
         <div className="lbl-smart-preview"><PracticeCube position={calibrationPosition} /></div>
-        <p><T zh="对照示范拿好真机，黄心朝上，红心朝前。" en="Match the reference. Hold the yellow center on top and the red center facing you." /></p>
+        <p><T zh="对照示范拿好真机，黄心朝上，红心朝前" en="Match the reference. Hold the yellow center on top and the red center facing you." /></p>
         {calibrationDialog !== 'ready' && <p role="status">{calibrationDialog === 'done'
-          ? <T zh="朝向已校准。" en="Grip calibrated." />
+          ? <T zh="朝向已校准" en="Grip calibrated" />
           : <T zh="还没收到可用的姿态数据。轻转整颗魔方，摆回示范朝向后再试。"
             en="No recent orientation data. Rotate the whole cube, return to the reference grip, then try again." />}</p>}
         <button type="button" className="lbl-smart-action lbl-smart-action--primary" onClick={calibrateGrip}><T zh="校准" en="Calibrate" /></button>

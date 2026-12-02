@@ -31,8 +31,8 @@ export default function MiddleCases() {
       {[false, true].map(left => <figure key={String(left)}>
         <MiddleCaseDiagram left={left} />
         <figcaption><strong>{left ? tr({ zh: '去左', en: 'Insert left' }) : tr({ zh: '去右', en: 'Insert right' })}</strong>
-          <span>{left ? tr({ zh: '三楼的绿红棱要移到左下方的二楼，叫去左', en: 'Moving the green-red edge from the third floor down to the second floor on the left is called inserting left.' })
-            : tr({ zh: '三楼的绿橙棱要移到右下方的二楼，叫去右', en: 'Moving the green-orange edge from the third floor down to the second floor on the right is called inserting right.' })}</span>
+          <span>{left ? tr({ zh: '三楼的绿红棱要移到左下方的二楼，叫去左', en: 'Moving the green-red edge from the third floor down to the second floor on the left is called inserting left' })
+            : tr({ zh: '三楼的绿橙棱要移到右下方的二楼，叫去右', en: 'Moving the green-orange edge from the third floor down to the second floor on the right is called inserting right' })}</span>
         </figcaption>
       </figure>)}
     </div>

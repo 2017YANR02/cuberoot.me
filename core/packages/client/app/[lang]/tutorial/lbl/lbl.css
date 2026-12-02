@@ -594,10 +594,3 @@
 }
 .lbl-walkthrough-playback > .alg-sim-player.is-fill { padding: 0; }
 .lbl-walkthrough-playback > .playback-bar { justify-self: center; }
-.lbl-walkthrough-page .walkthrough-scramble code {
-  block-size: 2lh;
-  white-space: normal;
-  overflow-wrap: normal;
-  overflow-x: hidden;
-  overflow-y: auto;
-}

@@ -316,7 +316,7 @@ export default function CrossOverviewAnimation({ daisy, cross }: { daisy: ReactN
   </div>, toolbar)}
   <div className="lbl-cross-video-caption" data-entering={captionOpacity === 0} style={{ opacity: captionOpacity }}>{continued ? <p className="lbl-lead">{tr({
     zh: '不但要看底面图形，还要对齐侧面颜色',
-    en: 'Check the bottom pattern and align the side colors too.',
+    en: 'Check the bottom pattern and align the side colors too',
   })}</p> : <>
     <p className="lbl-lead">{tr(LBL_STAGE_GOALS.cross.summary!)}</p>
     <p>{tr(LBL_LEARNING_FOCUS.cross)}</p>
@@ -325,7 +325,7 @@ export default function CrossOverviewAnimation({ daisy, cross }: { daisy: ReactN
     <div className="lbl-stage-overview lbl-cross-comparison">
       <CrossComparison reducedMotion {...playback} />
     </div>
-    <p className="lbl-lead">{tr({ zh: '不但要看底面图形，还要对齐侧面颜色', en: 'Check the bottom pattern and align the side colors too.' })}</p>
+    <p className="lbl-lead">{tr({ zh: '不但要看底面图形，还要对齐侧面颜色', en: 'Check the bottom pattern and align the side colors too' })}</p>
   </>}
   </div></section></div></ReadingFit>;
 }

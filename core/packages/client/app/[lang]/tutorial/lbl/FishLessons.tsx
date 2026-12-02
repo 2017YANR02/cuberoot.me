@@ -45,7 +45,7 @@ export function FishOverview() {
 export function FishRecognition() {
   const lesson = ALG_LESSONS.find(item => item.id === 'sune-learning')!;
   return <div className="lbl-fish-recognition">
-    <p className="lbl-fish-recognition-rule"><T zh="先同时保证鱼头靠前且有鱼鳍朝前" en="First make sure the head is near the front and a fin faces forward." /></p>
+    <p className="lbl-fish-recognition-rule"><T zh="先同时保证鱼头靠前且有鱼鳍朝前" en="First make sure the head is near the front and a fin faces forward" /></p>
     {lesson.algs.map(item => <figure key={item.alg}>
       <div className="lbl-fish-views">
         <VisualCube local view="plan" size={248} setup={new Alg(item.alg).invert().toString()} stickerColors={SUNE_THUMB_COLORS}

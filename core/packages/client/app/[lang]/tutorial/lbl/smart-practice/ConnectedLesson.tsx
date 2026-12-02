@@ -312,8 +312,8 @@ export default function ConnectedLesson({ stage, facelets, moves, gyro, brand, g
     </button>}>
       <h2>{tr(stageInfo.title)}</h2>
       {gripFeedback}
-      {!gripRotation && !canSkipSetup && <p><T zh="跟着屏幕指引，把手上的魔方转到可开练的状态。" en="Follow the guide to bring your cube to a suitable starting state." /></p>}
-      {!gripRotation && <p className="lbl-smart-grip"><T zh="开始时黄心朝上，红心朝前。" en="Start with the yellow center on top and the red center facing you." /></p>}
+      {!gripRotation && !canSkipSetup && <p><T zh="跟着屏幕指引，把手上的魔方转到可开练的状态" en="Follow the guide to bring your cube to a suitable starting state" /></p>}
+      {!gripRotation && <p className="lbl-smart-grip"><T zh="开始时黄心朝上，红心朝前" en="Start with the yellow center on top and the red center facing you" /></p>}
     </PracticeWorkspace>;
   }
 
@@ -362,7 +362,7 @@ export default function ConnectedLesson({ stage, facelets, moves, gyro, brand, g
       </> : setupReady ? (
         <p role="status"><T zh="摆题完成" en="Setup complete" /></p>
       ) : screen === 'planning' ? <>
-        <p className="lbl-smart-loading" role="status">{!planError && <LoaderCircle size={17} aria-hidden="true" />}{planError ? <T zh="无法从当前状态生成教学步骤，可以重新摆题。" en="Could not build a lesson from this state. Set up the exercise again." />
+        <p className="lbl-smart-loading" role="status">{!planError && <LoaderCircle size={17} aria-hidden="true" />}{planError ? <T zh="无法从当前状态生成教学步骤，可以重新摆题" en="Could not build a lesson from this state. Set up the exercise again." />
           : <T zh="正在根据魔方状态准备教学步骤…" en="Preparing steps for your cube…" />}</p>
       </> : <>
         {edgeColors && <p><T zh={`当前目标：${edgeColors[0].zh}${edgeColors[1].zh}棱块`} en={`Target: ${edgeColors[0].en}–${edgeColors[1].en} edge`} /></p>}
@@ -372,15 +372,15 @@ export default function ConnectedLesson({ stage, facelets, moves, gyro, brand, g
         </div>}
         {rotation && <RotationHint rotation={rotation} pose={pose} />}
         {!correcting && !(screen === 'setup' && setupError) && <p>{screen === 'setup'
-          ? <T zh="跟着箭头和动作，把魔方摆到起始状态。" en="Follow the turns to reach the starting state." />
-          : action?.content ? tr(action.content.text) : <T zh="照提示完成当前动作。" en="Follow the next turn." />}</p>}
+          ? <T zh="跟着箭头和动作，把魔方摆到起始状态" en="Follow the turns to reach the starting state" />
+          : action?.content ? tr(action.content.text) : <T zh="照提示完成当前动作" en="Follow the next turn" />}</p>}
         {!correcting && action?.content?.detail && <p>{tr(action.content.detail)}</p>}
         {screen === 'setup' && !strip && (setupError
           ? <p role="status"><T zh="暂时没找到较短的摆法，请重新计算。" en="A short setup was not found. Try recalculating." /></p>
           : <p className="lbl-smart-loading" role="status"><LoaderCircle size={17} aria-hidden="true" /><T zh="正在计算摆法…" en="Finding a path to the starting state…" /></p>)}
         {correcting && !gripRotation && <p className="lbl-smart-correction" role="status">{moveHint
-          ? <T zh="转动偏离了指引，先按箭头退回。" en="That turn was off the guide. Follow the arrow to undo it." />
-          : <T zh="当前状态和指引不同，请重新生成步骤。" en="The cube differs from the guide. Refresh the steps." />}</p>}
+          ? <T zh="转动偏离了指引，先按箭头退回" en="That turn was off the guide. Follow the arrow to undo it." />
+          : <T zh="当前状态和指引不同，请重新生成步骤" en="The cube differs from the guide. Refresh the steps." />}</p>}
         {!correcting && strip && totalMoves > 1 && <div className="lbl-smart-sequence">
           {screen === 'setup' && <div className="lbl-smart-step-count"><span><T zh="摆题进度" en="Setup progress" /></span><span>{strip.done.length} / {totalMoves}</span></div>}
           {screen === 'setup' && <progress value={strip.done.length} max={totalMoves} aria-label={tr({ zh: '摆题进度', en: 'Setup progress' })} />}
@@ -408,7 +408,7 @@ function RotationHint({ rotation, pose, correction = false }: { rotation: string
     ? <T zh={<>先做 <strong>{notation}</strong> 转体，让{top.zh}心朝上、{front.zh}心朝前。</>}
       en={<>Rotate <strong>{notation}</strong> so {top.en} is on top and {front.en} faces you.</>} />
     : /^y[2']?$/.test(rotation)
-    ? <T zh={`转体后，${front.zh}心朝前。`} en={`After the rotation, the ${front.en} center should face you.`} />
-    : <T zh={`转体后，${top.zh}心朝上，${front.zh}心朝前。`} en={`After the rotation, the ${top.en} center should be on top and the ${front.en} center should face you.`} />}
+    ? <T zh={`转体后，${front.zh}心朝前`} en={`After the rotation, the ${front.en} center should face you`} />
+    : <T zh={`转体后，${top.zh}心朝上，${front.zh}心朝前`} en={`After the rotation, the ${top.en} center should be on top and the ${front.en} center should face you`} />}
   </p>;
 }

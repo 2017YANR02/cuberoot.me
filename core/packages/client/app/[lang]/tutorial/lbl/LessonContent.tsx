@@ -62,8 +62,8 @@ function MiddleAlignmentVideo({ setup, left, onDone }: { setup: string; left: bo
   const outlined = useMemo(() => index === 0 ? middleAlignmentStickers(setup).slice(0, 2)
     : index === 1 ? middleAlignmentStickers(setup) : middleDirectionStickers(setup, left), [setup, index, left]);
   const caption = index === 0
-    ? { zh: '转顶层，让棱块侧面与中心同色', en: 'Turn the top layer to match the edge’s side color to the center.' }
-    : index === 1 ? { zh: '棱块侧面与中心同色，形成“倒T”', en: 'The edge’s side color matches the center, forming an upside-down T.' }
+    ? { zh: '转顶层，让棱块侧面与中心同色', en: 'Turn the top layer to match the edge’s side color to the center' }
+    : index === 1 ? { zh: '棱块侧面与中心同色，形成“倒T”', en: 'The edge’s side color matches the center, forming an upside-down T' }
     : left ? { zh: '观察棱块，该放入左边', en: 'Observe the edge. It belongs on the left.' }
     : { zh: '观察棱块，该放入右边', en: 'Observe the edge. It belongs on the right.' };
   useEffect(() => { setToolbar(wrapper.current?.closest('.lbl-learning')?.querySelector('.lbl-demo-toolbar') ?? null); }, []);
@@ -362,7 +362,7 @@ function DaisyBlockedPrelude({ setup, onDone }: { setup: string; onDone: () => v
     </section>
     <section className="lbl-explanation"><ReadingFit pane>
       <p className="lbl-lead">{tr({ zh: '顶面挡住时，直接右手上会怎样？', en: 'What happens if you lift right while the top slot is occupied?' })}</p>
-      <p hidden={stage < 2}>{tr({ zh: '白棱上去了，原来的白花瓣却被转走了', en: 'The white edge moves up, but the existing white petal moves away.' })}</p>
+      <p hidden={stage < 2}>{tr({ zh: '白棱上去了，原来的白花瓣却被转走了', en: 'The white edge moves up, but the existing white petal moves away' })}</p>
     </ReadingFit></section>
     {toolbar && createPortal(<div className="lbl-cross-animation-progress">
       <VideoProgress time={time} duration={daisyBlockedDuration} playing={!paused}
