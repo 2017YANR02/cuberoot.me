@@ -39,9 +39,11 @@ Agent 的追问状态随当前账号的私有对话保存。恢复父轮时，�
 
 比赛的主动放弃、实际完赛时间和智能魔方迟连记录归属于原有参赛席位或对局。赛场查询按登录账号核对参赛席位。开赛后，席位对应的已发放打乱可在检录前查看，实时赛场订阅凭据须在检录后取得。普通魔方视频监督赛的检录还会核对本席位的摄像头状态。
 
+安装端游客可在允许系统通知后订阅比赛公示，默认按 IP 所在国家或地区匹配，也可以自行选择。登录、切换账号和退出时会重新同步设备订阅，账号消息与管理员告警按接收者权限发送。
+
 <!-- auth-doc-review
 {
-  "fingerprint": "5eac69f4e7f0d73627c9f7b4fee761019d76d4288402e80fa8a7b4d7bfb4a0ac",
-  "reason": "Reviewed the competition-only schema changes and the authenticated seat boundary for check-in, issued scrambles and live subscriptions. Abandonment, completion and late device connection belong to existing competition records. Sign-in, identity linking and session return paths use their existing account routes."
+  "fingerprint": "58b4ffbdcb059ab287e7adc55a0521792eb54f112ed321788ea2a07069777383",
+  "reason": "Reviewed installed account and guest notification settings and device registration on sign-in and logout. Guest competition preferences belong to an installation. Existing account authentication, identity linking and redirect flows continue through their existing routes."
 }
 -->
