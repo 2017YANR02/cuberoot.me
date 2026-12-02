@@ -390,7 +390,7 @@
   position: fixed;
   inset: 0;
   z-index: 61;
-  padding-top: env(safe-area-inset-top);
+  padding-top: var(--sat);
   padding-bottom: env(safe-area-inset-bottom);
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -580,7 +580,7 @@ body:has(.battle-container .penalty-dropdown.open) .clawd-deskpet {
 /* Fullscreen: hide chrome rows, keep just the surface. */
 .timer-shell.fullscreen[data-mini-program-fullscreen] {
   /* The hidden topbar no longer protects scrambles from the camera cutout. */
-  padding-top: calc(12px + env(safe-area-inset-top, 0px));
+  padding-top: calc(12px + var(--sat));
   box-sizing: border-box;
 }
 

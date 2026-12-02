@@ -481,7 +481,6 @@
   flex-wrap: wrap;
   gap: 4px;
   margin-bottom: 12px;
-  border-bottom: 1px solid var(--border-default);
 }
 /* Schedule calendar/table toggle + details switch, riding the same row as the
    成绩 / 预排名 / 赛程 tabs, left-aligned right after the 赛程 tab. */
@@ -490,7 +489,6 @@
   align-items: center;
   gap: 16px;
   margin-left: 12px;
-  padding-bottom: 6px;
 }
 /* 打乱 tab:页内视图,但带个前导图标(Shuffle),给它 inline-flex 让图标 + 文字垂直居中。 */
 

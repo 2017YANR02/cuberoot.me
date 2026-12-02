@@ -434,7 +434,7 @@
 @media (orientation: landscape) and (max-height: 500px) {
   :is(.lbl-page, .f2l-page:has(.f2l-chapter-body)) {
     --tutorial-compact-split: 0;
-    padding: max(4px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+    padding: max(4px, var(--sat)) max(12px, env(safe-area-inset-right))
       max(4px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
   }
   .lbl-page .lbl-footer { padding-top: 0; }

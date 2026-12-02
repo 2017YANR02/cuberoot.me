@@ -1235,8 +1235,13 @@ input.cal-event-time[aria-invalid=true] { outline-color: var(--destructive); }
     gap: 10px;
     flex: 0 0 auto;
     min-height: 78px;
-    padding: calc(14px + env(safe-area-inset-top)) 18px 14px;
+    padding: calc(14px + var(--sat)) 18px 14px;
     background: var(--cal-mobile-chrome);
+  }
+  /* The installed Tools viewport already starts below the status bar. */
+  :root[data-installed-tools-insets] .cal-mobile-topbar {
+    min-height: 0;
+    padding-block: 4px;
   }
   .cal-mobile-action { flex-shrink: 0; cursor: pointer; color: inherit; }
   .cal-mobile-glass {
@@ -1380,7 +1385,7 @@ input.cal-event-time[aria-invalid=true] { outline-color: var(--destructive); }
     background: color-mix(in srgb, var(--background) 45%, transparent);
   }
   .cal-sidebar {
-    padding: calc(20px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom));
+    padding: calc(20px + var(--sat)) 16px calc(24px + env(safe-area-inset-bottom));
     border: none;
     overscroll-behavior-y: contain;
   }
@@ -1417,7 +1422,7 @@ input.cal-event-time[aria-invalid=true] { outline-color: var(--destructive); }
   .cal-event-dialog {
     width: 100%;
     max-width: 600px;
-    height: calc(100dvh - max(64px, env(safe-area-inset-top)));
+    height: calc(100dvh - max(64px, var(--sat)));
     max-height: none;
     border: none;
     border-radius: 30px 30px 0 0;

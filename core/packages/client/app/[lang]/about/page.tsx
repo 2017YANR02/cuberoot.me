@@ -45,10 +45,10 @@ export default function AboutPage() {
         <main>
           <header className="about-intro">
             <h1>{tr({ zh: '关于魔方根', en: 'About CubeRoot' })}</h1>
-            <p>{tr({
-              zh: '魔方根（CubeRoot）是一个面向魔方玩家和教练的工具站。你可以在这里计时和复盘、练习公式、求解魔方，也可以查阅 WCA 比赛成绩与统计。',
-              en: 'CubeRoot is a toolkit for cubers and coaches. Time and reconstruct solves, practice algorithms, find solutions, and explore World Cube Association results and statistics.',
-            })}</p>
+            <p><strong>{tr({
+              zh: '魔方根（CubeRoot）是融合AI与智能魔方的速拧学习与训练平台，面向魔方爱好者与竞速选手的综合性网站，提供魔方教学、专项训练、还原复盘及赛事数据查询服务。网站从入门到进阶，收录各种魔方项目的教程和公式，结合交互式魔方模拟器，帮助用户理解还原原理、掌握不同解法。在线计时、打乱生成与专项训练工具可用于日常练习。选手复盘则呈现实际比赛中的还原步骤，便于对照分析不同解法。赛事栏目汇集世界魔方协会（WCA）的比赛信息、选手成绩、排名与纪录，方便用户查询赛程、规划参赛并了解各项目的竞技水平与发展趋势。',
+              en: 'CubeRoot brings AI and smart cubes together in a speedcubing platform for enthusiasts and competitors. Tutorials and algorithms cover a range of puzzles, from beginner lessons to advanced techniques. An interactive cube simulator helps users understand how each move works and explore different solving methods. An online timer, scramble generator, and targeted drills support daily practice. Competition reconstructions show how competitors solved a puzzle, move by move, so users can compare approaches. The competition section brings together World Cube Association (WCA) schedules, results, rankings, and records to help users plan which events to enter and follow how performance changes over time.',
+            })}</strong></p>
           </header>
 
           <section className="about-founders" aria-labelledby="about-founders-heading">

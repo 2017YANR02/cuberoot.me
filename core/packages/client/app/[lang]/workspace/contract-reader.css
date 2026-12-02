@@ -13,7 +13,7 @@ html:has(.contract-reader) { scrollbar-gutter: auto; }
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: max(6px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 6px max(12px, env(safe-area-inset-left));
+  padding: max(6px, var(--sat)) max(16px, env(safe-area-inset-right)) 6px max(12px, env(safe-area-inset-left));
   border-block-end: 1px solid var(--border-default);
 }
 

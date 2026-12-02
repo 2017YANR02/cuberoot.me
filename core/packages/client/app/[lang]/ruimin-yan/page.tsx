@@ -158,10 +158,6 @@ export default function RuiminProfilePage() {
           </section>
 
           <CreatorGallery />
-
-          <blockquote className="ruimin-closing">
-            {tr({ zh: '希望以魔方和群论为入口，帮助孩子提升手眼协调、记忆与空间想象能力。', en: 'Use the cube and group theory as an entry point to help children develop hand-eye coordination, memory, and spatial reasoning.' })}
-          </blockquote>
         </main>
       </div>
     </div>

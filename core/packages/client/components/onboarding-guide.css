@@ -2,7 +2,7 @@
 .onboarding-guide-layer::backdrop { background: transparent; }
 .onboarding-guide-mask { position: fixed; inset: 0; background: color-mix(in srgb, black 48%, transparent); }
 .onboarding-guide-bounds {
-  --guide-top: max(12px, env(safe-area-inset-top));
+  --guide-top: max(12px, var(--sat));
   --guide-bottom: calc(12px + max(env(safe-area-inset-bottom), var(--installed-chrome-bottom, 0px), var(--native-embed-bottom, 0px), var(--embedded-nav-clearance, 0px)));
   position: fixed;
   inset: var(--guide-top) max(12px, env(safe-area-inset-right)) var(--guide-bottom) max(12px, env(safe-area-inset-left));

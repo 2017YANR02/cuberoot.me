@@ -3,7 +3,7 @@
   height: 100dvh;
   max-width: 1180px;
   margin-inline: auto;
-  padding: max(10px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right))
+  padding: max(10px, var(--sat)) max(14px, env(safe-area-inset-right))
     max(8px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
   display: grid;
   grid-template-rows: auto auto minmax(0, 1fr);

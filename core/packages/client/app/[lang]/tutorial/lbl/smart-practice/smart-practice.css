@@ -5,7 +5,7 @@
   block-size: 100dvh;
   max-inline-size: 1180px;
   margin-inline: auto;
-  padding: max(16px, env(safe-area-inset-top)) max(var(--lbl-smart-gutter), env(safe-area-inset-right))
+  padding: max(16px, var(--sat)) max(var(--lbl-smart-gutter), env(safe-area-inset-right))
     max(16px, env(safe-area-inset-bottom)) max(var(--lbl-smart-gutter), env(safe-area-inset-left));
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
@@ -385,7 +385,7 @@
   .lbl-smart-progress li { min-block-size: 42px; }
 }
 @media (max-width: 760px) {
-  .lbl-smart-page { --lbl-smart-gutter: 12px; gap: 10px; padding-block: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-bottom)); }
+  .lbl-smart-page { --lbl-smart-gutter: 12px; gap: 10px; padding-block: max(10px, var(--sat)) max(10px, env(safe-area-inset-bottom)); }
   .lbl-smart-header { gap: 6px 8px; }
   .lbl-smart-workspace { border-radius: 18px; }
   .lbl-smart-flow { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(110px, 49%) minmax(0, 1fr); }
@@ -406,7 +406,7 @@
   .lbl-smart-cube { width: min(100%, 350px, max(56px, 100cqb - 42px)); }
 }
 @media (min-width: 460px) and (max-height: 500px) and (orientation: landscape) {
-  .lbl-smart-page { gap: 7px; padding-block: max(6px, env(safe-area-inset-top)) max(6px, env(safe-area-inset-bottom)); }
+  .lbl-smart-page { gap: 7px; padding-block: max(6px, var(--sat)) max(6px, env(safe-area-inset-bottom)); }
   .lbl-smart-flow { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
   .lbl-smart-visual { border-block-end: 0; border-inline-end: 1px solid var(--border-default); }
   .lbl-smart-copy { align-content: safe center; gap: 7px; padding: 10px 13px; }

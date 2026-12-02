@@ -75,12 +75,12 @@
 .f2l-page.f2l-practice-page:has(.f2l-alg-practice[data-practice-layout]) {
   position: relative;
   height: 100dvh;
-  padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+  padding: max(8px, var(--sat)) max(12px, env(safe-area-inset-right))
     max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
 }
 .f2l-practice-page:has(.f2l-alg-practice[data-practice-layout]) > .course-header {
   position: absolute; z-index: 2;
-  inset-block-start: max(4px, env(safe-area-inset-top));
+  inset-block-start: max(4px, var(--sat));
   inset-inline-end: max(12px, env(safe-area-inset-right));
   padding: 0; margin: 0;
 }
@@ -141,7 +141,7 @@
 .f2l-alg-practice[data-practice-layout='portrait'] .f2l-practice-content { grid-template-columns: minmax(0, 1fr); }
 .f2l-alg-practice[data-practice-layout='portrait'][data-inline-reference] .f2l-practice-content { grid-template-rows: auto minmax(0, 1fr); }
 .f2l-page.f2l-practice-page:has(.f2l-alg-practice[data-practice-layout='landscape']) {
-  padding-block: max(4px, env(safe-area-inset-top)) max(4px, env(safe-area-inset-bottom));
+  padding-block: max(4px, var(--sat)) max(4px, env(safe-area-inset-bottom));
 }
 .f2l-alg-practice[data-practice-layout='landscape'] .f2l-practice-content { grid-template-columns: minmax(0, 1fr) minmax(0, .85fr); gap: 12px; }
 .f2l-alg-practice[data-practice-layout='landscape'] .f2l-practice-demo { container-type: size; }

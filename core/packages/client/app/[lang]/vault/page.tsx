@@ -6,6 +6,7 @@ import { CopySuccessIcon } from '@/components/CopySuccessIcon';
 import { Copy, Download, KeyRound, Loader2, Pencil, Plus, RotateCcw, Save, Trash2, X } from '@app-foundation/icons/lucide';
 import { FilledStatusMark } from '@cuberoot/app-ui/filled-status-mark';
 import { arrayMove } from '@dnd-kit/sortable';
+import { ClientLoadStatus } from '@/components/StartupStatus';
 import BackHome from '@/components/BackHome';
 import AppLink from '@/components/AppLink';
 import { PasswordInput } from '@/components/PasswordInput';
@@ -204,6 +205,7 @@ export default function VaultPage() {
     return [...items].sort((a, b) => (positions.get(a.localId) ?? -1) - (positions.get(b.localId) ?? -1));
   }, [items, pendingOrder]);
   const [draft, setDraft] = useState<OpenItem | null>(null);
+  const tagInput = useRef<HTMLInputElement>(null);
   const [dirty, setDirty] = useState(false);
   const [editMode, setEditMode] = useState(false);
   const [passphrase, setPassphrase] = useState('');
@@ -524,8 +526,14 @@ export default function VaultPage() {
 
   const save = async () => {
     if (busy || !editable || !draft) return;
-    if (!(splitVaultTitle(draft.entry.title)?.name ?? draft.entry.title).trim()) {
+    const parts = splitVaultTitle(draft.entry.title);
+    if (!(parts?.name ?? draft.entry.title).trim()) {
       setError(tr({ zh: '请填写标题。', en: 'Enter a title.' }));
+      return;
+    }
+    if (!parts) {
+      setError(tr({ zh: '请选择或输入标签。', en: 'Select or enter a tag.' }));
+      tagInput.current?.focus();
       return;
     }
     if (vaultEntryImages(draft.entry).some((image) => !image.name.trim())) {
@@ -724,7 +732,7 @@ export default function VaultPage() {
     updateDraft((item) => { item.shares.push(recipient); });
   };
 
-  if (!mounted) return <main className="vault-page" />;
+  if (!mounted) return <ClientLoadStatus />;
   if (!user) return (
     <main className="vault-page vault-gate">
       <div className="vault-topbar"><BackHome /></div>
@@ -735,10 +743,11 @@ export default function VaultPage() {
     </main>
   );
   if (!payload || (user.uid !== undefined && user.uid !== payload.userId)) {
-    return <main className="vault-page vault-loading">{error ? <>
+    if (!error) return <ClientLoadStatus />;
+    return <main className="vault-page vault-loading">
       <span role="alert">{error}</span>
       <button type="button" className="vault-button" onClick={() => setLoadAttempt((attempt) => attempt + 1)}>{tr({ zh: '重试', en: 'Retry' })}</button>
-    </> : <span className="vault-actions" role="status"><Loader2 className="vault-spin" aria-hidden="true" />{tr({ zh: '正在加载…', en: 'Loading…' })}</span>}</main>;
+    </main>;
   }
   if (privateKey && mustSaveRecoveryCode) return (
     <main className="vault-page vault-gate">
@@ -1121,13 +1130,22 @@ export default function VaultPage() {
         <section className="vault-editor">{draft && <fieldset key={draft.localId} className="vault-editor-fields" disabled={busy}>
           <div className="vault-editor-head">
             <div className="vault-editor-title">
-              {titleParts && (editable ? <input className="vault-title-tag vault-title-tag-input"
-                aria-label={tr({ zh: '标题标签', en: 'Title tag' })} value={titleTag}
-                size={Math.max(1, titleTag.length)} maxLength={Math.max(0, 200 - titleParts.suffix.length)}
-                onChange={(event) => updateDraft((item) => {
-                  const tag = event.target.value.replace(/[|｜│]/g, '');
-                  item.entry.title = tag.trim() ? `${tag}${titleParts.suffix}` : titleParts.name;
-                })} /> : <span className="vault-title-tag">{titleTag.trim()}</span>)}
+              {editable ? <>
+                <input className="vault-title-tag vault-title-tag-input" list="vault-title-tag-options" required ref={tagInput}
+                  aria-label={tr({ zh: '标题标签', en: 'Title tag' })} placeholder={tr({ zh: '标签（必填）', en: 'Tag (required)' })}
+                  value={titleTag} size={Math.max(12, titleTag.length)}
+                  maxLength={Math.max(0, 200 - (titleParts?.suffix.length ?? draft.entry.title.length + 1))}
+                  onChange={(event) => {
+                    const tag = event.target.value.replace(/[|｜│]/g, '');
+                    updateDraft(({ entry }) => {
+                      const name = titleParts?.name ?? entry.title;
+                      entry.title = tag.trim() ? tag + (titleParts?.suffix ?? `｜${name}`) : name;
+                    });
+                  }} />
+                <datalist id="vault-title-tag-options">
+                  {categoryOptions.filter(option => option.value).map(option => <option key={option.value} value={option.label} />)}
+                </datalist>
+              </> : titleParts && <span className="vault-title-tag">{titleTag.trim()}</span>}
               {editable ? <input className="vault-title-input" value={titleParts?.name ?? draft.entry.title}
                 maxLength={200 - (titleParts?.prefix.length ?? 0)} placeholder={tr({ zh: '标题', en: 'Title' })}
                 onChange={(event) => updateDraft((item) => { item.entry.title = `${titleParts?.prefix ?? ''}${event.target.value}`; })} />

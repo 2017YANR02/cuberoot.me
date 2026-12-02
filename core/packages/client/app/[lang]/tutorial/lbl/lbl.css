@@ -119,7 +119,7 @@
 .tutorial-practice-reference-panel .lbl-exercise-target .puzzle-art svg { width: 100%; height: auto; }
 .lbl-support-page.lbl-practice-page:has(.lbl-exercise[data-single-heading]) {
   grid-template-rows: minmax(0, 1fr);
-  padding-top: max(8px, env(safe-area-inset-top));
+  padding-top: max(8px, var(--sat));
 }
 .lbl-practice-page:has(.lbl-exercise[data-single-heading]) > .lbl-header { display: none; }
 .lbl-practice-page .lbl-exercise[data-single-heading] {
@@ -158,7 +158,7 @@
   min-height: 32px;
 }
 .lbl-support-page.lbl-practice-page:has(.lbl-exercise[data-compact-reference='landscape']) {
-  padding: max(4px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+  padding: max(4px, var(--sat)) max(12px, env(safe-area-inset-right))
     max(4px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
 }
 .lbl-practice-page .lbl-exercise[data-compact-reference='landscape'] { padding: 0; }

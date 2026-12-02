@@ -168,6 +168,7 @@ it('lists friends before searching and adds only an eligible recipient on save',
   await act(async () => options()[0].click());
   expect(host.querySelector('.vault-share-list')?.textContent).toContain('Friend with a key');
   expect(vi.mocked(fetch)).toHaveBeenCalledTimes(requestCount);
+  await fillTag('账号');
   await clickText('保存');
   expect(updates[0].accesses.map(({ userId }) => userId)).toEqual([1, 2]);
 });
@@ -196,6 +197,7 @@ it('falls back to accepted friends when the older vault API returns an empty lis
   expect(options[0].textContent).toContain('Accepted friend');
   await act(async () => options[0].click());
   expect(host.querySelector('.vault-share-list')?.textContent).toContain('Accepted friend');
+  await fillTag('账号');
   await clickText('保存');
   expect(updates[0].accesses.map(({ userId }) => userId)).toEqual([1, 2]);
 });
@@ -212,6 +214,11 @@ it('creates an owner-only encrypted account entry through the simplified editor'
   expect(writes).toHaveLength(0);
   expect(host.textContent).toContain('请填写标题');
   await fill(host.querySelector<HTMLInputElement>('.vault-title-input')!, 'Account one');
+  await click('保存');
+  expect(writes).toHaveLength(0);
+  expect(host.querySelector('[role="alert"]')?.textContent).toBe('请选择或输入标签。');
+  expect(document.activeElement).toBe(host.querySelector('[aria-label="标题标签"]'));
+  await fillTag('账号');
   const fields = host.querySelectorAll<HTMLTextAreaElement>('textarea.vault-value-input');
   expect(fields).toHaveLength(3);
   expect([...host.querySelectorAll('.vault-account .vault-field-label')].map((label) => label.textContent))
@@ -232,7 +239,7 @@ it('creates an owner-only encrypted account entry through the simplified editor'
   expect(writes).toHaveLength(1);
   expect(writes[0].accesses.map(access => access.userId)).toEqual([1]);
   expect(JSON.parse(writes[0].ciphertext)).toMatchObject({
-    title: 'Account one', category: 'accounts', fields: [
+    title: '账号｜Account one', category: 'accounts', fields: [
       { label: '账号', value: 'test-owner@example.com', secret: false },
       { label: '密码', value: 'test-secret', secret: true },
     ],
@@ -286,9 +293,12 @@ it('keeps the generic field editor without showing stored field names', async ()
   expect(host.querySelectorAll('.vault-fields textarea.vault-value-input')).toHaveLength(1);
   expect(host.querySelector<HTMLTextAreaElement>('.vault-fields textarea.vault-value-input')!.id).toBe(remainingFieldId);
   await clickText('保存');
+  expect(updates).toHaveLength(0);
+  await fillTag('个人');
+  await clickText('保存');
   expect(JSON.parse(updates[0].ciphertext)).toMatchObject({ category: 'other', fields: [account], notes });
   await clickText('Test entry');
-  await clickText('Single field');
+  await clickText('个人 Single field');
   expect(host.querySelectorAll('.vault-fields button.vault-copy-value')).toHaveLength(1);
   expect(host.querySelector('[aria-label="删除第 2 项内容"]')).toBeNull();
 
@@ -296,6 +306,7 @@ it('keeps the generic field editor without showing stored field names', async ()
   await choose('筛选分类', '企业');
   await clickText('新建');
   await fill(host.querySelector<HTMLInputElement>('.vault-title-input')!, 'New information item');
+  await fillTag('企业');
   await clickText('添加内容');
   await fill(host.querySelector<HTMLTextAreaElement>('textarea[aria-label="内容 1"]')!, 'Business detail');
   await fill(host.querySelector<HTMLTextAreaElement>('#vault-notes')!, 'Business note');
@@ -329,6 +340,8 @@ it('keeps the generic field editor without showing stored field names', async ()
   await fill(search, 'Second license note');
   expect(host.querySelector('.vault-list')?.textContent).toContain('New information item');
 });
+
+const fillTag = (value: string) => fill(host.querySelector<HTMLInputElement>('[aria-label="标题标签"]')!, value);
 
 const clickText = async (label: string) => {
   const button = [...document.querySelectorAll<HTMLButtonElement>('button')].find(item => item.textContent === label || item.querySelector('strong')?.textContent === label)!;
@@ -385,6 +398,16 @@ it('uses displayed tags as categories while keeping unclassified and untagged en
   await fill(host.querySelector<HTMLInputElement>('.vault-title-input')!, '新增协议');
   await clickText('保存');
   expect(list.textContent).toContain('合同 新增协议');
+
+  await choose('筛选分类', '全部');
+  await toggleEditing();
+  await clickText('新建');
+  const tag = host.querySelector<HTMLInputElement>('[aria-label="标题标签"]')!;
+  expect(Array.from(tag.list!.options, option => option.value)).toEqual(['个人', '账号', '企业', '证件', '合同', '出行']);
+  await fill(host.querySelector<HTMLInputElement>('.vault-title-input')!, '新增记录');
+  await fill(tag, '出行');
+  await clickText('保存');
+  expect(list.textContent).toContain('出行 新增记录');
 });
 
 it('pairs legacy business licenses by the evidence in their notes and image names before saving', async () => {
@@ -437,7 +460,7 @@ it('adds and removes accounts without changing the other accounts or the platfor
   const images = [{ id: 'image', name: 'Fixture.jpg', dataUrl: 'data:image/jpeg;base64,/9j/2Q==' }];
   writes.push({ accesses: [{ userId: 1 }], ciphertext: JSON.stringify({
     id: 'old-account',
-    title: 'Old account',
+    title: '账号｜Old account',
     category: 'accounts',
     notes: 'Original notes',
     privateNotes: 'Original private notes',
@@ -454,7 +477,7 @@ it('adds and removes accounts without changing the other accounts or the platfor
   root = createRoot(host);
   await act(async () => root.render(createElement(VaultPage)));
   await unlockAndEdit();
-  await clickText('Old account');
+  await clickText('账号 Old account');
   const accountGroup = (account: number) => host.querySelector<HTMLElement>(`#vault-account-${account}`)!;
   const statusPicker = (account: number) => accountGroup(account).querySelector<HTMLElement>('.vault-account-status')!;
   const removeButton = (account: number) => accountGroup(account).querySelector<HTMLButtonElement>(`[aria-label="移除账号 ${account}"]`)!;
@@ -512,7 +535,7 @@ it('adds and removes accounts without changing the other accounts or the platfor
   ] }]);
   await clickText('Test entry');
   await fill(host.querySelector<HTMLInputElement>('[placeholder="搜索资料"]')!, 'Work account');
-  await clickText('Old account');
+  await clickText('账号 Old account');
   expect(visibleStatuses(1)).toEqual(['verified']);
   expect(visibleStatuses(2)).toEqual(['problem']);
   expect(host.querySelector('#vault-account-2-notes-copy-text')?.textContent).toBe('Work account');
@@ -545,7 +568,7 @@ it('adds and removes accounts without changing the other accounts or the platfor
   expect(updates).toHaveLength(2);
   await clickText('保存');
   const remaining = JSON.parse(updates[2].ciphertext);
-  expect(remaining).toMatchObject({ title: 'Old account', images, fields: [], notes: '', accounts: bothAccounts.accounts });
+  expect(remaining).toMatchObject({ title: '账号｜Old account', images, fields: [], notes: '', accounts: bothAccounts.accounts });
   expect(remaining).not.toHaveProperty('privateNotes');
   expect(remaining).not.toHaveProperty('accountName');
   expect(remaining).not.toHaveProperty('accountStatus');
@@ -554,7 +577,7 @@ it('adds and removes accounts without changing the other accounts or the platfor
   await removeAccount(1);
   await clickText('保存');
   expect(host.querySelectorAll('.vault-account')).toHaveLength(0);
-  expect(JSON.parse(updates[3].ciphertext)).toMatchObject({ title: 'Old account', images, fields: [], accounts: [] });
+  expect(JSON.parse(updates[3].ciphertext)).toMatchObject({ title: '账号｜Old account', images, fields: [], accounts: [] });
   await toggleEditing();
   await clickText('添加账号');
   expect(host.querySelector<HTMLTextAreaElement>('#vault-account-1-login')?.placeholder).toBe('输入账号');
@@ -654,7 +677,7 @@ const moveRow = async (id: string, over: string) => {
 it('edits legacy information, fields and images using the same controls and restores the saved order', async () => {
   const image = (id: string) => ({ id, name: id, dataUrl: 'data:image/jpeg;base64,/9j/2Q==' });
   writes.push({ accesses: [], ciphertext: JSON.stringify({
-    id: 'document', title: '营业执照', category: 'business', notes: 'First notes',
+    id: 'document', title: '企业｜营业执照', category: 'business', notes: 'First notes',
     fields: [{ id: 'p', label: 'Password', value: 'sample pass', secret: true },
       { id: 'e', label: 'Email', value: 'sample login', secret: false, status: 'verified' }],
     images: [{ ...image('front'), status: 'problem' }, image('back')],
@@ -665,7 +688,7 @@ it('edits legacy information, fields and images using the same controls and rest
     root = createRoot(host);
     await act(async () => root.render(createElement(VaultPage)));
     await unlockAndEdit();
-    await clickText('营业执照');
+    await clickText('企业 营业执照');
   };
   await reopen();
   const chooseStatus = async (selector: string, value: string) => {
@@ -729,11 +752,12 @@ it('keeps filtered-out items in place and saves the first position chosen for a 
   expect(titles()).toEqual(['Test entry', 'match B', 'hidden', 'match A']);
   await clickText('新建');
   await fill(host.querySelector<HTMLInputElement>('.vault-title-input')!, 'New item');
+  await fillTag('个人');
   const id = [...drag.byId.keys()].find(id => id.startsWith('new:'))!;
   await moveRow(id, 'saved-0');
   await clickText('保存');
   expect(JSON.parse(vi.mocked(fetch).mock.lastCall![1]!.body as string).order).toEqual({ ids: [...sorted, null], expectedVersion: 1 });
-  expect(titles()).toEqual(['Test entry', 'match B', 'hidden', 'match A', 'New item']);
+  expect(titles()).toEqual(['Test entry', 'match B', 'hidden', 'match A', '个人 New item']);
 });
 
 const openLegacyMergedFixture = async () => {

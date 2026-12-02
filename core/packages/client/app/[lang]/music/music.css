@@ -500,7 +500,7 @@ textarea.music-editor-control { resize: vertical; line-height: 1.55; }
   html:has(.music-page) { scrollbar-gutter: auto; }
   /* Full-screen controls need the bottom safe area; home remains in library options. */
   body:has(.music-page) .clawd-deskpet { display: none; }
-  .music-page[data-view] { height: 100dvh; min-height: 0; display: flex; flex-direction: column; padding: max(12px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left)); overflow: hidden; }
+  .music-page[data-view] { height: 100dvh; min-height: 0; display: flex; flex-direction: column; padding: max(12px, var(--sat)) max(20px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left)); overflow: hidden; }
   .music-header { width: 100%; min-height: 44px; margin-bottom: 16px; gap: 12px; flex-shrink: 0; }
   .music-workspace { width: 100%; height: auto; min-height: 0; flex: 1; display: flex; flex-direction: column; gap: 0; }
   .music-library { flex: 1; min-height: 0; }
@@ -595,7 +595,7 @@ textarea.music-editor-control { resize: vertical; line-height: 1.55; }
     margin: 0;
     border: 0;
     border-radius: 0;
-    padding: calc(18px + env(safe-area-inset-top)) 16px calc(18px + env(safe-area-inset-bottom));
+    padding: calc(18px + var(--sat)) 16px calc(18px + env(safe-area-inset-bottom));
   }
   .music-dialog-heading { margin-bottom: 20px; }
   .music-dialog-heading h2 { font-size: 22px; }

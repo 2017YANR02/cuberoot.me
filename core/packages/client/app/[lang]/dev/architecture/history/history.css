@@ -174,7 +174,7 @@ body:has(.history-journey.is-game) .clawd-deskpet { display: none; }
 .is-game .journey-stage { flex: 1; min-height: 0; height: auto; }
 .is-game .journey-scene canvas, .is-game .journey-jump { cursor: pointer; touch-action: none; }
 .is-game .journey-controls { flex: 0 0 auto; padding: 4px max(24px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left)); }
-.journey-game-bar { position: absolute; inset: max(12px, env(safe-area-inset-top)) 24px auto; display: flex; justify-content: space-between; align-items: center; gap: 16px; color: var(--scroll-sky-ink, var(--scroll-ink)); }
+.journey-game-bar { position: absolute; inset: max(12px, var(--sat)) 24px auto; display: flex; justify-content: space-between; align-items: center; gap: 16px; color: var(--scroll-sky-ink, var(--scroll-ink)); }
 .journey-game-bar h1 { margin: 0; font: 400 18px var(--serif); letter-spacing: .14em; }
 .journey-game-bar .clear-btn--standalone { color: inherit; width: 44px; height: 44px; }
 .is-game .journey-place-copy, .is-game .journey-place-copy.is-opening { position: absolute; left: 24px; top: 68px; max-width: min(340px, calc(100% - 48px)); }

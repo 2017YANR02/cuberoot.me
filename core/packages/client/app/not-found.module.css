@@ -62,7 +62,7 @@
   justify-content: space-between;
   gap: 20px;
   width: 100%;
-  padding: max(28px, env(safe-area-inset-top)) max(clamp(24px, 4vw, 64px), env(safe-area-inset-right)) 16px max(clamp(24px, 4vw, 64px), env(safe-area-inset-left));
+  padding: max(28px, var(--sat)) max(clamp(24px, 4vw, 64px), env(safe-area-inset-right)) 16px max(clamp(24px, 4vw, 64px), env(safe-area-inset-left));
 }
 
 .brand {

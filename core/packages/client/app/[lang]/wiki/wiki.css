@@ -588,7 +588,7 @@
   .wiki-alpha-bar {
     position: fixed;
     z-index: 12;
-    inset: max(70px, calc(env(safe-area-inset-top) + 56px)) max(3px, env(safe-area-inset-right)) max(74px, calc(env(safe-area-inset-bottom) + 54px)) auto;
+    inset: max(70px, calc(var(--sat) + 56px)) max(3px, env(safe-area-inset-right)) max(74px, calc(env(safe-area-inset-bottom) + 54px)) auto;
     height: fit-content;
     max-height: 100%;
     margin: auto 0;
@@ -606,7 +606,7 @@
   .wiki-alpha-btn {
     position: relative;
     width: 100%;
-    height: clamp(6px, calc((100dvh - 160px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) / 27), 22px);
+    height: clamp(6px, calc((100dvh - 160px - var(--sat) - env(safe-area-inset-bottom)) / 27), 22px);
     display: grid;
     place-items: center;
     padding: 0;

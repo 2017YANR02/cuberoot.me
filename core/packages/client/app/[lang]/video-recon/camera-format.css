@@ -27,7 +27,7 @@
   left: 50%;
 }
 [data-viewfinder] .camera-format-trigger {
-  top: max(16px, env(safe-area-inset-top));
+  top: max(16px, var(--sat));
   transform: translateX(-50%);
 }
 [data-viewfinder] .camera-format-trigger:has(.camera-format-control[aria-pressed]) { margin-left: -22px; }

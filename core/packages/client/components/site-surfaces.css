@@ -552,7 +552,7 @@ body .timer-room-overlay > .reconstruct-modal {
   top: 0;
   z-index: 3;
   background: var(--card);
-  padding-block-start: max(8px, env(safe-area-inset-top));
+  padding-block-start: max(8px, var(--sat));
 }
 
 .reconstruct-modal .rc-summary-cell {
