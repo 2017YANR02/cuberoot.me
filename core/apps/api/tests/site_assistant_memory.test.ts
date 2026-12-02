@@ -176,7 +176,7 @@ describe('ordered compression and immutable inputs', () => {
       }
     }
     await expect(engine.complete({...options, context:{...options.context, evidence:'z'.repeat(60_000)}}))
-      .rejects.toMatchObject({code:'request_too_large'});
+      .rejects.toMatchObject({code:'analysis_context_limit'});
     expect(fetcher).toHaveBeenCalledTimes(3);
   });
   it('preserves system, question and required evidence on the real provider request', async () => {
@@ -192,7 +192,7 @@ describe('ordered compression and immutable inputs', () => {
   it('does not call the provider when protected input exceeds the budget', async () => {
     const fetcher = vi.fn<typeof fetch>();
     await expect(createAssistantModel({ ...modelConfig, contextWindowTokens: 16_384 }, fetcher, AbortSignal.timeout(3000), '').complete({ ...options,
-      context: { question: '当前完整问题', evidence: '证据'.repeat(20_000) } })).rejects.toMatchObject({ code: 'request_too_large' });
+      context: { question: '当前完整问题', evidence: '证据'.repeat(20_000) } })).rejects.toMatchObject({ code: 'analysis_context_limit' });
     expect(fetcher).not.toHaveBeenCalled();
   });
 });

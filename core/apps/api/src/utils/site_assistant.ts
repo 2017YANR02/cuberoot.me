@@ -1567,7 +1567,7 @@ export async function answerSiteQuestion(
       return answer;
     } catch (error) {
       callerSignal.throwIfAborted();
-      if (checkedPart && (signal.aborted || ['timeout','unavailable','vision_unavailable','model_unavailable','model_rate_limited','model_output_invalid','source_unavailable','request_too_large'].includes(assistantFailureCode(error)))) return partialAnswer();
+      if (checkedPart && (signal.aborted || ['timeout','unavailable','vision_unavailable','model_unavailable','model_rate_limited','model_output_invalid','source_unavailable','analysis_context_limit','request_too_large'].includes(assistantFailureCode(error)))) return partialAnswer();
       if (!verifiedOpening || !['timeout','model_unavailable','model_rate_limited','model_output_invalid'].includes(assistantFailureCode(error))) throw error;
       return withContext({answer:verifiedOpening+'\n\n'+(lang==='en'?'I could not finish verifying the rest of the question.':'其余部分暂未核实。'),sources:[]});
     }
@@ -2600,7 +2600,7 @@ export async function answerSiteQuestion(
           repaired=await complete(round,true,step.answer,presentationPlan?'presentation':planRepair?'plan':reason?.startsWith('glossary_')?'glossary':'evidence',false,presentationPlan??(planRepair?step.plan:undefined),deadline);
         } catch(error) {
           signal.throwIfAborted();
-          if (!deadline || !(deadline.aborted || ['timeout','model_rate_limited','model_unavailable','model_output_invalid','request_too_large'].includes(assistantFailureCode(error)))) throw error;
+          if (!deadline || !(deadline.aborted || ['timeout','model_rate_limited','model_unavailable','model_output_invalid','analysis_context_limit','request_too_large'].includes(assistantFailureCode(error)))) throw error;
           const missing=missingAssistantRequirements(requirements,originalText,step.requirementChecks);
           const usableDraft=mechanicalChecklist && missing.length<requirements.length && !invalidReason(step,[]) && !/\[\[|https?:\/\//i.test(originalText);
           const partial=salvage ?? (usableDraft ? originalText : undefined);
@@ -3078,6 +3078,7 @@ export async function answerSiteQuestion(
     }
     for (const raw of calls) {
       const evidenceStart = evidence.length;
+      let callSources: ToolResult['sources'] = [];
       try {
       const parsed=toolCallSchema.safeParse(raw);
       if (!parsed.success) { evidence.push({id:`invalid:${evidence.length}`,tool:raw,data:{error:'Invalid tool arguments. Correct the call before drawing any factual conclusion.',issues:parsed.error.issues.map(issue=>({path:issue.path,message:issue.message}))}}); continue; }
@@ -3302,6 +3303,7 @@ export async function answerSiteQuestion(
         if(parsed.data.tool==='find_person' && Array.isArray(result.evidence)) {
           for(const row of result.evidence)if(typeof row?.wcaId==='string')resolvedPeople.add(row.wcaId);
         }
+        callSources = result.sources;
         for (const s of result.sources) sources.set(s.id,s);
         if(parsed.data.tool==='statistics_metadata') for(const source of result.sources) if(source.read) metadataSourceIds.add(source.id);
         if(parsed.data.tool==='statistics_metadata' && parsed.data.view==='runtime') for(const source of result.sources) if(source.read) runtimeSourceIds.add(source.id);
@@ -3344,7 +3346,7 @@ export async function answerSiteQuestion(
         const added=evidence.slice(evidenceStart);
         // Native tool results already live in the provider transcript; don't also
         // repeat their full bodies in the user context on every following round.
-        if(model.record(raw,{evidence:modelEvidence(added),sources:[...sources.values()]}))for(const item of added)transcriptEvidence.add(item);
+        if(model.record(raw,{evidence:modelEvidence(added),sources:callSources}))for(const item of added)transcriptEvidence.add(item);
       }
     }
     signal.throwIfAborted();

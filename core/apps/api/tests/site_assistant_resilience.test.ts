@@ -95,16 +95,16 @@ describe('assistant resilience',()=>{
     await expect(ask()).rejects.toMatchObject({code:'model_unavailable'});
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
-  it('tries the signed OpenAI relay last when both domestic quotas are exhausted without visitor location', async () => {
+  it.each([['US',true],['CN',false],[undefined,false]] as const)('uses regional OpenAI fallback after domestic exhaustion (%s)', async (visitorCountry, allowed) => {
     vi.stubEnv('DEEPSEEK_API_KEY','fixture');
     vi.stubEnv('SITE_ASSISTANT_OPENAI_ENABLED','1');
     vi.stubEnv('SITE_ASSISTANT_OPENAI_RELAY_ORIGIN','https://fixture.vercel.app');
     vi.stubEnv('SITE_ASSISTANT_OPENAI_RELAY_SECRET','x'.repeat(32));
     const fetcher=vi.fn<typeof fetch>().mockImplementation(()=>Response.json({}, {status:402}));
-    await expect(answerSiteQuestion('Explain rain.','en',{...config,baseUrl:'https://fixture.example/v1'},
+    await expect(answerSiteQuestion('Explain rain.','en',{...config,visitorCountry,baseUrl:'https://fixture.example/v1'},
       AbortSignal.timeout(5000),withCatalog(fetcher))).rejects.toMatchObject({code:'model_unavailable'});
     expect(fetcher.mock.calls.map(([url])=>new URL(String(url)).hostname)).toEqual(
-      ['fixture.example','api.deepseek.com','fixture.vercel.app']);
+      ['fixture.example','api.deepseek.com',...(allowed ? ['fixture.vercel.app'] : [])]);
   });
   it('honors a long Retry-After without retrying early',async()=>{
     const fetcher=vi.fn<typeof fetch>().mockResolvedValue(new Response('',{status:429,headers:{'retry-after':'60'}}));

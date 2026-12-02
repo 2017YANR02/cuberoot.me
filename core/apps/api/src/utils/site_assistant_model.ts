@@ -163,7 +163,10 @@ export function createAssistantModel(config: AssistantConfig, fetcher: typeof fe
     if(until)cooldowns?.delete(providerKey);
     if (openai) {
       const body = init?.body;
-      if (typeof body !== 'string' || new TextEncoder().encode(body).byteLength > ASSISTANT_OPENAI_BODY_BYTES) throw new AssistantFailure('request_too_large');
+      if (typeof body !== 'string' || new TextEncoder().encode(body).byteLength > ASSISTANT_OPENAI_BODY_BYTES) {
+        const currentImageBytes = images.reduce((bytes, image) => bytes + image.data.length, 0);
+        throw new AssistantFailure(currentImageBytes >= ASSISTANT_OPENAI_BODY_BYTES ? 'request_too_large' : 'analysis_context_limit');
+      }
       const headers = new Headers(init?.headers);
       headers.delete('authorization');
       const country = config.visitorCountry ?? '';
@@ -180,6 +183,10 @@ export function createAssistantModel(config: AssistantConfig, fetcher: typeof fe
       }
       throw error;
     }
+    if (response.status === 413) {
+      await response.body?.cancel();
+      throw new AssistantFailure('analysis_context_limit', 413);
+    }
     if ([400, 402, 403, 429].includes(response.status)) {
       if (response.status === 402) {
         await response.body?.cancel();
@@ -188,6 +195,9 @@ export function createAssistantModel(config: AssistantConfig, fetcher: typeof fe
       // Inspect only the provider's structured error code. Ordinary rate limits keep their own retry policy.
       const body = await response.json().catch(() => null);
       const codes = [body?.code, body?.error?.code, body?.error?.type];
+      if (codes.some(code => typeof code === 'string' && /^(context_length_exceeded|context_window_exceeded)$/i.test(code))) {
+        throw new AssistantFailure('analysis_context_limit', response.status);
+      }
       if (codes.some(code => typeof code === 'string' && /^(arrearage|allocationquota\.freetieronly|insufficient_quota|insufficient_balance|isv\.out_of_service)$/i.test(code))) {
         throw new AssistantFailure('model_unavailable', response.status, { reason: 'quota_exhausted' });
       }
@@ -325,7 +335,7 @@ export function createAssistantModel(config: AssistantConfig, fetcher: typeof fe
           if (!selection.compressed.length) fullContext = { question, cost: selection.estimatedTokens - fixedTokens, selection };
         }
       } catch (error) {
-        if (error instanceof AssistantContextBudgetError) throw new AssistantFailure('request_too_large');
+        if (error instanceof AssistantContextBudgetError) throw new AssistantFailure('analysis_context_limit');
         throw error;
       }
       recordAssistantContextSelection({ relevance: selection.relevance, recentTurns: assistantHistoryTurns(selection.history).length,
