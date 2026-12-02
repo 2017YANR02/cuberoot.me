@@ -6,6 +6,10 @@ client="$mobile/../../packages/client"
 fitter="$client/lib/video-recon/pose-fitter"
 cache="$SRCROOT/../../../../../.local-data/native-video-review"
 output="$DERIVED_FILE_DIR/review-native"
+if ! command -v rustup >/dev/null 2>&1; then
+  echo "error: 请先安装 rustup，再重新打开 CubeRoot Dev。" >&2
+  exit 1
+fi
 mkdir -p "$output"
 node "$client/scripts/build-native-review.mjs" "$DERIVED_FILE_DIR/Review.js"
 for arch in $ARCHS; do
@@ -15,6 +19,11 @@ for arch in $ARCHS; do
     iphonesimulator:x86_64) triple=x86_64-apple-ios ;;
     *) echo "Unsupported native review target $PLATFORM_NAME/$arch" >&2; exit 1 ;;
   esac
+  # rustup reuses the installed standard library when the target is already present.
+  if ! rustup target add "$triple"; then
+    echo "error: Rust 目标组件未就绪。请运行 rustup target add $triple 查看原因后重试。" >&2
+    exit 1
+  fi
   cv="$cache/$PLATFORM_NAME-$arch"
   sh "$mobile/scripts/build-review-cv.sh" "$cache" "$PLATFORM_NAME" "$arch" "$cv"
   cargo rustc --lib --manifest-path "$fitter/Cargo.toml" --release --locked --target "$triple" --features native-review --crate-type staticlib

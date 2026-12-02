@@ -56,6 +56,7 @@ function buildSimulator(watch = false) {
     // Destination selects each target's SDK. A global -sdk iphonesimulator
     // makes the embedded Watch target look for WatchJS.o in the iPhone folder.
     '-destination', watch ? 'generic/platform=watchOS Simulator' : 'generic/platform=iOS Simulator',
+    'ARCHS=arm64',
     '-derivedDataPath', join(tmpdir(), 'cuberoot-mobile-ios-derived-data'),
     // Simulator Keychain needs the application-identifier entitlement that
     // Xcode generates during signing. Ad-hoc signing uses no certificate and
