@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, type ComponentProps, type ComponentType, type KeyboardEvent, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useEffectEvent, useId, useMemo, useRef, useState, type ComponentProps, type ComponentType, type KeyboardEvent, type ReactNode } from 'react';
 import { ArrowLeft, ArrowRight, Check, Lightbulb, RotateCcw } from '@app-foundation/icons/lucide';
 import { Color } from 'three';
 import { FM_FIXED_COLOR, FM_IGNORED } from '@cuberoot/puzzle-render-core/engine/nxn/stickering';
@@ -1209,6 +1209,7 @@ function UnfinishedQuizDialog({ onDismiss, onSkip }: { onDismiss: () => void; on
 
 export default function InteractiveTutorial({ title, centerContent, compactLandscapeHeader, headerAction, puzzle, orientation, chapters, basicsHref, catalogHref, practiceEnabled = true, location, onNavigate }: InteractiveTutorialProps) {
   const t = useT();
+  const courseRoot = useRef<HTMLElement>(null);
   const { chapterIndex: linkedChapter, sectionId: linkedSection } = location;
   const [chapterIndex, setChapter] = useState(linkedChapter);
   const chapter = chapters[chapterIndex];
@@ -1250,6 +1251,37 @@ export default function InteractiveTutorial({ title, centerContent, compactLands
     setSelection(previous => ({ id, request: previous.request + 1 }));
     onNavigate(position, !practice && index !== chapterIndex);
   };
+  const navigateWithArrows = useEffectEvent((event: globalThis.KeyboardEvent) => {
+    const { key, target } = event;
+    const horizontal = key === 'ArrowLeft' || key === 'ArrowRight';
+    if (!horizontal && key !== 'ArrowUp' && key !== 'ArrowDown') return;
+    if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (window.matchMedia('(max-width: 760px)').matches) return;
+    if (document.querySelector('dialog[open], [aria-modal="true"]') || courseRoot.current?.querySelector('.tutorial-section-menu[open]')) return;
+    if (target instanceof Element) {
+      if (target !== document.body && target !== document.documentElement && !courseRoot.current?.contains(target)) return;
+      if (target.closest('input, select, textarea, [contenteditable], [role="slider"], [role="combobox"], [role="listbox"], [role="menu"], [aria-haspopup], .course-cube, .alg-sim-player, .playback-bar, twisty-player')) return;
+    }
+
+    const direction = key === 'ArrowLeft' || key === 'ArrowUp' ? -1 : 1;
+    if (horizontal) {
+      const index = chapterIndex + direction;
+      if (!chapters[index]) return;
+      event.preventDefault();
+      select(index);
+    } else {
+      const targetSection = sections[sectionIndex + direction];
+      if (!targetSection) return;
+      event.preventDefault();
+      select(chapterIndex, targetSection.id);
+    }
+  });
+  useEffect(() => {
+    if (puzzle !== '2x2' || practice) return;
+    const onKeyDown = (event: globalThis.KeyboardEvent) => navigateWithArrows(event);
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [puzzle, practice]);
   const adjacentChapter = (direction: -1 | 1) => {
     for (let index = chapterIndex + direction; index >= 0 && index < chapters.length; index += direction) {
       if (availableSections(index).length) return index;
@@ -1333,7 +1365,7 @@ export default function InteractiveTutorial({ title, centerContent, compactLands
     {skipRequest === selection.request && <UnfinishedQuizDialog onDismiss={() => setSkipRequest(null)} onSkip={() => turnPage(1)} />}
   </div>;
 
-  return <main className="tutorial-course" data-course-puzzle={puzzle} data-practice={practice} data-center-content={centerContent || undefined}
+  return <main ref={courseRoot} className="tutorial-course" data-course-puzzle={puzzle} data-practice={practice} data-center-content={centerContent || undefined}
     data-compact-landscape-header={(compactLandscapeHeader && !practice) || undefined}>
     <CourseHeader title={t(title.zh, title.en)} catalogHref={catalogHref} action={headerAction} />
     {!practice && <ChapterNavigation items={chapters.map(item => ({ id: item.id, title: tr(item.title) }))}
