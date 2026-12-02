@@ -61,7 +61,12 @@ export async function waitForWebChecks(options: {
     const data = await get<{ workflow_runs: Run[] }>(
       `actions/workflows/test.yml/runs?head_sha=${sha}&branch=main&event=push&per_page=100`,
     );
-    const run = selectWebRun(data.workflow_runs, sha);
+    let run = selectWebRun(data.workflow_runs, sha);
+    if (!run) {
+      // GitHub can expose a new run in the workflow feed before indexing its SHA.
+      const recent = await get<{ workflow_runs: Run[] }>('actions/workflows/test.yml/runs?per_page=100');
+      run = selectWebRun(recent.workflow_runs, sha);
+    }
     const jobs: Job[] = [];
     if (run) {
       for (let page = 1; ; page++) {
