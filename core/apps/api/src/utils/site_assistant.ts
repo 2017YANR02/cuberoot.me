@@ -173,7 +173,7 @@ function pairedPersonalBests(question:string) {
   if(metric)return [match[1],match[2]].map(id=>({tool:'person' as const,wcaId:id.toUpperCase(),...metric,progress:false,rankings:false}));
 }
 
-export function canReadPublicResult(input:Pick<import('@cuberoot/shared/site-assistant').AssistantDurableInput,'question'|'history'|'images'|'references'|'provider'> & {timeZone?:string; thinking?: AssistantThinkingMode}) {
+export function canReadPublicResult(input:Pick<import('@cuberoot/shared/site-assistant').AssistantDurableInput,'question'|'history'|'images'|'references'> & {provider?: AssistantProvider; timeZone?:string; thinking?: AssistantThinkingMode}) {
   if (!input.images?.length && !input.references?.length && !input.history.some(message=>message.images?.length) && (rankSumRequest(input.question,input.history) || (input.thinking==='fast' && firstCompetitionGuide(input.question,'zh',input.history)) || worldRecordReconRequest(input.question,input.history) || personalRankRequest(input.question,input.history) || siteMetricCalculation(input.question) || timerControlExample(input.question, input.history) || puzzleNotationAnswer(input.question, input.history) || formulaConversationRequest(input.question, formulaHistoryScope(input.history)) || publicCountRequest(resolveAssistantTime(input.question,new Date(),input.timeZone).normalizedQuestion,input.history)
       || latestWinRequest(input.question,input.history) || historicalWorldRecord(input.question,resolveAssistantTime(input.question,new Date(),input.timeZone).today,input.history)
       || upcomingDirectoryRequest(input.question,input.history) || upcomingEntryRequest(input.question,input.history,input.timeZone) || listedEntryRequest(input.question,input.history)

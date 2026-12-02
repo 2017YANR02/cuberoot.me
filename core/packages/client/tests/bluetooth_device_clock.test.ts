@@ -24,6 +24,7 @@ import { qiyiDriver } from '@/app/[lang]/timer/_lib/bluetooth/qiyi';
 import { createMoyu32State, decodeMoyu32Frame } from '@/app/[lang]/timer/_lib/bluetooth/moyu32';
 import { MoveClock } from '@/app/[lang]/timer/_lib/bluetooth/move_clock';
 import { makeFakeGatt } from '@/tests/_fake_gatt';
+import { replyQiyiHello } from '@/tests/_qiyi_handshake';
 import {
   createCstimerSandbox, cstimerFileExists, type CstimerSandbox,
 } from '@/tests/_cstimer_sandbox';
@@ -61,11 +62,13 @@ async function makeQiyiRig(): Promise<QiyiRig> {
   qiyiResetCube(sb);
 
   const gatt = makeFakeGatt(QIYI_DEVICE, { [QIYI_SERVICE]: [QIYI_CHAR] });
+  const notify = gatt.char(QIYI_SERVICE, QIYI_CHAR);
+  const hello = replyQiyiHello(notify, 'CC:A3:00:00:A1:B2');
   const moves: Array<{ mv: string; ts?: number }> = [];
   await qiyiDriver.start(gatt.asServer, (mv, ts) => moves.push({ mv, ts }), {
     mac: 'CC:A3:00:00:A1:B2',
   });
-  const notify = gatt.char(QIYI_SERVICE, QIYI_CHAR);
+  hello.mockRestore();
   return { sb, crypto, moves, feed: (c) => notify.emit(c) };
 }
 

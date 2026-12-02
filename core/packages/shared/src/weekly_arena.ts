@@ -67,7 +67,7 @@ export function compareWeeklyArenaScores(a: WeeklyArenaRankScore, b: WeeklyArena
 }
 
 /** Slowest effective single that moves ahead. Equal score keys keep the earlier
- * competitor ahead, since a new mean would be achieved after theirs. */
+ * competitor ahead, since a newly matched score would be achieved after theirs. */
 export function targetSingleCs(mine: WeeklyArenaScore, previous: WeeklyArenaRankScore): number | null {
   let low = 1;
   let high = mine.top20CutoffCs - 1;
@@ -80,11 +80,7 @@ export function targetSingleCs(mine: WeeklyArenaScore, previous: WeeklyArenaRank
       top20MeanCs: Math.round(top20SumCs / WEEKLY_ARENA_SLOTS),
       bestSingleCs: Math.min(single, mine.bestSingleCs),
     };
-    // Across different displayed means, require a strictly faster displayed mean.
-    const ahead = mine.top20MeanCs > previous.top20MeanCs
-      ? score.top20MeanCs < previous.top20MeanCs
-      : compareWeeklyArenaScores(score, previous) < 0;
-    if (ahead) {
+    if (compareWeeklyArenaScores(score, previous) < 0) {
       target = single;
       low = single + 1;
     } else {

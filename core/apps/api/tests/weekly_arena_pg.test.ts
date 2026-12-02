@@ -3,7 +3,8 @@ import { readFile } from 'node:fs/promises';
 import postgres from 'postgres';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SOLVED_SMART_CUBE_FACELETS, smartCubeTargetFacelets } from '@cuberoot/shared/smart-cube/cubie';
-import { currentUtcWeekKey, utcWeekWindow, type WeeklyArenaActiveAttempt } from '@cuberoot/shared/weekly-arena';
+import { COMPETITION_OBSERVATION_WINDOW_MS, COMPETITION_STAGE_LIMIT_MS } from '@cuberoot/shared/timer';
+import { currentUtcWeekKey, utcWeekWindow, weeklyArenaScore, type WeeklyArenaActiveAttempt } from '@cuberoot/shared/weekly-arena';
 
 let sql: ReturnType<typeof postgres>;
 const schema = `weekly_arena_${randomUUID().replaceAll('-', '')}`;
@@ -52,9 +53,9 @@ const next = (user = 1, key?: string) => request(`${week}/attempts/next`, user, 
 const phase = (a: WeeklyArenaActiveAttempt, body: object, user = 1) => request(`${week}/attempts/${a.attemptId}/phase`, user, body);
 const issue = async (user = 1): Promise<WeeklyArenaActiveAttempt> => (await json(await next(user))).activeAttempt;
 
-async function deviceRun(a: WeeklyArenaActiveAttempt, user = 1) {
+async function deviceRun(a: WeeklyArenaActiveAttempt, user = 1, key?: string) {
   const proof = { scramble: a.scramble, serverIssuedAt: a.issuedAt, startFacelets: smartCubeTargetFacelets(a.scramble) };
-  const { runId } = await json(await request(`${week}/attempts/${a.attemptId}/telemetry/start`, user, proof));
+  const { runId } = await json(await request(`${week}/attempts/${a.attemptId}/telemetry/start`, user, proof, key));
   return { ...proof, runId };
 }
 
@@ -154,6 +155,65 @@ describe.skipIf(!databaseUrl)('Weekly Arena routes on PostgreSQL', () => {
     expect((await json(await request(`${week}/me`, 1))).activeAttempt.phase).toBe('inspecting');
   });
 
+  it('accepts legit solves when alignment telemetry is delayed by three seconds', async () => {
+    const attempt = await issue();
+    const issued = Date.parse(attempt.issuedAt);
+    // Local alignment at 10s, first turn at 12s, finish at 16s.
+    await clock(issued + 13_000);
+    const key = randomUUID();
+    const run = await deviceRun(attempt, 1, key);
+    await clock(issued + 13_100);
+    expect(await deviceRun(attempt, 1, key)).toEqual(run);
+    const solving = await json(await phase(attempt, { phase: 'solving', inspectionMs: 2_000 }));
+    expect(solving.activeAttempt.solveAt).toBe(new Date(issued + 13_100).toISOString());
+    await clock(issued + 16_000);
+    const result = await json(await report(attempt, run, 4_000, 1, { inspectionMs: 2_000 }));
+    expect(result).toMatchObject({ enteredTop20: true, attempt: { centiseconds: 400, penalty: 'none' },
+      me: { entry: { validAttempts: 1, top20MeanCs: 400 } } });
+  });
+
+  it('accepts a delayed report without a solving phase and rejects durations beyond the issued time', async () => {
+    const attempt = await issue(1);
+    const issued = Date.parse(attempt.issuedAt);
+    const run = await deviceRun(attempt);
+    await clock(issued + 1_000);
+    const impossible = await report(attempt, run, 5_000);
+    expect(impossible.status).toBe(400);
+    expect(await impossible.json()).toMatchObject({ error: { message: 'Device timing does not match server timing' } });
+    expect((await json(await request(`${week}/me`, 1))).entry.validAttempts).toBe(0);
+
+    const late = await issue(2);
+    await clock(Date.parse(late.issuedAt) + 13_000);
+    const lateRun = await deviceRun(late, 2);
+    await clock(Date.parse(late.issuedAt) + 16_000);
+    expect(await json(await report(late, lateRun, 4_000, 2, { inspectionMs: 2_000 }))).toMatchObject({
+      enteredTop20: true, attempt: { centiseconds: 400, penalty: 'none' },
+    });
+  });
+
+  it('accepts a solving phase that arrives after the observation window', async () => {
+    const attempt = await issue();
+    const issued = Date.parse(attempt.issuedAt);
+    const run = await deviceRun(attempt);
+    await clock(issued + COMPETITION_OBSERVATION_WINDOW_MS + 3_000);
+    const solving = await json(await phase(attempt, { phase: 'solving', inspectionMs: 15_500 }));
+    expect(solving.activeAttempt.phase).toBe('solving');
+    const tooLongSincePhase = await report(attempt, run, 10_000, 1, { inspectionMs: 0 });
+    expect(tooLongSincePhase.status).toBe(400);
+    expect(await json(await report(attempt, run, 4_000, 1, { inspectionMs: 15_500 }))).toMatchObject({
+      enteredTop20: true, attempt: { centiseconds: 400, penalty: 'none' },
+    });
+  });
+
+  it('expires a run missing its solving phase after the full solve window', async () => {
+    const attempt = await issue();
+    const run = await deviceRun(attempt);
+    await clock(+midweek + COMPETITION_OBSERVATION_WINDOW_MS + COMPETITION_STAGE_LIMIT_MS + 1_500);
+    expect(await json(await report(attempt, run, 4_000))).toMatchObject({
+      status: 'DNF', dnfReason: 'solve_timeout', me: { entry: { validAttempts: 0 } },
+    });
+  });
+
   it('verifies motion, ranks the fastest twenty, leaves the cutoff tie on the fast path, and cascades deletion', async () => {
     let a = await issue();
     const validFacelets = smartCubeTargetFacelets(a.scramble);
@@ -197,6 +257,15 @@ describe.skipIf(!databaseUrl)('Weekly Arena routes on PostgreSQL', () => {
     const playback = await json(await request(`${week}/attempts/${improvement.attempt.attemptId}/replay`));
     expect(playback).toMatchObject({ durationMs: 2800, moves: expect.any(Array), gyro: 'YWJjZA==' });
     expect(Object.keys(playback).sort()).toEqual(['durationMs', 'gyro', 'inspectionMs', 'moves', 'penalty', 'scramble', 'timestamp']);
+    const finalizedAt = new Date(+window.endsAt + 120_000);
+    await clock(finalizedAt);
+    vi.setSystemTime(new Date(+finalizedAt - 1));
+    for (const resource of ['leaderboard', `entries/${improvement.me.entry.entryId}`, `attempts/${improvement.attempt.attemptId}/replay`]) {
+      const historical = await request(`${week}/${resource}`);
+      expect(historical.status).toBe(200);
+      expect(historical.headers.get('Cache-Control')).toBe('public, max-age=300, s-maxage=3600');
+    }
+    expect((await json(await request(`${week}/me`, 1))).serverNow).toBe(finalizedAt.toISOString());
     await sql`DELETE FROM app_users WHERE id=1`;
     for (const table of ['weekly_arena_entries','weekly_arena_attempts','weekly_arena_device_reports']) {
       expect(await sql`SELECT count(*)::int AS n FROM ${sql(table)}`).toEqual([{ n: 0 }]);
@@ -232,6 +301,48 @@ describe.skipIf(!databaseUrl)('Weekly Arena routes on PostgreSQL', () => {
     expect(await json(await request(`${week}/me?country=CN`, 1))).toMatchObject({ rank: 3, prevCompetitor: { displayName: 'Fixture Two' } });
   });
 
+  it.each([
+    { changed: 'best single and sum', earlierTimes: [795, ...Array(14).fill(801), ...Array(5).fill(800)], incoming: 793 },
+    { changed: 'sum alone', earlierTimes: [700, ...Array(18).fill(805), 819], incoming: 811 },
+  ])('refreshes achieved_at when the $changed changes at the same displayed mean', async ({ earlierTimes, incoming }) => {
+    await issue(3); // Create the season before seeding the two ranked entrants.
+    async function seed(userId: number, times: number[], achievedAt: Date) {
+      const score = weeklyArenaScore(times)!;
+      const [entry] = await sql`INSERT INTO weekly_arena_entries
+        (week_key,project,user_id,total_attempts,valid_attempts,qualified,top20_mean_cs,best_single_cs,top20_sum_cs,top20_cutoff_cs,achieved_at)
+        VALUES (${week},'333',${userId},20,20,true,${score.top20MeanCs},${score.bestSingleCs},${score.top20SumCs},${score.top20CutoffCs},${achievedAt})
+        RETURNING id`;
+      await sql`INSERT INTO weekly_arena_attempts (entry_id,attempt_number,scramble,centiseconds,penalty,recorded_at)
+        SELECT ${entry.id}, idx, 'R', cs, 'none', ${achievedAt}
+        FROM unnest(${times}::integer[]) WITH ORDINALITY AS times(cs, idx)`;
+      return score;
+    }
+    const a = await seed(1, earlierTimes, new Date(+midweek - 2_000));
+    const bAchievedAt = new Date(+midweek - 1_000);
+    const b = await seed(2, [...earlierTimes, incoming].sort((x, y) => x - y).slice(0, 20), bAchievedAt);
+    expect(a).toMatchObject({ top20MeanCs: 800, top20SumCs: 16009 });
+    expect(b).toMatchObject({ top20MeanCs: 800, top20SumCs: 16001 });
+    const result = await solve(await issue(1), incoming * 10);
+    expect(result).toMatchObject({ enteredTop20: true, deltaMeanCs: 0, rank: 2, rankDelta: 0, me: { entry: {
+      top20MeanCs: b.top20MeanCs, bestSingleCs: b.bestSingleCs, top20SumCs: b.top20SumCs,
+      achievedAt: new Date(+midweek + 500 + incoming * 10).toISOString(),
+    } } });
+    const { rows } = await json(await request(`${week}/leaderboard`));
+    expect(rows.map((row: { displayName: string }) => row.displayName)).toEqual(['Fixture Two', 'Fixture One']);
+    expect(Date.parse(rows[0].achievedAt)).toBe(+bAchievedAt);
+  });
+
+  it('rejects regions outside their country and unknown countries', async () => {
+    const invalidRegion = await request(`${week}/leaderboard?country=US&region=ZJ`);
+    expect(invalidRegion.status).toBe(400);
+    expect(await invalidRegion.json()).toMatchObject({ error: { message: 'Invalid region' } });
+    expect((await request(`${week}/leaderboard?region=ZJ`)).status).toBe(400);
+    const unknownCountry = await request(`${week}/leaderboard?country=ZZ`);
+    expect(unknownCountry.status).toBe(400);
+    expect(await unknownCountry.json()).toMatchObject({ error: { message: 'Invalid country' } });
+    expect((await request(`${week}/leaderboard?country=us&region=ca`)).status).toBe(200);
+  });
+
   it('requires alignment, records observation timeouts and marks timing anomalies for review', async () => {
     expect((await request(`${week}/attempts/next?project=222`, 1, {})).status).toBe(400);
     const a = await issue();
@@ -263,6 +374,12 @@ describe.skipIf(!databaseUrl)('Weekly Arena routes on PostgreSQL', () => {
     const meta = await json(await request('meta'));
     expect(meta.current.weekKey).toBe(nextWeek);
     expect(meta.history[0]).toMatchObject({ weekKey: week, status: 'active' });
+    await clock(+window.endsAt + 119_999);
+    vi.setSystemTime(new Date(+window.endsAt + 120_000));
+    const inGrace = await request(`${week}/leaderboard`);
+    expect(inGrace.headers.get('Cache-Control')).toBe('public, max-age=10, s-maxage=10');
+    expect((await json(inGrace)).season.status).toBe('active');
+    expect((await json(await request(`${week}/me`, 2))).activeAttempt).toEqual(stale);
     await clock(+window.endsAt + 120_000);
     await platformTransaction(finalizeWeeklyArena);
     expect((await phase(stale, { phase: 'abandoned' }, 2)).status).toBe(409);

@@ -4,6 +4,8 @@ import { Download, Medal } from 'lucide-react';
 import { ClearButton } from '@/components/ClearButton';
 import { useModalBackdrop } from '@/hooks/useModalDismiss';
 import { useT } from '@/hooks/useT';
+import { competitionErrorMessage } from './competition-error';
+import { competitionTitle } from '@/lib/competition-links';
 import { competitionDateTime } from '@/lib/competition-date';
 import { displayCuberName } from '@/lib/cuber-name-display';
 import { listCompetitionResults, type CompetitionResult, type OnlineCompetition } from '@/lib/online-competition-api';
@@ -28,9 +30,9 @@ export type ReportData = {
 export function ao5ReportData(competition: OnlineCompetition, row: CompetitionResult, t: ReturnType<typeof useT>, lang: 'zh' | 'en'): ReportData {
   const score = competitionAo5(row.attempts, row.project);
   return {
-    competition: t(competition.titleZh || competition.titleEn, competition.titleEn || competition.titleZh),
+    competition: competitionTitle(competition, t),
     organizer: competition.organizationName,
-    division: `${eventDisplayName(row.project, lang === 'zh')} · ${competitionDeviceName(row.device, t)}`,
+    division: `${eventDisplayName(row.project, lang === 'zh')} (${competitionDeviceName(row.device, t)})`,
     name: displayCuberName(row.displayName, lang === 'zh'),
     date: competitionDateTime(row.recordedAt ?? competition.endsAt).slice(0, 10),
     rank: row.rank, final: !!row.finalizedAt, attempts: score.times,
@@ -49,7 +51,7 @@ export function useCompetitionResults(id: string, revision: number, enabled = tr
     if (!enabled) return;
     let active = true;
     void listCompetitionResults(id).then(result => { if (active) { setResults(result.results); setError(''); } })
-      .catch(error => { if (active) setError(error instanceof Error ? error.message : t('成绩加载失败。', 'Could not load results.')); });
+      .catch(error => { if (active) setError(competitionErrorMessage(error, t('成绩加载失败，请刷新后重试。', 'Could not load results. Refresh to try again.'))); });
     return () => { active = false; };
   }, [enabled, id, revision, t]);
   return { results, error };
@@ -152,7 +154,7 @@ function ReportDialog({ data, offstage, onClose: onDismiss }: { data: ReportData
       if (offstage) {
         label(title, 48, 64, 19, '--muted-foreground', 600);
         label(data.competition, 48, 111, 33, '--foreground', 650);
-        label(`${data.organizer} · ${data.division}`, 48, 142, 16, '--muted-foreground');
+        label([data.organizer, data.division].filter(Boolean).join(t('，', ', ')), 48, 142, 16, '--muted-foreground');
         label(data.name, 48, 200, 28, '--foreground', 600);
         if (data.metrics[0]) {
           label(data.metrics[0].label, 48, 253, 16, '--muted-foreground');
@@ -232,8 +234,8 @@ function ReportDialog({ data, offstage, onClose: onDismiss }: { data: ReportData
     onClose={onDismiss} onCancel={event => { event.preventDefault(); onClose(); }} {...backdropProps}>
     <div className="competition-report-panel" data-site-surface="popover">
       <header><h3 id={titleId}>{title}</h3><ClearButton variant="standalone" ariaLabel={t('关闭', 'Close')} onClick={onClose} /></header>
-      <canvas ref={canvas} width={width * scale} height={height * scale} aria-label={`${data.competition} · ${data.name} · ${status}`}>
-        {data.metrics.map(metric => `${metric.label} ${metric.value}`).join(' · ')}
+      <canvas ref={canvas} width={width * scale} height={height * scale} aria-label={[data.competition, data.name, status].join(t('，', ', '))}>
+        {data.metrics.map(metric => `${metric.label} ${metric.value}`).join(t('，', ', '))}
       </canvas>
       {error && <p className="competition-error" role="alert">{error}</p>}
       <button type="button" className="competition-primary" onClick={download}><Download size={16} aria-hidden />{t('下载 PNG', 'Download PNG')}</button>

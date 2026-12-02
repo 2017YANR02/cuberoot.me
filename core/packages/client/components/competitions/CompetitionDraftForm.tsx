@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Check } from '@app-foundation/icons/lucide';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { ArrowRight, Check, ChevronDown } from '@app-foundation/icons/lucide';
 import { WCA_TIMED_EVENT_ORDER } from '@cuberoot/shared/wca-events';
 import AppLink from '@/components/AppLink';
 import MoreToggle from '@/components/MoreToggle';
@@ -10,6 +10,11 @@ import PuzzlePicker from '@/components/PuzzlePicker/PuzzlePicker';
 import { useEntryRouter } from '@/hooks/useEntryRouter';
 import { COMPETITION_CHECK_IN_LEAD_MS } from '@cuberoot/shared/timer';
 import { useT } from '@/hooks/useT';
+import { competitionErrorMessage } from './competition-error';
+import { EventIcon } from '@/components/EventIcon/EventIcon';
+import { eventDisplayName } from '@/lib/wca-events';
+import { competitionMoney } from './competition-registration';
+import { CompetitionWorkspaceSplit } from './CompetitionWorkspaceSplit';
 import { useLang } from '@/i18n/tr';
 import { hasAdminAccess, useAuthUser } from '@/lib/auth-store';
 import { competitionDateInput, competitionDateIso, competitionDateTime } from '@/lib/competition-date';
@@ -30,11 +35,19 @@ const devices = ['ordinary', 'smart'] as const;
 const refundTemplates = ['before_24h', 'before_start', 'custom'] as const;
 const emptyVenue = { city: '', address: '', contact: '', checkinGuide: '' };
 
-export function competitionModeName(mode: CompetitionMode, t: ReturnType<typeof useT>) {
+export function competitionModeName(mode: CompetitionMode, t: ReturnType<typeof useT>, compact = false) {
+  if (compact) {
+    const labels = {
+      self_service: t('自行参赛', 'Self-service'),
+      supervised: t('视频监考', 'Video supervision'),
+      offline: t('线下合作', 'In-person partner'),
+    };
+    return labels[mode];
+  }
   const labels = {
-    self_service: t('线上自助', 'Online self-service'),
-    supervised: t('视频监考', 'Live supervision'),
-    offline: t('线下合作', 'In-person partner event'),
+    self_service: t('线上自助赛', 'Online self-service'),
+    supervised: t('视频监督赛', 'Video-supervised competition'),
+    offline: t('线下合作赛', 'In-person partner competition'),
   };
   return labels[mode];
 }
@@ -112,7 +125,8 @@ export function CompetitionDraftForm({ organizers = [], competition, onSaved }: 
     days: competition?.settlementDays == null ? '' : String(competition.settlementDays),
     anchor: competition?.settlementAnchor ?? '',
   } as { rate: string; days: string; anchor: string });
-  const [busy, setBusy] = useState(false);
+  const [saving, setSaving] = useState<'draft' | 'publish' | 'review' | null>(null);
+  const busy = saving !== null;
   const [error, setError] = useState('');
   const [savedDraftId, setSavedDraftId] = useState(competition?.id ?? '');
   const [saved, setSaved] = useState('');
@@ -121,6 +135,11 @@ export function CompetitionDraftForm({ organizers = [], competition, onSaved }: 
   const persisted = useRef('');
   const submission = useRef<{ fingerprint: string; key: string } | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  const form = useRef<HTMLFormElement>(null);
+  const feedback = useRef<HTMLParagraphElement>(null);
+  const projectHeadingId = useId();
+  const summaryId = useId();
+  const [summaryOpen, setSummaryOpen] = useState(false);
   const initialStep = useRef(true);
   const steps = [t('比赛与项目', 'Competition and events'), t('时间与场次', 'Schedule and sessions'), t('规则与提交', 'Rules and submission')];
 
@@ -128,6 +147,11 @@ export function CompetitionDraftForm({ organizers = [], competition, onSaved }: 
     if (initialStep.current) { initialStep.current = false; return; }
     heading.current?.focus();
   }, [step]);
+  useEffect(() => {
+    if (!error) return;
+    const invalid = form.current?.querySelector<HTMLElement>('[aria-invalid="true"], [data-invalid-project] button[aria-haspopup="menu"]');
+    (invalid ?? feedback.current)?.focus();
+  }, [error, step]);
   useEffect(() => {
     if (!selectedOrganization || mode !== 'supervised' || step !== 1) return;
     let active = true;
@@ -146,18 +170,24 @@ export function CompetitionDraftForm({ organizers = [], competition, onSaved }: 
     custom: t('自定义', 'Custom'),
   };
   const refundPolicy = refund.trim() || (refundTemplate === 'custom' ? '' : templateLabels[refundTemplate]);
-  const validDates = Object.values(dates).every(value => value && Number.isFinite(Date.parse(value + ':00+08:00')));
+  const scheduledEnd = mode === 'supervised'
+    ? sessions.reduce((latest, session) => session.endsAt > latest ? session.endsAt : latest, '')
+    : dates.endsAt;
+  const requiredDates = [dates.registrationOpensAt, dates.registrationClosesAt, dates.startsAt];
+  if (mode !== 'supervised') requiredDates.push(dates.endsAt);
+  const validTime = (value: string) => !!value && Number.isFinite(Date.parse(value + ':00+08:00'));
+  const validDates = requiredDates.every(validTime);
   const detailIssue = !selectedOrganization ? t('请选择主办组织。', 'Choose an organizer.')
     : !titleZh.trim() && !titleEn.trim() ? t('请填写比赛名称。', 'Enter a competition name.')
       : projects.some(p => !timedProjects.has(p.project) || (p.device === 'smart' && p.project !== '333')
         || !validMoney(p.fee) || Number(p.fee) > 100000 || !validInteger(p.capacity, minimum, 1000000))
         ? t('请检查每个项目的组别、费用和名额。免费比赛填 0。', 'Check each event, division, fee and capacity. Enter 0 for free entry.')
         : new Set(projects.map(p => `${p.project}:${p.device}`)).size !== projects.length ? t('项目和设备组别重复。', 'An event and equipment division appears twice.') : '';
-  const scheduleIssue = !validDates ? t('请填写报名和比赛的四个时间。', 'Enter all four registration and competition times.')
-    : dates.registrationOpensAt >= dates.registrationClosesAt || dates.startsAt >= dates.endsAt || dates.registrationClosesAt > dates.startsAt
+  const scheduleIssue = !validDates ? t('请填写时间安排中的必填项。', 'Complete the required schedule fields.')
+    : dates.registrationOpensAt >= dates.registrationClosesAt || (!!scheduledEnd && dates.startsAt >= scheduledEnd) || dates.registrationClosesAt > dates.startsAt
       ? t('请按顺序设置报名和比赛时间。', 'Set registration and competition times in chronological order.')
       : mode === 'offline' && (!venue.city.trim() || !venue.address.trim()) ? t('请填写城市和场馆地址。', 'Enter the city and venue address.')
-        : mode === 'supervised' && sessions.some(s => !s.startsAt || !s.endsAt || s.startsAt < dates.startsAt || s.endsAt > dates.endsAt || s.startsAt >= s.endsAt || !validInteger(s.capacity, 1, 1000))
+        : mode === 'supervised' && sessions.some(s => !validTime(s.startsAt) || !validTime(s.endsAt) || s.startsAt < dates.startsAt || s.startsAt >= s.endsAt || !validInteger(s.capacity, 1, 1000))
           ? t('请检查场次时间和名额。', 'Check session times and capacities.') : '';
 
   function applySchedule(preset: 'tonight' | 'weekend' | 'next_week') {
@@ -196,6 +226,7 @@ export function CompetitionDraftForm({ organizers = [], competition, onSaved }: 
   }
 
   function changeProject(key: number, update: Partial<ProjectInput>) {
+    setError('');
     setProjects(current => current.map(row => row.key === key ? { ...row, ...update } : row));
   }
 
@@ -215,6 +246,10 @@ export function CompetitionDraftForm({ organizers = [], competition, onSaved }: 
       setStep(1); setError(t('请为所有场次安排监督员或申请协助。', 'Assign a supervisor or request help for every session.'));
       return;
     }
+    const startsAt = competitionDateIso(dates.startsAt);
+    // An unstaffed draft can be saved before its schedule exists. Publishing still requires sessions.
+    const endsAt = scheduledEnd ? competitionDateIso(scheduledEnd)
+      : new Date(Date.parse(startsAt) + 60_000).toISOString();
     const payload: CompetitionDraftSettings = {
       titleZh: titleZh.trim(), titleEn: titleEn.trim(), supervisionMode: mode, format,
       projects: projects.map(p => ({ project: p.project, device: p.device, amountMinor: Math.round(Number(p.fee) * 100), capacity: Number(p.capacity) })),
@@ -223,7 +258,7 @@ export function CompetitionDraftForm({ organizers = [], competition, onSaved }: 
         supervisorUserId: s.supervisorUserId, assistanceRequested: s.assistanceRequested,
       })) : [],
       ...(mode === 'offline' ? { offlineVenue: venue } : {}),
-      startsAt: competitionDateIso(dates.startsAt), endsAt: competitionDateIso(dates.endsAt),
+      startsAt, endsAt,
       registrationOpensAt: competitionDateIso(dates.registrationOpensAt), registrationClosesAt: competitionDateIso(dates.registrationClosesAt),
       refundTemplate, refundPolicy, recordingPolicy: recording.trim(),
     };
@@ -231,7 +266,7 @@ export function CompetitionDraftForm({ organizers = [], competition, onSaved }: 
     const fingerprint = JSON.stringify([savedDraftId, selectedOrganization, slug.current, payload]);
     if (requestRef.current?.fingerprint !== fingerprint) requestRef.current = { fingerprint, key: crypto.randomUUID() };
     const key = requestRef.current.key;
-    setBusy(true);
+    setSaving(!submit ? 'draft' : admin ? 'publish' : 'review');
     try {
       let draftId = savedDraftId;
       const snapshot = JSON.stringify(payload);
@@ -253,8 +288,11 @@ export function CompetitionDraftForm({ organizers = [], competition, onSaved }: 
       if (competition) onSaved?.();
       else router.push((lang === 'zh' ? '/zh' : '') + competitionWorkspaceHref('manage', draftId));
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : t('保存或提交失败，请重试。', 'Could not save or submit. Try again.'));
-    } finally { setBusy(false); }
+      const fallback = !submit ? t('草稿保存失败，请重试。', 'Could not save the draft. Try again.')
+        : admin ? t('比赛发布失败，请重试。', 'Could not publish the competition. Try again.')
+          : t('提交审核失败，请重试。', 'Could not submit for review. Try again.');
+      setError(competitionErrorMessage(cause, fallback));
+    } finally { setSaving(null); }
   }
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
@@ -269,7 +307,35 @@ export function CompetitionDraftForm({ organizers = [], competition, onSaved }: 
   const alternateTitle = lang === 'zh' ? titleEn : titleZh;
   const setPrimaryTitle = lang === 'zh' ? setTitleZh : setTitleEn;
   const setAlternateTitle = lang === 'zh' ? setTitleEn : setTitleZh;
-  return <section className="competition-editor competition-setup">
+  const organizerName = competition?.organizationName ?? organizers.find(org => org.id === selectedOrganization)?.name;
+  const chosenProjects = projects.filter(row => row.project);
+  const unset = t('待设置', 'To be set');
+  const showDetailError = !!error && error === detailIssue;
+  const showScheduleError = !!error && error === scheduleIssue;
+  const summary = <aside className="competition-draft-summary" data-expanded={summaryOpen || undefined}>
+    <h2>{t('赛事摘要', 'Competition summary')}</h2>
+    <button type="button" className="competition-summary-toggle" aria-expanded={summaryOpen} aria-controls={summaryId}
+      onClick={() => setSummaryOpen(value => !value)}>
+      {t('赛事摘要', 'Competition summary')}<ChevronDown size={18} aria-hidden />
+    </button>
+    <div id={summaryId} className="competition-summary-content">
+      <strong>{primaryTitle.trim() || alternateTitle.trim() || t('未命名比赛', 'Untitled competition')}</strong>
+      {organizerName && <p>{organizerName}</p>}
+      <dl>
+        <div><dt>{t('比赛方式', 'Competition mode')}</dt><dd>{competitionModeName(mode, t)}</dd></div>
+        <div><dt>{t('赛制', 'Format')}</dt><dd>{competitionFormatName(format, t)}</dd></div>
+        <div><dt>{t('比赛开始', 'Competition starts')}</dt><dd>{validTime(dates.startsAt) ? competitionDateTime(competitionDateIso(dates.startsAt)) : unset}</dd></div>
+        <div><dt>{t('参赛截止', 'Participation deadline')}</dt><dd>{validTime(scheduledEnd) ? competitionDateTime(competitionDateIso(scheduledEnd)) : unset}</dd></div>
+      </dl>
+      {chosenProjects.length > 0 && <ul>{chosenProjects.map(row => <li key={row.key}>
+        <strong><EventIcon event={row.project} aria-hidden /> {eventDisplayName(row.project, lang === 'zh')}</strong>
+        <span>{competitionDeviceName(row.device, t)}</span>
+        <span>{validInteger(row.capacity, minimum, 1000000) ? t(`名额 ${row.capacity}`, `${row.capacity} places`) : t('名额待设置', 'Capacity to be set')}</span>
+        <span>{validMoney(row.fee) ? competitionMoney(Math.round(Number(row.fee) * 100), 'CNY') : t('报名费待设置', 'Entry fee to be set')}</span>
+      </li>)}</ul>}
+    </div>
+  </aside>;
+  return <section className="competition-editor competition-setup competition-draft">
     {competition?.reviewNote && <p className="competition-review-note" role="status">{competition.reviewNote}</p>}
     {competition?.reviewStatus === 'pending_approval' && <p className="competition-muted">{t('赛事正在审核。保存修改后需要重新提交。', 'Review is pending. Saving changes requires resubmission.')}</p>}
     <ol className="competition-setup-progress competition-draft-progress" aria-label={t('发布进度', 'Publication progress')}>
@@ -282,19 +348,21 @@ export function CompetitionDraftForm({ organizers = [], competition, onSaved }: 
         </li>;
       })}
     </ol>
-    <form className="competition-setup-panel" data-site-surface="panel" noValidate onSubmit={onSubmit}>
-      <h2 ref={heading} tabIndex={-1}>{steps[step]}</h2>
+    <form ref={form} className="competition-setup-panel" noValidate onSubmit={onSubmit} onChange={() => setError('')}>
       <fieldset className="competition-form-fields" disabled={busy}>
+        <CompetitionWorkspaceSplit kind="editor" label={t('调整表单与摘要宽度', 'Resize form and summary')}
+          secondary={summary} primary={<>
+        <h2 className="sr-only" ref={heading} tabIndex={-1}>{steps[step]}</h2>
         {step === 0 && <>
           <div className="competition-form-grid">
             <label>{t('主办组织', 'Organizer')}
               {competition || savedDraftId || organizers.length === 1 ? <strong>{competition?.organizationName ?? organizers.find(org => org.id === selectedOrganization)?.name}</strong>
-                : <select className="platform-field-control" value={selectedOrganization} onChange={event => { setOrganizationId(event.target.value); setSessions([]); }}>
+                : <select className="platform-field-control" value={selectedOrganization} aria-invalid={showDetailError && !selectedOrganization || undefined} onChange={event => { setOrganizationId(event.target.value); setSessions([]); }}>
                   <option value="">{t('选择主办组织', 'Choose an organizer')}</option>{organizers.map(org => <option key={org.id} value={org.id}>{org.name}</option>)}
                 </select>}
             </label>
-            <label>{t('比赛名称', 'Competition name')}<input className="platform-field-control" maxLength={160} value={primaryTitle} onChange={event => setPrimaryTitle(event.target.value)} /></label>
-            <label>{t('比赛形态', 'Competition mode')}<select className="platform-field-control" value={mode} onChange={event => setMode(event.target.value as CompetitionMode)}>
+            <label>{t('比赛名称', 'Competition name')}<input className="platform-field-control" maxLength={160} value={primaryTitle} aria-invalid={showDetailError && !titleZh.trim() && !titleEn.trim() || undefined} onChange={event => setPrimaryTitle(event.target.value)} /></label>
+            <label>{t('比赛方式', 'Competition mode')}<select className="platform-field-control" value={mode} onChange={event => setMode(event.target.value as CompetitionMode)}>
               {modes.map(value => <option key={value} value={value}>{competitionModeName(value, t)}</option>)}
             </select></label>
             <label>{t('赛制', 'Format')}<select className="platform-field-control" value={format} onChange={event => setFormat(event.target.value as typeof format)}>
@@ -305,18 +373,39 @@ export function CompetitionDraftForm({ organizers = [], competition, onSaved }: 
             <MoreToggle as="summary">{t('另一语言的比赛名称', 'Competition name in the other language')}</MoreToggle>
             <input aria-label={t('英文比赛名称', 'Chinese competition name')} className="platform-field-control" maxLength={160} value={alternateTitle} onChange={event => setAlternateTitle(event.target.value)} />
           </details>
-          <h3>{t('比赛项目', 'Events')}</h3>
-          {projects.map(row => <div className="competition-project-editor" key={row.key}>
-            <PuzzlePicker selectedEvent={row.project || undefined} wcaEvents={row.device === 'smart' ? smartProjects : timedProjects} availableEvents={noUnofficialProjects}
-              isZh={lang === 'zh'} placeholderLabel={t('选择比赛项目', 'Choose an event')} showTriggerLabel showArrow onSelect={value => changeProject(row.key, { project: value })} />
-            <label>{t('设备组别', 'Equipment division')}<select className="platform-field-control" value={row.device} onChange={event => {
-              const device = event.target.value as ProjectInput['device'];
-              changeProject(row.key, { device, project: device === 'smart' ? '333' : row.project });
-            }}>{devices.map(value => <option key={value} value={value}>{competitionDeviceName(value, t)}</option>)}</select></label>
-            <label>{t('报名费（元）', 'Entry fee (CNY)')}<input className="platform-field-control" type="number" inputMode="decimal" min={0} step="0.01" value={row.fee} onChange={event => changeProject(row.key, { fee: event.target.value })} /></label>
-            <label>{t('名额', 'Capacity')}<input className="platform-field-control" type="number" min={minimum} value={row.capacity} onChange={event => changeProject(row.key, { capacity: event.target.value })} /></label>
-            {projects.length > 1 && <button className="competition-secondary" type="button" onClick={() => setProjects(current => current.filter(p => p.key !== row.key))}>{t('移除项目', 'Remove event')}</button>}
-          </div>)}
+          <h3 id={projectHeadingId}>{t('比赛项目', 'Events')}</h3>
+          <div className="competition-project-scroll" role="region" aria-labelledby={projectHeadingId} tabIndex={0}>
+            <table className="competition-project-table">
+              <thead>
+                <tr>
+                  <th scope="col">{t('项目', 'Event')}</th>
+                  <th scope="col" id={`${projectHeadingId}-device`}>{t('设备组别', 'Equipment division')}</th>
+                  <th scope="col" id={`${projectHeadingId}-fee`}>{t('报名费（元）', 'Entry fee (CNY)')}</th>
+                  <th scope="col" id={`${projectHeadingId}-capacity`}>{t('名额', 'Capacity')}</th>
+                  {projects.length > 1 && <th scope="col" aria-label={t('操作', 'Actions')} />}
+                </tr>
+              </thead>
+              <tbody>
+                {projects.map(row => <tr className="competition-project-editor" key={row.key}
+                  data-invalid-project={showDetailError && !timedProjects.has(row.project) || undefined}>
+                  <td><PuzzlePicker selectedEvent={row.project || undefined} wcaEvents={row.device === 'smart' ? smartProjects : timedProjects} availableEvents={noUnofficialProjects}
+                    isZh={lang === 'zh'} placeholderLabel={t('选择比赛项目', 'Choose an event')} triggerVariant="pill" showTriggerLabel showArrow
+                    onSelect={value => changeProject(row.key, { project: value })} /></td>
+                  <td><select aria-labelledby={`${projectHeadingId}-device`} className="platform-field-control" value={row.device} onChange={event => {
+                    const device = event.target.value as ProjectInput['device'];
+                    changeProject(row.key, { device, project: device === 'smart' ? '333' : row.project });
+                  }}>{devices.map(value => <option key={value} value={value}>{competitionDeviceName(value, t)}</option>)}</select></td>
+                  <td><input aria-labelledby={`${projectHeadingId}-fee`} className="platform-field-control" type="number" inputMode="decimal" min={0} step="0.01" value={row.fee}
+                    aria-invalid={showDetailError && (!validMoney(row.fee) || Number(row.fee) > 100000) || undefined} onChange={event => changeProject(row.key, { fee: event.target.value })} /></td>
+                  <td><input aria-labelledby={`${projectHeadingId}-capacity`} className="platform-field-control" type="number" min={minimum} value={row.capacity}
+                    aria-invalid={showDetailError && !validInteger(row.capacity, minimum, 1000000) || undefined} onChange={event => changeProject(row.key, { capacity: event.target.value })} /></td>
+                  {projects.length > 1 && <td className="competition-project-actions">
+                    <button className="competition-secondary" type="button" onClick={() => setProjects(current => current.filter(p => p.key !== row.key))}>{t('移除项目', 'Remove event')}</button>
+                  </td>}
+                </tr>)}
+              </tbody>
+            </table>
+          </div>
           {projects.length < 8 && <button className="competition-secondary" type="button" onClick={() => {
             const key = nextRow.current++;
             setProjects(current => [...current, { ...emptyProject, key }]);
@@ -325,21 +414,29 @@ export function CompetitionDraftForm({ organizers = [], competition, onSaved }: 
         {step === 1 && <>
           <p className="competition-muted">{t('所有时间使用北京时间（UTC+8）。', 'All times are in Beijing time (UTC+8).')}</p>
           <div className="competition-schedule-presets" role="group" aria-label={t('时间快捷预设', 'Schedule presets')}>
-            <button className="competition-secondary" type="button" onClick={() => applySchedule('tonight')}>{t('今晚快赛（2 小时）', 'Tonight · 2 hours')}</button>
-            <button className="competition-secondary" type="button" onClick={() => applySchedule('weekend')}>{t('本周末两日赛', 'Weekend · 2 days')}</button>
-            <button className="competition-secondary" type="button" onClick={() => applySchedule('next_week')}>{t('下周常规赛', 'Next week · 7 days')}</button>
+            <button className="competition-secondary" type="button" onClick={() => applySchedule('tonight')}>{t('今晚快赛（2 小时）', 'Tonight (2 hours)')}</button>
+            <button className="competition-secondary" type="button" onClick={() => applySchedule('weekend')}>{t('本周末两日赛', 'This weekend (2 days)')}</button>
+            <button className="competition-secondary" type="button" onClick={() => applySchedule('next_week')}>{t('下周常规赛', 'Next week (7 days)')}</button>
           </div>
           <div className="competition-form-grid">{([
             ['registrationOpensAt', t('报名开放', 'Registration opens')], ['registrationClosesAt', t('报名截止', 'Registration closes')],
-            ['startsAt', t('比赛开始', 'Competition starts')], ['endsAt', t('比赛结束', 'Competition ends')],
-          ] as const).map(([key, label]) => <label key={key}>{label}<input className="platform-field-control" type="datetime-local" value={dates[key]} onChange={event => setDates({ ...dates, [key]: event.target.value })} /></label>)}</div>
-          {mode === 'self_service' && <p>{t('系统会创建覆盖整个赛期的自助场次。', 'An automatic session covers the entire competition window.')}</p>}
+            ['startsAt', t('比赛开始', 'Competition starts')],
+            ['endsAt', mode === 'offline' ? t('赛程截止', 'Schedule deadline') : t('参赛截止', 'Participation deadline')],
+          ] as const).filter(([key]) => mode !== 'supervised' || key !== 'endsAt').map(([key, label]) => <label key={key}>{label}<input className="platform-field-control" type="datetime-local" value={dates[key]} aria-invalid={showScheduleError && !validTime(dates[key]) || undefined} onChange={event => setDates({ ...dates, [key]: event.target.value })} /></label>)}</div>
+          {mode === 'self_service' && <p className="competition-muted">{t(
+            '选手可在参赛截止前自行完成比赛。所有项目完成后，系统记录实际完赛时间。',
+            'Competitors can finish any time before the deadline. The competition ends when all events are complete.',
+          )}</p>}
           {mode === 'offline' && <div className="competition-form-grid">{([
             ['city', t('城市', 'City')], ['address', t('场馆地址', 'Venue address')],
             ['contact', t('联系方式', 'Contact')], ['checkinGuide', t('签到指引', 'Check-in instructions')],
           ] as const).map(([key, label]) => <label key={key}>{label}<input className="platform-field-control" value={venue[key]} onChange={event => setVenue({ ...venue, [key]: event.target.value })} /></label>)}</div>}
           {mode === 'supervised' && <>
             <h3>{t('监督排班', 'Supervision schedule')}</h3>
+            <p className="competition-muted">{t('参赛截止按最后一场监督的结束时间计算。', 'The last supervised session determines the participation deadline.')}</p>
+            {validTime(scheduledEnd) && <p>{t('参赛截止', 'Participation deadline')}{' '}
+              <time dateTime={competitionDateIso(scheduledEnd)}>{competitionDateTime(competitionDateIso(scheduledEnd))}</time>
+            </p>}
             {staffError && <p role="status">{t('暂时无法读取监督员名单。', 'The supervisor list is temporarily unavailable.')}</p>}
             {sessions.map(session => <fieldset className="competition-time-group" key={session.key}>
               <div className="competition-form-grid">
@@ -371,21 +468,19 @@ export function CompetitionDraftForm({ organizers = [], competition, onSaved }: 
               {refundTemplates.map(value => <option key={value} value={value}>{templateLabels[value]}</option>)}
             </select></label>
             <label>{t('退款说明', 'Refund instructions')}<textarea className="platform-field-control" rows={3} placeholder={refundPolicy} maxLength={10000} value={refund} onChange={event => setRefund(event.target.value)} /></label>
-            <label>{t('录像与争议', 'Recording and disputes')}<textarea className="platform-field-control" rows={3} maxLength={10000} value={recording} onChange={event => setRecording(event.target.value)} /></label>
+            <label>{t('成绩申诉说明', 'Result appeal policy')}<textarea className="platform-field-control" rows={3} maxLength={10000} value={recording} onChange={event => setRecording(event.target.value)} /></label>
           </div>
           {admin && paid && <CompetitionSettlementFields terms={terms} onChange={setTerms} />}
-          <div className="competition-draft-summary" data-site-surface="panel">
-            <strong>{primaryTitle || alternateTitle}</strong>
-            <p>{competitionModeName(mode, t)} · {competitionFormatName(format, t)} · {t(`${projects.length} 个组别`, `${projects.length} divisions`)}</p>
-            <p>{competitionDateTime(competitionDateIso(dates.startsAt))} – {competitionDateTime(competitionDateIso(dates.endsAt))}</p>
-          </div>
         </>}
-        {error && <p className="competition-error" role="alert">{error}</p>}
+        {error && <p ref={feedback} tabIndex={-1} className="competition-error" role="alert">{error}</p>}
         {saved && <p role="status">{saved}</p>}
+        </>} />
         <div className="competition-setup-footer">
           {step > 0 && <button type="button" className="competition-secondary" onClick={() => { setError(''); setStep(step - 1); }}>{t('上一步', 'Previous')}</button>}
-          {step === 2 && <button type="button" className="competition-secondary" onClick={() => { void save(false); }}>{t('保存草稿', 'Save draft')}</button>}
-          <button type="submit" className="competition-primary">{busy ? t('正在保存…', 'Saving…') : step < 2 ? t('下一步', 'Next') : admin ? t('立即发布', 'Publish now') : t('提交平台审核', 'Submit for review')}</button>
+          {step === 2 && <button type="button" className="competition-secondary" onClick={() => { void save(false); }}>{saving === 'draft' ? t('正在保存草稿…', 'Saving draft…') : t('保存草稿', 'Save draft')}</button>}
+          <button type="submit" className="competition-primary">{saving === 'publish' ? t('正在发布…', 'Publishing…') : saving === 'review' ? t('正在提交审核…', 'Submitting for review…')
+            : step < 2 ? <>{t('下一步', 'Next')}<ArrowRight size={17} aria-hidden /></>
+              : admin ? t('立即发布', 'Publish now') : t('提交平台审核', 'Submit for review')}</button>
         </div>
       </fieldset>
     </form>

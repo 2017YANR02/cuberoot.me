@@ -4,11 +4,11 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
 import { ArrowLeft, RotateCcw } from 'lucide-react';
 import { COMPETITION_INSPECTION_MS, COMPETITION_OBSERVATION_WINDOW_MS, COMPETITION_SCRAMBLE_CONFIRM_MS, COMPETITION_INTERMISSION_MS, COMPETITION_STAGE_LIMIT_MS, COMPETITION_START_BUFFER_MS, timerEventIdFromSelector } from '@cuberoot/shared/timer';
-import { BatteryLevelIcon, SegmentTime, TimerCubePreview, TimerScrambleHintText, TimerScrambleStrip, type NetBattleLiveCubePlayer } from '@cuberoot/timer-ui';
+import { BatteryLevelIcon, SegmentTime, TimerCubePreview, TimerLiveMoveMetrics, TimerScrambleHintText, TimerScrambleStrip, type NetBattleLiveCubePlayer } from '@cuberoot/timer-ui';
 import { Flag } from '@cuberoot/timer-ui/country-flag';
 import { SOLVED_SMART_CUBE_FACELETS } from '@cuberoot/shared/smart-cube/cubie';
 import { mirrorForBrand, sensorBasisForBrand } from '@cuberoot/shared/smart-cube/orientation';
-import { competitionHref } from '@/lib/competition-links';
+import { competitionHref, competitionTitle } from '@/lib/competition-links';
 import AppLink from '@/components/AppLink';
 import { EventIcon } from '@/components/EventIcon/EventIcon';
 import PersonLink from '@/components/PersonLink';
@@ -18,8 +18,9 @@ import { useLang } from '@/i18n/tr';
 import MoreToggle from '@/components/MoreToggle';
 import { displayCuberName } from '@/lib/cuber-name-display';
 import { formatWcaResult } from '@/lib/wca-format-result';
-import type { CompetitionArenaIdentity, CompetitionAttemptResult, OnlineCompetition } from '@/lib/online-competition-api';
+import type { CompetitionArenaIdentity, CompetitionAttemptResult, CompetitionSolveMetrics, OnlineCompetition } from '@/lib/online-competition-api';
 import type { CompetitionDnfReason } from '@cuberoot/shared/timer';
+import { CompetitionStageReplay, type CompetitionStageReplaySource } from './CompetitionStageReplay';
 import { CompetitionTestBadge } from './CompetitionTestActions';
 import { attemptValue } from './competition-results';
 import type { useCompetitionCube } from './useCompetitionCube';
@@ -76,8 +77,9 @@ function useAnimationClock(active: boolean, interval: number) {
   return now;
 }
 
-export function ArenaReadout({ value, project, moves = 0, automatic = true, best = false, spectator = false, plain = false, firstTurnRequired = false }: {
-  value: Readout; project: string; moves?: number; automatic?: boolean; best?: boolean; spectator?: boolean; plain?: boolean; firstTurnRequired?: boolean;
+export function ArenaReadout({ value, project, moves = 0, finishedMetrics, automatic = true, best = false, spectator = false, plain = false, firstTurnRequired = false }: {
+  value: Readout; project: string; moves?: number; finishedMetrics?: CompetitionSolveMetrics | null;
+  automatic?: boolean; best?: boolean; spectator?: boolean; plain?: boolean; firstTurnRequired?: boolean;
 }) {
   const t = useT();
   const now = useAnimationClock(value.stage === 'running' || value.stage === 'inspecting' || value.stage === 'confirming', 28);
@@ -88,15 +90,19 @@ export function ArenaReadout({ value, project, moves = 0, automatic = true, best
   const confirming = readout.stage === 'confirming';
   const remaining = Math.max(0, COMPETITION_INSPECTION_MS - elapsed);
   const seconds = Math.ceil(remaining / 1000);
-  const note = confirming ? t('打乱完成 · 准备观察', 'Scramble complete · Get ready to inspect')
-    : automatic && inspecting ? seconds <= 3 && !firstTurnRequired ? t('即将自动起表', 'Timer starts automatically soon')
-      : spectator ? t('观察中', 'Inspecting') : t('观察中 · 转动魔方开始计时', 'Inspecting · Turn the cube to start')
-      : '';
+  const note = confirming ? t('准备观察', 'Get ready to inspect')
+    : automatic && inspecting ? seconds <= 3 ? firstTurnRequired
+      ? t('立即转动魔方，否则判 DNF', 'Turn now to avoid a DNF')
+      : t('即将自动起表', 'Timer starts automatically soon')
+      : spectator ? t('观察中', 'Inspecting') : t('转动魔方开始计时', 'Turn the cube to start the timer')
+      : readout.stage === 'finished' && readout.result?.penalty === '+2' ? '+2' : '';
   const time = readout.stage === 'finished' ? readout.result ? formatWcaResult(attemptValue(readout.result), project, 'single')
     : readout.reason ? 'DNF' : formatWcaResult(Math.max(1, Math.floor(duration / 10)), project, 'single')
     : inspecting ? automatic ? String(seconds) : (Math.ceil(remaining / 100) / 10).toFixed(1)
       : elapsed < 10 || readout.stage !== 'running' ? '0.00' : formatWcaResult(Math.floor(elapsed / 10), project, 'single');
-  const metricTime = readout.stage === 'finished' ? duration : elapsed;
+  const recorded = readout.stage === 'finished' ? finishedMetrics : null;
+  const metricTime = readout.stage === 'finished' ? recorded?.durationMs ?? duration : elapsed;
+  const metricMoves = recorded?.moveCount ?? moves;
   const color = time === 'DNF' ? 'dnf'
     : inspecting && remaining <= (automatic ? 3000 : 4000) ? 'warn12'
       : inspecting && remaining <= (automatic ? 7000 : 8000) ? 'warn8' : undefined;
@@ -108,10 +114,12 @@ export function ArenaReadout({ value, project, moves = 0, automatic = true, best
       </output>}
       {note && <span key={`note:${readout.stage}`} className="competition-arena-phase-note" role="status">{note}</span>}
     </div>
-    <div className="competition-arena-metrics">{best && <span className="competition-arena-best">{t('本场最佳', 'Session best')}</span>}{moves > 0 && metricTime > 0 && time !== 'DNF' &&
-      <span>STM {moves} · {(moves * 1000 / metricTime).toFixed(2)} TPS</span>}
+    <div className="competition-arena-metrics">{best && <span className="competition-arena-best">{t('本场最佳', 'Session best')}</span>}{metricMoves > 0 && metricTime > 0 && time !== 'DNF' &&
+      <TimerLiveMoveMetrics count={metricMoves} tps={metricMoves * 1000 / metricTime} localize={copy => t(copy.zh, copy.en)} />}
       {readout.reason && <span>{readout.reason === 'disconnected' ? t('蓝牙连接中断', 'Bluetooth disconnected')
-        : readout.reason === 'scramble_timeout' ? t('打乱超时', 'Scramble timed out') : t('复原超时', 'Solve timed out')}</span>}
+        : readout.reason === 'abandoned' ? t('主动放弃', 'Abandoned')
+        : readout.reason === 'scramble_timeout' ? t('打乱超时', 'Scramble timed out')
+        : firstTurnRequired && duration === 0 ? t('观察超时', 'Inspection timed out') : t('复原超时', 'Solve timed out')}</span>}
     </div>
   </div>;
 }
@@ -123,7 +131,7 @@ export function SmartScramble({ scramble, cube, readout, round, smart }: { scram
   const correcting = !!corrections?.length;
   const stripHint = hint && { ...hint, corrections: undefined, displayMoves: undefined };
   return <div className="competition-arena-scramble" data-stage={readout.stage} data-smart={smart || undefined}
-    data-correcting={correcting || undefined}>
+    data-correcting={correcting || undefined} data-long={scramble.length > 160 || undefined}>
     {smart && <div className="competition-arena-correction">
       {correcting && <div className="competition-arena-fade" role="status">
         <TimerScrambleHintText hint={{ done: [], corrections, current: null, pending: [], complete: false }} />
@@ -147,11 +155,11 @@ export function ArenaCountdown({ at, number, duel = false }: { at: number; numbe
   const remaining = now ? Math.min(duration, Math.max(0, at - now)) : duration;
   const label = number === 1
     ? duel ? t('准备开始第 1 局', 'Get ready for game 1') : t('准备开始第 1 把', 'Get ready for attempt 1')
-    : duel ? t(`本局完成 · 第 ${number} 局即将开始打乱`, `Game complete · Game ${number} scramble up next`)
-      : t(`本把完成 · 第 ${number} 把即将开始打乱`, `Attempt complete · Attempt ${number} scramble up next`);
+    : duel ? t(`即将发放第 ${number} 局打乱`, `Game ${number} scramble coming up`)
+      : t(`即将发放第 ${number} 把打乱`, `Attempt ${number} scramble coming up`);
   return <div className="competition-arena-countdown">
     <span role="status">{label}</span>
-    <strong aria-label={t('剩余秒数', 'Seconds remaining')}>{remaining > 0 ? Math.ceil(remaining / 1000) : '…'}</strong>
+    <strong aria-label={t('剩余时间', 'Time remaining')}>{remainingText(remaining)}</strong>
     <progress value={remaining} max={duration} aria-label={t('距离打乱揭晓', 'Time until scramble reveal')} />
   </div>;
 }
@@ -170,8 +178,8 @@ export function ArenaStatus({ readout, countdownAt, finished, total, correction,
   if (completed) {
     label = matchOnly ? t('本场结束', 'Match complete') : t('比赛结束', 'Competition complete');
   } else if (current.stage === 'finished') {
-    label = current.reason === 'disconnected' && cube && !cube.cube.status.connected
-      ? t('连接中断 · DNF', 'Disconnected · DNF')
+    label = current.reason === 'disconnected' && cube
+      ? t('连接中断，判 DNF', 'DNF due to disconnection')
       : t(`等待本轮完赛 ${finished}/${total}`, `Waiting for results ${finished}/${total}`);
   } else if (current.stage === 'confirming') {
     label = t('准备观察', 'Ready to inspect');
@@ -179,13 +187,16 @@ export function ArenaStatus({ readout, countdownAt, finished, total, correction,
     label = t('观察中', 'Inspecting');
   } else if (current.stage === 'running') {
     label = current.inspectionMs === COMPETITION_OBSERVATION_WINDOW_MS && now - (current.at ?? now) < 2500
-      ? t('已自动起表', 'Timer started automatically') : t('还原中', 'Solving');
+      ? t('已自动起表', 'Timer started automatically') : t('复原中', 'Solving');
     if (showSolveLimit) clock = remainingText(COMPETITION_STAGE_LIMIT_MS - (now - (current.at ?? now)));
   } else if (current.stage === 'scrambling') {
     label = correction ? t('按高亮步纠错', 'Follow the highlighted correction') : t('打乱中', 'Scrambling');
     clock = remainingText(remaining);
   } else {
     label = ready ? t('等待开赛', 'Waiting to start') : t('等待就绪', 'Waiting for readiness');
+  }
+  if (cube?.lateDeadline != null && ['scrambling', 'confirming', 'inspecting', 'running'].includes(current.stage)) {
+    clock = remainingText(cube.lateDeadline - now);
   }
   return <div className="competition-arena-status">
     <span key={label} className="competition-arena-fade" data-dnf={current.reason === 'disconnected' && !completed || undefined}>{label}</span>{clock && <strong>{clock}</strong>}
@@ -203,12 +214,13 @@ export function ArenaTop({ competition, project, round, status, cube, showConnec
   const lang = useLang();
   const anchor = useRef<HTMLButtonElement>(null);
   const device = cube?.cube.status;
+  const title = competitionTitle(competition, t);
   return <header className="competition-arena-hud">
     <div className="competition-arena-brand">
       <AppLink href={competitionHref(competition.slug || competition.id)} aria-label={t('返回赛事详情', 'Back to competition')}><ArrowLeft size={19} /></AppLink>
       <EventIcon event={project} />
-      <strong>{t(competition.titleZh || competition.titleEn, competition.titleEn || competition.titleZh)}</strong>
-      {competition.isTest && <CompetitionTestBadge />}
+      <strong>{title}</strong>
+      {competition.isTest && <CompetitionTestBadge title={title} />}
       {round && <span className="competition-state">{round}</span>}
     </div>
     {status}
@@ -221,7 +233,8 @@ export function ArenaTop({ competition, project, round, status, cube, showConnec
         {device.connected && <i className="competition-arena-connected" aria-hidden="true" />}<span>{device.connected ? device.deviceName : t('连接魔方', 'Connect cube')}</span>
         {device.connected && device.battery !== null && <><BatteryLevelIcon level={device.battery} /><span>{device.battery}%</span></>}
       </button>}
-      {cube && device && (cube.deviceOpen || cube.macPrompt) && <BluetoothModal isZh={lang === 'zh'} anchorRef={showConnectionPrompt && !device.connected ? undefined : anchor} cube={cube.cube}
+      {cube && device && (cube.deviceOpen || cube.macPrompt) && <BluetoothModal isZh={lang === 'zh'}
+        anchorRef={showConnectionPrompt && !device.connected ? undefined : anchor} anchorAlign="end" cube={cube.cube}
         allowDeviceCalibration={allowDeviceCalibration} onResetGyro={allowDeviceCalibration ? cube.resetView : undefined}
         connectAttempt={cube.connectAttempt} onClose={cube.closeDevice} onConnect={cube.connectDevice}
         macPrompt={cube.macPrompt} onSubmitMac={cube.resolveMac} onCancelMac={() => cube.resolveMac(null)} />}
@@ -248,7 +261,9 @@ function ArenaSmartCube({ disconnected, syncing, children, tools }: {
   </div>;
 }
 
-export function ArenaLocalCube({ cube, project, scramble }: { cube?: ArenaCube; project: string; scramble: string }) {
+export function ArenaLocalCube({ cube, project, scramble, replay }: {
+  cube?: ArenaCube; project: string; scramble: string; replay?: CompetitionStageReplaySource | null;
+}) {
   const t = useT();
   const language = useLang();
   if (!cube) return <div className="competition-arena-cube"><ArenaPreview project={project} scramble={scramble} /></div>;
@@ -260,11 +275,13 @@ export function ArenaLocalCube({ cube, project, scramble }: { cube?: ArenaCube; 
         <button {...tip} className="competition-icon-button" type="button" aria-label={t('视角回正', 'Reset orientation')} onClick={cube.resetView}><RotateCcw size={16} /></button>}
       </Tooltip>
     </div>}>
-    <LiveCubeState facelets={ready ? cube.cube.facelets : SOLVED_SMART_CUBE_FACELETS}
-      moves={ready ? cube.anchor.moves : NO_MOVES} algAnchored={true} liveSource={ready ? cube.anchor.anchor : undefined}
-      mode="3d" language={language} quatRef={cube.quatRef}
-      useGyro={ready && cube.hasGyro} calibrateToken={cube.calibration} mirror={mirrorForBrand(device.brand)}
-      sensorBasis={sensorBasisForBrand(device.brand)} />
+    <CompetitionStageReplay source={device.connected ? replay : null} subscribe={cube.subscribeReplayTurns}>
+      <LiveCubeState facelets={ready ? cube.cube.facelets : SOLVED_SMART_CUBE_FACELETS}
+        moves={ready ? cube.anchor.moves : NO_MOVES} algAnchored={true} liveSource={ready ? cube.anchor.anchor : undefined}
+        mode="3d" language={language} quatRef={cube.quatRef}
+        useGyro={ready && cube.hasGyro} calibrateToken={cube.calibration} mirror={mirrorForBrand(device.brand)}
+        sensorBasis={sensorBasisForBrand(device.brand)} />
+    </CompetitionStageReplay>
   </ArenaSmartCube>;
 }
 
@@ -275,7 +292,7 @@ export function ArenaRemoteCube({ project, scramble, smart, remote, playerId, st
   const t = useT();
   const language = useLang();
   if (!smart) {
-    const showScramble = stage === 'scrambling' || stage === 'confirming' || stage === 'inspecting';
+    const showScramble = stage === 'scrambling';
     const status = stage === 'running' ? t('对手复原中', 'Solving') : stage === 'finished' && hasPenalty ? 'DNF' : null;
     return <div className="competition-arena-cube">
       <div className="competition-arena-cube-model"><ArenaPreview project={project} scramble={showScramble ? scramble : ''} /></div>
@@ -297,7 +314,7 @@ export function ArenaReadinessDeadline({ at }: { at: number }) {
   const now = useAnimationClock(true, 250) || performance.now();
   const seconds = Math.max(0, Math.ceil((at - now) / 1000));
   return <p className="competition-arena-readiness-message">
-    {t('报到截止倒计时', 'Ready by')} <time>{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</time>
+    {t('准备时间还剩', 'Time left to get ready')} <time>{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</time>
   </p>;
 }
 
@@ -313,9 +330,9 @@ export function ArenaLobby({ at, total = 0, ready = 0, duel }: {
     return () => clearInterval(timer);
   }, [at]);
   const remaining = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
-  const status = duel ? t('双方已就绪 · 等待全员检录或开赛时间', 'Both ready · Waiting for division check-in or start time')
-    : total === 1 ? ready === 1 ? t('已检录就绪', 'Checked in and ready') : t('等待就绪', 'Waiting for readiness')
-      : t(`已检录就绪 ${ready} / ${total} · 全员到齐或到点自动发打乱`, `${ready} / ${total} ready · Scrambles after everyone is ready or at start time`);
+  const status = duel ? t('双方已检录，等待开赛。', 'Both players are checked in. Waiting for the match to start.')
+    : total === 1 ? ready === 1 ? t('已就绪', 'Ready') : t('等待就绪', 'Waiting for readiness')
+      : t(`已就绪 ${ready} / ${total} 人。全员就绪或到开赛时间后发放打乱。`, `${ready} / ${total} ready. Scrambles appear when everyone is ready or when the competition starts.`);
   return <section className="competition-arena-lobby" aria-label={t('赛前候场', 'Pre-start lobby')}>
     <p role="status">{status}</p>
     {seconds > 0 && <div>{t('距离开赛', 'Starts in')} <strong>{remaining}</strong></div>}

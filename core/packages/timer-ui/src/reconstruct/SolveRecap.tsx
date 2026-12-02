@@ -74,6 +74,7 @@ export default function SolveRecap({
         >
           <Maximize2 size={13} />
         </button>
+        {previewOnly && title && <span className="shell-recap-title">{title}</span>}
         {!previewOnly && <ReconstructActions
           host={host}
           solve={solve}

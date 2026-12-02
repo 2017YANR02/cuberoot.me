@@ -2,23 +2,24 @@
 
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import MoreToggle, { MoreTogglePanel } from '@/components/MoreToggle';
-import { useCallback, useContext, useEffect, useEffectEvent, useId, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from 'react';
 import { parseAsBoolean, parseAsString, parseAsStringEnum, useQueryState, useQueryStates } from 'nuqs';
-import { ArrowUpRight, Check, ChevronDown, ChevronRight, Link2, RefreshCw } from '@app-foundation/icons/lucide';
+import { ArrowUpRight, Check, ChevronDown, ChevronRight, Link2, RefreshCw, SlidersHorizontal } from '@app-foundation/icons/lucide';
 import AppLink from '@/components/AppLink';
-import { COMPETITIONS_PATH as ROOT, COMPETITION_HOST_PATH, COMPETITION_WORKSPACES, competitionHref as href, competitionWorkspaceHref as workspaceHref, isCompetitionTestSlug, type CompetitionWorkspaceMode } from '@/lib/competition-links';
+import { COMPETITIONS_PATH as ROOT, COMPETITION_HOST_PATH, competitionHref as href, competitionTitle, competitionWorkspaceHref as workspaceHref, isCompetitionTestSlug, type CompetitionWorkspaceMode } from '@/lib/competition-links';
 import { competitionDateTime as dateText, competitionDateIso as isoDate } from '@/lib/competition-date';
 import { CompetitionDraftForm, competitionDeviceName, competitionFormatName, competitionModeName, parseCompetitionSettlementTerms } from './CompetitionDraftForm';
 import { createCompetitionSlug } from './competition-slug';
+import { CompetitionWorkspaceSplit } from './CompetitionWorkspaceSplit';
 import { CompetitionReviewQueue } from './CompetitionReviewQueue';
-import { CompetitionBracket, competitionMatchPlayable, useCompetitionBrackets } from './CompetitionBracket';
+import { CompetitionBracket, competitionBracketTabs, competitionMatchPlayable, useCompetitionBrackets } from './CompetitionBracket';
 import { CompetitionMatchEnter, CompetitionMatchFeeder, CompetitionMatchPassport } from './CompetitionMatchPassport';
 import { CompetitionReplayButton } from './CompetitionReconstruction';
 import { CompetitionDeadline, CompetitionMatchChange, CompetitionNotice } from './CompetitionPriority';
 import { CompetitionEntryPass } from './CompetitionEntryPass';
 import { CompetitionPublicDetail } from './CompetitionPublicDetail';
 import { CompetitionRegistrationFacts, CompetitionRegistrationPanel, CompetitionRulesContent, type CompetitionOrderReceipt } from './CompetitionRegistrationPanel';
-import { competitionMoney as money, competitionPriceWithCurrency, competitionReservationDeadline, competitionReservationExpired, focusCompetitionElement, isCompetitionPaymentPending } from './competition-registration';
+import { competitionMoney as money, competitionReservationDeadline, competitionReservationExpired, focusCompetitionElement, isCompetitionPaymentPending } from './competition-registration';
 import { downloadBlob } from '@/lib/scramble-dist/download';
 import { formatDateRangeIso } from '@cuberoot/shared/iso-date';
 import { COMPETITION_CHECK_IN_LEAD_MS } from '@cuberoot/shared/timer';
@@ -33,6 +34,9 @@ import { copyClipboardText } from '@/lib/clipboard';
 import { CompactSelect } from '@/components/CompactSelect';
 import { EventIcon } from '@/components/EventIcon/EventIcon';
 import { useT } from '@/hooks/useT';
+import { usePanelClamp } from '@/hooks/usePanelClamp';
+import { usePopoverDismiss } from '@/hooks/usePopoverDismiss';
+import { competitionErrorMessage } from './competition-error';
 import { persistItem } from '@/lib/safe-storage';
 import { CompetitionHostAccessContext, useCompetitionRole } from '@/hooks/useCompetitionRole';
 import { hasAdminAccess, nextQuery, useAuthUser } from '@/lib/auth-store';
@@ -45,10 +49,10 @@ import { CompetitionSelfTimer } from './CompetitionSelfTimer';
 import { CompetitionTestBadge, CompetitionTestControls } from './CompetitionTestActions';
 import { CompetitionDuelSupervisionDesk, CompetitionSupervisionDesk } from './CompetitionSupervisionDesk';
 import { ao5ReportData, CompetitionRank, CompetitionReport, CompetitionReportShare, useCompetitionResults } from './CompetitionReport';
-import { attemptValue, competitionAo5, competitionBracketRound, competitionBracketSeeds, competitionMatchCode, competitionMatchFeeder } from './competition-results';
+import { attemptValue, competitionAo5, competitionBracketRound, competitionBracketSeeds, competitionMatchCode, competitionMatchFeeder, competitionTableBlocked } from './competition-results';
 import { listTeachingOrganizations, type TeachingOrganizationAccess } from '@/lib/teaching-saas-api';
 import {
-  checkInCompetition, completeCompetitionSelfAttempt, reviewCompetitionSelfAttempt, nextCompetitionSelfAttempt, nextCompetitionAttempt, recordOfflineCompetitionResults,
+  completeCompetitionSelfAttempt, reviewCompetitionSelfAttempt, nextCompetitionSelfAttempt, nextCompetitionAttempt, recordOfflineCompetitionResults,
   getOnlineCompetition, listCompetitionRegistrations, listOnlineCompetitions, listSupervisedCompetitions,
   getCompetitionAttempts, recordCompetitionAttempt, finalizeCompetitionRegistration, raiseCompetitionDispute, type CompetitionAttempt, type CompetitionSelfResult, type CompetitionResult, type CompetitionProject, type CompetitionRegistration, type OnlineCompetition,
   listCompetitionDisputes, resolveCompetitionDispute, finalizeCompetition, closeCompetitionSessions, getCompetitionSettlement, configureCompetitionSettlement, recordCompetitionSettlement, type CompetitionDispute, type CompetitionSettlement,
@@ -66,12 +70,10 @@ const CompetitionDuelArena = dynamic(() => import('./CompetitionArena').then(mod
   { ssr: false, loading: () => <CompetitionArenaLoading duel /> });
 const CompetitionVideoRoom = dynamic(() => import('./CompetitionVideoRoom').then(module => module.CompetitionVideoRoom),
   { ssr: false, loading: () => <PlatformState kind="loading" /> });
-const CompetitionSelfRecording = dynamic(() => import('./CompetitionVideoRoom').then(module => module.CompetitionSelfRecording),
+const CompetitionSelfCamera = dynamic(() => import('./CompetitionVideoRoom').then(module => module.CompetitionSelfCamera),
   { ssr: false, loading: () => <PlatformState kind="loading" /> });
 import './online-competitions.css';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
-
-const message = (error: unknown, fallback: string) => error instanceof Error ? error.message : fallback;
 
 function statusLabel(status: string, t: ReturnType<typeof useT>) {
   const labels: Record<string, string> = {
@@ -87,7 +89,9 @@ function statusLabel(status: string, t: ReturnType<typeof useT>) {
 
 function publicCompetitionStatus(competition: OnlineCompetitionSummary, now: number) {
   if (!now || competition.status !== 'published') return competition.status;
-  if (now >= Date.parse(competition.endsAt)) return competition.finalizedAt ? 'completed' : 'provisional_results';
+  if (competition.finishedAt || (!competition.autoFinish && now >= Date.parse(competition.endsAt))) {
+    return competition.finalizedAt ? 'completed' : 'provisional_results';
+  }
   if (now >= Date.parse(competition.startsAt)) return 'in_progress';
   if (now >= Date.parse(competition.registrationOpensAt) && now < Date.parse(competition.registrationClosesAt)) return 'registration_open';
   return now < Date.parse(competition.registrationOpensAt) ? 'registration_upcoming' : 'registration_closed';
@@ -101,15 +105,35 @@ function competitionProjectSummary(projects: CompetitionProject[], lang: 'zh' | 
   const labels = new Set<string>();
   for (const { project, device } of projects) {
     const equipment = device === 'smart' ? t('智能魔方', 'Smart cube') : t('普通魔方', 'Standard cube');
-    labels.add(`${eventDisplayName(project, lang === 'zh')} · ${equipment}`);
+    labels.add(`${eventDisplayName(project, lang === 'zh')} (${equipment})`);
   }
   return [...labels].join(' / ');
 }
 
+export type CompetitionLobbyRecommendation = {
+  competition: OnlineCompetitionSummary;
+  registrationOpen: boolean;
+};
+
+type RenderLobbyLead = (recommendation: CompetitionLobbyRecommendation | null | undefined) => ReactNode;
+
+function competitionLobbyRecommendation(items: OnlineCompetitionSummary[], now: number, registeredIds?: ReadonlySet<string>) {
+  let open: OnlineCompetitionSummary | undefined;
+  let upcoming: OnlineCompetitionSummary | undefined;
+  for (const item of items) {
+    if (item.isTest || registeredIds?.has(item.id) || !item.projects.some(project => project.available !== 0)) continue;
+    const state = publicCompetitionStatus(item, now);
+    if (state === 'registration_open' && (!open || Date.parse(item.startsAt) < Date.parse(open.startsAt))) open = item;
+    if (state === 'registration_upcoming' && (!upcoming || Date.parse(item.startsAt) < Date.parse(upcoming.startsAt))) upcoming = item;
+  }
+  const competition = open ?? upcoming;
+  return competition ? { competition, registrationOpen: !!open } : null;
+}
+
 type CompetitionMode = 'browse' | CompetitionWorkspaceMode;
 
-export function OnlineCompetitions({ id, mode = 'browse', initialReview = 'events', registeredIds }: {
-  id?: string; mode?: CompetitionMode; initialReview?: 'events' | 'organizers'; registeredIds?: ReadonlySet<string>;
+export function OnlineCompetitions({ id, mode = 'browse', initialReview = 'events', registeredIds, renderLobbyLead }: {
+  id?: string; mode?: CompetitionMode; initialReview?: 'events' | 'organizers'; registeredIds?: ReadonlySet<string>; renderLobbyLead?: RenderLobbyLead;
 }) {
   const t = useT();
   const lang = useLang();
@@ -139,7 +163,7 @@ export function OnlineCompetitions({ id, mode = 'browse', initialReview = 'event
       permissionLabel={application ? t('查看主办资格申请', 'View organizer application') : t('查看公开比赛', 'View public competitions')} />;
   }
   if (mode === 'create') return <div className="competitions"><CompetitionOrganizerEditor key={user?.uid ?? user?.wcaId} mode={mode} /></div>;
-  if (!id) return mode === 'browse' ? <PublicCompetitionList registeredIds={registeredIds} /> : <CompetitionList mode={mode} initialReview={initialReview} />;
+  if (!id) return mode === 'browse' ? <PublicCompetitionList registeredIds={registeredIds} renderLobbyLead={renderLobbyLead} /> : <CompetitionList mode={mode} initialReview={initialReview} />;
   const view = mode === 'manage' || mode === 'supervise' ? mode : 'entry';
   return <CompetitionDetail key={`${mode}:${id}:${user?.uid ?? user?.wcaId ?? 'guest'}`} id={id} view={view} />;
 }
@@ -154,29 +178,45 @@ const competitionListQuery = {
 const isPastCompetition = (status: string) => status === 'completed' || status === 'provisional_results';
 const timedCompetitionEvents = new Set<string>(WCA_TIMED_EVENT_ORDER);
 
-export function CompetitionListSkeleton() {
+function CompetitionCatalogHeading() {
   const t = useT();
-  return <div className="competition-list" role="status">
-    <span className="sr-only">{t('正在加载比赛…', 'Loading competitions…')}</span>
-    {[0, 1, 2].map(index => <div key={index} className="competition-list-row" data-public data-skeleton aria-hidden>
-      <span className="competition-list-calendar">
-        <span className="competition-list-date" /><span className="competition-list-skeleton-time" />
-      </span>
-      <div className="competition-list-info"><span /><span /><span /></div>
-      <div className="competition-list-end"><span /><span /></div>
-    </div>)}
+  return <div className="competition-catalog-heading">
+    <h2 id="competition-catalog-title">{t('赛事列表', 'Competitions')}</h2>
+    <span>{t('北京时间 UTC+8', 'Beijing time UTC+8')}</span>
   </div>;
 }
 
-function PublicCompetitionList({ registeredIds }: { registeredIds?: ReadonlySet<string> }) {
-  const queryState = useQueryStates(competitionListQuery);
-  return <CompetitionList mode="browse" initialReview="events" queryState={queryState} registeredIds={registeredIds} />;
+export function CompetitionListSkeleton({ standalone = false }: { standalone?: boolean }) {
+  const t = useT();
+  const rows = <div className="competition-list" role="status">
+    <span className="sr-only">{t('正在加载比赛…', 'Loading competitions…')}</span>
+    {[0, 1, 2].map(index => <div key={index} className="competition-list-row" data-public data-skeleton aria-hidden>
+      <span className="competition-list-calendar"><span /><strong /></span>
+      <div className="competition-list-info"><span /><span /></div>
+      <div className="competition-list-summary">
+        <span className="competition-list-state-placeholder" />
+        <span className="competition-list-fee" />
+        <span className="competition-list-action" />
+      </div>
+    </div>)}
+  </div>;
+  return standalone ? <section className="competitions competition-catalog" id="competition-catalog" aria-labelledby="competition-catalog-title">
+    <CompetitionCatalogHeading />
+    <div className="competition-filter-placeholder" aria-hidden />
+    {rows}
+  </section> : rows;
 }
 
-function CompetitionList({ mode: view, initialReview, queryState, registeredIds }: {
+function PublicCompetitionList({ registeredIds, renderLobbyLead }: { registeredIds?: ReadonlySet<string>; renderLobbyLead?: RenderLobbyLead }) {
+  const queryState = useQueryStates(competitionListQuery);
+  return <CompetitionList mode="browse" initialReview="events" queryState={queryState} registeredIds={registeredIds} renderLobbyLead={renderLobbyLead} />;
+}
+
+function CompetitionList({ mode: view, initialReview, queryState, registeredIds, renderLobbyLead }: {
   mode: Exclude<CompetitionMode, 'create'>; initialReview: 'events' | 'organizers';
   queryState?: ReturnType<typeof useQueryStates<typeof competitionListQuery>>;
   registeredIds?: ReadonlySet<string>;
+  renderLobbyLead?: RenderLobbyLead;
 }) {
   const t = useT();
   const lang = useLang();
@@ -186,8 +226,15 @@ function CompetitionList({ mode: view, initialReview, queryState, registeredIds 
   const { q = '', status: statusFilter, mode: modeFilter, event: eventFilter, device: deviceFilter } = queryState?.[0] ?? {};
   const setFilters = queryState?.[1];
   const [archiveOpen, setArchiveOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const filterTrigger = useRef<HTMLButtonElement>(null);
+  const filterPanel = useRef<HTMLDivElement>(null);
+  const filterPanelId = useId();
+  usePanelClamp(filtersOpen, filterPanel, filterTrigger);
+  usePopoverDismiss(filtersOpen, () => setFiltersOpen(false), filterPanel, filterTrigger);
   const search = q.trim().toLocaleLowerCase(lang);
-  const hasFilters = Boolean(search || statusFilter || modeFilter || eventFilter || deviceFilter);
+  const filterCount = [statusFilter, modeFilter, eventFilter, deviceFilter].filter(Boolean).length;
+  const hasFilters = Boolean(search || filterCount);
   const [items, setItems] = useState<OnlineCompetitionSummary[]>([]);
   const [now, setNow] = useState(0);
   useEffect(() => {
@@ -203,20 +250,37 @@ function CompetitionList({ mode: view, initialReview, queryState, registeredIds 
     setLoading(true); setError(''); setItems([]);
     if (application) { setLoading(false); return; }
     void (view === 'supervise' ? listSupervisedCompetitions() : listOnlineCompetitions(view === 'manage')).then(result => { if (active) setItems(result.competitions); })
-      .catch(error => { if (active) setError(message(error, t('赛事加载失败，请重试。', 'Could not load competitions. Try again.'))); })
+      .catch(error => { if (active) setError(competitionErrorMessage(error, t('赛事加载失败，请重试。', 'Could not load competitions. Try again.'))); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [view, application, user, revision, t]);
+  const watchCompletion = view === 'browse' && items.some(item => item.autoFinish && !item.finishedAt
+    && item.status === 'published' && now >= Date.parse(item.startsAt));
+  useEffect(() => {
+    if (!watchCompletion) return;
+    let active = true;
+    let pending = false;
+    const timer = setInterval(async () => {
+      if (document.visibilityState !== 'visible' || pending) return;
+      pending = true;
+      try {
+        const response = await listOnlineCompetitions();
+        if (active) setItems(response.competitions);
+      } catch { /* Leave the last accessible list visible while retrying. */ }
+      finally { pending = false; }
+    }, 15_000);
+    return () => { active = false; clearInterval(timer); };
+  }, [watchCompletion, user, revision]);
   const rows = items.map(item => ({
     item, status: view === 'manage' && item.status === 'draft' ? item.reviewStatus ?? 'draft' : publicCompetitionStatus(item, now),
   })).filter(({ item, status }) => view !== 'browse' || (
     (!statusFilter || (statusFilter === 'past') === isPastCompetition(status))
     && (!modeFilter || (item.supervisionMode ?? 'supervised') === modeFilter)
-    && (!search || [item.titleZh, item.titleEn, item.organizationName].some(value => value?.toLocaleLowerCase(lang).includes(search)))
+    && (!search || [competitionTitle(item, t), item.titleZh, item.titleEn, item.organizationName].some(value => value?.toLocaleLowerCase(lang).includes(search)))
     && ((!eventFilter && !deviceFilter) || item.projects.some(p => (!eventFilter || p.project === eventFilter) && (!deviceFilter || p.device === deviceFilter)))
   ));
   const empty = view === 'manage' ? t('暂无可管理的比赛。', 'No competitions to manage yet.')
-      : view === 'supervise' ? t('当前没有分配给你的执场赛事。', 'You have no assigned competitions.')
+      : view === 'supervise' ? t('暂无分配给你的监督场次。', 'You have no assigned supervision sessions.')
         : t('暂无比赛。', 'No competitions yet.');
   const browsing = view === 'browse';
   if (browsing) rows.sort((a, b) => {
@@ -230,103 +294,154 @@ function CompetitionList({ mode: view, initialReview, queryState, registeredIds 
   function renderRow({ item, status }: (typeof rows)[number]) {
     const target = view === 'manage' || view === 'supervise' ? workspaceHref(view, item.id) : href(item.id);
     const enrolled = browsing && !!registeredIds?.has(item.id);
-    const action = enrolled && !isPastCompetition(status) ? t('查看参赛安排', 'View your entry') : status === 'registration_open' ? t('报名', 'Register') : isPastCompetition(status)
-      ? t('查看成绩', 'View results') : status === 'in_progress' ? t('查看赛况', 'View competition') : t('查看比赛', 'Details');
+    const action = isPastCompetition(status) ? t('查看成绩', 'View results') :
+      status === 'in_progress' ? t('查看赛况', 'View competition') : t('查看比赛', 'Details');
     const startTime = dateText(item.startsAt);
     const start = startTime.slice(0, 10);
-    const dates = formatDateRangeIso(start, dateText(item.endsAt).slice(0, 10));
-    const [year, month, day] = start.split('-');
+    const dates = formatDateRangeIso(start, dateText(item.finishedAt ?? item.endsAt).slice(0, 10));
     const open = status === 'registration_open';
     const deadline = Date.parse(item.registrationClosesAt);
     const lowest = item.projects.reduce<CompetitionProject | undefined>((best, project) =>
       !best || project.amountMinor < best.amountMinor ? project : best, undefined);
+    const amount = lowest && new Intl.NumberFormat(lang, { style: 'currency', currency: lowest.currency, minimumFractionDigits: 0 })
+      .format(lowest.amountMinor / 100);
     const price = lowest && (lowest.amountMinor === 0 ? (item.projects.some(project => project.amountMinor > 0)
-      ? t('含免费项目', 'Free options') : t('免费参赛', 'Free entry'))
-      : t(`${competitionPriceWithCurrency(lowest.amountMinor, lowest.currency)} 起`, `From ${competitionPriceWithCurrency(lowest.amountMinor, lowest.currency)}`));
+      ? t('含免费项目', 'Free options') : t('免费', 'Free'))
+      : item.projects.some(project => project.amountMinor > lowest.amountMinor) ? t(`${amount} 起`, `From ${amount}`) : amount);
     const capacity = item.projects.reduce((sum, project) => sum + project.capacity, 0);
     const available = open && capacity > 0 && item.projects.every(project => typeof project.available === 'number')
       ? item.projects.reduce((sum, project) => sum + (project.available ?? 0), 0) : undefined;
-    const title = t(item.titleZh || item.titleEn, item.titleEn || item.titleZh);
-    const format = `${competitionModeName(item.supervisionMode ?? 'supervised', t)} · ${competitionFormatName(item.format ?? item.setup?.format ?? 'average', t)}`;
-    return <AppLink prefetch={false} className="competition-list-row" data-public={browsing || undefined}
-      data-enrolled={enrolled || undefined} data-status={status} data-site-surface={browsing ? 'panel' : undefined} key={item.id} href={target}>
-      {browsing && <span className="competition-list-calendar">
-        <span className="competition-list-date" aria-hidden><span>{month ? `${year}.${month}` : ''}</span><strong>{day ?? '—'}</strong></span>
-        <time dateTime={item.startsAt} aria-label={`${startTime} ${t('北京时间', 'UTC+8')}`}>{startTime.slice(11)}</time>
-        <small aria-hidden>{t('北京时间', 'UTC+8')}</small>
-      </span>}
+    const title = competitionTitle(item, t);
+    const mode = competitionModeName(item.supervisionMode ?? 'supervised', t, browsing);
+    const format = competitionFormatName(item.format ?? item.setup?.format ?? 'average', t);
+    const workspaceAction = view === 'supervise' ? t('进入监督席', 'Open supervision desk')
+      : ['draft', 'rejected', 'pending_approval'].includes(status) ? t('查看草稿', 'View draft')
+      : t('管理赛事', 'Manage competition');
+    if (!browsing) return <AppLink prefetch={false} className="competition-list-row" data-status={status} key={item.id} href={target}>
       <div className="competition-list-info">
         <div className="competition-list-heading">
           <h2 className="competition-list-title">{title}</h2>
           <span className="competition-state" data-status={status}>{statusLabel(status, t)}</span>
-          {open && browsing && now && deadline - now < 600_000 ? <CompetitionDeadline
-            seconds={Math.max(0, Math.ceil((deadline - now) / 1000))} deadline={item.registrationClosesAt}
-            label={t('即将截止，还剩', 'Closing soon, time left')} expired={t('报名已截止', 'Registration closed')} includeZone /> : null}
-          {item.isTest && <CompetitionTestBadge />}
+          {item.isTest && <CompetitionTestBadge title={title} />}
         </div>
-        {enrolled && <p className="competition-list-registered">{t('已报名', 'Registered')}</p>}
         <div className="competition-list-description">
-          {(!browsing || dates !== start) && <span>{dates}</span>}{(!browsing || item.organizationName) && <span>{item.organizationName}</span>}<span>{format}</span>
-          {browsing && capacity > 0 && <span className={available === undefined ? 'competition-list-places' : 'competition-list-capacity'} data-urgency={available === 0 ? 'danger' : undefined}>
-            {available === undefined ? t(`共 ${capacity} 位`, `${capacity} places`)
-              : available === 0 ? t('已满', 'Full') : available < capacity * .2
-                ? t(`名额紧张 · 余 ${available} 位`, `Limited availability · ${available} left`)
-                : t(`余 ${available} / ${capacity} 位`, `${available} / ${capacity} places left`)}
-          </span>}
-          {!browsing && open && Number.isFinite(deadline) && <span className="competition-list-deadline" data-warning={deadline - now < 86_400_000 || undefined}>
+          <span>{dates}</span><span>{item.organizationName}</span><span>{mode}</span><span>{format}</span>
+          {open && Number.isFinite(deadline) && <span className="competition-list-deadline" data-warning={deadline - now < 86_400_000 || undefined}>
             {t('报名截止', 'Registration closes')} <time dateTime={item.registrationClosesAt}>{dateText(item.registrationClosesAt)}</time>
           </span>}
         </div>
-        {(item.projects.length > 0 || (!browsing && available !== undefined)) && <div className="competition-list-events">
+        {(item.projects.length > 0 || available !== undefined) && <div className="competition-list-events">
           {item.projects.map(project => <span key={project.id}><EventIcon event={project.project} aria-hidden />
-            {eventDisplayName(project.project, lang === 'zh')} · {competitionDeviceName(project.device, t)}
+            {eventDisplayName(project.project, lang === 'zh')} ({competitionDeviceName(project.device, t)})
           </span>)}
-          {!browsing && available !== undefined && <strong className="competition-list-capacity" data-warning={available <= capacity * .2 || undefined}>
+          {available !== undefined && <strong className="competition-list-capacity" data-warning={available <= capacity * .2 || undefined}>
             {available === 0 ? t('已报满', 'Full') : t(`余 ${available} / ${capacity} 位`, `${available} / ${capacity} places left`)}
           </strong>}
         </div>}
       </div>
-      {browsing ? <div className="competition-list-end">
-        {price && <strong className="competition-list-fee">{price}</strong>}
+      <span className="competition-host-list-action">{workspaceAction}<ChevronRight size={18} aria-hidden /></span>
+    </AppLink>;
+    const devices = [...new Set(item.projects.map(project => project.device))];
+    const projectNames = [...new Set(item.projects.map(project => eventDisplayName(project.project, lang === 'zh')))].join(' / ');
+    return <AppLink prefetch={false} className="competition-list-row" data-public
+      data-enrolled={enrolled || undefined} data-status={status} key={item.id} href={target}>
+      <time className="competition-list-calendar" dateTime={item.startsAt}>
+        <span>{dates}</span><strong>{startTime.slice(11) || startTime}</strong>
+      </time>
+      <div className="competition-list-info">
+        <div className="competition-list-heading">
+          <h3 className="competition-list-title">{title}</h3>
+          {item.isTest && <CompetitionTestBadge title={title} />}
+          {enrolled && <span className="sr-only">{t('已报名', 'Registered')}</span>}
+        </div>
+        <div className="competition-list-description">
+          {!!item.projects.length && <span>{devices.length === 1 ? projectNames : competitionProjectSummary(item.projects, lang, t)}</span>}
+          {devices.length === 1 && <span>{competitionDeviceName(devices[0], t)}</span>}
+          <span>{mode}</span>
+          <span className="sr-only">{format} {item.organizationName}</span>
+          {capacity > 0 && <span className={available === undefined ? 'sr-only competition-list-places' : 'sr-only competition-list-capacity'} data-urgency={available === 0 ? 'danger' : undefined}>
+            {available === undefined ? t(`共 ${capacity} 位`, `${capacity} places`)
+              : available === 0 ? t('已满', 'Full') : t(`剩 ${available} 个名额`, `${available} remaining`)}
+          </span>}
+          {open && now && deadline - now < 600_000 ? <CompetitionDeadline
+            seconds={Math.max(0, Math.ceil((deadline - now) / 1000))} deadline={item.registrationClosesAt}
+            label={t('即将截止，还剩', 'Closing soon, time left')} expired={t('报名已截止', 'Registration closed')} includeZone /> : null}
+        </div>
+      </div>
+      <div className="competition-list-summary">
+        <span className="competition-state" data-status={status}>{status === 'in_progress' ? t('进行中', 'In progress') : statusLabel(status, t)}</span>
+        <strong className="competition-list-fee">{price}</strong>
         <span className="competition-list-action">{action}<ChevronRight size={15} aria-hidden /></span>
-      </div> : <ChevronRight size={20} aria-hidden />}
+      </div>
     </AppLink>;
   }
+
   const statusOptions = [{ value: '', label: t('全部状态', 'All statuses') },
     { value: 'active', label: t('报名与进行中', 'Registration and in progress') },
     { value: 'past', label: t('往期赛事', 'Past competitions') }] as const;
-  const modeOptions = [{ value: '', label: t('全部形态', 'All modes') },
-    { value: 'self_service', label: t('自主计时', 'Self-timed') },
-    { value: 'supervised', label: t('视频监督', 'Video supervised') },
-    { value: 'offline', label: t('线下合作赛', 'In-person partner event') }] as const;
+  const modeOptions = [{ value: '', label: t('全部比赛方式', 'All competition modes') },
+    ...(['self_service', 'supervised', 'offline'] as const).map(value => ({ value, label: competitionModeName(value, t) }))] as const;
   const deviceOptions = [{ value: '', label: t('全部设备', 'All equipment') },
     ...(['ordinary', 'smart'] as const).map(value => ({ value, label: competitionDeviceName(value, t) }))] as const;
   const searchLabel = t('搜索比赛或主办方', 'Search competitions or organizers');
-  return <div className="competitions" id={browsing ? 'competition-catalog' : undefined}>
-    {browsing && setFilters && <div className="competition-filters">
-      <SearchInput type="search" withSearchIcon value={q} onChange={value => { void setFilters({ q: value || null }); }}
-        placeholder={searchLabel} ariaLabel={searchLabel} className="competition-list-search" />
-      <div className="competition-filter-options">
-        <CompactSelect ariaLabel={t('赛事状态', 'Competition status')} value={statusFilter ?? ''} showArrow
-          label={statusOptions.find(option => option.value === (statusFilter ?? ''))?.label} items={statusOptions}
-          onChange={value => { void setFilters({ status: value || null }); }} />
-        <CompactSelect ariaLabel={t('比赛形态', 'Competition mode')} value={modeFilter ?? ''} showArrow
-          label={modeOptions.find(option => option.value === (modeFilter ?? ''))?.label} items={modeOptions}
-          onChange={value => { void setFilters({ mode: value || null }); }} />
-        <PuzzlePicker isZh={lang === 'zh'} selectedEvent={eventFilter ?? ''} wcaEvents={timedCompetitionEvents} availableEvents={timedCompetitionEvents}
-          leadingGroups={[{ id: 'all', label: '', items: [{ id: '', label: t('全部项目', 'All events') }] }]}
-          placeholderLabel={t('全部项目', 'All events')} triggerVariant="pill" showTriggerLabel showArrow
-          onSelect={value => { void setFilters({ event: competitionListQuery.event.parse(value) }); }} />
-        <CompactSelect ariaLabel={t('参赛设备', 'Competition equipment')} value={deviceFilter ?? ''} showArrow
-          label={deviceOptions.find(option => option.value === (deviceFilter ?? ''))?.label} items={deviceOptions}
-          onChange={value => { void setFilters({ device: value || null }); }} />
-        {hasFilters && <button type="button" className="competition-secondary competition-filter-clear" onClick={() => { void setFilters(null); }}>{t('清除筛选', 'Clear filters')}</button>}
+  return <>
+    {renderLobbyLead?.(loading || !now ? undefined : competitionLobbyRecommendation(items, now, registeredIds))}
+    <div className={browsing ? 'competitions competition-catalog' : 'competitions'} id={browsing ? 'competition-catalog' : undefined}>
+    {browsing && setFilters && <>
+      <CompetitionCatalogHeading />
+      <div className="competition-filters">
+        <SearchInput type="search" withSearchIcon value={q} onChange={value => { void setFilters({ q: value || null }); }}
+          placeholder={t('搜索比赛或主办方', 'Search names or hosts')} ariaLabel={searchLabel} className="competition-list-search" />
+        <div className="competition-filter-popover">
+          <MoreToggle ref={filterTrigger} expanded={filtersOpen} animate={false} className="competition-secondary competition-filter-trigger"
+            aria-controls={filterPanelId} onClick={() => setFiltersOpen(open => !open)}>
+            <SlidersHorizontal size={16} aria-hidden="true" />{t('筛选', 'Filters')}
+            {filterCount > 0 && <span className="competition-filter-active-count">{filterCount}</span>}
+          </MoreToggle>
+          <div id={filterPanelId} ref={filterPanel} className="competition-filter-panel" hidden={!filtersOpen} data-site-surface="popover">
+            <div className="competition-filter-options" role="group" aria-label={t('赛事筛选', 'Competition filters')}>
+              <label>{t('赛事状态', 'Competition status')}
+                <select className="platform-field-control" value={statusFilter ?? ''}
+                  onChange={event => { void setFilters({ status: competitionListQuery.status.parse(event.target.value) }); }}>
+                  {statusOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+                </select>
+              </label>
+              <label>{t('比赛方式', 'Competition mode')}
+                <select className="platform-field-control" value={modeFilter ?? ''}
+                  onChange={event => { void setFilters({ mode: competitionListQuery.mode.parse(event.target.value) }); }}>
+                  {modeOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+                </select>
+              </label>
+              <div className="competition-filter-project">
+                <span>{t('项目', 'Event')}</span>
+                <PuzzlePicker isZh={lang === 'zh'} selectedEvent={eventFilter ?? ''} wcaEvents={timedCompetitionEvents} availableEvents={timedCompetitionEvents}
+                  leadingGroups={[{ id: 'all', label: '', items: [{ id: '', label: t('全部项目', 'All events') }] }]}
+                  placeholderLabel={t('全部项目', 'All events')} triggerVariant="pill" showTriggerLabel showArrow
+                  onSelect={value => { void setFilters({ event: competitionListQuery.event.parse(value) }); }} />
+              </div>
+              <label>{t('参赛设备', 'Competition equipment')}
+                <select className="platform-field-control" value={deviceFilter ?? ''}
+                  onChange={event => { void setFilters({ device: competitionListQuery.device.parse(event.target.value) }); }}>
+                  {deviceOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+                </select>
+              </label>
+            </div>
+            <div className="competition-filter-actions">
+              {hasFilters && <button type="button" className="competition-secondary competition-filter-clear"
+                onClick={() => { void setFilters(null); }}>{t('清除筛选', 'Clear filters')}</button>}
+              <button type="button" className="competition-primary" onClick={() => {
+                setFiltersOpen(false);
+                filterTrigger.current?.focus();
+              }}>{t('完成', 'Done')}</button>
+            </div>
+          </div>
+        </div>
       </div>
-      {!loading && !error && <span className="competition-filter-count" role="status">{t(
+      {!loading && !error && <span className="sr-only" role="status">{t(
         hasFilters ? `找到 ${rows.length} 场比赛` : `共 ${rows.length} 场比赛`,
         `${rows.length}${hasFilters ? ' matching' : ''} ${rows.length === 1 ? 'competition' : 'competitions'}`,
       )}</span>}
-    </div>}
+    </>}
     {browsing && !loading && items.length > 0 && !rows.length && <div className="competition-lobby-empty">
       <p>{t('没有符合筛选条件的比赛。', 'No competitions match these filters.')}</p>
       {setFilters && <button type="button" className="competition-secondary" onClick={() => { void setFilters(null); }}>{t('查看全部比赛', 'Show all competitions')}</button>}
@@ -343,7 +458,9 @@ function CompetitionList({ mode: view, initialReview, queryState, registeredIds 
       {!hasFilters && <p className="competition-muted">{t('当前暂无进行中或报名中的比赛。', 'No competitions are open for registration or in progress.')}</p>}
       <div className="competition-list">{finished.map(renderRow)}</div>
     </section> : <details className="competition-archive" onToggle={event => setArchiveOpen(event.currentTarget.open)}>
-      <MoreToggle as="summary">{t('已结束的比赛', 'Past competitions')}</MoreToggle>
+      <MoreToggle as="summary">{t('往期比赛', 'Past competitions')} <span className="competition-archive-count">
+        {t(`${finished.length} 场`, String(finished.length))}
+      </span></MoreToggle>
       <MoreTogglePanel expanded={archiveOpen}><div className="competition-list">{finished.map(renderRow)}</div></MoreTogglePanel>
     </details>)}
     {view === 'review' && <LiquidGlassChips
@@ -357,10 +474,11 @@ function CompetitionList({ mode: view, initialReview, queryState, registeredIds 
                           />}
     {view === 'review' && reviewTab === 'events' ? <CompetitionReviewQueue />
       : application && user ? <CompetitionOrganizerEditor key={user.uid} mode={view} /> : null}
-  </div>;
+    </div>
+  </>;
 }
 
-function CompetitionShareLink({ id, compact = false }: { id: string; compact?: boolean }) {
+function CompetitionShareLink({ id, compact = false, labelled = false }: { id: string; compact?: boolean; labelled?: boolean }) {
   const t = useT();
   const lang = useLang();
   const [feedback, setFeedback] = useState<'copied' | 'failed'>();
@@ -376,10 +494,11 @@ function CompetitionShareLink({ id, compact = false }: { id: string; compact?: b
     timeout.current = setTimeout(() => setFeedback(undefined), 2200);
   }
   return <div className="competition-share-link">
-    <Tooltip content={notice || label}>{props => <button {...props} type="button" className="competition-icon-button" aria-label={label} onClick={() => { void copy(); }}>
+    <Tooltip content={notice || label}>{props => <button {...props} type="button" className={labelled ? 'competition-secondary' : 'competition-icon-button'} aria-label={label} onClick={() => { void copy(); }}>
       {feedback === 'copied' ? <Check size={18} aria-hidden /> : <Link2 size={18} aria-hidden />}
+      {labelled && (notice || t('分享', 'Share'))}
     </button>}</Tooltip>
-    <span role="status" className={notice && !compact ? 'competition-share-feedback' : 'sr-only'}>{notice}</span>
+    <span role="status" className={notice && !compact && !labelled ? 'competition-share-feedback' : 'sr-only'}>{notice}</span>
   </div>;
 }
 
@@ -400,8 +519,6 @@ function CompetitionDetail({ id, view }: {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [registrationLoadError, setRegistrationLoadError] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [checkInError, setCheckInError] = useState('');
   const [receipts, setReceipts] = useState<CompetitionOrderReceipt[]>([]);
   const recentOrderId = receipts.at(-1)?.orderId;
   const [registerPanel, setRegisterPanel] = useQueryState('register', parseAsBoolean);
@@ -422,7 +539,11 @@ function CompetitionDetail({ id, view }: {
   const bracket = useCompetitionBrackets(competition?.format === 'advancement'
     && ['published', 'completed'].includes(competition.status) ? competition.id : null, !!competition?.finalizedAt);
   const [activeMatch, setActiveMatch] = useQueryState('match', parseAsString.withDefault('').withOptions({ history: 'push' }));
-  const [hostTab, setHostTab] = useQueryState('hostTab', parseAsStringEnum(['roster', 'tables', 'results']).withDefault('roster'));
+  const [{ hostTab }, setHostView] = useQueryStates({
+    hostTab: parseAsStringEnum(['roster', 'tables', 'results']).withDefault('roster'),
+    bracketTab: parseAsStringEnum([...competitionBracketTabs]).withDefault('bracket'),
+  });
+  const setHostTab = (tab: typeof hostTab) => setHostView({ hostTab: tab });
   const [rosterSearch, setRosterSearch] = useState('');
   const [rosterFilter, setRosterFilter] = useState<CompetitionDuelStatus | ''>('');
   const [activeRegistration, setActiveRegistration] = useQueryState('entry', parseAsString.withDefault('').withOptions({ history: 'push' }));
@@ -464,7 +585,13 @@ function CompetitionDetail({ id, view }: {
     return () => clearTimeout(timer);
   }, [nextStatusChange, clockReady, refresh]);
   useEffect(() => { setNow(Date.now()); const timer = setInterval(() => setNow(Date.now()), 15000); return () => clearInterval(timer); }, []);
-  useEffect(() => { if (!user) return; const timer = setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 15000); return () => clearInterval(timer); }, [refresh, user]);
+  const watchCompletion = !!competition?.autoFinish && competition.status === 'published' && !competition.finishedAt
+    && now >= Date.parse(competition.startsAt);
+  useEffect(() => {
+    if (!user && !watchCompletion) return;
+    const timer = setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 15_000);
+    return () => clearInterval(timer);
+  }, [refresh, user, watchCompletion]);
   useEffect(() => {
     let active = true;
     setLoading(true); setError('');
@@ -472,10 +599,10 @@ function CompetitionDetail({ id, view }: {
       if (active) setCompetition(result.competition);
       if (user) {
         try { const entries = await listCompetitionRegistrations(result.competition.id); if (active) { setRegistrations(entries.registrations); setRegistrationsLoaded(true); setRegistrationLoadError(''); } }
-        catch (error) { if (active) setRegistrationLoadError(message(error, t('报名记录加载失败，请刷新后重试。', 'Could not load your registrations. Refresh to retry.'))); }
+        catch (error) { if (active) setRegistrationLoadError(competitionErrorMessage(error, t('报名记录加载失败，请刷新后重试。', 'Could not load your registrations. Refresh to retry.'))); }
       }
     })
-      .catch(error => { if (active) setError(message(error, t('赛事加载失败。', 'Could not load competition.'))); })
+      .catch(error => { if (active) setError(competitionErrorMessage(error, t('赛事加载失败。', 'Could not load competition.'))); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [id, user, revision, t, view]);
@@ -503,18 +630,6 @@ function CompetitionDetail({ id, view }: {
     refresh();
   }
 
-  async function checkIn(registrationId: string) {
-    setBusy(true);
-    setCheckInError('');
-    try {
-      await checkInCompetition(registrationId);
-      if (competition?.format !== 'advancement') void setActiveRegistration(registrationId);
-      setRegistrations(rows => rows.map(row => row.id === registrationId ? { ...row, checkedInAt: new Date().toISOString() } : row));
-      refresh();
-    } catch (error) {
-      setCheckInError(message(error, t('检录未完成，请重试。', 'Check-in did not complete. Try again.')));
-    } finally { setBusy(false); }
-  }
   if (view === 'entry' && loading && !competition && (activeRegistration || activeMatch)) {
     return <CompetitionArenaLoading duel={!!activeMatch} />;
   }
@@ -564,16 +679,15 @@ function CompetitionDetail({ id, view }: {
     && (item.canCheckIn || item.checkedInAt)) : undefined;
   const selectedRegistration = competition.format === 'advancement' && participant ? undefined : registrations.find(item =>
     (duelRoster && activeMatch ? item.matchId === activeMatch : item.id === activeRegistration)
-    && (item.checkedInAt || item.resultRecordedAt || (participant && item.device === 'smart' && item.canCheckIn)) &&
+    && (item.checkedInAt || item.resultRecordedAt || (participant && item.canCheckIn)) &&
     (item.userId === user?.uid || item.canRecordResult || (!participant && item.canJoinVideo)));
   if (participant && competition.format === 'advancement' && (activeMatch || checkInEntry)) {
     return <CompetitionDuelArena key={competition.id} id={activeMatch || selectedMatchId} checkInEntry={checkInEntry}
       competition={competition} matches={bracket.brackets?.matches} standings={bracket.brackets?.standings}
-      reviewActions={registrationId => <details className="competition-rules">
-        <MoreToggle as="summary">{t('成绩异议申诉', 'Dispute a result')}</MoreToggle>
+      reviewActions={registrationId => <>
         <CompetitionDisputeForm registrationId={registrationId} onSaved={refresh} />
         <CompetitionEvidenceFiles registrationId={registrationId} canUpload />
-      </details>} onNextMatch={matchId => { void setActiveMatch(matchId); }} onCheckedIn={refreshSeatProgress} onMatchSettled={refreshSeatProgress} />;
+      </>} onNextMatch={matchId => { void setActiveMatch(matchId); }} onCheckedIn={refreshSeatProgress} onMatchSettled={refreshSeatProgress} />;
   }
   if (participant && selectedRegistration && selectedRegistration.sessionKind !== 'offline') {
     return <CompetitionAo5Arena key={selectedRegistration.id} competition={competition} registration={selectedRegistration}
@@ -585,8 +699,7 @@ function CompetitionDetail({ id, view }: {
         {selectedRegistration.resultRecordedAt && !competition.finalizedAt && <CompetitionDisputeForm registrationId={selectedRegistration.id} onSaved={refresh} />}
         <CompetitionEvidenceFiles registrationId={selectedRegistration.id} canUpload={!competition.finalizedAt} />
       </>}
-      evidence={(attemptNumber, onFilesChange) => <CompetitionEvidenceFiles registrationId={selectedRegistration.id}
-        canUpload attemptNumber={attemptNumber} onFilesChange={onFilesChange} />} />;
+ />;
   }
   const settingUp = view === 'manage' && ['draft', 'pending_approval'].includes(competition.status);
   const showRegistration = participant && (registrationOpen || draftPreview) && !selectedRegistration && (!user || registrationsLoaded)
@@ -606,7 +719,7 @@ function CompetitionDetail({ id, view }: {
     not_checked_in: t('未检录', 'Awaiting check-in'),
     checked_in: t('已检录', 'Checked in'),
     waiting_opponent: t('等待对手', 'Waiting for opponent'),
-    match_ready: t('待就绪', 'Awaiting readiness'),
+    match_ready: t('等待选手准备', 'Waiting for competitors to get ready'),
     in_progress: t('进行中', 'In progress'),
     eliminated: t('已淘汰', 'Eliminated'),
     champion: t('冠军', 'Champion'),
@@ -638,10 +751,11 @@ function CompetitionDetail({ id, view }: {
       item.displayName.toLowerCase().includes(rosterQuery) || String(rosterSeeds.get(item.id) ?? '') === rosterQuery))
     .sort((a, b) => (rosterSeeds.get(a.id) ?? Infinity) - (rosterSeeds.get(b.id) ?? Infinity)
       || (a.createdAt ?? '').localeCompare(b.createdAt ?? '') || a.id.localeCompare(b.id)) : registrations;
+  const blockedTables = duelRoster ? matches.filter(competitionTableBlocked).length : 0;
   const tableCount = (status: CompetitionBracketMatch['status']) => bracket.brackets?.matches.filter(match => match.status === status).length ?? 0;
   const supervisorsEntries = registrations.filter(item => assignedSessions.has(item.sessionId) && ['confirmed', 'attended'].includes(item.status));
   const divisionOptions = competition.projects.filter(ticket => ownDuelEntries.some(entry => entry.project === ticket.project && entry.device === ticket.device))
-    .map(ticket => ({ value: ticket.id, label: `${eventDisplayName(ticket.project, lang === 'zh')} · ${competitionDeviceName(ticket.device, t)}` }));
+    .map(ticket => ({ value: ticket.id, label: `${eventDisplayName(ticket.project, lang === 'zh')} (${competitionDeviceName(ticket.device, t)})` }));
   const duelDivisionPicker = divisionOptions.length > 1 && <CompactSelect ariaLabel={t('我的参赛组别', 'My division')}
     label={divisionOptions.find(option => option.value === ownDuelTicket?.id)?.label}
     value={ownDuelTicket?.id ?? ''} items={divisionOptions} showArrow onChange={value => { void setTicketId(value); }} />;
@@ -673,12 +787,12 @@ function CompetitionDetail({ id, view }: {
   );
   const duelPassport = showMatchPassport && ownDuelEntry && <CompetitionMatchPassport offstage title={t('我的赛程', 'My match passport')}
     tone={myDuelDone ? 'done' : passportEnter ? 'ready' : 'waiting'}
-    code={passportMatch ? `${competitionMatchCode(passportMatch)} · BO${passportMatch.bestOf}` : undefined}
+    code={passportMatch ? `${competitionMatchCode(passportMatch)} (BO${passportMatch.bestOf})` : undefined}
     status={myDuelDone ? rosterLabels[ownDuelEntry.duelStatus ?? 'eliminated']
       : passportEnter ? t('对手已就位', 'Opponent seated') : t('等待对手产生', 'Waiting for an opponent')}
     action={passportEnter && passportMatch ? <CompetitionMatchEnter onEnter={() => { void setActiveMatch(passportMatch.id); }} /> : undefined}>
     <p className="competition-passport-division"><EventIcon event={ownDuelEntry.project} aria-hidden />
-      {eventDisplayName(ownDuelEntry.project, lang === 'zh')} · {competitionDeviceName(ownDuelEntry.device, t)}
+      {eventDisplayName(ownDuelEntry.project, lang === 'zh')} ({competitionDeviceName(ownDuelEntry.device, t)})
       {ownDuelEntry.orderId && <AppLink href={`/platform/orders/${encodeURIComponent(ownDuelEntry.orderId)}`} prefetch={false}>{t('订单', 'Order')}</AppLink>}
     </p>
     {personalSchedule}
@@ -690,10 +804,11 @@ function CompetitionDetail({ id, view }: {
     && !(competition.format === 'advancement' && canUseMatchPassport(item)));
   const otherEntries = participant ? registrations.filter(item => !isEntryPass(item)) : roster;
   const entries = user && (!participant || otherEntries.length > 0) ? <section className="competition-registrations">
-    <h2>{participant ? t('历史报名', 'Past entries') : t('参赛名单', 'Competitors')}</h2>
+    <h2 className={view === 'manage' ? 'sr-only' : undefined}>{participant ? t('历史报名', 'Past entries') : t('参赛名单', 'Competitors')}</h2>
     {duelRoster && <div className="competition-duel-roster-summary competition-toolbar">
-      <input type="search" className="platform-field-control" placeholder={t('搜索选手或种子号', 'Search name or seed')}
-        aria-label={t('搜索参赛名单', 'Search competitors')} value={rosterSearch} onChange={event => setRosterSearch(event.target.value)} />
+      <SearchInput type="search" withSearchIcon className="competition-roster-search"
+        placeholder={t('搜索选手或种子号', 'Name or seed')} ariaLabel={t('搜索参赛名单', 'Search competitors')}
+        value={rosterSearch} onChange={setRosterSearch} />
       <span className="competition-field-select">
         <select className="platform-field-control" aria-label={t('筛选参赛状态', 'Filter competitor status')}
           value={rosterFilter} onChange={event => setRosterFilter(event.target.value as typeof rosterFilter)}>
@@ -702,52 +817,54 @@ function CompetitionDetail({ id, view }: {
         </select>
         <ChevronDown size={15} aria-hidden />
       </span>
+      <span className="competition-roster-count" role="status">{t(`${roster.length} 位选手`, `${roster.length} ${roster.length === 1 ? 'competitor' : 'competitors'}`)}</span>
     </div>}
-    {duelRoster ? <div className="competition-roster-scroll"><table className="competition-roster-table sticky-thead">
-      <thead><tr>{[t('种子', 'Seed'), t('选手', 'Competitor'), t('项目', 'Event'), t('报名时间', 'Registered'), t('检录', 'Check-in'), t('操作', 'Actions')].map((label, index) =>
-        <th key={label} scope="col" className={index === 1 ? 'wca-person-column' : undefined}>{label}</th>)}</tr></thead>
-      <tbody>{roster.map(item => <tr key={item.id}>
-        <td>{rosterSeeds.get(item.id) ?? '—'}</td>
-        <th scope="row"><PersonLink wcaId={item.wcaId ?? ''} name={item.displayName} isZh={lang === 'zh'} {...outbound}
+    {duelRoster ? <div className="competition-roster-scroll"><table className="competition-roster-table sticky-thead" role="table">
+      <thead role="rowgroup"><tr role="row">{[t('种子', 'Seed'), t('选手', 'Competitor'), t('项目', 'Event'), t('报名时间（北京时间）', 'Registered (UTC+8)'), t('检录', 'Check-in'), t('操作', 'Actions')].map((label, index) =>
+        <th key={label} scope="col" role="columnheader" className={index === 1 ? 'wca-person-column' : undefined}>{label}</th>)}</tr></thead>
+      <tbody role="rowgroup">{roster.map(item => <tr key={item.id} role="row">
+        <td role="cell" className="competition-roster-seed"><span aria-hidden className="competition-roster-mobile-label">{t('种子', 'Seed')} </span>{rosterSeeds.get(item.id) ?? '—'}</td>
+        <th scope="row" role="rowheader"><PersonLink wcaId={item.wcaId ?? ''} name={item.displayName} isZh={lang === 'zh'} {...outbound}
           flag={item.countryCode ? <Flag iso2={item.countryCode} spanClassName="country-flag" imgClassName="country-flag-ct" /> : <span className="competition-empty-flag" aria-hidden />} /></th>
-        <td>{eventDisplayName(item.project, lang === 'zh')} · {competitionDeviceName(item.device, t)}</td>
-        <td>{item.createdAt ? dateText(item.createdAt) : '—'}</td>
-        <td><span className="competition-state" data-status={item.checkedInAt ? 'checked_in' : undefined}>
+        <td role="cell" className="competition-roster-event">{eventDisplayName(item.project, lang === 'zh')} ({competitionDeviceName(item.device, t)})</td>
+        <td role="cell" className="competition-roster-date">{item.createdAt ? <time dateTime={item.createdAt}>{dateText(item.createdAt)}</time> : '—'}</td>
+        <td role="cell" className="competition-roster-status"><span className="competition-state" data-status={item.checkedInAt ? 'checked_in' : item.duelStatus ?? item.status}>
           {item.checkedInAt ? t('已检录', 'Checked in') : item.duelStatus ? rosterLabels[item.duelStatus] : statusLabel(item.status, t)}
         </span></td>
-        <td>{item.canJoinVideo && item.matchId ? <button type="button" className="competition-secondary competition-roster-action" onClick={() => {
+        <td role="cell" className="competition-roster-operations">{item.canJoinVideo && item.matchId ? <button type="button" className="competition-secondary competition-roster-action" onClick={() => {
           void setHostTab('tables'); void setActiveMatch(item.matchId!);
-        }}>{t('进入监督视频', 'Join supervision video')}</button> : item.matchId ? <button type="button" className="competition-secondary competition-roster-action" onClick={() => {
-          void setHostTab('tables');
-        }}>{t('查看桌台', 'View tables')}</button> : '—'}</td>
+        }}>{t('进入监督视频', 'Join supervision video')}<ChevronRight size={16} aria-hidden /></button> : item.matchId ? <button type="button" className="competition-secondary competition-roster-action" onClick={() => {
+          void setActiveMatch(null);
+          void setHostView({ hostTab: 'tables', bracketTab: 'bracket' });
+        }}>{t('查看桌台', 'View tables')}<ChevronRight size={16} aria-hidden /></button> : '—'}</td>
       </tr>)}</tbody>
     </table>{!roster.length && <p className="competition-muted">{t('没有符合条件的选手。', 'No matching competitors.')}</p>}</div>
     : !otherEntries.length ? <p className="competition-muted">{rosterFilter
       ? t('此状态下没有选手。', 'No competitors with this status.') : t('还没有报名记录。', 'No registrations yet.')}</p> : otherEntries.map(item => {
       const own = item.userId === user.uid;
       const assignedSession = competition.sessions.find(session => session.id === item.sessionId);
-      return <div className="competition-registration" key={item.id}>
+      return <div className={view === 'manage' ? 'competition-registration competition-host-entry' : 'competition-registration'} key={item.id}>
         <div>
           {!participant && <strong><PersonLink wcaId={item.wcaId ?? ''} name={item.displayName} isZh={lang === 'zh'} {...outbound}
             flag={item.countryCode ? <Flag iso2={item.countryCode} /> : undefined} /></strong>}
           {item.reviewRequired && <p>{t('待抽检', 'Review flagged')}</p>}
-          <p>{eventDisplayName(item.project, lang === 'zh')} · {competitionDeviceName(item.device, t)}</p>
-          {assignedSession && <p>{dateText(assignedSession.startsAt)} {t('北京时间', 'UTC+8')}</p>}
+          {view !== 'manage' && <>
+            <p>{eventDisplayName(item.project, lang === 'zh')} ({competitionDeviceName(item.device, t)})</p>
+            {assignedSession && <p>{dateText(assignedSession.startsAt)} {t('北京时间', 'UTC+8')}</p>}
+          </>}
         </div>
+        {view === 'manage' && <>
+          <p>{eventDisplayName(item.project, lang === 'zh')} ({competitionDeviceName(item.device, t)})</p>
+          <p>{assignedSession ? <time dateTime={assignedSession.startsAt}>{dateText(assignedSession.startsAt)} {t('北京时间', 'UTC+8')}</time> : '—'}</p>
+        </>}
         <span>{statusLabel(competitionReservationExpired(item, now) ? 'expired' : item.status, t)}</span>
         <div className="competition-toolbar">
           {item.orderId && own && <AppLink href={`/platform/orders/${encodeURIComponent(item.orderId)}`} prefetch={false} {...outbound}>{t('订单', 'Order')}</AppLink>}
-          {item.canCheckIn && !item.checkedInAt && (item.device === 'smart'
-            ? <AppLink className="competition-secondary" href={`${href(competition.slug || competition.id)}?entry=${encodeURIComponent(item.id)}`} {...outbound}>
-                {t('连接魔方检录', 'Connect cube to check in')}
-              </AppLink>
-            : <button type="button" className="competition-secondary" disabled={busy}
-              onClick={() => { void checkIn(item.id); }}>{t('检录', 'Check in')}</button>)}
-          {competition.format !== 'advancement' && (item.checkedInAt || item.resultRecordedAt) && (own || item.canRecordResult)
+          {competition.format !== 'advancement' && (item.checkedInAt || item.resultRecordedAt || (participant && item.canCheckIn)) && (own || item.canRecordResult)
             && (!participant || item.resultRecordedAt || (assignedSession && now < Date.parse(assignedSession.endsAt))) &&
             <button type="button" className={participant ? 'competition-primary' : 'competition-secondary'}
               onClick={() => { if (view === 'manage') void setHostTab('tables'); void setActiveRegistration(item.id); }}>
-              {item.resultRecordedAt ? t('查看成绩', 'View result') : t('进入赛场', 'Enter session')}
+              {item.resultRecordedAt ? t('查看成绩', 'View result') : t('进入赛场', 'Enter arena')}
             </button>}
         </div>
       </div>;
@@ -761,7 +878,7 @@ function CompetitionDetail({ id, view }: {
     return event.format === 'advancement'
       ? entry.canJoinVideo && entry.matchId
         ? <div key={entry.matchId}>
-            {supervising && <p className="competition-muted">{t('请保持摄像头开启。双方就绪后，系统自动发放打乱。', 'Keep your camera on. The scramble appears automatically when both seats are ready.')}</p>}
+            {supervising && <p className="competition-muted">{t('请留在房间内监督。选手就绪后，系统自动发放打乱。', 'Stay in the video room to supervise. The scramble appears automatically when the players are ready.')}</p>}
             <CompetitionVideoRoom matchId={entry.matchId} prominent={supervising} supervising={supervising} {...video} />
           </div>
         : <p className="competition-muted">{t('监督视频在场次开放后可用。', 'Supervision video is available during the session.')}</p>
@@ -788,23 +905,24 @@ function CompetitionDetail({ id, view }: {
           const project = receipt?.project
             ?? competition.projects.find(ticket => ticket.project === item.project && ticket.device === item.device);
           const session = competition.sessions.find(slot => slot.id === item.sessionId);
-          const canEnter = !!item.id && competition.format !== 'advancement' && (!!item.resultRecordedAt
-            || (!!item.checkedInAt && !!session && now < Date.parse(session.endsAt)));
+          const canEnter = !!item.id && (item.canCheckIn
+            || (competition.format !== 'advancement' && (!!item.resultRecordedAt
+              || (!!item.checkedInAt && !!session && now < Date.parse(session.endsAt)))));
           const match = competition.format === 'advancement' && item.id ? matchFor(item) : undefined;
           const matchup = competition.format === 'advancement' && item.status === 'confirmed'
-            ? match ? t(`对阵已排定 · ${competitionMatchCode(match)}`, `Match scheduled · ${competitionMatchCode(match)}`)
+            ? match ? t(`已安排对阵 ${competitionMatchCode(match)}`, `Scheduled match ${competitionMatchCode(match)}`)
               : t('等待对阵', 'Awaiting matchup') : undefined;
           return <CompetitionEntryPass key={item.orderId || item.id} matchup={matchup}
             round={match ? competitionBracketRound(match.side, match.round, t) : undefined}
             entry={item} project={project} session={session}
-            mode={item.sessionKind ?? supervision} fresh={!!recentOrderId && recentOrderId === item.orderId} verified={receipt?.preflightVerified} busy={busy} now={now}
-            canEnter={canEnter} onEnter={() => { void setActiveRegistration(item.id); }} onCheckIn={() => { void checkIn(item.id); }}
+            mode={item.sessionKind ?? supervision} fresh={!!recentOrderId && recentOrderId === item.orderId} now={now}
+            canEnter={canEnter} onEnter={() => { void setActiveRegistration(item.id); }}
             onRetry={project && showRegistration && !entryFor(project) ? () => retryRegistration(project.id) : undefined} />;
         })}
       </div>;
+  const title = competitionTitle(competition, t);
   const errors = <>
     {error && <p role="alert" className="competition-error">{error}</p>}
-    {checkInError && <p className="competition-error" role="alert">{checkInError}</p>}
     {registrationLoadError && <div className="competition-error" role="alert">
       <p>{registrationLoadError}</p>
       <button type="button" onClick={refresh} className="competition-secondary">{t('重试', 'Retry')}</button>
@@ -821,92 +939,101 @@ function CompetitionDetail({ id, view }: {
       </section>}
       {duelPassport}
     </> : null;
-    const history = <>
+    const finished = isPastCompetition(status);
+    const history = entries || (finished && passCards) ? <>
       {entries}
-      {isPastCompetition(status) && passCards && <details className="competition-rules competition-entry-history">
+      {finished && passCards && <details className="competition-rules competition-entry-history">
         <MoreToggle as="summary">{t('参赛记录', 'Your entries')}</MoreToggle>
         {passCards}
       </details>}
-    </>;
+    </> : null;
     const scores = <>
       {showBracket && status === 'provisional_results' && <p className="competition-muted">{t('成绩公示', 'Provisional results')}</p>}
-      {registered && isPastCompetition(status) && <p className="competition-appeal-deadline" id={appealDeadlineId}>
-        {showAppeals ? t('成绩定稿前可提交申诉。', 'You can appeal before results are finalized.')
-          : t('申诉已截止', 'Appeals closed')}
-      </p>}
-      {canShowResults && <CompetitionResults competition={competition} revision={revision} ownEntries={registrations} offstage />}
+      {canShowResults && <CompetitionResults competition={competition} revision={revision} ownEntries={registrations} offstage finished={finished} />}
       {showBracket && <CompetitionBracket competition={competition} bracket={bracket} registrations={registrations}
         manage={false} allowGeneration={false} offstage />}
-      {showAppeals && registrations.filter(item => item.userId === user?.uid && ['confirmed', 'attended'].includes(item.status)
-        && (competition.format === 'advancement' || item.resultRecordedAt || item.status === 'attended')).map(item => <section key={item.id} className="competition-bracket-dispute">
-          <h2>{t('成绩申诉', 'Result dispute')}</h2>
-          <p className="competition-muted">{eventDisplayName(item.project, lang === 'zh')} · {competitionDeviceName(item.device, t)}</p>
-          <CompetitionDisputeForm registrationId={item.id} onSaved={refresh} offstageCompetitionId={competition.id} revision={revision} deadlineDescriptionId={appealDeadlineId} />
-          <CompetitionEvidenceFiles registrationId={item.id} canUpload />
-      </section>)}
     </>;
+    const appealEntries = showAppeals ? registrations.filter(item => item.userId === user?.uid
+      && ['confirmed', 'attended'].includes(item.status)
+      && (competition.format === 'advancement' || item.resultRecordedAt || item.status === 'attended')) : [];
+    const reviews = appealEntries.length ? <section className="competition-public-review" aria-labelledby="competition-public-review-title">
+      <h2 id="competition-public-review-title">{t('成绩复核', 'Result review')}</h2>
+      <p className="competition-appeal-deadline" id={appealDeadlineId}>{t('成绩定稿前可提交申诉。', 'You can appeal before results are finalized.')}</p>
+      {appealEntries.map(item => <div key={item.id} className="competition-bracket-dispute">
+        <h3>{eventDisplayName(item.project, lang === 'zh')} ({competitionDeviceName(item.device, t)})</h3>
+        <CompetitionDisputeForm registrationId={item.id} onSaved={refresh} offstageCompetitionId={competition.id} revision={revision} deadlineDescriptionId={appealDeadlineId} />
+        <CompetitionEvidenceFiles registrationId={item.id} canUpload />
+      </div>)}
+    </section> : finished && registered && !showAppeals ? <p className="competition-appeal-deadline">
+      {t('申诉已截止', 'Appeals closed')}
+    </p> : null;
     const registration = registrationExpanded ? <div ref={registrationRegion} className="competition-registration-region" tabIndex={-1}>
       <CompetitionRegistrationPanel competition={competition} routeId={id} ticketId={ticketId} sessionId={sessionId}
         onProject={value => { void setTicketId(value); }} onSession={value => { void setSessionId(value); }}
-        entryFor={entryFor} now={now} signedIn={!!user} preview={!!draftPreview} expanded
+        entryFor={entryFor} now={now} signedIn={!!user} preview={!!draftPreview}
         onOrdered={onOrdered} onRefresh={refresh} publicLayout />
     </div> : undefined;
-    return <CompetitionPublicDetail competition={competition} title={t(competition.titleZh || competition.titleEn, competition.titleEn || competition.titleZh)} status={status}
+    return <CompetitionPublicDetail competition={competition} title={title} status={status}
       hrefToResults={showBracket ? '#competition-bracket' : canShowResults ? '#competition-results' : undefined}
-      badge={competition.isTest && <CompetitionTestBadge />}
+      badge={competition.isTest && <CompetitionTestBadge title={title} />}
       share={<CompetitionShareLink id={competition.slug || competition.id} compact />}
       notice={<CompetitionNotice id={competition.id} status={competition.status} startsAt={competition.startsAt} />}
-      errors={errors} personal={personal} rules={rules} history={history} scores={scores} registration={registration}
+      errors={errors} personal={personal} rules={rules} history={history} scores={scores} reviews={reviews} registration={registration}
       venue={competition.offlineVenue && <CompetitionVenue venue={competition.offlineVenue} />}
       onRegister={showRegistration ? () => openRegistration() : undefined}
       onCloseRegistration={() => { void setRegisterPanel(false); }}
       hasLivePass={hasLivePass} isDraftPreview={!!draftPreview} />;
   }
+  const endsAt = competition.finishedAt ?? competition.endsAt;
+  const [startDay, startTime] = dateText(competition.startsAt).split(' ');
+  const [endDay, endTime] = dateText(endsAt).split(' ');
   return <div className="competitions" data-competition-view={view} data-duel={competition.format === 'advancement' || undefined}>
     {errors}
-    <header className="competition-heading competition-detail-heading">
-      {!participant && <p className="competition-workspace-crumb" aria-current="page">{t(COMPETITION_WORKSPACES[view].title.zh, COMPETITION_WORKSPACES[view].title.en)}</p>}
-      <span className="competition-state" data-status={reviewState}>{statusLabel(reviewState, t)}</span>{competition.isTest && <CompetitionTestBadge />}
-      <div className="competition-detail-title">
-        <h1>{t(competition.titleZh || competition.titleEn, competition.titleEn || competition.titleZh)}</h1>
-        <CompetitionShareLink id={competition.slug || competition.id} />
+    <header className="competition-heading competition-detail-heading competition-workspace-heading">
+      <div className="competition-workspace-context">
+        <div className="competition-detail-title">
+          <h1>{title}</h1>
+          <span className="competition-state" data-status={reviewState}>{statusLabel(reviewState, t)}</span>
+          {competition.isTest && <CompetitionTestBadge title={title} />}
+        </div>
+        <div className="competition-detail-facts">
+          {competition.organizationName && <p>{competition.organizationName}</p>}
+          <p className="competition-detail-when">{formatDateRangeIso(startDay, endDay)}{' '}
+            <time dateTime={competition.startsAt}>{startTime}</time>–<time dateTime={endsAt}>{endTime}</time> {t('北京时间', 'UTC+8')}</p>
+          <CompetitionRegistrationFacts competition={competition} status={status} />
+        </div>
       </div>
-      <div className="competition-detail-facts">
-        <p className="competition-detail-when"><time dateTime={competition.startsAt}>{dateText(competition.startsAt)}</time>
-          {' — '}<time dateTime={competition.endsAt}>{dateText(competition.endsAt)}</time> {t('北京时间', 'UTC+8')}</p>
-        {competition.organizationName && <p>{competition.organizationName}</p>}
-        <CompetitionRegistrationFacts competition={competition} status={status} />
+      <div className="competition-toolbar competition-workspace-actions">
+        <CompetitionShareLink id={competition.slug || competition.id} labelled />
+        <AppLink className="competition-secondary" href={href(competition.isTest ? competition.slug : id)} prefetch={false} target="_blank" rel="noopener noreferrer">
+          {t('公开赛事页', 'Public competition page')} <ArrowUpRight size={15} aria-hidden />
+        </AppLink>
+        <button type="button" className="competition-icon-button" aria-label={t('刷新赛事', 'Refresh competition')} onClick={refresh}><RefreshCw size={17} /></button>
       </div>
-      {participant && status === 'registration_upcoming' && competition.projects.length > 0 &&
-        <p>{competitionProjectSummary(competition.projects, lang, t)}</p>}
     </header>
     {view === 'manage' && competition.isTest && hasAdminAccess(user) && <CompetitionTestControls key={competition.id} competition={competition}
       canStart={competition.status === 'published' && now > 0 && now < Date.parse(competition.startsAt)}
       onStarted={() => { setNow(Date.now()); refresh(); bracket.refresh(); }} />}
-    {!participant && <div className="competition-toolbar">
-      <AppLink className="competition-secondary" href={href(competition.isTest ? competition.slug : id)} prefetch={false} target="_blank" rel="noopener noreferrer">
-        {t('公开赛事页', 'Public competition page')} <ArrowUpRight size={15} aria-hidden />
-      </AppLink>
-      <button type="button" className="competition-icon-button" aria-label={t('刷新赛事', 'Refresh competition')} onClick={refresh}><RefreshCw size={17} /></button>
-    </div>}
-    {participant && participation && <>
-      <button type="button" className="competition-secondary" onClick={() => { void setActiveRegistration(null); }}>{t('参赛安排', 'Your entries')}</button>
-      {participation}
-    </>}
     {settingUp && competition.canManage && <CompetitionDraftForm key={competition.id} competition={competition} onSaved={refresh} />}
     {view === 'manage' && !settingUp && <>
       <dl className="competition-host-kpis">
-        {[[t('已报名', 'Registered'), registrations.filter(item => ['confirmed', 'attended'].includes(item.status)).length],
-          [t('已检录', 'Checked in'), registrations.filter(item => item.checkedInAt).length],
-          ...(duelRoster ? [
-            [t('阻塞桌台', 'Blocked tables'), matches.filter(match => match.status === 'ready' && !(match.readyA && match.readyB)).length],
-            [t('已完成场次', 'Matches completed'), tableCount('completed')],
-          ] : [[t('已完赛', 'Finished'), registrations.filter(item => item.resultRecordedAt || item.status === 'attended').length]])].map(([label, value]) =>
-          <div key={label} data-site-surface="panel"><dt>{label}</dt><dd>{value}</dd></div>)}
+        <div><dt>{t('已报名', 'Registered')}</dt><dd>{registrations.filter(item => ['confirmed', 'attended'].includes(item.status)).length}</dd></div>
+        <div><dt>{t('已检录', 'Checked in')}</dt><dd>{registrations.filter(item => item.checkedInAt).length}</dd></div>
+        {duelRoster ? <>
+          <div><dt>{t('阻塞桌台', 'Blocked tables')}</dt><dd>{blockedTables > 0
+            ? <button className="competition-kpi-link" type="button" aria-label={t(`查看 ${blockedTables} 张阻塞桌台`, `View ${blockedTables} blocked tables`)}
+                onClick={() => {
+                  void setActiveMatch(null);
+                  void setActiveRegistration(null);
+                  void setHostView({ hostTab: 'tables', bracketTab: 'blocked' });
+                }}>{blockedTables}<ArrowUpRight size={17} aria-hidden /></button>
+            : 0}</dd></div>
+          <div><dt>{t('已完成场次', 'Matches completed')}</dt><dd>{tableCount('completed')}</dd></div>
+        </> : <div><dt>{t('已完赛', 'Finished')}</dt><dd>{registrations.filter(item => item.resultRecordedAt || item.status === 'attended').length}</dd></div>}
       </dl>
       <LiquidGlassChips ariaLabel={t('办赛工作台分区', 'Competition workspace sections')} items={[
         { value: 'roster', label: t('参赛名单', 'Competitors') },
-        { value: 'tables', label: duelRoster ? t('桌台与签表', 'Tables and bracket') : t('成绩与异议', 'Results and disputes') },
+        { value: 'tables', label: duelRoster ? t('桌台与签表', 'Tables and bracket') : t('成绩与申诉', 'Results and appeals') },
         { value: 'results', label: t('赛后处理与结算', 'Results and settlement') },
       ] as const} value={hostTab} onChange={setHostTab} />
     </>}
@@ -932,7 +1059,7 @@ function CompetitionDetail({ id, view }: {
 function CompetitionVenue({ venue }: { venue: NonNullable<OnlineCompetition['offlineVenue']> }) {
   const t = useT();
   return <section className="competition-venue" data-site-surface="panel">
-    <h3>{t('场馆与签到', 'Venue and check-in')}</h3><p>{venue.city} · {venue.address}</p>
+    <h3>{t('场馆与签到', 'Venue and check-in')}</h3><p>{[venue.city, venue.address].filter(Boolean).join(t('，', ', '))}</p>
     {venue.contact && <p>{venue.contact}</p>}{venue.checkinGuide && <p>{venue.checkinGuide}</p>}
   </section>;
 }
@@ -951,7 +1078,7 @@ function CompetitionOrganizerEditor({ mode }: { mode: 'create' | 'apply' | 'revi
         setOrganizations(items.filter(item => ['owner', 'admin'].includes(item.role)));
         setLoadError('');
       }
-    }).catch(error => { if (active) setLoadError(message(error, t('主办组织加载失败。', 'Could not load organizations.'))); });
+    }).catch(error => { if (active) setLoadError(competitionErrorMessage(error, t('主办组织加载失败。', 'Could not load organizations.'))); });
     return () => { active = false; };
   }, [mode, approvedCount, t]);
 
@@ -987,6 +1114,12 @@ function OrganizerOnboarding({ organizations, onLoaded, reviewOnly = false, allo
   const admin = hasAdminAccess(user);
   const [applications, setApplications] = useState<OrganizerApplication[]>([]);
   const [queue, setQueue] = useState<OrganizerApplication[]>([]);
+  const [selectedApplicationId, setSelectedApplicationId] = useState('');
+  const applicationHeading = useRef<HTMLHeadingElement>(null);
+  const selectedApplication = queue.find(item => item.id === selectedApplicationId);
+  useEffect(() => {
+    if (selectedApplication) applicationHeading.current?.focus();
+  }, [selectedApplication?.id]);
   const [eligibleIds, setEligibleIds] = useState<string[]>([]);
   const [selectedOrganization, setSelectedOrganization] = useState('');
   const [name, setName] = useState('');
@@ -1015,7 +1148,7 @@ function OrganizerOnboarding({ organizations, onLoaded, reviewOnly = false, allo
         setLoaded(true);
         onLoaded(mine);
       })
-      .catch(error => { if (active) setError(message(error, t('主办申请加载失败。', 'Could not load organizer applications.'))); })
+      .catch(error => { if (active) setError(competitionErrorMessage(error, t('主办申请加载失败。', 'Could not load organizer applications.'))); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [admin, reviewOnly, onLoaded, revision, t, user?.uid]);
@@ -1045,7 +1178,7 @@ function OrganizerOnboarding({ organizations, onLoaded, reviewOnly = false, allo
     if (busy) return;
     setBusy(true); setError('');
     try { await action(); setRevision(value => value + 1); }
-    catch (error) { setError(message(error, t('操作未完成，请重试。', 'Could not complete the action. Try again.'))); }
+    catch (error) { setError(competitionErrorMessage(error, t('操作未完成，请重试。', 'Could not complete the action. Try again.'))); }
     finally { setBusy(false); }
   }
   async function submit() {
@@ -1065,8 +1198,39 @@ function OrganizerOnboarding({ organizations, onLoaded, reviewOnly = false, allo
     });
   }
   if (reviewOnly && admin) return <div className="competition-onboarding">
-    <section><h2>{t('审核主办申请', 'Review organizer applications')}</h2>{queue.map(item => <div className="competition-policy-fields" key={item.id}><h3>{item.name}</h3><p>{item.contact}</p><p>{item.description}</p><label>{t('审核意见', 'Review note')}<textarea autoComplete="off" className="platform-field-control" rows={2} value={notes[item.id] ?? ''} maxLength={4000} onChange={event => setNotes(current => ({ ...current, [item.id]: event.target.value }))} /></label><div className="competition-toolbar"><button type="button" className="competition-secondary" disabled={busy} onClick={() => { void act(() => reviewOrganizerApplication(item.id, 'approve', notes[item.id]?.trim() ?? '')); }}>{t('通过主办申请', 'Approve organizer')}</button><button type="button" className="competition-secondary" disabled={busy || !notes[item.id]?.trim()} onClick={() => { void act(() => reviewOrganizerApplication(item.id, 'reject', notes[item.id].trim())); }}>{t('拒绝并说明原因', 'Decline with reason')}</button></div></div>)}</section>
-    {error ? <p role="alert">{error}</p> : loading ? <LoadingIndicator /> : !queue.length && <p>{t('暂无待审核申请。', 'No pending applications.')}</p>}
+    {queue.length > 0 && <CompetitionWorkspaceSplit kind="review" label={t('调整申请队列宽度', 'Resize application queue')}
+      primary={<section className="competition-review-queue" aria-label={t('审核主办申请', 'Review organizer applications')}>
+        {queue.map(item => <article className="competition-review-card" key={item.id} data-selected={item.id === selectedApplicationId || undefined}>
+          <h2>{item.name}</h2>
+          <button type="button" className="competition-secondary" aria-pressed={item.id === selectedApplicationId}
+            onClick={() => {
+              if (item.id === selectedApplicationId) applicationHeading.current?.focus();
+              else setSelectedApplicationId(item.id);
+            }}>{t('查看申请', 'View application')}</button>
+        </article>)}
+      </section>}
+      secondary={selectedApplication ? <section className="competition-review-detail">
+        <h2 tabIndex={-1} ref={applicationHeading}>{selectedApplication.name}</h2>
+        <dl className="competition-application-details">
+          <div><dt>{t('联系方式', 'Contact details')}</dt><dd>{selectedApplication.contact}</dd></div>
+          <div><dt>{t('办赛计划与经验', 'Competition plans and experience')}</dt><dd>{selectedApplication.description}</dd></div>
+        </dl>
+        <label className="competition-field">{t('审核意见', 'Review note')}
+          <textarea autoComplete="off" className="platform-field-control" rows={3} maxLength={4000}
+            value={notes[selectedApplication.id] ?? ''} onChange={event => setNotes(current => ({ ...current, [selectedApplication.id]: event.target.value }))} />
+        </label>
+        <div className="competition-toolbar">
+          <button type="button" className="competition-primary" disabled={busy || loading} onClick={() => {
+            void act(() => reviewOrganizerApplication(selectedApplication.id, 'approve', notes[selectedApplication.id]?.trim() ?? ''));
+          }}>{t('通过主办申请', 'Approve organizer')}</button>
+          <button type="button" className="competition-secondary" disabled={busy || loading || !notes[selectedApplication.id]?.trim()}
+            onClick={() => { void act(() => reviewOrganizerApplication(selectedApplication.id, 'reject', notes[selectedApplication.id].trim())); }}>
+            {t('拒绝并说明原因', 'Decline with reason')}
+          </button>
+        </div>
+        {error && <p role="alert" className="competition-error">{error}</p>}
+      </section> : <p className="competition-review-placeholder competition-muted">{t('选择一份主办申请查看资料。', 'Select an organizer application to review its details.')}</p>} />}
+    {error && !selectedApplication ? <p role="alert" className="competition-error">{error}</p> : loading ? <LoadingIndicator /> : !queue.length && <p>{t('暂无待审核申请。', 'No pending applications.')}</p>}
     <button type="button" className="competition-secondary" disabled={loading || busy} onClick={() => { setError(''); setRevision(value => value + 1); }}>{t('刷新', 'Refresh')}</button>
   </div>;
   function renderApplication(item: OrganizerApplication) {
@@ -1077,7 +1241,7 @@ function OrganizerOnboarding({ organizations, onLoaded, reviewOnly = false, allo
           <p>{item.status === 'pending' ? t('主办资格待审核', 'Organizer application pending')
             : item.status === 'approved' ? t('主办资格已通过', 'Organizer approved')
               : t('主办资格申请未通过', 'Organizer application declined')}</p>
-          {item.reviewNote && <p>{t('审核意见', 'Review note')} · {item.reviewNote}</p>}
+          {item.reviewNote && <p>{t('审核意见', 'Review note')}<br />{item.reviewNote}</p>}
           {item.status === 'approved' && item.organizationSlug && (
             <AppLink prefetch={false} href={'/platform/org/' + encodeURIComponent(item.organizationSlug)}
               target={insideHost ? '_blank' : undefined} rel={insideHost ? 'noopener noreferrer' : undefined}>
@@ -1147,9 +1311,8 @@ function CompetitionParticipation({ competition, registration, endsAt, onSaved, 
   const selfService = registration.sessionKind === 'self_service';
   const ordinarySelf = selfService && registration.device === 'ordinary';
   const ownEntry = registration.userId === user?.uid;
-  const [recording, setRecording] = useState(false);
-  const [recordedAttempt, setRecordedAttempt] = useState<number | null>(null);
-  const [recordings, setRecordings] = useState<CompetitionEvidence[]>([]);
+  const [cameraReady, setCameraReady] = useState(false);
+  const updateCamera = useCallback((state: string) => setCameraReady(state === 'ready'), []);
   const [clock, setClock] = useState(0);
   const retry = useRef<{ number: number; body: CompetitionSelfResult; key: string } | null>(null);
   const retryStorage = `competition-self-attempt:${registration.id}`;
@@ -1165,7 +1328,6 @@ function CompetitionParticipation({ competition, registration, endsAt, onSaved, 
     try {
       const stored = JSON.parse(localStorage.getItem(retryStorage) ?? 'null');
       if (stored && Number.isInteger(stored.number) && stored.number >= 1 && stored.number <= 5 && typeof stored.key === 'string'
-        && (stored.body?.recordedLocally === true || typeof stored.body?.recordingEvidenceId === 'string')
         && ['none', '+2', 'DNF'].includes(stored.body?.penalty) && (stored.body.centiseconds === null || Number.isInteger(stored.body.centiseconds))) {
         retry.current = stored;
       }
@@ -1181,7 +1343,7 @@ function CompetitionParticipation({ competition, registration, endsAt, onSaved, 
     let active = true;
     async function read() {
       try { const result = await getCompetitionAttempts(registration.id); if (active) setAttempts(result.attempts); }
-      catch (error) { if (active) setError(message(error, t('尝试记录加载失败。', 'Could not load attempts.'))); }
+      catch (error) { if (active) setError(competitionErrorMessage(error, t('单把成绩加载失败，请刷新后重试。', 'Could not load individual results. Refresh to try again.'))); }
     }
     void read();
     const timer = completed ? undefined : setInterval(() => { if (document.visibilityState === 'visible') void read(); }, 5000);
@@ -1190,22 +1352,12 @@ function CompetitionParticipation({ competition, registration, endsAt, onSaved, 
   const legacy = attempts.length > 0 && attempts.every(attempt => !attempt.synchronized);
   const current = attempts.find(item => !item.recordedAt);
   const currentNumber = current?.attemptNumber;
-  useEffect(() => {
-    if (ordinarySelf && recording && currentNumber !== undefined) setRecordedAttempt(currentNumber);
-  }, [ordinarySelf, recording, currentNumber]);
-  const hasLocalRecording = currentNumber !== undefined && (recording || recordedAttempt === currentNumber);
-  const recordingEvidenceId = currentNumber === undefined ? undefined : recordings.find(file => file.attemptNumber === currentNumber)?.id;
   const retrying = currentNumber !== undefined && retry.current?.number === currentNumber;
-  const canSubmitRecording = retrying || hasLocalRecording || !!recordingEvidenceId;
   const remaining = clock && endsAt ? Math.max(0, Math.ceil((Date.parse(endsAt) - clock) / 1000)) : null;
   const ownSelf = selfService && ownEntry && !registration.resultRecordedAt && remaining !== 0;
   const recordedCount = attempts.filter(item => item.recordedAt).length;
   async function recordSelf(number: number, body: CompetitionResult['attempts'][number]) {
-    if (retry.current?.number !== number) {
-      if (recordingEvidenceId) retry.current = { number, body: { ...body, recordingEvidenceId }, key: crypto.randomUUID() };
-      else if (hasLocalRecording) retry.current = { number, body: { ...body, recordedLocally: true }, key: crypto.randomUUID() };
-      else return;
-    }
+    if (retry.current?.number !== number) retry.current = { number, body, key: crypto.randomUUID() };
     const queued = retry.current;
     persistItem(retryStorage, JSON.stringify(queued));
     await completeCompetitionSelfAttempt(registration.id, number, queued.body, queued.key);
@@ -1228,20 +1380,20 @@ function CompetitionParticipation({ competition, registration, endsAt, onSaved, 
     saving.current = true;
     setBusy(true); setError('');
     try { await action(); setSeconds(''); setPenalty('none'); setTimedResult(null); setRevision(value => value + 1); onSaved(); }
-    catch (error) { setError(message(error, t('操作未完成，请重试。', 'The action did not complete. Try again.'))); }
+    catch (error) { setError(competitionErrorMessage(error, t('操作未完成，请重试。', 'The action did not complete. Try again.'))); }
     finally { saving.current = false; setBusy(false); }
   }
   const resumeLegacy = useEffectEvent(() => {
     void act(() => nextCompetitionSelfAttempt(registration.id));
   });
   useEffect(() => {
-    if (ownSelf && ordinarySelf && recording && attempts.length > 0 && !current && !complete && !busy && !error) resumeLegacy();
-  }, [ownSelf, ordinarySelf, recording, attempts.length, current, complete, busy, error]);
+    if (ownSelf && ordinarySelf && cameraReady && attempts.length > 0 && !current && !complete && !busy && !error) resumeLegacy();
+  }, [ownSelf, ordinarySelf, cameraReady, attempts.length, current, complete, busy, error]);
   const penaltyOptions = [{ value: 'none', label: t('无罚时', 'No penalty') }, { value: '+2', label: '+2' }, { value: 'DNF', label: 'DNF' }, { value: 'DNS', label: 'DNS' }];
   return <section className="competition-participation">
     <header className="competition-participation-heading">
       <div><h2>{displayCuberName(registration.displayName, lang === 'zh')} {t('的赛场', '— competition session')}</h2>
-        <p><EventIcon event={registration.project} /> {eventDisplayName(registration.project, lang === 'zh')} · {competitionDeviceName(registration.device, t)}</p>
+        <p><EventIcon event={registration.project} /> {eventDisplayName(registration.project, lang === 'zh')} ({competitionDeviceName(registration.device, t)})</p>
       </div>
       {!completed && <div className="competition-room-status">
         <span>{t(`已完成 ${recordedCount} / 5 把`, `${recordedCount} / 5 attempts complete`)}</span>
@@ -1250,29 +1402,25 @@ function CompetitionParticipation({ competition, registration, endsAt, onSaved, 
     </header>
     {report && <CompetitionReport data={report} share={ownEntry && (registration.status === 'attended' || finalized)} />}
     {!completed && supervising && <p className="competition-muted">{legacy
-      ? t('保持摄像头开启，确认选手的双手和器材可见。', 'Keep your camera on and make sure the entrant’s hands and equipment are visible.')
-      : t('请保持摄像头开启。双方开启摄像头后，选手就绪时系统会自动发放打乱。', 'Keep your camera on. Once both cameras are on and the entrant is ready, the scramble appears automatically.')}
+      ? t('请确认选手画面中可以看到双手和器材。', 'Make sure the entrant’s hands and equipment are visible.')
+      : t('请留在房间内监督。选手摄像头就绪后，系统会自动发放打乱。', 'Stay in the video room to supervise. The scramble appears automatically once the entrant’s camera is ready.')}
     </p>}
     {!completed && registration.sessionKind !== 'offline' && (selfService
-      ? ordinarySelf && <CompetitionSelfRecording onRecordingChange={setRecording} />
+      ? ordinarySelf && ownEntry && <CompetitionSelfCamera onCameraState={updateCamera} />
       : video || ownEntry || registration.canJoinVideo || registration.canRecordResult
         ? <CompetitionVideoRoom registrationId={registration.id} prominent={supervising} supervising={supervising} {...video} />
         : <p className="competition-muted">{t('监督视频在场次开放后可用。', 'Supervision video is available during the session.')}</p>)}
     {!completed && !supervising && <p className="competition-muted">
-      {selfService ? ordinarySelf ? t('保留录像以备抽检。', 'Keep the recording for spot checks.')
+      {selfService ? ordinarySelf ? t('成绩提交后可供复核。', 'Submitted results are available for review.')
         : t('连接智能魔方后，系统会根据正式打乱与动作记录计分。', 'Connect your smart cube to score using the issued scramble and recorded moves.')
         : t('保持双手、魔方与计时器可见。', 'Keep your hands, cube and timer visible.')}
     </p>}
-    {!completed && (current ? <div className="competition-current-attempt" data-site-surface="panel">
+    {!completed && (current ? <div className="competition-current-attempt" data-site-surface="panel" data-solving={current.telemetry?.status === 'started' || undefined}>
       <h3>{t(`第 ${current.attemptNumber} 把打乱`, `Attempt ${current.attemptNumber} scramble`)}</h3>
       <CompetitionScramble project={registration.project} scramble={current.scramble} />
     </div> : (complete || legacy || !supervising) && <p className="competition-muted">
       {complete ? t('五次尝试已记录。', 'All five attempts are recorded.') : t('等待下一次打乱。', 'Waiting for the next scramble.')}
     </p>)}
-    {ownSelf && ordinarySelf && current && !canSubmitRecording && <p role="status" className="competition-muted">
-      {t('这把还没有录像记录。请打开录像补录，或在复核录像中上传这把的片段，再提交成绩。',
-        'This attempt has no recording. Resume recording or upload its clip under Review recordings before submitting.')}
-    </p>}
     {(registration.canRecordResult || (ownSelf && ordinarySelf)) && current && !completed && <>
       {ordinarySelf && !retrying && <div className="competition-timing-mode">
         <label htmlFor="competition-timing-mode">{t('计时方式', 'Timing mode')}</label>
@@ -1282,18 +1430,25 @@ function CompetitionParticipation({ competition, registration, endsAt, onSaved, 
           setTimedResult(null);
         }}>
           <option value="built_in">{t('内置空格计时', 'Built-in Space timer')}</option>
-          <option value="external">{t('外接计时器 · 手填秒数', 'External timer · enter seconds')}</option>
+          <option value="external">{t('外接计时器（手填秒数）', 'External timer (enter seconds)')}</option>
         </select>
       </div>}
       {builtIn && !retrying && <CompetitionSelfTimer key={current.attemptNumber} project={registration.project} disabled={busy}
-        onResult={score => setTimedResult({ number: current.attemptNumber, score })} />}
+        onResult={score => setTimedResult({ number: current.attemptNumber, score })}
+        onAbandon={score => {
+          setTimedResult({ number: current.attemptNumber, score });
+          void act(() => recordSelf(current.attemptNumber, score));
+        }} />}
       <div className="competition-score-form">
         {!builtIn && !retrying && <>
           <label>{t('原始用时（秒）', 'Raw time (seconds)')}<input className="platform-field-control" type="number" inputMode="decimal" min="0.01" max={86400} step="0.01" value={seconds} disabled={failed} onChange={event => setSeconds(event.target.value)} /></label>
+          <div className="competition-score-penalty">
+            <span aria-hidden>{t('罚时', 'Penalty')}</span>
           <CompactSelect value={penalty} label={penaltyOptions.find(item => item.value === penalty)!.label} items={ordinarySelf ? penaltyOptions.filter(option => option.value !== 'DNS') : penaltyOptions} onChange={value => setPenalty(value as typeof penalty)} ariaLabel={t('罚时', 'Penalty')} />
+          </div>
         </>}
         {retrying && retry.current && <output>{formatWcaResult(attemptValue(retry.current.body), registration.project, 'single')}</output>}
-        <button className="competition-primary" type="button" disabled={busy || (ordinarySelf && !canSubmitRecording) || (!retrying && (builtIn ? !timerScore : !failed && !validSeconds))} onClick={() => {
+        <button className="competition-primary" type="button" disabled={busy || (!retrying && (builtIn ? !timerScore : !failed && !validSeconds))} onClick={() => {
           const result = (retrying ? retry.current?.body : null) ?? (builtIn ? timerScore : { centiseconds: failed ? null : Math.round(Number(seconds) * 100), penalty });
           if (result) void act(() => ordinarySelf ? recordSelf(current.attemptNumber, result) : recordCompetitionAttempt(registration.id, current.attemptNumber, result));
         }}>{retrying ? t('重试提交成绩', 'Retry result submission') : t('确认本次成绩', 'Confirm attempt')}</button>
@@ -1315,8 +1470,7 @@ function CompetitionParticipation({ competition, registration, endsAt, onSaved, 
         attemptNumbers={attempts.filter(a => a.telemetry?.status === 'device_reported' && !!a.telemetry.moveCount).map(a => a.attemptNumber)} />}
     {completed && !report ? <p role="status" className="competition-muted">{t('已完赛，成绩已进入公示。', 'Result recorded and available for review.')}</p> : null}
     {registration.resultRecordedAt && ownEntry && !finalized && <CompetitionDisputeForm registrationId={registration.id} onSaved={onSaved} />}
-    <CompetitionEvidenceFiles registrationId={registration.id} canUpload={!finalized}
-      attemptNumber={ordinarySelf && ownSelf ? currentNumber : undefined} onFilesChange={ordinarySelf ? setRecordings : undefined} />
+    <CompetitionEvidenceFiles registrationId={registration.id} canUpload={!finalized} />
     {error ? <p role="alert" className="competition-error">{error}</p> : null}
   </section>;
 }
@@ -1342,19 +1496,29 @@ function CompetitionDisputeForm({ registrationId, onSaved, offstageCompetitionId
     if (state !== 'ready' || !reason.trim()) return;
     setState('busy'); setError('');
     try { await raiseCompetitionDispute(registrationId, reason.trim()); setState('saved'); onSaved(); }
-    catch (cause) { setState('ready'); setError(message(cause, t('异议提交失败。', 'Could not submit the dispute.'))); }
+    catch (cause) {
+      setState('ready');
+      const detail = cause instanceof Error ? cause.message : '';
+      if (detail === 'An unresolved dispute already exists') {
+        setError(t('已有一条申诉待处理。', 'You already have an appeal awaiting review.'));
+      } else if (detail === 'Only your active registration before finalization can be disputed') {
+        setError(t('当前无法对这条参赛记录提交申诉。', 'You can no longer appeal this entry.'));
+      } else {
+        setError(t('申诉提交失败，请重试。', 'Could not submit the appeal. Try again.'));
+      }
+    }
   }
   return <details className="competition-rules" aria-describedby={deadlineDescriptionId}>
-    <MoreToggle as="summary">{t('对成绩有异议', 'Dispute this result')}</MoreToggle>
+    <MoreToggle as="summary">{t('成绩申诉', 'Result appeal')}</MoreToggle>
     {offstageCompetitionId && (dispute || state === 'saved') ? <div className="competition-dispute-summary">
       <p className="competition-dispute-status" role="status">{dispute?.resolvedAt ? t('已裁定', 'Ruled') : t('待处理', 'Pending review')}</p>
       <p>{dispute?.reason ?? reason}</p>
       {dispute?.resolution && <p>{dispute.resolution}</p>}
     </div> : <>
-    <label className="competition-field">{t('说明原因', 'Explain the issue')}<textarea autoComplete="off" className="platform-field-control"
+    <label className="competition-field">{t('申诉原因', 'Reason for appeal')}<textarea autoComplete="off" className="platform-field-control"
       rows={3} maxLength={4000} value={reason} disabled={state === 'saved'} onChange={event => setReason(event.target.value)} /></label>
-    <button type="button" className={offstageCompetitionId ? 'competition-primary' : 'competition-secondary'} disabled={state !== 'ready' || !reason.trim()} onClick={() => void submit()}>{t('提交异议', 'Submit dispute')}</button>
-    {state === 'saved' && <p role="status">{t('异议已提交，等待处理。', 'Dispute submitted for review.')}</p>}
+    <button type="button" className={offstageCompetitionId ? 'competition-primary' : 'competition-secondary'} disabled={state !== 'ready' || !reason.trim()} onClick={() => void submit()}>{t('提交申诉', 'Submit appeal')}</button>
+    {state === 'saved' && <p role="status">{t('申诉已提交，等待处理。', 'Appeal submitted for review.')}</p>}
     {error && <p className="competition-error" role="alert">{error}</p>}
     </>}
   </details>;
@@ -1365,27 +1529,27 @@ function CompetitionAttemptReplay({ registrationId, attemptNumbers, publiclyAvai
 }) {
   const t = useT();
   return <div className="competition-toolbar">{attemptNumbers.map(number =>
-    <CompetitionReplayButton key={number} registrationId={registrationId} number={number} publicReplay={publiclyAvailable}>
+    <CompetitionReplayButton key={number} registrationId={registrationId} number={number} publicReplay={publiclyAvailable} settlement>
       {t(`第 ${number} 把`, `Attempt ${number}`)}
     </CompetitionReplayButton>)}</div>;
 }
 
 type CompetitionScoreRow = CompetitionResult & ReturnType<typeof competitionAo5>;
 
-function CompetitionScoreboard({ group, competition, ownIds }: {
-  group: CompetitionScoreRow[]; competition: OnlineCompetition; ownIds: ReadonlySet<string>;
+function CompetitionScoreboard({ group, competition, ownIds, finished }: {
+  group: CompetitionScoreRow[]; competition: OnlineCompetition; ownIds: ReadonlySet<string>; finished: boolean;
 }) {
   const t = useT();
   const lang = useLang();
   const heading = useId();
   const { project, device, finalizedAt } = group[0];
-  const ownResult = group.find(row => ownIds.has(row.id));
+  const ownResult = finished ? undefined : group.find(row => ownIds.has(row.id));
   const rankFor = (row: CompetitionScoreRow) => row.rank === undefined
     ? group.findIndex(other => other.average === row.average && other.best === row.best) + 1 : row.rank;
   const ownRank = ownResult ? rankFor(ownResult) : null;
   return <section className="competition-scoreboard">
-    <h3 id={heading}>{eventDisplayName(project, lang === 'zh')} · {competitionDeviceName(device, t)}
-      {' · '}{finalizedAt ? t('最终成绩', 'Final') : t('公示中', 'Provisional')}</h3>
+    <h3 id={heading}>{eventDisplayName(project, lang === 'zh')} ({competitionDeviceName(device, t)})
+      {' '}{finalizedAt ? t('最终成绩', 'Final results') : t('成绩公示', 'Provisional results')}</h3>
     {ownResult && <p className="competition-scoreboard-summary">
       <span>{t('我的成绩', 'My results')}</span>
       {ownRank != null && <span>{t(`第 ${ownRank} 名`, `Rank ${ownRank}`)}</span>}
@@ -1407,14 +1571,14 @@ function CompetitionScoreboard({ group, competition, ownIds }: {
           <th role="columnheader" scope="col">{t('操作', 'Actions')}</th>
         </tr></thead>
         {group.map(row => <CompetitionScoreboardRow key={row.id} row={row} rank={rankFor(row)}
-          own={ownIds.has(row.id)} competition={competition} />)}
+          own={ownIds.has(row.id)} competition={competition} finished={finished} />)}
       </table>
     </div>
   </section>;
 }
 
-function CompetitionScoreboardRow({ row, rank, own, competition }: {
-  row: CompetitionScoreRow; rank: number | null; own: boolean; competition: OnlineCompetition;
+function CompetitionScoreboardRow({ row, rank, own, competition, finished }: {
+  row: CompetitionScoreRow; rank: number | null; own: boolean; competition: OnlineCompetition; finished: boolean;
 }) {
   const t = useT();
   const lang = useLang();
@@ -1424,7 +1588,8 @@ function CompetitionScoreboardRow({ row, rank, own, competition }: {
   const bestAttempt = row.best > 0 ? row.attempts.findIndex(attempt => attemptValue(attempt) === row.best) : -1;
   const publicReplay = !!row.finalizedAt && !competition.isTest;
   const average = competitionResultLabel(formatWcaResult(row.average, project, 'average'), t);
-  const quickest = competitionResultLabel(formatWcaResult(row.best, project, 'single'), t);
+  const noBest = finished && row.best <= 0;
+  const quickest = competitionResultLabel(formatWcaResult(row.best, project, 'single', noBest ? { failure: 'dash' } : undefined), t);
   const toggle = (next: 'attempts' | 'report') => setPanel(old => old === next ? undefined : next);
 
   return <tbody role="rowgroup" data-own={own || undefined} data-expanded={panel ? '' : undefined}>
@@ -1441,7 +1606,9 @@ function CompetitionScoreboardRow({ row, rank, own, competition }: {
         <span className="competition-scoreboard-mobile-label" aria-hidden>Ao5</span><span>{average}</span>
       </td>
       <td role="cell" className="competition-scoreboard-best">
-        <span className="competition-scoreboard-mobile-label" aria-hidden>{t('最佳', 'Best')}</span><span>{quickest}</span>
+        <span className="competition-scoreboard-mobile-label" aria-hidden>{t('最佳', 'Best')}</span>
+        <span aria-hidden={noBest || undefined}>{quickest}</span>
+        {noBest && <span className="sr-only">{t('无有效单次', 'No valid single')}</span>}
       </td>
       <td role="cell" className="competition-scoreboard-actions">
         <div>
@@ -1462,7 +1629,7 @@ function CompetitionScoreboardRow({ row, rank, own, competition }: {
             const canReplay = device === 'smart' && row.replayAttempts?.includes(index + 1) && (publicReplay || own);
             return <li key={index} data-best={best || undefined}>
               <span>#{index + 1}</span>
-              {canReplay ? <CompetitionReplayButton registrationId={row.id} number={index + 1} publicReplay={publicReplay} offstage>{display}</CompetitionReplayButton>
+              {canReplay ? <CompetitionReplayButton registrationId={row.id} number={index + 1} publicReplay={publicReplay} offstage settlement>{display}</CompetitionReplayButton>
                 : best ? <strong>{display}</strong> : <span className="competition-scoreboard-attempt">{display}</span>}
             </li>;
           })}
@@ -1482,8 +1649,8 @@ function competitionResultLabel(value: string, t: ReturnType<typeof useT>) {
   return full ? value.startsWith('(') ? `(${full})` : full : value;
 }
 
-function CompetitionResults({ competition, revision, ownEntries, offstage = false }: {
-  competition: OnlineCompetition; revision: number; ownEntries: CompetitionRegistration[]; offstage?: boolean;
+function CompetitionResults({ competition, revision, ownEntries, offstage = false, finished = false }: {
+  competition: OnlineCompetition; revision: number; ownEntries: CompetitionRegistration[]; offstage?: boolean; finished?: boolean;
 }) {
   const t = useT();
   const lang = useLang();
@@ -1496,15 +1663,15 @@ function CompetitionResults({ competition, revision, ownEntries, offstage = fals
   const groups = Array.from(new Set(rows.map(row => `${row.project}:${row.device}`))).map(key => rows.filter(row => `${row.project}:${row.device}` === key));
   return <section className="competition-results" id="competition-results">
     <h2>{t('比赛成绩', 'Results')}</h2>
-    {error ? <p role="alert" className="competition-error">{error}</p> : !rows.length ? <p className="competition-muted">{t('完赛后在这里查看成绩。', 'Results will appear here after competitors finish.')}</p>
+    {error ? <p role="alert" className="competition-error">{error}</p> : !rows.length ? <p className="competition-muted">{finished ? t('暂无已发布成绩。', 'No published results yet.') : t('完赛后在这里查看成绩。', 'Results will appear here after competitors finish.')}</p>
       : groups.map(group => {
         if (offstage) return <CompetitionScoreboard key={`${group[0].project}:${group[0].device}`}
-          group={group} competition={competition} ownIds={ownIds} />;
+          group={group} competition={competition} ownIds={ownIds} finished={finished} />;
         const { project, device, finalizedAt } = group[0];
-        const event = `${eventDisplayName(project, lang === 'zh')} · ${competitionDeviceName(device, t)}`;
+        const event = `${eventDisplayName(project, lang === 'zh')} (${competitionDeviceName(device, t)})`;
         return <div className="competition-result-scroll" key={`${project}:${device}`}>
           <table className="competition-result-table">
-            <caption>{event} · {finalizedAt ? t('最终成绩', 'Final') : t('公示中', 'Provisional')}</caption>
+            <caption>{event} {finalizedAt ? t('最终成绩', 'Final results') : t('成绩公示', 'Provisional results')}</caption>
             <thead><tr>
               <th scope="col">{t('名次', 'Rank')}</th><th scope="col" className="wca-person-column">{t('选手', 'Entrant')}</th>
               <th scope="col">Ao5</th><th scope="col" aria-label={t('最佳单次', 'Best single')}>{t('最佳', 'Best')}</th>
@@ -1527,7 +1694,7 @@ function CompetitionResults({ competition, revision, ownEntries, offstage = fals
                         const canReplay = row.replayAttempts?.includes(i + 1) && (publicReplay || ownIds.has(row.id));
                         return <li key={i}><span>#{i + 1}</span>
                           {device === 'smart' && canReplay
-                            ? <CompetitionReplayButton registrationId={row.id} number={i + 1} publicReplay={publicReplay}>{time}</CompetitionReplayButton>
+                            ? <CompetitionReplayButton registrationId={row.id} number={i + 1} publicReplay={publicReplay} settlement>{time}</CompetitionReplayButton>
                             : <strong>{time}</strong>}
                         </li>;
                       })}</ol>
@@ -1577,19 +1744,20 @@ function CompetitionManagement({ competition, registrations, bracket, revision, 
   const stillOpen = duel
     ? bracket?.generated ? t(`尚余 ${unfinishedCount} 场未结束。`, `${unfinishedCount} matches remain.`) : t('签表尚未生成。', 'The bracket has yet to be generated.')
     : t(`尚余 ${unfinishedCount} 份成绩未提交。`, `${unfinishedCount} results remain.`);
-  const canFinalize = (duel ? allMatchesDecided : ended && !unfinished) && !!disputes && disputes.every(issue => !!issue.resolvedAt);
+  const resultReady = competition.autoFinish ? !!competition.finishedAt && !unfinished : duel ? allMatchesDecided : ended && !unfinished;
+  const canFinalize = resultReady && !!disputes && disputes.every(issue => !!issue.resolvedAt);
   useEffect(() => {
     let active = true;
     void Promise.all([listCompetitionDisputes(competition.id), getCompetitionSettlement(competition.id)])
       .then(([issues, statement]) => { if (active) { setDisputes(issues.disputes); setSettlement(statement.settlement); } })
-      .catch(error => { if (active) setError(message(error, t('管理信息加载失败。', 'Could not load management information.'))); });
+      .catch(error => { if (active) setError(competitionErrorMessage(error, t('管理信息加载失败。', 'Could not load management information.'))); });
     return () => { active = false; };
   }, [competition.id, revision, t, allMatchesDecided]);
   async function act(action: () => Promise<unknown>) {
     if (busy) return;
     setBusy(true); setError(''); setSaved('');
     try { await action(); setSaved(t('已保存', 'Saved')); onSaved(); }
-    catch (error) { setError(message(error, t('操作未完成。', 'The action did not complete.'))); }
+    catch (error) { setError(competitionErrorMessage(error, t('操作未完成。', 'The action did not complete.'))); }
     finally { setBusy(false); }
   }
   return <section className="competition-management">
@@ -1604,7 +1772,7 @@ function CompetitionManagement({ competition, registrations, bracket, revision, 
           <strong>{displayCuberName(entry.displayName, lang === 'zh')}</strong>
           <CompetitionEvidenceFiles registrationId={entry.id} canUpload={false} />
           {entry.reviewAttempts?.map(attempt => <div key={attempt.attemptNumber} className="competition-toolbar">
-            <span>{t(`第 ${attempt.attemptNumber} 把`, `Attempt ${attempt.attemptNumber}`)} · {formatWcaResult(attemptValue(attempt), entry.project, 'single')}</span>
+            <span>{t(`第 ${attempt.attemptNumber} 把`, `Attempt ${attempt.attemptNumber}`)}{' '}{formatWcaResult(attemptValue(attempt), entry.project, 'single')}</span>
             <button type="button" className="competition-secondary" disabled={busy}
               onClick={() => void act(() => reviewCompetitionSelfAttempt(entry.id, attempt.attemptNumber, 'approve'))}>{t('核验通过', 'Verify attempt')}</button>
             <button type="button" className="competition-secondary" disabled={busy}
@@ -1612,8 +1780,8 @@ function CompetitionManagement({ competition, registrations, bracket, revision, 
           </div>)}
         </section>)}
       </section>}
-    <h3>{t('成绩异议', 'Result disputes')}</h3>
-    {!disputes?.length ? <p className="competition-muted">{t('暂无异议。', 'No disputes.')}</p> : disputes.map(issue => {
+    <h3>{t('成绩申诉', 'Result appeals')}</h3>
+    {!disputes?.length ? <p className="competition-muted">{t('暂无申诉。', 'No appeals.')}</p> : disputes.map(issue => {
       const entry = registrations.find(item => item.id === issue.registrationId);
       return <div className="competition-dispute" key={issue.id}>
       <strong>{entry ? displayCuberName(entry.displayName, lang === 'zh') : t('参赛选手', 'Competitor')}</strong><p className="competition-muted">{dateText(issue.createdAt)}</p><p>{issue.reason}</p>
@@ -1634,23 +1802,23 @@ function CompetitionManagement({ competition, registrations, bracket, revision, 
         downloadBlob(`competition-${competition.id}-results.json`, new Blob([JSON.stringify({ finalizedAt, ...data }, null, 2)], { type: 'application/json' }));
       }}>{t('导出成绩', 'Export results')}</button>
       <details><MoreToggle as="summary">{t('审计记录', 'Audit record')}</MoreToggle>
-        <p>{t('成绩定稿', 'Results finalized')} · {dateText(finalizedAt)}</p>
-        {disputes?.filter(issue => issue.resolvedAt).map(issue => <p key={issue.id}>{dateText(issue.resolvedAt!)} · {issue.resolution}</p>)}
-        {settlement?.transfers?.map(transfer => <p key={transfer.id}>{dateText(transfer.transferredAt ?? transfer.createdAt)} · {money(transfer.amountMinor, settlement.currency)}</p>)}
+        <p>{t('成绩定稿', 'Results finalized')}{' '}{dateText(finalizedAt)}</p>
+        {disputes?.filter(issue => issue.resolvedAt).map(issue => <p key={issue.id}>{dateText(issue.resolvedAt!)}<br />{issue.resolution}</p>)}
+        {settlement?.transfers?.map(transfer => <p key={transfer.id}>{dateText(transfer.transferredAt ?? transfer.createdAt)}{' '}{money(transfer.amountMinor, settlement.currency)}</p>)}
       </details>
     </div> : competition.status === 'published' && <div className="competition-management-controls">
       <div><button type="button" className="competition-secondary" disabled={busy || !ended || !unfinished} onClick={() => { void act(() => closeCompetitionSessions(competition.id)); }}>{t('处理缺赛成绩', 'Close unfinished entries')}</button>
-        <small className="competition-muted">{unfinished ? `${stillOpen} ${!ended ? t('赛期结束后解锁。', 'Available after the competition ends.') : ''}`
+        <small className="competition-muted">{unfinished ? `${stillOpen} ${!ended ? t('比赛结束后可操作。', 'Available after the competition ends.') : ''}`
           : t('所有场次均已完成。', 'All sessions are complete.')}</small></div>
       {competition.canPublish && <div><button type="button" className="competition-secondary" disabled={busy || !canFinalize}
         onClick={() => { void act(() => finalizeCompetition(competition.id)); }}>{t('定稿比赛成绩', 'Finalize results')}</button>
         {!canFinalize && <small className="competition-muted">{unfinished ? stillOpen : unsettledDisputes
-          ? t(`还有 ${unsettledDisputes} 项异议待处理。`, `${unsettledDisputes} disputes remain.`)
-          : !disputes ? t('正在核对成绩异议。', 'Checking for result disputes.') : t('赛期结束后解锁。', 'Available after the competition ends.')}</small>}</div>}
+          ? t(`还有 ${unsettledDisputes} 项申诉待处理。`, `${unsettledDisputes} appeals remain.`)
+          : !disputes ? t('正在核对成绩申诉。', 'Checking for result appeals.') : t('比赛结束后可操作。', 'Available after the competition ends.')}</small>}</div>}
     </div>}
     {(!competition.isTest || settlement || free) && <h3>{t('结算账单', 'Settlement statement')}</h3>}
     {free ? <div className="competition-free-statement">
-      <p>{t('免费赛事 · 无需平台结算', 'Free event · no platform settlement')}</p>
+      <p>{t('免费比赛无需结算。', 'Free competitions do not require settlement.')}</p>
       <span>{t('净收款', 'Net collected')} <strong>{money(0, settlement?.currency)}</strong></span>
     </div> : settlement && <><dl className="competition-statement"><div><dt>{t('净收款', 'Net collected')}</dt><dd>{money(Number(settlement.netCollectedMinor), settlement.currency)}</dd></div><div><dt>{t('已退款', 'Refunded')}</dt><dd>{money(Number(settlement.refundedMinor), settlement.currency)}</dd></div><div><dt>{t('平台费用', 'Platform fee')}</dt><dd>{settlement.commissionBps == null ? '—' : money(Number(settlement.platformFeeMinor), settlement.currency)}</dd></div><div><dt>{t('主办方应收', 'Organizer proceeds')}</dt><dd>{settlement.commissionBps == null ? '—' : money(Number(settlement.organizerAmountMinor), settlement.currency)}</dd></div><div><dt>{t('预计可结算时间', 'Eligible from')}</dt><dd>{settlement.eligibleAt ? dateText(settlement.eligibleAt) : '—'}</dd></div></dl>
       {missingTerms ? (competition.canPublish ? <details className="competition-rules">
@@ -1730,7 +1898,7 @@ function OfflineResults({ registrations, busy, onRecord }: {
   const placeholder = t('选择参赛选手', 'Choose a competitor');
   const items = [{ value: '', label: placeholder }, ...active.map(entry => ({
     value: entry.id,
-    label: `${displayCuberName(entry.displayName, lang === 'zh')} · ${eventDisplayName(entry.project, lang === 'zh')} · ${competitionDeviceName(entry.device, t)}`,
+    label: `${displayCuberName(entry.displayName, lang === 'zh')} (${eventDisplayName(entry.project, lang === 'zh')}, ${competitionDeviceName(entry.device, t)})`,
   }))];
   const selectedLabel = items.find(item => item.value === id)?.label ?? placeholder;
   return <details className="competition-rules">
@@ -1761,7 +1929,7 @@ function CompetitionEvidenceFiles({ registrationId, canUpload, attemptNumber, on
     let active = true;
     setLoading(true);
     void listCompetitionEvidence(registrationId).then(result => { if (active) { setFiles(result.evidence); onFilesChange?.(result.evidence); } })
-      .catch(error => { if (active) setError(message(error, t('复核录像加载失败。', 'Could not load review recordings.'))); })
+      .catch(error => { if (active) setError(competitionErrorMessage(error, t('复核录像加载失败。', 'Could not load review recordings.'))); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [registrationId, t, onFilesChange]);
@@ -1776,13 +1944,13 @@ function CompetitionEvidenceFiles({ registrationId, canUpload, attemptNumber, on
       setFiles(updated.evidence);
       onFilesChange?.(updated.evidence);
     }
-    catch (error) { setError(message(error, t('录像上传失败。', 'Could not upload recording.'))); }
+    catch (error) { setError(competitionErrorMessage(error, t('录像上传失败。', 'Could not upload recording.'))); }
     finally { setBusy(false); }
   }
   async function play(file: CompetitionEvidence) {
     setBusy(true); setError('');
     try { setPlayback(await competitionEvidencePlayback(file.id)); }
-    catch (error) { setError(message(error, t('录像播放链接不可用。', 'The recording playback link is unavailable.'))); }
+    catch (error) { setError(competitionErrorMessage(error, t('录像播放链接不可用。', 'The recording playback link is unavailable.'))); }
     finally { setBusy(false); }
   }
   async function download(file: CompetitionEvidence) {
@@ -1793,14 +1961,14 @@ function CompetitionEvidenceFiles({ registrationId, canUpload, attemptNumber, on
       const link = document.createElement('a');
       link.href = url; link.download = `competition-review-${file.id}.${file.mime === 'video/webm' ? 'webm' : file.mime === 'video/quicktime' ? 'mov' : 'mp4'}`;
       link.click(); setTimeout(() => URL.revokeObjectURL(url), 60000);
-    } catch (error) { setError(message(error, t('录像下载失败。', 'Could not download recording.'))); }
+    } catch (error) { setError(competitionErrorMessage(error, t('录像下载失败。', 'Could not download recording.'))); }
     finally { setBusy(false); }
   }
-  return <details className="competition-rules"><MoreToggle as="summary">{t('复核录像', 'Review recordings')}</MoreToggle><p>{t('仅参赛选手、指定监督员、获授权的主办方与 CubeRoot 审核人员可查看。通常保留 30 天，未结异议期间继续保留。', 'Visible only to the competitor, assigned supervisor, authorized organizers and CubeRoot reviewers. Retained for 30 days, or longer while a dispute remains unresolved.')}</p>
-    {loading ? <p role="status"><LoadingIndicator>{t('正在加载…', 'Loading…')}</LoadingIndicator></p> : files.length ? files.map(file => <div className="competition-toolbar" key={file.id}><span>{dateText(file.createdAt)} {Math.ceil(Number(file.sizeBytes) / 1024 / 1024)} MiB{file.attemptNumber ? t(` · 第 ${file.attemptNumber} 把`, ` · Attempt ${file.attemptNumber}`) : ''}</span><button type="button" className="competition-secondary" disabled={busy} onClick={() => void play(file)}>{t('播放录像', 'Play recording')}</button><button type="button" className="competition-secondary" disabled={busy} onClick={() => { void download(file); }}>{t('下载录像', 'Download recording')}</button></div>) : <p>{t('尚未上传复核录像。', 'No review recordings uploaded.')}</p>}
+  return <details className="competition-rules"><MoreToggle as="summary">{t('复核录像', 'Review recordings')}</MoreToggle><p>{t('仅参赛选手、指定监督员、获授权的主办方与 CubeRoot 审核人员可查看。通常保留 30 天，申诉处理完成前继续保留。', 'Visible only to the competitor, assigned supervisor, authorized organizers and CubeRoot reviewers. Retained for 30 days, or longer while a dispute remains unresolved.')}</p>
+    {loading ? <p role="status"><LoadingIndicator>{t('正在加载…', 'Loading…')}</LoadingIndicator></p> : files.length ? files.map(file => <div className="competition-toolbar" key={file.id}><span>{dateText(file.createdAt)} {Math.ceil(Number(file.sizeBytes) / 1024 / 1024)} MiB{file.attemptNumber ? t(`（第 ${file.attemptNumber} 把）`, ` (Attempt ${file.attemptNumber})`) : ''}</span><button type="button" className="competition-secondary" disabled={busy} onClick={() => void play(file)}>{t('播放录像', 'Play recording')}</button><button type="button" className="competition-secondary" disabled={busy} onClick={() => { void download(file); }}>{t('下载录像', 'Download recording')}</button></div>) : <p>{t('尚未上传复核录像。', 'No review recordings uploaded.')}</p>}
     {playback && <video key={playback} className="competition-evidence-video" controls playsInline preload="metadata" src={playback}
       aria-label={t('私密复核录像', 'Private review recording')} />}
-    {canUpload ? <label className="competition-field">{attemptNumber ? t(`上传第 ${attemptNumber} 把的抽检片段`, `Upload the review clip for attempt ${attemptNumber}`) : t('上传争议复核片段', 'Upload a dispute review clip')}<input type="file" accept="video/mp4,video/webm,video/quicktime" disabled={busy || loading || files.length >= 2} onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void upload(file); }} /><small>{t('最多 2 个文件，每个不超过 64 MiB。', 'Up to 2 files, 64 MiB each.')}</small></label> : null}
+    {canUpload ? <label className="competition-field">{attemptNumber ? t(`上传第 ${attemptNumber} 把的抽检片段`, `Upload the review clip for attempt ${attemptNumber}`) : t('上传申诉录像', 'Upload an appeal recording')}<input type="file" accept="video/mp4,video/webm,video/quicktime" disabled={busy || loading || files.length >= 2} onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void upload(file); }} /><small>{t('最多 2 个文件，每个不超过 64 MiB。', 'Up to 2 files, 64 MiB each.')}</small></label> : null}
     {busy ? <p role="status">{t('正在处理录像…', 'Processing recording…')}</p> : null}{error ? <p role="alert" className="competition-error">{error}</p> : null}
   </details>;
 }

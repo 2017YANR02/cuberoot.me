@@ -110,6 +110,8 @@ export interface TimerSolveDetailModalProps {
   /** Retry from the compact detail. The host applies the scramble and handles dismissal. */
   onUseScramble?: (scramble: string) => void;
   preview?: ReactNode;
+  /** Show a bounded replay window with the shared report and no history editing controls. */
+  readOnlyReport?: boolean;
   /** Host-owned reconstruction/report slot. Timer UI never imports Web code. */
   report?: ReactNode;
   solve: Solve;
@@ -166,10 +168,12 @@ export function TimerSolveDetailModal({
   onMoveToSession,
   onUseScramble,
   preview,
+  readOnlyReport = false,
   report,
   solve,
 }: TimerSolveDetailModalProps) {
   const full = report !== undefined;
+  const replayWindow = full && readOnlyReport;
   const hasEnteredCallback = onEntered !== undefined;
   const [closing, setClosing] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -462,14 +466,14 @@ export function TimerSolveDetailModal({
   return createPortal(
     <div
       {...backdrop}
-      className={`timer-solve-detail-overlay timer-no-selection${full ? ' timer-solve-detail-overlay--full' : ''}${closing ? ' timer-solve-detail-overlay--closing' : ''}`}
+      className={`timer-solve-detail-overlay timer-no-selection${full ? ' timer-solve-detail-overlay--full' : ''}${replayWindow ? ' timer-solve-detail-overlay--bounded' : ''}${closing ? ' timer-solve-detail-overlay--closing' : ''}`}
       data-no-timer
       onAnimationEnd={onOverlayAnimationEnd}
     >
       <div
         aria-labelledby={titleId}
         aria-modal="true"
-        className={`timer-solve-detail-modal${full ? ' timer-solve-detail-modal--full' : ''}`}
+        className={`timer-solve-detail-modal${full ? ' timer-solve-detail-modal--full' : ''}${replayWindow ? ' timer-solve-detail-modal--bounded' : ''}`}
         onClick={(event) => event.stopPropagation()}
         onKeyDown={onDialogKeyDown}
         ref={dialogRef}
@@ -481,8 +485,10 @@ export function TimerSolveDetailModal({
             <header className="timer-solve-detail-full-head">
               <div className="timer-solve-detail-inner">
                 <h2 id={titleId}>{title ?? `#${index + 1}`}</h2>
-                <time dateTime={new Date(solve.ts).toISOString()}>{formatDate(solve.ts)}</time>
-                {penalty}
+                {(!replayWindow || (Number.isFinite(solve.ts) && solve.ts > 0)) && (
+                  <time dateTime={new Date(solve.ts).toISOString()}>{formatDate(solve.ts)}</time>
+                )}
+                {!replayWindow && penalty}
                 {fullHeaderActions && (
                   <div className="timer-solve-detail-header-actions">{fullHeaderActions}</div>
                 )}
@@ -499,11 +505,13 @@ export function TimerSolveDetailModal({
               <div className="timer-solve-detail-inner">
                 {report}
                 {splitSections}
-                {comment}
-                <div className="timer-solve-detail-manage">
-                  {move}
-                  {remove}
-                </div>
+                {!replayWindow && <>
+                  {comment}
+                  <div className="timer-solve-detail-manage">
+                    {move}
+                    {remove}
+                  </div>
+                </>}
               </div>
             </div>
           </>

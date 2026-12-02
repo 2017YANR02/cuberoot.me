@@ -135,3 +135,20 @@ export function CompetitionMatchChange({ competitionId, matchId, startsAt, oppon
     {t('已变更', 'Changed')}
   </button> : null;
 }
+
+export function CompetitionDnfButton({ onConfirm, disabled }: { onConfirm(): void; disabled?: boolean }) {
+  const t = useT();
+  const [confirming, setConfirming] = useState(false);
+  return <div className="competition-toolbar" data-competition-timer-exempt>
+    <button type="button" className="competition-secondary" disabled={disabled} onClick={() => {
+      if (confirming) {
+        setConfirming(false);
+        onConfirm();
+      } else setConfirming(true);
+    }}>
+      {confirming ? t('确认放弃（DNF）', 'Confirm DNF') : t('放弃本把（DNF）', 'Abandon solve (DNF)')}
+    </button>
+    {confirming && <button type="button" className="competition-secondary" disabled={disabled}
+      onClick={() => setConfirming(false)}>{t('继续复原', 'Keep solving')}</button>}
+  </div>;
+}

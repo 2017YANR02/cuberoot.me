@@ -1,0 +1,9 @@
+.timer-live-move-metrics {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  color: var(--muted-foreground);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  white-space: nowrap;
+}

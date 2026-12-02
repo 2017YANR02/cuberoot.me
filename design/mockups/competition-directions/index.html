@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>魔方比赛改版选稿 | CubeRoot</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --background: #eef0f5;
+      --card: #fafbfe;
+      --foreground: #242438;
+      --muted-foreground: #52586a;
+      --border-default: #c9ceda;
+      --accent: #5632a1;
+      --accent-soft: #ede5fb;
+      --ring: #6a42b5;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--background); color: var(--foreground); font: 15px/1.65 -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif; }
+    a { color: var(--accent); text-underline-offset: .2em; }
+    button { font: inherit; color: inherit; cursor: pointer; }
+    :focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
+    .shell { width: min(1440px, calc(100% - 80px)); margin: auto; }
+    header { padding: 23px 0; border-bottom: 1px solid var(--border-default); }
+    .brand { display: inline-flex; align-items: center; gap: 7px; font-size: 19px; font-weight: 760; letter-spacing: -.05em; line-height: 1; }
+    main { padding: 37px 0 52px; }
+    .intro { display: flex; align-items: end; justify-content: space-between; flex-wrap: wrap; gap: 8px 25px; }
+    h1 { margin: 0; font-size: clamp(36px, 5vw, 58px); line-height: 1.15; letter-spacing: -.08em; }
+    .intro p { margin: 12px 0 0; color: var(--muted-foreground); }
+    .comparison { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; }
+    .controls { margin: 31px 0 22px; padding: 13px 0; border-block: 1px solid var(--border-default); display: flex; align-items: center; justify-content: space-between; gap: 10px 20px; flex-wrap: wrap; }
+    .controls nav, .devices { display: flex; flex-wrap: wrap; gap: 5px; }
+    .controls a, .controls button { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; border: 1px solid transparent; border-radius: 8px; padding: 5px 11px; background: none; color: var(--foreground); text-decoration: none; white-space: nowrap; }
+    .controls a[aria-current], .controls button[aria-pressed="true"] { background: var(--card); border-color: var(--border-default); color: var(--accent); font-weight: 700; }
+    .controls a:hover, .controls button:hover { background: var(--accent-soft); }
+    .option-letter { color: var(--accent); font-family: "SF Mono", Menlo, monospace; font-size: 13px; }
+    .preview-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; align-items: start; }
+    .preview-grid[data-device="mobile"] { max-width: 846px; margin-inline: auto; }
+    .preview-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0 0 7px; }
+    .preview-head h2 { margin: 0; font-size: 17px; }
+    .preview-head a { font-size: 13px; }
+    .frame { position: relative; overflow: hidden; background: var(--card); border-radius: 11px; outline: 1px solid var(--border-default); }
+    iframe { display: block; position: absolute; inset: 0; border: 0; transform-origin: top left; }
+    footer { margin-top: 27px; padding-top: 13px; border-top: 1px solid var(--border-default); color: var(--muted-foreground); font-size: 13px; }
+    footer p { margin: 5px 0; }
+    @media (max-width: 720px) {
+      .shell { width: calc(100% - 32px); }
+      header { padding-block: 16px; }
+      main { padding-top: 25px; }
+      .controls { margin-top: 16px; }
+      .controls a, .controls button { padding-inline: 8px; font-size: 13px; }
+      .preview-grid { grid-template-columns: minmax(0, 1fr); gap: 22px; }
+      .preview-grid[data-device="mobile"] { max-width: 440px; }
+    }
+  </style>
+</head>
+<body>
+  <header><div class="shell"><span class="brand"><img src="cuberoot.svg" alt="" width="22" height="22">CubeRoot</span></div></header>
+  <main class="shell">
+    <div class="intro">
+      <div><h1>魔方比赛改版选稿</h1><p>三套方案使用同一场测试赛和同一报名状态。切换尺寸后可查看赛事列表和详情。</p></div>
+      <a class="comparison" href="comparison.png" target="_blank" rel="noopener">查看三套并排对比图 ↗</a>
+    </div>
+    <div class="controls">
+      <nav aria-label="设计方案">
+        <a href="#a" data-option="a" aria-current="true"><span class="option-letter">A</span> 赛事秩序感</a>
+        <a href="#b" data-option="b"><span class="option-letter">B</span> 竞技现场感</a>
+        <a href="#c" data-option="c"><span class="option-letter">C</span> 新手友好感</a>
+      </nav>
+      <div class="devices" role="group" aria-label="预览尺寸">
+        <button type="button" aria-pressed="true" data-size="desktop">桌面 1440</button>
+        <button type="button" aria-pressed="false" data-size="mobile">手机 390</button>
+      </div>
+    </div>
+    <div class="preview-grid" data-device="desktop">
+      <section>
+        <div class="preview-head"><h2>赛事列表</h2><a href="a-list.html" target="_blank" rel="noopener" data-open="list">单独打开 ↗</a></div>
+        <div class="frame"><iframe allow="clipboard-write" title="赛事列表预览" src="a-list.html" width="1440" height="840" data-page="list"></iframe></div>
+      </section>
+      <section>
+        <div class="preview-head"><h2>赛事详情</h2><a href="a-detail.html" target="_blank" rel="noopener" data-open="detail">单独打开 ↗</a></div>
+        <div class="frame"><iframe allow="clipboard-write" title="赛事详情预览" src="a-detail.html" width="1440" height="840" data-page="detail"></iframe></div>
+      </section>
+    </div>
+    <footer>
+      <p>用公开测试记录复现 2026-11-27 17:10（北京时间）的访客报名场景。名额沿用接口查询值，页面内的登录报名按钮可预览操作入口。</p>
+      <p><a href="https://cuberoot.me/zh/competitions" target="_blank" rel="noopener">原赛事大厅</a> · <a href="https://cuberoot.me/zh/competitions/2-32c9abc5" target="_blank" rel="noopener">原赛事详情</a></p>
+    </footer>
+  </main>
+  <script>
+    const options = [...document.querySelectorAll('[data-option]')];
+    const devices = [...document.querySelectorAll('[data-size]')];
+    const frames = [...document.querySelectorAll('[data-page]')];
+    const grid = document.querySelector('.preview-grid');
+    const desktop = { width: 1440, height: 840 };
+    const mobile = { width: 390, height: 844 };
+
+    function fitFrames() {
+      const size = grid.dataset.device === 'mobile' ? mobile : desktop;
+      for (const frame of frames) {
+        const scale = frame.parentElement.clientWidth / size.width;
+        frame.width = size.width;
+        frame.height = size.height;
+        frame.style.transform = 'scale(' + scale + ')';
+        frame.parentElement.style.height = (size.height * scale) + 'px';
+      }
+    }
+
+    function selectDirection() {
+      const hash = location.hash.slice(1);
+      const active = options.find(option => option.dataset.option === hash) ?? options[0];
+      for (const option of options) {
+        if (option === active) option.setAttribute('aria-current', 'true');
+        else option.removeAttribute('aria-current');
+      }
+      for (const frame of frames) {
+        const page = frame.dataset.page;
+        const href = active.dataset.option + '-' + page + '.html';
+        if (frame.getAttribute('src') !== href) frame.setAttribute('src', href);
+        document.querySelector('[data-open="' + page + '"]').href = href;
+      }
+    }
+
+    function selectDevice(selected) {
+      grid.dataset.device = selected;
+      for (const button of devices) button.setAttribute('aria-pressed', String(button.dataset.size === selected));
+      fitFrames();
+    }
+
+    window.addEventListener('hashchange', selectDirection);
+    for (const button of devices) button.addEventListener('click', () => selectDevice(button.dataset.size));
+    const observer = new ResizeObserver(fitFrames);
+    for (const frame of frames) observer.observe(frame.parentElement, { box: 'border-box' });
+    selectDirection();
+    selectDevice(matchMedia('(max-width: 720px)').matches ? 'mobile' : 'desktop');
+  </script>
+</body>
+</html>

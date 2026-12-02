@@ -11,7 +11,7 @@
  */
 
 import { BatteryLevelIcon, TimerSmartCubeDeviceModal } from '@cuberoot/timer-ui';
-import type { TimerSmartCubeAvailableDevice } from '@cuberoot/timer-ui';
+import type { TimerSmartCubeAvailableDevice, TimerSmartCubeDeviceModalProps } from '@cuberoot/timer-ui';
 import {
   createTimerDeviceRegistry,
   SMART_CUBE_TIMER_DEVICE_REGISTRATIONS,
@@ -44,6 +44,7 @@ interface CubeConnectionItem {
 interface Props {
   title?: string;
   anchorRef?: RefObject<HTMLButtonElement | null>;
+  anchorAlign?: TimerSmartCubeDeviceModalProps['anchorAlign'];
   isZh: boolean;
   cube: BluetoothCubeHandle;
   onClose: () => void;
@@ -141,7 +142,7 @@ function ConnectFailure({ detail }: { detail: string }) {
   );
 }
 
-export default function BluetoothModal({ title, anchorRef, isZh, cube, onClose, closeOnDisconnect, onConnect, connectAttempt, onSkipRememberedReconnect, fallbackPicker, macPrompt, onSubmitMac, onCancelMac, onResetGyro, allowDeviceCalibration = true, connections, selectedConnectionId, onSelectConnection, onConnectNext, connectingNext }: Props) {
+export default function BluetoothModal({ title, anchorRef, anchorAlign, isZh, cube, onClose, closeOnDisconnect, onConnect, connectAttempt, onSkipRememberedReconnect, fallbackPicker, macPrompt, onSubmitMac, onCancelMac, onResetGyro, allowDeviceCalibration = true, connections, selectedConnectionId, onSelectConnection, onConnectNext, connectingNext }: Props) {
   useSyncExternalStore(subscribeInstalledBleBridge, installedBleAvailable, () => false);
   const [connecting, setConnecting] = useState(Boolean(connectAttempt) && !cube.status.connected);
   const [connectError, setConnectError] = useState<{ stage: ConnectStage | null; detail: string } | null>(null);
@@ -272,6 +273,7 @@ export default function BluetoothModal({ title, anchorRef, isZh, cube, onClose, 
     <TimerSmartCubeDeviceModal
       key={selectedConnectionId}
       anchorRef={anchorRef}
+      anchorAlign={anchorAlign}
       closeOnDisconnect={closeOnDisconnect ?? (!connections || connections.length < 2)}
       capabilities={{
         ...WEB_TIMER_DEVICE_REGISTRY.get('smart-cube')?.capabilities,

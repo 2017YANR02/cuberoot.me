@@ -5,7 +5,7 @@ import { CompactSelect } from '@/components/CompactSelect';
 import SearchInput from '@/components/SearchInput';
 import { Flag } from '@/components/Flag';
 import { useIsMobile } from '@/hooks/useIsMobile';
-import { competitionMatchCode } from './competition-results';
+import { competitionMatchCode, competitionTableBlocked } from './competition-results';
 import { useT } from '@/hooks/useT';
 import { useLang } from '@/i18n/tr';
 import { displayCuberName } from '@/lib/cuber-name-display';
@@ -75,10 +75,10 @@ function layoutBracket(matches: CompetitionBracketMatch[]) {
   return { nodes, lanes, finals, width, height: start };
 }
 
-export function CompetitionBracketTree({ matches, labels, ownMatch, registrationIds, activeOnly = false }: {
+export function CompetitionBracketTree({ matches, labels, ownMatch, registrationIds, tableView }: {
   matches: CompetitionBracketMatch[];
   labels: Record<Side, string>;
-  activeOnly?: boolean;
+  tableView?: 'live' | 'blocked';
   ownMatch?: CompetitionBracketMatch;
   registrationIds?: ReadonlySet<string>;
 }) {
@@ -101,12 +101,13 @@ export function CompetitionBracketTree({ matches, labels, ownMatch, registration
   const active = registrationIds?.size && !own(inspected) ? null : inspected;
   const displayed = useMemo(() => section === 'all' ? matches : matches.filter(match => match.side === section), [matches, section]);
   const { nodes, lanes, finals, width, height } = useMemo(() => layoutBracket(displayed), [displayed]);
-  const activeMatches = matches.filter(match => match.status === 'in_progress');
+  const tableMatches = tableView === 'blocked'
+    ? matches.filter(competitionTableBlocked) : matches.filter(match => match.status === 'in_progress');
   const rounds = [...new Set(displayed.map(match => match.round))].sort((a, b) => a - b);
   const navLabel = { winners: t('胜者组', 'Winners'), losers: t('败者组', 'Losers'), grand_final: t('总决赛', 'Grand final'), all: t('完整树', 'Full tree') };
   const query = search.trim().toLowerCase();
-  const compact = section === 'grand_final' || !!query || activeOnly || (mobile && section !== 'all');
-  const visible = activeOnly ? activeMatches : query ? matches.filter(match =>
+  const compact = section === 'grand_final' || !!query || !!tableView || (mobile && section !== 'all');
+  const visible = tableView ? tableMatches : query ? matches.filter(match =>
     [competitionMatchCode(match), match.nameA, match.nameB, String(match.seedA ?? ''), String(match.seedB ?? '')]
       .some(value => value?.toLowerCase().includes(query)))
     : section === 'grand_final' ? displayed : displayed.filter(match => match.round === round);
@@ -170,9 +171,10 @@ export function CompetitionBracketTree({ matches, labels, ownMatch, registration
     const isOwn = own(match.playerA) || own(match.playerB);
     const hasScore = match.status === 'in_progress' || match.status === 'completed';
     const label = match.status === 'in_progress'
-      ? match.gameNumber ? t(`进行中 · 第 ${match.gameNumber} 局`, `Live · Game ${match.gameNumber}`) : t('进行中', 'Live')
+      ? match.gameNumber ? t(`第 ${match.gameNumber} 局进行中`, `Game ${match.gameNumber} in progress`) : t('进行中', 'Live')
       : match.status === 'completed' ? t('已结束', 'Complete') : match.status === 'bye' ? t('轮空', 'Bye')
-        : match.status === 'pending' ? t('等待落位', 'Awaiting seats') : t('待开赛', 'Scheduled');
+        : match.status === 'pending' ? t('等待落位', 'Awaiting seats')
+          : tableView === 'blocked' ? t('等待选手就绪', 'Waiting for competitors to get ready') : t('待开赛', 'Scheduled');
     return <article key={match.id} className="competition-match-card"
       data-site-surface="panel" data-bracket-match={match.id} data-own={isOwn || undefined} data-match-status={match.status}
       data-path={!!active && (match.playerA === active || match.playerB === active) || undefined}
@@ -200,7 +202,7 @@ export function CompetitionBracketTree({ matches, labels, ownMatch, registration
   }
 
   return <>
-    {!activeOnly && <nav className="competition-bracket-nav" aria-label={t('签表跳转', 'Jump through bracket')}>
+    {!tableView && <nav className="competition-bracket-nav" aria-label={t('签表跳转', 'Jump through bracket')}>
       <LiquidGlassChips
         ariaLabel={t('签表分区', 'Bracket section')}
         items={(['winners', 'losers', 'grand_final', 'all'] as const).filter(side => side === 'all' || matches.some(match => match.side === side))}
@@ -229,8 +231,8 @@ export function CompetitionBracketTree({ matches, labels, ownMatch, registration
         <CompactSelect value={String(round)} ariaLabel={t('跳转到轮次', 'Jump to round')} label={roundOptions.find(option => option.value === String(round))?.label}
           items={roundOptions} onChange={value => setRound(Number(value))} showArrow />}
     </nav>}
-    {compact ? <div ref={scroll} className="competition-bracket-cards" data-finals={section === 'grand_final' && !query && !activeOnly || undefined}>
-      {section === 'grand_final' && !query && !activeOnly && <div className="competition-final-feeders">
+    {compact ? <div ref={scroll} className="competition-bracket-cards" data-finals={section === 'grand_final' && !query && !tableView || undefined}>
+      {section === 'grand_final' && !query && !tableView && <div className="competition-final-feeders">
         {matches.filter(match => match.side !== 'grand_final' && visible.some(final => final.id === match.nextWin))
           .sort((a, b) => Number(a.side === 'losers') - Number(b.side === 'losers')).map(match => <section key={match.id}>
           <h3>{match.side === 'winners' ? t('胜者组决赛', 'Winners final') : t('败者组决赛', 'Losers final')}</h3>
@@ -238,7 +240,7 @@ export function CompetitionBracketTree({ matches, labels, ownMatch, registration
         </section>)}
       </div>}
       {visible.map(match => renderMatch(match))}
-      {!visible.length && <p className="competition-muted">{activeOnly ? t('暂无进行中的桌台。', 'No live tables.') : t('没有找到对局。', 'No matching tables.')}</p>}
+      {!visible.length && <p className="competition-muted">{tableView === 'blocked' ? t('暂无阻塞桌台。', 'No blocked tables.') : tableView === 'live' ? t('暂无进行中的桌台。', 'No live tables.') : t('没有找到对局。', 'No matching tables.')}</p>}
     </div> : <div className="competition-bracket-viewport">
     <div ref={scroll} className="competition-bracket-scroll" tabIndex={0} role="region" aria-label={t('双败淘汰签表，可滚动查看', 'Scrollable double-elimination bracket')}
       onPointerDown={startPan} onPointerMove={movePan} onPointerUp={endPan} onPointerCancel={endPan} onLostPointerCapture={endPan}
@@ -268,7 +270,7 @@ export function CompetitionBracketTree({ matches, labels, ownMatch, registration
         const node = nodes.get(match.id)!;
         return <section key={match.id}>
           <h3 className="competition-bracket-lane" style={{ left: node.x, top: node.y - 38 }}>
-            {match.round === 2 ? t('总决赛加赛 · BO5', 'Grand final reset · BO5') : labels.grand_final}
+            {match.round === 2 ? t('总决赛加赛（BO5）', 'Grand final reset (BO5)') : labels.grand_final}
           </h3>
           {renderMatch(match, node)}
         </section>;

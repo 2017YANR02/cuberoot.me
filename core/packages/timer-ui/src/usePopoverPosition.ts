@@ -1,13 +1,15 @@
 import { getUsableViewport } from './host-viewport';
 import { useLayoutEffect, useState, type CSSProperties, type RefObject } from 'react';
 
+export type PopoverAvoid = { scope: string; selector: string };
+
 interface PopoverPositionOptions {
   open: boolean;
   triggerRef: RefObject<HTMLElement | null>;
   panelRef: RefObject<HTMLElement | null>;
   contentAnchorRef?: RefObject<HTMLElement | null>;
   align?: 'start' | 'center' | 'end';
-  side?: 'vertical' | 'right' | 'top';
+  side?: 'vertical' | 'right' | 'top' | 'overlap' | 'overlap-start';
   viewportBottomInset?: number;
   /** Use the full viewport when neither side of the trigger fits the menu. */
   allowAnchorOverlap?: boolean;
@@ -15,6 +17,7 @@ interface PopoverPositionOptions {
   contentKey: string | number;
   /** Cascading menus scroll each column independently. Measure their full content. */
   scrollColumnSelector?: string;
+  avoid?: PopoverAvoid;
 }
 
 interface PanelGeometry {
@@ -28,10 +31,34 @@ interface PanelGeometry {
 const VIEWPORT_MARGIN = 8;
 export const POPOVER_GAP = 6;
 
+function avoidObstructions(left: number, top: number, width: number, height: number, bounds: DOMRect, rectangles: DOMRect[]) {
+  const clamp = (n: number, min: number, max: number) => Math.min(Math.max(n, min), Math.max(min, max));
+  const columns = [left, bounds.left, bounds.right - width,
+    ...rectangles.flatMap(rect => [rect.left - width - POPOVER_GAP, rect.right + POPOVER_GAP])];
+  let best: { x: number; y: number; height: number; cost: number } | undefined;
+  for (const column of columns) {
+    const x = clamp(column, bounds.left, bounds.right - width);
+    const intervals = rectangles.filter(rect => rect.left - POPOVER_GAP < x + width && rect.right + POPOVER_GAP > x)
+      .map(rect => ({ top: Math.max(bounds.top, rect.top - POPOVER_GAP), bottom: Math.min(bounds.bottom, rect.bottom + POPOVER_GAP) }))
+      .filter(rect => rect.top < rect.bottom).sort((a, b) => a.top - b.top);
+    let start = bounds.top;
+    for (const interval of [...intervals, { top: bounds.bottom, bottom: bounds.bottom }]) {
+      const available = Math.min(height, interval.top - start);
+      if (available >= Math.min(height, 96)) {
+        const y = clamp(top, start, interval.top - available);
+        const cost = Math.hypot(x - left, y - top) + (height - available) * 8;
+        if (!best || cost < best.cost) best = { x, y, height: available, cost };
+      }
+      start = Math.max(start, interval.bottom);
+    }
+  }
+  return best;
+}
+
 /** Shared viewport positioning for fixed menus, including native top-layer popovers. */
 export function usePopoverPosition({
   open, triggerRef, panelRef, contentAnchorRef, align = 'start', side = 'vertical',
-  viewportBottomInset = 0, allowAnchorOverlap = false, contentKey, scrollColumnSelector,
+  viewportBottomInset = 0, allowAnchorOverlap = false, contentKey, scrollColumnSelector, avoid,
 }: PopoverPositionOptions): CSSProperties | undefined {
   const [geometry, setGeometry] = useState<PanelGeometry | null>(null);
   useLayoutEffect(() => {
@@ -45,6 +72,7 @@ export function usePopoverPosition({
     if (popup?.hasAttribute('popover') && typeof popup.showPopover === 'function' && !popup.matches(':popover-open')) {
       popup.showPopover();
     }
+    const scope = avoid && triggerRef.current?.closest(avoid.scope);
     const positionPanel = () => {
       const trigger = triggerRef.current;
       const panel = panelRef.current;
@@ -95,30 +123,43 @@ export function usePopoverPosition({
       const columnHeight = columns.length ? Math.max(...columns.map(column => column.scrollHeight))
         + (parseFloat(panelCss.paddingTop) || 0) + (parseFloat(panelCss.paddingBottom) || 0) : 0;
       const contentHeight = columnHeight || panel.scrollHeight;
-      const desiredHeight = contentHeight ? contentHeight + borderHeight : panelRect.height;
+      const desiredHeight = side === 'overlap-start' || !contentHeight
+        ? panelRect.height : contentHeight + borderHeight;
       panel.style.maxHeight = previousMaxHeight;
       if (align === 'end') panel.style.maxWidth = previousMaxWidth;
       const placeBelow = side === 'top'
         ? aboveSpace < Math.min(desiredHeight, belowSpace)
         : belowSpace >= Math.min(desiredHeight, aboveSpace);
-      const availableHeight = side === 'right' || allowAnchorOverlap
+      const overlap = side === 'overlap' || side === 'overlap-start';
+      const availableHeight = side === 'right' || overlap || allowAnchorOverlap
         ? safeBottom - safeTop : placeBelow ? belowSpace : aboveSpace;
       // Keep the aligned edge fixed if live content changes the panel's size.
-      const alignEnd = align === 'end' && side !== 'right';
+      const alignEnd = align === 'end' && side !== 'right' && !overlap;
       const panelRight = Math.min(safeRight, Math.max(safeLeft + desiredWidth, anchor.right));
       const maxWidth = alignEnd ? Math.max(0, panelRight - safeLeft) : safeWidth;
       const maxHeight = alignEnd ? (placeBelow ? belowSpace : aboveSpace) : Math.min(Math.max(0, desiredHeight), availableHeight);
-      const top = alignEnd ? (placeBelow ? belowTop : aboveBottom)
+      const top = overlap ? Math.max(safeTop, Math.min(anchor.top + (side === 'overlap-start' ? 0 : (anchor.height - maxHeight) / 2), safeBottom - maxHeight))
+        : alignEnd ? (placeBelow ? belowTop : aboveBottom)
         : side === 'right'
         ? Math.max(safeTop, Math.min(anchor.top, safeBottom - maxHeight))
         : placeBelow
         ? Math.max(safeTop, Math.min(belowTop, safeBottom - maxHeight))
         : Math.max(safeTop, anchor.top - POPOVER_GAP - maxHeight);
-      const horizontalOrigin = alignEnd ? panelRight : left;
-      const translate = alignEnd ? (placeBelow ? '-100% 0' : '-100% -100%') : undefined;
-      setGeometry(previous => previous?.left === horizontalOrigin && previous.top === top
-        && previous.maxHeight === maxHeight && previous.maxWidth === maxWidth && previous.translate === translate
-        ? previous : { left: horizontalOrigin, maxHeight, maxWidth, top, translate });
+      const rectangles = avoid && scope ? [...scope.querySelectorAll(avoid.selector)].filter(node =>
+        node.getClientRects().length && getComputedStyle(node).visibility === 'visible',
+      ).map(node => node.getBoundingClientRect()).filter(rect => rect.width && rect.height) : [];
+      const free = rectangles.length ? avoidObstructions(left, top, desiredWidth, maxHeight,
+        new DOMRect(safeLeft, safeTop, safeRight - safeLeft, safeBottom - safeTop), rectangles) : undefined;
+      const placed = {
+        left: free?.x ?? (alignEnd ? panelRight : left),
+        top: free?.y ?? top,
+        maxHeight: free?.height ?? maxHeight,
+        maxWidth,
+        translate: !free && alignEnd ? (placeBelow ? '-100% 0' : '-100% -100%') : undefined,
+      };
+      setGeometry(previous => previous?.left === placed.left && previous.top === placed.top
+        && previous.maxHeight === placed.maxHeight && previous.maxWidth === placed.maxWidth && previous.translate === placed.translate
+        ? previous : placed);
     };
 
     const onScroll = (event: Event) => {
@@ -130,18 +171,21 @@ export function usePopoverPosition({
 
     positionPanel();
     const frame = requestAnimationFrame(positionPanel);
+    const observer = scope && new MutationObserver(positionPanel);
+    if (scope) observer?.observe(scope, { attributes: true, subtree: true, attributeFilter: ['data-stage', 'data-hide-scramble'] });
     window.addEventListener('resize', positionPanel);
     window.addEventListener('scroll', onScroll, true);
     window.visualViewport?.addEventListener('resize', positionPanel);
     window.visualViewport?.addEventListener('scroll', positionPanel);
     return () => {
       cancelAnimationFrame(frame);
+      observer?.disconnect();
       window.removeEventListener('resize', positionPanel);
       window.removeEventListener('scroll', onScroll, true);
       window.visualViewport?.removeEventListener('resize', positionPanel);
       window.visualViewport?.removeEventListener('scroll', positionPanel);
     };
-  }, [align, side, contentAnchorRef, contentKey, open, panelRef, triggerRef, viewportBottomInset, allowAnchorOverlap, scrollColumnSelector]);
+  }, [align, side, contentAnchorRef, contentKey, open, panelRef, triggerRef, viewportBottomInset, allowAnchorOverlap, scrollColumnSelector, avoid]);
 
   return geometry ? {
     left: geometry.left,

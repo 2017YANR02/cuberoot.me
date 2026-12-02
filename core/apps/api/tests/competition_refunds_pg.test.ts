@@ -60,6 +60,8 @@ describe.skipIf(!databaseUrl)('paid competition refund with real PostgreSQL fulf
       INSERT INTO platform_competition_sessions(id,event_id,starts_at,ends_at,capacity,supervisor_user_id) VALUES('${session}','${event}',NOW()+INTERVAL '1 hour',NOW()+INTERVAL '2 hours',1,2);`);
     await db.unsafe(migration('0356_competition_unified_workflow.sql'));
     await db.unsafe(migration('0365_competition_test_mode.sql'));
+    await db.unsafe(migration('0357_competition_double_elimination.sql'));
+    await db.unsafe(migration('0378_competition_completion.sql'));
   }, 60_000);
   afterAll(async () => {
     vi.unstubAllEnvs(); await db?.end();

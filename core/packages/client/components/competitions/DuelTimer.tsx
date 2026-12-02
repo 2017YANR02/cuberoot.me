@@ -3,12 +3,16 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { COMPETITION_STAGE_LIMIT_MS, inspectionPenalty } from '@cuberoot/shared/timer';
 import { useT } from '@/hooks/useT';
+import { TimingSurface } from '@cuberoot/timer-ui';
+import { competitionErrorMessage } from './competition-error';
 import { formatWcaResult } from '@/lib/wca-format-result';
 import { attemptValue } from './competition-results';
 import { persistItem } from '@/lib/safe-storage';
 import { recordCompetitionDuel, setCompetitionDuelPhase, type CompetitionAttemptResult, type CompetitionDuel } from '@/lib/online-competition-api';
 
 import type { Readout } from './CompetitionArenaParts';
+import { CompetitionDnfButton } from './CompetitionPriority';
+import { CompetitionTimerFace } from './CompetitionTimerFace';
 import { useCompetitionTimerControls } from './useCompetitionTimerControls';
 const DNF = { centiseconds: null, penalty: 'DNF' } as const;
 type PendingResult = { result: CompetitionAttemptResult; key: string };
@@ -24,6 +28,8 @@ export function DuelTimer({ duel, clockOffset, onSaved, onReadout, preview }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const requestActive = useRef(false);
+  const surfaceRef = useRef<HTMLDivElement>(null);
+  const abandonKey = useRef<string>(undefined);
   const key = `competition-duel-result:${duel.id}:${duel.gameNumber}`;
   const authority = duel.activeGame?.authoritativeTiming === true;
   const inspectAt = duel.activeGame?.inspectAt ?? localPhase.inspectAt;
@@ -68,17 +74,19 @@ export function DuelTimer({ duel, clockOffset, onSaved, onReadout, preview }: {
       setSaved(true);
       try { localStorage.removeItem(key); } catch { /* The result is already on the server. */ }
       onSaved();
-    } catch (cause) { setError(String(cause instanceof Error ? cause.message : cause)); }
+    } catch (cause) { setError(competitionErrorMessage(cause, t('本局成绩提交失败，请重试。', 'Could not submit this game result. Try again.'))); }
     finally { requestActive.current = false; setBusy(false); }
   }
 
-  async function changePhase(phase: 'inspecting' | 'solving' | 'timeout') {
+  async function changePhase(phase: 'inspecting' | 'solving' | 'timeout' | 'abandoned') {
     if (requestActive.current || pending || saved) return;
     requestActive.current = true;
     setBusy(true); setError('');
     const localNow = new Date(performance.now() + clockOffset).toISOString();
     try {
-      const response = await setCompetitionDuelPhase(duel.id, duel.gameNumber, phase);
+      const response = phase === 'abandoned'
+        ? await setCompetitionDuelPhase(duel.id, duel.gameNumber, phase, abandonKey.current ??= crypto.randomUUID())
+        : await setCompetitionDuelPhase(duel.id, duel.gameNumber, phase);
       if (response?.result) {
         setPending({ result: response.result, key: '' });
         setSaved(true);
@@ -90,7 +98,11 @@ export function DuelTimer({ duel, clockOffset, onSaved, onReadout, preview }: {
         inspectAt: response?.inspectAt ?? inspectAt ?? localNow,
         solveAt: response?.solveAt ?? (phase === 'solving' ? localNow : null),
       });
-    } catch (cause) { setError(String(cause instanceof Error ? cause.message : cause)); }
+    } catch (cause) {
+      setError(competitionErrorMessage(cause, phase === 'abandoned'
+        ? t('放弃提交失败，请重试。', 'Could not submit the DNF. Try again.')
+        : t('计时状态同步失败，请重试。', 'Could not sync timing. Try again.')));
+    }
     finally { requestActive.current = false; setBusy(false); }
   }
 
@@ -114,13 +126,10 @@ export function DuelTimer({ duel, clockOffset, onSaved, onReadout, preview }: {
     return () => clearInterval(retry);
   }, [authority, expired, pending, saved]);
 
-  const { ready: heldReady } = useCompetitionTimerControls({
-    phase: solveAt ? 'solve' : inspectAt ? 'inspection' : 'scramble',
-    disabled: !!pending || saved || busy || expired,
-    onInspect: () => { void changePhase('inspecting'); },
-    onStart: () => { void changePhase('solving'); },
-    onStop: stop,
-  });
+  const locked = !!pending || saved || busy || expired;
+  const start = () => { void changePhase('solving'); };
+  const controls = useCompetitionTimerControls({ phase: solveAt ? 'solve' : 'waiting',
+    disabled: locked, onStart: start, onStop: stop });
 
   const result = pending?.result;
   useLayoutEffect(() => {
@@ -133,39 +142,32 @@ export function DuelTimer({ duel, clockOffset, onSaved, onReadout, preview }: {
   const display = result ? formatWcaResult(attemptValue({ ...result, penalty: result.penalty === '+2' ? 'none' : result.penalty }), duel.project, 'single') + (result.penalty === '+2' ? ' +2' : '')
     : expired ? 'DNF' : solveAt ? (elapsedCentiseconds ? formatWcaResult(elapsedCentiseconds, duel.project, 'single') : '0.00')
       : inspectAt ? inspectionStatus === '+2' ? '+2' : `${Math.max(0, Math.ceil((limit * 1000 - inspection) / 1000))}s`
-        : deadline === null ? `${limit}s` : `${Math.max(0, Math.ceil((deadline - now) / 1000))}s`;
+        : '0.00';
 
   const running = !!solveAt && !pending && !expired;
-  const output = <output aria-label={t('对战计时', 'Match timer')} aria-live="off" data-ready={heldReady || undefined}>{display}</output>;
-  const clockStage = pending ? 'finished' : running ? 'running' : inspectAt ? 'inspecting' : 'scrambling';
-  return <div className="competition-duel-timer">
-    <div className="competition-stage-center" data-timer>
-      {preview && !inspectAt && !solveAt && !pending ? preview : <div className="competition-duel-clock" key={clockStage}>
-        {running ? <button type="button" className="competition-timer-hotzone" onClick={stop}
-          aria-label={t('停表', 'Stop timer')} data-competition-timer-control>{output}</button> : output}
-      </div>}
+  return <div className="competition-duel-timer" data-hide-scramble={running || !!pending || undefined}>
+    <div className="competition-stage-center competition-timing-face" data-timer>
+      <div className="competition-duel-clock">
+        <TimingSurface surfaceRef={surfaceRef} className="competition-duel-timing-surface"
+          phase={pending || expired ? 'stopped' : running ? 'running' : controls.ready ? 'ready' : 'idle'}
+          colorClass={display === 'DNF' ? 'dnf' : running ? 'running' : controls.ready ? 'ready' : ''}
+          digits={<CompetitionTimerFace display={display} mode={pending || expired ? 'finished' : running ? 'solve' : 'waiting'}
+            disabled={locked} controls={controls} onStart={start} onStop={stop} />} />
+      </div>
     </div>
     <div className="competition-stage-reading competition-ordinary-controls">
-      <div className="competition-ordinary-hints">
-        {!pending && <div key={clockStage} className="competition-arena-fade">
-          <p className="competition-muted competition-keyboard-hint">{running
-            ? t('按任意键或点击计时区停表。', 'Press any key or click the timer to stop.')
-            : inspectAt ? heldReady ? t('已就绪，松开空格起表。', 'Ready. Release Space to start.')
-              : t('长按空格准备，松开起表。', 'Hold Space to get ready, then release to start.')
-              : t('核对打乱图后，按空格进入观察。', 'Check the cube net, then press Space to inspect.')}</p>
-          <p className="competition-muted competition-touch-hint">{running
-            ? t('轻触计时热区停表。', 'Tap the timer area to stop.')
-            : inspectAt ? t('点击下方按钮开始还原。', 'Tap below to start solving.')
-              : t('核对打乱图后点击下方按钮进入观察。', 'Check the cube net, then tap below to inspect.')}</p>
-        </div>}
-        {error && <p className="competition-error" role="alert">{error}</p>}
-      </div>
-      <div className="competition-toolbar competition-duel-actions">
-        {pending ? <button className="competition-primary competition-focus-action" type="button" disabled={busy || saved} onClick={() => void submit(pending)}>{t('提交本局成绩', 'Submit game result')}</button>
-          : <button className="competition-primary competition-focus-action" type="button" disabled={busy || expired} data-competition-timer-control
-            onClick={solveAt ? stop : () => void changePhase(inspectAt ? 'solving' : 'inspecting')}>{solveAt ? t('停表', 'Stop timer') : inspectAt ? t('开始还原', 'Start solve') : t('打乱完成，开始观察', 'Scrambled, start inspection')}</button>}
-        {!pending && !solveAt && <button className="competition-secondary" type="button" disabled={busy} onClick={() => queue(DNF)}>DNF</button>}
-      </div>
+      {preview && !inspectAt && !solveAt && !pending && <div className="competition-timing-net">{preview}</div>}
+      {!pending && <p className="competition-muted">{running
+        ? t('按任意键或点计时数字停表。', 'Press any key or tap the time to stop.')
+        : controls.ready ? t('松开起表。', 'Release to start.')
+          : t('打乱后长按空格或计时区，松开起表。', 'After scrambling, hold Space or the timer, then release to start.')}</p>}
+      {error && <p className="competition-error" role="alert">{error}</p>}
+      {pending && <button className="competition-primary competition-focus-action" type="button" disabled={busy || saved}
+        onClick={() => void submit(pending)}>{t('提交本局成绩', 'Submit game result')}</button>}
+      {!pending && <CompetitionDnfButton disabled={locked} onConfirm={() => {
+        if (running) void changePhase('abandoned');
+        else queue(DNF);
+      }} />}
     </div>
   </div>;
 }

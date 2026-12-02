@@ -450,6 +450,37 @@
     width: 44px;
     height: 44px;
   }
+  .timer-solve-detail-modal--bounded .timer-solve-detail-full-head .timer-solve-detail-inner:has(> .timer-solve-detail-header-actions > .timer-solve-detail-action) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 0 8px;
+
+    > .timer-solve-detail-close { grid-column: 3; grid-row: 1; }
+    > .timer-solve-detail-header-actions { grid-column: 1 / -1; grid-row: 2; }
+  }
+}
+
+body:has(> .timer-solve-detail-overlay--bounded) { overflow: hidden; }
+
+/* Competition replays keep the centered window on touch and narrow screens. */
+@media (width < 900px), (hover: none), (pointer: coarse), (pointer: none) {
+  .timer-solve-detail-overlay--bounded {
+    padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+      max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  }
+
+  .timer-solve-detail-modal--bounded {
+    box-sizing: border-box;
+    height: min(900px, 90vh);
+    max-height: 100%;
+    max-width: 1040px;
+    border: 1px solid var(--border-default);
+    border-radius: 8px;
+  }
+
+  @supports (height: 100dvh) {
+    .timer-solve-detail-modal--bounded { height: min(900px, 90dvh); }
+  }
 }
 
 /* iOS zooms focused controls below 16px, displacing the full-page header. */

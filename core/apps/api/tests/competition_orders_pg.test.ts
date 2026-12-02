@@ -41,8 +41,12 @@ vi.mock('../src/platform/auth.js',()=>({
 import { sql as db } from '../src/db/connection.js';
 import { smartCubeTargetFacelets, SOLVED_SMART_CUBE_FACELETS } from '@cuberoot/shared/smart-cube/cubie';
 import { TokenVerifier, TrackSource } from 'livekit-server-sdk';
+import { ParticipantInfo_State } from '@livekit/protocol';
 const app=new Hono();
 const databaseUrl=process.env.COMPETITION_TEST_DATABASE_URL;
+const cameraCheckIn = { cameraReady: true };
+const liveCamera = (id: number) => ({ identity: `u${id}`, state: ParticipantInfo_State.ACTIVE,
+  tracks: [{ source: TrackSource.CAMERA, muted: false }] });
 const smartCheckIn = { deviceBrand: 'GAN', deviceName: 'GAN 16 test', facelets: SOLVED_SMART_CUBE_FACELETS };
 
 
@@ -87,6 +91,9 @@ describe.skipIf(!databaseUrl)('real competition order HTTP and PostgreSQL transa
     await db.unsafe(migration('0365_competition_test_mode.sql'));
     await db.unsafe(migration('0368_competition_checkin_gate.sql'));
     await db.unsafe(migration('0369_competition_duel_seats.sql'));
+    await db.unsafe(migration('0377_competition_abandoned_attempt.sql'));
+    await db.unsafe(migration('0378_competition_completion.sql'));
+    await db.unsafe(migration('0379_competition_late_cube_connection.sql'));
     await db.unsafe(`INSERT INTO app_users(id) VALUES(1),(2),(3),(4),(5);
       UPDATE app_users SET is_admin=true WHERE id=1;
       INSERT INTO organizations(id,slug,name,created_by_user_id,competition_organizer_approved_at) VALUES('${org}','order-test','Order test',1,NOW());
@@ -232,14 +239,14 @@ describe.skipIf(!databaseUrl)('real competition order HTTP and PostgreSQL transa
     const full=await request(4,randomUUID(),randomUUID());expect(full.status).toBe(409);
     expect((await db.unsafe(`SELECT COUNT(*)::integer n FROM platform_orders`))[0].n).toBe(1);
   },30_000);
-  it('admits only the checked-in entrant and assigned supervisor and signs restricted room credentials',async()=>{
+  it('admits the entrant and assigned supervisor for camera check-in and signs restricted credentials',async()=>{
     const registration=(await db.unsafe(`SELECT id,competition_video_generation generation FROM platform_event_registrations WHERE user_id=3`))[0];
     const token=(user:number)=>app.request('/v1/video/competition/token',{method:'POST',headers:{'Content-Type':'application/json','Test-User':String(user)},body:JSON.stringify({registrationId:registration.id})});
     // Before the session and before check-in neither party may obtain credentials.
     expect((await token(3)).status).toBe(403);
     await db.unsafe(`UPDATE platform_competition_sessions SET starts_at=NOW()-INTERVAL '1 minute' WHERE id=$1`,[session]);
     expect(await (await myEntries(3)).json()).toMatchObject({ entries: [{ registrationId: registration.id, device: 'ordinary', action: 'check_in' }] });
-    expect((await token(3)).status).toBe(403);
+    expect((await token(3)).status).toBe(200);
     await db.unsafe(`UPDATE platform_event_registrations SET checked_in_at=NOW() WHERE id=$1`,[registration.id]);
     expect(await (await myEntries(3)).json()).toMatchObject({ entries: [{ registrationId: registration.id, action: 'enter' }] });
     expect((await token(1)).status).toBe(403);
@@ -250,7 +257,7 @@ describe.skipIf(!databaseUrl)('real competition order HTTP and PostgreSQL transa
       const body=await response.json();const room=`competition-${registration.id}-${registration.generation}`;
       expect(body).toMatchObject({identity:`u${user}`,room,maxParticipants:2,url:'wss://competition-fixture.invalid'});
       const claims=await verifier.verify(body.token);
-      expect(claims).toMatchObject({sub:`u${user}`,video:{roomJoin:true,room,canPublish:true,canSubscribe:true,canPublishData:false,canPublishSources:['camera','microphone']},roomConfig:{maxParticipants:2}});
+      expect(claims).toMatchObject({sub:`u${user}`,video:{roomJoin:true,room,canPublish:true,canSubscribe:true,canPublishData:false,canPublishSources:user === 3 ? ['camera','microphone'] : ['microphone']},roomConfig:{maxParticipants:2}});
     }
     // Simulate a committed reassignment/refund while the external capacity lookup is in flight.
     state.rooms.mockImplementationOnce(async()=>{await db.unsafe(`UPDATE platform_event_registrations SET competition_video_generation=gen_random_uuid() WHERE id=$1`,[registration.id]);return [];});
@@ -331,7 +338,8 @@ describe.skipIf(!databaseUrl)('real competition order HTTP and PostgreSQL transa
         expect(result.status, await result.text()).toBe(200);
       } else {
         expect((await post(registration + '/self-attempts/next', {})).status).toBe(409);
-        expect((await post(registration + '/check-in', {})).status).toBe(200);
+        expect((await post(registration + '/check-in', {})).status).toBe(409);
+        expect((await post(registration + '/check-in', cameraCheckIn)).status).toBe(200);
         expect((await post(registration + '/self-attempts/next', {}, 4)).status).toBe(403);
         expect((await post(registration + '/arena', {})).status).toBe(200);
         const arena = (id: string, user = 3) => app.request(id + '/arena', { headers: { 'Test-User': String(user) } });
@@ -346,12 +354,11 @@ describe.skipIf(!databaseUrl)('real competition order HTTP and PostgreSQL transa
           expect(await (await arena(registration)).json()).toMatchObject({ roundNumber: index + 1, scramble: expect.any(String) });
           const complete = registration + '/self-attempts/' + (index + 1) + '/complete';
           if (index === 0) {
-            expect((await post(complete, score)).status).toBe(400);
             const clipId = randomUUID();
             await db.unsafe(`INSERT INTO platform_competition_evidence(id,registration_id,uploaded_by,mime,size_bytes,attempt_number)
               VALUES($1,$2,3,'video/mp4',100,1)`, [clipId, entry.id]);
             expect((await post(complete, { ...score, recordingEvidenceId: randomUUID() })).status).toBe(400);
-            const attached = await post(complete, { ...score, recordingEvidenceId: clipId });
+            const attached = await post(complete, score);
             expect(attached.status, await attached.clone().text()).toBe(200);
             const listEvidence = (user: string) => app.request(registration + '/evidence', { headers: { 'Test-User': user } });
             expect(await (await listEvidence('1')).json()).toMatchObject({ evidence: [{ id: clipId, attemptNumber: 1 }] });
@@ -363,7 +370,7 @@ describe.skipIf(!databaseUrl)('real competition order HTTP and PostgreSQL transa
             expect(await cleared.json()).toMatchObject({ reviewRequired: false, centiseconds: score.centiseconds, penalty: 'none' });
             continue;
           }
-          const response = await post(complete, { ...score, recordedLocally: true });
+          const response = await post(complete, score);
           expect(response.status, JSON.stringify(await response.clone().json())).toBe(200);
           expect(await response.json()).toEqual({ finished: index === 4 });
         }
@@ -375,7 +382,7 @@ describe.skipIf(!databaseUrl)('real competition order HTTP and PostgreSQL transa
         const smart = base + '/registrations/' + entry.id;
         const opponent = base + '/registrations/' + peer.id;
         const snapshot = (entry: string, user: number) => app.request(entry + '/arena', { headers: { 'Test-User': String(user) } }).then(res => res.json());
-        expect(await snapshot(smart, 3)).toMatchObject({ checkedIn: false, roomId: null, seated: false, scramble: null, credentials: null });
+        expect(await snapshot(smart, 3)).toMatchObject({ checkedIn: false, roomId: expect.any(String), seated: true, scramble: expect.any(String), credentials: null });
         expect((await post(smart + '/arena', {})).status).toBe(409);
         for (const invalid of [{}, { ...smartCheckIn, deviceBrand: ' ' }, { ...smartCheckIn, deviceName: 'x'.repeat(101) },
           { ...smartCheckIn, facelets: 'U'.repeat(54) }, { ...smartCheckIn, facelets: 'X' + smartCheckIn.facelets.slice(1) },
@@ -387,21 +394,22 @@ describe.skipIf(!databaseUrl)('real competition order HTTP and PostgreSQL transa
         const ready = await post(smart + '/arena', {});
         expect(ready.status, await ready.clone().text()).toBe(200);
         const initial = await snapshot(smart, 3);
-        expect(initial).toMatchObject({ roundNumber: 1, seated: true, scramble: null });
-        expect(Date.parse(initial.startsAt) - Date.parse(initial.serverNow)).toBeGreaterThan(4000);
-        expect(Date.parse(initial.startsAt) - Date.parse(initial.serverNow)).toBeLessThanOrEqual(5000);
-        expect(await db.unsafe('SELECT registration_id FROM platform_competition_attempts WHERE registration_id=$1', [late.id])).toEqual([]);
+        expect(initial).toMatchObject({ roundNumber: 1, seated: true, scramble: expect.any(String) });
+        const [scheduled] = await db.unsafe('SELECT starts_at FROM platform_competition_sessions WHERE event_id=$1', [draft.id]);
+        expect(Date.parse(initial.startsAt)).toBe(+scheduled.starts_at);
+        expect(await db.unsafe('SELECT registration_id FROM platform_competition_attempts WHERE registration_id=$1', [late.id]))
+          .toEqual([{ registration_id: late.id }]);
         await db.unsafe("UPDATE platform_competition_arena_rounds SET starts_at=clock_timestamp()-INTERVAL '30 seconds' WHERE id=$1", [initial.roomId]);
         await db.unsafe('UPDATE platform_competition_attempts SET issued_at=(SELECT starts_at FROM platform_competition_arena_rounds WHERE id=$1) WHERE arena_round_id=$1', [initial.roomId]);
         const first = await snapshot(smart, 3);
         expect(first.scramble).toEqual(expect.any(String));
-        expect(first.players.map((player: { id: string }) => player.id)).toEqual([entry.id]);
+        expect(first.players.map((player: { id: string }) => player.id).sort()).toEqual([late.id, entry.id, peer.id].sort());
         expect(await (await myEntries(4)).json()).toMatchObject({
           entries: [expect.objectContaining({ registrationId: peer.id, device: 'smart', action: 'check_in' })],
         });
-        expect(await snapshot(opponent, 4)).toMatchObject({ checkedIn: false, roomId: null, seated: false, scramble: null, credentials: null });
+        expect(await snapshot(opponent, 4)).toMatchObject({ checkedIn: false, roomId: first.roomId, seated: true, scramble: first.scramble, credentials: null });
         expect((await post(opponent + '/check-in', smartCheckIn, 4)).status).toBe(200);
-        expect(await snapshot(opponent, 4)).toMatchObject({ checkedIn: true, roomId: first.roomId, seated: false, scramble: null, credentials: null });
+        expect(await snapshot(opponent, 4)).toMatchObject({ checkedIn: true, roomId: first.roomId, seated: true, scramble: first.scramble, credentials: expect.any(Object) });
         expect((await post(opponent + '/arena', {}, 4)).status).toBe(200);
         expect(await snapshot(opponent, 4)).toMatchObject({ checkedIn: true, seated: true, roundNumber: 1, startsAt: first.startsAt, scramble: first.scramble });
         const { authorizeCompetitionLive } = await import('../src/platform/competition_live.js');
@@ -409,10 +417,12 @@ describe.skipIf(!databaseUrl)('real competition order HTTP and PostgreSQL transa
         expect(await authorizeCompetitionLive(first.roomId, { ...first.credentials, playerId: '000004' })).toBe(false);
         const endpoint = smart + '/attempts/1/telemetry';
         replayEndpoint = endpoint;
-        const bind = { serverIssuedAt: first.startsAt, scramble: first.scramble, startFacelets: smartCubeTargetFacelets(first.scramble) };
+        const bind = { serverIssuedAt: first.startsAt, scramble: first.scramble, startFacelets: smartCubeTargetFacelets(first.scramble), lateConnection: true };
         const start = await post(endpoint + '/start', bind);
         expect(start.status, await start.clone().text()).toBe(201);
         const { runId } = await start.json();
+        expect((await db.unsafe('SELECT late_device_connection FROM platform_competition_attempts WHERE registration_id=$1', [entry.id]))[0])
+          .toEqual({ late_device_connection: true });
         await db.unsafe("UPDATE platform_competition_device_reports SET started_at=clock_timestamp()-INTERVAL '25 seconds' WHERE registration_id=$1", [entry.id]);
         await db.unsafe("UPDATE platform_competition_attempts SET inspect_at=clock_timestamp()-INTERVAL '25 seconds' WHERE registration_id=$1", [entry.id]);
         const autoStarted = await snapshot(smart, 3);
@@ -430,7 +440,13 @@ describe.skipIf(!databaseUrl)('real competition order HTTP and PostgreSQL transa
         expect(await snapshot(smart, 3)).toMatchObject({ roundNumber: 1, scramble: first.scramble });
         expect((await db.unsafe("SELECT centiseconds,penalty,review_required FROM platform_competition_attempts WHERE registration_id=$1", [entry.id]))[0])
           .toMatchObject({ centiseconds: 450, penalty: 'none', review_required: false });
+        const earlyAbandon = await post(opponent + '/arena/phase', { attemptNumber: 1, phase: 'abandoned' }, 4);
+        expect(earlyAbandon.status).toBe(409);
+        expect((await post(smart + '/arena/phase', { attemptNumber: 1, phase: 'abandoned' }, 4)).status).toBe(403);
+        expect(await (await app.request(replayEndpoint, { headers: { 'Test-User': '3' } })).json())
+          .toMatchObject({ report: { durationMs: 4500, moves: expect.any(Array) } });
         await db.unsafe("UPDATE platform_competition_arena_rounds SET starts_at=clock_timestamp()-INTERVAL '120 seconds' WHERE id=$1", [first.roomId]);
+        await db.unsafe('UPDATE platform_competition_attempts SET issued_at=(SELECT starts_at FROM platform_competition_arena_rounds WHERE id=$1) WHERE arena_round_id=$1 AND attempt_number=1', [first.roomId]);
         const countdown = await snapshot(smart, 3);
         expect(countdown).toMatchObject({ roundNumber: 2, scramble: null, players: expect.arrayContaining([
           expect.objectContaining({ id: peer.id, attempts: [expect.objectContaining({ penalty: 'DNF', dnfReason: 'scramble_timeout' })] }),
@@ -458,7 +474,7 @@ describe.skipIf(!databaseUrl)('real competition order HTTP and PostgreSQL transa
           ] }]),
         });
         expect(await db.unsafe('SELECT attempt_number,scramble FROM platform_competition_attempts WHERE registration_id=$1 ORDER BY attempt_number', [late.id]))
-          .toEqual([{ attempt_number: 1, scramble: '' }, { attempt_number: 2, scramble: second.scramble }]);
+          .toEqual([{ attempt_number: 1, scramble: first.scramble }, { attempt_number: 2, scramble: second.scramble }]);
         expect(await (await post(lateSeat + '/arena/phase', { attemptNumber: 2, phase: 'disconnected' }, 2)).json()).toEqual({ dnfReason: 'disconnected' });
         const lost = await post(opponent + '/arena/phase', { attemptNumber: 2, phase: 'disconnected' }, 4);
         expect(await lost.json()).toEqual({ dnfReason: 'disconnected' });
@@ -469,6 +485,19 @@ describe.skipIf(!databaseUrl)('real competition order HTTP and PostgreSQL transa
         expect(await snapshot(smart, 3)).toMatchObject({ roundNumber: 3, scramble: null, players: expect.arrayContaining([
           expect.objectContaining({ id: entry.id, attempts: [expect.anything(), expect.objectContaining({ penalty: 'DNF', dnfReason: 'solve_timeout' })] }),
         ]) });
+        await db.unsafe(`UPDATE platform_competition_attempts SET issued_at=NOW()-INTERVAL '5 seconds',
+          inspect_at=NOW()-INTERVAL '4 seconds',solve_at=NOW()-INTERVAL '2 seconds'
+          WHERE registration_id=$1 AND attempt_number=3`, [entry.id]);
+        const abandonKey = randomUUID();
+        const abandon = () => app.request(smart + '/arena/phase', { method: 'POST', headers: {
+          'Content-Type': 'application/json', 'Idempotency-Key': abandonKey, 'Test-User': '3',
+        }, body: JSON.stringify({ attemptNumber: 3, phase: 'abandoned' }) });
+        const result = await abandon();
+        expect(result.status, await result.clone().text()).toBe(200);
+        expect(await result.json()).toEqual({ dnfReason: 'abandoned' });
+        expect((await abandon()).headers.get('Idempotency-Replayed')).toBe('true');
+        expect(await db.unsafe("SELECT penalty,dnf_reason FROM platform_competition_attempts WHERE registration_id=$1 AND attempt_number=3", [entry.id]))
+          .toEqual([{ penalty: 'DNF', dnf_reason: 'abandoned' }]);
       }
       expect(await (await app.request(base + '/' + draft.id + '/results')).json()).toMatchObject({
         results: [{ id: entry.id, device: 'ordinary', rank: 1, averageCentiseconds: 1400, attempts: scores }],
@@ -487,6 +516,7 @@ describe.skipIf(!databaseUrl)('real competition order HTTP and PostgreSQL transa
         expect((await app.request(replayEndpoint, { headers: { 'Test-User': '1' } })).status).toBe(403);
         expect(await (await app.request(replayEndpoint, { headers: { 'Test-User': '3' } })).json()).toMatchObject({ report: { deviceBrand: 'fixture' } });
         await db.unsafe("UPDATE platform_events SET ends_at=NOW()-INTERVAL '1 second' WHERE id=$1", [draft.id]);
+        await db.unsafe("UPDATE platform_competitions SET registration_closes_at=NOW()-INTERVAL '2 minutes' WHERE event_id=$1", [draft.id]);
         await db.unsafe("UPDATE platform_competition_sessions SET ends_at=NOW()-INTERVAL '1 second' WHERE event_id=$1", [draft.id]);
         expect((await post(base + '/' + draft.id + '/close-sessions', {}, 1, true)).status).toBe(200);
         expect((await post(base + '/' + draft.id + '/finalize', {}, 1, true)).status).toBe(200);
@@ -532,7 +562,7 @@ describe.skipIf(!databaseUrl)('real competition order HTTP and PostgreSQL transa
     if (!lobby && device === 'ordinary') {
       const entrants = await db.unsafe('SELECT id,user_id FROM platform_event_registrations WHERE event_id=$1', [draft.id]);
       for (const { id, user_id } of entrants) {
-        expect((await post(base + '/registrations/' + id + '/check-in', {}, Number(user_id))).status).toBe(200);
+        expect((await post(base + '/registrations/' + id + '/check-in', cameraCheckIn, Number(user_id))).status).toBe(200);
       }
     }
     const generations = await Promise.all([post(path + '/brackets/generate', {}, 1), post(path + '/brackets/generate', {}, 1)]);
@@ -545,9 +575,9 @@ describe.skipIf(!databaseUrl)('real competition order HTTP and PostgreSQL transa
     return { base, eventId: draft.id, path, post, read };
   }
 
-  it.each(['division check-in', 'scheduled start'])('opens an early ready duel table at %s', async gate => {
+  it('opens the first duel after both players check in while the rest of the division is absent', async () => {
     const { base, eventId, post, read } = await createBracket(
-      gate === 'division check-in' ? 'check-in-bracket-early' : 'check-in-bracket-scheduled', [2, 3, 4, 5], 'smart', true,
+      'check-in-bracket-early', [2, 3, 4, 5], 'smart', true,
     );
     const { matches } = await read();
     const tables = matches.filter((match: { round: number; side: string }) => match.side === 'winners' && match.round === 1);
@@ -568,16 +598,8 @@ describe.skipIf(!databaseUrl)('real competition order HTTP and PostgreSQL transa
     for (const player of [playerA, playerB]) {
       expect((await post(seat + '/ready', { gameNumber: 1 }, userFor(player))).status).toBe(200);
     }
-    expect(await get()).toMatchObject({ ownReady: true, opponentReady: true, startAt: null, scramble: null });
-    const { startReadyCompetitionGames } = await import('../src/routes/platform_competition_brackets.js');
-    await startReadyCompetitionGames();
-    expect((await get()).startAt).toBeNull();
-    if (gate === 'division check-in') {
-      for (const player of [tables[1].playerA, tables[1].playerB]) expect((await checkIn(player)).status).toBe(200);
-    } else {
-      await db.unsafe("UPDATE platform_events SET starts_at=NOW()-INTERVAL '1 second' WHERE id=$1", [eventId]);
-    }
-    await startReadyCompetitionGames();
+    expect((await get()).opponentReady).toBe(true);
+    expect((await db.unsafe('SELECT COUNT(*)::int AS checked FROM platform_event_registrations WHERE event_id=$1 AND checked_in_at IS NOT NULL', [eventId]))[0].checked).toBe(2);
     expect(await get()).toMatchObject({ status: 'in_progress', startAt: expect.any(String), scramble: null });
     expect((await db.unsafe('SELECT scramble FROM platform_competition_match_games WHERE match_id=$1', [id]))[0].scramble).toEqual(expect.any(String));
   });
@@ -675,8 +697,9 @@ describe.skipIf(!databaseUrl)('real competition order HTTP and PostgreSQL transa
       { id: opener.playerB, rank: 3, wins: 0, eliminationSide: 'losers', eliminationRound: 2 },
     ]);
     expect((await post(path + '/finalize', {}, 1, true)).status).toBe(200);
-    expect((await db.unsafe('SELECT status,ends_at<=NOW() AS ended FROM platform_events WHERE id=$1', [eventId]))[0])
-      .toMatchObject({ status: 'completed', ended: true });
+    expect((await db.unsafe(`SELECT e.status,c.finished_at<=NOW() AS ended,e.ends_at>NOW() AS cutoff_in_future
+      FROM platform_events e JOIN platform_competitions c ON c.event_id=e.id WHERE e.id=$1`, [eventId]))[0])
+      .toMatchObject({ status: 'completed', ended: true, cutoff_in_future: true });
   }, 30000);
 
   it('keeps the first inspection timestamp, applies the official +2 and forces both timeout paths', async () => {
@@ -696,7 +719,6 @@ describe.skipIf(!databaseUrl)('real competition order HTTP and PostgreSQL transa
         [first.id, gameNumber, age]);
     }
     await begin(1, 30);
-    expect((await phase(a, 1, 'solving')).status).toBe(409);
     expect(await (await phase(a, 1, 'timeout')).json()).toEqual({ inspectAt: null, solveAt: null });
     expect((await post(seat + '/result', { gameNumber: 1, centiseconds: 40, penalty: 'none' }, a)).status).toBe(409);
     const inside = await phase(a, 1, 'inspecting');
@@ -723,6 +745,28 @@ describe.skipIf(!databaseUrl)('real competition order HTTP and PostgreSQL transa
     expect(await (await get(a)).json()).toMatchObject({ activeGame: { gameNumber: 3, scramble: null }, lastGame: { gameNumber: 2, winner: 'draw', opponentResult: { penalty: 'DNF' } } });
   }, 30_000);
 
+  it('records a voluntary duel DNF on the current game only', async () => {
+    const { base, post, read } = await createBracket('abandoned-duel', [2, 3]);
+    const match = (await read()).matches.find((row: { status: string }) => row.status === 'ready');
+    const [a, b] = await Promise.all([match.playerA, match.playerB].map(async (id: string) =>
+      Number((await db.unsafe('SELECT user_id FROM platform_event_registrations WHERE id=$1', [id]))[0].user_id)));
+    const seat = base + '/matches/' + match.id;
+    for (const player of [a, b]) expect((await post(seat + '/ready', { gameNumber: 1 }, player)).status).toBe(200);
+    await db.unsafe("UPDATE platform_competition_match_games SET start_at=NOW()-INTERVAL '3 seconds' WHERE match_id=$1", [match.id]);
+    const phase = (phase: string) => post(seat + '/phase', { gameNumber: 1, phase }, a);
+    expect((await phase('abandoned')).status).toBe(409);
+    const directStart = await phase('solving');
+    expect(directStart.status).toBe(200);
+    const direct = await directStart.json();
+    expect(direct.solveAt).toBeTruthy();
+    expect(direct.inspectAt).toBe(direct.solveAt);
+    const result = { result: { centiseconds: null, penalty: 'DNF', dnfReason: 'abandoned' } };
+    expect(await (await phase('abandoned')).json()).toMatchObject(result);
+    expect(await (await phase('abandoned')).json()).toMatchObject(result);
+    expect(await db.unsafe("SELECT result_a,result_b FROM platform_competition_match_games WHERE match_id=$1", [match.id]))
+      .toEqual([{ result_a: result.result, result_b: null }]);
+  }, 30_000);
+
   it('shares a smart duel scramble, scores automatic observation and advances after a Bluetooth loss', async () => {
     const { base, eventId, post, read } = await createBracket('arena-smart-duel', [2, 3], 'smart');
     const match = (await read()).matches.find((row: { status: string }) => row.status === 'ready');
@@ -744,7 +788,7 @@ describe.skipIf(!databaseUrl)('real competition order HTTP and PostgreSQL transa
     const game = await get(a);
     expect(await get(b)).toMatchObject({ scramble: game.scramble, startAt: game.startAt });
     const telemetry = seat + '/games/1/telemetry';
-    const bind = { serverIssuedAt: game.startAt, scramble: game.scramble, startFacelets: smartCubeTargetFacelets(game.scramble) };
+    const bind = { serverIssuedAt: game.startAt, scramble: game.scramble, startFacelets: smartCubeTargetFacelets(game.scramble), lateConnection: true };
     const started = await post(telemetry + '/start', bind, a);
     expect(started.status, await started.clone().text()).toBe(201);
     const { runId } = await started.json();
@@ -760,16 +804,29 @@ describe.skipIf(!databaseUrl)('real competition order HTTP and PostgreSQL transa
       endFacelets: SOLVED_SMART_CUBE_FACELETS, deviceBrand: 'fixture', disconnected: false }, a);
     expect(valid.status, await valid.clone().text()).toBe(201);
     expect(await get(a)).toMatchObject({ gameNumber: 1, ownResult: { centiseconds: 400, penalty: 'none' }, opponentFinished: false });
-    expect(await get(b)).toMatchObject({ activeGame: { opponentResult: { centiseconds: 400, penalty: 'none' } } });
+    const metrics = { moveCount: moves.length, durationMs: 4000 };
+    expect(await get(b)).toMatchObject({ activeGame: {
+      opponentResult: { centiseconds: 400, penalty: 'none' }, opponentMetrics: metrics, ownMetrics: null,
+    } });
     const lost = await post(seat + '/phase', { gameNumber: 1, phase: 'disconnected', disconnected: true }, b);
     expect(lost.status, await lost.clone().text()).toBe(200);
     expect(await get(a)).toMatchObject({ gameNumber: 2, scramble: null, ownScore: 1,
-      lastGame: { winner: 'own', opponentResult: { penalty: 'DNF', dnfReason: 'disconnected' } } });
+      lastGame: { winner: 'own', ownMetrics: metrics, opponentMetrics: null,
+        opponentResult: { penalty: 'DNF', dnfReason: 'disconnected' } } });
+    expect(await get(b)).toMatchObject({ lastGame: { gameNumber: 1, ownMetrics: null, opponentMetrics: metrics } });
     const replays = await app.request(telemetry, { headers: { 'Test-User': String(b) } }).then(res => res.json());
     expect(replays).toMatchObject({ own: null, opponent: { inspectionMs: 16300, durationMs: 4000 } });
+    await shift(2, 110);
+    const second = await get(a);
+    const secondRun = await post(seat + '/games/2/telemetry/start', {
+      serverIssuedAt: second.startAt, scramble: second.scramble,
+      startFacelets: smartCubeTargetFacelets(second.scramble), lateConnection: true,
+    }, a);
+    expect(secondRun.status, await secondRun.clone().text()).toBe(201);
+    expect((await get(a)).activeGame.inspectAt).toEqual(expect.any(String));
     await shift(2, 121);
     expect(await get(a)).toMatchObject({ gameNumber: 3, scramble: null, lastGame: { winner: 'draw',
-      ownResult: { dnfReason: 'scramble_timeout' }, opponentResult: { dnfReason: 'scramble_timeout' } } });
+      ownResult: { dnfReason: 'solve_timeout' }, opponentResult: { dnfReason: 'scramble_timeout' } } });
   }, 30_000);
 
   it('settles single and double no-shows, propagates byes and finalizes before the scheduled end', async () => {
@@ -885,11 +942,8 @@ describe.skipIf(!databaseUrl)('real competition order HTTP and PostgreSQL transa
     const { matches } = await (await app.request(path + '/brackets', { headers: testAdminHeaders })).json();
     const table = matches.find((match: { status: string }) => match.status === 'ready');
     const token = (id: number, body: object = { matchId: table.id }) => postTest('/v1/video/competition/token', body, headers(id));
-    expect((await token(2)).status).toBe(403);
+    expect((await token(2)).status).toBe(200);
     const registrations = await db.unsafe('SELECT id,user_id FROM platform_event_registrations WHERE event_id=$1', [created.id]);
-    for (const row of registrations) {
-      expect((await postTest(competitionBase + '/registrations/' + row.id + '/check-in', {}, headers(Number(row.user_id)))).status).toBe(200);
-    }
     expect((await token(5)).status).toBe(403);
     expect((await token(3, { registrationId: registrations[0].id })).status).toBe(403);
     state.rooms.mockResolvedValueOnce(Array.from({ length: 15 }, (_, i) => ({ name: 'competition-match-test-' + i, numParticipants: 3 })));
@@ -897,35 +951,37 @@ describe.skipIf(!databaseUrl)('real competition order HTTP and PostgreSQL transa
     expect(room.status, await room.clone().text()).toBe(200);
     const credentials = await room.json();
     expect(credentials).toMatchObject({ room: expect.stringMatching('^competition-match-' + table.id), maxParticipants: 4, maxBitrateMbps: 0.75 });
+    const verifier = new TokenVerifier('competition-fixture', 'competition-fixture-secret-do-not-use-in-production');
+    expect((await verifier.verify(credentials.token)).video?.canPublishSources).toEqual(['microphone']);
     expect(await (await token(2, { matchId: table.id.toUpperCase() })).json()).toMatchObject({ room: credentials.room });
-    for (const id of [3, 4]) {
-      expect(await (await token(id)).json()).toMatchObject({ room: credentials.room });
-      expect((await postTest(competitionBase + '/matches/' + table.id + '/ready', { gameNumber: 1 }, headers(id))).status).toBe(200);
-    }
     const readStatus = async () => (await db.unsafe('SELECT status FROM platform_competition_matches WHERE id=$1', [table.id]))[0].status;
-    expect(await readStatus()).toBe('ready');
+    for (const id of [3, 4]) {
+      const reg = registrations.find(row => Number(row.user_id) === id);
+      const check = (body: object, user = id) => postTest(competitionBase + '/registrations/' + reg.id + '/check-in', body, headers(user));
+      expect(await (await token(id)).json()).toMatchObject({ room: credentials.room });
+      expect((await check({}, 5)).status).toBe(403);
+      const proof = { ...cameraCheckIn, matchId: table.id };
+      expect((await check(proof)).status).toBe(409);
+      state.participants.mockResolvedValueOnce([liveCamera(id)]);
+      expect((await check(proof)).status).toBe(200);
+      expect((await check(proof)).status).toBe(200);
+      expect((await postTest(competitionBase + '/matches/' + table.id + '/ready', { gameNumber: 1 }, headers(id))).status).toBe(200);
+      expect(await readStatus()).toBe(id === 3 ? 'ready' : 'in_progress');
+    }
     const [secondSession] = await db.unsafe(`INSERT INTO platform_competition_sessions(event_id,starts_at,ends_at,capacity,session_kind,supervisor_user_id)
       SELECT event_id,starts_at,ends_at,capacity,session_kind,5 FROM platform_competition_sessions
       WHERE event_id=$1 RETURNING id`, [created.id]);
     await db.unsafe('UPDATE platform_event_registrations SET competition_session_id=$2 WHERE id=$1', [table.playerB, secondSession.id]);
     expect(await (await token(5)).json()).toMatchObject({ room: credentials.room, maxParticipants: 4 });
-    const cameras = (users: number[]) => users.map(id => ({ identity: 'u' + id, tracks: [{ source: TrackSource.CAMERA, muted: false }] }));
-    const { startReadyCompetitionGames } = await import('../src/routes/platform_competition_brackets.js');
-    state.participants.mockResolvedValueOnce(cameras([2, 3, 4]));
-    await startReadyCompetitionGames();
-    expect(await readStatus()).toBe('ready');
-    state.participants.mockResolvedValueOnce(cameras([2, 3, 4, 5]));
-    await startReadyCompetitionGames();
-    expect(await readStatus()).toBe('in_progress');
     expect((await postTest(path + '/test/cleanup')).status).toBe(200);
     expect(state.retired).toHaveBeenCalledWith(credentials.room);
   });
 
   it.each([
-    { entrants: [3], ready: [3], early: false },
-    { entrants: [3, 4], ready: [3], early: false },
-    { entrants: [3, 4], ready: [3, 4], early: true },
-  ])('gates Ao5 with $entrants registered and $ready ready', async ({ entrants, ready, early }) => {
+    { entrants: [3], checked: [] },
+    { entrants: [3, 4], checked: [3] },
+    { entrants: [3, 4], checked: [3, 4] },
+  ])('releases Ao5 at the scheduled time with $checked checked in out of $entrants', async ({ entrants, checked }) => {
     const created = await postTest(competitionBase + '/test', { device: 'ordinary', project: '222' });
     expect(created.status).toBe(201);
     const { id, slug } = await created.json();
@@ -944,7 +1000,7 @@ describe.skipIf(!databaseUrl)('real competition order HTTP and PostgreSQL transa
     const seats = await db.unsafe('SELECT id,user_id FROM platform_event_registrations WHERE event_id=$1', [id]);
     const seatPath = (user: number) => competitionBase + '/registrations/' + seats.find(seat => Number(seat.user_id) === user)?.id;
     const snapshot = (user: number) => app.request(seatPath(user) + '/arena', { headers: headers(user) }).then(response => response.json());
-    const checkIn = (user: number) => postTest(seatPath(user) + '/check-in', {}, headers(user));
+    const checkIn = (user: number) => postTest(seatPath(user) + '/check-in', cameraCheckIn, headers(user));
     const setStart = (offset: string) => db.unsafe("UPDATE platform_competition_sessions SET starts_at=NOW()+$2::interval WHERE id=$1", [sessionId, offset]);
     const rounds = () => db.unsafe('SELECT id FROM platform_competition_arena_rounds WHERE session_id=$1', [sessionId]);
     await setStart('6 minutes');
@@ -954,35 +1010,22 @@ describe.skipIf(!databaseUrl)('real competition order HTTP and PostgreSQL transa
     expect(await (await myEntries(3)).json()).toMatchObject({ entries: expect.arrayContaining([
       expect.objectContaining({ competitionId: id, action: 'check_in' }),
     ]) });
-    for (const user of entrants) expect((await checkIn(user)).status).toBe(200);
+    for (const user of checked) expect((await checkIn(user)).status).toBe(200);
     expect((await postTest(seatPath(3) + '/self-attempts/next', {}, headers(3))).status).toBe(409);
     expect(await snapshot(3)).toMatchObject({ waitingForStart: true, startsAt: null, scramble: null, totalEntrants: entrants.length,
-      sessionStartsAt: expect.any(String), checkedInCount: entrants.length, readyCount: 0 });
-    for (const user of ready) {
-      const response = await postTest(seatPath(user) + '/arena', {}, headers(user));
-      expect(response.status).toBe(200);
-      if (user === 3) {
-        expect(await response.json()).toEqual({ roomId: null, waitingForStart: true });
-        expect(await rounds()).toHaveLength(0);
-        expect(await snapshot(user)).toMatchObject({ waitingForStart: true, ownReady: true, readyCount: 1,
-          startsAt: null, scramble: null, lobbyPlayers: expect.arrayContaining([expect.objectContaining({ ready: true })]) });
-      }
-    }
-    if (!early) {
-      expect(await rounds()).toHaveLength(0);
-      await setStart('-1 second');
-      const { sweepCompetitionArenas } = await import('../src/platform/competition_arena.js');
-      const { platformTransaction } = await import('../src/platform/db.js');
-      await platformTransaction(sweepCompetitionArenas);
-    }
+      sessionStartsAt: expect.any(String), checkedInCount: checked.length, readyCount: checked.length });
+    expect(await rounds()).toHaveLength(0);
+    await setStart('-1 second');
+    const { sweepCompetitionArenas } = await import('../src/platform/competition_arena.js');
+    const { platformTransaction } = await import('../src/platform/db.js');
+    await platformTransaction(sweepCompetitionArenas);
     const [round] = await rounds();
     expect(round?.id).toBeDefined();
-    expect(await snapshot(3)).toMatchObject({ roundNumber: 1, waitingForStart: false, startsAt: expect.any(String), scramble: null });
+    expect(await snapshot(3)).toMatchObject({ roundNumber: 1, waitingForStart: false, startsAt: expect.any(String),
+      checkedIn: checked.includes(3), scramble: expect.any(String) });
     const attempts = await db.unsafe(`SELECT r.user_id FROM platform_competition_attempts a
       JOIN platform_event_registrations r ON r.id=a.registration_id WHERE a.arena_round_id=$1 ORDER BY r.user_id`, [round.id]);
-    expect(attempts.map(row => Number(row.user_id))).toEqual(ready);
-    await db.unsafe("UPDATE platform_competition_arena_rounds SET starts_at=NOW()-INTERVAL '1 second' WHERE id=$1", [round.id]);
-    expect(await snapshot(3)).toMatchObject({ scramble: expect.any(String) });
+    expect(attempts.map(row => Number(row.user_id))).toEqual(entrants);
   });
 
   it('guards test competition mutations and keeps formal competitions outside the workflow', async () => {
@@ -1128,7 +1171,7 @@ describe.skipIf(!databaseUrl)('real competition order HTTP and PostgreSQL transa
 
     const ordinary = await (await postTest(competitionBase + '/test', { autoEnter: true, device: 'ordinary', project: '222' })).json();
     const ordinaryArena = await app.request(`${competitionBase}/registrations/${ordinary.registrationId}/arena`, { headers: testAdminHeaders });
-    expect(await ordinaryArena.json()).toMatchObject({ checkedIn: true });
+    expect(await ordinaryArena.json()).toMatchObject({ checkedIn: false, scramble: expect.any(String) });
   });
 
   it('starts a supervised test bracket when ready and retires its rooms on cleanup', async () => {
@@ -1164,7 +1207,10 @@ describe.skipIf(!databaseUrl)('real competition order HTTP and PostgreSQL transa
     expect(brackets.matches).toEqual(expect.arrayContaining([expect.objectContaining({ status: 'ready' })]));
     const registrations = await (await app.request(path + '/registrations', { headers: testMemberHeaders })).json();
     expect(registrations.registrations).toEqual([expect.objectContaining({ canCheckIn: true })]);
-    expect((await postTest(`${competitionBase}/registrations/${registrations.registrations[0].id}/check-in`, {}, testMemberHeaders)).status).toBe(200);
+    const table = brackets.matches.find((match: { status: string }) => match.status === 'ready');
+    state.participants.mockResolvedValueOnce([liveCamera(3)]);
+    expect((await postTest(`${competitionBase}/registrations/${registrations.registrations[0].id}/check-in`,
+      { ...cameraCheckIn, matchId: table.id }, testMemberHeaders)).status).toBe(200);
     expect((await postTest(`${competitionBase}/registrations/${registrations.registrations[0].id}/disputes`, {
       reason: 'Fixture dispute',
     }, testMemberHeaders)).status).toBe(201);
@@ -1214,6 +1260,101 @@ describe.skipIf(!databaseUrl)('real competition order HTTP and PostgreSQL transa
     }, testMemberHeaders);
     expect(order.status).toBe(409);
     expect(await order.json()).toMatchObject({ error: { message: 'Test competition tickets must be free' } });
+  });
+
+  it('closes an unfinished double-elimination bracket at cutoff without finalizing the results', async () => {
+    const { eventId, path, read } = await createBracket('automatic-duel-cutoff', [3, 4]);
+    await db.unsafe("UPDATE platform_events SET ends_at=NOW()-INTERVAL '1 second' WHERE id=$1", [eventId]);
+    const { platformTransaction } = await import('../src/platform/db.js');
+    const { sweepCompetitionCompletion } = await import('../src/platform/competition_completion.js');
+    // Another expired fixture may be ahead of this event in the worker queue.
+    for (let index = 0; index < 4; index++) await platformTransaction(sweepCompetitionCompletion);
+    const { matches } = await read();
+    expect(matches.length).toBeGreaterThan(0);
+    expect(matches.every((match: { status: string }) => ['completed', 'bye'].includes(match.status))).toBe(true);
+    const { competition } = await (await app.request(path)).json();
+    expect(competition).toMatchObject({ finishedAt: competition.endsAt, finalizedAt: null, status: 'published' });
+    expect(await (await myEntries(3)).json()).toMatchObject({ entries: expect.arrayContaining([
+      expect.objectContaining({ competitionId: eventId, action: 'results' }),
+    ]) });
+  });
+
+  it('derives the supervised deadline from the latest session and enables automatic finish on modern drafts', async () => {
+    const start = Date.now() + 86_400_000;
+    const time = (offset: number) => new Date(start + offset * 60_000).toISOString();
+    const response = await postTest(competitionBase + '/drafts', {
+      organizationId: org, slug: 'automatic-supervised-deadline', titleZh: '监督赛', titleEn: 'Supervised',
+      startsAt: time(0), registrationOpensAt: time(-180), registrationClosesAt: time(-60),
+      supervisionMode: 'supervised', format: 'average',
+      projects: [{ project: '333', device: 'ordinary', amountMinor: 0, capacity: 8 }],
+      sessions: [
+        { startsAt: time(90), endsAt: time(150), capacity: 4 },
+        { startsAt: time(10), endsAt: time(70), capacity: 4 },
+      ],
+    });
+    const draft = await response.json();
+    expect(response.status, JSON.stringify(draft)).toBe(201);
+    const detail = await app.request(competitionBase + '/' + draft.id, { headers: testAdminHeaders });
+    expect(await detail.json()).toMatchObject({ competition: { endsAt: time(150), autoFinish: true, finishedAt: null } });
+  });
+
+  it('uses the last Ao5 result as the finish time and applies the existing timeout penalties at cutoff', async () => {
+    const { platformTransaction } = await import('../src/platform/db.js');
+    const { sweepCompetitionCompletion } = await import('../src/platform/competition_completion.js');
+    const cutoff = async (timedOut: boolean) => {
+      const start = Date.now() + 3_600_000;
+      const time = (offset: number) => new Date(start + offset * 60_000).toISOString();
+      const created = await postTest(competitionBase + '/drafts', {
+        organizationId: org, slug: timedOut ? 'automatic-dnf' : 'early-completion',
+        titleZh: '自助赛', titleEn: 'Self service', startsAt: time(0), endsAt: time(180),
+        registrationOpensAt: time(-120), registrationClosesAt: time(-30), supervisionMode: 'self_service', format: 'average',
+        projects: ['222', '333'].map(project => ({ project, device: 'ordinary', amountMinor: 0, capacity: 4 })),
+        refundPolicy: 'Test refunds', recordingPolicy: 'Test recordings',
+      });
+      const draft = await created.json();
+      expect(created.status, JSON.stringify(draft)).toBe(201);
+      const path = competitionBase + '/' + draft.id;
+      const open = await postTest(path + '/publish');
+      expect(open.status, await open.clone().text()).toBe(200);
+      const detail = await (await app.request(path)).json();
+      for (const project of detail.competition.projects) {
+        const order = await postTest('/v1/platform/orders', { items: [{
+          sellableType: 'event_ticket', eventTicketTypeId: project.id, device: 'ordinary', quantity: 1,
+        }] }, testMemberHeaders);
+        expect(order.status, await order.clone().text()).toBe(201);
+      }
+      const entries = await db.unsafe<{ id: string }[]>('SELECT id::text FROM platform_event_registrations WHERE event_id=$1 ORDER BY competition_project', [draft.id]);
+      const ends = new Date(Date.now() + (timedOut ? -60_000 : 3_600_000));
+      await db.unsafe("UPDATE platform_events SET starts_at=NOW()-INTERVAL '20 minutes',ends_at=$2 WHERE id=$1", [draft.id, ends]);
+      await db.unsafe("UPDATE platform_competitions SET registration_opens_at=NOW()-INTERVAL '2 days',registration_closes_at=NOW()-INTERVAL '30 minutes' WHERE event_id=$1", [draft.id]);
+      await db.unsafe("UPDATE platform_competition_sessions SET starts_at=NOW()-INTERVAL '20 minutes',ends_at=$2 WHERE event_id=$1", [draft.id, ends]);
+      const completed = new Date(Date.now() - 120_000);
+      await db.unsafe(`UPDATE platform_event_registrations SET status='attended',result_recorded_at=$2,
+        competition_attempts=$3::jsonb WHERE id=$1`, [entries[0].id, completed, Array.from({ length: 5 }, () => ({ centiseconds: 1000, penalty: 'none' }))]);
+      if (timedOut) await db.unsafe(`INSERT INTO platform_competition_attempts(registration_id,attempt_number,scramble)
+        VALUES($1,1,'R')`, [entries[1].id]);
+      return { path, id: draft.id, entries, ends, completed };
+    };
+    const early = await cutoff(false);
+    await platformTransaction(sweepCompetitionCompletion);
+    expect(await (await app.request(early.path)).json()).toMatchObject({ competition: { finishedAt: null } });
+    const latest = new Date(Date.now() - 30_000);
+    await db.unsafe(`UPDATE platform_event_registrations SET status='attended',result_recorded_at=$2,
+      competition_attempts=$3::jsonb WHERE id=$1`, [early.entries[1].id, latest, Array.from({ length: 5 }, () => ({ centiseconds: 1000, penalty: 'none' }))]);
+    await Promise.all([platformTransaction(sweepCompetitionCompletion), platformTransaction(sweepCompetitionCompletion)]);
+    expect(await (await app.request(early.path)).json()).toMatchObject({
+      competition: { endsAt: early.ends.toISOString(), finishedAt: latest.toISOString(), finalizedAt: null },
+    });
+
+    const timeout = await cutoff(true);
+    await platformTransaction(sweepCompetitionCompletion);
+    const [entry] = await db.unsafe('SELECT status,competition_attempts FROM platform_event_registrations WHERE id=$1', [timeout.entries[1].id]);
+    expect(entry).toEqual({ status: 'attended', competition_attempts: [
+      { centiseconds: null, penalty: 'DNF' }, ...Array.from({ length: 4 }, () => ({ centiseconds: null, penalty: 'DNS' })),
+    ] });
+    expect(await (await app.request(timeout.path)).json()).toMatchObject({
+      competition: { endsAt: timeout.ends.toISOString(), finishedAt: timeout.ends.toISOString(), finalizedAt: null },
+    });
   });
 
 });

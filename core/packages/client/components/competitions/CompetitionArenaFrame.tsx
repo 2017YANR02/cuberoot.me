@@ -51,8 +51,8 @@ export function ArenaStageUpper({ children }: { children?: ReactNode }) {
   return <div ref={upper} className="competition-stage-upper">{children}</div>;
 }
 
-export function CompetitionArenaFrame({ duel = false, stage, header, children, overlays, running, report }: {
-  duel?: boolean; stage?: string; header?: ReactNode; children: ReactNode; overlays?: ReactNode; running?: boolean; report?: boolean;
+export function CompetitionArenaFrame({ duel = false, stage, header, children, overlays, running, report, fitViewport }: {
+  duel?: boolean; stage?: string; header?: ReactNode; children: ReactNode; overlays?: ReactNode; running?: boolean; report?: boolean; fitViewport?: boolean;
 }) {
   const shell = useRef<HTMLDivElement>(null);
   const previous = useRef<DOMRect | null>(null);
@@ -72,7 +72,7 @@ export function CompetitionArenaFrame({ duel = false, stage, header, children, o
     return () => animation?.cancel();
   }, [report]);
   return <div className={`competition-arena competition-arena--${duel ? 'duel' : 'ao5'}`}
-    data-duel-stage={duel ? stage : undefined} data-running={running || undefined} data-no-timer>
+    data-duel-stage={duel ? stage : undefined} data-running={running || undefined} data-fit-viewport={fitViewport || undefined} data-no-timer>
     <div ref={shell} className="competition-arena-shell">{header ?? <div aria-hidden="true" />}{children}</div>
     {overlays}
   </div>;

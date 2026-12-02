@@ -1,10 +1,10 @@
 'use client';
 
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   CompetitionCubeAttempt, COMPETITION_INSPECTION_MS, COMPETITION_LIVE_PATH,
   type CompetitionDnfReason,
-  type CompetitionCubePhase, type NetBattleCredentials,
+  type CompetitionCubePhase, type NetBattleCredentials, type Solve,
 } from '@cuberoot/shared/timer';
 import { fromFaceletString } from '@cuberoot/shared/timer/reconstruct/state';
 import type { Solve333 } from '@cuberoot/shared/smart-cube/anchor';
@@ -21,19 +21,22 @@ import { fixupScramble } from '@/app/[lang]/timer/_lib/bluetooth/scramble_fixup'
 import { play, playInspectionBeep, warmupSound } from '@/app/[lang]/timer/_lib/sound';
 import {
   reportCompetitionTelemetry, setCompetitionArenaPhase, setCompetitionDuelPhase, startCompetitionTelemetry,
-  type CompetitionArenaPhase, type CompetitionTelemetryReport,
+  type CompetitionArenaPhase, type CompetitionReplay, type CompetitionTelemetryReport,
 } from '@/lib/online-competition-api';
 import { preloadCompetitionReconstruction, replaySolve } from './CompetitionReconstruction';
 import { canResetCompetitionCube } from './competition-cube-reset';
 
+type ReplayTurnListener = (move: string | null, at: number) => void;
+export type SubscribeCompetitionReplayTurns = (listener: ReplayTurnListener) => () => void;
+
 type CubeRound = { number: number; issued: string; scramble: string; inspectAt: string | null };
 type PendingReport = { key: string; report: Omit<CompetitionTelemetryReport, 'runId'> };
-type Run = { id: string; startKey: string; runId?: string; solveKey?: string; solveSent?: boolean; terminalKey?: string; terminalSending?: boolean; terminalSent?: boolean };
+type Run = { id: string; startKey: string; runId?: string; solveKey?: string; solveSent?: boolean; abandonedInspectionMs?: number; terminalKey?: string; terminalSending?: boolean; terminalSent?: boolean; terminalReplay?: Solve; lateConnection?: boolean };
 type Attempt = { id: string; round: CubeRound; target: string; machine: CompetitionCubeAttempt; transport?: CompetitionCubeTransport };
 
 export type CompetitionCubeTransport = {
   start(body: { serverIssuedAt: string; scramble: string; startFacelets: string }, key: string): Promise<{ runId?: string; status?: string }>;
-  phase(phase: CompetitionArenaPhase, key: string, inspectionMs?: number, reason?: CompetitionDnfReason): Promise<unknown>;
+  phase(phase: CompetitionArenaPhase, key: string, inspectionMs?: number, reason?: CompetitionDnfReason, replay?: Solve): Promise<unknown>;
   report(body: CompetitionTelemetryReport, key: string): Promise<unknown>;
   firstTurnRequired?: boolean;
   keepScrambleUntilAligned?: boolean;
@@ -54,13 +57,18 @@ export function useCompetitionCube({ id, duel, smart, roomId, credentials, round
   settledRef.current = settled;
   const [guidance, setGuidance] = useState(defaultGuidance);
   const [phaseState, setPhase] = useState<{ id: string; phase: CompetitionCubePhase } | null>(null);
-  const [recap, setRecap] = useState<ReturnType<typeof replaySolve>>(null);
+  const [recentReplay, setRecentReplay] = useState<{
+    entryId: string; roundId: string; number: number; solve: NonNullable<ReturnType<typeof replaySolve>>;
+  } | null>(null);
   const [moves, setMoves] = useState(0);
   const [calibration, setCalibration] = useState(0);
   const [macPrompt, setMacPrompt] = useState<{ deviceName: string; isWrongKey?: boolean } | null>(null);
   const [deviceOpen, setDeviceOpen] = useState(false);
   const [connectAttempt, setConnectAttempt] = useState<Promise<void> | null>(null);
   const connectingRef = useRef(false);
+  const dismissAfterPair = useRef(false);
+  const joinedAt = useRef(-Infinity);
+  const droppedAt = useRef(-Infinity);
   const [syncError, setSyncError] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const [hasGyro, setHasGyro] = useState(false);
@@ -73,6 +81,11 @@ export function useCompetitionCube({ id, duel, smart, roomId, credentials, round
   const run = useRef<Run | null>(null);
   const draining = useRef(false);
   const lastFacelets = useRef<string | null>(null);
+  const replayTurnListeners = useRef(new Set<ReplayTurnListener>());
+  const subscribeReplayTurns: SubscribeCompetitionReplayTurns = useCallback(listener => {
+    replayTurnListeners.current.add(listener);
+    return () => { replayTurnListeners.current.delete(listener); };
+  }, []);
   const resetRound = useRef<string | null>(null);
   const mounted = useRef(false);
   const beep = useRef(0);
@@ -118,8 +131,8 @@ export function useCompetitionCube({ id, duel, smart, roomId, credentials, round
     if (active.current?.id === roundId) active.current.transport = transport;
   }, [roundId, transport]);
 
-  async function submitPhase(attempt: Attempt, value: CompetitionArenaPhase, key: string, inspectionMs?: number, reason?: CompetitionDnfReason) {
-    if (attempt.transport) return attempt.transport.phase(value, key, inspectionMs, reason);
+  async function submitPhase(attempt: Attempt, value: CompetitionArenaPhase, key: string, inspectionMs?: number, reason?: CompetitionDnfReason, replay?: Solve) {
+    if (attempt.transport) return attempt.transport.phase(value, key, inspectionMs, reason, replay);
     const number = attempt.round.number;
     return duel ? setCompetitionDuelPhase(id, number, value, key, inspectionMs)
       : setCompetitionArenaPhase(id, number, value, key, inspectionMs);
@@ -132,12 +145,12 @@ export function useCompetitionCube({ id, duel, smart, roomId, credentials, round
     const current = attempt.machine.phase;
     if (current.kind === 'scrambling') return;
     const stillCurrent = () => mounted.current && active.current === attempt;
-    if (current.kind === 'finished' && current.reason) {
+    if (current.kind === 'finished' && current.reason && current.reason !== 'abandoned') {
       if (context.terminalSending) return;
       context.terminalSending = true;
       context.terminalKey ??= crypto.randomUUID();
       try {
-        await submitPhase(attempt, current.reason === 'disconnected' ? 'disconnected' : 'timeout', context.terminalKey, undefined, current.reason);
+        await submitPhase(attempt, current.reason === 'disconnected' ? 'disconnected' : 'timeout', context.terminalKey, undefined, current.reason, context.terminalReplay);
         context.terminalSent = true;
         if (stillCurrent()) setSyncError(false);
       } catch {
@@ -152,7 +165,8 @@ export function useCompetitionCube({ id, duel, smart, roomId, credentials, round
     draining.current = true;
     try {
       if (!context.runId) {
-        const proof = { serverIssuedAt: attempt.round.issued, scramble: attempt.round.scramble, startFacelets: attempt.target };
+        const proof = { serverIssuedAt: attempt.round.issued, scramble: attempt.round.scramble, startFacelets: attempt.target,
+          lateConnection: context.lateConnection };
         const transport = attempt.transport;
         const response = await (transport ? transport.start(proof, context.startKey)
           : startCompetitionTelemetry(id, duel, attempt.round.number, proof, context.startKey));
@@ -160,10 +174,19 @@ export function useCompetitionCube({ id, duel, smart, roomId, credentials, round
         context.runId = response.runId;
       }
       const now = attempt.machine.phase;
-      if (now.kind === 'running' && !context.solveSent) {
+      const inspectionMs = now.kind === 'running' ? now.inspectionMs : context.abandonedInspectionMs;
+      if (inspectionMs !== undefined && !context.solveSent) {
         context.solveKey ??= crypto.randomUUID();
-        await submitPhase(attempt, 'solving', context.solveKey, Math.round(now.inspectionMs));
+        await submitPhase(attempt, 'solving', context.solveKey, Math.round(inspectionMs));
         context.solveSent = true;
+      }
+      if (!stillCurrent()) return;
+      if (attempt.machine.phase.kind === 'finished' && attempt.machine.phase.reason === 'abandoned') {
+        context.terminalKey ??= crypto.randomUUID();
+        await submitPhase(attempt, 'abandoned', context.terminalKey, undefined, undefined, context.terminalReplay);
+        context.terminalSent = true;
+        if (stillCurrent()) setSyncError(false);
+        return;
       }
       const queued = pending.current;
       if (queued && stillCurrent()) {
@@ -214,6 +237,9 @@ export function useCompetitionCube({ id, duel, smart, roomId, credentials, round
       macResolver.current?.(null);
     };
   }, []);
+  useLayoutEffect(() => {
+    if (cube.status.connected) joinedAt.current = performance.now();
+  }, [cube.status.connected]);
   useEffect(() => {
     controller.setConnected(cube.status.connected);
     if (cube.status.connected) return preloadCompetitionReconstruction();
@@ -224,10 +250,7 @@ export function useCompetitionCube({ id, duel, smart, roomId, credentials, round
     resetRound.current = null;
     pending.current = null;
     run.current = null;
-    if (round) {
-      setRecap(null);
-      setMoves(0);
-    }
+    if (round) setMoves(0);
     setSyncError(false);
     beep.current = 0;
     gripRef.current = null;
@@ -236,8 +259,20 @@ export function useCompetitionCube({ id, duel, smart, roomId, credentials, round
     controller.setContext(round && target ? { id: roundId, scramble: round.scramble, targetFacelets: target } : null);
     if (!round || !target || settledRef.current) return;
     const issued = Date.parse(round.issued) - offset;
-    const context: Run = { id: roundId, startKey: crypto.randomUUID() };
+    const connectionKey = `competition-arena-cube:${roundId}`;
+    let priorConnection: { late: boolean; joined: boolean; disconnected?: boolean } | null = null;
+    if (!transport) {
+      try { priorConnection = JSON.parse(sessionStorage.getItem(connectionKey) ?? 'null'); }
+      catch { /* Private browsing can make storage unavailable. */ }
+    }
+    const late = !transport && (priorConnection?.late ?? (!status.current.connected || joinedAt.current > issued));
+    const context: Run = { id: roundId, startKey: crypto.randomUUID(), ...(transport ? {} : { lateConnection: late }) };
     run.current = context;
+    function rememberReplay(report: CompetitionReplay, partial = false) {
+      const solve = replaySolve(roundId, report, partial);
+      if (solve) setRecentReplay({ entryId: id, roundId, number: roundNumber, solve });
+      return solve;
+    }
     const machine = new CompetitionCubeAttempt(issued, target, {
       change(next) {
         setPhase({ id: roundId, phase: next });
@@ -254,7 +289,8 @@ export function useCompetitionCube({ id, duel, smart, roomId, credentials, round
       },
       finish(finished, inspectionMs, recording) {
         setMoves(recording.moves.length);
-        if (!finished.reason) {
+        if (finished.reason === 'abandoned') context.abandonedInspectionMs = inspectionMs;
+        if (!finished.reason || recording.moves.length) {
           const report = {
             serverIssuedAt: round.issued, scramble: round.scramble, startFacelets: target,
             endFacelets: lastFacelets.current ?? target, deviceBrand: recording.device?.model || status.current.brand,
@@ -262,41 +298,50 @@ export function useCompetitionCube({ id, duel, smart, roomId, credentials, round
             inspectionMs: Math.round(inspectionMs), durationMs: finished.durationMs, gyro: recording.gyro,
             moves: recording.moves.map(({ m, ts }) => ({ move: m, elapsedMs: Math.floor(ts) })),
           };
-          pending.current = { key: crypto.randomUUID(), report };
-          setRecap(replaySolve(roundId, { ...report, timestamp: new Date().toISOString() }));
-          persistItem(`competition-arena-report:${roundId}`, JSON.stringify({ startKey: context.startKey, pending: pending.current }));
+          const timestamp = new Date().toISOString();
+          if (finished.reason) context.terminalReplay = rememberReplay({ ...report, penalty: 'DNF', timestamp }, true) ?? undefined;
+          else {
+            pending.current = { key: crypto.randomUUID(), report };
+            rememberReplay({ ...report, timestamp });
+            persistItem(`competition-arena-report:${roundId}`, JSON.stringify({ startKey: context.startKey, pending: pending.current }));
+          }
         }
         void flush();
       },
-    }, transport);
+    }, { ...transport, lateConnection: late });
     try {
       const stored = JSON.parse(localStorage.getItem(`competition-arena-report:${roundId}`) ?? 'null') as { startKey: string; pending: PendingReport } | null;
       if (stored?.pending?.report.serverIssuedAt === round.issued && typeof stored.startKey === 'string') {
         context.startKey = stored.startKey;
         pending.current = stored.pending;
         machine.phase = { kind: 'finished', at: performance.now(), durationMs: stored.pending.report.durationMs };
-        setRecap(replaySolve(roundId, stored.pending.report));
+        rememberReplay(stored.pending.report);
       }
     } catch { /* Storage can be unavailable. */ }
-    if (!pending.current && round.inspectAt) {
+    const interrupted = !transport && (droppedAt.current >= issued || priorConnection?.disconnected || (priorConnection?.joined && !status.current.connected));
+    if (!pending.current && (round.inspectAt || interrupted)) {
       // The server has a run whose device stream was lost on a reload.
       machine.phase = { kind: 'finished', at: performance.now(), durationMs: 0, reason: 'disconnected' };
       if (transport?.retainInterrupted) context.terminalSent = true;
     }
     active.current = { id: roundId, round, target, machine, transport };
     setPhase({ id: roundId, phase: machine.phase });
-    if (pending.current || round.inspectAt) void flush();
+    if (pending.current || round.inspectAt || interrupted) void flush();
     // Snapshot updates must not replace a live attempt or rebase its monotonic clock.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [controller, roundId, smart]);
 
   latest.current = {
     onMove(move, at, facelets, metadata, clock) {
+      if (deviceOpen && !macPrompt && cube.status.connected && !metadata?.futureHistory) closeDevice();
       anchor.anchor.move(move, at);
       if (duel) live.publishMove(move);
       lastFacelets.current = facelets;
       const attempt = active.current;
-      if (!attempt || settledRef.current) return;
+      if (!attempt || settledRef.current || attempt.machine.phase.kind === 'finished') {
+        for (const listener of replayTurnListeners.current) listener(metadata?.futureHistory ? null : move, at);
+        return;
+      }
       const machine = attempt.machine;
       if (machine.phase.kind === 'scrambling') {
         if (metadata?.futureHistory) return;
@@ -310,8 +355,13 @@ export function useCompetitionCube({ id, duel, smart, roomId, credentials, round
       }
     },
     onDisconnect() {
+      for (const listener of replayTurnListeners.current) listener(null, performance.now());
       controller.setConnected(false);
-      if (!settledRef.current) active.current?.machine.disconnected(performance.now());
+      const at = performance.now();
+      if (joinedAt.current > droppedAt.current) {
+        droppedAt.current = at;
+        if (!settledRef.current) active.current?.machine.disconnected(at);
+      }
       quatRef.current = null;
       calibrationRef.current = null;
       setHasGyro(false);
@@ -342,6 +392,25 @@ export function useCompetitionCube({ id, duel, smart, roomId, credentials, round
     attempt.machine.aligned(cube.facelets, observation.completedNow, performance.now());
   }, [controller, cube.facelets, cube.status.connected, roundId]);
 
+  useEffect(() => {
+    const attempt = active.current;
+    if (transport || !roundId) return;
+    const key = `competition-arena-cube:${roundId}`;
+    try {
+      if (settled) sessionStorage.removeItem(key);
+      else if (attempt) sessionStorage.setItem(key, JSON.stringify({
+        joined: cube.status.connected,
+        late: attempt.machine.lateDeadline !== null,
+        disconnected: attempt.machine.phase.kind === 'finished' && attempt.machine.phase.reason === 'disconnected',
+      }));
+    } catch { /* Storage is optional across reloads. */ }
+  }, [cube.status.connected, phase?.kind, roundId, settled, transport]);
+
+  const dismissPairing = useEffectEvent(() => closeDevice());
+  useEffect(() => {
+    if (dismissAfterPair.current && cube.status.connected && cube.facelets && !macPrompt) dismissPairing();
+  }, [cube.status.connected, cube.facelets, macPrompt]);
+
   function resolveMac(value: string | null) {
     macResolver.current?.(value);
     macResolver.current = null;
@@ -359,10 +428,11 @@ export function useCompetitionCube({ id, duel, smart, roomId, credentials, round
     }
   }
 
-  function openDevice(pair = false) {
+  function openDevice(pair = false, dismissWhenConnected = false) {
     setDeviceOpen(true);
     if (!pair || connectingRef.current || cube.status.connected) return;
     if (!navigator.bluetooth?.requestDevice && !installedBleAvailable() && !mayUseMiniProgramBridge()) return;
+    dismissAfterPair.current = dismissWhenConnected;
     const attempt = connectDevice();
     // The shared modal observes the original rejection and displays its details.
     void attempt.catch(() => {});
@@ -370,6 +440,7 @@ export function useCompetitionCube({ id, duel, smart, roomId, credentials, round
   }
 
   function closeDevice() {
+    dismissAfterPair.current = false;
     resolveMac(null);
     if (connectingRef.current && !cube.status.connected) cube.disconnect();
     setDeviceOpen(false);
@@ -407,7 +478,13 @@ export function useCompetitionCube({ id, duel, smart, roomId, credentials, round
         await write;
       } : undefined,
     },
-    anchor, quatRef, calibration, hasGyro, guidance, phase, moves, recap, live, connecting,
+    anchor, quatRef, calibration, hasGyro, guidance, phase, moves, live, connecting, subscribeReplayTurns,
+    lateDeadline: active.current?.id === roundId ? active.current.machine.lateDeadline : null,
+    recap: recentReplay?.roundId === roundId ? recentReplay.solve : null,
+    recentReplay: recentReplay?.entryId === id ? recentReplay : null,
+    abandon() {
+      if (!settledRef.current) active.current?.machine.abandon(performance.now());
+    },
     macPrompt, resolveMac, deviceOpen, connectAttempt, connectDevice, openDevice, closeDevice, syncError,
     resetView: () => { calibrationRef.current = quatRef.current; setCalibration(value => value + 1); },
     inspectionMs: COMPETITION_INSPECTION_MS,

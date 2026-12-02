@@ -13,7 +13,7 @@ import { usePllChain } from '../_shared/usePllChain';
 import { pllChainBeforeMove } from '@/lib/pll-chain';
 import { trackFeatureUse } from '@/lib/analytics-signal';
 import { TimerResultsTabs } from '@cuberoot/timer-ui';
-import { useLiveSmartCubeAttempt, TimerLiveSolutionPanel, TimerTrainingTimingStatus } from '@cuberoot/timer-ui';
+import { useLiveSmartCubeAttempt, TimerLiveMoveMetrics, TimerLiveSolutionPanel, TimerTrainingTimingStatus } from '@cuberoot/timer-ui';
 
 import { timerTrainingSummaries } from '@cuberoot/timer-ui';
 import { useDouyinToolSurface } from '@/lib/douyin-content';
@@ -217,6 +217,7 @@ import {
 import { AutoRecapDismissGesture, shouldAutoRecap } from '../_lib/reconstruct/recap';
 import { reconstructionAnalyzer } from '@cuberoot/timer-ui/reconstruct-analysis';
 import { reconTestScrambleSource, showReconTestEntry } from '@/lib/recon-test-source';
+import { parseTimerPracticeScramble, TIMER_PRACTICE_SCRAMBLE_PARAM } from '@/lib/timer-practice-navigation';
 import type { ReconTestSource } from '../_components/ReconTestPicker';
 import {
   nextCube222SpecialScramble,
@@ -899,9 +900,20 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [seedOptionsSignature, drillTarget, drillAllowed, event, settings.scrambleSource, wcaSourceSig, special222Sig, genStepsSig, trainerSigVal, manualSig, mode222, randomOptimalRequested, randomOptimalKey, non222ByStepsEvent]);
 
-  const [scrambleHist, setScrambleHist] = useState<{ list: TimerScrambleHistoryEntry[]; idx: number }>(
-    () => ({ list: [genScramble()], idx: 0 }),
+  const [practiceScrambleParam, setPracticeScrambleParam] = useQueryState(
+    TIMER_PRACTICE_SCRAMBLE_PARAM, parseAsString.withOptions({ history: 'replace' }),
   );
+  const [openingPracticeEntry] = useState(() => {
+    const practiceScramble = parseTimerPracticeScramble(practiceScrambleParam);
+    return event === '333' && sourceParam === null && practiceScramble
+      ? timerScrambleHistoryEntry(practiceScramble) : null;
+  });
+  const [scrambleHist, setScrambleHist] = useState<{ list: TimerScrambleHistoryEntry[]; idx: number }>(
+    () => ({ list: [openingPracticeEntry ?? genScramble()], idx: 0 }),
+  );
+  useEffect(() => {
+    if (practiceScrambleParam !== null) void setPracticeScrambleParam(null);
+  }, [practiceScrambleParam, setPracticeScrambleParam]);
   // The displayed history belongs to the generator identity that produced its
   // current context. A source/event/config render happens before the reset
   // effect below; fail closed during that render instead of allowing the old
@@ -1444,6 +1456,11 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
     // must not discard a displayed ticket and consume another index on reload.
     if (getSettings().syncSeed && scrambleGeneratorAtHistoryResetRef.current === genScramble) return;
     scrambleGeneratorAtHistoryResetRef.current = genScramble;
+    const history = scrambleHistRef.current;
+    // Generator settings and pools can settle after opening the link. Keep the
+    // imported attempt current until the user moves on or changes event/source.
+    if (openingPracticeEntry && event === '333' && sourceParam === null
+      && history.list[history.idx]?.id === openingPracticeEntry.id) return;
     applyScrambleHist({ list: [genScramble()], idx: 0 });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [genScramble]);
@@ -3891,10 +3908,7 @@ children: <>
             </div>
           )}
           {timer.phase === 'running' && liveTps && (
-            <div className="timer-live-tps">
-              <span>{liveTps.count} {tr({ zh: '步', en: 'moves' })}</span>
-              <span>{liveTps.tps.toFixed(2)} TPS</span>
-            </div>
+            <TimerLiveMoveMetrics count={liveTps.count} tps={liveTps.tps} localize={tr} />
           )}
           {timer.phase === 'running' && (multiStageActive || bldMemoActive) && (
             <TimerAttemptSplitStatus

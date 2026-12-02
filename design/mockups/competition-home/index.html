@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>比赛页面预览 | CubeRoot</title>
+  <link rel="stylesheet" href="home.css">
+  <style>
+    .gallery { padding-block: 30px 46px; }
+    .gallery-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 8px 14px; flex-wrap: wrap; }
+    .gallery-heading a, .preview-head a, footer a { color: var(--accent-text); text-underline-offset: 3px; }
+    .gallery-heading a { font-size: 14px; }
+    .preview-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; margin: 19px 0 22px; }
+    .control-group { display: flex; align-items: center; gap: 2px; padding: 2px; background: var(--surface-soft); border-radius: 10px; }
+    .control-group button { min-height: 40px; border: 0; background: transparent; padding: 0 10px; border-radius: 8px; font-size: 13px; }
+    .control-group button[aria-pressed="true"] { background: var(--card); color: var(--accent-text); }
+    .gallery-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+    .gallery-grid[data-size="mobile"] { max-width: 796px; margin-inline: auto; }
+    .preview-head { display: flex; align-items: baseline; justify-content: space-between; gap: 9px; margin: 0 0 7px; }
+    .preview-head h2 { font-size: 15px; line-height: 1.4; }
+    .preview-head a { font-size: 13px; }
+    .frame { position: relative; overflow: hidden; outline: 1px solid var(--border-default); border-radius: var(--radius); background: var(--card); height: 240px; }
+    iframe { display: block; position: absolute; border: 0; inset: 0; transform-origin: top left; }
+    footer { margin-top: 23px; padding-top: 12px; border-top: 1px solid var(--border-default); color: var(--muted-foreground); font-size: 13px; }
+    footer p { margin-bottom: 5px; }
+    footer nav { display: flex; gap: 14px; flex-wrap: wrap; }
+    @media (width <= 700px) {
+      .gallery-grid { grid-template-columns: minmax(0, 1fr); gap: 22px; }
+      .gallery-grid[data-size="mobile"] { max-width: 390px; }
+      .gallery { padding-top: 19px; }
+      .control-group button { min-height: 44px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="home-bar wrap"><a class="brand" href="https://cuberoot.me/zh" aria-label="CubeRoot 主页"><img class="logo-day" src="assets/CubeRoot.png" width="24" height="24" alt=""><img class="logo-night" src="assets/CubeRoot-dark.png" width="24" height="24" alt=""></a></header>
+  <main class="gallery wrap">
+    <div class="gallery-heading"><h1>比赛页面预览</h1><a href="preview.png" target="_blank" rel="noopener">查看截图</a></div>
+    <div class="preview-controls">
+      <div class="control-group" role="group" aria-label="尺寸">
+        <button type="button" aria-pressed="true" data-setting="size" data-choice="desktop">桌面 1440</button>
+        <button type="button" aria-pressed="false" data-setting="size" data-choice="mobile">手机 390</button>
+      </div>
+      <div class="control-group" role="group" aria-label="外观">
+        <button type="button" aria-pressed="true" data-setting="theme" data-choice="light">浅色</button>
+        <button type="button" aria-pressed="false" data-setting="theme" data-choice="dark">深色</button>
+      </div>
+      <div class="control-group" role="group" aria-label="语言">
+        <button type="button" aria-pressed="true" data-setting="lang" data-choice="zh">中文</button>
+        <button type="button" aria-pressed="false" data-setting="lang" data-choice="en">English</button>
+      </div>
+    </div>
+    <div class="gallery-grid" data-size="desktop">
+      <section><div class="preview-head"><h2>比赛列表</h2><a href="list.html" target="_blank" rel="noopener" data-open="list">单独打开</a></div>
+        <div class="frame"><iframe allow="clipboard-write" src="list.html?theme=light" width="1440" height="740" data-page="list" title="比赛列表"></iframe></div>
+      </section>
+      <section><div class="preview-head"><h2>比赛详情</h2><a href="detail-self.html" target="_blank" rel="noopener" data-open="detail">单独打开</a></div>
+        <div class="frame"><iframe allow="clipboard-write" src="detail-self.html?theme=light" width="1440" height="740" data-page="detail" data-source="detail-self" title="比赛详情"></iframe></div>
+      </section>
+    </div>
+    <footer>
+      <p>预览复现 2026-11-27 17:10（北京时间）的报名状态。右侧展示「自行参赛」详情，规则正文为原比赛的测试值。</p>
+      <nav aria-label="参考页面"><a href="https://cuberoot.me/zh">CubeRoot 首页</a><a href="https://cuberoot.me/zh/competitions/competition-d2e29e9a">原比赛页</a><a href="https://cuberoot.me/zh/admin/team?section=sop&amp;standard=quality&amp;category=ux">交互 UX 规范</a></nav>
+    </footer>
+  </main>
+  <script>
+    const grid = document.querySelector('.gallery-grid');
+    const options = [...document.querySelectorAll('[data-setting]')];
+    const frames = [...grid.querySelectorAll('iframe')];
+    const settings = { size: matchMedia('(max-width: 700px)').matches ? 'mobile' : 'desktop', theme: 'light', lang: 'zh' };
+
+    function fit() {
+      const mobile = settings.size === 'mobile';
+      const width = mobile ? 390 : 1440;
+      const height = mobile ? 844 : 740;
+      for (const frame of frames) {
+        const scale = frame.parentElement.clientWidth / width;
+        frame.width = width;
+        frame.height = height;
+        frame.style.transform = 'scale(' + scale + ')';
+        frame.parentElement.style.height = (height * scale) + 'px';
+      }
+    }
+
+    function update() {
+      grid.dataset.size = settings.size;
+      document.documentElement.dataset.theme = settings.theme;
+      for (const option of options) option.setAttribute('aria-pressed', String(settings[option.dataset.setting] === option.dataset.choice));
+      for (const frame of frames) {
+        const page = frame.dataset.page;
+        const url = (frame.dataset.source ?? page) + (settings.lang === 'en' ? '.en' : '') + '.html?theme=' + settings.theme;
+        if (frame.getAttribute('src') !== url) frame.src = url;
+        grid.querySelector('[data-open="' + page + '"]').href = url;
+      }
+      fit();
+    }
+
+    for (const option of options) option.addEventListener('click', () => {
+      settings[option.dataset.setting] = option.dataset.choice;
+      update();
+    });
+    const observer = new ResizeObserver(fit);
+    for (const frame of frames) observer.observe(frame.parentElement);
+    update();
+  </script>
+</body>
+</html>

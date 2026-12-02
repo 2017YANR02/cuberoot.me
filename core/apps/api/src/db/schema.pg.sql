@@ -8866,6 +8866,7 @@ CREATE TABLE platform_competition_attempts (
   recorded_at TIMESTAMPTZ,
   recorded_by BIGINT REFERENCES app_users(id) ON DELETE SET NULL,
   review_required BOOLEAN NOT NULL DEFAULT FALSE,
+  late_device_connection BOOLEAN NOT NULL DEFAULT FALSE,
   PRIMARY KEY(registration_id,attempt_number),
   CHECK ((recorded_at IS NULL) = (penalty IS NULL)),
   CHECK (penalty IS NULL OR ((penalty IN ('DNF','DNS')) = (centiseconds IS NULL)))
@@ -10219,6 +10220,8 @@ CREATE TABLE platform_competition_match_games (
   solve_a_at TIMESTAMPTZ,
   solve_b_at TIMESTAMPTZ,
   authoritative_timing BOOLEAN NOT NULL DEFAULT TRUE,
+  late_device_connection_a BOOLEAN NOT NULL DEFAULT FALSE,
+  late_device_connection_b BOOLEAN NOT NULL DEFAULT FALSE,
   phase_a TEXT CHECK (phase_a IN ('inspecting', 'solving')),
   phase_b TEXT CHECK (phase_b IN ('inspecting', 'solving')),
   result_a JSONB CHECK (jsonb_typeof(result_a) = 'object'),
@@ -10377,3 +10380,20 @@ ALTER TABLE notification_push_devices
         OR (provider = 'wns' AND environment = 'production' AND push_version = 3 AND app_id = 'me.cuberoot.desktop')
         OR (provider = 'huawei' AND environment = 'production' AND push_version = 3 AND app_id = 'me.cuberoot.app')
     );
+
+-- Record participant-initiated DNF (0375)
+ALTER TABLE platform_competition_attempts
+  DROP CONSTRAINT platform_competition_attempts_dnf_reason_check,
+  ADD CONSTRAINT platform_competition_attempts_dnf_reason_check
+    CHECK (dnf_reason IN ('scramble_timeout', 'solve_timeout', 'disconnected', 'abandoned'));
+
+-- Record actual competition completion separately from the deadline (0376)
+ALTER TABLE platform_competitions
+  ADD COLUMN auto_finish BOOLEAN NOT NULL DEFAULT FALSE,
+  ADD COLUMN finished_at TIMESTAMPTZ;
+
+ALTER TABLE platform_competition_matches
+  ADD COLUMN finished_at TIMESTAMPTZ;
+
+CREATE INDEX idx_competition_auto_finish ON platform_competitions(event_id)
+  WHERE auto_finish AND finished_at IS NULL;

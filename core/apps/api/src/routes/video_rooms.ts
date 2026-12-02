@@ -2,7 +2,7 @@ import { competitionEntrant } from '../platform/competitions.js';
 import { competitionCheckInWindow } from '../platform/competition_checkin.js';
 import { Hono } from 'hono';
 import { COMPETITION_STREAM_MBPS, NET_BATTLE_TOKEN_HEADER } from '@cuberoot/shared/timer';
-import { RoomConfiguration } from '@livekit/protocol';
+import { ParticipantInfo_State, RoomConfiguration } from '@livekit/protocol';
 import { AccessToken, RoomServiceClient, TrackSource } from 'livekit-server-sdk';
 import { getIp } from '../utils/analytics_helpers.js';
 import { query, withTransaction } from '../db/connection.js';
@@ -170,12 +170,20 @@ export async function retireCompetitionVideoGeneration(id: string, generation: s
   catch (error) { console.error('[video] competition room retirement failed', { id, error }); }
 }
 
-async function competitionCamerasReady(room: string, userIds: readonly (number | string)[]) {
-  if (!videoEnabled()) return false;
+type SupervisionSeat = { entrant: number | string; supervisor: number | string };
+
+async function competitionVideoReady(room: string, seats: readonly SupervisionSeat[]) {
+  if (!videoEnabled() || !seats.length) return false;
   try {
-    const participants = await svc().listParticipants(room);
-    return userIds.every(userId => participants.some(participant =>
-      participant.identity === `u${userId}` && participant.tracks.some(track => track.source === TrackSource.CAMERA && !track.muted)));
+    const participants = new Map((await svc().listParticipants(room))
+      .filter(participant => participant.state === ParticipantInfo_State.ACTIVE)
+      .map(participant => [participant.identity, participant] as const));
+    return seats.every(({ entrant, supervisor }) => {
+      const entrantIdentity = `u${entrant}`;
+      const supervisorIdentity = `u${supervisor}`;
+      return entrantIdentity !== supervisorIdentity && participants.has(supervisorIdentity) &&
+        participants.get(entrantIdentity)?.tracks.some(track => track.source === TrackSource.CAMERA && !track.muted);
+    });
   } catch { return false; }
 }
 
@@ -199,12 +207,7 @@ export async function competitionMatchCameraStatus(matches: readonly { id: strin
 
 /** The caller validates admission before the RPC and rechecks it when committing. */
 export async function competitionSupervisionReady(id: string, generation: string, entrantId: number, supervisorId: number) {
-  return entrantId !== supervisorId
-    && competitionCamerasReady(competitionRoom(id, generation), [entrantId, supervisorId]);
-}
-
-export function matchSupervisionCamerasReady(id: string, generation: string, users: readonly string[]) {
-  return competitionCamerasReady(competitionRoom(id, generation, true), users);
+  return competitionVideoReady(competitionRoom(id, generation), [{ entrant: entrantId, supervisor: supervisorId }]);
 }
 
 type CompetitionVideoAdmission = {
@@ -217,7 +220,7 @@ const COMPETITION_VIDEO_ADMISSION = `
   JOIN platform_events e ON e.id=r.event_id
   JOIN platform_competitions c ON c.event_id=e.id
   WHERE r.id=?::uuid AND c.competition_format IS DISTINCT FROM 'advancement' AND r.status IN ('confirmed','attended') AND e.status='published'
-    AND r.checked_in_at IS NOT NULL AND r.result_recorded_at IS NULL
+    AND s.session_kind='supervised' AND r.result_recorded_at IS NULL
     AND ${competitionCheckInWindow('s')} AND s.supervisor_user_id<>r.user_id
     AND NOT ${competitionEntrant('e.id','s.supervisor_user_id')}`;
 
@@ -232,9 +235,22 @@ const COMPETITION_MATCH_VIDEO_ADMISSION = `
   WHERE m.id=?::uuid AND m.status IN ('ready','in_progress') AND e.status='published'
     AND c.competition_format='advancement' AND c.supervision_mode='supervised'
     AND ${competitionCheckInWindow('e')} AND ${competitionCheckInWindow('s')}
-    AND r.checked_in_at IS NOT NULL AND s.supervisor_user_id<>r.user_id
+    AND s.supervisor_user_id<>r.user_id
     AND NOT ${competitionEntrant('e.id','s.supervisor_user_id')}
   ORDER BY r.id`;
+
+export async function competitionEntrantCameraReady(registrationId: string, userId: number, matchId?: string) {
+  if (!videoEnabled()) return false;
+  const rows = await query<CompetitionVideoAdmission>(matchId ? COMPETITION_MATCH_VIDEO_ADMISSION : COMPETITION_VIDEO_ADMISSION,
+    [matchId ?? registrationId]);
+  const seat = rows.find(row => row.id === registrationId && Number(row.user_id) === userId);
+  if (!seat) return false;
+  try {
+    const participants = await svc().listParticipants(competitionRoom(matchId ?? registrationId, seat.competition_video_generation, !!matchId));
+    return participants.some(participant => participant.identity === `u${userId}` && participant.state === ParticipantInfo_State.ACTIVE
+      && participant.tracks.some(track => track.source === TrackSource.CAMERA && !track.muted));
+  } catch { return false; }
+}
 
 /** Expiry and failed post-transaction retirements are reconciled even if both browsers stay idle. */
 async function reconcileCompetitionVideoRooms(): Promise<void> {
@@ -302,9 +318,10 @@ async function capacityCheck(
   try {
     rooms = await svc().listRooms();
     const target = rooms.find(r => r.name === targetRoom);
-    targetCount = target?.numParticipants ?? 0;
     if (target) {
       const parts = await svc().listParticipants(targetRoom);
+      // A disconnect between the room summary and the roster must not count as a new seat.
+      targetCount = parts.length;
       alreadyIn = parts.some(p => p.identity === pid);
       targetShares = parts
         .flatMap(p => p.tracks)
@@ -352,7 +369,7 @@ videoRoomsRoutes.get('/video/config', (c) => {
  * 签发 LiveKit JWT。两个端点的差别全在它们各自的授权那一段,凭证本身是同一套,
  * 所以在这里合流 —— 分成两份写,迟早会一边加了 grant 另一边忘了。
  */
-async function mintToken(room: string, identity: string, name: string, maxParticipants: number) {
+async function mintToken(room: string, identity: string, name: string, maxParticipants: number, microphoneOnly = false) {
   const at = new AccessToken(LIVEKIT_API_KEY, LIVEKIT_API_SECRET, { identity, name, ttl: TOKEN_TTL });
   /**
    * 不在 HTTP 路由里 createRoom:只拿 token 却从不连接的请求不应在 LiveKit 停放空房。
@@ -373,7 +390,7 @@ async function mintToken(room: string, identity: string, name: string, maxPartic
     // 能发哪几路必须和 roomEgressMbps 的模型一致 —— 不写 canPublishSources 等于「什么都能发」,
     // 于是对战房里任何人在控制台敲一行就能推屏幕共享,而带宽闸压根没给对战房留这笔钱
     // (isMeetRoom 为假时不加那 (n-1)*1.5)。权限和模型分叉就是悄悄超发。
-    canPublishSources: isMeetRoom(room)
+    canPublishSources: microphoneOnly ? [TrackSource.MICROPHONE] : isMeetRoom(room)
       ? [TrackSource.CAMERA, TrackSource.MICROPHONE, TrackSource.SCREEN_SHARE, TrackSource.SCREEN_SHARE_AUDIO]
       : [TrackSource.CAMERA, TrackSource.MICROPHONE],
     // 数据通道只有会议室要(文字聊天走它)。对战房用不上 —— 对战状态走既有的 1s 轮询 ——
@@ -613,6 +630,7 @@ videoRoomsRoutes.post('/video/competition/token', async (c) => {
         Number(row.supervisor_user_id) !== Number(prior.supervisor_user_id) || Number(row.user_id) !== Number(prior.user_id);
     })) return c.json({ error: 'changed' }, 409);
     if (!capacity.ok) return c.json({ error: capacity.reason }, capacity.reason === 'unavailable' ? 503 : 429);
-    return c.json(await mintToken(name, identity, actor.displayName || identity, maxParticipants));
+    const supervising = !current.some(row => Number(row.user_id) === actor.userId);
+    return c.json(await mintToken(name, identity, actor.displayName || identity, maxParticipants, supervising));
   });
 });

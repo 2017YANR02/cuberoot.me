@@ -1,7 +1,7 @@
 'use client';
 
 import LiquidGlassChips from '@/components/LiquidGlassChips';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { parseAsStringEnum, useQueryState } from 'nuqs';
 import { Flag } from '@/components/Flag';
 import { CompactSelect } from '@/components/CompactSelect';
@@ -9,6 +9,8 @@ import MoreToggle from '@/components/MoreToggle';
 import PersonLink from '@/components/PersonLink';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
 import { useT } from '@/hooks/useT';
+import { competitionErrorMessage } from './competition-error';
+import { competitionTitle } from '@/lib/competition-links';
 import { useLang } from '@/i18n/tr';
 import { displayCuberName } from '@/lib/cuber-name-display';
 import { competitionDateTime } from '@/lib/competition-date';
@@ -23,9 +25,11 @@ import { CompetitionRank, CompetitionReport, type ReportData } from './Competiti
 import { competitionBracketRound } from './competition-results';
 import { competitionDeviceName } from './CompetitionDraftForm';
 
+export const competitionBracketTabs = ['bracket', 'live', 'standings', 'blocked'] as const;
 export const competitionMatchPlayable = (match: CompetitionBracketMatch) => ['ready', 'in_progress'].includes(match.status);
 
 export function useCompetitionBrackets(id: string | null, finalized: boolean) {
+  const t = useT();
   const [snapshot, setSnapshot] = useState<{ id: string; brackets: Awaited<ReturnType<typeof getCompetitionBrackets>> } | null>(null);
   const [error, setError] = useState('');
   const [revision, setRevision] = useState(0);
@@ -41,13 +45,13 @@ export function useCompetitionBrackets(id: string | null, finalized: boolean) {
       try {
         const result = await getCompetitionBrackets(competitionId);
         if (active) { setSnapshot({ id: competitionId, brackets: result }); setError(''); }
-      } catch (cause) { if (active) setError(String(cause instanceof Error ? cause.message : cause)); }
+      } catch (cause) { if (active) setError(competitionErrorMessage(cause, t('对阵加载失败，请刷新后重试。', 'Could not load the bracket. Refresh to try again.'))); }
       finally { pending = false; }
     };
     void load();
     const timer = finalized ? null : setInterval(() => { if (document.visibilityState === 'visible') void load(); }, 6000);
     return () => { active = false; if (timer !== null) clearInterval(timer); };
-  }, [id, finalized, revision]);
+  }, [id, finalized, revision, t]);
 
   return {
     brackets: snapshot?.id === id ? snapshot?.brackets ?? null : null,
@@ -64,10 +68,17 @@ export function CompetitionBracket({ competition, registrations, manage, allowGe
   const lang = useLang();
   const [treeOpen, setTreeOpen] = useState(false);
   const [division, setDivision] = useState('');
-  const [tab, setTab] = useQueryState('bracketTab', parseAsStringEnum(['bracket', 'live', 'standings']).withDefault('bracket'));
+  const [requestedTab, setTab] = useQueryState('bracketTab', parseAsStringEnum([...competitionBracketTabs]).withDefault('bracket'));
+  const tab = !manage && requestedTab === 'blocked' ? 'bracket' : requestedTab;
   const [busy, setBusy] = useState(false);
   const [generationError, setGenerationError] = useState('');
   const { brackets, error, refresh } = bracket;
+  const region = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (tab !== 'blocked') return;
+    region.current?.scrollIntoView?.({ block: 'start' });
+    region.current?.focus({ preventScroll: true });
+  }, [tab]);
   useEffect(() => {
     if (window.location.hash !== '#competition-bracket') return;
     if (offstage) setTreeOpen(true);
@@ -78,10 +89,10 @@ export function CompetitionBracket({ competition, registrations, manage, allowGe
   const own = (match: CompetitionBracketMatch) => (!!match.playerA && entryIds.has(match.playerA)) || (!!match.playerB && entryIds.has(match.playerB));
   const ownMatches = brackets?.matches.filter(match => own(match) && (match.status === 'pending' || competitionMatchPlayable(match))) ?? [];
   const primaryDivision = division || ownMatches[0]?.ticketId || competition.projects[0]?.id;
-  const matches = brackets?.matches.filter(match => match.ticketId === primaryDivision) ?? [];
+  const matches = brackets?.matches.filter(match => tab === 'blocked' || match.ticketId === primaryDivision) ?? [];
   const standings = brackets?.standings.filter(row => row.ticketId === primaryDivision).sort((a, b) => a.rank - b.rank) ?? [];
   const project = competition.projects.find(p => p.id === primaryDivision);
-  const divisions = competition.projects.map(p => ({ value: p.id, label: `${eventDisplayName(p.project, lang === 'zh')} · ${competitionDeviceName(p.device, t)}` }));
+  const divisions = competition.projects.map(p => ({ value: p.id, label: `${eventDisplayName(p.project, lang === 'zh')} (${competitionDeviceName(p.device, t)})` }));
   const divisionFinal = matches.filter(match => match.side === 'grand_final').sort((a, b) => b.round - a.round)[0];
   function done(row: CompetitionBracketStanding) {
     if (competition.finalizedAt) return true;
@@ -95,9 +106,9 @@ export function CompetitionBracket({ competition, registrations, manage, allowGe
     const division = competition.projects.find(item => item.id === row.ticketId);
     const event = division?.project ?? '333';
     return {
-      competition: t(competition.titleZh || competition.titleEn, competition.titleEn || competition.titleZh),
+      competition: competitionTitle(competition, t),
       organizer: competition.organizationName,
-      division: `${eventDisplayName(event, lang === 'zh')} · ${competitionDeviceName(division?.device ?? 'ordinary', t)}`,
+      division: `${eventDisplayName(event, lang === 'zh')} (${competitionDeviceName(division?.device ?? 'ordinary', t)})`,
       name: displayCuberName(row.name, lang === 'zh'), rank: row.rank, final: !!competition.finalizedAt,
       date: competitionDateTime(row.recordedAt ?? competition.endsAt).slice(0, 10),
       metrics: [{ label: t('胜局', 'Games won'), value: String(row.wins) },
@@ -106,24 +117,26 @@ export function CompetitionBracket({ competition, registrations, manage, allowGe
   }
   const ownReports = brackets?.standings.filter(row => entryIds.has(row.id) && done(row)) ?? [];
   const labels = {
-    winners: t('胜者组 · BO3', 'Winners · BO3'), losers: t('败者组 · BO3', 'Losers · BO3'),
-    grand_final: t('总决赛 · BO5', 'Grand final · BO5'),
+    winners: t('胜者组（BO3）', 'Winners (BO3)'), losers: t('败者组（BO3）', 'Losers (BO3)'),
+    grand_final: t('总决赛（BO5）', 'Grand final (BO5)'),
   };
 
   async function generate() {
     setBusy(true); setGenerationError('');
     try { await generateCompetitionBrackets(competition.id); refresh(); }
-    catch (cause) { setGenerationError(String(cause instanceof Error ? cause.message : cause)); }
+    catch (cause) { setGenerationError(competitionErrorMessage(cause, t('对阵生成失败，请重试。', 'Could not generate the bracket. Try again.'))); }
     finally { setBusy(false); }
   }
 
-  return <section id="competition-bracket" className="competition-bracket">
-    <LiquidGlassChips ariaLabel={t('赛事分区', 'Competition sections')} items={[
-      { value: 'bracket', label: t('对阵签表', 'Bracket') },
-      { value: 'live', label: t('进行中桌台', 'Live tables') },
-      { value: 'standings', label: t('最终名次', 'Final standings') },
-    ] as const} value={tab} onChange={setTab} />
-    {divisions.length > 1 && <CompactSelect className="competition-bracket-division" ariaLabel={t('对阵组别', 'Bracket division')}
+  const tabs = [
+    { value: 'bracket', label: t('对阵签表', 'Bracket') },
+    { value: 'live', label: t('进行中桌台', 'Live tables') },
+    ...(manage ? [{ value: 'blocked', label: t('阻塞桌台', 'Blocked tables') }] as const : []),
+    { value: 'standings', label: t('名次', 'Standings') },
+  ] as const;
+  return <section id="competition-bracket" className="competition-bracket" ref={region} tabIndex={tab === 'blocked' ? -1 : undefined}>
+    <LiquidGlassChips ariaLabel={t('赛事分区', 'Competition sections')} items={tabs} value={tab} onChange={setTab} />
+    {tab !== 'blocked' && divisions.length > 1 && <CompactSelect className="competition-bracket-division" ariaLabel={t('对阵组别', 'Bracket division')}
       label={divisions.find(item => item.value === primaryDivision)?.label} value={primaryDivision ?? ''} items={divisions} onChange={setDivision} showArrow />}
     {(generationError || error) && <p role="alert" className="competition-error">{generationError || error}</p>}
     {!brackets && !error && <LoadingIndicator>{t('读取对阵…', 'Loading bracket…')}</LoadingIndicator>}
@@ -136,7 +149,7 @@ export function CompetitionBracket({ competition, registrations, manage, allowGe
       <CompetitionBracketTree key={primaryDivision} matches={matches} labels={labels}
         ownMatch={ownMatches.find(match => match.ticketId === primaryDivision)} registrationIds={entryIds} />
     </details> : <CompetitionBracketTree key={primaryDivision} matches={matches} labels={labels}
-      ownMatch={ownMatches.find(match => match.ticketId === primaryDivision)} registrationIds={entryIds} activeOnly={tab === 'live'} />)}
+      ownMatch={ownMatches.find(match => match.ticketId === primaryDivision)} registrationIds={entryIds} tableView={tab === 'live' || tab === 'blocked' ? tab : undefined} />)}
     {tab === 'standings' && <div className="competition-bracket-standings">
       <h3>{competition.finalizedAt ? t('最终名次', 'Final standings') : t('暂列名次', 'Provisional standings')}</h3>
       {!standings.length ? <p className="competition-muted">{t('暂无名次。', 'Standings are unavailable yet.')}</p> : <>

@@ -64,6 +64,10 @@ export function competitionBracketRound(side: CompetitionBracketMatch['side'], r
   return side === 'winners' ? t(`胜者组第 ${round} 轮`, `Winners round ${round}`) : t(`败者组第 ${round} 轮`, `Losers round ${round}`);
 }
 
+export function competitionTableBlocked(match: CompetitionBracketMatch) {
+  return match.status === 'ready' && !(match.readyA && match.readyB);
+}
+
 export function competitionMatchCode({ side, round, number, code }: Pick<CompetitionBracketMatch, 'side' | 'round' | 'number' | 'code'>) {
   if (code) return code;
   if (side === 'grand_final') return round === 1 ? 'GF' : 'GF2';

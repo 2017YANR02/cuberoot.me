@@ -47,6 +47,14 @@ describe('Weekly Arena shared rules', () => {
     expect(targetSingleCs(mine, { top20MeanCs: 700, top20SumCs: 14000, bestSingleCs: 650 })).toBeNull();
   });
 
+  it('allows a one-centisecond mean gap to close through either score tiebreak', () => {
+    const mine = { top20MeanCs: 856, top20SumCs: 17120, bestSingleCs: 780, top20CutoffCs: 912 };
+    const previous = { top20MeanCs: 855, top20SumCs: 17100, bestSingleCs: 790 };
+    expect(targetSingleCs(mine, previous)).toBe(901);
+    // With the same fastest single, an exact sum tie does not overtake the earlier result.
+    expect(targetSingleCs(mine, { ...previous, bestSingleCs: 780 })).toBe(891);
+  });
+
   it('keeps a displayed scramble available while waiting for or reconnecting a cube', () => {
     const finish = vi.fn();
     const cube = new CompetitionCubeAttempt(0, 'target', { change() {}, finish, device: () => ({}) },
@@ -58,6 +66,22 @@ describe('Weekly Arena shared rules', () => {
     expect(finish).not.toHaveBeenCalled();
     cube.aligned('target', true, later + 100);
     expect(cube.phase.kind).toBe('confirming');
+  });
+
+  it('can abandon only a running smart-cube attempt and keeps its recorded move', () => {
+    const finish = vi.fn();
+    const cube = new CompetitionCubeAttempt(0, 'target', { change() {}, finish, device: () => ({}) });
+    cube.abandon(10);
+    cube.aligned('target', true, 100);
+    cube.abandon(500);
+    expect(finish).not.toHaveBeenCalled();
+    cube.move({ move: 'R', at: 2000, facelets: 'partial' });
+    cube.abandon(2600);
+    cube.abandon(2700);
+    expect(finish).toHaveBeenCalledExactlyOnceWith(
+      { kind: 'finished', at: 2600, durationMs: 600, reason: 'abandoned' }, 1900,
+      expect.objectContaining({ moves: [expect.objectContaining({ m: 'R' })] }),
+    );
   });
 
   it('requires a first turn before the observation deadline while preserving regular arena auto-start', () => {

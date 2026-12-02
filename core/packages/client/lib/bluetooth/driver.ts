@@ -232,7 +232,7 @@ export interface CubeDriverStartResult {
 export interface CubeDriverContext {
   /** Candidate-aware drivers verify addresses before exposing a connected session. */
   macHints?: (string | null | undefined)[];
-  requestMac?: () => Promise<string | null>;
+  requestMac?: (wrongKey?: boolean) => Promise<string | null>;
   onVerifiedMac?: (mac: string) => void;
   onRejectedMac?: (mac: string) => void;
   isCurrent?: () => boolean;

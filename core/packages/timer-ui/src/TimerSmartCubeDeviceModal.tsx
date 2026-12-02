@@ -37,6 +37,7 @@ export type TimerSmartCubeAvailableDevice = TimerDeviceAvailableDevice;
 
 export interface TimerSmartCubeDeviceModalProps {
   anchorRef?: RefObject<HTMLButtonElement | null>;
+  anchorAlign?: 'start' | 'end';
   availableDevices?: readonly TimerSmartCubeAvailableDevice[];
   devicePickerLabels?: { scan: string; empty: string };
   capabilities?: TimerDeviceCapabilities;
@@ -71,6 +72,7 @@ type DeviceAction = 'connect' | 'disconnect' | 'reset' | null;
 /** Shared smart-cube status and recovery surface. Hosts only provide transport actions. */
 export function TimerSmartCubeDeviceModal({
   anchorRef,
+  anchorAlign = 'start',
   availableDevices,
   devicePickerLabels,
   capabilities,
@@ -137,7 +139,8 @@ export function TimerSmartCubeDeviceModal({
       const viewport = getUsableViewport(rect);
       const bottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight;
       panel.style.maxWidth = `${Math.max(0, viewport.width - 16)}px`;
-      panel.style.left = `${Math.max(viewport.offsetLeft + 8, Math.min(rect.left, viewport.offsetLeft + viewport.width - panel.offsetWidth - 8))}px`;
+      const left = anchorAlign === 'end' ? rect.right - panel.offsetWidth : rect.left;
+      panel.style.left = `${Math.max(viewport.offsetLeft + 8, Math.min(left, viewport.offsetLeft + viewport.width - panel.offsetWidth - 8))}px`;
       const below = Math.max(0, bottom - rect.bottom - 14);
       const above = Math.max(0, rect.top - viewport.offsetTop - 14);
       const placeBelow = below >= above;
@@ -147,17 +150,22 @@ export function TimerSmartCubeDeviceModal({
     position();
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(position);
     if (dialogRef.current) observer?.observe(dialogRef.current);
+    if (anchorRef?.current) observer?.observe(anchorRef.current);
     window.addEventListener('resize', position);
     window.addEventListener('scroll', position, true);
     window.visualViewport?.addEventListener('resize', position);
+    window.visualViewport?.addEventListener('scroll', position);
     return () => {
       observer?.disconnect();
       window.removeEventListener('resize', position);
       window.removeEventListener('scroll', position, true);
       window.visualViewport?.removeEventListener('resize', position);
+      window.visualViewport?.removeEventListener('scroll', position);
     };
-  }, [anchored, anchorRef]);
-  usePanelClamp(anchored, dialogRef);
+  }, [anchored, anchorRef, anchorAlign]);
+  // End alignment already uses the anchor's viewport. Keep its coordinates
+  // independent of the panel scaling during the opening animation.
+  usePanelClamp(anchored && anchorAlign === 'start', dialogRef);
 
   useEffect(() => {
     mountedRef.current = true;

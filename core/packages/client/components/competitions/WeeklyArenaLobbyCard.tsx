@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { ArrowRight } from 'lucide-react';
+import { ArrowUpRight, Trophy } from '@app-foundation/icons/lucide';
+import Image from 'next/image';
 import { WEEKLY_ARENA_SMART_PROJECTS, WEEKLY_ARENA_SLOTS, type WeeklyArenaMe } from '@cuberoot/shared/weekly-arena';
 import AppLink from '@/components/AppLink';
 import { useAuthUser, useOwnerKey } from '@/lib/auth-store';
@@ -34,13 +35,21 @@ export function WeeklyArenaLobbyCard() {
   }, [week, owner, user]);
   const me = user && personal?.owner === owner && personal.week === week ? personal.me : null;
 
+  const total = standing?.week === week ? standing?.total : undefined;
   return <AppLink href={WEEKLY_ARENA_PATH} prefetch={false} className="weekly-lobby-card">
-    <strong>{t('本周擂台赛', 'This week’s arena')} <ArrowRight size={15} aria-hidden /></strong>
-    <span>
-      {meta && <span>{meta.current.weekKey.replace('-', ' ')} · {weeklyArenaCountdown(meta.current.endsAt, now)} UTC</span>}
-      {standing && standing.week === week && <span>{t(`智能三阶 ${standing.total} 人上榜`, `${standing.total} ranked in smart 3×3`)}</span>}
-      {me && <span>{me.rank == null ? t(`已完 ${me.entry?.validAttempts ?? 0} / ${WEEKLY_ARENA_SLOTS} 把`,
-        `${me.entry?.validAttempts ?? 0} / ${WEEKLY_ARENA_SLOTS} valid solves`) : t(`我的名次 #${me.rank}`, `My rank #${me.rank}`)}</span>}
-    </span>
+    <div className="weekly-lobby-copy">
+      <h2><Trophy size={17} aria-hidden="true" />{t('本周擂台赛', 'This week’s arena')}</h2>
+      <p>{t('智能三阶', 'Smart 3×3')} <span>{t(`最快 ${WEEKLY_ARENA_SLOTS} 把均值`, `Fastest ${WEEKLY_ARENA_SLOTS} average`)}</span></p>
+      {me ? <p className="weekly-lobby-progress">
+        {me.rank == null ? <><strong>{me.entry?.validAttempts ?? 0} <span>/ {WEEKLY_ARENA_SLOTS}</span></strong> {t('把有效', 'valid solves')}</>
+          : <>{t('我的名次', 'My rank')} <strong>#{me.rank}</strong></>}
+      </p> : total != null && <p className="weekly-lobby-progress"><strong>{total}</strong> {t('人上榜', 'ranked')}</p>}
+      {meta && <span className="sr-only">
+        <span>{t('还剩', 'Time left')} <b>{weeklyArenaCountdown(meta.current.endsAt, now)}</b></span>
+        {me && total != null && <span>{t(`${total} 人上榜`, `${total} ranked`)}</span>}
+      </span>}
+      <span className="weekly-lobby-action">{me ? t('继续打榜', 'Continue competing') : t('查看榜单', 'View standings')}<ArrowUpRight size={15} aria-hidden="true" /></span>
+    </div>
+    <Image className="weekly-lobby-mascot" src="/competitions/weekly-arena-rootbeast.webp" alt="" width={262} height={225} unoptimized />
   </AppLink>;
 }

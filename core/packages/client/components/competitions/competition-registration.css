@@ -425,8 +425,3 @@ body:has(.competitions[data-offstage] .competition-preflight) .bluetooth-modal {
   font-size: var(--competition-type-secondary);
   font-variant-numeric: tabular-nums;
 }
-
-.competition-project .competition-registration-option-label > span::before {
-  content: '·';
-  margin-inline-end: var(--competition-space-2);
-}

@@ -36,7 +36,7 @@ const prepareAssistantFormula: NonNullable<ReconstructHost['prepareAssistantForm
 };
 
 /** Website-only host capabilities for both full details and the inline recap. */
-export function useWebReconstructHost(): ReconstructHost {
+export function useWebReconstructHost(replayPath?: string): ReconstructHost {
   const communityDisabled = useInstalledCommunityDisabled();
   const aiDisabled = useInstalledGenerativeAiDisabled();
   const douyin = useDouyinToolSurface();
@@ -57,8 +57,8 @@ export function useWebReconstructHost(): ReconstructHost {
       if (installedCommunityDisabled()) return null;
       const id = await createServerReplayShare(solve);
       if (installedCommunityDisabled()) return null;
-      if (!id) return encodeReplayUrl(solve);
-      const url = new URL(window.location.href);
+      const url = new URL(replayPath ?? window.location.href, window.location.origin);
+      if (!id) return encodeReplayUrl(solve, url.href);
       url.search = '';
       url.hash = '';
       url.searchParams.set('share', id);

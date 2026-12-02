@@ -128,8 +128,9 @@ describe('Ao5 leaderboard before check-in', () => {
     { hasStarted: true, roundNumber: 5, completed: true, waitingForStart: false },
   ])('keeps the public standings readable at $roundNumber / started=$hasStarted', async ({ hasStarted, roundNumber, completed, waitingForStart }) => {
     mocks.actor.mockResolvedValue({ userId: 1 });
-    Object.assign(row, { session_id: sessionId, project: '333', device: 'smart', kind: 'self_service', format: 'average', checked: false });
+    Object.assign(row, { session_id: sessionId, project: '333', device: 'smart', kind: 'self_service', format: 'average', checked: false, has_started: hasStarted });
     const visiblePlayers = roundNumber === null ? [] : players;
+    const pendingSeat = hasStarted && roundNumber !== null && !completed;
     mocks.query.mockImplementation(async (_db, sql, params) => {
       if (sql.includes('SELECT r.id::text,r.user_id')) return [row];
       if (sql.includes('AS "lobbyPlayers"')) {
@@ -137,13 +138,24 @@ describe('Ao5 leaderboard before check-in', () => {
         expect(sql).toContain('LEFT JOIN app_users u ON u.id=r.user_id');
         return [{ sessionStartsAt: serverNow, hasStarted, lobbyPlayers: roster, totalEntrants: 1, checkedInCount: 0, readyCount: 0 }];
       }
+      if (hasStarted && sql.includes('FROM platform_competition_arena_rounds') && sql.includes('FOR UPDATE')) {
+        return roundNumber === null ? [] : [{
+          id: 'arena-room', session_id: sessionId, project: '333', device: 'smart', number: roundNumber,
+          starts_at: serverNow, completed_at: completed ? serverNow : null,
+        }];
+      }
+      if (hasStarted && roundNumber === null && (sql.includes('FOR UPDATE OF c,s') || sql.includes('SELECT s.starts_at'))) return [];
+      if (pendingSeat && sql.trim() === 'SELECT clock_timestamp() AS now') return [{ now: serverNow }];
+      if (pendingSeat && sql.includes('ORDER BY r.id FOR UPDATE OF r')) {
+        return [{ id, checked_in_at: null, recorded_at: null, inspect_at: null, solve_at: null, late_device_connection: false }];
+      }
       if (sql.includes('WITH clock AS')) {
         expect(params.slice(0, 4)).toEqual([sessionId, '333', 'smart', id]);
-        expect(params[5]).toBe(false);
+        expect(params[5]).toBe(hasStarted);
         expect(sql).toContain('CASE WHEN $6::boolean AND arena.starts_at<=clock.now THEN arena.scramble');
         // Even if the query were later changed to fetch private data, the HTTP response must exclude it.
         return [{ serverNow, roundNumber, completed, players: visiblePlayers,
-          roomId: 'private-room', startsAt: serverNow, seated: true, scramble: 'private',
+          roomId: 'arena-room', startsAt: serverNow, seated: true, scramble: 'R U',
           credentials: { token: 'private' }, inspectAt: serverNow, solveAt: serverNow }];
       }
       throw new Error(`Unexpected query for an unchecked entry: ${sql}`);
@@ -153,8 +165,9 @@ describe('Ao5 leaderboard before check-in', () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({
       lobbyPlayers: roster, waitingForStart, roundNumber, completed, players: visiblePlayers,
-      checkedIn: false, seated: false, roomId: null, startsAt: null,
-      scramble: null, credentials: null, inspectAt: null, solveAt: null,
+      checkedIn: false, seated: pendingSeat, roomId: pendingSeat ? 'arena-room' : null,
+      startsAt: pendingSeat ? serverNow.toISOString() : null,
+      scramble: pendingSeat ? 'R U' : null, credentials: null, inspectAt: null, solveAt: null,
     });
     expect(mocks.scramble).not.toHaveBeenCalled();
   });

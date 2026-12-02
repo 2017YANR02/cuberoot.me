@@ -5,7 +5,7 @@ import {
   type WeeklyArenaAttempt, type WeeklyArenaDnf, type WeeklyArenaEntry, type WeeklyArenaMe,
   type WeeklyArenaPenalty, type WeeklyArenaRow, type WeeklyArenaSeason,
 } from '@cuberoot/shared/weekly-arena';
-import { COMPETITION_INSPECTION_MS, COMPETITION_SCRAMBLE_CONFIRM_MS, COMPETITION_STAGE_LIMIT_MS } from '@cuberoot/shared/timer';
+import { COMPETITION_OBSERVATION_WINDOW_MS, COMPETITION_STAGE_LIMIT_MS } from '@cuberoot/shared/timer';
 import { smartCubeTargetFacelets } from '@cuberoot/shared/smart-cube/cubie';
 import { competitionDeviceResult, competitionReplay, validateCompetitionDeviceReport, verifyCompletedCompetitionDeviceReport } from './competition_device_reports.js';
 import { competitionScramble } from './competition_workflow.js';
@@ -57,7 +57,7 @@ export function weeklySeason(week: string, now: Date): WeeklyArenaSeason {
   };
 }
 
-async function dbClock(db: PlatformDb): Promise<Date> {
+export async function dbClock(db: PlatformDb): Promise<Date> {
   const [row] = await platformQuery<{ now: Date }>(db, 'SELECT clock_timestamp() AS now');
   return row.now;
 }
@@ -258,7 +258,10 @@ async function finishAttempt(db: PlatformDb, scope: WeeklyScope, entry: Entry, a
   const qualified = top.length === WEEKLY_ARENA_SLOTS;
   await platformQuery(db, `UPDATE weekly_arena_entries SET total_attempts=total_attempts+1, valid_attempts=valid_attempts+1,
     qualified=$2, top20_sum_cs=$3, top20_mean_cs=$4, top20_cutoff_cs=$5, best_single_cs=$6, top20_snapshot=$7::jsonb,
-    achieved_at=CASE WHEN qualified IS DISTINCT FROM $2 OR top20_mean_cs IS DISTINCT FROM $4 THEN $8 ELSE achieved_at END,
+    achieved_at=CASE
+      WHEN qualified IS DISTINCT FROM $2 OR top20_mean_cs IS DISTINCT FROM $4
+        OR best_single_cs IS DISTINCT FROM $6 OR top20_sum_cs IS DISTINCT FROM $3
+      THEN $8 ELSE achieved_at END,
     flagged=flagged OR $9, updated_at=$8 WHERE id=$1`,
   [entry.id, qualified, score.top20SumCs, score.top20MeanCs, score.top20CutoffCs, score.bestSingleCs,
     top.map(row => row.id), now, Boolean(result.review)]);
@@ -269,14 +272,16 @@ async function finishAttempt(db: PlatformDb, scope: WeeklyScope, entry: Entry, a
 }
 
 const STAMP_TOLERANCE_MS = 1500;
-const OBSERVATION_MS = COMPETITION_SCRAMBLE_CONFIRM_MS + COMPETITION_INSPECTION_MS;
+const SOLVE_PHASE_TOLERANCE_MS = Math.max(STAMP_TOLERANCE_MS, 5000);
 
-function expiredReason(attempt: Attempt, now: Date): WeeklyArenaDnf | null {
+function expiredReason(attempt: Attempt, now: Date, clientTimeout = false): WeeklyArenaDnf | null {
   if (!attempt.inspect_at) return null;
-  const deadline = attempt.solve_at
-    ? +attempt.solve_at + COMPETITION_STAGE_LIMIT_MS
-    : +attempt.inspect_at + OBSERVATION_MS;
-  return +now >= deadline + STAMP_TOLERANCE_MS ? 'solve_timeout' : null;
+  const observationDeadline = +attempt.inspect_at + COMPETITION_OBSERVATION_WINDOW_MS;
+  const solveDeadline = (attempt.solve_at ? +attempt.solve_at : observationDeadline) + COMPETITION_STAGE_LIMIT_MS;
+  // A missing phase can be a delayed request. Only an explicit client timeout can end inspection immediately.
+  const deadline = clientTimeout && !attempt.solve_at ? observationDeadline : solveDeadline;
+  const tolerance = clientTimeout ? -STAMP_TOLERANCE_MS : STAMP_TOLERANCE_MS;
+  return +now >= deadline + tolerance ? 'solve_timeout' : null;
 }
 
 export async function weeklyNext(db: PlatformDb, scope: WeeklyScope, userId: number) {
@@ -351,15 +356,13 @@ export async function weeklyPhase(db: PlatformDb, scope: WeeklyScope, userId: nu
   }
   if (phase === 'timeout') {
     if (!reason) badRequest('A timeout reason is required');
-    const approximateNow = new Date(+now + STAMP_TOLERANCE_MS * 2);
-    if (expiredReason(attempt, approximateNow) !== reason) conflict('The attempt has not timed out');
+    if (expiredReason(attempt, now, true) !== reason) conflict('The attempt has not timed out');
     return completeDnf(db, scope, userId, state, reason);
   }
   if (!attempt.inspect_at) conflict('A verified aligned cube is required');
   if (phase === 'solving' && !attempt.solve_at) {
-    const estimate = +attempt.inspect_at + (inspectionMs ?? +now - +attempt.inspect_at);
-    if (estimate > +now + STAMP_TOLERANCE_MS) badRequest('Inspection does not match server time');
-    const solveAt = new Date(Math.min(+now, estimate));
+    const estimate = inspectionMs == null ? +now : +attempt.inspect_at + inspectionMs;
+    const solveAt = new Date(Math.max(+attempt.issued_at, Math.min(+now, estimate)));
     await platformQuery(db, 'UPDATE weekly_arena_attempts SET solve_at=$2 WHERE id=$1', [attempt.id, solveAt]);
     attempt.solve_at = solveAt;
   }
@@ -375,13 +378,17 @@ export async function weeklySubmit(db: PlatformDb, scope: WeeklyScope, userId: n
   if (report.disconnected) return completeDnf(db, scope, userId, state, 'disconnected');
   driverFor(scope.project).verify(report);
   const inspection = report.inspectionMs;
-  if (inspection == null || inspection > OBSERVATION_MS) badRequest('A valid inspection duration is required');
-  const solveAt = attempt.solve_at ?? new Date(+attempt.inspect_at + inspection);
-  if (+solveAt + report.durationMs > +now + STAMP_TOLERANCE_MS ||
-    Math.abs(+solveAt - +attempt.inspect_at - inspection) > STAMP_TOLERANCE_MS) {
+  if (inspection == null || inspection < 0 || inspection > COMPETITION_OBSERVATION_WINDOW_MS) {
+    badRequest('A valid inspection duration is required');
+  }
+  if (inspection + report.durationMs > +now - +attempt.issued_at + STAMP_TOLERANCE_MS ||
+    (attempt.solve_at && report.durationMs > +now - +attempt.solve_at + SOLVE_PHASE_TOLERANCE_MS)) {
     badRequest('Device timing does not match server timing');
   }
-  if (+now > +solveAt + COMPETITION_STAGE_LIMIT_MS + STAMP_TOLERANCE_MS) return completeDnf(db, scope, userId, state, 'solve_timeout');
+  const expiry = expiredReason(attempt, now);
+  if (expiry) return completeDnf(db, scope, userId, state, expiry);
+  // If the phase request never arrived, the report duration bounds how recently the solve could have started.
+  const solveAt = attempt.solve_at ?? new Date(Math.max(+attempt.issued_at, Math.min(+now - report.durationMs, +attempt.inspect_at + inspection)));
   const before = entry.qualified ? (await weeklyPosition(db, scope, entry.id)).rank : null;
   await platformQuery(db, 'UPDATE weekly_arena_device_reports SET report=$2::jsonb, reported_at=$3 WHERE attempt_id=$1', [attempt.id, report, now]);
   await platformQuery(db, 'UPDATE weekly_arena_attempts SET solve_at=$2 WHERE id=$1', [attempt.id, solveAt]);

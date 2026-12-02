@@ -13,7 +13,7 @@ export const COMPETITION_STREAM_MBPS = 0.75;
 export const COMPETITION_START_BUFFER_MS = 5_000;
 export const COMPETITION_INTERMISSION_MS = 7_000;
 
-export type CompetitionDnfReason = 'scramble_timeout' | 'solve_timeout' | 'disconnected';
+export type CompetitionDnfReason = 'scramble_timeout' | 'solve_timeout' | 'disconnected' | 'abandoned';
 
 export function competitionSolveStart(inspectAt: number, firstTurnAt?: number | null, observationWindowMs = COMPETITION_OBSERVATION_WINDOW_MS) {
   return Math.max(inspectAt, Math.min(firstTurnAt ?? Infinity, inspectAt + observationWindowMs));
@@ -46,9 +46,13 @@ export class CompetitionCubeAttempt {
       finish(phase: Extract<CompetitionCubePhase, { kind: 'finished' }>, inspectionMs: number, recording: ReturnType<SmartCubeAttemptProducer['finish']>): void;
       device(): { device?: SmartCubeAttemptDevice; grip?: SmartCubeStartingGrip };
     },
-    private readonly options: { firstTurnRequired?: boolean; keepScrambleUntilAligned?: boolean } = {},
+    private readonly options: { firstTurnRequired?: boolean; keepScrambleUntilAligned?: boolean; lateConnection?: boolean } = {},
   ) {
     this.phase = { kind: 'scrambling', at: issuedAt };
+  }
+
+  get lateDeadline() {
+    return this.options.lateConnection ? this.issuedAt + COMPETITION_STAGE_LIMIT_MS : null;
   }
 
   aligned(facelets: string, completedNow: boolean, at: number) {
@@ -60,6 +64,7 @@ export class CompetitionCubeAttempt {
   }
 
   move({ move, at, facelets, clock }: Move) {
+    if (this.expireLateConnection(at)) return;
     if (this.phase.kind === 'confirming' || this.phase.kind === 'inspecting') {
       const deadline = competitionSolveStart(this.alignedAt!);
       if (this.options.firstTurnRequired && at >= deadline) {
@@ -75,6 +80,7 @@ export class CompetitionCubeAttempt {
   }
 
   tick(at: number) {
+    if (this.expireLateConnection(at)) return;
     if (this.phase.kind === 'confirming' && at >= this.phase.at + COMPETITION_SCRAMBLE_CONFIRM_MS) {
       this.setPhase({ kind: 'inspecting', at: this.phase.at + COMPETITION_SCRAMBLE_CONFIRM_MS });
     }
@@ -90,6 +96,12 @@ export class CompetitionCubeAttempt {
     }
   }
 
+  abandon(at: number) {
+    if (this.phase.kind !== 'running') return;
+    this.tick(at);
+    if (this.phase.kind === 'running') this.finish(at, 'abandoned');
+  }
+
   disconnected(at: number) {
     this.tick(at);
     if (this.options.keepScrambleUntilAligned && this.phase.kind === 'scrambling') return;
@@ -98,6 +110,13 @@ export class CompetitionCubeAttempt {
 
   gyro(pose: Quat, at: number) {
     if (this.phase.kind === 'running') this.recording.recordGyro(pose, at - this.phase.at);
+  }
+
+  private expireLateConnection(at: number) {
+    const deadline = this.lateDeadline;
+    if (deadline === null || at < deadline || this.phase.kind === 'finished') return false;
+    this.finish(deadline, this.phase.kind === 'scrambling' ? 'scramble_timeout' : 'solve_timeout');
+    return true;
   }
 
   private start(at: number) {

@@ -976,6 +976,13 @@ export const CATALOG: ComponentEntry[] = [
     usage: '<PrimaryNavigationOptics siteWide displacementScale={28} />',
   },
   {
+    name: 'CompetitionStageReplay',
+    import: "import { CompetitionStageReplay } from '@/components/competitions/CompetitionStageReplay';",
+    category: 'display',
+    zh: '赛场局间用任意面正反转手势打开计时器完整复盘，顶部显示下一把倒计时。',
+    en: 'Opens the full timer reconstruction between attempts with an inverse pair on any face and shows the next-start countdown in the header.',
+  },
+  {
     name: 'CompetitionVideoRoom',
     import: "import { CompetitionVideoRoom } from '@/components/competitions/CompetitionVideoRoom';",
     category: 'more',
@@ -2120,6 +2127,13 @@ export const CATALOG: ComponentEntry[] = [
     category: 'more',
     zh: 'Web、Android 与 iOS 计时器共用的紧凑统计面板；当前/最佳、PR 插槽、rolling 列、展开统计与 Sub-X 只维护这一份。统计算法来自 @cuberoot/shared/timer，宿主只注入成绩、双语文案、设置持久化和平台徽章。完整 StatsModal 与五类图表不属于这个紧凑面板。',
     en: 'The compact statistics panel shared by the Web, Android, and iOS timers. Current/best rows, the PR slot, rolling columns, expanded statistics, and Sub-X live in one implementation. Algorithms come from @cuberoot/shared/timer; hosts inject solves, translated copy, settings persistence, and their badge. The full StatsModal and five chart types remain separate product surfaces.',
+  },
+  {
+    name: 'TimerLiveMoveMetrics',
+    import: "import { TimerLiveMoveMetrics } from '@cuberoot/timer-ui';",
+    category: 'display',
+    zh: '计时器和线上赛场共用步数与 TPS 显示。传入步数和已计算的 TPS。',
+    en: 'Shows move count and TPS in both the timer and competition arenas. Pass the move count and the calculated TPS.',
   },
   {
     name: 'TimerReconstructMetrics',

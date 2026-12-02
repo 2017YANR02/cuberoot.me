@@ -3,7 +3,7 @@ import { competitionCheckInWindow } from '../platform/competition_checkin.js';
 import { randomUUID } from 'node:crypto';
 import { WCA_TIMED_EVENT_ORDER } from '@cuberoot/shared/wca-events';
 import { placePlatformOrder } from '../platform/commerce/order-create.js';
-import { retireCompetitionVideoGeneration } from './video_rooms.js';
+import { competitionEntrantCameraReady, retireCompetitionVideoGeneration } from './video_rooms.js';
 import { ownerKey } from '../utils/account.js';
 import type { Context } from 'hono';
 import { requirePlatformActor, requirePlatformAdmin, type PlatformActor } from '../platform/auth.js';
@@ -15,6 +15,7 @@ import { competitionEntrant, competitionManagerAccess, competitionManagerRole, c
 import { paymentAvailability } from '../platform/payment.js';
 import { competitionId as uuid, requiredCompetitionTimestamp as requiredTimestamp, readCompetitionDraft,
   readCompetitionProjects, saveCompetitionDraft, saveCompetitionProjects, lockCompetitionSupervisors, validateCompetitionSupervisor } from '../platform/competition_workflow.js';
+import { closeElapsedAo5Sessions, recordCompetitionCompletion } from '../platform/competition_completion.js';
 import { closeEndedCompetitionBrackets, generateCompetitionBrackets } from '../platform/competition_brackets.js';
 import { validateCompetitionDeviceCheckIn } from '../platform/competition_device_reports.js';
 import { competitionHostOverview } from '../platform/competition_settlement.js';
@@ -28,7 +29,7 @@ const LIST = `SELECT e.id::text,e.slug,e.title_zh AS "titleZh",e.title_en AS "ti
   e.starts_at AS "startsAt",e.ends_at AS "endsAt",o.name AS "organizationName",o.id::text AS "organizationId",
   c.submitted_at AS "submittedAt",c.registration_opens_at AS "registrationOpensAt",c.registration_closes_at AS "registrationClosesAt",
   COALESCE(c.competition_format,'average') AS format,c.supervision_mode AS "supervisionMode",
-  c.review_status AS "reviewStatus",c.finalized_at AS "finalizedAt",c.is_test AS "isTest",
+  c.review_status AS "reviewStatus",c.finalized_at AS "finalizedAt",c.auto_finish AS "autoFinish",c.finished_at AS "finishedAt",c.is_test AS "isTest",
   ${DRAFT_SETUP},
   COALESCE((SELECT jsonb_agg(jsonb_build_object('id',t.id::text,'project',t.competition_project,'device',t.competition_device,
     'amountMinor',t.amount_minor,'currency',t.currency,'capacity',t.capacity,'available',GREATEST(t.capacity - t.reserved_quantity - t.sold_quantity, 0)) ORDER BY t.competition_project,t.competition_device)
@@ -77,7 +78,7 @@ platformCompetitionRoutes.get('/platform/competitions/me/entries', async (c) => 
         CASE WHEN r.status='reserved' AND o.status='pending_payment' THEN r.reservation_expires_at END AS "reservationExpiresAt",
         CASE
           WHEN r.status = 'reserved' AND r.reservation_expires_at > NOW() AND o.status = 'pending_payment' THEN 'pay'
-          WHEN r.status IN ('confirmed', 'attended') AND r.result_recorded_at IS NOT NULL THEN 'results'
+          WHEN r.status IN ('confirmed', 'attended') AND (r.result_recorded_at IS NOT NULL OR cc.finished_at IS NOT NULL) THEN 'results'
           WHEN e.status='published' AND r.status='confirmed' AND cc.competition_format='advancement'
             AND ${competitionCheckInWindow('e')} AND ${competitionCheckInWindow('s')}
             THEN CASE WHEN s.session_kind<>'offline' AND r.checked_in_at IS NULL THEN 'check_in' ELSE 'enter_bracket' END
@@ -204,7 +205,7 @@ platformCompetitionRoutes.post('/platform/competitions/test', async c => {
         refund_template,refund_policy,recording_policy)
       VALUES($1::uuid,$2::uuid,TRUE,'approved',$3,NOW(),$4,$5,$6,$7,$8,$9,0,$10,'custom',$11,$12)`,
     [eventId, organizationId, actor.userId, dates.opens, dates.closes, format, mode, device, project, capacity,
-      '测试报名免费。 / Test entry is free.', '录像仅用于本场测试。 / Recordings are used for this test only.']);
+      '测试报名免费。 / Test entry is free.', '可在成绩定稿前提交申诉。 / Appeals can be submitted before finalization.']);
     const [session] = await platformQuery<{ id: string }>(db, `INSERT INTO platform_competition_sessions
       (event_id,starts_at,ends_at,capacity,session_kind,supervisor_user_id) VALUES($1::uuid,$2,$3,$4,$5,$6) RETURNING id::text`,
     [eventId, dates.startsAt, dates.endsAt, capacity, mode, mode === 'supervised' ? supervisor : null]);
@@ -216,11 +217,8 @@ platformCompetitionRoutes.post('/platform/competitions/test', async c => {
       const order = await placePlatformOrder(db, actor, [{
         sellableType: 'event_ticket', eventTicketTypeId: ticket.id, competitionSessionId: session.id, device,
       }], slug);
-      const [registration] = await platformQuery<{ id: string }>(db, `UPDATE platform_event_registrations r
-        SET checked_in_at=CASE WHEN $3 THEN NOW() ELSE NULL END
-        FROM platform_order_items i
-        WHERE r.event_id=$1::uuid AND r.order_item_id=i.id AND i.order_id=$2::uuid AND r.status='confirmed'
-        RETURNING r.id::text`, [eventId, order.resourceId, device === 'ordinary']);
+      const [registration] = await platformQuery<{ id: string }>(db, `SELECT r.id::text FROM platform_event_registrations r JOIN platform_order_items i ON i.id=r.order_item_id
+        WHERE r.event_id=$1::uuid AND i.order_id=$2::uuid AND r.status='confirmed'`, [eventId, order.resourceId]);
       if (!registration) throw new Error('Test competition order did not fulfill its registration');
       registrationId = registration.id;
       await platformQuery(db, 'UPDATE platform_competitions SET registration_closes_at=NOW() WHERE event_id=$1::uuid', [eventId]);
@@ -336,7 +334,7 @@ platformCompetitionRoutes.get('/platform/competitions/:id', async (c) => {
     c.commission_bps AS "commissionBps",c.settlement_days AS "settlementDays",c.settlement_anchor AS "settlementAnchor",
     c.refund_policy AS "refundPolicy",c.recording_policy AS "recordingPolicy",c.submitted_at AS "submittedAt",
     COALESCE(c.competition_format,'average') AS format,c.supervision_mode AS "supervisionMode",
-    c.review_status AS "reviewStatus",c.finalized_at AS "finalizedAt",c.is_test AS "isTest",
+    c.review_status AS "reviewStatus",c.finalized_at AS "finalizedAt",c.auto_finish AS "autoFinish",c.finished_at AS "finishedAt",c.is_test AS "isTest",
     c.refund_template AS "refundTemplate",c.offline_venue AS "offlineVenue",
     CASE WHEN access.manager THEN c.review_note ELSE '' END AS "reviewNote",
     ${DRAFT_SETUP},
@@ -378,6 +376,19 @@ function windowFields(body: JsonObject) {
   if (Date.parse(endsAt)<=Date.parse(startsAt) || Date.parse(closes)<=Date.parse(opens) || Date.parse(closes)>Date.parse(endsAt)) badRequest('Invalid competition or registration window');
   return { startsAt,endsAt,opens,closes };
 }
+function draftWindow(body: JsonObject) {
+  const sessions = body.projects !== undefined && (body.supervisionMode === 'supervised' || body.supervisionMode === undefined)
+    ? arrayField(body, 'sessions', { maxItems: 100 }) : undefined;
+  let cutoff = '';
+  for (const session of sessions ?? []) {
+    if (!isObject(session)) badRequest('Invalid session');
+    const endsAt = requiredTimestamp(session, 'endsAt');
+    if (!cutoff || Date.parse(endsAt) > Date.parse(cutoff)) cutoff = endsAt;
+  }
+  const dates = windowFields(cutoff ? { ...body, endsAt: cutoff } : body);
+  return { dates, setup: readCompetitionDraft(body, dates) };
+}
+
 function competitionTitles(body: JsonObject) {
   const titleZh = stringField(body,'titleZh',{max:240}) ?? '';
   const titleEn = stringField(body,'titleEn',{max:240}) ?? '';
@@ -391,8 +402,7 @@ async function createCompetition(c: Context, withSetup: boolean) {
   const organizationId = uuid(stringField(body,'organizationId',{required:true})!);
   const { titleZh, titleEn } = competitionTitles(body);
   const slug = stringField(body,'slug',{required:true,max:120,pattern:/^[a-z0-9][a-z0-9_-]*$/})!;
-  const dates = windowFields(body);
-  const setup = withSetup ? readCompetitionDraft(body, dates) : null;
+  const { dates, setup } = withSetup ? draftWindow(body) : { dates: windowFields(body), setup: null };
   const refund = withSetup ? '' : stringField(body,'refundPolicy',{max:10000}) ?? '';
   const recording = withSetup ? '' : stringField(body,'recordingPolicy',{max:10000}) ?? '';
   return sendMutation(c,await withIdempotency(c,actor,withSetup ? 'competition.draft.create' : 'competition.create',body,async(db) => {
@@ -416,8 +426,7 @@ platformCompetitionRoutes.put('/platform/competitions/drafts/:id', async c => {
   const eventId = id(c);
   const body = await readJsonObject(c);
   const { titleZh, titleEn } = competitionTitles(body);
-  const dates = windowFields(body);
-  const setup = readCompetitionDraft(body, dates);
+  const { dates, setup } = draftWindow(body);
   return sendMutation(c, await withIdempotency(c, actor, `competition.draft.update:${eventId}`, body, async db => {
     const event = await requireCompetitionManager(db, actor, eventId);
     if (event.status !== 'draft') conflict('Only competition drafts can be edited');
@@ -687,12 +696,27 @@ platformCompetitionRoutes.get('/platform/competitions/:id/registrations',async(c
 });
 platformCompetitionRoutes.post('/platform/competitions/registrations/:id/check-in',async(c)=>{
   const actor=await requirePlatformActor(c);const registrationId=id(c);const body=await readJsonObject(c);
+  const previous = await requireCompetitionRegistration(platformDb(), registrationId, false);
+  if (Number(previous.user_id) !== actor.userId) forbidden('Only the registered participant can check in');
+  const matchId = stringField(body, 'matchId', { max: 36 });
+  const cameraReady = previous.checked_in_at || previous.device !== 'ordinary' || previous.session_kind !== 'supervised'
+    || await competitionEntrantCameraReady(registrationId, Number(previous.user_id),
+      previous.competition_format === 'advancement' && matchId ? uuid(matchId) : undefined);
   return sendMutation(c,await withIdempotency(c,actor,`competition.checkin:${registrationId}`,body,async(db)=>{
     const r=await requireCompetitionRegistration(db,registrationId);
     if(Number(r.user_id)!==actor.userId)forbidden('Only the registered participant can check in');
     if (r.session_kind === 'offline' || !['confirmed','attended'].includes(r.status) || !r.in_check_in_window) conflict('Check-in requires an active online registration during the competition');
-    if (r.device === 'smart') validateCompetitionDeviceCheckIn(body);
-    await platformQuery(db,`UPDATE platform_event_registrations SET checked_in_at=COALESCE(checked_in_at,NOW()) WHERE id=$1::uuid`,[registrationId]);
+    if (!r.checked_in_at) {
+      if (r.device === 'smart') validateCompetitionDeviceCheckIn(body);
+      else {
+        if (booleanField(body, 'cameraReady') !== true) conflict('Turn on your camera in the arena to check in');
+        if (!cameraReady || r.session_id !== previous.session_id || r.session_kind !== previous.session_kind ||
+          r.competition_video_generation !== previous.competition_video_generation) conflict('Turn on your camera in the arena to check in');
+      }
+      await platformQuery(db,`UPDATE platform_event_registrations SET checked_in_at=clock_timestamp(),
+        arena_ready_at=CASE WHEN $2 THEN COALESCE(arena_ready_at,clock_timestamp()) ELSE arena_ready_at END WHERE id=$1::uuid`,
+        [registrationId, r.competition_format !== 'advancement']);
+    }
     return {status:200,body:{id:registrationId,checkedIn:true}};
   }));
 });
@@ -837,29 +861,27 @@ platformCompetitionRoutes.post('/platform/competitions/:id/close-sessions',async
       if (!ended) conflict('Close bracket matches after the competition ends');
       if (!ended.generated) await generateCompetitionBrackets(db, eventId);
       const rooms = event.supervision_mode === 'supervised' ? await platformQuery<RetiredRoom>(db,
-        `SELECT id::text,video_generation::text AS generation FROM platform_competition_matches
+        `SELECT id::text,video_generation::text AS generation,TRUE AS duel FROM platform_competition_matches
           WHERE event_id=$1 AND status IN ('ready','in_progress')`, [eventId]) : [];
       const closed = await closeEndedCompetitionBrackets(db, eventId);
+      await recordCompetitionCompletion(db, eventId);
       return { status: 200, body: { id: eventId, closed, rooms } };
     }
-    // Preserve issued scrambles and timings. Only the published aggregate gains timeout outcomes.
-    const rows=await platformQuery<{id:string}>(db,`SELECT r.id::text FROM platform_event_registrations r JOIN platform_competition_sessions s ON s.id=r.competition_session_id WHERE r.event_id=$1::uuid AND r.status='confirmed' AND r.competition_attempts IS NULL AND s.ends_at<=NOW() FOR UPDATE OF r`,[eventId]);
-    for(const row of rows){
-      const attempts=await platformQuery(db,`SELECT a.centiseconds,CASE WHEN a.recorded_at IS NOT NULL THEN a.penalty WHEN a.issued_at IS NOT NULL THEN 'DNF' ELSE 'DNS' END AS penalty FROM generate_series(1,5) n LEFT JOIN platform_competition_attempts a ON a.registration_id=$1::uuid AND a.attempt_number=n ORDER BY n`,[row.id]);
-      const validated=validateCompetitionAttempts(attempts);
-      await platformQuery(db,`UPDATE platform_event_registrations SET competition_attempts=$2::jsonb,result_recorded_by=$3,result_recorded_at=NOW(),status='attended',competition_video_generation=gen_random_uuid() WHERE id=$1::uuid`,[row.id,validated,actor.userId]);
-    }
-    return {status:200,body:{id:eventId,closed:rows.length}};
+    const { closed, rooms } = await closeElapsedAo5Sessions(db, eventId, actor.userId);
+    await recordCompetitionCompletion(db, eventId);
+    return { status: 200, body: { id: eventId, closed, rooms } };
   }, db => requireCompetitionManager(db, actor, eventId));
   const { rooms, ...bodyWithoutRooms } = response.body as { id: string; closed: number; rooms?: RetiredRoom[] };
-  for (const room of rooms ?? []) void retireCompetitionVideoGeneration(room.id, room.generation, true);
+  for (const room of rooms ?? []) void retireCompetitionVideoGeneration(room.id, room.generation, room.duel);
   return sendMutation(c, { ...response, body: bodyWithoutRooms });
 });
 platformCompetitionRoutes.post('/platform/competitions/:id/finalize',async(c)=>{
   const actor=await requirePlatformAdmin(c);const eventId=id(c);const body=await readJsonObject(c);
   return sendMutation(c,await withIdempotency(c,actor,`competition.finalize:${eventId}`,body,async(db)=>{
     const competition = await requireCompetitionManager(db,actor,eventId);
-    const eligible=await platformQuery(db,`SELECT e.id FROM platform_events e WHERE e.id=$1::uuid AND (e.ends_at<=NOW() OR $2)
+    await recordCompetitionCompletion(db, eventId);
+    const eligible=await platformQuery(db,`SELECT e.id,NOT c.auto_finish AS legacy FROM platform_events e JOIN platform_competitions c ON c.event_id=e.id
+      WHERE e.id=$1::uuid AND (c.finished_at IS NOT NULL OR (NOT c.auto_finish AND (e.ends_at<=NOW() OR $2)))
       AND e.status='published'
       AND NOT EXISTS(SELECT 1 FROM platform_competition_disputes d JOIN platform_event_registrations r ON r.id=d.registration_id WHERE r.event_id=e.id AND d.resolved_at IS NULL)`,[eventId, competition.competition_format === 'advancement']);
     if(!eligible.length)conflict('Finalization requires a finished competition with all disputes resolved');
@@ -875,7 +897,7 @@ platformCompetitionRoutes.post('/platform/competitions/:id/finalize',async(c)=>{
         JOIN platform_competition_matches m ON m.id=g.match_id WHERE m.event_id=e.id
       )) ELSE e.starts_at END,
       ends_at=CASE WHEN $2 THEN LEAST(e.ends_at,NOW()) ELSE e.ends_at END
-      WHERE e.id=$1::uuid`,[eventId, competition.competition_format === 'advancement']);
+      WHERE e.id=$1::uuid`,[eventId, competition.competition_format === 'advancement' && eligible[0].legacy === true]);
     return {status:200,body:{id:eventId,status:'completed'}};
   }, db => requireCompetitionManager(db, actor, eventId)));
 });

@@ -47,7 +47,7 @@ function feeRange(competition: OnlineCompetition, free: string) {
 }
 
 export function CompetitionPublicDetail({
-  competition, title, status, hrefToResults, badge, share, notice, errors, personal, rules, venue, history, scores, registration,
+  competition, title, status, hrefToResults, badge, share, notice, errors, personal, rules, venue, history, scores, reviews, registration,
   onRegister, onCloseRegistration, hasLivePass, isDraftPreview,
 }: {
   competition: OnlineCompetition;
@@ -63,6 +63,7 @@ export function CompetitionPublicDetail({
   venue?: ReactNode;
   history: ReactNode;
   scores: ReactNode;
+  reviews: ReactNode;
   registration?: ReactNode;
   onRegister?: () => void;
   onCloseRegistration: () => void;
@@ -142,7 +143,7 @@ export function CompetitionPublicDetail({
     </section>
     {venue}
   </div>;
-  return <div className="competitions competition-public-detail" data-offstage data-registration-page={registration ? true : undefined}>
+  return <div className="competitions competition-public-detail" data-offstage data-finished={past || undefined} data-registration-page={registration ? true : undefined}>
     <div className="competition-public-breadcrumb">
       {registration ? <button type="button" className="competition-public-quiet" onClick={() => {
         returnFocus.current = true;
@@ -173,7 +174,16 @@ export function CompetitionPublicDetail({
       </div>
     </header>
     {errors}
-    {registration ?? <div className="competition-public-columns">
+    {registration ?? (past ? <div className="competition-public-finished">
+      <div className="competition-public-finished-results">{scores}</div>
+      {reviews}
+      {personal}
+      {history}
+      <details className="competition-public-finished-information">
+        <MoreToggle as="summary">{t('比赛信息', 'Competition information')}</MoreToggle>
+        {details}
+      </details>
+    </div> : <div className="competition-public-columns">
       <aside className="competition-public-aside" aria-label={t('报名与参赛安排', 'Registration and entry')}>
         {personal}
         {(onRegister || hrefToResults || !personal) && <section className="competition-public-action" data-site-surface="panel">
@@ -191,9 +201,9 @@ export function CompetitionPublicDetail({
         </section>}
       </aside>
       <div className="competition-public-content">
-        {hrefToResults && (past || ongoing) ? <>{scores}{details}</> : <>{details}{scores}</>}
+        {hrefToResults && ongoing ? <>{scores}{details}</> : <>{details}{scores}</>}
         {history}
       </div>
-    </div>}
+    </div>)}
   </div>;
 }

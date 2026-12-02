@@ -1,7 +1,8 @@
-import { createQiyiResetCommand } from '@cuberoot/shared/smart-cube/qiyi';
 import {
-  buildQiyiPacket,
+  createQiyiAckCommand,
   createQiyiCipher,
+  createQiyiHelloCommand,
+  createQiyiResetCommand,
   decodeQiyiNotification,
   matchesQiyiName,
   QIYI_CHARACTERISTIC_UUID,
@@ -11,7 +12,9 @@ import {
   QIYI_SERVICE_UUID,
   QIYI_SOLVED_STATE,
   qiyiDefaultMac,
+  type QiyiNotification,
 } from '@cuberoot/shared/smart-cube/qiyi';
+import { cubieStateFromFacelets } from '@cuberoot/shared/smart-cube/cubie';
 import {
   writeGattValue,
   type CubeDriver,
@@ -23,8 +26,19 @@ import { createDeviceStateReset } from '@cuberoot/shared/smart-cube/device-reset
 import { QIYI_MAC_ADV, macStringToBytes, normalizeMac } from './mac';
 
 export { qiyiDefaultMac };
-/*  Driver implementation                                              */
-/* ================================================================== */
+
+const HELLO_TIMEOUT_MS = 2_000;
+type CubeHello = QiyiNotification & { timestamp: number };
+
+function qiyiMacCandidates(name: string | undefined): string[] {
+  const usual = qiyiDefaultMac(name);
+  if (!usual) return [];
+  // Both address prefixes occur in the QYSC family. The name exposes only
+  // the final two bytes, so every candidate still needs a cube hello reply.
+  return /^QY-QYSC-S-/i.test(name?.trim() ?? '')
+    ? [usual, usual.replace(/^CC:A3:00:00:/, 'CC:A3:00:01:')]
+    : [usual];
+}
 
 export const qiyiDriver: CubeDriver = {
   brand: 'qiyi' satisfies CubeBrand,
@@ -55,22 +69,57 @@ export const qiyiDriver: CubeDriver = {
     let pendingStates: Uint8Array[] = [];
     let calibration: ReturnType<typeof createDeviceStateReset> | null = null;
     let writeTail: Promise<void> = Promise.resolve();
+    let receiveHello: ((frame: CubeHello) => void) | undefined;
+    let ready = false;
+    let cleaned = false;
+    const isCurrent = () => !cleaned && server.connected && (ctx?.isCurrent?.() ?? true);
+    const checkCurrent = () => {
+      if (!isCurrent()) throw new Error('Smart cube connection closed');
+    };
 
     /** Send a host->cube ECB packet on the cube characteristic. */
-    const send = async (content: ReadonlyArray<number>, beginConfirmation?: () => boolean): Promise<void> => {
-      const enc = cipher.encrypt(buildQiyiPacket(content));
+    const send = (packet: Uint8Array, beginConfirmation?: () => boolean): Promise<void> => {
+      const enc = cipher.encrypt(packet);
       // Allocate a fresh ArrayBuffer to satisfy strict TS BufferSource typing.
       const ab = new ArrayBuffer(enc.length);
       new Uint8Array(ab).set(enc);
       const task = writeTail.then(() => {
+        checkCurrent();
         if (beginConfirmation && !beginConfirmation()) return;
         return writeGattValue(cubeChar, ab);
       });
       writeTail = task.catch(() => {});
-      await task;
+      return task;
     };
 
-    const applyState = (parsed: ReturnType<typeof decodeQiyiNotification>) => {
+    const tryHello = async (mac: string): Promise<CubeHello | null> => {
+      let receive!: (frame: CubeHello) => void;
+      const reply = new Promise<CubeHello>(resolve => { receive = resolve; });
+      let timer!: ReturnType<typeof setTimeout>;
+      const deadline = new Promise<null>(resolve => {
+        timer = setTimeout(() => resolve(null), HELLO_TIMEOUT_MS);
+      });
+      let written = false;
+      const write = send(createQiyiHelloCommand(macStringToBytes(mac)), () => {
+        receiveHello = receive;
+        return true;
+      });
+      try {
+        const exchange = write.then(() => {
+          written = true;
+          return reply;
+        });
+        const frame = await Promise.race([exchange, deadline]);
+        checkCurrent();
+        if (!written) throw new Error('QiYi handshake write timed out');
+        return frame;
+      } finally {
+        clearTimeout(timer);
+        receiveHello = undefined;
+      }
+    };
+
+    const applyState = (parsed: QiyiNotification) => {
       decState.lastTs = parsed.latestTimestamp ?? decState.lastTs;
       if (parsed.battery !== null) decState.battery = parsed.battery;
       // Moves first, state second. The host fires "the cube is solved" off the
@@ -82,6 +131,7 @@ export const qiyiDriver: CubeDriver = {
     };
 
     const onChar = (ev: Event): void => {
+      if (!isCurrent()) return;
       const target = ev.target as BluetoothRemoteGATTCharacteristic;
       const dv = target.value;
       if (!dv || dv.byteLength === 0 || (dv.byteLength % 16) !== 0) return;
@@ -90,6 +140,13 @@ export const qiyiDriver: CubeDriver = {
       const notification = decodeQiyiNotification(pt, decState.lastTs);
       if (notification.gyro) {
         ctx?.onGyro?.(notification.gyro);
+        return;
+      }
+      if (!ready) {
+        if (receiveHello && notification.opcode === QIYI_OP_HELLO
+          && notification.timestamp !== null && notification.state && cubieStateFromFacelets(notification.state)) {
+          receiveHello({ ...notification, timestamp: notification.timestamp });
+        }
         return;
       }
       if (notification.opcode === QIYI_OP_SYNC) {
@@ -104,12 +161,9 @@ export const qiyiDriver: CubeDriver = {
       }
       if (notification.opcode === null) return;
 
-      // Ack opcode + 4 timestamp bytes for state and hello frames, mirroring cstimer.
-      if (notification.opcode === QIYI_OP_HELLO || notification.opcode === QIYI_OP_STATE) {
-        const timestamp = notification.timestamp;
-        if (timestamp !== null) {
-          void send(Array.from(pt.subarray(2, 7))).catch(() => {});
-        }
+      if ((notification.opcode === QIYI_OP_HELLO || notification.opcode === QIYI_OP_STATE)
+        && notification.timestamp !== null) {
+        void send(createQiyiAckCommand(notification.opcode, notification.timestamp)).catch(() => {});
       }
 
       if (resetting) {
@@ -120,35 +174,44 @@ export const qiyiDriver: CubeDriver = {
       applyState(notification);
     };
 
+    const findHello = async (): Promise<{ mac: string; frame: CubeHello }> => {
+      const candidates = new Set([ctx?.mac, ...(ctx?.macHints ?? []), ...qiyiMacCandidates(server.device.name)]
+        .map(normalizeMac).filter((mac): mac is string => mac !== null));
+      for (const mac of candidates) {
+        const frame = await tryHello(mac);
+        if (frame) return { mac, frame };
+      }
+      checkCurrent();
+      const manual = normalizeMac(await ctx?.requestMac?.(candidates.size > 0));
+      checkCurrent();
+      if (manual) {
+        const frame = await tryHello(manual);
+        if (frame) return { mac: manual, frame };
+      }
+      throw new Error('QiYi cube did not confirm the Bluetooth handshake');
+    };
+
     cubeChar.addEventListener('characteristicvaluechanged', onChar);
     try {
       await cubeChar.startNotifications();
-
-      // The connector resolves advertisement / saved / name-derived / manual
-      // MAC sources before start(). A missing or malformed address cannot yield
-      // a working QiYi session because the cube validates it in this hello.
-      const mac = normalizeMac(ctx?.mac);
-      if (!mac) throw new Error('QiYi cube: MAC required');
-      const macBytes = macStringToBytes(mac);
-      const helloContent: number[] = [
-        0x00, 0x6b, 0x01, 0x00, 0x00, 0x22, 0x06, 0x00, 0x02, 0x08, 0x00,
-      ];
-      // cstimer sends MAC bytes in reverse (low byte first).
-      for (let i = 5; i >= 0; i--) helloContent.push(macBytes[i]);
-      // A rejected hello means the cube cannot stream; propagate the failure so
-      // callers do not present a false connected state.
-      await send(helloContent);
+      const { mac, frame } = await findHello();
+      ready = true;
+      const acknowledgement = send(createQiyiAckCommand(QIYI_OP_HELLO, frame.timestamp));
+      applyState(frame);
+      await acknowledgement;
+      checkCurrent();
+      ctx?.onVerifiedMac?.(mac);
     } catch (error) {
+      cleaned = true;
       cubeChar.removeEventListener('characteristicvaluechanged', onChar);
       try { await cubeChar.stopNotifications(); } catch { /* Best-effort rollback. */ }
       throw error;
     }
 
     const resetPacket = createQiyiResetCommand();
-    const resetContent = Array.from(resetPacket.subarray(2, resetPacket[1] - 2));
     calibration = createDeviceStateReset({
       automaticReply: true,
-      sendReset: begin => send(resetContent, begin),
+      sendReset: begin => send(resetPacket, begin),
       prepareSnapshot() {},
       requestSnapshot: async () => {},
     });
@@ -174,7 +237,6 @@ export const qiyiDriver: CubeDriver = {
       }
     };
 
-    let cleaned = false;
     const cleanup = (): void => {
       if (cleaned) return;
       cleaned = true;

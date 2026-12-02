@@ -5,10 +5,10 @@ import { createSmartCubeGuidanceController } from '@cuberoot/shared/smart-cube/s
 
 const faces = (scramble: string) => smartCubeTargetFacelets(scramble)!;
 
-function fixture() {
+function fixture(lateConnection = false) {
   const change = vi.fn();
   const finish = vi.fn();
-  const machine = new CompetitionCubeAttempt(1000, faces('R U'), { change, finish, device: () => ({}) });
+  const machine = new CompetitionCubeAttempt(1000, faces('R U'), { change, finish, device: () => ({}) }, { lateConnection });
   return { machine, finish };
 }
 
@@ -66,6 +66,34 @@ describe('smart cube competition clock', () => {
     expect(competitionDeadline(1000, 119_000, 120_000)).toBe(240_000);
     machine.aligned(faces('R U'), true, 121_000);
     expect(machine.phase).toMatchObject({ kind: 'finished', at: 121_000, reason: 'scramble_timeout' });
+  });
+
+  it('allows a cube connected after release to finish before the original deadline', () => {
+    const { machine, finish } = fixture(true);
+    machine.aligned(faces('R U'), true, 116_000);
+    machine.move({ at: 119_700, move: "U'", facelets: faces('R') });
+    machine.move({ at: 120_999, move: "R'", facelets: SOLVED_SMART_CUBE_FACELETS });
+    expect(finish).toHaveBeenCalledExactlyOnceWith(
+      { kind: 'finished', at: 120_999, durationMs: 1299, reason: undefined },
+      3700,
+      expect.anything(),
+    );
+  });
+
+  it('does not extend the original deadline after a late connection reaches observation', () => {
+    const { machine } = fixture(true);
+    machine.aligned(faces('R U'), true, 118_000);
+    machine.tick(120_999);
+    expect(machine.phase.kind).toBe('inspecting');
+    machine.move({ at: 121_000, move: "U'", facelets: faces('R') });
+    expect(machine.phase).toMatchObject({ kind: 'finished', at: 121_000, reason: 'solve_timeout' });
+    expect(machine.recording.snapshotMoves()).toEqual([]);
+  });
+
+  it('still records a disconnection after a late device has joined the scramble', () => {
+    const { machine } = fixture(true);
+    machine.disconnected(100_000);
+    expect(machine.phase).toMatchObject({ kind: 'finished', reason: 'disconnected' });
   });
 
   it('counts the first turn at zero when it ends the 15-second observation', () => {

@@ -92,7 +92,7 @@ export async function finishCompetitionMatch(
 ) {
   const loser = !winner ? null : winner === match.player_a_registration_id ? match.player_b_registration_id : match.player_a_registration_id;
   await platformQuery(db, `UPDATE platform_competition_matches SET status='completed',winner_registration_id=$2::uuid,
-    forfeit_reason=$3 WHERE id=$1::uuid`, [match.id, winner, forfeitReason]);
+    forfeit_reason=$3,finished_at=clock_timestamp() WHERE id=$1::uuid`, [match.id, winner, forfeitReason]);
   if (allowReset && match.bracket_side === 'grand_final' && match.round_number === 1
     && winner && winner === match.player_b_registration_id) {
     const [reset] = await platformQuery<{ id: string }>(db, `INSERT INTO platform_competition_matches

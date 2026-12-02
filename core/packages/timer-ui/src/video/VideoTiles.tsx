@@ -14,7 +14,7 @@
  * 250px 宽的小窗永远只会收到 180p,没有放大入口 = 用户手上的 1080p 一辈子看不到。
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import {
   RoomAudioRenderer,
   VideoTrack,
@@ -24,13 +24,59 @@ import {
   useConnectionState,
 } from '@livekit/components-react';
 import { Track, VideoPresets, ConnectionState, createLocalAudioTrack, createLocalVideoTrack, type LocalAudioTrack, type LocalVideoTrack } from 'livekit-client';
-import { Video, VideoOff, Mic, MicOff, PhoneOff, SwitchCamera, UserRound } from 'lucide-react';
+import { Video, VideoOff, Mic, MicOff, PhoneOff, SwitchCamera, UserRound, X } from 'lucide-react';
 
 import { canFlipCamera, facingOf, hasFacing, oppositeFacing, type CameraFacing } from '@cuberoot/shared/video-camera';
 
 import './video-call.css';
 import { createVideoMediaSession } from './local-media';
 import { LIVEKIT_ROOM_OPTIONS } from './video-call';
+import { usePopoverPosition, type PopoverAvoid } from '../usePopoverPosition';
+
+export function OwnCameraPreview({ label, closeLabel, video, settings, avoid }: {
+  label: string; closeLabel: string; video: ReactNode; settings?: ReactNode; avoid?: PopoverAvoid;
+}) {
+  const id = useId();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const close = useRef<HTMLButtonElement>(null);
+  const restoreFocus = useRef(false);
+  const [open, setOpen] = useState(false);
+  const position = usePopoverPosition({ open, triggerRef: trigger, panelRef: panel, side: settings ? 'overlap-start' : 'overlap', align: 'center', contentKey: label, avoid });
+  const lastPosition = useRef<CSSProperties>(undefined);
+  if (position) lastPosition.current = position;
+  const positioned = Boolean(position);
+  useLayoutEffect(() => {
+    if (open && positioned) close.current?.focus({ preventScroll: true });
+    if (!open && restoreFocus.current) {
+      restoreFocus.current = false;
+      trigger.current?.focus({ preventScroll: true });
+    }
+  }, [open, positioned]);
+
+  return <>
+    <button ref={trigger} type="button" className="vc-tile" popoverTarget={id}
+      aria-haspopup="dialog" aria-expanded={open} aria-controls={id} data-competition-timer-exempt>
+      {video}
+      <span className="vc-name">{label}</span>
+    </button>
+    <div ref={panel} id={id} className="vc-camera-preview" popover="auto" role="dialog"
+      aria-label={label} data-site-surface="popover" data-no-timer data-competition-timer-exempt data-preview-open={open || undefined}
+      style={position ?? lastPosition.current}
+      onKeyDown={event => { if (event.key === 'Escape') restoreFocus.current = true; }}
+      onToggle={event => setOpen(event.currentTarget.matches(':popover-open'))}>
+      <header className="vc-camera-preview-header">
+        <span>{label}</span>
+        <button ref={close} type="button" popoverTarget={id} popoverTargetAction="hide" aria-label={closeLabel}
+          onClick={() => { restoreFocus.current = true; }}>
+          <X size={16} aria-hidden />
+        </button>
+      </header>
+      <div className="vc-camera-preview-screen">{video}</div>
+      {settings && <div className="vc-camera-preview-settings">{settings}</div>}
+    </div>
+  </>;
+}
 
 export default function VideoTiles({
   onLeave,
@@ -39,10 +85,22 @@ export default function VideoTiles({
   language,
   autoStart = false,
   showTiles = true,
+  showLocalCamera = true,
+  showRemoteCamera = true,
+  showCameraPlaceholders = true,
+  controlsInPreview = false,
+  previewAvoid,
+  previewError,
 }: {
   language: 'en' | 'zh';
   autoStart?: boolean;
   showTiles?: boolean;
+  showLocalCamera?: boolean;
+  showRemoteCamera?: boolean;
+  showCameraPlaceholders?: boolean;
+  controlsInPreview?: boolean;
+  previewAvoid?: PopoverAvoid;
+  previewError?: ReactNode;
   onLeave: () => void;
   /** 切换摄像头失败(设备被别的应用占着等)。文案由调用方给,这里不假定用的是哪套。 */
   onCameraError: () => void;
@@ -50,7 +108,8 @@ export default function VideoTiles({
 }) {
   const tr = (copy: { en: string; zh: string }) => copy[language];
   // withPlaceholder:对方还没开摄像头时也占一格,否则别人开关摄像头会导致宫格跳动。
-  const tracks = useTracks([{ source: Track.Source.Camera, withPlaceholder: true }]);
+  const cameraTracks = useTracks([{ source: Track.Source.Camera, withPlaceholder: showCameraPlaceholders }]);
+  const tracks = cameraTracks.filter(track => track.participant.isLocal ? showLocalCamera : showRemoteCamera);
   const { localParticipant, isCameraEnabled, isMicrophoneEnabled } = useLocalParticipant();
 
   const connectionState = useConnectionState();
@@ -60,6 +119,7 @@ export default function VideoTiles({
   const [mediaBusy, setMediaBusy] = useState({ camera: false, microphone: false });
   const startedRef = useRef(false);
   useEffect(() => {
+    if (!autoStart) return;
     const media = createVideoMediaSession<LocalAudioTrack | LocalVideoTrack>({
       acquire: kind => kind === 'camera' ? createLocalVideoTrack(LIVEKIT_ROOM_OPTIONS.videoCaptureDefaults)
         : createLocalAudioTrack(LIVEKIT_ROOM_OPTIONS.audioCaptureDefaults),
@@ -71,13 +131,30 @@ export default function VideoTiles({
     mediaRef.current = media;
     startedRef.current = false;
     return () => { mediaRef.current = null; media.dispose(); };
-  }, [localParticipant]);
+  }, [autoStart, localParticipant]);
   useEffect(() => {
     if (!autoStart || connectionState !== ConnectionState.Connected || startedRef.current) return;
     startedRef.current = true;
-    void mediaRef.current?.enable('camera', true);
+    if (showLocalCamera) void mediaRef.current?.enable('camera', true);
     void mediaRef.current?.enable('microphone', true);
-  }, [autoStart, connectionState, localParticipant]);
+  }, [autoStart, connectionState, localParticipant, showLocalCamera]);
+
+  async function setMedia(kind: 'camera' | 'microphone', enabled: boolean) {
+    if (autoStart) {
+      await mediaRef.current?.enable(kind, enabled);
+      return;
+    }
+    // A room that starts its own tracks must also mute those same publications.
+    setMediaBusy(previous => ({ ...previous, [kind]: true }));
+    try {
+      if (kind === 'camera') await localParticipant.setCameraEnabled(enabled);
+      else await localParticipant.setMicrophoneEnabled(enabled);
+    } catch {
+      errorRef.current();
+    } finally {
+      setMediaBusy(previous => ({ ...previous, [kind]: false }));
+    }
+  }
 
   const [facing, setFacing] = useState<CameraFacing>('user');
   /** 这台设备有前后置(手机 / 平板)。一旦确认就不再撤销 —— 否则关掉摄像头时按钮会消失,
@@ -122,66 +199,30 @@ export default function VideoTiles({
   // 剩下的人全缩成 84px 缩略图排在那儿。
   const spot = tracks.some((t) => keyOf(t) === spotlight) ? spotlight : null;
 
-  return (
-    <>
-      {/* 远端音频的实际播放者。没有它就是「有画面没声音」。 */}
-      <RoomAudioRenderer />
-
-      {showTiles && <div className={`vc-tiles${spot ? ' is-spotlight' : ''}`} data-count={tracks.length}>
-        {tracks.map((t) => {
-          const key = keyOf(t);
-          const name = t.participant.name || t.participant.identity;
-          const big = key === spot;
-          return (
-            <button
-              key={key}
-              type="button"
-              className="vc-tile"
-              data-spot={big ? '' : undefined}
-              aria-pressed={big}
-              title={big ? tr({ zh: '还原', en: 'Shrink' }) : tr({ zh: '放大(画质拉满)', en: 'Enlarge (full quality)' })}
-              onClick={() => setSpotlight(big ? null : key)}
-            >
-              {isTrackReference(t) ? (
-                <VideoTrack
-                  trackRef={t}
-                  className="vc-video"
-                  // 只有自己的前置画面镜像:不镜像的自拍会让人对不准手和魔方的左右,
-                  // 而后置拍的是外部世界,镜像了字全是反的。
-                  data-mirror={t.participant.isLocal && facing === 'user' ? '' : undefined}
-                />
-              ) : (
-                <div className="vc-video vc-video-off">
-                  <UserRound size={28} aria-hidden />
-                </div>
-              )}
-              <span className="vc-name">
-                {name}
-                {t.participant.isLocal && <span className="vc-me">{tr({ zh: '(我)', en: ' (me)' })}</span>}
-              </span>
-            </button>
-          );
-        })}
-      </div>}
-
-      <div className="vc-controls">
-        <button
-          type="button"
-          className="vc-ctrl"
-          aria-pressed={isMicrophoneEnabled}
-          title={isMicrophoneEnabled ? tr({ zh: '静音', en: 'Mute' }) : tr({ zh: '取消静音', en: 'Unmute' })}
-          disabled={mediaBusy.microphone}
-          onClick={() => void mediaRef.current?.enable('microphone', !isMicrophoneEnabled)}
-        >
-          {isMicrophoneEnabled ? <Mic size={16} /> : <MicOff size={16} />}
-        </button>
+  const previewLabel = tr({ zh: '我的取景', en: 'My camera view' });
+  const closePreviewLabel = tr({ zh: '关闭取景', en: 'Close camera preview' });
+  const compactPreview = showTiles && showLocalCamera && !showRemoteCamera && controlsInPreview;
+  const localCamera = compactPreview ? tracks[0] : undefined;
+  const controls = (
+    <div className="vc-controls">
+      <button
+        type="button"
+        className="vc-ctrl"
+        aria-pressed={isMicrophoneEnabled}
+        title={isMicrophoneEnabled ? tr({ zh: '静音', en: 'Mute' }) : tr({ zh: '取消静音', en: 'Unmute' })}
+        disabled={mediaBusy.microphone}
+        onClick={() => void setMedia('microphone', !isMicrophoneEnabled)}
+      >
+        {isMicrophoneEnabled ? <Mic size={16} /> : <MicOff size={16} />}
+      </button>
+      {showLocalCamera && <>
         <button
           type="button"
           className="vc-ctrl"
           aria-pressed={isCameraEnabled}
           title={isCameraEnabled ? tr({ zh: '关摄像头', en: 'Turn camera off' }) : tr({ zh: '开摄像头', en: 'Turn camera on' })}
           disabled={mediaBusy.camera}
-          onClick={() => void mediaRef.current?.enable('camera', !isCameraEnabled)}
+          onClick={() => void setMedia('camera', !isCameraEnabled)}
         >
           {isCameraEnabled ? <Video size={16} /> : <VideoOff size={16} />}
         </button>
@@ -197,15 +238,63 @@ export default function VideoTiles({
             <SwitchCamera size={16} />
           </button>
         )}
-        <button
-          type="button"
-          className="vc-ctrl is-leave"
-          title={tr({ zh: '退出视频', en: 'Leave video' })}
-          onClick={onLeave}
-        >
-          <PhoneOff size={16} />
-        </button>
-      </div>
+      </>}
+      <button
+        type="button"
+        className="vc-ctrl is-leave"
+        title={tr({ zh: '退出视频', en: 'Leave video' })}
+        onClick={onLeave}
+      >
+        <PhoneOff size={16} />
+      </button>
+    </div>
+  );
+
+  return (
+    <>
+      {/* 远端音频的实际播放者。没有它就是「有画面没声音」。 */}
+      <RoomAudioRenderer />
+
+      {compactPreview ? <div className="vc-tiles" data-count={1} data-local-only>
+        <OwnCameraPreview label={previewLabel} closeLabel={closePreviewLabel} avoid={previewAvoid}
+          video={localCamera && isCameraEnabled && isTrackReference(localCamera) && !localCamera.publication.isMuted
+            ? <VideoTrack trackRef={localCamera} className="vc-video" data-mirror={facing === 'user' ? '' : undefined} />
+            : <div className="vc-video vc-video-off" aria-label={tr({ zh: '摄像头已关闭', en: 'Camera off' })}>
+              <VideoOff size={24} aria-hidden />
+            </div>}
+          settings={<>{controls}{previewError}</>} />
+      </div> : showTiles && <div className={`vc-tiles${spot ? ' is-spotlight' : ''}`} data-count={tracks.length} data-local-only={!showRemoteCamera || undefined}>
+        {tracks.map((t) => {
+          const key = keyOf(t);
+          const video = isTrackReference(t) ? (
+            <VideoTrack trackRef={t} className="vc-video"
+              data-mirror={t.participant.isLocal && facing === 'user' ? '' : undefined} />
+          ) : <div className="vc-video vc-video-off"><UserRound size={28} aria-hidden /></div>;
+          if (!showRemoteCamera) return <OwnCameraPreview key={key}
+            label={previewLabel} closeLabel={closePreviewLabel} video={video} />;
+          const name = t.participant.name || t.participant.identity;
+          const big = key === spot;
+          return (
+            <button
+              key={key}
+              type="button"
+              className="vc-tile"
+              data-spot={big ? '' : undefined}
+              aria-pressed={big}
+              title={big ? tr({ zh: '还原', en: 'Shrink' }) : tr({ zh: '放大(画质拉满)', en: 'Enlarge (full quality)' })}
+              onClick={() => setSpotlight(big ? null : key)}
+            >
+              {video}
+              <span className="vc-name">
+                {name}
+                {t.participant.isLocal && <span className="vc-me">{tr({ zh: '(我)', en: ' (me)' })}</span>}
+              </span>
+            </button>
+          );
+        })}
+      </div>}
+
+      {!compactPreview && controls}
     </>
   );
 }

@@ -1,9 +1,9 @@
 import {
-  COMPETITION_OBSERVATION_WINDOW_MS, COMPETITION_INTERMISSION_MS, COMPETITION_START_BUFFER_MS, COMPETITION_STAGE_LIMIT_MS,
+  COMPETITION_OBSERVATION_WINDOW_MS, COMPETITION_INTERMISSION_MS, COMPETITION_STAGE_LIMIT_MS,
   competitionDeadline, competitionSolveStart, type CompetitionDnfReason,
 } from '@cuberoot/shared/timer';
 import { platformQuery, type PlatformDb } from './db.js';
-import { competitionCheckInWindow, COMPETITION_REGISTRATION_CLOSED } from './competition_checkin.js';
+import { competitionCheckInWindow } from './competition_checkin.js';
 import { conflict, forbidden, notFound } from './errors.js';
 import { competitionScramble } from './competition_workflow.js';
 import { finishCompetitionSelfAttempt } from './competitions.js';
@@ -29,9 +29,9 @@ export async function arenaEntry(db: PlatformDb, id: string, userId: number | nu
     WHERE r.id=$1::uuid`, [id]);
   if (!entry) notFound('Competition entry');
   if (userId == null || Number(entry.user_id) !== userId) forbidden('Only the participant can open this seat');
-  const pendingCheckIn = allowPendingCheckIn && entry.device === 'smart' && entry.status === 'confirmed' && entry.in_check_in_window;
+  const pendingCheckIn = allowPendingCheckIn && entry.status === 'confirmed' && entry.in_check_in_window;
   if (!['confirmed', 'attended'].includes(entry.status) || (!entry.checked && !pendingCheckIn) || entry.kind === 'offline' || entry.format === 'advancement') {
-    conflict('A checked-in online Ao5 entry is required');
+    conflict('An active online Ao5 entry is required');
   }
   return entry;
 }
@@ -48,7 +48,7 @@ async function admitCompetitionArenaEntry(db: PlatformDb, round: Round, entry: E
   if (round.completed_at) return;
   await platformQuery(db, `WITH entrant AS (
     SELECT r.id FROM platform_event_registrations r
-    WHERE r.id=$1::uuid AND r.status='confirmed' AND r.checked_in_at IS NOT NULL AND r.arena_ready_at IS NOT NULL
+    WHERE r.id=$1::uuid AND r.status='confirmed' AND r.checked_in_at IS NOT NULL
       AND NOT EXISTS (
         SELECT 1 FROM platform_competition_attempts a
         WHERE a.registration_id=r.id AND (a.arena_round_id IS DISTINCT FROM $2::uuid OR a.attempt_number=$3)
@@ -71,10 +71,10 @@ type ArenaGroup = Pick<Entry, 'session_id' | 'project' | 'device'>;
 
 export async function competitionArenaLobby(db: PlatformDb, group: ArenaGroup) {
   const [lobby] = await platformQuery<{
-    sessionStartsAt: Date; hasStarted: boolean; registrationClosed: boolean; totalEntrants: number;
+    sessionStartsAt: Date; hasStarted: boolean; totalEntrants: number;
     checkedInCount: number; readyCount: number; lobbyPlayers: Array<{ id: string; name: string; checkedIn: boolean; ready: boolean; wcaId: string | null; countryCode: string | null }>;
   }>(db, `SELECT s.starts_at AS "sessionStartsAt",s.starts_at<=clock_timestamp() AS "hasStarted",
-    ${COMPETITION_REGISTRATION_CLOSED} AS "registrationClosed", roster.*
+    roster.*
     FROM platform_competition_sessions s JOIN platform_competitions c ON c.event_id=s.event_id
     CROSS JOIN LATERAL (
       SELECT COUNT(*)::int AS "totalEntrants",COUNT(*) FILTER(WHERE r.checked_in_at IS NOT NULL)::int AS "checkedInCount",
@@ -90,12 +90,8 @@ export async function competitionArenaLobby(db: PlatformDb, group: ArenaGroup) {
   return lobby;
 }
 
-export async function requireLegacyScrambleWindow(db: PlatformDb, group: ArenaGroup, hasStarted: boolean) {
-  if (hasStarted) return;
-  const lobby = await competitionArenaLobby(db, group);
-  if (!lobby?.hasStarted && !(lobby?.registrationClosed && lobby.totalEntrants >= 2 && lobby.checkedInCount === lobby.totalEntrants)) {
-    conflict('Wait for all competitors to check in or for the scheduled start');
-  }
+export function requireLegacyScrambleWindow(hasStarted: boolean) {
+  if (!hasStarted) conflict('Wait for the scheduled start');
 }
 
 // Serialize with checkout, which also locks the competition before selecting a session.
@@ -121,26 +117,43 @@ export async function readyCompetitionArena(db: PlatformDb, entry: Entry) {
   }
   const [alreadyIssued] = await platformQuery(db, 'SELECT 1 FROM platform_competition_attempts WHERE registration_id=$1::uuid', [entry.id]);
   if (alreadyIssued) conflict('This seat has an attempt from an earlier session format');
-  return startCompetitionArena(db, entry);
+  return (await startCompetitionArena(db, entry))?.id ?? null;
+}
+
+export async function ensureCompetitionArena(db: PlatformDb, entry: Entry) {
+  if (!entry.has_started) return lockArenaRound(db, entry);
+  // Match the scheduler's lock order. Only first dispatch needs the session lock.
+  let round = await lockArenaRound(db, entry);
+  if (!round) {
+    await lockCompetitionArenaSession(db, entry.session_id);
+    round = await lockArenaRound(db, entry) ?? await startCompetitionArena(db, entry);
+  }
+  if (round && entry.checked && entry.status === 'confirmed') await admitCompetitionArenaEntry(db, round, entry);
+  return round;
 }
 
 /** Caller holds the competition/session lock. */
 async function startCompetitionArena(db: PlatformDb, entry: ArenaGroup) {
-  const lobby = await competitionArenaLobby(db, entry);
-  if (!lobby || lobby.readyCount < 1
-    || (!lobby.hasStarted && !(lobby.registrationClosed && lobby.totalEntrants >= 2 && lobby.readyCount === lobby.totalEntrants))) return null;
+  const [session] = await platformQuery<{ starts_at: Date }>(db, `SELECT s.starts_at
+    FROM platform_competition_sessions s JOIN platform_events e ON e.id=s.event_id
+    WHERE s.id=$1::uuid AND e.status='published' AND s.starts_at<=clock_timestamp() AND clock_timestamp()<s.ends_at
+      AND EXISTS (
+        SELECT 1 FROM platform_event_registrations r JOIN platform_event_ticket_types t ON t.id=r.ticket_type_id
+        WHERE r.competition_session_id=s.id AND r.competition_project=$2 AND t.competition_device=$3 AND r.status='confirmed'
+          AND NOT EXISTS(SELECT 1 FROM platform_competition_attempts a WHERE a.registration_id=r.id)
+      )`, [entry.session_id, entry.project, entry.device]);
+  if (!session) return undefined;
   const scramble = await competitionScramble(entry.project);
   const [round] = await platformQuery<Round>(db, `INSERT INTO platform_competition_arena_rounds(session_id,project,device,number,scramble,starts_at)
-    VALUES($1::uuid,$2,$3,1,$4,clock_timestamp()+$5*INTERVAL '1 millisecond')
-    RETURNING id,starts_at`, [entry.session_id, entry.project, entry.device, scramble, COMPETITION_START_BUFFER_MS]);
-  // Entrants who were not ready can still take a seat after this round opens.
+    VALUES($1::uuid,$2,$3,1,$4,$5) RETURNING id::text,session_id::text,project,device,number,starts_at,completed_at`,
+  [entry.session_id, entry.project, entry.device, scramble, session.starts_at]);
   await platformQuery(db, `INSERT INTO platform_competition_attempts(registration_id,attempt_number,scramble,issued_at,arena_round_id)
     SELECT r.id,1,$4,$5,$6::uuid FROM platform_event_registrations r
     JOIN platform_event_ticket_types t ON t.id=r.ticket_type_id
-    WHERE r.competition_session_id=$1::uuid AND r.competition_project=$2 AND t.competition_device=$3 AND r.status='confirmed' AND r.checked_in_at IS NOT NULL AND r.arena_ready_at IS NOT NULL
+    WHERE r.competition_session_id=$1::uuid AND r.competition_project=$2 AND t.competition_device=$3 AND r.status='confirmed'
       AND NOT EXISTS(SELECT 1 FROM platform_competition_attempts old WHERE old.registration_id=r.id)`,
   [entry.session_id, entry.project, entry.device, scramble, round.starts_at, round.id]);
-  return round.id;
+  return round;
 }
 
 export async function recordArenaDnf(db: PlatformDb, id: string, number: number, reason: CompetitionDnfReason) {
@@ -155,8 +168,10 @@ function arenaObservationWindow(smart: boolean) {
   return smart ? COMPETITION_OBSERVATION_WINDOW_MS : ORDINARY_ARENA_OBSERVATION_WINDOW_MS;
 }
 
-export function arenaDnfReason(issued: Date, inspected: Date | null, solved: Date | null, now: Date, smart = true): CompetitionDnfReason | null {
-  if (+now < competitionDeadline(+issued, inspected?.getTime(), solved?.getTime(), arenaObservationWindow(smart))) return null;
+export function arenaDnfReason(issued: Date, inspected: Date | null, solved: Date | null, now: Date, smart = true, lateConnection = false): CompetitionDnfReason | null {
+  const deadline = lateConnection ? +issued + COMPETITION_STAGE_LIMIT_MS
+    : competitionDeadline(+issued, inspected?.getTime(), solved?.getTime(), arenaObservationWindow(smart));
+  if (+now < deadline) return null;
   return inspected ? 'solve_timeout' : 'scramble_timeout';
 }
 
@@ -169,16 +184,18 @@ export async function advanceCompetitionArena(db: PlatformDb, round: Round) {
   const [clock] = await platformQuery<{ now: Date }>(db, 'SELECT clock_timestamp() AS now');
   if (round.starts_at > clock.now) return;
   const attempts = await platformQuery<{
-    id: string; recorded_at: Date | null; inspect_at: Date | null; solve_at: Date | null;
-  }>(db, `SELECT a.registration_id AS id,a.recorded_at,a.inspect_at,a.solve_at
+    id: string; checked_in_at: Date | null; recorded_at: Date | null; inspect_at: Date | null; solve_at: Date | null; late_device_connection: boolean;
+  }>(db, `SELECT a.registration_id AS id,r.checked_in_at,a.recorded_at,a.inspect_at,a.solve_at,a.late_device_connection
     FROM platform_competition_attempts a JOIN platform_event_registrations r ON r.id=a.registration_id
-    WHERE a.arena_round_id=$1::uuid AND a.attempt_number=$2 AND r.checked_in_at IS NOT NULL AND r.status IN ('confirmed','attended')
+    WHERE a.arena_round_id=$1::uuid AND a.attempt_number=$2 AND r.status IN ('confirmed','attended')
     ORDER BY r.id FOR UPDATE OF r`, [round.id, round.number]);
   for (const attempt of attempts) {
     if (attempt.recorded_at) continue;
-    const reason = arenaDnfReason(round.starts_at, attempt.inspect_at, attempt.solve_at, clock.now, round.device === 'smart');
+    const reason = arenaDnfReason(round.starts_at, attempt.inspect_at, attempt.solve_at, clock.now, round.device === 'smart', attempt.late_device_connection);
     if (!reason) continue;
-    await recordArenaDnf(db, attempt.id, round.number, reason);
+    if (attempt.checked_in_at) await recordArenaDnf(db, attempt.id, round.number, reason);
+    else await platformQuery(db, `UPDATE platform_competition_attempts SET penalty='DNF',dnf_reason=$3,recorded_at=clock_timestamp()
+      WHERE registration_id=$1::uuid AND attempt_number=$2 AND recorded_at IS NULL`, [attempt.id, round.number, reason]);
     attempt.recorded_at = clock.now;
   }
   if (attempts.some(attempt => !attempt.recorded_at)) return;
@@ -202,7 +219,6 @@ export async function sweepCompetitionArenas(db: PlatformDb) {
       SELECT DISTINCT r.competition_project AS project,t.competition_device AS device
       FROM platform_event_registrations r JOIN platform_event_ticket_types t ON t.id=r.ticket_type_id
       WHERE r.competition_session_id=s.id AND r.status='confirmed'
-        AND r.checked_in_at IS NOT NULL AND r.arena_ready_at IS NOT NULL
         AND NOT EXISTS(SELECT 1 FROM platform_competition_attempts a WHERE a.registration_id=r.id)
         AND NOT EXISTS(SELECT 1 FROM platform_competition_arena_rounds ar
           WHERE ar.session_id=s.id AND ar.project=r.competition_project AND ar.device=t.competition_device)
@@ -218,10 +234,12 @@ export async function sweepCompetitionArenas(db: PlatformDb) {
     FROM platform_competition_arena_rounds ar JOIN platform_competition_sessions s ON s.id=ar.session_id
     JOIN platform_events e ON e.id=s.event_id WHERE e.status='published' AND ar.completed_at IS NULL AND ar.starts_at<=clock_timestamp()
       AND (NOT EXISTS (SELECT 1 FROM platform_competition_attempts a JOIN platform_event_registrations r ON r.id=a.registration_id
-        WHERE a.arena_round_id=ar.id AND a.attempt_number=ar.number AND a.recorded_at IS NULL AND r.checked_in_at IS NOT NULL AND r.status IN ('confirmed','attended'))
+        WHERE a.arena_round_id=ar.id AND a.attempt_number=ar.number AND a.recorded_at IS NULL AND r.status IN ('confirmed','attended'))
       OR EXISTS (SELECT 1 FROM platform_competition_attempts a JOIN platform_event_registrations r ON r.id=a.registration_id
-        WHERE a.arena_round_id=ar.id AND a.attempt_number=ar.number AND a.recorded_at IS NULL AND r.checked_in_at IS NOT NULL AND r.status IN ('confirmed','attended')
-          AND COALESCE(a.solve_at,a.inspect_at+(CASE WHEN ar.device='smart' THEN $2::int ELSE $3::int END)*INTERVAL '1 millisecond',a.issued_at)+$1*INTERVAL '1 millisecond'<=clock_timestamp()))
+        WHERE a.arena_round_id=ar.id AND a.attempt_number=ar.number AND a.recorded_at IS NULL AND r.status IN ('confirmed','attended')
+          AND (CASE WHEN a.late_device_connection THEN a.issued_at ELSE
+            COALESCE(a.solve_at,a.inspect_at+(CASE WHEN ar.device='smart' THEN $2::int ELSE $3::int END)*INTERVAL '1 millisecond',a.issued_at)
+          END)+$1*INTERVAL '1 millisecond'<=clock_timestamp()))
     ORDER BY ar.starts_at LIMIT 16 FOR UPDATE OF ar SKIP LOCKED`, [COMPETITION_STAGE_LIMIT_MS, COMPETITION_OBSERVATION_WINDOW_MS, ORDINARY_ARENA_OBSERVATION_WINDOW_MS]);
   for (const round of rounds) await advanceCompetitionArena(db, round);
 }
@@ -249,10 +267,11 @@ export async function competitionArenaSnapshot(db: PlatformDb, entry: Entry) {
       JOIN platform_order_items i ON i.id=r.order_item_id JOIN platform_orders o ON o.id=i.order_id
       LEFT JOIN app_users u ON u.id=r.user_id
       LEFT JOIN platform_competition_device_reports d ON d.registration_id=a.registration_id AND d.attempt_number=a.attempt_number
-      WHERE a.arena_round_id=arena.id AND a.issued_at<=clock.now AND r.checked_in_at IS NOT NULL AND r.status IN ('confirmed','attended')
+      WHERE a.arena_round_id=arena.id AND a.issued_at<=clock.now AND r.status IN ('confirmed','attended')
       GROUP BY r.id,o.buyer_display_name_snapshot,u.wca_id,u.country_iso2
     ) player),'[]'::jsonb) AS players
-  FROM clock LEFT JOIN arena ON TRUE`, [entry.session_id, entry.project, entry.device, entry.id, COMPETITION_OBSERVATION_WINDOW_MS, entry.checked]);
+  FROM clock LEFT JOIN arena ON TRUE`, [entry.session_id, entry.project, entry.device, entry.id, COMPETITION_OBSERVATION_WINDOW_MS,
+    entry.checked || (entry.has_started && entry.in_check_in_window)]);
   if (!entry.checked) return snapshot;
   if (snapshot?.seated !== true) {
     const legacy = await platformQuery<{

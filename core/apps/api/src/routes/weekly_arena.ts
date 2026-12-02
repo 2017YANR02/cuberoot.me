@@ -1,7 +1,7 @@
 import type { Context } from 'hono';
 import { isContinentCode } from '@cuberoot/shared/continent';
 import { COMPETITION_OBSERVATION_WINDOW_MS } from '@cuberoot/shared/timer';
-import { parseUtcWeekKey, WEEKLY_ARENA_SMART_PROJECTS } from '@cuberoot/shared/weekly-arena';
+import { ACCOUNT_LOCATION_REQUIREMENTS, parseUtcWeekKey, WEEKLY_ARENA_SMART_PROJECTS } from '@cuberoot/shared/weekly-arena';
 import { requirePlatformActor } from '../platform/auth.js';
 import { validateCompetitionDeviceReport } from '../platform/competition_device_reports.js';
 import { platformDb, sendMutation, withIdempotency, type PlatformDb } from '../platform/db.js';
@@ -9,7 +9,7 @@ import { badRequest, forbidden } from '../platform/errors.js';
 import { platformRouter, privateNoStore } from '../platform/http.js';
 import { booleanField, enumField, integerField, readJsonObject, stringField, type JsonObject } from '../platform/validation.js';
 import {
-  weeklyLeaderboard, weeklyMe, weeklyMeta, weeklyNext, weeklyPhase, weeklyPublicEntry, weeklyReplay,
+  dbClock, weeklyLeaderboard, weeklyMe, weeklyMeta, weeklyNext, weeklyPhase, weeklyPublicEntry, weeklyReplay,
   weeklySeason, weeklyStart, weeklySubmit, weeklySyncLocation, type WeeklyScope,
 } from '../platform/weekly_arena.js';
 
@@ -28,8 +28,8 @@ function scopeOf(c: Context, body?: JsonObject): WeeklyScope {
   const country = c.req.query('country')?.toUpperCase() || null;
   const region = c.req.query('region')?.toUpperCase() || null;
   const continent = c.req.query('continent')?.toUpperCase() || null;
-  if (country && !/^[A-Z]{2}$/.test(country)) badRequest('Invalid country');
-  if (region && (!country || !/^[A-Z0-9-]{1,8}$/.test(region))) badRequest('Invalid region');
+  if (country && !Object.hasOwn(ACCOUNT_LOCATION_REQUIREMENTS, country)) badRequest('Invalid country');
+  if (region && (!country || !Object.hasOwn(ACCOUNT_LOCATION_REQUIREMENTS[country], region))) badRequest('Invalid region');
   if (continent && (!isContinentCode(continent) || country)) badRequest('Invalid continent');
   return { week: weekParam(c), project, country, region, continent: continent && isContinentCode(continent) ? continent : null };
 }
@@ -74,25 +74,28 @@ weeklyArenaRoutes.get('/competitions/weekly/meta', async c => {
 
 weeklyArenaRoutes.get('/competitions/weekly/:week/leaderboard', async c => {
   const scope = scopeOf(c);
-  const season = weeklySeason(scope.week, new Date());
-  const result = await weeklyLeaderboard(platformDb(), scope,
+  const db = platformDb();
+  const season = weeklySeason(scope.week, await dbClock(db));
+  const result = await weeklyLeaderboard(db, scope,
     pageParam(c.req.query('limit'), 50, 1, 100), pageParam(c.req.query('offset'), 0, 0, 2_147_483_647));
   publicRead(c, season.status === 'finalized');
   return c.json({ ...result, season });
 });
 
 weeklyArenaRoutes.get('/competitions/weekly/:week/entries/:entryId', async c => {
-  const season = weeklySeason(weekParam(c), new Date());
+  const db = platformDb();
+  const season = weeklySeason(weekParam(c), await dbClock(db));
   const id = c.req.param('entryId');
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) badRequest('Invalid entry ID');
-  const result = await weeklyPublicEntry(platformDb(), season.weekKey, id);
+  const result = await weeklyPublicEntry(db, season.weekKey, id);
   publicRead(c, season.status === 'finalized');
   return c.json(result);
 });
 
 weeklyArenaRoutes.get('/competitions/weekly/:week/attempts/:attemptId/replay', async c => {
-  const season = weeklySeason(weekParam(c), new Date());
-  const replay = await weeklyReplay(platformDb(), season.weekKey, attemptParam(c));
+  const db = platformDb();
+  const season = weeklySeason(weekParam(c), await dbClock(db));
+  const replay = await weeklyReplay(db, season.weekKey, attemptParam(c));
   publicRead(c, season.status === 'finalized');
   return c.json(replay);
 });
@@ -100,9 +103,10 @@ weeklyArenaRoutes.get('/competitions/weekly/:week/attempts/:attemptId/replay', a
 weeklyArenaRoutes.get('/competitions/weekly/:week/me', async c => {
   const { userId } = await account(c);
   const scope = scopeOf(c);
-  const now = new Date();
+  const db = platformDb();
+  const now = await dbClock(db);
   weeklySeason(scope.week, now);
-  return c.json(await weeklyMe(platformDb(), scope, userId, now));
+  return c.json(await weeklyMe(db, scope, userId, now));
 });
 
 weeklyArenaRoutes.get('/competitions/weekly/:week/me/attempts/:attemptId/replay', async c => {

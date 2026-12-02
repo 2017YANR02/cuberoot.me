@@ -191,9 +191,8 @@
   font-size: 12px;
 }
 
-/* Live move count + rolling TPS, running phase only. Deliberately quiet
-   (muted, monospace) — it sits under a huge readout and must not compete with
-   it. Monospace also stops the digits jittering as the numbers change. */
+.timing-surface .timer-live-move-metrics { margin-top: 12px; }
+
 .timing-surface .timer-live-tps {
   display: flex;
   gap: 12px;

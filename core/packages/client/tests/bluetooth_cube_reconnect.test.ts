@@ -19,6 +19,7 @@ import { clearMac, savedMac, saveMac } from '@/app/[lang]/timer/_lib/bluetooth/m
 import { applyMoves, solved, toFaceletString } from '@/app/[lang]/timer/_lib/cube/state';
 import { parseScramble } from '@/app/[lang]/timer/_lib/cube/moves';
 import { makeFakeGatt } from './_fake_gatt';
+import { qiyiReply, replyQiyiHello, QIYI_CHAR, QIYI_SERVICE } from './_qiyi_handshake';
 import {
   createGanV4Cipher, GAN_V4_SERVICE_UUID, GAN_V4_NOTIFY_CHARACTERISTIC_UUID,
   GAN_V4_WRITE_CHARACTERISTIC_UUID,
@@ -366,6 +367,54 @@ describe('smart-cube reconnect ownership', () => {
     expect(current.solved).toBe(false);
     expect(current.facelets).toBe(toFaceletString(applyMoves(solved(3), 3, parseScramble('R'))));
     expect(onSolved).not.toHaveBeenCalled();
+  });
+
+  it.each([true, false])('verifies a QiYi QYSC-S address and delivers turns (advertisement: %s)', async (advertised) => {
+    const name = advertised ? 'QY-QYSC-S-A1D2' : 'QY-QYSC-S-A1D3';
+    const address = advertised ? 'CC:A3:00:01:A1:D2' : 'CC:A3:00:01:A1:D3';
+    const gatt = makeFakeGatt(name, { [QIYI_SERVICE]: [QIYI_CHAR] });
+    const device = gatt.asServer.device;
+    const notify = gatt.char(QIYI_SERVICE, QIYI_CHAR);
+    const watch = vi.spyOn(device, 'watchAdvertisements').mockImplementation(async () => {
+      if (!advertised) throw new Error('Advertisements unavailable');
+      const data = new DataView(Uint8Array.of(0xd2, 0xa1, 0x01, 0x00, 0xa3, 0xcc).buffer);
+      device.dispatchEvent(Object.assign(new Event('advertisementreceived'), {
+        manufacturerData: new Map([[0x0504, data]]),
+      }));
+    });
+    replyQiyiHello(notify, address);
+
+    let connection!: Promise<void>;
+    await act(async () => {
+      connection = cube.connectDevice(device);
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(watch).toHaveBeenCalledOnce();
+    if (!advertised) {
+      expect(cube.status.connected).toBe(false);
+      expect(savedMac(name)).toBeNull();
+      expect(gatt.writes).toHaveLength(1);
+    }
+    await act(async () => {
+      if (!advertised) await vi.advanceTimersByTimeAsync(2_000);
+      await connection;
+    });
+    expect(gatt.writes).toHaveLength(advertised ? 2 : 3);
+    expect(cube.status.connected).toBe(true);
+    expect(savedMac(name)).toBe(address);
+    const turned = toFaceletString(applyMoves(solved(3), 3, parseScramble('R')));
+    await act(async () => { notify.emit(qiyiReply(3, 160, turned, 4)); });
+    expect(cube.lastMove).toBe('R');
+    expect(cube.facelets).toBe(turned);
+
+    await act(async () => {
+      gatt.asServer.disconnect();
+      device.dispatchEvent(new Event('gattserverdisconnected'));
+      await vi.advanceTimersByTimeAsync(1_000);
+    });
+    expect(cube.status.connected).toBe(true);
+    expect(events).toContainEqual({ kind: 'reconnected' });
+    expect(watch).toHaveBeenCalledOnce();
   });
 
   it.each([false, true])('detects QiYi gyro per connection, including samples during start (%s)', async (duringStart) => {

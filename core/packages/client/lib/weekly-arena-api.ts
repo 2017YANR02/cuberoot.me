@@ -48,9 +48,9 @@ export const getWeeklyArenaMe = (week: string, scope: WeeklyArenaScope, signal?:
   getPrivate<WeeklyArenaMe>(`${weekPath(week)}/me?${params(scope)}`, signal);
 export const getWeeklyArenaDetails = (week: string, entryId: string, signal?: AbortSignal) =>
   getPublic<WeeklyArenaDetails>(`${weekPath(week)}/entries/${encodeURIComponent(entryId)}?v=1`, signal);
-export const getWeeklyArenaReplay = (week: string, attemptId: string, own: boolean) => {
+export const getWeeklyArenaReplay = (week: string, attemptId: string, own: boolean, signal?: AbortSignal) => {
   const path = `${weekPath(week)}${own ? '/me' : ''}/attempts/${encodeURIComponent(attemptId)}/replay?v=1`;
-  return own ? getPrivate<CompetitionReplay>(path) : getPublic<CompetitionReplay>(path);
+  return own ? getPrivate<CompetitionReplay>(path, signal) : getPublic<CompetitionReplay>(path, signal);
 };
 export const nextWeeklyArenaAttempt = (week: string, scope: WeeklyArenaScope, key: string) =>
   post<{ activeAttempt: WeeklyArenaActiveAttempt; serverNow: string }>(week, '/attempts/next', scope, {}, key);

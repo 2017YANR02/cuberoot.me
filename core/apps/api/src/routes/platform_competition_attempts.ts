@@ -4,11 +4,11 @@ import { requirePlatformActor, type PlatformActor } from '../platform/auth.js';
 import { platformDb, platformQuery, platformTransaction, sendMutation, withIdempotency, type PlatformDb } from '../platform/db.js';
 import { badRequest, conflict, forbidden, notFound } from '../platform/errors.js';
 import { platformRouter, privateNoStore } from '../platform/http.js';
-import { booleanField, enumField, integerField, readJsonObject, stringField } from '../platform/validation.js';
+import { enumField, integerField, readJsonObject, stringField } from '../platform/validation.js';
 import type { WCA_TIMED_EVENT_ORDER } from '@cuberoot/shared/wca-events';
 import { competitionEntrant, competitionManagerAccess, finishCompetitionSelfAttempt, requireCompetitionManager, requireCompetitionRegistration, validateCompetitionAttempts, validateCompetitionAttempt } from '../platform/competitions.js';
 import { competitionScramble } from '../platform/competition_workflow.js';
-import { advanceCompetitionArena, arenaDnfReason, arenaEntry, arenaSolveAt, competitionArenaSnapshot, lockArenaRound, ORDINARY_ARENA_OBSERVATION_WINDOW_MS, recordArenaDnf, competitionArenaLobby, lockCompetitionArenaSession, readyCompetitionArena, requireLegacyScrambleWindow } from '../platform/competition_arena.js';
+import { advanceCompetitionArena, arenaDnfReason, arenaEntry, arenaSolveAt, competitionArenaSnapshot, ensureCompetitionArena, ORDINARY_ARENA_OBSERVATION_WINDOW_MS, recordArenaDnf, competitionArenaLobby, lockCompetitionArenaSession, readyCompetitionArena, requireLegacyScrambleWindow } from '../platform/competition_arena.js';
 import { competitionLiveCredentials } from '../platform/competition_live.js';
 import { competitionSupervisionReady } from './video_rooms.js';
 
@@ -49,8 +49,8 @@ function requireIndependentSupervisor(row: Registration, userId: number | null) 
     forbidden('Only the assigned non-participating supervisor can release or record attempts');
   }
 }
-type CameraAdmission = Pick<Registration, 'competition_video_generation' | 'checked_in_at' | 'user_id' | 'supervisor_user_id' | 'supervisor_independent' | 'status'>;
-function admissionKey(row: CameraAdmission) {
+type SupervisionAdmission = Pick<Registration, 'competition_video_generation' | 'checked_in_at' | 'user_id' | 'supervisor_user_id' | 'supervisor_independent' | 'status'>;
+function admissionKey(row: SupervisionAdmission) {
   return JSON.stringify([row.competition_video_generation, row.checked_in_at, row.user_id, row.supervisor_user_id, row.status]);
 }
 
@@ -61,22 +61,22 @@ function supervised(row: Registration, userId: number | null) {
   }
 }
 
-async function checkCameras(row: CameraAdmission & { id: string }) {
+async function checkSupervision(row: SupervisionAdmission & { id: string }) {
   return row.supervisor_independent && await competitionSupervisionReady(row.id, row.competition_video_generation, Number(row.user_id), Number(row.supervisor_user_id))
     ? admissionKey(row) : null;
 }
 
-function requireCameras(row: CameraAdmission, credential: string | null) {
-  if (!row.supervisor_independent || credential !== admissionKey(row)) conflict('The entrant and supervisor must both be connected with their cameras on');
+function requireSupervision(row: SupervisionAdmission, credential: string | null) {
+  if (!row.supervisor_independent || credential !== admissionKey(row)) conflict('The entrant must turn on their camera and the assigned supervisor must be connected');
 }
 
-async function supervisorCameras(id: string, actor: PlatformActor) {
+async function supervisionForJudge(id: string, actor: PlatformActor) {
   const row = await registration(platformDb(), id, actor);
   // Preserve idempotent replays after the session closes or the camera disconnects.
   if (Number(row.supervisor_user_id) !== actor.userId) return null;
   return row.checked_in_at && row.in_check_in_window && row.event_status === 'published'
     && row.competition_format !== 'advancement' && !row.judge_entrant && !row.result_recorded_at
-    ? checkCameras(row) : null;
+    ? checkSupervision(row) : null;
 }
 
 const ATTEMPTS = `SELECT a.attempt_number AS "attemptNumber",a.scramble,a.issued_at AS "issuedAt",a.centiseconds,a.penalty,a.recorded_at AS "recordedAt",a.review_required AS "reviewRequired",
@@ -99,23 +99,22 @@ platformCompetitionAttemptRoutes.get('/platform/competitions/registrations/:id/a
       checkedInCount: lobby.checkedInCount, readyCount: lobby.readyCount, lobbyPlayers: lobby.lobbyPlayers,
       ownReady: lobby.lobbyPlayers.some(player => player.id === id && player.ready),
     } : {};
-    if (!entry.checked) {
-      const snapshot = await competitionArenaSnapshot(db, entry);
-      return {
-        ...lobbyState, waitingForStart: !!lobby && !lobby.hasStarted && snapshot?.roundNumber == null,
-        serverNow: snapshot?.serverNow ?? new Date(), roundNumber: snapshot?.roundNumber ?? null,
-        completed: snapshot?.completed ?? false, players: snapshot?.players ?? [],
-        checkedIn: false, seated: false, roomId: null, startsAt: null,
-        scramble: null, credentials: null, inspectAt: null, solveAt: null,
-      };
-    }
-    const round = await lockArenaRound(db, entry);
+    const round = entry.checked || entry.has_started ? await ensureCompetitionArena(db, entry) : undefined;
     if (round) await advanceCompetitionArena(db, round);
     const snapshot = await competitionArenaSnapshot(db, entry);
-    const roomId = typeof snapshot?.roomId === 'string' && snapshot.seated ? snapshot.roomId : null;
+    const pendingSeat = entry.has_started && round && snapshot?.seated && !snapshot.completed;
+    if (!entry.checked && !pendingSeat) return {
+      ...lobbyState, waitingForStart: !!lobby && !lobby.hasStarted && snapshot?.roundNumber == null,
+      serverNow: snapshot?.serverNow ?? new Date(), roundNumber: snapshot?.roundNumber ?? null,
+      completed: snapshot?.completed ?? false, players: snapshot?.players ?? [],
+      checkedIn: false, seated: false, roomId: null, startsAt: null,
+      scramble: null, credentials: null, inspectAt: null, solveAt: null,
+    };
+    const roomId = typeof snapshot?.roomId === 'string' && snapshot.seated && entry.checked ? snapshot.roomId : null;
     return {
       ...lobbyState, ...snapshot, waitingForStart: !!lobby && !lobby.hasStarted && !round && !snapshot?.legacy,
-      checkedIn: true, credentials: roomId ? competitionLiveCredentials(roomId, actor.userId) : null,
+      checkedIn: entry.checked, credentials: roomId ? competitionLiveCredentials(roomId, actor.userId) : null,
+      ...(!entry.checked ? { inspectAt: null, solveAt: null } : {}),
     };
   }));
 });
@@ -125,8 +124,8 @@ platformCompetitionAttemptRoutes.post('/platform/competitions/registrations/:id/
   const id = registrationId(c.req.param('id'));
   const body = await readJsonObject(c);
   const previous = await arenaEntry(platformDb(), id, actor.userId);
-  const cameras = previous.kind === 'supervised' && previous.in_check_in_window
-    ? await checkCameras(await registration(platformDb(), id, actor)) : null;
+  const supervision = previous.kind === 'supervised' && previous.in_check_in_window
+    ? await checkSupervision(await registration(platformDb(), id, actor)) : null;
   return sendMutation(c, await withIdempotency(c, actor, `competition.arena.ready:${id}`, body, async db => {
     await lockCompetitionArenaSession(db, previous.session_id);
     const entry = await arenaEntry(db, id, actor.userId);
@@ -136,7 +135,7 @@ platformCompetitionAttemptRoutes.post('/platform/competitions/registrations/:id/
       if (!row.checked_in_at || row.result_recorded_at || !row.in_check_in_window || row.session_id !== entry.session_id) {
         conflict('Check-in and an active unfinished registration are required');
       }
-      requireCameras(row, cameras);
+      requireSupervision(row, supervision);
     }
     const roomId = await readyCompetitionArena(db, entry);
     return { status: 200, body: { roomId, waitingForStart: roomId === null } };
@@ -148,20 +147,24 @@ platformCompetitionAttemptRoutes.post('/platform/competitions/registrations/:id/
   const id = registrationId(c.req.param('id'));
   const body = await readJsonObject(c);
   const number = integerField(body, 'attemptNumber', { required: true, min: 1, max: 5 })!;
-  const phase = enumField(body, 'phase', ['inspecting', 'solving', 'timeout', 'disconnected'], { required: true })!;
+  const phase = enumField(body, 'phase', ['inspecting', 'solving', 'timeout', 'disconnected', 'abandoned'], { required: true })!;
   const inspectionMs = integerField(body, 'inspectionMs', { min: 0, max: COMPETITION_OBSERVATION_WINDOW_MS });
   return sendMutation(c, await withIdempotency(c, actor, `competition.arena.phase:${id}:${number}`, body, async db => {
-    const entry = await arenaEntry(db, id, actor.userId);
+    const entry = await arenaEntry(db, id, actor.userId, phase === 'disconnected');
+    if (!entry.checked && entry.device !== 'smart') conflict('Check in before playing');
     await requireCompetitionRegistration(db, id);
     const [attempt] = await platformQuery<{
-      issued_at: Date; inspect_at: Date | null; solve_at: Date | null; recorded_at: Date | null; now: Date; dnf_reason: string | null;
+      issued_at: Date; inspect_at: Date | null; solve_at: Date | null; recorded_at: Date | null; now: Date; dnf_reason: string | null; late_device_connection: boolean;
     }>(db, `SELECT a.*,clock_timestamp() AS now FROM platform_competition_attempts a
       WHERE a.registration_id=$1::uuid AND a.attempt_number=$2`, [id, number]);
     if (!attempt || attempt.issued_at > attempt.now) conflict('The round has not started');
     if (attempt.recorded_at) return { status: 200, body: { dnfReason: attempt.dnf_reason } };
     const smart = entry.device === 'smart';
-    const reason = arenaDnfReason(attempt.issued_at, attempt.inspect_at, attempt.solve_at, attempt.now, smart)
-      ?? (phase === 'disconnected' && smart ? 'disconnected' : null);
+    if (phase === 'abandoned' && (!attempt.solve_at || attempt.solve_at > attempt.now)) {
+      conflict('Start the timer before abandoning an attempt');
+    }
+    const reason = arenaDnfReason(attempt.issued_at, attempt.inspect_at, attempt.solve_at, attempt.now, smart, attempt.late_device_connection)
+      ?? (phase === 'abandoned' ? 'abandoned' : phase === 'disconnected' && smart ? 'disconnected' : null);
     if (reason) {
       await recordArenaDnf(db, id, number, reason);
       return { status: 200, body: { dnfReason: reason } };
@@ -169,11 +172,13 @@ platformCompetitionAttemptRoutes.post('/platform/competitions/registrations/:id/
     if (phase === 'inspecting' && !attempt.inspect_at && entry.device === 'ordinary') {
       await platformQuery(db, 'UPDATE platform_competition_attempts SET inspect_at=$3 WHERE registration_id=$1::uuid AND attempt_number=$2', [id, number, attempt.now]);
     }
-    if (phase === 'solving' && attempt.inspect_at && !attempt.solve_at) {
+    if (phase === 'solving' && !attempt.solve_at && (attempt.inspect_at || !smart)) {
       if (!smart && inspectionMs !== undefined && inspectionMs > ORDINARY_ARENA_OBSERVATION_WINDOW_MS) badRequest('Invalid inspection duration');
-      const solve = arenaSolveAt(attempt.inspect_at, attempt.now, inspectionMs, smart);
+      const inspect = attempt.inspect_at ?? attempt.now;
+      const solve = attempt.inspect_at ? arenaSolveAt(inspect, attempt.now, inspectionMs, smart) : attempt.now;
       if (+solve > +attempt.now + 1000) badRequest('The inspection duration exceeds the server clock');
-      await platformQuery(db, 'UPDATE platform_competition_attempts SET solve_at=$3 WHERE registration_id=$1::uuid AND attempt_number=$2', [id, number, solve]);
+      await platformQuery(db, `UPDATE platform_competition_attempts SET inspect_at=COALESCE(inspect_at,$4),solve_at=$3
+        WHERE registration_id=$1::uuid AND attempt_number=$2 AND solve_at IS NULL`, [id, number, solve, inspect]);
     }
     return { status: 200, body: {} };
   }));
@@ -192,13 +197,13 @@ platformCompetitionAttemptRoutes.post('/platform/competitions/registrations/:id/
   const actor = await requirePlatformActor(c);
   const id = registrationId(c.req.param('id'));
   const body = await readJsonObject(c);
-  const cameras = await supervisorCameras(id, actor);
+  const supervision = await supervisionForJudge(id, actor);
   return sendMutation(c,await withIdempotency(c,actor,`competition.attempt.next:${id}`,body,async(db) => {
     // One supervisor can actively supervise only one solve, even across competitions.
     await platformQuery(db,`SELECT pg_advisory_xact_lock(hashtextextended('competition-supervisor:' || $1::text,0))`,[actor.userId]);
     const row = await registration(db,id,actor,true);
     supervised(row,actor.userId);
-    requireCameras(row, cameras);
+    requireSupervision(row, supervision);
     const attempts = await platformQuery(db,ATTEMPTS,[id]);
     const pending = attempts.find(attempt => !attempt.recordedAt);
     if (pending) return { status:200,body:{attempt:pending} };
@@ -213,7 +218,7 @@ platformCompetitionAttemptRoutes.post('/platform/competitions/registrations/:id/
       WHERE s.supervisor_user_id=$1 AND a.recorded_at IS NULL AND a.registration_id<>$2::uuid
         AND r.status IN ('confirmed','attended') AND NOW()<s.ends_at LIMIT 1`,[actor.userId,id]);
     if (busy.length) conflict('Finish the currently supervised attempt before starting another entrant');
-    await requireLegacyScrambleWindow(db, { ...row, project: row.competition_project }, row.has_started);
+    requireLegacyScrambleWindow(row.has_started);
     const scramble = await competitionScramble(row.competition_project);
     await platformQuery(db,`INSERT INTO platform_competition_attempts(registration_id,attempt_number,scramble,issued_at)
       VALUES($1::uuid,$2,$3,NOW())`,[id,attempts.length+1,scramble]);
@@ -229,11 +234,11 @@ platformCompetitionAttemptRoutes.post('/platform/competitions/registrations/:id/
   if (!/^[1-5]$/.test(number)) badRequest('Attempt number must be between one and five');
   const body = await readJsonObject(c);
   const result = validateCompetitionAttempt(body);
-  const cameras = await supervisorCameras(id, actor);
+  const supervision = await supervisionForJudge(id, actor);
   return sendMutation(c,await withIdempotency(c,actor,`competition.attempt.result:${id}:${number}`,body,async(db) => {
     const row = await registration(db,id,actor,true);
     supervised(row,actor.userId);
-    requireCameras(row, cameras);
+    requireSupervision(row, supervision);
     if (row.device === 'smart') conflict('Smart cube results require a verified device report');
     const [arena] = await platformQuery<{ issued_at: Date; inspect_at: Date | null; solve_at: Date | null; now: Date }>(db, `SELECT a.*,clock_timestamp() AS now
       FROM platform_competition_attempts a
@@ -280,7 +285,7 @@ platformCompetitionAttemptRoutes.post('/platform/competitions/registrations/:id/
     [row.session_id, row.competition_project, row.device, id]);
     if (arena || !attempts.length) conflict('The arena releases the next scramble automatically');
     if (attempts.length >= 5) conflict('All attempts are recorded');
-    await requireLegacyScrambleWindow(db, { ...row, project: row.competition_project }, row.has_started);
+    requireLegacyScrambleWindow(row.has_started);
     const scramble = await competitionScramble(row.competition_project);
     await platformQuery(db, `INSERT INTO platform_competition_attempts(registration_id,attempt_number,scramble)
       VALUES($1::uuid,$2,$3)`, [id, attempts.length + 1, scramble]);
@@ -317,15 +322,12 @@ platformCompetitionAttemptRoutes.post('/platform/competitions/registrations/:id/
         return { status: 200, body: { finished: attemptNumber === 5, dnfReason: reason } };
       }
     }
-    const recordedLocally = booleanField(body, 'recordedLocally');
     const evidenceId = stringField(body, 'recordingEvidenceId', { max: 36 });
     if (evidenceId) {
       const [evidence] = await platformQuery(db, `SELECT id FROM platform_competition_evidence
         WHERE id=$1::uuid AND registration_id=$2::uuid AND attempt_number=$3 AND uploaded_by=$4`,
       [registrationId(evidenceId), id, attemptNumber, actor.userId]);
       if (!evidence) badRequest('The recording evidence must belong to this attempt');
-    } else if (!recordedLocally) {
-      badRequest('Record this attempt locally or upload its review clip before submitting');
     }
     if ((result.centiseconds ?? 0) * 10 > Number(attempt.elapsed_ms) + 1000) badRequest('The result exceeds the time since the attempt was issued');
     const finished = await finishCompetitionSelfAttempt(db, id, attemptNumber, actor.userId, result, true);

@@ -21,7 +21,7 @@ export function useDialogMotion(onClose: () => void, {
     if (fallback.current !== null) clearTimeout(fallback.current);
     fallback.current = null;
   }, []);
-  const play = useCallback((exit: boolean) => {
+  const play = useCallback((exit: boolean, from?: { panel: Keyframe; scrim: string }) => {
     const root = motionRef.current;
     if (!root || !latest.current.enabled || typeof root.animate !== 'function' || typeof window.matchMedia !== 'function'
       || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return [];
@@ -29,14 +29,20 @@ export function useDialogMotion(onClose: () => void, {
     if (!(panel instanceof HTMLElement)) return [];
     const sheetMotion = latest.current.sheet && window.matchMedia('(max-width: 900px)').matches;
     const rest = latest.current.curtain ? { clipPath: 'inset(0 0 0 0)' } : { translate: '0 0', scale: '1' };
-    const offset = latest.current.curtain ? { clipPath: 'inset(0 0 100% 0)' } : { translate: latest.current.drawer ? '-100% 0' : sheetMotion ? '0 100%' : '0 8px', scale: latest.current.drawer || sheetMotion ? '1' : '.985' };
-    // Match the navigation shell's horizontal transition cadence.
-    const options: KeyframeAnimationOptions = { duration: latest.current.duration ?? (latest.current.drawer ? 240 : exit ? 160 : 180),
-      easing: latest.current.curtain ? 'cubic-bezier(.4,0,.2,1)' : latest.current.drawer ? 'ease' : exit ? 'ease-in' : 'cubic-bezier(.2,.8,.2,1)', fill: exit ? 'forwards' : 'none' };
-    const running = [panel.animate(exit ? [rest, offset] : [offset, rest], options)];
+    const offset = latest.current.curtain ? { clipPath: 'inset(0 0 100% 0)' } : {
+      translate: latest.current.drawer ? '-100% 0' : sheetMotion ? '0 100%' : '0 8px',
+      scale: latest.current.drawer || sheetMotion ? '1' : '.985',
+    };
+    const options: KeyframeAnimationOptions = {
+      duration: latest.current.duration ?? (latest.current.drawer ? 240 : exit ? 160 : 180),
+      easing: latest.current.curtain ? 'cubic-bezier(.4,0,.2,1)'
+        : latest.current.drawer ? 'ease' : exit ? 'ease-in' : 'cubic-bezier(.2,.8,.2,1)',
+      fill: exit ? 'forwards' : 'none',
+    };
+    const running = [panel.animate(exit ? [from?.panel ?? rest, offset] : [offset, rest], options)];
     if (panel !== root) {
       const backgroundColor = getComputedStyle(root).backgroundColor;
-      const frames = [{ backgroundColor: 'transparent' }, { backgroundColor }];
+      const frames = [{ backgroundColor: 'transparent' }, { backgroundColor: from?.scrim ?? backgroundColor }];
       running.push(root.animate(exit ? frames.reverse() : frames, options));
     }
     return running;
@@ -55,13 +61,22 @@ export function useDialogMotion(onClose: () => void, {
       cancel();
     };
   }, [enabled, cancel, play]);
+
   const close = useCallback(() => {
     if (closing.current) return;
     closing.current = true;
     latest.current.onCloseStart?.();
     setIsClosing(true);
+    const root = motionRef.current;
+    const panel = root?.firstElementChild;
+    let from: { panel: Keyframe; scrim: string } | undefined;
+    if (latest.current.sheet && root && panel instanceof HTMLElement
+      && animations.current.some(animation => animation.playState === 'running')) {
+      const style = getComputedStyle(panel);
+      from = { panel: { translate: style.translate, scale: style.scale }, scrim: getComputedStyle(root).backgroundColor };
+    }
     cancel();
-    const running = play(true);
+    const running = play(true, from);
     animations.current = running;
     let completed = false;
     const finish = () => {

@@ -64,7 +64,7 @@ describe('device run HTTP boundaries',()=>{
   it('allows only entrant mutations, never an administrator or supervisor override',async()=>{
     for(const actor of [{userId:2,isAdmin:false},{userId:3,isAdmin:true}]){mocks.actor.mockResolvedValue(actor);expect((await post('/start',report)).status).toBe(403);expect((await post('',report)).status).toBe(403);}
   });
-  it('fails closed without both cameras and after supervisor confirmation',async()=>{
+  it('fails closed when video supervision is unavailable and after supervisor confirmation',async()=>{
     mocks.ready.mockResolvedValue(false);expect((await post('/start',report)).status).toBe(409);
     mocks.ready.mockResolvedValue(true);attempt.recorded_at=issuedAt;expect((await post('/start',report)).status).toBe(409);expect((await post('',report)).status).toBe(409);
   });

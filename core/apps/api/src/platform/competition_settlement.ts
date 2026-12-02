@@ -75,13 +75,13 @@ export async function competitionHostOverview(db: PlatformDb, actor: PlatformAct
 
 export async function competitionSettlement(db: PlatformDb, eventId: string) {
   const [row] = await platformQuery<SettlementAmounts>(db, `SELECT c.commission_bps AS "commissionBps",c.settlement_days AS "settlementDays",c.settlement_anchor AS "settlementAnchor",
-    c.finalized_at AS "finalizedAt",(CASE WHEN c.settlement_anchor='finalized' THEN c.finalized_at ELSE e.ends_at END + make_interval(days=>c.settlement_days)) AS "eligibleAt",
+    c.finalized_at AS "finalizedAt",(CASE WHEN c.settlement_anchor='finalized' THEN c.finalized_at ELSE COALESCE(c.finished_at,e.ends_at) END + make_interval(days=>c.settlement_days)) AS "eligibleAt",
     COALESCE(SUM(m.net),0)::text AS "netCollectedMinor",
     COALESCE(SUM(FLOOR(m.net*c.commission_bps/10000)),0)::text AS "platformFeeMinor",
     COALESCE(${ORGANIZER_PROCEEDS},0)::text AS "organizerAmountMinor",
     COALESCE(SUM(m.refunded),0)::text AS "refundedMinor",
     (c.finalized_at IS NOT NULL AND c.commission_bps IS NOT NULL AND c.settlement_days IS NOT NULL AND c.settlement_anchor IS NOT NULL
-      AND NOW()>=(CASE WHEN c.settlement_anchor='finalized' THEN c.finalized_at ELSE e.ends_at END + make_interval(days=>c.settlement_days))
+      AND NOW()>=(CASE WHEN c.settlement_anchor='finalized' THEN c.finalized_at ELSE COALESCE(c.finished_at,e.ends_at) END + make_interval(days=>c.settlement_days))
       AND NOT EXISTS(SELECT 1 FROM platform_competition_disputes d JOIN platform_event_registrations dr ON dr.id=d.registration_id WHERE dr.event_id=c.event_id AND d.resolved_at IS NULL)
       AND NOT EXISTS(SELECT 1 FROM platform_refunds f JOIN platform_order_items oi ON oi.order_id=f.order_id JOIN platform_event_registrations fr ON fr.order_item_id=oi.id WHERE fr.event_id=c.event_id AND f.status IN ('requested','pending'))) AS eligible
     FROM platform_competitions c JOIN platform_events e ON e.id=c.event_id LEFT JOIN platform_event_registrations r ON r.event_id=c.event_id

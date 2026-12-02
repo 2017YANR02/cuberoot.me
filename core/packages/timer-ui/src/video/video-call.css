@@ -101,6 +101,104 @@
   display: none;
 }
 
+.vc-camera-preview {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  --vc-camera-preview-width: clamp(13.5rem, 29vw, 18rem);
+  width: var(--vc-camera-preview-width);
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  color: var(--popover-foreground);
+  box-shadow: 0 8px 28px color-mix(in srgb, var(--foreground) 22%, transparent);
+  visibility: hidden;
+  opacity: 0;
+  transform: scale(.96);
+  transition: opacity 140ms ease-out, transform 180ms cubic-bezier(.22, 1, .36, 1),
+    display 180ms allow-discrete, overlay 180ms allow-discrete;
+}
+
+.vc-camera-preview:popover-open {
+  opacity: 1;
+  transform: scale(1);
+}
+
+@starting-style {
+  .vc-camera-preview:popover-open {
+    opacity: 0;
+    transform: scale(.94);
+  }
+}
+
+.vc-camera-preview-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  padding-inline: 12px 4px;
+  font-size: .875rem;
+  font-weight: 600;
+}
+
+.vc-camera-preview-header button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  min-height: 44px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.vc-camera-preview-header button:hover { background: var(--muted); }
+.vc-camera-preview-header button:focus-visible { outline: 2px solid var(--ring); outline-offset: -4px; }
+
+.vc-camera-preview-screen {
+  aspect-ratio: 16 / 9;
+  max-height: 62dvh;
+  background: var(--muted);
+}
+
+.vc-camera-preview-screen .vc-video { object-fit: contain; }
+
+.vc-camera-preview-settings {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  padding: 4px 8px;
+  font-size: .8125rem;
+}
+
+.vc-camera-preview:has(.vc-camera-preview-settings) { overscroll-behavior: contain; }
+
+.vc-camera-preview:has(.vc-camera-preview-settings) .vc-camera-preview-header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--popover);
+}
+
+.vc-camera-preview-settings .vc-controls { gap: 2px; }
+.vc-camera-preview-settings .vc-ctrl {
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vc-camera-preview, .vc-camera-preview:popover-open {
+    transform: none;
+    transition: opacity 100ms linear, display 100ms allow-discrete, overlay 100ms allow-discrete;
+  }
+  @starting-style {
+    .vc-camera-preview:popover-open { transform: none; }
+  }
+}
+
 /* 控制条:靠左紧凑,不塞 spacer 把按钮推到两端。 */
 .vc-controls {
   display: flex;

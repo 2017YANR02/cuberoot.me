@@ -624,6 +624,9 @@ const TABLES: Table[] = [
 ];
 
 const MIGRATIONS: { n: number; slug: string; desc: Bi }[] = [
+  { n: 379, slug: 'competition_late_cube_connection', desc: { zh: '记录打乱发放后才连接的智能魔方，沿用本把原始截止时间。', en: 'Preserve the original attempt deadline when a smart cube connects after scramble release.' } },
+  { n: 378, slug: 'competition_completion', desc: { zh: '区分参赛截止和实际完赛时间，记录自动收尾与对局完成。', en: 'Track automatic closure and actual completion separately from the competition deadline.' } },
+  { n: 377, slug: 'competition_abandoned_attempt', desc: { zh: '记录选手主动放弃产生的 DNF。', en: 'Record participant-initiated DNFs.' } },
   { n: 376, slug: 'wca_person_dual_round', desc: { zh: '为个人成绩镜像添加双重轮合并名次。', en: 'Add combined Dual Round placements to the person results mirror.' } },
   { n: 375, slug: 'product_analytics_reports', desc: { zh: '保存最近一次成功的产品使用统计，并记录待同步的事件变更。', en: 'Store the last successful product analytics reports and queue event changes.' } },
   { n: 374, slug: 'magic_stew_nav_site', desc: { zh: '将 Magic Stew 加入复盘工具目录。', en: 'Add Magic Stew to the reconstruction tools directory.' } },

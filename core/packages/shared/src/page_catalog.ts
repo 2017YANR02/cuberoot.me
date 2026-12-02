@@ -1,5 +1,6 @@
 // Runtime-neutral page catalog. Metadata, search and analytics use the same routes.
 import { WC_2027_ANNOUNCEMENT } from './site_announcements.ts';
+import { SITE_DIRECTORY_TEXTS } from './site_directory.ts';
 
 export interface Msg { zh: string; en: string; }
 export interface PageMetaEntry {
@@ -462,15 +463,15 @@ export const PAGE_META: Record<string, PageMetaEntry> = {
   'cross_trainer': { title: { zh: '十字训练', en: 'Cross Trainer' } },
   'cstimer': { title: { zh: 'csTimer', en: 'csTimer' } },
   'competitions': {
-    title: { zh: '线上比赛与线下合作赛', en: 'Online and in-person partner competitions' },
+    title: SITE_DIRECTORY_TEXTS.onlineCompetitions,
     description: {
-      zh: '查看 CubeRoot 线上自助赛、视频监考赛和线下合作赛，报名参赛并查询成绩。',
+      zh: '查看 CubeRoot 线上自助赛、视频监督赛和线下合作赛，报名参赛并查询成绩。',
       en: 'Find CubeRoot self-service, supervised and in-person partner competitions, register and view results.',
     },
   },
   'competitions/weekly': {
     title: { zh: '周擂台赛', en: 'Weekly Arena' },
-    description: { zh: '用蓝牙智能魔方挑战每周 Top-20 算术平均榜。', en: 'Compete on the weekly Top 20 average leaderboard with a Bluetooth smart cube.' },
+    description: { zh: '用蓝牙智能魔方参加周擂台赛，按个人最快 20 把有效成绩的平均用时排名。', en: 'Use a Bluetooth smart cube to compete in the Weekly Arena. Your rank is based on the average of your fastest 20 valid solves.' },
   },
   'competitions/[...segments]': { title: { zh: '比赛详情', en: 'Competition details' } },
   'contests': {

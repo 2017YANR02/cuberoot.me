@@ -3,9 +3,10 @@
 import { useEffect, useState } from 'react';
 import { ArrowRight, Plus } from '@app-foundation/icons/lucide';
 import AppLink from '@/components/AppLink';
+import { InfoTooltip } from '@/components/InfoTooltip/InfoTooltip';
 import { PlatformState } from '@/components/platform/PlatformState';
 import { useT } from '@/hooks/useT';
-import { competitionWorkspaceHref } from '@/lib/competition-links';
+import { competitionWorkspaceHref, competitionTitle } from '@/lib/competition-links';
 import { getCompetitionHostOverview, type CompetitionHostOverview as Overview } from '@/lib/online-competition-api';
 
 export function CompetitionHostCreateButton() {
@@ -60,38 +61,41 @@ export function CompetitionHostOverview() {
 
   return <div className="competition-host-overview">
     <dl className="competition-host-metrics">
-      {stats.map(({ name, value }) => <div key={name} data-site-surface="panel">
+      {stats.map(({ name, value }) => <div key={name}>
         <dt>{name}</dt><dd>{value}</dd>
       </div>)}
     </dl>
-    <p className="competition-host-overview-note">{t('报名按每场比赛的确认选手统计。净收款为报名支付金额扣除已退款，主办方应收按结算条款计算。', 'Entries count confirmed competitors once per competition. Net payments deduct completed refunds, and organizer proceeds follow the settlement terms.')}</p>
     <section className="competition-host-breakdown" aria-labelledby="competition-host-breakdown-heading">
       <div className="competition-host-section-heading">
-        <h2 id="competition-host-breakdown-heading">{t('赛事明细', 'Competition breakdown')}</h2>
+        <div className="competition-host-breakdown-title">
+          <h2 id="competition-host-breakdown-heading">{t('赛事明细', 'Competition breakdown')}</h2>
+          <InfoTooltip iconSize={17} ariaLabel={t('报名与收款统计口径', 'How entries and payments are counted')}
+            content={t('报名按每场比赛的确认选手统计。净收款为报名支付金额扣除已退款，主办方应收按结算条款计算。', 'Entries count confirmed competitors once per competition. Net payments deduct completed refunds, and organizer proceeds follow the settlement terms.')} />
+        </div>
         <AppLink href={competitionWorkspaceHref('manage')} prefetch={false}>{t('赛事管理', 'Competition management')}<ArrowRight size={16} aria-hidden /></AppLink>
       </div>
       {overview.competitions.length ? <>
         {overview.competitionCount > overview.competitions.length && <p className="competition-host-overview-note">
           {t(`显示最近更新的 ${overview.competitions.length} 场，共 ${overview.competitionCount} 场比赛。`, `Showing the ${overview.competitions.length} most recently updated of ${overview.competitionCount} competitions.`)}
         </p>}
-        <div className="competition-host-table-scroll" role="region" aria-labelledby="competition-host-breakdown-heading" tabIndex={0} data-site-surface="panel">
-          <table className="competition-host-table" aria-labelledby="competition-host-breakdown-heading">
-            <thead><tr>
-              <th scope="col">{t('比赛', 'Competition')}</th>
-              <th scope="col">{t('报名人数', 'Competitors')}</th>
-              <th scope="col">{stats[1].name}</th>
-              <th scope="col">{stats[2].name}</th>
-              <th scope="col">{stats[3].name}</th>
+        <div className="competition-host-table-scroll" role="region" aria-labelledby="competition-host-breakdown-heading" tabIndex={0}>
+          <table className="competition-host-table" role="table" aria-labelledby="competition-host-breakdown-heading">
+            <thead role="rowgroup"><tr role="row">
+              <th scope="col" role="columnheader">{t('比赛', 'Competition')}</th>
+              <th scope="col" role="columnheader">{t('报名人数', 'Competitors')}</th>
+              <th scope="col" role="columnheader">{stats[1].name}</th>
+              <th scope="col" role="columnheader">{stats[2].name}</th>
+              <th scope="col" role="columnheader">{stats[3].name}</th>
             </tr></thead>
-            <tbody>{overview.competitions.map(row => <tr key={row.id}>
-              <th scope="row">
-                <AppLink href={competitionWorkspaceHref('manage', row.id)} prefetch={false}>{t(row.titleZh || row.titleEn, row.titleEn || row.titleZh)}</AppLink>
-                <span>{[row.organizationName, row.status ? statuses[row.status] : null].filter(Boolean).join(' · ')}</span>
+            <tbody role="rowgroup">{overview.competitions.map(row => <tr key={row.id} role="row">
+              <th scope="row" role="rowheader">
+                <AppLink href={competitionWorkspaceHref('manage', row.id)} prefetch={false}>{competitionTitle(row, t)}</AppLink>
+                <span>{[row.organizationName, row.status ? statuses[row.status] : null].filter(Boolean).join(t('，', ', '))}</span>
               </th>
-              <td>{integer.format(row.registered)}</td>
-              <td>{money(row.netCollectedMinor)}</td>
-              <td>{money(row.refundedMinor)}</td>
-              <td>{money(row.organizerAmountMinor)}</td>
+              <td role="cell"><span className="competition-host-cell-label" aria-hidden>{t('报名人数', 'Competitors')}</span>{integer.format(row.registered)}</td>
+              <td role="cell"><span className="competition-host-cell-label" aria-hidden>{stats[1].name}</span>{money(row.netCollectedMinor)}</td>
+              <td role="cell"><span className="competition-host-cell-label" aria-hidden>{stats[2].name}</span>{money(row.refundedMinor)}</td>
+              <td role="cell"><span className="competition-host-cell-label" aria-hidden>{stats[3].name}</span>{money(row.organizerAmountMinor)}</td>
             </tr>)}</tbody>
           </table>
         </div>

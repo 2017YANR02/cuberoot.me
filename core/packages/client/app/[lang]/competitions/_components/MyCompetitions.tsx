@@ -1,188 +1,261 @@
 'use client';
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { ArrowRight } from '@app-foundation/icons/lucide';
 import { COMPETITION_CHECK_IN_LEAD_MS } from '@cuberoot/shared/timer';
+import type { CompetitionLobbyRecommendation } from '@/components/competitions/OnlineCompetitions';
 import { CompetitionDeadline } from '@/components/competitions/CompetitionPriority';
+import { competitionDeviceName, competitionModeName } from '@/components/competitions/CompetitionDraftForm';
 import { CompetitionTestBadge } from '@/components/competitions/CompetitionTestActions';
 import AppLink from '@/components/AppLink';
-import MoreToggle, { MoreTogglePanel } from '@/components/MoreToggle';
+import { MoreTogglePanel } from '@/components/MoreToggle';
 import { EventIcon } from '@/components/EventIcon/EventIcon';
 import { eventDisplayName } from '@/lib/wca-events';
-import { useEntryRouter } from '@/hooks/useEntryRouter';
 import { useT } from '@/hooks/useT';
 import { useLang } from '@/i18n/tr';
 import { competitionDateTime } from '@/lib/competition-date';
-import { competitionHref } from '@/lib/competition-links';
-import { checkInCompetition, listMyCompetitionEntries, type MyCompetitionEntry } from '@/lib/online-competition-api';
+import { competitionHref, competitionTitle } from '@/lib/competition-links';
+import { listMyCompetitionEntries, type MyCompetitionEntry } from '@/lib/online-competition-api';
+
+export const MY_COMPETITIONS_PANEL_ID = 'my-competitions-panel';
 
 function roomHref(entry: MyCompetitionEntry) {
   return `${competitionHref(entry.competitionId)}?entry=${encodeURIComponent(entry.registrationId)}`;
 }
 
-export function MyCompetitions({ onRegisteredChange }: { onRegisteredChange?: (ids: ReadonlySet<string>) => void } = {}) {
-  const t = useT();
-  const lang = useLang();
-  const router = useEntryRouter();
+function paymentSeconds(entry: MyCompetitionEntry, now: number) {
+  const deadline = Date.parse(entry.reservationExpiresAt ?? '');
+  return entry.action === 'pay' && now && Number.isFinite(deadline)
+    ? Math.max(0, Math.ceil((deadline - now) / 1000)) : null;
+}
+
+function entryAction(entry: MyCompetitionEntry, now: number) {
+  return paymentSeconds(entry, now) === 0 ? 'details' : entry.action;
+}
+
+function needsAction(entry: MyCompetitionEntry, now: number) {
+  return ['pay', 'check_in', 'enter', 'enter_bracket'].includes(entryAction(entry, now));
+}
+
+export function useMyCompetitions(enabled: boolean) {
   const [entries, setEntries] = useState<MyCompetitionEntry[]>([]);
   const [revision, setRevision] = useState(0);
-  const [busyEntry, setBusyEntry] = useState('');
-  const [actionError, setActionError] = useState('');
   const [loadFailed, setLoadFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
-  const [moreOpen, setMoreOpen] = useState(false);
-  const [expanded, setExpanded] = useState<boolean>();
-  const panelId = useId();
   const [now, setNow] = useState(0);
-  const mounted = useRef(false);
-
   useEffect(() => {
-    mounted.current = true;
-    return () => { mounted.current = false; };
-  }, []);
-  useEffect(() => {
+    if (!enabled) return;
     let active = true;
     let pending = false;
     const load = async () => {
       if (pending) return;
       pending = true;
       try {
-        const { entries } = await listMyCompetitionEntries();
-        if (active) { setEntries(entries); setLoadFailed(false); setLoaded(true); }
+        const { entries: next } = await listMyCompetitionEntries();
+        if (active) {
+          setNow(Date.now());
+          setEntries(next);
+          setLoadFailed(false);
+          setLoaded(true);
+        }
       } catch {
         if (active) setLoadFailed(true);
       } finally { pending = false; }
     };
     void load();
-    const timer = setInterval(() => { if (document.visibilityState === 'visible') void load(); }, 30000);
+    const timer = setInterval(() => { if (document.visibilityState === 'visible') void load(); }, 30_000);
     return () => { active = false; clearInterval(timer); };
-  }, [revision]);
+  }, [enabled, revision]);
 
   useEffect(() => {
-    onRegisteredChange?.(new Set(entries.filter(entry => ['confirmed', 'attended'].includes(entry.status)).map(entry => entry.competitionId)));
-  }, [entries, onRegisteredChange]);
-
-  const nextCheckInAt = Math.min(...entries.filter(entry => entry.action === 'upcoming' && entry.sessionKind !== 'offline')
-    .map(entry => Date.parse(entry.sessionStartsAt) - COMPETITION_CHECK_IN_LEAD_MS)
-    .filter(at => at > Date.now()));
-  useEffect(() => {
-    if (!Number.isFinite(nextCheckInAt)) return;
-    const timer = setTimeout(() => setRevision(value => value + 1), Math.min(2_147_483_647, nextCheckInAt - Date.now() + 20));
+    const current = Date.now();
+    const nextCheckIn = Math.min(...entries.filter(entry => entry.action === 'upcoming' && entry.sessionKind !== 'offline')
+      .map(entry => Date.parse(entry.sessionStartsAt) - COMPETITION_CHECK_IN_LEAD_MS)
+      .filter(at => at > current));
+    if (!Number.isFinite(nextCheckIn)) return;
+    const timer = setTimeout(() => setRevision(value => value + 1), Math.min(2_147_483_647, nextCheckIn - current + 20));
     return () => clearTimeout(timer);
-  }, [nextCheckInAt]);
+  }, [entries]);
 
   const hasReservations = entries.some(entry => entry.action === 'pay' && entry.reservationExpiresAt);
   useEffect(() => {
     if (!hasReservations) return;
-    const tick = () => setNow(Date.now());
-    tick();
-    const timer = setInterval(tick, 1000);
+    const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, [hasReservations]);
 
-  async function checkIn(entry: MyCompetitionEntry) {
-    if (busyEntry) return;
-    setBusyEntry(entry.registrationId);
-    setActionError('');
-    try {
-      await checkInCompetition(entry.registrationId);
-      if (mounted.current) {
-        setEntries(current => current.map(item => item.registrationId === entry.registrationId ? { ...item, action: 'enter' } : item));
-        router.push((lang === 'zh' ? '/zh' : '') + roomHref(entry));
-        setRevision(value => value + 1);
-      }
-    } catch {
-      if (mounted.current) {
-        setActionError(t('检录未完成，请查看比赛详情或重试。', 'Check-in did not complete. Open the competition or try again.'));
-        setRevision(value => value + 1);
-      }
-    } finally {
-      if (mounted.current) setBusyEntry('');
-    }
-  }
+  const registeredIds = useMemo(() => new Set(entries.filter(entry => ['confirmed', 'attended'].includes(entry.status))
+    .map(entry => entry.competitionId)), [entries]);
+  const urgent = entries.filter(entry => needsAction(entry, now));
+  const upcoming = entries.filter(entry => ['upcoming', 'pay'].includes(entryAction(entry, now)))
+    .sort((a, b) => Date.parse(a.sessionStartsAt) - Date.parse(b.sessionStartsAt))[0];
+  const featured = urgent.find(entry => entry.action !== 'pay') ?? upcoming;
+  const others = entries.filter(entry => entry !== featured && !needsAction(entry, now));
+  return { featured, urgent, others, registeredIds, now, loadFailed, loaded,
+    retry: () => setRevision(value => value + 1) };
+}
 
+type MyCompetitionsState = ReturnType<typeof useMyCompetitions>;
+
+function EntryAction({ entry, state, featured }: { entry: MyCompetitionEntry; state: MyCompetitionsState; featured: boolean }) {
+  const t = useT();
+  const action = entryAction(entry, state.now);
   const labels = {
     pay: t('继续付款', 'Continue to payment'),
     results: t('查看成绩', 'View results'),
-    enter: t('进入赛场', 'Enter session'),
+    enter: t('进入赛场', 'Enter arena'),
     enter_bracket: t('进入对阵', 'Enter bracket'),
-    check_in: t('检录', 'Check in'),
+    check_in: t('进入赛场', 'Enter arena'),
     upcoming: t('查看参赛安排', 'View session details'),
     details: t('查看比赛', 'View competition'),
   };
-  function renderEntry(entry: MyCompetitionEntry) {
-    const detail = competitionHref(entry.competitionId);
-    const deadline = Date.parse(entry.reservationExpiresAt ?? '');
-    const seconds = entry.action === 'pay' && now && Number.isFinite(deadline)
-      ? Math.max(0, Math.ceil((deadline - now) / 1000)) : null;
-    const action = seconds === 0 ? 'details' : entry.action;
-    const target = action === 'pay' ? `/platform/orders/${encodeURIComponent(entry.orderId)}`
-      : action === 'enter' ? roomHref(entry) : action === 'enter_bracket' ? `${detail}#competition-bracket` : detail;
-    const actionLabel = labels[action];
+  const detail = competitionHref(entry.competitionId);
+  const target = action === 'pay' ? `/platform/orders/${encodeURIComponent(entry.orderId)}`
+    : action === 'enter' || action === 'check_in' ? roomHref(entry)
+    : action === 'enter_bracket' ? `${detail}#competition-bracket` : detail;
+  const className = featured || needsAction(entry, state.now) ? 'competition-primary' : 'competition-secondary';
+  const arrow = featured && <ArrowRight size={15} aria-hidden="true" />;
+  return <AppLink href={target} className={className} prefetch={false}>{labels[action]}{arrow}</AppLink>;
+}
 
-    return <div className="competition-list-row my-competition-row" key={entry.registrationId} data-site-surface="panel">
-      <div className="competition-list-info">
-        <div className="competition-list-heading">
-          <h4 className="competition-list-title"><AppLink href={detail} prefetch={false}>{t(entry.titleZh || entry.titleEn, entry.titleEn || entry.titleZh)}</AppLink></h4>
-          {entry.isTest && <CompetitionTestBadge />}
-        </div>
-        <p className="competition-list-description my-competition-meta">{entry.project && <span><EventIcon event={entry.project} aria-hidden />{eventDisplayName(entry.project, lang === 'zh')}</span>}
-          {entry.device && <span>{entry.device === 'smart' ? t('智能魔方', 'Smart cube') : t('普通魔方', 'Standard cube')}</span>}
-          {entry.status === 'refunded' && <span>{t('已退款', 'Refunded')}</span>}</p>
-        <p className="competition-entry-important-time"><time dateTime={entry.sessionStartsAt}>
-          {competitionDateTime(entry.sessionStartsAt)} {t('北京时间', 'UTC+8')}
-        </time></p>
-        {action === 'upcoming' && entry.sessionKind !== 'offline' && Date.now() < Date.parse(entry.sessionStartsAt) - COMPETITION_CHECK_IN_LEAD_MS &&
-          <p className="competition-entry-important-time">{t('检录开放', 'Check-in opens')}{' '}
-            <time dateTime={new Date(Date.parse(entry.sessionStartsAt) - COMPETITION_CHECK_IN_LEAD_MS).toISOString()}>
-              {competitionDateTime(new Date(Date.parse(entry.sessionStartsAt) - COMPETITION_CHECK_IN_LEAD_MS).toISOString())}
-            </time>
-          </p>}
-        {seconds !== null && entry.reservationExpiresAt && <p className="competition-reservation-remaining">
-          <CompetitionDeadline seconds={seconds} deadline={entry.reservationExpiresAt} label={t('锁位剩余', 'Seat held for')}
-            expired={t('锁位已到期', 'Reservation expired')} compact includeZone />
-        </p>}
-      </div>
-      {action === 'check_in'
-        ? entry.device === 'smart'
-          ? <AppLink href={roomHref(entry)} className="competition-primary" prefetch={false}>{t('连接魔方检录', 'Connect cube to check in')}</AppLink>
-          : <button type="button" className="competition-primary" disabled={!!busyEntry} onClick={() => { void checkIn(entry); }}>{busyEntry === entry.registrationId ? t('正在检录…', 'Checking in…') : actionLabel}</button>
-        : <AppLink href={target} className={['pay', 'enter', 'enter_bracket'].includes(action) ? 'competition-primary' : 'competition-secondary'} prefetch={false}>{actionLabel}</AppLink>}
-    </div>;
-  }
+function EntryMeta({ entry, featured }: { entry: MyCompetitionEntry; featured: boolean }) {
+  const t = useT();
+  const lang = useLang();
+  return <p className="my-competition-meta">
+    {entry.project && <span>{!featured && <EventIcon event={entry.project} aria-hidden />}{eventDisplayName(entry.project, lang === 'zh')}</span>}
+    {entry.device && <span>{competitionDeviceName(entry.device, t)}</span>}
+    {featured && entry.sessionKind && <span>{competitionModeName(entry.sessionKind, t, true)}</span>}
+    {entry.status === 'refunded' && <span>{t('已退款', 'Refunded')}</span>}
+  </p>;
+}
 
-  const urgent = entries.filter(entry => ['pay', 'check_in', 'enter', 'enter_bracket'].includes(entry.action));
-  const ordinary = entries.filter(entry => !urgent.includes(entry));
-  const empty = loaded && !loadFailed && entries.length === 0;
-  const open = expanded ?? (urgent.length > 0 || loadFailed || empty);
-  if (!loaded && !loadFailed) return null;
-  return <section className="my-competitions" aria-labelledby="my-competitions-title">
-    <h2 id="my-competitions-title">
-      <MoreToggle expanded={open} onClick={() => setExpanded(!open)} aria-controls={panelId}>
-        {t('我的比赛', 'My competitions')}
-      </MoreToggle>
-    </h2>
-    <MoreTogglePanel id={panelId} expanded={open}>
-      {empty && <div className="my-competition-empty">
-        <p>{t('你还没有参赛记录。', 'You have no competition entries yet.')}</p>
-        <AppLink href="#competition-catalog" prefetch={false}>{t('去报名', 'Find a competition')}</AppLink>
+function PaymentDeadline({ entry, now }: { entry: MyCompetitionEntry; now: number }) {
+  const t = useT();
+  const seconds = paymentSeconds(entry, now);
+  return seconds !== null && entry.reservationExpiresAt ? <p className="competition-reservation-remaining">
+    <CompetitionDeadline seconds={seconds} deadline={entry.reservationExpiresAt} label={t('付款还剩', 'Time to pay')}
+      expired={t('付款已超时', 'Payment deadline passed')} compact includeZone />
+  </p> : null;
+}
+
+function FeaturedCard({ title, meta, status, time, action, supplementary }: {
+  title: ReactNode;
+  meta?: ReactNode;
+  status?: string;
+  time?: { value: string; label: string };
+  action?: ReactNode;
+  supplementary?: ReactNode;
+}) {
+  const t = useT();
+  const start = time && competitionDateTime(time.value);
+  return <section className="my-competition-row my-competition-feature" aria-labelledby="my-competition-feature-title">
+    <div className="my-competition-feature-main">
+      <h2 id="my-competition-feature-title">{title}</h2>
+      {meta}
+      {status && <p className="my-competition-feature-status">{status}</p>}
+      {supplementary}
+    </div>
+    {action && <div className="my-competition-feature-side">
+      {time && start && <div className="my-competition-feature-clock">
+        <span>{time.label}</span>
+        <time dateTime={time.value}><strong>{start.slice(11) || start}</strong>
+          <span>{start.slice(0, 10)} {t('北京时间', 'UTC+8')}</span>
+        </time>
       </div>}
-      {urgent.length > 0 && <div className="my-competition-group">
-        <h3>{t('待处理', 'Action required')}</h3>
-        {urgent.map(renderEntry)}
-      </div>}
-      {ordinary.length === 1 && <div className="my-competition-group">
-        {urgent.length > 0 && <h3>{t('参赛安排', 'Other entries')}</h3>}
-        {ordinary.map(renderEntry)}
-      </div>}
-      {ordinary.length > 1 && <details className="my-competition-more" onToggle={event => setMoreOpen(event.currentTarget.open)}>
-        <MoreToggle as="summary">{t('参赛安排与往期记录', 'Upcoming and past entries')}</MoreToggle>
-        <MoreTogglePanel expanded={moreOpen}>{ordinary.map(renderEntry)}</MoreTogglePanel>
-      </details>}
-      {actionError && <p role="alert" className="competition-error">{actionError}</p>}
-      {loadFailed && <div className="my-competition-error">
-        <p role="status">{t('暂时无法加载参赛记录。', 'Could not load your entries.')}</p>
-        <button type="button" className="competition-secondary" onClick={() => setRevision(value => value + 1)}>{t('重试', 'Retry')}</button>
-      </div>}
-    </MoreTogglePanel>
+      {action}
+    </div>}
   </section>;
+}
+
+export function FeaturedCompetition({ state, recommendation, loadingEntries }: {
+  state: MyCompetitionsState;
+  recommendation?: CompetitionLobbyRecommendation | null;
+  loadingEntries: boolean;
+}) {
+  const t = useT();
+  const lang = useLang();
+  const entry = state.featured;
+  if (entry) {
+    const action = entryAction(entry, state.now);
+    const title = competitionTitle(entry, t);
+    const status = action === 'check_in' ? t('检录已开放', 'Check-in open')
+      : action === 'pay' ? t('待付款', 'Awaiting payment')
+      : action === 'enter_bracket' ? t('可进入对阵', 'Bracket ready')
+      : action === 'upcoming' ? t('已报名', 'Registered') : t('已检录', 'Checked in');
+    return <FeaturedCard title={<>
+      <AppLink href={competitionHref(entry.competitionId)} prefetch={false}>{title}</AppLink>
+      {entry.isTest && <CompetitionTestBadge title={title} />}
+    </>} meta={<EntryMeta entry={entry} featured />} status={status}
+      time={{ value: entry.sessionStartsAt, label: t('我的场次', 'My session') }}
+      action={<EntryAction entry={entry} state={state} featured />}
+      supplementary={<>
+        <PaymentDeadline entry={entry} now={state.now} />
+      </>} />;
+  }
+  if (loadingEntries || recommendation === undefined) {
+    return <FeaturedCard title={<span role="status" className="competition-muted">{t('正在加载比赛…', 'Loading competitions…')}</span>} />;
+  }
+  if (!recommendation) {
+    return <FeaturedCard title={t('暂无可报名的比赛', 'No competitions open for registration')}
+      action={<AppLink href="#competition-catalog" prefetch={false} className="competition-primary">
+        {t('查看赛事', 'Browse competitions')}<ArrowRight size={15} aria-hidden="true" />
+      </AppLink>} />;
+  }
+  const { competition, registrationOpen } = recommendation;
+  const href = competitionHref(competition.id);
+  const projects = competition.projects.filter(project => project.available !== 0);
+  const names = [...new Set(projects.map(project => eventDisplayName(project.project, lang === 'zh')))].join(' / ');
+  const equipment = [...new Set(projects.map(project => competitionDeviceName(project.device, t)))].join(' / ');
+  return <FeaturedCard title={<AppLink href={href} prefetch={false}>{competitionTitle(competition, t)}</AppLink>}
+    meta={<p className="my-competition-meta"><span>{names}</span><span>{equipment}</span><span>{competitionModeName(competition.supervisionMode ?? 'supervised', t, true)}</span></p>}
+    status={registrationOpen ? t('报名中', 'Registration open') : t('即将报名', 'Registration opens soon')}
+    time={{ value: competition.startsAt, label: t('比赛开始', 'Competition starts') }}
+    action={<AppLink href={href} prefetch={false} className="competition-primary">
+      {registrationOpen ? t('去报名', 'Register') : t('查看比赛', 'View competition')}<ArrowRight size={15} aria-hidden="true" />
+    </AppLink>} />;
+}
+
+function EntryRow({ entry, state }: { entry: MyCompetitionEntry; state: MyCompetitionsState }) {
+  const t = useT();
+  const title = competitionTitle(entry, t);
+  const checkInAt = Date.parse(entry.sessionStartsAt) - COMPETITION_CHECK_IN_LEAD_MS;
+  return <div className="my-competition-row">
+    <div className="competition-list-info">
+      <div className="competition-list-heading">
+        <h3 className="competition-list-title"><AppLink href={competitionHref(entry.competitionId)} prefetch={false}>{title}</AppLink></h3>
+        {entry.isTest && <CompetitionTestBadge title={title} />}
+      </div>
+      <EntryMeta entry={entry} featured={false} />
+      <p className="competition-entry-important-time"><time dateTime={entry.sessionStartsAt}>
+        {competitionDateTime(entry.sessionStartsAt)} {t('北京时间', 'UTC+8')}
+      </time></p>
+      {entry.action === 'upcoming' && entry.sessionKind !== 'offline' && state.now < checkInAt &&
+        <p>{t('检录开放', 'Check-in opens')} <time dateTime={new Date(checkInAt).toISOString()}>
+          {competitionDateTime(new Date(checkInAt).toISOString())}
+        </time></p>}
+      <PaymentDeadline entry={entry} now={state.now} />
+    </div>
+    <EntryAction entry={entry} state={state} featured={false} />
+  </div>;
+}
+
+export function MyCompetitions({ state, expanded }: { state: MyCompetitionsState; expanded: boolean }) {
+  const t = useT();
+  const upcoming = state.featured && !state.urgent.includes(state.featured) ? [state.featured, ...state.others] : state.others;
+  const entries = [...state.urgent, ...upcoming];
+  return <MoreTogglePanel id={MY_COMPETITIONS_PANEL_ID} className="my-competitions" expanded={expanded}>
+    <h2>{t('我的比赛', 'My competitions')}</h2>
+    {state.loadFailed && <div className="my-competition-error">
+      <p role="status">{t('暂时无法加载参赛记录。', 'Could not load your entries.')}</p>
+      <button type="button" className="competition-secondary" onClick={state.retry}>{t('重试', 'Retry')}</button>
+    </div>}
+    {!state.loaded && !state.loadFailed && <p role="status" className="competition-muted">{t('正在加载参赛记录…', 'Loading your entries…')}</p>}
+    {state.loaded && !state.loadFailed && !entries.length && <div className="my-competition-empty">
+      <p>{t('你还没有参赛记录。', 'You have no competition entries yet.')}</p>
+      <AppLink href="#competition-catalog" prefetch={false}>{t('去报名', 'Find a competition')}</AppLink>
+    </div>}
+    {!!entries.length && <section aria-label={t('参赛安排与往期记录', 'Upcoming and past entries')} className="my-competition-group">
+      {entries.map(entry => <EntryRow key={entry.registrationId} entry={entry} state={state} />)}
+    </section>}
+  </MoreTogglePanel>;
 }

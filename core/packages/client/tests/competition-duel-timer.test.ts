@@ -55,28 +55,23 @@ describe('ordinary duel timer', () => {
     vi.useRealTimers();
   });
 
-  it('uses Space to inspect, a held release to start, and another key to stop', async () => {
+  it('uses held Space to start directly and another key to stop', async () => {
     await act(async () => root.render(createElement(DuelTimer, { duel: duel(), clockOffset: epoch, onSaved: vi.fn() })));
-    expect(host.querySelector('output')?.textContent).toBe('55s');
-    await act(async () => {
-      expect(keyboard('keydown').defaultPrevented).toBe(true);
-      keyboard('keyup');
-    });
-    expect(api.setCompetitionDuelPhase).toHaveBeenNthCalledWith(1, 'match', 2, 'inspecting');
+    expect(host.querySelector('output')?.textContent).toBe('0.00');
     await act(async () => {
       keyboard('keydown');
       vi.advanceTimersByTime(100);
       keyboard('keyup');
     });
-    expect(api.setCompetitionDuelPhase).toHaveBeenCalledTimes(1);
+    expect(api.setCompetitionDuelPhase).not.toHaveBeenCalled();
     await act(async () => {
-      keyboard('keydown');
+      expect(keyboard('keydown').defaultPrevented).toBe(true);
       vi.advanceTimersByTime(310);
     });
     expect(host.querySelector('output')?.hasAttribute('data-ready')).toBe(true);
-    expect(api.setCompetitionDuelPhase).toHaveBeenCalledTimes(1);
+    expect(api.setCompetitionDuelPhase).not.toHaveBeenCalled();
     await act(async () => { keyboard('keyup'); });
-    expect(api.setCompetitionDuelPhase).toHaveBeenNthCalledWith(2, 'match', 2, 'solving');
+    expect(api.setCompetitionDuelPhase).toHaveBeenCalledExactlyOnceWith('match', 2, 'solving');
     await act(async () => {
       vi.advanceTimersByTime(1234);
       expect(keyboard('keydown', 'k').defaultPrevented).toBe(true);
@@ -86,25 +81,26 @@ describe('ordinary duel timer', () => {
     expect(api.recordCompetitionDuel).toHaveBeenCalledWith('match', 2, { centiseconds: 123, penalty: 'none' }, expect.any(String));
   });
 
-  it('uses the same hold controls for a self-service attempt and fills the observation penalty', async () => {
+  it('keeps a self-service timer idle until the entrant holds and releases Space', async () => {
     const onResult = vi.fn();
     await act(async () => root.render(createElement(CompetitionSelfTimer, { disabled: false, onResult })));
     await act(async () => { keyboard('keydown'); keyboard('keyup'); });
     await act(async () => { vi.advanceTimersByTime(15100); });
-    expect(host.querySelector('output')?.textContent).toBe('+2');
+    expect(host.querySelector('output')?.textContent).toBe('0.00');
+    expect(onResult).not.toHaveBeenCalled();
     await act(async () => { keyboard('keydown'); vi.advanceTimersByTime(300); keyboard('keyup'); });
     await act(async () => { vi.advanceTimersByTime(5820); keyboard('keydown', 'k'); });
-    expect(onResult).toHaveBeenCalledExactlyOnceWith({ centiseconds: 582, penalty: '+2' });
-    expect(host.querySelector('output')?.textContent).toBe('5.82 +2');
+    expect(onResult).toHaveBeenCalledExactlyOnceWith({ centiseconds: 582, penalty: 'none' });
+    expect(host.querySelector('output')?.textContent).toBe('5.82');
     expect(api.setCompetitionDuelPhase).not.toHaveBeenCalled();
     expect(api.recordCompetitionDuel).not.toHaveBeenCalled();
   });
 
-  it('fills a DNF when a self-service inspection runs out', async () => {
+  it('fills a DNF when a self-service solve runs out', async () => {
     const onResult = vi.fn();
     await act(async () => root.render(createElement(CompetitionSelfTimer, { disabled: false, onResult })));
-    await act(async () => { keyboard('keydown'); keyboard('keyup'); });
-    await act(async () => { vi.advanceTimersByTime(17100); });
+    await act(async () => { keyboard('keydown'); vi.advanceTimersByTime(300); keyboard('keyup'); });
+    await act(async () => { vi.advanceTimersByTime(120100); });
     expect(onResult).toHaveBeenCalledExactlyOnceWith({ centiseconds: null, penalty: 'DNF' });
     expect(host.querySelector('output')?.textContent).toBe('DNF');
   });
@@ -121,20 +117,22 @@ describe('ordinary duel timer', () => {
     await act(async () => { vi.advanceTimersByTime(1700); });
     expect(host.querySelector('output')?.textContent).toBe('DNF');
     expect(api.setCompetitionDuelPhase).toHaveBeenCalledWith('match', 2, 'timeout');
-    expect(button('开始还原').disabled).toBe(true);
+    expect(host.querySelector('[aria-label="长按计时区准备起表"]')).toBeNull();
     await act(async () => { vi.advanceTimersByTime(1000); });
     expect(api.setCompetitionDuelPhase).toHaveBeenCalledTimes(2);
     expect(button('提交本局成绩').disabled).toBe(true);
     expect(api.recordCompetitionDuel).not.toHaveBeenCalled();
   });
 
-  it('keeps click controls for inspection, starting, and stopping', async () => {
+  it('keeps the timing face accessible for starting and stopping', async () => {
     await act(async () => root.render(createElement(DuelTimer, { duel: duel(), clockOffset: epoch, onSaved: vi.fn() })));
-    await act(async () => button('打乱完成，开始观察').click());
-    await act(async () => button('开始还原').click());
+    await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="长按计时区准备起表"]')!.click());
+    const stop = host.querySelector<HTMLButtonElement>('[aria-label="点击计时数字停表"]')!;
+    await act(async () => { stop.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 })); });
+    expect(stop.isConnected).toBe(true);
     await act(async () => {
       vi.advanceTimersByTime(1700);
-      button('停表').click();
+      stop.click();
     });
     expect(host.querySelector('output')?.textContent).toBe('1.70');
   });

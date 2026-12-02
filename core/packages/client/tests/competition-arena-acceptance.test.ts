@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ArenaBoardToggle, ArenaLocalCube, ArenaRemoteCube, ArenaTop, type ArenaCube, type Readout } from '@/components/competitions/CompetitionArenaParts';
 import { smartCubeTargetFacelets, SOLVED_SMART_CUBE_FACELETS } from '@cuberoot/shared/smart-cube/cubie';
+import type { CompetitionStageReplaySource } from '@/components/competitions/CompetitionStageReplay';
 import { rankArena } from '@/components/competitions/competition-results';
 import { useCompetitionCube } from '@/components/competitions/useCompetitionCube';
 import { setInstalledBleBridge } from '@/lib/installed-ble-bridge';
@@ -26,6 +27,9 @@ vi.mock('@cuberoot/timer-ui', async importOriginal => ({
   ...await importOriginal<typeof import('@cuberoot/timer-ui')>(),
   TimerCubePreview: ({ event, scramble, visualization }: { event: string; scramble: string; visualization: string }) =>
     createElement('div', { 'data-preview': visualization, 'data-event': event }, scramble || 'solved'),
+}));
+vi.mock('@cuberoot/timer-ui/reconstruct-report', () => ({
+  default: () => createElement('div', { 'data-shared-reconstruct-report': true }),
 }));
 vi.mock('@cuberoot/timer-ui/LiveCubeState', () => ({
   default: ({ mode, facelets }: { mode: string; facelets: string }) =>
@@ -71,7 +75,11 @@ vi.mock('@/components/AppLink', () => ({
 function translate(_zh: string, en: string) { return en; }
 vi.mock('@/app/[lang]/timer/_lib/bluetooth/scramble_fixup', () => ({ fixupScramble: vi.fn() }));
 vi.mock('@/app/[lang]/timer/_lib/sound', () => ({ play: vi.fn(), playInspectionBeep: vi.fn(), warmupSound: vi.fn() }));
-vi.mock('@/components/competitions/CompetitionReconstruction', () => ({ preloadCompetitionReconstruction: vi.fn(), replaySolve: () => null }));
+vi.mock('@/lib/use-web-reconstruct-host', () => ({ useWebReconstructHost: () => ({ localize: ({ en }: { en: string }) => en }) }));
+vi.mock('@/components/competitions/CompetitionReconstruction', async original => ({
+  ...await original<typeof import('@/components/competitions/CompetitionReconstruction')>(),
+  preloadCompetitionReconstruction: vi.fn(), replaySolve: () => null,
+}));
 
 let host: HTMLDivElement;
 let root: Root;
@@ -115,7 +123,9 @@ function Reload({ duel, inspected, settled = false }: { duel: boolean; inspected
 const competition = { id: 'competition', titleEn: 'Cube challenge', titleZh: '魔方赛' } as OnlineCompetition;
 const credentials = { playerId: 'player01', playerToken: 'test-token' };
 
-function DeviceProbe({ stage = 'idle', scramble, live = false }: { stage?: Readout['stage']; scramble?: string; live?: boolean }) {
+function DeviceProbe({ stage = 'idle', scramble, live = false, replay }: {
+  stage?: Readout['stage']; scramble?: string; live?: boolean; replay?: CompetitionStageReplaySource;
+}) {
   const cube = useCompetitionCube({
     id: 'seat', duel: live, smart: true, roomId: live ? 'match' : null, credentials: live ? credentials : null, roundNumber: 2,
     round: scramble ? { number: 2, issued, scramble, inspectAt: null } : null,
@@ -124,7 +134,7 @@ function DeviceProbe({ stage = 'idle', scramble, live = false }: { stage?: Reado
   return createElement(Fragment, null,
     createElement(ArenaTop, { competition, project: '333', round: '2', cube, status: null,
       allowDeviceCalibration: canResetCompetitionCube(stage, cube.phase?.kind) }),
-    createElement(ArenaLocalCube, { cube, project: '333', scramble: scramble ?? '' }),
+    createElement(ArenaLocalCube, { cube, project: '333', scramble: scramble ?? '', replay }),
     scramble && createElement(TimerScrambleStrip, {
       scramble, hint: cube.guidance.hint, match: cube.guidance.match, correctionActive: cube.guidance.correctionActive,
       copiedLabel: 'Copied', verificationLabels: { copiedCorrection: 'Correction copied' },
@@ -171,6 +181,21 @@ describe('competition arena acceptance', () => {
     ['finished', 'running', false],
   ] as const)('gates device resets in UI stage %s with local phase %s', (stage, phase, expected) => {
     expect(canResetCompetitionCube(stage, phase)).toBe(expected);
+  });
+
+  it.each(['idle', 'scrambling'] as const)('dismisses the connected device panel on a live turn in %s', async stage => {
+    await act(async () => {
+      publishDevice(SOLVED_SMART_CUBE_FACELETS);
+      root.render(createElement(DeviceProbe, { stage, scramble: stage === 'scrambling' ? 'R U' : undefined }));
+    });
+    await openArenaDevice();
+    await act(async () => mock.device.onMove?.('R', performance.now(), SOLVED_SMART_CUBE_FACELETS, { futureHistory: true }));
+    expect(modal()).not.toBeNull();
+
+    await act(async () => publishDevice(smartCubeTargetFacelets('R')!, 'R'));
+    expect(modal()).toBeNull();
+    expect(mock.disconnect).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(host.querySelector('.competition-arena-device'));
   });
 
   it.each([
@@ -247,6 +272,7 @@ describe('competition arena acceptance', () => {
     expect(socket.sent.filter(packet => packet.type === 'move')).toHaveLength(1);
 
     await act(async () => publishDevice(smartCubeTargetFacelets('R')!, 'R'));
+    await openArenaDevice();
     await act(async () => {
       publishDevice(smartCubeTargetFacelets('R U')!, 'U');
       // The state machine advances on the same turn, before React commits the new stage.
@@ -257,17 +283,17 @@ describe('competition arena acceptance', () => {
     expect(mock.resetDeviceState).toHaveBeenCalledOnce();
   });
 
-  it('reopens the connected preflight device from the same button and resets or disconnects in the modal', async () => {
+  it('closes a successful preflight connection and reopens the same device for reset or disconnection', async () => {
     setInstalledBleBridge(window.location.origin);
     mock.device.hardwareReset = true;
     await act(async () => root.render(createElement(CompetitionPreflight, { mode: 'self_service', device: 'smart' })));
     const device = host.querySelector<HTMLButtonElement>('.competition-preflight-row button')!;
-    expect(device.textContent).toBe('Connect test cube');
+    expect(device.textContent).toBe('Connect smart cube');
     await click(device);
-    await vi.waitFor(() => expect(modalButton('Disconnect')).toBeTruthy());
-    await click(modal()!.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!);
-    expect(modal()).toBeNull();
-    expect(device.textContent).toBe('GAN16ui');
+    await vi.waitFor(() => {
+      expect(device.textContent).toBe('GAN16ui');
+      expect(modal()).toBeNull();
+    });
     await click(device);
     await vi.waitFor(() => expect(modalButton('Reset')).toBeTruthy());
     await click(modalButton('Reset')!);
@@ -277,7 +303,7 @@ describe('competition arena acceptance', () => {
     await click(modalButton('Disconnect')!);
     expect(mock.disconnect).toHaveBeenCalledOnce();
     expect(modal()).toBeNull();
-    expect(device.textContent).toBe('Connect test cube');
+    expect(device.textContent).toBe('Connect smart cube');
   });
 
   it.each([false, true])('automatically reports DNF for an interrupted run on reload (duel=%s)', async duel => {
@@ -331,6 +357,79 @@ describe('competition arena acceptance', () => {
     expect(mock.arenaPhase).not.toHaveBeenCalled();
   });
 
+  it('toggles replay on any immediate inverse pair and ignores old packets and the next scramble', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('matchMedia', (media: string) => ({
+      media, matches: false, addEventListener() {}, removeEventListener() {},
+    }));
+    const deadline = performance.now() + 15_000;
+    const replay = {
+      key: 'attempt', number: 1, nextAt: deadline,
+      solve: { id: 'replay', scramble: 'R', event: '333' as const, ts: 0, timeMs: 3000,
+        penalty: 'ok' as const, moves: [{ m: "R'", ts: 2900 }] },
+    };
+    await act(async () => {
+      publishDevice(SOLVED_SMART_CUBE_FACELETS);
+      root.render(createElement(DeviceProbe, { replay }));
+    });
+    const isOpen = () => !!document.querySelector('.timer-solve-detail-modal--bounded');
+    const emit = async (turns: Array<[string, number, boolean?]>) => act(async () => {
+      for (const [move, at, futureHistory] of turns) {
+        mock.device.onMove?.(move, at, SOLVED_SMART_CUBE_FACELETS, futureHistory ? { futureHistory: true } : undefined);
+      }
+    });
+
+    expect(isOpen()).toBe(false);
+    await emit([['B', 10], ["F'", 20], ['U2', 30], ['L', 40], ["L'", 1050]]);
+    expect(isOpen()).toBe(false);
+    await emit([['D', 1060], ["D'", 1100, true]]);
+    expect(isOpen()).toBe(false);
+    await emit([["R'", 1200], ['R', 1500]]);
+    expect(isOpen()).toBe(true);
+    await emit([['F', 1600], ["F'", 1690]]);
+    expect(document.querySelector('.timer-solve-detail-overlay--closing')).toBeTruthy();
+    await act(async () => { await vi.advanceTimersByTimeAsync(160); });
+    expect(isOpen()).toBe(false);
+    await emit([['B', 1810], ["B'", 1910]]);
+    expect(isOpen()).toBe(true);
+
+    await act(async () => root.render(createElement(DeviceProbe, { scramble: 'U F' })));
+    await act(async () => { await vi.advanceTimersByTimeAsync(160); });
+    expect(isOpen()).toBe(false);
+    await emit([['U', 2020], ["U'", 2100]]);
+    expect(isOpen()).toBe(false);
+  });
+
+  it('closes the replay at the known next-start time even if the next snapshot is late', async () => {
+    vi.stubGlobal('matchMedia', (media: string) => ({
+      media, matches: false, addEventListener() {}, removeEventListener() {},
+    }));
+    vi.useFakeTimers();
+    await import('@cuberoot/timer-ui/reconstruct-report');
+    const replay = {
+      key: 'attempt-deadline', number: 1, nextAt: performance.now() + 1000,
+      solve: { id: 'deadline', scramble: 'R', event: '333' as const, ts: 0, timeMs: 2000,
+        penalty: 'ok' as const, moves: [{ m: "R'", ts: 1990 }] },
+    };
+    await act(async () => {
+      publishDevice(SOLVED_SMART_CUBE_FACELETS);
+      root.render(createElement(DeviceProbe, { replay }));
+    });
+    const open = () => document.querySelector('.timer-solve-detail-modal--bounded');
+    const turn = () => act(async () => {
+      mock.device.onMove?.('D', performance.now(), SOLVED_SMART_CUBE_FACELETS);
+      mock.device.onMove?.("D'", performance.now(), SOLVED_SMART_CUBE_FACELETS);
+    });
+    await turn();
+    await vi.waitFor(() => expect(open()?.querySelector('[data-replay-countdown] time')?.textContent).toBe('00:01'));
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    expect(document.querySelector('.timer-solve-detail-overlay--closing')).toBeTruthy();
+    await act(async () => { await vi.advanceTimersByTimeAsync(160); });
+    expect(open()).toBeNull();
+    await turn();
+    expect(open()).toBeNull();
+  });
+
   it('keeps ordinary seats in 2D and shows a solved 3D placeholder for disconnected smart seats', async () => {
     const disconnected = { cube: { status: { connected: false } } } as ArenaCube;
     await act(async () => root.render(createElement(Fragment, null,
@@ -355,14 +454,16 @@ describe('competition arena acceptance', () => {
     const remote = { playerId: 'peer', round: 2, connected: true, smart: true, syncing: true, seq: 1,
       facelets: SOLVED_SMART_CUBE_FACELETS, moves: ['R'], algAnchored: false, updatedAt: 0,
       liveSource };
-    const draw = (stage: 'inspecting' | 'running' | 'finished') => act(async () => root.render(createElement(Fragment, null,
+    const draw = (stage: 'scrambling' | 'inspecting' | 'running' | 'finished') => act(async () => root.render(createElement(Fragment, null,
       createElement(ArenaRemoteCube, { project: '333', scramble: 'R U', smart: true, remote }),
       createElement(ArenaRemoteCube, { project: '333', scramble: 'R U', stage, hasPenalty: stage === 'finished' }),
     )));
-    await draw('inspecting');
+    await draw('scrambling');
     await vi.waitFor(() => expect(host.querySelector('[data-preview="3d"]')).not.toBeNull());
     expect(host.querySelector('[data-disconnected]')).toBeNull();
     expect(host.querySelector('[data-preview="2D"]')?.textContent).toBe('R U');
+    await draw('inspecting');
+    expect(host.querySelector('[data-preview="2D"]')?.textContent).toBe('solved');
     await draw('running');
     expect(host.querySelector('[role="status"]')?.textContent).toMatch(/Solving|对手复原中/);
     await draw('finished');

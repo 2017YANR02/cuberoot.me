@@ -15,6 +15,7 @@ import {
   qiyiDriver,
 } from '@/app/[lang]/timer/_lib/bluetooth/qiyi';
 import { makeFakeGatt } from '@/tests/_fake_gatt';
+import { qiyiReply, replyQiyiHello } from '@/tests/_qiyi_handshake';
 
 const QIYI_SERVICE = '0000fff0-0000-1000-8000-00805f9b34fb';
 const QIYI_CHAR = '0000fff6-0000-1000-8000-00805f9b34fb';
@@ -34,6 +35,8 @@ describe('smart-cube GATT write compatibility', () => {
   it('uses the resolved QiYi MAC in the hello and the legacy-compatible write first', async () => {
     const first = makeFakeGatt('QY-QYSC-2-A1B2', { [QIYI_SERVICE]: [QIYI_CHAR] });
     const second = makeFakeGatt('QY-QYSC-2-A1B2', { [QIYI_SERVICE]: [QIYI_CHAR] });
+    replyQiyiHello(first.char(QIYI_SERVICE, QIYI_CHAR), 'CC:A3:00:00:12:34');
+    replyQiyiHello(second.char(QIYI_SERVICE, QIYI_CHAR), 'CC:A3:00:00:56:78');
 
     const firstSession = await qiyiDriver.start(first.asServer, () => {}, {
       mac: 'CC:A3:00:00:12:34',
@@ -42,14 +45,64 @@ describe('smart-cube GATT write compatibility', () => {
       mac: 'CC:A3:00:00:56:78',
     });
 
-    expect(first.writes).toHaveLength(1);
-    expect(second.writes).toHaveLength(1);
+    expect(first.writes).toHaveLength(2);
+    expect(second.writes).toHaveLength(2);
     expect(first.writes[0].kind).toBe('plain');
     expect(second.writes[0].kind).toBe('plain');
     expect(first.writes[0].bytes).not.toEqual(second.writes[0].bytes);
 
     firstSession.cleanup();
     secondSession.cleanup();
+  });
+
+  it('requires a cube hello before confirming QiYi and releases the subscription after a timeout', async () => {
+    vi.useFakeTimers();
+    try {
+      const gatt = makeFakeGatt('QY-QYSC-A-A1B2', { [QIYI_SERVICE]: [QIYI_CHAR] });
+      const characteristic = gatt.char(QIYI_SERVICE, QIYI_CHAR);
+      const requestMac = vi.fn(async () => null);
+      const onState = vi.fn();
+      const onVerifiedMac = vi.fn();
+      const startup = expect(qiyiDriver.start(gatt.asServer, vi.fn(), {
+        mac: 'CC:A3:00:00:A1:B2', requestMac, onState, onVerifiedMac,
+      })).rejects.toThrow('did not confirm');
+      await vi.advanceTimersByTimeAsync(0);
+      characteristic.emit(qiyiReply(3));
+      characteristic.emit(qiyiReply(2, 0, 'U'.repeat(54)));
+      expect(gatt.writes).toHaveLength(1);
+      expect(requestMac).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(2_000);
+      await startup;
+      expect(requestMac).toHaveBeenCalledExactlyOnceWith(true);
+      expect(onState).not.toHaveBeenCalled();
+      expect(onVerifiedMac).not.toHaveBeenCalled();
+      expect(characteristic.notifying).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('accepts a manually entered QiYi address only after the cube replies', async () => {
+    vi.useFakeTimers();
+    try {
+      const gatt = makeFakeGatt('QY-QYSC-A-A1B2', { [QIYI_SERVICE]: [QIYI_CHAR] });
+      const address = 'CC:A3:00:02:A1:B2';
+      replyQiyiHello(gatt.char(QIYI_SERVICE, QIYI_CHAR), address);
+      const requestMac = vi.fn(async () => address);
+      const onVerifiedMac = vi.fn();
+      const startup = qiyiDriver.start(gatt.asServer, vi.fn(), { requestMac, onVerifiedMac });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(requestMac).not.toHaveBeenCalled();
+      expect(onVerifiedMac).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(2_000);
+      const session = await startup;
+      expect(gatt.writes).toHaveLength(3);
+      expect(requestMac).toHaveBeenCalledExactlyOnceWith(true);
+      expect(onVerifiedMac).toHaveBeenCalledExactlyOnceWith(address);
+      session.cleanup();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('propagates a rejected QiYi hello and rolls back its subscription', async () => {

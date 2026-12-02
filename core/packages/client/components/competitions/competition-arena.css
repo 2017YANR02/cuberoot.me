@@ -1,6 +1,13 @@
 @import '@cuberoot/timer-ui/timing-surface.css';
 @import '@cuberoot/timer-ui/typography.css';
 
+@font-face {
+  font-family: 'Segment7Standard';
+  src: url('/fonts/Segment7Standard.otf') format('opentype');
+  font-weight: 700;
+  font-display: swap;
+}
+
 .competition-center:has(> .competition-arena) { width: 100%; padding-block-end: 0; }
 .competition-center:has(> .competition-arena) > .competition-center-navigation,
 body:has(.competition-arena) .clawd-deskpet { display: none; }
@@ -134,7 +141,7 @@ body:has(.competition-arena) .clawd-deskpet { display: none; }
 .competition-arena-hardware .competition-arena-focus { min-height: 34px; padding: 4px 10px; white-space: nowrap; }
 .competition-arena-focus[aria-pressed='true'] { background: var(--accent-soft); color: var(--accent); }
 .competition-arena-stage, .competition-arena-seat, .competition-arena-board,
-.competition-arena-score, .competition-arena-recap, .competition-arena-board-toggle {
+.competition-arena-score, .competition-arena-board-toggle {
   min-width: 0;
 }
 .competition-arena-desktop-board { position: relative; min-width: 0; }
@@ -192,6 +199,17 @@ body:has(.competition-arena) .clawd-deskpet { display: none; }
   grid-template-rows: auto auto minmax(var(--arena-reading-reserve, 142px), auto);
   grid-template-areas: "upper" "center" "reading";
 }
+.competition-duel-stage > .competition-stage-core:has(> .competition-stage-dock:not(:empty)) {
+  grid-template-rows: auto auto minmax(var(--arena-reading-reserve, 142px), auto) auto;
+  grid-template-areas: "upper" "center" "reading" "dock";
+}
+.competition-duel-stage .competition-stage-dock { display: grid; justify-items: center; }
+.competition-duel-stage .competition-stage-dock:empty { display: none; }
+.competition-duel-stage .competition-stage-dock > .competition-toolbar[data-competition-timer-exempt] {
+  justify-content: center;
+  gap: 8px;
+  margin: 0;
+}
 :is(.competition-arena-stage, .competition-duel-stage) > .competition-arena-support { grid-row: 4; }
 /* Standard scrambles share a reserve. Additional lines expand in flow. */
 .competition-stage-upper {
@@ -246,8 +264,10 @@ body:has(.competition-arena) .clawd-deskpet { display: none; }
   color: var(--foreground);
   transform: none;
 }
-.competition-arena-scramble[data-stage='running'] { opacity: .64; }
-.competition-arena-scramble[data-smart]:is([data-stage='confirming'], [data-stage='inspecting']) { opacity: .48; }
+.competition-arena-scramble:not([data-stage='scrambling'], [data-stage='idle']),
+.competition-stage-core:has(> [data-hide-scramble]) > .competition-stage-upper > .competition-arena-scramble {
+  visibility: hidden;
+}
 .competition-arena-cube {
   --timer-cube-h: var(--cube-h);
   height: var(--cube-h);
@@ -257,6 +277,33 @@ body:has(.competition-arena) .clawd-deskpet { display: none; }
   min-width: 0;
 }
 .competition-arena-cube-model { display: grid; place-items: center; width: 100%; height: 100%; grid-area: 1 / 1; transition: opacity var(--arena-ease); }
+.competition-cube-replay {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  inline-size: 100%;
+  block-size: 100%;
+  min-inline-size: 0;
+}
+.competition-cube-replay-label {
+  position: absolute;
+  inset: auto 0 0;
+  text-align: center;
+  font-size: .75rem;
+  color: var(--muted-foreground);
+  pointer-events: none;
+}
+.competition-replay-window-countdown {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin-inline-start: auto;
+  text-align: end;
+  font-size: .8125rem;
+}
+.competition-replay-window-countdown time { font-variant-numeric: tabular-nums; font-weight: 650; }
 .competition-arena-cube[data-disconnected] .competition-arena-cube-model {
   filter: blur(2px) saturate(.55);
   opacity: .6;
@@ -326,17 +373,34 @@ body:has(.competition-arena) .clawd-deskpet { display: none; }
   min-width: 0;
 }
 .competition-arena-support:empty { display: none; }
-.competition-arena-support > details {
-  width: min(100%, 460px);
-  margin-inline: auto;
+.competition-video-window {
+  position: fixed;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  z-index: 44;
+  inline-size: max-content;
+  max-inline-size: min(248px, calc(100dvw - 20px));
+  text-align: start;
 }
-.competition-arena-camera-state { min-block-size: 2lh; }
-.competition-arena-support .vc-tiles:not(.is-spotlight) {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-auto-rows: 100px;
-  min-block-size: 100px;
+
+.competition-video-window:has(.vc-camera-preview[data-preview-open]) { visibility: hidden; }
+.competition-camera-entry {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 3px;
+  inline-size: 108px;
+  aspect-ratio: 16 / 10;
+  color: var(--muted-foreground);
+  font-size: .75rem;
 }
-.competition-arena-support .vc-tiles:not(.is-spotlight) .vc-tile { aspect-ratio: auto; }
+
+.competition-camera-entry:hover { color: var(--foreground); }
+
+.competition-video-window .vc-tiles[data-local-only] { grid-template-columns: 108px; }
+.competition-video-window .vc-tiles[data-local-only] .vc-tile { aspect-ratio: 16 / 10; }
+.competition-video-window .vc-tiles[data-local-only] .vc-video { object-fit: contain; }
+.competition-video-preview-error { flex-basis: 100%; margin: 0; }
 .competition-arena-readiness-message { margin: 0 0 8px; color: var(--muted-foreground); }
 .competition-arena-check-in { display: grid; gap: 6px; justify-items: center; margin: 0 auto; max-width: 44ch; }
 .competition-arena-check-in[data-smart] { grid-template-rows: auto auto auto; width: min(100%, 44ch); }
@@ -362,12 +426,6 @@ body:has(.competition-arena) .clawd-deskpet { display: none; }
 .competition-arena-settlement-summary > .competition-rules { margin-top: 0; }
 .competition-arena-settlement-actions > :is(a, button) { flex: 1 1 auto; justify-content: center; text-align: center; margin-block: 0; }
 .competition-arena-settlement .competition-report-attempts .competition-replay-button { min-height: 34px; }
-.weekly-recap .competition-arena-recap { flex: 1; block-size: 100%; min-block-size: 0; text-align: start; animation: competition-arena-enter var(--arena-ease); }
-.weekly-recap .competition-arena-recap .shell-recap { block-size: 100%; }
-.competition-arena-recap .rc-summary { margin: 6px 0 24px; gap: 4px 10px; }
-.competition-arena-recap .rc-summary-cell { flex: 1 1 68px; padding: 4px 6px; }
-.competition-arena-recap .rc-summary dt { margin-bottom: 2px; }
-.competition-arena-recap .rc-summary .rc-summary-big { font-size: 18px; line-height: 1.15; }
 
 .competition-arena-score {
   display: grid;
@@ -404,7 +462,8 @@ body:has(.competition-arena) .clawd-deskpet { display: none; }
   position: relative;
   display: grid;
   grid-template: minmax(24px, auto) auto / minmax(0, 1fr);
-  --cube-h: calc(var(--arena-model-height) - 24px);
+  container-type: inline-size;
+  --cube-h: min(calc(var(--arena-model-height) - 24px), 100cqi);
 }
 .competition-seat-model > header { display: grid; place-items: center; text-align: center; color: var(--muted-foreground); }
 .competition-arena-seat--opponent .competition-seat-model { border-inline-start: 1px solid var(--border-default); }
@@ -506,6 +565,26 @@ body:has(.competition-arena) .clawd-deskpet { display: none; }
   min-block-size: 0;
 }
 .competition-duel-layout > .competition-arena-score { grid-area: score; }
+.competition-duel-support { grid-area: opponent; min-inline-size: 0; }
+@media (width < 768px) {
+  .competition-arena .competition-video-window {
+    position: static;
+    inset: auto;
+    margin-inline: auto;
+  }
+  .competition-arena[data-fit-viewport] .competition-arena-stage:has(> .competition-arena-support > .competition-video-window) {
+    grid-template-rows: minmax(auto, .65fr) auto minmax(0, 1fr);
+    overflow-y: auto;
+  }
+  .competition-arena-stage > .competition-arena-support:has(> .competition-video-window) {
+    grid-row: 1;
+    align-self: start;
+  }
+  .competition-duel-layout:has(> .competition-duel-support .competition-video-window) > .competition-duel-stage {
+    overflow-y: auto;
+  }
+  .competition-duel-stage .competition-stage-dock > .competition-toolbar[data-competition-timer-exempt] > button { min-block-size: 44px; }
+}
 .competition-arena--duel .competition-arena-score {
   background: var(--card); border-radius: 9px; padding: 8px clamp(8px, 3vw, 20px);
   border-block: 1px solid var(--border-default);
@@ -621,11 +700,11 @@ body:has(.competition-arena) .clawd-deskpet { display: none; }
   background: var(--card);
 }
 .competition-arena--duel .competition-live-dot { background: var(--accent); }
-.competition-arena :is(.competition-arena-board-toggle, .competition-arena-support details)::details-content {
+.competition-arena .competition-arena-board-toggle::details-content {
   opacity: 0;
   transition: opacity var(--arena-ease), content-visibility var(--arena-ease) allow-discrete;
 }
-.competition-arena :is(.competition-arena-board-toggle, .competition-arena-support details)[open]::details-content {
+.competition-arena .competition-arena-board-toggle[open]::details-content {
   opacity: 1;
 }
 .competition-duel-wait { min-width: 0; width: min(100%, 620px); justify-self: center; animation: competition-arena-enter var(--arena-ease); }
@@ -636,6 +715,7 @@ body:has(.competition-arena) .clawd-deskpet { display: none; }
 .competition-duel-games tr[data-winner='own'] td:last-child, .competition-duel-games tr[data-winner='opponent'] td:nth-child(2) { color: var(--destructive); }
 .competition-duel-games tr[data-winner='draw'] td:nth-child(3) { color: var(--muted-foreground); }
 .competition-duel-games .competition-replay-button { min-height: 28px; padding: 2px 5px; }
+.competition-duel-intermission { margin: 0; font-size: .85rem; font-variant-numeric: tabular-nums; }
 .competition-arena--duel progress { height: 6px; accent-color: var(--accent); }
 .competition-duel-report { display: grid; align-content: start; gap: 16px; width: min(100%, 760px); margin-inline: auto; }
 .competition-duel-result { border-block-start: 3px solid var(--signal-success); padding-block: 12px; }
@@ -673,3 +753,206 @@ body:has(.competition-arena) .clawd-deskpet { display: none; }
 
 .competition-arena-projection { display: inline-flex; flex-wrap: wrap; justify-content: center; gap: 3px 9px; }
 .competition-arena-projection[data-final-attempt] { padding-inline: 6px; border-radius: 4px; background: var(--accent-soft); color: var(--accent); }
+
+.competition-arena[data-fit-viewport] {
+  --arena-stage-gap: clamp(4px, 1.4dvh, 12px);
+  --arena-model-height: clamp(70px, 24dvh, 255px);
+  --arena-reading-reserve: 0px;
+  --arena-scramble-size: clamp(14px, min(4.4vw, 3.3dvh), 26px);
+  --arena-score-height: clamp(34px, 8dvh, 70px);
+  --arena-opponent-height: clamp(24px, 4.6dvh, 34px);
+  box-sizing: border-box;
+  block-size: 100dvh;
+}
+.competition-center:has(> .competition-arena[data-fit-viewport]) {
+  block-size: 100dvh;
+  overflow: clip;
+}
+.competition-arena[data-fit-viewport] > .competition-arena-shell {
+  block-size: 100%;
+  min-block-size: 0;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.competition-arena[data-fit-viewport] .competition-arena-desktop-board {
+  overflow-y: auto;
+  min-block-size: 0;
+}
+.competition-arena[data-fit-viewport] .competition-duel-layout {
+  min-block-size: 0;
+  grid-template-rows: minmax(var(--arena-score-height), auto) minmax(var(--arena-opponent-height), auto) minmax(0,1fr) auto;
+}
+.competition-arena[data-fit-viewport] :is(.competition-arena-stage, .competition-duel-stage) {
+  grid-template-rows: minmax(0, .65fr) auto minmax(0, 1fr) auto;
+}
+.competition-arena[data-fit-viewport] .competition-stage-upper { min-block-size: 0; }
+.competition-arena[data-fit-viewport] .competition-arena-shell .competition-arena-brand > strong {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.competition-arena[data-fit-viewport] .competition-arena-dock { grid-template-rows: auto auto; }
+.competition-arena[data-fit-viewport] .competition-arena-summary:empty { display: none; }
+.competition-arena[data-fit-viewport] .competition-arena-dock li { min-block-size: clamp(30px, 6dvh, 49px); }
+.competition-arena[data-fit-viewport] .competition-stage-reading > .competition-toolbar { margin: 0; }
+.competition-arena[data-fit-viewport] .competition-arena-scramble[data-long] .scramble-strip.compact {
+  max-inline-size: 100%;
+  padding-inline: 0;
+  --solo-scramble-spacing: .04em;
+  line-height: 1.18;
+}
+
+/* A shared readout surface for ordinary Ao5 and 1v1. The cube net is below it. */
+.competition-arena-shell .competition-stage-center.competition-timing-face {
+  min-block-size: clamp(53px, 18dvh, 180px);
+  border: 0;
+}
+.competition-arena-shell .competition-stage-center.competition-timing-face output {
+  font-family: 'Segment7Standard', var(--font-mono), monospace;
+  font-weight: 700;
+  font-size: clamp(43px, min(17vw, 15dvh), 124px);
+  letter-spacing: .025em;
+}
+.competition-timing-face output[data-ready] { color: var(--signal-success); }
+.competition-stage-center[data-timer].competition-timing-face .competition-timer-hotzone { touch-action: none; user-select: none; }
+.competition-timing-net {
+  --cube-h: clamp(57px, 19dvh, 165px);
+  width: min(100%, 245px);
+  justify-self: center;
+}
+.competition-stage-reading.competition-ordinary-controls > p { margin: 0; }
+
+@media (width < 1024px) {
+  .competition-arena[data-fit-viewport] .competition-arena-board-toggle { z-index: 5; }
+  .competition-arena[data-fit-viewport] .competition-arena-board-drawer {
+    /* anchored-panel: safe (within the viewport-width standings row, with a bounded height) */
+    position: absolute;
+    inset: calc(100% + 4px) 0 auto;
+    overflow-y: auto;
+    max-block-size: 50dvh;
+  }
+}
+@media (max-height: 540px) {
+  .competition-arena[data-fit-viewport] { padding-block: 4px; --arena-stage-gap: 5px; --arena-model-height: clamp(61px, 20dvh, 98px); }
+  .competition-arena[data-fit-viewport] > .competition-arena-shell { gap: 4px; }
+  .competition-arena[data-fit-viewport] .competition-arena-shell > .competition-arena-hud { min-block-size: 34px; grid-auto-rows: min-content; }
+  .competition-arena[data-fit-viewport] .competition-arena-grid[data-board] { grid-template-rows: auto minmax(0, 1fr); }
+  .competition-arena[data-fit-viewport] .competition-timing-net { --cube-h: clamp(48px, 17dvh, 83px); }
+  .competition-arena[data-fit-viewport] .competition-ordinary-controls { gap: 2px; }
+  .competition-arena[data-fit-viewport] .competition-ordinary-controls .competition-secondary { min-block-size: 32px; padding-block: 4px; }
+}
+
+@media (max-height: 680px) {
+  .competition-arena[data-fit-viewport] { --arena-stage-gap: 5px; }
+  .competition-arena[data-fit-viewport] .competition-stage-center.competition-timing-face {
+    min-block-size: clamp(46px, 13dvh, 104px);
+  }
+  .competition-arena[data-fit-viewport] .competition-timing-net { --cube-h: clamp(44px, 13.5dvh, 92px); }
+  .competition-arena[data-fit-viewport] .competition-ordinary-controls .competition-secondary { min-block-size: 32px; padding-block: 4px; }
+  .competition-arena[data-fit-viewport] .competition-stage-core .competition-arena-scramble .scramble-strip.compact { padding-block: 0; }
+}
+@media (width < 768px) and (max-height: 680px) {
+  .competition-arena[data-fit-viewport] .competition-arena-shell > .competition-arena-hud {
+    min-block-size: 0;
+    grid-template-rows: minmax(29px,auto) minmax(22px,auto);
+  }
+  .competition-arena[data-fit-viewport] .competition-arena-hud > .competition-arena-brand {
+    display: grid;
+    grid-template-columns: 24px auto minmax(0, 1fr);
+  }
+  .competition-arena[data-fit-viewport] .competition-arena-brand > .competition-state:last-child {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+  .competition-arena[data-fit-viewport] .competition-stage-core:has(.competition-arena-scramble[data-long]) .competition-timing-net {
+    --cube-h: clamp(44px, 10dvh, 68px);
+  }
+}
+
+@media (width < 480px) and (max-height: 680px) {
+  .competition-arena[data-fit-viewport] .competition-stage-core:has(.competition-arena-scramble[data-long]):has(.competition-timing-net) {
+    grid-template: auto auto auto / minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas: "upper upper" "center reading" "dock dock";
+    align-items: center;
+    column-gap: 8px;
+  }
+}
+
+@media (max-height: 540px) and (orientation: landscape) {
+  .competition-arena[data-fit-viewport] .competition-stage-core:has(.competition-timing-face) {
+    grid-template: auto auto auto / minmax(0, 1fr) minmax(0, .85fr);
+    grid-template-areas: "upper upper" "center reading" "dock dock";
+    align-items: center;
+    column-gap: 12px;
+  }
+  .competition-arena[data-fit-viewport] .competition-stage-core .competition-arena-scramble .scramble-strip.compact {
+    max-inline-size: 100%;
+  }
+}
+
+
+.competition-duel-layout[data-ordinary] {
+  --arena-scramble-size: clamp(17px, 4.4vw, 36px);
+  --arena-core-width: 60rem;
+  --duel-clock-height: clamp(64px, 17dvh, 160px);
+  --duel-preview-height: clamp(56px, 17dvh, 148px);
+}
+.competition-arena--duel .competition-duel-layout[data-ordinary] > .competition-arena-score {
+  border: 0;
+  background: transparent;
+}
+.competition-duel-layout[data-ordinary] .competition-duel-stage {
+  grid-template-rows: minmax(8px, .75fr) auto minmax(8px, 1fr);
+  overflow-y: auto;
+}
+.competition-duel-layout[data-ordinary] .competition-stage-core {
+  grid-template: auto var(--duel-clock-height) minmax(calc(var(--duel-preview-height) + 4.5rem), auto) / minmax(0, 1fr);
+  grid-template-areas: "upper" "center" "reading";
+}
+.competition-duel-layout[data-ordinary] .competition-stage-upper {
+  min-block-size: calc(var(--arena-scramble-size) * var(--arena-scramble-line-height) * 2);
+}
+.competition-duel-layout[data-ordinary] .competition-arena-scramble .scramble-strip.compact {
+  max-inline-size: min(100%, 58ch);
+}
+.competition-duel-layout[data-ordinary] .competition-stage-center[data-timer] {
+  width: 100%;
+  min-block-size: 0;
+  border: 0;
+}
+.competition-duel-layout[data-ordinary] .competition-duel-timing-surface {
+  width: min(100%, 38rem);
+  height: 100%;
+  padding: 0;
+  touch-action: pan-y;
+}
+.competition-duel-layout[data-ordinary] .competition-duel-timing-surface .timer-display-wrap { position: static; }
+.competition-duel-layout[data-ordinary] .competition-duel-timing-surface .competition-timer-hotzone::before {
+  position: absolute;
+  inset: 0;
+  content: '';
+}
+.competition-duel-layout[data-ordinary] .competition-duel-timing-surface output {
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+}
+.competition-duel-layout[data-ordinary] .competition-stage-center .competition-arena-time {
+  font-family: 'Segment7Standard', var(--font-mono), monospace;
+  font-size: clamp(48px, 10vw, 132px);
+  font-weight: 700;
+  letter-spacing: .02em;
+}
+.competition-duel-layout[data-ordinary] .competition-timing-net { --cube-h: var(--duel-preview-height); }
+
+@media (max-height: 540px) and (orientation: landscape) {
+  .competition-duel-layout[data-ordinary] {
+    --arena-scramble-size: clamp(16px, 4.4dvh, 22px);
+    --duel-clock-height: clamp(48px, 19dvh, 84px);
+    --duel-preview-height: clamp(44px, 14dvh, 82px);
+  }
+  .competition-duel-layout[data-ordinary] .competition-stage-core {
+    grid-template: auto minmax(var(--duel-clock-height), auto) / minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas: "upper upper" "center reading";
+    align-items: center;
+  }
+}

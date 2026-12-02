@@ -66,6 +66,8 @@ export interface OnlineCompetitionSummary {
   status: string;
   startsAt: string;
   endsAt: string;
+  autoFinish?: boolean;
+  finishedAt?: string | null;
   registrationOpensAt: string;
   registrationClosesAt: string;
   organizationId: string;
@@ -178,7 +180,7 @@ export interface CompetitionAttempt {
   telemetry?: { status: 'started' | 'device_reported'; moveCount?: number } | null;
 }
 export type CompetitionAttemptResult = { centiseconds: number | null; penalty: 'none' | '+2' | 'DNF' | 'DNS' };
-export type CompetitionSelfResult = CompetitionAttemptResult & ({ recordedLocally: true } | { recordingEvidenceId: string });
+export type CompetitionSelfResult = CompetitionAttemptResult;
 export interface CompetitionResult {
   id: string;
   wcaId?: string | null;
@@ -209,12 +211,12 @@ function publicGet<T>(url: string): Promise<T> {
 }
 
 export const listOnlineCompetitions = (managed = false) => managed
-  ? request<{ competitions: OnlineCompetitionSummary[] }>(`${base}/manage?v=4`)
-  : publicGet<{ competitions: OnlineCompetitionSummary[] }>(`${base}?v=5`);
-export const listSupervisedCompetitions = () => request<{ competitions: OnlineCompetitionSummary[] }>(`${base}/me/supervised?v=4`);
+  ? request<{ competitions: OnlineCompetitionSummary[] }>(`${base}/manage?v=5`)
+  : publicGet<{ competitions: OnlineCompetitionSummary[] }>(`${base}?v=6`);
+export const listSupervisedCompetitions = () => request<{ competitions: OnlineCompetitionSummary[] }>(`${base}/me/supervised?v=5`);
 export const getCompetitionHostOverview = () => request<CompetitionHostOverview>(`${base}/host/overview`);
 export async function listMyCompetitionEntries() {
-  const response = await sessionFetch(apiUrl(`${base}/me/entries?v=4`), { headers: authHeaders(false), cache: 'no-store' });
+  const response = await sessionFetch(apiUrl(`${base}/me/entries?v=5`), { headers: authHeaders(false), cache: 'no-store' });
   // The website can reach an older API revision during independent rollouts.
   if (response.status === 404) return { entries: [] };
   return handleApi<{ entries: MyCompetitionEntry[] }>(response);
@@ -222,7 +224,7 @@ export async function listMyCompetitionEntries() {
 function viewerGet<T>(url: string): Promise<T> {
   return optionalSessionGet(apiUrl(url), { headers: authHeaders(false), cache: 'no-store' }).then(handleApi<T>);
 }
-export const getOnlineCompetition = (id: string) => viewerGet<{ competition: OnlineCompetition }>(`${path(id)}?v=4`);
+export const getOnlineCompetition = (id: string) => viewerGet<{ competition: OnlineCompetition }>(`${path(id)}?v=5`);
 
 export type CompetitionTestSettings = {
   format: CompetitionSetup['format'];
@@ -260,8 +262,9 @@ export const recordOfflineCompetitionResults = (id: string, results: Array<{ reg
 export const listCompetitionRegistrations = (id: string) => request<{ registrations: CompetitionRegistration[] }>(`${path(id)}/registrations`);
 const registrationPath = (id: string) => `${base}/registrations/${encodeURIComponent(id)}`;
 export type CompetitionCheckInDevice = { deviceBrand: string; deviceName: string; facelets: string };
-export const checkInCompetition = (registrationId: string, device?: CompetitionCheckInDevice) =>
-  request(`${registrationPath(registrationId)}/check-in`, 'POST', device ?? {});
+export type CompetitionCheckInProof = CompetitionCheckInDevice | { cameraReady: true; matchId?: string };
+export const checkInCompetition = (registrationId: string, proof: CompetitionCheckInProof, key: string) =>
+  request(`${registrationPath(registrationId)}/check-in`, 'POST', proof, key);
 export const getCompetitionAttempts = (id: string) => request<{ attempts: CompetitionAttempt[] }>(`${registrationPath(id)}/attempts?v=2`);
 export const nextCompetitionAttempt = (id: string) => request(`${registrationPath(id)}/attempts/next`, 'POST', {});
 export const nextCompetitionSelfAttempt = (id: string) => request(`${registrationPath(id)}/self-attempts/next`, 'POST', {});
@@ -379,15 +382,17 @@ export type CompetitionArenaSnapshot = {
   roomId: string | null; startsAt: string | null; scramble: string | null; credentials: NetBattleCredentials | null;
   inspectAt: string | null; solveAt: string | null; players: CompetitionArenaPlayer[];
 };
-export type CompetitionArenaPhase = 'inspecting' | 'solving' | 'timeout' | 'disconnected';
+export type CompetitionArenaPhase = 'inspecting' | 'solving' | 'timeout' | 'disconnected' | 'abandoned';
 export type CompetitionTelemetryReport = CompetitionReplay & {
   runId: string; serverIssuedAt: string; startFacelets: string; endFacelets: string;
   deviceBrand: string; deviceName: string; disconnected: boolean; inspectionMs: number;
 };
+export type CompetitionSolveMetrics = { moveCount: number; durationMs: number };
 export type CompetitionDuelGame = {
   gameNumber: number; ownResult: (CompetitionAttemptResult & { dnfReason?: CompetitionDnfReason }) | null;
   opponentResult: (CompetitionAttemptResult & { dnfReason?: CompetitionDnfReason }) | null;
   winner: 'own' | 'opponent' | 'draw'; ownReplay?: boolean; opponentReplay?: boolean;
+  ownMetrics?: CompetitionSolveMetrics | null; opponentMetrics?: CompetitionSolveMetrics | null;
 };
 export type CompetitionDuel = {
   id: string; eventId: string; project: string; device: CompetitionDevice; status: CompetitionBracketMatch['status'];
@@ -412,6 +417,7 @@ export type CompetitionDuel = {
     gameNumber: number; authoritativeTiming: boolean; inspectAt: string | null; solveAt: string | null;
     scrambleDeadlineAt: string | null; inspectionSeconds: number;
     opponentResult?: CompetitionDuelGame['opponentResult']; opponentInspectAt?: string | null; opponentSolveAt?: string | null;
+    ownMetrics?: CompetitionSolveMetrics | null; opponentMetrics?: CompetitionSolveMetrics | null;
   } | null;
   lastGame?: CompetitionDuelGame | null;
   history?: CompetitionDuelGame[];
@@ -424,7 +430,7 @@ export const getCompetitionSupervisionCameras = (id: string) =>
 export const superviseCompetitionMatch = (id: string, action: CompetitionJudgeAction, side?: 'a' | 'b', gameNumber?: number) =>
   request<{ applied: boolean }>(`${matchPath(id)}/supervision`, 'POST', { action, side, gameNumber });
 export const generateCompetitionBrackets = (id: string) => request(`${path(id)}/brackets/generate`, 'POST', {});
-export const getCompetitionDuel = (id: string) => request<CompetitionDuel>(matchPath(id));
+export const getCompetitionDuel = (id: string) => request<CompetitionDuel>(`${matchPath(id)}?v=2`);
 export const readyCompetitionDuel = (id: string, gameNumber: number, key?: string) =>
   request(`${matchPath(id)}/ready`, 'POST', { gameNumber }, key);
 export const setCompetitionDuelPhase = (id: string, gameNumber: number, phase: CompetitionArenaPhase, key?: string, inspectionMs?: number) =>
@@ -439,7 +445,7 @@ export const setCompetitionArenaPhase = (id: string, attemptNumber: number, phas
 const telemetryPath = (entryId: string, duel: boolean, number: number) =>
   duel ? `${matchPath(entryId)}/games/${number}/telemetry` : `${registrationPath(entryId)}/attempts/${number}/telemetry`;
 export const startCompetitionTelemetry = (id: string, duel: boolean, number: number,
-  body: { scramble: string; serverIssuedAt: string; startFacelets: string }, key: string) =>
+  body: { scramble: string; serverIssuedAt: string; startFacelets: string; lateConnection?: boolean }, key: string) =>
   request<{ runId?: string; startedAt?: string; status: string }>(`${telemetryPath(id, duel, number)}/start`, 'POST', body, key);
 export const reportCompetitionTelemetry = (id: string, duel: boolean, number: number, body: CompetitionTelemetryReport, key: string) =>
   request<{ status: string }>(telemetryPath(id, duel, number), 'POST', body, key);

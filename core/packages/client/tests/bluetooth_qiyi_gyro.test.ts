@@ -4,6 +4,7 @@ import { aesEcbEncrypt, expandKey } from '@/app/[lang]/timer/_lib/bluetooth/gan_
 import { crc16Modbus } from '@/app/[lang]/timer/_lib/bluetooth/crc';
 import { applyOrientation, sensorBasisForBrand } from '@cuberoot/shared/smart-cube/orientation';
 import { makeFakeGatt } from './_fake_gatt';
+import { replyQiyiHello } from './_qiyi_handshake';
 
 // Real decoded sample in DCTimer-BLE QiyiCubeProtocolTest, including its CRC.
 const SAMPLE = Uint8Array.from(Buffer.from('CC100004F663FDBCFE59FEA0FDACDEA1', 'hex'));
@@ -58,8 +59,11 @@ describe('QiYi complete state history', () => {
 
 async function rig(name = 'XMD-TornadoV4-i-1-A1B2') {
   const gatt = makeFakeGatt(name, { [qiyiDriver.service]: [CHAR] });
+  const hello = replyQiyiHello(gatt.char(qiyiDriver.service, CHAR), 'CC:A3:00:00:A1:B2');
   const onGyro = vi.fn(); const onMove = vi.fn(); const onState = vi.fn();
   const session = await qiyiDriver.start(gatt.asServer, onMove, { mac: 'CC:A3:00:00:A1:B2', onGyro, onState });
+  hello.mockRestore();
+  onState.mockClear();
   const feed = (frame: Uint8Array) => {
     const padded = new Uint8Array(Math.ceil(frame.length / 16) * 16);
     padded.set(frame);
@@ -73,6 +77,7 @@ describe('QiYi / Tornado V4 gyroscope notifications', () => {
     const r = await rig(name);
     try {
       const writes = r.gatt.writes.length;
+      const battery = await r.session.battery();
       r.feed(SAMPLE);
       expect(r.onGyro).toHaveBeenCalledOnce();
       const q = r.onGyro.mock.calls[0][0];
@@ -86,7 +91,7 @@ describe('QiYi / Tornado V4 gyroscope notifications', () => {
       for (const axis of ['w', 'x', 'y', 'z'] as const) expect(oriented[axis]).toBeCloseTo(q[axis], 12);
       expect(r.onMove).not.toHaveBeenCalled();
       expect(r.onState).not.toHaveBeenCalled();
-      expect(await r.session.battery()).toBeNull();
+      expect(await r.session.battery()).toBe(battery);
       expect(r.gatt.writes).toHaveLength(writes);
       r.session.cleanup();
       r.feed(SAMPLE);
@@ -123,7 +128,7 @@ describe('QiYi / Tornado V4 gyroscope notifications', () => {
       expect(r.onMove).toHaveBeenCalledExactlyOnceWith('R', 1000);
       expect(r.onState).toHaveBeenCalledExactlyOnceWith(facelets);
       expect(await r.session.battery()).toBe(73);
-      expect(r.gatt.writes).toHaveLength(2); // hello + ordinary state ACK
+      expect(r.gatt.writes).toHaveLength(3); // hello, hello ACK, and ordinary state ACK
       expect(r.onGyro).toHaveBeenCalledOnce();
     } finally { r.session.cleanup(); }
   });

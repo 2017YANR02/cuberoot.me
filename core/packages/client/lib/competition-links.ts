@@ -7,7 +7,7 @@ export const COMPETITION_HOST_TITLE = { zh: '办赛工作台', en: 'Competition 
 export const COMPETITION_WORKSPACES = {
   create: { slug: 'create', title: { zh: '创建比赛', en: 'Create a competition' } },
   manage: { slug: 'manage', title: { zh: '赛事管理', en: 'Competition management' }, detailTitle: { zh: '管理赛事', en: 'Manage competition' } },
-  supervise: { slug: 'supervise', title: { zh: '执场监考', en: 'My judging assignments' }, detailTitle: { zh: '执场赛事', en: 'Judge a competition' } },
+  supervise: { slug: 'supervise', title: { zh: '监督场次', en: 'Supervision sessions' }, detailTitle: { zh: '监督比赛', en: 'Supervise a competition' } },
   apply: { slug: 'apply', title: { zh: '主办方申请', en: 'Organizer application' } },
   review: { slug: 'review', title: { zh: '赛事审核台', en: 'Competition reviews' } },
 } as const;
@@ -53,3 +53,13 @@ export function matchCompetitionHostRoute(segments: readonly string[]): Competit
 
 export const isCompetitionTestSlug = (slug: string) =>
   /^test-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(slug);
+
+/** Display the titles written by the test generator, including existing records. */
+export function competitionTitle(
+  competition: { titleZh: string; titleEn: string },
+  t: (zh: string, en: string) => string,
+) {
+  const zh = (competition.titleZh || '').replace(/^测试赛 · ((?:智能|普通) [a-z0-9]+ (?:Ao5|1v1)) · (\d{2}:\d{2})$/, '测试赛（$1，$2）');
+  const en = (competition.titleEn || '').replace(/^Test · ((?:Smart|Standard) [a-z0-9]+ (?:Ao5|1v1)) · (\d{2}:\d{2})$/, 'Test competition ($1, $2)');
+  return t(zh || en, en || zh);
+}

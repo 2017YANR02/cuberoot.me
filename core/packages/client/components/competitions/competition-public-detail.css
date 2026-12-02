@@ -316,3 +316,62 @@ body[data-site-scenery] .competition-public-detail :is(.competition-public-actio
   opacity: 1;
   color: var(--muted-foreground);
 }
+
+.competition-public-detail[data-finished] .competition-public-clock strong { font-size: 1.375rem; }
+
+.competition-public-finished {
+  display: grid;
+  gap: var(--competition-space-6);
+  min-width: 0;
+}
+
+.competitions[data-offstage] .competition-public-finished :is(.competition-results, .competition-bracket, .competition-appeal-deadline, .competition-entry-history) {
+  margin-block-start: 0;
+}
+
+.competitions[data-offstage] .competition-public-finished-results :is(.competition-results, .competition-bracket) > h2 {
+  font-size: 1.25rem;
+}
+
+.competition-public-finished-results .competition-scoreboard { --competition-scoreboard-column-width: 120px; }
+.competition-public-finished-results .competition-scoreboard .competition-result-scroll { margin-block: 0; }
+
+.competitions[data-offstage] .competition-public-review {
+  padding-block-start: var(--competition-space-4);
+  border-block-start: 1px solid var(--border-default);
+}
+
+.competitions[data-offstage] .competition-public-review h2 { margin: 0 0 6px; }
+.competitions[data-offstage] .competition-public-review .competition-bracket-dispute { margin-block-start: var(--competition-space-4); }
+.competitions[data-offstage] .competition-public-review .competition-bracket-dispute h3 { margin: 0; }
+.competitions[data-offstage] .competition-public-review .competition-bracket-dispute .competition-rules { margin-block-start: 4px; }
+
+.competition-public-finished-information {
+  border-block: 1px solid var(--border-default);
+}
+
+.competitions[data-offstage] .competition-public-finished-information > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 44px;
+  padding-inline: 0;
+  font-size: var(--competition-type-body);
+  font-weight: 650;
+}
+
+.competition-public-finished-information > .competition-public-overview { padding-block: 4px var(--competition-space-4); }
+
+@media (width <= 640px) {
+  .competition-public-finished-results .competition-scoreboard .competition-scoreboard-main {
+    grid-template-columns: var(--competition-space-8) minmax(0, 1.35fr) minmax(0, 1fr) auto;
+    grid-template-areas: 'rank person person person' 'average average best actions';
+  }
+  .competition-public-finished-results .competition-scoreboard .competition-scoreboard-main :is(.competition-scoreboard-average, .competition-scoreboard-best) {
+    display: grid;
+    justify-content: start;
+    gap: 0;
+    text-align: start;
+  }
+}

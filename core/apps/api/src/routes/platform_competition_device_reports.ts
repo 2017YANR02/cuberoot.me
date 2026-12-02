@@ -2,7 +2,7 @@ import { requirePlatformActor } from '../platform/auth.js';
 import { platformDb, platformQuery, sendMutation, withIdempotency } from '../platform/db.js';
 import { badRequest, conflict, forbidden, notFound } from '../platform/errors.js';
 import { platformRouter, privateNoStore } from '../platform/http.js';
-import { readJsonObject, stringField } from '../platform/validation.js';
+import { booleanField, readJsonObject, stringField } from '../platform/validation.js';
 import { competitionDeviceResult, competitionReplay, validateCompetitionDeviceReport, verifyCompletedCompetitionDeviceReport } from '../platform/competition_device_reports.js';
 import { competitionEntrant, competitionManagerAccess, finishCompetitionSelfAttempt, requireCompetitionRegistration } from '../platform/competitions.js';
 import { arenaDnfReason, arenaSolveAt, recordArenaDnf } from '../platform/competition_arena.js';
@@ -23,7 +23,7 @@ platformCompetitionDeviceReportRoutes.post('/platform/competitions/registrations
     if(!['confirmed','attended'].includes(registration.status)||!registration.checked_in_at||!registration.in_check_in_window)conflict('An active checked-in registration is required');
     if (registration.device !== 'smart') conflict('Only smart cube seats can upload device data');
     if(registration.competition_project!=='333')conflict('Connected cube reports currently support 3x3');
-    const [attempt]=await platformQuery<{scramble:string;issued_at:string;recorded_at:string|null;elapsed_ms:number; arena_round_id:string|null; inspect_at:Date|null; solve_at:Date|null; now:Date}>(db,`SELECT scramble,issued_at,recorded_at,arena_round_id,inspect_at,solve_at,clock_timestamp() AS now,EXTRACT(EPOCH FROM NOW()-issued_at)*1000 AS elapsed_ms
+    const [attempt]=await platformQuery<{scramble:string;issued_at:string;recorded_at:string|null;elapsed_ms:number; arena_round_id:string|null; inspect_at:Date|null; solve_at:Date|null; now:Date; late_device_connection:boolean}>(db,`SELECT scramble,issued_at,recorded_at,arena_round_id,inspect_at,solve_at,late_device_connection,clock_timestamp() AS now,EXTRACT(EPOCH FROM NOW()-issued_at)*1000 AS elapsed_ms
       FROM platform_competition_attempts WHERE registration_id=$1::uuid AND attempt_number=$2 FOR UPDATE`,[id,number]);
     if(!attempt)notFound('Issued attempt');
     if(attempt.recorded_at)conflict('The supervisor has already confirmed this attempt');
@@ -32,7 +32,7 @@ platformCompetitionDeviceReportRoutes.post('/platform/competitions/registrations
     if (attempt.arena_round_id) {
       const inspect = attempt.inspect_at;
       const solve = inspect ? arenaSolveAt(inspect, attempt.now, report.inspectionMs) : null;
-      const reason = arenaDnfReason(new Date(attempt.issued_at), inspect, attempt.solve_at ?? solve, attempt.now)
+      const reason = arenaDnfReason(new Date(attempt.issued_at), inspect, attempt.solve_at ?? solve, attempt.now, true, attempt.late_device_connection)
         ?? (report.disconnected ? 'disconnected' : null);
       if (reason) {
         await recordArenaDnf(db, id, number, reason);
@@ -43,9 +43,9 @@ platformCompetitionDeviceReportRoutes.post('/platform/competitions/registrations
     }
     if(report.durationMs>Number(attempt.elapsed_ms)+1000)badRequest('The reported duration exceeds the time since the attempt was issued');
     const selfService = registration.session_kind === 'self_service' && registration.device === 'smart';
-    if (registration.competition_format === 'advancement' || (!selfService
+    if (registration.competition_format === 'advancement' || (!attempt.arena_round_id && !selfService
       && (!registration.supervisor_user_id || !await competitionSupervisionReady(id, registration.competition_video_generation, Number(registration.user_id), Number(registration.supervisor_user_id))))) {
-      conflict('Both cameras must remain connected for a supervised device report');
+      conflict('The entrant must turn on their camera and the assigned supervisor must be connected');
     }
     if (!report.disconnected) verifyCompletedCompetitionDeviceReport(report);
     const rows=await platformQuery(db,`UPDATE platform_competition_device_reports SET report=$3::jsonb,reported_at=NOW()
@@ -101,6 +101,7 @@ platformCompetitionDeviceReportRoutes.post('/platform/competitions/registrations
   const actor=await requirePlatformActor(c),{id,number}=params(c.req.param('id'),c.req.param('number'));
   const body=await readJsonObject(c),issuedAt=stringField(body,'serverIssuedAt',{required:true,max:64})!,scramble=stringField(body,'scramble',{required:true,max:2000})!;
   const startFacelets = stringField(body, 'startFacelets', { min: 54, max: 54 });
+  const lateConnection = booleanField(body, 'lateConnection') === true;
   if(!Number.isFinite(Date.parse(issuedAt)))badRequest('Invalid serverIssuedAt');
   return sendMutation(c,await withIdempotency(c,actor,`competition.device-start:${id}:${number}`,body,async(db)=>{
     const registration=await requireCompetitionRegistration(db,id);
@@ -111,9 +112,9 @@ platformCompetitionDeviceReportRoutes.post('/platform/competitions/registrations
     if(attempt.recorded_at||attempt.scramble!==scramble||new Date(attempt.issued_at).toISOString()!==new Date(issuedAt).toISOString())conflict('The server-issued attempt is mismatched or already confirmed');
     const selfService = registration.session_kind === 'self_service' && registration.device === 'smart';
     if (registration.device !== 'smart') conflict('Only smart cube seats can upload device data');
-    if (registration.competition_format === 'advancement' || (!selfService
+    if (registration.competition_format === 'advancement' || (!attempt.arena_round_id && !selfService
       && (!registration.supervisor_user_id || !await competitionSupervisionReady(id, registration.competition_video_generation, Number(registration.user_id), Number(registration.supervisor_user_id))))) {
-      conflict('Both cameras must be connected before starting a device run');
+      conflict('The entrant must turn on their camera and the assigned supervisor must be connected');
     }
     if (attempt.arena_round_id) {
       if (new Date(attempt.issued_at) > attempt.now) conflict('The round has not started');
@@ -127,7 +128,11 @@ platformCompetitionDeviceReportRoutes.post('/platform/competitions/registrations
       VALUES($1::uuid,$2,$3,$4) ON CONFLICT DO NOTHING RETURNING run_id AS "runId",started_at AS "startedAt"`,[id,number,actor.userId,attempt.now]);
     if(!rows.length)conflict('This attempt already has a device run. Ask the supervisor to handle an interrupted run');
     // The smart-cube clock starts at alignment and includes scramble confirmation.
-    if (attempt.arena_round_id) await platformQuery(db, 'UPDATE platform_competition_attempts SET inspect_at=$3 WHERE registration_id=$1::uuid AND attempt_number=$2', [id, number, attempt.now]);
+    if (attempt.arena_round_id) {
+      const late = lateConnection || +new Date(registration.checked_in_at) > +new Date(attempt.issued_at);
+      await platformQuery(db, `UPDATE platform_competition_attempts SET inspect_at=$3,late_device_connection=$4
+        WHERE registration_id=$1::uuid AND attempt_number=$2`, [id, number, attempt.now, late]);
+    }
     return {status:201,body:{status:'started',...rows[0]},resourceType:'competition_device_report',resourceId:id};
   }));
 });

@@ -25,7 +25,7 @@ export function CompetitionMatchFeeder({ feeder }: { feeder: { match: Competitio
   const t = useT();
   const code = competitionMatchCode(feeder.match);
   const progress = feeder.match.status === 'in_progress'
-    ? ` · ${feeder.match.scoreA}:${feeder.match.scoreB}${feeder.match.gameNumber ? ` · G${feeder.match.gameNumber}` : ''}` : '';
+    ? ` (${feeder.match.scoreA}:${feeder.match.scoreB}${feeder.match.gameNumber ? t(`，第 ${feeder.match.gameNumber} 局`, `, game ${feeder.match.gameNumber}`) : ''})` : '';
   return <p className="competition-muted">
     {feeder.winner ? t(`等待 ${code} 胜者`, `Waiting for the winner of ${code}`) : t(`等待 ${code} 负者`, `Waiting for the loser of ${code}`)}{progress}
   </p>;

@@ -1,4 +1,5 @@
 import { replyMoyu32State } from './_moyu32_handshake';
+import { replyQiyiHello } from './_qiyi_handshake';
 import { describe, expect, it, vi } from 'vitest';
 import { qiyiDriver } from '@/app/[lang]/timer/_lib/bluetooth/qiyi';
 import { moyu32Driver, MOYU32_KEY_BASE, MOYU32_IV_BASE, decodeMoyu32Quaternion } from '@/app/[lang]/timer/_lib/bluetooth/moyu32';
@@ -119,8 +120,11 @@ describe('automatic state-write confirmations', () => {
   it('writes QiYi solved facelets, accepts only 04 confirmation and preserves buffered turns', async () => {
     const gatt = makeFakeGatt('QY-QYSC-1-A1B2', { [qiyiDriver.service]: [QY_CHAR] });
     const notify = gatt.char(qiyiDriver.service, QY_CHAR);
+    const hello = replyQiyiHello(notify, 'CC:A3:00:00:A1:B2', qyReply(2, 0));
     const onState = vi.fn(); const onMove = vi.fn();
     const session = await qiyiDriver.start(gatt.asServer, onMove, { mac: 'CC:A3:00:00:A1:B2', onState });
+    hello.mockRestore();
+    onState.mockClear();
     const writer = notify; const original = writer.writeValue.bind(writer);
     vi.spyOn(writer, 'writeValue').mockImplementation(async bytes => {
       await original(bytes);

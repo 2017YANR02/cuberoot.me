@@ -1,26 +1,32 @@
 'use client';
 
-import { Suspense, useCallback, useState } from 'react';
-import { LayoutDashboard } from 'lucide-react';
+import { Suspense, useState } from 'react';
+import { CircleUserRound, LayoutDashboard } from '@app-foundation/icons/lucide';
+import { SITE_DIRECTORY_TEXTS } from '@cuberoot/shared/site-directory';
 import { usePathname } from 'next/navigation';
 import AppLink from '@/components/AppLink';
 import { WeeklyArenaLobbyCard } from '@/components/competitions/WeeklyArenaLobbyCard';
-import { CompetitionListSkeleton, OnlineCompetitions } from '@/components/competitions/OnlineCompetitions';
+import { CompetitionListSkeleton, OnlineCompetitions, type CompetitionLobbyRecommendation } from '@/components/competitions/OnlineCompetitions';
 import { useCompetitionRole } from '@/hooks/useCompetitionRole';
 import { useT } from '@/hooks/useT';
-import { hasAdminAccess, useAuthUser, useOwnerKey } from '@/lib/auth-store';
+import { hasAdminAccess, nextQuery, useAuthUser, useOwnerKey } from '@/lib/auth-store';
 import { COMPETITION_HOST_PATH, COMPETITION_HOST_TITLE, COMPETITION_WORKSPACES, competitionWorkspaceHref, type CompetitionWorkspaceMode } from '@/lib/competition-links';
-import { CompetitionHeader } from './_components/CompetitionHeader';
 import { platformPathname } from '@/lib/platform-navigation';
-import { MyCompetitions } from './_components/MyCompetitions';
+import { CompetitionHeader } from './_components/CompetitionHeader';
+import { FeaturedCompetition, MY_COMPETITIONS_PANEL_ID, MyCompetitions, useMyCompetitions } from './_components/MyCompetitions';
 
 export default function CompetitionCenter() {
-  const t = useT();
-  const pathname = platformPathname(usePathname() ?? '/competitions');
-  const user = useAuthUser();
   const owner = useOwnerKey();
-  const [registered, setRegistered] = useState<{ owner: string; ids: ReadonlySet<string> }>();
-  const updateRegistered = useCallback((ids: ReadonlySet<string>) => setRegistered({ owner, ids }), [owner]);
+  return <CompetitionLobby key={owner} />;
+}
+
+function CompetitionLobby() {
+  const t = useT();
+  const currentPath = usePathname() ?? '/competitions';
+  const pathname = platformPathname(currentPath);
+  const user = useAuthUser();
+  const entries = useMyCompetitions(!!user);
+  const [personalOpen, setPersonalOpen] = useState(false);
   const admin = hasAdminAccess(user);
   const organizer = useCompetitionRole(admin ? null : 'organizer');
   const supervisor = useCompetitionRole('supervisor');
@@ -31,15 +37,18 @@ export default function CompetitionCenter() {
   if (supervisor.allowed) links.push('supervise');
   if (applicant.allowed) links.push('apply');
 
-  const hostAction = canHost ? (
-    <AppLink href={COMPETITION_HOST_PATH} className="competition-primary" prefetch={false}>
-      <LayoutDashboard size={16} aria-hidden />{t(COMPETITION_HOST_TITLE.zh, COMPETITION_HOST_TITLE.en)}
-    </AppLink>
-  ) : undefined;
-
-  return <main className="competition-center competition-lobby">
-    <CompetitionHeader title={t('线上比赛与线下合作赛', 'Online and in-person partner competitions')} actions={hostAction} />
-    <WeeklyArenaLobbyCard />
+  const actions = <>
+    {user ? <button type="button" className="competition-secondary competition-lobby-personal"
+      aria-controls={MY_COMPETITIONS_PANEL_ID} aria-expanded={personalOpen} onClick={() => setPersonalOpen(open => !open)}>
+      <CircleUserRound size={16} aria-hidden="true" />{t('我的比赛', 'My competitions')}
+    </button> : <AppLink href={`/account${nextQuery(currentPath)}`} prefetch={false} className="competition-secondary competition-lobby-personal">
+      {t('登录', 'Sign in')}
+    </AppLink>}
+  </>;
+  const workspaceActions = (canHost || links.length > 0) ? <>
+    {canHost && <AppLink href={COMPETITION_HOST_PATH} className="competition-primary" prefetch={false}>
+      <LayoutDashboard size={16} aria-hidden="true" />{t(COMPETITION_HOST_TITLE.zh, COMPETITION_HOST_TITLE.en)}
+    </AppLink>}
     {links.length > 0 && <nav className="competition-workspace-links" aria-label={t('赛事工作台', 'Competition workspaces')}>
       {links.map(mode => {
         const target = competitionWorkspaceHref(mode);
@@ -48,7 +57,23 @@ export default function CompetitionCenter() {
         </AppLink>;
       })}
     </nav>}
-    {user && <MyCompetitions key={owner} onRegisteredChange={updateRegistered} />}
-    <Suspense fallback={<CompetitionListSkeleton />}><OnlineCompetitions mode="browse" registeredIds={user && registered?.owner === owner ? registered.ids : undefined} /></Suspense>
+  </> : undefined;
+
+  function renderLobbyLead(recommendation: CompetitionLobbyRecommendation | null | undefined) {
+    return <>
+      <div className="competition-lobby-lead">
+        <FeaturedCompetition state={entries} recommendation={recommendation} loadingEntries={!!user && !entries.loaded && !entries.loadFailed} />
+        <WeeklyArenaLobbyCard />
+      </div>
+      {user && <MyCompetitions state={entries} expanded={personalOpen} />}
+    </>;
+  }
+
+  const title = SITE_DIRECTORY_TEXTS.onlineCompetitions;
+  return <main className="competition-center competition-lobby">
+    <CompetitionHeader title={t(title.zh, title.en)} actions={actions} workspaceActions={workspaceActions} lobby />
+    <Suspense fallback={<>{renderLobbyLead(undefined)}<CompetitionListSkeleton standalone /></>}>
+      <OnlineCompetitions mode="browse" registeredIds={entries.registeredIds} renderLobbyLead={renderLobbyLead} />
+    </Suspense>
   </main>;
 }

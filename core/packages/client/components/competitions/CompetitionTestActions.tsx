@@ -22,8 +22,9 @@ import './online-competitions.css';
 const testProjects = new Set<string>(WCA_TIMED_EVENT_ORDER);
 const noUnofficialProjects = new Set<string>();
 
-export function CompetitionTestBadge() {
+export function CompetitionTestBadge({ title }: { title: string }) {
   const t = useT();
+  if (/^(?:测试赛(?:[（(]|$)|Test competition(?:[ (]|$))/i.test(title)) return null;
   return <span className="competition-state">{t('测试赛', 'Test competition')}</span>;
 }
 
@@ -138,7 +139,7 @@ function CreateTestDialog({ userId, onClose }: { userId?: number; onClose: () =>
             {(['average', 'advancement'] as const).map(value => <option key={value} value={value}>{competitionFormatName(value, t)}</option>)}
           </select>
         </label>
-        <label className="competition-field">{t('形态', 'Mode')}
+        <label className="competition-field">{t('比赛方式', 'Competition mode')}
           <select className="platform-field-control competition-test-select" value={mode} onChange={event => setMode(event.target.value as typeof mode)}>
             {(['self_service', 'supervised'] as const).map(value => <option key={value} value={value}>{competitionModeName(value, t)}</option>)}
           </select>

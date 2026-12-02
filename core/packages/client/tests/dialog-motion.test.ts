@@ -5,8 +5,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useDialogMotion } from '@cuberoot/timer-ui/dialog-motion';
 let host: HTMLDivElement, root: Root;
 let reduced: boolean, finishes: (() => void)[], frames: Keyframe[][], cancels: ReturnType<typeof vi.fn>[];
-function Dialog({ onClose, drawer = false, curtain = false, duration, onCloseStart }: { onClose(): void; drawer?: boolean; curtain?: boolean; duration?: number; onCloseStart?: () => void }) {
-  const { motionRef, close, isClosing } = useDialogMotion(onClose, { drawer, curtain, duration, onCloseStart });
+function Dialog({ onClose, drawer = false, curtain = false, sheet = false, duration, onCloseStart }: { onClose(): void; drawer?: boolean; curtain?: boolean; sheet?: boolean; duration?: number; onCloseStart?: () => void }) {
+  const { motionRef, close, isClosing } = useDialogMotion(onClose, { drawer, curtain, sheet, duration, onCloseStart });
   return createElement('div', { ref: motionRef }, createElement('section', null,
     createElement('button', { onClick: close, 'data-closing': isClosing }, 'close')));
 }
@@ -21,7 +21,7 @@ beforeEach(() => {
     finishes.push(finish);
     const cancel = vi.fn(finish);
     cancels.push(cancel);
-    return { finished, cancel } as unknown as Animation;
+    return { finished, cancel, playState: 'running' } as unknown as Animation;
   });
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
 });
@@ -58,6 +58,23 @@ it('slides drawers horizontally and keeps them mounted through the longer exit',
     await act(async () => finishes.forEach(finish => finish()));
     expect(close).toHaveBeenCalledTimes(1);
   } finally { vi.useRealTimers(); }
+});
+it('closes a sheet from its current position when entry is interrupted', async () => {
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: query.includes('max-width'), addEventListener() {}, removeEventListener() {},
+  }));
+  const close = vi.fn();
+  await act(async () => root.render(createElement(Dialog, { onClose: close, sheet: true })));
+  const section = host.querySelector('section')!;
+  const offset = { translate: '0 100%', scale: '1' };
+  section.style.translate = '0 40px';
+  section.style.scale = '1';
+  expect(frames[0]).toEqual([offset, { translate: '0 0', scale: '1' }]);
+  await act(async () => host.querySelector('button')!.click());
+  expect(frames[2]).toEqual([{ translate: '0 40px', scale: '1' }, offset]);
+  expect(close).not.toHaveBeenCalled();
+  await act(async () => finishes.forEach(finish => finish()));
+  expect(close).toHaveBeenCalledOnce();
 });
 it('holds the final exit frame until the owner removes the dialog', async () => {
   const close = vi.fn();

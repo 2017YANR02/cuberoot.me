@@ -66,11 +66,11 @@ export function CompetitionHostShell({ children }: { children: ReactNode }) {
   } else if (allowed) {
     body = <CompetitionHostAccessContext key={owner} value>{children}</CompetitionHostAccessContext>;
   } else if (judging || adminOnly) {
-    const reason = judging ? t('当前账号没有执场监考权限。', 'This account does not have judging access.')
+    const reason = judging ? t('当前账号没有监督比赛的权限。', 'This account cannot supervise competitions.')
       : active === 'review' ? t('只有网站管理员可以审核赛事。', 'Competition review requires a site administrator.')
         : t('只有网站管理员可以管理活动。', 'Event management requires a site administrator.');
     const returnLabel = canHost ? t('返回办赛概览', 'Back to workspace overview')
-      : canSupervise ? t('返回执场监考', 'Back to judging assignments')
+      : canSupervise ? t('返回监督场次', 'Back to supervision sessions')
         : t('返回赛事大厅', 'Back to the competition lobby');
     body = <PlatformState kind="permission" message={reason}
       permissionHref={workspaceReturn} permissionLabel={returnLabel} />;

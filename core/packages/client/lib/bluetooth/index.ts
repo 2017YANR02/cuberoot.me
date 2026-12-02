@@ -677,6 +677,11 @@ function createBluetoothCubeConnection(shared: boolean) {
   let updateDeviceGyro: ((enabled: boolean) => Promise<void>) | null = null;
   let requestedGyro: boolean | undefined;
   let disconnectListener: ((ev: Event) => void) | null = null;
+  const rememberVerifiedMac = (device: BluetoothDevice, mac: string) => {
+    activeMac = mac;
+    pendingSaveMac = null;
+    saveMac(device.name ?? device.id, mac);
+  };
   /**
    * Training-mode offset: non-null means what we publish is a relabelling of
    * the physical cube, not the cube itself. See `./state_hijack.ts`.
@@ -828,6 +833,10 @@ function createBluetoothCubeConnection(shared: boolean) {
         if (isCurrentSession()) session.move(move, deviceTs, metadata);
       }, {
         mac: activeMac,
+        isCurrent: () => isCurrentSession() && session.isCurrent(),
+        onVerifiedMac: driver.brand === 'qiyi' ? mac => {
+          if (isCurrentSession() && session.isCurrent()) rememberVerifiedMac(device, mac);
+        } : undefined,
         onBattery: (level) => {
           if (!isCurrentSession() || !session.isCurrent()) return;
           notifiedBattery = level;
@@ -1081,18 +1090,17 @@ function createBluetoothCubeConnection(shared: boolean) {
       throw new BluetoothConnectError('discover', `Unrecognised smart cube: ${device.name ?? '(no name)'}`);
     }
 
-    // MY32 verifies finite candidates inside its normal handshake before prompting.
+    // MY32 and QiYi verify candidates inside their handshake before prompting.
+    const verifiesMacInDriver = driver.brand === 'moyu32' || driver.brand === 'qiyi';
     let mac: string | null = null;
     if (driver.needsMac) {
-      mac = installedBleDeviceMac(device) ?? (driver.brand === 'moyu32'
-        ? normalizeMac(advMac) ?? savedMac(device.name ?? device.id)
-        : normalizeMac(advMac)
-        ?? savedMac(device.name)
-        ?? parseMacFromName(device.name)
-        // Brand-specific name fallback, never used for MY32.
-        ?? driver.defaultMac?.(device)
-        ?? null);
-      if (!mac && driver.brand !== 'moyu32') {
+      mac = installedBleDeviceMac(device)
+        ?? normalizeMac(advMac)
+        ?? savedMac(verifiesMacInDriver ? device.name ?? device.id : device.name)
+        ?? (driver.brand === 'moyu32' ? null : parseMacFromName(device.name))
+        ?? (verifiesMacInDriver ? null : driver.defaultMac?.(device))
+        ?? null;
+      if (!mac && !verifiesMacInDriver) {
         try { mac = normalizeMac(await requestMac(device.name ?? '')); }
         catch { mac = null; }
       }
@@ -1106,7 +1114,7 @@ function createBluetoothCubeConnection(shared: boolean) {
     // A MAC-keyed cube with no MAC (user dismissed the prompt, nothing auto-
     // detected) can't decode anything — abort cleanly instead of showing a
     // dead "connected" state.
-    if (driver.needsMac && driver.brand !== 'moyu32' && !mac) {
+    if (driver.needsMac && !verifiesMacInDriver && !mac) {
       try { server.disconnect(); } catch { /* ignore */ }
       return;
     }
@@ -1123,7 +1131,10 @@ function createBluetoothCubeConnection(shared: boolean) {
       // During the initial handshake, the owning connectDevice() call must
       // handle failure. Scheduling an independent reconnect here would race a
       // user retry while the modal is already reporting that handshake error.
-      if (!readyForReconnect) return;
+      if (!readyForReconnect) {
+        cancelMacPrompt?.();
+        return;
+      }
       if (reconnectInFlight) return;
       // Tear down the live subscriptions but keep the device and driver so
       // the reconnect path can reuse them.
@@ -1139,8 +1150,7 @@ function createBluetoothCubeConnection(shared: boolean) {
     activeDriver = driver;
 
     // `activate` (re)subscribes the driver with a given MAC. Factored out so a
-    // wrong-MAC re-prompt can re-run it on the same open GATT connection. The
-    // MAC is only persisted once the shared session accepts a real move.
+    // wrong-MAC re-prompt can re-run it on the same open GATT connection.
     const discardAttachedAttempt = (started?: Awaited<ReturnType<CubeDriver['start']>>): void => {
       try { started?.cleanup(); } catch { /* ignore */ }
       try { device.removeEventListener('gattserverdisconnected', onDisc); } catch { /* ignore */ }
@@ -1156,7 +1166,7 @@ function createBluetoothCubeConnection(shared: boolean) {
         return;
       }
       activeMac = macToUse;
-      pendingSaveMac = macToUse && driver!.brand !== 'moyu32'
+      pendingSaveMac = macToUse && !verifiesMacInDriver
         ? { name: device.name ?? device.id, mac: macToUse } : null;
 
       // Establish the fallback baseline before start(). Drivers are allowed to
@@ -1178,15 +1188,12 @@ function createBluetoothCubeConnection(shared: boolean) {
           mac: macToUse,
           macHints: [installedBleDeviceMac(device), advMac, savedMac(device.name ?? device.id)],
           isCurrent: () => isCurrentSession() && session.isCurrent(),
-          requestMac: () => requestMac(device.name ?? ''),
+          requestMac: wrongKey => requestMac(device.name ?? '', wrongKey),
           onRejectedMac: rejected => {
             if (savedMac(device.name ?? device.id) === rejected) clearMac(device.name ?? device.id);
           },
           onVerifiedMac: verified => {
-            if (!isCurrentSession() || !session.isCurrent()) return;
-            activeMac = verified;
-            pendingSaveMac = null;
-            saveMac(device.name ?? device.id, verified);
+            if (isCurrentSession() && session.isCurrent()) rememberVerifiedMac(device, verified);
           },
           onBattery: (level) => {
             if (!isCurrentSession() || !session.isCurrent()) return;
@@ -1302,11 +1309,8 @@ function createBluetoothCubeConnection(shared: boolean) {
     intentionalDisconnect = false;
     cancelPendingReconnect();
 
-    // Recover the MAC from BLE advertisements BEFORE connecting, but only
-    // when no reusable value is already available. A MAC is persisted after
-    // the first decoded move, so returning cubes can skip the advertisement
-    // wait. The handshake's key-error path clears a stale value and asks the
-    // user again if the cube identity or key ever changes.
+    // Read BLE advertisements before opening GATT when there is no reusable
+    // address. For QiYi, a guessed name prefix must not skip this lookup.
     await syncAccountMacs();
     if (generation !== connectionGeneration) return;
     const legacyMac = savedMac(device.id);
@@ -1315,11 +1319,12 @@ function createBluetoothCubeConnection(shared: boolean) {
       clearMac(device.id);
     }
     const nameDriver = pickDriver(device);
+    const isQiyi = nameDriver?.brand === 'qiyi';
     const nativeMac = installedBleDeviceMac(device);
     const reusableMac = nameDriver?.needsMac
-      ? nativeMac ?? (nameDriver.brand === 'moyu32' ? savedMac(device.name ?? device.id) : savedMac(device.name))
+      ? nativeMac ?? savedMac(nameDriver.brand === 'moyu32' || isQiyi ? device.name ?? device.id : device.name)
         ?? parseMacFromName(device.name)
-        ?? (nameDriver.brand === 'moyu32' ? null : nameDriver.defaultMac?.(device))
+        ?? (nameDriver.brand === 'moyu32' || isQiyi ? null : nameDriver.defaultMac?.(device))
         ?? null
       : null;
     const shouldWatchMac = (nameDriver === null
@@ -1339,6 +1344,7 @@ function createBluetoothCubeConnection(shared: boolean) {
       : null);
     const advMac = nativeMac ?? (shouldWatchMac
       ? await watchAdvertisementsMac(device, {
+          timeoutMs: isQiyi ? 2_500 : undefined,
           onAdvertisement: (observation) => {
             if (connectionGeneration === generation) {
               setAdvertisementDiagnostic((current) => current

@@ -106,10 +106,10 @@ export async function saveCompetitionDraft(db: PlatformDb, eventId: string, orga
   const previous = draft.legacy ? draft.projects[0] : undefined;
   await platformQuery(db, `UPDATE platform_competitions SET registration_opens_at=$2,registration_closes_at=$3,
     competition_format=$4,supervision_mode=$5,refund_policy=$6,recording_policy=$7,refund_template=$8,offline_venue=$9::jsonb,
-    review_status='draft',submitted_at=NULL,competition_project=$10,competition_device=$11,participant_limit=$12,registration_fee_minor=$13
+    review_status='draft',submitted_at=NULL,competition_project=$10,competition_device=$11,participant_limit=$12,registration_fee_minor=$13,auto_finish=NOT $14::boolean
     WHERE event_id=$1::uuid`,
   [eventId, dates.opens, dates.closes, draft.format, draft.mode, draft.refund, draft.recording, draft.refundTemplate, draft.offlineVenue,
-    previous?.project ?? null, previous?.device ?? null, previous?.capacity ?? null, previous?.amountMinor ?? null]);
+    previous?.project ?? null, previous?.device ?? null, previous?.capacity ?? null, previous?.amountMinor ?? null, draft.legacy]);
   await saveCompetitionProjects(db, eventId, dates, draft.projects);
   if (draft.sessions === null) return;
   if (draft.mode !== 'supervised') {

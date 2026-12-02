@@ -22,6 +22,7 @@ import { qiyiDriver } from '@/app/[lang]/timer/_lib/bluetooth/qiyi';
 import { CubeStateTracker } from '@/app/[lang]/timer/_lib/bluetooth/state_track';
 import { toFaceletString } from '@/app/[lang]/timer/_lib/cube/state';
 import { makeFakeGatt } from '@/tests/_fake_gatt';
+import { replyQiyiHello } from '@/tests/_qiyi_handshake';
 import {
   createCstimerSandbox, cstimerFileExists, extractFunction, type CstimerSandbox,
 } from '@/tests/_cstimer_sandbox';
@@ -50,7 +51,7 @@ interface Rig {
   oracleParse(faceletBytes: number[]): string;
 }
 
-async function makeRig(): Promise<Rig> {
+async function makeRig(initialMoves: number[] = []): Promise<Rig> {
   const sb = await createCstimerSandbox({
     hardware: 'qiyicube.js',
     deviceName: DEVICE,
@@ -73,12 +74,16 @@ async function makeRig(): Promise<Rig> {
   const moves: string[] = [];
   const states: string[] = [];
   const order: string[] = [];
+  const notify = gatt.char(QIYI_SERVICE, QIYI_CHAR);
+  const hello = replyQiyiHello(notify, 'CC:A3:00:00:A1:B2', crypto.build(qiyiFrameBody({
+    opcode: 2, ts: 0, facelet: qiyiApplyMoves(sb, initialMoves), len: 38,
+  })));
   await qiyiDriver.start(
     gatt.asServer,
     (m) => { moves.push(m); order.push(`move:${m}`); },
     { mac: 'CC:A3:00:00:A1:B2', onState: (f) => { states.push(f); order.push('state'); } },
   );
-  const notify = gatt.char(QIYI_SERVICE, QIYI_CHAR);
+  hello.mockRestore();
 
   return {
     sb, crypto, moves, states, order,
@@ -92,14 +97,12 @@ async function makeRig(): Promise<Rig> {
 
 describeIf('QiYi reports the cube state it is actually in', () => {
   it('the connect handshake seeds the host with a SCRAMBLED cube, not a solved one', async () => {
-    const rig = await makeRig();
     // The user scrambled before connecting — the overwhelmingly common case.
-    const scrambled = qiyiApplyMoves(rig.sb, [1, 5, 9, 3, 7]);
+    const moves = [1, 5, 9, 3, 7];
+    const rig = await makeRig(moves);
+    qiyiResetCube(rig.sb);
+    const scrambled = qiyiApplyMoves(rig.sb, moves);
     expect(scrambled).not.toBe(SOLVED);
-
-    rig.feed(rig.crypto.build(qiyiFrameBody({
-      opcode: 2, ts: 1000, facelet: scrambled, battery: 70,
-    })));
 
     expect(rig.states).toEqual([scrambled]);
     expect(rig.moves).toEqual([]);       // a handshake is not a turn
@@ -169,13 +172,13 @@ describeIf('QiYi reports the cube state it is actually in', () => {
     // Nibble 0xF is outside the 6-colour alphabet — what a wrong key decodes to.
     body[7] = 0xff;
     rig.feed(rig.crypto.build(body));
-    expect(rig.states).toEqual([]);
+    expect(rig.states).toEqual([SOLVED]);
 
     // A frame whose nibbles are all in range but do not make nine of each
     // colour is also refused (54 stickers of one colour is not a cube).
     const rig2 = await makeRig();
     const monochrome = qiyiFrameBody({ opcode: 2, ts: 1000, facelet: 'U'.repeat(54) });
     rig2.feed(rig2.crypto.build(monochrome));
-    expect(rig2.states).toEqual([]);
+    expect(rig2.states).toEqual([SOLVED]);
   });
 });

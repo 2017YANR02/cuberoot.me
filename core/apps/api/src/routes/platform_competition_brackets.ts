@@ -1,3 +1,4 @@
+import { sweepCompetitionCompletion } from '../platform/competition_completion.js';
 import { competitionCheckInWindow, COMPETITION_REGISTRATION_CLOSED, NO_PENDING_COMPETITION_REGISTRATIONS } from '../platform/competition_checkin.js';
 import { COMPETITION_MATCH_NO_SHOW_MS, COMPETITION_INSPECTION_MS, COMPETITION_OBSERVATION_WINDOW_MS, COMPETITION_INTERMISSION_MS, COMPETITION_STAGE_LIMIT_MS, COMPETITION_START_BUFFER_MS, inspectionPenalty } from '@cuberoot/shared/timer';
 import type { Context } from 'hono';
@@ -7,7 +8,7 @@ import { requirePlatformActor } from '../platform/auth.js';
 import { platformDb, platformQuery, platformTransaction, sendMutation, withIdempotency, type PlatformDb, type PlatformMutationResult } from '../platform/db.js';
 import { badRequest, conflict, forbidden, notFound } from '../platform/errors.js';
 import { platformRouter, privateNoStore } from '../platform/http.js';
-import { enumField, integerField, readJsonObject, stringField } from '../platform/validation.js';
+import { booleanField, enumField, integerField, readJsonObject, stringField } from '../platform/validation.js';
 import { competitionEntrant, competitionTestAudience, requireCompetitionManager, validateCompetitionAttempt } from '../platform/competitions.js';
 import { decideCompetitionGame, finishCompetitionMatch, foldedSeedOrder, resolveCompetitionBracketSlots, effectiveMatchTime, generateCompetitionBrackets, type Match, type MatchResult } from '../platform/competition_brackets.js';
 import { competitionId, competitionScramble } from '../platform/competition_workflow.js';
@@ -15,7 +16,7 @@ import { competitionDeviceResult, competitionReplay, validateCompetitionDeviceRe
 import { arenaDnfReason, arenaSolveAt, sweepCompetitionArenas } from '../platform/competition_arena.js';
 import { competitionLiveCredentials, competitionLivePlayer } from '../platform/competition_live.js';
 import { smartCubeTargetFacelets } from '@cuberoot/shared/smart-cube/cubie';
-import { competitionMatchCameraStatus, matchSupervisionCamerasReady, retireCompetitionVideoGeneration } from './video_rooms.js';
+import { competitionMatchCameraStatus, retireCompetitionVideoGeneration } from './video_rooms.js';
 
 export const platformCompetitionBracketRoutes = platformRouter();
 
@@ -29,7 +30,7 @@ type Game = {
   game_number: number; ready_a_at: Date | null; ready_b_at: Date | null; start_at: Date | null;
   scramble: string | null; result_a: MatchResult | null; result_b: MatchResult | null;
   phase_a: 'inspecting' | 'solving' | null; phase_b: 'inspecting' | 'solving' | null;
-  authoritative_timing: boolean;
+  authoritative_timing: boolean; late_device_connection_a: boolean; late_device_connection_b: boolean;
   inspect_a_at: Date | null; inspect_b_at: Date | null; solve_a_at: Date | null; solve_b_at: Date | null;
   run_a: string | null; run_b: string | null; run_a_at: Date | null; run_b_at: Date | null;
 };
@@ -86,7 +87,7 @@ function matchPlayerSide(match: SeatMatch, userId: number | null): PlayerSide {
 }
 
 const GAME_FIELDS = `game_number,ready_a_at,ready_b_at,start_at,scramble,result_a,result_b,phase_a,phase_b,
-  authoritative_timing,inspect_a_at,inspect_b_at,solve_a_at,solve_b_at,run_a,run_b,run_a_at,run_b_at`;
+  authoritative_timing,late_device_connection_a,late_device_connection_b,inspect_a_at,inspect_b_at,solve_a_at,solve_b_at,run_a,run_b,run_a_at,run_b_at`;
 
 async function activeGame(db: PlatformDb, id: string) {
   const [row] = await platformQuery<Game>(db, `SELECT ${GAME_FIELDS}
@@ -102,7 +103,7 @@ function timingExpired(game: Game | GameSnapshot, side: PlayerSide, now: Date, s
   if (!game.start_at) return false;
   const inspected = game[`inspect_${side}_at`] ?? (smart ? game[`run_${side}_at`] : null);
   const solve = game[`solve_${side}_at`];
-  if (smart) return arenaDnfReason(new Date(game.start_at), inspected ? new Date(inspected) : null, solve ? new Date(solve) : null, now) !== null;
+  if (smart) return arenaDnfReason(new Date(game.start_at), inspected ? new Date(inspected) : null, solve ? new Date(solve) : null, now, true, game[`late_device_connection_${side}`]) !== null;
   if (solve) return +now - +new Date(solve) >= COMPETITION_STAGE_LIMIT_MS;
   return inspected ? inspectionPenalty(+now - +new Date(inspected), INSPECTION_SECONDS) === 'DNF'
     : +now - +new Date(game.start_at) >= SCRAMBLE_LIMIT_MS;
@@ -116,30 +117,8 @@ function requireActiveMatch(match: SeatMatch) {
 
 const PLAYER_SIDES = ['a', 'b'] as const;
 
-function supervisionKey(match: SeatMatch, sides: readonly PlayerSide[]) {
-  return JSON.stringify([match.video_generation, match.supervision, match.status, ...sides.map(side =>
-    [match[`${side}_user`], match[`${side}_status`], match[`${side}_checked_at`], match[`${side}_supervisor`]])]);
-}
-
-async function matchSupervisionReady(match: SeatMatch, sides: readonly PlayerSide[]) {
-  if (match.supervision !== 'supervised') return true;
-  if (!match.eligible || !['ready', 'in_progress'].includes(match.status)) return false;
-  const users: string[] = [];
-  for (const side of sides) {
-    const user = match[`${side}_user`];
-    const judge = match[`${side}_supervisor`];
-    if (!match[`${side}_checked`] || match[`${side}_status`] !== 'confirmed' || !user || !judge || user === judge) return false;
-    users.push(user, judge);
-  }
-  return matchSupervisionCamerasReady(match.id, match.video_generation, users);
-}
-
-// Premature starts require closed intake and a fully checked-in division.
-const DUEL_START_WINDOW = `(e.starts_at<=clock_timestamp() OR (${COMPETITION_REGISTRATION_CLOSED} AND (
-  SELECT COUNT(*)>=2 AND BOOL_AND(r.checked_in_at IS NOT NULL)
-  FROM platform_event_registrations r WHERE r.event_id=e.id AND r.ticket_type_id=m.ticket_type_id
-    AND r.status IN ('confirmed','attended')
-)))`;
+const DUEL_START_WINDOW = `(e.starts_at<=clock_timestamp() OR
+  (c.supervision_mode<>'offline' AND ${COMPETITION_REGISTRATION_CLOSED}))`;
 
 function matchCheckInReady(match: SeatMatch, side: PlayerSide) {
   return !!match[`${side}_window`] && (match.supervision === 'offline' || !!match[`${side}_checked`]);
@@ -150,15 +129,14 @@ async function startReadyGame(id: string) {
   const [prior] = await platformQuery<SeatMatch>(db, MATCH_DETAILS, [id]);
   if (!prior?.eligible || prior.status !== 'ready') return;
   const game = await activeGame(db, id);
-  if (game?.start_at || !game?.ready_a_at || !game.ready_b_at || !await matchSupervisionReady(prior, PLAYER_SIDES)) return;
+  if (game?.start_at || !game?.ready_a_at || !game.ready_b_at) return;
   const scramble = await competitionScramble(prior.project);
 
   await platformTransaction(async tx => {
     await lockMatch(tx, id, prior.before_event_start);
     const [match] = await platformQuery<SeatMatch>(tx, MATCH_DETAILS, [id]);
     if (!match?.eligible || match.status !== 'ready' || (match.before_event_start && !prior.before_event_start) || match.a_status !== 'confirmed' || match.b_status !== 'confirmed'
-      || !PLAYER_SIDES.every(side => matchCheckInReady(match, side))
-      || supervisionKey(prior, PLAYER_SIDES) !== supervisionKey(match, PLAYER_SIDES)) return;
+      || !PLAYER_SIDES.every(side => matchCheckInReady(match, side))) return;
     const [started] = await platformQuery(tx, `UPDATE platform_competition_match_games g
       SET start_at=clock_timestamp()+$4*INTERVAL '1 millisecond',scramble=$3
       FROM platform_competition_matches m JOIN platform_events e ON e.id=m.event_id
@@ -315,18 +293,24 @@ type GameSnapshot = Omit<Game, 'start_at' | 'inspect_a_at' | 'inspect_b_at' | 's
   run_a_at: string | null; run_b_at: string | null;
 };
 type SettledGame = Pick<Game, 'game_number' | 'result_a' | 'result_b'> & { winner_registration_id: string | null };
+type GameMetrics = Record<`metrics_${PlayerSide}`, { moveCount: number; durationMs: number } | null>;
+const GAME_METRICS = PLAYER_SIDES.map(side => `CASE
+      WHEN result_${side}->>'penalty' IN ('none', '+2')
+        AND jsonb_typeof(report_${side}->'moves')='array' AND jsonb_typeof(report_${side}->'durationMs')='number'
+      THEN jsonb_build_object('moveCount',jsonb_array_length(report_${side}->'moves'),'durationMs',report_${side}->'durationMs')
+    END AS metrics_${side}`).join(',');
 
 async function readSeatSnapshot(id: string) {
   const [snapshot] = await platformQuery<SeatMatch & {
     now: Date; forfeit_reason: string | null;
-    active: GameSnapshot | null; last: SettledGame | null;
+    active: (GameSnapshot & GameMetrics) | null; last: (SettledGame & GameMetrics) | null;
     history: Array<SettledGame & { replay_a: boolean; replay_b: boolean }>;
   }>(platformDb(), `SELECT m.*,clock_timestamp() AS now,
     (SELECT to_jsonb(g) FROM (
-      SELECT ${GAME_FIELDS} FROM platform_competition_match_games WHERE match_id=m.id AND resolved_at IS NULL AND m.status IN ('ready','in_progress') ORDER BY game_number DESC LIMIT 1
+      SELECT ${GAME_FIELDS},${GAME_METRICS} FROM platform_competition_match_games WHERE match_id=m.id AND resolved_at IS NULL AND m.status IN ('ready','in_progress') ORDER BY game_number DESC LIMIT 1
     ) g) AS active,
     (SELECT to_jsonb(g) FROM (
-      SELECT game_number,result_a,result_b,winner_registration_id FROM platform_competition_match_games
+      SELECT game_number,result_a,result_b,winner_registration_id,${GAME_METRICS} FROM platform_competition_match_games
       WHERE match_id=m.id AND resolved_at IS NOT NULL AND start_at IS NOT NULL ORDER BY game_number DESC LIMIT 1
     ) g) AS last,
     COALESCE((SELECT jsonb_agg(g ORDER BY game_number) FROM (
@@ -426,6 +410,7 @@ platformCompetitionBracketRoutes.get('/platform/competitions/matches/:id', async
     ownReady: !!game[`ready_${side}_at`], opponentReady: !!game[`ready_${opponent}_at`],
     ownResult: game[`result_${side}`], opponentFinished: !!game[`result_${opponent}`],
     opponentResult: game[`result_${opponent}`],
+    ownMetrics: game[`metrics_${side}`], opponentMetrics: game[`metrics_${opponent}`],
     opponentPhase: game[`phase_${opponent}`],
     opponentInspectAt: iso(game[`inspect_${opponent}_at`] ?? game[`run_${opponent}_at`]),
     opponentSolveAt: effectiveSolveAt(opponent),
@@ -465,6 +450,7 @@ platformCompetitionBracketRoutes.get('/platform/competitions/matches/:id', async
     })),
     lastGame: last ? {
       gameNumber: last.game_number, ownResult: last[`result_${side}`], opponentResult: last[`result_${opponent}`],
+      ownMetrics: last[`metrics_${side}`], opponentMetrics: last[`metrics_${opponent}`],
       winner: last.winner_registration_id == null ? 'draw' : last.winner_registration_id === registrationId ? 'own' : 'opponent',
     } : null,
   });
@@ -501,8 +487,7 @@ platformCompetitionBracketRoutes.post('/platform/competitions/matches/:id/ready'
     }
     return { status: 200, body: { ready: true } };
   });
-  // Players can mark themselves ready while the supervisor is still at another table.
-  // The start check reads cameras after commit, with neither a transaction nor a match lock held.
+  // The other seat can start the game after both readiness writes commit.
   if (!response.replayed && attemptStart) await startReadyGame(id);
   return sendMutation(c, response);
 });
@@ -598,12 +583,11 @@ class BracketLockRequired extends Error {}
 
 async function playMatch(
   c: Context, actor: Awaited<ReturnType<typeof requirePlatformActor>>, id: string, number: number,
-  scope: string, body: unknown, requireCameras: boolean,
+  scope: string, body: unknown,
   play: (seat: { db: PlatformDb; match: SeatMatch; side: PlayerSide; game: Game; now: Date;
     save: (result: MatchResult) => Promise<void> }) => Promise<PlatformMutationResult>,
 ) {
   const { match: prior, side } = await ownMatch(platformDb(), id, actor.userId);
-  const cameras = !requireCameras || await matchSupervisionReady(prior, [side]);
   let completed = false;
   const run = (competitionLocked: boolean) => withIdempotency(c, actor, `competition.match.${scope}:${id}:${number}`, body, async db => {
     await lockMatch(db, id, competitionLocked);
@@ -614,10 +598,6 @@ async function playMatch(
     if (!game || game.game_number !== number || !game.start_at) conflict('This game is no longer active');
     const [{ now }] = await platformQuery<{ now: Date }>(db, 'SELECT clock_timestamp() AS now');
     if (game.start_at > now) conflict('The game has not started');
-    if (requireCameras && match.supervision === 'supervised'
-      && (!cameras || supervisionKey(prior, [side]) !== supervisionKey(match, [side]))) {
-      conflict('The entrant and independent supervisor must be checked in with their cameras connected');
-    }
     return play({ db, match, side, game, now, save: async result => {
       const opponent = side === 'a' ? 'b' : 'a';
       const other = game[`result_${opponent}`];
@@ -651,13 +631,19 @@ platformCompetitionBracketRoutes.post('/platform/competitions/matches/:id/phase'
   const id = competitionId(c.req.param('id'));
   const body = await readJsonObject(c);
   const number = integerField(body, 'gameNumber', { required: true, min: 1 })!;
-  const phase = enumField(body, 'phase', ['inspecting', 'solving', 'timeout', 'disconnected'], { required: true })!;
+  const phase = enumField(body, 'phase', ['inspecting', 'solving', 'timeout', 'disconnected', 'abandoned'], { required: true })!;
   const inspectionMs = integerField(body, 'inspectionMs', { min: 0, max: COMPETITION_OBSERVATION_WINDOW_MS });
-  return playMatch(c, actor, id, number, 'phase', body, phase !== 'disconnected' && phase !== 'timeout', async ({ db, match, side, game, now, save }) => {
+  return playMatch(c, actor, id, number, 'phase', body, async ({ db, match, side, game, now, save }) => {
     const inspectAt = game[`inspect_${side}_at`];
     const solveAt = game[`solve_${side}_at`];
     const priorResult = game[`result_${side}`];
     if (priorResult) return { status: 200, body: { inspectAt, solveAt, result: priorResult } };
+    if (phase === 'abandoned') {
+      if (!solveAt && game[`phase_${side}`] !== 'solving') conflict('Start the timer before abandoning a game');
+      const result = { ...DNF, dnfReason: 'abandoned' } as const;
+      await save(result);
+      return { status: 200, body: { inspectAt, solveAt, result } };
+    }
     if (match.device === 'smart') {
       const inspected = inspectAt ?? game[`run_${side}_at`];
       if (phase === 'disconnected' || timingExpired(game, side, now, true)) {
@@ -687,9 +673,8 @@ platformCompetitionBracketRoutes.post('/platform/competitions/matches/:id/phase'
     if (solveAt || (phase === 'inspecting' && inspectAt)) {
       return { status: 200, body: { phase: solveAt ? 'solving' : 'inspecting', inspectAt, solveAt } };
     }
-    if (phase === 'solving' && !inspectAt) conflict('Start the inspection before starting the timer');
-    const timestamp = phase === 'inspecting' ? 'inspect' : 'solve';
-    await platformQuery(db, `UPDATE platform_competition_match_games SET phase_${side}=$3,${timestamp}_${side}_at=$4
+    await platformQuery(db, `UPDATE platform_competition_match_games SET phase_${side}=$3,
+      inspect_${side}_at=COALESCE(inspect_${side}_at,$4), solve_${side}_at=CASE WHEN $3='solving' THEN $4 ELSE solve_${side}_at END
       WHERE match_id=$1::uuid AND game_number=$2`, [id, number, phase, now]);
     return { status: 200, body: { phase, inspectAt: inspectAt ?? now, solveAt: phase === 'solving' ? now : null } };
   });
@@ -702,7 +687,7 @@ platformCompetitionBracketRoutes.post('/platform/competitions/matches/:id/result
   const number = integerField(body, 'gameNumber', { required: true, min: 1 })!;
   const result = validateCompetitionAttempt(body);
   if (result.penalty === 'DNS') badRequest('Use DNF for an unsuccessful game');
-  return playMatch(c, actor, id, number, 'result', body, true, async ({ match, side, game, now, save }) => {
+  return playMatch(c, actor, id, number, 'result', body, async ({ match, side, game, now, save }) => {
     if (match.device !== 'ordinary') conflict('Smart cube results require a verified device report');
     let official = result;
     const solveAt = game[`solve_${side}_at`];
@@ -737,7 +722,8 @@ platformCompetitionBracketRoutes.post('/platform/competitions/matches/:id/games/
   const issued = stringField(body, 'serverIssuedAt', { required: true, max: 64 });
   const scramble = stringField(body, 'scramble', { required: true, max: 2000 });
   const facelets = stringField(body, 'startFacelets', { required: true, min: 54, max: 54 });
-  return playMatch(c, actor, id, number, 'device-start', body, true, async ({ db, match, side, game, now, save }) => {
+  const lateConnection = booleanField(body, 'lateConnection') === true;
+  return playMatch(c, actor, id, number, 'device-start', body, async ({ db, match, side, game, now, save }) => {
     if (match.device !== 'smart' || game.start_at!.toISOString() !== issued || game.scramble !== scramble || game[`run_${side}`]) {
       conflict('A new smart cube run requires the current server-issued scramble');
     }
@@ -748,8 +734,8 @@ platformCompetitionBracketRoutes.post('/platform/competitions/matches/:id/games/
     }
     if (facelets !== smartCubeTargetFacelets(scramble!)) badRequest('The cube must match the issued scramble');
     const runId = randomUUID();
-    await platformQuery(db, `UPDATE platform_competition_match_games SET run_${side}=$3::uuid,run_${side}_at=$4,inspect_${side}_at=$4,phase_${side}='inspecting'
-      WHERE match_id=$1::uuid AND game_number=$2`, [id, number, runId, now]);
+    await platformQuery(db, `UPDATE platform_competition_match_games SET run_${side}=$3::uuid,run_${side}_at=$4,inspect_${side}_at=$4,phase_${side}='inspecting',late_device_connection_${side}=$5
+      WHERE match_id=$1::uuid AND game_number=$2`, [id, number, runId, now, lateConnection]);
     return { status: 201, body: { runId, status: 'started', startedAt: now } };
   });
 });
@@ -759,12 +745,12 @@ platformCompetitionBracketRoutes.post('/platform/competitions/matches/:id/games/
   const { id, number } = gameParams(c);
   const body = await readJsonObject(c);
   const report = validateCompetitionDeviceReport(body);
-  return playMatch(c, actor, id, number, 'device-report', body, true, async ({ db, match, side, game, now, save }) => {
+  return playMatch(c, actor, id, number, 'device-report', body, async ({ db, match, side, game, now, save }) => {
     const started = game[`run_${side}_at`];
     if (match.device !== 'smart' || game[`run_${side}`] !== report.runId || !started
       || game.start_at!.toISOString() !== report.serverIssuedAt || game.scramble !== report.scramble) conflict('The device report does not match the active game');
     const solve = arenaSolveAt(started, now, report.inspectionMs);
-    const reason = arenaDnfReason(game.start_at!, started, game[`solve_${side}_at`] ?? solve, now);
+    const reason = arenaDnfReason(game.start_at!, started, game[`solve_${side}_at`] ?? solve, now, true, game[`late_device_connection_${side}`]);
     if (reason || report.disconnected) {
       await save({ ...DNF, dnfReason: reason ?? 'disconnected' });
       return { status: 200, body: { status: 'DNF' } };
@@ -833,7 +819,9 @@ async function closeNoShowMatch(db: PlatformDb, match: SeatMatch) {
 
 export async function closeExpiredCompetitionGames(db: PlatformDb) {
   const deadline = (side: PlayerSide) => `CASE WHEN t.competition_device='smart' THEN
-    COALESCE(g.solve_${side}_at,COALESCE(g.inspect_${side}_at,g.run_${side}_at)+$2*INTERVAL '1 millisecond',g.start_at)+$1*INTERVAL '1 millisecond'
+    (CASE WHEN g.late_device_connection_${side} THEN g.start_at ELSE
+      COALESCE(g.solve_${side}_at,COALESCE(g.inspect_${side}_at,g.run_${side}_at)+$2*INTERVAL '1 millisecond',g.start_at)
+    END)+$1*INTERVAL '1 millisecond'
     ELSE COALESCE(g.solve_${side}_at+$1*INTERVAL '1 millisecond',g.inspect_${side}_at+INTERVAL '17 seconds',g.start_at+$1*INTERVAL '1 millisecond') END`;
   const expired = `(m.status='in_progress' AND g.start_at IS NOT NULL
       AND (t.competition_device='smart' OR g.authoritative_timing)
@@ -906,6 +894,8 @@ export function startCompetitionBracketScheduling() {
       const retired = await platformTransaction(closeExpiredCompetitionGames);
       for (const match of retired) void retireCompetitionVideoGeneration(match.id, match.video_generation, true);
       await platformTransaction(sweepCompetitionArenas);
+      const completedRooms = await platformTransaction(sweepCompetitionCompletion);
+      for (const room of completedRooms) void retireCompetitionVideoGeneration(room.id, room.generation, room.duel);
     } catch (error) { console.warn('Competition timeout settlement failed', error); }
     finally { settling = false; }
   };

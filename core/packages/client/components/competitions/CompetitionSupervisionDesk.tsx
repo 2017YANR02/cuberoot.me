@@ -1,12 +1,13 @@
 import LiquidGlassChips from '@/components/LiquidGlassChips';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowLeft, Camera, ChevronRight } from '@app-foundation/icons/lucide';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { ArrowLeft, Camera, ChevronRight, GripVertical } from '@app-foundation/icons/lucide';
 import { ResizeDivider } from '@app-foundation/navigation-ui/resize-divider';
 import '@app-foundation/navigation-ui/resize-divider.css';
 import { Flag } from '@/components/Flag';
 import { EventIcon } from '@/components/EventIcon/EventIcon';
 import { useIsMobile } from '@/hooks/useIsMobile';
 import { useT } from '@/hooks/useT';
+import { competitionErrorMessage } from './competition-error';
 import { useLang } from '@/i18n/tr';
 import { displayCuberName } from '@/lib/cuber-name-display';
 import { eventDisplayName } from '@/lib/wca-events';
@@ -40,6 +41,19 @@ function useSupervisionSelection(selectedId: string | undefined, mobile: boolean
   return { stage, origin };
 }
 
+function useSupervisionWidth(label: string, mobile: boolean) {
+  const workspace = useRef<HTMLDivElement>(null);
+  const queue = useRef<HTMLElement>(null);
+  const queueId = useId();
+  const divider = !mobile && <ResizeDivider className="competition-supervision-divider" aria-controls={queueId}
+    label={label} getSize={() => queue.current?.getBoundingClientRect().width ?? 0}
+    onResize={(_, width) => {
+      workspace.current?.style.setProperty('--competition-queue-width', `${Math.round(width)}px`);
+      return queue.current?.getBoundingClientRect().width;
+    }}><GripVertical size={15} aria-hidden /></ResizeDivider>;
+  return { workspace, queue, queueId, divider };
+}
+
 export function CompetitionDuelSupervisionDesk({ competitionId, matches, entries, activeId, onSelect, onRuling, renderRoom }: {
   competitionId: string; matches: CompetitionBracketMatch[]; entries: Entry[]; activeId: string;
   onSelect(id: string | null): void; onRuling: () => void; renderRoom(match: CompetitionBracketMatch, grid: SupervisionCameraGrid): ReactNode;
@@ -55,8 +69,7 @@ export function CompetitionDuelSupervisionDesk({ competitionId, matches, entries
   const [now, setNow] = useState(0);
   const [action, setAction] = useState<{ id: string; busy: boolean; message: string; error?: boolean } | null>(null);
   const [confirmation, setConfirmation] = useState<{ id: string; action: CompetitionJudgeAction; side?: 'a' | 'b'; game?: number } | null>(null);
-  const workspace = useRef<HTMLDivElement>(null);
-  const queue = useRef<HTMLElement>(null);
+  const { workspace, queue, queueId, divider } = useSupervisionWidth(t('调整桌台队列宽度', 'Resize match queue'), mobile);
   useEffect(() => {
     let active = true;
     let pending = false;
@@ -95,7 +108,7 @@ export function CompetitionDuelSupervisionDesk({ competitionId, matches, entries
   function table(match: CompetitionBracketMatch) {
     const code = competitionMatchCode(match);
     if (match.status === 'pending' || !match.playerA || !match.playerB) return code;
-    return `${t('桌', 'Table')} T${String(match.number).padStart(2, '0')} · ${code}`;
+    return `${t('桌', 'Table')} T${String(match.number).padStart(2, '0')} (${code})`;
   }
   const clock = (ms: number) => {
     const seconds = Math.max(0, Math.floor(ms / 1000));
@@ -107,7 +120,7 @@ export function CompetitionDuelSupervisionDesk({ competitionId, matches, entries
   ] as const);
   function blocker(match: CompetitionBracketMatch) {
     if (match.status === 'completed') return t('本场结束', 'Match complete');
-    if (match.status === 'in_progress') return t('监考中', 'In progress');
+    if (match.status === 'in_progress') return t('监督中', 'Supervising');
     const seats = players(match);
     if (seats.some(seat => !seat.id)) return t('等待选手落位', 'Waiting for seats');
     const checkIn = seats.find(seat => !seat.checked);
@@ -116,7 +129,7 @@ export function CompetitionDuelSupervisionDesk({ competitionId, matches, entries
     if (offline) return t(`等 ${offline.name} 开摄像头`, `Waiting for ${offline.name} to turn on their camera`);
     if (seats.some(seat => seat.camera === undefined)) return t('等待摄像头状态', 'Waiting for camera status');
     const waiting = seats.find(seat => !seat.ready);
-    return waiting ? t(`等 ${waiting.name} 就绪`, `Waiting for ${waiting.name} to get ready`) : t('可发车', 'Ready to start');
+    return waiting ? t(`等 ${waiting.name} 就绪`, `Waiting for ${waiting.name} to get ready`) : t('可开赛', 'Ready to start');
   }
   const participant = (person: ReturnType<typeof players>[number]) => <span className="competition-judge-identity">
     {person.country ? <Flag iso2={person.country} spanClassName="country-flag" imgClassName="country-flag-ct" />
@@ -138,7 +151,7 @@ export function CompetitionDuelSupervisionDesk({ competitionId, matches, entries
       setAction({ id: request.id, busy: false, message: request.action === 'remind' ? t('已发送提醒', 'Reminder sent') : t('裁决已记录', 'Ruling recorded') });
       onRuling();
     } catch (error) {
-      setAction({ id: request.id, busy: false, error: true, message: error instanceof Error ? error.message : t('操作未完成', 'Could not apply action') });
+      setAction({ id: request.id, busy: false, error: true, message: competitionErrorMessage(error, t('裁决提交失败，请重试。', 'Could not submit the ruling. Try again.')) });
     }
   }
   const waitingSince = selected?.noShowDeadlineAt && now ? Date.parse(selected.noShowDeadlineAt) - now : null;
@@ -150,13 +163,15 @@ export function CompetitionDuelSupervisionDesk({ competitionId, matches, entries
       const identity = participants[selected.id]?.[person.side];
       const video = identity && camera ? camera(identity) : null;
       return <section key={person.side}>
-        <h3>{participant(person)}</h3>{video || <Camera size={25} aria-hidden />}{indicators(person)}
+        <h3>{participant(person)}</h3>
+        <div className="competition-judge-camera-view">{video || <Camera size={25} aria-hidden />}</div>
+        {indicators(person)}
       </section>;
     })}
   </div>;
   const confirm = selected && confirmation?.id === selected.id && confirmation;
-  return <div ref={workspace} className="competition-supervision competition-judge-desk" data-selected={!!selected || undefined}>
-    <aside ref={queue} id="competition-judge-queue" className="competition-supervision-queue" aria-label={t('按桌排队', 'Match queue')}>
+  return <div ref={workspace} className="competition-supervision competition-supervision-resizable competition-judge-desk" data-selected={!!selected || undefined}>
+    <aside ref={queue} id={queueId} className="competition-supervision-queue" aria-label={t('按桌排队', 'Match queue')}>
       <h2>{t('按桌排队', 'Match queue')}</h2>
       <LiquidGlassChips
         ariaLabel={t('筛选桌台状态', 'Filter tables by status')}
@@ -164,7 +179,7 @@ export function CompetitionDuelSupervisionDesk({ competitionId, matches, entries
           { value: 'all', label: t('全部', 'All') },
           { value: 'ready', label: t('候场', 'Ready seats') },
           { value: 'waiting', label: t('待落位', 'Awaiting seats') },
-          { value: 'in_progress', label: t('监考中', 'In progress') },
+          { value: 'in_progress', label: t('监督中', 'Supervising') },
           { value: 'completed', label: t('已完成', 'Complete') },
         ] as const}
         value={filter}
@@ -181,20 +196,14 @@ export function CompetitionDuelSupervisionDesk({ competitionId, matches, entries
         </button>
       </li>)}</ul>
     </aside>
-    {!mobile && <ResizeDivider className="competition-supervision-divider" aria-controls="competition-judge-queue"
-      label={t('调整桌台队列宽度', 'Resize match queue')}
-      getSize={() => queue.current?.getBoundingClientRect().width ?? 0}
-      onResize={(_, width) => {
-        workspace.current?.style.setProperty('--competition-queue-width', `${Math.round(width)}px`);
-        return queue.current?.getBoundingClientRect().width;
-      }} />}
-    <section ref={stage} className="competition-supervision-stage competition-judge-stage" tabIndex={-1} aria-label={t('主监考席', 'Supervision desk')}>
+    {divider}
+    <section ref={stage} className="competition-supervision-stage competition-judge-stage" tabIndex={-1} aria-label={t('监督席', 'Supervision desk')}>
       {selected ? <>
         <header>
           <button type="button" className="competition-secondary competition-queue-back" aria-label={t('返回对局桌次', 'Back to match tables')}
             onClick={() => onSelect(null)}><ArrowLeft size={18} aria-hidden /></button>
           <div><h2 className="competition-code">{table(selected)}</h2>
-            <p>{competitionBracketRound(selected.side, selected.round, t)} · BO{selected.bestOf}{selected.gameNumber ? ` · G${selected.gameNumber}` : ''}</p></div>
+            <p>{competitionBracketRound(selected.side, selected.round, t)} (BO{selected.bestOf}){selected.gameNumber ? t(` 第 ${selected.gameNumber} 局`, ` Game ${selected.gameNumber}`) : ''}</p></div>
         </header>
         <div className="competition-judge-context">
           <strong>{blocker(selected)}</strong>
@@ -204,7 +213,7 @@ export function CompetitionDuelSupervisionDesk({ competitionId, matches, entries
         </div>
         {mayJoin ? renderRoom(selected, cameraGrid) : cameraGrid()}
         {(selected.status === 'ready' || selected.status === 'in_progress') && <div className="competition-judge-controls">
-          {players(selected).filter(person => person.id && assigned.has(person.id)).map(person => <div key={person.side}>
+          {players(selected).filter(person => person.id && assigned.has(person.id)).map(person => <div key={person.side} data-side={person.side}>
             <span>{participant(person)}</span>
             <div className="competition-toolbar">
             {(!person.ready || person.camera === false) && selected.status === 'ready' &&
@@ -224,7 +233,7 @@ export function CompetitionDuelSupervisionDesk({ competitionId, matches, entries
               onClick={() => setConfirmation({ id: selected.id, action: 'absence' })}>{actionLabels.absence}</button>
           </div>
           {confirm && <div className="competition-judge-confirm">
-            <strong>{t('确认裁决', 'Confirm ruling')} · {actionLabels[confirm.action]}{confirm.side ? ` · ${players(selected).find(person => person.side === confirm.side)?.name}` : ''}</strong>
+            <strong>{t('确认裁决', 'Confirm ruling')} ({actionLabels[confirm.action]}{confirm.side ? `, ${players(selected).find(person => person.side === confirm.side)?.name}` : ''})</strong>
             <button type="button" className="competition-primary" onClick={() => void apply(confirm)}>{t('确认', 'Confirm')}</button>
             <button type="button" className="competition-secondary" onClick={() => setConfirmation(null)}>{t('取消', 'Cancel')}</button>
           </div>}
@@ -242,15 +251,16 @@ export function CompetitionSupervisionDesk({ entries, activeId, onSelect, render
   const t = useT();
   const lang = useLang();
   const mobile = useIsMobile(859);
-  const labels = [t('已检录待开赛', 'Checked in · waiting to start'), t('进行中', 'In progress'),
+  const labels = [t('已检录，等待开赛', 'Checked in and waiting to start'), t('进行中', 'In progress'),
     t('未检录', 'Awaiting check-in'), t('已完赛', 'Finished')];
   const groups = phases.map((match, index) => ({ label: labels[index], entries: entries.filter(match) }));
   const selected = entries.find(entry => entry.id === activeId) ??
     (!mobile ? groups.find(group => group.entries.length)?.entries[0] : undefined);
   const { stage, origin } = useSupervisionSelection(selected?.id, mobile);
+  const { workspace, queue, queueId, divider } = useSupervisionWidth(t('调整候场队列宽度', 'Resize competitor queue'), mobile);
 
-  return <div className="competition-supervision" data-selected={!!selected || undefined}>
-    <aside className="competition-supervision-queue" aria-label={t('候场队列', 'Competitor queue')}>
+  return <div ref={workspace} className="competition-supervision competition-supervision-resizable" data-selected={!!selected || undefined}>
+    <aside ref={queue} id={queueId} className="competition-supervision-queue" aria-label={t('候场队列', 'Competitor queue')}>
       <h2>{t('候场队列', 'Competitor queue')}</h2>
       {!entries.length && <p className="competition-muted">{t('还没有报名记录。', 'No registrations yet.')}</p>}
       {groups.filter(group => group.entries.length).map(group => <section key={group.label}>
@@ -258,14 +268,15 @@ export function CompetitionSupervisionDesk({ entries, activeId, onSelect, render
         <ul>{group.entries.map(entry => <li key={entry.id}>
           <button type="button" className="competition-queue-entry" aria-current={entry.id === selected?.id ? 'true' : undefined} onClick={event => { origin.current = event.currentTarget; onSelect(entry.id); }}>
             <EventIcon event={entry.project} />
-            <span><strong>{displayCuberName(entry.displayName, lang === 'zh')}</strong><small>{eventDisplayName(entry.project, lang === 'zh')} · {competitionDeviceName(entry.device, t)}</small></span>
+            <span><strong>{displayCuberName(entry.displayName, lang === 'zh')}</strong><small>{eventDisplayName(entry.project, lang === 'zh')} ({competitionDeviceName(entry.device, t)})</small></span>
             {entry.checkedInAt && !!entry.attemptNumber && !finished(entry) ? <span className="competition-queue-progress">{entry.attemptNumber}/5</span>
               : <ChevronRight size={15} aria-hidden />}
           </button>
         </li>)}</ul>
       </section>)}
     </aside>
-    <section ref={stage} className="competition-supervision-stage" tabIndex={-1} aria-label={t('主监考席', 'Supervision desk')}>
+    {divider}
+    <section ref={stage} className="competition-supervision-stage" tabIndex={-1} aria-label={t('监督席', 'Supervision desk')}>
       {selected ? <>
         <button type="button" className="competition-secondary competition-queue-back" aria-label={t('候场队列', 'Competitor queue')} onClick={() => onSelect(null)}><ArrowLeft size={18} aria-hidden /></button>
         {selected.checkedInAt || finished(selected) ? renderSeat(selected)

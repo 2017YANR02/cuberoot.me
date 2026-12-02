@@ -41,6 +41,7 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import { xorshift32, fnv1a32 } from '@/app/[lang]/timer/_lib/scramble/seeded_rng';
 import { ganV2Driver } from '@/app/[lang]/timer/_lib/bluetooth/gan_v2';
 import { qiyiDriver } from '@/app/[lang]/timer/_lib/bluetooth/qiyi';
+import { replyQiyiHello } from '@/tests/_qiyi_handshake';
 import { gocubeDriver } from '@/app/[lang]/timer/_lib/bluetooth/gocube';
 import { moyuDriver } from '@/app/[lang]/timer/_lib/bluetooth/moyu';
 import { giikerDriver } from '@/app/[lang]/timer/_lib/bluetooth/giiker';
@@ -365,9 +366,11 @@ async function makeQiyiRig(deviceName = QIYI_DEVICE, mac: string | null = QIYI_N
   qiyiResetCube(sb);
 
   const gatt = makeFakeGatt(deviceName, { [QIYI_SERVICE]: [QIYI_CHAR] });
+  const notify = gatt.char(QIYI_SERVICE, QIYI_CHAR);
+  const hello = replyQiyiHello(notify, mac ?? QIYI_NAME_MAC);
   const ourMoves: string[] = [];
   await qiyiDriver.start(gatt.asServer, (m) => ourMoves.push(m), { mac });
-  const notify = gatt.char(QIYI_SERVICE, QIYI_CHAR);
+  hello.mockRestore();
 
   return {
     sb,
@@ -448,7 +451,7 @@ describeIf('QiYi <-> csTimer qiyicube.js', () => {
     const theirs = rig.sb.writes.map((w) => w.bytes);
     const ours = rig.ourWrites.map((w) => w.bytes);
     expect(theirs.length).toBe(1);
-    expect(ours.length).toBe(1);
+    expect(ours.length).toBe(2); // app hello and acknowledgement of the fixture's cube hello
     expect(`hello=${ours[0].join(',')}`).toBe(`hello=${theirs[0].join(',')}`);
   });
 

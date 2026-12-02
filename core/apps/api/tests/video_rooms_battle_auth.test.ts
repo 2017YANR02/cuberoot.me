@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Hono } from 'hono';
 import { readFileSync } from 'node:fs';
+import { ParticipantInfo_State } from '@livekit/protocol';
 
 const mocks = vi.hoisted(() => ({
   query: vi.fn(),
@@ -91,6 +92,16 @@ describe('competition video admission', () => {
       expect(await response.json()).toMatchObject({ room: `competition-${id}-${generation}`, token: 'signed-jwt' });
     }
   });
+  it('admits the second account when the room summary still counts a disconnected participant', async () => {
+    const name = `competition-${id}-${generation}`;
+    mocks.actor.mockResolvedValue({ userId: 2, displayName: 'Supervisor' });
+    mocks.listRooms.mockResolvedValue([{ name, numParticipants: 2 }]);
+    mocks.listParticipants.mockResolvedValue([{ identity: 'u1', tracks: [] }]);
+
+    const response = await request();
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ room: name, identity: 'u2', maxParticipants: 2 });
+  });
   it('denies a registration cancelled during the capacity request', async () => {
     mocks.query.mockResolvedValueOnce([row]).mockResolvedValueOnce([]).mockResolvedValueOnce([]);
     expect((await request()).status).toBe(403);
@@ -103,13 +114,23 @@ describe('competition video admission', () => {
     }
     expect(mocks.toJwt).not.toHaveBeenCalled();
   });
-  it('requires both distinct participants to have an unmuted camera', async () => {
+  it('requires the entrant camera and the assigned supervisor online', async () => {
     const camera = { source: 'camera', muted: false };
-    mocks.listParticipants.mockResolvedValue([{ identity: 'u1', tracks: [camera] }, { identity: 'u2', tracks: [camera] }]);
+    const entrant = { identity: 'u1', state: ParticipantInfo_State.ACTIVE, tracks: [camera] };
+    const supervisor = { identity: 'u2', state: ParticipantInfo_State.ACTIVE, tracks: [] };
+    mocks.listParticipants.mockResolvedValue([entrant, supervisor]);
     expect(await competitionSupervisionReady(id, generation, 1, 2)).toBe(true);
     expect(await competitionSupervisionReady(id, generation, 1, 1)).toBe(false);
-    mocks.listParticipants.mockResolvedValue([{ identity: 'u1', tracks: [camera] }, { identity: 'u2', tracks: [{ ...camera, muted: true }] }]);
-    expect(await competitionSupervisionReady(id, generation, 1, 2)).toBe(false);
+
+    for (const roster of [
+      [entrant],
+      [entrant, { ...supervisor, identity: 'u3' }],
+      [entrant, { ...supervisor, state: ParticipantInfo_State.JOINING }],
+      [{ ...entrant, tracks: [{ ...camera, muted: true }] }, supervisor],
+    ]) {
+      mocks.listParticipants.mockResolvedValueOnce(roster);
+      expect(await competitionSupervisionReady(id, generation, 1, 2)).toBe(false);
+    }
     mocks.listParticipants.mockRejectedValueOnce(new Error('unavailable'));
     expect(await competitionSupervisionReady(id, generation, 1, 2)).toBe(false);
   });
