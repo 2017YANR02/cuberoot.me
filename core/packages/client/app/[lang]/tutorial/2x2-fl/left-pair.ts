@@ -34,6 +34,25 @@ export function flCornerPairState(first: AlgStickerPlacement, second: AlgSticker
 export const FL_LEFT_PAIR_GOAL = flCornerPairState(
   { positionIndex: FL_LEFT_BACK, face: 'D' }, { positionIndex: FL_LEFT_FRONT, face: 'D' },
 );
+
+/** Locate each corner by its home index and track the sticker from its U or D face. */
+export function flCornerPlacements(setup: string): AlgStickerPlacement[] {
+  const cube = new CubeData(2);
+  const verticalStickers = new Map<number, number>();
+  for (let home = 0; home < 8; home++) {
+    const { netFace, index } = poses[3 * home + 1];
+    verticalStickers.set(cube.faces[netFace][index], home);
+  }
+  for (const turn of parseAlgorithm(setup)) cube.turn(turn);
+  const placements: AlgStickerPlacement[] = [];
+  for (const [i, { face, netFace, index }] of poses.entries()) {
+    const home = verticalStickers.get(cube.faces[netFace][index]);
+    if (home !== undefined) {
+      placements[home] = { positionIndex: Math.floor(i / 3), face: FACE[face] as AlgStickerPlacement['face'] };
+    }
+  }
+  return placements;
+}
 const recognitionGoal = flCornerPairState(
   { positionIndex: FL_WRG_HOME, face: 'D' }, { positionIndex: FL_WGO_HOME, face: 'D' },
 );

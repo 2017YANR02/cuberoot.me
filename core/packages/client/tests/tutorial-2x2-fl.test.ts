@@ -3,13 +3,15 @@ import { Face } from '@cuberoot/visualcube';
 import { FACE } from '@cuberoot/puzzle-render-core/engine/define';
 import { ENGINE_TO_VC_FACE, netIndexOf } from '@cuberoot/puzzle-render-core/engine/nxn/netIndex';
 import { TwistAction } from '@cuberoot/puzzle-render-core/engine/nxn/twister';
+import { invertMoveString } from '@cuberoot/shared/alg-notation';
 import {
   FL_CASES, FL_EXAMPLE, FL_RECOGNITION_EXAMPLES, FL_TWISTS, createFlAlignmentDemo, flAlignedTwist, flCaseGroups,
   flCornerLayer, flRecognitionGroup, flSectionId, hasLeftPair, isFlPracticeTurn,
   randomFlAlignmentRound, randomFlFourthCornerSetup, randomFlLayerQuizSetup, randomFlTwistQuizSetup,
 } from '@/app/[lang]/tutorial/2x2-fl/lesson-data';
 import { FL_LEFT_PAIR_GOAL, flCornerPairState, randomFlCornerQuizSetup, randomFlLeftPairSetup, solveFlLeftPair } from '@/app/[lang]/tutorial/2x2-fl/left-pair';
-import { isWhiteFirstLayer, twoByTwoState } from '@/app/[lang]/tutorial/lib/2x2-state';
+import { buildFlWalkthrough, FL_WALKTHROUGH_SCRAMBLE, randomFlWalkthroughScramble } from '@/app/[lang]/tutorial/2x2-fl/walkthrough-data';
+import { isWhiteFirstLayer, TWO_BY_TWO_ORIENTATION, twoByTwoState } from '@/app/[lang]/tutorial/lib/2x2-state';
 import { CUBE_ORIENTATIONS } from '@/lib/cube-orientation';
 import type { CubeFace } from '@/lib/cube-colors';
 
@@ -36,6 +38,29 @@ function visiblePair(moves: string, first = 'BOW', second = 'BRW') {
 }
 
 describe('2×2 FL source cases', () => {
+  it('rebuilds the complete FL demonstration for a new scramble in the white-up, green-front frame', async () => {
+    const initial = buildFlWalkthrough(FL_WALKTHROUGH_SCRAMBLE, TWO_BY_TWO_ORIENTATION);
+    expect(initial.item).toBe(FL_EXAMPLE.case);
+    expect(initial.leftPairTurns.join(' ')).toBe(TWO_BY_TWO_ORIENTATION + ' ' + FL_EXAMPLE.leftPairMoves);
+    expect(buildFlWalkthrough('', '').formulaTurns).toEqual([]);
+
+    let seed = 42;
+    const rng = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32;
+    let previous = FL_WALKTHROUGH_SCRAMBLE;
+    for (let i = 0; i < 24; i++) {
+      const scramble = await randomFlWalkthroughScramble(previous, rng);
+      expect(scramble).not.toBe(previous);
+      expect(scramble).toMatch(/^[URF2' ]+$/);
+      previous = scramble;
+      const orientation = CUBE_ORIENTATIONS[i].value;
+      const { leftPairTurns, alignmentTurns, formulaTurns } = buildFlWalkthrough(scramble, orientation);
+      const paired = [invertMoveString(orientation), scramble, ...leftPairTurns];
+      expect(hasLeftPair(twoByTwoState(paired.join(' '))), scramble).toBe(true);
+      const final = twoByTwoState([...paired, ...alignmentTurns, ...formulaTurns].join(' '));
+      expect(isWhiteFirstLayer(final), scramble).toBe(true);
+    }
+  });
+
   it('allows any dragged amount on the practice face without accepting a different layer', () => {
     for (const face of ['U', 'R'] as const) {
       for (const turns of [1, 2, 3, 4, 12]) {
@@ -88,6 +113,9 @@ describe('2×2 FL source cases', () => {
           expect(Object.values(second).sort().join(''), item.id).toBe('GOW');
           const colors = size === 2 ? ['O', 'G'] : ['W', 'O', 'G'];
           expect(second[wgoFace], item.id).toBe(colors[index % 3]);
+          const walkthrough = buildFlWalkthrough(item.setup, '');
+          expect(walkthrough.item, item.id).toBe(item);
+          expect(second[walkthrough.fourthStickerFace], item.id).toBe('W');
         }
       }
     }

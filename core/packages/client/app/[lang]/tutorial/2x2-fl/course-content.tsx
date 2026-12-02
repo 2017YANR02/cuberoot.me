@@ -1,20 +1,31 @@
 'use client';
 
-import { useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Play } from '@app-foundation/icons/lucide';
-import { Axis } from '@cuberoot/visualcube';
+import { AllFaces, Axis, CubeData, Face, parseAlgorithm } from '@cuberoot/visualcube';
+import { FACE } from '@cuberoot/puzzle-render-core/engine/define';
+import { engineHomeSid } from '@cuberoot/puzzle-render-core/engine/nxn/netIndex';
 import { FM_FIXED_COLOR, FM_IGNORED, FM_REGULAR } from '@cuberoot/puzzle-render-core/engine/nxn/stickering';
 import { AlgFormulaReadRow } from '@/components/AlgFormulaRow';
-import AlgPlayer from '@/components/AlgPlayer/AlgPlayer';
+import AlgPlayer, { type AlgPlayerHandle } from '@/components/AlgPlayer/AlgPlayer';
+import { dimStickerColors } from '@/components/AlgPlayer/sticker-hint-fade';
 import { VisualCube } from '@/components/VisualCube';
 import { T, tr } from '@/i18n/tr';
 import { orientedCubeFaceColors } from '@/lib/cube-orientation';
+import { syncPlayerToMoveCount } from '@/lib/recon-alg-utils';
 import { stageStickerColors } from '@/lib/sim-stage-thumbnail';
-import { CUBE_FRAMING_EDGE, LessonPane, TutorialAlgDemo } from '../components/InteractiveTutorial';
-import useTeachingFollow from '../components/useTeachingFollow';
+import type { CubeFace } from '@/lib/cube-colors';
+import { CUBE_FRAMING_EDGE, TutorialAlgDemo } from '../components/InteractiveTutorial';
+import WalkthroughPane from '../components/WalkthroughPane';
+import useTwoByTwoWalkthroughView, {
+  easeWalkthroughView, interpolateWalkthroughView, type WalkthroughObservationFrame,
+} from '../components/useTwoByTwoWalkthroughView';
+import { FL_LEFT_BACK, FL_LEFT_FRONT } from './left-pair';
+import { buildFlWalkthrough, FL_WALKTHROUGH_SCRAMBLE, randomFlWalkthroughScramble } from './walkthrough-data';
 import {
-  FL_CASES, FL_CHAPTERS, FL_EXAMPLE, FL_GROUPS, FL_RECOGNITION_EXAMPLES, FL_VIEWS,
-  flCaseGroups, flCaseLabel, flPalette, flSectionHeading, flSectionId,
+  FL_CASES, FL_CHAPTERS, FL_EXAMPLE, FL_GROUPS, FL_LAST_STICKERS, FL_RECOGNITION_EXAMPLES, FL_REFERENCE_STICKERS,
+  FL_TWISTS, FL_VIEWS,
+  flBottomColorDirection, flCaseGroups, flCaseLabel, flPalette, flSectionHeading, flSectionId,
   type FlCase, type FlChapter, type FlGroup, type FlPalette, type FlTwist, FL_WRG_HOME,
 } from './lesson-data';
 
@@ -167,46 +178,186 @@ export function CaseIndex({ chapter, twist, orientation }: { chapter: FlChapter;
   </div>;
 }
 
-function walkthroughStages({ color, backLeft, frontLeft, reference, last }: FlPalette) {
+const allStickers = ['U', 'R', 'F', 'D', 'L', 'B'].flatMap(face => Array.from({ length: 4 }, (_, index) => face + index));
+const leftPairStickers = [
+  ...[FACE.D, FACE.B, FACE.L].map(face => engineHomeSid(FL_LEFT_BACK, face, 2)),
+  ...[FACE.D, FACE.F, FACE.L].map(face => engineHomeSid(FL_LEFT_FRONT, face, 2)),
+];
+const firstLayerStickers = [...leftPairStickers, ...FL_REFERENCE_STICKERS, ...FL_LAST_STICKERS];
+const otherThanLeftPair = allStickers.filter(sticker => !leftPairStickers.includes(sticker));
+const otherThanFirstLayer = allStickers.filter(sticker => !firstLayerStickers.includes(sticker));
+const fadeMs = 360;
+const pairObservationMs = 2200;
+const recognitionObservationMs = 4000;
+const finishObservationMs = 2200;
+const stickerDirections = {
+  U: { zh: '朝上', en: 'up' },
+  R: { zh: '朝右', en: 'right' },
+  F: { zh: '朝前', en: 'forward' },
+  D: { zh: '朝下', en: 'down' },
+  L: { zh: '朝左', en: 'left' },
+  B: { zh: '朝后', en: 'backward' },
+};
+
+function walkthroughStickers(orientation: string) {
+  const stickers = new CubeData(2, Object.fromEntries(AllFaces.map(face => [
+    face, Array.from({ length: 4 }, (_, index) => Face[face] + index),
+  ])));
+  for (const move of parseAlgorithm(orientation)) stickers.turn(move);
+  const inScrambleFrame = (ids: string[]) => ids.map(id => stickers.faces[Face[id[0] as CubeFace]][Number(id[1])] as string);
+  return { otherThanPair: inScrambleFrame(otherThanLeftPair), otherThanLayer: inScrambleFrame(otherThanFirstLayer) };
+}
+
+type FlWalkthrough = ReturnType<typeof buildFlWalkthrough>;
+
+function walkthroughStages({ color }: FlPalette, example: FlWalkthrough) {
+  const { leftPairTurns, thirdOnTop, alignmentTurns, formulaTurns } = example;
   const bottom = color('D');
-  const left = color('L');
+  const leftPairEnd = leftPairTurns.length;
+  const alignmentEnd = leftPairEnd + alignmentTurns.length;
+  const firstLayerEnd = alignmentEnd + formulaTurns.length;
+  const target = thirdOnTop ? { zh: '顶层左前', en: 'top front-left' } : { zh: '底层右前', en: 'bottom front-right' };
   return [
-    { from: 0, alg: FL_EXAMPLE.leftPairMoves, title: { zh: '拼左侧角对', en: 'Build the left pair' },
-      note: { zh: `先放${backLeft.zh}，再插入${frontLeft.zh}，让${left.zh}格在左侧并排。`,
-        en: `Place the ${backLeft.en}, then insert the ${frontLeft.en} to make a ${left.en} row on the left.` } },
-    { from: 2, alg: FL_EXAMPLE.alignment, title: { zh: `把${reference.zh}摆到顶层左前`, en: 'Align at top front-left' },
-      note: { zh: `${reference.zh}的${bottom.zh}格朝上，是 0 组。${last.zh}在顶层右后，也是${bottom.zh}格朝上。`,
-        en: `The ${reference.en} has ${bottom.en} on top, so this is group 0. The ${last.en} is at top back-right with ${bottom.en} up.` } },
-    { from: 3, alg: FL_EXAMPLE.case.algs[0], title: { zh: '一起归位剩下两角', en: 'Insert the last two corners' },
-      note: { zh: `检查底面四格全${bottom.zh}，四个侧面的底排各自同色。`,
-        en: `Check the four ${bottom.en} stickers on the bottom and the matching bottom rows on all sides.` } },
+    { id: 0, from: 0, turns: leftPairTurns, title: { zh: '拼左侧角对', en: 'Build the left pair' },
+      note: { zh: '拼好前两个角块', en: 'Solve the first two corners' } },
+    { id: 1, from: leftPairEnd, turns: alignmentTurns, title: { zh: '摆第三、第四角块', en: 'Position corners 3 and 4' },
+      note: alignmentTurns.length ? { zh: `把第三角块摆到${target.zh}，第四角块也摆到公式起手状态`,
+        en: `Place corner 3 at ${target.en} and bring corner 4 into position for the algorithm` }
+        : { zh: '第三、第四角块已经在公式起手状态', en: 'Corners 3 and 4 are already positioned for the algorithm' } },
+    { id: 2, from: alignmentEnd, turns: [], title: { zh: '识别公式组', en: 'Recognize the group' } },
+    { id: 3, from: alignmentEnd, turns: formulaTurns, title: { zh: '一起归位剩下两角', en: 'Insert the last two corners' },
+      note: { zh: '用刚选出的公式，一次归位第三、第四角块',
+        en: 'Apply the selected algorithm to solve the third and fourth corners together' } },
+    { id: 4, from: firstLayerEnd, turns: [], title: { zh: '第一层已完成', en: 'First layer complete' },
+      note: { zh: `底面四格全${bottom.zh}，四个侧面的底排各自同色`,
+        en: `All four bottom stickers are ${bottom.en}, and the bottom row on each side matches` } },
   ];
 }
-const markers = [2, 3];
 export const walkthroughHeading = { zh: '从打乱到第一层', en: 'From scramble to first layer' };
 
 export function FirstLayerDemo({ orientation }: { orientation: string }) {
+  const player = useRef<AlgPlayerHandle>(null);
+  const [example, setExample] = useState(() => ({
+    scramble: FL_WALKTHROUGH_SCRAMBLE, ...buildFlWalkthrough(FL_WALKTHROUGH_SCRAMBLE, orientation),
+  }));
+  const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [step, setStep] = useState(0);
-  const stages = walkthroughStages(flPalette(orientation));
-  const activeStage = stages.findLastIndex(stage => step >= stage.from);
-  const { paneProps, playbackProps } = useTeachingFollow(step, 'fl-walkthrough');
-  return <LessonPane layout="B" captionProps={{ ...paneProps, className: 'tutorial-follow-pane fl-walkthrough-caption' }}
-    cube={<div className="course-cube" data-course-cube {...playbackProps}>
-    <AlgPlayer puzzle="2x2" set="" orientation={orientation} engine="sim" fillPane maxFramingEdge={CUBE_FRAMING_EDGE}
-      setup={FL_EXAMPLE.setup} alg={FL_EXAMPLE.moves} sceneRot={FL_VIEWS.top}
-      stepMarkers={markers} pauseAfterSteps={markers} sectionPauseMs={600} moveDurationMs={720}
-      onStepChange={setStep} />
-  </div>}>
-    <div className="course-copy fl-demo-copy" data-course-section="walkthrough">
-      <h2><T {...walkthroughHeading} /></h2>
-      {step === 0 && <p className="fl-scramble"><T zh="打乱" en="Scramble" /> <code>{FL_EXAMPLE.setup}</code></p>}
-      <ol className="fl-demo-stages" aria-label={tr({ zh: '示范步骤', en: 'Walkthrough stages' })}>
-        {stages.map((stage, index) => <li key={stage.from} aria-current={index === activeStage ? 'step' : undefined}>
-          <h3><T {...stage.title} /></h3>
-          <code>{stage.alg}</code>
-          <p><T {...stage.note} /></p>
-        </li>)}
-      </ol>
-    </div>
-  </LessonPane>;
+  const [ready, setReady] = useState(false);
+  const [selectedStep, setSelectedStep] = useState<number | null>(null);
+  const [settledEnd, setSettledEnd] = useState(false);
+  const [observation, setObservation] = useState<{ phase: 'pair' | 'recognition' | 'finish'; tint: number } | null>(null);
+  const palette = flPalette(orientation);
+  const stages = walkthroughStages(palette, example);
+  const [, alignmentStage, recognitionStage, , finishStage] = stages;
+  const leftPairEnd = alignmentStage.from;
+  const alignmentEnd = recognitionStage.from;
+  const firstLayerEnd = finishStage.from;
+  const alg = [...example.leftPairTurns, ...example.alignmentTurns, ...example.formulaTurns].join(' ');
+  const markers = useMemo(() => [...new Set([leftPairEnd, alignmentEnd])].filter(at => at > 0 && at < firstLayerEnd),
+    [leftPairEnd, alignmentEnd, firstLayerEnd]);
+  const observationStops = useMemo(() => [...markers, firstLayerEnd], [markers, firstLayerEnd]);
+  const observationDuration = useCallback((at: number) =>
+    (at === leftPairEnd ? pairObservationMs : 0)
+    + (at === alignmentEnd && example.item ? recognitionObservationMs : 0)
+    + (at === firstLayerEnd ? finishObservationMs : 0),
+  [leftPairEnd, alignmentEnd, firstLayerEnd, example.item]);
+  const { otherThanPair, otherThanLayer } = useMemo(() => walkthroughStickers(orientation), [orientation]);
+  const current = selectedStep !== null ? stages[selectedStep]
+    : stages.findLast(stage => stage.turns.length && stage.from < step) ?? stages.find(stage => stage.turns.length) ?? finishStage;
+  const completed = step === firstLayerEnd && (observation ? observation.phase === 'finish' : settledEnd);
+  const reviewingRecognition = selectedStep === recognitionStage.id && step === alignmentEnd;
+  const recognizing = reviewingRecognition || observation?.phase === 'recognition';
+  const recognitionView = example.thirdOnTop ? FL_VIEWS.top : FL_VIEWS.bottom;
+  const leftPairComplete = observation?.phase === 'pair';
+  const displayed = completed ? finishStage : recognizing ? recognitionStage : current;
+  const item = example.item;
+  const twist = item && FL_TWISTS.find(entry => flSectionId(item.group, entry) === item.sectionId);
+  const completion = leftPairComplete ? { zh: '左侧角对已完成', en: 'Left pair complete' }
+    : recognizing && item && twist ? { zh: `${recognitionStage.title.zh} · ${FL_GROUPS[item.group].code} ${twist.symbol}`,
+      en: `${recognitionStage.title.en} · ${FL_GROUPS[item.group].code} ${twist.symbol}` } : undefined;
+  const direction = item && twist && flBottomColorDirection(item.group, twist);
+  const bottom = palette.color('D');
+  const fourthDirection = stickerDirections[example.fourthStickerFace];
+  const completionNote = leftPairComplete ? alignmentStage.note : recognizing && direction && item ? {
+    zh: `第三角块的${bottom.zh}格${direction.zh}。第四角块在${item.position.zh}，${bottom.zh}格${fourthDirection.zh}。`,
+    en: `The ${bottom.en} sticker on corner 3 faces ${direction.en}. Corner 4 is at ${item.position.en.toLowerCase()} with its ${bottom.en} sticker facing ${fourthDirection.en}.`,
+  } : undefined;
+  const tint = reviewingRecognition ? 1 : observation?.tint ?? 0;
+  const dimmed = leftPairComplete ? otherThanPair : otherThanLayer;
+  const overrides = useMemo(() => tint > 0 ? dimStickerColors(dimmed, '', tint) : undefined, [dimmed, tint]);
+
+  function renderObservation({ step: boundary, elapsed, reducedMotion, baseView }: WalkthroughObservationFrame) {
+    // If the next stage needs no turns, show the pair before the other result at the same stop.
+    const pairDuration = boundary === leftPairEnd ? pairObservationMs : 0;
+    const phase = elapsed < pairDuration ? 'pair' : boundary === firstLayerEnd ? 'finish' : 'recognition';
+    const localElapsed = phase === 'pair' ? elapsed : elapsed - pairDuration;
+    const duration = phase === 'pair' ? pairObservationMs : phase === 'finish' ? finishObservationMs : recognitionObservationMs;
+    const amount = Math.max(0, Math.min(1, localElapsed / fadeMs, (duration - localElapsed) / fadeMs));
+    const tint = reducedMotion ? 1 : Math.round(amount * 16) / 16;
+    setObservation(previous => previous?.phase === phase && previous.tint === tint ? previous : { phase, tint });
+    const view = phase === 'pair' ? { ...FL_VIEWS.top, x: -Math.PI / 7 }
+      : phase === 'finish' ? { ...baseView, x: -Math.PI / 7 }
+      : recognitionView;
+    return interpolateWalkthroughView(baseView, view, reducedMotion ? 1 : easeWalkthroughView(amount));
+  }
+
+  const viewProps = useTwoByTwoWalkthroughView({
+    player, alg, step, sequenceKey: example.scramble, openingSide: 'L',
+    pauses: observationStops, pauseMs: observationDuration, observationFrame: renderObservation,
+    heldView: reviewingRecognition ? recognitionView : undefined,
+  });
+
+  useEffect(() => {
+    const handle = player.current;
+    if (!ready || step !== firstLayerEnd || !handle) return;
+    const confirmEnd = () => {
+      if (player.current?.isUserMovePending?.(false) === false) setSettledEnd(true);
+    };
+    confirmEnd();
+    return handle.subscribeRenderedView?.(confirmEnd);
+  }, [ready, step]);
+
+  function updateMove(next: number) {
+    setStep(next);
+    setSettledEnd(false);
+    setObservation(null);
+    setSelectedStep(id => id !== null && stages[id].from === next ? id : null);
+  }
+
+  function seek(id: number) {
+    setObservation(null);
+    setSelectedStep(id);
+    syncPlayerToMoveCount(player.current?.getPlayer(), stages[id].from);
+  }
+
+  async function shuffle() {
+    if (loading) return;
+    setLoading(true);
+    setFailed(false);
+    try {
+      const scramble = await randomFlWalkthroughScramble(example.scramble);
+      const next = buildFlWalkthrough(scramble, orientation);
+      setExample({ scramble, ...next });
+      setReady(false);
+      updateMove(0);
+      setSelectedStep(null);
+    } catch {
+      setFailed(true);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return <WalkthroughPane captionClassName="fl-walkthrough-caption" scramble={example.scramble} position={step}
+    onRandomCase={shuffle} loading={loading} failed={failed}
+    stages={[{ title: { zh: '第一层', en: 'First layer' }, steps: stages.filter(stage =>
+      stage === finishStage || (stage === recognitionStage && item) || stage.turns.length || stage === displayed) }]}
+    currentStep={displayed.id} title={displayed.title} note={displayed.note} onSeek={seek}
+    completion={completion} completionNote={completionNote}
+    algGroups={displayed.turns.length ? [{ turns: displayed.turns }] : undefined}
+    activeTurn={step - displayed.from - 1}
+    cube={<AlgPlayer key={example.scramble} ref={player} puzzle="2x2" set="" orientation="" engine="sim" fillPane
+      maxFramingEdge={CUBE_FRAMING_EDGE} setup={example.scramble} alg={alg}
+      {...viewProps} stickerColorOverrides={overrides} stepMarkers={markers} onReady={() => setReady(true)} onStepChange={updateMove} />} />;
 }

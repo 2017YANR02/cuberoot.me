@@ -8,8 +8,8 @@ import { SettingsPopover } from '@/components/TrainingSettings';
 import { tr } from '@/i18n/tr';
 import InteractiveTutorial, { type CourseChapter, type CoursePosition } from '../components/InteractiveTutorial';
 import { TWO_BY_TWO_ORIENTATION } from '../lib/2x2-state';
-import { FL_CASES, FL_CHAPTERS, FL_TWISTS, flSectionId, type FlChapter } from './lesson-data';
-import { CaseIndex, ChapterOverview, FirstLayerDemo, Introduction, walkthroughHeading } from './course-content';
+import { FL_CASES, FL_CHAPTERS, FL_TWISTS, flPalette, flSectionHeading, flSectionId, type FlChapter } from './lesson-data';
+import { CaseIndex, ChapterOverview, FirstLayerDemo, FlTwistDiagram, Introduction, walkthroughHeading } from './course-content';
 import RecognitionLesson from './RecognitionLesson';
 import AlignmentExercise from './AlignmentExercise';
 import './first-layer.css';
@@ -39,7 +39,10 @@ const chaptersFor = (orientation: string): CourseChapter[] => [
           onSelect={twist => select(chapter, flSectionId(chapter, twist))} /> },
       ...FL_TWISTS.map(twist => ({
         id: flSectionId(chapter, twist),
-        title: { zh: twist.symbol, en: twist.symbol },
+        title: flSectionHeading(FL_CHAPTERS[chapter].groups[0], twist, flPalette(orientation)),
+        icon: <span className="tutorial-section-icon fl-section-icon" aria-hidden="true">
+          <FlTwistDiagram group={FL_CHAPTERS[chapter].groups[0]} twist={twist} orientation={orientation} size={28} />
+        </span>,
         index: () => <CaseIndex chapter={chapter} twist={twist} orientation={orientation} />,
       })),
     ],
@@ -47,7 +50,7 @@ const chaptersFor = (orientation: string): CourseChapter[] => [
   {
     id: walkthroughId,
     title: { zh: '完整示范', en: 'Full walkthrough' },
-    sections: [{ id: walkthroughId, title: walkthroughHeading, stage: () => <FirstLayerDemo orientation={orientation} /> }],
+    sections: [{ id: walkthroughId, title: walkthroughHeading, stage: () => <FirstLayerDemo key={orientation} orientation={orientation} /> }],
   },
 ];
 const cases = Object.values(FL_CASES).flat();
