@@ -117,7 +117,7 @@ export default function SolveComparisonDemo({ selected, reference }: { selected:
     </div>
     <p className="eg-comparison-demo-setup">
       <span><T zh="打乱" en="Scramble" /></span>
-      {failed ? <span className="eg-comparison-demo-value" role="status"><T zh="加载失败，请重试。" en="Couldn’t load. Try again." /></span>
+      {failed ? <span className="eg-comparison-demo-value" role="status"><T zh="加载失败，请重试" en="Couldn’t load. Try again." /></span>
         : <code className="eg-comparison-demo-value">{example?.setup ?? '—'}</code>}
     </p>
     <div className="eg-actions" role="group" aria-label={tr({ zh: '选择要播放的解法', en: 'Choose a solve to play' })}>

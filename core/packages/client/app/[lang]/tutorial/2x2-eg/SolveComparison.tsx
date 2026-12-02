@@ -127,8 +127,8 @@ export default function SolveComparison() {
         <td><strong>{item.algorithms}</strong></td>
       </tr>)}</tbody>
     </table>
-    <p className="sr-only" aria-live="polite"><T zh={`${selected.moves.toFixed(1)} 步，观察 ${selected.looks} 次，公式 ${selected.algorithms} 条。`}
-      en={`${selected.moves.toFixed(1)} moves, ${selected.looks} looks, and ${selected.algorithms} algorithms.`} /></p>
+    <p className="sr-only" aria-live="polite"><T zh={`${selected.moves.toFixed(1)} 步，观察 ${selected.looks} 次，公式 ${selected.algorithms} 条`}
+      en={`${selected.moves.toFixed(1)} moves, ${selected.looks} looks, and ${selected.algorithms} algorithms`} /></p>
     <p className="eg-comparison-caption"><T zh="观察次数按独立识别的阶段计，含起手观察，最后对齐并入收尾。跳步和预判会减少实际次数。"
       en="Looks count separately recognized stages, including inspection. Final alignment is part of the finish. Skips and one-looking can reduce this count." /></p>
     <SolveComparisonDemo selected={{ bottom, finish, paletteIndex: palettes.indexOf(palette) }} reference={referenceSelection} />

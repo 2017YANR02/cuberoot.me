@@ -12,13 +12,13 @@
 .eg-actions .eg-control:not(:disabled)[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
 .eg-actions .eg-control:disabled, .eg-copy > .eg-control:disabled { opacity: .55; cursor: default; }
 .eg-overview {
-  --eg-overview-cube-size: clamp(50px, min(21cqw, 17cqh), 96px);
+  --eg-overview-cube-size: clamp(48px, min(25cqw, 17cqh), 100px);
   --eg-overview-frame: 1px;
   --eg-overview-panel-padding: clamp(.25rem, 1.5cqh, .7rem);
-  --eg-overview-link-space: clamp(18px, 5cqh, 28px);
+  --eg-overview-link-space: clamp(18px, 4cqh, 28px);
   --eg-overview-arrow-size: 17px;
   width: min(100%, 506px);
-  padding-block: clamp(6px, 2cqh, 16px);
+  padding: clamp(6px, 2cqh, 16px) 0;
   text-align: center;
 }
 .eg-overview :is(.eg-overview-stages, .eg-overview-branches) {
@@ -48,7 +48,7 @@
 .eg-overview-node .puzzle-art > svg { width: 100%; height: 100%; }
 .eg-overview-branches { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .eg-overview-branches > li { position: relative; grid-template-rows: auto 1fr auto; padding-inline: .15rem; }
-.eg-overview-detail { font-size: .875rem; color: var(--muted-foreground); }
+.eg-overview-detail { font-size: .9375rem; color: var(--muted-foreground); }
 .eg-overview :is(.eg-overview-link, .eg-overview-branch-link) {
   display: grid;
   place-items: center;
@@ -64,6 +64,18 @@
   display: block;
   width: var(--eg-overview-arrow-size);
   height: var(--eg-overview-arrow-size);
+}
+@media (max-width: 760px) and (orientation: portrait) {
+  .eg-overview-stages > :first-child > .eg-overview-panel,
+  .eg-overview-stages > .eg-overview-panel {
+    grid-template: "cube title" auto / 1fr 1fr;
+    align-items: center;
+    padding-inline: 12%;
+  }
+  .eg-overview-stages > :first-child > .eg-overview-panel h2,
+  .eg-overview-stages > .eg-overview-panel h2 { grid-area: title; }
+  .eg-overview-stage-body { grid-area: cube; }
+  .eg-overview-branches > li { row-gap: .2rem; }
 }
 @container course-reading (max-height: 420px) {
   .eg-overview { --eg-overview-panel-padding: 3px; --eg-overview-link-space: 18px; }
@@ -85,7 +97,7 @@
       --eg-overview-panel-padding: clamp(5px, 2cqh, 10px);
       --eg-overview-link-space: clamp(22px, 4cqw, 32px);
       --eg-overview-arrow-size: 17px;
-      width: min(100%, 720px);
+      width: min(100%, 860px);
     }
     .eg-overview-stages {
       grid-template-columns: minmax(0, 1fr) var(--eg-overview-link-space)
@@ -101,7 +113,13 @@
       padding-block-end: 0;
       padding-inline-end: var(--eg-overview-link-space);
     }
-    .eg-overview-stage-body { --eg-overview-cube-size: clamp(54px, 34cqh, 84px); }
+    .eg-overview-stages > :first-child > .eg-overview-panel,
+    .eg-overview-stages > .eg-overview-panel {
+      grid-template-rows: auto auto;
+      align-content: center;
+      row-gap: clamp(.35rem, 2cqh, 1rem);
+    }
+    .eg-overview-stage-body { --eg-overview-cube-size: clamp(54px, 42cqh, 116px); }
     .eg-overview-branches { grid-template-columns: minmax(0, 1fr); }
     .eg-overview .eg-overview-branches > li {
       grid-template: 1fr 1fr / minmax(0, 1fr) minmax(0, 1.4fr);
@@ -112,8 +130,8 @@
       text-align: start;
     }
     .eg-overview-branches .puzzle-art { grid-area: 1 / 1 / 3; justify-self: end; }
-    .eg-overview-branches strong { grid-area: 1 / 2; align-self: end; }
-    .eg-overview-branches .eg-overview-detail { grid-area: 2 / 2; align-self: start; }
+    .eg-overview-branches .eg-overview-detail { grid-area: 1 / 2; align-self: end; }
+    .eg-overview-branches strong { grid-area: 2 / 2; align-self: start; }
     .eg-overview :is(.eg-overview-link, .eg-overview-branch-link) { height: auto; }
     .eg-overview-branch-link {
       inset-block: 0;
@@ -125,18 +143,18 @@
   }
 }
 @media (min-width: 761px) {
-  @container course-reading (min-width: 900px) and (min-height: 540px) {
+  @container course-reading (min-width: 740px) and (min-height: 440px) {
     .eg-overview {
-      --eg-overview-cube-size: clamp(58px, min(11cqw, 12cqh), 108px);
+      --eg-overview-cube-size: clamp(76px, min(15cqw, 16cqh), 132px);
       --eg-overview-panel-padding: clamp(10px, 2.3cqh, 22px);
       --eg-overview-link-space: clamp(32px, 4.5cqh, 44px);
       --eg-overview-arrow-size: clamp(17px, 2.6cqh, 24px);
-      width: min(100%, clamp(720px, calc(85cqh + 260px), 920px));
+      width: min(100%, 1040px);
     }
-    .eg-overview-stage-body { --eg-overview-cube-size: clamp(84px, min(17cqw, 18cqh), 164px); }
-    .eg-overview-panel h2 { font-size: clamp(1.125rem, 2.5cqh, 1.375rem); }
-    .eg-overview-branches strong { font-size: clamp(1rem, 2.2cqh, 1.25rem); }
-    .eg-overview-detail { font-size: clamp(.875rem, 1.8cqh, 1rem); }
+    .eg-overview-stage-body { --eg-overview-cube-size: clamp(100px, min(21cqw, 27cqh), 216px); }
+    .eg-overview-panel h2 { font-size: clamp(1.375rem, 3.6cqh, 1.875rem); }
+    .eg-overview-branches strong { font-size: clamp(1.125rem, 3.4cqh, 1.5rem); }
+    .eg-overview-detail { font-size: clamp(1rem, 2.7cqh, 1.25rem); }
   }
 }
 
@@ -213,25 +231,112 @@
 .eg-details > summary { color: var(--accent); min-height: 44px; }
 .eg-details > code { display: block; margin-block-start: .35rem; overflow-wrap: anywhere; }
 
-.eg-set-bottom-guide {
-  display: grid;
-  grid-template-columns: clamp(96px, 32%, 160px) minmax(0, 1fr);
-  align-items: center;
-  gap: clamp(.75rem, 3%, 1.5rem);
-  margin: .6rem 0 1rem;
+.eg-set-guide {
+  --eg-group-art-size: clamp(42px, 13cqw, 72px);
+  width: min(100%, 1040px);
+  font-size: clamp(1rem, 2cqw, 1.1875rem);
 }
-.eg-set-bottom-guide h3 { margin-block-end: .25rem; font-size: clamp(1rem, 2.8cqw, 1.25rem); }
+.eg-set-hero {
+  display: grid;
+  grid-template: "heading art" auto "description art" 1fr / minmax(0, 1fr) minmax(0, .48fr);
+  align-items: center;
+  column-gap: clamp(1rem, 3cqw, 2rem);
+  row-gap: .75rem;
+  padding-block: clamp(.5rem, 2cqh, 1.25rem);
+}
+.eg-set-heading { grid-area: heading; align-self: end; }
+.eg-set-heading h2 {
+  font-size: clamp(2.5rem, 6cqw, 3.75rem);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -.025em;
+}
+.eg-set-heading h3 {
+  margin-block-start: .4rem;
+  font-size: clamp(1.2rem, 3cqw, 1.875rem);
+  font-weight: 700;
+  line-height: 1.25;
+}
+.eg-set-heading h3::first-letter { color: var(--accent); }
+.eg-set-description { grid-area: description; align-self: start; }
+.eg-set-description p + p { color: var(--muted-foreground); font-size: .9375em; text-wrap: pretty; }
+.eg-set-visual {
+  grid-area: art;
+  position: relative;
+  isolation: isolate;
+  padding-block: .5rem;
+}
+.eg-set-visual::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-image:
+    linear-gradient(to right, var(--border-default) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--border-default) 1px, transparent 1px);
+  background-size: 19px 19px;
+  mask-image: radial-gradient(ellipse at center, var(--foreground), transparent 76%);
+}
+.eg-set-visual .puzzle-art { width: min(78%, 196px) !important; }
+@container course-reading (max-width: 599px) {
+  .eg-set-hero {
+    grid-template: "heading art" "description description" / minmax(0, 1fr) minmax(84px, .52fr);
+    column-gap: .5rem;
+    row-gap: .6rem;
+  }
+  .eg-set-heading { align-self: center; }
+  .eg-set-visual .puzzle-art { width: min(100%, 112px) !important; }
+}
 .eg-set-bottom-diagram { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; font-size: .8125rem; color: var(--muted-foreground); }
 .eg-set-bottom-diagram .puzzle-art { max-width: 100%; height: auto !important; aspect-ratio: 1; }
 .eg-set-bottom-diagram svg { width: 100%; height: 100%; }
 .eg-case-groups, .eg-case-grid { display: grid; gap: .6rem; padding: 0; list-style: none; }
 .eg-shape-card { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: .45rem; text-align: start;
-  min-height: 76px; width: 100%; padding: 4px; border: 1px solid var(--border-default); border-radius: 8px;
+  min-height: 52px; width: 100%; padding: .35rem .5rem; border: 1px solid var(--border-default); border-radius: 8px;
   color: inherit; background: transparent; font: inherit; cursor: pointer; }
 .eg-shape-card:hover, .eg-shape-card:focus-visible { border-color: var(--accent); }
-.eg-shape-card strong, .eg-shape-card > span > span { display: block; }
-.eg-shape-card > span > span { color: var(--muted-foreground); font-size: .875rem; line-height: 1.35; }
-.eg-case-groups { grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); }
+.eg-shape-card .puzzle-art {
+  width: var(--eg-group-art-size) !important;
+  height: var(--eg-group-art-size) !important;
+}
+.eg-shape-card .puzzle-art > svg { width: 100%; height: 100%; }
+.eg-shape-card > span { font-size: .9375rem; line-height: 1.25; }
+.eg-shape-card strong { display: block; font-size: 1.125rem; }
+.eg-case-groups { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@container course-reading (min-width: 600px) {
+  .eg-case-groups { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@container course-reading (min-width: 530px) and (max-height: 350px) {
+  .eg-set-guide {
+    --eg-group-art-size: clamp(30px, 7cqh, 40px);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-content: center;
+    align-items: center;
+    gap: .5rem clamp(1rem, 3cqw, 2rem);
+    padding-block: .25rem;
+    font-size: 1rem;
+  }
+  .eg-set-hero {
+    grid-template: "heading art" "description description" / minmax(0, 1fr) minmax(64px, .48fr);
+    gap: .35rem .6rem;
+    padding-block: 0;
+  }
+  .eg-set-heading { align-self: center; }
+  .eg-set-heading h2 { font-size: clamp(1.5rem, 10cqh, 2rem); }
+  .eg-set-heading h3 { font-size: 1.125rem; }
+  .eg-set-visual { padding-block: 0; }
+  .eg-set-visual .puzzle-art { width: min(100%, 76px) !important; }
+  .eg-set-description p + p { margin-block-start: .35rem; }
+  .eg-set-guide > .eg-case-groups {
+    grid-column: 2;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .35rem;
+    margin: 0;
+  }
+  .eg-shape-card { min-height: 44px; padding-block: .2rem; }
+  .eg-shape-card strong { font-size: 1rem; }
+}
 .eg-index {
   display: grid;
   align-items: start;

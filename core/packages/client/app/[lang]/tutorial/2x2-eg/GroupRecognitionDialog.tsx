@@ -57,9 +57,9 @@ export default function GroupRecognitionDialog({ set, recognition, observations,
   const caseName = tr(egCaseName(sample.entry.id));
   const observing = entries.length > 1 && check && options;
   const prompts = {
-    relation: { zh: `比较两格非${top.zh}色贴纸。`, en: `Compare the two non-${top.en} stickers.` },
-    bars: { zh: '数一数同色棒。', en: 'Count the matching pairs.' },
-    'top-yellows': { zh: `看朝上的${top.zh}格。`, en: `Look for ${top.en} stickers facing up.` },
+    relation: { zh: `比较两格非${top.zh}色贴纸`, en: `Compare the two non-${top.en} stickers` },
+    bars: { zh: '数一数同色棒', en: 'Count the matching pairs' },
+    'top-yellows': { zh: `看朝上的${top.zh}格`, en: `Look for ${top.en} stickers facing up` },
   };
 
   return <SettingsDialog label={tr({ zh: '辨识这一组', en: 'Recognize this group' })} heading
@@ -81,8 +81,8 @@ export default function GroupRecognitionDialog({ set, recognition, observations,
         </figure>
       </div>
       <div className="eg-recognition-body">
-        {observing && step === 1 && <p><T zh="把魔方摆成图中的朝向。" en="Hold your cube as shown." />
-          {set === 'eg1' && <T zh="底层的棒放在后面。" en=" Keep the bottom bar at the back." />}</p>}
+        {observing && step === 1 && <p><T zh="把魔方摆成图中的朝向" en="Hold your cube as shown" />
+          {set === 'eg1' && <T zh="底层的棒放在后面" en=" Keep the bottom bar at the back" />}</p>}
         {observing && observations.length > 0 && <ol className="eg-recognition-observations" role="list">
           {observations.map(({ index, answer }, order) => <li key={index}>
             <strong><T zh={`第 ${order + 1} 处`} en={`Check ${order + 1}`} /></strong>
@@ -107,12 +107,12 @@ export default function GroupRecognitionDialog({ set, recognition, observations,
               </ul>
             </div>
           </> : sample.entry.alg ? <>
-            <p>{set === 'eg1' && <T zh="底层的棒仍放在后面。" en="Keep the bottom bar at the back. " />}
-              <T zh="按图摆好顶层，再做公式。" en="Match the top to the diagram, then apply the algorithm." /></p>
+            <p>{set === 'eg1' && <T zh="底层的棒仍放在后面" en="Keep the bottom bar at the back. " />}
+              <T zh="按图摆好顶层，再做公式" en="Match the top to the diagram, then apply the algorithm" /></p>
             <button type="button" className="btn-primary eg-control" aria-haspopup="dialog" onClick={() => onLearn(sample.entry)}>
               <T zh="看公式演示" en="Watch the algorithm" />
             </button>
-          </> : <p><T zh="转 U 对齐上下两层即可复原。" en="Turn U to align the two layers and finish." /></p>}
+          </> : <p><T zh="转 U 对齐上下两层即可复原" en="Turn U to align the two layers and finish" /></p>}
         </div>
       </div>
     </div>

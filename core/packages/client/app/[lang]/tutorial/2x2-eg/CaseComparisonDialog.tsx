@@ -61,13 +61,13 @@ export default function CaseComparisonDialog({ first, second, onClose }: { first
               onClick={() => setShowAlternate(value => !value)}><T zh="用侧面颜色作参照" en="Use side colors as the reference" /></button>}
           </div>
           {!sideMethod && result.difference > 0 && result.readings.some(readings => readings.length > 1)
-            && <p><T zh={`${top.zh}格有对称摆法时，按上面的顺序结合几处一起看。`}
-              en={`When the ${top.en} pattern is symmetric, use the checks together in order.`} /></p>}
+            && <p><T zh={`${top.zh}格有对称摆法时，按上面的顺序结合几处一起看`}
+              en={`When the ${top.en} pattern is symmetric, use the checks together in order`} /></p>}
         </div>
       </div>
     </div>
     <footer className="eg-recognition-nav eg-case-compare-footer">
-      <p><T zh="做公式时，对照列表里的盘面摆好起手位。" en="For the algorithm, match the starting position in the list." /></p>
+      <p><T zh="做公式时，按列表图示调整魔方朝向" en="Before doing the algorithm, orient the cube as shown in the list" /></p>
     </footer>
   </SettingsDialog>;
 }

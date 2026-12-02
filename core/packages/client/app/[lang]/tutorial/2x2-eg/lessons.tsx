@@ -27,8 +27,8 @@ import {
 
 export function Overview() {
   return <figure className="eg-reading eg-overview">
-    <figcaption className="sr-only"><T zh="拼好一面后，按侧面同色底排的数量选公式组，再用其中一条公式复原。"
-      en="Build one face, count the matching bottom rows on its sides, then solve with an algorithm from the corresponding set." /></figcaption>
+    <figcaption className="sr-only"><T zh="拼好一面后，按侧面同色底排的数量选公式组，再用其中一条公式复原"
+      en="Build one face, count the matching bottom rows on its sides, then solve with an algorithm from the corresponding set" /></figcaption>
     <ol className="eg-overview-stages" role="list">
       <li>
         <div className="eg-overview-node eg-overview-panel" data-site-surface="panel">
@@ -66,14 +66,14 @@ export function WhyEg() {
   return <div className="eg-reading eg-why">
     <h2><T zh="为什么用 EG" en="Why use EG" /></h2>
     <SolveComparison />
-    <p><T zh={<><strong>第一面有更多拼法。</strong> 层先法和 CLL 都要求第一层的侧色对齐。EG 只要拼出一个同色面，侧面暂时没对齐也能接公式，因此有时可以选更短的拼面路线。</>}
-      en={<><strong>You have more ways to build the first face.</strong> Layer by Layer and CLL require the first layer’s side colors to match. EG only needs one solid-colored face, so you can sometimes build it in fewer moves.</>} />
+    <p><T zh={<><strong>第一面更加灵活。</strong> 层先法和 CLL 都要求第一层的侧色对齐。EG 只要拼出一个同色面，侧面暂时没对齐也能接公式，因此有时可以选更短的拼面路线。</>}
+      en={<><strong>You have more flexibility when building the first face.</strong> Layer by Layer and CLL require the first layer’s side colors to match. EG only needs one solid-colored face, so you can sometimes build it in fewer moves.</>} />
     </p>
     <p><T zh={<><strong>拼好一面后，一条公式就能处理上下两层。</strong> Ortega 先翻好顶面，再调整上下两层的角块位置。EG 把这两步合在一起，最后视情况转一转顶层对齐。</>}
       en={<><strong>One algorithm handles both layers.</strong> Ortega orients the top face and then moves the corners of both layers into place. EG combines those steps, with a final top turn when needed.</>} />
     </p>
-    <p><T zh={<><strong>可以在观察时就想好整把。</strong> 熟练后，可以在计时开始前规划第一面、预判接哪条公式，以及最后怎样对齐。这样从拼面接到公式时，就可以省去一次停顿。</>}
-      en={<><strong>You can plan the entire solve during inspection.</strong> With practice, you can work out the first face, the algorithm that follows, and the final alignment before the timer starts. That can remove the pause after building the face.</>} />
+    <p><T zh={<><strong>可以在观察时进行深度预判。</strong> 熟练后，可以在计时开始前规划第一面、预判接哪条公式，以及最后怎样对齐。这样从拼面接到公式时，就可以省去一次停顿。</>}
+      en={<><strong>You can plan further ahead during inspection.</strong> With practice, you can work out the first face, the algorithm that follows, and the final alignment before the timer starts. That can remove the pause after building the face.</>} />
     </p>
     <p><T zh={`完整 EG 共有 ${EG_CASES.length} 条公式。除了记公式，还要看底层选对公式组，再看顶层认出具体的 case。实际能省多少时间，要看这把打乱，以及你识别和做公式有多熟练。`}
       en={`Full EG has ${EG_CASES.length} algorithms. Alongside learning the algorithms, you need to recognize the bottom set and the specific top case. Any time saved depends on the scramble and how fluently you recognize and execute the algorithm.`} />
@@ -107,13 +107,16 @@ function EgAlgDialog({ entry, onClose }: { entry: EgCase; onClose: () => void })
   </TutorialAlgDemo>;
 }
 
+// Learning progression and shared top recognition:
+// https://bradleykh.github.io/CubeTools/tutorials/2x2-advanced/overview/
+// https://bradleykh.github.io/CubeTools/tutorials/2x2-advanced/eg/
 const setIntro = {
-  cll: { zh: '从熟悉的右鱼和左鱼入手。学会一组就放进平常的还原，遇到没学过的 case仍然可以用层先法。',
-    en: 'Start with the familiar Sune and Anti-Sune. Use each new case in your solves. Keep using layer by layer for unfamiliar cases.' },
-  eg1: { zh: '转 U 对齐顶层图，再做公式。遇到没学过的 case，可以把底层补齐再用 CLL。',
-    en: 'Use U to match the top diagram before starting the algorithm. For an unfamiliar case, finish the bottom layer and use CLL.' },
-  eg2: { zh: '按顶层图找公式。可以先学顶面齐色、顶层无棒的 case，再学熟悉的顶层形状对应的 case。',
-    en: 'Use the top diagram to identify the case. Start with the solid top and no upper bar, then learn the top shapes you already know.' },
+  cll: { zh: '先学 CLL，熟悉顶层的识别方法。',
+    en: 'Start with CLL to learn how to recognize top-layer cases.' },
+  eg1: { zh: '接着学 EG-1，沿用 CLL 的顶层识别方法。',
+    en: 'Learn EG-1 next, using the same top-layer recognition skills as in CLL.' },
+  eg2: { zh: '最后学 EG-2，同样沿用 CLL 的顶层识别方法。',
+    en: 'Finally, learn EG-2 using the same top-layer recognition skills as in CLL.' },
 };
 
 export function SetGuide({ set, onSelect }: {
@@ -122,15 +125,19 @@ export function SetGuide({ set, onSelect }: {
   const entries = EG_CASES.filter(entry => entry.set === set);
   const name = EG_SETS.find(item => item.id === set)!.name;
   return <div className="eg-reading eg-set-guide">
-    <h2>{name}</h2>
-    <figure className="eg-set-bottom-guide">
-      <BottomRecognitionDiagram setup={egCase(set, 'S+R').setup} />
-      <figcaption>
+    <header className="eg-set-hero">
+      <div className="eg-set-heading">
+        <h2>{name}</h2>
         <h3><T {...EG_BOTTOM_ROW_LABELS[set]} /></h3>
+      </div>
+      <div className="eg-set-description">
         <p><T {...EG_BOTTOM[set]} /></p>
-      </figcaption>
-    </figure>
-    <p><T {...setIntro[set]} /></p>
+        <p><T {...setIntro[set]} /></p>
+      </div>
+      <div className="eg-set-visual">
+        <BottomRecognitionDiagram setup={egCase(set, 'S+R').setup} />
+      </div>
+    </header>
     <ul className="eg-case-groups" role="list">
       {EG_SHAPES.map(shape => <li key={shape.id}>
         <button type="button" className="eg-shape-card eg-control" onClick={() => onSelect(shape.id)}>
@@ -171,8 +178,8 @@ export function CaseIndex({ set, shape }: { set: EgSet; shape: EgShape }) {
   return <div className="eg-reading eg-index">
     <header className="eg-index-header">
       <h2>{name} / <T {...group.name} /></h2>
-      <p><T {...group.clue(top)} /> {set === 'eg1' && <T zh="底层的棒放在后面，然后只转顶层对图。"
-        en="Put the bottom bar at the back, then turn only the top to match." />}</p>
+      <p><T {...group.clue(top)} /> {set === 'eg1' && <T zh="底层的棒放在后面，然后只转顶层对图"
+        en="Put the bottom bar at the back, then turn only the top to match" />}</p>
       <div className="eg-case-compare-controls">
         <button type="button" className="btn-primary eg-control" aria-haspopup="dialog"
           onClick={() => setShowRecognition(true)}><T zh="辨识这一组" en="Recognize this group" /></button>
