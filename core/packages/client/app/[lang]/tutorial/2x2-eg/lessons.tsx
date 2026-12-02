@@ -190,15 +190,18 @@ export function CaseIndex({ set, shape }: { set: EgSet; shape: EgShape }) {
       </div>
     </header>
     <ul className="eg-case-grid" role="list">
-      {cases.map(entry => <li key={entry.id} data-site-surface="panel" data-recognition-match={candidates?.has(entry.id)}>
-        <button type="button" className="eg-case-select" aria-pressed={selected.includes(entry)} onClick={() => selectCase(entry)}>
-          <TopDiagram setup={entry.setup} size={104} lazy decorative /><span><T {...egCaseName(entry.id)} /></span>
-        </button>
-        <AlgFormulaReadRow selected actions={<button type="button" className="eg-play eg-control" aria-haspopup="dialog"
-          aria-label={`${tr({ zh: '演示', en: 'Play' })} ${tr(egCaseName(entry.id))}`} onClick={() => setDemo(entry)}><Play size="1em" aria-hidden /></button>}>
-          <code>{entry.alg}</code>
-        </AlgFormulaReadRow>
-      </li>)}
+      {cases.map(entry => {
+        const isSelected = selected.includes(entry);
+        return <li key={entry.id} data-site-surface="panel" data-compare-selected={isSelected} data-recognition-match={candidates?.has(entry.id)}>
+          <button type="button" className="eg-case-select" aria-pressed={isSelected} onClick={() => selectCase(entry)}>
+            <TopDiagram setup={entry.setup} size={104} lazy decorative /><span><T {...egCaseName(entry.id)} /></span>
+          </button>
+          <AlgFormulaReadRow selected actions={<button type="button" className="eg-play eg-control" aria-haspopup="dialog"
+            aria-label={`${tr({ zh: '演示', en: 'Play' })} ${tr(egCaseName(entry.id))}`} onClick={() => setDemo(entry)}><Play size="1em" aria-hidden /></button>}>
+            <code>{entry.alg}</code>
+          </AlgFormulaReadRow>
+        </li>;
+      })}
     </ul>
     {recognition && <GroupRecognitionDialog set={set} recognition={recognition} observations={observations} paused={!!demo}
       onObserve={observation => setObservations(previous => [...previous, observation])}
