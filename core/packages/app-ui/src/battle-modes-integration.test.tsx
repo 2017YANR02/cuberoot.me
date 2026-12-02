@@ -91,6 +91,7 @@ describe('installed app multiplayer modes', () => {
   let root: Root;
 
   beforeEach(() => {
+    vi.stubGlobal('matchMedia', (query: string) => Object.assign(new EventTarget(), { media: query, matches: false }));
     vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
     // Room fixtures never contact the production live relay.
     vi.stubGlobal('WebSocket', class extends EventTarget {
@@ -779,9 +780,10 @@ describe('installed app multiplayer modes', () => {
       onExtraCubeHandlersChange={value => { others = value; }} />));
 
     await act(async () => host.querySelector<HTMLButtonElement>('.shell-device-center-trigger')!.click());
-    expect([...document.querySelectorAll('.shell-device-center-menu button')].map(button => button.textContent))
+    const devices = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+    expect(devices.map(button => button.textContent))
       .toEqual([expect.stringContaining('GAN16ui-A'), expect.stringContaining('GAN16ui-B')]);
-    await act(async () => [...document.querySelectorAll<HTMLButtonElement>('.shell-device-center-menu button')][1].click());
+    await act(async () => devices[1].click());
     const deviceDialog = document.querySelector('.timer-smart-cube-device__modal')!;
     expect(deviceDialog.textContent).toContain('GAN16ui-B');
     await act(async () => deviceDialog.querySelector<HTMLButtonElement>('[aria-label="Close"]')!.click());
