@@ -170,6 +170,7 @@ export type CoursePosition = { chapterIndex: number; sectionId: string };
 export type InteractiveTutorialProps = {
   title: Text;
   centerContent?: boolean;
+  compactLandscapeHeader?: boolean;
   headerAction?: ReactNode;
   puzzle: AlgPlayerPuzzle;
   orientation?: string;
@@ -1206,7 +1207,7 @@ function UnfinishedQuizDialog({ onDismiss, onSkip }: { onDismiss: () => void; on
   </dialog>;
 }
 
-export default function InteractiveTutorial({ title, centerContent, headerAction, puzzle, orientation, chapters, basicsHref, catalogHref, practiceEnabled = true, location, onNavigate }: InteractiveTutorialProps) {
+export default function InteractiveTutorial({ title, centerContent, compactLandscapeHeader, headerAction, puzzle, orientation, chapters, basicsHref, catalogHref, practiceEnabled = true, location, onNavigate }: InteractiveTutorialProps) {
   const t = useT();
   const { chapterIndex: linkedChapter, sectionId: linkedSection } = location;
   const [chapterIndex, setChapter] = useState(linkedChapter);
@@ -1332,7 +1333,8 @@ export default function InteractiveTutorial({ title, centerContent, headerAction
     {skipRequest === selection.request && <UnfinishedQuizDialog onDismiss={() => setSkipRequest(null)} onSkip={() => turnPage(1)} />}
   </div>;
 
-  return <main className="tutorial-course" data-course-puzzle={puzzle} data-practice={practice} data-center-content={centerContent || undefined}>
+  return <main className="tutorial-course" data-course-puzzle={puzzle} data-practice={practice} data-center-content={centerContent || undefined}
+    data-compact-landscape-header={(compactLandscapeHeader && !practice) || undefined}>
     <CourseHeader title={t(title.zh, title.en)} catalogHref={catalogHref} action={headerAction} />
     {!practice && <ChapterNavigation items={chapters.map(item => ({ id: item.id, title: tr(item.title) }))}
       selected={chapterIndex} label={tr(labels.chapters)} onSelect={index => select(index)} />}

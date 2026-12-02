@@ -105,7 +105,8 @@ export default function F2lTutorial() {
   useEffect(() => { if (lessonScroll.current) lessonScroll.current.scrollTop = 0; }, [stepId, isPractice]);
   const dialogue = F2L_CHAPTERS.find(chapter => chapter.id === stepId)!;
 
-  return <main className={`f2l-page${isPractice ? ' f2l-practice-page' : ''}`} ref={page}>
+  return <main className={`f2l-page${isPractice ? ' f2l-practice-page' : ''}`} ref={page}
+    data-compact-landscape-header={!isPractice || undefined}>
     <CourseHeader title={tr({ zh: 'F2L 教程', en: 'F2L tutorial' })} catalogHref="/tutorial?puzzle=3x3"
       action={<TutorialSettings orientation={orientation} pauseBetween={pauseBetween} flowTeaching={flowTeaching} onFlowTeachingChange={setFlowTeaching}
         onOrientationChange={setOrientation} onPauseBetweenChange={setPauseBetween} />} />

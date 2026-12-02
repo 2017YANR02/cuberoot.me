@@ -196,7 +196,8 @@ function LblLessonView({ archive }: { archive: boolean }) {
       items={chapters.map(item => ({ id: item.id, title: <>{tr(item.title)}{item.archived && <T zh="（归档）" en=" (Archived)" />}</> }))}
       onSelect={chooseChapter} onMouseDown={keepMouseNavigationUnfocused} />;
 
-  return <main className={isWalkthrough ? 'lbl-page tutorial-course lbl-walkthrough-page' : 'lbl-page'} data-center-content={isWalkthrough || undefined}>
+  return <main className={isWalkthrough ? 'lbl-page tutorial-course lbl-walkthrough-page' : 'lbl-page'}
+    data-center-content={isWalkthrough || undefined} data-compact-landscape-header>
     <CourseHeader title={tr({ zh: '三阶魔方层先法', en: '3×3 LBL' })} catalogHref="/tutorial?puzzle=3x3" />
     {chapterNavigation}
     {isWalkthrough ? <Walkthrough onPrevious={() => advance(-1)} /> : <TutorialNavigationShell className="lbl-body" sections={{ items }}>

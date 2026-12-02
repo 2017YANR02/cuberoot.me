@@ -75,7 +75,7 @@ export default function Page() {
     void setLocation({ step, section }, { history: chapterChanged ? 'push' : 'replace' });
   }, [chapters, setLocation]);
 
-  return <InteractiveTutorial title={PAGE_META['tutorial/2x2-fl'].title} puzzle="2x2" orientation={orientation} chapters={chapters}
+  return <InteractiveTutorial title={PAGE_META['tutorial/2x2-fl'].title} puzzle="2x2" orientation={orientation} chapters={chapters} compactLandscapeHeader
     catalogHref="/tutorial?puzzle=2x2"
     location={positionFor(step, section, chapters)} onNavigate={navigate}
     headerAction={<SettingsPopover className="fl-orientation-settings" iconSize={20}

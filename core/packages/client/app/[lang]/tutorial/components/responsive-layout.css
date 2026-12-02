@@ -692,19 +692,6 @@
   }
 }
 
-@media (orientation: landscape) and (max-height: 350px) {
-  .f2l-page:not(.f2l-practice-page) {
-    grid-template-columns: auto minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
-  }
-  .f2l-page:not(.f2l-practice-page) > .course-header {
-    padding: 0 12px 0 0; margin: 0;
-  }
-  .f2l-page:not(.f2l-practice-page) > .f2l-toolbar { min-width: 0; align-self: center; }
-  .f2l-page:not(.f2l-practice-page) .tutorial-chapter-line { margin-bottom: 4px; }
-  .f2l-page:not(.f2l-practice-page) > .f2l-chapter { grid-column: 1 / -1; }
-}
-
 /* Formula lessons share one fixed stage in both the flow and stage views. */
 .f2l-page:not(.f2l-practice-page) :is(.f2l-lesson-scroll, .f2l-study-main):has(.f2l-algorithm-columns) {
   overflow: clip;

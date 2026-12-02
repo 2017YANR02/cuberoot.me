@@ -35,3 +35,47 @@
 .course-header .course-back-link:is(:hover, :focus-visible)::before { background: var(--accent-soft); }
 .course-header .course-back-link:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .course-header-action { margin-inline-start: auto; flex: none; }
+
+@media (orientation: landscape) and (max-height: 500px) {
+  main[data-compact-landscape-header]:has(> .tutorial-chapters) {
+    display: grid;
+    grid-template-columns: fit-content(42%) minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    column-gap: 12px;
+  }
+  [data-compact-landscape-header] > .course-header { margin-block-end: 0; }
+  [data-compact-landscape-header] > .course-header h1 {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: clamp(1rem, 2.6vw, 1.25rem);
+  }
+  [data-compact-landscape-header] > .tutorial-chapters {
+    --compact-chapter-line-height: 4px;
+    --compact-chapter-line-gap: 4px;
+    --compact-chapter-label-height: .8rem;
+    align-self: center;
+  }
+  [data-compact-landscape-header] > .tutorial-chapters .tutorial-chapter-track {
+    width: max-content;
+    min-width: 100%;
+    grid-template-columns: repeat(var(--chapter-count), minmax(6.5rem, 1fr));
+  }
+  [data-compact-landscape-header] > .tutorial-chapters .tutorial-chapter-button {
+    justify-content: center;
+    min-block-size: 44px;
+    padding: 0 4px;
+    line-height: var(--compact-chapter-label-height);
+    white-space: nowrap;
+  }
+  [data-compact-landscape-header] > .tutorial-chapters .tutorial-chapter-button:focus-visible { outline-offset: -2px; }
+  [data-compact-landscape-header] > .tutorial-chapters .tutorial-chapter-line {
+    height: var(--compact-chapter-line-height);
+    margin-bottom: var(--compact-chapter-line-gap);
+  }
+  [data-compact-landscape-header] > .tutorial-chapters .tutorial-chapter-indicator {
+    height: var(--compact-chapter-line-height);
+    top: calc(50% - (var(--compact-chapter-line-height) + var(--compact-chapter-line-gap) + var(--compact-chapter-label-height)) / 2);
+  }
+  [data-compact-landscape-header] > :not(.course-header, .tutorial-chapters) { grid-column: 1 / -1; }
+}

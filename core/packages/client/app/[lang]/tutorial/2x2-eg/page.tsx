@@ -32,7 +32,7 @@ const chapters: CourseChapter[] = [
         <SetGuide set={id} onSelect={shape => select(id, shape)} /> },
       ...EG_SHAPES.map((shape): CourseChapter['sections'][number] => ({
         id: shape.id, title: shape.name, index: () => <CaseIndex key={id} set={id} shape={shape.id} />,
-        icon: <span className="eg-section-icon" aria-hidden="true">
+        icon: <span className="tutorial-section-icon" aria-hidden="true">
           <TopDiagram setup={egCase(id, shape.example).setup} size={28} topOnly decorative />
         </span>,
       })),
@@ -59,7 +59,7 @@ export default function Page() {
       { history: chapterChanged ? 'push' : 'replace' });
   }, [setLocation]);
   return <EgOrientationContext.Provider value={orientation}>
-    <InteractiveTutorial title={PAGE_META['tutorial/2x2-eg'].title} puzzle="2x2" orientation={orientation}
+    <InteractiveTutorial title={PAGE_META['tutorial/2x2-eg'].title} puzzle="2x2" orientation={orientation} compactLandscapeHeader
       chapters={chapters} location={location} onNavigate={navigate} catalogHref="/tutorial?puzzle=2x2"
       headerAction={<SettingsPopover className="eg-orientation-settings" iconSize={20}
         label={tr({ zh: '教程设置', en: 'Tutorial settings' })}>
