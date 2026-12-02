@@ -149,7 +149,7 @@ const practiceDestinations: Array<[string,RegExp]> = [
   ['/alg/sq1/parity-game', /(?:方一|sq[ -]?1|square[ -]?1)\s*的?(?:奇偶(?:小?游戏)|parity game)|parity game(?: link)? for square[ -]?1/i],
   ['/alg/skewb-trainer', /(?:skewb|斜转)\s*(?:技巧|专项|练习|训练)/i],
   ['/xcross_trainer', /拓展十字|扩展十字|x[ -]?cross/i],
-  ['/cross_trainer', /(?<!拓展|扩展|伪)(?:三阶|底层|普通)?十字|(?<!x)cross trainer/i],
+  ['/cross_trainer', /(?:三阶|底层|普通)?十字|cross trainer/i],
 ];
 const practiceNavigationWords=assistantPhraseWords(`
  方一 sq1 square-1 有没有 专练 单层 形状 名字 名称 的 地方 哪里 在 哪儿 哪 训练器 训练 练习 游戏 小
@@ -172,11 +172,14 @@ export function assistantPracticeNavigation(question:string) {
   const q=question.normalize('NFKC').trim().toLowerCase();
   if(q.length>110)return;
   const link=/链接|入口|地址|网址|在哪|哪里|(?:发|贴).{0,6}(?:一下|给我)|where is|\blink\b/.test(q);
-  const denyOpen=/(?:先?别|不(?:要|用|想|必|能)?)\s*(?:替我|帮我|直接)?(?:跳|开|打开|带我|进)|without (?:opening|taking)|(?:别|不要)自动(?:进|跳)|\b(?:don't|do not) (?:open|take me)\b|(?<!不用我)自己点/.test(q);
+  const denyOpen=/(?:先?别|不(?:要|用|想|必|能)?)\s*(?:替我|帮我|直接)?(?:跳|开|打开|带我|进)|without (?:opening|taking)|(?:别|不要)自动(?:进|跳)|\b(?:don't|do not) (?:open|take me)\b/.test(q)
+    || q.replace(/不用我自己点/g, '').includes('自己点');
   const locates=/哪(?:里|儿)?(?:能|可以)?打开|在哪|哪里|where (?:is|can)|只(?:要|给|发)|just (?:send|link)\b/i.test(q);
   const open=!locates && !denyOpen && /打开|带我(?:去|进)|(?:请|直接)进(?:去|入)|直接去|(?:帮我|那就)进|直接进|(?:^|请)开一下|直接点开|(?:直接|替我|帮我)开|^开(?:后面|刚才|那个)|跳到|直接进去|直接把我带过|帮我点进|替我跳过|\btake me to\b|\bopen\b/.test(q);
   if(!link && !open)return;
-  const matches=practiceDestinations.filter(([,re])=>re.test(q));
+  // An extended or pseudo cross is not an additional plain-cross destination.
+  const plainCrossText=q.replace(/(?:拓展|扩展|伪)十字|x[ -]?cross/g, ' ');
+  const matches=practiceDestinations.filter(([path,re])=>re.test(path==='/cross_trainer' ? plainCrossText : q));
   if(matches.length>1)return;
   const target=matches[0];
   const remainder=(target?q.replace(target[1],''):q).replace(/[.,!?，。！？]/g,' ');

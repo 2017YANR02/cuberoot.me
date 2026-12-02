@@ -56,7 +56,7 @@ for (const set of sets) {
   for (const alias of [set, meta.en, meta.zh, meta.en.replace(/^(\d+) look /i,'$1-look ')]) aliases.set(alias.toLowerCase(), {puzzle, set});
 }
 const escape = (s:string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const subject = new RegExp('(?<![a-z0-9-])(?:'+[...aliases.keys()].sort((a,b)=>b.length-a.length).map(escape).join('|')+')(?![a-z0-9-])','gi');
+const subject = new RegExp('(^|[^a-z0-9-])('+[...aliases.keys()].sort((a,b)=>b.length-a.length).map(escape).join('|')+')(?![a-z0-9-])','gi');
 
 /** Bind named subjects first, then require the remaining sentence to ask a
  * complete supported question. A case number, personal result or extra task
@@ -65,10 +65,10 @@ export function algorithmTopicRequest(question: string) {
   if (question.length > 360) return;
   const topics: AlgorithmTopic[] = [];
   const raw = question.normalize('NFKC').toLowerCase().trim();
-  let text = raw.replace(subject, match => {
+  let text = raw.replace(subject, (_, prefix: string, match: string) => {
     const topic = aliases.get(match)!;
     if (!topics.some(t => t.puzzle === topic.puzzle && t.set === topic.set)) topics.push(topic);
-    return '@';
+    return prefix + '@';
   });
   if (!topics.length || topics.length > 3) return;
   const size = text.match(/([2-7])[x×]\1|([二三四五六七])阶/);
