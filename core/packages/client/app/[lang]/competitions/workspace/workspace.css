@@ -90,7 +90,7 @@
 .competition-host .competition-host-main :is(.competition-form-grid > label, .competition-policy-fields > label, .competition-field, .competition-rules, .competition-muted, .competition-empty, .competition-error, .competition-toolbar, .competition-list-description, .competition-list-events, .competition-list-capacity, .competition-statement dt) {
   font-size: var(--workspace-secondary-size);
 }
-.competition-host .competition-host-main :is(.platform-field-control, .competition-roster-search input) {
+.competition-host .competition-host-main :is(.platform-field-control, .competition-roster-search-control) {
   min-block-size: 44px;
   font-size: 1rem;
 }
@@ -233,8 +233,8 @@
   margin-block: 0 14px;
 }
 .competition-roster-search { flex: 0 1 18rem; min-width: 0; }
-.competition-roster-search input { width: 100%; }
-.competition-host .competition-roster-search input::placeholder { color: var(--workspace-muted-text); }
+.competition-roster-search-control { width: 100%; }
+.competition-host .competition-roster-search-control::placeholder { color: var(--workspace-muted-text); }
 .competition-roster-count { margin-inline-start: auto; color: var(--workspace-muted-text); }
 .competition-host .competition-host-main .competition-roster-action { background: transparent; padding: 6px 0; }
 .competition-host .competition-host-main .competition-roster-action:hover:not(:disabled) { box-shadow: none; text-decoration: underline; }
@@ -477,7 +477,7 @@
   .competition-host .competition-roster-count { flex-basis: 100%; margin-inline-start: 0; }
   .competition-roster-search { flex: 1 1 0; }
   .competition-host .competition-duel-roster-summary .competition-field-select { flex: 0 0 min(42%, 11rem); }
-  .competition-host .competition-duel-roster-summary .competition-field-select > select {
+  .competition-host .competition-duel-roster-summary .competition-roster-status-control {
     width: 100%;
     min-width: 0;
     text-overflow: ellipsis;

@@ -10381,13 +10381,13 @@ ALTER TABLE notification_push_devices
         OR (provider = 'huawei' AND environment = 'production' AND push_version = 3 AND app_id = 'me.cuberoot.app')
     );
 
--- Record participant-initiated DNF (0375)
+-- Record participant-initiated DNF (0377)
 ALTER TABLE platform_competition_attempts
   DROP CONSTRAINT platform_competition_attempts_dnf_reason_check,
   ADD CONSTRAINT platform_competition_attempts_dnf_reason_check
     CHECK (dnf_reason IN ('scramble_timeout', 'solve_timeout', 'disconnected', 'abandoned'));
 
--- Record actual competition completion separately from the deadline (0376)
+-- Record actual competition completion separately from the deadline (0378)
 ALTER TABLE platform_competitions
   ADD COLUMN auto_finish BOOLEAN NOT NULL DEFAULT FALSE,
   ADD COLUMN finished_at TIMESTAMPTZ;

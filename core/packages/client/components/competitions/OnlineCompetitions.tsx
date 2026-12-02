@@ -806,11 +806,11 @@ function CompetitionDetail({ id, view }: {
   const entries = user && (!participant || otherEntries.length > 0) ? <section className="competition-registrations">
     <h2 className={view === 'manage' ? 'sr-only' : undefined}>{participant ? t('历史报名', 'Past entries') : t('参赛名单', 'Competitors')}</h2>
     {duelRoster && <div className="competition-duel-roster-summary competition-toolbar">
-      <SearchInput type="search" withSearchIcon className="competition-roster-search"
+      <SearchInput type="search" withSearchIcon className="competition-roster-search" inputClassName="competition-roster-search-control"
         placeholder={t('搜索选手或种子号', 'Name or seed')} ariaLabel={t('搜索参赛名单', 'Search competitors')}
         value={rosterSearch} onChange={setRosterSearch} />
       <span className="competition-field-select">
-        <select className="platform-field-control" aria-label={t('筛选参赛状态', 'Filter competitor status')}
+        <select className="platform-field-control competition-roster-status-control" aria-label={t('筛选参赛状态', 'Filter competitor status')}
           value={rosterFilter} onChange={event => setRosterFilter(event.target.value as typeof rosterFilter)}>
           <option value="">{t('全部状态', 'All statuses')}</option>
           {Object.entries(rosterLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}

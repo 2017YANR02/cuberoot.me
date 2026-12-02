@@ -37,9 +37,11 @@ Agent 的追问状态随当前账号的私有对话保存。恢复父轮时，�
 
 安装端通知设备由[共享控制器](../../core/packages/app-ui/src/inbox-push.ts)随账号会话登记。退出登录或切换账号时先停止原设备会话，再撤销设备登记。撤销可在账号会话已清除后使用该安装实例的凭据完成，这个凭据只用于撤销登记。网页详情和报名仍通过既有账号回跳和订单接口。
 
+比赛的主动放弃、实际完赛时间和智能魔方迟连记录归属于原有参赛席位或对局。赛场查询按登录账号核对参赛席位。开赛后，席位对应的已发放打乱可在检录前查看，实时赛场订阅凭据须在检录后取得。普通魔方视频监督赛的检录还会核对本席位的摄像头状态。
+
 <!-- auth-doc-review
 {
-  "fingerprint": "4d4a6d774f2c8b09a595fd0af151e1e317c03756990ef88c0a2d1185e4b081f9",
-  "reason": "Reviewed regional model selection, admission, queued updates and fallbacks against the existing WCA-bound account checks. Training destinations and formula case references stay within the active conversation."
+  "fingerprint": "5eac69f4e7f0d73627c9f7b4fee761019d76d4288402e80fa8a7b4d7bfb4a0ac",
+  "reason": "Reviewed the competition-only schema changes and the authenticated seat boundary for check-in, issued scrambles and live subscriptions. Abandonment, completion and late device connection belong to existing competition records. Sign-in, identity linking and session return paths use their existing account routes."
 }
 -->

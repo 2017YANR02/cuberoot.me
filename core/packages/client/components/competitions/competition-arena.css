@@ -583,7 +583,7 @@ body:has(.competition-arena) .clawd-deskpet { display: none; }
   .competition-duel-layout:has(> .competition-duel-support .competition-video-window) > .competition-duel-stage {
     overflow-y: auto;
   }
-  .competition-duel-stage .competition-stage-dock > .competition-toolbar[data-competition-timer-exempt] > button { min-block-size: 44px; }
+  .competition-duel-stage .competition-stage-dock > .competition-toolbar[data-competition-timer-exempt] > .competition-dnf-action { min-block-size: 44px; }
 }
 .competition-arena--duel .competition-arena-score {
   background: var(--card); border-radius: 9px; padding: 8px clamp(8px, 3vw, 20px);
