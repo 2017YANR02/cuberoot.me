@@ -36,8 +36,8 @@ function ThreeMoveFilm({ lesson, orientation, pauseBetween, alignment }: {
   const current = Math.min(sections.length, Math.ceil(step));
   const caption = alignment
     ? tr(current === 0 || current === 4
-      ? { zh: `这就是教材中的 ${lesson.name} 起始朝向`, en: `This is the reference orientation for ${lesson.name}.` }
-      : { zh: `图案转到了另一个位置，但它仍然是 ${lesson.name}`, en: `The pattern has moved around the top, but it is still ${lesson.name}.` })
+      ? { zh: `这就是教材中的 ${lesson.name} 起始朝向`, en: `This is the reference orientation for ${lesson.name}` }
+      : { zh: `图案转到了另一个位置，但它仍然是 ${lesson.name}`, en: `The pattern has moved around the top, but it is still ${lesson.name}` })
     : tr(lesson.stageTitles[current]);
   return <div className="f2l-lesson f2l-study-lesson" data-tutorial-layout={alignment ? 'C' : 'B'}>
     <section {...playbackProps} className="f2l-demo" aria-label={tr({ zh: '三步基态短片', en: 'Three-move walkthrough' })}>

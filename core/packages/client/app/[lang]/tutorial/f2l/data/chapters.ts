@@ -28,11 +28,11 @@ const introChapter = {
     "tips": [
       {
         "zh": "F2L步数通常比层先法少，是更高效的解法",
-        "en": "F2L usually takes fewer moves than the layer-by-layer method, making it more efficient."
+        "en": "F2L usually takes fewer moves than the layer-by-layer method, making it more efficient"
       },
       {
         "zh": "层先法中还原中层棱块这一步其实也是F2L众多case的其中一种",
-        "en": "In the layer-by-layer method, inserting a middle-layer edge is actually one of the many F2L cases."
+        "en": "In the layer-by-layer method, inserting a middle-layer edge is actually one of the many F2L cases"
       },
       {
         "zh": "请确保你已经掌握层先法，参见本站层先法教程",
@@ -66,11 +66,11 @@ const chapters = [
       },
       {
         "zh": "观察目标棱块和角块，其中2种状态已经组合好，剩下2种状态则是分开的",
-        "en": "Look at the target edge and corner: they are already paired in two of these cases and separated in the other two."
+        "en": "Look at the target edge and corner: they are already paired in two of these cases and separated in the other two"
       },
       {
         "zh": "A+与A-互为镜像，B+与B-互为镜像",
-        "en": "A+ and A− are mirror images, as are B+ and B−."
+        "en": "A+ and A− are mirror images, as are B+ and B−"
       }
     ]
   },
@@ -97,7 +97,7 @@ const chapters = [
       },
       {
         "zh": "关注“棱角对”，“槽”，“入槽”这些概念",
-        "en": "Pay attention to the concepts of a “pair”, a “slot”, and “insertion”."
+        "en": "Pay attention to the concepts of a “pair”, a “slot”, and “insertion”"
       }
     ]
   },
@@ -124,15 +124,15 @@ const chapters = [
     "tips": [
       {
         "zh": "初学者一般先学习在FR槽完成F2L，这样比较顺手",
-        "en": "Beginners usually start by solving F2L pairs in the FR slot, where the moves are more comfortable."
+        "en": "Beginners usually start by solving F2L pairs in the FR slot, where the moves are more comfortable"
       },
       {
         "zh": "随着学习的深入，你自然会领悟在其他槽完成F2L",
-        "en": "As you learn more, solving F2L pairs in the other slots will become intuitive."
+        "en": "As you learn more, solving F2L pairs in the other slots will become intuitive"
       },
       {
         "zh": "在后续的学习中，也要记得顶层转动对前两层没有影响",
-        "en": "As you continue learning, remember that turning the top layer does not affect the first two layers."
+        "en": "As you continue learning, remember that turning the top layer does not affect the first two layers"
       }
     ]
   },
@@ -163,11 +163,11 @@ const chapters = [
       },
       {
         "zh": "仅差顶层转动的状态视为同一种，尚未完成的状态共有 41 种，称为 F2L 标态",
-        "en": "Treating positions that differ only by a top-layer turn as the same case gives 41 unsolved cases, known as the standard F2L cases."
+        "en": "Treating positions that differ only by a top-layer turn as the same case gives 41 unsolved cases, known as the standard F2L cases"
       },
       {
         "zh": "点击查看本站 F2L 公式库",
-        "en": "Click to view the F2L algorithm library.",
+        "en": "Click to view the F2L algorithm library",
         "href": "/alg/3x3/f2l"
       }
     ]
@@ -206,11 +206,11 @@ const chapters = [
       },
       {
         "zh": "熟悉本教程的方法后，可以对照本站 F2L 公式库，学习更高效或更顺手的解法",
-        "en": "Once these methods feel familiar, explore the F2L algorithm library for more efficient or comfortable alternatives."
+        "en": "Once these methods feel familiar, explore the F2L algorithm library for more efficient or comfortable alternatives"
       },
       {
         "zh": "点击查看本站 F2L 公式库",
-        "en": "Click to view the F2L algorithm library.",
+        "en": "Click to view the F2L algorithm library",
         "href": "/alg/3x3/f2l"
       }
     ]
@@ -242,11 +242,11 @@ const chapters = [
       },
       {
         "zh": "熟悉本教程的方法后，可以对照本站 F2L 公式库，学习更高效或更顺手的解法",
-        "en": "Once these methods feel familiar, explore the F2L algorithm library for more efficient or comfortable alternatives."
+        "en": "Once these methods feel familiar, explore the F2L algorithm library for more efficient or comfortable alternatives"
       },
       {
         "zh": "点击查看本站 F2L 公式库",
-        "en": "Click to view the F2L algorithm library.",
+        "en": "Click to view the F2L algorithm library",
         "href": "/alg/3x3/f2l"
       }
     ]
@@ -274,7 +274,7 @@ const chapters = [
       },
       {
         "zh": "此处只练习取出，不接着复原整对",
-        "en": "Here, practice extracting the pieces only; do not continue to solve the pair."
+        "en": "Here, practice extracting the pieces only; do not continue to solve the pair"
       },
       {
         "zh": "先掌握基础解法即可，不必急着记忆优化解法\n随着练习积累，你会逐渐自然领悟这些优化",
@@ -290,11 +290,11 @@ const chapters = [
       },
       {
         "zh": "适合自己的解法才是最好的",
-        "en": "The best method is the one that works for you."
+        "en": "The best method is the one that works for you"
       },
       {
         "zh": "两种方法都只演示取出，不要求最后得到完全相同的顶层位置",
-        "en": "Both methods only demonstrate extraction; they do not need to leave the pieces in exactly the same top-layer positions."
+        "en": "Both methods only demonstrate extraction; they do not need to leave the pieces in exactly the same top-layer positions"
       }
     ]
   },
@@ -321,19 +321,19 @@ const chapters = [
       },
       {
         "zh": "拖动魔方可调整视角",
-        "en": "Drag the cube to adjust the view."
+        "en": "Drag the cube to adjust the view"
       },
       {
         "zh": "如果目标棱或角位于其他槽，请先按第 5 章的方法转化为标态",
-        "en": "If the target edge or corner is in another slot, first use the method in Chapter 5 to turn it into a standard case."
+        "en": "If the target edge or corner is in another slot, first use the method in Chapter 5 to turn it into a standard case"
       },
       {
         "zh": "点击“重新摆放”可返回刚才设置的情况",
-        "en": "Choose “Edit the case” to return to the position you set."
+        "en": "Choose “Edit the case” to return to the position you set"
       },
       {
         "zh": "先复原前两层，再按上方所选朝向执行打乱",
-        "en": "Solve the first two layers, then apply the scramble with the orientation selected above."
+        "en": "Solve the first two layers, then apply the scramble with the orientation selected above"
       }
     ]
   },
