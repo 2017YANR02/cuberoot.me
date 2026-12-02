@@ -1,8 +1,8 @@
-import { useId } from 'react';
 import { ArrowRight } from '@app-foundation/icons/lucide';
 import { VisualCube } from '@/components/VisualCube';
 import { T } from '@/i18n/tr';
 import { TWO_BY_TWO_SAMPLE } from './lesson-data';
+import FlowchartLines from './FlowchartLines';
 import './chapter-flowchart.css';
 
 const [, { sections: [rightFish, leftFish, twoTouch, fourNoTouch] }] = TWO_BY_TWO_SAMPLE;
@@ -29,18 +29,11 @@ function CaseNode({ section, area, cue, yellowCount, onSelect }: {
 export default function YellowFaceFlowchart({ onSelect }: {
   onSelect: (chapterId: string, sectionId?: string) => void;
 }) {
-  const arrowId = useId().replace(/:/g, '');
-  const arrow = `url(#${arrowId})`;
   const selectCase = (sectionId: string) => onSelect('yellow', sectionId);
   return <div className="two-lbl-flow">
     <div className="yellow-flow-graph">
-      <svg viewBox="0 0 600 572" preserveAspectRatio="none" aria-hidden="true" className="yellow-flow-lines">
-        <defs>
-          <marker id={arrowId} viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto">
-            <path d="M0 0 L8 4 L0 8 Z" fill="currentColor" />
-          </marker>
-        </defs>
-        <g fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round">
+      <FlowchartLines viewBox="0 0 600 572">
+        {arrow => <>
           <path d="M300 56 V70 M177 70 H423" />
           <path d="M177 70 V87" markerEnd={arrow} />
           <path d="M423 70 V87" markerEnd={arrow} />
@@ -53,8 +46,8 @@ export default function YellowFaceFlowchart({ onSelect }: {
           <path d="M423 335 V351" markerEnd={arrow} />
           <path d="M177 472 V488 H423 V472" />
           <path d="M300 488 V503" markerEnd={arrow} />
-        </g>
-      </svg>
+        </>}
+      </FlowchartLines>
 
       <div className="two-lbl-flow-node yellow-flow-start">
         <strong><T zh="顶面有几个黄格？" en="How many yellow stickers face up?" /></strong>

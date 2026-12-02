@@ -188,6 +188,11 @@
   .course-cube { width: min(100%, max(84px, 47cqh)); }
   .tutorial-course[data-center-content] .course-grid { --stacked-cube-edge: min(100cqw, max(84px, 47cqh)); }
 }
+@container course-stage (max-width: 439px) {
+  .tutorial-course[data-center-content] .course-grid:has(> .course-caption-with-formula) {
+    --stacked-cube-edge: min(100cqw, 350px, 62cqh, max(84px, calc(100cqh - 15rem)));
+  }
+}
 @media (max-width: 760px), (orientation: landscape) and (max-height: 500px) {
   /* Give the docked site pet room above the tutorial footer. */
   body:has(.tutorial-course) :is(.clawd-deskpet, .deskpet-compact) {

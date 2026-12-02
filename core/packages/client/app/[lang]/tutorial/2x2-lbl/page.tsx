@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { parseAsString, useQueryStates } from 'nuqs';
-import { ArrowRight } from '@app-foundation/icons/lucide';
 import { FM_DIM, FM_FIXED_COLOR, FM_IGNORED, FM_REGULAR, stickeringMaskFn } from '@cuberoot/puzzle-render-core/engine/nxn/stickering';
 import { Axis } from '@cuberoot/visualcube';
 import { VisualCube } from '@/components/VisualCube';
@@ -46,7 +45,7 @@ const overviewSteps = TWO_BY_TWO_OVERVIEW.map(step => {
 const introduction = {
   id: 'intro', title: { zh: '引言', en: 'Introduction' },
   sections: [{ id: 'overview', title: overviewTitle, content: <Overview steps={overviewSteps} intro={{
-    zh: '层先法先复原底层，再分两步完成顶层。', en: 'Layer by layer solves the first layer, then finishes the top layer in two steps.',
+    zh: '层先法先复原底层，再分两步完成顶层', en: 'Layer by layer solves the first layer, then finishes the top layer in two steps',
   }} /> }],
 };
 const [bottom, yellow, corners] = TWO_BY_TWO_SAMPLE;
@@ -76,7 +75,7 @@ const yellowFlowchart: CourseFlowSection = {
   flowchart: select => <YellowFaceFlowchart onSelect={select} />,
 };
 const yellowSections = yellow.sections.map(section => section.id === 'right-fish' || section.id === 'left-fish'
-  ? { ...section, guided: { ...section.guided, Help: FishRecognitionHelp } }
+  ? { ...section, guided: { ...section.guided, Help: FishRecognitionHelp, hideHelpDuringAlgorithm: true } }
   : section);
 const cornerOverview = {
   id: 'corner-overview',
@@ -121,7 +120,7 @@ function ChapterOverview({ before, after, showBottom = false }: {
   return <figure className="two-lbl-chapter-overview">
     <div className="two-lbl-chapter-comparison">
       {diagram(before, tr({ zh: '本章起始状态', en: 'Starting state' }), false)}
-      <ArrowRight aria-hidden="true" />
+      <span className="two-lbl-chapter-arrow" aria-hidden="true">⇒</span>
       {diagram(after, tr({ zh: '本章目标状态', en: 'Target state' }), true)}
     </div>
     <figcaption><T {...after.goal} /></figcaption>
@@ -174,7 +173,7 @@ function OverviewDiagram({ step, tilted, pressed, onHover, onToggle }: {
 function Overview({ steps, intro }: { steps: readonly OverviewStep[]; intro: OverviewStep['goal'] }) {
   const [inspection, setInspection] = useState<{ index: number; trigger: 'hover' | 'toggle' } | null>(null);
 
-  return <div className="course-overview">
+  return <div className="course-overview two-lbl-intro-overview">
     <p><T {...intro} /></p>
     <p className="course-overview-touch-hint"><T zh="轻点魔方查看底面" en="Tap a cube to see its underside" /></p>
     <ol className="course-overview-steps" data-step-count={steps.length} role="list">

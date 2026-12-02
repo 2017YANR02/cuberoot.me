@@ -66,11 +66,11 @@ const shots: readonly Shot[] = [
   { at: showRightAt, fish: 'right',
     caption: { zh: '鱼头在左前，正面的鱼鳍在右，是右鱼', en: 'Front-left head and front-right fin make a right fish' } },
   { at: alignLeftAt, fish: 'left',
-    caption: { zh: '换一个例子，仍然让鱼头靠前、鱼鳍朝前', en: 'Try another case. Bring the head and one fin to the front again' } },
+    caption: { zh: '换一个例子，仍然让鱼头靠前、鱼鳍朝前', en: 'Try another case. Bring the head and one fin to the front again.' } },
   { at: showLeftAt, fish: 'left',
     caption: { zh: '鱼头在右前，正面的鱼鳍在左，是左鱼', en: 'Front-right head and front-left fin make a left fish' } },
   { at: compareAt, fish: 'both',
-    caption: { zh: '正面鱼鳍在左是左鱼，在右是右鱼', en: 'Front fin on the left means left fish. On the right it means right fish' } },
+    caption: { zh: '正面鱼鳍在左是左鱼，在右是右鱼', en: 'Front fin on the left means left fish. On the right it means right fish.' } },
 ];
 
 function clipFor(section: typeof rightFish) {
@@ -148,7 +148,9 @@ function FishCube({ fish, time, playing, shot, seekVersion, reducedMotion, art }
       return [id, '#' + new Color(color).lerp(gray, shade).getHexString()];
     }));
   }, [shade, focusedStickers, highlightColor]);
-  const { x, y } = fish === 'right' ? cameraAt(time, reducedMotion) : { x: frontPitch, y: frontYaw };
+  const { x, y } = fish === 'right' ? cameraAt(time, reducedMotion) : {
+    x: frontPitch, y: -frontYaw,
+  };
 
   useEffect(() => {
     if (ready) player.current?.setSceneRotation?.({ x, y, z: 0 });

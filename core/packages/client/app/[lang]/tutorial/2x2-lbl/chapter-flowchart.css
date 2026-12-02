@@ -22,7 +22,7 @@
     '. . . . .'
     '. done done done .';
 }
-.yellow-flow-lines {
+.two-lbl-flow-lines {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -30,7 +30,7 @@
   color: var(--muted-foreground);
   pointer-events: none;
 }
-.yellow-flow-lines g > path { vector-effect: non-scaling-stroke; }
+.two-lbl-flow-lines g > path { vector-effect: non-scaling-stroke; }
 .two-lbl-flow-node {
   z-index: 0;
   box-sizing: border-box;

@@ -1,7 +1,7 @@
 .corner-flow-graph {
-  --corner-flow-gap: 2.4rem;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) var(--corner-flow-gap) minmax(0, 1fr);
+  /* The SVG branches land at the centers of the two 47% columns. */
+  grid-template-columns: 47% 6% 47%;
   align-items: stretch;
   gap: 6px 0;
 }
@@ -13,30 +13,17 @@
 .corner-flow-branches {
   position: relative;
   grid-column: 1 / -1;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) var(--corner-flow-gap) minmax(0, 1fr);
-  padding-block-start: 6px;
+  block-size: 30px;
 }
-.corner-flow-branches::before, .corner-flow-branches::after {
-  content: '';
-  position: absolute;
-  color: var(--muted-foreground);
-}
-.corner-flow-branches::before {
-  inset-inline: calc(25% - var(--corner-flow-gap) / 4);
-  inset-block-start: 4px;
-  block-size: 7px;
-  border: 1px solid currentColor;
-  border-block-end: 0;
-}
-.corner-flow-branches::after {
-  inset-inline-start: 50%;
+.corner-flow-branches .two-lbl-flow-lines {
   inset-block-start: -6px;
-  block-size: 10px;
-  border-inline-start: 1px solid currentColor;
+  height: calc(100% + 6px);
 }
-.corner-flow-graph > svg, .corner-flow-branches > svg { color: var(--muted-foreground); justify-self: center; }
-.corner-flow-branches svg:last-child { grid-column: 3; }
+.corner-flow-graph > svg {
+  color: var(--muted-foreground);
+  justify-self: center;
+  max-inline-size: 100%;
+}
 .corner-flow-graph [data-eye-case] { grid-row: 3; min-block-size: 8.5rem; }
 .corner-flow-graph [data-eye-case='headlights'] { grid-column: 1; }
 .corner-flow-graph [data-eye-case='no-headlights'] { grid-column: 3; }

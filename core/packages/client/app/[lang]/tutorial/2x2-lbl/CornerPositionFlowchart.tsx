@@ -4,6 +4,7 @@ import { T } from '@/i18n/tr';
 import { orientedCubeFaceColors } from '@/lib/cube-orientation';
 import { stageStickerColors } from '@/lib/sim-stage-thumbnail';
 import { TWO_BY_TWO_ORIENTATION, TWO_BY_TWO_SAMPLE } from './lesson-data';
+import FlowchartLines from './FlowchartLines';
 import './chapter-flowchart.css';
 import './corner-position-flowchart.css';
 
@@ -22,7 +23,15 @@ export default function CornerPositionFlowchart({ onSelect }: {
       <div className="two-lbl-flow-node corner-flow-start">
         <strong><T zh="观察四个侧面的顶排，有眼吗？" en="Do the top rows on the sides have headlights?" /></strong>
       </div>
-      <div className="corner-flow-branches" aria-hidden="true"><ArrowDown /><ArrowDown /></div>
+      <div className="corner-flow-branches">
+        <FlowchartLines viewBox="0 0 600 36">
+          {arrow => <>
+            <path d="M300 0 V12 M141 12 H459" />
+            <path d="M141 12 V30" markerEnd={arrow} />
+            <path d="M459 12 V30" markerEnd={arrow} />
+          </>}
+        </FlowchartLines>
+      </div>
       {cases.map(({ section, cue }, index) => <button key={section.id} type="button"
         className="two-lbl-flow-node two-lbl-flow-case" data-eye-case={section.id}
         onClick={() => onSelect('corner-position', section.id)}>

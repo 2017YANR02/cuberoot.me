@@ -15,10 +15,12 @@ import TrainingFeedbackOverlay from '@/components/TrainingFeedbackOverlay';
 import type { BlockedLayerTurnHandler, CubeletTap } from '@/components/sim-embed/attachEmbeddedSimInteraction';
 import { orientedCubeFaceColors } from '@/lib/cube-orientation';
 import type { CubeFace } from '@/lib/cube-colors';
+import { persistItem } from '@/lib/safe-storage';
 import { useModalBackdrop } from '@/hooks/useModalDismiss';
 import { useT } from '@/hooks/useT';
 import { invertMoveString } from '@cuberoot/shared/alg-notation';
 import { tr } from '@/i18n/tr';
+import { sideTurn } from '../lbl/alg-cues';
 import ChapterNavigation from './ChapterNavigation';
 import CourseHeader from './CourseHeader';
 import CornerAnswerBubble from './CornerAnswerBubble';
@@ -140,6 +142,7 @@ export type GuidedCourseLesson = {
     matches: (history: readonly string[]) => boolean;
   };
   algorithm: GuidedStage & TutorialAlg & {
+    showPracticeCues?: boolean;
     alternatives?: readonly Pick<TutorialAlg, 'steps' | 'demoTitle'>[];
     finishingTurn?: (history: readonly string[]) => TutorialAlg['steps'][number] | undefined;
   };
@@ -263,18 +266,22 @@ function SectionInteraction(props: InteractionProps) {
 
 const triggerPauses = [1, 2, 3] as const;
 const triggerMoveCopy: Record<string, Text> = {
-  "L'": { zh: '把左层向上转。', en: 'Turn the left layer up.' },
-  L: { zh: '把左层转下来。', en: 'Turn the left layer down.' },
-  R: { zh: '把右层向上转。', en: 'Turn the right layer up.' },
-  "R'": { zh: '把右层转下来。', en: 'Turn the right layer down.' },
+  "L'": { zh: '把左层向上转', en: 'Turn the left layer up' },
+  L: { zh: '把左层转下来', en: 'Turn the left layer down' },
+  R: { zh: '把右层向上转', en: 'Turn the right layer up' },
+  "R'": { zh: '把右层转下来', en: 'Turn the right layer down' },
 };
 
-export function TutorialAlgDemo({ insertion, puzzle, orientation, view, mutedStickers, stickeringAtStep, stickerColorOverrides, handToggle = false, onClose, children }: {
+const demoHandsKey = 'cuberoot-tutorial-demo-hands';
+let rememberedDemoHands: boolean | undefined;
+
+export function TutorialAlgDemo({ insertion, puzzle, orientation, view, mutedStickers, stickeringAtStep, stickerColorOverrides, algGroups, handToggle = false, onClose, children }: {
   insertion: Omit<TutorialAlg, 'helpLabel' | 'steps'> & { steps: readonly TutorialAlgStep[] };
   puzzle: AlgPlayerPuzzle;
   orientation?: string;
   view: View;
   mutedStickers?: readonly string[];
+  algGroups?: readonly { moveCount: number; bracketed: boolean }[];
   handToggle?: boolean;
   onClose: () => void;
   children?: ReactNode;
@@ -288,18 +295,43 @@ export function TutorialAlgDemo({ insertion, puzzle, orientation, view, mutedSti
   const [playRequest, setPlayRequest] = useState(0);
   const [step, setStep] = useState(0);
   const [handsVisible, setHandsVisible] = useState(false);
-  const left = insertion.steps[0]?.notation === "L'";
+  const firstMove = insertion.steps[0]?.notation;
+  const left = firstMove === "L'";
+  const demoView = useMemo(() => {
+    if (!handToggle) return view;
+    const yaw = Math.abs(view.y || Math.PI / 6);
+    return { ...view, y: sideTurn(firstMove ?? '') === 'L' ? yaw : -yaw };
+  }, [firstMove, handToggle, view]);
   const title = insertion.demoTitle ?? (left ? { zh: '左手上勾下回', en: 'Left-hand trigger' } : insertion.progressLabel);
   const describeMove = ({ notation, detail, cue }: TutorialAlgStep, index: number): Text =>
     (insertion.demoTitle ? detail ?? cue : undefined)
     ?? triggerMoveCopy[notation]
-    ?? (index === 1 ? { zh: '勾动顶层。', en: 'Hook the top layer.' } : { zh: '把顶层转回去。', en: 'Turn the top layer back.' });
+    ?? (index === 1 ? { zh: '勾动顶层', en: 'Hook the top layer' } : { zh: '把顶层转回去', en: 'Turn the top layer back' });
+  const renderMove = (move: TutorialAlgStep, index: number, grouped = false) => (
+    <button key={index} type="button" className={grouped ? 'course-demo-alg-move' : 'course-move-cue'}
+      aria-current={grouped && step === index + 1 ? 'step' : undefined}
+      disabled={!ready} onClick={() => {
+        interacted.current = true;
+        player.current?.playMove?.(index);
+      }} aria-label={move.cue ? `${tr(move.cue)} ${move.notation}. ${tr(describeMove(move, index))}` : undefined}>
+      {move.cue && <span>{tr(move.cue)}</span>}<code>{move.notation}</code>
+    </button>
+  );
+  let groupOffset = 0;
   const current = insertion.steps[step - 1];
   const close = () => {
     dialog.current?.close();
     onClose();
   };
   const backdrop = useModalBackdrop(close);
+  useEffect(() => {
+    if (!handToggle) return;
+    if (rememberedDemoHands === undefined) {
+      try { rememberedDemoHands = localStorage.getItem(demoHandsKey) === 'on'; }
+      catch { rememberedDemoHands = false; }
+    }
+    setHandsVisible(rememberedDemoHands);
+  }, [handToggle]);
   useEffect(() => {
     const element = dialog.current;
     element?.showModal();
@@ -335,7 +367,7 @@ export function TutorialAlgDemo({ insertion, puzzle, orientation, view, mutedSti
             onPointerDownCapture={() => { interacted.current = true; }}
             onKeyDownCapture={() => { interacted.current = true; }}>
             <AlgPlayer ref={player} puzzle={puzzle} set="" orientation={orientation} engine="sim"
-              setup={insertion.demoSetup} alg={insertion.steps.map(({ notation }) => notation).join(' ')} sceneRot={view}
+              setup={insertion.demoSetup} alg={insertion.steps.map(({ notation }) => notation).join(' ')} sceneRot={demoView}
               hiddenStickers={mutedStickers} stickeringAtStep={stickeringAtStep} stickerColorOverrides={stickerColorOverrides}
               showHands={handToggle || (insertion.showHands ?? !insertion.demoTitle)}
               handsVisible={handToggle ? handsVisible : undefined} moveDurationMs={720}
@@ -347,27 +379,49 @@ export function TutorialAlgDemo({ insertion, puzzle, orientation, view, mutedSti
           </span>}
         </div>
         <div className="course-demo-guide">
-          <ol className="course-demo-cues" role="list">
+          {algGroups ? <div className="course-demo-alg-groups">
+            {algGroups.map(({ moveCount, bracketed }) => {
+              const start = groupOffset;
+              groupOffset += moveCount;
+              return <div key={start} className="course-demo-alg-group">
+                {bracketed && <span aria-hidden="true">(</span>}
+                {insertion.steps.slice(start, groupOffset).map((move, index) => renderMove(move, start + index, true))}
+                {bracketed && <span aria-hidden="true">)</span>}
+              </div>;
+            })}
+          </div> : <ol className="course-demo-cues" role="list">
             {insertion.steps.map((move, index) => <li key={index} aria-current={step === index + 1 ? 'step' : undefined}>
-              <button type="button" className="course-demo-cue" disabled={!ready} onClick={() => {
-                interacted.current = true;
-                player.current?.playMove?.(index);
-              }} aria-label={move.cue ? `${tr(move.cue)} ${move.notation}. ${tr(describeMove(move, index))}` : undefined}>
-                {move.cue && <span>{tr(move.cue)}</span>}<code>{move.notation}</code>
-              </button>
+              {renderMove(move, index)}
             </li>)}
-          </ol>
+          </ol>}
           {!insertion.hideDemoDetail && <p className="course-demo-detail" aria-live="polite" aria-atomic="true">
             {tr(current ? describeMove(current, step - 1)
-              : { zh: '选择一个动作可以单独播放。', en: 'Select a move to play it on its own.' })}
+              : { zh: '选择一个动作可以单独播放', en: 'Select a move to play it on its own' })}
           </p>}
           {handToggle && <BoolToggle className="course-demo-hands" label={tr({ zh: '手部动作', en: 'Hand animation' })}
-            value={handsVisible} onChange={setHandsVisible} />}
+            value={handsVisible} onChange={visible => {
+              setHandsVisible(visible);
+              rememberedDemoHands = visible;
+              persistItem(demoHandsKey, visible ? 'on' : 'off');
+            }} />}
           {children}
         </div>
       </div>
     </div>
   </dialog>;
+}
+
+function PracticeMoveCues({ steps, activeIndex }: {
+  steps: readonly TutorialAlgStep[];
+  activeIndex?: number;
+}) {
+  return <ol className="course-practice-cues" data-wrap={steps.length > 4 || undefined} role="list">
+    {steps.map(({ cue, notation }, index) => <li key={index} aria-current={index === activeIndex ? 'step' : undefined}>
+      <div className="course-move-cue">
+        {cue && <span>{tr(cue)}</span>}<code>{notation}</code>
+      </div>
+    </li>)}
+  </ol>;
 }
 
 function TurnExploration({ section, task, puzzle, orientation, onQuizComplete }: InteractionProps & {
@@ -558,7 +612,7 @@ function TurnExploration({ section, task, puzzle, orientation, onQuizComplete }:
     const expected = insertion.steps[(movesRef.current.length - insertionStart) % insertion.steps.length].notation;
     const message = inserting
       ? { zh: `这一步转 ${expected}`, en: `Do ${expected} for this step` }
-      : { zh: `转 ${face} 面会带动${protectedCorners.zh}。`, en: `Turning ${face} would move ${protectedCorners.en}.` };
+      : { zh: `转 ${face} 面会带动${protectedCorners.zh}`, en: `Turning ${face} would move ${protectedCorners.en}` };
     setBlockedTurn({ face, message, clientX: point?.clientX ?? bounds.left + bounds.width / 2,
       clientY: point?.clientY ?? bounds.top + bounds.height / 2 });
     feedbackTimer.current = setTimeout(() => setBlockedTurn(null), ERROR_FEEDBACK_MS);
@@ -576,16 +630,16 @@ function TurnExploration({ section, task, puzzle, orientation, onQuizComplete }:
   const cornerName = section.title.en.toLowerCase();
   let alignmentPrompt = alignment.prompt;
   if (canContinueAlignment) alignmentPrompt = {
-    zh: `下一问用${hand.zh}「上勾下回」让${section.title.zh}归位。`,
-    en: `Use the ${hand.en} trigger to solve the ${cornerName} in the next quiz.`,
+    zh: `下一问用${hand.zh}「上勾下回」让${section.title.zh}归位`,
+    en: `Use the ${hand.en} trigger to solve the ${cornerName} in the next quiz`,
   };
   else if (reveal === 1 && attempt.stage === 'move-away') alignmentPrompt = {
     zh: `${section.title.zh}已经在${slot.zh}。先把它转离${slot.zh}，再转回来。`,
     en: `The ${cornerName} already starts at the ${slot.en}. Turn it away, then bring it back.`,
   };
   else if (reveal === 1 && attempt.stage === 'return') alignmentPrompt = {
-    zh: `现在把${section.title.zh}转回${slot.zh}。`,
-    en: `Now bring the ${cornerName} back to the ${slot.en}.`,
+    zh: `现在把${section.title.zh}转回${slot.zh}`,
+    en: `Now bring the ${cornerName} back to the ${slot.en}`,
   };
   const faceList = exploration.freeFaces.map(({ face }) => face);
 
@@ -595,7 +649,7 @@ function TurnExploration({ section, task, puzzle, orientation, onQuizComplete }:
       : rotating
       ? { zh: '拖动调整视角，越过边界时转体。也可用 X、Y、Z，Shift 反向。', en: 'Drag to change the view. Drag past the limit to rotate the cube. You can also use X, Y, or Z. Shift reverses.' }
       : aligning
-      ? { zh: `用 ${faceList.join('、')} 转层，Shift 反向。`, en: `Use ${faceList.join(', ')} for layer turns. Shift reverses.` }
+      ? { zh: `用 ${faceList.join('、')} 转层，Shift 反向`, en: `Use ${faceList.join(', ')} for layer turns. Shift reverses.` }
       : { zh: '试转魔方。用 F、U、R、B、D、L 转层，Shift 反向。', en: 'Try turning the cube. Use F, U, R, B, D, and L for layer turns. Shift reverses.' })} onKeyDown={keyInput}
       data-course-cube data-ready={ready} data-drag-enabled={ready && !changingCase} data-move-count={moves.length} data-last-move={moves.at(-1)}>
       <AlgPlayer ref={player} puzzle={puzzle} set="" orientation={orientation} engine="sim" controlMode="none"
@@ -620,7 +674,7 @@ function TurnExploration({ section, task, puzzle, orientation, onQuizComplete }:
       </div>
     </div>
   }>
-    <div className="course-copy course-question-copy" data-course-section={section.id}
+    <div className="course-copy course-question-copy" data-course-section={section.id} data-course-trigger-practice
       data-course-question={progressIndex + 1} data-course-answer={quiz > 0 ? (currentComplete ? 'correct' : 'pending') : undefined}
       data-corner-reveal={aligning ? reveal : undefined} data-course-turn-exploration={quiz === 0 || undefined}
       data-blocked-face={blockedTurn?.face}>
@@ -638,8 +692,7 @@ function TurnExploration({ section, task, puzzle, orientation, onQuizComplete }:
         {inserted && insertion.practiceCases && <button type="button" className="btn-secondary course-question-action"
           disabled={changingCase} onClick={() => void changeCase(insertion.practiceCases!, 2)}>{tr({ zh: '再练一次', en: 'Practice again' })}</button>}
         {!inserted && !changingCase && <>
-          <code className="course-alg">{insertion.steps.map(({ notation }, index) => <span key={index}
-            aria-current={!finishingTurn && insertionStep === index ? 'step' : undefined}>{notation}{index < insertion.steps.length - 1 ? ' ' : ''}</span>)}</code>
+          <PracticeMoveCues steps={insertion.steps} activeIndex={finishingTurn ? undefined : insertionStep} />
           {demoOpen && <TutorialAlgDemo insertion={insertion} puzzle={puzzle} orientation={orientation} view={task.view} onClose={closeDemo} />}
         </>}
       </> : aligning ? <>
@@ -657,7 +710,7 @@ function TurnExploration({ section, task, puzzle, orientation, onQuizComplete }:
       </> : opening && <>
         <h2>{tr(opening.heading)}</h2>
         <p>{tr(opening.prompt)}</p>
-        {opening.kind === 'faces' && <ul className="course-turn-faces" role="list" aria-label={tr({ zh: '自由转动的面', en: 'Faces that turn freely' })}>
+        {opening.kind === 'faces' && <ul className="course-task-checklist" role="list" aria-label={tr({ zh: '自由转动的面', en: 'Faces that turn freely' })}>
           {exploration.freeFaces.map(({ face, label }) => <li key={face} data-face={face} data-tried={tried.has(face)}>
             <Check size={15} aria-hidden={!tried.has(face)} aria-label={tr({ zh: '已尝试', en: 'Tried' })} /><code>{face}</code> {tr(label)}
           </li>)}
@@ -788,10 +841,10 @@ function InteractiveQuestions({ section, task, puzzle, orientation, onQuizComple
   const hint = completed ? placementStatus && task.completion : questionHint;
   let prompt = completed ? placementStatus ?? task.completion : question.prompt;
   if (selectionConfirmed) prompt = question?.kind === 'piece'
-    ? { zh: '找到目标角块了。', en: 'You found the right corner.' }
-    : { zh: '目标位置找对了。', en: 'You found the right spot.' };
+    ? { zh: '找到目标角块了', en: 'You found the right corner' }
+    : { zh: '目标位置找对了', en: 'You found the right spot' };
   if (needsReorientation) prompt = { zh: '你已经摆对了。换个朝向，试着把它摆回来。', en: 'You already have it right. Start from a new angle and try putting it back.' };
-  if (reorienting) prompt = { zh: '魔方正在换朝向。', en: 'The cube is turning to a new starting position.' };
+  if (reorienting) prompt = { zh: '魔方正在换朝向', en: 'The cube is turning to a new starting position' };
   const pick = ({ homeIndex, positionIndex, clientX, clientY }: CubeletTap) => {
     if (!ready || selectionConfirmed || !question || 'goal' in question) return;
     const index = question.kind === 'piece' ? homeIndex : positionIndex;
@@ -921,6 +974,7 @@ function GuidedLesson({ section, task, puzzle, orientation, onQuizComplete }: {
   const preparing = stage === 'align' ? alignment : undefined;
   const revisableAlignment = preparing?.allowTurnsAfterMatch === true;
   const applying = stage === 'alg';
+  const feedbackOnCube = revisableAlignment || applying;
   const recognized = choice === recognizing?.answer;
   const settled = settledHistory === history;
   const matches = preparing?.matches(history) || (applying && cursor.index === algorithm.steps.length && section.exercise.isComplete(history));
@@ -968,8 +1022,9 @@ function GuidedLesson({ section, task, puzzle, orientation, onQuizComplete }: {
     setFeedback(null);
   };
   const showBlockedTurn: BlockedLayerTurnHandler = (_move, point) => {
+    if (applying && !nextMove) return;
     setFeedback({ point });
-    if (revisableAlignment) {
+    if (feedbackOnCube) {
       clearTimeout(feedbackTimer.current);
       feedbackTimer.current = setTimeout(() => setFeedback(null), ERROR_FEEDBACK_MS);
     }
@@ -1010,7 +1065,7 @@ function GuidedLesson({ section, task, puzzle, orientation, onQuizComplete }: {
   const hasAlgorithmHelp = applying && !completion;
   const heading = tr(completion ? labels.completed : question.heading);
   const alignmentHeading = preparing && !canRotateSideways && tr({ zh: '摆到位了', en: 'Aligned' });
-  return <LessonPane layout="F" cube={
+  return <LessonPane layout="F" captionProps={task.algorithm.showPracticeCues ? { className: 'course-caption-with-formula' } : undefined} cube={
     <div ref={board} className="course-cube" role="group" tabIndex={0} aria-label={tr(section.title)} onKeyDown={keyInput}
       data-course-cube data-ready={ready} data-drag-enabled={ready} data-move-count={history.length} data-last-move={history.at(-1)}>
       <AlgPlayer ref={player} puzzle={puzzle} set="" orientation={orientation} engine="sim" controlMode="none"
@@ -1024,7 +1079,7 @@ function GuidedLesson({ section, task, puzzle, orientation, onQuizComplete }: {
         moveHintStyle={formulaRotation ? task.rotationHintStyle : undefined}
         allowUserLayerTurn={allowTurn} onBlockedUserLayerTurn={showBlockedTurn} onUserMove={record}
         onReady={() => setReady(true)} hideResetView fillPane />
-      {revisableAlignment && <div className="course-answer-feedback" data-turn-feedback role="status" aria-atomic="true">
+      {feedbackOnCube && <div className="course-answer-feedback" data-turn-feedback role="status" aria-atomic="true">
         {feedbackMessage && (feedback?.point
           ? <CornerAnswerBubble {...feedback.point} message={feedbackMessage} />
           : <ChatBubble tail="bottom" className="course-answer-bubble course-turn-hint-bubble" data-course-turn-hint>
@@ -1039,7 +1094,7 @@ function GuidedLesson({ section, task, puzzle, orientation, onQuizComplete }: {
         <span aria-hidden={!settled || undefined}>{alignmentHeading}</span>
       </span> : heading}
       headingAction={(hasConceptHelp || hasAlgorithmHelp) && <>
-        {hasAlgorithmHelp && <InteractiveQuestionHelpButton video onClick={() => setDemo(algorithm)}>
+        {hasAlgorithmHelp && <InteractiveQuestionHelpButton video onClick={() => setDemo({ ...algorithm, steps: task.algorithm.steps })}>
           {tr(algorithm.helpLabel)}
         </InteractiveQuestionHelpButton>}
         {hasConceptHelp && <Help />}
@@ -1051,13 +1106,12 @@ function GuidedLesson({ section, task, puzzle, orientation, onQuizComplete }: {
         })}
       </>}
       prompt={tr(completion ? task.completion : recognized && recognizing ? recognizing.explanation : question.prompt)}
-      reserveStatus={applying && !done}
-      status={!revisableAlignment && !done ? feedbackMessage : undefined}
+      status={!feedbackOnCube && !done ? feedbackMessage : undefined}
       action={<>
         {recognizing && !recognized && <div className="course-question-actions">
           {recognizing.choices.map((label, index) => <button type="button" key={label.en} className="btn-secondary course-question-action"
             aria-pressed={choice === index} disabled={!ready} onClick={() => setChoice(index)}>{tr(label)}</button>)}
-          {choice !== null && <p className="course-question-status" role="status">{tr({ zh: '再观察一下魔方。', en: 'Take another look at the cube.' })}</p>}
+          {choice !== null && <p className="course-question-status" role="status">{tr({ zh: '再观察一下魔方', en: 'Take another look at the cube' })}</p>}
         </div>}
         {(done || revisableAlignment) && !applying && <button type="button" className="btn-primary course-question-action course-question-continue"
           onClick={nextQuestion} disabled={!done}>
@@ -1068,8 +1122,10 @@ function GuidedLesson({ section, task, puzzle, orientation, onQuizComplete }: {
             if (player.current?.applyUserMove?.(nextMove)) board.current?.focus({ preventScroll: true });
           }}>{tr({ zh: `转体 ${nextMove}`, en: `Rotate ${nextMove}` })}</button>}
         {applying && !completion && <>
-          <code className="course-alg">{algorithm.steps.map(({ notation }, index) => <span key={index}
-            aria-current={index === cursor.index ? 'step' : undefined}>{notation}</span>)}</code>
+          {algorithm.showPracticeCues
+            ? <PracticeMoveCues steps={algorithm.steps} activeIndex={cursor.index} />
+            : <code className="course-alg tutorial-alg-strip">{algorithm.steps.map(({ notation }, index) => <span key={index}
+              aria-current={index === cursor.index ? 'step' : undefined}>{notation}</span>)}</code>}
           {demo && <TutorialAlgDemo insertion={demo} puzzle={puzzle} orientation={orientation} view={task.view}
             mutedStickers={task.mutedStickers} onClose={() => setDemo(null)} />}
         </>}

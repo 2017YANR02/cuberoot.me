@@ -1,11 +1,13 @@
-.course-demo-dialog.concept-video-dialog { inline-size: min(42rem, calc(100% - 1.5rem)); }
-.concept-video-panel > header h2 { margin: 0; font-size: clamp(1.05rem, 3.2vw, 1.4rem); }
+.course-demo-dialog.concept-video-dialog { inline-size: min(40rem, calc(100% - 1.5rem)); }
+.course-demo-panel.concept-video-panel { padding: clamp(10px, 2vw, 16px); }
+.concept-video-panel > header { margin-block-end: 4px; }
+.concept-video-panel > header h2 { font-size: clamp(1.2rem, 3.2vw, 1.5rem); }
 .concept-video-scene {
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
   gap: 6px;
-  block-size: clamp(9rem, calc(100dvh - 10rem), 20rem);
-  margin-block-end: 8px;
+  block-size: clamp(11rem, calc(100dvh - 9rem), 17rem);
+  margin-block-end: 4px;
 }
 .concept-video-art {
   container-type: size;
@@ -29,7 +31,7 @@
 .concept-video-art[data-compare='false'] .concept-video-diagram { grid-area: 1 / 1; }
 .concept-video-diagram[data-active='false'] { visibility: hidden; }
 .concept-video-cube {
-  --concept-cube-edge: min(12.5rem, 70cqw, 64cqh);
+  --concept-cube-edge: min(15.5rem, 82cqw, 84cqh);
   inline-size: var(--concept-cube-edge);
   block-size: var(--concept-cube-edge);
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
@@ -37,7 +39,7 @@
   place-items: center;
 }
 .concept-video-art[data-compare='true'] .concept-video-cube {
-  --concept-cube-edge: min(10rem, 43cqw, 60cqh);
+  --concept-cube-edge: min(11rem, 44cqw, 76cqh);
 }
 .concept-video-cube .alg-sim-player.is-fill { padding: 0; }
 @container (width < 300px) {
@@ -48,30 +50,34 @@
   justify-items: center;
   text-align: center;
   color: var(--muted-foreground);
-  font-size: .84rem;
+  font-size: .95rem;
   line-height: 1.3;
 }
-.concept-video-diagram strong { color: var(--foreground); font-size: 1rem; }
+.concept-video-diagram strong { color: var(--foreground); font-size: 1.125rem; }
 .concept-video-caption {
-  min-block-size: 3.8em;
+  min-block-size: 3.9em;
   margin: 0;
+  font-size: clamp(1.2rem, 3.4vw, 1.5rem);
   text-align: center;
-  line-height: 1.35;
+  line-height: 1.3;
   align-content: center;
   text-wrap: balance;
+  overflow-wrap: anywhere;
 }
 .concept-video-dialog .tutorial-video-controls .playback-bar-btn { min-inline-size: 44px; min-block-size: 44px; }
 
 @media (min-width: 600px) and (orientation: landscape) {
   .concept-video-scene {
-    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
     grid-template-rows: minmax(0, 1fr);
-    gap: 18px;
+    block-size: clamp(11rem, calc(100dvh - 8rem), 15.5rem);
+    gap: 12px;
   }
-  .concept-video-caption { text-align: start; }
+  .concept-video-caption { min-block-size: 0; text-align: start; }
 }
 @media (max-height: 500px) {
-  .concept-video-panel { padding: 6px 8px; }
+  .course-demo-panel.concept-video-panel { padding: 6px 10px; }
   .concept-video-panel > header { margin-block-end: 3px; }
-  .concept-video-scene { margin-block-end: 3px; }
+  .concept-video-scene { block-size: clamp(8rem, calc(100dvh - 8rem), 14rem); margin-block-end: 3px; }
+  .concept-video-caption { font-size: 1.25rem; }
 }

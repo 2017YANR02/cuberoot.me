@@ -938,11 +938,12 @@ async function checkLastLayerChapters() {
       await assertLayout('Guided ' + section, { width: 768, height: 1024 });
       await assertLayout('Guided ' + section, { width: 844, height: 390 });
       await assertLayout('Guided ' + section, smallPhonePortrait);
-      const quizMoveCount = await question.locator('.course-alg > span').count();
       await question.getByRole('button', { name: '看公式演示', exact: true }).click();
       const demo = page.getByRole('dialog');
       await demo.getByRole('button', { name: '下一步', exact: true }).click();
-      assert.equal(await demo.getByRole('listitem').count(), quizMoveCount, 'The demonstration and quiz have different move counts');
+      assert.deepEqual(await demo.locator('.course-demo-cues code').allTextContents(), alg.split(' '),
+        'The demonstration should show only the formula moves');
+      assert.equal(await demo.locator('.course-demo-detail').count(), 0, 'The demonstration repeated the move cue below the formula');
       for (const viewport of [smallPhonePortrait, smallPhoneLandscape, { width: 844, height: 390 }]) {
         await setViewport(viewport);
         const box = await demo.boundingBox();
@@ -959,14 +960,16 @@ async function checkLastLayerChapters() {
     if (section === 'no-headlights') {
       await setViewport({ width: 1440, height: 900 });
       await dragCube(.45, .45, -50, 0);
-      await question.getByText("这一步做 x'", { exact: true }).waitFor();
+      const rotationHint = "这一步做 x'";
+      await cube().getByText(rotationHint, { exact: true }).waitFor();
+      assert.equal(await question.getByText(rotationHint, { exact: true }).count(), 0, 'The rotation hint was repeated in the caption');
       assert.equal(await cube().getAttribute('data-move-count'), '0', 'A wrong whole-cube drag was accepted');
       await dragCube(.45, .45, 0, 35);
       await page.locator('[data-course-cube][data-last-move="x\u0027"]').waitFor();
       await keyboardMoves(alg.slice(3));
     } else await keyboardMoves(alg);
     if (section === 'headlights') {
-      await question.locator('.course-alg [aria-current="step"]').filter({ hasText: /^U$/ }).waitFor();
+      await question.locator('.course-practice-cues [aria-current="step"] code').filter({ hasText: /^U$/ }).waitFor();
       await keyboardMoves('U');
     }
     await question.getByRole('heading', { name: '已完成', exact: true }).waitFor();
@@ -1286,7 +1289,10 @@ if (!targets.size && !lastLayerOnly) try {
   const alignmentMoves = await cube().getAttribute('data-move-count');
   await alignment.getByRole('button', { name: '继续', exact: true }).click();
   const insertion = page.locator('[data-course-question="3"]');
-  await insertion.locator('.course-alg').getByText("L' U' L U", { exact: true }).waitFor();
+  const practiceMoves = insertion.locator('.course-practice-cues code');
+  await practiceMoves.first().waitFor();
+  assert.deepEqual(await practiceMoves.allTextContents(), ["L'", "U'", 'L', 'U']);
+  const currentPracticeMove = insertion.locator('.course-practice-cues [aria-current="step"] code');
   assert.equal(await activeQuiz.textContent(), '上勾下回');
   assert.equal(await cube().getAttribute('data-move-count'), alignmentMoves, 'Quiz 3 lost the second quiz’s turn history');
   assert(await alignmentCanvas.evaluate(node => node === document.querySelector('[data-course-cube] canvas')), 'Quiz 3 remounted the cube');
@@ -1296,7 +1302,7 @@ if (!targets.size && !lastLayerOnly) try {
   assert.equal(await insertion.getAttribute('data-course-answer'), 'pending', 'Aligning the corner completed the insertion quiz');
   await keyboardMoves('L U');
   assert.equal(await cube().getAttribute('data-move-count'), alignmentMoves, 'Quiz 3 accepted the wrong face or direction');
-  assert.equal((await insertion.locator('.course-alg [aria-current]').textContent()).trim(), "L'");
+  assert.equal(await currentPracticeMove.textContent(), "L'");
   await setViewport({ width: 1440, height: 900 });
   const guidedFrame = await canvas().evaluate(node => node.toDataURL());
   await dragCube(.55, .46, 75, 0);
@@ -1330,7 +1336,7 @@ if (!targets.size && !lastLayerOnly) try {
   await demo.waitFor({ state: 'hidden' });
 
   await keyboardMoves("L'");
-  assert.equal((await insertion.locator('.course-alg [aria-current]').textContent()).trim(), "U'");
+  assert.equal(await currentPracticeMove.textContent(), "U'");
   await keyboardMoves('U');
   assert.equal(await cube().getAttribute('data-move-count'), String(Number(alignmentMoves) + 1), 'Quiz 3 accepted the second turn in reverse');
   assert.equal(await cube().locator('[data-course-round-bubble]').count(), 0, 'A partial round showed a completion bubble');

@@ -1,22 +1,57 @@
+.two-lbl-intro-overview,
 .two-lbl-chapter-overview {
-  --overview-diagram-height: 66cqh;
+  --overview-copy-size: clamp(1.125rem, 2.5cqw, 1.25rem);
+  --overview-emphasis-size: clamp(1.25rem, 3cqw, 1.5rem);
+}
+.course-overview.two-lbl-intro-overview {
+  padding: clamp(4px, 2cqh, 12px) clamp(8px, 3cqw, 24px);
+}
+.two-lbl-intro-overview .course-overview-steps {
+  margin-block-start: clamp(6px, 2.5cqh, 16px);
+}
+.two-lbl-intro-overview .course-overview-steps li {
+  grid-template-columns: min(34%, 8.25rem) minmax(0, 1fr);
+}
+.two-lbl-intro-overview .course-overview-steps p {
+  font-size: var(--overview-copy-size);
+  line-height: 1.4;
+}
+.course-overview.two-lbl-intro-overview > p:first-child,
+.two-lbl-intro-overview .course-overview-steps h2 {
+  font-size: var(--overview-emphasis-size);
+  line-height: 1.35;
+}
+@container course-reading (min-width: 520px) {
+  .two-lbl-intro-overview .course-overview-steps li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .two-lbl-intro-overview .course-overview-diagram {
+    width: min(100%, 13.5rem, max(4.375rem, 46cqh));
+  }
+}
+.two-lbl-chapter-overview {
+  --overview-diagram-size: min(18.5rem, max(4rem, 66cqh));
   box-sizing: border-box;
   display: grid;
-  gap: clamp(8px, 3cqh, 22px);
-  width: min(100%, 40rem);
+  gap: clamp(6px, 2cqh, 14px);
+  width: 100%;
   margin: 0 auto;
-  padding: 12px min(4cqw, 24px);
+  padding: clamp(4px, 2cqh, 12px) clamp(8px, 3cqw, 24px);
   text-align: center;
 }
 .two-lbl-chapter-comparison {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, var(--overview-diagram-size)) auto minmax(0, var(--overview-diagram-size));
   align-items: center;
-  justify-items: center;
-  column-gap: clamp(4px, 2cqw, 18px);
+  justify-content: center;
+  column-gap: clamp(6px, 1.5cqw, 14px);
+}
+.two-lbl-chapter-arrow {
+  font-size: clamp(1.5rem, 3.5cqw, 1.75rem);
+  line-height: 1;
 }
 .two-lbl-chapter-comparison .puzzle-art {
-  width: min(100%, 15.75rem, max(4rem, var(--overview-diagram-height))) !important;
+  width: 100% !important;
   height: auto !important;
   aspect-ratio: 1;
 }
@@ -28,14 +63,24 @@
 .two-lbl-chapter-overview figcaption {
   max-inline-size: 42ch;
   margin-inline: auto;
-  line-height: 1.45;
-  font-size: clamp(1rem, 2.8cqw, 1.2rem);
+  line-height: 1.35;
+  font-size: var(--overview-emphasis-size);
   text-wrap: balance;
 }
 @container course-reading (max-height: 250px) {
   .two-lbl-chapter-overview {
-    --overview-diagram-height: 50cqh;
-    gap: 8px;
-    padding-block: 3px;
+    --overview-diagram-size: max(4rem, min(66cqh, 100cqh - 4rem));
+  }
+}
+@media (orientation: portrait) and (max-width: 760px) {
+  @container course-reading (min-height: 360px) {
+    .two-lbl-chapter-comparison {
+      grid-template-columns: min(11rem, 50cqw, 34cqh);
+      justify-items: center;
+      row-gap: clamp(4px, 1cqh, 8px);
+    }
+    .two-lbl-chapter-arrow {
+      transform: rotate(90deg);
+    }
   }
 }
