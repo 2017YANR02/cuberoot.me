@@ -13,17 +13,13 @@ import ReadingFit from '../components/ReadingFit';
 import TutorialCubeCallout from '../components/TutorialCubeCallout';
 import VideoProgress from '../components/VideoProgress';
 import {
-  FL_CASES, FL_CHAPTERS, FL_LAST_STICKERS, FL_RECOGNITION_EXAMPLES, FL_REFERENCE_STICKERS, FL_TWISTS, FL_VIEWS,
-  FL_WGO_HOME, FL_WRG_HOME, flBottomColorDirection, flFirstLayerMask, flPalette, flSectionHeading, flSectionId, type FlChapter,
+  FL_CASES, FL_LAST_STICKERS, FL_RECOGNITION_EXAMPLES, FL_REFERENCE_STICKERS, FL_TWISTS, FL_VIEWS,
+  FL_WGO_HOME, FL_WRG_HOME, flBottomColorDirection, flCornerLayer, flFirstLayerMask, flPalette, flSectionHeading, flSectionId,
+  type FlChapter, type FlTwist,
 } from './lesson-data';
 import { FL_LEFT_BACK, FL_LEFT_FRONT } from './left-pair';
 
 const turnDuration = 650;
-const layerSceneDuration = 4200;
-const layerExamples = {
-  top: FL_RECOGNITION_EXAMPLES[0].setup,
-  bottom: FL_RECOGNITION_EXAMPLES[1].end.setup,
-};
 
 type Text = { zh: string; en: string };
 export type PlaybackFrame = {
@@ -53,7 +49,7 @@ export function VideoCube({ setup, alg, step, scene, dimmedStickers, dimOpacity 
   const [initialScene] = useState(scene);
   const lastFrame = useRef({ step: 0, seekVersion, initialized: false });
   const stickerColorOverrides = useMemo(() => dimmedStickers && dimOpacity > 0
-    ? { ...colors, ...dimStickerColors(dimmedStickers, orientation, dimOpacity) } : colors, [colors, dimmedStickers, dimOpacity, orientation]);
+    ? { ...dimStickerColors(dimmedStickers, orientation, dimOpacity), ...colors } : colors, [colors, dimmedStickers, dimOpacity, orientation]);
   useEffect(() => {
     const handle = player.current;
     if (!ready || !handle) return;
@@ -163,22 +159,6 @@ export function FirstLayerVideo({ label, length, renderScene }: {
   </section>;
 }
 
-export default function RecognitionVideo({ orientation }: { orientation: string }) {
-  const { reference } = flPalette(orientation);
-  return <FirstLayerVideo label={{ zh: '识别视频', en: 'Recognition video' }} length={2 * layerSceneDuration}
-    renderScene={({ time, ...playback }) => {
-      const chapter = time < layerSceneDuration ? 'top' : 'bottom';
-      const caption = chapter === 'top'
-        ? { zh: `看整颗${reference.zh}，它在魔方的上排`, en: `Look at the whole ${reference.en}. It is in the upper row.` }
-        : { zh: `这次${reference.zh}在魔方的下排`, en: `This time, the ${reference.en} is in the lower row.` };
-      return <VideoScene title={FL_CHAPTERS[chapter].title}
-        cube={<VideoCube key={chapter} setup={layerExamples[chapter]} alg="" step={0} scene={leftView}
-          dimmedStickers={FL_LAST_STICKERS} dimOpacity={1}
-          orientation={orientation} {...playback} />}
-        caption={<T {...caption} />} />;
-    }} />;
-}
-
 const cornerGuideExample = FL_RECOGNITION_EXAMPLES[0];
 const firstLayerCorners = [
   { home: FL_LEFT_BACK, stickers: [FACE.D, FACE.B, FACE.L].map(face => engineHomeSid(FL_LEFT_BACK, face, 2)) },
@@ -187,55 +167,96 @@ const firstLayerCorners = [
   { home: FL_WGO_HOME, stickers: FL_LAST_STICKERS },
 ];
 const dimOtherCorners = (home: number) => firstLayerCorners.flatMap(corner => corner.home === home ? [] : corner.stickers);
+const layerSceneDuration = 3200;
+const layerGuideDimmedStickers = dimOtherCorners(FL_WRG_HOME);
+export const layerGuideLabel = { zh: '判断第三角块的层位', en: 'Identify the third corner’s layer' };
+
+export default function RecognitionVideo({ orientation, setup, positionIndex }: {
+  orientation: string;
+  setup: string;
+  positionIndex: number;
+}) {
+  const cubePane = useRef<HTMLDivElement>(null);
+  const { reference } = flPalette(orientation);
+  const onTop = flCornerLayer(positionIndex) === 'U';
+  const onRight = (positionIndex & 1) !== 0;
+  const scene = onTop ? (onRight ? FL_VIEWS.mixed : FL_VIEWS.top) : FL_VIEWS.bottom;
+  const find = { zh: `先找出${reference.zh}，它就是第三角块`, en: `Find the ${reference.en}. That is the third corner.` };
+  const explain = onTop
+    ? { zh: '看整颗角块在魔方的上排，所以选「顶层」', en: 'The whole corner is in the upper row, so choose Top layer.' }
+    : { zh: '看整颗角块在魔方的下排，所以选「底层」', en: 'The whole corner is in the lower row, so choose Bottom layer.' };
+
+  return <FirstLayerVideo label={layerGuideLabel} length={2 * layerSceneDuration}
+    renderScene={({ time, ...playback }) => {
+      const finding = time < layerSceneDuration;
+      return <VideoScene cubePane={cubePane} title={finding ? { zh: '找第三角块', en: 'Find the third corner' }
+        : { zh: '判断层位', en: 'Identify the layer' }} caption={<T {...(finding ? find : explain)} />}
+        cube={<VideoCube setup={setup} alg="" step={0} scene={scene} orientation={orientation}
+          dimmedStickers={layerGuideDimmedStickers} dimOpacity={playback.reducedMotion ? 1 : MathUtils.smoothstep(time, 0, 650)}
+          renderOverlay={player => <TutorialCubeCallout className="fl-corner-callout" paneRef={cubePane} player={player}
+            targetStickers={FL_REFERENCE_STICKERS} cubeRadiusRatio={.31} requireAnchor>
+            <T zh="第三角块" en="Third corner" />
+          </TutorialCubeCallout>} {...playback} />} />;
+    }} />;
+}
+
 const twistSceneDuration = 3500;
+const currentTwistDuration = 4000;
+const twistComparisonDuration = FL_TWISTS.length * twistSceneDuration;
 const twistFadeMs = 280;
+const thirdBottomSticker = [engineHomeSid(FL_WRG_HOME, FACE.D, 2)];
 
 export const twistVideoLabel = { zh: '公式组识别', en: 'Algorithm group recognition' };
 
-export function TwistRecognitionVideo({ chapter, orientation }: { chapter: FlChapter; orientation: string }) {
+export function TwistRecognitionVideo({ chapter, orientation, currentSetup, currentTwist }: {
+  chapter: FlChapter;
+  orientation: string;
+  currentSetup: string;
+  currentTwist: FlTwist;
+}) {
+  const cubePane = useRef<HTMLDivElement>(null);
   const palette = flPalette(orientation);
   const bottom = palette.color('D');
   const mutedFourth = useMemo(() => dimStickerColors(FL_LAST_STICKERS, orientation, 1), [orientation]);
   const examples = FL_TWISTS.map(twist => FL_CASES[chapter].find(item => item.sectionId === flSectionId(chapter, twist))!);
   const scene = chapter === 'top' ? FL_VIEWS.top : FL_VIEWS.bottom;
-  const placementCue = chapter === 'top'
-    ? { zh: `第三角块已经在顶层左前。只看它的${bottom.zh}格朝向`, en: `Corner 3 is at top front-left. Look at its ${bottom.en} sticker.` }
-    : { zh: `第三角块已经在底层右前。UD、DD 都看它的${bottom.zh}格朝向`, en: `Corner 3 is at bottom front-right. Use its ${bottom.en} sticker for both UD and DD.` };
-  const finishCue = chapter === 'top'
-    ? { zh: '选好分类后，再对照第四角块的位置和朝向找公式', en: 'After choosing the group, match the fourth corner’s position and orientation to find the algorithm.' }
-    : { zh: '选好分类后，按第四角块所在层找 UD 或 DD，再对照它的朝向', en: 'After choosing the group, find UD or DD by the fourth corner’s layer, then match its orientation.' };
-
-  return <FirstLayerVideo label={twistVideoLabel} length={5 * twistSceneDuration}
+  const currentDirection = flBottomColorDirection(chapter, currentTwist);
+  const currentTitle = { zh: `这一题选 ${currentTwist.symbol} 组`, en: `Choose group ${currentTwist.symbol} for this case` };
+  const currentCue = { zh: `第三角块的${bottom.zh}格${currentDirection.zh}`,
+    en: `The ${bottom.en} sticker on corner 3 faces ${currentDirection.en}` };
+  return <FirstLayerVideo label={twistVideoLabel} length={currentTwistDuration + twistComparisonDuration}
     renderScene={({ time, ...playback }) => {
-      const shot = Math.min(4, Math.floor(time / twistSceneDuration));
-      const index = Math.min(2, Math.max(0, shot - 1));
+      const opening = time < currentTwistDuration;
+      const exampleTime = Math.max(0, time - currentTwistDuration);
+      const index = Math.min(FL_TWISTS.length - 1, Math.floor(exampleTime / twistSceneDuration));
       const twist = FL_TWISTS[index];
       const direction = flBottomColorDirection(chapter, twist);
-      const opening = shot === 0;
-      const closing = shot === 4;
-      const title = opening ? { zh: '先看第三角块', en: 'Start with corner 3' }
-        : closing ? { zh: '再看第四角块', en: 'Then look at corner 4' }
-          : flSectionHeading(chapter, twist, palette);
-      const caption = opening ? placementCue : closing ? finishCue : {
+      const title = opening ? currentTitle : flSectionHeading(chapter, twist, palette);
+      const caption = opening ? currentCue : {
         zh: `底色${direction.zh}是${twist.symbol}组`,
-        en: `The bottom-color sticker faces ${direction.en} in group ${twist.symbol}.`,
+        en: `The bottom-color sticker faces ${direction.en} in group ${twist.symbol}`,
       };
-      const opacity = closing
-        ? playback.reducedMotion ? 0 : 1 - MathUtils.smoothstep(time, 4 * twistSceneDuration, 4 * twistSceneDuration + 700)
-        : 1;
-      const distanceToSwap = Math.min(Math.abs(time - 2 * twistSceneDuration), Math.abs(time - 3 * twistSceneDuration));
+      const fourthDim = opening && !playback.reducedMotion ? MathUtils.smoothstep(time, 0, 650) : 1;
+      const distanceToSwap = Math.min(Math.abs(time - currentTwistDuration),
+        Math.abs(exampleTime - twistSceneDuration), Math.abs(exampleTime - 2 * twistSceneDuration));
       const thirdFade = playback.reducedMotion ? 0 : 1 - MathUtils.smoothstep(distanceToSwap, 0, twistFadeMs);
-      return <VideoScene title={title} caption={<T {...caption} />}
-        cube={<VideoCube setup={examples[index].setup} alg="" step={0} scene={scene} orientation={orientation}
+      return <VideoScene title={title} caption={<T {...caption} />} cubePane={cubePane}
+        cube={<VideoCube setup={opening ? currentSetup : examples[index].setup} alg="" step={0} scene={scene} orientation={orientation}
           colors={thirdFade > 0 ? mutedFourth : undefined}
           dimmedStickers={thirdFade > 0 ? FL_REFERENCE_STICKERS : FL_LAST_STICKERS}
-          dimOpacity={thirdFade || opacity} {...playback} />} />;
+          dimOpacity={thirdFade || fourthDim}
+          renderOverlay={opening && thirdFade === 0 ? player =>
+            <TutorialCubeCallout className="fl-corner-callout" paneRef={cubePane} player={player}
+              side={chapter === 'top' ? 'left' : 'right'} targetStickers={thirdBottomSticker} cubeRadiusRatio={.31} requireAnchor>
+              <T zh={`${bottom.zh}格`} en={`${bottom.en} sticker`} />
+            </TutorialCubeCallout> : undefined}
+          {...playback} />} />;
     }} />;
 }
-const frontView = { ...FL_VIEWS.mixed, y: -Math.PI / 12 };
-const leftView = { ...frontView, y: Math.PI / 9 };
 const viewAdjustmentDuration = 650;
-const bottomRevealPitch = -Math.PI / 8;
+const cornerGuideFrontView = { ...FL_VIEWS.mixed, x: -Math.PI / 8, y: -Math.PI / 12 };
+const cornerGuideLeftView = { ...cornerGuideFrontView, y: Math.PI / 9 };
+const cornerGuideRightView = { ...cornerGuideFrontView, y: FL_VIEWS.mixed.y };
 const cornerFadeDuration = 900;
 const cornerRestoreStart = 3900;
 const cornerSceneDuration = 4900;
@@ -253,12 +274,12 @@ type CornerGuideScene = {
   settings?: boolean;
 };
 const cornerGuideScenes: CornerGuideScene[] = [
-  { start: 0, view: leftView, dimmedStickers: dimOtherCorners(FL_LEFT_BACK) },
-  { start: cornerSceneDuration, view: leftView, dimmedStickers: dimOtherCorners(FL_LEFT_FRONT) },
-  { start: 2 * cornerSceneDuration, view: frontView, dimmedStickers: dimOtherCorners(FL_WRG_HOME) },
-  { start: 3 * cornerSceneDuration, view: FL_VIEWS.mixed, dimmedStickers: dimOtherCorners(FL_WGO_HOME) },
-  { start: recapStart, view: frontView, dimmedStickers: recapDimmedStickers, recap: true },
-  { start: settingsStart, view: frontView, settings: true },
+  { start: 0, view: cornerGuideLeftView, dimmedStickers: dimOtherCorners(FL_LEFT_BACK) },
+  { start: cornerSceneDuration, view: cornerGuideLeftView, dimmedStickers: dimOtherCorners(FL_LEFT_FRONT) },
+  { start: 2 * cornerSceneDuration, view: cornerGuideFrontView, dimmedStickers: dimOtherCorners(FL_WRG_HOME) },
+  { start: 3 * cornerSceneDuration, view: cornerGuideRightView, dimmedStickers: dimOtherCorners(FL_WGO_HOME) },
+  { start: recapStart, view: cornerGuideFrontView, dimmedStickers: recapDimmedStickers, recap: true },
+  { start: settingsStart, view: cornerGuideFrontView, settings: true },
 ];
 
 export function CornerIdentificationVideo({ orientation }: { orientation: string }) {
@@ -270,18 +291,18 @@ export function CornerIdentificationVideo({ orientation }: { orientation: string
   const copy = [
     { title: { zh: '第一角块', en: 'First corner' },
       caption: { zh: '左侧已经归位的两个角块中，底层左后的是第一角块',
-        en: 'Of the two solved corners on the left, the first corner is at bottom back-left.' } },
+        en: 'Of the two solved corners on the left, the first corner is at bottom back-left' } },
     { title: { zh: '第二角块', en: 'Second corner' },
-      caption: { zh: '底层左前已经归位的是第二角块', en: 'The solved corner at bottom front-left is the second corner.' } },
+      caption: { zh: '底层左前已经归位的是第二角块', en: 'The solved corner at bottom front-left is the second corner' } },
     { title: { zh: `第三角块 · ${reference.zh}`, en: `Third corner · ${reference.en}` },
       caption: { zh: `目标位置是底层右前，带有底色（${bottom.zh}）和前色（${front.zh}）`,
-        en: `It belongs at bottom front-right and has the bottom color (${bottom.en}) and the front color (${front.en}).` } },
+        en: `It belongs at bottom front-right and has the bottom color (${bottom.en}) and the front color (${front.en})` } },
     { title: { zh: `第四角块 · ${last.zh}`, en: `Fourth corner · ${last.en}` },
       caption: { zh: `目标位置是底层右后，带有底色（${bottom.zh}）和后色（${back.zh}）`,
-        en: `It belongs at bottom back-right and has the bottom color (${bottom.en}) and the back color (${back.en}).` } },
+        en: `It belongs at bottom back-right and has the bottom color (${bottom.en}) and the back color (${back.en})` } },
     { title: { zh: '按归位的位置辨认', en: 'Identify each piece by its destination' },
       caption: { zh: '角块转到别处，仍按它归位后的位置叫第三角块、第四角块',
-        en: 'After a turn, each corner keeps its number because its destination stays the same.' } },
+        en: 'After a turn, each corner keeps its number because its destination stays the same' } },
     { title: { zh: '更换底面和前面颜色', en: 'Change the bottom and front colors' },
       caption: { zh: '你可以在教程设置里更换底面和前面的颜色，角块仍按归位位置编号',
         en: 'You can change the bottom and front colors in Tutorial settings. The corners are still numbered by where they belong.' } },
@@ -302,13 +323,10 @@ export function CornerIdentificationVideo({ orientation }: { orientation: string
         );
       const previousView = cornerGuideScenes[index - 1]?.view;
       const progress = Math.min(localTime / viewAdjustmentDuration, 1);
-      const revealBottom = dimmedStickers && !recap && dimOpacity > 0;
       const adjustYaw = previousView && previousView.y !== view.y && progress < 1 && !playback.reducedMotion;
-      const scene = revealBottom
-        ? { ...view, x: MathUtils.lerp(view.x, bottomRevealPitch, dimOpacity) }
-        : adjustYaw
-          ? { ...view, y: MathUtils.lerp(previousView.y, view.y, 1 - (1 - progress) ** 2) }
-          : view;
+      const scene = adjustYaw
+        ? { ...view, y: MathUtils.lerp(previousView.y, view.y, 1 - (1 - progress) ** 2) }
+        : view;
       const showCallouts = recap && localTime >= recapFadeStart + cornerFadeDuration / 2 && localTime < restoreAt;
       const settingsOpacity = settings ? playback.reducedMotion ? 1 : MathUtils.smoothstep(localTime, 0, cornerFadeDuration) : 0;
       const usesExample = recap || settings;

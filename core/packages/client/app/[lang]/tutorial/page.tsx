@@ -278,7 +278,7 @@ export default function TutorialPage() {
           thumb={<VisualCube view="f2l" puzzleSize={2} size={112} local
             alt={tr({ zh: '第一层复原、顶层淡化的二阶魔方', en: '2×2 cube with the first layer solved and the top layer muted' })} />}
           title={<T zh="第一层" en="First Layer" />}
-          sub={<T zh="先拼角对，再掌握 44 种盘面" en="Build a corner pair, then learn 44 first-layer cases" />} />
+          sub={<T zh="先拼角对，再用一条公式复原第一层" en="Build a corner pair, then solve the first layer with one algorithm" />} />
         <AlgCard href="/tutorial/2x2-eg" prefetch={false}
           thumb={<VisualCube algorithm="R U R' U R U2 R'" view="pll" puzzleSize={2} size={112} local scheme="ygrwbo"
             alt={tr({ zh: '右鱼盘面', en: 'Sune case' })} />}

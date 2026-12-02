@@ -13,9 +13,9 @@ import { stageStickerColors } from '@/lib/sim-stage-thumbnail';
 import { CUBE_FRAMING_EDGE, LessonPane, TutorialAlgDemo } from '../components/InteractiveTutorial';
 import useTeachingFollow from '../components/useTeachingFollow';
 import {
-  FL_CHAPTERS, FL_EXAMPLE, FL_GROUPS, FL_RECOGNITION_EXAMPLES, FL_VIEWS,
-  flCaseGroups, flCaseLabel, flPalette, flSectionHeading,
-  type FlCase, type FlChapter, type FlPalette, type FlTwist,
+  FL_CASES, FL_CHAPTERS, FL_EXAMPLE, FL_GROUPS, FL_RECOGNITION_EXAMPLES, FL_VIEWS,
+  flCaseGroups, flCaseLabel, flPalette, flSectionHeading, flSectionId,
+  type FlCase, type FlChapter, type FlGroup, type FlPalette, type FlTwist, FL_WRG_HOME,
 } from './lesson-data';
 
 // Renderer home corners 0/4 are bottom left; 1/5 are bottom right.
@@ -31,6 +31,20 @@ function CaseDiagram({ item, orientation, alt }: { item: FlCase; orientation: st
     viewportRotations={item.group === 'bottom' ? underside : undefined}
     stickerColors={colorsFor(orientation, visible)}
     stickerMaskColor={maskColor} loading="lazy" />;
+}
+
+export function FlTwistDiagram({ group, twist, orientation, size }: {
+  group: FlGroup;
+  twist: FlTwist;
+  orientation: string;
+  size: number;
+}) {
+  const section = flSectionId(group, twist);
+  const example = FL_CASES[group].find(item => item.sectionId === section)!;
+  const top = group === 'top';
+  return <VisualCube local puzzleSize={2} size={size} setup={example.setup} alt=""
+    view={top ? 'plan' : 'iso'} viewportRotations={top ? undefined : underside}
+    stickerColors={colorsFor(orientation, [FL_WRG_HOME])} stickerMaskColor={maskColor} />;
 }
 
 type OverviewStage = {
@@ -68,13 +82,13 @@ export function Introduction({ orientation }: { orientation: string }) {
         en: `Solve two adjacent ${bottom.en} corners. Hold ${bottom.en} down, ${left.en} left and ${front.en} front.` },
       setup: FL_EXAMPLE.leftPairSetup, stickerColors: colorsFor(orientation, [0, 4]) },
     { title: { zh: '完整第一层', en: 'Solved first layer' },
-      note: { zh: `底面全${bottom.zh}，四个侧面的底排各自同色。`,
-        en: `The bottom is ${bottom.en}, and the bottom row on each side matches.` },
+      note: { zh: `底面全${bottom.zh}，四个侧面的底排各自同色`,
+        en: `The bottom is ${bottom.en}, and the bottom row on each side matches` },
       setup: '', stickerColors: colorsFor(orientation, [0, 1, 4, 5]) },
   ];
   return <div className="course-overview fl-overview">
-    <p className="fl-overview-lead"><T zh="先做好左侧角对，再根据剩余两角的位置和朝向，用一条短公式完成第一层。"
-      en="Solve the left pair, then use one short algorithm for the position and orientation of the last two corners." /></p>
+    <p className="fl-overview-lead"><T zh="先做好左侧角对，再根据剩余两角的位置和朝向，用一条短公式完成第一层"
+      en="Solve the left pair, then use one short algorithm for the position and orientation of the last two corners" /></p>
     <OverviewSteps stages={introductionStages} />
   </div>;
 }
@@ -85,10 +99,10 @@ export function ChapterOverview({ chapter, orientation }: { chapter: FlChapter; 
   const stickerColors = colorsFor(orientation, [0, 1, 4, 5]);
   const stages = [
     {
-      title: { zh: '先摆到公式起手位', en: 'Align the last two corners' },
+      title: { zh: '先摆到公式起手状态', en: 'Align the last two corners' },
       note: chapter === 'top'
         ? { zh: '用 U、R 把第三角块摆到顶层左前，并让第四角块也在顶层',
-          en: 'Use U and R to put the third corner at top front-left and the fourth corner anywhere on top.' }
+          en: 'Use U and R to put the third corner at top front-left and the fourth corner anywhere on top' }
         : { zh: '把第三角块摆到底层右前，再按第四角块所在层摆成 UD 或 DD（图为 UD）',
           en: 'Put the third corner at bottom front-right, then align for UD or DD depending on the fourth corner’s layer. The diagram shows UD.' },
       setup: alignedExample.setup,
@@ -97,7 +111,7 @@ export function ChapterOverview({ chapter, orientation }: { chapter: FlChapter; 
     },
     {
       title: { zh: '再用短公式复原底层', en: 'Solve the first layer with a short algorithm' },
-      note: { zh: '从 0、+、− 中选对公式，一次归位两角。底面同色，四个侧面的底排也各自同色',
+      note: { zh: '从 0、+、− 中选对公式，一次归位两角。底面同色，四个侧面的底排也各自同色。',
         en: 'Choose the matching algorithm from 0, + or − to solve both corners together. The bottom face and the bottom row on each side should each match.' },
       setup: '',
       stickerColors,
