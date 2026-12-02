@@ -22,7 +22,7 @@ const chapters: CourseChapter[] = [
       { id: 'overview', title: { zh: '概览', en: 'Overview' }, content: <Overview /> },
       { id: 'why-eg', title: { zh: '为什么用 EG', en: 'Why use EG' }, index: () => <WhyEg /> },
       { id: 'side-colors', title: { zh: '选公式组', en: 'Choose an algorithm group' },
-        stage: select => <GroupSelectionPractice onSelect={select} /> },
+        stage: () => <GroupSelectionPractice /> },
     ],
   },
   ...EG_SETS.map(({ id, name }): CourseChapter => ({

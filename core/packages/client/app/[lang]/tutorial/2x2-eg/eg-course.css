@@ -195,11 +195,17 @@
 .eg-copy { padding-block: .25rem; }
 .eg-quiz-choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .eg-quiz-groups { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.eg-quiz-choice { display: grid; justify-items: center; align-content: center; min-width: 0; padding: .3rem; }
-.eg-quiz-choice .puzzle-art { max-width: 100%; height: auto !important; }
-.eg-quiz-groups .eg-quiz-choice { grid-template-columns: minmax(0, 1fr); }
-.eg-quiz-groups .puzzle-art { aspect-ratio: 1; }
-.eg-quiz-groups .puzzle-art > svg { width: 100%; height: 100%; }
+.eg-quiz-choice { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; align-content: center; min-width: 0; padding: .3rem; }
+.eg-quiz-groups .eg-quiz-choice { position: relative; }
+.eg-quiz-correct-mark {
+  position: absolute;
+  inset-block-start: .3rem;
+  inset-inline-end: .3rem;
+  color: var(--signal-success);
+  pointer-events: none;
+}
+.eg-quiz-choice .puzzle-art { max-width: 100%; height: auto !important; aspect-ratio: 1; }
+.eg-quiz-choice .puzzle-art > svg { width: 100%; height: 100%; }
 .eg-selection-video-art > .eg-set-bottom-diagram { inline-size: 100%; }
 .eg-selection-video-art .puzzle-art { max-inline-size: 100%; height: auto !important; aspect-ratio: 1; }
 .eg-selection-video-art .puzzle-art > svg { width: 100%; height: 100%; }
@@ -508,6 +514,13 @@
 .eg-demo-stages :is(.eg-demo-stage-title, code) { display: block; font-size: inherit; }
 .eg-beyond li + li { margin-block-start: .5rem; }
 
+@container course-stage (orientation: landscape) and (min-width: 440px) and (min-height: 360px) {
+  .course-stage[data-tutorial-layout='F'] .course-caption.eg-quiz-caption {
+    /* Both questions start at the top of the space reserved for the taller question. */
+    justify-content: flex-start;
+    padding-block: max(0px, calc(50cqh - 14.5rem)) 0;
+  }
+}
 @container course-stage (min-width: 760px) and (min-height: 360px) {
   .course-cube.eg-quiz-cube { width: min(100%, 380px, 70cqh); }
 }
@@ -520,6 +533,5 @@
   .eg-quiz-caption .course-question-progress { margin-block-end: .35rem; }
   .eg-quiz-caption .course-question-copy p { font-size: .9rem; line-height: 1.35; }
   .eg-quiz-choices { margin-block: .4rem; }
-  .eg-quiz-choice > .puzzle-art { max-width: min(100%, 50px); aspect-ratio: 1; }
-  .eg-quiz-choice > .puzzle-art > svg { width: 100%; height: 100%; }
+  .eg-quiz-choice .puzzle-art { max-width: min(100%, 50px); }
 }

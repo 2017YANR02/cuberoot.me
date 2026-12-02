@@ -37,22 +37,22 @@ export default function GroupSelectionVideoHelp({ bottom, target }: { bottom: bo
   const top = egPalette(orientation).name('U');
   const shape = EG_SHAPES.find(item => item.id === target.shape)!;
   const label = bottom
-    ? { zh: '底层示范', en: 'Bottom demo' }
-    : { zh: '顶层示范', en: 'Top demo' };
+    ? { zh: '怎么看底层', en: 'How to read the bottom layer' }
+    : { zh: '怎么看顶层', en: 'How to read the top layer' };
   const opening = bottom
     ? { zh: '底面同色后，数四个侧面有几个底排的两格颜色相同',
       en: 'Once the bottom face is complete, count the side faces whose bottom two stickers match' }
-    : { zh: `识别顶层形状时，只看${top.zh}格`, en: `Focus on the ${top.en} stickers to recognize the top shape` };
+    : { zh: `识别顶层形状时，只看${top.zh}色格`, en: `Focus on the ${top.en} stickers to recognize the top shape` };
   const shots = bottom ? bottomExamples.map(({ id, name, setup }) => ({
     caption: { zh: `${EG_BOTTOM_ROW_LABELS[id].zh}，选 ${name}`,
       en: `${EG_BOTTOM_ROW_LABELS[id].en} means ${name}` },
     art: <BottomRecognitionDiagram setup={setup} />,
   })) : [{
-    caption: { zh: `先数朝上的顶色格，这个盘面有 ${shape.count} 格`,
-      en: `First count the ${top.en} stickers facing up. This cube has ${shape.count} on top` },
+    caption: { zh: `先数朝上的${top.zh}色格，有 ${shape.count} 格`,
+      en: `First count the ${top.en} stickers facing up. This cube has ${shape.count} on top.` },
     art: <TopDiagram setup={target.setup} size={160} topOnly visibleFacelets={topFacelets} decorative />,
   }, {
-    caption: { zh: `再看侧面的${top.zh}格，用这个形状对照各组的小图`,
+    caption: { zh: `再看侧面的${top.zh}色格，用这个形状对照各组的小图`,
       en: `Then look at the ${top.en} stickers on the sides and match the full pattern to a group diagram` },
     art: <TopDiagram setup={target.setup} size={160} topOnly decorative />,
   }];
