@@ -38,7 +38,7 @@ export const EG_SHAPES = [
 ] as const;
 
 export type EgShape = typeof EG_SHAPES[number]['id'];
-export type EgCase = { id: string; shape: EgShape; set: EgSet; alg: string; setup: string };
+export type EgCase = { id: string; shape: EgShape; set: EgSet; alg: string; setup: string; groupedAlg?: string };
 const casePrefixes = [['O-', 'o'], ['S+', 'sune'], ['S-', 'antisune'], ['U', 'u'],
   ['T', 't'], ['L', 'l'], ['H', 'h'], ['Pi', 'pi']] as const;
 const sideFaces = [Face.F, Face.R, Face.B, Face.L] as const;
@@ -46,11 +46,16 @@ const sideFaces = [Face.F, Face.R, Face.B, Face.L] as const;
 export const invertEg = (alg: string) => invertMoveString(alg).replaceAll("2'", '2');
 export const egMoves = (...moves: string[]) => moves.filter(Boolean).join(' ');
 
+export function splitEgAlgGroups(alg: string) {
+  return alg.split(/(\([^()]+\))/).map(group => group.trim()).filter(Boolean);
+}
+
 export const EG_RECOGNITION_CASES = EG_CASE_ALGS.flatMap(([id, ...algs]) => {
   const shape = casePrefixes.find(([prefix]) => id.startsWith(prefix))![1];
   return EG_SETS.map(({ id: set }, index): EgCase => {
-    const alg = algs[index];
-    return { id, shape, set, alg, setup: invertEg(alg) };
+    const notation = algs[index];
+    const alg = notation.replace(/[()]/g, '');
+    return { id, shape, set, alg, setup: invertEg(alg), groupedAlg: notation.includes('(') ? notation : undefined };
   });
 });
 export const EG_CASES = EG_RECOGNITION_CASES.filter(entry => entry.alg);

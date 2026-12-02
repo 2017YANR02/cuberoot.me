@@ -1,10 +1,9 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, Dice5, Play, Shuffle } from '@app-foundation/icons/lucide';
 import AlgPlayer, { type AlgPlayerHandle } from '@/components/AlgPlayer/AlgPlayer';
 import { AlgFormulaReadRow } from '@/components/AlgFormulaRow';
-import MoreToggle from '@/components/MoreToggle';
 import { Tooltip } from '@/components/Tooltip';
 import { T, tr } from '@/i18n/tr';
 import { syncPlayerToMoveCount } from '@/lib/recon-alg-utils';
@@ -16,7 +15,7 @@ import CaseComparisonDialog from './CaseComparisonDialog';
 import GroupRecognitionDialog, { groupRecognition, type GroupObservation } from './GroupRecognitionDialog';
 import SolveComparison from './SolveComparison';
 import {
-  EG_BOTTOM, EG_BOTTOM_ROW_LABELS, EG_CASES, EG_SETS, EG_SHAPES, egCase, egCaseName, egMoves,
+  EG_BOTTOM, EG_BOTTOM_ROW_LABELS, EG_CASES, EG_SETS, EG_SHAPES, egCase, egCaseName, egMoves, splitEgAlgGroups,
   type EgCase, type EgSet, type EgShape,
 } from './lesson-data';
 import { egPalette, useEgOrientation } from './orientation';
@@ -89,20 +88,27 @@ function EgAlgDialog({ entry, onClose }: { entry: EgCase; onClose: () => void })
   const palette = egPalette(orientation);
   const top = palette.name('U');
   const front = palette.name('F');
+  const scrambleOrientation = { zh: `${top.zh}顶${front.zh}前`, en: `${top.en} up, ${front.en} front` };
   const name = EG_SETS.find(set => set.id === entry.set)!.name;
   const caseName = egCaseName(entry.id);
   const title = { zh: `${name} · ${caseName.zh}`, en: `${name} · ${caseName.en}` };
-  return <TutorialAlgDemo puzzle="2x2" orientation={orientation} view={egAlgView} handToggle onClose={onClose}
+  const algGroups = entry.groupedAlg ? splitEgAlgGroups(entry.groupedAlg).map(group => ({
+    moveCount: group.split(/\s+/).length,
+    bracketed: group.startsWith('('),
+  })) : undefined;
+  return <TutorialAlgDemo puzzle="2x2" orientation={orientation} view={egAlgView} algGroups={algGroups} handToggle onClose={onClose}
     insertion={{ progressLabel: title, demoTitle: title, demoSetup: setup, hideDemoDetail: true,
       steps: entry.alg.split(/\s+/).map(notation => ({ notation })) }}>
     <div className="eg-dialog-copy">
-      {entry.set === 'eg1' && <p><T zh="起手前把底层的棒放在后面。" en="Hold the bottom bar at the back." /></p>}
-      <details className="eg-details">
-        <MoreToggle as="summary"><T zh="用实物跟练" en="Try it on your cube" /></MoreToggle>
-        <p><T zh={`从六面复原开始，${top.zh}上${front.zh}前。做下面的打乱，再跟着播放器做公式，最后对齐顶层。`}
-          en={`Start solved with ${top.en} up and ${front.en} in front. Apply this setup, follow the player, then align the top layer.`} /></p>
+      {entry.set === 'eg1' && <p><T zh="起手前把底层的棒放在后面" en="Hold the bottom bar at the back" /></p>}
+      <div className="eg-dialog-scramble">
+        <Tooltip content={tr(scrambleOrientation)}>{tip =>
+          <span {...tip} tabIndex={0} role="img" aria-label={tr({ zh: `打乱，${scrambleOrientation.zh}`, en: `Scramble, ${scrambleOrientation.en}` })}>
+            <Shuffle size={16} aria-hidden="true" />
+          </span>}
+        </Tooltip>
         <code>{setup}</code>
-      </details>
+      </div>
     </div>
   </TutorialAlgDemo>;
 }
@@ -198,7 +204,9 @@ export function CaseIndex({ set, shape }: { set: EgSet; shape: EgShape }) {
           </button>
           <AlgFormulaReadRow selected actions={<button type="button" className="eg-play eg-control" aria-haspopup="dialog"
             aria-label={`${tr({ zh: '演示', en: 'Play' })} ${tr(egCaseName(entry.id))}`} onClick={() => setDemo(entry)}><Play size="1em" aria-hidden /></button>}>
-            <code>{entry.alg}</code>
+            <code>{entry.groupedAlg ? splitEgAlgGroups(entry.groupedAlg).map((group, index) => <Fragment key={index}>
+              {index > 0 && ' '}{group.startsWith('(') ? <span className="eg-case-alg-group">{group}</span> : group}
+            </Fragment>) : entry.alg}</code>
           </AlgFormulaReadRow>
         </li>;
       })}

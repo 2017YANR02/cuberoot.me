@@ -570,11 +570,22 @@
   .eg-recognition-visual, .eg-recognition-body { gap: .5rem; }
 }
 .eg-case-grid code { overflow-wrap: anywhere; line-height: 1.35; }
+.eg-case-alg-group { display: inline-block; max-inline-size: 100%; }
 .eg-case-grid .alg-formula-row { align-items: center; min-width: 0; margin-block-start: auto; }
 .eg-play { display: grid; place-items: center; width: 100%; min-height: 44px; padding: 0;
   background: transparent; color: var(--accent); border: 0; cursor: pointer; font-size: var(--alg-ui-size); }
 .eg-play:hover, .eg-play:focus-visible { background: var(--accent-soft); border-radius: 6px; }
 .eg-dialog-copy p { margin-block: .3rem; color: var(--muted-foreground); }
+.eg-dialog-scramble {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: .5rem;
+  margin-block-start: .65rem;
+  font-size: .875rem;
+  line-height: 1.45;
+}
+.eg-dialog-scramble > span { display: grid; place-items: center; block-size: 1lh; }
 
 .course-caption.eg-walkthrough-caption { justify-content: safe center; overflow: clip; }
 .eg-walkthrough-caption > .eg-copy {
