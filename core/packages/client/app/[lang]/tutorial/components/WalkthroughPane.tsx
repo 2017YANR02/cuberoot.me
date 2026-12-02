@@ -3,6 +3,7 @@
 import { Fragment, useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, Dice5, Shuffle } from '@app-foundation/icons/lucide';
 import SettingsDialog from '@/components/SettingsDialog';
+import { Tooltip } from '@/components/Tooltip';
 import { T, tr } from '@/i18n/tr';
 import { LessonPane } from './InteractiveTutorial';
 import useTeachingFollow from './useTeachingFollow';
@@ -15,14 +16,19 @@ export type WalkthroughAlgGroup = { turns: readonly string[]; bracketed?: boolea
 
 type Props = {
   cube: ReactNode;
+  captionClassName?: string;
   scramble: string;
-  onRandomCase: () => void;
+  scrambleOrientation?: Text;
+  onRandomCase?: () => void;
   loading?: boolean;
   failed?: boolean;
   stages: readonly WalkthroughStage[];
   currentStep: number;
   title: Text;
   note?: Text;
+  stepVisual?: ReactNode;
+  completion?: Text;
+  completionNote?: Text;
   algGroups?: readonly WalkthroughAlgGroup[];
   activeTurn: number;
   position: number;
@@ -32,7 +38,7 @@ type Props = {
 
 function AlgNotation({ groups, activeTurn }: { groups: readonly WalkthroughAlgGroup[]; activeTurn: number }) {
   let offset = 0;
-  return <code>{groups.map(({ turns, bracketed }, group) => {
+  return <code className="tutorial-alg-strip">{groups.map(({ turns, bracketed }, group) => {
     const start = offset;
     offset += turns.length;
     const tokens = turns.map((turn, index) => <Fragment key={index}>
@@ -45,7 +51,7 @@ function AlgNotation({ groups, activeTurn }: { groups: readonly WalkthroughAlgGr
 }
 
 export default function WalkthroughPane({
-  cube, scramble, onRandomCase, loading, failed, stages, currentStep, title, note, algGroups, activeTurn, position, onSeek, seekDisabled,
+  cube, captionClassName, scramble, scrambleOrientation = { zh: '白顶绿前', en: 'White up, green front' }, onRandomCase, loading, failed, stages, currentStep, title, note, stepVisual, completion, completionNote, algGroups, activeTurn, position, onSeek, seekDisabled,
 }: Props) {
   const titleId = useId();
   const [stepsOpen, setStepsOpen] = useState(false);
@@ -61,38 +67,43 @@ export default function WalkthroughPane({
   }, [position]);
   const stage = stages.find(item => item.steps.some(step => step.id === currentStep));
   const index = stage?.steps.findIndex(step => step.id === currentStep) ?? -1;
+  const caption = completion ? completionNote : note;
+  const randomCaseLabel = tr({ zh: '随机换例', en: 'Random case' });
 
-  return <LessonPane layout="B" captionProps={{ className: 'walkthrough-caption' }}
+  return <LessonPane layout="B" captionProps={{ className: captionClassName ? `walkthrough-caption ${captionClassName}` : 'walkthrough-caption' }}
     cube={<div className="course-cube" data-course-cube {...playbackProps}>{cube}</div>}>
     <div className="course-copy walkthrough-copy" data-course-section="walkthrough">
       <div className="walkthrough-scramble">
-        <div className="walkthrough-scramble-copy">
-          <span className="walkthrough-scramble-label">
-            {failed ? <span role="status"><T zh="换例失败，请重试" en="Couldn’t load another case" /></span>
-              : <T zh="白顶绿前" en="White up, green front" />}
-          </span>
-          <div className="walkthrough-scramble-line">
-            <Shuffle size={16} role="img" aria-label={tr({ zh: '打乱', en: 'Scramble' })} />
-            <code key={scramble} tabIndex={0}>{scramble}</code>
-          </div>
-        </div>
-        <button type="button" className="btn-secondary walkthrough-random-case" disabled={loading} aria-busy={loading} onClick={onRandomCase}>
-          <Dice5 size={16} aria-hidden="true" />
-          {loading ? <T zh="生成中…" en="Generating…" /> : <T zh="随机换例" en="Random case" />}
-        </button>
+        <Tooltip content={tr(scrambleOrientation)}>{tip =>
+          <span {...tip} tabIndex={0} role="img" aria-label={tr({ zh: `打乱，${scrambleOrientation.zh}`, en: `Scramble, ${scrambleOrientation.en}` })}>
+            <Shuffle size={16} aria-hidden="true" />
+          </span>}
+        </Tooltip>
+        <code>{scramble}</code>
+        {onRandomCase && <Tooltip content={randomCaseLabel} disabled={loading}>{tip =>
+          <button {...tip} type="button" className="btn-secondary walkthrough-random-case"
+            aria-label={loading ? tr({ zh: '生成中…', en: 'Generating…' }) : randomCaseLabel}
+            disabled={loading} aria-busy={loading} onClick={onRandomCase}>
+            <Dice5 size={16} aria-hidden="true" />
+          </button>}
+        </Tooltip>}
+        {failed && <span className="walkthrough-scramble-error" role="status">
+          <T zh="换例失败，请重试" en="Couldn’t load another case" />
+        </span>}
       </div>
       <section className="walkthrough-current-step" {...readingProps} ref={bindReadingPane} aria-labelledby={titleId}>
         {stage && <p className="walkthrough-current-phase"><T {...stage.title} /> · {index + 1}/{stage.steps.length}</p>}
-        <h2 id={titleId} data-current-step={activeTurn < 0 ? 'true' : undefined}><T {...title} /></h2>
-        {!!algGroups?.length && <AlgNotation groups={algGroups} activeTurn={activeTurn} />}
-        {note && <p className="walkthrough-current-note"><T {...note} /></p>}
+        <h2 id={titleId} data-current-step={activeTurn < 0 ? 'true' : undefined}><T {...(completion ?? title)} /></h2>
+        {!completion && !!algGroups?.length && <AlgNotation groups={algGroups} activeTurn={activeTurn} />}
+        {caption && <p className="walkthrough-current-note"><T {...caption} /></p>}
+        {!completion && stepVisual}
       </section>
       <button type="button" className="walkthrough-all-steps" disabled={seekDisabled}
         aria-haspopup="dialog" aria-expanded={stepsOpen} onClick={() => setStepsOpen(true)}>
         <T zh="查看全部步骤" en="View all steps" /><ChevronDown size={17} aria-hidden="true" />
       </button>
       {stepsOpen && <SettingsDialog label={tr({ zh: '全部步骤', en: 'All steps' })} heading surface="dialog"
-        panelClassName="walkthrough-step-dialog" onClose={() => setStepsOpen(false)}>
+        panelClassName="walkthrough-step-dialog" renderCloseButton={() => null} onClose={() => setStepsOpen(false)}>
         {close => <div className="walkthrough-step-index">
           {stages.map(stage => <section key={stage.title.en}>
             <h3><T {...stage.title} /></h3>

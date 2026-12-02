@@ -5,7 +5,7 @@ import { Face } from '@cuberoot/visualcube';
 import { FACE } from '@cuberoot/puzzle-render-core/engine/define';
 import Cube from '@/app/[lang]/sim/engine/nxn/cube';
 import { BOTTOM_OVERVIEW, sampleCubeState, TWO_BY_TWO_ORIENTATION, TWO_BY_TWO_OVERVIEW, TWO_BY_TWO_SAMPLE, TWO_BY_TWO_WALKTHROUGH } from '@/app/[lang]/tutorial/2x2-lbl/lesson-data';
-import { randomTwoByTwoWalkthrough } from '@/app/[lang]/tutorial/2x2-lbl/walkthrough-data';
+import { randomTwoByTwoWalkthrough, type WalkthroughCase } from '@/app/[lang]/tutorial/2x2-lbl/walkthrough-data';
 import { isWhiteFirstLayer } from '@/app/[lang]/tutorial/lib/2x2-state';
 
 describe('the 2×2 LBL tutorial', () => {
@@ -16,7 +16,7 @@ describe('the 2×2 LBL tutorial', () => {
   const twoTouch = yellow.sections.find(section => section.id === 'two-touch')!.exercise;
 
   it('keeps each full walkthrough step consistent with its demonstrated result', () => {
-    const { scramble, phases } = TWO_BY_TWO_WALKTHROUGH;
+    const { scramble, phases }: WalkthroughCase = TWO_BY_TWO_WALKTHROUGH;
     const sides = [Face.F, Face.R, Face.B, Face.L];
     const isSolved = (state: ReturnType<typeof sampleCubeState>) =>
       Object.values(state).every(row => row.every(color => color === row[0]));
@@ -25,7 +25,7 @@ describe('the 2×2 LBL tutorial', () => {
 
     let alg = scramble;
     const [whiteCorners, yellowFace, cornerPlacement] = phases.map(phase => phase.steps.map(step => {
-      alg += ' ' + step.alg;
+      alg += ` ${step.placementTurn ?? ''} ${step.alg} ${step.observationTurn ?? ''}`;
       return walkthroughState(alg);
     }));
     expect(walkthroughState('')[Face.U]).toEqual(['W', 'W', 'W', 'W']);
@@ -43,7 +43,15 @@ describe('the 2×2 LBL tutorial', () => {
     expect(yellowFace[1][Face.U]).toEqual(['Y', 'Y', 'Y', 'Y']);
     expect(yellowFace.every(isWhiteFirstLayer)).toBe(true);
     expect(eyes(yellowFace[1])).toEqual([]);
-    expect(eyes(cornerPlacement[0])).toEqual([Face.B]);
+    const throughYellow = [scramble, ...phases.slice(0, 2).flatMap(phase => phase.steps.map(step => step.alg))].join(' ');
+    const [makeEyes, placeEyes] = phases[2].steps;
+    expect(makeEyes.alg).toBe(makeEyes.formula);
+    expect(makeEyes.observationTurn).toBe('y2');
+    expect(eyes(walkthroughState(`${throughYellow} ${makeEyes.alg}`))).toEqual([Face.B]);
+    expect(eyes(cornerPlacement[0])).toEqual([Face.F]);
+    expect(placeEyes.alg).toBe(placeEyes.formula);
+    expect(placeEyes.placementTurn).toBe("y'");
+    expect(eyes(walkthroughState(`${throughYellow} ${makeEyes.alg} ${makeEyes.observationTurn} ${placeEyes.placementTurn}`))).toEqual([Face.R]);
     expect(eyes(cornerPlacement[1])).toEqual(sides);
     expect(isSolved(cornerPlacement[1])).toBe(false);
     expect(isSolved(cornerPlacement[2])).toBe(true);
@@ -92,13 +100,13 @@ describe('the 2×2 LBL tutorial', () => {
 
       for (const step of phases[2].steps) {
         const before = eyes(walkthroughState(alg)).length;
-        alg += ' ' + step.alg;
+        alg += ` ${step.placementTurn ?? ''} ${step.alg} ${step.observationTurn ?? ''}`;
         const state = walkthroughState(alg);
         expect(isWhiteFirstLayer(state), scramble).toBe(true);
         expect(state[Face.U]).toEqual(['Y', 'Y', 'Y', 'Y']);
         const after = eyes(state).length;
         if (step.title.zh.startsWith('无眼')) expect([before, after]).toEqual([0, 1]);
-        else if (step.title.zh.startsWith('把眼')) expect([before, after]).toEqual([1, 4]);
+        else if (step.title.zh.startsWith('有眼')) expect([before, after]).toEqual([1, 4]);
         else expect([before, after]).toEqual([4, 4]);
         seen.add(step.title.zh);
       }
@@ -108,7 +116,7 @@ describe('the 2×2 LBL tutorial', () => {
     }
     expect([...seen]).toEqual(expect.arrayContaining([
       '二碰变小鱼', '四不碰变小鱼', '用左鱼翻出黄面', '用右鱼翻出黄面', '顶面已全黄',
-      '无眼，先造一对眼', '把眼放右面，再做公式', '对齐顶层', '六面已复原',
+      '无眼，先造一对眼', '有眼，执行公式', '对齐顶层', '六面已复原',
     ]));
   });
 

@@ -163,9 +163,13 @@ interface Props {
   orbitSnapLocked?: boolean;
   /** Sim 教学预览：在这些完整步数之后暂停；继续播放会越过当前边界。 */
   pauseAfterSteps?: readonly number[];
+  /** Also honor a marked step 0 when playback starts from the scramble. */
+  pauseAtStart?: boolean;
   /** Sim only: automatically continue after this many ms at section boundaries.
    * Omitted or non-positive keeps the existing manual-resume behavior. */
-  sectionPauseMs?: number;
+  sectionPauseMs?: number | ((step: number) => number);
+  /** Sim only: report a settled observation pause, including one at the final step. */
+  onSectionPauseChange?: (step: number | null) => void;
   /** Sim 教学预览的动作位置，用于同步逐步说明。 */
   onStepChange?: (step: number) => void;
   /** Sim: the embedded scene is ready to receive scripted moves. */
@@ -286,7 +290,9 @@ const AlgPlayer = forwardRef<AlgPlayerHandle, Props>(function AlgPlayer(props, r
         orbitSnapLocked={props.orbitSnapLocked}
         moveDurationMs={moveDurationMs} size={props.size ?? 260} fillPane={props.fillPane}
         pauseAfterSteps={props.pauseAfterSteps}
+        pauseAtStart={props.pauseAtStart}
         sectionPauseMs={props.sectionPauseMs}
+        onSectionPauseChange={props.onSectionPauseChange}
         stickeringAtStep={props.stickeringAtStep}
         stepMarkers={props.stepMarkers}
       />

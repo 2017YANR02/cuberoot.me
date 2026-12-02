@@ -123,6 +123,24 @@
   font-variant-numeric: tabular-nums;
 }
 .course-alg [aria-current] { color: var(--accent); text-decoration: underline; }
+.tutorial-alg-strip {
+  display: block;
+  margin-block-start: .8rem;
+  padding: .55rem .75rem;
+  border-radius: .35rem;
+  background: var(--accent-soft);
+  font-size: clamp(1.125rem, 2.7cqw, 1.45rem);
+  line-height: 1.4;
+}
+.course-alg.tutorial-alg-strip { display: flex; }
+.tutorial-alg-strip [aria-current="step"] {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: .18em;
+}
+@container course-stage (max-height: 260px) {
+  .tutorial-alg-strip { margin-block-start: .4rem; padding: .25rem .45rem; }
+}
 .course-completed { color: var(--signal-success); }
 .course-transport { min-width: 0; width: min(100%, 42rem); margin-inline: auto; align-self: start; }
 .course-footer {
