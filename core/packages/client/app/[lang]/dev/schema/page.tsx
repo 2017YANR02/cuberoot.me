@@ -624,6 +624,7 @@ const TABLES: Table[] = [
 ];
 
 const MIGRATIONS: { n: number; slug: string; desc: Bi }[] = [
+  { n: 380, slug: 'guest_competition_push', desc: { zh: '游客设备按国家订阅公开比赛公示。', en: 'Country subscriptions for competition announcements on guest devices.' } },
   { n: 379, slug: 'competition_late_cube_connection', desc: { zh: '记录打乱发放后才连接的智能魔方，沿用本把原始截止时间。', en: 'Preserve the original attempt deadline when a smart cube connects after scramble release.' } },
   { n: 378, slug: 'competition_completion', desc: { zh: '区分参赛截止和实际完赛时间，记录自动收尾与对局完成。', en: 'Track automatic closure and actual completion separately from the competition deadline.' } },
   { n: 377, slug: 'competition_abandoned_attempt', desc: { zh: '记录选手主动放弃产生的 DNF。', en: 'Record participant-initiated DNFs.' } },

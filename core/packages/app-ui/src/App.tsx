@@ -1,5 +1,6 @@
 import { AppearanceBackground, AppAppearanceSettings, runViewTransition, applyAppearancePreferences, persistAppearancePreferences, readAppearancePreferences } from './appearance';
 import { resolveAppearanceScheme, type AppearancePreferences } from '@cuberoot/shared/appearance';
+import { cubingAnnouncementLink } from '@cuberoot/shared/notification-push';
 import { NotificationOpenQueue } from './notification-navigation';
 import { TimerResultsSessionBar } from '@cuberoot/timer-ui';
 import { AutoRecapDismissGesture } from '@cuberoot/shared/timer/reconstruct/recap';
@@ -3157,6 +3158,10 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       !auth.loading && !auth.busy && !auth.accountReadError && store !== null,
       !['idle', 'stopped'].includes(timer.machine.phase) || battleModeActive || timerContextMutationBusyRef.current);
     if (!route) return;
+    if (cubingAnnouncementLink(route)) {
+      void host.openExternal(route).catch(() => announce(copy.actionFailed));
+      return;
+    }
     if (route === '/notifications') {
       if (selectPrimaryView('account')) navigateAccount('notifications');
       return;

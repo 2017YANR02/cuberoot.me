@@ -10,9 +10,9 @@
 
 ## 比赛系统通知与版本兼容
 
-消息设置中的「同时发送手机系统通知」默认关闭，不改变既有只进消息箱的订阅。需新版 App 已登录、授予通知权限、完成设备绑定，并在服务端配置相应通道。公示按地区/项目订阅，报名开放/截止复用比赛关注与提前量。关闭开关、取消关注、账号切换后不再派发相应待处理消息；已被服务商接受的在途通知不能保证撤回。
+消息设置中的「同时发送 App 系统通知」沿用已保存的选择。无自定义设置且有 WCA 国家资料时默认开启本国比赛公示。游客使用本机订阅。设备须授予通知权限、完成绑定，服务端须配置对应通道。公示按地区/项目订阅，报名开放/截止复用比赛关注与提前量。关闭开关、取消关注、账号切换后不再派发相应待处理消息；已被服务商接受的在途通知不能保证撤回。
 
-版本 1 的设备接收纪录，版本 2 增加已订阅的比赛公示和报名提醒。迁移 0372 允许版本 3 的五端设备接收账号的所有站内消息。能力版本发生变化会重设绑定时刻，不追发旧通知。后台每次尝试重新核对报名官方详情，回源失败则退避，取消/变更/过期终止旧提醒。有效期不晚于原触发点后 10 分钟；提前提醒不晚于里程碑，开报提醒不晚于报名截止。Getui TTL 与 APNs expiration 都按剩余有效期计算，重试不续期。服务商离线保留到期不等于移除设备上已经展示的通知。
+版本 1 的设备接收纪录，版本 2 增加已订阅的比赛公示和报名提醒。迁移 0373 允许版本 3 的五端设备接收账号的所有站内消息。能力版本发生变化会重设绑定时刻，不追发旧通知。后台每次尝试重新核对报名官方详情，回源失败则退避，取消/变更/过期终止旧提醒。有效期不晚于原触发点后 10 分钟；提前提醒不晚于里程碑，开报提醒不晚于报名截止。Getui TTL 与 APNs expiration 都按剩余有效期计算，重试不续期。服务商离线保留到期不等于移除设备上已经展示的通知。
 
 版本 3 将其他类别（包括改分、私信、评论和审核）作为 `inbox` 通知投递，新类别自动适用。系统横幅显示「你有一条新消息」，点击后通过账号会话打开 `/notifications` 查看正文。公开比赛通知保留比赛深链。Android 在线与厂商消息使用绑定包名的 Activity intent。协议依据：[个推公共参数](https://docs.getui.com/getui/server/rest_v2/common_args/)、[APNs 请求与过期头](https://developer.apple.com/documentation/usernotifications/sending-notification-requests-to-apns)。
 
@@ -112,7 +112,7 @@ API 服务端另需 `GETUI_APP_ID`、`GETUI_APP_KEY`、`GETUI_MASTER_SECRET`；�
 
 ## 5. iOS APNs
 
-iOS 通过 Swift RecordPush 插件接 APNs，与其他端复用站内消息及设备绑定流程。已入箱的指定选手报名和往期成绩变更也适用版本 3。仅通过 Bark 发送的消息仍由 Bark 交付。
+iOS 通过 Swift RecordPush 插件接 APNs，与其他端复用站内消息及设备绑定流程。已入箱的指定选手报名和往期成绩变更也适用版本 3。运维消息的超级管理员投递与 Bark 并行，见下文。
 
 ### Apple 与服务端配置
 
@@ -209,3 +209,9 @@ CUBEROOT_PUSH_ACCEPTANCE=1 pnpm --filter @cuberoot/mobile exec cap sync ios
 仅使用 Android Debug 包或 iOS development/sandbox 签名包。原生 start/status/stop 均检查测试宿主及 HTTPS 条件；插件注册本身仍可能联系 APNs/个推等系统或厂商服务，不能把“生产业务 API 隔离”说成“所有网络离线”。本轮 fixture API 始终不发送，真机推送传输和系统通知点击仍另行安排。iOS Debug/Release 当前同 Bundle ID，未来安装前仍须核对是否替换既有 App；本轮没有安装。
 
 Android 构建 wrapper 和 Gradle Release 任务图拒绝验收标记；iOS 发布脚本及 App target 的 Release 构建阶段同样拒绝。验收结束后清除本次命令的环境开关，运行目标端原有 `cap:sync:android` / `cap:sync:ios` 恢复正常资产，再走既有发布流程；不能删除 marker 后发布验收代码。
+
+## 比赛公示与运维通知
+
+绑定 WCA ID 且有国家资料的账号默认接收本国比赛公示。消息设置中已保存的地区、项目和系统通知开关优先。五端游客在「我的 → 比赛公示通知」调整本机订阅，可关闭、使用 IP 地区或多选举办地区。IP 查询失败时等待手动选择或后续刷新。游客设备只接收匹配地区的公开公示。登录、退出和换号会撤销原设备绑定。
+
+运维事件进入超级管理员消息箱。服务器的流量保护和封禁同步程序通过 `/usr/local/bin/cuberoot-enqueue-alert` 写入仅运维进程可写的目录 `/var/lib/cuberoot-ops-notices`，API 恢复后继续入箱。Bark 继续独立发送。GitHub Actions 的服务健康、流量、AI 监控和 pnpm 升级告警使用相同入口。部署 enqueue-alert 后，将专用 SSH 公钥限定为 `restrict,command="/usr/local/bin/cuberoot-enqueue-alert"`，在工作流 secrets 配置 ALERT_SSH_KEY、ALERT_SSH_TARGET 和已核验的 ALERT_KNOWN_HOSTS。仅允许该密钥执行入队命令。服务端推送凭据和五端商店签名仍按各平台章节配置。

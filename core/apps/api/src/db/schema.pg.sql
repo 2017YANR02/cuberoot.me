@@ -10397,3 +10397,8 @@ ALTER TABLE platform_competition_matches
 
 CREATE INDEX idx_competition_auto_finish ON platform_competitions(event_id)
   WHERE auto_finish AND finished_at IS NULL;
+
+ALTER TABLE notification_push_devices
+  ALTER COLUMN user_id DROP NOT NULL,
+  ADD COLUMN guest_countries TEXT[],
+  ADD CONSTRAINT push_device_owner CHECK ((user_id IS NULL) = (guest_countries IS NOT NULL));

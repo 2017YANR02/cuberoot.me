@@ -16,11 +16,16 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - name: Bark 通路测试 (test_bark=true 时)
         if: inputs.test_bark
         env:
+          ALERT_SSH_KEY: ${{ secrets.ALERT_SSH_KEY }}
+          ALERT_KNOWN_HOSTS: ${{ secrets.ALERT_KNOWN_HOSTS }}
+          ALERT_SSH_TARGET: ${{ secrets.ALERT_SSH_TARGET }}
           BARK_KEY: ${{ secrets.BARK_KEY }}
         run: |
+          ops/notifications/remote-alert.sh "CubeRoot 通知通路测试" "GitHub Actions 通知测试" || echo "::warning::CubeRoot inbox enqueue failed"
           curl -sS -m 10 -X POST "https://api.day.app/$BARK_KEY" \
             --data-urlencode "title=Bark 通路测试" \
             --data-urlencode "body=GH Actions → Bark 链工作正常 ($(date -u +'%H:%M UTC'))" \
@@ -44,8 +49,12 @@ jobs:
       - name: Bark push on failure
         if: failure()
         env:
+          ALERT_SSH_KEY: ${{ secrets.ALERT_SSH_KEY }}
+          ALERT_KNOWN_HOSTS: ${{ secrets.ALERT_KNOWN_HOSTS }}
+          ALERT_SSH_TARGET: ${{ secrets.ALERT_SSH_TARGET }}
           BARK_KEY: ${{ secrets.BARK_KEY }}
         run: |
+          ops/notifications/remote-alert.sh "CubeRoot API 服务异常" "连续两次健康检查失败，请查看 GitHub Actions。" || echo "::warning::CubeRoot inbox enqueue failed"
           curl -sS -m 10 -X POST "https://api.day.app/$BARK_KEY" \
             --data-urlencode "title=cuberoot.me API 挂了" \
             --data-urlencode "body=health check failed twice at $(date -u +'%Y-%m-%d %H:%M UTC'). last response: ${LAST_RESPONSE:-unknown}" \

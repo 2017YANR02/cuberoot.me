@@ -1,9 +1,12 @@
+import { notifyLiveRecord } from '../utils/record_notifications.js';
 /** Poll public REST rounds; preserve record and watched-person PR deduplication. */
 import { normalizeCubingRound, type CubingCompetition as CubingComp, type CubingRound, type CubingResult } from '@cuberoot/shared/cubing-live';
 import { fetchCubingCompetitions, fetchCubingJson, cubingRecordInterval } from '../utils/cubing_source.js';
 import { fetchCubingMeta } from '../utils/cubing_live.js';
 import { resolveRecordResult } from '../routes/cubing_live.js';
-import { sendBark } from './bark.js';
+import { notifyMonitorOwner } from '../utils/monitor_alerts.js';
+import { isWcaCubingComp } from './config.js';
+import { deliverBoth } from './parallel_notice.js';
 import { getPushedSet, markPushed, type MonitorId } from './state.js';
 import { RECORD_TAGS, NR_COUNTRIES, POLL_INTERVAL_MS, SITE_BASE } from './config.js';
 import { COUNTRY_EN_MAP, isContinentalTag } from './region.js';
@@ -335,9 +338,19 @@ async function processEvents(events: InternalEvent[]): Promise<boolean> {
     group.sort((a, b) => (a.recType === 'single' ? 0 : 1) - (b.recType === 'single' ? 0 : 1));
     const uids = group.map((e) => e.uid);
     try {
-      const { cn, en, url } = await formatRecords(await Promise.all(group.map(toRecordEvent)));
+      const events = await Promise.all(group.map(toRecordEvent));
+      const { cn, en, url } = await formatRecords(events);
       console.log(`[cubing-record] 🆕 新纪录${group.length > 1 ? '(合并)' : ''}: ${cn}`);
-      if (await sendBark({ title: cn, body: en, url, group: 'WCA Records', sound: 'multiwayinvitation' })) {
+      const inbox = async () => {
+        for (const [i, event] of group.entries()) {
+          if (event.tag === 'PR' || !isWcaCubingComp(event.compType)) {
+            await notifyMonitorOwner(cn, en, 'cubing-record:' + uids.join(','), url);
+          } else {
+            await notifyLiveRecord(events[i], event.personWcaId || '', event.personName, event.uid);
+          }
+        }
+      };
+      if (await deliverBoth(MONITOR, uids[0], { title: cn, body: en, url, group: 'WCA Records', sound: 'multiwayinvitation' }, inbox)) {
         await markPushed(MONITOR, uids);
       } else {
         delivered = false;

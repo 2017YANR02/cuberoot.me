@@ -27,7 +27,7 @@ export default function CompetitionPreferences() {
     {!draft || !settings ? <button type="button" onClick={load} disabled={!error}>
       {error ? t('重试', 'Retry') : <LoadingIndicator>{t('加载中…', 'Loading…')}</LoadingIndicator>}
     </button> : <fieldset className="ntf-record-fields" disabled={saving} aria-label={t('比赛通知', 'Competition notifications')}>
-      <BoolToggle label={t('WCA 新比赛公示', 'New WCA competition announcements')} value={draft.announcements}
+      <BoolToggle label={t('新比赛公示', 'New competition announcements')} value={draft.announcements}
         onChange={announcements => change({ announcements })} />
       {draft.announcements && <>
         <WcaEventMultiSelector availableEvents={EVENTS} selectedEvents={new Set(draft.events)}
@@ -47,7 +47,7 @@ export default function CompetitionPreferences() {
           {COMPETITION_REMINDER_MINUTES.map(minutes => <option key={minutes} value={minutes}>{leadLabel(minutes)}</option>)}
         </select>
       </label>)}
-      <BoolToggle label={t('同时发送手机系统通知', 'Also send mobile push notifications')} value={draft.systemPush}
+      <BoolToggle label={t('同时发送 App 系统通知', 'Also send app push notifications')} value={draft.systemPush}
         onChange={systemPush => change({ systemPush })} />
       <p>{t('系统通知需要新版 App 已登录并允许通知。开启后不补发历史提醒。', 'Push notifications require a signed-in, updated app with notification permission. Past reminders are not sent when enabled.')}</p>
     </fieldset>}

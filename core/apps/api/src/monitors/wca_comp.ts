@@ -3,7 +3,8 @@
  * 轮询 WCA REST /competitions?sort=-announced_at,diff 已推 comp id,新比赛 Bark(group wca-comp)。
  * 中国大陆仅由粗饼监控发中文公示;本监控负责其余地区。emoji 与旧 Python 逐字一致。
  */
-import { sendBark } from './bark.js';
+import { deliverBoth } from './parallel_notice.js';
+import { observeCompetitionAnnouncements } from '../utils/competition_notifications.js';
 import { countPushed, getPushedSet, markPushed, type MonitorId } from './state.js';
 import { POLL_INTERVAL_MS, siteCompUrl, isChineseRegion, formatDateRangeIso } from './config.js';
 import { startPoller } from './poll.js';
@@ -107,7 +108,11 @@ async function runOnce(): Promise<void> {
 
   for (const comp of fresh) {
     const { title, body, url } = formatCompMessage(comp);
-    if (await sendBark({ title, body, url, group: 'wca-comp' })) {
+    const inbox = () => observeCompetitionAnnouncements([{ id: comp.id, name: comp.name, name_zh: null,
+      country: comp.country_iso2 || '', city: comp.city || '', events: comp.event_ids || [],
+      start_date: comp.start_date || '', end_date: comp.end_date || comp.start_date || '',
+      announced_at: comp.announced_at || new Date().toISOString() }], true);
+    if (await deliverBoth(MONITOR, comp.id, { title, body, url, group: 'wca-comp' }, inbox)) {
       await markPushed(MONITOR, [comp.id]);
     } else {
       console.warn(`[wca-comp] push failed, will retry: ${comp.name}`);

@@ -14,6 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - uses: actions/checkout@v4
       - name: Setup SSH
         env:
           SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
@@ -46,6 +47,9 @@ jobs:
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
+          ALERT_SSH_KEY: ${{ secrets.ALERT_SSH_KEY }}
+          ALERT_KNOWN_HOSTS: ${{ secrets.ALERT_KNOWN_HOSTS }}
+          ALERT_SSH_TARGET: ${{ secrets.ALERT_SSH_TARGET }}
           BARK_KEY: ${{ secrets.BARK_KEY }}
           CURRENT: ${{ steps.probe.outcome }}
         run: |
@@ -53,9 +57,10 @@ jobs:
           current=success
           [ "$CURRENT" = success ] || current=failure
           if [ "$current" != "$previous" ]; then
-            [ -n "$BARK_KEY" ] || { echo '::error::Bark notification is not configured'; exit 1; }
             title='CubeRoot AI 监控已恢复'
             [ "$current" = success ] || title='CubeRoot AI 监控异常'
+            ops/notifications/remote-alert.sh "$title" '请查看 AI 聊天监控中的告警与记录健康状态。' || echo "::warning::CubeRoot inbox enqueue failed"
+            [ -n "$BARK_KEY" ] || { echo '::error::Bark notification is not configured'; exit 1; }
             curl --fail --silent --show-error --max-time 15 -X POST "https://api.day.app/$BARK_KEY" \
               --data-urlencode "title=$title" \
               --data-urlencode 'body=请查看 AI 聊天监控中的告警与记录健康状态。通知不包含问答正文。' \

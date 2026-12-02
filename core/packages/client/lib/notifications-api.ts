@@ -7,7 +7,7 @@ import type { RecordNotificationPreferences } from '@cuberoot/shared/record-noti
 import type { CompetitionNotificationPreferences } from '@cuberoot/shared/competition-notifications';
 
 export type NotificationKind =
-  | 'assistant_alert'
+  | 'monitor_alert' | 'assistant_alert'
   | 'recon_alt' | 'recon_comment' | 'recon_reply'
   | 'forum_thread' | 'forum_reply' | 'forum_report'
   | 'forum_review' | 'forum_approved' | 'forum_rejected'

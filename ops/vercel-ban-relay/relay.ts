@@ -1,4 +1,5 @@
 // Root-only server timer. Persist native WAF ban events as exact-IP rules for 30 days.
+import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync, renameSync, mkdirSync } from 'node:fs';
 import { isIP } from 'node:net';
 import { pathToFileURL } from 'node:url';
@@ -189,13 +190,17 @@ export async function run() {
 }
 async function alertOnce(kind: string, message: string) {
   const key = process.env.BARK_KEY;
-  if (!key) { console.error('Notification unavailable: BARK_KEY not configured'); return; }
   const root = process.env.CUBEROOT_BAN_STATE_DIR || '/var/lib/cuberoot-vercel-bans';
   mkdirSync(root, {recursive: true, mode: 0o700});
   const path = root + '/alert-' + kind + '.json';
   let previous = 0;
   try { previous = JSON.parse(readFileSync(path, 'utf8')).sentAt; } catch {}
   if (Date.now() - previous < 6 * 3600000) return;
+  const queued = spawnSync('/usr/local/bin/cuberoot-enqueue-alert', [], {
+    input: JSON.stringify({ title: 'CubeRoot 封禁同步需处理', body: message, key: kind + ':' + Math.floor(Date.now() / (6 * 3600000)) }), timeout: 5000,
+  });
+  if (queued.status !== 0) console.warn('CubeRoot monitor inbox enqueue failed');
+  if (!key) return;
   const body = new URLSearchParams({title: 'CubeRoot 封禁同步需处理', body: message, group: 'cuberoot-monitor'});
   const r = await fetch('https://api.day.app/' + encodeURIComponent(key), {method: 'POST', body, signal: AbortSignal.timeout(10000)});
   if (!r.ok || (await r.json()).code !== 200) throw new Error('Ban relay alert delivery failed');

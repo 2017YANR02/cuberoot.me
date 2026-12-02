@@ -22,6 +22,14 @@ describe('notification navigation', () => {
     }
     q.offer({ ...tap, notificationId: '44' }); expect(q.take(undefined, true, false)).toBeNull();
   });
+  it('opens public guest announcements and rejects other external destinations', () => {
+    const queue = new NotificationOpenQueue();
+    const link = 'https://cubing.com/competition/Test-Open';
+    queue.offer({ ...tap, recipientUid: undefined, link: link + '?redirect=other' });
+    expect(queue.take(undefined, true, false)).toBeNull();
+    queue.offer({ ...tap, recipientUid: undefined, link });
+    expect(queue.take(undefined, true, false)).toBe(link);
+  });
   it('opens the signed-in recipient’s inbox without accepting a private destination from the push', () => {
     const inbox = { ...tap, kind: 'inbox' as const, link: '/notifications' };
     const q = new NotificationOpenQueue();

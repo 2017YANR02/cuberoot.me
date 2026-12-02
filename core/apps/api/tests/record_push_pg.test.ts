@@ -33,13 +33,14 @@ describe.skipIf(process.env.RECORD_PUSH_TEST_PG !== '1')('record push migration,
   beforeAll(async () => {
     sql = postgres({ host: process.env.RECORD_PUSH_TEST_SOCKET ?? '127.0.0.1', port: 5433, user: 'postgres', password: 'dev', database: 'cuberoot_db', max: 2, connection: { search_path: schema } });
     await sql.unsafe(`CREATE SCHEMA "${schema}"`);
-    await sql.unsafe(`CREATE TABLE app_users (id BIGINT PRIMARY KEY, wca_id TEXT, merged_into_user_id BIGINT);
+    await sql.unsafe(`CREATE TABLE app_users (id BIGINT PRIMARY KEY, wca_id TEXT, merged_into_user_id BIGINT, country_iso2 TEXT);
       CREATE TABLE notifications (id BIGSERIAL PRIMARY KEY, user_key TEXT, kind TEXT, title TEXT, excerpt TEXT, link TEXT, dedupe_key TEXT, created_at TIMESTAMPTZ DEFAULT NOW());
       INSERT INTO app_users VALUES (1, '2017TEST01', NULL), (2, NULL, NULL);`);
     await sql.unsafe(await readFile(new URL('../migrations/0239_record_push.sql', import.meta.url), 'utf8'));
     await sql.unsafe(await readFile(new URL('../migrations/0255_ios_record_push.sql', import.meta.url), 'utf8'));
     await sql.unsafe(await readFile(new URL('../migrations/0318_competition_push.sql', import.meta.url), 'utf8'));
     await sql.unsafe(await readFile(new URL('../migrations/0373_inbox_push.sql', import.meta.url), 'utf8'));
+    await sql.unsafe(await readFile(new URL('../migrations/0380_guest_competition_push.sql', import.meta.url), 'utf8'));
     await sql.unsafe('CREATE TABLE comp_follows (wca_id TEXT, comp_id TEXT, created_at BIGINT)');
     await sql.unsafe(await readFile(new URL('../migrations/0317_competition_notifications.sql', import.meta.url), 'utf8'));
   });
@@ -190,6 +191,28 @@ describe.skipIf(process.env.RECORD_PUSH_TEST_PG !== '1')('record push migration,
       expect(input).toMatchObject({ kind: 'inbox', link: '/notifications', recipientUid: '1', title: 'CubeRoot', clientId: 'device-token-test-3' });
       expect(JSON.stringify(input)).not.toContain('private');
     }
+  });
+
+  it('delivers only new public announcements for the guest device countries', async () => {
+    await sql`TRUNCATE notification_push_devices, notifications, competition_announcement_events CASCADE`;
+    mocks.authenticated = false;
+    mocks.send.mockReset();
+    const binding = { ...device, installationId: randomUUID(), pushVersion: 3, guestCountries: ['cn'] };
+    expect((await request('PUT', binding)).status).toBe(200);
+    await sql`INSERT INTO competition_announcement_events(comp_id,payload,announced_at)
+      VALUES ('CN','{}',NOW()), ('US','{}',NOW()), ('Old','{}',NOW() - INTERVAL '1 day')`;
+    await sql`INSERT INTO notifications(user_key,kind,title,excerpt,link,dedupe_key) VALUES
+      ('@comp-cn','comp_announcement','Local','','/wca/comp/CN','CN'),
+      ('@comp-cn','comp_announcement','Past','','/wca/comp/Old','Old'),
+      ('@comp-us','comp_announcement','Other','','/wca/comp/US','US'),
+      ('@comp-cn','monitor_alert','Private','','/notifications','ops'),
+      ('u1','friend_message','Private','','/notifications','message')`;
+    await sweepRecordPush();
+    expect(mocks.send).toHaveBeenCalledTimes(1);
+    expect(mocks.send.mock.calls[0][1]).toMatchObject({title:'Local', kind:'comp_announcement',recipientUid:undefined});
+    expect((await request('PUT', {...binding, guestCountries:['us']})).status).toBe(200);
+    await sweepRecordPush();
+    expect(mocks.send).toHaveBeenCalledTimes(1);
   });
 
 });

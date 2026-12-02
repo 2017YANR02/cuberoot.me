@@ -97,6 +97,9 @@ jobs:
 
       - name: Alert on traffic anomaly
         env:
+          ALERT_SSH_KEY: ${{ secrets.ALERT_SSH_KEY }}
+          ALERT_KNOWN_HOSTS: ${{ secrets.ALERT_KNOWN_HOSTS }}
+          ALERT_SSH_TARGET: ${{ secrets.ALERT_SSH_TARGET }}
           BARK_KEY: ${{ secrets.BARK_KEY }}
         run: |
           # shellcheck disable=SC2016
@@ -104,6 +107,7 @@ jobs:
           [ -n "$message" ] || exit 0
           title=$(node -e 'process.stdout.write(require("./traffic-report.json").notification.title)')
           printf '%s\n%s\n' "$title" "$message"
+          ops/notifications/remote-alert.sh "$title" "$message" || echo "::warning::CubeRoot inbox enqueue failed"
           [ -n "$BARK_KEY" ] || exit 0
           curl -fsS -m 10 -X POST "https://api.day.app/$BARK_KEY" \
             --data-urlencode "title=$title" \

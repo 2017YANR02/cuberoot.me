@@ -24,6 +24,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { query } from '../db/connection.js';
 import { requireAuth, requireAdmin, optionalAuth, checkRateLimit } from '../utils/recon_helpers.js';
+import { notifyMonitorOwner } from '../utils/monitor_alerts.js';
 import { sendBark } from '../monitors/bark.js';
 import { sniffVideo, VIDEO_EXT } from '../utils/video_upload.js';
 import { publicUserIdsForOwnerKeys } from '../utils/account.js';
@@ -209,6 +210,8 @@ feedbackRoutes.post('/feedback', async (c) => {
   );
   const id = Number(inserted[0].id);
 
+  await notifyMonitorOwner(`新反馈 · ${kind}`, text.slice(0, 120), 'feedback:' + id, '/feedback/admin')
+    .catch(() => console.warn('[feedback] inbox notification failed'));
   // 新反馈推送(best-effort,门关/无 key 静默)。
   sendBark({
     title: `新反馈 · ${kind}`,
@@ -525,6 +528,8 @@ feedbackRoutes.post('/feedback/:id/reply', async (c) => {
 
   // 用户回复推送给 admin(best-effort);admin 回复靠用户端未读红点感知。
   if (role === 'user') {
+    await notifyMonitorOwner('反馈回复', text.slice(0, 120), 'feedback-reply:' + inserted[0].id, '/feedback/admin')
+      .catch(() => console.warn('[feedback] reply inbox notification failed'));
     sendBark({
       title: '反馈回复',
       body: `${user.name ?? user.wcaId}: ${text.slice(0, 120)}`,

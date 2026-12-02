@@ -1,7 +1,9 @@
 /** New competition announcements from the public paginated API. */
 import type { CubingCompetition as CubingComp } from '@cuberoot/shared/cubing-live';
 import { fetchCubingCompetitions } from '../utils/cubing_source.js';
-import { sendBark } from './bark.js';
+import { observeCompetitionAnnouncements } from '../utils/competition_notifications.js';
+import { isWcaCubingComp } from './config.js';
+import { deliverBoth } from './parallel_notice.js';
 import { countPushed, getPushedSet, markPushed, type MonitorId } from './state.js';
 import { POLL_INTERVAL_MS, siteCompUrlFromCubingAlias, formatDateRangeIso } from './config.js';
 import { startPoller } from './poll.js';
@@ -53,8 +55,17 @@ async function runOnce(): Promise<void> {
 
   for (const comp of fresh) {
     const { title, body, url } = await formatCompMessage(comp);
+    const official = isWcaCubingComp(comp.type);
+    const inbox = () => observeCompetitionAnnouncements([{
+      id: official ? comp.wcaCompetitionId || comp.alias.replace(/-/g, '') : `cubing-${comp.id}`,
+      ...(official ? {} : { cubingAlias: comp.alias }), name: comp.name, name_zh: comp.nameZh,
+      start_date: comp.startDate, end_date: comp.endDate || comp.startDate,
+      announced_at: new Date().toISOString(), country: 'cn',
+      city: comp.locations[0]?.venueZh || comp.locations[0]?.venue || '',
+      events: comp.events.map(event => event.eventId),
+    }], true);
     // 仅推送成功(或 DRY 门)才记账,失败下轮重试。
-    if (await sendBark({ title, body, url, group: 'cubing-comp' })) {
+    if (await deliverBoth(MONITOR, String(comp.id), { title, body, url, group: 'cubing-comp' }, inbox)) {
       await markPushed(MONITOR, [String(comp.id)]);
     } else {
       console.warn(`[cubing-comp] push failed, will retry: ${comp.name}`);

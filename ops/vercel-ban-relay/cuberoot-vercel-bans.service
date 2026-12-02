@@ -12,4 +12,6 @@ UMask=0077
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
+StateDirectory=cuberoot-ops-notices
+StateDirectoryMode=0700
 ReadWritePaths=/var/lib/cuberoot-vercel-bans

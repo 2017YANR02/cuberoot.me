@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { pushFemaleRecords } from '../src/monitors/wca_live_record';
 
 const mocks = vi.hoisted(() => ({ send: vi.fn(), mark: vi.fn(), pushed: vi.fn(), records: vi.fn() }));
+vi.mock('../src/utils/monitor_alerts.js', () => ({ notifyMonitorOwner: vi.fn() }));
 vi.mock('../src/monitors/bark.js', () => ({ sendBark: mocks.send }));
 vi.mock('../src/monitors/state.js', () => ({ markPushed: mocks.mark, getPushedSet: mocks.pushed, countPushed: vi.fn() }));
 vi.mock('../src/monitors/config.js', () => ({ RECORD_TAGS: new Set(['WR']), NR_COUNTRIES: new Set(), POLL_INTERVAL_MS: {}, SITE_BASE: 'https://cuberoot.me', isChineseRegion: () => true, siteCompUrl: () => 'https://cuberoot.me/zh/wca/comp/WuhanCrimsonAutumn2026?event=333' }));

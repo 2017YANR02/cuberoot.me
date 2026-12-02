@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { ADMIN_WCA_IDS } from '@cuberoot/shared/admin';
+import { notifyMonitorOwner } from '../src/utils/monitor_alerts';
 import { readFile } from 'node:fs/promises';
 import postgres from 'postgres';
 import { HTTPException } from 'hono/http-exception';
@@ -42,7 +44,7 @@ describe.skipIf(process.env.COMPETITION_NOTIFICATIONS_TEST_PG !== '1')('competit
     sql = postgres({ host: '127.0.0.1', port: 5433, user: 'postgres', password: 'dev', database: 'cuberoot_db', max: 2,
       connection: { search_path: schema } });
     await sql.unsafe(`CREATE SCHEMA "${schema}";
-      CREATE TABLE app_users (id BIGINT PRIMARY KEY, wca_id TEXT, lang TEXT, created_at TIMESTAMPTZ DEFAULT NOW() - INTERVAL '5 days', merged_into_user_id BIGINT);
+      CREATE TABLE app_users (id BIGINT PRIMARY KEY, wca_id TEXT, country_iso2 TEXT, lang TEXT, created_at TIMESTAMPTZ DEFAULT NOW() - INTERVAL '5 days', merged_into_user_id BIGINT);
       INSERT INTO app_users (id, lang) VALUES (1, 'zh'), (2, 'en');`);
     for (const file of ['0070_notifications.sql', '0045_comp_follows.sql', '0317_competition_notifications.sql']) {
       await sql.unsafe(await readFile(new URL(`../migrations/${file}`, import.meta.url), 'utf8'));
@@ -75,13 +77,31 @@ describe.skipIf(process.env.COMPETITION_NOTIFICATIONS_TEST_PG !== '1')('competit
     mocks.owner = 'u2';
     expect(await (await request('GET')).json()).toMatchObject({ preferences: defaults() });
   });
+  it('isolates operational alerts to super administrators and deduplicates a replay', async () => {
+    await notifyMonitorOwner('CubeRoot 封禁同步需处理', 'details', 'ops:test');
+    await notifyMonitorOwner('CubeRoot 封禁同步需处理', 'details', 'ops:test');
+    const recipients = await sql`SELECT user_key FROM notifications WHERE kind='monitor_alert'`;
+    expect(recipients.map(row => row.user_key).sort()).toEqual([...ADMIN_WCA_IDS].sort());
+    expect(await (await notificationRoutes.request('/notifications/unread')).json()).toEqual({ count: 0 });
+  });
+  it('defaults to the WCA country and keeps an explicit opt-out', async () => {
+    await sql`UPDATE app_users SET wca_id='2017TEST01', country_iso2='CN' WHERE id=1`;
+    try {
+      expect(await (await request('GET')).json()).toMatchObject({ preferences: { announcements: true, systemPush: true, regions: ['cn'] } });
+      await observeCompetitionAnnouncements([announcement(), { ...announcement(), id:'Other2026', country:'us' }]);
+      expect(await sql`SELECT dedupe_key FROM notifications WHERE user_key='2017TEST01'`).toEqual([{dedupe_key:'Fixture2026'}]);
+      await request('PUT', defaults());
+      await observeCompetitionAnnouncements([{ ...announcement(), id:'Disabled', announced_at:recent(100) }]);
+      expect(await sql`SELECT id FROM notifications WHERE user_key='2017TEST01'`).toHaveLength(1);
+    } finally { await sql`UPDATE app_users SET wca_id=NULL, country_iso2=NULL WHERE id=1`; }
+  });
   it('writes matching announcements once, exposes unread inbox entries, and never backfills new subscriptions', async () => {
     await subscribed();
     mocks.owner = 'u2'; await request('PUT', prefs); mocks.owner = 'u1';
     const comp = announcement();
     await observeCompetitionAnnouncements([comp]);
     await observeCompetitionAnnouncements([comp]);
-    expect(await sql`SELECT user_key, kind, title, link FROM notifications`).toEqual([
+    expect(await sql`SELECT user_key, kind, title, link FROM notifications WHERE user_key NOT LIKE '@comp-%'`).toEqual([
       { user_key: 'u1', kind: 'comp_announcement', title: '本地比赛', link: '/wca/comp/Fixture2026' },
     ]);
     expect(await (await notificationRoutes.request('/notifications/unread')).json()).toEqual({ count: 1 });
@@ -97,11 +117,11 @@ describe.skipIf(process.env.COMPETITION_NOTIFICATIONS_TEST_PG !== '1')('competit
     await observeCompetitionAnnouncements([]);
     expect((await sql`SELECT processed_at FROM competition_announcement_events`)[0].processed_at).toBeNull();
     await observeCompetitionAnnouncements([comp]);
-    expect(await sql`SELECT * FROM notifications`).toHaveLength(1);
+    expect(await sql`SELECT * FROM notifications WHERE user_key NOT LIKE '@comp-%'`).toHaveLength(1);
     await sql`TRUNCATE notifications, competition_announcement_events`;
     await request('PUT', { ...prefs, announcements: false });
     await observeCompetitionAnnouncements([{ ...comp, announced_at: recent(1000) }]);
-    expect(await sql`SELECT * FROM notifications`).toHaveLength(0);
+    expect(await sql`SELECT * FROM notifications WHERE user_key NOT LIKE '@comp-%'`).toHaveLength(0);
   });
   it('never marks unseen messages read when given an empty or malformed ID list', async () => {
     await subscribed(); await observeCompetitionAnnouncements([announcement()]);
@@ -111,15 +131,15 @@ describe.skipIf(process.env.COMPETITION_NOTIFICATIONS_TEST_PG !== '1')('competit
     expect((await notificationRoutes.request('/notifications/read', { method: 'POST', body: '{"ids":[]}' })).status).toBe(200);
     expect(await (await notificationRoutes.request('/notifications/unread')).json()).toEqual({ count: 1 });
     mocks.owner = 'u2';
-    const [n] = await sql`SELECT id FROM notifications`;
+    const [n] = await sql`SELECT id FROM notifications WHERE user_key NOT LIKE '@comp-%'`;
     await notificationRoutes.request('/notifications/read', { method: 'POST', body: JSON.stringify({ ids: [Number(n.id)] }) });
-    expect((await sql`SELECT read_at FROM notifications`)[0].read_at).toBeNull();
+    expect((await sql`SELECT read_at FROM notifications WHERE user_key NOT LIKE '@comp-%'`)[0].read_at).toBeNull();
   });
   it('fresh-checks schedules and deduplicates reminders across repeated scans', async () => {
     await subscribed(); const comp = schedule();
     mocks.fetch.mockImplementation(async () => Response.json(comp));
     await sweepCompetitionRegistrationReminders(); await resetChecks(); await sweepCompetitionRegistrationReminders();
-    expect(await sql`SELECT user_key, kind FROM notifications`).toEqual([{ user_key: 'u1', kind: 'comp_registration_open' }]);
+    expect(await sql`SELECT user_key, kind FROM notifications WHERE user_key NOT LIKE '@comp-%'`).toEqual([{ user_key: 'u1', kind: 'comp_registration_open' }]);
     expect(mocks.fetch.mock.calls[0][0]).toBe('https://www.worldcubeassociation.org/api/v0/competitions/Fixture2026');
     await resetChecks(); await sql`DELETE FROM comp_follows`;
     mocks.fetch.mockClear(); await sweepCompetitionRegistrationReminders();
@@ -131,15 +151,15 @@ describe.skipIf(process.env.COMPETITION_NOTIFICATIONS_TEST_PG !== '1')('competit
       Response.json({ ...schedule(), registration_open: recent(3_600_000) }), Response.json({ id: 'Other2026' })]) {
       mocks.fetch.mockResolvedValueOnce(response); await resetChecks(); await sweepCompetitionRegistrationReminders();
     }
-    expect(await sql`SELECT * FROM notifications`).toHaveLength(0);
+    expect(await sql`SELECT * FROM notifications WHERE user_key NOT LIKE '@comp-%'`).toHaveLength(0);
     mocks.fetch.mockImplementationOnce(async () => { await request('PUT', defaults()); return Response.json(schedule()); });
     await resetChecks(); await sweepCompetitionRegistrationReminders();
-    expect(await sql`SELECT * FROM notifications`).toHaveLength(0);
+    expect(await sql`SELECT * FROM notifications WHERE user_key NOT LIKE '@comp-%'`).toHaveLength(0);
   });
   it('does not send for merged accounts; deleting an account cascades its preferences', async () => {
     await subscribed(); await sql`UPDATE app_users SET merged_into_user_id = 2 WHERE id = 1`;
     await observeCompetitionAnnouncements([announcement()]); await sweepCompetitionRegistrationReminders();
-    expect(await sql`SELECT * FROM notifications`).toHaveLength(0); expect(mocks.fetch).not.toHaveBeenCalled();
+    expect(await sql`SELECT * FROM notifications WHERE user_key NOT LIKE '@comp-%'`).toHaveLength(0); expect(mocks.fetch).not.toHaveBeenCalled();
     await sql`DELETE FROM app_users WHERE id = 1`;
     expect(await sql`SELECT * FROM competition_notification_preferences`).toHaveLength(0);
   });

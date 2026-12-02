@@ -3,8 +3,9 @@ import { startWcaCompMonitor } from '../src/monitors/wca_comp';
 import { startCubingCompMonitor } from '../src/monitors/cubing_comp';
 
 const mocks = vi.hoisted(() => ({
-  send: vi.fn(), count: vi.fn(), pushed: vi.fn(), mark: vi.fn(), cubing: vi.fn(), poll: vi.fn(),
+  inbox: vi.fn(), send: vi.fn(), count: vi.fn(), pushed: vi.fn(), mark: vi.fn(), cubing: vi.fn(), poll: vi.fn(),
 }));
+vi.mock('../src/utils/competition_notifications.js', () => ({ observeCompetitionAnnouncements: mocks.inbox }));
 vi.mock('../src/monitors/bark.js', () => ({ sendBark: mocks.send }));
 vi.mock('../src/monitors/state.js', () => ({
   countPushed: mocks.count, getPushedSet: mocks.pushed, markPushed: mocks.mark,
@@ -74,6 +75,16 @@ describe('competition announcement source ownership', () => {
     expect(mocks.mark.mock.calls.map(([, ids]) => ids)).toEqual([
       ['HK2026'], ['MO2026'], ['TW2026'], ['US2026'],
     ]);
+  });
+
+  it('keeps Bark delivery independent of an inbox outage', async () => {
+    const run = cycles();
+    mocks.inbox.mockRejectedValueOnce(new Error('temporary database outage'));
+    await run['cubing-comp']();
+    await run['cubing-comp']();
+    expect(mocks.send).toHaveBeenCalledTimes(1);
+    expect(mocks.inbox).toHaveBeenCalledTimes(2);
+    expect(mocks.mark).toHaveBeenCalledWith('cubing_comp', ['123']);
   });
 
   it('retries a failed Chinese notice on its next existing poll', async () => {

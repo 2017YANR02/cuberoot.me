@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { open, readFile, rename, writeFile } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -89,6 +90,10 @@ async function tail(file: string, maxBytes = 32 * 1024 * 1024): Promise<string[]
 
 async function alert(message: string): Promise<void> {
   const key = process.env.BARK_KEY;
+  const queued = spawnSync('/usr/local/bin/cuberoot-enqueue-alert', [], {
+    input: JSON.stringify({ title: 'CubeRoot 自动停站', body: message }), timeout: 5000,
+  });
+  if (queued.status !== 0) console.warn('CubeRoot monitor inbox enqueue failed');
   if (!key) return;
   const body = new URLSearchParams({ title: "CubeRoot 自动停站", body: message, group: "cuberoot-monitor" });
   const response = await fetch(`https://api.day.app/${encodeURIComponent(key)}`, { method: "POST", body, signal: AbortSignal.timeout(10_000) });

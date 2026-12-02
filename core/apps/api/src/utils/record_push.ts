@@ -4,20 +4,33 @@ import { fetchCompetitionRegistration } from './competition_notifications.js';
 import { randomBytes } from 'node:crypto';
 import { query, withTransaction } from '../db/connection.js';
 import { ApnsError, sendApnsRecord, type ApnsEnvironment } from './apns.js';
+import { drainMonitorAlerts } from './monitor_alerts.js';
 import { pushConfigured, type PushProvider } from './push_provider.js';
 import { sendRecordPush } from './getui.js';
 import { sendHuawei } from './huawei_push.js';
 import { ExpiredWnsChannel, sendWns } from './wns.js';
 
+const publicMonitorTitles = new Set(['CubeRoot 服务异常', 'CubeRoot 封禁同步需处理', 'CubeRoot 自动停站',
+  'CubeRoot API 服务异常', 'CubeRoot AI 监控异常', 'CubeRoot AI 监控已恢复', 'CubeRoot 访问量提醒',
+  'CubeRoot 访问情况待核对', 'CubeRoot 通知通路测试']);
+
 const competitionKinds = "'comp_announcement', 'comp_registration_open', 'comp_registration_close'";
+const ownerMatch = `((d.user_id IS NOT NULL AND n.user_key IN (u.wca_id, 'u' || u.id::text))
+  OR (d.user_id IS NULL AND n.kind = 'comp_announcement' AND substring(n.user_key from 7) = ANY(d.guest_countries)
+      AND n.user_key LIKE '@comp-%'
+      AND EXISTS (SELECT 1 FROM competition_announcement_events event WHERE event.comp_id = n.dedupe_key
+        AND event.announced_at >= d.bound_at AND event.announced_at > NOW() - INTERVAL '1 hour')))`;
 const supported = `(n.kind = 'wca_record' OR (d.push_version >= 3 AND n.kind NOT IN (${competitionKinds})) OR (d.push_version >= 2
       AND n.kind IN (${competitionKinds})
-      AND EXISTS (SELECT 1 FROM competition_notification_preferences pref WHERE pref.user_id = u.id
+      AND ((n.kind = 'comp_announcement' AND (d.user_id IS NULL OR
+          (u.wca_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM competition_notification_preferences x WHERE x.user_id = u.id)
+           AND EXISTS (SELECT 1 FROM competition_announcement_events e WHERE e.comp_id = n.dedupe_key AND lower(e.payload->>'country') = lower(u.country_iso2)))))
+        OR EXISTS (SELECT 1 FROM competition_notification_preferences pref WHERE pref.user_id = u.id
         AND pref.preferences->>'systemPush' = 'true' AND pref.updated_at <= n.created_at
         AND ((n.kind = 'comp_announcement' AND pref.preferences->>'announcements' = 'true')
           OR (n.kind IN ('comp_registration_open', 'comp_registration_close')
             AND EXISTS (SELECT 1 FROM comp_follows f WHERE f.comp_id = split_part(n.dedupe_key, ':', 1)
-              AND f.wca_id IN (u.wca_id, 'u' || u.id::text)))))))`;
+              AND f.wca_id IN (u.wca_id, 'u' || u.id::text))))))))`;
 
 /** Inbox is the durable source. No replay before device opt-in or after an account switch. */
 export async function sweepRecordPush(): Promise<void> {
@@ -32,8 +45,8 @@ export async function sweepRecordPush(): Promise<void> {
   const targetWhere = targets.map(() => '(d.app_id = ? AND d.provider = ? AND d.environment = ?)').join(' OR ');
   const targetValues = targets.flat();
   await query(`INSERT INTO notification_push_deliveries (notification_id, installation_id)
-    SELECT n.id, d.installation_id FROM notification_push_devices d JOIN app_users u ON u.id = d.user_id
-    JOIN notifications n ON n.user_key IN (u.wca_id, 'u' || u.id::text)
+    SELECT n.id, d.installation_id FROM notification_push_devices d LEFT JOIN app_users u ON u.id = d.user_id
+    JOIN notifications n ON ${ownerMatch}
     WHERE ${supported} AND u.merged_into_user_id IS NULL AND n.created_at >= d.bound_at
       AND n.created_at > NOW() - INTERVAL '1 hour' AND d.refreshed_at > NOW() - INTERVAL '30 days'
       AND (${targetWhere})
@@ -46,13 +59,13 @@ export async function sweepRecordPush(): Promise<void> {
         `SELECT p.id, d.installation_id, d.provider, d.environment, p.attempts, p.notification_id, d.app_id, d.client_id, n.title, n.excerpt, n.link, n.kind, n.dedupe_key, n.created_at, d.user_id, d.push_version,
            pref.preferences, pref.updated_at AS preferences_at, f.created_at AS followed_at
          FROM notification_push_deliveries p JOIN notification_push_devices d USING (installation_id)
-         JOIN notifications n ON n.id = p.notification_id JOIN app_users u ON u.id = d.user_id
+         JOIN notifications n ON n.id = p.notification_id LEFT JOIN app_users u ON u.id = d.user_id
          LEFT JOIN competition_notification_preferences pref ON pref.user_id = u.id
          LEFT JOIN LATERAL (SELECT created_at FROM comp_follows WHERE comp_id = split_part(n.dedupe_key, ':', 1)
            AND wca_id IN (u.wca_id, 'u' || u.id::text) ORDER BY created_at DESC LIMIT 1) f ON true
          WHERE ${supported} AND u.merged_into_user_id IS NULL AND p.accepted_at IS NULL AND p.attempts < 5 AND p.next_attempt_at <= NOW()
            AND n.created_at >= d.bound_at AND n.created_at > NOW() - INTERVAL '1 hour'
-           AND n.user_key IN (u.wca_id, 'u' || u.id::text) AND d.refreshed_at > NOW() - INTERVAL '30 days'
+           AND ${ownerMatch} AND d.refreshed_at > NOW() - INTERVAL '30 days'
            AND (${targetWhere})
          ORDER BY p.next_attempt_at LIMIT 1 FOR UPDATE OF p, d SKIP LOCKED`, targetValues);
       const row = rows[0];
@@ -82,16 +95,18 @@ export async function sweepRecordPush(): Promise<void> {
         // Preferences/follows can change during the source request; device ownership
         // remains locked, but recheck those independent subscriptions before sending.
         const allowed = await run(`SELECT n.id FROM notifications n
-          JOIN notification_push_devices d ON d.installation_id = ? JOIN app_users u ON u.id = d.user_id
-          WHERE n.id = ? AND ${supported} AND u.merged_into_user_id IS NULL`, [row.installation_id, row.notification_id]);
+          JOIN notification_push_devices d ON d.installation_id = ? LEFT JOIN app_users u ON u.id = d.user_id
+          WHERE n.id = ? AND ${ownerMatch} AND ${supported} AND u.merged_into_user_id IS NULL`, [row.installation_id, row.notification_id]);
         if (!allowed.length) return true;
         const publicKind = NOTIFICATION_PUSH_KINDS.find(kind => kind !== 'inbox' && kind === row.kind);
         // Keep private content inside the authenticated inbox. This also covers future inbox categories.
         const message = publicKind
           ? { kind: publicKind, link: row.link, title: row.title, excerpt: row.excerpt }
-          : { kind: 'inbox' as const, link: '/notifications', title: 'CubeRoot', excerpt: '你有一条新消息 / New message' };
+          : { kind: 'inbox' as const, link: '/notifications', title: 'CubeRoot',
+              excerpt: row.kind === 'monitor_alert' ? (publicMonitorTitles.has(row.title) ? row.title : '监控通知 / Monitor alert')
+                : row.kind === 'wca_result_change' ? '往期成绩变更 / Result change' : '你有一条新消息 / New message' };
         const input = { ...message, clientId: row.client_id, requestId: randomBytes(16).toString('hex'),
-          notificationId: Number(row.notification_id), recipientUid: String(row.user_id), pushVersion: row.push_version, expiresAt };
+          notificationId: Number(row.notification_id), recipientUid: row.user_id == null ? undefined : String(row.user_id), pushVersion: row.push_version, expiresAt };
         switch (row.provider) {
           case 'apns': await sendApnsRecord(row.app_id, row.environment, input); break;
           case 'getui': await sendRecordPush(row.app_id, input); break;
@@ -121,7 +136,9 @@ export function startRecordPushSweep(): void {
   const timer = setInterval(() => {
     if (running) return;
     running = true;
-    void sweepRecordPush().catch(() => console.warn('[record-push] sweep failed')).finally(() => { running = false; });
+    void Promise.allSettled([sweepRecordPush(), drainMonitorAlerts()]).then(results => {
+      if (results.some(result => result.status === 'rejected')) console.warn('[record-push] sweep pending');
+    }).catch(() => console.warn('[record-push] sweep failed')).finally(() => { running = false; });
   }, 30_000);
   timer.unref();
 }

@@ -12,7 +12,8 @@ export class NotificationOpenQueue {
   take(uid: number | undefined, ready: boolean, blocked: boolean): string | null {
     if (!ready || !this.pending) return null;
     const opened = this.pending;
-    if (!uid || (opened.recipientUid !== undefined && opened.recipientUid !== String(uid))) {
+    const publicAnnouncement = opened.kind === 'comp_announcement' && opened.recipientUid === undefined;
+    if ((!uid && !publicAnnouncement) || (opened.recipientUid !== undefined && opened.recipientUid !== String(uid))) {
       this.pending = null;
       this.remember(opened.notificationId);
       return null;

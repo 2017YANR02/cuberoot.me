@@ -13,7 +13,8 @@
  * 首跑(monitor_pushed_state 该监控 0 行):先 warmBaseline 灌入生涯 PR 基线,再静默吸收当前快照
  *       (只推进基线 + 记账,不发推),否则每个值都像新破 PR。
  */
-import { sendBark } from './bark.js';
+import { notifyMonitorOwner } from '../utils/monitor_alerts.js';
+import { deliverBoth } from './parallel_notice.js';
 import { countPushed, getPushedSet, markPushed, type MonitorId } from './state.js';
 import { getWatchedWcaIds } from './watched.js';
 import { setPr, isNewPr, reconcilePr, warmBaseline } from './pr_baseline.js';
@@ -470,7 +471,8 @@ async function runOnce(): Promise<void> {
     }
     console.log(`[wca-live-pr] new PR${group.length > 1 ? '(merged)' : ''}: ${text.cn}`);
 
-    if (await sendBark({ title: text.cn, body: text.en, url: text.url, group: 'WCA Records', sound: 'multiwayinvitation' })) {
+    const inbox = () => notifyMonitorOwner(text.cn, text.en, 'watched-pr:' + uids.join(','), text.url);
+    if (await deliverBoth(MONITOR, uids[0], { title: text.cn, body: text.en, url: text.url, group: 'WCA Records', sound: 'multiwayinvitation' }, inbox)) {
       for (const c of group) await setPr(c.wcaid, c.eventId, c.recType, c.value);
       accountUids.push(...uids);
     } else {

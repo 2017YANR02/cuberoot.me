@@ -1,5 +1,6 @@
 import { NOTIFICATION_PUSH_VERSION } from '@cuberoot/shared/notification-push';
 import type { WebSession } from '@cuberoot/shared/auth/web-session';
+import { guestCompetitionChange, guestCompetitionSettings, guestCountries } from './guest-competition-settings';
 import { useCallback, useEffect } from 'react';
 import type { MobileAuthStorage } from './auth/installed-auth';
 import type { InstalledAppAuth } from './platform';
@@ -81,11 +82,13 @@ export class RecordPushController {
   private async reconcile(): Promise<void> {
     let device = await this.read();
     const session = this.desired;
-    if (device && (device.revoke || !session || device.uid !== session.user.uid)) {
+    const uid = session?.user.uid ?? 0;
+    const guest = session ? null : guestCompetitionSettings();
+    if (device && (device.revoke || device.uid !== uid || guest?.enabled === false)) {
       await this.revoke(device);
       device = null;
     }
-    if (!session || this.desired !== session) {
+    if (guest?.enabled === false || this.desired !== session) {
       if (!session) { this.startedFor = null; await this.port.stop(); }
       return;
     }
@@ -93,15 +96,15 @@ export class RecordPushController {
     const initial = await this.port.status();
     if (!initial.configured) return;
     const target = new URLSearchParams({ appId, provider: initial.provider ?? 'getui', environment: initial.environment ?? 'production' });
-    const config = await this.port.request('GET', `/notifications/push/config?${target}`, undefined, session.token);
+    const config = await this.port.request('GET', `/notifications/push/config?${target}`, undefined, session?.token);
     if (!config.enabled || this.desired !== session) {
       if (!config.enabled) { await this.port.stop(); this.startedFor = null; }
       return;
     }
     let status = initial;
-    if (this.startedFor !== session.user.uid || (status.enabled && !status.clientId)) {
+    if (this.startedFor !== uid || (status.enabled && !status.clientId)) {
       status = await this.port.start();
-      this.startedFor = session.user.uid;
+      this.startedFor = uid;
     }
     if (this.desired !== session) { await this.port.stop(); return; }
     if (!status.enabled) {
@@ -110,16 +113,18 @@ export class RecordPushController {
     }
     if (!status.clientId) return; // SDK registers asynchronously; next poll/resume reads the CID.
     if (!device) {
-      device = { ...this.port.identity(), uid: session.user.uid, revoke: false };
+      device = { ...this.port.identity(), uid, revoke: false };
       await this.port.storage.setItem(KEY, JSON.stringify(device));
     }
-    const binding = `${session.user.uid}:${status.provider}:${status.environment}:${status.clientId}`;
+    const countries = guest ? guestCountries(guest.regions) : undefined;
+    const binding = `${uid}:${JSON.stringify(countries)}:${status.provider}:${status.environment}:${status.clientId}`;
     if (this.registered === binding && Date.now() - this.registeredAt < 3_600_000) return;
     if (this.desired !== session) return;
     await this.port.request('PUT', '/notifications/push/device', {
       installationId: device.installationId, secret: device.secret, appId, clientId: status.clientId, pushVersion: NOTIFICATION_PUSH_VERSION,
+      ...(guest ? { guestCountries: countries } : {}),
       ...(status.provider ? { provider: status.provider, environment: status.environment } : {}),
-    }, session.token);
+    }, session?.token);
     this.registered = binding;
     this.registeredAt = Date.now();
   }
@@ -153,10 +158,12 @@ export function useInboxPushAuth(auth: InstalledAppAuth, push: RecordPushControl
     sync();
     const timer = window.setInterval(sync, 30_000);
     window.addEventListener('focus', sync);
+    window.addEventListener(guestCompetitionChange, sync);
     const listener = listenResume?.(sync);
     return () => {
       window.clearInterval(timer);
       window.removeEventListener('focus', sync);
+      window.removeEventListener(guestCompetitionChange, sync);
       void listener?.then(handle => handle.remove()).catch(() => undefined);
     };
   }, [auth.loading, auth.accountReadError, auth.session, push, listenResume]);

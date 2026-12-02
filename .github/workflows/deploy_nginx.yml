@@ -8,6 +8,7 @@ on:
   push:
     branches: [main]
     paths:
+      - 'ops/notifications/enqueue-alert'
       - 'ops/nginx/**'
       - 'ops/vercel-ban-relay/**'
       - 'ops/geoip/update-cn-ranges*'
@@ -104,7 +105,7 @@ jobs:
             "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_STAGE/traffic-defense.integration.ts"
           scp -i ~/.ssh/id ops/nginx/next-static-fallback.integration.ts \
             "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_STAGE/next-static-fallback.integration.ts"
-          scp -i ~/.ssh/id ops/vercel-ban-relay/relay.ts ops/vercel-ban-relay/traffic-defense.ts ops/vercel-ban-relay/cuberoot-vercel-bans.service ops/vercel-ban-relay/cuberoot-vercel-bans.timer \
+          scp -i ~/.ssh/id ops/notifications/enqueue-alert ops/vercel-ban-relay/relay.ts ops/vercel-ban-relay/traffic-defense.ts ops/vercel-ban-relay/cuberoot-vercel-bans.service ops/vercel-ban-relay/cuberoot-vercel-bans.timer \
             "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_STAGE/"
           scp -i ~/.ssh/id ops/geoip/update-cn-ranges.ts ops/systemd/cuberoot-cn-ranges.service ops/systemd/cuberoot-cn-ranges.timer \
             "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_STAGE/"
@@ -162,6 +163,7 @@ jobs:
               return 1
             fi
           }
+          replace_file "$DEPLOY_STAGE/enqueue-alert" /usr/local/bin/cuberoot-enqueue-alert 0700
           replace_file "$DEPLOY_STAGE/relay.ts" /opt/cuberoot-vercel-bans/relay.ts 0600
           replace_file "$DEPLOY_STAGE/traffic-defense.ts" /opt/cuberoot-vercel-bans/traffic-defense.ts 0600
           replace_file "$DEPLOY_STAGE/cuberoot-vercel-bans.service" /etc/systemd/system/cuberoot-vercel-bans.service 0644

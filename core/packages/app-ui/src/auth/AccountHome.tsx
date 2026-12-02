@@ -2,6 +2,7 @@ import { Bell, ChevronLeft, ChevronRight, Crown, LogOut, Settings, Shield, UserR
 import type { ReactNode } from 'react';
 import type { SupportedLanguage } from '../copy';
 import type { InstalledAppAuth } from '../platform';
+import { GuestCompetitionPreferences } from './GuestCompetitionPreferences';
 import { InstalledSignIn } from './InstalledSignIn';
 import './credential-forms.css';
 import './account-home.css';
@@ -68,6 +69,7 @@ export function AccountHome({ auth, language, page, onNavigate, onSettings, onLo
             {t('登录 / 注册', 'Sign in / up')}
           </button>}
         <div className="installed-account-actions">
+          {!user && !auth.loading && !auth.accountReadError && <GuestCompetitionPreferences language={language} />}
           {user && <>
             <AccountAction icon={<UserRound />} label={t('我的空间', 'My space')} onClick={() => onNavigate('profile')} />
             <AccountAction icon={<Bell />} label={t('消息', 'Notifications')} onClick={() => onNavigate('notifications')} />

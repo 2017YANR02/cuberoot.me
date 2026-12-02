@@ -3,6 +3,10 @@
  * 写入侧在 utils/notify.ts(由 recon 评论/另解、论坛主题/回帖/举报触发),这里只读 + 标已读。
  * 收件人键 = ownerKey(requireAuth 的 user.wcaId)。
  */
+import { ISO2_TO_CONTINENT } from '@cuberoot/shared/continent';
+import { resolveIpCountry } from '../utils/ip_geolocation.js';
+import { getIp } from '../utils/analytics_helpers.js';
+import { checkRateLimit } from '../utils/rate_limit.js';
 import { Hono } from 'hono';
 import { query } from '../db/connection.js';
 import { requireAuth } from '../utils/recon_helpers.js';
@@ -18,29 +22,45 @@ export const notificationRoutes = new Hono();
 
 notificationRoutes.get('/notifications/push/config', async (c) => {
   c.header('Cache-Control', 'no-store');
-  await requireAuth(c);
   return c.json({ enabled: pushConfigured(c.req.query('appId') ?? '', c.req.query('provider'), c.req.query('environment')) });
 });
 
 notificationRoutes.put('/notifications/push/device', async (c) => {
   c.header('Cache-Control', 'no-store');
-  const user = await requireAuth(c);
-  const device = parsePushDevice(await c.req.json().catch(() => null));
+  const body = await c.req.json().catch(() => null);
+  const guest = !c.req.header('Authorization') && body && Object.hasOwn(body, 'guestCountries');
+  const user = guest ? null : await requireAuth(c);
+  let countries: string[] | null = null;
+  if (guest) {
+    checkRateLimit(getIp(c), { bucket: 'guest-competition-device', max: 120 });
+    const selection = body.guestCountries;
+    delete body.guestCountries;
+    if (selection === null) {
+      const country = await resolveIpCountry(getIp(c));
+      countries = country ? [country] : [];
+    } else if (Array.isArray(selection) && selection.length <= 256 &&
+      selection.every(code => typeof code === 'string' && /^[a-z]{2}$/.test(code) && ISO2_TO_CONTINENT[code.toUpperCase()])) {
+      countries = [...new Set<string>(selection)].sort();
+    } else return c.json({ error: 'Invalid competition countries' }, 400);
+  }
+  const device = parsePushDevice(body);
   if (!device) return c.json({ error: 'Invalid push device' }, 400);
   if (!pushConfigured(device.appId, device.provider, device.environment)) return c.json({ error: 'Push is not configured' }, 503);
-  const id = await userIdForOwnerKey(user.wcaId);
-  if (id == null) return c.json({ error: 'Account not found' }, 404);
+  const id = user ? await userIdForOwnerKey(user.wcaId) : null;
+  if (user && id == null) return c.json({ error: 'Account not found' }, 404);
+  if (guest && device.pushVersion !== 3) return c.json({ error: 'Updated app required' }, 400);
   try {
-    const rows = await query(`INSERT INTO notification_push_devices (installation_id, secret_hash, user_id, app_id, client_id, provider, environment, push_version)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (installation_id) DO UPDATE SET
-        user_id = EXCLUDED.user_id, app_id = EXCLUDED.app_id, client_id = EXCLUDED.client_id,
+    const rows = await query(`INSERT INTO notification_push_devices (installation_id, secret_hash, user_id, app_id, client_id, provider, environment, push_version, guest_countries)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, string_to_array(?::text, ',')) ON CONFLICT (installation_id) DO UPDATE SET
+        guest_countries = EXCLUDED.guest_countries, user_id = EXCLUDED.user_id, app_id = EXCLUDED.app_id, client_id = EXCLUDED.client_id,
         provider = EXCLUDED.provider, environment = EXCLUDED.environment, push_version = EXCLUDED.push_version,
-        bound_at = CASE WHEN notification_push_devices.user_id = EXCLUDED.user_id
+        bound_at = CASE WHEN notification_push_devices.user_id IS NOT DISTINCT FROM EXCLUDED.user_id
+          AND notification_push_devices.guest_countries IS NOT DISTINCT FROM EXCLUDED.guest_countries
           AND notification_push_devices.push_version = EXCLUDED.push_version AND notification_push_devices.app_id = EXCLUDED.app_id
           AND notification_push_devices.provider = EXCLUDED.provider AND notification_push_devices.environment = EXCLUDED.environment
           THEN notification_push_devices.bound_at ELSE NOW() END, refreshed_at = NOW()
       WHERE notification_push_devices.secret_hash = EXCLUDED.secret_hash RETURNING installation_id`,
-    [device.installationId, device.secretHash, id, device.appId, device.clientId, device.provider, device.environment, device.pushVersion]);
+    [device.installationId, device.secretHash, id, device.appId, device.clientId, device.provider, device.environment, device.pushVersion, countries?.join(',') ?? null]);
     if (!rows.length) return c.json({ error: 'Device binding conflict' }, 409);
   } catch (error) {
     if ((error as { code?: string }).code === '23505') return c.json({ error: 'Device binding conflict' }, 409);
@@ -187,16 +207,18 @@ notificationRoutes.get('/notifications/competitions', async (c) => {
   const user = await requireAuth(c);
   const id = await userIdForOwnerKey(user.wcaId);
   if (id == null) return c.json({ error: 'Account not found' }, 404);
-  const rows = await query<{ preferences: unknown }>('SELECT preferences FROM competition_notification_preferences WHERE user_id = ?', [id]);
-  return c.json({ preferences: parseCompetitionNotificationPreferences(rows[0]?.preferences) ?? defaultCompetitionNotificationPreferences(),
-    countries: Object.keys(ISO2_TO_CR).map(code => code.toLowerCase()) });
+  const rows = await query<{ preferences: unknown; country: string | null }>(`SELECT p.preferences,
+    CASE WHEN u.wca_id IS NOT NULL THEN u.country_iso2 END AS country
+    FROM app_users u LEFT JOIN competition_notification_preferences p ON p.user_id = u.id WHERE u.id = ?`, [id]);
+  return c.json({ preferences: parseCompetitionNotificationPreferences(rows[0]?.preferences) ?? defaultCompetitionNotificationPreferences(rows[0]?.country),
+    countries: Object.keys(ISO2_TO_CONTINENT).map(code => code.toLowerCase()) });
 });
 
 notificationRoutes.put('/notifications/competitions', async (c) => {
   c.header('Cache-Control', 'no-store');
   const user = await requireAuth(c);
   const preferences = parseCompetitionNotificationPreferences(await c.req.json().catch(() => null));
-  if (!preferences || preferences.regions.some(code => /^[a-z]/.test(code) && !ISO2_TO_CR[code.toUpperCase()])) {
+  if (!preferences || preferences.regions.some(code => /^[a-z]/.test(code) && !ISO2_TO_CONTINENT[code.toUpperCase()])) {
     return c.json({ error: 'Invalid competition notification preferences' }, 400);
   }
   const id = await userIdForOwnerKey(user.wcaId);

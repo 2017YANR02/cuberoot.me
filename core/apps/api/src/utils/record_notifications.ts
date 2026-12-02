@@ -1,6 +1,9 @@
+import { formatRecords } from '../routes/wca_format.js';
+import { notifyMonitorOwner } from './monitor_alerts.js';
+import type { RecordEvent } from './record_format.js';
 import { createHash } from 'node:crypto';
 import { defaultRecordNotificationPreferences, matchesRecordNotification, parseRecordNotificationPreferences,
-  type RecordNotificationPreferences } from '@cuberoot/shared/record-notifications';
+  type RecordNotificationCandidate, type RecordNotificationPreferences } from '@cuberoot/shared/record-notifications';
 import { query, withTransaction } from '../db/connection.js';
 import { resolveRecordResult, type InferredRecord } from '../routes/cubing_live.js';
 import { formatInferred } from '../routes/wca_recent_records.js';
@@ -15,7 +18,7 @@ interface Subscriber {
 }
 
 /** Source/tag changes must not turn the same achieved result into another notification. */
-export function recordNotificationKey(record: InferredRecord): string {
+export function recordNotificationKey(record: Pick<InferredRecord, 'compId' | 'eventId' | 'roundId' | 'personWcaId' | 'personName' | 'type' | 'attemptResult'>): string {
   return createHash('sha256').update(JSON.stringify([
     record.compId, record.eventId, record.roundId, record.personWcaId || record.personName,
     record.type, record.attemptResult,
@@ -41,6 +44,47 @@ export async function observeRecordNotifications(compId: string, records: Inferr
   await deliverRecordNotifications(compId);
 }
 
+async function recordSubscribers() {
+  return query<Subscriber>(
+    `SELECT u.id, u.wca_id, u.lang, u.created_at, p.preferences, p.updated_at
+     FROM app_users u LEFT JOIN record_notification_preferences p ON p.user_id = u.id
+     WHERE (u.wca_id IS NOT NULL OR p.user_id IS NOT NULL) AND u.merged_into_user_id IS NULL`,
+  );
+}
+
+function recordRecipients(subscribers: Subscriber[], record: RecordNotificationCandidate, observedAt: string) {
+  const continent = CONTINENT_BY_RECORD[ISO2_TO_CR[record.personIso2.toUpperCase()]];
+  return subscribers.filter(user => {
+    if (Date.parse(user.created_at) > Date.parse(observedAt)) return false;
+    const own = !!user.wca_id && user.wca_id === record.personWcaId;
+    if (!own && user.updated_at && Date.parse(user.updated_at) > Date.parse(observedAt)) return false;
+    const prefs = parseRecordNotificationPreferences(user.preferences) ?? defaultRecordNotificationPreferences();
+    return matchesRecordNotification(prefs, user.wca_id, record, continent);
+  });
+}
+
+/** A fresh monitor hit may precede the competition prewarmer. Both use the same recipient dedupe key. */
+export async function notifyLiveRecord(event: RecordEvent, personWcaId: string, personName: string, sourceId: string) {
+  const link = new URL(event.url);
+  const destination = link.pathname.match(/^\/wca\/comp\/([^/]+)\/result\/[^/]+\/([^/]+)\//);
+  const text = await formatRecords([event]);
+  if (!destination || link.origin !== 'https://cuberoot.me') {
+    await notifyMonitorOwner(text.cn, text.en, sourceId, event.url);
+    return;
+  }
+  const type = event.rec_type;
+  if (type !== 'single' && type !== 'average') throw new Error('Invalid record type');
+  const record: RecordNotificationCandidate & { compId: string; roundId: string; personName: string } = { compId: destination[1], roundId: destination[2], personWcaId, personName,
+    personIso2: event.person_iso2, eventId: event.event_id, type,
+    tag: event.tag, attemptResult: event.attempt_result };
+  const key = recordNotificationKey(record);
+  for (const user of recordRecipients(await recordSubscribers(), record, new Date().toISOString())) {
+    await notify({ recipients: [user.wca_id || `u${user.id}`], kind: 'wca_record', actorKey: '', actorName: '',
+      title: event.comp_name_en || event.comp_name, excerpt: user.lang === 'zh' ? text.cn : user.lang === 'en' ? text.en : text.cn + '\n' + text.en,
+      dedupeKey: key, link: link.pathname + link.search });
+  }
+}
+
 export async function deliverRecordNotifications(compId: string): Promise<void> {
   const pending = await query<{ event_key: string; payload: InferredRecord; observed_at: string }>(
     `SELECT event_key, payload, observed_at FROM record_notification_events
@@ -48,21 +92,10 @@ export async function deliverRecordNotifications(compId: string): Promise<void> 
      ORDER BY observed_at, event_key`, [compId],
   );
   if (!pending.length) return;
-  const subscribers = await query<Subscriber>(
-    `SELECT u.id, u.wca_id, u.lang, u.created_at, p.preferences, p.updated_at
-     FROM app_users u LEFT JOIN record_notification_preferences p ON p.user_id = u.id
-     WHERE (u.wca_id IS NOT NULL OR p.user_id IS NOT NULL) AND u.merged_into_user_id IS NULL`,
-  );
+  const subscribers = await recordSubscribers();
   for (const item of pending) {
     const record = item.payload;
-    const continent = CONTINENT_BY_RECORD[ISO2_TO_CR[record.personIso2.toUpperCase()]];
-    const recipients = subscribers.filter(user => {
-      if (Date.parse(user.created_at) > Date.parse(item.observed_at)) return false;
-      const own = !!user.wca_id && user.wca_id === record.personWcaId;
-      if (!own && user.updated_at && Date.parse(user.updated_at) > Date.parse(item.observed_at)) return false;
-      const prefs = parseRecordNotificationPreferences(user.preferences) ?? defaultRecordNotificationPreferences();
-      return matchesRecordNotification(prefs, user.wca_id, record, continent);
-    });
+    const recipients = recordRecipients(subscribers, record, item.observed_at);
     if (recipients.length) {
       // Each achievement has its own dedupe key; the other PR is delivered from its own event.
       const destination = await resolveRecordResult(record.compId, {

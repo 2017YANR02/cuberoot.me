@@ -11,8 +11,10 @@ export interface CompetitionNotificationPreferences {
   registrationOpenMinutes: CompetitionReminderMinutes | null;
   registrationCloseMinutes: CompetitionReminderMinutes | null;
 }
-export function defaultCompetitionNotificationPreferences(): CompetitionNotificationPreferences {
-  return { announcements: false, systemPush: false, events: [...RECORD_NOTIFICATION_EVENTS], regions: [],
+export function defaultCompetitionNotificationPreferences(country?: string | null): CompetitionNotificationPreferences {
+  const region = country?.toLowerCase();
+  const enabled = !!region && /^[a-z]{2}$/.test(region);
+  return { announcements: enabled, systemPush: enabled, events: [...RECORD_NOTIFICATION_EVENTS], regions: enabled ? [region] : [],
     registrationOpenMinutes: null, registrationCloseMinutes: null };
 }
 export function parseCompetitionNotificationPreferences(value: unknown): CompetitionNotificationPreferences | null {
@@ -33,6 +35,7 @@ export function parseCompetitionNotificationPreferences(value: unknown): Competi
 }
 
 export interface CompetitionAnnouncement {
+  cubingAlias?: string;
   id: string; name: string; name_zh: string | null; country: string; city: string;
   start_date: string; end_date: string; events: string[]; announced_at: string;
 }

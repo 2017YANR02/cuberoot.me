@@ -2,16 +2,15 @@ import { defaultCompetitionNotificationPreferences, dueCompetitionReminders, mat
   parseCompetitionNotificationPreferences, type CompetitionAnnouncement, type CompetitionRegistration } from '@cuberoot/shared/competition-notifications';
 import { query } from '../db/connection.js';
 import { formatDateRangeIso } from '../monitors/config.js';
-import { ISO2_TO_CR } from './record_format.js';
+import { ISO2_TO_CONTINENT } from '@cuberoot/shared/continent';
 import { notify } from './notify.js';
 
-const CONTINENTS: Record<string, string> = { AfR: 'AF', AsR: 'AS', ER: 'EU', NAR: 'NA', OcR: 'OC', SAR: 'SA' };
-interface Subscriber { id: number; wca_id: string | null; lang: string | null; preferences: unknown; updated_at: string; followed_at?: number }
+interface Subscriber { id: number; country_iso2?: string; wca_id: string | null; lang: string | null; preferences: unknown; updated_at: string; followed_at?: number }
 const owner = (u: Subscriber) => u.wca_id || `u${u.id}`;
 const localized = (lang: string | null, zh: string, en: string) => lang === 'zh' ? zh : lang === 'en' ? en : `${zh}\n${en}`;
 
 /** Reuses the existing paginated announcement snapshot; independent of Bark's enabled/absorbed state. */
-export async function observeCompetitionAnnouncements(comps: CompetitionAnnouncement[]): Promise<void> {
+export async function observeCompetitionAnnouncements(comps: CompetitionAnnouncement[], retryInMonitor = false): Promise<void> {
   for (const comp of comps) {
     if (!/^[A-Za-z0-9_-]{1,64}$/.test(comp.id) || !Number.isFinite(Date.parse(comp.announced_at))) continue;
     await query(`INSERT INTO competition_announcement_events (comp_id, payload, announced_at)
@@ -27,22 +26,27 @@ export async function observeCompetitionAnnouncements(comps: CompetitionAnnounce
   for (const event of pending) {
     if (!current.has(event.comp_id)) continue;
     try {
-      const subscribers = await query<Subscriber>(`SELECT u.id, u.wca_id, u.lang, p.preferences, p.updated_at
-        FROM competition_notification_preferences p JOIN app_users u ON u.id = p.user_id
-        WHERE p.updated_at <= ? AND u.created_at <= ? AND u.merged_into_user_id IS NULL`, [event.announced_at, event.announced_at]);
+      const subscribers = await query<Subscriber>(`SELECT u.id, u.wca_id, u.lang, u.country_iso2, p.preferences, p.updated_at
+        FROM app_users u LEFT JOIN competition_notification_preferences p ON u.id = p.user_id
+        WHERE (p.updated_at <= ? OR (p.user_id IS NULL AND u.wca_id IS NOT NULL AND lower(u.country_iso2) = ?)) AND u.created_at <= ? AND u.merged_into_user_id IS NULL`, [event.announced_at, event.payload.country.toLowerCase(), event.announced_at]);
       const comp = event.payload;
-      const continent = CONTINENTS[ISO2_TO_CR[comp.country.toUpperCase()]];
+      const link = comp.cubingAlias && /^[A-Za-z0-9_-]{1,128}$/.test(comp.cubingAlias)
+        ? `https://cubing.com/competition/${comp.cubingAlias}` : `/wca/comp/${comp.id}`;
+      const continent = ISO2_TO_CONTINENT[comp.country.toUpperCase()];
+      const details = [formatDateRangeIso(comp.start_date, comp.end_date), comp.city, comp.country.toUpperCase()].filter(Boolean).join(' | ');
+      await notify({ recipients: ['@comp-' + comp.country.toLowerCase()], kind: 'comp_announcement', actorKey: '', actorName: '',
+        title: comp.name_zh || comp.name, excerpt: details, link, dedupeKey: comp.id, email: false });
       for (const user of subscribers) {
-        const prefs = parseCompetitionNotificationPreferences(user.preferences) ?? defaultCompetitionNotificationPreferences();
+        const prefs = parseCompetitionNotificationPreferences(user.preferences) ?? defaultCompetitionNotificationPreferences(user.wca_id ? user.country_iso2 : null);
         if (!matchesCompetitionAnnouncement(prefs, comp, continent)) continue;
-        const details = [formatDateRangeIso(comp.start_date, comp.end_date), comp.city, comp.country.toUpperCase()].filter(Boolean).join(' | ');
         await notify({ recipients: [owner(user)], kind: 'comp_announcement', actorKey: '', actorName: '',
           title: localized(user.lang, comp.name_zh || comp.name, comp.name), excerpt: details,
-          link: `/wca/comp/${comp.id}`, dedupeKey: comp.id, email: false });
+          link, dedupeKey: comp.id, email: false });
       }
       await query('UPDATE competition_announcement_events SET processed_at = NOW() WHERE comp_id = ?', [event.comp_id]);
     } catch (error) {
       console.warn('[competition-notifications] announcement pending:', event.comp_id, (error as Error).message);
+      if (retryInMonitor) throw error;
     }
   }
   await query(`DELETE FROM competition_announcement_events WHERE announced_at < NOW() - INTERVAL '7 days'`);

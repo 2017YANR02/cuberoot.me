@@ -30,6 +30,7 @@ import CompetitionPreferences from './_CompetitionPreferences';
 import { ContentSkeleton } from '@/components/ContentSkeleton';
 
 const KIND_ICON: Record<NotificationKind, typeof MessageSquare> = {
+  monitor_alert: BellRing,
   assistant_alert: BellRing,
   recon_alt: GitBranch,
   recon_comment: MessageSquare,
@@ -100,6 +101,7 @@ function NotificationsContent() {
   const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(false);
   const kindText = (k: NotificationKind): string => ({
+    monitor_alert: t('监控通知', 'Monitor notification'),
     assistant_alert: t('AI 服务告警', 'AI service alert'),
     recon_alt: t('另解', 'Alternative'),
     recon_comment: t('评论', 'Comment'),

@@ -1,0 +1,11 @@
+#!/bin/sh
+# Input is a JSON alert from a trusted monitor, never shell source.
+set -eu
+umask 077
+dir=/var/lib/cuberoot-ops-notices
+mkdir -p "$dir"
+file=$(mktemp "$dir/notice.XXXXXXXXXX")
+trap 'rm -f "$file"' EXIT
+head -c 32769 > "$file"
+[ "$(wc -c < "$file")" -le 32768 ]
+mv "$file" "$file.json"

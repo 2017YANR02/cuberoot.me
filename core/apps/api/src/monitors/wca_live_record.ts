@@ -9,6 +9,9 @@
 import { compResultHref } from '@cuberoot/shared/wca-comp-link';
 import { extractInferredRecords, resolveRecordResult } from '../routes/cubing_live.js';
 import { formatInferred } from '../routes/wca_recent_records.js';
+import { deliverBoth } from './parallel_notice.js';
+import { notifyLiveRecord } from '../utils/record_notifications.js';
+import { notifyMonitorOwner } from '../utils/monitor_alerts.js';
 import { sendBark } from './bark.js';
 import { countPushed, getPushedSet, markPushed, type MonitorId } from './state.js';
 import { RECORD_TAGS, NR_COUNTRIES, POLL_INTERVAL_MS, SITE_BASE } from './config.js';
@@ -177,7 +180,9 @@ export async function pushFemaleRecords(firstRun: boolean): Promise<void> {
     if (pushed.has(r.id)) continue;
     const text = await formatInferred(r);
     const url = `${SITE_BASE}${compResultHref(r.compId, { eventId: r.eventId, roundId: r.roundId }, { wcaid: r.personWcaId, name: r.personName })}`;
-    if (await sendBark({ title: text.cn, body: text.en, url, group: 'WCA Records', sound: 'multiwayinvitation' })) {
+    const message = { title: text.cn, body: text.en, url, group: 'WCA Records', sound: 'multiwayinvitation' };
+    if (r.tag === 'NWR' ? await deliverBoth(MONITOR, r.id, message,
+      () => notifyMonitorOwner(text.cn, text.en, r.id, url)) : await sendBark(message)) {
       await markPushed(MONITOR, [r.id]);
     }
   }
@@ -230,8 +235,9 @@ async function runOnce(): Promise<void> {
     const rids = group.map((r) => r.id);
 
     let text: { cn: string; en: string; url: string };
+    let events: RecordEvent[];
     try {
-      const events = await Promise.all(group.map(recordToEvent));
+      events = await Promise.all(group.map(recordToEvent));
       text = await formatRecords(events);
     } catch (e) {
       console.error(`[wca-live-record] format failed for ${rids.join(',')}:`, (e as Error).message);
@@ -240,7 +246,11 @@ async function runOnce(): Promise<void> {
     console.log(`[wca-live-record] new record${group.length > 1 ? '(merged)' : ''}: ${text.cn}`);
 
     // 标题=中文,正文=英文(Python send_bark_notification 约定);推成功才标记已推,失败下轮重试。
-    if (await sendBark({ title: text.cn, body: text.en, url: text.url, group: 'WCA Records', sound: 'multiwayinvitation' })) {
+    if (await deliverBoth(MONITOR, rids[0], { title: text.cn, body: text.en, url: text.url, group: 'WCA Records', sound: 'multiwayinvitation' }, async () => {
+      for (const [i, record] of group.entries()) {
+        await notifyLiveRecord(events[i], record.result.person.wcaId || '', record.result.person.name, record.id);
+      }
+    })) {
       await markPushed(MONITOR, rids);
     } else {
       console.warn(`[wca-live-record] push failed, will retry: ${rids.join(',')}`);

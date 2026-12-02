@@ -65,7 +65,8 @@ describe('native record push lifecycle', () => {
     expect(JSON.parse(storage.get('record_push_device')!)).toMatchObject({ uid: 1, revoke: true });
     vi.mocked(port.stop).mockResolvedValue(undefined);
     await controller.sync(null);
-    expect(storage.size).toBe(0);
+    expect(JSON.parse(storage.get('record_push_device')!)).toMatchObject({ uid: 0, revoke: false });
+    expect(vi.mocked(port.request).mock.calls.at(-1)?.[2]).toMatchObject({ guestCountries: null });
   });
   it('does not bind after logout while native consent is pending', async () => {
     const { controller, port, status } = setup();

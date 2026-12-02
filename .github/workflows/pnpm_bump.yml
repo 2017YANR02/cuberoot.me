@@ -96,6 +96,9 @@ jobs:
       - name: 没过验证 → 跳过本周(不红 CI,只告警)
         if: steps.check.outputs.changed == 'true' && (steps.setup.outcome != 'success' || steps.verify.outcome != 'success')
         env:
+          ALERT_SSH_KEY: ${{ secrets.ALERT_SSH_KEY }}
+          ALERT_KNOWN_HOSTS: ${{ secrets.ALERT_KNOWN_HOSTS }}
+          ALERT_SSH_TARGET: ${{ secrets.ALERT_SSH_TARGET }}
           BARK_KEY: ${{ secrets.BARK_KEY }}
           LATEST: ${{ steps.check.outputs.latest }}
           CURRENT: ${{ steps.check.outputs.current }}
@@ -105,6 +108,7 @@ jobs:
           echo "" >> "$GITHUB_STEP_SUMMARY"
           echo "卡在:**$WHERE**。仓库仍留在 pnpm \`$CURRENT\`,主干不受影响。" >> "$GITHUB_STEP_SUMMARY"
           echo "上游修好后,下周会自动再试一次。" >> "$GITHUB_STEP_SUMMARY"
+          ops/notifications/remote-alert.sh "pnpm $LATEST 没过验证" "$WHERE；仓库留在 $CURRENT。" || echo "::warning::CubeRoot inbox enqueue failed"
           curl -sS -m 10 -X POST "https://api.day.app/$BARK_KEY" \
             --data-urlencode "title=pnpm $LATEST 没过验证" \
             --data-urlencode "body=$WHERE;仓库留在 $CURRENT,主干没事。下周自动重试。" \
