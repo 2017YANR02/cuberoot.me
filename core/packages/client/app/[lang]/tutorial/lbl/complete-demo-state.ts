@@ -141,24 +141,24 @@ export function demoGoalReachedOnCube(stage: string, cube: Cube): boolean {
 }
 
 const observe: Record<CompleteDemoStage, Text> = {
-  daisy: t('先找二楼的白棱', 'Look for white edges on the middle floor first.'),
+  daisy: t('先找二楼的白棱', 'Look for white edges on the middle floor first'),
   corners: CORNER_ALIGNMENT_COPY.find,
-  middle: t('先在顶层找不带黄色的棱', 'Look on top for an edge without yellow.'),
-  'yellow-cross': t('先看顶层四条棱', 'Look at the four top edges.'),
-  'yellow-face': t('数一数顶面的非黄角格', 'Count the non-yellow top corner stickers.'),
-  'corner-position': t('看侧面，找两端同色的“眼”', 'Look for matching corner stickers: headlights.'),
-  'edge-position': t('看侧面，找三个同色格组成的墙', 'Look for a wall of three matching stickers.'),
+  middle: t('先在顶层找不带黄色的棱', 'Look on top for an edge without yellow'),
+  'yellow-cross': t('先看顶层四条棱', 'Look at the four top edges'),
+  'yellow-face': t('数一数顶面的非黄角格', 'Count the non-yellow top corner stickers'),
+  'corner-position': t('看侧面，找两端同色的“眼”', 'Look for matching corner stickers: headlights'),
+  'edge-position': t('看侧面，找三个同色格组成的墙', 'Look for a wall of three matching stickers'),
 };
 const done: Record<CompleteDemoStage, Text> = {
-  daisy: t('四片白花瓣，小花完成', 'Four white petals: the daisy is complete.'),
+  daisy: t('四片白花瓣，小花完成', 'Four white petals: the daisy is complete'),
   corners: t('四个白角归位，底层完成', 'All four white corners are in place. First layer complete.'),
   middle: t('四条中层棱归位，前两层完成', 'All four middle edges are in place. First two layers complete.'),
-  'yellow-cross': t('四条棱朝黄，黄十字完成', 'Four yellow edges: the cross is complete.'),
+  'yellow-cross': t('四条棱朝黄，黄十字完成', 'Four yellow edges: the cross is complete'),
   'yellow-face': t('所有黄色朝上，黄面完成', 'All yellow stickers face up. Yellow face complete.'),
-  'corner-position': t('每个侧面的两个顶角都已同色', 'The two top corners match on each side.'),
+  'corner-position': t('每个侧面的两个顶角都已同色', 'The two top corners match on each side'),
   'edge-position': t('六面同色，魔方复原', 'Every face has one color. Cube solved.'),
 };
-const edgeCornerAlignment = t('转顶层，让顶角先对齐侧面中心', 'Turn the top to match the corners with the side centers.');
+const edgeCornerAlignment = t('转顶层，让顶角先对齐侧面中心', 'Turn the top to match the corners with the side centers');
 
 export function buildFishAlignment(left: boolean) {
   const alg = left ? LEFT_SUNE : RIGHT_SUNE;
@@ -188,7 +188,7 @@ export function wallScanPhases(alg: string, start: number, caseIndex: number): D
   const cube = state(alg);
   const found = walls(cube);
   const views: DemoView[] = ['home', 'right', 'back', 'left'];
-  const labels = [t('看前面，找三个同色格', 'Check the front for three matching stickers.'), t('转视角，看右面有没有墙', 'Turn the view to check the right side for a wall.'), t('继续转视角，看背面有没有墙', 'Keep turning the view to check the back.'), t('再看左面有没有墙', 'Check the left side as well.')];
+  const labels = [t('看前面，找三个同色格', 'Check the front for three matching stickers'), t('转视角，看右面有没有墙', 'Turn the view to check the right side for a wall'), t('继续转视角，看背面有没有墙', 'Keep turning the view to check the back'), t('再看左面有没有墙', 'Check the left side as well')];
   const phases: DemoPhase[] = [];
   let wall: Face | undefined;
   for (const [i, face] of sides.entries()) {
@@ -196,7 +196,7 @@ export function wallScanPhases(alg: string, start: number, caseIndex: number): D
     if (found.includes(face)) { wall = face; break; }
   }
   const recognition = wall === undefined ? { text: t('四面都没有墙，先做公式造墙', 'No wall on any side. Use an algorithm to create one.'), caseIndex }
-    : { text: t('找到墙：这三个格颜色相同', 'Found a wall: these three stickers match.'), caseIndex, outlines: [0, 1, 2].map(i => cube.faces[wall!][i]) };
+    : { text: t('找到墙：这三个格颜色相同', 'Found a wall: these three stickers match'), caseIndex, outlines: [0, 1, 2].map(i => cube.faces[wall!][i]) };
   phases.push({ start, end: start, recognize: recognition, act: recognition, recognizeOnly: true });
   return phases;
 }
@@ -205,9 +205,9 @@ function edgeAlgorithmPhases(alg: string, start: number, caseIndex: number): Dem
   return getLblAlgGroups('edge-position', alg).map(group => {
     const first = group[0];
     const body = group.map(move => move.notation).join(' ');
-    const text = /^y/.test(first.notation) ? caseIndex === 2 ? t('沿当前朝向起手，先造墙', 'Start from this orientation and create a wall.') : t('把墙直接放到后面', 'Move the wall directly to the back.')
-      : group.length === 7 ? (first.notation.startsWith('R') ? t('做右鱼公式', 'Do right Sune.') : t('做左鱼公式', 'Do left Sune.'))
-        : group[group.length - 1].index === movesOf(alg).length - 1 ? t('转顶层对齐', 'Align the top layer.') : t('转顶层调整', 'Adjust the top layer.');
+    const text = /^y/.test(first.notation) ? caseIndex === 2 ? t('沿当前朝向起手，先造墙', 'Start from this orientation and create a wall') : t('把墙直接放到后面', 'Move the wall directly to the back')
+      : group.length === 7 ? (first.notation.startsWith('R') ? t('做右鱼公式', 'Do right Sune') : t('做左鱼公式', 'Do left Sune'))
+        : group[group.length - 1].index === movesOf(alg).length - 1 ? t('转顶层对齐', 'Align the top layer') : t('转顶层调整', 'Adjust the top layer');
     return { start: start + first.index, end: start + group[group.length - 1].index + 1,
       act: { text, alg: /^y/.test(first.notation) ? undefined : body, caseIndex }, moveView: /^y/.test(first.notation) ? 'home' : undefined };
   });
@@ -233,20 +233,20 @@ function yellowCrossDemo(setup: string): CompleteDemo {
   const demo = buildYellowCrossDemo(setup);
   return { setup, alg: demo.alg, done: done['yellow-cross'], phases: demo.phases.map((phase, index) => {
     const caseIndex = { line: 0, elbow: 1, dot: 2 }[phase.kind];
-    const recognition = phase.kind === 'dot' ? t('没有黄棱朝上', 'No yellow edges face up.')
-      : phase.kind === 'line' ? t('两条黄棱成直线', 'Two yellow edges form a line.')
-        : t('两条黄棱相邻', 'Two adjacent yellow edges face up.');
-    const next = phase.alignment ? t('需要调整顶面朝向', 'The top layer needs to be reoriented.')
-      : phase.actionKind === 'line' ? t('做横线公式', 'Do the line algorithm.') : t('做三点半公式', 'Do the L-shape algorithm.');
+    const recognition = phase.kind === 'dot' ? t('没有黄棱朝上', 'No yellow edges face up')
+      : phase.kind === 'line' ? t('两条黄棱成直线', 'Two yellow edges form a line')
+        : t('两条黄棱相邻', 'Two adjacent yellow edges face up');
+    const next = phase.alignment ? t('需要调整顶面朝向', 'The top layer needs to be reoriented')
+      : phase.actionKind === 'line' ? t('做横线公式', 'Do the line algorithm') : t('做三点半公式', 'Do the L-shape algorithm');
     return {
       start: phase.start, end: phase.end,
       observe: !demo.phases[index - 1]?.alignment ? (index === 0 ? observe['yellow-cross'] : t('还没完成，再观察四条棱', 'Not finished. Check the four edges again.')) : undefined,
       recognize: !demo.phases[index - 1]?.alignment ? { text: recognition, detail: next, caseIndex,
         outlines: yellowCrossRecognitionStickers(join(setup, demo.alg.split(' ').slice(0, phase.start).join(' '))) } : undefined,
       act: phase.alignment ? {
-        text: phase.kind === 'line' ? t('转顶层，把线横着放', 'Turn the top to make the line horizontal.') : t('转顶层，黄棱放前和右', 'Turn the top: yellow edges at front and right.'),
-        detail: phase.kind === 'line' ? t('形成横线', 'Form a horizontal line.') : t('形成“三点半”', 'Form the L-shape.'), caseIndex,
-      } : { text: phase.actionKind === 'line' ? t('做“压、右公式、提”', 'Do F, the right trigger, then F′.') : t('做“双压、右公式、双提”', 'Do f, the right trigger, then f′.'), alg: phase.alg, caseIndex },
+        text: phase.kind === 'line' ? t('转顶层，把线横着放', 'Turn the top to make the line horizontal') : t('转顶层，黄棱放前和右', 'Turn the top: yellow edges at front and right'),
+        detail: phase.kind === 'line' ? t('形成横线', 'Form a horizontal line') : t('形成“三点半”', 'Form the L-shape'), caseIndex,
+      } : { text: phase.actionKind === 'line' ? t('做“压、右公式、提”', 'Do F, the right trigger, then F′') : t('做“双压、右公式、双提”', 'Do f, the right trigger, then f′'), alg: phase.alg, caseIndex },
     };
   }) };
 }
@@ -285,9 +285,9 @@ export function buildCompleteDemo(stage: CompleteDemoStage, setup: string, { liv
     // Daisy side inspection uses the real working rotation below.
     if (stage === 'daisy' && view !== 'bottom') return recognition;
     const text = stage === 'daisy'
-      ? t('翻到能看见底面的角度', 'Tilt the cube to see the bottom.')
-      : view === 'bottom' ? t('看看底层白角的位置和朝向', 'Check the position and orientation of the bottom white corners.')
-        : view === 'left' ? t('换个角度，看看左侧的白角', 'Change the view to inspect the white corner on the left.') : t('换个角度，看看背面的白角', 'Change the view to inspect the white corner at the back.');
+      ? t('翻到能看见底面的角度', 'Tilt the cube to see the bottom')
+      : view === 'bottom' ? t('看看底层白角的位置和朝向', 'Check the position and orientation of the bottom white corners')
+        : view === 'left' ? t('换个角度，看看左侧的白角', 'Change the view to inspect the white corner on the left') : t('换个角度，看看背面的白角', 'Change the view to inspect the white corner at the back');
     add('', { text, caseIndex }, undefined, view);
     phases.push({ start: moves.length, end: moves.length, recognize: recognition, act: recognition, recognizeOnly: true,
       returnView: 'home' });
@@ -353,20 +353,20 @@ export function buildCompleteDemo(stage: CompleteDemoStage, setup: string, { liv
         // Inspect with a real rotation, then plan again from the newly visible state.
         const inspection = rotations.find(y => state(join(base, y)).faces[Face.F].includes(choice.id))!;
         action(inspection, hiddenFace === Face.B
-          ? t('转过来，看看背面', 'Rotate the cube to check the back.')
-          : hiddenFace === Face.L ? t('转过来，看看左面', 'Rotate the cube to check the left side.')
-            : t('转过来，看看右面', 'Rotate the cube to check the right side.'), choice.index, undefined, false);
+          ? t('转过来，看看背面', 'Rotate the cube to check the back')
+          : hiddenFace === Face.L ? t('转过来，看看左面', 'Rotate the cube to check the left side')
+            : t('转过来，看看右面', 'Rotate the cube to check the right side'), choice.index, undefined, false);
         inspectingHiddenPiece = true;
         continue;
       }
-      const labels = [t('白棱在二楼，可以右手上', 'A white edge is in the middle: lift right.'), t('白棱在二楼，可以左手上', 'A white edge is in the middle: lift left.'), t('白棱在二楼，顶面的花瓣挡住了', 'A middle white edge has a petal in its way.'), t('白棱在三楼，先送到二楼', 'A white edge is on the top floor: bring it to the middle.'), t('白棱在一楼，先送到二楼', 'A white edge is on the bottom floor: bring it to the middle.'), t('白格朝下，在“地下室”', 'The white sticker faces down, in the basement.')];
+      const labels = [t('白棱在二楼，可以右手上', 'A white edge is in the middle: lift right'), t('白棱在二楼，可以左手上', 'A white edge is in the middle: lift left'), t('白棱在二楼，顶面的花瓣挡住了', 'A middle white edge has a petal in its way'), t('白棱在三楼，先送到二楼', 'A white edge is on the top floor: bring it to the middle'), t('白棱在一楼，先送到二楼', 'A white edge is on the bottom floor: bring it to the middle'), t('白格朝下，在“地下室”', 'The white sticker faces down, in the basement')];
       const placement = choice.alg.startsWith('F')
-        ? t('转体，把这条白棱放到前层', 'Rotate the cube to bring this white edge to the front layer.')
+        ? t('转体，把这条白棱放到前层', 'Rotate the cube to bring this white edge to the front layer')
         : choice.alg.startsWith('L')
-          ? t('转体，把这条白棱放到左层', 'Rotate the cube to bring this white edge to the left layer.')
-          : t('转体，把这条白棱放到右层', 'Rotate the cube to bring this white edge to the right layer.');
+          ? t('转体，把这条白棱放到左层', 'Rotate the cube to bring this white edge to the left layer')
+          : t('转体，把这条白棱放到右层', 'Rotate the cube to bring this white edge to the right layer');
       let rec: DemoContent | undefined = recognize(choice.index < 3
-        ? t('找到二楼白棱', 'Found a middle-floor white edge.')
+        ? t('找到二楼白棱', 'Found a middle-floor white edge')
         : labels[choice.index], choice.index, [choice.id]);
       rec = inspectPiece([choice.id], choice.index, rec);
       // The sticker ID encodes the edge's home color, independent of the current grip.
@@ -378,8 +378,8 @@ export function buildCompleteDemo(stage: CompleteDemoStage, setup: string, { liv
         daisyAction(choice.y, placement, rec);
         rec = undefined;
       }
-      const clearingText = t('转顶层，移开挡住位置的花瓣', 'Turn the top to move the petal out of the way.');
-      const positioningText = t('转顶层，把白棱转到操作位置', 'Turn the top to position the white edge.');
+      const clearingText = t('转顶层，移开挡住位置的花瓣', 'Turn the top to move the petal out of the way');
+      const positioningText = t('转顶层，把白棱转到操作位置', 'Turn the top to position the white edge');
       const withoutTopTurn = petals(state(join(currentAlg(), choice.alg)));
       const blocked = petals(current()).some(id => !withoutTopTurn.includes(id));
       if (choice.u) {
@@ -387,19 +387,19 @@ export function buildCompleteDemo(stage: CompleteDemoStage, setup: string, { liv
         rec = undefined;
       }
       if (choice.alg.startsWith('F ')) {
-        daisyAction('F', t('压前层，把白棱送到二楼', 'Lower the front to bring the edge to the middle.'), rec);
+        daisyAction('F', t('压前层，把白棱送到二楼', 'Lower the front to bring the edge to the middle'), rec);
         const rest = movesOf(choice.alg).slice(1);
         if (rest.length > 1) {
           const withoutTopTurn = petals(state(join(currentAlg(), rest[rest.length - 1])));
           const blocked = petals(current()).some(id => !withoutTopTurn.includes(id));
           daisyAction(rest[0], blocked ? clearingText : positioningText);
         }
-        daisyAction(rest[rest.length - 1], choice.alg.endsWith('R') ? t('右手上，送到黄心旁', 'Lift right to bring it beside the yellow center.') : t('左手上，送到黄心旁', 'Lift left to bring it beside the yellow center.'));
+        daisyAction(rest[rest.length - 1], choice.alg.endsWith('R') ? t('右手上，送到黄心旁', 'Lift right to bring it beside the yellow center') : t('左手上，送到黄心旁', 'Lift left to bring it beside the yellow center'));
       } else {
-        const liftText = choice.alg === 'R2' ? t('右层转半圈，送到黄心旁', 'Turn the right face halfway to make a petal.')
-          : choice.alg === 'L2' ? t('左层转半圈，送到黄心旁', 'Turn the left face halfway to make a petal.')
-            : choice.alg === 'F2' ? t('前层转半圈，送到黄心旁', 'Turn the front face halfway to make a petal.')
-            : choice.alg === 'R' ? t('右手上，送到黄心旁', 'Lift right to make a petal.') : t('左手上，送到黄心旁', 'Lift left to make a petal.');
+        const liftText = choice.alg === 'R2' ? t('右层转半圈，送到黄心旁', 'Turn the right face halfway to make a petal')
+          : choice.alg === 'L2' ? t('左层转半圈，送到黄心旁', 'Turn the left face halfway to make a petal')
+            : choice.alg === 'F2' ? t('前层转半圈，送到黄心旁', 'Turn the front face halfway to make a petal')
+            : choice.alg === 'R' ? t('右手上，送到黄心旁', 'Lift right to make a petal') : t('左手上，送到黄心旁', 'Lift left to make a petal');
         daisyAction(choice.alg, liftText, rec);
       }
     } else if (stage === 'corners' || stage === 'middle') {
@@ -429,7 +429,7 @@ export function buildCompleteDemo(stage: CompleteDemoStage, setup: string, { liv
         const white = choice.outlines.find(id => id[0] === 'D');
         if (isCorner && white !== undefined && [Face.L, Face.B].some(face => cube.faces[face].includes(white))) {
           const y = rotations.find(y => state(join(base, y)).faces[Face.F].includes(white))!;
-          action(y, t('转体，看看刚才看不到的侧面', 'Rotate the cube to check the sides that were out of view.'), choice.index, undefined, false, targetPiece);
+          action(y, t('转体，看看刚才看不到的侧面', 'Rotate the cube to check the sides that were out of view'), choice.index, undefined, false, targetPiece);
           inspectingHiddenPiece = true;
           continue;
         }
@@ -465,17 +465,17 @@ export function buildCompleteDemo(stage: CompleteDemoStage, setup: string, { liv
           ejectedCornerWhite = undefined;
           continue;
         }
-        let rec = prepare(choice.u, t('转顶层，把这条棱放前', 'Turn the top to bring the edge to the front.'), choice.index,
-          recognize(t('找到一条不带黄色的顶层棱', 'Found a top-layer edge without yellow.'), choice.index, choice.outlines), targetPiece);
-        rec = prepare(choice.d, t('转下面两层，侧色对齐中心，形成倒 T', 'Turn the lower two layers to match the side color and form an upside-down T.'), choice.index, rec, targetPiece);
+        let rec = prepare(choice.u, t('转顶层，把这条棱放前', 'Turn the top to bring the edge to the front'), choice.index,
+          recognize(t('找到一条不带黄色的顶层棱', 'Found a top-layer edge without yellow'), choice.index, choice.outlines), targetPiece);
+        rec = prepare(choice.d, t('转下面两层，侧色对齐中心，形成倒 T', 'Turn the lower two layers to match the side color and form an upside-down T'), choice.index, rec, targetPiece);
         // Decide left/right only after the visible edge and center form an inverted T.
         if (rec) inspect(rec);
-        inspect(recognize(t('侧色对齐中心，形成倒 T', 'The side color matches its center, forming an upside-down T.'), choice.index, middleAlignmentStickers(currentAlg())));
+        inspect(recognize(t('侧色对齐中心，形成倒 T', 'The side color matches its center, forming an upside-down T'), choice.index, middleAlignmentStickers(currentAlg())));
         inspect(recognize(choice.index === 0
-          ? t('顶面颜色与右侧中心同色，去右', 'The top sticker matches the right center: insert right.')
-          : t('顶面颜色与左侧中心同色，去左', 'The top sticker matches the left center: insert left.'), choice.index, choice.outlines));
-        action(choice.alg, choice.index === 0 ? t('右手拨、右公式、左转体、左公式', 'U, right trigger, rotate left, left trigger.')
-          : t('左手拨、左公式、右转体、右公式', 'U′, left trigger, rotate right, right trigger.'), choice.index, undefined, true, targetPiece);
+          ? t('顶面颜色与右侧中心同色，去右', 'The top sticker matches the right center: insert right')
+          : t('顶面颜色与左侧中心同色，去左', 'The top sticker matches the left center: insert left'), choice.index, choice.outlines));
+        action(choice.alg, choice.index === 0 ? t('右手拨、右公式、左转体、左公式', 'U, right trigger, rotate left, left trigger')
+          : t('左手拨、左公式、右转体、右公式', 'U′, left trigger, rotate right, right trigger'), choice.index, undefined, true, targetPiece);
       } else {
         // No insertable top piece: eject a misplaced piece with the taught action, then reassess.
         if (isCorner) look(t('顶层没有白角，再找底层没归位的白角', 'No white corners in the top layer. Look for an unsolved white corner in the bottom layer.'));
@@ -504,9 +504,9 @@ export function buildCompleteDemo(stage: CompleteDemoStage, setup: string, { liv
         const index = flipped ? 2 : 3;
         const outlines = [c.faces[Face.F][5], c.faces[Face.R][3]];
         const targetPiece = livePractice ? pieceColors(outlines) : undefined;
-        const rec = recognize(flipped ? t('棱在原来的槽里，但朝向反了', 'The edge is in the right slot, but flipped.') : t('棱放进了别的槽，先把它拿出来', 'The edge is in the wrong slot. Eject it first.'), index, outlines);
+        const rec = recognize(flipped ? t('棱在原来的槽里，但朝向反了', 'The edge is in the right slot, but flipped') : t('棱放进了别的槽，先把它拿出来', 'The edge is in the wrong slot. Eject it first.'), index, outlines);
         action(actions[0], t('假想放入一条顶层棱，原来的棱就会出来', 'Imagine inserting a top edge. The original edge comes out.'), index,
-          prepare(y, t('转体，把放错的块放右前方', 'Rotate the cube to put the misplaced piece at front-right.'), index, rec, targetPiece), true, targetPiece);
+          prepare(y, t('转体，把放错的块放右前方', 'Rotate the cube to put the misplaced piece at front-right'), index, rec, targetPiece), true, targetPiece);
       }
     } else if (stage === 'yellow-face') {
       const gray = grayCount(cube);
@@ -518,9 +518,9 @@ export function buildCompleteDemo(stage: CompleteDemoStage, setup: string, { liv
         choice ??= { u, alg, index: gray === 3 ? index : gray === 2 ? 2 : 3 };
       }
       if (!choice) throw new Error('No taught yellow-face action found');
-      let rec: DemoContent | undefined = recognize(gray === 3 ? t('3个非黄格，观察鱼头和侧面鱼鳍', 'Three non-yellow corners: check the head and side fins.') : gray === 2 ? t('2个非黄格，左拇指放前面左上角，要碰黄', 'Two non-yellow corners: place your left thumb at front-top-left, touching yellow.') : t('4个非黄格，左拇指放前面左上角，不碰黄', 'Four non-yellow corners: place your left thumb at front-top-left, away from yellow.'), choice.index,
+      let rec: DemoContent | undefined = recognize(gray === 3 ? t('3个非黄格，观察鱼头和侧面鱼鳍', 'Three non-yellow corners: check the head and side fins') : gray === 2 ? t('2个非黄格，左拇指放前面左上角，要碰黄', 'Two non-yellow corners: place your left thumb at front-top-left, touching yellow') : t('4个非黄格，左拇指放前面左上角，不碰黄', 'Four non-yellow corners: place your left thumb at front-top-left, away from yellow'), choice.index,
         cornerIndices.filter(i => color(cube, Face.U, i) !== 'U').map(i => cube.faces[Face.U][i]));
-      const alignment = choice.index === 0 ? t('转顶层，把鱼头放左前', 'Turn the top to put the head at front-left.') : choice.index === 1 ? t('转顶层，把鱼头放右前', 'Turn the top to put the head at front-right.') : choice.index === 2 ? t('转顶层，让左拇指位置碰黄', 'Turn the top so yellow reaches the left thumb position.') : t('转顶层，让左拇指位置不碰黄', 'Turn the top so the left thumb position does not touch yellow.');
+      const alignment = choice.index === 0 ? t('转顶层，把鱼头放左前', 'Turn the top to put the head at front-left') : choice.index === 1 ? t('转顶层，把鱼头放右前', 'Turn the top to put the head at front-right') : choice.index === 2 ? t('转顶层，让左拇指位置碰黄', 'Turn the top so yellow reaches the left thumb position') : t('转顶层，让左拇指位置不碰黄', 'Turn the top so the left thumb position does not touch yellow');
       if (gray !== 3) rec.touchSticker = true;
       rec = prepare(choice.u, alignment, choice.index, rec);
       if (gray !== 3 && choice.u) phases[phases.length - 1].act.touchSticker = true;
@@ -529,19 +529,19 @@ export function buildCompleteDemo(stage: CompleteDemoStage, setup: string, { liv
         const aligned = current();
         const left = choice.index === 1;
         const recognition = recognize(left
-          ? t('鱼头在右前，F 面左上有鱼鳍，是左鱼', 'Head at front-right, fin at front-top-left: left fish.')
-          : t('鱼头在左前，F 面右上有鱼鳍，是右鱼', 'Head at front-left, fin at front-top-right: right fish.'), choice.index,
+          ? t('鱼头在右前，F 面左上有鱼鳍，是左鱼', 'Head at front-right, fin at front-top-left: left fish')
+          : t('鱼头在左前，F 面右上有鱼鳍，是右鱼', 'Head at front-left, fin at front-top-right: right fish'), choice.index,
           [aligned.faces[Face.U][left ? 8 : 6], aligned.faces[Face.F][left ? 0 : 2]]);
         phases.push({ start: moves.length, end: moves.length, recognize: recognition, act: recognition, recognizeOnly: true });
         rec = undefined;
       }
-      action(choice.alg, choice.index === 1 ? t('做左鱼公式', 'Do left Sune.') : t('做右鱼公式', 'Do right Sune.'), choice.index, rec);
+      action(choice.alg, choice.index === 1 ? t('做左鱼公式', 'Do left Sune') : t('做右鱼公式', 'Do right Sune'), choice.index, rec);
     } else if (stage === 'corner-position') {
       // F and R are visible; two quarter-turn inspections expose the other sides.
       let inspected = current();
       let visibleEyes = eyes(inspected).filter(face => face === Face.F || face === Face.R);
       for (let scan = 0; !livePractice && !visibleEyes.length && scan < 2; scan++) {
-        action('y', t('转体观察另一侧，找两端同色的眼', 'Rotate to inspect the next side for matching corner stickers.'), eyes(cube).length ? 0 : 1, undefined, false);
+        action('y', t('转体观察另一侧，找两端同色的眼', 'Rotate to inspect the next side for matching corner stickers'), eyes(cube).length ? 0 : 1, undefined, false);
         inspected = current();
         visibleEyes = eyes(inspected).filter(face => face === Face.F || face === Face.R);
       }
@@ -575,13 +575,13 @@ export function buildCompleteDemo(stage: CompleteDemoStage, setup: string, { liv
       } else {
         phases.push(...wallScanPhases(base, moves.length, caseIndex));
         if (placement) {
-          action(placement, index === 2 ? t('转体，摆好造墙的起手朝向', 'Rotate the cube into the starting grip for making a wall.') : t('把墙直接放到后面', 'Move the wall directly to the back.'), caseIndex, undefined, false);
+          action(placement, index === 2 ? t('转体，摆好造墙的起手朝向', 'Rotate the cube into the starting grip for making a wall') : t('把墙直接放到后面', 'Move the wall directly to the back'), caseIndex, undefined, false);
           phases[phases.length - 1].moveView = 'home';
-        } else add('', { text: t('同色的墙已经在后面', 'The matching row is already at the back.'), caseIndex }, undefined, 'home');
+        } else add('', { text: t('同色的墙已经在后面', 'The matching row is already at the back'), caseIndex }, undefined, 'home');
       }
       if (index !== 2) {
         // A separate observation explains the direction only after the wall is actually at the back.
-        add('', { text: left ? t('前棱颜色对齐左侧，先右鱼再左鱼', 'The front edge matches the left: right Sune first.') : t('前棱颜色对齐右侧，先左鱼再右鱼', 'The front edge matches the right: left Sune first.'), caseIndex });
+        add('', { text: left ? t('前棱颜色对齐左侧，先右鱼再左鱼', 'The front edge matches the left: right Sune first') : t('前棱颜色对齐右侧，先左鱼再右鱼', 'The front edge matches the right: left Sune first'), caseIndex });
       }
       let alg = caseIndex === 1 ? EDGE_POSITION_RIGHT : EDGE_POSITION_LEFT;
       if (livePractice) {
@@ -641,11 +641,11 @@ export function buildWalkthroughCrossDemo(setup: string, { livePractice = false 
     const targetPiece = livePractice ? pieceColors(edge) : undefined;
     const outlines = [...edge, aligned.faces[Face.R][4]];
     if (index > start) phases.push({ start, end: index, act: {
-      text: t('对齐：让当前白棱的侧色对齐同色中心', 'Align the current white edge’s side color with its matching center.'),
+      text: t('对齐：让当前白棱的侧色对齐同色中心', 'Align the current white edge’s side color with its matching center'),
       alg: moves.slice(start, index).join(' '), outlines, targetPiece,
     } });
     phases.push({ start: index, end: index + 1, act: {
-      text: t('右面转两次，把这条白棱送到底面', 'Turn the right face twice to insert this white edge into the bottom.'),
+      text: t('右面转两次，把这条白棱送到底面', 'Turn the right face twice to insert this white edge into the bottom'),
       alg: 'R2', outlines, targetPiece,
     } });
     start = index + 1;
@@ -668,8 +668,8 @@ export function buildWalkthroughDemo(scramble: string): CompleteDemo {
     phases.push(...demo.phases.map(phase => {
       const act = phase.act.text === edgeCornerAlignment
         ? { text: t('对齐顶层', 'Align the top layer'),
-          detail: t('转顶层，让四个顶角的侧色与各面的中心对齐，再判断棱的位置。',
-            'Turn the top until the four corner side stickers match their centers, then check the edge positions.') }
+          detail: t('转顶层，让四个顶角的侧色与各面的中心对齐，再判断棱的位置',
+            'Turn the top until the four corner side stickers match their centers, then check the edge positions') }
         : phase.act;
       return { ...phase, act, stage, start: phase.start + offset, end: phase.end + offset };
     }));
