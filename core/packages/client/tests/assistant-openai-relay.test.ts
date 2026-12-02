@@ -8,7 +8,7 @@ const secret = 'fixture-server-relay-secret-at-least-32-chars';
 const body = JSON.stringify({ model: ASSISTANT_OPENAI_MODEL, store: false, max_completion_tokens: 4096, messages: [{ role: 'user', content: 'hi' }], stream: true });
 beforeEach(() => { vi.stubEnv('VERCEL', '1'); vi.stubEnv('VERCEL_REGION', 'iad1'); vi.stubEnv('SITE_ASSISTANT_OPENAI_RELAY_SECRET', secret); vi.stubEnv('OPENAI_API_KEY', 'fixture-openai-key'); });
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
-async function request(text = body, country = '') {
+async function request(text = body, country = 'US') {
   const proof = await signAssistantOpenAI(secret, country, text);
   return new Request('https://fixture.vercel.app/api/site-assistant/openai/chat/completions', { method: 'POST', body: text, headers: { ...(country ? { 'x-assistant-country': country } : {}), 'x-assistant-proof': proof } });
 }
@@ -69,11 +69,13 @@ it('rejects unapproved models and unbounded token requests even with a valid sig
   }
   expect(fetcher).not.toHaveBeenCalled();
 });
-it('accepts a signed request without a visitor country', async () => {
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({})));
+it.each(['CN','','ZZ'])('blocks signing and forwarding for an ineligible visitor (%s)', async country => {
+  const fetcher = vi.fn(); vi.stubGlobal('fetch', fetcher);
+  await expect(signAssistantOpenAI(secret, country, body)).rejects.toThrow();
   const signed = await request();
-  expect(signed.headers.has('x-assistant-country')).toBe(false);
-  expect((await POST(signed)).status).toBe(200);
+  signed.headers.set('x-assistant-country', country);
+  expect((await POST(signed)).status).toBe(403);
+  expect(fetcher).not.toHaveBeenCalled();
 });
 
 it('relays reasoning plus tools through Responses and binds signatures to the endpoint', async () => {

@@ -70,7 +70,7 @@ interface Props {
   draft:string; onDraftChange:(draft:string)=>void;
   onAuthSend?:(question:string,images:AssistantImage[],references:AssistantReference[])=>boolean;
   authSendLabel?:string; authPlaceholder?:string; authNotice?:string;
-  openaiAvailable?:boolean; provider:ChatProvider; onProviderChange:(value:ChatProvider)=>void;
+  providers?:readonly ChatProvider[]; provider:ChatProvider; onProviderChange:(value:ChatProvider)=>void;
   thinking:AssistantThinkingMode; onThinkingChange:(mode:AssistantThinkingMode)=>void;
   onFeedback:(id:string,value:AssistantFeedback|null)=>void;
   onAsk:(question:string,replaceLast?:boolean,images?:AssistantImage[],references?:AssistantReference[],mode?:'steer'|'queue'|'parallel')=>Promise<boolean>|void; onStop:()=>void; onClose:()=>void; onNew:()=>void;
@@ -624,7 +624,7 @@ export default function SiteAssistantDialog({practiceChatId,onAuthSend,authSendL
             onChange={()=>{pickerQuestion.current=null;imageInput.current?.click();}} disabled={submitting||editing!==null||processingImages||images.length>=SITE_ASSISTANT_MAX_IMAGES}/>
           <textarea autoComplete="off" className="site-assistant-draft" onPaste={event=>{const files=Array.from(event.clipboardData.files);if(files.length){event.preventDefault();void addImages(files);}}} ref={input} aria-label={tr({zh:'继续提问',en:'Ask a follow-up'})} placeholder={authPlaceholder ?? tr(paused ? {zh:'提问将开启新对话',en:'Ask to start a new chat'} : {zh:'随心输入',en:'Type anything'})} maxLength={SITE_ASSISTANT_QUESTION_MAX_LENGTH} rows={1} disabled={editing!==null} value={draft} onChange={e=>setDraft(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&!window.matchMedia?.('(pointer: coarse)').matches){e.preventDefault();submit();}}}/>
           <div className="site-assistant-input-actions">
-            {!busy && <AssistantComposerSettings provider={provider} thinking={thinking} openaiAvailable={openaiAvailable}
+            {!busy && <AssistantComposerSettings provider={provider} thinking={thinking} providers={providers}
               onProviderChange={onProviderChange} onThinkingChange={onThinkingChange} />}
             <Tooltip content={listening ? micLabel : tr({zh:'用语音输入',en:'Use voice input'})}>{tip => <button {...tip} className="site-assistant-action site-assistant-mic" type="button"
               disabled={editing !== null || micStatus === 'stopping'} onClick={listening ? stop : start}
@@ -642,7 +642,7 @@ export default function SiteAssistantDialog({practiceChatId,onAuthSend,authSendL
       {stopUnconfirmed && <p role="alert">{tr({zh:'尚未确认停止，请重试停止。补充内容仍保留在输入框。',en:'Stop has not been confirmed. Try stopping again. Your draft is still in the input.'})}</p>}
       {imageError && <p role="alert">{imageError}</p>}
       {!!images.length && <p className="site-assistant-note">{tr({zh:'发送后，图片会保存为私有会话附件并交给 AI 识别。追问可参考最近 3 张图片。',en:'Sent images are saved as private chat attachments and processed by AI. Follow-ups can reference the latest 3 images.'})}</p>}
-      {openaiAvailable && <p className="site-assistant-note">{tr({zh:'使用 GPT 或回退到 GPT 时，本次问题、最近对话和附件将交由 OpenAI 处理。',en:'When GPT is selected or used as a fallback, OpenAI processes your question, recent conversation and attachments.'})}</p>}
+      {providers.includes('openai') && <p className="site-assistant-note">{tr({zh:'使用 GPT 或回退到 GPT 时，本次问题、最近对话和附件将交由 OpenAI 处理。',en:'When GPT is selected or used as a fallback, OpenAI processes your question, recent conversation and attachments.'})}</p>}
       <p className="site-assistant-note">{tr({zh:'AI 回答可能有误，请核对来源。WCA 数据以最近导入为准。',en:'AI can make mistakes. Check sources. WCA data reflects the latest import.'})}</p></form>
     </div>;
   return embedded ? content : <AssistantModal onClose={onClose} motionRef={motionRef}>{content}</AssistantModal>;

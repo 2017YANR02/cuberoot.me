@@ -1,6 +1,6 @@
 'use client';
 
-import { CHAT_PROVIDERS, type AssistantThinkingMode, type ChatProvider } from '@cuberoot/shared/site-assistant';
+import { type AssistantThinkingMode, type ChatProvider } from '@cuberoot/shared/site-assistant';
 import { CompactSelect } from './CompactSelect';
 import LiquidGlassChips from './LiquidGlassChips';
 import { tr } from '@/i18n/tr';
@@ -16,16 +16,15 @@ const modeNames = {
 interface Props {
   provider: ChatProvider;
   thinking: AssistantThinkingMode;
-  openaiAvailable: boolean;
+  providers: readonly ChatProvider[];
   onProviderChange: (value: ChatProvider) => void;
   onThinkingChange: (value: AssistantThinkingMode) => void;
 }
 
-export default function AssistantComposerSettings({ provider, thinking, openaiAvailable, onProviderChange, onThinkingChange }: Props) {
-  const providers = CHAT_PROVIDERS.filter(id => id !== 'openai' || openaiAvailable);
+export default function AssistantComposerSettings({ provider, thinking, providers, onProviderChange, onThinkingChange }: Props) {
   const modelTitle = tr({ zh: '聊天模型', en: 'Chat model' });
   const modeTitle = tr({ zh: '思考模式', en: 'Thinking mode' });
-  const model = modelNames[provider];
+  const model = providers.includes(provider) ? modelNames[provider] : modelTitle;
   const mode = tr(modeNames[thinking]);
   const combined = model + ' · ' + mode;
   const modelChips = (close?: () => void) => (

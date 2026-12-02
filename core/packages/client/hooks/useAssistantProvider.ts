@@ -1,37 +1,61 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
-import type { AssistantProvider } from '@cuberoot/shared/site-assistant';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { CHAT_PROVIDERS, type AssistantProvider } from '@cuberoot/shared/site-assistant';
 import { assistantStreamApiUrl } from '@/lib/api-base';
 import { sessionFetch } from '@/lib/session-fetch';
 
-/** This is display state only. Every send is independently checked by the API. */
+/** Display discovery is advisory. Admission always checks the sending request's IP. */
 export function useAssistantProvider(active: boolean) {
-  const [selected, setSelected] = useState<AssistantProvider>('openai');
-  const [openaiAvailable, setOpenaiAvailable] = useState(false);
-  const discovery = useRef<Promise<boolean> | undefined>(undefined);
+  const [selected, setProvider] = useState<AssistantProvider>('openai');
+  const [providers, setProviders] = useState<AssistantProvider[]>([]);
+  const lastConfirmed = useRef<AssistantProvider[]>([]);
+  const discovery = useRef<Promise<AssistantProvider[]> | undefined>(undefined);
+  const request = useRef<AbortController | undefined>(undefined);
+  const refreshProviders = useCallback(() => {
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
+    setProviders(previous => previous.filter(id => id !== 'openai'));
+    discovery.current = sessionFetch(`${assistantStreamApiUrl()}/providers`, {
+      cache: 'no-store', signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]),
+    }).then(async response => response.ok ? response.json() : null)
+      .then(data => Array.isArray(data?.providers)
+        ? CHAT_PROVIDERS.filter(id => data.providers.includes(id))
+        : lastConfirmed.current.filter(id => id !== 'openai'))
+      .catch(() => lastConfirmed.current.filter(id => id !== 'openai'))
+      .then(ids => {
+        if (!controller.signal.aborted) {
+          lastConfirmed.current = ids;
+          setProviders(ids);
+        }
+        return ids;
+      });
+  }, []);
   useEffect(() => {
     if (!active) return;
-    let request: AbortController | undefined;
-    const refresh = () => {
-      request?.abort();
-      const controller = new AbortController();
-      request = controller;
-      discovery.current = sessionFetch(`${assistantStreamApiUrl()}/providers`, { cache: 'no-store', signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]) })
-        .then(async response => response.ok ? response.json() : null)
-        .then(data => Array.isArray(data?.providers) && data.providers.includes('openai'))
-        .catch(() => false)
-        .then(available => {
-          if (!controller.signal.aborted) setOpenaiAvailable(available);
-          return available && !controller.signal.aborted;
-        });
+    const connection = (navigator as Navigator & { connection?: EventTarget }).connection;
+    refreshProviders();
+    window.addEventListener('focus', refreshProviders);
+    window.addEventListener('online', refreshProviders);
+    connection?.addEventListener('change', refreshProviders);
+    return () => {
+      request.current?.abort();
+      discovery.current = undefined;
+      setProviders([]);
+      window.removeEventListener('focus', refreshProviders);
+      window.removeEventListener('online', refreshProviders);
+      connection?.removeEventListener('change', refreshProviders);
     };
-    refresh();
-    window.addEventListener('focus', refresh);
-    return () => { request?.abort(); window.removeEventListener('focus', refresh); };
-  }, [active]);
+  }, [active, refreshProviders]);
+  const choose = (ids: readonly AssistantProvider[]) => ids.includes(selected) ? selected : ids[0] ?? 'bailian';
   async function providerForSend(): Promise<AssistantProvider> {
-    if (selected !== 'openai') return selected;
-    return await discovery.current ? 'openai' : 'bailian';
+    let pending;
+    let ids;
+    do {
+      pending = discovery.current;
+      ids = await pending;
+    } while (pending !== discovery.current);
+    return choose(ids ?? []);
   }
-  return { providerForSend, provider: selected === 'openai' && !openaiAvailable ? 'bailian' : selected, setProvider: setSelected, openaiAvailable };
+  return { providerForSend, provider: choose(providers), setProvider, providers, openaiAvailable: providers.includes('openai'), refreshProviders };
 }

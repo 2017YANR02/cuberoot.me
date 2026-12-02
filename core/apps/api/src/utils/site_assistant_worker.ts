@@ -1,3 +1,4 @@
+import { assistantOpenAIRegionAllowed } from '@cuberoot/shared/site-assistant-openai';
 import { restoreAssistantContext } from './site_assistant_context.js';
 import { query } from '../db/connection.js';
 import { assistantAnswerHistory, assistantTimeoutMs, boundAssistantHistory, type AssistantAnswer, type AssistantProgress, type AssistantStreamEvent } from '@cuberoot/shared/site-assistant';
@@ -62,7 +63,12 @@ export function createAssistantQueueWorker(deps:{
         }).reverse();
         const parentId=historyRows.at(-1)?.request_id;
         const priorContext=parentId?await restoreAssistantContext(query,claim.uid,claim.conversationId,parentId).catch(()=>undefined):undefined;
-        const config=deps.config(!!savedImages.length || history.some(m=>!!m.images?.length),input.provider);
+        // Every update contributes user content and must permit the same downstream provider.
+        const visitorCountry = current.messages.every(m => assistantOpenAIRegionAllowed(m.country))
+          ? current.messages[0].country ?? undefined : undefined;
+        if (input.provider === 'openai' && !visitorCountry) throw new AssistantFailure('provider_region_unavailable');
+        const selected=deps.config(!!savedImages.length || history.some(m=>!!m.images?.length),input.provider);
+        const config=selected && { ...selected, visitorCountry };
         const championWindow=!config && inputs.length===1 ? standaloneChampionWindow({...input,history}) : undefined;
         if(!config && !championWindow && !(inputs.length===1 && canReadPublicResult({...input,history})))throw new AssistantFailure('provider_unavailable');
         const step=new AbortController();

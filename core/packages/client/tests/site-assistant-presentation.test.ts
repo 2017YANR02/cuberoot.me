@@ -237,7 +237,7 @@ describe('assistant general conversation controls',()=>{
     expect(document.body.textContent).toContain('任务和队列已暂停');expect(document.body.textContent).toContain('恢复队列');
   });
   it('offers Qwen and DeepSeek in the composer',async()=>{
-    const props=await render({answer:'',sources:[]},{turns:[],embedded:true});
+    const props=await render({answer:'',sources:[]},{turns:[],embedded:true,providers:['bailian','deepseek']});
     const button=document.querySelector<HTMLButtonElement>('[aria-label="聊天模型"]')!;
     expect(button.textContent).toContain('Qwen-3.8 Flash');
     await act(async()=>button.click());
@@ -247,7 +247,7 @@ describe('assistant general conversation controls',()=>{
     expect(props.onProviderChange).toHaveBeenCalledWith('deepseek');
   });
   it('keeps model and thinking choices independent in the combined composer menu', async () => {
-    const props = await render({ answer: '', sources: [] }, { turns: [], embedded: true, openaiAvailable: true });
+    const props = await render({ answer: '', sources: [] }, { turns: [], embedded: true, providers: ['openai','bailian','deepseek'] });
     const trigger = document.querySelector<HTMLButtonElement>('button[aria-label="模型和思考模式"]')!;
     await act(async () => trigger.click());
     const panel = document.querySelector('.site-assistant-settings-menu')!;

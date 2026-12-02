@@ -394,7 +394,14 @@ const nextConfig: NextConfig = {
   // /average → /calc?tab=average merges with any incoming ?lang=zh.
   // permanent: true = 308 (cached forever); these URL renames are stable.
   async redirects() {
+    // Model admission uses the visitor IP observed by the API. Avoid forwarding
+    // these requests from the website server's own outbound IP.
+    const assistantOrigin = (process.env.NODE_ENV === 'development' && process.env.NEXT_PUBLIC_SITE_ASSISTANT_API_ORIGIN)
+      || 'https://api.cuberoot.me';
     return [
+      ...['/v1/site-assistant', '/v1/site-assistant/providers', '/v1/site-assistant/conversations/:conversation/messages'].map(source => ({
+        source, destination: assistantOrigin.replace(/\/$/, '') + source, permanent: false,
+      })),
       // Back-compat for the earlier Next route shape /tutorial/p/<slug>.
       { source: "/tutorial/lbl2", destination: "/tutorial/lbl", permanent: true },
       { source: "/:lang(en|zh)/tutorial/lbl2", destination: "/:lang/tutorial/lbl", permanent: true },

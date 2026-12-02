@@ -167,7 +167,7 @@ export function assistantQueueStore(run:QueryRunner=query, transaction:QueueTran
     async inspect(claim:AssistantClaim) {
       return transaction(async tx=>{
         const paused = await renewLease(tx, claim);
-        const messages=await tx<Message>('SELECT id,sequence,payload FROM site_assistant_messages WHERE id=? OR target_id=? ORDER BY sequence',[claim.message.id,claim.message.id]);
+        const messages=await tx<Message>('SELECT id,sequence,payload,country FROM site_assistant_messages WHERE id=? OR target_id=? ORDER BY sequence',[claim.message.id,claim.message.id]);
         return {paused,messages,revision:Number(messages.at(-1)!.sequence)};
       });
     },

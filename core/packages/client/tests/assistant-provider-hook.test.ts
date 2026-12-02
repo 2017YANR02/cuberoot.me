@@ -60,3 +60,27 @@ it('cancels metadata work on close and ignores a late response', async () => {
   await act(async () => resolve(Response.json({ providers: ['openai'] })));
   expect(state!.openaiAvailable).toBe(false);
 });
+
+it('ignores stale eligibility across a network change and selects the configured domestic model', async () => {
+  let resolveOld!: (response: Response) => void;
+  fetcher.mockResolvedValueOnce(Response.json({providers:['openai','deepseek']}));
+  await act(async () => root.render(createElement(View, {active:true})));
+  fetcher.mockImplementationOnce(() => new Promise(done => {resolveOld = done;}));
+  await act(async () => window.dispatchEvent(new Event('focus')));
+  expect(state.openaiAvailable).toBe(false);
+  const sending = state.providerForSend();
+  fetcher.mockResolvedValueOnce(Response.json({providers:['deepseek']}));
+  await act(async () => window.dispatchEvent(new Event('online')));
+  await act(async () => resolveOld(Response.json({providers:['openai']})));
+  expect(await sending).toBe('deepseek');
+  expect(state.providers).toEqual(['deepseek']);
+});
+
+it('retains a previously confirmed domestic model when refresh fails',async()=>{
+  fetcher.mockResolvedValueOnce(Response.json({providers:['openai','deepseek']}));
+  await act(async()=>root.render(createElement(View,{active:true})));
+  fetcher.mockRejectedValueOnce(new Error('unavailable'));
+  await act(async()=>window.dispatchEvent(new Event('online')));
+  expect(state.providers).toEqual(['deepseek']);
+  expect(await state.providerForSend()).toBe('deepseek');
+});

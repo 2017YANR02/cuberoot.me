@@ -123,3 +123,30 @@ it('persists the verified formula card before the rest of the answer finishes',a
   } finally {release.resolve();await worker.idle();}
   expect(store.finish).toHaveBeenCalledWith(job,1,{...preview,answer:'Complete'});
 });
+
+it.each([
+  ['openai','US',null,false],
+  ['openai','US','CN',false],
+  ['openai','US','HK',true],
+  ['bailian','US','CN',true],
+] as const)('checks every merged message before executing %s from %s with steering from %s',async(provider,origin,steering,allowed)=>{
+  const job=claim(42),update=claim(43);
+  job.message.payload.provider=provider;
+  job.message.country=origin;
+  update.message.country=steering;
+  const {store}=fixture([job]);
+  vi.mocked(store.controlState).mockResolvedValue({paused:false,revision:43});
+  vi.mocked(store.inspect).mockResolvedValue({paused:false,revision:43,messages:[job.message,update.message]});
+  const answer=vi.fn().mockResolvedValue({answer:'done',sources:[]});
+  const reserve=vi.fn(async()=>({allowed:true,retryAfter:0}));
+  const worker=createAssistantQueueWorker({store,answer,reserve,authorize:async()=>'2099TEST01',
+    config:()=>({key:'fixture',model:'fixture',baseUrl:'https://fixture.invalid'})});
+  await worker.kick();await worker.idle();
+  if(allowed) {
+    expect(answer.mock.calls[0][2].visitorCountry).toBe(steering==='HK'?'US':undefined);
+  } else {
+    expect(store.finish).toHaveBeenCalledWith(job,43,undefined,'provider_region_unavailable');
+    expect(answer).not.toHaveBeenCalled();
+    expect(reserve).not.toHaveBeenCalled();
+  }
+});

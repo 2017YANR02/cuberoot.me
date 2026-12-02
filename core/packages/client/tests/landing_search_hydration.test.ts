@@ -42,7 +42,7 @@ vi.mock('@/hooks/useSpeechToText', () => ({
 // Provider discovery has its own hook tests; these transport fixtures describe
 // chat replies and must not be consumed by the independent metadata request.
 vi.mock('@/hooks/useAssistantProvider', () => ({
-  useAssistantProvider: () => ({ provider: 'bailian', providerForSend: async () => 'bailian', setProvider: vi.fn(), openaiAvailable: false }),
+  useAssistantProvider: () => ({ provider: 'bailian', providerForSend: async () => 'bailian', setProvider: vi.fn(), providers: ['bailian'], refreshProviders: vi.fn() }),
 }));
 vi.mock('@/lib/site-search', () => ({
   INITIAL_RENDER_CAP: 10,

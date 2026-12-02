@@ -1,4 +1,4 @@
-import { ASSISTANT_OPENAI_RELAY_PATH, ASSISTANT_OPENAI_RESPONSES_PATH, ASSISTANT_OPENAI_BODY_BYTES, ASSISTANT_OPENAI_MAX_TOKENS, ASSISTANT_OPENAI_MODEL, verifyAssistantOpenAI } from '@cuberoot/shared/site-assistant-openai';
+import { ASSISTANT_OPENAI_RELAY_PATH, ASSISTANT_OPENAI_RESPONSES_PATH, ASSISTANT_OPENAI_BODY_BYTES, ASSISTANT_OPENAI_MAX_TOKENS, ASSISTANT_OPENAI_MODEL, assistantOpenAIRegionAllowed, verifyAssistantOpenAI } from '@cuberoot/shared/site-assistant-openai';
 
 const privateHeaders = { 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex, nofollow' };
 const fail = (status: number) => Response.json({ error: 'OpenAI relay unavailable' }, { status, headers: privateHeaders });
@@ -11,7 +11,7 @@ export async function relayAssistantOpenAI(request: Request, protocol: 'chat/com
   if (process.env.VERCEL !== '1' || process.env.VERCEL_REGION !== 'iad1' || secret.length < 32 || !apiKey) return fail(503);
   const proof = request.headers.get('x-assistant-proof') ?? '';
   const country = request.headers.get('x-assistant-country') ?? '';
-  if (!/^\d{10}\.[a-f0-9]{64}$/.test(proof)) return fail(403);
+  if (!assistantOpenAIRegionAllowed(country) || !/^\d{10}\.[a-f0-9]{64}$/.test(proof)) return fail(403);
   if (Number(request.headers.get('content-length')) > ASSISTANT_OPENAI_BODY_BYTES) return fail(413);
   if (!request.body) return fail(400);
   const reader = request.body.getReader();
