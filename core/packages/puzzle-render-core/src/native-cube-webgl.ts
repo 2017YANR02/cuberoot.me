@@ -98,6 +98,7 @@ export function createNativeCubeWebgl(
       pose(pose) { update(() => cube.pose(pose)); },
       resetOrientation(pose) { update(() => cube.resetOrientation(pose)); },
       orbit(dx, dy) { update(() => cube.orbit(dx, dy)); },
+      setStickering(mask) { update(() => cube.setStickering(mask)); },
       replaySetup(algorithm) { update(() => cube.replaySetup(algorithm)); },
       replayMove(token, durationTicks) { update(() => cube.replayMove(token, durationTicks)); },
       resize, dispose,

@@ -206,7 +206,8 @@
     --shell-left-inset: min(var(--timer-left-dock-width, var(--solver-rail-w)), var(--solver-rail-limit, 100vw));
 
     .shell-topbar.timer-solo-topbar:not([data-use-top-bar]) {
-      grid-template-columns: var(--shell-left-inset) minmax(0, 1fr) auto;
+      margin-inline-start: var(--shell-left-inset);
+      grid-template-columns: auto minmax(0, 1fr) auto;
       column-gap: 0;
     }
   }
@@ -217,7 +218,7 @@
   .timer-solver-stage > .shell-stat-rail {
     left: calc(var(--shell-left-inset) + max(12px, env(safe-area-inset-left)));
   }
-  .timer-solver-stage > .shell-device-actions { left: calc(50% + var(--shell-left-inset) / 2); }
+  .timer-solver-stage > :is(.shell-device-actions, .solo-layout-toolbar) { left: calc(50% + var(--shell-left-inset) / 2); }
   /* 两侧都展开时，为中央计时区保留可用宽度。 */
   &[data-panel-open] { --solver-rail-w: clamp(280px, 25vw, 380px); }
 
@@ -307,8 +308,7 @@
     position: static;
     flex-basis: auto;
     width: 100%;
-    max-width: 300px;
-    margin: 0 auto;
+    max-width: min(100%, 300px);
   }
 }
 
@@ -351,7 +351,7 @@
 
 .timer-solver-stage.timer-solver-stage { position: relative; }
 .timer-solver-stage[data-stage-fullscreen='true'] .timer-solver-rail,
-.timer-workspace[data-wide-layout]:not([data-fold-axis]) > .timer-solver-rail:not([data-full-height-dock]) { display: none; }
+.timer-workspace[data-wide-layout]:not([data-fold-axis], [data-portrait-solver]) > .timer-solver-rail:not([data-full-height-dock]) { display: none; }
 @media (max-width: 560px) {
   .shell-topbar-left .solver-panel-head { height: 30px; padding: 0 3px; font-size: 12px; gap: 4px; }
 }
@@ -378,3 +378,14 @@
   .solver-sheet .stepsolve { margin-top: 0; }
   .solver-sheet .stsv-player { width: min(100%, 340px); }
 }
+
+/* Let the solutions and statistics share a row when the panel fits both. */
+:is(.solver-panel-body, .solver-sheet-body) > [data-no-timer]:has(> .scramble-statistics-panel) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 23rem), 1fr));
+  align-items: start;
+  gap: 1rem 1.5rem;
+  max-width: 68rem;
+  margin-inline: auto;
+}
+:is(.solver-panel-body, .solver-sheet-body) .solver-panel-scramble { grid-column: 1 / -1; }

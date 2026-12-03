@@ -1,4 +1,4 @@
-import { lazy, Suspense, useContext, useCallback, useEffect, useRef, useState } from 'react';
+import { type ReactNode, lazy, Suspense, useContext, useCallback, useEffect, useRef, useState } from 'react';
 import { Check, Pencil, X } from 'lucide-react';
 import { normalizeSolverScrambleDraft, TIMER_SOLVER_SCRAMBLE_EDITOR_COPY } from '@cuberoot/shared/timer/manual-scramble-queue';
 import { ManualScrambleQueueEditor } from './ManualScrambleQueueEditor';
@@ -11,7 +11,8 @@ import './TimerStepSolve.css';
 import './manual-scramble-queue.css';
 const TimerStepSolve = lazy(() => import('./TimerStepSolve'));
 
-export default function TimerSolverBody({ view = 'solutions', scramble, onScrambleChange, language, compact, playerBesideList, settingsSlot, navigationSlot, onPrevScramble, onNextScramble, onDismissChange, onBlockingChange }: {
+export default function TimerSolverBody({ solutionsFooter, view = 'solutions', scramble, onScrambleChange, language, compact, playerBesideList, settingsSlot, navigationSlot, onPrevScramble, onNextScramble, onDismissChange, onBlockingChange }: {
+  solutionsFooter?: ReactNode;
   view?: 'solutions' | 'steps';
   playerBesideList?: boolean;
   scramble: string; language: 'en' | 'zh'; compact: boolean; settingsSlot?: HTMLElement | null; navigationSlot?: HTMLElement | null;
@@ -83,6 +84,7 @@ export default function TimerSolverBody({ view = 'solutions', scramble, onScramb
           disabled={editing} aria-expanded={editing} aria-label={tr(TIMER_SOLVER_SCRAMBLE_EDITOR_COPY.edit)}
           onClick={() => { setDraft(scramble); setEditing(true); }}><Pencil size={18} /></button>}
         onPrevScramble={onPrevScramble} onNextScramble={onNextScramble} onDismissChange={registerStage} onBlockingChange={setStageBlocking} />}
+      {solutionsFooter}
     </> : <Suspense fallback={null}>
       <TimerStepSolve scramble={scramble} isZh={language === 'zh'} onDismissChange={registerCompare} onBlockingChange={setCompareBlocking} />
     </Suspense>}

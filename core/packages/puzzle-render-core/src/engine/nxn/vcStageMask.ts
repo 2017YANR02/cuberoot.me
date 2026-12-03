@@ -16,7 +16,7 @@
 // Phase 1 headless 抽包时随 visualcube 消费方一并处理。
 import { makeMasking, type FaceValues, type Masking } from '@cuberoot/visualcube';
 import {
-  FM_REGULAR, FM_DIM, FM_IGNORED, orientationXform, stickeringGroupsFor,
+  faceletDisplayColor, FM_REGULAR, FM_DIM, FM_IGNORED, orientationXform, stickeringGroupsFor, stickeringMaskFn,
   type StickeringMaskFn, type StickeringGroup,
 } from './stickering';
 import { FACE } from '@cuberoot/puzzle-render-core/engine/define';
@@ -29,7 +29,30 @@ import {
   type MaskOption,
 } from '../../support/puzzle-image/masks';
 
+import { CUBE_FILL, type CubeFace } from '../../support/cube-colors';
+
 export { netIndexOf };
+
+/** Solved-piece colours in VisualCube order; apply moves after masking, as /sim does. */
+export function stageStickerColors(order: number, mask: StickeringMaskFn | null, faceColors: Record<CubeFace, string> = CUBE_FILL): string[] {
+  const max = order - 1;
+  const stickerColors = new Array<string>(6 * order * order);
+  for (let z = 0; z < order; z++) for (let y = 0; y < order; y++) for (let x = 0; x < order; x++) {
+    const initial = x + y * order + z * order * order;
+    const faces: FACE[] = [];
+    if (x === 0) faces.push(FACE.L);
+    if (x === max) faces.push(FACE.R);
+    if (y === 0) faces.push(FACE.D);
+    if (y === max) faces.push(FACE.U);
+    if (z === 0) faces.push(FACE.B);
+    if (z === max) faces.push(FACE.F);
+    for (const face of faces) {
+      const index = ENGINE_TO_VC_FACE[face] * order * order + netIndexOf(x, y, z, face, max, order);
+      stickerColors[index] = faceletDisplayColor(mask?.(initial, face) ?? FM_REGULAR, faceColors[FACE[face]]);
+    }
+  }
+  return stickerColors;
+}
 
 /** visualcube Masking 名 → 引擎 stickering 遮罩函数(逐小面二值)。该阶数无此遮罩
  *  (makeMasking 抛错)→ null,调用方回退 full。 */
@@ -68,10 +91,8 @@ export function visualcubeStageMaskFn(order: number, name: string, orientation?:
 
 /** 引擎自带阶段优先(更丰富:dim 层次 + 朝向);未知名再落到 visualcube 遮罩。 */
 export function resolveStageMaskFn(order: number, name: string, orientation?: string): StickeringMaskFn | null {
-  // engine-native 分支在 stickeringMaskFn 里;这里只在它返回 null 且非 full 时兜 vc。
-  // 直接调用方(SimPage)已先试 stickeringMaskFn,故本函数只做 vc 分支。
   if (!name || name === 'full') return null;
-  return visualcubeStageMaskFn(order, name, orientation);
+  return stickeringMaskFn(order, name, orientation) ?? visualcubeStageMaskFn(order, name, orientation);
 }
 
 // ── 下拉清单(把 visualcube MASK 清单并进 stickering,按语义去重)──────────────

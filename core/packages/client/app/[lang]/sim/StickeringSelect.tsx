@@ -10,7 +10,7 @@ import { Settings, Undo2, Redo2 } from '@app-foundation/icons/lucide';
 import { useT } from '@/hooks/useT';
 import { useIsAdmin } from '@/lib/auth-store';
 import CubeOrientationSelect from '@/components/CubeOrientationSelect';
-import { stickeringMaskFn, type StickeringGroup, type StickeringMaskFn } from './engine/nxn/stickering';
+import type { StickeringGroup, StickeringMaskFn } from './engine/nxn/stickering';
 import { CompactSelect } from '@/components/CompactSelect';
 import LazyVisible from '@/components/LazyVisible';
 import { renderStageThumbnail } from '@/lib/sim-stage-thumbnail';
@@ -223,7 +223,7 @@ export default function StickeringSelect({
                 <StageThumbnail order={order} faceColors={faceColors}
                   getMask={() => name === CUSTOM_STICKERING ? customMaskFn(order, mask, pick, rest)
                     : row?.kind === 'custom' ? customMaskFn(order, row.sids, row.pick as CustomTreatment, row.rest as CustomTreatment)
-                    : stickeringMaskFn(order, name) ?? resolveStageMaskFn(order, name)} />
+                    : resolveStageMaskFn(order, name)} />
               </LazyVisible>
             )}
           />
@@ -243,7 +243,7 @@ export default function StickeringSelect({
                         order={order}
                         faceColors={faceColors}
                         getMask={() => name === CUSTOM_STICKERING ? customMaskFn(order, mask, pick, rest)
-                          : presetMaskFn(order, name, rows) ?? stickeringMaskFn(order, name) ?? resolveStageMaskFn(order, name)}
+                          : presetMaskFn(order, name, rows) ?? resolveStageMaskFn(order, name)}
                       />
                     </LazyVisible>
                   )}

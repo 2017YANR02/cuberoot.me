@@ -117,7 +117,7 @@ import { readSpecFromParams, type InheritedFields } from '@/lib/puzzle-image/cod
 import type { ImageSpec, PuzzleType } from '@/lib/puzzle-image/types';
 import { parseMask, MASK_COLOR } from '@/lib/puzzle-image/mask-core';
 import { toEngineMask } from '@/lib/puzzle-image/puzzle-mask';
-import { stickeringMaskFn, type StickeringMaskFn } from './engine/nxn/stickering';
+import type { StickeringMaskFn } from './engine/nxn/stickering';
 import {
   CUSTOM_STICKERING, CUSTOM_TREATMENTS, CUSTOM_BRUSHES, customMaskFn, pickedSids, paintSids, CustomMaskHistory,
   type CustomMaskSnapshot, type PickGrain,
@@ -1628,8 +1628,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
       // 管理员自建遮罩(?stickering=preset:…):清单存在 DB,画法同自定义阶段
       : isPresetMask(query.stickering)
         ? presetMaskFn(cube.order, query.stickering, simMaskRows)
-        : (stickeringMaskFn(cube.order, query.stickering)
-          ?? resolveStageMaskFn(cube.order, query.stickering));
+        : resolveStageMaskFn(cube.order, query.stickering);
   }, [puzzleParam, query.stickering, query.stickeringMask,
     query.stickeringPick, query.stickeringRest, simMaskRows]);
 

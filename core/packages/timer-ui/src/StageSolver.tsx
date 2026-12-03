@@ -31,7 +31,7 @@ import CuberReconPlayer from './CuberReconPlayer';
 import type { ReconPlayerHandle } from './recon/ReconPlayerBase';
 import { SubsetColorPicker, useSubsetSelection, COLOR_NAME, type ColorLetter } from './TimerColorSubsetPicker';
 import { CUBE_FILL, CUBE_ON_FILL, CUBE_COLOR_LETTER_FOR_FACE, type CubeFace } from '@cuberoot/puzzle-render-core/support/cube-colors';
-import { invertAlg, simplifyAlg } from '@cuberoot/shared/recon/cube3';
+import { solverStageMask } from '@cuberoot/puzzle-render-core/engine/nxn/solverStageMask';
 import { orientedFaceColors } from '@cuberoot/shared/timer';
 import CubeColorChip from './CubeColorChip';
 import { useModalBackdrop } from './useModalDismiss';
@@ -44,6 +44,7 @@ import { getRustCrossPool, dropRustCrossPool, isRustCrossPoolReady, poolSizeForD
 import { normalizeWcaScramble as normalizeScramble } from '@cuberoot/shared/normalize-wca-scramble';
 import { rankXCrossSolutions } from './stage-solver/xcross-ranking';
 import {
+  STAGE_SOLVER_FULL_CUBE_PREFERENCE as FULL_CUBE_PREFERENCE, STAGE_SOLVER_MASK_LABEL,
   STAGE_SOLVER_METHODS, STAGE_SOLVER_VARIANT_IDS as VARIANT_ID, VARIANT_STAGES,
   STAGE_SOLVER_DEFAULT_SLACK as SOL_SLACK, STAGE_SOLVER_DEFAULT_LIMIT,
   STAGE_SOLVER_SLACK_OPTIONS as SLACK_OPTIONS, STAGE_SOLVER_LIMIT_OPTIONS as LIMIT_OPTIONS,
@@ -64,7 +65,7 @@ import {
 import './StageSolver.css';
 import './timer-room.css';
 
-const FULL_CUBE_PREFERENCE = 'timer.solverHints.showFullCube';
+
 const SOLUTION_ROW_MOVE_MS = 240;
 
 function measureSolutionRows(row: HTMLElement, playerHeight: number) {
@@ -198,6 +199,22 @@ function SlotChip({ viewIdx, slotIdx, struck = false }: { viewIdx: number | null
     />
   );
 }
+// Walk the side-face ring from the first exposed edge so adjacent chips share a color.
+function orderSlotChips(slots: number[]): number[] {
+  if (slots.length < 2) return slots;
+  const start = slots.find(slot =>
+    !slots.some(other => SLOT_SIDE_POS[other][1] === SLOT_SIDE_POS[slot][0])
+  ) ?? slots[0];
+  const ordered = [start];
+  while (ordered.length < slots.length) {
+    const right = SLOT_SIDE_POS[ordered[ordered.length - 1]][1];
+    const next = slots.find(slot => SLOT_SIDE_POS[slot][0] === right && !ordered.includes(slot));
+    if (next === undefined) return [...ordered, ...slots.filter(slot => !ordered.includes(slot))];
+    ordered.push(next);
+  }
+  return ordered;
+}
+
 // 一个槽位组合(1~3 个槽)的色标行:每槽一个 chip 顺排。
 // complement:已解满 3 槽(xxxc)时,不画 3 个已解格,改画那 1 个未解槽并划掉(仅无自由对的方法用,
 // pair/pseudo_pair 的补集是自由对而非未解槽,不适用)。
@@ -207,7 +224,7 @@ function SlotChips({ viewIdx, slots, complement = false }: { viewIdx: number | n
     <span className="stsv-slot-chips">
       {comp != null
         ? <SlotChip viewIdx={viewIdx} slotIdx={comp} struck />
-        : slots.map((s, i) => <SlotChip key={`${s}-${i}`} viewIdx={viewIdx} slotIdx={s} />)}
+        : (viewIdx == null ? slots : orderSlotChips(slots)).map((s, i) => <SlotChip key={`${s}-${i}`} viewIdx={viewIdx} slotIdx={s} />)}
     </span>
   );
 }
@@ -503,7 +520,6 @@ export default function StageSolver({ scramble, lang, initialMethod = 'std', ini
   useEffect(() => { onSelRef.current?.(method, stage); }, [method, stage]);
 
   const stages = VARIANT_STAGES[method];
-  const crossPreview = inlineSolutions && stages[stage] === 'cross';
   const need = needOf(method);
   // 设备并行度只在客户端可知;Node 21+ SSR 也有全局 navigator(hardwareConcurrency=构建机核数)
   // 会渲染出 4,移动端客户端是 2 → hydration mismatch。挂载后再取,水合期两端都渲染占位值。
@@ -1015,7 +1031,7 @@ export default function StageSolver({ scramble, lang, initialMethod = 'std', ini
 
   // 解法行槽位标签。pair/pseudo_pair:combo 约定首位 = 自由对 tgt、其后 = 固定 xcross 槽
   // (见 enumerate_small),拆成「固定槽(槽位)」+「自由对(基态)」两段区分显示(固定在前)。
-  // 其余方法:整串一个 accent pill(无自由对语义)。
+  // 其余方法只显示槽位色标。
   // c = 空格分隔的槽位标签(BL/BR/FR/FL);转成 slot 索引后用 SlotChips 画侧贴纸色标(替代方位字母)。
   const labelToSlots = (labels: string[]) =>
     labels.map((l) => SLOT_LABELS.indexOf(l as typeof SLOT_LABELS[number])).filter((i) => i >= 0);
@@ -1027,11 +1043,11 @@ export default function StageSolver({ scramble, lang, initialMethod = 'std', ini
     return (
       <span className="stsv-sol-slots">
         {fixed.length > 0 && (
-          <span className="stsv-sol-slot-fixed" title={t('已解固定槽(槽位)', 'Fixed solved slots')}>
+          <span title={t('已解固定槽(槽位)', 'Fixed solved slots')}>
             <SlotChips viewIdx={selFace} slots={labelToSlots(fixed)} />
           </span>
         )}
-        <span className="stsv-sol-slot" title={t('基态(正在配的自由对)', 'Free pair (基态)')}>
+        <span title={t('基态(正在配的自由对)', 'Free pair (基态)')}>
           <SlotChips viewIdx={selFace} slots={labelToSlots([free])} />
         </span>
       </span>
@@ -1129,9 +1145,11 @@ export default function StageSolver({ scramble, lang, initialMethod = 'std', ini
   const playerSetup = selSolParts && selSolParts.lead ? `${normScramble} ${selSolParts.lead}` : normScramble;
   const playerAlg = selSolParts && selSolAlg && solutionVisible(selectedSolIndex, selSolAlg)
     ? selSolParts.body || selSolAlg : null;
-  // The mask takes the inverse of the solver's view rotation in canonical notation (z2, not z2').
-  const crossMaskOrientation = crossPreview && !showFullCube && selFace !== null
-    ? simplifyAlg(invertAlg(FACES[selFace].rot)) : undefined;
+  const selectedCandidate = moves?.sols[selectedSolIndex];
+  const stageKey = stages[stage];
+  const mask = useMemo(() => inlineSolutions && !showFullCube && selectedCandidate && selFace !== null
+    ? solverStageMask(stageKey, selectedCandidate, normScramble, FACES[selFace].face) : null,
+  [inlineSolutions, showFullCube, selectedCandidate, selFace, stageKey, normScramble]);
   const playerRow = playerInList && playerAlg != null ? selectedSolIndex : null;
   useLayoutEffect(() => {
     const previousRow = previousPlayerRow.current;
@@ -1167,7 +1185,7 @@ export default function StageSolver({ scramble, lang, initialMethod = 'std', ini
   const solutionPlayer = playerAlg != null ? (
     <div className="stsv-player" key="player" ref={playerContainerRef}>
       <CuberReconPlayer order={3} scramble={playerSetup} alg={playerAlg} playerRef={playerRef} backView={false}
-        stickering={crossMaskOrientation === undefined ? undefined : 'Cross'} stickeringOrientation={crossMaskOrientation} />
+        stickeringOverride={mask} />
     </div>
   ) : null;
 
@@ -1313,8 +1331,8 @@ export default function StageSolver({ scramble, lang, initialMethod = 'std', ini
         <div id={settingsId} className="stsv-settings">
           {allowProgressiveReveal && <BoolToggle value={revealEnabled} onChange={changeRevealEnabled}
             label={t('逐步揭示', 'Progressive reveal')} />}
-          {crossPreview && <BoolToggle value={showFullCube} onChange={changeShowFullCube}
-            label={t('显示完整魔方', 'Show full cube')} />}
+          {inlineSolutions && <BoolToggle value={!showFullCube} onChange={masked => changeShowFullCube(!masked)}
+            label={STAGE_SOLVER_MASK_LABEL[lang]} />}
           <div className="stsv-settings-limits">
             {/* 最大步数 = 比该面最优多几步(相对最优,跨面一致;cross 阶段也不会因绝对大值爆炸)。 */}
             <label className="stsv-control">

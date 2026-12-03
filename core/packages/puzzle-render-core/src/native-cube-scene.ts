@@ -78,6 +78,7 @@ export function createNativeCubeScene(solverBackdrop?: string) {
     },
     /** Replay uses the same NxN setup/append path as SimCubeView, including
      * wide/slice moves and rotations. No facelet tracker reinterprets them. */
+    setStickering(mask: import('./support/sticker-mask').StickeringMaskFn | null) { renderer.setStickering(mask); },
     replaySetup(alg: string) {
       replayMode = true;
       cube.twister.setup(alg);

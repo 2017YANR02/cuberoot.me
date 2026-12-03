@@ -1,10 +1,10 @@
 'use client';
 
 import MoreToggle from './MoreToggle';
-import { lazy, Suspense, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { type ReactNode, lazy, Suspense, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { SolverTriggerContext } from './solver-trigger-context';
 import { createPortal } from 'react-dom';
-import { Lightbulb, Maximize2, X } from 'lucide-react';
+import { BarChart3, Lightbulb, Maximize2, X } from 'lucide-react';
 import { Spinner } from './Spinner';
 import { CompactSelect } from './CompactSelect';
 import { useTimerWideLayout } from './TimerWorkspace';
@@ -45,6 +45,7 @@ function SolverViewSelect({ view, onViewChange, language }: ViewProps & { langua
 }
 
 export interface TimerSolverPanelProps {
+  solutionsFooter?: ReactNode;
   suppressRail?: boolean;
   scramble: string;
   onScrambleChange?(scramble: string): void;
@@ -53,7 +54,7 @@ export interface TimerSolverPanelProps {
   onSheetOpenChange(open: boolean, replace?: boolean): void;
   onBlockingChange?(blocked: boolean): void;
   onDismissChange?(dismiss: (() => boolean) | null): void;
-  foldSelection?: { open: boolean; select(open: boolean): void };
+  dockSelection?: { open: boolean; select(open: boolean): void; showStatistics?(): void };
   resultsPanelOpen?: boolean;
   autoCollapseOnReady?: boolean;
   autoOpenOnSolve?: number;
@@ -118,15 +119,15 @@ function useScrambleSwipe({ onPrevScramble, onNextScramble }: ScrambleNav) {
   return { onPointerDown, onPointerMove, onPointerUp: onPointerEnd, onPointerCancel: onPointerEnd, onClickCapture };
 }
 
-function SolverBody({ view, scramble, onScrambleChange, language, compact, playerBesideList, settingsSlot, navigationSlot, onPrevScramble, onNextScramble, onDismissChange, onBlockingChange }: Pick<TimerSolverPanelProps, 'scramble' | 'onScrambleChange' | 'language' | 'onDismissChange' | 'onBlockingChange'> & ScrambleNav & { view: SolverView; compact: boolean; playerBesideList?: boolean; settingsSlot?: HTMLElement | null; navigationSlot?: HTMLElement | null }) {
+function SolverBody({ solutionsFooter, view, scramble, onScrambleChange, language, compact, playerBesideList, settingsSlot, navigationSlot, onPrevScramble, onNextScramble, onDismissChange, onBlockingChange }: Pick<TimerSolverPanelProps, 'solutionsFooter' | 'scramble' | 'onScrambleChange' | 'language' | 'onDismissChange' | 'onBlockingChange'> & ScrambleNav & { view: SolverView; compact: boolean; playerBesideList?: boolean; settingsSlot?: HTMLElement | null; navigationSlot?: HTMLElement | null }) {
   return <Suspense fallback={<div className="solver-panel-loading"><Spinner size={16} label={{ zh: '加载中', en: 'Loading' }[language]} /></div>}>
-    <TimerSolverBody view={view} scramble={scramble} onScrambleChange={onScrambleChange} language={language} compact={compact} playerBesideList={playerBesideList}
+    <TimerSolverBody solutionsFooter={solutionsFooter} view={view} scramble={scramble} onScrambleChange={onScrambleChange} language={language} compact={compact} playerBesideList={playerBesideList}
       settingsSlot={settingsSlot} navigationSlot={navigationSlot} onPrevScramble={onPrevScramble} onNextScramble={onNextScramble} onDismissChange={onDismissChange} onBlockingChange={onBlockingChange} />
   </Suspense>;
 }
 
 /** Full-screen sheet. Escape and body-scroll-lock follow its mount lifecycle. */
-function SolverSheet({ view, onViewChange, scramble, onScrambleChange, language, compact, onClose, onPrevScramble, onNextScramble, onDismissChange, onBlockingChange }: Pick<TimerSolverPanelProps, 'scramble' | 'onScrambleChange' | 'language' | 'onDismissChange' | 'onBlockingChange'> & ScrambleNav & ViewProps & { compact: boolean; onClose: () => void }) {
+function SolverSheet({ solutionsFooter, view, onViewChange, scramble, onScrambleChange, language, compact, onClose, onPrevScramble, onNextScramble, onDismissChange, onBlockingChange }: Pick<TimerSolverPanelProps, 'solutionsFooter' | 'scramble' | 'onScrambleChange' | 'language' | 'onDismissChange' | 'onBlockingChange'> & ScrambleNav & ViewProps & { compact: boolean; onClose: () => void }) {
   const [settingsSlot, setSettingsSlot] = useState<HTMLSpanElement | null>(null);
   const [navigationSlot, setNavigationSlot] = useState<HTMLSpanElement | null>(null);
   const tr = (text: { en: string; zh: string }) => text[language];
@@ -179,7 +180,7 @@ function SolverSheet({ view, onViewChange, scramble, onScrambleChange, language,
         <button
           type="button"
           className="solver-sheet-close"
-          onClick={dismiss}
+          onClick={onClose}
           aria-label={tr({ zh: '关闭', en: 'Close' })}
         >
           <X size={18} />
@@ -187,13 +188,14 @@ function SolverSheet({ view, onViewChange, scramble, onScrambleChange, language,
         </div>
       </div>
       <div className="solver-sheet-body">
-        <SolverBody view={view} onDismissChange={registerDismiss} onBlockingChange={reportBlocking} scramble={scramble} onScrambleChange={onScrambleChange} language={language} compact={compact} settingsSlot={settingsSlot} navigationSlot={navigationSlot} onPrevScramble={onPrevScramble} onNextScramble={onNextScramble} />
+        <SolverBody solutionsFooter={solutionsFooter} view={view} onDismissChange={registerDismiss} onBlockingChange={reportBlocking} scramble={scramble} onScrambleChange={onScrambleChange} language={language} compact={compact} settingsSlot={settingsSlot} navigationSlot={navigationSlot} onPrevScramble={onPrevScramble} onNextScramble={onNextScramble} />
       </div>
     </div>
   );
 }
 
 export default function TimerSolverPanel({
+  solutionsFooter,
   scramble,
   onScrambleChange,
   language,
@@ -201,7 +203,7 @@ export default function TimerSolverPanel({
   onSheetOpenChange,
   onDismissChange,
   onBlockingChange,
-  foldSelection,
+  dockSelection,
   resultsPanelOpen = false,
   suppressRail = false,
   autoCollapseOnReady = false,
@@ -217,7 +219,7 @@ export default function TimerSolverPanel({
   const tr = (text: { en: string; zh: string }) => text[language];
   const isPhone = useSyncExternalStore(phoneSubscribe, () => !!window.matchMedia?.('(max-width: 560px)').matches, () => false);
   const wideLayout = useTimerWideLayout();
-  const isDesktopRail = wideLayout && !suppressRail;
+  const isDesktopRail = Boolean(dockSelection) || (wideLayout && !suppressRail);
 
   // 桌面左栏展开态(SSR 初值恒 false 避免 hydration mismatch,挂载后再同步)。默认展开:
   // 仅当用户此前手动收起过('0')才保持收起,其余情况(无记录 / '1')一律展开。
@@ -278,12 +280,11 @@ export default function TimerSolverPanel({
     if (sheetOpen) onOpen?.();
   }, [onOpen, sheetOpen]);
 
-  // 桌面切形态:记住选择,并按新形态开 / 关浮层。
-  const pickFull = (v: boolean) => {
+  const expandFullscreen = () => {
     autoFullRef.current = true;
-    setFullPref(v);
-    persistItem(LS_FULL, v ? '1' : '0');
-    if (v) openSheet(); else closeSheet();
+    setFullPref(true);
+    persistItem(LS_FULL, '1');
+    openSheet();
   };
   // 上次选的是全屏 → 进页面直接给全屏(每次挂载只自动开一次:之后用户切回左栏、
   // 或用返回手势关掉,都不该被这条效应再拽回全屏)。replace:不往返回栈添一格。
@@ -298,33 +299,43 @@ export default function TimerSolverPanel({
     previousSheetOpen.current = sheetOpen;
   }, [sheetOpen, isDesktopRail]);
   useEffect(() => {
-    if (foldSelection || !isDesktopRail || autoFullRef.current) return;
+    if (dockSelection || !isDesktopRail || autoFullRef.current) return;
     if (fullPref && railOpen && !sheetOpen) {
       autoFullRef.current = true;
       onSheetOpenChange(true, true);
     }
-  }, [foldSelection, isDesktopRail, fullPref, railOpen, sheetOpen, onSheetOpenChange]);
+  }, [dockSelection, isDesktopRail, fullPref, railOpen, sheetOpen, onSheetOpenChange]);
 
-  const dockOpen = foldSelection?.open ?? railOpen;
+  const dockOpen = dockSelection?.open ?? railOpen;
   const open = !resultsPanelOpen && (isDesktopRail ? dockOpen : sheetOpen);
-  // 左栏正被全屏浮层顶替:内容卸载(同一条打乱不解两遍),但 data-open 保持,
-  // 关掉浮层就回到原样的宽栏。
   const railBodyOpen = isDesktopRail && open && !sheetOpen;
 
-  const toggle = () => {
-    if (foldSelection) { foldSelection.select(!dockOpen); return; }
-    if (!isDesktopRail) {
-      if (sheetOpen) { closeSheet(); return; }
-      openSheet();
-      return;
-    }
-    const next = !railOpen;
-    if (next) onOpen?.();
+  const setDockOpen = (next: boolean) => {
+    if (dockSelection) { dockSelection.select(next); return; }
     setRailOpen(next);
     persistItem(LS_KEY, next ? '1' : '0');
   };
 
+  const closeSolutions = () => {
+    // A linked solution remounts the timer when closed. Save the dock state first.
+    setDockOpen(false);
+    closeSheet();
+  };
+
+  const toggle = () => {
+    if (!dockSelection && !isDesktopRail) {
+      if (sheetOpen) closeSolutions(); else openSheet();
+      return;
+    }
+    if (!dockOpen && !dockSelection) onOpen?.();
+    setDockOpen(!dockOpen);
+  };
+
   const title = tr(PANEL_TITLE);
+  const LayoutActionIcon = dockSelection?.showStatistics ? BarChart3 : Maximize2;
+  const layoutActionLabel = dockSelection?.showStatistics
+    ? tr({ zh: '查看统计', en: 'View statistics' })
+    : tr({ zh: '全屏查看解法', en: 'View solutions fullscreen' });
 
   return (
     <>
@@ -332,7 +343,7 @@ export default function TimerSolverPanel({
         <button type="button" className="solver-panel-head solver-light-trigger" data-no-timer
           aria-label={title} aria-expanded={open || sheetOpen}
           data-lit={open || sheetOpen}
-          onClick={() => { if (sheetOpen) closeSheet(); else toggle(); }}>
+          onClick={() => { if (sheetOpen) closeSolutions(); else toggle(); }}>
           <Lightbulb size={18} aria-hidden="true" />
         </button>, triggerSlot)}
       {((isDesktopRail && open) || !triggerSlot) && <aside className={`solver-panel timer-no-selection${isDesktopRail ? '' : ' surface-chrome'}`} data-open={open} data-layout={isDesktopRail ? 'rail' : 'trigger'} data-no-timer>
@@ -360,12 +371,12 @@ export default function TimerSolverPanel({
             <button
               type="button"
               className="solver-layout-action"
-              onClick={() => pickFull(true)}
-              aria-haspopup="dialog"
-              aria-label={tr({ zh: '全屏查看解法', en: 'View solutions fullscreen' })}
-              title={tr({ zh: '全屏查看解法', en: 'View solutions fullscreen' })}
+              onClick={dockSelection ? dockSelection.showStatistics ?? openSheet : expandFullscreen}
+              aria-haspopup={dockSelection?.showStatistics ? undefined : 'dialog'}
+              aria-label={layoutActionLabel}
+              title={layoutActionLabel}
             >
-              <Maximize2 size={16} aria-hidden="true" />
+              <LayoutActionIcon size={16} aria-hidden="true" />
             </button>
           )}
           {isDesktopRail && dockOpen && !triggerSlot && (
@@ -382,14 +393,13 @@ export default function TimerSolverPanel({
         </div>
         {railBodyOpen && (
           <div className="solver-panel-body">
-            <SolverBody view={view} onDismissChange={onDismissChange} onBlockingChange={onBlockingChange} scramble={scramble} onScrambleChange={onScrambleChange} language={language} compact playerBesideList={Boolean(foldSelection)} settingsSlot={settingsSlot} navigationSlot={navigationSlot} onPrevScramble={onPrevScramble} onNextScramble={onNextScramble} />
+            <SolverBody solutionsFooter={solutionsFooter} view={view} onDismissChange={onDismissChange} onBlockingChange={onBlockingChange} scramble={scramble} onScrambleChange={onScrambleChange} language={language} compact playerBesideList={Boolean(dockSelection)} settingsSlot={settingsSlot} navigationSlot={navigationSlot} onPrevScramble={onPrevScramble} onNextScramble={onNextScramble} />
           </div>
         )}
       </aside>}
       {sheetOpen && !resultsPanelOpen && mounted && createPortal(
         // 紧凑排版只给真手机;平板 / 桌面全屏都够宽,摊开排。
-        // 关闭是唯一退出入口，桌面回到左栏，手机回到计时器。
-        <SolverSheet
+        <SolverSheet solutionsFooter={solutionsFooter}
           view={view}
           onViewChange={setView}
           scramble={scramble}
@@ -397,8 +407,7 @@ export default function TimerSolverPanel({
           language={language}
           compact={isPhone}
           onDismissChange={onDismissChange} onBlockingChange={onBlockingChange}
-          // 桌面关掉全屏 = 选回左栏(否则记着的形态与眼前看到的不一致,一刷新又弹回全屏)。
-          onClose={isDesktopRail ? () => pickFull(false) : closeSheet}
+          onClose={dockSelection && !dockSelection.showStatistics ? closeSheet : closeSolutions}
           onPrevScramble={onPrevScramble}
           onNextScramble={onNextScramble}
         />,

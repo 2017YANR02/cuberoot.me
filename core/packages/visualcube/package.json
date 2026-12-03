@@ -16,6 +16,7 @@
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
+      "cuberoot-miniprogram": "./src/index.ts",
       "node": "./dist/index.js",
       "default": "./dist/index.js"
     },

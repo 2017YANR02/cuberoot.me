@@ -129,6 +129,9 @@ function rulesFor(order: number, name: string): Rule[] | null {
     // 教学只保留中心、底十字和 FR 对；按本位身份标记，动画中颜色随块走。
     case "F2LPair": return [[all, "Ignored"], [CENTERS, "Regular"], [and(D, EDGES), "Regular"], [slotFR, "Regular"]];
     case "F2LOverview": return [[LL, "Ignored"], [CENTERS, "Regular"]];
+    case "FirstFace": return [[all, "Ignored"], [D, "IgnoreNonPrimary"]];
+    case "F2LEdgesEO": return [[all, "Ignored"], [and(E, EDGES), "OWP"]];
+    case "HTR": return [[all, "Ignored"], [CORNERS, "Regular"], [and(EDGES, orUD), "Regular"]];
     case "Daisy": return [[all, "Ignored"], [and(U, CENTERS), "Regular"], [and(D, EDGES), "IgnoreNonPrimary"]];
     case "Cross": return [[all, "Ignored"], [and(CENTERS, not(orUD)), "Dim"], [and(D, CENTERS), "Regular"], [and(D, EDGES), "Regular"]];
     // —— ZZ ——

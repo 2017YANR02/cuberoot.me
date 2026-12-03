@@ -19,6 +19,7 @@ export interface NativeCubeWebgl {
   pose(pose: Quat): void;
   resetOrientation(pose: Quat | null): void;
   orbit(dx: number, dy: number): void;
+  setStickering(mask: import('./support/sticker-mask').StickeringMaskFn | null): void;
   replaySetup(algorithm: string): void;
   replayMove(token: string, durationTicks: number): void;
   resize(width: number, height: number, pixelRatio?: number): void;

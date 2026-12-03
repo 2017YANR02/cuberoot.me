@@ -551,32 +551,8 @@ body:not([data-site-scenery]) .timer-room-dialog.stsv-settings-dialog {
   overflow: visible;
 }
 .stsv-sol-len { color: var(--sv-text-mute); font-size: 11px; flex: 0 0 3ch; text-align: right; font-variant-numeric: tabular-nums; }
-/* 并列多槽时逐行标注槽位 */
-.stsv-sol-slot {
-  flex: 0 0 auto;
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  color: var(--sv-accent);
-  background: var(--sv-accent-soft);
-  padding: 1px 5px;
-  border-radius: 4px;
-  white-space: nowrap;
-}
-/* pair/pseudo_pair:两段标签容器(固定槽 + 自由对) */
 .stsv-sol-slots { display: inline-flex; align-items: center; gap: 5px; flex: 0 0 auto; }
-/* 固定已解槽(「槽位」):中性暗 pill,与 accent 的「基态」自由对 pill 区分 */
-.stsv-sol-slot-fixed {
-  flex: 0 0 auto;
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  color: var(--sv-text-mute);
-  background: color-mix(in srgb, var(--sv-text-mute) 14%, transparent);
-  padding: 1px 5px;
-  border-radius: 4px;
-  white-space: nowrap;
-}
+.stsv-sol-slots > span { display: inline-flex; }
 /* 复制成功提示:点行即复制,无独立复制按钮 → 解法末尾短暂浮现的对勾(1.2s 后随 copiedIdx 清空消失)。
    display 显式 inline-block 覆盖 Tailwind preflight 的 `svg { display: block }`(否则对勾会掉到下一行)。 */
 .stsv-sol-copied { display: inline-block; color: var(--signal-success); margin-left: 6px; vertical-align: middle; flex: 0 0 auto; }
@@ -604,7 +580,7 @@ body:not([data-site-scenery]) .timer-room-dialog.stsv-settings-dialog {
 }
 .stsv-sol-yrot:hover { background: color-mix(in srgb, var(--sv-accent) 20%, transparent); }
 
-/* 解法行使用完整可用宽度；仅播放器保留原有尺寸并居中。 */
+/* 播放器独立显示时居中，嵌入解法列表时与解法行对齐。 */
 .stsv-player {
   width: 300px;
   max-width: 100%;
@@ -656,6 +632,7 @@ body:not([data-site-scenery]) .timer-room-dialog.stsv-settings-dialog {
 .stsv-settings .stsv-mr-grid { flex-wrap: wrap; }
 
 .stsv-solution-list {
+  --solution-row-inset: 8px;
   display: grid;
   position: relative;
   overflow-anchor: none;
@@ -664,6 +641,9 @@ body:not([data-site-scenery]) .timer-room-dialog.stsv-settings-dialog {
 }
 .stsv-solution-list > .stsv-player {
   grid-column: 1 / -1;
+  justify-self: start;
+  margin-inline: var(--solution-row-inset) 0;
+  max-width: calc(100% - var(--solution-row-inset));
   scroll-margin-block-start: 48px;
 }
 .stsv-solution-list .stsv-solution-row {
@@ -688,7 +668,7 @@ body:not([data-site-scenery]) .timer-room-dialog.stsv-settings-dialog {
 .stsv-solution-list .stsv-sol-len { grid-column: 3; }
 .stsv-solution-row > .stsv-sol-orientation { grid-column: 1; }
 .stsv-solution-row > .stsv-reveal-all { grid-column: 5; }
-.stsv-solution-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; }
+.stsv-solution-row { display: flex; align-items: center; gap: 8px; padding: 6px var(--solution-row-inset, 8px); }
 .stsv-solution-group-start { border-block-start: 1px solid var(--border-default); }
 .stsv-solution-choice {
   appearance: none; border: 0; background: transparent; color: inherit; font: inherit;

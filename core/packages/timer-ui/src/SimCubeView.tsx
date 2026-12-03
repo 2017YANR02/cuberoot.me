@@ -564,14 +564,10 @@ export default function SimCubeView(props: SimCubeViewProps): JSX.Element {
       return;
     }
 
-    void Promise.all([
-      import('@cuberoot/puzzle-render-core/engine/nxn/stickering'),
-      import('@cuberoot/puzzle-render-core/engine/nxn/vcStageMask'),
-    ]).then(([engine, visualcube]) => {
+    void import('@cuberoot/puzzle-render-core/engine/nxn/vcStageMask').then(({ resolveStageMaskFn }) => {
       if (cancelled || mountRef.current !== mount) return;
       const cube = world.cube as NxnCube;
-      const mask = engine.stickeringMaskFn(cube.order, stickering, stickeringOrientation)
-        ?? visualcube.resolveStageMaskFn(cube.order, stickering, stickeringOrientation);
+      const mask = resolveStageMaskFn(cube.order, stickering, stickeringOrientation);
       cube.instancedRenderer.setStickering(mask);
       mount.invalidate();
     }).catch(() => {
