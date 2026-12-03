@@ -16,17 +16,17 @@ import { withBrightCenters } from './cross-display';
 import { resolveStageMaskFn } from '@cuberoot/puzzle-render-core/engine/nxn/vcStageMask';
 import { engineHomeSid } from '@cuberoot/puzzle-render-core/engine/nxn/netIndex';
 import { T, tr } from '@/i18n/tr';
-import { J_ALG, LBL_LEFT_VIEW_YAW, LBL_STEPS, LESSON_STICKERING, MIDDLE_LEFT, MIDDLE_RIGHT, lblDemoView, type LblExample } from './content';
+import { J_ALG, LBL_LEFT_VIEW_YAW, LBL_STEPS, LEFT, LEFT_SUNE, LESSON_STICKERING, MIDDLE_LEFT, MIDDLE_RIGHT, RIGHT, RIGHT_SUNE, lblDemoView, type LblExample } from './content';
 import { usePlayerVisible } from './use-player-visible';
 import { getLblAlgGroups, sideTurn } from './alg-cues';
 import { SIDE_VIEW_PAUSE_MS, SIDE_VIEW_TURN_MS } from './schedule-demo-play';
-import { LBL_LESSON_STAGE_IDS } from './lesson-runs';
-import { buildBottomCrossFromDaisy, buildEdgePositionExample, completeDemoPool, yellowFaceTouchSticker, type CompleteDemoStage, type DemoContent, type DemoPhase, type DemoView, type CompleteDemo as Demo, walkthroughCompletionStickers } from './complete-demo-state';
+import { LBL_LESSON_STAGE_IDS, type LblLessonStageId } from './lesson-runs';
+import { buildBottomCrossFromDaisy, buildEdgePositionExample, completeDemoPool, yellowFaceTouchSticker, type CompleteDemoStage, type DemoContent, type DemoPhase, type DemoView, type CompleteDemo as Demo } from './complete-demo-state';
 
 const CAPTION_FADE_MS = 450;
 const CAPTION_DURATION_MS = 3200;
 const VIEW_OFFSETS: Record<DemoView, { x: number; y: number }> = {
-  home: { x: 0, y: 0 }, bottom: { x: -Math.PI / 2, y: 0 },
+  home: { x: 0, y: 0 }, top: { x: Math.PI / 8, y: 0 }, bottom: { x: -Math.PI / 2, y: 0 },
   left: { x: 0, y: Math.PI / 2 }, right: { x: 0, y: -Math.PI / 2 }, back: { x: 0, y: -Math.PI },
   'slight-left': { x: 0, y: LBL_LEFT_VIEW_YAW },
 };
@@ -117,6 +117,22 @@ type DemoFrame = {
   orbitDuration?: number;
 };
 
+function frameContent({ caption, phase }: DemoFrame, done: Demo['done']): DemoContent {
+  if (!phase || caption === 'done') return { text: done };
+  if (caption === 'observe' && phase.observe) return { text: phase.observe };
+  return caption === 'recognize' && phase.recognize ? phase.recognize : phase.act;
+}
+
+function walkthroughStepTitle(stage: LblLessonStageId, step: number): DemoContent['text'] {
+  switch (stage) {
+    case 'daisy': return { zh: `第 ${step} 片花瓣`, en: `Petal ${step}` };
+    case 'cross': return { zh: `第 ${step} 条白棱`, en: `White edge ${step}` };
+    case 'corners': return { zh: `第 ${step} 个白角`, en: `White corner ${step}` };
+    case 'middle': return { zh: `第 ${step} 条中层棱`, en: `Middle-layer edge ${step}` };
+    default: return { zh: `第 ${step} 轮`, en: `Round ${step}` };
+  }
+}
+
 export function Demonstration({ stage, demo, onCaseCueChange, walkthroughCase }: {
   stage: CompleteDemoStage | 'cross' | 'walkthrough'; demo: Demo;
   walkthroughCase?: { scramble: string; onRandomCase: () => void; loading: boolean; failed: boolean };
@@ -144,6 +160,14 @@ export function Demonstration({ stage, demo, onCaseCueChange, walkthroughCase }:
         frames.push({ step: phase.start, duration: CAPTION_DURATION_MS, caption: 'observe', phase, view: phase.view });
       }
       if (phase.recognize) {
+        // A result can replace its search prompt when both are shown from the same view.
+        const previous = frames.at(-1);
+        if (walkthrough && previous?.phase?.searchCue && previous.step === phase.start
+          && previous.phase.stage === phase.stage && previous.phase.walkthroughStep === phase.walkthroughStep
+          && (previous.caption === 'observe' || previous.caption === 'act' && previous.phase.start === previous.phase.end)
+          && (!previous.view || previous.view === (frames.findLast((item, index) => index < frames.length - 1 && item.view)?.view ?? 'home'))) {
+          frames.pop();
+        }
         frames.push({ step: phase.start, duration: CAPTION_DURATION_MS, caption: 'recognize', phase });
       }
       if (phase.returnView) {
@@ -198,22 +222,33 @@ export function Demonstration({ stage, demo, onCaseCueChange, walkthroughCase }:
   const frame = timeline[position];
   const currentStage = frame.phase?.stage ?? stage;
   const total = timeline[timeline.length - 1].step;
-  const { stages, phaseStarts } = useMemo(() => {
-    const phaseStarts = new Map<DemoPhase, number>();
-    const stages: WalkthroughStage[] = [];
-    if (walkthrough) {
-      timeline.forEach(({ phase }, id) => {
-        if (phase && !phaseStarts.has(phase)) phaseStarts.set(phase, id);
-      });
-      for (const stage of LBL_LESSON_STAGE_IDS) {
-        const steps = [...phaseStarts].filter(([phase]) => phase.stage === stage)
-          .map(([phase, id]) => ({ id, title: phase.act.text }));
-        if (stage === 'edge-position') steps.push({ id: timeline.length - 1, title: demo.done });
-        stages.push({ title: LBL_STEPS.find(item => item.id === stage)!.title, steps });
+  const { stages, stepAtFrame } = useMemo(() => {
+    if (!walkthrough) return { stages: [], stepAtFrame: [] };
+    const stepAtFrame: number[] = [];
+    const steps = timeline.flatMap((frame, id) => {
+      if (frame.caption === 'done') {
+        stepAtFrame.push(stepAtFrame[id - 1]);
+        return [];
       }
-    }
-    return { stages, phaseStarts };
-  }, [timeline, walkthrough, demo.done]);
+      const { stage, walkthroughStep } = frame.phase ?? {};
+      if (!stage || walkthroughStep === undefined) {
+        stepAtFrame.push(-1);
+        return [];
+      }
+      const previous = timeline[id - 1]?.phase;
+      if (previous?.stage === stage && previous.walkthroughStep === walkthroughStep) {
+        stepAtFrame.push(stepAtFrame[id - 1]);
+        return [];
+      }
+      stepAtFrame.push(id);
+      return [{ id, stage, title: walkthroughStepTitle(stage, walkthroughStep) }];
+    });
+    const stages: WalkthroughStage[] = LBL_LESSON_STAGE_IDS.flatMap(stage => {
+      const stageSteps = steps.filter(step => step.stage === stage);
+      return stageSteps.length ? [{ title: LBL_STEPS.find(item => item.id === stage)!.title, steps: stageSteps }] : [];
+    });
+    return { stages, stepAtFrame };
+  }, [timeline, walkthrough]);
   const boundaries = useMemo(() => {
     if (demo.stageMarkers) return demo.stageMarkers;
     // Each R2 finishes one white edge; its preparation moves share the same segment.
@@ -223,10 +258,7 @@ export function Demonstration({ stage, demo, onCaseCueChange, walkthroughCase }:
     return [...new Set(ends)].filter(step => step > 0 && (stage === 'cross' ? step <= total : step < total));
   }, [demo, stage, total]);
 
-  const completionFocus = useMemo(() => walkthrough ? walkthroughCompletionStickers('edge-position', demo.setup + ' ' + demo.alg) : undefined, [walkthrough, demo]);
-  const content: DemoContent = frame.caption === 'done' ? { text: demo.done, outlines: completionFocus }
-    : frame.caption === 'observe' ? { text: frame.phase!.observe! }
-      : frame.caption === 'recognize' ? frame.phase!.recognize! : frame.phase!.act;
+  const content = frameContent(frame, demo.done);
   const walkthroughOutlines = content.outlines ?? NO_OUTLINES;
   useEffect(() => {
     if (!walkthrough) return;
@@ -329,12 +361,14 @@ export function Demonstration({ stage, demo, onCaseCueChange, walkthroughCase }:
 
   const seekFrame = (index: number) => {
     setPlaying(false);
+    if (walkthrough) player.current?.setAnimationPaused?.(false);
     appliedFrame.current = index;
     const control = player.current?.getPlayer();
     if (control) control.timestamp = timeline[index].step;
-    const precedingView = timeline.slice(0, index).filter(item => item.view).at(-1)?.view ?? 'home';
+    const precedingView = timeline.slice(0, index).findLast(item => item.view)?.view;
+    const view = (walkthrough ? timeline[index].view : undefined) ?? precedingView ?? 'home';
     player.current?.resetView?.();
-    const offset = VIEW_OFFSETS[precedingView];
+    const offset = VIEW_OFFSETS[view];
     player.current?.orbitView?.(offset.y, offset.x);
     viewOffset.current = { ...offset };
     viewMotion.current = null;
@@ -368,8 +402,10 @@ export function Demonstration({ stage, demo, onCaseCueChange, walkthroughCase }:
   const transport = <AlgPlaybackControls step={frame.step} count={total} playing={playing} stepMarkers={boundaries}
         onScrub={seek} onStepBack={() => seek(frame.step - 1)} onStepForward={() => seek(frame.step + 1)}
         onTogglePlay={() => {
+          const nextPlaying = frame.caption === 'done' || !playing;
           if (frame.caption === 'done') seek(0);
-          setPlaying(current => frame.caption === 'done' || !current);
+          if (walkthrough) player.current?.setAnimationPaused?.(!nextPlaying);
+          setPlaying(nextPlaying);
         }} onResetView={() => {
           setPlaying(false);
           player.current?.resetView?.();
@@ -379,10 +415,13 @@ export function Demonstration({ stage, demo, onCaseCueChange, walkthroughCase }:
   if (walkthroughCase) {
     const phase = frame.phase;
     const turns = frame.caption === 'act' && phase ? demo.alg.split(' ').slice(phase.start, phase.end) : [];
-    const algGroups = !turns.length ? [] : currentStage === 'corners' && content.alg
-      ? getLblAlgGroups(currentStage, turns.join(' ')).map(group => ({ turns: group.map(item => item.notation), bracketed: group.length > 1 }))
-      : [{ turns, bracketed: !!content.alg && turns.length > 1 && currentStage !== 'daisy' && currentStage !== 'cross' }];
-    return <WalkthroughPane {...walkthroughCase} stages={stages} currentStep={phase ? phaseStarts.get(phase)! : timeline.length - 1}
+    const algGroups = !turns.length ? [] : !content.alg || content.alg === J_ALG
+      ? [{ turns, bracketed: content.alg === J_ALG }]
+      : getLblAlgGroups(currentStage, turns.join(' ')).map(group => {
+        const notation = group.map(item => item.notation);
+        return { turns: notation, bracketed: bracketedAlgorithms.has(notation.join(' ')) };
+      });
+    return <WalkthroughPane {...walkthroughCase} stages={stages} currentStep={stepAtFrame[position]}
       title={content.text} note={content.detail} algGroups={algGroups} activeTurn={phase && frame.move !== undefined ? frame.move - phase.start : -1}
       position={position} onSeek={seekFrame} seekDisabled={!playerVisible}
       cube={<div className="lbl-walkthrough-playback" data-player-ready={playerVisible} aria-busy={!playerVisible}>{cube}{transport}</div>} />;
@@ -395,6 +434,8 @@ export function Demonstration({ stage, demo, onCaseCueChange, walkthroughCase }:
     {['corners', 'yellow-cross', 'yellow-face', 'edge-position'].includes(stage) && <div className="lbl-complete-legend-space" aria-hidden="true" />}
   </div>;
 }
+
+const bracketedAlgorithms = new Set([RIGHT, LEFT, RIGHT_SUNE, LEFT_SUNE]);
 
 function Thought({ text, detail, alg, caseIndex, outlines, playing, revision, onCaseCueChange, onRecognitionOutlinesChange, stage, layout }: ThoughtContent & {
   layout: 'A' | 'B'; stage: string; playing: boolean; revision: number; onRecognitionOutlinesChange: (outlines: string[]) => void;
@@ -417,14 +458,20 @@ function Thought({ text, detail, alg, caseIndex, outlines, playing, revision, on
     const timer = window.setTimeout(() => setDisplayed({ key, text, detail, alg, caseIndex, outlines, revision }), delay);
     return () => window.clearTimeout(timer);
   }, [key, text, detail, alg, caseIndex, outlines, playing, revision, displayed.key, displayed.revision]);
-  const bracketJFormula = stage === 'corner-position' && displayed.alg === J_ALG;
+  const groups = displayed.alg ? getLblAlgGroups(stage, displayed.alg) : [];
+  const bracketJ = displayed.alg === J_ALG;
   return <div className={`lbl-complete-thought${layout === 'A' ? ' tutorial-single-caption' : ''}`} aria-live="polite">
     <ReadingFit pane>
     <p data-fading={fading}>
       <span>{displayed.text}</span>
-      {displayed.alg ? <code className="lbl-complete-detail lbl-complete-alg">{getLblAlgGroups(stage, displayed.alg).map((group, index) => {
+      {displayed.alg ? <code className="lbl-complete-detail lbl-complete-alg">{groups.map((group, index) => {
         const notation = group.map(move => move.notation).join(' ');
-        return <span key={index}>{bracketJFormula && group.length > 1 ? `(${notation})` : notation}</span>;
+        const bracketed = bracketedAlgorithms.has(notation);
+        return <span key={index}>
+          {bracketJ && index === 0 && '('}
+          {bracketed ? `(${notation})` : notation}
+          {bracketJ && index === groups.length - 1 && ')'}
+        </span>;
       })}</code>
         : <span className="lbl-complete-detail">{displayed.detail}</span>}
     </p>

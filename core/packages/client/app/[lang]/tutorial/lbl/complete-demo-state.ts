@@ -12,8 +12,8 @@ import type { LblExample } from './content';
 type Text = { zh: string; en: string };
 const t = (zh: string, en: string): Text => ({ zh, en });
 export type DemoContent = { text: Text; detail?: Text; alg?: string; caseIndex?: number; outlines?: string[]; touchSticker?: boolean; targetPiece?: string };
-export type DemoView = 'home' | 'bottom' | 'left' | 'right' | 'back' | 'slight-left';
-export type DemoPhase = { start: number; end: number; observe?: Text; recognize?: DemoContent; act: DemoContent; view?: DemoView; moveView?: DemoView; returnView?: DemoView; recognizeOnly?: boolean; stage?: LblLessonStageId; holdMs?: number };
+export type DemoView = 'home' | 'top' | 'bottom' | 'left' | 'right' | 'back' | 'slight-left';
+export type DemoPhase = { start: number; end: number; observe?: Text; recognize?: DemoContent; act: DemoContent; view?: DemoView; moveView?: DemoView; returnView?: DemoView; recognizeOnly?: boolean; searchCue?: boolean; stage?: LblLessonStageId; holdMs?: number; endsWalkthroughStep?: true; walkthroughStep?: number };
 export type CompleteDemo = { setup: string; alg: string; phases: DemoPhase[]; done: Text; stageMarkers?: number[] };
 export const COMPLETE_DEMO_STAGES = ['daisy', 'corners', 'middle', 'yellow-cross', 'yellow-face', 'corner-position', 'edge-position'] as const;
 export type CompleteDemoStage = typeof COMPLETE_DEMO_STAGES[number];
@@ -232,7 +232,7 @@ export function wallScanPhases(alg: string, start: number, caseIndex: number): D
   const phases: DemoPhase[] = [];
   let wall: Face | undefined;
   for (const [i, face] of sides.entries()) {
-    phases.push({ start, end: start, view: views[i], act: { text: labels[i] } });
+    phases.push({ start, end: start, view: views[i], act: { text: labels[i] }, searchCue: i === 0 });
     if (found.includes(face)) { wall = face; break; }
   }
   const recognition = wall === undefined ? { text: t('四面都没有墙，先做公式造墙', 'No wall on any side. Use an algorithm to create one.'), caseIndex }
@@ -280,6 +280,8 @@ function yellowCrossDemo(setup: string): CompleteDemo {
       : phase.actionKind === 'line' ? t('做横线公式', 'Do the line algorithm') : t('做三点半公式', 'Do the L-shape algorithm');
     return {
       start: phase.start, end: phase.end,
+      endsWalkthroughStep: phase.alignment ? undefined : true,
+      searchCue: true,
       observe: !demo.phases[index - 1]?.alignment ? (index === 0 ? observe['yellow-cross'] : t('还没完成，再观察四条棱', 'Not finished. Check the four edges again.')) : undefined,
       recognize: !demo.phases[index - 1]?.alignment ? { text: recognition, detail: next, caseIndex,
         outlines: yellowCrossRecognitionStickers(join(setup, demo.alg.split(' ').slice(0, phase.start).join(' '))) } : undefined,
@@ -295,15 +297,18 @@ export function buildCompleteDemo(stage: CompleteDemoStage, setup: string, { liv
   if (stage === 'yellow-cross') return yellowCrossDemo(setup);
   const moves: string[] = [];
   const phases: DemoPhase[] = [];
+  const endWalkthroughStep = () => { phases[phases.length - 1].endsWalkthroughStep = true; };
   const currentAlg = () => join(setup, moves.join(' '));
   const current = () => state(currentAlg());
   const look = (text: Text, view?: DemoView) => phases.push({
     start: moves.length, end: moves.length, observe: text, act: { text }, recognizeOnly: true, view,
+    searchCue: text === observe[stage],
   });
   const add = (alg: string, act: DemoContent, recognize?: DemoContent, view?: DemoView) => {
     const start = moves.length;
     moves.push(...movesOf(alg));
-    const phase: DemoPhase = { start, end: moves.length, act, recognize, observe: recognize && !['daisy', 'corners', 'yellow-face'].includes(stage) ? observe[stage] : undefined, view };
+    const phase: DemoPhase = { start, end: moves.length, act, recognize, observe: recognize && !['daisy', 'corners', 'yellow-face'].includes(stage) ? observe[stage] : undefined, view,
+      searchCue: stage === 'middle' && (recognize?.caseIndex === 0 || recognize?.caseIndex === 1) };
     phases.push(phase);
   };
   const action = (alg: string, text: Text, caseIndex: number, recognize?: DemoContent, showAlg = true, targetPiece?: string) =>
@@ -442,6 +447,7 @@ export function buildCompleteDemo(stage: CompleteDemoStage, setup: string, { liv
             : choice.alg === 'R' ? t('右手上，送到黄心旁', 'Lift right to make a petal') : t('左手上，送到黄心旁', 'Lift left to make a petal');
         daisyAction(choice.alg, liftText, rec);
       }
+      endWalkthroughStep();
     } else if (stage === 'corners' || stage === 'middle') {
       const isCorner = stage === 'corners';
       const count = isCorner ? bottomCornerCount : middleEdgeCount;
@@ -502,6 +508,7 @@ export function buildCompleteDemo(stage: CompleteDemoStage, setup: string, { liv
             inspect(recognize(t('前面的色格和同色中心已对齐', 'The front sticker and its center line up'), index, frontPair));
           }
           action(alg, up ? t('做三遍右公式', 'Do the right trigger three times') : left ? t('做左公式', 'Do the left trigger') : t('做右公式', 'Do the right trigger'), index, undefined, true, targetPiece);
+          endWalkthroughStep();
           ejectedCornerWhite = undefined;
           continue;
         }
@@ -516,6 +523,7 @@ export function buildCompleteDemo(stage: CompleteDemoStage, setup: string, { liv
           : t('顶面颜色与左侧中心同色，去左', 'The top sticker matches the left center: insert left'), choice.index, choice.outlines));
         action(choice.alg, choice.index === 0 ? t('右手拨、右公式、左转体、左公式', 'U, right trigger, rotate left, left trigger')
           : t('左手拨、左公式、右转体、右公式', 'U′, left trigger, rotate right, right trigger'), choice.index, undefined, true, targetPiece);
+        endWalkthroughStep();
       } else {
         // No insertable top piece: eject a misplaced piece with the taught action, then reassess.
         if (isCorner) look(t('顶层没有白角，再找底层没归位的白角', 'No white corners in the top layer. Look for an unsolved white corner in the bottom layer.'));
@@ -576,10 +584,12 @@ export function buildCompleteDemo(stage: CompleteDemoStage, setup: string, { liv
         rec = undefined;
       }
       action(choice.alg, choice.index === 1 ? t('做左鱼公式', 'Do left Sune') : t('做右鱼公式', 'Do right Sune'), choice.index, rec);
+      endWalkthroughStep();
     } else if (stage === 'corner-position') {
       // F and R are visible; two quarter-turn inspections expose the other sides.
       let inspected = current();
       let visibleEyes = eyes(inspected).filter(face => face === Face.F || face === Face.R);
+      const eyesInView = visibleEyes.length > 0;
       for (let scan = 0; !livePractice && !visibleEyes.length && scan < 2; scan++) {
         action('y', t('转体观察另一侧，找两端同色的眼', 'Rotate to inspect the next side for matching corner stickers'), eyes(cube).length ? 0 : 1, undefined, false);
         inspected = current();
@@ -590,9 +600,12 @@ export function buildCompleteDemo(stage: CompleteDemoStage, setup: string, { liv
       const outlines = visibleEyes.slice(0, 1).flatMap(face => [inspected.faces[face][0], inspected.faces[face][2]]);
       let rec: DemoContent | undefined = recognize(index === 0 ? t('找到一对眼：两端角格同色', 'Found headlights: the two corner stickers match') : t('四面都没有眼', 'No headlights on any side'), index, outlines);
       const alignment = index === 0 ? (livePractice ? turns : rotations).find(move => eyes(state(join(currentAlg(), move))).includes(Face.L))! : '';
+      const recognitionPhase = phases.length;
       rec = prepare(alignment, livePractice ? CORNER_POSITION_COPY.turnTopForHeadlights : CORNER_POSITION_COPY.headlightsLeft, index, rec);
       action(J_ALG, index === 0 ? CORNER_POSITION_COPY.applyJ : CORNER_POSITION_COPY.makeHeadlights, index, rec);
+      if (eyesInView) phases[recognitionPhase].searchCue = true;
       if (index === 1) look(t('造出一对眼\n接下来按有眼的情况处理', 'One pair of headlights has appeared\nContinue with the headlights case'));
+      endWalkthroughStep();
     } else if (stage === 'edge-position') {
       const isAligned = livePractice ? solved : topCorners;
       const align = turns.find(u => isAligned(state(join(base, u))));
@@ -630,6 +643,7 @@ export function buildCompleteDemo(stage: CompleteDemoStage, setup: string, { liv
         alg = join(body, turns.find(u => topCorners(state(join(after, u))))!);
       }
       phases.push(...edgeAlgorithmPhases(alg, moves.length, caseIndex));
+      endWalkthroughStep();
       moves.push(...movesOf(alg));
     }
   }
@@ -684,14 +698,31 @@ export function buildWalkthroughCrossDemo(setup: string, { livePractice = false 
       text: t('对齐：让当前白棱的侧色对齐同色中心', 'Align the current white edge’s side color with its matching center'),
       alg: moves.slice(start, index).join(' '), outlines, targetPiece,
     } });
-    phases.push({ start: index, end: index + 1, act: {
-      text: t('右面转两次，把这条白棱送到底面', 'Turn the right face twice to insert this white edge into the bottom'),
+    phases.push({ start: index, end: index + 1, endsWalkthroughStep: true, act: {
+      text: t('把这条白棱送到底面', 'Insert this white edge into the bottom layer'),
       alg: 'R2', outlines, targetPiece,
     } });
     start = index + 1;
   }
   return { setup, alg, phases,
     done: t('底面十字完成，四条侧色对齐中心', 'Bottom cross complete. All four side colors match their centers.') };
+}
+
+const walkthroughResultViews: Partial<Record<LblLessonStageId, DemoView>> = {
+  daisy: 'top',
+  cross: 'bottom',
+  corners: 'bottom',
+  'yellow-cross': 'top',
+  'yellow-face': 'top',
+};
+
+// The walkthrough timeline already puts the instructions in order.
+function walkthroughText(text: Text): Text {
+  return { ...text, zh: text.zh.replace(/(^|[，。！？\n])先/g, '$1') };
+}
+
+function walkthroughContent(content: DemoContent): DemoContent {
+  return { ...content, text: walkthroughText(content.text), detail: content.detail && walkthroughText(content.detail) };
 }
 
 export function buildWalkthroughDemo(scramble: string): CompleteDemo {
@@ -703,15 +734,23 @@ export function buildWalkthroughDemo(scramble: string): CompleteDemo {
     const demo = stage === 'cross' ? buildWalkthroughCrossDemo(setup) : buildCompleteDemo(stage, setup);
     const offset = moves.length;
     const title = LBL_STEPS.find(step => step.id === stage)!.title;
-    phases.push({ start: offset, end: offset, stage, holdMs: 2000,
+    // An alignment-only stage has one step. A stage with no moves is already solved.
+    const stepCount = Math.max(demo.phases.filter(phase => phase.endsWalkthroughStep).length, Number(Boolean(demo.alg)));
+    let step = 1;
+    const walkthroughStep = () => stepCount ? Math.min(step, stepCount) : undefined;
+    phases.push({ start: offset, end: offset, stage, walkthroughStep: walkthroughStep(), holdMs: 2000, view: phases.at(-1)?.view ? 'home' : undefined,
       act: { text: demo.alg ? t(`下面开始${title.zh}`, `Next: ${title.en}`) : demo.done } });
     phases.push(...demo.phases.map(phase => {
       const act = phase.act.text === edgeCornerAlignment
         ? { text: t('对齐顶层', 'Align the top layer'),
           detail: t('转顶层，让四个顶角的侧色与各面的中心对齐，再判断棱的位置',
             'Turn the top until the four corner side stickers match their centers, then check the edge positions') }
-        : phase.act;
-      return { ...phase, act, stage, start: phase.start + offset, end: phase.end + offset };
+        : walkthroughContent(phase.act);
+      const group = walkthroughStep();
+      if (phase.endsWalkthroughStep) step++;
+      return { ...phase, act, observe: phase.observe && walkthroughText(phase.observe),
+        recognize: phase.recognize && walkthroughContent(phase.recognize),
+        stage, walkthroughStep: group, start: phase.start + offset, end: phase.end + offset };
     }));
     moves.push(...movesOf(demo.alg));
     setup = join(setup, demo.alg);
@@ -719,7 +758,8 @@ export function buildWalkthroughDemo(scramble: string): CompleteDemo {
     if (stage === 'edge-position') break;
     const end = moves.length;
     if (end > 0 && stageMarkers.at(-1) !== end) stageMarkers.push(end);
-    if (demo.alg) phases.push({ start: end, end, stage, act: { text: demo.done, outlines: walkthroughCompletionStickers(stage, setup) } });
+    if (demo.alg) phases.push({ start: end, end, stage, walkthroughStep: walkthroughStep(), view: walkthroughResultViews[stage],
+      act: { text: demo.done, outlines: walkthroughCompletionStickers(stage, setup) } });
   }
   return { setup: scramble, alg: moves.join(' '), phases, done: done['edge-position'], stageMarkers: stageMarkers.filter(step => step < moves.length) };
 }
@@ -734,7 +774,7 @@ export function buildWhiteUpWalkthrough(scramble: string) {
     setup: `${scramble} z2`,
     alg: `z2 ${teaching.alg}`,
     phases: [
-      { stage: 'daisy', start: 0, end: 1, act: { text: t('把黄面朝上', 'Hold yellow on top') } },
+      { stage: 'daisy', start: 0, end: 1, walkthroughStep: teaching.phases[0].walkthroughStep, act: { text: t('把黄面朝上', 'Hold yellow on top') } },
       ...teaching.phases.map(phase => ({ ...phase, start: phase.start + 1, end: phase.end + 1 })),
     ],
     stageMarkers: teaching.stageMarkers?.map(step => step + 1),
