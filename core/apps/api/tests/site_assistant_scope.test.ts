@@ -1,5 +1,6 @@
 import {describe, expect, it, vi} from 'vitest';
 import {assistantAttendanceScope, attendanceScopeError, applyAttendanceScope} from '../src/utils/site_assistant_scope.js';
+import {personalSeasonRequest, personalSeasonAnswer} from '../src/utils/site_assistant_tools.js';
 import {answerSiteQuestion} from '../src/utils/site_assistant.js';
 import {modelResponse, wireEvidence} from './fixtures/site_assistant_model.js';
 
@@ -8,6 +9,41 @@ const history = [{role:'user' as const, content:original}, {role:'assistant' as 
 const scope = (question: string, prior = history) => assistantAttendanceScope(question, prior, new Date('2026-11-03T12:00:00Z'), 'UTC', '2017YANR02');
 
 describe('personal attendance scope', () => {
+  it('uses attempts for DNF rates and keeps unknown dates out of the denominator', async()=>{
+    const request=personalSeasonRequest('按每一把而非每一轮算，我 2025 年三阶 DNF 比例是多少？','2026-12-02')!;
+    const read=vi.fn(async()=>({profile:{person:{name:'Test'}},comps:[{id:'A',start_date:'2025-11-16'}],
+      results:[{competition_id:'A',event_id:'333',attempts:[950,-1,-2,0,0]},
+        {competition_id:'A',event_id:'222',attempts:[500,500]},
+        {competition_id:'Unknown',event_id:'333',attempts:[-1]}]}));
+    const {reply:answer}=await personalSeasonAnswer(request,'2017YANR02','zh',read);
+    expect(answer.answer).toContain('50%');
+    expect(answer.answer).toContain('缺少日期');
+    expect(answer.sources[0].href).toBe('/wca/persons/2017YANR02');
+  });
+  it('keeps the selected year and the nonempty-month filter beyond the history window',()=>{
+    const scope={kind:'attendance',subject:'2017YANR02',measure:'month',years:[2024],recent:[2025,2024],activeMonths:true} as const;
+    const saved={...scope,years:[...scope.years],recent:[...scope.recent]};
+    expect(personalSeasonRequest('按同样的非空月份口径切回 2025。','2026-12-02',[],saved)).toMatchObject({years:[2025],kind:'month',activeMonths:true});
+    expect(personalSeasonRequest('另一个年份也照这个格式。','2026-12-02',[],saved)).toMatchObject({years:[2025],kind:'month'});
+    expect(personalSeasonRequest('我想找二阶求解器。','2026-12-02',[],saved)).toBeUndefined();
+  });
+  it.each([
+    ['Which countries did I compete in during 2025?', 'en', 'China · 1'],
+    ['我2024年和2025年分别参加过多少场比赛？','zh','2024 年 0 场，2025 年 1 场'],
+  ] as const)('answers a supported annual scope from the profile before planning: %s',async(q,lang,expected)=>{
+    const fetcher=vi.fn<typeof fetch>(async input=>{
+      expect(String(input)).toContain('/wca/person-page?wcaId=2017YANR02');
+      return Response.json({profile:{person:{name:'Test'}},comps:[{id:'A',start_date:'2025-09-20',country_iso2:'CN'}],
+        results:[{competition_id:'A',event_id:'333'},{competition_id:'A',event_id:'222'}]});
+    });
+    const output=await answerSiteQuestion(q,lang,{key:'test',model:'test',baseUrl:'https://model.example/v1'},AbortSignal.timeout(3000),fetcher,[],'2017YANR02');
+    expect(output.answer).toContain(expected);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+  it('does not drop an event filter or answer a statement as a request for counts',()=>{
+    expect(personalSeasonRequest('我去年参加过比赛','2026-12-02')).toBeUndefined();
+    expect(personalSeasonRequest('我2025年三阶参加过多少场比赛？','2026-12-02')).toBeUndefined();
+  });
   it.each(['那我去过哪些国家比赛？', '那我参加过多少场比赛？'])('retains the actual user constraints for %s', question => {
     const active = scope(question);
     expect(active).toEqual({date:{text:'2025',from:'2025-01-01',to:'2025-12-31'},event:{text:'三阶'}});
@@ -106,7 +142,7 @@ describe('personal attendance scope', () => {
   it.each([
     ['我2025年不算三阶，其他项目参加过多少场比赛？',false],
     ['我2025年二阶和三阶分别参加过多少场比赛？',false],
-    ['我2024年和2025年分别参加过多少场比赛？',false],
+    ['我2024年和2025年分别参加过多少场三阶比赛？',false],
     ['我2025年三阶参加过多少场比赛？',true],
     ['我所有年份全部项目参加过多少场比赛？',true],
   ])('offers attendance tools only when they can express the known scope: %s',async(question,available)=>{

@@ -184,7 +184,11 @@ export function upcomingDirectoryRequest(question:string, history:readonly {role
     const prior=host && upcomingDirectoryRequest(history[previousIndex].content,history.slice(0,previousIndex),today);
     if (prior && host.kind==='country') return {...prior,continent:undefined,country:host.id};
   }
-  const match=/^(?:接下来|即将|近期|最近)在(.+?)(?:举行|举办)的(?:WCA)?(?:魔方)?(?:比赛|赛事)(?:有哪些)?$/iu.exec(zh)
+  const directoryText=zh.replace(/[。？，,]?(?:列出日期、城市和入口|按时间排列)$/u,'').replace(/[?？。]$/u,'');
+  const published=/^(?:接下来)(.+?)境内有哪些已公布的(?:WCA)?比赛$/iu.exec(directoryText)
+    ?? /^(?:能帮我看看)?(.+?)之后要办的几场魔方赛(?:吗)?$/u.exec(directoryText)
+    ?? /^which upcoming (?:WCA )?competitions in (.+?) are next on the calendar$/i.exec(text);
+  const match=published ?? /^(?:接下来|即将|近期|最近)在(.+?)(?:举行|举办)的(?:WCA)?(?:魔方)?(?:比赛|赛事)(?:有哪些)?$/iu.exec(zh)
     ?? /^(.+?)(?:接下来|近期|最近|即将)(?:有|会有|举办|举行)(?:哪些|什么|哪几场)(?:WCA)?(?:魔方)?(?:比赛|赛事)$/iu.exec(zh)
     ?? /^(?:接下来|近期|最近)在?(.+?)有(?:哪些|什么|哪几场)(?:WCA)?(?:魔方)?(?:比赛|赛事)$/iu.exec(zh)
     ?? /^(.+?)(?:接下来|近期|最近)的?(?:WCA)?(?:魔方)?(?:比赛|赛事)$/iu.exec(zh)

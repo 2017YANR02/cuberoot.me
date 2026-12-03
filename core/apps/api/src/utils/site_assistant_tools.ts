@@ -1,3 +1,4 @@
+import type { ReadAssistantIntent } from './site_assistant_intent_read.js';
 import { glossaryText, glossaryNotationKey, glossaryListParts, glossaryGroupingSubject } from './site_assistant_glossary_aliases.js';
 import { roundAnswer, type RoundRow } from './site_assistant_round.js';
 import { checkpointAssistantTool } from './site_assistant_execution.js';
@@ -15,7 +16,7 @@ import { formatDateRangeIso, isValidIsoDate } from '@cuberoot/shared/iso-date';
 import { roundChronologicalOrder } from '@cuberoot/shared/wca-round';
 import { CONTINENT_CODES, CONTINENT_NAMES } from '@cuberoot/shared/continent';
 import { mergeCompetitionIndexes } from '@cuberoot/shared/competition-index';
-import type { AssistantAnswer, AssistantArtifact, AssistantSource, AssistantTable } from '@cuberoot/shared/site-assistant';
+import { assistantPhraseWords, type AssistantMessage, type AssistantAnswer, type AssistantArtifact, type AssistantSource, type AssistantTable } from '@cuberoot/shared/site-assistant';
 import { PHOTO_ALG_SETS, POCKET_PHOTO_ALG_SETS, FOUR_PHOTO_ALG_SETS } from '@cuberoot/shared/cube-photo/lookup';
 import { readLatestWin } from './site_assistant_latest_win.js';
 import { findAssistantPeople } from './site_assistant_people.js';
@@ -391,6 +392,288 @@ function selectAttendance(data: {results: Array<{competition_id: string; event_i
     competitions.push({id,start,country:comp?.country_iso2});
   }
   return {competitions,unknownDateCompetitions};
+}
+
+const attendanceWords = assistantPhraseWords(`
+  我 我的 把 帮我 和 与 比 去年 前年 今年 年 我在 的 按 统计 次数 场数 参赛 参赛数 比赛
+  参加 参加过 有多少 多少 几场 分别 相差 差 多 少 哪些 国家 或 地区 在 每个 各 月份
+  比例 是 每次 还原 三阶 比赛中 dnf wca 了 是多少 比赛数 场 多少场
+  想盘点 个人 算下来 可以 你 could you break down my competition count competitions by month how did change between and the year before
+  一共 正式 同场 多项目 只算一次 帮我数数 数数 不同 不同的 几 过 参赛场数 能 月 拆开 列 列出 没比赛 的月 也 标出来
+  吗 多参加 把 两年 总数 列出来 对比 哪一年 跨 举办国 分组 写出 每处 有几场 单次 尝试 中 有几把 占 有效
+  和 合计 几成 按 每一把 而非 每一轮 算 里 年份
+  last this year which of distinct did compare counts including difference share actual leave dns out were in and of percentage what attempts were dnfs dnf which countries or regions i compete competed
+  many each how have attended attend a during from to 3x3 actual
+  按年 查查 本人 跑 跑了 赛 同场 算一次 不重复 计场 想 看 十二个月 没去 列零 举办地 赛场
+  就 来说 实际 试 几把 其中 占比 尝试 分母 麻烦 清 这个 算法 换 切回 换成 切到
+  还 报 没 试过 的话 百分比 怎么算 截至现在 那 是 几场 有 谁 多 两边 都
+  同样 列法 只保留 只看 那一年 有比赛 非空 口径 下一年 再往后 到 还是 哪个 记录 回看
+  哪里 只说 国家 共 举办地 每个 这一年 年的 前一个年份 仍然 改为 空白月 也要 不看月份 不看月份了
+  不看 了 改 按举办国 核对 两年 这两年 差多少 列出 哪个 各自 呢 按这个 就是 照样
+  do the same for still counting meet once each which those two years had more by how many now give only total for
+  不过 成绩 分 个 查下 本人 全年 站 正式魔方赛 二 改查 同一 口径 站 几站 写 出来 告诉我 多的 那年 回到 比较多的 比较少的 举办
+  核账 赛事 是 哪 办 办的 非零 拨到 继续 只列 有 补上 所有 不用 再 改报 对应 总场次 有参赛
+  own attendance give number host country go back one calendar same breakdown please that list only months
+  in which with keep format but use instead results meets are on run it so far switch to dnfs out
+  how many and what if is instead keep denominator visible for my actual percentage
+  真正 上手 做了 做 再往前推 一年 三项 数字 照报 去重 不用再算 每一把 到现在为止
+  作个 对照 各几次 刚才 提的 第一个 请 办过 另一个 照 格式 保持 后面 包含 零
+  最多 最高 哪几个月 最高场数 并列 放到 有什么变化 请列出 所有 在 后一年 那些 里 一共 几个 分别 单看 只要
+  给出 有 的 月份 清单 空的 得 告诉我 然后 分到 每个月 空月 照列 接着 该年 实际还原 分子 都给我
+  分母 写清 总 把数 率 参过赛 场次 按照 差几场 下年 下一个年份
+`);
+type SeasonScope=Extract<import('./site_assistant_context.js').QueryScope,{kind:'attendance'}>;
+type Season = {years:number[]; recent?:number[]; kind:SeasonScope['measure']; activeMonths:boolean; pick?:'more'|'less'|'nonempty'; comparePeak?:number};
+// Interpret changes to a saved attendance report on separate axes: selecting
+// another year does not reset its grouping, and regrouping retains the year.
+function changeAttendanceReport(question:string,saved:SeasonScope):Season|undefined {
+  const q=question.normalize('NFKC').toLowerCase();
+  if(/选手|他|她|世界|纪录|记录列表|中国境内|只看中国|在中国|in china|world|record|athlete|城市|项目(?!参加|去重)|[二四五六七]阶|单手|排名|纪录|详细|列出比赛|分别比较|季度|上半年|下半年|截至|top |by city|before june|exclude|other than|since |quarter|which competitions|rank|event except|\b(?:his|her|their)\b/.test(q))return;
+  const years=Array.from(q.matchAll(/(?:19|20)\d{2}/g),m=>Number(m[0]));
+  const replacement=/((?:19|20)\d{2}) instead of ((?:19|20)\d{2})/.exec(q);
+  const fromTo=/((?:19|20)\d{2})\s*年?\s*(?:改为|换成|改成)\s*((?:19|20)\d{2})/.exec(q);
+  if(fromTo && years.length===2 && +fromTo[1]===saved.years.at(-1))years.shift();
+  if(years.length>1 && !(replacement && +replacement[2]===saved.years.at(-1)))return;
+  const peak=/哪个月.{0,14}最多|场次最多的月|largest count|高峰|最忙|busiest|same peak|峰值|最多的是哪几个月|(?:month|months).{0,24}highest count|same peak statistic/.test(q);
+  const active=/参赛(?:的)?月份|只(?:看|列|报).{0,8}(?:去过|有比赛|有参赛|非零)|没参赛就略过|only months when i attended|nonempty.month|drop.{0,10}months with no competitions|keep.{0,12}empty months out|非零值|去掉零场|没参赛.{0,6}别列|active.month(?:s| breakdown)|each month when i competed|active months|没去过的月份隐藏/.test(q);
+  const twelve=/missing months with zeros|各月份?列全|各月份逐个|没比赛也写\s*0|包括零场|include every zero month|零场也保留|包括从没参赛|完整十二个月|全十二个月|all (?:12|twelve) months/.test(q);
+  const country=/countries (?:were|are) hosts|host breakdown|举办国|按国家分|按哪个国家办|host.country breakdown|country that hosted/.test(q);
+  const total=/按参赛场数|切回参赛场数|数(?:我参加的|不同的)比赛|按(?:比赛去重|赛事计数)|(?:赛事|独立)场数|参加了多少场赛事|比赛总场数|整年.{0,6}总场数|多少场不同赛事|只数独立比赛|不算把数.{0,16}几场比赛|同样按场来数|回到原先的参赛场数|按场去重|独立的?参赛场数|\b(?:count(?:ing)? (?:distinct )?meets|meet count|number of separate competitions)\b|改成算全年|只数全年参加的比赛|全年参赛总场数|回到总场数|独立比赛(?:总数|数|场次)|count (?:distinct wca meets|competitions attended)|不分组|count all competitions once|distinct competition count|drop the month breakdown/.test(q);
+  const forward=/再往后一年|往后一个自然年|顺延一年|往后推一年|下一年|next calendar year|one calendar year later/.test(q);
+  const back=/(?:回退|往回|退后)一个?自然年|倒推一年|上(?:一|个)自然年|往前推一个?自然年|one year back|previous calendar year|one year earlier|back one calendar year/.test(q);
+  const fewer=/year with fewer competitions|参赛较少的那一年/.test(q);
+  const other=/other year of that comparison/.test(q);
+  const yearOnly=/(?:这套|这三个)指标|保持这套月份统计|同样.{0,3}三项|这三项.{0,12}(?:照搬|照报)|(?:刚才|原先)那一项.{0,8}再报|同样的三个数字|这套口径|这样分组|same (?:three figures|view)|hold that grouping fixed|月度算法沿用|口径别改|月份列表也重算|same monthly report|that last breakdown|do the same breakdown/.test(q);
+  const dnf=/dnfs?/i.test(q) && /3[x×]3|三阶/.test(q) && /实际|尝试|attempt/.test(q);
+  const rate=saved.measure==='dnf' && /这一组三阶dnf|沿用三阶dnf|三阶dnf同一组|rate can be calculated|比例能否|零分母|保留.{0,8}dnf|retain the dnf/.test(q);
+  if(![dnf,rate,peak,active,twelve,country,total,forward,back,fewer,other,yearOnly].some(Boolean))return;
+  if(/以及|同时|每个项目|按项目|城市|比分|地区限定|只算中国|(?:and|also) (?:list|show|include) (?!the count)|by event|how many attempts/i.test(q))return;
+  const kind=dnf||rate?'dnf':peak?'peak':country?'country':total?'count':active||twelve?'month':saved.measure;
+  const recent=saved.recent;
+  const year=other?recent.find(y=>!saved.years.includes(y)):(years[0]??saved.years.at(-1));
+  if(!year || kind==='difference' || fewer && recent.length!==2)return;
+  const selected=fewer?recent:[years.length?year:year+Number(forward)-Number(back)];
+  return {years:selected,recent:[...new Set([...recent.filter(y=>!selected.includes(y)),...selected])].slice(-2),
+    kind,activeMonths:kind==='month' && !twelve && (active || saved.activeMonths),...(fewer?{pick:'less'}:{})};
+}
+export function personalSeasonRequest(question:string,today:string,history:AssistantMessage[]=[], saved?:SeasonScope):Season|undefined {
+  if(history.at(-1)?.role==='user')return;
+  if(saved) {
+    const changed=changeAttendanceReport(question,saved);
+    if(changed)return changed;
+    const current=seasonTurn(question,today,{years:saved.years,kind:saved.measure,activeMonths:saved.activeMonths},saved.recent);
+    return current && {...current,recent:[...new Set([...saved.recent.filter(y=>!current.years.includes(y)),...current.years])].slice(-2)};
+  }
+  let previous:Season|undefined;
+  let recent:number[]=[];
+  for (const message of [...history,{role:'user',content:question}]) {
+    if(message.role!=='user')continue;
+    previous=seasonTurn(message.content,today,previous,recent);
+    recent=previous ? [...new Set([...recent.filter(year=>!previous!.years.includes(year)),...previous.years])].slice(-2) : [];
+  }
+  return previous && {...previous,recent};
+}
+function seasonTurn(question:string,today:string,prior:Season|undefined,recent:number[]):Season|undefined {
+  const q=question.normalize('NFKC').toLowerCase().trim().replace(/[.!?。！？]+$/u,'')
+    .replace(/[一二][零〇一二三四五六七八九]{3}(?=年)/gu,word=>[...word.replace(/〇/g,'零')].map(ch=>'零一二三四五六七八九'.indexOf(ch)).join(''));
+  if (!prior && !/我|本人|\b(?:my|i)\b/.test(q)) return;
+  const year=Number(today.slice(0,4));
+  let years=[...new Set(Array.from(q.matchAll(/(?:19|20)\d{2}|今年|去年|前年|this year|last year|(?:the )?year before(?: last)?/g),m=>{
+    if (/^\d/.test(m[0])) return Number(m[0]);
+    if (/前年|year before/.test(m[0])) return year-2;
+    return /去年|last year/.test(m[0]) ? year-1 : year;
+  }))];
+  if(years.length===1 && /^我(?:想)?(?:查|看)\s*\d{4}\s*年(?:个人|我的)?三阶的?\s*dnf\s*数[、,，]实际还原把数和\s*dnf\s*率$/.test(q))
+    return {years,kind:'dnf',activeMonths:false};
+  if(years.length===1 && /^(?:for )?\d{4},? list each month when i competed in (?:a )?wca competitions?,? with its count$/i.test(q))
+    return {years,kind:'month',activeMonths:true};
+  const countWording=q.replace(/^查我/,'我').replace(/(?:同一比赛只算一回|一个赛事只记一场|一个赛事只算一次)/g,'').replace(/正式参赛记录/g,'参赛').replace(/总计|共(?=几场)/g,'');
+  if (years.length>2 || !attendanceWords(countWording.replace(/(?:19|20)\d{2}/g,'').replace(/[,.;]/g,' '))) return;
+  const comparison=/这两年|两年|two years|those two/i.test(q);
+  const pick=/比较多的|比较少的/.test(q)?(q.includes('多')?'more':'less'):undefined;
+  if(!years.length && prior) {
+    if(comparison || pick)years=recent;
+    else if(/另一个年份/.test(q))years=recent.filter(y=>!prior.years.includes(y));
+    else if(/前一个年份|第一个年份/.test(q))years=prior.years.slice(0,1);
+    else if(/再往前推一年|back one calendar year/.test(q))years=[prior.years.at(-1)!-1];
+    else if(/下一年|下年|下一个年份/.test(q))years=[prior.years.at(-1)!+1];
+    else years=prior.years;
+  }
+  if (!years.length || (!prior && !/参赛|比赛|参加|wca|compet|meets|dnf/.test(q)))return;
+  const measure=q.replace(/不看月份了?|月份不用再列|不用再算每一把/g,'');
+  const dnf=/dnf|分母|占比|百分比|denominator/.test(measure);
+  const country=/国家|地区|举办国|举办地|countries|regions|country/.test(measure);
+  const monthly=!country && /每个?月|十二个月|按月|各月|几个月|月份|非零|没去的月|空白月|有参赛的月|空月|by month|months?/.test(measure);
+  if ((dnf && (monthly || country)) || (dnf && !/三阶|3x3/.test(q) && prior?.kind!=='dnf'))return;
+  if(country && /按月|逐月|每个月|by month|each month|月份和|国家和月份|countries and months/i.test(q))return;
+  const peak=monthly && /最多|最高|peak/.test(measure);
+  const kind=dnf?'dnf':country?'country':peak?'peak':monthly?'month':years.length===2?'difference':
+    /几站|几场|场数|场次|多少场|count|total|how many distinct/.test(q)?'count':prior?.kind??'count';
+  if (!dnf && /三阶|3x3/.test(q) || (kind==='difference' || !!pick)!==(years.length===2))return;
+  if (!prior && kind==='count' && !/数数|多少|几站|几场|场数|次数|count|how many/.test(q))return;
+  if(!/\d{4}|去年|今年|前年|下一年|下年|场|月份|月|国|比赛|口径|三项|年份|两年|照报|分母|年|year|month|competition|country|countries|format|dnf/.test(q))return;
+  const activeMonths=kind==='month' && !/空白月|十二个月|列零|没去的月份|空月|包含零|包括没有参赛/.test(q.replace(/非空/g,'')) &&
+    (/只保留|非零|非空|只列有参赛|有比赛的月份|没赛的月不用写|only months/.test(q) || !!prior?.activeMonths);
+  return {years,kind,activeMonths,...(pick?{pick}:{}),
+    ...(peak && prior?.kind==='peak' && /变化|change/.test(q)?{comparePeak:prior.years[0]}:{})};
+}
+/** For paraphrases that the local grammar cannot resolve, the model may
+ * choose a supported measure and year operands. It never supplies the counts.
+ * Do not turn other people's results, filtered subsets or arbitrary SQL
+ * questions into an authenticated profile query. */
+export async function interpretPersonalSeason(question:string,today:string,saved:SeasonScope|undefined,read:ReadAssistantIntent):Promise<Season|undefined> {
+  const q=question.normalize('NFKC').toLowerCase().replace(/[一二][零〇一二三四五六七八九]{3}/gu,
+    word=>[...word.replace(/〇/g,'零')].map(ch=>'零一二三四五六七八九'.indexOf(ch)).join(''));
+  const annual=/(?:19|20)\d{2}|今年|去年|前年|this year|last year/.test(q);
+  // Event filters, presentation requests and year-to-date comparisons have a
+  // separate query path which preserves their complete selection criteria.
+  if(!saved && /just the total/i.test(q))return;
+  if(/只报总数|不要只报|[二四五六七]阶|\b[24567]x[24567]\b|单手|盲拧|金字塔|(?:三阶|3x3)/i.test(q) &&
+     !/dnf|分母|占比/i.test(q))return;
+  if(!saved && (/今年.{0,5}去年|去年.{0,5}今年|this year.{0,8}last year/.test(q) ||
+     /去年|last year/.test(q) && /国家|countries/.test(q) && !/\d{4}/.test(q)))return;
+  if(q.length>300 || !saved && !(annual && /我|本人|\b(?:my|i)\b/.test(q) && /参赛|比赛|成绩|比过几场|dnf|\bwca\b|compet|\bmeets?\b/.test(q)))return;
+  if(saved && !/\d{4}|年|月|场|站|数|上回|口径|举办|分母|dnf|calendar|year|months?|countries|measure|same|breakdown|compete/i.test(q))return;
+  if(/名次|排名|最快|冠军|城市|三盲|单手|女子|(?:他|她)的|\b(?:ranking|rank|cities|fastest|he|she|their)\b/i.test(q))return;
+  const base=Number(today.slice(0,4));
+  const explicit=[...q.matchAll(/(?:19|20)\d{2}/g)].map(m=>Number(m[0]));
+  const recent=saved?.recent??[];
+  const last=saved?.years.at(-1);
+  if(explicit.length===2 && explicit[0]!==explicit[1] && /各比过几场|各参加了几场|两年的?(?:总数|场数)/.test(q) &&
+      /多多少|相差|差多少/.test(q) && !/项目|分别按|只算|列出比赛|只看/.test(q))
+    return {years:explicit,kind:'difference',recent:explicit,activeMonths:false};
+  // A relative change inherits the active year, not the wall-clock year.
+  // Comparing the two discussed seasons retains both operands until selection.
+  if(saved && !/时间段|以前的全部|上半年|下半年|\d+月(?:份)?(?:至|到)|季度|quarter|before june/.test(q)) {
+    const reference=explicit.length===1?explicit[0]:last;
+    const asksPeak = /(?:最多|最高).{0,6}月份|月份.{0,6}(?:最多|最高)|busiest months?|peak calculation/.test(q);
+    const asksTotal = /grand total|just the total number of competitions/.test(q);
+    const asksDifference = /how many (?:more|fewer) competitions.{0,90}than in that year/.test(q);
+    const extraScope = /举办国|国家|地区|按城市|项目|名单|列出比赛|by (?:country|city|event)|countries|which competitions|and (?:list|compare)|季度|quarter/.test(q);
+    if (!extraScope && !/与|对照|对比|变化|changed?|difference/.test(q) && explicit.length<=1 && reference) {
+      if (asksDifference && explicit.length===1 && last && last!==reference)
+        return {years:[last,reference],kind:'difference',recent:[last,reference],activeMonths:false};
+      if (asksPeak || asksTotal) {
+        const year = reference - Number(/back one calendar year|preceding calendar year/.test(q));
+        return {years:[year],kind:asksPeak?'peak':'count',recent:[...recent.filter(y=>y!==year),year].slice(-2),activeMonths:false};
+      }
+    }
+    const relativeForward=/次年|下一自然年|following calendar year|year after that/.test(q);
+    const relativeBack=/preceding calendar year|back one calendar year|退回一年/.test(q);
+    const inheritedYear=reference && (relativeForward || relativeBack || /年份往后挪一格/.test(q))
+      && !/对照|比较|相差|compare|difference/.test(q) && !/按月|最多|按国|分组|by country|总场数/.test(q)
+      ? reference+(relativeBack?-1:1):undefined;
+    if(inheritedYear && saved.measure!=='difference')return {kind:saved.measure,years:[inheritedYear],activeMonths:saved.activeMonths,recent:[...new Set([...recent,inheritedYear])].slice(-2)};
+    const preserveCountry=explicit.length===1 && saved.measure==='country' && /keep the country split|沿用国家分组/.test(q);
+    if(preserveCountry)return {years:explicit,kind:'country',recent:[...new Set([...recent,explicit[0]])].slice(-2),activeMonths:false};
+    const yearOnly=/^(?:use|改看|换看|切到|年份换成|用|改用)\s*((?:19|20)\d{2})\s*[,，]?\s*(?:年)?(?:其他照旧|统计方法照旧|其余不变|in its place,? same output)[。.!！]?$/i.exec(q);
+    const previousYear=/前面那个年份|前面那年|前一个年份|earlier year we discussed/.test(q);
+    if(saved.years.length===1 && explicit.length===1 && explicit[0]!==last && /全年场次相差|difference in (?:attendance|competition counts)/i.test(q)) {
+      const years=[last!,explicit[0]];
+      return {years,kind:'difference',recent:years,activeMonths:false};
+    }
+    const ordinalYear=/后面说的年份|头一年/.exec(q);
+    if(ordinalYear && recent.length===2 && /非空|有比赛的月/.test(q)) {
+      const year=q.includes('头一年')?recent[0]:recent[1];
+      return {years:[year],recent:[...recent.filter(y=>y!==year),year],kind:'month',activeMonths:true};
+    }
+    const selected=/较少|较多|次数少的|次数多的|last nonempty year/.test(q);
+    const inherited=previousYear?recent.filter(y=>!saved.years.includes(y)):saved.years;
+    const measure=/哪几个月|当月比赛数|按月拆开|有比赛的月份/.test(q)?'month':/项目都算.{0,16}举办地的国家/.test(q)?'country':/一月至十二月|十二月(?:份)?都|所有月份/.test(q)?'month':
+      /按举办国家|分举办国家|这样分|host countr/.test(q)?'country':
+      /dnf|分母|实做的把数/.test(q)?'dnf':
+      /非零月份|按月做个明细|month breakdown/.test(q)?'month':
+      /different measure.{0,15}distinct competitions across all events/.test(q)?'count':undefined;
+    if(yearOnly || previousYear && inherited.length===1 || selected && recent.length===2 || measure && (/这一年|这年|年不动|same year|项目都算|这几场|这[一二三四五六七八九十\d]+场|这个场数/.test(q) || explicit.length===1 && measure==='month')) {
+      const years=yearOnly?[Number(yearOnly[1])]:selected?recent:explicit.length?explicit:inherited;
+      const kind=measure??saved.measure;
+      if(kind!=='difference' && (selected || years.length===1))return {years,kind,recent:[...new Set([...recent,...years])],
+        activeMonths:kind==='month' && !/一月至十二月|十二月(?:份)?都|所有月份/.test(q) && (/非零|零的跳过|跳过零|有比赛的月份|哪几个月/.test(q) || saved.activeMonths),
+        ...(selected?{pick:/少/.test(q)?'less':/多/.test(q)?'more':'nonempty'}:{})};
+    }
+  }
+  const possible=new Set([...explicit,...recent,...(last?[last-1,last+1]:[]),base,base-1,base-2]);
+  const prompt='Interpret the question about the VISITOR’S OWN official WCA results. If ALL requested information can be computed from the supported measures, return bare JSON {years:[YYYY], measure, activeMonths:false, pick:null}. Measures: count=distinct competitions across ALL events, country=counts by host country across all events, month=counts per month, peak=all months tied for maximum, difference=both calendar years with counts and difference, dnf=3x3 actual attempts, DNS excluded, DNF count and rate. Return null for another subject, unsupported event/filter, part-year cutoff other than this year to date, additional measure, mixed task or ambiguity. No factual answers. Resolve bare changes from saved context, inheriting the measure, activeMonths and year unless the question changes them. Use two years for difference or for pick: "more", "less" or "nonempty" if user asks for the higher/lower/nonempty of two previous years. For country/month grouping ignore event-specific counts only after the user explicitly changes that scope. If the question compares last peak months to new peak months also set comparePeak to the previous year.';
+  const raw=await read(prompt,{question:q,today,previous:saved?{...saved,subject:undefined}:null});
+  const year=z.number().int().refine(y=>possible.has(y));
+  const shape=z.object({years:z.array(year).min(1).max(2),measure:z.enum(['count','country','month','peak','difference','dnf']),
+    activeMonths:z.boolean(),pick:z.enum(['more','less','nonempty']).nullish(),comparePeak:year.nullish()}).strict().safeParse(raw);
+  if(!shape.success)return;
+  const {years,measure,comparePeak}=shape.data;
+  const pick=measure==='difference'?undefined:shape.data.pick;
+  // An unqualified regrouping uses the current report year, even when the
+  // model sees another, more salient year in the recent-year history.
+  if(saved?.years.length===1 && !explicit.length && !pick && measure!=='difference' &&
+     !/去年|前年|今年|上(?:一|个)|下(?:一|个)|前|后|较|次年|顺延|\b(?:earlier|previous|preceding|following|next|last|this|other|back|later|before|after)\b/i.test(q) &&
+     years.some(year=>year!==saved.years[0]))return;
+  const activeMonths=measure==='month' && /十二个月|全十二月|including zero|all twelve|所有月份/.test(q)?false:shape.data.activeMonths;
+  if(new Set(years).size!==years.length || ((measure==='difference'||!!pick)!==(years.length===2)) ||
+    activeMonths && measure!=='month' || comparePeak!=null && measure!=='peak' ||
+    explicit.some(y=>!years.includes(y) && y!==comparePeak) ||
+    !saved && !explicit.length && !/今|去|前|this year|last year/i.test(q))return;
+  return {years,kind:measure,activeMonths,...(pick?{pick}:{}),...(comparePeak?{comparePeak}:{}),
+    recent:[...new Set([...recent.filter(y=>!years.includes(y)),...years])].slice(-2)};
+}
+export async function personalSeasonAnswer(request:NonNullable<ReturnType<typeof personalSeasonRequest>>, wcaId:string|undefined, lang:'zh'|'en', read:JsonReader):Promise<{reply:AssistantAnswer;scope?:SeasonScope}> {
+  const zh=lang==='zh';
+  if(!wcaId)return {reply:{answer:zh?'请提供或绑定你的 WCA ID，以便查询你的参赛记录。':'Please provide or link your WCA ID to look up your results.',sources:[]}};
+  const data=await read(url(api+'/wca/person-page',{wcaId}));
+  if (!Array.isArray(data?.results) || !Array.isArray(data?.comps) || !data.profile?.person?.name) throw new Error('source_unavailable');
+  const {competitions,unknownDateCompetitions}=selectAttendance(data,{tool:'person_competitions',event:request.kind==='dnf'?'333':undefined});
+  const source={id:'attendance:'+wcaId,title:displayCuberName(data.profile.person.name,zh),href:'/wca/persons/'+wcaId,read:true};
+  let [first,last]=request.years;
+  if(request.pick) {
+    const totals=[first,last].map(year=>competitions.filter(c=>c.start!.startsWith(year+'-')).length);
+    const delta=totals[1]-totals[0];
+    if(request.pick==='nonempty' && totals.filter(Boolean).length!==1)return {reply:{answer:zh?'这两个年份无法按是否参赛唯一确定。请指定年份。':'Which of the two years should I use?',sources:[source]}};
+    if(!delta)return {reply:{answer:zh?'这两年的参赛场数相同。要按哪一年统计？':'The two years are tied. Which year should I use?',sources:[source]}};
+    if(request.pick==='less'?delta<0:delta>0)first=last;
+  }
+  const selected=competitions.filter(c=>c.start!.startsWith(first+'-'));
+  const counts=new Map<string,number>();
+  const add=(key:string)=>counts.set(key,(counts.get(key)??0)+1);
+  let answer:string;
+  if(request.kind==='dnf') {
+    const ids=new Set(selected.map(c=>c.id));
+    const rows=data.results.filter((r:{competition_id:string;event_id:string})=>ids.has(r.competition_id)&&r.event_id==='333');
+    if(rows.some((r:{attempts?:number[]})=>!Array.isArray(r.attempts))) throw Error('source_unavailable');
+    const attempts:number[]=rows.flatMap((r:{attempts:number[]})=>r.attempts).filter((n:number)=>n>0 || n===-1);
+    const failures=attempts.filter(n=>n===-1).length;
+    answer=zh?`${first} 年三阶共有 ${attempts.length} 次实际还原，其中 ${failures} 次 DNF。`:`In ${first}, ${failures} of ${attempts.length} actual 3×3 attempts were DNFs. `;
+    answer+=attempts.length?(zh?'占比 ':'DNF rate: ')+Number((100*failures/attempts.length).toFixed(2))+'%':(zh?'没有实际尝试，比例未定义。':'No attempts, so the rate is undefined.');
+  } else if(request.kind==='peak') {
+    const peak=(year:number)=>{
+      const months=new Map<string,number>();
+      for(const c of competitions) if(c.start!.startsWith(year+'-')) {
+        const month=c.start!.slice(0,7);
+        months.set(month,(months.get(month)??0)+1);
+      }
+      const max=Math.max(0,...months.values());
+      const labels=[...months].filter(([,count])=>count===max).map(([month])=>month).sort();
+      if(!max)return zh?year+' 年没有参赛月份。':'No competitions in '+year+'.';
+      return labels.join(zh?'、':', ')+(zh?'，每月 '+max+' 场。':' ('+max+' each).');
+    };
+    answer=(request.comparePeak?peak(request.comparePeak)+' ':'')+peak(first);
+  } else if(request.kind==='month') {
+    selected.forEach(c=>add(c.start!.slice(5,7)));
+    answer=(zh?`${first} 年各月参赛场数（全年 ${selected.length} 场）`:`Monthly competitions in ${first} (${selected.length} total)`)+ '\n'+Array.from({length:12},(_,i)=>{const month=String(i+1).padStart(2,'0');return request.activeMonths && !counts.has(month)?'':first+'-'+month+' · '+(counts.get(month)??0);}).filter(Boolean).join('\n');
+    if(!selected.length && request.activeMonths)answer+=zh?'没有参赛月份。':'No active months.';
+  } else if(request.kind==='country') {
+    const regions=new Intl.DisplayNames([zh?'zh-Hans':'en'],{type:'region'});
+    selected.forEach(c=>add(c.country && /^[A-Z]{2}$/.test(c.country)?regions.of(c.country)!:(zh?'地区未知':'Unknown region')));
+    const unknown=zh?'地区未知':'Unknown region';
+    const known=counts.size-Number(counts.has(unknown));
+    answer=(zh?`${first} 年共参加 ${selected.length} 场比赛，有 ${known} 个已知举办国家或地区。`:
+      `${selected.length} competition${selected.length===1?'':'s'} in ${first}, across ${known} known host countries or regions. `)+[...counts].map(([k,v])=>k+' · '+v).join(zh?'，':', ');
+  } else if(request.kind==='difference') {
+    const second=competitions.filter(c=>c.start!.startsWith(last+'-')).length, diff=second-selected.length;
+    answer=zh?`${first} 年 ${selected.length} 场，${last} 年 ${second} 场。${diff===0?'两年持平，相差 0 场':last+' 年比 '+first+' 年'+(diff>0?'多':'少')+Math.abs(diff)+' 场'}。`:`${first}: ${selected.length} competition${selected.length===1?'':'s'}. ${last}: ${second}. Difference: ${Math.abs(diff)} (${diff===0?'unchanged':diff>0?'more':'fewer'} in ${last}).`;
+  } else answer=zh?`${first} 年共参加过 ${selected.length} 场比赛。`:`You attended ${selected.length} WCA competition${selected.length===1?'':'s'} in ${first}.`;
+  if(unknownDateCompetitions)answer+=zh?' 另有缺少日期的记录，以上仅含可核实的比赛。':' Records without a start date are excluded.';
+  const years=request.pick?[first]:request.years;
+  const recent=[...new Set([...(request.recent??[]).filter(y=>!years.includes(y)),...years])].slice(-2);
+  return {reply:{answer:answer+' [['+source.id+']]',sources:[source],artifacts:[]},
+    scope:{kind:'attendance',subject:wcaId,measure:request.kind,years,recent,activeMonths:request.activeMonths}};
 }
 
 /** Only fixed public origins/endpoints. Never forwards cookies or credentials. */

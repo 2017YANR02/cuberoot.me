@@ -571,7 +571,7 @@ describe('site assistant grounding', () => {
     expect(messages.some((m:any)=>m.role==='user' && m.content.includes('只看我 2025 年三阶'))).toBe(true);
     expect(messages.some((m:any)=>m.role==='user' && m.content.includes('"viewerWcaId":"2017YANR02"'))).toBe(true);
   });
-  it.each(['我去年去了哪些国家参加比赛？每个国家多少场？','Which countries did I compete in during 2025?'])('preserves temporal constraints for the analytical planner: %s',async question=>{
+  it.each(['我去年去了哪些国家参加比赛？每个国家多少场？','Which countries did I compete in during 2025 for 4x4?'])('preserves temporal constraints for the analytical planner: %s',async question=>{
     const fetcher=vi.fn<typeof fetch>().mockImplementation(async()=>modelResponse({answer:'1. The requested countries require date-filtered records.\n2. The per-country counts cannot be confirmed without those records.'}));
     await answerSiteQuestion(question,'en',config,AbortSignal.timeout(5000),withCatalog(fetcher),[],'2017YANR02');
     expect(fetcher.mock.calls[0][0]).toBe('https://model.example/v1/chat/completions');
