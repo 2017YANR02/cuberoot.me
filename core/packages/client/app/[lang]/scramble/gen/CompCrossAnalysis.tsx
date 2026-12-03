@@ -15,7 +15,7 @@ import { LayoutGrid, BarChart3 } from '@app-foundation/icons/lucide';
 import { histogram, type Histogram } from '@/lib/comp-cross';
 import { reduceDigits, type ColorLetter } from '@/lib/cross-color-subset';
 import type { StepMapState, StepMetric } from './useStepMap';
-import { normScramble, type CompStepsState } from './useCompSteps';
+import { compStepKey, type CompStepsState } from './useCompSteps';
 import { stageLabel } from '@/lib/scramble-variants';
 import { persistItem } from '@/lib/safe-storage';
 import StackedBar, { type StackedSeg } from '@/components/StackedBar/StackedBar';
@@ -122,7 +122,7 @@ export default function CompCrossAnalysis({ sheets333, crossMap, ready, pre, ste
     const pm = pre.map;
     const live = metric === 'cross' ? crossMap : (step.map ?? EMPTY_MAP);
     return (scr: string): number | null => {
-      const pv = pm?.get(normScramble(scr));
+      const pv = pm?.get(compStepKey(pm, scr) ?? '');
       if (pv) return reduceDigits(pv.slice(off, off + 6), letters);
       const d = live.get(scr);
       return d ? reduceDigits(d, letters) : null;

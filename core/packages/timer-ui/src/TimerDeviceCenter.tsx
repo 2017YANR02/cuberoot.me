@@ -1,9 +1,10 @@
-import { Bluetooth, Mic, Timer } from 'lucide-react';
+import { Bluetooth } from 'lucide-react';
 import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 
 import type { TimerDeviceKind } from '@cuberoot/shared/timer/device-contract';
 import { Menu } from '@app-foundation/ui-controls/glisse';
 import './timer-menu-surface.css';
+import { timerDeviceMenuIcons, timerDeviceMenuIconSize } from './timer-device-menu-icons';
 import { usePanelClamp } from './usePanelClamp';
 
 export { TIMER_DEVICE_CENTER_LABELS } from '@cuberoot/shared/timer/device-contract';
@@ -14,6 +15,7 @@ export interface TimerDeviceCenterItem {
   disabled?: boolean;
   id: string;
   icon?: ReactNode;
+  iconKey?: keyof typeof timerDeviceMenuIcons;
   /** Omit for host-owned utility actions, such as development tools. */
   kind?: TimerDeviceKind;
   label: string;
@@ -21,6 +23,7 @@ export interface TimerDeviceCenterItem {
 }
 
 export interface TimerDeviceCenterProps {
+  nativeMenu?: import('./native-timer-menu').NativeTimerMenu;
   triggerRef?: RefObject<HTMLButtonElement | null>;
   ariaLabel: string;
   className?: string;
@@ -43,7 +46,7 @@ export interface TimerDeviceCenterProps {
  * A connected smart cube opens directly when it is the sole action.
  */
 export function TimerDeviceCenter({
-  triggerRef: suppliedTriggerRef,
+  nativeMenu, triggerRef: suppliedTriggerRef,
   ariaLabel,
   className,
   children,
@@ -97,15 +100,27 @@ export function TimerDeviceCenter({
   usePanelClamp(Boolean(card && hasMenu), panelRef);
 
   if (!items.length) return null;
+  const rows = items.map(item => {
+    const iconKey = item.iconKey ?? item.kind ?? 'smart-cube';
+    const Icon = timerDeviceMenuIcons[iconKey];
+    return { item, asset: 'device-' + iconKey, icon: item.icon ?? <Icon aria-hidden="true" size={timerDeviceMenuIconSize} /> };
+  });
   return (
     <div className={`shell-device-center${active ? ' is-active' : ''}${className ? ` ${className}` : ''}`} data-no-timer>
       {directItem ? <button type="button" aria-haspopup="dialog" aria-label={directItem.label}
         className="shell-device-center-trigger" disabled={directItem.disabled} onClick={directItem.onSelect}
         ref={triggerRef} title={hideTooltip ? undefined : directItem.label}>
         {triggerContent ?? <Bluetooth aria-hidden="true" size={16} />}
-      </button> : <Menu ref={menuRef} aria-label={ariaLabel} icon={<Bluetooth aria-hidden="true" size={16} />}
-        items={items.map(item => ({
-          icon: item.icon ?? iconForKind(item.kind ?? 'smart-cube'),
+      </button> : nativeMenu ? <button type="button" ref={triggerRef} data-no-timer aria-haspopup="menu"
+        aria-label={ariaLabel} className="shell-device-center-trigger timer-native-menu-trigger" onClick={async event => {
+          const id = await nativeMenu(event.currentTarget, { groups: [{ label: '', items: rows.map(({ item, asset }) => ({
+            id: item.id, label: [item.label, item.detail].filter(Boolean).join(' · '), disabled: item.disabled,
+            iconClass: asset,
+          })) }] });
+          items.find(item => item.id === id)?.onSelect();
+        }}><Bluetooth aria-hidden="true" size={16} /></button> : <Menu ref={menuRef} aria-label={ariaLabel} icon={<Bluetooth aria-hidden="true" size={16} />}
+        items={rows.map(({ item, icon }) => ({
+          icon,
           label: <span className="shell-device-center-item-copy" data-connected={item.active || undefined}>
             <strong>{item.label}</strong>{item.detail && <small>{item.detail}</small>}
           </span>,
@@ -115,10 +130,4 @@ export function TimerDeviceCenter({
       {children}
     </div>
   );
-}
-
-function iconForKind(kind: TimerDeviceKind): ReactNode {
-  if (kind === 'stackmat') return <Mic aria-hidden="true" size={15} />;
-  if (kind === 'smart-timer') return <Timer aria-hidden="true" size={15} />;
-  return <Bluetooth aria-hidden="true" size={15} />;
 }

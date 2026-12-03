@@ -225,6 +225,8 @@ export {
   TimerScramblePreviewSettings,
 } from './TimerScramblePreviewSettings';
 export type { TimerScramblePreviewSettingsProps } from './TimerScramblePreviewSettings';
+export type { DifficultyHost } from './NativeDifficultyDialog';
+export type { NativeTimerMenu, TimerMenuChoice } from './native-timer-menu';
 export { TimerPuzzlePicker } from './TimerPuzzlePicker';
 export type {
   TimerPuzzlePickerGroup,

@@ -66,7 +66,7 @@ export function reportSummary(solve:Solve,summary:{stm:number;tps:number;fluency
     cell('stm','STM',String(summary.stm)),cell('tps','TPS',summary.tps.toFixed(2)),
     cell('fluency',tr({zh:'流畅',en:'Fluency'}),summary.fluency==null?'–':`${summary.fluency}%`),
     date&&{...cell('date',tr({zh:'日期',en:'Date'}),date.short),title:date.full},
-  ],'rc-summary','flow'),tag:'dl' as const};
+  ],date ? 'rc-summary' : 'rc-summary rc-solve-metrics','flow'),tag:'dl' as const};
 }
 
 export function reportTrainingSummary(solve: Solve,

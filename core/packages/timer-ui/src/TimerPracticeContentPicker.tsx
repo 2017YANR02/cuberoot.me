@@ -3,7 +3,8 @@ import { TimerPuzzlePicker } from './TimerPuzzlePicker';
 import { TIMER_OVERLAY_IDS, type TimerOverlayControlProps } from './timer-overlay-control';
 import './timer-practice-controls.css';
 
-export function TimerPracticeContentPicker({ entries, selectedId, label, disabled, readOnly, language, onSelect, open, onOpenChange }: TimerOverlayControlProps & {
+export function TimerPracticeContentPicker({ nativeMenu, entries, selectedId, label, disabled, readOnly, language, onSelect, open, onOpenChange }: TimerOverlayControlProps & {
+  nativeMenu?: import('./native-timer-menu').NativeTimerMenu;
   entries: readonly TimerPracticeContent[];
   selectedId?: string;
   label: string;
@@ -14,7 +15,7 @@ export function TimerPracticeContentPicker({ entries, selectedId, label, disable
 }) {
   const groups = [...new Map(entries.filter(item => item.group).map(item => [item.group!.id, item.group!])).values()];
   return <span className="timer-practice-control timer-practice-control--content">
-    <TimerPuzzlePicker showArrow={false} disabled={disabled} readOnly={readOnly} dataNoTimer
+    <TimerPuzzlePicker nativeEventMenu={nativeMenu} showArrow={false} disabled={disabled} readOnly={readOnly} dataNoTimer
       puzzleLabel={language === 'zh' ? '内容' : 'Content'} triggerLabel={label}
       selectedEvent={selectedId ?? ''} showSubmenuHeading={false} showItemIcons={false}
       open={open} onOpenChange={(next, details) => onOpenChange?.(next, { ...details, id: TIMER_OVERLAY_IDS.practiceContent })}

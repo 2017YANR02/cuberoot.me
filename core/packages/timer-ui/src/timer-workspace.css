@@ -142,16 +142,23 @@
 .timer-workspace[data-fold-axis='vertical'] {
   --timer-fold-columns: var(--timer-first-pane) var(--timer-hinge-gap) minmax(0, 1fr);
   --timer-fold-rows: auto minmax(0, 1fr);
-  --timer-fold-areas: 'topbar . panel' 'main . panel';
+  --timer-fold-areas: 'panel . topbar' 'panel . main';
 }
+.timer-workspace[data-fold-axis='vertical'][data-fold-solver],
 .timer-workspace[data-fold-axis='vertical']:has(> .timer-solver-rail [data-open='true']) {
   --timer-fold-areas: 'solver . topbar' 'solver . main';
 }
 .timer-workspace[data-fold-axis='vertical'][data-panel-open]:has(> .timer-solver-rail [data-open='true']) {
   --timer-fold-rows: auto minmax(0, 1fr) minmax(0, 1fr);
-  --timer-fold-areas: 'topbar . solver' 'main . solver' 'main . panel';
+  --timer-fold-areas: 'solver . topbar' 'solver . main' 'panel . main';
 }
 .timer-workspace[data-fold-axis] > .timer-solver-rail { display: none; }
+.timer-workspace.timer-workspace[data-portrait-solver] {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-areas: 'solver' 'topbar' 'main';
+}
+.timer-workspace.timer-workspace[data-portrait-solver] > .timer-solver-rail,
 .timer-workspace[data-fold-axis][data-fold-solver] > .timer-solver-rail,
 .timer-workspace[data-fold-axis] > .timer-solver-rail:has([data-open='true']) {
   grid-area: solver;
@@ -163,9 +170,9 @@
   overflow: auto;
 }
 
-/* The player spans the full upper pane below the header. Only the list scrolls
- * when there is room for the stage controls and playback bar. */
-.timer-workspace[data-fold-axis='horizontal'] > .timer-solver-rail .solver-panel-body:has(> [data-no-timer] > .stsv[data-player-beside-list]) {
+/* The solver gets the folded pane below the toolbar. Statistics follow it
+ * in the same scroll container, regardless of how many rows they contain. */
+.timer-workspace:is([data-fold-axis], [data-portrait-solver]) > .timer-solver-rail .solver-panel-body:has(> [data-no-timer] > .stsv[data-player-beside-list]) {
   display: flex;
   flex-direction: column;
   padding-block: 0;
@@ -179,7 +186,7 @@
 
   .stsv[data-player-beside-list] {
     display: grid;
-    flex: 1 0 0;
+    flex: 0 0 100%;
     min-block-size: 160px;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     grid-template-rows: auto auto minmax(44px, 1fr);
@@ -210,6 +217,17 @@
   .stsv-player .recon-player-canvas { flex: 1; aspect-ratio: auto; }
   .stsv-player .recon-player-controls { flex: none; padding-block: 0 4px; }
 }
+/* A tall side pane stacks playback above the solution list. */
+.timer-workspace[data-fold-axis='vertical'] > .timer-solver-rail .solver-panel-body:has(> [data-no-timer] > .stsv[data-player-beside-list]) {
+  .stsv[data-player-beside-list] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 3fr) auto auto minmax(44px, 2fr);
+  }
+  .stsv-player { grid-area: 1 / 1; }
+  .stsv-controls { grid-area: 2 / 1; }
+  .stsv-hint { grid-area: 3 / 1; }
+  .stsv-sols, .stsv > :is(.stsv-loading, .stsv-status) { grid-area: 4 / 1; }
+}
 .timer-workspace[data-fold-axis] > :is(.timer-workspace-panel, .timer-solo-main, .timer-solver-rail) {
   min-width: 0;
   min-height: 0;
@@ -217,8 +235,8 @@
 }
 .timer-workspace[data-fold-axis] > .timer-solo-topbar { min-width: 0; overflow-x: auto; }
 
-/* When the timer hides its chrome, retain the selected upper pane during the attempt. */
-.timer-workspace[data-fold-axis='horizontal'] > .timer-workspace-panel {
+/* Keep the selected fold pane visible during the attempt. */
+.timer-workspace[data-fold-axis] > .timer-workspace-panel {
   visibility: visible;
   opacity: 1;
   pointer-events: auto;

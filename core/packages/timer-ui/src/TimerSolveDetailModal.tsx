@@ -51,7 +51,7 @@ const COPY = {
   moveToSession: { en: 'Move to session', zh: '移到分组' },
   multiBlindResult: { en: 'Multi-Blind result', zh: '多盲成绩' },
   netScore: { en: 'Net score', zh: '净得分' },
-  noPenalty: { en: 'None', zh: '无' },
+  noPenalty: { en: 'No penalty', zh: '无罚时' },
   penalty: { en: 'Penalty', zh: '罚时' },
   penaltyHelp: {
     en: 'DNS = did not start — scored like a DNF in every average',
@@ -318,15 +318,15 @@ export function TimerSolveDetailModal({
 
   const penalty = (
     <label className="timer-solve-detail-penalty">
-      <span>{localize(COPY.penalty)}</span>
       <select
+        aria-label={localize(COPY.penalty)}
         data-history-action-id="solve.detail.penalty"
         disabled={action('solve.detail.penalty').disabled}
         onChange={(event) => onChangePenalty?.(event.target.value as Penalty)}
         title={localize(COPY.penaltyHelp)}
         value={solve.penalty}
       >
-        <option value="ok">{localize(COPY.noPenalty)}</option>
+        <option value="ok" aria-label={localize(COPY.noPenalty)}>✓</option>
         <option value="+2">+2</option>
         <option value="DNF">DNF</option>
         <option value="DNS">DNS</option>

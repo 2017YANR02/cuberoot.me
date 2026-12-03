@@ -1,6 +1,7 @@
 'use client';
+import type { DifficultyHost } from './NativeDifficultyDialog';
+import { TimerDifficultyEditor, difficultyColor, difficultyMethod } from './TimerDifficultyEditor';
 import { TimerMenuPresence } from './TimerMenuSurface';
-import { MethodStagePicker } from './TimerPuzzlePicker';
 
 /**
  * GenDiffConfig — 随机状态来源的「难度」子面板(3×3 族项目)。
@@ -27,12 +28,10 @@ import {
   timerRandomDifficultyUiModel,
   type TimerRandomDifficultySettings,
 } from '@cuberoot/shared/timer/random-difficulty';
-import { SubsetColorPicker, useSubsetSelection, type TimerUiLanguage } from './TimerColorSubsetPicker';
-import { TimerRangeSlider } from './TimerRangeSlider';
-import { TimerDifficultyHelp } from './TimerDifficultyHelp';
-import { TimerDifficultyDialog } from './TimerDifficultyDialog';
+import type { TimerUiLanguage } from './TimerColorSubsetPicker';
 
 export interface TimerRandomDifficultyConfigProps {
+  nativeDifficulty?: DifficultyHost;
   disabled?: boolean;
   language: TimerUiLanguage;
   settings: TimerRandomDifficultySettings;
@@ -42,7 +41,7 @@ export interface TimerRandomDifficultyConfigProps {
 }
 
 export function TimerRandomDifficultyConfig({
-  disabled = false,
+  nativeDifficulty, disabled = false,
   language,
   onChange: persist,
   settings: savedSettings,
@@ -56,34 +55,15 @@ export function TimerRandomDifficultyConfig({
     else persist(patch);
   };
   const text = (copy: Readonly<Record<TimerUiLanguage, string>>) => copy[language];
-  // 底色子集:与真题难度筛共用同一个选择器(sel.subsetKey 是过滤性质,变了就写回)。
-  const sel = useSubsetSelection('cn', settings.genDiffColors);
-  const settingsColorsRef = useRef(settings.genDiffColors);
-  const applyingSettingsColorsRef = useRef(false);
-  useEffect(() => {
-    if (settingsColorsRef.current === settings.genDiffColors) return;
-    settingsColorsRef.current = settings.genDiffColors;
-    applyingSettingsColorsRef.current = true;
-    sel.selectByKey(settings.genDiffColors);
-  });
-  useEffect(() => {
-    if (applyingSettingsColorsRef.current) {
-      if (sel.subsetKey === settingsColorsRef.current) applyingSettingsColorsRef.current = false;
-      return;
-    }
-    if (sel.subsetKey === settingsColorsRef.current) return;
-    settingsColorsRef.current = sel.subsetKey;
-    onChange({ genDiffColors: sel.subsetKey });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sel.subsetKey]);
-
-  const model = timerRandomDifficultyUiModel({ ...settings, genDiffColors: sel.subsetKey });
+  const model = timerRandomDifficultyUiModel(settings);
   const { body, eoAxis, gapText, hi, lo, method, methods, pureEo, showColors, showSlots, slot, slotNames, stage } = model;
   useEffect(() => {
     const patch = reconcileTimerRandomDifficultySettings(settings, model);
     if (Object.keys(patch).length) onChange(patch);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settings.genDiffOn, model.variant, stage, model.stepMin, model.allowed.at(-1), model.allowed.length]);
+
+  const rangePatch = (value?: [number, number]) => value ? timerRandomDifficultyRangePatch(model, ...value) : {};
 
   const diffToggle = (
     <button ref={difficultyTriggerRef} type="button" className="timer-difficulty-trigger" aria-haspopup="dialog"
@@ -97,84 +77,34 @@ export function TimerRandomDifficultyConfig({
       {/* 设置仅在弹窗中显示，来源条不留空的内联面板。 */}
       {toggleSlot && createPortal(diffToggle, toggleSlot)}
       {!toggleSlot && diffToggle}
-      <TimerMenuPresence>{draft !== null && (
-        <TimerDifficultyDialog anchorRef={difficultyTriggerRef} language={language} disabled={disabled} onClose={() => setDraft(null)}
-          onApply={() => { persist(draft); setDraft(null); }}
-          onClear={() => { persist({ genDiffOn: false }); setDraft(null); }}>
-          <div className="timer-random-difficulty-config">
-            {body && (
-              <div className="timer-random-difficulty-body">
-                <div className="timer-random-difficulty-options">
-                  {showColors && (
-                    <SubsetColorPicker disabled={disabled} sel={sel} language={language} />
-                  )}
-                  <MethodStagePicker
-                    disabled={disabled} isZh={language === 'zh'} method={method} stage={stage}
-                    methods={methods} stagesOf={timerRandomDifficultyStagesOf}
-                    onSelect={(m, s) => onChange(timerRandomDifficultySelection(m, s))}
-                  />
-                  {pureEo && (
-                    <select className="timer-random-difficulty-select" disabled={disabled}
-                      aria-label={text(COPY.eoAxis)} value={eoAxis}
-                      onChange={(event) => onChange({
-                        genDiffEoAxis: event.target.value === 'best' ? 'best' : Number(event.target.value) as 0 | 1 | 2,
-                      })}>
-                      <option value="best">{text(COPY.bestAxis)}</option>
-                      {([2, 1, 0] as const).map(axis => (
-                        <option key={axis} value={axis}>
-                          {text(COPY.fixedAxis).replace('{axis}', EO_AXIS_LABELS[axis])}
-                        </option>
-                      ))}
-                    </select>
-                  )}
-                  {showSlots && (
-                    <select
-                      className="timer-random-difficulty-select"
-                      disabled={disabled}
-                      value={slot}
-                      onChange={(event) => onChange({ genDiffSlot: Number(event.target.value) })}
-                      // 砖挑的是块(角),不是 F2L 槽 —— 名字同形(FR/FL/BL/BR),含义不同。
-                      aria-label={stage === 'block222'
-                        ? text(COPY.block)
-                        : text(COPY.f2lSlot)}
-                    >
-                      <option value={TIMER_RANDOM_DIFFICULTY_BEST_SLOT}>
-                        {stage === 'block222' ? text(COPY.bestBlock) : text(COPY.bestSlot)}
-                      </option>
-                      {slotNames.map((name, i) => (
-                        <option key={name} value={i}>{name}</option>
-                      ))}
-                    </select>
-                  )}
-                </div>
-                <div className="timer-random-difficulty-range">
-                  <TimerRangeSlider
-                    min={model.stepMin}
-                    max={model.stepMax}
-                    allowed={model.allowed}
-                    value={[lo, hi]}
-                    onChange={([a, b]) => onChange(timerRandomDifficultyRangePatch(model, a, b))}
-                    marks={model.marks}
-                    ariaLabel={text(COPY.steps)}
-                    disabled={disabled}
-                  />
-                </div>
-              </div>
-            )}
-
-            {/* div 而非 p:InfoTooltip 展开的气泡是 div,套在 p 里是非法嵌套(浏览器会自动闭合 p,
-                服务端与客户端的 DOM 因此对不上 → hydration 报错)。 */}
-            {gapText && (
-              <div className="timer-random-difficulty-hint">
-                {text(COPY.rare).replace('{gaps}', gapText)}
-                <TimerDifficultyHelp
-                  content={text(COPY.answerWhy).replace('{god}', String(model.stepMax))}
-                  label={text(COPY.moreInfo)}
-                />
-              </div>
-            )}
-          </div>
-        </TimerDifficultyDialog>
+      <TimerMenuPresence animate={!nativeDifficulty}>{draft !== null && (
+        <TimerDifficultyEditor variant="random" nativeDifficulty={nativeDifficulty} anchorRef={difficultyTriggerRef}
+          language={language} disabled={disabled}
+          fields={body ? [
+            ...(showColors ? [difficultyColor(settings.genDiffColors, language, genDiffColors => onChange({ genDiffColors }))] : []),
+            difficultyMethod({ method, stage, methods, stagesOf: timerRandomDifficultyStagesOf, isZh: language === 'zh' },
+              (m, s) => onChange(timerRandomDifficultySelection(m, s))),
+            ...(pureEo ? [{
+              id: 'axis', value: String(eoAxis), ariaLabel: text(COPY.eoAxis),
+              options: [{ id: 'best', label: text(COPY.bestAxis) }, ...([2, 1, 0] as const).map(axis => ({
+                id: String(axis), label: text(COPY.fixedAxis).replace('{axis}', EO_AXIS_LABELS[axis]),
+              }))],
+              onSelect: (value: string) => onChange({ genDiffEoAxis: value === 'best' ? 'best' : Number(value) as 0 | 1 | 2 }),
+            }] : []),
+            ...(showSlots ? [{
+              id: 'slot', value: String(slot), ariaLabel: text(stage === 'block222' ? COPY.block : COPY.f2lSlot),
+              options: [{ id: String(TIMER_RANDOM_DIFFICULTY_BEST_SLOT), label: text(stage === 'block222' ? COPY.bestBlock : COPY.bestSlot) },
+                ...slotNames.map((label, i) => ({ id: String(i), label }))],
+              onSelect: (value: string) => onChange({ genDiffSlot: Number(value) }),
+            }] : []),
+          ] : []}
+          range={body ? { min: model.stepMin, max: model.stepMax, allowed: model.allowed, marks: model.marks,
+            value: [lo, hi], ariaLabel: text(COPY.steps) } : undefined}
+          notice={gapText ? { text: text(COPY.rare).replace('{gaps}', gapText),
+            help: { text: text(COPY.answerWhy).replace('{god}', String(model.stepMax)), label: text(COPY.moreInfo) } } : undefined}
+          onRange={value => onChange(rangePatch(value))}
+          onApply={value => persist({ ...draft, ...rangePatch(value) })}
+          onClear={() => persist({ genDiffOn: false })} onClose={() => setDraft(null)} />
       )}</TimerMenuPresence>
     </>
   );

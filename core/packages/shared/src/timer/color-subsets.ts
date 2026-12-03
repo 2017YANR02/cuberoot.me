@@ -101,6 +101,19 @@ export function timerColorSubsetOptions(mode: TimerColorMode): TimerColorSubsetO
   }
 }
 
+export const TIMER_COLOR_MODE_LABEL = {
+  dual: { en: 'Dual', zh: '双色' },
+  cn: { en: 'CN', zh: '六色' },
+  single: { en: 'Single', zh: '单色' },
+  quad: { en: 'Quad', zh: '四色' },
+} as const;
+
+export function timerColorSubsetGroups(language: 'zh' | 'en') {
+  return TIMER_COLOR_MODE_ORDER.map(mode => ({
+    mode, label: TIMER_COLOR_MODE_LABEL[mode][language], options: timerColorSubsetOptions(mode),
+  }));
+}
+
 export function timerAllColorSubsetOptions(): TimerColorSubsetOption[] {
   return TIMER_COLOR_MODE_ORDER.flatMap(timerColorSubsetOptions);
 }

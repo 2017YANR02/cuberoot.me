@@ -125,6 +125,14 @@
   font: inherit;
 }
 
+.timer-solve-detail-penalty select {
+  appearance: none;
+  min-inline-size: 44px;
+  padding-inline: 4px;
+  text-align: center;
+  text-align-last: center;
+}
+
 .timer-solve-detail-move,
 .timer-solve-detail-comment {
   display: grid;
@@ -368,9 +376,8 @@
 
 .timer-solve-detail-full-head {
   flex: none;
-  padding: max(10px, var(--sat, env(safe-area-inset-top))) max(16px, env(safe-area-inset-right)) 10px
+  padding: max(4px, var(--sat, env(safe-area-inset-top))) max(16px, env(safe-area-inset-right)) 2px
     max(16px, env(safe-area-inset-left));
-  border-bottom: 1px solid var(--shell-divider);
 }
 
 .timer-solve-detail-full-head .timer-solve-detail-inner {
@@ -380,6 +387,12 @@
   gap: 8px 12px;
 }
 
+.timer-solve-detail-modal--full:not(.timer-solve-detail-modal--bounded) .timer-solve-detail-inner:has(> .timer-solve-detail-header-actions) {
+  flex-wrap: nowrap;
+  column-gap: clamp(3px, 1vw, 12px);
+}
+.timer-solve-detail-full-head .timer-solve-detail-header-actions { margin-inline-start: auto; }
+.timer-solve-detail-header-actions + .timer-solve-detail-close { margin-left: 0; flex: none; }
 .timer-solve-detail-full-head h2 { margin: 0; }
 .timer-solve-detail-full-head time {
   color: var(--muted-foreground);
@@ -414,7 +427,7 @@
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior-y: contain;
-  padding: 16px max(16px, env(safe-area-inset-right))
+  padding: 2px max(16px, env(safe-area-inset-right))
     max(40px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
 }
 

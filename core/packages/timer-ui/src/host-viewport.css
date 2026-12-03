@@ -28,12 +28,12 @@
   padding: 0;
 }
 :root[data-host-viewport] .timer-solve-detail-full-head {
-  padding: max(10px, var(--host-safe-top)) max(16px, var(--host-safe-right)) 10px
-    max(16px, var(--host-safe-left));
+  padding-top: max(4px, var(--host-safe-top));
+  padding-inline: max(16px, var(--host-safe-left)) max(16px, var(--host-safe-right));
 }
 :root[data-host-viewport] .timer-solve-detail-full-body {
-  padding: 16px max(16px, var(--host-safe-right))
-    max(40px, var(--host-safe-bottom)) max(16px, var(--host-safe-left));
+  padding-inline: max(16px, var(--host-safe-left)) max(16px, var(--host-safe-right));
+  padding-bottom: max(40px, var(--host-safe-bottom));
 }
 :root[data-host-viewport] .solver-sheet {
   inset: 0;
@@ -58,7 +58,9 @@
   padding: 0 var(--host-safe-right) var(--host-safe-bottom) var(--host-safe-left);
 }
 @media (max-width: 720px) {
-  :root[data-host-top-bar] .settings-modal-head {
+  :root[data-host-top-bar] :is(.settings-modal-head, .solver-sheet-head) {
+    box-sizing: border-box;
+    min-height: calc(var(--host-top-bar-top) + var(--host-top-bar-height) + 8px);
     padding: var(--host-top-bar-top) max(16px, var(--host-top-bar-right)) 8px max(16px, var(--host-top-bar-left));
   }
 }
@@ -79,9 +81,10 @@
   height: 100%;
   max-height: 100%;
 }
-:root[data-host-hinge] :is(.settings-modal-head, .timer-solve-detail-full-head, .solver-sheet-head) {
+:root[data-host-hinge] :is(.settings-modal-head, .solver-sheet-head) {
   padding: 12px 16px;
 }
+:root[data-host-hinge] .timer-solve-detail-full-head { padding: 4px 16px 2px; }
 :root[data-host-hinge] :is(.timer-solve-detail-full-body, .solver-sheet .solver-sheet-body) {
   padding: 0 16px 16px;
 }

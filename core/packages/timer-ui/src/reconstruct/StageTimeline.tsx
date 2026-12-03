@@ -37,9 +37,7 @@ export default function StageTimeline({totalMs, stages, focus, selected, onRepla
   const unit = t('秒','s');
   const percent = (ms:number) => Math.max(0,Math.min(100,100*ms/totalMs))+'%';
   return <section className="rr-timeline" data-site-surface="panel" aria-label={t('整局时间轴','Solve timeline')}>
-    <div className="rr-timeline-head"><h4>{t('整局时间轴','Solve timeline')}</h4>
-      <div className="rr-time-key"><span>{t('起手前','Entry')}</span><span>{t('执行','Execution')}</span></div>
-    </div>
+    <div className="rr-time-key"><span>{t('观察','Observation')}</span><span>{t('执行','Execution')}</span></div>
     <div className="rr-timeline-chart">
       <div className="rr-time-axis" aria-hidden="true">
         <span>{t('阶段','Stage')}</span>
@@ -54,7 +52,7 @@ export default function StageTimeline({totalMs, stages, focus, selected, onRepla
         const label = [s.label, s.slot].filter(Boolean).join(' · ');
         const detail = [
           hasBar && sec(Math.max(0,cumulativeMs-stepMs))+'–'+sec(cumulativeMs)+' s',
-          recognitionMs!=null && t('起手前 ','Entry ')+sec(recognitionMs)+' s',
+          recognitionMs!=null && t('观察 ','Observation ')+sec(recognitionMs)+' s',
           executionMs!=null && t('执行 ','Execution ')+sec(executionMs)+' s',
         ].filter(Boolean).join(' · ');
         const range = stageReplayRange(s);

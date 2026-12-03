@@ -1,5 +1,6 @@
 'use client';
 
+import { toggleTimerResultsPanel } from '@cuberoot/shared/timer/history';
 import { TIMER_SOLO_STAT_RAIL_KEYS, timerSoloStatRailRows } from '@cuberoot/shared/timer/solo-layout';
 import { Bluetooth, Mic } from 'lucide-react';
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
@@ -150,7 +151,7 @@ export interface TimerStatRailProps {
     ao12: string;
   };
   trainingSummaries?: TimerStatRailProps['summary'][];
-  onClick?: () => void;
+  panelActions?: { openTimes(): void; close(): void };
 }
 
 const STAT_RAIL_COPY = {
@@ -165,7 +166,7 @@ export function TimerStatRail({
   language,
   summary,
   trainingSummaries,
-  onClick,
+  panelActions,
 }: TimerStatRailProps) {
   const copy = STAT_RAIL_COPY[language];
   const items = timerSoloStatRailRows(summary);
@@ -175,7 +176,7 @@ export function TimerStatRail({
       className={`shell-stat-rail surface-chrome${className ? ` ${className}` : ''}`}
       data-no-timer
       disabled={disabled}
-      onClick={onClick}
+      onClick={panelActions && (() => toggleTimerResultsPanel(!!ariaExpanded, panelActions.openTimes, panelActions.close))}
       title={copy.title}
       type="button"
     >

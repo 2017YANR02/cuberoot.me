@@ -150,3 +150,13 @@
   justify-content: space-between;
   gap: 16px;
 }
+
+.timer-scramble-source-popup[data-native-details] { display: block; }
+.timer-scramble-source-popup[data-native-details] .timer-scramble-source-options { display: none; }
+.timer-scramble-source-popup[data-native-details] .timer-scramble-source-secondary {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  width: min(360px, calc(100vw - 32px));
+  max-width: none;
+}

@@ -365,7 +365,7 @@ export default function SheetView({ sheet, compId, isZh, t, clockColors, sq1Colo
       rows.push(
         <tr key={`stats-${i}`} className="gen-tn-statistics-row">
           <td colSpan={colSpan}>
-            <ScrambleStatistics compId={compId} event={event} scramble={a.scramble} optimalScramble={a.optimalScramble} />
+            <ScrambleStatistics compId={compId} event={event} scramble={a.scramble} solutionScramble={shownScr} optimalScramble={a.optimalScramble} />
           </td>
         </tr>,
       );

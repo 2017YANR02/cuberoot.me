@@ -1,9 +1,6 @@
 /* Stage rows share one elapsed-time scale, including when the chat is narrow. */
 .rr-timeline { container-type:inline-size; box-sizing:border-box; min-width:0; padding:14px 16px; color:var(--foreground); border:1px solid var(--border-default); border-radius:var(--radius); background:var(--card); font-variant-numeric:tabular-nums; --time-entry:var(--accent); --time-execution:var(--muted-foreground); }
-.rr-timeline-head h4 { margin:3px 0 5px; font-size:1.05rem; line-height:1.35; }
-.rr-timeline-head,.rr-time-key { display:flex; align-items:center; gap:12px; }
-.rr-timeline-head { justify-content:space-between; flex-wrap:wrap; }
-.rr-time-key { color:var(--muted-foreground); font-size:.8rem; }
+.rr-time-key { display:flex; align-items:center; justify-content:flex-end; gap:12px; color:var(--muted-foreground); font-size:.8rem; }
 .rr-time-key span { display:inline-flex; align-items:center; gap:5px; }
 .rr-time-key span::before { content:""; height:8px; width:8px; border-radius:2px; background:var(--time-entry); }
 .rr-time-key span+span::before { background:var(--time-execution); }

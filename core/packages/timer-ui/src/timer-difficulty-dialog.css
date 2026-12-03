@@ -32,13 +32,12 @@
   background: transparent;
   box-shadow: 0 8px 24px color-mix(in srgb, var(--foreground) 14%, transparent);
 }
-.timer-difficulty-dialog .timer-random-difficulty-body,
-.timer-difficulty-dialog .timer-wca-difficulty-body {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 16px;
-  margin: 0;
+.timer-difficulty-dialog :is(.timer-random-difficulty-options, .timer-wca-difficulty-options)
+  + :is(.timer-random-difficulty-range, .timer-wca-difficulty-range) {
+  margin-block-start: 16px;
+}
+.timer-difficulty-dialog .pp-trigger--active {
+  color: var(--foreground);
 }
 .timer-difficulty-dialog .timer-difficulty-close {
   justify-content: flex-end;

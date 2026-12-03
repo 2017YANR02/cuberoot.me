@@ -3,6 +3,12 @@ import type { TimerHistoryTagId } from './history-tags';
 import { effectiveMs, type Penalty, type Solve } from './types';
 import { formatSolveResult } from './stats';
 
+/** The summary opens Times from the timer and dismisses either results tab. */
+export function toggleTimerResultsPanel(expanded: boolean, openTimes: () => void, close: () => void): void {
+  if (expanded) close();
+  else openTimes();
+}
+
 export const TIMER_RESULTS_TABS_COPY = {
   times: { en: 'Times', zh: '成绩' },
   stats: { en: 'Stats', zh: '统计' },

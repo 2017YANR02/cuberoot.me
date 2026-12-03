@@ -8,6 +8,29 @@
     font-size: 0.8rem;
     line-height: 1.5;
 }
+.scramble-statistics a:any-link {
+    color: inherit;
+    text-decoration: none;
+}
+.scramble-statistics.scramble-statistics-panel {
+  font-weight: 300;
+  box-sizing: border-box;
+  border: 1px solid var(--border-default);
+  border-radius: 8px;
+  padding: 8px 12px;
+}
+
+.scramble-statistics.scramble-statistics-panel :is(th, td, b) {
+  font-weight: inherit;
+}
+.scramble-statistics.scramble-statistics-panel :is(
+  .scramble-statistics-matrix + .scramble-statistics-header,
+  .scramble-statistics-group
+) {
+  border-top: 1px solid var(--border-default);
+  padding-top: 0.4rem;
+}
+
 .scramble-statistics-header {
     display: grid;
     grid-template-columns: var(--scramble-statistics-label-width) repeat(5, minmax(0, 1fr));

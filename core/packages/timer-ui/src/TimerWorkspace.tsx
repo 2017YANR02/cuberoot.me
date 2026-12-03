@@ -24,7 +24,8 @@ export function useTimerWideLayout({ useHostContent = true }: { useHostContent?:
     (host.bounds.width > host.bounds.height && host.content.width >= 400);
 }
 
-export function TimerWorkspace({ active = true, panelOpen = false, recap, soloLayout, resizeLabel = 'Resize panel', children, className = '', style, ...props }: HTMLAttributes<HTMLDivElement> & {
+export function TimerWorkspace({ active = true, portraitSolver = false, panelOpen = false, recap, soloLayout, resizeLabel = 'Resize panel', children, className = '', style, ...props }: HTMLAttributes<HTMLDivElement> & {
+  portraitSolver?: boolean;
   active?: boolean; panelOpen?: boolean; recap?: ReactNode; resizeLabel?: string;
   /** Opt into the same bounded Solo canvas on Web and installed hosts. */
   soloLayout?: SoloLayout;
@@ -78,7 +79,8 @@ export function TimerWorkspace({ active = true, panelOpen = false, recap, soloLa
     }) } as CSSProperties}
     data-fold-axis={hinge ? (stacked ? 'horizontal' : 'vertical') : undefined}
     data-fit-viewport={soloLayout ? '' : undefined} data-spacing-flow={expandedSpacing ? '' : undefined}
-    data-wide-layout={wide ? '' : undefined}
+    data-portrait-solver={portraitSolver ? '' : undefined}
+    data-wide-layout={wide || portraitSolver ? '' : undefined}
     data-panel-open={active && (panelOpen || recapOpen) ? '' : undefined} data-recap-open={recapOpen ? '' : undefined}>
     {children}
     {active && wide && !hinge && (panelOpen || recapOpen) && <TimerWorkspaceDivider side="right" label={resizeLabel} />}

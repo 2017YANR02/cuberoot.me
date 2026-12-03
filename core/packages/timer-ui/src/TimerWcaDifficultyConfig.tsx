@@ -1,7 +1,8 @@
+import type { DifficultyHost } from './NativeDifficultyDialog';
+import { TimerDifficultyEditor, difficultyColor, difficultyMethod } from './TimerDifficultyEditor';
 import { TimerMenuPresence } from './TimerMenuSurface';
 import BoolToggle from './BoolToggle';
 import './compact-select.css';
-import { MethodStagePicker } from './TimerPuzzlePicker';
 import {
   normalizeTimerWcaDifficultySettings,
   reconcileTimerWcaDifficultySettings,
@@ -23,9 +24,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { TimerDifficultyHelp } from './TimerDifficultyHelp';
-import { SubsetColorPicker, type TimerUiLanguage } from './TimerColorSubsetPicker';
-import { TimerRangeSlider } from './TimerRangeSlider';
-import { TimerDifficultyDialog } from './TimerDifficultyDialog';
+import type { TimerUiLanguage } from './TimerColorSubsetPicker';
 
 export interface TimerWcaDifficultyLabels {
   colorSubsetAriaLabel: string;
@@ -44,6 +43,7 @@ export interface TimerWcaDifficultyLabels {
 }
 
 export interface TimerWcaDifficultyConfigProps {
+  nativeDifficulty?: DifficultyHost;
   adapter: TimerWcaDifficultyDataAdapter;
   disabled?: boolean;
   language: TimerUiLanguage;
@@ -74,7 +74,7 @@ const EMPTY_CATALOG: TimerWcaDifficultyCatalog = {
 /** Complete WCA difficulty UI/normalization shared verbatim by every timer host. */
 export function TimerWcaDifficultyConfig({
   adapter,
-  disabled = false,
+  nativeDifficulty, disabled = false,
   language,
   labels,
   onChange: persist,
@@ -168,6 +168,11 @@ export function TimerWcaDifficultyConfig({
 
   const colorOption = timerColorSubsetOption(normalized.wcaDiffColors);
 
+  const variantModel = (variant: string, stage?: string) => timerWcaDifficultyUiModel(wcaEventId, {
+    ...normalized, wcaDiffVariant: variant, ...(stage && { wcaDiffStage: stage }),
+  }, catalog, coverage);
+  const rangePatch = (value?: [number, number]) => value ? { wcaDiffSteps: timerInclusiveRange(...value) } : {};
+
   const difficultyToggle = (
     <button ref={difficultyTriggerRef} type="button" className="timer-difficulty-trigger" aria-haspopup="dialog"
       aria-expanded={draft !== null} data-active={(!model.locked && savedSettings.wcaDifficultyOn) || undefined}
@@ -198,61 +203,28 @@ export function TimerWcaDifficultyConfig({
       {topControlsSlot ? createPortal(<>{mergeSlot === undefined && mergeControl}{!toggleSlot && difficultyToggle}</>, topControlsSlot) : localControls}
       {toggleSlot && createPortal(difficultyToggle, toggleSlot)}
       {mergeSlot && createPortal(mergeControl, mergeSlot)}
-      <TimerMenuPresence>{draft !== null && (
-        <TimerDifficultyDialog anchorRef={difficultyTriggerRef} language={language} disabled={disabled} canApply={!model.locked}
-          onClose={() => setDraft(null)}
-          onApply={() => { persist(draft); setDraft(null); }}
-          onClear={() => { persist({ wcaDifficultyOn: false }); setDraft(null); }}>
-          {model.locked && (
-            <p className="timer-wca-difficulty-warning" role="status">{labels.unindexedCompetition}</p>
-          )}
-          {normalized.wcaDifficultyOn && (
-            <div className="timer-wca-difficulty-body">
-              <div className="timer-wca-difficulty-options">
-                {model.showColors && (
-                  <SubsetColorPicker
-                    ariaLabel={labels.colorSubsetAriaLabel}
-                    disabled={disabled || model.locked}
-                    language={language}
-                    sel={{
-                      colorMode: colorOption.mode,
-                      selectByKey: (wcaDiffColors) => onChange({ wcaDiffColors }),
-                      selectedColors: [...colorOption.colors],
-                      subsetKey: colorOption.key,
-                    }}
-                  />
-                )}
-                <MethodStagePicker
-                  disabled={disabled} stagesDisabled={model.locked} isZh={language === 'zh'} method={model.uiVariant} stage={model.dataStage}
-                  methods={model.variantOptions}
-                  stagesOf={v => {
-                    const next = timerWcaDifficultyUiModel(wcaEventId, { ...normalized, wcaDiffVariant: v }, catalog, coverage);
-                    return next.showStage ? next.stageOptions : [];
-                  }}
-                  onSelect={(v, s) => {
-                    const next = timerWcaDifficultyUiModel(wcaEventId, {
-                      ...normalized, wcaDiffVariant: v, ...(s ? { wcaDiffStage: s } : {}),
-                    }, catalog, coverage);
-                    onChange({ wcaDiffVariant: next.dataVariant, wcaDiffStage: next.dataStage });
-                  }}
-                />
-              </div>
-              {!model.locked && <div className="timer-wca-difficulty-range">
-                <TimerRangeSlider
-                  ariaLabel={model.isLength
-                    ? labels.scrambleLengthRangeAriaLabel
-                    : labels.rangeAriaLabel}
-                  disabled={disabled}
-                  marks={model.marks}
-                  max={model.stepMax}
-                  min={model.stepMin}
-                  onChange={range => onChange({ wcaDiffSteps: timerInclusiveRange(range[0], range[1]) })}
-                  value={[...model.selectedRange]}
-                />
-              </div>}
-            </div>
-          )}
-        </TimerDifficultyDialog>
+      <TimerMenuPresence animate={!nativeDifficulty}>{draft !== null && (
+        <TimerDifficultyEditor variant="wca" nativeDifficulty={nativeDifficulty} anchorRef={difficultyTriggerRef}
+          language={language} disabled={disabled} canApply={!model.locked}
+          fields={normalized.wcaDifficultyOn ? [
+            ...(model.showColors ? [{ ...difficultyColor(colorOption.key, language, wcaDiffColors => onChange({ wcaDiffColors }),
+              labels.colorSubsetAriaLabel), disabled: model.locked }] : []),
+            difficultyMethod({ method: model.uiVariant, stage: model.dataStage, methods: model.variantOptions,
+              isZh: language === 'zh', stagesDisabled: model.locked, stagesOf: variant => {
+                const next = variantModel(variant);
+                return next.showStage ? next.stageOptions : [];
+              } }, (variant, stage) => {
+                const next = variantModel(variant, stage);
+                onChange({ wcaDiffVariant: next.dataVariant, wcaDiffStage: next.dataStage });
+              }),
+          ] : []}
+          range={normalized.wcaDifficultyOn && !model.locked ? { min: model.stepMin, max: model.stepMax,
+            marks: model.marks, value: [...model.selectedRange],
+            ariaLabel: model.isLength ? labels.scrambleLengthRangeAriaLabel : labels.rangeAriaLabel } : undefined}
+          notice={model.locked ? { text: labels.unindexedCompetition } : undefined}
+          onRange={value => onChange(rangePatch(value))}
+          onApply={value => persist({ ...draft, ...rangePatch(value) })}
+          onClear={() => persist({ wcaDifficultyOn: false })} onClose={() => setDraft(null)} />
       )}</TimerMenuPresence>
     </>
   );

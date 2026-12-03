@@ -125,7 +125,7 @@ export function TimerLiveWatch({ transport, credential, language, host, classNam
             manual: tr({ zh: '手动', en: 'Manual' }), manualOption: tr({ zh: '手动输入', en: 'Manual input' }) }} onChange={() => {}} /></span>
       </>,
         liveStatus: status }}
-      stage={{ statistics: <TimerStatRail language={language} summary={stats} ariaExpanded={historyOpen} onClick={() => setHistoryOpen(v => !v)} /> }}
+      stage={{ statistics: <TimerStatRail language={language} summary={stats} ariaExpanded={historyOpen} panelActions={{ openTimes: () => setHistoryOpen(true), close: () => setHistoryOpen(false) }} /> }}
       timing={{ surfaceRef: surface, phase: state?.phase ?? 'idle', colorClass: `tf-${appearance.timerFont}`, fontScale: appearance.timerFontScale,
         digits: <LiveDigits state={state} online={online} clockOffset={live.clockOffset} />, interactive: false,
         ariaLabel: tr({ en: 'Shared timer', zh: '共享计时器' }),

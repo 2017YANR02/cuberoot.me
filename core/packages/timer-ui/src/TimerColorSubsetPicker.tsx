@@ -9,6 +9,9 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { usePanelClamp } from './usePanelClamp';
 import {
   TIMER_COLOR_DUAL_PAIRS,
+  TIMER_COLOR_MODE_ORDER,
+  TIMER_COLOR_MODE_LABEL,
+  timerColorSubsetGroups,
   TIMER_COLOR_GRADIENT_ORDER,
   TIMER_COLOR_HEX,
   TIMER_COLOR_LETTERS,
@@ -51,7 +54,7 @@ export function fillColorsForSubset(letters: ColorLetter[]): string[] {
 // 一个子集色块的内层 tile:单色实底,多色像切蛋糕一样从正方形中点等分扇形(所有颜色共用中点)。
 // picker 选项、六色 tile、RecentScrambles hero 圆点共用;外层尺寸/形状/边框由调用方的容器决定(配 overflow:hidden 裁切)。
 // 环形显示顺序使蓝绿、橙红、黄白各自相对；仅影响绘制，不改变子集 key 或菜单顺序。
-export function SubsetSwatch({ colors, highlight }: { colors: ColorLetter[]; highlight?: ColorLetter }) {
+export function SubsetSwatch({ colors, highlight }: { colors: readonly ColorLetter[]; highlight?: ColorLetter }) {
   // highlight = 多色档里「实际胜出/使用的那个底色」→ 走 SVG 分片,给该片描边;
   // 否则用廉价 conic-gradient(picker / hero 等全部现有调用方不变)。
   if (highlight && colors.length > 1) {
@@ -68,7 +71,7 @@ export function SubsetSwatch({ colors, highlight }: { colors: ColorLetter[]; hig
 const SWATCH_CORNERS: [number, [number, number]][] = [
   [45, [100, 0]], [135, [100, 100]], [225, [0, 100]], [315, [0, 0]],
 ];
-function SubsetSwatchPie({ colors, hiIndex }: { colors: ColorLetter[]; hiIndex: number }) {
+function SubsetSwatchPie({ colors, hiIndex }: { colors: readonly ColorLetter[]; hiIndex: number }) {
   const seg = 360 / colors.length;
   // 罗盘角(自正上、顺时针)→ 该射线与方形边界的交点(方形半宽 50)。
   const edge = (phiDeg: number): [number, number] => {
@@ -105,17 +108,7 @@ function SubsetSwatchPie({ colors, hiIndex }: { colors: ColorLetter[]; hiIndex: 
   );
 }
 
-// 菜单里的行序(用户指定):双 → 六 → 单 → 四。
-const MODE_ORDER: readonly ColorMode[] = ['dual', 'cn', 'single', 'quad'];
-const MODE_LABEL: Record<ColorMode, { zh: string; en: string
- }> = {
-  cn: { zh: '六色', en: 'CN' },
-  quad: { zh: '四色', en: 'Quad' },
-  dual: { zh: '双色', en: 'Dual'
-},
-  single: { zh: '单色', en: 'Single'
-},
-};
+export { TIMER_COLOR_MODE_LABEL } from '@cuberoot/shared/timer';
 
 export interface SubsetOption { id: string; key: string; colors: ColorLetter[] }
 
@@ -242,7 +235,7 @@ export function useUrlSubsetSelection(
       (color): color is ColorLetter => (COLOR_LETTERS as readonly string[]).includes(color),
     ))
     : allColorsKey;
-  const normalizedUrlKey = MODE_ORDER.some((mode) =>
+  const normalizedUrlKey = TIMER_COLOR_MODE_ORDER.some((mode) =>
     subsetOptionsFor(mode).some((option) => option.key === sortedUrlKey))
     ? sortedUrlKey
     : allColorsKey;
@@ -310,11 +303,11 @@ export function SubsetColorPicker({ sel, language, className, allOption, ariaLab
   }, [open]);
 
   const text = (copy: Readonly<Record<TimerUiLanguage, string>>) => copy[language];
-  const colorTitle = (colors: ColorLetter[]) =>
+  const colorTitle = (colors: readonly ColorLetter[]) =>
     (colors.length === COLOR_LETTERS.length
       ? text(TEXT.colorNeutral)
       : colors.map((c) => COLOR_NAME[c][language]).join(language === 'zh' ? '' : '+'));
-  const modeName = MODE_LABEL[sel.colorMode][language];
+  const modeName = TIMER_COLOR_MODE_LABEL[sel.colorMode][language];
   const curTitle = colorTitle(sel.selectedColors);
   const aggName = text(TEXT.all);
   const aggTitle = text(TEXT.allTitle);
@@ -355,11 +348,11 @@ export function SubsetColorPicker({ sel, language, className, allOption, ariaLab
             >{aggName}</button>
           )}
           {/* 两列网格(模式名 | 色块行),行用 Fragment 直接摊进网格 = 四档模式名左边缘自动对齐。 */}
-          {MODE_ORDER.map((m) => (
+          {timerColorSubsetGroups(language).map(({ mode: m, label, options }) => (
             <Fragment key={m}>
-              <span className="subset-picker-name is-row">{MODE_LABEL[m][language]}</span>
+              <span className="subset-picker-name is-row">{label}</span>
               <div className="subset-picker-swatches">
-                {subsetOptionsFor(m).map((opt) => {
+                {options.map((opt) => {
                   const active = opt.key === sel.subsetKey;
                   return (
                     <button

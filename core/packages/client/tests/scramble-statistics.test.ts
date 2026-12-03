@@ -82,3 +82,13 @@ it('reports a missing published shard as a load failure and allows immediate rec
   expect(recovered.failed).toBe(false);
   expect(recovered.steps.daisy).toEqual(Array(30).fill(3));
 });
+
+it('recovers Shenyang R1 G1 from official stage shards without an optimal-scramble lookup', async () => {
+  const original = "D' F2 B2 L' F B D L' F2 L2 D2 R2 U2 R B2 U' F2 L F'";
+  const displayed = "U' R U2 R2 U R D R2 F B' U B2 D2 L' D F D2 F";
+  vi.stubGlobal('fetch', vi.fn(async () =>
+    new Response(JSON.stringify({ [original]: [6, 6, 6, 6, 6, 6] }))));
+  const data = await fetchScrambleStatistics('ShenyangOpen2023', displayed, false);
+  expect(data.steps.std).toEqual([6, 6, 6, 6, 6, 6]);
+  expect((await fetchScrambleStatistics('ShenyangOpen2023', displayed + ' U', false)).steps).toEqual({});
+});

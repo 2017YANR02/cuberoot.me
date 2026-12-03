@@ -18,6 +18,7 @@ import {
   type CSSProperties,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { shouldIgnoreTimerTarget } from './useGestureWheel';
 
 export interface TimingSurfaceProps {
   phase: 'idle' | 'inspecting' | 'holding' | 'ready' | 'running' | 'stopped';
@@ -100,24 +101,33 @@ export default function TimingSurface({
   useEffect(() => {
     const surface = surfaceRef.current;
     if (!surface) return;
-    // The digits are a timing control. Cancel native long-press/selection
-    // defaults without swallowing the pointer events used to start/stop.
-    // A native non-passive listener is required to cancel touch defaults.
+    // On Apple touch devices the whole solo stage accepts a timing press,
+    // including the empty space outside the inner canvas.
+    const stage = layout === 'solo' && window.CSS?.supports?.('-webkit-touch-callout', 'none')
+      ? surface.closest<HTMLElement>('.timer-solo-main') : null;
+    const listenerRoot = stage ?? surface;
     const preventDefault = (event: Event) => {
-      if (!(event.target instanceof Element)) return;
-      const digits = event.target.closest('.timer-display');
-      if (!digits) return;
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      if (!target.closest('.timer-display')) {
+        if (!stage || shouldIgnoreTimerTarget(target) || stage.closest('[data-layout-editing]')) return;
+        if (event.type === 'touchstart') {
+          const scramble = target.closest('.timing-surface-scramble-top');
+          if (scramble && scramble.scrollHeight > scramble.clientHeight) return;
+          if (stage.scrollHeight > stage.clientHeight && getComputedStyle(stage).overflowY === 'auto') return;
+        }
+      }
       event.preventDefault();
     };
-    surface.addEventListener('touchstart', preventDefault, { passive: false });
-    surface.addEventListener('selectstart', preventDefault);
-    surface.addEventListener('contextmenu', preventDefault);
+    listenerRoot.addEventListener('touchstart', preventDefault, { passive: false });
+    listenerRoot.addEventListener('selectstart', preventDefault);
+    listenerRoot.addEventListener('contextmenu', preventDefault);
     return () => {
-      surface.removeEventListener('touchstart', preventDefault);
-      surface.removeEventListener('selectstart', preventDefault);
-      surface.removeEventListener('contextmenu', preventDefault);
+      listenerRoot.removeEventListener('touchstart', preventDefault);
+      listenerRoot.removeEventListener('selectstart', preventDefault);
+      listenerRoot.removeEventListener('contextmenu', preventDefault);
     };
-  }, [surfaceRef]);
+  }, [layout, surfaceRef]);
   useLayoutEffect(() => {
     const core = coreRef.current;
     const readout = readoutRef.current;

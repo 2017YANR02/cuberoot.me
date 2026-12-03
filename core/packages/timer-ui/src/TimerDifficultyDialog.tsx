@@ -7,17 +7,51 @@ import { usePopoverDismiss } from './usePopoverDismiss';
 import { modalFocusableElements } from './modal-focus';
 import './timer-difficulty-dialog.css';
 
-/** Difficulty editors own a draft; closing this shared dialog only cancels it. */
-export function TimerDifficultyDialog({ anchorRef, language, disabled, canApply = true, onClose, onApply, onClear, children }: {
+interface DialogProps {
   anchorRef: RefObject<HTMLButtonElement | null>;
   language: 'en' | 'zh';
-  disabled?: boolean;
-  canApply?: boolean;
   onClose(): void;
-  onApply(): void;
-  onClear(): void;
   children: ReactNode;
+}
+
+export function difficultyActions(language: DialogProps['language'], disabled = false, canApply = true) {
+  return [
+    { id: 'clear' as const, label: { en: 'Any difficulty', zh: '不限难度' }[language], disabled, primary: false },
+    { id: 'apply' as const, label: { en: 'Apply', zh: '应用' }[language], disabled: disabled || !canApply, primary: true },
+  ];
+}
+
+export function DifficultyFooter({ actions, select }: {
+  actions: ReturnType<typeof difficultyActions>;
+  select(id: 'clear' | 'apply'): void;
 }) {
+  return <footer className="timer-difficulty-actions">{actions.map(action =>
+    <button key={action.id} type="button" disabled={action.disabled} onClick={() => select(action.id)}
+      data-primary={action.primary || undefined}>{action.label}</button>
+  )}</footer>;
+}
+
+export function DifficultyClose({ label, onClose }: { label: string; onClose(): void }) {
+  return <div className="timer-room-dialog-head timer-difficulty-close">
+    <button type="button" aria-label={label} onClick={onClose}><X size={16} aria-hidden="true" /></button>
+  </div>;
+}
+
+export const difficultyCloseLabel = { en: 'Close', zh: '关闭' };
+
+/** Public dialog shell for callers supplying their own content. */
+export function TimerDifficultyDialog({ disabled, canApply, onApply, onClear, children, ...props }: DialogProps & {
+  disabled?: boolean; canApply?: boolean; onApply(): void; onClear(): void;
+}) {
+  return <DifficultySurface {...props}>
+    <DifficultyClose label={difficultyCloseLabel[props.language]} onClose={props.onClose} />
+    {children}
+    <DifficultyFooter actions={difficultyActions(props.language, disabled, canApply)}
+      select={id => id === 'apply' ? onApply() : onClear()} />
+  </DifficultySurface>;
+}
+
+export function DifficultySurface({ anchorRef, language, onClose, children }: DialogProps) {
   const panelRef = useRef<HTMLDivElement>(null);
   usePopoverDismiss(true, onClose, panelRef, anchorRef);
   useLayoutEffect(() => {
@@ -57,17 +91,6 @@ export function TimerDifficultyDialog({ anchorRef, language, disabled, canApply 
       event.stopPropagation();
       if (event.key === 'Escape') { onClose(); anchorRef.current?.focus(); }
     }}>
-    <div className="timer-room-dialog-head timer-difficulty-close">
-      <button type="button" aria-label={{ en: 'Close', zh: '关闭' }[language]} onClick={onClose}><X size={16} aria-hidden="true" /></button>
-    </div>
     {children}
-    <footer className="timer-difficulty-actions">
-      <button type="button" disabled={disabled} onClick={onClear}>
-        {{ en: 'Any difficulty', zh: '不限难度' }[language]}
-      </button>
-      <button type="button" disabled={disabled || !canApply} onClick={onApply} data-primary>
-        {{ en: 'Apply', zh: '应用' }[language]}
-      </button>
-    </footer>
   </TimerMenuSurface>, document.body);
 }

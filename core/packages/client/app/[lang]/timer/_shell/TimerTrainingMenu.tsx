@@ -4,7 +4,7 @@ import { useDouyinToolSurface } from '@/lib/douyin-content';
 import { DOUYIN_BASIC_TIMER_EVENTS } from '@cuberoot/shared/douyin-content';
 
 import { useMemo, type ReactNode } from 'react';
-import { TimerSoloControls, type TimerSoloControlsProps } from '@cuberoot/timer-ui/TimerSoloPage';
+import { TimerSoloControls } from '@cuberoot/timer-ui/TimerSoloPage';
 import { TimerPracticeMethodPicker, TimerPracticeContentPicker, TimerPuzzlePicker } from '@cuberoot/timer-ui';
 import { TIMER_EVENT_PICKER_GROUPS, timerEventIdFromSelector, type EventId } from '@cuberoot/shared/timer';
 import { useTimerSearchParams as useSearchParams } from '@/lib/timer-practice-url-adapter';
@@ -26,7 +26,7 @@ import { selectSessionForEvent } from '../_lib/storage/db';
 type PracticeMethod = 'train' | 'memo' | 'recognize';
 
 /** One content identity, with existing timer/trainer engines as its practice methods. */
-export default function TimerTrainingMenu({ currentEvent, disabled = false, showProject = false, onTimerEventChange, sourceControl, onAdvancedSettings, beforeSettings, layout }: {
+export default function TimerTrainingMenu({ currentEvent, disabled = false, showProject = false, onTimerEventChange, sourceControl, onAdvancedSettings, beforeSettings }: {
   currentEvent?: string;
   disabled?: boolean;
   showProject?: boolean;
@@ -34,7 +34,6 @@ export default function TimerTrainingMenu({ currentEvent, disabled = false, show
   sourceControl?: (onSelectCases?: () => void) => ReactNode;
   onAdvancedSettings?: () => void;
   beforeSettings?: ReactNode;
-  layout?: TimerSoloControlsProps['layout'];
 }) {
   const douyin = useDouyinToolSurface();
   const [training] = useQueryState('training');
@@ -132,7 +131,6 @@ export default function TimerTrainingMenu({ currentEvent, disabled = false, show
       onSelect={id => { const next = timerEventIdFromSelector(id); if (next && DOUYIN_BASIC_TIMER_EVENTS.includes(next)) onTimerEventChange?.(next); }}
     />}
     afterSource={beforeSettings}
-    layout={layout}
     settings={settingsControl}
   />;
 
@@ -247,7 +245,6 @@ export default function TimerTrainingMenu({ currentEvent, disabled = false, show
       language={tr({ en: 'en', zh: 'zh' }) as 'en' | 'zh'} onChange={chooseMethod} />}
     source={practiceSource}
     afterSource={beforeSettings}
-    layout={layout}
-    settings={practiceSource && !isRun ? settingsControl : undefined}
+    settings={settingsControl}
   />;
 }

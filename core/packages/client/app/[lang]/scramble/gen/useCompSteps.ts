@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { fetchCompSteps, type CompStepsVariant } from '@/lib/comp-steps';
-export { normScramble, type CompStepsVariant } from '@/lib/comp-steps';
+export { compStepKey, type CompStepsVariant } from '@/lib/comp-steps';
 
 export interface CompStepsState {
   map: Map<string, number[]> | null;

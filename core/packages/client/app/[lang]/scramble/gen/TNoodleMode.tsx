@@ -65,7 +65,7 @@ import CompCrossAnalysis, { type CrossFilter, type Metric, METRIC_OFFSET } from 
 import { useStepMap, type StepMetric, type StepMapState } from './useStepMap';
 import { SubsetColorPicker, useSubsetSelection } from '@/components/SubsetColorPicker/SubsetColorPicker';
 import { useCrossMap } from './useCrossMap';
-import { useCompSteps, normScramble } from './useCompSteps';
+import { useCompSteps, compStepKey } from './useCompSteps';
 import { displaySq1ForEvent } from '@cuberoot/shared/sq1-notation';
 import { useF2leoStepMap } from './useF2leoStepMap';
 import { useStageFamilyStepMap, useVariantStepMap, VARIANT_WASM_ID } from './useVariantStepMap';
@@ -970,7 +970,7 @@ export default function TNoodleMode({ t, isZh, showPreview, onTogglePreview, com
   const uncovered = useMemo(() => {
     if (!(showCross && is333Family) || !compSteps.ready) return NO_SCRAMBLES;
     if (!compSteps.map) return analysisScrambles;
-    return analysisScrambles.filter((s) => !compSteps.map!.has(normScramble(s)));
+    return analysisScrambles.filter((s) => compStepKey(compSteps.map!, s) === undefined);
   }, [showCross, is333Family, analysisScrambles, compSteps.ready, compSteps.map]);
   // std:非 cross 指标走实时 cross-step WASM(comp_steps 未覆盖的打乱);cross 走 JS crossA。
   const stdMetric = safeMetric;
@@ -1056,7 +1056,7 @@ export default function TNoodleMode({ t, isZh, showPreview, onTogglePreview, com
     const off = METRIC_OFFSET[m];
     // std cross 优先 JS 实时表(未收录比赛也有值);其余统一先查 comp_steps,再退引擎。
     if (variantEngine === 'std' && m === 'cross') { const d = crossA.map.get(scr); if (d) return d; }
-    const pv = compSteps.map?.get(normScramble(scr));
+    const pv = compSteps.map?.get(compStepKey(compSteps.map, scr) ?? '');
     if (pv && pv.length >= off + 6) return pv.slice(off, off + 6);
     if (variantEngine === 'std' && m === safeMetric) return stepLive.map?.get(scr);
     if (variantEngine === 'f2leo') {

@@ -1,4 +1,5 @@
 'use client';
+import { timerEventNxnSize } from '@cuberoot/shared/timer';
 import { useTimerLiveShare, TimerLiveShareSettings, TimerLiveShareStatus } from '@cuberoot/timer-ui/live-share';
 import { useInstalledCommunityDisabled } from '@/lib/installed-content';
 import { captureTimerLiveAttempt, timerLiveHistory, timerLiveCompletedAttempt, timerLiveSolveDetail, type TimerLiveCompletion } from '@cuberoot/shared/timer/live-share';
@@ -63,7 +64,7 @@ import dynamic from 'next/dynamic';
 import { isMiniProgramWebView } from '@/lib/miniprogram-bridge';
 import { useTranslation } from 'react-i18next';
 import { useQueryState, parseAsBoolean, parseAsString, parseAsStringEnum } from 'nuqs';
-import { AlertTriangle, ListOrdered, Box, Video } from '@app-foundation/icons/lucide';
+import { AlertTriangle, ListOrdered, Video } from '@app-foundation/icons/lucide';
 import { petReact } from '@/lib/deskpet';
 import {
   parseTrainingAssignmentDestination,
@@ -267,6 +268,7 @@ import GoalProgress from '../_components/GoalProgress';
 import RoundPanel from '../_components/RoundPanel';
 
 import SolverHints from '../_components/SolverHints';
+import ScrambleStatistics from '@/components/ScrambleStatistics';
 import SolverHintPanel, { HINTS_PARAM } from '../_components/SolverHintPanel';
 import ScrambleSourceBar from '../_components/ScrambleSourceBar';
 import { OLL_CASES } from '../_lib/scramble/algs/oll_cases';
@@ -3266,10 +3268,12 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
 
   // 解法提示(仅 333)。同一个组件在两处挂点里二选一:桌面进左侧 .shell-rail(展开成竖栏),
   // 手机进顶栏那一组控件的末尾(点开 = 全屏浮层)。写成一个变量,免得两处各写一遍 props。
-  const solverHintPanel = !douyin && event === '333'
+  const solverHintPanel = !douyin && timerEventNxnSize(event) === 3
     ? (
         <SolverHintPanel
           scramble={scramble}
+          solutionsFooter={wcaSource && <ScrambleStatistics panel compId={wcaSource.ci} event={wcaSource.e}
+            scramble={scramble} solutionScramble={scramble} resolveOriginal />}
           onScrambleChange={timerCanSwitchScramble(timer.phase) ? manualScrambles => {
             if (!canSwitchScramble()) return;
             updateSettings({ scrambleSource: 'manual', manualScrambles });
@@ -3454,7 +3458,21 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
       {pllChain.orderOpen && <PllChainOrderDialog order={pllChain.order} cases={pllChain.cases} defaults={pllChain.defaults}
         onSave={pllChain.saveOrder} onClose={() => pllChain.setOrderOpen(false)} />}
       {videoReview && <TimerVideoReviewDialog scramble={cameraSupportedEvent ? reviewScramble ?? scramble : ''} onClose={() => void setVideoReview(null)}
-        onTimedCapture={timedCameraAllowed && !cameraToggleDisabled ? openTimedCamera : undefined} />}
+        onTimedCapture={timedCameraAllowed && !cameraToggleDisabled ? openTimedCamera : undefined}
+        onSimulateCamera={timedCameraAllowed && !cameraToggleDisabled ? chooseSimulationFile : undefined} />}
+      {timedCameraAllowed && <input ref={simulationFileInput} hidden type="file" accept="video/*,.mp4,.mov,.webm" onChange={event => {
+        const file = event.currentTarget.files?.[0];
+        event.currentTarget.value = '';
+        if (!file || !timedCameraAllowed || cameraToggleDisabled) return;
+        void setVideoReview(null);
+        simulateCamera(file, () => {
+          const clock = timerHandleRef.current;
+          if (!externalTimerActiveRef.current && simulationAttempt.current && clock.snapshot().phase === 'running') clock.onPressDown();
+        });
+        setSimulationFile(file);
+        setCameraMounted(true);
+        setCameraOpen(true);
+      }} />}
       <TimerPrintController
         currentResult={digitsText}
         currentScramble={displayScramble}
@@ -3504,22 +3522,6 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
               }}>
               <Video size={16} aria-hidden />
             </button>}
-          {timedCameraAllowed && <>
-            <button type="button" className="shell-players-select" data-no-timer disabled={cameraToggleDisabled}
-              aria-pressed={!!simulationFile} onClick={chooseSimulationFile}>{simulationLabel}</button>
-            <input ref={simulationFileInput} hidden type="file" accept="video/*,.mp4,.mov,.webm" onChange={event => {
-              const file = event.currentTarget.files?.[0];
-              event.currentTarget.value = '';
-              if (!file || !timedCameraAllowed || cameraToggleDisabled) return;
-              simulateCamera(file, () => {
-                const clock = timerHandleRef.current;
-                if (!externalTimerActiveRef.current && simulationAttempt.current && clock.snapshot().phase === 'running') clock.onPressDown();
-              });
-              setSimulationFile(file);
-              setCameraMounted(true);
-              setCameraOpen(true);
-            }} />
-          </>}
           <TimerDeviceCenter
             triggerRef={bluetoothButtonRef}
             className="shell-topbar-device-center"
@@ -3561,7 +3563,7 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
                   }),
               ...(supportsSmartCube && fakeCubeEnabled ? [{
                 id: 'dev-fake-cube',
-                icon: <Box aria-hidden="true" size={15} />,
+                iconKey: 'fake-cube' as const,
                 label: tr({ zh: '假魔方', en: 'Fake cube' }),
                 onSelect: () => setDevFakeCubeOpen(true),
               }] : []),
@@ -3621,16 +3623,6 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
           )}</Tooltip>}
           <span className="shell-topbar-diff" data-no-timer ref={setDiffSlot} />
             </>}
-            layout={{
-              label: tr({ zh: '调整布局', en: 'Edit layout' }),
-              hideTooltip: true,
-              editing: layoutEditing,
-              disabled: !layoutEditing && timer.phase !== 'idle' && timer.phase !== 'stopped',
-              onToggle: () => {
-                if (layoutEditing) finishLayoutEditing();
-                else { layoutEditingRef.current = true; setLayoutEditing(true); }
-              },
-            }}
           />
           {/* 解法提示(手机形态)。桌面同一个组件挂在左侧 .shell-rail 里(见下),
               这里是二选一 —— 两处同时挂就有两个实例抢同一个 ?hints。 */}
@@ -3650,7 +3642,7 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
             language={timerLanguage}
             summary={stats}
             trainingSummaries={trainingStatistics}
-            onClick={() => setPanelTab(t => (t ? null : 'times'))}
+            panelActions={{ openTimes: () => setPanelTab('times'), close: closeResultsPanel }}
           />,
         }}
         solver={solverHintPanel}
@@ -3993,7 +3985,12 @@ children: <>
         contentKey={`${displayScramble}:${settings.showCubePreview}:${cubeConnected}`}
         hideableRegions={hasLiveCubePreview ? ['sourceGap'] : ['sourceGap', 'cubeGap']}
         onDone={finishLayoutEditing} />}
-      {settingsOpen && <SettingsPanel liveShare={liveShareSettings} event={event} actions={douyin ? moreItems.filter(item => !['more.drill', 'more.bld-helper', 'more.solver', 'more.bulk'].includes(item.id)) : moreItems} playersControl={playersControl} presenceControl={presenceControl} mergeSlotRef={setMergeSlot} onClose={closeSettings} onDataReplaced={() => { trainingRound.reset(); setByEvent(loadAll()); }} />}
+      {settingsOpen && <SettingsPanel
+        layoutAction={{
+          disabled: timer.phase !== 'idle' && timer.phase !== 'stopped',
+          onSelect: () => { layoutEditingRef.current = true; setLayoutEditing(true); },
+        }}
+        liveShare={liveShareSettings} event={event} actions={douyin ? moreItems.filter(item => !['more.drill', 'more.bld-helper', 'more.solver', 'more.bulk'].includes(item.id)) : moreItems} playersControl={playersControl} presenceControl={presenceControl} mergeSlotRef={setMergeSlot} onClose={closeSettings} onDataReplaced={() => { trainingRound.reset(); setByEvent(loadAll()); }} />}
 
       {infoToast && (
         <TimerInfoToast

@@ -7,6 +7,7 @@ export interface HostViewportLayout {
   content: ViewportRect;
   bar?: ViewportRect;
   hinge?: ViewportRect;
+  flatFoldPortrait?: boolean;
   topBar?: ViewportRect;
 }
 

@@ -55,6 +55,7 @@ import { tr } from '@/i18n/tr';
 import '@/components/wca-source.css';
 
 interface Props {
+  layoutAction: NonNullable<React.ComponentProps<typeof TimerSettingsPanel>['layoutAction']>;
   liveShare?: React.ReactNode;
   onClose: () => void;
   actions: readonly MoreMenuItem[];
@@ -90,7 +91,7 @@ function SettingsSection({ category, activeCategory, title, children, headerCont
   );
 }
 
-export default function SettingsPanel({ onClose, event, actions, presenceControl, playersControl, mergeSlotRef, onDataReplaced, liveShare }: Props) {
+export default function SettingsPanel({ layoutAction, onClose, event, actions, presenceControl, playersControl, mergeSlotRef, onDataReplaced, liveShare }: Props) {
   const s = useSettings();
   const douyin = useDouyinToolSurface();
   const optimalUser = useAuthUser();
@@ -235,7 +236,7 @@ export default function SettingsPanel({ onClose, event, actions, presenceControl
 
   return (
     <TimerSettingsPanel categories={douyin ? ['timer', 'smart-cube', 'appearance', 'sound', 'data', 'advanced'] : undefined} language={tr({ en: 'en', zh: 'zh' }) as 'en' | 'zh'}
-      actions={actions} renderActionLink={props => <AppLink {...props} prefetch={false} />}
+      layoutAction={layoutAction} actions={actions} renderActionLink={props => <AppLink {...props} prefetch={false} />}
       playersControl={playersControl}
       presenceControl={presenceControl}
       resetControl={<TimerResetSettings onReset={resetSettings} confirmReset={message => confirm(message)} localize={tr} />}

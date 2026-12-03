@@ -65,7 +65,7 @@
 .shell-topbar .shell-topbar-left .devcube-pill {
   height: 32px;
   padding-block: 0;
-  font-size: 13px;
+  font-size: var(--timer-topbar-label-size, 13px);
   line-height: 20px;
 }
 

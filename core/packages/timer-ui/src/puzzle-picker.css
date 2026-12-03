@@ -210,3 +210,6 @@
   .pp-popup--discovery .pp-item,
   .pp-favorite { min-height: 44px; }
 }
+
+.timer-native-menu-trigger { -webkit-tap-highlight-color: transparent; }
+.timer-native-menu-trigger:focus:not(:focus-visible) { outline: none; box-shadow: none; }

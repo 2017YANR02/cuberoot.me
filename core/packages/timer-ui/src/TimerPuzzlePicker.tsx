@@ -36,6 +36,8 @@ export interface TimerPuzzlePickerGroup {
 
 export interface TimerPuzzlePickerProps extends TimerOverlayControlProps {
   readOnly?: boolean;
+  /** Present flat event catalogs in the host system picker. */
+  nativeEventMenu?: import('./native-timer-menu').NativeTimerMenu;
   /** Optional catalog discovery; shared behavior, labels and storage scope supplied by host. */
   discovery?: {
     searchLabel: string;
@@ -84,6 +86,7 @@ export interface TimerPuzzlePickerProps extends TimerOverlayControlProps {
  */
 export function TimerPuzzlePicker({
   readOnly = false,
+  nativeEventMenu,
   dataNoTimer,
   discovery,
   disabled = false,
@@ -190,6 +193,7 @@ export function TimerPuzzlePicker({
   const selectedItem = groups
     .flatMap((group) => group.items)
     .find((item) => item.id === selectedPuzzle || item.children?.some(child => child.id === selectedPuzzle));
+  const useSystemPicker = nativeEventMenu && !discovery;
   const selectedChild = selectedItem?.children?.find(item => item.id === selectedPuzzle);
   const selectedChoice = selectedChild ?? selectedItem;
   const triggerText = triggerLabel ?? (selectedChild && !selectedChild.iconClass && !selectedChild.textLabel
@@ -293,6 +297,16 @@ export function TimerPuzzlePicker({
         if (submenuId) closeSubmenu();
         else close('escape', true);
       }}>
+      {useSystemPicker ? (
+        <button type="button" className="pp-trigger timer-native-menu-trigger" aria-haspopup="menu"
+          aria-label={puzzleLabel} disabled={disabled} onClick={async event => {
+            const id = await nativeEventMenu(event.currentTarget, {
+              groups,
+              selected: selectedPuzzle,
+            });
+            if (id !== undefined) select(id);
+          }}>{triggerContent}</button>
+      ) : (
       <button
         aria-controls={open ? popupId : undefined}
         aria-expanded={open}
@@ -327,7 +341,8 @@ export function TimerPuzzlePicker({
         {triggerContent}
         {showArrow && <ChevronDown className={pill ? `compact-select-arrow${open ? ' open' : ''}` : 'pp-trigger-chevron'} size={14} aria-hidden="true" />}
       </button>
-      <TimerMenuPresence>{open && (
+      )}
+      <TimerMenuPresence>{open && !useSystemPicker && (
         <TimerMenuSurface anchorRef={triggerRef} className={`pp-popup${hasSubmenus ? ' pp-popup--nested' : ''}${discovery ? ' pp-popup--discovery' : ''}${searchOnly ? ' pp-popup--search-only' : ''}`} id={popupId} ref={panelRef} role="menu"
           popover="manual" style={panelStyle}
           data-site-surface={hasSubmenus || searchOnly ? 'popover' : undefined}
@@ -452,33 +467,48 @@ export function TimerPuzzlePicker({
 }
 
 /** Shared method/stage presentation; callers retain supported options and data identities. */
-export function MethodStagePicker({ method, stage, methods, stagesOf, isZh, onSelect, disabled = false, stagesDisabled = false, openOnHover = true }: {
+interface MethodStageProps {
   method: string;
   stage: string;
   methods: readonly string[];
   stagesOf(method: string): readonly string[];
   stagesDisabled?: boolean;
   isZh: boolean;
-  onSelect(method: string, stage: string): void;
-  disabled?: boolean;
-  openOnHover?: boolean;
-}) {
+}
+
+export function methodStageMenu({ method, stage, methods, stagesOf, stagesDisabled, isZh }: MethodStageProps) {
   const labels = { zh: '方法与阶段', en: 'Method and stage' };
   const stages = stagesOf(method);
   const methodName = variantLabel(method, isZh);
   const stageName = stages.length ? stageLabel(stage, isZh) : '';
   const label = !stageName ? methodName : method === 'std' || methodName === stageName
     ? stageName : [methodName, stageName].join(' ');
-  return <TimerPuzzlePicker
-    openOnHover={openOnHover} openSelectedSubmenu
-    disabled={disabled} showArrow={false} showItemIcons={false}
-    showMenuHeadings={false} showSubmenuHeading={false}
-    puzzleLabel={labels[isZh ? 'zh' : 'en']} triggerLabel={label}
-    selectedEvent={stages.length ? JSON.stringify([method, stage]) : JSON.stringify([method, ''])}
-    groups={[{ id: 'methods', label: '', items: methods.map(key => ({
+  return {
+    puzzleLabel: labels[isZh ? 'zh' : 'en'], triggerLabel: label,
+    selectedEvent: JSON.stringify([method, stages.length ? stage : '']),
+    groups: [{ id: 'methods', label: '', items: methods.map(key => ({
       id: JSON.stringify([key, '']), label: variantLabel(key, isZh),
       children: stagesOf(key).map(value => ({ id: JSON.stringify([key, value]), label: stageLabel(value, isZh), disabled: stagesDisabled })),
-    })) }]}
+    })) }],
+  };
+}
+
+export function MethodStagePicker({ onSelect, disabled, openOnHover = true, ...props }: MethodStageProps & {
+  onSelect(method: string, stage: string): void;
+  disabled?: boolean;
+  openOnHover?: boolean;
+}) {
+  return <MethodMenu {...methodStageMenu(props)} disabled={disabled} openOnHover={openOnHover}
     onSelect={id => { const [nextMethod, nextStage] = JSON.parse(id) as [string, string]; onSelect(nextMethod, nextStage); }}
   />;
+}
+
+
+export function MethodMenu(props: ReturnType<typeof methodStageMenu> & {
+  onSelect(id: string): void;
+  disabled?: boolean;
+  openOnHover?: boolean;
+}) {
+  return <TimerPuzzlePicker openSelectedSubmenu showArrow={false} showItemIcons={false}
+    showMenuHeadings={false} showSubmenuHeading={false} {...props} />;
 }

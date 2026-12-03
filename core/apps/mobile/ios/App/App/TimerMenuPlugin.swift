@@ -1,0 +1,146 @@
+import UIKit
+import Capacitor
+
+@objc(TimerMenuPlugin)
+final class TimerMenuPlugin: CAPPlugin, CAPBridgedPlugin {
+    let identifier = "TimerMenuPlugin"
+    let jsName = "TimerMenu"
+    let pluginMethods: [CAPPluginMethod] = ["present", "needsTouchAnchors", "setTouchAnchors"].map {
+        CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise)
+    }
+    private weak var activeButton: TimerMenuButton?
+
+    private var touchAnchors: [Int: TimerMenuButton] = [:]
+
+    // Before iOS 17.4 a UIButton has to receive the original tap to open its menu.
+    @objc func needsTouchAnchors(_ call: CAPPluginCall) {
+        if #available(iOS 17.4, *) { call.resolve(["needed": false]) }
+        else { call.resolve(["needed": true]) }
+    }
+
+    @objc func setTouchAnchors(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            guard let web = self.bridge?.webView, let anchors = call.getArray("anchors") as? [[String: Any]] else {
+                call.resolve()
+                return
+            }
+            var current = Set<Int>()
+            for anchor in anchors {
+                guard let key = anchor["key"] as? Int, let x = anchor["x"] as? CGFloat,
+                      let y = anchor["y"] as? CGFloat, let width = anchor["width"] as? CGFloat,
+                      let height = anchor["height"] as? CGFloat else { continue }
+                current.insert(key)
+                let button: TimerMenuButton
+                if let existing = self.touchAnchors[key] { button = existing }
+                else {
+                    button = TimerMenuButton(type: .custom)
+                    button.showsMenuAsPrimaryAction = true
+                    button.menu = UIMenu(children: [UIDeferredMenuElement.uncached { [weak self, weak button] supply in
+                        guard let self, let button else { supply([]); return }
+                        button.supply = supply
+                        self.notifyListeners("requestMenu", data: ["key": key])
+                    }])
+                    self.touchAnchors[key] = button
+                    web.addSubview(button)
+                }
+                button.accessibilityLabel = anchor["label"] as? String
+                button.overrideUserInterfaceStyle = anchor["dark"] as? Bool == true ? .dark : .light
+                button.frame = CGRect(x: x, y: y, width: width, height: height)
+            }
+            for key in self.touchAnchors.keys.filter({ !current.contains($0) }) {
+                let button = self.touchAnchors.removeValue(forKey: key)
+                button?.finish()
+                button?.removeFromSuperview()
+            }
+            call.resolve()
+        }
+    }
+
+    @objc func present(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            let touchButton = call.getInt("key").flatMap { self.touchAnchors[$0] }
+            guard self.activeButton == nil, let web = self.bridge?.webView, web.window != nil,
+                  touchButton?.supply != nil || self.bridge?.viewController?.presentedViewController == nil,
+                  let groups = call.getArray("groups") as? [[String: Any]] else {
+                touchButton?.finish()
+                call.resolve()
+                return
+            }
+
+            let button = touchButton ?? TimerMenuButton(type: .custom)
+            var selectedID: String?
+            let selection = call.getString("selected")
+            let sections: [UIMenuElement] = groups.flatMap { group -> [UIMenuElement] in
+                let items = (group["items"] as? [[String: Any]] ?? []).compactMap {
+                    Self.element($0, selection: selection) { selectedID = $0 }
+                }
+                guard !items.isEmpty else { return [] }
+                let label = group["label"] as? String ?? ""
+                if groups.count == 1 && label.isEmpty { return items }
+                return [UIMenu(title: label, options: .displayInline, children: items)]
+            }
+            guard !sections.isEmpty else {
+                button.finish()
+                call.resolve()
+                return
+            }
+            if let supply = button.supply {
+                button.supply = nil
+                button.didClose = { call.resolve(selectedID.map { ["id": $0] } ?? [:]) }
+                supply(sections)
+                return
+            }
+            guard #available(iOS 17.4, *) else { call.resolve(); return }
+            button.menu = UIMenu(children: sections)
+            button.showsMenuAsPrimaryAction = true
+            button.overrideUserInterfaceStyle = call.getBool("dark") == true ? .dark : .light
+            button.frame = CGRect(x: call.getDouble("x") ?? 0, y: call.getDouble("y") ?? 0,
+                                  width: call.getDouble("width") ?? 1, height: call.getDouble("height") ?? 1)
+            button.didClose = { [weak self, weak button] in
+                button?.removeFromSuperview()
+                self?.activeButton = nil
+                call.resolve(selectedID.map { ["id": $0] } ?? [:])
+            }
+            web.addSubview(button)
+            self.activeButton = button
+            button.performPrimaryAction()
+        }
+    }
+
+    private static func element(_ item: [String: Any], selection: String?,
+                                choose: @escaping (String) -> Void) -> UIMenuElement? {
+        guard let id = item["id"] as? String, let label = item["label"] as? String else { return nil }
+        let image = (item["iconClass"] as? String).flatMap { UIImage(named: $0) }
+        let textIcon = image == nil ? item["textLabel"] as? String : nil
+        let title = textIcon.map { "\($0)  \(label)" } ?? label
+        let disabled = item["disabled"] as? Bool == true
+        if !disabled, let children = item["children"] as? [[String: Any]], !children.isEmpty {
+            return UIMenu(title: title, image: image, children: children.compactMap {
+                element($0, selection: selection, choose: choose)
+            })
+        }
+        return UIAction(title: title, image: image, attributes: disabled ? .disabled : [],
+                        state: selection == id ? .on : .off) { _ in choose(id) }
+    }
+}
+
+private final class TimerMenuButton: UIButton {
+    var didClose: (() -> Void)?
+    var supply: (([UIMenuElement]) -> Void)?
+
+    func finish() {
+        supply?([])
+        supply = nil
+        let completion = didClose
+        didClose = nil
+        completion?()
+    }
+
+    override func contextMenuInteraction(_ interaction: UIContextMenuInteraction,
+                                         willEndFor configuration: UIContextMenuConfiguration,
+                                         animator: UIContextMenuInteractionAnimating?) {
+        super.contextMenuInteraction(interaction, willEndFor: configuration, animator: animator)
+        let complete = { DispatchQueue.main.async { self.finish() } }
+        if let animator { animator.addCompletion(complete) } else { complete() }
+    }
+}

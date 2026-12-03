@@ -90,6 +90,9 @@
 .shell-topbar-left {
   --timer-topbar-control-size: 32px;
 }
+.timer-solo-topbar .shell-topbar-left {
+  --timer-topbar-label-size: clamp(14px, 3.5vw, 16px);
+}
 .shell-topbar-left .settings-popover-trigger,
 .shell-topbar-left .solo-layout-toggle {
   width: var(--timer-topbar-control-size);

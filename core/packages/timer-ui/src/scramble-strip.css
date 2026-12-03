@@ -78,6 +78,7 @@ html[data-theme=dark] { --scramble-fg: #fff; }
   white-space: pre-wrap;
 }
 .timer-scramble-source-meta {
+  font-weight: 300;
   font-family: var(--font-sans, sans-serif);
   word-spacing: normal;
 }
@@ -104,7 +105,7 @@ html[data-theme=dark] { --scramble-fg: #fff; }
   font-size: var(--timer-scramble-src-fs, 12px);
   line-height: 1.3;
   text-decoration: none;
-  color: var(--muted-foreground);
+  color: var(--foreground);
 }
 .scramble-src-flag,
 .scramble-src-event {
@@ -123,11 +124,8 @@ html[data-theme=dark] { --scramble-fg: #fff; }
   min-width: 0;
   max-width: 100%;
   overflow-wrap: anywhere;
-  font-weight: 600;
-  color: var(--foreground);
 }
 .scramble-src-evt { width: 1.05em; height: 1.05em; flex-shrink: 0; }
-.scramble-src-meta { color: var(--muted-foreground); }
 
 /* Rare WCA pool progress and public marks live beside the provenance link. */
 .scramble-pool-run {

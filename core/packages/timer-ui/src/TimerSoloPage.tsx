@@ -1,6 +1,6 @@
 'use client';
 import { useRef, useState, useSyncExternalStore, type ComponentProps, type ReactNode } from 'react';
-import { LayoutTemplate, Settings } from 'lucide-react';
+import { Settings } from 'lucide-react';
 import { SolverTriggerContext } from './solver-trigger-context';
 import { TimerTopbar, type TimerTopbarProps } from './TimerChrome';
 import { TimerStageLayout, type TimerStageLayoutProps } from './TimerStageLayout';
@@ -9,7 +9,6 @@ import './timer-solo-page.css';
 import { TimerTools, type TimerToolsProps } from './TimerTools';
 import TimingSurface from './TimingSurface';
 import { useHostViewportLayout } from './host-viewport';
-import { Tooltip } from './Tooltip';
 
 export interface TimerSoloControlsProps {
   project?: ReactNode;
@@ -17,7 +16,6 @@ export interface TimerSoloControlsProps {
   method?: ReactNode;
   source?: ReactNode;
   afterSource?: ReactNode;
-  layout?: { label: string; editing: boolean; disabled?: boolean; hideTooltip?: boolean; onToggle(): void };
   settings?: { label: string; disabled?: boolean; onOpen(): void };
 }
 
@@ -28,7 +26,7 @@ function markPracticeToolbar(selectors: HTMLDivElement | null) {
   return () => row.removeAttribute('data-practice-toolbar');
 }
 
-export function TimerSoloControls({ project, content, method, source, afterSource, layout, settings }: TimerSoloControlsProps) {
+export function TimerSoloControls({ project, content, method, source, afterSource, settings }: TimerSoloControlsProps) {
   return <>
     {project}
     {method ? <div className="timer-solo-practice-selectors" ref={markPracticeToolbar}>
@@ -37,11 +35,6 @@ export function TimerSoloControls({ project, content, method, source, afterSourc
       {source}
     </div> : <>{content}{source}</>}
     {afterSource}
-    {layout && <Tooltip content={layout.label} disabled={layout.hideTooltip}>{tip => (
-      <button {...tip} type="button" className="timer-solo-control solo-layout-toggle" data-no-timer
-        aria-label={layout.label} aria-pressed={layout.editing} disabled={layout.disabled}
-        onClick={layout.onToggle}><LayoutTemplate size={18} strokeWidth={1.6} aria-hidden="true" /></button>
-    )}</Tooltip>}
     {settings && <button type="button" className="timer-solo-control settings-popover-trigger" data-no-timer
       aria-label={settings.label} aria-haspopup="dialog" disabled={settings.disabled}
       onClick={settings.onOpen}><Settings size={18} aria-hidden="true" /></button>}
@@ -68,8 +61,8 @@ export function TimerSoloPage({ title, resizeLabel = 'Resize panel', topbar, sta
   const host = useHostViewportLayout();
   const hinge = host?.hinge;
   const wide = useTimerWideLayout();
-  const fullHeightDock = Boolean(wide && host && !hinge && host.bounds.width > host.bounds.height);
-  const separateSolver = fullHeightDock || Boolean(hinge && (!stage.fullscreen || hinge.width > hinge.height));
+  const fullHeightDock = wide && !hinge;
+  const separateSolver = host?.flatFoldPortrait || fullHeightDock || Boolean(hinge && (!stage.fullscreen || hinge.width > hinge.height));
   const rail = <div className="shell-rail timer-solver-rail" data-full-height-dock={fullHeightDock && !stage.fullscreen ? '' : undefined} data-no-timer>{solver}</div>;
   const [solverTriggerSlot, setSolverTriggerSlot] = useState<HTMLSpanElement | null>(null);
   const [previewHost, setPreviewHost] = useState<HTMLDivElement | null>(null);

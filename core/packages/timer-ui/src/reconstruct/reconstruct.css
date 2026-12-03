@@ -875,6 +875,19 @@
   .rc-modal-summary .rc-summary-big { font-size: 1.05rem; }
 }
 
+.rc-summary.rc-solve-metrics {
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr) repeat(3, minmax(0, 1fr));
+  column-gap: clamp(4px, 1vw, 12px);
+}
+.timer-solve-detail-full-body .rc-solve-metrics { margin-block: 0 4px; }
+.timer-solve-detail-full-body .rc-solve-metrics > .rc-summary-cell { padding-block: 0; }
+.timer-solve-detail-full-body .rc-solve-metrics dt { margin-bottom: 2px; }
+.rc-solve-metrics > .rc-summary-cell {
+  padding-inline: 0;
+  white-space: nowrap;
+}
+
 /* ── 「复盘对不对?」 ──────────────────────────────────────────────────
    一行两个按钮,紧跟在被评价的那张表后面。答对答错都不改数字,所以它不该
    长得像一个提交表单 —— 只有图标变色。 */

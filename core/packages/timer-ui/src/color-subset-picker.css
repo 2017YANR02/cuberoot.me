@@ -1,3 +1,10 @@
+/* Shared with the UIKit difficulty picker via NativeDifficultyDialog (rem units). */
+:root {
+  --subset-menu-tile-rem: 1.35;
+  --subset-menu-gap-rem: 0.4;
+  --subset-menu-row-gap-rem: 0.5;
+}
+
 /* SubsetColorPicker — /scramble/stats + 首页 RecentScrambles + StageSolver 共用。
    主题无关:先用全局 token 兼容旧 WebView,再用 currentColor 派生增强;选中态走 var(--accent)。
    浮层背景是唯一需要不透明色的地方 -> 局部 token --sp-surface,默认全局 --popover;
@@ -13,7 +20,7 @@
 .subset-picker-mode {
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
+  gap: calc(var(--subset-menu-gap-rem) * 1rem);
   appearance: none;
   font: inherit;
   font-size: 0.82rem;
@@ -45,7 +52,7 @@
   display: grid;
   grid-template-columns: auto auto;
   align-items: center;
-  gap: 0.5rem 0.75rem;
+  gap: calc(var(--subset-menu-row-gap-rem) * 1rem) 0.75rem;
   padding: 0.6rem 0.75rem;
   width: max-content;
   max-width: min(90vw, 22rem);
@@ -69,13 +76,13 @@
 .subset-picker-swatches {
   display: flex;
   align-items: center;
-  gap: 0.4rem;
+  gap: calc(var(--subset-menu-gap-rem) * 1rem);
   flex-wrap: wrap;
 }
 
 .subset-swatch {
-  width: 1.35rem;
-  height: 1.35rem;
+  width: calc(var(--subset-menu-tile-rem) * 1rem);
+  height: calc(var(--subset-menu-tile-rem) * 1rem);
   padding: 0;
   border: 1px solid var(--border-default);
   border-color: color-mix(in srgb, currentColor 28%, transparent);

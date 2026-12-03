@@ -39,6 +39,7 @@ export interface TimerScrambleSourceLabels {
 export interface TimerScrambleSourceSelectProps<
   TReal extends TimerScrambleSourceRealValue = TimerScrambleSourceRealValue,
 > extends TimerOverlayControlProps {
+  nativeMenu?: import('./native-timer-menu').NativeTimerMenu;
   language?: 'en' | 'zh';
   trainingItems?: readonly { value: string; label: ReactNode }[];
   trainingValue?: string;
@@ -73,7 +74,7 @@ const POPUP_GAP_PX = 6;
 export function TimerScrambleSourceSelect<
   TReal extends TimerScrambleSourceRealValue,
 >({
-  language = 'en',
+  nativeMenu, language = 'en',
   trainingItems = [],
   trainingValue,
   onTrainingChange,
@@ -145,6 +146,14 @@ export function TimerScrambleSourceSelect<
     { value: 'random', label: labels.randomOption },
     { value: 'manual', label: labels.manualOption },
   ];
+  const menuItems: { value: string; label: ReactNode; active: boolean; details?: boolean;
+    children?: readonly { value: string; label: ReactNode }[] }[] = [
+    ...items.map(item => ({ ...item, active: !trainingValue && item.value === canonicalValue,
+      details: item.value === 'real' && realMenuContent != null })),
+    ...groups.map(group => ({ value: group.id, label: group.label[language], children: group.items,
+      active: group.items.some(item => item.value === trainingValue) })),
+    ...ungroupedItems.map(item => ({ ...item, active: item.value === trainingValue })),
+  ];
   const currentLabel = trainingItems.find((item) => item.value === trainingValue)?.label ?? {
     real: labels.real,
     random: labels.random,
@@ -189,7 +198,7 @@ export function TimerScrambleSourceSelect<
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return;
       if (event.key === 'Escape') {
-        if (submenuOpen) returnToGroups();
+        if (submenuOpen && !nativeMenu) returnToGroups();
         else close('escape', true);
       }
     };
@@ -199,7 +208,7 @@ export function TimerScrambleSourceSelect<
       document.removeEventListener('pointerdown', onPointerDown);
       document.removeEventListener('keydown', onKeyDown);
     };
-  }, [submenuOpen, close, disabled, open, returnToGroups]);
+  }, [submenuOpen, close, disabled, open, returnToGroups, nativeMenu]);
 
   useLayoutEffect(() => {
     if (!open || disabled) return;
@@ -241,6 +250,20 @@ export function TimerScrambleSourceSelect<
     };
   }, [disabled, open, groupId]);
 
+  const select = (id: string) => {
+    if (disabled) return;
+    const source = items.find(item => item.value === id)?.value;
+    if (source === 'real' && realMenuContent != null) {
+      if (canonicalValue !== 'real' || trainingValue) onChange(realValue);
+      setGroupId('real');
+      if (!open) changeOpen(true, 'trigger');
+      return;
+    }
+    if (source) onChange(source === 'real' ? realValue : source);
+    else onTrainingChange?.(id);
+    if (open) close('select', true);
+  };
+
   if (readOnly) return <span className={['timer-scramble-source-select', className].filter(Boolean).join(' ')} data-no-timer>
     <span className={['timer-scramble-source-trigger', triggerClassName].filter(Boolean).join(' ')}
       style={{ cursor: 'default' }} aria-label={labels.ariaLabel}><span className="timer-scramble-source-current">{currentLabel}</span></span>
@@ -255,10 +278,17 @@ export function TimerScrambleSourceSelect<
         aria-expanded={open}
         aria-haspopup="dialog"
         aria-label={labels.ariaLabel}
-        className={['timer-scramble-source-trigger', triggerClassName].filter(Boolean).join(' ')}
+        className={['timer-scramble-source-trigger', triggerClassName, nativeMenu && !open && 'timer-native-menu-trigger'].filter(Boolean).join(' ')}
         disabled={disabled}
-        onClick={() => {
-          if (!disabled) changeOpen(!open, 'trigger');
+        onClick={async event => {
+          if (disabled) return;
+          if (!nativeMenu || open) { changeOpen(!open, 'trigger'); return; }
+          const id = await nativeMenu(event.currentTarget, { selected: trainingValue ?? canonicalValue,
+            groups: [{ label: '', items: menuItems.map(item => ({
+              id: item.value, label: String(item.label),
+              children: item.children?.map(child => ({ id: child.value, label: String(child.label) })),
+            })) }] });
+          if (id !== undefined) select(id);
         }}
         ref={triggerRef}
         type="button"
@@ -277,6 +307,7 @@ export function TimerScrambleSourceSelect<
           aria-label={labels.ariaLabel}
           className={['timer-scramble-source-popup', popupClassName].filter(Boolean).join(' ')}
           data-site-surface="popover"
+          data-native-details={nativeMenu && realMenuOpen ? true : undefined}
           data-real-menu={realMenuOpen || undefined}
           data-submenu={submenuOpen || undefined}
           data-no-timer
@@ -287,59 +318,26 @@ export function TimerScrambleSourceSelect<
           onWheel={(event) => event.stopPropagation()}
         >
           <div className="timer-scramble-source-options" role="listbox" aria-label={labels.ariaLabel}>
-            {items.map((item) => {
-              const active = !trainingValue && item.value === canonicalValue;
-              return (
-                <button
-                  aria-selected={active}
-                  aria-expanded={item.value === 'real' && realMenuContent != null ? realMenuOpen : undefined}
-                  className={`timer-scramble-source-option timer-scramble-source-group${active ? ' active' : ''}`}
-                  key={item.value}
-                  ref={element => { if (item.value === 'real') { if (element) groupTriggerRefs.current.set('real', element); else groupTriggerRefs.current.delete('real'); } }}
-                  onKeyDown={event => { if (event.key === 'ArrowRight' && item.value === 'real' && realMenuContent != null) { event.preventDefault(); event.currentTarget.click(); } }}
-                  onClick={() => {
-                    if (disabled) return;
-                    const next = item.value === 'real' ? realValue : item.value;
-                    if (item.value === 'real' && realMenuContent != null) {
-                      if (canonicalValue !== 'real' || trainingValue) onChange(next as TimerScrambleSourceValue<TReal>);
-                      setGroupId('real');
-                      return;
-                    }
-                    onChange(next as TimerScrambleSourceValue<TReal>);
-                    close('select', true);
-                  }}
-                  role="option"
-                  type="button"
-                >
-                  {item.label}
-                  {item.value === 'real' && realMenuContent != null && <ChevronRight size={14} aria-hidden="true" />}
-                </button>
-              );
+            {menuItems.map(item => {
+              const hasSubmenu = !!item.children || item.details;
+              const activate = () => item.children ? setGroupId(item.value) : select(item.value);
+              return <button key={item.value} type="button" role="option"
+                aria-selected={item.active}
+                aria-haspopup={item.children ? 'listbox' : undefined}
+                aria-expanded={hasSubmenu ? groupId === item.value : undefined}
+                className={['timer-scramble-source-option', hasSubmenu && 'timer-scramble-source-group',
+                  item.active && 'active'].filter(Boolean).join(' ')}
+                ref={element => {
+                  if (!hasSubmenu) return;
+                  if (element) groupTriggerRefs.current.set(item.value, element);
+                  else groupTriggerRefs.current.delete(item.value);
+                }}
+                onClick={activate}
+                onKeyDown={event => {
+                  if (event.key === 'ArrowRight' && hasSubmenu) { event.preventDefault(); activate(); }
+                }}
+              >{item.label}{hasSubmenu && <ChevronRight size={14} aria-hidden="true" />}</button>;
             })}
-            {groups.map(group => (
-              <button
-                aria-selected={group.items.some(item => item.value === trainingValue)}
-                aria-haspopup="listbox"
-                aria-expanded={group.id === groupId}
-                className={`timer-scramble-source-option timer-scramble-source-group${group.items.some(item => item.value === trainingValue) ? ' active' : ''}`}
-                key={group.id}
-                ref={element => { if (element) groupTriggerRefs.current.set(group.id, element); else groupTriggerRefs.current.delete(group.id); }}
-                onClick={() => setGroupId(group.id)}
-                onKeyDown={event => { if (event.key === 'ArrowRight') { event.preventDefault(); setGroupId(group.id); } }}
-                role="option"
-                type="button"
-              >{group.label[language]}<ChevronRight size={14} aria-hidden="true" /></button>
-            ))}
-            {ungroupedItems.map((item) => (
-              <button
-                aria-selected={item.value === trainingValue}
-                className={`timer-scramble-source-option${item.value === trainingValue ? ' active' : ''}`}
-                key={item.value}
-                onClick={() => { onTrainingChange?.(item.value); close('select', true); }}
-                role="option"
-                type="button"
-              >{item.label}</button>
-            ))}
           </div>
           {submenuOpen && <div
             className="timer-scramble-source-secondary"
@@ -348,7 +346,7 @@ export function TimerScrambleSourceSelect<
             role={realMenuOpen ? 'group' : 'listbox'}
             aria-label={realMenuOpen ? labels.ariaLabel : activeGroup?.label[language]}
             onKeyDown={event => {
-              if (event.key === 'ArrowLeft' && !(event.target instanceof HTMLInputElement) && !(event.target instanceof HTMLSelectElement)) {
+              if (!nativeMenu && event.key === 'ArrowLeft' && !(event.target instanceof HTMLInputElement) && !(event.target instanceof HTMLSelectElement)) {
                 event.preventDefault(); returnToGroups();
               }
             }}
@@ -358,7 +356,7 @@ export function TimerScrambleSourceSelect<
                 aria-selected={item.value === trainingValue}
                 className={`timer-scramble-source-option${item.value === trainingValue ? ' active' : ''}`}
                 key={item.value}
-                onClick={() => { onTrainingChange?.(item.value); close('select', true); }}
+                onClick={() => select(item.value)}
                 role="option"
                 type="button"
               >{item.label}</button>

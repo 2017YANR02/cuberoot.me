@@ -33,7 +33,7 @@ export const VARIANT_LABEL: Record<ScrambleVariant, VariantLabel> = {
   eo: { zh: 'EO', en: 'EO' },
   pair: { zh: '基态', en: 'Pair' },
   pseudo: { zh: '伪', en: 'Pseudo' },
-  pseudo_pair: { zh: '伪基态', en: 'Pseudo Pair' },
+  pseudo_pair: { zh: '伪基', en: 'Pseudo Pair' },
   f2leo: { zh: 'F2LEO', en: 'F2LEO' },
   pseudo_f2leo: { zh: '伪 F2LEO', en: 'Pseudo F2LEO' },
   block: { zh: '砖', en: 'Block' },
@@ -237,6 +237,8 @@ export const STAGE_SOLVER_MOVE_CELLS = [
 export const STAGE_SOLVER_DEFAULT_FACES = STAGE_SOLVER_MOVE_FACES.map(() => true);
 export const STAGE_SOLVER_DEFAULT_CELLS = STAGE_SOLVER_MOVE_CELLS.map((_, i) => i < STAGE_SOLVER_MOVE_FACES.length);
 export const STAGE_SOLVER_ALL_FACE_MOVES = (1 << 18) - 1;
+export const STAGE_SOLVER_FULL_CUBE_PREFERENCE = 'timer.solverHints.showFullCube';
+export const STAGE_SOLVER_MASK_LABEL = { zh: '遮罩', en: 'Mask' };
 export const STAGE_SOLVER_SLOT_LABELS = ['BL', 'BR', 'FR', 'FL'] as const;
 
 const ONE_FACE_LIMIT_METHODS: ReadonlySet<StageSolverMethod> = new Set([
