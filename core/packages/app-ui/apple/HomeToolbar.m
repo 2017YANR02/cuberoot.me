@@ -64,8 +64,10 @@ API_AVAILABLE(macos(11.0), ios(15.0))
 
 - (void)installSurface {
 #if TARGET_OS_OSX
+#if __MAC_OS_X_VERSION_MAX_ALLOWED >= 260000
     if (@available(macOS 26.0, *)) self.surface = [NSGlassEffectView new];
-    else self.surface = [NSVisualEffectView new];
+#endif
+    if (!self.surface) self.surface = [NSVisualEffectView new];
     self.bar = [NSStackView new];
     self.bar.orientation = NSUserInterfaceLayoutOrientationHorizontal;
     self.bar.spacing = 0;
@@ -248,7 +250,9 @@ API_AVAILABLE(macos(11.0), ios(15.0))
     self.surface.wantsLayer = YES;
     self.surface.layer.cornerRadius = rect.size.height/2;
     self.surface.layer.masksToBounds = YES;
+#if __MAC_OS_X_VERSION_MAX_ALLOWED >= 260000
     if (@available(macOS 26.0, *)) ((NSGlassEffectView *)self.surface).cornerRadius = rect.size.height/2;
+#endif
     self.surface.alphaValue = floating ? 1 : 0;
 #else
     self.surface.layer.cornerRadius = rect.size.height/2;
