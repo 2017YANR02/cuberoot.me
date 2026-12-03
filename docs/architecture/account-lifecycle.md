@@ -49,7 +49,7 @@ Agent 的追问状态随当前账号的私有对话保存。恢复父轮时，�
 
 <!-- auth-doc-review
 {
-  "fingerprint": "6f55b1c8e6df70590cf7bc9e3fee4e48a2bbc8bc3f746d92e5217846048d037a",
-  "reason": "Reviewed authenticated settings reads and writes, expected UID checks, guest isolation, and account merges. Homepage notice dismissals now follow the signed-in account across devices and are combined when accounts merge."
+  "fingerprint": "6ded938f8e6730391e1f88d05760623d58c0045994a8ab608cf2b40c26655708",
+  "reason": "Reviewed the merged competition write gateway and its authenticated-session requirement, mini-program avatar refresh on account changes, administrator-only device tools, and isolation of guest settings. Homepage notice dismissals now follow the signed-in account across devices and are combined when accounts merge."
 }
 -->
