@@ -7,6 +7,7 @@ import { stageStickerColors } from '@/lib/sim-stage-thumbnail';
 import { orientedCubeFaceColors } from '@/lib/cube-orientation';
 import { tr, T } from '@/i18n/tr';
 import { LBL_STEPS } from './content';
+import { withBrightCenters } from './cross-display';
 
 const stages = [
   { mask: 'fl', title: { zh: '底层', en: 'Bottom layer' }, stepIds: ['daisy', 'cross', 'corners'] },
@@ -15,7 +16,7 @@ const stages = [
 ].map(stage => {
   const name = pickStickering('3x3', stage.mask, 'sim');
   const mask = name ? stickeringMaskFn(3, name) ?? resolveStageMaskFn(3, name) : null;
-  const colors = stageStickerColors(3, mask, orientedCubeFaceColors('z2'));
+  const colors = stageStickerColors(3, stage.mask === 'fl' ? withBrightCenters(mask) : mask, orientedCubeFaceColors('z2'));
   if (stage.mask === 'f2l') colors[4] = orientedCubeFaceColors('z2').U;
   const steps = LBL_STEPS.filter(step => stage.stepIds.includes(step.id));
   return { ...stage, colors, steps };

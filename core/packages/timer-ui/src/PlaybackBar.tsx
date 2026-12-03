@@ -152,7 +152,7 @@ export default function PlaybackBar({
   segmentCounts?: readonly number[];
   playing: boolean;
   disabled?: boolean;
-  onScrub: (n: number) => void;
+  onScrub?: (n: number) => void;
   onSkipStart: () => void;
   onStepBack: () => void;
   onTogglePlay: () => void;
@@ -175,7 +175,7 @@ export default function PlaybackBar({
   const balancedClass = layout === 'balanced' ? ' playback-bar--balanced' : '';
   return (
     <div className={`playback-bar${layoutClass}${balancedClass}`}>
-      <div className={`playback-bar-scrub${hasSegmentCounts ? ' playback-bar-scrub--counts' : ''}`}>
+      {onScrub && <div className={`playback-bar-scrub${hasSegmentCounts ? ' playback-bar-scrub--counts' : ''}`}>
         {!empty && segmentEnds?.map((end, index) => {
           const start = segmentEnds[index - 1] ?? 0;
           const count = segmentCounts?.[index];
@@ -197,7 +197,7 @@ export default function PlaybackBar({
             style={{ left: `${position / total * 100}%` }}
           />)}
         </div>}
-      </div>
+      </div>}
       <div className="playback-bar-controls" part="controls">
         {leading}
         {([
