@@ -25,7 +25,7 @@ describe('account shared sorting', () => {
   let host: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
   const cards = ['pet', 'progress', 'friends'].map(id => ({ id, content: createElement('a', { href: `/${id}` }, id) }));
-  const render = () => act(async () => root.render(createElement(AccountCardGrid, { cards })));
+  const render = () => act(async () => root.render(createElement(AccountCardGrid, { cards, editing: state.user.isAdmin })));
   const ids = () => [...host.querySelectorAll('[data-id]')].map(el => el.getAttribute('data-id'));
   const drag = () => state.end!({ active: { id: 'pet' }, over: { id: 'friends' } });
   beforeEach(() => {
