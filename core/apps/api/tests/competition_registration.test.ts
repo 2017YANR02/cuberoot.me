@@ -45,14 +45,21 @@ describe.skipIf(!databaseUrl)('competition migration and concurrent registration
         id UUID PRIMARY KEY DEFAULT gen_random_uuid(),event_id UUID NOT NULL REFERENCES platform_events(id),
         code TEXT NOT NULL,title_zh TEXT NOT NULL DEFAULT '',title_en TEXT NOT NULL DEFAULT '',
         amount_minor BIGINT DEFAULT 0,currency TEXT NOT NULL DEFAULT 'CNY',capacity INTEGER NOT NULL DEFAULT 10,
-        status TEXT DEFAULT 'active',sales_start_at TIMESTAMPTZ,sales_end_at TIMESTAMPTZ,UNIQUE(event_id,code)
+        status TEXT DEFAULT 'active',sales_start_at TIMESTAMPTZ,sales_end_at TIMESTAMPTZ,UNIQUE(event_id,code),UNIQUE(event_id,id)
       );
       CREATE TABLE platform_payment_attempts(id UUID PRIMARY KEY);
       CREATE TABLE platform_event_registrations(id UUID PRIMARY KEY DEFAULT gen_random_uuid(),event_id UUID NOT NULL REFERENCES platform_events(id),ticket_type_id UUID NOT NULL REFERENCES platform_event_ticket_types(id),user_id BIGINT REFERENCES app_users(id),status TEXT NOT NULL,quantity INTEGER NOT NULL DEFAULT 1,reservation_expires_at TIMESTAMPTZ);
     `);
     await db.unsafe(readFileSync(new URL('../migrations/0224_online_competitions.sql',import.meta.url),'utf8'));
     await db.unsafe(readFileSync(new URL('../migrations/0227_competition_device_reports.sql',import.meta.url),'utf8'));
-    for (const migration of ['0354_competition_draft_setup.sql', '0355_competition_draft_project_fee.sql', '0356_competition_unified_workflow.sql', '0365_competition_test_mode.sql']) {
+    for (const migration of [
+      '0354_competition_draft_setup.sql',
+      '0355_competition_draft_project_fee.sql',
+      '0356_competition_unified_workflow.sql',
+      '0357_competition_double_elimination.sql',
+      '0365_competition_test_mode.sql',
+      '0383_competition_supervisor_pool.sql',
+    ]) {
       await db.unsafe(readFileSync(new URL('../migrations/' + migration, import.meta.url), 'utf8'));
     }
     await db.unsafe(`INSERT INTO app_users(id) VALUES(1),(2),(3),(4),(5),(6),(99);
@@ -96,9 +103,13 @@ describe.skipIf(!databaseUrl)('competition migration and concurrent registration
   });
   it('blocks duplicate division, multi-quantity, wrong device and supervisor self-entry',async()=>{
     await expect(reserve(6)).rejects.toThrow('already have');
-    for(const change of [{quantity:2},{device:'smart'},{sessionId:undefined},{userId:99}]){
+    for(const change of [{quantity:2},{device:'smart'},{userId:99}]){
       await expect(db.begin(tx=>competitionOrderContext(tx as unknown as PlatformDb,{...context(1),...change}))).rejects.toThrow();
     }
+  });
+  it('chooses the first available session when no session is specified', async () => {
+    await expect(db.begin(tx => competitionOrderContext(tx as unknown as PlatformDb, { ...context(1), sessionId: undefined })))
+      .resolves.toMatchObject({ sessionId: secondSession, project: '333' });
   });
   it('enforces a single entry per division across sessions and allows a separate equipment division',async()=>{
     const registerInSecondSession = (ticketId: string) => db.unsafe(
