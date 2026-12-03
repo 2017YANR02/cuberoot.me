@@ -7,7 +7,11 @@ import { DeepLinkInbox } from '../bridge/DeepLinkInbox';
 import { HarmonyBridge } from '../bridge/HarmonyBridge';
 import { RawfileResponder } from '../web/RawfileResponder';
 
-const LIVE = BuildProfile.DEBUG && BuildProfile.PRODUCT_NAME === 'live';
+function isLiveProduct(productName: string): boolean {
+  return BuildProfile.DEBUG && productName === 'live';
+}
+
+const LIVE = isLiveProduct(BuildProfile.PRODUCT_NAME);
 const LOCAL_ORIGIN = LIVE ? 'http://127.0.0.1:1420' : 'https://localhost';
 const LOCAL_PREFIX = LIVE ? LOCAL_ORIGIN + '/' : LOCAL_ORIGIN + '/app/';
 const LOCAL_ENTRY = LOCAL_PREFIX + 'index.html';
