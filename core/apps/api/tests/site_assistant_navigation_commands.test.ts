@@ -4,6 +4,25 @@ import { answerSiteQuestion } from '../src/utils/site_assistant.js';
 import { assistantNavigationRequest } from '../src/utils/site_assistant_navigation.js';
 
 describe('spoken and typed site navigation',()=>{
+  it.each([
+    ['打开 ZBLL 识别','/recognize/zbll','open'],
+    ['我想练习 ZBLL，打开训练页面。','/alg/3x3/zbll/select','open'],
+    ['哪里可以打开二阶求解器？','/scramble/solver?event=222','link'],
+  ])('resolves the actual learning destination and user action for %s', (q,path,mode)=>{
+    const answer=assistantNavigationRequest(q,[],'zh');
+    expect(answer?.actions?.map(a=>a.href)).toEqual([path]);
+    expect(answer?.navigation).toBe(mode);
+  });
+  it('resolves model-listed links in rendered order and only opens on an explicit command',()=>{
+    const actions=['pll','oll'].map(set=>({id:'page:'+set,title:set,href:'/recognize/'+set}));
+    const shown=assistantAnswerHistory({answer:'1. [[page:oll]] 2. [[page:pll]]',actions,sources:actions.map(a=>({...a,read:false}))},'https://cuberoot.me');
+    const history:AssistantMessage[]=[{role:'assistant',content:shown}];
+    const second=assistantNavigationRequest('Take me to number two on that list.',history,'en');
+    expect(second?.navigation).toBe('open');
+    expect(second?.actions?.[0].href).toBe('/recognize/pll');
+    expect(assistantNavigationRequest('第一本的入口能再贴一遍吗？我自己过去。',history,'zh')?.navigation).toBe('link');
+    expect(assistantNavigationRequest('为什么要打开第二项？',history,'zh')?.navigation).not.toBe('open');
+  });
   it('reselects the displayed ordinal from the named menu across a different menu',()=>{
     const h:AssistantMessage[]=[];
     const add=(q:string)=>{

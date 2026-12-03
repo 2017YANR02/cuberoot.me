@@ -182,7 +182,7 @@ describe('assistant streaming', () => {
       return new Response(new ReadableStream({start(c){provider=c;}}),{headers:{'Content-Type':'text/event-stream'}});
     });
     let finished=false;
-    const pending=answerSiteQuestion('我想练 PLL 识别，入口在哪？','zh',config,AbortSignal.timeout(5000),fetcher,[],undefined,async event=>{events.push(event);}).then(answer=>{finished=true;return answer;});
+    const pending=answerSiteQuestion('我记得有个练顶层排列识别的地方，能找下入口吗？','zh',config,AbortSignal.timeout(5000),fetcher,[],undefined,async event=>{events.push(event);}).then(answer=>{finished=true;return answer;});
     await vi.waitFor(()=>expect(provider).toBeDefined());
     provider.enqueue(frame({choices:[{index:0,delta:{role:'assistant',content:'{"answerKind":"general","answer":"入口是 /recognize/pll，点开即可进行练习。'},finish_reason:null}]}));
     await new Promise(resolve=>setTimeout(resolve,30));

@@ -88,7 +88,7 @@ describe('assistant task and guide navigation',()=>{
   });
 
   it.each([
-    {question:'我想练 PLL 识别，入口在哪？',query:'PLL 识别',selected:'/recognize/pll',guide:false},
+    {question:'我记得有个练顶层排列识别的地方，能找下入口吗？',query:'PLL 识别',selected:'/recognize/pll',guide:false},
     {question:'打开 PLL 识别指南',query:'PLL 识别指南',selected:'/recognize/pll/guide',guide:true},
     {question:'I want OLL recognition practice',query:'OLL recognition',selected:'/recognize/oll',guide:false},
   ])('keeps the task distinct from its guide: $question',async({question,query,selected,guide})=>{

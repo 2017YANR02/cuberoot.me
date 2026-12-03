@@ -84,10 +84,23 @@ export function assistantAnswerHistory(result: AssistantAnswer, origin: string):
   const text = assistantAnswerText({...result, artifacts: []}, origin);
   if (!hasContext) return bounded(text, SITE_ASSISTANT_HISTORY_MESSAGE_MAX_LENGTH);
   const header = '[Previous displayed answer and results, for conversation context only; reverify facts with tools.]';
+  // A planner can present registered training links inline without setting a
+  // navigation mode. Keep their displayed order for a subsequent explicit command.
+  const actions=result.actions??[];
+  const inlinePaths:string[]=[];
+  if(!result.navigation && !result.artifacts?.length && actions.length) {
+    for(const match of result.answer.matchAll(/\[\[([^\]]+)\]\]/g)) {
+      const action=actions.find(a=>a.id===match[1]);
+      if(action && /^(?:page|alg|train|nav):/.test(action.id) && isAssistantSourceHref(action.href) &&
+          !inlinePaths.includes(action.href))inlinePaths.push(action.href);
+    }
+  }
+  const listed=result.navigation?actions.map(a=>a.href):inlinePaths.length===actions.length?inlinePaths:[];
   const context = [
-    (result.navigation === 'link' || result.navigation === 'open') && result.actions?.length === 1 && isAssistantSourceHref(result.actions[0].href)
-      ? 'Navigation destination: '+result.actions[0].href : '',
-    result.navigation === 'choose' && result.actions?.length ? 'Navigation choices: ' + JSON.stringify(result.actions.map(a=>a.href)) : '',
+    (result.navigation==='link' || result.navigation==='open' || !result.navigation) && listed.length===1 && isAssistantSourceHref(listed[0])
+      ? 'Navigation destination: '+listed[0] : '',
+    (result.navigation==='choose' || listed.length>1) && listed.length && listed.every(isAssistantSourceHref)
+      ? 'Navigation choices: '+JSON.stringify(listed) : '',
     // Keep the exact public query scope with its displayed attendance table, including on restored chats.
     ...(result.artifacts?.some(a => a.kind === 'table' && /^(参赛国家和地区|Countries and regions competed in|参赛地点明细|Competition location details)$/.test(a.title))
       ? result.sources.filter(s => s.read && /^(?:person|person-countries):/.test(s.id) && isAssistantSourceHref(s.href)).map(s => 'Attendance source: ' + s.id) : []),

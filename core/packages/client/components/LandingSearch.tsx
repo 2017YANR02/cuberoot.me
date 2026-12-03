@@ -60,7 +60,7 @@ import { assistantConversations, assistantOwner, type AssistantConversation } fr
 import { tr } from '@/i18n/tr';
 import { useAuthUser, authActions } from '@/lib/auth-store';
 import SiteAssistantDialog, { SiteAssistantAnswerText, type AssistantTurn } from '@/components/SiteAssistantDialog';
-import { isAssistantNavigationTarget, assistantOpenTarget, SITE_ASSISTANT_QUESTION_MAX_LENGTH, type AssistantStatus, type AssistantAnswer, type AssistantErrorCode, type AssistantImage } from '@cuberoot/shared/site-assistant';
+import { isAssistantNavigationTarget, assistantOpenTarget, assistantTrainingLinkMode, SITE_ASSISTANT_QUESTION_MAX_LENGTH, type AssistantStatus, type AssistantAnswer, type AssistantErrorCode, type AssistantImage } from '@cuberoot/shared/site-assistant';
 import { ASSISTANT_ERROR_TEXT } from '@/lib/site-assistant-errors';
 import { useAssistantThinkingMode } from '@/hooks/useAssistantThinkingMode';
 import { assistantImageHistory, sendAssistantEvent } from '@/lib/site-assistant-request';
@@ -585,7 +585,7 @@ export default function LandingSearch({
       if(epoch!==submissionEpoch.current || assistantOwner(getAuthUser())!==ownerAtSubmit)return false;
       if (!_replaceLast && !images.length && !references.length && conversation?.active && !document.hidden
         && !conversation.initial.delivery && /^\/(?:zh\/|en\/)?chat\/?$/.test(window.location.pathname)
-        && assistantOpenTarget(question)) {
+        && (assistantOpenTarget(question) || assistantTrainingLinkMode(question)==='open')) {
         navigationRequest.current={messageId:delivery.id,conversationId:id,href:window.location.href};
       }
       await assistantQueueRequest(id,'messages',{id:delivery.id,mode,input:delivery.input},AbortSignal.any([controller.signal,AbortSignal.timeout(20_000)]));

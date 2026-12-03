@@ -1,8 +1,10 @@
+import { z } from 'zod';
+import type { ReadAssistantIntent } from './site_assistant_intent_read.js';
 import { pinyin } from 'pinyin-pro';
 import { PAGE_META } from '@cuberoot/shared/page-catalog';
 import { SITE_DIRECTORY_GROUPS, SITE_DIRECTORY_TEXTS } from '@cuberoot/shared/site-directory';
 import { ALG_CATALOG } from '@cuberoot/shared/alg-catalog';
-import { ASSISTANT_FEATURE_LINKS, ASSISTANT_MODE_DESTINATIONS, assistantOpenTarget, isAssistantPracticeDestination, assistantPracticeNavigation, assistantMenuSelection, assistantPhraseWords, type AssistantAnswer, type AssistantMessage } from '@cuberoot/shared/site-assistant';
+import { ASSISTANT_FEATURE_LINKS, ASSISTANT_MODE_DESTINATIONS, assistantOpenTarget, assistantTrainingLinkMode, assistantLinkedPageCommand, assistantLearningDestinations, isAssistantPracticeDestination, assistantPracticeNavigation, assistantMenuSelection, assistantPhraseWords, type AssistantAnswer, type AssistantMessage } from '@cuberoot/shared/site-assistant';
 
 type Lang = 'zh' | 'en';
 const normalize = (value:string) => value.normalize('NFKC').toLowerCase().replace(/[。．.!！?？]+$/u,'').replace(/\s+/g,'').trim();
@@ -173,7 +175,32 @@ const menuEnumeration=assistantPhraseWords(`
   各个 能进 能用 可以用 页面 清单 菜单 一份 一个 那份 先搁一下 先 另列 也 列个 列下 列出来 列出 列一下
   重新 编号 编上 序号 号码 挨个 逐个 可选 都列 都 给我 我想 我要 想 让我 把 挑 选 换成 训练 也给
 `);
+export function learningLinksAnswer(question:string, lang:Lang):AssistantAnswer|undefined {
+  const learning=assistantLearningDestinations(question);
+  if(learning && learning.paths.every(path=>destinations.has(path))) {
+    const actions=learning.paths.map(href=>({id:'nav:'+href,title:destinations.get(href)![lang],href}));
+    return {answer:actions.map((action,i)=>(actions.length>1?(i+1)+'. ':'')+'[['+action.id+']]').join('\n'),sources:actions.map(a=>({...a,read:false})),actions,navigation:learning.mode};
+  }
+}
+
 export function assistantNavigationRequest(question:string,history:AssistantMessage[],lang:Lang):AssistantAnswer|undefined {
+  const links=learningLinksAnswer(question,lang);
+  if(links)return links;
+  if (assistantLinkedPageCommand(question)) {
+    const saved:string[]=[];
+    for(let i=history.length-1;i>=0 && history[i].role==='assistant';i-=2) {
+      const path=/^Navigation destination: (\/[^\s]+)$/m.exec(history[i].content)?.[1];
+      if(!path)break;
+      saved.push(path);
+    }
+    const href=/起初|最初|from the start/i.test(question)?saved.at(-1):saved[0];
+    const cues:Record<string,string>={'求解器':'solver','数帧':'frame-count','十字':'cross','case selector':'/select','recognition':'/recognize/'};
+    const names=question.toLowerCase().match(/zbll|oll|pll|求解器|数帧|十字|case selector|recognition/g) ?? [];
+    if (href && destinations.has(href) && names.every(name=>href.includes(cues[name]??name))) {
+      const action={id:'nav:'+href,title:destinations.get(href)![lang],href};
+      return {answer:'[['+action.id+']]',sources:[{...action,read:false}],actions:[action],navigation:'open'};
+    }
+  }
   const practice=assistantPracticeNavigation(question);
   if(practice) {
     const last=history.at(-1);
@@ -243,7 +270,7 @@ export function assistantNavigationRequest(question:string,history:AssistantMess
   const hypothetical=/^(?:如果|假如|要是)我(?:说|输入)[“「『"]?(.+?)[”」』"]?[，,]?会(?:发生什么|怎样|怎么样)$/u.exec(q)?.[1];
   const target=assistantOpenTarget(hypothetical ?? q);
   if (hypothetical && !target) return;
-  const selection=assistantMenuSelection(normalized);
+  const selection=assistantMenuSelection(question) ?? assistantMenuSelection(normalized);
   const ordinal=/^(?:第\s*(\d{1,2}|十[一二三四五六七八九]?|[一二两三四五六七八九])\s*(?:个|项|条)(?:入口|选项)?|(?:the )?(first|second|third|fourth)(?: one| option)?)$/i.exec(target ?? '');
   let paths:string[];
   let approximate=false;
@@ -265,7 +292,7 @@ export function assistantNavigationRequest(question:string,history:AssistantMess
       if (group) continue;
       // “原菜单” may cross a previous numbered selection, never a new topic.
       const previous=history[i-1];
-      if (!/菜单|清单|列表|那组|原来|刚才/u.test(question) || previous?.role!=='user'
+      if (previous?.role!=='user'
           || !(assistantMenuSelection(previous.content) || /^第.+(?:项|个|条)$/u.test(assistantOpenTarget(previous.content) ?? ''))) break;
     }
     const digits='零一二三四五六七八九';
@@ -274,7 +301,14 @@ export function assistantNavigationRequest(question:string,history:AssistantMess
       : number ? (/^\d+$/.test(number)?Number(number):digits.indexOf(number))
       : ['first','second','third','fourth'].indexOf(ordinal?.[2]?.toLowerCase() ?? '')+1);
     let href:string|undefined;
-    try {const saved=line && JSON.parse(line); if(Array.isArray(saved)) href=saved.at(index<0?index:index-1);} catch { /* legacy or truncated history */ }
+    try {const saved=line && JSON.parse(line); if(Array.isArray(saved)) {
+      const lastDestination=/^Navigation destination: (\/[^\s]+)$/m.exec(history.at(-1)?.content??'')?.[1];
+      const current=lastDestination?saved.indexOf(lastDestination):-1;
+      if(selection?.position==='next')href=current>=0?saved[current+1]:undefined;
+      else if(selection?.position==='middle')href=saved.length%2?saved[Math.floor(saved.length/2)]:undefined;
+      else if(selection?.position==='last')href=saved.at(-1);
+      else if(index>=1)href=saved[index-1];
+    }} catch { /* legacy or truncated history */ }
     // A named menu must agree with the displayed option. Never open an entry
     // from the timer menu when the visitor explicitly refers to blindfold training.
     if (href && ((question.includes('盲拧') && !href.startsWith('/alg/3bld/'))
@@ -355,4 +389,163 @@ export function assistantNavigationRequest(question:string,history:AssistantMess
   };
   const answer=choose ? (enumeration ? (lang==='zh'?`共有 ${actions.length} 个入口，请选择。`:`Choose from ${actions.length} destinations.`) : lang==='zh'?'请选择要打开的入口。':'Choose the destination you want to open.')+'\n\n'+actions.map((a,i)=>(i+1)+'. '+optionText(a)).join('\n') : '[['+actions[0].id+']]';
   return {answer,actions,sources:actions.map(a=>({...a,read:false})),navigation:choose?'choose':target?'open':'link'};
+}
+
+/** Menu ordinals and item ordinals are different coordinates. Always strip
+ * the menu qualifier before resolving the item inside the selected menu. */
+type TrainingMenu = Extract<import('./site_assistant_context.js').QueryScope,{kind:'training-menu'}>;
+function isTrainingPath(path:string) {
+  return destinations.has(path) && /^\/(?:recognize\/|alg\/|(?:x?cross_trainer|frame-count)$|scramble\/solver\?event=)/.test(path);
+}
+
+function trainingHistory(history:AssistantMessage[]) {
+  const shown:string[][]=[];
+  for(let i=history.length-1;i>=0 && history[i].role==='assistant';i-=2) {
+    const text=history[i].content;
+    const one=/^Navigation destination: (\/[^\s]+)$/m.exec(text)?.[1];
+    let paths:unknown;
+    try { paths=one?[one]:JSON.parse(/^Navigation choices: (\[[^\n]+\])$/m.exec(text)?.[1]??'null'); }catch {break;}
+    if(!Array.isArray(paths)||!paths.length||!paths.every(p=>typeof p==='string' && isTrainingPath(p)))break;
+    shown.unshift(paths);
+  }
+  return shown;
+}
+
+/** Keep the initial menu and recent choices even after the chat text window
+ * rolls forward. Practice ordinals always refer to the displayed order. */
+export function trainingMenuScope(actions:NonNullable<AssistantAnswer['actions']>,prior?:TrainingMenu,history:AssistantMessage[]=[]):TrainingMenu|undefined {
+  const paths=actions.map(a=>a.href);
+  if(!paths.length || paths.length>12 || !paths.every(isTrainingPath))return;
+  let number=0;
+  const recent=prior?.entries??trainingHistory(history).map(paths=>({paths,menuNumber:number+=Number(paths.length>1)}));
+  const menuNumber=(recent.at(-1)?.menuNumber??0)+Number(paths.length>1);
+  const entries=[...recent,{menuNumber,paths}];
+  // Single-item selections do not create a menu. Retain numbered menus
+  // before redundant intermediate selections when the bounded history rolls over.
+  while(entries.length>16) {
+    const selection=entries.findIndex((entry,i)=>i>0 && i<entries.length-2 && entry.paths.length===1);
+    entries.splice(selection>=0?selection:4,1);
+  }
+  return {kind:'training-menu',entries};
+}
+
+function displayedTrainingSelection(question:string,shown:string[][],saved?:TrainingMenu) {
+  if(!shown.length || /比赛|选手|成绩|排名|纪录|指南|同时|以及|\b(?:competition|rank|guide|also list)\b/i.test(question))return;
+  let q=question.normalize('NFKC').toLowerCase();
+  // Resolve the menu coordinate before reading an ordinal for the item.
+  q=q.replace(/第([一二三\d])(?:个(?:菜单|清单|列表)|份(?=[里中，,的]))/g,'第$1份菜单')
+    .replace(/(?:原来|最早)(?:的|那[个份张])?(?:训练|识别|公式库)?(?=菜单|清单|列表)/g,'原');
+  const menus=shown.filter(paths=>paths.length>1);
+  let menu=menus.at(-1);
+  const named=/第\s*([一二三\d])\s*[张份组](?:菜单|清单|列表|(?=[，,].{0,10}(?:清单|二号|一号))|(?=里[，,]|的(?:第|头|末|中间)))|(?:开头|原来|原始|最开始|最早|最初|原先|新|原)(?:那|的)?(?:张|份)?(?:训练|识别|公式库)?(?:菜单|清单|列表|两个工具|(?=的(?:末项|第|编号)))|(?:original|older|earliest|earlier|first|second|third|newer|recognition|library) (?:recognition |library )?(?:menu|list)|(?:menu|list)\s+(?:number\s+)?(one|two|three|four|\d+)\b/i.exec(q);
+  if(named) {
+    const term=named[0];
+    const coordinate=named[1]??named[2]??/^(first|second|third) (?:list|menu)$/.exec(term)?.[1];
+    if(coordinate) {
+      const number=({'一':1,'二':2,'三':3,first:1,second:2,third:3,one:1,two:2,three:3,four:4} as Record<string,number>)[coordinate]??Number(coordinate);
+      menu=saved?saved.entries.find(e=>e.menuNumber===number && e.paths.length>1)?.paths:menus[number-1];
+    }
+    else if (/recognition|library/.test(term)) {
+      const prefix=term.includes('recognition')?'/recognize/':'/alg/';
+      const matching=menus.filter(paths=>paths.every(path=>path.startsWith(prefix)));
+      menu=term.includes('original')?matching[0]:matching.length===1?matching[0]:undefined;
+    }else menu=/^新|^newer/.test(term)?menus.at(-1):menus[0];
+    if(!menu)return;
+    q=q.replace(term,' ');
+  }
+  const latest=shown.at(-1)!;
+  if(!menu)menu=[...new Set(shown.flat())];
+  if(!q.includes('后面那本') && /刚(?:刚)?(?:发|贴)(?:出)?(?:的)?(?:这|那)|上条给的(?:地址|网址|链接)|刚才发来(?:的)?(?:这|那)|刚(?:刚)?(?:贴出|给我)(?:的)?(?:这|那|地址|链接|网址)|just (?:pasted|sent)|刚存的|刚刚发的|这次给的|刚给的|whose address you just sent|just linked|most recently sent|刚才(?:贴|给)(?:的)?(?:网址|链接)|just gave me (?:the |a )?(?:url|link|address)/.test(q) && latest.length===1)return latest[0];
+  if(/最早发的|最先发的/.test(q))return shown[0].length===1?shown[0][0]:undefined;
+  if(/第.{0,5}后面那本|after the first/.test(q))return menu[1];
+  if(/中间|\bmiddle\b/.test(q) && menu.length%2===1)return menu[(menu.length-1)/2];
+  if(/另一个|other link/.test(q) && menu.length===2 && latest.length===1)return menu.find(href=>href!==latest[0]);
+  if(/末尾|末项|靠后|排在?最后|最后一|后一(?:个|项|本)|\blast (?:one|entry|item|option|choice)|\blatter\b/.test(q))return menu.at(-1);
+  if(/头一(?:个|项)|开头|排头|\bformer\b/.test(q))return menu[0];
+  const ordinal=/(倒数第|第|编号|序号)\s*([一二三四五六七八九]|\d+)|([一二三四五六七八九]|\d+)\s*号|\b(?:option|item|entry|choice|number|position)\s+(one|two|three|four|\d+)\b|\b(first|second|third|fourth|penultimate)\b/.exec(q);
+  if(!ordinal)return;
+  const token=ordinal[2]??ordinal[3]??ordinal[4]??ordinal[5];
+  const words:Record<string,number>={first:1,second:2,third:3,fourth:4,one:1,two:2,three:3,four:4,penultimate:2};
+  const index=words[token]??(token.length===1 && '一二三四五六七八九'.includes(token)?'一二三四五六七八九'.indexOf(token)+1:Number(token));
+  if(index<1 || index>menu.length)return;
+  return ordinal[1]==='倒数第'||token==='penultimate'?menu[menu.length-index]:menu[index-1];
+}
+
+/** Interpret unfamiliar wording only within the named learning tools or choices
+ * actually displayed since the last topic change. The catalog owns every href. */
+export async function resolveTrainingLinks(question:string,history:AssistantMessage[],lang:Lang,read:ReadAssistantIntent,saved?:TrainingMenu) {
+  const mode=assistantTrainingLinkMode(question);
+  if(!mode || /指南|教程|攻略|说明书|\b(?:guide|tutorial|instructions)\b/i.test(question))return;
+  const shown=saved?.entries.map(e=>e.paths)??trainingHistory(history);
+  const candidates=new Set(shown.flat());
+  const names=question.toLowerCase().match(/\b(?:f2l|oll|pll|zbll|cmll)\b/g)??[];
+  for(const name of names) {
+    for(const path of ['/alg/3x3/'+name,'/alg/3x3/'+name+'/select','/alg/3x3/2-look-'+name,'/recognize/'+name])
+      if(destinations.has(path))candidates.add(path);
+  }
+  if(/十字|\bcross\b/i.test(question))for(const path of ['/cross_trainer','/alg/3x3/cross','/xcross_trainer'])candidates.add(path);
+  if(/二阶|涂色|2x2/i.test(question))candidates.add('/scramble/solver?event=222');
+  if(/逐帧|数帧|frame counter/i.test(question))candidates.add('/frame-count');
+  if(!candidates.size || candidates.size>60)return;
+  const entries=[...candidates].filter(path=>destinations.has(path));
+  const output=(paths:string[])=>{
+    const actions=paths.map(href=>({id:'nav:'+href,href,title:destinations.get(href)![lang]}));
+    return {answer:actions.map((a,i)=>(actions.length>1?(i+1)+'. ':'')+'[['+a.id+']]').join('\n'),actions,sources:actions.map(a=>({...a,read:false})),navigation:mode};
+  };
+  const q=question.normalize('NFKC').toLowerCase();
+  const library=/公式(?:库|页|菜单)|\b(?:two|2)[ -]look\s+(?:oll|pll)\b|\blibrar(?:y|ies)\b/.test(q);
+  const recognition=/识别|recognition/.test(q);
+  const selector=/挑案例|选例|case selector|选例器|训练页/.test(q);
+  if(mode==='link' && names.length && new Set(names).size===names.length &&
+     !/以及其他|except|除了|除外|不要.*(?:oll|pll)|rather than|instead of/.test(q) &&
+     !selector && library!==recognition && !/数帧|十字|求解器|solver|timer/.test(q)) {
+    const twoLook=/两步|二步|2.look|two.look/.test(q);
+    const paths=names.map(name=>recognition?'/recognize/'+name:'/alg/3x3/'+(twoLook?'2-look-':'')+name);
+    if(paths.every(path=>entries.includes(path)))return output(paths);
+  }
+  if(mode==='link' && /普通十字训练/.test(q) && /十字最优解训练/.test(q) &&
+      !/除了|不要|除外|十字扩展|xcross|识别|公式库|求解器|数帧|计时器|以及其他/.test(q)) {
+    const paths=['/cross_trainer','/alg/3x3/cross'];
+    return output(q.indexOf('普通十字训练')<q.indexOf('十字最优解训练')?paths:paths.reverse());
+  }
+  if(mode==='link' && names.length===0 && /(?:书签|网址|链接)/.test(q) &&
+      /数帧器/.test(q) && /二阶(?:涂色)?求解器|求解器.{0,5}二阶/.test(q) && !/不要|除外|还要|以及|十字|计时/.test(q)) {
+    const paths=['/frame-count','/scramble/solver?event=222'];
+    return output(q.indexOf('数帧器')<Math.min(...['二阶','求解器'].map(t=>q.indexOf(t)).filter(i=>i>=0))?paths:paths.reverse());
+  }
+  if((!names.length || names.length===1 && /第.{1,4}项/.test(q)) && !/十字|求解|涂色|视频|桥式|数帧|\band\b(?!\s+(?:open|enter|go to|send|paste|copy)\b)|和|以及/.test(q)) {
+    const selected=displayedTrainingSelection(q,shown,saved);
+    if(selected && (!names.length || names.some(name=>selected.split('/').includes(name))))return output([selected]);
+  }
+  const asksNumber=/排在几号|是几号|which number/i.test(q);
+  if(asksNumber && mode==='link') {
+    const menu=[...shown].reverse().find(paths=>paths.length>1);
+    const ordinary=/普通版|普通十字|standard cross/i.test(q) && menu?.indexOf('/cross_trainer');
+    if(typeof ordinary==='number' && ordinary>=0) {
+      const reply=output([menu![ordinary]]);
+      return {...reply,answer:(lang==='zh'?'第 '+(ordinary+1)+' 项':'Item '+(ordinary+1))+' · '+reply.answer};
+    }
+  }
+  const crossMenu=shown.filter(paths=>paths.length>1).at(-1);
+  if(crossMenu?.includes('/cross_trainer') && crossMenu.includes('/alg/3x3/cross') && !asksNumber &&
+      !/除了|不要|之外|区别|另一个|两个|和|both/.test(q)) {
+    const regular=/普通版|普通十字|standard cross/.test(q);
+    const optimal=/最优解|optimal cross/.test(q);
+    if(regular!==optimal)return output([regular?'/cross_trainer':'/alg/3x3/cross']);
+  }
+  if(shown.length && /刚才|前一个|先前的|之前.*(?:工具|入口)|earlier tool/i.test(q)) {
+    const type=/桥式公式库|roux algorithm library/.test(q)?'/alg/3x3/cmll':/涂色|求解器|solv(?:er|ing)/i.test(q)?'/scramble/solver?event=':/数帧|逐帧|frame counter/i.test(q)?'/frame-count':null;
+    const matches=type?[...new Set(shown.flat())].filter(path=>path.startsWith(type)):[];
+    if(matches.length===1 && !names.length)return output(matches);
+  }
+  if(/数帧器|frame counter/i.test(q) && !names.length && !/和|以及|\band\b/i.test(q))return output(['/frame-count']);
+  const direct=assistantNavigationRequest(question,history,lang);
+  if(direct?.navigation && direct.actions?.length && direct.actions.every(action=>entries.includes(action.href)))return direct;
+  const instruction='Resolve ONLY a request for training links or an explicit command to open one. Return JSON {"indexes":[...]} using zero-based CATALOG indices in requested display order. Each history row contains catalog indices, chronological order. A numbered menu reference is ONE-based in its ORIGINAL DISPLAYED MENU, not in the catalog. Single history rows record subsequent selections. Resolve first/previous/other from the actual sequence. Distinguish recognition, case selector, algorithm library, two-look and optimal cross. Do not drop a requested item. Return null for an ambiguous or unavailable choice, other task, explanation, hypothetical command, or additional question. Never generate addresses or an answer.';
+  const result=await read(instruction,{question,catalog:entries.map((path,i)=>[i,path,destinations.get(path)![lang]]),history:shown.map(paths=>paths.map(path=>entries.indexOf(path)))});
+  const parsed=z.object({indexes:z.array(z.number().int().min(0).max(entries.length-1)).min(1).max(12)}).strict().safeParse(result);
+  if(!parsed.success)return;
+  const indices=parsed.data.indexes;
+  if(new Set(indices).size!==indices.length || mode==='open' && indices.length!==1)return;
+  return output(indices.map(i=>entries[i]));
 }

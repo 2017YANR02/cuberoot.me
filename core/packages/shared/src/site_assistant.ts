@@ -119,26 +119,40 @@ const menuPointerWords=assistantPhraseWords(`
   给我 帮我 请 麻烦 替我 帮忙 直接 现在 还是 只是 只 就 再 改 返回 之前 先前 此前 起初 最初
   回到 回头看 换回 切回 回 刚才 刚刚 刚列过 列出的 刚列的 列表 菜单 清单 单子 功能 选项 序号 编号
   对应 页面 那一页 那页 一组 那组 那一组 这一组 那份 这份 那一份 那张 这张 盲拧训练 盲拧 对战计时
-  把 你 上面 原来 原先 原 中 里面 里 的 这次 进去看看 看看 那个 那一项 它 我 吧 也 从
+  先 去 这回 不用开 自己点 上一条 三本 当中 一本 本 个 入口 再给 训练 本 两本 后面的 那项 项 一本 那本 的那个 末尾 也 后面 重新 贴 贴下 链接 就行 别替我点
+  就行 我自己过去 地址 单独 下 书签 不跳 存 点 改开 换开 进 点进 排头 带我去 我想 过去 能 吗 一遍
+  take me to on that list actually open the item from original i'd like url again without navigating
+  一下 我自己点 把 你 上面 原来 原先 原 中 里面 里 的 这次 进去看看 看看 那个 那一项 它 我 吧 也 从
 `);
 /** Resolve the action independently of its position before or after the index. */
 export function assistantMenuSelection(question:string) {
   let text=question.normalize('NFKC').trim();
   if (text.length>180) return;
+  text=text.toLowerCase().replace(/,?\s*不是最后一本[。.!?]*$/u,'').replace(/[.!?。！？]/gu,' ');
   const digit='[1-9]\\d?|十[一二三四五六七八九]?|[一二两三四五六七八九]';
-  const number=new RegExp('(?:排)?第('+digit+')(?:项|个|条|的)|(?:序号|编号)('+digit+')|('+digit+')号|(排?最后(?:的)?(?:那一项|一项|一个))','u').exec(text);
-  if (!number) return;
-  text=text.replace(number[0],'');
-  const link=/只(?:给|发|要)|(?:发|给).{0,6}(?:地址|网址|链接)|是什么入口/u.test(text) && /链接|网址|地址|入口/u.test(text);
-  const open=/打开|点开|点进去|带我进去|直接开|这次开|进去|进|改开/u.test(text);
+  const number=new RegExp('(?:排)?第\\s*('+digit+')\\s*(?:项|个|条|本|的)|(?:序号|编号)\\s*('+digit+')|('+digit+')\\s*号','u').exec(text);
+  const relative=/排在它后面|中间|最前面|头一本|排头|后一本|末尾|最末|排?最后(?:的)?(?:那一项|一项|一个|一本)|\b(?:number (?:one|two|three)|first|second|third|last|middle)\b/iu.exec(text);
+  const matched=number??relative;
+  if (!matched) return;
+  text=text.replace(matched[0],'');
+  const link=/只(?:给|发|要)|我自己点|单独发|(?:发|给).{0,6}(?:地址|网址|链接)|是什么入口|贴|书签|\burl\b/iu.test(text) && /链接|网址|地址|入口|\burl\b/iu.test(text);
+  const open=/打开|点开|点进去|带我进去|直接开|这次开|进去|进|改开|切回|带我去|换开|\b(?:take me to|open)\b/iu.test(text) || /去第.+看看/u.test(question);
   if (!link && !open) return;
   text=text.replace(/不用开|不用跳转|不要跳转/gu, m=>link?'':m)
     .replace(/是什么入口|链接|网址|地址|打开|改开|直接开|这次开|点开|点进去|带我进去|进去|进|发|给/gu,'');
   if (!menuPointerWords(text)) return;
-  const raw=number[1] ?? number[2] ?? number[3];
+  const raw=number?.[1] ?? number?.[2] ?? number?.[3];
   const numerals='零一二三四五六七八九';
-  const index=!raw ? -1 : /^\d+$/u.test(raw)?Number(raw):raw.startsWith('十')?10+numerals.indexOf(raw.slice(1)):numerals.indexOf(raw.replace('两','二'));
-  return {index,mode:link?'link' as const:'open' as const};
+  const pointer=relative?.[0]??'';
+  const mode=link?'link' as const:'open' as const;
+  if(!raw) {
+    if(/排在它后面/.test(pointer))return {position:'next' as const,mode};
+    if(/中间|middle/.test(pointer))return {position:'middle' as const,mode};
+    if(/最末|最后|末尾|后一本|last/.test(pointer))return {position:'last' as const,mode};
+    return {index:/second|two/.test(pointer)?2:/third|three/.test(pointer)?3:1,mode};
+  }
+  const index=/^\d+$/u.test(raw)?Number(raw):raw.startsWith('十')?10+numerals.indexOf(raw.slice(1)):numerals.indexOf(raw.replace('两','二'));
+  return {index,mode};
 }
 // Resolve only training tools whose complete noun phrase is unambiguous.
 // Both the server and the chat client use the same explicit-open decision.
@@ -189,12 +203,110 @@ export function assistantPracticeNavigation(question:string) {
   return {href:target?.[0],previous,mode:open?'open' as const:'link' as const};
 }
 
+// Resolve an entire learning or tool request against the registered page catalog.
+// Extra constraints and conceptual questions leave unmatched words for the planner.
+const learningLinkWords = assistantPhraseWords(`
+  我 想 要 学 练 练习 找 找到 帮 我 帮我 开 进 带我去 器 学习 刚 打乱了 的那个 录像 reconstruction videos for somewhere to frame 直接帮我 对应 相关 页面 的 公式 公式库 库 工具 入口 链接
+  先 简单 一点 了 在 哪里 哪儿 哪 去 哪里可以 给 可以 帮我 请 发我 只要 就好 直接
+  打开 训练 训练器 专项 识别 识别训练 地址 发一下 只发 二阶 涂色 是 那个 这个 上面 一段 有段 已经 录好 录好的 想 哪一个 不要 自动 开 先别 带我 过去 能 吗 按 这个 顺序 请 依次 三本 给 刚才 说的 了 可以 现在 就 进 好 换成 改成 先别跳 就开 对应 和 与 及 的 三阶 魔方 桥式 复盘 视频 给我
+  i want to would like learn learning practise practice where is are can find help me
+  show the relevant pages page link links and both collection for roux a cube algorithms
+  分别 从 哪进 哪进去 三部分 各 把 普通 最少步 站内 有 哪个 我自己打开 只发 发 给个 也 能 一起 吗
+  三阶 的 两步 二步 看案例 看 学顶层 刚学顶层 想先看
+  收藏 观察 放在 前面 放 后面 两个 两 网址 都 贴 出来 能 把 留着 慢慢 学 列 第一 第二
+  最优 十字录像 对齐 得 看 逐帧 器 我自己 过去 只要 换到 数帧器 list could followed please links 能给 只 单独 各自 顺序 编号 按我写的
+  我要 再 收 下 也 保存 for drilling i'll myself could you i get followed by drill drills switch to send its address
+  do in algorithm recognition where are libraries of link links library need beginner just me both case
+  without opening it instead selector only case instead i want the algorithm only please start with something simpler please open take trainer training on this site my solve video
+`);
+const learningTargets: Array<[RegExp,string[]]> = [
+  [/(?:cfop|f2l[、，,\s]+oll[、，,\s]*(?:和|及|与|and|[、，,\s])[、，,\s]*pll)/ig,['f2l','oll','pll'].map(set=>'/alg/3x3/'+set)],
+  [/(?:2[ -]*(?:步|look)|两步|二步)\s*oll/ig,['/alg/3x3/2-look-oll']],
+  [/(?:2[ -]*(?:步|look)|两步|二步)\s*pll/ig,['/alg/3x3/2-look-pll']],
+  [/(?:二步定向|两步定向)/g,['/alg/3x3/2-look-oll']],
+  [/(?:二步排列|两步排列)/g,['/alg/3x3/2-look-pll']],
+  [/two-look last-layer sets/ig,['/alg/3x3/2-look-oll','/alg/3x3/2-look-pll']],
+  [/cmll/ig,['/alg/3x3/cmll']],
+  [/oll\s*(?:的)?(?:识别|recognition)/ig,['/recognize/oll']],
+  [/pll\s*(?:的)?(?:识别|recognition)/ig,['/recognize/pll']],
+  [/zbll\s*(?:的)?(?:识别|recognition)/ig,['/recognize/zbll']],
+  [/zbll/ig,['/alg/3x3/zbll/select']],
+  [/最优(?:解)?十字|十字(?:最优解?|最少步)|optimal cross solutions?/ig,['/alg/3x3/cross']],
+  [/(?:逐帧看复盘录像|数帧|count frames|frame counter)/ig,['/frame-count']],
+  [/普通\s*cross\s*训练器/ig,['/cross_trainer']],
+  [/solver for (?:a |the )?2 by 2 cube/ig,['/scramble/solver?event=222']],
+  [/(?:二阶(?:魔方)?|2x2(?: cube)?)\s*(?:涂色求解|求解器|solver)/ig,['/scramble/solver?event=222']],
+];
+export function assistantLearningDestinations(question:string) {
+  let rest=question.normalize('NFKC').trim().toLowerCase().replace(/[.?!。！？]/gu,' ');
+  if (!/留着.*学|训练.*收藏|网址|只要地址|address|打开|入口|链接|地址|页面|找|哪里|哪儿|在哪|我想学|去哪里|哪[个儿]|带我去|帮我.*[开进]|\b(?:show|where|find|links?|open|take me|want to learn)\b/i.test(rest)) return;
+  if (rest.length>200)return;
+  const positions=new Map<string,number>();
+  const recognition=/识别|观察训练|\brecognition\b/i.test(rest);
+  // A single collective noun can qualify several named sets in display order.
+  if ((recognition && !/选例|selector|公式库|两步|2.look/i.test(rest)) ||
+      /公式库/.test(rest) && !/两步|2.look|二步/.test(rest)) {
+    rest=rest.replace(/\b(?:f2l|oll|pll|zbll)\b/gi,(set,offset:number)=>{
+      if(recognition && set==='f2l')return set;
+      const path=(recognition?'/recognize/':'/alg/3x3/')+set;
+      if(!positions.has(path))positions.set(path,offset);
+      return ' '.repeat(set.length);
+    });
+  }
+  for (const [pattern,hrefs] of learningTargets) {
+    if (hrefs.includes('/alg/3x3/zbll/select') && !/训练|练习|专项|trainer|training|practice|case selector/i.test(question)) continue;
+    rest=rest.replace(pattern,(match:string,offset:number)=>{
+      for(const href of hrefs)positions.set(href,Math.min(positions.get(href)??Infinity,offset));
+      return ' '.repeat(match.length);
+    });
+  }
+  if (!positions.size || !learningLinkWords(rest)) return;
+  const paths=[...positions.keys()].sort((a,b)=>positions.get(a)!-positions.get(b)!);
+  const open=paths.length===1 && !/自己|只.*(?:发|给)|(?:不[要用]|别).*(?:开|带|跳)|哪里|哪儿|在哪|链接|where|links?|without opening/i.test(rest) && /打开|就开|(?:帮我|直接|带我)[开进去]|\b(?:open|take me to)\b/i.test(question);
+  return {paths,mode:open?'open' as const:'link' as const};
+}
+
+/** A short command can refer to the last link without naming its catalog entry again. */
+export function assistantLinkedPageCommand(question:string) {
+  const q=question.normalize('NFKC').toLowerCase().replace(/[.,!?。！？]/g,' ').trim();
+  if (!/刚|上一条|上面|最后|这个|那个|起初|from the start|\bthat\b|just linked/.test(q) ||
+      !/打开|就开|就进|直接进|带我进|带我过去|帮我开|\b(?:launch|open)\b|take me (?:back |)to/.test(q)) return false;
+  return linkedPageWords(q);
+}
+const linkedPageWords=assistantPhraseWords(`
+  刚 刚才 刚发 最后给 说 给 的 上面 上一条 那个 这个 你 我 现在 就进 训练 训练器 工具 页面 求解器
+  麻烦 直接进去 可以 了 带我进 现在 请 打开 好 就开 oll pll zbll 数帧 十字 最优
+  器 就 帮我 开一下 对 马上 刚换 帮我 开一下 最后 这个 替我 还是 想用 起初 最优解 直接 带我过去 发的 吧 我
+  okay launch now that selector back from start drill the
+  go ahead and open the recognition page you just linked now take me to that case selector
+`);
+
+/** A training link may be selected semantically on the server. Navigation
+ * still requires an affirmative user command on the client. */
+export function assistantTrainingLinkMode(question:string) {
+  const q=question.normalize('NFKC').trim().toLowerCase();
+  if(q.length>220 || /为什么|如果|假如|比如|区别|解释|会怎样|怎么(?:练|做)|第一步|如何练|然后再|并说|\b(?:if|why|explain|difference between|how (?:do|does|to))\b|[“「]/i.test(q))return;
+  const link=/网址|链接|地址|书签|入口|(?:菜单|清单).{0,12}发我|另起.{0,6}菜单|(?:另列|另做|再做).{0,8}(?:清单|菜单)|(?:给|列).{0,9}(?:公式库|公式页|识别训练)(?:的)?(?:菜单|清单)|(?:想留|列).{0,12}公式页|列.{0,15}(?:公式库|识别工具|直达)|\b(?:bookmarks?|links?|urls?|address|numbered menu|separate menu|paste choice)\b/i.test(q);
+  const ref=/训练|公式库|识别|求解|上条|刚|菜单|清单|列表|原来|最早|开始|第|编号|[一二三四五六七八九\d]\s*号|个|那边|那条|普通版|倒数|末项|入口|这项|\blink\b|\b(?:option|item|choice|number|latter|former|middle|first|second|third|one|two|three|linked|url|menu|list|entry|drill|selector)\b/i.test(q);
+  const deny=/别(?:替我|帮我)?(?:跳|开|进)|先别|不(?:要|用|必|跳|进|开)|我自己|只(?:要|发|给|贴)|\b(?:don't|do not|without|no redirect|stay here|i(?:'ll|’ll| will) (?:open|click|follow) (?:it|that|the link) myself|just (?:its|the) (?:address|link))\b/i.test(q.replace(/不要停在这里|不用留在这里/g,''));
+  if(deny)return link?'link':undefined;
+  const command=/(?:^|[,，。；;]\s*|现在|直接|先|帮我|替我|请|就|再|也|最后|接下来|从中)(?:开(?=这|那|第|清单|排头|中间|末项)|点(?:进|开)|跳到|跳回|去(?=上面|编号|原列表|第.{1,4}(?:[份张]|清单|菜单))|进(?:入)?(?=这[张份]|那[张份]|原始清单|原清单|菜单|最早|列表|原菜单|第|去|刚|你|清单|\s*[一二三四五六七八九\d])|打开|带我(?:回|进|去))|(?:这项|那项|那个|这里|排第[一二三]的|地址|网址|链接)打开|(?:我想进去|带我进去)[,，。 ]*(?:用它)?[。.!！]?$|(?:识别页|工具|那个|这里)(?:直接)?跳过去|带我去第|(?:菜单|清单)(?:里|中)?(?:打开(?=中间|编号|第|排)|进第)|要开|\b(?:jump into|go (?:straight into|into|to)|take me (?:(?:back|straight) )?(?:to|into)|(?:please |now )?open|enter choice)\b/i;
+  if(command.test(q) && ref && !/哪里|在哪|怎么打开|where|can be opened|able to open|which.{0,20}(?:to open|opens)/i.test(q))return 'open';
+  if(link || /\b(?:send|make|create|list|show|start)\b.{0,35}\bmenu\b/i.test(q) && /\b(?:librar(?:y|ies)|recognition)\b/.test(q))return 'link';
+}
 export function assistantOpenTarget(question:string):string|undefined {
   const text=question.normalize('NFKC').trim().replace(/[。.！!？?]+$/u,'').trim();
+  const learning=assistantLearningDestinations(text);
+  if(learning)return learning.mode==='open'?learning.paths[0]:undefined;
+  if (assistantLinkedPageCommand(text))return text;
   const practice=assistantPracticeNavigation(text);
   if(practice)return practice.mode==='open' ? practice.href ?? text : undefined;
   const selectionIntent=assistantMenuSelection(text);
-  if (selectionIntent) return selectionIntent.mode==='open' ? (selectionIntent.index<0?'最后一项':'第'+selectionIntent.index+'项') : undefined;
+  if (selectionIntent) {
+    if(selectionIntent.mode==='link')return;
+    if(selectionIntent.position)return {last:'最后一项',middle:'中间一项',next:'下一项'}[selectionIntent.position];
+    return '第'+selectionIntent.index+'项';
+  }
   const redirect=/^(?:现在)?(?:请|帮我)?(?:直接)?(?:带我到|切到)([^,。?!]+)$|^(?:改成|换成)([^,。?!]+),直接过去$/u.exec(text);
   if (redirect && !/[不别没“”「」]|如果|是否|怎么|解释/u.test(text)) return redirect[1] ?? redirect[2];
   // Match a numbered selection only when the visitor explicitly requests opening it.
