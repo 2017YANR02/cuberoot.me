@@ -1,3 +1,4 @@
+import {assistantPhraseWords} from '@cuberoot/shared/site-assistant';
 import {averageOfN,meanOfN} from '@cuberoot/shared/timer/stats';
 import type {Solve} from '@cuberoot/shared/timer/types';
 
@@ -26,6 +27,40 @@ function lastAo5Limit(question:string,lang:'zh'|'en') {
   const display=limit+1>=d?(lang==='zh'?'没有有限上限':'unbounded'):sec(limit+1)+(lang==='zh'?' 秒':' s');
   return lang==='zh'?'按未舍入的平均，最后一把最慢为 '+sec(limit)+' 秒。中间三把需合计 '+sec(3*target)+' 秒，扣除 '+sec(b)+' 和 '+sec(c)+' 秒即可。若只要求四舍五入到百分秒后显示目标值，最慢为'+display+'。':'For the exact mean the slowest last solve is '+sec(limit)+' s. For the target rounded to hundredths, the upper limit is '+display+'.';
 }
+/** Apply corrections to the visitor's five attempts, never to numbers in generated prose. */
+export function correctedAo5(question:string,history:{role:string;content:string}[],lang:'zh'|'en') {
+  let times:string[]|undefined,previous:number|null|undefined;
+  for(const message of [...history,{role:'user',content:question}]) {
+    if(message.role!=='user')continue;
+    const q=message.content.trim();
+    const seed=/^(?:我(?:的)?)?(?:三阶五(?:把|次)|五(?:把|次)三阶)(?:成绩|用时)?(?:依次)?(?:是|为)?\s*((?:\d+(?:\.\d{1,2})?|DNF)(?:\s*[、，,]\s*(?:\d+(?:\.\d{1,2})?|DNF)){4})\s*秒?[，,。]\s*(?:(?:请算|求)(?:正式)?\s*ao5|平均多少秒|按正式规则平均多少|帮我取比赛平均)[。？?]?$/i.exec(q);
+    if(seed){times=seed[1].split(/[、，,]/).map(s=>s.trim());previous=undefined;continue;}
+    if(!times)continue;
+    previous=suppliedAverage(times,5);
+    let edited=false, valid=true;
+    // An instruction to leave a specified solve unchanged must agree with the stored value.
+    const edits=q.replace(/撤销刚才对(第[一二三四五1-5]把)的修改[,，]恢复/g,'$1恢复为').replace(/最后一把的\s*(DNF|\d+(?:\.\d{1,2})?)\s*留着/i,(_,value:string)=>{
+      if(times![4].toUpperCase()!==value.toUpperCase())valid=false;
+      return '';
+    });
+    const remainder=edits.replace(/(?:第([一二三四五1-5])把|最[后末](?:那|一)?把?)(?:\s*(\d+(?:\.\d+)?)\s*)?\s*(?:其实是|(?:超时)?也?(?:改为|改成|改记为|改(?=\s*DNF)|更正[成为]|记[作成]|判作|判)|被改判|(?:申诉(?:成功[,，]?|后))?恢复[为成到]|保持|保留|仍[为是]?|是)\s*(DNF|\d+(?:\.\d{1,2})?)/gi,(_,ordinal:string,old:string,value:string)=>{
+      const i=ordinal ? ('一二三四五'.includes(ordinal)?'一二三四五'.indexOf(ordinal):Number(ordinal)-1) : 4;
+      if(old && Number(old)!==Number(times![i]))valid=false;
+      times![i]=value;edited=true;return '';
+    }).replace(/另外四把不变|平均变多少|差多少|这组还有平均吗|请重算|如果|这样|裁判|新的\s*Ao5\s*和原先相差几秒|那最终平均呢|平均还能报秒数吗|秒|[；;]|平均和原来差几秒|这组现在有有效平均吗|平均会变成多少|其余不变|再只|刚才|新的平均跟原来差多少|这时还能报一个秒数吗|重算|现在|其他一样|重新算|给我最终平均|还能有平均吗|五次平均还成立吗|平均有变化吗|平均是多少|把|[\s，,。？?]/g,'');
+    if(!edited || !valid || remainder)times=undefined;
+  }
+  if(!times)return;
+  const value=suppliedAverage(times,5);
+  if(value==null)return;
+  const result=Number.isFinite(value)?(value/1000).toFixed(2)+(lang==='zh'?' 秒':' s'):'DNF';
+  const comparison=previous==null?'':previous===value?(lang==='zh'?'平均不变。':'Unchanged. '):(lang==='zh'?'平均改变。':'The average changes. ');
+  const method=lang==='zh'?'各去掉一个最好和最差成绩，剩余三把计入平均。':'Discard one fastest and one worst result and average the middle three. ';
+  const change=previous!=null && Number.isFinite(previous) && Number.isFinite(value) && /差多少|差几秒|相差/.test(question)
+    ? (lang==='zh'?'相差 ':'Difference: ')+(Math.abs(value-previous)/1000).toFixed(2)+(lang==='zh'?' 秒。':' s. ') : '';
+  return comparison+times.join(', ')+' → Ao5 = '+result+(lang==='zh'?'。':'. ')+change+method;
+}
+
 /** Only a complete, explicitly timed list and a single calculation request.
  * Unknown units, penalties, extra questions and stored-record requests stay
  * with the normal planner. Never extract incidental numbers from prose. */
@@ -34,6 +69,12 @@ export function suppliedAverageAnswer(question:string,lang:'zh'|'en'):string|und
   if(last) return last;
   const token=String.raw`(?:\d+(?:\.\d{1,3})?\s*(?:秒|seconds?|s)?|DNF|DNS)`;
   const list=String.raw`(${token}(?:\s*(?:[,，、]|和|及|and)\s*${token}){2,4})`;
+  if (/^(?:三阶)?五次里有两把\s*DNF[，,]五次平均还有效吗[？?。]?$/i.test(question.trim()))
+    return lang==='zh'?'该五次平均记为 DNF。只能去掉一次最差成绩，两把 DNF 中仍有一把计入中间三次。':'The average is DNF. Only one worst result is dropped, so one of the two DNFs remains among the three counted attempts.';
+  const spokenList=question.trim().replace(/一次\s*DNF/ig,'DNF').replace(/,\s*and\s+/ig,', ');
+  const five=new RegExp(String.raw`^五把(?:成绩)?(?:是|为)\s*${list}[，,。]\s*(?:三阶)?(?:五次)?平均(?:成绩)?是多少[?？。]?$`,'i').exec(spokenList)
+    ?? new RegExp(String.raw`^a 3x3 average has times\s+${list}\.\s*what is the average\??$`,'i').exec(spokenList);
+  if(five)return suppliedAverageAnswer('成绩是 '+five[1]+'，求 ao5',lang);
   const replaceSlowest=new RegExp(String.raw`^(?:练习)?成绩(?:是|为)?\s*${list}\s*[,，。]\s*(?:如果|若)?只?把最慢的?(?:一把)?改成\s*(\d+(?:\.\d{1,3})?)\s*秒[,，。]\s*Ao5\s*(?:会不会变|会变吗)[,，。]\s*(?:还是|现在是|变成)几秒[？?。]?$`,'i').exec(question.trim());
   if(replaceSlowest) {
     const times=replaceSlowest[1].split(/\s*(?:[,，、]|和|及|and)\s*/i);
@@ -179,4 +220,171 @@ export function suppliedTrainingComparison(question: string, lang: 'zh'|'en'): s
   if (operations.has('causality')) lines.push('These totals describe the observed rates. They do not tell us how methods were assigned or whether the tasks had comparable difficulty. Task difficulty, order, fatigue and chance could explain the difference, so the counts alone cannot establish a causal effect.');
   if (operations.has('retest')) lines.push('Define success and fix the number of attempts per method in advance. Pair tasks of similar difficulty, randomly assign the two methods within each pair and randomize their order, and keep warm-up and breaks consistent. Record each outcome across several days, then compare the rates and their percentage-point difference.');
   return lines.join('\n\n');
+}
+
+const chartComparisonWords=assistantPhraseWords(`
+  这次 训练 有 张 一张 用时图 训练图 折线图 可 它 一路 都 在 变快 吗 逐个点 读 一下
+  只 比较 首尾 头尾 最后 快了 还是 慢了 相差 几秒 多少秒 秒 一共 缩短 了 多少
+  哪 一 段 下降 得 更多 第一 到 第二 第三 天 差 多少 降幅 更大
+  compare the first and last point how many seconds faster or slower was it
+  week day slowest did exceed than
+  which interval dropped more from to second third by much read each trend
+`);
+export function chartComparison(question:string) {
+  const q=question.normalize('NFKC').toLowerCase();
+  if(!chartComparisonWords(q.replace(/[.]/g,'')))return;
+  if(/slowest/.test(q) && /last/.test(q) && /by how many seconds/.test(q))return 'slowest-vs-last';
+  if(/哪.*段|which interval/.test(q))return 'intervals';
+  if(/逐个点|read each/.test(q))return 'trend';
+  if(/首尾|头尾|first and last/.test(q))return 'endpoints';
+}
+export function compareChartReadings(raw:string,kind:NonNullable<ReturnType<typeof chartComparison>>,lang:'zh'|'en') {
+  let points:unknown;
+  try {points=JSON.parse(raw.trim().replace(/^```(?:json)?\s*|\s*```$/gi,''));} catch {return;}
+  if(!Array.isArray(points) || points.length<2 || points.length>40 ||
+    !points.every(p=>Array.isArray(p) && p.length===2 && typeof p[0]==='string' && /^[\p{L}\p{N}. /:_-]{1,32}$/u.test(p[0]) &&
+      typeof p[1]==='number' && Number.isFinite(p[1]) && p[1]>=0))return;
+  const series=points as [string,number][];
+  if(new Set(series.map(([label])=>label)).size!==series.length)return;
+  const seconds=series.map(([,value])=>value);
+  const first=seconds[0],last=seconds.at(-1)!;
+  const difference=(a:number,b:number)=>Number((a-b).toFixed(6));
+  const delta=difference(last,first),zh=lang==='zh';
+  if(kind==='slowest-vs-last') {
+    const max=Math.max(...seconds);
+    const labels=series.filter(([,value])=>value===max).map(([label])=>label).join(', ');
+    const gap=difference(max,last);
+    return zh?`${labels} 最慢，用时 ${max} 秒，比最后一个点多 ${gap} 秒。`:
+      `${labels} had the slowest time (${max} s), ${gap} s above the final point (${last} s).`;
+  }
+  if(kind==='intervals') {
+    if(seconds.length!==3)return;
+    const left=difference(first,seconds[1]),right=difference(seconds[1],last);
+    if(left<0 || right<0)return;
+    const gap=Math.abs(difference(left,right));
+    if(!zh)return `The first interval dropped by ${left} s and the second by ${right} s. `+(gap===0?'Both drops are equal.':`The ${left>right?'first':'second'} drop is larger by ${gap} s.`);
+    return `第一段从 ${first} 秒降到 ${seconds[1]} 秒，缩短 ${left} 秒。第二段从 ${seconds[1]} 秒降到 ${last} 秒，缩短 ${right} 秒。`+(gap===0?'两段降幅相同。':`${left>right?'第一':'第二'}段降幅更大，两段相差 ${gap} 秒。`);
+  }
+  const endpoints=zh?`从 ${first} 秒到 ${last} 秒，`+(delta===0?'首尾一样快。':`最后${delta>0?'慢':'快'}了 ${Math.abs(delta)} 秒。`):
+    `From ${first} s to ${last} s. `+(delta===0?'The first and last times are equal.':`The last time is ${Math.abs(delta)} s ${delta>0?'slower':'faster'}.`);
+  if(kind==='endpoints')return endpoints;
+  const faster=seconds.slice(1).every((n,i)=>n<seconds[i]);
+  const trend=zh?(faster?'每个点都比上一次快。':'并非每个点都比上一次快。'):(faster?'Each time is faster than the previous time.':'The times do not get faster at every point.');
+  return trend+' '+series.map(([label,value])=>label+' '+value+(zh?' 秒':' s')).join(zh?'，':', ')+(zh?'。':'. ')+endpoints;
+}
+
+/** Interpret face/magnitude separately: B2 and U2 cannot satisfy an F2 question. */
+export function requestedCardMove(question:string) {
+  const en=/^which (?:line|row) (?:contains|has) (?:a |the )?half turn of the (front|back|up|upper|down|lower|left|right) face[?.!]*$/i.exec(question.trim());
+  const zh=/^哪(?:一)?行(?:公式|手顺)?(?:里)?(?:包含|有)([前后上下左右])(?:面)?(?:的)?(?:双转|半转|180度转动)[？?。]*$/.exec(question.trim());
+  const double=/^which (?:line|row) (?:contains|has) (?:a |the )?double (front|back|up|down|left|right)[ -]face turn\b[?.!]*(?: include its exact notation[.!]?)?$/i.exec(question.trim());
+  const face=(en?.[1]??double?.[1]??zh?.[1])?.toLowerCase();
+  const faces:Record<string,string>={front:'F',back:'B',up:'U',upper:'U',down:'D',lower:'D',left:'L',right:'R',前:'F',后:'B',上:'U',下:'D',左:'L',右:'R'};
+  if(face)return faces[face]+'2';
+  const literal=/^which (?:labeled )?(?:line|row) (?:includes|contains|has) ([URFDLB](?:2|')?)\s*[?.!](?:\s*quote (?:the whole|that) row[.!]?)?$/i.exec(question.trim());
+  return literal?.[1].toUpperCase();
+}
+export function findCardMove(raw:string,move:string,lang:'zh'|'en',numberOnly=false) {
+  let rows:unknown;
+  try {rows=JSON.parse(raw.trim().replace(/^```(?:json)?\s*|\s*```$/gi,''));} catch {return;}
+  if(!Array.isArray(rows) || !rows.length || rows.length>24 ||
+    !rows.every(r=>Array.isArray(r) && r.length===2 && typeof r[0]==='string' && /^[a-z0-9 -]{1,20}$/i.test(r[0]) &&
+      typeof r[1]==='string' && /^(?:[URFDLBMESxyzurfdlb]w?(?:2['′’]?|['′’])?\s*)+$/.test(r[1])))return;
+  if(move.startsWith('count-row:')) {
+    const label=move.slice('count-row:'.length);
+    const match=rows.filter(([id])=>id.toLowerCase()===label.toLowerCase());
+    if(match.length!==1)return;
+    const [id,alg]=match[0];
+    const count=alg.match(/[URFDLBMESxyzurfdlb]w?(?:2['′’]?|['′’])?/g)!.length;
+    if(numberOnly)return String(count);
+    return id+' · '+alg+' ('+count+(lang==='zh'?' 步)':' moves)');
+  }
+  if(move==='compare-lengths' || move==='compare-longer' || move==='shorter-formula') {
+    if(rows.length!==2 || rows[0][0]===rows[1][0])return;
+    const lengths=rows.map(([,alg])=>alg.match(/[URFDLBMESxyzurfdlb]w?(?:2['′’]?|['′’])?/g)!.length);
+    const diff=lengths[0]-lengths[1];
+    if(move==='shorter-formula')return diff===0?undefined:rows[diff<0?0:1][1];
+    const longer=move==='compare-longer';
+    const label=rows[(diff>0)===longer?0:1][0];
+    return rows.map(([label,alg],i)=>label+' · '+alg+' ('+lengths[i]+')').join('\n')+'\n'+
+      (!diff?(lang==='zh'?'两行步数相同。':'Both rows have equal length.'):lang==='zh'?label+(longer?' 行多 ':' 行少 ')+Math.abs(diff)+' 步。':'Row '+label+(longer?' is longer by ':' is shorter by ')+Math.abs(diff)+(Math.abs(diff)===1?' move.':' moves.'));
+  }
+  const matching=(rows as [string,string][]).filter(([,alg])=>alg.match(/[URFDLBMESxyzurfdlb]w?(?:2|['′’])?/g)?.includes(move));
+  if(!matching.length)return lang==='zh'?`图中各行均没有 ${move}。`:`None of the rows contains ${move}.`;
+  return matching.map(([label,alg])=>label+' · '+alg).join('\n')+' ('+move+')';
+}
+
+/** Locate a result by its printed metric; never search the other numeric column. */
+export function requestedResultRow(question:string) {
+  const singleCell=/\b(?:read|return|give)(?: me)? (?:just|only) the (regular 3x3|3x3 oh|one.handed) (average|single)[.!?]*$/i.exec(question.trim());
+  if(singleCell)return {event:singleCell[1].toLowerCase()==='regular 3x3'?'333':'333oh',column:singleCell[2].toLowerCase()==='average'?2:1};
+  const en=/^which event (?:in (?:this|the|that) (?:sheet|table) )?(?:had|has) (?:a |an )?(\d+(?:\.\d{1,2})?)\s*(?:s(?:econds?)? )?(single|average)[?.!]*$/i.exec(question.trim());
+  const zh=/^(?:这张表里|表中)?哪(?:个|一)项目的(单次|平均)(?:是|为)\s*(\d+(?:\.\d{1,2})?)\s*秒?[？?。]*$/.exec(question.trim());
+  if(!en && !zh)return;
+  return {value:Number(en?.[1]??zh![2]),column:/single|单次/i.test(en?.[2]??zh![1])?1:2};
+}
+export function findResultRow(raw:string,request:{value?:number;event?:string;column:number},lang:'zh'|'en') {
+  let rows:unknown;
+  try {rows=JSON.parse(raw.trim().replace(/^```(?:json)?\s*|\s*```$/gi,''));}catch{return;}
+  const seconds=(s:unknown)=>typeof s==='string' && /^\d{1,4}(?:\.\d{1,2})?$/.test(s);
+  if(!Array.isArray(rows)||!rows.length||rows.length>64||!rows.every(row=>Array.isArray(row) &&
+      row.length===3 && typeof row[0]==='string' && /^[\p{L}\p{N} ×x-]{1,40}$/u.test(row[0]) &&
+      row.slice(1).every(cell=>seconds(cell)||cell===null)))return;
+  if(request.event) {
+    const label=request.event==='333'?/^3[x×]3(?:[x×]3)?(?: cube)?$/i:/^(?:3[x×]3(?:[x×]3)? (?:oh|one.handed)|one.handed)$/i;
+    const selected=rows.filter(row=>label.test(row[0].trim()) && seconds(row[request.column]));
+    return selected.length===1?String(selected[0][request.column]):undefined;
+  }
+  const matches=rows.filter(row=>seconds(row[request.column]) && Number(row[request.column])===request.value);
+  if(!matches.length)return;
+  const label=lang==='zh'?(request.column===1?'单次':'平均'):(request.column===1?'single':'average');
+  return matches.map(row=>row[0]+' · '+label+' '+row[request.column]+(lang==='zh'?' 秒':' s')).join('\n');
+}
+
+type ResultsSheet = Extract<import('./site_assistant_context.js').QueryScope,{kind:'results-sheet'}>;
+export function sheetNumber(question:string,sheets:ResultsSheet['sheets'],previous?:ResultsSheet['event'], previousSheet?:number):{event:ResultsSheet['event'];selected:number;answer:string}|undefined {
+  let q=question.toLowerCase().replace(/我的(?=(?:这张|那张)?(?:比赛)?成绩表)/g,'');
+  if(!sheets.length || /为什么|请解释|and why|what about my|还有|分别|list both|both values|which is|排名|我的|个人最佳|训练计划|世界|纪录|四阶|二阶|排名|percent|rank|record|personal best|4x4|2x2|相加|总和|合计|乘|sum|ratio|percent|多少倍|百分比/.test(q))return;
+  // Item names describing the table headings do not select both rows.
+  q=q.replace(/^.*?\b(?:lists|shows)\b[^.!?]*[.!?]\s*(?=read|give|return)/,'')
+    .replace(/(?:把)?(?:单次|平均)换成(单次|平均)/g,'$1');
+  // Signs in a formatting suffix are not additional subtraction operators.
+  const signed=/正负号|正号|加号|带符号|有符号|正差带\+|\b(?:leading plus|plus (?:sign|or minus)|(?:keep|retain) the sign|explicit sign|signed (?:number|difference|result|format|convention))\b/i.test(q);
+  q=q.replace(/[,，。.;；]\s*(?:(?:正差|正数|正值|差是正的).{0,10}(?:[+加]|正号)|正负号|(?:有符号|差值保留|保留正负号)|(?:give|use) (?:an? )?(?:explicit sign|plus or minus)|(?:just|only) the signed|(?:same|keep that) signed).*$/i,'');
+  const minus=q.split(/\bminus\b|\bless\b(?!\s+than)|减去?/);
+  if(minus.length===2) {
+    const left=sheetNumber(minus[0],sheets,previous,previousSheet);
+    if(!left)return;
+    // Output instructions such as “only the signed difference” describe
+    // the subtraction as a whole, not another operation on the right cell.
+    const rightOperand=minus[1].replace(/[,，。.;；]\s*(?:请|只|光|数字|保留|输出|直接|just\b|only\b|give\b|return\b|include\b|i (?:need|want)\b|with (?:a |the )?(?:plus|minus|sign)\b|output\b|number\b|digits\b).*$/i,'');
+    const right=sheetNumber(rightOperand,sheets,left.event,left.selected);
+    if(!right)return;
+    const difference=Math.round(Number(left.answer)*100)-Math.round(Number(right.answer)*100);
+    const magnitude=/绝对值|magnitude|absolute/.test(q);
+    const prefix=signed && !magnitude && difference>0?'+':'';
+    return {...left,answer:prefix+((magnitude?Math.abs(difference):difference)/100).toFixed(2)};
+  }
+  if(minus.length>2)return;
+  const average=/average|平均/.test(q),single=/single|单次/.test(q);
+  const diff=/gap|differ|slower|apart|save on|差|慢多少|慢几|快了多少|减/.test(q);
+  const oh=/one.handed|\boh\b|单手/.test(q),regular=/regular|普通三阶|三阶(?!单手)|3[x×]3/.test(q.replace(/3[x×]3 (?:oh|one.handed)|三阶单手/g,''));
+  const event=oh?'oh':regular?'regular':previous;
+  if(!event || !(average||single||diff))return;
+  const first=/(?:first|original|initial|earlier) (?:sheet|table|upload|image|screenshot|oh|regular)|第(?:一|1)(?:张|份)|(?:最先发|先传)的|(?:最开始|最先)(?:那|的)?张|[原旧老](?:表|图)/.test(q);
+  const newest=/updated|latest|revised|replacement|new(?:er)? (?:sheet|table)|(?:next|second) (?:upload|image|sheet|table)|(?:sheet|table|image|upload) (?:two|2)\b|第(?:二|2)(?:张|份)|后(?:发|传)的|后一张|新表|(?:最新|新)图|今天/.test(q);
+  const other=/the other (?:sheet|upload|image|table)|另一张(?:图|表)/.test(q);
+  const selected=other && sheets.length===2 && previousSheet!==undefined?1-previousSheet:first?0:newest?sheets.length-1:previousSheet??sheets.length-1;
+  const latest=sheets[selected];
+  if(!latest)return;
+  const col=average?1:0;
+  const cross=/(?:between|across).{0,16}(?:sheets|tables)|比较两张表|两张表.{0,20}(?:相比|相差|差)/.test(q);
+  let cents:number;
+  if(cross && diff && sheets.length===2 && average!==single && !(regular&&oh))cents=Math.abs(sheets[1][event][col]-sheets[0][event][col]);
+  else if(cross)return;
+  else if(diff && average!==single && (regular&&oh || /两项|两行|both events/.test(q)))cents=Math.abs(latest.regular[col]-latest.oh[col]);
+  else if(diff && (single&&average || /two oh times/.test(q)) && !(regular&&oh))cents=Math.abs(latest[event][0]-latest[event][1]);
+  else if(!diff && average!==single && !(regular&&oh))cents=latest[event][col];
+  else return;
+  return {event,selected,answer:(cents/100).toFixed(2)};
 }
