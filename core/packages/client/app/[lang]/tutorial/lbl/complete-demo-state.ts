@@ -6,7 +6,7 @@ import { resolvePlayerSetup } from '@/components/AlgPlayer/player-setup';
 import { CORNER_ALIGNMENT_COPY, CORNER_POSITION_COPY, EDGE_POSITION_LEFT, EDGE_POSITION_RIGHT, J_ALG, LEFT, LEFT_SUNE, LBL_STEPS, MIDDLE_LEFT, MIDDLE_RIGHT, MIDDLE_MISPLACED_SETUP, RIGHT, RIGHT_SUNE } from './content';
 import { LBL_LESSON_RUNS, LBL_LESSON_STAGE_IDS, lessonFrame, type LblLessonStageId } from './lesson-runs';
 import { buildYellowCrossDemo, yellowCrossRecognitionStickers } from './yellow-cross-demo-state';
-import { getLblAlgGroups } from './alg-cues';
+import { getLblAlgGroups, sideTurn } from './alg-cues';
 import type { LblExample } from './content';
 
 type Text = { zh: string; en: string };
@@ -141,7 +141,7 @@ export function demoGoalReachedOnCube(stage: string, cube: Cube): boolean {
 }
 
 const observe: Record<CompleteDemoStage, Text> = {
-  daisy: t('先找二楼的白棱', 'Look for white edges on the middle floor first'),
+  daisy: t('先看眼前有没有二楼白棱', 'First check the visible faces for middle-floor white edges'),
   corners: CORNER_ALIGNMENT_COPY.find,
   middle: t('先在顶层找不带黄色的棱', 'Look on top for an edge without yellow'),
   'yellow-cross': t('先看顶层四条棱', 'Look at the four top edges'),
@@ -297,6 +297,7 @@ export function buildCompleteDemo(stage: CompleteDemoStage, setup: string, { liv
   if (stage === 'yellow-cross') return yellowCrossDemo(setup);
   const moves: string[] = [];
   const phases: DemoPhase[] = [];
+  let daisyVisibleSide: Face = Face.R;
   const endWalkthroughStep = () => { phases[phases.length - 1].endsWalkthroughStep = true; };
   const currentAlg = () => join(setup, moves.join(' '));
   const current = () => state(currentAlg());
@@ -306,7 +307,13 @@ export function buildCompleteDemo(stage: CompleteDemoStage, setup: string, { liv
   });
   const add = (alg: string, act: DemoContent, recognize?: DemoContent, view?: DemoView) => {
     const start = moves.length;
-    moves.push(...movesOf(alg));
+    const turns = movesOf(alg);
+    moves.push(...turns);
+    if (stage === 'daisy') {
+      // Playback keeps the camera on the side of the most recent L or R turn.
+      const lastSide = turns.map(sideTurn).findLast(Boolean);
+      if (lastSide) daisyVisibleSide = lastSide === 'L' ? Face.L : Face.R;
+    }
     const phase: DemoPhase = { start, end: moves.length, act, recognize, observe: recognize && !['daisy', 'corners', 'yellow-face'].includes(stage) ? observe[stage] : undefined, view,
       searchCue: stage === 'middle' && (recognize?.caseIndex === 0 || recognize?.caseIndex === 1) };
     phases.push(phase);
@@ -336,12 +343,12 @@ export function buildCompleteDemo(stage: CompleteDemoStage, setup: string, { liv
     add('', { text, caseIndex }, undefined, view);
     phases.push({ start: moves.length, end: moves.length, recognize: recognition, act: recognition, recognizeOnly: true,
       returnView: 'home' });
+    if (stage === 'daisy') daisyVisibleSide = Face.R;
     return undefined;
   };
 
   let inspectingHiddenPiece = false;
   let ejectedCornerWhite: string | undefined;
-  let middleScanPetalCount = -1;
   for (let round = 0; round < 24 && !demoGoalReached(stage, currentAlg()); round++) {
     const cube = current();
     const base = currentAlg();
@@ -350,17 +357,8 @@ export function buildCompleteDemo(stage: CompleteDemoStage, setup: string, { liv
     inspectingHiddenPiece = false;
     if (stage === 'daisy') {
       const existing = petals(cube);
-      // Side turns select the same right/left viewing angle as the playback timeline.
-      const lastSideTurn = moves.findLast(move => /^[RL]/.test(move));
-      const visibleSide = lastSideTurn?.startsWith('L') ? Face.L : Face.R;
-      const visibleMiddleWhite = livePractice || [Face.F, visibleSide].some(face =>
-        [3, 5].some(index => cube.faces[face][index].startsWith('D')));
-      if (!visibleMiddleWhite && middleScanPetalCount !== existing.length) {
-        middleScanPetalCount = existing.length;
-        action('y2', t('这两面二楼没有白棱，转体看看另外两面', 'No middle-floor white edges on these two faces. Rotate to check the other two.'), 0, undefined, false);
-        continue;
-      }
-      const candidates: { y: string; u: string; alg: string; id: string; index: number; rank: number }[] = [];
+      const visibleFaces: readonly Face[] = [Face.U, Face.F, daisyVisibleSide];
+      const candidates: { y: string; u: string; alg: string; id: string; index: number; rank: number; hiddenFace?: Face }[] = [];
       const halfTurns = livePractice ? ['R2', 'L2'] : ['R2', 'L2', 'F2'];
       const quarterLifts = ['R', "L'"];
       const lifts = [...quarterLifts, ...turns.flatMap(u => [join('F', u, 'R'), join('F', u, "L'")]), ...halfTurns];
@@ -384,25 +382,32 @@ export function buildCompleteDemo(stage: CompleteDemoStage, setup: string, { liv
         const steps = movesOf(join(y, u, alg)).length;
         // Live cues count the whole regrip as an action. Keep the current grip on a tie.
         const rank = livePractice ? steps * 2 + Number(Boolean(y)) : (index < 3 ? 0 : index === 5 ? 20 : 10) + steps;
-        candidates.push({ y, u, alg, id, index, rank });
+        // A basement edge can be in view by its side sticker. The close-up confirms the white below.
+        const sticker = sourceFace * 9 + sourceIndex;
+        const sideSticker = sourceFace === Face.D
+          ? EDGE_FACELET.find(edge => edge.includes(sticker))?.find(facelet => facelet !== sticker)
+          : undefined;
+        const faceToInspect = sideSticker === undefined ? sourceFace : Math.floor(sideSticker / 9);
+        const hiddenFace = !livePractice && !visibleFaces.includes(faceToInspect) ? faceToInspect : undefined;
+        candidates.push({ y, u, alg, id, index, rank, hiddenFace });
       }
-      const choice = candidates.sort((a, b) => a.rank - b.rank)[0];
+      const choice = candidates.sort((a, b) => Number(a.hiddenFace !== undefined) - Number(b.hiddenFace !== undefined) || a.rank - b.rank)[0];
       if (!choice) throw new Error('No taught daisy move found');
-      if (!livePractice && !continuingSearch && choice.index >= 3) {
-        look(t('二楼没有白棱，再找一楼和三楼', 'No white edges on the middle floor. Check the bottom and top floors next.'));
-        if (choice.index === 5) look(t('一楼和三楼也没有，再看地下室', 'None on those floors either. Check the basement last.'));
-      }
-      const hiddenFace = livePractice ? undefined
-        : [visibleSide === Face.R ? Face.L : Face.R, Face.B].find(face => cube.faces[face].includes(choice.id));
-      if (hiddenFace !== undefined) {
+      if (choice.hiddenFace !== undefined) {
         // Inspect with a real rotation, then plan again from the newly visible state.
-        const inspection = rotations.find(y => state(join(base, y)).faces[Face.F].includes(choice.id))!;
-        action(inspection, hiddenFace === Face.B
+        // A y rotation that brings the hidden side's center forward also brings its edges forward.
+        const centerSticker = cube.faces[choice.hiddenFace][4];
+        const inspection = rotations.find(y => state(join(base, y)).faces[Face.F][4] === centerSticker)!;
+        action(inspection, choice.hiddenFace === Face.B
           ? t('转过来，看看背面', 'Rotate the cube to check the back')
-          : hiddenFace === Face.L ? t('转过来，看看左面', 'Rotate the cube to check the left side')
+          : choice.hiddenFace === Face.L ? t('转过来，看看左面', 'Rotate the cube to check the left side')
             : t('转过来，看看右面', 'Rotate the cube to check the right side'), choice.index, undefined, false);
         inspectingHiddenPiece = true;
         continue;
+      }
+      if (!livePractice && !continuingSearch && choice.index >= 3) {
+        look(t('眼前没有二楼白棱，再看一楼和三楼', 'No middle-floor white edges in view. Check the bottom and top floors next.'));
+        if (choice.index === 5) look(t('眼前的一楼和三楼也没有，再看地下室', 'None in view on those floors either. Check the basement.'));
       }
       const labels = [t('白棱在二楼，可以右手上', 'A white edge is in the middle: lift right'), t('白棱在二楼，可以左手上', 'A white edge is in the middle: lift left'), t('白棱在二楼，顶面的花瓣挡住了', 'A middle white edge has a petal in its way'), t('白棱在三楼，先送到二楼', 'A white edge is on the top floor: bring it to the middle'), t('白棱在一楼，先送到二楼', 'A white edge is on the bottom floor: bring it to the middle'), t('白格朝下，在“地下室”', 'The white sticker faces down, in the basement')];
       const placement = choice.alg.startsWith('F')

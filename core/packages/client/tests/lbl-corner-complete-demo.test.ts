@@ -3,7 +3,7 @@ import { puzzles } from 'cubing/puzzles';
 import { scramble333 } from '@cuberoot/shared/timer/seeded/nxnxn';
 import { AllFaces, CubeData, Face, parseAlgorithm } from '@cuberoot/visualcube';
 import { describe, expect, it } from 'vitest';
-import { buildWalkthroughDemo, buildWhiteUpWalkthrough, completeDemoPool, demoGoalReached } from '@/app/[lang]/tutorial/lbl/complete-demo-state';
+import { buildCompleteDemo, buildWalkthroughDemo, buildWhiteUpWalkthrough, completeDemoPool, demoGoalReached } from '@/app/[lang]/tutorial/lbl/complete-demo-state';
 import { LBL_LESSON_RUNS, LBL_LESSON_STAGE_IDS } from '@/app/[lang]/tutorial/lbl/lesson-runs';
 import { CORNER_ALIGNMENT_COPY, J_ALG, LBL_STEPS, LEFT_SUNE, RIGHT, RIGHT_SUNE } from '@/app/[lang]/tutorial/lbl/content';
 
@@ -16,6 +16,44 @@ const state = (alg: string) => {
 };
 
 describe('LBL bottom-corner complete demos', () => {
+  it('uses the exposed side and finishes visible daisy edges before searching elsewhere', () => {
+    const checkedSides = new Set<Face>();
+    let seed = 0x1b1;
+    const rng = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32);
+    for (const scramble of Array.from({ length: 48 }, () => scramble333(rng))) {
+      const demo = buildCompleteDemo('daisy', scramble);
+      const moves = demo.alg.split(' ');
+      let side = Face.R;
+      for (const phase of demo.phases) {
+        const faces = state(`${scramble} ${moves.slice(0, phase.start).join(' ')}`);
+        const visible = [Face.F, side].flatMap(face => [1, 3, 5, 7]
+          .map(index => ({ id: faces[face][index], middle: index === 3 || index === 5 }))
+          .filter(sticker => sticker.id.startsWith('D')));
+        if (phase.act.text.zh.startsWith('转过来，看看')) expect(visible).toHaveLength(0);
+        const target = phase.recognize?.outlines?.[0];
+        if (target && phase.recognize?.caseIndex !== 5) {
+          const selected = visible.find(sticker => sticker.id === target);
+          expect(selected, phase.recognize?.text.zh).toBeDefined();
+          if (visible.some(sticker => sticker.middle)) expect(selected?.middle).toBe(true);
+          const leftInView = side === Face.L && faces[Face.L].includes(target);
+          const lowerFloorInView = side === Face.R && !selected?.middle
+            && [Face.L, Face.B].some(face => [3, 5].some(index => faces[face][index].startsWith('D')));
+          if (leftInView || lowerFloorInView) checkedSides.add(side);
+        }
+        if (phase.returnView === 'home') side = Face.R;
+        for (const move of moves.slice(phase.start, phase.end)) {
+          if (move.startsWith('L')) side = Face.L;
+          if (move.startsWith('R')) side = Face.R;
+        }
+      }
+      if (checkedSides.size === 2) break;
+    }
+    expect(checkedSides).toEqual(new Set([Face.L, Face.R]));
+    for (const demo of completeDemoPool('daisy')) {
+      expect(demoGoalReached('daisy', `${demo.setup} ${demo.alg}`)).toBe(true);
+    }
+  });
+
   it('starts with one of each taught case and completes the first layer', () => {
     expect(demos.map(demo => demo.phases.find(phase => phase.act.alg)?.act.caseIndex)).toEqual([0, 2, 3, 1]);
     for (const demo of demos) {

@@ -48,6 +48,7 @@ export const CORNER_POSITION_COPY = {
 export const EDGE_POSITION_LEFT = `${RIGHT_SUNE} U ${LEFT_SUNE} U'`;
 export const EDGE_POSITION_RIGHT = `${LEFT_SUNE} U' ${RIGHT_SUNE} U`;
 export const LBL_LEARNING_FOCUS: Record<string, Text> = {
+  daisy: text('先处理眼前看得到的白棱。同一个视角下，先看二楼，再看一楼和三楼，最后看地下室', 'Work on the white edges you can see first. From the same angle, check the middle floor, then the bottom and top floors, and then the basement.'),
   cross: text('把每个白棱的侧面颜色与中心对齐，转到底面', 'Match each white edge’s side color to its center, then turn it to the bottom face'),
   corners: text('运用右公式与左公式，先处理顶层的白色角块，再处理底层的', 'Use the right and left triggers to work on white corners in the top layer first, then those in the bottom layer'),
   middle: text('通过去右或去左公式，顶层棱块移到中层', 'Use the right or left insertion algorithm to move a top-layer edge into the middle layer'),
