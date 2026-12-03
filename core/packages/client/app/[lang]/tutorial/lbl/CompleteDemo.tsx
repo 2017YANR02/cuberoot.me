@@ -135,7 +135,7 @@ function walkthroughStepTitle(stage: LblLessonStageId, step: number): DemoConten
 
 export function Demonstration({ stage, demo, onCaseCueChange, walkthroughCase }: {
   stage: CompleteDemoStage | 'cross' | 'walkthrough'; demo: Demo;
-  walkthroughCase?: { scramble: string; onRandomCase: () => void; loading: boolean; failed: boolean };
+  walkthroughCase?: { scramble: string; onRandomCase: () => void; onEditScramble: () => void; loading: boolean; failed: boolean };
 } & CueProps) {
   const walkthrough = stage === 'walkthrough';
   const [recognitionOutlines, setRecognitionOutlines] = useState<string[]>(NO_OUTLINES);

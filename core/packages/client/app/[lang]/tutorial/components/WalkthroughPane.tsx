@@ -1,7 +1,8 @@
 'use client';
 
 import { Fragment, useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { ChevronDown, Dice5, Shuffle } from '@app-foundation/icons/lucide';
+import { ChevronDown, Dice5, Pencil, Shuffle } from '@app-foundation/icons/lucide';
+import { TIMER_SOLVER_SCRAMBLE_EDITOR_COPY } from '@cuberoot/shared/timer/manual-scramble-queue';
 import SettingsDialog from '@/components/SettingsDialog';
 import { Tooltip } from '@/components/Tooltip';
 import { T, tr } from '@/i18n/tr';
@@ -20,6 +21,7 @@ type Props = {
   scramble: string;
   scrambleOrientation?: Text;
   onRandomCase?: () => void;
+  onEditScramble?: () => void;
   loading?: boolean;
   failed?: boolean;
   stages: readonly WalkthroughStage[];
@@ -51,7 +53,7 @@ function AlgNotation({ groups, activeTurn }: { groups: readonly WalkthroughAlgGr
 }
 
 export default function WalkthroughPane({
-  cube, captionClassName, scramble, scrambleOrientation = { zh: '白顶绿前', en: 'White up, green front' }, onRandomCase, loading, failed, stages, currentStep, title, note, stepVisual, completion, completionNote, algGroups, activeTurn, position, onSeek, seekDisabled,
+  cube, captionClassName, scramble, scrambleOrientation = { zh: '白顶绿前', en: 'White up, green front' }, onRandomCase, onEditScramble, loading, failed, stages, currentStep, title, note, stepVisual, completion, completionNote, algGroups, activeTurn, position, onSeek, seekDisabled,
 }: Props) {
   const titleId = useId();
   const [stepsOpen, setStepsOpen] = useState(false);
@@ -69,6 +71,7 @@ export default function WalkthroughPane({
   const index = stage?.steps.findIndex(step => step.id === currentStep) ?? -1;
   const caption = completion ? completionNote : note;
   const randomCaseLabel = tr({ zh: '随机换例', en: 'Random case' });
+  const editScrambleLabel = tr(TIMER_SOLVER_SCRAMBLE_EDITOR_COPY.edit);
 
   return <LessonPane layout="B" captionProps={{ className: captionClassName ? `walkthrough-caption ${captionClassName}` : 'walkthrough-caption' }}
     cube={<div className="course-cube" data-course-cube {...playbackProps}>{cube}</div>}>
@@ -80,13 +83,21 @@ export default function WalkthroughPane({
           </span>}
         </Tooltip>
         <code>{scramble}</code>
-        {onRandomCase && <Tooltip content={randomCaseLabel} disabled={loading}>{tip =>
-          <button {...tip} type="button" className="btn-secondary walkthrough-random-case"
-            aria-label={loading ? tr({ zh: '生成中…', en: 'Generating…' }) : randomCaseLabel}
-            disabled={loading} aria-busy={loading} onClick={onRandomCase}>
-            <Dice5 size={16} aria-hidden="true" />
-          </button>}
-        </Tooltip>}
+        {(onRandomCase || onEditScramble) && <div className="walkthrough-scramble-actions">
+          {onEditScramble && <Tooltip content={editScrambleLabel} disabled={loading}>{tip =>
+            <button {...tip} type="button" className="btn-secondary" aria-label={editScrambleLabel}
+              aria-haspopup="dialog" disabled={loading} onClick={onEditScramble}>
+              <Pencil size={16} aria-hidden="true" />
+            </button>}
+          </Tooltip>}
+          {onRandomCase && <Tooltip content={randomCaseLabel} disabled={loading}>{tip =>
+            <button {...tip} type="button" className="btn-secondary walkthrough-random-case"
+              aria-label={loading ? tr({ zh: '生成中…', en: 'Generating…' }) : randomCaseLabel}
+              disabled={loading} aria-busy={loading} onClick={onRandomCase}>
+              <Dice5 size={16} aria-hidden="true" />
+            </button>}
+          </Tooltip>}
+        </div>}
         {failed && <span className="walkthrough-scramble-error" role="status">
           <T zh="换例失败，请重试" en="Couldn’t load another case" />
         </span>}

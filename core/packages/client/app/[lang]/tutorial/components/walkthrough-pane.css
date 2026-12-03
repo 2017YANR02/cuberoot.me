@@ -29,14 +29,41 @@
   white-space: normal;
   overflow-wrap: normal;
 }
-.walkthrough-scramble .walkthrough-random-case {
+.walkthrough-scramble-actions {
+  display: flex;
+  gap: .25rem;
+}
+.walkthrough-scramble-actions > button {
   display: grid;
   place-items: center;
   inline-size: 44px;
   min-block-size: 44px;
   padding: 0;
 }
-.walkthrough-random-case:disabled { opacity: .55; cursor: default; }
+.walkthrough-scramble-actions > button:disabled { opacity: .55; cursor: default; }
+.walkthrough-scramble-form { width: 100%; }
+.walkthrough-scramble-form fieldset {
+  display: grid;
+  gap: .65rem;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.walkthrough-scramble-form textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: .65rem;
+  border: 1px solid var(--input);
+  border-radius: var(--radius);
+  background: var(--background);
+  color: var(--foreground);
+  font: 1rem/1.45 var(--font-mono);
+  resize: vertical;
+}
+.walkthrough-scramble-form small { color: var(--muted-foreground); }
+.walkthrough-scramble-form p { margin: 0; color: var(--destructive); }
+.walkthrough-scramble-form button { justify-self: end; min-block-size: 44px; }
 .walkthrough-current-step {
   min-block-size: 0;
   padding-block: clamp(.7rem, 3cqh, 1.35rem);
