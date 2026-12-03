@@ -8,15 +8,18 @@ import { useState } from 'react';
 import AppLink from '@/components/AppLink';
 import { useT } from '@/hooks/useT';
 import { ArenaCountdown, ArenaLocalCube, ArenaReadout, SmartScramble, type ArenaCube, type Readout } from './CompetitionArenaParts';
+import { CompetitionGestureGuide } from './CompetitionGestureGuide';
 import { CompetitionDnfButton } from './CompetitionPriority';
+import type { CompetitionIntermissionAdvance } from './CompetitionStageReplay';
 import { weeklyAttemptTime, weeklySeconds, weeklyTime } from './WeeklyArenaBoard';
 
 export type WeeklyFeedback = { result: WeeklyArenaResult; replay: Solve | null };
 
-export function WeeklyArenaStage({ cube, active, nextAt, nextNumber, readout, project, me, loggedIn, accountHref, showProgress, historical, inGrace, busy, error, feedback, onAbandon, onReplay, onShowReplay, confirmRestore }: {
+export function WeeklyArenaStage({ cube, active, nextAt, nextNumber, readout, project, me, loggedIn, accountHref, showProgress, historical, inGrace, busy, error, feedback, advance, advancing, onEndInterrupted, onReplay, onShowReplay, confirmRestore }: {
   cube: ArenaCube; active: WeeklyArenaActiveAttempt | null; nextAt: number | null; nextNumber?: number; readout: Readout; project: string; me: WeeklyArenaMe | null;
   loggedIn: boolean; accountHref: string; showProgress: boolean; historical: boolean; inGrace: boolean; busy: boolean; error: string; feedback: WeeklyFeedback | null;
-  onAbandon(): void; onReplay(id: string, number: number): void; onShowReplay(solve: Solve, number: number): void; confirmRestore: boolean;
+  advance?: CompetitionIntermissionAdvance; advancing: boolean;
+  onEndInterrupted(): void; onReplay(id: string, number: number): void; onShowReplay(solve: Solve, number: number): void; confirmRestore: boolean;
 }) {
   const t = useT();
   const [recent, setRecent] = useState(false);
@@ -29,16 +32,16 @@ export function WeeklyArenaStage({ cube, active, nextAt, nextNumber, readout, pr
   const previous = completed?.attempt ?? me?.recentAttempts[0];
   const replay = feedback?.replay;
   const immediateReplay = readout.stage === 'finished' ? cube.recap : null;
-  const currentReplay = immediateReplay ?? replay;
-  const replayAttempt = immediateReplay ? active : completed?.attempt;
-  const replaySource = canPlay && readout.stage === 'finished' && currentReplay && replayAttempt
-    ? { key: replayAttempt.attemptId, solve: currentReplay, number: replayAttempt.attemptNumber, nextAt }
+  const currentReplay = active ? immediateReplay : replay;
+  const replayAttempt = active ?? completed?.attempt;
+  const replaySource = canPlay && !advancing && readout.stage === 'finished' && currentReplay && replayAttempt
+    ? { key: replayAttempt.attemptId, solve: currentReplay, number: replayAttempt.attemptNumber, nextAt, keepOpenAfterNextScramble: true }
     : null;
   const cutoff = entry?.qualified ? entry.top20CutoffCs : null;
   const improvement = completed?.deltaMeanCs ?? 0;
   const after = completed?.me.entry;
   const timing = readout.stage === 'running' || readout.stage === 'inspecting' || readout.stage === 'confirming';
-  const canAbandon = active && loggedIn && canPlay && (readout.stage === 'scrambling' || confirmRestore || readout.stage === 'idle');
+  const canAbandon = active && cube.phase?.kind === 'running' && cube.moves > 0;
 
   function slot(attempt: WeeklyArenaAttempt | undefined, index: number) {
     const key = recent && attempt ? `recent-${attempt.attemptId}` : `top-${index}`;
@@ -61,48 +64,35 @@ export function WeeklyArenaStage({ cube, active, nextAt, nextNumber, readout, pr
 
   return <section className="weekly-stage" data-stage={readout.stage} aria-label={t('智能魔方赛台', 'Smart cube arena')}>
     <div className="weekly-stage-play">
-      {connected && replaySource && nextAt === null && <p className="weekly-stage-notice weekly-stage-scramble" role="status">
-        {t('等待下一把打乱', 'Waiting for the next scramble')}
-      </p>}
-      {canPlay && connected && nextAt !== null && nextNumber !== undefined &&
-        <div className="weekly-stage-scramble"><ArenaCountdown at={nextAt} number={nextNumber} /></div>}
-      {canPlay && connected && active && <div className="weekly-stage-scramble">
-        <div className="weekly-scramble-heading">
-          <span className="weekly-scramble-label">{readout.stage === 'scrambling' || readout.stage === 'idle'
-            ? t('下一把打乱', 'Next scramble') : t('本把打乱', 'Current scramble')}</span>
-          {canAbandon && <button type="button" className="weekly-inline-link" onClick={onAbandon} disabled={busy}>
-            {t('放弃本把', 'Abandon solve')}
-          </button>}
-        </div>
-        <SmartScramble scramble={active.scramble} cube={cube} readout={readout} round={active.attemptNumber} smart />
-      </div>}
       <div className="weekly-stage-center">
         {!canPlay ? <div className="weekly-gate">
           <h2>{t('历史周次', 'Past week')}</h2>
           <p>{t('可查看所选周的成绩和 3D 复盘。', 'View the selected week’s results and 3D replays.')}</p>
-        </div> : !loggedIn || !connected ? <div className="weekly-gate">
-          <Bluetooth aria-hidden size={28} />
-          <h2>{loggedIn ? t('连接蓝牙智能魔方即可开打', 'Connect a Bluetooth smart cube to play')
-            : t('使用蓝牙智能魔方参赛', 'Compete with a Bluetooth smart cube')}</h2>
-          <p>{t('对齐打乱后有 15 秒观察时间。首手起表，15 秒内未转动判 DNF。复原后自动停表并生成 3D 复盘。',
-            'Once the scramble matches, you have 15 seconds to inspect. Your first turn starts the timer. No turn within 15 seconds is a DNF. Solving stops the timer and records a 3D replay.')}</p>
-          {loggedIn ? <>
-            <ul className="weekly-brands" aria-label={t('支持的品牌', 'Supported brands')}>
-              {['GAN v2–v4', t('魔域 AI', 'MoYu AI'), t('奇艺智能', 'QiYi Smart'), 'GoCube', 'Giiker'].map(brand => <li key={brand}>{brand}</li>)}
-            </ul>
-            <button type="button" className="competition-primary" onClick={() => cube.openDevice(true)}>{t('连接智能魔方', 'Connect smart cube')}</button>
-          </> : <AppLink className="competition-primary" href={accountHref}>{t('登录参赛', 'Sign in to compete')}</AppLink>}
+        </div> : !loggedIn || !connected ? <div className="weekly-gate" data-entry>
+          <h2>{t('加入擂台赛', 'Join the Weekly Arena')}</h2>
+          {loggedIn ? <button type="button" className="competition-primary" onClick={() => cube.openDevice(true, true)}>
+            <Bluetooth aria-hidden size={16} />{t('连接智能魔方', 'Connect smart cube')}
+          </button> : <AppLink className="competition-primary" href={accountHref}>{t('登录参赛', 'Sign in to compete')}</AppLink>}
         </div> : <>
-          <ArenaLocalCube cube={cube} project={project} scramble={active?.scramble ?? ''} replay={replaySource} />
-          <ArenaReadout plain value={readout} moves={cube.moves} project={project} firstTurnRequired />
-          {canPlay && loggedIn && active && cube.phase?.kind === 'running' &&
-            <CompetitionDnfButton key={active.attemptId} disabled={busy} onConfirm={cube.abandon} />}
+          <div className="weekly-stage-scramble">
+            {nextAt !== null && nextNumber !== undefined && <ArenaCountdown at={nextAt} number={nextNumber} />}
+            {(replaySource || advancing) && nextAt === null && <p className="weekly-stage-notice" role="status">
+              {t('等待下一把打乱', 'Waiting for the next scramble')}
+            </p>}
+            {active && !advancing && <SmartScramble scramble={active.scramble} cube={cube} readout={readout} round={active.attemptNumber} smart />}
+          </div>
+          <ArenaLocalCube cube={cube} project={project} scramble={active?.scramble ?? ''} replay={replaySource} advance={advance} />
+          <ArenaReadout plain value={readout} moves={cube.moves} project={project} />
+          <div className="weekly-stage-actions">
+            {canAbandon && <CompetitionDnfButton key={active.attemptId} disabled={busy} onConfirm={cube.abandon} />}
+          </div>
         </>}
       </div>
       <div className="weekly-stage-footer">
         {canPlay && !timing && previous && <div className="weekly-feedback">
           <span role="status" className="weekly-last-result">
             {t('上一把', 'Last solve')} <strong>{weeklyAttemptTime(previous, project)}</strong>
+            {previous.reviewRequired && <span>{t('待复核，暂未计入榜单', 'Under review · excluded from standings')}</span>}
           </span>
           {completed?.enteredTop20 && after?.qualified && <span className="weekly-result-gain">
             <Check size={14} aria-hidden />{t('计入我的最快 20 把', 'Counts toward your fastest 20')}
@@ -110,7 +100,7 @@ export function WeeklyArenaStage({ cube, active, nextAt, nextNumber, readout, pr
             {after.top20MeanCs != null && <span>{t('最快 20 把均值', 'Fastest 20 average')} {weeklyTime(after.top20MeanCs, project, true)}
               {improvement < 0 && <> (−{weeklyTime(-improvement, project)})</>}</span>}
           </span>}
-          {completed && !completed.enteredTop20 && completed.attempt.effectiveCs != null && cutoff != null &&
+          {completed && !completed.attempt.reviewRequired && !completed.enteredTop20 && completed.attempt.effectiveCs != null && cutoff != null &&
             <span>{t('距门槛', 'From cutoff')} {weeklyTime(completed.attempt.effectiveCs - cutoff, project)}</span>}
           {completed?.rankDelta != null && completed.rankDelta !== 0 && <span>{completed.rankDelta > 0
             ? t(`上升 ${completed.rankDelta} 名`, `Up ${completed.rankDelta} places`)
@@ -121,11 +111,16 @@ export function WeeklyArenaStage({ cube, active, nextAt, nextNumber, readout, pr
           </button>}
         </div>}
         {loggedIn && connected && !historical && !active && nextAt === null && !error && <p className="weekly-stage-notice" role="status">{t('正在加载打乱…', 'Loading scramble…')}</p>}
-        {connected && confirmRestore && <p className="weekly-stage-notice">{t('打乱已保留。原设备的实时动作流已中断，可放弃本把后继续。',
-          'Your scramble is saved. The original live move stream was interrupted. Abandon this solve to continue.')}</p>}
+        {connected && confirmRestore && <p className="weekly-stage-notice">
+          {t('本把的动作记录已中断。', 'The move recording for this attempt was interrupted.')}
+          <button type="button" className="weekly-inline-link" disabled={busy} onClick={onEndInterrupted}>
+            {t('结束本把', 'End this attempt')}
+          </button>
+        </p>}
         {error && <p className="weekly-error" role="alert">{error}</p>}
         {cube.syncError && canPlay && active && <p className="weekly-error" role="status">{t('等待同步成绩…', 'Waiting to sync the solve…')}</p>}
       </div>
+      {canPlay && loggedIn && !timing && !advancing && <CompetitionGestureGuide weekly enabled />}
     </div>
     <div className="weekly-dock">
       <div className="weekly-dock-head">
@@ -133,7 +128,7 @@ export function WeeklyArenaStage({ cube, active, nextAt, nextNumber, readout, pr
           <LiquidGlassChips
             ariaLabel={t('成绩视图', 'Results view')}
             items={[
-              { value: 'top', label: t('我的最快 20 把', 'My fastest 20 solves') },
+              { value: 'top', label: t('最好成绩', 'Best results') },
               { value: 'recent', label: t('最近记录', 'Recent solves') },
             ] as const}
             value={recent ? 'recent' : 'top'}

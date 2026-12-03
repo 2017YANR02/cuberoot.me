@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { SOLVED_SMART_CUBE_FACELETS } from '@cuberoot/shared/smart-cube/cubie';
 import { CompetitionCubeAttempt, COMPETITION_OBSERVATION_WINDOW_MS, COMPETITION_STAGE_LIMIT_MS } from '@cuberoot/shared/timer';
 import {
   compareWeeklyArenaScores, currentUtcWeekKey, parseUtcWeekKey, targetSingleCs, utcWeekWindow,
@@ -81,6 +82,25 @@ describe('Weekly Arena shared rules', () => {
     expect(finish).toHaveBeenCalledExactlyOnceWith(
       { kind: 'finished', at: 2600, durationMs: 600, reason: 'abandoned' }, 1900,
       expect.objectContaining({ moves: [expect.objectContaining({ m: 'R' })] }),
+    );
+  });
+
+  it('starts the Weekly Arena timer at the observation deadline and includes time before the first turn', () => {
+    const finish = vi.fn();
+    const cube = new CompetitionCubeAttempt(0, 'target', { change() {}, finish, device: () => ({}) },
+      { keepScrambleUntilAligned: true });
+    cube.aligned('target', true, 100);
+    const deadline = 100 + COMPETITION_OBSERVATION_WINDOW_MS;
+    cube.tick(deadline - 1);
+    expect(cube.phase.kind).toBe('inspecting');
+    cube.tick(deadline + 10);
+    expect(cube.phase).toEqual({ kind: 'running', at: deadline, inspectionMs: COMPETITION_OBSERVATION_WINDOW_MS });
+    expect(finish).not.toHaveBeenCalled();
+
+    cube.move({ move: "R'", at: deadline + 3200, facelets: SOLVED_SMART_CUBE_FACELETS });
+    expect(finish).toHaveBeenCalledExactlyOnceWith(
+      { kind: 'finished', at: deadline + 3200, durationMs: 3200, reason: undefined },
+      COMPETITION_OBSERVATION_WINDOW_MS, expect.objectContaining({ moves: [{ m: "R'", ts: 3200 }] }),
     );
   });
 

@@ -7,7 +7,8 @@ import { parseAsString, useQueryStates } from 'nuqs';
 import { ResizeDivider } from '@app-foundation/navigation-ui/resize-divider';
 import { ACCOUNT_LOCATION_REQUIREMENTS, WEEKLY_ARENA_GRACE_MS, WEEKLY_ARENA_SMART_PROJECTS, currentUtcWeekKey, parseUtcWeekKey, utcWeekWindow, type WeeklyArenaMe, type WeeklyArenaResult, type WeeklyArenaRow } from '@cuberoot/shared/weekly-arena';
 import { COMPETITION_INTERMISSION_MS, type Solve } from '@cuberoot/shared/timer';
-import { BatteryLevelIcon } from '@cuberoot/timer-ui';
+import { BatteryLevelIcon, TimerDeviceCenter, TIMER_DEVICE_CENTER_LABELS } from '@cuberoot/timer-ui';
+import { Bluetooth } from 'lucide-react';
 import { Flag } from '@cuberoot/timer-ui/country-flag';
 import { CompactSelect } from '@/components/CompactSelect';
 import PageBackLink from '@/components/PageBackLink';
@@ -15,7 +16,7 @@ import PuzzlePicker from '@/components/PuzzlePicker/PuzzlePicker';
 import { eventDisplayName } from '@/lib/wca-events';
 import { useT } from '@/hooks/useT';
 import { useIsMobile } from '@/hooks/useIsMobile';
-import { useLang } from '@/i18n/tr';
+import { tr, useLang } from '@/i18n/tr';
 import { nextQuery, useAuthUser, useOwnerKey } from '@/lib/auth-store';
 import { persistItem } from '@/lib/safe-storage';
 import { COMPETITIONS_PATH, WEEKLY_ARENA_PATH } from '@/lib/competition-links';
@@ -89,13 +90,16 @@ function WeeklyArenaSurface({ loggedIn, owner }: { loggedIn: boolean; owner: str
   const [personal, setPersonal] = useState<{ player: string; scope: string; data: WeeklyArenaMe; clockOffset: number }>();
   const [reload, setReload] = useState(0);
   const [boardReload, setBoardReload] = useState(0);
-  const [deferredAttempt, setDeferredAttempt] = useState<{ id: string; at: number; countdown: boolean } | null>(null);
+  const [deferredAttempt, setDeferredAttempt] = useState<{ id: string; after: string; at: number; countdown: boolean } | null>(null);
+  const [skippedIntermission, setSkippedIntermission] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [notice, setNotice] = useState('');
   const [scrambleError, setScrambleError] = useState<{ player: string; message: string }>();
   const [recentResult, setRecentResult] = useState<{ key: string; data: WeeklyFeedback }>();
   const [selected, setSelected] = useState<{ week: string; project: string; row: WeeklyArenaRow }>();
   const [replay, setReplay] = useState<{ solve: Solve; number: number } | null>(null);
+  const personalRequest = useRef<AbortController | null>(null);
+  const abandonRequest = useRef<{ attemptId: string; key: string } | null>(null);
   const replayRequest = useRef<AbortController | null>(null);
   const grid = useRef<HTMLDivElement>(null);
   const boardElement = useRef<HTMLDivElement>(null);
@@ -109,7 +113,8 @@ function WeeklyArenaSurface({ loggedIn, owner }: { loggedIn: boolean; owner: str
   const personalForScope = personal?.scope === scopeKey ? me : null;
   const feedback = recentResult?.key === playerKey ? recentResult.data : null;
   const active = (historical && !withinGrace ? null : me?.activeAttempt) ?? null;
-  const waiting = active && active.attemptId === deferredAttempt?.id ? deferredAttempt : null;
+  const waiting = active && active.attemptId === deferredAttempt?.id && deferredAttempt.after !== skippedIntermission
+    ? deferredAttempt : null;
   const armed = waiting ? null : active;
   const boardKey = `${scopeKey}:${offset}`;
   const standings = board?.key === boardKey ? board.data : null;
@@ -119,9 +124,20 @@ function WeeklyArenaSurface({ loggedIn, owner }: { loggedIn: boolean; owner: str
   const graceKey = previousGraceWeek ? `${previousGraceWeek}:${project}` : '';
   const checkingGrace = Boolean(loggedIn && !requestedWeek && graceKey && checkedGrace !== graceKey && !pinnedWeek && !active);
 
-  const saveMe = useCallback((data: WeeklyArenaMe) => {
+  const saveMe = useCallback((data: WeeklyArenaMe, authoritative = false) => {
     if (activePlayer.current !== playerKey || activeScope.current !== scopeKey) return;
-    setPersonal({ player: playerKey, scope: scopeKey, data, clockOffset: Date.parse(data.serverNow) - performance.now() });
+    const serverTime = Date.parse(data.serverNow);
+    const clockOffset = serverTime - performance.now();
+    setPersonal(previous => {
+      if (!authoritative && previous?.player === playerKey) {
+        // An in-flight read can still return the attempt a terminal write just closed.
+        const readOlder = serverTime < Date.parse(previous.data.serverNow);
+        const openId = data.activeAttempt?.attemptId;
+        const alreadyRecorded = openId && previous.data.recentAttempts.some(attempt => attempt.attemptId === openId);
+        if (readOlder || alreadyRecorded) return previous;
+      }
+      return { player: playerKey, scope: scopeKey, data, clockOffset };
+    });
   }, [playerKey, scopeKey]);
 
   useEffect(() => {
@@ -160,6 +176,7 @@ function WeeklyArenaSurface({ loggedIn, owner }: { loggedIn: boolean; owner: str
   useEffect(() => {
     if (!week || !loggedIn) return;
     const request = new AbortController();
+    personalRequest.current = request;
     void getWeeklyArenaMe(week, scope, request.signal).then(data => {
       if (!request.signal.aborted) saveMe(data);
     }).catch(() => {
@@ -189,7 +206,13 @@ function WeeklyArenaSurface({ loggedIn, owner }: { loggedIn: boolean; owner: str
 
   const refresh = useCallback(() => setReload(value => value + 1), []);
   const terminal = (data: WeeklyArenaMe) => {
-    saveMe(data);
+    if (activePlayer.current !== playerKey) return;
+    if (activeScope.current === scopeKey) {
+      personalRequest.current?.abort();
+      saveMe(data, true);
+    } else {
+      refresh();
+    }
     setBoardReload(value => value + 1);
   };
   const saveDnf = (result: WeeklyArenaResult, replay: Solve | null = null) => {
@@ -198,7 +221,7 @@ function WeeklyArenaSurface({ loggedIn, owner }: { loggedIn: boolean; owner: str
     terminal(result.me);
   };
   const transport: CompetitionCubeTransport | undefined = armed ? {
-    firstTurnRequired: true, keepScrambleUntilAligned: true, retainInterrupted: true,
+    keepScrambleUntilAligned: true, retainInterrupted: true,
     async start(proof, key) {
       const result = await startWeeklyArenaDevice(week, scope, armed.attemptId, proof, key);
       if (result.status === 'DNF') saveDnf(result);
@@ -213,7 +236,8 @@ function WeeklyArenaSurface({ loggedIn, owner }: { loggedIn: boolean; owner: str
       if (activePlayer.current !== playerKey) return;
       const replay = replaySolve(`weekly:${armed.attemptId}`, { ...report, penalty: result.attempt.penalty, timestamp: result.attempt.recordedAt });
       if (result.me.activeAttempt) setDeferredAttempt({
-        id: result.me.activeAttempt.attemptId, at: performance.now() + (replay ? COMPETITION_INTERMISSION_MS : 500), countdown: !!replay,
+        id: result.me.activeAttempt.attemptId, after: armed.attemptId,
+        at: performance.now() + (replay ? COMPETITION_INTERMISSION_MS : 500), countdown: !!replay,
       });
       setRecentResult({ key: playerKey, data: { result, replay } });
       terminal(result.me);
@@ -223,24 +247,25 @@ function WeeklyArenaSurface({ loggedIn, owner }: { loggedIn: boolean; owner: str
     id: `weekly:${owner}:${week}:${project}:${armed?.attemptId ?? ''}`, duel: false, smart: projectOptions.some(item => item.project === project),
     roomId: null, credentials: null, roundNumber: armed?.attemptNumber ?? 1, settled: !armed,
     round: armed ? { number: armed.attemptNumber, issued: armed.issuedAt, scramble: armed.scramble, inspectAt: armed.inspectAt } : null,
-    refresh, offset: personal?.player === playerKey ? personal.clockOffset : 0, transport,
+    refresh, offset: personal?.player === playerKey ? personal.clockOffset : 0, transport, rememberDevice: true,
   });
   const device = cube.cube.status;
   const phase = cube.phase;
   const locked = phase?.kind === 'confirming' || phase?.kind === 'inspecting' || phase?.kind === 'running';
   const closeDeviceForSolve = useEffectEvent(() => {
-    if ((locked && (cube.deviceOpen || cube.macPrompt)) || (cube.connectAttempt && device.connected)) cube.closeDevice();
+    if (locked && (cube.deviceOpen || cube.macPrompt)) cube.closeDevice();
   });
-  useEffect(() => { closeDeviceForSolve(); }, [locked, device.connected]);
   useEffect(() => {
+    closeDeviceForSolve();
     if (!locked) return;
     replayRequest.current?.abort();
     setSelected(undefined);
     setReplay(null);
   }, [locked]);
   const holdAfterDnf = useEffectEvent((attemptId: string) => {
-    if (feedback?.result.attempt.penalty === 'DNF' && feedback.replay) {
-      setDeferredAttempt({ id: attemptId, at: performance.now() + COMPETITION_INTERMISSION_MS, countdown: true });
+    if (feedback?.result.attempt.penalty === 'DNF' && feedback.result.attempt.dnfReason !== 'abandoned' && feedback.replay) {
+      setDeferredAttempt({ id: attemptId, after: feedback.result.attempt.attemptId,
+        at: performance.now() + COMPETITION_INTERMISSION_MS, countdown: true });
     }
   });
   const needsScramble = Boolean(device.connected && loggedIn && current && !historical && me && !active && !pending && !checkingGrace);
@@ -276,11 +301,23 @@ function WeeklyArenaSurface({ loggedIn, owner }: { loggedIn: boolean; owner: str
     };
   }, [needsScramble, week, project, playerKey, t]);
   const mayCalibrate = canResetCompetitionCube('idle', phase?.kind) && !armed?.inspectAt;
-  const interrupted = Boolean(armed?.inspectAt && phase?.kind === 'finished' && phase.reason === 'disconnected' && !cube.recap);
-  const readout: Readout = phase ? { stage: phase.kind, at: phase.at,
+  const interrupted = cube.interrupted;
+  const readout: Readout = interrupted ? { stage: 'idle' } : phase ? { stage: phase.kind, at: phase.at,
     ...(phase.kind === 'finished' ? { duration: phase.durationMs, reason: phase.reason } : {})
   } : !armed && feedback ? { stage: 'finished', result: feedback.result.attempt, reason: feedback.result.attempt.dnfReason }
     : { stage: armed ? 'scrambling' : 'idle' };
+  const intermission = readout.stage === 'finished'
+    ? armed ? (cube.recap ? armed.attemptId : null) : (feedback?.replay ? feedback.result.attempt.attemptId : null)
+    : null;
+  const advancing = intermission !== null && intermission === skippedIntermission;
+  const advance = intermission && !advancing && (!historical || withinGrace) ? {
+    key: intermission,
+    start() {
+      setSkippedIntermission(intermission);
+      replayRequest.current?.abort();
+      setReplay(null);
+    },
+  } : undefined;
   const step = phase?.kind === 'confirming' ? t('打乱已对齐', 'Scramble matched')
     : phase?.kind === 'inspecting' ? t('观察中', 'Inspecting') : t('复原中', 'Solving');
 
@@ -290,16 +327,19 @@ function WeeklyArenaSurface({ loggedIn, owner }: { loggedIn: boolean; owner: str
     void setQuery({ country: selection || null, region: regionCode || null });
   }
 
-  async function abandon() {
-    if (!active || !device.connected || locked || pending) return;
+  async function endInterrupted() {
+    if (!interrupted || !active || !device.connected || locked || pending) return;
     setPending(true);
     setNotice('');
+    if (abandonRequest.current?.attemptId !== active.attemptId) {
+      abandonRequest.current = { attemptId: active.attemptId, key: crypto.randomUUID() };
+    }
     try {
-      const result = await setWeeklyArenaPhase(week, scope, active.attemptId, 'abandoned');
+      const result = await setWeeklyArenaPhase(week, scope, active.attemptId, 'abandoned', abandonRequest.current.key);
       if ('attempt' in result) saveDnf(result);
-      refresh();
+      else refresh();
     } catch {
-      setNotice(t('暂时无法放弃本把，请重试。', 'Could not abandon the solve. Try again.'));
+      if (activePlayer.current === playerKey) setNotice(t('暂时无法结束本把，请重试。', 'Could not end the attempt. Try again.'));
       refresh();
     } finally { setPending(false); }
   }
@@ -342,6 +382,8 @@ function WeeklyArenaSurface({ loggedIn, owner }: { loggedIn: boolean; owner: str
     ...[...new Set([...(meta?.history ?? []).map(item => item.weekKey), ...(historical ? [week] : [])])].map(value => ({ value, label: value.replace('-', ' ') })),
   ];
   const selectedWeek = historical ? week : '';
+  const deviceName = device.deviceName || tr(TIMER_DEVICE_CENTER_LABELS.connected);
+  const connectLabel = t('连接智能魔方', 'Connect smart cube');
   const boardView = <WeeklyArenaBoard data={standings} me={personalForScope ?? (me ? { ...me, rank: null, prevCompetitor: null } : null)}
     loggedIn={loggedIn} accountHref={accountHref} zones={zones} scope={scope} selection={selection}
     offset={offset} current={!historical} failed={metaFailed || (board?.key === boardKey && board.failed)} locked={locked}
@@ -383,18 +425,24 @@ function WeeklyArenaSurface({ loggedIn, owner }: { loggedIn: boolean; owner: str
           </> : null}
       </div>
       <div className="competition-arena-hardware weekly-hardware">
-        <button ref={deviceButton} type="button" className="competition-secondary competition-arena-device" onClick={() => cube.openDevice()}
-          disabled={locked} aria-label={device.connected ? t('智能魔方设备', 'Smart cube device') : t('未连接智能魔方', 'Smart cube disconnected')}>
-          <i className="competition-arena-connected" data-off={!device.connected || undefined} aria-hidden />
-          <span>{device.connected ? device.deviceName : t('未连接', 'Disconnected')}</span>
-          {device.connected && device.battery != null && <><BatteryLevelIcon level={device.battery} /><span>{device.battery}%</span></>}
-        </button>
-        {device.connected && <button type="button" className="competition-secondary" disabled={!mayCalibrate} onClick={() => cube.openDevice()}>{t('校准', 'Calibrate')}</button>}
+        <TimerDeviceCenter triggerRef={deviceButton} className="weekly-device-center" directSingleItem hideTooltip
+          ariaLabel={tr(TIMER_DEVICE_CENTER_LABELS.title)} menuLabel={tr(TIMER_DEVICE_CENTER_LABELS.menu)} triggerLabel={tr(TIMER_DEVICE_CENTER_LABELS.trigger)}
+          items={[{
+            id: 'smart-cube', kind: 'smart-cube', active: device.connected, disabled: locked,
+            label: device.connected ? `${deviceName}${device.battery == null ? '' : `, ${device.battery}%`}` : connectLabel,
+            onSelect: () => cube.openDevice(true, true),
+          }]}
+          triggerContent={<>
+            {device.connected ? <i className="competition-arena-connected" aria-hidden /> : <Bluetooth size={15} aria-hidden />}
+            <span className="weekly-device-name">{device.connected ? deviceName : t('未连接', 'Disconnected')}</span>
+            {device.connected && device.battery != null && <><BatteryLevelIcon level={device.battery} width={20} height={14} /><span>{device.battery}%</span></>}
+          </>} />
         <button type="button" className="competition-secondary competition-arena-focus" aria-pressed={focus} disabled={locked} onClick={() => {
           setFocus(!focus); persistItem(FOCUS_KEY, focus ? '0' : '1');
         }}>{t('专注', 'Focus')}</button>
-        {!locked && (cube.deviceOpen || cube.macPrompt) && <BluetoothModal isZh={isZh} anchorRef={cube.connectAttempt ? undefined : deviceButton} anchorAlign="end"
+        {!locked && (cube.deviceOpen || cube.macPrompt) && <BluetoothModal isZh={isZh} anchorRef={deviceButton} anchorAlign="end" closeOnDisconnect={false}
           cube={cube.cube} allowDeviceCalibration={mayCalibrate} onResetGyro={mayCalibrate ? cube.resetView : undefined}
+          onSkipRememberedReconnect={cube.onSkipRememberedReconnect} fallbackPicker={cube.fallbackPicker}
           connectAttempt={cube.connectAttempt} onClose={cube.closeDevice} onConnect={cube.connectDevice}
           macPrompt={cube.macPrompt} onSubmitMac={cube.resolveMac} onCancelMac={() => cube.resolveMac(null)} />}
       </div>
@@ -404,8 +452,11 @@ function WeeklyArenaSurface({ loggedIn, owner }: { loggedIn: boolean; owner: str
       {!narrow && !focus && <ResizeDivider className="weekly-divider" aria-controls="weekly-desktop-board"
         label={t('调整榜单宽度', 'Resize standings')} getSize={() => boardElement.current?.getBoundingClientRect().width ?? 356}
         onResize={(_, width) => {
-          const clamped = Math.min(460, Math.max(280, Math.round(width)));
-          grid.current?.style.setProperty('--weekly-board-width', `${clamped}px`);
+          const boardGrid = grid.current;
+          if (!boardGrid) return;
+          const maxWidth = Math.min(640, Math.floor((boardGrid.clientWidth - 12) / 2));
+          const clamped = Math.min(maxWidth, Math.max(280, Math.round(width)));
+          boardGrid.style.setProperty('--weekly-board-width', `${clamped}px`);
           return clamped;
         }} />}
       {narrow && <div className="weekly-mobile-board">
@@ -421,7 +472,7 @@ function WeeklyArenaSurface({ loggedIn, owner }: { loggedIn: boolean; owner: str
         nextNumber={waiting?.countdown ? active?.attemptNumber : undefined} readout={readout} project={project} me={me} loggedIn={loggedIn}
         accountHref={accountHref} showProgress={narrow || focus}
         historical={historical} inGrace={withinGrace && !!active} busy={pending} error={notice || (needsScramble && scrambleError?.player === playerKey ? scrambleError.message : '')}
-        feedback={feedback} onAbandon={() => void abandon()} confirmRestore={interrupted}
+        feedback={feedback} advance={advance} advancing={advancing} onEndInterrupted={() => void endInterrupted()} confirmRestore={interrupted}
         onReplay={(id, number) => void openReplay(week, id, number, true)}
         onShowReplay={(solve, number) => setReplay({ solve, number })} />
     </div>

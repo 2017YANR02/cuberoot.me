@@ -1,14 +1,20 @@
 // @vitest-environment jsdom
 import { act, createElement, useEffect, useSyncExternalStore, type ComponentProps, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { cubeMove } from '@cuberoot/puzzle-solvers/timer-333-cube';
 import type { NetBattleLiveCubePlayer } from '@cuberoot/timer-ui';
-import type { CompetitionCubePhase, Solve } from '@cuberoot/shared/timer';
-import { SOLVED_SMART_CUBE_FACELETS } from '@cuberoot/shared/smart-cube/cubie';
+import { COMPETITION_INTERMISSION_MS, type CompetitionCubePhase, type Solve } from '@cuberoot/shared/timer';
+import { SOLVED_SMART_CUBE_FACELETS, smartCubeTargetFacelets } from '@cuberoot/shared/smart-cube/cubie';
+import { createSmartCubeGuidanceController, type SmartCubeGuidanceState } from '@cuberoot/shared/smart-cube/scramble-guidance';
+import { WEEKLY_ARENA_SMART_PROJECTS, currentUtcWeekKey, utcWeekWindow, type WeeklyArenaActiveAttempt, type WeeklyArenaMe, type WeeklyArenaResult } from '@cuberoot/shared/weekly-arena';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CompetitionAo5Arena, CompetitionDuelArena } from '@/components/competitions/CompetitionArena';
 import { OnlineCompetitions } from '@/components/competitions/OnlineCompetitions';
+import { CompetitionPoolQueue } from '@/components/competitions/CompetitionPoolQueue';
 import { CompetitionReportShare } from '@/components/competitions/CompetitionReport';
+import { WeeklyArena } from '@/components/competitions/WeeklyArena';
+import type { CompetitionCubeTransport, SubscribeCompetitionReplayTurns } from '@/components/competitions/useCompetitionCube';
 import type { CompetitionCameraState } from '@/components/competitions/CompetitionVideoRoom';
 import CompetitionCenter from '@/app/[lang]/competitions/page';
 import CompetitionPage, * as competitionPageModule from '@/app/[lang]/competitions/[...segments]/page';
@@ -21,12 +27,15 @@ import { competitionWorkspaceHref, matchCompetitionHostRoute, matchCompetitionRo
 import { isRetiredRoute } from '@/lib/retired-routes';
 
 const api = vi.hoisted(() => ({
-  user: null as { uid: number; isAdmin?: boolean } | null,
+  user: null as { uid: number; wcaId?: string; isAdmin?: boolean } | null,
   pathname: '/zh/competitions/workspace',
   listOnlineCompetitions: vi.fn(),
   listOrganizerApplications: vi.fn(),
   listOrganizerReviewQueue: vi.fn(),
   listCompetitionReviewQueue: vi.fn(),
+  listCompetitionDuelReviews: vi.fn(async () => ({ reviews: [] })),
+  getCompetitionSupervisionQueue: vi.fn(),
+  actCompetitionSupervisionQueue: vi.fn(),
   competitionSupervisors: vi.fn(),
   getCompetitionHostOverview: vi.fn(),
   submitOrganizerApplication: vi.fn(),
@@ -66,6 +75,15 @@ const api = vi.hoisted(() => ({
 }));
 
 vi.mock('@/lib/online-competition-api', () => api);
+const weeklyApi = vi.hoisted(() => ({
+  getWeeklyArenaMeta: vi.fn(),
+  getWeeklyArenaLeaderboard: vi.fn(),
+  getWeeklyArenaMe: vi.fn(),
+  submitWeeklyArenaDevice: vi.fn(),
+  nextWeeklyArenaAttempt: vi.fn(),
+  setWeeklyArenaPhase: vi.fn(),
+}));
+vi.mock('@/lib/weekly-arena-api', async original => ({ ...await original<object>(), ...weeklyApi }));
 vi.mock('@/lib/auth-store', () => ({
   useAuthUser: () => api.user,
   useIsAdmin: () => false,
@@ -82,7 +100,10 @@ vi.mock('@/app/[lang]/competitions/_components/CompetitionHeader', () => ({
     createElement('header', null, title && createElement('h1', null, title), actions, workspaceActions),
 }));
 vi.mock('@/hooks/useEntryRouter', () => ({ useEntryRouter: () => ({ push: api.push }) }));
-vi.mock('next/navigation', async original => ({ ...await original<object>(), usePathname: () => api.pathname }));
+vi.mock('next/navigation', async original => {
+  const navigation = await original<typeof import('next/navigation')>();
+  return { ...navigation, usePathname: () => api.pathname, useSearchParams: () => navigation.useSearchParams() ?? new URLSearchParams() };
+});
 vi.mock('@/components/HeaderToggles', () => ({ default: () => null }));
 vi.mock('@/components/competitions/CompetitionVideoRoom', async importOriginal => ({
   ...await importOriginal<typeof import('@/components/competitions/CompetitionVideoRoom')>(),
@@ -133,17 +154,28 @@ vi.mock('@cuberoot/timer-ui', async importOriginal => ({
 }));
 const cubeFixture = vi.hoisted(() => ({
   connected: false, moves: 0, facelets: null as string | null, connect: vi.fn(), mounted: vi.fn(), unmounted: vi.fn(),
-  deviceOpen: false, phase: null as CompetitionCubePhase | null, recentReplay: null as { number: number; solve: Solve } | null, abandon: vi.fn(),
+  guidance: null as SmartCubeGuidanceState | null,
+  recap: null as Solve | null, transport: undefined as CompetitionCubeTransport | undefined,
+  deviceOpen: false, interrupted: false, phase: null as CompetitionCubePhase | null, recentReplay: null as { number: number; solve: Solve } | null, abandon: vi.fn(),
   remote: {} as Record<string, NetBattleLiveCubePlayer>, version: 0, listeners: new Set<() => void>(),
-  replayTurns: new Set<(move: string, at: number) => void>(),
+  replayTurns: new Set<Parameters<SubscribeCompetitionReplayTurns>[0]>(),
 }));
 function subscribeCube(listener: () => void) {
   cubeFixture.listeners.add(listener);
   return () => { cubeFixture.listeners.delete(listener); };
 }
-function subscribeReplayTurns(listener: (move: string, at: number) => void) {
+const subscribeReplayTurns: SubscribeCompetitionReplayTurns = listener => {
   cubeFixture.replayTurns.add(listener);
   return () => { cubeFixture.replayTurns.delete(listener); };
+};
+function publishReplayTurns(moves: string[], start: number, facelets = SOLVED_SMART_CUBE_FACELETS): string {
+  moves.forEach((move, index) => {
+    facelets = cubeMove(facelets, move);
+    for (const listener of cubeFixture.replayTurns) {
+      listener(move, start + index * 100, facelets === SOLVED_SMART_CUBE_FACELETS);
+    }
+  });
+  return facelets;
 }
 function publishCubeState(connected: boolean, facelets: string | null) {
   cubeFixture.connected = connected;
@@ -152,9 +184,11 @@ function publishCubeState(connected: boolean, facelets: string | null) {
   for (const listener of cubeFixture.listeners) listener();
 }
 vi.mock('@/components/competitions/useCompetitionCube', () => ({
-  useCompetitionCube: () => {
+  useCompetitionCube: ({ id, round, transport }: Parameters<typeof import('@/components/competitions/useCompetitionCube').useCompetitionCube>[0]) => {
     useSyncExternalStore(subscribeCube, () => cubeFixture.version);
     useEffect(() => { cubeFixture.mounted(); return () => { cubeFixture.unmounted(); }; }, []);
+    const fixtureRound = !id.startsWith('weekly:') || round?.number === 1;
+    if (transport) cubeFixture.transport = transport;
     return {
       cube: {
         status: { connected: cubeFixture.connected, brand: 'gan', deviceName: 'GAN 16 test', battery: null },
@@ -163,7 +197,10 @@ vi.mock('@/components/competitions/useCompetitionCube', () => ({
       subscribeReplayTurns,
       deviceOpen: cubeFixture.deviceOpen, openDevice: cubeFixture.connect, closeDevice: () => {},
       anchor: { moves: [], algAnchored: false },
-      guidance: { correctionActive: false }, phase: cubeFixture.phase, moves: cubeFixture.moves, recap: null, recentReplay: cubeFixture.recentReplay, abandon: cubeFixture.abandon, live: { players: cubeFixture.remote },
+      guidance: cubeFixture.guidance ?? { correctionActive: false, hint: null, match: null },
+      interrupted: fixtureRound && cubeFixture.interrupted,
+      phase: fixtureRound ? cubeFixture.phase : null, moves: cubeFixture.moves, recap: fixtureRound ? cubeFixture.recap : null,
+      recentReplay: cubeFixture.recentReplay, abandon: cubeFixture.abandon, live: { players: cubeFixture.remote },
     };
   },
 }));
@@ -214,10 +251,15 @@ describe('online competition views', () => {
     document.body.append(host);
     root = createRoot(host);
     api.user = null;
+    weeklyApi.getWeeklyArenaMeta.mockReset().mockRejectedValue(new Error('Weekly Arena offline in this fixture'));
     api.push.mockReset();
     cubeFixture.connected = false;
+    cubeFixture.guidance = null;
+    cubeFixture.recap = null;
+    cubeFixture.transport = undefined;
     cubeFixture.moves = 0;
     cubeFixture.deviceOpen = false;
+    cubeFixture.interrupted = false;
     cubeFixture.phase = null;
     cubeFixture.recentReplay = null;
     cubeFixture.abandon.mockClear();
@@ -403,7 +445,7 @@ describe('online competition views', () => {
     expect(payment.textContent).toContain('待付款');
     expect(open.getAttribute('aria-pressed')).toBe('true');
     expect(open.textContent).not.toContain('余');
-    expect(host.querySelector('.competition-session')?.getAttribute('aria-pressed')).toBe('true');
+    expect(host.querySelector('.competition-session')).toBeNull();
     await act(async () => full.click());
     expect(open.getAttribute('aria-pressed')).toBe('true');
     expect(api.createCompetitionOrder).not.toHaveBeenCalled();
@@ -460,7 +502,7 @@ describe('online competition views', () => {
     await showRegistrationForm();
     const submit = host.querySelector<HTMLButtonElement>('.competition-registration-submit button')!;
     const [project, secondProject] = host.querySelectorAll<HTMLButtonElement>('.competition-project');
-    const [session, secondSession] = host.querySelectorAll<HTMLButtonElement>('.competition-session');
+    expect(host.querySelector('.competition-session')).toBeNull();
     const consent = host.querySelector<HTMLButtonElement>('[role="switch"]')!;
     const reason = () => host.querySelector('.competition-registration-submit [role="status"]')?.textContent;
 
@@ -470,8 +512,6 @@ describe('online competition views', () => {
     await act(async () => submit.click());
     expect(api.createCompetitionOrder).not.toHaveBeenCalled();
     await act(async () => project.click());
-    expect(reason()).toContain('选择监督场次');
-    await act(async () => session.click());
     expect(reason()).toBe('请先同意规则。');
 
     const rules = button('查看规则');
@@ -485,9 +525,8 @@ describe('online competition views', () => {
     await act(async () => consent.click());
     expect(submit.getAttribute('aria-disabled')).toBe('false');
     expect(host.querySelector('.competition-confirmation-summary')?.textContent)
-      .toBe('场次开始 2026-11-26 19:30（北京时间）');
+      .toMatch(/^参赛时段/);
     await act(async () => secondProject.click());
-    await act(async () => secondSession.click());
     expect(consent.getAttribute('aria-checked')).toBe('true');
     expect(submit.getAttribute('aria-disabled')).toBe('false');
     expect(api.createCompetitionOrder).not.toHaveBeenCalled();
@@ -531,7 +570,7 @@ describe('online competition views', () => {
     expect(pass.querySelector('a')?.getAttribute('href')).toBe('/platform/orders/free-order');
     expect(pass.querySelectorAll('.competition-entry-path li')).toHaveLength(3);
     expect(host.querySelector('.competition-registration-region')).toBeNull();
-    expect(api.createCompetitionOrder).toHaveBeenCalledExactlyOnceWith(competition.projects[0], 'session');
+    expect(api.createCompetitionOrder).toHaveBeenCalledExactlyOnceWith(competition.projects[0]);
   });
 
   it('shows an offline entry pass without online equipment, check-in or arena steps', async () => {
@@ -642,7 +681,7 @@ describe('online competition views', () => {
       await act(async () => smart.click());
       expect(submit.getAttribute('aria-disabled')).toBe('false');
       await act(async () => submit.click());
-      expect(api.createCompetitionOrder).toHaveBeenCalledWith(expect.objectContaining({ id: 'smart-ticket' }), expect.any(String));
+      expect(api.createCompetitionOrder).toHaveBeenCalledWith(expect.objectContaining({ id: 'smart-ticket' }));
       expect(getUserMedia).not.toHaveBeenCalled();
       expect(cubeFixture.connect).not.toHaveBeenCalled();
       expect(host.querySelector('.competition-preflight')).toBeNull();
@@ -814,7 +853,7 @@ describe('online competition views', () => {
   it('allows admins to see an empty supervision list while keeping the event assignment guard', async () => {
     api.user = { uid: 7, isAdmin: true };
     await act(async () => root.render(createElement(NuqsTestingAdapter, null, createElement(OnlineCompetitions, { mode: 'supervise' }))));
-    expect(host.textContent).toContain('暂无分配给你的监督场次');
+    expect(host.textContent).toContain('暂无可监督的机构赛事');
     expect(api.listSupervisedCompetitions).toHaveBeenCalledOnce();
 
     api.listSupervisedCompetitions.mockResolvedValue({ competitions: [fixture('assigned')] });
@@ -1183,7 +1222,7 @@ describe('online competition views', () => {
       fill(fee, '19.90'); fill(capacity, '32');
     });
     await act(async () => button('下一步').click());
-    expect(host.querySelector('.competition-setup-panel h2')?.textContent).toBe('时间与场次');
+    expect(host.querySelector('.competition-setup-panel h2')?.textContent).toBe('比赛时间');
     await act(async () => button('下一步').click());
     expect(host.querySelector('[role="alert"]')?.textContent).toContain('请填写时间安排中的必填项');
     const times = ['2030-04-01T12:00', '2030-04-03T12:00', '2030-04-04T12:00', '2030-04-04T15:00'];
@@ -1208,7 +1247,7 @@ describe('online competition views', () => {
     expect(api.createOnlineCompetition).toHaveBeenCalledTimes(2);
     expect(api.createOnlineCompetition.mock.calls[0]).toEqual(api.createOnlineCompetition.mock.calls[1]);
     expect(api.createOnlineCompetition.mock.calls[0][0]).toMatchObject({
-      organizationId: 'org', titleZh: '本站线上赛', format: 'advancement', supervisionMode: 'self_service',
+      organizationId: 'org', titleZh: '本站线上赛', format: 'advancement', supervisionMode: 'supervised',
       projects: [{ project: '333', device: 'smart', amountMinor: 1990, capacity: 32 }],
       registrationOpensAt: '2030-04-01T04:00:00.000Z', registrationClosesAt: '2030-04-03T04:00:00.000Z',
       startsAt: '2030-04-04T04:00:00.000Z', endsAt: '2030-04-04T07:00:00.000Z',
@@ -1216,7 +1255,7 @@ describe('online competition views', () => {
     expect(api.push).toHaveBeenCalledWith('/zh/competitions/workspace/manage/new-draft');
   });
 
-  it('shows the derived supervised cutoff and submits it instead of asking for a separate competition end', async () => {
+  it('submits the explicit competition end without any supervisor schedule', async () => {
     api.user = { uid: 7, isAdmin: true };
     api.getOnlineCompetition.mockResolvedValue({ competition: fixture('draft', {
       status: 'draft', canManage: true, canPublish: true, supervisionMode: 'supervised',
@@ -1229,16 +1268,17 @@ describe('online competition views', () => {
     }) });
     await act(async () => root.render(createElement(NuqsTestingAdapter, null, createElement(OnlineCompetitions, { mode: 'manage', id: 'draft' }))));
     await act(async () => button('下一步').click());
-    expect(host.querySelector('.competition-setup-panel')?.textContent).toContain('2030-04-04 15:30');
-    expect([...host.querySelectorAll('label')].some(label => label.textContent === '比赛结束')).toBe(false);
+    expect(host.querySelector('.competition-setup-panel')?.textContent).toContain('2030-04-04 20:00');
+    expect([...host.querySelectorAll('label')].some(label => label.textContent === '参赛截止')).toBe(true);
     await act(async () => button('下一步').click());
     await act(async () => button('保存草稿').click());
     expect(api.updateCompetitionDraft).toHaveBeenCalledWith('draft', expect.objectContaining({
-      endsAt: '2030-04-04T07:30:00.000Z',
+      endsAt: '2030-04-04T12:00:00.000Z',
     }), expect.any(String));
+    expect(api.updateCompetitionDraft.mock.calls[0][1]).not.toHaveProperty('sessions');
   });
 
-  it('keeps an unstaffed competition editable and blocks direct publication', async () => {
+  it('publishes without requiring a preassigned supervisor', async () => {
     api.user = { uid: 7, isAdmin: true };
     const competition = fixture('draft', { status: 'draft', canManage: true, canPublish: true,
       refundPolicy: '报名规则', recordingPolicy: '录像规则', commissionBps: 0, settlementDays: 0, settlementAnchor: 'ended',
@@ -1248,8 +1288,8 @@ describe('online competition views', () => {
     await act(async () => button('下一步').click());
     await act(async () => button('下一步').click());
     await act(async () => button('立即发布').click());
-    expect(host.querySelector('[role="alert"]')?.textContent).toContain('安排监督员或申请协助');
-    expect(api.publishOnlineCompetition).not.toHaveBeenCalled();
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(api.publishOnlineCompetition).toHaveBeenCalledTimes(1);
   });
 
   it('shows the rejection reason and opens an editable resubmission with the previous details', async () => {
@@ -1361,7 +1401,7 @@ describe('online competition views', () => {
     expect(api.publishOnlineCompetition).toHaveBeenCalledWith('draft', undefined, expect.any(String));
   });
 
-  it('sets Beijing schedule presets and carries the default supervision session forward', async () => {
+  it('sets the four competition dates with Beijing schedule presets', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-11-25T03:00:00Z'));
     api.user = { uid: 7 };
@@ -1374,11 +1414,11 @@ describe('online competition views', () => {
     await act(async () => button('下一步').click());
     const inputs = () => [...host.querySelectorAll<HTMLInputElement>('input[type="datetime-local"]')].map(input => input.value);
     await act(async () => button('今晚快赛（2 小时）').click());
-    expect(inputs()).toEqual(['2026-11-25T11:00', '2026-11-25T18:45', '2026-11-25T19:00', '2026-11-25T19:00', '2026-11-25T21:00']);
+    expect(inputs()).toEqual(['2026-11-25T11:00', '2026-11-25T18:45', '2026-11-25T19:00', '2026-11-25T21:00']);
     await act(async () => button('本周末两日赛').click());
-    expect(inputs().slice(2)).toEqual(['2026-11-28T10:00', '2026-11-28T10:00', '2026-11-29T18:00']);
+    expect(inputs().slice(2)).toEqual(['2026-11-28T10:00', '2026-11-29T18:00']);
     await act(async () => button('下周常规赛').click());
-    expect(inputs().slice(2)).toEqual(['2026-11-30T19:00', '2026-11-30T19:00', '2026-12-06T22:00']);
+    expect(inputs().slice(2)).toEqual(['2026-11-30T19:00', '2026-12-06T22:00']);
   });
 
   it('gives finished results the full content area and shows a failed average once', async () => {
@@ -1555,6 +1595,7 @@ describe('online competition views', () => {
     const registration = { ...smartEntry('live-entry'), checkedInAt: start };
     cubeFixture.connected = true;
     cubeFixture.moves = 7;
+    cubeFixture.phase = { kind: 'running', at: performance.now() - 11_700, inspectionMs: 3300 };
     api.getCompetitionArena.mockResolvedValue({
       serverNow: new Date().toISOString(), checkedIn: true, seated: true, completed: false,
       roomId: 'live-room', roundNumber: 1, startsAt: start, scramble: 'R U', inspectAt: start, solveAt, players: [],
@@ -1567,7 +1608,7 @@ describe('online competition views', () => {
     expect(metrics()?.textContent).not.toContain('STM');
   });
 
-  it('opens the first Ao5 replay on a turn and its inverse, with confirmation before abandoning', async () => {
+  it('opens the first Ao5 replay after the forward and inverse gesture, with confirmation before abandoning', async () => {
     const competition = fixture('instant-replay', { format: 'average' });
     const start = new Date(Date.now() - 15_000).toISOString();
     const registration = { ...smartEntry('live-entry'), checkedInAt: start };
@@ -1592,11 +1633,13 @@ describe('online competition views', () => {
       publishCubeState(true, SOLVED_SMART_CUBE_FACELETS);
     });
     expect(document.querySelector('.timer-solve-detail-modal--bounded')).toBeNull();
+    let facelets = SOLVED_SMART_CUBE_FACELETS;
     await act(async () => {
-      for (const listener of cubeFixture.replayTurns) {
-        listener('B', 10);
-        listener("B'", 400);
-      }
+      facelets = publishReplayTurns(['B', "B'", 'D', 'F', "D'", "F'"], 100);
+    });
+    expect(document.querySelector('.timer-solve-detail-modal--bounded')).toBeNull();
+    await act(async () => {
+      publishReplayTurns(['F', 'D', "F'", "D'"], 700, facelets);
     });
     await vi.waitFor(() => expect(document.querySelector('.timer-solve-detail-modal--bounded [data-shared-reconstruct-report]')).not.toBeNull());
     expect(document.querySelector('.timer-solve-detail-modal--bounded h2')?.textContent).toBe('第 1 把复盘');
@@ -1605,6 +1648,181 @@ describe('online competition views', () => {
     expect(host.querySelector('.competition-arena-dock .competition-replay-button')).not.toBeNull();
     expect(api.getCompetitionAttemptReplay).not.toHaveBeenCalled();
     expect(host.textContent).not.toContain('五把完成');
+  });
+
+  it('remembers the collapsed guide between Ao5 and the duel arena and allows opening it again', async () => {
+    api.user = { uid: 111 };
+    const oldGuideKey = 'cuberoot:competition:gesture-guide:competition:111';
+    const guideKey = 'cuberoot:competition:gesture-guide:v2:competition:111';
+    localStorage.setItem(oldGuideKey, '1');
+    localStorage.removeItem(guideKey);
+    const competition = fixture('gesture-guide', { supervisionMode: 'self_service' });
+    const registration = smartEntry('seat');
+    api.getCompetitionArena.mockResolvedValue({
+      serverNow: new Date().toISOString(), checkedIn: true, seated: true, players: [],
+      roundNumber: 1, startsAt: null, scramble: null,
+    });
+    await act(async () => root.render(createElement(CompetitionAo5Arena, { competition, registration, legacySeat: null })));
+    const panel = () => document.getElementById(button('手势说明').getAttribute('aria-controls')!);
+    expect(button('手势说明').getAttribute('aria-expanded')).toBe('true');
+    expect(Array.from(panel()?.querySelectorAll('code') ?? [], code => code.textContent)).toEqual(["R U R' U'", "U R U' R'"]);
+    await act(async () => button('手势说明').click());
+    expect(panel()?.getAttribute('aria-hidden')).toBe('true');
+    api.getCompetitionDuel.mockResolvedValue({
+      id: 'match', eventId: competition.id, project: '333', device: 'smart', registrationId: registration.id,
+      status: 'ready', gameNumber: 1, ownName: '甲', opponentName: '乙', ownScore: 0, opponentScore: 0,
+      serverNow: new Date().toISOString(), canPlay: true, checkedIn: true, ownReady: true, startAt: null, scramble: null,
+    });
+    await act(async () => root.render(createElement(CompetitionDuelArena, { competition, id: 'match', onNextMatch: () => {} })));
+    expect(host.querySelector('.competition-arena-score')).not.toBeNull();
+    expect(button('手势说明').getAttribute('aria-expanded')).toBe('false');
+    await act(async () => button('手势说明').click());
+    expect(panel()?.getAttribute('aria-hidden')).toBe('false');
+    localStorage.removeItem(guideKey);
+    localStorage.removeItem(oldGuideKey);
+  });
+
+  it.each(['after-report', 'before-report', 'after-countdown'] as const)('advances Weekly Arena while replay is open (%s)', async advanceMode => {
+    const early = advanceMode === 'before-report';
+    const automatic = advanceMode === 'after-countdown';
+    if (automatic) vi.useFakeTimers();
+    api.user = { uid: early ? 109 : 110, wcaId: '' };
+    const now = new Date();
+    const serverNow = now.toISOString();
+    const weekKey = currentUtcWeekKey(now);
+    const weekDates = utcWeekWindow(weekKey)!;
+    const current = { weekKey, status: 'active', startsAt: weekDates.startsAt.toISOString(), endsAt: weekDates.endsAt.toISOString() };
+    const first: WeeklyArenaActiveAttempt = {
+      attemptId: 'weekly-first', attemptNumber: 1, scramble: 'R U', issuedAt: serverNow, inspectAt: null, solveAt: null, phase: 'scrambling',
+    };
+    const second: WeeklyArenaActiveAttempt = {
+      ...first, attemptId: 'weekly-second', attemptNumber: 2, scramble: 'L F D',
+    };
+    const me: WeeklyArenaMe = {
+      serverNow, entry: null, rank: null, prevCompetitor: null, top20Attempts: [], recentAttempts: [], activeAttempt: first,
+      locationStatus: { countryIso2: null, regionCode: null, locked: false, canSyncFromProfile: false },
+    };
+    const attempt = { attemptId: first.attemptId, attemptNumber: 1, centiseconds: 50,
+      penalty: 'none' as const, effectiveCs: 50, recordedAt: serverNow, hasReplay: true };
+    const result: WeeklyArenaResult = {
+      attempt, enteredTop20: false, replacedCs: null, deltaMeanCs: null, rank: null, rankDelta: null,
+      me: { ...me, recentAttempts: [attempt], activeAttempt: second },
+    };
+    weeklyApi.getWeeklyArenaMeta.mockReset().mockResolvedValue({ current, serverNow, history: [], projects: WEEKLY_ARENA_SMART_PROJECTS });
+    weeklyApi.getWeeklyArenaLeaderboard.mockReset().mockResolvedValue({ season: current, rows: [], totalQualified: 0 });
+    weeklyApi.getWeeklyArenaMe.mockReset().mockResolvedValue(me);
+    weeklyApi.nextWeeklyArenaAttempt.mockReset();
+    const response = Promise.withResolvers<WeeklyArenaResult>();
+    weeklyApi.submitWeeklyArenaDevice.mockReset().mockReturnValue(response.promise);
+
+    await act(async () => root.render(createElement(NuqsTestingAdapter, { hasMemory: true, children: createElement(WeeklyArena) })));
+    const guide = () => host.querySelector('.weekly-stage-play > .competition-gesture-guide');
+    await vi.waitFor(() => expect(guide()).not.toBeNull());
+    expect(button('手势说明').getAttribute('aria-expanded')).toBe('false');
+    await act(async () => button('手势说明').click());
+    expect(button('手势说明').getAttribute('aria-expanded')).toBe('true');
+    expect(guide()?.textContent).toContain('转 90° 再转回来');
+    await act(async () => button('手势说明').click());
+    await act(async () => publishCubeState(true, SOLVED_SMART_CUBE_FACELETS));
+    await vi.waitFor(() => expect(cubeFixture.transport).toBeDefined());
+    await act(async () => {
+      cubeFixture.phase = { kind: 'finished', at: performance.now(), durationMs: 500 };
+      cubeFixture.recap = { id: first.attemptId, event: '333', scramble: first.scramble, timeMs: 500, ts: +now,
+        penalty: 'ok', moves: [{ m: "U'", ts: 500 }] };
+      publishCubeState(true, SOLVED_SMART_CUBE_FACELETS);
+    });
+    const report = cubeFixture.transport!.report({
+      runId: 'run', serverIssuedAt: serverNow, scramble: first.scramble, startFacelets: SOLVED_SMART_CUBE_FACELETS,
+      endFacelets: SOLVED_SMART_CUBE_FACELETS, deviceBrand: 'gan', deviceName: 'GAN 16 test', disconnected: false,
+      inspectionMs: 0, durationMs: 500, moves: [{ move: "U'", elapsedMs: 500 }],
+    }, 'report');
+    const finishReport = () => act(async () => { response.resolve(result); await report; });
+    if (!early) {
+      await finishReport();
+      expect(host.querySelector('.competition-arena-countdown')).not.toBeNull();
+    }
+
+    await act(async () => {
+      const unsolved = cubeMove(SOLVED_SMART_CUBE_FACELETS, 'F');
+      publishReplayTurns(['U', "U'"], 100, unsolved);
+    });
+    expect(document.querySelector('.timer-solve-detail-modal--bounded')).toBeNull();
+    if (!early) expect(host.querySelector('.competition-arena-countdown')).not.toBeNull();
+    await act(async () => {
+      const unsolved = cubeMove(SOLVED_SMART_CUBE_FACELETS, 'F');
+      publishReplayTurns(["F'", 'U', 'B', "U'", "B'", 'B', 'U', "B'", "U'"], 300, unsolved);
+    });
+    const replayModal = () => document.querySelector('.timer-solve-detail-modal--bounded');
+    await vi.waitFor(() => expect(replayModal()?.querySelector('h2')?.textContent).toBe('第 1 把复盘'));
+    const originalDialog = replayModal();
+    if (automatic) {
+      await act(async () => { await vi.advanceTimersByTimeAsync(COMPETITION_INTERMISSION_MS + 1); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(200); });
+      expect(host.querySelector('.competition-scramble-queue')?.textContent).toBe('LFD');
+      expect(replayModal()).toBe(originalDialog);
+      expect(replayModal()?.querySelector('[data-replay-countdown]')?.textContent).toBe('下一把打乱已就绪');
+      const close = originalDialog?.querySelector<HTMLButtonElement>('button[aria-label="关闭"]');
+      expect(close).not.toBeNull();
+      await act(async () => close!.click());
+      await act(async () => { await vi.advanceTimersByTimeAsync(160); });
+    } else {
+      await act(async () => {
+        publishReplayTurns(["L'", 'L'], 1200);
+      });
+    }
+    if (early) {
+      expect(host.querySelector('.competition-arena-scramble')).toBeNull();
+      await finishReport();
+    }
+    expect(host.querySelector('.competition-arena-countdown')).toBeNull();
+    expect(host.querySelector('.competition-scramble-queue')?.textContent).toBe('LFD');
+    await vi.waitFor(() => expect(document.querySelector('.timer-solve-detail-modal--bounded')).toBeNull());
+    expect(button('手势说明').getAttribute('aria-expanded')).toBe('false');
+    expect(weeklyApi.nextWeeklyArenaAttempt).not.toHaveBeenCalled();
+    expect(weeklyApi.submitWeeklyArenaDevice).toHaveBeenCalledOnce();
+  });
+
+  it('issues a new Weekly Arena scramble after abandoning a retained attempt', async () => {
+    api.user = { uid: 112, wcaId: '' };
+    const now = new Date();
+    const serverNow = now.toISOString();
+    const weekKey = currentUtcWeekKey(now);
+    const weekDates = utcWeekWindow(weekKey)!;
+    const current = { weekKey, status: 'active', startsAt: weekDates.startsAt.toISOString(), endsAt: weekDates.endsAt.toISOString() };
+    const first: WeeklyArenaActiveAttempt = {
+      attemptId: 'weekly-retained', attemptNumber: 1, scramble: 'R U', issuedAt: serverNow, inspectAt: serverNow,
+      solveAt: null, phase: 'inspecting',
+    };
+    const me: WeeklyArenaMe = {
+      serverNow, entry: null, rank: null, prevCompetitor: null, top20Attempts: [], recentAttempts: [], activeAttempt: first,
+      locationStatus: { countryIso2: null, regionCode: null, locked: false, canSyncFromProfile: false },
+    };
+    const attempt = { attemptId: first.attemptId, attemptNumber: 1, centiseconds: null, dnfReason: 'abandoned' as const,
+      penalty: 'DNF' as const, effectiveCs: null, recordedAt: serverNow, hasReplay: false };
+    const result: WeeklyArenaResult = {
+      attempt, enteredTop20: false, replacedCs: null, deltaMeanCs: null, rank: null, rankDelta: null,
+      me: { ...me, recentAttempts: [attempt], activeAttempt: null },
+    };
+    const second: WeeklyArenaActiveAttempt = {
+      ...first, attemptId: 'weekly-next', attemptNumber: 2, scramble: 'L F D', inspectAt: null, phase: 'scrambling',
+    };
+    weeklyApi.getWeeklyArenaMeta.mockResolvedValue({ current, serverNow, history: [], projects: WEEKLY_ARENA_SMART_PROJECTS });
+    weeklyApi.getWeeklyArenaLeaderboard.mockReset().mockResolvedValue({ season: current, rows: [], totalQualified: 0 });
+    weeklyApi.getWeeklyArenaMe.mockReset().mockResolvedValue(me);
+    weeklyApi.setWeeklyArenaPhase.mockReset().mockResolvedValue(result);
+    weeklyApi.nextWeeklyArenaAttempt.mockReset().mockResolvedValue({ activeAttempt: second, serverNow });
+
+    cubeFixture.interrupted = true;
+    cubeFixture.phase = { kind: 'finished', at: performance.now(), durationMs: 0 };
+    publishCubeState(true, SOLVED_SMART_CUBE_FACELETS);
+    await act(async () => root.render(createElement(NuqsTestingAdapter, { hasMemory: true, children: createElement(WeeklyArena) })));
+    expect(host.querySelector('.competition-arena-time')?.textContent).toBe('0.00');
+    const abandon = button('结束本把');
+    expect(abandon).not.toBeNull();
+    await act(async () => abandon.click());
+    await vi.waitFor(() => expect(host.querySelector('.competition-scramble-queue')?.textContent).toBe('LFD'));
+    expect(weeklyApi.setWeeklyArenaPhase).toHaveBeenCalledExactlyOnceWith(weekKey, expect.anything(), first.attemptId, 'abandoned', expect.any(String));
+    expect(weeklyApi.nextWeeklyArenaAttempt).toHaveBeenCalledOnce();
   });
 
   it('settles an ordinary supervised solve as DNF without waiting for the supervisor', async () => {
@@ -1745,7 +1963,7 @@ describe('online competition views', () => {
     expect(host.querySelector('.competition-arena-hud')?.textContent).toContain('第 1 局');
   });
 
-  it('keeps both verified smart-cube metrics under their timers when the next game is scheduled', async () => {
+  it('keeps both smart-cube metrics visible and opens the replay during the duel intermission', async () => {
     const competition = fixture('smart-duel');
     api.getCompetitionDuel.mockResolvedValue({
       id: 'match', eventId: competition.id, project: '333', device: 'smart', status: 'in_progress',
@@ -1757,6 +1975,10 @@ describe('online competition views', () => {
         opponentResult: { centiseconds: 248, penalty: '+2' }, opponentMetrics: { moveCount: 28, durationMs: 2484 },
       },
     });
+    api.getCompetitionDuelReplay.mockResolvedValue({ own: {
+      scramble: 'R U', durationMs: 3810, moves: [{ move: "U'", elapsedMs: 3810 }],
+    }, opponent: null });
+    publishCubeState(true, SOLVED_SMART_CUBE_FACELETS);
     await act(async () => root.render(createElement(CompetitionDuelArena, { onNextMatch: vi.fn(), id: 'match', competition })));
 
     const metrics = (seat: string) => Array.from(
@@ -1769,6 +1991,10 @@ describe('online competition views', () => {
     expect(host.querySelector('.competition-arena-seat--opponent .competition-arena-phase-note')?.textContent).toBe('+2');
     expect(host.querySelector('.competition-duel-intermission')?.textContent).toBe('胜负差 −0.67');
     expect(host.querySelector('.competition-stage-dock .competition-duel-games')).toBeNull();
+    await act(async () => { publishReplayTurns(['F', "F'"], 100); });
+    expect(document.querySelector('.timer-solve-detail-modal--bounded')).toBeNull();
+    await act(async () => { publishReplayTurns(['F', 'D', "F'", "D'", 'D', 'F', "D'", "F'"], 300); });
+    await vi.waitFor(() => expect(document.querySelector('.timer-solve-detail-modal--bounded h2')?.textContent).toBe('第 1 局复盘'));
   });
 
   it('updates a finished match report from waiting to an actionable next seat', async () => {
@@ -1851,6 +2077,60 @@ describe('online competition views', () => {
     await act(async () => document.dispatchEvent(new Event('visibilitychange')));
     expect(actions()).toBe('断开');
     expect(host.querySelector('.competition-arena-scramble')?.getAttribute('data-stage')).toBe('scrambling');
+  });
+
+  it.each(['Ao5', 'duel'] as const)('shows an eight-step smart scramble queue in %s', async arena => {
+    const competition = fixture('scramble-queue', { supervisionMode: 'self_service' });
+    const registration = { ...smartEntry('seat'), checkedInAt: competition.startsAt, canCheckIn: false };
+    const now = new Date();
+    const start = new Date(now.getTime() - 2000).toISOString();
+    const turns = ['U2', 'R', "F'", 'L', 'B2', 'U', 'D', 'R2', 'F', 'L2', "D'"];
+    const scramble = turns.join(' ');
+    api.getCompetitionArena.mockResolvedValue({
+      serverNow: now.toISOString(), checkedIn: true, seated: true, players: [], roundNumber: 1, startsAt: start, scramble,
+    });
+    api.getCompetitionDuel.mockResolvedValue({
+      id: 'match', eventId: competition.id, project: '333', device: 'smart', registrationId: registration.id,
+      status: 'in_progress', gameNumber: 1, ownName: '甲', opponentName: '乙', ownScore: 0, opponentScore: 0,
+      serverNow: now.toISOString(), canPlay: true, checkedIn: true, ownReady: true, startAt: start, scramble, activeGame: {},
+    });
+    cubeFixture.phase = { kind: 'scrambling', at: 0 };
+    let facelets = SOLVED_SMART_CUBE_FACELETS;
+    const controller = createSmartCubeGuidanceController({ solve: async () => null });
+    controller.setConnected(true);
+    controller.setContext({ id: 1, scramble, targetFacelets: smartCubeTargetFacelets(scramble)! });
+    publishCubeState(true, facelets);
+    await act(async () => root.render(arena === 'Ao5'
+      ? createElement(CompetitionAo5Arena, { competition, registration, legacySeat: null })
+      : createElement(CompetitionDuelArena, { competition, id: 'match', onNextMatch: () => {} })));
+    const slots = () => Array.from(host.querySelectorAll('.competition-scramble-queue li'));
+    const visible = () => slots().map(slot => slot.textContent);
+    await vi.waitFor(() => expect(visible()).toEqual(turns.slice(0, 8)));
+    const [halfTurn, next] = slots();
+    expect(halfTurn.getAttribute('aria-current')).toBe('step');
+    controller.observe(facelets);
+    async function turn(move: string) {
+      facelets = cubeMove(facelets, move);
+      cubeFixture.guidance = controller.observe(facelets, move).state;
+      await act(async () => publishCubeState(true, facelets));
+    }
+    await turn('U');
+    expect(visible()).toEqual(turns.slice(0, 8));
+    expect(slots()[0]).toBe(halfTurn);
+    await turn('U');
+    expect(visible()).toEqual(turns.slice(1, 9));
+    expect(slots()[0]).toBe(next);
+
+    await turn('D');
+    expect(visible()).toEqual(["D'", ...turns.slice(1, 8)]);
+    expect(slots()[0].querySelector('[data-hint="correction"]')).not.toBeNull();
+    await turn("D'");
+    expect(visible()).toEqual(turns.slice(1, 9));
+    for (const move of turns.slice(1, -1)) await turn(move);
+    expect(visible()).toEqual(turns.slice(-1));
+    await turn(turns.at(-1)!);
+    expect(visible()).toEqual([]);
+    controller.dispose();
   });
 
   it('keeps the smart-cube arena for an already issued legacy supervised attempt', async () => {
@@ -2047,13 +2327,32 @@ describe('online competition views', () => {
       hasMemory: true, children: createElement(OnlineCompetitions, { mode: 'manage', id: 'spot' }),
     })));
     expect(host.querySelector('.competition-host-kpis')?.textContent).toContain('已完赛');
-    expect(host.querySelector('.competition-spot-checks')).toBeNull();
+    expect(host.textContent).not.toContain('Ao5 成绩复核');
+    api.listCompetitionEvidence.mockResolvedValue({evidence:[{
+      id:'clip',attemptNumber:3,mime:'video/mp4',sizeBytes:1024,createdAt:'2026-11-26T05:00:00Z',
+    }]});
     await act(async () => button('成绩与申诉').click());
-    expect(host.querySelector('.competition-spot-checks')?.textContent).toContain('自助赛抽检');
+    expect(host.textContent).toContain('Ao5 成绩复核');
+    expect(button('核验通过').disabled).toBe(true);
+    await act(async () => button('选作证据').click());
     await act(async () => button('核验通过').click());
-    expect(api.reviewCompetitionSelfAttempt).toHaveBeenCalledWith('spot-entry', 3, 'approve');
-    await act(async () => button('改判 DNF').click());
-    expect(api.reviewCompetitionSelfAttempt).toHaveBeenCalledWith('spot-entry', 3, 'DNF');
+    await act(async () => host.querySelector<HTMLButtonElement>('.competition-ruling-form button[type="submit"]')!.click());
+    expect(api.reviewCompetitionSelfAttempt).toHaveBeenCalledWith('spot-entry', 3, 'approve', '', 'clip');
+  });
+
+  it('lets the organization referee claim the system assignment without picking a competitor', async () => {
+    const assignment = { id:'assigned-table',duel:true,releasable:true };
+    const onChange = vi.fn();
+    api.getCompetitionSupervisionQueue.mockResolvedValueOnce({waiting:2,active:true,assignment:null})
+      .mockResolvedValue({waiting:1,active:true,assignment});
+    api.actCompetitionSupervisionQueue.mockResolvedValue({assignment});
+    await act(async () => root.render(createElement(CompetitionPoolQueue,{competitionId:'pool-event',duel:true,onChange})));
+    expect(host.textContent).toContain('2 桌等待裁判');
+    expect(host.querySelector('select')).toBeNull();
+    await act(async () => button('领取下一桌').click());
+    expect(api.actCompetitionSupervisionQueue).toHaveBeenCalledWith('pool-event','claim',expect.any(String));
+    expect(onChange).toHaveBeenCalledWith(assignment);
+    expect(host.textContent).toContain('已分配给你');
   });
 
   it('submits a checked-in self-service attempt without a recording', async () => {

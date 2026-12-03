@@ -44,6 +44,10 @@ table .wca-person-team-slot {
   justify-content: flex-end;
 }
 table .wca-person-team-slot:empty { display: inline-flex; }
+/* Compact tables can omit the shared slot only when every row has no team. */
+table[data-team-column='when-present']:not(:has(.wca-person-team-slot:not(:empty))) .wca-person-team-slot:empty {
+  display: none;
+}
 th.wca-person-column::before {
   content: '';
   display: inline-block;

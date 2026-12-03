@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { Play } from 'lucide-react';
+import { ResizeDivider } from '@app-foundation/navigation-ui/resize-divider';
 import { isWcaIdFormat } from '@cuberoot/shared/account';
 import { CONTINENT_NAMES, type ContinentCode } from '@cuberoot/shared/continent';
 import {
@@ -22,9 +23,41 @@ import { useLang } from '@/i18n/tr';
 import { displayCuberName } from '@/lib/cuber-name-display';
 import { countryName } from '@/lib/country-name';
 import { personHref } from '@/lib/person-link';
+import { persistItem } from '@/lib/safe-storage';
 import { formatWcaResult } from '@/lib/wca-format-result';
 import { getWeeklyArenaDetails, type WeeklyArenaLeaderboard, type WeeklyArenaDetails, type WeeklyArenaScope } from '@/lib/weekly-arena-api';
 import { CompetitionRank } from './CompetitionReport';
+
+const COLUMN_WIDTHS_KEY = 'weekly-arena-column-widths';
+const STANDINGS_COLUMNS = [
+  { key: 'rank', min: 36, label: { zh: '名次', en: 'Rank' }, divider: {
+    column: 0, direction: 1, label: { zh: '调整名次与选手列宽', en: 'Resize rank and cuber columns' },
+  } },
+  { key: 'cuber', min: 112, label: { zh: '选手', en: 'Cuber' }, divider: {
+    column: 2, direction: -1, label: { zh: '调整选手与成绩列宽', en: 'Resize cuber and result columns' },
+  } },
+  { key: 'result', min: 72, label: { zh: '成绩', en: 'Result' }, divider: null },
+] as const;
+const COLUMN_MINIMUMS = {
+  '--weekly-rank-min': `${STANDINGS_COLUMNS[0].min}px`,
+  '--weekly-result-min': `${STANDINGS_COLUMNS[2].min}px`,
+  '--weekly-table-min': `${STANDINGS_COLUMNS.reduce((sum, column) => sum + column.min, 0)}px`,
+} as CSSProperties;
+
+type AdjustableColumn = 0 | 2;
+
+// Store the adjustable space as a share above each column's minimum.
+function applyColumnShares(scroller: HTMLDivElement, widths: number[]) {
+  const extra = STANDINGS_COLUMNS.map(({ min }, index) => Math.max(0, widths[index] - min));
+  const total = extra.reduce((sum, width) => sum + width, 0);
+  if (!total) return;
+  scroller.style.setProperty('--weekly-rank-share', String(extra[0] / total));
+  scroller.style.setProperty('--weekly-result-share', String(extra[2] / total));
+}
+
+function getColumnWidth(handle: HTMLElement, column: AdjustableColumn) {
+  return handle.closest('tr')?.cells[column]?.getBoundingClientRect().width ?? 0;
+}
 
 export const WEEKLY_BOARD_PAGE = 50;
 export const WEEKLY_CONTINENTS: Record<string, ContinentCode> = {
@@ -98,6 +131,9 @@ export function WeeklyArenaBoard({ data, me, loggedIn, accountHref, zones, scope
   const t = useT();
   const isZh = useLang() === 'zh';
   const label = useWeeklyScopeLabel(zones);
+  const tableId = useId();
+  const tableScroll = useRef<HTMLDivElement>(null);
+  const columnWidths = useRef<number[] | null>(null);
   const ownRow = useRef<HTMLTableRowElement>(null);
   const locate = useRef(false);
   const own = me?.entry;
@@ -120,6 +156,17 @@ export function WeeklyArenaBoard({ data, me, loggedIn, accountHref, zones, scope
     })),
   ];
   useEffect(() => {
+    const scroller = tableScroll.current;
+    if (!scroller) return;
+    try {
+      const saved: unknown = JSON.parse(localStorage.getItem(COLUMN_WIDTHS_KEY) ?? 'null');
+      if (Array.isArray(saved) && saved.length === STANDINGS_COLUMNS.length &&
+        saved.every((width, index) => Number.isFinite(width) && width >= STANDINGS_COLUMNS[index].min)) {
+        applyColumnShares(scroller, saved);
+      }
+    } catch { /* Column resizing still works without local storage. */ }
+  }, []);
+  useEffect(() => {
     if (locate.current && ownRow.current) {
       ownRow.current.scrollIntoView({ block: 'nearest' });
       locate.current = false;
@@ -132,6 +179,43 @@ export function WeeklyArenaBoard({ data, me, loggedIn, accountHref, zones, scope
       locate.current = true;
       page(Math.floor((me.rank - 1) / WEEKLY_BOARD_PAGE) * WEEKLY_BOARD_PAGE);
     }
+  }
+
+  function resizeColumn(handle: HTMLElement, column: AdjustableColumn, requested: number) {
+    const scroller = tableScroll.current;
+    const row = handle.closest('tr');
+    if (!scroller || !row) return;
+    const widths = Array.from(row.cells, cell => cell.getBoundingClientRect().width);
+    const pairWidth = widths[column] + widths[1];
+    const min = STANDINGS_COLUMNS[column].min;
+    const max = Math.max(min, pairWidth - STANDINGS_COLUMNS[1].min);
+    const width = Math.min(max, Math.max(min, requested));
+    widths[column] = width;
+    widths[1] = pairWidth - width;
+    columnWidths.current = widths;
+    applyColumnShares(scroller, widths);
+    const rounded = Math.round(width);
+    handle.setAttribute('aria-valuenow', String(rounded));
+    handle.setAttribute('aria-valuetext', `${rounded}px`);
+    return rounded;
+  }
+
+  function saveColumnWidths() {
+    if (columnWidths.current) persistItem(COLUMN_WIDTHS_KEY, JSON.stringify(columnWidths.current));
+  }
+
+  function fitColumn(handle: HTMLElement, column: AdjustableColumn) {
+    const table = handle.closest('table');
+    const header = handle.closest('th');
+    if (!table || !header) return;
+    const current = header.getBoundingClientRect().width;
+    const right = getColumnWidth(handle, 2);
+    // The divider fits the column on its left, within the space shared by the pair.
+    table.dataset.measuringColumns = '';
+    const fitted = Math.ceil(header.getBoundingClientRect().width);
+    delete table.dataset.measuringColumns;
+    resizeColumn(handle, column, column === 0 ? fitted : current + right - fitted);
+    saveColumnWidths();
   }
 
   const personal = <div className="weekly-self">
@@ -189,9 +273,22 @@ export function WeeklyArenaBoard({ data, me, loggedIn, accountHref, zones, scope
     </div>
 
     {empty && personal}
-    <div className="weekly-table-scroll">
-      {!empty && <table className="weekly-table">
-        <thead><tr><th scope="col">{t('名次', 'Rank')}</th><th scope="col" className="wca-person-column">{t('选手', 'Cuber')}</th><th scope="col">{t('最快 20 把均值', 'Fastest 20 average')}</th></tr></thead>
+    <div ref={tableScroll} className="weekly-table-scroll" style={COLUMN_MINIMUMS}>
+      {!empty && <table id={tableId} className="weekly-table" data-team-column="when-present">
+        <colgroup>{STANDINGS_COLUMNS.map(({ key }) => <col key={key} className={`weekly-${key}-col`} />)}</colgroup>
+        <thead><tr>{STANDINGS_COLUMNS.map(({ key, label, divider }) => (
+          <th key={key} scope="col">
+            <span>{t(label.zh, label.en)}</span>
+            {divider && <ResizeDivider className="weekly-column-divider" aria-controls={tableId}
+              aria-valuemin={STANDINGS_COLUMNS[divider.column].min} direction={divider.direction}
+              label={t(divider.label.zh, divider.label.en)}
+              getSize={handle => getColumnWidth(handle, divider.column)}
+              onResize={(handle, width) => resizeColumn(handle, divider.column, width)}
+              onPointerUpCapture={saveColumnWidths} onPointerCancelCapture={saveColumnWidths} onKeyUp={saveColumnWidths}
+              onDoubleClick={event => fitColumn(event.currentTarget, divider.column)}
+              onClick={event => { if (event.detail === 0) fitColumn(event.currentTarget, divider.column); }} />}
+          </th>
+        ))}</tr></thead>
         <tbody>{data?.rows.map(row => {
           const mine = row.entryId === own?.entryId;
           const name = displayCuberName(row.displayName || t('选手', 'Cuber'), isZh);
