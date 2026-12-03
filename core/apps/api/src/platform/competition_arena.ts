@@ -13,13 +13,13 @@ export const COMPETITION_DNF = { centiseconds: null, penalty: 'DNF' } as const;
 type Project = Parameters<typeof competitionScramble>[0];
 type Entry = {
   id: string; user_id: number; session_id: string; project: Project; device: string;
-  in_check_in_window: boolean; has_started: boolean; status: string; checked: boolean; kind: string; format: string | null;
+  in_check_in_window: boolean; has_started: boolean; status: string; checked: boolean; kind: string; format: string | null; pool_entry: boolean;
 };
 type Round = { id: string; session_id: string; project: Project; device: string; number: number; starts_at: Date; completed_at: Date | null };
 
 export async function arenaEntry(db: PlatformDb, id: string, userId: number | null, allowPendingCheckIn = false) {
   const [entry] = await platformQuery<Entry>(db, `SELECT r.id::text,r.user_id,s.id::text AS session_id,
-    r.competition_project AS project,t.competition_device AS device,s.session_kind AS kind,c.competition_format AS format,
+    r.competition_project AS project,t.competition_device AS device,s.session_kind AS kind,c.competition_format AS format,s.pool_entry,
     r.status,r.checked_in_at IS NOT NULL AS checked,
     (s.starts_at<=clock_timestamp() AND clock_timestamp()<s.ends_at) AS has_started,
     (e.status='published' AND ${competitionCheckInWindow('s')}) AS in_check_in_window
@@ -124,7 +124,7 @@ export async function ensureCompetitionArena(db: PlatformDb, entry: Entry) {
   if (!entry.has_started) return lockArenaRound(db, entry);
   // Match the scheduler's lock order. Only first dispatch needs the session lock.
   let round = await lockArenaRound(db, entry);
-  if (!round) {
+  if (!round && !entry.pool_entry) {
     await lockCompetitionArenaSession(db, entry.session_id);
     round = await lockArenaRound(db, entry) ?? await startCompetitionArena(db, entry);
   }
@@ -134,14 +134,15 @@ export async function ensureCompetitionArena(db: PlatformDb, entry: Entry) {
 
 /** Caller holds the competition/session lock. */
 async function startCompetitionArena(db: PlatformDb, entry: ArenaGroup) {
-  const [session] = await platformQuery<{ starts_at: Date }>(db, `SELECT s.starts_at
+  const [session] = await platformQuery<{ starts_at: Date }>(db, `SELECT CASE WHEN s.pool_entry
+      THEN clock_timestamp()+$4*INTERVAL '1 millisecond' ELSE s.starts_at END AS starts_at
     FROM platform_competition_sessions s JOIN platform_events e ON e.id=s.event_id
     WHERE s.id=$1::uuid AND e.status='published' AND s.starts_at<=clock_timestamp() AND clock_timestamp()<s.ends_at
       AND EXISTS (
         SELECT 1 FROM platform_event_registrations r JOIN platform_event_ticket_types t ON t.id=r.ticket_type_id
         WHERE r.competition_session_id=s.id AND r.competition_project=$2 AND t.competition_device=$3 AND r.status='confirmed'
           AND NOT EXISTS(SELECT 1 FROM platform_competition_attempts a WHERE a.registration_id=r.id)
-      )`, [entry.session_id, entry.project, entry.device]);
+      )`, [entry.session_id, entry.project, entry.device, COMPETITION_INTERMISSION_MS]);
   if (!session) return undefined;
   const scramble = await competitionScramble(entry.project);
   const [round] = await platformQuery<Round>(db, `INSERT INTO platform_competition_arena_rounds(session_id,project,device,number,scramble,starts_at)
@@ -223,7 +224,7 @@ export async function sweepCompetitionArenas(db: PlatformDb) {
         AND NOT EXISTS(SELECT 1 FROM platform_competition_arena_rounds ar
           WHERE ar.session_id=s.id AND ar.project=r.competition_project AND ar.device=t.competition_device)
     ) division
-    WHERE e.status='published' AND COALESCE(c.competition_format,'average')='average' AND s.session_kind<>'offline'
+    WHERE e.status='published' AND COALESCE(c.competition_format,'average')='average' AND s.session_kind<>'offline' AND NOT s.pool_entry
       AND s.starts_at<=clock_timestamp() AND clock_timestamp()<s.ends_at
     ORDER BY c.event_id,s.id,division.project,division.device LIMIT 32 FOR UPDATE OF c,s SKIP LOCKED`);
   for (const group of waiting) {

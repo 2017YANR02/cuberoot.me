@@ -3,13 +3,13 @@ import { isContinentCode } from '@cuberoot/shared/continent';
 import { COMPETITION_OBSERVATION_WINDOW_MS } from '@cuberoot/shared/timer';
 import { ACCOUNT_LOCATION_REQUIREMENTS, parseUtcWeekKey, WEEKLY_ARENA_SMART_PROJECTS } from '@cuberoot/shared/weekly-arena';
 import { requirePlatformActor } from '../platform/auth.js';
-import { validateCompetitionDeviceReport } from '../platform/competition_device_reports.js';
-import { platformDb, sendMutation, withIdempotency, type PlatformDb } from '../platform/db.js';
+import { competitionReplay, validateCompetitionDeviceReport } from '../platform/competition_device_reports.js';
+import { platformDb, platformQuery, sendMutation, withIdempotency, type PlatformDb } from '../platform/db.js';
 import { badRequest, forbidden } from '../platform/errors.js';
 import { platformRouter, privateNoStore } from '../platform/http.js';
 import { booleanField, enumField, integerField, readJsonObject, stringField, type JsonObject } from '../platform/validation.js';
 import {
-  dbClock, weeklyLeaderboard, weeklyMe, weeklyMeta, weeklyNext, weeklyPhase, weeklyPublicEntry, weeklyReplay,
+  dbClock, reviewWeeklyAttempt, weeklyLeaderboard, weeklyMe, weeklyMeta, weeklyNext, weeklyPhase, weeklyPublicEntry, weeklyReplay,
   weeklySeason, weeklyStart, weeklySubmit, weeklySyncLocation, type WeeklyScope,
 } from '../platform/weekly_arena.js';
 
@@ -50,6 +50,12 @@ function publicRead(c: Context, finalized = false) {
   c.header('Cache-Control', finalized ? 'public, max-age=300, s-maxage=3600' : 'public, max-age=10, s-maxage=10');
 }
 
+async function stableWeeklyStandings(db: PlatformDb, week: string) {
+  const [pending] = await platformQuery(db, `SELECT 1 FROM weekly_arena_attempts a JOIN weekly_arena_entries e ON e.id=a.entry_id
+    WHERE e.week_key=$1 AND a.review_required LIMIT 1`, [week]);
+  return !pending;
+}
+
 async function account(c: Context) {
   privateNoStore(c);
   const actor = await requirePlatformActor(c);
@@ -72,13 +78,46 @@ weeklyArenaRoutes.get('/competitions/weekly/meta', async c => {
   return c.json(meta);
 });
 
+weeklyArenaRoutes.get('/competitions/weekly/reviews', async c => {
+  const { actor } = await account(c);
+  if (!actor.isAdmin) forbidden('Chief judge access required');
+  const rows = await platformQuery<{
+    id: string; week: string; project: string; name: string; attemptNumber: number; centiseconds: number;
+    report: Parameters<typeof competitionReplay>[0]; recordedAt: Date;
+  }>(platformDb(), `SELECT a.id::text,e.week_key AS week,e.project,u.display_name AS name,a.attempt_number AS "attemptNumber",
+    a.centiseconds,a.recorded_at AS "recordedAt",d.report
+    FROM weekly_arena_attempts a JOIN weekly_arena_entries e ON e.id=a.entry_id JOIN app_users u ON u.id=e.user_id
+    LEFT JOIN weekly_arena_device_reports d ON d.attempt_id=a.id
+    WHERE a.review_required AND a.invalidated_at IS NULL AND e.user_id<>$1
+    ORDER BY a.recorded_at,a.id LIMIT 30`, [actor.userId]);
+  return c.json({ reviews: rows.map(({ report, ...row }) => ({ ...row, replay: competitionReplay(report, row.recordedAt) })) });
+});
+
+weeklyArenaRoutes.post('/competitions/weekly/reviews/:attemptId', async c => {
+  const { actor } = await account(c);
+  if (!actor.isAdmin) forbidden('Chief judge access required');
+  const id = attemptParam(c);
+  const body = await readJsonObject(c);
+  const decision = enumField(body, 'decision', ['approve', 'invalidate'] as const, { required: true })!;
+  const note = stringField(body, 'note', { required: true, max: 1000 })!.trim();
+  if (!note) badRequest('Document the evidence or the reason for invalidating the attempt');
+  return sendMutation(c, await withIdempotency(c, actor, `weekly-arena.review:${id}`, body, async db => {
+    const target = await reviewWeeklyAttempt(db, id, decision, note);
+    if (Number(target.user_id) === actor.userId) forbidden('Competitors cannot review their own results');
+    await platformQuery(db, `INSERT INTO platform_audit_events(actor_user_id,actor_key,action,resource_type,resource_id,outcome,metadata)
+      VALUES($1,$2,'weekly_arena.review','weekly_arena_attempt',$3,'allowed',$4::jsonb)`,
+    [actor.userId, actor.ownerKey, id, { decision, note, entryId: target.entry_id, week: target.week_key }]);
+    return { status: 200, body: { reviewed: true } };
+  }));
+});
+
 weeklyArenaRoutes.get('/competitions/weekly/:week/leaderboard', async c => {
   const scope = scopeOf(c);
   const db = platformDb();
   const season = weeklySeason(scope.week, await dbClock(db));
+  publicRead(c, season.status === 'finalized' && await stableWeeklyStandings(db, season.weekKey));
   const result = await weeklyLeaderboard(db, scope,
     pageParam(c.req.query('limit'), 50, 1, 100), pageParam(c.req.query('offset'), 0, 0, 2_147_483_647));
-  publicRead(c, season.status === 'finalized');
   return c.json({ ...result, season });
 });
 
@@ -87,8 +126,8 @@ weeklyArenaRoutes.get('/competitions/weekly/:week/entries/:entryId', async c => 
   const season = weeklySeason(weekParam(c), await dbClock(db));
   const id = c.req.param('entryId');
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) badRequest('Invalid entry ID');
+  publicRead(c, season.status === 'finalized' && await stableWeeklyStandings(db, season.weekKey));
   const result = await weeklyPublicEntry(db, season.weekKey, id);
-  publicRead(c, season.status === 'finalized');
   return c.json(result);
 });
 

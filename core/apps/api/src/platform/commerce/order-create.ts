@@ -80,5 +80,8 @@ export async function placePlatformOrder(db: PlatformDb, actor: PlatformActor, r
     await settlePaidOrder(db, { id: order.id, order_number: order.order_number, buyer_user_id: actor.userId, status: 'paid', currency, total_amount_minor: 0 });
   }
   await enqueuePlatformEvent(db, 'platform.order.created', 'platform_order', order.id, `order:${order.id}:created`, { orderId: order.id });
-  return { status: 201, body: { id: order.id, orderNumber: order.order_number, status: total === 0 ? 'fulfilled' : 'pending_payment', currency, totalAmountMinor: total }, resourceType: 'platform_order', resourceId: order.id };
+  const competition = items[0]?.snapshot.competition as { sessionId?: string } | undefined;
+  return { status: 201, body: { id: order.id, orderNumber: order.order_number, status: total === 0 ? 'fulfilled' : 'pending_payment',
+    currency, totalAmountMinor: total, ...(competition?.sessionId ? { competitionSessionId: competition.sessionId } : {}) },
+    resourceType: 'platform_order', resourceId: order.id };
 }

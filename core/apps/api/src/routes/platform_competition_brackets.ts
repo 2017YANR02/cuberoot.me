@@ -10,13 +10,14 @@ import { badRequest, conflict, forbidden, notFound } from '../platform/errors.js
 import { platformRouter, privateNoStore } from '../platform/http.js';
 import { booleanField, enumField, integerField, readJsonObject, stringField } from '../platform/validation.js';
 import { competitionEntrant, competitionTestAudience, requireCompetitionManager, validateCompetitionAttempt } from '../platform/competitions.js';
+import { pooledMatchJudge, requireCompetitionChief } from '../platform/competition_supervisor_pool.js';
 import { decideCompetitionGame, finishCompetitionMatch, foldedSeedOrder, resolveCompetitionBracketSlots, effectiveMatchTime, generateCompetitionBrackets, type Match, type MatchResult } from '../platform/competition_brackets.js';
 import { competitionId, competitionScramble } from '../platform/competition_workflow.js';
 import { competitionDeviceResult, competitionReplay, validateCompetitionDeviceReport, verifyCompletedCompetitionDeviceReport } from '../platform/competition_device_reports.js';
 import { arenaDnfReason, arenaSolveAt, sweepCompetitionArenas } from '../platform/competition_arena.js';
 import { competitionLiveCredentials, competitionLivePlayer } from '../platform/competition_live.js';
 import { smartCubeTargetFacelets } from '@cuberoot/shared/smart-cube/cubie';
-import { competitionMatchCameraStatus, retireCompetitionVideoGeneration } from './video_rooms.js';
+import { competitionMatchCameraStatus, competitionMatchVideoReady, retireCompetitionVideoGeneration } from './video_rooms.js';
 
 export const platformCompetitionBracketRoutes = platformRouter();
 
@@ -25,10 +26,18 @@ const INSPECTION_SECONDS = 15;
 const MATCH_START_BATCH_SIZE = 4;
 const DNF = { centiseconds: null, penalty: 'DNF' } as const;
 type PlayerSide = 'a' | 'b';
+type ScoreClaim = {
+  revision: string;
+  state: 'submitted' | 'held' | 'suspected';
+  result: MatchResult | null;
+  reported?: MatchResult;
+  reason?: string;
+};
 
 type Game = {
   game_number: number; ready_a_at: Date | null; ready_b_at: Date | null; start_at: Date | null;
   scramble: string | null; result_a: MatchResult | null; result_b: MatchResult | null;
+  judge_verification: boolean; claim_a: ScoreClaim | null; claim_b: ScoreClaim | null;
   phase_a: 'inspecting' | 'solving' | null; phase_b: 'inspecting' | 'solving' | null;
   authoritative_timing: boolean; late_device_connection_a: boolean; late_device_connection_b: boolean;
   inspect_a_at: Date | null; inspect_b_at: Date | null; solve_a_at: Date | null; solve_b_at: Date | null;
@@ -37,21 +46,25 @@ type Game = {
 type SeatMatch = Match & {
   a_user: string | null; b_user: string | null; a_status: string | null; b_status: string | null;
   device: string; project: string; eligible: boolean; title_a: string; title_b: string;
-  supervision: string; before_event_start: boolean; a_checked: boolean; b_checked: boolean; a_window: boolean; b_window: boolean; event_starts_at: Date;
+  supervision: string; before_event_start: boolean; a_checked: boolean; b_checked: boolean; a_window: boolean; b_window: boolean; event_starts_at: Date; intake_open: boolean; event_status: string;
   a_supervisor: string | null; b_supervisor: string | null;
+  supervisor_pool: boolean;
   a_checked_at: Date | null; b_checked_at: Date | null;
   a_wca_id: string | null; b_wca_id: string | null; a_country: string | null; b_country: string | null;
 };
 const MATCH_DETAILS = `SELECT m.*,t.competition_project AS project,t.competition_device AS device,
-    a.user_id::text AS a_user,b.user_id::text AS b_user,a.status AS a_status,b.status AS b_status,
-    c.supervision_mode AS supervision,e.starts_at AS event_starts_at,e.starts_at>clock_timestamp() AS before_event_start,
+    a.user_id::text AS a_user,b.user_id::text AS b_user,
+    CASE WHEN a.competition_disqualified_at IS NULL THEN a.status END AS a_status,
+    CASE WHEN b.competition_disqualified_at IS NULL THEN b.status END AS b_status,
+    c.supervision_mode AS supervision,c.supervisor_pool,e.starts_at AS event_starts_at,e.starts_at>clock_timestamp() AS before_event_start,
+    (e.status='published' AND clock_timestamp()<e.ends_at) AS intake_open,e.status AS event_status,
     ua.wca_id AS a_wca_id,ub.wca_id AS b_wca_id,ua.country_iso2 AS a_country,ub.country_iso2 AS b_country,
     (a.checked_in_at IS NOT NULL AND ${competitionCheckInWindow('sa')}) AS a_checked,
     ${competitionCheckInWindow('sa')} AS a_window,
     (b.checked_in_at IS NOT NULL AND ${competitionCheckInWindow('sb')}) AS b_checked,
     ${competitionCheckInWindow('sb')} AS b_window,
-    CASE WHEN NOT ${competitionEntrant('e.id','sa.supervisor_user_id')} THEN sa.supervisor_user_id::text END AS a_supervisor,
-    CASE WHEN NOT ${competitionEntrant('e.id','sb.supervisor_user_id')} THEN sb.supervisor_user_id::text END AS b_supervisor,
+    CASE WHEN NOT ${competitionEntrant('e.id',pooledMatchJudge('sa.supervisor_user_id'))} THEN ${pooledMatchJudge('sa.supervisor_user_id')}::text END AS a_supervisor,
+    CASE WHEN NOT ${competitionEntrant('e.id',pooledMatchJudge('sb.supervisor_user_id'))} THEN ${pooledMatchJudge('sb.supervisor_user_id')}::text END AS b_supervisor,
     a.checked_in_at AS a_checked_at,b.checked_in_at AS b_checked_at,
     COALESCE(ao.buyer_display_name_snapshot,'') AS title_a,COALESCE(bo.buyer_display_name_snapshot,'') AS title_b,
     (e.status='published' AND ${competitionCheckInWindow('e')}) AS eligible
@@ -86,7 +99,7 @@ function matchPlayerSide(match: SeatMatch, userId: number | null): PlayerSide {
   forbidden('Only the participants may open this match seat');
 }
 
-const GAME_FIELDS = `game_number,ready_a_at,ready_b_at,start_at,scramble,result_a,result_b,phase_a,phase_b,
+const GAME_FIELDS = `game_number,ready_a_at,ready_b_at,start_at,scramble,result_a,result_b,judge_verification,claim_a,claim_b,phase_a,phase_b,
   authoritative_timing,late_device_connection_a,late_device_connection_b,inspect_a_at,inspect_b_at,solve_a_at,solve_b_at,run_a,run_b,run_a_at,run_b_at`;
 
 async function activeGame(db: PlatformDb, id: string) {
@@ -97,6 +110,10 @@ async function activeGame(db: PlatformDb, id: string) {
 
 function timedOrdinaryGame(match: Pick<SeatMatch, 'device'>, game: Pick<Game, 'authoritative_timing'>) {
   return match.device === 'ordinary' && game.authoritative_timing;
+}
+
+function needsJudge(match: SeatMatch, game: Game | GameSnapshot) {
+  return game.judge_verification && match.supervision !== 'offline';
 }
 
 function timingExpired(game: Game | GameSnapshot, side: PlayerSide, now: Date, smart = false) {
@@ -130,6 +147,11 @@ async function startReadyGame(id: string) {
   if (!prior?.eligible || prior.status !== 'ready') return;
   const game = await activeGame(db, id);
   if (game?.start_at || !game?.ready_a_at || !game.ready_b_at) return;
+  const seats = needsJudge(prior, game) && prior.supervision === 'supervised' ? PLAYER_SIDES.flatMap(side => {
+    const entrant = prior[`${side}_user`], supervisor = prior[`${side}_supervisor`];
+    return entrant && supervisor ? [{ entrant, supervisor }] : [];
+  }) : null;
+  if (seats && (seats.length !== 2 || !await competitionMatchVideoReady(id, prior.video_generation, seats))) return;
   const scramble = await competitionScramble(prior.project);
 
   await platformTransaction(async tx => {
@@ -137,6 +159,27 @@ async function startReadyGame(id: string) {
     const [match] = await platformQuery<SeatMatch>(tx, MATCH_DETAILS, [id]);
     if (!match?.eligible || match.status !== 'ready' || (match.before_event_start && !prior.before_event_start) || match.a_status !== 'confirmed' || match.b_status !== 'confirmed'
       || !PLAYER_SIDES.every(side => matchCheckInReady(match, side))) return;
+    if (seats) {
+      if (match.video_generation !== prior.video_generation
+        || PLAYER_SIDES.some((side, index) => match[`${side}_supervisor`] !== seats[index].supervisor)) return;
+      const judges = [...new Set(seats.map(seat => seat.supervisor))].sort();
+      for (const judge of judges) {
+        await platformQuery(tx, 'SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [`competition-referee:${judge}`]);
+      }
+      const [busy] = await platformQuery(tx, `SELECT 1 FROM platform_competition_match_games g
+        JOIN platform_competition_matches m ON m.id=g.match_id
+        JOIN platform_events e ON e.id=m.event_id JOIN platform_competitions c ON c.event_id=m.event_id
+        JOIN platform_event_registrations a ON a.id=m.player_a_registration_id
+        JOIN platform_event_registrations b ON b.id=m.player_b_registration_id
+        LEFT JOIN platform_competition_sessions sa ON sa.id=a.competition_session_id
+        LEFT JOIN platform_competition_sessions sb ON sb.id=b.competition_session_id
+        WHERE m.id<>$1::uuid AND m.status='in_progress' AND e.ends_at>clock_timestamp() AND e.status='published'
+          AND g.judge_verification AND g.start_at IS NOT NULL AND g.resolved_at IS NULL
+          AND ((g.result_a IS NULL AND COALESCE(g.claim_a->>'state','submitted')='submitted' AND ${pooledMatchJudge('sa.supervisor_user_id')}=ANY($2::bigint[]))
+            OR (g.result_b IS NULL AND COALESCE(g.claim_b->>'state','submitted')='submitted' AND ${pooledMatchJudge('sb.supervisor_user_id')}=ANY($2::bigint[]))) LIMIT 1`,
+      [id, judges]);
+      if (busy) return;
+    }
     const [started] = await platformQuery(tx, `UPDATE platform_competition_match_games g
       SET start_at=clock_timestamp()+$4*INTERVAL '1 millisecond',scramble=$3
       FROM platform_competition_matches m JOIN platform_events e ON e.id=m.event_id
@@ -144,7 +187,7 @@ async function startReadyGame(id: string) {
       WHERE g.match_id=m.id AND m.id=$1::uuid AND g.game_number=$2 AND g.resolved_at IS NULL AND g.start_at IS NULL
         AND g.ready_a_at IS NOT NULL AND g.ready_b_at IS NOT NULL
         AND e.status='published' AND clock_timestamp()<e.ends_at AND ${DUEL_START_WINDOW}
-      RETURNING g.match_id`, [id, game.game_number, scramble, COMPETITION_START_BUFFER_MS]);
+      RETURNING g.match_id`, [id, game.game_number, scramble, game.game_number === 1 ? COMPETITION_START_BUFFER_MS : COMPETITION_INTERMISSION_MS]);
     if (started) await platformQuery(tx, "UPDATE platform_competition_matches SET status='in_progress' WHERE id=$1::uuid", [id]);
   });
 }
@@ -202,7 +245,7 @@ platformCompetitionBracketRoutes.get('/platform/competitions/:id/brackets', asyn
       m.player_a_registration_id::text AS "playerA",m.player_b_registration_id::text AS "playerB",
       ao.buyer_display_name_snapshot AS "nameA",bo.buyer_display_name_snapshot AS "nameB",
       ua.country_iso2 AS "countryA",ub.country_iso2 AS "countryB",m.ready_at AS "readyAt",
-      CASE WHEN m.status='ready' AND m.ready_at IS NOT NULL THEN GREATEST(m.ready_at,e.starts_at)+$2*INTERVAL '1 millisecond' END AS "noShowDeadlineAt",
+      CASE WHEN NOT c.supervisor_pool AND m.status='ready' AND m.ready_at IS NOT NULL THEN GREATEST(m.ready_at,e.starts_at)+$2*INTERVAL '1 millisecond' END AS "noShowDeadlineAt",
       m.score_a AS "scoreA",m.score_b AS "scoreB",m.winner_registration_id::text AS winner,m.status,
       m.forfeit_reason AS "forfeitReason",a.checked_in_at IS NOT NULL AS "checkedInA",b.checked_in_at IS NOT NULL AS "checkedInB",
       EXISTS(SELECT 1 FROM platform_competition_match_games g WHERE g.match_id=m.id AND g.resolved_at IS NULL AND g.ready_a_at IS NOT NULL) AS "readyA",
@@ -213,7 +256,7 @@ platformCompetitionBracketRoutes.get('/platform/competitions/:id/brackets', asyn
       active.start_at AS "gameStartsAt",active.result_a->>'penalty' AS "penaltyA",active.result_b->>'penalty' AS "penaltyB",
       m.next_win_match_id::text AS "nextWin",m.next_loss_match_id::text AS "nextLoss"
       FROM platform_competition_matches m JOIN platform_event_ticket_types t ON t.id=m.ticket_type_id
-      JOIN platform_events e ON e.id=m.event_id
+      JOIN platform_events e ON e.id=m.event_id JOIN platform_competitions c ON c.event_id=m.event_id
       LEFT JOIN platform_event_registrations a ON a.id=m.player_a_registration_id
       LEFT JOIN platform_event_registrations b ON b.id=m.player_b_registration_id
       LEFT JOIN app_users ua ON ua.id=a.user_id LEFT JOIN app_users ub ON ub.id=b.user_id
@@ -262,7 +305,7 @@ platformCompetitionBracketRoutes.get('/platform/competitions/:id/brackets', asyn
     JOIN platform_order_items i ON i.id=r.order_item_id JOIN platform_orders o ON o.id=i.order_id
     LEFT JOIN app_users u ON u.id=r.user_id LEFT JOIN totals t ON t.registration_id=r.id
     LEFT JOIN final f ON f.ticket_type_id=r.ticket_type_id
-    WHERE r.event_id=$1::uuid AND r.status IN ('confirmed','attended')`, [eventId]),
+    WHERE r.event_id=$1::uuid AND r.status IN ('confirmed','attended') AND r.competition_disqualified_at IS NULL`, [eventId]),
   ]);
   const firstRounds = new Map<string, typeof matches>();
   for (const match of matches) {
@@ -293,6 +336,67 @@ type GameSnapshot = Omit<Game, 'start_at' | 'inspect_a_at' | 'inspect_b_at' | 's
   run_a_at: string | null; run_b_at: string | null;
 };
 type SettledGame = Pick<Game, 'game_number' | 'result_a' | 'result_b'> & { winner_registration_id: string | null };
+type WatchGame = Pick<GameSnapshot, 'game_number' | 'start_at' | 'inspect_a_at' | 'inspect_b_at' | 'run_a_at' | 'run_b_at'
+  | 'solve_a_at' | 'solve_b_at' | 'ready_a_at' | 'ready_b_at' | 'result_a' | 'result_b'>;
+
+function publicMatchResult(result: MatchResult | null) {
+  return result ? { centiseconds: result.centiseconds, penalty: result.penalty } : null;
+}
+
+platformCompetitionBracketRoutes.get('/platform/competitions/:eventId/matches/:id/watch', async c => {
+  privateNoStore(c);
+  const eventId = competitionId(c.req.param('eventId'));
+  const id = competitionId(c.req.param('id'));
+  const actor = c.req.header('Authorization') ? await requirePlatformActor(c) : null;
+  const [match] = await platformQuery<Pick<SeatMatch, 'project' | 'device' | 'status' | 'best_of' | 'bracket_side'
+    | 'round_number' | 'match_number' | 'score_a' | 'score_b' | 'title_a' | 'title_b' | 'a_wca_id' | 'b_wca_id'
+    | 'a_country' | 'b_country' | 'player_a_registration_id' | 'winner_registration_id'> & {
+      now: Date; active: WatchGame | null; history: SettledGame[];
+    }>(platformDb(), `SELECT t.competition_project AS project,t.competition_device AS device,m.status,m.best_of,
+    m.bracket_side,m.round_number,m.match_number,m.score_a,m.score_b,m.player_a_registration_id,m.winner_registration_id,
+    COALESCE(ao.buyer_display_name_snapshot,'') AS title_a,COALESCE(bo.buyer_display_name_snapshot,'') AS title_b,
+    ua.wca_id AS a_wca_id,ub.wca_id AS b_wca_id,ua.country_iso2 AS a_country,ub.country_iso2 AS b_country,
+    clock_timestamp() AS now,
+    (SELECT to_jsonb(g) FROM (
+      SELECT game_number,start_at,inspect_a_at,inspect_b_at,run_a_at,run_b_at,solve_a_at,solve_b_at,
+        ready_a_at,ready_b_at,CASE WHEN NOT judge_verification OR c.supervision_mode='offline' THEN result_a END AS result_a,
+        CASE WHEN NOT judge_verification OR c.supervision_mode='offline' THEN result_b END AS result_b FROM platform_competition_match_games
+      WHERE match_id=m.id AND resolved_at IS NULL AND m.status IN ('ready','in_progress') ORDER BY game_number DESC LIMIT 1
+    ) g) AS active,
+    COALESCE((SELECT jsonb_agg(g ORDER BY game_number) FROM (
+      SELECT game_number,result_a,result_b,winner_registration_id FROM platform_competition_match_games
+      WHERE match_id=m.id AND resolved_at IS NOT NULL AND start_at IS NOT NULL
+    ) g),'[]'::jsonb) AS history
+    FROM platform_competition_matches m JOIN platform_event_ticket_types t ON t.id=m.ticket_type_id
+    JOIN platform_competitions c ON c.event_id=m.event_id
+    JOIN platform_events e ON e.id=m.event_id JOIN organizations o ON o.id=c.organization_id AND o.status='active'
+    JOIN platform_event_registrations a ON a.id=m.player_a_registration_id
+    JOIN platform_event_registrations b ON b.id=m.player_b_registration_id
+    LEFT JOIN app_users ua ON ua.id=a.user_id LEFT JOIN app_users ub ON ub.id=b.user_id
+    LEFT JOIN platform_order_items ai ON ai.id=a.order_item_id LEFT JOIN platform_orders ao ON ao.id=ai.order_id
+    LEFT JOIN platform_order_items bi ON bi.id=b.order_item_id LEFT JOIN platform_orders bo ON bo.id=bi.order_id
+    WHERE m.id=$1::uuid AND m.event_id=$2::uuid AND c.competition_format='advancement'
+      AND e.status IN ('published','completed') AND m.status IN ('ready','in_progress','completed')
+      AND (NOT c.is_test OR ${competitionTestAudience('$3')})`, [id, eventId, actor?.userId ?? null]);
+  if (!match) notFound('Match');
+
+  const game = match.active;
+  const winner = (registrationId: string | null) => registrationId === null ? null : registrationId === match.player_a_registration_id ? 'a' : 'b';
+  const players = PLAYER_SIDES.map(side => ({
+    side, name: match[`title_${side}`], wcaId: match[`${side}_wca_id`], countryCode: match[`${side}_country`], score: match[`score_${side}`],
+    ready: !!game?.[`ready_${side}_at`], inspectAt: game?.[`inspect_${side}_at`] ?? game?.[`run_${side}_at`] ?? null,
+    solveAt: game?.[`solve_${side}_at`] ?? null, result: publicMatchResult(game?.[`result_${side}`] ?? null),
+  }));
+  return c.json({
+    serverNow: match.now, project: match.project, device: match.device, status: match.status,
+    side: match.bracket_side, round: match.round_number, number: match.match_number, bestOf: match.best_of,
+    gameNumber: game?.game_number ?? null, startsAt: game?.start_at ?? null,
+    winner: winner(match.winner_registration_id), players,
+    history: match.history.map(game => ({ gameNumber: game.game_number,
+      resultA: publicMatchResult(game.result_a), resultB: publicMatchResult(game.result_b), winner: winner(game.winner_registration_id) })),
+  });
+});
+
 type GameMetrics = Record<`metrics_${PlayerSide}`, { moveCount: number; durationMs: number } | null>;
 const GAME_METRICS = PLAYER_SIDES.map(side => `CASE
       WHEN result_${side}->>'penalty' IN ('none', '+2')
@@ -323,8 +427,8 @@ async function readSeatSnapshot(id: string) {
   return snapshot;
 }
 
-function noShowDeadline(match: Pick<SeatMatch, 'status' | 'ready_at' | 'event_starts_at'>) {
-  return match.status === 'ready' && match.ready_at
+function noShowDeadline(match: Pick<SeatMatch, 'status' | 'ready_at' | 'event_starts_at' | 'supervisor_pool'>) {
+  return !match.supervisor_pool && match.status === 'ready' && match.ready_at
     ? new Date(Math.max(+match.ready_at, +match.event_starts_at) + COMPETITION_MATCH_NO_SHOW_MS) : null;
 }
 
@@ -334,7 +438,7 @@ function readyForWalkover(match: SeatMatch, game: Pick<Game, 'ready_a_at' | 'rea
 
 function gameNeedsExpiry(game: Game | GameSnapshot | undefined | null, now: Date, smart: boolean) {
   return !!game?.start_at && (smart || game.authoritative_timing)
-    && PLAYER_SIDES.some(side => !game[`result_${side}`] && timingExpired(game, side, now, smart));
+    && PLAYER_SIDES.some(side => !game[`result_${side}`] && !game[`claim_${side}`] && timingExpired(game, side, now, smart));
 }
 
 type NextMatch = {
@@ -347,6 +451,9 @@ async function matchNextStep(
 ): Promise<NextStep | null> {
   if (!['completed', 'bye'].includes(match.status)) return null;
   const won = match.winner_registration_id !== null && match.winner_registration_id === registrationId;
+  if (match.forfeit_reason === 'disqualification' && !won) return {
+    outcome: 'eliminated', nextMatchId: null, nextMatchSide: null, nextMatchRound: null, nextMatchStatus: null, nextOpponentName: null,
+  };
   const reset = match.bracket_side === 'grand_final' && match.round_number === 1 && !!match.next_win_match_id;
   const target = reset || won ? match.next_win_match_id : match.winner_registration_id ? match.next_loss_match_id : null;
   const outcome = reset ? 'pending_reset' : target ? (won ? 'advanced' : 'dropped_to_losers')
@@ -408,9 +515,11 @@ platformCompetitionBracketRoutes.get('/platform/competitions/matches/:id', async
     startAt: iso(game.start_at),
     scramble: canReadLive && game.start_at && new Date(game.start_at) <= now ? game.scramble : null,
     ownReady: !!game[`ready_${side}_at`], opponentReady: !!game[`ready_${opponent}_at`],
-    ownResult: game[`result_${side}`], opponentFinished: !!game[`result_${opponent}`],
-    opponentResult: game[`result_${opponent}`],
-    ownMetrics: game[`metrics_${side}`], opponentMetrics: game[`metrics_${opponent}`],
+    ownResult: game[`result_${side}`] ?? game[`claim_${side}`]?.result ?? null,
+    ownReviewStatus: game[`result_${side}`] ? null : game[`claim_${side}`]?.state ?? null,
+    opponentFinished: !!(game[`result_${opponent}`] || game[`claim_${opponent}`]),
+    opponentResult: needsJudge(match, game) ? null : game[`result_${opponent}`],
+    ownMetrics: game[`metrics_${side}`], opponentMetrics: needsJudge(match, game) ? null : game[`metrics_${opponent}`],
     opponentPhase: game[`phase_${opponent}`],
     opponentInspectAt: iso(game[`inspect_${opponent}_at`] ?? game[`run_${opponent}_at`]),
     opponentSolveAt: effectiveSolveAt(opponent),
@@ -496,19 +605,28 @@ platformCompetitionBracketRoutes.get('/platform/competitions/:id/supervision-cam
   privateNoStore(c);
   const actor = await requirePlatformActor(c);
   const eventId = competitionId(c.req.param('id'));
-  const matches = await platformQuery<{ id: string; generation: string; a: string; b: string }>(platformDb(), `
-    SELECT m.id::text,m.video_generation::text AS generation,a.user_id::text AS a,b.user_id::text AS b
+  const matches = await platformQuery<{ id: string; generation: string; a: string; b: string; game: number | null; verification: boolean;
+    claimA: ScoreClaim | null; claimB: ScoreClaim | null; resultA: MatchResult | null; resultB: MatchResult | null }>(platformDb(), `
+    SELECT m.id::text,m.video_generation::text AS generation,a.user_id::text AS a,b.user_id::text AS b,
+      g.game_number AS game,COALESCE(g.judge_verification,FALSE) AS verification,
+      CASE WHEN ${pooledMatchJudge('sa.supervisor_user_id')}=$2 AND g.result_a IS NULL THEN g.claim_a END AS "claimA",
+      CASE WHEN ${pooledMatchJudge('sb.supervisor_user_id')}=$2 AND g.result_b IS NULL THEN g.claim_b END AS "claimB",
+      CASE WHEN ${pooledMatchJudge('sa.supervisor_user_id')}=$2 THEN g.result_a END AS "resultA",
+      CASE WHEN ${pooledMatchJudge('sb.supervisor_user_id')}=$2 THEN g.result_b END AS "resultB"
     FROM platform_competition_matches m JOIN platform_competitions c ON c.event_id=m.event_id
     JOIN platform_event_registrations a ON a.id=m.player_a_registration_id
     JOIN platform_event_registrations b ON b.id=m.player_b_registration_id
     JOIN platform_competition_sessions sa ON sa.id=a.competition_session_id
     JOIN platform_competition_sessions sb ON sb.id=b.competition_session_id
+    LEFT JOIN platform_competition_match_games g ON g.match_id=m.id AND g.resolved_at IS NULL
     WHERE m.event_id=$1 AND c.supervision_mode='supervised' AND m.status IN ('ready','in_progress')
-      AND $2 IN (sa.supervisor_user_id,sb.supervisor_user_id) AND NOT ${competitionEntrant('m.event_id','$2')}`,
+      AND $2 IN (${pooledMatchJudge('sa.supervisor_user_id')},${pooledMatchJudge('sb.supervisor_user_id')}) AND NOT ${competitionEntrant('m.event_id','$2')}`,
   [eventId, actor.userId]);
   return c.json({
     cameras: await competitionMatchCameraStatus(matches),
     participants: Object.fromEntries(matches.map(match => [match.id, { a: `u${match.a}`, b: `u${match.b}` }])),
+    rulings: Object.fromEntries(matches.map(({ id, game, verification, claimA, claimB, resultA, resultB }) =>
+      [id, { game, verification, a: { claim: claimA, result: resultA }, b: { claim: claimB, result: resultB } }])),
     dispatchBatchSize: MATCH_START_BATCH_SIZE,
   });
 });
@@ -548,14 +666,18 @@ platformCompetitionBracketRoutes.post('/platform/competitions/matches/:id/superv
       if (!game?.start_at || game.start_at > now || game.game_number !== number) conflict('This game is no longer active');
       if (action === 'replay') {
         if (assigned.length !== 2) forbidden('A replay requires the judge assigned to both seats');
-        const scramble = await competitionScramble(match.project as Parameters<typeof competitionScramble>[0]);
+        if (PLAYER_SIDES.some(side => game[`claim_${side}`]?.state === 'suspected')) conflict('The chief judge must resolve the integrity review first');
+        const scramble = needsJudge(match, game) ? null : await competitionScramble(match.project as Parameters<typeof competitionScramble>[0]);
         // Mark the voided game resolved without counting it in public results.
         await platformQuery(db, `UPDATE platform_competition_match_games SET resolved_at=$3,start_at=NULL,scramble=NULL,result_a=NULL,result_b=NULL,
           inspect_a_at=NULL,inspect_b_at=NULL,solve_a_at=NULL,solve_b_at=NULL
           WHERE match_id=$1 AND game_number=$2`, [id, number, now]);
         await platformQuery(db, `INSERT INTO platform_competition_match_games(match_id,game_number,ready_a_at,ready_b_at,start_at,scramble)
-          VALUES($1,$2,$3,$3,$3::timestamptz+$4*INTERVAL '1 millisecond',$5)`, [id, game.game_number + 1, now, COMPETITION_INTERMISSION_MS, scramble]);
+          VALUES($1,$2,$3,$3,CASE WHEN $5::text IS NOT NULL THEN $3::timestamptz+$4*INTERVAL '1 millisecond' END,$5)`,
+        [id, game.game_number + 1, now, COMPETITION_INTERMISSION_MS, scramble]);
+        if (!scramble) await platformQuery(db, "UPDATE platform_competition_matches SET status='ready' WHERE id=$1::uuid", [id]);
       } else {
+        if (needsJudge(match, game)) conflict('Use the current seat ruling to verify this game');
         if (!target) badRequest('Select the entrant to rule on');
         const previous = game[`result_${target}`];
         if (action === '+2' && previous?.penalty !== 'none') conflict('A valid submitted time is required for +2');
@@ -579,13 +701,112 @@ platformCompetitionBracketRoutes.post('/platform/competitions/matches/:id/superv
   return sendMutation(c, response);
 });
 
+platformCompetitionBracketRoutes.get('/platform/competitions/:id/supervision-reviews', async c => {
+  privateNoStore(c);
+  const actor = await requirePlatformActor(c);
+  const id = competitionId(c.req.param('id'));
+  const db = platformDb();
+  await requireCompetitionChief(db, id, actor);
+  await requireCompetitionManager(db, actor, id, false);
+  const rows = await platformQuery(db, `SELECT m.id::text AS "matchId",g.game_number AS "gameNumber",seat.side,
+    r.id::text AS "registrationId",o.buyer_display_name_snapshot AS name,r.competition_project AS project,t.competition_device AS device,seat.claim
+    FROM platform_competition_matches m JOIN platform_competition_match_games g ON g.match_id=m.id AND g.resolved_at IS NULL
+    JOIN platform_event_ticket_types t ON t.id=m.ticket_type_id
+    CROSS JOIN LATERAL (VALUES ('a',m.player_a_registration_id,g.claim_a,g.result_a),('b',m.player_b_registration_id,g.claim_b,g.result_b))
+      AS seat(side,registration_id,claim,result)
+    JOIN platform_event_registrations r ON r.id=seat.registration_id
+    JOIN platform_order_items i ON i.id=r.order_item_id JOIN platform_orders o ON o.id=i.order_id
+    WHERE m.event_id=$1::uuid AND seat.result IS NULL AND seat.claim->>'state' IN ('held','suspected')
+    ORDER BY m.id,g.game_number,seat.side`, [id]);
+  return c.json({ reviews: rows });
+});
+
+platformCompetitionBracketRoutes.post('/platform/competitions/matches/:id/ruling', async c => {
+  const actor = await requirePlatformActor(c);
+  const id = competitionId(c.req.param('id'));
+  const body = await readJsonObject(c);
+  const side = enumField(body, 'side', PLAYER_SIDES, { required: true })!;
+  const number = integerField(body, 'gameNumber', { required: true, min: 1 })!;
+  const action = enumField(body, 'action', ['confirm', 'correct', '+2', 'DNF', 'hold', 'suspected', 'disqualify'] as const, { required: true })!;
+  const revision = stringField(body, 'revision', { max: 36 }) ?? null;
+  const note = stringField(body, 'note', { max: 1000 })?.trim();
+  const evidence = stringField(body, 'evidenceId', { max: 36 });
+  const corrected = action === 'correct' ? integerField(body, 'centiseconds', { required: true, min: 1, max: COMPETITION_STAGE_LIMIT_MS / 10 }) : undefined;
+  if (action !== 'confirm' && !note) badRequest('A ruling reason is required');
+  let retirement: string | undefined;
+  const response = await withIdempotency(c, actor, `competition.match.ruling:${id}:${number}:${side}`, body, async db => {
+    await lockMatch(db, id, true);
+    const [match] = await platformQuery<SeatMatch>(db, MATCH_DETAILS, [id]);
+    if (!match) notFound('Match');
+    const game = await activeGame(db, id);
+    if (!game?.start_at || game.game_number !== number || !needsJudge(match, game)
+      || match.event_status !== 'published' || match.status !== 'in_progress' || game.result_a && game.result_b) conflict('This game is no longer awaiting a ruling');
+    const [{ now }] = await platformQuery<{ now: Date }>(db, 'SELECT clock_timestamp() AS now');
+    if (game.start_at > now) conflict('This game has not started');
+    const claim = game[`claim_${side}`];
+    const assigned = match[`${side}_supervisor`] === String(actor.userId);
+    const escalated = claim?.state === 'suspected' || claim?.state === 'held';
+    if (!assigned || action === 'disqualify' || claim?.state === 'suspected') {
+      if (!escalated) forbidden('Only the assigned judge or chief judge may rule on this seat');
+      await requireCompetitionChief(db, match.event_id, actor);
+      await requireCompetitionManager(db, actor, match.event_id, false);
+    }
+    if ((claim?.revision ?? null) !== revision || game[`result_${side}`]) conflict('This seat changed. Refresh before making a ruling');
+    const registrationId = match[`player_${side}_registration_id`];
+    const pause = action === 'hold' || action === 'suspected';
+    const prior = claim?.result ?? null;
+    let result: MatchResult | null = null;
+    if (pause) {
+      if (claim?.state === 'suspected' || claim?.state === 'held' && action === 'hold') conflict('This seat is already in the review queue');
+      const next: ScoreClaim = { ...claim, revision: randomUUID(), state: action === 'hold' ? 'held' : 'suspected', result: prior, reason: note };
+      await platformQuery(db, `UPDATE platform_competition_match_games SET claim_${side}=$3::jsonb WHERE match_id=$1::uuid AND game_number=$2`, [id, number, next]);
+    } else {
+      if (escalated) {
+        if (!evidence) badRequest('Select the evidence for this seat and game');
+        const [file] = await platformQuery(db, `SELECT id FROM platform_competition_evidence
+          WHERE id=$1::uuid AND registration_id=$2::uuid AND match_id=$3::uuid AND game_number=$4`,
+        [competitionId(evidence), registrationId, id, number]);
+        if (!file) badRequest('The evidence does not belong to this seat and game');
+      } else if (!await competitionMatchVideoReady(id, match.video_generation, [{ entrant: match[`${side}_user`]!, supervisor: actor.userId! }])) {
+        conflict('The judge and this entrant must be connected by video. If the recording needs review, place the result on hold');
+      }
+      if (action === 'disqualify') {
+        if (claim?.state !== 'suspected') conflict('A cheating review is required before disqualification');
+        await platformQuery(db, 'UPDATE platform_event_registrations SET competition_disqualified_at=$2 WHERE id=$1::uuid', [registrationId, now]);
+        await platformQuery(db, `UPDATE platform_competition_match_games SET resolved_at=$3,start_at=NULL,scramble=NULL,
+          inspect_a_at=NULL,inspect_b_at=NULL,solve_a_at=NULL,solve_b_at=NULL,result_a=NULL,result_b=NULL
+          WHERE match_id=$1::uuid AND game_number=$2`, [id, number, now]);
+        await finishCompetitionMatch(db, match, match[side === 'a' ? 'player_b_registration_id' : 'player_a_registration_id'], false, 'disqualification');
+        await resolveCompetitionBracketSlots(db, match.event_id);
+        retirement = match.video_generation;
+      } else {
+        if (action === 'confirm' && !prior) conflict('This seat has no submitted result');
+        if (action === '+2' && prior?.penalty !== 'none') conflict('The submitted result must have no penalty');
+        if (action === 'correct' && (match.device !== 'ordinary' || !prior?.centiseconds)) conflict('Only an ordinary timed result can be corrected');
+        result = action === 'confirm' ? prior! : action === 'DNF' ? DNF : action === '+2'
+          ? { ...prior!, penalty: '+2' } : { centiseconds: corrected!, penalty: prior!.penalty };
+        await saveMatchResult(db, match, side, game, result, match.intake_open, true);
+        const [current] = await platformQuery<{ status: string }>(db, 'SELECT status FROM platform_competition_matches WHERE id=$1::uuid', [id]);
+        if (current.status === 'completed') retirement = match.video_generation;
+      }
+    }
+    await platformQuery(db, `INSERT INTO platform_audit_events(actor_user_id,actor_key,action,resource_type,resource_id,outcome,metadata)
+      VALUES($1,$2,'competition.match.ruling','competition_match',$3,'allowed',$4::jsonb)`,
+    [actor.userId, actor.ownerKey, id, { action, side, gameNumber: number, registrationId, claim, result, note, evidenceId: evidence,
+      ...(action === 'disqualify' ? { previousA: game.result_a, previousB: game.result_b } : {}) }]);
+    return { status: 200, body: { applied: true } };
+  });
+  if (retirement) void retireCompetitionVideoGeneration(id, retirement, true);
+  return sendMutation(c, response);
+});
+
 class BracketLockRequired extends Error {}
 
 async function playMatch(
   c: Context, actor: Awaited<ReturnType<typeof requirePlatformActor>>, id: string, number: number,
   scope: string, body: unknown,
   play: (seat: { db: PlatformDb; match: SeatMatch; side: PlayerSide; game: Game; now: Date;
-    save: (result: MatchResult) => Promise<void> }) => Promise<PlatformMutationResult>,
+    save: (result: MatchResult, reported?: MatchResult) => Promise<void> }) => Promise<PlatformMutationResult>,
 ) {
   const { match: prior, side } = await ownMatch(platformDb(), id, actor.userId);
   let completed = false;
@@ -598,7 +819,14 @@ async function playMatch(
     if (!game || game.game_number !== number || !game.start_at) conflict('This game is no longer active');
     const [{ now }] = await platformQuery<{ now: Date }>(db, 'SELECT clock_timestamp() AS now');
     if (game.start_at > now) conflict('The game has not started');
-    return play({ db, match, side, game, now, save: async result => {
+    return play({ db, match, side, game, now, save: async (result, reported) => {
+      if (needsJudge(match, game)) {
+        if (game[`result_${side}`] || game[`claim_${side}`]) conflict('This seat already has a submission or ruling');
+        const claim: ScoreClaim = { revision: randomUUID(), state: match.supervision === 'supervised' ? 'submitted' : 'held', result, reported };
+        await platformQuery(db, `UPDATE platform_competition_match_games SET claim_${side}=$3::jsonb
+          WHERE match_id=$1::uuid AND game_number=$2`, [id, number, claim]);
+        return;
+      }
       const opponent = side === 'a' ? 'b' : 'a';
       const other = game[`result_${opponent}`];
       const winningSide = !other || effectiveMatchTime(result) === effectiveMatchTime(other) ? null
@@ -617,13 +845,13 @@ async function playMatch(
   return sendMutation(c, response);
 }
 
-async function saveMatchResult(db: PlatformDb, match: Match, side: PlayerSide, game: Game, result: MatchResult) {
+async function saveMatchResult(db: PlatformDb, match: Match, side: PlayerSide, game: Game, result: MatchResult, scheduleNext = true, queueNext = false) {
   if (game[`result_${side}`]) conflict('Your result for this game has already been recorded');
   await platformQuery(db, `UPDATE platform_competition_match_games SET result_${side}=$3::jsonb WHERE match_id=$1::uuid AND game_number=$2`,
     [match.id, game.game_number, result]);
   const a = side === 'a' ? result : game.result_a;
   const b = side === 'b' ? result : game.result_b;
-  if (a && b) await decideCompetitionGame(db, match, game.game_number, a, b);
+  if (a && b) await decideCompetitionGame(db, match, game.game_number, a, b, scheduleNext, queueNext);
 }
 
 platformCompetitionBracketRoutes.post('/platform/competitions/matches/:id/phase', async c => {
@@ -636,8 +864,8 @@ platformCompetitionBracketRoutes.post('/platform/competitions/matches/:id/phase'
   return playMatch(c, actor, id, number, 'phase', body, async ({ db, match, side, game, now, save }) => {
     const inspectAt = game[`inspect_${side}_at`];
     const solveAt = game[`solve_${side}_at`];
-    const priorResult = game[`result_${side}`];
-    if (priorResult) return { status: 200, body: { inspectAt, solveAt, result: priorResult } };
+    const priorResult = game[`result_${side}`] ?? game[`claim_${side}`]?.result;
+    if (priorResult || game[`claim_${side}`]) return { status: 200, body: { inspectAt, solveAt, result: priorResult } };
     if (phase === 'abandoned') {
       if (!solveAt && game[`phase_${side}`] !== 'solving') conflict('Start the timer before abandoning a game');
       const result = { ...DNF, dnfReason: 'abandoned' } as const;
@@ -704,8 +932,8 @@ platformCompetitionBracketRoutes.post('/platform/competitions/matches/:id/result
       };
     }
     if ((official.centiseconds ?? 0) * 10 > +now - +(solveAt ?? game.start_at!) + 1000) badRequest('Result exceeds the time since the solve started');
-    await save(official);
-    return { status: 200, body: { recorded: true, result: official } };
+    await save(official, result);
+    return { status: 200, body: { recorded: true, result: official, awaitingJudge: needsJudge(match, game) } };
   });
 });
 
@@ -786,14 +1014,14 @@ platformCompetitionBracketRoutes.get('/platform/competitions/matches/:id/games/:
   });
 });
 
-async function expireMatchGame(db: PlatformDb, match: Match, smart: boolean) {
+async function expireMatchGame(db: PlatformDb, match: SeatMatch, smart: boolean) {
   const game = await activeGame(db, match.id);
   const [{ now }] = await platformQuery<{ now: Date }>(db, 'SELECT clock_timestamp() AS now');
   if (!game || !gameNeedsExpiry(game, now, smart)) return false;
   for (const side of PLAYER_SIDES) {
-    if (game[`result_${side}`] || !timingExpired(game, side, now, smart)) continue;
+    if (game[`result_${side}`] || game[`claim_${side}`] || !timingExpired(game, side, now, smart)) continue;
     const result = { ...DNF, dnfReason: game[`inspect_${side}_at`] || game[`run_${side}_at`] ? 'solve_timeout' : 'scramble_timeout' } as const;
-    await saveMatchResult(db, match, side, game, result);
+    await saveMatchResult(db, match, side, game, result, true, needsJudge(match, game));
     game[`result_${side}`] = result;
   }
   const [current] = await platformQuery<{ status: string }>(db, 'SELECT status FROM platform_competition_matches WHERE id=$1', [match.id]);
@@ -825,9 +1053,9 @@ export async function closeExpiredCompetitionGames(db: PlatformDb) {
     ELSE COALESCE(g.solve_${side}_at+$1*INTERVAL '1 millisecond',g.inspect_${side}_at+INTERVAL '17 seconds',g.start_at+$1*INTERVAL '1 millisecond') END`;
   const expired = `(m.status='in_progress' AND g.start_at IS NOT NULL
       AND (t.competition_device='smart' OR g.authoritative_timing)
-      AND ((g.result_a IS NULL AND ${deadline('a')}<=clock_timestamp())
-        OR (g.result_b IS NULL AND ${deadline('b')}<=clock_timestamp())))
-    OR (m.status='ready' AND m.ready_at IS NOT NULL AND g.start_at IS NULL
+      AND ((g.result_a IS NULL AND g.claim_a IS NULL AND ${deadline('a')}<=clock_timestamp())
+        OR (g.result_b IS NULL AND g.claim_b IS NULL AND ${deadline('b')}<=clock_timestamp())))
+    OR (NOT c.supervisor_pool AND m.status='ready' AND m.ready_at IS NOT NULL AND g.start_at IS NULL
       AND GREATEST(m.ready_at,e.starts_at)+${COMPETITION_MATCH_NO_SHOW_MS}*INTERVAL '1 millisecond'<=clock_timestamp()
       AND (g.ready_a_at IS NULL OR g.ready_b_at IS NULL OR a.status<>'confirmed' OR b.status<>'confirmed'
         OR (c.supervision_mode<>'offline' AND (a.checked_in_at IS NULL OR b.checked_in_at IS NULL))

@@ -14,7 +14,7 @@ vi.mock('../src/utils/recon_helpers.js', () => ({
   requireAuth: async (c: { req: { header(key: string): string | undefined } }) => {
     const uid = Number(c.req.header('X-Fixture-User'));
     if (!uid) throw new Error('Fixture needs an account');
-    return { uid, wcaId: `user:${uid}`, name: `Cuber ${uid}`, isAdmin: false };
+    return { uid, wcaId: `user:${uid}`, name: `Cuber ${uid}`, isAdmin: c.req.header('X-Fixture-Admin') === '1' };
   },
 }));
 vi.mock('../src/utils/account.js', () => ({ findUserByWcaId: async () => undefined }));
@@ -34,11 +34,12 @@ async function clock(timestamp: Date | number) {
   await sql`UPDATE fixture_clock SET now=${now}`;
 }
 
-function request(path: string, user?: number, body?: object, key = randomUUID()) {
+function request(path: string, user?: number, body?: object, key = randomUUID(), admin = false) {
   return weeklyArenaRoutes.request(`${base}/${path}`, {
     method: body ? 'POST' : 'GET',
     headers: {
       ...(user ? { 'X-Fixture-User': String(user) } : {}),
+      ...(admin ? { 'X-Fixture-Admin': '1' } : {}),
       ...(body ? { 'Content-Type': 'application/json', 'Idempotency-Key': key } : {}),
     },
     ...(body ? { body: JSON.stringify(body) } : {}),
@@ -90,8 +91,10 @@ describe.skipIf(!databaseUrl)('Weekly Arena routes on PostgreSQL', () => {
       CREATE FUNCTION clock_timestamp() RETURNS TIMESTAMPTZ LANGUAGE sql VOLATILE AS 'SELECT now FROM fixture_clock';`);
     const core = await readFile(new URL('../migrations/0167_platform_core.sql', import.meta.url), 'utf8');
     await sql.unsafe(core.slice(core.indexOf('CREATE TABLE platform_idempotency_requests ('), core.indexOf('CREATE TRIGGER platform_idempotency_requests_set_updated_at')));
+    await sql.unsafe(core.slice(core.indexOf('CREATE TABLE platform_audit_events ('), core.indexOf('CREATE TABLE platform_outbox_events (')));
     const migration = await readFile(new URL('../migrations/0372_weekly_arena.sql', import.meta.url), 'utf8');
     await sql.begin(async db => { await db.unsafe(migration); });
+    await sql.unsafe(await readFile(new URL('../migrations/0382_weekly_arena_review_quarantine.sql', import.meta.url), 'utf8'));
   });
 
   beforeEach(async () => {
@@ -108,6 +111,25 @@ describe.skipIf(!databaseUrl)('Weekly Arena routes on PostgreSQL', () => {
       await sql.unsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
       await sql.end();
     }
+  });
+
+  it('quarantines suspicious solves until an independent administrator reviews them', async () => {
+    await solve(await issue(), 3100);
+    const flagged = await solve(await issue(), 200);
+    expect(flagged).toMatchObject({ enteredTop20: false, attempt: { reviewRequired: true },
+      me: { entry: { validAttempts: 1, top20MeanCs: 310 } } });
+    const path = `reviews/${flagged.attempt.attemptId}`;
+    expect((await request('reviews', 1)).status).toBe(403);
+    expect((await request(path, 1, { decision: 'approve', note: 'Fixture attempted self-review' }, undefined, true)).status).toBe(403);
+    const listed = await json(await request('reviews', 4, undefined, undefined, true));
+    expect(listed.reviews.map((row: { id: string }) => row.id)).toEqual([flagged.attempt.attemptId]);
+    const key = randomUUID();
+    const approve = { decision: 'approve', note: 'Fixture independent video evidence' };
+    expect((await request(path, 4, approve, key, true)).status).toBe(200);
+    expect((await request(path, 4, approve, key, true)).headers.get('Idempotency-Replayed')).toBe('true');
+    expect(await json(await request(`${week}/me`, 1))).toMatchObject({
+      entry: { validAttempts: 2, top20MeanCs: 165, bestSingleCs: 20 },
+    });
   });
 
   it('cascades account deletion from the entry to attempts and device reports', async () => {
@@ -343,18 +365,27 @@ describe.skipIf(!databaseUrl)('Weekly Arena routes on PostgreSQL', () => {
     expect((await request(`${week}/leaderboard?country=us&region=ca`)).status).toBe(200);
   });
 
-  it('requires alignment, records observation timeouts and marks timing anomalies for review', async () => {
+  it('starts timing at the end of observation and marks timing anomalies for review', async () => {
     expect((await request(`${week}/attempts/next?project=222`, 1, {})).status).toBe(400);
     const a = await issue();
     expect((await phase(a, { phase: 'inspecting' })).status).toBe(409);
     expect((await phase(a, { phase: 'solving', inspectionMs: 100 })).status).toBe(409);
-    await deviceRun(a);
+    const run = await deviceRun(a);
     const observing = await json(await phase(a, { phase: 'inspecting' }));
     expect(observing.activeAttempt.phase).toBe('inspecting');
-    await clock(+midweek + 16_300);
-    const timeout = await json(await phase(a, { phase: 'timeout', reason: 'solve_timeout' }));
-    expect(timeout.attempt).toMatchObject({ penalty: 'DNF', effectiveCs: null, dnfReason: 'solve_timeout' });
-    expect(timeout.me.entry).toMatchObject({ totalAttempts: 1, validAttempts: 0 });
+    const automaticStart = +midweek + COMPETITION_OBSERVATION_WINDOW_MS;
+    await clock(automaticStart);
+    expect((await phase(a, { phase: 'timeout', reason: 'solve_timeout' })).status).toBe(409);
+
+    await clock(automaticStart + 2000);
+    const solving = await json(await phase(a, { phase: 'solving', inspectionMs: COMPETITION_OBSERVATION_WINDOW_MS }));
+    expect(solving.activeAttempt).toMatchObject({ phase: 'solving', solveAt: new Date(automaticStart).toISOString() });
+    await clock(automaticStart + 4000);
+    const moves = inverseMoves(a.scramble, 3200).map(move => ({ ...move, elapsedMs: move.elapsedMs + 800 }));
+    const completed = await json(await report(a, run, 4000, 1, { moves, inspectionMs: COMPETITION_OBSERVATION_WINDOW_MS }));
+    expect(completed.attempt).toMatchObject({ centiseconds: 400, penalty: 'none' });
+    expect(completed.me.entry).toMatchObject({ totalAttempts: 1, validAttempts: 1 });
+
     const short = await issue();
     await solve(short, 200);
     expect((await sql`SELECT review_required FROM weekly_arena_attempts WHERE id=${short.attemptId}`)[0].review_required).toBe(true);

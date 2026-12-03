@@ -51,7 +51,8 @@ export function readCompetitionDraft(body: JsonObject, dates: CompetitionWindow)
     contact: stringField(venue, 'contact', { max: 500 }) ?? '',
     checkinGuide: stringField(venue, 'checkinGuide', { max: 2000 }) ?? '',
   } : null;
-  const sessions = mode !== 'supervised' ? [] : arrayField(body, 'sessions', { maxItems: 100 })?.map(raw => {
+  const supervisorPool = mode === 'supervised' && !legacy;
+  const sessions = mode !== 'supervised' || supervisorPool ? [] : arrayField(body, 'sessions', { maxItems: 100 })?.map(raw => {
     if (!isObject(raw)) badRequest('Invalid session');
     const startsAt = requiredCompetitionTimestamp(raw, 'startsAt');
     const endsAt = requiredCompetitionTimestamp(raw, 'endsAt');
@@ -65,7 +66,7 @@ export function readCompetitionDraft(body: JsonObject, dates: CompetitionWindow)
     };
   }) ?? (legacy ? null : []);
   return {
-    format, mode, projects, sessions, totalCapacity, offlineVenue, legacy,
+    format, mode, projects, sessions, totalCapacity, offlineVenue, legacy, supervisorPool,
     refund: stringField(body, 'refundPolicy', { max: 10000 }) ?? '',
     recording: stringField(body, 'recordingPolicy', { max: 10000 }) ?? '',
     refundTemplate: enumField(body, 'refundTemplate', ['before_24h', 'before_start', 'custom']) ?? 'custom',
@@ -106,12 +107,19 @@ export async function saveCompetitionDraft(db: PlatformDb, eventId: string, orga
   const previous = draft.legacy ? draft.projects[0] : undefined;
   await platformQuery(db, `UPDATE platform_competitions SET registration_opens_at=$2,registration_closes_at=$3,
     competition_format=$4,supervision_mode=$5,refund_policy=$6,recording_policy=$7,refund_template=$8,offline_venue=$9::jsonb,
-    review_status='draft',submitted_at=NULL,competition_project=$10,competition_device=$11,participant_limit=$12,registration_fee_minor=$13,auto_finish=NOT $14::boolean
+    review_status='draft',submitted_at=NULL,competition_project=$10,competition_device=$11,participant_limit=$12,registration_fee_minor=$13,auto_finish=NOT $14::boolean,
+    supervisor_pool=$15
     WHERE event_id=$1::uuid`,
   [eventId, dates.opens, dates.closes, draft.format, draft.mode, draft.refund, draft.recording, draft.refundTemplate, draft.offlineVenue,
-    previous?.project ?? null, previous?.device ?? null, previous?.capacity ?? null, previous?.amountMinor ?? null, draft.legacy]);
+    previous?.project ?? null, previous?.device ?? null, previous?.capacity ?? null, previous?.amountMinor ?? null, draft.legacy, draft.supervisorPool]);
   await saveCompetitionProjects(db, eventId, dates, draft.projects);
   if (draft.sessions === null) return;
+  if (draft.supervisorPool) {
+    await platformQuery(db, 'DELETE FROM platform_competition_sessions WHERE event_id=$1::uuid', [eventId]);
+    await platformQuery(db, `INSERT INTO platform_competition_sessions(event_id,starts_at,ends_at,capacity)
+      VALUES($1::uuid,$2,$3,$4)`, [eventId, dates.startsAt, dates.endsAt, Math.min(draft.totalCapacity, 1000000)]);
+    return;
+  }
   if (draft.mode !== 'supervised') {
     await platformQuery(db, `DELETE FROM platform_competition_sessions WHERE event_id=$1::uuid AND session_kind='supervised'`, [eventId]);
     await platformQuery(db, `INSERT INTO platform_competition_sessions(event_id,starts_at,ends_at,capacity,session_kind)

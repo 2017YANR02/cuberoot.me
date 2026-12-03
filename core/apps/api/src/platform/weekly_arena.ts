@@ -5,7 +5,7 @@ import {
   type WeeklyArenaAttempt, type WeeklyArenaDnf, type WeeklyArenaEntry, type WeeklyArenaMe,
   type WeeklyArenaPenalty, type WeeklyArenaRow, type WeeklyArenaSeason,
 } from '@cuberoot/shared/weekly-arena';
-import { COMPETITION_OBSERVATION_WINDOW_MS, COMPETITION_STAGE_LIMIT_MS } from '@cuberoot/shared/timer';
+import { COMPETITION_OBSERVATION_WINDOW_MS, competitionDeadline, competitionSolveStart } from '@cuberoot/shared/timer';
 import { smartCubeTargetFacelets } from '@cuberoot/shared/smart-cube/cubie';
 import { competitionDeviceResult, competitionReplay, validateCompetitionDeviceReport, verifyCompletedCompetitionDeviceReport } from './competition_device_reports.js';
 import { competitionScramble } from './competition_workflow.js';
@@ -33,7 +33,7 @@ const SCORE_COLUMNS = `e.id AS "entryId", e.top20_mean_cs AS "top20MeanCs", e.be
 const RANK_COLUMNS = `${SCORE_COLUMNS}, u.display_name AS "displayName", u.wca_id AS "wcaId",
   e.country_iso2 AS "countryCode", e.region_code AS "regionCode"`;
 const ATTEMPT_COLUMNS = `a.id::text AS "attemptId", a.attempt_number AS "attemptNumber", a.centiseconds,
-  a.penalty, a.effective_cs AS "effectiveCs", a.recorded_at AS "recordedAt",
+  a.penalty, a.effective_cs AS "effectiveCs", a.recorded_at AS "recordedAt", a.review_required AS "reviewRequired",
   (r.report IS NOT NULL AND a.effective_cs IS NOT NULL) AS "hasReplay"`;
 
 function standingsScope({ week, project, country, region, continent }: WeeklyScope) {
@@ -120,7 +120,7 @@ function snapshotAttempts(db: PlatformDb, entryId: string) {
     FROM weekly_arena_entries e CROSS JOIN LATERAL jsonb_array_elements_text(e.top20_snapshot) WITH ORDINALITY s(id, n)
     JOIN weekly_arena_attempts a ON a.id=s.id::bigint AND a.entry_id=e.id
     LEFT JOIN weekly_arena_device_reports r ON r.attempt_id=a.id
-    WHERE e.id=$1 AND a.invalidated_at IS NULL ORDER BY s.n`, [entryId]);
+    WHERE e.id=$1 AND a.invalidated_at IS NULL AND NOT a.review_required ORDER BY s.n`, [entryId]);
 }
 
 function findOpen(db: PlatformDb, entryId: string) {
@@ -177,7 +177,7 @@ export async function weeklyPublicEntry(db: PlatformDb, week: string, entryId: s
 }
 
 export async function weeklyReplay(db: PlatformDb, week: string, attemptId: string, userId?: number) {
-  const visibility = userId == null ? `${APPLICABLE} AND e.top20_snapshot @> jsonb_build_array($2::text)` : 'e.user_id=$3';
+  const visibility = userId == null ? `${APPLICABLE} AND NOT a.review_required AND e.top20_snapshot @> jsonb_build_array($2::text)` : 'e.user_id=$3';
   const [row] = await platformQuery<{ report: DeviceReport; reported_at: Date; penalty: WeeklyArenaPenalty }>(db, `
     SELECT r.report, r.reported_at, a.penalty FROM weekly_arena_device_reports r
     JOIN weekly_arena_attempts a ON a.id=r.attempt_id JOIN weekly_arena_entries e ON e.id=a.entry_id
@@ -236,7 +236,7 @@ async function finishAttempt(db: PlatformDb, scope: WeeklyScope, entry: Entry, a
       LEFT JOIN weekly_arena_device_reports r ON r.attempt_id=a.id`,
   [attempt.id, result.centiseconds, result.penalty, result.dnfReason ?? null, Boolean(result.review), now]);
   if (!saved) conflict('The attempt has already been recorded');
-  const effective = saved.effectiveCs;
+  const effective = result.review ? null : saved.effectiveCs;
   const rebuild = effective != null && (!entry.qualified || effective < entry.top20_cutoff_cs!);
   if (effective != null && entry.valid_attempts === 0) {
     const { profile, snapshot } = await weeklyLocation(db, scope.week, userId);
@@ -251,24 +251,55 @@ async function finishAttempt(db: PlatformDb, scope: WeeklyScope, entry: Entry, a
     [entry.id, Number(effective != null), Boolean(result.review), now]);
     return { attempt: saved, enteredTop20: false, replacedCs: null, deltaMeanCs: null };
   }
+  await platformQuery(db, `UPDATE weekly_arena_entries SET total_attempts=total_attempts+1, valid_attempts=valid_attempts+1 WHERE id=$1`, [entry.id]);
+  const score = (await rebuildWeeklyStanding(db, entry.id, now))!;
+  return {
+    attempt: saved, enteredTop20: true, replacedCs: entry.qualified ? entry.top20_cutoff_cs : null,
+    deltaMeanCs: entry.top20_mean_cs === null ? null : score.top20MeanCs - entry.top20_mean_cs,
+  };
+}
+
+async function rebuildWeeklyStanding(db: PlatformDb, entryId: string, now: Date) {
   const top = await platformQuery<{ id: string; effective_cs: number }>(db, `SELECT id::text, effective_cs FROM weekly_arena_attempts
-    WHERE entry_id=$1 AND effective_cs IS NOT NULL AND invalidated_at IS NULL
-    ORDER BY effective_cs, recorded_at, weekly_arena_attempts.id LIMIT ${WEEKLY_ARENA_SLOTS}`, [entry.id]);
-  const score = weeklyArenaScore(top.map(row => row.effective_cs))!;
-  const qualified = top.length === WEEKLY_ARENA_SLOTS;
-  await platformQuery(db, `UPDATE weekly_arena_entries SET total_attempts=total_attempts+1, valid_attempts=valid_attempts+1,
+    WHERE entry_id=$1 AND effective_cs IS NOT NULL AND invalidated_at IS NULL AND NOT review_required
+    ORDER BY effective_cs, recorded_at, id LIMIT ${WEEKLY_ARENA_SLOTS}`, [entryId]);
+  const score = weeklyArenaScore(top.map(row => row.effective_cs));
+  await platformQuery(db, `UPDATE weekly_arena_entries SET
     qualified=$2, top20_sum_cs=$3, top20_mean_cs=$4, top20_cutoff_cs=$5, best_single_cs=$6, top20_snapshot=$7::jsonb,
     achieved_at=CASE
       WHEN qualified IS DISTINCT FROM $2 OR top20_mean_cs IS DISTINCT FROM $4
         OR best_single_cs IS DISTINCT FROM $6 OR top20_sum_cs IS DISTINCT FROM $3
       THEN $8 ELSE achieved_at END,
-    flagged=flagged OR $9, updated_at=$8 WHERE id=$1`,
-  [entry.id, qualified, score.top20SumCs, score.top20MeanCs, score.top20CutoffCs, score.bestSingleCs,
-    top.map(row => row.id), now, Boolean(result.review)]);
-  return {
-    attempt: saved, enteredTop20: true, replacedCs: entry.qualified ? entry.top20_cutoff_cs : null,
-    deltaMeanCs: entry.top20_mean_cs === null ? null : score.top20MeanCs - entry.top20_mean_cs,
-  };
+    flagged=EXISTS(SELECT 1 FROM weekly_arena_attempts a WHERE a.entry_id=$1 AND a.review_required),
+    updated_at=$8 WHERE id=$1`,
+  [entryId, top.length === WEEKLY_ARENA_SLOTS, score?.top20SumCs ?? null, score?.top20MeanCs ?? null,
+    score?.top20CutoffCs ?? null, score?.bestSingleCs ?? null, top.map(row => row.id), now]);
+  return score;
+}
+
+export async function reviewWeeklyAttempt(db: PlatformDb, attemptId: string, decision: 'approve' | 'invalidate', note: string) {
+  const [target] = await platformQuery<{ entry_id: string; week_key: string; user_id: number }>(db, `SELECT a.entry_id,e.week_key,e.user_id
+    FROM weekly_arena_attempts a JOIN weekly_arena_entries e ON e.id=a.entry_id WHERE a.id=$1::bigint`, [attemptId]);
+  if (!target) notFound('Weekly attempt');
+  await platformQuery(db, 'SELECT week_key FROM weekly_arena_seasons WHERE week_key=$1 FOR SHARE', [target.week_key]);
+  await platformQuery(db, 'SELECT id FROM weekly_arena_entries WHERE id=$1 FOR UPDATE', [target.entry_id]);
+  const now = await dbClock(db);
+  const [reviewed] = await platformQuery<{ effective_cs: number | null }>(db, `UPDATE weekly_arena_attempts
+    SET review_required=FALSE, invalidated_at=CASE WHEN $2 THEN $3::timestamptz ELSE NULL END,
+      invalidated_reason=CASE WHEN $2 THEN $4 ELSE NULL END
+    WHERE id=$1::bigint AND review_required AND invalidated_at IS NULL RETURNING effective_cs`, [attemptId, decision === 'invalidate', now, note]);
+  if (!reviewed) conflict('This weekly attempt is no longer awaiting review');
+  if (decision === 'approve' && reviewed.effective_cs != null) {
+    const { profile, snapshot } = await weeklyLocation(db, target.week_key, target.user_id);
+    const location = snapshot ?? profile;
+    await platformQuery(db, `UPDATE weekly_arena_entries SET valid_attempts=valid_attempts+1,
+      country_iso2=CASE WHEN valid_attempts=0 THEN $2 ELSE country_iso2 END,
+      region_code=CASE WHEN valid_attempts=0 THEN $3 ELSE region_code END,
+      location_locked_at=CASE WHEN valid_attempts=0 THEN $4 ELSE location_locked_at END WHERE id=$1`,
+    [target.entry_id, location?.country_iso2 ?? null, location?.region_code ?? null, snapshot ? snapshot.location_locked_at : completeLocation(profile) ? now : null]);
+  }
+  await rebuildWeeklyStanding(db, target.entry_id, now);
+  return target;
 }
 
 const STAMP_TOLERANCE_MS = 1500;
@@ -276,10 +307,8 @@ const SOLVE_PHASE_TOLERANCE_MS = Math.max(STAMP_TOLERANCE_MS, 5000);
 
 function expiredReason(attempt: Attempt, now: Date, clientTimeout = false): WeeklyArenaDnf | null {
   if (!attempt.inspect_at) return null;
-  const observationDeadline = +attempt.inspect_at + COMPETITION_OBSERVATION_WINDOW_MS;
-  const solveDeadline = (attempt.solve_at ? +attempt.solve_at : observationDeadline) + COMPETITION_STAGE_LIMIT_MS;
-  // A missing phase can be a delayed request. Only an explicit client timeout can end inspection immediately.
-  const deadline = clientTimeout && !attempt.solve_at ? observationDeadline : solveDeadline;
+  // If the solving phase is delayed, the timer still starts at the observation deadline.
+  const deadline = competitionDeadline(+attempt.issued_at, +attempt.inspect_at, attempt.solve_at?.getTime());
   const tolerance = clientTimeout ? -STAMP_TOLERANCE_MS : STAMP_TOLERANCE_MS;
   return +now >= deadline + tolerance ? 'solve_timeout' : null;
 }
@@ -361,7 +390,7 @@ export async function weeklyPhase(db: PlatformDb, scope: WeeklyScope, userId: nu
   }
   if (!attempt.inspect_at) conflict('A verified aligned cube is required');
   if (phase === 'solving' && !attempt.solve_at) {
-    const estimate = inspectionMs == null ? +now : +attempt.inspect_at + inspectionMs;
+    const estimate = competitionSolveStart(+attempt.inspect_at, inspectionMs == null ? +now : +attempt.inspect_at + inspectionMs);
     const solveAt = new Date(Math.max(+attempt.issued_at, Math.min(+now, estimate)));
     await platformQuery(db, 'UPDATE weekly_arena_attempts SET solve_at=$2 WHERE id=$1', [attempt.id, solveAt]);
     attempt.solve_at = solveAt;
@@ -439,7 +468,7 @@ export function pruneWeeklyArenaReports(db: PlatformDb) {
     SELECT r.attempt_id FROM weekly_arena_device_reports r JOIN weekly_arena_attempts a ON a.id=r.attempt_id
     JOIN weekly_arena_entries e ON e.id=a.entry_id JOIN weekly_arena_seasons s ON s.week_key=e.week_key
     WHERE s.status='finalized' AND s.finalized_at < clock_timestamp()-interval '21 days'
-      AND r.report IS NOT NULL AND NOT (e.top20_snapshot @> jsonb_build_array(a.id::text))
+      AND r.report IS NOT NULL AND NOT a.review_required AND NOT (e.top20_snapshot @> jsonb_build_array(a.id::text))
     LIMIT 2000 FOR UPDATE OF r SKIP LOCKED
   ) UPDATE weekly_arena_device_reports r SET report=NULL FROM batch WHERE r.attempt_id=batch.attempt_id`);
 }

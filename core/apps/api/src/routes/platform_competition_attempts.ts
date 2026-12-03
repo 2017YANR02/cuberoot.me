@@ -6,8 +6,8 @@ import { badRequest, conflict, forbidden, notFound } from '../platform/errors.js
 import { platformRouter, privateNoStore } from '../platform/http.js';
 import { enumField, integerField, readJsonObject, stringField } from '../platform/validation.js';
 import type { WCA_TIMED_EVENT_ORDER } from '@cuberoot/shared/wca-events';
-import { competitionEntrant, competitionManagerAccess, finishCompetitionSelfAttempt, requireCompetitionManager, requireCompetitionRegistration, validateCompetitionAttempts, validateCompetitionAttempt } from '../platform/competitions.js';
-import { competitionScramble } from '../platform/competition_workflow.js';
+import { competitionAssignedJudge, competitionEntrant, competitionManagerAccess, competitionTestAudience, finishCompetitionSelfAttempt, requireCompetitionManager, requireCompetitionRegistration, validateCompetitionAttempts, validateCompetitionAttempt } from '../platform/competitions.js';
+import { competitionId, competitionScramble } from '../platform/competition_workflow.js';
 import { advanceCompetitionArena, arenaDnfReason, arenaEntry, arenaSolveAt, competitionArenaSnapshot, ensureCompetitionArena, ORDINARY_ARENA_OBSERVATION_WINDOW_MS, recordArenaDnf, competitionArenaLobby, lockCompetitionArenaSession, readyCompetitionArena, requireLegacyScrambleWindow } from '../platform/competition_arena.js';
 import { competitionLiveCredentials } from '../platform/competition_live.js';
 import { competitionSupervisionReady } from './video_rooms.js';
@@ -22,7 +22,7 @@ function registrationId(value: string): string {
 type Registration = {
   id: string; user_id: number; supervisor_user_id: number; status: string; event_status: string;
   checked_in_at: string | null; judge_entrant: boolean; supervisor_independent: boolean; can_manage: boolean; in_check_in_window: boolean; has_started: boolean; session_id: string; device: string; competition_video_generation: string;
-  competition_project: (typeof WCA_TIMED_EVENT_ORDER)[number]; competition_format: string | null; result_recorded_at: string | null;
+  competition_project: (typeof WCA_TIMED_EVENT_ORDER)[number]; competition_format: string | null; result_recorded_at: string | null; pool_entry: boolean;
 };
 async function registration(db: PlatformDb, id: string, actor: PlatformActor, lock = false): Promise<Registration> {
   if (lock) {
@@ -31,8 +31,9 @@ async function registration(db: PlatformDb, id: string, actor: PlatformActor, lo
     if (seat?.session_id) await lockCompetitionArenaSession(db, seat.session_id);
   }
   const [row] = await platformQuery<Registration>(db, `SELECT r.id::text,r.user_id,r.status,r.checked_in_at,t.competition_device AS device,
-    r.competition_video_generation::text,r.competition_project,r.result_recorded_at,s.supervisor_user_id,e.status AS event_status,c.competition_format,
-    NOT ${competitionEntrant('e.id','s.supervisor_user_id')} AS supervisor_independent,
+    r.competition_video_generation::text,r.competition_project,r.result_recorded_at,
+    ${competitionAssignedJudge('c','s.supervisor_user_id')} AS supervisor_user_id,s.pool_entry,e.status AS event_status,c.competition_format,
+    NOT ${competitionEntrant('e.id',competitionAssignedJudge('c','s.supervisor_user_id'))} AS supervisor_independent,
     ${competitionEntrant('e.id','$2')} AS judge_entrant,((c.is_test OR $3) AND ${competitionManagerAccess('$2','$3')}) AS can_manage,
     s.id::text AS session_id,${competitionCheckInWindow('s')} AS in_check_in_window,
     (s.starts_at<=clock_timestamp() AND clock_timestamp()<s.ends_at) AS has_started
@@ -87,6 +88,46 @@ const ATTEMPTS = `SELECT a.attempt_number AS "attemptNumber",a.scramble,a.issued
   a.arena_round_id IS NOT NULL AS synchronized
   FROM platform_competition_attempts a WHERE a.registration_id=$1::uuid AND a.issued_at<=clock_timestamp() ORDER BY a.attempt_number`;
 
+platformCompetitionAttemptRoutes.get('/platform/competitions/:eventId/solo-watch', async c => {
+  privateNoStore(c);
+  const eventId = competitionId(c.req.param('eventId'));
+  const requested = c.req.query('entry');
+  const entry = requested === undefined ? null : registrationId(requested);
+  const actor = c.req.header('Authorization') ? await requirePlatformActor(c) : null;
+  const [snapshot] = await platformQuery<{ serverNow: Date; seats: unknown[] }>(platformDb(), `WITH clock AS (SELECT clock_timestamp() AS now)
+    SELECT clock.now AS "serverNow",COALESCE((SELECT jsonb_agg(seat ORDER BY seat.status,seat.project,seat.device,seat.name,seat.id) FROM (
+      SELECT r.id::text,o.buyer_display_name_snapshot AS name,u.wca_id AS "wcaId",u.country_iso2 AS "countryCode",
+        r.competition_project AS project,t.competition_device AS device,
+        CASE WHEN r.result_recorded_at IS NOT NULL THEN 'finished'
+          WHEN e.status='completed' OR s.ends_at<=clock.now THEN 'closed'
+          WHEN current_attempt.issued_at<=clock.now AND current_attempt.recorded_at IS NULL THEN 'active'
+          ELSE 'waiting' END AS status,
+        current_attempt.attempt_number AS "attemptNumber",current_attempt.issued_at AS "startsAt",
+        current_attempt.inspect_at AS "inspectAt",current_attempt.solve_at AS "solveAt",
+        COALESCE(current_attempt.arena_round_id IS NOT NULL,false) AS synchronized,
+        CASE WHEN $3::uuid IS NOT NULL THEN COALESCE((SELECT jsonb_agg(jsonb_build_object(
+          'attemptNumber',a.attempt_number,'centiseconds',a.centiseconds,'penalty',a.penalty) ORDER BY a.attempt_number)
+          FROM platform_competition_attempts a WHERE a.registration_id=r.id AND a.recorded_at IS NOT NULL),'[]'::jsonb) END AS results
+      FROM platform_event_registrations r JOIN platform_competition_sessions s ON s.id=r.competition_session_id
+      JOIN platform_event_ticket_types t ON t.id=r.ticket_type_id
+      JOIN platform_order_items i ON i.id=r.order_item_id JOIN platform_orders o ON o.id=i.order_id
+      LEFT JOIN app_users u ON u.id=r.user_id
+      LEFT JOIN LATERAL (SELECT a.attempt_number,a.issued_at,a.recorded_at,a.arena_round_id,
+        COALESCE(a.inspect_at,d.started_at) AS inspect_at,a.solve_at FROM platform_competition_attempts a
+        LEFT JOIN platform_competition_device_reports d ON d.registration_id=a.registration_id AND d.attempt_number=a.attempt_number
+        WHERE a.registration_id=r.id ORDER BY a.attempt_number DESC LIMIT 1) current_attempt ON true
+      WHERE r.event_id=e.id AND r.status IN ('confirmed','attended') AND r.checked_in_at IS NOT NULL
+        AND s.session_kind<>'offline' AND ($3::uuid IS NULL OR r.id=$3::uuid)
+        AND NOT EXISTS (SELECT 1 FROM platform_competition_disputes dispute WHERE dispute.registration_id=r.id AND dispute.resolved_at IS NULL)
+    ) seat),'[]'::jsonb) AS seats
+    FROM platform_competitions c JOIN platform_events e ON e.id=c.event_id
+    JOIN organizations org ON org.id=c.organization_id AND org.status='active' CROSS JOIN clock
+    WHERE e.id=$1::uuid AND e.status IN ('published','completed') AND c.competition_format IS DISTINCT FROM 'advancement'
+      AND (NOT c.is_test OR ${competitionTestAudience('$2')})`, [eventId, actor?.userId ?? null, entry]);
+  if (!snapshot || (entry && !snapshot.seats.length)) notFound(entry ? 'Competition seat' : 'Competition');
+  return c.json(snapshot);
+});
+
 platformCompetitionAttemptRoutes.get('/platform/competitions/registrations/:id/arena', async c => {
   privateNoStore(c);
   const actor = await requirePlatformActor(c);
@@ -136,6 +177,7 @@ platformCompetitionAttemptRoutes.post('/platform/competitions/registrations/:id/
         conflict('Check-in and an active unfinished registration are required');
       }
       requireSupervision(row, supervision);
+      if (row.pool_entry) conflict('The assigned referee starts the pooled seat');
     }
     const roomId = await readyCompetitionArena(db, entry);
     return { status: 200, body: { roomId, waitingForStart: roomId === null } };
@@ -207,6 +249,12 @@ platformCompetitionAttemptRoutes.post('/platform/competitions/registrations/:id/
     const attempts = await platformQuery(db,ATTEMPTS,[id]);
     const pending = attempts.find(attempt => !attempt.recordedAt);
     if (pending) return { status:200,body:{attempt:pending} };
+    if (row.pool_entry && attempts.length === 0) {
+      requireLegacyScrambleWindow(row.has_started);
+      const entry = await arenaEntry(db,id,Number(row.user_id));
+      const roomId = await readyCompetitionArena(db,entry);
+      return {status:201,body:{roomId},resourceType:'competition_attempt',resourceId:id};
+    }
     const [arena] = await platformQuery(db, `SELECT 1 FROM platform_competition_arena_rounds ar
       JOIN platform_event_registrations r ON r.competition_session_id=ar.session_id AND r.competition_project=ar.project
       JOIN platform_event_ticket_types t ON t.id=r.ticket_type_id AND t.competition_device=ar.device
@@ -341,7 +389,9 @@ platformCompetitionAttemptRoutes.post('/platform/competitions/registrations/:id/
   const body = await readJsonObject(c);
   const number = integerField(body, 'attemptNumber', { required: true, min: 1, max: 5 })!;
   const decision = enumField(body, 'decision', ['approve', 'DNF'], { required: true })!;
-  const note = stringField(body, 'note', { max: 1000 }) ?? '';
+  const note = stringField(body, 'note', { max: 1000 })?.trim() ?? '';
+  const evidenceId = stringField(body, 'evidenceId', { max: 36 });
+  if (decision === 'DNF' && !note) badRequest('A reason is required to rule DNF');
   async function authorize(db: PlatformDb) {
     const [entry] = await platformQuery<{ event_id: string }>(db,
       'SELECT event_id::text FROM platform_event_registrations WHERE id=$1::uuid AND competition_session_id IS NOT NULL', [id]);
@@ -361,6 +411,13 @@ platformCompetitionAttemptRoutes.post('/platform/competitions/registrations/:id/
       FROM platform_competition_attempts WHERE registration_id=$1::uuid AND attempt_number=$2
         AND recorded_at IS NOT NULL AND review_required`, [id, number]);
     if (!previous) conflict('This attempt is not awaiting a spot check');
+    if (decision === 'approve' && previous.centiseconds !== null) {
+      if (!evidenceId) badRequest('Select a recording for this attempt');
+      const [evidence] = await platformQuery(db, `SELECT id FROM platform_competition_evidence
+        WHERE id=$1::uuid AND registration_id=$2::uuid AND match_id IS NULL
+          AND (attempt_number=$3 OR attempt_number IS NULL)`, [registrationId(evidenceId), id, number]);
+      if (!evidence) badRequest('The recording does not belong to this attempt');
+    }
     const result = decision === 'DNF' ? { centiseconds: null, penalty: 'DNF' } : previous;
     await platformQuery(db, `UPDATE platform_competition_attempts SET review_required=FALSE,centiseconds=$3,penalty=$4
       WHERE registration_id=$1::uuid AND attempt_number=$2`, [id, number, result.centiseconds, result.penalty]);
@@ -372,7 +429,7 @@ platformCompetitionAttemptRoutes.post('/platform/competitions/registrations/:id/
     }
     await platformQuery(db, `INSERT INTO platform_audit_events(actor_user_id,actor_key,action,resource_type,resource_id,outcome,metadata)
       VALUES($1,$2,'competition.self_attempt_review','competition_registration',$3,'allowed',$4::jsonb)`,
-    [actor.userId, actor.ownerKey, id, { attemptNumber: number, decision, note, previous, result }]);
+    [actor.userId, actor.ownerKey, id, { attemptNumber: number, decision, note, evidenceId, previous, result }]);
     return { status: 200, body: { attemptNumber: number, reviewRequired: false, ...result } };
   }, authorize));
 });

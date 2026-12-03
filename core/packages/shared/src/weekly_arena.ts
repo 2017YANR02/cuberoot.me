@@ -101,6 +101,7 @@ export type WeeklyArenaAttempt = {
   effectiveCs: number | null;
   recordedAt: string;
   hasReplay: boolean;
+  reviewRequired?: boolean;
   dnfReason?: WeeklyArenaDnf | null;
 };
 

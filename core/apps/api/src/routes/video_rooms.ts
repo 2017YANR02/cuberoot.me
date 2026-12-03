@@ -1,4 +1,5 @@
-import { competitionEntrant } from '../platform/competitions.js';
+import { competitionAssignedJudge, competitionEntrant } from '../platform/competitions.js';
+import { pooledMatchJudge } from '../platform/competition_supervisor_pool.js';
 import { competitionCheckInWindow } from '../platform/competition_checkin.js';
 import { Hono } from 'hono';
 import { COMPETITION_STREAM_MBPS, NET_BATTLE_TOKEN_HEADER } from '@cuberoot/shared/timer';
@@ -210,22 +211,30 @@ export async function competitionSupervisionReady(id: string, generation: string
   return competitionVideoReady(competitionRoom(id, generation), [{ entrant: entrantId, supervisor: supervisorId }]);
 }
 
+export async function competitionMatchVideoReady(id: string, generation: string, seats: readonly SupervisionSeat[]) {
+  return competitionVideoReady(competitionRoom(id, generation, true), seats);
+}
+
 type CompetitionVideoAdmission = {
-  id: string; user_id: number; supervisor_user_id: number; competition_video_generation: string;
+  id: string; user_id: number; supervisor_user_id: number | null; competition_video_generation: string; supervisor_pool: boolean;
 };
 const COMPETITION_VIDEO_ADMISSION = `
-  SELECT r.id::text,r.user_id,s.supervisor_user_id,r.competition_video_generation::text
+  SELECT r.id::text,r.user_id,c.supervisor_pool,r.competition_video_generation::text,
+    CASE WHEN NOT ${competitionEntrant('e.id',competitionAssignedJudge('c','s.supervisor_user_id'))}
+      THEN ${competitionAssignedJudge('c','s.supervisor_user_id')} END AS supervisor_user_id
   FROM platform_event_registrations r
   JOIN platform_competition_sessions s ON s.id=r.competition_session_id
   JOIN platform_events e ON e.id=r.event_id
   JOIN platform_competitions c ON c.event_id=e.id
   WHERE r.id=?::uuid AND c.competition_format IS DISTINCT FROM 'advancement' AND r.status IN ('confirmed','attended') AND e.status='published'
     AND s.session_kind='supervised' AND r.result_recorded_at IS NULL
-    AND ${competitionCheckInWindow('s')} AND s.supervisor_user_id<>r.user_id
-    AND NOT ${competitionEntrant('e.id','s.supervisor_user_id')}`;
+    AND ${competitionCheckInWindow('s')} AND (c.supervisor_pool OR (s.supervisor_user_id<>r.user_id
+      AND NOT ${competitionEntrant('e.id','s.supervisor_user_id')}))`;
 
 const COMPETITION_MATCH_VIDEO_ADMISSION = `
-  SELECT r.id::text,r.user_id,s.supervisor_user_id,m.video_generation::text AS competition_video_generation
+  SELECT r.id::text,r.user_id,c.supervisor_pool,m.video_generation::text AS competition_video_generation,
+    CASE WHEN NOT ${competitionEntrant('e.id',pooledMatchJudge('s.supervisor_user_id'))}
+      THEN ${pooledMatchJudge('s.supervisor_user_id')} END AS supervisor_user_id
   FROM platform_competition_matches m JOIN platform_events e ON e.id=m.event_id
   JOIN platform_competitions c ON c.event_id=e.id
   JOIN platform_event_registrations a ON a.id=m.player_a_registration_id AND a.status='confirmed'
@@ -235,8 +244,7 @@ const COMPETITION_MATCH_VIDEO_ADMISSION = `
   WHERE m.id=?::uuid AND m.status IN ('ready','in_progress') AND e.status='published'
     AND c.competition_format='advancement' AND c.supervision_mode='supervised'
     AND ${competitionCheckInWindow('e')} AND ${competitionCheckInWindow('s')}
-    AND s.supervisor_user_id<>r.user_id
-    AND NOT ${competitionEntrant('e.id','s.supervisor_user_id')}
+    AND (c.supervisor_pool OR (s.supervisor_user_id<>r.user_id AND NOT ${competitionEntrant('e.id','s.supervisor_user_id')}))
   ORDER BY r.id`;
 
 export async function competitionEntrantCameraReady(registrationId: string, userId: number, matchId?: string) {
@@ -260,9 +268,15 @@ async function reconcileCompetitionVideoRooms(): Promise<void> {
     for (const room of rooms) {
       const match = /^competition-(match-)?([0-9a-f-]{36})-([0-9a-f-]{36})$/.exec(room.name);
       if (!match) continue;
-      const [admission] = await query<CompetitionVideoAdmission>(
+      const allowed = await query<CompetitionVideoAdmission>(
         match[1] ? COMPETITION_MATCH_VIDEO_ADMISSION : COMPETITION_VIDEO_ADMISSION, [match[2]]);
-      if (!admission || admission.competition_video_generation !== match[3]) await svc().deleteRoom(room.name);
+      if (!allowed.length || allowed[0].competition_video_generation !== match[3]) await svc().deleteRoom(room.name);
+      else if (allowed[0].supervisor_pool) {
+        const identities = new Set(allowed.flatMap(row => row.supervisor_user_id == null ? [`u${row.user_id}`] : [`u${row.user_id}`,`u${row.supervisor_user_id}`]));
+        for (const participant of await svc().listParticipants(room.name)) {
+          if (!identities.has(participant.identity)) await svc().removeParticipant(room.name,participant.identity);
+        }
+      }
     }
   } catch (error) { console.error('[video] competition room reconciliation failed', { error }); }
 }

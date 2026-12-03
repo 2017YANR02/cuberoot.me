@@ -19,6 +19,7 @@ export type Match = {
   next_win_match_id: string | null; next_win_slot: Slot | null;
   next_loss_match_id: string | null; next_loss_slot: Slot | null;
   score_a: number; score_b: number; status: string;
+  forfeit_reason?: 'no_show' | 'double_no_show' | 'disqualification' | null;
 };
 export type MatchResult = ReturnType<typeof validateCompetitionAttempt> & { dnfReason?: CompetitionDnfReason };
 
@@ -88,7 +89,7 @@ export async function advanceCompetitionMatch(db: PlatformDb, match: Match, winn
 /** Called with the competition lock, before resolving downstream slots. */
 export async function finishCompetitionMatch(
   db: PlatformDb, match: Match, winner: string | null, allowReset = true,
-  forfeitReason: 'no_show' | 'double_no_show' | null = null,
+  forfeitReason: 'no_show' | 'double_no_show' | 'disqualification' | null = null,
 ) {
   const loser = !winner ? null : winner === match.player_a_registration_id ? match.player_b_registration_id : match.player_a_registration_id;
   await platformQuery(db, `UPDATE platform_competition_matches SET status='completed',winner_registration_id=$2::uuid,
@@ -102,7 +103,7 @@ export async function finishCompetitionMatch(
     [match.event_id, match.ticket_type_id, match.player_a_registration_id, match.player_b_registration_id]);
     await platformQuery(db, 'UPDATE platform_competition_matches SET next_win_match_id=$2,next_win_slot=2 WHERE id=$1', [match.id, reset.id]);
   } else {
-    await advanceCompetitionMatch(db, match, winner, loser);
+    await advanceCompetitionMatch(db, match, winner, forfeitReason === 'disqualification' ? null : loser);
   }
 }
 
@@ -135,13 +136,14 @@ export async function generateCompetitionBrackets(db: PlatformDb, eventId: strin
         WHERE w.wca_id=u.wca_id AND w.event_id=t.competition_project AND w.average>0)` : 'NULL::integer'} AS official_average
     FROM platform_event_registrations r JOIN platform_event_ticket_types t ON t.id=r.ticket_type_id
     LEFT JOIN app_users u ON u.id=r.user_id
-    WHERE r.event_id=$1::uuid AND r.status='confirmed' AND t.competition_project IS NOT NULL
+    WHERE r.event_id=$1::uuid AND r.status='confirmed' AND r.competition_disqualified_at IS NULL AND t.competition_project IS NOT NULL
     ORDER BY r.updated_at,r.id`, [eventId]);
   const history = registrations.length ? await platformQuery<{ user_id: string; project: string; device: string; attempts: unknown }>(db, `
     SELECT r.user_id::text,t.competition_project AS project,t.competition_device AS device,r.competition_attempts AS attempts
     FROM platform_event_registrations r JOIN platform_competitions c ON c.event_id=r.event_id AND c.finalized_at IS NOT NULL AND NOT c.is_test
     JOIN platform_event_ticket_types t ON t.id=r.ticket_type_id
-    WHERE r.user_id=ANY($1::bigint[]) AND r.status='attended' AND r.competition_attempts IS NOT NULL`,
+    WHERE r.user_id=ANY($1::bigint[]) AND r.status='attended' AND r.competition_disqualified_at IS NULL AND r.competition_attempts IS NOT NULL
+      AND NOT EXISTS (SELECT 1 FROM platform_competition_attempts a WHERE a.registration_id=r.id AND a.review_required)`,
   [[...new Set(registrations.map(r => r.user_id))]]) : [];
   const local = new Map<string, number>();
   for (const row of history) {
@@ -182,7 +184,7 @@ export function effectiveMatchTime(result: MatchResult) {
   return result.centiseconds == null ? Infinity : result.centiseconds + (result.penalty === '+2' ? 200 : 0);
 }
 
-export async function decideCompetitionGame(db: PlatformDb, match: Match, gameNumber: number, a: MatchResult, b: MatchResult, scheduleNext = true) {
+export async function decideCompetitionGame(db: PlatformDb, match: Match, gameNumber: number, a: MatchResult, b: MatchResult, scheduleNext = true, queueNext = false) {
   const timeA = effectiveMatchTime(a);
   const timeB = effectiveMatchTime(b);
   const winner = timeA < timeB ? match.player_a_registration_id : timeB < timeA ? match.player_b_registration_id : null;
@@ -192,11 +194,16 @@ export async function decideCompetitionGame(db: PlatformDb, match: Match, gameNu
   await platformQuery(db, `UPDATE platform_competition_match_games SET winner_registration_id=$3::uuid,resolved_at=NOW()
     WHERE match_id=$1::uuid AND game_number=$2`, [match.id, gameNumber, winner]);
   await platformQuery(db, `UPDATE platform_competition_matches SET score_a=$2,score_b=$3,
-    status=$4,winner_registration_id=$5::uuid WHERE id=$1::uuid`, [match.id, scoreA, scoreB, done ? 'completed' : scheduleNext ? 'in_progress' : 'ready', done ? winner : null]);
+    status=$4,winner_registration_id=$5::uuid WHERE id=$1::uuid`, [match.id, scoreA, scoreB, done ? 'completed' : scheduleNext && !queueNext ? 'in_progress' : 'ready', done ? winner : null]);
   if (done) {
     await finishCompetitionMatch(db, match, winner, scheduleNext);
     await resolveCompetitionBracketSlots(db, match.event_id);
   } else if (scheduleNext) {
+    if (queueNext) {
+      await platformQuery(db, `INSERT INTO platform_competition_match_games(match_id,game_number,ready_a_at,ready_b_at)
+        VALUES($1::uuid,$2,clock_timestamp(),clock_timestamp())`, [match.id, gameNumber + 1]);
+      return;
+    }
     const [ticket] = await platformQuery<{ project: Parameters<typeof competitionScramble>[0] }>(db,
       'SELECT competition_project AS project FROM platform_event_ticket_types WHERE id=$1::uuid', [match.ticket_type_id]);
     const scramble = await competitionScramble(ticket.project);
@@ -246,7 +253,11 @@ export async function closeEndedCompetitionBrackets(db: PlatformDb, eventId: str
   let closed = 0;
   for (;;) {
     const matches = await platformQuery<Match>(db, `SELECT * FROM platform_competition_matches
-      WHERE event_id=$1::uuid AND status IN ('ready','in_progress') ORDER BY bracket_side,round_number,match_number FOR UPDATE`, [eventId]);
+      WHERE event_id=$1::uuid AND status IN ('ready','in_progress')
+        AND NOT EXISTS (SELECT 1 FROM platform_competition_match_games g
+          WHERE g.match_id=platform_competition_matches.id AND g.resolved_at IS NULL
+            AND ((g.claim_a IS NOT NULL AND g.result_a IS NULL) OR (g.claim_b IS NOT NULL AND g.result_b IS NULL)))
+      ORDER BY bracket_side,round_number,match_number FOR UPDATE`, [eventId]);
     if (!matches.length) return closed;
     for (const match of matches) {
       const [game] = await platformQuery<{ game_number: number; result_a: MatchResult | null; result_b: MatchResult | null }>(db,

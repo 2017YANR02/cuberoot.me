@@ -41,9 +41,25 @@ export function competitionManagerAccess(userId: string, admin: string, apiKey?:
   return `(NOT ${competitionEntrant('c.event_id', userId)} AND ${competitionManagerRole(userId, admin, apiKey)})`;
 }
 
+export function competitionOrganizationJudge(organizationId: string, userId: string, chief = false) {
+  return `EXISTS (SELECT 1 FROM organization_members referee JOIN organizations organizer
+    ON organizer.id=referee.organization_id AND organizer.status='active'
+    WHERE referee.organization_id=${organizationId} AND referee.user_id=${userId}
+      AND referee.status='active' AND referee.role IN (${chief ? "'owner','admin'" : "'owner','admin','teacher','assistant'"}))`;
+}
+
+export function competitionAssignedJudge(competition: string, legacy: string, pooled = legacy) {
+  return `(CASE WHEN ${competition}.supervisor_pool THEN
+    CASE WHEN ${competitionOrganizationJudge(`${competition}.organization_id`, pooled)} THEN ${pooled} END
+    ELSE ${legacy} END)`;
+}
+
 export function competitionSupervisorAccess(eventId: string, userId: string) {
-  return `(NOT ${competitionEntrant(eventId, userId)} AND EXISTS (SELECT 1 FROM platform_competition_sessions assigned
-    WHERE assigned.event_id=${eventId} AND assigned.supervisor_user_id=${userId}))`;
+  return `(NOT ${competitionEntrant(eventId, userId)} AND EXISTS (
+    SELECT 1 FROM platform_competitions roster WHERE roster.event_id=${eventId} AND
+      CASE WHEN roster.supervisor_pool THEN ${competitionOrganizationJudge('roster.organization_id', userId)}
+        ELSE EXISTS (SELECT 1 FROM platform_competition_sessions assigned
+          WHERE assigned.event_id=${eventId} AND assigned.supervisor_user_id=${userId}) END))`;
 }
 
 export function competitionTestAudience(userId: string) {
@@ -88,7 +104,7 @@ export function validateCompetitionAttempt(item: unknown): { centiseconds: numbe
 export async function competitionOrderContext(db: PlatformDb, input: {
   eventId: string; ticketId: string; quantity: number; userId: number; sessionId?: string; device?: string;
 }): Promise<Record<string, unknown> | null> {
-  const configs = await platformQuery<{ event_id: string; commission_bps: number | null; settlement_days: number | null; settlement_anchor: string | null; refund_policy: string; recording_policy: string; open: boolean; project: string; device: string; organization_id: string; supervision_mode: string; is_test: boolean; amount_minor: string | number }>(db, `
+  const configs = await platformQuery<{ event_id: string; commission_bps: number | null; settlement_days: number | null; settlement_anchor: string | null; refund_policy: string; recording_policy: string; open: boolean; project: string; device: string; organization_id: string; supervision_mode: string; supervisor_pool: boolean; competition_format: string; is_test: boolean; amount_minor: string | number }>(db, `
     SELECT c.*, t.competition_project AS project,t.competition_device AS device,t.amount_minor,
       (NOW()>=c.registration_opens_at AND NOW()<c.registration_closes_at AND EXISTS(SELECT 1 FROM organizations o WHERE o.id=c.organization_id AND o.status='active')) AS open
     FROM platform_competitions c JOIN platform_event_ticket_types t ON t.event_id=c.event_id
@@ -105,37 +121,63 @@ export async function competitionOrderContext(db: PlatformDb, input: {
   if (config.is_test) {
     if (Number(config.amount_minor) !== 0) conflict('Test competition tickets must be free');
     // Re-read after taking the competition lock so cleanup and early starts cannot race a checkout.
-    const [open] = await platformQuery(db, `SELECT c.event_id FROM platform_competitions c JOIN platform_events e ON e.id=c.event_id
+    const [open] = await platformQuery<{ created_by_user_id: string | null }>(db, `SELECT e.created_by_user_id::text FROM platform_competitions c JOIN platform_events e ON e.id=c.event_id
       WHERE c.event_id=$1::uuid AND e.status='published' AND clock_timestamp()<c.registration_closes_at`, [input.eventId]);
     if (!open) conflict('Competition registration is closed');
+    if (config.supervisor_pool && Number(open.created_by_user_id) === input.userId) {
+      conflict('Use another account to enter your supervised test competition');
+    }
   }
   if (input.quantity !== 1) badRequest('Competition registration quantity must be one');
-  if (!config.project || input.device !== config.device || (config.supervision_mode === 'supervised' && !input.sessionId)) badRequest('Select a valid competition project, device and session');
+  if (!config.project || input.device !== config.device) badRequest('Select a valid competition project and device');
+  if (config.supervisor_pool) {
+    const [judging] = await platformQuery(db, `SELECT 1 FROM platform_competitions c WHERE c.event_id=$1::uuid
+      AND (EXISTS(SELECT 1 FROM platform_competition_sessions s JOIN platform_event_registrations r ON r.competition_session_id=s.id
+        WHERE s.event_id=c.event_id AND s.pool_entry AND s.supervisor_user_id=$2 AND r.status='confirmed' AND r.result_recorded_at IS NULL)
+      OR EXISTS(SELECT 1 FROM platform_competition_matches m
+        WHERE m.event_id=c.event_id AND m.pool_supervisor_user_id=$2 AND m.status IN ('ready','in_progress')))`,[input.eventId,input.userId]);
+    if (judging) conflict('Finish or release your current supervision assignment before entering');
+  }
   if (input.sessionId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(input.sessionId)) badRequest('Invalid competition session id');
   await platformQuery(db, `SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, [`competition:${input.eventId}:${input.userId}:${input.ticketId}`]);
-  const sessions = await platformQuery<{ id: string; supervisor_user_id: number | null; capacity: number; available_time: boolean }>(db, `
-    SELECT id::text,supervisor_user_id,capacity,starts_at>NOW() AS available_time
+  const sessions = await platformQuery<{ id: string; supervisor_user_id: number | null; capacity: number; starts_at: Date; ends_at: Date }>(db, `
+    SELECT id::text,supervisor_user_id,capacity,starts_at,ends_at
     FROM platform_competition_sessions WHERE ($1::uuid IS NULL OR id=$1::uuid)
-      AND event_id=$2::uuid AND session_kind=$3 FOR UPDATE
-  `, [input.sessionId ?? null,input.eventId,config.supervision_mode]);
-  const session = sessions[0];
-  if (!session || (config.supervision_mode === 'supervised' && (!session.supervisor_user_id || !session.available_time))) conflict('The supervised session is unavailable');
-  if (Number(session.supervisor_user_id) === input.userId) conflict('A supervisor cannot enter their own supervised session');
-  const existing = await platformQuery<{ count: string; duplicate: boolean }>(db, `
-    SELECT COUNT(*) FILTER (WHERE competition_session_id=$1::uuid)::text AS count,
-      COALESCE(BOOL_OR(user_id=$3 AND ticket_type_id=$4::uuid),false) AS duplicate
-    FROM platform_event_registrations WHERE event_id=$2::uuid AND status IN ('reserved','confirmed','attended')
-  `, [session.id,input.eventId,input.userId,input.ticketId]);
-  if (existing[0]?.duplicate) conflict('You already have an active registration for this project and device');
-  if (Number(existing[0]?.count ?? 0) >= session.capacity) conflict('The supervised session is full');
-  return { sessionId: session.id, project: config.project, device: config.device, organizationId: config.organization_id,
+      AND event_id=$2::uuid AND session_kind=$3 AND NOT pool_entry
+      AND (session_kind<>'supervised' OR (starts_at>NOW() AND ($4 OR supervisor_user_id IS NOT NULL)))
+      ORDER BY starts_at,id FOR UPDATE
+  `, [config.supervisor_pool ? null : input.sessionId ?? null,input.eventId,config.supervision_mode,config.supervisor_pool]);
+  if (!sessions.length) conflict('The supervised session is unavailable');
+  const [{ duplicate }] = await platformQuery<{ duplicate: boolean }>(db,
+    `SELECT EXISTS(SELECT 1 FROM platform_event_registrations WHERE event_id=$1::uuid AND user_id=$2
+      AND ticket_type_id=$3::uuid AND status IN ('reserved','confirmed','attended')) AS duplicate`, [input.eventId,input.userId,input.ticketId]);
+  if (duplicate) conflict('You already have an active registration for this project and device');
+  const eligible = sessions.filter(session => Number(session.supervisor_user_id) !== input.userId);
+  if (!eligible.length) conflict('A supervisor cannot enter their own supervised session');
+  const ownedSeat = config.supervisor_pool && config.competition_format !== 'advancement';
+  let sessionId: string | undefined;
+  if (ownedSeat) {
+    const [{ id }] = await platformQuery<{ id: string }>(db, `INSERT INTO platform_competition_sessions
+      (event_id,starts_at,ends_at,capacity,pool_entry) VALUES($1::uuid,$2,$3,1,TRUE) RETURNING id::text`,
+      [input.eventId, eligible[0].starts_at, eligible[0].ends_at]);
+    sessionId = id;
+  } else {
+    const [vacancy] = await platformQuery<{ id: string }>(db, `SELECT s.id::text FROM platform_competition_sessions s
+      WHERE s.id=ANY($1::uuid[]) AND s.capacity>(SELECT COUNT(*) FROM platform_event_registrations r
+        WHERE r.competition_session_id=s.id AND r.status IN ('reserved','confirmed','attended'))
+      ORDER BY s.starts_at,s.id LIMIT 1`, [eligible.map(session => session.id)]);
+    sessionId = vacancy?.id;
+  }
+  if (!sessionId) conflict('The supervised session is full');
+  return { sessionId, project: config.project, device: config.device, organizationId: config.organization_id,
     commissionBps: config.commission_bps, settlementDays: config.settlement_days, settlementAnchor: config.settlement_anchor,
     refundPolicy: config.refund_policy, recordingPolicy: config.recording_policy };
 }
 
 export async function requireCompetitionRegistration(db: PlatformDb, id: string, lock = true) {
-  const rows = await platformQuery<{ id: string; user_id: number; status: string; event_id: string; session_id: string; competition_project: (typeof WCA_TIMED_EVENT_ORDER)[number]; competition_video_generation: string; supervisor_user_id: number | null; session_kind: string; competition_format: string | null; device: string; in_check_in_window: boolean; has_started: boolean; checked_in_at: string | null }>(db, `
-    SELECT r.id::text,r.user_id,r.status,r.event_id::text,s.id::text AS session_id,r.checked_in_at,r.competition_project,r.competition_video_generation::text,s.supervisor_user_id,s.session_kind,c.competition_format,t.competition_device AS device,t.amount_minor,
+  const rows = await platformQuery<{ id: string; user_id: number; status: string; event_id: string; session_id: string; competition_project: (typeof WCA_TIMED_EVENT_ORDER)[number]; competition_video_generation: string; supervisor_user_id: number | null; pool_entry: boolean; session_kind: string; competition_format: string | null; device: string; in_check_in_window: boolean; has_started: boolean; checked_in_at: string | null }>(db, `
+    SELECT r.id::text,r.user_id,r.status,r.event_id::text,s.id::text AS session_id,r.checked_in_at,r.competition_project,r.competition_video_generation::text,
+      ${competitionAssignedJudge('c','s.supervisor_user_id')} AS supervisor_user_id,s.pool_entry,s.session_kind,c.competition_format,t.competition_device AS device,t.amount_minor,
       ${competitionCheckInWindow('s')} AS in_check_in_window,
       (clock_timestamp()>=s.starts_at AND clock_timestamp()<s.ends_at) AS has_started
     FROM platform_event_registrations r JOIN platform_competition_sessions s ON s.id=r.competition_session_id

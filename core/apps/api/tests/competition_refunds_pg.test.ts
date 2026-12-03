@@ -51,17 +51,16 @@ describe.skipIf(!databaseUrl)('paid competition refund with real PostgreSQL fulf
       CREATE TABLE teacher_directory_entries(id BIGINT PRIMARY KEY);`);
     await db.unsafe(migration('0142_teaching_foundation.sql').split('CREATE TABLE student_profiles')[0]);
     for (const name of ['0167_platform_core.sql', '0224_online_competitions.sql', '0226_competition_settlement_ledger.sql', '0228_platform_provider_refunds.sql', '0354_competition_draft_setup.sql', '0355_competition_draft_project_fee.sql']) await db.unsafe(migration(name));
+    for (const name of ['0356_competition_unified_workflow.sql','0365_competition_test_mode.sql','0357_competition_double_elimination.sql','0378_competition_completion.sql','0383_competition_supervisor_pool.sql']) {
+      await db.unsafe(migration(name));
+    }
     await db.unsafe(`INSERT INTO app_users VALUES(1),(2),(3);
       INSERT INTO organizations(id,slug,name,created_by_user_id) VALUES('${org}','refund-test','Refund test',1);
       INSERT INTO organization_members(organization_id,user_id,role,joined_at) VALUES('${org}',1,'owner',NOW()),('${org}',2,'teacher',NOW());
       INSERT INTO platform_events(id,slug,title_zh,title_en,status,starts_at,ends_at,timezone,published_at) VALUES('${event}','refund-test','退款测试','Refund test','published',NOW()+INTERVAL '1 hour',NOW()+INTERVAL '3 hours','Asia/Shanghai',NOW());
-      INSERT INTO platform_competitions(event_id,organization_id,registration_opens_at,registration_closes_at,commission_bps,settlement_days,settlement_anchor) VALUES('${event}','${org}',NOW()-INTERVAL '1 day',NOW()+INTERVAL '30 minutes',1000,0,'finalized');
+      INSERT INTO platform_competitions(event_id,organization_id,registration_opens_at,registration_closes_at,commission_bps,settlement_days,settlement_anchor,refund_template) VALUES('${event}','${org}',NOW()-INTERVAL '1 day',NOW()+INTERVAL '30 minutes',1000,0,'finalized','before_start');
       INSERT INTO platform_event_ticket_types(id,event_id,code,title_zh,title_en,amount_minor,currency,capacity,competition_project,competition_device) VALUES('${ticket}','${event}','333','三阶','3x3',1000,'CNY',1,'333','ordinary');
       INSERT INTO platform_competition_sessions(id,event_id,starts_at,ends_at,capacity,supervisor_user_id) VALUES('${session}','${event}',NOW()+INTERVAL '1 hour',NOW()+INTERVAL '2 hours',1,2);`);
-    await db.unsafe(migration('0356_competition_unified_workflow.sql'));
-    await db.unsafe(migration('0365_competition_test_mode.sql'));
-    await db.unsafe(migration('0357_competition_double_elimination.sql'));
-    await db.unsafe(migration('0378_competition_completion.sql'));
   }, 60_000);
   afterAll(async () => {
     vi.unstubAllEnvs(); await db?.end();
@@ -69,7 +68,7 @@ describe.skipIf(!databaseUrl)('paid competition refund with real PostgreSQL fulf
   });
 
   it('preserves entry while pending, reverses once on success, and makes replay harmless', async () => {
-    const created = await post('/v1/platform/orders', { clientOrderKey: randomUUID(), items: [{ sellableType: 'event_ticket', eventTicketTypeId: ticket, quantity: 1, competitionSessionId: session, device: 'ordinary' }] });
+    const created = await post('/v1/platform/orders', { clientOrderKey: randomUUID(), items: [{ sellableType: 'event_ticket', eventTicketTypeId: ticket, quantity: 1, device: 'ordinary' }] });
     const order = await created.json(); expect(created.status, JSON.stringify(order)).toBe(201); expect(order.status).toBe('pending_payment');
     const payment = await post(`/v1/platform/orders/${order.id}/payment-attempts`, { provider: 'wechat', clientType: 'pc' });
     expect(payment.status, JSON.stringify(await payment.json())).toBe(201);
@@ -123,7 +122,7 @@ describe.skipIf(!databaseUrl)('paid competition refund with real PostgreSQL fulf
   }, 60_000);
 
   it('expires an unpaid replacement entry, frees its reserved seat, and replays once', async () => {
-    const created = await post('/v1/platform/orders', { clientOrderKey: randomUUID(), items: [{ sellableType: 'event_ticket', eventTicketTypeId: ticket, quantity: 1, competitionSessionId: session, device: 'ordinary' }] });
+    const created = await post('/v1/platform/orders', { clientOrderKey: randomUUID(), items: [{ sellableType: 'event_ticket', eventTicketTypeId: ticket, quantity: 1, device: 'ordinary' }] });
     const order = await created.json(); expect(created.status, JSON.stringify(order)).toBe(201);
     expect((await db.unsafe(`SELECT reserved_quantity FROM platform_event_ticket_types WHERE id=$1`, [ticket]))[0].reserved_quantity).toBe(1);
     const { entries } = await (await app.request('/v1/platform/competitions/me/entries')).json();

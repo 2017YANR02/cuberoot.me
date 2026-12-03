@@ -4,7 +4,7 @@ import { badRequest, conflict, forbidden, notFound } from '../platform/errors.js
 import { platformRouter, privateNoStore } from '../platform/http.js';
 import { booleanField, readJsonObject, stringField } from '../platform/validation.js';
 import { competitionDeviceResult, competitionReplay, validateCompetitionDeviceReport, verifyCompletedCompetitionDeviceReport } from '../platform/competition_device_reports.js';
-import { competitionEntrant, competitionManagerAccess, finishCompetitionSelfAttempt, requireCompetitionRegistration } from '../platform/competitions.js';
+import { competitionAssignedJudge, competitionEntrant, competitionManagerAccess, finishCompetitionSelfAttempt, requireCompetitionRegistration } from '../platform/competitions.js';
 import { arenaDnfReason, arenaSolveAt, recordArenaDnf } from '../platform/competition_arena.js';
 import { smartCubeTargetFacelets } from '@cuberoot/shared/smart-cube/cubie';
 import { competitionSupervisionReady } from './video_rooms.js';
@@ -43,7 +43,7 @@ platformCompetitionDeviceReportRoutes.post('/platform/competitions/registrations
     }
     if(report.durationMs>Number(attempt.elapsed_ms)+1000)badRequest('The reported duration exceeds the time since the attempt was issued');
     const selfService = registration.session_kind === 'self_service' && registration.device === 'smart';
-    if (registration.competition_format === 'advancement' || (!attempt.arena_round_id && !selfService
+    if (registration.competition_format === 'advancement' || ((registration.pool_entry || !attempt.arena_round_id) && !selfService
       && (!registration.supervisor_user_id || !await competitionSupervisionReady(id, registration.competition_video_generation, Number(registration.user_id), Number(registration.supervisor_user_id))))) {
       conflict('The entrant must turn on their camera and the assigned supervisor must be connected');
     }
@@ -63,7 +63,8 @@ platformCompetitionDeviceReportRoutes.get('/platform/competitions/registrations/
   const [row]=await platformQuery<{
     report: ReturnType<typeof validateCompetitionDeviceReport> | null; runId: string; startedAt: Date; reportedAt: Date | null;
     user_id: string; supervisor_user_id: string | null; public_replay: boolean; arena_round_id: string | null; penalty: string | null;
-  }>(platformDb(),`SELECT d.report,d.run_id AS "runId",d.started_at AS "startedAt",d.reported_at AS "reportedAt",r.user_id,s.supervisor_user_id,a.arena_round_id,a.penalty,
+  }>(platformDb(),`SELECT d.report,d.run_id AS "runId",d.started_at AS "startedAt",d.reported_at AS "reportedAt",r.user_id,
+    ${competitionAssignedJudge('c','s.supervisor_user_id')} AS supervisor_user_id,a.arena_round_id,a.penalty,
     (r.status='attended' AND c.finalized_at IS NOT NULL AND NOT c.is_test AND t.competition_device='smart') AS public_replay
     FROM platform_competition_device_reports d JOIN platform_event_registrations r ON r.id=d.registration_id
     JOIN platform_competition_sessions s ON s.id=r.competition_session_id
@@ -81,7 +82,7 @@ platformCompetitionDeviceReportRoutes.get('/platform/competitions/registrations/
     SELECT 1 FROM platform_event_registrations r JOIN platform_competition_sessions s ON s.id=r.competition_session_id
     JOIN platform_competitions c ON c.event_id=r.event_id JOIN platform_events e ON e.id=c.event_id
     WHERE r.id=$1::uuid
-      AND ((s.supervisor_user_id=$2 AND NOT ${competitionEntrant('e.id','$2')})
+      AND ((${competitionAssignedJudge('c','s.supervisor_user_id')}=$2 AND NOT ${competitionEntrant('e.id','$2')})
         OR ((c.is_test OR $3) AND ${competitionManagerAccess('$2','$3')}))`, [id, actor.userId, actor.isAdmin]) : [];
   if (actor.userId !== Number(row.user_id) && !official) {
     const [peer] = row.arena_round_id && row.penalty ? await platformQuery(platformDb(), `SELECT 1
@@ -112,7 +113,7 @@ platformCompetitionDeviceReportRoutes.post('/platform/competitions/registrations
     if(attempt.recorded_at||attempt.scramble!==scramble||new Date(attempt.issued_at).toISOString()!==new Date(issuedAt).toISOString())conflict('The server-issued attempt is mismatched or already confirmed');
     const selfService = registration.session_kind === 'self_service' && registration.device === 'smart';
     if (registration.device !== 'smart') conflict('Only smart cube seats can upload device data');
-    if (registration.competition_format === 'advancement' || (!attempt.arena_round_id && !selfService
+    if (registration.competition_format === 'advancement' || ((registration.pool_entry || !attempt.arena_round_id) && !selfService
       && (!registration.supervisor_user_id || !await competitionSupervisionReady(id, registration.competition_video_generation, Number(registration.user_id), Number(registration.supervisor_user_id))))) {
       conflict('The entrant must turn on their camera and the assigned supervisor must be connected');
     }

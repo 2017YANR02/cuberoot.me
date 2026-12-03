@@ -1,7 +1,7 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { requirePlatformActor, type PlatformActor } from '../platform/auth.js';
-import { competitionEntrant, competitionManagerAccess } from '../platform/competitions.js';
+import { competitionAssignedJudge, competitionEntrant, competitionManagerAccess, competitionOrganizationJudge } from '../platform/competitions.js';
 import { platformDb, platformQuery, platformTransaction, type PlatformDb } from '../platform/db.js';
 import { badRequest, conflict, forbidden, notFound } from '../platform/errors.js';
 import { createPlatformMediaToken, verifyPlatformMediaToken } from '../platform/media_access.js';
@@ -22,8 +22,13 @@ function filePath(id: string): string { return path.join(DIRECTORY, uuid(id)); }
 
 async function access(db: PlatformDb, id: string, actor: PlatformActor, upload = false) {
   const [row] = await platformQuery(db, `SELECT r.user_id,r.status,s.supervisor_user_id,c.finalized_at,s.session_kind,
-    (s.supervisor_user_id=$2 AND NOT ${competitionEntrant('e.id','$2')}) AS can_judge,
-    ((s.session_kind='self_service' OR c.is_test OR $3) AND ${competitionManagerAccess('$2','$3')}) AS can_review,
+    (NOT ${competitionEntrant('e.id','$2')} AND (
+      ${competitionAssignedJudge('c','s.supervisor_user_id')}=$2 OR c.supervisor_pool AND EXISTS(
+        SELECT 1 FROM platform_competition_matches m WHERE m.event_id=e.id AND r.id IN (m.player_a_registration_id,m.player_b_registration_id)
+          AND m.status IN ('ready','in_progress') AND ${competitionAssignedJudge('c','s.supervisor_user_id','m.pool_supervisor_user_id')}=$2))) AS can_judge,
+    ((s.session_kind='self_service' OR c.is_test OR $3 OR c.supervisor_pool AND ${competitionOrganizationJudge('c.organization_id','$2',true)})
+      AND ${competitionManagerAccess('$2','$3')}) AS can_review,
+    c.competition_format,
     EXISTS(SELECT 1 FROM platform_competition_disputes d WHERE d.registration_id=r.id AND d.resolved_at IS NULL) AS disputed
     FROM platform_event_registrations r JOIN platform_competition_sessions s ON s.id=r.competition_session_id
     JOIN platform_competitions c ON c.event_id=r.event_id JOIN platform_events e ON e.id=c.event_id
@@ -37,7 +42,8 @@ async function access(db: PlatformDb, id: string, actor: PlatformActor, upload =
   return row;
 }
 
-const SELECT = `SELECT id::text,mime,size_bytes AS "sizeBytes",attempt_number AS "attemptNumber",created_at AS "createdAt",expires_at AS "expiresAt"
+const SELECT = `SELECT id::text,mime,size_bytes AS "sizeBytes",attempt_number AS "attemptNumber",match_id::text AS "matchId",
+  game_number AS "gameNumber",created_at AS "createdAt",expires_at AS "expiresAt"
   FROM platform_competition_evidence WHERE registration_id=$1::uuid ORDER BY created_at`;
 
 platformCompetitionEvidenceRoutes.get('/platform/competitions/registrations/:id/evidence', async(c) => {
@@ -56,6 +62,13 @@ platformCompetitionEvidenceRoutes.post('/platform/competitions/registrations/:id
   const requestedAttempt = c.req.query('attemptNumber');
   if (requestedAttempt !== undefined && !/^[1-5]$/.test(requestedAttempt)) badRequest('Invalid attempt number');
   const attemptNumber = requestedAttempt === undefined ? null : Number(requestedAttempt);
+  const matchId = c.req.query('matchId');
+  const requestedGame = c.req.query('gameNumber');
+  const gameNumber = requestedGame === undefined ? null : Number(requestedGame);
+  if ((matchId === undefined) !== (gameNumber === null) || matchId !== undefined && (attemptNumber !== null
+    || !UUID.test(matchId) || !Number.isInteger(gameNumber) || gameNumber! < 1 || gameNumber! > 2147483647)) {
+    badRequest('A match recording must specify one game');
+  }
   await access(platformDb(),id,actor,true);
   if (actor.userId == null) forbidden('An account is required');
   try { checkRateLimit(String(actor.userId), {bucket:'competition-evidence',max:6}); }
@@ -77,13 +90,24 @@ platformCompetitionEvidenceRoutes.post('/platform/competitions/registrations/:id
           WHERE registration_id=$1::uuid AND attempt_number=$2`, [id, attemptNumber]);
         if (registration.session_kind !== 'self_service' || !attempt) badRequest('A clip must reference an issued self-service attempt');
       }
+      if (matchId) {
+        const [match] = await platformQuery(db, `SELECT 1 FROM platform_competition_matches m
+          JOIN platform_competition_match_games g ON g.match_id=m.id
+          WHERE m.id=$1::uuid AND g.game_number=$2 AND ($3::uuid IN (m.player_a_registration_id,m.player_b_registration_id))
+            AND (g.start_at<=clock_timestamp() OR g.resolved_at IS NOT NULL)`, [matchId, gameNumber, id]);
+        if (registration.competition_format !== 'advancement' || !match) badRequest('The recording must belong to this entrant and game');
+      }
       const existing = await platformQuery(db,SELECT,[id]);
-      if (existing.length >= 2) conflict('Each registration supports at most two evidence videos');
+      const sameTarget = existing.filter(file => (file.matchId ?? null) === (matchId ?? null)
+        && (file.gameNumber ?? null) === gameNumber && (file.attemptNumber ?? null) === attemptNumber);
+      if (sameTarget.length >= (matchId || attemptNumber !== null ? 1 : 2) || existing.length >= 32) {
+        conflict('The evidence limit for this registration or game has been reached');
+      }
       stored = filePath(received.stem);
       await fs.rename(received.tempPath,stored);
       temporary = undefined;
-      await platformQuery(db,`INSERT INTO platform_competition_evidence(id,registration_id,uploaded_by,mime,size_bytes,attempt_number)
-        VALUES($1::uuid,$2::uuid,$3,$4,$5,$6)`,[received.stem,id,actor.userId,received.mime,received.sizeBytes,attemptNumber]);
+      await platformQuery(db,`INSERT INTO platform_competition_evidence(id,registration_id,uploaded_by,mime,size_bytes,attempt_number,match_id,game_number)
+        VALUES($1::uuid,$2::uuid,$3,$4,$5,$6,$7::uuid,$8)`,[received.stem,id,actor.userId,received.mime,received.sizeBytes,attemptNumber,matchId ?? null,gameNumber]);
       return await platformQuery(db,SELECT,[id]);
     });
     stored = undefined;
@@ -134,7 +158,15 @@ export async function pruneCompetitionEvidence(): Promise<void> {
   for (const row of rows) await platformTransaction(async(db) => {
     await platformQuery(db,`SELECT c.event_id FROM platform_competitions c JOIN platform_event_registrations r ON r.event_id=c.event_id WHERE r.id=$1::uuid FOR UPDATE OF c`,[row.registration_id]);
     const removed = await platformQuery(db,`DELETE FROM platform_competition_evidence e WHERE e.id=$1::uuid AND e.expires_at<NOW()
-      AND NOT EXISTS(SELECT 1 FROM platform_competition_disputes d WHERE d.registration_id=e.registration_id AND d.resolved_at IS NULL) RETURNING id::text`,[row.id]);
+      AND NOT EXISTS(SELECT 1 FROM platform_competition_disputes d WHERE d.registration_id=e.registration_id AND d.resolved_at IS NULL)
+      AND NOT EXISTS(SELECT 1 FROM platform_competition_match_games g JOIN platform_competition_matches m ON m.id=g.match_id
+        JOIN platform_events event ON event.id=m.event_id
+        WHERE g.match_id=e.match_id AND g.game_number=e.game_number AND g.resolved_at IS NULL AND event.status='published')
+      AND NOT EXISTS(SELECT 1 FROM platform_competition_attempts a JOIN platform_event_registrations r ON r.id=a.registration_id
+        JOIN platform_events event ON event.id=r.event_id
+        WHERE a.registration_id=e.registration_id AND e.match_id IS NULL
+          AND (a.attempt_number=e.attempt_number OR e.attempt_number IS NULL) AND a.review_required AND event.status='published')
+      RETURNING id::text`,[row.id]);
     if (removed.length) await fs.unlink(filePath(String(row.id))).catch((error:NodeJS.ErrnoException) => {if(error.code!=='ENOENT') throw error;});
   });
   // A process interruption between receiving bytes and committing metadata can leave an orphan.

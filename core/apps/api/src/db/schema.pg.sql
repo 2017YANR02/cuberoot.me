@@ -1842,6 +1842,7 @@ CREATE TABLE platform_event_registrations (
   result_recorded_by BIGINT REFERENCES app_users(id) ON DELETE SET NULL,
   competition_attempts JSONB,
   competition_video_generation UUID NOT NULL DEFAULT gen_random_uuid(),
+  competition_disqualified_at TIMESTAMPTZ,
   checked_in_at TIMESTAMPTZ,
   competition_project TEXT,
   competition_session_id UUID,
@@ -8789,6 +8790,7 @@ CREATE INDEX IF NOT EXISTS idx_drive_compressions_pending ON drive_compressions 
 -- Online competition configuration, sessions and supervised evidence.
 CREATE TABLE platform_competitions (
   is_test BOOLEAN NOT NULL DEFAULT FALSE,
+  supervisor_pool BOOLEAN NOT NULL DEFAULT FALSE,
   event_id UUID PRIMARY KEY REFERENCES platform_events(id) ON DELETE RESTRICT,
   organization_id UUID NOT NULL REFERENCES organizations(id) ON DELETE RESTRICT,
   registration_opens_at TIMESTAMPTZ NOT NULL,
@@ -8823,6 +8825,7 @@ CREATE TABLE platform_competitions (
 );
 CREATE TABLE platform_competition_sessions (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  pool_entry BOOLEAN NOT NULL DEFAULT FALSE,
   event_id UUID NOT NULL REFERENCES platform_competitions(event_id) ON DELETE RESTRICT,
   starts_at TIMESTAMPTZ NOT NULL,
   ends_at TIMESTAMPTZ NOT NULL,
@@ -8836,6 +8839,8 @@ CREATE TABLE platform_competition_sessions (
   UNIQUE(event_id,id),
   CHECK (ends_at > starts_at)
 );
+CREATE INDEX idx_competition_pool_entry_supervisor ON platform_competition_sessions (supervisor_user_id, event_id)
+  WHERE pool_entry AND supervisor_user_id IS NOT NULL;
 -- Both tables must exist before the registration/session foreign key is added.
 ALTER TABLE platform_event_registrations ADD CONSTRAINT competition_registration_session_fk
   FOREIGN KEY(event_id,competition_session_id) REFERENCES platform_competition_sessions(event_id,id) ON DELETE RESTRICT;
@@ -8874,6 +8879,9 @@ CREATE TABLE platform_competition_attempts (
 
 CREATE TABLE platform_competition_evidence (
   attempt_number SMALLINT,
+  match_id UUID,
+  game_number INTEGER,
+  CONSTRAINT competition_evidence_one_target CHECK (match_id IS NULL OR attempt_number IS NULL),
   CONSTRAINT competition_evidence_attempt_fk
     FOREIGN KEY (registration_id, attempt_number)
     REFERENCES platform_competition_attempts (registration_id, attempt_number) ON DELETE RESTRICT,
@@ -8887,6 +8895,8 @@ CREATE TABLE platform_competition_evidence (
 );
 CREATE INDEX idx_competition_evidence_registration ON platform_competition_evidence(registration_id);
 CREATE INDEX idx_competition_evidence_expiry ON platform_competition_evidence(expires_at);
+CREATE INDEX idx_competition_evidence_game ON platform_competition_evidence (match_id, game_number, registration_id)
+  WHERE match_id IS NOT NULL;
 
 -- 0226 Competition settlement ledger
 CREATE TABLE platform_competition_settlement_ledger (
@@ -10171,6 +10181,7 @@ CREATE TABLE platform_learning_stage_preferences (
   stage TEXT NOT NULL CHECK (stage IN ('first-solve','sub60','sub30','sub20','sub15','sub10'))
 );
 CREATE TABLE platform_competition_matches (
+  pool_supervisor_user_id BIGINT REFERENCES app_users(id) ON DELETE SET NULL,
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   event_id UUID NOT NULL REFERENCES platform_competitions(event_id) ON DELETE RESTRICT,
   ticket_type_id UUID NOT NULL,
@@ -10192,7 +10203,7 @@ CREATE TABLE platform_competition_matches (
   status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'ready', 'in_progress', 'completed', 'bye')),
   ready_at TIMESTAMPTZ,
   video_generation UUID NOT NULL DEFAULT gen_random_uuid(),
-  forfeit_reason TEXT CHECK (forfeit_reason IN ('no_show', 'double_no_show')),
+  forfeit_reason TEXT CHECK (forfeit_reason IN ('no_show', 'double_no_show', 'disqualification')),
   UNIQUE (ticket_type_id, bracket_side, round_number, match_number),
   UNIQUE (ticket_type_id, id),
   FOREIGN KEY (event_id, ticket_type_id) REFERENCES platform_event_ticket_types(event_id, id) ON DELETE RESTRICT,
@@ -10207,6 +10218,8 @@ CREATE TABLE platform_competition_matches (
   CHECK (winner_registration_id IS NULL OR winner_registration_id IS NOT DISTINCT FROM player_a_registration_id OR winner_registration_id IS NOT DISTINCT FROM player_b_registration_id)
 );
 CREATE INDEX idx_competition_matches_event ON platform_competition_matches(event_id, ticket_type_id);
+CREATE INDEX idx_competition_pool_match_supervisor ON platform_competition_matches (pool_supervisor_user_id, event_id)
+  WHERE pool_supervisor_user_id IS NOT NULL AND status IN ('ready','in_progress');
 
 CREATE TABLE platform_competition_match_games (
   match_id UUID NOT NULL REFERENCES platform_competition_matches(id) ON DELETE RESTRICT,
@@ -10226,6 +10239,9 @@ CREATE TABLE platform_competition_match_games (
   phase_b TEXT CHECK (phase_b IN ('inspecting', 'solving')),
   result_a JSONB CHECK (jsonb_typeof(result_a) = 'object'),
   result_b JSONB CHECK (jsonb_typeof(result_b) = 'object'),
+  judge_verification BOOLEAN NOT NULL DEFAULT TRUE,
+  claim_a JSONB CHECK (jsonb_typeof(claim_a) = 'object'),
+  claim_b JSONB CHECK (jsonb_typeof(claim_b) = 'object'),
   run_a UUID,
   run_b UUID,
   run_a_at TIMESTAMPTZ,
@@ -10246,6 +10262,9 @@ CREATE TABLE platform_competition_match_games (
   CHECK ((run_a IS NULL) = (run_a_at IS NULL)),
   CHECK ((run_b IS NULL) = (run_b_at IS NULL))
 );
+ALTER TABLE platform_competition_evidence ADD CONSTRAINT competition_evidence_game
+  FOREIGN KEY (match_id, game_number)
+  REFERENCES platform_competition_match_games(match_id, game_number) MATCH FULL ON DELETE CASCADE;
 CREATE TABLE platform_competition_arena_rounds (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   session_id UUID NOT NULL REFERENCES platform_competition_sessions(id) ON DELETE CASCADE,
@@ -10357,6 +10376,7 @@ CREATE TABLE weekly_arena_attempts (
 CREATE UNIQUE INDEX uq_weekly_arena_attempt_open ON weekly_arena_attempts (entry_id) WHERE recorded_at IS NULL;
 CREATE INDEX idx_weekly_arena_top20 ON weekly_arena_attempts (entry_id, effective_cs, recorded_at, id)
   WHERE effective_cs IS NOT NULL AND invalidated_at IS NULL;
+CREATE INDEX idx_weekly_arena_pending_review ON weekly_arena_attempts (entry_id, recorded_at, id) WHERE review_required;
 
 CREATE TABLE weekly_arena_device_reports (
   attempt_id BIGINT PRIMARY KEY REFERENCES weekly_arena_attempts(id) ON DELETE CASCADE,
