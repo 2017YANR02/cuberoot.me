@@ -8,6 +8,7 @@ import AppLink from '@/components/AppLink';
 import { useT } from '@/hooks/useT';
 import { loginHref, useIsAdmin, useAuthUser } from '@/lib/auth-store';
 import BootDiagnostics from './BootDiagnostics';
+import { reportDevDashboardHeight, useDevDashboardFrame } from '@/lib/dev-dashboard-frame';
 import Dashboard from './Dashboard';
 import UsersManagement from './users/UsersManagement';
 import DiskManagement from './disk/DiskManagement';
@@ -78,14 +79,28 @@ export default function AdminPage() {
   const router = useRouter();
   const user = useAuthUser();
   const isAdmin = useIsAdmin();
+  const framed = useDevDashboardFrame();
   const [mounted, setMounted] = useState(false);
   const [section] = useQueryState('section', parseAsStringEnum([...ADMIN_SECTIONS]).withDefault('overview'));
   const [view] = useQueryState('view', parseAsStringEnum([...SYSTEM_VIEWS]).withDefault('tools'));
   useEffect(() => setMounted(true), []);
   useEffect(() => {
-    if (mounted && !user) router.replace(loginHref());
-  }, [mounted, user, router]);
+    if (mounted && !user && !framed) router.replace(loginHref());
+  }, [mounted, user, router, framed]);
 
+  useEffect(() => {
+    if (!framed || !mounted) return;
+    const panel = document.querySelector('main.admin-hub');
+    if (!panel) return;
+    const announceSize = () => reportDevDashboardHeight(Math.ceil(panel.getBoundingClientRect().height));
+    const observer = new ResizeObserver(announceSize);
+    observer.observe(panel); announceSize();
+    return () => observer.disconnect();
+  }, [framed, mounted, user, isAdmin, section]);
+  if (framed && mounted && !user) return <main className="admin-hub dev-frame-guest">
+    <p>{t('登录管理员账号即可查看平台运营、开发活跃度和团队工时。','Sign in as an administrator to see platform metrics, contributions and team work hours.')}</p>
+    <a href={loginHref()} onClick={() => reportDevDashboardHeight(650)}>{t('登录 CubeRoot','Sign in to CubeRoot')}</a>
+  </main>;
   if (!mounted || !user) return <main className="admin-hub" />;
   if (!isAdmin) {
     return (
@@ -102,7 +117,7 @@ export default function AdminPage() {
   if (section === 'system' && view === 'tools') return <DiskManagement />;
 
   return (
-    <main className="admin-hub admin-hub--dashboard">
+    <main className={`admin-hub admin-hub--dashboard${framed ? ' dev-frame-home' : ''}`}>
       <header className="admin-hub__heading">
         <h1>{section === 'system' ? t(...SYSTEM_VIEW_LABELS[view]) : t(...ADMIN_SECTION_LABELS[section])}</h1>
       </header>

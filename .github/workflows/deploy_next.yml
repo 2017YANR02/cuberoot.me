@@ -66,6 +66,7 @@ jobs:
             core
             ops
           filter: blob:none
+          fetch-depth: 0
 
       - uses: pnpm/action-setup@v4
         with:

@@ -45,3 +45,5 @@ next-env.d.ts
 
 # 脚本从 API 拉的只读缓存(zbls/f2l 等),不进版本库
 scripts/.cache/
+
+/.generated/team-activity.json
