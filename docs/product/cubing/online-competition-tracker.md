@@ -18,6 +18,14 @@ Ao5 比赛按项目和设备分榜。参赛者可在定稿前提交异议和最�
 
 2026-12-03 起，主办机构的有效所有者、管理员、讲师和助教可领取本机构监督任务，报名本赛事后关闭监督权限。领取与释放由服务端串行分配，每名裁判同时领取一项任务，未开赛可释放。机构所有者和管理员负责主裁复核。已有报名或签表的旧赛事沿用原分配，报名入口由服务端选取可用场次。
 
+### 正式比赛写入
+
+官网 `/api/competition-write/*` 复用已验证的 HttpOnly 登录会话，为参赛、监督和裁决请求签名。Hono 在进入幂等事务前校验请求方法、路径及查询、正文、登录票据、时效和操作编号。报名付款、公开榜单和练习计时继续使用各自接口。赛局、帐号权限与智能魔方动作验证仍由比赛后端处理。
+
+各环境分别生成 32 字节随机密钥，以 64 位十六进制保存到 Next 和 Hono 服务端的 `COMPETITION_WRITE_SIGNING_KEY`。Next 默认允许 `https://www.cuberoot.me` 和 `https://cuberoot.me`，独立预发布用 `COMPETITION_WRITE_WEB_ORIGINS` 配置自身 HTTPS 来源与独立密钥。先在官网两条发布线路验证签名转发，再部署启用验签的 Hono。已有官网登录在会话刷新后取得签名会话。生产密钥缺失时比赛写入返回 503。
+
+本地使用 `pnpm --filter @cuberoot/server dev:local`、本地 PostgreSQL 和测试账号。从 Next 客户端设置 `NEXT_PUBLIC_API_ORIGIN=http://127.0.0.1:3001`，登录、报名和赛事请求都落在隔离环境。生产接口继续执行验签。
+
 ## 2026-11-25 本地验收
 
 - `0356_competition_unified_workflow.sql`、`0357_competition_double_elimination.sql` 和 `0358_competition_timing_and_review.sql` 同步到 schema 快照、`/dev/schema` 与 `/dev/api`。已揭晓且未结算的旧小局沿用原计时规则。

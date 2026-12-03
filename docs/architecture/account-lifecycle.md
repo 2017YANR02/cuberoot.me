@@ -43,9 +43,11 @@ Agent 的追问状态随当前账号的私有对话保存。恢复父轮时，�
 
 比赛裁判池按机构成员身份领取任务，已报名的选手不能领取本赛事的监督任务。赛事对局保留赛事归属，裁判账号删除后，分配到该账号的引用置空。成绩裁决和证据读取使用比赛角色权限。
 
+正式比赛写入通过官网 HttpOnly 会话取得 [比赛签名凭证](../product/cubing/online-competition-tracker.md#正式比赛写入)。现有网页登录会在会话刷新后补发签名。报名付款和榜单读取使用各自的接口。
+
 <!-- auth-doc-review
 {
-  "fingerprint": "2f89db9c617a39064aae99eaf0d7bc368eca305e929b96222da2290c532f8b60",
-  "reason": "Reviewed training navigation in authenticated Agent chats. An explicit open command is bound to the active owner, conversation and submitted message. A request for a link stays in the conversation. Guest sign-in and draft continuation use the existing paths. Reviewed competition referee-pool ownership, disqualification and evidence permissions. The match keeps its event ownership and clears the pooled referee reference when that account is deleted."
+  "fingerprint": "696d6e8631d2be6f80448af5a3c7b9cad78b07a4fbe3ee57139887c64d72717a",
+  "reason": "Reviewed training navigation in authenticated Agent chats. An explicit open command is bound to the active owner, conversation and submitted message. A request for a link stays in the conversation. Guest sign-in and draft continuation use the existing paths. Reviewed competition referee-pool ownership, disqualification and evidence permissions. The match keeps its event ownership and clears the pooled referee reference when that account is deleted. Reviewed official web-session sealing, the same-origin gateway and the API proof boundary for competition mutations."
 }
 -->

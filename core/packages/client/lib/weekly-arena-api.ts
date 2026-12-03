@@ -2,7 +2,7 @@ import type {
   WeeklyArenaActiveAttempt, WeeklyArenaAttempt, WeeklyArenaDnf, WeeklyArenaMe,
   WeeklyArenaMeta, WeeklyArenaResult, WeeklyArenaRow, WeeklyArenaSeason,
 } from '@cuberoot/shared/weekly-arena';
-import { apiUrl } from '@/lib/api-base';
+import { apiUrl, competitionApiUrl } from '@/lib/api-base';
 import { authHeaders, handleApi } from '@/lib/admin-api';
 import { sessionFetch } from '@/lib/session-fetch';
 import type { CompetitionReplay, CompetitionTelemetryReport } from '@/lib/online-competition-api';
@@ -35,7 +35,7 @@ async function getPrivate<T>(path: string, signal?: AbortSignal) {
 }
 
 async function post<T>(week: string, segment: string, scope: WeeklyArenaScope, body: Record<string, unknown>, key?: string) {
-  return handleApi<T>(await sessionFetch(apiUrl(`${weekPath(week)}${segment}?${params(scope)}`), {
+  return handleApi<T>(await sessionFetch(competitionApiUrl(`${weekPath(week)}${segment}?${params(scope)}`, 'POST'), {
     method: 'POST', headers: { ...authHeaders(), 'Idempotency-Key': key ?? crypto.randomUUID() },
     cache: 'no-store', body: JSON.stringify(body),
   }));
@@ -70,7 +70,7 @@ export type WeeklyArenaReview = {
 };
 export const getWeeklyArenaReviews = () => getPrivate<{ reviews: WeeklyArenaReview[] }>(`${base}/reviews`);
 export async function ruleWeeklyArenaReview(id: string, decision: 'approve' | 'invalidate', note: string, key: string) {
-  return handleApi<{ reviewed: boolean }>(await sessionFetch(apiUrl(`${base}/reviews/${encodeURIComponent(id)}`), {
+  return handleApi<{ reviewed: boolean }>(await sessionFetch(competitionApiUrl(`${base}/reviews/${encodeURIComponent(id)}`, 'POST'), {
     method: 'POST', headers: { ...authHeaders(), 'Idempotency-Key': key }, cache: 'no-store',
     body: JSON.stringify({ decision, note }),
   }));

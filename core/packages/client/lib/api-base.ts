@@ -2,6 +2,8 @@
 // Client-visible mode selection uses process.env.NODE_ENV.
 // Override via NEXT_PUBLIC_API_ORIGIN (NEXT_PUBLIC_* is inlined into the client bundle).
 
+import { COMPETITION_WRITE_GATEWAY, isCompetitionWritePath } from '@cuberoot/shared/competition-write';
+
 export const API_ORIGIN = (() => {
   const override = process.env.NEXT_PUBLIC_API_ORIGIN;
   if (override) return override;
@@ -19,6 +21,12 @@ export const API_ORIGIN = (() => {
 
 export function apiUrl(path: string): string {
   return API_ORIGIN + path;
+}
+
+export function competitionApiUrl(path: string, method: string): string {
+  return process.env.NODE_ENV === 'production' && method === 'POST' && isCompetitionWritePath(path.split('?', 1)[0])
+    ? COMPETITION_WRITE_GATEWAY + path
+    : apiUrl(path);
 }
 
 // Origin the BROWSER will open a socket to, or '' when requests stay same-origin

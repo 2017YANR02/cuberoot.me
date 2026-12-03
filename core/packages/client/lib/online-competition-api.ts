@@ -2,7 +2,7 @@ import type { CompetitionDnfReason, NetBattleCredentials } from '@cuberoot/share
 import { optionalSessionGet, sessionFetch } from '@/lib/session-fetch';
 import type { WCA_TIMED_EVENT_ORDER } from '@cuberoot/shared/wca-events';
 import { authHeaders, handleApi } from './admin-api';
-import { apiUrl } from './api-base';
+import { apiUrl, competitionApiUrl } from './api-base';
 
 export type CompetitionDevice = 'ordinary' | 'smart';
 export type CompetitionDraftProject = (typeof WCA_TIMED_EVENT_ORDER)[number];
@@ -207,7 +207,7 @@ const path = (id: string) => `${base}/${encodeURIComponent(id)}`;
 
 // Reuse the account session and response handling used by platform commerce.
 async function request<T>(url: string, method = 'GET', body?: unknown, idempotencyKey?: string): Promise<T> {
-  return handleApi<T>(await sessionFetch(apiUrl(url), {
+  return handleApi<T>(await sessionFetch(competitionApiUrl(url, method), {
     method, headers: { ...authHeaders(body !== undefined), ...(method === 'GET' ? {} : { 'Idempotency-Key': idempotencyKey ?? crypto.randomUUID() }) }, cache: 'no-store',
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   }));

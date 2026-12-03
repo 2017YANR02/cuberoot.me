@@ -3,6 +3,7 @@ import { sql } from '../db/connection.js';
 import type { PlatformActor } from './auth.js';
 import { PlatformApiError, forbidden, notFound } from './errors.js';
 import { idempotencyKey, requestHash } from './validation.js';
+import { requireCompetitionWrite } from './competition_write.js';
 
 export interface PlatformDb {
   unsafe(query: string, parameters?: readonly unknown[]): Promise<Record<string, unknown>[]>;
@@ -49,6 +50,7 @@ export async function withIdempotency(
   authorizeReplay?: (db: PlatformDb) => Promise<unknown>,
 ): Promise<PlatformIdempotentResult> {
   const key = idempotencyKey(c);
+  await requireCompetitionWrite(c, scope, key);
   const hash = requestHash(scope, actor.userId, body);
   return platformTransaction(async (db) => {
     const inserted = await platformQuery<{ id: string }>(db, `

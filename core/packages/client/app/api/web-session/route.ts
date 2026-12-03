@@ -1,6 +1,7 @@
 import {
   exchangeBrowserAccess, prepareDurableSession, isSameOriginSessionRequest, PRIVATE_SESSION_HEADERS,
   readSessionCookie, WEB_SESSION_GENERATION, writeSessionCookies, verifyBrowserAccessUser,
+  needsCompetitionSessionSeal,
 } from '@/lib/web-session-server';
 import { readSessionJson, SessionRequestBodyError } from '@/lib/session-request-body';
 
@@ -29,7 +30,9 @@ export async function GET(request: Request): Promise<Response> {
   try {
     const session = await prepareDurableSession(stored.token, request.signal);
     const headers = new Headers(PRIVATE_SESSION_HEADERS);
-    if (session.durableToken !== stored.token) writeSessionCookies(request, headers, { token: session.durableToken, generation: stored.generation }, session.sessionExpiresAt);
+    if (session.durableToken !== stored.token || needsCompetitionSessionSeal(request, stored)) {
+      writeSessionCookies(request, headers, { token: session.durableToken, generation: stored.generation }, session.sessionExpiresAt);
+    }
     return Response.json({ token: session.token, user: session.user, generation: stored.generation }, { headers });
   } catch (cause) { return error(cause instanceof Error && cause.message === 'unauthorized' ? 401 : 503); }
 }

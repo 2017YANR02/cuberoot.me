@@ -1,10 +1,11 @@
 import { decodeWebSession, decodeWebSessionUserEnvelope } from '@cuberoot/shared/auth/web-session';
 import { apiUrl } from './api-base';
 import { PAGE_SESSION_COOKIE } from './home-card-access';
+import { hasCompetitionSessionSeal, sealCompetitionSession } from './competition-write-session';
 
 export const WEB_SESSION_GENERATION = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export const PRIVATE_SESSION_HEADERS = { 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' };
-export interface StoredWebSession { token: string; generation: string }
+export interface StoredWebSession { token: string; generation: string; competitionSeal?: string }
 
 /** Origin, not CORS, protects state changes and credential-returning reads. */
 export function isSameOriginSessionRequest(request: Request): boolean {
@@ -42,8 +43,14 @@ export function writeSessionCookies(request: Request, headers: Headers, value: S
   const embedded = name.endsWith('-embedded');
   const maxAge = value ? Math.max(0, Math.min(365 * 86400, Math.floor((expiresAt - Date.now()) / 1000))) : 0;
   const attributes = `; Path=/; HttpOnly; SameSite=${embedded && secure ? 'None' : 'Lax'}; Max-Age=${maxAge}${secure ? '; Secure' : ''}${embedded && secure ? '; Partitioned' : ''}`;
-  headers.append('Set-Cookie', `${name}=${value ? encodeURIComponent(JSON.stringify(value)) : ''}${attributes}`);
+  const cookie = value ? { token: value.token, generation: value.generation, competitionSeal: sealCompetitionSession(request, name, value) } : null;
+  headers.append('Set-Cookie', `${name}=${cookie ? encodeURIComponent(JSON.stringify(cookie)) : ''}${attributes}`);
   writePageSessionCookie(request, headers, value?.token ?? '', expiresAt);
+}
+
+export function needsCompetitionSessionSeal(request: Request, session: StoredWebSession): boolean {
+  const name = sessionCookieName(request);
+  return !!sealCompetitionSession(request, name, session) && !hasCompetitionSessionSeal(request, name, session);
 }
 
 export async function exchangeBrowserAccess(token: string, signal?: AbortSignal) {

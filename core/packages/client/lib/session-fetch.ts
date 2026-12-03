@@ -1,14 +1,20 @@
 import { apiUrl, directApiUrl, assistantStreamApiUrl } from './api-base';
 import { embeddedSessionHeader } from './embedded-session-scope';
 import { getWebAccessToken } from './web-session';
+import { COMPETITION_WRITE_GATEWAY, isCompetitionWritePath } from '@cuberoot/shared/competition-write';
 
 const WEB_SESSION_PREFIX = 'web-session:';
 const PRIVATE_PAGE_ENDPOINTS = new Set(['/api/admin/interview', '/api/admin/recon-tests', '/api/identity-choice']);
 
-function trustedSessionTarget(input: RequestInfo | URL): { url: URL; authSuffix?: string } | null {
+function trustedSessionTarget(input: RequestInfo | URL): { url: URL; authSuffix?: string; competitionWrite?: true } | null {
   const base = typeof window === 'undefined' ? directApiUrl('/') : window.location.href;
   const target = new URL(input instanceof Request ? input.url : String(input), base);
   if (!['http:', 'https:'].includes(target.protocol) || target.username || target.password) return null;
+  if (typeof window !== 'undefined' && target.origin === window.location.origin
+    && target.pathname.startsWith(COMPETITION_WRITE_GATEWAY + '/')
+    && isCompetitionWritePath(target.pathname.slice(COMPETITION_WRITE_GATEWAY.length))) {
+    return { url: target, competitionWrite: true };
+  }
   const assistant = new URL(assistantStreamApiUrl(), base);
   const assistantPath=target.pathname.slice(assistant.pathname.length);
   if (target.origin === assistant.origin && target.pathname.startsWith(assistant.pathname)
@@ -72,7 +78,7 @@ async function fetchWithSession(input: RequestInfo | URL, init: RequestInit | un
     accessToken = await getWebAccessTokenBeforeAbort(token, signal);
   } catch (error) {
     signal?.throwIfAborted();
-    if (!allowGuest || destination.authSuffix !== undefined || PRIVATE_PAGE_ENDPOINTS.has(destination.url.pathname)) {
+    if (!allowGuest || destination.authSuffix !== undefined || destination.competitionWrite || PRIVATE_PAGE_ENDPOINTS.has(destination.url.pathname)) {
       throw new WebSessionRestoreError(error);
     }
     headers.delete('Authorization');
@@ -80,12 +86,16 @@ async function fetchWithSession(input: RequestInfo | URL, init: RequestInit | un
   }
   signal?.throwIfAborted();
   if (!accessToken || accessToken.startsWith(WEB_SESSION_PREFIX)) throw new Error('Web session did not provide an access token.');
-  if (destination.authSuffix !== undefined || identityChoice) {
+  if (destination.authSuffix !== undefined || identityChoice || destination.competitionWrite) {
     if (typeof window === 'undefined') throw new Error('Web session account requests require a browser origin.');
     headers.set('X-Web-Session', token.slice(WEB_SESSION_PREFIX.length));
     headers.delete('X-Web-Session-Embedded');
     for (const [key, value] of Object.entries(embeddedSessionHeader())) headers.set(key, value);
     const bridgedInit: RequestInit = { ...init, headers, credentials: 'same-origin', redirect: 'error' };
+    if (destination.competitionWrite) {
+      headers.delete('Authorization');
+      return fetch(target, bridgedInit);
+    }
     if (destination.authSuffix !== undefined) {
       headers.delete('Authorization');
       const bridgeUrl = new URL(`/api/web-session/account/${destination.authSuffix}`, window.location.origin);
