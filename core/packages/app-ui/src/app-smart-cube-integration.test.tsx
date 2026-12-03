@@ -231,7 +231,7 @@ describe('installed App GAN lifecycle integration', () => {
     expect(frame.src).toBe('https://cuberoot.me/en');
     expect(frame.closest('section')?.hidden).toBe(true);
     expect(container.querySelector('.primary-nav [aria-current="page"]')?.getAttribute('aria-label')).toBe('Timer');
-    const tabs = [...container.querySelectorAll<HTMLButtonElement>('.primary-nav button')];
+    const tabs = [...container.querySelectorAll<HTMLButtonElement>('.primary-nav button[data-destination]')];
     expect(tabs.map(tab => tab.getAttribute('aria-label'))).toEqual(['Timer', 'Tools', 'Me']);
     expect(tabs.map(tab => tab.textContent)).toEqual(['', '', '']);
     const select = async (name: string) => {
