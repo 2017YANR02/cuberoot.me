@@ -22,7 +22,7 @@
       "./embedded-search-overlay.js": "asset",
       "./embedded-top-row.js": "asset",
       "./apple/home-toolbar.js": "asset",
-      "./home-toolbar-icons.json": "runtime-neutral",
+      "./home-toolbar-icons.json": "asset",
       "./guest-tour.js": "asset",
       "./chat": "react-dom",
       "./chat.css": "asset",

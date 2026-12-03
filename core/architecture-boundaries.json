@@ -21,6 +21,23 @@
   },
   "manualContracts": [
     {
+      "id": "admin-team-activity-git-snapshot",
+      "from": "packages/client/lib/team-commits.server.ts",
+      "to": "local Git history",
+      "phase": "subprocess-native",
+      "mechanism": "Run Git with fixed rev-parse and log arguments via execFile to collect repository activity.",
+      "owner": "web admin",
+      "rationale": "Generate the production team activity snapshot and refresh it on demand in development.",
+      "replacement": "Use the generated snapshot for production requests.",
+      "subprocessCalls": [
+        {"file":"packages/client/lib/team-commits.server.ts","mechanism":"exec","target":"git","count":1}
+      ],
+      "evidence": [
+        {"file":"core/packages/client/lib/team-commits.server.ts","contains":"const exec = promisify(execFile)"},
+        {"file":"core/packages/client/app/api/admin/team-activity/route.ts","contains":"verifyPageRole(token)"}
+      ]
+    },
+    {
       "id": "android-native-review-model-tools",
       "from": "apps/mobile/scripts",
       "to": "CMake archive extraction and the pinned pnnx converter",
