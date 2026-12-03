@@ -24,6 +24,8 @@ const observationSchema = z.object({ call: z.lazy(()=>toolCallSchema), sourceIds
 }).strict();
 const wcaIdSchema=z.string().regex(/^\d{4}[A-Z]{4}\d{2}$/);
 const watchIds = z.array(z.string().regex(/^[A-Za-z0-9_-]{1,100}$/)).max(160);
+const sheetTime=z.number().int().positive().max(999999);
+const sheetReading=z.object({regular:z.tuple([sheetTime,sheetTime]),oh:z.tuple([sheetTime,sheetTime])}).strict();
 const queryScopeSchema=z.discriminatedUnion('kind',[
   z.object({kind:z.literal('formula'), alg:z.string().min(1).max(600), originalAlg:z.string().min(1).max(600).optional(),
     lastMeasurePair:z.array(z.enum(['moved','cycles','period'])).length(2).optional(),
@@ -31,9 +33,18 @@ const queryScopeSchema=z.discriminatedUnion('kind',[
     operations:z.array(z.enum(['M','E','S','reduce','period','moved','cycles'])).min(1).max(7)}).strict(),
   z.object({kind:z.literal('watch'), declared:watchIds, seen:watchIds, active:watchIds, pending:watchIds,
     awaiting:watchIds, dispatchOrder:watchIds.optional(), unassignedReceipt:z.enum(['success','failure']).optional(), receiptCandidates:watchIds.optional(), showReceipts:z.boolean().optional(), deltaOnly:z.boolean().optional(), preferDelta:z.boolean().optional(), lastRemoved:watchIds, lastAdded:z.number().int().nonnegative().optional()}).strict(),
+  z.object({kind:z.literal('attendance'),subject:wcaIdSchema,
+    years:z.array(z.number().int().min(1900).max(2100)).min(1).max(2),
+    recent:z.array(z.number().int().min(1900).max(2100)).min(1).max(2),
+    measure:z.enum(['count','difference','country','month','peak','dnf']),activeMonths:z.boolean()}).strict(),
   z.object({kind:z.literal('win'), subject:wcaIdSchema, first:wcaIdSchema, event:z.enum(WCA_EVENT_ORDER).optional()}).strict(),
   z.object({kind:z.literal('record'), event:z.enum(WCA_EVENT_ORDER), asOf:z.string().refine(isValidIsoDate),
     metric:z.enum(['single','average']).optional()}).strict(),
+  z.object({kind:z.literal('results-sheet'), sheets:z.array(sheetReading).min(1).max(2), selected:z.number().int().min(0).max(1).optional(), event:z.enum(['regular','oh'])}).strict(),
+  z.object({kind:z.literal('ruling'), unit:z.enum(['seconds','degrees']), value:z.number().nonnegative().max(120)}).strict(),
+  z.object({kind:z.literal('training-menu'), entries:z.array(z.object({
+    menuNumber:z.number().int().nonnegative(),paths:z.array(z.string().startsWith('/').max(160)).min(1).max(12),
+  }).strict()).min(1).max(16)}).strict(),
   z.object({kind:z.literal('calendar'), ids:z.array(z.string().regex(/^[A-Za-z0-9_-]{1,100}$/)).min(1).max(20),
     ordinal:z.number().int().min(1).max(20).optional(), facets:z.object({listEvents:z.boolean(),registration:z.boolean(),listLocation:z.boolean().optional()}).optional()}).strict(),
 ]);
