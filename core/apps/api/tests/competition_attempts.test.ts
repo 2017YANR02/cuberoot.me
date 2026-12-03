@@ -144,7 +144,11 @@ describe('Ao5 leaderboard before check-in', () => {
           starts_at: serverNow, completed_at: completed ? serverNow : null,
         }];
       }
-      if (hasStarted && roundNumber === null && (sql.includes('FOR UPDATE OF c,s') || sql.includes('SELECT s.starts_at'))) return [];
+      if (hasStarted && roundNumber === null && sql.includes('FOR UPDATE OF c,s')) return [];
+      if (hasStarted && roundNumber === null && sql.includes('SELECT CASE WHEN s.pool_entry')) {
+        expect(params.slice(0, 3)).toEqual([sessionId, '333', 'smart']);
+        return [];
+      }
       if (pendingSeat && sql.trim() === 'SELECT clock_timestamp() AS now') return [{ now: serverNow }];
       if (pendingSeat && sql.includes('ORDER BY r.id FOR UPDATE OF r')) {
         return [{ id, checked_in_at: null, recorded_at: null, inspect_at: null, solve_at: null, late_device_connection: false }];
