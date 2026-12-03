@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": "a13576eb82cf6a06ca11c602f31880cf2393f4188742655e61ec27ee2d5bd7e2",
+  "version": "d27a79721b279b55899b13587356cbfe17f7a64f84a65a1fa743283834f0260e",
   "coverage": {
     "level": "registered-families",
     "statement": "Returns all registered main families including dependencies, not proof that every costly statistic or experimental solver has been enumerated.",
@@ -58,7 +58,7 @@
     },
     {
       "path": "core/package.json",
-      "sha256": "e092e6d91e2d0f2db902cf14b90ea09ceb5a79c28f50310ca1acb5cb2fbbabe2",
+      "sha256": "e1aa3be59c8cfc128454bf02e1c5c3f18893900e2dfdb212d8f9d3a2d858782e",
       "href": "https://github.com/2017YANR02/cuberoot.me/blob/main/core/package.json"
     },
     {
