@@ -233,8 +233,9 @@ import { useSettings, getSettings, updateSettings } from '../_lib/settings';
 import { warmupSound } from '../_lib/sound';
 import { setMetronomeHold } from '@/lib/metronome';
 import { timerMetronomeActive } from '@cuberoot/shared/timer/metronome-settings';
-import { canReconnectRememberedCube, listOtherGrantedSmartCubes, mayUseMiniProgramBridge, type ConnectPickOptions, type CubeMoveMetadata } from '../_lib/bluetooth';
-import { readLastCubeDeviceId, rememberCubeSelection, syncAccountMacs } from '@/lib/bluetooth/mac-account';
+import { mayUseMiniProgramBridge, type ConnectPickOptions, type CubeMoveMetadata } from '../_lib/bluetooth';
+import { syncAccountMacs } from '@/lib/bluetooth/mac-account';
+import { useSmartCubeConnection } from '@/lib/bluetooth/useSmartCubeConnection';
 import {
   classifyUnifiedBluetoothDevice,
   requestUnifiedBluetoothDevice,
@@ -2709,13 +2710,11 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
   const closeSettings = useCallback(() => setSettingsOpen(false), []);
   const [bluetoothOpen, setBluetoothOpen] = useState(false);
   const bluetoothButtonRef = useRef<HTMLButtonElement>(null);
-  const [bluetoothConnectAttempt, setBluetoothConnectAttempt] = useState<Promise<void> | null>(null);
-  const [bluetoothReconnect, setBluetoothReconnect] = useState<
-    { phase: 'connecting'; deviceId: string } | { phase: 'picker'; devices: readonly BluetoothDevice[] } | null
-  >(null);
-  const bluetoothRequestIdRef = useRef(0);
-  useLayoutEffect(() => () => { bluetoothRequestIdRef.current++; }, []);
-  const bluetoothConnectingRef = useRef(false);
+  const cancelCubeMac = useCallback(() => {
+    if (macResolverRef.current) resolveMac(null);
+  }, [resolveMac]);
+  const cubeConnection = useSmartCubeConnection(bluetoothCube, cancelCubeMac);
+  const { runConnection: runCubeConnection, start: startCubeConnection } = cubeConnection;
   const [bluetoothTimerOpen, setBluetoothTimerOpen] = useState(false);
   const [bluetoothTimerConnectAttempt, setBluetoothTimerConnectAttempt] = useState<Promise<void> | null>(null);
   const [stackmatOpen, setStackmatOpen] = useState(false);
@@ -2742,14 +2741,7 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
       await trainingCubes.connectSlot(bluetoothPanelCubeId);
       return;
     }
-    if (bluetoothConnectingRef.current) return;
-    bluetoothConnectingRef.current = true;
-    const requestId = ++bluetoothRequestIdRef.current;
-    const remember = rememberCubeSelection();
-    const onDeviceConnected = (id: string) => {
-      if (requestId === bluetoothRequestIdRef.current) remember(id);
-    };
-    try {
+    await runCubeConnection(async (isCurrent, onDeviceConnected) => {
       if (pick?.acceptAllDevices) {
         await trainingCubes.first.connect({ ...pick, onDeviceConnected });
         return;
@@ -2760,14 +2752,14 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
         return;
       }
       const device = await requestUnifiedBluetoothDevice();
-      if (!device || requestId !== bluetoothRequestIdRef.current) return;
+      if (!device || !isCurrent()) return;
       const primary = trainingCubes.handlesRef.current.get(FIRST_TRAINING_CUBE);
       if (primary?.status.connected && primary.status.deviceId === device.id) return;
       if ([...trainingCubes.handlesRef.current].some(([id, cube]) => id !== FIRST_TRAINING_CUBE && cube.status.deviceId === device.id)) {
         throw new Error(tr({ zh: '这颗智能魔方已在连接列表中', en: 'This smart cube is already in the connection list' }));
       }
       const kind = await classifyUnifiedBluetoothDevice(device);
-      if (requestId !== bluetoothRequestIdRef.current) {
+      if (!isCurrent()) {
         if (device.gatt?.connected) device.gatt.disconnect();
         return;
       }
@@ -2780,36 +2772,8 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
       } else {
         await trainingCubes.first.connectDevice(device, onDeviceConnected);
       }
-    } finally {
-      if (requestId === bluetoothRequestIdRef.current) bluetoothConnectingRef.current = false;
-    }
-  }, [bluetoothPanelCubeId, trainingCubes, bluetoothTimer]);
-
-  const connectCubeManually = useCallback(async (device?: BluetoothDevice) => {
-    if (bluetoothConnectingRef.current) return;
-    bluetoothConnectingRef.current = true;
-    const requestId = ++bluetoothRequestIdRef.current;
-    const remember = rememberCubeSelection();
-    const onDeviceConnected = (id: string) => {
-      if (requestId !== bluetoothRequestIdRef.current) return;
-      remember(id);
-      setBluetoothReconnect(null);
-    };
-    try {
-      if (device) await bluetoothCube.connectDevice(device, onDeviceConnected);
-      else await bluetoothCube.connect({ onDeviceConnected });
-    } finally {
-      if (requestId === bluetoothRequestIdRef.current) bluetoothConnectingRef.current = false;
-    }
-  }, [bluetoothCube]);
-
-  const showOtherCubes = useCallback((rememberedId: string) => {
-    const picker = { phase: 'picker' as const, devices: [] };
-    setBluetoothReconnect(picker);
-    void listOtherGrantedSmartCubes(rememberedId).then(devices => {
-      setBluetoothReconnect(current => current === picker ? { ...picker, devices } : current);
     });
-  }, []);
+  }, [bluetoothPanelCubeId, trainingCubes, bluetoothTimer, runCubeConnection]);
 
   // Start the connection in this click handler to preserve user activation.
   const connectExternalBluetooth = useCallback(() => {
@@ -2823,50 +2787,8 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
   const connectSmartCubeCenter = useCallback(() => {
     if (!supportsSmartCube) return;
     setBluetoothOpen(true);
-    if (multiEnabledRef.current || bluetoothCube.status.connected || bluetoothConnectingRef.current) return;
-    const lastDeviceId = readLastCubeDeviceId();
-    let attempt: Promise<void>;
-    if (lastDeviceId && canReconnectRememberedCube(lastDeviceId)) {
-      const requestId = ++bluetoothRequestIdRef.current;
-      bluetoothConnectingRef.current = true;
-      setBluetoothReconnect({ phase: 'connecting', deviceId: lastDeviceId });
-      attempt = bluetoothCube.preconnectGrantedDevice(lastDeviceId).catch(() => false)
-        .then(async connected => {
-          if (requestId !== bluetoothRequestIdRef.current) return;
-          if (connected) setBluetoothReconnect(null);
-          else {
-            if (macResolverRef.current) resolveMac(null);
-            const devices = await listOtherGrantedSmartCubes(lastDeviceId);
-            if (requestId !== bluetoothRequestIdRef.current) return;
-            setBluetoothReconnect({ phase: 'picker', devices });
-            if (!devices.length && navigator.userActivation?.isActive !== false) {
-              bluetoothConnectingRef.current = false;
-              await connectCubeManually();
-            }
-          }
-        })
-        .finally(() => {
-          if (requestId === bluetoothRequestIdRef.current) bluetoothConnectingRef.current = false;
-        });
-    } else {
-      attempt = connectCubeManually();
-    }
-    setBluetoothConnectAttempt(attempt);
-    void attempt.catch(() => undefined);
-  }, [supportsSmartCube, bluetoothCube, connectCubeManually, resolveMac]);
-
-  const skipRememberedReconnect = useCallback(() => {
-    if (bluetoothReconnect?.phase !== 'connecting') return;
-    bluetoothRequestIdRef.current++;
-    bluetoothCube.disconnect();
-    bluetoothConnectingRef.current = false;
-    if (macResolverRef.current) resolveMac(null);
-    showOtherCubes(bluetoothReconnect.deviceId);
-    // Start the browser chooser from this click, while it has user activation.
-    const attempt = connectCubeManually();
-    setBluetoothConnectAttempt(attempt);
-    void attempt.catch(() => undefined);
-  }, [bluetoothReconnect, bluetoothCube, connectCubeManually, resolveMac, showOtherCubes]);
+    if (!multiEnabledRef.current) startCubeConnection();
+  }, [supportsSmartCube, startCubeConnection]);
 
   useEffect(() => {
     if (supportsSmartCube) return;
@@ -3496,16 +3418,8 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
   const activeTrainingCube = multiSnapshot.cubes.find(cube => cube.id === multiSnapshot.activeId);
   const displayedGuidance = multiEnabled ? preparingCube?.guidance : scrambleGuidance;
   const bluetoothDialog = supportsSmartCube && bluetoothOpen && (
-    <BluetoothModal anchorRef={bluetoothButtonRef} isZh={isZh} cube={panelCube} connectAttempt={bluetoothConnectAttempt}
+    <BluetoothModal anchorRef={bluetoothButtonRef} isZh={isZh} cube={panelCube} {...cubeConnection.modalProps}
       closeOnDisconnect={false}
-      onSkipRememberedReconnect={bluetoothReconnect?.phase === 'connecting' ? skipRememberedReconnect : undefined}
-      fallbackPicker={bluetoothReconnect?.phase === 'picker' ? {
-        devices: bluetoothReconnect.devices.map(device => ({
-          id: device.id,
-          name: device.name?.trim() || tr(TIMER_DEVICE_CENTER_LABELS['smart-cube']),
-        })),
-        connect: deviceId => connectCubeManually(bluetoothReconnect.devices.find(device => device.id === deviceId)),
-      } : undefined}
       connections={multiEligible && listedCubes.length ? listedCubes.map(({ id, cube, deviceName }) => {
         const status = cubeDisplayStatus(id, cube.status.connected);
         return { id, name: deviceName, battery: cube.status.battery, status, statusLabel: tr(trainingCubeStatusLabel(status)) };
@@ -3517,14 +3431,9 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
       allowDeviceCalibration={bluetoothPanelCubeId !== activeCubeIdRef.current || timer.phase === 'idle' || timer.phase === 'stopped'}
       macPrompt={macPrompt} onSubmitMac={mac => resolveMac(mac)} onCancelMac={() => resolveMac(null)}
       onClose={() => {
-        bluetoothRequestIdRef.current++;
-        if (macResolverRef.current) resolveMac(null);
         trainingCubes.cancelConnect();
-        if (bluetoothConnectingRef.current) bluetoothCube.disconnect();
-        bluetoothConnectingRef.current = false;
+        cubeConnection.stop();
         setBluetoothOpen(false);
-        setBluetoothReconnect(null);
-        setBluetoothConnectAttempt(null);
       }}
       onConnect={connectFromBluetoothModal} />
   );

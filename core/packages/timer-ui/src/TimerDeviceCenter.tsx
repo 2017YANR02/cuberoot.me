@@ -31,6 +31,7 @@ export interface TimerDeviceCenterProps {
   items: readonly TimerDeviceCenterItem[];
   menuLabel: string;
   triggerLabel: string;
+  triggerContent?: ReactNode;
   hideTooltip?: boolean;
 }
 
@@ -49,6 +50,7 @@ export function TimerDeviceCenter({
   directSingleItem = false,
   items,
   menuLabel,
+  triggerContent,
   hideTooltip = false,
 }: TimerDeviceCenterProps) {
   const menuRef = useRef<HTMLDivElement>(null);
@@ -100,7 +102,7 @@ export function TimerDeviceCenter({
       {directItem ? <button type="button" aria-haspopup="dialog" aria-label={directItem.label}
         className="shell-device-center-trigger" disabled={directItem.disabled} onClick={directItem.onSelect}
         ref={triggerRef} title={hideTooltip ? undefined : directItem.label}>
-        <Bluetooth aria-hidden="true" size={16} />
+        {triggerContent ?? <Bluetooth aria-hidden="true" size={16} />}
       </button> : <Menu ref={menuRef} aria-label={ariaLabel} icon={<Bluetooth aria-hidden="true" size={16} />}
         items={items.map(item => ({
           icon: item.icon ?? iconForKind(item.kind ?? 'smart-cube'),
