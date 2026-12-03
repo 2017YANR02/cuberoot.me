@@ -1885,8 +1885,13 @@ export function createNativeTimerPageOptions(): WechatMiniprogram.Page.Options<R
       const path = this.data.reviewVideoPath;
       const p = this as unknown as NativePage;
       if (typeof path !== 'string' || !path || this.data.reviewVideoSaved || p.savingVideoPath === path) return;
+      const api = miniProgramApi();
+      if (typeof api.saveVideoToPhotosAlbum !== 'function') {
+        this.setData({ reviewVideoError: copy().dataTransferError });
+        return;
+      }
       p.savingVideoPath = path;
-      miniProgramApi().saveVideoToPhotosAlbum({ filePath: path,
+      api.saveVideoToPhotosAlbum({ filePath: path,
         complete: () => { if (p.savingVideoPath === path) p.savingVideoPath = undefined; },
         success: () => { if (this.data.reviewVideoPath === path) this.setData({ reviewVideoSaved: true, reviewVideoError: '' }); },
         fail: () => { if (this.data.reviewVideoPath === path) this.setData({ reviewVideoError: copy().dataTransferError }); },
