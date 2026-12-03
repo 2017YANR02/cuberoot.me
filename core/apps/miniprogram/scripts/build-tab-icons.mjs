@@ -19,12 +19,17 @@ const projectIconSources = [
 export const TIMER_PROJECT_ICONS = projectIconSources.map(({ path }) => path);
 const iconsByPage = new Map([
   ['pages/timer/index', 'clock-3'],
-  ['pages/tools/index', 'grid-2x2'],
+  ['pages/tools/index', 'tools-navigation'],
   ['pages/training/index', 'graduation-cap'],
   ['pages/account/index', 'user-round'],
 ]);
 
-/** Both native tab bars use local PNGs generated from the same Lucide artwork. */
+function tabArtwork(icon) {
+  const source = icon === 'tools-navigation' ? '@cuberoot/shared/timer/tools-navigation.svg' : `lucide-static/icons/${icon}.svg`;
+  return readFile(require.resolve(source), 'utf8');
+}
+
+/** Both native tab bars use local PNGs generated from the same artwork. */
 export async function buildTabIcons(outputRoot, tabBar, suffix = '') {
   const directory = join(outputRoot, 'assets', 'tabbar');
   await mkdir(directory, { recursive: true });
@@ -32,7 +37,7 @@ export async function buildTabIcons(outputRoot, tabBar, suffix = '') {
   return Promise.all(tabBar.list.map(async (tab) => {
     const icon = iconsByPage.get(tab.pagePath);
     if (!icon) throw new Error(`Missing tab icon: ${tab.pagePath}`);
-    const svg = await readFile(require.resolve(`lucide-static/icons/${icon}.svg`), 'utf8');
+    const svg = await tabArtwork(icon);
     const iconPath = `assets/tabbar/${icon}${suffix}.png`;
     const selectedIconPath = `assets/tabbar/${icon}${suffix}-selected.png`;
     for (const [path, color] of [[iconPath, tabBar.color], [selectedIconPath, tabBar.selectedColor]]) {
@@ -46,8 +51,8 @@ export async function buildTabIcons(outputRoot, tabBar, suffix = '') {
 
 export async function buildAccountIcons(outputRoot) {
   const directory = join(outputRoot, 'assets', 'tabbar');
-  for (const icon of ['clock-3', 'grid-2x2', 'user-round', 'shield', 'settings', 'log-out', 'chevron-left', 'chevron-right', 'arrow-left', 'monitor', 'moon', 'sun', 'check']) {
-    const svg = await readFile(require.resolve(`lucide-static/icons/${icon}.svg`), 'utf8');
+  for (const icon of ['clock-3', 'tools-navigation', 'user-round', 'shield', 'settings', 'log-out', 'chevron-left', 'chevron-right', 'arrow-left', 'monitor', 'moon', 'sun', 'check']) {
+    const svg = await tabArtwork(icon);
     for (const [scheme, color] of [['light', '#171717'], ['dark', '#f5f5f5']]) {
       await sharp(Buffer.from(svg.replaceAll('currentColor', color)), { density: 243 })
         .resize(81, 81).png().toFile(join(directory, `${icon}-${scheme}.png`));

@@ -1,5 +1,6 @@
 import { decodeNativeAppearance, NATIVE_APPEARANCE_TOKENS, NATIVE_BACKGROUND_ASSETS, type NativeAppearance } from '@cuberoot/shared/appearance';
 import { isDouyinMiniProgram, miniProgramApi } from './platform';
+import { refreshNavigationAvatar } from './auth';
 import themes from '../theme.json';
 import { SITE_ORIGIN } from './runtime-config';
 
@@ -81,6 +82,7 @@ export function applyNativeAppearance(): void {
   // hidden tools WebView finally delivers its queued appearance message.
   if (typeof getCurrentPages === 'function') {
     const appearanceStyle = styleForAppearance(appearance, scheme, colors);
+    refreshNavigationAvatar();
     const pages = getCurrentPages();
     for (const page of pages) {
       page.setData(page.data?.nativeTimerPage || (page.data && 'appearanceScheme' in page.data)

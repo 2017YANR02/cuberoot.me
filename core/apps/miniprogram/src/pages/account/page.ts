@@ -26,7 +26,7 @@ import { showPublicShareMenu, toTimelineShare } from '../../lib/share';
 import { resolveAccountPageShare } from '../../lib/web-routes';
 import { tr } from '../../lib/i18n';
 import { isDouyinMiniProgram, isExternalHttpsUrl, miniProgramApi, openExternalUrl } from '../../lib/platform';
-import { SITE_ORIGIN } from '../../lib/runtime-config';
+import { miniProgramAvatar } from '../../lib/navigation-avatar';
 import { resumeRequiredSessionDestination } from '../../lib/required-session';
 
 const TIMELINE_SCENE = 1154;
@@ -442,12 +442,9 @@ function sessionView(session: SessionData | null): Pick<
     };
   }
   const displayName = session.user.name || ACCOUNT_COPY.defaultUser;
-  const avatar = session.user.avatar;
-  const avatarUrl = avatar?.startsWith('/') && !avatar.startsWith('//')
-    ? `${SITE_ORIGIN}${avatar}` : avatar;
   return {
     displayName,
-    avatarUrl: avatarUrl && isExternalHttpsUrl(avatarUrl) ? avatarUrl : '',
+    avatarUrl: miniProgramAvatar(session.user),
     profileInitial: Array.from(displayName.trim())[0]?.toUpperCase() ?? '',
     loginRequired: false,
     uidText: session.user.uid === undefined ? '' : String(session.user.uid),

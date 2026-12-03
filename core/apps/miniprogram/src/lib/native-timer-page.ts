@@ -6,7 +6,7 @@ import { TIMER_SESSION_UI_COPY, timerSessionDeleteConfirmation, timerSessionClea
 import { checkTimerFmcSolvedness, createTimerManualEntryDraft, timerManualEntryCopy, timerManualEntryKind, validateTimerManualEntry, type TimerManualEntryDraft } from '@cuberoot/shared/timer/manual-entry';
 import { TIMER_MORE_ACTION_COPY } from '@cuberoot/shared/timer/more-actions';
 import { normalizeSolverScrambleDraft, TIMER_MANUAL_SCRAMBLE_EMPTY_COPY, TIMER_SOLVER_SCRAMBLE_EDITOR_COPY } from '@cuberoot/shared/timer/manual-scramble-queue';
-import { TIMER_RESULTS_TABS_COPY, TIMER_HISTORY_QUICK_ACTION_IDS, TIMER_HISTORY_QUICK_ACTION_COPY, TIMER_HISTORY_PENALTIES, timerHistoryQuickActionPenalty, timerHistoryMoveTargets, timerSolveDetailStageRows, timerSolveDetailBldTimes } from '@cuberoot/shared/timer/history';
+import { toggleTimerResultsPanel, TIMER_RESULTS_TABS_COPY, TIMER_HISTORY_QUICK_ACTION_IDS, TIMER_HISTORY_QUICK_ACTION_COPY, TIMER_HISTORY_PENALTIES, timerHistoryQuickActionPenalty, timerHistoryMoveTargets, timerSolveDetailStageRows, timerSolveDetailBldTimes } from '@cuberoot/shared/timer/history';
 import type { EventId, Solve } from '@cuberoot/shared/timer/types';
 import { BATTLE_EVENT_IDS, effectiveMs } from '@cuberoot/shared/timer/types';
 import { timerScrambleClickEffect, timerSettingFieldContract, TIMER_SETTING_CATEGORY_CONTRACTS, TIMER_SETTING_FIELD_CONTRACTS } from '@cuberoot/shared/timer/settings-contract';
@@ -23,8 +23,9 @@ import { normalizeTimerWcaDifficultySettings, reconcileTimerWcaDifficultySetting
 import { canTrainerDifficulty, EO_AXIS_LABELS, normalizeTimerRandomDifficultySettings, reconcileTimerRandomDifficultySettings,
   TIMER_RANDOM_DIFFICULTY_COPY, TIMER_RANDOM_DIFFICULTY_CASE_COPY, timerRandomDifficultyCaseLabels, timerRandomDifficultyRangePatch, timerRandomDifficultySelection,
   timerRandomDifficultyStagesOf, timerRandomDifficultyUiModel, type TimerRandomDifficultySettings } from '@cuberoot/shared/timer/random-difficulty';
-import { TIMER_COLOR_DUAL_PAIRS, TIMER_COLOR_HEX, TIMER_COLOR_MODE_ORDER, TIMER_COLOR_NAMES, timerAllColorSubsetOptions, timerColorSubsetOption, timerColorSwatchBackground } from '@cuberoot/shared/timer/color-subsets';
-import { STAGE_SOLVER_METHODS, STAGE_SOLVER_DEFAULT_CELLS, STAGE_SOLVER_DEFAULT_FACES, STAGE_SOLVER_DEFAULT_LIMIT,
+import { TIMER_COLOR_DUAL_PAIRS, TIMER_COLOR_HEX, timerColorSubsetGroups, TIMER_COLOR_NAMES, timerAllColorSubsetOptions, timerColorSubsetOption, timerColorSwatchBackground } from '@cuberoot/shared/timer/color-subsets';
+import { solverStageMask } from '@cuberoot/puzzle-render-core/engine/nxn/solverStageMask';
+import { STAGE_SOLVER_FULL_CUBE_PREFERENCE, STAGE_SOLVER_MASK_LABEL, STAGE_SOLVER_FACES, STAGE_SOLVER_METHODS, STAGE_SOLVER_DEFAULT_CELLS, STAGE_SOLVER_DEFAULT_FACES, STAGE_SOLVER_DEFAULT_LIMIT,
   STAGE_SOLVER_DEFAULT_SLACK, STAGE_SOLVER_LIMIT_OPTIONS, STAGE_SOLVER_SLACK_OPTIONS, STAGE_SOLVER_MOVE_CELLS, STAGE_SOLVER_SLOT_LABELS, STAGE_SOLVER_INFO_TITLE,
   stageSolverHasBase, stageSolverMoveRestriction, stageSolverRestrictionKind, stageSolverSlotCombinations, stageSolverSlotCount, stageSolverToggleMoveCell,
   VARIANT_STAGES, stageLabel, stageSolverInfoModel, summarizeStageSolverTables, variantLabel,
@@ -288,6 +289,7 @@ function buildCopy(language: MiniProgramLocale) {
   solverBottom: tr({ en: 'Base colors', zh: '底色' }), solverAllowedMoves: tr({ en: 'Allowed moves', zh: '转动限制' }),
   solverRestricted: tr({ en: 'limited', zh: '已限制' }),
   solverAllowAll: tr({ en: 'All', zh: '全选' }),
+  solverMask: tr(STAGE_SOLVER_MASK_LABEL),
   solverProgressiveReveal: tr({ en: 'Progressive reveal', zh: '逐步揭示' }),
   solverNextReveal: tr({ en: 'Reveal next move', zh: '显示下一步' }),
   solverFullReveal: tr({ en: 'Reveal full solution', zh: '显示完整解法' }),
@@ -407,6 +409,7 @@ interface NativePage {
   unsubscribe?: () => void;
   sheet?: string;
   videoPicker?: symbol;
+  savingVideoPath?: string;
   active?: boolean;
   localBattle?: ReturnType<typeof createNativeTimerLocalBattle>;
   soloViewport?: ReturnType<typeof nativeContentViewport>;
@@ -502,6 +505,8 @@ interface NativePage {
   stageResult?: NativeStageSolverMoves;
   stageDisplayRows?: ReturnType<typeof nativeStageSolverCandidateRows>;
   stageReveal?: boolean;
+  stageMaskEnabled?: boolean;
+  stageMaskKey?: string;
   stageRevealed?: Record<number, number>;
   stageFace?: number;
   stageCells?: boolean[];
@@ -535,10 +540,10 @@ interface NativePage {
 }
 const emptyDifficultyCatalog = { distribution: null, eventLengths: null, layout: null };
 const difficultyColors = timerAllColorSubsetOptions();
-const difficultyColorModes = { dual: { en: 'Dual', zh: '双色' }, cn: { en: 'CN', zh: '六色' }, single: { en: 'Single', zh: '单色' }, quad: { en: 'Quad', zh: '四色' } };
 function difficultyColorGroups() {
-  const isZh = getMiniProgramLocale() === 'zh';
-  return TIMER_COLOR_MODE_ORDER.map(mode => ({ mode, label: tr(difficultyColorModes[mode]), options: difficultyColors.filter(option => option.mode === mode)
+  const language = getMiniProgramLocale() === 'zh' ? 'zh' : 'en';
+  const isZh = language === 'zh';
+  return timerColorSubsetGroups(language).map(({ mode, label, options }) => ({ mode, label, options: options
     .map(option => ({ key: option.key, swatch: timerColorSwatchBackground(option.colors), label: option.colors.map(color => tr(TIMER_COLOR_NAMES[color])).join(isZh ? '' : '+') })) }));
 }
 function difficultyStageOptions(stages: readonly string[]) {
@@ -735,6 +740,7 @@ function setSolverPlayback(p: NativePage, playback: NativeStageSolverPlayback, s
   p.solverAnimation = undefined;
   p.solverPausedByUser = false;
   p.solverPlayback = playback;
+  p.solverCube?.setStickering(playback.mask ?? null);
   p.setData({ playing: false, solverSelected: selected });
   showSolverFrame(p, 0);
 }
@@ -747,6 +753,12 @@ function copySolverNotation(text: string, success?: () => void) {
   const fail = () => api.showToast({ title: tr(TIMER_333_STEP_COPY.copyFailed), icon: 'none' });
   try { api.setClipboardData({ data: text, success, fail }); }
   catch { fail(); }
+}
+
+function nativeCandidateMask(p: NativePage, selected: number) {
+  const result = p.stageResult?.sols[selected];
+  return p.stageMaskEnabled && result && p.stageMaskKey && p.stageFace !== undefined && p.solverScramble
+    ? solverStageMask(p.stageMaskKey, result, p.solverScramble, STAGE_SOLVER_FACES[p.stageFace]) : null;
 }
 
 function displayNativeStageCandidates(p: NativePage, selected = 0) {
@@ -765,7 +777,8 @@ function displayNativeStageCandidates(p: NativePage, selected = 0) {
     }
   });
   if (p.solverScramble && candidate) {
-    setSolverPlayback(p, nativeStageSolverPlayback(p.solverScramble, candidate.hidden ? candidate.lead : candidate.m), selected);
+    const playback = nativeStageSolverPlayback(p.solverScramble, candidate.hidden ? candidate.lead : candidate.m);
+    setSolverPlayback(p, { ...playback, mask: nativeCandidateMask(p, selected) }, selected);
   }
   return candidate;
 }
@@ -818,6 +831,7 @@ function openSolverCanvas(p: NativePage) {
           if (!current()) { view?.dispose(); return; }
           if (!view) { fallback(); return; }
           p.solverCube = view;
+          view.setStickering(p.solverPlayback?.mask ?? null);
           p.setData({ solverCanvasReady: true }, () => {
             if (current()) showSolverFrame(p, p.solverFrame ?? 0);
           });
@@ -1367,6 +1381,7 @@ function refresh(page: NativePage, history = false) {
     difficultyActive: t.currentSource === 'random' ? canTrainerDifficulty(t.event) && !t.settings.syncSeed && t.settings.genDiffOn
       : t.currentSource === 'wca' && t.settings.wcaDifficultyOn && !t.difficultyUnavailable,
     difficultyUnavailable: t.difficultyUnavailable,
+    stageSolverAvailable: timerEventNxnSize(t.event) === 3,
     event: t.event, eventName: project?.name, eventIcon: project?.icon, eventTextLabel: project?.textLabel,
     puzzleHintTitle: timerSupportsSmallPuzzleHints(t.event) ? timerSmallPuzzleHintCopy(t.event, language).title
       : t.event === 'sq1' ? labels.sq1Hint : t.event === 'mega' ? labels.megaHint : '',
@@ -1425,7 +1440,7 @@ function showDetail(p: NativePage): boolean {
       memo: bld ? formatMs(bld.memoMs, t.settings.precision) : '', execution: bld ? formatMs(bld.executionMs, t.settings.precision) : '',
     },
     penaltyIndex: TIMER_HISTORY_PENALTIES.indexOf(solve.penalty),
-    penaltyLabels: [tr(TIMER_HISTORY_QUICK_ACTION_COPY['history.quick.penalty-ok']), '+2', 'DNF', 'DNS'],
+    penaltyLabels: ['✓', '+2', 'DNF', 'DNS'],
     moveTargets: timerHistoryMoveTargets(t.sessions.sessions, t.sessions.activeSessionId),
     resultActions: TIMER_HISTORY_QUICK_ACTION_IDS.filter(action => !timerHistoryQuickActionPenalty(action)).map(action => ({ id: action, title: tr(TIMER_HISTORY_QUICK_ACTION_COPY[action]) })),
   });
@@ -1840,11 +1855,14 @@ export function createNativeTimerPageOptions(): WechatMiniprogram.Page.Options<R
         if (!api.chooseVideo) { failed({}); return; }
         api.chooseVideo({
           sourceType: [source], camera, compressed: false, maxDuration: 1800,
-          success: video => video.tempFilePath
-            ? finish({ reviewVideoPath: video.tempFilePath, reviewVideoScramble: scramble, reviewVideoEvent: event,
-                reviewVideoRatio: video.width > 0 && video.height > 0 ? video.width / video.height : null,
-                reviewVideoRecorded: source === 'camera', reviewVideoSaved: false })
-            : failed({}),
+          success: video => {
+            if (p.videoPicker !== token) return;
+            if (!video.tempFilePath) { failed({}); return; }
+            finish({ reviewVideoPath: video.tempFilePath, reviewVideoScramble: scramble, reviewVideoEvent: event,
+              reviewVideoRatio: video.width > 0 && video.height > 0 ? video.width / video.height : null,
+              reviewVideoRecorded: source === 'camera', reviewVideoSaved: false });
+            if (source === 'camera') this.saveReviewVideo();
+          },
           fail: failed,
         });
       };
@@ -1865,8 +1883,11 @@ export function createNativeTimerPageOptions(): WechatMiniprogram.Page.Options<R
     },
     saveReviewVideo() {
       const path = this.data.reviewVideoPath;
-      if (typeof path !== 'string' || !path || this.data.reviewVideoSaved) return;
+      const p = this as unknown as NativePage;
+      if (typeof path !== 'string' || !path || this.data.reviewVideoSaved || p.savingVideoPath === path) return;
+      p.savingVideoPath = path;
       miniProgramApi().saveVideoToPhotosAlbum({ filePath: path,
+        complete: () => { if (p.savingVideoPath === path) p.savingVideoPath = undefined; },
         success: () => { if (this.data.reviewVideoPath === path) this.setData({ reviewVideoSaved: true, reviewVideoError: '' }); },
         fail: () => { if (this.data.reviewVideoPath === path) this.setData({ reviewVideoError: copy().dataTransferError }); },
       });
@@ -1987,6 +2008,8 @@ export function createNativeTimerPageOptions(): WechatMiniprogram.Page.Options<R
         p.solverScramble = p.nativeTimer?.scramble;
         p.stageFace = undefined; p.stageCells = undefined; p.stageCombo = undefined; p.stageBase = undefined;
         p.stageRevealed = undefined;
+        p.stageMaskEnabled = true;
+        try { p.stageMaskEnabled = miniProgramApi().getStorageSync(STAGE_SOLVER_FULL_CUBE_PREFERENCE) !== '1'; } catch { /* optional preference */ }
         try { p.stageReveal = miniProgramApi().getStorageSync(SOLVER_REVEAL_STORAGE) === '1'; } catch { /* optional preference */ }
         let solverMethodIndex = 0;
         try {
@@ -1994,7 +2017,7 @@ export function createNativeTimerPageOptions(): WechatMiniprogram.Page.Options<R
           solverMethodIndex = Math.max(0, METHOD_REGISTRY.findIndex(method => method.id === methodId));
         } catch { /* optional preference */ }
         p.stageColors ??= TIMER_COLOR_DUAL_PAIRS[0].key;
-        this.setData({ solverSettingsOpen: false, solverInfoOpen: false, solverViewMenu: false, solverOptionsMenu: '', solverCandidatesOpen: false, solverRestrictionOpen: true, solverReveal: Boolean(p.stageReveal), solverPlayerHidden: false, compareOpen: false, compareRows: [], compareLoading: false, solverView: stageAvailable ? 0 : 1, stageAvailable, solverMethodIndex,
+        this.setData({ solverSettingsOpen: false, solverInfoOpen: false, solverViewMenu: false, solverOptionsMenu: '', solverCandidatesOpen: false, solverRestrictionOpen: true, solverReveal: Boolean(p.stageReveal), solverMaskEnabled: p.stageMaskEnabled, solverPlayerHidden: false, compareOpen: false, compareRows: [], compareLoading: false, solverView: stageAvailable ? 0 : 1, stageAvailable, solverMethodIndex,
           stageMethodIndex: 0, stageIndex: 0, solverLoading: false, solverRows: [], stageResult: null, playback: null, solverCanvasReady: false, solverCanvas: false, solverPlayerHeight: 0, solverPlayerAnchor: '',
           solverMethods: METHOD_REGISTRY.map(method => method.nameEn) });
         if (stageAvailable) void this.loadStageCounts();
@@ -2232,8 +2255,9 @@ export function createNativeTimerPageOptions(): WechatMiniprogram.Page.Options<R
     retryBattleScramble() { const p = this as unknown as NativePage; if (!p.sheet) p.localBattle?.retry(); },
     toggleLayout() {
       const p = this as unknown as NativePage;
-      if (!p.nativeTimer || p.nativeTimer.busy || p.sheet) return;
+      if (!p.nativeTimer || p.nativeTimer.busy || p.localBattle || p.netMode || (p.sheet && p.sheet !== 'settings')) return;
       p.layoutEditing = !p.layoutEditing;
+      if (p.sheet === 'settings') this.closeSheet();
       p.nativeTimer.setAutoReadyBlocked(p.layoutEditing);
       p.layoutDrag = undefined;
       p.layoutDraft = undefined;
@@ -2650,6 +2674,7 @@ export function createNativeTimerPageOptions(): WechatMiniprogram.Page.Options<R
       const controller = new AbortController();
       p.stopSolver = () => controller.abort();
       p.stageResult = undefined; p.stageDisplayRows = undefined; p.stageFace = face;
+      p.stageMaskKey = VARIANT_STAGES[method][stage];
       p.stageRevealed = undefined;
       const current = () => p.active && p.sheet === 'solver' && !controller.signal.aborted;
       const scramble = t.scramble;
@@ -2685,6 +2710,17 @@ export function createNativeTimerPageOptions(): WechatMiniprogram.Page.Options<R
       const p = this as unknown as NativePage;
       p.stageCells = undefined;
       void this.loadStageCounts();
+    },
+    toggleStageMask() {
+      const p = this as unknown as NativePage;
+      p.stageMaskEnabled = !p.stageMaskEnabled;
+      try { miniProgramApi().setStorageSync(STAGE_SOLVER_FULL_CUBE_PREFERENCE, p.stageMaskEnabled ? '0' : '1'); } catch { /* optional preference */ }
+      this.setData({ solverMaskEnabled: p.stageMaskEnabled });
+      if (p.solverPlayback) {
+        p.solverPlayback.mask = nativeCandidateMask(p, Number(this.data.solverSelected));
+        p.solverCube?.setStickering(p.solverPlayback.mask);
+        if (!p.solverCube) showSolverFrame(p, p.solverFrame ?? 0);
+      }
     },
     toggleStageReveal() {
       const p = this as unknown as NativePage;
@@ -2930,7 +2966,7 @@ export function createNativeTimerPageOptions(): WechatMiniprogram.Page.Options<R
     solveCurrentScramble() {
       const p = this as unknown as NativePage, t = p.nativeTimer;
       const method = METHOD_REGISTRY[Number(this.data.solverMethodIndex)];
-      if (p.sheet !== 'solver' || this.data.solverView !== 1 || !t?.scramble || t.event !== '333' || t.busy || !method || p.stopSolver) return;
+      if (p.sheet !== 'solver' || this.data.solverView !== 1 || !t?.scramble || timerEventNxnSize(t.event) !== 3 || t.busy || !method || p.stopSolver) return;
       const scramble = t.scramble;
       releaseSolverCanvas(p);
       if (p.solverStepCache?.scramble !== scramble) p.solverStepCache = { scramble, methods: new Map() };
@@ -2961,6 +2997,13 @@ export function createNativeTimerPageOptions(): WechatMiniprogram.Page.Options<R
       });
     },
     loadMoreHistory() { const p = this as unknown as NativePage; p.historyLimit = (p.historyLimit ?? 100) + 100; refresh(p, true); },
+    toggleResultsPanel() {
+      toggleTimerResultsPanel(
+        this.data.resultsWorkspace === true && (this.data.sheet === 'history' || this.data.sheet === 'statistics'),
+        () => this.openSheet({ currentTarget: { dataset: { sheet: 'history' } } }),
+        () => this.closeSheet(),
+      );
+    },
     switchResultsTab(e: WechatMiniprogram.TouchEvent) {
       const sheet = e.currentTarget.dataset.sheet;
       if ((sheet === 'history' || sheet === 'statistics') && this.data.resultsWorkspace && sheet !== this.data.sheet) {
@@ -3892,7 +3935,7 @@ export function createNativeTimerPageOptions(): WechatMiniprogram.Page.Options<R
         this.setData({ recapFrame: report.seek(0), recapRows: report.rows, recapHasGyro: report.hasGyro, recapGyro: p.recapGyro,
           recapCanvas: false, recapCanvasReady: false,
           recapStages: report.stages.map(stage => ({ ...stage, result: formatMs(stage.stepMs) })),
-          recapSummary: { moves: report.summary.stm, tps: report.summary.tps.toFixed(2), fluency: report.summary.fluency },
+          recapSummary: { time: formatMs(effectiveMs(solve)), moves: report.summary.stm, tps: report.summary.tps.toFixed(2), fluency: report.summary.fluency },
           recapScramble: report.scramble, recapAlgorithm: report.algorithm,
         });
         if (timerEventNxnSize(solve.event) === 3 && p.createSelectorQuery) {

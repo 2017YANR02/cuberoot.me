@@ -1,0 +1,32 @@
+.shortcut, .sheet {
+  position: fixed;
+  z-index: 10000;
+  right: 12px;
+  color: var(--cr-text);
+  background: var(--cr-surface);
+  border: 1px solid var(--cr-line);
+}
+.shortcut {
+  bottom: 4px;
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  padding: 0;
+}
+.shortcut.docked { bottom: calc(3px + env(safe-area-inset-bottom)); }
+.shortcut::after, .results button::after { border: 0; }
+.press-feedback { opacity: .7; }
+.sheet {
+  left: 12px;
+  bottom: max(4px, env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column-reverse;
+  padding: 0 16px;
+  border-radius: 22px;
+}
+.sheet input { min-height: 44px; }
+.results { max-height: 34vh; }
+.results button { text-align: left; font-size: 16px; color: inherit; background: transparent; }

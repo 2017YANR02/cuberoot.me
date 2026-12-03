@@ -1,0 +1,8 @@
+<button wx:if="{{!open}}" class="shortcut{{docked ? ' docked' : ''}}" aria-label="{{label}}" aria-expanded="{{open}}" hover-class="press-feedback" catchtap="openSearch"><icon type="search" size="21" color="currentColor" /></button>
+<view wx:if="{{open}}" class="sheet">
+  <input class="search-input" aria-label="{{label}}" placeholder="{{label}}" focus="{{open}}" value="{{query}}" bindinput="input" confirm-type="done" bindconfirm="close" bindblur="blurred" />
+  <scroll-view wx:if="{{query}}" scroll-y class="results">
+    <button hover-class="press-feedback" wx:for="{{rows}}" wx:key="page" data-page="{{item.page}}" data-route="{{item.route}}" bindtouchstart="beginSelection" bindtouchcancel="endSelection" catchtap="select">{{item.title}}</button>
+    <text wx:if="{{!rows.length}}">{{empty}}</text>
+  </scroll-view>
+</view>

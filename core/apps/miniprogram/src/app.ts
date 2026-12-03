@@ -4,7 +4,8 @@ import {
 } from './lib/platform-action-guard';
 import { tr } from './lib/i18n';
 import { miniProgramApi } from './lib/platform';
-import { applyNativeAppearance } from './lib/appearance';
+import { syncNavigationAvatar } from './lib/navigation-avatar';
+import { applyNativeAppearance, nativeAppearanceScheme } from './lib/appearance';
 
 export function setupAppUpdate(): void {
   const api = miniProgramApi();
@@ -87,5 +88,6 @@ App({
     if (typeof api.onThemeChange === 'function') api.onThemeChange(applyNativeAppearance);
   },
   onShow() { applyNativeAppearance(); },
+  refreshNavigationAvatar() { syncNavigationAvatar(nativeAppearanceScheme()); },
   globalData: {},
 });

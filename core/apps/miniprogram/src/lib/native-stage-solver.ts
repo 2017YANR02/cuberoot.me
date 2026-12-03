@@ -11,6 +11,9 @@ import {
 } from '@cuberoot/shared/timer/scramble-variants';
 import { createTimerWorkerRpc } from '@cuberoot/shared/timer/worker-rpc';
 import { openNativeTimerWorkerPort } from './native-timer-worker';
+import { renderCubeSVG } from '@cuberoot/visualcube/render';
+import { stageStickerColors } from '@cuberoot/puzzle-render-core/engine/nxn/vcStageMask';
+import type { StickeringMaskFn } from '@cuberoot/puzzle-render-core/support/sticker-mask';
 import { nativeTimerPreview } from './native-timer-preview';
 import { tr } from './i18n';
 import { miniProgramApi } from './platform';
@@ -109,7 +112,7 @@ export function nativeStageSolverPlayback(scramble: string, candidate: string) {
   return { setup: [scramble.trim(), lead].filter(Boolean).join(' '), moves: body.split(/\s+/).filter(Boolean) };
 }
 
-export type NativeStageSolverPlayback = ReturnType<typeof nativeStageSolverPlayback>;
+export type NativeStageSolverPlayback = ReturnType<typeof nativeStageSolverPlayback> & { mask?: StickeringMaskFn | null };
 
 export function nativeStageSolverPosition(playback: NativeStageSolverPlayback, frame: number) {
   return [playback.setup, ...playback.moves.slice(0, frame)].join(' ');
@@ -118,7 +121,14 @@ export function nativeStageSolverPosition(playback: NativeStageSolverPlayback, f
 export function nativeStageSolverFrame(playback: NativeStageSolverPlayback, index: number, showImage = true) {
   const total = playback.moves.length;
   const frame = Math.min(total, Math.max(0, Math.trunc(index) || 0));
-  const image = showImage ? nativeTimerPreview('333', nativeStageSolverPosition(playback, frame)) : '';
+  let image = '';
+  if (showImage) {
+    const algorithm = nativeStageSolverPosition(playback, frame);
+    if (playback.mask) {
+      const svg = renderCubeSVG({ cubeSize: 3, algorithm, stickerColors: stageStickerColors(3, playback.mask) });
+      image = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+    } else image = nativeTimerPreview('333', algorithm);
+  }
   return { frame, total, image, move: playback.moves[frame - 1] ?? '' };
 }
 

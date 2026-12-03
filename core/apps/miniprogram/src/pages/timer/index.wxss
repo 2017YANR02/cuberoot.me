@@ -1,6 +1,6 @@
 .native-timer { padding: 16rpx 28rpx calc(50px + 32rpx + env(safe-area-inset-bottom)); min-height: 100vh; display: flex; flex-direction: column; box-sizing: border-box; background: var(--cr-bg); color: var(--cr-text); }
 .nt-toolbar, .nt-footer, .nt-stats, .nt-sheet-header, .nt-setting { display: flex; align-items: center; justify-content: space-between; gap: 16rpx; }
-.nt-toolbar { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 0; width: 100%; max-width: 480px; margin: 0 auto; }
+.nt-toolbar { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 0; width: 100%; max-width: 480px; margin: 0 auto; }
 .nt-tool { display: flex; width: 100%; height: 84rpx; max-height: 48px; align-items: center; justify-content: center; padding: 0; white-space: nowrap; font-size: 27rpx; font-weight: 650; }
 .nt-tool-active { color: var(--cr-accent); }
 .nt-tool-editing { background: var(--cr-accent-soft); border-radius: 14rpx; }
@@ -57,6 +57,12 @@
 .nt-backdrop { position: fixed; inset: 0; background: color-mix(in srgb, var(--cr-text) 35%, transparent); z-index: 100; display: flex; align-items: flex-end; }
 .nt-sheet { width: 100%; background: var(--cr-surface); color: var(--cr-text); padding: 24rpx 32rpx calc(36rpx + env(safe-area-inset-bottom)); border-radius: 28rpx 28rpx 0 0; box-sizing: border-box; }
 .nt-sheet.nt-video-dialog { max-width: 620px; max-height: 92vh; overflow-y: auto; margin: 0 auto; padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); }
+.nt-sheet.nt-video-workspace {
+  width: 100%; height: 100%; max-width: none; max-height: none;
+  overflow-y: auto; margin: 0; border: 0; border-radius: 0;
+  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+    max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+}
 .nt-video-actions { display: flex; flex-wrap: wrap; gap: 0 8px; margin-top: 8px; }
 .nt-video-actions button { min-width: 44px; max-width: 100%; min-height: 44px; padding: 4px 8px; font-size: 15px; }
 .nt-review-player { display: block; width: min(100%, calc(56vh * var(--nt-review-ratio))); height: auto; aspect-ratio: var(--nt-review-ratio); margin: 0 auto; }
@@ -134,7 +140,7 @@
   border-radius: 6px;
   background: var(--cr-bg);
 }
-.nt-settings-close {
+.nt-settings-header-button {
   display: grid;
   flex: 0 0 44px;
   height: 44px;
@@ -145,26 +151,48 @@
   color: var(--cr-muted);
   line-height: 1;
 }
+.nt-settings-header-button + .nt-settings-header-button { margin-left: 0; }
 .nt-settings-icon { width: 16px; height: 16px; flex: 0 0 16px; }
-.nt-settings-close .nt-settings-icon { width: 18px; height: 18px; }
+.nt-settings-header-button .nt-settings-icon { width: 18px; height: 18px; }
 .nt-settings-category .nt-settings-icon { width: 14px; height: 14px; flex-basis: 14px; opacity: .7; }
 .nt-settings-rail { display: none; }
 .nt-sheet-content.nt-settings-scroll { flex: 1; height: 0; min-height: 0; }
 .nt-settings-body {
-  padding: 8px max(18px, env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 780px;
+  margin-inline: auto;
+  padding: 8px max(18px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(18px, env(safe-area-inset-left));
 }
 @media (min-width: 721px) {
-  .nt-sheet.nt-settings { display: grid; grid-template-columns: 180px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
-  .nt-settings-head { grid-column: 1 / -1; }
+  .nt-sheet.nt-settings { display: grid; grid-template-columns: 180px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); background: var(--cr-bg); }
+  .nt-sheet.nt-settings::before {
+    content: '';
+    grid-area: 1 / 1;
+    background: var(--cr-surface);
+    border-inline-end: 1px solid var(--cr-line);
+    pointer-events: none;
+  }
+  .nt-theme-light .nt-sheet.nt-settings { --nt-settings-card-bg: color-mix(in srgb, var(--cr-bg) 94%, var(--cr-text)); }
+  .nt-settings-head { grid-area: 1 / 1 / 2 / -1; align-self: start; z-index: 1; border-bottom: 0; pointer-events: none; }
+  .nt-settings-head .nt-settings-header-button { pointer-events: auto; }
+  .nt-sheet.nt-settings .nt-settings-scroll { grid-area: 1 / 2; }
+  .nt-settings-scroll .nt-settings-body {
+    --nt-settings-actions-space: 104px;
+    width: min(780px, calc(100% - var(--nt-settings-actions-space)));
+    margin-right: max(var(--nt-settings-actions-space), calc((100% - 780px) / 2));
+    padding-top: max(16px, env(safe-area-inset-top));
+  }
   .nt-settings-picker { display: none; }
-  .nt-settings-rail { display: block; height: 100%; min-width: 0; }
+  .nt-settings-rail { grid-area: 1 / 1; display: block; min-width: 0; min-height: 0; margin-top: calc(54px + env(safe-area-inset-top)); }
   .nt-settings-rail-items { display: flex; flex-direction: column; gap: 3px; padding: 16px 12px; }
   .nt-settings-rail-button { display: flex; align-items: center; gap: 10px; min-height: 40px; width: 100%; padding: 8px 12px; margin: 0; border-radius: 10px; box-sizing: border-box; font-size: 16px; letter-spacing: normal; text-align: left; color: var(--cr-muted); }
   .nt-settings-rail-button.is-selected { font-weight: 600; background: var(--nt-settings-card-bg); color: var(--cr-text); }
   .nt-settings-rail-button .nt-settings-icon { width: 18px; height: 18px; flex-basis: 18px; }
   .nt-sheet-content.nt-settings-scroll { height: 100%; min-width: 0; }
-  .nt-settings-body { padding: 20px 24px 24px; }
+  .nt-settings-body { padding: 16px 24px env(safe-area-inset-bottom); }
 }
+.nt-settings .nt-settings-body > :last-child { margin-bottom: 0; }
 .nt-settings-card {
   padding: 8px 16px;
   margin-bottom: 16px;
@@ -256,7 +284,7 @@
 .nt-preview image { display: block; width: 100%; height: 210rpx; }
 .nt-draft { box-sizing: border-box; width: 100%; height: 260rpx; padding: 20rpx; color: var(--cr-text); background: var(--cr-surface); border: 1rpx solid var(--cr-line); }
 .nt-rank { display: block; text-align: center; font-size: 22rpx; white-space: nowrap; overflow-x: auto; color: var(--cr-accent); }
-.nt-source { text-align: center; }
+.nt-source { color: var(--cr-text); text-align: center; font-weight: 300; }
 .native-timer [hidden] { display: none !important; }
 .nt-scramble--compact { padding-top: 12rpx; padding-bottom: 12rpx; line-height: 1.25; }
 .nt-category { min-height: 88rpx; display: flex; align-items: center; font-weight: 650; }
@@ -269,6 +297,9 @@
 .nt-histogram-bar { width: 100%; min-height: 2rpx; background: var(--cr-accent); position: relative; }
 .nt-histogram-bar text { position: absolute; bottom: 100%; width: 100%; text-align: center; font-size: 20rpx; color: var(--cr-muted); font-variant-numeric: tabular-nums; }
 .nt-chart-axis { display: flex; justify-content: space-between; }
+.nt-recap-metrics { display: grid; grid-template-columns: minmax(max-content, 1fr) repeat(3, minmax(0, 1fr)); gap: 6px; }
+.nt-recap-metrics > view { display: flex; flex-direction: column; white-space: nowrap; }
+.nt-recap-metrics > view > text:first-child { color: var(--cr-muted); font-size: 12px; }
 .nt-detail-time { display: block; font-size: 64rpx; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .nt-comment { display: block; white-space: pre-wrap; overflow-wrap: anywhere; padding: 16rpx 0; }
 .nt-manual-entry { font-size: 40rpx; color: var(--cr-accent); }
@@ -629,8 +660,14 @@
 .nt-results-mark { font-size: 11px; white-space: nowrap; }
 .nt-results-record .nt-results-pb { color: var(--cr-accent); }
 .nt-solo-scramble .nt-source { flex-wrap: wrap; gap: 6px; }
-.nt-source-title { color: var(--cr-text); font-weight: 600; }
-.nt-source-event { width: 12px; height: 12px; filter: grayscale(1); }
+/* Paint the PNG silhouette in the row's text color for every timer theme. */
+.nt-source-event {
+  width: 12px;
+  height: 12px;
+  filter: drop-shadow(12px 0 0 currentColor);
+  clip-path: inset(0 -12px 0 12px);
+  transform: translateX(-12px);
+}
 .nt-country-flag { width: 20px; height: 15px; flex-shrink: 0; }
 .nt-source .nt-country-flag { width: 1.333333em; height: 1em; }
 .nt-country-flag-marker { box-sizing: border-box; border: 1.5px solid var(--cr-line); }
@@ -718,6 +755,7 @@
 .nt-difficulty-close .nt-icon { width: 16px; height: 16px; }
 .nt-difficulty-choice-bar { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
 .nt-difficulty-choice-bar .nt-control { box-sizing: border-box; min-height: 34px; padding-inline: 9px; border: 1px solid transparent; border-radius: 7px; font-size: 13px; }
+.nt-difficulty-choice-bar button.nt-difficulty-method { color: var(--cr-text); }
 .nt-difficulty-choice-bar .nt-difficulty-palette { min-width: 34px; padding-inline: 4px; }
 .nt-method-stage-options, .nt-difficulty-color-menu { margin-block: 6px; padding: 3px; border: 1px solid var(--cr-line); border-radius: 7px; }
 .nt-method-stage-options { display: grid; grid-template-columns: minmax(0, 1fr); }
@@ -977,7 +1015,7 @@
 .nt-solver-transport .nt-control { flex: 1; min-width: 24px; min-height: 34px; padding: 0; }
 .nt-solver-player .nt-icon { width: 15px; height: 15px; }
 .nt-solver-results-scroll { flex: 1 1 0; height: 0; min-height: 0; }
-.nt-solver-main-player { display: flex; flex-direction: column; height: var(--nt-solver-player-height, auto); min-height: 260px; }
+.nt-solver-main-player { display: flex; flex-direction: column; width: min(100%, 320px); height: var(--nt-solver-player-height, auto); min-height: 260px; }
 .nt-solver-candidates { padding: 6px 0; }
 .nt-solver-candidate-row { display: flex; gap: 4px; align-items: center; min-width: 0; border-radius: 8px; }
 .nt-solver-candidate-row.is-selected { background: var(--cr-accent-soft); }
@@ -989,7 +1027,7 @@
 .nt-solver-compact-candidates { display: none; }
 @media (max-width: 560px) {
   .nt-solver-candidates { display: none; }
-  .nt-solver-main-player { width: min(100%, 240px); height: auto; min-height: 0; margin: 12px auto 0; }
+  .nt-solver-main-player { width: min(100%, 240px); height: auto; min-height: 0; margin-top: 12px; }
   .nt-solver-main-player > .nt-solver-figure { flex: 0 0 auto; width: 100%; height: auto; margin: 0; aspect-ratio: 1; }
   .nt-solver-main-player .nt-solver-player { width: min(100%, 220px); }
   .nt-solver-compact-candidates { position: relative; z-index: 1; display: flex; align-items: center; gap: 6px; min-width: 0; margin-top: 8px; }

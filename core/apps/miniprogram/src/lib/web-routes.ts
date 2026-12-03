@@ -14,7 +14,7 @@ import { publicPageSharePath, type PageShareMessage } from '@cuberoot/shared/pag
 import { nativeWebDestination } from './native-web-destination';
 
 type DiscoveryRouteKey = Exclude<SiteDirectoryEntryId, 'algdb' | 'alg' | 'github'> | 'alg';
-export type WebRouteKey = DiscoveryRouteKey | 'home' | 'training' | 'account' | 'account-link' | 'privacy' | 'renewal-terms' | 'logout' | 'wca-records';
+export type WebRouteKey = DiscoveryRouteKey | 'search' | 'home' | 'training' | 'account' | 'account-link' | 'privacy' | 'renewal-terms' | 'logout' | 'wca-records';
 
 interface WebRouteDefinition {
   title: string;
@@ -116,6 +116,12 @@ function createWebRoutes(): Record<WebRouteKey, WebRouteDefinition> {
     'wca-records': {
       ...discoveryRoutes['wca-results'],
       path: localizedWebsitePath('/wca/results?tab=records'),
+      publicEntry: false,
+    },
+    search: {
+      title: tr({ en: 'Site search', zh: '全站搜索' }),
+      description: tr({ en: 'Search CubeRoot', zh: '搜索魔方根' }),
+      path: localizedWebsitePath('/search'),
       publicEntry: false,
     },
     training: {

@@ -96,14 +96,14 @@ async function prepareOutput(sourceFiles) {
         return;
       }
       // Douyin suppresses its native bar but leaves component mounting to each tab page.
-      const tabPage = douyin && path.match(/^pages\/(timer|tools|account)\/index\.(json|wxml)$/)?.[1];
-      if (tabPage && path.endsWith('.json')) {
+      const tabPage = path.match(/^pages\/(timer|tools|account)\/index\.(json|wxml)$/)?.[1];
+      if (douyin && tabPage && path.endsWith('.json')) {
         const config = JSON.parse(await readFile(file, 'utf8'));
         config.usingComponents = { ...config.usingComponents, 'bottom-nav': '/custom-tab-bar/index' };
         await writeFile(output, JSON.stringify(config));
         return;
       }
-      if (tabPage) {
+      if (douyin && tabPage && path.endsWith('.wxml')) {
         const template = tabPage === 'account' ? await readFile(file, 'utf8')
           : `<include src="../../templates/native-${tabPage}.wxml" />`;
         const visible = tabPage === 'timer' ? "sheet !== 'settings' && sheet !== 'solver' && sheet !== 'bulk'" : '!isTimelineEntry';
@@ -113,6 +113,12 @@ async function prepareOutput(sourceFiles) {
       const page = path.match(/^pages\/(web)\/index\.wxml$/)?.[1];
       if (douyin && page) {
         await writeFile(output, `<include src="../../templates/native-${page}.wxml" />\n`);
+        return;
+      }
+      if (tabPage && path.endsWith('.wxml')) {
+        const template = await readFile(file, 'utf8');
+        // Loaded WeChat web-views own the entire screen and render the website shortcut.
+        await writeFile(output, `${template}\n<site-search wx:if="{{!src && !isTimelineEntry}}" />\n`);
         return;
       }
       await copyFile(file, output);
@@ -130,7 +136,7 @@ function entryPoints(sourceFiles) {
     if (extname(file) !== '.ts') return false;
     if (basename(file) === 'app.ts') return true;
     const sourcePath = relative(sourceRoot, file).replaceAll('\\', '/');
-    if (sourcePath === 'custom-tab-bar/index.ts') return true;
+    if (sourcePath === 'custom-tab-bar/index.ts' || sourcePath === 'components/site-search/index.ts') return true;
     return /^pages\/[^/]+\/index\.ts$/.test(sourcePath);
   });
 }

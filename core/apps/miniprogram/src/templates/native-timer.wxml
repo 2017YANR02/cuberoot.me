@@ -1,3 +1,9 @@
+<template name="nt-results-summary">
+  <button hover-class="press-feedback" class="nt-stats" bindtap="toggleResultsPanel" aria-expanded="{{expanded}}" data-sheet="history" disabled="{{busy}}" aria-label="{{expanded ? copy.resultsPanel.close : copy.results}}">
+      <view wx:if="{{soloStatRows.length}}" wx:for="{{soloStatRows}}" wx:key="label" class="nt-solo-stat"><text>{{item.label}}</text><text>{{item.value}}</text></view>
+      <text wx:if="{{!soloStatRows.length}}" class="nt-solo-stat-empty">{{copy.results}}</text>
+    </button>
+</template>
 <template name="nt-layout-handles">
   <view class="nt-layout-handles">
     <button wx:if="{{!docked}}" class="nt-layout-handle nt-layout-move" hover-class="press-feedback" data-region="{{region}}" data-mode="move" aria-label="{{copy.layoutHandles[region].move}}" bindtouchstart="startLayoutDrag" catchtouchmove="moveLayoutDrag" bindtouchend="endLayoutDrag" bindtouchcancel="cancelLayoutDrag">
@@ -175,7 +181,7 @@
 <view data-timer-surface="page" bindtouchstart="pageTimerTouch" class="native-timer nt-theme-{{appearanceScheme}} {{!battle && !netMode ? 'native-timer--solo' : ''}} {{layoutEditing ? 'native-timer--layout-editing' : ''}}" style="{{appearanceStyle}}{{!battle && !netMode && soloViewportHeight ? ';height:' + soloViewportHeight + 'px' : ''}}">
   <block wx:if="{{!battle && !netMode}}">
   <view data-timer-surface="page" id="nt-toolbar" class="nt-toolbar {{hideChrome ? 'nt-solo-chrome-hidden' : ''}}" aria-hidden="{{hideChrome}}">
-    <button class="nt-tool" bindtap="openSheet" data-sheet="solver" disabled="{{busy || layoutEditing || generating || event !== '333' || !scramble}}" aria-label="{{copy.solver}}" hover-class="press-feedback">
+    <button class="nt-tool" bindtap="openSheet" data-sheet="solver" disabled="{{busy || layoutEditing || generating || !stageSolverAvailable || !scramble}}" aria-label="{{copy.solver}}" hover-class="press-feedback">
       <image class="nt-icon nt-icon-light" src="/assets/tabbar/lightbulb-light.png" aria-hidden="true" />
       <image class="nt-icon nt-icon-dark" src="/assets/tabbar/lightbulb-dark.png" aria-hidden="true" />
     </button>
@@ -190,10 +196,6 @@
     <button id="nt-tool-content" class="nt-tool" bindtap="openSheet" data-sheet="content" disabled="{{busy || layoutEditing}}" aria-label="{{copy.content}} · {{copy.full}}" aria-expanded="{{sheet === 'content'}}" hover-class="press-feedback">{{copy.full}}</button>
     <button id="nt-tool-source" class="nt-tool" bindtap="openSheet" data-sheet="source" disabled="{{busy || layoutEditing}}" aria-label="{{copy.source}} · {{copy.sourceLabels[source]}}" hover-class="press-feedback">{{copy.sourceLabels[source]}}</button>
     <button id="nt-tool-difficulty" class="nt-tool {{difficultyActive ? 'nt-tool-active' : ''}}" bindtap="openSheet" data-sheet="difficulty" disabled="{{busy || layoutEditing || !canUseDifficulty}}" aria-label="{{copy.difficultyTitle}}" hover-class="press-feedback">{{copy.difficulty}}</button>
-    <button class="nt-tool {{layoutEditing ? 'nt-tool-editing' : ''}}" bindtap="toggleLayout" disabled="{{busy}}" aria-label="{{copy.layout}}" aria-pressed="{{layoutEditing}}" hover-class="press-feedback">
-      <image class="nt-icon nt-icon-light" src="/assets/tabbar/layout-template-light.png" aria-hidden="true" />
-      <image class="nt-icon nt-icon-dark" src="/assets/tabbar/layout-template-dark.png" aria-hidden="true" />
-    </button>
     <button class="nt-tool" bindtap="openSheet" data-sheet="settings" disabled="{{busy || layoutEditing}}" aria-label="{{copy.settings}}" hover-class="press-feedback">
       <image class="nt-icon nt-icon-light" src="/assets/tabbar/settings-light.png" aria-hidden="true" />
       <image class="nt-icon nt-icon-dark" src="/assets/tabbar/settings-dark.png" aria-hidden="true" />
@@ -326,10 +328,7 @@
     </view>
   </view>
   <view data-timer-surface="page" class="nt-solo-footer {{soloTightFooter ? 'nt-solo-footer--tight' : ''}} {{soloHorizontalStats ? 'nt-solo-footer--horizontal' : ''}} {{soloCompactStage && preview && !livePreview ? 'nt-solo-footer--docked' : ''}} {{hideChrome ? 'nt-solo-chrome-hidden' : ''}}" aria-hidden="{{hideChrome}}" hidden="{{!!liveAnalysis}}">
-    <button hover-class="press-feedback" class="nt-stats" bindtap="openSheet" data-sheet="history" disabled="{{busy}}" aria-label="{{copy.results}}">
-      <view wx:if="{{soloStatRows.length}}" wx:for="{{soloStatRows}}" wx:key="label" class="nt-solo-stat"><text>{{item.label}}</text><text>{{item.value}}</text></view>
-      <text wx:if="{{!soloStatRows.length}}" class="nt-solo-stat-empty">{{copy.results}}</text>
-    </button>
+    <template is="nt-results-summary" data="{{soloStatRows, copy, busy, expanded: false}}" />
     <text data-timer-surface="page" wx:if="{{rankLine}}" class="nt-rank" aria-label="{{copy.rankHint}}">{{rankLine}}</text>
     <view data-timer-surface="page" wx:if="{{soloCompactStage && preview && !livePreview}}" id="nt-layout-docked-cubeGap" class="nt-solo-docked-preview nt-layout-region">
       <image data-timer-surface="page" mode="aspectFit" src="{{preview}}" style="height: {{soloCompactCubeHeight}}px" binderror="imageError" aria-label="{{copy.preview}}" />
@@ -418,7 +417,7 @@
   </block>
   <template wx:if="{{sheet === 'device-management' && deviceManagement.kind === 'smart-cube'}}" is="nt-smart-cube-device" data="{{device: deviceManagement, error: deviceError || deviceManagement.error}}" />
   <view wx:elif="{{sheet}}" id="nt-backdrop" class="nt-backdrop {{toolbarMenu ? 'nt-backdrop--popover' : ''}} {{sheet === 'statistics' && !resultsWorkspace ? 'nt-statistics-backdrop' : ''}} {{resultsWorkspace && (sheet === 'history' || sheet === 'statistics') ? 'nt-results-backdrop' : ''}} {{sheet === 'settings' ? 'nt-settings-backdrop' : ''}} {{sheet === 'bulk' ? 'nt-bulk-backdrop' : ''}} {{sheet === 'solver' ? 'nt-solver-screen-backdrop' : ''}} {{sheet === 'device-management' ? 'nt-device-backdrop nt-smart-timer-backdrop' : ''}} {{sheet === 'device-management' && deviceManagement.kind === 'stackmat' ? 'nt-stackmat-backdrop' : ''}}" bindtap="closeSheet">
-    <view class="nt-sheet {{toolbarMenuLeaving ? 'nt-sheet--leaving' : ''}} {{toolbarMenu ? 'nt-sheet--popover nt-sheet--' + sheet : ''}} {{sheet === 'statistics' && !resultsWorkspace ? 'nt-statistics-dialog' : ''}} {{resultsWorkspace && (sheet === 'history' || sheet === 'statistics') ? 'nt-results-panel' : ''}} {{sheet === 'settings' ? 'nt-settings' : ''}} {{sheet === 'bulk' ? 'nt-bulk-dialog' : ''}} {{sheet === 'video' ? 'nt-video-dialog' : ''}} {{sheet === 'solver' ? 'nt-solver-screen' : ''}} {{sheet === 'device-management' ? 'nt-device-dialog' : ''}}" style="{{toolbarMenuStyle}}">
+    <view class="nt-sheet {{toolbarMenuLeaving ? 'nt-sheet--leaving' : ''}} {{toolbarMenu ? 'nt-sheet--popover nt-sheet--' + sheet : ''}} {{sheet === 'statistics' && !resultsWorkspace ? 'nt-statistics-dialog' : ''}} {{resultsWorkspace && (sheet === 'history' || sheet === 'statistics') ? 'nt-results-panel' : ''}} {{sheet === 'settings' ? 'nt-settings' : ''}} {{sheet === 'bulk' ? 'nt-bulk-dialog' : ''}} {{sheet === 'video' ? (reviewVideoPath ? 'nt-video-workspace' : 'nt-video-dialog') : ''}} {{sheet === 'solver' ? 'nt-solver-screen' : ''}} {{sheet === 'device-management' ? 'nt-device-dialog' : ''}}" style="{{toolbarMenuStyle}}">
       <view wx:if="{{resultsWorkspace && (sheet === 'history' || sheet === 'statistics')}}" class="shell-panel-tabs">
         <button class="shell-panel-tab {{sheet === 'history' ? 'active' : ''}}" data-sheet="history" bindtap="switchResultsTab" aria-pressed="{{sheet === 'history'}}" hover-class="press-feedback">{{copy.resultsPanel.times}}</button>
         <button class="shell-panel-tab {{sheet === 'statistics' ? 'active' : ''}}" data-sheet="statistics" bindtap="switchResultsTab" aria-pressed="{{sheet === 'statistics'}}" hover-class="press-feedback">{{copy.resultsPanel.stats}}</button>
@@ -433,7 +432,8 @@
         <picker class="nt-settings-picker" range="{{settingsCategories}}" range-key="label" value="{{settingsCategoryIndex}}" bindchange="selectSettingsCategory" aria-label="{{settingsMenuCopy.categories}}">
           <view class="nt-settings-category"><text>{{settingsCategories[settingsCategoryIndex].label}}</text><template is="nt-settings-icon" data="{{icon: 'chevron-down'}}" /></view>
         </picker>
-        <button class="nt-settings-close" hover-class="press-feedback" bindtap="closeSheet" aria-label="{{settingsMenuCopy.close}}"><template is="nt-settings-icon" data="{{icon: 'x'}}" /></button>
+        <button wx:if="{{!battle && !netMode}}" class="nt-settings-header-button" hover-class="press-feedback" bindtap="toggleLayout" disabled="{{busy}}" aria-label="{{copy.layout}}"><template is="nt-settings-icon" data="{{icon: 'layout-template'}}" /></button>
+        <button class="nt-settings-header-button" hover-class="press-feedback" bindtap="closeSheet" aria-label="{{settingsMenuCopy.close}}"><template is="nt-settings-icon" data="{{icon: 'x'}}" /></button>
       </view>
       <view wx:elif="{{sheet === 'difficulty'}}" class="nt-sheet-header nt-difficulty-header">
         <text>{{copy.difficultyTitle}}</text>
@@ -549,6 +549,9 @@
             <scroll-view scroll-y="{{true}}" class="nt-solver-settings-content {{solverRestrictionOpen && stageRestriction.length ? 'is-expanded' : ''}}">
               <button class="nt-setting nt-solver-setting-toggle" bindtap="toggleStageReveal" hover-class="press-feedback" aria-pressed="{{solverReveal}}">
                 <text>{{copy.solverProgressiveReveal}}</text><view class="nt-settings-switch {{solverReveal ? 'is-checked' : ''}}" aria-hidden="true"><view class="nt-settings-switch-thumb"></view></view>
+              </button>
+              <button class="nt-setting nt-solver-setting-toggle" bindtap="toggleStageMask" hover-class="press-feedback" aria-pressed="{{solverMaskEnabled}}">
+                <text>{{copy.solverMask}}</text><view class="nt-settings-switch {{solverMaskEnabled ? 'is-checked' : ''}}" aria-hidden="true"><view class="nt-settings-switch-thumb"></view></view>
               </button>
               <view class="nt-solver-settings-limits">
                 <view><text>{{copy.solverMoveLimit}}</text><picker range="{{stageSlackOptions}}" value="{{stageSlackIndex}}" data-field="slack" bindchange="changeStageOptions" aria-label="{{copy.solverMoveLimit}}"><view class="nt-control">{{stageSlackOptions[stageSlackIndex]}}</view></picker></view>
@@ -1208,7 +1211,7 @@
         <text class="nt-detail-time" selectable="{{true}}">{{detail.result}}</text><text class="nt-hint">{{detail.date}}</text>
         <view class="nt-setting"><text>{{copy.event}}</text><text>{{detail.eventName}}</text></view>
         <view class="nt-setting"><text>{{copy.rawTime}}</text><text>{{detail.rawTime}}</text></view>
-        <view class="nt-setting"><text>{{copy.penalty}}</text><picker range="{{penaltyLabels}}" value="{{penaltyIndex}}" bindchange="changeDetailPenalty"><view class="nt-control">{{penaltyLabels[penaltyIndex]}}</view></picker></view>
+        <view class="nt-setting"><picker aria-label="{{copy.penalty}}" range="{{penaltyLabels}}" value="{{penaltyIndex}}" bindchange="changeDetailPenalty"><view class="nt-control">{{penaltyLabels[penaltyIndex]}}</view></picker></view>
         <view wx:if="{{detail.inspection}}" class="nt-setting"><text>{{copy.inspectionTime}}</text><text>{{detail.inspection}}</text></view>
         <view wx:if="{{detail.deviceName}}" class="nt-setting"><text>{{copy.device}}</text><text>{{detail.deviceName}}</text></view>
         <view wx:if="{{detail.source}}" class="nt-setting"><text>{{copy.source}}</text><text>{{detail.source}}</text></view>
@@ -1243,7 +1246,12 @@
         <text wx:if="{{recapLoading}}" class="nt-hint" aria-role="status">{{copy.solving}}</text>
         <text wx:if="{{formError}}" class="nt-error" aria-role="alert">{{formError}}</text>
         <block wx:if="{{recapFrame}}">
-          <view class="nt-setting"><text>{{copy.recapTurns}} {{recapSummary.moves}}</text><text>TPS {{recapSummary.tps}}</text><text wx:if="{{recapSummary.fluency != null}}">{{copy.recapFluency}} {{recapSummary.fluency}}%</text></view>
+          <view class="nt-recap-metrics">
+            <view><text>{{copy.entry.time}}</text><text>{{recapSummary.time}}</text></view>
+            <view><text>STM</text><text>{{recapSummary.moves}}</text></view>
+            <view><text>TPS</text><text>{{recapSummary.tps}}</text></view>
+            <view><text>{{copy.recapFluency}}</text><text>{{recapSummary.fluency != null ? recapSummary.fluency + '%' : '–'}}</text></view>
+          </view>
           <view class="nt-solver-playback">
             <view class="nt-live-cube nt-recap-cube">
               <image wx:if="{{!recapCanvasReady}}" src="{{recapFrame.image}}" mode="aspectFit" aria-label="{{copy.preview}}" />
@@ -1319,6 +1327,9 @@
       <view wx:if="{{sheet === 'statistics' && statistics}}" class="nt-statistics-footer">
         <button class="nt-statistics-action" bindtap="copyStatistics" hover-class="press-feedback">{{statisticsCopied ? statistics.copy.copied : statistics.copy.copy}}</button>
         <button class="nt-statistics-action" bindtap="closeSheet" hover-class="press-feedback">{{copy.close}}</button>
+      </view>
+      <view wx:if="{{resultsWorkspace && (sheet === 'history' || sheet === 'statistics')}}" class="nt-solo-footer {{soloHorizontalStats ? 'nt-solo-footer--horizontal' : ''}}">
+        <template is="nt-results-summary" data="{{soloStatRows, copy, busy, expanded: true}}" />
       </view>
       <view wx:if="{{sheet === 'bulk'}}" class="nt-bulk-actions">
         <button wx:if="{{bulkBatch}}" class="nt-bulk-button" bindtap="exportBulkScrambles" data-action="copy" hover-class="press-feedback">{{bulkCopied ? copy.bulkCopied : copy.bulkCopy}}</button>

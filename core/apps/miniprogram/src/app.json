@@ -19,6 +19,7 @@
     "pages/preferences/index",
     "pages/payouts/index"
   ],
+  "usingComponents": { "site-search": "/components/site-search/index" },
   "lazyCodeLoading": "requiredComponents",
   "navigateToMiniProgramAppIdList": [
     "wxbd687630cd02ce1d"

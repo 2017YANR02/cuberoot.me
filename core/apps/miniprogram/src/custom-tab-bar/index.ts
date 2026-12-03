@@ -1,10 +1,12 @@
+import { getStoredSession } from '../lib/auth';
+import { miniProgramAvatar } from '../lib/navigation-avatar';
 import { tabBarAppearance } from '../lib/appearance';
 import { getMiniProgramLocale } from '../lib/i18n';
 import { miniProgramApi } from '../lib/platform';
 
 const tabs = [
   { route: 'pages/timer/index', icon: 'clock-3', zh: '计时', en: 'Timer' },
-  { route: 'pages/tools/index', icon: 'grid-2x2', zh: '工具', en: 'Tools' },
+  { route: 'pages/tools/index', icon: 'tools-navigation', zh: '工具', en: 'Tools' },
   { route: 'pages/account/index', icon: 'user-round', zh: '我的', en: 'Me' },
 ];
 
@@ -21,7 +23,7 @@ function currentSlot() {
 const frames = new WeakMap<object, { timer?: ReturnType<typeof setTimeout> }>();
 
 Component({
-  data: { tabs, selected: -1, position: 0, locale: 'zh', ...tabBarAppearance() },
+  data: { tabs, searchOpen: false, avatarUrl: '', selected: -1, position: 0, locale: 'zh', ...tabBarAppearance() },
   lifetimes: {
     attached() { this.refresh(); },
     detached() { this.stopMotion(); },
@@ -31,11 +33,21 @@ Component({
     hide() { this.stopMotion(); },
   },
   methods: {
+    searchChanged(event: WechatMiniprogram.CustomEvent<{ open: boolean }>) {
+      this.setData({ searchOpen: event.detail.open });
+    },
     stopMotion() {
       clearTimeout(frames.get(this)?.timer);
       frames.delete(this);
     },
+    refreshAvatar() {
+      this.setData({ avatarUrl: miniProgramAvatar(getStoredSession()?.user) });
+    },
+    avatarFailed(event: WechatMiniprogram.CustomEvent) {
+      if (event.currentTarget.dataset.url === this.data.avatarUrl) this.setData({ avatarUrl: '' });
+    },
     refresh() {
+      this.refreshAvatar();
       const selected = currentSlot();
       if (selected < 0) return;
       this.stopMotion();

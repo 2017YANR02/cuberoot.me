@@ -1,3 +1,4 @@
+import { isAvatarSource, isClawdAvatarPreset, type AvatarSource } from '@cuberoot/shared/account-avatar';
 import { API_ORIGIN } from './runtime-config';
 import { isValidDisplayName, normalizeDisplayName } from '@cuberoot/shared/account';
 import {
@@ -42,6 +43,8 @@ export interface SessionUser {
   wcaId: string | null;
   name: string;
   avatar?: string;
+  avatarSource?: AvatarSource;
+  avatarPreset?: string | null;
 }
 
 export interface SessionData {
@@ -100,6 +103,8 @@ function decodeStoredSessionUser(value: unknown): SessionUser | null {
     ...(user.uid === undefined ? {} : { uid: user.uid }),
     wcaId,
     name,
+    ...(isAvatarSource(user.avatarSource) ? { avatarSource: user.avatarSource } : {}),
+    ...(isClawdAvatarPreset(user.avatarPreset) ? { avatarPreset: user.avatarPreset } : {}),
     ...(user.avatar === undefined ? {} : { avatar: user.avatar }),
   };
 }
@@ -141,22 +146,31 @@ function readStoredSessionValue(): StoredSessionRead {
   }
 }
 
+export function refreshNavigationAvatar() {
+  // A tab may not be mounted yet. Its onShow retries without affecting the session write.
+  try {
+    if (typeof getApp === 'function') getApp<{ refreshNavigationAvatar?(): void }>()?.refreshNavigationAvatar?.();
+  } catch { /* Native navigation is unavailable during startup or teardown. */ }
+}
+
 function removeStoredSessionValue(): boolean {
   try {
     miniProgramApi().removeStorageSync(SESSION_STORAGE_KEY);
-    return true;
   } catch {
     return false;
   }
+  refreshNavigationAvatar();
+  return true;
 }
 
 function writeStoredSessionValue(session: SessionData): boolean {
   try {
     miniProgramApi().setStorageSync(SESSION_STORAGE_KEY, session);
-    return true;
   } catch {
     return false;
   }
+  refreshNavigationAvatar();
+  return true;
 }
 
 interface JsonRequestOptions {
