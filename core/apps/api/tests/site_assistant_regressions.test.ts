@@ -153,7 +153,7 @@ it('uses authoritative clauses before a conflicting summary in one checked compo
     return modelResponse({answerKind:'grounded',answer:'单个中心盖脱落不自动判 DNF。 [[wca:regulations:5]]',sourceIds:['wca:regulations:5']});
   });
   const result=await answerSiteQuestion('根据本站 WCA 魔方故障规则，中心盖脱落一定判 DNF 吗？','zh',config,AbortSignal.timeout(4000),fetcher);
-  expect(result.sources[0].href).toContain('worldcubeassociation.org/regulations/');expect(models).toBe(1);
+  expect(result.sources[0].href).toBe(WCA_REGULATIONS_URL+'#5b');expect(models).toBe(1);
 });
 
 it.each([false,true])('opens one request circuit and preserves independent evidence (malformed answer: %s)',async malformed=>{

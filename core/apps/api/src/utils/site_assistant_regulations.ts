@@ -1,10 +1,12 @@
+import {assistantPhraseWords} from '@cuberoot/shared/site-assistant';
+import type {ReadAssistantIntent} from './site_assistant_intent_read.js';
 import {parseHTML} from 'linkedom';
 import {knowledgeTokens} from './site_assistant_knowledge.js';
 import type {AssistantContext} from './site_assistant_context.js';
 
 // Fixed authority, never a model/user supplied fetch destination. This reader
 // supplements the public site's explanatory excerpts with the actual clauses.
-export const WCA_REGULATIONS_URL='https://www.worldcubeassociation.org/regulations/';
+export const WCA_REGULATIONS_URL='https://www.worldcubeassociation.org/regulations';
 export const WCA_REGULATIONS_MIRROR_URL='https://next.cuberoot.me/en/regulation/full';
 const articles:Record<string,string>={officials:'1',competitors:'2',puzzles:'3',scrambling:'4',defects:'5',environment:'7',events:'9','solved-state':'10',incidents:'11',notation:'12','speed-solving':'A',blindfolded:'B','one-handed':'C','fewest-moves':'E','multi-blind':'H','head-to-head':'I'};
 export function regulationArticle(href:string){return articles[href.replace(/^\/regulation\//,'').split('#')[0]];}
@@ -19,7 +21,7 @@ export function savedRegulationChapter(context:AssistantContext|undefined,id:str
   const articleId=(sourceId:string)=>sourceId.replace(/^wca:clause:(\d+[a-z]|[A-Z]\d)[a-z\d]*\+*$/,(_id,family:string)=>'wca:regulations:'+family.slice(0,-1));
   const chapter=articleId(id);
   const source=context?.sources.find(s=>(s.id===id || (id===chapter && articleId(s.id)===chapter)) && s.read &&
-    [WCA_REGULATIONS_URL,WCA_REGULATIONS_MIRROR_URL].some(url=>s.href.startsWith(url+'#') && (!s.id.startsWith('wca:clause:') || s.href===url+'#'+s.id.slice(11))));
+    [WCA_REGULATIONS_URL,WCA_REGULATIONS_URL+'/',WCA_REGULATIONS_MIRROR_URL].some(url=>s.href.startsWith(url+'#') && (!s.id.startsWith('wca:clause:') || s.href===url+'#'+s.id.slice(11))));
   return source ? regulationChapterHref(chapter) : undefined;
 }
 
@@ -159,8 +161,112 @@ export function inspectionStartTimes(question:string):number[]|undefined {
 }
 
 type InspectionScenario =
-  | {kind:'standard'|'independent-stop';times:number[]}
-  | {kind:'head-to-head'};
+  | {kind:'standard'|'independent-stop'|'penalties';times:number[]}
+  | {kind:'head-to-head'} | {kind:'alignment';angle?:number};
+
+const rulingWords=assistantPhraseWords(`
+  调回 上轮 上一档 仍 有 回到 与 按 算 真正 读数 判什么 数字 同判 罚则 改变 改 仍然 多一点 判得 会改判 后来 修正 判断
+  前一轮 同档 改回 当作 处理 才起表 还同判
+  outcome anything try on that penalty remains any from change reads final last time one more
+
+  为 这项 这次 上次 换回 若读成 会 变 退到 替换成 了 这把 退到 再起表 改判为 上一轮 哪一档 退到 什么 不考虑 因素 换为 该不该 退到 读成 一样吗 档 只 比较 现在是 改到 那档 假设 这两次 不 同 同一档 一档 即 如果再多
+  final verdict still instead actually stopped scenario gets get stay back it single stops with single misaligned by angle settles change that call same layer degrees off revise measurement cross threshold
+  return everything previous rests puzzle timer would you at otherwise
+  改 要不要 一致 判罚 选手 经过 需要 之前 的 适用 不要 两次 条件 一样 从 开始 还原 换成
+  普通 三阶 观察 秒 就 起表 光看 时间 会罚吗 那 要是 正好 才 启动 我记错了 是 开始 结论变吗
+  如果 卡在 整 呢 其余 都 复原 停表 静止时 只有 一个 外层 偏了 度 算完成吗 同一层 如果是
+  其他 都没动 呢 把 那个 角度 改成 刚好 是罚还是不罚 刚量清楚 实际是 只偏 那一层
+  揭罩 后 到 手 离开 计时器 用了 这 把 因为 怎么判 计时 原判 还 成立 吗 若 秒表 显示 时 还是 刚才 那个 判法
+  改读 跟 上一问 一样 停表后 一层 差 对齐 判 几 罚时 更正 偏差 还在 停稳时 恰好 上一次 相比 判罚 变不变 重测
+  和 上一个 比较 一下 一 是 还
+  比赛 从 裁判 揭罩 到 我 起表 一共 仅考虑 观察 超时 该 读数 其实是 罚则 有变化 再 假定 就在 和 前一把 比
+  改为 会不会 结论 再变 我 停表时 偏离 别的 全好 罚多少 有没有 跨过 判罚 边界 往内 一点 跟刚刚 一样吗 现在 量到 是否 不罚
+  regular attempt dnf or a time penalty misread re-evaluate re evaluate precisely which side cutoff am on use did this time
+  only rests away do receive set would how about dot all else equal raise does flip
+  速拧 要 罚 假设 别的 相同 只把 读数 换成 要 改判 再 改成 原来 罚则 改回 那次 什么
+  那 恰好 的 在 同一档 罚则 里 和 是
+  the is solved except for one layer resting off now measure it at tell me if changes suppose rests instead
+  does stand reduce increase same offset any change in verdict what s ruling this time
+  except for at rest does it count as without penalty replace with the call move a fraction farther new
+  degrees layer outer an ordinary in solve timer after of applies to this assume elapsed decision no reading was update verdict
+  correction again start finish points there any is as just before
+  normal wca inspection lasted seconds before i started how is the attempt scored what if had at instead
+  make that any penalty now about exactly on same clock my 3x3 otherwise solved one outer layer degrees
+  off when it stops suppose that by change offset to same ruling and still just solved
+`);
+function numericRuling(q:string,prior?:InspectionScenario):InspectionScenario|undefined {
+  let text=q.toLowerCase().replace(/3[x×]3/g,'3x3').replace(/outer-layer/g,'outer layer').replace(/re-evaluate/g,'re evaluate');
+  const replace=/\breplace (\d+(?:\.\d+)?) with (?=\d)/.exec(text);
+  if(replace && prior?.kind==='alignment' && Number(replace[1])===prior.angle)text=text.replace(replace[0],'');
+  // A quoted +2 is the previous penalty, not a second measured angle.
+  if(prior?.kind==='alignment')text=text.replace(/does the \+2 stand/g,'does it stand');
+  if(prior?.kind==='standard' && prior.times.length===1) {
+    const reference=/和刚才的\s*(\d+(?:\.\d+)?)\s*秒/.exec(text);
+    if(reference && Number(reference[1])===prior.times[0])text=text.replace(reference[0],'');
+  }
+  if(prior?.kind==='standard' && prior.times.length===1) {
+    const adjustment=/再(多|少)\s*(\d+(?:\.\d+)?)\s*秒[,，]\s*即\s*(\d+(?:\.\d+)?)\s*秒/.exec(text);
+    if(adjustment && Math.abs(prior.times[0]+(adjustment[1]==='多'?1:-1)*Number(adjustment[2])-Number(adjustment[3]))<1e-8)
+      text=text.replace(adjustment[0],adjustment[3]+' 秒');
+  }
+  const operands=text.replace(/3x3/g,'').match(/\d+(?:\.\d+)?/g);
+  if (operands?.length!==1 || !rulingWords(text.replace(/['’]/g,' ').replace(/3x3|\d+(?:\.\d+)?/g,m=>m==='3x3'?'3x3':' ').replace(/[.;]/g,' ')))return;
+  const n=Number(operands[0]);
+  if ((prior?.kind==='alignment' && !/秒|seconds|inspection/.test(text) || /度|degrees|offset|layer/.test(text) && /三阶|3x3/.test(text) && /一层|外层|(?:one|outer) layer/.test(text)) && n<=90)
+    return {kind:'alignment',angle:n};
+  if (!/度|degrees|offset|layer/.test(text) && (prior?.kind==='standard' || /观察|inspection/.test(text) || /揭罩/.test(text) && /起表|启动计时/.test(text)))
+    return {kind:'standard',times:[n]};
+}
+/** An unfamiliar paraphrase can replace one measurement in the verified
+ * scenario. Only the user's literal supplies the value; the official clauses
+ * below supply both verdicts. A classifier cannot introduce a number or rule. */
+export async function interpretRulingEdit(question:string, saved:{unit:'degrees'|'seconds';value:number}|undefined, read:ReadAssistantIntent):Promise<InspectionScenario|undefined> {
+  let text=question.normalize('NFKC').replace(/3\s*[×x]\s*3(?:\s*[×x]\s*3)?/gi,'三阶');
+  if(text.length>200 || headToHead.test(text) || otherIncident.test(text.replace(/秒表(?=改读|读数)/g,'读数').replace(/碰到(?=边界|阈值)/g,'达到').replace(/\breset (?:just )?the measurement\b/i,'revise the reading')))return;
+  // In an explicit old → new correction only the second literal is the
+  // measurement. Verify the first against the actual last reading.
+  const replacement=/(?:把|将|刚才(?:的)?|\bchange\s+|\breplace\s+)(\d+(?:\.\d+)?)\s*(秒|度|seconds?|degrees?)?\s*(?:应为|改作|更正为|改为|换成|改成|to\b|with\b)\s*(?=\d)/i.exec(text);
+  if(saved && replacement && Number(replacement[1])===saved.value && (!replacement[2] ||
+      (/秒|seconds?/i.test(replacement[2])===(saved.unit==='seconds'))))text=text.replace(replacement[0],'');
+  const operand=/(\d+(?:\.\d+)?)\s*(seconds?\b|秒|degrees?\b|度|°)/i.exec(text);
+  if(!operand || /[\d+−-]/.test(text.replace(operand[0],'')))return;
+  const seconds=/^(?:秒|seconds?)/i.test(operand[2]);
+  const value=Number(operand[1]);
+  if(value>(seconds?120:90) || saved && seconds!==(saved.unit==='seconds'))return;
+  // A correction with one absolute reading and an explicit comparison can
+  // reuse the saved scenario. Keep compound incidents and relative changes
+  // on the interpreter path, where additional conditions can be examined.
+  const scenario:InspectionScenario=seconds?{kind:'standard',times:[value]}:{kind:'alignment',angle:value};
+  const compare=/紧前的结论|上(?:次的|一)档|上一轮结论|前一条.{0,8}一致|和刚才一样|一判|罚得|罚则沿用|判法|判行|这档|同档|上.{0,3}判|判还|处罚|有区别|换档|原判|那档|该判|怎么判|同判|判得|还判|同一档|判罚|裁决|改判|跨档|档.{0,5}变|相比.{0,8}判|罚时|前次结论|罚则|前一档|同一档|照.{0,5}判|照样罚|一个结论|上一个结果|结果.{0,5}变|\b(?:call|rule|ruling|decision|penalty|category|bracket|outcome|verdict|punishment|score it)\b/i;
+  const otherConditions=/少了|多了|多用|提前了|延后了|增加|缩短|减少|加上|两层|第二层|五阶|四阶|二阶|一角|角块|棱块|换手|双手|也偏|也歪|另外|还要(?:查|算|问|看|再)|顺便|并且|换项目|单手|成绩是|多花|比赛成绩|气温|室温|温度|摄氏|华氏|\b(?:temperature|weather|speed|additional|another layer|two layers|another face|second face|corner|edge piece|one.hand(ed)?|by more|longer|shorter|earlier by|later by|also|plus|minus|and then|twist|touch|solve time)\b/i;
+  const relative=/(?:多|少|加|减|提前|延后|增加|减少|increase by|reduce by|add|subtract)\s*$/i.test(text.slice(0,operand.index)) ||
+    /^\s*(?:以上|以下|以内|之内|多一点|左右|more|less|earlier|later)/i.test(text.slice(operand.index+operand[0].length));
+  if(relative || otherConditions.test(text.replace(/量多了[,，]应是/g,'校正为')))return;
+  // Punctuation may separate the reading from its comparison. Defer any
+  // additional question instead of dropping it after answering the ruling.
+  const clauses=text.split(/[;；?!？！。]/).map(part=>part.trim()).filter(Boolean);
+  if(saved && compare.test(text) && clauses.every(part=>part.includes(operand[0]) || compare.test(part)))return scenario;
+  if(!saved && !(/三阶/.test(text) && (seconds
+    ? /观察|inspection/i.test(text) && /起表|启动|start/i.test(text)
+    : /(?:one|single) outer (?:face|layer)|一(?:个)?外层/i.test(text) && /solved|复原|at rest after the stop|(?:end of|after).{0,30}solve.{0,25}only one outer (?:face|layer)/i.test(text))))return;
+  if(!saved && seconds && /(?:揭罩|揭开罩子|uncovers?).{0,24}(?:起表|启动计时器|start.{0,5}timer)/i.test(text) &&
+     compare.test(text) && !stopping.test(text) && !/第一转|首转|首次转动|first (?:move|turn)|同时|另外|还想|例外|except/i.test(text))return scenario;
+  if(!saved && !seconds && /(?:only|just) one outer (?:face|layer)/i.test(text) &&
+     /\b(?:at rest|rests?|resting)\b/i.test(text) && compare.test(text) &&
+     clauses.every(part=>part.includes(operand[0]) || compare.test(part)))return scenario;
+  const result=await read('Identify the ordinary WCA scenario. If previous is absent, the question itself must establish the stated initial scenario. Otherwise interpret it as a follow-up. Return {"edit":"measurement"} only for one specified absolute measurement of the stated ordinary attempt, with all other conditions unchanged, and the only request is for its ruling or comparison to the immediately preceding ruling. Reject other units, another subject, exceptions, a duration added or subtracted, multiple incidents, hypotheticals about a different procedure or additional requests. Otherwise return null.',
+    {question,scenario:seconds?'ordinary inspection from uncover to timer start':'otherwise solved 3x3 with one outer layer misaligned at rest',previous:saved?.value??null});
+  if(!result || typeof result!=='object' || Object.keys(result).length!==1 || !('edit' in result) || result.edit!=='measurement')return;
+  return scenario;
+}
+export function conversationRuling(question:string,history:{role:string;content:string}[], saved?:{unit:'degrees'|'seconds';value:number}) {
+  // Earlier exceptions or unrelated subjects end the ordinary-rule scenario.
+  let prior:InspectionScenario|undefined;
+  for(const msg of history)if(msg.role==='user')prior=numericRuling(msg.content,prior)??inspectionScenario(msg.content);
+  if(saved)prior=saved.unit==='degrees'?{kind:'alignment',angle:saved.value}:{kind:'standard',times:[saved.value]};
+  const current=numericRuling(question,prior)??(!history.length ? inspectionScenario(question):undefined);
+  return {current,prior};
+}
 
 export function inspectionScenario(question:string):InspectionScenario|undefined {
   if (otherIncident.test(question)) return;
@@ -170,6 +276,10 @@ export function inspectionScenario(question:string):InspectionScenario|undefined
         !/报时|倒数|倒计时|countdown|callouts?|同时.*普通|compare|分别/i.test(question)) return {kind:'head-to-head'};
     return;
   }
+  const ordinary=question.trim().replace(/[？?。.!！]+$/u,'');
+  if (/^(?:停表后魔方还差一点没对齐[,，]规则怎么判|how do the rules handle a cube that is slightly misaligned when the timer stops)$/i.test(ordinary)) return {kind:'alignment'};
+  const offset=/^(?:三阶(?:停表后|结束后)只有一层偏了\s*(\d+(?:\.\d+)?)\s*度[，,](?:会加罚吗|其他都对好[，,]要加几秒)|after a 3x3 solve one outer layer is off by (?:exactly )?(\d+(?:\.\d+)?) degrees[.] is it solved under the rules)$/i.exec(ordinary);
+  if(offset && Number(offset[1]??offset[2])<=90)return {kind:'alignment',angle:Number(offset[1]??offset[2])};
   if (stopping.test(question)) {
     // Only split explicitly independent attempts. A stop in the same solve can
     // carry cumulative penalties and needs the full rule reader.
@@ -184,6 +294,13 @@ export function inspectionScenario(question:string):InspectionScenario|undefined
     const times=inspectionStartTimes(parts[0]+' WCA');
     return times?.length===1 ? {kind:'independent-stop',times} : undefined;
   }
+  const overview=/^(?:WCA\s*)?(?:比赛)?观察(?:时间|用时)?超过\s*15\s*秒(?:会怎样|怎么办|怎么判)$|^what happens if inspection exceeds 15 seconds in a WCA competition$|^(?:WCA\s*)?\+2\s*和\s*DNF\s*分别在什么情况下判罚$|^when does a solve receive a \+2 penalty or a DNF$/i.test(ordinary);
+  const examples=/^(?:请分别举一个比赛加两秒和\s*DNF\s*的例子|can you give one WCA example of a \+2 and one example of a DNF)$/i.test(ordinary);
+  if(examples)return {kind:'standard',times:[16,18]};
+  if(/^(?:裁判|三阶)?观察(?:计时到|用时)?\s*(?:正好\s*)?\d+(?:\.\d+)?\s*秒(?:和\s*(?:正好\s*)?\d+(?:\.\d+)?\s*秒)?(?:我才启动[,，]三阶怎么算|分别怎样判|才启动[,，]分别是加秒还是\s*DNF)$/i.test(ordinary)
+    || /^at exactly \d+(?:\.\d+)? seconds of inspection, what penalty applies$/i.test(ordinary))
+    return {kind:'standard',times:[...ordinary.matchAll(/(\d+(?:\.\d+)?)\s*(?:秒|seconds)/gi)].map(m=>Number(m[1]))};
+  if(overview)return {kind:/DNF/i.test(ordinary)?'penalties':'standard',times:[]};
   const times=inspectionStartTimes(question);
   return times && {kind:'standard',times};
 }
@@ -333,10 +450,20 @@ export function fewestMovesVerdict(html:string,url:string,kind:'inverse'|'time',
   return rules.result(answer+' '+rules.cite(id),[id]);
 }
 
-export function inspectionVerdicts(html:string, sourceUrl:string, scenario:InspectionScenario, lang:'zh'|'en') {
+export function inspectionVerdicts(html:string, sourceUrl:string, scenario:InspectionScenario, lang:'zh'|'en', prior?:InspectionScenario) {
   const read=readVerdictClauses(html,sourceUrl,lang);
   if (!read) return;
   const {clause,cite,result}=read;
+  if(scenario.kind==='alignment') {
+    const limit=clause('10f1').match(/NxNxN Cubes: at most (\d+) degrees/i);
+    if(!limit || !/without penalty/i.test(clause('10e2')) || !/one move.*\+2 seconds/i.test(clause('10e3')) || !/DNF/i.test(clause('10e4'))) return;
+    const answer=lang==='zh'?`看停表后静止的状态。以三阶为例，相邻层偏差不超过 ${limit[1]}°（含边界）且其余已复原，不罚。超出容差后，若只需再走一步就复原，加 2 秒；需要多于一步则为 DNF。其他项目按各自的容差判定。`:`Judge the resting state. On a 3×3, a layer offset of at most ${limit[1]}° is within tolerance. If otherwise solved, there is no penalty. Outside tolerance, one move left is +2 seconds and more than one is DNF. Tolerances vary by puzzle.`;
+    const ids=['10f1','10e2','10e3','10e4'];
+    const ruling=scenario.angle===undefined?'':scenario.angle+'° '+(scenario.angle<=Number(limit[1])?(lang==='zh'?'在容差内，不罚。':'is within tolerance, no penalty. '):(lang==='zh'?'超出容差，仅此一层错位，加 2 秒。':'is outside tolerance, +2 seconds for that single misaligned layer. '));
+    const changed=prior?.kind==='alignment' && prior.angle!==undefined && scenario.angle!==undefined
+      ? ((prior.angle<=Number(limit[1]))===(scenario.angle<=Number(limit[1])) ? (lang==='zh'?'判罚不变。':'Same ruling. ') : (lang==='zh'?'判罚改变。':'The ruling changes. ')) : '';
+    return result(changed+ruling+answer+' '+ids.map(cite).join(' '),ids);
+  }
   if (scenario.kind==='head-to-head') {
     if (!/usual penalties.*do not apply in Head to Head/i.test(clause('I4c6')) ||
         !/14 seconds.*GO.*intentionally delaying.*DNF.*discretion/i.test(clause('I4c5')) ||
@@ -370,9 +497,24 @@ export function inspectionVerdicts(html:string, sourceUrl:string, scenario:Inspe
       (lang==='zh'?'第二次，单手停表加罚 2 秒（+2）。放下魔方后，仍须双手手掌朝下平放在感应区停表。':'Second attempt: +2 seconds for stopping with one hand. After releasing the puzzle, stop the timer with both hands flat on the sensors, palms down.')+' '+ref('A6d'),
     ].join('\n\n'),[...ids]);
   }
+  if(!lines.length) {
+    const low=penalty[1], high=dnf[1], add=penalty[2];
+    let finish='';
+    if(scenario.kind==='penalties') {
+      if(!/one move.*\+2 seconds/i.test(clause('10e3')) || !/DNF/i.test(clause('10e4')))return;
+      finish=(lang==='zh'?' 停表后，若超出对齐容差且还差一步复原，加 2 秒；差两步或更多则为 DNF。':' At the finish, outside the alignment tolerance, one move left is +2 and two or more moves left is DNF.')+' '+ref('10e3')+' '+ref('10e4');
+    }
+    return result((lang==='zh'
+      ? `以普通速拧的观察时间为例，从揭罩计到起表。少于 ${low} 秒不罚；达到 ${low} 秒但不足 ${high} 秒加 ${add} 秒；达到 ${high} 秒即判本次 DNF。`
+      : `For ordinary speedsolving, time inspection from uncovering the puzzle to starting the timer. Below ${low} s there is no inspection penalty. From ${low} s up to but excluding ${high} s, add ${add} seconds. At ${high} s or longer the attempt is DNF.`)+
+      ' '+ref('A4d1+')+' '+ref('A4d2+')+finish,[...ids]);
+  }
+  const level=(n:number)=>Number(n>=Number(penalty[1]))+Number(n>=Number(dnf[1]));
+  const comparison=prior?.kind==='standard' && prior.times.length===1 && scenario.times.length===1 ?
+    (level(prior.times[0])===level(scenario.times[0])?(lang==='zh'?'判罚不变。':'Same ruling. '):(lang==='zh'?'判罚改变。':'The ruling changes. ')) : '';
   const intro=lang==='zh'?'裁判揭罩时开始观察计时，以选手启动速拧计时器为开始还原的时刻。':'Inspection begins when the judge uncovers the puzzle. The solve starts when the competitor starts the speedsolving timer.';
   const callouts = calls.map((m,i)=>m![1]+(lang==='zh'?' 秒喊':' s: call ')+'“'+m![2]+' SECONDS” '+ref(i===0?'A3b3':'A3b4')).join(lang==='zh'?'，':', ');
-  return result([intro+' '+ref('A3b2')+' '+ref('A4d'),lines.join('\n'),callouts].join('\n\n'),[...ids]);
+  return result([comparison+intro+' '+ref('A3b2')+' '+ref('A4d'),lines.join('\n'),callouts].join('\n\n'),[...ids]);
 }
 
 // Only these single procedural issues have unconditional clause-backed answers.

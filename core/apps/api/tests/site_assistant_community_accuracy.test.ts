@@ -181,7 +181,7 @@ describe('community requests through the public Agent entry', () => {
     const {answerSiteQuestion}=await import('../src/utils/site_assistant.js');
     const rules='<html><body><ul><li id="4b">4b) Use a current official WCA scramble program.</li><li id="4b3">4b3) Require at least 2 moves to solve, with equal probability for eligible states.</li></ul></body></html>';
     const read:typeof fetch=async input=>{
-      if(String(input)==='https://www.worldcubeassociation.org/regulations/') return new Response(rules,{headers:{'content-type':'text/html'}});
+      if(String(input)==='https://www.worldcubeassociation.org/regulations') return new Response(rules,{headers:{'content-type':'text/html'}});
       throw new Error('Unexpected dependency: '+String(input));
     };
     return answerSiteQuestion(question,'en',null,AbortSignal.timeout(5000),read,[],undefined,undefined,'UTC',[],thinking);
