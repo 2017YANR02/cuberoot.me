@@ -1,0 +1,119 @@
+// Only the developer's computer listens here. The website never supplies shell commands or device IDs.
+import { execFile, spawn } from 'node:child_process';
+import { createHmac, randomBytes, randomUUID } from 'node:crypto';
+import { createServer } from 'node:http';
+import { join, resolve } from 'node:path';
+import { promisify } from 'node:util';
+const exec = promisify(execFile);
+const port = 1431;
+
+export async function discoverDevices(directory) {
+  const { stdout } = await exec(process.execPath, [resolve(directory, 'scripts/mobile-ios-live.mjs'), '--list-preview-targets'],
+    { cwd: directory, timeout: 60000, windowsHide: true });
+  return JSON.parse(stdout);
+}
+
+export function startDevicePreview(core, previewUrl) {
+  if (!['darwin', 'win32'].includes(process.platform)) return () => {};
+  const origins = new Set(['http://localhost:3000', 'http://127.0.0.1:3000', 'https://cuberoot.me', 'https://www.cuberoot.me']);
+  if (previewUrl) origins.add(new URL(previewUrl).origin);
+  const handleDevices = devicePreviewHandler(core);
+  const server = createServer(async (req, res) => {
+    const origin = req.headers.origin;
+    if (req.headers.host !== `127.0.0.1:${port}` || !origins.has(origin)) {
+      res.writeHead(403).end(); return;
+    }
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Cache-Control', 'no-store');
+    if (req.method === 'OPTIONS') {
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST');
+      res.setHeader('Access-Control-Allow-Headers', 'X-CubeRoot-Device-Preview');
+      res.setHeader('Access-Control-Allow-Private-Network', 'true');
+      res.writeHead(204).end(); return;
+    }
+    await handleDevices(req, res);
+  });
+  server.on('error', error => console.error(`设备预览不可用（127.0.0.1:${port}）：${error.message}`));
+  server.listen(port, '127.0.0.1').unref();
+  return () => server.close();
+}
+
+export function devicePreviewHandler(core) {
+  const script = join(core, 'scripts/mobile-ios-live.mjs');
+  const secret = randomBytes(32);
+  let devices = new Map();
+  let listing;
+  let opening;
+  let lastJob;
+
+  function startJob(key, target) {
+    const job = { id: randomUUID(), key, stage: 'prepare', state: 'opening' };
+    opening = job;
+    const child = spawn(process.execPath, [script, ...target.arguments], {
+      cwd: core, windowsHide: true, env: { ...process.env, CUBEROOT_PREVIEW_NAME: target.name },
+      stdio: ['ignore', 2, 2, 'ipc'],
+    });
+    child.on('message', message => {
+      if (typeof message?.stage === 'string') job.stage = message.stage;
+      if (typeof message?.reason === 'string') job.reason = message.reason;
+    });
+    const done = new Promise(resolve => {
+      child.once('error', error => { console.error('[设备预览]', error.message); });
+      child.once('close', code => {
+        job.state = code === 0 ? 'opened' : 'failed';
+        lastJob = job;
+        opening = undefined;
+        resolve();
+      });
+    });
+    return { job, done };
+  }
+
+  async function list() {
+    const targets = await discoverDevices(core);
+    const next = new Map();
+    const result = targets.map(target => {
+      const key = createHmac('sha256', secret).update(JSON.stringify(target.arguments)).digest('hex');
+      next.set(key, target);
+      const [mode, id] = target.arguments;
+      const platform = { '--android': 'Android', '--harmony': 'HarmonyOS' }[mode] || 'Apple';
+      const kind = mode === '--device' || (mode === '--android' && id.startsWith('phone:')) ? 'physical' : 'simulator';
+      return { key, platform, kind, name: target.name, needsSetup: target.needsSetup === true };
+    });
+    devices = next;
+    return result;
+  }
+
+  return async (req, res) => {
+    if (req.headers['x-cuberoot-device-preview'] !== '1') { res.writeHead(403).end(); return; }
+    try {
+      const progress = /^\/devices\/progress(?:\?job=([a-f0-9-]+))?$/.exec(req.url);
+      if (req.method === 'GET' && progress) {
+        const job = progress[1] ? [opening, lastJob].find(item => item?.id === progress[1]) : opening;
+        res.writeHead(progress[1] && !job ? 404 : 200, { 'Content-Type': 'application/json' }).end(JSON.stringify(job || {}));
+        return;
+      }
+      if (req.method === 'GET' && req.url === '/devices') {
+        listing ??= list().finally(() => { listing = undefined; });
+        const targets = await listing;
+        res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(targets)); return;
+      }
+      const key = /^\/devices\/([a-f0-9]{64})\/open$/.exec(req.url)?.[1];
+      const target = devices.get(key);
+      if (req.method !== 'POST' || !target) { res.writeHead(404).end(); return; }
+      if (opening) { res.writeHead(409).end(); return; }
+      const { job, done } = startJob(key, target);
+      // First-time downloads can outlast a browser's HTTP timeout.
+      if (req.headers.accept === 'application/vnd.cuberoot.preview-job+json') {
+        res.writeHead(202, { 'Content-Type': 'application/json' }).end(JSON.stringify(job));
+        return;
+      }
+      await done;
+      if (job.state === 'opened') res.writeHead(204).end();
+      else res.writeHead(500, { 'Content-Type': 'application/json' }).end(JSON.stringify({ reason: job.reason }));
+    } catch (error) {
+      console.error('[设备预览]', error.message);
+      res.writeHead(500).end();
+    }
+  };
+}

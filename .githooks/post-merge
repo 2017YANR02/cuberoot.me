@@ -1,0 +1,8 @@
+#!/bin/sh
+[ -z "${CI:-}" ] || exit 0
+case "$(uname -s)" in Darwin|MINGW*|MSYS*) ;; *) exit 0 ;; esac
+export PATH="$PATH:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin"
+if command -v node >/dev/null; then
+  exec node core/scripts/ensure-deskpet-server.mjs
+fi
+echo '桌宠的本地服务器入口将在下次运行 cuberoot 或 pnpm install 时配置。' >&2

@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, copyFileSync, existsSync, rmSync, realpathSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, readFileSync, copyFileSync, existsSync, rmSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { dirname, join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawn } from 'node:child_process';
 
 // Exercise the real enrollment process with an isolated home, API and child runner.
@@ -14,15 +14,12 @@ test('one enrollment survives network and provisioning failure, then starts once
   mkdirSync(scripts,{recursive:true});mkdirSync(home);
   writeFileSync(join(root,'package.json'),'{"type":"module"}');
   for(const name of ['enroll.ts','retry.ts','model.ts'])copyFileSync(new URL(name,import.meta.url),join(scripts,name));
-  writeFileSync(join(root,'core/scripts/devsite.ts'),`
-    import {readFileSync} from 'node:fs';
-    export const configPath=${JSON.stringify(join(home,'projects.json'))};
-    export const projects=()=>JSON.parse(readFileSync(configPath,'utf8'));
-    export const binPath=${JSON.stringify(join(home,'bin'))};
-    export const launcherPath=${JSON.stringify(join(home,'launcher.ts'))};
-    export const wrapper=()=> 'node launcher run "$@" %*';
-  `);
-  writeFileSync(join(home,'projects.json'),JSON.stringify({cuberoot:{directory:join(root,'core')},other:{directory:'keep'}}));
+  const scope=join(root,'node_modules/@app-foundation');
+  mkdirSync(scope,{recursive:true});
+  symlinkSync(dirname(fileURLToPath(import.meta.resolve('@app-foundation/devsite'))),join(scope,'devsite'),'dir');
+  const registry=join(home,'.config/devsite/projects.json');
+  mkdirSync(dirname(registry),{recursive:true});
+  writeFileSync(registry,JSON.stringify({cuberoot:{directory:join(root,'core')},other:{directory:'keep'}}));
   const pub='ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILX0ASs3XktuhMw0kwIYLoLbRGQZLuQq9hkafwCqDB8C';
   writeFileSync(join(scripts,'client.ts'),`
     import {mkdirSync,writeFileSync,appendFileSync} from 'node:fs';
@@ -63,8 +60,8 @@ test('one enrollment survives network and provisioning failure, then starts once
     assert.match(output,/owner must resolve a provisioning conflict/);
     assert.match(output,/Verified and available:/);
     assert.equal(readFileSync(join(root,'commands'),'utf8'),'init\nconfigure\nrun\n');
-    assert.deepEqual(JSON.parse(readFileSync(join(home,'projects.json'),'utf8')).other,{directory:'keep'});
-    assert.deepEqual(JSON.parse(readFileSync(join(home,'projects.json'),'utf8')).cuberoot.command,[process.execPath,join(realpathSync(root),'core/scripts/local-dev.mts'),'--preview','test-pc']);
+    assert.deepEqual(JSON.parse(readFileSync(registry,'utf8')).other,{directory:'keep'});
+    assert.deepEqual(JSON.parse(readFileSync(registry,'utf8')).cuberoot.command,[process.execPath,join(realpathSync(root),'core/scripts/local-dev.mts'),'--preview','test-pc']);
     assert.equal(existsSync(join(home,'.cuberoot/dev-preview/test-pc/enroll.pid')),true);
   }finally{
     child.kill('SIGTERM');await closed;

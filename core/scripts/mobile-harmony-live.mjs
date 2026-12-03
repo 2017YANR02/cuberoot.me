@@ -1,0 +1,161 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { delimiter, dirname, join, resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { openOfficialPage, previewStage, setupError, waitForTool } from './mobile-preview-setup.mjs';
+import { ensurePreviewInstalled } from './mobile-preview-install.mjs';
+
+const bundle = 'me.cuberoot.app.dev';
+// The shared API allows the installed clients' loopback origin on port 1420.
+const devicePort = '1420';
+const port = '1430';
+const windows = process.platform === 'win32';
+const studio = process.env.DEVECO_STUDIO_HOME || (windows
+  ? join(process.env.ProgramFiles || 'C:/Program Files', 'Huawei/DevEco Studio') : '/Applications/DevEco-Studio.app/Contents');
+const emulator = join(studio, windows ? 'tools/emulator/Emulator.exe' : 'tools/emulator/Emulator');
+const sdk = process.env.DEVECO_SDK_HOME || join(studio, 'sdk');
+const hdc = join(sdk, 'default/openharmony/toolchains', windows ? 'hdc.exe' : 'hdc');
+
+function phones(run) {
+  const output = run(emulator, ['-list', '-details']);
+  if (output === '[Empty]') return [];
+  return JSON.parse(output).filter(device => device.deviceType.toLowerCase() === 'phone'
+    && Number(device['os.apiVersion']) >= 22);
+}
+
+export function listHarmonyTargets(run) {
+  const setup = { id: 'setup', name: '鸿蒙手机模拟器（未安装 · 自动配置）', needsSetup: true };
+  if (!existsSync(emulator)) return [setup];
+  let installed;
+  try { installed = phones(run); }
+  catch (error) { console.error(error.message); return [setup]; }
+  const targets = installed.map(device => ({
+    id: device.uuid,
+    name: `${device.name}（鸿蒙模拟器 · ${device['os.osVersion']}）`,
+  }));
+  return targets.length ? targets : [setup];
+}
+
+async function connect(device, { run, startDetached, cache }) {
+  const log = join(cache, 'harmony-emulator.log');
+  let child;
+  if (String(device.isRunning) !== 'true') {
+    child = await startDetached(emulator, ['-hvd', device.name, '-path', dirname(device.instancePath),
+      '-imageRoot', device.imageRoot], log);
+  }
+  const deadline = Date.now() + 150_000;
+  while (Date.now() < deadline) {
+    if (child?.exitCode != null && !phones(run).some(d => d.uuid === device.uuid && String(d.isRunning) === 'true')) {
+      const tail = readFileSync(log, 'utf8').slice(-1200);
+      if (tail.includes('Please agree to the agreement first')) {
+        throw setupError('harmonyTools', '首次使用需要确认华为模拟器许可。请在 DevEco Studio 的 Device Manager 中启动模拟器并查看协议。');
+      }
+      throw new Error(`鸿蒙模拟器未能启动。日志位于 ${log}`);
+    }
+    const localTargets = run(hdc, ['list', 'targets']).split(/\s+/).filter(key => /^127\.0\.0\.1:\d+$/.test(key));
+    for (const serial of localTargets) {
+      const command = (...args) => run(hdc, ['-t', serial, ...args], { timeout: 30_000 });
+      if (command('shell', 'param', 'get', 'ohos.qemu.hvd.name') === device.name
+          && command('shell', 'param', 'get', 'bootevent.boot.completed') === 'true') return { serial, command };
+    }
+    await delay(1000);
+  }
+  throw new Error(`鸿蒙模拟器「${device.name}」未就绪。请检查 DevEco Studio 的 Device Manager。日志位于 ${log}`);
+}
+
+function installedIdentity(command) {
+  const dump = command('shell', 'bm', 'dump', '-n', bundle);
+  const start = dump.indexOf('{');
+  if (start === -1) return;
+  const info = JSON.parse(dump.slice(start));
+  if (info.name === bundle && info.updateTime) return `${info.versionCode}:${info.updateTime}`;
+}
+
+export async function launchHarmony(target, context) {
+  const { core, cache, run, startServer } = context;
+  const directory = resolve(core, 'apps/harmony');
+  if (target === 'setup' && !existsSync(emulator)) {
+    previewStage('deveco');
+    openOfficialPage('https://developer.huawei.com/consumer/cn/deveco-studio/', run);
+    if (!await waitForTool(() => existsSync(emulator))) {
+      throw setupError('deveco', '请安装 DevEco Studio 并完成首次配置后重试。');
+    }
+  }
+  let device;
+  if (target === 'setup') {
+    let installed;
+    try { installed = phones(run); }
+    catch (error) { throw setupError('harmonyTools', error.message); }
+    device = installed[0];
+    if (!device) {
+      const version = 'HarmonyOS 6.0.2(22)';
+      function imageVersion(downloadedOnly) {
+        const args = ['-imageList', '-deviceType', 'phone'];
+        if (downloadedOnly) args.push('-downloaded', 'true');
+        const output = run(emulator, args);
+        const images = output === '[Empty]' ? [] : JSON.parse(output);
+        const compatible = images.filter(image => image.deviceType?.toLowerCase() === 'phone'
+          && (!downloadedOnly || String(image.downloaded) === 'true')
+          && Number(image.osVersion?.match(/\((\d+)\)/)?.[1]) >= 22);
+        return (compatible.find(image => image.osVersion === version)
+          || compatible.find(image => image.releaseType === 'Release') || compatible[0])?.osVersion;
+      }
+      let selectedVersion;
+      try {
+        selectedVersion = imageVersion(true);
+        if (!selectedVersion) {
+          previewStage('download');
+          selectedVersion = imageVersion(false);
+          if (!selectedVersion) throw new Error('华为目录中没有兼容的手机镜像。');
+          run(emulator, ['-install', '-deviceType', 'phone', '-osVersion', selectedVersion], { stdio: ['ignore', 'inherit', 'inherit'] });
+        }
+      } catch (error) { throw setupError('harmonyImage', error.message); }
+      previewStage('create');
+      const name = 'CubeRoot Phone';
+      const existing = phones(run);
+      device = existing[0];
+      if (!device) {
+        try { run(emulator, ['-create', name, '-deviceType', 'phone', '-osVersion', selectedVersion]); }
+        catch (error) {
+          if (!phones(run).some(phone => phone.name === name)) throw setupError('harmonyImage', error.message);
+        }
+        device = phones(run).find(phone => phone.name === name);
+      }
+    }
+    if (!device) throw setupError('harmonyImage', '华为工具未能创建手机模拟器。');
+    target = device.uuid;
+  } else device = phones(run).find(candidate => candidate.uuid === target);
+  if (!device) throw new Error('所选鸿蒙模拟器已不存在，请重新打开 CubeRoot Dev。');
+  previewStage('boot');
+  const { serial, command } = await connect(device, context);
+  await startServer(directory, port, join(cache, 'harmony-vite.log'));
+  const source = `tcp:${devicePort}`;
+  const destination = `tcp:${port}`;
+  const hasForward = () => command('fport', 'ls').split('\n').some(line => {
+    const [targetSerial, from, to, direction] = line.trim().split(/\s+/);
+    return targetSerial === serial && from === source && to === destination && direction === '[Reverse]';
+  });
+  if (!hasForward()) {
+    const result = command('rport', source, destination);
+    if (!hasForward()) throw new Error(`鸿蒙开发端口转发失败。 ${result}`);
+  }
+
+  ensurePreviewInstalled({ ...context, platform: 'harmony', target,
+    installedIdentity: () => installedIdentity(command),
+    install: () => {
+      const hvigor = join(studio, 'tools/hvigor/bin/hvigorw');
+      const nodeDir = join(studio, windows ? 'tools/node' : 'tools/node/bin');
+      const commandArgs = windows ? [hvigor + '.js'] : [];
+      run(windows ? join(nodeDir, 'node.exe') : hvigor, [...commandArgs, '--mode', 'module', '-p', 'product=live', '-p', 'module=entry@default', '-p',
+        'buildMode=debug', 'assembleHap', '--no-daemon'], { cwd: directory, stdio: 'inherit', env: {
+        ...process.env, DEVECO_SDK_HOME: sdk, JAVA_HOME: join(studio, windows ? 'jbr' : 'jbr/Contents/Home'),
+        PATH: nodeDir + delimiter + process.env.PATH,
+      } });
+      const hap = join(directory, 'entry/build/live/outputs/default/entry-default-unsigned.hap');
+      const output = command('install', '-r', hap);
+      if (!/success/i.test(output)) throw new Error(output || '鸿蒙开发包安装失败。');
+    },
+  });
+  previewStage('launch');
+  const result = command('shell', 'aa', 'start', '-a', 'EntryAbility', '-b', bundle);
+  if (!/success/i.test(result)) throw new Error(result || 'CubeRoot 鸿蒙开发版启动失败。');
+}

@@ -12,13 +12,14 @@ const stateFile = (workspace: string) => join(homedir(), '.cuberoot/dev-runtime'
 export function alive(pid: number) {
   try { process.kill(pid, 0); return true; } catch (error) { if ((error as NodeJS.ErrnoException).code === 'ESRCH') return false; throw error; }
 }
-export async function restartManaged(workspace: string) {
+export async function restartManaged(workspace: string, { keepActive = false } = {}) {
   const file = stateFile(workspace);
   if (!existsSync(file)) return;
   const original = readFileSync(file, 'utf8');
   const record = JSON.parse(original) as { pid: number; port: number; token: string };
   if (!Number.isSafeInteger(record.pid) || record.pid < 1 || !Number.isInteger(record.port) || record.port < 1 || record.port > 65535 || !/^[a-f0-9]{64}$/.test(record.token)) throw Error('Invalid development session; inspect its state before restarting.');
   if (alive(record.pid)) {
+    if (keepActive) return 'active';
     try {
       const response = await fetch(`http://127.0.0.1:${record.port}/stop`, { method: 'POST', headers: { Authorization: `Bearer ${record.token}` }, signal: AbortSignal.timeout(5000) });
       if (!response.ok) throw Error('Session did not acknowledge restart');
@@ -60,6 +61,10 @@ function cwd(pid: number) {
     return execFileSync('lsof', ['-a', '-p', String(pid), '-d', 'cwd', '-Fn'], { encoding: 'utf8' }).split('\n').find(s => s.startsWith('n'))?.slice(1);
   } catch { return undefined; }
 }
+function sameProcess(a: Process, b: Process) {
+  return a.pid === b.pid && a.uid === b.uid && a.started === b.started && a.command === b.command;
+}
+
 async function stopTree(root: Process, rows: Process[]) {
   const selected = new Set([root.pid]);
   for (let changed = true; changed;) { changed = false; for (const row of rows) if (selected.has(row.parent) && !selected.has(row.pid)) { selected.add(row.pid); changed = true; } }
@@ -67,7 +72,6 @@ async function stopTree(root: Process, rows: Process[]) {
   const owned = rows.filter(row => selected.has(row.pid) && row.uid === process.getuid?.());
   console.log(`Stopping previous CubeRoot service (${root.pid})`);
   // Only signal processes whose identity still matches the observed tree.
-  const sameProcess = (a: Process, b: Process) => a.pid === b.pid && a.uid === b.uid && a.started === b.started && a.command === b.command;
   const signal = (kind: NodeJS.Signals) => {
     const current = processes();
     for (const row of owned) if (current.some(p => sameProcess(p, row))) {
@@ -94,19 +98,66 @@ export async function stopOrphanedPreviewTunnel(args: string[]) {
   }
 }
 
+// Next binds 127.0.0.1. The device preview can forward to it while listening
+// on the same port at its own IPv6 address. Include wildcard binds as conflicts.
+function overlapsWebListener(endpoint: string) {
+  return ['127.0.0.1:3000', '0.0.0.0:3000', '*:3000', '[::]:3000',
+    '[::ffff:127.0.0.1]:3000', '[::ffff:7f00:1]:3000'].includes(endpoint);
+}
+
 function listeningPids(): number[] {
   if (process.platform === 'win32') {
     const lines = execFileSync('netstat.exe', ['-ano', '-p', 'tcp'], { encoding: 'utf8' }).split('\n');
-    return lines.flatMap(line => { const fields = line.trim().split(/\s+/); return fields[0] === 'TCP' && fields[1]?.endsWith(':3000') && fields[3] === 'LISTENING' ? [Number(fields[4])] : []; });
+    return lines.flatMap(line => { const fields = line.trim().split(/\s+/); return fields[0] === 'TCP' && overlapsWebListener(fields[1]) && fields[3] === 'LISTENING' ? [Number(fields[4])] : []; });
   }
-  try { return execFileSync('lsof', ['-nP', '-t', '-iTCP:3000', '-sTCP:LISTEN'], { encoding: 'utf8' }).trim().split('\n').map(Number).filter(Boolean); }
+  try {
+    const fields = execFileSync('lsof', ['-nP', '-Fptn', '-iTCP:3000', '-sTCP:LISTEN'], { encoding: 'utf8' });
+    const pids = new Set<number>();
+    const ipv6Wildcards = new Set<number>();
+    let family = '', pid = 0;
+    for (const field of fields.split('\n')) {
+      if (field.startsWith('p')) pid = Number(field.slice(1));
+      if (field.startsWith('f')) family = '';
+      if (field.startsWith('t')) family = field.slice(1);
+      if (!field.startsWith('n') || !overlapsWebListener(field.slice(1))) continue;
+      // An IPv6-only wildcard may coexist with an IPv4 listener.
+      if (family === 'IPv6' && ['n*:3000', 'n[::]:3000'].includes(field)) ipv6Wildcards.add(pid);
+      else pids.add(pid);
+    }
+    return [...(pids.size ? pids : ipv6Wildcards)];
+  }
   catch (error) { if ((error as { status?: number }).status !== 1) throw error; return []; }
+}
+
+function webPortOccupied() {
+  return new Promise<boolean>(done => {
+    const socket = createConnection({ host: '127.0.0.1', port: 3000 });
+    const finish = (value: boolean) => { socket.destroy(); done(value); };
+    socket.once('connect', () => finish(true)); socket.once('error', () => finish(false)); socket.setTimeout(1000, () => finish(true));
+  });
+}
+
+async function stopPortOwner(owner: Process) {
+  const holdsPort = async () => await webPortOccupied() && listeningPids().includes(owner.pid)
+    && processes().some(row => sameProcess(row, owner));
+  for (const signal of ['SIGTERM', 'SIGKILL'] as const) {
+    if (!await holdsPort()) return;
+    console.log(`Sending ${signal} to port 3000 listener (PID ${owner.pid}).`);
+    try { process.kill(owner.pid, signal); }
+    catch (error) { if ((error as NodeJS.ErrnoException).code === 'ESRCH') return; throw error; }
+    if (signal === 'SIGTERM') {
+      for (let i = 0; i < 30 && alive(owner.pid); i++) {
+        await pause(100);
+        if (!await webPortOccupied()) return;
+      }
+    }
+  }
 }
 
 const clientWatch = /^(?:(?:\S*\/)?node\s+)?(?:\S*\/)?turbo watch dev:serve\s+.*--filter(?:=|\s+)@cuberoot\/client(?:\s|$)/;
 const defaultNextWatch = /^(?:\S*\/)?node\s+(?:\S*\/)?next-dev\.mts$/;
 
-async function stopPreviousDev(workspace: string, client: string) {
+async function stopPreviousDev(workspace: string, client: string, reclaimPort: boolean) {
   const pids = listeningPids();
   if (process.platform === 'win32' && !pids.length) return;
   const rows = processes();
@@ -130,6 +181,7 @@ async function stopPreviousDev(workspace: string, client: string) {
     }
     return root;
   };
+  const foreignOwners: Process[] = [];
   for (const pid of pids) {
     const listener = byPid.get(pid);
     if (!listener && !alive(pid)) continue;
@@ -143,6 +195,10 @@ async function stopPreviousDev(workspace: string, client: string) {
       checkoutWatch(root) || /^(?:\S*\/)?node\s+\S*\/next\s+dev(?:\s|$)/.test(root.command)
     );
     if (!root || (listenerDir !== client && !verifiedParent)) {
+      if (reclaimPort && listener && listener.uid === user && pid > 1 && pid !== process.pid) {
+        foreignOwners.push(listener);
+        continue;
+      }
       return new Error(`Port 3000 belongs to an unrecognized service (${pid}); no cache was cleared.`);
     }
     roots.set(root.pid, root);
@@ -154,20 +210,16 @@ async function stopPreviousDev(workspace: string, client: string) {
     roots.set(root.pid, root);
   }
   for (const root of roots.values()) await stopTree(root, rows);
+  for (const owner of foreignOwners) await stopPortOwner(owner);
 }
 
-export async function clearPreviousDev(workspace: string, client: string) {
+export async function clearPreviousDev(workspace: string, client: string, { reclaimPort = false } = {}) {
   const workspaceDir = realpathSync(workspace), clientDir = realpathSync(client);
-  const occupied = () => new Promise<boolean>(done => {
-    const socket = createConnection({ host: '127.0.0.1', port: 3000 });
-    const finish = (value: boolean) => { socket.destroy(); done(value); };
-    socket.once('connect', () => finish(true)); socket.once('error', () => finish(false)); socket.setTimeout(1000, () => finish(true));
-  });
   for (let attempt = 0; ; attempt++) {
-    const conflict = await stopPreviousDev(workspaceDir, clientDir);
+    const conflict = await stopPreviousDev(workspaceDir, clientDir, reclaimPort);
     // lsof, ps and cwd are separate snapshots. Re-read all three before
     // classifying an unknown owner as persistent, even if the PID changed.
-    if (!conflict && !await occupied()) break;
+    if (!conflict && !await webPortOccupied()) break;
     if (attempt === 10) throw conflict ?? Error('Port 3000 is still occupied. Cache was not cleared.');
     await pause(conflict ? 150 : 500);
   }

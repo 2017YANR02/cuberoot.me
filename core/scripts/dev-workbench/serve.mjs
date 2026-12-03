@@ -1,0 +1,102 @@
+// Standalone loopback UI. Opening the workbench must also work when Next is down.
+import { execFile } from 'node:child_process';
+import { readFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { resolve } from 'node:path';
+import { promisify } from 'node:util';
+import { devicePreviewHandler } from '../device-preview-server.mjs';
+import { latestLaunch, launchActivity } from './launch-record.mjs';
+
+import { core, failureReport, gitStatus, localSite, probeSite, workspaceSnapshot } from './context.mjs';
+import { repositoryActivity, ciRuns } from './repository.mjs';
+import { ensureDeskPetServer } from '../ensure-deskpet-server.mjs';
+const devices = devicePreviewHandler(core);
+const execute = promisify(execFile);
+const files = new Map([
+  ['/', ['index.html', 'text/html']],
+  ['/workbench.js', ['workbench.js', 'text/javascript']],
+  ['/dashboard.js', ['dashboard.js', 'text/javascript']],
+  ['/dashboard.css', ['dashboard.css', 'text/css']],
+  ['/icon.png', ['icon.png', 'image/png']],
+  ['/charts.js', ['charts.js', 'text/javascript']],
+  ['/insights.js', ['insights.js', 'text/javascript']],
+  ['/workbench.css', ['workbench.css', 'text/css']],
+  ['/palette.css', ['../../packages/shared/src/timer/classic-appearance.css', 'text/css']],
+]);
+let origin, lastSeen = Date.now(), starting = 0;
+
+function openURL(url) {
+  if (process.platform === 'win32') return execute('rundll32.exe', ['url.dll,FileProtocolHandler', url], { windowsHide: true });
+  return execute('/usr/bin/open', [url]);
+}
+
+async function siteState() {
+  const state = await probeSite();
+  if (state === 'online') starting = 0;
+  if (starting && Date.now() - starting < 120000) return 'starting';
+  return starting ? 'timeout' : state;
+}
+
+const server = createServer(async (req, res) => {
+  const requestOrigin = req.headers.origin;
+  if (req.headers.host !== new URL(origin).host || (requestOrigin && requestOrigin !== origin)) {
+    res.writeHead(403).end(); return;
+  }
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('Content-Security-Policy', "default-src 'self'; frame-src http://localhost:3000 https://cuberoot.me; frame-ancestors 'none'; object-src 'none'; base-uri 'none'");
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  lastSeen = Date.now();
+  try {
+    const asset = files.get(req.url);
+    if (asset && req.method === 'GET') {
+      const data = await readFile(resolve(import.meta.dirname, asset[0]));
+      res.writeHead(200, { 'Content-Type': asset[1].startsWith('text/') ? asset[1] + '; charset=utf-8' : asset[1] }).end(data); return;
+    }
+    if (req.headers['x-cuberoot-device-preview'] !== '1' || (req.method === 'POST' && requestOrigin !== origin)) {
+      res.writeHead(403).end(); return;
+    }
+    const range = /^\/repository\?days=(7|30|90)$/.exec(req.url);
+    if (req.method === 'GET' && (range || req.url === '/ci')) {
+      const data = range ? await repositoryActivity(Number(range[1])) : await ciRuns();
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(data)); return;
+    }
+    if (req.method === 'GET' && ['/activity', '/context', '/ai-config', '/failure'].includes(req.url)) {
+      const data = req.url === '/ai-config'
+        ? { mcpServers: { 'cuberoot-dev': { command: process.execPath, args: [resolve(import.meta.dirname, 'mcp.mjs')] } } }
+        : req.url === '/failure' ? failureReport(launchActivity(core).lastFailure)
+        : req.url === '/context' ? await workspaceSnapshot() : { activity: launchActivity(core), git: await gitStatus().catch(error => ({ error: error.message })) };
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(data)); return;
+    }
+    if (req.url === '/status' && req.method === 'GET') {
+      const state = { server: await siteState(), launch: latestLaunch(core) };
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(state)); return;
+    }
+    if (req.url === '/site/open' && req.method === 'POST') {
+      const state = await siteState();
+      if (state === 'online') await openURL(localSite + '/zh');
+      else if (state !== 'starting') {
+        starting = Date.now();
+        try { ensureDeskPetServer(); await openURL('cuberoot-dev://switch-to-local'); }
+        catch (error) { starting = 0; throw error; }
+      }
+      res.writeHead(204).end(); return;
+    }
+    await devices(req, res);
+  } catch (error) {
+    res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' }).end(error.message.slice(-1500));
+  }
+});
+server.listen(0, '127.0.0.1', async () => {
+  origin = 'http://localhost:' + server.address().port;
+  if (process.argv.includes('--browser')) {
+    try { await openURL(origin); } catch (error) { console.error(error.message); server.close(); return; }
+    const timer = setInterval(() => {
+      if (Date.now() - lastSeen > 10 * 60_000) { clearInterval(timer); server.close(); }
+    }, 60000);
+    timer.unref();
+  } else {
+    process.stdout.write(origin + '\n');
+    process.stdin.resume();
+    process.stdin.on('end', () => server.close());
+  }
+});

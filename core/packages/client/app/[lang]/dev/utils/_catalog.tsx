@@ -207,11 +207,11 @@ export const CATALOG: UtilEntry[] = [
   },
   {
     name: 'usePageNoticeDismissals',
-    sig: 'usePageNoticeDismissals()',
+    sig: 'usePageNoticeDismissals(notices: PageNotice[])',
     imp: "import { usePageNoticeDismissals } from '@/hooks/usePageNoticeDismissals';",
     category: 'hook',
-    zh: '在当前浏览器记住已关闭的公告。公告更新后重新显示。',
-    en: 'Remember dismissed notices in the current browser and show them again after an update.',
+    zh: '首页公告关闭后跟随登录账号跨设备隐藏。访客的关闭记录保存在当前浏览器。',
+    en: 'Dismissed homepage notices stay hidden across devices for the signed-in account. Guest dismissals are saved in the current browser.',
   },
   {
     name: 'Web smart cube / browser solver',

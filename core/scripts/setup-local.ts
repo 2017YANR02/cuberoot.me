@@ -1,8 +1,8 @@
-import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, appendFileSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, appendFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { binPath, configPath, launcherPath, projects, register, wrapper } from './devsite.ts';
+import { binPath, configPath, install, projects, register } from '@app-foundation/devsite';
 
 const core = resolve(import.meta.dirname, '..');
 if (!['darwin', 'win32'].includes(process.platform)) throw Error('This setup supports macOS and Windows.');
@@ -24,10 +24,7 @@ if (existsSync(devsite)) {
   if (process.platform === 'win32') throw Error('An existing devsite was found. Register this project with devsite add; see docs/contributing/local-setup.md.');
   execFileSync(devsite, ['add', 'cuberoot', core, project.url, '--', ...project.command], { stdio: 'inherit' });
 } else {
-  mkdirSync(dirname(launcherPath), { recursive: true });
-  mkdirSync(binPath, { recursive: true });
-  copyFileSync(join(core, 'scripts/devsite.ts'), launcherPath);
-  writeFileSync(devsite, wrapper(launcherPath), { mode: 0o755, flag: 'wx' });
+  install();
   register('cuberoot', project);
 }
 

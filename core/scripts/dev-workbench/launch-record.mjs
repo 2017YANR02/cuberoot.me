@@ -1,0 +1,134 @@
+// Both desktop entry points ultimately invoke the same mobile CLI. Keep the last
+// device launch per checkout even if the frontend or the workbench is restarted.
+import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { existsSync, mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { stripVTControlCharacters } from 'node:util';
+
+function openStore(core, readOnly = false) {
+  const dir = join(core, '..', '.local-data', 'dev-workbench');
+  const path = join(dir, 'launch.sqlite');
+  if (readOnly) return existsSync(path) ? new DatabaseSync(path, { readOnly: true, timeout: 3000 }) : null;
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const db = new DatabaseSync(path, { timeout: 3000 });
+  db.exec('CREATE TABLE IF NOT EXISTS launches (id TEXT PRIMARY KEY, started INTEGER NOT NULL, data TEXT NOT NULL)');
+  db.exec('CREATE INDEX IF NOT EXISTS launches_time ON launches(started)');
+  return db;
+}
+
+function readJob(row) {
+  if (!row) return null;
+  const job = JSON.parse(row.data);
+  if (job.state === 'opening') {
+    try { process.kill(job.pid, 0); } catch (error) {
+      if (error.code === 'ESRCH') job.state = 'interrupted';
+    }
+  }
+  return job;
+}
+
+function latest(db) {
+  return readJob(db.prepare('SELECT data FROM launches ORDER BY started DESC, rowid DESC LIMIT 1').get());
+}
+
+export function launchActivity(core, days = 7) {
+  const db = openStore(core, true);
+  try {
+    const today = new Date();
+    const dates = Array.from({ length: days }, (_, index) => {
+      const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() - days + index + 1);
+      return { start: date.getTime(), opened: 0, failed: 0, other: 0 };
+    });
+    const earliest = db?.prepare('SELECT MIN(started) AS at FROM launches').get().at;
+    for (const day of dates) {
+      const end = new Date(day.start);
+      end.setDate(end.getDate() + 1);
+      day.observed = earliest != null && earliest < end.getTime();
+    }
+    const jobs = db?.prepare('SELECT data FROM launches WHERE started >= ? ORDER BY started DESC, rowid DESC')
+      .all(dates[0].start).map(readJob) || [];
+    const platforms = {};
+    for (const job of jobs) {
+      const day = dates.findLast(item => item.start <= job.started);
+      day[job.state === 'opened' || job.state === 'failed' ? job.state : 'other']++;
+      const platform = { android: 'Android', harmony: 'HarmonyOS', simulator: 'Apple', device: 'Apple' }[job.platform] || '—';
+      platforms[platform] = (platforms[platform] || 0) + 1;
+    }
+    const completed = jobs.filter(job => job.state === 'opened' || job.state === 'failed');
+    const successful = completed.filter(job => job.state === 'opened');
+    const durations = successful.map(job => job.finished - job.started).sort((a, b) => a - b);
+    const middle = Math.floor(durations.length / 2);
+    return { days, daily: dates, platforms, problems: jobs.filter(job => ['failed', 'interrupted'].includes(job.state)).slice(0, 20), total: jobs.length, succeeded: successful.length, failed: completed.length - successful.length,
+      interrupted: jobs.filter(job => job.state === 'interrupted').length,
+      successRate: completed.length ? successful.length / completed.length : null,
+      medianMs: durations.length ? (durations[middle] + durations[(durations.length - 1) >> 1]) / 2 : null,
+      lastFailure: jobs.find(job => job.state === 'failed' || job.state === 'interrupted') || null,
+      recent: jobs.slice(0, 20),
+    };
+  } finally { db?.close(); }
+}
+
+export function latestLaunch(core) {
+  const db = openStore(core, true);
+  try { return db ? latest(db) : null; } finally { db?.close(); }
+}
+
+function diagnosticText(value) {
+  return value.replace(/(https?:\/\/)[^\s/@]+:[^\s/@]+@/gi, '$1[redacted]@')
+    .replace(/(\bBearer\s+)\S+/gi, '$1[redacted]')
+    .replace(/((?:[\w-]*(?:token|password|secret|api[_-]?key|signature)|authorization)\s*[=:]\s*)[^&\s]+/gi, '$1[redacted]');
+}
+
+export async function runRecordedPreview(core, name) {
+  const db = openStore(core);
+  const job = { id: randomUUID(), pid: process.pid, name, platform: process.argv[2]?.replace(/^--/, ''), started: Date.now(), state: 'opening', stage: 'prepare' };
+  job.stages = [{ name: 'prepare', at: job.started }];
+  const save = () => db.prepare('INSERT OR REPLACE INTO launches VALUES(?, ?, ?)').run(job.id, job.started, JSON.stringify(job));
+  try {
+    db.exec('BEGIN IMMEDIATE');
+    if (latest(db)?.state === 'opening') throw Error('另一台设备正在启动，请稍后重试。');
+    db.prepare('DELETE FROM launches WHERE started < ?').run(Date.now() - 30 * 86400000);
+    save();
+    db.exec('COMMIT');
+    let tail = '', errors = '';
+    try {
+      const child = spawn(process.execPath, process.argv.slice(1), {
+        env: { ...process.env, CUBEROOT_PREVIEW_EXECUTION: '1' },
+        windowsHide: true, stdio: ['inherit', 'pipe', 'pipe', 'ipc'],
+      });
+      for (const [stream, output] of [[child.stdout, process.stdout], [child.stderr, process.stderr]]) {
+        stream.setEncoding('utf8');
+        stream.on('data', chunk => {
+          output.write(chunk);
+          const plain = stripVTControlCharacters(chunk);
+          tail = (tail + plain).slice(-5000);
+          for (const line of plain.split(/\r?\n/)) {
+            if (/error[: ]|failed|failure|异常|失败/i.test(line)) errors = (errors + line + '\n').slice(-2400);
+          }
+        });
+      }
+      child.on('message', message => {
+        if (typeof message?.stage === 'string' && message.stage !== job.stage) {
+          job.stage = message.stage;
+          job.stages.push({ name: job.stage, at: Date.now() });
+          save();
+        }
+        if (typeof message?.reason === 'string') job.reason = message.reason;
+        if (process.connected) process.send(message, () => {});
+      });
+      const code = await new Promise((ok, fail) => { child.once('error', fail); child.once('close', ok); });
+      if (code !== 0) throw Error(tail.trim() || '设备启动进程已退出。');
+      job.state = 'opened';
+    } catch (error) {
+      job.state = 'failed';
+      const output = errors && !error.message.includes(errors.trim()) ? errors + '\n' + error.message : error.message;
+      job.detail = diagnosticText(output);
+      throw error;
+    } finally {
+      job.finished = Date.now();
+      save();
+    }
+  } finally { db?.close(); }
+}

@@ -32,6 +32,7 @@ if (process.env.NODE_ENV === 'development') {
 }
 
 const nextConfig: NextConfig = {
+  outputFileTracingIncludes: { "/api/admin/team-activity": ["./.generated/team-activity.json"] },
   // Distinguish the self-hosted build before Vercel's reserved static 404 handler.
   // Relative URLs keep module workers and fonts on the page's own origin.
   ...(isProd && !isVercel ? { assetPrefix: '/_origin' } : {}),

@@ -2,12 +2,13 @@
 import {parseArgs} from 'node:util';
 import {readFileSync,writeFileSync,existsSync,copyFileSync,mkdirSync,renameSync,unlinkSync,realpathSync} from 'node:fs';
 import {homedir} from 'node:os';
+import {fileURLToPath} from 'node:url';
 import {join,resolve} from 'node:path';
 import {execFileSync,spawn} from 'node:child_process';
 import {retry,RetryableError} from './retry.ts';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {publicKey,slug} from './model.ts';
-import {configPath,projects,binPath,launcherPath,wrapper} from '../devsite.ts';
+import {configPath,projects,binPath,wrapper} from '@app-foundation/devsite';
 const {values}=parseArgs({options:{ticket:{type:'string'}}});
 const ticket=values.ticket;
 if(!ticket||!/^[a-f0-9]{64}$/.test(ticket))throw Error('Use the enrollment command from the onboarding page.');
@@ -65,9 +66,9 @@ while(true){
     registry.cuberoot={directory:join(repo,'core'),url:profile.url,command:[process.execPath,join(repo,'core/scripts/local-dev.mts'),'--preview',id]};
     writeFileSync(configPath,JSON.stringify(registry,null,2)+'\n',{mode:0o600});
     // Migrate only this checkout's cuberoot alias; preserve the other projects and host devsite.
-    mkdirSync(join(homedir(),'.local/share/devsite'),{recursive:true});
-    if(existsSync(launcherPath))copyFileSync(launcherPath,launcherPath+`.backup-${Date.now()}`);
-    copyFileSync(join(repo,'core/scripts/devsite.ts'),launcherPath);
+    // Keep the shortcut valid when pnpm replaces a versioned dependency directory.
+    const launcherPath=join(dir,'devsite.mjs');
+    copyFileSync(fileURLToPath(import.meta.resolve('@app-foundation/devsite')),launcherPath);
     const shortcut=join(binPath,process.platform==='win32'?'cuberoot.cmd':'cuberoot');
     mkdirSync(binPath,{recursive:true});
     if(existsSync(shortcut))renameSync(shortcut,shortcut+`.backup-${Date.now()}`);

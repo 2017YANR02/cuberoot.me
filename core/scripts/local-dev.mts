@@ -5,13 +5,20 @@ import { createConnection } from 'node:net';
 import { resolve, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
+import { ensureDeskPetServer } from './ensure-deskpet-server.mjs';
 import { prepareWebStartupDependencies } from './check-web-startup-dependencies.mjs';
 import { resolveWorkspacePath } from './resolve-workspace-path.mjs';
-import { restartManaged, registerSession, clearPreviousDev } from './dev-preview/restart.ts';
-export { restartManaged, registerSession, clearPreviousDev, stopLegacyRunner } from './dev-preview/restart.ts';
+import { startDevicePreview } from './device-preview-server.mjs';
+import { restartManaged, registerSession as registerRestartSession, clearPreviousDev } from './dev-preview/restart.ts';
+export { restartManaged, clearPreviousDev, stopLegacyRunner } from './dev-preview/restart.ts';
 
 const core = resolve(import.meta.dirname, '..');
 const localUrl = 'http://127.0.0.1:3000/zh';
+export async function registerSession(workspace: string, stop: () => void, previewUrl?: string) {
+  const release = await registerRestartSession(workspace, stop);
+  const closeDevices = startDevicePreview(workspace, previewUrl);
+  return () => { closeDevices(); release(); };
+}
 function listening(): Promise<boolean> {
   return new Promise(resolve => {
     const socket = createConnection({ host: '127.0.0.1', port: 3000 });
@@ -21,6 +28,8 @@ function listening(): Promise<boolean> {
   });
 }
 export function openBrowser(url: string) {
+  // The desktop pet is already waiting to navigate the original browser tab.
+  if (process.env.CUBEROOT_SWITCH_TO_LOCAL === '1') return;
   const child = process.platform === 'darwin' ? spawn('open', [url], { stdio: 'ignore' })
     : spawn('rundll32.exe', ['url.dll,FileProtocolHandler', url], { stdio: 'ignore' });
   child.on('error', () => console.log(`Open ${url} in your browser.`));
@@ -44,8 +53,11 @@ export function prepareLocalDev(workspace: string, stdio: StdioOptions = 'inheri
 }
 export async function main() {
   const { values } = parseArgs({ options: { url: { type: 'string' }, preview: { type: 'string' }, reuse: { type: 'boolean' } } });
+  ensureDeskPetServer();
+  const switching = process.env.CUBEROOT_SWITCH_TO_LOCAL === '1';
+  if (switching && await restartManaged(core, { keepActive: true }) === 'active') return;
   if (values.preview) {
-    const runner = spawn(process.execPath, [join(core, 'scripts/dev-preview/client.ts'), 'run', '--id', values.preview, '--open', ...(values.reuse ? [] : ['--restart'])], { stdio: 'inherit' });
+    const runner = spawn(process.execPath, [join(core, 'scripts/dev-preview/client.ts'), 'run', '--id', values.preview, '--open', ...(values.reuse ? [] : ['--restart', '--reclaim-port'])], { stdio: 'inherit' });
     runner.on('error', error => { console.error(error.message); process.exitCode = 1; });
     runner.on('exit', code => { process.exitCode = code ?? 1; });
     for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, () => {
@@ -61,7 +73,7 @@ export async function main() {
     if (url !== localUrl && !await healthy(url).catch(() => false)) throw Error(`Local CubeRoot is running, but the preview is unavailable: ${url}. Check the existing tunnel.`);
     console.log(`Reusing the running CubeRoot server: ${url}`); openBrowser(url); return;
   }
-  await restartManaged(core);
+  if (!switching) await restartManaged(core);
   let ended = false;
   let child: ReturnType<typeof spawn> | undefined;
   let release: (() => void) | undefined;
@@ -74,13 +86,16 @@ export async function main() {
     } catch { /* Only the process tree started here is targeted. */ }
   }
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.once(signal, stop);
-  release = await registerSession(core, stop);
+  release = await registerSession(core, stop, url);
   try {
-    await clearPreviousDev(core, join(core, resolveWorkspacePath('@cuberoot/client', core)));
+    const client = join(core, resolveWorkspacePath('@cuberoot/client', core));
+    const restartOptions = { reclaimPort: !values.reuse };
+    await clearPreviousDev(core, client, restartOptions);
     if (ended) return;
     const command = prepareLocalDev(core);
     if (ended) return;
-    if (await listening()) throw Error('Port 3000 became occupied during startup. Inspect the existing service before retrying.');
+    if (await listening()) await clearPreviousDev(core, client, restartOptions);
+    if (ended) return;
     child = spawn(command.command, command.args, {
       cwd: command.cwd, stdio: 'inherit', detached: process.platform !== 'win32',
     });

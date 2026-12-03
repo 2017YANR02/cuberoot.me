@@ -52,7 +52,7 @@ describe('reconstruction ground-truth commit gate', () => {
     const pkg = JSON.parse(readFileSync(join(CLIENT_ROOT, 'package.json'), 'utf8'));
     expect(pkg.scripts['test:recon-ground-truth']).toBe('node scripts/recon-ground-truth-gate.mjs run');
     const workspace = JSON.parse(readFileSync(join(REPO_ROOT, 'core/package.json'), 'utf8'));
-    expect(workspace.scripts.prepare).toBe('node scripts/recon-ground-truth-gate.mjs install');
+    expect(workspace.scripts.prepare.split(' && ')[0]).toBe('node scripts/recon-ground-truth-gate.mjs install');
   });
 
   it('fingerprints the canonical shared analysis, not just the website compatibility files', () => {

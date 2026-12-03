@@ -1,3 +1,6 @@
+import { androidJava, prepareAndroidAvd } from './mobile-android-setup.mjs';
+import { previewStage } from './mobile-preview-setup.mjs';
+import { ensurePreviewInstalled } from './mobile-preview-install.mjs';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -8,14 +11,17 @@ const liveAction = `${packageId}.LIVE_RELOAD`;
 const liveActivity = 'me.cuberoot.app.LiveReloadActivity';
 
 function androidTools() {
-  const sdk = [process.env.ANDROID_HOME, process.env.ANDROID_SDK_ROOT, join(homedir(), 'Library/Android/sdk')]
-    .find(path => path && existsSync(join(path, 'platform-tools/adb')));
-  if (!sdk) return;
-  return { sdk, adb: join(sdk, 'platform-tools/adb'), emulator: join(sdk, 'emulator/emulator') };
+  const windows = process.platform === 'win32';
+  const adb = windows ? 'adb.exe' : 'adb';
+  const defaultSdk = windows ? join(process.env.LOCALAPPDATA || join(homedir(), 'AppData/Local'), 'Android/Sdk')
+    : join(homedir(), 'Library/Android/sdk');
+  const sdk = [process.env.ANDROID_HOME, process.env.ANDROID_SDK_ROOT, defaultSdk]
+    .find(path => path && existsSync(join(path, 'platform-tools', adb))) || process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT || defaultSdk;
+  return { sdk, adb: join(sdk, 'platform-tools', adb), emulator: join(sdk, 'emulator', windows ? 'emulator.exe' : 'emulator') };
 }
 
 function connectedAndroids(adb, run) {
-  return run(adb, ['devices', '-l']).split('\n').flatMap(line => {
+  return run(adb, ['devices', '-l']).split(/\r?\n/).flatMap(line => {
     const [serial, state] = line.trim().split(/\s+/);
     if (state !== 'device') return [];
     const model = line.match(/\bmodel:(\S+)/)?.[1].replaceAll('_', ' ');
@@ -23,24 +29,32 @@ function connectedAndroids(adb, run) {
   });
 }
 
+function listAvds(tools, run) {
+  return existsSync(tools.emulator) ? run(tools.emulator, ['-list-avds']).split(/\r?\n/).filter(Boolean) : [];
+}
+
 export function listAndroidTargets(run) {
   const tools = androidTools();
-  if (!tools) return [];
-  const avds = existsSync(tools.emulator) ? run(tools.emulator, ['-list-avds']).split('\n').filter(Boolean) : [];
+  let avds = [], connected = [];
+  if (existsSync(tools.adb)) {
+    try { avds = listAvds(tools, run); } catch (error) { console.error(error.message); }
+    try { connected = connectedAndroids(tools.adb, run); } catch (error) { console.error(error.message); }
+  }
   const simulators = avds.map(avd => ({ id: `avd:${avd}`, name: avds.length === 1 ? 'Android 模拟器' : `Android 模拟器（${avd.replaceAll('_', ' ')}）` }));
-  const phones = connectedAndroids(tools.adb, run).filter(device => !device.emulator)
+  if (!avds.length) simulators.push({ id: 'setup', name: 'Android 手机模拟器（未安装 · 自动配置）', needsSetup: true });
+  const phones = connected.filter(device => !device.emulator)
     .map(({ serial, model }) => ({ id: `phone:${serial}`, name: `${model ?? 'Android'}（安卓真机）` }));
   return [...simulators, ...phones];
 }
 
 async function bootEmulator({ adb, emulator }, avd, { run, startDetached, log }) {
-  if (!existsSync(emulator) || !run(emulator, ['-list-avds']).split('\n').includes(avd)) {
+  if (!existsSync(emulator) || !run(emulator, ['-list-avds']).split(/\r?\n/).includes(avd)) {
     throw new Error('找不到这个安卓模拟器。请在 Android Studio 中打开设备管理器检查。');
   }
   function findSerial() {
     for (const device of connectedAndroids(adb, run).filter(device => device.emulator)) {
       try {
-        const name = run(adb, ['-s', device.serial, 'emu', 'avd', 'name'], { timeout: 4000 }).split('\n')[0].trim();
+        const name = run(adb, ['-s', device.serial, 'emu', 'avd', 'name'], { timeout: 4000 }).split(/\r?\n/)[0].trim();
         if (name === avd) return device.serial;
       } catch {
         // A disconnected or still-starting emulator will be picked up on the next poll.
@@ -65,12 +79,10 @@ async function bootEmulator({ adb, emulator }, avd, { run, startDetached, log })
 }
 
 function installDebugApp(adb, { run, mobile, sdk }) {
-  const homebrewJava = '/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home';
-  const java = [process.env.JAVA_HOME, homebrewJava].find(path => path && existsSync(join(path, 'bin/java')))
-    ?? run('/usr/libexec/java_home', ['-v', '21']);
-  console.log('首次使用，在安卓设备上安装 CubeRoot 开发版。');
+  const windows = process.platform === 'win32';
+  const java = androidJava() ?? (windows ? undefined : run('/usr/libexec/java_home', ['-v', '21']));
   run('pnpm', ['android:apk:debug'], {
-    cwd: mobile, env: { ...process.env, JAVA_HOME: java, ANDROID_HOME: sdk }, stdio: 'inherit',
+    cwd: mobile, shell: windows, env: { ...process.env, CUBEROOT_LIVE_PREVIEW: '1', ...(java && { JAVA_HOME: java }), ANDROID_HOME: sdk }, stdio: 'inherit',
   });
   const apk = join(mobile, 'android/app/build/outputs/apk/debug/app-debug.apk');
   console.log(adb('install', '-r', apk));
@@ -79,7 +91,8 @@ function installDebugApp(adb, { run, mobile, sdk }) {
 export async function launchAndroid(target, context) {
   const { run, startServer, port, mobile } = context;
   const tools = androidTools();
-  if (!tools) throw new Error('当前 Mac 上找不到 Android SDK。');
+  if (target === 'setup') target = 'avd:' + await prepareAndroidAvd(tools, () => listAvds(tools, run), run);
+  previewStage('boot');
   const id = target?.slice(target.indexOf(':') + 1);
   let serial;
   if (id && target.startsWith('avd:')) {
@@ -91,7 +104,7 @@ export async function launchAndroid(target, context) {
   const adb = (...args) => run(tools.adb, ['-s', serial, ...args]);
   await startServer();
   const endpoint = `tcp:${port}`;
-  const forwards = adb('reverse', '--list').split('\n').map(line => line.trim().split(/\s+/));
+  const forwards = adb('reverse', '--list').split(/\r?\n/).map(line => line.trim().split(/\s+/));
   const existing = forwards.find(([, devicePort]) => devicePort === endpoint);
   if (existing && existing[2] !== endpoint) throw new Error(`安卓设备上的端口 ${port} 已被其他调试任务占用。`);
   if (!existing) adb('reverse', '--no-rebind', endpoint, endpoint);
@@ -99,10 +112,18 @@ export async function launchAndroid(target, context) {
   if (!forwards.some(([, devicePort]) => devicePort === 'tcp:3000')) {
     adb('reverse', '--no-rebind', 'tcp:3000', 'tcp:3000');
   }
-  const activity = adb('shell', 'cmd', 'package', 'resolve-activity', '--brief', '-a', liveAction, '-p', packageId);
-  if (process.argv.includes('--rebuild') || !activity.endsWith(liveActivity)) {
-    installDebugApp(adb, { run, mobile, sdk: tools.sdk });
-  }
+  ensurePreviewInstalled({ ...context, platform: 'android', target,
+    installedIdentity() {
+      const suffix = '=' + packageId;
+      const packages = adb('shell', 'cmd', 'package', 'list', 'packages', '-f', packageId);
+      const line = packages.split(/\r?\n/).find(row => row.startsWith('package:') && row.endsWith(suffix));
+      if (!line) return;
+      const apk = line.slice('package:'.length, -suffix.length);
+      return adb('shell', 'sha256sum', apk).split(/\s+/)[0];
+    },
+    install: () => installDebugApp(adb, { run, mobile, sdk: tools.sdk }),
+  });
+  previewStage('launch');
   const result = adb('shell', 'am', 'start', '-W', '-S', '-a', liveAction, '-n', `${packageId}/${liveActivity}`);
   if (!result.includes('Status: ok')) throw new Error(result);
   console.log(result);

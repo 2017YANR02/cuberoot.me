@@ -7,9 +7,11 @@
     "recon:capture:dev": "tsx scripts/recon-capture-dev.mts",
     "recon:intake": "tsx scripts/recon-intake.mts",
     "recon:intake:dev": "tsx apps/api/scripts/dev-recon-intake.ts",
-    "prepare": "node scripts/recon-ground-truth-gate.mjs install",
+    "prepare": "node scripts/recon-ground-truth-gate.mjs install && node scripts/ensure-deskpet-server.mjs",
     "setup:local": "pnpm --filter @cuberoot/client build:deps && node scripts/setup-local.ts",
     "assistant:feature-links": "tsx --tsconfig packages/client/tsconfig.json scripts/build-assistant-feature-links.mts",
+    "dev:context": "node scripts/dev-workbench/context.mjs",
+    "dev:mcp": "node scripts/dev-workbench/mcp.mjs",
     "audit:boundaries": "node scripts/check-architecture-boundaries.mjs",
     "solver:build-wasm": "tsx ../solver/scripts/build_wasm.mts",
     "solver:verify": "tsx ../solver/scripts/verify.mts",
@@ -37,6 +39,8 @@
     "stats:publish": "node ../scripts/wca-data/snapshot-cli.ts submit"
   },
   "devDependencies": {
+    "@app-foundation/devsite": "file:vendor/app-foundation/app-foundation-devsite-0.1.0.tgz",
+    "@modelcontextprotocol/sdk": "1.32.0",
     "ajv": "^8.20.0",
     "esbuild": "^0.28.1",
     "knip": "^6.21.0",

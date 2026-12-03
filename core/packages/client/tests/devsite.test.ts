@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { mkdtempSync, writeFileSync, readFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { register, projects, wrapper } from '../../../scripts/devsite';
+import { register, projects, wrapper } from '@app-foundation/devsite';
 
 describe('devsite host settings protection', () => {
   const fixture = () => {

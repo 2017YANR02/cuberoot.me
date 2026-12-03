@@ -15,7 +15,8 @@ pnpm setup:local
 
 每一步成功再继续；最后重新打开终端，输入 `cuberoot`。浏览器在页面就绪后打开 `http://127.0.0.1:3000/zh`，终端保留日志，Ctrl+C 停止本次启动的服务。快捷命令从任何目录都能调用。首次安装需网络和仓库访问权限，尚未在新人 Windows 真机验收。
 
-- `setup:local` 复用 `build:deps` 构建共享模块，随后安装通用 TypeScript `devsite`，通过项目登记创建快捷命令，不定义个人 shell 函数。
+- 已配置开发环境的 Mac 和 Windows 电脑会在运行 `cuberoot`、`pnpm install` 或已启用的拉取钩子时，为桌宠登记本机启动入口。在官网的桌宠上点击电脑图标「切换到本地」，会在当前标签页打开对应的本地页面。若服务尚未就绪，桌宠通过本机入口在后台复用或启动 `cuberoot --reuse`，保留路径、查询参数和锚点。浏览器询问时允许访问本地网络和打开启动器。入口按需运行。Windows 使用当前用户的 URL 处理程序；Mac 的入口存放在 `~/Library/Application Support/CubeRoot/`。Finder 中的 CubeRoot Dev.app 可按需手动安装。
+- `setup:local` 复用 `build:deps` 构建共享模块，随后使用锁定的 `@app-foundation/devsite` 安装并登记终端快捷命令。共享源码由 App Foundation 的 `tools/devsite/` 维护，版本包随 CubeRoot 分发。新员工只需克隆 CubeRoot。
 - 已有 `cuberoot` 登记时保留原配置，包括维护者的 `https://dev.cuberoot.me`；已有 Mac `devsite` 时调用其 `add` 子命令，不替换它。命令同名但未登记、已有 Windows devsite 等情况停止并提示，不覆盖未知文件。
 - 配置沿用 `~/.config/devsite/projects.json`；新启动器位于 `~/.local/share/devsite/devsite.ts`。Mac 命令在 `~/.local/bin`，安装器为默认 zsh 追加相应 PATH；其他 shell 自行把此目录加入 PATH。Windows 命令在 `%APPDATA%\npm`，若未在 PATH，按安装输出通过 Windows「环境变量 → 用户变量 → Path」添加并重开终端。安装器不修改系统 PATH 或执行策略。
 - 注册的启动入口为 `node core/scripts/local-dev.mts`（实际绝对路径由安装器记录），默认先停止本 checkout 的旧开发会话、清理 Next 开发缓存，再复用既有资源生成器和 Turbo watch 启动新服务，终端持续显示日志。无法核实归属的端口进程保留并报错。已有独立隧道的设备通过 `--url` 指定预览网址；完成 SSH 接入的设备通过 `--preview 设备标识` 复用同一启动入口。

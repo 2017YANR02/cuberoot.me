@@ -1,10 +1,14 @@
+import { createHash } from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import { closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { BlockList, createConnection, createServer, isIPv6 } from 'node:net';
-import { networkInterfaces, tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { homedir, networkInterfaces, tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import { ensurePreviewInstalled } from './mobile-preview-install.mjs';
+import { previewStage } from './mobile-preview-setup.mjs';
+import { launchHarmony, listHarmonyTargets } from './mobile-harmony-live.mjs';
 import { launchAndroid, listAndroidTargets } from './mobile-android-live.mjs';
 import { devicePreviewDerivedData } from './mobile-ios-preview-cache.mjs';
 
@@ -13,7 +17,7 @@ const cache = fileURLToPath(new URL('../../.tmp/cache/ios-live/', import.meta.ur
 const bundleId = 'me.cuberoot.app';
 const watchBundleId = `${bundleId}.watchkitapp`;
 const simulatorProducts = join(tmpdir(), 'cuberoot-mobile-ios-derived-data/Build/Products');
-const pairedPreviewBuild = 30;
+const installContext = { core: join(mobile, '../..'), cache, run, force: process.argv.includes('--rebuild') };
 // The API already permits this loopback origin for installed-client development.
 const port = '1420';
 const url = `http://127.0.0.1:${port}`;
@@ -31,7 +35,7 @@ const launcherSimulatorNames = [
 ];
 
 function run(command, args, options = {}) {
-  const result = spawnSync(command, args, { encoding: 'utf8', ...options });
+  const result = spawnSync(command, args, { encoding: 'utf8', windowsHide: true, ...options });
   if (result.error) throw result.error;
   if (result.status !== 0) throw new Error(result.stderr?.trim() || `${command} ${args.join(' ')} failed.`);
   return result.stdout?.trim();
@@ -40,6 +44,16 @@ function run(command, args, options = {}) {
 const sim = (...args) => run('xcrun', ['simctl', ...args]);
 const device = (...args) => run('xcrun', ['devicectl', ...args]);
 const listDeviceHub = () => JSON.parse(device('list', 'devices', '--quiet', '--json-output', '-')).result.devices;
+
+// Older installed pickers already call --list-simulators on each open. Upgrade that
+// calling app once; ordinary CLI listings and current pickers do not run the installer here.
+function migrateLegacyLauncher() {
+  if (process.platform !== 'darwin' || process.env.CUBEROOT_LAUNCHER_CHECKED === '1') return;
+  const caller = run('/bin/ps', ['-p', String(process.ppid), '-o', 'comm=']);
+  if (!caller.endsWith('/CubeRoot Dev.app/Contents/MacOS/Launch')) return;
+  const applications = dirname(dirname(dirname(dirname(caller))));
+  run('/bin/zsh', [join(dirname(script), '安装 CubeRoot Dev.command'), applications, '--if-needed']);
+}
 
 function availableSimulators() {
   const { devices } = JSON.parse(sim('list', 'devices', 'available', '-j'));
@@ -52,8 +66,21 @@ function availableSimulators() {
   });
 }
 
-function simulatorTargets() {
-  const simulators = availableSimulators();
+// The store screenshot watch is a locally configured device, not a stock Xcode model.
+const stockModels = launcherSimulatorNames.filter(name => name !== 'CubeRoot Watch Store zh-Hans');
+const setupPrefix = 'setup:';
+function missingModel(name) {
+  return { id: setupPrefix + name, name: name + '（未安装 · 自动配置）' };
+}
+
+function simulatorTargets(includeMissing = false) {
+  let simulators;
+  try { simulators = availableSimulators(); }
+  catch (error) {
+    if (!includeMissing) throw error;
+    console.error(error.message);
+    return stockModels.map(missingModel);
+  }
   const hubIds = new Set();
   try {
     for (const { hardwareProperties } of listDeviceHub()) {
@@ -67,13 +94,55 @@ function simulatorTargets() {
     const inHub = matches.filter(({ id }) => hubIds.has(id.toUpperCase()));
     const candidates = inHub.length ? inHub : matches;
     const target = candidates.find(({ state }) => state === 'Booted') ?? candidates[0];
-    if (!target) return [];
+    if (!target) return includeMissing && stockModels.includes(name) ? [missingModel(name)] : [];
     const { id, platform, version } = target;
     return [{ id, name: `${name}（${platform} ${version} 模拟器）` }];
   });
 }
 
+function provisionSimulator(name) {
+  if (!stockModels.includes(name)) throw new Error('未知的模拟器机型。');
+  try { run('xcrun', ['xcodebuild', '-version']); }
+  catch {
+    run('/usr/bin/open', ['https://apps.apple.com/app/xcode/id497799835']);
+    throw new Error('请安装并打开完整版 Xcode，完成首次配置后重试。');
+  }
+  const existing = () => availableSimulators().find(device => device.name === name);
+  const compatible = () => JSON.parse(sim('list', 'runtimes', '-j')).runtimes
+    .filter(runtime => runtime.isAvailable && runtime.supportedDeviceTypes?.some(type => type.name === name))
+    .sort((a, b) => b.version.localeCompare(a.version, 'en', { numeric: true }))[0];
+  let device = existing();
+  if (device) return device.id;
+  let runtime = compatible();
+  if (!runtime) {
+    const platform = name.startsWith('Apple Watch') ? 'watchOS' : 'iOS';
+    // Apple's standard iOS 27.2 image excludes iPhone19,4. Pin the official Duo image for our preset.
+    const build = name === 'iPhone Duo' ? ['-buildVersion', '24B91016s'] : [];
+    console.error(`正在通过 Xcode 下载 ${name} 的模拟器运行时…`);
+    try {
+      run('xcrun', ['xcodebuild', '-downloadPlatform', platform, ...build], { stdio: ['ignore', 2, 2] });
+    } catch (error) {
+      throw new Error(`Xcode 下载失败。请在 Xcode 设置的 Components 中安装支持 ${name} 的运行时后重试。 ${error.message}`);
+    }
+    // Xcode may also have created the default device during installation.
+    device = existing();
+    if (device) return device.id;
+    runtime = compatible();
+    if (!runtime) throw new Error(`当前 Xcode 没有支持 ${name} 的运行时。请更新 Xcode 并检查 Components。`);
+  }
+  const type = runtime.supportedDeviceTypes.find(type => type.name === name);
+  return sim('create', name, type.identifier, runtime.identifier);
+}
+
 function findSimulator(selected) {
+  if (selected?.startsWith(setupPrefix)) {
+    const name = selected.slice(setupPrefix.length);
+    if (!stockModels.includes(name)) throw new Error('未知的模拟器机型。');
+    // Both Finder and the web picker can request the same missing model at once.
+    const lock = join(homedir(), 'Library/Caches/me.cuberoot.simulator-setup.lock');
+    selected = run('/bin/zsh', ['-ec', 'zmodload zsh/system; : >> "$1"; zsystem flock -t 3600 "$1"; shift; "$@"',
+      'cuberoot-simulator', lock, process.execPath, script, '--prepare-simulator', name], { stdio: ['ignore', 'pipe', 'inherit'] });
+  }
   const simulators = availableSimulators();
   if (selected) {
     const target = simulators.find(({ id }) => id === selected);
@@ -96,57 +165,80 @@ function listeners(address, listenPort = port) {
   return listener.stdout.trim().split(/\s+/);
 }
 
-function hasMobileServer() {
-  const pids = listeners('127.0.0.1');
+function hasMobileServer(directory, listenPort) {
+  const pids = listeners('127.0.0.1', listenPort);
   if (!pids.length) return false;
   if (pids.length === 1) {
     const pid = pids[0];
     const cwd = run('/usr/sbin/lsof', ['-a', '-p', pid, '-d', 'cwd', '-Fn']);
     const command = run('/bin/ps', ['-p', pid, '-o', 'command=']);
-    if (cwd.split('\n').includes(`n${mobile}`) && command.includes('/vite/bin/vite.js')) return true;
+    if (cwd.split('\n').includes(`n${directory}`) && command.includes('/vite/bin/vite.js')) return true;
   }
-  throw new Error(`端口 ${port} 已被其他程序占用。关闭该程序后再打开 CubeRoot Dev。`);
+  throw new Error(`端口 ${listenPort} 已被其他程序占用。关闭该程序后再打开 CubeRoot Dev。`);
 }
 
-async function startDetached(command, args, logPath) {
+async function startDetached(command, args, logPath, directory = mobile, env = process.env) {
   const output = openSync(logPath, 'a');
-  const child = spawn(command, args, { cwd: mobile, detached: true, stdio: ['ignore', output, output] });
+  const child = spawn(command, args, { cwd: directory, env, shell: process.platform === 'win32' && command === 'pnpm', windowsHide: true, detached: true, stdio: ['ignore', output, output] });
   closeSync(output);
   await new Promise((resolve, reject) => {
     child.once('spawn', resolve);
     child.once('error', reject);
   });
   child.unref();
+  return child;
 }
 
-async function startServer() {
-  if (!hasMobileServer()) {
-    await startDetached('pnpm', ['dev', '--port', port, '--strictPort'], log);
+async function startServer(directory = mobile, listenPort = port, serverLog = log) {
+  const windows = process.platform === 'win32';
+  const previewId = createHash('sha256').update(realpathSync(directory)).digest('hex');
+  async function running() {
+    if (!windows) return hasMobileServer(directory, listenPort);
+    let response;
+    try {
+      response = await fetch(`http://127.0.0.1:${listenPort}/`, { method: 'HEAD', signal: AbortSignal.timeout(2500) });
+    } catch (error) {
+      if (error.cause?.code === 'ECONNREFUSED') return false;
+      throw error;
+    }
+    if (response.headers.get('X-CubeRoot-Preview') === previewId) return true;
+    throw new Error(`端口 ${listenPort} 已被其他开发服务占用。`);
+  }
+  if (!await running()) {
+    const args = directory === mobile ? ['dev', '--port', listenPort, '--strictPort'] : ['dev'];
+    await startDetached('pnpm', args, serverLog, directory, { ...process.env, CUBEROOT_VITE_PREVIEW_ID: previewId });
   }
 
   const deadline = Date.now() + 45_000;
   while (Date.now() < deadline) {
     try {
-      const response = await fetch(url, { signal: AbortSignal.timeout(700) });
-      if (response.ok && (await response.text()).includes('/src/main.tsx') && hasMobileServer()) return;
+      const response = await fetch(`http://127.0.0.1:${listenPort}`, { signal: AbortSignal.timeout(700) });
+      if (response.ok && (await response.text()).includes('/src/main.tsx') && await running()) return;
     } catch (error) {
       if (!(error instanceof TypeError) && error.name !== 'TimeoutError') throw error;
     }
     await delay(250);
   }
-  throw new Error(`CubeRoot 开发服务未能启动。日志位于 ${log}`);
+  throw new Error(`CubeRoot 开发服务未能启动。日志位于 ${serverLog}`);
 }
 
-function installedLiveApp(udid) {
-  const result = spawnSync('xcrun', ['simctl', 'get_app_container', udid, bundleId, 'app'], { encoding: 'utf8' });
+function simulatorInstallIdentity(udid, id) {
+  const result = spawnSync('xcrun', ['simctl', 'get_app_container', udid, id, 'app'], { encoding: 'utf8' });
   if (result.error) throw result.error;
-  if (result.status !== 0) return false;
-  const config = JSON.parse(readFileSync(join(result.stdout.trim(), 'capacitor.config.json'), 'utf8'));
-  return config.server?.url === url;
+  if (result.status !== 0) return;
+  const app = result.stdout.trim();
+  if (id === bundleId) {
+    const config = JSON.parse(readFileSync(join(app, 'capacitor.config.json'), 'utf8'));
+    if (config.server?.url !== url) return;
+  }
+  // Installing into the same simulator path can replace the signed executable and assets.
+  const signature = spawnSync('/usr/bin/codesign', ['-dvvv', app], { encoding: 'utf8' });
+  if (signature.status !== 0) throw new Error(signature.stderr);
+  return signature.stderr.match(/^CDHash=(.+)$/m)?.[1];
 }
 
 function installLiveApp(udid) {
-  run('pnpm', ['ios:build'], { cwd: mobile, stdio: 'inherit' });
+  run('pnpm', ['ios:build'], { cwd: mobile, env: { ...process.env, CUBEROOT_LIVE_PREVIEW: '1' }, stdio: 'inherit' });
   const builtApp = join(simulatorProducts, 'Debug-iphonesimulator/App.app');
   const stage = mkdtempSync(join(cache, 'install-'));
   try {
@@ -164,13 +256,14 @@ function installLiveApp(udid) {
   }
 }
 
-function pairedPhones() {
+function pairedAppleDevices() {
   return listDeviceHub().filter(({ hardwareProperties, connectionProperties }) =>
-    hardwareProperties.reality === 'physical' && hardwareProperties.productType.startsWith('iPhone')
+    hardwareProperties.reality === 'physical' && /^(iPhone|iPad)/.test(hardwareProperties.productType)
     && connectionProperties.pairingState === 'paired')
     .map(({ hardwareProperties, deviceProperties, connectionProperties }) => ({
       id: hardwareProperties.udid,
       name: deviceProperties.name,
+      family: hardwareProperties.productType.startsWith('iPad') ? 'iPad' : 'iPhone',
       connected: connectionProperties.tunnelState === 'connected',
     }));
 }
@@ -178,7 +271,7 @@ function pairedPhones() {
 function pairedTunnel(udid) {
   const { result } = JSON.parse(device('device', 'info', 'details', '--device', udid, '--timeout', '15', '--quiet', '--json-output', '-'));
   const peer = result.connectionProperties.tunnelIPAddress;
-  if (!isIPv6(peer) || !peer.startsWith('fd')) throw new Error('请解锁 iPhone 并确认它已连接到 Mac。');
+  if (!isIPv6(peer) || !peer.startsWith('fd')) throw new Error('请解锁设备并确认它已连接到 Mac。');
   const route = run('/sbin/route', ['-n', 'get', '-inet6', peer]);
   const iface = route.match(/interface:\s+(utun\d+)\b/)?.[1];
   for (const address of networkInterfaces()[iface] ?? []) {
@@ -187,7 +280,7 @@ function pairedTunnel(udid) {
     subnet.addSubnet(address.address, Number(address.cidr.split('/')[1]), 'ipv6');
     if (subnet.check(peer, 'ipv6')) return { host: address.address, peer };
   }
-  throw new Error('暂时无法连接 iPhone。请解锁手机后再试一次。');
+  throw new Error('暂时无法连接设备。请解锁手机后再试一次。');
 }
 
 function forwardPairedDevice(host, peer, listenPort) {
@@ -225,33 +318,38 @@ async function startPairedProxy({ host, peer }, listenPort = port) {
     }
     await delay(200);
   }
-  throw new Error(`iPhone 的 ${listenPort} 端口转发未能启动。`);
+  throw new Error(`设备的 ${listenPort} 端口转发未能启动。`);
 }
 
-function installOnPhoneIfNeeded(udid) {
+function physicalInstallIdentity(udid) {
   const { result } = JSON.parse(device('device', 'info', 'apps', '--device', udid, '--timeout', '15',
     '--filter', `bundleIdentifier == '${bundleId}'`, '--quiet', '--json-output', '-'));
   const installed = result.apps[0];
-  if (installed?.builtByDeveloper && Number(installed.bundleVersion) >= pairedPreviewBuild) return;
+  // CoreDevice assigns a fresh bundle container to each installed build.
+  if (installed?.builtByDeveloper && installed.url) return JSON.stringify([installed.url, installed.bundleVersion]);
+}
 
-  run('pnpm', ['cap:sync:ios'], { cwd: mobile, stdio: 'inherit' });
+function installOnPhone(udid) {
+  run('pnpm', ['cap:sync:ios'], { cwd: mobile, env: { ...process.env, CUBEROOT_LIVE_PREVIEW: '1' }, stdio: 'inherit' });
   const derivedData = devicePreviewDerivedData(mobile);
   run('xcrun', ['xcodebuild', '-project', 'ios/App/App.xcodeproj', '-scheme', 'App', '-configuration', 'Debug',
-    '-destination', `platform=iOS,id=${udid}`, '-derivedDataPath', derivedData, `CURRENT_PROJECT_VERSION=${pairedPreviewBuild}`, 'build'],
+    '-destination', `platform=iOS,id=${udid}`, '-derivedDataPath', derivedData, 'build'],
     { cwd: mobile, stdio: 'inherit' });
   const app = join(derivedData, 'Build/Products/Debug-iphoneos/App.app');
   console.log(device('device', 'install', 'app', '--device', udid, '--timeout', '90', app));
 }
 
-async function launchPairedPhone(selected) {
-  const phones = pairedPhones();
-  const connected = phones.filter(phone => phone.connected);
-  const defaultPhone = phones.length === 1 ? phones[0] : connected.length === 1 ? connected[0] : undefined;
-  const phone = selected ? phones.find(({ id }) => id === selected) : defaultPhone;
-  if (!phone) throw new Error('请选择一台已配对的 iPhone。首次连接请先在 Device Hub 中配对。');
-  const udid = phone.id;
+async function launchPairedDevice(selected) {
+  const devices = pairedAppleDevices();
+  const connected = devices.filter(device => device.connected);
+  const defaultDevice = devices.length === 1 ? devices[0] : connected.length === 1 ? connected[0] : undefined;
+  const target = selected ? devices.find(({ id }) => id === selected) : defaultDevice;
+  if (!target) throw new Error('请选择一台已配对的 iPhone 或 iPad。首次连接请先在 Device Hub 中配对。');
+  previewStage('boot');
+  const udid = target.id;
   await startServer();
-  installOnPhoneIfNeeded(udid);
+  ensurePreviewInstalled({ ...installContext, platform: 'iOS', target: udid,
+    installedIdentity: () => physicalInstallIdentity(udid), install: () => installOnPhone(udid) });
   // Xcode may switch the pairing transport while building or installing.
   // Read its current address immediately before starting the phone session.
   const tunnel = pairedTunnel(udid);
@@ -264,44 +362,80 @@ async function launchPairedPhone(selected) {
   // pairing tunnel can disappear while WebKit still uses its forwarded ports.
   await startDetached('xcrun', ['devicectl', 'device', 'process', 'awaitTermination',
     '--device', udid, '--pid', String(result.process.processIdentifier), '--quiet'], join(cache, 'duo-device.log'));
-  console.log('CubeRoot Dev 已在 iPhone 上打开。');
+  console.log('CubeRoot Dev 已在 ' + target.name + ' 上打开。');
 }
 
 async function launchSimulator(selected) {
+  if (selected?.startsWith(setupPrefix)) previewStage('prepare');
   const { id: udid, state, platform } = findSimulator(selected);
+  previewStage('boot');
   if (platform === 'iOS') await startServer();
   if (state === 'Shutdown') sim('boot', udid);
   sim('bootstatus', udid, '-b');
-  if (platform === 'watchOS') {
-    run('pnpm', ['watch:build'], { cwd: mobile, stdio: 'inherit' });
-    sim('install', udid, join(simulatorProducts, 'Debug-watchsimulator/CubeRootWatch.app'));
-    console.log(sim('launch', '--terminate-running-process', udid, watchBundleId));
-  } else {
-    if (process.argv.includes('--rebuild') || !installedLiveApp(udid)) installLiveApp(udid);
-    console.log(sim('launch', udid, bundleId));
-  }
+  const id = platform === 'watchOS' ? watchBundleId : bundleId;
+  ensurePreviewInstalled({ ...installContext, platform, target: udid,
+    installedIdentity: () => simulatorInstallIdentity(udid, id),
+    install() {
+      if (platform === 'iOS') return installLiveApp(udid);
+      run('pnpm', ['watch:build'], { cwd: mobile, stdio: 'inherit' });
+      sim('install', udid, join(simulatorProducts, 'Debug-watchsimulator/CubeRootWatch.app'));
+    },
+  });
+  previewStage('launch');
+  console.log(sim('launch', '--terminate-running-process', udid, id));
   run('/usr/bin/open', ['-b', 'com.apple.dt.Devices', `devices://device/open?id=${udid}`]);
 }
 
+// Both the Mac launcher and the desk pet consume the same names and launch arguments.
+const deviceSources = [
+  ...(process.platform === 'darwin' ? [
+    { list: '--list-simulators', mode: '--simulator', devices: simulatorTargets },
+    { list: '--list-apple-devices', mode: '--device', devices: () => pairedAppleDevices()
+      .map(({ id, name, family }) => ({ id, name: `${name}（${family} 真机）` })) },
+  ] : []),
+  { list: '--list-android', mode: '--android', devices: () => listAndroidTargets(run) },
+  { list: '--list-harmony', mode: '--harmony', devices: () => listHarmonyTargets(run) },
+];
+
 try {
   const [mode, host, peer, listenPort = port] = process.argv.slice(2);
-  if (mode === '--paired-proxy') {
+  const source = deviceSources.find(source => source.list === mode);
+  if (mode === '--prepare-simulator' && process.platform === 'darwin') {
+    console.log(provisionSimulator(host));
+  } else if (mode === '--paired-proxy') {
     forwardPairedDevice(host, peer, listenPort);
-  } else if (mode === '--list-simulators') {
-    console.log(JSON.stringify(simulatorTargets()));
-  } else if (mode === '--list-apple-devices') {
-    console.log(JSON.stringify(pairedPhones().map(({ id, name }) => ({ id, name: `${name}（iPhone 真机）` }))));
+  } else if (mode === '--list-preview-targets') {
+    console.log(JSON.stringify(deviceSources.flatMap(source => {
+      try {
+        return source.devices(true).map(({ id, name, needsSetup }) => ({
+          name, arguments: [source.mode, id], ...((needsSetup || (source.mode === '--simulator' && id.startsWith(setupPrefix))) && { needsSetup: true }),
+        }));
+      }
+      catch (error) { console.error(`${source.list}: ${error.message}`); return []; }
+    })));
+  } else if (source) {
+    if (mode === '--list-simulators') migrateLegacyLauncher();
+    console.log(JSON.stringify(source.devices()));
   } else if (mode === '--list-phones') {
-    console.log(JSON.stringify(pairedPhones().map(({ id, name }) => ({ id, name }))));
-  } else if (mode === '--list-android') {
-    console.log(JSON.stringify(listAndroidTargets(run)));
+    console.log(JSON.stringify(pairedAppleDevices().filter(device => device.family === 'iPhone').map(({ id, name }) => ({ id, name }))));
+  } else if (!process.env.CUBEROOT_PREVIEW_EXECUTION) {
+    const { runRecordedPreview } = await import('./dev-workbench/launch-record.mjs');
+    const targetSource = deviceSources.find(item => item.mode === mode);
+    let name = process.env.CUBEROOT_PREVIEW_NAME;
+    if (!name && targetSource) {
+      try { name = targetSource.devices(true).find(item => item.id === host)?.name; } catch { /* The launch reports discovery errors. */ }
+    }
+    await runRecordedPreview(installContext.core, name || host || 'iOS 模拟器');
   } else {
+    delete process.env.CUBEROOT_PREVIEW_EXECUTION;
     mkdirSync(cache, { recursive: true });
-    if (mode === '--device') await launchPairedPhone(host);
-    else if (mode === '--android') await launchAndroid(host, { run, mobile, startServer, startDetached, port, log: join(cache, 'android-emulator.log') });
+    if (mode === '--device') await launchPairedDevice(host);
+    else if (mode === '--harmony') await launchHarmony(host, { ...installContext, startServer, startDetached });
+    else if (mode === '--android') await launchAndroid(host, { ...installContext, mobile, startServer, startDetached, port, log: join(cache, 'android-emulator.log') });
     else await launchSimulator(mode === '--simulator' ? host : undefined);
   }
 } catch (error) {
+  if (error.previewReason) process.send?.({ reason: error.previewReason });
   console.error(error.message);
   process.exitCode = 1;
 }

@@ -31,6 +31,12 @@ importers:
 
   .:
     devDependencies:
+      '@app-foundation/devsite':
+        specifier: file:vendor/app-foundation/app-foundation-devsite-0.1.0.tgz
+        version: file:vendor/app-foundation/app-foundation-devsite-0.1.0.tgz
+      '@modelcontextprotocol/sdk':
+        specifier: 1.32.0
+        version: 1.32.0(@cfworker/json-schema@4.1.1)(supports-color@7.2.0)(zod@4.6.7)
       ajv:
         specifier: ^8.20.0
         version: 8.20.0
@@ -1365,6 +1371,11 @@ packages:
     engines: {node: '>=22'}
     peerDependencies:
       react: '>=19'
+
+  '@app-foundation/devsite@file:vendor/app-foundation/app-foundation-devsite-0.1.0.tgz':
+    resolution: {integrity: sha512-GA9WPodihXdmW8JENClBOs3ztOyaq6/crpUAujn6sQPfi6WQnMbNIw7mPZeq/H/GpV28JUyWuIUMti2fHI1zSg==, tarball: file:vendor/app-foundation/app-foundation-devsite-0.1.0.tgz}
+    version: 0.1.0
+    engines: {node: '>=24'}
 
   '@app-foundation/face-verification@https://github.com/2017YANR02/app-foundation/releases/download/v0.5.0/app-foundation-face-verification-0.1.0.tgz':
     resolution: {integrity: sha512-MsUStGryPOtLKw5ecvd4L4Ndd9p1CZuRMxe8AzGHftdgmHd890eo56r22eZDn3SLBTayF04B4n41S23oXrpCXg==, tarball: https://github.com/2017YANR02/app-foundation/releases/download/v0.5.0/app-foundation-face-verification-0.1.0.tgz}
@@ -6981,6 +6992,8 @@ snapshots:
   '@app-foundation/careers-ui@file:vendor/app-foundation/app-foundation-careers-ui-0.1.0.tgz(react@19.2.4)':
     dependencies:
       react: 19.2.4
+
+  '@app-foundation/devsite@file:vendor/app-foundation/app-foundation-devsite-0.1.0.tgz': {}
 
   '@app-foundation/face-verification@https://github.com/2017YANR02/app-foundation/releases/download/v0.5.0/app-foundation-face-verification-0.1.0.tgz': {}
 

@@ -22,7 +22,7 @@ WXML 表达式直接写 `&&` / `||`，禁 HTML 实体；改 WXML 后必须通过
 
 维护者两台 Mac 的终端命令 `cuberoot` 共用仓库 `core/scripts/local-dev.mts`，登记在各机 `~/.config/devsite/projects.json`，快捷命令经通用 TypeScript `devsite` 调用。Mac mini 带 `--url https://dev.cuberoot.me`，MacBook Pro 带 `--preview ruimin-macbook-pro`。每次执行先停止本 checkout 的旧开发会话，清理 Next 开发缓存，再在当前终端启动资源生成与 Turbo watch；就绪后打开本机登记网址。
 
-Mac mini 复用既有常驻 FRP；MacBook Pro 的 preview runner 管理独立 SSH 隧道。重复运行 `cuberoot` 会结束旧开发会话并重启，日志留在新终端；Ctrl+C 或关闭终端停止该会话创建的服务。未知端口进程或 PID 不匹配时停止并报错，不误杀其他项目。此入口不负责 DNS、证书或设备申请。新增项目使用 `devsite add`，不要再复制一套 shell 启动函数。该工具属于本机配置，换设备或修改前先核对实际脚本、登记项及服务状态。
+Mac mini 复用既有常驻 FRP；MacBook Pro 的 preview runner 管理独立 SSH 隧道。重复运行 `cuberoot` 会结束旧开发会话并重启，日志留在新终端；Ctrl+C 或关闭终端停止该会话创建的服务。在 Mac 上直接运行 `cuberoot` 时，当前用户的其他软件若占用 `127.0.0.1:3000`，启动器会核对进程身份和监听地址，先请求占用进程退出，仍占用时强制结束。真机预览可继续在独立的设备地址使用 3000。`cuberoot --reuse` 保留现有端口进程。此入口不负责 DNS、证书或设备申请。新增项目使用 `devsite add`，不要再复制一套 shell 启动函数。该工具属于本机配置，换设备或修改前先核对实际脚本、登记项及服务状态。
 
 用户说“帮我配置 dev，名字是…电脑是…”、新增同事开发域名或撤销某台电脑时，读取 `.agents/skills/dev-preview/SKILL.md` 和 `docs/contributing/dev-preview-onboarding.md`。以 `ops/dev-preview/machines.json` 为唯一设备清单，使用 `core/scripts/dev-preview/cli.ts` 和 `client.ts` 完成登记、授权、DNS、证书、部署、电脑自启和验收；不能只改 DNS 就报完成。新增同事使用每设备独立 SSH 密钥，不分发现有 FRP 共用令牌。
 
@@ -68,6 +68,7 @@ pnpm --filter @cuberoot/client lint
 - **智能魔方默认真机（维护者要求，2026-10-15）**：维护者有多款智能魔方，日常开发和真机验证默认使用 **GAN 16 UI**，适用于 iOS、Android、Apple Watch 等客户端；以后不要重复询问默认品牌/型号。只有任务明确针对其他型号时再按该型号验证。Apple Watch 当前需求是直接连接魔方、离开 iPhone 也可使用；连接、协议及自动计时证据按平台独立记录，不把其他端的通过当作手表通过。
 
 - 非必要不新增、不运行测试。简单、可逆的改动优先直接实现并审阅差异，不写只复述实现的测试，不为凑验证数量扩展测试范围。只有涉及明确的回归风险、关键计算或安全边界，且已有证据不足时，才做能验证具体风险的最小检查；用户本次要求不测试时优先遵从。必要构建与发布后的部署状态确认不属于额外测试。
+- **跨平台 UI 小改动**：核对各端入口及共享实现。按钮显隐、位置或跳转有变化时，优先在反馈页面用现有预览验证一次可见性和点击结果。多个宿主共用已验证的实现时，到此即可。只有用户明确要求、存在具体的平台差异或适用的构建、发布规则要求时，才扩大相应的验证范围。
 - 提交前完成适用验证;push 后不重复已通过的检查,只观察对应提交的 CI;新增改动、失败或遗漏的必要验收仅跑对应最小检查;本地 commit 不视为触发 CI;用户本次“不用检查”限制仍优先。
 - `pnpm --filter @cuberoot/client test` 全集;单文件 `pnpm --filter @cuberoot/client exec vitest run <path>`(**禁** `test -- <path>`,pnpm 透传会被 vitest 吞、跑全集)。
 - `tests/analyzer_worker.test.ts` ~225s(占全集 99%),只改别处就单跑其它文件。
