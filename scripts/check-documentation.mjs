@@ -6,6 +6,7 @@ import { dirname, resolve, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+execFileSync(process.execPath, [resolve(root, 'scripts/sync-readme-about.mjs'), '--check'], { stdio: 'inherit' });
 const registryPath = 'docs/contributing/documentation-migrations.json';
 const registry = JSON.parse(readFileSync(resolve(root, registryPath), 'utf8'));
 const files = [...new Set(execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).split('\0').filter(Boolean))];
@@ -14,7 +15,7 @@ const errors = [];
 const headings = new Map();
 const isManaged = p => p.endsWith('.md') && (
   p.startsWith('docs/') || /^core\/(?:apps|packages)\/[^/]+\/(?:README\.md|docs\/)/.test(p)
-  || ['AGENTS.md', 'README.md', 'CONTRIBUTING.md', 'core/README.md'].includes(p)
+  || ['AGENTS.md', 'README.md', 'README.zh-CN.md', 'CONTRIBUTING.md', 'core/README.md'].includes(p)
   || p.startsWith('.agents/skills/')
 );
 const slug = text => text.toLowerCase().replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')

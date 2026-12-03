@@ -16,7 +16,6 @@
 }
 
 .about-intro {
-  max-width: 39rem;
   margin-bottom: clamp(2rem, 5vw, 3.75rem);
 }
 
@@ -27,13 +26,6 @@
   font-weight: 400;
   line-height: 1.12;
   letter-spacing: -0.025em;
-}
-
-.about-intro p {
-  margin: 0;
-  color: var(--muted-foreground);
-  font-size: clamp(1rem, 2vw, 1.125rem);
-  line-height: 1.75;
 }
 
 .about-founders,
@@ -89,7 +81,7 @@
   font-weight: 600;
 }
 
-.about-founder-bio {
+.about-body-text {
   margin: 0;
   color: var(--muted-foreground);
   line-height: 1.75;

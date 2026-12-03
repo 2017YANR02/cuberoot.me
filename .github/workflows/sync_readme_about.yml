@@ -1,0 +1,52 @@
+name: Sync README introductions
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'core/packages/client/app/*/about/introduction.json'
+      - 'README.md'
+      - 'README.zh-CN.md'
+      - 'scripts/sync-readme-about.mjs'
+      - '.github/workflows/sync_readme_about.yml'
+
+concurrency:
+  group: sync-readme-about-main
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.node-version
+            /README.md
+            /README.zh-CN.md
+            /core/packages/client/app/\[lang\]/about/introduction.json
+            /scripts/sync-readme-about.mjs
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
+      - name: Regenerate and publish changed introductions
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          for attempt in 1 2 3; do
+            # Regenerate from the latest main if another push arrived during this run.
+            git fetch --depth=1 origin main
+            git switch --detach FETCH_HEAD
+            node scripts/sync-readme-about.mjs
+            git add -- README.md README.zh-CN.md
+            if git diff --cached --quiet; then exit 0; fi
+            git diff --cached --check
+            git commit -m 'docs: sync README introductions from About'
+            if git push origin HEAD:main; then exit 0; fi
+          done
+          exit 1
