@@ -49,7 +49,7 @@ Agent 的追问状态随当前账号的私有对话保存。恢复父轮时，�
 
 <!-- auth-doc-review
 {
-  "fingerprint": "6ded938f8e6730391e1f88d05760623d58c0045994a8ab608cf2b40c26655708",
-  "reason": "Reviewed the merged competition write gateway and its authenticated-session requirement, mini-program avatar refresh on account changes, administrator-only device tools, and isolation of guest settings. Homepage notice dismissals now follow the signed-in account across devices and are combined when accounts merge."
+  "fingerprint": "17298c56866bbf379d30b68cc49defc19c4e31582ce9b347ed5302051e519eaa",
+  "reason": "Reviewed the merged competition write gateway and its authenticated-session requirement, mini-program avatar refresh on account changes, administrator-only device tools, and isolation of guest settings. Harmony release product detection preserves the installed origin; the mini-program album capability check only handles local video saving. Homepage notice dismissals now follow the signed-in account across devices and are combined when accounts merge."
 }
 -->
