@@ -99,6 +99,31 @@ it('acknowledges floating navigation only on supported routes after trusted init
     window.history.replaceState(null, '', url);
   }
 });
+it('fits tools subpages to the host bar and restores inline search only on the directory', async () => {
+  const url = window.location.href;
+  const html = document.documentElement;
+  window.name = 'cuberoot-mobile-tools';
+  const chrome = { top: { left: 16, right: 144 }, bottom: 72, toolsSearch: { expanded: false } };
+  const init = mobileEmbedInitMessage('tools', { chrome });
+  try {
+    window.history.replaceState(null, '', '/zh/recon');
+    await act(async () => root.render(createElement(MobileEmbedBridge)));
+    send(init, {}, origin);
+    expect(html.hasAttribute('data-installed-subpage-top')).toBe(false);
+    send(init);
+    expect(html.getAttribute('data-installed-subpage-top')).toBe(origin);
+    expect(html.style.getPropertyValue('--installed-chrome-right')).toBe('144px');
+    expect(html.hasAttribute('data-embedded-search-button')).toBe(false);
+    send(mobileEmbedInitMessage('tools', { chrome: { bottom: 72 } }));
+    expect(html.hasAttribute('data-installed-subpage-top')).toBe(false);
+    window.history.replaceState(null, '', '/zh/');
+    send(init);
+    expect(html.hasAttribute('data-installed-subpage-top')).toBe(false);
+    expect(html.hasAttribute('data-embedded-search-button')).toBe(true);
+  } finally {
+    window.history.replaceState(null, '', url);
+  }
+});
 it.each(['tools', 'account'] as const)('delegates locale timer links in %s without invoking Web navigation', async surface => {
   window.name = `cuberoot-mobile-${surface}`;
   await act(async () => root.render(createElement(MobileEmbedBridge)));

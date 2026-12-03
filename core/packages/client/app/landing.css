@@ -316,68 +316,6 @@ body:is(:not([data-site-scenery]), [data-site-scenery=transparent]) .landing-pag
     margin-bottom: 1.25rem;
 }
 
-/* Homepage search floats above the bottom safe area; other search hosts keep
-   their own layout. Reserve page padding so the footer remains reachable. */
-.landing-page > .landing-search {
-    position: fixed;
-    inset: auto max(16px, var(--sar)) calc(2.5rem + max(var(--sab), var(--installed-chrome-bottom, 0px))) max(16px, var(--sal));
-    z-index: 30;
-    width: auto;
-    max-width: 600px;
-    margin: 0 auto;
-}
-
-/* Keep microphone/error messages out of the bottom-anchored bar's height. */
-.landing-page > .landing-search .landing-search-speech-status {
-    /* anchored-panel: safe (2rem message + 0.5rem gap fit the 2.5rem bottom inset). */
-    position: absolute;
-    top: calc(100% + 0.5rem);
-    left: 1rem;
-    right: 1rem;
-    margin: 0;
-    max-height: 2rem;
-    overflow-y: auto;
-    overflow-wrap: anywhere;
-}
-
-/* The tools web-view ends at the native tab bar, above the phone's safe area. */
-:root[data-miniprogram-tab="tools"] .landing-page > .landing-search {
-    bottom: 8px;
-}
-:root[data-miniprogram-tab="tools"] .landing-page > .landing-search .landing-search-speech-status {
-    position: static;
-    margin: 0.5rem 1rem 0;
-}
-
-.landing-page > .landing-search > :where(.landing-search-controls) > .landing-search-results-surface,
-.landing-page > .landing-search .landing-search-plus-menu {
-    /* anchored-panel: safe (bottom-fixed host; panels open upward within the viewport). */
-    top: auto;
-    bottom: calc(100% + 0.5rem);
-}
-.landing-page > .landing-search > :where(.landing-search-controls) > .landing-search-results-surface {
-    position: absolute;
-    /* The results use the input's column; the chat link has its own column. */
-    grid-area: 1 / 1 / 2 / 2;
-    inset-inline: 0;
-    z-index: 50;
-    border: 1px solid var(--border-default);
-    border-radius: 12px;
-}
-.landing-page > .landing-search > :where(.landing-search-controls) > .landing-search-results-surface > .landing-search-panel {
-    position: relative;
-    inset: auto;
-    z-index: auto;
-    max-height: calc(min(60dvh, 100dvh - 10rem - var(--sat) - max(var(--sab), var(--installed-chrome-bottom, 0px))) - 2px);
-    border: 0;
-    border-radius: inherit;
-    background: transparent;
-    box-shadow: none;
-}
-.landing-page > .landing-search .landing-search-plus-menu {
-    max-height: min(60dvh, calc(100dvh - 10rem - var(--sat) - max(var(--sab), var(--installed-chrome-bottom, 0px))));
-    overflow-y: auto;
-}
 .landing-page > .wp-upcoming-card {
     width: 100%;
     max-width: var(--landing-content-max);
@@ -411,9 +349,11 @@ body:is(:not([data-site-scenery]), [data-site-scenery=transparent]) .landing-pag
     max-width: 100%;
     min-width: 0;
 }
+.landing-page .landing-notice-row .page-notice {
+    margin-inline: 0;
+}
 .landing-page .landing-notice-row .page-notice:only-child {
     flex: 1;
-    margin-inline: 0;
 }
 .landing-page .landing-featured-notices {
     flex: 2 1 calc(2 * var(--home-notice-width) + var(--home-notice-gap));

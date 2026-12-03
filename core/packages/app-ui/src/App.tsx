@@ -1,3 +1,4 @@
+import { timerEventNxnSize } from '@cuberoot/shared/timer';
 import { AppearanceBackground, AppAppearanceSettings, runViewTransition, applyAppearancePreferences, persistAppearancePreferences, readAppearancePreferences } from './appearance';
 import { resolveAppearanceScheme, type AppearancePreferences } from '@cuberoot/shared/appearance';
 import { cubingAnnouncementLink } from '@cuberoot/shared/notification-push';
@@ -97,6 +98,7 @@ import {
 } from '@cuberoot/shared/mobile-embed';
 import { MOBILE_AUTH_PROVIDERS } from '@cuberoot/shared/auth/web-session';
 import { openInstalledAccountManagement } from './auth/account-management';
+import { sessionAvatarUrl } from '@cuberoot/shared/account-avatar';
 import { AccountBack, AccountHome, type AccountPage } from './auth/AccountHome';
 import { decodeWebMembershipRequest } from '@cuberoot/shared/mobile-embed';
 import { toLocalIsoDate } from '@cuberoot/shared/iso-date';
@@ -284,7 +286,6 @@ import {
 } from '@cuberoot/timer-ui';
 import {
   Video,
-  Grid2X2,
   Settings as SettingsIcon,
   Search,
   UserRound,
@@ -366,6 +367,7 @@ import {
   visibleViewportHeight,
 } from './mobile-viewport';
 import type { InstalledAppHost } from './platform';
+import { NavigationSearchOverlay } from './NavigationSearchOverlay';
 import { startWebSurfaceHandshake } from './web-surface-handshake';
 import { LoadingBrandMark } from './LoadingBrandMark';
 import { installedWebEntryUrl } from './web-surface-url';
@@ -378,14 +380,22 @@ import {
   solveMobileSmartCubeAnchor,
 } from './smart-cube/fixup';
 
+function NavigationAccountIcon({ src }: { src: string }) {
+  const [failed, setFailed] = useState(false);
+  return src && !failed
+    ? <img className="account-navigation-avatar" src={src} alt="" onError={() => setFailed(true)} />
+    : <UserRound aria-hidden="true" size={20} />;
+}
+
 const SITE_ORIGIN = 'https://cuberoot.me';
 const ReconstructModal = lazy(() => import('@cuberoot/timer-ui/reconstruct-modal'));
+const ReconstructActions = lazy(() => import('@cuberoot/timer-ui/reconstruct-actions'));
 const ReconstructReport = lazy(() => import('@cuberoot/timer-ui/reconstruct-report'));
 const StageSolverDialog = lazy(() => import('./StageSolverDialog'));
 const SolveRecap = lazy(() => import('@cuberoot/timer-ui/solve-recap'));
 const MOBILE_EMBED_SURFACES = ['tools', 'account'] as const;
 
-function isEmbeddedTopBarRoute(surface: MobileEmbedSurface, pathname: string) {
+function isEmbeddedHomeRoute(surface: MobileEmbedSurface, pathname: string) {
   const path = pathname.replace(/^\/(?:en|zh)(?=\/|$)/, '').replace(/\/$/, '') || '/';
   return path === (surface === 'tools' ? '/' : '/account');
 }
@@ -520,13 +530,14 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   }, [communityAvailability, timerMode]);
   const wideLayout = useTimerWideLayout({ useHostContent: true });
   const hostViewport = useHostViewportLayout();
-  const hinge = hostViewport?.hinge;
-  const horizontalFold = Boolean(hinge && hinge.width > hinge.height);
+  const [portraitSolverOpen, setPortraitSolverOpen] = useState(false);
   const [foldSolverPreferred, setFoldSolverPreferred] = useState(() => {
     try { return (localStorage.getItem('timer.fold.solverOpen') ?? localStorage.getItem('timer.solverHints.panelOpen')) !== '0'; }
     catch { return true; }
   });
+  const [foldResultsDismissed, setFoldResultsDismissed] = useState(false);
   const selectFoldSolver = (open: boolean, nextView: 'timer' | 'history' = 'timer') => {
+    setFoldResultsDismissed(false);
     setFoldSolverPreferred(open);
     try { localStorage.setItem('timer.fold.solverOpen', open ? '1' : '0'); } catch { /* Keep the choice for this visit. */ }
     setView(nextView);
@@ -537,7 +548,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const compactSoloLayout = useTimerSoloCompactLayout();
   const dockHistory = wideLayout && view === 'history' && timerMode === 1;
   const timerVisible = view === 'timer' || view === 'settings' || dockHistory;
-  const upperPaneVisible = horizontalFold && timerMode === 1 && timerVisible;
+  const foldPaneVisible = Boolean(hostViewport?.hinge) && timerMode === 1 && timerVisible;
   const timerVisibleRef = useRef(timerVisible);
   timerVisibleRef.current = timerVisible;
   const [battleModeActive, setBattleModeActive] = useState(false);
@@ -569,6 +580,9 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const primaryNavRef = useRef<HTMLElement>(null);
   const toolsSearchRef = useRef<HTMLButtonElement>(null);
   const [toolsSearchReady, setToolsSearchReady] = useState(false);
+  const nativeSearchActive = useRef(false);
+  const [nativeSearchQuery, setNativeSearchQuery] = useState<string | null>(null);
+  const [searchOverlayOpen, setSearchOverlayOpen] = useState(false);
   const [toolsSearchOpen, setToolsSearchOpen] = useState(false);
   const [dockedKeyboardTop, setDockedKeyboardTop] = useState<number | null>(null);
   const [searchViewportTop, setSearchViewportTop] = useState(0);
@@ -581,6 +595,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const embeddedTopBar = floatingNavigation && nativeTopBar && hostViewport && nativeTopBar.width >= 400
     && hostViewport.content.width <= 767
     ? {
+      offset: nativeTopBar.y,
       left: Math.max(0, nativeTopBar.x - hostViewport.content.x),
       right: Math.max(0, hostViewport.content.x + hostViewport.content.width - nativeTopBar.x - nativeTopBar.width),
     }
@@ -716,7 +731,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       setOpenOverlay(null);
     }
   }, []);
-  useEffect(() => { if (upperPaneVisible) changeSolverSheet(false); }, [upperPaneVisible, changeSolverSheet]);
+  useEffect(() => { if (foldPaneVisible) changeSolverSheet(false); }, [foldPaneVisible, changeSolverSheet]);
   const toolDismissRef = useRef<(() => boolean) | null>(null);
   const registerToolDismiss = useCallback((dismiss: (() => boolean) | null) => { toolDismissRef.current = dismiss; }, []);
   const solverDismissRef = useRef<(() => boolean) | null>(null);
@@ -739,6 +754,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     : accountUrl(accountEntryLocale, page === 'security' ? 'signin' : undefined), accountEntryLocale), [accountEntryLocale]);
   const accountWebUrl = accountEntryUrl(accountFramePage);
   const auth = host.useAuth(language);
+  const accountAvatar = useMemo(() => sessionAvatarUrl(auth.session?.user, SITE_ORIGIN, false), [auth.session?.user]);
   const activeAuthSession = wcaAutoMarkLiveSession(auth.session, auth.busy);
   const authSessionRef = useRef(auth.session);
   authSessionRef.current = activeAuthSession;
@@ -1898,7 +1914,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       || openOverlay === TIMER_OVERLAY_IDS.historyCompare
       ? view === 'history'
       : timerVisible && (
-        (openOverlay !== TIMER_OVERLAY_IDS.stageSolver || activeEvent === '333')
+        (openOverlay !== TIMER_OVERLAY_IDS.stageSolver || timerEventNxnSize(activeEvent) === 3)
         && (openOverlay !== TIMER_OVERLAY_IDS.drillPicker
           || timerEventSupportsDrill(activeEvent))
         && (openOverlay !== TIMER_OVERLAY_IDS.wcaCompetition
@@ -2430,7 +2446,12 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   useEffect(() => {
     let active = true;
     const listener = host.addDockedKeyboardListener?.(top => {
-      if (active) setDockedKeyboardTop(top);
+      if (!active) return;
+      setDockedKeyboardTop(top);
+      if (top === null) {
+        setToolsSearchOpen(false);
+        if (!nativeSearchActive.current) setSearchOverlayOpen(false);
+      }
     });
     return () => {
       active = false;
@@ -2501,6 +2522,10 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         if (pending?.confirmed && !pending.keepsDocument && pending.entryDocument
           && document?.frame === event.source && document?.id === event.data.documentId
           && document.id !== pending.entryDocument && !document.contentReady) recoverAccountHandoff();
+        return;
+      }
+      if (event.data?.type === 'cuberoot:mobile:search-overlay-close' && event.source === webFrameRefs.current.tools?.contentWindow) {
+        setToolsSearchOpen(false);
         return;
       }
       if (event.data?.type === 'cuberoot:mobile:embedded-search-blur') {
@@ -2674,14 +2699,13 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         if (index === -1) history.push(navigation.href);
         else history.length = index + 1;
       }
-      if (!isEmbeddedTopBarRoute(navigation.surface, destination.pathname)) {
-        setNativeTopBars(current => current[navigation.surface] ? { ...current, [navigation.surface]: false } : current);
-        if (navigation.surface === 'tools') {
-          setToolsSearchReady(false);
-          setToolsSearchOpen(false);
-        }
-      } else if (floatingNavigation && previousHref !== navigation.href &&
-        (!previousHref || !isEmbeddedTopBarRoute(navigation.surface, new URL(previousHref, SITE_ORIGIN).pathname))) {
+      if (navigation.surface === 'tools' && !isEmbeddedHomeRoute('tools', destination.pathname)) {
+        setToolsSearchReady(false);
+        setToolsSearchOpen(false);
+      }
+      // Reapply the bundled layout on client-side navigation, including direct
+      // child-to-child transitions in website builds with the older bridge.
+      if (floatingNavigation && previousHref !== navigation.href) {
         postWebSurfaceInit(navigation.surface);
       }
       webDepthRef.current[navigation.surface] = navigation.depth;
@@ -4015,15 +4039,16 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     } finally { endTimerContextMutation(); }
   };
 
+  function renderToolsLink(path: string, content: ReactNode, attrs: { className?: string; 'aria-label'?: string }) {
+    return <a href={siteRouteUrl(language, path)} {...attrs} onClick={event => {
+      event.preventDefault();
+      openToolsRoute(path);
+    }}>{content}</a>;
+  }
+
   const reconstructionHost = {
     localize: <T,>(text: { en: T; zh: T }) => text[language],
-    renderCaseLink: (path: string, label: ReactNode, className: string) => {
-      const href = SITE_ORIGIN + (language === 'zh' ? '/zh' : '') + path;
-      return <a href={href} className={className} onClick={event => {
-        event.preventDefault();
-        openToolsRoute(path);
-      }}>{label}</a>;
-    },
+    renderCaseLink: (path: string, label: ReactNode, className: string) => renderToolsLink(path, label, { className }),
     writeClipboardText: host.writeClipboardText,
     replayUrl: communityAvailable ? async (solve: Solve) => {
       if (!communityAvailableRef.current) return null;
@@ -4035,15 +4060,16 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     recordGyro: store?.settings.recordGyro ?? true,
     onEnableGyro: () => updateSettings({ recordGyro: true }),
   };
-  const foldSolverOpen = activeEvent === '333' && foldSolverPreferred && view !== 'history';
+  const hasStageSolver = timerEventNxnSize(activeEvent) === 3;
+  const foldSolverOpen = hasStageSolver && foldSolverPreferred && view !== 'history';
   const recapSolve = useMemo(() => {
     // Solves in a session are chronological. Manual times have no moves to replay.
-    if (upperPaneVisible) {
+    if (foldPaneVisible) {
       for (let i = solves.length - 1; i >= 0; i--) if (solves[i].moves?.length) return solves[i];
       return null;
     }
     return solves.find(solve => solve.id === recapSolveId) ?? null;
-  }, [solves, recapSolveId, upperPaneVisible]);
+  }, [solves, recapSolveId, foldPaneVisible]);
   const liveSolutionPanel = timer.machine.phase === 'running' && liveSolve ? (
     <TimerLiveSolutionPanel language={language}>
       <Suspense fallback={null}><ReconstructReport key={liveSolve.id} solve={liveSolve}
@@ -4058,7 +4084,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         history={solves}
         host={reconstructionHost}
         isZh={language === 'zh'}
-        onDismiss={() => { setRecapSolveId(null); if (upperPaneVisible) setView('history'); }}
+        onDismiss={() => { setRecapSolveId(null); if (foldPaneVisible) setView('history'); }}
         onFull={() => { setView('history'); openHistorySolveDetail(recapSolve); }}
         onReconFeedback={(reconOk) => updateSolve(recapSolve, { reconOk })}
         onUseScramble={useReconstructionScramble}
@@ -4067,9 +4093,19 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     </Suspense>
   );
 
-  const visibleRecap = upperPaneVisible && (foldSolverOpen || view === 'history') ? null : liveSolutionPanel ?? solveRecap;
-  const showFoldResults = upperPaneVisible && !foldSolverOpen && !visibleRecap;
-  const showHistoryPanel = upperPaneVisible ? showFoldResults : view === 'history' && !liveSolutionPanel;
+  const visibleRecap = foldPaneVisible && (foldSolverOpen || view === 'history') ? null : liveSolutionPanel ?? solveRecap;
+  const showFoldResults = foldPaneVisible && !foldSolverOpen && !visibleRecap && (view === 'history' || !foldResultsDismissed);
+  const showHistoryPanel = foldPaneVisible ? showFoldResults : view === 'history' && !liveSolutionPanel;
+  function closeResultsPanel() {
+    historyWorkspaceRef.current?.dismiss();
+    if (foldPaneVisible) {
+      selectFoldSolver(hasStageSolver);
+      setFoldResultsDismissed(true);
+    } else {
+      setView('timer');
+    }
+  }
+
   const moveSolveToSession = useCallback(async (solve: Solve, targetSessionId: string): Promise<boolean> => {
     try {
       await commitSessionMutation(() => repository.moveSolveToSession(solve.id, targetSessionId));
@@ -4568,10 +4604,52 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const hideRunningChrome = timerMode === 1 && store && timerHidesRunningUi(timer.machine.phase, store.settings);
   const canShowNavigation = Boolean(store && !fullscreen && !hideRunningChrome && (!floatingNavigation
     || (view !== 'settings' && !timerCoversNavigation && !manualEntryOpen && !toolsBlePicker)));
-  const canShowToolsSearch = Boolean(floatingNavigation && (toolsSearchReady || webChrome.tools) && canShowNavigation && view === 'tools'
-    && connection === 'online' && webSurfaceStatus.tools === 'ready');
-  const toolsSearchExpanded = canShowToolsSearch && toolsSearchOpen;
+  const hasInlineToolsSearch = Boolean(floatingNavigation && (toolsSearchReady || webChrome.tools) && canShowNavigation && view === 'tools'
+    && connection === 'online' && webSurfaceStatus.tools === 'ready'
+    && isEmbeddedHomeRoute('tools', new URL(webLastHrefRef.current.tools || toolsWebUrl, SITE_ORIGIN).pathname));
+  useEffect(() => {
+    const subscribe = host.primaryNavigation?.addSearchInputListener;
+    if (!subscribe) return;
+    let active = true;
+    const subscription = subscribe(query => {
+      if (!active) return;
+      nativeSearchActive.current = query !== null;
+      setNativeSearchQuery(query);
+      setSearchOverlayOpen(query !== null);
+    });
+    return () => {
+      active = false;
+      nativeSearchActive.current = false;
+      void subscription.then(handle => handle.remove()).catch(() => {});
+    };
+  }, [host.primaryNavigation]);
+  const inlineSearchExpanded = hasInlineToolsSearch && toolsSearchOpen;
+  const toolsSearchExpanded = inlineSearchExpanded || (searchOverlayOpen && canShowNavigation);
+  const activateSiteSearch = (toggle: boolean) => {
+    if (!canShowNavigation) return;
+    if (toolsSearchExpanded && toggle) {
+      setToolsSearchOpen(false);
+      setSearchOverlayOpen(false);
+    } else if (hasInlineToolsSearch && !searchOverlayOpen) {
+      setToolsSearchOpen(true);
+      if (inlineSearchExpanded) webFrameRefs.current.tools?.contentWindow?.postMessage({ type: 'cuberoot:desktop:focus-search' }, SITE_ORIGIN);
+    } else {
+      setSearchOverlayOpen(true);
+    }
+  };
   const searchKeyboardVisible = toolsSearchExpanded && dockedKeyboardTop !== null;
+  useEffect(() => {
+    if (!toolsSearchExpanded || host.addDockedKeyboardListener) return;
+    const initial = visibleViewportHeight();
+    let contracted = false;
+    return observeVisibleViewportHeight(height => {
+      if (height < initial - 80) contracted = true;
+      if (contracted && height >= initial - 8) {
+        setToolsSearchOpen(false);
+        setSearchOverlayOpen(false);
+      }
+    });
+  }, [host, toolsSearchExpanded]);
   const [accountInputViewport, setAccountInputViewport] = useState<number | null>(null);
   const signingIn = view === 'account' && (accountPage === 'sign-in' || accountPage === 'recover-password');
   useEffect(() => {
@@ -4596,8 +4674,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   }, [signingIn, host]);
   const accountKeyboardVisible = signingIn && (dockedKeyboardTop !== null
     || (accountInputViewport !== null && accountInputViewport - viewportHeight > 80));
-  const navVisible = canShowNavigation && !searchKeyboardVisible && !accountKeyboardVisible;
-  const showToolsSearch = canShowToolsSearch && !searchKeyboardVisible;
+  const navVisible = canShowNavigation && (!toolsSearchExpanded || nativeSearchQuery !== null) && !accountKeyboardVisible;
   useLayoutEffect(() => {
     if (!toolsSearchExpanded || !host.addDockedKeyboardListener) {
       setSearchViewportTop(0);
@@ -4627,14 +4704,16 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     };
   }, [host, toolsSearchExpanded]);
   useEffect(() => {
-    if (view !== 'tools') setToolsSearchOpen(false);
-  }, [view]);
+    setSearchOverlayOpen(false);
+    setToolsSearchOpen(false);
+  }, [view, canShowNavigation]);
   const primaryDestination = selectedView === 'tools' || selectedView === 'account' ? selectedView : 'timer';
   const keepNavigationCentered = host.floatingNavigation === 'draggable';
   const navHorizontalOffset = useTimerNavigationAvoidance(primaryNavRef,
     floatingNavigation && !sideNavigation && navVisible && view === 'timer' && timerMode === 1, keepNavigationCentered);
   const nativeNavigation = usePrimaryNavigation(host.primaryNavigation, primaryNavRef, {
     visible: navVisible,
+    accountAvatar,
     selected: primaryDestination,
     vertical: sideNavigation,
     horizontalOffset: navHorizontalOffset,
@@ -4645,12 +4724,12 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     viewportHeight,
     viewportTop: searchViewportTop,
     searchRef: toolsSearchRef,
-    showSearch: showToolsSearch,
+    showSearch: navVisible,
     searchExpanded: toolsSearchExpanded,
     dark: appearance ? resolveAppearanceScheme(appearance, systemDark) === 'dark' : systemDark,
   }, id => {
     if (id === 'search') {
-      if (showToolsSearch) setToolsSearchOpen(open => !open);
+      if (navVisible) activateSiteSearch(true);
     } else if (navVisible) selectPrimaryView(id);
   });
   const glassNavigation = (keepNavigationCentered || labeledCapsule) && !nativeNavigation;
@@ -4662,6 +4741,16 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     desktopCommand.current = command => {
       if (command === 'timer' || command === 'tools' || command === 'account') {
         if (navVisible) selectPrimaryView(command);
+        return;
+      }
+      if (command === 'search') {
+        activateSiteSearch(false);
+        return;
+      }
+      if (command === 'escape' && toolsSearchExpanded) {
+        setToolsSearchOpen(false);
+        setSearchOverlayOpen(false);
+        toolsSearchRef.current?.focus();
         return;
       }
       if (view !== 'tools') return;
@@ -4678,19 +4767,11 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
           const previous = history[history.length - 1]!;
           setWebSurfaceReloadUrl(current => ({ ...current, tools: previous }));
           setWebSurfaceRevision(current => ({ ...current, tools: current.tools + 1 }));
-        } else if (toolsEntryRoute || !isEmbeddedTopBarRoute('tools', new URL(webLastHrefRef.current.tools || toolsWebUrl, SITE_ORIGIN).pathname)) {
+        } else if (toolsEntryRoute || !isEmbeddedHomeRoute('tools', new URL(webLastHrefRef.current.tools || toolsWebUrl, SITE_ORIGIN).pathname)) {
           setToolsEntryRoute(null);
           setWebSurfaceReloadUrl(current => ({ ...current, tools: installedWebEntryUrl(siteUrl(language), language) }));
           setWebSurfaceRevision(current => ({ ...current, tools: current.tools + 1 }));
         }
-      } else if (command === 'search' && showToolsSearch) {
-        const frame = webFrameRefs.current.tools;
-        frame?.focus();
-        if (toolsSearchExpanded) frame?.contentWindow?.postMessage({ type: 'cuberoot:desktop:focus-search' }, SITE_ORIGIN);
-        setToolsSearchOpen(true);
-      } else if (command === 'escape' && toolsSearchExpanded) {
-        setToolsSearchOpen(false);
-        toolsSearchRef.current?.focus();
       }
     };
   });
@@ -4736,9 +4817,9 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     if (!floatingNavigation) return;
     embeddedChromeRef.current = {
       insetByHost: frameInsetByHost ? true : undefined,
-      toolsSearch: { expanded: toolsSearchExpanded, keyboard: searchKeyboardVisible || undefined },
+      toolsSearch: { expanded: inlineSearchExpanded, keyboard: searchKeyboardVisible || undefined },
       top: embeddedTopBar?.left !== undefined && embeddedTopBar.right !== undefined
-        ? { left: embeddedTopBar.left, right: embeddedTopBar.right } : undefined,
+        ? { left: embeddedTopBar.left, right: embeddedTopBar.right, offset: embeddedTopBar.offset } : undefined,
       bottom: embeddedBottom,
     };
     for (const surface of MOBILE_EMBED_SURFACES) {
@@ -4746,7 +4827,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         postWebSurfaceInit(surface);
       }
     }
-  }, [floatingNavigation, frameInsetByHost, embeddedTopBar?.left, embeddedTopBar?.right, embeddedBottom, toolsSearchExpanded, searchKeyboardVisible, postWebSurfaceInit]);
+  }, [floatingNavigation, frameInsetByHost, embeddedTopBar?.offset, embeddedTopBar?.left, embeddedTopBar?.right, embeddedBottom, inlineSearchExpanded, searchKeyboardVisible, postWebSurfaceInit]);
 
   if (!store && !loadError) {
     return <main className="loading-screen">{loadingMark ?? <strong>{copy.title}</strong>}</main>;
@@ -4827,7 +4908,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     />
   );
   const smartCubeDeviceCenter = (
-    <TimerDeviceCenter
+    <TimerDeviceCenter nativeMenu={host.nativeTimerEventMenu}
       triggerRef={bluetoothButtonRef}
       ariaLabel={TIMER_DEVICE_CENTER_LABELS.title[language]}
       items={timerDeviceRegistry.list()
@@ -4866,15 +4947,40 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     />
   );
   const contentRect = hostViewport?.content;
-  const frameUsesTopBar = view === 'tools' && (webChrome.tools || nativeTopBars.tools);
+  const frameUsesTopBar = view === 'account' || (view === 'tools' && (webChrome.tools || nativeTopBars.tools));
   const webTop = embeddedTopBar && frameUsesTopBar ? nativeTopBar?.y : undefined;
-  const shellTop = webTop ?? contentRect?.y ?? 0;
+  // The system draws its status capsule over the scrolling surface. Only the first row is inset.
+  const shellTop = webTop !== undefined ? 0 : contentRect?.y ?? 0;
+  const searchButton = navVisible && (
+    <button type="button" className="tools-search-toggle" ref={toolsSearchRef}
+      data-site-surface="popover" data-native-navigation={nativeNavigation ? '' : undefined}
+      aria-label={host.primaryNavigation?.findOnPage && !sideNavigation ? copy.searchPrompt : copy.siteSearch} aria-expanded={toolsSearchExpanded} aria-hidden={nativeNavigation || undefined}
+      inert={nativeNavigation} data-no-timer data-timer-hide-while-running
+      style={floatingNavigation && sideNavigation && hostViewport?.bar ? {
+        left: hostViewport.bar.x,
+        top: Math.max(hostViewport.bar.y, Math.min(hostViewport.bar.y + hostViewport.bar.height, viewportHeight) - 208),
+        width: hostViewport.bar.width,
+        height: hostViewport.bar.width,
+      } : { '--app-nav-offset-x': `${navHorizontalOffset}px` } as CSSProperties}
+      onClick={() => activateSiteSearch(true)}>
+      <Search aria-hidden="true" />
+      <X aria-hidden="true" />
+    </button>
+  );
   const trackSearchViewport = toolsSearchExpanded && (searchKeyboardVisible || searchViewportTop > 0);
   const shellBottom = searchKeyboardVisible ? dockedKeyboardTop : viewportHeight;
   const shellHeight = contentRect ? Math.max(1, Math.min(contentRect.y + contentRect.height, shellBottom) - shellTop) : Math.max(1, shellBottom);
   const shellViewport = mobileShellViewportLayout(shellHeight);
-  const solverHintPanel = activeEvent === '333' ? <Suspense fallback={<Spinner label={{ en: 'Loading', zh: '加载中' }[language]} />}>
-    <StageSolverDialog suppressRail={timer.machine.phase === 'running' && !idleSolverWide.current && !upperPaneVisible} foldSelection={upperPaneVisible ? { open: foldSolverOpen, select: selectFoldSolver } : undefined} scramble={scramble} language={language}
+  const solverHintPanel = hasStageSolver ? <Suspense fallback={<Spinner label={{ en: 'Loading', zh: '加载中' }[language]} />}>
+    <StageSolverDialog renderLink={(path, label, content) => renderToolsLink(path, content, { 'aria-label': label })}
+      official={scrambleSource === 'wca' ? currentReal : null} suppressRail={timer.machine.phase === 'running' && !idleSolverWide.current && !foldPaneVisible} dockSelection={foldPaneVisible ? {
+        open: foldSolverOpen,
+        select: selectFoldSolver,
+        showStatistics: () => {
+          setHistoryTab('stats');
+          selectFoldSolver(false, 'history');
+        },
+      } : hostViewport?.flatFoldPortrait ? { open: portraitSolverOpen, select: setPortraitSolverOpen } : undefined} scramble={scramble} language={language}
       sheetOpen={openOverlay === TIMER_OVERLAY_IDS.stageSolver} onSheetOpenChange={changeSolverSheet}
       onDismissChange={registerSolverDismiss} onBlockingChange={setSolverBlocking} autoOpenOnSolve={solverOpenRequest}
       onScrambleChange={sourceControlsEnabled && timerCanSwitchScramble(timer.machine.phase) ? value => updateManualScrambles(value, true) : undefined}
@@ -4890,10 +4996,17 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       data-side-navigation={sideNavigation ? '' : undefined}
       data-labeled-capsule={labeledCapsule ? '' : undefined}
       data-floating-navigation={floatingNavigation ? '' : undefined}
-      data-navigation-covered={floatingNavigation && !navVisible ? '' : undefined}
+      data-navigation-covered={!navVisible ? '' : undefined}
+      data-surface-top-bar={webTop !== undefined ? '' : undefined}
       data-layout-editing={layoutEditing ? '' : undefined}
       style={{ ...shellViewport.style,
         ...(contentRect ? { position: 'fixed', left: contentRect.x, top: shellTop, width: contentRect.width, paddingTop: 0 } : {}),
+        ...(webTop !== undefined && embeddedTopBar && contentRect ? {
+          '--surface-bar-left': `${embeddedTopBar.left}px`,
+          '--surface-bar-right': `${embeddedTopBar.right}px`,
+          '--surface-bar-offset': `${webTop}px`,
+          '--surface-bar-depth': `${contentRect.y - webTop}px`,
+        } : {}),
         ...(trackSearchViewport ? {
           position: 'absolute',
           top: shellTop + searchViewportTop,
@@ -4978,9 +5091,10 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         language={language} appearance={appearance} processing={host.videoReviewProcessing} scramble={activeEvent === '333' || activeEvent === '333oh' ? scramble : ''} origin={host.videoReviewOrigin ?? SITE_ORIGIN}
         onClose={() => setOpenOverlay(null)} onDismissChange={registerToolDismiss} />}
       <TimerWorkspace className="view-container" soloLayout={store?.settings.soloLayout} active={timerMode === 1 && timerVisible}
-        data-fold-solver={upperPaneVisible && foldSolverOpen ? '' : undefined}
+        portraitSolver={Boolean(hostViewport?.flatFoldPortrait && portraitSolverOpen && hasStageSolver && timerVisible && timerMode === 1)}
+        data-fold-solver={foldPaneVisible && foldSolverOpen ? '' : undefined}
         data-live-reconstruction={liveSolutionPanel ? '' : undefined}
-        panelOpen={upperPaneVisible ? showFoldResults : dockHistory && !liveSolutionPanel} recap={visibleRecap}>
+        panelOpen={foldPaneVisible ? showFoldResults : dockHistory && !liveSolutionPanel} recap={visibleRecap}>
         {view === 'appearance' && appearance && <AppAppearanceSettings value={appearance}
           effectiveTheme={resolveAppearanceScheme(appearance, systemDark)} backgroundAssetRoot={`${SITE_ORIGIN}/assets/home-backgrounds/v1`}
           onChange={updateAppAppearance} onClose={closeAppAppearance} />}
@@ -4996,7 +5110,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
           onDismissChange: registerToolDismiss
         }} title={copy.timer}
         topbar={{
-          availableTopBar: hostViewport?.topBar,
+          availableTopBar: hostViewport?.flatFoldPortrait && portraitSolverOpen && hasStageSolver ? undefined : hostViewport?.topBar,
           controls: (
                 <>
                   {communityAvailable && <TimerLiveShareStatus controller={liveShare} language={language} />}
@@ -5009,6 +5123,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
                   {smartCubeDeviceCenter}
                   <TimerSoloControls
                     project={<TimerPuzzlePicker
+                        nativeEventMenu={host.nativeTimerEventMenu}
                         showArrow={false}
                         combineScrambleTypes
                         dataNoTimer
@@ -5024,17 +5139,17 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
                         scrambleTypeLabel={copy.scrambleType}
                         selectedEvent={activeEvent}
                       />}
-                    content={<TimerPracticeContentPicker entries={practiceContents} selectedId={practiceContent?.id}
+                    content={<TimerPracticeContentPicker nativeMenu={host.nativeTimerEventMenu} entries={practiceContents} selectedId={practiceContent?.id}
                         label={practiceContent?.title[language] ?? (language === 'zh' ? '请选择' : 'Choose content')}
                         disabled={!sourceControlsEnabled} language={language} onSelect={choosePracticeContent}
                         open={openOverlay === TIMER_OVERLAY_IDS.practiceContent} onOpenChange={handleTimerOverlayOpenChange} />}
-                    method={practiceContent && (practiceContent.runPath || practiceContent.recognizePath) && <TimerPracticeMethodPicker
+                    method={practiceContent && (practiceContent.runPath || practiceContent.recognizePath) && <TimerPracticeMethodPicker nativeMenu={host.nativeTimerEventMenu}
                         value="train" recall={!!practiceContent.runPath} recognize={!!practiceContent.recognizePath}
                         disabled={!sourceControlsEnabled} language={language}
                         open={openOverlay === TIMER_OVERLAY_IDS.practiceMethod}
                         onOpenChange={open => handleTimerOverlayOpenChange(open, { id: TIMER_OVERLAY_IDS.practiceMethod, reason: 'trigger' })}
                         onChange={method => { if (method !== 'train') openPractice(practiceContent, method); }} />}
-                    source={<TimerScrambleSourceSelect
+                    source={<TimerScrambleSourceSelect nativeMenu={host.nativeTimerEventMenu}
                         showArrow={false}
                         language={language}
                         trainingItems={practiceContent?.selectPath ? [{ value: 'cases', label: language === 'zh' ? '选定情况' : 'Selected cases' }] : []}
@@ -5073,15 +5188,6 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
                         data-no-timer
                         ref={setWcaDifficultyToggleSlot}
                       />}
-                    layout={{
-                      label: { en: 'Edit layout', zh: '调整布局' }[language],
-                      editing: layoutEditing,
-                      disabled: !layoutEditing && (timer.machine.phase !== 'idle' && timer.machine.phase !== 'stopped' || timerContextMutationBusy),
-                      onToggle: () => {
-                        if (layoutEditing) finishLayoutEditing();
-                        else { layoutEditingRef.current = true; setLayoutEditing(true); }
-                      },
-                    }}
                     settings={{
                       label: copy.settings,
                       disabled: timer.machine.phase === 'running' || timerContextMutationBusy,
@@ -5136,7 +5242,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
                       )}
                       wcaEventId={timerWcaScrambleEventId(activeEvent)}
                     />, wcaSourceSlot)}
-                    <TimerWcaDifficultyConfig
+                    <TimerWcaDifficultyConfig nativeDifficulty={host.nativeDifficulty}
                       adapter={mobileTimerWcaDifficultyAdapter}
                       disabled={!sourceControlsEnabled}
                       language={language}
@@ -5155,7 +5261,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
                     className="mobile-scramble-source-config mobile-random-difficulty-config"
                     disabled={!sourceControlsEnabled}
                   >
-                    <TimerRandomDifficultyConfig
+                    <TimerRandomDifficultyConfig nativeDifficulty={host.nativeDifficulty}
                       disabled={!sourceControlsEnabled}
                       language={language}
                       onChange={updateRandomDifficultySettings}
@@ -5241,7 +5347,15 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
                   language={language}
                   summary={stats}
                   trainingSummaries={trainingStatistics}
-                  onClick={() => { if (upperPaneVisible) selectFoldSolver(false, 'history'); else setView('history'); }}
+                  ariaExpanded={showHistoryPanel}
+                  panelActions={{
+                    openTimes: () => {
+                      setHistoryTab('history');
+                      if (foldPaneVisible) selectFoldSolver(false, 'history');
+                      else setView('history');
+                    },
+                    close: closeResultsPanel,
+                  }}
                 />}}
         solver={solverHintPanel}
         narrowRecap={!wideLayout ? liveSolutionPanel : undefined}
@@ -5537,6 +5651,7 @@ children: <>
             onSettingsChange={updateSettings}
             onOverlayCloseChange={onBattleOverlayCloseChange}
             copy={copy}
+            nativeEventMenu={host.nativeTimerEventMenu}
             eventGroups={eventPickerGroups}
             hideTime={hideRunningTime}
             holdMs={store!.settings.holdMs}
@@ -5595,6 +5710,7 @@ children: <>
             } : undefined}
             capability={host.netBattle}
             copy={copy}
+            nativeEventMenu={host.nativeTimerEventMenu}
             eventGroups={eventPickerGroups}
             hideTime={hideRunningTime}
             holdMs={store!.settings.holdMs}
@@ -5754,11 +5870,7 @@ children: <>
           <section className="history-view timer-workspace-panel" aria-label={copy.history} data-no-timer>
             <TimerResultsTabs value={historyTab === 'history' ? 'times' : 'stats'} language={language}
               onChange={tab => { historyWorkspaceRef.current?.dismiss(); setHistoryTab(tab === 'times' ? 'history' : 'stats'); }}
-              onClose={upperPaneVisible && activeEvent !== '333' && !solveRecap ? undefined : () => {
-                historyWorkspaceRef.current?.dismiss();
-                if (upperPaneVisible) selectFoldSolver(activeEvent === '333');
-                else setView('timer');
-              }} />
+              onClose={closeResultsPanel} />
             <div className="timer-workspace-panel-body timer-results-panel-body">
             {historyTab === 'history' && <TimerResultsSessionBar
               language={language} query={historyQuery} onQueryChange={setHistoryQuery}
@@ -5805,6 +5917,12 @@ children: <>
                 autoFocusComment={historyDetail?.autoFocusComment}
                 closeRequested={historyDetail?.closeRequested}
                 onEntered={historyDetail?.autoRecap ? () => autoRecapDismissGestureRef.current.markDisplayed() : undefined}
+                fullHeaderActions={historyDetailSolve.moves?.length ? (
+                  <Suspense fallback={null}>
+                    <ReconstructActions host={reconstructionHost} solve={historyDetailSolve}
+                      placement="detail" onUseScramble={useReconstructionScramble} />
+                  </Suspense>
+                ) : undefined}
                 index={historyDetailIndex}
                 key={historyDetailSolve.id}
                 localize={(text) => text[language]}
@@ -5839,7 +5957,7 @@ children: <>
                       host={reconstructionHost}
                       isZh={language === 'zh'}
                       onReconFeedback={(reconOk) => updateSolve(historyDetailSolve, { reconOk })}
-                      onUseScramble={useReconstructionScramble}
+                      hideActions
                       solve={historyDetailSolve}
                     />
                   </Suspense>
@@ -5850,6 +5968,10 @@ children: <>
         {view === 'settings' && (
           <TimerSettingsPanel language={language} activeCategory={settingsCategory}
             onCategoryChange={setSettingsCategory} onClose={() => setView('timer')}
+            layoutAction={timerMode === 1 ? {
+              disabled: (timer.machine.phase !== 'idle' && timer.machine.phase !== 'stopped') || timerContextMutationBusy,
+              onSelect: () => { layoutEditingRef.current = true; setLayoutEditing(true); },
+            } : undefined}
             actions={moreItems}
             playersControl={
               <TimerPlayersSelect
@@ -6211,7 +6333,7 @@ children: <>
           onClick={() => selectPrimaryView('tools')}
           type="button"
         >
-          <Grid2X2 aria-hidden="true" size={20} />
+          <span className="tools-navigation-icon" aria-hidden="true" />
           {showNavigationLabels && <span>{copy.tools}</span>}
         </button>
         <button
@@ -6223,25 +6345,26 @@ children: <>
           onClick={() => selectPrimaryView('account')}
           type="button"
         >
-          <UserRound aria-hidden="true" size={20} />
+          <NavigationAccountIcon key={accountAvatar} src={accountAvatar} />
           {showNavigationLabels && <span>{copy.my}</span>}
         </button>
+        {!floatingNavigation && searchButton}
       </nav>
 
-      {showToolsSearch && <button type="button" className="tools-search-toggle" ref={toolsSearchRef}
-        data-site-surface="popover" data-native-navigation={nativeNavigation ? '' : undefined}
-        aria-label={copy.siteSearch} aria-expanded={toolsSearchExpanded} aria-hidden={nativeNavigation || undefined}
-        inert={nativeNavigation} data-no-timer
-        style={sideNavigation && hostViewport?.bar ? {
-          left: hostViewport.bar.x,
-          top: Math.max(hostViewport.bar.y, Math.min(hostViewport.bar.y + hostViewport.bar.height, viewportHeight) - 208),
-          width: hostViewport.bar.width,
-          height: hostViewport.bar.width,
-        } : undefined}
-        onClick={() => setToolsSearchOpen(open => !open)}>
-        <Search aria-hidden="true" />
-        <X aria-hidden="true" />
-      </button>}
+      {floatingNavigation && searchButton}
+      {searchOverlayOpen && canShowNavigation && <NavigationSearchOverlay
+        url={installedWebEntryUrl(siteUrl(language), language)} restricted={Boolean(host.generativeAiDisabled)}
+        appearance={appearance ?? undefined} label={copy.siteSearch} loading={copy.checking}
+        error={connection === 'offline' ? copy.offline : copy.actionFailed} retry={copy.retry}
+        findLabel={copy.findOnPage} onFindOnPage={host.primaryNavigation?.findOnPage}
+        onFindError={() => announce(copy.actionFailed)}
+        nativeQuery={nativeSearchQuery} clearance={nativeSearchQuery !== null ? Math.max(64, embeddedBottom) : embeddedBottom} keyboard={searchKeyboardVisible}
+        onDismiss={() => { setSearchOverlayOpen(false); toolsSearchRef.current?.focus(); }}
+        onNavigate={openToolsRoute} onExternal={href => {
+          if (installedContentUnavailable(href, host.generativeAiDisabled)
+            || (!communityAvailableRef.current && isInstalledCommunityHref(href))) { announce(copy.actionFailed); return; }
+          void host.openExternal(href).catch(() => announce(copy.actionFailed));
+        }} />}
 
       {manualEntryOpen && (host.manualEntrySheet ? (
         <NativeTimerManualEntry

@@ -148,6 +148,7 @@ import type { InstalledAppNetBattle, InstalledAppSmartCube } from './platform';
 type BattleCopy = (typeof COPY)[SupportedLanguage];
 
 interface BattleModeBaseProps {
+  nativeEventMenu?: import('@cuberoot/timer-ui').NativeTimerMenu;
   onlineAvailable?: boolean;
   onOverlayCloseChange?(close: (() => void) | null): void;
   copy: BattleCopy;
@@ -282,6 +283,7 @@ export function LocalBattleMode({
   deviceControls,
   inputBlocked = false,
   eventGroups,
+  nativeEventMenu,
   language,
   onActivityChange,
   onModeChange,
@@ -759,7 +761,7 @@ export function LocalBattleMode({
   };
   const deviceCopy = TIMER_DEVICE_CENTER_LABELS;
   const battleDevices = extraSmartCubes && cubeMode === 'own' && supportsCubes
-    ? <TimerDeviceCenter triggerRef={cubeTriggerRef} ariaLabel={deviceCopy.title[language]}
+    ? <TimerDeviceCenter nativeMenu={nativeEventMenu} triggerRef={cubeTriggerRef} ariaLabel={deviceCopy.title[language]}
         menuLabel={deviceCopy.menu[language]} triggerLabel={deviceCopy.trigger[language]}
         items={visiblePlayers.flatMap(player => {
           const cube = deviceForPlayer(player.id);
@@ -855,7 +857,7 @@ export function LocalBattleMode({
       disabled: active || layoutEditing,
       onHistory: () => setHistoryOpen(true),
       onSettings: () => setSettingsOpen(true),
-      eventControl: <TimerPuzzlePicker dataNoTimer disabled={active || layoutEditing} groups={pickerGroups} puzzleLabel={copy.puzzle}
+      eventControl: <TimerPuzzlePicker nativeEventMenu={nativeEventMenu} dataNoTimer disabled={active || layoutEditing} groups={pickerGroups} puzzleLabel={copy.puzzle}
         scrambleTypeLabel={copy.scrambleType}
         selectedEvent={timerEventSelectorId(visiblePlayers[0].event)} onSelect={selectorId => {
           const event = timerEventIdFromSelector(selectorId);
@@ -1107,6 +1109,7 @@ export function NetBattleMode({
   deviceControls,
   inputBlocked = false,
   eventGroups,
+  nativeEventMenu,
   hideTime,
   holdMs,
   inspectionSec,
@@ -1639,7 +1642,7 @@ export function NetBattleMode({
         identity: <TimerRoomIdentity language={language} account={accountIdentity ? identity : null}
           value={selectedPerson} defaultQuery={name} disabled={busy} onQueryChange={setName}
           onChange={(person) => { setSelectedPerson(person); setName(''); }} />,
-        event: <TimerPuzzlePicker dataNoTimer disabled={busy} groups={eventPickerGroups}
+        event: <TimerPuzzlePicker nativeEventMenu={nativeEventMenu} dataNoTimer disabled={busy} groups={eventPickerGroups}
           onSelect={(selectorId) => { const next = selectorIdToNetEvent(selectorId); if (next) setLobbyEvent(next); }}
           puzzleLabel={copy.puzzle} scrambleTypeLabel={copy.scrambleType} selectedEvent={netEventToSelectorId(lobbyEvent)} />
       }} />;
@@ -1708,6 +1711,7 @@ export function NetBattleMode({
       controls: (
         <>
           <TimerNetBattleEvent picker={{
+            nativeEventMenu,
             dataNoTimer: true,
             disabled: active || Boolean(currentResult),
             groups: eventPickerGroups,

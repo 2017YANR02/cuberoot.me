@@ -1,15 +1,23 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import react from '@vitejs/plugin-react';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { timerDeviceMenuIcons, timerDeviceMenuIconSize } from '@cuberoot/timer-ui/timer-device-menu-icons';
 import { defineConfig } from 'vite';
 
 const resolve = createRequire(import.meta.url).resolve;
 const startupMark = readFileSync(new URL('../../assets/brand/CubeRoot-mark.svg', import.meta.url), 'utf8')
   .replace('<g>', '<style>@media (prefers-color-scheme: dark) { path { fill: #fff; } }</style><g>');
+const parentOrigins = ['capacitor://localhost', 'https://localhost'];
+if (process.env.CUBEROOT_LIVE_PREVIEW === '1') parentOrigins.push('http://127.0.0.1:1420');
 const embeddedStyles = readFileSync(resolve('@cuberoot/app-ui/embedded-layout.css'), 'utf8');
+const embeddedTopRow = readFileSync(resolve('@cuberoot/app-ui/embedded-top-row.js'), 'utf8');
+const embeddedSearchOverlay = readFileSync(resolve('@cuberoot/app-ui/embedded-search-overlay.js'), 'utf8');
 const embeddedLayoutScript = readFileSync(resolve('@cuberoot/app-ui/embedded-layout.js'), 'utf8');
 
 export default defineConfig({
+  server: { headers: process.env.CUBEROOT_VITE_PREVIEW_ID ? { 'X-CubeRoot-Preview': process.env.CUBEROOT_VITE_PREVIEW_ID } : undefined },
   resolve: {
     alias: process.env.CUBEROOT_IOS_BUILD === '1'
       ? { '@cuberoot/timer-ui/typography.css': resolve('@cuberoot/timer-ui/typography-system.css') }
@@ -49,13 +57,22 @@ export default defineConfig({
     },
     generateBundle() {
       if (process.env.CUBEROOT_IOS_BUILD === '1') {
+        this.emitFile({ type: 'asset', fileName: 'home-toolbar.js', source: readFileSync(resolve('@cuberoot/app-ui/apple/home-toolbar.js'), 'utf8') });
+        for (const cue of ['begin-record', 'end-record']) {
+          this.emitFile({ type: 'asset', fileName: `sounds/${cue}.wav`,
+            source: readFileSync(resolve(`@cuberoot/timer-ui/video/${cue}.wav`)) });
+        }
+        for (const [key, Icon] of Object.entries(timerDeviceMenuIcons)) {
+          this.emitFile({ type: 'asset', fileName: `timer-menu-icons/device-${key}.svg`,
+            source: renderToStaticMarkup(createElement(Icon, { size: timerDeviceMenuIconSize, color: 'black' })) });
+        }
         this.emitFile({ type: 'asset', fileName: 'guest-tour.js', source: readFileSync(resolve('@cuberoot/app-ui/guest-tour.js'), 'utf8') });
       }
       this.emitFile({ type: 'asset', fileName: 'startup-mark.svg', source: startupMark });
       this.emitFile({
         type: 'asset',
         fileName: 'embedded-layout.js',
-        source: `(() => { const parentOrigins = ['capacitor://localhost', 'https://localhost']; const styles = ${JSON.stringify(embeddedStyles)};\n${embeddedLayoutScript}\n})();`,
+        source: `(() => { const parentOrigins = ${JSON.stringify(parentOrigins)}; const styles = ${JSON.stringify(embeddedStyles)};\n${embeddedTopRow}\n${embeddedSearchOverlay}\n${embeddedLayoutScript}\n})();`,
       });
     },
   }],

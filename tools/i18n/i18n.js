@@ -160,7 +160,7 @@ const I18n = {
         "Regular": "常规", "Dim": "暗淡", "Oriented": "朝向", "Ignored": "忽略",
         // NOTE: Solver 类型下拉选项
         "F2L Lite": "F2L 轻量", "Pairing": "基态",
-        "Pseudo F2L Lite": "伪 F2L 轻量", "Pseudo Pairing": "伪基态",
+        "Pseudo F2L Lite": "伪 F2L 轻量", "Pseudo Pairing": "伪基",
         "LL Substeps Lite": "LL 子集轻量", "LL Lite": "LL 轻量",
         "LL AUF Lite": "LL AUF 轻量", "Two Phase": "二阶段",
         "LL Substeps": "LL 子集",
@@ -239,7 +239,7 @@ const I18n = {
         "Free Pair": "基态",
         "XCross Free Pair": "XCross + 基态",
         "Pseudo XCross": "伪 XCross",
-        "Pseudo Free Pair": "伪基态",
+        "Pseudo Free Pair": "伪基",
         "Alg Trainer": "公式训练器",
         "JSON Editor": "JSON 编辑器",
     },

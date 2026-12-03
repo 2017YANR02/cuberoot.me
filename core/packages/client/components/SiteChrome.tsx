@@ -1,8 +1,11 @@
 'use client';
 
 import { usePathname } from 'next/navigation';
-import { useSyncExternalStore, type ReactNode } from 'react';
+import dynamic from 'next/dynamic';
+import { isConfirmedMiniProgramWebView, miniProgramTab } from '@/lib/miniprogram-bridge';
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 
+import { useDevDashboardFrame } from '@/lib/dev-dashboard-frame';
 import { isContractReaderPath } from '@/lib/contract-reader-route';
 
 const subscribe = () => () => {};
@@ -12,5 +15,23 @@ export default function SiteChrome({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const videoFrame = useSyncExternalStore(subscribe,
     () => window.parent !== window && window.name === 'cuberoot-timer-video-review', () => false);
-  return videoFrame || isContractReaderPath(pathname) || /^\/(?:en\/|zh\/)?sim\/embed\/?$/.test(pathname ?? '') ? null : children;
+  const devDashboard = useDevDashboardFrame();
+  return devDashboard || videoFrame || isContractReaderPath(pathname) || /^\/(?:en\/|zh\/)?sim\/embed\/?$/.test(pathname ?? '') ? null : children;
+}
+
+const MiniProgramSearch = dynamic(() => import('./MiniProgramSearch'));
+
+export function MiniProgramTabSearch() {
+  const pathname = usePathname();
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const tab = miniProgramTab();
+    if (window.parent !== window || (tab !== 'timer' && tab !== 'tools')) return;
+    let active = true;
+    void isConfirmedMiniProgramWebView().then(confirmed => {
+      if (active) setVisible(confirmed);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, []);
+  return visible ? <MiniProgramSearch key={pathname} /> : null;
 }

@@ -10,14 +10,15 @@ it('shares source/content/footer order, real actions and fullscreen behavior acr
   document.body.append(host);
   const root = createRoot(host);
   const stats = vi.fn();
+  const closeStats = vi.fn();
   const connect = vi.fn();
   const surfaceRef = createRef<HTMLDivElement>();
-  const draw = (className: string, fullscreen = false) => act(async () => root.render(
+  const draw = (className: string, fullscreen = false, expanded = false) => act(async () => root.render(
     createElement(TimerStageLayout, {
       className, fullscreen,
       source: createElement('select', { 'aria-label': 'Source' }, createElement('option', null, 'Random')),
       statistics: createElement(TimerStatRail, {
-        language: 'en', onClick: stats,
+        language: 'en', ariaExpanded: expanded, panelActions: { openTimes: stats, close: closeStats },
         summary: { count: 0, solved: 0, mean: '—', best: '—', mo3: '—', ao5: '—', ao12: '—' },
       }),
       devices: createElement(TimerDeviceCenter, {
@@ -46,10 +47,12 @@ it('shares source/content/footer order, real actions and fullscreen behavior acr
       expect(host.querySelector<HTMLElement>('.timer-stage-source')!.hidden).toBe(true);
       expect(footer.hidden).toBe(true);
       expect(host.querySelector('.timer-display')).toBe(readout);
-      await draw(className);
+      await draw(className, false, true);
+      await act(async () => host.querySelector<HTMLButtonElement>('.shell-stat-rail')!.click());
       expect(footer.hidden).toBe(false);
     }
     expect(stats).toHaveBeenCalledTimes(2);
+    expect(closeStats).toHaveBeenCalledTimes(2);
     expect(connect).toHaveBeenCalledTimes(2);
   } finally {
     await act(async () => root.unmount());

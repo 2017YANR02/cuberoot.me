@@ -7,6 +7,13 @@
     "section": "practice"
   },
   {
+    "name": "Framework7 Icons / Vladimir Kharlampidi",
+    "url": "https://github.com/framework7io/framework7-icons",
+    "zh": "首页顶栏在网站和苹果客户端共用 Framework7 Icons 的矢量图标，采用 MIT 许可。",
+    "en": "The website and Apple apps share homepage toolbar artwork from the MIT-licensed Framework7 Icons.",
+    "section": "platform"
+  },
+  {
     "name": "Glisse / Kelvin Zhang",
     "url": "https://github.com/0kzh/glisse",
     "zh": "网站通过 App Foundation 使用 Glisse 的毛玻璃材质和分段选择器。按住选项时，滑块会浮起并折射下方的文字，松手后回到选中位置。Glisse 采用 MIT 许可。",

@@ -8,7 +8,7 @@ import { activeTimerSolves, createTimerStoreData, type TimerPhase, type TimerSto
 import { cubeMove, SOLVED_3X3 } from '@cuberoot/puzzle-solvers/timer-333-cube';
 import { decodeGyroTrack } from '@cuberoot/shared/smart-cube/gyro-track';
 import { setHostViewportLayout, TIMER_WIDE_QUERY } from '@cuberoot/timer-ui';
-import { act, useState } from 'react';
+import { act, useState, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { InstalledAppHost, InstalledAppSmartCube, InstalledAppSmartCubeOptions } from './platform';
@@ -39,7 +39,7 @@ vi.mock('@cuberoot/timer-ui/SimCubeView', () => ({
 
 // Worker execution is covered by solver tests and browser checks; this suite
 // exercises App/device/history lifecycles, including a mounted desktop rail.
-vi.mock('@cuberoot/timer-ui/TimerSolverBody', () => ({ default: () => <div data-solver-body-fixture /> }));
+vi.mock('@cuberoot/timer-ui/TimerSolverBody', () => ({ default: ({ solutionsFooter }: { solutionsFooter?: ReactNode }) => <div data-solver-body-fixture>{solutionsFooter}</div> }));
 
 import { App } from './App';
 
@@ -197,6 +197,29 @@ describe('installed App GAN lifecycle integration', () => {
     await act(async () => { button.click(); options.onSolved?.(3_100); });
     await settle();
     expect(saved()).toHaveLength(1);
+  });
+
+  it('opens the matching solver when a scramble statistics number is tapped', async () => {
+    const steps = [6, 6, 4, 6, 6, 6];
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => url.includes('/comp_steps/')
+      ? new Response(JSON.stringify({ R: steps, F: steps }))
+      : new Response('{}', { status: 404 })));
+    await act(async () => root.render(<App host={{ ...host, getNetworkStatus: async () => true }} />));
+    const scramble = container.querySelector('.scramble-moves')!.textContent!.trim();
+    await act(async () => container.querySelector<HTMLButtonElement>('.solver-light-trigger')!.click());
+    const link = await vi.waitFor(() => {
+      const anchor = document.querySelector<HTMLAnchorElement>('.scramble-statistics-matrix tbody td a');
+      expect(anchor?.textContent).toBe('4');
+      return anchor!;
+    });
+    await act(async () => link.click());
+    const frame = container.querySelector<HTMLIFrameElement>('iframe[name="cuberoot-mobile-tools"]')!;
+    expect(frame.closest<HTMLElement>('.web-surface')?.hidden).toBe(false);
+    const target = new URL(frame.src);
+    expect(target.pathname).toBe('/en/timer');
+    expect(Object.fromEntries(target.searchParams)).toMatchObject({
+      hints: 'true', compId: 'Test2026', scramble, stage: 'cross', subset: 'BGORWY', bottom: 'R',
+    });
   });
 
   it('preloads tools behind the timer, reuses its frame, and rejects foreign or hidden navigation', async () => {
@@ -607,8 +630,12 @@ describe('installed App GAN lifecycle integration', () => {
   });
 
   it('edits and persists layout while blocking cube auto-start, and Back exits editing', async () => {
-    const edit = container.querySelector<HTMLButtonElement>('[aria-label="Edit layout"]')!;
+    const gear = container.querySelector<HTMLButtonElement>('.timer-solo-topbar .settings-popover-trigger')!;
+    await act(async () => gear.click());
+    const edit = document.querySelector<HTMLButtonElement>('.settings-modal-head [aria-label="Edit layout"]')!;
+    expect(edit.nextElementSibling?.classList.contains('settings-modal-close')).toBe(true);
     await act(async () => edit.click());
+    expect(document.querySelector('.settings-modal')).toBeNull();
     expect(container.querySelector('[data-layout-editing]')).not.toBeNull();
     const handle = container.querySelector<HTMLButtonElement>('[aria-label="Timer digits · Drag vertically"]')!;
     expect(handle).not.toBeNull();
@@ -625,7 +652,7 @@ describe('installed App GAN lifecycle integration', () => {
     expect(saved()).toHaveLength(0);
     await act(async () => backListener?.());
     expect(container.querySelector('[data-layout-editing]')).toBeNull();
-    expect(container.querySelector('[aria-label="Edit layout"]')).not.toBeNull();
+    expect(gear.isConnected).toBe(true);
   });
 
   it('continues from an unfinished cube into the next training target without a reset', async () => {

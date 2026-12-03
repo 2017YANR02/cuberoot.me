@@ -1,4 +1,5 @@
 import { abilityAccessCtrl, common, type Permissions } from '@kit.AbilityKit';
+import BuildProfile from 'BuildProfile';
 import { webview } from '@kit.ArkWeb';
 import { connection } from '@kit.NetworkKit';
 
@@ -6,8 +7,10 @@ import { DeepLinkInbox } from '../bridge/DeepLinkInbox';
 import { HarmonyBridge } from '../bridge/HarmonyBridge';
 import { RawfileResponder } from '../web/RawfileResponder';
 
-const LOCAL_ENTRY = 'https://localhost/app/index.html';
-const LOCAL_PREFIX = 'https://localhost/app/';
+const LIVE = BuildProfile.DEBUG && BuildProfile.PRODUCT_NAME === 'live';
+const LOCAL_ORIGIN = LIVE ? 'http://127.0.0.1:1420' : 'https://localhost';
+const LOCAL_PREFIX = LIVE ? LOCAL_ORIGIN + '/' : LOCAL_ORIGIN + '/app/';
+const LOCAL_ENTRY = LOCAL_PREFIX + 'index.html';
 
 interface UrlPermission {
   scheme: string;
@@ -36,10 +39,10 @@ struct Index {
   private readonly bridgePermission: JsBridgePermission = {
     javascriptProxyPermission: {
       urlPermissionList: [{
-        scheme: 'https',
-        host: 'localhost',
-        port: '',
-        path: '/app/'
+        scheme: LIVE ? 'http' : 'https',
+        host: LIVE ? '127.0.0.1' : 'localhost',
+        port: LIVE ? '1420' : '',
+        path: LIVE ? '/' : '/app/'
       }]
     }
   };
@@ -109,7 +112,7 @@ struct Index {
   private async requestMedia(request: PermissionRequest): Promise<void> {
     const epoch = this.mediaEpoch;
     const resources = request.getAccessibleResource();
-    if (!['https://localhost', 'https://cuberoot.me'].includes(request.getOrigin()) || resources.length === 0 ||
+    if (![LOCAL_ORIGIN, 'https://cuberoot.me'].includes(request.getOrigin()) || resources.length === 0 ||
       resources.some((resource: string) => resource !== 'TYPE_VIDEO_CAPTURE' && resource !== 'TYPE_AUDIO_CAPTURE')) {
       request.deny();
       return;

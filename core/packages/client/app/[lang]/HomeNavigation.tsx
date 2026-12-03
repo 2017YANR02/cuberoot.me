@@ -3,6 +3,7 @@
 import { Children, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
 import { NavigationMenu } from '@app-foundation/navigation-ui';
 import { CubeRootLogoImage } from '@/components/CubeRootLogo';
+import { HomeToolbarIcon } from './HomeToolbarIcon';
 import MoreToggle, { MoreTogglePanel } from '@/components/MoreToggle';
 import SettingsDialog from '@/components/SettingsDialog';
 import { tr } from '@/i18n/tr';
@@ -162,7 +163,7 @@ export default function HomeNavigation({ selected, onSelect, isAdmin, sections, 
             data-home-section={href} onToggle={() => setDrawerSection(value => value === href ? null : href)}>
             {children}
           </MoreToggle>
-          <MoreTogglePanel expanded={drawerExpanded} id={`home-submenu-${href}`}
+          <MoreTogglePanel expanded={drawerExpanded} animate={false} id={`home-submenu-${href}`}
             className="home-navigation-submenu" role="region" aria-labelledby={`home-drawer-${href}`}>
             <div className="home-navigation-submenu-links" onClickCapture={event => {
               if ((event.target as Element).closest('a')) close();
@@ -213,7 +214,7 @@ export default function HomeNavigation({ selected, onSelect, isAdmin, sections, 
       onPointerMove={event => previewSection(null, event, false)} onPointerLeave={cancelHoverTimer} onClick={() => selectOverview('home')}>{brand}</button>
     <div className="home-navigation-desktop">{menu()}</div>
     {actions}
-    <button ref={drawerToggleRef} type="button" className="home-navigation-toggle menu-toggle-icon" aria-label={label} aria-expanded={open}
+    <button ref={drawerToggleRef} type="button" className="home-navigation-toggle" aria-label={label} aria-expanded={open}
       data-menu-closing={open && drawerClosing || undefined}
       aria-haspopup="dialog" onClick={() => {
         closeFlyout();
@@ -221,7 +222,7 @@ export default function HomeNavigation({ selected, onSelect, isAdmin, sections, 
         setDrawerSection(items.find(item => item.active)?.id ?? null);
         setDrawerClosing(false);
         setOpen(true);
-      }} />
+      }}><HomeToolbarIcon name="menu" /></button>
     <div className="home-navigation-curtain" aria-hidden="true" onPointerEnter={scheduleClose} onClick={closeFlyout} />
     <div id="home-navigation-flyout" className="home-navigation-flyout af-glass-surface" data-af-glass-theme="" data-af-glass-role="popover" role="region"
       aria-labelledby={allowedFlyout ? `home-nav-${allowedFlyout}` : undefined} aria-hidden={!shown} inert={!shown}

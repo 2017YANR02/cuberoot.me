@@ -2,6 +2,7 @@
 @import "@cuberoot/timer-ui/search-input.css";
 @import "@cuberoot/app-ui/appearance.css";
 @import "tailwindcss";
+@import "@cuberoot/app-ui/embedded-layout.css";
 /* battle dark-lock removed — battle now dual-theme (2026-06-01) */
 @source "../app/**/*.{tsx,ts,jsx,js}";
 @source "../components/**/*.{tsx,ts,jsx,js}";
@@ -572,3 +573,27 @@ html[data-discrete-transition="appearance"] body {
 .sortable-card-drag-handle:hover { color: var(--accent); }
 .sortable-card-drag-handle:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .sortable-card-drag-handle:active { cursor: grabbing; }
+
+.miniprogram-tab-search {
+  position: fixed;
+  z-index: 100011;
+  inset-inline-end: max(12px, env(safe-area-inset-right));
+  bottom: 4px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  color: var(--foreground);
+  background: var(--glass-popover-bg);
+  box-shadow: var(--glass-capsule-shadow);
+}
+@media print {
+  .miniprogram-tab-search { display: none; }
+}
+
+:root[data-mini-search-toggle] .landing-page > .landing-search { display: none; }
+:root[data-mini-search-toggle] .miniprogram-search-host > .landing-search {
+  bottom: 8px;
+  z-index: 100010;
+}

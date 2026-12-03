@@ -117,6 +117,10 @@ private final class EmbeddedSearchKeyboard: NSObject, WKScriptMessageHandler {
         guard let webView = message.webView, !frame.isMainFrame, frame.securityOrigin.protocol == "https",
               frame.securityOrigin.host == "cuberoot.me",
               frame.request.url.map({ ["", "/", "/en", "/en/", "/zh", "/zh/"].contains($0.path) }) == true else { return }
+        if message.body as? String == "dismiss" {
+            webView.window?.endEditing(true)
+            return
+        }
         // Native evaluation can activate the keyboard in the destination frame.
         webView.evaluateJavaScript("""
             (() => {
@@ -156,6 +160,11 @@ final class CubeRootBridgeViewController: CAPBridgeViewController {
         #if DEBUG
         if #available(iOS 16.4, *) { bridge?.webView?.isInspectable = true }
         #endif
+        if let webView = bridge?.webView,
+           let url = Bundle.main.url(forResource: "home-toolbar", withExtension: "js", subdirectory: "public"),
+           let script = try? String(contentsOf: url, encoding: .utf8) {
+            CubeRootInstallHomeToolbar(webView, script)
+        }
         bridge?.registerPluginInstance(viewportPlugin)
         if let controller = bridge?.webView?.configuration.userContentController {
             controller.addScriptMessageHandler(ReviewCamera(self), contentWorld: .page, name: "cuberootReviewCamera")
@@ -179,6 +188,8 @@ final class CubeRootBridgeViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(RecordPushPlugin())
         bridge?.registerPluginInstance(WatchTimerPlugin())
         bridge?.registerPluginInstance(SmartCubePickerPlugin())
+        bridge?.registerPluginInstance(TimerMenuPlugin())
+        bridge?.registerPluginInstance(TimerDifficultyPlugin())
     }
 
     override func viewDidLoad() {
@@ -251,7 +262,7 @@ final class ViewportLayoutPlugin: CAPPlugin, CAPBridgedPlugin {
             let edge = view.traitCollection.verticalBarEdge
             let folds = view.reservedRegions(kind: .division, options: .includeInactive)
             let hinge = folds.first(where: \.isActive)?.frame
-            guard edge != .unspecified || !regions.isEmpty || hinge != nil else { return [:] }
+            guard edge != .unspecified || !regions.isEmpty || !folds.isEmpty else { return [:] }
             let bounds = view.bounds
             var content = view.layoutGuide(for: .safeArea(cornerAdaptation: .vertical)).layoutFrame.intersection(bounds)
             var bar: CGRect?
@@ -278,6 +289,7 @@ final class ViewportLayoutPlugin: CAPPlugin, CAPBridgedPlugin {
             if let bar { result["bar"] = rect(bar) }
             // A flat inner display still reports its inactive hinge region.
             if edge == .unspecified, bounds.height > bounds.width, !folds.isEmpty, !folds.contains(where: \.isActive) {
+                result["flatFoldPortrait"] = true
                 let topBar = view.layoutGuide(for: .bar(onEdge: NSDirectionalRectEdge.top, extent: 44)).layoutFrame
                 if bounds.contains(topBar), topBar.width > 0, topBar.height >= 44, topBar.maxY <= content.minY,
                    !regions.contains(where: { $0.frame.intersects(topBar) }) {

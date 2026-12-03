@@ -7,15 +7,21 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		64BCDE17281CE94F84A20001 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 64BCDE17281CE94F84A20002 /* Localizable.xcstrings */; };
+		FDEA10000000000000000002 = {isa = PBXBuildFile; fileRef = FDEA10000000000000000001; };
+
 		EB0020000000000000000021 = {isa = PBXBuildFile; fileRef = EB0020000000000000000020; };
 		EB0020000000000000000011 = {isa = PBXBuildFile; fileRef = EB0020000000000000000010; };
 		EB0020000000000000000001 = {isa = PBXBuildFile; fileRef = EB0020000000000000000000; };
 		9582B6842FE993A70072D4E8 /* PrimaryNavigationPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B6852FE993A70072D4E8 /* PrimaryNavigationPlugin.swift */; };
 		BC6FDB812FE993A70072D4E8 /* ReviewCamera.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC6FDB822FE993A70072D4E8 /* ReviewCamera.swift */; };
+		282CBD812FE993A70072D4E8 /* ReviewCameraFormatPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 282CBD822FE993A70072D4E8 /* ReviewCameraFormatPanel.swift */; };
 		E8ADCB812FE993A70072D4E8 /* ReviewEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8ADCB822FE993A70072D4E8 /* ReviewEngine.swift */; };
 		E8ADCB832FE993A70072D4E8 /* ReviewPose.mlpackage in Sources */ = {isa = PBXBuildFile; fileRef = E8ADCB842FE993A70072D4E8 /* ReviewPose.mlpackage */; };
 		71B2B6862FE993A70072D4E8 /* TimerManualEntryPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71B2B6872FE993A70072D4E8 /* TimerManualEntryPlugin.swift */; };
 		A99200000000000000000001 /* SmartCubePickerPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A99200000000000000000002 /* SmartCubePickerPlugin.swift */; };
+		A99300000000000000000001 /* TimerMenuPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A99300000000000000000002 /* TimerMenuPlugin.swift */; };
+		A99400000000000000000001 /* TimerDifficultyPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A99400000000000000000002 /* TimerDifficultyPlugin.swift */; };
 		A77C00000000000000000091 = {isa = PBXBuildFile; fileRef = A77C00000000000000000092; };
 		A24900000000000000000001 /* RecordPushPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A24900000000000000000002 /* RecordPushPlugin.swift */; };
 		2FAD9763203C412B000D30F8 /* config.xml in Resources */ = {isa = PBXBuildFile; fileRef = 2FAD9762203C412B000D30F8 /* config.xml */; };
@@ -30,6 +36,8 @@
 		9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B6822FE993A50072D4E8 /* SceneDelegate.swift */; };
 		C8EB6190265E48FEB8931501 /* PairedPreviewProxy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8EB6190265E48FEB8931502 /* PairedPreviewProxy.swift */; };
 		A99100000000000000000001 /* AppleMembershipPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A99100000000000000000002 /* AppleMembershipPlugin.swift */; };
+		AB1400000000000000000001 /* HomeToolbar.m in Sources */ = {isa = PBXBuildFile; fileRef = AB1400000000000000000002 /* HomeToolbar.m */; };
+		AB1500000000000000000001 /* HomeMenu.m in Sources */ = {isa = PBXBuildFile; fileRef = AB1500000000000000000002 /* HomeMenu.m */; };
 		A77C0000000000000000000B /* WatchTimerWire.swift */ = {isa = PBXBuildFile; fileRef = A77C00000000000000000001; };
 		A77C0000000000000000000C /* WatchTimerPlugin.swift */ = {isa = PBXBuildFile; fileRef = A77C00000000000000000002; };
 		A77C0000000000000000000D /* CubeRootWatchApp.swift */ = {isa = PBXBuildFile; fileRef = A77C00000000000000000003; };
@@ -58,15 +66,21 @@ A77C00000000000000000080 = {isa = PBXBuildFile; fileRef = A77C000000000000000000
 		A77C0000000000000000004B = {isa = PBXTargetDependency; target = A77C00000000000000000050; targetProxy = A77C0000000000000000004A; };
 /* End PBXTargetDependency section */
 /* Begin PBXFileReference section */
+		64BCDE17281CE94F84A20002 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
+		FDEA10000000000000000001 = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = TimerMenuIcons.xcassets; sourceTree = DERIVED_FILE_DIR; };
+
 		EB0020000000000000000020 = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = Review.js; sourceTree = DERIVED_FILE_DIR; };
 		EB0020000000000000000010 = {isa = PBXFileReference; lastKnownFileType = folder.mlpackage; path = ReviewBBox.mlpackage; sourceTree = "<group>"; };
 		EB0020000000000000000000 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimerVideoReviewPlugin.swift; sourceTree = "<group>"; };
 		9582B6852FE993A70072D4E8 /* PrimaryNavigationPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrimaryNavigationPlugin.swift; sourceTree = "<group>"; };
 		BC6FDB822FE993A70072D4E8 /* ReviewCamera.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReviewCamera.swift; sourceTree = "<group>"; };
+		282CBD822FE993A70072D4E8 /* ReviewCameraFormatPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReviewCameraFormatPanel.swift; sourceTree = "<group>"; };
 		E8ADCB822FE993A70072D4E8 /* ReviewEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReviewEngine.swift; sourceTree = "<group>"; };
 		E8ADCB842FE993A70072D4E8 /* ReviewPose.mlpackage */ = {isa = PBXFileReference; lastKnownFileType = folder.mlpackage; path = ReviewPose.mlpackage; sourceTree = "<group>"; };
 		71B2B6872FE993A70072D4E8 /* TimerManualEntryPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimerManualEntryPlugin.swift; sourceTree = "<group>"; };
 		A99200000000000000000002 /* SmartCubePickerPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SmartCubePickerPlugin.swift; sourceTree = "<group>"; };
+		A99300000000000000000002 /* TimerMenuPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimerMenuPlugin.swift; sourceTree = "<group>"; };
+		A99400000000000000000002 /* TimerDifficultyPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimerDifficultyPlugin.swift; sourceTree = "<group>"; };
 		A77C00000000000000000092 = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = WatchScramble.js; sourceTree = DERIVED_FILE_DIR; };
 		A24900000000000000000002 /* RecordPushPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordPushPlugin.swift; sourceTree = "<group>"; };
 		A24900000000000000000003 /* App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
@@ -85,6 +99,8 @@ A77C00000000000000000080 = {isa = PBXBuildFile; fileRef = A77C000000000000000000
 		C8EB6190265E48FEB8931502 /* PairedPreviewProxy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairedPreviewProxy.swift; sourceTree = "<group>"; };
 		958DCC722DB07C7200EA8C5F /* debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = debug.xcconfig; path = ../debug.xcconfig; sourceTree = SOURCE_ROOT; };
 		A99100000000000000000002 /* AppleMembershipPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleMembershipPlugin.swift; sourceTree = "<group>"; };
+		AB1400000000000000000002 /* HomeToolbar.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; name = HomeToolbar.m; path = "../../../../../packages/app-ui/apple/HomeToolbar.m"; sourceTree = "<group>"; };
+		AB1500000000000000000002 /* HomeMenu.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; name = HomeMenu.m; path = "../../../../../packages/app-ui/apple/HomeMenu.m"; sourceTree = "<group>"; };
 		A77C00000000000000000001 /* WatchTimerWire.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WatchTimerWire.swift; path = WatchShared/WatchTimerWire.swift; sourceTree = SOURCE_ROOT; };
 		A77C00000000000000000002 /* WatchTimerPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WatchTimerPlugin.swift; path = App/WatchTimerPlugin.swift; sourceTree = SOURCE_ROOT; };
 		A77C00000000000000000003 /* CubeRootWatchApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = CubeRootWatchApp.swift; path = CubeRootWatch/CubeRootWatchApp.swift; sourceTree = SOURCE_ROOT; };
@@ -137,11 +153,16 @@ A77C00000000000000000081 = {isa = PBXFileReference; lastKnownFileType = folder; 
 			isa = PBXGroup;
 			children = (
 				A99100000000000000000002 /* AppleMembershipPlugin.swift */,
+				AB1400000000000000000002 /* HomeToolbar.m */,
+				AB1500000000000000000002 /* HomeMenu.m */,
                 A99200000000000000000002 /* SmartCubePickerPlugin.swift */,
+                A99300000000000000000002 /* TimerMenuPlugin.swift */,
+                A99400000000000000000002 /* TimerDifficultyPlugin.swift */,
 				9582B6822FE993A50072D4E8 /* SceneDelegate.swift */,
 				C8EB6190265E48FEB8931502 /* PairedPreviewProxy.swift */,
 				9582B6852FE993A70072D4E8 /* PrimaryNavigationPlugin.swift */,
 				BC6FDB822FE993A70072D4E8 /* ReviewCamera.swift */,
+				282CBD822FE993A70072D4E8 /* ReviewCameraFormatPanel.swift */,
 				EB0020000000000000000000,
 				EB0020000000000000000010,
 				EB0020000000000000000020,
@@ -157,6 +178,7 @@ A77C00000000000000000081 = {isa = PBXFileReference; lastKnownFileType = folder; 
 				504EC3101FED79650016851F /* LaunchScreen.storyboard */,
 				504EC3131FED79650016851F /* Info.plist */,
 				D68EDC699E1571B186E73BF2 /* InfoPlist.strings */,
+				64BCDE17281CE94F84A20002 /* Localizable.xcstrings */,
 				2FAD9762203C412B000D30F8 /* config.xml */,
 				50B271D01FEDC1A000F3C39B /* public */,
 			);
@@ -171,6 +193,8 @@ A77C00000000000000000081 = {isa = PBXFileReference; lastKnownFileType = folder; 
 			isa = PBXNativeTarget;
 			buildConfigurationList = 504EC3161FED79650016851F /* Build configuration list for PBXNativeTarget "App" */;
 			buildPhases = (
+
+		FDEA10000000000000000003 /* Prepare timer menu SVGs */,
 				EB0020000000000000000009 /* Build native video reconstruction */,
 				A77C00000000000000000069 /* Reject acceptance assets in Release */,
 				504EC3001FED79650016851F /* Sources */,
@@ -239,11 +263,13 @@ A77C00000000000000000081 = {isa = PBXFileReference; lastKnownFileType = folder; 
 				EB0020000000000000000021,
 				504EC3121FED79650016851F /* LaunchScreen.storyboard in Resources */,
 				50B271D11FEDC1A000F3C39B /* public in Resources */,
+				FDEA10000000000000000002 /* TimerMenuIcons.xcassets in Resources */,
 				504EC30F1FED79650016851F /* Assets.xcassets in Resources */,
 				50379B232058CBB4000EE86E /* capacitor.config.json in Resources */,
 				504EC30D1FED79650016851F /* Main.storyboard in Resources */,
 				2FAD9763203C412B000D30F8 /* config.xml in Resources */,
 				D68EDC699E1571B186E73BF1 /* InfoPlist.strings in Resources */,
+				64BCDE17281CE94F84A20001 /* Localizable.xcstrings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -251,6 +277,8 @@ A77C00000000000000000081 = {isa = PBXFileReference; lastKnownFileType = folder; 
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
+		FDEA10000000000000000003 = {isa = PBXShellScriptBuildPhase; alwaysOutOfDate = 1; buildActionMask = 2147483647; files = (); inputPaths = (); outputPaths = ("$(DERIVED_FILE_DIR)/TimerMenuIcons.xcassets", ); name = "Prepare timer menu SVGs"; runOnlyForDeploymentPostprocessing = 0; shellPath = /bin/sh; shellScript = "/usr/bin/python3 \"$SRCROOT/../../scripts/build-ios-menu-icons.py\" \"$DERIVED_FILE_DIR/TimerMenuIcons.xcassets\""; };
+
         EB0020000000000000000009 = {isa = PBXShellScriptBuildPhase; alwaysOutOfDate = 1; buildActionMask = 2147483647; files = (); inputPaths = (); outputPaths = ("$(DERIVED_FILE_DIR)/Review.js", "$(DERIVED_FILE_DIR)/review-native/libReview.a", ); name = "Build native video reconstruction"; runOnlyForDeploymentPostprocessing = 0; shellPath = /bin/sh; shellScript = "sh \"$SRCROOT/../../scripts/build-ios-review.sh\""; };
         A77C00000000000000000069 = {isa = PBXShellScriptBuildPhase; alwaysOutOfDate = 1; buildActionMask = 2147483647; files = (); inputPaths = ("$(SRCROOT)/App/public", ); outputPaths = (); name = "Reject acceptance assets in Release"; runOnlyForDeploymentPostprocessing = 0; shellPath = /bin/sh; shellScript = "if [ \"$CONFIGURATION\" = Release ] && [ -f \"$SRCROOT/App/public/push-acceptance.json\" ]; then\n  echo 'error: Push acceptance assets cannot be archived; restore normal Capacitor sync.'\n  exit 1\nfi\n"; };
         A77C00000000000000000068 = {isa = PBXShellScriptBuildPhase; alwaysOutOfDate = 1; buildActionMask = 2147483647; files = (); inputPaths = (); outputPaths = ("$(DERIVED_FILE_DIR)/WatchScramble.js", "$(DERIVED_FILE_DIR)/WatchCube.js", "$(DERIVED_FILE_DIR)/WatchScene.js", "$(DERIVED_FILE_DIR)/WatchAlgData.json", "$(DERIVED_FILE_DIR)/WatchReplay.js", "$(DERIVED_FILE_DIR)/WatchAlgorithms", ); name = "Bundle shared smart cube runtime"; runOnlyForDeploymentPostprocessing = 0; shellPath = /bin/sh; shellScript = "export PATH=/opt/homebrew/bin:/usr/local/bin:$PATH\nnode \"$SRCROOT/../../scripts/build-watch-runtime.ts\" \"$DERIVED_FILE_DIR/WatchCube.js\"\n"; };
@@ -263,11 +291,16 @@ A77C00000000000000000081 = {isa = PBXFileReference; lastKnownFileType = folder; 
 				504EC3081FED79650016851F /* AppDelegate.swift in Sources */,
 				A77C0000000000000000000B, A77C0000000000000000000C,
 				A99100000000000000000001 /* AppleMembershipPlugin.swift in Sources */,
+				AB1400000000000000000001 /* HomeToolbar.m in Sources */,
+				AB1500000000000000000001 /* HomeMenu.m in Sources */,
                 A99200000000000000000001 /* SmartCubePickerPlugin.swift in Sources */,
+                A99300000000000000000001 /* TimerMenuPlugin.swift in Sources */,
+                A99400000000000000000001 /* TimerDifficultyPlugin.swift in Sources */,
 				9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */,
 				C8EB6190265E48FEB8931501 /* PairedPreviewProxy.swift in Sources */,
 				9582B6842FE993A70072D4E8 /* PrimaryNavigationPlugin.swift in Sources */,
 				BC6FDB812FE993A70072D4E8 /* ReviewCamera.swift in Sources */,
+				282CBD812FE993A70072D4E8 /* ReviewCameraFormatPanel.swift in Sources */,
 				EB0020000000000000000001,
 				EB0020000000000000000011,
 				E8ADCB812FE993A70072D4E8 /* ReviewEngine.swift in Sources */,
@@ -436,7 +469,7 @@ A77C00000000000000000081 = {isa = PBXFileReference; lastKnownFileType = folder; 
 				);
 				MARKETING_VERSION = 1.0.3;
 				OTHER_SWIFT_FLAGS = "$(inherited) \"-D\" \"COCOAPODS\" \"-DDEBUG\"";
-				SWIFT_OBJC_BRIDGING_HEADER = "App/ReviewKernels.h";
+				SWIFT_OBJC_BRIDGING_HEADER = "App/App-Bridging-Header.h";
                 LIBRARY_SEARCH_PATHS = ("$(inherited)", "$(DERIVED_FILE_DIR)/review-native");
                 OTHER_LDFLAGS = ("$(inherited)", "-lReview", "-lc++", "-lz", "-framework", "Accelerate");
                 PRODUCT_BUNDLE_IDENTIFIER = me.cuberoot.app;
@@ -463,7 +496,7 @@ A77C00000000000000000081 = {isa = PBXFileReference; lastKnownFileType = folder; 
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0.3;
-				SWIFT_OBJC_BRIDGING_HEADER = "App/ReviewKernels.h";
+				SWIFT_OBJC_BRIDGING_HEADER = "App/App-Bridging-Header.h";
                 LIBRARY_SEARCH_PATHS = ("$(inherited)", "$(DERIVED_FILE_DIR)/review-native");
                 OTHER_LDFLAGS = ("$(inherited)", "-lReview", "-lc++", "-lz", "-framework", "Accelerate");
                 PRODUCT_BUNDLE_IDENTIFIER = me.cuberoot.app;

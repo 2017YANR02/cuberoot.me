@@ -212,6 +212,14 @@ button {
   background: var(--background);
 }
 
+.app-shell[data-surface-top-bar] .installed-account { padding-top: var(--surface-bar-offset); }
+.app-shell[data-surface-top-bar] .installed-account-detail-header { margin-top: var(--surface-bar-offset); }
+.app-shell[data-surface-top-bar] :is(.installed-account-header, .installed-account-detail-header) {
+  min-height: var(--surface-bar-depth);
+  margin-left: var(--surface-bar-left);
+  margin-right: var(--surface-bar-right);
+}
+
 .web-surface-state {
   position: absolute;
   z-index: 1;
@@ -779,6 +787,22 @@ button {
   mask: url('./timer-navigation.svg') center / contain no-repeat;
 }
 
+.primary-nav .account-navigation-avatar {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.primary-nav .tools-navigation-icon {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  background: currentColor;
+  -webkit-mask: url('@cuberoot/shared/timer/tools-navigation.svg') center / contain no-repeat;
+  mask: url('@cuberoot/shared/timer/tools-navigation.svg') center / contain no-repeat;
+}
+
 .primary-nav button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
@@ -1029,7 +1053,7 @@ button {
   .app-shell[data-floating-navigation]:not([data-side-navigation]) > .primary-nav,
   .app-shell[data-floating-navigation] > .primary-nav::before { transition: none; }
 }
-.app-shell[data-floating-navigation] :is(.primary-nav button, .tools-search-toggle) > svg {
+.app-shell[data-floating-navigation] :is(.primary-nav button, .tools-search-toggle) > :is(svg, .tools-navigation-icon, .account-navigation-avatar) {
   width: 22px;
   height: 22px;
 }
@@ -1126,12 +1150,12 @@ button {
   visibility: hidden;
   pointer-events: none;
 }
-/* The standalone Tools action sits beside the capsule, outside its three slots. */
+/* The site search action sits beside the capsule, outside its three slots. */
 .tools-search-toggle {
   display: grid;
   position: absolute;
   z-index: 7;
-  left: calc(50% + var(--app-nav-width) / 2 + var(--app-nav-accessory-gap));
+  left: calc(50% + var(--app-nav-width) / 2 + var(--app-nav-accessory-gap) + var(--app-nav-offset-x, 0px));
   bottom: var(--app-nav-bottom);
   width: var(--app-nav-height);
   height: var(--app-nav-height);
@@ -1141,13 +1165,26 @@ button {
   color: var(--foreground);
   cursor: pointer;
 }
+.app-shell:not([data-floating-navigation]) > .primary-nav {
+  z-index: 7;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+}
+.app-shell[data-wide='true']:not([data-floating-navigation]) > .primary-nav {
+  grid-template-columns: repeat(4, max-content);
+}
+.primary-nav > .tools-search-toggle {
+  position: static;
+  display: grid;
+  width: 44px;
+  height: 44px;
+}
 .app-shell[data-side-navigation] > .tools-search-toggle { position: fixed; }
 .tools-search-toggle[data-native-navigation] { visibility: hidden; pointer-events: none; }
 .tools-search-toggle > svg {
   grid-area: 1 / 1;
   transition: opacity 180ms ease, transform 180ms ease;
 }
-.tools-search-toggle[aria-expanded='false'] > svg:last-child,
+.tools-search-toggle:not([aria-expanded='true']) > svg:last-child,
 .tools-search-toggle[aria-expanded='true'] > svg:first-child {
   opacity: 0;
   transform: scale(.8);
@@ -1165,6 +1202,7 @@ button {
 .app-shell[data-floating-navigation] :is(.timer-solo-main, .mobile-timer-stage, .timer-workspace-panel-body, .app-appearance-settings-scroll) {
   scroll-padding-bottom: var(--app-nav-clearance, 8px);
 }
+:root[data-ios-standard-tabs] .app-shell[data-floating-navigation]:not([data-side-navigation], [data-navigation-covered]) .timer-solo-main > .timer-stage-footer,
 .app-shell[data-floating-navigation] .timer-stage-footer[data-nav-clearance] {
   margin-block-end: var(--app-nav-clearance, 0px);
 }
@@ -1191,14 +1229,13 @@ button {
   min-height: 0;
   overflow: hidden;
 }
-.timer-room-dialog.installed-video-review.is-workspace { width: min(100%, 1080px); }
-.installed-video-review.is-trimming { box-sizing: border-box; }
+.review-workspace-overlay > .installed-video-review > iframe { flex: 1 1 0; }
 .installed-video-review.is-trimming > .timer-room-dialog-head {
   flex: none;
   margin-bottom: 4px;
 }
 .installed-video-review.is-trimming > .timer-video-review {
-  flex: 0 1 auto;
+  flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
@@ -1220,20 +1257,7 @@ button {
   display: grid;
   padding-top: 10px;
 }
-.installed-video-review.is-trimming .video-recon-setup > .video-recon-actions {
-  display: grid;
-  grid-template-columns: auto auto repeat(2, minmax(0, 1fr));
-}
-.installed-video-review.is-trimming .video-recon-inline-label {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-}
-.installed-video-review.is-trimming .video-recon-inline-label input {
-  box-sizing: border-box;
-  min-width: 0;
-  width: 100%;
-}
+.installed-video-review.is-trimming .video-recon-setup > .video-recon-actions { justify-content: center; }
 .installed-video-review > iframe {
   flex: 0 1 auto;
   min-height: 0;
@@ -1253,3 +1277,42 @@ button {
 .installed-review-tools .timer-video-source-action { justify-content: center; line-height: 1; }
 .installed-review-tools .timer-video-source-action svg { display: block; flex-shrink: 0; }
 .installed-review-tools > .detail-notation-toolbar { flex-wrap: nowrap; margin-bottom: 0; }
+
+.navigation-search-overlay {
+  display: flex;
+  flex-direction: column;
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+}
+.navigation-search-results {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+.navigation-search-overlay iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+.navigation-search-overlay iframe[data-ready] { opacity: 1; pointer-events: auto; }
+.navigation-page-find {
+  align-self: center;
+  flex: none;
+  min-height: 44px;
+  margin: 2px 12px 4px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--popover);
+  color: var(--popover-foreground);
+  font: inherit;
+}
+.navigation-page-find:active { background: var(--shell-hover); }
+.navigation-search-status {
+  position: absolute;
+  inset: auto 16px 8px;
+  text-align: center;
+}

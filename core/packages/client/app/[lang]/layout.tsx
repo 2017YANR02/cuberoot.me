@@ -2,7 +2,7 @@ import { Suspense } from 'react';
 import { notFound } from 'next/navigation';
 import I18nProvider from '@/i18n/I18nProvider';
 import { SubpageNoticeBar } from '@/components/PageNoticeBar';
-import SiteChrome from '@/components/SiteChrome';
+import SiteChrome, { MiniProgramTabSearch } from '@/components/SiteChrome';
 import WeChatShareSync from '@/components/WeChatShareSync';
 import PageTransition from '@/components/PageTransition';
 import { ClientLoadStatus, NavigationLoadingHost } from '@/components/StartupStatus';
@@ -35,6 +35,7 @@ export default async function LangLayout({
         <PageTransition><PlatformSharedSurface>{children}</PlatformSharedSurface></PageTransition>
       </Suspense>
       <WeChatShareSync />
+      <MiniProgramTabSearch />
       <NavigationLoadingHost />
     </I18nProvider>
   );

@@ -232,14 +232,6 @@ body[data-site-scenery] .calendar-page .comp-card-modal .rc-card {
   box-shadow: none;
 }
 
-/* The warning border is meaningful; only replace the reminder's neutral fill. */
-body[data-site-scenery] .mem-reminder {
-  background: var(--glass-surface-bg);
-  -webkit-backdrop-filter: var(--glass-filter);
-  backdrop-filter: var(--glass-filter);
-  box-shadow: var(--glass-shadow);
-}
-
 /* Form controls sample the image only while a scenery image is visible.
    Explicit text/date types exclude checkboxes, radio, ranges,
    color swatches, uploads, images, hidden fields and semantic submit buttons.

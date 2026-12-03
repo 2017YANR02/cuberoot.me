@@ -17,7 +17,6 @@ import '@/components/site-surfaces.css';
 import AccountSiteSettingsSync from "@/components/AccountSiteSettingsSync";
 import ThemeColorSync from "@/components/ThemeColorSync";
 import AuthTokenRefresher from "@/components/AuthTokenRefresher";
-import MembershipReminder from "@/components/MembershipReminder";
 import StickyScrollGuard from "@/components/StickyScrollGuard";
 import SiteScrollbars from "@/components/SiteScrollbars";
 import ScreenWakeLock from "@/components/ScreenWakeLock";
@@ -126,7 +125,6 @@ export default function RootLayout({
           <SiteCorners exclude=".maplibregl-map" containers=".cg-card, .rc-card, .recon-card, .sortable-card, .timer-workspace-panel" />
           <InstalledContentBoundary>{children}</InstalledContentBoundary>
           <SiteChrome>
-            <MembershipReminder />
             <DeskPet />
           </SiteChrome>
           <AuthRouteBridge />

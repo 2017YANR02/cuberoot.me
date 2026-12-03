@@ -73,6 +73,8 @@ fn main() {
             .file("src/inbox_push.m")
             .file("src/web_link.m")
             .file("src/auth_session.m")
+            .file("../../../packages/app-ui/apple/HomeToolbar.m")
+            .file("../../../packages/app-ui/apple/HomeMenu.m")
             .file("src/primary_navigation.m")
             .file("src/tools_search.m")
             .file("src/screen_awake.m")
@@ -91,6 +93,7 @@ fn main() {
         println!("cargo:rerun-if-changed=src/native_print.m");
         println!("cargo:rerun-if-changed=src/web_link.m");
         println!("cargo:rerun-if-changed=src/auth_session.m");
+        println!("cargo:rerun-if-changed=../../../packages/app-ui/apple");
         println!("cargo:rerun-if-changed=src/primary_navigation.m");
         println!("cargo:rerun-if-changed=src/tools_search.m");
         println!("cargo:rerun-if-changed=src/ble_address.m");

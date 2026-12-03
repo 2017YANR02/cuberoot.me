@@ -6,6 +6,7 @@ import { useEntryRouter as useRouter } from '@/hooks/useEntryRouter';
 import { parseAsString, useQueryState } from 'nuqs';
 import { ArrowUpRight, Heart, MapPin, Package, Search, ShoppingBag, UserRound } from '@app-foundation/icons/lucide';
 import AppLink from '@/components/AppLink';
+import { CubeRootLogoImage } from '@/components/CubeRootLogo';
 import { CompactSelect } from '@/components/CompactSelect';
 import { usePopoverDismiss } from '@/hooks/usePopoverDismiss';
 import SearchInput from '@/components/SearchInput';
@@ -66,7 +67,9 @@ export function ShopShell({ children }: { children: ReactNode }) {
   return <div className="shop-shell">
     <a href="#shop-main" className="shop-skip">{t('跳至商品内容', 'Skip to shop content')}</a>
     <header className="shop-header" data-search-open={searchVisible}>
-      <AppLink href={SHOP_ROOT} className="shop-wordmark" aria-label={t('CubeRoot 商店首页', 'CubeRoot shop home')}><img src="/icons/CubeRoot-mark.svg" width={36} height={36} alt="" /><strong>CubeRoot</strong></AppLink>
+      <AppLink href="/" className="shop-wordmark" aria-label={t('CubeRoot 主页', 'CubeRoot home')}>
+        <CubeRootLogoImage />
+      </AppLink>
     <nav className="shop-category-nav" aria-label={t('商店导航', 'Shop navigation')}>
       <AppLink href={SHOP_ROOT} prefetch={false} aria-current={path.replace(/^\/zh/, '') === SHOP_ROOT ? 'page' : undefined}>{t('全部周边', 'All merch')}</AppLink>
       <AppLink href={`${SHOP_ROOT}/help`} prefetch={false}>{t('购物帮助', 'Shopping help')}</AppLink>

@@ -1,4 +1,5 @@
 'use client';
+import { HomeToolbarIcon } from './HomeToolbarIcon';
 import { IcpRegistration, PublicSecurityRegistration } from '@app-foundation/registration-ui';
 import beianBadge from '@app-foundation/registration-ui/beian-badge.png';
 import { useDouyinToolSurface } from '@/lib/douyin-content';
@@ -18,7 +19,7 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSPr
 import dynamic from 'next/dynamic';
 import { usePathname } from 'next/navigation';
 import { parseAsBoolean, useQueryState } from 'nuqs';
-import { ArrowRight, Check, Crown, Download, Heart, LayoutDashboard, Lock, LockOpen, Pencil, ShoppingBag, User, type LucideIcon } from '@app-foundation/icons/lucide';
+import { ArrowRight, Crown, Heart, LayoutDashboard, Lock, LockOpen, User, type LucideIcon } from '@app-foundation/icons/lucide';
 import { closestCenter, DndContext, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { arrayMove, rectSortingStrategy, SortableContext } from '@dnd-kit/sortable';
 import Link from '@/components/AppLink';
@@ -102,20 +103,21 @@ const HISTORY_HOME_FEATURE: PageNotice = {
 interface LandingCardContentProps {
   label: string;
   Icon?: LucideIcon;
+  toolbarCalendar?: boolean;
   iconImg?: string;
   record?: string;
   iconText?: string;
   puzzleIcon?: string;
 }
 
-function LandingCardContent({ label, Icon, iconImg, record, iconText, puzzleIcon }: LandingCardContentProps) {
+function LandingCardContent({ label, Icon, toolbarCalendar, iconImg, record, iconText, puzzleIcon }: LandingCardContentProps) {
   return (
     <>
       {(iconImg || Icon || record || iconText || puzzleIcon) && (
         <div className="landing-card-icon">
           {puzzleIcon ? <CubingIcon icon={puzzleIcon} /> : iconText ? <span className="landing-card-icon-text">{iconText}</span> : record ? <RecordBadge record={record} /> : iconImg
             ? <img src={iconImg} alt="" className="landing-card-logo" aria-hidden="true" />
-            : Icon
+            : toolbarCalendar ? <HomeToolbarIcon name="calendar-days" /> : Icon
               ? <Icon size={30} strokeWidth={1.5} />
               : null}
         </div>
@@ -295,7 +297,7 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
     setSelectedSection(section);
   };
   const [featuredNotices, setFeaturedNotices] = useRetainedState<PageNotice[]>('home:featuredNotices', []);
-  const { dismissed, dismiss } = usePageNoticeDismissals();
+  const { dismissed, dismiss } = usePageNoticeDismissals(featuredNotices);
   const [publicMembers, setPublicMembers] = useRetainedState<PublicMember[] | null>('home:publicMembers', null);
   const [visibleWidgets, setVisibleWidgets] = useRetainedState<Record<string, boolean>>('home:visibleWidgets', {});
   const rememberWidget = (key: string) => setVisibleWidgets(previous => previous[key] ? previous : { ...previous, [key]: true });
@@ -422,7 +424,7 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
   const authInner = user && (
     user.avatar
       ? <img src={user.avatar} alt="" className="landing-auth-avatar" />
-      : <User size={16} aria-hidden />
+      : <HomeToolbarIcon name="user" />
   );
 
   const renderLock = (id: string, locked: boolean, adminOnly = false, label?: string) => canEditCards && (
@@ -461,6 +463,7 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
         <LandingCardContent
           label={t(card.nameKey)}
           Icon={card.Icon}
+          toolbarCalendar={card.id === 'calendar'}
           iconImg={card.iconImg}
           record={card.record}
           iconText={card.iconText}
@@ -658,21 +661,21 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
         <button type="button" className="landing-auth-icon landing-edit-cards"
           aria-label={editingCards ? tr({ zh: '完成卡片编辑', en: 'Finish editing cards' }) : tr({ zh: '编辑首页卡片', en: 'Edit homepage cards' })}
           onClick={() => setEditingCards(current => !current)}>
-          {editingCards ? <Check size={16} aria-hidden /> : <Pencil size={16} aria-hidden />}
+          <HomeToolbarIcon name={editingCards ? 'check' : 'pencil'} />
         </button>
         <Link href={SHOP_ROOT} className="landing-auth-icon"
           aria-label={tr({ zh: '商店', en: 'Shop' })} prefetch={false}>
-          <ShoppingBag size={16} aria-hidden="true" />
+          <HomeToolbarIcon name="shopping-bag" />
         </Link>
         <Link href="/download" className="landing-auth-icon"
           aria-label={tr({ zh: '下载', en: 'Download' })} prefetch={false}>
-          <Download size={16} aria-hidden="true" />
+          <HomeToolbarIcon name="download" />
         </Link>
         </>}
 
         <Link href="/membership" className="landing-auth-icon landing-membership-icon"
           aria-label="Pro" prefetch={false}>
-          <Heart className="site-support-heart" size={16} aria-hidden="true" />
+          <HomeToolbarIcon name="heart" className="site-support-heart" />
         </Link>
         {renderCardGrid('calendar', SECTIONS.flatMap((section) => section.cards).filter((card) => card.id === 'calendar'), 'landing-calendar-link')}
         {!user ? (
@@ -680,7 +683,7 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
             data-mini-program-target="account"
             onClick={event => { if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) { event.preventDefault(); authActions.login(); } }}
             aria-label={tr({ zh: '登录', en: 'Log in' })}>
-            <User size={16} aria-hidden />
+            <HomeToolbarIcon name="user" />
             <span>{tr({ zh: '登录', en: 'Log in' })}</span>
           </Link>
         ) : (
@@ -700,7 +703,7 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
         <div className="landing-featured-notices">
         {featuredNotices.map((featuredNotice) => {
           const { href } = featuredNotice;
-          if (!href || dismissed[featuredNotice.id] === featuredNotice.updatedAt) return null;
+          if (!href || dismissed.has(featuredNotice.id)) return null;
           const body = tr(homepageNoticeTitle(featuredNotice));
           if (featuredNotice === HISTORY_HOME_FEATURE) {
             return (

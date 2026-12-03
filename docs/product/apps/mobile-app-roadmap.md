@@ -2,6 +2,8 @@
 
 状态：`ACTIVE`。2026-11-15 按当前源码整理入口；构建、设备、审核与部署仍分别记账。
 
+2026-12-02 iOS 发布核验（洛杉矶时间）：CubeRoot 1.0.3（构建 10）采用通过审核后自动发布，App Store Connect 显示可分发。苹果公开商店记录的发布时间为 15:02，[中国大陆](https://apps.apple.com/cn/app/id6816632957)和[美国](https://apps.apple.com/us/app/id6816632957)均已显示 1.0.3。此版支持按国家或地区订阅 WCA 新比赛公示，以及比赛公示和纪录快讯的系统通知。
+
 当前实现定位：`apps/mobile`（Android/iOS）、`apps/desktop`（Windows/macOS）、`apps/harmony`（HarmonyOS NEXT）消费 `packages/app-ui`；Web 为 `packages/client`，运行时中性契约在 `packages/shared`。路径相对 `core/`，包身份和命令以各 manifest 为准。
 
 最近备案与主体操作见[备案汇总](../../compliance/filing-and-identity.md#备案与主体迁移进度2026-11-15)；历史批次已移到[迭代与决策历史](history/mobile-app-history.md)。先读下面的执行进度与产品合同，不把旧批次的“待实现/未发布”当作当前结论。

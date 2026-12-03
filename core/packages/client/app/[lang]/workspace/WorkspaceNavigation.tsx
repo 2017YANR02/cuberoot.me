@@ -11,6 +11,7 @@ import AppLink from '@/components/AppLink';
 import CubeRootLogo from '@/components/CubeRootLogo';
 import { useT } from '@/hooks/useT';
 import { useAuthUser, useIsAdmin } from '@/lib/auth-store';
+import { useDevDashboardFrame } from '@/lib/dev-dashboard-frame';
 import { isContractReaderPath } from '@/lib/contract-reader-route';
 import '@/components/menu-toggle-icon.css';
 import { ADMIN_SECTION_LABELS } from '../admin/sections';
@@ -24,7 +25,8 @@ function Navigation({ children }: { children: ReactNode }) {
   const pathname = usePathname().replace(/^\/(?:zh|en)(?=\/|$)/, '').replace(/\/$/, '');
   const [section] = useQueryState('section', parseAsString);
   const [view] = useQueryState('view', parseAsString);
-  if (!user || isContractReaderPath(pathname)) return <>{children}</>;
+  const framed = useDevDashboardFrame();
+  if (framed || !user || isContractReaderPath(pathname)) return <>{children}</>;
 
   const inAdmin = pathname === '/admin' || pathname.startsWith('/admin/') && !pathname.startsWith('/admin/team');
   const teamSection = section === 'offboarding' ? 'onboarding' : section ?? 'mine';

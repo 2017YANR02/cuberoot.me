@@ -134,6 +134,7 @@
 
 /* Use the same unobstructed top band for the announcement and navigation. */
 :root:is([data-installed-top-bar], [data-native-embed-top]) {
+  --tools-top-offset: var(--installed-chrome-offset, var(--native-embed-offset, 0px));
   --tools-top-left: max(16px, var(--installed-chrome-left, var(--native-embed-left, 0px)));
   --tools-top-right: max(16px, var(--installed-chrome-right, var(--native-embed-right, 0px)));
 }
@@ -144,13 +145,14 @@
   padding-right: var(--tools-top-right);
 }
 
-/* The frame starts at the native bar guide, including when the header floats. */
+/* Keep the home navigation on the bar guide as content scrolls behind the system status capsule. */
 :root:is([data-installed-top-bar], [data-native-embed-top]) .landing-page.landing-page--navigation {
-  --home-navigation-top: 0px;
+  --home-navigation-top: var(--tools-top-offset);
+  padding-top: var(--tools-top-offset);
 }
 
 :root:is([data-installed-top-bar], [data-native-embed-top]) .landing-page > .home-navigation {
-  top: 0;
+  top: var(--tools-top-offset);
   --tools-header-left-margin: calc(var(--tools-top-left) - max(var(--landing-inline-gutter), var(--sal)));
   --tools-header-right-margin: calc(var(--tools-top-right) - max(var(--landing-inline-gutter), var(--sar)));
   min-height: 44px;
@@ -161,6 +163,24 @@
 :root:is([data-installed-top-bar], [data-native-embed-top]) .home-navigation .home-navigation-toggle {
   width: 44px;
   height: 44px;
+}
+
+/* The page keeps its full-width scrollport. Only the leading row flows
+   between the two edges of the host's bar, including on deep links. */
+:root:is([data-installed-subpage-top], [data-native-subpage-top]) [data-installed-route] :has([data-embedded-top-row]) {
+  padding-top: 0;
+  margin-top: 0;
+}
+:root:is([data-installed-subpage-top], [data-native-subpage-top]) [data-embedded-top-row] {
+  box-sizing: border-box;
+  --row-left: var(--installed-chrome-left, var(--native-embed-left, 0px));
+  --row-right: var(--installed-chrome-right, var(--native-embed-right, 0px));
+  margin-left: var(--row-left);
+  margin-right: var(--row-right);
+  max-width: calc(100% - var(--row-left) - var(--row-right));
+  min-height: 44px;
+  margin-top: var(--tools-top-offset);
+  flex-wrap: wrap;
 }
 
 /* Reuse the home search and its upward results menu when the shell reveals it. */
@@ -190,7 +210,7 @@
 
 /* The embedded viewport now ends at the iOS keyboard. */
 :root[data-embedded-search-keyboard] .landing-page > .landing-search {
-  bottom: 8px;
+  bottom: max(8px, var(--embedded-search-clearance, 0px));
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -231,18 +251,6 @@
   height: auto;
 }
 
-/* Keep the renewal banner above the installed navigation on every frame route. */
-:root[data-embedded-bottom-nav] .mem-reminder {
-  bottom: max(var(--embedded-nav-clearance), env(safe-area-inset-bottom, 0px));
-  width: max-content;
-  max-width: calc(100% - 24px);
-}
-@media (max-width: 480px) {
-  :root[data-embedded-bottom-nav] .mem-reminder { width: auto; }
-}
-/* Give the search composer and its results exclusive use of this space while open. */
-:root[data-embedded-search-open] .mem-reminder { visibility: hidden; }
-
 /* The App detail screen provides its own title and back action. */
 :root .settings-panel-page.settings-panel-account-detail,
 :root[data-native-account-detail-frame] .settings-panel-page {
@@ -266,4 +274,29 @@
 :root .settings-panel-page.settings-panel-account-detail > .settings-panel-content,
 :root[data-native-account-detail-frame] .settings-panel-page > .settings-panel-content {
   grid-area: 1 / 1;
+}
+
+/* A search opened over an installed tab exposes only the existing homepage composer. */
+html[data-search-overlay-origin],
+html[data-search-overlay-origin] body {
+  background: transparent !important;
+  overflow: hidden;
+}
+html[data-search-overlay-origin] body { visibility: hidden; }
+html[data-search-overlay-origin][data-embedded-search-open] .landing-page > .landing-search {
+  bottom: 4px;
+  visibility: visible;
+}
+
+/* The iframe already excludes the search bar and keyboard. Use its remaining
+   height when browsing results with the native keyboard dismissed. */
+html[data-native-search-input][data-embedded-search-open]:not([data-embedded-search-keyboard]) .landing-page > .landing-search .landing-search-panel {
+  max-height: calc(100dvh - 20px);
+  overflow-y: auto;
+}
+
+/* UIKit owns the input and keyboard. Keep the website's result list interactive. */
+html[data-native-search-input] .landing-search-input,
+html[data-native-search-input] .landing-search-chat {
+  display: none;
 }

@@ -9,7 +9,7 @@ pub async fn render_primary_navigation(
 
         unsafe extern "C" {
             fn cuberoot_render_primary_navigation(view: *mut c_void, state: *const c_char,
-                timer_svg: *const u8, timer_svg_len: usize) -> bool;
+                timer_svg: *const u8, timer_svg_len: usize, tools_svg: *const u8, tools_svg_len: usize) -> bool;
         }
 
         let json = CString::new(state.unwrap_or(serde_json::Value::Null).to_string())
@@ -18,8 +18,10 @@ pub async fn render_primary_navigation(
         window
             .with_webview(move |view| {
                 const TIMER_ICON: &[u8] = include_bytes!("../../../../packages/app-ui/src/timer-navigation.svg");
+                const TOOLS_ICON: &[u8] = include_bytes!("../../../../packages/shared/src/timer/tools-navigation.svg");
                 let rendered = unsafe {
-                    cuberoot_render_primary_navigation(view.inner(), json.as_ptr(), TIMER_ICON.as_ptr(), TIMER_ICON.len())
+                    cuberoot_render_primary_navigation(view.inner(), json.as_ptr(), TIMER_ICON.as_ptr(), TIMER_ICON.len(),
+                        TOOLS_ICON.as_ptr(), TOOLS_ICON.len())
                 };
                 let _ = send.try_send(rendered);
             })

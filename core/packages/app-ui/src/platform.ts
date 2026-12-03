@@ -106,6 +106,7 @@ type PrimaryNavigationId = 'timer' | 'tools' | 'account';
 type PrimaryNavigationFrame = { x: number; y: number; width: number; height: number };
 
 interface PrimaryNavigationState {
+  accountAvatar?: string;
   frame: PrimaryNavigationFrame;
   search?: { frame: PrimaryNavigationFrame; label: string; expanded: boolean };
   items: { id: PrimaryNavigationId; label: string; disabled: boolean }[];
@@ -115,6 +116,8 @@ interface PrimaryNavigationState {
 }
 
 export interface InstalledAppHost {
+  nativeDifficulty?: import('@cuberoot/timer-ui').DifficultyHost;
+  nativeTimerEventMenu?: import('@cuberoot/timer-ui').NativeTimerMenu;
   /** Local website used by the simulator live-reload host. */
   videoReviewProcessing?: import('@cuberoot/timer-ui/video/review').NativeReviewProcessing;
   videoReviewOrigin?: string;
@@ -127,6 +130,8 @@ export interface InstalledAppHost {
   floatingNavigation?: boolean | 'labeled' | 'draggable';
   primaryNavigation?: {
     render(state: PrimaryNavigationState | null): Promise<boolean>;
+    findOnPage?(query: string): Promise<void>;
+    addSearchInputListener?(listener: (query: string | null) => void): Promise<InstalledAppListener>;
     addSelectListener(listener: (id: PrimaryNavigationId | 'search') => void): Promise<InstalledAppListener>;
   };
   createBleTransport?(): BleTransport;

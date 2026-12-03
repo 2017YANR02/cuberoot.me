@@ -188,6 +188,32 @@ describe('shared timer complete-readout fitting', () => {
     expect(fit()).toBe(initial);
   });
 
+  it('suppresses Apple long-press defaults on the solo pad and its outer space while allowing controls and scroll', async () => {
+    vi.stubGlobal('CSS', { supports: (name: string) => name === '-webkit-touch-callout' });
+    host.classList.add('timer-solo-main');
+    await act(async () => root.render(createElement(TimingSurface, {
+      layout: 'solo', phase: 'idle', colorClass: '', surfaceRef: createRef<HTMLDivElement>(),
+      digits: '0.00', scrambleSlot: createElement('span', null, 'R U'),
+      children: createElement('a', { href: '#competition' }, 'Competition'),
+    })));
+    const pad = host.querySelector('.timing-surface-core')!;
+    const scramble = host.querySelector('.timing-surface-scramble-top')!;
+    const link = host.querySelector('a')!;
+    const dispatch = (target: Element, type: string) => target.dispatchEvent(new Event(type, { bubbles: true, cancelable: true }));
+    for (const type of ['touchstart', 'selectstart', 'contextmenu']) {
+      expect(dispatch(host, type)).toBe(false);
+      expect(dispatch(pad, type)).toBe(false);
+      expect(dispatch(link, type)).toBe(true);
+    }
+    Object.defineProperty(scramble, 'scrollHeight', { value: 300 });
+    expect(dispatch(scramble, 'touchstart')).toBe(true);
+    host.setAttribute('data-layout-editing', '');
+    expect(dispatch(pad, 'touchstart')).toBe(true);
+    host.removeAttribute('data-layout-editing');
+    await act(async () => root.render(null));
+    expect(dispatch(host, 'touchstart')).toBe(true);
+  });
+
   it('blocks native readout menus while preserving scramble scrolling, pointer input and text fields', async () => {
     const down = vi.fn();
     const up = vi.fn();

@@ -1,3 +1,4 @@
+import { initializeTimerMenuAnchors, nativeDifficulty, presentTimerMenu } from './native-timer-menu';
 import { nativeVideoReview } from './native-video-review';
 import { primaryNavigation } from './primary-navigation';
 import { timerManualEntry } from './timer-manual-entry';
@@ -31,9 +32,13 @@ import {
 
 const platform = Capacitor.getPlatform();
 const isIos = platform === 'ios';
+const hasTimerMenu = isIos && Capacitor.isPluginAvailable('TimerMenu');
+if (hasTimerMenu) void initializeTimerMenuAnchors();
 
 
 export const capacitorHost: InstalledAppHost = {
+  nativeDifficulty: isIos && Capacitor.isPluginAvailable('TimerDifficulty') ? nativeDifficulty : undefined,
+  nativeTimerEventMenu: hasTimerMenu ? presentTimerMenu : undefined,
   videoReviewProcessing: isIos || platform === 'android' ? nativeVideoReview : undefined,
   videoReviewOrigin: import.meta.env.DEV && location.hostname === '127.0.0.1' ? 'http://127.0.0.1:3000' : undefined,
   uuRemote,

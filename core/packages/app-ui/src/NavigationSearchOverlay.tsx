@@ -1,0 +1,114 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { AppearancePreferences } from '@cuberoot/shared/appearance';
+import { decodeMobileEmbedExternal, decodeMobileEmbedNavigation, MOBILE_EMBED_FRAME_NAMES,
+  MOBILE_EMBED_NO_GENERATIVE_AI_FRAME_NAMES, mobileEmbedInitMessage } from '@cuberoot/shared/mobile-embed';
+import { startWebSurfaceHandshake } from './web-surface-handshake';
+
+interface Props {
+  url: string;
+  restricted: boolean;
+  appearance?: AppearancePreferences;
+  label: string;
+  loading: string;
+  error: string;
+  retry: string;
+  findLabel: string;
+  onFindOnPage?(query: string): Promise<void>;
+  onFindError(): void;
+  nativeQuery: string | null;
+  clearance: number;
+  keyboard: boolean;
+  onDismiss(): void;
+  onNavigate(href: string): void;
+  onExternal(href: string): void;
+}
+
+// Keep the active tab mounted. Only a chosen result goes through normal App navigation.
+export function NavigationSearchOverlay(props: Props) {
+  const pageQuery = props.nativeQuery?.trim();
+  const frame = useRef<HTMLIFrameElement>(null);
+  const [hydrated, setHydrated] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const latest = useRef(props);
+  const origin = new URL(props.url).origin;
+  const postInit = () => {
+    const { appearance, keyboard } = latest.current;
+    frame.current?.contentWindow?.postMessage(mobileEmbedInitMessage('tools', {
+      appearance, chrome: { bottom: 0, toolsSearch: { expanded: true, keyboard: keyboard || undefined } },
+    }), origin);
+  };
+  useLayoutEffect(() => { latest.current = props; });
+  useEffect(() => {
+    if (status === 'error' || (status === 'ready' && hydrated)) return;
+    return startWebSurfaceHandshake(postInit, 400, 30, () => setStatus('error'));
+  }, [attempt, origin, status, hydrated]);
+  useEffect(() => {
+    if (status === 'ready') postInit();
+  }, [props.keyboard, props.appearance, status]);
+  // The first paint can contain the server-rendered field. Activate the keyboard
+  // after the site bridge has hydrated and the visible frame owns the real input.
+  useEffect(() => {
+    if (status !== 'ready' || !hydrated) return;
+    const message = props.nativeQuery === null ? { type: 'cuberoot:mobile:focus-navigation-search' }
+      : { surface: 'tools', type: 'cuberoot:mobile:native-search-input', query: props.nativeQuery };
+    frame.current?.contentWindow?.postMessage(message, origin);
+  }, [status, hydrated, origin, props.nativeQuery]);
+  useEffect(() => {
+    const receive = (event: MessageEvent) => {
+      if (!frame.current || event.source !== frame.current.contentWindow || event.origin !== origin) return;
+      const { onDismiss, onNavigate, onExternal } = latest.current;
+      if (event.data?.type === 'cuberoot:mobile:search-overlay-ready') setStatus('ready');
+      else if (event.data?.type === 'cuberoot:mobile:search-overlay-close') onDismiss();
+      else {
+        const external = decodeMobileEmbedExternal(event.data);
+        if (external) { onDismiss(); onExternal(external.href); return; }
+        const navigation = decodeMobileEmbedNavigation(event.data);
+        if (!navigation) return;
+        let target: URL;
+        try { target = new URL(navigation.href); } catch { return; }
+        if (target.origin !== origin) return;
+        if (target.href === frame.current.src || (!navigation.depth && /^\/(?:en|zh)?\/?$/.test(target.pathname))) {
+          setHydrated(true);
+          return;
+        }
+        onDismiss();
+        onNavigate(target.href);
+      }
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') latest.current.onDismiss();
+    };
+    window.addEventListener('message', receive);
+    window.addEventListener('keydown', escape);
+    return () => {
+      window.removeEventListener('message', receive);
+      window.removeEventListener('keydown', escape);
+    };
+  }, [origin]);
+  const src = new URL(props.url);
+  src.searchParams.set('navigationSearch', '1');
+  return <div className="navigation-search-overlay" data-no-timer style={{ bottom: props.clearance }}
+    onClick={event => { if (event.target === event.currentTarget) props.onDismiss(); }}>
+    <div className="navigation-search-results" onClick={event => {
+      if (event.target === event.currentTarget) props.onDismiss();
+    }}>
+      {status !== 'ready' && (props.nativeQuery === null || pageQuery) && <div className="navigation-search-status" role="status">
+        {status === 'loading' ? props.loading : <>{props.error} <button type="button" onClick={() => {
+          setHydrated(false);
+          setStatus('loading');
+          setAttempt(n => n + 1);
+        }}>{props.retry}</button></>}
+      </div>}
+      <iframe key={attempt} ref={frame} src={src.href} title={props.label}
+        name={(props.restricted ? MOBILE_EMBED_NO_GENERATIVE_AI_FRAME_NAMES : MOBILE_EMBED_FRAME_NAMES).tools}
+        allow="clipboard-write; microphone; focus-without-user-activation https://cuberoot.me"
+        data-ready={status === 'ready' && (props.nativeQuery === null || Boolean(pageQuery) && hydrated) || undefined} onLoad={postInit}
+        onError={() => setStatus('error')} />
+    </div>
+    {pageQuery && props.onFindOnPage && <button type="button" className="navigation-page-find"
+      onClick={() => { void props.onFindOnPage?.(pageQuery).catch(props.onFindError); }}>
+      {props.findLabel}
+    </button>}
+  </div>;
+}

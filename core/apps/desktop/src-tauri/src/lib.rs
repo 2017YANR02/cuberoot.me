@@ -153,9 +153,11 @@ pub fn run() {
         }
     }
     let layout_script = format!(
-        "(() => {{ const parentOrigins = {}; const styles = {};\n(() => {{ {} }})();\n{}\n}})();",
+        "(() => {{ const parentOrigins = {}; const styles = {};\n{}\n{}\n(() => {{ {} }})();\n{}\n}})();",
         serde_json::json!(parent_origins),
         serde_json::json!(include_str!("../../../../packages/app-ui/src/embedded-layout.css")),
+        include_str!("../../../../packages/app-ui/src/embedded-top-row.js"),
+        include_str!("../../../../packages/app-ui/src/embedded-search-overlay.js"),
         include_str!("../../../../packages/app-ui/src/embedded-layout.js"),
         include_str!("tools-input.js")
     );
@@ -192,6 +194,10 @@ pub fn run() {
             if let Some(window) = _app.get_webview_window("main") {
                 window.with_webview(|view| {
                     unsafe extern "C" { fn cuberoot_install_tools_search(view: *mut std::ffi::c_void, guest_tour: *const std::ffi::c_char); }
+                    unsafe extern "C" { fn cuberoot_install_home_toolbar(view: *mut std::ffi::c_void, script: *const std::ffi::c_char, icons: *const u8, length: usize); }
+                    let home_toolbar = concat!(include_str!("../../../../packages/app-ui/apple/home-toolbar.js"), "\0");
+                    let icons = include_bytes!("../../../../packages/app-ui/src/artwork/home-toolbar-icons.json");
+                    unsafe { cuberoot_install_home_toolbar(view.inner(), home_toolbar.as_ptr().cast(), icons.as_ptr(), icons.len()); }
                     let script = concat!(include_str!("../../../../packages/app-ui/src/guest-tour.js"), "\0");
                     unsafe { cuberoot_install_tools_search(view.inner(), script.as_ptr().cast()); }
                 })?;

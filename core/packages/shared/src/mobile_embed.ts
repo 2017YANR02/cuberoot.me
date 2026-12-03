@@ -23,7 +23,7 @@ export type MobileEmbedSurface = keyof typeof MOBILE_EMBED_FRAME_NAMES;
 export interface MobileEmbedChrome {
   insetByHost?: true;
   toolsSearch?: { expanded: boolean; keyboard?: true };
-  top?: { left: number; right: number };
+  top?: { left: number; right: number; offset?: number };
   bottom: number;
 }
 
@@ -300,7 +300,8 @@ function isMobileEmbedChrome(value: unknown): value is MobileEmbedChrome {
   if (!value || typeof value !== 'object') return false;
   const { top, bottom, insetByHost, toolsSearch } = value as Partial<MobileEmbedChrome>;
   return (insetByHost === undefined || insetByHost === true) && isMobileEmbedInset(bottom)
-    && (top === undefined || Boolean(top && isMobileEmbedInset(top.left) && isMobileEmbedInset(top.right)))
+    && (top === undefined || Boolean(top && isMobileEmbedInset(top.left) && isMobileEmbedInset(top.right)
+      && (top.offset === undefined || isMobileEmbedInset(top.offset))))
     && (toolsSearch === undefined || Boolean(toolsSearch && typeof toolsSearch.expanded === 'boolean'
       && (toolsSearch.keyboard === undefined || (toolsSearch.keyboard === true && toolsSearch.expanded))));
 }

@@ -7,6 +7,7 @@ export default defineConfig(({ command, isPreview }) => ({
   plugins: [react()],
   worker: { format: 'es' },
   server: {
+    headers: process.env.CUBEROOT_VITE_PREVIEW_ID ? { 'X-CubeRoot-Preview': process.env.CUBEROOT_VITE_PREVIEW_ID } : undefined,
     port: 1430,
     strictPort: true,
   },

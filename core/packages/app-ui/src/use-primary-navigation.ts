@@ -140,6 +140,8 @@ export function useTimerNavigationAvoidance(nav: RefObject<HTMLElement | null>, 
       const frame = shell.getBoundingClientRect();
       const center = centeredCapsuleLeft(frame, width);
       const safeRight = parseFloat(getComputedStyle(capsule).getPropertyValue('--app-nav-safe-right')) || 0;
+      const search = shell.querySelector<HTMLElement>(':scope > .tools-search-toggle');
+      const occupiedWidth = width + (search ? gap + search.getBoundingClientRect().width : 0);
       const reserved = footer.hasAttribute('data-nav-clearance');
       const obstacles = Array.from(footer.querySelectorAll(
         '.shell-stat-rail, .shell-device-center, .timer-stage-rankings, .timer-stage-preview',
@@ -156,9 +158,9 @@ export function useTimerNavigationAvoidance(nav: RefObject<HTMLElement | null>, 
 
       let left = center;
       for (const rect of obstacles) {
-        if (left < rect.right && left + width > rect.left) left = rect.right;
+        if (left < rect.right && left + occupiedWidth > rect.left) left = rect.right;
       }
-      const reserve = left > center && (keepCentered || left + width > frame.right - safeRight - gap);
+      const reserve = left > center && (keepCentered || left + occupiedWidth > frame.right - safeRight - gap);
       footer.toggleAttribute('data-nav-clearance', reserve);
       setOffset(reserve ? 0 : left - center);
     };
@@ -191,6 +193,7 @@ export function usePrimaryNavigation(
   host: NativeNavigation | undefined,
   nav: RefObject<HTMLElement | null>,
   options: {
+    accountAvatar: string;
     visible: boolean;
     selected: NavigationId;
     vertical: boolean;
@@ -230,7 +233,7 @@ export function usePrimaryNavigation(
   }, [host]);
 
   const {
-    visible, selected, vertical, horizontalOffset, dark, language, disabled, running, viewport, viewportHeight,
+    accountAvatar, visible, selected, vertical, horizontalOffset, dark, language, disabled, running, viewport, viewportHeight,
     searchRef, showSearch, searchExpanded,
   } = options;
   // Measure after every relevant React commit, including a native fold geometry
@@ -249,6 +252,7 @@ export function usePrimaryNavigation(
         const x = !vertical && container
           ? centeredCapsuleLeft(container, frame.width) + horizontalOffset : frame.x;
         state = {
+          accountAvatar: accountAvatar || undefined,
           frame: { x, y: frame.y, width: frame.width, height: frame.height },
           search: searchButton && searchFrame?.width && searchFrame.height ? {
             frame: { x: searchFrame.x, y: searchFrame.y, width: searchFrame.width, height: searchFrame.height },
@@ -290,7 +294,7 @@ export function usePrimaryNavigation(
       visualViewport?.removeEventListener('scroll', update);
       visualViewport?.removeEventListener('resize', update);
     };
-  }, [host, nav, connected, visible, selected, vertical, horizontalOffset, dark, language, disabled, running, viewport, viewportHeight, options.viewportTop, searchRef, showSearch, searchExpanded]);
+  }, [host, nav, connected, accountAvatar, visible, selected, vertical, horizontalOffset, dark, language, disabled, running, viewport, viewportHeight, options.viewportTop, searchRef, showSearch, searchExpanded]);
 
   return connected && rendered;
 }

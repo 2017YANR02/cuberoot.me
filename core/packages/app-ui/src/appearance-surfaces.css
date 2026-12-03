@@ -102,32 +102,34 @@ body[data-site-scenery] .timer-modal.settings-modal {
 }
 
 /* File reconstruction is a full-page, scrollable workspace, including on a phone. */
-.settings-dialog-backdrop:has([data-review-results]), .timer-room-overlay:has(.is-review-result) { padding: 0; }
-.settings-dialog:has(.timer-video-dialog [data-review-results]),
-.settings-dialog:has([data-review-results]) > .settings-dialog-panel.timer-video-dialog,
-.timer-room-dialog.installed-video-review.is-review-result {
+.settings-dialog-backdrop:has(:is([data-timer-trimming], [data-review-results])), .timer-room-overlay.review-workspace-overlay { padding: 0; }
+.settings-dialog:has(.timer-video-dialog :is([data-timer-trimming], [data-review-results])),
+.settings-dialog:has(:is([data-timer-trimming], [data-review-results])) > .settings-dialog-panel.timer-video-dialog,
+.review-workspace-overlay > .timer-room-dialog.installed-video-review {
   box-sizing: border-box;
   width: 100%; max-width: none; height: 100%; max-height: none;
   margin: 0; border-radius: 0; overflow: auto;
   background: var(--background); color: var(--foreground);
 }
-.timer-video-glass:has([data-review-results]) { padding: max(12px, var(--sat, env(safe-area-inset-top))) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
-:root[data-host-viewport] .timer-room-overlay:has(> .installed-video-review.is-review-result) {
+.timer-video-glass:has(:is([data-timer-trimming], [data-review-results])) { padding: max(12px, var(--sat, env(safe-area-inset-top))) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+:root[data-host-viewport] body > .timer-room-overlay.review-workspace-overlay {
   padding: 0;
 }
-:root[data-host-viewport] .installed-video-review.is-review-result {
+:root[data-host-viewport] .review-workspace-overlay > .installed-video-review {
   padding: max(12px, var(--host-safe-top)) max(16px, var(--host-safe-right))
     max(16px, var(--host-safe-bottom)) max(16px, var(--host-safe-left));
 }
-:root[data-host-top-bar] .installed-video-review.is-review-result {
+:root[data-host-top-bar] .review-workspace-overlay > .installed-video-review {
   padding-top: var(--host-top-bar-top);
 }
-:root[data-host-top-bar] .installed-video-review.is-review-result > .timer-room-dialog-head {
+:root[data-host-top-bar] .review-workspace-overlay > .installed-video-review > .timer-room-dialog-head {
   box-sizing: border-box;
   height: var(--host-top-bar-height);
   flex-shrink: 0;
   padding-left: max(0px, calc(var(--host-top-bar-left) - max(16px, var(--host-safe-left))));
   padding-right: max(0px, calc(var(--host-top-bar-right) - max(16px, var(--host-safe-right))));
 }
-.timer-video-glass:has([data-review-results])::before,
-.timer-video-glass:has([data-review-results])::after { display: none; }
+.review-workspace-overlay > .installed-video-review::before,
+.review-workspace-overlay > .installed-video-review::after,
+.timer-video-glass:has(:is([data-timer-trimming], [data-review-results]))::before,
+.timer-video-glass:has(:is([data-timer-trimming], [data-review-results]))::after { display: none; }

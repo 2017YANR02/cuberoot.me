@@ -7,11 +7,72 @@ import UIKit
 final class PrimaryNavigationPlugin: CAPPlugin, CAPBridgedPlugin {
     let identifier = "PrimaryNavigationPlugin"
     let jsName = "PrimaryNavigation"
-    let pluginMethods: [CAPPluginMethod] = [CAPPluginMethod(name: "setNavigation", returnType: CAPPluginReturnPromise)]
+    let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "setNavigation", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "findOnPage", returnType: CAPPluginReturnPromise)
+    ]
     private var overlay: UIHostingController<NavigationCapsule>?
     private var systemCapsule: SystemNavigationCapsule?
     private var searchOverlay: UIHostingController<NavigationSearchButton>?
+    private var standardTabs: UITabBarController?
     private let model = NavigationCapsule.Model()
+
+    private var avatarURL: URL?
+    private var avatarTask: Task<Void, Never>?
+
+    @MainActor
+    private func updateAvatar(_ value: String?) {
+        let url = value.flatMap { URL(string: $0) }
+        let next = url?.scheme?.lowercased() == "https" ? url : nil
+        guard avatarURL != next else { return }
+        avatarURL = next
+        avatarTask?.cancel()
+        model.avatar = nil
+        systemCapsule?.setAvatar(nil)
+        guard let next else { return }
+        avatarTask = Task {
+            guard let (data, response) = try? await URLSession.shared.data(from: next),
+                  let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+                  !Task.isCancelled, self.avatarURL == next, let image = UIImage(data: data),
+                  image.size.width > 0, image.size.height > 0 else { return }
+            let diameter = UIImage(named: "ToolsNavigation")?.size.height ?? 24
+            let size = CGSize(width: diameter, height: diameter)
+            let scale = size.width / min(image.size.width, image.size.height)
+            let width = image.size.width * scale, height = image.size.height * scale
+            let thumbnail = UIGraphicsImageRenderer(size: size).image { _ in
+                UIBezierPath(ovalIn: CGRect(origin: .zero, size: size)).addClip()
+                image.draw(in: CGRect(x: (size.width - width) / 2, y: (size.height - height) / 2,
+                                      width: width, height: height))
+            }.withRenderingMode(.alwaysOriginal)
+            self.model.avatar = thumbnail
+            self.systemCapsule?.setAvatar(thumbnail)
+            if #available(iOS 26, *) { (self.standardTabs as? StandardNavigationTabs)?.updateAvatar(thumbnail) }
+        }
+    }
+
+    @objc func findOnPage(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            guard let webView = self.bridge?.webView, let query = call.getString("query"),
+                  !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                call.reject("Missing page or search text")
+                return
+            }
+            webView.isFindInteractionEnabled = true
+            guard let find = webView.findInteraction else {
+                call.reject("Page search unavailable")
+                return
+            }
+            if #available(iOS 26, *) {
+                (self.standardTabs as? StandardNavigationTabs)?.endSearch()
+            }
+            DispatchQueue.main.async {
+                webView.becomeFirstResponder()
+                find.searchText = query
+                find.presentFindNavigator(showingReplace: false)
+                call.resolve()
+            }
+        }
+    }
 
     @objc func setNavigation(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
@@ -29,6 +90,7 @@ final class PrimaryNavigationPlugin: CAPPlugin, CAPBridgedPlugin {
                 self.overlay?.view.isHidden = true
                 self.systemCapsule?.isHidden = true
                 self.searchOverlay?.view.isHidden = true
+                self.hideStandardTabs()
                 call.resolve(["rendered": false])
                 return
             }
@@ -38,6 +100,7 @@ final class PrimaryNavigationPlugin: CAPPlugin, CAPBridgedPlugin {
                 self.overlay?.view.isHidden = true
                 self.systemCapsule?.isHidden = true
                 self.searchOverlay?.view.isHidden = true
+                self.hideStandardTabs()
                 call.resolve(["rendered": false])
                 return
             }
@@ -46,10 +109,55 @@ final class PrimaryNavigationPlugin: CAPPlugin, CAPBridgedPlugin {
             let vertical = state["vertical"] as? Bool == true
             let wasVertical = self.model.state.vertical
             self.model.state = .init(items: items, selected: selected, vertical: vertical)
+            self.updateAvatar(state["accountAvatar"] as? String)
+            let target = webView.convert(CGRect(x: x, y: y, width: width, height: height), to: parent.view)
+            var searchGeometry: (frame: CGRect, label: String, expanded: Bool)?
+            if let search = state["search"] as? [String: Any],
+               let frame = search["frame"] as? [String: Double],
+               let x = frame["x"], let y = frame["y"],
+               let width = frame["width"], let height = frame["height"],
+               let label = search["label"] as? String,
+               [x, y, width, height].allSatisfy(\.isFinite), width > 0, height > 0 {
+                searchGeometry = (webView.convert(CGRect(x: x, y: y, width: width, height: height), to: parent.view),
+                                  label, search["expanded"] as? Bool == true)
+            }
+            if #available(iOS 26, *), !vertical, let search = searchGeometry {
+                let controller: StandardNavigationTabs
+                if let existing = self.standardTabs as? StandardNavigationTabs {
+                    controller = existing
+                } else {
+                    controller = StandardNavigationTabs()
+                    controller.onSelect = { [weak self] id in self?.notifyListeners("select", data: ["id": id]) }
+                    controller.onSearch = { [weak self] query in
+                        self?.notifyListeners("searchInput", data: ["active": query != nil, "query": query ?? ""])
+                    }
+                    parent.addChild(controller)
+                    controller.host.frame = parent.view.bounds
+                    controller.host.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+                    parent.view.addSubview(controller.host)
+                    controller.view.frame = controller.host.bounds
+                    controller.host.content = controller.view
+                    controller.host.addSubview(controller.view)
+                    controller.didMove(toParent: parent)
+                    self.standardTabs = controller
+                }
+                controller.overrideUserInterfaceStyle = style
+                controller.host.isHidden = false
+                // Allow 8 extra points per destination in the compact, icon-only layout.
+                let capsuleWidth = target.width + CGFloat(items.count) * 8
+                controller.host.compactWidth = capsuleWidth + search.frame.width + 8 + 32
+                controller.apply(items, selected: selected, avatar: self.model.avatar, searchLabel: search.label, expanded: search.expanded)
+                self.systemCapsule?.isHidden = true
+                self.overlay?.view.isHidden = true
+                self.searchOverlay?.view.isHidden = true
+                call.resolve(["rendered": true, "standardTabs": true])
+                return
+            }
             let capsule: UIView
             if #available(iOS 26, *) {
                 let control = self.systemCapsule ?? self.installSystemCapsule(in: parent)
                 self.overlay?.view.isHidden = true
+                control.setAvatar(self.model.avatar)
                 control.apply(items: items, selected: selected, vertical: vertical)
                 control.overrideUserInterfaceStyle = style
                 capsule = control
@@ -59,7 +167,29 @@ final class PrimaryNavigationPlugin: CAPPlugin, CAPBridgedPlugin {
                 overlay.overrideUserInterfaceStyle = style
                 capsule = overlay.view
             }
-            let target = webView.convert(CGRect(x: x, y: y, width: width, height: height), to: parent.view)
+            if let search = searchGeometry {
+                let action = NavigationSearchButton(
+                    label: search.label, expanded: search.expanded
+                ) { [weak self] in self?.notifyListeners("select", data: ["id": "search"]) }
+                let accessory = self.searchOverlay ?? UIHostingController(rootView: action)
+                if self.searchOverlay == nil {
+                    self.install(accessory, in: parent)
+                    self.searchOverlay = accessory
+                }
+                accessory.rootView = action
+                accessory.overrideUserInterfaceStyle = style
+                accessory.view.frame = search.frame
+                accessory.view.isHidden = false
+            } else {
+                self.searchOverlay?.view.isHidden = true
+            }
+            self.hideStandardTabs()
+            if capsule.superview !== parent.view {
+                parent.view.addSubview(capsule)
+                capsule.layer.mask = nil
+                capsule.autoresizingMask = []
+                capsule.frame = target
+            }
             let current = capsule.frame
             if target != current {
                 if !vertical && !wasVertical && !capsule.isHidden && !UIAccessibility.isReduceMotionEnabled
@@ -75,28 +205,14 @@ final class PrimaryNavigationPlugin: CAPPlugin, CAPBridgedPlugin {
             }
             capsule.isHidden = false
 
-            if let search = state["search"] as? [String: Any],
-               let frame = search["frame"] as? [String: Double],
-               let x = frame["x"], let y = frame["y"],
-               let width = frame["width"], let height = frame["height"],
-               let label = search["label"] as? String,
-               [x, y, width, height].allSatisfy(\.isFinite), width > 0, height > 0 {
-                let action = NavigationSearchButton(
-                    label: label, expanded: search["expanded"] as? Bool == true
-                ) { [weak self] in self?.notifyListeners("select", data: ["id": "search"]) }
-                let accessory = self.searchOverlay ?? UIHostingController(rootView: action)
-                if self.searchOverlay == nil {
-                    self.install(accessory, in: parent)
-                    self.searchOverlay = accessory
-                }
-                accessory.rootView = action
-                accessory.overrideUserInterfaceStyle = style
-                accessory.view.frame = webView.convert(CGRect(x: x, y: y, width: width, height: height), to: parent.view)
-                accessory.view.isHidden = false
-            } else {
-                self.searchOverlay?.view.isHidden = true
-            }
             call.resolve(["rendered": true])
+        }
+    }
+
+    private func hideStandardTabs() {
+        if #available(iOS 26, *), let tabs = standardTabs as? StandardNavigationTabs, !tabs.host.isHidden {
+            tabs.endSearch()
+            tabs.host.isHidden = true
         }
     }
 
@@ -128,6 +244,138 @@ final class PrimaryNavigationPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 }
 
+/// The shared WebView owns the product surfaces. Forward touches outside
+/// UIKit's navigation controls to that WebView, including taps on search results.
+private final class NavigationHostView: UIView {
+    weak var content: UIView?
+    // UIKit adds its own outer margins around the pill and search button.
+    var compactWidth: CGFloat = 0 { didSet { if oldValue != compactWidth { setNeedsLayout() } } }
+    var searching = false { didSet { if oldValue != searching { setNeedsLayout() } } }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let width = searching || compactWidth <= 0 ? bounds.width : min(bounds.width, compactWidth)
+        content?.frame = CGRect(x: bounds.midX - width / 2, y: bounds.minY, width: width, height: bounds.height)
+    }
+
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        let hit = super.hitTest(point, with: event)
+        var ancestor = hit
+        while let view = ancestor, view !== self {
+            if view is UIControl || view is UITabBar || view is UISearchBar || view is UIToolbar { return hit }
+            ancestor = view.superview
+        }
+        return nil
+    }
+}
+
+@available(iOS 26, *)
+private final class StandardNavigationTabs: UITabBarController, UITabBarControllerDelegate, UISearchResultsUpdating, UISearchControllerDelegate {
+    let host = NavigationHostView()
+    var onSelect: ((String) -> Void)?
+    var onSearch: ((String?) -> Void)?
+    private let field = UISearchController(searchResultsController: nil)
+    private var destinations = [String: UITab]()
+    private var activeSearch = false
+    private var hostExpanded = false
+    private var hostSelection = ""
+    private lazy var search = UISearchTab { [weak self] _ in
+        let page = UIViewController()
+        page.navigationItem.searchController = self?.field
+        let navigation = UINavigationController(rootViewController: page)
+        navigation.setNavigationBarHidden(true, animated: false)
+        return navigation
+    }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        delegate = self
+        mode = .tabBar
+        traitOverrides.horizontalSizeClass = .compact
+        view.backgroundColor = .clear
+        let input = field.searchBar.searchTextField
+        input.contentVerticalAlignment = .center
+        input.addTarget(self, action: #selector(browseResults(_:)), for: .editingDidEndOnExit)
+        field.obscuresBackgroundDuringPresentation = false
+        field.searchResultsUpdater = self
+        field.delegate = self
+        search.automaticallyActivatesSearch = true
+    }
+
+    func apply(_ items: [NavigationCapsule.Item], selected: String, avatar: UIImage?, searchLabel: String, expanded: Bool) {
+        if destinations.isEmpty {
+            let productTabs = items.map { item in
+                let image = item.usesAssetImage ? UIImage(named: item.symbol) : UIImage(systemName: item.symbol)
+                let tab = UITab(title: "", image: image, identifier: item.id) { _ in UIViewController() }
+                destinations[item.id] = tab
+                return tab
+            }
+            tabs = productTabs + [search]
+        }
+        for item in items {
+            destinations[item.id]?.accessibilityLabel = item.label
+            destinations[item.id]?.isEnabled = !item.disabled
+        }
+        updateAvatar(avatar)
+        if field.searchBar.placeholder != searchLabel { field.searchBar.placeholder = searchLabel }
+        hostSelection = selected
+        if hostExpanded && !expanded { endSearch() }
+        hostExpanded = expanded
+        if !activeSearch, selectedTab !== destinations[selected] { selectedTab = destinations[selected] }
+    }
+
+    func updateAvatar(_ image: UIImage?) {
+        destinations["account"]?.image = image ?? UIImage(systemName: "person")
+    }
+
+    func endSearch() {
+        guard activeSearch else { return }
+        activeSearch = false
+        field.isActive = false
+        field.searchBar.text = nil
+        selectedTab = destinations[hostSelection]
+        host.searching = false
+        onSearch?(nil)
+    }
+
+    func tabBarController(_ controller: UITabBarController, shouldSelectTab tab: UITab) -> Bool {
+        if tab === search {
+            // UIKit measures the search field when it activates the tab. Give it its
+            // expanded width before it positions the text and attaches the keyboard.
+            host.searching = true
+            host.layoutIfNeeded()
+            view.layoutIfNeeded()
+        }
+        return true
+    }
+
+    func tabBarController(_ controller: UITabBarController, didSelectTab tab: UITab, previousTab: UITab?) {
+        if tab === search {
+            activeSearch = true
+            onSearch?(field.searchBar.text ?? "")
+        } else {
+            if activeSearch {
+                activeSearch = false
+                field.isActive = false
+                field.searchBar.text = nil
+                onSearch?(nil)
+            }
+            host.searching = false
+            onSelect?(tab.identifier)
+        }
+    }
+
+    @objc private func browseResults(_ input: UISearchTextField) {
+        input.resignFirstResponder()
+    }
+
+    func updateSearchResults(for searchController: UISearchController) {
+        if activeSearch { onSearch?(searchController.searchBar.text ?? "") }
+    }
+
+    func didDismissSearchController(_ searchController: UISearchController) { endSearch() }
+}
+
 /// A standalone system tab bar with a hit region equal to the shared capsule frame.
 @available(iOS 16.4, *)
 private final class SystemNavigationCapsule: UIView, UITabBarDelegate {
@@ -135,6 +383,8 @@ private final class SystemNavigationCapsule: UIView, UITabBarDelegate {
     private let onSelect: (String) -> Void
     private var vertical = false
     private var ids: [String] = []
+    private var accountAvatar: UIImage?
+    private var accountSymbol: UIImage?
     private var committedSelection: String?
     private var pendingSelection: Task<Void, Never>?
 
@@ -175,13 +425,13 @@ private final class SystemNavigationCapsule: UIView, UITabBarDelegate {
             ids = incomingIDs
             let configuration = UIImage.SymbolConfiguration(pointSize: 18, weight: .medium)
             tabBar.setItems(items.map { item in
-                let symbol = item.id == "timer" ? UIImage(named: item.symbol)
+                let symbol = item.usesAssetImage ? UIImage(named: item.symbol)
                     : UIImage(systemName: item.symbol, withConfiguration: configuration)
-                return UITabBarItem(
-                    title: nil,
-                    image: vertical ? symbol.map(uprightSidebarImage) : symbol,
-                    selectedImage: nil
-                )
+                if item.id == "account" { accountSymbol = symbol }
+                let icon = item.id == "account" ? (accountAvatar ?? symbol) : symbol
+                let displayIcon = vertical ? icon.map(uprightSidebarImage) : icon
+                return UITabBarItem(title: nil, image: displayIcon,
+                                    selectedImage: item.id == "account" && accountAvatar != nil ? displayIcon : nil)
             }, animated: false)
         }
         let barItems = tabBar.items ?? []
@@ -198,6 +448,15 @@ private final class SystemNavigationCapsule: UIView, UITabBarDelegate {
         }
     }
 
+    func setAvatar(_ image: UIImage?) {
+        accountAvatar = image
+        guard let index = ids.firstIndex(of: "account"), let tab = tabBar.items?[index] else { return }
+        let icon = image ?? accountSymbol
+        let displayIcon = vertical ? icon.map(uprightSidebarImage) : icon
+        tab.image = displayIcon
+        tab.selectedImage = image == nil ? nil : displayIcon
+    }
+
     // Counter-rotate the glyph while UIKit rotates the entire interactive tab bar.
     private func uprightSidebarImage(_ image: UIImage) -> UIImage {
         let size = CGSize(width: image.size.height, height: image.size.width)
@@ -205,7 +464,7 @@ private final class SystemNavigationCapsule: UIView, UITabBarDelegate {
             context.cgContext.translateBy(x: 0, y: size.height)
             context.cgContext.rotate(by: -.pi / 2)
             image.draw(at: .zero)
-        }.withRenderingMode(.alwaysTemplate)
+        }.withRenderingMode(image.renderingMode == .alwaysOriginal ? .alwaysOriginal : .alwaysTemplate)
     }
 
     func tabBar(_ tabBar: UITabBar, didSelect item: UITabBarItem) {
@@ -234,13 +493,14 @@ private struct NavigationCapsule: View {
         let id: String
         let label: String
         let symbol: String
+        var usesAssetImage: Bool { id == "timer" || id == "tools" }
         let disabled: Bool
 
         init?(_ value: [String: Any]) {
             guard let id = value["id"] as? String, let label = value["label"] as? String else { return nil }
             switch id {
             case "timer": symbol = "StackmatG5"
-            case "tools": symbol = "square.grid.2x2"
+            case "tools": symbol = "ToolsNavigation"
             case "account": symbol = "person"
             default: return nil
             }
@@ -258,6 +518,7 @@ private struct NavigationCapsule: View {
 
     final class Model: ObservableObject {
         @Published var state = State()
+        @Published var avatar: UIImage?
     }
 
     private struct Touch {
@@ -309,7 +570,9 @@ private struct NavigationCapsule: View {
                             select(item)
                         } label: {
                             Group {
-                                if item.id == "timer" {
+                                if item.id == "account", let avatar = model.avatar {
+                                    Image(uiImage: avatar).renderingMode(.original)
+                                } else if item.usesAssetImage {
                                     Image(item.symbol).renderingMode(.template)
                                 } else {
                                     NavigationIcon(symbol: item.symbol)
@@ -344,7 +607,7 @@ private struct NavigationCapsule: View {
                     }
             )
         }
-        .modifier(NavigationGlass(interactive: false))
+        .background(.regularMaterial, in: Capsule())
         .onDisappear {
             settleTask?.cancel()
             landingItem = nil

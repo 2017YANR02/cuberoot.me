@@ -23,6 +23,7 @@
       "./bld/facelet-model": "runtime-neutral",
       "./bld/types": "runtime-neutral",
       "./timer/solution-hints": "runtime-neutral",
+      "./timer/tools-navigation.svg": "asset",
       "./timer/segment-font.css": "asset",
       "./timer/solo-stage.css": "asset",
       "./timer/results-tabs.css": "asset",
@@ -360,6 +361,7 @@
       "default": "./src/bld/types.ts"
     },
     "./timer/solution-hints": "./src/timer/solution-hints.ts",
+    "./timer/tools-navigation.svg": "./src/timer/tools-navigation.svg",
     "./timer/segment-font.css": "./src/timer/segment-font.css",
     "./timer/solo-stage.css": "./src/timer/solo-stage.css",
     "./timer/results-tabs.css": "./src/timer/results-tabs.css",

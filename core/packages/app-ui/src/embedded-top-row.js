@@ -1,0 +1,75 @@
+// Shared by the website and the document-start adapter for older website builds.
+// Only the first content row needs the narrower status-bar guide.
+(() => {
+  if (typeof window === 'undefined' || window.parent === window || !/^cuberoot-mobile-tools(?:-no-generative-ai)?$/.test(window.name)) return;
+  const start = () => {
+    const root = document.documentElement;
+    // The page and WKUserScript can run in different JS worlds in the same DOM.
+    if (root.hasAttribute('data-embedded-row-observer')) return;
+    root.setAttribute('data-embedded-row-observer', '');
+    let row;
+    let parentOrigin;
+    let acknowledged;
+    let frame = 0;
+    const content = new MutationObserver(schedule);
+
+    function firstRow(container) {
+      for (const child of container.children) {
+        if (!(child instanceof HTMLElement) || child.hidden || child.inert || child.matches('script, style, link, template, [role="dialog"], [aria-hidden="true"]')) continue;
+        const style = getComputedStyle(child);
+        if (style.display === 'none' || style.visibility === 'hidden') continue;
+        if (style.display !== 'contents' && !child.getClientRects().length) continue;
+        if (child.matches('header, nav, h1, h2, a, button, input, img, canvas, iframe, [role="toolbar"], .page-notice-wrap')) return child;
+        // A flex row owns its sibling actions. Column and display:contents
+        // wrappers just lead to the next row in normal document order.
+        const rowLayout = style.display.includes('grid') || (style.display.includes('flex') && style.flexDirection.startsWith('row'));
+        if (rowLayout && child.childElementCount > 1 && child.offsetHeight < window.innerHeight / 2) return child;
+        const nested = firstRow(child);
+        if (nested) return nested;
+        if (child.textContent.trim()) return child;
+      }
+    }
+    function fit() {
+      frame = 0;
+      const page = document.querySelector('[data-installed-route]') || document.body;
+      const next = page && firstRow(page);
+      if (row !== next) {
+        row?.removeAttribute('data-embedded-top-row');
+        next?.setAttribute('data-embedded-top-row', '');
+        row = next;
+      }
+      // Fixed dialogs need the full safe rectangle for e.g. a top-right close
+      // button. Restore the page row when the dialog is dismissed.
+      const dialogOpen = Array.from(document.querySelectorAll('dialog[open], [aria-modal="true"]'))
+        .some(dialog => dialog.getClientRects().length && getComputedStyle(dialog).visibility !== 'hidden');
+      const ready = Boolean(row) && !dialogOpen;
+      if (ready !== acknowledged) {
+        window.parent.postMessage({ type: 'cuberoot:mobile:embedded-top-ready', surface: 'tools', top: ready, search: false }, parentOrigin);
+        acknowledged = ready;
+      }
+    }
+    function schedule() {
+      if (!frame) frame = requestAnimationFrame(fit);
+    }
+    function sync() {
+      content.disconnect();
+      cancelAnimationFrame(frame);
+      frame = 0;
+      parentOrigin = root.getAttribute('data-installed-subpage-top') || root.getAttribute('data-native-subpage-top');
+      acknowledged = undefined;
+      if (parentOrigin) {
+        fit();
+        content.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'open', 'aria-modal', 'data-installed-reviewed'] });
+        window.addEventListener('resize', schedule);
+      } else {
+        window.removeEventListener('resize', schedule);
+        row?.removeAttribute('data-embedded-top-row');
+        row = undefined;
+      }
+    }
+    new MutationObserver(sync).observe(root, { attributes: true, attributeFilter: ['data-installed-subpage-top', 'data-native-subpage-top'] });
+    sync();
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });
+  else start();
+})();

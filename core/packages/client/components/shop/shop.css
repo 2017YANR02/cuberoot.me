@@ -10,8 +10,7 @@
 .shop-skip { position: absolute; top: -100px; left: 20px; z-index: 20; background: var(--popover); padding: 12px; }
 .shop-skip:focus { top: 10px; }
 .shop-header { display: flex; align-items: center; gap: 40px; min-height: 88px; padding: 20px 0; }
-.shop-wordmark { display: inline-flex; flex-shrink: 0; align-items: center; gap: 8px; }
-.shop-wordmark strong { font-size: 26px; font-weight: 700; letter-spacing: -.8px; }
+.shop-wordmark { display: inline-flex; flex-shrink: 0; align-items: center; }
 .shop-utilities { display: flex; align-items: center; gap: 18px; margin-left: auto; }
 .shop-utilities > a { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; min-height: 36px; gap: 5px; }
 .shop-utilities > a:hover, .shop-category-nav a:hover, .shop-text-link:hover, .shop-footer a:hover { color: var(--accent); }
@@ -173,7 +172,6 @@
 .shop-help-answer p { padding-top: 16px; font-size: 13px; line-height: 1.85; color: var(--muted-foreground); }
 @media (max-width: 1000px) {
   .shop-header { gap: 20px; } .shop-utilities { gap: 13px; } .shop-category-nav { gap: 24px; }
-  .shop-wordmark strong { font-size: 25px; }
   .shop-product-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .shop-cart-layout { grid-template-columns: minmax(0, 1fr) 280px; gap: 28px; }
 }
@@ -181,12 +179,10 @@
   .shop-design-grid { grid-template-columns: 1fr; gap: 32px; }
   .shop-design-copy h2 { font-size: 20px; }
   .shop-shell { padding: 0 16px; } .shop-header { flex-wrap: nowrap; padding: 12px 0; gap: 14px; }
-  .shop-wordmark img { width: 29px; height: 29px; } .shop-wordmark strong { font-size: 24px; }
   .shop-utilities { gap: 2px; }
   .shop-search-slot[data-open=true] .shop-search { width: calc(100vw - 180px); }
   .shop-header[data-search-open=true] .shop-wordmark { opacity: 0; visibility: hidden; }
   .shop-wordmark { min-width: 0; flex-shrink: 1; }
-  .shop-wordmark strong { font-size: clamp(18px, 6vw, 24px); }
   .shop-header { gap: 6px; }
   .shop-category-nav { font-size: 16px; padding-bottom: 12px; gap: 22px; }
   .shop-banner { margin: 16px 0; }

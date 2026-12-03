@@ -78,7 +78,7 @@ it('keeps the solver and results in the workspace when folding and restores the 
     bounds: { x: 0, y: 0, width: 1100, height: 1200 },
     content: { x: 0, y: 0, width: 1100, height: 1160 },
   }));
-  expect(workspace.querySelector('.timer-solo-main .timer-solver-rail')).not.toBeNull();
+  expect(workspace.querySelector(':scope > .timer-solver-rail[data-full-height-dock]')).toBe(landscapeRail);
   expect(workspace.querySelectorAll('.timer-workspace-divider')).toHaveLength(2);
 });
 

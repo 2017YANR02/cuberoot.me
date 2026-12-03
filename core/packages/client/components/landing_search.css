@@ -586,3 +586,66 @@ body:has(.clawd-deskpet[data-home-pet="collapsed"]) .landing-page .landing-searc
   white-space: normal;
   overflow-wrap: anywhere;
 }
+
+/* Homepage search floats above the bottom safe area; other search hosts keep
+   their own layout. Reserve page padding so the footer remains reachable. */
+:is(.landing-page, .miniprogram-search-host) > .landing-search {
+    position: fixed;
+    inset: auto max(16px, var(--sar)) calc(2.5rem + max(var(--sab), var(--installed-chrome-bottom, 0px))) max(16px, var(--sal));
+    z-index: 30;
+    width: auto;
+    max-width: 600px;
+    margin: 0 auto;
+}
+
+/* Keep microphone/error messages out of the bottom-anchored bar's height. */
+:is(.landing-page, .miniprogram-search-host) > .landing-search .landing-search-speech-status {
+    /* anchored-panel: safe (2rem message + 0.5rem gap fit the 2.5rem bottom inset). */
+    position: absolute;
+    top: calc(100% + 0.5rem);
+    left: 1rem;
+    right: 1rem;
+    margin: 0;
+    max-height: 2rem;
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+}
+
+/* The tools web-view ends at the native tab bar, above the phone's safe area. */
+:root[data-miniprogram-tab="tools"] :is(.landing-page, .miniprogram-search-host) > .landing-search {
+    bottom: 8px;
+}
+:root[data-miniprogram-tab="tools"] :is(.landing-page, .miniprogram-search-host) > .landing-search .landing-search-speech-status {
+    position: static;
+    margin: 0.5rem 1rem 0;
+}
+
+:is(.landing-page, .miniprogram-search-host) > .landing-search > :where(.landing-search-controls) > .landing-search-results-surface,
+:is(.landing-page, .miniprogram-search-host) > .landing-search .landing-search-plus-menu {
+    /* anchored-panel: safe (bottom-fixed host; panels open upward within the viewport). */
+    top: auto;
+    bottom: calc(100% + 0.5rem);
+}
+:is(.landing-page, .miniprogram-search-host) > .landing-search > :where(.landing-search-controls) > .landing-search-results-surface {
+    position: absolute;
+    /* The results use the input's column; the chat link has its own column. */
+    grid-area: 1 / 1 / 2 / 2;
+    inset-inline: 0;
+    z-index: 50;
+    border: 1px solid var(--border-default);
+    border-radius: 12px;
+}
+:is(.landing-page, .miniprogram-search-host) > .landing-search > :where(.landing-search-controls) > .landing-search-results-surface > .landing-search-panel {
+    position: relative;
+    inset: auto;
+    z-index: auto;
+    max-height: calc(min(60dvh, 100dvh - 10rem - var(--sat) - max(var(--sab), var(--installed-chrome-bottom, 0px))) - 2px);
+    border: 0;
+    border-radius: inherit;
+    background: transparent;
+    box-shadow: none;
+}
+:is(.landing-page, .miniprogram-search-host) > .landing-search .landing-search-plus-menu {
+    max-height: min(60dvh, calc(100dvh - 10rem - var(--sat) - max(var(--sab), var(--installed-chrome-bottom, 0px))));
+    overflow-y: auto;
+}

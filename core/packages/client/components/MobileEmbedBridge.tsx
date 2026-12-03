@@ -1,5 +1,7 @@
 'use client';
 
+import '@cuberoot/app-ui/embedded-top-row.js';
+import '@cuberoot/app-ui/embedded-search-overlay.js';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef } from 'react';
 import {
@@ -170,29 +172,37 @@ export default function MobileEmbedBridge() {
       const search = home ? chrome?.toolsSearch : undefined;
       const wasExpanded = root.hasAttribute('data-embedded-search-open');
       const expanded = search?.expanded === true;
+      if (expanded && parentOrigin) root.setAttribute('data-inline-search-origin', parentOrigin);
+      else root.removeAttribute('data-inline-search-origin');
       root.toggleAttribute('data-embedded-search-button', Boolean(search));
       root.toggleAttribute('data-embedded-search-open', expanded);
       if (search && chrome) rootStyle.setProperty('--embedded-search-clearance', `${chrome.bottom}px`);
       else rootStyle.removeProperty('--embedded-search-clearance');
-      if (expanded && !wasExpanded) document.querySelector<HTMLInputElement>('.landing-page > .landing-search .landing-search-field')?.focus();
+      if (expanded && !wasExpanded && !root.hasAttribute('data-search-overlay-origin')) document.querySelector<HTMLInputElement>('.landing-page > .landing-search .landing-search-field')?.focus();
       if (!expanded && wasExpanded && document.activeElement instanceof HTMLInputElement
         && document.activeElement.matches('.landing-search-field')) document.activeElement.blur();
     };
 
     const applyChrome = () => {
       const chrome = capabilities?.chrome;
-      const pathname = window.location.pathname.replace(/^\/(?:en|zh)(?=\/|$)/, '') || '/';
-      const supportedPage = pathname === (surface === 'tools' ? '/' : '/account');
-      if (surface === 'tools') applyToolsSearch(chrome, supportedPage);
-      document.documentElement.toggleAttribute('data-installed-top-bar', Boolean(chrome?.top && supportedPage));
+      const pathname = window.location.pathname.replace(/^\/(?:en|zh)(?=\/|$)/, '').replace(/\/$/, '') || '/';
+      const frameHome = pathname === (surface === 'tools' ? '/' : '/account');
+      if (surface === 'tools') applyToolsSearch(chrome, frameHome);
+      const usesTop = Boolean(chrome?.top && (surface === 'tools' || frameHome));
+      document.documentElement.toggleAttribute('data-installed-top-bar', usesTop);
+      if (usesTop && surface === 'tools' && !frameHome && parentOrigin) {
+        document.documentElement.setAttribute('data-installed-subpage-top', parentOrigin);
+      } else {
+        document.documentElement.removeAttribute('data-installed-subpage-top');
+      }
       document.documentElement.toggleAttribute('data-installed-tools-insets', surface === 'tools' && chrome?.insetByHost === true);
       for (const [side, value] of Object.entries({
-        left: chrome?.top?.left, right: chrome?.top?.right, bottom: chrome?.bottom,
+        left: chrome?.top?.left, right: chrome?.top?.right, offset: chrome?.top?.offset, bottom: chrome?.bottom,
       })) {
-        if (supportedPage && value != null) rootStyle.setProperty(`--installed-chrome-${side}`, `${value}px`);
+        if ((frameHome || (usesTop && side !== 'bottom')) && value != null) rootStyle.setProperty(`--installed-chrome-${side}`, `${value}px`);
         else rootStyle.removeProperty(`--installed-chrome-${side}`);
       }
-      return Boolean(chrome && supportedPage);
+      return Boolean(chrome && frameHome);
     };
 
     const postNavigation = () => {
@@ -324,12 +334,15 @@ export default function MobileEmbedBridge() {
       if (event.source !== window.parent || !MOBILE_PARENT_ORIGINS.has(event.origin)) return;
       const init = decodeMobileEmbedInit(event.data);
       if (init?.surface === surface) {
-        // The installed shell already positions this iframe below the status bar.
+        // The host has already positioned the frame at the usable content or top-bar guide.
         // WKWebView still exposes its top inset inside the frame; don't apply it twice.
         rootStyle.setProperty('--sat', '0px');
         if (surface === 'account') document.documentElement.setAttribute('data-installed-account-frame', '');
         hostOwnsSafeTop = true;
         parentOrigin = event.origin;
+        if (surface === 'tools' && new URL(location.href).searchParams.get('navigationSearch') === '1') {
+          document.documentElement.setAttribute('data-search-overlay-origin', event.origin);
+        }
         if (surface === 'tools' && Object.hasOwn(init, 'toolsUid') && activateToolsWebSession()) authActions.refresh();
         if (surface === 'tools' && init.toolsUid !== capabilities?.toolsUid) {
           invalidateWebSession();
@@ -352,6 +365,10 @@ export default function MobileEmbedBridge() {
         return;
       }
       if (event.origin !== parentOrigin) return;
+      if (surface === 'tools' && event.data?.type === 'cuberoot:mobile:focus-site-search') {
+        document.querySelector<HTMLElement>('.site-search-page .landing-search-field')?.focus();
+        return;
+      }
       const appearance = decodeMobileEmbedAppearance(event.data);
       if (appearance?.surface === surface) { applyHostAppearance(appearance.preferences); return; }
       receiveAppleMembershipResult(event.data);
@@ -434,6 +451,7 @@ export default function MobileEmbedBridge() {
     return () => {
       active = false;
       document.documentElement.removeAttribute('data-installed-top-bar');
+      document.documentElement.removeAttribute('data-installed-subpage-top');
       if (surface === 'tools') {
         document.documentElement.removeAttribute('data-installed-tools-insets');
         applyToolsSearch(undefined, false);

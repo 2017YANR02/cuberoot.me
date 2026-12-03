@@ -1,3 +1,4 @@
+#import "../../../../packages/app-ui/apple/WebViewport.h"
 #import <AppKit/AppKit.h>
 #import <WebKit/WebKit.h>
 #import <objc/runtime.h>
@@ -22,22 +23,6 @@ static NSColor *NavigationAccent(id value) {
     return NSColor.controlAccentColor;
 }
 
-static BOOL NavigationFrame(WKWebView *webView, CGFloat viewportHeight, id value, NSRect *result) {
-    if (![value isKindOfClass:NSDictionary.class]) return NO;
-    NSDictionary *frame = value;
-    for (NSString *key in @[@"x", @"y", @"width", @"height"]) {
-        if (![frame[key] isKindOfClass:NSNumber.class] || !isfinite([frame[key] doubleValue])) return NO;
-    }
-    NSRect rect = NSMakeRect([frame[@"x"] doubleValue], [frame[@"y"] doubleValue],
-                             [frame[@"width"] doubleValue], [frame[@"height"] doubleValue]);
-    if (NSIsEmptyRect(rect)) return NO;
-    // The WKWebView can extend under the title bar; DOM coordinates start at the viewport.
-    CGFloat bottom = viewportHeight - NSMaxY(rect);
-    rect.origin.y = webView.isFlipped ? NSHeight(webView.bounds) - bottom - NSHeight(rect) : bottom;
-    *result = [webView convertRect:rect toView:webView.superview];
-    return YES;
-}
-
 // Let clicks at the edge of the decorative lens pass through.
 API_AVAILABLE(macos(26.0))
 @interface CubeRootNavigationLens : NSGlassEffectView
@@ -58,6 +43,9 @@ API_AVAILABLE(macos(26.0))
 @property (nonatomic, strong) NSButton *searchButton;
 @property (nonatomic, strong) NSImage *searchIcon;
 @property (nonatomic, strong) NSImage *closeIcon;
+@property (nonatomic, strong) NSImage *accountSymbol;
+@property (nonatomic, copy) NSString *accountAvatarURL;
+@property (nonatomic, strong) NSURLSessionDataTask *avatarTask;
 @property (nonatomic) NSInteger selectedSegment;
 @property (nonatomic) NSInteger pressedSegment;
 @property (nonatomic) CGFloat pressCenterOffset;
@@ -68,13 +56,13 @@ API_AVAILABLE(macos(26.0))
 @property (nonatomic) CGFloat verticalDrag;
 @property (nonatomic, strong) NSShadow *liftShadow;
 @property (nonatomic, strong) NSColor *accent;
-- (instancetype)initWithWebView:(WKWebView *)webView timerIcon:(NSImage *)timerIcon;
+- (instancetype)initWithWebView:(WKWebView *)webView timerIcon:(NSImage *)timerIcon toolsIcon:(NSImage *)toolsIcon;
 - (BOOL)render:(id)state;
 @end
 
 @implementation CubeRootPrimaryNavigation
 
-- (instancetype)initWithWebView:(WKWebView *)webView timerIcon:(NSImage *)timerIcon {
+- (instancetype)initWithWebView:(WKWebView *)webView timerIcon:(NSImage *)timerIcon toolsIcon:(NSImage *)toolsIcon {
     self = [super init];
     if (!self) return nil;
     _webView = webView;
@@ -99,7 +87,7 @@ API_AVAILABLE(macos(26.0))
 
     NSImageSymbolConfiguration *tabSymbol = [NSImageSymbolConfiguration configurationWithPointSize:15 weight:NSFontWeightMedium];
     NSArray<NSImage *> *icons = @[timerIcon,
-        [[NSImage imageWithSystemSymbolName:@"square.grid.2x2" accessibilityDescription:nil] imageWithSymbolConfiguration:tabSymbol],
+        toolsIcon,
         [[NSImage imageWithSystemSymbolName:@"person.crop.circle" accessibilityDescription:nil] imageWithSymbolConfiguration:tabSymbol]];
     NSMutableArray<NSButton *> *tabs = [NSMutableArray arrayWithCapacity:icons.count];
     for (NSInteger index = 0; index < (NSInteger)icons.count; index++) {
@@ -121,6 +109,7 @@ API_AVAILABLE(macos(26.0))
         [_tabGroup addSubview:tab];
         [tabs addObject:tab];
     }
+    _accountSymbol = icons.lastObject;
     _tabs = [tabs copy];
     _tabGroup.accessibilityTabs = _tabs;
     _tabGroup.accessibilityChildren = _tabs;
@@ -188,6 +177,35 @@ API_AVAILABLE(macos(26.0))
     }
 }
 
+- (void)updateAccountAvatar:(NSString *)value {
+    NSString *url = [value isKindOfClass:NSString.class] && [value.lowercaseString hasPrefix:@"https://"] ? value : nil;
+    if (self.accountAvatarURL == url || [self.accountAvatarURL isEqualToString:url]) return;
+    [self.avatarTask cancel];
+    self.accountAvatarURL = url;
+    NSButton *tab = self.tabs.lastObject;
+    tab.image = self.accountSymbol;
+    NSURL *source = url ? [NSURL URLWithString:url] : nil;
+    if (!source) return;
+    self.avatarTask = [NSURLSession.sharedSession dataTaskWithURL:source completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+        if (error || ![response isKindOfClass:NSHTTPURLResponse.class]) return;
+        NSInteger status = ((NSHTTPURLResponse *)response).statusCode;
+        if (status < 200 || status >= 300 || !data.length) return;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (![self.accountAvatarURL isEqualToString:url]) return;
+            NSImage *image = [[NSImage alloc] initWithData:data];
+            CGFloat side = MIN(image.size.width, image.size.height);
+            if (side <= 0) return;
+            NSRect crop = NSMakeRect((image.size.width - side) / 2, (image.size.height - side) / 2, side, side);
+            tab.image = [NSImage imageWithSize:NSMakeSize(20, 20) flipped:NO drawingHandler:^BOOL(NSRect bounds) {
+                [[NSBezierPath bezierPathWithOvalInRect:bounds] addClip];
+                [image drawInRect:bounds fromRect:crop operation:NSCompositingOperationSourceOver fraction:1];
+                return YES;
+            }];
+        });
+    }];
+    [self.avatarTask resume];
+}
+
 - (BOOL)render:(id)value {
     if (value == NSNull.null) {
         [self hide];
@@ -209,9 +227,9 @@ API_AVAILABLE(macos(26.0))
     if (!parent || selected == NSNotFound || [state[@"vertical"] isEqual:@YES]
         || ![viewportHeight isKindOfClass:NSNumber.class] || !isfinite(viewportHeight.doubleValue) || viewportHeight.doubleValue <= 0
         || ![items isKindOfClass:NSArray.class] || items.count != ids.count
-        || !NavigationFrame(webView, viewportHeight.doubleValue, state[@"frame"], &capsuleFrame)
+        || !CRNavigationFrame(webView, viewportHeight.doubleValue, state[@"frame"], &capsuleFrame)
         || (search && (![search isKindOfClass:NSDictionary.class] || ![search[@"label"] isKindOfClass:NSString.class]
-                       || !NavigationFrame(webView, viewportHeight.doubleValue, search[@"frame"], &searchFrame)))) {
+                       || !CRNavigationFrame(webView, viewportHeight.doubleValue, search[@"frame"], &searchFrame)))) {
         [self hide];
         return NO;
     }
@@ -232,6 +250,8 @@ API_AVAILABLE(macos(26.0))
         tab.contentTintColor = index == selected ? accent : nil;
         tab.accessibilityValue = @(index == selected);
     }
+
+    [self updateAccountAvatar:state[@"accountAvatar"]];
 
     if (self.tabGroup.superview != parent) {
         [parent addSubview:self.tabGroup positioned:NSWindowAbove relativeTo:webView];
@@ -335,7 +355,8 @@ API_AVAILABLE(macos(26.0))
 
 #endif
 
-bool cuberoot_render_primary_navigation(void *pointer, const char *json, const uint8_t *timerSvg, size_t timerSvgLen) {
+bool cuberoot_render_primary_navigation(void *pointer, const char *json, const uint8_t *timerSvg, size_t timerSvgLen,
+                                        const uint8_t *toolsSvg, size_t toolsSvgLen) {
 #if __MAC_OS_X_VERSION_MAX_ALLOWED >= 260000
     if (@available(macOS 26.0, *)) {
         WKWebView *webView = (__bridge WKWebView *)pointer;
@@ -346,9 +367,12 @@ bool cuberoot_render_primary_navigation(void *pointer, const char *json, const u
         if (!navigation && state == NSNull.null) return true;
         if (!navigation) {
             NSImage *timerIcon = [[NSImage alloc] initWithData:[NSData dataWithBytes:timerSvg length:timerSvgLen]];
-            if (!timerIcon) return false;
+            NSImage *toolsIcon = [[NSImage alloc] initWithData:[NSData dataWithBytes:toolsSvg length:toolsSvgLen]];
+            if (!timerIcon || !toolsIcon) return false;
+            toolsIcon.template = YES;
+            toolsIcon.size = NSMakeSize(18, 18);
             timerIcon.template = YES;
-            navigation = [[CubeRootPrimaryNavigation alloc] initWithWebView:webView timerIcon:timerIcon];
+            navigation = [[CubeRootPrimaryNavigation alloc] initWithWebView:webView timerIcon:timerIcon toolsIcon:toolsIcon];
             objc_setAssociatedObject(webView, &navigationKey, navigation, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         }
         return [navigation render:state];
