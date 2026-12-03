@@ -41,9 +41,11 @@ Agent 的追问状态随当前账号的私有对话保存。恢复父轮时，�
 
 安装端游客可在允许系统通知后订阅比赛公示，默认按 IP 所在国家或地区匹配，也可以自行选择。登录、切换账号和退出时会重新同步设备订阅，账号消息与管理员告警按接收者权限发送。
 
+比赛裁判池按机构成员身份领取任务，已报名的选手不能领取本赛事的监督任务。赛事对局保留赛事归属，裁判账号删除后，分配到该账号的引用置空。成绩裁决和证据读取使用比赛角色权限。
+
 <!-- auth-doc-review
 {
-  "fingerprint": "d214c85fa95cfa24f7d56e8b02dcaa5392c7e5376bced6beedb8ef13e694319c",
-  "reason": "Reviewed training navigation in authenticated Agent chats. An explicit open command is bound to the active owner, conversation and submitted message. A request for a link stays in the conversation. Guest sign-in and draft continuation use the existing paths."
+  "fingerprint": "2f89db9c617a39064aae99eaf0d7bc368eca305e929b96222da2290c532f8b60",
+  "reason": "Reviewed training navigation in authenticated Agent chats. An explicit open command is bound to the active owner, conversation and submitted message. A request for a link stays in the conversation. Guest sign-in and draft continuation use the existing paths. Reviewed competition referee-pool ownership, disqualification and evidence permissions. The match keeps its event ownership and clears the pooled referee reference when that account is deleted."
 }
 -->
