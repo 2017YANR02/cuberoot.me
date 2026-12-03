@@ -3,7 +3,7 @@
 import { useContentRefreshKey } from '@/hooks/useContentRefreshKey';
 
 // 每页顶部管理员通知条(维护中 / WIP / 已知 bug)。全站注入(见 app/[lang]/layout.tsx)。
-//   - 访客:看到匹配当前页的 enabled 通知,可关闭(内容变更后重新出现)。
+//   - 访客:看到匹配当前页的 enabled 通知,可关闭。首页专属通知按 ID 隐藏，其他通知按版本隐藏。
 //   - 管理员:首页顶部公告从导航栏进入编辑，其他页面仍支持直接编辑。
 // 数据走 /v1/page-notices(公开读 + admin 写),鉴权 authHeaders(WCA OAuth / X-Admin-Key)。
 import { useCallback, useEffect, useRef, useState, type ReactNode, type CSSProperties } from 'react';
@@ -28,6 +28,7 @@ import {
 import {
   ICONS, ICON_KEYS, LEVEL_ICON, COLOR_KEYS, isColorKey as isColor, colorVar, iconFor,
 } from '@/lib/page-notice-visuals';
+import { useMembershipReminder } from './MembershipReminder';
 import './PageNoticeBar.css';
 
 // 常用模板:点一下填 级别 + 图标 + 颜色 + 中英文,填完仍可自由改。
@@ -165,7 +166,7 @@ export default function PageNoticeBar() {
   const key = pageKeyFromPathname(pathname || '/');
 
   const [notices, setNotices] = useState<PageNotice[]>([]);
-  const { dismissed, dismiss } = usePageNoticeDismissals();
+  const { dismissed, dismiss } = usePageNoticeDismissals(notices);
   const [form, setForm] = useState<FormState | null>(null);
   const refreshKey = useContentRefreshKey(form === null);
   const [saving, setSaving] = useState(false);
@@ -283,8 +284,9 @@ export default function PageNoticeBar() {
       notice,
       canDismiss: notice.dismissible && (!isAdmin || (onHome && notice.path === '/')),
     }))
-    .filter(({ notice, canDismiss }) => !canDismiss || dismissed[notice.id] !== notice.updatedAt);
-  const hasBanner = visible.length > 0;
+    .filter(({ notice, canDismiss }) => !canDismiss || !dismissed.has(notice.id));
+  const membershipReminder = useMembershipReminder();
+  const hasBanner = membershipReminder !== null || visible.length > 0;
 
   // 把本条实际高度写进 --page-notice-h,供全屏页(position:fixed;inset:0,如 /sim /paint)
   // 顶部让位。编辑器在独立弹窗里，无横幅时置 0。
@@ -312,6 +314,7 @@ export default function PageNoticeBar() {
   return (
     <>
       {hasBanner && <div className="page-notice-wrap" data-home={onHome || undefined} ref={wrapRef}>
+        {membershipReminder}
         {visible.map(({ notice: n, canDismiss }) => {
           const Icon = iconFor(n);
           const kind = douyin && n.href?.startsWith('/') && !douyinContentAvailable(n.href) ? null : targetKind(n.href);

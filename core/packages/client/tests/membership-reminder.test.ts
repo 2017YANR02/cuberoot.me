@@ -2,7 +2,7 @@
 import { act, createElement, type ComponentProps, type MouseEvent } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import MembershipReminder from '@/components/MembershipReminder';
+import { useMembershipReminder } from '@/components/MembershipReminder';
 import type { Membership } from '@/lib/membership-api';
 
 const { useMembership } = vi.hoisted(() => ({ useMembership: vi.fn() }));
@@ -32,6 +32,10 @@ const expiredMembership: Membership = {
 
 let host: HTMLDivElement;
 let root: Root;
+
+function MembershipReminder() {
+  return useMembershipReminder();
+}
 
 async function render(membership = expiredMembership) {
   useMembership.mockReturnValue({ membership });
