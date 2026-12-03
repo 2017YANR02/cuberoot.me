@@ -29,22 +29,29 @@ export default function TeachingFlowGraph({ lesson, orientation, step, player, s
   }, [lesson, orientation]);
   useEffect(() => {
     let frame = 0;
-    const started = performance.now();
-    let animated: boolean | undefined;
+    let arrivalTimer = 0;
+    let turnTicks = 0;
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const observe = (now: number) => {
-      const pending = !!player.current?.isUserMovePending?.(false);
-      // The player enqueues its turn after React effects, before this frame.
-      animated ??= pending && step > 0;
-      setMoving(pending);
-      // Start at the source node, including when a progress path first mounts.
-      // Pending moves stay short of the destination until the cube settles.
-      const progress = Math.min(pending ? .95 : 1, (now - started) / 350);
-      setPosition(animated && !reducedMotion ? step - 1 + progress : step);
-      if (pending || (animated && !reducedMotion && progress < 1)) frame = requestAnimationFrame(observe);
+    const sectionEnd = lesson.sections.some(section => section.end === step);
+    const observe = () => {
+      const remaining = player.current?.getRemainingTurnTicks?.() ?? 0;
+      if (!reducedMotion && step > 0 && remaining > 0) {
+        turnTicks ||= remaining;
+        setMoving(true);
+        setPosition(step - Math.min(1, remaining / turnTicks));
+        frame = requestAnimationFrame(observe);
+        return;
+      }
+      setPosition(step);
+      // Leave the dot visible at the edge of the destination card briefly after landing.
+      if (turnTicks && sectionEnd) arrivalTimer = window.setTimeout(() => setMoving(false), 160);
+      else setMoving(false);
     };
     frame = requestAnimationFrame(observe);
-    return () => cancelAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.clearTimeout(arrivalTimer);
+    };
   }, [step, lesson, player]);
   return <div className="f2l-flow-graph f2l-teaching-flow">
     <CaseFlowGraph viewBox={`0 -8 560 ${lesson.sections.length * stageSpacing + 134}`}
@@ -56,7 +63,8 @@ export default function TeachingFlowGraph({ lesson, orientation, step, player, s
       edges={points.slice(1).flatMap((point, index) => {
         const start = points[index].step;
         const progress = Math.max(0, Math.min(1, (position - start) / (point.step - start)));
-        const current = position > start && position < point.step;
+        const current = position > start && (position < point.step
+          || (moving && step === point.step && position === point.step));
         const edge = { from: points[index].name, to: point.name,
           selected: progress > 0, complete: progress === 1, current, moving: current && moving, progress };
         const y = index * stageSpacing;

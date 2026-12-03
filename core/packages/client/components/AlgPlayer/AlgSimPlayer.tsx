@@ -367,6 +367,10 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
       return !mount || !ready || (includeHands && handsPending)
         || (typeof mount.world.puzzleKind === 'number' && (mount.world.cube as Cube).twister.backlog > 0);
     },
+    getRemainingTurnTicks: () => {
+      const world = mountRef.current?.world;
+      return world && typeof world.puzzleKind === 'number' ? (world.cube as Cube).twister.remainingTicks : 0;
+    },
     applyUserMove: (move: string) => {
       const mount = mountRef.current;
       if (!mount || !ready || interactionMode !== 'turn' || controlMode !== 'none' || typeof mount.world.puzzleKind !== 'number') return false;

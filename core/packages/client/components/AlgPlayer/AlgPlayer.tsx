@@ -55,6 +55,8 @@ export interface AlgPlayerHandle {
   /** Switch a settled NxN case on the same canvas while fading the target cubelet. */
   transitionCubeletCase?: (homeIndex: number, setup: string, signal: AbortSignal) => Promise<boolean>;
   isUserMovePending?: (includeHands?: boolean) => boolean;
+  /** Remaining simulated NxN turn work, including the active turn. */
+  getRemainingTurnTicks?: () => number;
   /** 拿到底层播放器或兼容 seek adapter,给光标 sync 等高级用法用。 */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   getPlayer(): any | null;
