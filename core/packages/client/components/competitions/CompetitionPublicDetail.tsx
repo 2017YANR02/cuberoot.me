@@ -47,13 +47,14 @@ function feeRange(competition: OnlineCompetition, free: string) {
 }
 
 export function CompetitionPublicDetail({
-  competition, title, status, hrefToResults, badge, share, notice, errors, personal, rules, venue, history, scores, reviews, registration,
+  competition, title, status, hrefToResults, hrefToWatch, badge, share, notice, errors, personal, rules, venue, history, scores, reviews, registration,
   onRegister, onCloseRegistration, hasLivePass, isDraftPreview,
 }: {
   competition: OnlineCompetition;
   title: string;
   status: string;
   hrefToResults?: string;
+  hrefToWatch?: string;
   badge?: ReactNode;
   share: ReactNode;
   notice: ReactNode;
@@ -186,18 +187,25 @@ export function CompetitionPublicDetail({
     </div> : <div className="competition-public-columns">
       <aside className="competition-public-aside" aria-label={t('报名与参赛安排', 'Registration and entry')}>
         {personal}
-        {(onRegister || hrefToResults || !personal) && <section className="competition-public-action" data-site-surface="panel">
-          <h2>{hrefToResults && !onRegister ? t('成绩', 'Results') : t('报名', 'Registration')}</h2>
+        {(onRegister || hrefToWatch || hrefToResults || !personal) && <section className="competition-public-action" data-site-surface="panel">
+          <h2>{onRegister ? t('报名', 'Registration') : hrefToWatch ? t('赛况', 'Live matches')
+            : hrefToResults ? t('成绩', 'Results') : t('报名', 'Registration')}</h2>
           {onRegister && <><p className="competition-public-amount">{price ?? t('暂无可报名名额', 'No places available')}</p>
             <dl>
               <div><dt>{t('比赛方式', 'Competition mode')}</dt><dd>{modeLabel}</dd></div>
               {devices && <div><dt>{t('参赛设备', 'Equipment')}</dt><dd>{devices}</dd></div>}
             </dl></>}
-          {onRegister ? <button type="button" className="competition-primary" onClick={onRegister} ref={registerAction}>
-            {actionLabel}<ArrowRight size={15} aria-hidden="true" />
-          </button> : hrefToResults ? <AppLink href={hrefToResults} prefetch={false} className="competition-primary">
-            {competition.format === 'advancement' ? t('查看对阵', 'View bracket') : t('查看成绩', 'View results')}<ArrowRight size={15} aria-hidden="true" />
-          </AppLink> : <p className="competition-muted">{displayedStatus}</p>}
+          {onRegister || hrefToWatch || hrefToResults ? <div className="competition-public-actions">
+            {onRegister && <button type="button" className="competition-primary" onClick={onRegister} ref={registerAction}>
+              {actionLabel}<ArrowRight size={15} aria-hidden="true" />
+            </button>}
+            {hrefToWatch && <AppLink href={hrefToWatch} prefetch={false} className={onRegister ? 'competition-secondary' : 'competition-primary'}>
+              {t('观赛', 'Watch')}<ArrowRight size={15} aria-hidden="true" />
+            </AppLink>}
+            {!onRegister && hrefToResults && <AppLink href={hrefToResults} prefetch={false} className={hrefToWatch ? 'competition-secondary' : 'competition-primary'}>
+              {competition.format === 'advancement' ? t('查看对阵', 'View bracket') : t('查看成绩', 'View results')}<ArrowRight size={15} aria-hidden="true" />
+            </AppLink>}
+          </div> : <p className="competition-muted">{displayedStatus}</p>}
         </section>}
       </aside>
       <div className="competition-public-content">

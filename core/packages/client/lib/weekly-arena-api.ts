@@ -60,7 +60,18 @@ export const startWeeklyArenaDevice = (week: string, scope: WeeklyArenaScope, id
   serverIssuedAt: string; scramble: string; startFacelets: string;
 }, key: string) =>
   post<{ status: 'started'; runId: string } | (WeeklyArenaResult & { status: 'DNF' })>(week, `/attempts/${id}/telemetry/start`, scope, body, key);
-export const setWeeklyArenaPhase = (week: string, scope: WeeklyArenaScope, id: string, phase: string, key?: string, inspectionMs?: number, reason?: WeeklyArenaDnf) =>
+export const setWeeklyArenaPhase = (week: string, scope: WeeklyArenaScope, id: string, phase: string, key?: string, inspectionMs?: number, reason?: Extract<WeeklyArenaDnf, 'scramble_timeout' | 'solve_timeout'>) =>
   post<{ activeAttempt: WeeklyArenaActiveAttempt } | WeeklyArenaResult>(week, `/attempts/${id}/phase`, scope, { phase, inspectionMs, reason }, key);
 export const submitWeeklyArenaDevice = (week: string, scope: WeeklyArenaScope, id: string, body: CompetitionTelemetryReport, key: string) =>
   post<WeeklyArenaResult>(week, `/attempts/${id}/telemetry`, scope, { ...body, issueNext: true }, key);
+export type WeeklyArenaReview = {
+  id: string; week: string; project: string; name: string; attemptNumber: number;
+  centiseconds: number; replay: CompetitionReplay | null;
+};
+export const getWeeklyArenaReviews = () => getPrivate<{ reviews: WeeklyArenaReview[] }>(`${base}/reviews`);
+export async function ruleWeeklyArenaReview(id: string, decision: 'approve' | 'invalidate', note: string, key: string) {
+  return handleApi<{ reviewed: boolean }>(await sessionFetch(apiUrl(`${base}/reviews/${encodeURIComponent(id)}`), {
+    method: 'POST', headers: { ...authHeaders(), 'Idempotency-Key': key }, cache: 'no-store',
+    body: JSON.stringify({ decision, note }),
+  }));
+}

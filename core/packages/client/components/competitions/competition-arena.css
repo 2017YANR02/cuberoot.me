@@ -245,6 +245,45 @@ body:has(.competition-arena) .clawd-deskpet { display: none; }
   transition: opacity var(--arena-ease);
   animation: competition-arena-enter var(--arena-ease);
 }
+.competition-gesture-guide {
+  display: grid;
+  inline-size: min(100%, 25rem);
+  margin-inline: auto;
+  font-size: .8125rem;
+  line-height: 1.5;
+  text-align: start;
+}
+.competition-gesture-guide > .competition-gesture-toggle {
+  justify-self: center;
+  min-block-size: 44px;
+  padding-inline: .75rem;
+  font-size: inherit;
+}
+.competition-gesture-toggle:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.competition-gesture-list {
+  display: grid;
+  grid-template-columns: fit-content(7rem) minmax(0, 1fr);
+  align-items: baseline;
+  gap: .65rem .9rem;
+  margin: 0;
+  padding: .125rem .25rem .375rem;
+  color: var(--foreground);
+}
+.competition-gesture-list dt { font-weight: 600; }
+.competition-gesture-list :is(dd, p) { min-inline-size: 0; margin: 0; }
+.competition-gesture-list p { color: var(--muted-foreground); }
+.competition-gesture-sequence {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .3rem .35rem;
+  margin-block-end: .125rem;
+}
+.competition-gesture-sequence code {
+  font-family: var(--font-mono), monospace;
+  white-space: nowrap;
+}
+.competition-gesture-sequence svg { color: var(--muted-foreground); }
 .competition-arena-shell .competition-arena-scramble .scramble-strip.compact {
   --scramble-fs: calc(var(--arena-scramble-size) * var(--scramble-scale, 1));
   --solo-scramble-spacing: .15em;
@@ -253,16 +292,32 @@ body:has(.competition-arena) .clawd-deskpet { display: none; }
   padding-block: 3px;
   line-height: var(--arena-scramble-line-height);
 }
-.competition-arena-scramble[data-smart] {
+.competition-scramble-queue {
+  --queue-font-size: var(--arena-scramble-size, 22px);
   display: grid;
-  grid-template-rows: 30px auto;
-  align-self: start;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  align-items: center;
+  inline-size: min(100%, 22rem);
+  min-block-size: calc(1.6 * var(--queue-font-size));
+  margin: 0 auto;
+  padding: 0;
+  overflow: clip;
+  list-style: none;
+  font: 500 var(--queue-font-size)/1.4 'LiberationMono', ui-monospace, monospace;
+  text-align: center;
+  white-space: nowrap;
 }
-.competition-arena-shell .competition-arena-scramble[data-smart] { grid-template-rows: minmax(1.375rem, auto) auto; }
-.competition-arena-correction { display: grid; place-items: center; font: 600 1.125rem/1 var(--font-mono), monospace; }
-.competition-arena-scramble[data-correcting] .scramble-strip .scramble-move[data-hint='current'] {
-  color: var(--foreground);
+.competition-scramble-queue [aria-current='step'] { font-weight: 700; }
+.competition-scramble-queue .scramble-move[data-hint='current'] {
+  color: color-mix(in srgb, var(--signal-success) 65%, var(--foreground));
   transform: none;
+}
+.competition-scramble-queue .scramble-move[data-hint='correction'] {
+  color: color-mix(in srgb, var(--destructive) 65%, var(--foreground));
+  transform: none;
+}
+.competition-scramble-queue:has(.scramble-move[data-hint='correction']) .scramble-move[data-hint='current'] {
+  color: var(--foreground);
 }
 .competition-arena-scramble:not([data-stage='scrambling'], [data-stage='idle']),
 .competition-stage-core:has(> [data-hide-scramble]) > .competition-stage-upper > .competition-arena-scramble {
@@ -724,7 +779,7 @@ body:has(.competition-arena) .clawd-deskpet { display: none; }
 .competition-duel-result > div:first-child { display: flex; align-items: center; gap: 8px; color: var(--signal-success); }
 .competition-duel-result[data-outcome='champion'] > div:first-child { color: var(--accent); }
 .competition-duel-result[data-outcome='lost'] > div:first-child { color: var(--destructive); }
-.competition-duel-result h1 { margin: 0; font-size: clamp(1.6rem, 5vw, 2.6rem); }
+.competition-duel-result :is(h1, h2) { margin: 0; font-size: clamp(1.6rem, 5vw, 2.6rem); }
 .competition-duel-result > p { margin-block: 5px 12px; }
 .competition-duel-report-dock { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .competition-duel-report-dock > details { width: 100%; margin-block: 0; }

@@ -147,8 +147,10 @@ export function CompetitionBracket({ competition, registrations, manage, allowGe
       open={treeOpen} onToggle={event => setTreeOpen(event.currentTarget.open)}>
       <MoreToggle as="summary">{t('展开对阵树', 'Show bracket tree')}</MoreToggle>
       <CompetitionBracketTree key={primaryDivision} matches={matches} labels={labels}
+        watchCompetition={competition.slug || competition.id}
         ownMatch={ownMatches.find(match => match.ticketId === primaryDivision)} registrationIds={entryIds} />
     </details> : <CompetitionBracketTree key={primaryDivision} matches={matches} labels={labels}
+      watchCompetition={manage ? undefined : competition.slug || competition.id}
       ownMatch={ownMatches.find(match => match.ticketId === primaryDivision)} registrationIds={entryIds} tableView={tab === 'live' || tab === 'blocked' ? tab : undefined} />)}
     {tab === 'standings' && <div className="competition-bracket-standings">
       <h3>{competition.finalizedAt ? t('最终名次', 'Final standings') : t('暂列名次', 'Provisional standings')}</h3>

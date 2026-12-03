@@ -2,7 +2,6 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import { CalendarClock } from 'lucide-react';
-import { formatDateRangeIso } from '@cuberoot/shared/iso-date';
 import './competition-registration.css';
 import AppLink from '@/components/AppLink';
 import BoolToggle from '@/components/BoolToggle';
@@ -18,7 +17,7 @@ import { createCompetitionOrder, type CompetitionProject, type CompetitionSessio
 import { eventDisplayName } from '@/lib/wca-events';
 import { competitionDeviceName, competitionFormatName, competitionModeName } from './CompetitionDraftForm';
 import { CompetitionDeadline } from './CompetitionPriority';
-import { competitionPriceWithCurrency, competitionRefundRestricted, competitionRelativeTime, competitionSessionTime, focusCompetitionElement, useCompetitionCountdown } from './competition-registration';
+import { competitionPriceWithCurrency, competitionRefundRestricted, competitionRelativeTime, focusCompetitionElement, useCompetitionCountdown } from './competition-registration';
 
 type EntryState = 'registered' | 'payment';
 
@@ -36,7 +35,11 @@ function registrationError(error: unknown, t: ReturnType<typeof useT>, hasOtherS
       return hasOtherSessions ? t('该场次已无法报名，请选择其他场次。', 'This session is unavailable. Choose another session.')
         : t('该场次已无法报名。', 'This session is no longer open for registration.');
     case 'A supervisor cannot enter their own supervised session':
-      return t('请选择由其他监督员负责的场次。', 'Choose a session assigned to another supervisor.');
+      return t('你负责的监督安排与本次报名冲突。', 'Your judging assignment conflicts with this entry.');
+    case 'Finish or release your current supervision assignment before entering':
+      return t('请先完成或释放当前监督任务，再报名参赛。', 'Finish or release your current assignment before entering.');
+    case 'Use another account to enter your supervised test competition':
+      return t('请用另一个账号报名你创建的视频监考测试赛。', 'Use another account to enter your own supervised test competition.');
     case 'You already have an active registration for this project and device':
       return t('该组别已有报名记录，请查看参赛安排。', 'You already have a registration for this division. Check your entry details.');
     case 'Select a valid competition project, device and session':
@@ -146,14 +149,12 @@ export function CompetitionRulesContent({ competition }: { competition: Pick<Onl
 }
 
 export function CompetitionRegistrationPanel({
-  competition, routeId, ticketId, sessionId, onProject, onSession, entryFor, now, signedIn, preview, onOrdered, onRefresh, publicLayout = false,
+  competition, routeId, ticketId, onProject, entryFor, now, signedIn, preview, onOrdered, onRefresh, publicLayout = false,
 }: {
   competition: OnlineCompetition;
   routeId: string;
   ticketId: string;
-  sessionId: string;
   onProject(id: string): void;
-  onSession(id: string): void;
   entryFor(project: CompetitionProject): EntryState | undefined;
   now: number;
   signedIn: boolean;
@@ -169,7 +170,6 @@ export function CompetitionRegistrationPanel({
   const rulesId = useId();
   const registrationTitleId = useId();
   const projectTitleId = useId();
-  const sessionTitleId = useId();
   const mode = competition.supervisionMode ?? 'supervised';
   const supervised = mode === 'supervised';
   const availableProjects = competition.projects.filter(item => item.available !== 0 && !entryFor(item));
@@ -177,10 +177,8 @@ export function CompetitionRegistrationPanel({
   const sessionState = (item: CompetitionSession) => supervised && now >= Date.parse(item.startsAt) ? 'started'
     : supervised && !item.staffed ? 'unstaffed' : item.available <= 0 ? 'full' : 'available';
   const availableSessions = competition.sessions.filter(item => sessionState(item) === 'available');
-  const session = supervised
-    ? availableSessions.find(item => item.id === sessionId) ?? (availableSessions.length === 1 ? availableSessions[0] : undefined)
-    : competition.sessions[0];
-  const sessionReady = !!session && sessionState(session) === 'available';
+  const session = availableSessions[0];
+  const sessionReady = !!session;
 
   const [accepted, setAccepted] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
@@ -191,7 +189,7 @@ export function CompetitionRegistrationPanel({
   const rulesHeading = useRef<HTMLHeadingElement>(null);
   const rulesTrigger = useRef<HTMLButtonElement>(null);
 
-  useEffect(() => setError(''), [ticketId, sessionId]);
+  useEffect(() => setError(''), [ticketId]);
 
   const reason = !project ? (availableProjects.length ? t('请先选择参赛项目。', 'Choose an event first.')
     : t('暂无可报名项目。', 'No events are available for registration.'))
@@ -201,7 +199,6 @@ export function CompetitionRegistrationPanel({
   function sessionReason() {
     if (!supervised) return session ? t('参赛名额已满。', 'All places are taken.')
       : t('参赛时间尚未公布。', 'Competition times have not been announced.');
-    if (availableSessions.length) return t('请选择监督场次。', 'Choose a supervised session.');
     if (!competition.sessions.length) return t('监督场次尚未公布。', 'Supervised sessions have not been announced.');
     const states = competition.sessions.map(sessionState);
     if (states.every(state => state === 'full')) return t('监督场次已满。', 'All supervised sessions are full.');
@@ -227,7 +224,7 @@ export function CompetitionRegistrationPanel({
     setSubmitting(project.amountMinor === 0 ? 'free' : 'paid');
     setError('');
     try {
-      const result = await createCompetitionOrder(project, session.id);
+      const result = await createCompetitionOrder(project);
       const orderId = result.order?.id ?? result.id ?? result.resourceId;
       if (!orderId) {
         setError(t('订单已提交，请在订单列表查看状态。', 'Order submitted. Check your orders for its status.'));
@@ -237,7 +234,7 @@ export function CompetitionRegistrationPanel({
       const amount = result.totalAmountMinor ?? project.amountMinor;
       onOrdered({
         orderId, project: { ...project, amountMinor: amount, currency: result.currency ?? project.currency },
-        sessionId: session.id, confirmed: result.status ? result.status === 'fulfilled' || result.status === 'paid' : amount === 0,
+        sessionId: result.competitionSessionId ?? session.id, confirmed: result.status ? result.status === 'fulfilled' || result.status === 'paid' : amount === 0,
         createdAt,
       });
       setAccepted(false);
@@ -253,8 +250,6 @@ export function CompetitionRegistrationPanel({
   const loginParams = new URLSearchParams();
   if (publicLayout) loginParams.set('register', 'true');
   if (project) loginParams.set('project', project.id);
-  if (supervised && session) loginParams.set('session', session.id);
-  else if (sessionId) loginParams.set('session', sessionId);
   const returnPath = `${lang === 'zh' ? '/zh' : ''}${competitionHref(routeId)}${loginParams.size ? `?${loginParams}` : ''}`;
   const submitLabel = project && project.amountMinor > 0 ? t('去付款', 'Continue to payment') : t('确认报名', 'Confirm registration');
   const busyLabel = submitting === 'free' ? t('正在报名…', 'Registering…') : t('正在创建订单…', 'Creating order…');
@@ -268,8 +263,8 @@ export function CompetitionRegistrationPanel({
     <dl>
       <div><dt>{t('项目', 'Event')}</dt><dd>{project ? <>{eventDisplayName(project.project, lang === 'zh')} / {competitionDeviceName(project.device, t)}</>
         : t('尚未选择', 'Not selected')}</dd></div>
-      <div><dt>{supervised ? t('场次', 'Session') : t('比赛时间', 'Competition time')}</dt><dd>{session
-        ? <time dateTime={session.startsAt}>{competitionDateTime(session.startsAt)} {t('北京时间', 'UTC+8')}</time>
+      <div><dt>{t('比赛时间', 'Competition time')}</dt><dd>{session
+        ? <time dateTime={competition.startsAt}>{competitionDateTime(competition.startsAt)} {t('北京时间', 'UTC+8')}</time>
         : t('尚未选择', 'Not selected')}</dd></div>
     </dl>
   </aside>;
@@ -307,28 +302,9 @@ export function CompetitionRegistrationPanel({
           })}
         </div>
         {!competition.projects.length && <p className="competition-muted">{t('项目尚未公布。', 'Events have not been announced.')}</p>}
-        {supervised && <>
-          <h4 id={sessionTitleId}>{t('监督场次', 'Supervised session')}</h4>
-          <div className="competition-registration-options" role="group" aria-labelledby={sessionTitleId}>
-            {competition.sessions.map(item => {
-              const state = sessionState(item);
-              const schedule = competitionSessionTime(item);
-              const dates = formatDateRangeIso(competitionDateTime(item.startsAt).slice(0, 10), competitionDateTime(item.endsAt).slice(0, 10));
-              const availability = { started: t('已开始', 'Started'), unstaffed: t('待安排监督员', 'Awaiting supervisor'), full: t('已满', 'Full') };
-              const startsToday = competitionDateTime(competition.startsAt).slice(0, 10) === dates;
-              return <button key={item.id} className="competition-session" type="button"
-                aria-pressed={session?.id === item.id} disabled={busy || state !== 'available'} onClick={() => onSession(item.id)}>
-                <span className="competition-registration-option-label">
-                  <strong>{schedule.time}</strong>
-                  {!startsToday && <span>{dates}</span>}
-                  <span>{t(`${schedule.minutes} 分钟`, `${schedule.minutes} min`)}</span>
-                </span>
-                {state !== 'available' && <span className="competition-registration-option-status">{availability[state]}</span>}
-              </button>;
-            })}
-          </div>
-          {!competition.sessions.length && (!signedIn || !project || preview) && <p className="competition-muted">{t('监督场次尚未公布。', 'Sessions have not been announced.')}</p>}
-        </>}
+        {supervised && <p className="competition-muted">
+          {t('检录后，由系统分配主办机构的裁判。', 'After check-in, the system assigns a referee from the host organization.')}
+        </p>}
       </section>
 
       <section className="competition-registration-group">
@@ -342,7 +318,7 @@ export function CompetitionRegistrationPanel({
 
       {publicLayout && project && <div className="competition-public-mobile-summary">
         <div><strong>{eventDisplayName(project.project, lang === 'zh')} / {competitionDeviceName(project.device, t)}</strong>
-          {session && <time dateTime={session.startsAt}>{competitionDateTime(session.startsAt)} {t('北京时间', 'UTC+8')}</time>}
+          {session && <time dateTime={competition.startsAt}>{competitionDateTime(competition.startsAt)} {t('北京时间', 'UTC+8')}</time>}
         </div>
         <strong>{project.amountMinor ? competitionPriceWithCurrency(project.amountMinor, project.currency) : t('免费', 'Free')}</strong>
       </div>}
@@ -352,9 +328,9 @@ export function CompetitionRegistrationPanel({
       {preview ? <p className="competition-muted">{t('赛事预览', 'Competition preview')}</p> : <footer className="competition-registration-submit">
         {signedIn && (reason ? <p id={reasonId} className="competition-registration-missing" role="status">{reason}</p>
           : session && <p className="competition-confirmation-summary">
-          {supervised ? t('场次开始', 'Session starts') : mode === 'self_service' ? t('参赛时段', 'Competition window') : t('开赛', 'Competition starts')}{' '}
-          <time dateTime={session.startsAt}>{competitionDateTime(session.startsAt)}</time>
-          {!publicLayout && mode === 'self_service' && <> – <time dateTime={session.endsAt}>{competitionDateTime(session.endsAt)}</time></>}
+          {mode === 'offline' ? t('开赛', 'Competition starts') : t('参赛时段', 'Competition window')}{' '}
+          <time dateTime={competition.startsAt}>{competitionDateTime(competition.startsAt)}</time>
+          {!publicLayout && mode !== 'offline' && <> – <time dateTime={competition.endsAt}>{competitionDateTime(competition.endsAt)}</time></>}
           {t('（北京时间）', ' (UTC+8)')}
         </p>)}
         {signedIn

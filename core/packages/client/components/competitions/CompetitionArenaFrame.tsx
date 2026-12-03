@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, type ReactNode, type Ref } from 'react';
 import { ClientLoadStatus } from '@/components/StartupStatus';
 import './competition-arena.css';
 
@@ -49,6 +49,21 @@ export function ArenaStageUpper({ children }: { children?: ReactNode }) {
     };
   }, []);
   return <div ref={upper} className="competition-stage-upper">{children}</div>;
+}
+
+export function ArenaStage({ duel = false, stage, support, coreRef, children, feedback }: {
+  duel?: boolean; stage?: string; support?: ReactNode; coreRef?: Ref<HTMLDivElement>; children: ReactNode; feedback?: ReactNode;
+}) {
+  return <section className={duel ? 'competition-duel-stage' : 'competition-arena-stage'} data-stage={stage}>
+    {support}
+    <div ref={coreRef} className="competition-stage-core">{children}</div>
+    {feedback}
+  </section>;
+}
+
+export function ArenaDuelLayout({ smart, report, children }: { smart: boolean; report?: boolean; children: ReactNode }) {
+  return <div className="competition-duel-layout" data-smart={smart || undefined} data-ordinary={!smart && !report || undefined}
+    data-report={report || undefined} data-arena-content={!report || undefined}>{children}</div>;
 }
 
 export function CompetitionArenaFrame({ duel = false, stage, header, children, overlays, running, report, fitViewport }: {

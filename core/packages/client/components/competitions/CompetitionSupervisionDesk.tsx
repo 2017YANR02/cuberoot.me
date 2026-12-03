@@ -11,9 +11,11 @@ import { competitionErrorMessage } from './competition-error';
 import { useLang } from '@/i18n/tr';
 import { displayCuberName } from '@/lib/cuber-name-display';
 import { eventDisplayName } from '@/lib/wca-events';
+import { formatWcaResult } from '@/lib/wca-format-result';
 import { getCompetitionSupervisionCameras, superviseCompetitionMatch, type CompetitionBracketMatch, type CompetitionJudgeAction, type CompetitionRegistration } from '@/lib/online-competition-api';
 import { competitionDeviceName } from './CompetitionDraftForm';
-import { competitionBracketRound, competitionMatchCode } from './competition-results';
+import { attemptValue, competitionBracketRound, competitionMatchCode } from './competition-results';
+import { competitionRulingState, CompetitionSeatRuling } from './CompetitionSeatRuling';
 import type { SupervisionCameraGrid } from './CompetitionVideoRoom';
 
 type Entry = CompetitionRegistration;
@@ -56,14 +58,18 @@ function useSupervisionWidth(label: string, mobile: boolean) {
 
 export function CompetitionDuelSupervisionDesk({ competitionId, matches, entries, activeId, onSelect, onRuling, renderRoom }: {
   competitionId: string; matches: CompetitionBracketMatch[]; entries: Entry[]; activeId: string;
-  onSelect(id: string | null): void; onRuling: () => void; renderRoom(match: CompetitionBracketMatch, grid: SupervisionCameraGrid): ReactNode;
+  onSelect(id: string | null): void; onRuling: () => void;
+  renderRoom(match: CompetitionBracketMatch, grid: SupervisionCameraGrid, listen: boolean): ReactNode;
 }) {
   const t = useT();
   const lang = useLang();
   const mobile = useIsMobile(859);
   const assigned = new Set(entries.map(entry => entry.id));
-  const [filter, setFilter] = useState<'all' | 'ready' | 'waiting' | 'in_progress' | 'completed'>('all');
-  const [batchSize, setBatchSize] = useState<number | null>(null);
+  const [filter, setFilter] = useState<'all' | 'action' | 'ready'>('all');
+  const [rulings, setRulings] = useState<Awaited<ReturnType<typeof getCompetitionSupervisionCameras>>['rulings']>({});
+  const [rulingRevision, setRulingRevision] = useState(0);
+  const [seat, setSeat] = useState<{ matchId: string; side: 'a' | 'b' } | null>(null);
+  const [focus, setFocus] = useState(false);
   const [cameras, setCameras] = useState<Record<string, { a: boolean; b: boolean }>>({});
   const [participants, setParticipants] = useState<Record<string, { a: string; b: string }>>({});
   const [now, setNow] = useState(0);
@@ -78,14 +84,14 @@ export function CompetitionDuelSupervisionDesk({ competitionId, matches, entries
       pending = true;
       try {
         const response = await getCompetitionSupervisionCameras(competitionId);
-        if (active) { setCameras(response.cameras); setParticipants(response.participants); setBatchSize(response.dispatchBatchSize); }
-      } catch { if (active) setCameras({}); }
+        if (active) { setCameras(response.cameras); setParticipants(response.participants); setRulings(response.rulings ?? {}); }
+      } catch { if (active) { setCameras({}); setRulings({}); } }
       finally { pending = false; }
     };
     void load();
     const timer = setInterval(() => void load(), 5000);
     return () => { active = false; clearInterval(timer); };
-  }, [competitionId]);
+  }, [competitionId, rulingRevision]);
   useEffect(() => {
     const tick = () => setNow(Date.now());
     tick();
@@ -99,10 +105,15 @@ export function CompetitionDuelSupervisionDesk({ competitionId, matches, entries
     && ((match.playerA && assigned.has(match.playerA)) || (match.playerB && assigned.has(match.playerB))))
     .sort((a, b) => phase[a.status] - phase[b.status] || sideOrder[a.side] - sideOrder[b.side] || a.round - b.round
       || (a.readyAt ?? '').localeCompare(b.readyAt ?? '') || a.number - b.number || a.id.localeCompare(b.id));
-  const rows = tables.filter(match => filter === 'all' || match.status === filter || (filter === 'waiting' && match.status === 'pending'));
+  const rows = tables.filter(match => filter === 'all' || match.status === filter || (filter === 'action'
+    && (!!rulings[match.id]?.a.claim || !!rulings[match.id]?.b.claim
+      || match.status === 'in_progress' && (cameras[match.id]?.a === false || cameras[match.id]?.b === false))));
   const selected = tables.find(match => match.id === activeId) ?? (!mobile ? rows[0] : undefined);
   const { stage, origin } = useSupervisionSelection(selected?.id, mobile);
-  const mayJoin = selected && entries.some(entry => entry.matchId === selected.id && entry.canJoinVideo);
+  const canJoin = (id: string) => entries.some(entry => entry.matchId === id && entry.canJoinVideo);
+  const another = tables.find(match => match.id !== selected?.id && match.status === 'in_progress' && canJoin(match.id))
+    ?? tables.find(match => match.id !== selected?.id && match.status === 'ready' && canJoin(match.id));
+  const visibleTables = tables.filter(match => match === selected || (!focus && !mobile && match === another));
 
   const name = (value: string | null) => value ? displayCuberName(value, lang === 'zh') : t('待定', 'TBD');
   function table(match: CompetitionBracketMatch) {
@@ -120,6 +131,10 @@ export function CompetitionDuelSupervisionDesk({ competitionId, matches, entries
   ] as const);
   function blocker(match: CompetitionBracketMatch) {
     if (match.status === 'completed') return t('本场结束', 'Match complete');
+    const scores = rulings[match.id];
+    const pending = [scores?.a.claim, scores?.b.claim].filter(claim => claim?.state === 'submitted').length;
+    if (pending) return t(`${pending} 人待确认`, `${pending} awaiting confirmation`);
+    if (scores?.a.claim || scores?.b.claim) return t('有成绩待复核', 'Results under review');
     if (match.status === 'in_progress') return t('监督中', 'Supervising');
     const seats = players(match);
     if (seats.some(seat => !seat.id)) return t('等待选手落位', 'Waiting for seats');
@@ -149,6 +164,7 @@ export function CompetitionDuelSupervisionDesk({ competitionId, matches, entries
     try {
       await superviseCompetitionMatch(request.id, request.action, request.side, request.game);
       setAction({ id: request.id, busy: false, message: request.action === 'remind' ? t('已发送提醒', 'Reminder sent') : t('裁决已记录', 'Ruling recorded') });
+      setRulingRevision(value => value + 1);
       onRuling();
     } catch (error) {
       setAction({ id: request.id, busy: false, error: true, message: competitionErrorMessage(error, t('裁决提交失败，请重试。', 'Could not submit the ruling. Try again.')) });
@@ -157,15 +173,31 @@ export function CompetitionDuelSupervisionDesk({ competitionId, matches, entries
   const waitingSince = selected?.noShowDeadlineAt && now ? Date.parse(selected.noShowDeadlineAt) - now : null;
   const liveGame = !!selected?.gameNumber && !!selected.gameStartsAt && Date.parse(selected.gameStartsAt) <= now;
   const actionLabels = { remind: t('提醒未就绪选手', 'Remind entrant'), '+2': '+2', DNF: 'DNF',
-    replay: t('重赛', 'Replay game'), absence: t('判缺席', 'Rule absence') };
-  const cameraGrid: SupervisionCameraGrid = camera => selected && <div className="competition-judge-cameras">
-    {players(selected).map(person => {
-      const identity = participants[selected.id]?.[person.side];
+    replay: t('重赛本局', 'Replay this game'), absence: t('处理本桌缺席', 'Rule on this table’s absence') };
+  const chosen = selected && players(selected).find(person => person.side ===
+    (seat?.matchId === selected.id ? seat?.side : players(selected).find(item => item.id && assigned.has(item.id))?.side));
+  const scoring = selected && rulings[selected.id];
+  const currentSeat = scoring && chosen ? scoring[chosen.side] : null;
+  const cameraGrid = (match: CompetitionBracketMatch): SupervisionCameraGrid => camera => <div className="competition-judge-cameras">
+    {players(match).map(person => {
+      const identity = participants[match.id]?.[person.side];
       const video = identity && camera ? camera(identity) : null;
+      const matchRulings = rulings[match.id];
+      const score = matchRulings?.game === match.gameNumber ? matchRulings?.[person.side] : undefined;
+      const result = score?.result ?? score?.claim?.result;
+      const current = selected?.id === match.id && chosen?.side === person.side;
+      const text = t(`${table(match)} · ${person.side.toUpperCase()} 席 · ${person.name}`, `${table(match)} · Seat ${person.side.toUpperCase()} · ${person.name}`);
       return <section key={person.side}>
-        <h3>{participant(person)}</h3>
-        <div className="competition-judge-camera-view">{video || <Camera size={25} aria-hidden />}</div>
-        {indicators(person)}
+        <button type="button" className="competition-judge-camera-select" aria-pressed={current} aria-label={text} onClick={() => {
+          setSeat({ matchId: match.id, side: person.side }); setConfirmation(null); onSelect(match.id);
+        }}>
+          <strong>{person.side.toUpperCase()} · {participant(person)}</strong>
+          <span className="competition-judge-camera-view">{video || <Camera size={25} aria-hidden />}</span>
+          <span className="competition-judge-camera-status">{indicators(person)}
+            {result && <strong>{formatWcaResult(attemptValue(result), match.project, 'single')}</strong>}
+          </span>
+          {score?.claim && <small>{competitionRulingState(score, t)}</small>}
+        </button>
       </section>;
     })}
   </div>;
@@ -177,10 +209,8 @@ export function CompetitionDuelSupervisionDesk({ competitionId, matches, entries
         ariaLabel={t('筛选桌台状态', 'Filter tables by status')}
         items={[
           { value: 'all', label: t('全部', 'All') },
+          { value: 'action', label: t('待处理', 'To review') },
           { value: 'ready', label: t('候场', 'Ready seats') },
-          { value: 'waiting', label: t('待落位', 'Awaiting seats') },
-          { value: 'in_progress', label: t('监督中', 'Supervising') },
-          { value: 'completed', label: t('已完成', 'Complete') },
         ] as const}
         value={filter}
         onChange={key => { setFilter(key); onSelect(null); }}
@@ -188,7 +218,7 @@ export function CompetitionDuelSupervisionDesk({ competitionId, matches, entries
       {!rows.length && <p className="competition-muted">{t('此状态下暂无已分配桌台。', 'No assigned tables with this status.')}</p>}
       <ul>{rows.map(match => <li key={match.id}>
         <button type="button" className="competition-queue-entry competition-judge-entry" aria-current={match.id === selected?.id ? 'true' : undefined}
-          onClick={event => { origin.current = event.currentTarget; setConfirmation(null); onSelect(match.id); }}>
+          onClick={event => { origin.current = event.currentTarget; setConfirmation(null); setSeat(null); onSelect(match.id); }}>
           <span><strong className="competition-code">{table(match)}</strong>
             {match.status === 'ready' && match.readyAt && now > 0 && <time className="competition-code">{clock(now - Date.parse(match.readyAt))}</time>}</span>
           <span>{players(match).map(person => <span key={person.side}>{participant(person)}{indicators(person)}</span>)}</span>
@@ -208,10 +238,29 @@ export function CompetitionDuelSupervisionDesk({ competitionId, matches, entries
         <div className="competition-judge-context">
           <strong>{blocker(selected)}</strong>
           {(selected.status === 'in_progress' || selected.status === 'completed') && <span className="competition-code">{selected.scoreA} : {selected.scoreB}</span>}
-          {batchSize && <span>{t(`发车批次上限 ${batchSize} 桌`, `Dispatch batch limit ${batchSize} tables`)}</span>}
-          {waitingSince !== null && <span>{t('自动判缺席', 'Automatic absence ruling')} <time className="competition-code">{clock(waitingSince)}</time></span>}
+        {another && !mobile && <button type="button" className="competition-secondary"
+          onClick={() => setFocus(value => !value)}>{focus ? t('看两桌', 'View two tables') : t('聚焦本桌', 'Focus this table')}</button>}
+        {waitingSince !== null && !(selected.readyA && selected.readyB) && <span>{t('自动判缺席', 'Automatic absence ruling')} <time className="competition-code">{clock(waitingSince)}</time></span>}
         </div>
-        {mayJoin ? renderRoom(selected, cameraGrid) : cameraGrid()}
+        <div className="competition-judge-workarea">
+          <div className="competition-judge-feeds" data-multiview={visibleTables.length > 1 || undefined}>
+            {visibleTables.map(match => <section key={match.id} className="competition-judge-feed">
+              <header><strong>{table(match)}</strong><span className="competition-muted">
+                {match.gameNumber ? t(`第 ${match.gameNumber} 局`, `Game ${match.gameNumber}`) : blocker(match)}
+              </span></header>
+              {canJoin(match.id) ? renderRoom(match, cameraGrid(match), match.id === selected.id) : cameraGrid(match)()}
+            </section>)}
+          </div>
+          {scoring && scoring.verification && scoring.game != null && scoring.game === selected.gameNumber && liveGame && chosen?.id && assigned.has(chosen.id) && currentSeat &&
+            <CompetitionSeatRuling key={`${selected.id}:${scoring.game}:${chosen.side}:${currentSeat.claim?.revision ?? ''}`}
+              target={t(`${table(selected)} · 第 ${scoring.game} 局 · ${chosen.side.toUpperCase()} 席 · ${chosen.name}`,
+                `${table(selected)} · Game ${scoring.game} · Seat ${chosen.side.toUpperCase()} · ${chosen.name}`)}
+              matchId={selected.id} gameNumber={scoring.game} side={chosen.side} registrationId={chosen.id} seat={currentSeat}
+              ordinary={selected.device === 'ordinary'} project={selected.project} connected={chosen.camera === true}
+              onApplied={() => { setRulingRevision(value => value + 1); onRuling(); }} />}
+          {liveGame && chosen?.id && !assigned.has(chosen.id) &&
+            <p className="competition-muted">{t(`${chosen.name} · 由其他裁判负责`, `${chosen.name} · Another judge is assigned`)}</p>}
+        </div>
         {(selected.status === 'ready' || selected.status === 'in_progress') && <div className="competition-judge-controls">
           {players(selected).filter(person => person.id && assigned.has(person.id)).map(person => <div key={person.side} data-side={person.side}>
             <span>{participant(person)}</span>
@@ -220,20 +269,27 @@ export function CompetitionDuelSupervisionDesk({ competitionId, matches, entries
               <button type="button" className="competition-secondary" disabled={action?.busy} onClick={() => {
                 void apply({ id: selected.id, action: 'remind', side: person.side });
               }}>{actionLabels.remind}</button>}
-            {(['+2', 'DNF'] as const).map(key => <button key={key} type="button" className="competition-secondary"
+            {scoring && !scoring.verification && (['+2', 'DNF'] as const).map(key => <button key={key} type="button" className="competition-secondary"
               disabled={action?.busy || !liveGame || (key === '+2' && person.penalty !== 'none')} onClick={() => {
                 setConfirmation({ id: selected.id, action: key, side: person.side, game: selected.gameNumber ?? undefined });
               }}>{actionLabels[key]}</button>)}
             </div>
           </div>)}
           <div className="competition-toolbar">
-            <button type="button" className="competition-secondary" disabled={action?.busy || !liveGame || !players(selected).every(person => person.id && assigned.has(person.id))}
+            <span className="competition-muted">{t('桌台操作', 'Table actions')}</span>
+            <button type="button" className="competition-secondary" disabled={action?.busy || !liveGame || scoring?.a.claim?.state === 'suspected'
+              || scoring?.b.claim?.state === 'suspected' || !players(selected).every(person => person.id && assigned.has(person.id))}
               onClick={() => setConfirmation({ id: selected.id, action: 'replay', game: selected.gameNumber ?? undefined })}>{actionLabels.replay}</button>
             <button type="button" className="competition-secondary" disabled={action?.busy || waitingSince === null || waitingSince > 0 || (!!selected.readyA && !!selected.readyB)}
               onClick={() => setConfirmation({ id: selected.id, action: 'absence' })}>{actionLabels.absence}</button>
           </div>
           {confirm && <div className="competition-judge-confirm">
-            <strong>{t('确认裁决', 'Confirm ruling')} ({actionLabels[confirm.action]}{confirm.side ? `, ${players(selected).find(person => person.side === confirm.side)?.name}` : ''})</strong>
+            <strong>{actionLabels[confirm.action]} · {table(selected)}
+              {confirm.game && t(` · 第 ${confirm.game} 局`, ` · Game ${confirm.game}`)}
+              {confirm.side && ` · ${confirm.side.toUpperCase()} · ${players(selected).find(person => person.side === confirm.side)?.name}`}</strong>
+            {confirm.action === 'replay' && <p className="competition-muted">
+              {t('本局双方成绩作废，双方使用新打乱重赛。', 'Void both results and give both entrants a new scramble.')}
+            </p>}
             <button type="button" className="competition-primary" onClick={() => void apply(confirm)}>{t('确认', 'Confirm')}</button>
             <button type="button" className="competition-secondary" onClick={() => setConfirmation(null)}>{t('取消', 'Cancel')}</button>
           </div>}

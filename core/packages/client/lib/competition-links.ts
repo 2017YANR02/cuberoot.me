@@ -29,6 +29,10 @@ export function competitionHref(id: string) {
   return `${COMPETITIONS_PATH}/${encodeURIComponent(id)}`;
 }
 
+export function competitionWatchHref(id: string, matchId = 'live') {
+  return `${competitionHref(id)}?watch=${encodeURIComponent(matchId)}`;
+}
+
 export function matchCompetitionRoute(segments: readonly string[]): CompetitionRoute | null {
   const [slug, id] = segments;
   if (!slug || segments.length > 2) return null;

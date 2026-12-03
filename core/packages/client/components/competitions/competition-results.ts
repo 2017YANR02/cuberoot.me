@@ -10,6 +10,10 @@ export function attemptValue(item: { centiseconds: number | null; penalty: strin
   return (item.centiseconds ?? 0) + (item.penalty === '+2' ? 200 : 0);
 }
 
+export function attemptText(result: Pick<CompetitionArenaAttempt, 'centiseconds' | 'penalty'> | null, project: string) {
+  return result?.penalty ? formatWcaResult(attemptValue(result), project, 'single') + (result.penalty === '+2' ? ' (+2)' : '') : '—';
+}
+
 const config = { ...DEFAULT_ROUND_CONFIG, on: true, format: 'ao5', cutoffMs: null, limitMs: null, cumulative: false } as const;
 
 export function competitionAo5(attempts: CompetitionResult['attempts'], project: string) {
@@ -33,7 +37,7 @@ export function competitionAo5(attempts: CompetitionResult['attempts'], project:
   };
 }
 
-export function validResult(attempt?: CompetitionArenaAttempt): CompetitionAttemptResult | null {
+export function validResult(attempt?: Pick<CompetitionArenaAttempt, 'centiseconds' | 'penalty'>): CompetitionAttemptResult | null {
   return attempt?.penalty ? { centiseconds: attempt.centiseconds, penalty: attempt.penalty } : null;
 }
 

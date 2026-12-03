@@ -2,6 +2,7 @@ import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { CornerDownRight, LocateFixed } from '@app-foundation/icons/lucide';
 import { CompactSelect } from '@/components/CompactSelect';
+import AppLink from '@/components/AppLink';
 import SearchInput from '@/components/SearchInput';
 import { Flag } from '@/components/Flag';
 import { useIsMobile } from '@/hooks/useIsMobile';
@@ -9,6 +10,7 @@ import { competitionMatchCode, competitionTableBlocked } from './competition-res
 import { useT } from '@/hooks/useT';
 import { useLang } from '@/i18n/tr';
 import { displayCuberName } from '@/lib/cuber-name-display';
+import { competitionWatchHref } from '@/lib/competition-links';
 import type { CompetitionBracketMatch } from '@/lib/online-competition-api';
 
 type Side = CompetitionBracketMatch['side'];
@@ -75,12 +77,13 @@ function layoutBracket(matches: CompetitionBracketMatch[]) {
   return { nodes, lanes, finals, width, height: start };
 }
 
-export function CompetitionBracketTree({ matches, labels, ownMatch, registrationIds, tableView }: {
+export function CompetitionBracketTree({ matches, labels, ownMatch, registrationIds, tableView, watchCompetition }: {
   matches: CompetitionBracketMatch[];
   labels: Record<Side, string>;
   tableView?: 'live' | 'blocked';
   ownMatch?: CompetitionBracketMatch;
   registrationIds?: ReadonlySet<string>;
+  watchCompetition?: string;
 }) {
   const t = useT();
   const lang = useLang();
@@ -182,6 +185,9 @@ export function CompetitionBracketTree({ matches, labels, ownMatch, registration
       <header>
         <strong className="competition-code">{competitionMatchCode(match)}</strong>
         <span className={match.status === 'in_progress' ? 'competition-match-live' : undefined}>{label}</span>
+        {watchCompetition && match.playerA && match.playerB && ['ready', 'in_progress', 'completed'].includes(match.status) &&
+          <AppLink className="competition-match-watch" href={competitionWatchHref(watchCompetition, match.id)} prefetch={false}
+            aria-label={t(`观赛 ${competitionMatchCode(match)}`, `Watch ${competitionMatchCode(match)}`)}>{t('观赛', 'Watch')}</AppLink>}
       </header>
       {([{ id: match.playerA, name: match.nameA, score: match.scoreA, seed: match.seedA, country: match.countryA },
         { id: match.playerB, name: match.nameB, score: match.scoreB, seed: match.seedB, country: match.countryB }]).map(({ id, name, score, seed, country }, index) =>

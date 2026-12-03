@@ -139,10 +139,19 @@ function VideoCameraGrid({ render }: { render: SupervisionCameraGrid }) {
   });
 }
 
+function MuteUnfocusedTable({ onError }: { onError(): void }) {
+  const { localParticipant, isMicrophoneEnabled } = useLocalParticipant();
+  const failed = useEffectEvent(onError);
+  useEffect(() => {
+    if (isMicrophoneEnabled) void localParticipant.setMicrophoneEnabled(false).catch(() => failed());
+  }, [isMicrophoneEnabled, localParticipant]);
+  return null;
+}
+
 /** Leaving a supervision room disconnects its media tracks. */
-export function CompetitionVideoRoom({ registrationId, matchId, supervisorIdentity, autoJoin = false, onJoin, onLeave, onCameraState, prominent = false, cameraGrid, supervising = false }: {
+export function CompetitionVideoRoom({ registrationId, matchId, supervisorIdentity, autoJoin = false, onJoin, onLeave, onCameraState, prominent = false, cameraGrid, supervising = false, listen = true }: {
   registrationId?: string; matchId?: string; supervisorIdentity?: string | null; autoJoin?: boolean; onJoin?: () => void; onLeave?: () => void;
-  onCameraState?: (state: CompetitionCameraState) => void; prominent?: boolean; cameraGrid?: SupervisionCameraGrid; supervising?: boolean;
+  onCameraState?: (state: CompetitionCameraState) => void; prominent?: boolean; cameraGrid?: SupervisionCameraGrid; supervising?: boolean; listen?: boolean;
 }) {
   const [token, setToken] = useState<VideoToken | null>(null);
   const [joining, setJoining] = useState(false);
@@ -213,11 +222,20 @@ export function CompetitionVideoRoom({ registrationId, matchId, supervisorIdenti
       onError={handleError}
       onMediaDeviceFailure={handleMediaDeviceFailure}>
       {onCameraState && <SupervisionCameraState onChange={onCameraState} supervisorIdentity={supervisorIdentity} />}
-      {cameraGrid && <VideoCameraGrid render={cameraGrid} />}
-      <VideoTiles showTiles={!cameraGrid} showLocalCamera={!supervising} showRemoteCamera={supervising}
+      {cameraGrid ? <>
+        <VideoCameraGrid render={cameraGrid} />
+        {listen ? <VideoTiles showTiles={false} showLocalCamera={false} showCameraPlaceholders={false}
+          onLeave={() => { setToken(null); onLeave?.(); }} onCameraError={() => setError(denyMessage('media', maxParticipants))} />
+          : <>
+            <MuteUnfocusedTable onError={() => { setToken(null); setError(denyMessage('media', maxParticipants)); }} />
+            <button type="button" className="competition-secondary" onClick={() => { setToken(null); onLeave?.(); }}>
+              {tr({ zh: '退出本桌视频', en: 'Leave this table’s video' })}
+            </button>
+          </>}
+      </> : <VideoTiles showLocalCamera={!supervising} showRemoteCamera={supervising}
         showCameraPlaceholders={false} controlsInPreview={inPreview} previewAvoid={competitionControls}
         previewError={error && <p className="competition-video-preview-error" role="alert">{error}</p>}
-        onLeave={() => { setToken(null); onLeave?.(); }} onCameraError={() => setError(denyMessage('camera', 2))} />
+        onLeave={() => { setToken(null); onLeave?.(); }} onCameraError={() => setError(denyMessage('camera', 2))} />}
     </LiveKitRoom> : <>{cameraGrid?.()}{inPreview
       ? <CameraEntry pending={joining} onClick={() => void join()} />
       : <button type="button" className={prominent ? 'competition-primary' : 'competition-secondary'} disabled={joining} onClick={() => void join()}>

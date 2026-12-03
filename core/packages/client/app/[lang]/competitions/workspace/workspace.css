@@ -362,13 +362,15 @@
 .competition-host .competition-host-main .competition-supervision-resizable {
   --competition-queue-size: clamp(15rem, var(--competition-queue-width, 18rem), 45%);
 }
+.competition-host .competition-host-main .competition-judge-desk {
+  --competition-queue-size: clamp(12rem, var(--competition-queue-width, 14rem), 40%);
+}
 .competition-host .competition-host-main .competition-supervision-queue { inset-block-start: calc(var(--af-nav-header-height) + 12px); }
 .competition-host .competition-supervision-queue .competition-queue-entry { min-block-size: 56px; font-size: var(--workspace-secondary-size); }
 .competition-host .competition-supervision-queue :is(.competition-queue-progress, small, h3),
 .competition-host .competition-judge-indicators > span { font-size: var(--workspace-label-size); }
 .competition-host .competition-host-main .competition-supervision-stage { scroll-margin-block-start: calc(var(--af-nav-header-height) + 12px); }
 .competition-host .competition-supervision-stage :is(.competition-judge-context, header p) { font-size: var(--workspace-secondary-size); }
-.competition-host .competition-judge-cameras section { background: var(--muted); border: 0; min-width: 0; }
 .competition-judge-camera-view {
   display: grid;
   place-items: center;
@@ -376,10 +378,14 @@
   aspect-ratio: 16 / 9;
   max-block-size: min(34dvh, 24rem);
   overflow: hidden;
-  background: var(--background);
+  background: var(--muted);
   border-radius: 6px;
 }
+@container competition-workspace (max-width: 56rem) {
+  .competition-host .competition-judge-workarea { grid-template-columns: minmax(0, 1fr); }
+}
 .competition-host .competition-judge-camera-view video { width: 100%; height: 100%; aspect-ratio: auto; min-height: 0; }
+.competition-judge-feeds[data-multiview] .competition-judge-camera-view { max-block-size: min(21dvh, 17rem); }
 .competition-host .competition-judge-stage .competition-judge-controls > [data-side] {
   justify-content: flex-start;
   align-content: start;

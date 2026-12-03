@@ -488,6 +488,7 @@ button.competition-match-player { cursor: pointer; }
 .competition-match-player[data-own] { color: var(--accent); font-weight: 700; }
 .competition-match-player[data-winner='true'] > strong { color: var(--accent); }
 .competition-match-card header > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.competition-match-card header > .competition-match-watch { pointer-events: auto; flex: none; font-weight: 650; }
 .competition-seed { color: var(--muted-foreground); font-size: .75rem; text-align: end; }
 .competition-empty-flag { display: inline-block; flex: 0 0 1.33em; width: 1.33em; }
 .competition-bracket-standings { width: min(100%, 880px); }
@@ -551,11 +552,28 @@ button.competition-match-player { cursor: pointer; }
 .competition-judge-stage > header p, .competition-judge-context { font-size: .84rem; }
 .competition-judge-context { margin-block: 10px; color: var(--muted-foreground); }
 .competition-judge-cameras { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-block: 12px; }
-.competition-judge-cameras section {
-  display: flex; flex-direction: column; align-items: start; justify-content: space-between; gap: 8px; min-height: 112px;
-  padding: 10px; border: 1px solid var(--border-default); border-radius: 8px; background: var(--card);
-}
-.competition-judge-cameras h3 { margin: 0; font-size: .86rem; }
+.competition-judge-cameras section { min-width: 0; }
+.competition-judge-workarea { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 16rem); gap: 20px; align-items: start; }
+.competition-judge-workarea:not(:has(> .competition-seat-ruling)) { grid-template-columns: minmax(0, 1fr); }
+.competition-judge-feeds { display: grid; gap: 16px; min-width: 0; }
+.competition-judge-feed > header,
+.competition-judge-camera-status,
+.competition-seat-ruling > header,
+.competition-seat-ruling dl > div { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 8px; }
+.competition-judge-camera-select { display: grid; gap: 5px; width: 100%; min-width: 0; color: inherit; font: inherit; text-align: start;
+  background: transparent; border: 1px solid transparent; border-radius: 8px; padding: 5px; }
+.competition-judge-camera-select[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.competition-judge-camera-select:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.competition-judge-camera-select > strong, .competition-seat-ruling { overflow-wrap: anywhere; }
+.competition-judge-camera-select .competition-judge-camera-view { min-height: 68px; display: grid; place-items: center; }
+.competition-judge-status { margin-block: 10px; }
+.competition-seat-ruling { min-width: 0; display: grid; gap: 10px; align-content: start; }
+.competition-seat-ruling dl { margin: 0; }
+.competition-seat-ruling dd { margin: 0; font-variant-numeric: tabular-nums; }
+.competition-seat-ruling .competition-toolbar { margin: 0; }
+.competition-ruling-form { display: grid; gap: 8px; }
+.competition-ruling-form .competition-ruling-note { min-height: 4rem; resize: vertical; }
+@media (max-width: 1100px) { .competition-judge-workarea { grid-template-columns: minmax(0, 1fr); } }
 .competition-judge-camera-view > svg { color: var(--muted-foreground); }
 .competition-judge-controls { display: grid; gap: 4px; padding-block: 12px; margin-block: 10px; border-block-start: 1px solid var(--border-default); }
 .competition-judge-controls .competition-toolbar { margin: 0; }

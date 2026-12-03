@@ -196,9 +196,9 @@ body[data-site-scenery] .competition-public-detail :is(.competition-public-actio
 }
 .competition-public-action dt, .competition-public-form-summary dt { color: var(--muted-foreground); font-size: .75rem; }
 .competition-public-action dd, .competition-public-form-summary dd { margin: 0; text-align: end; font-size: .8125rem; }
-.competitions.competition-public-detail[data-offstage] .competition-public-action .competition-primary {
+.competition-public-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-block-start: 14px; }
+.competitions.competition-public-detail[data-offstage] .competition-public-actions :is(.competition-primary, .competition-secondary) {
   min-height: 40px;
-  margin-block-start: 14px;
   padding-inline: 16px;
   border-radius: 8px;
   gap: 8px;

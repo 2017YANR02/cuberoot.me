@@ -78,7 +78,7 @@ function ReviewDetails({ item, supervisors, onSaved }: { item: OnlineCompetition
   const [error, setError] = useState('');
   const paid = item.projects.some(p => p.amountMinor > 0);
   const settlement = parseCompetitionSettlementTerms(terms);
-  const needsAssignment = item.sessions.filter(s => s.assistanceRequested && !s.staffed);
+  const needsAssignment = item.supervisorPool ? [] : item.sessions.filter(s => s.assistanceRequested && !s.staffed);
   async function decide(decision: 'approve' | 'reject') {
     setBusy(true); setError('');
     try {
@@ -101,7 +101,8 @@ function ReviewDetails({ item, supervisors, onSaved }: { item: OnlineCompetition
     <AppLink className="competition-secondary" href={competitionHref(id)} prefetch={false} target="_blank" rel="noopener noreferrer">
       {t('预览报名页', 'Preview registration')} <ArrowUpRight size={15} aria-hidden />
     </AppLink>
-    {item.sessions.filter(s => !s.kind || s.kind === 'supervised').map(s => <div className="competition-field competition-review-session" key={s.id}>
+    {item.supervisorPool && <p>{t('由主办机构裁判领取系统分配的席位。', 'Referees from the host organization claim system-assigned seats.')}</p>}
+    {!item.supervisorPool && item.sessions.filter(s => !s.kind || s.kind === 'supervised').map(s => <div className="competition-field competition-review-session" key={s.id}>
       <span>{date(s.startsAt)} – {date(s.endsAt)} ({t(`${s.capacity} 位`, `${s.capacity} places`)})</span>
       {s.staffed ? <span>{t('已排班', 'Assigned')}</span> : s.assistanceRequested && <label className="competition-field">
         {t('指派平台监督员', 'Assign a platform supervisor')}

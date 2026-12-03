@@ -1,0 +1,10 @@
+.competition-arena-brand > .competition-arena-mode { margin: 0; }
+
+.competition-arena-hardware .competition-arena-watch-tables {
+  min-width: 0;
+  max-width: 100%;
+}
+.competition-arena-watch-tables > .compact-select-trigger { min-width: 0; max-width: 100%; }
+.competition-arena-watch-tables .compact-select-current { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+.competition-solo-tables th { text-align: start; }

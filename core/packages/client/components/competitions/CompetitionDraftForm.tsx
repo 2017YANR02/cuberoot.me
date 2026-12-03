@@ -5,7 +5,6 @@ import { ArrowRight, Check, ChevronDown } from '@app-foundation/icons/lucide';
 import { WCA_TIMED_EVENT_ORDER } from '@cuberoot/shared/wca-events';
 import AppLink from '@/components/AppLink';
 import MoreToggle from '@/components/MoreToggle';
-import BoolToggle from '@/components/BoolToggle';
 import PuzzlePicker from '@/components/PuzzlePicker/PuzzlePicker';
 import { useEntryRouter } from '@/hooks/useEntryRouter';
 import { COMPETITION_CHECK_IN_LEAD_MS } from '@cuberoot/shared/timer';
@@ -20,9 +19,9 @@ import { hasAdminAccess, useAuthUser } from '@/lib/auth-store';
 import { competitionDateInput, competitionDateIso, competitionDateTime } from '@/lib/competition-date';
 import { competitionWorkspaceHref } from '@/lib/competition-links';
 import {
-  competitionSupervisors, createOnlineCompetition, publishOnlineCompetition, updateCompetitionDraft,
+  createOnlineCompetition, publishOnlineCompetition, updateCompetitionDraft,
   type CompetitionDraftSettings, type CompetitionMode, type CompetitionRefundTemplate,
-  type CompetitionSetup, type CompetitionSettlementTerms, type CompetitionSupervisor, type OnlineCompetition,
+  type CompetitionSetup, type CompetitionSettlementTerms, type OnlineCompetition,
 } from '@/lib/online-competition-api';
 import { createCompetitionSlug } from './competition-slug';
 
@@ -59,7 +58,6 @@ export function competitionDeviceName(device: CompetitionSetup['device'], t: Ret
 }
 
 type ProjectInput = { key: number; project: string; device: CompetitionSetup['device']; fee: string; capacity: string };
-type SessionInput = { key: number; startsAt: string; endsAt: string; capacity: string; supervisorUserId: number | null; assistanceRequested: boolean };
 const emptyProject: ProjectInput = { key: 0, project: '', device: 'ordinary', fee: '', capacity: '' };
 const validMoney = (value: string) => /^(?:0|[1-9]\d*)(?:\.\d{1,2})?$/.test(value.trim());
 const validInteger = (value: string, min: number, max: number) => /^\d+$/.test(value) && Number(value) >= min && Number(value) <= max;
@@ -104,12 +102,7 @@ export function CompetitionDraftForm({ organizers = [], competition, onSaved }: 
     const old = competition?.setup;
     return old?.project ? [{ key: 0, project: old.project, device: old.device, fee: String((old.feeMinor ?? 0) / 100), capacity: String(old.capacity) }] : [emptyProject];
   });
-  const [sessions, setSessions] = useState<SessionInput[]>(() => (competition?.sessions ?? []).filter(s => !s.kind || s.kind === 'supervised').map((s, key) => ({
-    ...s, key, startsAt: competitionDateInput(s.startsAt), endsAt: competitionDateInput(s.endsAt), capacity: String(s.capacity),
-  })));
   const nextRow = useRef(100);
-  const [supervisors, setSupervisors] = useState<CompetitionSupervisor[]>([]);
-  const [staffError, setStaffError] = useState(false);
   const [venue, setVenue] = useState(competition?.offlineVenue ?? emptyVenue);
   const [dates, setDates] = useState({
     registrationOpensAt: competitionDateInput(competition?.registrationOpensAt ?? ''),
@@ -141,7 +134,7 @@ export function CompetitionDraftForm({ organizers = [], competition, onSaved }: 
   const summaryId = useId();
   const [summaryOpen, setSummaryOpen] = useState(false);
   const initialStep = useRef(true);
-  const steps = [t('比赛与项目', 'Competition and events'), t('时间与场次', 'Schedule and sessions'), t('规则与提交', 'Rules and submission')];
+  const steps = [t('比赛与项目', 'Competition and events'), t('比赛时间', 'Schedule'), t('规则与提交', 'Rules and submission')];
 
   useEffect(() => {
     if (initialStep.current) { initialStep.current = false; return; }
@@ -152,15 +145,6 @@ export function CompetitionDraftForm({ organizers = [], competition, onSaved }: 
     const invalid = form.current?.querySelector<HTMLElement>('[aria-invalid="true"], [data-invalid-project] button[aria-haspopup="menu"]');
     (invalid ?? feedback.current)?.focus();
   }, [error, step]);
-  useEffect(() => {
-    if (!selectedOrganization || mode !== 'supervised' || step !== 1) return;
-    let active = true;
-    setSupervisors([]); setStaffError(false);
-    void competitionSupervisors(selectedOrganization).then(result => { if (active) setSupervisors(result.supervisors); })
-      .catch(() => { if (active) setStaffError(true); });
-    return () => { active = false; };
-  }, [mode, selectedOrganization, step]);
-
   const minimum = format === 'advancement' ? 2 : 1;
   const paid = projects.some(p => Number(p.fee) > 0);
   const settlement = parseCompetitionSettlementTerms(terms);
@@ -170,11 +154,8 @@ export function CompetitionDraftForm({ organizers = [], competition, onSaved }: 
     custom: t('自定义', 'Custom'),
   };
   const refundPolicy = refund.trim() || (refundTemplate === 'custom' ? '' : templateLabels[refundTemplate]);
-  const scheduledEnd = mode === 'supervised'
-    ? sessions.reduce((latest, session) => session.endsAt > latest ? session.endsAt : latest, '')
-    : dates.endsAt;
-  const requiredDates = [dates.registrationOpensAt, dates.registrationClosesAt, dates.startsAt];
-  if (mode !== 'supervised') requiredDates.push(dates.endsAt);
+  const scheduledEnd = dates.endsAt;
+  const requiredDates = [dates.registrationOpensAt, dates.registrationClosesAt, dates.startsAt, dates.endsAt];
   const validTime = (value: string) => !!value && Number.isFinite(Date.parse(value + ':00+08:00'));
   const validDates = requiredDates.every(validTime);
   const detailIssue = !selectedOrganization ? t('请选择主办组织。', 'Choose an organizer.')
@@ -186,9 +167,7 @@ export function CompetitionDraftForm({ organizers = [], competition, onSaved }: 
   const scheduleIssue = !validDates ? t('请填写时间安排中的必填项。', 'Complete the required schedule fields.')
     : dates.registrationOpensAt >= dates.registrationClosesAt || (!!scheduledEnd && dates.startsAt >= scheduledEnd) || dates.registrationClosesAt > dates.startsAt
       ? t('请按顺序设置报名和比赛时间。', 'Set registration and competition times in chronological order.')
-      : mode === 'offline' && (!venue.city.trim() || !venue.address.trim()) ? t('请填写城市和场馆地址。', 'Enter the city and venue address.')
-        : mode === 'supervised' && sessions.some(s => !validTime(s.startsAt) || !validTime(s.endsAt) || s.startsAt < dates.startsAt || s.startsAt >= s.endsAt || !validInteger(s.capacity, 1, 1000))
-          ? t('请检查场次时间和名额。', 'Check session times and capacities.') : '';
+      : mode === 'offline' && (!venue.city.trim() || !venue.address.trim()) ? t('请填写城市和场馆地址。', 'Enter the city and venue address.') : '';
 
   function applySchedule(preset: 'tonight' | 'weekend' | 'next_week') {
     const minute = 60_000;
@@ -210,19 +189,7 @@ export function CompetitionDraftForm({ organizers = [], competition, onSaved }: 
       startsAt: input(starts), endsAt: input(ends) };
     setDates(next);
     setError('');
-    if (mode !== 'supervised') return;
-    setSessions(current => current.map(session => {
-      const oldStart = Date.parse(session.startsAt + ':00+08:00');
-      const oldEnd = Date.parse(session.endsAt + ':00+08:00');
-      const oldWindowStart = Date.parse(dates.startsAt + ':00+08:00');
-      if (!Number.isFinite(oldStart) || !Number.isFinite(oldEnd) || !Number.isFinite(oldWindowStart)
-        || (session.startsAt === dates.startsAt && session.endsAt === dates.endsAt)) {
-        return { ...session, startsAt: next.startsAt, endsAt: next.endsAt };
-      }
-      const duration = Math.max(minute, Math.min(oldEnd - oldStart, ends - starts));
-      const shifted = Math.min(ends - duration, starts + Math.max(0, oldStart - oldWindowStart));
-      return { ...session, startsAt: input(shifted), endsAt: input(shifted + duration) };
-    }));
+
   }
 
   function changeProject(key: number, update: Partial<ProjectInput>) {
@@ -230,9 +197,6 @@ export function CompetitionDraftForm({ organizers = [], competition, onSaved }: 
     setProjects(current => current.map(row => row.key === key ? { ...row, ...update } : row));
   }
 
-  function changeSession(key: number, update: Partial<SessionInput>) {
-    setSessions(current => current.map(row => row.key === key ? { ...row, ...update } : row));
-  }
 
   async function save(submit: boolean) {
     if (busy) return;
@@ -242,21 +206,11 @@ export function CompetitionDraftForm({ organizers = [], competition, onSaved }: 
       setError(t('请填写规则和适用的结算条款。', 'Fill in the rules and applicable settlement terms.'));
       return;
     }
-    if (submit && mode === 'supervised' && (!sessions.length || sessions.some(s => !s.supervisorUserId && (admin || !s.assistanceRequested)))) {
-      setStep(1); setError(t('请为所有场次安排监督员或申请协助。', 'Assign a supervisor or request help for every session.'));
-      return;
-    }
     const startsAt = competitionDateIso(dates.startsAt);
-    // An unstaffed draft can be saved before its schedule exists. Publishing still requires sessions.
-    const endsAt = scheduledEnd ? competitionDateIso(scheduledEnd)
-      : new Date(Date.parse(startsAt) + 60_000).toISOString();
+    const endsAt = competitionDateIso(dates.endsAt);
     const payload: CompetitionDraftSettings = {
       titleZh: titleZh.trim(), titleEn: titleEn.trim(), supervisionMode: mode, format,
       projects: projects.map(p => ({ project: p.project, device: p.device, amountMinor: Math.round(Number(p.fee) * 100), capacity: Number(p.capacity) })),
-      sessions: mode === 'supervised' ? sessions.map(s => ({
-        startsAt: competitionDateIso(s.startsAt), endsAt: competitionDateIso(s.endsAt), capacity: Number(s.capacity),
-        supervisorUserId: s.supervisorUserId, assistanceRequested: s.assistanceRequested,
-      })) : [],
       ...(mode === 'offline' ? { offlineVenue: venue } : {}),
       startsAt, endsAt,
       registrationOpensAt: competitionDateIso(dates.registrationOpensAt), registrationClosesAt: competitionDateIso(dates.registrationClosesAt),
@@ -357,15 +311,19 @@ export function CompetitionDraftForm({ organizers = [], competition, onSaved }: 
           <div className="competition-form-grid">
             <label>{t('主办组织', 'Organizer')}
               {competition || savedDraftId || organizers.length === 1 ? <strong>{competition?.organizationName ?? organizers.find(org => org.id === selectedOrganization)?.name}</strong>
-                : <select className="platform-field-control" value={selectedOrganization} aria-invalid={showDetailError && !selectedOrganization || undefined} onChange={event => { setOrganizationId(event.target.value); setSessions([]); }}>
+                : <select className="platform-field-control" value={selectedOrganization} aria-invalid={showDetailError && !selectedOrganization || undefined} onChange={event => { setOrganizationId(event.target.value); }}>
                   <option value="">{t('选择主办组织', 'Choose an organizer')}</option>{organizers.map(org => <option key={org.id} value={org.id}>{org.name}</option>)}
                 </select>}
             </label>
             <label>{t('比赛名称', 'Competition name')}<input className="platform-field-control" maxLength={160} value={primaryTitle} aria-invalid={showDetailError && !titleZh.trim() && !titleEn.trim() || undefined} onChange={event => setPrimaryTitle(event.target.value)} /></label>
             <label>{t('比赛方式', 'Competition mode')}<select className="platform-field-control" value={mode} onChange={event => setMode(event.target.value as CompetitionMode)}>
-              {modes.map(value => <option key={value} value={value}>{competitionModeName(value, t)}</option>)}
+              {modes.map(value => <option key={value} value={value} disabled={format === 'advancement' && value === 'self_service'}>{competitionModeName(value, t)}</option>)}
             </select></label>
-            <label>{t('赛制', 'Format')}<select className="platform-field-control" value={format} onChange={event => setFormat(event.target.value as typeof format)}>
+            <label>{t('赛制', 'Format')}<select className="platform-field-control" value={format} onChange={event => {
+              const next = event.target.value as typeof format;
+              setFormat(next);
+              if (next === 'advancement' && mode === 'self_service') setMode('supervised');
+            }}>
               {formats.map(value => <option key={value} value={value}>{competitionFormatName(value, t)}</option>)}
             </select></label>
           </div>
@@ -422,7 +380,7 @@ export function CompetitionDraftForm({ organizers = [], competition, onSaved }: 
             ['registrationOpensAt', t('报名开放', 'Registration opens')], ['registrationClosesAt', t('报名截止', 'Registration closes')],
             ['startsAt', t('比赛开始', 'Competition starts')],
             ['endsAt', mode === 'offline' ? t('赛程截止', 'Schedule deadline') : t('参赛截止', 'Participation deadline')],
-          ] as const).filter(([key]) => mode !== 'supervised' || key !== 'endsAt').map(([key, label]) => <label key={key}>{label}<input className="platform-field-control" type="datetime-local" value={dates[key]} aria-invalid={showScheduleError && !validTime(dates[key]) || undefined} onChange={event => setDates({ ...dates, [key]: event.target.value })} /></label>)}</div>
+          ] as const).map(([key, label]) => <label key={key}>{label}<input className="platform-field-control" type="datetime-local" value={dates[key]} aria-invalid={showScheduleError && !validTime(dates[key]) || undefined} onChange={event => setDates({ ...dates, [key]: event.target.value })} /></label>)}</div>
           {mode === 'self_service' && <p className="competition-muted">{t(
             '选手可在参赛截止前自行完成比赛。所有项目完成后，系统记录实际完赛时间。',
             'Competitors can finish any time before the deadline. The competition ends when all events are complete.',
@@ -431,32 +389,10 @@ export function CompetitionDraftForm({ organizers = [], competition, onSaved }: 
             ['city', t('城市', 'City')], ['address', t('场馆地址', 'Venue address')],
             ['contact', t('联系方式', 'Contact')], ['checkinGuide', t('签到指引', 'Check-in instructions')],
           ] as const).map(([key, label]) => <label key={key}>{label}<input className="platform-field-control" value={venue[key]} onChange={event => setVenue({ ...venue, [key]: event.target.value })} /></label>)}</div>}
-          {mode === 'supervised' && <>
-            <h3>{t('监督排班', 'Supervision schedule')}</h3>
-            <p className="competition-muted">{t('参赛截止按最后一场监督的结束时间计算。', 'The last supervised session determines the participation deadline.')}</p>
-            {validTime(scheduledEnd) && <p>{t('参赛截止', 'Participation deadline')}{' '}
-              <time dateTime={competitionDateIso(scheduledEnd)}>{competitionDateTime(competitionDateIso(scheduledEnd))}</time>
-            </p>}
-            {staffError && <p role="status">{t('暂时无法读取监督员名单。', 'The supervisor list is temporarily unavailable.')}</p>}
-            {sessions.map(session => <fieldset className="competition-time-group" key={session.key}>
-              <div className="competition-form-grid">
-                <label>{t('场次开始', 'Session starts')}<input className="platform-field-control" type="datetime-local" value={session.startsAt} onChange={event => changeSession(session.key, { startsAt: event.target.value })} /></label>
-                <label>{t('场次结束', 'Session ends')}<input className="platform-field-control" type="datetime-local" value={session.endsAt} onChange={event => changeSession(session.key, { endsAt: event.target.value })} /></label>
-                <label>{t('场次名额', 'Session capacity')}<input className="platform-field-control" type="number" min={1} max={1000} value={session.capacity} onChange={event => changeSession(session.key, { capacity: event.target.value })} /></label>
-                <label>{t('监督员', 'Supervisor')}<select className="platform-field-control" value={session.supervisorUserId ?? ''} onChange={event => changeSession(session.key, { supervisorUserId: Number(event.target.value) || null, assistanceRequested: false })}>
-                  <option value="">{t('选择监督员', 'Choose a supervisor')}</option>
-                  {session.supervisorUserId && !supervisors.some(s => s.id === session.supervisorUserId) && <option value={session.supervisorUserId}>{t('当前监督员', 'Current supervisor')}</option>}
-                  {supervisors.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-                </select></label>
-                <BoolToggle label={t('请 CubeRoot 协助指派', 'Ask CubeRoot to assign a supervisor')} value={session.assistanceRequested} onChange={value => changeSession(session.key, { assistanceRequested: value, ...(value ? { supervisorUserId: null } : {}) })} />
-                <button className="competition-secondary" type="button" onClick={() => setSessions(current => current.filter(s => s.key !== session.key))}>{t('移除场次', 'Remove session')}</button>
-              </div>
-            </fieldset>)}
-            {sessions.length < 100 && <button className="competition-secondary" type="button" onClick={() => {
-              const key = nextRow.current++;
-              setSessions(current => [...current, { key, startsAt: dates.startsAt, endsAt: dates.endsAt, capacity: '16', supervisorUserId: null, assistanceRequested: false }]);
-            }}>{t('添加场次', 'Add session')}</button>}
-          </>}
+          {mode === 'supervised' && <p className="competition-muted">{t(
+            '本机构裁判在比赛开放后进入监督台。系统按检录顺序分配选手或对局。',
+            'Referees from your organization join the supervision desk when the event opens. The system assigns seats or matches in check-in order.',
+          )}</p>}
         </>}
         {step === 2 && <>
           <div className="competition-policy-fields">

@@ -13,7 +13,7 @@ import { hasAdminAccess, useAuthUser } from '@/lib/auth-store';
 import { copyClipboardText } from '@/lib/clipboard';
 import { competitionHref, competitionWorkspaceHref } from '@/lib/competition-links';
 import {
-  cleanupCompetitionTest, createCompetitionTest, getCompetitionTestOptions, startCompetitionTest,
+  cleanupCompetitionTest, createCompetitionTest, startCompetitionTest,
   type CompetitionTestSettings, type OnlineCompetition,
 } from '@/lib/online-competition-api';
 import { competitionFormatName, competitionModeName } from './CompetitionDraftForm';
@@ -54,11 +54,11 @@ export function CompetitionTestCreateButton() {
     <button className="competition-secondary" type="button" onClick={() => setOpen(true)}>
       <FlaskConical size={16} aria-hidden />{t('一键测试赛', 'Quick test competition')}
     </button>
-    {open && <CreateTestDialog userId={user?.uid} onClose={() => setOpen(false)} />}
+    {open && <CreateTestDialog onClose={() => setOpen(false)} />}
   </>;
 }
 
-function CreateTestDialog({ userId, onClose }: { userId?: number; onClose: () => void }) {
+function CreateTestDialog({ onClose }: { onClose: () => void }) {
   const t = useT();
   const lang = useLang();
   const router = useEntryRouter();
@@ -72,10 +72,6 @@ function CreateTestDialog({ userId, onClose }: { userId?: number; onClose: () =>
   const [project, setProject] = useState<CompetitionTestSettings['project']>('333');
   const [autoEnter, setAutoEnter] = useState(true);
   const [capacity, setCapacity] = useState(16);
-  const [supervisor, setSupervisor] = useState<number | undefined>(userId);
-  const [options, setOptions] = useState<Awaited<ReturnType<typeof getCompetitionTestOptions>> | null>(null);
-  const [optionsError, setOptionsError] = useState('');
-  const [optionsRevision, setOptionsRevision] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const directEntry = format === 'average' && mode === 'self_service';
@@ -88,25 +84,13 @@ function CreateTestDialog({ userId, onClose }: { userId?: number; onClose: () =>
   }
   const backdrop = useModalBackdrop(close);
   useEffect(() => { if (dialog.current && !dialog.current.open) dialog.current.showModal(); }, []);
-  useEffect(() => {
-    if (!supervised || options) return;
-    let active = true;
-    setOptionsError('');
-    void getCompetitionTestOptions().then(result => {
-      if (!active) return;
-      setOptions(result);
-      setSupervisor(current => result.supervisors.some(user => user.id === current) ? current : result.supervisors[0]?.id);
-    }).catch(cause => { if (active) setOptionsError(testError(cause, t)); });
-    return () => { active = false; };
-  }, [options, optionsRevision, supervised, t]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending.current || (supervised && (!options || supervisor === undefined))) return;
+    if (pending.current) return;
     const body: CompetitionTestSettings = {
       format, supervisionMode: mode, device, project: device === 'smart' ? '333' : project, autoEnter: directEntry && autoEnter,
       ...(!directEntry || !autoEnter ? { capacity } : {}),
-      ...(supervised ? { organizationId: options?.organizationId, supervisorUserId: supervisor } : {}),
     };
     const payload = JSON.stringify(body);
     if (retry.current?.payload !== payload) retry.current = { payload, key: crypto.randomUUID() };
@@ -156,20 +140,9 @@ function CreateTestDialog({ userId, onClose }: { userId?: number; onClose: () =>
             showTriggerIcon showTriggerLabel showArrow triggerVariant="pill"
             onSelect={value => setProject(value as typeof project)} />
         </div>}
-        {supervised && <div className="competition-test-wide">
-          <label className="competition-field">{t('监督员', 'Supervisor')}
-            <select className="platform-field-control competition-test-select" value={supervisor ?? ''} disabled={!options}
-              onChange={event => setSupervisor(Number(event.target.value))}>
-              {!options && <option value="">{optionsError ? t('加载失败', 'Loading failed') : t('正在加载…', 'Loading…')}</option>}
-              {options?.supervisors.map(user => <option key={user.id} value={user.id}>{user.name || user.id}</option>)}
-            </select>
-          </label>
-          <p className="competition-muted">{t('请用另一个账号参赛。', 'Use a separate account to compete.')}</p>
-          {optionsError && <div className="competition-toolbar">
-            <span role="alert">{optionsError}</span>
-            <button type="button" className="competition-secondary" onClick={() => setOptionsRevision(value => value + 1)}>{t('重试', 'Retry')}</button>
-          </div>}
-        </div>}
+        {supervised && <p className="competition-muted competition-test-wide">
+          {t('主办机构裁判在监督台领取任务。参赛请使用另一个账号。', 'Host organization referees claim assignments at the supervision desk. Use a separate account to compete.')}
+        </p>}
         {(!directEntry || !autoEnter) && <label className="competition-field">{t('人数上限', 'Capacity')}
           <select className="platform-field-control competition-test-select" value={capacity} onChange={event => setCapacity(Number(event.target.value))}>
             {[8, 16, 32, 64].map(limit => <option key={limit} value={limit}>{limit}</option>)}
@@ -181,7 +154,7 @@ function CreateTestDialog({ userId, onClose }: { userId?: number; onClose: () =>
       </fieldset>
       {error && <p role="alert" className="competition-error">{error}</p>}
       <div className="competition-toolbar">
-        <button type="submit" className="competition-primary" disabled={busy || (supervised && (!options || supervisor === undefined))}>
+        <button type="submit" className="competition-primary" disabled={busy}>
           {busy ? t('创建中…', 'Creating…') : t('创建测试赛', 'Create test competition')}
         </button>
         <button type="button" className="competition-secondary" disabled={busy} onClick={close}>{t('取消', 'Cancel')}</button>

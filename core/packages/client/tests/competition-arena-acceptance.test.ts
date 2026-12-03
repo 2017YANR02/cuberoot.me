@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, createElement, Fragment, useSyncExternalStore } from 'react';
+import { act, Activity, createElement, Fragment, useSyncExternalStore } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ArenaBoardToggle, ArenaLocalCube, ArenaRemoteCube, ArenaTop, type ArenaCube, type Readout } from '@/components/competitions/CompetitionArenaParts';
@@ -20,6 +20,7 @@ const mock = vi.hoisted(() => ({
   device: {
     facelets: null as string | null, version: 0, hardwareReset: false, listeners: new Set<() => void>(),
     onMove: undefined as NonNullable<Parameters<typeof useBluetoothCube>[0]>['onMove'],
+    onConnectionEvent: undefined as NonNullable<Parameters<typeof useBluetoothCube>[0]>['onConnectionEvent'],
   },
 }));
 
@@ -59,6 +60,7 @@ vi.mock('@/lib/bluetooth', async importOriginal => ({
   useBluetoothCube: (options: Parameters<typeof useBluetoothCube>[0]) => {
     useSyncExternalStore(subscribeDevice, () => mock.device.version);
     mock.device.onMove = options?.onMove;
+    mock.device.onConnectionEvent = options?.onConnectionEvent;
     return {
       status: { connected: !!mock.device.facelets, deviceId: 'cube', deviceName: 'GAN16ui', brand: 'gan-v4', hasGyro: true, battery: null },
       facelets: mock.device.facelets,
@@ -357,7 +359,70 @@ describe('competition arena acceptance', () => {
     expect(mock.arenaPhase).not.toHaveBeenCalled();
   });
 
-  it('toggles replay on any immediate inverse pair and ignores old packets and the next scramble', async () => {
+  it('keeps the device panel open until the new cube selection is remembered', async () => {
+    vi.stubGlobal('navigator', { bluetooth: { requestDevice: vi.fn() } });
+    const finish = Promise.withResolvers<void>();
+    mock.connect.mockImplementationOnce(async (pick?: Parameters<ReturnType<typeof useBluetoothCube>['connect']>[0]) => {
+      publishDevice(SOLVED_SMART_CUBE_FACELETS);
+      await finish.promise;
+      pick?.onDeviceConnected?.('new-cube');
+    });
+    function Connect() {
+      const cube = useCompetitionCube({
+        id: 'weekly', duel: false, smart: true, roomId: null, credentials: null, roundNumber: 1,
+        round: null, offset: 0, settled: true, refresh: mock.refresh, rememberDevice: true,
+      });
+      return createElement('button', { onClick: () => cube.openDevice(true, true) }, cube.deviceOpen ? 'Panel open' : 'Panel closed');
+    }
+    await act(async () => root.render(createElement(Connect)));
+    await click(host.querySelector('button')!);
+    expect(host.textContent).toBe('Panel open');
+    await act(async () => finish.resolve());
+    expect(host.textContent).toBe('Panel closed');
+    expect(localStorage.getItem('cuberoot.timer.lastCubeDeviceId')).toBe('new-cube');
+    expect(mock.disconnect).not.toHaveBeenCalled();
+  });
+
+  it('preserves a live weekly attempt when effects rerun and submits only a genuine disconnect', async () => {
+    const transport = {
+      firstTurnRequired: true, keepScrambleUntilAligned: true, retainInterrupted: true,
+      start: vi.fn().mockResolvedValue({ runId: 'weekly-run' }),
+      phase: vi.fn().mockResolvedValue({}),
+      report: vi.fn(),
+    };
+    const issuedAt = new Date(Date.now() - 1000).toISOString();
+    const offset = Date.now() - performance.now();
+    function WeeklyProbe({ inspectAt }: { inspectAt: string | null }) {
+      const cube = useCompetitionCube({
+        id: 'weekly', duel: false, smart: true, roomId: null, credentials: null, roundNumber: 1,
+        round: { number: 1, issued: issuedAt, scramble: 'R U', inspectAt },
+        settled: false, offset, refresh: mock.refresh, transport,
+      });
+      return createElement('output', null, cube.interrupted ? 'interrupted' : cube.phase?.kind);
+    }
+    const render = (mode: 'visible' | 'hidden', inspectAt: string | null) =>
+      act(async () => root.render(createElement(Activity, { mode, children: createElement(WeeklyProbe, { inspectAt }) })));
+    await render('visible', null);
+    await act(async () => publishDevice(smartCubeTargetFacelets('R U')!, 'U'));
+    expect(host.textContent).toBe('confirming');
+    expect(transport.start).toHaveBeenCalledOnce();
+
+    const inspectAt = new Date().toISOString();
+    await render('hidden', inspectAt);
+    await render('visible', inspectAt);
+    expect(host.textContent).toBe('confirming');
+    expect(transport.start).toHaveBeenCalledOnce();
+    expect(transport.phase).not.toHaveBeenCalled();
+
+    await act(async () => {
+      mock.device.onConnectionEvent?.({ kind: 'disconnected', reason: 'gatt-lost' });
+      publishDevice(null);
+    });
+    expect(host.textContent).toBe('finished');
+    expect(transport.phase).toHaveBeenCalledExactlyOnceWith('disconnected', expect.any(String), undefined, undefined, undefined);
+  });
+
+  it('toggles replay after a full forward and reverse gesture and ignores old packets and the next scramble', async () => {
     vi.useFakeTimers();
     vi.stubGlobal('matchMedia', (media: string) => ({
       media, matches: false, addEventListener() {}, removeEventListener() {},
@@ -379,24 +444,27 @@ describe('competition arena acceptance', () => {
       }
     });
 
+    const gesture = (right: string, up: string, at: number): Array<[string, number]> =>
+      [right, up, right + "'", up + "'", up, right, up + "'", right + "'"].map((move, index) => [move, at + index * 50]);
+
     expect(isOpen()).toBe(false);
     await emit([['B', 10], ["F'", 20], ['U2', 30], ['L', 40], ["L'", 1050]]);
     expect(isOpen()).toBe(false);
     await emit([['D', 1060], ["D'", 1100, true]]);
     expect(isOpen()).toBe(false);
-    await emit([["R'", 1200], ['R', 1500]]);
+    await emit(gesture('R', 'U', 1200));
     expect(isOpen()).toBe(true);
-    await emit([['F', 1600], ["F'", 1690]]);
+    await emit(gesture('F', 'U', 1600));
     expect(document.querySelector('.timer-solve-detail-overlay--closing')).toBeTruthy();
     await act(async () => { await vi.advanceTimersByTimeAsync(160); });
     expect(isOpen()).toBe(false);
-    await emit([['B', 1810], ["B'", 1910]]);
+    await emit(gesture('B', 'U', 2010));
     expect(isOpen()).toBe(true);
 
     await act(async () => root.render(createElement(DeviceProbe, { scramble: 'U F' })));
     await act(async () => { await vi.advanceTimersByTimeAsync(160); });
     expect(isOpen()).toBe(false);
-    await emit([['U', 2020], ["U'", 2100]]);
+    await emit(gesture('U', 'F', 2420));
     expect(isOpen()).toBe(false);
   });
 
@@ -417,8 +485,9 @@ describe('competition arena acceptance', () => {
     });
     const open = () => document.querySelector('.timer-solve-detail-modal--bounded');
     const turn = () => act(async () => {
-      mock.device.onMove?.('D', performance.now(), SOLVED_SMART_CUBE_FACELETS);
-      mock.device.onMove?.("D'", performance.now(), SOLVED_SMART_CUBE_FACELETS);
+      for (const move of ['D', 'L', "D'", "L'", 'L', 'D', "L'", "D'"]) {
+        mock.device.onMove?.(move, performance.now(), SOLVED_SMART_CUBE_FACELETS);
+      }
     });
     await turn();
     await vi.waitFor(() => expect(open()?.querySelector('[data-replay-countdown] time')?.textContent).toBe('00:01'));

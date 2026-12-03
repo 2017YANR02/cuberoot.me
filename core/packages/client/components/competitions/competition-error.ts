@@ -1,6 +1,16 @@
 import { tr, type Msg } from '@/i18n/tr';
 
 const messages: Record<string, Msg> = {
+  'Official competition authorization is required': { zh: '请从正式比赛官网发起操作。', en: 'Open the competition on the official website to continue.' },
+  'Official competition session required. Refresh this page or sign in again.': {
+    zh: '请刷新官网页面或重新登录，再继续比赛。', en: 'Refresh the official competition page or sign in again to continue.',
+  },
+  'Invalid or expired competition authorization': { zh: '比赛请求已失效，请重试。', en: 'Competition authorization expired. Retry the request.' },
+  'Competition signing is unavailable': { zh: '比赛服务暂时不可用。', en: 'The competition service is temporarily unavailable.' },
+  'The host organization needs an active referee': { zh: '主办机构至少需要一名有监督权限的有效成员。', en: 'The host organization needs at least one active member with referee permissions.' },
+  'Only eligible referees from the host organization may claim supervision': { zh: '领取监督任务需要主办机构的监督权限，且本场未报名参赛。', en: 'Claiming requires referee access in the host organization and no entry in this event.' },
+  'Finish or release your current supervision assignment first': { zh: '请先完成或释放当前监督任务。', en: 'Finish or release your current assignment first.' },
+  'Only an unstarted assignment may be released': { zh: '这项任务已开赛，无法退回队列。', en: 'This assignment has started and cannot be returned to the queue.' },
   'Competition not found': { zh: '找不到这场比赛。', en: 'Competition not found.' },
   'Organizer application must be approved before competition publication': {
     zh: '主办资格审核通过后才能发布比赛。', en: 'Your organizer application must be approved before publication.',
@@ -38,6 +48,18 @@ const messages: Record<string, Msg> = {
   },
   'Close ended sessions and review their results before finalization': {
     zh: '请先处理未完赛的场次，并复核成绩。', en: 'Close unfinished sessions and review their results before finalizing.',
+  },
+  'Complete the outstanding result reviews before finalization': {
+    zh: '先处理待复核的成绩，再定稿。', en: 'Resolve pending result reviews before finalizing.',
+  },
+  'Online elimination competitions require video supervision': {
+    zh: '线上淘汰赛需要视频监考。', en: 'Online elimination competitions require video supervision.',
+  },
+  'This seat changed. Refresh before making a ruling': {
+    zh: '这个席位的成绩已更新，请重新核对后裁决。', en: 'This seat has changed. Check the updated result before ruling.',
+  },
+  'The judge and this entrant must be connected by video. If the recording needs review, place the result on hold': {
+    zh: '裁判和该选手须接入同一桌视频。需要回看录像时，请暂挂成绩。', en: 'The judge and this entrant must be in the same video room. Hold the result if a recording needs review.',
   },
 };
 

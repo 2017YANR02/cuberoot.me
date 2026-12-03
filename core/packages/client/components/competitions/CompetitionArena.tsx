@@ -4,7 +4,7 @@ import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRe
 import dynamic from 'next/dynamic';
 import { CircleCheck, CircleMinus, Play, Trophy } from 'lucide-react';
 import AppLink from '@/components/AppLink';
-import { competitionHref, competitionTitle } from '@/lib/competition-links';
+import { competitionHref, competitionTitle, competitionWatchHref } from '@/lib/competition-links';
 import { COMPETITION_CHECK_IN_LEAD_MS, type Solve } from '@cuberoot/shared/timer';
 import { smartCubeTargetFacelets } from '@cuberoot/shared/smart-cube/cubie';
 import MoreToggle from '@/components/MoreToggle';
@@ -20,7 +20,7 @@ import {
   nextCompetitionSelfAttempt, readyCompetitionDuel, setCompetitionArenaPhase,
   type CompetitionCheckInDevice, type CompetitionCheckInProof, type CompetitionSelfResult,
   type CompetitionArenaAttempt, type CompetitionArenaPlayer, type CompetitionArenaSnapshot, type CompetitionAttemptResult,
-  type CompetitionBracketMatch, type CompetitionBracketStanding, type CompetitionDuelGame, type CompetitionRegistration, type CompetitionSolveMetrics, type OnlineCompetition,
+  type CompetitionBracketMatch, type CompetitionBracketStanding, type CompetitionRegistration, type CompetitionSolveMetrics, type OnlineCompetition,
 } from '@/lib/online-competition-api';
 import { persistItem } from '@/lib/safe-storage';
 import { ResizeDivider } from '@app-foundation/navigation-ui/resize-divider';
@@ -28,60 +28,24 @@ import '@app-foundation/navigation-ui/resize-divider.css';
 import { useCompetitionCube } from './useCompetitionCube';
 import { canResetCompetitionCube } from './competition-cube-reset';
 import { CompetitionDnfButton } from './CompetitionPriority';
-import { SmartScramble, ArenaBoardToggle, ArenaCountdown, ArenaLobby, ArenaReadinessDeadline, ArenaIdentity, ArenaLocalCube, ArenaRemoteCube, ArenaReadout, ArenaStatus, ArenaTop, arenaPersonReadout, type ArenaCube, type Readout } from './CompetitionArenaParts';
+import { SmartScramble, ArenaBoardToggle, ArenaCountdown, ArenaLobby, ArenaReadinessDeadline, ArenaIdentity, ArenaLocalCube, ArenaRemoteCube, ArenaReadout, ArenaStatus, ArenaTop, ArenaDuelScore, ArenaOpponentStrip, ArenaSeatStatus, arenaPersonReadout, type ArenaCube, type Readout } from './CompetitionArenaParts';
 import type { CompetitionStageReplaySource } from './CompetitionStageReplay';
+import { CompetitionGestureGuide } from './CompetitionGestureGuide';
 import { CompetitionReplayButton, CompetitionReplayDialog, replaySolve } from './CompetitionReconstruction';
 import { ao5ReportData, CompetitionRank, CompetitionReport, CompetitionReportShare, useCompetitionResults } from './CompetitionReport';
-import { attemptValue, competitionAo5, competitionBracketRound, competitionMatchCode, competitionMatchFeeder, rankArena, validResult } from './competition-results';
+import { attemptText, attemptValue, competitionBracketRound, competitionMatchCode, competitionMatchFeeder, rankArena, validResult } from './competition-results';
 import { CompetitionSelfTimer } from './CompetitionSelfTimer';
 import { CompetitionMatchEnter, CompetitionMatchFeeder, CompetitionMatchPassport } from './CompetitionMatchPassport';
 import { DuelTimer } from './DuelTimer';
 import type { CompetitionCameraState } from './CompetitionVideoRoom';
 import { CompetitionVideoWindow } from './CompetitionVideoWindow';
-import { ArenaStageUpper, CompetitionArenaFrame, animateArenaPosition } from './CompetitionArenaFrame';
+import { ArenaDuelLayout, ArenaStage, ArenaStageUpper, CompetitionArenaFrame, animateArenaPosition } from './CompetitionArenaFrame';
+import { ArenaAttemptsDock, ArenaDuelGames, gameMargin } from './CompetitionArenaScores';
+import { useCompetitionSnapshot } from './useCompetitionSnapshot';
+import { CompetitionEvidenceFiles } from './CompetitionEvidenceFiles';
 
 const VideoRoom = dynamic(() => import('./CompetitionVideoRoom').then(module => module.CompetitionVideoRoom), { ssr: false });
 const SelfCamera = dynamic(() => import('./CompetitionVideoRoom').then(module => module.CompetitionSelfCamera), { ssr: false });
-
-function useSnapshot<T extends { serverNow: string }>(id: string | null, load: (id: string) => Promise<T>) {
-  const [snapshot, setSnapshot] = useState<{ id: string; value: T; offset: number } | null>(null);
-  const [error, setError] = useState('');
-  const read = useRef<() => void>(() => {});
-  const refresh = useCallback(() => read.current(), []);
-  useEffect(() => {
-    if (!id) return;
-    let active = true;
-    let pending = false;
-    let queued = false;
-    const get = async (urgent = false) => {
-      if (!active) return;
-      if (pending) { queued ||= urgent; return; }
-      pending = true;
-      queued = false;
-      const sent = performance.now();
-      try {
-        const value = await load(id);
-        const received = performance.now();
-        if (active) {
-          const measured = Date.parse(value.serverNow) - (sent + received) / 2;
-          setSnapshot(previous => ({ id, value, offset: previous?.id === id && Math.abs(previous.offset - measured) < 100 ? previous.offset : measured }));
-          setError('');
-        }
-      } catch (cause) {
-        if (active) setError(cause instanceof Error ? cause.message : String(cause));
-      } finally {
-        pending = false;
-        if (queued) void get();
-      }
-    };
-    read.current = () => void get(true);
-    void get();
-    const timer = setInterval(() => { if (document.visibilityState === 'visible') void get(); }, 1200);
-    document.addEventListener('visibilitychange', refresh);
-    return () => { active = false; clearInterval(timer); document.removeEventListener('visibilitychange', refresh); };
-  }, [id, load, refresh]);
-  return { snapshot: snapshot?.id === id ? snapshot : null, error, refresh };
-}
 
 function useReveal(at: number | null, refresh: () => void) {
   useEffect(() => {
@@ -184,10 +148,6 @@ function localReadout(cube: ArenaCube, fallback: Readout): Readout {
   return { stage: phase.kind, at: phase.at, ...(phase.kind === 'running' ? { inspectionMs: phase.inspectionMs } : {}) };
 }
 
-function attemptText(result: CompetitionAttemptResult | CompetitionArenaAttempt | null, project: string) {
-  return result?.penalty ? formatWcaResult(attemptValue(result), project, 'single') + (result.penalty === '+2' ? ' (+2)' : '') : '—';
-}
-
 function rankAo5Arena(value: CompetitionArenaSnapshot | undefined, registration: CompetitionRegistration, checkedIn: boolean, number: number) {
   const pending = new Map<string, CompetitionArenaPlayer>();
   for (const player of value?.lobbyPlayers ?? []) {
@@ -262,45 +222,6 @@ function ArenaRankings({ rows, id, project, finished, final = false, overall = f
   </aside>;
 }
 
-function AttemptsDock({ id, project, number, attempts, recentReplay, replayAllowed }: {
-  id: string; project: string; number: number; attempts: CompetitionArenaAttempt[];
-  recentReplay: ArenaCube['recentReplay']; replayAllowed: boolean;
-}) {
-  const t = useT();
-  const scores = attempts.flatMap(attempt => validResult(attempt) ?? []);
-  const summary = competitionAo5(scores, project);
-  const projectingFinalAttempt = number === 5 && scores.length === 4;
-  return <div className="competition-arena-dock">
-    <ol aria-label={t('个人五把成绩', 'Your five attempts')}>
-      {Array.from({ length: 5 }, (_, index) => {
-        const n = index + 1;
-        const attempt = attempts.find(a => a.attemptNumber === n);
-        const label = attempt?.penalty === '+2' ? formatWcaResult(attemptValue(attempt), project, 'single') : attemptText(attempt ?? null, project);
-        const candidate = recentReplay?.number === n ? recentReplay.solve : undefined;
-        const localReplay = attempt?.penalty === 'DNF' && candidate?.penalty !== 'DNF' ? undefined : candidate;
-        return <li key={n} data-current={number === n || undefined} data-recorded={!!attempt?.penalty || undefined}
-          aria-current={number === n ? 'step' : undefined}>
-          <span>#{n}</span><strong data-dnf={attempt?.penalty === 'DNF' || undefined}>
-            {replayAllowed && (attempt?.replay || localReplay)
-              ? <CompetitionReplayButton registrationId={id} number={n} localReplay={localReplay}>{label}</CompetitionReplayButton>
-              : label}
-          </strong>
-          {attempt?.penalty === '+2' && <small>+2</small>}
-        </li>;
-      })}
-    </ol>
-    <div className="competition-arena-summary">
-      {scores.length > 0 && <span>{t('最佳', 'Best')} <strong>{formatWcaResult(summary.best, project, 'single')}</strong></span>}
-      {scores.length >= 3 && (scores.length === 5 ? <span>Ao5 <strong>{formatWcaResult(summary.average, project, 'average')}</strong></span>
-        : <span className="competition-arena-projection" data-final-attempt={projectingFinalAttempt || undefined}>
-          {projectingFinalAttempt && <span>{t('第五把平均范围', 'Ao5 range before attempt 5')}</span>}
-          <span>BPA <strong>{formatWcaResult(summary.bpa, project, 'average')}</strong></span>
-          <span>WPA <strong>{formatWcaResult(summary.wpa, project, 'average')}</strong></span>
-        </span>)}
-    </div>
-  </div>;
-}
-
 export function CompetitionAo5Arena({ competition, registration, legacySeat, reviewActions, onCheckedIn, onFinished, resultRevision = 0 }: {
   competition: OnlineCompetition; registration: CompetitionRegistration; legacySeat: ReactNode; reviewActions?: ReactNode;
   onCheckedIn?: () => void; onFinished?: () => void; resultRevision?: number;
@@ -332,7 +253,7 @@ export function CompetitionAo5Arena({ competition, registration, legacySeat, rev
   const id = registration.id;
   const smart = registration.device === 'smart';
   const supervised = registration.sessionKind === 'supervised';
-  const { snapshot, error, refresh } = useSnapshot(id, getCompetitionArena);
+  const { snapshot, error, refresh } = useCompetitionSnapshot(id, getCompetitionArena);
   const [camera, setCamera] = useState<CompetitionCameraState>('disconnected');
   const value = snapshot?.value;
   const offset = snapshot?.offset ?? 0;
@@ -455,41 +376,49 @@ export function CompetitionAo5Arena({ competition, registration, legacySeat, rev
           <span>{t('榜首', 'Leader')} {attemptText(rows[0].current ?? null, registration.project)}</span>
           <span>{t('完赛', 'Finished')} {finished}/{rows.length}</span>
         </>}>{leaderboard}</ArenaBoardToggle>
-        <section className="competition-arena-stage" data-stage={readout.stage}>
-          {readiness}
-          <div ref={stageCore} className="competition-stage-core">
-            <ArenaStageUpper>
-              {showScramble && <SmartScramble round={number} scramble={value?.scramble ?? ''} cube={cube} readout={readout} smart={smart} />}
-              {showCheckIn && lobbyAt !== null && value?.waitingForStart && <ArenaLobby at={lobbyAt}
-                total={value.totalEntrants} ready={value.readyCount} />}
-              {countdownAt !== null && <ArenaCountdown key={number} at={countdownAt} number={number} />}
-              {settling && <p className="competition-arena-finish" role="status">{t('五把完成', 'Five attempts complete')}</p>}
-            </ArenaStageUpper>
-            {ordinaryTimer ? <OrdinaryAo5Attempt key={number} id={id} number={number} project={registration.project}
-              preview={<ArenaLocalCube project={registration.project} scramble={value?.scramble ?? ''} />}
-              supervised={supervised} refresh={refresh} />
-              : <>
-                <div className="competition-stage-center" data-timer={!smart || undefined}>
-                  {smart ? <ArenaLocalCube cube={cube} project={registration.project} scramble={value?.scramble ?? ''}
-                    replay={showCheckIn ? null : replaySource} /> : readoutView}
-                </div>
-                <div className="competition-stage-reading">
-                  {!value && (error ? <p role="alert">{competitionErrorMessage(error, t('赛场加载失败，正在重试。', 'Could not load the arena. Retrying…'))}</p> : <LoadingIndicator>{t('正在打开赛场…', 'Opening arena…')}</LoadingIndicator>)}
-                  {showCheckIn && <SmartCubeCheckInPrompt cube={cube} pending={checkIn.pending} released={!!opened} />}
-                  {smart && !showCheckIn && readoutView}
-                  {smart && !showCheckIn && cube.phase?.kind === 'running' &&
-                    <CompetitionDnfButton key={number} onConfirm={cube.abandon} />}
-                  {!showCheckIn && !showReadout && lobbyAt !== null && value?.waitingForStart && <ArenaLobby at={lobbyAt}
-                    total={value.totalEntrants} ready={value.readyCount} />}
-                  {!showCheckIn && !showReadout && value?.completed && !value.seated && <p role="status">{t('本场轮次已结束', 'All rounds have ended')}</p>}
-                </div>
-              </>}
-            <div className="competition-stage-dock">
-              <AttemptsDock id={id} project={registration.project} number={displayNumber} attempts={own?.attempts ?? []}
-                recentReplay={recentReplay} replayAllowed={!['running', 'inspecting', 'confirming'].includes(readout.stage)} />
-            </div>
+        <ArenaStage stage={readout.stage} support={readiness} coreRef={stageCore}>
+          <ArenaStageUpper>
+            {showScramble && <SmartScramble round={number} scramble={value?.scramble ?? ''} cube={cube} readout={readout} smart={smart} />}
+            {showCheckIn && lobbyAt !== null && value?.waitingForStart && <ArenaLobby at={lobbyAt}
+              total={value.totalEntrants} ready={value.readyCount} />}
+            {countdownAt !== null && <ArenaCountdown key={number} at={countdownAt} number={number} />}
+            {settling && <p className="competition-arena-finish" role="status">{t('五把完成', 'Five attempts complete')}</p>}
+          </ArenaStageUpper>
+          {ordinaryTimer ? <OrdinaryAo5Attempt key={number} id={id} number={number} project={registration.project}
+            preview={<ArenaLocalCube project={registration.project} scramble={value?.scramble ?? ''} />}
+            supervised={supervised} refresh={refresh} />
+            : <>
+              <div className="competition-stage-center" data-timer={!smart || undefined}>
+                {smart ? <ArenaLocalCube cube={cube} project={registration.project} scramble={value?.scramble ?? ''}
+                  replay={showCheckIn ? null : replaySource} /> : readoutView}
+              </div>
+              <div className="competition-stage-reading">
+                {!value && (error ? <p role="alert">{competitionErrorMessage(error, t('赛场加载失败，正在重试。', 'Could not load the arena. Retrying…'))}</p> : <LoadingIndicator>{t('正在打开赛场…', 'Opening arena…')}</LoadingIndicator>)}
+                {showCheckIn && <SmartCubeCheckInPrompt cube={cube} pending={checkIn.pending} released={!!opened} />}
+                {smart && !showCheckIn && readoutView}
+                {smart && !showCheckIn && cube.phase?.kind === 'running' &&
+                  <CompetitionDnfButton key={number} onConfirm={cube.abandon} />}
+                {!showCheckIn && !showReadout && lobbyAt !== null && value?.waitingForStart && <ArenaLobby at={lobbyAt}
+                  total={value.totalEntrants} ready={value.readyCount} />}
+                {!showCheckIn && !showReadout && value?.completed && !value.seated && <p role="status">{t('本场轮次已结束', 'All rounds have ended')}</p>}
+                {registration.pooledSeat && checkIn.confirmed && !value?.seated && !value?.completed && lobbyAt === null &&
+                  <p role="status">{t('已检录，等待机构裁判监督。', 'Checked in. Waiting for an organization referee.')}</p>}
+                <CompetitionGestureGuide autoExpand={showCheckIn || readout.stage === 'idle'}
+                  enabled={smart && !!value && !completed && (showCheckIn || readout.stage === 'idle' || readout.stage === 'finished')} />
+              </div>
+            </>}
+          <div className="competition-stage-dock">
+            <ArenaAttemptsDock project={registration.project} number={displayNumber} attempts={own?.attempts ?? []}
+              renderAttempt={['running', 'inspecting', 'confirming'].includes(readout.stage) ? undefined : (label, number) => {
+                const attempt = own?.attempts.find(item => item.attemptNumber === number);
+                const candidate = recentReplay?.number === number ? recentReplay.solve : undefined;
+                const localReplay = attempt?.penalty === 'DNF' && candidate?.penalty !== 'DNF' ? undefined : candidate;
+                return attempt?.replay || localReplay
+                  ? <CompetitionReplayButton registrationId={id} number={number} localReplay={localReplay}>{label}</CompetitionReplayButton>
+                  : label;
+              }} />
           </div>
-        </section>
+        </ArenaStage>
       </div>
     </CompetitionArenaFrame>;
 
@@ -536,6 +465,10 @@ function Ao5Settlement({ competition, registration, attempts, players, resultRev
           <AppLink className="competition-primary" href={`${competitionHref(competition.slug || competition.id)}#competition-results`} prefetch={false}>
             {t('查看比赛总榜', 'View overall results')}
           </AppLink>
+          {competition.status === 'published' && !competition.finishedAt && <AppLink className="competition-secondary"
+            href={`${competitionHref(competition.slug || competition.id)}#competition-solo-tables`} prefetch={false}>
+            {t('继续观赛', 'Keep watching')}
+          </AppLink>}
         </div>
         {reviewActions && <details className="competition-rules">
           <MoreToggle as="summary">{t('成绩复核', 'Result review')}</MoreToggle>
@@ -635,14 +568,14 @@ function DuelCubeSeats({ cube, project, scramble, own, opponent, remote, playerI
   return <div className="competition-arena-duel-grid">
     <section className="competition-arena-seat competition-arena-seat--own" data-stage={own.stage}>
       <div className="competition-seat-model">
-        <header><SeatStatus value={own} /></header>
+        <header><ArenaSeatStatus value={own} /></header>
         <ArenaLocalCube cube={cube} project={project} scramble={scramble} replay={replay} />
       </div>
       {readouts && own.stage !== 'scrambling' && <ArenaReadout value={own} project={project} moves={cube.moves} finishedMetrics={ownMetrics} plain />}
     </section>
     <section className="competition-arena-seat competition-arena-seat--opponent" data-stage={opponent.stage}>
       <div className="competition-seat-model">
-        <header><SeatStatus value={opponent} /></header>
+        <header><ArenaSeatStatus value={opponent} /></header>
         <ArenaRemoteCube project={project} scramble={scramble} smart remote={remote} playerId={playerId} stage={opponent.stage} />
       </div>
       {readouts && ['running', 'inspecting', 'confirming', 'finished'].includes(opponent.stage) &&
@@ -661,7 +594,7 @@ export function CompetitionDuelArena({ id = '', competition, checkInEntry, match
 }) {
   const t = useT();
   const lang = useLang();
-  const { snapshot, error, refresh } = useSnapshot(id || null, getCompetitionDuel);
+  const { snapshot, error, refresh } = useCompetitionSnapshot(id || null, getCompetitionDuel);
   const [localTimer, setLocalTimer] = useState<{ key: string; value: Readout } | null>(null);
   const [camera, setCamera] = useState<CompetitionCameraState>('disconnected');
   const [replay, setReplay] = useState<{ own: Solve | null; opponent: Solve | null; gameNumber: number } | null>(null);
@@ -670,6 +603,7 @@ export function CompetitionDuelArena({ id = '', competition, checkInEntry, match
   const offset = snapshot?.offset ?? 0;
   const smart = (duel?.device ?? checkInEntry?.device) === 'smart';
   const game = duel?.activeGame;
+  const reviewStatus = game?.ownReviewStatus;
   const number = duel?.gameNumber ?? 1;
   const timerKey = `${id}:${number}`;
   const onTimerReadout = useCallback((value: Readout | null) => setLocalTimer(current =>
@@ -690,7 +624,7 @@ export function CompetitionDuelArena({ id = '', competition, checkInEntry, match
   const cube = useCompetitionCube({
     id: id || checkInEntry?.id || '', duel: true, smart, roomId: !done && duel?.eventId === competition.id ? id : null, credentials: duel?.credentials ?? null,
     roundNumber: number, round: opened && duel?.scramble ? { number, issued: opened, scramble: duel.scramble, inspectAt: game?.inspectAt ?? null } : null,
-    settled: !!duel?.ownResult || !!done || duel?.eventId !== competition.id, offset, refresh,
+    settled: !!duel?.ownResult || !!reviewStatus || !!done || duel?.eventId !== competition.id, offset, refresh,
   });
   const registrationId = duel?.eventId === competition.id ? duel.registrationId : checkInEntry?.id;
   const canCheckIn = !!(duel?.canPlay || checkInEntry?.canCheckIn);
@@ -801,7 +735,8 @@ export function CompetitionDuelArena({ id = '', competition, checkInEntry, match
   const nextPlayable = next?.nextMatchStatus === 'ready' || next?.nextMatchStatus === 'in_progress';
   const feeder = nextMatch && duel.registrationId ? competitionMatchFeeder(matches ?? [], nextMatch.id, duel.registrationId) : null;
   const competitionFinished = next?.outcome === 'champion' || next?.outcome === 'runner_up' || next?.outcome === 'eliminated';
-  const won = duel.ownScore > duel.opponentScore || ['champion', 'advanced'].includes(next?.outcome ?? '') || (!!match?.winner && match.winner === duel.registrationId);
+  const won = duel.forfeitReason === 'disqualification' ? next?.outcome !== 'eliminated'
+    : duel.ownScore > duel.opponentScore || ['champion', 'advanced'].includes(next?.outcome ?? '') || (!!match?.winner && match.winner === duel.registrationId);
   const champion = next?.outcome === 'champion';
   const finished = Number(own.stage === 'finished') + Number(opponent.stage === 'finished');
   const beforeSolve = !opened || own.stage === 'scrambling';
@@ -815,29 +750,11 @@ export function CompetitionDuelArena({ id = '', competition, checkInEntry, match
   const ownIdentity = duel.ownIdentity ?? { name: duel.ownName, wcaId: null, countryCode: null };
   const opponentIdentity = duel.opponentIdentity ?? { name: duel.opponentName, wcaId: null, countryCode: null };
   const showScramble = opened && (own.stage === 'scrambling' || (smart && !['finished', 'idle'].includes(own.stage)));
-  const showTimer = opened && !smart && !duel.ownResult;
+  const showTimer = opened && !smart && !duel.ownResult && !reviewStatus;
   const showCameraGate = cameraGate && !done;
   const ownStanding = standings?.find(row => row.id === duel.registrationId);
-  const certificate = !!competition.finalizedAt && competitionFinished;
-  const opponentProgress = { idle: 0, scrambling: 1, confirming: 2, inspecting: 2, running: 3, finished: 4 }[opponent.stage];
-  const points = (score: number) => <span className="competition-arena-points" aria-hidden="true">
-    {Array.from({ length: Math.floor(bestOf / 2) + 1 }, (_, index) => <i key={index} data-scored={index < score || undefined} />)}
-  </span>;
-  const games = (rows: CompetitionDuelGame[]) => <table className="competition-duel-games">
-    <thead><tr><th scope="col">{t('局次', 'Game')}</th>
-      <th scope="col">{displayCuberName(ownIdentity.name, lang === 'zh')}</th>
-      <th scope="col">{t('胜负差', 'Margin')}</th>
-      <th scope="col">{displayCuberName(opponentIdentity.name, lang === 'zh')}</th>
-    </tr></thead>
-    <tbody>{rows.map(game => <GameRow key={game.gameNumber} game={game} project={duel.project}
-      replay={replayAllowed && (game.ownReplay || game.opponentReplay) ? <button className="competition-secondary competition-replay-button" type="button"
-        onClick={() => void openReplay(game.gameNumber)} aria-label={t('查看本局复盘', 'Replay this game')}><Play size={14} /></button> : undefined} />)}</tbody>
-  </table>;
-  const score = <div className="competition-arena-score">
-    <div data-leading={duel.ownScore > duel.opponentScore || undefined}><ArenaIdentity person={ownIdentity} />{points(duel.ownScore)}</div>
-    <strong>{duel.ownScore} : {duel.opponentScore}</strong>
-    <div data-leading={duel.opponentScore > duel.ownScore || undefined}><ArenaIdentity person={opponentIdentity} />{points(duel.opponentScore)}</div>
-  </div>;
+  const certificate = !!competition.finalizedAt && competitionFinished && !(duel.forfeitReason === 'disqualification' && !won);
+  const score = <ArenaDuelScore bestOf={bestOf} a={ownIdentity} b={opponentIdentity} scoreA={duel.ownScore} scoreB={duel.opponentScore} />;
   const readiness = duel.canPlay && (duel.requiresSupervision || requiresLocal || error || checkIn.error || readyError || cube.syncError) &&
     <ArenaReadiness preparing={preparing} videoId={duel.requiresSupervision ? duel.id : null} checkingIn={checkIn.pending}
       supervisorIdentity={duel.supervisorVideoIdentity} camera={camera} onCameraState={setCamera} localCamera={requiresLocal}
@@ -854,8 +771,7 @@ export function CompetitionDuelArena({ id = '', competition, checkInEntry, match
         : showCameraGate ? <span className="competition-arena-status">{t('等待开启摄像头', 'Waiting for camera')}</span>
           : <ArenaStatus readout={own} countdownAt={countdownAt} finished={finished} total={2} showSolveLimit={false}
             completed={done} matchOnly={!competitionFinished} ready={ready} correction={cube.guidance.correctionActive} cube={smart ? cube : undefined} />} />,
-    <div className="competition-duel-layout" data-smart={smart || undefined} data-ordinary={!smart && !done || undefined}
-      data-report={done || undefined} data-arena-content={!done || undefined}>
+    <ArenaDuelLayout smart={smart} report={done}>
     {done ? <div className="competition-arena-report-scroll"><div className="competition-duel-report" data-arena-content>
       <section className="competition-duel-result" data-outcome={champion ? 'champion' : won ? 'won' : 'lost'}>
         <div>{champion ? <Trophy size={29} aria-hidden /> : won ? <CircleCheck size={26} aria-hidden /> : <CircleMinus size={26} aria-hidden />}
@@ -864,7 +780,9 @@ export function CompetitionDuelArena({ id = '', competition, checkInEntry, match
         <p className="competition-muted"><span className="competition-code">{code} (BO{bestOf})</span>{draws > 0 && ` (${t(`含 ${draws} 局平局加赛`, `includes ${draws} tied replay games`)})`}</p>
         {score}
       </section>
-      {history.length > 0 && games(history)}
+      {history.length > 0 && <ArenaDuelGames rows={history} project={duel.project} a={ownIdentity.name} b={opponentIdentity.name}
+        renderReplay={game => replayAllowed && (game.ownReplay || game.opponentReplay) ? <button className="competition-secondary competition-replay-button" type="button"
+          onClick={() => void openReplay(game.gameNumber)} aria-label={t('查看本局复盘', 'Replay this game')}><Play size={14} /></button> : null} />}
       {replayError && <p role="alert">{t('复盘加载失败', 'Replay unavailable')}</p>}
       <CompetitionMatchPassport title={next?.nextMatchId ? t('下一场赛程', 'Next match passport') : t('最终结果', 'Final result')}
         code={nextCode ? `${nextCode} (${nextRound})` : undefined}
@@ -873,9 +791,17 @@ export function CompetitionDuelArena({ id = '', competition, checkInEntry, match
         action={next?.nextMatchId && nextPlayable ? <CompetitionMatchEnter onEnter={() => onNextMatch(next.nextMatchId!)} /> : undefined}>
         {feeder ? <CompetitionMatchFeeder feeder={feeder} /> : next?.nextMatchStatus === 'pending' && <p>{t(`等待${nextRound}对手产生`, `Waiting for a ${nextRound} opponent`)}</p>}
         {next?.nextOpponentName && <p>{displayCuberName(next.nextOpponentName, lang === 'zh')}</p>}
-        {duel.forfeitReason && <p>{duel.forfeitReason === 'double_no_show' ? t('双方弃权', 'Double walkover') : t('本场以弃权判定', 'Match decided by walkover')}</p>}
+        {duel.forfeitReason && <p>{duel.forfeitReason === 'disqualification' ? won
+          ? t('对手已被取消本场比赛资格。', 'The opponent was disqualified from this competition.')
+          : t('你的本场比赛资格已取消。', 'You were disqualified from this competition.')
+          : duel.forfeitReason === 'double_no_show' ? t('双方弃权', 'Double walkover') : t('本场以弃权判定', 'Match decided by walkover')}</p>}
       </CompetitionMatchPassport>
       <div className="competition-duel-report-dock">
+        {competition.status === 'published' && !competition.finishedAt && !competition.finalizedAt &&
+          <AppLink className={!won && !nextPlayable ? 'competition-primary' : 'competition-secondary'}
+            href={competitionWatchHref(competition.slug || competition.id)} prefetch={false}>
+            {t('继续观赛', 'Keep watching')}
+          </AppLink>}
         <AppLink className="competition-secondary" href={`${competitionHref(competition.slug || competition.id)}#competition-bracket`}>
           {t('返回对阵图', 'Back to bracket')}
         </AppLink>
@@ -892,92 +818,61 @@ export function CompetitionDuelArena({ id = '', competition, checkInEntry, match
     </div></div> : <>
       {score}
       {(!smart || readiness) && <div className="competition-duel-support">
-        {!smart && <div className="competition-opponent-strip">
-          <span>{t('对手状态', 'Opponent status')}</span>
-          <progress value={resting ? 4 : opponentProgress} max={4} aria-label={t('对手本局进度', 'Opponent game progress')} />
-          <div>{resting ? <small>{t('本局已完成', 'Game complete')}</small>
-            : opponent.stage === 'idle' && duel.opponentReady ? <small>{t('已就绪', 'Ready')}</small> : <SeatStatus value={opponent} />}
-            {resting && last.opponentResult && <strong>{attemptText(last.opponentResult, duel.project)}</strong>}
-            {!resting && ['running', 'finished'].includes(opponent.stage) && <ArenaReadout value={opponent} project={duel.project} automatic={false} plain spectator />}
-          </div>
-        </div>}
+        {!smart && <ArenaOpponentStrip readout={opponent} project={duel.project} ready={duel.opponentReady}
+          resting={resting} lastResult={last?.opponentResult} />}
         {readiness}
       </div>}
-      <main className="competition-duel-stage">
-        <div className="competition-stage-core">
-          <ArenaStageUpper>
-            {showScramble && <SmartScramble round={number} scramble={duel.scramble ?? ''} cube={cube} readout={own} smart={smart} />}
-            {lobbyAt !== null && !showCameraGate && <ArenaLobby at={lobbyAt} duel />}
-            {!opened && !showCameraGate && countdownAt !== null && <ArenaCountdown key={number} at={countdownAt} number={number} duel />}
-          </ArenaStageUpper>
-          {smart && <DuelCubeSeats cube={cube} project={duel.project} scramble={duel.scramble ?? ''}
-            own={resting && recordedReadout ? recordedReadout : own}
-            opponent={resting && last?.opponentResult ? { stage: 'finished', result: last.opponentResult } : opponent}
-            ownMetrics={resting ? last.ownMetrics : game?.ownMetrics} opponentMetrics={resting ? last.opponentMetrics : game?.opponentMetrics}
-            readouts={!!opened || resting} remote={remote} playerId={duel.opponentPlayerId} opponentMoves={opponentMoves}
-            replay={showCheckIn ? null : replaySource} />}
-          {showTimer ? <DuelTimer key={timerKey} duel={duel} clockOffset={offset} onSaved={refresh} onReadout={onTimerReadout}
-            preview={<ArenaLocalCube project={duel.project} scramble={duel.scramble ?? ''} />} /> : <>
-            {!smart && <div className="competition-stage-center" data-timer>
-              {recordedReadout && <ArenaReadout value={recordedReadout} project={duel.project} automatic={false} />}
+      <ArenaStage duel feedback={replayError && <p role="alert">{t('复盘加载失败', 'Replay unavailable')}</p>}>
+        <ArenaStageUpper>
+          {showScramble && <SmartScramble round={number} scramble={duel.scramble ?? ''} cube={cube} readout={own} smart={smart} />}
+          {lobbyAt !== null && !showCameraGate && <ArenaLobby at={lobbyAt} duel />}
+          {!opened && !showCameraGate && countdownAt !== null && <ArenaCountdown key={number} at={countdownAt} number={number} duel />}
+        </ArenaStageUpper>
+        {smart && <DuelCubeSeats cube={cube} project={duel.project} scramble={duel.scramble ?? ''}
+          own={resting && recordedReadout ? recordedReadout : own}
+          opponent={resting && last?.opponentResult ? { stage: 'finished', result: last.opponentResult } : opponent}
+          ownMetrics={resting ? last.ownMetrics : game?.ownMetrics} opponentMetrics={resting ? last.opponentMetrics : game?.opponentMetrics}
+          readouts={!!opened || resting} remote={remote} playerId={duel.opponentPlayerId} opponentMoves={opponentMoves}
+          replay={showCheckIn ? null : replaySource} />}
+        {showTimer ? <DuelTimer key={timerKey} duel={duel} clockOffset={offset} onSaved={refresh} onReadout={onTimerReadout}
+          preview={<ArenaLocalCube project={duel.project} scramble={duel.scramble ?? ''} />} /> : <>
+          {!smart && <div className="competition-stage-center" data-timer>
+            {recordedReadout && <ArenaReadout value={recordedReadout} project={duel.project} automatic={false} />}
+          </div>}
+          <div className={waitingArea}>
+            {!smart && opened && duel.ownResult && <div className="competition-ordinary-controls" aria-hidden="true">
+              <div className="competition-ordinary-hints" />
+              <div className="competition-toolbar competition-duel-actions" />
             </div>}
-            <div className={waitingArea}>
-              {!smart && opened && duel.ownResult && <div className="competition-ordinary-controls" aria-hidden="true">
-                <div className="competition-ordinary-hints" />
-                <div className="competition-toolbar competition-duel-actions" />
-              </div>}
-              {showCheckIn && <SmartCubeCheckInPrompt cube={cube} pending={checkIn.pending} released={!!opened} />}
-              {smart && opened && own.stage === 'running' && cube.phase?.kind === 'running' &&
-                <CompetitionDnfButton key={timerKey} onConfirm={cube.abandon} />}
-              {!opened && !showCameraGate && <div className="competition-duel-wait">
-                {showEarlyCheckIn && <p role="status">{t('开赛前 5 分钟开放检录', 'Check-in opens 5 minutes before start')}</p>}
-                {lobbyAt === null && !duel.startAt && duel.ownReady && duel.opponentReady &&
-                  <p role="status">{t('双方已检录，正在发放打乱。', 'Both players are checked in. Preparing the scramble.')}</p>}
-                {!duel.startAt && duel.canPlay && duel.noShowDeadlineAt && !(duel.ownReady && duel.opponentReady) &&
-                  <ArenaReadinessDeadline at={Date.parse(duel.noShowDeadlineAt) - offset} />}
-                {resting && last && <p className="competition-duel-intermission">{lastMargin
-                  ? <>{t('胜负差', 'Margin')} <strong>{lastMargin}</strong></>
-                  : last.winner === 'draw' ? t('平局加赛', 'Tiebreak game')
-                    : last.winner === 'own' ? t('本局获胜', 'Game won') : t('本局落败', 'Game lost')}</p>}
-                {!duel.startAt && duel.ownReady && !duel.opponentReady && <p role="status">{t('已就绪，等待对手', 'Ready and waiting for your opponent')}</p>}
-              </div>}
-            </div>
-          </>}
-        </div>
-        {replayError && <p role="alert">{t('复盘加载失败', 'Replay unavailable')}</p>}
-      </main>
-
+            {showCheckIn && <SmartCubeCheckInPrompt cube={cube} pending={checkIn.pending} released={!!opened} />}
+            {smart && opened && own.stage === 'running' && cube.phase?.kind === 'running' &&
+              <CompetitionDnfButton key={timerKey} onConfirm={cube.abandon} />}
+            {!opened && !showCameraGate && <div className="competition-duel-wait">
+              {showEarlyCheckIn && <p role="status">{t('开赛前 5 分钟开放检录', 'Check-in opens 5 minutes before start')}</p>}
+              {lobbyAt === null && !duel.startAt && duel.ownReady && duel.opponentReady &&
+                <p role="status">{t('双方已检录，正在发放打乱。', 'Both players are checked in. Preparing the scramble.')}</p>}
+              {!duel.startAt && duel.canPlay && duel.noShowDeadlineAt && !(duel.ownReady && duel.opponentReady) &&
+                <ArenaReadinessDeadline at={Date.parse(duel.noShowDeadlineAt) - offset} />}
+              {resting && last && <p className="competition-duel-intermission">{lastMargin
+                ? <>{t('胜负差', 'Margin')} <strong>{lastMargin}</strong></>
+                : last.winner === 'draw' ? t('平局加赛', 'Tiebreak game')
+                  : last.winner === 'own' ? t('本局获胜', 'Game won') : t('本局落败', 'Game lost')}</p>}
+              {!duel.startAt && duel.ownReady && !duel.opponentReady && <p role="status">{t('已就绪，等待对手', 'Ready and waiting for your opponent')}</p>}
+            </div>}
+            <CompetitionGestureGuide autoExpand={showCheckIn || own.stage === 'idle'}
+              enabled={smart && duel.canPlay && (showCheckIn || own.stage === 'idle' || own.stage === 'finished')} />
+          </div>
+        </>}
+      </ArenaStage>
+      {reviewStatus && <div className="competition-judge-status" role="status">
+        {reviewStatus === 'submitted' ? t('成绩已提交，等待裁判确认。', 'Result submitted. Awaiting the judge.')
+          : t('本局成绩待复核。', 'This result is under review.')}
+        {registrationId && reviewStatus !== 'submitted' && <CompetitionEvidenceFiles key={timerKey} registrationId={registrationId}
+          canUpload game={{ matchId: id, gameNumber: number }} />}
+      </div>}
     </>}
-    </div>,
+    </ArenaDuelLayout>,
     replayAllowed && replay && <CompetitionReplayDialog key={replay.gameNumber}
       own={replay.own} opponent={replay.opponent} number={replay.gameNumber} duel settlement={done} onClose={() => setReplay(null)} />,
   );
-}
-
-function SeatStatus({ value }: { value: Readout }) {
-  const t = useT();
-  const labels = { idle: t('等待', 'Waiting'), scrambling: t('打乱中', 'Scrambling'),
-    confirming: t('准备观察', 'Ready to inspect'), inspecting: t('观察中', 'Inspecting'), running: t('复原中', 'Solving'), finished: t('已完成', 'Finished') };
-  return <small data-dnf={value.result?.penalty === 'DNF' || !!value.reason || undefined}>
-    {value.result?.penalty === 'DNF' || value.reason ? 'DNF' : labels[value.stage]}
-  </small>;
-}
-
-function gameMargin(game: CompetitionDuelGame, project: string) {
-  const own = game.ownResult ? attemptValue(game.ownResult) : -1;
-  const opponent = game.opponentResult ? attemptValue(game.opponentResult) : -1;
-  if (game.winner === 'draw' || own <= 0 || opponent <= 0 || own === opponent) return null;
-  return `${game.winner === 'own' ? '−' : '+'}${formatWcaResult(Math.abs(own - opponent), project, 'single')}`;
-}
-
-function GameRow({ game, project, replay }: { game: CompetitionDuelGame; project: string; replay?: ReactNode }) {
-  const t = useT();
-  const outcome = game.winner === 'draw' ? t('平局加赛', 'Tiebreak game')
-    : gameMargin(game, project) ?? (game.winner === 'own' ? t('胜', 'Won') : t('负', 'Lost'));
-  return <tr data-winner={game.winner}>
-    <th scope="row" className="competition-code">G{game.gameNumber} {replay}</th>
-    <td data-winner={game.winner === 'own' || undefined}>{attemptText(game.ownResult, project)}</td>
-    <td>{outcome}</td>
-    <td data-winner={game.winner === 'opponent' || undefined}>{attemptText(game.opponentResult, project)}</td>
-  </tr>;
 }
