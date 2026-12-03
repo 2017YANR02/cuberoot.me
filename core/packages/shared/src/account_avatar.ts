@@ -1,4 +1,4 @@
-import galleryPresets, { galleryPresetIds } from './account_avatar_gallery.generated';
+import galleryPresets, { galleryAvatarImages, galleryPresetIds } from './account_avatar_gallery.generated';
 export const AVATAR_SOURCES = ['auto', 'clawd', 'upload'] as const;
 export type AvatarSource = (typeof AVATAR_SOURCES)[number];
 
@@ -50,4 +50,25 @@ export function isAvatarSource(value: unknown): value is AvatarSource {
 
 export function isClawdAvatarPreset(value: unknown): value is ClawdAvatarPresetId {
   return typeof value === 'string' && CLAWD_AVATAR_PRESET_SET.has(value);
+}
+
+/** Resolve a session photo for hosts whose local origin cannot serve website assets. */
+export function sessionAvatarUrl(
+  user: { avatar?: string; avatarSource?: AvatarSource; avatarPreset?: string | null } | null | undefined,
+  siteOrigin: string,
+  allowClawd: boolean,
+): string {
+  if (!user) return '';
+  let src = user.avatar;
+  if (user.avatarSource === 'clawd' || !src) {
+    const presetId = user.avatarPreset ?? DEFAULT_CLAWD_AVATAR_PRESET;
+    const gallery = galleryAvatarImages[galleryPresetIds.indexOf(presetId)];
+    const legacy = CLAWD_AVATAR_PRESETS.find(preset => preset.id === presetId);
+    if (gallery && (allowClawd || !gallery[1])) src = gallery[0];
+    else if (legacy && allowClawd) src = '/deskpet/' + legacy.file;
+    else src = '/icons/CubeRoot.png';
+  }
+  if (!allowClawd && /\/deskpet\/clawd[^/]*\.svg(?:[?#]|$)/.test(src)) src = '/icons/CubeRoot.png';
+  if (src.startsWith('/') && !src.startsWith('//')) return siteOrigin + src;
+  return /^https:\/\//i.test(src) ? src : '';
 }

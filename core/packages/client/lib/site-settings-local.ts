@@ -46,6 +46,14 @@ export function applyDeviceSettings(settings: SiteSettings, navigate: (path: str
 // Storage may be unavailable in embedded or private windows. Keep pending edits
 // in memory for the current visit even if persistence fails.
 const volatile = new Map<string, string>();
+export function storedKeys(prefix: string): string[] {
+  const keys = new Set(volatile.keys());
+  try {
+    for (const key of Object.keys(localStorage)) if (key.startsWith(prefix)) keys.add(key);
+  } catch { /* Restricted storage still has the in-memory queue. */ }
+  return [...keys].filter(key => key.startsWith(prefix));
+}
+
 export function stored(key: string): string | null {
   if (volatile.has(key)) return volatile.get(key)!;
   try { return localStorage.getItem(key); } catch { return null; }

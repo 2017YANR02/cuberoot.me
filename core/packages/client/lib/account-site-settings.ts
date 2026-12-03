@@ -3,6 +3,7 @@ import { getAuthUser, getRolePreview, subscribeAuthUser } from './auth-store';
 import { syncSiteSettings } from './account-api';
 import { applyDeviceSettings, cachedSettings, forget, readDeviceSettings, save, stored } from './site-settings-local';
 import { SITE_SETTING_EDIT } from './site-setting-change';
+import { applyHomeNotices, identifyLegacyNoticeOwner, NOTICE_SYNC, pendingHomeNotices } from './home-notice-dismissals';
 
 const PREFIX = 'cuberoot.site-settings.';
 const OWNER = PREFIX + 'active';
@@ -41,12 +42,14 @@ export function startAccountSiteSettings(navigate: (path: string) => void) {
     if (!current(uid, signal)) return;
     const patch = pending(uid);
     const seed = cachedSettings(GUEST) ?? readDeviceSettings();
-    let result = await syncSiteSettings(uid, signal, Object.keys(patch).length ? { seed, patch } : undefined);
+    const ids = pendingHomeNotices(uid);
+    const update = { seed, patch, ...(ids.length ? { dismissIds: ids } : {}) };
+    let result = await syncSiteSettings(uid, signal, ids.length || Object.keys(patch).length ? update : undefined);
     if (!current(uid, signal)) return;
     if (result === null) {
       // Two new devices may both see an empty account. The server adopts just
       // the first seed and returns the winning settings to both.
-      result = await syncSiteSettings(uid, signal, { seed, patch });
+      result = await syncSiteSettings(uid, signal, update);
       if (!result || !current(uid, signal)) return;
     }
     for (const [field, value] of Object.entries(patch)) {
@@ -54,12 +57,16 @@ export function startAccountSiteSettings(navigate: (path: string) => void) {
       if (stored(key) === JSON.stringify(value)) forget(key);
     }
     const key = profileKey(uid);
-    const serialized = JSON.stringify(result);
+    const { dismissedHomeNotices, ...settings } = result;
+    const serialized = JSON.stringify(settings);
     if (stored(key) !== serialized) save(key, serialized);
     const more = pending(uid);
-    applyDeviceSettings({ ...result, ...more }, navigate);
+    applyDeviceSettings({ ...settings, ...more }, navigate);
+    // Older servers cannot acknowledge queued dismissals during a rolling release.
+    applyHomeNotices(uid, dismissedHomeNotices ?? {}, dismissedHomeNotices ? ids : []);
+    if (ids.length && !dismissedHomeNotices) throw new Error('Notice sync unavailable');
     retryDelay = 5000;
-    if (Object.keys(more).length) schedule();
+    if (Object.keys(more).length || pendingHomeNotices(uid).length) schedule();
   }
 
   async function refresh() {
@@ -98,6 +105,7 @@ export function startAccountSiteSettings(navigate: (path: string) => void) {
     retryDelay = 5000;
     window.clearTimeout(timer);
     const previous = stored(OWNER);
+    identifyLegacyNoticeOwner(previous);
     if (uid === null) {
       if (previous || previousUid != null) {
         forget(OWNER);
@@ -132,6 +140,7 @@ export function startAccountSiteSettings(navigate: (path: string) => void) {
   window.addEventListener('storage', storage);
   window.addEventListener('focus', resume);
   window.addEventListener('online', resume);
+  window.addEventListener(NOTICE_SYNC, resume);
   document.addEventListener('visibilitychange', resume);
   changeOwner();
   return () => {
@@ -142,6 +151,7 @@ export function startAccountSiteSettings(navigate: (path: string) => void) {
     window.removeEventListener('storage', storage);
     window.removeEventListener('focus', resume);
     window.removeEventListener('online', resume);
+    window.removeEventListener(NOTICE_SYNC, resume);
     document.removeEventListener('visibilitychange', resume);
   };
 }

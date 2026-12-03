@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
-import { Megaphone, Sparkles, UserCog, Laptop, Globe, Drama, X } from '@app-foundation/icons/lucide';
+import { Megaphone, Sparkles, UserCog, Laptop, Globe, Drama, Wrench, X } from '@app-foundation/icons/lucide';
 import { ensureFreshToken, refreshSessionUser, canTestRoles, getRolePreview, startRolePreview, endRolePreview, useAuthUser, hasAdminAccess, type TestRole } from '@/lib/auth-store';
 import AppLink from './AppLink';
 import { openPageNoticeEditor, pageKeyFromPathname } from '@/lib/page-notices-api';
@@ -11,7 +11,11 @@ import { CompactSelect } from './CompactSelect';
 import { useT } from '@/hooks/useT';
 import { usePopoverDismiss } from '@/hooks/usePopoverDismiss';
 import { adminEnvironment } from '@/lib/admin-environment';
+import LocalEnvironmentSwitch from './LocalEnvironmentSwitch';
 import AppearanceToggle from './AppearanceToggle';
+import dynamic from 'next/dynamic';
+
+const DevicePreviewDialog = dynamic(() => import('./DevicePreviewDialog'));
 import './glass-material.css';
 
 /**
@@ -32,6 +36,8 @@ export function AdminTools({ centerX = 0.5 }: { centerX?: number }) {
   const [error, setError] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [localDestination, setLocalDestination] = useState('');
+  const [devicesOpen, setDevicesOpen] = useState(false);
   const [actionsWidth, setActionsWidth] = useState(0);
   const [toggleLeft, setToggleLeft] = useState(0);
   const actionsRef = useRef<HTMLDivElement>(null);
@@ -97,6 +103,9 @@ export function AdminTools({ centerX = 0.5 }: { centerX?: number }) {
     : '';
   const testRole = preview?.role === 'impersonation' ? undefined : preview?.role;
   const environment = adminEnvironment(window.location.hostname, navigator);
+  const desktop = admin && environment.localOrigin === 'http://localhost:3000';
+  const canPreviewDevices = desktop && /Mac|Win/i.test(navigator.platform);
+  const deviceLabel = t('设备预览', 'Device preview');
   const local = environment.current === 'local';
   const environmentLabel = local ? t('切换到线上', 'Switch to live') : t('切换到本地', 'Switch to local');
   const environmentHref = (local ? 'https://cuberoot.me' : environment.localOrigin) + liveUrlSuffix;
@@ -163,6 +172,10 @@ export function AdminTools({ centerX = 0.5 }: { centerX?: number }) {
       style={{ left: expanded ? -toggleLeft : 0, width: expanded ? actionsWidth + 10 : 42 }} />
     <div ref={actionsRef} className="admin-tools-actions" style={{ left: 5 - toggleLeft }}>
     {admin && <div className="admin-tools-group" inert={!expanded}>
+      {canPreviewDevices && <button type="button" className="admin-tool-action" aria-haspopup="dialog"
+        title={deviceLabel} aria-label={deviceLabel} onClick={() => setDevicesOpen(true)}>
+        <Wrench size={17} aria-hidden />
+      </button>}
       <button type="button" className="admin-tool-action" onClick={() => openPageNoticeEditor('page_top')}
         title={t('添加本页通知', 'Add notice for this page')} aria-label={t('添加本页通知', 'Add notice for this page')}>
         <Megaphone size={17} aria-hidden />
@@ -175,7 +188,12 @@ export function AdminTools({ centerX = 0.5 }: { centerX?: number }) {
     <a ref={toggleRef} className="admin-tool-action admin-tools-toggle" href={environmentHref}
       aria-label={environmentLabel} title={environmentLabel} aria-expanded={expanded}
       onClick={event => {
-        if (!expanded) { event.preventDefault(); cancelCollapse(); setExpanded(true); }
+        if (!expanded) { event.preventDefault(); cancelCollapse(); setExpanded(true); return; }
+        if (!local && canPreviewDevices && ['cuberoot.me', 'www.cuberoot.me'].includes(window.location.hostname)
+          && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+          event.preventDefault();
+          setLocalDestination(event.currentTarget.href);
+        }
       }}>
       {local ? <Globe size={17} aria-hidden /> : <Laptop size={17} aria-hidden />}
     </a>
@@ -212,5 +230,7 @@ export function AdminTools({ centerX = 0.5 }: { centerX?: number }) {
     {error && <span role="alert">{t('切换失败，请重试。', 'Switch failed. Please retry.')}</span>}
     </div>
     </div>
+    {localDestination && <LocalEnvironmentSwitch href={localDestination} onClose={() => setLocalDestination('')} />}
+    {canPreviewDevices && devicesOpen && <DevicePreviewDialog onClose={() => setDevicesOpen(false)} />}
   </aside>;
 }

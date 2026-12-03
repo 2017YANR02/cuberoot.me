@@ -4,7 +4,7 @@ import { getWebAccessToken } from './web-session';
 import { COMPETITION_WRITE_GATEWAY, isCompetitionWritePath } from '@cuberoot/shared/competition-write';
 
 const WEB_SESSION_PREFIX = 'web-session:';
-const PRIVATE_PAGE_ENDPOINTS = new Set(['/api/admin/interview', '/api/admin/recon-tests', '/api/identity-choice']);
+const PRIVATE_PAGE_ENDPOINTS = new Set(['/api/admin/team-activity', '/api/admin/interview', '/api/admin/recon-tests', '/api/identity-choice']);
 
 function trustedSessionTarget(input: RequestInfo | URL): { url: URL; authSuffix?: string; competitionWrite?: true } | null {
   const base = typeof window === 'undefined' ? directApiUrl('/') : window.location.href;

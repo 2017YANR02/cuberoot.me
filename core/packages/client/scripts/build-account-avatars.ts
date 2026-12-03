@@ -63,5 +63,8 @@ writeFileSync(resolve(import.meta.dirname, '../../..', resolveWorkspacePath('@cu
   + JSON.stringify(presets, null, 2) + ';\nexport default presets;\n'
   + '// Compact allowlist for session validation without bundling gallery metadata.\n'
   + 'export const galleryPresetIds: readonly string[] = '
-  + JSON.stringify(presets.map(preset => preset.id), null, 2) + ';\n');
+  + JSON.stringify(presets.map(preset => preset.id), null, 2) + ';\n'
+  + '// Same order as galleryPresetIds. Navigation only needs the image and its availability in installed clients.\n'
+  + 'export const galleryAvatarImages: readonly (readonly [src: string, isClawd: boolean])[] = [\n'
+  + presets.map(preset => '  ' + JSON.stringify([preset.src, preset.petId === 'clawd'])).join(',\n') + ',\n];\n');
 console.log(`Generated ${presets.length} additional avatar choices.`);

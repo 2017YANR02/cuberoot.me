@@ -402,7 +402,9 @@ export async function fetchIdentities(): Promise<{ identities: Identity[]; hasPa
 }
 
 export async function syncSiteSettings(uid: number, signal: AbortSignal,
-  update?: { seed: SiteSettings; patch: Partial<SiteSettings> }): Promise<SiteSettings | null> {
+  update?: { seed: SiteSettings; patch: Partial<SiteSettings>; dismissIds?: number[] }): Promise<(SiteSettings & {
+    dismissedHomeNotices?: Record<string, true>;
+  }) | null> {
   const { response, data } = await authJson<{ uid?: number; settings?: unknown }>('/v1/auth/site-settings', {
     method: update ? 'POST' : 'GET', headers: authHeaders(Boolean(update)), signal, cache: 'no-store',
     body: update ? JSON.stringify({ expectedUid: uid, ...update }) : undefined,
@@ -411,5 +413,6 @@ export async function syncSiteSettings(uid: number, signal: AbortSignal,
   if (data.settings === null && !update) return null;
   const settings = decodeSiteSettings(data.settings);
   if (!settings) throw new Error('Invalid account settings');
-  return settings;
+  const confirmed = (data.settings as { dismissedHomeNotices?: Record<string, true> }).dismissedHomeNotices;
+  return confirmed ? { ...settings, dismissedHomeNotices: confirmed } : settings;
 }

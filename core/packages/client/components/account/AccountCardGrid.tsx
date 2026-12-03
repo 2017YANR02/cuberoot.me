@@ -7,14 +7,13 @@ import { ACCOUNT_CARD_GROUP_ID, ACCOUNT_CARD_IDS } from '@cuberoot/shared/site-d
 import SortableCard from '@/components/SortableCard';
 import { applyCardOrder } from '@/lib/card-order';
 import { getHomeCardOrders, reorderHomeCards } from '@/lib/home-card-order-api';
-import { hasAdminAccess, useIsAdmin, getAuthUser } from '@/lib/auth-store';
+import { hasAdminAccess, getAuthUser } from '@/lib/auth-store';
 import { tr } from '@/i18n/tr';
 
 // The ordering API still expects all saved IDs, including cards moved out of My space.
 const ALL_CARDS = ACCOUNT_CARD_IDS.map(id => ({ id }));
 
-export default function AccountCardGrid({ cards }: { cards: { id: string; content: ReactNode }[] }) {
-  const isAdmin = useIsAdmin();
+export default function AccountCardGrid({ cards, editing }: { cards: { id: string; content: ReactNode }[]; editing: boolean }) {
   const [savedIds, setSavedIds] = useState<string[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -36,7 +35,7 @@ export default function AccountCardGrid({ cards }: { cards: { id: string; conten
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
   const handleDragEnd = async ({ active, over }: DragEndEvent) => {
-    if (!hasAdminAccess(getAuthUser()) || !loaded || savingRef.current || !over || active.id === over.id) return;
+    if (!editing || !hasAdminAccess(getAuthUser()) || !loaded || savingRef.current || !over || active.id === over.id) return;
     const from = fullOrder.indexOf(String(active.id));
     const to = fullOrder.indexOf(String(over.id));
     if (from < 0 || to < 0) return;
@@ -55,11 +54,11 @@ export default function AccountCardGrid({ cards }: { cards: { id: string; conten
     }
   };
   return <>
-    {isAdmin && loadFailed && <p role="alert">{tr({ zh: '卡片顺序加载失败，请刷新页面重试。', en: 'Could not load the card order. Refresh the page to try again.' })}</p>}
+    {editing && loadFailed && <p role="alert">{tr({ zh: '卡片顺序加载失败，请刷新页面重试。', en: 'Could not load the card order. Refresh the page to try again.' })}</p>}
     <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
       <SortableContext items={ordered.map(card => card.id)} strategy={rectSortingStrategy}>
         <nav className="account-cards">
-          {ordered.map(card => <SortableCard key={card.id} id={card.id} draggable={isAdmin} disabled={!loaded || saving}>
+          {ordered.map(card => <SortableCard key={card.id} id={card.id} draggable={editing} disabled={!loaded || saving}>
             {card.content}
           </SortableCard>)}
         </nav>

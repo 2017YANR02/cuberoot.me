@@ -99,3 +99,41 @@ it('ignores a delayed response after switching accounts', async () => {
   resolve({ ...DEFAULT_SITE_SETTINGS, timeZone: 'Asia/Tokyo' }); await vi.advanceTimersByTimeAsync(1);
   expect(readDeviceSettings().timeZone).toBe('Europe/Paris');
 });
+
+it('syncs offline homepage dismissals to another device and keeps accounts and guests separate', async () => {
+  const { queueHomeNotice, pendingHomeNotices, accountNoticeHidden } = await import('@/lib/home-notice-dismissals');
+  const records = new Map<number, Record<string, true>>();
+  vi.mocked(syncSiteSettings).mockImplementation(async (uid, _signal, update) => {
+    const ids = { ...records.get(uid) };
+    for (const id of update?.dismissIds ?? []) ids[id] = true;
+    records.set(uid, ids);
+    return { ...DEFAULT_SITE_SETTINGS, dismissedHomeNotices: ids };
+  });
+  localStorage.setItem('pn-dismissed:guest:50', 'v1');
+  login(1);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(accountNoticeHidden(1, 50)).toBe(false);
+  vi.mocked(syncSiteSettings).mockRejectedValueOnce(new Error('offline'));
+  queueHomeNotice(1, 32);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(accountNoticeHidden(1, 32)).toBe(true);
+  expect(pendingHomeNotices(1)).toEqual([32]);
+
+  login(2);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(accountNoticeHidden(2, 32)).toBe(false);
+  queueHomeNotice(2, 34);
+  await vi.advanceTimersByTimeAsync(1);
+  login(1);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(records.get(1)).toEqual({ 32: true });
+  expect(records.get(2)).toEqual({ 34: true });
+
+  stop();
+  localStorage.clear(); // A second device has no local dismissal records.
+  stop = startAccountSiteSettings(navigate);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(accountNoticeHidden(1, 32)).toBe(true);
+  expect(accountNoticeHidden(1, 34)).toBe(false);
+  expect(pendingHomeNotices(1)).toEqual([]);
+});

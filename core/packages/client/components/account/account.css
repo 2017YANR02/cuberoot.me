@@ -128,7 +128,21 @@
   white-space: nowrap;
 }
 .account-subscribe:hover { filter: brightness(1.08); }
-.account-subscribe:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
+.account-order-toggle {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+.account-order-toggle:hover { background: var(--muted); }
+.account-order-toggle[aria-pressed="true"] { color: var(--accent); }
+.account-subscribe:focus-visible, .account-order-toggle:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
 
 .account-cards {
   display: grid;

@@ -11,7 +11,7 @@ import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { installedPetAvailable } from '@/lib/installed-content';
 import { useEntryRouter as useRouter } from '@/hooks/useEntryRouter';
 import { useQueryState, parseAsInteger, parseAsStringEnum } from 'nuqs';
-import { Bell, BookOpen, Building2, ChevronDown, ChevronLeft, ChevronRight, Crown, LockKeyhole, LogOut, Rewind, IdCard, GraduationCap, Loader2, Pencil, Upload, X, UserRound, Users } from '@app-foundation/icons/lucide';
+import { Bell, BookOpen, Building2, Check, ChevronDown, ChevronLeft, ChevronRight, Crown, LockKeyhole, LogOut, Rewind, IdCard, GraduationCap, Loader2, Pencil, Upload, X, UserRound, Users } from '@app-foundation/icons/lucide';
 import AppLink from '@/components/AppLink';
 import { ClearButton } from '@/components/ClearButton';
 import FollowedComps from '@/components/FollowedComps';
@@ -785,6 +785,7 @@ export default function AccountSettings({ embedded = false }: { embedded?: boole
   const [mobileAuth, setMobileAuth] = useState(false);
   const [mobileAuthProvider, setMobileAuthProvider] = useState<MobileAuthProvider | null>(null);
   const [commerceRestricted, setCommerceRestricted] = useState(true);
+  const [editingCardOrder, setEditingCardOrder] = useState(false);
   useEffect(() => {
     let cancel = false;
     void isMiniProgramCommerceRestricted().then((restricted) => {
@@ -1000,6 +1001,13 @@ export default function AccountSettings({ embedded = false }: { embedded?: boole
                     <span>{t('订阅 Pro', 'Subscribe to Pro')}</span>
                   </AppLink>
                 )}
+                {isAdmin && view !== 'signin' && (
+                  <button type="button" className="account-order-toggle"
+                    aria-label={t('编辑卡片顺序', 'Edit card order')} aria-pressed={editingCardOrder}
+                    onClick={() => setEditingCardOrder(editing => !editing)}>
+                    {editingCardOrder ? <Check size={18} aria-hidden="true" /> : <Pencil size={18} aria-hidden="true" />}
+                  </button>
+                )}
               </div>
             </div>
             <UserIdLabel userId={user?.uid} full />
@@ -1043,7 +1051,7 @@ export default function AccountSettings({ embedded = false }: { embedded?: boole
             </div>
           ) : (
             <>
-              <AccountCardGrid cards={[
+              <AccountCardGrid editing={isAdmin && editingCardOrder} cards={[
                 { id: 'pet', content: <PetAccountCard /> },
                 ...cards.map(({ key, href, icon, title, desc }) => ({
                   id: key,

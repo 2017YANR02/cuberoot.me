@@ -1,3 +1,4 @@
+import { sessionAvatarUrl } from '@cuberoot/shared/account-avatar';
 import { Bell, ChevronLeft, ChevronRight, Crown, LogOut, Settings, Shield, UserRound } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { SupportedLanguage } from '../copy';
@@ -25,8 +26,7 @@ export function AccountHome({ auth, language, page, onNavigate, onSettings, onLo
 }) {
   const t = (zh: string, en: string) => ({ zh, en })[language];
   const user = auth.session?.user;
-  const avatar = user?.avatar;
-  const avatarUrl = avatar?.startsWith('/') && !avatar.startsWith('//') ? `https://cuberoot.me${avatar}` : avatar;
+  const avatarUrl = sessionAvatarUrl(user, 'https://cuberoot.me', false);
   if (page !== 'home') {
     const recovering = page === 'recover-password';
     const title = recovering ? t('找回密码', 'Reset password') : t('登录 / 注册', 'Sign in / up');
@@ -55,7 +55,7 @@ export function AccountHome({ auth, language, page, onNavigate, onSettings, onLo
           )
           : user ? (
             <div className="installed-account-identity">
-              {avatarUrl && /^https:\/\//i.test(avatarUrl)
+              {avatarUrl
                 ? <img className="installed-account-avatar" src={avatarUrl} alt="" />
                 : <span className="installed-account-avatar"><UserRound aria-hidden="true" size={25} /></span>}
               <div><strong>{user.name || t('CubeRoot 用户', 'CubeRoot user')}</strong>
