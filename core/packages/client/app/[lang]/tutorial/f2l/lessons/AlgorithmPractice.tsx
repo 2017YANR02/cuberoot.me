@@ -16,7 +16,7 @@ import useReferenceFitFallback from '../../components/useReferenceFitFallback';
 import type { f2lTeachingPaths } from '../lib/curriculum';
 import './algorithm-practice.css';
 
-type TeachingCase = ReturnType<typeof f2lTeachingPaths>[number];
+type TeachingCase = Pick<ReturnType<typeof f2lTeachingPaths>[number], 'name' | 'setup' | 'alg'>;
 
 export default function AlgorithmPractice({ lesson, chapter, orientation, onPrevious, onNext, onClose }: {
   lesson: TeachingCase; chapter: 4 | 5 | 'classified'; orientation: string;

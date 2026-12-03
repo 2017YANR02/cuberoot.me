@@ -230,6 +230,11 @@
     "reason": "进入课程章节"
   },
   {
+    "path": "app/[lang]/tutorial/f2l/lessons/FormulaCatalog.tsx",
+    "call": "setCatalogSelection({catalog,algGroup,algCase}) history='push'",
+    "reason": "从课程入口进入公式浏览，或从分类目录进入具体分类"
+  },
+  {
     "path": "app/[lang]/tutorial/f2l/lessons/AlgorithmLessons.tsx",
     "call": "setPracticeRoute({view,algCase}) history='push'",
     "reason": "从练习返回对应案例的教程视图"

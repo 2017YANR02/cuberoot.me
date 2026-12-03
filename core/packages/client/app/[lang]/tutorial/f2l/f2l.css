@@ -157,7 +157,6 @@
 .f2l-page .puzzle-art { max-width: 100%; height: auto; }
 .f2l-page .puzzle-art > svg { display: block; width: 100%; height: auto; }
 .f2l-recognition figcaption { margin-top: 8px; font-size: .9rem; font-weight: 500; }
-.f2l-catalog-group .f2l-recognition { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 16px 12px; }
 /* The preview is portalled to body; size overrides apply only on this tutorial. */
 body:has(.f2l-page) .timer-room-overlay > .timer-room-dialog.visualcube-preview { width: min(100%, 480px); }
 /* VisualCube's inline dimensions are fixed; retain its renderer and orbit controls. */
@@ -192,7 +191,6 @@ body:has(.f2l-page) .visualcube-preview-body .puzzle-art svg { display: block; w
 .f2l-restart { margin-top: 16px; }
 .f2l-free-cube-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .f2l-free-cube-actions .f2l-restart { margin-top: 0; }
-.f2l-catalog-group { margin-top: 32px; }
 .f2l-extraction { position: relative; display: flex; flex-direction: column; align-items: center; min-width: 0; gap: 12px; }
 .f2l-extraction-comparison { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px; margin-top: 24px; }
 @media (min-width: 901px), (min-width: 600px) and (max-height: 500px) and (orientation: landscape) {
@@ -253,7 +251,6 @@ body:has(.f2l-page) .visualcube-preview-body .puzzle-art svg { display: block; w
 .f2l-page .f2l-footer-button:hover:not(:disabled) { background: var(--muted); color: var(--foreground); }
 .f2l-page .f2l-footer-button:disabled { opacity: .35; cursor: default; }
 .f2l-page .f2l-footer-button:focus-visible { outline: 2px solid var(--ring); outline-offset: 4px; }
-.f2l-study-main.f2l-catalog-group { margin-top: 0; }
 .f2l-intro-players { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 24px; margin-top: 20px; }
 .f2l-intro-players > .f2l-demo > h3, .f2l-extraction > h3 { text-align: center; }
 .f2l-intro-progress { display: flex; align-items: center; gap: 12px; width: 100%; margin-top: 12px; }

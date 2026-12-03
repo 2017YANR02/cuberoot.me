@@ -7,28 +7,30 @@ import useReferenceFitFallback from '../../components/useReferenceFitFallback';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { parseAsString, useQueryState, useQueryStates } from 'nuqs';
-import { Play, Shuffle, Wand2 } from '@app-foundation/icons/lucide';
+import { Shuffle, Wand2 } from '@app-foundation/icons/lucide';
 import { Alg } from 'cubing/alg';
 import { VisualCube } from '@/components/VisualCube';
 import { Tooltip } from '@/components/Tooltip';
 import SettingsDialog from '@/components/SettingsDialog';
-import { AlgFormulaReadRow } from '@/components/AlgFormulaRow';
 import AlgPlayer, { type AlgPlayerHandle } from '@/components/AlgPlayer/AlgPlayer';
 import { tr, T } from '@/i18n/tr';
-import ClassifiedSectionNavigation from '../components/ClassifiedSectionNavigation';
 import { f2lCatalogCases, f2lCatalogDiagrams, f2lGroupName, f2lTeachingPaths } from '../lib/curriculum';
+import { f2lPlaybackSections } from '../lib/cube-preview';
+import { buildFreePracticeCases, freePlacementKey } from '../lib/free-practice';
 import StudyActions from '../components/StudyActions';
 import SectionNavigation from '../components/SectionNavigation';
 import AlgorithmPractice from './AlgorithmPractice';
+import FormulaCatalog from './FormulaCatalog';
 import TeachingFlowGraph from '../components/TeachingFlowGraph';
 import { F2L_CLASSIFICATION_SECTIONS } from '../data/classification';
 
 const NO_STOPS: readonly number[] = [];
 
 export default function AlgorithmLessons({ stepId, orientation, pauseBetween, flowTeaching, onNextChapter, practice = false }: {
-  stepId: 'lesson-4' | 'lesson-15' | 'lesson-16'; orientation: string; pauseBetween: boolean; flowTeaching: boolean; onNextChapter: () => void; practice?: boolean;
+  stepId: 'lesson-3' | 'lesson-15' | 'lesson-16'; orientation: string; pauseBetween: boolean; flowTeaching: boolean; onNextChapter: () => void; practice?: boolean;
 }) {
   const [caseName, setCaseName] = useQueryState('algCase', parseAsString.withDefault('').withOptions({ history: 'replace' }));
+  const [placementKey, setPlacementKey] = useQueryState('algPlacement', parseAsString);
   const [{ algGroup }, setSelection] = useQueryStates({ algGroup: parseAsString, algCase: parseAsString }, { history: 'replace' });
   const [, setPracticeRoute] = useQueryStates({ view: parseAsString, step: parseAsString, algCase: parseAsString, algGroup: parseAsString });
   const [dialogContainer, setDialogContainer] = useState<HTMLDivElement | null>(null);
@@ -40,12 +42,29 @@ export default function AlgorithmLessons({ stepId, orientation, pauseBetween, fl
   const cases = useMemo(() => f2lCatalogCases(), []);
   const diagrams = useMemo(() => f2lCatalogDiagrams(cases, orientation), [cases, orientation]);
   const paths = useMemo(() => f2lTeachingPaths(cases), [cases]);
-  const classified = stepId === 'lesson-4';
+  const classified = stepId === 'lesson-3';
   const chapter = stepId === 'lesson-16' ? 5 : 4;
   const lessons = classified ? paths : paths.filter(c => c.chapter === chapter);
   const selectedLesson = lessons.find(c => c.name === caseName);
-  const lesson = selectedLesson ?? lessons[0];
-  const playbackKey = lesson ? lesson.name + ':' + orientation : '';
+  const usePlacement = classified && !!placementKey;
+  const freeCases = useMemo(() => usePlacement ? buildFreePracticeCases() : null, [usePlacement]);
+  const picked = placementKey ? freeCases?.get(placementKey) : undefined;
+  const pickedLesson = useMemo(() => {
+    if (!picked?.name || !picked.alg) return undefined;
+    const standard = paths.find(item => item.name === picked.name);
+    const moves = f2lPlaybackSections(picked.alg);
+    // Keep the original teaching stages. Any top-layer alignment needed for
+    // the user's placement plays at the start of the first stage.
+    const firstEnd = moves.length - (standard?.sections.length ?? 1) + 1;
+    const sections = [
+      { start: 0, end: moves[firstEnd - 1].end, alg: moves.slice(0, firstEnd).map(section => section.alg).join(' ') },
+      ...moves.slice(firstEnd),
+    ];
+    return { name: picked.name, setup: picked.setup, alg: picked.alg, chain: standard?.chain ?? [picked.name], sections };
+  }, [picked, paths]);
+  const catalogLesson = selectedLesson ?? lessons[0];
+  const lesson = pickedLesson ?? catalogLesson;
+  const playbackKey = lesson ? `${lesson.name}:${placementKey ?? ''}:${orientation}` : '';
   useEffect(() => () => cancelAnimationFrame(segmentFrame.current), [playbackKey, practice]);
   const playSection = (start: number, end: number) => {
     cancelSegment();
@@ -73,11 +92,10 @@ export default function AlgorithmLessons({ stepId, orientation, pauseBetween, fl
     ? F2L_CLASSIFICATION_SECTIONS.find(section => section.cases.includes(item.name))?.id
     : item.group;
   const activeGroup = (selectedLesson && groupOf(selectedLesson)) ?? lessonGroups.find(group => group === algGroup) ?? lessonGroups[0];
-  const activeCategory = classified ? F2L_CLASSIFICATION_SECTIONS.find(section => section.id === activeGroup) : undefined;
   const showGallery = chapter === 4 && !selectedLesson;
   const orderedLessons = chapter === 4 ? lessonGroups.flatMap(group => lessons.filter(item => groupOf(item) === group)) : lessons;
   const visibleLessons = chapter === 4 ? orderedLessons.filter(c => groupOf(c) === activeGroup) : lessons;
-  const lessonIndex = orderedLessons.indexOf(lesson);
+  const lessonIndex = orderedLessons.indexOf(catalogLesson);
   const sectionIndex = chapter === 4 ? lessonGroups.indexOf(activeGroup) : lessonIndex;
   const sectionCount = chapter === 4 ? lessonGroups.length : orderedLessons.length;
   const selectSection = (index: number) => {
@@ -109,11 +127,11 @@ export default function AlgorithmLessons({ stepId, orientation, pauseBetween, fl
   };
   if (practice && lesson) return <AlgorithmPractice key={`${stepId}:${lesson.name}:${orientation}`} lesson={lesson}
     chapter={classified ? 'classified' : chapter} orientation={orientation}
-    onPrevious={lessonIndex > 0 || chapter === 5 ? () => movePractice(-1) : undefined}
-    onNext={lessonIndex < orderedLessons.length - 1 || (!classified && chapter === 4) ? () => movePractice(1) : undefined}
-    onClose={() => { void setPracticeRoute({ view: null, algCase: lesson.name }, { history: 'push' }); }} />;
+    onPrevious={!pickedLesson && (lessonIndex > 0 || chapter === 5) ? () => movePractice(-1) : undefined}
+    onNext={!pickedLesson && (lessonIndex < orderedLessons.length - 1 || (!classified && chapter === 4)) ? () => movePractice(1) : undefined}
+    onClose={() => { void setPracticeRoute({ view: null, algCase: pickedLesson ? null : lesson.name }, { history: 'push' }); }} />;
   const sectionIcon = (name: string) => <VisualCube local view="iso" size={18} faceletColors={diagrams.find(c => c.name === name)!.facelets} alt="" />;
-  const stageButtons = !showGallery && lesson ? lesson.sections.map((section, index) => (
+  const stageButtons = (!showGallery || selectedLesson || pickedLesson) && lesson ? lesson.sections.map((section, index) => (
     <button type="button" className="f2l-stage-button" aria-current={playbackStep > 0 && activeSection === index ? 'step' : undefined}
       onClick={() => {
         if (showFlow) { playSection(section.start, section.end); return; }
@@ -134,7 +152,7 @@ export default function AlgorithmLessons({ stepId, orientation, pauseBetween, fl
   )) : [];
   const startPractice = () => {
     cancelSegment();
-    void setPracticeRoute({ view: 'practice', algCase: lesson.name }, { history: 'push' });
+    void setPracticeRoute({ view: 'practice', algCase: pickedLesson ? null : lesson.name }, { history: 'push' });
   };
   const teachingContent = lesson ? <>
           <div className="f2l-teaching-alg-summary">
@@ -178,34 +196,21 @@ export default function AlgorithmLessons({ stepId, orientation, pauseBetween, fl
   </> : null;
   return <>
     <div ref={setDialogContainer} className="f2l-alg-dialog-host" />
-    <TutorialNavigationShell className="f2l-study-layout">
+    {classified ? <FormulaCatalog diagrams={diagrams} lessons={lessons} orientation={orientation} pauseBetween={pauseBetween} picked={picked}
+      openFormula={name => { void setCaseName(name); }}
+      openPlacement={exercise => { void setPlacementKey(freePlacementKey(exercise.placement)); }} /> : <TutorialNavigationShell className="f2l-study-layout">
 
       {!lesson ? <p><T zh="本节教学案例待补充" en="Teaching examples for this chapter are being prepared" /></p> : <>
-        {classified && activeCategory ? <ClassifiedSectionNavigation active={activeCategory} orientation={orientation}
-          onSelect={id => void setSelection({ algGroup: id, algCase: null })} /> : chapter === 4 ? <SectionNavigation label={tr(f2lGroupName(activeGroup))} items={lessonGroups.map((group) => ({ id: String(group), icon: sectionIcon(lessons.find(c => c.group === group)!.name), label: tr(f2lGroupName(group)), active: activeGroup === group, onSelect: () => void setSelection({ algGroup: group, algCase: null }) }))} /> : <SectionNavigation label={lesson.name} items={visibleLessons.map((c) => ({ id: String(c.name), icon: sectionIcon(c.name), label: c.name, active: lesson.name === c.name, onSelect: () => setCaseName(c.name) }))} />}
+        {chapter === 4 ? <SectionNavigation label={tr(f2lGroupName(activeGroup))} items={lessonGroups.map((group) => ({ id: String(group), icon: sectionIcon(lessons.find(c => c.group === group)!.name), label: tr(f2lGroupName(group)), active: activeGroup === group, onSelect: () => void setSelection({ algGroup: group, algCase: null }) }))} /> : <SectionNavigation label={lesson.name} items={visibleLessons.map((c) => ({ id: String(c.name), icon: sectionIcon(c.name), label: c.name, active: lesson.name === c.name, onSelect: () => setCaseName(c.name) }))} />}
         <div className="f2l-study-main">
-          {!classified && !showGallery && activeCategory?.recognition && <p>{tr(activeCategory.recognition)}</p>}
-          {(classified || showGallery) ? <>
+          {showGallery ? <>
             <ReadingFit><div data-tutorial-layout="E">
-            {activeCategory?.recognition && <p>{tr(activeCategory.recognition)}</p>}
-            {classified ? <ul className="f2l-alg-card-grid" aria-label={tr({ zh: '选择教学情况', en: 'Choose a teaching case' })}>
-              {visibleLessons.map(c => <li key={c.name} data-site-surface="panel">
-                <button type="button" className="f2l-alg-card-preview" aria-haspopup="dialog" onClick={() => void setCaseName(c.name)}>
-                  <VisualCube local loading="lazy" view="iso" size={104} faceletColors={diagrams.find(item => item.name === c.name)!.facelets} alt="" />
-                  <span>{c.name}</span>
-                </button>
-                <AlgFormulaReadRow selected actions={<button type="button" className="f2l-alg-card-play" aria-haspopup="dialog"
-                  aria-label={tr({ zh: '演示', en: 'Play' }) + ' ' + c.name} onClick={() => void setCaseName(c.name)}><Play size="1em" aria-hidden="true" /></button>}>
-                  <code>{c.alg}</code>
-                </AlgFormulaReadRow>
-              </li>)}
-            </ul> : <div className="f2l-recognition f2l-teaching-cases" role="group" aria-label={tr({ zh: '选择教学情况', en: 'Choose a teaching case' })}>
+            <div className="f2l-recognition f2l-teaching-cases" role="group" aria-label={tr({ zh: '选择教学情况', en: 'Choose a teaching case' })}>
               {visibleLessons.map(c => <button type="button" key={c.name} className="f2l-section-button" onClick={() => void setCaseName(c.name)}>
                 <VisualCube local loading="lazy" view="iso" size={120} faceletColors={diagrams.find(item => item.name === c.name)!.facelets} alt="" />
                 <span>{c.name}</span>
               </button>)}
-            </div>}
-
+            </div>
             </div></ReadingFit>
             <StudyActions onPrevious={previousSection} onContinue={nextSection} />
           </> : <>
@@ -217,11 +222,11 @@ export default function AlgorithmLessons({ stepId, orientation, pauseBetween, fl
           </>}
         </div>
       </>}
-    </TutorialNavigationShell>
-    {classified && selectedLesson && dialogContainer && <SettingsDialog label={lesson.name} heading surface="dialog"
+    </TutorialNavigationShell>}
+    {classified && (selectedLesson || pickedLesson) && dialogContainer && <SettingsDialog key={playbackKey} label={lesson.name} heading surface="dialog"
       panelClassName="f2l-alg-dialog f2l-study-layout" portalContainer={dialogContainer}
       onCloseStart={cancelSegment}
-      onClose={() => void setSelection({ algGroup: activeGroup, algCase: null })}>
+      onClose={() => { if (pickedLesson) void setPlacementKey(null); else void setCaseName(null); }}>
       <div className="f2l-study-main f2l-alg-dialog-content">{teachingContent}</div>
       <div className="f2l-alg-dialog-actions">
         <button type="button" className="btn-primary" onClick={startPractice}><T zh="练习" en="Practice" /></button>

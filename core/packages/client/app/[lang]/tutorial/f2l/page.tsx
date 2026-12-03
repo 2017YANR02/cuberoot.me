@@ -7,7 +7,6 @@ import { tr } from '@/i18n/tr';
 import CourseHeader from '../components/CourseHeader';
 import { F2L_CHAPTERS, F2L_NAV_CHAPTERS, type ChapterId } from './data/chapters';
 import { F2L_CASES, ORDERED_BASIC_CASES } from './data/basic-cases';
-import { F2L_CLASSIFICATION_SECTIONS } from './data/classification';
 import xPlusFlow from './data/x-plus-flow.json';
 import ChatBubble from '@/components/ChatBubble';
 import TeachingTips from './components/TeachingTips';
@@ -18,7 +17,6 @@ import IntroLessons from './lessons/IntroLessons';
 import CaseIntroduction from './lessons/CaseIntroduction';
 import BasicCaseLesson from './lessons/BasicCaseLesson';
 import PracticeLesson from './lessons/PracticeLesson';
-import CaseCatalogLesson from './lessons/CaseCatalogLesson';
 import ExtractionLesson from './lessons/ExtractionLesson';
 import AlgorithmLessons from './lessons/AlgorithmLessons';
 import FreePracticeLesson from './lessons/FreePracticeLesson';
@@ -27,6 +25,7 @@ import ThreeMoveLesson from './lessons/ThreeMoveLesson';
 import './f2l.css';
 import '../components/single-caption.css';
 import '../components/responsive-layout.css';
+import './lessons/formula-catalog.css';
 
 export default function F2lTutorial() {
   const page = useRef<HTMLElement>(null);
@@ -38,6 +37,8 @@ export default function F2lTutorial() {
     case: parseAsString,
     algCase: parseAsString,
     algGroup: parseAsString,
+    algPlacement: parseAsString,
+    catalog: parseAsString,
     section: parseAsString,
     auf: parseAsString,
     flowAlg: parseAsString,
@@ -47,7 +48,7 @@ export default function F2lTutorial() {
   const [flowPathId, setFlowPathId] = useQueryState('flowAlg', parseAsStringEnum(xPlusFlow.paths.map(path => path.id)).withDefault('1'));
   const [orientation, setOrientation] = useState("z2 y'"); // White bottom, red front.
   const [view] = useQueryState('view', parseAsString);
-  const isAlgorithmLesson = stepId === 'lesson-4' || stepId === 'lesson-15' || stepId === 'lesson-16';
+  const isAlgorithmLesson = stepId === 'lesson-3' || stepId === 'lesson-15' || stepId === 'lesson-16';
   const isPractice = view === 'practice' && isAlgorithmLesson;
   const [pauseBetween, setPauseBetween] = useState(true);
   const [flowTeaching, setFlowTeaching] = useState(true);
@@ -59,12 +60,10 @@ export default function F2lTutorial() {
   const navigate = useCallback((id: ChapterId, atEnd = false) => {
     if (id === stepId) return;
     // Change chapters and clear their local selections in one URL update.
-    const lastGroup = atEnd && (id === 'lesson-3' || id === 'lesson-4')
-      ? F2L_CLASSIFICATION_SECTIONS.at(-1)?.id ?? null : null;
     const lastSection = atEnd
-      ? id === 'lesson-1' ? 'terminology' : id === 'lesson-5' ? 'treatment' : null
+      ? id === 'lesson-1' ? 'terminology' : id === 'lesson-4' ? 'treatment' : null
       : null;
-    void setStepId({ step: id, case: null, algCase: null, algGroup: lastGroup, section: lastSection, auf: null, flowAlg: null, view: null });
+    void setStepId({ step: id, case: null, algCase: null, algGroup: null, algPlacement: null, catalog: null, section: lastSection, auf: null, flowAlg: null, view: null });
   }, [stepId, setStepId]);
   useEffect(() => {
     const onArrowKey = (event: KeyboardEvent) => {
@@ -76,7 +75,7 @@ export default function F2lTutorial() {
       if (!root) return;
       if (event.target instanceof Element) {
         if (event.target !== document.body && event.target !== document.documentElement && !root.contains(event.target)) return;
-        if (event.target.closest('input, select, textarea, [contenteditable], [role="slider"], [role="dialog"], [aria-haspopup], .compact-select, .alg-sim-player, twisty-player, .f2l-editor-stage, .puzzle-art')) return;
+        if (event.target.closest('input, select, textarea, [contenteditable], [role="slider"], [role="dialog"], [aria-haspopup], .segment-viewport, .compact-select, .alg-sim-player, twisty-player, .f2l-editor-stage, .puzzle-art')) return;
       }
       if (document.querySelector('[aria-modal="true"], [role="listbox"], [role="menu"]')) return;
       event.preventDefault();
@@ -105,7 +104,7 @@ export default function F2lTutorial() {
   useEffect(() => { if (lessonScroll.current) lessonScroll.current.scrollTop = 0; }, [stepId, isPractice]);
   const dialogue = F2L_CHAPTERS.find(chapter => chapter.id === stepId)!;
 
-  return <main className={`f2l-page${isPractice ? ' f2l-practice-page' : ''}`} ref={page}
+  return <main className={`f2l-page${isPractice ? ' f2l-practice-page' : stepId === 'lesson-3' ? ' f2l-catalog-page' : ''}`} ref={page}
     data-compact-landscape-header={!isPractice || undefined}>
     <CourseHeader title={tr({ zh: 'F2L 教程', en: 'F2L tutorial' })} catalogHref="/tutorial?puzzle=3x3"
       action={<TutorialSettings orientation={orientation} pauseBetween={pauseBetween} flowTeaching={flowTeaching} onFlowTeachingChange={setFlowTeaching}
@@ -131,12 +130,11 @@ export default function F2lTutorial() {
       {stepId === 'lesson-2' && <CaseIntroduction key={orientation} orientation={orientation} />}
       {stepId === 'lesson-12' && <BasicCaseLesson orientation={orientation} pauseBetween={pauseBetween} caseId={caseId} onCaseChange={id => { void setCaseId(id); }} onNextChapter={nextChapter} />}
       {stepId === 'lesson-13' && <PracticeLesson orientation={orientation} pauseBetween={pauseBetween} caseId={caseId} onCaseChange={id => { void setCaseId(id); }} onNextChapter={nextChapter} />}
-      {stepId === 'lesson-3' && <CaseCatalogLesson orientation={orientation} onNextChapter={nextChapter} />}
       {isAlgorithmLesson && <AlgorithmLessons stepId={stepId} orientation={orientation} pauseBetween={pauseBetween} flowTeaching={flowTeaching}
-        onNextChapter={stepId === 'lesson-15' ? () => navigate('lesson-16') : stepId === 'lesson-16' ? () => navigate('lesson-5') : nextChapter} practice={isPractice} />}
-      {(stepId === 'lesson-5' || stepId === 'lesson-17') && <ExtractionLesson key={stepId} orientation={orientation} pauseBetween={pauseBetween}
-        includeExamples={stepId === 'lesson-17'} onNextChapter={stepId === 'lesson-17' ? () => navigate('lesson-6') : nextChapter} />}
-      {stepId === 'lesson-6' && <FreePracticeLesson orientation={orientation} pauseBetween={pauseBetween} />}
+        onNextChapter={stepId === 'lesson-15' ? () => navigate('lesson-16') : stepId === 'lesson-16' ? () => navigate('lesson-4') : nextChapter} practice={isPractice} />}
+      {(stepId === 'lesson-4' || stepId === 'lesson-17') && <ExtractionLesson key={stepId} orientation={orientation} pauseBetween={pauseBetween}
+        includeExamples={stepId === 'lesson-17'} onNextChapter={stepId === 'lesson-17' ? () => navigate('lesson-5') : nextChapter} />}
+      {stepId === 'lesson-5' && <FreePracticeLesson orientation={orientation} pauseBetween={pauseBetween} />}
       {stepId === 'lesson-10' && <FlowchartLesson orientation={orientation} pauseBetween={pauseBetween} pathId={flowPathId} onPathChange={id => { void setFlowPathId(id); }} />}
       {stepId === 'lesson-10' && <StudyActions />}
       {stepId === 'lesson-11' && <ThreeMoveLesson orientation={orientation} pauseBetween={pauseBetween} caseId={caseId}

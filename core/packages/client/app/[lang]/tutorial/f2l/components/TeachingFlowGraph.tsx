@@ -11,7 +11,7 @@ const stageSpacing = 180;
 const nodeMidpoint = 53;
 const labelHeight = 116;
 
-type Lesson = ReturnType<typeof f2lTeachingPaths>[number];
+type Lesson = Pick<ReturnType<typeof f2lTeachingPaths>[number], 'alg' | 'setup' | 'sections' | 'chain'>;
 
 /** The selected teaching algorithm only; practice retains its branching graph. */
 export default function TeachingFlowGraph({ lesson, orientation, step, player, stageButtons }: {

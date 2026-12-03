@@ -974,7 +974,7 @@ const AlgSimPlayer = forwardRef<AlgPlayerHandle, {
 
   return (
     <div className={`alg-sim-player${fillPane ? ' is-fill' : ''}`}
-      data-canvas-interactive={interactionMode === 'turn' || (interactionMode === 'view' && (!lockView || handlesCubeletTaps)) || undefined}
+      data-canvas-interactive={interactionMode === 'turn' || (interactionMode === 'view' && handlesCubeletTaps) || undefined}
       style={{ '--alg-player-size': `${size}px` } as CSSProperties}>
       {showHands && handsVisible && handsUnavailable && <small role="status">{t('手部模型加载失败', 'Could not load the hand models')}</small>}
       <SimStage

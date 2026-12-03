@@ -148,36 +148,11 @@ const chapters = [
     },
     "answer": [
       {
-        "zh": "那可真不少，先来分类看看，不需要立即记忆解法。",
-        "en": "There are quite a few! Let us look at them by category first; there is no need to memorize the solutions yet."
+        "zh": "那可真不少，来分类看看。",
+        "en": "There are quite a few! Let’s look at them by category."
       }
     ],
-    "tips": [
-      {
-        "zh": "先观察目标棱、角的位置和朝向，建立印象，不必立即记公式\n点击图案可以放大",
-        "en": "First observe the positions and orientations of the target edge and corner. Get familiar with the patterns without memorizing the algorithms yet. Click a picture to enlarge it."
-      },
-      {
-        "zh": "当其余三个槽都已还原，最后一组棱角不可能占据那三个槽，只会在顶层或自己的槽内",
-        "en": "When the other three slots are solved, the last pair cannot occupy those slots. Its pieces can only be on the top layer or in their own slot."
-      },
-      {
-        "zh": "仅差顶层转动的状态视为同一种，尚未完成的状态共有 41 种，称为 F2L 标态",
-        "en": "Treating positions that differ only by a top-layer turn as the same case gives 41 unsolved cases, known as the standard F2L cases"
-      },
-      {
-        "zh": "点击查看本站 F2L 公式库",
-        "en": "Click to view the F2L algorithm library",
-        "href": "/alg/3x3/f2l"
-      }
-    ]
-  },
-  {
-    id: 'lesson-4',
-    title: { zh: '标态公式', en: 'Standard-case algorithms' },
-    question: { zh: '我认得这些情况了，该怎么还原？', en: 'I recognize these cases now. How do I solve them?' },
-    answer: [{ zh: '跟着演示，把它们转化成你熟悉的三步基态，再还原。', en: 'Follow the demo to turn each one into a familiar three-move case, then solve it.' }],
-    tips: [],
+    "tips": []
   },
   {
     "id": "lesson-15",
@@ -252,7 +227,7 @@ const chapters = [
     ]
   },
   {
-    "id": "lesson-5",
+    "id": "lesson-4",
     "title": {
       "zh": "非标态",
       "en": "Non-standard cases"
@@ -299,7 +274,7 @@ const chapters = [
     ]
   },
   {
-    "id": "lesson-6",
+    "id": "lesson-5",
     "title": {
       "zh": "自由练习",
       "en": "Free practice"
@@ -355,14 +330,14 @@ const chapters = [
 ] as const satisfies readonly ChapterContent[];
 
 export const F2L_CHAPTERS = [
-  ...chapters.map(chapter => chapter.id === 'lesson-5' ? {
+  ...chapters.map(chapter => chapter.id === 'lesson-4' ? {
     ...chapter,
     answer: [{
       zh: '先看棱和角的相对位置，找到相似的标态，借用它的转化方式。',
       en: 'Look at the relative positions of the edge and corner, then find a similar standard case and use the same approach to transform it.',
     }],
   } : chapter),
-  { ...chapters.find(chapter => chapter.id === 'lesson-5')!, id: 'lesson-17' },
+  { ...chapters.find(chapter => chapter.id === 'lesson-4')!, id: 'lesson-17' },
 ] as const satisfies readonly ChapterContent[];
 
 export type ChapterId = typeof F2L_CHAPTERS[number]['id'];
