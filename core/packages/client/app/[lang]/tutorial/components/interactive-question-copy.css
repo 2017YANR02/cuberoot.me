@@ -271,7 +271,7 @@ li[aria-current='step'] > .course-move-cue { border-color: var(--accent); backgr
   inset-block-start: 6px;
   inset-inline-end: 8px;
 }
-@container course-stage (orientation: landscape) and (min-width: 440px) and (min-height: 120px) {
+@container course-stage (min-height: 120px) and ((min-width: 760px) or ((orientation: landscape) and (min-width: 440px))) {
   .course-caption:has(> .course-question-copy):not(.course-caption-with-formula) {
     justify-content: flex-start;
     padding-block-start: max(clamp(2px, 1cqh, 8px), calc(50cqh - 4rem));

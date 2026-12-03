@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useEffect, useRef, useState, type Dispatch, type SetStateAction, type ReactNode } from 'react';
+import { createContext, useEffect, useRef, useState, type Dispatch, type MouseEventHandler, type SetStateAction, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { NavigationShell, type NavigationItem, type NavigationGroup, type NavigationLinkProps } from '@app-foundation/navigation-ui';
 import { BookOpen, ChevronUp, ChevronDown } from '@app-foundation/icons/lucide';
@@ -8,15 +8,23 @@ import { tr } from '@/i18n/tr';
 import '@app-foundation/navigation-ui/navigation.css';
 import './tutorial-navigation-shell.css';
 
-export type TutorialSection = Omit<NavigationItem, 'href' | 'icon'> & { icon?: ReactNode; onSelect: () => void };
+export type TutorialSection = Omit<NavigationItem, 'href' | 'icon'> & {
+  icon?: ReactNode;
+  onSelect: () => void;
+  onMouseDown?: MouseEventHandler<HTMLButtonElement>;
+};
 export type TutorialSectionGroup = { id: string; label: string; items: TutorialSection[] };
 export type TutorialSections = { items: TutorialSection[]; groups?: TutorialSectionGroup[] };
 export const TutorialSectionsContext = createContext<Dispatch<SetStateAction<TutorialSections>> | null>(null);
 export const sectionItems = (items: TutorialSection[]): NavigationItem[] => items.map(item => ({ ...item, href: '#' + item.id, icon: item.icon ?? <BookOpen size={18} /> }));
 export function sectionLink(items: TutorialSection[]) {
-  return ({ href, children, onClick, className, ...props }: NavigationLinkProps) => <button type="button" className={className}
-    aria-label={props['aria-label']} aria-current={props['aria-current']}
-    onClick={() => { items.find(item => '#' + item.id === href)?.onSelect(); onClick?.(); }}>{children}</button>;
+  return ({ href, children, onClick, className, ...props }: NavigationLinkProps) => {
+    const item = items.find(item => '#' + item.id === href);
+    return <button type="button" className={className}
+      aria-label={props['aria-label']} aria-current={props['aria-current']}
+      onMouseDown={item?.onMouseDown}
+      onClick={() => { item?.onSelect(); onClick?.(); }}>{children}</button>;
+  };
 }
 
 export default function TutorialNavigationShell({ children, sections, className = '' }: {

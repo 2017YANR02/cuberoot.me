@@ -164,7 +164,7 @@
   pointer-events: none;
 }
 .fl-settings-illustration > svg { inline-size: 42%; block-size: auto; }
-@container course-stage (orientation: landscape) and (min-width: 440px) and (min-height: 120px) {
+@container course-stage (min-height: 120px) and ((min-width: 760px) or ((orientation: landscape) and (min-width: 440px))) {
   .fl-recognition-video .course-cube { width: min(100%, 350px, 92cqh); }
 }
 

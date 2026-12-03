@@ -186,12 +186,13 @@
   outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
-@container course-stage (orientation: landscape) and (min-width: 440px) and (min-height: 120px) {
+/* A wide desktop stage can be taller than it is wide after the sidebar is deducted. */
+@container course-stage (min-height: 120px) and ((min-width: 760px) or ((orientation: landscape) and (min-width: 440px))) {
   .course-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); column-gap: 12px; }
   .course-cube { width: min(100%, 350px, 94cqh); }
   .course-caption { justify-content: safe center; }
 }
-@container course-stage not ((orientation: landscape) and (min-width: 440px) and (min-height: 120px)) {
+@container course-stage not ((min-height: 120px) and ((min-width: 760px) or ((orientation: landscape) and (min-width: 440px)))) {
   .tutorial-course[data-center-content] .course-grid {
     --stacked-cube-edge: min(100cqw, 350px, 62cqh);
     grid-template-rows: var(--stacked-cube-edge) minmax(0, max-content);
@@ -199,7 +200,7 @@
   }
   .tutorial-course[data-center-content] .course-cube { width: var(--stacked-cube-edge); }
 }
-@container course-stage (orientation: landscape) and (min-width: 760px) and (min-height: 360px) {
+@container course-stage (min-width: 760px) and (min-height: 360px) {
   .course-cube { width: min(100%, 480px); height: min(480px, 94cqh); aspect-ratio: auto; }
 }
 @container course-stage (max-width: 439px) and (max-height: 235px) {

@@ -90,19 +90,7 @@
     min-height: 0;
   }
   .lbl-lesson-scroll:has(> .tutorial-reading-fit[data-fit-layout='E'])::before,
-  .lbl-lesson-scroll:has(> .tutorial-reading-fit[data-fit-layout='E'])::after,
-  .lbl-lesson-scroll:has(> .lbl-daisy-overview-content > .tutorial-reading-fit[data-fit-layout='E'])::before,
-  .lbl-lesson-scroll:has(> .lbl-daisy-overview-content > .tutorial-reading-fit[data-fit-layout='E'])::after { display: none; }
-  .lbl-daisy-overview-content:has(> .tutorial-reading-fit[data-fit-layout='E']) {
-    display: flex;
-    flex-direction: column;
-    flex: 1 1 0;
-    min-height: 0;
-    padding-bottom: 0;
-  }
-  .lbl-daisy-overview-content:has(> .tutorial-reading-fit[data-fit-layout='E']):has(> .lbl-guide-continue) {
-    padding-bottom: 0;
-  }
+  .lbl-lesson-scroll:has(> .tutorial-reading-fit[data-fit-layout='E'])::after { display: none; }
   .lbl-lesson-scroll:has(> .tutorial-reading-fit[data-fit-layout='E']),
   .f2l-page .f2l-study-main:has(> .tutorial-reading-fit[data-fit-layout='E']) { overflow: clip; }
 }
@@ -133,17 +121,15 @@
     font-size: var(--lbl-text-small); line-height: 1.3;
   }
   .lbl-page .tutorial-reading-fit[data-fit-layout='E'] :is(.lbl-middle-core, .lbl-guide-content) { padding-block: 0; }
-  .lbl-page .tutorial-reading-fit[data-fit-layout='E'] :is(.lbl-middle-core-cases, .lbl-fish-recognition) { gap: 8px; }
+  .lbl-page .tutorial-reading-fit[data-fit-layout='E'] .lbl-middle-core-cases { gap: 8px; }
   .lbl-page .tutorial-reading-fit[data-fit-layout='E'] .lbl-guide-floor-grid { margin-block: 4px; }
   .lbl-page .tutorial-reading-fit[data-fit-layout='E'] .lbl-guide-floor-grid figure { gap: 4px; }
-  .lbl-page .tutorial-reading-fit[data-fit-layout='E'] :is(.lbl-middle-core, .lbl-guide-floor-grid, .lbl-fish-views) .puzzle-art {
+  .lbl-page .tutorial-reading-fit[data-fit-layout='E'] :is(.lbl-middle-core, .lbl-guide-floor-grid) .puzzle-art {
     max-width: min(100%, max(64px, 42cqh));
   }
   .lbl-page .tutorial-reading-fit[data-fit-layout='E'] .lbl-daisy-cycle { width: min(100%, max(72px, 48cqh)); }
   .lbl-page .tutorial-reading-fit[data-fit-layout='E'] .lbl-edge-term-art { width: min(100%, max(64px, 42cqh)); }
   .lbl-page .tutorial-reading-fit[data-fit-layout='E'] .lbl-middle-core figcaption { line-height: 1.45; gap: 4px; }
-  .lbl-page .tutorial-reading-fit[data-fit-layout='E'] .lbl-fish-recognition figcaption { margin-top: 4px; }
-  .lbl-page .tutorial-reading-fit[data-fit-layout='E'] .lbl-fish-recognition figcaption p { margin: 4px 0 0; }
   @container lbl-lesson (min-width: 480px) {
     .lbl-page .lbl-cross-animation-scene[data-tutorial-layout='E']:has(> .lbl-stage-overview ~ .lbl-stage-overview) {
       display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 12px;
@@ -153,7 +139,7 @@
     }
     .lbl-page .lbl-cross-animation-scene[data-tutorial-layout='E']:has(> .lbl-stage-overview ~ .lbl-stage-overview) > p { margin: 0; }
 
-    .lbl-page .tutorial-reading-fit[data-fit-layout='E'] :is(.lbl-middle-core-cases, .lbl-fish-recognition) {
+    .lbl-page .tutorial-reading-fit[data-fit-layout='E'] .lbl-middle-core-cases {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
     .lbl-page .tutorial-reading-fit[data-fit-layout='E'] .lbl-middle-core-cases.lbl-fish-parts {

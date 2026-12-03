@@ -600,7 +600,7 @@
 }
 
 
-@container course-stage (orientation: landscape) and (min-width: 440px) and (min-height: 360px) {
+@container course-stage (min-height: 360px) and ((min-width: 760px) or ((orientation: landscape) and (min-width: 440px))) {
   .course-stage[data-tutorial-layout='F'] .course-caption.eg-quiz-caption {
     /* Both questions start at the top of the space reserved for the taller question. */
     justify-content: flex-start;

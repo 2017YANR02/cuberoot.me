@@ -544,9 +544,7 @@
   font-size: var(--lbl-text-emphasis);
 }
 .lbl-lesson-scroll .lbl-demo-stage { --lbl-phase-size: var(--lbl-text-emphasis); }
-.lbl-lesson-scroll .lbl-notation-label > code { font-size: var(--lbl-text-display); }
-.lbl-lesson-scroll .lbl-fish-intro figcaption > strong,
-.lbl-lesson-scroll .lbl-fish-recognition figcaption > strong {
+.lbl-lesson-scroll .lbl-fish-intro figcaption > strong {
   font-size: var(--lbl-text-emphasis);
 }
 
@@ -594,3 +592,44 @@
 }
 .lbl-walkthrough-playback > .alg-sim-player.is-fill { padding: 0; }
 .lbl-walkthrough-playback > .playback-bar { justify-self: center; }
+
+@media (min-width: 761px) {
+  .lbl-page .lbl-lesson-scroll { --lbl-complete-caption-size: var(--lbl-text-emphasis); }
+  .lbl-lesson-scroll .lbl-complete-thought > .tutorial-pane-fit .lbl-complete-detail:not(.lbl-complete-alg) {
+    font-size: var(--lbl-text-body);
+  }
+
+  :is(.lbl-lesson-scroll, .lbl-lesson-help-dialog) .lbl-alg-move code { font-family: var(--font-mono); }
+  .lbl-lesson-help-dialog :is(.lbl-lesson-video-caption, .lbl-cross-video-caption) { font-size: var(--lbl-text-emphasis); }
+  .lbl-lesson-help-dialog :is(.lbl-j-reference, .lbl-middle-core-cases figcaption, .lbl-guide-floor-grid figcaption, .lbl-single-term figcaption) {
+    font-size: var(--lbl-text-body);
+  }
+  .lbl-lesson-help-dialog :is(.lbl-middle-core-cases figcaption strong, .lbl-guide-floor-grid figcaption strong, .lbl-single-term figcaption strong, .lbl-guide-layers h3) {
+    font-size: var(--lbl-text-emphasis);
+  }
+  .lbl-lesson-help-dialog :is(.lbl-guide-floor-grid figcaption span, .lbl-alg-cue) { font-size: var(--lbl-text-small); }
+  .lbl-lesson-help-dialog .lbl-demo-stage { --lbl-phase-size: var(--lbl-text-emphasis); }
+  .lbl-lesson-help-dialog .lbl-alg-move code { font-size: var(--lbl-text-emphasis); }
+  .lbl-walkthrough-page .walkthrough-current-step h2 { font-size: var(--lbl-text-emphasis); }
+  .lbl-walkthrough-page .walkthrough-current-step .walkthrough-current-note { font-size: var(--lbl-text-body); }
+  .lbl-walkthrough-page :is(.walkthrough-scramble code, .walkthrough-current-step .walkthrough-current-phase) { font-size: var(--lbl-text-small); }
+}
+
+@media (min-width: 1200px) and (min-height: 850px) {
+  :is(.lbl-page, .lbl-lesson-help-dialog) {
+    --lbl-course-text-small: 1.125rem;
+    --lbl-course-text-body: 1.375rem;
+    --lbl-course-text-emphasis: 1.75rem;
+    --lbl-course-text-display: 2rem;
+  }
+  .lbl-page .lbl-learning {
+    --tutorial-cube-target: 420px;
+    --tutorial-cube-height-share: .68;
+  }
+  .lbl-content-reading .lbl-stage-overview {
+    grid-template-columns: minmax(0, 320px) auto minmax(0, 320px);
+  }
+  .lbl-content-reading .lbl-stage-overview .puzzle-art { width: min(100%, 320px) !important; }
+  .lbl-content-reading .lbl-intro-route { max-width: 800px; }
+  .lbl-content-reading .lbl-intro-route .puzzle-art { width: min(100%, 250px) !important; }
+}

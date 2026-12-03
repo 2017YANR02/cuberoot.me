@@ -3,6 +3,13 @@
 import { useLayoutEffect, useRef, type CSSProperties, type ReactNode, type MouseEvent } from 'react';
 import './chapter-navigation.css';
 
+export function keepMouseNavigationUnfocused(event: MouseEvent<HTMLButtonElement>) {
+  if (event.button !== 0) return;
+  event.preventDefault();
+  const { activeElement } = event.currentTarget.ownerDocument;
+  if (activeElement instanceof HTMLElement) activeElement.blur();
+}
+
 export default function ChapterNavigation({ items, selected, label, onSelect, onMouseDown }: {
   items: readonly { id: string; title: ReactNode; completed?: boolean }[];
   selected: number;

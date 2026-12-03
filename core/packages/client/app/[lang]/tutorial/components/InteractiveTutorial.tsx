@@ -21,7 +21,7 @@ import { useT } from '@/hooks/useT';
 import { invertMoveString } from '@cuberoot/shared/alg-notation';
 import { tr } from '@/i18n/tr';
 import { sideTurn } from '../lbl/alg-cues';
-import ChapterNavigation from './ChapterNavigation';
+import ChapterNavigation, { keepMouseNavigationUnfocused } from './ChapterNavigation';
 import CourseHeader from './CourseHeader';
 import CornerAnswerBubble from './CornerAnswerBubble';
 import InteractiveQuestionCopy, {
@@ -1373,10 +1373,12 @@ export default function InteractiveTutorial({ title, centerContent, compactLands
     select(chapterIndex, section.id);
     setPractice(value => !value);
   };
+  const onNavigationMouseDown = puzzle === '2x2' ? keepMouseNavigationUnfocused : undefined;
   const navigation = chapter.sections.map(item => ({
     id: item.id, label: tr(item.title), active: item.id === section.id,
     icon: 'icon' in item ? item.icon : undefined,
     onSelect: () => select(chapterIndex, item.id),
+    onMouseDown: onNavigationMouseDown,
   }));
 
   const selectFromFlow = (chapterId: string, sectionId?: string) => {
@@ -1432,7 +1434,7 @@ export default function InteractiveTutorial({ title, centerContent, compactLands
     data-compact-landscape-header={(compactLandscapeHeader && !practice) || undefined}>
     <CourseHeader title={t(title.zh, title.en)} catalogHref={catalogHref} action={headerAction} />
     {!practice && <ChapterNavigation items={chapters.map(item => ({ id: item.id, title: tr(item.title) }))}
-      selected={chapterIndex} label={tr(labels.chapters)} onSelect={index => select(index)} />}
+      selected={chapterIndex} label={tr(labels.chapters)} onSelect={index => select(index)} onMouseDown={onNavigationMouseDown} />}
     {practice ? learning : <TutorialNavigationShell className="course-navigation" sections={{ items: navigation }}>
       {learning}
     </TutorialNavigationShell>}

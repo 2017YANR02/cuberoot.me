@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { NavigationMenu } from '@app-foundation/navigation-ui';
 import { parseAsString, useQueryState, useQueryStates } from 'nuqs';
 import { ArrowLeft, ArrowRight } from '@app-foundation/icons/lucide';
@@ -15,7 +15,7 @@ import { smartPracticeHref } from './smart-practice-cases';
 import Walkthrough from './Walkthrough';
 import SectionMenu from '../components/SectionMenu';
 import TutorialNavigationShell, { sectionItems, sectionLink } from '../components/TutorialNavigationShell';
-import ChapterNavigation from '../components/ChapterNavigation';
+import ChapterNavigation, { keepMouseNavigationUnfocused } from '../components/ChapterNavigation';
 import CourseHeader from '../components/CourseHeader';
 import './lesson-support.css';
 import '@app-foundation/navigation-ui/navigation.css';
@@ -31,10 +31,6 @@ const solveStages = activeChapters.filter(chapter =>
 function chapterStep(id: string) {
   const index = activeChapters.findIndex(chapter => chapter.id === id);
   return index >= 0 ? `lesson-${index + 1}` : `lesson-${id}`;
-}
-
-function keepMouseNavigationUnfocused(event: MouseEvent<HTMLButtonElement>) {
-  if (event.button === 0) event.preventDefault();
 }
 
 export default function LblTutorial() {
@@ -188,6 +184,7 @@ function LblLessonView({ archive }: { archive: boolean }) {
   }
   const items = isWalkthrough ? [] : sections.map((label, index) => ({
     id: label.id, onSelect: () => chooseSection(index), label: tr(label.title), active: section === index,
+    onMouseDown: keepMouseNavigationUnfocused,
     icon: <LessonThumbnail chapter={lessonSourceChapter(currentChapter, label)} lesson={label} size={18} />,
   }));
   const navigation = <NavigationMenu items={sectionItems(items)} collapsed={false} label={tr({ zh: '本章小节', en: 'Chapter sections' })} renderLink={sectionLink(items)} />;

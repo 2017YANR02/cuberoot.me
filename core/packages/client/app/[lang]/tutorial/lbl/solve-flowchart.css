@@ -26,6 +26,10 @@
 .lbl-flow-action:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 
 .lbl-flow-canvas > .lbl-flow-graph.lbl-flow-overview { width: auto; max-width: 100%; min-width: 0; margin-inline: auto; }
+@media (min-width: 761px) {
+  .lbl-flow-canvas:has(> .lbl-flow-overview) { display: flex; flex-direction: column; }
+  .lbl-flow-canvas > .lbl-flow-overview { flex: none; margin-block: auto; }
+}
 .lbl-flow-action.lbl-flow-stage {
   appearance: none;
   width: 100%;

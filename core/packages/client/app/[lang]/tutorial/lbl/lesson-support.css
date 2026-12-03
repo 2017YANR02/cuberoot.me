@@ -617,7 +617,7 @@ button.lbl-case:active, .lbl-practice:active { transform: scale(.96); }
   stroke: none;
 }
 
-.lbl-lesson-scroll:has(.lbl-content-corner-ejection, .lbl-content-middle-ejection, .lbl-daisy-blocked-prelude, .lbl-special-case-prelude) { position: relative; }
+.lbl-lesson-scroll:has(.lbl-content-corner-ejection, .lbl-content-middle-ejection, .lbl-special-case-prelude) { position: relative; }
 .lbl-guide-continue.lbl-guide-continue-hint {
   position: static;
   inset: auto;

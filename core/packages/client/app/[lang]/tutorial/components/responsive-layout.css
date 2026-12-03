@@ -280,6 +280,14 @@
   --lbl-text-emphasis: var(--tutorial-text-emphasis);
   --lbl-text-display: var(--tutorial-text-notation);
 }
+@media (min-width: 761px) {
+  .lbl-page .lbl-lesson-scroll :is([data-tutorial-layout='A'], [data-tutorial-layout='B']) {
+    --tutorial-text-cue: var(--lbl-course-text-small);
+    --tutorial-text-body: var(--lbl-course-text-body);
+    --tutorial-text-emphasis: var(--lbl-course-text-emphasis);
+    --tutorial-text-notation: var(--lbl-course-text-display);
+  }
+}
 @media (max-width: 760px) {
   :is(.lbl-page, .f2l-page) [data-tutorial-layout='B'] {
     --tutorial-text-cue: .875rem;
@@ -289,7 +297,7 @@
   }
 }
 .lbl-page .lbl-lesson-scroll [data-tutorial-layout='B'] .lbl-complete-thought p {
-  font-size: var(--tutorial-text-body);
+  font-size: var(--lbl-complete-caption-size, var(--tutorial-text-body));
 }
 .lbl-page .lbl-lesson-scroll [data-tutorial-layout='B'] .lbl-complete-alg {
   font-size: var(--tutorial-text-emphasis);
