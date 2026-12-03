@@ -43,7 +43,7 @@ Agent 的追问状态随当前账号的私有对话保存。恢复父轮时，�
 
 <!-- auth-doc-review
 {
-  "fingerprint": "58b4ffbdcb059ab287e7adc55a0521792eb54f112ed321788ea2a07069777383",
-  "reason": "Reviewed installed account and guest notification settings and device registration on sign-in and logout. Guest competition preferences belong to an installation. Existing account authentication, identity linking and redirect flows continue through their existing routes."
+  "fingerprint": "d214c85fa95cfa24f7d56e8b02dcaa5392c7e5376bced6beedb8ef13e694319c",
+  "reason": "Reviewed training navigation in authenticated Agent chats. An explicit open command is bound to the active owner, conversation and submitted message. A request for a link stays in the conversation. Guest sign-in and draft continuation use the existing paths."
 }
 -->
