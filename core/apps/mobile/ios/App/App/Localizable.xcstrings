@@ -1,0 +1,36 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "Video was not saved to Photos": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "视频未存入相册"
+          }
+        }
+      }
+    },
+    "Continue to review": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "继续复盘"
+          }
+        }
+      }
+    },
+    "Share video": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分享视频"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

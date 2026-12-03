@@ -4,6 +4,8 @@
 <dict>
   <key>LSApplicationQueriesSchemes</key>
   <array><string>uuremote</string></array>
+  <key>NSPhotoLibraryAddUsageDescription</key>
+  <string>Save videos you record in CubeRoot to Photos.</string>
   <key>NSCameraUsageDescription</key>
   <string>CubeRoot uses your camera to record solves for video review and when you enable video in an online battle.</string>
   <key>NSMicrophoneUsageDescription</key>

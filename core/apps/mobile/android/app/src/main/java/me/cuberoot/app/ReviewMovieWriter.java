@@ -6,6 +6,7 @@ import android.media.AudioFormat;
 import android.media.AudioRecord;
 import android.media.MediaCodec;
 import android.media.MediaCodecInfo;
+import android.media.MediaCodecList;
 import android.media.MediaFormat;
 import android.media.MediaMuxer;
 import android.media.MediaRecorder;
@@ -41,18 +42,29 @@ final class ReviewMovieWriter {
     private final ArrayList<Runnable> waiting = new ArrayList<>();
     private int waitingBytes;
 
-    ReviewMovieWriter(File file, Size size, int rotation, boolean useMic, AssetManager assets,
+    private static MediaFormat videoFormat(Size size, int fps) {
+        MediaFormat format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, size.getWidth(), size.getHeight());
+        format.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
+        format.setInteger(MediaFormat.KEY_BIT_RATE, (int) Math.min(Integer.MAX_VALUE, size.getWidth() * (long) size.getHeight() * 5 * fps / 30));
+        format.setInteger(MediaFormat.KEY_FRAME_RATE, fps);
+        format.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1);
+        return format;
+    }
+
+    static String encoder(MediaCodecList codecs, Size size, int fps) {
+        return codecs.findEncoderForFormat(videoFormat(size, fps));
+    }
+
+    ReviewMovieWriter(File file, Size size, int fps, int rotation, boolean useMic, AssetManager assets,
                       ReviewEngine.Preparation preparation, Executor worker, ReviewCaptureFits fits) throws IOException {
         this.assets = assets; this.preparation = preparation; this.worker = worker; this.fits = fits; this.rotation = rotation;
         try {
             muxer = new MediaMuxer(file.getPath(), MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
             muxer.setOrientationHint(rotation);
-            MediaFormat format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, size.getWidth(), size.getHeight());
-            format.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
-            format.setInteger(MediaFormat.KEY_BIT_RATE, size.getWidth() * size.getHeight() * 5);
-            format.setInteger(MediaFormat.KEY_FRAME_RATE, 30);
-            format.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1);
-            video = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC);
+            MediaFormat format = videoFormat(size, fps);
+            String encoder = encoder(new MediaCodecList(MediaCodecList.REGULAR_CODECS), size, fps);
+            if (encoder == null) throw new IOException("Video encoder unavailable");
+            video = MediaCodec.createByCodecName(encoder);
             video.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
             input = video.createInputSurface();
             video.start();

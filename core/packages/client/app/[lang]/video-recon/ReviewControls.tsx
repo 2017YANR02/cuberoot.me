@@ -58,7 +58,7 @@ export function ReviewPlaybackOverlay({ playback, visibility, keepVisible, setti
   const { playing, speed, index, length, position, end, origin = 0, onPlay, onSeekIndex, onStep, onSpeed } = playback;
   const last = Math.max(0, length - 1);
   return <VideoPlaybackControls filmstrip={playback.filmstrip} playing={playing} visibility={visibility} keepVisible={keepVisible}
-    position={index} total={last} step={1} time={`${timecode(position - origin)} / ${timecode(end - origin)}`}
+    position={index} total={last} step={1} currentTime={timecode(position - origin)} durationTime={timecode(end - origin)}
     onSeek={onSeekIndex} onPlay={onPlay} playDisabled={!last}
     actions={<>
       {settingsButton}

@@ -24,23 +24,31 @@ it.each(['Choose video', 'Record'])('smooths native progress from %s and renders
     thumbnails: vi.fn(async () => []), reconstruct, release: vi.fn(async () => {}),
   };
   const button = (label: string) => [...document.querySelectorAll('button')].find(el => el.textContent === label)!;
-  try {
-    await act(async () => root.render(createElement(InstalledTimerVideoReview, {
-      language: 'en', origin: 'https://cuberoot.me', scramble: 'F U', appearance: null,
+  const open = (key: number) => act(async () => root.render(createElement(InstalledTimerVideoReview, {
+      key, language: 'en', origin: 'https://cuberoot.me', scramble: 'F U', appearance: null,
       onClose() {}, onDismissChange() {}, processing,
     })));
+  try {
+    await open(1);
     expect(document.querySelector('iframe')).toBeNull();
     expect(document.querySelector('[role=switch]')?.getAttribute('aria-checked')).toBe('false');
+    await act(async () => button('Use current scramble').click());
+    await open(2);
+    expect(document.querySelector('[role=switch]')?.getAttribute('aria-checked')).toBe('true');
+    if (source === 'Choose video') {
+      await act(async () => button('Use current scramble').click());
+      await open(3);
+      expect(document.querySelector('[role=switch]')?.getAttribute('aria-checked')).toBe('false');
+    }
     await act(async () => button(source).click());
     const session = vi.mocked(processing.pick).mock.calls[0][0];
-    const start = document.querySelector<HTMLInputElement>('input[type=number]')!;
-    await act(async () => {
-      start.focus();
-      start.value = '0.5';
-      start.blur();
-    });
+    expect(document.querySelector('.review-workspace-overlay [data-timer-trimming]')).not.toBeNull();
+    expect(document.querySelector('input[type=number]')).toBeNull();
+    expect(!!document.querySelector('[role=switch][aria-label="Use the current timer scramble"]')).toBe(source === 'Choose video');
+    const start = document.querySelector('[role=slider][aria-label="Start"]')!;
+    await act(async () => { start.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); });
     await act(async () => button('Reconstruct').click());
-    expect(reconstruct).toHaveBeenCalledExactlyOnceWith({ session, id: 'clip', start: .5, end: 4.7, crop: undefined, scramble: '', language: 'en' }, expect.any(Function), expect.any(Function));
+    expect(reconstruct).toHaveBeenCalledExactlyOnceWith({ session, id: 'clip', start: 1 / 30, end: 4.7, crop: undefined, scramble: source === 'Record' ? 'F U' : '', language: 'en' }, expect.any(Function), expect.any(Function));
     const bar = document.querySelector<HTMLProgressElement>('.local-review-progress progress')!;
     const number = document.querySelector('.local-review-progress strong')!;
     const advance = async (ms: number) => { await act(async () => vi.advanceTimersByTime(ms)); };
@@ -69,6 +77,7 @@ it.each(['Choose video', 'Record'])('smooths native progress from %s and renders
     expect(document.querySelector('.recon-move-current')?.textContent).toBe('R');
     expect(document.querySelector('iframe')).toBeNull();
   } finally {
+    localStorage.removeItem('timer.videoReview.useCurrentScramble');
     await act(async () => root.unmount());
     playback.mockRestore();
     loadVideo.mockRestore();

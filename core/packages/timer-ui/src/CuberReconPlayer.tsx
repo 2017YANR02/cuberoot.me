@@ -17,7 +17,7 @@ import { type ReactNode, type RefObject } from 'react';
 import type World from '@cuberoot/puzzle-render-core/engine/world';
 import { applyPuzzleTransparency } from '@cuberoot/puzzle-render-core/engine/coreOpacity';
 import type NxnCube from '@cuberoot/puzzle-render-core/engine/nxn/cube';
-import { mergeStickeringMaskFns, stickeringMaskFn, type StickeringMaskFn } from '@cuberoot/puzzle-render-core/engine/nxn/stickering';
+import { mergeStickeringMaskFns, type StickeringMaskFn } from '@cuberoot/puzzle-render-core/engine/nxn/stickering';
 import { resolveStageMaskFn } from '@cuberoot/puzzle-render-core/engine/nxn/vcStageMask';
 import ReconPlayerBase, { type ReconPlayerAdapter } from './recon/ReconPlayerBase';
 import type { PlaybackBarLabels } from './PlaybackBar';
@@ -89,8 +89,7 @@ export default function CuberReconPlayer({
         ? stickeringMasks
         : [{ name: stickering, orientation: stickeringOrientation }];
       const mask = mergeStickeringMaskFns(descriptors.map(({ name, orientation }) => (
-        stickeringMaskFn(order, name, orientation)
-          ?? resolveStageMaskFn(order, name, orientation)
+        resolveStageMaskFn(order, name, orientation)
       )));
       const cube = world.cube as NxnCube;
       cube.instancedRenderer.setStickering(stickeringOverride === undefined ? mask : stickeringOverride);

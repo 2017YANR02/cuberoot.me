@@ -1,7 +1,17 @@
 import AVFoundation
+import AudioToolbox
 import CoreImage
+import Photos
 import UIKit
 import WebKit
+
+struct ReviewCameraChoice {
+    let height: Int
+    let resolutionLabel: String
+    let rate: Int
+    let format: AVCaptureDevice.Format
+    let fallbackOnly: Bool
+}
 
 /// Only the timer review frame may request capture or read its temporary movie.
 final class ReviewCamera: NSObject, WKScriptMessageHandlerWithReply {
@@ -22,11 +32,51 @@ final class ReviewCamera: NSObject, WKScriptMessageHandlerWithReply {
         }
     }
 
+    // The 15 Pro Max exposes slow-motion formats through AVFoundation as well.
+    // Its standard Video mode tops out at 60 fps (Apple technical specs 111828).
+    private static let slowMotionOnlyAbove60: Bool = {
+        var system = utsname()
+        uname(&system)
+        return withUnsafeBytes(of: &system.machine) {
+            String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) == "iPhone16,2"
+        }
+    }()
+
     static func format(_ device: AVCaptureDevice, height: Int, rate: Int) -> AVCaptureDevice.Format? {
-        device.formats.first { format in
+        if rate > 60 && slowMotionOnlyAbove60 { return nil }
+        return device.formats.first { format in
             let size = CMVideoFormatDescriptionGetDimensions(format.formatDescription)
-            return size.height == height && size.width == (height == 2160 ? 3840 : 1920)
+            guard !format.unsupportedCaptureOutputClasses.contains(where: {
+                $0 == AVCaptureMovieFileOutput.self || $0 == AVCaptureVideoDataOutput.self
+            }) else { return false }
+            return size.height == height && Int64(size.width) * 9 == Int64(size.height) * 16
                 && format.videoSupportedFrameRateRanges.contains { $0.minFrameRate <= Double(rate) && $0.maxFrameRate >= Double(rate) }
+        }
+    }
+
+    // Keep the source alive until Photos finishes importing the original movie.
+    static func saveRecording(_ url: URL, from presenter: UIViewController, completion: @escaping () -> Void) {
+        func complete(_ saved: Bool) {
+            DispatchQueue.main.async {
+                guard !saved, presenter.viewIfLoaded?.window != nil else { completion(); return }
+                let alert = UIAlertController(title: NSLocalizedString("Video was not saved to Photos", comment: ""),
+                                              message: nil, preferredStyle: .alert)
+                alert.addAction(UIAlertAction(title: NSLocalizedString("Share video", comment: ""), style: .default) { _ in
+                    let share = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+                    share.popoverPresentationController?.sourceView = presenter.view
+                    share.popoverPresentationController?.sourceRect = CGRect(origin: CGPoint(x: presenter.view.bounds.midX, y: presenter.view.bounds.midY), size: .zero)
+                    share.completionWithItemsHandler = { _, _, _, _ in completion() }
+                    presenter.present(share, animated: true)
+                })
+                alert.addAction(UIAlertAction(title: NSLocalizedString("Continue to review", comment: ""), style: .cancel) { _ in completion() })
+                presenter.present(alert, animated: true)
+            }
+        }
+        PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
+            guard status == .authorized || status == .limited else { complete(false); return }
+            PHPhotoLibrary.shared().performChanges({
+                PHAssetCreationRequest.forAsset().addResource(with: .video, fileURL: url, options: nil)
+            }, completionHandler: { success, _ in complete(success) })
         }
     }
 
@@ -58,9 +108,9 @@ final class ReviewCamera: NSObject, WKScriptMessageHandlerWithReply {
         let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: front ? .front : .back)
         if action == "formats" {
             var pairs: [String] = []
-            if let device {
-                for height in [1080, 2160] {
-                    for rate in [24, 30, 60, 120] where Self.format(device, height: height, rate: rate) != nil {
+            if let device, let heights = body["heights"] as? [Int], let rates = body["rates"] as? [Int] {
+                for height in heights.prefix(32) {
+                    for rate in rates.prefix(32) where Self.format(device, height: height, rate: rate) != nil {
                         pairs.append("\(height)/\(rate)")
                     }
                 }
@@ -69,8 +119,8 @@ final class ReviewCamera: NSObject, WKScriptMessageHandlerWithReply {
         }
         guard action == "record", !active, let presenter, presenter.presentedViewController == nil,
               AVCaptureDevice.authorizationStatus(for: .video) == .authorized,
-              let height = body["height"] as? Int, [1080, 2160].contains(height),
-              let rate = body["rate"] as? Int, [24, 30, 60, 120].contains(rate),
+              let height = body["height"] as? Int, height > 0,
+              let rate = body["rate"] as? Int, rate > 0,
               let device, let format = Self.format(device, height: height, rate: rate) else {
             reply(nil, "Recording format unavailable"); return
         }
@@ -235,15 +285,117 @@ final class ReviewCaptureController: UIViewController, AVCaptureFileOutputRecord
     private var started = false
     private let device: AVCaptureDevice
     private let format: AVCaptureDevice.Format
-    private let rate: Int
+    private var rate: Int
     private let url: URL
     private let session = AVCaptureSession()
     private let movie = AVCaptureMovieFileOutput()
     private let queue = DispatchQueue(label: "me.cuberoot.camera.record")
+    private let formatButton = UIButton(type: .system)
+    private var formatPanel: ReviewCameraFormatPanel?
+    private var formatOpen = false
+
+    func configureFormats(_ choices: [ReviewCameraChoice], active: ReviewCameraChoice, labels: [String: String]) {
+        let panel = ReviewCameraFormatPanel(choices: choices, active: active, labels: labels)
+        formatPanel = panel
+        panel.isHidden = true
+        panel.didClose = { [weak self] in self?.setFormatOpen(false) }
+        panel.didSelect = { [weak self] choice in self?.selectFormat(choice) }
+        formatButton.tintColor = .white
+        formatButton.accessibilityLabel = labels["title"]
+        formatButton.titleLabel?.numberOfLines = 2
+        formatButton.titleLabel?.textAlignment = .center
+        formatButton.addAction(UIAction { [weak self] _ in
+            guard let self else { return }
+            self.setFormatOpen(!self.formatOpen)
+        }, for: .touchUpInside)
+        updateFormatTitle(active)
+    }
+
+    private func updateFormatTitle(_ active: ReviewCameraChoice) {
+        let title = NSMutableAttributedString(string: active.resolutionLabel, attributes: [
+            .font: UIFont.systemFont(ofSize: 15, weight: .medium), .foregroundColor: UIColor.white
+        ])
+        title.append(NSAttributedString(string: "\n" + String(active.rate), attributes: [
+            .font: UIFont.monospacedDigitSystemFont(ofSize: 9, weight: .medium), .foregroundColor: UIColor.white
+        ]))
+        formatButton.setAttributedTitle(title, for: .normal)
+        formatButton.accessibilityValue = "\(active.resolutionLabel), \(active.rate) fps"
+    }
+
+    private func setFormatOpen(_ open: Bool, startingRecording: Bool = false) {
+        guard let panel = formatPanel else { return }
+        view.layoutIfNeeded()
+        formatOpen = open
+        panel.isHidden = false
+        panel.accessibilityElementsHidden = !open
+        cancelButton.isUserInteractionEnabled = !open && !startingRecording
+        formatButton.isUserInteractionEnabled = !startingRecording
+        let duration = UIAccessibility.isReduceMotionEnabled ? 0 : (open ? 0.32 : 0.25)
+        view.setNeedsLayout()
+        UIView.animate(withDuration: duration, delay: 0, usingSpringWithDamping: 1, initialSpringVelocity: 0,
+                       options: [.beginFromCurrentState, .allowUserInteraction]) {
+            self.view.layoutIfNeeded()
+            self.cancelButton.alpha = open || startingRecording ? 0 : 1
+            self.formatButton.alpha = startingRecording ? 0 : 1
+        } completion: { finished in
+            guard finished, self.formatOpen == open else { return }
+            panel.isHidden = !open
+            if !startingRecording {
+                UIAccessibility.post(notification: .layoutChanged, argument: open ? panel : self.formatButton)
+            }
+        }
+    }
+
+    private func applyFormat(_ format: AVCaptureDevice.Format, rate: Int) throws {
+        try device.lockForConfiguration()
+        defer { device.unlockForConfiguration() }
+        device.activeFormat = format
+        let duration = CMTime(value: 1, timescale: Int32(rate))
+        device.activeVideoMinFrameDuration = duration
+        device.activeVideoMaxFrameDuration = duration
+    }
+
+    private func selectFormat(_ choice: ReviewCameraChoice) {
+        guard formatOpen, shutter.isEnabled, !movie.isRecording else { return }
+        shutter.isEnabled = false
+        formatPanel?.isUserInteractionEnabled = false
+        queue.async {
+            self.session.beginConfiguration()
+            do {
+                try self.applyFormat(choice.format, rate: choice.rate)
+                self.sampleQueue.sync { self.rate = choice.rate }
+                self.session.commitConfiguration()
+                DispatchQueue.main.async {
+                    self.formatPanel?.update(choice, animated: self.formatOpen)
+                    self.updateFormatTitle(choice)
+                    self.formatPanel?.isUserInteractionEnabled = true
+                    self.shutter.isEnabled = true
+                }
+            } catch {
+                self.session.commitConfiguration()
+                self.finish(error)
+            }
+        }
+    }
     private let shutter = UIButton(type: .custom)
     private let shutterMark = UIView()
+    private let shutterTransition = DispatchGroup()
+    private var cancelled = false
     private let clock = UILabel()
     private var timer: Timer?
+    // Each cue is registered once with System Sound Services for the lifetime of the app.
+    private static let startSound = recordingSound("begin")
+    private static let stopSound = recordingSound("end")
+    private var restoreRecordingSoundSetting = false
+    private static func recordingSound(_ action: String) -> SystemSoundID? {
+        let system = URL(fileURLWithPath: "/System/Library/Audio/UISounds/\(action)_record.caf")
+        let fallback = Bundle.main.url(forResource: "\(action)-record", withExtension: "wav", subdirectory: "public/sounds")
+        for url in [system, fallback].compactMap({ $0 }) {
+            var sound: SystemSoundID = 0
+            if AudioServicesCreateSystemSoundID(url as CFURL, &sound) == noErr { return sound }
+        }
+        return nil
+    }
     private var rotationCoordinator: AnyObject?
     private var previewRotation: NSKeyValueObservation?
     private lazy var preview = AVCaptureVideoPreviewLayer(session: session)
@@ -274,10 +426,33 @@ final class ReviewCaptureController: UIViewController, AVCaptureFileOutputRecord
         }
         NotificationCenter.default.addObserver(self, selector: #selector(stop), name: UIApplication.didEnterBackgroundNotification, object: nil)
         shutter.bounds.size = CGSize(width: 80, height: 80)
-        shutter.layer.cornerRadius = shutter.bounds.width / 2
-        shutter.layer.borderWidth = 2
-        shutter.layer.borderColor = UIColor.white.withAlphaComponent(0.32).cgColor
-        shutter.backgroundColor = UIColor(white: 0.143, alpha: 0.91)
+        shutter.overrideUserInterfaceStyle = .dark
+        if #available(iOS 26, *) {
+            var glass = UIButton.Configuration.glass()
+            glass.cornerStyle = .capsule
+            shutter.configuration = glass
+        } else {
+            let material = UIVisualEffectView(effect: UIBlurEffect(style: .systemMaterialDark))
+            material.frame = shutter.bounds
+            material.isUserInteractionEnabled = false
+            material.clipsToBounds = true
+            material.layer.cornerRadius = material.bounds.midX
+            shutter.addSubview(material)
+
+            let edge = CAGradientLayer()
+            edge.frame = material.bounds
+            edge.startPoint = CGPoint(x: 0.25, y: 0)
+            edge.endPoint = CGPoint(x: 0.75, y: 1)
+            edge.colors = [0.78, 0.12, 0.58].map { UIColor.white.withAlphaComponent($0).cgColor }
+            let ring = CAShapeLayer()
+            ring.frame = edge.bounds
+            ring.path = UIBezierPath(ovalIn: edge.bounds.insetBy(dx: 0.5, dy: 0.5)).cgPath
+            ring.fillColor = nil
+            ring.strokeColor = UIColor.white.cgColor
+            ring.lineWidth = 1
+            edge.mask = ring
+            material.contentView.layer.addSublayer(edge)
+        }
         shutter.addTarget(self, action: #selector(toggleRecording), for: .touchUpInside)
         shutterMark.backgroundColor = UIColor(red: 1, green: 56 / 255, blue: 61 / 255, alpha: 1)
         shutterMark.isUserInteractionEnabled = false
@@ -292,6 +467,12 @@ final class ReviewCaptureController: UIViewController, AVCaptureFileOutputRecord
             cancelButton.addTarget(self, action: #selector(cancelCapture), for: .touchUpInside)
             surface.cameraPane.addSubview(cancelButton)
         }
+        if let formatPanel {
+            formatButton.isEnabled = false
+            surface.cameraPane.addSubview(formatButton)
+            surface.cameraPane.addSubview(formatPanel)
+        }
+        clock.isHidden = analyzePixel != nil
         clock.text = "00:00:00"
         clock.font = .monospacedDigitSystemFont(ofSize: 16, weight: .semibold)
         clock.textAlignment = .center
@@ -315,10 +496,7 @@ final class ReviewCaptureController: UIViewController, AVCaptureFileOutputRecord
         super.viewDidLayoutSubviews()
         let bounds = view.bounds
         let landscape = bounds.width > bounds.height
-        var pane = bounds
-        if sendFrame != nil {
-            if landscape { pane.size.width *= 0.57 } else { pane.size.height *= 0.57 }
-        }
+        let pane = bounds
         surface.cameraPane.frame = pane
         updatePreviewHole()
         preview.frame = surface.cameraPane.bounds
@@ -333,7 +511,40 @@ final class ReviewCaptureController: UIViewController, AVCaptureFileOutputRecord
         shutter.center = CGPoint(x: landscape ? safe.maxX - 24 - radius : safe.midX,
                                  y: landscape ? safe.midY : safe.maxY - 16 - radius)
         cancelButton.frame = CGRect(x: safe.minX + 12, y: safe.minY + 6, width: 44, height: 44)
+        if let panel = formatPanel {
+            let layout = ReviewCameraControlsLayout(bounds: pane, safe: safe, tablet: UIDevice.current.userInterfaceIdiom == .pad,
+                                                   expanded: formatOpen)
+            formatButton.bounds.size = CGSize(width: 56, height: 44)
+            formatButton.center = layout.formatCenter
+            shutter.center = layout.shutterCenter
+            panel.frame = formatOpen ? layout.panelFrame : layout.panelFrame.offsetBy(dx: 0, dy: pane.maxY - layout.panelFrame.minY + 1)
+        }
         clock.frame = CGRect(x: safe.midX - 46, y: safe.minY + 10, width: 92, height: 28)
+    }
+
+    private var captureRotation: (AVCaptureVideoOrientation, CGFloat?) {
+        if #available(iOS 17, *), let coordinator = rotationCoordinator as? AVCaptureDevice.RotationCoordinator {
+            return (orientation, coordinator.videoRotationAngleForHorizonLevelCapture)
+        }
+        return (orientation, nil)
+    }
+
+    // A user can turn the phone while the format sheet is open. Take the
+    // orientation again at the shutter so the movie and analysis stay aligned.
+    private func updateCaptureConnections(_ rotation: (AVCaptureVideoOrientation, CGFloat?)) {
+        let video = movie.connection(with: .video)
+        let analysis = samples.connection(with: .video)
+        for connection in [video, analysis].compactMap({ $0 }) {
+            if #available(iOS 17, *), let angle = rotation.1, connection.isVideoRotationAngleSupported(angle) {
+                connection.videoRotationAngle = angle
+            } else if connection.isVideoOrientationSupported {
+                connection.videoOrientation = rotation.0
+            }
+        }
+        if let analysis, let video, analysis.isVideoMirroringSupported {
+            analysis.automaticallyAdjustsVideoMirroring = false
+            analysis.isVideoMirrored = video.isVideoMirrored
+        }
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -344,11 +555,7 @@ final class ReviewCaptureController: UIViewController, AVCaptureFileOutputRecord
     func startCapture() {
         guard !started else { return }
         started = true
-        let orientation = self.orientation
-        let captureAngle: CGFloat?
-        if #available(iOS 17, *), let coordinator = rotationCoordinator as? AVCaptureDevice.RotationCoordinator {
-            captureAngle = coordinator.videoRotationAngleForHorizonLevelCapture
-        } else { captureAngle = nil }
+        let rotation = captureRotation
         queue.async {
             do {
                 let input = try AVCaptureDeviceInput(device: self.device)
@@ -373,34 +580,25 @@ final class ReviewCaptureController: UIViewController, AVCaptureFileOutputRecord
                 }
                 self.session.sessionPreset = .inputPriority
                 do {
-                    try self.device.lockForConfiguration()
-                    defer { self.device.unlockForConfiguration() }
-                    self.device.activeFormat = self.format
-                    let duration = CMTime(value: 1, timescale: Int32(self.rate))
-                    self.device.activeVideoMinFrameDuration = duration
-                    self.device.activeVideoMaxFrameDuration = duration
+                    try self.applyFormat(self.format, rate: self.rate)
                 } catch { self.session.commitConfiguration(); throw error }
                 self.session.commitConfiguration()
                 guard let connection = self.movie.connection(with: .video) else { throw CocoaError(.featureUnsupported) }
-                if #available(iOS 17, *), let captureAngle, connection.isVideoRotationAngleSupported(captureAngle) {
-                    connection.videoRotationAngle = captureAngle
-                } else if connection.isVideoOrientationSupported { connection.videoOrientation = orientation }
-                if let analysis = self.samples.connection(with: .video) {
-                    if #available(iOS 17, *), let captureAngle, analysis.isVideoRotationAngleSupported(captureAngle) {
-                        analysis.videoRotationAngle = captureAngle
-                    } else if analysis.isVideoOrientationSupported { analysis.videoOrientation = orientation }
-                    if analysis.isVideoMirroringSupported {
-                        analysis.automaticallyAdjustsVideoMirroring = false
-                        analysis.isVideoMirrored = connection.isVideoMirrored
-                    }
-                }
+                self.updateCaptureConnections(rotation)
                 if self.movie.availableVideoCodecTypes.contains(.hevc) {
                     self.movie.setOutputSettings([AVVideoCodecKey: AVVideoCodecType.hevc], for: connection)
                 }
                 self.session.startRunning()
                 guard self.session.isRunning else { throw CocoaError(.featureUnsupported) }
+                let audio = AVAudioSession.sharedInstance()
+                if self.movie.connection(with: .audio) != nil && !audio.allowHapticsAndSystemSoundsDuringRecording {
+                    do {
+                        try audio.setAllowHapticsAndSystemSoundsDuringRecording(true)
+                        self.restoreRecordingSoundSetting = true
+                    } catch { NSLog("Could not enable recording cues: %@", error.localizedDescription) }
+                }
                 if self.analyzePixel == nil { self.movie.startRecording(to: self.url, recordingDelegate: self) }
-                else { DispatchQueue.main.async { self.shutter.isEnabled = true } }
+                else { DispatchQueue.main.async { self.shutter.isEnabled = true; self.formatButton.isEnabled = true } }
                 DispatchQueue.main.async { self.view.setNeedsLayout() }
             } catch { self.finish(error) }
         }
@@ -445,7 +643,7 @@ final class ReviewCaptureController: UIViewController, AVCaptureFileOutputRecord
     }
 
     // Match the Web viewfinder's 80-point shutter, 2-point rim and 4-point inner gap.
-    private func updateShutter(recording: Bool, animated: Bool = false) {
+    private func updateShutter(recording: Bool, animated: Bool = false, completion: @escaping () -> Void = {}) {
         let inset: CGFloat = recording ? 23 : 6
         let mark = shutter.bounds.insetBy(dx: inset, dy: inset)
         let update = {
@@ -456,26 +654,39 @@ final class ReviewCaptureController: UIViewController, AVCaptureFileOutputRecord
             ? NSLocalizedString("Stop recording", comment: "")
             : NSLocalizedString("Record video", comment: "")
         if animated && !UIAccessibility.isReduceMotionEnabled {
-            UIView.animate(withDuration: 0.2, delay: 0, options: [.beginFromCurrentState, .curveEaseOut], animations: update)
+            UIView.animate(withDuration: 0.2, delay: 0, options: [.beginFromCurrentState, .curveEaseOut], animations: update, completion: { _ in completion() })
         } else {
             update()
+            completion()
         }
     }
 
     @objc private func toggleRecording() {
         if analyzePixel == nil || movie.isRecording { stop(); return }
         shutter.isEnabled = false
-        cancelButton.isHidden = true
-        queue.async { self.movie.startRecording(to: self.url, recordingDelegate: self) }
+        if formatPanel != nil {
+            setFormatOpen(false, startingRecording: true)
+        } else {
+            cancelButton.isHidden = true
+        }
+        let rotation = captureRotation
+        queue.async {
+            self.updateCaptureConnections(rotation)
+            self.movie.startRecording(to: self.url, recordingDelegate: self)
+        }
     }
     @objc func cancelCapture() {
+        cancelled = true
         queue.async {
             if self.movie.isRecording { self.movie.stopRecording() }
             else { self.finish(CancellationError()) }
         }
     }
     @objc private func stop() {
+        guard shutter.isEnabled, movie.isRecording else { return }
         shutter.isEnabled = false
+        shutterTransition.enter()
+        updateShutter(recording: false, animated: true) { self.shutterTransition.leave() }
         queue.async { if self.movie.isRecording { self.movie.stopRecording() } }
     }
     func fileOutput(_ output: AVCaptureFileOutput, didStartRecordingTo fileURL: URL, from connections: [AVCaptureConnection]) {
@@ -489,6 +700,12 @@ final class ReviewCaptureController: UIViewController, AVCaptureFileOutputRecord
     }
     private func recordingDidStart() {
         DispatchQueue.main.async {
+            if let sound = Self.startSound { AudioServicesPlaySystemSound(sound) }
+            if self.clock.isHidden {
+                self.clock.alpha = 0
+                self.clock.isHidden = false
+                UIView.animate(withDuration: 0.16) { self.clock.alpha = 1 }
+            }
             self.updateShutter(recording: true, animated: self.analyzePixel != nil)
             self.shutter.isEnabled = true
             self.timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
@@ -503,17 +720,26 @@ final class ReviewCaptureController: UIViewController, AVCaptureFileOutputRecord
         let duration = movie.recordedDuration.seconds
         movieSeconds = duration.isFinite ? max(0, duration) : 0
         let saved = (error as NSError?)?.userInfo[AVErrorRecordingSuccessfullyFinishedKey] as? Bool
-        finish(saved == true ? nil : error)
+        finish(saved == true ? nil : error, playStopSound: error == nil || saved == true)
     }
-    private func finish(_ error: Error?) {
+    private func finish(_ error: Error?, playStopSound: Bool = false) {
         queue.async {
+            if self.restoreRecordingSoundSetting {
+                try? AVAudioSession.sharedInstance().setAllowHapticsAndSystemSoundsDuringRecording(false)
+                self.restoreRecordingSoundSetting = false
+            }
             self.session.stopRunning()
+            if playStopSound, let sound = Self.stopSound { AudioServicesPlaySystemSound(sound) }
             self.sampleQueue.sync {}
-            DispatchQueue.main.async {
+            self.shutterTransition.notify(queue: .main) {
                 self.timer?.invalidate()
                 let callback = self.finished
                 self.finished = nil
-                callback?(error)
+                guard let callback else { return }
+                if self.cancelled { callback(CancellationError()) }
+                else if playStopSound && error == nil {
+                    ReviewCamera.saveRecording(self.url, from: self) { callback(nil) }
+                } else { callback(error) }
             }
         }
     }

@@ -1,2 +1,3 @@
 "CFBundleDisplayName" = "CubeRoot";
 "CFBundleName" = "CubeRoot";
+"NSPhotoLibraryAddUsageDescription" = "Save videos you record in CubeRoot to Photos.";

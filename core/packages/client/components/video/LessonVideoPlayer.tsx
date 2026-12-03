@@ -403,7 +403,7 @@ export function LessonVideoPlayer({ src, poster, onError, onLoadedMetadata, auto
       onClick={() => void togglePlay()} onDoubleClick={() => void toggleFullscreen()} />
     {notice && <div className="lesson-video-notice" role="status">{notice}</div>}
     <VideoPlaybackControls key={src} filmstrip={<VideoSourceFilmstrip source={src} />} playing={playing} visibility={visibility} keepVisible={!!menu || !!contextMenu}
-      position={current} total={duration} buffered={buffered} step={0.1} time={`${timeLabel(current)} / ${timeLabel(duration)}`}
+      position={current} total={duration} buffered={buffered} step={0.1} currentTime={timeLabel(current)} durationTime={timeLabel(duration)}
       onSeek={seek} onPlay={() => void togglePlay()}
       afterPlay={
         <div className="lesson-video-volume">

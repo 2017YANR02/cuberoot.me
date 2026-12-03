@@ -1,22 +1,30 @@
 package me.cuberoot.app;
 
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.Dialog;
 import android.content.Context;
-import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.RippleDrawable;
 import android.graphics.Matrix;
 import android.graphics.SurfaceTexture;
 import android.hardware.camera2.CameraCaptureSession;
+import android.media.MediaCodec;
+import android.media.MediaCodecList;
+import android.widget.PopupMenu;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import java.util.ArrayList;
+import java.util.List;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraDevice;
 import android.hardware.camera2.CameraManager;
 import android.hardware.camera2.CaptureRequest;
 import android.hardware.camera2.params.StreamConfigurationMap;
+import android.media.MediaActionSound;
 import android.media.MediaRecorder;
 import android.os.Handler;
 import android.os.HandlerThread;
@@ -26,6 +34,7 @@ import android.view.Gravity;
 import android.view.Surface;
 import android.view.TextureView;
 import android.view.ViewGroup;
+import android.view.View;
 import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.FrameLayout;
@@ -46,13 +55,31 @@ final class ReviewCaptureCamera implements TextureView.SurfaceTextureListener {
     private final Executor reviews;
     private final ReviewCaptureFits fits;
     private final Completion completion;
+    private final JSONArray presets;
+    private final int preferredHeight, preferredRate;
+    private Button formatButton;
+    int nextFormat = -1;
+
+    private static final class Choice {
+        final int index, fps;
+        final Size size;
+        final String label;
+        final Range<Integer> range;
+        Choice(int index, Size size, int fps, String label, Range<Integer> range) {
+            this.index = index; this.size = size; this.fps = fps; this.label = label; this.range = range;
+        }
+    }
+
     private final AtomicBoolean finished = new AtomicBoolean();
     private final HandlerThread cameraThread = new HandlerThread("review-camera");
     private final Handler handler;
     private Dialog dialog;
     private TextureView view;
     private ImageButton shutter;
+    private final MediaActionSound shutterSounds;
     private final GradientDrawable shutterMark = new GradientDrawable();
+    private ValueAnimator shutterTransition;
+    private float shutterProgress;
     private CameraDevice camera;
     private CameraCaptureSession session;
     private Surface preview;
@@ -65,9 +92,12 @@ final class ReviewCaptureCamera implements TextureView.SurfaceTextureListener {
     private boolean ownsDetachedTexture;
 
     ReviewCaptureCamera(Activity activity, File file, boolean audio, ReviewEngine.Preparation preparation,
-                        Executor reviews, ReviewCaptureFits fits, Completion completion) {
+                        Executor reviews, ReviewCaptureFits fits, MediaActionSound shutterSounds, JSONArray presets,
+                        int preferredHeight, int preferredRate, Completion completion) {
         this.activity = activity; this.file = file; this.audio = audio; this.preparation = preparation;
         this.reviews = reviews; this.fits = fits; this.completion = completion;
+        this.shutterSounds = shutterSounds;
+        this.presets = presets; this.preferredHeight = preferredHeight; this.preferredRate = preferredRate;
         cameraThread.start();
         handler = new Handler(cameraThread.getLooper());
     }
@@ -79,11 +109,7 @@ final class ReviewCaptureCamera implements TextureView.SurfaceTextureListener {
         view = new TextureView(activity);
         root.addView(view, new FrameLayout.LayoutParams(-1, -1));
         shutter = new ImageButton(activity);
-        GradientDrawable rim = new GradientDrawable();
-        rim.setShape(GradientDrawable.OVAL);
-        rim.setColor(0xe8252525);
-        rim.setStroke(dp(2), 0x52ffffff);
-        shutter.setBackground(new RippleDrawable(ColorStateList.valueOf(0x24ffffff), rim, null));
+        shutter.setBackgroundResource(R.drawable.review_shutter_glass);
         shutter.setImageTintList(null);
         shutter.setScaleType(ImageView.ScaleType.FIT_XY);
         shutterMark.setColor(0xffff383d);
@@ -91,7 +117,7 @@ final class ReviewCaptureCamera implements TextureView.SurfaceTextureListener {
         shutter.setContentDescription(activity.getString(R.string.review_camera_record));
         setShutterShape(0);
         shutter.setEnabled(false);
-        shutter.setOnClickListener(v -> { shutter.setEnabled(false); handler.post(this::toggle); });
+        shutter.setOnClickListener(v -> { shutter.setEnabled(false); formatButton.setVisibility(View.GONE); handler.post(this::toggle); });
         int pad = dp(20);
         FrameLayout.LayoutParams bottom = new FrameLayout.LayoutParams(dp(80), dp(80), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         bottom.bottomMargin = pad;
@@ -102,6 +128,11 @@ final class ReviewCaptureCamera implements TextureView.SurfaceTextureListener {
         FrameLayout.LayoutParams top = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START);
         top.topMargin = pad; top.setMarginStart(pad);
         root.addView(cancel, top);
+        formatButton = new Button(activity);
+        formatButton.setVisibility(View.GONE);
+        FrameLayout.LayoutParams formatPosition = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END);
+        formatPosition.topMargin = pad; formatPosition.setMarginEnd(pad);
+        root.addView(formatButton, formatPosition);
         view.setSurfaceTextureListener(this);
         dialog.setContentView(root);
         dialog.setOnCancelListener(d -> cancel());
@@ -116,22 +147,30 @@ final class ReviewCaptureCamera implements TextureView.SurfaceTextureListener {
 
     // Same geometry as the Web viewfinder and the iOS capture control.
     private void setShutterShape(float progress) {
+        shutterProgress = progress;
         int inset = dp(6 + (23 - 6) * progress);
         shutter.setPadding(inset, inset, inset, inset);
         shutterMark.setCornerRadius(dp(34 + (5.5f - 34) * progress));
     }
 
     private void showStopButton() {
+        if (finished.get()) return;
+        shutterSounds.play(MediaActionSound.START_VIDEO_RECORDING);
         shutter.setContentDescription(activity.getString(R.string.review_camera_stop));
         shutter.setEnabled(true);
+        animateShutter(1);
+    }
+
+    private void animateShutter(float target) {
+        if (shutterTransition != null) shutterTransition.cancel();
         if (!ValueAnimator.areAnimatorsEnabled()) {
-            setShutterShape(1);
+            setShutterShape(target);
             return;
         }
-        ValueAnimator transition = ValueAnimator.ofFloat(0, 1);
-        transition.setDuration(200);
-        transition.addUpdateListener(animation -> setShutterShape((float)animation.getAnimatedValue()));
-        transition.start();
+        shutterTransition = ValueAnimator.ofFloat(shutterProgress, target);
+        shutterTransition.setDuration(200);
+        shutterTransition.addUpdateListener(animation -> setShutterShape((float)animation.getAnimatedValue()));
+        shutterTransition.start();
     }
 
     void cancel() { handler.post(() -> finish(false, null)); }
@@ -181,26 +220,61 @@ final class ReviewCaptureCamera implements TextureView.SurfaceTextureListener {
             CameraCharacteristics c = manager.getCameraCharacteristics(selected);
             StreamConfigurationMap map = c.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
             Size[] previews = map.getOutputSizes(SurfaceTexture.class), movies = map.getOutputSizes(MediaRecorder.class);
-            long best = Long.MAX_VALUE;
-            for (Size candidate : movies) {
-                if (!Arrays.asList(previews).contains(candidate) || candidate.getWidth() % 2 != 0 || candidate.getHeight() % 2 != 0) continue;
-                long distance = Math.abs(candidate.getWidth() - 1280L) + Math.abs(candidate.getHeight() - 720L);
-                if (distance < best) { size = candidate; best = distance; }
+            Range<Integer>[] rates = c.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES);
+            List<Choice> choices = new ArrayList<>();
+            MediaCodecList codecs = new MediaCodecList(MediaCodecList.REGULAR_CODECS);
+            Size[] encodable = map.getOutputSizes(MediaCodec.class);
+            for (int i = 0; presets != null && i < presets.length(); i++) {
+                JSONObject preset = presets.optJSONObject(i);
+                if (preset == null || rates == null || encodable == null) continue;
+                int height = preset.optInt("height"), fps = preset.optInt("rate");
+                Size target = new Size(height * 16 / 9, height);
+                if (fps <= 0 || !Arrays.asList(encodable).contains(target) || !Arrays.asList(previews).contains(target)) continue;
+                long interval = Math.max(map.getOutputMinFrameDuration(MediaCodec.class, target),
+                    map.getOutputMinFrameDuration(SurfaceTexture.class, target));
+                if (interval > 0 && 1e9 / interval + 0.5 < fps) continue;
+                Range<Integer> range = null;
+                for (Range<Integer> candidate : rates) {
+                    if (candidate.getUpper() == fps && (range == null || candidate.getLower() > range.getLower())) range = candidate;
+                }
+                if (range != null && ReviewMovieWriter.encoder(codecs, target, fps) != null) {
+                    choices.add(new Choice(i, target, fps, preset.optString("label"), range));
+                }
+            }
+            int fps = 30;
+            if (!choices.isEmpty()) {
+                Choice active = choices.get(0);
+                for (Choice choice : choices) {
+                    int heightGap = Math.abs(choice.size.getHeight() - preferredHeight);
+                    int activeGap = Math.abs(active.size.getHeight() - preferredHeight);
+                    if (heightGap < activeGap || (heightGap == activeGap &&
+                        Math.abs(choice.fps - preferredRate) < Math.abs(active.fps - preferredRate))) active = choice;
+                }
+                size = active.size; frameRate = active.range; fps = active.fps;
+                Choice current = active;
+                activity.runOnUiThread(() -> showFormats(choices, current));
+            } else {
+                long best = Long.MAX_VALUE;
+                for (Size candidate : movies) {
+                    if (!Arrays.asList(previews).contains(candidate) || candidate.getWidth() % 2 != 0 || candidate.getHeight() % 2 != 0) continue;
+                    long distance = Math.abs(candidate.getWidth() - 1280L) + Math.abs(candidate.getHeight() - 720L);
+                    if (distance < best) { size = candidate; best = distance; }
+                }
+                if (rates != null) for (Range<Integer> rate : rates) {
+                    if (rate.getUpper() <= 30 && (frameRate == null || rate.getUpper() > frameRate.getUpper()
+                        || rate.getUpper().equals(frameRate.getUpper()) && rate.getLower() > frameRate.getLower())) frameRate = rate;
+                }
+                if (frameRate != null) fps = frameRate.getUpper();
             }
             if (size == null) throw new IllegalStateException("Video size unavailable");
             int degrees = displayRotation * 90;
             boolean front = Integer.valueOf(CameraCharacteristics.LENS_FACING_FRONT).equals(c.get(CameraCharacteristics.LENS_FACING));
             rotation = (c.get(CameraCharacteristics.SENSOR_ORIENTATION) + (front ? degrees : -degrees) + 360) % 360;
-            Range<Integer>[] rates = c.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES);
-            if (rates != null) for (Range<Integer> rate : rates) {
-                if (rate.getUpper() <= 30 && (frameRate == null || rate.getUpper() > frameRate.getUpper()
-                    || rate.getUpper().equals(frameRate.getUpper()) && rate.getLower() > frameRate.getLower())) frameRate = rate;
-            }
             int[] modes = c.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES);
             if (modes != null) for (int mode : modes) if (mode == CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO) continuousFocus = true;
             texture.setDefaultBufferSize(size.getWidth(), size.getHeight());
             preview = new Surface(texture);
-            writer = new ReviewMovieWriter(file, size, rotation, audio, activity.getAssets(), preparation, reviews, fits);
+            writer = new ReviewMovieWriter(file, size, fps, rotation, audio, activity.getAssets(), preparation, reviews, fits);
             activity.runOnUiThread(this::layoutPreview);
             opening = true;
             manager.openCamera(selected, new CameraDevice.StateCallback() {
@@ -226,6 +300,29 @@ final class ReviewCaptureCamera implements TextureView.SurfaceTextureListener {
         } catch (Exception e) { opening = false; finish(false, e); }
     }
 
+    private void showFormats(List<Choice> choices, Choice current) {
+        if (finished.get()) return;
+        formatButton.setText(current.label);
+        formatButton.setVisibility(View.VISIBLE);
+        formatButton.setOnClickListener(v -> {
+            PopupMenu menu = new PopupMenu(activity, formatButton);
+            for (Choice choice : choices) {
+                menu.getMenu().add(1, choice.index, choice.index, choice.label);
+            }
+            menu.getMenu().setGroupCheckable(1, true, true);
+            menu.getMenu().findItem(current.index).setChecked(true);
+            menu.setOnMenuItemClickListener(item -> {
+                if (item.getItemId() != current.index) {
+                    nextFormat = item.getItemId();
+                    shutter.setEnabled(false);
+                    cancel();
+                }
+                return true;
+            });
+            menu.show();
+        });
+    }
+
     private void repeat(boolean record) throws Exception {
         CaptureRequest.Builder request = camera.createCaptureRequest(record ? CameraDevice.TEMPLATE_RECORD : CameraDevice.TEMPLATE_PREVIEW);
         request.addTarget(preview);
@@ -246,6 +343,7 @@ final class ReviewCaptureCamera implements TextureView.SurfaceTextureListener {
     }
     private void finish(boolean keep, Exception problem) {
         if (!finished.compareAndSet(false, true)) return;
+        if (keep) activity.runOnUiThread(() -> animateShutter(0));
         if (session != null) session.close();
         if (camera != null) camera.close();
         try { if (writer != null) writer.finish(); }
@@ -254,10 +352,17 @@ final class ReviewCaptureCamera implements TextureView.SurfaceTextureListener {
         boolean saved = keep && problem == null;
         if (!saved) file.delete();
         Exception error = problem;
-        activity.runOnUiThread(() -> {
+        Runnable dismiss = () -> {
             if (dialog != null && dialog.isShowing()) dialog.dismiss();
             if (ownsDetachedTexture && texture != null) texture.release();
             completion.finish(saved ? file : null, error, recording);
+        };
+        activity.runOnUiThread(() -> {
+            if (keep && shutterTransition != null && shutterTransition.isRunning()) {
+                shutterTransition.addListener(new AnimatorListenerAdapter() {
+                    @Override public void onAnimationEnd(Animator animation) { dismiss.run(); }
+                });
+            } else dismiss.run();
         });
         if (!opening) cameraThread.quitSafely();
     }

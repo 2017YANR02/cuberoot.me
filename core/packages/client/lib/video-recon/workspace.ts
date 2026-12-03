@@ -17,6 +17,7 @@ import { closeVideoCamera, requestVideoCamera, startCameraCapture } from "./engi
 import type { CameraCapture, VideoCameraInput } from "./engine/camera-source";
 import type { SimulatedVideoCamera } from './engine/simulated-camera';
 import { startCameraRecording } from "./engine/camera-recording";
+import { createRecordingSounds } from "./engine/recording-sounds";
 import { PoseFitter, type PoseFittingOptions } from "./engine/pose-fitter";
 import type { FittedPose } from "./engine/pose-types";
 import { OrderedStage } from "./engine/ordered-stage";
@@ -293,6 +294,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
   }
   type MovieFrames = NonNullable<ReturnType<typeof startCameraRecording>['frames']>;
   let cameraRecorder: Omit<ReturnType<typeof startCameraRecording>, 'frames'> | undefined;
+  let recordingSounds: ReturnType<typeof createRecordingSounds> | undefined;
   let movieInput: { id: string; frames: MovieFrames; done: boolean; count: number } | undefined;
   function releaseMovieInput() {
     movieInput?.frames.close();
@@ -341,14 +343,16 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     state.cameraRecordingError = '';
   }
 
-  function finishCameraRecording(clockMs = performance.timeOrigin + performance.now()) {
+  function finishCameraRecording(clockMs = performance.timeOrigin + performance.now(), shutterSettled?: Promise<void>) {
     const attempt = state.cameraRecording;
     const recorder = cameraRecorder;
     if (!attempt || attempt.phase !== 'recording' || !recorder) return;
     clearTimeout(recordingDeadline);
     state.cameraRecording = { ...attempt, phase: 'finalizing' };
+    // Stop the encoder immediately. Keep the viewfinder until its visible stop transition ends.
+    const fileReady = Promise.all([recorder.stop(), shutterSettled]).then(([file]) => file);
     if (attempt.fileOnly) {
-      void recorder.stop().then(file => {
+      void fileReady.then(file => {
         if (disposed || state.cameraRecording?.id !== attempt.id) return;
         reviewSavedCameraFile(file);
       }, cause => {
@@ -379,7 +383,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
       recorder.cancel();
       stopSource();
     }, 45_000);
-    void recorder.stop().then(file => {
+    void fileReady.then(file => {
       if (attempt.id === state.cameraRecording?.id && state.cameraRecording.phase === 'finalizing' && !disposed) {
         if (state.cameraRecording.fileOnly) { reviewSavedCameraFile(file); return; }
         state.cameraRecording = { ...state.cameraRecording, file };
@@ -502,7 +506,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
     let recorder: ReturnType<typeof startCameraRecording>;
     try {
       state.sourceFps = state.stream.getVideoTracks()[0]?.getSettings().frameRate || state.sourceFps;
-      recorder = startCameraRecording(state.stream, state.status !== 'error');
+      recorder = startCameraRecording(state.stream, state.status !== 'error', recordingSounds?.stop);
     } catch (cause) {
       state.cameraRecordingError = cause instanceof Error ? cause.message : String(cause);
       return;
@@ -525,6 +529,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
       const ended = () => { if (cameraRecorder === recorder) finishCameraRecording(); };
       void recorder.result.then(ended, ended);
       recordingDeadline = setTimeout(finishCameraRecording, RECORDING_LIMIT_MS);
+      recordingSounds?.start();
     } catch (cause) {
       clearCameraRecording();
       state.cameraRecordingError = cause instanceof Error ? cause.message : String(cause);
@@ -1430,6 +1435,9 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
       simulatedCamera = simulation;
       const acquired = 'stream' in input ? input.stream : input;
       state.stream = acquired;
+      if (state.activeTab === 'record') {
+        recordingSounds ??= createRecordingSounds();
+      }
       state.sourceFps = acquired.getVideoTracks()[0].getSettings().frameRate || 30;
       const activeCapture = await startCameraCapture(
         acquired.getVideoTracks()[0],
@@ -2400,7 +2408,7 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
       listeners.add(listener);
       return () => { listeners.delete(listener); };
     },
-    recordCamera, reviewCameraRecording, cancelRecordingReview: () => stopSource(), finishCameraRecording: () => finishCameraRecording(),
+    recordCamera, reviewCameraRecording, cancelRecordingReview: () => stopSource(), finishCameraRecording: (shutterSettled?: Promise<void>) => finishCameraRecording(undefined, shutterSettled),
     reviewRecordedFile,
     setScramble: (value: string) => { state.initialScramble = value; },
     setTimerBusy: (value: boolean) => { state.timerBusy = value; },

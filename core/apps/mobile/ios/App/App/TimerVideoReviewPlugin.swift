@@ -36,7 +36,7 @@ final class TimerVideoReviewPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCon
             if call.getString("source") == "camera" {
                 if #available(iOS 18.2, *),
                    let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back),
-                   let format = ReviewCamera.format(device, height: 1080, rate: 30) {
+                   let selection = self.cameraSelection(device, call) {
                     self.pickerCall = call
                     Task { @MainActor in
                         let permitted = await AVCaptureDevice.requestAccess(for: .video)
@@ -44,7 +44,7 @@ final class TimerVideoReviewPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCon
                         guard permitted else { self.pickerCall = nil; call.reject("Camera unavailable"); return }
                         let audio = await AVCaptureDevice.requestAccess(for: .audio)
                         guard self.pickerCall === call else { return }
-                        self.record(call, parent, device, format, audio)
+                        self.record(call, parent, device, selection, audio)
                     }
                     return
                 }
@@ -73,10 +73,47 @@ final class TimerVideoReviewPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCon
         }
     }
 
+    private struct CameraSelection {
+        let active: ReviewCameraChoice
+        let choices: [ReviewCameraChoice]
+    }
+    private func cameraSelection(_ device: AVCaptureDevice, _ call: CAPPluginCall) -> CameraSelection? {
+        // Older bundled clients supply no menu. Keep their existing native recorder.
+        guard let presets = call.getArray("formats", [String: Any].self) else {
+            for rate in [60, 30] {
+                if let format = ReviewCamera.format(device, height: 1080, rate: rate) {
+                    return CameraSelection(active: ReviewCameraChoice(height: 1080, resolutionLabel: "", rate: rate, format: format, fallbackOnly: false), choices: [])
+                }
+            }
+            return nil
+        }
+        let supported = presets.compactMap { preset -> ReviewCameraChoice? in
+            guard let height = preset["height"] as? Int, let rate = preset["rate"] as? Int,
+                  let label = preset["label"] as? String,
+                  let format = ReviewCamera.format(device, height: height, rate: rate) else { return nil }
+            return ReviewCameraChoice(height: height, resolutionLabel: preset["resolutionLabel"] as? String ?? label.components(separatedBy: " · ")[0],
+                                      rate: rate, format: format, fallbackOnly: preset["fallbackOnly"] as? Bool ?? (height < 1080))
+        }
+        let primary = supported.filter { !$0.fallbackOnly }
+        let choices = primary.isEmpty ? supported : primary
+        let height = call.getInt("height") ?? 1080, rate = call.getInt("rate") ?? 60
+        guard let active = choices.min(by: {
+            (abs($0.height - height), abs($0.rate - rate)) < (abs($1.height - height), abs($1.rate - rate))
+        }) else { return nil }
+        return CameraSelection(active: active, choices: choices)
+    }
+
     private func record(_ call: CAPPluginCall, _ parent: UIViewController, _ device: AVCaptureDevice,
-                        _ format: AVCaptureDevice.Format, _ audio: Bool) {
+                        _ selection: CameraSelection, _ audio: Bool) {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".mov")
-        let camera = ReviewCaptureController(device: device, format: format, rate: 30, url: file)
+        let camera = ReviewCaptureController(device: device, format: selection.active.format, rate: selection.active.rate, url: file)
+        if !selection.choices.isEmpty {
+            let labels = call.getObject("labels") as? [String: String] ?? [
+                "title": NSLocalizedString("Format", comment: ""), "resolution": NSLocalizedString("Resolution", comment: ""),
+                "frameRate": NSLocalizedString("Frame rate", comment: ""), "close": NSLocalizedString("Close", comment: "")
+            ]
+            camera.configureFormats(selection.choices, active: selection.active, labels: labels)
+        }
         let engine = ReviewEngine()
         let capacity = DispatchSemaphore(value: 4)
         work.async { try? engine.startCapture() }
@@ -137,8 +174,11 @@ final class TimerVideoReviewPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCon
     func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
         guard let call = pickerCall else { return }
         let file = info[.mediaURL] as? URL
-        self.work.async { self.keepCopy(file, nil, call: call) }
-        picker.dismiss(animated: true)
+        guard let file else { dismissPicker(); return }
+        ReviewCamera.saveRecording(file, from: picker) {
+            self.work.async { self.keepCopy(file, nil, call: call) }
+            picker.dismiss(animated: true)
+        }
     }
 
     // A Photos provider URL is valid only during its callback. Copy it directly to disk.

@@ -1,2 +1,3 @@
 "CFBundleDisplayName" = "魔方根";
 "CFBundleName" = "魔方根";
+"NSPhotoLibraryAddUsageDescription" = "将你在魔方根拍摄的视频自动保存到系统相册。";

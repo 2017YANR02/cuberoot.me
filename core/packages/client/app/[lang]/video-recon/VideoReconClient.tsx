@@ -17,7 +17,7 @@ import { RECONSTRUCTION_TIMEOUT_MESSAGE, RECONSTRUCTION_TIMEOUT_MS, type MoveSea
 import { projectedCubeAtFrame } from '@/lib/video-recon/engine/projected-cube';
 import { timecode, type SolveRange as TimeRange } from '@/lib/video-recon/engine/solve-range';
 import type { SourceCrop } from '@/lib/video-recon/engine/source-crop';
-import { CameraDisconnectButton, CameraRecordingAction, CameraRecordingClock, CameraRecordingControls, CameraSelector } from './CameraRecordingControls';
+import { CameraDisconnectButton, CameraRecordingAction, CameraRecordingClock, CameraRecordingControls, CameraSelector, SaveRecordingButton } from './CameraRecordingControls';
 import { recordNativeMovie, type NativeRecordingFormat } from '@/lib/video-recon/engine/native-review-camera';
 import type { TimerReconstructionResult } from '@/lib/video-recon/engine/cube-timer';
 import { requestVideoCamera } from '@/lib/video-recon/engine/camera-source';
@@ -460,9 +460,12 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
     data-live-review={viewfinder ? '' : undefined}
     style={viewfinder ? { '--camera-aspect': frameAspect } as CSSProperties : undefined}
     onKeyDown={submissionFile && !finishedTake ? event => workspace?.reviewKeydown(event.nativeEvent) : undefined}>
-    {finishedTake && <ReviewResultPanels movie={moviePlayer} actions={reviewing && <>
+    {finishedTake && <ReviewResultPanels movie={moviePlayer} actions={<>
+      {(timerSource?.recorded || liveMovie) && <SaveRecordingButton file={finishedTake} />}
+      {reviewing && <>
       <button type="button" className="btn-secondary" onClick={() => fileInput.current?.click()}><Upload size={16} aria-hidden />{t('更换', 'Replace')}</button>
       {restartButton}
+      </>}
     </>}>
       {view && analysis ? <ProjectedCube engine={cubeEngine} onEngineChange={setCubeEngine}
         pose={projectedCubeAtFrame(movieTimeline, movieFrame)} sourceTimestamp={playbackTime}
@@ -554,8 +557,9 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
           {!liveCapture && filming && cameraConnected && !simulatedCamera && stream?.getVideoTracks()[0] && <CameraRecordingFormat
             key={stream.id} track={stream.getVideoTracks()[0]} disabled={changingQuality || timerBusy || view.cameraSwitchLocked}
             nativeFormat={nativeFormat} onNativeFormat={timerSource ? setNativeFormat : undefined}
-            onChanging={setChangingQuality} onSystemCamera={timerSource ? () => nativeRecorder.current?.click() : undefined} />}
+            onChanging={setChangingQuality} />}
           {!liveCapture && cameraConnected && !simulatedCamera && workspace && view?.stream && <CameraSelector viewfinder={viewfinder} stream={view.stream}
+            onSystemCamera={filming && timerSource && /iPhone|iPad|Macintosh.*Mobile/.test(navigator.userAgent) ? () => nativeRecorder.current?.click() : undefined}
             workspace={workspace} disabled={changingQuality || view.cameraConnecting || timerBusy || view.cameraSwitchLocked || !!timedCameraControls?.locked} />}
           {!liveCapture && filming && !nativeFormat && timerSource?.onTimedCapture && cameraConnected && view?.timerReady && !view.cameraRecordFileOnly &&
             <button type="button" className="btn-secondary camera-timed-capture" disabled={timerBusy || view.cameraSwitchLocked}
@@ -594,7 +598,7 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
           {switchSourceActions}
         </div>}
         {!finishedTake && workspace && view?.trimming && (!filming || view.recordingReview === 'range') && <SolveRange view={view} workspace={workspace}
-          showScramble={!submitReview && !timerSource} timerScramble={detector ? timerSource?.availableScramble ?? timerScramble : undefined} onBegin={beginReconstruction} />}
+          showScramble={!submitReview && !timerSource} timerScramble={detector && !timerSource?.recorded ? timerSource?.availableScramble ?? timerScramble : undefined} onBegin={beginReconstruction} />}
         {nativeError && <p role="alert">{nativeError}</p>}
         {!finishedTake && mediaError && !(reviewing && view.searchError === mediaError) && <div className="video-recon-error" role="alert">
           <strong>{!detector && !cameraConnected

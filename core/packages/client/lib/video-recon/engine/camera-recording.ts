@@ -1,6 +1,6 @@
 import { openRecordingFrames } from './frame-stream';
 
-export function startCameraRecording(stream: MediaStream, analyze = false) {
+export function startCameraRecording(stream: MediaStream, analyze = false, onStop?: () => void) {
   const track = stream.getVideoTracks().find(track => track.readyState === 'live');
   if (!track) throw new Error('Camera video is unavailable.');
   if (typeof MediaRecorder === 'undefined') throw new Error('This browser does not support camera recording.');
@@ -45,10 +45,11 @@ export function startCameraRecording(stream: MediaStream, analyze = false) {
     fail(cause instanceof Error ? cause : new Error('Camera recording failed.'));
   }
 
-  function requestStop() {
+  function requestStop(didStop?: () => void) {
     if (stopRequested || recorder.state === 'inactive') return;
     stopRequested = true;
     recorder.stop();
+    didStop?.();
   }
 
   recorder.ondataavailable = event => {
@@ -68,6 +69,7 @@ export function startCameraRecording(stream: MediaStream, analyze = false) {
       return;
     }
     const extension = type === 'video/mp4' ? 'mp4' : 'webm';
+    if (!stopRequested) onStop?.();
     const file = new File(chunks, `cube-camera-${Date.now()}.${extension}`, { type });
     chunks.length = 0;
     settle(file);
@@ -78,7 +80,7 @@ export function startCameraRecording(stream: MediaStream, analyze = false) {
     result,
     frames,
     stop() {
-      try { requestStop(); }
+      try { requestStop(onStop); }
       catch (cause) { discard(cause); }
       return result;
     },

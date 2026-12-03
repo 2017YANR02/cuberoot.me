@@ -1,3 +1,5 @@
+import { recordingHeights, recordingRates } from '@cuberoot/timer-ui/video/recording-formats';
+
 export interface NativeRecordingFormat {
   height: number;
   rate: number;
@@ -21,7 +23,7 @@ export function setNativePreviewWindow(rect: DOMRect | null) {
 }
 
 export async function nativeRecordingFormats(front: boolean): Promise<string[]> {
-  const result = await cameraBridge()?.postMessage({ action: 'formats', front });
+  const result = await cameraBridge()?.postMessage({ action: 'formats', front, heights: recordingHeights, rates: recordingRates });
   return Array.isArray(result) ? result.filter((value): value is string => typeof value === 'string') : [];
 }
 

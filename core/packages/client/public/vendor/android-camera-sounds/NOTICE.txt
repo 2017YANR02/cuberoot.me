@@ -1,0 +1,3 @@
+VideoRecord.ogg and VideoStop.ogg are from the Android Open Source Project.
+Source: https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/data/sounds/effects/ogg/
+License: Apache License 2.0 (LICENSE.txt).

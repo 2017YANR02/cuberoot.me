@@ -7,13 +7,14 @@ import { identity } from '@cuberoot/timer-ui/video/cube-replay-motion';
 import type { VideoCubeEngine } from '@cuberoot/timer-ui/video/timed-cubing-cube';
 import { InstalledReviewResult } from './InstalledReviewResult';
 import { TimerMoviePlayer } from '@cuberoot/timer-ui/video/movie-player';
-import { ReviewExitConfirmation, ReviewResultPanels, ReviewSourceAction, ReviewSourceChooser, ReviewStartButton, SolveRange,
+import { ReviewExitConfirmation, ReviewResultPanels, ReviewSourceAction, ReviewSourceChooser, ReviewStartButton, SolveRange, useReviewScramblePreference,
   type NativeReviewProcessing, type ReviewMovie, type ReviewPreview, type ReviewResult } from '@cuberoot/timer-ui/video/review';
 import { LocalReviewProgress } from './LocalReviewProgress';
 import { INITIAL_VIDEO_TRANSFORM, VideoImageTools, videoImageTransformCss } from '@cuberoot/timer-ui/video/image-tools';
 import { VideoCropSelection } from '@cuberoot/timer-ui/video/crop-selection';
 import type { ReviewCrop } from '@cuberoot/timer-ui/video/review';
 import { strokeWireframe } from '@cuberoot/timer-ui/video/wireframe';
+import { cameraFormatLabels, recordingPresets } from '@cuberoot/timer-ui/video/recording-formats';
 import { trimRange } from '@cuberoot/timer-ui/video/solve-range';
 
 export function LocalVideoReview({ language, scramble, origin, processing, onSave, onClose, onDismissChange }: {
@@ -23,8 +24,8 @@ export function LocalVideoReview({ language, scramble, origin, processing, onSav
 }) {
   const t = useCallback((zh: string, en: string) => language === 'zh' ? zh : en, [language]);
   const [session] = useState(() => crypto.randomUUID());
-  const [clip, setClip] = useState<ReviewMovie>();
-  const [enabled, setEnabled] = useState(false);
+  const [clip, setClip] = useState<ReviewMovie & { source: 'library' | 'camera' }>();
+  const [enabled, setEnabled] = useReviewScramblePreference();
   const [range, setRange] = useState({ start: 0, end: 0 });
   const [crop, setCrop] = useState<ReviewCrop>();
   const [cropping, setCropping] = useState(false);
@@ -74,11 +75,11 @@ export function LocalVideoReview({ language, scramble, origin, processing, onSav
     setPicking(true);
     setError('');
     try {
-      const movie = await processing.pick(session, source);
+      const movie = await processing.pick(session, source, source === 'camera' ? recordingPresets(t) : undefined, cameraFormatLabels(t));
       if (!movie || !alive.current) return;
       const previous = selected.current;
       selected.current = movie.id;
-      setClip(movie);
+      setClip({ ...movie, source });
       setImages([]);
       setCrop(undefined);
       setCropping(false);
@@ -151,7 +152,7 @@ export function LocalVideoReview({ language, scramble, origin, processing, onSav
       if (alive.current) {
         setPhase('trim');
         const code = cause instanceof Error ? cause.message : '';
-        if (useSelectedScramble && selectedScramble && (code === 'review_memory_budget' || code === 'review_search_limit')) {
+        if (clip.source === 'library' && useSelectedScramble && selectedScramble && (code === 'review_memory_budget' || code === 'review_search_limit')) {
           setError(t('已停止搜索。视频里的打乱可能与计时器不同，请关闭“使用计时器当前打乱”后重试。',
             'Search stopped. The video may use a different scramble. Turn off “Use current timer scramble” and try again.'));
         } else if (code === 'review_memory_budget') setError(t('可用内存不足，请缩短视频范围后重试。', 'Available memory is low. Shorten the video range and try again.'));
@@ -194,6 +195,7 @@ export function LocalVideoReview({ language, scramble, origin, processing, onSav
   const replaceVideo = <button type="button" className="btn-secondary timer-video-source-action" disabled={picking}
     onClick={() => void pick('library')}><Replace size={18} aria-hidden /><span>{t('更换', 'Replace')}</span></button>;
   return <TimerRoomDialog glassOptics="frosted" title={title} language={language} onClose={onClose} canClose={canClose}
+    overlayClassName={clip ? 'review-workspace-overlay' : undefined}
     className={`installed-video-review timer-video-dialog timer-video-glass af-glass-surface${clip ? ' is-workspace' : ''}${split ? ' is-review-result' : clip ? ' is-trimming' : ''}`}>
     {confirmExit && phase === 'processing' && <ReviewExitConfirmation t={t} onContinue={() => setConfirmExit(false)} onDiscard={onClose} />}
     <div className="timer-video-review" data-source={clip ? 'detector' : undefined}>
@@ -235,7 +237,7 @@ export function LocalVideoReview({ language, scramble, origin, processing, onSav
               </div>
               <SolveRange t={t} view={{ solveStart: range.start, solveEnd: range.end, position, duration: clip.duration, sourceFps: clip.fps,
                 thumbnails: images, cropPreview: cropping, initialScramble: useSelectedScramble ? selectedScramble : '', status: picking ? 'loading' : 'ready' }}
-                showScramble={false} timerScramble={selectedScramble}
+                showScramble={false} timerScramble={clip.source === 'library' ? selectedScramble : undefined}
                 workspace={{ previewSelection: seek, changeTrim(edge, value) {
                   const next = trimRange(range, edge, value, clip.duration, clip.fps);
                   setRange(next); seek(next[edge]);

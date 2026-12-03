@@ -1,3 +1,4 @@
+import { defaultRecordingFormat, recordingRates, recordingHeights } from '@cuberoot/timer-ui/video/recording-formats';
 import { persistItem } from "@/lib/safe-storage";
 import { createVideoWorker } from "./worker-assets";
 import type { SourceFrame } from "./frame-stream";
@@ -23,22 +24,26 @@ export type CameraStopReason='ended'|'error';
 
 const qualityKey = 'video-recon-recording-height';
 
-export const recordingRates = [24, 30, 60, 120] as const;
+
 
 export function rememberRecordingFormat(height: number, fps: number) {
-  if (height === 1080 || height === 2160) persistItem(qualityKey, String(height));
+  if (recordingHeights.includes(height)) persistItem(qualityKey, String(height));
   persistItem(qualityKey + '-fps', String(fps));
 }
 
 function preferredRecordingHeight() {
-  try { return localStorage.getItem(qualityKey) === '2160' ? 2160 : 1080; } catch { return 1080; }
+  try {
+    const saved = Number(localStorage.getItem(qualityKey));
+    if (recordingHeights.includes(saved)) return saved;
+  } catch {}
+  return defaultRecordingFormat.height;
 }
 
 function preferredRecordingRate() {
   try {
     const saved = Number(localStorage.getItem(qualityKey + '-fps'));
-    return recordingRates.find(rate => rate === saved) ?? 30;
-  } catch { return 30; }
+    return recordingRates.find(rate => rate === saved) ?? defaultRecordingFormat.rate;
+  } catch { return defaultRecordingFormat.rate; }
 }
 
 /** Request permission from the caller's click, before loading the detector. */

@@ -43,8 +43,27 @@
 .lesson-video-controls .playback-speed-select { color: var(--player-ink); color-scheme: dark; }
 .lesson-video-time { white-space: nowrap; margin-inline: 8px; }
 .lesson-video-progress { position: relative; height: 16px; display: flex; align-items: center; }
-.lesson-video-progress::before { content: ''; position: absolute; inset-inline: 0; height: 3px; background: linear-gradient(to right, var(--player-progress) var(--played), transparent var(--played)), linear-gradient(to right, color-mix(in srgb, var(--player-ink) 40%, transparent) var(--buffered), var(--player-track) var(--buffered)); border-radius: 3px; pointer-events: none; }
-.lesson-video-progress:hover::before { height: 5px; }
+.lesson-video-progress::before {
+  content: ''; position: absolute; inset-inline: 0; height: 3px; border-radius: 3px; pointer-events: none;
+  background:
+    linear-gradient(to right, var(--player-progress) var(--played), transparent var(--played)),
+    linear-gradient(to right, color-mix(in srgb, var(--player-ink) 40%, transparent) var(--buffered), var(--player-track) var(--buffered));
+}
+.video-progress-preview {
+  position: absolute; left: var(--played); width: max(0%, calc(var(--hover-position, 0%) - var(--played)));
+  height: 5px; opacity: 0; pointer-events: none;
+  background: color-mix(in srgb, var(--player-ink) 42%, transparent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .lesson-video-progress::after { transition: scale 180ms ease-in-out; }
+  .lesson-video-progress::before { transition: height 180ms ease-in-out; }
+  .video-progress-preview { transition: opacity 180ms ease-in-out; }
+}
+@media (any-hover: hover) {
+  .lesson-video-progress:hover .video-progress-preview { opacity: 1; }
+  .lesson-video-progress:hover::before { height: 5px; }
+  .lesson-video-progress:hover::after { scale: 1.5; }
+}
 :is(.lesson-video-player, .lesson-video-controls) .lesson-video-range[type=range] { appearance: none; -webkit-appearance: none; border: 0; padding: 0; margin: 0; border-radius: 0; cursor: pointer; background: transparent; accent-color: var(--player-ink); }
 .lesson-video-progress .lesson-video-range { position: relative; width: 100%; height: 16px; touch-action: none; }
 /* The progress gradient draws the track; the range supplies its hit area. */
@@ -54,7 +73,7 @@
 :is(.lesson-video-player, .lesson-video-controls) .lesson-video-range[type=range]::-moz-range-thumb { width: 12px; height: 12px; border: 0; border-radius: 50%; background: var(--player-ink); }
 .video-scrubber { position: relative; }
 .lesson-video-progress::after {
-  content: ''; position: absolute; left: var(--played); transform: translateX(-50%);
+  content: ''; position: absolute; left: var(--played); translate: -50% 0;
   width: 10px; height: 10px; border-radius: 50%; background: var(--player-progress); pointer-events: none;
 }
 .lesson-video-controls .lesson-video-progress .lesson-video-range[type=range]::-webkit-slider-thumb { opacity: 0; }
@@ -65,14 +84,23 @@
 .video-scrubber[data-expanded=true] + .video-toolbar-reveal .video-toolbar-clip { overflow: hidden; }
 .video-scrubber[data-has-filmstrip=true] .lesson-video-progress { transform: translateY(8px); z-index: 1; }
 .video-scrubber-clip { min-height: 0; overflow: hidden; }
-.video-scrubber-frames { position: relative; touch-action: none; user-select: none; cursor: ew-resize; }
+.video-scrubber-frames { height: var(--filmstrip-height); position: relative; touch-action: none; user-select: none; cursor: ew-resize; }
 .video-source-filmstrip { display: flex; width: 100%; height: clamp(42px, 8cqw, 72px); overflow: hidden; }
+.video-scrubber-frames > .video-source-filmstrip { height: 100%; }
 .video-scrubber .video-source-filmstrip > :is(img, canvas) { flex: 1; min-width: 0; width: 0; height: 100%; display: block; object-fit: cover; pointer-events: none; }
 .video-scrubber-frames > .video-source-filmstrip::after {
   content: ''; position: absolute; inset-block: 0; left: var(--played); transform: translateX(-50%);
   width: 2px; background: var(--player-ink); pointer-events: none;
 }
-.clear-btn.video-scrubber-close { position: absolute; right: 0; bottom: 100%; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: color-mix(in srgb, var(--player-base) 65%, transparent); }
+.video-scrubber-actions { display: flex; justify-content: space-between; align-items: center; translate: 0 8px; }
+.video-scrubber-actions .lesson-video-icon { align-items: end; padding-block: 0 2px; }
+.lesson-video-controls .video-scrubber-actions .lesson-video-icon svg { width: 15px; height: 15px; }
+.video-scrubber-actions + .lesson-video-progress { --time-edge-gap: 32px; }
+.lesson-video-time.video-scrubber-time {
+  position: absolute; bottom: 100%; margin: 0; width: var(--time-width); text-align: center;
+  left: clamp(var(--time-edge-gap, 0px), calc(var(--played) - var(--time-width) / 2), calc(100% - var(--time-width) - var(--time-edge-gap, 0px)));
+  pointer-events: none;
+}
 .lesson-video-volume .lesson-video-range[type=range] { width: 0; height: 24px; opacity: 0; transition: width .15s, opacity .15s; background: linear-gradient(to right, var(--player-ink) var(--volume), var(--player-track) var(--volume)) center / 100% 3px no-repeat; }
 .lesson-video-volume:hover .lesson-video-range, .lesson-video-volume:focus-within .lesson-video-range { width: 60px; margin-right: 10px; opacity: 1; }
 .lesson-video-capture { border: 0; background: transparent; font-size: 13px !important; padding: 10px 3px; }

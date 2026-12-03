@@ -6,8 +6,9 @@ import { useT } from '@/hooks/useT';
 import { downloadBlob } from '@/lib/scramble-dist/download';
 import type { VideoWorkspace } from '@/lib/video-recon/workspace';
 
-export function CameraSelector({ stream, workspace, disabled, viewfinder = false }: {
+export function CameraSelector({ stream, workspace, disabled, viewfinder = false, onSystemCamera }: {
   stream: MediaStream;
+  onSystemCamera?: () => void;
   viewfinder?: boolean;
   workspace: VideoWorkspace;
   disabled: boolean;
@@ -31,7 +32,7 @@ export function CameraSelector({ stream, workspace, disabled, viewfinder = false
       devices.removeEventListener?.('devicechange', refresh);
     };
   }, [stream]);
-  if (cameras.length < 2) return null;
+  if (!onSystemCamera && cameras.length < 2) return null;
   const current = stream.getVideoTracks()[0];
   const id = current?.getSettings().deviceId ?? cameras.find(camera => camera.label === current?.label)?.deviceId;
   function selectCamera(deviceId: string) {
@@ -40,7 +41,7 @@ export function CameraSelector({ stream, workspace, disabled, viewfinder = false
     void workspace.camera(requestVideoCamera(deviceId, workspace.getSnapshot?.()?.activeTab === 'record'));
   }
   const label = t('切换摄像头', 'Switch camera');
-  if (viewfinder && cameras.length === 2 && id) {
+  if (viewfinder && !onSystemCamera && cameras.length === 2 && id) {
     return <button type="button" className="camera-flip" aria-label={label} title={label} disabled={disabled}
       onClick={() => selectCamera(cameras.find(camera => camera.deviceId !== id)!.deviceId)}>
       <RefreshCw size={22} aria-hidden />
@@ -49,11 +50,12 @@ export function CameraSelector({ stream, workspace, disabled, viewfinder = false
   return <label className={viewfinder ? 'camera-flip' : 'video-recon-camera-select'}>
     {viewfinder ? <RefreshCw size={22} aria-hidden /> : t('摄像头', 'Camera')}
     <select className="video-recon-camera-choice" aria-label={viewfinder ? label : undefined} value={id ?? ''}
-      disabled={disabled} onChange={event => selectCamera(event.currentTarget.value)}>
+      disabled={disabled} onChange={event => event.currentTarget.value === "system-camera" ? onSystemCamera?.() : selectCamera(event.currentTarget.value)}>
       {!id && <option value="">{t('当前摄像头', 'Current camera')}</option>}
       {cameras.map((camera, index) => <option key={camera.deviceId} value={camera.deviceId}>
         {camera.label || t(`摄像头 ${index + 1}`, `Camera ${index + 1}`)}
       </option>)}
+      {onSystemCamera && <option value="system-camera">{t('打开系统相机', 'Open system camera')}</option>}
     </select>
   </label>;
 }
@@ -69,6 +71,23 @@ export function CameraDisconnectButton({ disabled, onDisconnect, textOnly = fals
     data-text-only={textOnly || undefined} aria-label={label} disabled={disabled} onClick={onDisconnect}>
     {textOnly ? t('关闭', 'Close') : <CircleX size={18} aria-hidden />}
   </button>;
+}
+
+function waitForShutter(button: HTMLButtonElement) {
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  return new Promise<void>(resolve => {
+    const finish = () => {
+      window.clearTimeout(timeout);
+      button.removeEventListener('transitionend', ended);
+      resolve();
+    };
+    const ended = (event: TransitionEvent) => {
+      if (event.target === button && event.pseudoElement === '::before') finish();
+    };
+    // Hidden or interrupted controls may never dispatch transitionend.
+    const timeout = window.setTimeout(finish, 300);
+    button.addEventListener('transitionend', ended);
+  });
 }
 
 export function CameraRecordingAction({ connected, view, workspace, viewfinder = false, changingQuality = false, onRecord }: {
@@ -88,7 +107,7 @@ export function CameraRecordingAction({ connected, view, workspace, viewfinder =
           {t('取消补读', 'Cancel reread')}
         </button>
       : phase === 'recording'
-      ? <button type="button" className="btn-primary" data-shutter="stop" title={t('停止录制', 'Stop recording')} onClick={workspace?.finishCameraRecording}>
+      ? <button type="button" className="btn-primary" data-shutter="stop" title={t('停止录制', 'Stop recording')} onClick={event => workspace?.finishCameraRecording(viewfinder ? waitForShutter(event.currentTarget) : undefined)}>
           <Square size={16} aria-hidden />{t('停止录制', 'Stop recording')}
         </button>
       : phase === 'finalizing' && viewfinder
@@ -135,6 +154,21 @@ interface CameraRecordingControlsProps {
   onReview: () => void;
 }
 
+export function SaveRecordingButton({ file }: { file: File }) {
+  const t = useT();
+  async function save() {
+    const share = { files: [file] };
+    if (navigator.canShare?.(share)) {
+      try { await navigator.share(share); return; }
+      catch (error) { if (error instanceof Error && error.name === 'AbortError') return; }
+    }
+    downloadBlob(file.name, file);
+  }
+  return <button type="button" className="btn-secondary" onClick={save}>
+    <Download size={16} aria-hidden />{t('保存原视频', 'Save original video')}
+  </button>;
+}
+
 export function CameraRecordingControls({
   phase, fileOnly, scramble, onScrambleChange, recordedFile, searchError, inferenceFailure,
   recognizedMoves, trackedFrames, review, onReview,
@@ -163,9 +197,7 @@ export function CameraRecordingControls({
       {!busy && phase === 'error' && <button type="button" className="btn-secondary" onClick={onReview}>
         {t('从录像重新复盘', 'Retry from recording')}
       </button>}
-      <button type="button" className="btn-secondary" onClick={() => downloadBlob(recordedFile.name, recordedFile)}>
-        <Download size={16} aria-hidden />{t('下载录像', 'Download recording')}
-      </button>
+      <SaveRecordingButton file={recordedFile} />
     </div>}
     {review && <p role="status" className="video-recon-muted">{review === 'range'
       ? t('请选择这次还原的区间，再逐帧复盘。', 'Select the solve range to reconstruct it frame by frame.')

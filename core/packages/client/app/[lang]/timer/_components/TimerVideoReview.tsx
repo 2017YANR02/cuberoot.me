@@ -2,8 +2,8 @@
 
 import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ReviewExitConfirmation, ReviewSourceAction, ReviewSourceChooser } from '@cuberoot/timer-ui/video/review';
-import { Timer } from '@app-foundation/icons/lucide';
+import { ReviewExitConfirmation, ReviewSourceAction, ReviewSourceChooser, useReviewScramblePreference } from '@cuberoot/timer-ui/video/review';
+import { Film, Timer } from '@app-foundation/icons/lucide';
 import { ClearButton } from '@/components/ClearButton';
 import SettingsDialog from '@/components/SettingsDialog';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
@@ -23,16 +23,17 @@ const Workspace = dynamic(() => import('../../video-recon/VideoReconClient').the
 interface Props {
   scramble: string;
   onTimedCapture?: (deviceId?: string) => void;
+  onSimulateCamera?: () => void;
   onBusyChange?: (busy: boolean) => void;
   onSourceOpen?: () => void;
   onViewfinderChange?: (active: boolean) => void;
 }
 
-export function TimerVideoReview({ scramble, onTimedCapture, onBusyChange, onSourceOpen, onViewfinderChange }: Props) {
+export function TimerVideoReview({ scramble, onTimedCapture, onSimulateCamera, onBusyChange, onSourceOpen, onViewfinderChange }: Props) {
   const t = useT();
   const [source, setSource] = useState<{ mode: 'record' | 'detector'; scramble: string; availableScramble?: string; file?: File; recorded?: { live?: TimerReconstructionResult }; inferScramble?: boolean }>();
   const [busy, setBusy] = useState(false);
-  const [useTimerScramble, setUseTimerScramble] = useState(false);
+  const [useTimerScramble, setUseTimerScramble] = useReviewScramblePreference();
   const opening = useTimerScramble ? scramble.trim() : '';
   const selectedOpening = useRef({ scramble: '', availableScramble: '' });
   const reviewRegion = useRef<HTMLDivElement>(null);
@@ -82,6 +83,10 @@ export function TimerVideoReview({ scramble, onTimedCapture, onBusyChange, onSou
       {onTimedCapture && <button type="button" className="btn-secondary timer-video-source-action timer-sync-action"
         disabled={busy} onClick={() => onTimedCapture()}>
         <Timer size={18} aria-hidden /><span>{t('同步计时', 'Sync with timer')}</span>
+      </button>}
+      {onSimulateCamera && <button type="button" className="btn-secondary timer-video-source-action"
+        disabled={busy} onClick={onSimulateCamera}>
+        <Film size={18} aria-hidden /><span>{t('模拟', 'Simulate camera with a video')}</span>
       </button>}
     </ReviewSourceChooser>}
     <input type="file" ref={input} hidden accept="video/*,.mp4,.mov,.webm" onChange={event => {

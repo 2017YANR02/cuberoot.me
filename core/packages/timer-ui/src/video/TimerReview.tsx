@@ -1,6 +1,6 @@
 'use client';
 import { ChevronLeft, ChevronRight, FolderOpen, Images, Video } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import BoolToggle from '../BoolToggle';
 import { Tooltip } from '../Tooltip';
 import { VideoTrimTimeline } from './VideoTrimTimeline';
@@ -17,6 +17,22 @@ export function ReviewSourceAction({ kind, busy, onClick, t }: {
     <Icon size={kind === 'replace-recording' ? 22 : 18} aria-hidden /><span>{kind === 'record' ? t('录制', 'Record') : t('选视频', 'Choose video')}</span>
   </button>;
 }
+const scramblePreferenceKey = 'timer.videoReview.useCurrentScramble';
+
+export function useReviewScramblePreference() {
+  const [enabled, setEnabled] = useState(false);
+  useEffect(() => {
+    try { setEnabled(localStorage.getItem(scramblePreferenceKey) === '1'); }
+    catch { /* Storage may be unavailable in an embedded browser. */ }
+  }, []);
+  function remember(value: boolean) {
+    setEnabled(value);
+    try { localStorage.setItem(scramblePreferenceKey, value ? '1' : '0'); }
+    catch { /* The current review can still use the selection. */ }
+  }
+  return [enabled, remember] as const;
+}
+
 export function ReviewSourceChooser({ scramble, enabled, onChange, children, t }: {
   scramble: string; enabled: boolean; onChange(value: boolean): void; children: ReactNode; t: ReviewTranslate;
 }) {
@@ -80,20 +96,6 @@ export function SolveRange({ view, workspace, onBegin, showScramble = true, time
           </button>
         }</Tooltip>;
       })}
-      <label className="video-recon-inline-label">{t('开始（秒）', 'Start (s)')}
-        <input key={`start-${solveStart}`} type="number" min={0} max={solveEnd} step="0.01" defaultValue={solveStart.toFixed(2)}
-          onBlur={event => {
-            if (event.currentTarget.value) workspace.changeTrim('start', event.currentTarget.valueAsNumber);
-          }}
-          onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur(); }} />
-      </label>
-      <label className="video-recon-inline-label">{t('结束（秒）', 'End (s)')}
-        <input key={`end-${solveEnd}`} type="number" min={solveStart} max={duration} step="0.01" defaultValue={solveEnd.toFixed(2)}
-          onBlur={event => {
-            if (event.currentTarget.value) workspace.changeTrim('end', event.currentTarget.valueAsNumber);
-          }}
-          onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur(); }} />
-      </label>
     </div>
     {timerScramble && <BoolToggle className="video-recon-scramble-toggle"
       label={t('使用计时器当前打乱', 'Use the current timer scramble')}
@@ -156,7 +158,7 @@ export interface ReviewPreview {
 }
 export interface NativeReviewProcessing {
   prepare?(session: string): Promise<void>;
-  pick(session: string, source: 'library' | 'camera'): Promise<ReviewMovie | undefined>;
+  pick(session: string, source: 'library' | 'camera', formats?: import('./recording-formats').RecordingPreset[], labels?: ReturnType<typeof import('./recording-formats').cameraFormatLabels>): Promise<ReviewMovie | undefined>;
   thumbnails(session: string, id: string): Promise<string[]>;
   reconstruct(options: {session: string; id: string; start: number; end: number; crop?: ReviewCrop; scramble: string; language: 'en' | 'zh'},
     onProgress: (fraction: number) => void, onPreview?: (batch?: ReviewPreview) => void): Promise<ReviewResult>;

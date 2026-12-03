@@ -1,11 +1,11 @@
 'use client';
 
-import { useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
-import { ClearButton } from '@/components/ClearButton';
+import { useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
+import { X } from '@app-foundation/icons/lucide';
 import { useT } from '@/hooks/useT';
 
 const FILMSTRIP_DRAG_THRESHOLD_PX = 20;
-const FILMSTRIP_REVEAL_DISTANCE_PX = 64;
+const DEFAULT_TOOLBAR_HEIGHT = 48;
 
 interface Props {
   position: number;
@@ -13,19 +13,47 @@ interface Props {
   buffered: number;
   step: number;
   time: string;
+  currentTime: string;
+  playButton: ReactNode;
   filmstrip?: ReactNode;
   children?: ReactNode;
   onSeek: (position: number) => void;
 }
 
-export function VideoSeekBar({ position, total, buffered, step, time, filmstrip, onSeek, children }: Props) {
+export function VideoSeekBar({ position, total, buffered, step, time, currentTime, playButton, filmstrip, onSeek, children }: Props) {
   const t = useT();
   const range = useRef<HTMLInputElement>(null);
-  const drag = useRef<{ id: number; y: number; initial: number; reveal: number; last: number; rail: boolean } | null>(null);
+  const toolbarClip = useRef<HTMLDivElement>(null);
+  const [toolbarHeight, setToolbarHeight] = useState(DEFAULT_TOOLBAR_HEIGHT);
+  const hasFilmstrip = !!filmstrip;
+  useLayoutEffect(() => {
+    const toolbar = toolbarClip.current?.firstElementChild;
+    if (!toolbar || !hasFilmstrip) return;
+    const measure = () => {
+      const height = toolbar.getBoundingClientRect().height;
+      if (height > 0) setToolbarHeight(height);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(toolbar);
+    return () => observer.disconnect();
+  }, [hasFilmstrip]);
+
+  const drag = useRef<{ id: number; x: number; y: number; threshold?: number; initial: number; reveal: number; last: number; rail: boolean } | null>(null);
   const [reveal, setReveal] = useState(0);
   const [pointerFocus, setPointerFocus] = useState(false);
   const [visited, setVisited] = useState(false);
   const value = Math.max(0, Math.min(total, position));
+
+  function updateHover(event: PointerEvent<HTMLDivElement>) {
+    if (event.pointerType !== 'mouse' || !total) return;
+    const rail = event.currentTarget;
+    const { left, width } = rail.getBoundingClientRect();
+    if (width > 0) {
+      const fraction = Math.max(0, Math.min(1, (event.clientX - left) / width));
+      rail.style.setProperty('--hover-position', `${fraction * 100}%`);
+    }
+  }
 
   function track(event: PointerEvent<HTMLElement>) {
     const active = drag.current;
@@ -41,8 +69,13 @@ export function VideoSeekBar({ position, total, buffered, step, time, filmstrip,
     }
     if (active.rail && filmstrip) {
       const dy = active.y - event.clientY;
-      const beyondThreshold = Math.sign(dy) * Math.max(0, Math.abs(dy) - FILMSTRIP_DRAG_THRESHOLD_PX);
-      active.reveal = Math.min(1, Math.max(0, active.initial + beyondThreshold / FILMSTRIP_REVEAL_DISTANCE_PX));
+      const dx = Math.abs(event.clientX - active.x);
+      if (active.threshold === undefined) {
+        if (Math.max(dx, Math.abs(dy)) < 3) return;
+        active.threshold = dx > Math.abs(dy) ? FILMSTRIP_DRAG_THRESHOLD_PX : 0;
+      }
+      const beyondThreshold = Math.sign(dy) * Math.max(0, Math.abs(dy) - active.threshold);
+      active.reveal = Math.min(1, Math.max(0, active.initial + beyondThreshold / toolbarHeight));
       if (active.reveal > 0) setVisited(true);
       setReveal(active.reveal);
     }
@@ -55,7 +88,7 @@ export function VideoSeekBar({ position, total, buffered, step, time, filmstrip,
     setPointerFocus(true);
     range.current?.focus({ preventScroll: true });
     event.currentTarget.setPointerCapture(event.pointerId);
-    drag.current = { id: event.pointerId, y: event.clientY, initial: reveal, reveal, last: -1, rail };
+    drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, initial: reveal, reveal, last: -1, rail };
     track(event);
   }
 
@@ -75,12 +108,22 @@ export function VideoSeekBar({ position, total, buffered, step, time, filmstrip,
   const tracking = { onPointerMove: track, onPointerUp: finish, onPointerCancel: finish, onLostPointerCapture: finish };
   return <>
     <div className="video-scrubber" data-expanded={reveal > 0} data-has-filmstrip={!!filmstrip} style={{
+      '--filmstrip-height': `${2 * toolbarHeight}px`,
       '--played': `${total ? value / total * 100 : 0}%`,
       '--buffered': `${total ? Math.min(1, buffered / total) * 100 : 0}%`,
     } as CSSProperties} onKeyDown={event => {
       if (event.key === 'Escape' && reveal > 0) { event.stopPropagation(); close(); }
     }}>
-      <div className="lesson-video-progress">
+      {reveal === 1 && <div className="video-scrubber-actions">
+        {playButton}
+        <button type="button" className="lesson-video-button lesson-video-icon"
+          aria-label={t('收起缩略图', 'Collapse thumbnails')} onClick={close}><X aria-hidden /></button>
+      </div>}
+      <div className="lesson-video-progress"
+        onPointerEnter={updateHover} onPointerMove={updateHover}>
+        <span className="video-progress-preview" aria-hidden />
+        {reveal > 0 && <span className="video-scrubber-time lesson-video-time" aria-hidden
+          style={{ '--time-width': `${currentTime.length}ch` } as CSSProperties}>{currentTime}</span>}
         <input ref={range} className="lesson-video-range" data-pointer-focus={pointerFocus} onBlur={() => setPointerFocus(false)} type="range" aria-label={t('播放进度', 'Playback position')} aria-valuetext={time} aria-keyshortcuts={filmstrip ? 'Enter Escape' : undefined}
           min={0} max={total || 1} step={step} value={value} disabled={!total}
           onChange={event => onSeek(event.currentTarget.valueAsNumber)} onPointerDown={event => start(event, true)} {...tracking}
@@ -104,11 +147,9 @@ export function VideoSeekBar({ position, total, buffered, step, time, filmstrip,
           </div>
         </div>
       </div>}
-      {reveal === 1 && <ClearButton variant="standalone" className="lesson-video-button video-scrubber-close"
-        ariaLabel={t('收起缩略图', 'Collapse thumbnails')} onClick={close} />}
     </div>
     {children && <div className="video-toolbar-reveal" style={{ gridTemplateRows: `${1 - reveal}fr` }} inert={reveal === 1}>
-      <div className="video-toolbar-clip">{children}</div>
+      <div ref={toolbarClip} className="video-toolbar-clip">{children}</div>
     </div>}
   </>;
 }

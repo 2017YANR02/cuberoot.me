@@ -17,3 +17,7 @@
 }
 
 .cuber-recon-backview-control { display: inline-flex; }
+
+.cuber-recon-preview .sim-stage-select .compact-select-trigger {
+    font-size: inherit;
+}

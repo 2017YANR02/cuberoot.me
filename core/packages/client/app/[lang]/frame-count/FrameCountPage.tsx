@@ -1804,7 +1804,6 @@ export default function FrameCountPage({ active, onReconstruct }: {
   const totalMarkTime = videoFps > 0 ? totalMarkFrames / videoFps : 0;
 
   const endFrame = trimEnd || totalFrames;
-  const transportTime = videoFps > 0 ? `${formatTime(currentFrame / videoFps)} / ${formatTime(totalFrames / videoFps)}` : '';
   const canReconstruct = videoFile && readyFile === videoFile && videoFps > 0 && endFrame > trimStart;
   function reconstruct() {
     if (!canReconstruct || !videoFile) return;
@@ -2058,7 +2057,8 @@ export default function FrameCountPage({ active, onReconstruct }: {
                 </div>
                 {!cropMode && !decoderDead && <VideoPlaybackControls key={videoSrc} filmstrip={filmstrip}
                   visibility={playbackVisibility} playing={isPlaying}
-                  position={currentFrame} total={Math.max(0, totalFrames - 1)} step={1} time={transportTime}
+                  position={currentFrame} total={Math.max(0, totalFrames - 1)} step={1} currentTime={videoFps > 0 ? formatTime(currentFrame / videoFps) : ''}
+                  durationTime={videoFps > 0 ? formatTime(totalFrames / videoFps) : ''}
                   onPlay={togglePlay} onSeek={frame => {
                     const video = videoRef.current;
                     if (video && !video.paused && videoFps > 0) {

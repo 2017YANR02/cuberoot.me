@@ -2,9 +2,16 @@ package me.cuberoot.app;
 
 import android.Manifest;
 import android.app.Activity;
+import android.content.ContentResolver;
+import android.content.ContentValues;
 import android.content.Intent;
+import android.os.Environment;
+import android.widget.Toast;
+import java.io.IOException;
+import java.io.OutputStream;
 import android.graphics.Bitmap;
 import android.media.MediaExtractor;
+import android.media.MediaActionSound;
 import android.media.MediaFormat;
 import android.media.MediaMetadataRetriever;
 import android.net.Uri;
@@ -36,6 +43,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 @CapacitorPlugin(name = "TimerVideoReview", permissions = {
+    @Permission(alias = "legacyGallery", strings = Manifest.permission.WRITE_EXTERNAL_STORAGE),
     @Permission(alias = "camera", strings = Manifest.permission.CAMERA),
     @Permission(alias = "microphone", strings = Manifest.permission.RECORD_AUDIO)
 })
@@ -48,6 +56,7 @@ public class TimerVideoReviewPlugin extends Plugin {
     private String warmSession;
     private ReviewEngine.Preparation warmModels;
     private ReviewCaptureCamera camera;
+    private MediaActionSound shutterSounds;
     private ReviewCaptureFits cameraFits;
     private void endPicker() {
         if (camera != null) { camera.cancel(); camera = null; }
@@ -114,10 +123,15 @@ public class TimerVideoReviewPlugin extends Plugin {
     @PluginMethod public synchronized void pick(PluginCall call) {
         if (picking != null || call.getString("session") == null) { call.reject("Video picker unavailable"); return; }
         picking = call;
-        if ("camera".equals(call.getString("source")) && (getPermissionState("camera") != PermissionState.GRANTED
-            || getPermissionState("microphone") == PermissionState.PROMPT)) {
-            requestPermissionForAliases(new String[]{"camera", "microphone"}, call, "cameraGranted");
-        } else launchPicker(call);
+        if ("camera".equals(call.getString("source"))) {
+            boolean legacy = Build.VERSION.SDK_INT < 29;
+            if (getPermissionState("camera") != PermissionState.GRANTED || getPermissionState("microphone") == PermissionState.PROMPT ||
+                (legacy && getPermissionState("legacyGallery") == PermissionState.PROMPT)) {
+                requestPermissionForAliases(legacy ? new String[]{"camera", "microphone", "legacyGallery"} : new String[]{"camera", "microphone"}, call, "cameraGranted");
+                return;
+            }
+        }
+        launchPicker(call);
     }
     @PermissionCallback private synchronized void cameraGranted(PluginCall call) {
         if (call != picking) return;
@@ -142,7 +156,13 @@ public class TimerVideoReviewPlugin extends Plugin {
                 ReviewCaptureFits fits = new ReviewCaptureFits(getContext());
                 cameraFits = fits;
                 reviews.execute(() -> fits.prepare(getContext().getAssets(), models));
-                camera = new ReviewCaptureCamera(getActivity(), file, audio, models, reviews, cameraFits,
+                if (shutterSounds == null) {
+                    shutterSounds = new MediaActionSound();
+                    shutterSounds.load(MediaActionSound.START_VIDEO_RECORDING);
+                    shutterSounds.load(MediaActionSound.STOP_VIDEO_RECORDING);
+                }
+                camera = new ReviewCaptureCamera(getActivity(), file, audio, models, reviews, cameraFits, shutterSounds,
+                    call.getArray("formats"), call.getInt("height", 0), call.getInt("rate", 0),
                     (movie, error, started) -> recorded(call, movie, error, started));
                 getActivity().runOnUiThread(() -> {
                     synchronized (this) {
@@ -160,7 +180,13 @@ public class TimerVideoReviewPlugin extends Plugin {
 
     private synchronized void recorded(PluginCall call, File movie, Exception error, boolean started) {
         if (picking != call) { if (movie != null) movie.delete(); return; }
+        int nextFormat = camera == null ? -1 : camera.nextFormat;
         camera = null;
+        if (nextFormat >= 0 && !started && movie == null && error == null) {
+            endPicker();
+            call.resolve(new JSObject().put("changeFormat", nextFormat));
+            return;
+        }
         if (error != null && !started && !getActivity().isFinishing()) {
             // Some older camera HALs cannot configure concurrent preview and encoder surfaces.
             // Preserve their system camera picker and use file recognition after capture.
@@ -174,8 +200,49 @@ public class TimerVideoReviewPlugin extends Plugin {
             if (error == null) call.resolve(new JSObject().put("cancelled", true)); else call.reject(error.getMessage(), error);
             return;
         }
-        media.execute(() -> ownClip(call, movie));
+        shutterSounds.play(MediaActionSound.STOP_VIDEO_RECORDING);
+        media.execute(() -> {
+            saveRecordingToGallery(movie);
+            ownClip(call, movie);
+        });
     }
+    private void saveRecordingToGallery(File movie) {
+        ContentResolver resolver = getContext().getContentResolver();
+        Uri entry = null;
+        try {
+            ContentValues values = new ContentValues();
+            String name = "CubeRoot-" + UUID.randomUUID() + ".mp4";
+            values.put(MediaStore.Video.Media.DISPLAY_NAME, name);
+            values.put(MediaStore.Video.Media.MIME_TYPE, "video/mp4");
+            if (Build.VERSION.SDK_INT >= 29) {
+                values.put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_DCIM + "/CubeRoot");
+                values.put(MediaStore.Video.Media.IS_PENDING, 1);
+            } else {
+                File folder = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM), "CubeRoot");
+                Files.createDirectories(folder.toPath());
+                values.put(MediaStore.Video.Media.DATA, new File(folder, name).getPath());
+            }
+            entry = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values);
+            if (entry == null) throw new IOException("Could not create gallery entry");
+            try (OutputStream out = resolver.openOutputStream(entry)) {
+                if (out == null) throw new IOException("Could not open gallery entry");
+                Files.copy(movie.toPath(), out);
+            }
+            if (Build.VERSION.SDK_INT >= 29) {
+                values.clear();
+                values.put(MediaStore.Video.Media.IS_PENDING, 0);
+                if (resolver.update(entry, values, null, null) != 1) throw new IOException("Could not publish recording");
+            }
+        } catch (Exception error) {
+            if (entry != null) {
+                try { resolver.delete(entry, null, null); }
+                catch (RuntimeException cleanup) { error.addSuppressed(cleanup); }
+            }
+            Log.w("CubeReview", "Could not save recording to gallery", error);
+            getActivity().runOnUiThread(() -> Toast.makeText(getContext(), R.string.review_gallery_failed, Toast.LENGTH_LONG).show());
+        }
+    }
+
     private File temporaryClip() throws java.io.IOException {
         File dir = new File(getContext().getCacheDir(), "video-review");
         Files.createDirectories(dir.toPath());
@@ -314,6 +381,7 @@ public class TimerVideoReviewPlugin extends Plugin {
     @Override protected synchronized void handleOnDestroy() {
         discardWarmModels();
         endPicker();
+        if (shutterSounds != null) { shutterSounds.release(); shutterSounds = null; }
         for (Clip clip : clips.values()) {
             clip.preparation.cancel(reviews);
             if (clip.capture != null) clip.capture.close(reviews);

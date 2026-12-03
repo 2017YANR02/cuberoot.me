@@ -42,7 +42,8 @@ interface Props {
   total: number;
   buffered?: number;
   step: number;
-  time: string;
+  currentTime: string;
+  durationTime: string;
   onSeek: (position: number) => void;
   onPlay: () => void;
   playDisabled?: boolean;
@@ -52,22 +53,24 @@ interface Props {
 }
 
 export function VideoPlaybackControls({ playing, label, visibility, keepVisible, position, total, buffered = 0,
-  step, time, onSeek, onPlay, playDisabled, afterPlay, filmstrip, actions }: Props) {
+  step, currentTime, durationTime, onSeek, onPlay, playDisabled, afterPlay, filmstrip, actions }: Props) {
   const t = useT();
   const [hovered, setHovered] = useState(false);
   const playLabel = playing ? t('暂停', 'Pause') : t('播放', 'Play');
+  const time = currentTime && durationTime ? `${currentTime} / ${durationTime}` : currentTime;
+  const playButton = <button type="button" className="lesson-video-button lesson-video-icon"
+    aria-label={playLabel} onClick={onPlay} disabled={playDisabled}>
+    {playing ? <Pause fill="currentColor" /> : <Play fill="currentColor" />}
+  </button>;
   return <div className="video-player-bottom-overlay lesson-video-controls" role="group" aria-label={label ?? t('视频播放控件', 'Video playback controls')}
     data-visible={visibility.visible || hovered || !!keepVisible}
     onPointerEnter={event => { if (event.pointerType !== 'touch') setHovered(true); }}
     onPointerMove={event => event.stopPropagation()}
     onPointerLeave={() => { setHovered(false); visibility.reveal(); }}>
-    <VideoSeekBar position={position} total={total} buffered={buffered} step={step} time={time} onSeek={onSeek} filmstrip={filmstrip}>
+    <VideoSeekBar position={position} total={total} buffered={buffered} step={step} time={time} currentTime={currentTime} playButton={playButton} onSeek={onSeek} filmstrip={filmstrip}>
       <div className="lesson-video-toolbar">
         <div className="lesson-video-left">
-          <button type="button" className="lesson-video-button lesson-video-icon"
-            aria-label={playLabel} onClick={onPlay} disabled={playDisabled}>
-            {playing ? <Pause fill="currentColor" /> : <Play fill="currentColor" />}
-          </button>
+          {playButton}
           {afterPlay}
           <span className="lesson-video-time">{time}</span>
         </div>

@@ -424,8 +424,8 @@
 .fc-file-input { display: none; }
 
 /* ── 控制栏 ── */
-.fc-seek-filmstrip { position: relative; padding: 0 14px; }
-.fc-seek-filmstrip .video-timeline-trimmer { margin: 0; height: clamp(64px, 9cqw, 96px); }
+.fc-seek-filmstrip { display: flex; flex-direction: column; height: 100%; position: relative; padding: 0 14px; }
+.fc-seek-filmstrip .video-timeline-trimmer { margin: 0; min-height: 0; flex: 1; }
 .fc-seek-filmstrip .video-timeline-time { bottom: 2px; transform: none; font-size: .65rem; }
 .fc-seek-filmstrip[data-trailing=true] .video-timeline-time { transform: translateX(-100%); }
 .fc-seek-filmstrip .video-source-filmstrip { height: 100%; }

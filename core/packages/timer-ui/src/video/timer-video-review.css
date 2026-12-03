@@ -81,12 +81,12 @@
   min-height: 44px;
   flex-shrink: 0;
 }
-.settings-dialog-backdrop:has(.timer-video-dialog):not(:has([data-viewfinder], [data-review-results])) {
+.settings-dialog-backdrop:has(.timer-video-dialog):not(:has([data-viewfinder], [data-review-results], [data-timer-trimming])) {
   --review-top: max(12px, var(--sat, env(safe-area-inset-top)));
   --review-bottom: max(12px, env(safe-area-inset-bottom));
   padding: var(--review-top) max(12px, env(safe-area-inset-right)) var(--review-bottom) max(12px, env(safe-area-inset-left));
 }
-.settings-dialog .settings-dialog-panel.timer-video-dialog:not(:has([data-viewfinder], [data-review-results])) {
+.settings-dialog .settings-dialog-panel.timer-video-dialog:not(:has([data-viewfinder], [data-review-results], [data-timer-trimming])) {
   background: transparent;
   color: var(--foreground);
   border: 0;
@@ -151,9 +151,6 @@
 }
 
 /* Keep the selected movie and its editing controls in reading order at every width. */
-.settings-dialog:has(.timer-video-dialog [data-timer-trimming]) {
-  width: min(100%, 42rem);
-}
 .timer-video-review [data-timer-trimming] {
   display: grid;
   gap: 12px;
@@ -230,10 +227,31 @@
   gap: 0;
   border: 2px solid var(--camera-ink);
   border-radius: 50%;
+  background: var(--camera-black);
   background: var(--camera-control);
   font-size: 0;
   line-height: 0;
   box-shadow: none;
+}
+@supports (mask-composite: exclude) or (-webkit-mask-composite: xor) {
+  .timer-video-review [data-viewfinder] button[data-shutter] {
+    border-color: transparent;
+    -webkit-backdrop-filter: var(--glass-filter);
+    backdrop-filter: var(--glass-filter);
+  }
+  [data-viewfinder] button[data-shutter]::after {
+    content: '';
+    position: absolute;
+    inset: -2px;
+    border-radius: inherit;
+    pointer-events: none;
+    padding: 1.5px;
+    background: linear-gradient(155deg, var(--camera-ink) -16%, transparent 42%, transparent 58%, var(--camera-ink) 118%);
+    -webkit-mask: linear-gradient(var(--camera-ink) 0 0) content-box, linear-gradient(var(--camera-ink) 0 0);
+    mask: linear-gradient(var(--camera-ink) 0 0) content-box, linear-gradient(var(--camera-ink) 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+  }
 }
 [data-viewfinder] button[data-shutter] svg { display: none; }
 [data-viewfinder] button[data-shutter]::before {
@@ -301,15 +319,19 @@
   height: 44px;
 }
 
-[data-viewfinder]:has(.camera-format-sheet) :is(.camera-mode,.camera-flip,.timer-video-source-action,.camera-timed-capture,.video-recon-camera-disconnect) { opacity: 0; visibility: hidden; pointer-events: none; }
+[data-viewfinder] :is(.camera-mode,.camera-flip,.timer-video-source-action,.camera-timed-capture,.video-recon-camera-disconnect) {
+  transition: opacity 160ms ease-out, visibility 0s;
+}
+[data-viewfinder]:has(.camera-format-sheet[data-open="true"]) :is(.camera-mode,.camera-flip,.timer-video-source-action,.camera-timed-capture,.video-recon-camera-disconnect) {
+  opacity: 0; visibility: hidden; pointer-events: none; transition-delay: 0s, 160ms;
+}
 @container timer-viewfinder (orientation: portrait) {
-  .timer-video-review [data-viewfinder]:has(.camera-format-sheet) button[data-shutter] {
+  .timer-video-review [data-viewfinder]:has(.camera-format-sheet[data-open="true"]) button[data-shutter] {
     bottom: min(calc(var(--camera-sheet-height, 11rem) + 60px), 52cqh);
   }
 }
 .timer-video-review [data-viewfinder] button[data-shutter] {
-  border-color: color-mix(in srgb, var(--camera-ink) 32%, transparent);
-  transition: scale 130ms ease-out, border-color 160ms;
+  transition: scale 130ms ease-out, bottom 280ms cubic-bezier(.2,.8,.2,1);
 }
 .timer-video-review [data-viewfinder] button[data-shutter]:active:enabled { scale: .94; }
 [data-viewfinder] button[data-shutter]::before { transition: inset 200ms cubic-bezier(.22,.8,.3,1), border-radius 200ms; }
@@ -319,6 +341,7 @@
   .timer-video-review [data-viewfinder] button[data-shutter], [data-viewfinder] button[data-shutter]::before { transition: none; }
   .timer-video-review [data-viewfinder] button[data-shutter]:active:enabled { scale: 1; }
   [data-viewfinder] .camera-clock { animation: none; }
+  [data-viewfinder] :is(.camera-mode,.camera-flip,.timer-video-source-action,.camera-timed-capture,.video-recon-camera-disconnect) { transition: none; }
 }
 
 [data-viewfinder] button[data-shutter='saving']::before { opacity: .55; }
@@ -335,31 +358,22 @@
 }
 .timer-video-review .video-recon-page > [hidden] { display: none; }
 
-/* Use the recording viewport, not the camera sensor ratio, to place the two panes. */
+/* The camera uses the entire viewfinder. Live notation overlays the image only when present. */
 .timer-video-review [data-live-review] > .video-recon-camera-layout {
   position: absolute;
   inset: 0;
-  display: grid;
-  grid-template: minmax(0, 57fr) minmax(0, 43fr) / minmax(0, 1fr);
-  gap: 0;
-}
-.timer-video-review [data-live-review] .video-recon-camera-layout > .video-recon-source-panel {
-  position: relative;
-  inset: auto;
-  container-type: size;
-  min-width: 0;
-  min-height: 0;
 }
 .timer-live-review {
-  color-scheme: dark;
-  --foreground: var(--camera-ink);
-  --muted-foreground: color-mix(in srgb, var(--camera-ink) 72%, var(--camera-black));
-  min-width: 0;
-  min-height: 0;
+  position: absolute;
+  inset-inline: 15%;
+  top: max(3.5rem, env(safe-area-inset-top));
+  max-height: 22%;
   overflow: auto;
-  overscroll-behavior: contain;
-  padding: 12px max(16px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  text-align: center;
+  color: var(--camera-ink);
+  text-shadow: 0 1px 3px var(--camera-black);
 }
+.timer-live-review:empty { display: none; }
 .timer-video-review [data-live-review] .timer-recorded-video {
   grid-area: 1 / 1;
   width: 100%;
@@ -377,13 +391,6 @@
 }
 
 .timer-live-review .detail-scramble-solution { overflow-wrap: anywhere; }
-@container timer-viewfinder (orientation: landscape) {
-  .timer-video-review [data-live-review] > .video-recon-camera-layout {
-    grid-template: minmax(0, 1fr) / minmax(0, 57fr) minmax(0, 43fr);
-  }
-  .timer-live-review { padding-top: max(16px, var(--sat, env(safe-area-inset-top))); }
-}
-
 .timer-video-review [data-viewfinder] .recon-stage-duration { display: none; }
 
 .timer-video-review [data-live-review] > .video-recon-camera-layout[hidden] { display: none; }

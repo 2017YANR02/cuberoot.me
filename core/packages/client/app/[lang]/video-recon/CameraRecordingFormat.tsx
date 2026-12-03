@@ -1,29 +1,31 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { type CSSProperties, useEffect, useId, useRef, useState } from 'react';
 import { ClearButton } from '@/components/ClearButton';
 import { Zap, ZapOff } from '@app-foundation/icons/lucide';
 import { useT } from '@/hooks/useT';
-import { recordingRates, rememberRecordingFormat } from '@/lib/video-recon/engine/camera-source';
+import { cameraFormatLabels, fallbackRecordingHeight, recordingHeightLabel, recordingHeights, recordingRates } from '@cuberoot/timer-ui/video/recording-formats';
+import { rememberRecordingFormat } from '@/lib/video-recon/engine/camera-source';
 import { nativeRecordingFormats, type NativeRecordingFormat } from '@/lib/video-recon/engine/native-review-camera';
 import './camera-format.css';
 
 type LensSettings = MediaTrackSettings & { zoom?: number; torch?: boolean };
 type LensCapabilities = MediaTrackCapabilities & { zoom?: MediaSettingsRange; torch?: boolean | boolean[] };
 
-export function CameraRecordingFormat({ track, disabled, onChanging, onSystemCamera, nativeFormat, onNativeFormat }: {
+export function CameraRecordingFormat({ track, disabled, onChanging, nativeFormat, onNativeFormat }: {
   nativeFormat?: NativeRecordingFormat; onNativeFormat?(format?: NativeRecordingFormat): void;
-  track: MediaStreamTrack; disabled: boolean; onChanging(value: boolean): void; onSystemCamera?: () => void;
+  track: MediaStreamTrack; disabled: boolean; onChanging(value: boolean): void;
 }) {
   const t = useT();
+  const labels = cameraFormatLabels(t);
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
   const pending = useRef(false);
   const [open, setOpen] = useState(false);
   const [error, setError] = useState('');
-  const [systemFallback, setSystemFallback] = useState(false);
   const [rejected, setRejected] = useState<string[]>([]);
   const [settings, setSettings] = useState<LensSettings>(() => track.getSettings());
   const { width = 0, height = 0, frameRate = 0, zoom = 1, torch = false } = settings;
+  const initialHeight = useRef(Math.min(width, height));
   const size = nativeFormat?.height ?? Math.min(width, height);
   const fps = nativeFormat?.rate ?? Math.round(frameRate);
   const front = settings.facingMode === 'user';
@@ -35,7 +37,7 @@ export function CameraRecordingFormat({ track, disabled, onChanging, onSystemCam
     return () => { active = false; };
   }, [front, onNativeFormat]);
   const caps: LensCapabilities = track.getCapabilities?.() ?? {};
-  const label = (value: number) => value === 1080 ? t('高清', 'HD') : value === 2160 ? '4K' : `${value}p`;
+  const label = (value: number) => recordingHeightLabel(value, t);
   const close = () => { setOpen(false); trigger.current?.focus(); };
   useEffect(() => {
     if (!open) return;
@@ -71,8 +73,13 @@ export function CameraRecordingFormat({ track, disabled, onChanging, onSystemCam
   }, [open]);
   function available(h: number, rate: number) {
     const { width: w, height: d, frameRate: f } = caps;
-    return !(w?.max && d?.max && (Math.min(w.max, d.max) < h || Math.max(w.max, d.max) < h * 16 / 9))
-      && !(f?.max && rate > f.max + .5) && !(f?.min && rate < f.min - .5) && !rejected.includes(`${h}/${rate}`);
+    const currentHeight = Math.min(width, height);
+    const boundedSize = w?.max && d?.max
+      ? h <= Math.min(w.max, d.max) && Math.round(h * 16 / 9) <= Math.max(w.max, d.max)
+      : h <= Math.max(currentHeight, initialHeight.current);
+    const currentRate = Math.round(frameRate);
+    const boundedRate = f?.max ? rate <= f.max + .5 && rate >= (f.min ?? 0) - .5 : rate === currentRate;
+    return (boundedSize || h === currentHeight) && boundedRate && !rejected.includes(`${h}/${rate}`);
   }
   function supported(h: number, rate: number) {
     return nativePairs.includes(`${h}/${rate}`) || available(h, rate);
@@ -82,7 +89,6 @@ export function CameraRecordingFormat({ track, disabled, onChanging, onSystemCam
     pending.current = true;
     onChanging(true);
     setError('');
-    setSystemFallback(false);
     const previous = track.getConstraints();
     try {
       if (!lens && nativePairs.includes(`${h}/${rate}`) &&
@@ -125,50 +131,48 @@ export function CameraRecordingFormat({ track, disabled, onChanging, onSystemCam
       onChanging(false);
     }
   }
-  const systemAvailable = !!onSystemCamera && /iPhone|iPad|Macintosh.*Mobile/.test(navigator.userAgent);
+  const heights = Array.from(new Set([...recordingHeights, size]))
+    .filter(h => h > 0 && (h === size || recordingRates.some(rate => supported(h, rate))));
+  const rates = Array.from(new Set([...recordingRates, fps]))
+    .filter(rate => rate > 0 && (rate === fps || supported(size, rate)));
+  const apple = /Mac|iPhone|iPad|iPod/i.test(navigator.platform);
+  const tablet = /iPad/.test(navigator.userAgent) || navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
+  const visibleHeights = apple && heights.some(h => !fallbackRecordingHeight(h))
+    ? heights.filter(h => h === size || !fallbackRecordingHeight(h)) : heights;
   const hasTorch = caps.torch === true || Array.isArray(caps.torch) && caps.torch.includes(true);
   const zooms = [0.5, 1, 2].filter(z => caps.zoom?.min !== undefined && caps.zoom?.max !== undefined && z >= caps.zoom.min && z <= caps.zoom.max);
   return <>
-    <div className="camera-format-trigger">
+    <div className="camera-format-trigger" data-apple={apple || undefined} data-tablet={tablet || undefined}>
       {hasTorch && !nativeFormat && <button className="camera-format-control" type="button" disabled={disabled} aria-pressed={torch} aria-label={t('补光灯', 'Torch')}
         onClick={() => void apply(size, fps, {torch: !torch})}>{torch ? <Zap /> : <ZapOff />}</button>}
-      <button className="camera-format-control" type="button" ref={trigger} aria-label={t('格式', 'Format')} aria-expanded={open} aria-controls={id} disabled={disabled}
-        onClick={() => { setOpen(!open); setError(''); setSystemFallback(false); }}><span>{label(size)}</span><small>{fps}</small></button>
+      <button className="camera-format-control" type="button" ref={trigger} aria-label={labels.title} aria-expanded={open} aria-controls={id} disabled={disabled}
+        onClick={() => { setOpen(!open); setError(''); }}><span>{label(size)}</span><small>{fps}</small></button>
     </div>
     {zooms.length > 1 && !nativeFormat && <div className="camera-zooms" role="group" aria-label={t('变焦', 'Zoom')}>
       {zooms.map(z => <button className="camera-format-control" type="button" key={z} aria-label={`${z}×`} aria-pressed={zoom === z} disabled={disabled}
         onClick={() => void apply(size, fps, { zoom: z })}>{z === .5 ? '.5' : z}{zoom === z && '×'}</button>)}
     </div>}
-    {open && <div id={id} ref={sheet} className="camera-format-sheet" role="dialog" aria-label={t('格式', 'Format')}>
-      <header><ClearButton variant="standalone" className="camera-format-control" ariaLabel={t('关闭格式', 'Close format')} onClick={close} />
-        <span>{t('格式', 'Format')}</span></header>
-      <div className="camera-format-row" role="group" aria-label={t('分辨率', 'Resolution')}>
-        <span>{t('分辨率', 'Resolution')}</span>
-        {[1080, 2160].map(h => <button className="camera-format-control" type="button" key={h} disabled={disabled || !recordingRates.some(rate => supported(h, rate))}
+    <div id={id} ref={sheet} className="camera-format-sheet" data-open={open} inert={!open} aria-hidden={!open} style={{ '--format-columns': Math.max(visibleHeights.length, rates.length, 1) } as CSSProperties} role={open ? "dialog" : undefined} aria-label={labels.title}>
+      <header><ClearButton variant="standalone" className="camera-format-control" ariaLabel={labels.close} onClick={close} />
+        <span>{labels.title}</span></header>
+      <div className="camera-format-row" role="group" aria-label={labels.resolution}>
+        <span>{labels.resolution}</span>
+        {visibleHeights.map(h => <button className="camera-format-control" type="button" key={h} disabled={disabled || !recordingRates.some(rate => supported(h, rate))}
           aria-pressed={size === h} onClick={() => {
             const rates = recordingRates.filter(rate => supported(h, rate));
             const nextRate = rates.filter(rate => rate <= fps).pop() ?? rates[0];
             if (nextRate) void apply(h, nextRate, undefined, true);
           }}>{label(h)}</button>)}
       </div>
-      <div className="camera-format-row" role="group" aria-label={t('帧速率', 'Frame rate')}>
-        <span>{t('帧速率', 'Frame rate')}</span>
-        {recordingRates.map(rate => {
-          const selectable = supported(size, rate);
-          const external = !selectable && systemAvailable;
-          return <button className="camera-format-control" type="button" key={rate} disabled={disabled || !selectable && !external}
-            data-external={external || undefined} aria-pressed={fps === rate}
-            aria-label={external ? t(`${rate} 帧，查看系统相机选项`, `${rate} fps, view system camera options`) : undefined}
-            onClick={() => {
-              if (external) { setSystemFallback(true); setError(t('当前镜头不支持此设置', 'Unavailable on this camera')); }
-              else void apply(size, rate);
-            }}><span className="camera-format-rate">{rate}</span></button>;
+      <div className="camera-format-row" role="group" aria-label={labels.frameRate}>
+        <span>{labels.frameRate}</span>
+        {rates.map(rate => {
+          return <button className="camera-format-control" type="button" key={rate} disabled={disabled}
+            aria-pressed={fps === rate} onClick={() => void apply(size, rate)}><span className="camera-format-rate">{rate}</span></button>;
         })}
       </div>
       {error && <p className="camera-format-message" role="status">{error}</p>}
-      {systemFallback && onSystemCamera && <button className="camera-format-control camera-system-format" type="button" disabled={disabled}
-        onClick={() => { close(); onSystemCamera(); }}>{t('打开系统相机', 'Open system camera')}</button>}
-    </div>}
+    </div>
     {!open && error && <span className="camera-format-error" role="status">{error}</span>}
   </>;
 }

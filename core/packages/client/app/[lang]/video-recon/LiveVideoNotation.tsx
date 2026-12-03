@@ -54,8 +54,8 @@ export function LiveVideoNotation({ scramble, steps, frame, fps, start, recordin
     const status = recording.error ? tr({ zh: '实时识别中断，原片可在停录后复盘。', en: 'Live tracking interrupted. Review the video after recording.' })
       : recording.fileOnly ? tr({ zh: '停录后从原片识别', en: 'Moves will be identified from the saved recording.' })
       : scramble ? tr({ zh: '等待动作', en: 'Waiting for moves' })
-      : tr({ zh: '正在跟踪，停录后从还原状态推断打乱。', en: 'Tracking the cube. The scramble is inferred from the solved ending after recording.' });
-    return <span className="video-recon-muted" role="status">{status}</span>;
+      : null;
+    return status && <span className="video-recon-muted" role="status">{status}</span>;
   }
   const rows = stages.map(stage => {
     const raw = moves.slice(from, stage.toIdx + 1).map(move => move.m).join(' ');
