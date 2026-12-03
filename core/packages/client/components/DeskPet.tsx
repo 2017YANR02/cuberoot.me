@@ -328,10 +328,7 @@ function CompactPet({ lang, onCompose }: {
 }
 
 export default function DeskPet() {
-  return useInstalledGenerativeAiDisabled() ? null : <DeskPetOverlay />;
-}
-
-function DeskPetOverlay() {
+  const petOnly = useInstalledGenerativeAiDisabled();
   const douyin = useDouyinToolSurface();
   const [mounted, setMounted] = useState(false);
   const [size, setSize] = useState<Size>('m');
@@ -349,7 +346,7 @@ function DeskPetOverlay() {
   const router = useRouter();
   const chatRoute = /^\/(?:zh\/|en\/)?chat\/?$/.test(pathname || '');
   const [pageOverlay, setPageOverlay] = useState<{ pathname: string | null; owner: string; trigger?: HTMLButtonElement } | null>(null);
-  const searchOpen = chatRoute || (pageOverlay !== null && pageOverlay.pathname === pathname && pageOverlay.owner === owner);
+  const searchOpen = !petOnly && (chatRoute || (pageOverlay !== null && pageOverlay.pathname === pathname && pageOverlay.owner === owner));
   const returnedTriggers = useRef(new WeakSet<HTMLButtonElement>());
   const practiceTriggers = useRef(new Map<string, { owner: string; trigger: HTMLButtonElement }>());
   const restoredAuthDraft = useRef('');
@@ -476,13 +473,11 @@ function DeskPetOverlay() {
     return () => { active = false; window.removeEventListener('focus', refresh); window.clearInterval(timer); };
   }, [isAdmin, searchOpen]);
 
+  const availableSelection = selectedCharacter && visibleIds.includes(selectedCharacter)
+    ? selectedCharacter : visibleEntries[0]?.id;
   useEffect(() => {
-    if (!catalog && !isAdmin) return;
-    const allowed = resolveDeskPets(THEME_IDS, catalog?.entries ?? [])
-      .filter(entry => isAdmin || (!entry.locked && !entry.removed));
-    const next = allowed.find(entry => entry.id === selectedCharacter)?.id ?? allowed[0]?.id;
-    if (next) setCharacter(next as ThemeId);
-  }, [catalog, isAdmin, selectedCharacter]);
+    if (availableSelection) setCharacter(availableSelection as ThemeId);
+  }, [availableSelection]);
 
   const updateCatalog = async (nextEntries: DeskPetEntry[]) => {
     if (!isAdmin || !catalog || catalogBusy.current) return false;
@@ -549,7 +544,7 @@ function DeskPetOverlay() {
     setMounted(true);
     try {
       const sz = localStorage.getItem(SIZE_KEY);
-      setCompact(localStorage.getItem(COMPACT_KEY) === 'true');
+      setCompact(!installedGenerativeAiDisabled() && localStorage.getItem(COMPACT_KEY) === 'true');
       if (sz === 's' || sz === 'l') setSize(sz);
       // 动画(随机播放)默认关闭:仅显式存为 'random' 才开,空/未设(新用户)→ 关。
       if (localStorage.getItem('clawd-deskpet-mode') === 'random') setRandomMode(true);
@@ -557,6 +552,7 @@ function DeskPetOverlay() {
     // Touch devices still need the warmed overlay so the first tap can focus
     // its input in the gesture. Desktop users warm it on pointer/focus intent
     // instead of downloading the Agent workspace on every page's first load.
+    if (installedGenerativeAiDisabled()) return;
     if (typeof window.matchMedia === 'function' && !window.matchMedia('(any-pointer: coarse)').matches) return;
     let active = true;
     const warm = () => { if (active) warmDeskPetSearch(); };
@@ -1571,6 +1567,10 @@ function DeskPetOverlay() {
 
     const openSearch = () => {
       hangPlay?.stop('soft');
+      if (installedGenerativeAiDisabled()) {
+        window.location.assign(currentEntryHref(`${i18n.language.startsWith('zh') ? '/zh' : ''}/pets?pet=${character}`));
+        return;
+      }
       // Touch: raise the keyboard now, inside the tap gesture, via the primer
       // input. The overlay mounts async, so focusing its real input later loses
       // the gesture and mobile browsers refuse to open the keyboard. The real
@@ -2292,13 +2292,13 @@ function DeskPetOverlay() {
           className="clawd-deskpet-hit"
           ref={hitRef}
           aria-hidden
-          title={t('点我搜索 / 拖动', 'click to search · drag')}
-          onPointerEnter={warmDeskPetSearch}
+          title={petOnly ? t('打开宠物页 / 拖动', 'Open pet page · drag') : t('点我搜索 / 拖动', 'click to search · drag')}
+          onPointerEnter={petOnly ? undefined : warmDeskPetSearch}
           onContextMenu={(e) => e.preventDefault()}
         />
       </div>
 
-      {(workspace.opened || searchOpen) && (
+      {!petOnly && (workspace.opened || searchOpen) && (
         <DeskPetSearch
           key={`chat:${owner}`}
           open={searchOpen}
