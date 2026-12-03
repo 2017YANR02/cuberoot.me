@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { Axis, type ICubeOptions } from '@cuberoot/visualcube';
-import { FM_IGNORED, FM_REGULAR } from '@cuberoot/puzzle-render-core/engine/nxn/stickering';
+import { FM_FIXED_COLOR, FM_IGNORED, FM_REGULAR } from '@cuberoot/puzzle-render-core/engine/nxn/stickering';
 import AlgPlayer from '@/components/AlgPlayer/AlgPlayer';
 import { VisualCube } from '@/components/VisualCube';
 import { orientedCubeFaceColors } from '@/lib/cube-orientation';
@@ -11,6 +11,9 @@ import { tr, T } from '@/i18n/tr';
 import { getLblAlgGroups } from './alg-cues';
 
 const colors = orientedCubeFaceColors('z2');
+const basementColors = Array<string>(54).fill(FM_FIXED_COLOR[FM_IGNORED]!);
+for (const index of [28, 30, 32, 34]) basementColors[index] = colors.D;
+const basementView: NonNullable<ICubeOptions['viewportRotations']> = [[Axis.Y, 30], [Axis.X, 30]];
 const leftView: NonNullable<ICubeOptions['viewportRotations']> = [[Axis.Y, -30], [Axis.X, -25]];
 const rightScene = { x: 25 * Math.PI / 180, y: -30 * Math.PI / 180, z: 0 };
 const leftScene = { ...rightScene, y: -rightScene.y };
@@ -41,6 +44,18 @@ const variants = [
   { suffix: "'", title: { zh: '反着转一下', en: 'Turn the other way' }, detail: { zh: '′：逆时针 90°', en: '′: counterclockwise 90°' } },
   { suffix: '2', title: { zh: '转两下', en: 'Two quarter-turns' }, detail: { zh: '2：半圈，180°', en: '2: a half-turn, 180°' } },
 ];
+
+export function BasementGuide() {
+  return <figure className="lbl-single-term" data-tutorial-layout="A">
+    <VisualCube local view="iso" size={248} stickerColors={basementColors} viewportRotations={basementView}
+      alt={tr({ zh: '从下方看魔方，底面的四个棱格是白色', en: 'Cube viewed from below, with the four bottom edge stickers shown in white' })} />
+    <figcaption>
+      <strong><T zh="地下室就是魔方的底面" en="The basement is the cube’s bottom face" /></strong>
+      <span><T zh="黄心朝上时，白棱的白格如果朝下，就说这条白棱在地下室"
+        en="With the yellow center facing up, a white edge is in the basement if its white sticker faces down" /></span>
+    </figcaption>
+  </figure>;
+}
 
 export default function BasicsGuide({ section }: { section: typeof BASIC_GUIDE_TOPICS[number]['id'] }) {
   const [move, setMove] = useState('R');

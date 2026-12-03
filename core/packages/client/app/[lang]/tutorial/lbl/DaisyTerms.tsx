@@ -1,6 +1,9 @@
+import { useState } from 'react';
+import { Play } from '@app-foundation/icons/lucide';
 import { FM_FIXED_COLOR, FM_IGNORED } from '@cuberoot/puzzle-render-core/engine/nxn/stickering';
+import SettingsDialog from '@/components/SettingsDialog';
 import { VisualCube } from '@/components/VisualCube';
-import { tr } from '@/i18n/tr';
+import { T, tr } from '@/i18n/tr';
 import { orientedCubeFaceColors } from '@/lib/cube-orientation';
 
 const scheme = orientedCubeFaceColors('z2');
@@ -13,8 +16,8 @@ export function DaisyFace({ size }: { size: number }) {
   return <VisualCube local view="plan" size={size} stickerColors={stickers} stickerMaskColor={ignored} alt="" />;
 }
 
-export function DaisyTerms() {
-  return <>
+function DaisyTerms() {
+  return <figure className="lbl-single-term" data-tutorial-layout="A">
     <div className="lbl-daisy-cycle" aria-hidden="true">
       <svg viewBox="0 0 180 180" fill={scheme.D}>
         {[0, 90, 180, 270].map(angle => (
@@ -28,9 +31,27 @@ export function DaisyTerms() {
       </svg>
       <DaisyFace size={440} />
     </div>
-    <p className="lbl-lead">{tr({
+    <figcaption>{tr({
       zh: '花蕊：黄色中心块，花瓣：白色棱块',
       en: 'Flower center: yellow center piece. Petals: white edge pieces.',
-    })}</p>
+    })}</figcaption>
+  </figure>;
+}
+
+export function DaisySummary() {
+  const [open, setOpen] = useState(false);
+  const name = { zh: '小花', en: 'daisy' };
+  const trigger = <button type="button" className="lbl-term-link" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+    <Play size="0.8em" aria-hidden="true" />
+    <T {...name} />
+  </button>;
+  return <>
+    <p className="lbl-lead"><T
+      zh={<>四个白棱围着黄心，组成{trigger}</>}
+      en={<>Four white edges surround the yellow center to form a {trigger}</>}
+    /></p>
+    {open && <SettingsDialog label={tr(name)} panelClassName="lbl-lesson-help-dialog" onClose={() => setOpen(false)}>
+      <DaisyTerms />
+    </SettingsDialog>}
   </>;
 }

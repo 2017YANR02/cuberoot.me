@@ -1,7 +1,5 @@
 'use client';
 
-import ReadingFit from '../components/ReadingFit';
-
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Color } from 'three';
@@ -42,10 +40,10 @@ export const cornerPrelude = {
 const fadeDuration = 450;
 const colors = orientedCubeFaceColors('z2');
 
-export default function SpecialCasePrelude({ scenes, ending, piece, onDone }: {
+export default function SpecialCasePrelude({ scenes, ending, piece }: {
   scenes: TimedPreludeScene[];
   ending: PreludeScene;
-  piece: 'corner' | 'edge'; onDone: () => void;
+  piece: 'corner' | 'edge';
 }) {
   const duration = scenes.reduce((sum, scene) => sum + scene.duration + 2 * fadeDuration, 0);
   const player = useRef<AlgPlayerHandle>(null);
@@ -53,7 +51,6 @@ export default function SpecialCasePrelude({ scenes, ending, piece, onDone }: {
   const clock = useRef(0);
   const [time, setTime] = useState(0);
   const [paused, setPaused] = useState(false);
-  const [toolbar, setToolbar] = useState<Element | null>(null);
   let index = 0, elapsed = time;
   while (index < scenes.length - 1 && elapsed >= scenes[index].duration + 2 * fadeDuration) {
     elapsed -= scenes[index++].duration + 2 * fadeDuration;
@@ -77,7 +74,6 @@ export default function SpecialCasePrelude({ scenes, ending, piece, onDone }: {
       new Color(FM_FIXED_COLOR[FM_IGNORED]!).lerp(new Color(purple ? TUTORIAL_STICKER_PURPLE : colors[sticker[0] as CubeFace]), eased).getStyle(),
     ]),
   ]), [hidden, preview, purple, eased]);
-  useEffect(() => { setToolbar(wrapper.current?.closest('.lbl-learning')?.querySelector('.lbl-demo-toolbar') ?? null); }, []);
   useEffect(() => {
     if (!ready || paused || finished) return;
     let frame = 0, previous: number | undefined;
@@ -98,7 +94,9 @@ export default function SpecialCasePrelude({ scenes, ending, piece, onDone }: {
     if (value >= duration) setPaused(true);
   };
   const bubbleStage = ready ? wrapper.current?.querySelector('.sim-stage') : null;
-  return <div ref={wrapper} className="lbl-content lbl-content-example lbl-special-case-prelude" data-tutorial-mode="timeline" data-tutorial-layout="A">
+  const controls = <VideoProgress time={time} duration={duration} playing={!paused}
+    onPlayingChange={playing => setPaused(!playing)} onSeek={seek} onReplay={() => seek(0)} />;
+  return <div ref={wrapper} className="lbl-lesson-video lbl-callout-video" data-tutorial-mode="timeline" data-tutorial-layout="A">
     <section className="lbl-demonstration">
       <div className="lbl-auto-player" data-visible={ready}>
         <AlgPlayer ref={player} puzzle="3x3" engine="sim" set={piece === 'corner' ? LESSON_STICKERING.corners : LESSON_STICKERING.middle} additionalStickering="centers-only"
@@ -109,13 +107,7 @@ export default function SpecialCasePrelude({ scenes, ending, piece, onDone }: {
         <TutorialCubeCallout anchorY={scene.targetLayer === 'top' ? .3 : .65} player={player} targetStickers={preview.highlights} className="lbl-cube-callout" role="status">{tr(scene.observation ?? scene.caption)}</TutorialCubeCallout>
       </div>, bubbleStage)}
     </section>
-    <section className="lbl-explanation tutorial-single-caption"><ReadingFit pane>
-      <p className="lbl-lead lbl-corner-case-caption" style={{ whiteSpace: 'pre-line', textAlign: 'center', opacity: eased }}>{tr(scene.caption)}</p>
-      {finished && <button type="button" className="lbl-guide-continue lbl-guide-continue-hint" onClick={onDone}>{tr({ zh: '点击继续', en: 'Click to continue' })}</button>}
-    </ReadingFit></section>
-    {toolbar && createPortal(<div className="lbl-cross-animation-progress">
-      <VideoProgress time={time} duration={duration} playing={!paused}
-      onPlayingChange={playing => setPaused(!playing)} onSeek={seek} onReplay={() => seek(0)} />
-    </div>, toolbar)}
+    <p className="lbl-lesson-video-caption" style={{ opacity: eased }} aria-live="polite">{tr(scene.caption)}</p>
+    <div className="lbl-lesson-video-controls">{controls}</div>
   </div>;
 }

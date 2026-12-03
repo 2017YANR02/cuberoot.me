@@ -68,17 +68,19 @@ export function getLblAlgGroups(step: string, alg: string): LblAlgMove[][] {
     return groups;
   }
 
+  const insertionFlickAfterAlignment = step === 'middle' ? insertionFlicks[alg.replace(/^U'? /, '')] : undefined;
   const groups: LblAlgMove[][] = [];
   for (let start = 0; start < moves.length;) {
     const sequence = sequences.find(item => item.moves.every((move, offset) => moves[start + offset] === move));
     const length = step === 'cross' && start >= 3
       ? Math.min(3, moves.length - start) : sequence?.moves.length ?? 1;
     const preparation = /^U(?:2|')?$/.test(moves[start])
-      && ((['corners', 'yellow-face'].includes(step) && start === 0) || step === 'yellow-cross'
-        || (step === 'middle' && start === 0 && /^d(?:2|')?$/.test(moves[1])));
+      && ((['corners', 'yellow-face', 'sune-learning'].includes(step) && start === 0) || step === 'yellow-cross'
+        || (step === 'middle' && start === 0 && (insertionFlickAfterAlignment || /^d(?:2|')?$/.test(moves[1]))));
     const wallPlacement = step === 'edge-position' && start === 0 && /^y(?:2|')?$/.test(moves[start]);
     const finalAlignment = step === 'edge-position' && start === moves.length - 1 && /^U(?:2|')?$/.test(moves[start]);
-    const insertionFlick = step === 'middle' && start === 0 ? insertionFlicks[alg] : undefined;
+    const insertionFlick = step === 'middle' && start === 0 ? insertionFlicks[alg]
+      : start === 1 ? insertionFlickAfterAlignment : undefined;
     groups.push(makeGroup(start, length, sequence?.cues
       ?? (insertionFlick ? [insertionFlick]
         : wallPlacement ? [cue('转体调整', 'Reorient')]

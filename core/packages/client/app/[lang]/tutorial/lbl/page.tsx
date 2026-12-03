@@ -55,7 +55,6 @@ function LblLessonView({ archive }: { archive: boolean }) {
   const appliedRoute = useRef<{ step: string; case: string | null; section: string | null } | null>(null);
 
   const [daisyLiftIndex, setDaisyLiftIndex] = useState(0);
-  const [showDaisyTerms, setShowDaisyTerms] = useState(false);
   const currentChapter = chapters[chapter];
   const sections = currentChapter.lessons;
   const currentLesson = sections[section];
@@ -73,7 +72,7 @@ function LblLessonView({ archive }: { archive: boolean }) {
     && (Boolean(currentLesson.practiceIndices?.length) || currentLesson.id === 'white-edge'));
   const smartLink = hasSmartPractice ? smartPracticeHref(currentChapter.id) : undefined;
   useEffect(() => {
-    if ((!isDaisyLift && (!isDaisyOverview || showDaisyTerms))) return;
+    if (!isDaisyLift) return;
     function switchHandWithSpace(event: KeyboardEvent) {
       if (event.code !== 'Space' || event.defaultPrevented || event.repeat || event.isComposing ||
         event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
@@ -81,12 +80,11 @@ function LblLessonView({ archive }: { archive: boolean }) {
         'input, textarea, select, button, a, [contenteditable], [role="slider"], [role="dialog"], .playback-bar',
       )) return;
       event.preventDefault();
-      if (isDaisyOverview) setShowDaisyTerms(true);
-      else setDaisyLiftIndex(index => 1 - index);
+      setDaisyLiftIndex(index => 1 - index);
     }
     document.addEventListener('keydown', switchHandWithSpace);
     return () => document.removeEventListener('keydown', switchHandWithSpace);
-  }, [isDaisyLift, isDaisyOverview, showDaisyTerms]);
+  }, [isDaisyLift]);
   useEffect(() => {
     const walkthroughLink = linkedView === 'walkthrough';
     const routeKey = JSON.stringify([linkedView, linkedStep, linkedCase, linkedSection]);
@@ -109,22 +107,31 @@ function LblLessonView({ archive }: { archive: boolean }) {
     const chapterIndex = requestedChapter ? Math.max(0, linkedChapter)
       : Math.max(0, chapters.findIndex(item => item.id === savedChapter));
     const target = chapters[chapterIndex];
-    const linkedSectionIndex = (!linkedStep || linkedChapter >= 0) && linkedSection
-      ? target.lessons.findIndex(lesson => lesson.id === linkedSection) : -1;
+    const previousTriggerSection = target.id === 'corners'
+      ? linkedSection === 'trigger-learning-0' ? 'case-2' : linkedSection === 'trigger-learning-1' ? 'case-0' : undefined
+      : undefined;
+    const resolveSection = (id: string | null = null) => {
+      if (target.id === 'daisy' && id === 'layers') return 'case-0';
+      if (target.id === 'edge-position' && id === 'terms') return 'case-0';
+      if (target.id === 'corner-position' && (id === 'terms' || id === 'l-alg-learning-0')) return 'case-0';
+      return target.id === 'yellow-face' && (id === 'sune-overview' || id === 'recognition') ? 'sune-learning-1' : id;
+    };
+    const targetSection = target.id === 'middle' && linkedSection === 'terms' ? 'case-0' : previousTriggerSection ?? resolveSection(linkedSection);
+    const linkedSectionIndex = (!linkedStep || linkedChapter >= 0) && targetSection
+      ? target.lessons.findIndex(lesson => lesson.id === targetSection) : -1;
     const savedLeftLift = target.id === 'daisy' && savedLesson === 'case-1';
     const sectionIndex = initial && savedChapter === target.id
-      ? Math.max(0, target.lessons.findIndex(item => item.id === (savedLeftLift ? 'case-0' : savedLesson))) : 0;
+      ? Math.max(0, target.lessons.findIndex(item => item.id === (savedLeftLift ? 'case-0' : resolveSection(savedLesson)))) : 0;
     const review = linkedSectionIndex >= 0 ? { section: linkedSectionIndex, daisyLiftIndex: 0 }
       : linkedChapter >= 0 && linkedCase ? practiceReviewLocation(target, linkedCase)
         : { section: sectionIndex, daisyLiftIndex: savedLeftLift ? 1 : 0 };
     const step = chapterStep(target.id);
-    appliedRoute.current = { step, case: linkedCase, section: linkedSection };
+    appliedRoute.current = { step, case: linkedCase, section: targetSection };
     setChapter(chapterIndex);
     setSection(review.section);
     setDaisyLiftIndex(review.daisyLiftIndex);
-    setShowDaisyTerms(false);
     if (walkthroughLink) void setPracticeRoute({ view: null, step, case: null, section: null }, { history: 'replace' });
-    else if (linkedStep !== step) void setPracticeRoute({ step }, { history: 'replace' });
+    else if (linkedStep !== step || linkedSection !== targetSection) void setPracticeRoute({ step, section: targetSection }, { history: 'replace' });
     try {
       sessionStorage.setItem(storageKey, `${target.id}/${target.lessons[review.section].id}`);
     } catch {
@@ -135,7 +142,6 @@ function LblLessonView({ archive }: { archive: boolean }) {
     setChapter(chapterIndex);
     setSection(sectionIndex);
     setDaisyLiftIndex(0);
-    setShowDaisyTerms(false);
     setRevision(value => value + 1);
     const target = chapters[chapterIndex];
     const step = chapterStep(target.id);
@@ -206,10 +212,7 @@ function LblLessonView({ archive }: { archive: boolean }) {
               const sectionIndex = chapters[chapterIndex]?.lessons.findIndex(item => item.kind === 'flowchart') ?? -1;
               if (sectionIndex >= 0) goToLesson(chapterIndex, sectionIndex);
             }} />
-          : isDaisyOverview ? <div className="lbl-daisy-overview-content">
-            <LessonContent key={String(showDaisyTerms)} chapter={sourceChapter}
-              lesson={showDaisyTerms ? { ...currentLesson, kind: 'terms' } : currentLesson} hostChapterId={currentChapter.id} inlineAction={!showDaisyTerms && <button type="button" className="lbl-guide-continue lbl-guide-continue-hint" onClick={() => setShowDaisyTerms(true)}>{tr({ zh: '点击继续', en: 'Click to continue' })}</button>} />
-          </div> : isDaisyLift ? <div className="lbl-daisy-lift-content">
+          : isDaisyLift ? <div className="lbl-daisy-lift-content">
             <LessonContent key={daisyLiftIndex} chapter={sourceChapter}
               lesson={{ ...currentLesson, example: currentChapter.examples[daisyLiftIndex] }} hostChapterId={currentChapter.id} inlineAction={<button type="button" className="lbl-guide-continue lbl-guide-continue-hint lbl-daisy-lift-switch"
               onClick={() => setDaisyLiftIndex(index => 1 - index)}>{tr(daisyLiftIndex === 0
@@ -229,7 +232,7 @@ function LblLessonView({ archive }: { archive: boolean }) {
             {smartLink && <Link className="lbl-footer-button lbl-footer-next tutorial-practice-button" href={smartLink} prefetch={false}>
               <T zh="智能练习" en="Smart cube" />
             </Link>}
-            {currentLesson.kind !== 'overview' && currentLesson.kind !== 'complete' && currentLesson.kind !== 'flowchart' && currentLesson.kind !== 'layers' &&
+            {currentLesson.kind !== 'overview' && currentLesson.kind !== 'complete' && currentLesson.kind !== 'flowchart' &&
             !(currentLesson.kind === 'terms' && ['daisy', 'middle'].includes(sourceChapter.id)) &&
             sourceChapter.id !== 'structure' && (sourceChapter.examples.length > 0 || currentLesson.practiceIndices?.some(index => currentChapter.examples[index])) && <button className="lbl-footer-button lbl-footer-next lbl-practice-button tutorial-practice-button" type="button" onClick={() => void setPracticeRoute({ view: 'practice', step: practiceLocation.step, case: practiceLocation.case }, { history: 'push' })}>
             <T zh="练习" en="Practice" />

@@ -5,7 +5,7 @@ import { AllFaces, CubeData, Face, parseAlgorithm } from '@cuberoot/visualcube';
 import { resolvePlayerSetup } from '@/components/AlgPlayer/player-setup';
 import { CORNER_ALIGNMENT_COPY, CORNER_POSITION_COPY, EDGE_POSITION_LEFT, EDGE_POSITION_RIGHT, J_ALG, LEFT, LEFT_SUNE, LBL_STEPS, MIDDLE_LEFT, MIDDLE_RIGHT, MIDDLE_MISPLACED_SETUP, RIGHT, RIGHT_SUNE } from './content';
 import { LBL_LESSON_RUNS, LBL_LESSON_STAGE_IDS, lessonFrame, type LblLessonStageId } from './lesson-runs';
-import { buildYellowCrossDemo, YELLOW_CROSS_DEMO_SETUPS, yellowCrossRecognitionStickers } from './yellow-cross-demo-state';
+import { buildYellowCrossDemo, yellowCrossRecognitionStickers } from './yellow-cross-demo-state';
 import { getLblAlgGroups } from './alg-cues';
 import type { LblExample } from './content';
 
@@ -160,25 +160,65 @@ const done: Record<CompleteDemoStage, Text> = {
 };
 const edgeCornerAlignment = t('转顶层，让顶角先对齐侧面中心', 'Turn the top to match the corners with the side centers');
 
+export function buildYellowTouchAlignment(example: LblExample, fourNoTouch: boolean) {
+  const setup = resolvePlayerSetup('3x3', example.alg, example.setup, example.startSolved ?? false);
+  const [alignment] = movesOf(example.alg);
+  const alignedSetup = join(setup, alignment);
+  const hiddenStickers = fourNoTouch ? ['U8'] : [];
+  const showThumbAt = 4200;
+  const readySticker = [yellowFaceTouchSticker(alignedSetup)];
+  return {
+    alignment,
+    alg: RIGHT_SUNE,
+    alignedSetup,
+    hiddenStickers,
+    showThumbAt,
+    turnTimes: [8200],
+    hint: t('做右鱼公式', 'Do the right Sune'),
+    beats: [
+      { at: 0, caption: fourNoTouch
+        ? t('顶面有 4 个非黄角格\n这是四灰', 'Four non-yellow corner stickers on top\nThis is the four-gray case')
+        : t('顶面有 2 个非黄角格\n这是二灰', 'Two non-yellow corner stickers on top\nThis is the two-gray case'),
+      stickers: yellowFaceNonYellowStickers(setup, hiddenStickers), flash: true },
+      { at: showThumbAt, caption: fourNoTouch
+        ? t('看左拇指旁的前面左上格\n转顶层，把黄色转开', 'Look at the upper-left sticker on the front face\nTurn the top to move yellow away from your left thumb')
+        : t('看左拇指旁的前面左上格\n转顶层，把黄色转到拇指旁', 'Look at the upper-left sticker on the front face\nTurn the top to bring yellow beside your left thumb'),
+      stickers: [yellowFaceTouchSticker(setup)] },
+      { at: 8200, caption: t('转顶层，继续看左拇指旁这一格', 'Turn the top and keep watching the sticker beside your left thumb'), stickers: [] },
+      { at: 10000, caption: fourNoTouch
+        ? t('左拇指不碰黄了', 'Your left thumb is clear of yellow')
+        : t('左拇指碰到黄色了', 'Your left thumb is touching yellow'),
+      stickers: readySticker },
+      { at: 13400, caption: fourNoTouch
+        ? t('记住口诀“四不碰”\n接下来做右鱼公式', 'Remember “avoid yellow”\nNext, do the right Sune')
+        : t('记住口诀“二碰”\n接下来做右鱼公式', 'Remember “touch yellow”\nNext, do the right Sune'),
+      stickers: readySticker },
+    ],
+  };
+}
+
 export function buildFishAlignment(left: boolean) {
   const alg = left ? LEFT_SUNE : RIGHT_SUNE;
-  const alignment = left ? 'U' : 'U U';
+  const alignment = left ? "U' U'" : 'U U';
   const alignedSetup = new Alg(alg).invert().toString();
   const setup = join(alignedSetup, new Alg(alignment).invert().toString());
   const start = state(setup);
   const head = cornerIndices.map(index => start.faces[Face.U][index]).find(id => id[0] === 'U')!;
+  const fishStickers = yellowFishRecognitionStickers(alignedSetup, left);
   const beats = [
     { at: 0, caption: t('顶面有 3 个非黄角格\n是小鱼', 'Three non-yellow corners on top\nThat’s a fish shape'), stickers: yellowFaceNonYellowStickers(setup), flash: true },
     { at: 4800, caption: t('转顶层\n让鱼头朝前', 'Turn the top layer\nBring the fish head to the front'), stickers: [head], flash: true },
-    ...(left ? [] : [
-      { at: 9900, caption: t('正面还看不到鱼鳍\n再转一次顶层', 'No fin on the front yet\nTurn the top layer once more'), stickers: [head], flash: true },
-    ]),
-    { at: left ? 10400 : 15500, caption: left
+    { at: 9900, caption: t('正面还看不到鱼鳍\n再转一次顶层', 'No fin on the front yet\nTurn the top layer once more'), stickers: [head], flash: true },
+    { at: 15500, caption: left
       ? t('鱼头朝前\n鱼鳍在正面左上角', 'The head faces front\nThe fin is at the top left of the front face')
       : t('鱼头朝前\n鱼鳍在正面右上角', 'The head faces front\nThe fin is at the top right of the front face'),
-      stickers: yellowFishRecognitionStickers(alignedSetup, left) },
+      stickers: fishStickers },
+    { at: 18700, caption: left
+      ? t('这是左鱼\n用左手起手做公式', 'This is left Sune.\nStart the algorithm with your left hand.')
+      : t('这是右鱼\n用右手起手做公式', 'This is right Sune.\nStart the algorithm with your right hand.'),
+      stickers: fishStickers },
   ];
-  return { alignment, alg, alignedSetup, left, turnTimes: left ? [6900] : [6900, 12100], beats,
+  return { alignment, alg, alignedSetup, left, turnTimes: [6900, 12100], beats,
     hint: left ? t('左鱼用左手做公式', 'Do left Sune with your left hand')
       : t('右鱼用右手做公式', 'Do right Sune with your right hand') };
 }
@@ -722,7 +762,7 @@ export function completeDemoPool(stage: CompleteDemoStage): CompleteDemo[] {
   if (cached) return cached;
   const chapter = LBL_STEPS.find(step => step.id === stage)!;
   const setups = stage === 'daisy' ? DAISY_DEMO_SETUPS
-    : stage === 'yellow-cross' ? YELLOW_CROSS_DEMO_SETUPS
+    : stage === 'yellow-cross' ? chapter.examples.map(example => resolvePlayerSetup('3x3', example.alg, example.setup, example.startSolved ?? false))
     : stage === 'corners' ? CORNER_DEMO_SETUPS
     : [...(stage === 'middle' ? [] : chapter.examples.flatMap(example => turns.map(turn => join(resolvePlayerSetup('3x3', example.alg, example.setup, example.startSolved ?? false), turn)))),
       ...LBL_LESSON_RUNS.map(run => lessonFrame(run, stage as LblLessonStageId).setup),
@@ -755,16 +795,12 @@ export function completeDemoPool(stage: CompleteDemoStage): CompleteDemo[] {
     if (counts.join(',') !== '1,1,2,2') throw new Error('Missing yellow-face demonstration cases');
   }
   if (stage === 'corner-position') {
-    const counts = { visible: 0, hidden: 0, none: 0 };
-    demos = demos.filter(demo => {
-      const faces = eyes(state(demo.setup));
-      if (faces.length === 4) return false;
-      const kind = !faces.length ? 'none' : faces.some(face => face === Face.F || face === Face.R) ? 'visible' : 'hidden';
-      if (counts[kind] >= (kind === 'none' ? 2 : 1)) return false;
-      counts[kind]++;
-      return true;
-    });
-    if (counts.visible !== 1 || counts.hidden !== 1 || counts.none !== 2) throw new Error('Missing corner-position demonstration cases');
+    const cases = demos.map(demo => ({ demo, faces: eyes(state(demo.setup)) }));
+    // Start with the eyes out of sight so this example also teaches how to find them.
+    const withEyes = cases.find(({ faces }) => faces.length === 1 && !faces.includes(Face.F) && !faces.includes(Face.R));
+    const withoutEyes = cases.find(({ faces }) => faces.length === 0);
+    if (!withEyes || !withoutEyes) throw new Error('Missing corner-position demonstration cases');
+    demos = [withEyes.demo, withoutEyes.demo];
   }
   if (stage === 'edge-position') {
     const counts = [0, 0, 0];

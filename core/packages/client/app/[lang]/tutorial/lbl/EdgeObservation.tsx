@@ -4,7 +4,6 @@ import { Alg } from 'cubing/alg';
 import AlgPlayer, { type AlgPlayerHandle } from '@/components/AlgPlayer/AlgPlayer';
 import { resolvePlayerSetup } from '@/components/AlgPlayer/player-setup';
 import { tr } from '@/i18n/tr';
-import ReadingFit from '../components/ReadingFit';
 import TutorialCubeCallout from '../components/TutorialCubeCallout';
 import VideoProgress from '../components/VideoProgress';
 import { edgeDirectionObservation, wallScanPhases, type DemoView } from './complete-demo-state';
@@ -53,8 +52,8 @@ function observationPlan(example: LblExample, caseIndex: number) {
     direction: hasWall ? edgeDirectionObservation(`${setup} ${preparation}`, left) : NO_OUTLINES };
 }
 
-export default function EdgeObservation({ example, caseIndex, onDone }: {
-  example: LblExample; caseIndex: number; onDone: () => void;
+export default function EdgeObservation({ example, caseIndex }: {
+  example: LblExample; caseIndex: number;
 }) {
   const player = useRef<AlgPlayerHandle>(null);
   const root = useRef<HTMLDivElement>(null);
@@ -66,14 +65,12 @@ export default function EdgeObservation({ example, caseIndex, onDone }: {
   const [time, setTime] = useState(0);
   const [playing, setPlaying] = useState(true);
   const [reduced, setReduced] = useState(false);
-  const [toolbar, setToolbar] = useState<Element | null>(null);
   const plan = useMemo(() => observationPlan(example, caseIndex), [example, caseIndex]);
   const { hasWall } = plan;
   const finished = visible && time >= plan.duration;
   const lookingAtTarget = time >= plan.targetAt && time < plan.returnAt;
 
   useEffect(() => {
-    setToolbar(root.current?.closest('.lbl-learning')?.querySelector('.lbl-demo-toolbar') ?? null);
     const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
     const update = () => setReduced(preference.matches);
     update();
@@ -153,18 +150,6 @@ export default function EdgeObservation({ example, caseIndex, onDone }: {
     apply();
   };
 
-  useEffect(() => {
-    if (!finished) return;
-    function onKey(event: KeyboardEvent) {
-      if (event.code !== 'Space' || event.repeat || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.isComposing) return;
-      if (event.target instanceof Element && event.target.closest('button, a, input, textarea, select, [contenteditable], [role="slider"]')) return;
-      event.preventDefault();
-      onDone();
-    }
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [finished, onDone]);
-
   const flashHidden = (start: number) => {
     const beat = Math.floor((time - start) / FLASH_INTERVAL);
     return !reduced && beat < 4 && beat % 2 === 1;
@@ -183,7 +168,7 @@ export default function EdgeObservation({ example, caseIndex, onDone }: {
           : { zh: '观察对色在哪一边', en: 'Look for the opposite color on either side' };
   const bubbleStage = visible && hasWall && lookingAtTarget ? root.current?.querySelector('.sim-stage') : null;
 
-  return <div ref={root} className="lbl-content lbl-content-example lbl-special-case-prelude" data-tutorial-mode="timeline" data-tutorial-layout="A">
+  return <div ref={root} className={hasWall ? 'lbl-lesson-video lbl-callout-video' : 'lbl-lesson-video'} data-tutorial-mode="timeline" data-tutorial-layout="A">
     <section className="lbl-demonstration">
       <div className="lbl-auto-player lbl-notation-player" data-visible={visible}>
         <AlgPlayer ref={player} puzzle="3x3" engine="sim" alg={plan.preparation} setup={plan.setup}
@@ -192,17 +177,14 @@ export default function EdgeObservation({ example, caseIndex, onDone }: {
           controlMode="none" hideResetView lockView interactionMode="none" fillPane />
       </div>
     </section>
-    <section className="lbl-explanation tutorial-single-caption"><ReadingFit pane>
-      <p className="lbl-lead" aria-live="polite">{tr(caption)}</p>
-      {finished && <button type="button" className="lbl-guide-continue lbl-guide-continue-hint" onClick={onDone}>{tr({ zh: '点击继续', en: 'Click to continue' })}</button>}
-    </ReadingFit></section>
-    {toolbar && createPortal(<div className="lbl-cross-animation-progress">
+    <p className="lbl-lesson-video-caption" aria-live="polite">{tr(caption)}</p>
+    <div className="lbl-lesson-video-controls">
       <VideoProgress time={time} duration={plan.duration} playing={playing} onSeek={seek}
         onPlayingChange={next => {
           if (!seekFrame.current) player.current?.setAnimationPaused?.(!next);
           setPlaying(next);
         }} onReplay={() => seek(0)} />
-    </div>, toolbar)}
+    </div>
     {bubbleStage && createPortal(
       <div className="lbl-left-thumb-overlay">
         <TutorialCubeCallout side={caseIndex === 1 ? 'left' : 'right'} player={player} targetStickers={plan.direction} className="lbl-cube-callout" role="status">

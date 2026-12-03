@@ -1,4 +1,4 @@
-import { CORNER_POSITION_COPY, J_ALG } from './content';
+import { CORNER_ALIGNMENT_COPY, CORNER_POSITION_COPY, J_ALG } from './content';
 
 type Text = { zh: string; en: string };
 export type InstructionPhase = { text: Text; moves: number[] };
@@ -9,6 +9,8 @@ const phase = (zh: string, en: string, first: number, last = first): Instruction
   text: { zh, en }, moves: Array.from({ length: last - first + 1 }, (_, i) => first + i),
 });
 const jMoves = J_ALG.split(' ').length;
+const { alignTop } = CORNER_ALIGNMENT_COPY;
+const alignWhiteCorner = phase(alignTop.zh, alignTop.en, 1);
 const { turnTopForHeadlights, applyJ, makeHeadlights } = CORNER_POSITION_COPY;
 export const INSTRUCTION_PHASES: Record<string, InstructionPhase[][]> = {
   daisy: [
@@ -30,10 +32,10 @@ export const INSTRUCTION_PHASES: Record<string, InstructionPhase[][]> = {
     phase('做“上上”归位', 'Turn the right face twice to insert it', 3),
   ]],
   corners: [
-    [phase('白朝右，放右前', 'White faces right. Place the corner at front-right.', 1), phase('转下面两层，让目标位置处于正下方', 'Turn the lower two layers to put the target slot directly below the corner', 2), phase('做右公式', 'do the right trigger', 3, 6)],
+    [alignWhiteCorner, phase('做右公式', 'Do the right trigger', 2, 5)],
     [phase('先转体把它放右前方', 'Rotate the whole cube to put it at bottom-front-right', 1), phase('做右公式取出', 'eject it with the right trigger', 2, 5)],
-    [phase('白朝左，放左前', 'White faces left. Place the corner at front-left.', 1), phase('转下面两层，让目标位置处于正下方', 'Turn the lower two layers to put the target slot directly below the corner', 2), phase('做左公式', 'do the left trigger', 3, 6)],
-    [phase('转顶层把白角放右前上方', 'Turn the top to put the corner at top-front-right', 1), phase('转下面两层，让目标位置处于正下方', 'Turn the lower two layers to put the target slot directly below the corner', 2), phase('做三遍右公式', 'Do the right trigger three times', 3, 14)],
+    [alignWhiteCorner, phase('做左公式', 'Do the left trigger', 2, 5)],
+    [alignWhiteCorner, phase('做三遍右公式', 'Do the right trigger three times', 2, 13)],
   ],
   middle: [
     [], // Arrow-separated insert flows use the existing alg groups directly.

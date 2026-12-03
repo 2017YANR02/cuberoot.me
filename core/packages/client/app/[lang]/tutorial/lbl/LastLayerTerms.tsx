@@ -4,7 +4,6 @@ import { FM_FIXED_COLOR, FM_IGNORED } from '@cuberoot/puzzle-render-core/engine/
 import { CUBE_FILL } from '@/lib/cube-colors';
 import { orientedCubeFaceColors } from '@/lib/cube-orientation';
 import { T, tr } from '@/i18n/tr';
-import ReadingFit from '../components/ReadingFit';
 
 export function LastLayerTermDiagram({ wall, size = 220 }: { wall: boolean; size?: number }) {
   // Semantic diagrams isolate the side-row stickers defining each term.
@@ -20,19 +19,17 @@ export function LastLayerTermDiagram({ wall, size = 220 }: { wall: boolean; size
 }
 
 export function HeadlightsTerms() {
-  return <div className="lbl-content lbl-content-pieces" data-tutorial-layout="A">
-    <section className="lbl-demonstration lbl-headlights-demonstration">
-      <div className="lbl-headlights-diagram"><LastLayerTermDiagram wall={false} size={320} /></div>
-    </section>
-    <section className="lbl-explanation"><ReadingFit pane>
-      <p className="lbl-lead"><T zh="眼" en="Headlights" /></p>
-      <p><T zh="侧面顶层两端的角格同色，叫作眼" en="Matching corner stickers at both ends of a side’s top row form headlights" /></p>
-    </ReadingFit></section>
-  </div>;
+  return <figure className="lbl-single-term" data-tutorial-layout="A">
+    <LastLayerTermDiagram wall={false} size={248} />
+    <figcaption>
+      <strong><T zh="眼" en="Headlights" /></strong>
+      <span><T zh="顶层侧面两端的角格同色，叫作眼" en="Matching corner stickers at both ends of a side’s top row form headlights" /></span>
+    </figcaption>
+  </figure>;
 }
 
 export default function LastLayerTerms() {
-  return <div className="lbl-middle-core">
+  return <div className="lbl-middle-core lbl-middle-terms" data-tutorial-layout="E">
     <div className="lbl-middle-core-cases lbl-edge-terms">
       <figure>
         <div className="lbl-edge-term-art"><LastLayerTermDiagram wall size={248} /></div>

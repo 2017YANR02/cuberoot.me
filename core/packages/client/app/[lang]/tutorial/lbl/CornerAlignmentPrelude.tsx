@@ -6,6 +6,7 @@ import AlgPlayer, { type AlgPlayerHandle } from '@/components/AlgPlayer/AlgPlaye
 import { tr } from '@/i18n/tr';
 import ReadingFit from '../components/ReadingFit';
 import VideoProgress from '../components/VideoProgress';
+import LeftThumbMarker from './LeftThumbMarker';
 import { CORNER_ALIGNMENT_COPY, LEFT, LESSON_STICKERING, RIGHT, lblDemoView } from './content';
 import { usePlayerVisible } from './use-player-visible';
 
@@ -17,6 +18,8 @@ type AlignmentLesson = {
   alignedSetup: string;
   hint: Text;
   left?: boolean;
+  hiddenStickers?: readonly string[];
+  showThumbAt?: number;
   turnTimes: readonly number[];
   beats: readonly Beat[];
 };
@@ -71,7 +74,7 @@ export default function AlignmentPrelude({ lesson, sceneRot, stage = 'corners', 
   lesson: AlignmentLesson;
   sceneRot: ReturnType<typeof lblDemoView>;
   stage?: 'corners' | 'yellow-face';
-  onContinue: () => void;
+  onContinue?: () => void;
 }) {
   const { alignment, alignedSetup, turnTimes, beats } = lesson;
   const setup = `${alignedSetup} (${alignment})'`;
@@ -86,13 +89,16 @@ export default function AlignmentPrelude({ lesson, sceneRot, stage = 'corners', 
   const [toolbar, setToolbar] = useState<Element | null>(null);
   const ready = usePlayerVisible(player, setup);
   const finished = ready && time >= duration;
+  const thumbStage = ready && lesson.showThumbAt !== undefined && time >= lesson.showThumbAt
+    ? root.current?.querySelector('.sim-stage') : null;
   const beat = beats.findLast(item => time >= item.at) ?? beats[0];
   const flashStep = Math.floor((time - beat.at) / flashInterval);
   const hideOutline = beat.flash && !reducedMotion && flashStep < 4 && flashStep % 2 === 1;
 
+  const inline = Boolean(onContinue);
   useEffect(() => {
-    setToolbar(root.current?.closest('.lbl-learning')?.querySelector('.lbl-demo-toolbar') ?? null);
-  }, []);
+    if (inline) setToolbar(root.current?.closest('.lbl-learning')?.querySelector('.lbl-demo-toolbar') ?? null);
+  }, [inline]);
   useEffect(() => {
     const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
     const update = () => setReducedMotion(preference.matches);
@@ -138,23 +144,27 @@ export default function AlignmentPrelude({ lesson, sceneRot, stage = 'corners', 
     if (value >= duration) setPlaying(false);
   };
 
-  return <div ref={root} className="lbl-content lbl-content-example lbl-special-case-prelude" data-tutorial-mode="timeline" data-tutorial-layout="A">
+  const controls = <VideoProgress time={time} duration={duration} playing={playing}
+    onPlayingChange={next => {
+      player.current?.setAnimationPaused?.(!next);
+      setPlaying(next);
+    }}
+    onSeek={seek} onReplay={() => seek(0)} />;
+
+  return <div ref={root} className={inline ? 'lbl-content lbl-content-example lbl-special-case-prelude' : 'lbl-lesson-video'} data-tutorial-mode="timeline" data-tutorial-layout="A">
     <section className="lbl-demonstration">
       <div className="lbl-auto-player" data-visible={ready}>
         <AlgPlayer ref={player} puzzle="3x3" engine="sim" set={LESSON_STICKERING[stage]}
           additionalStickering={stage === 'corners' ? 'centers-only' : 'F2L'} setup={setup} alg={alignment} orientation="z2" sceneRot={sceneRot}
-          highlightedStickers={hideOutline ? noStickers : beat.stickers} controlMode="none" hideResetView lockView interactionMode="none" fillPane />
+          hiddenStickers={lesson.hiddenStickers} highlightedStickers={hideOutline ? noStickers : beat.stickers} controlMode="none" hideResetView lockView interactionMode="none" fillPane />
       </div>
+      {thumbStage && createPortal(<div className="lbl-left-thumb-overlay"><LeftThumbMarker /></div>, thumbStage)}
     </section>
-    <section className="lbl-explanation tutorial-single-caption" style={{ textAlign: 'center' }}><ReadingFit pane>
+    {onContinue ? <section className="lbl-explanation tutorial-single-caption" style={{ textAlign: 'center' }}><ReadingFit pane>
       <p className="lbl-lead">{tr(beat.caption)}</p>
       {finished && <button type="button" className="lbl-guide-continue lbl-guide-continue-hint" onClick={onContinue}>{tr({ zh: '点击继续', en: 'Click to continue' })}</button>}
-    </ReadingFit></section>
-    {toolbar && createPortal(<div className="lbl-cross-animation-progress"><VideoProgress time={time} duration={duration} playing={playing}
-      onPlayingChange={next => {
-        player.current?.setAnimationPaused?.(!next);
-        setPlaying(next);
-      }}
-      onSeek={seek} onReplay={() => seek(0)} /></div>, toolbar)}
+    </ReadingFit></section> : <p className="lbl-lesson-video-caption" aria-live="polite">{tr(beat.caption)}</p>}
+    {inline ? toolbar && createPortal(<div className="lbl-cross-animation-progress">{controls}</div>, toolbar)
+      : <div className="lbl-lesson-video-controls">{controls}</div>}
   </div>;
 }

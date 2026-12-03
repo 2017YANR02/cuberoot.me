@@ -1,16 +1,17 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { createPortal } from 'react-dom';
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import VideoProgress from '../components/VideoProgress';
-import { tutorialCubeSizer } from '../lib/cube-layout';
 import ReadingFit from '../components/ReadingFit';
+import { Play } from '@app-foundation/icons/lucide';
+import SettingsDialog from '@/components/SettingsDialog';
 import AlgPlayer, { type AlgPlayerHandle } from '@/components/AlgPlayer/AlgPlayer';
 import TrainingFeedbackOverlay from '@/components/TrainingFeedbackOverlay';
-import { tr } from '@/i18n/tr';
-import { CORNER_POSITION, LESSON_STICKERING, LBL_INITIAL_VIEW, LBL_STAGE_GOALS, LBL_LEARNING_FOCUS } from './content';
-import { crossStickering, crossDaisyStickering } from './cross-display';
+import { T, tr } from '@/i18n/tr';
+import { CORNER_POSITION, LESSON_STICKERING, LBL_INITIAL_VIEW, LBL_LEARNING_FOCUS } from './content';
+import { crossStickering } from './cross-display';
 import { usePlayerVisible } from './use-player-visible';
+import { StageImage } from './StageImage';
 
 const crossInitialView = { ...LBL_INITIAL_VIEW, x: -Math.PI / 9 };
 const undersideTilt = -Math.PI / 2 - LBL_INITIAL_VIEW.x;
@@ -21,13 +22,8 @@ const phases: readonly {
   stickers?: readonly string[];
   tilt?: number;
   fadeOut?: boolean;
-  fadeIntro?: boolean;
-  focusIntro?: boolean;
 }[] = [
-  { duration: 5000 / timingScale },
-  { duration: 350, fadeIntro: true },
-  { duration: 850, focusIntro: true },
-  { duration: 300 },
+  { duration: 1400 },
   { duration: 850, tilt: undersideTilt },
   { duration: 650, stickers: cross },
   { duration: 400 },
@@ -63,33 +59,25 @@ type PlaybackProps = {
   onFade: (fading: boolean) => void;
 };
 
-function CrossPlayback({ progress, clock, seekVersion, paused, onComplete, onFade, opening }: PlaybackProps & { opening: RefObject<HTMLDivElement | null> }) {
+function CrossPlayback({ progress, clock, seekVersion, paused, onComplete, onFade }: PlaybackProps) {
   const player = useRef<AlgPlayerHandle>(null);
   const visible = usePlayerVisible(player, 'cross-overview');
   const [phaseIndex, setPhaseIndex] = useState(0);
   const phase = phases[phaseIndex];
 
   useEffect(() => {
-    if (!visible || !opening.current) return;
-    const cubeSize = tutorialCubeSizer(opening.current);
+    if (!visible) return;
     let frame = 0;
     let { index, elapsed } = locatePhase(phases, clock.current / timingScale);
     let previousTime: number | undefined;
-    let focus = 0;
-    let opacity = 1;
     let tilt = 0;
     for (let i = 0; i <= index; i++) {
       const phase = phases[i];
       const fraction = i < index ? 1 : ease(elapsed / phase.duration);
-      if (phase.fadeIntro) opacity = 1 - fraction;
-      if (phase.focusIntro) focus = fraction;
       tilt += (phase.tilt ?? 0) * fraction;
     }
     player.current?.resetView?.();
     player.current?.orbitView?.(0, tilt);
-    opening.current?.style.setProperty('--cross-intro-opacity', String(opacity));
-    opening.current?.style.setProperty('--cross-focus-shift', '0px');
-    opening.current?.style.setProperty('--cross-focus-scale', '1');
     setPhaseIndex(index);
     onFade(Boolean(phases[index].fadeOut));
 
@@ -99,23 +87,6 @@ function CrossPlayback({ progress, clock, seekVersion, paused, onComplete, onFad
       const frameTime = Math.min(now - (previousTime ?? now), 50);
       elapsed = Math.min(phase.duration, elapsed + (paused ? 0 : frameTime / timingScale));
       previousTime = now;
-      const row = opening.current;
-      if (row) {
-        if (phase.fadeIntro) row.style.setProperty('--cross-intro-opacity', String(1 - ease(elapsed / phase.duration)));
-        if (phase.focusIntro) focus = ease(elapsed / phase.duration);
-        const target = row.lastElementChild as HTMLElement | null;
-        if (target?.offsetWidth && focus > 0) {
-          // Untransformed layout coordinates keep the move centered on resize too.
-          const split = getComputedStyle(row).getPropertyValue('--tutorial-compact-split').trim();
-          const desktop = split ? split === '1' : window.matchMedia('(min-width: 761px)').matches;
-          const shift = row.clientWidth * (desktop ? .25 : .5) - target.offsetLeft - target.offsetWidth / 2;
-          row.style.setProperty('--cross-focus-shift', `${shift * focus}px`);
-          const stageHeight = row.closest('.lbl-lesson-scroll')?.clientHeight ?? row.clientHeight;
-          const width = row.clientWidth * (desktop ? .45 : 1);
-          const targetScale = cubeSize(width, stageHeight) / target.offsetWidth;
-          row.style.setProperty('--cross-focus-scale', String(1 + (targetScale - 1) * focus));
-        }
-      }
       if (phase.tilt !== undefined) {
         player.current?.orbitView?.(0, phase.tilt * (ease(elapsed / phase.duration) - ease(previousFraction)));
       }
@@ -136,7 +107,7 @@ function CrossPlayback({ progress, clock, seekVersion, paused, onComplete, onFad
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [visible, progress, clock, seekVersion, paused, onComplete, onFade, opening]);
+  }, [visible, progress, clock, seekVersion, paused, onComplete, onFade]);
 
   return <div className="lbl-auto-player" data-visible={visible && !phase.fadeOut}>
     <AlgPlayer ref={player} puzzle="3x3" engine="sim" set={LESSON_STICKERING.cross}
@@ -163,6 +134,10 @@ const comparisonPhases: readonly {
 ];
 const overviewDuration = phases.reduce((sum, phase) => sum + phase.duration, 0) * timingScale;
 const animationDuration = overviewDuration + comparisonPhases.reduce((sum, phase) => sum + phase.duration, 0);
+const comparisonCaption = {
+  zh: '特别注意：四条白棱侧面颜色也要和中心颜色相同',
+  en: 'Pay attention: The side colors of all four white edges must also match their centers',
+};
 
 function CrossComparison({ reducedMotion, progress, clock, seekVersion, paused, onFade }: Omit<PlaybackProps, 'onComplete'> & { reducedMotion: boolean }) {
   const left = useRef<AlgPlayerHandle>(null);
@@ -253,18 +228,45 @@ function CrossComparison({ reducedMotion, progress, clock, seekVersion, paused, 
   </figure>)}</>;
 }
 
-export default function CrossOverviewAnimation({ daisy, cross }: { daisy: ReactNode; cross: ReactNode }) {
+export default function CrossOverview() {
+  const [open, setOpen] = useState(false);
+  const label = tr({ zh: '观看底面十字演示', en: 'Watch the bottom cross demonstration' });
+  const daisy = <StageImage stage="daisy" size={280} brightCenters />;
+  const cross = <StageImage stage="cross" size={280} />;
+  const trigger = <button type="button" className="lbl-term-link" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+    <Play size="0.8em" aria-hidden="true" />
+    <T zh="中心对齐" en="matching their side centers" />
+  </button>;
+  return <ReadingFit>
+    <div className="lbl-content lbl-content-reading" data-tutorial-layout="E">
+      <section className="lbl-explanation"><ReadingFit pane>
+        <div className="lbl-stage-overview">
+          <figure>{daisy}</figure>
+          <span className="lbl-stage-arrow" aria-hidden="true">⇒</span>
+          <figure>{cross}</figure>
+        </div>
+        <p className="lbl-lead"><T
+          zh={<>小花变成底面的白十字，四个白棱的侧面颜色也与{trigger}</>}
+          en={<>The daisy becomes a white cross on the bottom, with all four white edges {trigger}</>}
+        /></p>
+        <p>{tr(LBL_LEARNING_FOCUS.cross)}</p>
+      </ReadingFit></section>
+    </div>
+    {open && <SettingsDialog label={label} panelClassName="lbl-lesson-help-dialog lbl-cross-video-dialog" onClose={() => setOpen(false)}>
+      <CrossOverviewAnimation />
+    </SettingsDialog>}
+  </ReadingFit>;
+}
+
+function CrossOverviewAnimation() {
   const [animate, setAnimate] = useState(false);
   const [continued, setContinued] = useState(false);
   const [fading, setFading] = useState(false);
-  const wrapper = useRef<HTMLDivElement>(null);
-  const opening = useRef<HTMLDivElement>(null);
   const clock = useRef(0);
   const [time, setTime] = useState(0);
   const [seekVersion, setSeekVersion] = useState(0);
   const [paused, setPaused] = useState(false);
   const progress = useCallback((value: number) => { clock.current = value; setTime(value); if (value >= animationDuration) setPaused(true); }, []);
-  const [toolbar, setToolbar] = useState<Element | null>(null);
   const showComparison = useCallback(() => { progress(overviewDuration); setContinued(true); setFading(false); }, [progress]);
   const restart = useCallback(() => {
     progress(0);
@@ -280,52 +282,36 @@ export default function CrossOverviewAnimation({ daisy, cross }: { daisy: ReactN
   };
   const playback = { progress, clock, seekVersion, paused, onFade: setFading };
   useEffect(() => {
-    setToolbar(wrapper.current?.closest('.lbl-learning')?.querySelector('.lbl-demo-toolbar') ?? null);
-  }, []);
-  useEffect(() => {
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
     const update = () => { setAnimate(!motion.matches); restart(); };
     update();
     motion.addEventListener('change', update);
     return () => motion.removeEventListener('change', update);
   }, [restart]);
-  const focusIndex = phases.findIndex(phase => phase.focusIntro);
-  const focusStart = phases.slice(0, focusIndex).reduce((sum, phase) => sum + phase.duration, 0) * timingScale;
-  const focusEnd = focusStart + phases[focusIndex].duration * timingScale;
-  const layout = animate && !continued && time >= focusStart ? 'A' : 'E';
-  // Use the cube's clock so paused seeks and replay preserve the same ordering.
-  const captionOpacity = layout === 'A' ? Math.max(0, Math.min(1, (time - focusEnd) / 200)) : 1;
-  return <ReadingFit layout={layout}><div className="lbl-content lbl-content-reading lbl-cross-video-content">
-  <section className="lbl-explanation"><div ref={wrapper} className="lbl-cross-animation-scene" data-tutorial-mode="timeline" data-tutorial-layout={layout} data-fading={fading}>
-  <div key={`${continued}/${animate}`} ref={opening} data-opening={animate && !continued}
-    className={`lbl-stage-overview lbl-cross-overview${continued ? ' lbl-cross-comparison' : ''}`}>
-    {continued ? <CrossComparison reducedMotion={false} {...playback} /> : <>
-    <figure>{animate ? <div className="lbl-cross-overview-cube">
-      <AlgPlayer puzzle="3x3" engine="sim" set={LESSON_STICKERING.daisy}
-        alg="" setup="F2 R2 B2 L2" orientation="z2" sceneRot={LBL_INITIAL_VIEW}
-        stickeringAtStep={crossDaisyStickering}
-        controlMode="none" hideResetView interactionMode="none" fillPane />
-    </div> : daisy}</figure>
-    <span className="lbl-stage-arrow" aria-hidden="true">⇒</span>
-    <figure>{animate ? <div className="lbl-cross-overview-cube"><CrossPlayback {...playback} onComplete={showComparison} opening={opening} /></div> : cross}</figure>
-    </>}
-  </div>
-  {animate && toolbar && createPortal(<div className="lbl-cross-animation-progress">
-    <VideoProgress time={time} duration={animationDuration} playing={!paused}
-      onPlayingChange={playing => setPaused(!playing)} onSeek={seek} onReplay={restart} />
-  </div>, toolbar)}
-  <div className="lbl-cross-video-caption" data-entering={captionOpacity === 0} style={{ opacity: captionOpacity }}>{continued ? <p className="lbl-lead">{tr({
-    zh: '不但要看底面图形，还要对齐侧面颜色',
-    en: 'Check the bottom pattern and align the side colors too',
-  })}</p> : <>
-    <p className="lbl-lead">{tr(LBL_STAGE_GOALS.cross.summary!)}</p>
-    <p>{tr(LBL_LEARNING_FOCUS.cross)}</p>
-  </>}</div>
-  {!animate && <>
-    <div className="lbl-stage-overview lbl-cross-comparison">
-      <CrossComparison reducedMotion {...playback} />
-    </div>
-    <p className="lbl-lead">{tr({ zh: '不但要看底面图形，还要对齐侧面颜色', en: 'Check the bottom pattern and align the side colors too' })}</p>
-  </>}
-  </div></section></div></ReadingFit>;
+  const showComparisonScene = continued || !animate;
+  return <div className="lbl-cross-video-content">
+    <section className="lbl-cross-video-stage">
+      <div className={`lbl-cross-animation-scene${showComparisonScene ? '' : ' lbl-cross-single'}`}
+        data-tutorial-mode="timeline" data-tutorial-layout={showComparisonScene ? 'E' : 'A'} data-fading={fading}>
+        {showComparisonScene ? <>
+          <div className="lbl-stage-overview lbl-cross-overview lbl-cross-comparison">
+            <CrossComparison reducedMotion={!animate} {...playback} />
+          </div>
+          <p className="lbl-cross-video-caption">{tr(comparisonCaption)}</p>
+        </> : <>
+          <div className="lbl-cross-overview-cube">
+            <CrossPlayback {...playback} onComplete={showComparison} />
+          </div>
+          <p className="lbl-cross-video-caption">{tr({
+            zh: '调整视角，观察底面白色十字',
+            en: 'Adjust the view to see the white cross on the bottom',
+          })}</p>
+        </>}
+      </div>
+    </section>
+    {animate && <div className="lbl-cross-animation-progress">
+      <VideoProgress time={time} duration={animationDuration} playing={!paused}
+        onPlayingChange={playing => setPaused(!playing)} onSeek={seek} onReplay={restart} />
+    </div>}
+  </div>;
 }

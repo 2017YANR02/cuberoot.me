@@ -34,7 +34,7 @@ export default function LessonThumbnail({ chapter, lesson, size = 52, viewportRo
   }
   if (lesson.kind === 'terms') return chapter.id === 'daisy' ? <DaisyFace size={size} />
     : chapter.id === 'middle' ? <MiddleCaseDiagram size={size} /> : <LastLayerTermDiagram size={size} wall={chapter.id === 'edge-position'} />;
-  if (chapter.id === 'structure' || lesson.kind === 'layers') {
+  if (chapter.id === 'structure') {
     const guide = BASIC_GUIDE_TOPICS.find(item => item.id === (lesson.kind === 'notation' ? 'moves' : lesson.id));
     const colors = lesson.kind === 'facelet' ? Array.from({ length: 54 }, (_, i) => i === 20 ? scheme.F : ignored)
       : lesson.kind === 'overview' ? stageStickerColors(3, piece => {

@@ -38,12 +38,14 @@ export default function SegmentedInstructions({ step, alg, instruction, exampleI
   const rows: { text: string; moves: number[]; note: string; onSelect?: () => void }[] = [];
   const edgeFormulaLesson = step === 'edge-position' && [0, 1, 2].includes(exampleIndex) && !alg.startsWith('y');
   const cornerFormulaLesson = step === 'corner-position' && (exampleIndex === 0 || exampleIndex === 1);
+  const repeatedRightTrigger = step === 'corners' && exampleIndex === 3;
+  const middleEjectionLesson = step === 'middle' && [2, 3].includes(exampleIndex);
   if (edgeFormulaLesson) {
     rows.push({ text: tr(exampleIndex === 2 ? { zh: '右鱼', en: 'Right Sune' } : exampleIndex === 0
       ? { zh: '对色在左做右鱼', en: 'Opposite color on the left, do right Sune' }
       : { zh: '对色在右做左鱼', en: 'Opposite color on the right, do left Sune' }), moves: groups[0].map(move => move.index + 1), note: '' });
     rows.push({ text: tr({ zh: '按小鱼还原余下流程', en: 'Finish the remaining steps with Sune' }), moves: groups.slice(1).flat().map(move => move.index + 1), note: '' });
-  } else if (step === 'middle' && [2, 3].includes(exampleIndex)) {
+  } else if (middleEjectionLesson) {
     const next = tr({ zh: '再对齐，选择“去右”或“去左”归位', en: 'Then align it and choose the right or left insertion' });
     const split = instruction.indexOf(next);
     const moves = groups.flat().map(move => move.index + 1);
@@ -55,7 +57,13 @@ export default function SegmentedInstructions({ step, alg, instruction, exampleI
       rows.push({ text: (split >= 0 ? instruction.slice(0, split) : instruction).replace(/[。\s.]+$/g, ''), moves, note: '' });
       rows.push({ text: next, moves: [], note: '' });
     }
-  } else if (step === 'middle' && phrases.length === groups.length && phrases.length > 1) {
+  } else if (step === 'corner-position' && exampleIndex === 0 && groups.length === jSegmentLabels.length + 1) {
+    rows.push({ text: phrases[0], moves: groups[0].map(move => move.index + 1), note: '' });
+    groups.slice(1).forEach((group, index) => {
+      const label = tr(jSegmentLabels[index]);
+      rows.push({ text: index === 0 ? `${phrases[1]} · ${label}` : label, moves: group.map(move => move.index + 1), note: '' });
+    });
+  } else if ((step === 'middle' || step === 'sune-learning') && phrases.length === groups.length && phrases.length > 1) {
     phrases.forEach((text, index) => rows.push({ text, moves: groups[index].map(move => move.index + 1), note: '' }));
   } else {
     let prefix = '';
@@ -94,7 +102,6 @@ export default function SegmentedInstructions({ step, alg, instruction, exampleI
     rows.push({ text: tr({ zh: '出现墙后，选择对应情况继续', en: 'Once a wall appears, choose the matching case to continue' }), moves: [], note: '' });
   }
   if (preparation) rows.unshift({ text: preparation, moves: [], note: '' });
-  if (countText) rows.unshift({ text: countText, moves: [], note: '' });
   if (countText) rows.push({ text: tr({ zh: '转化为小鱼', en: 'Now a fish case' }), moves: [], note: '', onSelect: onFish });
   const clean = (text: string) => {
     const note = text.replace(/^[\s，。、；：,.!;:→“”]+|[\s，。、；：,.!;:→]+$/g, '').trim();
@@ -106,10 +113,11 @@ export default function SegmentedInstructions({ step, alg, instruction, exampleI
     {introduction && <li className="lbl-demo-stage lbl-j-lesson-intro"
       data-current-step={atIntroduction || undefined} aria-current={atIntroduction ? 'step' : undefined}>{introduction}</li>}
     {rows.map((row, index) => {
-      const label = (edgeFormulaLesson || step === 'middle' && (exampleIndex === 0 || exampleIndex === 1)) && row.moves[0] === 1
-        ? emphasizeDirection(row.text) : row.text;
+      const directionStep = edgeFormulaLesson && row.moves[0] === 1
+        || row.moves[0] === 2 && (step === 'sune-learning' || step === 'middle' && (exampleIndex === 0 || exampleIndex === 1));
+      const label = directionStep ? emphasizeDirection(row.text) : row.text;
       const active = atIntroduction ? false : selectedStepStart !== null ? row.moves[0] === selectedStepStart + 1
-        : (preparation || countText) && playbackStep === 0 ? index === 0
+        : preparation && playbackStep === 0 ? index === 0
         : showClosingStep ? index === rows.length - 1
           : row.moves.includes(Math.max(1, playbackStep));
       return <li className="lbl-demo-stage" key={index} data-current-step={active || undefined}>
@@ -117,7 +125,10 @@ export default function SegmentedInstructions({ step, alg, instruction, exampleI
           {row.text && <p className="lbl-instruction-phase" aria-current={active ? 'step' : undefined}>
             {row.onSelect ? <button type="button" className="lbl-step-start lbl-direction-emphasis" onClick={row.onSelect}>{label}</button> : row.moves.length > 0 ? <button type="button" className="lbl-step-start" onClick={() => onStepClick(row.moves[0] - 1)}>{label}</button> : label}
           </p>}
-          {row.moves.length > 0 && <AlgSteps step={step} alg={alg} bracketFormula={(edgeFormulaLesson && index === 1) || (cornerFormulaLesson && row.moves.length > 1)} activeMove={showClosingStep || selectedStepStart !== null ? undefined : playbackStep - 1} moveIndices={row.moves.map(move => move - 1)} onMoveClick={onMoveClick} />}
+          {row.moves.length > 0 && <AlgSteps step={step} alg={alg}
+            bracketFormula={repeatedRightTrigger || middleEjectionLesson || (edgeFormulaLesson && index === 1) || (cornerFormulaLesson && row.moves.length > 1)}
+            activeMove={showClosingStep || selectedStepStart !== null ? undefined : playbackStep - 1}
+            moveIndices={row.moves.map(move => move - 1)} onMoveClick={onMoveClick} />}
           {clean(row.note) && <p className="lbl-demo-stage-note">{clean(row.note)}</p>}
         </div>
       </li>;

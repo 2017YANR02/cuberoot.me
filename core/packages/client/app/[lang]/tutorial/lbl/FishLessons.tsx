@@ -7,7 +7,6 @@ import { stageStickerColors } from '@/lib/sim-stage-thumbnail';
 import { orientedCubeFaceColors } from '@/lib/cube-orientation';
 import { T, tr } from '@/i18n/tr';
 import { LESSON_STICKERING, RIGHT_SUNE } from './content';
-import { ALG_LESSONS } from './alg-lessons';
 const suneName = pickStickering('3x3', LESSON_STICKERING['yellow-face'], 'sim');
 const SUNE_THUMB_COLORS = stageStickerColors(3, mergeStickeringMaskFns([
   suneName ? stickeringMaskFn(3, suneName) ?? resolveStageMaskFn(3, suneName) : null,
@@ -22,7 +21,7 @@ export function FishOverview() {
           view="plan" scheme="yogwrb" size={220} setup={setup} outlinedFacelets={[1, 3, 4, 5, 6, 7]}
           alt={tr({ zh: '顶面平面图，圈出组成小鱼的全部黄色格', en: 'Top view highlighting all yellow stickers forming the fish' })} />
         <figcaption><strong><T zh="小鱼" en="Fish" /></strong>
-          <span><T zh="顶面的黄色格组成小鱼" en="The yellow stickers on top form a fish" /></span></figcaption>
+          <span><T zh="顶面的黄色格形状很像一条小鱼" en="The yellow stickers on top look like a little fish" /></span></figcaption>
       </figure>
       <figure>
         <VisualCube local stickerColors={SUNE_THUMB_COLORS} stickerMaskColor={FM_FIXED_COLOR[FM_IGNORED]!}
@@ -39,23 +38,6 @@ export function FishOverview() {
           <span><T zh="侧面的黄色角格" en="The yellow corner stickers on the sides" /></span></figcaption>
       </figure>
     </div>
-  </div>;
-}
-
-export function FishRecognition() {
-  const lesson = ALG_LESSONS.find(item => item.id === 'sune-learning')!;
-  return <div className="lbl-fish-recognition">
-    <p className="lbl-fish-recognition-rule"><T zh="先同时保证鱼头靠前且有鱼鳍朝前" en="First make sure the head is near the front and a fin faces forward" /></p>
-    {lesson.algs.map(item => <figure key={item.alg}>
-      <div className="lbl-fish-views">
-        <VisualCube local view="plan" size={248} setup={new Alg(item.alg).invert().toString()} stickerColors={SUNE_THUMB_COLORS}
-          stickerMaskColor={FM_FIXED_COLOR[FM_IGNORED]!} outlinePlanSides outlinedFacelets={item.left ? [8, 18] : [6, 20]} alt={tr(item.title)} />
-      </div>
-      <figcaption>
-        <strong className="lbl-direction-emphasis">{tr(item.title)}</strong>
-        <p>{tr(item.naming)}</p>
-      </figcaption>
-    </figure>)}
   </div>;
 }
 

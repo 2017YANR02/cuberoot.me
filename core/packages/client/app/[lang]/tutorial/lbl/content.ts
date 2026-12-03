@@ -22,6 +22,7 @@ const example = (zh: string, en: string, alg: string, hintZh: string, hintEn: st
 export const RIGHT = "R U R' U'";
 export const LEFT = "L' U' L U";
 export const CORNER_ALIGNMENT_COPY = {
+  alignTop: text('转顶层对齐白角', 'Turn the top to align the white corner'),
   find: text('找顶层的白角', 'Find a white corner in the top layer'),
   placeSide: text('转顶层\n白格朝侧面\n非白格朝前面', 'Turn the top layer\nWhite faces sideways\nThe other side sticker faces front'),
   placeUp: text('转顶层\n把白角转到右前方', 'Turn the top layer\nBring the white corner to the front right'),
@@ -47,23 +48,22 @@ export const CORNER_POSITION_COPY = {
 export const EDGE_POSITION_LEFT = `${RIGHT_SUNE} U ${LEFT_SUNE} U'`;
 export const EDGE_POSITION_RIGHT = `${LEFT_SUNE} U' ${RIGHT_SUNE} U`;
 export const LBL_LEARNING_FOCUS: Record<string, Text> = {
-  cross: text('此处十字要求棱块的侧面与对应中心颜色相同', 'Each edge’s side color must match the corresponding center'),
+  cross: text('把每个白棱的侧面颜色与中心对齐，转到底面', 'Match each white edge’s side color to its center, then turn it to the bottom face'),
   corners: text('运用右公式与左公式，先处理顶层的白色角块，再处理底层的', 'Use the right and left triggers to work on white corners in the top layer first, then those in the bottom layer'),
-  middle: text('2条核心公式去右或去左，以记忆公式为主', 'Learn the two core algorithms: insert right or insert left'),
-  'yellow-cross': text('共2条公式，3种情况', '2 algorithms, 3 cases'),
-  'yellow-face': text('数非黄角格，认鱼头和鱼鳍，再选择鱼公式', 'Count non-yellow corners, identify the head and fins, then choose the Sune algorithm'),
-  'corner-position': text('一条J公式，调整角块位置', 'Use one J algorithm to position the corners'),
-  'edge-position': text('左右鱼公式叠加可以调整顶棱位置', 'Combine the left and right fish algorithms to reposition the top edges'),
+  middle: text('通过去右或去左公式，顶层棱块移到中层', 'Use the right or left insertion algorithm to move a top-layer edge into the middle layer'),
+  'yellow-cross': text('三种情况（横线，三点半，点），按对应情况做公式', 'Use the matching algorithm for each of the three cases (line, L shape, or dot)'),
+  'yellow-face': text('用小鱼公式改变顶层角块朝向', 'Use Sune algorithms to orient the top-layer corners'),
+  'corner-position': text('用J公式调整顶层角块位置', 'Use the J algorithm to position the top-layer corners'),
+  'edge-position': text('利用小鱼公式的组合调整棱位置', 'Combine Sune algorithms to reposition the edges'),
 };
 export const LBL_STAGE_GOALS: Record<string, { before: Text; after: Text; summary?: Text }> = {
   structure: { before: text('认识魔方的结构', 'Learn the cube’s structure'), after: text('整体目标：六面各自同色', 'Overall goal: one color on each face') },
   daisy: {
     before: text('黄心朝上', 'Yellow center facing up'), after: text('黄心周围四片白花瓣', 'Four white petals around yellow'),
-    summary: text('黄色中心块+4个白色棱块朝上组成小花', 'A yellow center piece + 4 white edge pieces facing up form a daisy'),
   },
   cross: {
     before: text('黄心周围的小花', 'Daisy around the yellow center'), after: text('底面白十字，侧面颜色与同色中心对齐', 'White cross below; side colors match their centers'),
-    summary: text('白色中心块+4个白色棱块朝下组成十字', 'A white center piece + 4 white edge pieces facing down form a cross'),
+    summary: text('小花变成底面的白十字，四个白棱的侧面颜色也与中心对齐', 'The daisy becomes a white cross on the bottom, with all four white edges matching their side centers'),
   },
   corners: {
     before: text('白十字已好，白角未归位', 'White cross solved; corners unfinished'), after: text('白色底层及侧面第一行复原', 'White layer and bottom side rows solved'),
@@ -75,7 +75,7 @@ export const LBL_STAGE_GOALS: Record<string, { before: Text; after: Text; summar
   },
   'yellow-cross': {
     before: text('前两层已好，顶棱未全朝黄', 'First two layers solved; yellow edges unfinished'), after: text('顶面形成黄十字', 'Yellow cross on top'),
-    summary: text('保持前两层，将顶层四条棱翻至黄色朝上，形成黄十字', 'Keep the first two layers solved and orient the four top edges with yellow facing up to form a yellow cross'),
+    summary: text('保持前两层，顶层四条棱和黄心组成黄十字', 'Keep the first two layers solved and form a yellow cross with the four top-layer edges and the yellow center'),
   },
   'yellow-face': {
     before: text('黄十字已好，顶角未全朝黄', 'Yellow cross solved; yellow corners unfinished'), after: text('顶面九格全部朝黄', 'All nine top stickers yellow'),
@@ -87,7 +87,7 @@ export const LBL_STAGE_GOALS: Record<string, { before: Text; after: Text; summar
   },
   'edge-position': {
     before: text('侧面顶角已配对，顶棱未归位', 'Top corners paired; top edges unfinished'), after: text('六面全部复原', 'All six faces solved'),
-    summary: text('保持顶角配对，将顶层棱归位，完成六面还原', 'Keep the top corners paired and position the top edges to finish all six faces'),
+    summary: text('顶层棱块归位，六面全部复原', 'The top-layer edges are in place and all six faces are solved'),
   },
 };
 export const LBL_BASICS = [
