@@ -108,7 +108,7 @@ export default function Walkthrough({ onPrevious }: { onPrevious: () => void }) 
       }}>
         <fieldset disabled={loading}>
           <label htmlFor={inputId}>{tr({ zh: '打乱公式', en: 'Scramble' })}</label>
-          <AlgInput ref={scrambleInput} id={inputId} rows={3} inputMode="text" initialText={scramble}
+          <AlgInput className="walkthrough-scramble-input" ref={scrambleInput} id={inputId} rows={3} inputMode="text" initialText={scramble}
             ariaInvalid={manualError === 'invalid'} ariaDescribedBy={`${inputId}-hint${manualError ? ` ${inputId}-error` : ''}`}
             onChange={() => setManualError(null)} />
           <small id={`${inputId}-hint`}>{tr({
@@ -118,7 +118,7 @@ export default function Walkthrough({ onPrevious }: { onPrevious: () => void }) 
           {manualError && <p id={`${inputId}-error`} role="alert">{tr(manualError === 'invalid'
             ? { zh: '请输入有效的三阶打乱公式。', en: 'Enter a valid 3×3 scramble.' }
             : { zh: '未能生成示范，请重试。', en: 'Couldn’t generate the walkthrough. Try again.' })}</p>}
-          <button className="btn-primary" type="submit">{loading
+          <button className="btn-primary walkthrough-scramble-submit" type="submit">{loading
             ? tr({ zh: '生成中…', en: 'Generating…' }) : tr({ zh: '生成示范', en: 'Generate walkthrough' })}</button>
         </fieldset>
       </form>}

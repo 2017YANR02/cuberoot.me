@@ -33,14 +33,14 @@
   display: flex;
   gap: .25rem;
 }
-.walkthrough-scramble-actions > button {
+.walkthrough-scramble-actions > .walkthrough-scramble-action {
   display: grid;
   place-items: center;
   inline-size: 44px;
   min-block-size: 44px;
   padding: 0;
 }
-.walkthrough-scramble-actions > button:disabled { opacity: .55; cursor: default; }
+.walkthrough-scramble-actions > .walkthrough-scramble-action:disabled { opacity: .55; cursor: default; }
 .walkthrough-scramble-form { width: 100%; }
 .walkthrough-scramble-form fieldset {
   display: grid;
@@ -50,7 +50,7 @@
   padding: 0;
   border: 0;
 }
-.walkthrough-scramble-form textarea {
+.walkthrough-scramble-form .walkthrough-scramble-input {
   width: 100%;
   box-sizing: border-box;
   padding: .65rem;
@@ -63,7 +63,7 @@
 }
 .walkthrough-scramble-form small { color: var(--muted-foreground); }
 .walkthrough-scramble-form p { margin: 0; color: var(--destructive); }
-.walkthrough-scramble-form button { justify-self: end; min-block-size: 44px; }
+.walkthrough-scramble-form .walkthrough-scramble-submit { justify-self: end; min-block-size: 44px; }
 .walkthrough-current-step {
   min-block-size: 0;
   padding-block: clamp(.7rem, 3cqh, 1.35rem);

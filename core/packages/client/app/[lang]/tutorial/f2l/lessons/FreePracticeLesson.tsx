@@ -93,7 +93,7 @@ export default function FreePracticeLesson({ orientation, pauseBetween, onDemons
         {embedded ? <section className="f2l-catalog-picker-info">
           <div className="f2l-catalog-picker-heading">
             <h2 ref={headingRef} tabIndex={-1}><T zh="点选棱角位置" en="Select corner and edge positions" /></h2>
-            <button type="button" className="btn-secondary" onClick={reset}>
+            <button type="button" className="btn-secondary f2l-catalog-picker-reset" onClick={reset}>
               <RotateCcw size={16} aria-hidden="true" /><T zh="重置" en="Reset" />
             </button>
           </div>

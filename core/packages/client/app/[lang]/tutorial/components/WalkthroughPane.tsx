@@ -85,13 +85,13 @@ export default function WalkthroughPane({
         <code>{scramble}</code>
         {(onRandomCase || onEditScramble) && <div className="walkthrough-scramble-actions">
           {onEditScramble && <Tooltip content={editScrambleLabel} disabled={loading}>{tip =>
-            <button {...tip} type="button" className="btn-secondary" aria-label={editScrambleLabel}
+            <button {...tip} type="button" className="btn-secondary walkthrough-scramble-action" aria-label={editScrambleLabel}
               aria-haspopup="dialog" disabled={loading} onClick={onEditScramble}>
               <Pencil size={16} aria-hidden="true" />
             </button>}
           </Tooltip>}
           {onRandomCase && <Tooltip content={randomCaseLabel} disabled={loading}>{tip =>
-            <button {...tip} type="button" className="btn-secondary walkthrough-random-case"
+            <button {...tip} type="button" className="btn-secondary walkthrough-scramble-action walkthrough-random-case"
               aria-label={loading ? tr({ zh: '生成中…', en: 'Generating…' }) : randomCaseLabel}
               disabled={loading} aria-busy={loading} onClick={onRandomCase}>
               <Dice5 size={16} aria-hidden="true" />

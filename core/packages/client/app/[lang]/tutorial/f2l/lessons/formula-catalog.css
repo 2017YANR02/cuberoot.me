@@ -139,7 +139,7 @@
 .f2l-catalog-picker-info > p, .f2l-catalog-picker-result > p { color: var(--muted-foreground); }
 .f2l-catalog-picker-heading, .f2l-catalog-picker-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
 .f2l-catalog-picker-heading { justify-content: space-between; }
-.f2l-catalog-picker-heading button { display: inline-flex; gap: 6px; align-items: center; }
+.f2l-catalog-picker-heading .f2l-catalog-picker-reset { display: inline-flex; gap: 6px; align-items: center; }
 .f2l-catalog-picker-result { border-block-start: 1px solid var(--border-default); padding-block: 10px; }
 .f2l-catalog-results > .f2l-free-guide { min-height: 380px; }
 .f2l-catalog-results > .f2l-free-guide .f2l-video-viewport { min-height: 320px; }
