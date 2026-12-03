@@ -45,9 +45,11 @@ Agent 的追问状态随当前账号的私有对话保存。恢复父轮时，�
 
 正式比赛写入通过官网 HttpOnly 会话取得 [比赛签名凭证](../product/cubing/online-competition-tracker.md#正式比赛写入)。现有网页登录会在会话刷新后补发签名。报名付款和榜单读取使用各自的接口。
 
+网站首页公告的关闭记录随账号设置同步。同一账号在不同设备关闭的公告取并集，合并账号时也保留双方的关闭记录。游客记录保存在浏览器。
+
 <!-- auth-doc-review
 {
-  "fingerprint": "696d6e8631d2be6f80448af5a3c7b9cad78b07a4fbe3ee57139887c64d72717a",
-  "reason": "Reviewed training navigation in authenticated Agent chats. An explicit open command is bound to the active owner, conversation and submitted message. A request for a link stays in the conversation. Guest sign-in and draft continuation use the existing paths. Reviewed competition referee-pool ownership, disqualification and evidence permissions. The match keeps its event ownership and clears the pooled referee reference when that account is deleted. Reviewed official web-session sealing, the same-origin gateway and the API proof boundary for competition mutations."
+  "fingerprint": "6f55b1c8e6df70590cf7bc9e3fee4e48a2bbc8bc3f746d92e5217846048d037a",
+  "reason": "Reviewed authenticated settings reads and writes, expected UID checks, guest isolation, and account merges. Homepage notice dismissals now follow the signed-in account across devices and are combined when accounts merge."
 }
 -->

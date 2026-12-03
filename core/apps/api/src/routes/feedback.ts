@@ -210,7 +210,7 @@ feedbackRoutes.post('/feedback', async (c) => {
   );
   const id = Number(inserted[0].id);
 
-  await notifyMonitorOwner(`新反馈 · ${kind}`, text.slice(0, 120), 'feedback:' + id, '/feedback/admin')
+  await notifyMonitorOwner(`新反馈 · ${kind}`, text, 'feedback:' + id, '/feedback/admin')
     .catch(() => console.warn('[feedback] inbox notification failed'));
   // 新反馈推送(best-effort,门关/无 key 静默)。
   sendBark({
@@ -528,7 +528,7 @@ feedbackRoutes.post('/feedback/:id/reply', async (c) => {
 
   // 用户回复推送给 admin(best-effort);admin 回复靠用户端未读红点感知。
   if (role === 'user') {
-    await notifyMonitorOwner('反馈回复', text.slice(0, 120), 'feedback-reply:' + inserted[0].id, '/feedback/admin')
+    await notifyMonitorOwner('反馈回复', text, 'feedback-reply:' + inserted[0].id, '/feedback/admin')
       .catch(() => console.warn('[feedback] reply inbox notification failed'));
     sendBark({
       title: '反馈回复',

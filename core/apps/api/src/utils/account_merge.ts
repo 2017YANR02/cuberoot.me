@@ -172,7 +172,9 @@ export async function mergeAccounts(sourceUserId: number, targetUserId: number, 
           END,
           forum_banned = target.forum_banned OR source.forum_banned,
           home_onboarding_seen = target.home_onboarding_seen OR source.home_onboarding_seen,
-          site_settings = COALESCE(target.site_settings, source.site_settings),
+          site_settings = COALESCE(target.site_settings, source.site_settings) || jsonb_build_object(
+            'dismissedHomeNotices', COALESCE(source.site_settings->'dismissedHomeNotices', '{}'::jsonb)
+              || COALESCE(target.site_settings->'dismissedHomeNotices', '{}'::jsonb)),
           deskpet_selection = COALESCE(target.deskpet_selection, source.deskpet_selection),
           full_name = COALESCE(target.full_name, source.full_name),
           birth_date = COALESCE(target.birth_date, source.birth_date),

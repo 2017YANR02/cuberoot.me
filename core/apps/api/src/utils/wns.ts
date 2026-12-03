@@ -1,6 +1,6 @@
 import { notificationOpenUrl } from '@cuberoot/shared/notification-push';
 import { isWnsChannel } from './push_device.js';
-import { pushTtlSeconds, pushOpen, type NotificationPushInput } from './push_message.js';
+import { fitPushBody, pushTtlSeconds, pushOpen, type NotificationPushInput } from './push_message.js';
 
 const guid = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
 export function wnsConfig(appId: string) {
@@ -34,7 +34,8 @@ export async function sendWns(appId: string, input: NotificationPushInput) {
   const config = wnsConfig(appId);
   if (!config || !isWnsChannel(input.clientId)) throw new Error('Invalid WNS destination');
   const launch = notificationOpenUrl('me.cuberoot.app', pushOpen(input));
-  const body = `<toast activationType="protocol" launch="${xml(launch)}"><visual><binding template="ToastGeneric"><text>${xml(Array.from(input.title).slice(0, 80).join(''))}</text><text>${xml(Array.from(input.excerpt || input.title).slice(0, 200).join(''))}</text></binding></visual></toast>`;
+  const toast = (text: string) => `<toast activationType="protocol" launch="${xml(launch)}"><visual><binding template="ToastGeneric"><text>${xml(input.title)}</text><text>${xml(text)}</text></binding></visual></toast>`;
+  const body = toast(fitPushBody(input.excerpt || input.title, 5000, toast));
   const token = await accessToken(config);
   const response = await fetch(input.clientId, { method: 'POST', body, redirect: 'error', signal: AbortSignal.timeout(10000),
     headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'text/xml', 'X-WNS-Type': 'wns/toast', 'X-WNS-RequestForStatus': 'true',

@@ -146,12 +146,14 @@ export function createChatRepository(db: typeof database = database) {
           WHERE id = ${c.id} RETURNING last_sequence, last_message_at`;
         const rows = await tx<MessageRow[]>`INSERT INTO friend_chat_messages (conversation_id, sequence, sender_user_id, client_message_id, body, sticker_id, created_at)
           VALUES (${c.id}, ${sequence[0].last_sequence}, ${uid}, ${input.clientMessageId}, ${body}, ${stickerId}, ${sequence[0].last_message_at}) RETURNING *`;
-        await tx`INSERT INTO notifications (user_key, kind, actor_key, actor_name, title, excerpt, link, dedupe_key)
-          VALUES (${ownerKey(peer, users.target.wca_id)}, 'friend_message', ${ownerKey(uid, users.current.wca_id)},
-            ${users.current.display_name.slice(0, 100)}, '好友聊天 / Friend chat', '', ${`/friends?view=chats&peer=${uid}`}, ${`friend-chat:${c.id}`})
-          ON CONFLICT (user_key, kind, dedupe_key) WHERE dedupe_key IS NOT NULL DO UPDATE
-          SET actor_key = EXCLUDED.actor_key, actor_name = EXCLUDED.actor_name, link = EXCLUDED.link,
-              read_at = NULL, created_at = clock_timestamp()`;
+        const recipientKey = ownerKey(peer, users.target.wca_id);
+        const notificationKey = `friend-chat:${c.id}`;
+        // Keep one inbox row per chat, with a fresh ID for delivery and tap deduplication.
+        await tx`DELETE FROM notifications WHERE user_key = ${recipientKey}
+          AND kind = 'friend_message' AND dedupe_key = ${notificationKey}`;
+        await tx`INSERT INTO notifications (user_key, kind, actor_key, actor_name, title, excerpt, link, dedupe_key, created_at)
+          VALUES (${recipientKey}, 'friend_message', ${ownerKey(uid, users.current.wca_id)},
+            ${users.current.display_name.slice(0, 100)}, '好友聊天 / Friend chat', '', ${`/friends?view=chats&peer=${uid}`}, ${notificationKey}, clock_timestamp())`;
         return { message: toMessage(rows[0]), replay: false };
       }) as { message: ChatMessage; replay: boolean };
     },

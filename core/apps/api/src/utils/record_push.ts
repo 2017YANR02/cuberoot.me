@@ -1,8 +1,10 @@
 import { dueCompetitionReminders, parseCompetitionNotificationPreferences, COMPETITION_REMINDER_GRACE_MS } from '@cuberoot/shared/competition-notifications';
 import { NOTIFICATION_PUSH_KINDS } from '@cuberoot/shared/notification-push';
 import { fetchCompetitionRegistration } from './competition_notifications.js';
+import { isChatUuid } from '@cuberoot/shared/chat';
+import { notificationActionText } from './notify.js';
 import { randomBytes } from 'node:crypto';
-import { query, withTransaction } from '../db/connection.js';
+import { query, withTransaction, type QueryRunner } from '../db/connection.js';
 import { ApnsError, sendApnsRecord, type ApnsEnvironment } from './apns.js';
 import { drainMonitorAlerts } from './monitor_alerts.js';
 import { pushConfigured, type PushProvider } from './push_provider.js';
@@ -10,9 +12,17 @@ import { sendRecordPush } from './getui.js';
 import { sendHuawei } from './huawei_push.js';
 import { ExpiredWnsChannel, sendWns } from './wns.js';
 
-const publicMonitorTitles = new Set(['CubeRoot 服务异常', 'CubeRoot 封禁同步需处理', 'CubeRoot 自动停站',
-  'CubeRoot API 服务异常', 'CubeRoot AI 监控异常', 'CubeRoot AI 监控已恢复', 'CubeRoot 访问量提醒',
-  'CubeRoot 访问情况待核对', 'CubeRoot 通知通路测试']);
+// Chat inbox rows aggregate a conversation without copying private text into the inbox.
+async function incomingChatBody(run: QueryRunner, key: string | null, recipient: string | null) {
+  const conversationId = key?.startsWith('friend-chat:') ? key.slice('friend-chat:'.length) : null;
+  if (!recipient || !isChatUuid(conversationId)) return '';
+  const [message] = await run<{ body: string }>(`SELECT m.body FROM friend_chat_conversations c
+    JOIN friend_chat_messages m ON m.conversation_id = c.id
+    WHERE c.id = ? AND ?::bigint IN (c.user_low_id, c.user_high_id)
+      AND m.sender_user_id = CASE WHEN c.user_low_id = ? THEN c.user_high_id ELSE c.user_low_id END
+    ORDER BY m.sequence DESC LIMIT 1`, [conversationId, recipient, recipient]);
+  return message?.body ?? '';
+}
 
 const competitionKinds = "'comp_announcement', 'comp_registration_open', 'comp_registration_close'";
 const ownerMatch = `((d.user_id IS NOT NULL AND n.user_key IN (u.wca_id, 'u' || u.id::text))
@@ -55,8 +65,8 @@ export async function sweepRecordPush(): Promise<void> {
   // an in-flight send, then removes the device and all queued deliveries atomically.
   for (let index = 0; index < 30; index++) {
     const processed = await withTransaction(async run => {
-      const rows = await run<{ id: number; installation_id: string; provider: PushProvider; environment: ApnsEnvironment; app_id: string; client_id: string; notification_id: number; title: string; excerpt: string; link: string; attempts: number; kind: string; dedupe_key: string | null; user_id: string; push_version: number; created_at: string; preferences: unknown; followed_at: number | null; preferences_at: string | null }>(
-        `SELECT p.id, d.installation_id, d.provider, d.environment, p.attempts, p.notification_id, d.app_id, d.client_id, n.title, n.excerpt, n.link, n.kind, n.dedupe_key, n.created_at, d.user_id, d.push_version,
+      const rows = await run<{ id: number; installation_id: string; provider: PushProvider; environment: ApnsEnvironment; app_id: string; client_id: string; notification_id: number; actor_name: string; title: string; excerpt: string; link: string; attempts: number; kind: string; dedupe_key: string | null; user_id: string; push_version: number; created_at: string; preferences: unknown; followed_at: number | null; preferences_at: string | null }>(
+        `SELECT p.id, d.installation_id, d.provider, d.environment, p.attempts, p.notification_id, d.app_id, d.client_id, n.actor_name, n.title, n.excerpt, n.link, n.kind, n.dedupe_key, n.created_at, d.user_id, d.push_version,
            pref.preferences, pref.updated_at AS preferences_at, f.created_at AS followed_at
          FROM notification_push_deliveries p JOIN notification_push_devices d USING (installation_id)
          JOIN notifications n ON n.id = p.notification_id LEFT JOIN app_users u ON u.id = d.user_id
@@ -99,13 +109,12 @@ export async function sweepRecordPush(): Promise<void> {
           WHERE n.id = ? AND ${ownerMatch} AND ${supported} AND u.merged_into_user_id IS NULL`, [row.installation_id, row.notification_id]);
         if (!allowed.length) return true;
         const publicKind = NOTIFICATION_PUSH_KINDS.find(kind => kind !== 'inbox' && kind === row.kind);
-        // Keep private content inside the authenticated inbox. This also covers future inbox categories.
-        const message = publicKind
-          ? { kind: publicKind, link: row.link, title: row.title, excerpt: row.excerpt }
-          : { kind: 'inbox' as const, link: '/notifications', title: 'CubeRoot',
-              excerpt: row.kind === 'monitor_alert' ? (publicMonitorTitles.has(row.title) ? row.title : '监控通知 / Monitor alert')
-                : row.kind === 'wca_result_change' ? '往期成绩变更 / Result change' : '你有一条新消息 / New message' };
-        const input = { ...message, clientId: row.client_id, requestId: randomBytes(16).toString('hex'),
+        const chatBody = row.kind === 'friend_message' ? await incomingChatBody(run, row.dedupe_key, row.user_id) : '';
+        const title = [row.actor_name, row.title].filter(Boolean).join(' · ') || 'CubeRoot';
+        const excerpt = chatBody || row.excerpt || notificationActionText(row.kind) || row.title || title;
+        const kind = publicKind ?? 'inbox';
+        const input = { title, excerpt, kind, link: publicKind ? row.link : '/notifications',
+          clientId: row.client_id, requestId: randomBytes(16).toString('hex'),
           notificationId: Number(row.notification_id), recipientUid: row.user_id == null ? undefined : String(row.user_id), pushVersion: row.push_version, expiresAt };
         switch (row.provider) {
           case 'apns': await sendApnsRecord(row.app_id, row.environment, input); break;

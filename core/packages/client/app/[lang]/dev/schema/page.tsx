@@ -624,6 +624,7 @@ const TABLES: Table[] = [
 ];
 
 const MIGRATIONS: { n: number; slug: string; desc: Bi }[] = [
+  { n: 381, slug: 'cubiq_nav_site', desc: { zh: '网址导航收录 CFOP 视频复盘工具 cubiq。', en: 'List cubiq in the directory for CFOP video reconstruction.' } },
   { n: 380, slug: 'guest_competition_push', desc: { zh: '游客设备按国家订阅公开比赛公示。', en: 'Country subscriptions for competition announcements on guest devices.' } },
   { n: 379, slug: 'competition_late_cube_connection', desc: { zh: '记录打乱发放后才连接的智能魔方，沿用本把原始截止时间。', en: 'Preserve the original attempt deadline when a smart cube connects after scramble release.' } },
   { n: 381, slug: 'competition_result_verification', desc: { zh: '保存双败申报和裁判核验、逐局录像、赛事取消资格及周赛复核索引。', en: 'Store duel claims and judge verification, game evidence, event disqualifications, and an index for weekly reviews.' } },

@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import jwt from 'jsonwebtoken';
 import { notificationOpenUrl } from '@cuberoot/shared/notification-push';
-import { pushTtlSeconds, pushOpen, type NotificationPushInput } from './push_message.js';
+import { fitPushBody, pushTtlSeconds, pushOpen, type NotificationPushInput } from './push_message.js';
 
 export function huaweiConfig(appId: string) {
   const project = process.env.HUAWEI_PUSH_PROJECT_ID ?? '';
@@ -38,13 +38,18 @@ export async function sendHuawei(appId: string, input: NotificationPushInput, so
   if (!config) throw new Error('Huawei push not configured');
   const uri = notificationOpenUrl(appId, pushOpen(input));
   const category = huaweiCategories.get(sourceKind) ?? 'MARKETING';
+  const ttl = pushTtlSeconds(input);
+  const requestBody = (body: string, tokens: string[]) => JSON.stringify({
+    payload: { notification: { category, title: input.title, body, clickAction: { actionType: 1, uri },
+      foregroundShow: true, notifyId: input.notificationId % 2147483646 + 1 } },
+    target: { token: tokens }, pushOptions: { ttl },
+  });
+  const body = fitPushBody(input.excerpt || input.title, 4096, text => requestBody(text, []));
   const token = await serviceToken(config.keyFile);
   const response = await fetch(`https://push-api.cloud.huawei.com/v3/${config.project}/messages:send`, {
     method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10000),
     headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token, 'push-type': '0' },
-    body: JSON.stringify({ payload: { notification: { category, title: input.title, body: input.excerpt || input.title,
-      clickAction: { actionType: 1, uri }, foregroundShow: true, notifyId: input.notificationId % 2147483646 + 1 } },
-      target: { token: [input.clientId] }, pushOptions: { ttl: pushTtlSeconds(input) } }),
+    body: requestBody(body, [input.clientId]),
   });
   if (response.status === 401) cached = undefined;
   if (!response.ok) throw new Error(`huawei push ${response.status}`);

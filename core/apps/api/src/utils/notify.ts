@@ -117,6 +117,12 @@ const KIND_TEXT: Record<NotificationKind, Record<MailLang, string>> = {
   sponsor_claim_revoked: { zh: '解除了你的赞助认领', en: 'revoked your supporter claim' },
 };
 
+export function notificationActionText(kind: string): string {
+  if (!Object.hasOwn(KIND_TEXT, kind)) return '';
+  const { zh, en } = KIND_TEXT[kind as NotificationKind];
+  return `${zh} / ${en}`;
+}
+
 /** 邮件里的固定文案。 */
 const UI: Record<MailLang, { view: string; unsub: string }> = {
   zh: { view: '查看', unsub: '不想再收到这类邮件?点此退订' },
@@ -218,11 +224,16 @@ function mailBody(
   return { subject, html, text };
 }
 
+/** Retain enough text for the largest supported push payload (WNS, 5000 bytes). */
+export function inboxExcerpt(text: string): string {
+  return Array.from(text).slice(0, 5000).join('');
+}
+
 /** Write only the inbox rows, using the caller's transaction when needed. */
 export async function insertNotifications(input: NotifyInput, run: QueryRunner) {
   const actor = input.actorKey;
   const targets = [...new Set(input.recipients.filter((r): r is string => !!r && r !== actor))];
-  const excerpt = input.excerpt.slice(0, 500);
+  const excerpt = inboxExcerpt(input.excerpt);
   const title = input.title.slice(0, 200);
 
   const insertedTargets: string[] = [];
@@ -254,7 +265,7 @@ export async function notify(input: NotifyInput): Promise<void> {
         if (!target) continue;
         const { to, langs } = target;
         const unsubUrl = `${API}/v1/notifications/unsubscribe?t=${encodeURIComponent(signUnsubToken(key))}`;
-        const { subject, html, text } = mailBody({ ...input, excerpt, title }, kindText, unsubUrl, langs);
+        const { subject, html, text } = mailBody({ ...input, excerpt: Array.from(excerpt).slice(0, 500).join(''), title }, kindText, unsubUrl, langs);
         await sendEmail({
           to, subject, html, text,
           // 一键退订:客户端 POST 同一 URL(RFC 8058),不需要用户点进网页。

@@ -25,3 +25,18 @@ export function pushTtlSeconds(input: NotificationPushInput): number {
   if (seconds < 1) throw new Error('Expired push message');
   return seconds;
 }
+
+/** Preserve the full body when it fits, accounting for the wire format and routing metadata. */
+export function fitPushBody(text: string, maxBytes: number, serialize: (body: string) => string): string {
+  const fits = (value: string) => Buffer.byteLength(serialize(value)) <= maxBytes;
+  if (fits(text)) return text;
+  const characters = Array.from(text);
+  let low = 0;
+  let high = characters.length;
+  while (low < high) {
+    const mid = Math.ceil((low + high) / 2);
+    if (fits(characters.slice(0, mid).join('') + '…')) low = mid;
+    else high = mid - 1;
+  }
+  return characters.slice(0, low).join('') + '…';
+}

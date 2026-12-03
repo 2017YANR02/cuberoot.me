@@ -1,5 +1,6 @@
 import { type TeachingConversationActorRole } from '@cuberoot/shared/teaching';
 import { type TeachingActor } from '../../utils/teaching_platform_assertion.js';
+import { inboxExcerpt } from '../../utils/notify.js';
 import { sql } from '../../db/connection.js';
 import { type Tx, type ConversationActorScope, type JsonObject } from '../types.js';
 import { ConcealedTeachingPermissionDeniedException } from '../errors.js';
@@ -186,7 +187,7 @@ export async function appendConversationMessage(
         user_key, kind, actor_key, actor_name, title, excerpt, link, dedupe_key
       ) VALUES (
         ${String(recipient.owner_key)}, 'teaching_message', ${scope.actorOwnerKey},
-        ${displayName.slice(0, 100)}, ${subject}, ${body.slice(0, 500)}, ${link},
+        ${displayName.slice(0, 100)}, ${subject}, ${inboxExcerpt(body)}, ${link},
         ${`teaching-message:${conversationId}:${sequence}`}
       )
       ON CONFLICT (user_key, kind, dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING`;

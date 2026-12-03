@@ -50,14 +50,17 @@ try {
   const first = await repo.send(1, 2, firstInput);
   assert.equal(first.message.body, '你好\n😀');
   assert.equal(first.message.sequence, '1');
+  const [firstNotification] = await sql`SELECT id FROM notifications WHERE user_key='u2'`;
   const replay = await repo.send(1, 2, firstInput);
   assert.deepEqual(replay.message, first.message); assert.equal(replay.replay, true); checks++;
+  assert.equal((await sql`SELECT id FROM notifications WHERE user_key='u2'`)[0].id, firstNotification.id);
   await rejects(() => repo.send(1, 2, { ...firstInput, body: 'changed' }), 'IDEMPOTENCY_CONFLICT');
   await rejects(() => repo.send(3, 2, input()), 'CHAT_UNAVAILABLE');
   await rejects(() => repo.messages(3, 2), 'CHAT_NOT_FOUND');
   await rejects(() => repo.read(3, 2, '1'), 'CHAT_NOT_FOUND');
   const duplicate = input('retry');
   const duplicates = await Promise.all(Array.from({ length: 5 }, () => repo.send(1, 2, duplicate)));
+  assert.notEqual((await sql`SELECT id FROM notifications WHERE user_key='u2'`)[0].id, firstNotification.id);
   assert.equal(duplicates.filter((r) => !r.replay).length, 1); checks++;
   await Promise.all(Array.from({ length: 12 }, (_, i) => repo.send(i % 2 ? 1 : 2, i % 2 ? 2 : 1, input(String(i)))));
   const all = await repo.messages(2, 1);

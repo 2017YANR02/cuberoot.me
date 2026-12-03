@@ -1,4 +1,4 @@
-import { pushOpen, pushExpiry, type NotificationPushInput } from './push_message.js';
+import { fitPushBody, pushOpen, pushExpiry, type NotificationPushInput } from './push_message.js';
 import { readFileSync } from 'node:fs';
 import { connect, type ClientHttp2Session } from 'node:http2';
 import jwt from 'jsonwebtoken';
@@ -42,9 +42,10 @@ function sessionFor(origin: string, identity: string): ClientHttp2Session {
 export type ApnsRecordInput = NotificationPushInput;
 export function apnsPayload(input: ApnsRecordInput) {
   const opened = pushOpen(input);
-  return { aps: { alert: { title: Array.from(input.title).slice(0, 80).join(''),
-    body: Array.from(input.excerpt || input.title).slice(0, 400).join('') }, sound: 'default', 'thread-id': opened.kind },
-  ...opened };
+  const payload = (body: string) => ({ aps: { alert: { title: input.title, body },
+    sound: 'default', 'thread-id': opened.kind }, ...opened });
+  const body = fitPushBody(input.excerpt || input.title, 4096, text => JSON.stringify(payload(text)));
+  return payload(body);
 }
 export async function sendApnsRecord(appId: string, environment: ApnsEnvironment, input: ApnsRecordInput): Promise<void> {
   const config = apnsConfig(appId, environment);

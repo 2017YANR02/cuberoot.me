@@ -1152,12 +1152,22 @@ accountAuthRoutes.post('/auth/site-settings', bodyLimit({ maxSize: 8192 }), asyn
   const uid = await requireAppUserId(c);
   const body = await c.req.json().catch(() => null);
   if (body?.expectedUid !== uid) return c.json({ error: 'Account changed' }, 409);
+  const ids: unknown = body.dismissIds ?? [];
+  if (!Array.isArray(ids) || ids.length > 100 || !ids.every(id => Number.isSafeInteger(id) && id > 0)) {
+    return c.json({ error: 'Invalid notice IDs' }, 400);
+  }
   const seed = decodeSiteSettings(body.seed);
   const patch = decodeSiteSettingsPatch(body.patch);
   if (!seed || !patch) return c.json({ error: 'Invalid site settings' }, 400);
   const [row] = await query<{ site_settings: SiteSettings }>(
     `UPDATE app_users SET site_settings = COALESCE(site_settings, ?::jsonb) || ?::jsonb
-     WHERE id = ? AND merged_into_user_id IS NULL RETURNING site_settings`, [seed, patch, uid]);
+       || jsonb_build_object('dismissedHomeNotices',
+          COALESCE(site_settings->'dismissedHomeNotices', '{}'::jsonb) || COALESCE((
+            SELECT jsonb_object_agg(id::text, TRUE) FROM page_notices
+            WHERE path = '/' AND (placement = 'home_featured' OR dismissible)
+              AND id IN (SELECT key::bigint FROM jsonb_object_keys(?::jsonb) AS key)
+          ), '{}'::jsonb))
+     WHERE id = ? AND merged_into_user_id IS NULL RETURNING site_settings`, [seed, patch, Object.fromEntries(ids.map(id => [id, true])), uid]);
   if (!row) return c.json({ error: 'Account changed' }, 409);
   return c.json({ uid, settings: row.site_settings });
 });

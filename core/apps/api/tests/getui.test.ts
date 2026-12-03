@@ -19,9 +19,10 @@ describe('Getui record transport', () => {
   });
   it('emits online and manufacturer notifications with bounded unicode text and an owned URL', () => {
     const payload = recordPushPayload({ ...input, title: '🌍'.repeat(40), excerpt: '中'.repeat(120) });
-    expect(Array.from(payload.push_message.notification.title)).toHaveLength(32);
+    expect(Array.from(payload.push_message.notification.title)).toHaveLength(40);
     expect(payload.push_channel.android.ups.notification.body).toBe('中'.repeat(100));
-    expect(payload.push_channel.android.ups.notification).toEqual(payload.push_message.notification);
+    expect(payload.push_message.notification.body).toBe('中'.repeat(120));
+    expect(Array.from(payload.push_channel.android.ups.notification.title)).toHaveLength(32);
     expect(payload.push_message.notification.url).toBe('https://cuberoot.me' + input.link);
     for (const link of ['//evil.test', '/account', '/wca/comp/../account', 'https://evil.test']) {
       expect(() => recordPushPayload({ ...input, link })).toThrow();

@@ -42,15 +42,18 @@ export function recordPushPayload(input: NotificationPushInput & { requestId: st
   const deepLink = notificationOpenUrl(appId, opened);
   const intent = deepLink.replace(appId + ':', 'intent:') + '#Intent;scheme=' + appId
     + ';launchFlags=0x14000000;package=' + appId + ';component=' + appId + '/me.cuberoot.app.MainActivity;end';
+  const title = Array.from(input.title);
+  const body = Array.from(input.excerpt || input.title);
   const notification = {
-    title: Array.from(input.title).slice(0, 32).join(''),
-    body: Array.from(input.excerpt || input.title).slice(0, 100).join(''),
     ...((input.pushVersion ?? 1) >= 2 ? { click_type: 'intent', intent } : { click_type: 'url', url: recordPushUrl(input.link) }),
     notify_id: (input.notificationId % 2_147_483_646) + 1,
   };
   return { request_id: input.requestId, audience: { cid: [input.clientId] },
-    settings: { ttl: Math.max(1, Math.floor(pushExpiry(input) - Date.now())) }, push_message: { notification },
-    push_channel: { android: { ups: { notification } } } };
+    settings: { ttl: Math.max(1, Math.floor(pushExpiry(input) - Date.now())) }, push_message: { notification: {
+      ...notification, title: title.slice(0, 50).join(''), body: body.slice(0, 256).join(''),
+      ...(body.length > 256 && { big_text: body.slice(0, 512).join('') }),
+    } },
+    push_channel: { android: { ups: { notification: { ...notification, title: title.slice(0, 32).join(''), body: body.slice(0, 100).join('') } } } } };
 }
 
 export async function sendRecordPush(appId: string, input: Parameters<typeof recordPushPayload>[0]): Promise<void> {

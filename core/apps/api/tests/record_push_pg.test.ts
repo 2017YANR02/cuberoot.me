@@ -19,7 +19,7 @@ vi.mock('../src/utils/recon_helpers.js', () => ({ requireAuth: async () => {
   if (!mocks.authenticated) throw new HTTPException(401);
   return { wcaId: mocks.owner };
 } }));
-vi.mock('../src/utils/notify.js', () => ({ rememberLang: vi.fn(), verifyUnsubToken: vi.fn() }));
+vi.mock('../src/utils/notify.js', async importOriginal => ({ ...await importOriginal<typeof import('../src/utils/notify.js')>(), rememberLang: vi.fn(), verifyUnsubToken: vi.fn() }));
 vi.mock('../src/utils/account.js', () => ({ publicUserIdsForOwnerKeys: vi.fn() }));
 import { notificationRoutes } from '../src/routes/notifications';
 import { sweepRecordPush } from '../src/utils/record_push';
@@ -34,7 +34,7 @@ describe.skipIf(process.env.RECORD_PUSH_TEST_PG !== '1')('record push migration,
     sql = postgres({ host: process.env.RECORD_PUSH_TEST_SOCKET ?? '127.0.0.1', port: 5433, user: 'postgres', password: 'dev', database: 'cuberoot_db', max: 2, connection: { search_path: schema } });
     await sql.unsafe(`CREATE SCHEMA "${schema}"`);
     await sql.unsafe(`CREATE TABLE app_users (id BIGINT PRIMARY KEY, wca_id TEXT, merged_into_user_id BIGINT, country_iso2 TEXT);
-      CREATE TABLE notifications (id BIGSERIAL PRIMARY KEY, user_key TEXT, kind TEXT, title TEXT, excerpt TEXT, link TEXT, dedupe_key TEXT, created_at TIMESTAMPTZ DEFAULT NOW());
+      CREATE TABLE notifications (id BIGSERIAL PRIMARY KEY, user_key TEXT, kind TEXT, actor_name TEXT NOT NULL DEFAULT '', title TEXT, excerpt TEXT, link TEXT, dedupe_key TEXT, created_at TIMESTAMPTZ DEFAULT NOW());
       INSERT INTO app_users VALUES (1, '2017TEST01', NULL), (2, NULL, NULL);`);
     await sql.unsafe(await readFile(new URL('../migrations/0239_record_push.sql', import.meta.url), 'utf8'));
     await sql.unsafe(await readFile(new URL('../migrations/0255_ios_record_push.sql', import.meta.url), 'utf8'));
@@ -170,7 +170,7 @@ describe.skipIf(process.env.RECORD_PUSH_TEST_PG !== '1')('record push migration,
     }
   });
 
-  it('fans out private and future inbox kinds only to a bound v3 recipient using redacted alerts', async () => {
+  it('fans out private and future inbox kinds only to a bound v3 recipient with their stored content', async () => {
     await sql`TRUNCATE notification_push_devices, notifications, competition_notification_preferences, comp_follows CASCADE`;
     mocks.send.mockReset();
     mocks.apns.mockReset();
@@ -188,9 +188,51 @@ describe.skipIf(process.env.RECORD_PUSH_TEST_PG !== '1')('record push migration,
     await sweepRecordPush();
     expect(mocks.send).toHaveBeenCalledTimes(2);
     for (const [,input] of mocks.send.mock.calls) {
-      expect(input).toMatchObject({ kind: 'inbox', link: '/notifications', recipientUid: '1', title: 'CubeRoot', clientId: 'device-token-test-3' });
-      expect(JSON.stringify(input)).not.toContain('private');
+      expect(input).toMatchObject({ kind: 'inbox', link: '/notifications', recipientUid: '1', clientId: 'device-token-test-3' });
     }
+    expect(mocks.send.mock.calls.map(([, input]) => [input.title, input.excerpt])).toEqual(expect.arrayContaining([
+      ['private name', 'private score'], ['private title', 'private text'],
+    ]));
+  });
+
+  it('puts the sender, subject and inbox text in the iOS lock-screen alert', async () => {
+    mocks.apns.mockReset();
+    mocks.authenticated = true;
+    mocks.owner = 'u1';
+    const apple = { ...device, installationId: randomUUID(), clientId: 'ab'.repeat(32), provider: 'apns', environment: 'sandbox', pushVersion: 3 };
+    expect((await request('PUT', apple)).status).toBe(200);
+    const comment = '现在44步也能sub3了。'.repeat(38);
+    await sql`INSERT INTO notifications (user_key, kind, actor_name, title, excerpt, link) VALUES
+      ('u1', 'recon_comment', '王睿庆', '南昌冬季赛2026', ${comment}, '/recon/123'),
+      ('u2', 'recon_comment', '其他用户', '其他复盘', '其他评论', '/recon/456')`;
+    await sweepRecordPush();
+    expect(mocks.apns.mock.calls).toHaveLength(1);
+    const { apnsPayload } = await import('../src/utils/apns');
+    expect(apnsPayload(mocks.apns.mock.calls[0][2])).toMatchObject({
+      kind: 'inbox', link: '/notifications', recipientUid: '1',
+      aps: { alert: { title: '王睿庆 · 南昌冬季赛2026', body: comment } },
+    });
+  });
+
+  it('previews the latest incoming chat, friend actions and monitor details', async () => {
+    await sql`TRUNCATE notification_push_devices, notifications CASCADE`;
+    await sql.unsafe(await readFile(new URL('../migrations/0249_friend_chat.sql', import.meta.url), 'utf8'));
+    const chat = randomUUID();
+    await sql`INSERT INTO friend_chat_conversations(id,user_low_id,user_high_id) VALUES (${chat},1,2)`;
+    await sql`INSERT INTO friend_chat_messages(conversation_id,sequence,sender_user_id,client_message_id,body)
+      VALUES (${chat},1,2,${randomUUID()},'第一条'), (${chat},2,2,${randomUUID()},'第二条'), (${chat},3,1,${randomUUID()},'自己的回复')`;
+    mocks.send.mockReset();
+    mocks.authenticated = true;
+    mocks.owner = 'u1';
+    expect((await request('PUT', { ...device, pushVersion: 3 })).status).toBe(200);
+    await sql`INSERT INTO notifications(user_key,kind,title,excerpt,link,dedupe_key) VALUES
+      ('u1','friend_message','好友聊天','','/friends',${'friend-chat:' + chat}),
+      ('u1','friend_request','好友','','/friends',NULL),
+      ('u1','monitor_alert','反馈回复','实际内容','/feedback/admin',NULL)`;
+    await sweepRecordPush();
+    expect(mocks.send.mock.calls.map(([, input]) => input.excerpt).sort()).toEqual([
+      '第二条', '申请添加你为好友 / sent you a friend request', '实际内容',
+    ].sort());
   });
 
   it('delivers only new public announcements for the guest device countries', async () => {
