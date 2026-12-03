@@ -71,11 +71,25 @@ function PersonResultChanges({ wcaId, isZh, results, comps }: { wcaId: string; i
   const chartRows = [
     ...summary.penalties.map(([seconds, count]) => ({
       key: `penalty-${seconds}`, label: `+${seconds}`, count,
+      color: seconds === 2 ? 'var(--signal-info)' : seconds === 4 ? 'var(--signal-warning)' : `color-mix(in srgb, var(--accent) ${100 - 180 / seconds}%, var(--signal-info))`,
     })),
-    { key: 'dnf', label: 'DNF', count: summary.dnf },
-    { key: 'cancelled', label: tr({ zh: '未晋级', en: 'Did not advance' }), count: summary.cancelled },
+    { key: 'dnf', label: 'DNF', count: summary.dnf, color: 'var(--destructive)' },
+    { key: 'cancelled', label: tr({ zh: '未晋级', en: 'Did not advance' }), count: summary.cancelled, color: 'var(--muted-foreground)' },
   ].filter(row => row.count > 0);
-  const chartMax = Math.max(1, ...chartRows.map(row => row.count));
+  const total = chartRows.reduce((sum, row) => sum + row.count, 0);
+  let cumulative = 0;
+  const slices = chartRows.map(row => {
+    const start = cumulative;
+    cumulative += row.count;
+    const angle = (start + row.count / 2) / total * Math.PI * 2;
+    const radius = chartRows.length === 1 ? 0 : 34;
+    return {
+      ...row,
+      stop: `${row.color} ${start / total}turn ${cumulative / total}turn`,
+      left: `${50 + radius * Math.sin(angle)}%`,
+      top: `${50 - radius * Math.cos(angle)}%`,
+    };
+  });
 
   return (
     <section className="wp-card wp-rc-card">
@@ -83,18 +97,18 @@ function PersonResultChanges({ wcaId, isZh, results, comps }: { wcaId: string; i
         <h2 className="wp-rc-title">{tr({ zh: '成绩变更', en: 'Result changes'
         })}</h2>
       </div>
-      {chartRows.length > 0 && <dl className="wp-rc-chart" aria-label={tr({ zh: '以下成绩变更，按把统计', en: 'Result changes below, counted per attempt' })}>
-        {chartRows.map(row => <div className="wp-rc-chart-row" key={row.key}>
-          <dt>{row.label}</dt>
-          <dd>
-            <span className="wp-rc-chart-track" aria-hidden="true">
-              <span className="wp-rc-chart-bar" style={{ width: `${row.count / chartMax * 100}%` }} />
-            </span>
-            <span className="wp-rc-chart-count">{tr({ zh: `${row.count} 把`, en: `${row.count}` })}</span>
-          </dd>
-        </div>)}
-      </dl>}
       <div className="wp-rc-groups">
+        {chartRows.length > 0 && <div className="wp-rc-chart">
+          <span aria-hidden="true" className="wp-rc-pie" style={{ background: slices.length === 1 ? slices[0].color : `conic-gradient(${slices.map(slice => slice.stop).join(', ')})` }}>
+            {slices.map(slice => <span key={slice.key} style={{ left: slice.left, top: slice.top }}>{slice.count}</span>)}
+          </span>
+          <dl aria-label={tr({ zh: '以下成绩变更，按把统计', en: 'Result changes below, counted per attempt' })}>
+            {chartRows.map(row => <div className="wp-rc-chart-row" key={row.key}>
+              <dt><span aria-hidden="true" style={{ background: row.color }} />{row.label}</dt>
+              <dd className="sr-only">{row.count}</dd>
+            </div>)}
+          </dl>
+        </div>}
         {groups.map(({ rows }) => <CompetitionChanges key={rows[0].change.id} changes={rows} isZh={isZh} comp={compById.get(rows[0].change.competitionId ?? '')} />)}
       </div>
     </section>

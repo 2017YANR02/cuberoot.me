@@ -1,5 +1,5 @@
 /* Sum-of-Ranks 个人最优组合工具 (.sor-tool / .sor-pb) — 排名页(/wca/results)与选手页共用 */
-.sor-tool-hint { font-size: 13px; color: var(--faint-foreground); }
+.sor-tool-hint { font-size: var(--wp-type-body, 13px); color: var(--faint-foreground); }
 
 .sor-pb {
   display: flex; flex-direction: column; gap: 8px;
@@ -7,13 +7,13 @@
   background: color-mix(in srgb, var(--foreground) 4%, transparent);
   border: 1px solid color-mix(in srgb, var(--foreground) 8%, transparent);
 }
-.sor-pb-type { font-size: 12px; color: var(--muted-foreground); min-width: 30px; }
+.sor-pb-type { font-size: var(--wp-type-label, 12px); color: var(--muted-foreground); min-width: 30px; }
 .sor-pb-rank { font-weight: 700; font-variant-numeric: tabular-nums; }
 .sor-pb-events { display: inline-flex; align-items: center; gap: 2px; }
 .sor-pb-events :is(img, svg) { width: 20px; height: 20px; }
-.sor-pb-note { font-size: 12px; color: var(--faint-foreground); }
+.sor-pb-note { font-size: var(--wp-type-label, 12px); color: var(--faint-foreground); }
 .sor-pb-rank-line { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.sor-pb-count { font-size: 12px; color: var(--muted-foreground); }
+.sor-pb-count { font-size: var(--wp-type-label, 12px); color: var(--muted-foreground); }
 /* 组合横向流式排布 → 一行多个,省纵向空间;每个组合自带浅底 chip 区分边界 */
 .sor-pb-combos { list-style: none; margin: 2px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 .sor-pb-combo { display: flex; }
@@ -29,7 +29,7 @@
   border-color: color-mix(in srgb, var(--accent) 30%, transparent);
 }
 .sor-pb-expand {
-  margin-top: 8px; background: none; cursor: pointer; font-size: 13px;
+  margin-top: 8px; background: none; cursor: pointer; font-size: var(--wp-type-body, 13px);
   padding: 4px 12px; border-radius: 6px;
   border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
   color: var(--accent);
@@ -38,7 +38,7 @@
 .sor-pb-expand:disabled { opacity: 0.6; cursor: default; }
 .sor-pb-expand-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 8px; }
 .sor-pb-expand-row .sor-pb-expand { margin-top: 0; }
-.sor-pb-collapse { background: none; border: none; color: var(--muted-foreground); font-size: 13px; cursor: pointer; padding: 4px 0; }
+.sor-pb-collapse { background: none; border: none; color: var(--muted-foreground); font-size: var(--wp-type-body, 13px); cursor: pointer; padding: 4px 0; }
 .sor-pb-collapse:hover { text-decoration: underline; color: var(--foreground); }
 
 /* 组合剖析:必选(支柱)/ 随意(自由项,带出现比例)/ 必避(毒药) */
@@ -50,7 +50,7 @@
 .sor-pb-anat-row { display: flex; align-items: flex-start; gap: 10px; }
 .sor-pb-anat-label {
   flex: none; min-width: 32px; padding-top: 2px;
-  font-size: 12px; color: var(--muted-foreground); cursor: default;
+  font-size: var(--wp-type-label, 12px); color: var(--muted-foreground); cursor: default;
 }
 .sor-pb-anat-pillar { color: var(--signal-success); }
 .sor-pb-anat-poison { color: var(--destructive); }
@@ -58,4 +58,4 @@
 .sor-pb-anat-items :is(img, svg) { width: 20px; height: 20px; }
 .sor-pb-anat-dim { opacity: 0.45; }
 .sor-pb-anat-free { display: inline-flex; align-items: center; gap: 2px; }
-.sor-pb-anat-pct { font-size: 11px; color: var(--faint-foreground); font-variant-numeric: tabular-nums; }
+.sor-pb-anat-pct { font-size: var(--wp-type-caption, 11px); color: var(--faint-foreground); font-variant-numeric: tabular-nums; }

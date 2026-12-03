@@ -73,7 +73,9 @@
 .recon-more[data-expanded="true"] .recon-more-items > * { pointer-events: auto; }
 .recon-more-copy { transform: translateX(var(--action-offset)); }
 .recon-more-download { transform: translateX(calc(2 * var(--action-offset))); }
-.recon-more-edit { transform: translateX(calc(3 * var(--action-offset))); }
+.recon-more-share, .recon-more-edit { transform: translateX(calc(3 * var(--action-offset))); }
+
+.recon-more-share + .recon-more-edit { transform: translateX(calc(4 * var(--action-offset))); }
 
 @media (max-width: 390px) {
   .detail-notation-toolbar:has(.recon-more) { column-gap: 4px; }

@@ -71,10 +71,10 @@
   background: var(--background);
 }
 
-/* 全局固定浮层的 z-index 比这里高一大截(桌宠 100000、会员提醒 900),在会议里会压在控制条
+/* 全局固定浮层的 z-index 比这里高一大截(桌宠 100000),在会议里会压在控制条
    和聊天输入框上,连点击都被它的拖拽热区吃掉。全屏沉浸面用的是同一招(shell.css)。 */
-body:has(.meet-live) .clawd-deskpet,
-body:has(.meet-live) .mem-reminder {
+body:has(.meet-live) [data-membership-reminder] { display: none; }
+body:has(.meet-live) .clawd-deskpet {
   opacity: 0;
   visibility: hidden;
   pointer-events: none;

@@ -218,21 +218,6 @@
   font-family: inherit;
 }
 
-.detail-content-pane > .scramble-statistics {
-  box-sizing: border-box;
-  border: 1px solid var(--border-default);
-  border-radius: 8px;
-  padding: 8px 12px;
-}
-
-.detail-content-pane > .scramble-statistics :is(
-  .scramble-statistics-matrix + .scramble-statistics-header,
-  .scramble-statistics-group
-) {
-  border-top: 1px solid var(--border-default);
-  padding-top: 0.4rem;
-}
-
 /* --- 统计网格 --- */
 .detail-stats-grid {
   display: grid;
@@ -438,11 +423,6 @@
 
 .recon-btn-danger-sm:hover {
   background: color-mix(in srgb, var(--destructive) 12%, transparent) !important;
-}
-
-.detail-share-target {
-  display: inline-flex;
-  vertical-align: middle;
 }
 
 .compact-select-trigger.detail-title-edit {
@@ -824,7 +804,7 @@
 
 .same-comp-event-table .wp-cell-result {
   font-variant-numeric: tabular-nums;
-  font-weight: 600;
+  font-weight: inherit;
   color: var(--foreground);
 }
 
@@ -853,6 +833,11 @@
    会随角标抬升断成两段(当前把 hover 都中招),border 画在盒子下沿连续不受内联子元素影响。
    每格预留 2px 透明下边框 + justify-self:end 收缩贴住内容(数字 + 角标),hover/当前只切边框色,
    不增减边框 → 无布局跳动、线一整条。 */
+.same-comp-event-table .wp-att,
+.same-comp-event-table .record-badge,
+.same-comp-event-table .record-pr-rank {
+  font-weight: inherit;
+}
 .same-comp-event-table .wp-att {
   justify-self: end;
   border-bottom: 2px solid transparent;
@@ -868,7 +853,7 @@
 }
 .same-comp-event-table .same-comp-event-att-current {
   color: var(--accent);
-  font-weight: 700;
+  font-weight: inherit;
   border-bottom-color: currentColor;
 }
 /* 没复盘的成绩:静态白色,只悬停才提示可点(去复盘),虚线区别于有复盘的实线 */
@@ -887,7 +872,7 @@
 .same-comp-event-att-add {
   text-decoration: none;
   color: var(--accent);
-  font-weight: 700;
+  font-weight: inherit;
   transition: color 0.12s, border-color 0.12s;
 }
 .same-comp-event-table .same-comp-event-att-add:hover {
@@ -923,7 +908,7 @@
   /* ch 随字号 / 字重变(Inter 变体字重不同 → 数字步进不同 → 8.5ch 列宽不同):
      对齐 tbody 的字号 / 字重 / 字距,使表头 8.5ch 与下方成绩逐列同宽对齐 */
   font-size: 0.85rem;
-  font-weight: 400;
+  font-weight: inherit;
   letter-spacing: normal;
 }
 .same-comp-att-head-i {
@@ -933,7 +918,7 @@
 }
 .same-comp-event-table .wp-att-sub {
   font-size: 0.72rem;
-  font-weight: 400;
+  font-weight: inherit;
   line-height: 1.2;
   color: var(--muted-foreground);
   border-bottom: none;
@@ -959,6 +944,7 @@
 /* 表格基础布局 — 复制自 persons.css .wp-bycomp-table */
 .wp-table-scroll { overflow-x: auto; }
 .same-comp-event-table {
+  font-weight: 300;
   width: 100%;
   border-collapse: collapse;
   font-size: 0.85rem;
@@ -968,7 +954,7 @@
   text-align: left;
   background: color-mix(in srgb, var(--foreground) 3%, transparent);
   color: var(--muted-foreground);
-  font-weight: 500;
+  font-weight: inherit;
   font-size: 0.72rem;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -993,13 +979,13 @@
   /* 统一两字符轮次标签(Fi/R1/R2/R3)宽度 → 后随的「直播」chip 各行左缘对齐 */
   min-width: 1.4em;
   font-size: 0.78rem;
-  font-weight: 600;
+  font-weight: inherit;
 }
 .same-comp-event-table .wp-round-final,
 .same-comp-event-table .wp-round-semi,
 .same-comp-event-table .wp-round-quarter,
 .same-comp-event-table .wp-round-first { color: var(--muted-foreground); }
-.same-comp-event-table .wp-pos-first { color: var(--recon-pink); font-weight: 700; }
+.same-comp-event-table .wp-pos-first { color: var(--recon-pink); font-weight: inherit; }
 
 .same-comp-event-table .wp-th-info { display: inline-flex; align-items: center; gap: 3px; }
 .same-comp-event-table .wp-th-narrow { width: 50px; text-align: center !important; }
@@ -1013,7 +999,7 @@
   margin-left: 6px;
   padding: 0 5px;
   font-size: 0.62rem;
-  font-weight: 700;
+  font-weight: inherit;
   letter-spacing: 0.03em;
   line-height: 1.55;
   border-radius: 4px;

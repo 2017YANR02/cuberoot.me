@@ -41,6 +41,18 @@
   margin-bottom: 0.8rem;
 }
 
+.recon-page-header .recon-submit-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  margin-inline-start: auto;
+  padding: 0 12px;
+  font-size: 0.85rem;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
 .recon-page-header > div {
   min-width: 0;
 }
@@ -71,7 +83,7 @@
 }
 .recon-toolbar-event { order: 2; }
 .recon-toolbar .recon-actions { order: 3; }
-.recon-toolbar > .recon-search { order: 4; }
+.recon-toolbar > .recon-search { order: 4; flex: 1 1 160px; min-width: 0; }
 .recon-toolbar > .recon-grid-filters { order: 5; flex-basis: 100%; margin-bottom: 0; }
 .recon-grid-filters > .record-select { width: 9rem; max-width: 100%; }
 .recon-grid-filters .record-select-input::placeholder { color: var(--foreground); opacity: 1; }
@@ -143,10 +155,10 @@
   gap: 12px;
 }
 
-/* NOTE: 搜索框——表格任意可见列的自由文本搜索,紧贴头像右侧 */
+/* 复盘筛选栏搜索框 */
 .recon-search-input {
-  width: 160px;
-  padding: 7px 12px;
+  width: 100%;
+  padding-block: 7px;
   border-radius: 8px;
   border: 1px solid color-mix(in srgb, var(--foreground) 12%, transparent);
   background: color-mix(in srgb, var(--foreground) 5%, transparent);
@@ -155,10 +167,6 @@
   font-family: var(--font-sans);
   outline: none;
   transition: border-color 0.2s;
-}
-
-.recon-search-input::placeholder {
-  color: var(--faint-foreground);
 }
 
 .recon-search-input:focus {
@@ -599,7 +607,16 @@ img.recon-inline-flag {
   word-break: break-word;
 }
 
-.recon-featured { margin-bottom: 2rem; }
+.recon-featured {
+  padding-bottom: 1rem;
+  color-scheme: var(--site-color-scheme);
+  border-bottom: 1px solid light-dark(var(--border-default), var(--faint-foreground));
+  margin-bottom: 1rem;
+}
+
+.recon-featured > .recon-grid:last-child {
+  margin-bottom: 0;
+}
 
 /* Grouped title filter, rendered in CompactSelect's viewport-clamped popup. */
 .compact-select-popup.recon-filter-popup {

@@ -15,7 +15,7 @@ import Link from '@/components/AppLink';
 import { useEntryRouter as useRouter } from '@/hooks/useEntryRouter';
 import { useTranslation } from 'react-i18next';
 import { useQueryState, parseAsBoolean, parseAsStringEnum } from 'nuqs';
-import { CirclePlus, HelpCircle, TriangleAlert, LayoutGrid, List, TestTube2, Check, Bookmark } from '@app-foundation/icons/lucide';
+import { Plus, HelpCircle, TriangleAlert, LayoutGrid, List, TestTube2, Check, Bookmark } from '@app-foundation/icons/lucide';
 import type { ReconSolve } from '@cuberoot/shared';
 import { useReconStore, type SortKey, type SortDir } from '@/lib/recon-store';
 import {
@@ -957,9 +957,6 @@ export default function ReconListPage() {
                 ))}
               </div>}
             />
-            <Link href="/recon/submit" className="recon-add-btn" title={t('recon.add')} aria-label={t('recon.add')}>
-              <CirclePlus size={18} />
-            </Link>
             <Link
               href="/recon-about"
               className="recon-title-help"
@@ -998,19 +995,13 @@ export default function ReconListPage() {
           ) : null}
           <WcaAuth href={user?.wcaId ? `/recon/person/${user.wcaId}` : '/account'} />
         </div>
+        <Link href="/recon/submit" className="btn-primary recon-submit-link">
+          <Plus size={16} aria-hidden="true" />
+          {t('recon.addRecon')}
+        </Link>
       </div>
 
       {curationError && <p role="alert">{curationError}</p>}
-      {!favoritesOnly && (isAdmin || !!featuredRecons?.length) && (
-        <section className="recon-featured" aria-label={tr({ zh: '复盘', en: 'Reconstructions' })}>
-          <div className="recon-grid">
-            {featuredRecons?.map(solve => <CuratedReconCard key={solve.id} solve={solve} isZh={isZh}
-              href={getDetailUrl(solve)} {...curationActions(solve)} />)}
-          </div>
-          {featuredRecons?.length === 0 && isAdmin && <p>{tr({ zh: '点击复盘卡片上的星标，将精彩复盘加入精选。', en: 'Use the star on a solve card to add it to featured solves.' })}</p>}
-        </section>
-      )}
-
       {/* 工具栏：WCA 筛选 + 计数 + 登录；filter 全在表头 popover */}
       <div className="recon-toolbar">
         {viewMode !== 'list' && (
@@ -1057,11 +1048,22 @@ export default function ReconListPage() {
         <SearchInput
           value={filters.search}
           onChange={(v) => setFilter('search', v)}
-          placeholder={tr({ zh: '搜索', en: 'Search' })}
+          withSearchIcon
+          ariaLabel={tr({ zh: '搜索', en: 'Search' })}
           className="recon-search"
           inputClassName="recon-search-input"
         />
       </div>
+
+      {!favoritesOnly && (isAdmin || !!featuredRecons?.length) && (
+        <section className="recon-featured" aria-label={tr({ zh: '复盘', en: 'Reconstructions' })}>
+          <div className="recon-grid">
+            {featuredRecons?.map(solve => <CuratedReconCard key={solve.id} solve={solve} isZh={isZh}
+              href={getDetailUrl(solve)} {...curationActions(solve)} />)}
+          </div>
+          {featuredRecons?.length === 0 && isAdmin && <p>{tr({ zh: '点击复盘卡片上的星标，将精彩复盘加入精选。', en: 'Use the star on a solve card to add it to featured solves.' })}</p>}
+        </section>
+      )}
 
       {favoritesOnly && !user && <button type="button" className="btn-secondary" onClick={() => authActions.login()}>{tr({ zh: '登录后查看收藏夹', en: 'Sign in to view favorites' })}</button>}
       {user && favorites === null && curationError && <button type="button" className="btn-secondary" onClick={() => { setCurationError(null); setFavoriteRevision(value => value + 1); }}>{tr({ zh: '重试加载收藏夹', en: 'Retry loading favorites' })}</button>}

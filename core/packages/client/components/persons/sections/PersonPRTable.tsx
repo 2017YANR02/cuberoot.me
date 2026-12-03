@@ -139,7 +139,7 @@ export default function PersonPRTable({ profile, results, isZh, inclCancelled, m
         <div className="wp-error-inline">{t('历史排名加载失败', 'Failed to load historical ranks')}: {histError}</div>
       )}
 
-      <div className="wp-table-scroll">
+      <div className="wp-table-scroll wp-rankings-scroll">
         <table className="wp-pr-table">
           <thead>
             {/* WCA 风格单行表头:老师 | 项目 | NR CR WR | 单次 | 平均 | WR CR NR(围绕中线镜像对称) */}
@@ -149,8 +149,8 @@ export default function PersonPRTable({ profile, results, isZh, inclCancelled, m
               <th title={t('地区排名', 'National rank')}>NR</th>
               <th title={t('洲际排名', 'Continental rank')}>CR</th>
               <th title={t('世界排名', 'World rank')}>WR</th>
-              <th>{t('单次', 'Single')}</th>
-              <th>{t('平均', 'Average')}</th>
+              <th className="wp-result-heading">{t('单次', 'Single')}</th>
+              <th className="wp-result-heading">{t('平均', 'Average')}</th>
               <th title={t('世界排名', 'World rank')}>WR</th>
               <th title={t('洲际排名', 'Continental rank')}>CR</th>
               <th title={t('地区排名', 'National rank')}>NR</th>

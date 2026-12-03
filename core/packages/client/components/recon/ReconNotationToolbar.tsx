@@ -23,6 +23,11 @@ const NOTATION_VIEWS = ['recon', 'source'] as const;
 const SOLVER_NOTATION_VIEWS = ['recon', 'source', 'solver'] as const;
 export type NotationView = typeof SOLVER_NOTATION_VIEWS[number];
 
+type DetailActions = {
+  editHref?: string;
+  renderShare?: (onOpenChange: (open: boolean) => void) => ReactElement;
+};
+
 export function ReconNotationToolbar({ view, onChange, canSolve, formattedText, sourceText, copyKey, imageRef, imageName, className, onEdit, detailActions }: {
   view: NotationView;
   onChange: (view: NotationView) => void;
@@ -34,7 +39,7 @@ export function ReconNotationToolbar({ view, onChange, canSolve, formattedText, 
   imageName: string;
   className?: string;
   onEdit?: () => void;
-  detailActions?: { editHref?: string };
+  detailActions?: DetailActions;
 }) {
   const { copiedKey, copy } = useCopy();
   const sourceView = view === 'source';
@@ -63,7 +68,7 @@ export function ReconNotationToolbar({ view, onChange, canSolve, formattedText, 
       ariaLabel={tr({ zh: '复盘展示方式', en: 'Reconstruction view' })} />
     {view !== 'solver' && <>
       {detailActions ? (
-        <ReconMoreActions copyButton={copyButton} key={key} editHref={detailActions.editHref} onDownload={downloadImage} />
+        <ReconMoreActions copyButton={copyButton} key={key} {...detailActions} onDownload={downloadImage} />
       ) : <>{copyButton}<ReconImageDownload onDownload={downloadImage} /></>}
       {!sourceView && onEdit && <Tooltip content={editLabel}>{tip => (
         <button {...tip} type="button" className="detail-source-copy" aria-label={editLabel} onClick={onEdit}>
@@ -84,13 +89,13 @@ export function ReconStageSolver({ scramble, lang }: { scramble: string; lang: '
 
 type DownloadImage = (style: ReconImageStyle, font: ReconImageFont) => Promise<void>;
 
-function ReconMoreActions({ copyButton, editHref, onDownload }: { copyButton: ReactElement; editHref?: string; onDownload: DownloadImage }) {
+function ReconMoreActions({ copyButton, editHref, renderShare, onDownload }: DetailActions & { copyButton: ReactElement; onDownload: DownloadImage }) {
   const { open, popupOpen, close, onPopupOpenChange, groupProps, triggerProps } = useHoverDisclosure();
   const root = groupProps.ref;
   const id = useId();
   const outline = useRef<SVGPathElement>(null);
   const progress = useRef(0);
-  const count = editHref ? 4 : 3;
+  const count = 3 + Number(Boolean(editHref)) + Number(Boolean(renderShare));
   const pathId = `recon-outline-${id}`;
   const clipId = `recon-clip-${id}`;
   const lightId = `recon-rim-${id}`;
@@ -130,6 +135,7 @@ function ReconMoreActions({ copyButton, editHref, onDownload }: { copyButton: Re
     <div id={id} inert={!open} className="recon-more-items">
       <div className="recon-more-copy">{copyButton}</div>
       <div className="recon-more-download"><ReconImageDownload onDownload={onDownload} onOpenChange={onPopupOpenChange} /></div>
+      {renderShare && <div className="recon-more-share">{renderShare(onPopupOpenChange)}</div>}
       {editHref && <Link href={editHref} prefetch={false} className="detail-source-copy recon-more-edit"
         aria-label={tr({ zh: '编辑复盘', en: 'Edit reconstruction' })}><Pencil size={16} aria-hidden /></Link>}
     </div>

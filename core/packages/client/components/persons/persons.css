@@ -4,6 +4,15 @@
  *  类名前缀 wp- = "wca persons"(避免与全局 .wca-* 冲突).
  * ────────────────────────────────────────────────────────────────────────── */
 
+.wp-person-detail {
+    --wp-type-caption: 0.8125rem;
+    --wp-type-label: 0.875rem;
+    --wp-type-body: 1rem;
+    --wp-type-lead: 1.125rem;
+    --wp-type-heading: 1.375rem;
+    --wp-type-name: 1.75rem;
+}
+
 .wp-page {
     --wp-bg: #fafafa;
     --wp-surface: #FFFFFF;
@@ -68,7 +77,7 @@ html[data-theme=dark] .wp-page {
     display: flex; flex-direction: column; gap: 16px;
 }
 .wp-loading, .wp-empty, .wp-error {
-    text-align: center; padding: 32px 16px; font-size: 0.9rem;
+    text-align: center; padding: 32px 16px; font-size: var(--wp-type-body, 0.9rem);
     color: var(--wp-text-sub);
 }
 .wp-error { color: #B71234; }
@@ -79,8 +88,8 @@ html[data-theme=dark] .wp-page {
     border: 1px solid var(--wp-border); border-radius: 8px;
 }
 .wp-error-retry:hover { background: var(--wp-bg); border-color: var(--wp-border-strong); }
-.wp-loading-inline { padding: 16px; color: var(--wp-text-sub); font-size: 0.85rem; }
-.wp-error-inline { padding: 8px 16px; color: #B71234; font-size: 0.85rem; }
+.wp-loading-inline { padding: 16px; color: var(--wp-text-sub); font-size: var(--wp-type-body, 0.85rem); }
+.wp-error-inline { padding: 8px 16px; color: #B71234; font-size: var(--wp-type-body, 0.85rem); }
 .wp-text-mute { color: var(--wp-text-mute); }
 
 /* ── 通用 card / section ────────────────────────────────────────────── */
@@ -117,7 +126,7 @@ html[data-theme=dark] .wp-page {
     gap: 8px;
 }
 .wp-combos-title {
-    margin: 0; font-size: 1rem; font-weight: 600; color: var(--wp-text);
+    margin: 0; font-size: var(--wp-type-lead, 1rem); font-weight: 600; color: var(--wp-text);
 }
 .wp-combos-bodies {
     display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px;
@@ -137,39 +146,40 @@ html[data-theme=dark] .wp-page {
 
 /* ── 成绩变更面板(PersonResultChanges)── 仅在该选手有往期成绩变更时渲染 */
 .wp-rc-card {
+    font-weight: 300;
     padding: 16px 20px;
     display: flex; flex-direction: column; gap: 20px;
 }
 .wp-rc-head { display: flex; align-items: center; gap: 10px; }
-.wp-rc-title { margin: 0; font-size: 1rem; font-weight: 600; color: var(--wp-text); }
-.wp-rc-chart { margin: 0; width: 100%; max-width: 440px; display: grid; gap: 10px; font-size: 0.8rem; font-weight: 400; font-variant-numeric: tabular-nums; }
-.wp-rc-chart-row { display: grid; grid-template-columns: 5.5em minmax(0, 1fr); align-items: center; gap: 12px; }
-.wp-rc-chart-row dt { color: var(--muted-foreground); }
-.wp-rc-chart-row dd { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr) 4em; align-items: center; gap: 14px; }
-.wp-rc-chart-track { height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--foreground) 6%, transparent); }
-.wp-rc-chart-bar { display: block; height: 100%; border-radius: inherit; background: color-mix(in srgb, var(--foreground) 60%, transparent); }
-.wp-rc-chart-count { text-align: right; color: var(--foreground); }
-.wp-rc-groups {
+.wp-rc-title { margin: 0; font-size: var(--wp-type-lead, 1rem); color: var(--wp-text); }
+.wp-rc-chart { break-inside: avoid; margin-bottom: 10px; display: flex; align-items: center; gap: 18px; font-size: var(--wp-type-label, 0.8rem); font-variant-numeric: tabular-nums; }
+.wp-rc-pie { position: relative; width: 7rem; aspect-ratio: 1; border-radius: 50%; flex: none; }
+.wp-rc-pie > span { position: absolute; transform: translate(-50%, -50%); color: #101010; line-height: 1; }
+.wp-rc-chart dl { display: grid; gap: 5px; margin: 0; }
+.wp-rc-chart-row dt { display: flex; align-items: center; gap: 7px; }
+.wp-rc-chart-row dt span { width: 0.6em; height: 0.6em; border-radius: 50%; }
+.wp-rc-groups { column-width: 272px; column-gap: 10px; }
+/* Short lists fill the row first. Longer histories use balanced columns. */
+.wp-rc-groups:not(:has(> :nth-child(5))) {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 272px), 1fr));
     align-items: start;
-    gap: 16px;
 }
-.wp-rc-group { min-width: 0; padding: 16px; border: 1px solid var(--border-default); border-radius: 12px; }
-.wp-rc-comp { display: flex; align-items: baseline; gap: 10px; margin: 0 0 14px; font-size: 0.9rem; font-weight: 500; color: var(--foreground); white-space: nowrap; overflow-x: auto; }
+.wp-rc-group { display: inline-block; vertical-align: top; width: 100%; box-sizing: border-box; break-inside: avoid; margin-bottom: 10px; padding: 16px; border: 1px solid var(--border-default); border-radius: 12px; }
+.wp-rc-comp { display: flex; align-items: baseline; gap: 10px; margin: 0; font-size: var(--wp-type-body, 0.9rem); color: var(--foreground); white-space: nowrap; overflow-x: auto; scrollbar-width: none; }
 .wp-rc-comp > a { flex: none; }
-.wp-rc-comp-date { flex: none; font-size: 0.74rem; font-weight: 400; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.wp-rc-comp-date { flex: none; font-size: var(--wp-type-label, 0.74rem); color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
 .wp-rc-comp a { color: inherit; text-decoration: none; text-underline-offset: 3px; }
 .wp-rc-comp a:hover { text-decoration: underline; }
-.wp-rc-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; list-style: none; margin: 0; padding: 0; }
+.wp-rc-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; align-items: start; list-style: none; margin: 0; padding: 0; }
 .wp-rc-row {
     position: relative;
     --wp-rc-inline-gap: 6px;
-    display: grid; gap: 8px; min-width: 0;
+    display: grid; gap: 2px; min-width: 0;
     padding: 0;
     border-radius: 4px;
     /* All change text inherits this single typography contract. Record badges retain their semantic styling. */
-    font-size: 0.85rem; font-weight: 400; line-height: 1.4;
+    font-size: var(--wp-type-body, 0.85rem); line-height: 1.4;
     color: var(--foreground); font-variant-numeric: tabular-nums;
 }
 .wp-rc-result-link { position: absolute; inset: 0; border-radius: inherit; z-index: 1; }
@@ -177,7 +187,7 @@ html[data-theme=dark] .wp-page {
 .wp-rc-cause-link { position: relative; z-index: 2; text-underline-offset: 3px; }
 .wp-rc-context { display: flex; align-items: center; flex-wrap: wrap; gap: var(--wp-rc-inline-gap); line-height: 1.4; }
 .wp-rc-badge, .wp-rc-source {
-    flex: none; font-size: 0.68rem; font-weight: 500; padding: 1px 6px; border-radius: 5px;
+    flex: none; font-size: var(--wp-type-caption, 0.68rem); padding: 1px 6px; border-radius: 5px;
 }
 .wp-rc-badge { margin-left: auto; }
 .wp-rc-badge-removed { color: var(--destructive); background: color-mix(in srgb, var(--destructive) 10%, transparent); }
@@ -202,8 +212,10 @@ html[data-theme=dark] .wp-page {
 }
 .wp-rc-note {
     margin: 0; overflow-wrap: anywhere;
-    color: var(--muted-foreground); font-size: 0.78rem; line-height: 1.45;
+    color: var(--muted-foreground); font-size: var(--wp-type-label, 0.78rem); line-height: 1.45;
 }
+
+.wp-rc-card :is(h2, h3, strong, a, sup, .record-badge, .comp-cell) { font-weight: inherit; }
 
 /* ── Hero ──────────────────────────────────────────────────────────── */
 /* 统计保持单行;窄屏由统计容器横向滚动。 */
@@ -253,20 +265,20 @@ html[data-theme=dark] .wp-page {
 .wp-hero-avatar-fb {
     width: 100%; height: 100%;
     display: flex; align-items: center; justify-content: center;
-    font-size: 1.4rem; color: var(--wp-text-mute);
+    font-size: var(--wp-type-name, 1.4rem); color: var(--wp-text-mute);
     background: linear-gradient(135deg, var(--wp-bg), var(--wp-accent-soft));
 }
 .wp-hero-name {
     margin: 0;
     font-family: var(--font-sans);
-    font-size: 24px; font-weight: 600; line-height: 1.3;
+    font-size: var(--wp-type-name, 24px); font-weight: 600; line-height: 1.3;
     color: var(--foreground); letter-spacing: -0.02em;
     overflow-wrap: anywhere;
 }
 .wp-hero-name-link { color: inherit; text-decoration: none; }
 .wp-hero-name-link:hover { text-decoration: underline; }
 @media (max-width: 600px) {
-    .wp-hero-name { font-size: 22px; }
+    .wp-hero-name { font-size: var(--wp-type-name, 22px); }
     .back-home.wp-hero-back { min-height: 40px; }
 }
 /* identity: 国旗在名字左侧, WCA ID 在名字下方(左缘与名字对齐) */
@@ -280,7 +292,7 @@ html[data-theme=dark] .wp-page {
     margin-top: 2px;
 }
 .wp-hero-former-item {
-    font-size: 0.8rem; line-height: 1.35;
+    font-size: var(--wp-type-label, 0.8rem); line-height: 1.35;
     color: var(--wp-text-sub);
 }
 .wp-hero-gender-cell { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
@@ -313,7 +325,7 @@ html[data-theme=dark] .wp-page {
 .wp-hero-collection dt,
 .wp-hero-cell-label {
     color: var(--wp-text-mute);
-    font-size: 0.72rem;
+    font-size: var(--wp-type-label, 0.72rem);
     line-height: 1.2;
     letter-spacing: 0.04em;
 }
@@ -324,7 +336,7 @@ html[data-theme=dark] .wp-page {
 .wp-hero-cell-value {
     margin: 0;
     color: var(--wp-text);
-    font-size: 0.95rem;
+    font-size: var(--wp-type-lead, 0.95rem);
     font-variant-numeric: tabular-nums;
     line-height: 1.2;
 }
@@ -349,7 +361,7 @@ html[data-theme=dark] .wp-page {
 }
 .wp-hero-id {
     display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px;
-    font-size: 0.8rem; letter-spacing: 0.01em;
+    font-size: var(--wp-type-label, 0.8rem); letter-spacing: 0.01em;
     color: var(--wp-text-sub);
     font-variant-numeric: tabular-nums;
 }
@@ -368,7 +380,7 @@ html[data-theme=dark] .wp-page {
     color: var(--foreground);
 }
 .wp-member-dialog::backdrop { background: color-mix(in srgb, var(--background) 80%, transparent); }
-.wp-member-dialog h2 { margin: 0 0 16px; font-size: 22px; }
+.wp-member-dialog h2 { margin: 0 0 16px; font-size: var(--wp-type-name, 22px); }
 .wp-member-dialog p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.75; }
 .wp-member-gallery {
     display: grid;
@@ -403,6 +415,9 @@ html[data-theme=dark] .wp-page {
 
 /* ── PR table ──────────────────────────────────────────────────────── */
 .wp-pr-card { padding: 16px; }
+.wp-achievements-rankings { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 16px; }
+.wp-achievements-rankings > .wp-achievements { flex: 1 1 20rem; min-width: 0; }
+.wp-achievements-rankings > .wp-pr-card { flex: 1 1 46rem; min-width: 0; max-width: 100%; }
 .wp-table-scroll { overflow-x: auto; }
 
 .wp-pb-card { display: flex; flex-direction: column; gap: 10px; }
@@ -425,7 +440,7 @@ html[data-theme=dark] .wp-page {
     gap: 12px;
 }
 .wp-pb-history h3 { margin: 0; }
-.wp-pb-history h3 { font-size: 1rem; }
+.wp-pb-history h3 { font-size: var(--wp-type-lead, 1rem); }
 .wp-pb-cell-button,
 .wp-pb-cell-display {
     min-width: 82px;
@@ -461,7 +476,7 @@ html[data-theme=dark] .wp-page {
     max-width: 110px;
     overflow: hidden;
     color: var(--wp-text-sub);
-    font-size: 0.68rem;
+    font-size: var(--wp-type-caption, 0.68rem);
     font-weight: 400;
     line-height: 1.3;
     text-overflow: ellipsis;
@@ -502,7 +517,7 @@ html[data-theme=dark] .wp-page {
     align-items: flex-start;
     gap: 7px;
     color: var(--wp-text-sub);
-    font-size: 0.88rem;
+    font-size: var(--wp-type-body, 0.88rem);
     font-weight: 650;
 }
 .wp-pb-input-wrap { position: relative; width: 100%; display: block; }
@@ -582,7 +597,7 @@ html[data-theme=dark] .wp-page {
     gap: 8px;
 }
 .wp-pb-history-kind,
-.wp-pb-history-date { color: var(--wp-text-sub); font-size: 0.88rem; }
+.wp-pb-history-date { color: var(--wp-text-sub); font-size: var(--wp-type-body, 0.88rem); }
 .wp-pb-history-result {
     font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
@@ -593,7 +608,7 @@ html[data-theme=dark] .wp-page {
     border-radius: 999px;
     color: var(--wp-accent);
     background: var(--wp-accent-soft);
-    font-size: 0.75rem;
+    font-size: var(--wp-type-label, 0.75rem);
     font-weight: 750;
     white-space: nowrap;
 }
@@ -621,13 +636,13 @@ html[data-theme=dark] .wp-page {
 .wp-pr-table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 0.85rem;
+    font-size: var(--wp-type-body, 0.85rem);
 }
 .wp-pr-table thead th {
     background: var(--wp-bg);
     color: var(--wp-text-sub);
     font-weight: 500;
-    font-size: 0.72rem;
+    font-size: var(--wp-type-label, 0.72rem);
     text-transform: uppercase;
     letter-spacing: 0.04em;
     padding: 10px 12px;
@@ -654,7 +669,7 @@ html[data-theme=dark] .wp-page {
 
 .wp-cell-event {
     text-align: left !important;
-    padding-left: 16px !important;
+    padding-left: var(--wp-column-padding, 16px) !important;
     font-weight: 500;
     color: var(--wp-text);
     width: 1px;
@@ -662,9 +677,21 @@ html[data-theme=dark] .wp-page {
 }
 .wp-cell-teacher {
     width: 1px;
-    padding-left: 16px !important;
+    padding-left: var(--wp-column-padding, 16px) !important;
     text-align: left !important;
 }
+/* Size ranking columns to their contents; scale the gutter with the scroll container. */
+.wp-rankings-scroll { container-type: inline-size; }
+.wp-rankings-scroll > .wp-pr-table {
+    width: max-content;
+    --wp-column-padding: clamp(3px, 0.65cqi, 7px);
+}
+.wp-rankings-scroll .wp-pr-table :is(th, td) {
+    width: auto;
+    padding-inline: var(--wp-column-padding);
+}
+.wp-rankings-scroll .wp-pr-table :is(th, td, .wp-rank, .wp-sor-abbr):not(.wp-cell-result, .wp-result-heading) { font-weight: 400; }
+.wp-rankings-scroll .wp-result-heading { font-weight: 600; }
 .wp-students-table { width: auto; min-width: min(100%, 320px); }
 .wp-students-table .wp-th-student,
 .wp-students-table .wp-th-student-events,
@@ -678,7 +705,7 @@ html[data-theme=dark] .wp-page {
 .wp-student-heading { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; transform: translateY(1px); }
 .wp-student-manage-link {
     color: var(--wp-accent);
-    font-size: 0.78rem;
+    font-size: var(--wp-type-label, 0.78rem);
     font-weight: 500;
     text-decoration: none;
 }
@@ -697,12 +724,12 @@ html[data-theme=dark] .wp-page {
 .wp-student-link { color: var(--wp-text); font-weight: 500; text-decoration: none; }
 .wp-student-link:hover { color: var(--wp-accent); text-decoration: underline; }
 .wp-student-unregistered-name { color: var(--wp-text); font-weight: 500; }
-.wp-student-unregistered { color: var(--wp-text-mute); font-size: 0.72rem; white-space: nowrap; }
+.wp-student-unregistered { color: var(--wp-text-mute); font-size: var(--wp-type-label, 0.72rem); white-space: nowrap; }
 .wp-student-event-list { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 12px; }
 .wp-student-event-overview,
 .wp-student-event-state,
 .wp-student-result-only-group { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; }
-.wp-student-result-only { color: var(--wp-text-mute); font-size: 0.72rem; white-space: nowrap; }
+.wp-student-result-only { color: var(--wp-text-mute); font-size: var(--wp-type-label, 0.72rem); white-space: nowrap; }
 .wp-event-icon-result-only { color: var(--wp-text-sub); }
 .wp-cell-student-result { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
 .wp-students-empty { color: var(--wp-text-mute); }
@@ -712,10 +739,10 @@ html[data-theme=dark] .wp-page {
     flex-wrap: wrap;
     gap: 8px 12px;
 }
-.wp-student-manager-title { margin: 0; font-size: 1.25rem; line-height: 1.35; }
+.wp-student-manager-title { margin: 0; font-size: var(--wp-type-heading, 1.25rem); line-height: 1.35; }
 .wp-student-manager-person {
     color: var(--wp-text-sub);
-    font-size: 0.85rem;
+    font-size: var(--wp-type-body, 0.85rem);
     text-decoration: none;
 }
 .wp-student-manager-person:hover { color: var(--wp-accent); text-decoration: underline; text-underline-offset: 3px; }
@@ -734,7 +761,7 @@ html[data-theme=dark] .wp-page {
 /* rank tier color (1-3 pink / 4-10 green / 11-100 blue / 100+ gray) — plain colored number, no box */
 .wp-rank {
     display: inline-flex; align-items: center; justify-content: center;
-    font-size: 0.85rem; font-weight: 600;
+    font-size: var(--wp-type-body, 0.85rem); font-weight: 600;
     font-variant-numeric: tabular-nums;
 }
 .wp-rank-tier-1 { color: var(--wp-pink); }
@@ -759,7 +786,7 @@ html[data-theme=dark] .wp-page {
 .wp-sor-smute { color: var(--wp-text-mute); }
 .wp-sor-best-sum {
     display: block; margin-top: 2px;
-    font-size: 0.62rem; font-weight: 400; color: var(--wp-text-mute);
+    font-size: var(--wp-type-caption, 0.62rem); font-weight: 400; color: var(--wp-text-mute);
     font-variant-numeric: tabular-nums;
 }
 
@@ -791,7 +818,7 @@ html[data-theme=dark] .wp-page {
 }
 .wp-sor-custom-progress-secs {
     position: absolute; right: 0; top: 6px;
-    font-size: 0.62rem; color: var(--wp-text-mute); font-variant-numeric: tabular-nums;
+    font-size: var(--wp-type-caption, 0.62rem); color: var(--wp-text-mute); font-variant-numeric: tabular-nums;
 }
 
 /* ── Tabs ─────────────────────────────────────────────────────────── */
@@ -807,7 +834,7 @@ html[data-theme=dark] .wp-page {
     padding: 10px 4px;
     margin-bottom: -1px;
     color: var(--wp-text-sub);
-    font-size: 0.92rem; font-weight: 500;
+    font-size: var(--wp-type-body, 0.92rem); font-weight: 500;
     cursor: pointer;
     border-bottom: 2px solid transparent;
     white-space: nowrap;
@@ -868,7 +895,7 @@ html[data-theme=dark] .wp-page {
 .wp-subsubtab-btn {
     background: transparent; border: none;
     padding: 6px 4px; margin-bottom: -1px;
-    color: var(--wp-text-sub); font-size: 0.82rem;
+    color: var(--wp-text-sub); font-size: var(--wp-type-body, 0.82rem);
     cursor: pointer; border-bottom: 2px solid transparent;
     white-space: nowrap;
 }
@@ -880,11 +907,11 @@ html[data-theme=dark] .wp-page {
 .wp-attempt-stats {
     display: flex; align-items: flex-start; flex-wrap: wrap; gap: 8px 20px;
     margin: 0 4px 8px;
-    color: var(--wp-text-sub); font-size: 0.78rem;
+    color: var(--wp-text-sub); font-size: var(--wp-type-label, 0.78rem);
     font-family: var(--font-mono); font-variant-numeric: tabular-nums;
 }
 .wp-attempt-stats > span { display: grid; gap: 3px; text-align: center; white-space: nowrap; }
-.wp-attempt-stats strong { color: var(--wp-text); font-size: 0.9rem; }
+.wp-attempt-stats strong { color: var(--wp-text); font-size: var(--wp-type-body, 0.9rem); }
 
 /* 成绩工具行：按项目 / 按比赛分组菜单，以及当前视图的操作。 */
 .wp-comp-subtoggle { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-bottom: 12px; }
@@ -913,19 +940,19 @@ html[data-theme=dark] .wp-page {
     padding: 10px 14px;
 }
 .wp-bycomp-name {
-    color: var(--wp-text); text-decoration: none; font-weight: 600; font-size: 0.92rem;
+    color: var(--wp-text); text-decoration: none; font-weight: 600; font-size: var(--wp-type-body, 0.92rem);
 }
 .wp-bycomp-name:hover { color: var(--wp-accent); }
 /* 分组视图比赛名也单行(用户要求):日期仍可换到下一行 */
 .wp-bycomp-grouphead .comp-cell > span { white-space: nowrap; }
 .wp-bycomp-date {
     font-family: var(--font-mono);
-    font-size: 0.78rem; color: var(--wp-text-mute);
+    font-size: var(--wp-type-label, 0.78rem); color: var(--wp-text-mute);
 }
 .wp-bycomp-table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 0.85rem;
+    font-size: var(--wp-type-body, 0.85rem);
 }
 /* 合并单表 width:auto → 表宽随内容(列间不留大空隙),左对齐;容器(.wp-main)只作上限。仅选手页,不碰 recon。 */
 .wp-main .wp-bycomp-table { width: auto; }
@@ -953,7 +980,7 @@ html[data-theme=dark] .wp-page {
     background: var(--wp-bg);
     color: var(--wp-text-sub);
     font-weight: 500;
-    font-size: 0.72rem;
+    font-size: var(--wp-type-label, 0.72rem);
     text-transform: uppercase;
     letter-spacing: 0.04em;
     border-bottom: 1px solid var(--wp-border);
@@ -988,7 +1015,7 @@ html[data-theme=dark] .wp-page {
 .wp-bycomp-table .wp-cell-comp-date {
     margin-top: 2px;
     font-family: var(--font-mono);
-    font-size: 0.74rem; color: var(--wp-text-mute);
+    font-size: var(--wp-type-label, 0.74rem); color: var(--wp-text-mute);
     white-space: nowrap;
 }
 .wp-bycomp-table .wp-cell-comp-date-with-flag {
@@ -1005,7 +1032,7 @@ html[data-theme=dark] .wp-page {
     display: inline-block;
     /* 统一两字符轮次标签(Fi/R1/R2/R3)宽度 */
     min-width: 1.4em;
-    font-size: 0.78rem; font-weight: 600;
+    font-size: var(--wp-type-label, 0.78rem); font-weight: 600;
     color: var(--wp-text-sub);
 }
 .wp-round-final, .wp-round-semi, .wp-round-quarter, .wp-round-first {
@@ -1092,7 +1119,7 @@ html[data-theme=dark] .wp-bycomp-table tbody tr.wp-row-target td:not(.wp-cell-ao
 }
 .wp-unof-avg-ao,
 .wp-unof-avg-flag {
-    font-size: 0.55rem; font-weight: 600; white-space: nowrap; color: var(--wp-text-mute);
+    font-size: var(--wp-type-caption, 0.55rem); font-weight: 600; white-space: nowrap; color: var(--wp-text-mute);
 }
 /* 详细成绩单元格颜色 token;网格布局 + 括号占位见共享 components/wca-results/attempts-grid.css(与 /recon 同场表共用) */
 .wp-cell-attempts { font-variant-numeric: tabular-nums; color: var(--wp-text-sub); }
@@ -1143,7 +1170,7 @@ html[data-theme=dark] .wp-bycomp-table tbody tr.wp-row-target td:not(.wp-cell-ao
 .wp-round-cell { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 2px; }
 .wp-round-head { display: inline-flex; align-items: baseline; gap: 6px; }
 .wp-round-sublabel {
-    font-size: 0.72rem; line-height: 1.2; font-weight: 400;
+    font-size: var(--wp-type-label, 0.72rem); line-height: 1.2; font-weight: 400;
     color: var(--wp-text-mute); font-variant-numeric: tabular-nums;
 }
 /* ── AoXR 列(跨轮平均,口径见 logic/aoxr.ts)──────────────────────────────
@@ -1159,7 +1186,7 @@ html[data-theme=dark] .wp-bycomp-table tbody tr.wp-row-target td:not(.wp-cell-ao
     white-space: nowrap;
 }
 .wp-aoxr { display: inline-flex; flex-direction: column; align-items: center; line-height: 1.3; }
-.wp-aoxr-label { font-size: 0.6rem; font-weight: 600; color: var(--wp-text-mute); }
+.wp-aoxr-label { font-size: var(--wp-type-caption, 0.6rem); font-weight: 600; color: var(--wp-text-mute); }
 .wp-aoxr-value { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--wp-text); }
 .wp-aoxr-empty { color: var(--wp-text-mute); }
 /* 含非官方轮次时与 .wp-row-live 一样轻微弱化;PR 角标口径与单次/平均列一致。 */
@@ -1167,7 +1194,7 @@ html[data-theme=dark] .wp-bycomp-table tbody tr.wp-row-target td:not(.wp-cell-ao
 
 /* 详细成绩下方补的 stm/tps 值行:小一号 + 更淡,右对齐(继承 .wp-att)与上方成绩逐列对齐 */
 .wp-cell-attempts .wp-att-sub {
-    font-size: 0.72rem; line-height: 1.2; font-weight: 400; color: var(--wp-text-mute);
+    font-size: var(--wp-type-label, 0.72rem); line-height: 1.2; font-weight: 400; color: var(--wp-text-mute);
 }
 /* 多行尝试将统计附在对应成绩下，只为实际存在的数据占位。 */
 .wp-att-stack { display: flex; flex-direction: column; gap: 2px; }
@@ -1183,7 +1210,7 @@ html[data-theme=dark] .wp-bycomp-table tbody tr.wp-row-target td:not(.wp-cell-ao
     grid-template-columns: repeat(var(--att-cols, 5), minmax(6ch, max-content));
     gap: 4px calc(4ch + 12px);
     justify-content: start;
-    font-size: 0.85rem;
+    font-size: var(--wp-type-body, 0.85rem);
     font-variant-numeric: tabular-nums;
 }
 /* 与表头共享列宽和间距。 */
@@ -1203,7 +1230,7 @@ html[data-theme=dark] .wp-bycomp-table tbody tr.wp-row-target td:not(.wp-cell-ao
 .wp-th-attempts .wp-att-head > span {
     grid-column: 1 / -1;           /* 跨 5 列 → 在整块 attempts 宽度内居中 */
     text-align: center;
-    font-size: 0.72rem;            /* 标题字号与其它表头一致 */
+    font-size: var(--wp-type-label, 0.72rem);            /* 标题字号与其它表头一致 */
 }
 /* ── 列头排序(单次 / 平均 / 详细成绩每一把)────────────────────────────── */
 .wp-sort-th {
@@ -1256,11 +1283,29 @@ html[data-theme=dark] .wp-bycomp-table tbody tr.wp-row-target td:not(.wp-cell-ao
 }
 /* 区域记录徽章统一走 RecordBadge / record_badge.css,本页不再覆写 */
 
+/* Results detail typography, shared by the event and competition views. */
+.wp-results-tab .wp-bycomp-table {
+    --wp-text-sub: var(--wp-text);
+    --wp-text-mute: var(--wp-text);
+    --wp-pink: var(--wp-text);
+    --muted-foreground: var(--wp-text);
+}
+.wp-results-tab .wp-bycomp-table :is(th, td):not(.wp-th-attempts, .wp-th-aoxr, .wp-cell-attempts, .wp-cell-aoxr),
+.wp-results-tab .wp-bycomp-table :is(th, td):not(.wp-th-attempts, .wp-th-aoxr, .wp-cell-attempts, .wp-cell-aoxr)
+    :is(.wp-bycomp-name, .wp-round-tag, .record-pr-rank, .record-badge, .wp-sort-th, .compact-select-trigger) {
+    font-weight: 400;
+}
+.wp-results-tab .wp-bycomp-table :is(.wp-th-attempts, .wp-th-aoxr, .wp-cell-attempts, .wp-cell-aoxr),
+.wp-results-tab :is(.wp-th-attempts, .wp-th-aoxr, .wp-cell-attempts, .wp-cell-aoxr)
+    :is(button, .wp-att, .record-pr-rank, .wp-aoxr-label, .wp-aoxr-value, .wp-att-sub, .record-badge) {
+    font-weight: 300;
+}
+
 /* ── Comps tab table ─────────────────────────────────────────────── */
 .wp-comps-table, .wp-event-stats-table, .wp-lit-table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 0.88rem;
+    font-size: var(--wp-type-body, 0.88rem);
 }
 .wp-comps-table thead th,
 .wp-event-stats-table thead th,
@@ -1269,7 +1314,7 @@ html[data-theme=dark] .wp-bycomp-table tbody tr.wp-row-target td:not(.wp-cell-ao
     background: var(--wp-bg);
     color: var(--wp-text-sub);
     font-weight: 500;
-    font-size: 0.78rem;
+    font-size: var(--wp-type-label, 0.78rem);
     text-transform: uppercase;
     letter-spacing: 0.04em;
     border-bottom: 1px solid var(--wp-border);
@@ -1290,7 +1335,7 @@ html[data-theme=dark] .wp-bycomp-table tbody tr.wp-row-target td:not(.wp-cell-ao
 .wp-th-sortable { cursor: pointer; user-select: none; }
 .wp-th-sortable:hover { color: var(--wp-text); }
 .wp-cell-narrow { text-align: center; }
-.wp-cell-mono { font-family: var(--font-mono); font-size: 0.82rem; }
+.wp-cell-mono { font-family: var(--font-mono); font-size: var(--wp-type-body, 0.82rem); }
 .wp-cell-date { color: var(--wp-text-sub); }
 .wp-cell-comp { display: flex; align-items: center; gap: 8px; min-width: 200px; }
 .wp-link-comp { color: var(--wp-blue); text-decoration: none; font-weight: 500; }
@@ -1308,14 +1353,14 @@ html[data-theme=dark] .wp-bycomp-table tbody tr.wp-row-target td:not(.wp-cell-ao
     padding: 12px;
     text-align: right;
     color: var(--wp-text-mute);
-    font-size: 0.78rem;
+    font-size: var(--wp-type-label, 0.78rem);
 }
 
 /* ── Charts ─────────────────────────────────────────────────────── */
 /* 趋势子 tab:成绩趋势 + 排名趋势 两图叠放,各带小标题 */
 .wp-trend-block + .wp-trend-block { margin-top: 20px; }
 .wp-trend-h {
-    font-size: 0.85rem; font-weight: 600;
+    font-size: var(--wp-type-body, 0.85rem); font-weight: 600;
     color: var(--wp-text-sub);
     margin-bottom: 8px;
 }
@@ -1326,12 +1371,12 @@ html[data-theme=dark] .wp-bycomp-table tbody tr.wp-row-target td:not(.wp-cell-ao
     display: flex; align-items: center; justify-content: space-between;
     gap: 12px; flex-wrap: wrap;
 }
-.wp-ms-count { color: var(--wp-text-sub); font-size: 0.88rem; }
+.wp-ms-count { color: var(--wp-text-sub); font-size: var(--wp-type-body, 0.88rem); }
 .wp-ms-order {
     display: inline-flex; align-items: center; gap: 4px;
     padding: 4px 10px; border-radius: 6px;
     border: 1px solid var(--wp-border); background: var(--wp-surface);
-    color: var(--wp-text-sub); font-size: 0.78rem; cursor: pointer;
+    color: var(--wp-text-sub); font-size: var(--wp-type-label, 0.78rem); cursor: pointer;
 }
 .wp-ms-order:hover { color: var(--wp-text); }
 .wp-ms-filters {
@@ -1342,17 +1387,17 @@ html[data-theme=dark] .wp-bycomp-table tbody tr.wp-row-target td:not(.wp-cell-ao
     display: flex; flex-direction: column; gap: 12px;
 }
 .wp-ms-filter-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.wp-ms-filter-label { color: var(--wp-text-sub); font-size: 0.85rem; min-width: 80px; }
+.wp-ms-filter-label { color: var(--wp-text-sub); font-size: var(--wp-type-body, 0.85rem); min-width: 80px; }
 .wp-ms-chip {
     padding: 4px 10px; border-radius: 999px;
-    font-size: 0.78rem; cursor: pointer;
+    font-size: var(--wp-type-label, 0.78rem); cursor: pointer;
     border: 1px solid var(--wp-border-strong);
     background: var(--wp-surface); color: var(--wp-text);
 }
 .wp-ms-chip.is-off { opacity: 0.35; text-decoration: line-through; }
 .wp-ms-slider { flex: 1; max-width: 240px; }
 .wp-ms-num { width: 64px; padding: 4px 6px; border-radius: 4px; border: 1px solid var(--wp-border); font: inherit; }
-.wp-ms-pct { color: var(--wp-text-sub); font-size: 0.85rem; }
+.wp-ms-pct { color: var(--wp-text-sub); font-size: var(--wp-type-body, 0.85rem); }
 
 .wp-ms-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .wp-ms-item {
@@ -1365,17 +1410,17 @@ html[data-theme=dark] .wp-bycomp-table tbody tr.wp-row-target td:not(.wp-cell-ao
 .wp-ms-date {
     flex: 0 0 90px;
     font-family: var(--font-mono);
-    font-size: 0.78rem;
+    font-size: var(--wp-type-label, 0.78rem);
     color: var(--wp-text-sub);
     padding-top: 2px;
 }
 .wp-ms-body { flex: 1; }
-.wp-ms-text { font-size: 0.92rem; color: var(--wp-text); margin-bottom: 4px; }
+.wp-ms-text { font-size: var(--wp-type-body, 0.92rem); color: var(--wp-text); margin-bottom: 4px; }
 .wp-ms-tags { display: flex; flex-wrap: wrap; gap: 4px; }
 .wp-ms-tag {
     display: inline-flex; align-items: center;
     padding: 2px 8px; border-radius: 4px;
-    font-size: 0.72rem;
+    font-size: var(--wp-type-label, 0.72rem);
     background: var(--wp-bg);
     border: 1px solid var(--wp-border);
     color: var(--wp-text-sub);
@@ -1404,20 +1449,20 @@ html[data-theme=dark] .wp-bycomp-table tbody tr.wp-row-target td:not(.wp-cell-ao
     flex-wrap: wrap;
 }
 .wp-lit-banner-icon { color: var(--wp-blue); flex-shrink: 0; }
-.wp-lit-banner-text { flex: 1; min-width: 200px; color: var(--wp-text); font-size: 0.9rem; }
+.wp-lit-banner-text { flex: 1; min-width: 200px; color: var(--wp-text); font-size: var(--wp-type-body, 0.9rem); }
 .wp-lit-banner-cta {
     padding: 6px 14px;
     border-radius: 8px;
     background: var(--wp-blue);
     color: white;
     text-decoration: none;
-    font-size: 0.85rem;
+    font-size: var(--wp-type-body, 0.85rem);
     font-weight: 500;
 }
 .wp-lit-banner-cta:hover { background: #1f558a; }
 .wp-lit-stats {
     display: flex; align-items: center; gap: 8px;
-    font-size: 0.88rem;
+    font-size: var(--wp-type-body, 0.88rem);
     color: var(--wp-text-sub);
     padding: 0 4px;
 }
@@ -1446,7 +1491,7 @@ html[data-theme=dark] .wp-bycomp-table tbody tr.wp-row-target td:not(.wp-cell-ao
     .wp-pb-history-actions { grid-column: 3; grid-row: 1 / span 3; }
     .wp-tabs-bar { padding: 12px 12px 0; }
     .wp-pr-table thead th, .wp-pr-table tbody th, .wp-pr-table tbody td { padding: 6px 6px; }
-    .wp-rank { font-size: 0.78rem; }
+    .wp-rank { font-size: var(--wp-type-label, 0.78rem); }
     .wp-bycomp-table thead th, .wp-bycomp-table tbody td { padding: 6px 6px; }
     .wp-ms-date { flex-basis: 78px; }
 }

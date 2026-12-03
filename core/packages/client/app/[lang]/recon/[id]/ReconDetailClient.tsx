@@ -17,7 +17,6 @@ import { runPlayerFullscreenTransition } from '@/lib/view-transition';
  */
 import { useEffect, useState, useCallback, useMemo, useRef, Fragment, type ReactNode } from 'react';
 import Link from '@/components/AppLink';
-import { createPortal } from 'react-dom';
 import { useInstalledCommunityDisabled } from '@/lib/installed-content';
 import { useParams } from 'next/navigation';
 import { useEntryRouter as useRouter } from '@/hooks/useEntryRouter';
@@ -72,7 +71,7 @@ import { RecordBadge } from '@/components/RecordBadge';
 import ReconPlayerCanvas from '@/components/recon/ReconPlayerCanvas';
 import { getPuzzleId } from '@/lib/recon-utils';
 import { ReconNotationBlock } from '@/components/ReconNotationBlock';
-import { ReconNotationToolbar, ReconSourceText, ReconStageSolver, type NotationView } from '@/components/recon/ReconNotationToolbar';
+import { ReconNotationToolbar, ReconSourceText, type NotationView } from '@/components/recon/ReconNotationToolbar';
 import { expandReconCancellation } from '@/lib/recon-f2l-links';
 import { canonicalSq1Alg, formatScrambleForEvent, compactSq1Solution } from '@cuberoot/shared/sq1-notation';
 import {
@@ -142,7 +141,6 @@ export default function ReconDetailClient({ initialSolve, initialSameScramble }:
   }, [id, commentViewer?.uid, commentsRevision, communityDisabled]);
   // 全屏(隐藏头部/统计栏,player 铺满整页,与 /sim 的「全屏魔方」同款)。
   const [fullscreen, setFullscreen] = useState(false);
-  const [shareTarget, setShareTarget] = useState<HTMLSpanElement | null>(null);
   const fullscreenButton = (
     <button
       type="button"
@@ -225,7 +223,6 @@ export default function ReconDetailClient({ initialSolve, initialSameScramble }:
         onUpdate={refreshComments}
         initialSameScramble={initialSameScramble}
         fullscreenButton={fullscreenButton}
-        shareTarget={shareTarget}
         communityDisabled={communityDisabled}
       >
         <div className="detail-heading-info">
@@ -260,7 +257,6 @@ export default function ReconDetailClient({ initialSolve, initialSameScramble }:
               {' '}
               {solve.method && <span className="detail-method-badge" title={t('recon.method')}>{solve.method}</span>}
               {' '}
-              {solutionText && !communityDisabled && <span className="detail-share-target" ref={setShareTarget} />}
               {' '}
               {(!communityDisabled || solve.visibility === 'private') && <Link href={`/recon/submit/${solve.id}`} className="detail-title-edit detail-title-edit--accent" title={t('recon.edit')} aria-label={t('recon.edit')}>
                 <Pencil size={14} />
@@ -304,7 +300,7 @@ export default function ReconDetailClient({ initialSolve, initialSameScramble }:
   );
 }
 
-function ReconDetailBody({ children, scramble, solutionText, solve, comments, onUpdate, initialSameScramble, fullscreenButton, shareTarget, communityDisabled }: {
+function ReconDetailBody({ children, scramble, solutionText, solve, comments, onUpdate, initialSameScramble, fullscreenButton, communityDisabled }: {
   children: ReactNode;
   scramble: string;
   solutionText: string;
@@ -313,7 +309,6 @@ function ReconDetailBody({ children, scramble, solutionText, solve, comments, on
   onUpdate: () => void;
   initialSameScramble?: ReconSolve[];
   fullscreenButton?: ReactNode;
-  shareTarget: HTMLSpanElement | null;
   communityDisabled: boolean;
 }) {
   const [sameCompHasRows, setSameCompHasRows] = useState(false);
@@ -328,7 +323,6 @@ function ReconDetailBody({ children, scramble, solutionText, solve, comments, on
   const [selectedView, setSelectedView] = useState<{ id: number; view: NotationView } | null>(null);
   const notationView = selectedView?.id === solve.id ? selectedView.view : 'recon';
   const sourceView = notationView === 'source';
-  const solverView = notationView === 'solver';
   const sourceText = [scramble, solutionText].filter(Boolean).join('\n');
   const imageRef = useRef<HTMLDivElement>(null);
   const [alts, setAlts] = useState<ReconAlternative[]>(solve.alternatives ?? []);
@@ -415,14 +409,20 @@ function ReconDetailBody({ children, scramble, solutionText, solve, comments, on
     <div className="detail-header-block">
       {children}
       {solve.recordType !== 'timing' && (solutionText || canSolveScramble) &&
-        <ReconNotationToolbar view={notationView} canSolve={canSolveScramble}
-          detailActions={{ editHref: !communityDisabled || solve.visibility === 'private' ? `/recon/submit/${solve.id}` : undefined }}
+        <ReconNotationToolbar view={notationView} canSolve={false}
+          detailActions={{
+            renderShare: solutionText && !communityDisabled ? onOpenChange => (
+              <ExternalLinks event={solve.event} scramble={playerScramble} alg={sourceView ? solutionText : rawDisplayText}
+                solveId={solve.id} onOpenChange={onOpenChange} />
+            ) : undefined,
+            editHref: !communityDisabled || solve.visibility === 'private' ? `/recon/submit/${solve.id}` : undefined
+          }}
           onChange={view => setSelectedView({ id: solve.id, view })}
           formattedText={fullCopyText} sourceText={sourceText} copyKey={String(solve.id)}
           imageRef={imageRef} imageName={`recon-${solve.id}`} />}
     </div>
     <div className="detail-layout">
-      {solve.recordType !== 'timing' && !solverView && <div className="detail-player-pane" data-player-fullscreen-surface>
+      {solve.recordType !== 'timing' && <div className="detail-player-pane" data-player-fullscreen-surface>
         {/* 有解法 → 播放复盘;无解法(只录了 WCA 成绩 + 打乱)→ alg 为空,
             player 停在 setup(打乱)后的 3D 状态,至少能看到这个打乱。 */}
         <ReconPlayerCanvas
@@ -438,15 +438,10 @@ function ReconDetailBody({ children, scramble, solutionText, solve, comments, on
 
       }
       <div className="detail-content-pane">
-        {solutionText && !communityDisabled && (
-          <ExternalLinks event={solve.event} scramble={playerScramble} alg={sourceView ? solutionText : rawDisplayText} solveId={solve.id} shareTarget={shareTarget} />
-        )}
-
         {solve.recordType !== 'timing' && (scramble || solutionText) && (
           <div className="detail-section">
-            {solverView && canSolveScramble && <ReconStageSolver key={solve.id} scramble={scramble} lang={isZh ? 'zh' : 'en'} />}
             {sourceView && <ReconSourceText text={sourceText} />}
-            <div className="detail-scramble-solution" ref={imageRef} hidden={sourceView || solverView}>
+            <div className="detail-scramble-solution" ref={imageRef} hidden={sourceView}>
             <ReconNotationBlock captionHeader={captionHeader} scramble={scramble} scrambleCubeOrder={scrambleCubeOrder}
               cancellationLines={cancellationLines} expandedCancellationLine={expandedCancellationLine}
               onToggleCancellation={line => setExpandedCancellation(expandedCancellationLine === line ? null : { text: baseDisplayText, line })}
@@ -465,7 +460,7 @@ function ReconDetailBody({ children, scramble, solutionText, solve, comments, on
           </div>
         )}
 
-        <ScrambleStatistics
+        <ScrambleStatistics panel
           solutionScramble={scramble}
           compId={solve.compWcaId}
           event={solve.event}
@@ -562,9 +557,9 @@ function ReconDetailBody({ children, scramble, solutionText, solve, comments, on
   );
 }
 
-function ExternalLinks({ event, scramble, alg, solveId, shareTarget }: {
+function ExternalLinks({ event, scramble, alg, solveId, onOpenChange }: {
   event: string; scramble: string; alg: string; solveId: number;
-  shareTarget: HTMLSpanElement | null;
+  onOpenChange: (open: boolean) => void;
 }) {
   const { t } = useTranslation();
   // Preserve the existing admin-only external debugging links.
@@ -582,11 +577,12 @@ function ExternalLinks({ event, scramble, alg, solveId, shareTarget }: {
     return tr({ zh: '链接', en: 'Link' });
   };
 
-  return shareTarget ? createPortal(
+  return (
     <CompactSelect
       ariaLabel={tr({ zh: '分享', en: 'Share' })}
       label={<Share2 size={15} aria-hidden="true" />}
-      triggerClassName="detail-title-edit"
+      triggerClassName="detail-source-copy"
+      onOpenChange={onOpenChange}
       variant="plain"
       unstyledTrigger
       popupClassName="recon-share-menu"
@@ -613,8 +609,8 @@ function ExternalLinks({ event, scramble, alg, solveId, shareTarget }: {
 
         </div>
       </div>}
-    />, shareTarget,
-  ) : null;
+    />
+  );
 }
 
 function StatsGrid({ solve }: { solve: ReconSolve }) {

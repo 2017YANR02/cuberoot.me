@@ -23,6 +23,7 @@ import { formatReconSingle } from '@/lib/recon-utils';
 import AppLink from '@/components/AppLink';
 import { buildReconAttemptMap, type ReconAttemptInfo } from '@/lib/recon-attempt-lookup';
 import { displayCuberName } from '@/lib/cuber-name-display';
+import PersonAchievements from '@/components/persons/sections/PersonAchievements';
 import PersonHero from '@/components/persons/sections/PersonHero';
 import PersonUpcomingComps from '@/components/persons/sections/PersonUpcomingComps';
 import PersonPRTable from '@/components/persons/sections/PersonPRTable';
@@ -156,7 +157,7 @@ export default function PersonDetailClient() {
 
   if (error) {
     return (
-      <div className="wp-page">
+      <div className="wp-page wp-person-detail">
         <main className="wp-main">
           <div className="wp-error">
           <p>{t('加载失败', 'Failed to load')}: {error}</p>
@@ -174,7 +175,7 @@ export default function PersonDetailClient() {
   }
   if (!profile) {
     return (
-      <div className="wp-page">
+      <div className="wp-page wp-person-detail">
         <main className="wp-main">
           <ContentSkeleton variant="profile" />
         </main>
@@ -182,13 +183,25 @@ export default function PersonDetailClient() {
     );
   }
 
+  const achievements = (
+    <PersonAchievements
+      wcaId={profile.person.wca_id}
+      isZh={isZh}
+      records={profile.personal_records}
+      results={results}
+      comps={comps}
+      countryIso2={profile.person.country_iso2}
+      femaleRecords={femaleRecords}
+      femaleNationalComplete={femaleNationalComplete}
+    />
+  );
+
   return (
-    <div className="wp-page">
+    <div className="wp-page wp-person-detail">
       <main className="wp-main">
         <PersonHero
           profile={profile}
           femaleRecords={femaleRecords}
-          femaleNationalComplete={femaleNationalComplete}
           results={results}
           comps={comps}
           former={former}
@@ -199,6 +212,7 @@ export default function PersonDetailClient() {
           onInclCancelledChange={setInclCancelled}
           pbVisibilityControl={pbVisibilityControl}
         />
+        {(resultView === 'non_wca' || resultView === 'pb') && achievements}
         {resultView === 'non_wca' ? (
           <>
             <AppLink href={`/recon/submit?${new URLSearchParams({
@@ -249,13 +263,16 @@ export default function PersonDetailClient() {
               teacherCountryIso2={profile.person.country_iso2}
               isZh={isZh}
             />
-            <PersonPRTable
-              profile={profile}
-              results={results}
-              isZh={isZh}
-              inclCancelled={inclCancelled}
-              mode={resultView === 'historical' ? 'historical' : 'current'}
-            />
+            <div className="wp-achievements-rankings">
+              {achievements}
+              <PersonPRTable
+                profile={profile}
+                results={results}
+                isZh={isZh}
+                inclCancelled={inclCancelled}
+                mode={resultView === 'historical' ? 'historical' : 'current'}
+              />
+            </div>
             <PersonBestCombos wcaId={profile.person.wca_id} isZh={isZh} inclCancelled={inclCancelled} />
             <PersonResultChanges wcaId={profile.person.wca_id} isZh={isZh} results={results} comps={comps} />
             <PersonTabs profile={profile} results={results} comps={comps} liveResults={liveResults} liveComps={liveComps} reconLookup={reconLookup} isZh={isZh} femaleRecordLookup={femaleRecordLookup} />

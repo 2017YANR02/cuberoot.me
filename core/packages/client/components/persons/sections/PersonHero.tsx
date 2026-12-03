@@ -21,12 +21,10 @@ import { getPublicMemberProfile, type PublicMemberProfile } from '@/lib/membersh
 import { femaleRecordAchievements, type FemalePersonRecord } from '@/lib/person-achievements';
 import type { WcaCompetition, WcaPersonProfile, WcaResultRow, WcaFormerIdentity } from '@/lib/wca-person-api';
 import { computePrRank, countPersonalRecords } from '../logic/progress';
-import PersonAchievements from './PersonAchievements';
 
 interface Props {
   profile: WcaPersonProfile;
   femaleRecords: FemalePersonRecord[];
-  femaleNationalComplete: boolean;
   results: WcaResultRow[] | null;
   comps: WcaCompetition[] | null;
   former?: WcaFormerIdentity[];
@@ -92,7 +90,6 @@ function MemberIntroDialog({ name, profile, closeLabel, onClose }: {
 export default function PersonHero({
   profile,
   femaleRecords,
-  femaleNationalComplete,
   results,
   comps,
   former,
@@ -317,7 +314,6 @@ export default function PersonHero({
           )}
         </div>
       )}
-      <PersonAchievements wcaId={p.wca_id} isZh={isZh} records={profile.personal_records} results={results} comps={comps} countryIso2={p.country_iso2} femaleRecords={femaleRecords} femaleNationalComplete={femaleNationalComplete} />
     </section>
   );
 }
