@@ -7,6 +7,8 @@ on:
       - 'core/scripts/dev-preview/**'
       - 'core/scripts/local-dev.ts'
       - 'core/scripts/local-dev.mts'
+      - 'core/scripts/ensure-deskpet-server.mjs'
+      - 'core/scripts/device-preview-server.mjs'
       - 'core/scripts/check-web-startup-dependencies.mjs'
       - 'core/scripts/resolve-workspace-path.mjs'
       - 'core/packages/shared/src/dev-preview.ts'
@@ -18,6 +20,8 @@ on:
       - 'core/scripts/dev-preview/**'
       - 'core/scripts/local-dev.ts'
       - 'core/scripts/local-dev.mts'
+      - 'core/scripts/ensure-deskpet-server.mjs'
+      - 'core/scripts/device-preview-server.mjs'
       - 'core/scripts/check-web-startup-dependencies.mjs'
       - 'core/scripts/resolve-workspace-path.mjs'
       - 'core/packages/shared/src/dev-preview.ts'
@@ -39,6 +43,8 @@ jobs:
             core/scripts/dev-preview
             core/scripts/local-dev.ts
             core/scripts/local-dev.mts
+            core/scripts/ensure-deskpet-server.mjs
+            core/scripts/device-preview-server.mjs
             core/scripts/check-web-startup-dependencies.mjs
             core/scripts/resolve-workspace-path.mjs
             core/packages/shared/src/dev-preview.ts
