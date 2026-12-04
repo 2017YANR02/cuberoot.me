@@ -45,11 +45,15 @@ Agent 的追问状态随当前账号的私有对话保存。恢复父轮时，�
 
 正式比赛写入通过官网 HttpOnly 会话取得 [比赛签名凭证](../product/cubing/online-competition-tracker.md#正式比赛写入)。现有网页登录会在会话刷新后补发签名。报名付款和榜单读取使用各自的接口。
 
+智能魔方实况观赛使用短期只读凭证，范围限于指定对局或选手轮次。参赛者取得发布凭证仍须满足原有检录和席位条件。观赛凭证不授予参赛席位或正式成绩写入权限。
+
+首页与学习空间复用导航界面，首页账号入口的身份条件和登录回跳沿用原有规则。返回讲师列表时可恢复授课方式、地点和擅长方向筛选，仍按原先的站内路径及参数长度限制保存来源。
+
 网站首页公告的关闭记录随账号设置同步。同一账号在不同设备关闭的公告取并集，合并账号时也保留双方的关闭记录。游客记录保存在浏览器。
 
 <!-- auth-doc-review
 {
-  "fingerprint": "b1e0a6ad09d2d008d05ee9a150afa4631d2829edba4bcd4b91d7eaa00a2a2b30",
-  "reason": "Reviewed the merged competition write gateway and its authenticated-session requirement, mini-program avatar refresh on account changes, administrator-only device tools, and isolation of guest settings. Harmony release product detection preserves the installed origin; the mini-program album capability check only handles local video saving. Homepage notice dismissals now follow the signed-in account across devices and are combined when accounts merge. Reviewed the installed update notice, storefront lookup and native store launch. They use the distribution channel, installed build and storefront, independently of CubeRoot sign-in, web-session tickets and account switching. The Apple release lookup now imports the numeric version comparator through the public shared package. It still checks only storefront and installed version, with credentials omitted."
+  "fingerprint": "06749b16ae64da8a12be85f4ea47a7d67732818c0c0c2542283fa8f5a6e62b70",
+  "reason": "Reviewed the read-only competition viewing channel against participant check-in and the official-write session boundary. The homepage navigation reuses the account actions and sign-in destinations. Entry navigation records only the three public teacher filters on the teacher-list route under the existing query-length limit. Sign-in, account linking, merging and deletion retain their existing flows. Prior review covered installed update lookup and native store launch, account-scoped notices, mini-program account state, administrator-only device tools and official competition writes."
 }
 -->

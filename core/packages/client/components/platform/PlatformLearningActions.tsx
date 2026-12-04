@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import AppLink from '@/components/AppLink';
 import MoreToggle, { MoreTogglePanel } from '@/components/MoreToggle';
 import SettingsDialog from '@/components/SettingsDialog';
+import { useHashHighlight } from '@/hooks/useHashHighlight';
 import { useT } from '@/hooks/useT';
 import { useLang } from '@/i18n/tr';
 import { nextQuery, useAuthUser } from '@/lib/auth-store';
@@ -193,13 +194,11 @@ export function PlatformCourseReviewButton(props: CommonProps & { entity: Platfo
   const t = useT();
   const label = t('学员评价', 'Learner reviews');
   const [open, setOpen] = useState(false);
+  const { hash } = useHashHighlight({ resolve: () => null });
 
   useEffect(() => {
-    const syncReviewLink = () => setOpen(window.location.hash === COURSE_REVIEWS_HASH);
-    syncReviewLink();
-    window.addEventListener('hashchange', syncReviewLink);
-    return () => window.removeEventListener('hashchange', syncReviewLink);
-  }, [props.entity.id]);
+    setOpen(hash === COURSE_REVIEWS_HASH);
+  }, [hash, props.entity.id]);
 
   return <>
     <button type="button" className="platform-button" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>
