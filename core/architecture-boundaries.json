@@ -779,7 +779,7 @@
       "replacement": "Preserve builder, upload and load manifests as one reviewed contract; use the existing pipeline dry-run guard for changes.",
       "evidence": [
         {"file":"core/jobs/stats-build/src/bin/compute.ts","contains":"const outputPath = resolve(outputDir, `${statId}.json`)"},
-        {"file":".github/workflows/stats.yml","contains":"historical_ranks_snapshot.copy.tsv"}
+        {"file":".github/workflows/stats.yml","contains":"historical_ranks_year_storage.copy.tsv.gz"}
       ]
     },
     {

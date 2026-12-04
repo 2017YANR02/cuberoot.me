@@ -1,4 +1,4 @@
-import { compareReleaseVersions } from './android-release.js';
+import { compareReleaseVersions } from './android-release.ts';
 
 export const APPLE_STORE_ID = '6816632957';
 export const MAC_STORE_NATIVE_URL = `macappstore://apps.apple.com/app/id${APPLE_STORE_ID}?mt=12`;
