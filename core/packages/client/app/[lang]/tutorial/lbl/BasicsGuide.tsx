@@ -41,7 +41,7 @@ const faces = [
 }));
 const variants = [
   { suffix: '', title: { zh: '转一下', en: 'One quarter-turn' }, detail: { zh: '顺时针 90°', en: 'Clockwise 90°' } },
-  { suffix: "'", title: { zh: '反着转一下', en: 'Turn the other way' }, detail: { zh: '′：逆时针 90°', en: '′: counterclockwise 90°' } },
+  { suffix: "'", title: { zh: '反着转一下', en: 'Turn the other way' }, detail: { zh: '\'：逆时针 90°', en: '\': counterclockwise 90°' } },
   { suffix: '2', title: { zh: '转两下', en: 'Two quarter-turns' }, detail: { zh: '2：半圈，180°', en: '2: a half-turn, 180°' } },
 ];
 
@@ -86,7 +86,7 @@ export default function BasicsGuide({ section }: { section: typeof BASIC_GUIDE_T
           <div className="lbl-guide-player">
             <AlgPlayer key={move} puzzle="3x3" engine="sim" set="" alg={move} startSolved orientation="z2" sceneRot={face.base === 'L' ? leftScene : rightScene} controlMode="none" hideResetView autoPlay playRequest={playRequest} fillPane moveDurationMs={1350} />
           </div>
-          <p className="lbl-guide-current-move" aria-live="polite"><code>{move.replaceAll("'", '′')}</code>{tr(operation)}</p>
+          <p className="lbl-guide-current-move" aria-live="polite"><code>{move}</code>{tr(operation)}</p>
         </div>
         <div className="lbl-guide-move-copy">
           <div className="lbl-guide-face-grid" role="group" aria-label={tr({ zh: '选择要观察的面', en: 'Choose a face to watch' })}>
@@ -97,7 +97,7 @@ export default function BasicsGuide({ section }: { section: typeof BASIC_GUIDE_T
           </div>
           <div className="lbl-guide-variants" role="group" aria-label={tr({ zh: '选择转动方式', en: 'Choose a turn' })}>
             {variants.map(variant => <button className="lbl-button" type="button" key={variant.suffix} aria-pressed={move === face.base + variant.suffix} onClick={() => selectMove(face.base + variant.suffix)}>
-              <span><code>{face.base}{variant.suffix.replaceAll("'", '′')}</code></span>
+              <span><code>{face.base}{variant.suffix}</code></span>
               <strong>{tr(variant.title)}</strong><small>{tr(variant.detail)}</small>
             </button>)}
           </div>

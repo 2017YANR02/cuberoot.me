@@ -16,6 +16,6 @@ export default function JFormulaReference() {
   return <div className="lbl-j-reference">
     <span className="puzzle-art" role="img" aria-label={tr(swap)}
       dangerouslySetInnerHTML={{ __html: cornerDiagram }} />
-    <p>{tr(purpose)}<br />{tr(segments)}</p>
+    <p>{tr(purpose)}<span>{tr(segments)}</span></p>
   </div>;
 }

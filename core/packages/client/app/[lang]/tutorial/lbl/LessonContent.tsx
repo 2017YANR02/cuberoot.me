@@ -371,24 +371,26 @@ function ShortAlgHelp({ alg, instruction, fishSetup }: { alg: string; instructio
   const interacted = useRef(false);
   const [move, setMove] = useState(0);
   const sceneRot = useMemo(() => lblDemoView(), []);
-  return <div className="lbl-lesson-video lbl-trigger-video" data-tutorial-layout="B">
+  return <div className="lbl-lesson-video lbl-formula-help lbl-short-formula-help" data-tutorial-layout="B">
     <section className="lbl-demonstration" aria-label={tr({ zh: '魔方演示', en: 'Cube demonstration' })}>
       <LessonPlayer player={player} interacted={interacted} puzzle="3x3" engine="sim"
         set={fishSetup ? LESSON_STICKERING['yellow-face'] : ''}
         additionalStickering={fishSetup ? 'F2L' : undefined}
         alg={alg} setup={fishSetup} orientation="z2" sceneRot={sceneRot} showHands fillPane onStepChange={setMove} />
     </section>
-    <section className="lbl-explanation">
-      <SegmentedInstructions step={fishSetup ? 'sune-learning' : 'trigger-learning'} alg={alg} instruction={instruction}
-        exampleIndex={-1} playbackStep={move} finalMoveSettled={false} selectedStepStart={null}
-        onMoveClick={index => {
-          interacted.current = true;
-          player.current?.playMove?.(index);
-        }}
-        onStepClick={index => {
-          interacted.current = true;
-          syncPlayerToMoveCount(player.current?.getPlayer(), index);
-        }} />
+    <section className="lbl-formula-copy">
+      <div className="lbl-formula-steps">
+        <SegmentedInstructions step={fishSetup ? 'sune-learning' : 'trigger-learning'} alg={alg} instruction={instruction} instructionBelowFormula
+          exampleIndex={-1} playbackStep={move} finalMoveSettled={false} selectedStepStart={null}
+          onMoveClick={index => {
+            interacted.current = true;
+            player.current?.playMove?.(index);
+          }}
+          onStepClick={index => {
+            interacted.current = true;
+            syncPlayerToMoveCount(player.current?.getPlayer(), index);
+          }} />
+      </div>
     </section>
   </div>;
 }
@@ -399,7 +401,7 @@ function JFormulaHelp() {
   const [move, setMove] = useState(0);
   const [selectedStepStart, setSelectedStepStart] = useState<number | null>(null);
   const sceneRot = useMemo(() => lblDemoView(), []);
-  return <div className="lbl-lesson-video lbl-j-formula-help" data-tutorial-layout="C">
+  return <div className="lbl-lesson-video lbl-formula-help lbl-j-formula-help" data-tutorial-layout="C">
     <section className="lbl-demonstration" aria-label={tr({ zh: '魔方演示', en: 'Cube demonstration' })}>
       <LessonPlayer player={player} interacted={interacted} puzzle="3x3" engine="sim" set=""
         alg={J_ALG} setup={jLessonSetup} orientation="z2" sceneRot={sceneRot} showHands fillPane onStepChange={step => {
@@ -407,9 +409,8 @@ function JFormulaHelp() {
           setSelectedStepStart(selected => selected === step ? selected : null);
         }} />
     </section>
-    <section className="lbl-j-formula-copy">
-      <JFormulaReference />
-      <div className="lbl-j-formula-steps" role="region" tabIndex={0}
+    <section className="lbl-formula-copy">
+      <div className="lbl-formula-steps" role="region" tabIndex={0}
         aria-label={tr({ zh: 'J 公式分步演示', en: 'J algorithm steps' })}>
         <SegmentedInstructions step="corner-position" alg={J_ALG} instruction=""
           exampleIndex={-1} playbackStep={move} finalMoveSettled={false} selectedStepStart={selectedStepStart}
@@ -424,6 +425,7 @@ function JFormulaHelp() {
             syncPlayerToMoveCount(player.current?.getPlayer(), index);
           }} />
       </div>
+      <JFormulaReference />
     </section>
   </div>;
 }
@@ -531,7 +533,7 @@ export default function LessonContent({ chapter, lesson, hostChapterId, onSelect
     { setup: `${chapter.examples[3].setup!} y`, caption: { zh: '棱在中层时\n位置也可能不对', en: 'When the edge is in the middle layer\nit may also be in the wrong slot' }, observation: { zh: '看侧面颜色', en: 'Check the side colors' }, duration: 6500 },
   ], ending: {
     setup: `${chapter.examples[3].setup!} y`, purple: true,
-    caption: { zh: '无论哪种情况\n直接做「去右」公式', en: 'In either case\nuse the right insertion' },
+    caption: { zh: '无论哪种情况\n直接做“去右”公式', en: 'In either case\nuse the right insertion' },
   } } : undefined;
   const cornerTrigger = cornerLesson && ['case-0', 'case-2'].includes(lesson.id)
     ? triggers?.find(trigger => trigger.alg === cornerLesson.alg) : undefined;
@@ -593,7 +595,7 @@ export default function LessonContent({ chapter, lesson, hostChapterId, onSelect
   const stackTrigger = hostChapterId === 'corners' && triggerHandsDemo;
   if (example) {
     const explanation = <section {...paneProps} className="lbl-explanation tutorial-follow-pane" aria-label={tr({ zh: '公式、口诀与解释', en: 'Algorithm, cues and explanation' })}><ReadingFit pane>
-      {basementLesson && observingBasement ? <p className="lbl-lead" role="status">{tr({ zh: '看底面这条白棱', en: 'Look at the white edge on the bottom' })}</p>
+      {basementLesson && observingBasement ? <p className="lbl-lead" role="status">{tr({ zh: '白棱在地下室', en: 'The white edge is in the basement' })}</p>
         : <SegmentedInstructions onHeadlights={onSelectLesson ? () => onSelectLesson('case-0') : undefined} onMiddleRight={onSelectLesson ? () => onSelectLesson('case-0') : undefined} onWhiteRight={onSelectLesson ? () => onSelectLesson('case-0') : undefined} step={instructionStep} alg={example.alg} playbackStep={move} finalMoveSettled={finalMoveSettled}
         selectedStepStart={selectedStepStart}
         onLine={onSelectLesson ? () => onSelectLesson('case-0') : undefined}

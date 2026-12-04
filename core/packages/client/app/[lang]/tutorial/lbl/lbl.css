@@ -351,6 +351,7 @@
 }
 .lbl-complete-alg { display: flex; flex-wrap: wrap; gap: 10px 20px; }
 .lbl-complete-alg > span { white-space: nowrap; }
+.lbl-complete-alg [aria-current='step'] { color: var(--accent); }
 .lbl-facelet { text-align: center; }
 .lbl-piece-player, .lbl-notation-player { transition: opacity 300ms ease; }
 .lbl-piece-player[data-visible='false'], .lbl-notation-player[data-visible='false'] { opacity: 0; }
@@ -818,82 +819,130 @@
   .lbl-lesson-video { --lbl-video-stage-height: clamp(17rem, 40dvh, 23rem); }
 }
 
-.lbl-trigger-video > .lbl-explanation {
-  padding-block: 0;
+.settings-dialog:has(.lbl-lesson-help-dialog > .lbl-formula-help) { width: min(100%, 60rem); }
+
+.lbl-formula-help {
+  --lbl-video-stage-height: clamp(11rem, 52dvh, 26rem);
+  --lbl-formula-copy-height: var(--lbl-video-stage-height);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: stretch;
+  gap: 12px clamp(12px, 2vw, 24px);
+}
+
+.lbl-formula-copy {
+  display: flex;
+  flex-direction: column;
+  justify-content: safe center;
+  gap: clamp(8px, 2dvh, 16px);
+  min-inline-size: 0;
+  min-block-size: 0;
+  block-size: var(--lbl-formula-copy-height);
+}
+
+.lbl-formula-steps {
+  min-block-size: 0;
+  padding: 6px;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+
+.lbl-formula-help .lbl-instruction-phase {
+  margin: 0;
+  font-size: var(--lbl-text-emphasis);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.lbl-formula-help .lbl-alg-steps { margin: 0; }
+.lbl-formula-help .lbl-alg-group { padding: 0; column-gap: 4px; }
+.lbl-formula-help .lbl-alg-move { margin: 0; padding-inline: 0; gap: 4px; }
+.lbl-formula-help .lbl-alg-move code { font: var(--lbl-text-emphasis)/1.4 var(--font-mono); }
+.lbl-formula-help .lbl-alg-cue { font-size: var(--lbl-text-small); }
+.lbl-formula-help .lbl-alg-cue:lang(en) { overflow-wrap: anywhere; }
+
+.lbl-short-formula-help .lbl-formula-steps {
+  display: grid;
+  gap: clamp(12px, 1.8dvh, 16px);
   text-align: center;
 }
 
-.lbl-trigger-video .lbl-step-start { text-align: center; }
-.lbl-trigger-video .lbl-alg-steps { justify-content: center; }
-
-.settings-dialog:has(.lbl-lesson-help-dialog > .lbl-j-formula-help) { width: min(100%, 60rem); }
-
-.lbl-j-formula-help {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  align-items: stretch;
-  gap: 12px 20px;
+.lbl-short-formula-help .lbl-instruction-phase {
+  border-block-start: 1px solid var(--border-default);
+  padding-block-start: 12px;
+  font-size: var(--lbl-text-body);
+  font-weight: 500;
 }
 
-.lbl-j-formula-help > .lbl-demonstration {
-  height: var(--lbl-video-stage-height);
-  min-height: 0;
-  align-self: center;
+.lbl-short-formula-help .lbl-step-start { text-align: center; text-wrap: balance; }
+.lbl-short-formula-help .lbl-alg-group {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 3.5rem);
 }
 
-.lbl-j-formula-copy {
-  display: flex;
-  flex-direction: column;
-  align-self: center;
-  gap: 8px;
-  min-width: 0;
-  min-height: 0;
-  max-height: calc(100dvh - 7rem);
-}
-
-.lbl-j-formula-steps {
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior-y: contain;
-  scrollbar-gutter: stable;
-}
-
-.lbl-j-formula-steps .lbl-demo-stage-body {
+.lbl-j-formula-help .lbl-formula-steps { scrollbar-gutter: stable; }
+.lbl-j-formula-help .lbl-demo-stages { gap: clamp(10px, 1.8dvh, 16px); }
+.lbl-j-formula-help .lbl-demo-stage-body {
   display: grid;
   grid-template-columns: clamp(3.75rem, 20%, 6rem) minmax(0, 1fr);
-  align-items: start;
-  column-gap: clamp(8px, 2vw, 20px);
+  align-items: baseline;
+  column-gap: clamp(8px, 1.5vw, 16px);
 }
 
-.lbl-j-formula-steps .lbl-alg-steps { display: block; margin: 0; }
-
-.lbl-j-formula-steps .lbl-alg-group {
+.lbl-j-formula-help .lbl-alg-steps { display: block; }
+.lbl-j-formula-help .lbl-alg-group {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 4px;
-  padding: 0;
 }
-
-.lbl-j-formula-steps .lbl-alg-move { margin: 0; padding-inline: 0; }
+.lbl-j-formula-help .lbl-alg-move { gap: 3px; }
+.lbl-j-formula-help .lbl-alg-move code {
+  /* Center the move letter over its cue and let the suffix extend to the right. */
+  inline-size: 1ch;
+  text-align: start;
+}
 
 .lbl-j-reference {
   flex: none;
   display: grid;
-  grid-template-columns: minmax(0, 7rem) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 5.75rem) minmax(0, 1fr);
   gap: 12px;
   align-items: center;
+  border-block-start: 1px solid var(--border-default);
+  padding: 10px 6px 0;
+  font-size: var(--lbl-text-body);
+  line-height: 1.45;
 }
 
 .lbl-j-reference .puzzle-art { max-width: 100%; height: auto !important; }
 .lbl-j-reference .puzzle-art svg { display: block; width: 100%; height: auto; }
-.lbl-j-reference p { margin: 0 0 6px; }
+.lbl-j-reference p { min-inline-size: 0; margin: 0; font-weight: 500; }
+.lbl-j-reference p > span {
+  display: block;
+  margin-block-start: 4px;
+  font-size: var(--lbl-text-small);
+  font-weight: 400;
+  color: var(--muted-foreground);
+}
 
-@media (max-width: 760px) and (orientation: portrait), (max-width: 499px) {
-  .lbl-j-formula-help { grid-template-columns: minmax(0, 1fr); }
-  .lbl-j-formula-copy { max-height: max(7rem, calc(100dvh - var(--lbl-video-stage-height) - 7rem)); }
+@media (max-width: 760px), (max-height: 500px) {
+  .lbl-formula-help {
+    --lbl-text-small: .875rem;
+    --lbl-text-body: 1rem;
+    --lbl-text-emphasis: 1.125rem;
+  }
+  .lbl-j-reference { grid-template-columns: minmax(0, 4.5rem) minmax(0, 1fr); gap: 8px; padding-block-start: 8px; }
 }
 
 @media (orientation: landscape) and (max-height: 500px) {
-  .lbl-j-reference { grid-template-columns: minmax(0, 5rem) minmax(0, 1fr); gap: 8px; }
+  .lbl-formula-help { --lbl-video-stage-height: clamp(7rem, calc(100dvh - 7rem), 16rem); }
+}
+
+@media (max-width: 760px) and (orientation: portrait), (max-width: 499px) {
+  .lbl-formula-help {
+    --lbl-video-stage-height: clamp(8rem, 38dvh, 19rem);
+    --lbl-formula-copy-height: max(8rem, calc(100dvh - var(--lbl-video-stage-height) - 7rem));
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .settings-dialog:has(.lbl-cross-video-dialog) { width: min(100%, 52rem); }
@@ -941,7 +990,7 @@
 
   :is(.lbl-lesson-scroll, .lbl-lesson-help-dialog) .lbl-alg-move code { font-family: var(--font-mono); }
   .lbl-lesson-help-dialog :is(.lbl-lesson-video-caption, .lbl-cross-video-caption) { font-size: var(--lbl-text-emphasis); }
-  .lbl-lesson-help-dialog :is(.lbl-j-reference, .lbl-middle-core-cases figcaption, .lbl-guide-floor-grid figcaption, .lbl-single-term figcaption) {
+  .lbl-lesson-help-dialog :is(.lbl-middle-core-cases figcaption, .lbl-guide-floor-grid figcaption, .lbl-single-term figcaption) {
     font-size: var(--lbl-text-body);
   }
   .lbl-lesson-help-dialog :is(.lbl-middle-core-cases figcaption strong, .lbl-guide-floor-grid figcaption strong, .lbl-single-term figcaption strong, .lbl-guide-layers h3) {

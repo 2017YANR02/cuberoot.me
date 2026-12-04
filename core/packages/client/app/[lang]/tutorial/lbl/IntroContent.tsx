@@ -228,7 +228,7 @@ function CyclingLesson({ mode }: { mode: 'notation' | 'triggers' | 'j' }) {
       </> : <div className="lbl-notation-details">
         <div className="lbl-notation-summary" aria-live="polite" aria-atomic="true">
           <div className="lbl-notation-label">
-            <code>{notation.replaceAll("'", '′')}</code>
+            <code>{notation}</code>
             {notation[0] !== 'd' && <span className="lbl-notation-cue">{tr(notationCue(notation))}</span>}
           </div>
           <p className="lbl-notation-description">{notation[0] === 'd'

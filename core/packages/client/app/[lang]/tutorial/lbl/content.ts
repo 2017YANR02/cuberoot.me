@@ -119,7 +119,7 @@ export const LBL_STEPS: Step[] = [
       text("中心的颜色决定这一面复原后的颜色；复原后，每面九格同色", "Each center determines its face’s solved color. A solved face has nine stickers of the same color."),
       text("接下来黄心朝上、白心朝下\n一楼是底层，二楼是中层，三楼是顶层；地下室指底面", "Hold yellow up and white down. The first, second and third floors mean the bottom, middle and top layers; the basement means the bottom face."),
       text("可以先跟中文口诀做，不必先背英文记号\nR＝右层，L＝左层，U＝顶层，F＝前层；正对该面看，字母表示顺时针转一下，撇号表示逆时针，2 表示转两下", "You can follow the word cues without memorizing notation first. R means right, L left, U top and F front. Viewed directly from that face, a letter means a clockwise quarter-turn, a prime means counterclockwise, and 2 means a half-turn."),
-      text("y／y′＝左／右转体；f／f′＝前面两层一起压／提", "y / y′ rotates the whole cube left / right; f / f′ lowers / lifts the front two layers together"),
+      text("y／y'＝左／右转体；f／f'＝前面两层一起压／提", "y / y' rotates the whole cube left / right; f / f' lowers / lifts the front two layers together"),
     ],
     examples: [
       { ...example('认识转动', 'Explore the moves', "R R' U U' F F' y y'", '口诀：转一下，再转回来，观察哪些块一起动\n初始魔方已还原，黄心朝上、白心朝下、绿心朝前\n播放观察动作，用步进逐步看，用回到起点恢复初始状态；拖动空白处可以查看背面和底面', 'Turn once, then turn back, and watch which pieces move together. Start solved, with yellow up, white down and green in front. Play or step through the moves, return to the start to reset, and drag the background to inspect the back and bottom.'), startSolved: true },
@@ -172,9 +172,9 @@ export const LBL_STEPS: Step[] = [
     id: 'yellow-cross', title: text('顶面十字', 'Top cross'), goal: text('只看顶层四条棱的黄色，不管角块', 'Look only at the four yellow edge stickers, ignoring the corners'),
     paragraphs: [],
     examples: [
-      example('横线', 'Line', `U F ${RIGHT} F'`, '转顶层，把两条黄色棱左右横放\n做压，做右公式，做提', 'Turn the top to hold the two yellow edges left to right. Do F, do the right trigger, then do F′.'),
-      example('三点半', 'L shape', `U f ${RIGHT} f'`, '转顶层，让两条黄色棱在前和右\n做双压，做右公式，做双提', 'Turn the top so the yellow edges are at front and right. Do f, do the right trigger, then do f′.'),
-      example('点', 'Dot', `f ${RIGHT} f'`, '先做双压，做右公式，做双提，变成竖线后，再选择“横线”继续', 'First do f, do the right trigger, then do f′ to form a vertical line, then select “Line” to continue', `(f ${RIGHT} f' U F ${RIGHT} F')'`),
+      example('横线', 'Line', `U F ${RIGHT} F'`, '转顶层，把两条黄色棱左右横放\n做压，做右公式，做提', 'Turn the top to hold the two yellow edges left to right. Do F, do the right trigger, then do F\'.'),
+      example('三点半', 'L shape', `U f ${RIGHT} f'`, '转顶层，让两条黄色棱在前和右\n做双压，做右公式，做双提', 'Turn the top so the yellow edges are at front and right. Do f, do the right trigger, then do f\'.'),
+      example('点', 'Dot', `f ${RIGHT} f'`, '先做双压，做右公式，做双提，变成竖线后，再选择“横线”继续', 'First do f, do the right trigger, then do f\' to form a vertical line, then select “Line” to continue', `(f ${RIGHT} f' U F ${RIGHT} F')'`),
     ],
   },
   {
@@ -205,7 +205,7 @@ export const LBL_STEPS: Step[] = [
     paragraphs: [],
     examples: [
       { ...example('对色在左', 'Opposite color on the left', `y' ${EDGE_POSITION_LEFT}`, '转体把墙放后 → 右鱼 → 顶层 U → 左鱼 → 转顶层对齐', 'Rotate the cube to put the wall at the back → Right Sune → U → Left Sune → Align the top'), caption: text('右鱼 → U → 左鱼', 'Right Sune → U → left Sune') },
-      { ...example('对色在右', 'Opposite color on the right', `y' ${EDGE_POSITION_RIGHT}`, '转体把墙放后 → 左鱼 → 顶层 U′ → 右鱼 → 转顶层对齐', 'Rotate the cube to put the wall at the back → Left Sune → U′ → Right Sune → Align the top'), caption: text('左鱼 → U′ → 右鱼', 'Left Sune → U′ → right Sune') },
+      { ...example('对色在右', 'Opposite color on the right', `y' ${EDGE_POSITION_RIGHT}`, '转体把墙放后 → 左鱼 → 顶层 U\' → 右鱼 → 转顶层对齐', 'Rotate the cube to put the wall at the back → Left Sune → U\' → Right Sune → Align the top'), caption: text('左鱼 → U\' → 右鱼', 'Left Sune → U\' → right Sune') },
       example('无墙：先造墙', 'No wall: Create a wall', EDGE_POSITION_LEFT, '右鱼 → 顶层 U → 左鱼 → 转顶层对齐', 'Right Sune → U → Left Sune → Align the top', `(${EDGE_POSITION_LEFT} y' ${EDGE_POSITION_LEFT} y)'`),
     ],
   },

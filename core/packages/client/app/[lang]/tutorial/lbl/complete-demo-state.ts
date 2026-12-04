@@ -288,7 +288,7 @@ function yellowCrossDemo(setup: string): CompleteDemo {
       act: phase.alignment ? {
         text: phase.kind === 'line' ? t('转顶层，把线横着放', 'Turn the top to make the line horizontal') : t('转顶层，黄棱放前和右', 'Turn the top: yellow edges at front and right'),
         detail: phase.kind === 'line' ? t('形成横线', 'Form a horizontal line') : t('形成“三点半”', 'Form the L-shape'), caseIndex,
-      } : { text: phase.actionKind === 'line' ? t('做“压、右公式、提”', 'Do F, the right trigger, then F′') : t('做“双压、右公式、双提”', 'Do f, the right trigger, then f′'), alg: phase.alg, caseIndex },
+      } : { text: phase.actionKind === 'line' ? t('做“压、右公式、提”', 'Do F, the right trigger, then F\'') : t('做“双压、右公式、双提”', 'Do f, the right trigger, then f\''), alg: phase.alg, caseIndex },
     };
   }) };
 }
@@ -527,7 +527,7 @@ export function buildCompleteDemo(stage: CompleteDemoStage, setup: string, { liv
           ? t('顶面颜色与右侧中心同色，去右', 'The top sticker matches the right center: insert right')
           : t('顶面颜色与左侧中心同色，去左', 'The top sticker matches the left center: insert left'), choice.index, choice.outlines));
         action(choice.alg, choice.index === 0 ? t('右手拨、右公式、左转体、左公式', 'U, right trigger, rotate left, left trigger')
-          : t('左手拨、左公式、右转体、右公式', 'U′, left trigger, rotate right, right trigger'), choice.index, undefined, true, targetPiece);
+          : t('左手拨、左公式、右转体、右公式', 'U\', left trigger, rotate right, right trigger'), choice.index, undefined, true, targetPiece);
         endWalkthroughStep();
       } else {
         // No insertable top piece: eject a misplaced piece with the taught action, then reassess.

@@ -81,7 +81,7 @@ export function WhiteCrossCompleteDemo() {
           : /^U/.test(move) ? { zh: '转顶层，把白棱放到前方', en: 'Turn the top to bring a white edge to the front' }
           : /^y/.test(move)
             ? { zh: '转体，把已经对齐的白棱放到右侧', en: 'Rotate the cube to put the aligned white edge on the right' }
-            : { zh: '做“上上”，让这条白棱归位', en: 'Turn the right face twice to insert this white edge' }, alg: move } })),
+            : { zh: '做“上上”，让这条白棱归位', en: 'Turn the right face twice to insert this white edge' } } })),
     };
   }, [index]);
   return <div className="lbl-complete-demo">
@@ -123,13 +123,21 @@ function frameContent({ caption, phase }: DemoFrame, done: Demo['done']): DemoCo
   return caption === 'recognize' && phase.recognize ? phase.recognize : phase.act;
 }
 
-function walkthroughStepTitle(stage: LblLessonStageId, step: number): DemoContent['text'] {
+function walkthroughStepTitle(stage: LblLessonStageId, step: number, phases: DemoPhase[]): DemoContent['text'] {
   switch (stage) {
     case 'daisy': return { zh: `第 ${step} 片花瓣`, en: `Petal ${step}` };
     case 'cross': return { zh: `第 ${step} 条白棱`, en: `White edge ${step}` };
     case 'corners': return { zh: `第 ${step} 个白角`, en: `White corner ${step}` };
     case 'middle': return { zh: `第 ${step} 条中层棱`, en: `Middle-layer edge ${step}` };
-    default: return { zh: `第 ${step} 轮`, en: `Round ${step}` };
+    default: {
+      const chapter = LBL_STEPS.find(item => item.id === stage)!;
+      const round = phases.filter(phase => phase.stage === stage && phase.walkthroughStep === step);
+      // The index links to the start of the round, before the case is recognized.
+      const caseIndex = round.map(phase => phase.recognize?.caseIndex ?? phase.act.caseIndex)
+        .find(index => index !== undefined);
+      if (caseIndex !== undefined) return chapter.examples[caseIndex].title;
+      return round.find(phase => phase.start < phase.end)?.act.text ?? chapter.title;
+    }
   }
 }
 
@@ -241,14 +249,14 @@ export function Demonstration({ stage, demo, onCaseCueChange, walkthroughCase }:
         return [];
       }
       stepAtFrame.push(id);
-      return [{ id, stage, title: walkthroughStepTitle(stage, walkthroughStep) }];
+      return [{ id, stage, title: walkthroughStepTitle(stage, walkthroughStep, demo.phases) }];
     });
     const stages: WalkthroughStage[] = LBL_LESSON_STAGE_IDS.flatMap(stage => {
       const stageSteps = steps.filter(step => step.stage === stage);
       return stageSteps.length ? [{ title: LBL_STEPS.find(item => item.id === stage)!.title, steps: stageSteps }] : [];
     });
     return { stages, stepAtFrame };
-  }, [timeline, walkthrough]);
+  }, [demo.phases, timeline, walkthrough]);
   const boundaries = useMemo(() => {
     if (demo.stageMarkers) return demo.stageMarkers;
     // Each R2 finishes one white edge; its preparation moves share the same segment.
@@ -427,9 +435,12 @@ export function Demonstration({ stage, demo, onCaseCueChange, walkthroughCase }:
       cube={<div className="lbl-walkthrough-playback" data-player-ready={playerVisible} aria-busy={!playerVisible}>{cube}{transport}</div>} />;
   }
 
+  const activePhase = frame.caption === 'act' && content.alg ? frame.phase : undefined;
+  const activeTurn = activePhase && stage !== 'daisy' && stage !== 'cross'
+    ? (frame.move ?? frame.step) - activePhase.start : -1;
   return <div className="lbl-demo lbl-demo-split lbl-complete-player" data-tutorial-mode="teaching" data-tutorial-layout={layout} data-player-ready={playerVisible} aria-busy={!playerVisible}>
     <div className="lbl-cube" data-player-ready={playerVisible} aria-busy={!playerVisible}><div className="lbl-complete-playback">{cube}{transport}</div></div>
-    <Thought {...message} layout={layout} stage={currentStage} playing={playing} revision={revision}
+    <Thought {...message} layout={layout} stage={currentStage} playing={playing} revision={revision} activeTurn={activeTurn}
       onCaseCueChange={onCaseCueChange} onRecognitionOutlinesChange={setRecognitionOutlines} />
     {['corners', 'yellow-cross', 'yellow-face', 'edge-position'].includes(stage) && <div className="lbl-complete-legend-space" aria-hidden="true" />}
   </div>;
@@ -437,8 +448,8 @@ export function Demonstration({ stage, demo, onCaseCueChange, walkthroughCase }:
 
 const bracketedAlgorithms = new Set([RIGHT, LEFT, RIGHT_SUNE, LEFT_SUNE]);
 
-function Thought({ text, detail, alg, caseIndex, outlines, playing, revision, onCaseCueChange, onRecognitionOutlinesChange, stage, layout }: ThoughtContent & {
-  layout: 'A' | 'B'; stage: string; playing: boolean; revision: number; onRecognitionOutlinesChange: (outlines: string[]) => void;
+function Thought({ text, detail, alg, caseIndex, outlines, playing, revision, onCaseCueChange, onRecognitionOutlinesChange, stage, layout, activeTurn }: ThoughtContent & {
+  layout: 'A' | 'B'; stage: string; playing: boolean; revision: number; activeTurn: number; onRecognitionOutlinesChange: (outlines: string[]) => void;
 } & CueProps) {
   const key = `${text}\n${detail ?? ''}\n${alg ?? ''}\n${caseIndex ?? ''}\n${outlines?.join(',') ?? ''}`;
   const [displayed, setDisplayed] = useState({ key, text, detail, alg, caseIndex, outlines, revision });
@@ -468,12 +479,15 @@ function Thought({ text, detail, alg, caseIndex, outlines, playing, revision, on
         const notation = group.map(move => move.notation).join(' ');
         const bracketed = bracketedAlgorithms.has(notation);
         return <span key={index}>
-          {bracketJ && index === 0 && '('}
-          {bracketed ? `(${notation})` : notation}
-          {bracketJ && index === groups.length - 1 && ')'}
+          {(bracketed || (bracketJ && index === 0)) && '('}
+          {group.map((move, moveIndex) => <span key={move.index}>
+            {moveIndex > 0 && ' '}
+            <span aria-current={displayed.key === key && move.index === activeTurn ? 'step' : undefined}>{move.notation}</span>
+          </span>)}
+          {(bracketed || (bracketJ && index === groups.length - 1)) && ')'}
         </span>;
       })}</code>
-        : <span className="lbl-complete-detail">{displayed.detail}</span>}
+        : displayed.detail && <span className="lbl-complete-detail">{displayed.detail}</span>}
     </p>
   </ReadingFit></div>;
 }

@@ -16,9 +16,10 @@ function emphasizeDirection(text: string) {
     index % 2 ? <span className="lbl-direction-emphasis" key={index}>{part}</span> : part);
 }
 
-export default function SegmentedInstructions({ step, alg, instruction, exampleIndex, playbackStep, finalMoveSettled, selectedStepStart, onMoveClick, onStepClick, preparation, introduction, onWhiteRight, onMiddleRight, onHeadlights, onLine, onFish }: {
+export default function SegmentedInstructions({ step, alg, instruction, exampleIndex, playbackStep, finalMoveSettled, selectedStepStart, onMoveClick, onStepClick, preparation, introduction, instructionBelowFormula = false, onWhiteRight, onMiddleRight, onHeadlights, onLine, onFish }: {
   step: string; alg: string; instruction: string; exampleIndex: number; playbackStep: number; finalMoveSettled: boolean; selectedStepStart: number | null; onMoveClick: (index: number) => void; onStepClick: (moveCount: number) => void; preparation?: string;
   introduction?: ReactNode;
+  instructionBelowFormula?: boolean;
   onWhiteRight?: () => void;
   onMiddleRight?: () => void;
   onHeadlights?: () => void;
@@ -77,10 +78,16 @@ export default function SegmentedInstructions({ step, alg, instruction, exampleI
   }
   if (!rows.length) {
     const lead = step === 'trigger-learning' || step === 'sune-learning' ? emphasizeDirection(instruction) : instruction;
-    if (groups.length === 1 && !introduction) return <>
-      {instruction && <p className="lbl-lead lbl-instruction-phase" aria-current={selectedStepStart === 0 ? 'step' : undefined}><button type="button" className="lbl-step-start" onClick={() => onStepClick(0)}>{lead}</button></p>}
-      <AlgSteps step={step} alg={alg} activeMove={selectedStepStart === null ? playbackStep - 1 : undefined} onMoveClick={onMoveClick} />
-    </>;
+    if (groups.length === 1 && !introduction) {
+      const caption = instruction && <p className="lbl-lead lbl-instruction-phase" aria-current={selectedStepStart === 0 ? 'step' : undefined}>
+        <button type="button" className="lbl-step-start" onClick={() => onStepClick(0)}>{lead}</button>
+      </p>;
+      return <>
+        {!instructionBelowFormula && caption}
+        <AlgSteps step={step} alg={alg} activeMove={selectedStepStart === null ? playbackStep - 1 : undefined} onMoveClick={onMoveClick} />
+        {instructionBelowFormula && caption}
+      </>;
+    }
     const labels = step === 'corner-position' && alg === J_ALG ? jSegmentLabels.map(label => tr(label)) : [instruction];
     groups.forEach((group, index) => rows.push({ text: labels[index] ?? '', moves: group.map(move => move.index + 1), note: '' }));
   }

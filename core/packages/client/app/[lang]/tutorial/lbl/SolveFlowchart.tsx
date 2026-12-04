@@ -31,9 +31,9 @@ const stages: { done: Text; paths: CasePath[] }[] = [
     [text('中层棱放错／翻转？', 'Wrong/flipped middle edge?'), text('去右公式取出', 'Eject with right insertion'), { row: 0, label: text('变成顶层非黄棱 case', 'Top non-yellow-edge case') }],
   ] },
   { done: text('黄色十字完成？', 'Yellow cross formed?'), paths: [
-    [text('横线？', 'Line?'), text('压 → 右公式 → 提', 'F → right trigger → F′')],
-    [text('三点半？', 'L shape?'), text('双压 → 右公式 → 双提', 'f → right trigger → f′')],
-    [text('点？', 'Dot?'), text('双压 → 右公式 → 双提', 'f → right trigger → f′'), { row: 0, label: text('变成横线 case', 'Line case') }],
+    [text('横线？', 'Line?'), text('压 → 右公式 → 提', 'F → right trigger → F\'')],
+    [text('三点半？', 'L shape?'), text('双压 → 右公式 → 双提', 'f → right trigger → f\'')],
+    [text('点？', 'Dot?'), text('双压 → 右公式 → 双提', 'f → right trigger → f\''), { row: 0, label: text('变成横线 case', 'Line case') }],
   ] },
   { done: text('0灰，顶面全黄？', '0 gray, yellow face?'), paths: [
     [text('3灰？', '3 gray?'), text('右鱼 → 右鱼公式\n左鱼 → 左鱼公式', 'Right fish → right Sune\nLeft fish → left Sune')],
