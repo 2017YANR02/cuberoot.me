@@ -59,7 +59,7 @@
 .four-reduction-overview-cube svg,
 .four-reduction-transfer svg,
 .four-reduction-case svg { display: block; width: 100%; height: auto; }
-.four-reduction-overview-copy { display: grid; justify-self: stretch; gap: 3px; }
+.four-reduction-overview-copy { display: grid; align-self: start; justify-self: stretch; gap: 3px; }
 .four-reduction-overview-copy strong { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
 .four-reduction-overview-copy strong svg { flex: none; color: var(--accent); }
 .four-reduction-overview-copy > span { color: var(--muted-foreground); font-size: .9rem; line-height: 1.4; }

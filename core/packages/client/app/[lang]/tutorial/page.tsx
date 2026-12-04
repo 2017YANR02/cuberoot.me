@@ -3,7 +3,6 @@
 import MoreToggle from '@/components/MoreToggle';
 import BackHome from '@/components/BackHome';
 import AlgCard from '@/components/AlgCard';
-import SimCubeView from '@/components/sim-embed/SimCubeView';
 import { VisualCube } from '@/components/VisualCube';
 import AlgPuzzlePicker, {
   TUTORIAL_PUZZLE_PICKER_IDS,
@@ -20,7 +19,15 @@ import '../alg/alg.css';
 import './tutorial.css';
 
 const FOUR_CENTER_SETUP = "D' B' D B L' R' L R";
-const LBL_COVER_MOVES: string[] = [];
+// Solved, white up and green front. Show the centers, bottom cross and FR pair.
+const F2L_COVER_FACELETS = [
+  'ddddwdddd', // U
+  'dddrrdrrd', // R
+  'ddddggdgg', // F
+  'dyyyyydyd', // D
+  'ddddoddod', // L
+  'ddddbddbd', // B
+].join('');
 const FOUR_CENTER_MOVES = ["R'", "L'", 'R', 'L', "B'", "D'", 'B', 'D'] as const;
 
 function FourCenterGuide() {
@@ -180,8 +187,8 @@ function IvyTutorial() {
         </div>
         <p className="tutorial-note">
           <T
-            zh="若三个待换中心位于彼此相邻的三个面，可用 R L′ R′ L。它同样只循环三个中心，不会破坏已经复原的外角；仍需对齐持握并确认循环方向。"
-            en="If the three displaced centers lie on three mutually adjacent faces, use R L′ R′ L. It cycles only those centers without disturbing the solved corners; match the holding orientation and cycle direction."
+            zh="若三个待换中心位于彼此相邻的三个面，可用 R L' R' L。它同样只循环三个中心，不会破坏已经复原的外角；仍需对齐持握并确认循环方向。"
+            en="If the three displaced centers lie on three mutually adjacent faces, use R L' R' L. It cycles only those centers without disturbing the solved corners; match the holding orientation and cycle direction."
           />
         </p>
         <div className="tutorial-demo">
@@ -287,11 +294,13 @@ export default function TutorialPage() {
       </div>}
       {puzzle === '3x3' && <div className="tutorial-methods">
         <AlgCard href="/tutorial/lbl" prefetch={false}
-          thumb={<SimCubeView moves={LBL_COVER_MOVES} pose="z2" className="tutorial-lbl-thumb" ariaLabel={tr({ zh: '复原的三阶魔方', en: 'Solved 3×3 cube' })} />}
+          thumb={<VisualCube view="iso" scheme="yogwrb" size={112} local
+            alt={tr({ zh: '复原的三阶魔方', en: 'Solved 3×3 cube' })} />}
           title={<T zh="层先法" en="LBL" />}
           sub={<T zh="从小花到六面复原" en="From daisy to solved cube" />} />
         <AlgCard href="/tutorial/f2l" prefetch={false}
-          thumb={<SimCubeView moves={LBL_COVER_MOVES} stickering="F2LPair" className="tutorial-lbl-thumb" ariaLabel={tr({ zh: '底十字和右前角棱对', en: 'Bottom cross and front-right pair' })} />}
+          thumb={<VisualCube view="iso" faceletColors={F2L_COVER_FACELETS} size={112} local
+            alt={tr({ zh: '底十字和右前角棱对', en: 'Bottom cross and front-right pair' })} />}
           title={<T zh="F2L" en="F2L" />}
           sub={<T zh="从四种三步基态开始" en="Start with four three-move cases" />} />
       </div>}

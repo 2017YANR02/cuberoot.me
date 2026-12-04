@@ -88,7 +88,7 @@ export const lastCenters: Demo = {
     { moves: 'F', title: { zh: '找要送上去的颜色', en: 'Find the incoming color' }, note: { zh: '把前面的黄块放到中心右下格，顶面的错色块已经在左后格', en: 'Move the yellow piece to the lower-right spot on the front center. The unwanted top piece is already at back left.' } },
     { moves: SINGLE_CENTER, title: { zh: '换一块，检查两面', en: 'Exchange one piece and check both faces' }, note: { zh: '一块黄上去，一块红下来，两面一起完成', en: 'One yellow piece goes up and one red piece comes down, completing both centers.' } },
   ],
-  result: { zh: '如果两块错色挨着，把它们转到顶面左列，前面的补色条放右列，用 2R U2 2R′ 一次换一条。对角或其他摆法可继续逐块换', en: 'When two wrong colors share a bar, place them in the top center’s left column and the incoming bar in the front center’s right column. Use 2R U2 2R′ to exchange the bars, or keep filling one spot at a time.' },
+  result: { zh: '如果两块错色挨着，把它们转到顶面左列，前面的补色条放右列，用 2R U2 2R\' 一次换一条。对角或其他摆法可继续逐块换', en: 'When two wrong colors share a bar, place them in the top center’s left column and the incoming bar in the front center’s right column. Use 2R U2 2R\' to exchange the bars, or keep filling one spot at a time.' },
 };
 
 export const pairEdges: Demo = {
@@ -152,7 +152,7 @@ const fullPhases: Phase[] = [
   { moves: "x y' 2R U2 2R' U' F 2R U 2R' y x' y x y 2R U2 2R' U' F 2R U 2R' y' x' y'", title: { zh: '红、绿中心', en: 'Red and green centers' }, note: { zh: '分别把红、绿目标面转到顶上，确认只是动到顶面和给块的侧面', en: 'Bring each target face to the top. Notice that each insertion affects only the target and donor centers.' } },
   { moves: "y2 x y 2R U2 2R' U' F 2R U 2R' y' x' y2", title: { zh: '橙、蓝中心', en: 'Orange and blue centers' }, note: { zh: '把最后两面拿成顶、前，先合条，再补最后一块。此时六个中心都完成', en: 'Hold the last two centers at top and front. Join a bar, then fill the last spot. All six centers are now complete.' } },
   { moves: "y2 " + PAIR + " y2 y " + PAIR + " y' y " + PAIR + " y' y' " + PAIR + " y y R' " + PAIR + " R y' " + PAIR,
-    title: { zh: '逐条配棱', en: 'Pair edges one at a time' }, note: { zh: '已有四条成对。每轮换工作面或用外层摆位，再做同一组「合棱、移走、回切」，配到十条', en: 'Four edges are already paired. Regrip or use outer turns to set up each working slot, then repeat join, save, restore until ten are paired.' } },
+    title: { zh: '逐条配棱', en: 'Pair edges one at a time' }, note: { zh: '已有四条成对。每轮换工作面或用外层摆位，再做同一组“合棱、移走、回切”，配到十条', en: 'Four edges are already paired. Regrip or use outer turns to set up each working slot, then repeat join, save, restore until ten are paired.' } },
   { moves: LAST_TWO, title: { zh: '最后两棱', en: 'Last two edges' }, note: { zh: '切上内层、翻右前、回切，完成十二条配棱', en: 'Slice, flip front-right and restore. All twelve edges are now paired.' } },
   { moves: "F2 U R U' R' U' F' U F", title: { zh: '接回三阶层先法', en: 'Use your 3×3 method' }, note: { zh: '用 F2 放好最后一条白十字棱，再用熟悉的外层动作插入中层棱', en: 'Use F2 to place the last white cross edge, then insert the middle-layer edge with familiar outer turns.' } },
   { moves: OLL, title: { zh: '处理翻棱', en: 'Fix edge-flip parity' }, note: { zh: '三条顶色朝上，把缺的一条对着自己。做完以后顶色已齐，重新检查侧色', en: 'Three edges show yellow on top. Hold the remaining edge at top front. When yellow is complete, recheck the sides.' } },

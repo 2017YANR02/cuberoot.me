@@ -969,6 +969,9 @@ export const PAGE_META: Record<string, PageMetaEntry> = {
     description: { zh: '用降阶法学习四阶复原。跟随动画拼中心、配棱，练习辨识翻棱和换棱特殊情况，再跟完一次完整还原。',
       en: 'Learn 4×4 reduction with step-by-step animations for centers and edge pairing, parity recognition practice, and a full walkthrough.' },
   },
+  'tutorial/4x4-beginner/template': {
+    title: { zh: '四阶教程排版模板', en: '4×4 Tutorial Layout Template' },
+  },
   'tutorial': {
     title: { zh: '魔方教程', en: 'Cubing Tutorials' },
   },

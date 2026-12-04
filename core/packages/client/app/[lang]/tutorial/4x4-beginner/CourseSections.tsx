@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState, type ComponentProps } from 'react';
+import { useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { ArrowRight } from '@app-foundation/icons/lucide';
 import { Axis } from '@cuberoot/visualcube';
 import AlgPlayer, { type AlgPlayerHandle } from '@/components/AlgPlayer/AlgPlayer';
@@ -139,15 +139,22 @@ const overview = [
     note: { zh: '只转外层，遇到特殊情况再用四阶公式', en: 'Use outer turns and learn two exceptions for the last layer.' } },
 ];
 
-export function Overview({ select }: { select: (chapter: string, section?: string) => void }) {
+type OverviewItem = { id: string; setup: string; title: Text; note: Text };
+
+export function CourseOverview({ heading, introduction, items, select, actions }: {
+  heading: Text;
+  introduction: Text;
+  items: readonly OverviewItem[];
+  select: (id: string) => void;
+  actions: ReactNode;
+}) {
   return <div className="four-reduction-reading four-reduction-overview">
     <div className="four-reduction-intro">
-      <h2><T zh="先把四阶变成三阶" en="Turn a 4×4 into a 3×3" /></h2>
-      <p><T zh="会独立复原三阶，就可以开始。四阶的角和三阶一样，先把中心和棱拼成组，最后几乎全用你会的步骤"
-        en="If you can solve a 3×3 on your own, you’re ready. The corners work the same way. Build the centers and edges into groups, then finish with the steps you already know." /></p>
+      <h2><T {...heading} /></h2>
+      <p><T {...introduction} /></p>
     </div>
     <ol className="four-reduction-overview-grid" role="list">
-      {overview.map(({ id, setup, note, title }) => <li key={id}>
+      {items.map(({ id, setup, note, title }) => <li key={id}>
         <button className="four-reduction-button" type="button" data-site-surface="panel" onClick={() => select(id)}>
           <div className="four-reduction-overview-cube"><Diagram setup={setup} alt={title} size={192} /></div>
           <span className="four-reduction-overview-copy">
@@ -157,15 +164,25 @@ export function Overview({ select }: { select: (chapter: string, section?: strin
         </button>
       </li>)}
     </ol>
-    <div className="four-reduction-overview-actions">
+    <div className="four-reduction-overview-actions">{actions}</div>
+  </div>;
+}
+
+export function Overview({ select }: { select: (chapter: string, section?: string) => void }) {
+  return <CourseOverview
+    heading={{ zh: '先把四阶变成三阶', en: 'Turn a 4×4 into a 3×3' }}
+    introduction={{
+      zh: '会独立复原三阶，就可以开始。四阶的角和三阶一样，先把中心和棱拼成组，最后几乎全用你会的步骤',
+      en: 'If you can solve a 3×3 on your own, you’re ready. The corners work the same way. Build the centers and edges into groups, then finish with the steps you already know.',
+    }}
+    items={overview} select={select} actions={<>
       <button type="button" className="four-reduction-button btn-primary" onClick={() => select('intro', 'notation')}>
         <T zh="从转动记号开始" en="Start with notation" /><ArrowRight size={16} aria-hidden="true" />
       </button>
       <button type="button" className="four-reduction-button btn-secondary" onClick={() => select('practice')}>
         <T zh="看完整还原" en="Watch the full solve" />
       </button>
-    </div>
-  </div>;
+    </>} />;
 }
 
 export function ThreeByThree({ select }: { select: (chapter: string, section?: string) => void }) {

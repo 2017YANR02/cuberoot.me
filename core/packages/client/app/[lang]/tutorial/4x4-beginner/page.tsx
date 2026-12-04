@@ -126,7 +126,7 @@ const edgePractice: CourseChapter['sections'][number] = {
     view: { x: 0.4, y: -0.12, z: 0 },
     steps: [
       { zh: '先看左前、右前，上翼同组，下翼同组', en: 'Check front-left and front-right. The upper wings match, and the lower ones match.' },
-      { zh: '点「练习本节」直接拖拧。2U 只转从上数第二层，可用提示查看下一步', en: 'Select Practice and drag to turn. 2U turns the second layer from the top. Use hints if you get stuck.' },
+      { zh: '点“练习本节”直接拖拧。2U 只转从上数第二层，可用提示查看下一步', en: 'Select Practice and drag to turn. 2U turns the second layer from the top. Use hints if you get stuck.' },
     ],
   },
   exercise: {
