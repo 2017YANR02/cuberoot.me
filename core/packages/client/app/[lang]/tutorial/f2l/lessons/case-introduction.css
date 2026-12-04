@@ -1,46 +1,61 @@
-/* Reserve the lesson's full footprint even in the case picker, so playback and
-   returning to the picker cannot move the chapter navigation below it. */
-.f2l-case-introduction { position: relative; min-height: 690px; }
-.f2l-case-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
-.f2l-case-item { position: relative; min-width: 0; text-align: center; transition: opacity 450ms ease; }
-.f2l-case-item[data-hidden='true'] { opacity: 0; pointer-events: none; }
-.f2l-case-item[data-selected='true'] { z-index: 1; }
-.f2l-case-prompt { position: absolute; top: 620px; inset-inline: 0; padding: 24px 0; text-align: center; }
-.f2l-case-return-text { appearance: none; border: 0; background: transparent; padding: 0; color: var(--accent); font: inherit; font-size: 1rem; cursor: pointer; }
-.f2l-case-return-text:focus-visible { outline: 2px solid var(--ring); outline-offset: 4px; }
-.f2l-case-stages { position: relative; z-index: 1; }
-/* The selected card stays in its original grid cell while its cube moves left.
-   Its invisible original box must not intercept the stage text on the right. */
-.f2l-case-introduction:not([data-phase='choose']) .f2l-case-item { pointer-events: none; }
-.f2l-case-model { position: relative; width: 100%; aspect-ratio: 1; transform-origin: top left; pointer-events: none; }
-.f2l-case-introduction[data-phase='learn'] .f2l-case-item[data-selected='true'] .f2l-case-model { pointer-events: auto; }
-.f2l-case-model > .alg-sim-player { position: absolute; inset: 0; }
-/* Renderer sizes are whole pixels; grid cells can be fractional pixels wide. */
-.f2l-case-model canvas { max-width: 100%; }
-/* Keep the canvas allocation identical with and without playback controls. */
-.f2l-case-model > .alg-sim-player > .playback-bar { position: absolute; top: 100%; left: 50%; right: auto; margin: 0; width: min(260px, var(--case-controls-width, 100%)); transform: translateX(-50%) scale(var(--case-controls-scale, 1)); transform-origin: top center; }
-.f2l-case-hit { position: absolute; inset: 0; appearance: none; padding: 0; border: 0; background: transparent; cursor: pointer; }
-.f2l-case-hit:focus-visible { outline: 2px solid var(--ring); }
-.f2l-case-hit:disabled { pointer-events: none; }
-.f2l-case-prompt, .f2l-case-name { transition: opacity 450ms ease; }
-.f2l-case-prompt { margin: 0; color: var(--accent); font: inherit; font-size: 1rem; pointer-events: none; }
-.f2l-case-introduction:not([data-phase='choose']) :is(.f2l-case-prompt, .f2l-case-name) { opacity: 0; }
-.f2l-case-narration { position: absolute; top: 60px; left: 53%; right: 0; font-size: 1.25rem; line-height: 1.65; }
-.f2l-case-narration { transition: opacity 500ms ease; animation: f2l-case-explanation-in 500ms ease; }
-.f2l-case-narration[data-fading='true'] { opacity: 0; }
-.chat-bubble.f2l-case-alignment-status { display: flex; align-items: center; gap: 8px; font-size: 1rem; transition: opacity 500ms ease; }
-.f2l-case-alignment-status[data-fading='true'] { opacity: 0; }
+.f2l-basic-cases { padding-block: clamp(8px, 2dvh, 24px); }
+.f2l-basic-cases .f2l-alg-card-preview .puzzle-art { max-width: 100%; height: auto !important; aspect-ratio: 1; }
+
+@container (min-width: 780px) and (min-height: 380px) {
+  .f2l-basic-cases .f2l-alg-card-grid > li { min-block-size: clamp(200px, 43cqh, 240px); }
+  .f2l-basic-cases .f2l-alg-card-preview { flex: 1; align-content: center; gap: 10px; font-size: 1.125rem; }
+  .f2l-basic-cases .f2l-alg-card-preview .puzzle-art { width: min(100%, 18cqw, 172px) !important; }
+}
+
+.f2l-basic-case-dialog > .f2l-alg-dialog-content { container-type: size; }
+.f2l-case-alignment-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-block-size: min(100%, 340px);
+  block-size: 100%;
+}
+.f2l-case-alignment-picker { align-self: center; flex: none; }
+.f2l-case-alignment-stage { container-type: size; display: flex; flex: 1 1 0; min-block-size: 0; }
+@media (orientation: landscape) and (max-width: 760px) {
+  .f2l-case-alignment-section { block-size: clamp(380px, calc(100dvh - 178px), 640px); }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .f2l-case-alignment-section { min-block-size: 0; block-size: min(100%, max(200px, calc(100dvh - 114px))); }
+}
+.f2l-case-introduction {
+  --case-cube-size: min(350px, calc((100cqw - 16px) / 2), max(0px, calc(100cqh - 76px)));
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.f2l-case-model { align-self: center; height: calc(var(--case-cube-size) + 76px); min-width: 0; }
+.f2l-case-model .alg-sim-player .sim-stage { flex: none; height: var(--case-cube-size); }
+.f2l-case-model .playback-bar { width: min(100%, 300px); }
+.f2l-case-narration {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+.f2l-case-narration > :is(.f2l-case-reference, .f2l-case-instructions) { margin-block: auto; padding: 8px 6px; }
+.chat-bubble.f2l-case-alignment-status { display: flex; align-items: center; gap: 8px; font-size: 1rem; }
 .f2l-case-alignment-signal { position: relative; width: 24px; height: 24px; flex-shrink: 0; }
 .f2l-case-alignment-signal svg { width: 24px; height: 24px; }
-@keyframes f2l-case-explanation-in { from { opacity: 0; } to { opacity: 1; } }
-.f2l-case-reference { display: flex; align-items: center; justify-content: center; gap: 30px; }
-.f2l-case-alignment-caption { position: absolute; top: calc(60px + var(--case-player-size, 390px) + 48px); inset-inline: 0; margin: 0; text-align: center; font-size: 1.25rem; line-height: 1.65; transition: opacity 500ms ease; }
-.f2l-case-alignment-caption[data-fading='true'] { opacity: 0; }
+.f2l-case-reference { display: grid; justify-items: center; gap: 14px; text-align: center; }
+.f2l-case-alignment-caption { margin: 0; }
 .f2l-case-alignment-caption > span { display: block; }
-.f2l-case-reference-arrow { flex-shrink: 0; color: var(--muted-foreground); }
-.f2l-case-reference-sheet { position: relative; display: grid; justify-items: center; gap: 16px; margin: 0; padding: 24px 28px 30px; border: 1px solid var(--border-default); border-radius: 2px 2px 14px 2px; background: linear-gradient(110deg, var(--card) 65%, color-mix(in srgb, var(--card) 94%, var(--foreground))); transform: perspective(900px) rotateY(-12deg) rotateZ(5deg); box-shadow: 2px 3px 0 var(--card), 3px 4px 0 var(--border-default), 10px 18px 22px -12px color-mix(in srgb, var(--foreground) 24%, transparent); }
+.f2l-case-reference-sheet .puzzle-art { max-width: min(116px, 26cqh); height: auto !important; aspect-ratio: 1; }
+.f2l-case-return-text { appearance: none; border: 0; background: transparent; padding: 8px 0; color: var(--accent); font: inherit; cursor: pointer; }
+.f2l-case-return-text:focus-visible { outline: 2px solid var(--ring); outline-offset: 4px; }
+.f2l-case-reference-sheet { position: relative; display: grid; justify-items: center; gap: 8px; margin: 0; padding: 12px 16px; border: 1px solid var(--border-default); border-radius: 2px 2px 14px 2px; background: linear-gradient(110deg, var(--card) 65%, color-mix(in srgb, var(--card) 94%, var(--foreground))); transform: perspective(900px) rotateY(-12deg) rotateZ(5deg); box-shadow: 2px 3px 0 var(--card), 3px 4px 0 var(--border-default), 10px 18px 22px -12px color-mix(in srgb, var(--foreground) 24%, transparent); }
 .f2l-case-reference-sheet::after { content: ''; position: absolute; right: 0; bottom: 0; width: 20px; height: 24px; border-radius: 0 0 14px 0; background: linear-gradient(135deg, transparent 40%, color-mix(in srgb, var(--foreground) 12%, var(--card)) 52%, var(--card) 72%, color-mix(in srgb, var(--foreground) 4%, var(--card))); pointer-events: none; }
-.f2l-case-stages { list-style: none; padding: 0; margin: 0; font-size: 1rem; }
+.f2l-basic-case-dialog .f2l-stage-list.f2l-case-stages { margin: 0; }
 .f2l-case-stage-moves { display: flex; gap: 12px; padding-left: 10px; }
 .f2l-case-move { appearance: none; border: 0; background: transparent; padding: 6px 10px; color: var(--foreground); font: inherit; cursor: pointer; }
 .f2l-case-move[aria-current='step'], .f2l-case-move:hover { color: var(--accent); }
@@ -48,38 +63,28 @@
 .f2l-case-reference-sheet figcaption { display: flex; align-items: center; gap: 8px; width: 100%; font-size: .875rem; color: var(--muted-foreground); }
 .f2l-case-reference-sheet figcaption span { margin-left: auto; color: var(--foreground); font-weight: 600; }
 .f2l-case-reference-sheet code { font-size: 1.25rem; word-spacing: .35em; }
-@media (min-width: 701px) {
-  .f2l-case-narration { top: calc(60px + var(--case-player-size, 390px) / 2); transform: translateY(-50%); }
-  .f2l-case-narration[data-alignment='false'] { top: calc(60px + var(--case-player-content-height, 390px) / 2); }
-  .f2l-case-narration[data-alignment='true'] { left: 50%; }
-  .f2l-case-reference-arrow { position: absolute; top: 50%; left: 0; transform: translate(-50%, -50%); }
+
+@media (min-width: 761px), (orientation: landscape) and (min-width: 560px) {
+  .f2l-basic-cases .f2l-alg-card-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
-@media (max-width: 700px) {
-  .f2l-case-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .f2l-case-introduction { min-height: 1100px; }
-  .f2l-case-narration { top: 580px; left: 0; font-size: 1.25rem; }
-  .f2l-case-alignment-caption { top: 950px; }
-  .f2l-case-prompt { top: 1020px; }
-  .f2l-case-reference { justify-content: center; }
+
+@media (max-width: 760px) {
+  .f2l-page .settings-dialog .settings-dialog-panel.f2l-basic-case-dialog { gap: 8px; padding: 12px; }
 }
-@media (min-width: 761px) {
-  .f2l-case-introduction { height: 100%; min-height: 0; }
-  .f2l-case-grid { width: min(100%, calc(400cqh - 320px)); margin-inline: auto; }
-  .f2l-case-prompt { top: auto; bottom: 0; padding: 6px 0; }
-  .f2l-case-introduction .f2l-case-narration,
-  .f2l-case-introduction .f2l-case-narration[data-alignment='false'] { top: calc(50% - 20px); }
-  .f2l-case-introduction .f2l-case-narration[data-alignment='true'] { top: calc(var(--case-player-top, 40px) + var(--case-player-size, 390px) / 2); }
-  .f2l-case-introduction .f2l-case-alignment-caption { top: calc(var(--case-player-top, 40px) + var(--case-player-size, 390px) + 12px); font-size: 1rem; line-height: 1.5; }
-  .f2l-case-reference-sheet { gap: 8px; padding: 12px 16px; }
-  .f2l-case-reference-sheet .puzzle-art { max-width: min(160px, max(80px, calc(var(--case-player-size, 390px) * .5))); max-height: min(160px, max(80px, calc(var(--case-player-size, 390px) * .5))); }
-  .f2l-case-reference-sheet .puzzle-art > svg { width: 100%; height: 100%; }
-  .f2l-study-layout .f2l-stage-list.f2l-case-stages { margin: 0; font-size: clamp(.8rem, 3.5cqh, 1rem); line-height: 1.4; }
-  .f2l-case-stages > li + li { margin-top: 4px; padding-top: 4px; }
-  .f2l-case-stages .f2l-stage-button { padding: 2px 8px; }
-  .f2l-case-stage-moves { gap: 8px; }
-  .f2l-case-move { padding: 0 10px; }
+
+@container (width < 480px) {
+  .f2l-case-introduction {
+    --case-cube-size: min(270px, 100cqw, 46cqh);
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 8px;
+  }
 }
-@media (prefers-reduced-motion: reduce) { .f2l-case-item, .f2l-case-prompt, .f2l-case-name { transition: none; } }
-@media (prefers-reduced-motion: reduce) { .f2l-case-narration { transition: none; animation: none; } }
-@media (prefers-reduced-motion: reduce) { .chat-bubble.f2l-case-alignment-status { transition: none; } }
-@media (prefers-reduced-motion: reduce) { .f2l-case-alignment-caption { transition: none; } }
+@media (orientation: portrait) and (max-width: 760px) {
+  .f2l-case-introduction {
+    --case-cube-size: min(270px, 100cqw, 46cqh);
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 8px;
+  }
+}

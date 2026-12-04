@@ -28,10 +28,19 @@ export default function TeachingTips({ stepId }: { stepId: ChapterId }) {
       </MoreToggle>
     </div>
     <div id={contentId} className={'f2l-tips-viewport' + (expanded ? ' is-expanded' : '')} aria-live="off">
-      {tips.map((tip, tipIndex) => <p key={tipIndex} aria-hidden={!expanded && index !== tipIndex}
-        className="f2l-tip" style={expanded ? undefined : { transform: `translateY(${(tipIndex - index) * 110}%)`, opacity: index === tipIndex ? 1 : 0 }}>
-        {tip.href ? <Link href={tip.href} prefetch={false} tabIndex={!expanded && index !== tipIndex ? -1 : undefined}>{tr(tip)}</Link> : tr(tip)}
-      </p>)}
+      {tips.map((tip, tipIndex) => {
+        const hidden = !expanded && index !== tipIndex;
+        const text = tr(tip);
+        const [beforeLink, afterLink] = tip.linkText ? text.split('{link}') : ['', ''];
+        return <p key={tipIndex} aria-hidden={hidden}
+          className="f2l-tip" style={expanded ? undefined : { transform: `translateY(${(tipIndex - index) * 110}%)`, opacity: index === tipIndex ? 1 : 0 }}>
+          {tip.href ? <>
+            {beforeLink}
+            <Link href={tip.href} prefetch={false} tabIndex={hidden ? -1 : undefined}>{tip.linkText ? tr(tip.linkText) : text}</Link>
+            {afterLink}
+          </> : text}
+        </p>;
+      })}
     </div>
   </aside>;
 }

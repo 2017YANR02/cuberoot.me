@@ -93,7 +93,7 @@ function AlignmentExercise({ lesson, orientation, adjustment, onRestart }: {
       </div>
       {!demonstrating && <div className="f2l-merged-controls" role="group" aria-label={tr({ zh: '转动顶层', en: 'Turn the top layer' })}>
         {TOP_TURNS.map(move => <button type="button" className="f2l-restart" key={move}
-          onClick={() => player.current?.applyUserMove?.(move)}>{move.replace("'", '′')}</button>)}
+          onClick={() => player.current?.applyUserMove?.(move)}>{move}</button>)}
         <button type="button" className="f2l-restart" onClick={check}><T zh="检查朝向" en="Check alignment" /></button>
       </div>}
       {demonstrating && <code className="f2l-alg f2l-player-alg">{lesson.alg}</code>}

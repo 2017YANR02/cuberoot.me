@@ -184,8 +184,8 @@
 .f2l-teaching-cases > .f2l-section-button { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
 /* E: case index; the existing B/C teaching composition opens in a dialog. */
 .f2l-alg-card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 10px; padding: 0; margin: 0; list-style: none; }
-.f2l-alg-card-grid > li { position: relative; display: flex; flex-direction: column; gap: 16px; min-width: 0; padding: 12px; border: 1px solid var(--border-default); border-radius: 10px; }
-.f2l-alg-card-preview { display: grid; justify-items: center; gap: 6px; width: 100%; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.f2l-alg-card-grid > li { position: relative; display: flex; flex-direction: column; gap: .25rem; min-width: 0; padding: 8px 12px 4px; border: 1px solid var(--border-default); border-radius: 14px; }
+.f2l-alg-card-preview { display: grid; justify-items: center; gap: 6px; width: 100%; min-width: 0; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
 .f2l-alg-card-preview::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
 .f2l-alg-card-grid > li:has(button:hover) { border-color: var(--border-strong); }
 .f2l-alg-card-grid > li:has(button:focus-visible) { outline: 2px solid var(--ring); outline-offset: 2px; }
@@ -199,7 +199,7 @@
 .f2l-alg-dialog-actions { display: flex; justify-content: flex-end; flex-shrink: 0; }
 @media (max-width: 760px) {
   .f2l-alg-card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .f2l-alg-card-grid > li { padding: 8px; gap: 8px; }
+  .f2l-alg-card-grid > li { padding-inline: 8px; }
   .f2l-page .settings-dialog .f2l-alg-dialog { padding: 12px; }
 }
 .f2l-teaching-flow { width: 140px; max-width: 100%; justify-self: center; }
@@ -322,7 +322,7 @@ body:has(.f2l-page) .visualcube-preview-body .puzzle-art svg { display: block; w
 }
 .f2l-study-layout .f2l-section-label { gap: 8px; }
 .f2l-study-main { display: flex; flex-direction: column; min-width: 0; }
-.f2l-study-actions { position: absolute; inset: auto 0 0 calc(var(--f2l-sidebar-width) + var(--f2l-layout-gap)); display: flex; align-items: center; justify-content: space-between; gap: 20px; padding-top: 16px; border-top: 1px solid color-mix(in srgb, var(--border-default) 60%, transparent); }
+.f2l-study-actions { position: absolute; inset: auto 0 0; display: flex; align-items: center; justify-content: space-between; gap: 20px; padding-top: 16px; border-top: 1px solid color-mix(in srgb, var(--border-default) 60%, transparent); }
 .f2l-study-secondary-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; min-width: 0; margin-inline-start: auto; }
 .f2l-study-actions .f2l-restart { margin-top: 0; }
 .f2l-study-dock { display: contents; }
@@ -652,11 +652,11 @@ body:has(.f2l-page) .visualcube-preview-body .puzzle-art svg { display: block; w
     height: 100%;
     overflow: auto;
     overscroll-behavior-y: contain;
-    scrollbar-width: none;
     padding-bottom: 8px;
     box-sizing: border-box;
   }
-  .f2l-page:not(.f2l-practice-page) .f2l-lesson-scroll::-webkit-scrollbar { display: none; }
+  .f2l-page:not(.f2l-practice-page) .f2l-lesson-scroll:where(:not(.tutorial-auto-scrollbar)) { scrollbar-width: none; }
+  .f2l-page:not(.f2l-practice-page) .f2l-lesson-scroll:where(:not(.tutorial-auto-scrollbar))::-webkit-scrollbar { display: none; }
   .f2l-page:not(.f2l-practice-page) .f2l-chapter-dialogue { height: clamp(84px, calc(25dvh - 106px), 144px); min-height: 0; gap: 8px; margin-bottom: 12px; overflow-y: auto; flex-shrink: 0; }
   .f2l-page:not(.f2l-practice-page) .f2l-chapter-dialogue > .chat-bubble { flex-shrink: 0; }
   .f2l-page:not(.f2l-practice-page) .f2l-study-layout { flex: 1 1 0; min-height: 0; align-items: stretch; }

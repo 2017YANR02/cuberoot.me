@@ -3,14 +3,15 @@
 import { useContext, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { parseAsString, parseAsStringEnum, useQueryStates } from 'nuqs';
-import { ArrowLeft, ChevronRight, LayoutGrid, Play } from '@app-foundation/icons/lucide';
-import { AlgFormulaReadRow } from '@/components/AlgFormulaRow';
+import { ArrowLeft, ChevronRight } from '@app-foundation/icons/lucide';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
+import { bindTransientScrollbar } from '../../components/transient-scrollbar';
 import { VisualCube } from '@/components/VisualCube';
 import { tr, T } from '@/i18n/tr';
 import { CUBE_COLOR_NAMES } from '@/lib/cube-colors';
 import { orientedFaceColors } from '@/lib/cube-orientation';
 import StudyActions, { StudyNavigation } from '../components/StudyActions';
+import AlgCard from '../components/AlgCard';
 import { F2L_CLASSIFICATION_SECTIONS } from '../data/classification';
 import type { LocalizedText } from '../data/chapters';
 import type { f2lCatalogDiagrams, f2lTeachingPaths } from '../lib/curriculum';
@@ -61,6 +62,25 @@ export default function FormulaCatalog({ diagrams, lessons, orientation, pauseBe
   const catalogRoot = useRef<HTMLElement>(null);
   const contentStart = useRef<HTMLHeadingElement>(null);
   const moveFocus = useRef(false);
+  const showsFormulaList = mode === 'all' || mode === 'categories';
+  useLayoutEffect(() => {
+    const scroll = catalogRoot.current?.closest<HTMLElement>('.f2l-lesson-scroll');
+    if (!scroll || !showsFormulaList || compactLandscape) return;
+    const desktop = window.matchMedia('(min-width: 761px) and (hover: hover) and (pointer: fine)');
+    let unbind: (() => void) | undefined;
+    const update = () => {
+      unbind?.();
+      scroll.classList.toggle('tutorial-auto-scrollbar', desktop.matches);
+      unbind = desktop.matches ? bindTransientScrollbar(scroll) : undefined;
+    };
+    update();
+    desktop.addEventListener('change', update);
+    return () => {
+      desktop.removeEventListener('change', update);
+      unbind?.();
+      scroll.classList.remove('tutorial-auto-scrollbar');
+    };
+  }, [showsFormulaList, compactLandscape]);
   useLayoutEffect(() => {
     const scroll = catalogRoot.current?.closest('.f2l-lesson-scroll');
     scroll?.scrollTo({ top: 0 });
@@ -73,7 +93,7 @@ export default function FormulaCatalog({ diagrams, lessons, orientation, pauseBe
     }
   }, [mode, group?.id]);
 
-  const selectCatalog = (next: Mode | null, groupId: string | null, navigate: boolean) => {
+  const selectCatalog = (next: Mode, groupId: string | null, navigate: boolean) => {
     const selection = { catalog: next, algGroup: groupId, algCase: null };
     if (navigate) {
       void setCatalogSelection({ catalog: selection.catalog, algGroup: selection.algGroup, algCase: selection.algCase }, { history: 'push' });
@@ -81,10 +101,10 @@ export default function FormulaCatalog({ diagrams, lessons, orientation, pauseBe
       void setCatalogSelection(selection);
     }
   };
-  const selectMode = (next: Mode | null) => {
+  const selectMode = (next: Mode) => {
     if (next === mode && (mode !== 'categories' || !group)) return;
-    moveFocus.current = !mode || !next;
-    selectCatalog(next, null, !mode && !!next);
+    moveFocus.current = !mode;
+    selectCatalog(next, null, !mode);
   };
   const selectGroup = (id: string | null) => {
     moveFocus.current = true;
@@ -99,13 +119,10 @@ export default function FormulaCatalog({ diagrams, lessons, orientation, pauseBe
     return source && <VisualCube local loading={lazy ? 'lazy' : undefined} view="iso" size={size} faceletColors={source.facelets} alt="" />;
   };
   const visible = mode === 'categories' && group ? formulae.filter(item => group.cases.includes(item.name)) : formulae;
-  const title = mode === 'categories' ? (group ? groupTitle(group.title) : tr({ zh: '公式分类', en: 'Algorithm categories' }))
+  const categoriesTitle = tr({ zh: '公式分类', en: 'Algorithm categories' });
+  const title = mode === 'categories' ? (group ? groupTitle(group.title) : categoriesTitle)
     : tr({ zh: '全部公式', en: 'All algorithms' });
-  const ReturnIcon = compactLandscape ? LayoutGrid : ArrowLeft;
   const toolbar = mode && <div className="f2l-catalog-toolbar">
-    <button type="button" className="f2l-catalog-back" onClick={() => selectMode(null)}>
-      <ReturnIcon size={16} aria-hidden="true" /><span><T zh="返回入口" en="Back to ways to browse" /></span>
-    </button>
     <LiquidGlassChips<Mode> items={modes.map(value => ({ value, label: tr(modeCopy[value].title) }))}
       value={mode} onChange={selectMode} controls="f2l-catalog-results" ariaLabel={tr({ zh: '查找公式的方式', en: 'Ways to find an algorithm' })} />
   </div>;
@@ -133,12 +150,13 @@ export default function FormulaCatalog({ diagrams, lessons, orientation, pauseBe
         <div id="f2l-catalog-results" className="f2l-catalog-results">
           {mode === 'cube' ? <FreePracticeLesson orientation={orientation} pauseBetween={pauseBetween} headingRef={contentStart}
             initialPlacement={picked?.placement} onDemonstrate={openPlacement} /> : <>
-            <div className="f2l-catalog-results-heading">
-              <h2 ref={contentStart} tabIndex={-1}>{title}</h2>
-              {mode === 'categories' && group && <button type="button" className="f2l-catalog-back" onClick={() => selectGroup(null)}>
-                <ArrowLeft size={16} aria-hidden="true" /><T zh="全部分类" en="All categories" />
-              </button>}
-            </div>
+            {mode === 'categories' && group ? <nav className="f2l-catalog-results-heading f2l-catalog-breadcrumb" aria-label={categoriesTitle}>
+              <button type="button" onClick={() => selectGroup(null)}>
+                <ArrowLeft size={16} aria-hidden="true" /><T zh="返回全部分类" en="Back to all categories" />
+              </button>
+              <span aria-hidden="true">/</span>
+              <h2 ref={contentStart} tabIndex={-1} aria-current="page">{title}</h2>
+            </nav> : <h2 ref={contentStart} tabIndex={-1} className="f2l-catalog-results-heading">{title}</h2>}
             {mode === 'categories' && !group ? <ul className="f2l-catalog-grid f2l-catalog-category-grid">
               {F2L_CLASSIFICATION_SECTIONS.map(section => <li key={section.id} data-site-surface="panel">
                 <button type="button" className="f2l-catalog-category" onClick={() => selectGroup(section.id)}>
@@ -150,16 +168,8 @@ export default function FormulaCatalog({ diagrams, lessons, orientation, pauseBe
                 </button>
               </li>)}
             </ul> : <ul className="f2l-catalog-grid f2l-alg-card-grid" aria-label={title}>
-              {visible.map(item => <li key={item.name} data-site-surface="panel">
-                <button type="button" className="f2l-alg-card-preview" aria-haspopup="dialog" onClick={() => openFormula(item.name)}>
-                  {diagram(item.name, 116, true)}
-                  <span>{item.name}</span>
-                </button>
-                <AlgFormulaReadRow selected actions={<button type="button" className="f2l-alg-card-play" aria-haspopup="dialog"
-                  aria-label={tr({ zh: '演示公式', en: 'Play algorithm' }) + ' ' + item.name} onClick={() => openFormula(item.name)}>
-                  <Play size="1em" aria-hidden="true" />
-                </button>}><code>{item.alg}</code></AlgFormulaReadRow>
-              </li>)}
+              {visible.map(item => <AlgCard key={item.name} name={item.name} alg={item.alg}
+                diagram={diagram(item.name, 116, true)} onOpen={() => openFormula(item.name)} />)}
             </ul>}
           </>}
         </div>

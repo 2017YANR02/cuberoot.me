@@ -10,7 +10,7 @@ export const F2L_TOP_ADJUSTMENTS = ["U'", 'U2', 'U'] as const;
 export const F2L_CASES = [
   {
     id: 'r-u-r', name: 'B+', alg: "(R) (U) (R')", title: text('B+：顶层顺转', 'B+: U clockwise'),
-    observe: text('对照模型，找到带底色的目标角和与它对应的棱\n这个基态用 R、U、R′ 三步完成', 'Find the corner carrying the bottom color and its matching edge in the model. This case finishes with R, U, R′.'),
+    observe: text('对照模型，找到带底色的目标角和与它对应的棱\n这个基态用 R、U、R\' 三步完成', 'Find the corner carrying the bottom color and its matching edge in the model. This case finishes with R, U, R\'.'),
     stageTitles: [
       text('初始状态 · B+', 'Initial state · B+'),
       text('右面顺时针转，抬起FR槽的同时，恰好组合好了目标棱、角', 'Turn the right face clockwise to lift the FR slot and pair the target edge and corner at the same time'),

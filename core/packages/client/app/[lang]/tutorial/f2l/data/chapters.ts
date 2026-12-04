@@ -1,6 +1,6 @@
 /** Editable bilingual chapter copy. Keep each question, answer and tips together. */
 export type LocalizedText = { zh: string; en: string };
-export type ChapterTip = LocalizedText & { href?: string };
+export type ChapterTip = LocalizedText & { href?: string; linkText?: LocalizedText };
 type ChapterContent = {
   id: `lesson-${number}`;
   title: LocalizedText;
@@ -117,8 +117,8 @@ const chapters = [
         "en": "Pick up your cube and solve the first two layers using the layer-by-layer method. Then apply the scramble to set up a practice case with only the last pair left to solve."
       },
       {
-        "zh": "开始复原某对棱角前仅相差 U、U′ 或 U2 属于同一个状态。先选择三步基态，按对应打乱练习，再通过顶面调整对齐并还原。",
-        "en": "Before solving a pair, positions differing only by U, U′ or U2 count as the same case. Choose a three-move case, apply the matching scramble, then align the top layer and solve the pair."
+        "zh": "开始复原某对棱角前仅相差 U、U' 或 U2 属于同一个状态。先选择三步基态，按对应打乱练习，再通过顶面调整对齐并还原。",
+        "en": "Before solving a pair, positions differing only by U, U' or U2 count as the same case. Choose a three-move case, apply the matching scramble, then align the top layer and solve the pair."
       }
     ],
     "tips": [
@@ -152,7 +152,34 @@ const chapters = [
         "en": "There are quite a few! Let’s look at them by category."
       }
     ],
-    "tips": []
+    "tips": [
+      {
+        "zh": "先看目标棱、角的位置和朝向，熟悉图案后再学公式。",
+        "en": "First look at the positions and orientations of the target edge and corner. Get familiar with the patterns before learning the algorithms."
+      },
+      {
+        "zh": "其余三个槽都复原后，最后一组的棱块和角块只会在顶层或自己的槽内。",
+        "en": "Once the other three slots are solved, the last edge and corner can only be in the top layer or their own slot."
+      },
+      {
+        "zh": "只差顶层转动算同一种，共有 41 种未复原的标态。四种三步基态已在上一章讲过，本章收录其余 37 种。",
+        "en": "Cases that differ only by a top-layer turn count as one, giving 41 unsolved standard cases. The previous chapter covered four three-move cases. This chapter covers the remaining 37."
+      },
+      {
+        "zh": "熟悉教学解法后，可以到{link}比较更顺手的解法。",
+        "en": "Once you know the methods taught here, visit the {link} to compare alternatives that may feel more natural.",
+        "linkText": { "zh": "本站 F2L 公式库", "en": "F2L algorithm library" },
+        "href": "/alg/3x3/f2l"
+      },
+      {
+        "zh": "看演示时，先找出哪一步把棱角转成了熟悉的情况，再看怎么入槽。",
+        "en": "When watching a demonstration, look for the step that turns the edge and corner into a familiar case, then see how they go into the slot."
+      },
+      {
+        "zh": "同一个标态有不同解法。教程用逐步转化帮助理解，也可以试试自己想出的路线。",
+        "en": "The same case can be solved in different ways. The tutorial breaks the solution into familiar cases to help you understand it. You can also try a route of your own."
+      }
+    ]
   },
   {
     "id": "lesson-15",
@@ -270,45 +297,6 @@ const chapters = [
       {
         "zh": "两种方法都只演示取出，不要求最后得到完全相同的顶层位置",
         "en": "Both methods only demonstrate extraction; they do not need to leave the pieces in exactly the same top-layer positions"
-      }
-    ]
-  },
-  {
-    "id": "lesson-5",
-    "title": {
-      "zh": "自由练习",
-      "en": "Free practice"
-    },
-    "question": {
-      "zh": "我在练习了，快助我一臂之力！",
-      "en": "I’m practicing now—give me a hand!"
-    },
-    "answer": [
-      {
-        "zh": "如你所愿，点击棱角摆放需要练习的case。",
-        "en": "You got it! Click the edge and corner positions to set up the case you want to practice."
-      }
-    ],
-    "tips": [
-      {
-        "zh": "点击顶层或 FR槽的棱、角来选择位置，再次点击同一块切换朝向",
-        "en": "Click an edge or corner on the top layer or in the FR slot to choose its position. Click the same piece again to change its orientation."
-      },
-      {
-        "zh": "拖动魔方可调整视角",
-        "en": "Drag the cube to adjust the view"
-      },
-      {
-        "zh": "如果目标棱或角位于其他槽，请先按第 5 章的方法转化为标态",
-        "en": "If the target edge or corner is in another slot, first use the method in Chapter 5 to turn it into a standard case"
-      },
-      {
-        "zh": "点击“重新摆放”可返回刚才设置的情况",
-        "en": "Choose “Edit the case” to return to the position you set"
-      },
-      {
-        "zh": "先复原前两层，再按上方所选朝向执行打乱",
-        "en": "Solve the first two layers, then apply the scramble with the orientation selected above"
       }
     ]
   },

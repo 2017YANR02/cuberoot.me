@@ -19,13 +19,13 @@ import BasicCaseLesson from './lessons/BasicCaseLesson';
 import PracticeLesson from './lessons/PracticeLesson';
 import ExtractionLesson from './lessons/ExtractionLesson';
 import AlgorithmLessons from './lessons/AlgorithmLessons';
-import FreePracticeLesson from './lessons/FreePracticeLesson';
 import FlowchartLesson from './lessons/FlowchartLesson';
 import ThreeMoveLesson from './lessons/ThreeMoveLesson';
 import './f2l.css';
 import '../components/single-caption.css';
 import '../components/responsive-layout.css';
 import './lessons/formula-catalog.css';
+import '../components/tutorial-flow-canvas.css';
 
 export default function F2lTutorial() {
   const page = useRef<HTMLElement>(null);
@@ -61,7 +61,7 @@ export default function F2lTutorial() {
     if (id === stepId) return;
     // Change chapters and clear their local selections in one URL update.
     const lastSection = atEnd
-      ? id === 'lesson-1' ? 'terminology' : id === 'lesson-4' ? 'treatment' : null
+      ? id === 'lesson-1' ? 'terminology' : id === 'lesson-2' ? 'basic' : id === 'lesson-4' ? 'treatment-2' : null
       : null;
     void setStepId({ step: id, case: null, algCase: null, algGroup: null, algPlacement: null, catalog: null, section: lastSection, auf: null, flowAlg: null, view: null });
   }, [stepId, setStepId]);
@@ -133,8 +133,7 @@ export default function F2lTutorial() {
       {isAlgorithmLesson && <AlgorithmLessons stepId={stepId} orientation={orientation} pauseBetween={pauseBetween} flowTeaching={flowTeaching}
         onNextChapter={stepId === 'lesson-15' ? () => navigate('lesson-16') : stepId === 'lesson-16' ? () => navigate('lesson-4') : nextChapter} practice={isPractice} />}
       {(stepId === 'lesson-4' || stepId === 'lesson-17') && <ExtractionLesson key={stepId} orientation={orientation} pauseBetween={pauseBetween}
-        includeExamples={stepId === 'lesson-17'} onNextChapter={stepId === 'lesson-17' ? () => navigate('lesson-5') : nextChapter} />}
-      {stepId === 'lesson-5' && <FreePracticeLesson orientation={orientation} pauseBetween={pauseBetween} />}
+        includeExamples={stepId === 'lesson-17'} onNextChapter={stepId === 'lesson-17' ? () => navigate('lesson-3') : nextChapter} />}
       {stepId === 'lesson-10' && <FlowchartLesson orientation={orientation} pauseBetween={pauseBetween} pathId={flowPathId} onPathChange={id => { void setFlowPathId(id); }} />}
       {stepId === 'lesson-10' && <StudyActions />}
       {stepId === 'lesson-11' && <ThreeMoveLesson orientation={orientation} pauseBetween={pauseBetween} caseId={caseId}
