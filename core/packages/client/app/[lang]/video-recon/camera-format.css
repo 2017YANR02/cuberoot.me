@@ -30,7 +30,7 @@
   top: max(16px, var(--sat));
   transform: translateX(-50%);
 }
-[data-viewfinder] .camera-format-trigger:has(.camera-format-control[aria-pressed]) { margin-left: -22px; }
+[data-viewfinder] .camera-format-trigger > [aria-pressed] { position: absolute; right: 100%; }
 [data-viewfinder] .camera-zooms {
   bottom: max(54px, calc((100cqh - 100cqw / var(--camera-aspect)) / 2 + 10px));
   transform: translateX(-50%);
@@ -93,14 +93,14 @@
 .camera-format-error { position: absolute; left: 50%; transform: translateX(-50%); bottom: 15rem; z-index: 6; color: var(--camera-ink, var(--foreground)); background: var(--camera-control, var(--popover)); }
 @container timer-viewfinder (orientation: landscape) {
   [data-viewfinder] .camera-format-trigger { left: max(28px,env(safe-area-inset-left)); top: 50%; transform: translateY(-50%); flex-direction: column-reverse; }
-  [data-viewfinder] .camera-format-trigger:has(.camera-format-control[aria-pressed]) { margin-left: 0; margin-top: 22px; }
-  [data-viewfinder] .camera-zooms { bottom: 50%; left: auto; right: max(12px,calc((100cqw - 100cqh * var(--camera-aspect)) / 2 + 8px)); transform: translateY(50%); flex-direction: column-reverse; }
+  [data-viewfinder] .camera-format-trigger:not([data-tablet]) > [aria-pressed] { right: auto; top: 100%; }
+  [data-viewfinder] .camera-zooms { bottom: 50%; left: auto; right: max(calc(var(--camera-shutter-right, -36px) + 48px),calc((100cqw - 100cqh * var(--camera-aspect)) / 2 + 8px)); transform: translateY(50%); flex-direction: column-reverse; }
 }
 @container timer-viewfinder (orientation: portrait) {
   [data-viewfinder] .camera-format-trigger[data-apple] { top: max(28px, calc(var(--sat, env(safe-area-inset-top)) + 6px)); }
 }
 @container timer-viewfinder (orientation: portrait) and (max-width: 500px) {
-  [data-viewfinder] .camera-format-trigger[data-apple]:not([data-tablet]) { left: calc(50% + 66px); top: max(28px, calc(var(--sat, env(safe-area-inset-top)) + 15px)); }
+  [data-viewfinder] .camera-format-trigger[data-apple]:not([data-tablet]) { top: max(28px, calc(var(--sat, env(safe-area-inset-top)) + 15px)); }
 }
 @container timer-viewfinder (orientation: landscape) {
   [data-viewfinder] .camera-format-trigger[data-tablet] { top: max(28px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); flex-direction: row; margin: 0; }
@@ -121,3 +121,10 @@
 .camera-format-sheet header span { font-size: 14.25px; translate: -.5px -1px; }
 
 .camera-format-rate { display: inline-block; translate: -1.5px 0; scale: .92 1.05; }
+
+.video-recon-stage canvas.camera-lens-cover {
+  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain;
+  pointer-events: none; opacity: 0; z-index: 1; filter: blur(0); transition: opacity 160ms, filter 120ms;
+}
+.video-recon-stage canvas.camera-lens-cover[data-visible] { opacity: 1; filter: blur(10px); }
+@media (prefers-reduced-motion: reduce) { .video-recon-stage canvas.camera-lens-cover { transition: none; } }

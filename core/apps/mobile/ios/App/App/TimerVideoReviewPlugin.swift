@@ -34,9 +34,7 @@ final class TimerVideoReviewPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCon
                   parent.presentedViewController == nil, self.pickerCall == nil else { call.reject("Video picker unavailable"); return }
             let controller: UIViewController
             if call.getString("source") == "camera" {
-                if #available(iOS 18.2, *),
-                   let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back),
-                   let selection = self.cameraSelection(device, call) {
+                if let selection = self.cameraSelection(ReviewCamera.cameras(front: false), call) {
                     self.pickerCall = call
                     Task { @MainActor in
                         let permitted = await AVCaptureDevice.requestAccess(for: .video)
@@ -44,7 +42,7 @@ final class TimerVideoReviewPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCon
                         guard permitted else { self.pickerCall = nil; call.reject("Camera unavailable"); return }
                         let audio = await AVCaptureDevice.requestAccess(for: .audio)
                         guard self.pickerCall === call else { return }
-                        self.record(call, parent, device, selection, audio)
+                        self.record(call, parent, selection.active.device, selection, audio)
                     }
                     return
                 }
@@ -77,12 +75,13 @@ final class TimerVideoReviewPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCon
         let active: ReviewCameraChoice
         let choices: [ReviewCameraChoice]
     }
-    private func cameraSelection(_ device: AVCaptureDevice, _ call: CAPPluginCall) -> CameraSelection? {
+    private func cameraSelection(_ devices: [AVCaptureDevice], _ call: CAPPluginCall) -> CameraSelection? {
         // Older bundled clients supply no menu. Keep their existing native recorder.
         guard let presets = call.getArray("formats", [String: Any].self) else {
             for rate in [60, 30] {
-                if let format = ReviewCamera.format(device, height: 1080, rate: rate) {
-                    return CameraSelection(active: ReviewCameraChoice(height: 1080, resolutionLabel: "", rate: rate, format: format, fallbackOnly: false), choices: [])
+                if let device = devices.first(where: { ReviewCamera.format($0, height: 1080, rate: rate) != nil }),
+                   let format = ReviewCamera.format(device, height: 1080, rate: rate) {
+                    return CameraSelection(active: ReviewCameraChoice(height: 1080, resolutionLabel: "", rate: rate, device: device, format: format, fallbackOnly: false), choices: [])
                 }
             }
             return nil
@@ -90,9 +89,10 @@ final class TimerVideoReviewPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCon
         let supported = presets.compactMap { preset -> ReviewCameraChoice? in
             guard let height = preset["height"] as? Int, let rate = preset["rate"] as? Int,
                   let label = preset["label"] as? String,
+                  let device = devices.first(where: { ReviewCamera.format($0, height: height, rate: rate) != nil }),
                   let format = ReviewCamera.format(device, height: height, rate: rate) else { return nil }
             return ReviewCameraChoice(height: height, resolutionLabel: preset["resolutionLabel"] as? String ?? label.components(separatedBy: " · ")[0],
-                                      rate: rate, format: format, fallbackOnly: preset["fallbackOnly"] as? Bool ?? (height < 1080))
+                                      rate: rate, device: device, format: format, fallbackOnly: preset["fallbackOnly"] as? Bool ?? (height < 1080))
         }
         let primary = supported.filter { !$0.fallbackOnly }
         let choices = primary.isEmpty ? supported : primary
@@ -114,26 +114,43 @@ final class TimerVideoReviewPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCon
             ]
             camera.configureFormats(selection.choices, active: selection.active, labels: labels)
         }
-        let engine = ReviewEngine()
-        let capacity = DispatchSemaphore(value: 4)
-        work.async { try? engine.startCapture() }
+        camera.manualShutter = true
+        camera.sourceLabels = call.getObject("labels") as? [String: String] ?? [:]
+        camera.scrambleAvailable = call.getBool("scrambleAvailable") == true
+        camera.useScramble = call.getBool("useScramble") == true
         camera.includeAudio = audio
-        camera.analyzePixel = { [work] pixel, time in
-            guard capacity.wait(timeout: .now()) == .success else { return }
-            work.async {
-                autoreleasepool { engine.capture(pixel, at: time) }
-                capacity.signal()
+        // Earlier system versions do not report the movie start PTS. Analyze the saved file there.
+        let engine: ReviewEngine?
+        if #available(iOS 18.2, *) {
+            let liveEngine = ReviewEngine()
+            engine = liveEngine
+            let capacity = DispatchSemaphore(value: 4)
+            work.async { try? liveEngine.startCapture() }
+            camera.analyzePixel = { [work] pixel, time in
+                guard capacity.wait(timeout: .now()) == .success else { return }
+                work.async {
+                    autoreleasepool { liveEngine.capture(pixel, at: time) }
+                    capacity.signal()
+                }
             }
+        } else {
+            engine = nil
         }
         camera.finished = { [weak camera] error in
-            camera?.dismiss(animated: true)
+            let useScramble = camera?.useScramble == true
+            let library = camera?.requestedLibrary == true
+            camera?.dismiss(animated: true) {
+                if error is CancellationError, self.pickerCall === call {
+                    self.pickerCall = nil
+                    self.picker = nil
+                    call.resolve(["cancelled": !library, "openLibrary": library, "useScramble": useScramble])
+                }
+            }
             self.work.async {
-                let capture = engine.finishCapture()
+                let capture = engine?.finishCapture()
                 defer { try? FileManager.default.removeItem(at: file) }
-                if error is CancellationError {
-                    DispatchQueue.main.async { if self.pickerCall === call { self.dismissPicker() } }
-                } else {
-                    self.keepCopy(error == nil ? file : nil, error, call: call, capture: capture)
+                if !(error is CancellationError) {
+                    self.keepCopy(error == nil ? file : nil, error, call: call, capture: capture, useScramble: useScramble)
                 }
             }
         }
@@ -159,9 +176,12 @@ final class TimerVideoReviewPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCon
         pickerCall = nil
         pickerEngine = nil
         (picker as? ReviewCaptureController)?.cancelCapture()
-        picker?.dismiss(animated: true)
+        let current = picker
         picker = nil
-        call?.resolve(["cancelled": true])
+        let complete = { call?.resolve(["cancelled": true]); return }
+        if let current, current.presentingViewController != nil {
+            current.dismiss(animated: true, completion: complete)
+        } else { complete() }
     }
     func imagePickerControllerDidCancel(_ picker: UIImagePickerController) { dismissPicker() }
     func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
@@ -182,7 +202,7 @@ final class TimerVideoReviewPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCon
     }
 
     // A Photos provider URL is valid only during its callback. Copy it directly to disk.
-    private func keepCopy(_ source: URL?, _ error: Error?, call: CAPPluginCall, capture: CapturedReviewFits? = nil) {
+    private func keepCopy(_ source: URL?, _ error: Error?, call: CAPPluginCall, capture: CapturedReviewFits? = nil, useScramble: Bool? = nil) {
         let id = UUID().uuidString
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(id).appendingPathExtension(source?.pathExtension ?? "mov")
         do {
@@ -207,7 +227,7 @@ final class TimerVideoReviewPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCon
                 selection.capture = capture
                 if capture == nil { selection.prepared = self.pickerEngine ?? self.prepareEngine() }
                 self.clips[id] = selection
-                call.resolve(["id": id, "url": preview.absoluteString, "duration": duration, "fps": clip.fps, "width": abs(size.width), "height": abs(size.height)])
+                call.resolve(["useScramble": useScramble ?? call.getBool("useScramble") ?? false, "id": id, "url": preview.absoluteString, "duration": duration, "fps": clip.fps, "width": abs(size.width), "height": abs(size.height)])
             }
         } catch {
             try? FileManager.default.removeItem(at: file)

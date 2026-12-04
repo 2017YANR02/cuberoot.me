@@ -162,7 +162,8 @@ public class TimerVideoReviewPlugin extends Plugin {
                     shutterSounds.load(MediaActionSound.STOP_VIDEO_RECORDING);
                 }
                 camera = new ReviewCaptureCamera(getActivity(), file, audio, models, reviews, cameraFits, shutterSounds,
-                    call.getArray("formats"), call.getInt("height", 0), call.getInt("rate", 0),
+                    call.getArray("formats"), call.getInt("height", 0), call.getInt("rate", 0), call.getObject("labels"),
+                    call.getBoolean("scrambleAvailable", false), call.getBoolean("useScramble", false),
                     (movie, error, started) -> recorded(call, movie, error, started));
                 getActivity().runOnUiThread(() -> {
                     synchronized (this) {
@@ -181,10 +182,18 @@ public class TimerVideoReviewPlugin extends Plugin {
     private synchronized void recorded(PluginCall call, File movie, Exception error, boolean started) {
         if (picking != call) { if (movie != null) movie.delete(); return; }
         int nextFormat = camera == null ? -1 : camera.nextFormat;
+        boolean library = camera != null && camera.openLibrary;
+        boolean enabled = camera != null && camera.useScramble;
+        call.getData().put("useScramble", enabled);
         camera = null;
+        if (library && !started) {
+            endPicker();
+            call.resolve(new JSObject().put("openLibrary", true).put("useScramble", enabled));
+            return;
+        }
         if (nextFormat >= 0 && !started && movie == null && error == null) {
             endPicker();
-            call.resolve(new JSObject().put("changeFormat", nextFormat));
+            call.resolve(new JSObject().put("changeFormat", nextFormat).put("useScramble", enabled));
             return;
         }
         if (error != null && !started && !getActivity().isFinishing()) {
@@ -197,7 +206,7 @@ public class TimerVideoReviewPlugin extends Plugin {
         }
         if (movie == null) {
             endPicker();
-            if (error == null) call.resolve(new JSObject().put("cancelled", true)); else call.reject(error.getMessage(), error);
+            if (error == null) call.resolve(new JSObject().put("cancelled", true).put("useScramble", enabled)); else call.reject(error.getMessage(), error);
             return;
         }
         shutterSounds.play(MediaActionSound.STOP_VIDEO_RECORDING);
@@ -284,7 +293,7 @@ public class TimerVideoReviewPlugin extends Plugin {
                 clips.put(id, clip);
                 copy = null;
                 picking = null;
-                call.resolve(new JSObject().put("id", id).put("url", url).put("duration", clip.duration)
+                call.resolve(new JSObject().put("useScramble", call.getBoolean("useScramble", false)).put("id", id).put("url", url).put("duration", clip.duration)
                     .put("fps", clip.fps).put("width", clip.width).put("height", clip.height));
             }
         } catch (Exception e) {

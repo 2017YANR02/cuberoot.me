@@ -9,7 +9,7 @@ struct ReviewCameraControlsLayout {
         let landscape = bounds.width > bounds.height
         let compactPhone = !tablet && !landscape && bounds.width < 500
         let sideTrigger = landscape && !tablet
-        formatCenter = CGPoint(x: sideTrigger ? max(50, safe.minX + 22) : safe.midX + (compactPhone ? 66 : 0),
+        formatCenter = CGPoint(x: sideTrigger ? max(50, safe.minX + 22) : safe.midX,
                                y: sideTrigger ? bounds.midY : max(50, safe.minY + (compactPhone ? 37 : 22)))
         let width = min(450, max(0, safe.width - 16))
         panelFrame = CGRect(x: safe.midX - width / 2, y: bounds.maxY - 192, width: width, height: 184)

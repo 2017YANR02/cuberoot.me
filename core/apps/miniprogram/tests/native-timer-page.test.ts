@@ -165,6 +165,7 @@ describe('native timer source sheet lifecycle', () => {
     const { page, timer } = fixture();
     timer.scramble = "U R'";
     page.openSheet(event({ sheet: 'video' }));
+    page.data.reviewUseScramble = true;
     page.pickReviewVideo(event({ source: 'camera' }));
     const lensSheet = clipboard.showActionSheet.mock.lastCall![0];
     expect(lensSheet.itemList).toHaveLength(2);

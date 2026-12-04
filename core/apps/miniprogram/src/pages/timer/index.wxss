@@ -1139,3 +1139,29 @@
 @media (prefers-reduced-motion: reduce) {
   .nt-sheet.nt-sheet--popover, .nt-sheet.nt-sheet--popover.nt-sheet--leaving { animation: none; }
 }
+
+.nt-sheet.nt-video-capture { width: 100%; height: 100%; max-width: none; max-height: none; padding: 0; border-radius: 0; background: #000; }
+.nt-viewfinder, .nt-live-camera { position: absolute; inset: 0; width: 100%; height: 100%; }
+.nt-viewfinder { --shutter-center: calc(env(safe-area-inset-bottom) + 61px); color: #fff; background: #000; }
+.nt-camera-close, .nt-camera-scramble, .nt-camera-library, .nt-camera-error, .nt-camera-zooms, .nt-camera-record { position: absolute; }
+.nt-camera-close,.nt-camera-scramble,.nt-camera-library,.nt-camera-zoom { padding: 0 10px; line-height: 44px; text-align: center; border-radius: 22px; background: rgba(0,0,0,.48); }
+.nt-camera-close { top: max(12px, env(safe-area-inset-top)); left: max(12px,env(safe-area-inset-left)); }
+.nt-camera-scramble { right: max(8px,env(safe-area-inset-right)); bottom: var(--shutter-center); transform: translateY(50%); max-width: calc(50% - 70px); white-space: normal; line-height: 20px; padding: 10px 6px; }
+.nt-camera-zooms { display: flex; justify-content: center; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 116px); transform: translateX(-50%); }
+.nt-camera-zoom { min-width: 24px; } .nt-camera-zoom.is-active { color: #ffd60a; }
+.nt-camera-record { width: 68px; height: 68px; bottom: var(--shutter-center); left: 50%; transform: translate(-50%,50%); border: 3px solid #fff; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
+.nt-record-mark { width: 58px; height: 58px; border-radius: 50%; background: #ff383d; transition: width .2s,height .2s,border-radius .2s; }
+.nt-record-mark.is-recording { width: 30px; height: 30px; border-radius: 6px; }
+.nt-camera-library { bottom: calc(env(safe-area-inset-bottom) + 38px); left: max(12px, env(safe-area-inset-left)); }
+.nt-camera-error { bottom: 30%; width: 100%; text-align: center; }
+@media (orientation: landscape) {
+ .nt-camera-record { left: auto; right: calc(env(safe-area-inset-right) + 104px); bottom: 50%; transform: translateY(50%); }
+ .nt-camera-zooms { left: auto; right: calc(env(safe-area-inset-right) + 190px); bottom: 50%; transform: translateY(50%); flex-direction: column-reverse; }
+ .nt-camera-scramble { bottom: 50%; max-width: 78px; } .nt-camera-library { left: auto; right: max(12px,env(safe-area-inset-right)); bottom: max(10px,env(safe-area-inset-bottom)); }
+}
+@media (prefers-reduced-motion: reduce) { .nt-record-mark { transition: none; } }
+
+.nt-camera-flip { position: absolute; top: max(12px,env(safe-area-inset-top)); right: max(12px,env(safe-area-inset-right)); line-height: 44px; padding: 0 10px; border-radius: 22px; background: rgba(0,0,0,.48); }
+.nt-lens-soften { position: absolute; inset: 0; pointer-events: none; opacity: 0; background: rgba(80,80,80,.4); backdrop-filter: blur(12px); transition: opacity .12s; }
+.nt-lens-soften.is-active { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .nt-lens-soften { transition: none; } }

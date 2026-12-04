@@ -6,8 +6,9 @@ import { useT } from '@/hooks/useT';
 import { downloadBlob } from '@/lib/scramble-dist/download';
 import type { VideoWorkspace } from '@/lib/video-recon/workspace';
 
-export function CameraSelector({ stream, workspace, disabled, viewfinder = false, onSystemCamera }: {
+export function CameraSelector({ stream, workspace, disabled, viewfinder = false, onSystemCamera, changeLens = action => action() }: {
   stream: MediaStream;
+  changeLens?(change: () => Promise<void>): Promise<void>;
   onSystemCamera?: () => void;
   viewfinder?: boolean;
   workspace: VideoWorkspace;
@@ -37,8 +38,10 @@ export function CameraSelector({ stream, workspace, disabled, viewfinder = false
   const id = current?.getSettings().deviceId ?? cameras.find(camera => camera.label === current?.label)?.deviceId;
   function selectCamera(deviceId: string) {
     // Some phones can only open one camera at a time.
-    workspace.stopSource();
-    void workspace.camera(requestVideoCamera(deviceId, workspace.getSnapshot?.()?.activeTab === 'record'));
+    void changeLens(async () => {
+      workspace.stopSource();
+      await workspace.camera(requestVideoCamera(deviceId, workspace.getSnapshot?.()?.activeTab === 'record'));
+    });
   }
   const label = t('切换摄像头', 'Switch camera');
   if (viewfinder && !onSystemCamera && cameras.length === 2 && id) {

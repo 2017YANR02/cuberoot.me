@@ -120,6 +120,7 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
     onViewfinderChange?: (active: boolean) => void;
     onTimedCapture?: (deviceId?: string) => void;
     switchSourceAction?: ReactNode;
+    captureOptions?: ReactNode;
   };
   timedCameraControls?: { close(): void; locked: boolean };
   simulatedCamera?: { pick: () => void; disconnect: () => void };
@@ -130,6 +131,32 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
   const fileInput = useRef<HTMLInputElement>(null);
   const nativeRecorder = useRef<HTMLInputElement>(null);
   const cameraPreview = useRef<HTMLVideoElement>(null);
+  const lensCover = useRef<HTMLCanvasElement>(null);
+  const [switchingLens, setSwitchingLens] = useState(false);
+  const switchingRef = useRef(false);
+  async function changeLens(change: () => Promise<void>) {
+    const video = cameraPreview.current, cover = lensCover.current;
+    if (switchingRef.current) return;
+    if (!video || !cover || !video.videoWidth || !video.videoHeight) { await change(); return; }
+    switchingRef.current = true;
+    cover.width = Math.min(360, video.videoWidth);
+    cover.height = Math.round(cover.width * video.videoHeight / video.videoWidth);
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    try {
+      cover.getContext('2d')?.drawImage(video, 0, 0, cover.width, cover.height);
+      setSwitchingLens(true);
+      // Keep the previous frame visible even if the browser tears down the old stream.
+      if (!reduce) await new Promise(resolve => setTimeout(resolve, 120));
+      if (!cover.isConnected) return;
+      await change();
+      if (!cover.isConnected) return;
+      await new Promise<void>(resolve => {
+        const timeout = window.setTimeout(resolve, 900);
+        if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(() => { clearTimeout(timeout); resolve(); });
+      });
+    } finally { switchingRef.current = false; setSwitchingLens(false); }
+  }
+
   const recordedStream = useRef<MediaStream | undefined>(undefined);
   const [changingQuality, setChangingQuality] = useState(false);
   const [cameraSize, setCameraSize] = useState<{ stream: MediaStream; aspect: number }>();
@@ -334,7 +361,7 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
   useEffect(() => {
     if (recordingPhase === 'recording' && stream) recordedStream.current = stream;
   }, [recordingPhase, stream]);
-  const viewfinder = !!timerSource && filming && !!view && (nativeCapturing || recordingPhase === 'recording' || recordingPhase === 'finalizing' || cameraConnected && !mediaError &&
+  const viewfinder = !!timerSource && filming && !!view && (switchingLens || nativeCapturing || recordingPhase === 'recording' || recordingPhase === 'finalizing' || cameraConnected && !mediaError &&
     view.status !== 'error' && !view.recordingReview &&
     (!view.cameraRecordingFile || recordedStream.current !== stream));
   const liveCapture = viewfinder && (recordingPhase === 'recording' || recordingPhase === 'finalizing');
@@ -524,6 +551,7 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
             })} />
           </div>}
           <video ref={cameraPreview} hidden={!showCamera} muted autoPlay playsInline aria-label={t('摄像头预览', 'Camera preview')} />
+          <canvas ref={lensCover} className="camera-lens-cover" data-visible={switchingLens || undefined} aria-hidden />
           {!splitRecording && <VideoReconResultPet result={reaction} />}
           {submissionFile && !fileSelected && !mediaError && <div className="video-recon-empty">
             <LoadingIndicator>{t('正在读取视频', 'Reading video')}</LoadingIndicator>
@@ -554,11 +582,11 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
             : cameraConnected && workspace && <CameraDisconnectButton
               textOnly={activeMode === 'timer'} disabled={timerBusy || view.cameraSwitchLocked || timedCameraControls?.locked || !!view.recordingReview}
               onDisconnect={simulatedCamera?.disconnect ?? timedCameraControls?.close ?? workspace.stopSource} />}
-          {!liveCapture && filming && cameraConnected && !simulatedCamera && stream?.getVideoTracks()[0] && <CameraRecordingFormat
-            key={stream.id} track={stream.getVideoTracks()[0]} disabled={changingQuality || timerBusy || view.cameraSwitchLocked}
+          {filming && cameraConnected && !simulatedCamera && stream?.getVideoTracks()[0] && <CameraRecordingFormat
+            key={stream.id} track={stream.getVideoTracks()[0]} changeLens={changeLens} zoomOnly={liveCapture} disabled={switchingLens || changingQuality || (!liveCapture && (timerBusy || view.cameraSwitchLocked))}
             nativeFormat={nativeFormat} onNativeFormat={timerSource ? setNativeFormat : undefined}
             onChanging={setChangingQuality} />}
-          {!liveCapture && cameraConnected && !simulatedCamera && workspace && view?.stream && <CameraSelector viewfinder={viewfinder} stream={view.stream}
+          {!liveCapture && cameraConnected && !simulatedCamera && workspace && view?.stream && <CameraSelector changeLens={changeLens} viewfinder={viewfinder} stream={view.stream}
             onSystemCamera={filming && timerSource && /iPhone|iPad|Macintosh.*Mobile/.test(navigator.userAgent) ? () => nativeRecorder.current?.click() : undefined}
             workspace={workspace} disabled={changingQuality || view.cameraConnecting || timerBusy || view.cameraSwitchLocked || !!timedCameraControls?.locked} />}
           {!liveCapture && filming && !nativeFormat && timerSource?.onTimedCapture && cameraConnected && view?.timerReady && !view.cameraRecordFileOnly &&
@@ -574,6 +602,7 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
             </button>}
           {viewfinder && view.cameraRecordingFile && recordingPhase !== 'recording' && workspace &&
             <CameraDisconnectButton disabled={timerBusy} onDisconnect={workspace.stopSource} />}
+          {!liveCapture && timerSource?.captureOptions}
           {!viewfinder && switchSourceActions}
           {viewfinder && view.cameraRecordingPhase === 'recording' && <CameraRecordingClock />}
         </div>}

@@ -15,6 +15,12 @@ import android.hardware.camera2.CameraCaptureSession;
 import android.media.MediaCodec;
 import android.media.MediaCodecList;
 import android.widget.PopupMenu;
+import android.widget.LinearLayout;
+import android.widget.Switch;
+import android.util.SizeF;
+import android.os.Build;
+import java.util.TreeSet;
+import java.text.NumberFormat;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import java.util.ArrayList;
@@ -59,6 +65,16 @@ final class ReviewCaptureCamera implements TextureView.SurfaceTextureListener {
     private final int preferredHeight, preferredRate;
     private Button formatButton;
     int nextFormat = -1;
+    boolean openLibrary, useScramble;
+    private final JSONObject labels;
+    private final boolean scrambleAvailable;
+    private LinearLayout zooms;
+    private LinearLayout scrambleControl;
+    private Button library;
+    private ImageView zoomCover;
+    private int transition;
+    private int revealAfterFrame;
+    private float zoom = 1f;
 
     private static final class Choice {
         final int index, fps;
@@ -93,10 +109,11 @@ final class ReviewCaptureCamera implements TextureView.SurfaceTextureListener {
 
     ReviewCaptureCamera(Activity activity, File file, boolean audio, ReviewEngine.Preparation preparation,
                         Executor reviews, ReviewCaptureFits fits, MediaActionSound shutterSounds, JSONArray presets,
-                        int preferredHeight, int preferredRate, Completion completion) {
+                        int preferredHeight, int preferredRate, JSONObject labels, boolean scrambleAvailable, boolean useScramble, Completion completion) {
         this.activity = activity; this.file = file; this.audio = audio; this.preparation = preparation;
         this.reviews = reviews; this.fits = fits; this.completion = completion;
         this.shutterSounds = shutterSounds;
+        this.labels = labels; this.scrambleAvailable = scrambleAvailable; this.useScramble = useScramble;
         this.presets = presets; this.preferredHeight = preferredHeight; this.preferredRate = preferredRate;
         cameraThread.start();
         handler = new Handler(cameraThread.getLooper());
@@ -108,6 +125,10 @@ final class ReviewCaptureCamera implements TextureView.SurfaceTextureListener {
         root.setBackgroundColor(Color.BLACK);
         view = new TextureView(activity);
         root.addView(view, new FrameLayout.LayoutParams(-1, -1));
+        zoomCover = new ImageView(activity);
+        zoomCover.setScaleType(ImageView.ScaleType.FIT_XY);
+        zoomCover.setVisibility(View.GONE);
+        root.addView(zoomCover, new FrameLayout.LayoutParams(-1, -1));
         shutter = new ImageButton(activity);
         shutter.setBackgroundResource(R.drawable.review_shutter_glass);
         shutter.setImageTintList(null);
@@ -117,7 +138,7 @@ final class ReviewCaptureCamera implements TextureView.SurfaceTextureListener {
         shutter.setContentDescription(activity.getString(R.string.review_camera_record));
         setShutterShape(0);
         shutter.setEnabled(false);
-        shutter.setOnClickListener(v -> { shutter.setEnabled(false); formatButton.setVisibility(View.GONE); handler.post(this::toggle); });
+        shutter.setOnClickListener(v -> { shutter.setEnabled(false); formatButton.setVisibility(View.GONE); library.setVisibility(View.GONE); scrambleControl.setVisibility(View.GONE); handler.post(this::toggle); });
         int pad = dp(20);
         FrameLayout.LayoutParams bottom = new FrameLayout.LayoutParams(dp(80), dp(80), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         bottom.bottomMargin = pad;
@@ -130,9 +151,64 @@ final class ReviewCaptureCamera implements TextureView.SurfaceTextureListener {
         root.addView(cancel, top);
         formatButton = new Button(activity);
         formatButton.setVisibility(View.GONE);
-        FrameLayout.LayoutParams formatPosition = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END);
-        formatPosition.topMargin = pad; formatPosition.setMarginEnd(pad);
+        FrameLayout.LayoutParams formatPosition = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        formatPosition.topMargin = pad;
         root.addView(formatButton, formatPosition);
+        scrambleControl = new LinearLayout(activity);
+        scrambleControl.setGravity(Gravity.CENTER);
+        android.widget.TextView caption = new android.widget.TextView(activity);
+        caption.setText(labels == null ? "" : labels.optString("scramble"));
+        caption.setTextColor(Color.WHITE);
+        caption.setGravity(Gravity.CENTER);
+        caption.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        Switch scrambleSwitch = new Switch(activity);
+        scrambleSwitch.setContentDescription(caption.getText());
+        caption.setOnClickListener(v -> scrambleSwitch.performClick());
+        caption.setEnabled(scrambleAvailable);
+        scrambleControl.addView(caption);
+        scrambleControl.addView(scrambleSwitch);
+        scrambleSwitch.setChecked(useScramble && scrambleAvailable);
+        scrambleSwitch.setEnabled(scrambleAvailable);
+        scrambleSwitch.setOnCheckedChangeListener((button, checked) -> useScramble = checked);
+        root.addView(scrambleControl);
+        library = new Button(activity);
+        library.setText(labels == null ? "" : labels.optString("library"));
+        library.setOnClickListener(button -> { openLibrary = true; cancel(); });
+        root.addView(library);
+        zooms = new LinearLayout(activity);
+        zooms.setGravity(Gravity.CENTER);
+        root.addView(zooms);
+        root.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> {
+            if (r-l == or-ol && b-t == ob-ot) return;
+            boolean side = r-l > b-t;
+            FrameLayout.LayoutParams shutterLayout = new FrameLayout.LayoutParams(dp(80), dp(80),
+                side ? Gravity.RIGHT | Gravity.CENTER_VERTICAL : Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+            int rightInset = dp(12);
+            int available = side ? dp(76) : (r - l - dp(80)) / 2 - rightInset - dp(8);
+            int labelWidth = (int) Math.ceil(caption.getPaint().measureText(caption.getText().toString()));
+            boolean stacked = labelWidth + scrambleSwitch.getMeasuredWidth() + dp(8) > available;
+            scrambleControl.setOrientation(stacked ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+            caption.setPadding(0, 0, stacked ? 0 : dp(6), 0);
+            int controlHeight = dp(stacked ? 72 : 48);
+            FrameLayout.LayoutParams switchLayout = new FrameLayout.LayoutParams(Math.max(1, available), controlHeight,
+                Gravity.RIGHT | (side ? Gravity.CENTER_VERTICAL : Gravity.BOTTOM));
+            switchLayout.rightMargin = rightInset;
+            switchLayout.bottomMargin = side ? 0 : pad + (dp(80) - controlHeight) / 2;
+            scrambleControl.setGravity(stacked ? Gravity.CENTER : Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+            scrambleControl.setLayoutParams(switchLayout);
+            shutterLayout.rightMargin = side ? available + rightInset + dp(8) : 0;
+            shutterLayout.bottomMargin = side ? 0 : pad;
+            shutter.setLayoutParams(shutterLayout);
+            FrameLayout.LayoutParams lensLayout = new FrameLayout.LayoutParams(-2, -2, shutterLayout.gravity);
+            lensLayout.rightMargin = side ? shutterLayout.rightMargin + dp(94) : 0;
+            lensLayout.bottomMargin = side ? 0 : dp(114);
+            zooms.setOrientation(side ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+            zooms.setLayoutParams(lensLayout);
+            FrameLayout.LayoutParams albumLayout = new FrameLayout.LayoutParams(-2, dp(48), Gravity.BOTTOM | (side ? Gravity.RIGHT : Gravity.LEFT));
+            albumLayout.bottomMargin = pad;
+            if (side) albumLayout.rightMargin = pad; else albumLayout.leftMargin = pad;
+            library.setLayoutParams(albumLayout);
+        });
         view.setSurfaceTextureListener(this);
         dialog.setContentView(root);
         dialog.setOnCancelListener(d -> cancel());
@@ -179,7 +255,84 @@ final class ReviewCaptureCamera implements TextureView.SurfaceTextureListener {
         handler.post(() -> open(value));
     }
     @Override public void onSurfaceTextureSizeChanged(SurfaceTexture value, int w, int h) { layoutPreview(); }
-    @Override public void onSurfaceTextureUpdated(SurfaceTexture value) {}
+    @Override public void onSurfaceTextureUpdated(SurfaceTexture value) {
+        if (revealAfterFrame == 0 || transition != revealAfterFrame) return;
+        int token = revealAfterFrame;
+        revealAfterFrame = 0;
+        zoomCover.animate().alpha(0).setDuration(ValueAnimator.areAnimatorsEnabled() ? 160 : 0).withEndAction(() -> {
+            if (transition == token) { zoomCover.setVisibility(View.GONE); zoomCover.setImageDrawable(null); }
+        }).start();
+    }
+
+    private void showZooms(CameraManager manager, CameraCharacteristics cameraInfo) {
+        if (Build.VERSION.SDK_INT < 30) return;
+        Range<Float> range = cameraInfo.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE);
+        if (range == null) return;
+        TreeSet<Float> stops = new TreeSet<>();
+        stops.add(1f);
+        if (range.getLower() < 1f) stops.add(range.getLower());
+        if (range.contains(2f)) stops.add(2f);
+        float main = focalRatio(cameraInfo);
+        for (String id : cameraInfo.getPhysicalCameraIds()) {
+            try {
+                float physical = focalRatio(manager.getCameraCharacteristics(id));
+                if (main <= 0 || physical <= 0) continue;
+                float factor = Math.round(physical / main * 10f) / 10f;
+                if (range.contains(factor) && factor > 1.1f) stops.add(factor);
+            } catch (Exception ignored) { /* Some vendors hide physical camera metadata. */ }
+        }
+        if (stops.size() < 2) return;
+        activity.runOnUiThread(() -> {
+            for (float factor : stops) {
+                Button button = new Button(activity, null, android.R.attr.borderlessButtonStyle);
+                button.setMinWidth(0); button.setMinimumWidth(0); button.setPadding(0,0,0,0);
+                button.setTag(factor);
+                button.setOnClickListener(v -> changeZoom(factor));
+                zooms.addView(button, dp(48), dp(48));
+            }
+            markZoom(1f);
+        });
+    }
+
+    private static float focalRatio(CameraCharacteristics c) {
+        float[] lenses = c.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS);
+        SizeF sensor = c.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE);
+        return lenses == null || lenses.length == 0 || sensor == null || sensor.getWidth() <= 0 ? 0 : lenses[0] / sensor.getWidth();
+    }
+
+    private void markZoom(float active) {
+        for (int i = 0; i < zooms.getChildCount(); i++) {
+            Button button = (Button)zooms.getChildAt(i);
+            float factor = (float)button.getTag();
+            String title = NumberFormat.getNumberInstance().format(factor);
+            boolean selected = active == factor;
+            button.setSelected(selected);
+            button.setTextColor(selected ? Color.YELLOW : Color.WHITE);
+            button.setContentDescription(title + "×");
+            button.setText(selected ? title + "×" : title);
+        }
+    }
+
+    private void changeZoom(float factor) {
+        if (finished.get() || !view.isAvailable()) return;
+        int token = ++transition;
+        zoomCover.animate().cancel();
+        // Downsample the last visible frame for a soft handoff while the HAL changes lenses.
+        zoomCover.setImageBitmap(view.getBitmap(Math.max(1, view.getWidth()/24), Math.max(1, view.getHeight()/24)));
+        zoomCover.setVisibility(View.VISIBLE);
+        zoomCover.setAlpha(0);
+        zoomCover.animate().alpha(1).setDuration(ValueAnimator.areAnimatorsEnabled() ? 100 : 0).withEndAction(() ->
+            handler.post(() -> {
+                if (finished.get() || session == null) return;
+                float previous = zoom;
+                try { zoom = factor; repeat(recording); }
+                catch (Exception ignored) { zoom = previous; }
+                float actual = zoom;
+                activity.runOnUiThread(() -> {
+                    if (transition == token) { markZoom(actual); zoomCover.postDelayed(() -> { if (transition == token) revealAfterFrame = token; }, 110); }
+                });
+            })).start();
+    }
     @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture value) {
         if (finished.get()) return true;
         ownsDetachedTexture = true;
@@ -218,6 +371,7 @@ final class ReviewCaptureCamera implements TextureView.SurfaceTextureListener {
             }
             if (selected == null) throw new IllegalStateException("Camera unavailable");
             CameraCharacteristics c = manager.getCameraCharacteristics(selected);
+            showZooms(manager, c);
             StreamConfigurationMap map = c.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
             Size[] previews = map.getOutputSizes(SurfaceTexture.class), movies = map.getOutputSizes(MediaRecorder.class);
             Range<Integer>[] rates = c.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES);
@@ -325,6 +479,7 @@ final class ReviewCaptureCamera implements TextureView.SurfaceTextureListener {
 
     private void repeat(boolean record) throws Exception {
         CaptureRequest.Builder request = camera.createCaptureRequest(record ? CameraDevice.TEMPLATE_RECORD : CameraDevice.TEMPLATE_PREVIEW);
+        if (Build.VERSION.SDK_INT >= 30 && zoom != 1f) request.set(CaptureRequest.CONTROL_ZOOM_RATIO, zoom);
         request.addTarget(preview);
         if (record) request.addTarget(writer.input());
         if (frameRate != null) request.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, frameRate);

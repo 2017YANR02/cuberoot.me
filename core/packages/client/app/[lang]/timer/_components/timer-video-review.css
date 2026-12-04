@@ -6,3 +6,42 @@
 .timer-video-review .timer-video-source-actions:has(.timer-sync-action) > .timer-video-source-action {
   justify-content: center;
 }
+
+.camera-timed-capture ~ .review-capture-options .timer-sync-action { display: none; }
+.review-capture-options { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; }
+[data-viewfinder] .review-capture-options { display: contents; pointer-events: none; }
+[data-viewfinder] .review-capture-options > * { pointer-events: auto; }
+[data-viewfinder] .review-capture-options .timer-video-source-actions { display: flex; gap: 4px; }
+.timer-video-review[data-source] [data-viewfinder] .review-capture-options .timer-video-source-action {
+  position: static; transform: none; margin: 0;
+}
+[data-viewfinder]:has(.camera-format-sheet[data-open="true"]) .review-capture-options { visibility: hidden; }
+/* The switch shares the shutter centerline, independent of the toolbar above. */
+[data-viewfinder] .review-capture-options .timer-video-source-actions {
+  position: absolute;
+  z-index: 4;
+  top: max(84px, calc(env(safe-area-inset-top) + 66px));
+  inset-inline: max(12px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right));
+  justify-content: center;
+}
+[data-viewfinder] .review-capture-options .timer-video-scramble-toggle {
+  position: absolute;
+  z-index: 4;
+  right: max(12px, env(safe-area-inset-right));
+  bottom: var(--camera-shutter-bottom);
+  transform: translateY(50%);
+  max-width: calc(50% - 58px - env(safe-area-inset-right));
+}
+@container timer-viewfinder (max-width: 410px) {
+  .review-capture-options .timer-video-scramble-toggle { flex-direction: column; gap: 2px; }
+  .review-capture-options .bool-toggle-label { white-space: normal; }
+}
+@container timer-viewfinder (orientation: landscape) {
+  [data-viewfinder] .review-capture-options .timer-video-scramble-toggle {
+    bottom: 50%; width: 72px; flex-direction: column; gap: 2px;
+  }
+  .review-capture-options .bool-toggle-label { white-space: normal; }
+  .timer-video-review [data-viewfinder] {
+    --camera-shutter-right: max(calc(env(safe-area-inset-right) + 136px), 15cqw);
+  }
+}

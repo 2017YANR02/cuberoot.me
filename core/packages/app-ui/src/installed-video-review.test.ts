@@ -20,7 +20,12 @@ it.each(['Choose video', 'Record'])('smooths native progress from %s and renders
     return new Promise(resolve => { finish = resolve; });
   });
   const processing: NativeReviewProcessing = {
-    pick: vi.fn(async () => ({ id: 'clip', url: 'capacitor://localhost/clip.mov', duration: 4.7, fps: 30, width: 640, height: 360 })),
+    pick: vi.fn<NativeReviewProcessing['pick']>(async (_session, entry, _formats, labels, selection) => {
+      expect(entry).toBe('camera');
+      expect(labels?.library).toBe('Choose video');
+      const enabled = source === 'Record';
+      selection?.remember(enabled);
+      return { source: enabled ? 'camera' : 'library', useScramble: enabled, id: 'clip', url: 'capacitor://localhost/clip.mov', duration: 4.7, fps: 30, width: 640, height: 360 }; }),
     thumbnails: vi.fn(async () => []), reconstruct, release: vi.fn(async () => {}),
   };
   const button = (label: string) => [...document.querySelectorAll('button')].find(el => el.textContent === label)!;
@@ -31,16 +36,9 @@ it.each(['Choose video', 'Record'])('smooths native progress from %s and renders
   try {
     await open(1);
     expect(document.querySelector('iframe')).toBeNull();
-    expect(document.querySelector('[role=switch]')?.getAttribute('aria-checked')).toBe('false');
-    await act(async () => button('Use current scramble').click());
-    await open(2);
-    expect(document.querySelector('[role=switch]')?.getAttribute('aria-checked')).toBe('true');
-    if (source === 'Choose video') {
-      await act(async () => button('Use current scramble').click());
-      await open(3);
-      expect(document.querySelector('[role=switch]')?.getAttribute('aria-checked')).toBe('false');
-    }
-    await act(async () => button(source).click());
+    await act(async () => { await new Promise(resolve => window.setTimeout(resolve, 10)); });
+    expect(processing.pick).toHaveBeenCalledTimes(1);
+    expect(document.querySelector('.timer-video-source-actions')).toBeNull();
     const session = vi.mocked(processing.pick).mock.calls[0][0];
     expect(document.querySelector('.review-workspace-overlay [data-timer-trimming]')).not.toBeNull();
     expect(document.querySelector('input[type=number]')).toBeNull();

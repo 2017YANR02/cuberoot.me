@@ -8,7 +8,7 @@ import { ClearButton } from '@/components/ClearButton';
 import SettingsDialog from '@/components/SettingsDialog';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
 import { useT } from '@/hooks/useT';
-import { closeVideoCamera, requestVideoCamera } from '@/lib/video-recon/engine/camera-source';
+import { requestVideoCamera } from '@/lib/video-recon/engine/camera-source';
 import type { TimerReconstructionResult } from '@/lib/video-recon/engine/cube-timer';
 import './timer-video-review.css';
 
@@ -31,23 +31,19 @@ interface Props {
 
 export function TimerVideoReview({ scramble, onTimedCapture, onSimulateCamera, onBusyChange, onSourceOpen, onViewfinderChange }: Props) {
   const t = useT();
-  const [source, setSource] = useState<{ mode: 'record' | 'detector'; scramble: string; availableScramble?: string; file?: File; recorded?: { live?: TimerReconstructionResult }; inferScramble?: boolean }>();
+  const [source, setSource] = useState<{ mode: 'record' | 'detector'; scramble: string; availableScramble?: string; file?: File; recorded?: { live?: TimerReconstructionResult } }>({ mode: 'record', scramble: scramble.trim() });
   const [busy, setBusy] = useState(false);
   const [useTimerScramble, setUseTimerScramble] = useReviewScramblePreference();
-  const opening = useTimerScramble ? scramble.trim() : '';
   const selectedOpening = useRef({ scramble: '', availableScramble: '' });
   const reviewRegion = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
-  const pending = useRef<Promise<MediaStream> | undefined>(undefined);
+  const needsCamera = useRef(true);
   const takeCamera = useCallback(() => {
-    const request = pending.current;
-    pending.current = undefined;
-    return request;
+    if (!needsCamera.current) return;
+    needsCamera.current = false;
+    return requestVideoCamera(undefined, true);
   }, []);
-  const releasePending = useCallback(() => {
-    void takeCamera()?.then(closeVideoCamera, () => {});
-  }, [takeCamera]);
-  useEffect(() => releasePending, [releasePending]);
+  useEffect(() => { onSourceOpen?.(); }, [onSourceOpen]);
   const mode = source?.mode;
   useEffect(() => {
     if (mode) reviewRegion.current?.focus({ preventScroll: true });
@@ -60,26 +56,22 @@ export function TimerVideoReview({ scramble, onTimedCapture, onSimulateCamera, o
     setSource({ mode: 'detector', scramble: opening, file, recorded: { live } });
   }, []);
   const openFile = (file: File, selection: typeof selectedOpening.current) => {
-    releasePending();
     onSourceOpen?.();
     setSource({ mode: 'detector', ...selection, file });
   };
   const recordButton = <ReviewSourceAction kind="record" t={t} busy={busy} onClick={() => {
-    releasePending();
-    pending.current = requestVideoCamera(undefined, true);
-    // Keep the permission request attached while the workspace is loading.
-    void pending.current.catch(() => {});
+    needsCamera.current = true;
     onSourceOpen?.();
-    setSource({ mode: 'record', scramble: opening, inferScramble: !opening });
+    setSource({ mode: 'record', scramble: scramble.trim() });
   }} />;
+  const availableScramble = (source.availableScramble ?? source.scramble).trim();
+  const fileSelection = { scramble: useTimerScramble ? availableScramble : '', availableScramble };
   const chooseVideoButton = <ReviewSourceAction kind={mode === 'record' ? 'replace-recording' : 'library'} t={t} busy={busy} onClick={() => {
-    selectedOpening.current = { scramble: opening, availableScramble: scramble.trim() };
+    selectedOpening.current = fileSelection;
     input.current?.click();
   }} />;
-  return <div className="timer-video-review" data-source={mode} ref={reviewRegion} tabIndex={mode && -1}
-    role={mode && 'region'} aria-label={mode && (mode === 'record' ? t('录制', 'Record') : t('视频复盘', 'Video reconstruction'))}>
-    {!source && <ReviewSourceChooser t={t} scramble={scramble} enabled={useTimerScramble} onChange={setUseTimerScramble}>
-      {recordButton}{chooseVideoButton}
+  const captureOptions = <div className="review-capture-options"><ReviewSourceChooser t={t} scramble={source?.scramble ?? scramble} enabled={useTimerScramble} onChange={setUseTimerScramble}>
+      {chooseVideoButton}
       {onTimedCapture && <button type="button" className="btn-secondary timer-video-source-action timer-sync-action"
         disabled={busy} onClick={() => onTimedCapture()}>
         <Timer size={18} aria-hidden /><span>{t('同步计时', 'Sync with timer')}</span>
@@ -88,15 +80,17 @@ export function TimerVideoReview({ scramble, onTimedCapture, onSimulateCamera, o
         disabled={busy} onClick={onSimulateCamera}>
         <Film size={18} aria-hidden /><span>{t('模拟', 'Simulate camera with a video')}</span>
       </button>}
-    </ReviewSourceChooser>}
+    </ReviewSourceChooser></div>;
+  return <div className="timer-video-review" data-source={mode} ref={reviewRegion} tabIndex={mode && -1}
+    role={mode && 'region'} aria-label={mode && (mode === 'record' ? t('录制', 'Record') : t('视频复盘', 'Video reconstruction'))}>
     <input type="file" ref={input} hidden accept="video/*,.mp4,.mov,.webm" onChange={event => {
       const file = event.currentTarget.files?.[0];
       event.currentTarget.value = '';
       if (file) openFile(file, selectedOpening.current);
     }} />
     {source && <Workspace mode={source.mode} onTimerBusyChange={reportBusy}
-        timerSource={{ scramble: source.scramble, availableScramble: source.availableScramble, file: source.file, recorded: source.recorded, takeCamera, onSelectFile: file => openFile(file, { scramble: opening, availableScramble: scramble.trim() }), onReviewFile: reviewTake, onTimedCapture: source.inferScramble ? undefined : onTimedCapture, onViewfinderChange,
-          switchSourceAction: source.mode === 'record' ? chooseVideoButton : recordButton }} />}
+        timerSource={{ scramble: source.mode === 'record' && !useTimerScramble ? '' : source.scramble, captureOptions: source.mode === 'record' ? captureOptions : undefined, availableScramble: source.availableScramble, file: source.file, recorded: source.recorded, takeCamera, onSelectFile: file => openFile(file, fileSelection), onReviewFile: reviewTake, onTimedCapture: useTimerScramble ? onTimedCapture : undefined, onViewfinderChange,
+          switchSourceAction: source.mode === 'record' ? undefined : recordButton }} />}
   </div>;
 }
 

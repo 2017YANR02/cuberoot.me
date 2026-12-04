@@ -212,11 +212,14 @@
 [data-viewfinder] .camera-flip:focus-within { outline: 2px solid var(--camera-ink); }
 [data-viewfinder] .timer-video-source-action span { position: absolute; clip-path: inset(50%); }
 [data-viewfinder] .camera-timed-capture { font-size: 0; }
+.timer-video-review [data-viewfinder] {
+  --camera-shutter-bottom: clamp(max(74px, env(safe-area-inset-bottom) + 72px), calc((100cqh - 100cqw / var(--camera-aspect)) / 4), 16cqh);
+}
 .timer-video-review [data-viewfinder] button[data-shutter] {
   position: absolute;
   z-index: 2;
   left: 50%;
-  bottom: clamp(max(74px, env(safe-area-inset-bottom) + 72px), calc((100cqh - 100cqw / var(--camera-aspect)) / 4), 16cqh);
+  bottom: var(--camera-shutter-bottom);
   transform: translate(-50%, 50%);
   width: clamp(58px, 12cqmin, 80px);
   height: auto;
@@ -290,7 +293,7 @@
 @container timer-viewfinder (orientation: landscape) {
   .timer-video-review [data-viewfinder] button[data-shutter] {
     left: auto;
-    right: clamp(max(78px, env(safe-area-inset-right) + 74px), calc((100cqw - 100cqh * var(--camera-aspect)) / 4), 16cqw);
+    right: var(--camera-shutter-right, clamp(max(78px, env(safe-area-inset-right) + 74px), calc((100cqw - 100cqh * var(--camera-aspect)) / 4), 16cqw));
     bottom: 50%;
     transform: translate(50%, 50%);
   }

@@ -10,7 +10,8 @@ import './camera-format.css';
 type LensSettings = MediaTrackSettings & { zoom?: number; torch?: boolean };
 type LensCapabilities = MediaTrackCapabilities & { zoom?: MediaSettingsRange; torch?: boolean | boolean[] };
 
-export function CameraRecordingFormat({ track, disabled, onChanging, nativeFormat, onNativeFormat }: {
+export function CameraRecordingFormat({ track, disabled, onChanging, nativeFormat, onNativeFormat, changeLens = action => action(), zoomOnly }: {
+  changeLens?(change: () => Promise<void>): Promise<void>; zoomOnly?: boolean;
   nativeFormat?: NativeRecordingFormat; onNativeFormat?(format?: NativeRecordingFormat): void;
   track: MediaStreamTrack; disabled: boolean; onChanging(value: boolean): void;
 }) {
@@ -87,7 +88,7 @@ export function CameraRecordingFormat({ track, disabled, onChanging, nativeForma
   async function apply(h: number, rate: number, lens?: { zoom: number } | { torch: boolean }, resolutionChange = false) {
     if (disabled || pending.current) return;
     pending.current = true;
-    onChanging(true);
+    if (!zoomOnly) onChanging(true);
     setError('');
     const previous = track.getConstraints();
     try {
@@ -128,7 +129,7 @@ export function CameraRecordingFormat({ track, disabled, onChanging, nativeForma
     } finally {
       setSettings(track.getSettings());
       pending.current = false;
-      onChanging(false);
+      if (!zoomOnly) onChanging(false);
     }
   }
   const heights = Array.from(new Set([...recordingHeights, size]))
@@ -140,17 +141,21 @@ export function CameraRecordingFormat({ track, disabled, onChanging, nativeForma
   const visibleHeights = apple && heights.some(h => !fallbackRecordingHeight(h))
     ? heights.filter(h => h === size || !fallbackRecordingHeight(h)) : heights;
   const hasTorch = caps.torch === true || Array.isArray(caps.torch) && caps.torch.includes(true);
-  const zooms = [0.5, 1, 2].filter(z => caps.zoom?.min !== undefined && caps.zoom?.max !== undefined && z >= caps.zoom.min && z <= caps.zoom.max);
+  const range = caps.zoom;
+  const zooms = range?.min !== undefined && range.max !== undefined
+    ? Array.from(new Set([range.min, 1, 2, 3, 5, zoom])).filter(z => z >= range.min! && z <= range.max! &&
+      (!range.step || Math.abs((z - range.min!) / range.step - Math.round((z - range.min!) / range.step)) < 0.001)).sort((a, b) => a - b)
+    : [];
   return <>
-    <div className="camera-format-trigger" data-apple={apple || undefined} data-tablet={tablet || undefined}>
+    {!zoomOnly && <div className="camera-format-trigger" data-apple={apple || undefined} data-tablet={tablet || undefined}>
       {hasTorch && !nativeFormat && <button className="camera-format-control" type="button" disabled={disabled} aria-pressed={torch} aria-label={t('补光灯', 'Torch')}
         onClick={() => void apply(size, fps, {torch: !torch})}>{torch ? <Zap /> : <ZapOff />}</button>}
       <button className="camera-format-control" type="button" ref={trigger} aria-label={labels.title} aria-expanded={open} aria-controls={id} disabled={disabled}
         onClick={() => { setOpen(!open); setError(''); }}><span>{label(size)}</span><small>{fps}</small></button>
-    </div>
+    </div>}
     {zooms.length > 1 && !nativeFormat && <div className="camera-zooms" role="group" aria-label={t('变焦', 'Zoom')}>
       {zooms.map(z => <button className="camera-format-control" type="button" key={z} aria-label={`${z}×`} aria-pressed={zoom === z} disabled={disabled}
-        onClick={() => void apply(size, fps, { zoom: z })}>{z === .5 ? '.5' : z}{zoom === z && '×'}</button>)}
+        onClick={() => void changeLens(() => apply(size, fps, { zoom: z }))}>{z === .5 ? '.5' : z}{zoom === z && '×'}</button>)}
     </div>}
     <div id={id} ref={sheet} className="camera-format-sheet" data-open={open} inert={!open} aria-hidden={!open} style={{ '--format-columns': Math.max(visibleHeights.length, rates.length, 1) } as CSSProperties} role={open ? "dialog" : undefined} aria-label={labels.title}>
       <header><ClearButton variant="standalone" className="camera-format-control" ariaLabel={labels.close} onClick={close} />

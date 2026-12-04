@@ -8,7 +8,7 @@ type Movie = NonNullable<Awaited<ReturnType<Processing['pick']>>>;
 type Options = Parameters<Processing['reconstruct']>[0];
 const native = registerPlugin<{
   prepare(options: {session: string}): Promise<void>;
-  pick(options: {session: string; source: 'library' | 'camera'; formats?: RecordingPreset[]; labels?: Parameters<Processing['pick']>[3]; height?: number; rate?: number}): Promise<Movie | {cancelled: true} | {changeFormat: number}>;
+  pick(options: {session: string; source: 'library' | 'camera'; formats?: RecordingPreset[]; labels?: Parameters<Processing['pick']>[3]; height?: number; rate?: number; scrambleAvailable?: boolean; useScramble?: boolean}): Promise<(Movie | {cancelled: true} | {openLibrary: true} | {changeFormat: number}) & {useScramble?: boolean}>;
   thumbnails(options: {session: string; id: string}): Promise<{images: string[]}>;
   preview(options: {session: string; id: string}): Promise<Partial<ReviewPreview>>;
   reconstruct(options: Options): ReturnType<Processing['reconstruct']>;
@@ -19,14 +19,24 @@ const native = registerPlugin<{
 const activePicks = new Map<string, symbol>();
 export const nativeVideoReview: Processing = {
   prepare: Capacitor.getPlatform() === 'android' ? session => native.prepare({session}) : undefined,
-  async pick(session, source, formats, labels) {
+  async pick(session, source, formats, labels, selection) {
+    const entry = source;
+    let enabled = selection?.enabled === true;
     const token = Symbol();
     activePicks.set(session, token);
     let preferred = defaultRecordingFormat;
     try {
       while (activePicks.get(session) === token) {
-        const result = await native.pick({ session, source, formats, labels, height: preferred.height, rate: preferred.rate });
-        if ('id' in result) return result;
+        const result = await native.pick({ session, source, formats, labels, height: preferred.height, rate: preferred.rate,
+          scrambleAvailable: selection?.available, useScramble: enabled });
+        if (activePicks.get(session) !== token) return;
+        if (typeof result.useScramble === 'boolean') {
+          enabled = result.useScramble;
+          selection?.remember(enabled);
+        }
+        if ('id' in result) return { ...result, source, useScramble: enabled };
+        if ('openLibrary' in result && result.openLibrary) { source = 'library'; continue; }
+        if (entry === 'camera' && source === 'library') { source = 'camera'; continue; }
         if (!('changeFormat' in result)) return;
         const next = formats?.[result.changeFormat];
         if (!next) return;

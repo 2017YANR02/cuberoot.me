@@ -37,7 +37,7 @@ export function ReviewSourceChooser({ scramble, enabled, onChange, children, t }
   scramble: string; enabled: boolean; onChange(value: boolean): void; children: ReactNode; t: ReviewTranslate;
 }) {
   return <>
-    <BoolToggle className="timer-video-scramble-toggle" label={t('使用当前打乱', 'Use current scramble')}
+    <BoolToggle className="timer-video-scramble-toggle" label={t('当前打乱', 'Current scramble')}
       disabled={!scramble.trim()} value={enabled && !!scramble.trim()} onChange={onChange} />
     <div className="timer-video-source-actions">{children}</div>
   </>;
@@ -128,7 +128,7 @@ export function ReviewResultPanels({ movie, actions, children }: { movie: ReactN
 }
 
 export interface ReviewCrop { x: number; y: number; width: number; height: number }
-export interface ReviewMovie { id: string; url: string; duration: number; fps: number; width: number; height: number }
+export interface ReviewMovie { source?: 'camera' | 'library'; useScramble?: boolean; id: string; url: string; duration: number; fps: number; width: number; height: number }
 export interface ReviewResult {
   cubeReplay?: import('./captured-cube-replay').CapturedCubeReplay;
   text: string;
@@ -158,7 +158,8 @@ export interface ReviewPreview {
 }
 export interface NativeReviewProcessing {
   prepare?(session: string): Promise<void>;
-  pick(session: string, source: 'library' | 'camera', formats?: import('./recording-formats').RecordingPreset[], labels?: ReturnType<typeof import('./recording-formats').cameraFormatLabels>): Promise<ReviewMovie | undefined>;
+  pick(session: string, source: 'library' | 'camera', formats?: import('./recording-formats').RecordingPreset[], labels?: ReturnType<typeof import('./recording-formats').cameraFormatLabels>,
+    selection?: { available: boolean; enabled: boolean; remember(enabled: boolean): void }): Promise<ReviewMovie | undefined>;
   thumbnails(session: string, id: string): Promise<string[]>;
   reconstruct(options: {session: string; id: string; start: number; end: number; crop?: ReviewCrop; scramble: string; language: 'en' | 'zh'},
     onProgress: (fraction: number) => void, onPreview?: (batch?: ReviewPreview) => void): Promise<ReviewResult>;

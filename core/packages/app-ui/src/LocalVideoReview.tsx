@@ -75,17 +75,19 @@ export function LocalVideoReview({ language, scramble, origin, processing, onSav
     setPicking(true);
     setError('');
     try {
-      const movie = await processing.pick(session, source, source === 'camera' ? recordingPresets(t) : undefined, cameraFormatLabels(t));
-      if (!movie || !alive.current) return;
+      const movie = await processing.pick(session, source, source === 'camera' ? recordingPresets(t) : undefined, cameraFormatLabels(t),
+        { available: !!scramble.trim(), enabled, remember: setEnabled });
+      if (!alive.current) return;
+      if (!movie) { if (!selected.current && source === 'camera') onClose(); return; }
       const previous = selected.current;
       selected.current = movie.id;
-      setClip({ ...movie, source });
+      setClip({ ...movie, source: movie.source ?? source });
       setImages([]);
       setCrop(undefined);
       setCropping(false);
       setTransform(INITIAL_VIDEO_TRANSFORM);
       setSelectedScramble(scramble.trim());
-      setUseSelectedScramble(enabled);
+      setUseSelectedScramble(movie.useScramble ?? enabled);
       setResult(undefined);
       setRange({ start: 0, end: movie.duration });
       setPosition(0);
@@ -103,6 +105,13 @@ export function LocalVideoReview({ language, scramble, origin, processing, onSav
       if (alive.current) setPicking(false);
     }
   }
+  const openCamera = useRef(() => {});
+  useEffect(() => { openCamera.current = () => void pick('camera'); });
+  useEffect(() => {
+    const launch = window.setTimeout(() => openCamera.current(), 0);
+    return () => window.clearTimeout(launch);
+  }, []);
+
   function seek(time: number) {
     if (!clip || !Number.isFinite(time)) return;
     const next = Math.min(clip.duration, Math.max(0, time));
@@ -194,6 +203,7 @@ export function LocalVideoReview({ language, scramble, origin, processing, onSav
     <ReviewSourceAction kind="library" busy={picking} onClick={() => void pick('library')} t={t} /></>;
   const replaceVideo = <button type="button" className="btn-secondary timer-video-source-action" disabled={picking}
     onClick={() => void pick('library')}><Replace size={18} aria-hidden /><span>{t('更换', 'Replace')}</span></button>;
+  if (!clip && !error) return null;
   return <TimerRoomDialog glassOptics="frosted" title={title} language={language} onClose={onClose} canClose={canClose}
     overlayClassName={clip ? 'review-workspace-overlay' : undefined}
     className={`installed-video-review timer-video-dialog timer-video-glass af-glass-surface${clip ? ' is-workspace' : ''}${split ? ' is-review-result' : clip ? ' is-trimming' : ''}`}>

@@ -10,7 +10,8 @@ export function recordingHeightLabel(height: number, t: Translate) {
 
 export function cameraFormatLabels(t: Translate) {
   return { title: t('格式', 'Format'), resolution: t('分辨率', 'Resolution'),
-    frameRate: t('帧速率', 'Frame rate'), close: t('关闭格式', 'Close format') };
+    frameRate: t('帧速率', 'Frame rate'), close: t('关闭格式', 'Close format'),
+    scramble: t('当前打乱', 'Current scramble'), library: t('选视频', 'Choose video') };
 }
 
 export function fallbackRecordingHeight(height: number) {

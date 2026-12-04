@@ -1,17 +1,19 @@
 // @vitest-environment jsdom
 import { act, createElement, type ReactElement } from 'react';
 import { createRoot } from 'react-dom/client';
-import { expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 import { TimerVideoReview } from '@/app/[lang]/timer/_components/TimerVideoReview';
 
-const renderWorkspace = vi.hoisted(() => vi.fn((props: { timerSource: { switchSourceAction: ReactElement } }) => props.timerSource.switchSourceAction));
+const renderWorkspace = vi.hoisted(() => vi.fn((props: { timerSource: { switchSourceAction?: ReactElement; captureOptions?: ReactElement; takeCamera(): Promise<MediaStream> | undefined } }) => props.timerSource.captureOptions ?? props.timerSource.switchSourceAction ?? null));
 vi.mock('next/dynamic', () => ({ default: () => renderWorkspace }));
 vi.mock('@/hooks/useT', () => ({ useT: () => (_zh: string, en: string) => en }));
 
+beforeEach(() => localStorage.removeItem('timer.videoReview.useCurrentScramble'));
+
 it.each([
-  ['Use current scramble', 'R U'],
+  ['Current scramble', 'R U'],
   ['Without scramble', ''],
-])('imports with %s and releases a late camera grant after closing', async (choice, expected) => {
+])('opens the viewfinder directly and imports with %s', async (choice, expected) => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   const stop = vi.fn();
   let grant!: (stream: MediaStream) => void;
@@ -22,14 +24,14 @@ it.each([
   const root = createRoot(host);
   try {
     await act(async () => root.render(createElement(TimerVideoReview, { scramble: 'R U' })));
-    expect([...host.querySelectorAll('.timer-video-source-action')].map(button => button.textContent)).toEqual(['Record', 'Choose video']);
+    expect([...host.querySelectorAll('.timer-video-source-action')].map(button => button.textContent)).toEqual(['Choose video']);
     expect(getUserMedia).not.toHaveBeenCalled();
     const file = new File(['local clip'], 'solve.mp4', { type: 'video/mp4' });
     const picker = host.querySelector('input')!;
     const choose = (label: string) => [...host.querySelectorAll('button')].find(button => button.textContent === label)!.click();
     const showPicker = vi.spyOn(picker, 'click');
     expect(host.querySelector('[role=switch]')?.getAttribute('aria-checked')).toBe('false');
-    if (choice === 'Use current scramble') await act(async () => choose('Use current scramble'));
+    if (choice === 'Current scramble') await act(async () => choose('Current scramble'));
     await act(async () => choose('Choose video'));
     expect(showPicker).toHaveBeenCalledOnce();
     Object.defineProperty(picker, 'files', { value: [file] });
@@ -42,11 +44,15 @@ it.each([
     expect(getUserMedia).not.toHaveBeenCalled();
     await act(async () => host.querySelector('button')!.click());
     expect(document.activeElement?.getAttribute('aria-label')).toBe('Record');
+    const take = renderWorkspace.mock.lastCall![0].timerSource.takeCamera;
+    const capture = take();
+    expect(take()).toBeUndefined();
     expect(getUserMedia).toHaveBeenCalledOnce();
+    grant({ getTracks: () => [{ stop }] } as unknown as MediaStream);
+    (await capture)?.getTracks().forEach(track => track.stop());
   } finally {
     act(() => root.unmount());
     host.remove();
-    grant?.({ getTracks: () => [{ stop }] } as unknown as MediaStream);
     await Promise.resolve();
     vi.unstubAllGlobals();
   }
@@ -70,7 +76,6 @@ it.each([
     expect(onTimedCapture).toHaveBeenCalledExactlyOnceWith();
     expect(navigator.mediaDevices.getUserMedia).not.toHaveBeenCalled();
     if (followsTimer) await act(async () => rootElement.querySelector<HTMLButtonElement>('[role=switch]')!.click());
-    await act(async () => rootElement.querySelector<HTMLButtonElement>('.timer-video-source-action')!.click());
     await act(async () => root.render(createElement(TimerVideoReview, { scramble: 'F', onTimedCapture })));
     expect(renderWorkspace.mock.lastCall?.[0]).toMatchObject({
       mode: 'record', timerSource: { scramble: expected, onTimedCapture: followsTimer ? onTimedCapture : undefined },

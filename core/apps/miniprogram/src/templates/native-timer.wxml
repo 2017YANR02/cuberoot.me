@@ -417,7 +417,7 @@
   </block>
   <template wx:if="{{sheet === 'device-management' && deviceManagement.kind === 'smart-cube'}}" is="nt-smart-cube-device" data="{{device: deviceManagement, error: deviceError || deviceManagement.error}}" />
   <view wx:elif="{{sheet}}" id="nt-backdrop" class="nt-backdrop {{toolbarMenu ? 'nt-backdrop--popover' : ''}} {{sheet === 'statistics' && !resultsWorkspace ? 'nt-statistics-backdrop' : ''}} {{resultsWorkspace && (sheet === 'history' || sheet === 'statistics') ? 'nt-results-backdrop' : ''}} {{sheet === 'settings' ? 'nt-settings-backdrop' : ''}} {{sheet === 'bulk' ? 'nt-bulk-backdrop' : ''}} {{sheet === 'solver' ? 'nt-solver-screen-backdrop' : ''}} {{sheet === 'device-management' ? 'nt-device-backdrop nt-smart-timer-backdrop' : ''}} {{sheet === 'device-management' && deviceManagement.kind === 'stackmat' ? 'nt-stackmat-backdrop' : ''}}" bindtap="closeSheet">
-    <view class="nt-sheet {{toolbarMenuLeaving ? 'nt-sheet--leaving' : ''}} {{toolbarMenu ? 'nt-sheet--popover nt-sheet--' + sheet : ''}} {{sheet === 'statistics' && !resultsWorkspace ? 'nt-statistics-dialog' : ''}} {{resultsWorkspace && (sheet === 'history' || sheet === 'statistics') ? 'nt-results-panel' : ''}} {{sheet === 'settings' ? 'nt-settings' : ''}} {{sheet === 'bulk' ? 'nt-bulk-dialog' : ''}} {{sheet === 'video' ? (reviewVideoPath ? 'nt-video-workspace' : 'nt-video-dialog') : ''}} {{sheet === 'solver' ? 'nt-solver-screen' : ''}} {{sheet === 'device-management' ? 'nt-device-dialog' : ''}}" style="{{toolbarMenuStyle}}">
+    <view class="nt-sheet {{toolbarMenuLeaving ? 'nt-sheet--leaving' : ''}} {{toolbarMenu ? 'nt-sheet--popover nt-sheet--' + sheet : ''}} {{sheet === 'statistics' && !resultsWorkspace ? 'nt-statistics-dialog' : ''}} {{resultsWorkspace && (sheet === 'history' || sheet === 'statistics') ? 'nt-results-panel' : ''}} {{sheet === 'settings' ? 'nt-settings' : ''}} {{sheet === 'bulk' ? 'nt-bulk-dialog' : ''}} {{sheet === 'video' ? (reviewVideoPath ? 'nt-video-workspace' : 'nt-video-capture') : ''}} {{sheet === 'solver' ? 'nt-solver-screen' : ''}} {{sheet === 'device-management' ? 'nt-device-dialog' : ''}}" style="{{toolbarMenuStyle}}">
       <view wx:if="{{resultsWorkspace && (sheet === 'history' || sheet === 'statistics')}}" class="shell-panel-tabs">
         <button class="shell-panel-tab {{sheet === 'history' ? 'active' : ''}}" data-sheet="history" bindtap="switchResultsTab" aria-pressed="{{sheet === 'history'}}" hover-class="press-feedback">{{copy.resultsPanel.times}}</button>
         <button class="shell-panel-tab {{sheet === 'statistics' ? 'active' : ''}}" data-sheet="statistics" bindtap="switchResultsTab" aria-pressed="{{sheet === 'statistics'}}" hover-class="press-feedback">{{copy.resultsPanel.stats}}</button>
@@ -447,7 +447,7 @@
         <template is="nt-solver-icon" data="{{icon: deviceManagement.kind === 'stackmat' ? 'mic' : 'bluetooth'}}" />
         <text>{{deviceManagement.title}}</text>
       </view>
-      <view wx:elif="{{!toolbarMenu && sheet !== 'solver'}}" class="nt-sheet-header"><text>{{sheet === 'puzzle-hints' ? puzzleHintTitle : copy.sheetTitles[sheet] || copy.results}}</text><button hover-class="press-feedback" class="nt-control" bindtap="closeSheet">{{copy.close}}</button></view>
+      <view wx:elif="{{!toolbarMenu && sheet !== 'solver' && (sheet !== 'video' || reviewVideoPath)}}" class="nt-sheet-header"><text>{{sheet === 'puzzle-hints' ? puzzleHintTitle : copy.sheetTitles[sheet] || copy.results}}</text><button hover-class="press-feedback" class="nt-control" bindtap="closeSheet">{{copy.close}}</button></view>
       <view wx:if="{{sheet === 'solver'}}" class="nt-solver-screen-header">
         <view class="nt-solver-header-start">
           <view class="nt-solver-view-menu">
@@ -624,9 +624,22 @@
         </view>
       </view>
       <view wx:if="{{sheet === 'video'}}">
+        <view wx:if="{{!reviewVideoPath}}" class="nt-viewfinder">
+          <camera wx:if="{{!reviewCameraError}}" class="nt-live-camera" device-position="{{reviewCameraFront ? 'front' : 'back'}}" resolution="high" flash="off" bindinitdone="reviewCameraReady" binderror="reviewCameraFailed" bindstop="reviewCameraFailed" />
+          <cover-view class="nt-lens-soften {{reviewLensChanging ? 'is-active' : ''}}"></cover-view>
+          <cover-view wx:if="{{!reviewRecording && !reviewCameraError && !reviewCaptureBusy}}" class="nt-camera-flip" bindtap="flipReviewCamera">{{reviewCameraFront ? copy.backCamera : copy.frontCamera}}</cover-view>
+          <cover-view wx:if="{{!reviewRecording && !reviewCaptureBusy}}" class="nt-camera-close" bindtap="closeSheet">{{copy.close}}</cover-view>
+          <cover-view wx:if="{{!reviewRecording && !reviewCaptureBusy}}" class="nt-camera-scramble" bindtap="toggleReviewScramble">{{reviewUseScramble ? '✓ ' : '○ '}}{{copy.useCurrentScramble}}</cover-view>
+          <cover-view wx:if="{{reviewZooms.length > 1}}" class="nt-camera-zooms">
+            <cover-view wx:for="{{reviewZooms}}" wx:key="*this" class="nt-camera-zoom {{reviewZoom === item ? 'is-active' : ''}}" data-zoom="{{item}}" bindtap="zoomReviewCamera">{{item}}{{reviewZoom === item ? '×' : ''}}</cover-view>
+          </cover-view>
+          <cover-view class="nt-camera-record" aria-label="{{reviewRecording ? copy.stopVideo : copy.recordVideo}}" bindtap="toggleReviewRecording"><cover-view class="nt-record-mark {{reviewRecording ? 'is-recording' : ''}}"></cover-view></cover-view>
+          <cover-view wx:if="{{!reviewRecording && !reviewCaptureBusy}}" class="nt-camera-library" data-source="album" bindtap="pickReviewVideo">{{copy.importVideo}}</cover-view>
+          <cover-view wx:if="{{reviewVideoError}}" class="nt-camera-error">{{reviewVideoError}}</cover-view>
+        </view>
         <video wx:if="{{reviewVideoPath}}" id="nt-review-player" class="nt-review-player" src="{{reviewVideoPath}}" style="--nt-review-ratio: {{reviewVideoRatio || 1.77778}}" data-path="{{reviewVideoPath}}" controls="{{true}}" object-fit="contain" bindloadedmetadata="reviewVideoLoaded" binderror="reviewVideoPlaybackError" />
         <text wx:if="{{reviewVideoPath && reviewVideoScramble}}" class="nt-video-scramble" selectable="{{true}}">{{reviewVideoScramble}}</text>
-        <view class="nt-video-actions">
+        <view wx:if="{{reviewVideoPath}}" class="nt-video-actions">
           <button class="nt-control" data-source="camera" bindtap="pickReviewVideo" disabled="{{reviewVideoBusy}}" hover-class="press-feedback">{{copy.recordVideo}}</button>
           <button class="nt-control" data-source="album" bindtap="pickReviewVideo" disabled="{{reviewVideoBusy}}" hover-class="press-feedback">{{copy.importVideo}}</button>
           <button wx:if="{{reviewVideoRecorded}}" class="nt-control" bindtap="saveReviewVideo" disabled="{{reviewVideoSaved}}" hover-class="press-feedback">{{reviewVideoSaved ? copy.videoSaved : copy.saveVideo}}</button>
