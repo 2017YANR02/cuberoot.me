@@ -14,7 +14,7 @@ PostgreSQL schema 变更的 source of truth。`apply_migrations.sh` 会在部署
    ```
 
    - 不要写 `BEGIN;` 或 `COMMIT;`，runner 会为每个文件单独开启事务。
-   - 数字前缀必须严格单调递增；历史重复编号 `0062`、`0087` 不得改名或改写。
+   - 数字前缀必须严格单调递增；历史重复编号 `0062`、`0087`、`0241`、`0381` 不得改名或改写。
    - `0000_bootstrap_updated_at_function.sql` 是唯一 grandfathered bootstrap 例外：它只修复具备 pre-ledger baseline 表时重放 `0001` / `0010` 的函数顺序，不代表支持绝对空库重放；不得改名、删除或复制这种倒序补号模式。
    - 多人协作时，创建文件前重新确认当前最大编号。
 

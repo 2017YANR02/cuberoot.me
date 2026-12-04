@@ -209,6 +209,7 @@ describe('/dev/schema migration ledger drift', () => {
       ['0062', ['wca_persons_gender', 'wss_covering_and_rare']],
       ['0087', ['page_notice_icon', 'page_notice_icon_color']],
       ['0241', ['fix_alg_grouping_parentheses', 'wechat_wca_link']],
+      ['0381', ['competition_result_verification', 'cubiq_nav_site']],
     ]);
     const slugsByNumber = new Map<string, string[]>();
     for (const entry of fileEntries) {
