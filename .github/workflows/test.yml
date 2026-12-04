@@ -1072,7 +1072,9 @@ jobs:
             'android.permission.INTERNET' \
             'android.permission.MODIFY_AUDIO_SETTINGS' \
             'android.permission.POST_NOTIFICATIONS' \
+            "android.permission.READ_EXTERNAL_STORAGE' maxSdkVersion='28" \
             'android.permission.RECORD_AUDIO' \
+            "android.permission.WRITE_EXTERNAL_STORAGE' maxSdkVersion='28" \
             'com.android.vending.BILLING' \
             'android.permission.VIBRATE' \
             'com.vivo.notification.permission.BADGE_ICON' \
