@@ -230,7 +230,8 @@ describe('打乱是还原步骤的第一行', () => {
   });
 
   it('摆的是 recon.scramble', () => {
-    expect(src).toContain("text:recon.scramble,className:'sml-moves is-seek'");
+    expect(src).toContain("const scramble=timerHalfTurns(recon.scramble)");
+    expect(src).toContain("text:scramble,className:'sml-moves is-seek'");
     expect(src).not.toMatch(/solve\.scramble/);
   });
 
@@ -281,7 +282,8 @@ describe('阶段名和阶段用时只出现一次(2026-08-04)', () => {
 
   it('打乱直接展示原文，不再重复组标题', () => {
     expect(src).not.toMatch(/sml-group-head|sml-group-name/);
-    expect(src).toContain("text:recon.scramble,className:'sml-moves is-seek'");
+    expect(src).toContain("const scramble=timerHalfTurns(recon.scramble)");
+    expect(src).toContain("text:scramble,className:'sml-moves is-seek'");
   });
 
   it('最优评价只保留在分步分析，不重复到动作记录里', () => {

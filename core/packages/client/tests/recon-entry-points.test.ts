@@ -9,9 +9,9 @@ const submitForm = readFileSync(join(CLIENT, 'app/[lang]/recon/submit/ReconSubmi
 
 describe('reconstruction entry points', () => {
   it('places the add action beside the category heading and filters', () => {
-    expect(listPage).toMatch(
-      /<PageHeading>\s*<CompactSelect[\s\S]*?label=\{filterLabel\}[\s\S]*?\/>\s*<Link href="\/recon\/submit"[\s\S]*?<Link\s+href="\/recon-about"[\s\S]*?<\/PageHeading>/,
-    );
+    const header = listPage.slice(listPage.indexOf('<div className="recon-page-header">'), listPage.indexOf('<div className="recon-toolbar">'));
+    expect(header).toMatch(/<PageHeading>[\s\S]*?<CompactSelect[\s\S]*?label=\{filterLabel\}[\s\S]*?href="\/recon-about"[\s\S]*?<\/PageHeading>/);
+    expect(header).toContain('href="/recon/submit"');
     expect(listPage.match(/href="\/recon\/submit"/g)).toHaveLength(1);
   });
 

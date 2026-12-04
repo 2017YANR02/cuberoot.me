@@ -59,6 +59,10 @@ vi.mock('next/link', () => ({
   useLinkStatus: () => ({ pending: false }),
   default: ({ children, prefetch: _prefetch, ...props }: AnchorHTMLAttributes<HTMLAnchorElement> & { children?: ReactNode; prefetch?: boolean }) => createElement('a', props, children),
 }));
+vi.mock('@/lib/comp-follows', async importOriginal => ({
+  ...await importOriginal<typeof import('@/lib/comp-follows')>(),
+  fetchFollows: async () => [],
+}));
 vi.mock('@/components/HeaderToggles', () => ({ default: () => null }));
 vi.mock('@/components/LandingSearch', () => ({ default: () => null }));
 vi.mock('@/components/persons/sections/PersonUpcomingComps', () => ({
