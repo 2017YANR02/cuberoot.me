@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": "d27a79721b279b55899b13587356cbfe17f7a64f84a65a1fa743283834f0260e",
+  "version": "ef745230559d4930e46cc4ef1b20a01464375a0531c39ec32cff68ace7945145",
   "coverage": {
     "level": "registered-families",
     "statement": "Returns all registered main families including dependencies, not proof that every costly statistic or experimental solver has been enumerated.",
@@ -33,7 +33,7 @@
   "provenance": [
     {
       "path": ".github/workflows/stats.yml",
-      "sha256": "d2e27c096962f3cd911e83fc3c5aa55a1e957585975bb8d9b894bcb24d94171e",
+      "sha256": "fbfd6977180092f7db18fb874cc832d19c5e95a222688f2dd49011423017eddf",
       "href": "https://github.com/2017YANR02/cuberoot.me/blob/main/.github/workflows/stats.yml"
     },
     {
@@ -43,7 +43,7 @@
     },
     {
       "path": "core/jobs/stats-build/src/bin/historical_ranks_build.ts",
-      "sha256": "55690e84b67395f68aca58a185750bd6a5341e71c58363a03b24c6fac2101041",
+      "sha256": "c5400fc7c8e39f87c4e1da3989566680a4229d93de02dac3a0dadf5470ee6e37",
       "href": "https://github.com/2017YANR02/cuberoot.me/blob/main/core/jobs/stats-build/src/bin/historical_ranks_build.ts"
     },
     {
@@ -78,7 +78,7 @@
     },
     {
       "path": "docs/data/artifacts/generated-artifacts.json",
-      "sha256": "285959707160b04ec3b1a650461d2840871df3e73f701d07147365ec822b952c",
+      "sha256": "ab4a945cb5e1730993b0a3bf0301ac21863fdeca784ad21db4de69089a923df1",
       "href": "https://github.com/2017YANR02/cuberoot.me/blob/main/docs/data/artifacts/generated-artifacts.json"
     },
     {
@@ -88,7 +88,7 @@
     },
     {
       "path": "scripts/assistant/statistics-metadata-definitions.ts",
-      "sha256": "16cbb3a4051971896ea16a666ec310df1a968e41299a6b67b7832bcf8403bc5c",
+      "sha256": "ee8cf39a6a38c1d89f9fdb14b6896426adfc327d0a28d37900b8edd7fccf47a8",
       "href": "https://github.com/2017YANR02/cuberoot.me/blob/main/scripts/assistant/statistics-metadata-definitions.ts"
     },
     {
@@ -240,7 +240,7 @@
         "execution": "GitHub Actions runner",
         "strategy": "Full workflow builds rank snapshots; best-rank SOR consumes those TSVs; daily SOR replays competition-day results. Separate wca_results_flat imports use competition fingerprint deltas. Do not label the entire chain incremental."
       },
-      "publication": "Historical ranks/best SOR transfer TSV/load SQL into PostgreSQL; daily SOR and record histories publish JSON.",
+      "publication": "Annual historical rank storage transfers as compressed TSV, with annual personal-best details; monthly snapshots and best SOR also load into PostgreSQL; daily SOR and record histories publish JSON.",
       "workflow": {
         "path": ".github/workflows/stats.yml",
         "cron": [
