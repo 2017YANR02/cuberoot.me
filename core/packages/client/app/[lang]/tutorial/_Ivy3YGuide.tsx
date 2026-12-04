@@ -89,8 +89,8 @@ function SupplementCase() {
         moveDurationMs={650} stepMarkers={[example.topFaceSteps]} pauseAfterSteps={[example.topFaceSteps]} />
     </LazyVisible>
     <ol className="ivy-3y-steps">
-      <li><strong><T zh="前 3 步：" en="First 3 moves: " /></strong><code>L′ R L</code><T zh=" 把顶面拼好，此时还有侧面中心待处理。" en=" completes the top face, but side centers still need to be solved." /></li>
-      <li><strong><T zh="后 5 步：" en="Last 5 moves: " /></strong><code>R′ L′ R′ L R′</code><T zh=" 完成剩余结构。第 4 步会再次拆开顶面，直到第 8 步才整颗复原。" en=" finishes the remaining pieces. Move 4 breaks up the top again; the whole puzzle is solved after move 8." /></li>
+      <li><strong><T zh="前 3 步：" en="First 3 moves: " /></strong><code>L&apos; R L</code><T zh=" 把顶面拼好，此时还有侧面中心待处理。" en=" completes the top face, but side centers still need to be solved." /></li>
+      <li><strong><T zh="后 5 步：" en="Last 5 moves: " /></strong><code>R&apos; L&apos; R&apos; L R&apos;</code><T zh=" 完成剩余结构。第 4 步会再次拆开顶面，直到第 8 步才整颗复原。" en=" finishes the remaining pieces. Move 4 breaks up the top again; the whole puzzle is solved after move 8." /></li>
     </ol>
     <p className="ivy-3y-note"><T zh="“三步拼好顶面”是识别这一组情况的局部特征，不是三步整解。" en="“Top face in three moves” describes this group's intermediate structure, not a three-move full solution." /></p>
   </section>;
@@ -138,7 +138,7 @@ export default function Ivy3YGuide() {
       </ol>
       <div className="ivy-3y-cancellation">
         <h4><T zh="120° 转动的消步" en="Cancellations for 120° turns" /></h4>
-        <p><code>q q = q′</code><span> · </span><code>q q′ = 0</code><span> · </span><code>q q q = 0</code></p>
+        <p><code>q q = q&apos;</code><span> · </span><code>q q&apos; = 0</code><span> · </span><code>q q q = 0</code></p>
         <p><T zh="这里 q 代表同一个转轴上的一次正向转动，0 表示不用转。实例一中，前段与公式首步的两个同向动作可以合成一次反向动作；中间若换了转轴或转体，必须重新核对。" en="Here q is one turn about the same axis, and 0 means no move. In the first example, two same-direction turns at the join become one inverse turn. Recheck the axis if the holding orientation changes." /></p>
         <VideoMoment source="examples" seconds={94} />
       </div>

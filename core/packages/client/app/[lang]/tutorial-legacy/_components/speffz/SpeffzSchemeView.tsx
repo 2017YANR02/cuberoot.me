@@ -64,7 +64,7 @@ export function SpeffzSchemeView() {
         <h2>{tr({ zh: '什么是 Speffz', en: 'What is Speffz' })}</h2>
         <p>
           {tr({
-            zh: 'Speffz 得名于 speedsolving.com 论坛用户 Speffz,是 speedsolving wiki 与绝大多数盲拧教程默认的字母方案。它把「贴纸位置」映射为字母:盲拧记忆时,把要送达的目标位置依次读成字母序列,再两两组成字母对(letter pair),编成词语或图像来记忆。',
+            zh: 'Speffz 得名于 speedsolving.com 论坛用户 Speffz,是 speedsolving wiki 与绝大多数盲拧教程默认的字母方案。它把“贴纸位置”映射为字母:盲拧记忆时,把要送达的目标位置依次读成字母序列,再两两组成字母对(letter pair),编成词语或图像来记忆。',
             en: 'Named after the speedsolving.com forum user Speffz, it is the default letter scheme of the speedsolving wiki and most blindfolded tutorials. It maps sticker positions to letters: while memorising, the solve targets are read off as a letter sequence and chunked into letter pairs, each encoded as a word or image.',
           })}
         </p>
@@ -199,7 +199,7 @@ export function SpeffzSchemeView() {
         </div>
         <p className="speffz-note">
           {tr({
-            zh: '高于 7 阶按同样规则类推:每多一圈,翼棱与各类中心块各多出一条轨道,各自再套一份 A–X。11x11、12x12 的参考图见「原始版」视图。',
+            zh: '高于 7 阶按同样规则类推:每多一圈,翼棱与各类中心块各多出一条轨道,各自再套一份 A–X。11x11、12x12 的参考图见“原始版”视图。',
             en: 'Above 7x7 the same rules extend: each extra ring adds one more orbit of wings and of each center type, each taking its own copy of A–X. See the “Original” view for the 11x11 and 12x12 reference images.',
           })}
         </p>

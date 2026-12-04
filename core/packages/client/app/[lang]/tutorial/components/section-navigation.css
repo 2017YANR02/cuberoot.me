@@ -18,8 +18,8 @@
   :is(.lbl-footer, .f2l-study-actions) > .tutorial-page-button:last-child { grid-column: 4; grid-row: 1; }
 }
 
-:is(.lbl-page .lbl-footer, .f2l-page .f2l-study-actions) :is(.tutorial-page-button, .tutorial-practice-button, .tutorial-example-button) { height: var(--tutorial-footer-button-height, 44px); min-height: var(--tutorial-footer-button-height, 44px); }
-:is(.lbl-page .lbl-footer, .f2l-page .f2l-study-actions) > .tutorial-page-button { width: 44px; min-width: 44px; padding: 0; }
+:is(.lbl-footer, .f2l-page .f2l-study-actions) :is(.tutorial-page-button, .tutorial-practice-button, .tutorial-example-button) { height: var(--tutorial-footer-button-height, 44px); min-height: var(--tutorial-footer-button-height, 44px); }
+:is(.lbl-footer, .f2l-page .f2l-study-actions) > .tutorial-page-button { width: 44px; min-width: 44px; padding: 0; }
 
 @media (max-width: 760px) {
   :is(.lbl-page .lbl-footer, .f2l-page .f2l-study-actions) :is(.tutorial-practice-button, .tutorial-example-button) { width: auto; padding-inline: 12px; }
@@ -28,8 +28,8 @@
 .lbl-page .lbl-footer .tutorial-example-button { width: auto; padding-inline: 10px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 
 /* Keep footer button appearance stable during hover, including on touch browsers. */
-:is(.lbl-page .lbl-footer, .f2l-page .f2l-study-actions) > .tutorial-page-button,
-:is(.lbl-page .lbl-footer, .f2l-page .f2l-study-actions) > .tutorial-page-button:hover:not(:disabled) {
+:is(.lbl-footer, .f2l-page .f2l-study-actions) > .tutorial-page-button,
+:is(.lbl-footer, .f2l-page .f2l-study-actions) > .tutorial-page-button:hover:not(:disabled) {
   color: var(--accent);
   background: transparent;
 }
@@ -38,7 +38,7 @@
   color: var(--accent);
   background: var(--accent-soft);
 }
-:is(.lbl-page .lbl-footer, .f2l-page .f2l-study-actions) :is(.tutorial-page-button, .tutorial-practice-button, .tutorial-example-button):disabled {
+:is(.lbl-footer, .f2l-page .f2l-study-actions) :is(.tutorial-page-button, .tutorial-practice-button, .tutorial-example-button):disabled {
   opacity: 1;
   color: color-mix(in srgb, var(--accent) 40%, transparent);
 }

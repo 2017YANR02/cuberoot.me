@@ -10,6 +10,7 @@
   gap: var(--course-navigation-gap);
 }
 .tutorial-course[data-practice='true'] { grid-template-rows: auto minmax(0, 1fr); }
+.course-page-frame { --course-content-gap: 6px; gap: var(--course-content-gap); }
 .course-navigation { --f2l-sidebar-width: 178px; --f2l-layout-gap: 14px; }
 .course-demo-dialog.course-skip-dialog { inline-size: min(25rem, calc(100% - 1.5rem)); }
 .course-skip-dialog h2 { margin: 0; font-size: 1.125rem; line-height: 1.35; }
@@ -18,12 +19,11 @@
 .course-skip-actions > .course-skip-action { min-block-size: 44px; }
 .course-content {
   display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-rows: minmax(0, 1fr);
   min-width: 0;
   min-height: 0;
-  gap: 6px;
+  gap: var(--course-content-gap);
 }
-.tutorial-course[data-practice='true'] .course-content { grid-template-rows: minmax(0, 1fr) auto auto; }
 .course-reading {
   min-width: 0;
   min-height: 0;
@@ -221,7 +221,7 @@
   .course-section-picker .tutorial-section-menu { display: block; position: static; }
 }
 @media (max-height: 400px) {
-  .course-content { gap: 2px; }
+  .course-page-frame { --course-content-gap: 2px; }
   .course-caption { padding-inline: 6px; }
   .course-copy h2 { font-size: 1rem; }
   .course-copy p { font-size: 1rem; }

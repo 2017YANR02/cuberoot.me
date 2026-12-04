@@ -630,7 +630,7 @@ function TurnExploration({ section, task, puzzle, orientation, onQuizComplete }:
   const cornerName = section.title.en.toLowerCase();
   let alignmentPrompt = alignment.prompt;
   if (canContinueAlignment) alignmentPrompt = {
-    zh: `下一问用${hand.zh}「上勾下回」让${section.title.zh}归位`,
+    zh: `下一问用${hand.zh}“上勾下回”让${section.title.zh}归位`,
     en: `Use the ${hand.en} trigger to solve the ${cornerName} in the next quiz`,
   };
   else if (reveal === 1 && attempt.stage === 'move-away') alignmentPrompt = {
@@ -910,7 +910,7 @@ function InteractiveQuestions({ section, task, puzzle, orientation, onQuizComple
         onReady={() => setReady(true)} hideResetView fillPane />
       <div className="course-answer-feedback" role="status" aria-atomic="true">
         {wrong && <CornerAnswerBubble clientX={wrong.clientX} clientY={wrong.clientY}
-          message={tr({ zh: `你选的是「${wrong.choice.zh}」。再试一次。`, en: `You chose ${wrong.choice.en}. Try again.` })} />}
+          message={tr({ zh: `你选的是“${wrong.choice.zh}”。再试一次。`, en: `You chose ${wrong.choice.en}. Try again.` })} />}
       </div>
       <TrainingFeedbackOverlay kind={feedback?.kind === 'correct' && (!placement || placed) ? 'correct' : null}
         correctLabel={placement ? completedTitle : tr({ zh: '选对了！', en: 'Correct!' })} wrongLabel="" />
@@ -1410,33 +1410,37 @@ export default function InteractiveTutorial({ title, centerContent, compactLands
     {!practice && exerciseSection?.observation &&
       <Observe key={`${chapter.id}:${section.id}:${selection.request}`} section={exerciseSection} task={exerciseSection.observation}
         puzzle={puzzle} orientation={orientation} />}
-    <footer className="course-footer" data-course-footer>
-      <button type="button" className="course-control" disabled={!previous} aria-label={tr(labels.previous)} onClick={() => turnPage(-1)}>
-        <ArrowLeft size={18} aria-hidden="true" />
-      </button>
-      {!practice && <div className="course-section-picker">
-        <SectionMenu label={tr(section.title)}>
-          {navigation.map(item => <button key={item.id} type="button" className="course-section-option" aria-current={item.active ? 'page' : undefined} onClick={item.onSelect}>
-            {item.icon}{item.label}
-          </button>)}
-          {basicsHref && <AppLink href={basicsHref} prefetch={false} className="course-section-option">{tr(labels.basics)}</AppLink>}
-        </SectionMenu>
-      </div>}
-      {practiceEnabled && exerciseSection && <button type="button" className="course-control course-action" onClick={toggleExercise}>{tr(practice ? labels.review : labels.practice)}</button>}
-      <button type="button" className="course-control" disabled={!next} aria-label={tr(labels.next)} onClick={requestNext}>
-        <ArrowRight size={18} aria-hidden="true" />
-      </button>
-    </footer>
-    {skipRequest === selection.request && <UnfinishedQuizDialog onDismiss={() => setSkipRequest(null)} onSkip={() => turnPage(1)} />}
   </div>;
+
+  const pagination = <footer className="course-footer" data-course-footer>
+    <button type="button" className="course-control" disabled={!previous} aria-label={tr(labels.previous)} onClick={() => turnPage(-1)}>
+      <ArrowLeft size={18} aria-hidden="true" />
+    </button>
+    {!practice && <div className="course-section-picker">
+      <SectionMenu label={tr(section.title)}>
+        {navigation.map(item => <button key={item.id} type="button" className="course-section-option" aria-current={item.active ? 'page' : undefined} onClick={item.onSelect}>
+          {item.icon}{item.label}
+        </button>)}
+        {basicsHref && <AppLink href={basicsHref} prefetch={false} className="course-section-option">{tr(labels.basics)}</AppLink>}
+      </SectionMenu>
+    </div>}
+    {practiceEnabled && exerciseSection && <button type="button" className="course-control course-action" onClick={toggleExercise}>{tr(practice ? labels.review : labels.practice)}</button>}
+    <button type="button" className="course-control" disabled={!next} aria-label={tr(labels.next)} onClick={requestNext}>
+      <ArrowRight size={18} aria-hidden="true" />
+    </button>
+  </footer>;
 
   return <main ref={courseRoot} className="tutorial-course" data-course-puzzle={puzzle} data-practice={practice} data-center-content={centerContent || undefined}
     data-compact-landscape-header={(compactLandscapeHeader && !practice) || undefined}>
     <CourseHeader title={t(title.zh, title.en)} catalogHref={catalogHref} action={headerAction} />
     {!practice && <ChapterNavigation items={chapters.map(item => ({ id: item.id, title: tr(item.title) }))}
       selected={chapterIndex} label={tr(labels.chapters)} onSelect={index => select(index)} onMouseDown={onNavigationMouseDown} />}
-    {practice ? learning : <TutorialNavigationShell className="course-navigation" sections={{ items: navigation }}>
-      {learning}
-    </TutorialNavigationShell>}
+    <div className="tutorial-page-frame course-page-frame">
+      {practice ? learning : <TutorialNavigationShell className="course-navigation" sections={{ items: navigation }}>
+        {learning}
+      </TutorialNavigationShell>}
+      {pagination}
+    </div>
+    {skipRequest === selection.request && <UnfinishedQuizDialog onDismiss={() => setSkipRequest(null)} onSkip={() => turnPage(1)} />}
   </main>;
 }

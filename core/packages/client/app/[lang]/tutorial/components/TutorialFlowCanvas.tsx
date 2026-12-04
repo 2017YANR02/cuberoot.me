@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, type ReactNode } from 'react';
+import { bindTransientScrollbar } from './transient-scrollbar';
 import './tutorial-flow-canvas.css';
 
 export default function TutorialFlowCanvas({ label, children }: { label: string; children: ReactNode }) {
@@ -78,18 +79,7 @@ export default function TutorialFlowCanvas({ label, children }: { label: string;
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    let timeout: ReturnType<typeof setTimeout> | undefined;
-    const showScrollbar = () => {
-      if (!canvas.hasAttribute('data-flow-scrolling')) canvas.setAttribute('data-flow-scrolling', '');
-      clearTimeout(timeout);
-      timeout = setTimeout(() => canvas.removeAttribute('data-flow-scrolling'), 1000);
-    };
-    canvas.addEventListener('scroll', showScrollbar, { passive: true });
-    return () => {
-      canvas.removeEventListener('scroll', showScrollbar);
-      clearTimeout(timeout);
-      canvas.removeAttribute('data-flow-scrolling');
-    };
+    return bindTransientScrollbar(canvas);
   }, []);
   return <div ref={canvasRef} className="lbl-flow-canvas" tabIndex={0} role="region" aria-label={label}>
     {children}

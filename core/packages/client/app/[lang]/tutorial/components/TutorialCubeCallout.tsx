@@ -91,8 +91,9 @@ export default function TutorialCubeCallout({
         if (sideWidth <= 0) continue;
         const size = measure(sideWidth);
         const text = getComputedStyle(note);
-        const twoLines = 2 * parseFloat(text.lineHeight) + parseFloat(text.paddingTop) + parseFloat(text.paddingBottom);
-        if (size.height <= twoLines + 1 && size.height <= bottom - top && fitsWidth()) {
+        const maxSideLines = Number(text.getPropertyValue('--tutorial-callout-side-lines')) || 2;
+        const sideHeight = maxSideLines * parseFloat(text.lineHeight) + parseFloat(text.paddingTop) + parseFloat(text.paddingBottom);
+        if (size.height <= sideHeight + 1 && size.height <= bottom - top && fitsWidth()) {
           const centered = targetY - size.height / 2;
           const y = Math.min(bottom - size.height, Math.max(top, centered));
           const x = direction === 'right' ? nearEdge : nearEdge - size.width;

@@ -39,8 +39,6 @@
   .lbl-lesson-scroll:has(> .tutorial-reading-fit[data-fit-layout='A']) { overflow: clip; }
   .lbl-lesson-scroll:has(> .tutorial-reading-fit[data-fit-layout='A'])::before,
   .lbl-lesson-scroll:has(> .tutorial-reading-fit[data-fit-layout='A'])::after { display: none; }
-  .f2l-page .tutorial-video-reading .tutorial-reading-fit-content .f2l-treatment-summary > p { display: block; }
-  .f2l-page .tutorial-video-reading .tutorial-reading-fit-content .f2l-treatment-paths { display: grid; }
 }
 
 @media (min-width: 761px), (orientation: landscape) and (max-height: 500px) {
@@ -63,11 +61,6 @@
     position: static;
     box-sizing: border-box;
   }
-  .f2l-page .tutorial-video-reading .tutorial-reading-fit-content .f2l-treatment-summary {
-    height: auto;
-    box-sizing: border-box;
-  }
-  .f2l-concept-scene:has(> .f2l-concept-scene-number) > .tutorial-video-reading { top: 32px; }
   .tutorial-reading-fit:not(.tutorial-pane-fit, [data-fit-layout='A']) {
     display: block;
     position: relative;
@@ -170,13 +163,6 @@
   .f2l-page .tutorial-video-reading .f2l-terminology-description p[data-visible='true'] {
     display: block; position: static; margin: 0;
   }
-  .f2l-page .tutorial-video-reading .f2l-treatment-summary {
-    --f2l-summary-art: clamp(44px, 34cqh, 80px);
-    padding: 0;
-  }
-  .f2l-page .tutorial-video-reading .f2l-treatment-paths { gap: 6px; }
-  .f2l-page [data-summary-part='paths'] .tutorial-video-reading .f2l-treatment-summary > p,
-  .f2l-page [data-summary-part='caption'] .tutorial-video-reading .f2l-treatment-paths { display: none; }
 }
 
 .tutorial-reading-fit[data-fit-fallback] { overflow-y: auto; overscroll-behavior-y: contain; }

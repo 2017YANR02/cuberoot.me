@@ -19,7 +19,7 @@
 .f2l-page .f2l-flow-layout {
   --tutorial-cube-budget: min(var(--tutorial-cube-target), max(0px, calc((var(--tutorial-cube-available-height) - var(--tutorial-cube-chrome)) * var(--tutorial-cube-height-share))));
 }
-.lbl-page .lbl-learning { container-type: size; --tutorial-cube-chrome: 140px; }
+.lbl-page .lbl-learning { container-type: inline-size; --tutorial-cube-chrome: 140px; }
 .f2l-page :is(.f2l-study-main, .f2l-algorithm-stage) > .f2l-study-lesson { --tutorial-cube-chrome: 76px; }
 .f2l-page .f2l-flow-layout { --tutorial-cube-chrome: 120px; --tutorial-cube-available-height: 100dvh; }
 
@@ -440,12 +440,12 @@
 }
 
 @media (orientation: landscape) and (max-height: 500px) {
-  :is(.lbl-page, .f2l-page:has(.f2l-chapter-body)) {
+  :is(.lbl-page, .lbl-support-page.lbl-practice-page, .f2l-page:has(.f2l-chapter-body)) {
     --tutorial-compact-split: 0;
     padding: max(4px, var(--sat)) max(12px, env(safe-area-inset-right))
       max(4px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
   }
-  .lbl-page .lbl-footer { padding-top: 0; }
+  :is(.lbl-page, .lbl-practice-page) .lbl-footer { padding-top: 0; }
   .lbl-page .lbl-body { padding-top: 0; }
   .lbl-page .lbl-lesson-scroll .lbl-complete-legend-space { display: none; }
   .lbl-page .lbl-lesson-scroll :is(.lbl-complete, .lbl-complete-demo, .lbl-daisy-lift-content) { height: 100%; min-height: 0; }
@@ -455,7 +455,7 @@
   }
   .lbl-page .lbl-lesson-scroll :is(.lbl-demonstration, .lbl-cube) { display: flex; flex-direction: column; justify-content: safe center; }
   .lbl-page .lbl-lesson-scroll :has(> .lbl-content-pieces)::before { flex-basis: 0; }
-  .lbl-page .lbl-learning { grid-template-rows: minmax(0, 1fr) auto auto; }
+  .lbl-page .lbl-learning { grid-template-rows: minmax(0, 1fr) auto; }
   .lbl-page .lbl-demo-toolbar { padding-bottom: 0; }
   /* Size the teaching region after navigation and transport take their space. */
   .lbl-page .lbl-lesson-scroll,

@@ -31,6 +31,7 @@
   border-radius: inherit;
   background: var(--muted);
 }
+.course-header button.course-back-link { padding: 0; border: 0; background: transparent; cursor: pointer; }
 .course-header .course-back-link:is(:hover, :focus-visible) { color: var(--accent); }
 .course-header .course-back-link:is(:hover, :focus-visible)::before { background: var(--accent-soft); }
 .course-header .course-back-link:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }

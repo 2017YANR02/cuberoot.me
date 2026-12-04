@@ -10,6 +10,16 @@ interface TutorialElement {
   children: DOMNode[];
 }
 
+function formatArticleText(text: string): string {
+  // The archive includes literal spreadsheet formulas.
+  if (text.trimStart().startsWith('=')) return text;
+  return text
+    .replace(/[「」『』]/g, quote => ({ '「': '“', '」': '”', '『': '‘', '』': '’' })[quote]!)
+    .replace(/(^|[^\d"])"([^"\r\n]+)"/g, '$1“$2”')
+    .replace(/‘[^‘’\r\n]+’|\b([2-9]?[URFDLBMES]w?[2-9]?|[urfdlbxyz][2-9]?)[‘’′](?=$|[\s\p{P}\p{S}\p{Script=Han}]|[URFDLBMES](?:[2-9]|[‘’′]|\b))/gu,
+      (match, move: string | undefined) => move ? `${move}'` : match);
+}
+
 /** Preserve the existing chip markup whitelist after the caller sanitizes HTML. */
 function serializeChipChildren(children: DOMNode[]): string {
   return children
@@ -31,6 +41,10 @@ export function createTutorialContentOptions(
 ): HTMLReactParserOptions {
   const options: HTMLReactParserOptions = {
     replace: node => {
+      if (node.type === 'text') {
+        node.data = formatArticleText(node.data);
+        return;
+      }
       if (node.type !== 'tag') return;
       const el = node as unknown as TutorialElement;
       const replacement = replace?.(el, options);

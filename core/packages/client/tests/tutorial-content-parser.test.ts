@@ -18,6 +18,14 @@ function render(Component: typeof TutorialContent, html: string): HTMLElement {
 }
 
 describe.each([['TutorialContent', TutorialContent], ['CfopContent', CfopContent]] as const)('%s parser', (_, Component) => {
+  it('normalizes article quotes and move primes while preserving prose apostrophes and HTML', () => {
+    const root = render(Component, `<p>做「右公式」：R’ U2′ <em>F‘</em>，或 U‘L’。It's"ready", but don’t turn ‘R’ yet. Use the 3" guide.</p><p>=LEN(IF(B2="U",1,0))</p><a href="/example?name=a%E2%80%99b">link</a>`);
+    expect(root.querySelector('p')?.textContent).toBe(`做“右公式”：R' U2' F'，或 U'L'。It's“ready”, but don’t turn ‘R’ yet. Use the 3" guide.`);
+    expect(root.querySelector('p + p')?.textContent).toBe('=LEN(IF(B2="U",1,0))');
+    expect(root.querySelector('em')?.textContent).toBe("F'");
+    expect(root.querySelector('a')?.getAttribute('href')).toBe('/example?name=a%E2%80%99b');
+  });
+
   it('preserves raw moves separately from the existing fingertrick markup', () => {
     const raw = "R U2'  U'p";
     const markup = '<s>R</s> <u>U2\'</u> <em>U\'p</em><strong>x</strong><sub>2</sub><sup>3</sup><i>i</i><b>b</b>';
