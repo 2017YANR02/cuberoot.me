@@ -2071,7 +2071,7 @@
       "verification": [
         "node scripts/assistant/build-statistics-metadata.ts"
       ],
-      "driftPolicy": "Regenerate after declared source changes and review semantic descriptions. Read-only small-file generation never runs jobs or fetches logs. API bundles its own JSON; runtime never reads Web or solver files. Unknown live run/publication status must remain unknown."
+      "driftPolicy": "CI regenerates on configuration changes, commits the snapshot on main, and dispatches API deployment. Source fingerprints describe the last configuration snapshot. Read-only small-file generation never runs jobs or fetches logs. API bundles its own JSON; runtime never reads Web or solver files. Unknown live run/publication status must remain unknown."
     }
   ]
 }

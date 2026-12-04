@@ -18,7 +18,7 @@ export const definitions = [
     basis: 'Historical result replay and time-series snapshots, not only current personal bests.',
     cost: 'Large historical result replay/aggregation; no comparable CPU or memory measurement registered.',
     update: { trigger: 'workflow', execution: 'GitHub Actions runner', strategy: 'Full workflow builds rank snapshots; best-rank SOR consumes those TSVs; daily SOR replays competition-day results. Separate wca_results_flat imports use competition fingerprint deltas. Do not label the entire chain incremental.' },
-    publication: 'Historical ranks/best SOR transfer TSV/load SQL into PostgreSQL; daily SOR and record histories publish JSON.'
+    publication: 'Annual historical rank storage transfers as compressed TSV, with annual personal-best details; monthly snapshots and best SOR also load into PostgreSQL; daily SOR and record histories publish JSON.'
   },
   {
     id: 'scramble', name: { zh: '比赛打乱阶段难度与最优步数', en: 'Competition scramble difficulty and optimal lengths' },

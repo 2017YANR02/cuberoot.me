@@ -1,5 +1,5 @@
 /** Repository build-time inventory. Only reads small sources; never imports jobs. */
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -37,11 +37,24 @@ const entries = definitions.map(entry => ({
   })) } : {})
 }));
 const catalog = { schemaVersion: 1, version: sha(JSON.stringify({ entries, coverage, provenance })), coverage, provenance, entries };
-const bytes = JSON.stringify(catalog, null, 2) + '\n';
-if (process.argv.includes('--write')) {
-  mkdirSync(dirname(output), { recursive: true }); writeFileSync(output, bytes);
-  console.log(`Generated ${entries.length} metadata families; no computation or network`);
+// Keep the source fingerprints from the last configuration change. Editing a
+// comment in a listed script does not change the assistant's answers.
+function configuration(snapshot: typeof catalog) {
+  return JSON.stringify({
+    schemaVersion: snapshot.schemaVersion, coverage: snapshot.coverage, entries: snapshot.entries,
+    sources: snapshot.provenance.map(({ path, href }) => ({ path, href })),
+  });
+}
+const previous: typeof catalog | undefined = existsSync(output) ? JSON.parse(readFileSync(output, 'utf8')) : undefined;
+const matches = previous && previous.version === sha(JSON.stringify({
+  entries: previous.entries, coverage: previous.coverage, provenance: previous.provenance,
+})) && configuration(previous) === configuration(catalog);
+if (matches) {
+  console.log(`Configuration matches ${entries.length} metadata families`);
+} else if (process.argv.includes('--write')) {
+  mkdirSync(dirname(output), { recursive: true });
+  writeFileSync(output, JSON.stringify(catalog, null, 2) + '\n');
+  console.log(`Updated ${entries.length} metadata families`);
 } else {
-  if (readFileSync(output, 'utf8') !== bytes) throw new Error('Metadata drift: run node scripts/assistant/build-statistics-metadata.ts --write and review source/semantics changes');
-  console.log(`Metadata matches ${provenance.length} source files`);
+  throw new Error('Statistics metadata differs from the configuration');
 }

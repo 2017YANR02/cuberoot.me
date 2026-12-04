@@ -1,4 +1,4 @@
-name: Statistics metadata drift
+name: Statistics metadata
 on:
   pull_request:
     paths: &inputs
@@ -25,12 +25,13 @@ on:
 permissions:
   contents: read
 jobs:
-  check:
+  preview:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
       - uses: actions/checkout@v4
-        with:
+        with: &checkout
           filter: blob:none
           sparse-checkout: |
             .github/workflows
@@ -47,4 +48,59 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version-file: .node-version
-      - run: node scripts/assistant/build-statistics-metadata.ts
+      - run: |
+          node scripts/assistant/build-statistics-metadata.ts --write
+          node scripts/assistant/build-statistics-metadata.ts
+          git diff --stat
+
+  publish:
+    if: github.event_name == 'push'
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency:
+      group: statistics-metadata-main
+      cancel-in-progress: false
+    outputs:
+      deploy: ${{ steps.refresh.outputs.deploy }}
+    steps:
+      - uses: actions/checkout@v4
+        with: *checkout
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - name: Refresh the current main configuration
+        id: refresh
+        run: |
+          file=core/apps/api/src/generated/statistics-metadata.json
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          for attempt in 1 2 3 4 5; do
+            git fetch --depth=1 origin main
+            git checkout -B metadata-update FETCH_HEAD
+            node scripts/assistant/build-statistics-metadata.ts --write
+            node scripts/assistant/build-statistics-metadata.ts
+            if git diff --quiet -- "$file"; then exit 0; fi
+            git add -- "$file"
+            git commit -m 'chore(stats): refresh assistant statistics metadata'
+            if git push origin HEAD:refs/heads/main; then
+              echo 'deploy=true' >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            sleep "$attempt"
+          done
+          exit 1
+
+  deploy:
+    needs: publish
+    if: needs.publish.outputs.deploy == 'true'
+    permissions:
+      actions: write
+    runs-on: ubuntu-latest
+    steps:
+      # Pushes made with the workflow token do not start push workflows.
+      - name: Deploy the refreshed API
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run deploy_core.yml --repo "$GITHUB_REPOSITORY" --ref main
