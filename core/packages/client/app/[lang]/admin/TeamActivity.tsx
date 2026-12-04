@@ -53,7 +53,7 @@ export default function TeamActivity({ days, refresh }: { days:number; refresh:n
       <section className="admin-dashboard__panel" data-site-surface="panel"><h3>{t('提交活跃度','Commit activity')}</h3>
         <p>{t('按非合并提交数排序，使用 Git 作者和提交中记录的作者当地时间。','Ranked by non-merge commits, using the Git author and the author’s recorded local time.')}</p>
         {!history ? <p role="status">{git ? unavailable : waiting}</p> : <>
-          <div className="team-people">{history.people.map(p => <button key={p.id} type="button" aria-pressed={p.id===person?.id} onClick={() => setSelected(p.id)}>
+          <div className="team-people">{history.people.map(p => <button key={p.id} type="button" className="team-person-option" aria-pressed={p.id===person?.id} onClick={() => setSelected(p.id)}>
             <span>{p.name}</span><progress max={history.people[0].count} value={p.count} aria-label={t('提交数','Commits')} /><b>{p.count.toLocaleString()}</b>
           </button>)}</div>
           {!person && <p>{t('该时段没有成员提交。','No contributor commits in this period.')}</p>}
