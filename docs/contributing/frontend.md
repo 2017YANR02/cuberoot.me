@@ -31,10 +31,13 @@
 ### 布局与交互
 
 - **界面（2026-10-19）**信息只显示一次，去掉常驻提示和套话。必要说明放设置、按需帮助或短反馈。列数、宽度、间距随内容和屏幕调整，优先留白与排版，分隔线只标实际边界。
-- **滚动容器（维护者要求，2026-12-03）** 页面、弹窗、侧栏和设置面板仅在内容超出可视区域时滚动。相邻条目优先用 `gap` 或相邻选择器控制间距，末项不再追加条目间距，底部安全区只计一次。新增或调整滚动布局时，在实际滚动容器上核对两个边界：内容刚好放下时，`scrollHeight` 应等于 `clientHeight`；缩矮窗口后，应能滚到并操作最后一项。遇到仅 1px 的溢出也要查末项外边距、容器内边距和尺寸取整，避免用隐藏滚动条或裁切内容掩盖问题。
+- **滚动容器（维护者要求，2026-12-03）** 页面、弹窗、侧栏和设置面板仅在内容超出可视区域时滚动。相邻条目优先用 `gap` 或相邻选择器控制间距，末项不再追加条目间距，底部安全区只计一次。
+  - 调整滚动区域或其外层板块的尺寸后，在实际滚动容器上按受影响的方向验收。内容刚好放下时，横向应满足 `scrollWidth === clientWidth`，纵向应满足 `scrollHeight === clientHeight`。缩窄或缩矮窗口至内容确实溢出时，应能滚到并操作最后一列或最后一项。
+  - 表头与数据行等元素需要同宽时，优先由 CSS 共用列宽；确需测量并回写时，保留 `getBoundingClientRect()` 返回的小数 CSS 像素。纵向滚动条占位后也要按容器实际可用宽度核对。即使只多出 1px，也要查末项外边距、容器内边距和尺寸取整，避免用隐藏滚动条或裁切内容掩盖问题。
 - **并排面板（2026-11-25）**独立两栏必须可拖动调宽。复用 `@app-foundation/navigation-ui/resize-divider` 的 `ResizeDivider` 和 `resize-divider.css`，保留计时器热区及左右键。页面设栏宽上下限，窄屏单栏隐藏分隔线。表格列线和装饰线除外。见[计时器](../../core/packages/timer-ui/src/TimerWorkspace.tsx)、[API 目录](../../core/packages/client/app/[lang]/dev/_shared/ReferenceCatalog.tsx)。
 - **展开（2026-10-30）**用状态对应的线性 Chevron，禁原生 marker 和字符或 CSS 三角。`details/summary` 保留键盘和语义。`@cuberoot/timer-ui/MoreToggle`（Web `@/components/MoreToggle`）的 `as="summary"` 默认 220ms 高度过渡，缺 `interpolate-size` / `::details-content` 时立即展开。按钮用 `MoreTogglePanel expanded={open}`，禁外层 `open &&`。首次展开挂载后保留，`keepMounted` 提前挂载。触发器、面板均支持 `animate={false}` 和减少动态效果。加载更多、切视图不自动套面板。例见 `/dev/components`。
 - **弹窗**点按遮罩关闭，内点或向外拖不关闭。遮罩接 `useModalDismiss` props，已有生命周期用 `useModalBackdrop`。关闭即取消，无隐式保存或提交，仅提交中可禁用（Hook + CI）。
+- **切换动效**。设计和验收切换控件时参考苹果系统中对应的交互，同时检查起始画面、过渡和结束画面，包括连续点击、横竖屏、折叠屏和系统「减少动态效果」。相机切镜头时先保留并虚化当前取景帧，待新镜头送达有效画面后再恢复清晰。选中态随切换更新，拍摄按钮保持稳定，过渡只作用于预览。减少动态效果时保留防闪屏的静帧交接，缩短或省略位移、缩放动画。参见 [Apple 人机界面指南的动效章节](https://developer.apple.com/design/human-interface-guidelines/motion)。
 - **过渡**大弹窗用 `@cuberoot/timer-ui/dialog-motion` 的 `useDialogMotion`（Web `hooks/useModalDismiss`）。`motionRef` 挂遮罩，按钮和 dismiss 接 `close`，退出后回调。嵌入 `enabled: false`，手机日程底窗 `sheet: true`。仅变遮罩颜色、面板位移及缩放，玻璃祖先禁 opacity/filter，不留入场填充态。支持减少动态效果和卸载取消。跨模块用语言 layout 的 `PageTransition`，查询参数、换题、同模块详情不加全页动画。
 - **按钮**用去 UA 样式的 `<button>` 或 `AppLink`，图标可用 lucide-react。禁 div/span 点击（iOS Safari），特例 div 加 `role="button"`、`tabIndex`、`onKeyDown`、`allow-static-onclick`（Hook + CI ratchet）。
 - **返回（2026-10-20）**页面不新增返回按钮，wizard 步骤除外。已有或确需的导航仅显示箭头，保留 `aria-label` / `sr-only`，暂不加 Hook。恢复内容操作除外。回首页用 `BackHome`，放正文同宽容器，禁直挂 full-bleed root。其余复用现有返回组件。
