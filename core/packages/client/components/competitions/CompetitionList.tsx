@@ -672,7 +672,7 @@ export function CompetitionList({ comps, isZh, onSelect, onYearChange, outerRef,
       el.style.setProperty('--cl-country-width', `${countryPx}px`);
       // 读表头 grid 的实际渲染宽（width:max-content，含新列宽）→ 列表最小宽，桌面/移动端统一横向滚
       const grid = el.querySelector('.event-chips-grid');
-      if (grid) el.style.setProperty('--cl-list-min', `${Math.ceil(grid.getBoundingClientRect().width)}px`);
+      if (grid) el.style.setProperty('--cl-list-min', `${grid.getBoundingClientRect().width}px`);
     };
     apply();
     let raf = 0;

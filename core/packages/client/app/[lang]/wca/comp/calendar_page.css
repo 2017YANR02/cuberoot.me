@@ -73,16 +73,17 @@
 
 /* ── Toolbar ── */
 .calendar-page .toolbar {
-    position: sticky;
-    top: 0;
-    padding: calc(0.75rem + var(--sat)) 0 0.75rem;
+    padding: 0.75rem 0;
     margin-bottom: 0.5rem;
-    z-index: 10;
 }
-/* 列表模式下 toolbar 不 sticky —— 它的 stacking context 会困住国家下拉，让 chip 行 z:11 把它挡掉。
- * chip 行本身就是列表的持久表头，toolbar 滚出视口对功能无影响。 */
-.calendar-page--list .toolbar {
-    position: static;
+/* 窄屏上搜索栏和月份栏一起滚动；列表视图由项目行吸顶。 */
+@media (width > 768px) {
+    .calendar-page:not(.calendar-page--list) .toolbar {
+        position: sticky;
+        top: 0;
+        padding-top: calc(0.75rem + var(--sat));
+        z-index: 10;
+    }
 }
 
 /* 卡片视图 — 复用首页「报名」卡片(.reg-cards / .rc-*,registration_comps.css) */
