@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { expect, it } from 'vitest';
 import { checkReconIntake } from '@/lib/recon-intake-check.mts';
-import type { ReconIntakeCase } from '@cuberoot/shared/recon-ground-truth';
+import { reconSnapshot, type ReconIntakeCase } from '@cuberoot/shared/recon-ground-truth';
 
 const snapshot = JSON.parse(readFileSync(new URL('./fixtures/recon-intake.json', import.meta.url), 'utf8'));
 const libraries = JSON.parse(readFileSync(new URL('./fixtures/recon-workbook/libraries.json', import.meta.url), 'utf8'));
@@ -42,7 +42,7 @@ for (const item of snapshot.cases as ReconIntakeCase[]) {
         JSON.stringify(intakeRegressionRows(checked.actual)));
     }
     expect(checked.errors).toEqual([]);
-    expect(checked.actual).toEqual(item.expected);
+    expect(checked.actual).toEqual(reconSnapshot(item.expected!));
   });
 }
 

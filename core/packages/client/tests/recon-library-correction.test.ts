@@ -201,7 +201,7 @@ describe('library-assisted notation correction', () => {
     const result = await correctLibraryLine(original, [{ alg: `${library} U2` }]);
     expect(result).not.toBe(original);
     expect(result.moves.join(' ')).toBe(`U2' ${body} U'`);
-    expect(formattedReconMoves(result).join(' ')).toBe(`U2' ${body} U'`);
+    expect(formattedReconMoves(result).join(' ')).toBe(`U2 ${body} U'`);
     expect(original).toEqual(snapshot);
     expect(result.libraryCorrection?.originalMoves).toEqual(original.moves);
     await equivalent(original.moves, result.moves);
@@ -219,7 +219,7 @@ describe('library-assisted notation correction', () => {
     const original = line("U2 R2' U R U R' U' R R R U' R' U R'");
     const result = await correctLibraryLine(original, [{ alg: formula }]);
     expect(result.moves.join(' ')).toBe("U2 R2' U R U R' U' R3 U' R' U R'");
-    expect(formattedReconMoves(result).join(' ')).toBe("U2 R2' U R U R' U' R3 U' R' U R'");
+    expect(formattedReconMoves(result).join(' ')).toBe("U2 R2 U R U R' U' R3 U' R' U R'");
     await equivalent(original.moves, result.moves);
   });
 
@@ -301,7 +301,7 @@ describe('library-assisted notation correction', () => {
     const load = vi.fn(async () => ({ cases: [{ name: 'Y', algs: [[{ alg: library }]] }] }) as AlgFile);
     const corrected = await correctReconFromLibrary(recon, load);
     expect(load).toHaveBeenCalledWith('pll');
-    expect(corrected.text).toContain(`U2' ${body} // PLL-Y`);
+    expect(corrected.text).toContain(`U2 ${body} // PLL-Y`);
     expect(corrected.text).toContain('z2 // insp');
     expect(await correctReconFromLibrary(recon, async () => { throw new Error('offline'); })).toBe(recon);
     const other = { ...recon, lines: [{ ...original, label: 'PLL-T' }] };
@@ -367,7 +367,7 @@ it('accepts library grouping and glued opposite faces without discarding the gro
   const original = line("L' R2 B R' B R B2 R' B L R'");
   const result = await correctLibraryLine(original, [{ alg: formula }]);
   expect(result.libraryCorrection?.algorithm).toBe(formula);
-  expect(formattedReconMoves(result).join(' ')).toBe("M R U R' U R U2' R' U M'");
+  expect(formattedReconMoves(result).join(' ')).toBe("M R U R' U R U2 R' U M'");
   await equivalent(original.moves, result.moves);
   expect((await correctLibraryLine(line('R L U'), [{ alg: 'LR U' }])).moves).toEqual(['L', 'R', 'U']);
 });

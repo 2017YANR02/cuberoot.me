@@ -1,5 +1,5 @@
 import { configureAlgFileLoader, type AlgFile } from '@cuberoot/shared/alg';
-import { recordingSolve, reconCanonicalJson, type ReconIntakeCase, type ReconSnapshot } from '@cuberoot/shared/recon-ground-truth';
+import { recordingSolve, reconCanonicalJson, reconSnapshot, type ReconIntakeCase, type ReconSnapshot } from '@cuberoot/shared/recon-ground-truth';
 import { prepareReconstruction, type ReconTextResult } from '@cuberoot/shared/timer/reconstruct/recon-text';
 import { runReconstructionAnalysis } from '@cuberoot/timer-ui/reconstruct/analysis-runner';
 import { projectReconNotation } from '@cuberoot/timer-ui/reconstruct/report-presentation';
@@ -69,7 +69,7 @@ export async function checkReconIntake(item: Pick<ReconIntakeCase, 'id' | 'input
     if (!isSolved(state)) errors.push('Displayed reconstruction does not solve the cube');
     if (!isSolved(applyOneToken(applyScramble(3, solve.scramble), solve.moves!.map(m => m.m).join(' '))))
       errors.push('Original recording does not solve the cube');
-    if (item.expected && reconCanonicalJson(actual) !== reconCanonicalJson(item.expected))
+    if (item.expected && reconCanonicalJson(actual) !== reconCanonicalJson(reconSnapshot(item.expected)))
       errors.push('Actual notation differs from the administrator-approved expectation');
     // Exact annotations can be checked independently of a complete approved answer.
     for (const note of item.input.annotations) {

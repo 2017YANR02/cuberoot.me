@@ -30,6 +30,12 @@
 
 export type MoveKind = 'face' | 'wide' | 'slice' | 'rotation';
 
+/** A timer reports a half turn as 2 in either direction. Keep comments and all other notation verbatim. */
+export function timerHalfTurns(text: string): string {
+  return text.replace(/(\/\/[^\r\n]*)|([RLUDFBMSExyzrludfbmse]w?2)['’′]/g,
+    (_, comment: string | undefined, move: string) => comment ?? move);
+}
+
 /** Equality for library entries: ignore grouping parentheses and layout only.
  * Keep primes, turn counts, case, commutators and finger notation significant.
  * Retain the boundary before a group exponent: (R U)2 is not R U2.

@@ -245,7 +245,7 @@ export function singleLayerCross(result: VideoReconText) {
   const line = result.lines[0];
   if (!line || findCrossLineIndex(formatReconLine(line)) < 0 || !hasNormalizableCrossMove(result.text)) return;
   const { prefix, perLine } = normalizeLines([result.inspection.split(/\s+/).filter(Boolean), ...line.moves.map(move => [move])],
-    { expandSlices: true, preserveHalfTurnPrime: true });
+    { expandSlices: true });
   const inspection = [...prefix, ...perLine[0]].join(' ');
   const turns = perLine.slice(1).flatMap((moves, index) => moves.map(token => ({ token, index })));
   const ranges = line.moveRanges;

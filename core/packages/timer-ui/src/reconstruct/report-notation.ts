@@ -1,3 +1,4 @@
+import { timerHalfTurns } from '@cuberoot/shared/alg-notation';
 import { cubeColorGroups, f2lDisplayColors, crossColorFromLabels } from '../cube-color-model';
 import type { ReconTextResult } from '@cuberoot/shared/timer/reconstruct/recon-text';
 import { reconTextForClipboard } from '@cuberoot/shared/timer/reconstruct/recon-text';
@@ -79,9 +80,10 @@ export function reportNotation(recon:ReconTextResult|null,method:ReconstructionT
     groups.at(-1)!.children!.push(row);
   }
   const inspection=projection.inspection;
+  const scramble=timerHalfTurns(recon.scramble);
   const colors=options.inspectionColors?.(inspection);
   return {clipboard,projection,node:groupNode('notation',[
-    Boolean(recon.scramble.trim())&&groupNode('scramble',[{...groupNode('line',[groupNode('body',[{id:'moves',kind:'moves',text:recon.scramble,className:'sml-moves is-seek',action:{type:'copy-line',copyText:recon.scramble},title:tr({zh:'复制本行',en:'Copy this line'})}],'sml-body','flow')],'sml-line'),notation:{line:recon.scramble,crossColor:null,links:[],colorHrefs:{},diagramId:'diagram:scramble'}}],'sml-group sml-scramble'),
+    Boolean(scramble.trim())&&groupNode('scramble',[{...groupNode('line',[groupNode('body',[{id:'moves',kind:'moves',text:scramble,className:'sml-moves is-seek',action:{type:'copy-line',copyText:scramble},title:tr({zh:'复制本行',en:'Copy this line'})}],'sml-body','flow')],'sml-line'),notation:{line:scramble,crossColor:null,links:[],colorHrefs:{},diagramId:'diagram:scramble'}}],'sml-group sml-scramble'),
     method!=='training'&&Boolean(inspection.trim())&&groupNode('inspection',[{...groupNode('line',[groupNode('body',[
       {id:'moves',kind:'moves',text:options.wasteBrackets&&method==='cfop'?decorated.split('\n')[0].split('//')[0].trim():inspection,className:'sml-moves is-seek',action:{type:'copy-line',copyText:decorated.split('\n')[0].trim()},title:tr({zh:'复制本行',en:'Copy this line'})},
       groupNode('label',[textNode('text','// '+tr({zh:'观察',en:'inspection'})),colors?{id:'colors',kind:'color',colors,fills:reconCommentFills(colors,[]),className:'sml-label-chip cube-orientation-chip'}:null],'sml-label','flow')

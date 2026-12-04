@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { query, withTransaction } from '../db/connection.js';
 import { requireAdminOrApiKey } from '../utils/recon_helpers.js';
 import type { ReconIntakeCase, ReconIntakeInput, ReconSnapshot, ReconSourceMetadata } from '@cuberoot/shared/recon-ground-truth';
-import { reconCanonicalJson } from '@cuberoot/shared/recon-ground-truth';
+import { reconCanonicalJson, reconSnapshot } from '@cuberoot/shared/recon-ground-truth';
 
 const short = z.string().max(4000);
 const index = z.number().int().min(0).max(9999);
@@ -273,7 +273,7 @@ reconIntakeRoutes.post('/recon-intake/:id/results', async c => {
       || row.claimed_by !== actor.wcaId || !row.lease_until || new Date(row.lease_until).getTime() <= Date.now())
       throw new HTTPException(409, { message: 'Lease expired or sample changed' });
     if (body.run.status === 'passed' && (!body.run.actual || body.run.errors.length
-      || (row.expected && hash(body.run.actual) !== hash(row.expected))))
+      || (row.expected && hash(reconSnapshot(body.run.actual)) !== hash(reconSnapshot(row.expected)))))
       throw new HTTPException(400, { message: 'Passing result must match the approved expectation' });
     const status = body.run.status === 'passed'
       ? row.expected && body.run.regressionPassed ? 'active' : 'needs-review'

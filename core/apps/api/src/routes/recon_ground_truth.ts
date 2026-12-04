@@ -5,6 +5,7 @@
  * wca / non_wca / practice 都可进入候选；只有管理员逐条确认、来源文字与 replay
  * 都能完整复原的记录才进入公开 export，供本地测试 gate 同步。
  */
+import { timerHalfTurns } from '@cuberoot/shared/alg-notation';
 import { Hono } from 'hono';
 import { puzzles } from 'cubing/puzzles';
 import {
@@ -108,8 +109,8 @@ async function algSolves(scramble: string, moves: string): Promise<boolean> {
   if (!scramble || !moves) return false;
   try {
     const kpuzzle = await cube3();
-    // 2 与 2' 的状态相同；执行方向仍原样保存在 truth 与 replay 中。
-    const stateAlg = `${scramble} ${moves}`.replace(/2'/g, '2');
+    // 回放保留原始记录，计时器的半转按同一动作校验。
+    const stateAlg = timerHalfTurns(`${scramble} ${moves}`);
     return kpuzzle.defaultPattern().applyAlg(stateAlg).experimentalIsSolved({
       ignorePuzzleOrientation: true,
       ignoreCenterOrientation: true,
@@ -302,7 +303,7 @@ function decisionJson(row: DecisionRow | null) {
   return {
     status: row.status,
     replay: row.replay ?? '',
-    truth: row.truth,
+    truth: timerHalfTurns(row.truth),
     truthMode: row.truth_mode,
     currentWrong: row.current_wrong,
     note: row.note,
@@ -372,7 +373,7 @@ reconGroundTruthRoutes.get('/recon-ground-truth/export', async (c) => {
     if (row.current_scramble !== row.source_scramble || row.current_solution !== row.source_solution) {
       reasons.push('source_changed');
     }
-    if (buildReconGroundTruth(row.source_scramble, row.source_solution).truth !== row.truth) {
+    if (buildReconGroundTruth(row.source_scramble, row.source_solution).truth !== timerHalfTurns(row.truth)) {
       reasons.push('truth_rule_changed');
     }
     const eligibilityBlockers = reconCandidateMetadataBlockers({
@@ -394,7 +395,7 @@ reconGroundTruthRoutes.get('/recon-ground-truth/export', async (c) => {
       id: String(row.recon_id),
       source: `https://cuberoot.me/zh/recon/${row.recon_id}`,
       replay: row.replay ?? '',
-      truth: row.truth,
+      truth: timerHalfTurns(row.truth),
       currentWrong: row.current_wrong,
       note: row.note,
     });

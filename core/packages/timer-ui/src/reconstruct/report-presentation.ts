@@ -1,3 +1,4 @@
+import { timerHalfTurns } from '@cuberoot/shared/alg-notation';
 import type { ReferenceResult, StageReference } from '@cuberoot/shared/timer/reconstruct/reference';
 import type { ReconstructLocalize } from './report-content';
 import { buildNormalizedSolution, findCrossLineIndex, normalizeLines, hasNormalizableCrossMove } from '@cuberoot/shared/recon-ground-truth';
@@ -112,11 +113,11 @@ export function projectReconNotation(recon: ReconTextResult | null, method: Reco
   const normalizedText = !recon?.cameraNotation && method === 'cfop' && shownRecon && !hasWideCross && hasNormalizableCrossMove(shownRecon.text)
     ? buildNormalizedSolution(shownRecon.inspection ? shownRecon.text : `// insp\n${shownRecon.text}`) : null;
   const normalized = simplified && normalizedText !== null;
-  const displayText = normalized ? normalizedText : shownRecon?.text ?? '';
+  const displayText = timerHalfTurns(normalized ? normalizedText : shownRecon?.text ?? '');
   const normalizedLines = displayText.split(/\r?\n/);
   const crossLine = normalized ? findCrossLineIndex(displayText) : -1;
   const inspectionOffset = normalized || shownRecon?.inspection ? 1 : 0;
-  const inspection = normalized && inspectionOffset ? normalizedLines[0].split('//')[0].trim() : shownRecon?.inspection ?? '';
+  const inspection = normalized && inspectionOffset ? normalizedLines[0].split('//')[0].trim() : timerHalfTurns(shownRecon?.inspection ?? '');
   const lines = (shownRecon?.lines ?? []).map((line, i) => {
     const normalizedLine = normalized && i + inspectionOffset <= crossLine;
     // Normalization lifts rotations into inspection and expands slices into two

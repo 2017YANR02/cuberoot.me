@@ -1,3 +1,4 @@
+import { timerHalfTurns } from './alg_notation';
 import { normalizeLines } from './recon_normalize';
 
 export { normalize, normalizeLines, outerTurnSequence, type NormalizeOptions } from './recon_normalize';
@@ -63,7 +64,7 @@ export function hasNormalizableCrossMove(solution: string): boolean {
 }
 
 /**
- * 把开头到 cross 行统一改写成「必要前缀转体 + 单层转动」。cross 后原样保留，
+ * 把开头到 cross 行统一改写成「必要前缀转体 + 单层转动」。cross 后只统一半转记号，
  * 因为整段改写前后是同一个空间置换。
  */
 export function buildNormalizedSolution(solution: string): string | null {
@@ -85,7 +86,7 @@ export function buildNormalizedSolution(solution: string): string | null {
 
   let result: ReturnType<typeof normalizeLines>;
   try {
-    result = normalizeLines(lineTokens, { expandSlices: true, preserveHalfTurnPrime: true });
+    result = normalizeLines(lineTokens, { expandSlices: true });
   } catch {
     return null;
   }
@@ -101,7 +102,7 @@ export function buildNormalizedSolution(solution: string): string | null {
     }
     out[i] = [alg, lineComments[i] ? `// ${lineComments[i]}` : ''].filter(Boolean).join(' ');
   }
-  return out.join('\n');
+  return timerHalfTurns(out.join('\n'));
 }
 
 /** 旧编辑页用：取 inspection 到 cross 的规范化片段。 */
@@ -121,7 +122,7 @@ export function extractAndNormalizeCross(solution: string): { alg: string; lineI
 export function canonicalizeReconSolution(solution: string): string {
   return solution.split(/\r?\n/).map((line) => {
     const { alg, comment } = splitAlgComment(line);
-    const moves = tokenizeReconMoves(alg).join(' ');
+    const moves = tokenizeReconMoves(timerHalfTurns(alg)).join(' ');
     const cleanComment = stripTimingComments(comment)
       .replace(COMMENT_NOISE_RE, '')
       .replace(/\s+/g, ' ')
@@ -148,7 +149,7 @@ export function buildReconGroundTruth(scramble: string, solution: string): Recon
   const normalized = buildNormalizedSolution(solution);
   const normalizedSolution = canonicalizeReconSolution(normalized ?? solution);
   return {
-    truth: `${scramble.trim()}\n${normalizedSolution}`.replace(/\r\n?/g, '\n').trim(),
+    truth: `${timerHalfTurns(scramble.trim())}\n${normalizedSolution}`.replace(/\r\n?/g, '\n').trim(),
     normalizedSolution,
     crossNormalized: normalized !== null && normalized !== solution,
   };

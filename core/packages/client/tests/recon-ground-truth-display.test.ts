@@ -1,3 +1,4 @@
+import { timerHalfTurns } from '@cuberoot/shared/alg-notation';
 // guard-registry: tracked at /dev/guards (app/[lang]/dev/guards/_guards.ts)
 // @vitest-environment jsdom
 import { act, createElement } from 'react';
@@ -57,10 +58,12 @@ describe('ground truth: real timer records through the final display', () => {
     it.skipIf(!isApprovedFixture(fixture))(file, async () => {
     // The approved recording and notation stay untouched. The 2026-10-27 UI
     // contract adds an isometric preview to Cross rows previously left blank.
-    // This is the only display field allowed to differ from that snapshot.
-    const expectedRows = fixture.displayRows.map((row: { label: string; diagrams: string[] }) =>
-      /\b(?:ps)?x*cross\b/i.test(row.label) && row.diagrams.length === 0
-        ? { ...row, diagrams: ['iso'] } : row);
+    // Legacy approved rows also carry directional half turns.
+    const expectedRows = fixture.displayRows.map((row: { moves: string; label: string; diagrams: string[] }) => ({
+      ...row,
+      moves: timerHalfTurns(row.moves),
+      diagrams: /\b(?:ps)?x*cross\b/i.test(row.label) && row.diagrams.length === 0 ? ['iso'] : row.diagrams,
+    }));
     const { scramble, moves, timeMs: totalMs, model: brand, gyro } = fixture.recording;
     const before = JSON.stringify(fixture.recording);
     const samples = decodeGyroTrack(gyro);

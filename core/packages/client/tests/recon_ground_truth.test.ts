@@ -1,3 +1,4 @@
+import { timerHalfTurns } from '@cuberoot/shared/alg-notation';
 // guard-registry: tracked at /dev/guards (app/[lang]/dev/guards/_guards.ts)
 import { afterAll, describe, expect, it } from 'vitest';
 import { configureAlgFileLoader, type AlgFile } from '@cuberoot/shared/alg';
@@ -58,7 +59,7 @@ function expectedFromTruth(truth: string): {
   inspection: string;
   lines: Array<{ moves: string[]; label: string }>;
 } {
-  const [scramble, inspectionLine, ...stepLines] = truth.split('\n');
+  const [scramble, inspectionLine, ...stepLines] = timerHalfTurns(truth).split('\n');
   return {
     scramble,
     inspection: inspectionLine.split('//')[0].trim(),
@@ -101,9 +102,9 @@ describe('reconstruction ground truth', () => {
         viewRotation: view.rotation,
       });
       const expected = expectedFromTruth(fixture.truth);
-      expect(result.scramble).toBe(expected.scramble);
-      expect(result.inspection).toBe(expected.inspection);
-      expect(result.lines.map((line) => ({ moves: line.moves, label: line.label }))).toEqual(expected.lines);
+      expect(timerHalfTurns(result.scramble)).toBe(expected.scramble);
+      expect(timerHalfTurns(result.inspection)).toBe(expected.inspection);
+      expect(result.lines.map((line) => ({ moves: line.moves.map(timerHalfTurns), label: line.label }))).toEqual(expected.lines);
     });
   }
 });

@@ -6,6 +6,9 @@ import { InfoTooltip } from '@/components/InfoTooltip/InfoTooltip';
 import { tr } from '@/i18n/tr';
 import type { ReconIntakeCase, ReconSnapshot, ReconTestCase, ReconTestRun, ReconTestRow, ReconTestStatus } from '@cuberoot/shared/recon-ground-truth';
 
+import { timerHalfTurns } from '@cuberoot/shared/alg-notation';
+import { reconCanonicalJson, reconSnapshot } from '@cuberoot/shared/recon-ground-truth';
+
 export type RegressionComparison = { sample: ReconTestCase; result?: ReconTestCase; run?: ReconTestRun };
 const statuses: Record<ReconTestStatus, { zh: string; en: string }> = {
   passed: { zh: '通过', en: 'Passed' }, failed: { zh: '失败', en: 'Failed' },
@@ -16,6 +19,10 @@ export const snapshotText = (snapshot: ReconSnapshot) => [snapshot.inspection + 
   ...snapshot.lines.map(line => `${line.moves.join(' ')} // ${line.label ?? ''} [${line.fromIdx + 1}–${line.toIdx + 1}]`)].join('\n');
 const rowText = (rows: ReconTestRow[]) => rows.map(row => `${row.moves}${row.label ? '  ' + row.label : ''}${row.colors.length ? ' [' + row.colors.join(' / ') + ']' : ''}`).join('\n');
 
+function comparisonNotation(value: ReconSnapshot | ReconTestRow[]) {
+  return Array.isArray(value) ? value.map(row => ({ ...row, moves: timerHalfTurns(row.moves) })) : reconSnapshot(value);
+}
+
 export default function TestComparison({ regression, item }: { regression: RegressionComparison; item?: ReconIntakeCase }) {
   const [source, setSource] = useState('regression');
   const individual = source === 'individual' && !!item;
@@ -25,8 +32,11 @@ export default function TestComparison({ regression, item }: { regression: Regre
   const errors = (individual ? item.latestRun?.errors : regression.result?.errors) ?? [];
   // Compare the full records, including colors, links, diagrams and step boundaries.
   // Text formatting must never hide a difference in the underlying test evidence.
-  const identical = actual != null && JSON.stringify(expected) === JSON.stringify(actual);
-  const format = (value: ReconSnapshot | ReconTestRow[]) => Array.isArray(value) ? rowText(value) : snapshotText(value);
+  const identical = actual != null && reconCanonicalJson(comparisonNotation(expected)) === reconCanonicalJson(comparisonNotation(actual));
+  const format = (value: ReconSnapshot | ReconTestRow[]) => {
+    const notation = comparisonNotation(value);
+    return Array.isArray(notation) ? rowText(notation) : snapshotText(notation);
+  };
   const timestamp = individual ? item.latestRun?.createdAt : regression.run?.startedAt;
   const commit = individual ? item.latestRun?.commit : regression.run?.commit;
   const fingerprint = individual ? item.latestRun?.fingerprint : regression.run?.fingerprint;

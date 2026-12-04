@@ -20,6 +20,7 @@ import {
   hasNormalizableCrossMove,
   reconCandidateMetadataBlockers,
 } from '@cuberoot/shared/recon-ground-truth';
+import { timerHalfTurns } from '@cuberoot/shared/alg-notation';
 import { normalize } from '@/lib/recon-norm-cross';
 import { applyOneToken } from '@/app/[lang]/timer/_lib/cube/apply_token';
 import { solved, facesEqual } from '@/app/[lang]/timer/_lib/cube/state';
@@ -67,23 +68,23 @@ describe('什么时候挂 ⇄ 按钮', () => {
 });
 
 describe('中层展开', () => {
-  it('保留 2795 十字中单层半转的方向标记', () => {
+  it('2795 十字中的单层半转统一记为 2', () => {
     const text = "x' z' // insp\nU' r' R2 U' R2' D' R2 // W psxcross (OB) cancel into\nU R' U'D' // xxcross (RG)";
     const result = buildNormalizedSolution(text)!;
     const crossMoves = algOf(result.split('\n')[1]);
     expect(crossMoves.filter(move => /^[URFDLB]2'?$/.test(move)).map(move => move.slice(1)))
-      .toEqual(['2', "2'", '2']);
+      .toEqual(['2', '2', '2']);
     expect(result.split('\n')[2]).toBe(text.split('\n')[2]);
     expect(facesEqual(apply(algOf(text)), apply(algOf(result)))).toBe(true);
   });
 
-  it('保留换面后的半转撇号，宽转和中层仍正常展开', () => {
+  it('换面后的半转统一记为 2，宽转和中层仍正常展开', () => {
     const text = "R2' r U2 M' F2 // cross\nR2' // PLL";
     const result = buildNormalizedSolution(text)!;
     const moves = algOf(result.split('\n')[0]);
     expect(moves.filter(move => /^[URFDLB]2'?$/.test(move)).map(move => move.slice(1)))
-      .toEqual(["2'", '2', '2']);
-    expect(result.split('\n')[1]).toBe("R2' // PLL");
+      .toEqual(['2', '2', '2']);
+    expect(result.split('\n')[1]).toBe("R2 // PLL");
     expect(facesEqual(apply(algOf(text)), apply(algOf(result)))).toBe(true);
   });
 
@@ -129,7 +130,14 @@ describe('ground truth 文本口径', () => {
   it('只保留真转动与有语义的阶段名', () => {
     expect(canonicalizeReconSolution(
       "(R U) D2U' → ... // W cross (2.960) ↔ (BO)\n... M2' U2 // PLL-Z (0.22+0.80)",
-    )).toBe("R U D2 U' // W cross (BO)\nM2' U2 // PLL-Z");
+    )).toBe("R U D2 U' // W cross (BO)\nM2 U2 // PLL-Z");
+  });
+
+  it('2467 的半转方向不影响基准，四分之一转和注释仍须一致', () => {
+    const source = "x' z' // insp\nU2'↓R F r' F' // W xcross (OB)";
+    const result = buildReconGroundTruth("R2' U'", source).truth;
+    expect(result).toBe("R2 U'\nx2 y // insp\nF2 R D L' F' // W xcross (OB)");
+    expect(timerHalfTurns("x2' Rw2' (M2'S2') R' U // 标注 F2'")).toBe("x2 Rw2 (M2S2) R' U // 标注 F2'");
   });
 
   it('2383 以 Normalize cross 后的文字进入测试', () => {

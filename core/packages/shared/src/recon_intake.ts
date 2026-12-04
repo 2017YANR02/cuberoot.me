@@ -1,5 +1,5 @@
 import type { Solve } from './timer/types';
-import type { ReconTextResult } from './timer/reconstruct/recon_text';
+import { timerHalfTurns } from './alg_notation';
 
 /** Stored separately from any user-supplied reconstruction override. */
 export interface ReconRecording {
@@ -78,11 +78,11 @@ export function reconCanonicalJson(value: unknown): string {
   }
   return JSON.stringify(value);
 }
-export function reconSnapshot(recon: ReconTextResult): ReconSnapshot {
+export function reconSnapshot(recon: ReconSnapshot): ReconSnapshot {
   return {
-    inspection: recon.inspection,
+    inspection: timerHalfTurns(recon.inspection),
     lines: recon.lines.map(({ key, kind, fromIdx, toIdx, moves, label }) =>
-      ({ key, kind, fromIdx, toIdx, moves: [...moves], label })),
+      ({ key, kind, fromIdx, toIdx, moves: moves.map(timerHalfTurns), label })),
   };
 }
 export function reconRecording(solve: Solve): ReconRecording {

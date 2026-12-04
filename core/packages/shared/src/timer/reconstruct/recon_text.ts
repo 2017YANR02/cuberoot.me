@@ -1,5 +1,5 @@
 import { decodeGyroTrack, type GyroSample } from '../../smart_cube/gyro_track';
-import { canonicalize3x3WideMoves, toMoveStringStrict } from '../../alg_notation';
+import { canonicalize3x3WideMoves, timerHalfTurns, toMoveStringStrict } from '../../alg_notation';
 /**
  * 文字复盘 —— 把一把智能魔方的动作流写成 /recon 详情页那种带注释的谱子。
  *
@@ -1008,7 +1008,7 @@ export function formatReconLine(line: ReconTextLine): string {
 /** Keep one token per playback range; format 3x3 wides like the library without changing execution tokens. */
 export function formattedReconMoves(line: ReconTextLine): string[] {
   return line.moves.map((token, i) => {
-    const move = canonicalize3x3WideMoves(token);
+    const move = timerHalfTurns(canonicalize3x3WideMoves(token));
     const group = line.wasteGroups?.[i];
     if (group == null) return move;
     const open = i === 0 || line.wasteGroups?.[i - 1] !== group;
@@ -1683,7 +1683,7 @@ export function reconTextHeader(r: ReconTextResult): string {
 
 /** 剪贴板里那一份:头 + 打乱 + 谱子,和 /recon/submit 的输入格式一致。 */
 export function reconTextForClipboard(r: ReconTextResult): string {
-  return [reconTextHeader(r), r.scramble, '', r.text].join('\n');
+  return [reconTextHeader(r), timerHalfTurns(r.scramble), '', timerHalfTurns(r.text)].join('\n');
 }
 
 /**

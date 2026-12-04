@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, createElement } from 'react';
+import { act, createElement, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import ReconDetailClient from '@/app/[lang]/recon/[id]/ReconDetailClient';
@@ -28,7 +28,7 @@ vi.mock('@/lib/recon-api', async original => ({
   listComments: vi.fn(async () => []), listRecons: vi.fn(async () => []), getSameScramble: vi.fn(async () => []),
 }));
 vi.mock('@/components/recon/ReconPlayerCanvas', () => ({ default: ({ displayText }: { displayText: string }) => createElement('div', { 'data-player-solution': displayText }) }));
-vi.mock('@/components/ScrambleStatistics', () => ({ default: () => null }));
+vi.mock('@/components/ScrambleStatistics', () => ({ default: ({ emptyContent }: { emptyContent?: ReactNode }) => emptyContent }));
 vi.mock('@/components/ReconNotationBlock', () => ({ ReconNotationBlock: ({ displayText, onToggleCross }: {
   displayText: string; onToggleCross: () => void;
 }) => createElement('div', null, createElement('button', { 'data-normalize': true, onClick: onToggleCross }, 'normalize'), displayText) }));
@@ -73,7 +73,10 @@ it.each([[7, false], [8, false], [8, true]] as const)('keeps the edit entry avai
   fixture.user = { uid, wcaId: '' }; fixture.isAdmin = isAdmin;
   await render();
   expect(host.querySelector('a[href$="/recon/submit/2795"]')).not.toBeNull();
-  expect([...host.querySelectorAll('.detail-notation-toolbar [role="radio"]')].map(tab => tab.textContent)).toEqual(['Recon', 'Raw', 'Solve']);
+  expect([...host.querySelectorAll('.detail-notation-toolbar [role="radio"]')].map(tab => tab.textContent)).toEqual(['Recon', 'Raw']);
+  const solver = host.querySelector<HTMLAnchorElement>('a.recon-optimal-link');
+  expect(solver?.pathname).toMatch(/\/timer$/);
+  expect(new URLSearchParams(solver?.search).get('scramble')).toBe(fixture.scramble);
 });
 
 it('does not expose source through the existing private-recon error gate', async () => {
