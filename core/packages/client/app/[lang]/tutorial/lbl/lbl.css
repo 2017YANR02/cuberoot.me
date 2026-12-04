@@ -4,27 +4,22 @@
   --lbl-mobile-footer-inset: max(12px, env(safe-area-inset-bottom));
 }
 .lbl-page { --af-nav-text: var(--muted-foreground); --af-nav-active: var(--accent); --af-nav-hover: var(--muted); --af-nav-selected: var(--accent-soft); box-sizing: border-box; height: 100dvh; display: grid; grid-template-rows: auto auto minmax(0, 1fr); max-width: 1180px; margin: 0 auto; padding: 12px 20px 16px; color: var(--foreground); }
-.lbl-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 6px; margin-bottom: 4px; }
-.lbl-header a, .lbl-single-heading-back { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; color: var(--muted-foreground); text-decoration: none; }
-.lbl-header a:hover, .lbl-single-heading-back:hover { color: var(--foreground); }
-.lbl-header h1 { margin: 0; font-size: 1rem; }
-.lbl-page :is(.lbl-section-button, .lbl-footer-button, .lbl-practice-button, .lbl-alg-move) { font: inherit; cursor: pointer; }
-.lbl-page :is(.lbl-section-button, .lbl-footer-button, .lbl-practice-button, .lbl-alg-move):focus-visible, .lbl-page summary:focus-visible { outline: 2px solid var(--ring); outline-offset: 4px; }
-.lbl-body { display: grid; grid-template-columns: 220px minmax(0, 1fr); min-height: 0; gap: 24px; padding-top: 14px; }
+.lbl-page :is(.lbl-section-button, .lbl-practice-button, .lbl-alg-move), .lbl-footer .lbl-footer-button { font: inherit; cursor: pointer; }
+.lbl-page :is(.lbl-section-button, .lbl-practice-button, .lbl-alg-move, summary):focus-visible,
+.lbl-footer .lbl-footer-button:focus-visible { outline: 2px solid var(--ring); outline-offset: 4px; }
+.lbl-body { container-type: size; padding-top: 14px; }
 .lbl-page .tutorial-section-navigation { min-width: 0; min-height: 0; overflow-y: auto; padding-right: 12px; border-right: 1px solid color-mix(in srgb, var(--border-default) 60%, transparent); }
 .lbl-page .af-nav-menu { width: 100%; }
 .lbl-page .lbl-section-button { width: 100%; border: 0; text-align: left; }
 .lbl-thumbnail { position: relative; display: inline-flex; }
-.lbl-learning { min-width: 0; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) minmax(40px, auto) auto; }
+.lbl-learning { min-width: 0; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) minmax(40px, auto); }
 .lbl-demo-toolbar { min-width: 0; display: flex; justify-content: center; align-items: start; gap: 8px; }
 .lbl-footer-actions { display: flex; justify-content: flex-end; gap: 4px; margin-inline-start: auto; }
 .lbl-footer-actions .lbl-complete-toolbar { position: static; }
 /* Keep exercise navigation stationary while lesson content varies. */
-.lbl-support-page.lbl-practice-page { box-sizing: border-box; max-width: 1180px; height: 100dvh; display: grid; grid-template-rows: 40px minmax(0, 1fr); padding: 12px 20px 16px; }
-.lbl-practice-page .lbl-exercise { box-sizing: border-box; min-height: 0; margin-top: 0; display: grid; grid-template-rows: 64px minmax(0, 1fr) auto; }
+.lbl-support-page.lbl-practice-page { box-sizing: border-box; max-width: 1180px; height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; padding: 12px 20px 16px; }
+.lbl-practice-page .lbl-exercise { box-sizing: border-box; min-height: 0; margin-top: 0; display: grid; grid-template-rows: 64px minmax(0, 1fr); }
 .lbl-practice-page .lbl-exercise-heading { min-height: 0; overflow: auto; }
-.lbl-practice-heading-actions { display: flex; flex: none; align-items: center; gap: 6px; }
-.lbl-practice-heading-actions .lbl-smart-practice-link { display: inline-flex; align-items: center; min-height: 44px; font-size: .85rem; white-space: nowrap; }
 .lbl-practice-device {
   display: inline-flex;
   align-items: center;
@@ -45,7 +40,6 @@
 .lbl-practice-device:hover,
 .lbl-practice-device:focus-visible { border-color: var(--border-strong); }
 .lbl-practice-device[data-connected='true'] { color: var(--accent); }
-.lbl-practice-page .lbl-exercise[data-single-heading] .lbl-exercise-heading { gap: 8px; }
 .lbl-practice-page .lbl-exercise .lbl-basic-content { min-height: 0; overflow: auto; overscroll-behavior: contain; align-items: start; }
 .lbl-practice-page .lbl-exercise .lbl-basic-copy { align-self: start; padding-top: 16px; }
 .lbl-practice-page .lbl-exercise-reference { display: grid; }
@@ -54,20 +48,8 @@
 .lbl-practice-goal { display: grid; grid-template-columns: 140px minmax(0, 1fr); align-items: center; gap: 16px; height: 180px; margin-top: 24px; }
 .lbl-practice-page .lbl-practice-goal > h3 { grid-area: 1 / 2; box-sizing: border-box; max-height: 100%; overflow: auto; margin: 0; text-align: left; }
 .lbl-practice-page .lbl-practice-goal > .lbl-exercise-target { grid-area: 1 / 1; min-width: 0; border: 0; padding: 0; margin: 0; }
-.lbl-practice-page .lbl-exercise .lbl-exercise-navigation:disabled { color: var(--faint-foreground); background: var(--muted); cursor: default; }
-.lbl-practice-page .lbl-practice-back, .lbl-practice-page .lbl-completion-review { border: 0; background: transparent; color: inherit; cursor: pointer; }
-.lbl-practice-page .lbl-exercise .lbl-basic-footer > .lbl-practice-review { grid-column: 2; justify-self: center; }
-.lbl-practice-page .lbl-exercise[data-compact-reference] { grid-template-rows: minmax(44px, auto) minmax(0, 1fr) auto; }
-.lbl-support-page.lbl-practice-page:has(.lbl-exercise[data-compact-reference='portrait']) { padding-bottom: var(--lbl-mobile-footer-inset); }
+.lbl-practice-page .lbl-exercise[data-compact-reference] { grid-template-rows: auto minmax(0, 1fr); padding-block-start: 0; }
 .lbl-practice-page .lbl-exercise[data-compact-reference='portrait'] { padding-bottom: 0; }
-.lbl-practice-page .lbl-exercise[data-compact-reference='portrait'] .lbl-basic-footer { padding-top: var(--lbl-mobile-footer-padding); }
-.lbl-practice-page .lbl-exercise:is([data-compact-reference='portrait'], [data-compact-reference='landscape']) .lbl-basic-footer > .lbl-button {
-  box-sizing: border-box;
-  min-height: var(--tutorial-footer-button-height);
-  justify-content: center;
-  padding: 0 2px;
-  line-height: 1.2;
-}
 .lbl-practice-page .lbl-exercise[data-compact-reference] .lbl-basic-content { container-type: size; padding-block: 8px; }
 .lbl-practice-page .lbl-exercise[data-compact-reference] .lbl-basic-demo {
   align-self: stretch;
@@ -81,12 +63,6 @@
   height: var(--lbl-compact-cube-size);
   flex: none;
 }
-@container (max-width: 339px) {
-  .lbl-practice-page .lbl-exercise[data-compact-reference='portrait'] .lbl-basic-demo:has(.lbl-exercise-tools[data-extra-tool]) {
-    --lbl-practice-controls-height: 102px;
-  }
-}
-.lbl-practice-page .lbl-exercise-tools[data-extra-tool] { flex-wrap: wrap; justify-content: center; }
 .lbl-practice-page .lbl-exercise[data-compact-reference='portrait'] .lbl-basic-content[data-portrait-reference] {
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
@@ -117,50 +93,8 @@
 .tutorial-practice-reference-panel .lbl-practice-goal { grid-template-columns: min(38%, 140px) minmax(0, 1fr); height: auto; min-height: 120px; margin-top: 0; }
 .tutorial-practice-reference-panel .lbl-exercise-target .puzzle-art { max-width: 100%; height: auto !important; aspect-ratio: 1; }
 .tutorial-practice-reference-panel .lbl-exercise-target .puzzle-art svg { width: 100%; height: auto; }
-.lbl-support-page.lbl-practice-page:has(.lbl-exercise[data-single-heading]) {
-  grid-template-rows: minmax(0, 1fr);
-  padding-top: max(8px, var(--sat));
-}
-.lbl-practice-page:has(.lbl-exercise[data-single-heading]) > .lbl-header { display: none; }
-.lbl-practice-page .lbl-exercise[data-single-heading] {
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  padding-top: 0;
-}
-.lbl-practice-page .lbl-exercise[data-single-heading] .lbl-exercise-heading {
-  align-items: start;
-  min-height: 44px;
-  overflow: visible;
-}
-.lbl-practice-page .lbl-exercise[data-compact-reference='portrait'] .lbl-exercise-heading {
-  /* The practice body has a 20px page inset plus 16px section padding. */
-  margin-inline: calc(var(--lbl-mobile-page-inset) - 36px);
-}
-.lbl-practice-page .lbl-exercise[data-single-heading] .lbl-exercise-heading h1 {
-  display: flex;
-  align-items: center;
-  min-height: 32px;
-  margin: 0;
-  font: inherit;
-}
-.lbl-single-heading-back {
-  min-height: 44px;
-  margin-block: -6px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  font: inherit;
-  cursor: pointer;
-}
-.lbl-single-heading-back svg { flex-shrink: 0; }
-.lbl-practice-page .lbl-exercise[data-single-heading] .lbl-basic-progress {
-  display: flex;
-  align-items: center;
-  min-height: 32px;
-}
-.lbl-support-page.lbl-practice-page:has(.lbl-exercise[data-compact-reference='landscape']) {
-  padding: max(4px, var(--sat)) max(12px, env(safe-area-inset-right))
-    max(4px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
-}
+.lbl-practice-page .lbl-exercise[data-compact-reference] .lbl-exercise-heading { min-height: 28px; gap: 8px; }
+.lbl-practice-page .lbl-exercise[data-compact-reference] .lbl-exercise-heading h2 { font-size: 1rem; }
 .lbl-practice-page .lbl-exercise[data-compact-reference='landscape'] { padding: 0; }
 .lbl-practice-page .lbl-exercise[data-compact-reference='landscape'] .lbl-basic-content {
   grid-template-columns: minmax(0, 1fr) minmax(min(230px, 47%), .85fr);
@@ -216,7 +150,6 @@
 :is(.lbl-practice-side-content, .lbl-practice-portrait-content) .lbl-practice-karaoke > .lbl-alg-move { gap: 4px; }
 .lbl-practice-portrait-content .lbl-practice-karaoke { column-gap: 4px; }
 .lbl-practice-portrait-content .lbl-practice-karaoke > .lbl-alg-move { padding-inline: 2px; }
-.lbl-practice-page .lbl-exercise[data-compact-reference='landscape'] .lbl-basic-footer { padding-top: 0; }
 .lbl-practice-page .lbl-exercise:not([data-compact-reference]) .lbl-basic-content {
   container-type: size; align-items: stretch; grid-template-rows: minmax(0, 1fr); overflow: clip;
 }
@@ -225,9 +158,6 @@
 }
 .lbl-practice-page .lbl-exercise:not([data-compact-reference]) .lbl-basic-demo > .lbl-cube {
   max-height: max(0px, calc(100cqh - 52px));
-}
-.lbl-practice-page .tutorial-reading-fit[data-fit-layout='F'] :is(.lbl-practice-karaoke, .lbl-practice-goal > h3) {
-  overflow: visible;
 }
 @container (max-height: 400px) {
   .lbl-practice-page .lbl-exercise:not([data-compact-reference]) .lbl-basic-copy { padding-top: 0; }
@@ -274,12 +204,14 @@
 .lbl-term-link:is(:hover, :focus-visible) { text-decoration: underline; }
 .lbl-placeholder { font-size: .75rem; color: var(--faint-foreground); }
 .lbl-footer { display: flex; justify-content: space-between; gap: 20px; padding-top: 16px; border-top: 1px solid color-mix(in srgb, var(--border-default) 60%, transparent); }
-.lbl-page .lbl-footer-button { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 44px; padding: 8px 14px; border: 0; border-radius: 10px; color: var(--muted-foreground); background: transparent; }
-.lbl-page .lbl-footer-next { color: var(--accent); background: var(--accent-soft); }
-.lbl-page .lbl-footer-button { box-sizing: border-box; width: 112px; height: 52px; flex-shrink: 0; line-height: 1.2; }
-.lbl-page .lbl-footer-button svg { flex-shrink: 0; }
-.lbl-page .lbl-footer-button:hover:not(:disabled) { background: var(--muted); color: var(--foreground); }
-.lbl-page .lbl-footer-button:disabled { opacity: .35; cursor: default; }
+.lbl-footer .lbl-footer-button { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 44px; padding: 8px 14px; border: 0; border-radius: 10px; color: var(--muted-foreground); background: transparent; }
+.lbl-footer .lbl-footer-next { color: var(--accent); background: var(--accent-soft); }
+.lbl-footer .lbl-footer-button { box-sizing: border-box; width: 112px; height: 52px; flex-shrink: 0; line-height: 1.2; }
+.lbl-footer .lbl-footer-button svg { flex-shrink: 0; }
+.lbl-page .lbl-footer .lbl-smart-practice-button { width: auto; gap: 6px; white-space: nowrap; }
+.lbl-footer .lbl-footer-button:hover:not(:disabled) { background: var(--muted); color: var(--foreground); }
+.lbl-footer .lbl-footer-button:disabled { opacity: .35; cursor: default; }
+.lbl-footer .lbl-practice-review { width: auto; height: var(--tutorial-footer-button-height); font-size: .8rem; }
 .lbl-content-reading { display: flex; flex-direction: column; align-items: center; box-sizing: border-box; max-width: 760px; margin: 0 auto; min-height: 100%; }
 .lbl-content-reading > .lbl-explanation { width: 100%; box-sizing: border-box; margin-block: auto; text-align: center; }
 .lbl-stage-overview { display: grid; grid-template-columns: minmax(0, 280px) auto minmax(0, 280px); justify-content: center; align-items: center; gap: 16px; margin-bottom: 18px; }
@@ -489,11 +421,12 @@
   .lbl-demonstration, .lbl-complete .lbl-cube { height: clamp(480px, 40dvh, 620px); }
   .lbl-content-reading { max-width: 900px; }
 }
-@media (max-width: 1050px) { .lbl-body { gap: 24px; } .lbl-demonstration, .lbl-complete .lbl-cube { height: 360px; } }
+@media (max-width: 1050px) { .lbl-demonstration, .lbl-complete .lbl-cube { height: 360px; } }
 @media (max-width: 760px) {
-  .lbl-page { padding: 8px var(--lbl-mobile-page-inset) var(--lbl-mobile-footer-inset); }
-  .lbl-learning { grid-template-rows: minmax(0, 1fr) auto auto; }
-  .lbl-body { grid-template-columns: minmax(0, 1fr); padding-top: 8px; }
+  :is(.lbl-page, .lbl-support-page.lbl-practice-page) { padding: 8px var(--lbl-mobile-page-inset) var(--lbl-mobile-footer-inset); }
+  .lbl-support-page.lbl-practice-page { padding-top: max(8px, var(--sat)); }
+  .lbl-learning { grid-template-rows: minmax(0, 1fr) auto; }
+  .lbl-body { padding-top: 8px; }
   .lbl-lesson-scroll { scrollbar-width: none; }
   .lbl-lesson-scroll::-webkit-scrollbar { display: none; }
   .lbl-page .tutorial-section-navigation { display: none; }
@@ -514,8 +447,8 @@
   .lbl-explanation > img { float: right; width: 80px; height: 80px; margin: 0 0 12px 16px; }
   .lbl-explanation::after { content: ''; display: block; clear: both; }
   .lbl-footer { padding-top: var(--lbl-mobile-footer-padding); }
-  .lbl-page .lbl-footer-button { gap: 4px; padding: 8px 6px; font-size: .8rem; }
-  .lbl-page .lbl-footer-button { width: 96px; }
+  .lbl-footer .lbl-footer-button { gap: 4px; padding: 8px 6px; font-size: .8rem; }
+  .lbl-footer .lbl-footer-button:where(:not(.lbl-practice-review)) { width: 96px; }
   .lbl-stage-overview {
     width: min(100%, 390px);
     grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);

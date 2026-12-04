@@ -3,9 +3,7 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Alg } from 'cubing/alg';
-import { ArrowLeft, ArrowRight, ChevronLeft, Crosshair, Lightbulb, RotateCcw, Trophy, X } from '@app-foundation/icons/lucide';
-import { useModalDismiss } from '@/hooks/useModalDismiss';
-import Link from '@/components/AppLink';
+import { ArrowLeft, ArrowRight, Crosshair, Lightbulb, RotateCcw, X } from '@app-foundation/icons/lucide';
 import AlgPlayer, { type AlgPlayerHandle } from '@/components/AlgPlayer/AlgPlayer';
 import { resolvePlayerSetup } from '@/components/AlgPlayer/player-setup';
 import { pickStickering } from '@/components/AlgPlayer/stickering';
@@ -19,6 +17,7 @@ import { tr, T } from '@/i18n/tr';
 import { LBL_STEPS, LESSON_STICKERING, LBL_INITIAL_VIEW, type LblExample } from './content';
 import { practiceState, practiceTargetStates, bottomCornerGoal, middleEdgeGoal, isFishWithSolvedLowerLayers, isWallWithSolvedLowerLayers } from './practice-state';
 import AlgSteps from './AlgSteps';
+import CourseHeader from '../components/CourseHeader';
 import PracticeReferenceSheet from '../components/PracticeReferenceSheet';
 import ReadingFit from '../components/ReadingFit';
 import useReferenceFitFallback from '../components/useReferenceFitFallback';
@@ -26,7 +25,6 @@ import { practiceNextMove, practiceCompletedMoves, practiceRecoveryMoves, practi
 import { practiceObjective } from './practice-objective';
 import { crossMask, crossStickering } from './cross-display';
 import { daisyPracticeExample, DAISY_PRACTICE_TARGET } from './daisy-practice';
-import { smartPracticeHref } from './smart-practice-cases';
 
 /* 暂停按钮操作时保留的动作标签。
 const practiceMoves = [
@@ -54,29 +52,38 @@ export default function Practice({ step, initialIndex, exampleOrder, extraExampl
   stepHints: boolean; setStepHints: (value: boolean) => void; step: typeof LBL_STEPS[number]; initialIndex: number; exampleOrder?: number[]; extraExample?: LblExample; onClose: () => void; onPreviousChapter?: () => void; onNextChapter?: () => void; onIndexChange?: (index: number) => void;
 }) {
   // const [textMoves, setTextMoves] = useState(false);
-  const [index, setIndex] = useState(() => extraExample ? 0 : Math.max(0, exampleOrder?.indexOf(initialIndex) ?? initialIndex));
+  const [index, setIndex] = useState(initialIndex);
   const chapterExamples = useMemo(() => step.id === 'daisy' ? step.examples.map(daisyPracticeExample) : step.examples, [step]);
   const orderedExamples = exampleOrder ? exampleOrder.map(index => chapterExamples[index]) : chapterExamples;
   const examples = extraExample ? [extraExample, ...orderedExamples] : orderedExamples;
   const selectIndex = (next: number) => { setIndex(next); onIndexChange?.(next); };
-  return <main className="lbl-support-page lbl-support-practice-page lbl-practice-page">
-    <header className="lbl-header">
-      <button type="button" className="lbl-button lbl-practice-back" onClick={onClose} aria-label={tr({ zh: '回看本节教程', en: 'Review this lesson' })}><ArrowLeft size={18} /></button>
-      <h1><T zh="分步练习" en="Guided practice" /></h1>
-    </header>
+  const canPrevious = index > 0 || !!onPreviousChapter;
+  const canNext = index < examples.length - 1 || !!onNextChapter;
+  const onPrevious = () => { if (index > 0) selectIndex(index - 1); else onPreviousChapter?.(); };
+  const onNext = () => { if (index < examples.length - 1) selectIndex(index + 1); else onNextChapter?.(); };
+  const reviewLabel = tr({ zh: '回看本节教程', en: 'Review this lesson' });
+  return <main className="lbl-support-page lbl-support-practice-page lbl-practice-page" data-compact-landscape-header>
+    <CourseHeader title={<T zh="分步练习" en="Guided practice" />} backAction={{ label: reviewLabel, onClick: onClose }} />
     <Exercise key={index} stepHints={stepHints} setStepHints={setStepHints} step={step} example={examples[index]} index={index} total={examples.length}
-      onNext={() => { if (index < examples.length - 1) selectIndex(index + 1); else onNextChapter?.(); }}
-      canPrevious={index > 0 || !!onPreviousChapter} canNext={index < examples.length - 1 || !!onNextChapter}
-      onClose={onClose} onPrevious={() => { if (index > 0) selectIndex(index - 1); else onPreviousChapter?.(); }} />
+      onNext={onNext} canPrevious={canPrevious} canNext={canNext} onPrevious={onPrevious} />
+    <footer className="lbl-footer lbl-practice-footer">
+      <button className="lbl-footer-button tutorial-page-button" type="button" onClick={onPrevious} disabled={!canPrevious}
+        aria-label={tr({ zh: '上一个练习', en: 'Previous exercise' })}><ArrowLeft size={17} aria-hidden="true" /></button>
+      <button className="lbl-footer-button lbl-practice-review" type="button" onClick={onClose}>{reviewLabel}</button>
+      <button className="lbl-footer-button tutorial-page-button" type="button" onClick={onNext} disabled={!canNext}
+        aria-label={tr({ zh: '下一个练习', en: 'Next exercise' })}><ArrowRight size={17} aria-hidden="true" /></button>
+    </footer>
   </main>;
 }
 
-function Exercise({ step, example, index, total, onNext, onClose, onPrevious, canPrevious, canNext, stepHints, setStepHints }: {
-  step: typeof LBL_STEPS[number]; example: LblExample; index: number; total: number; onNext: () => void; onClose: () => void;
+function Exercise({ step, example, index, total, onNext, onPrevious, canPrevious, canNext, stepHints: requestedHints, setStepHints }: {
+  step: typeof LBL_STEPS[number]; example: LblExample; index: number; total: number; onNext: () => void;
   onPrevious: () => void; canPrevious: boolean; canNext: boolean; stepHints: boolean; setStepHints: (value: boolean) => void;
   // textMoves: boolean; onTextMovesChange: (value: boolean) => void;
 }) {
   const beginner = step.id === 'daisy';
+  const allowStepHints = step.id !== 'cross' || !step.examples.includes(example);
+  const stepHints = allowStepHints && requestedHints;
   const practiceBody = useRef<HTMLDivElement>(null);
   const referenceTrigger = useRef<HTMLButtonElement>(null);
   const [referenceLayout, setReferenceLayout] = useState<'inline' | 'sheet' | 'portrait' | 'landscape'>('inline');
@@ -86,7 +93,7 @@ function Exercise({ step, example, index, total, onNext, onClose, onPrevious, ca
   const inlinePortrait = referenceLayout === 'portrait' && portraitReference !== 'sheet';
   const referenceInSheet = compactReference && !landscape && !inlinePortrait;
   const directHint = landscape || (referenceLayout === 'portrait' && portraitReference !== 'full');
-  const [singleHeading, setSingleHeading] = useState(false);
+  const referenceLabel = allowStepHints ? { zh: '目标与提示', en: 'Goal and hints' } : { zh: '目标', en: 'Goal' };
   const exerciseTitle = tr({ zh: `${step.title.zh}：${example.title.zh}`, en: `${step.title.en}: ${example.title.en}` });
   const { compactFallback, onReferenceFit } = useReferenceFitFallback();
   const [referenceOpen, setReferenceOpen] = useState(false);
@@ -102,7 +109,6 @@ function Exercise({ step, example, index, total, onNext, onClose, onPrevious, ca
     const update = () => {
       const inLandscape = shortLandscape.matches || (compactFallback && !portrait.matches);
       const inPortrait = portrait.matches && (stacked.matches || compactFallback);
-      setSingleHeading(inLandscape || inPortrait);
       if (inLandscape) {
         setReferenceLayout('landscape');
         return;
@@ -111,8 +117,7 @@ function Exercise({ step, example, index, total, onNext, onClose, onPrevious, ca
       if (inPortrait) {
         setReferenceLayout('portrait');
         // Reserve the full cube, controls, and spacing before adding inline reference.
-        const twoToolRows = beginner && body.clientWidth < 340;
-        const spareHeight = body.clientHeight - cubeSize - (twoToolRows ? 126 : 76);
+        const spareHeight = body.clientHeight - cubeSize - 76;
         const next = spareHeight >= 244 ? 'full' : spareHeight >= 144 ? 'goal' : 'sheet';
         setPortraitReference(next);
         if (next !== 'sheet') setReferenceOpen(false);
@@ -134,7 +139,7 @@ function Exercise({ step, example, index, total, onNext, onClose, onPrevious, ca
       portrait.removeEventListener('change', update);
       shortLandscape.removeEventListener('change', update);
     };
-  }, [beginner, compactFallback]);
+  }, [compactFallback]);
   const setup = new Alg(resolvePlayerSetup('3x3', example.alg, example.setup, example.startSolved ?? false)).expand().toString();
   const target = beginner ? DAISY_PRACTICE_TARGET : new Alg(`${setup} ${example.alg}`).expand().toString();
   const colors = useMemo(() => {
@@ -158,30 +163,24 @@ function Exercise({ step, example, index, total, onNext, onClose, onPrevious, ca
   const [solved, setSolved] = useState(false);
   const [completedHintDismissed, setCompletedHintDismissed] = useState(false);
   const [generation, setGeneration] = useState(0);
-  const [completed, setCompleted] = useState(false);
-  const finalExercise = step.id === 'edge-position' && index < 2;
   const player = useRef<AlgPlayerHandle>(null);
-  const moves = useRef<string[]>([]);
   const [history, setHistory] = useState('');
   const recoveryMoves = useMemo(() => stepHints ? practiceRecoveryMoves(example.alg, history) : [], [stepHints, example.alg, history]);
   const recoveryLimitReached = restartRequired || recoveryMoves.length >= 10;
   useEffect(() => { if (recoveryMoves.length >= 10) setRestartRequired(true); }, [recoveryMoves.length]);
-  const completedMoves = useMemo(() => practiceCompletedMoves(example.alg, history), [example.alg, history]);
-  const completedByLessonAlg = useMemo(() => solved && practiceAlgFinished(example.alg, history), [solved, example.alg, history]);
-  const [restoredMoves, setRestoredMoves] = useState('');
+  const completedMoves = useMemo(() => stepHints ? practiceCompletedMoves(example.alg, history, { showRotations: true }) : 0, [stepHints, example.alg, history]);
+  const completedByLessonAlg = useMemo(() => stepHints && solved && practiceAlgFinished(example.alg, history), [stepHints, solved, example.alg, history]);
   const record = (move: string) => {
     setCompletedHintDismissed(false);
     setGuidedMove(undefined);
-    moves.current.push(move);
-    setHistory(moves.current.join(' '));
+    setHistory(previous => previous ? `${previous} ${move}` : move);
     setSolved(false);
   };
   const reset = () => {
     setCompletedHintDismissed(false);
     setRestartRequired(false);
     setGuidedMove(undefined);
-    setCompleted(false);
-    moves.current = []; setHistory(''); setRestoredMoves(''); setSolved(false); setGeneration(n => n + 1);
+    setHistory(''); setSolved(false); setGeneration(n => n + 1);
   };
   useEffect(() => {
     if (!stepHints || solved || recoveryLimitReached) {
@@ -191,18 +190,10 @@ function Exercise({ step, example, index, total, onNext, onClose, onPrevious, ca
     const timer = window.setInterval(() => {
       if (!player.current || player.current.isUserMovePending?.()) return;
       window.clearInterval(timer);
-      setGuidedMove(practiceNextMove(example.alg, history));
+      setGuidedMove(practiceNextMove(example.alg, history, { showRotations: true }));
     }, 100);
     return () => window.clearInterval(timer);
   }, [stepHints, solved, recoveryLimitReached, example.alg, history, generation]);
-  const undo = () => {
-    if (!moves.current.length) return;
-    setCompletedHintDismissed(false);
-    moves.current.pop();
-    const remaining = moves.current.join(' ');
-    setHistory(remaining); setRestoredMoves(remaining);
-    setSolved(false); setGeneration(n => n + 1);
-  };
   /* 暂停按钮操作。
   const turn = (move: string) => {
     player.current?.applyUserMove?.(move);
@@ -216,21 +207,18 @@ function Exercise({ step, example, index, total, onNext, onClose, onPrevious, ca
       if (!(wallGoal ? isWallWithSolvedLowerLayers(`${setup} ${history}`) : fishGoal ? isFishWithSolvedLowerLayers(`${setup} ${history}`) : pieceGoal ? pieceGoal.matches(`${setup} ${history}`) : targetStates.has(practiceState(colors, `${setup} ${history}`)))) return;
       if (stepHints && !practiceGoalAllowsCompletion(example.alg, history)) return;
       setSolved(true);
-      if (finalExercise) setCompleted(true);
     }, 100);
     return () => window.clearInterval(timer);
-  }, [history, colors, setup, targetStates, finalExercise, pieceGoal, fishGoal, wallGoal, stepHints, example.alg]);
+  }, [history, colors, setup, targetStates, pieceGoal, fishGoal, wallGoal, stepHints, example.alg]);
 
   useEffect(() => {
     const navigateOnKey = (event: KeyboardEvent) => {
-      if (!['Space', 'ArrowLeft', 'ArrowRight'].includes(event.code) || event.repeat || event.isComposing || event.ctrlKey || event.altKey || event.metaKey || completed || (referenceOpen && referenceInSheet)) return;
+      if (!['Space', 'ArrowLeft', 'ArrowRight'].includes(event.code) || event.repeat || event.isComposing || event.ctrlKey || event.altKey || event.metaKey || (referenceOpen && referenceInSheet)) return;
       if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable="true"], dialog, .lbl-practice-side-content')) return;
       if (event.code === 'Space' && (event.target === referenceTrigger.current ||
-        (event.target instanceof Element && event.target.closest('.lbl-practice-heading-actions')) ||
         (event.target instanceof Element && event.target.closest('.lbl-practice-hint-trigger, .lbl-practice-hint-close')) ||
         (directHint && event.target instanceof Element && event.target.closest('.lbl-exercise-tools button')) ||
-        (singleHeading && event.target instanceof Element && event.target.closest('.lbl-exercise-heading .lbl-single-heading-back')) ||
-        (landscape && event.target instanceof Element && event.target.closest('.lbl-basic-footer button')))) return;
+        (event.target instanceof Element && event.target.closest('.lbl-practice-page :is(.course-header, .lbl-practice-footer) button')))) return;
       event.preventDefault();
       event.stopPropagation();
       if (event.code === 'ArrowLeft') { if (canPrevious) onPrevious(); }
@@ -250,7 +238,7 @@ function Exercise({ step, example, index, total, onNext, onClose, onPrevious, ca
         <h3>{wallGoal ? <T zh="造出一面墙，保留完整底下两层；对色在左或右均可" en="Create a wall while keeping the first two layers solved; either edge-cycle direction is accepted" /> : fishGoal ? <T zh="变成左小鱼或右小鱼，保持下两层复原" en="Form either a left or right fish, keeping the first two layers solved" /> : edgeGoal ? <T zh="把目标中棱移到顶层，保留完整底层；顶层位置和朝向不限" en="Move the target middle edge to the top layer in any position or orientation, keeping the entire bottom layer intact" /> : cornerGoal ? <T zh="把目标角块移到顶层，保留底十字和其他已复原的底层角块" en="Move the target corner to the top layer, keeping the bottom cross and the other solved bottom corners intact" /> : tr(practiceObjective(step, example))}</h3>
         <div className="lbl-exercise-target"><VisualCube local view="iso" size={140} setup={target} stickerColors={pieceGoal?.targetColors ?? colors} stickerMaskColor={FM_FIXED_COLOR[FM_IGNORED]} alt={tr({ zh: '本题目标状态', en: 'Target state' })} /></div>
       </div>
-      {(landscape || !directHint || (!inlinePortrait && stepHints)) && <div className="lbl-exercise-reference">
+      {allowStepHints && (landscape || !directHint || (!inlinePortrait && stepHints)) && <div className="lbl-exercise-reference">
         <div className="lbl-exercise-hint" data-site-surface="panel">
           {!stepHints && <button className="lbl-practice-hint-trigger" type="button" onClick={() => setStepHints(true)}>
             <Lightbulb size={22} strokeWidth={1.5} aria-hidden="true" />
@@ -270,37 +258,30 @@ function Exercise({ step, example, index, total, onNext, onClose, onPrevious, ca
     </div>
   );
   const tools = (
-    <div className="lbl-exercise-tools" data-direct-hint={directHint || undefined} data-extra-tool={beginner || undefined}>
-      {beginner && <button className="lbl-button" type="button" onClick={undo} disabled={!history}><T zh="撤销一步" en="Undo" /></button>}
+    <div className="lbl-exercise-tools" data-direct-hint={directHint || undefined}>
       <button className="lbl-button" type="button" onClick={reset}><RotateCcw size={16} aria-hidden="true" />{beginner ? <T zh="重新开始" en="Restart" /> : <T zh="重来" en="Restart" />}</button>
       {referenceInSheet && <button ref={referenceTrigger} className="lbl-button" type="button" aria-haspopup="dialog" onClick={() => setReferenceOpen(true)}>
-        {directHint ? <>
+        {directHint || !allowStepHints ? <>
           <Crosshair size={16} aria-hidden="true" />
           <T zh="目标" en="Goal" />
         </> : <><Lightbulb size={16} aria-hidden="true" /><T zh="目标与提示" en="Goal and hints" /></>}
       </button>}
-      {directHint && <button className="lbl-button lbl-practice-turn-hint" type="button" aria-pressed={stepHints} onClick={() => setStepHints(!stepHints)}>
+      {allowStepHints && directHint && <button className="lbl-button lbl-practice-turn-hint" type="button" aria-pressed={stepHints} onClick={() => setStepHints(!stepHints)}>
         <Lightbulb size={16} aria-hidden="true" /><T zh="转动提示" en="Turn hints" />
       </button>}
     </div>
   );
-  return <section className="lbl-basics lbl-exercise" data-compact-reference={compactReference ? referenceLayout : undefined} data-single-heading={singleHeading || undefined}>
-    {completed && <CompletionDialog onClose={() => setCompleted(false)} onReview={onClose} />}
+  return <section className="lbl-basics lbl-exercise" data-compact-reference={compactReference ? referenceLayout : undefined}>
     <div className="lbl-exercise-heading">
-      {singleHeading ? <h1><button type="button" className="lbl-single-heading-back" onClick={onClose} aria-describedby="lbl-practice-review">
-        <ChevronLeft size={17} aria-hidden="true" />{exerciseTitle}
-      </button></h1> : <h2>{exerciseTitle}</h2>}
-      <div className="lbl-practice-heading-actions">
-        <Link className="lbl-smart-practice-link" href={smartPracticeHref(step.id)} prefetch={false}>
-          <T zh="智能魔方练习" en="Smart cube practice" />
-        </Link>
-        <span className="lbl-basic-progress">{index + 1} / {total}</span>
-      </div>
+      <h2>{exerciseTitle}</h2>
+      <span className="lbl-basic-progress">{index + 1} / {total}</span>
     </div>
     <div ref={practiceBody} className="lbl-basic-content" data-portrait-reference={inlinePortrait || undefined}>
       <div className="lbl-basic-demo">
-        <div className="lbl-cube"><AlgPlayer ref={player} key={generation} puzzle="3x3" engine="sim" hiddenStickers={edgeGoal?.hiddenStickers} set={LESSON_STICKERING[step.id]} additionalStickering={step.id === 'corners' ? 'centers-only' : ['yellow-cross', 'yellow-face', 'edge-position'].includes(step.id) ? 'F2L' : undefined} orientation="z2" sceneRot={example.sceneRot ?? LBL_INITIAL_VIEW} highlightDaisyAlignment={step.id === 'cross'} alg="" setup={`${setup} ${restoredMoves}`} controlMode="none" hideResetView interactionMode={solved ? 'view' : 'turn'} onUserMove={record} fillPane moveDurationMs={525}
-          moveHint={stepHints && !solved && !recoveryLimitReached ? guidedMove : undefined} moveHintRecovery={recoveryMoves.length > 0} stickeringAtStep={step.id === 'cross' ? crossStickering : undefined} />
+        <div className="lbl-cube"><AlgPlayer ref={player} key={generation} puzzle="3x3" engine="sim" hiddenStickers={edgeGoal?.hiddenStickers} set={LESSON_STICKERING[step.id]} additionalStickering={step.id === 'corners' ? 'centers-only' : ['yellow-cross', 'yellow-face', 'edge-position'].includes(step.id) ? 'F2L' : undefined} orientation="z2" sceneRot={example.sceneRot ?? LBL_INITIAL_VIEW} highlightDaisyAlignment={step.id === 'cross' && allowStepHints} alg="" setup={setup} controlMode="none" hideResetView interactionMode={solved ? 'view' : 'turn'} onUserMove={record} fillPane moveDurationMs={525}
+          wholeCubeDrag="rotate" orbitSnapDegrees={solved ? undefined : 30}
+          moveHint={stepHints && !solved && !recoveryLimitReached ? guidedMove : undefined} moveHintRecovery={recoveryMoves.length > 0}
+          moveHintStyle={guidedMove && /^[xyz]/.test(guidedMove) ? 'orbit' : undefined} stickeringAtStep={step.id === 'cross' ? crossStickering : undefined} />
           <TrainingFeedbackOverlay kind={solved ? 'correct' : null} correctLabel={tr({ zh: '已达到本题目标', en: 'Target reached' })} wrongLabel="" />
         </div>
         {/* 暂停按钮操作，练习直接拖动 AlgPlayer；保留以便恢复。
@@ -317,43 +298,16 @@ function Exercise({ step, example, index, total, onNext, onClose, onPrevious, ca
       {landscape && <div className="lbl-practice-side">
         {tools}
         <div className="lbl-practice-side-content" tabIndex={0}
-          role="region" aria-label={tr({ zh: '目标与提示', en: 'Goal and hints' })}>
+          role="region" aria-label={tr(referenceLabel)}>
           {reference}
         </div>
       </div>}
       {inlinePortrait && <div className="lbl-practice-portrait-content">{reference}</div>}
       {!compactReference && <ReadingFit layout="F" onFit={onReferenceFit}>{reference}</ReadingFit>}
     </div>
-    <div className="lbl-basic-footer">
-      <button className="lbl-button lbl-exercise-navigation lbl-exercise-previous" type="button" onClick={onPrevious} disabled={!canPrevious}><T zh="上一个练习" en="Previous exercise" /></button>
-      <button id="lbl-practice-review" className="lbl-button lbl-practice-review" type="button" onClick={onClose}><T zh="回看本节教程" en="Review this lesson" /></button>
-      <button className="lbl-button lbl-exercise-navigation lbl-exercise-next" type="button" onClick={onNext} disabled={!canNext}><T zh="下一个练习" en="Next exercise" /></button>
-    </div>
-    {referenceInSheet && referenceOpen && <PracticeReferenceSheet title={directHint && !stepHints ? <T zh="目标" en="Goal" /> : <T zh="目标与提示" en="Goal and hints" />} onClose={() => {
+    {referenceInSheet && referenceOpen && <PracticeReferenceSheet title={tr(directHint && !stepHints ? { zh: '目标', en: 'Goal' } : referenceLabel)} onClose={() => {
       setReferenceOpen(false);
       requestAnimationFrame(() => referenceTrigger.current?.focus({ preventScroll: true }));
     }}>{reference}</PracticeReferenceSheet>}
   </section>;
-}
-
-function CompletionDialog({ onClose, onReview }: { onClose: () => void; onReview: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const backdropProps = useModalDismiss(onClose);
-  useEffect(() => {
-    const element = dialog.current!;
-    element.showModal();
-    return () => element.close();
-  }, []);
-  return <dialog ref={dialog} className="lbl-completion" {...backdropProps} onCancel={event => { event.preventDefault(); onClose(); }} aria-labelledby="lbl-completion-title">
-    <section className="lbl-completion-card" data-site-surface="panel">
-      <button type="button" className="lbl-button lbl-completion-close" onClick={onClose} aria-label={tr({ zh: '关闭', en: 'Close' })}><X size={22} /></button>
-      <div className="lbl-completion-art" aria-hidden="true"><span>✦</span><Trophy size={42} /><span>✧</span></div>
-      <p className="lbl-completion-tag"><T zh="层先法 · 学习完成" en="Layer by layer · Complete" /></p>
-      <h2 id="lbl-completion-title"><T zh="恭喜你！" en="Congratulations!" /><br /><T zh="完成三阶层先法学习" en="You’ve completed the 3×3 LBL course" /></h2>
-      <p className="lbl-completion-copy"><T zh="从第一朵小花，到六面还原" en="From your first daisy to all six faces solved" /><br /><T zh="接下来，试着独立完成一次，记录你的进步" en="Now try a solve on your own and track your progress" /></p>
-      <Link className="lbl-completion-primary" href="/timer" prefetch={false}><T zh="开始计时练习" en="Start timed practice" /><ArrowRight size={20} /></Link>
-      <button type="button" className="lbl-completion-review" onClick={onReview}><T zh="回看本节教程" en="Review this lesson" /></button>
-      <p className="lbl-completion-footnote"><T zh="不急着拼速度，先把每一步练熟" en="Build confidence with each step before chasing speed" /></p>
-    </section>
-  </dialog>;
 }

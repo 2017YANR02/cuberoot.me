@@ -24,8 +24,11 @@ export const chapters: Chapter[] = LBL_STEPS.flatMap(step => {
     example: { title: { zh: '白棱归位', en: 'Solve one white edge' }, alg: "d' y' R2", setup: 'R2 U',
       hint: { zh: '转下面两层，在前面对齐白棱与中心\n转体，把白棱放到右侧\n做“上上”归位', en: 'Turn the lower two layers to align the white edge with the front center. Rotate the cube to put the edge on the right. Turn the right face twice to insert it.' } } });
   if (step.id !== 'structure') {
-    const cases: Lesson[] = step.examples.map((example, index) => ({ id: `case-${index}`, title: example.title,
-      kind: step.id === 'cross' ? 'complete' : 'example', example: step.id === 'cross' ? undefined : example, practiceIndices: [index] }));
+    const cases = step.examples.map<Lesson>((example, index) => {
+      const lesson = { id: `case-${index}`, title: example.title };
+      return step.id === 'cross' ? { ...lesson, kind: 'complete' }
+        : { ...lesson, kind: 'example', example, practiceIndices: [index] };
+    });
     if (step.id === 'daisy') {
       cases[0].title = { zh: '二楼', en: 'Middle floor' };
       cases[0].practiceIndices = [0, 1];
@@ -90,15 +93,11 @@ export function lessonSourceChapter(chapter: Chapter, lesson: Lesson): Chapter {
 
 /** Keep grouped exercises adjacent and use the same order as the visible lessons. */
 export function practiceExampleOrder(chapter: Chapter): number[] {
-  const ordered = chapter.lessons.flatMap(lesson => lesson.practiceIndices ?? []);
-  return [...new Set([...ordered, ...chapter.examples.map((_, index) => index)])];
+  return [...new Set(chapter.lessons.flatMap(lesson => lesson.practiceIndices ?? []))];
 }
 
 /** Resolve a practice URL to its teaching section, including grouped examples. */
 export function practiceReviewLocation(chapter: Chapter, selectedCase: string | null) {
-  if (selectedCase === 'white-edge') return {
-    section: Math.max(0, chapter.lessons.findIndex(lesson => lesson.id === 'white-edge')), daisyLiftIndex: 0,
-  };
   const position = Number(selectedCase) - 1;
   const order = practiceExampleOrder(chapter);
   const exampleIndex = order[Number.isInteger(position) && position >= 0 && position < order.length ? position : 0];

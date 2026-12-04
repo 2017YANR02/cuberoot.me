@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { NavigationMenu } from '@app-foundation/navigation-ui';
 import { parseAsString, useQueryState, useQueryStates } from 'nuqs';
-import { ArrowLeft, ArrowRight } from '@app-foundation/icons/lucide';
+import { ArrowLeft, ArrowRight, Bluetooth } from '@app-foundation/icons/lucide';
 import { T, tr } from '@/i18n/tr';
 import Link from '@/components/AppLink';
 import { activeChapters, chapters as allChapters, lessonSourceChapter, practiceExampleOrder, practiceReviewLocation } from './curriculum';
@@ -61,16 +61,12 @@ function LblLessonView({ archive }: { archive: boolean }) {
   const isWalkthrough = currentLesson.kind === 'walkthrough';
   const sourceChapter = lessonSourceChapter(currentChapter, currentLesson);
   const isDaisyLift = currentChapter.id === 'daisy' && currentLesson.id === 'case-0';
-  const isDaisyOverview = currentChapter.id === 'daisy' && currentLesson.kind === 'overview';
   const practiceOrder = practiceExampleOrder(currentChapter);
-  const practiceIndex = isDaisyLift ? daisyLiftIndex : (currentLesson.practiceIndices?.[0] ?? practiceOrder[0]);
-  const practiceLocation = {
-    step: currentChapter.id,
-    case: currentLesson.id === 'white-edge' ? 'white-edge' : String(Math.max(0, practiceOrder.indexOf(practiceIndex)) + 1),
-  };
-  const hasSmartPractice = isDaisyOverview || (currentChapter.id !== 'daisy'
-    && (Boolean(currentLesson.practiceIndices?.length) || currentLesson.id === 'white-edge'));
-  const smartLink = hasSmartPractice ? smartPracticeHref(currentChapter.id) : undefined;
+  const practiceIndex = isDaisyLift ? daisyLiftIndex : currentLesson.practiceIndices?.[0];
+  const practicePosition = practiceIndex === undefined ? -1 : practiceOrder.indexOf(practiceIndex);
+  const practiceCase = currentLesson.kind !== 'example' ? null
+    : currentLesson.id === 'white-edge' ? '1'
+    : practicePosition >= 0 ? String(practicePosition + 1) : null;
   useEffect(() => {
     if (!isDaisyLift) return;
     function switchHandWithSpace(event: KeyboardEvent) {
@@ -203,44 +199,48 @@ function LblLessonView({ archive }: { archive: boolean }) {
     data-center-content={isWalkthrough || undefined} data-compact-landscape-header>
     <CourseHeader title={tr({ zh: '三阶魔方层先法', en: '3×3 LBL' })} catalogHref="/tutorial?puzzle=3x3" />
     {chapterNavigation}
-    {isWalkthrough ? <Walkthrough onPrevious={() => advance(-1)} /> : <TutorialNavigationShell className="lbl-body" sections={{ items }}>
-      <div className="lbl-learning">
-        <div className="lbl-lesson-scroll" key={`${currentChapter.id}/${currentLesson.id}/${revision}`}>
-          {currentChapter.id === 'structure' && currentLesson.kind === 'flowchart' ?
-            <SolveOverviewFlowchart label={tr(currentLesson.title)} stages={solveStages} onSelectStage={id => {
-              const chapterIndex = chapters.findIndex(item => item.id === id);
-              const sectionIndex = chapters[chapterIndex]?.lessons.findIndex(item => item.kind === 'flowchart') ?? -1;
-              if (sectionIndex >= 0) goToLesson(chapterIndex, sectionIndex);
-            }} />
-          : isDaisyLift ? <div className="lbl-daisy-lift-content">
-            <LessonContent key={daisyLiftIndex} chapter={sourceChapter}
-              lesson={{ ...currentLesson, example: currentChapter.examples[daisyLiftIndex] }} hostChapterId={currentChapter.id} inlineAction={<button type="button" className="lbl-guide-continue lbl-guide-continue-hint lbl-daisy-lift-switch"
-              onClick={() => setDaisyLiftIndex(index => 1 - index)}>{tr(daisyLiftIndex === 0
-              ? { zh: '点击切换为左手', en: 'Click to switch to the left hand' }
-              : { zh: '点击切换为右手', en: 'Click to switch to the right hand' })}</button>} />
+    {isWalkthrough ? <Walkthrough onPrevious={() => advance(-1)} /> : <div className="tutorial-page-frame lbl-body">
+      <TutorialNavigationShell sections={{ items }}>
+        <div className="lbl-learning">
+          <div className="lbl-lesson-scroll" key={`${currentChapter.id}/${currentLesson.id}/${revision}`}>
+            {currentChapter.id === 'structure' && currentLesson.kind === 'flowchart' ?
+              <SolveOverviewFlowchart label={tr(currentLesson.title)} stages={solveStages} onSelectStage={id => {
+                const chapterIndex = chapters.findIndex(item => item.id === id);
+                const sectionIndex = chapters[chapterIndex]?.lessons.findIndex(item => item.kind === 'flowchart') ?? -1;
+                if (sectionIndex >= 0) goToLesson(chapterIndex, sectionIndex);
+              }} />
+            : isDaisyLift ? <div className="lbl-daisy-lift-content">
+              <LessonContent key={daisyLiftIndex} chapter={sourceChapter}
+                lesson={{ ...currentLesson, example: currentChapter.examples[daisyLiftIndex] }} hostChapterId={currentChapter.id} inlineAction={<button type="button" className="lbl-guide-continue lbl-guide-continue-hint lbl-daisy-lift-switch"
+                onClick={() => setDaisyLiftIndex(index => 1 - index)}>{tr(daisyLiftIndex === 0
+                ? { zh: '点击切换为左手', en: 'Click to switch to the left hand' }
+                : { zh: '点击切换为右手', en: 'Click to switch to the right hand' })}</button>} />
 
-          </div> : <LessonContent chapter={sourceChapter} lesson={currentLesson} hostChapterId={currentChapter.id} onSelectLesson={id => {
-            const target = sections.findIndex(item => item.id === id);
-            if (target >= 0) chooseSection(target);
-          }} />}
-        </div>
-        <div className="lbl-demo-toolbar" />
-        <footer className="lbl-footer">
-          <button className="lbl-footer-button tutorial-page-button" aria-label={tr({ zh: '上一节', en: 'Previous section' })} type="button" disabled={chapter === 0 && section === 0} onClick={() => advance(-1)}><ArrowLeft size={17} aria-hidden="true" /></button>
-          <SectionMenu label={tr(currentLesson.title)}>{navigation}</SectionMenu>
-          <div className="lbl-footer-actions" id="lbl-footer-actions">
-            {smartLink && <Link className="lbl-footer-button lbl-footer-next tutorial-practice-button" href={smartLink} prefetch={false}>
-              <T zh="智能练习" en="Smart cube" />
-            </Link>}
-            {currentLesson.kind !== 'overview' && currentLesson.kind !== 'complete' && currentLesson.kind !== 'flowchart' &&
-            !(currentLesson.kind === 'terms' && ['daisy', 'middle'].includes(sourceChapter.id)) &&
-            sourceChapter.id !== 'structure' && (sourceChapter.examples.length > 0 || currentLesson.practiceIndices?.some(index => currentChapter.examples[index])) && <button className="lbl-footer-button lbl-footer-next lbl-practice-button tutorial-practice-button" type="button" onClick={() => void setPracticeRoute({ view: 'practice', step: practiceLocation.step, case: practiceLocation.case }, { history: 'push' })}>
-            <T zh="练习" en="Practice" />
-          </button>}
+            </div> : <LessonContent chapter={sourceChapter} lesson={currentLesson} hostChapterId={currentChapter.id} onSelectLesson={id => {
+              const target = sections.findIndex(item => item.id === id);
+              if (target >= 0) chooseSection(target);
+            }} />}
           </div>
-          <button className="lbl-footer-button lbl-footer-next tutorial-page-button" aria-label={tr({ zh: '下一节', en: 'Next section' })} type="button" disabled={chapter === chapters.length - 1 && section === sections.length - 1} onClick={() => advance(1)}><ArrowRight size={17} aria-hidden="true" /></button>
-        </footer>
-      </div>
-    </TutorialNavigationShell>}
+          <div className="lbl-demo-toolbar" />
+        </div>
+      </TutorialNavigationShell>
+      <footer className="lbl-footer">
+        <button className="lbl-footer-button tutorial-page-button" aria-label={tr({ zh: '上一节', en: 'Previous section' })} type="button" disabled={chapter === 0 && section === 0} onClick={() => advance(-1)}><ArrowLeft size={17} aria-hidden="true" /></button>
+        <SectionMenu label={tr(currentLesson.title)}>{navigation}</SectionMenu>
+        <div className="lbl-footer-actions" id="lbl-footer-actions">
+          {practiceCase && <>
+            <Link className="lbl-footer-button lbl-footer-next tutorial-practice-button lbl-smart-practice-button" href={smartPracticeHref(currentChapter.id)} prefetch={false}>
+              <Bluetooth size={15} aria-hidden="true" />
+              <T zh="智能练习" en="Smart cube" />
+            </Link>
+            <button className="lbl-footer-button lbl-footer-next lbl-practice-button tutorial-practice-button" type="button"
+              onClick={() => void setPracticeRoute({ view: 'practice', step: currentChapter.id, case: practiceCase, section: null }, { history: 'push' })}>
+              <T zh="练习" en="Practice" />
+            </button>
+          </>}
+        </div>
+        <button className="lbl-footer-button lbl-footer-next tutorial-page-button" aria-label={tr({ zh: '下一节', en: 'Next section' })} type="button" disabled={chapter === chapters.length - 1 && section === sections.length - 1} onClick={() => advance(1)}><ArrowRight size={17} aria-hidden="true" /></button>
+      </footer>
+    </div>}
   </main>;
 }

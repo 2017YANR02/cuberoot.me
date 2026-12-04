@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
 import { ArrowRight, CircleHelp, LoaderCircle, RotateCcw } from '@app-foundation/icons/lucide';
 import { invertAlg } from '@cuberoot/shared/alg-transform';
 import { anchorAlgFor, LiveSmartCubeAnchor, type LiveSmartCubeAnchorSnapshot } from '@cuberoot/shared/smart-cube/anchor';
@@ -29,7 +29,7 @@ const EMPTY_ANCHOR: LiveSmartCubeAnchorSnapshot = { moves: [], algAnchored: fals
 type Screen = 'intro' | 'setup' | 'planning' | 'lesson';
 type RunningLesson = { guide: LessonGuide; progress: LessonProgress; finish?: { anchor: LiveSmartCubeAnchorSnapshot; pose: string } };
 
-export default function ConnectedLesson({ stage, facelets, moves, gyro, brand, grayUnrelated, rotationTracker, calibrationRevision, onNext }: {
+export default function ConnectedLesson({ stage, facelets, moves, gyro, brand, grayUnrelated, rotationTracker, calibrationRevision, onNext, deviceButton }: {
   stage: LblLessonStageId;
   facelets: string;
   moves: RefObject<PracticeCubeMove | null>;
@@ -39,6 +39,7 @@ export default function ConnectedLesson({ stage, facelets, moves, gyro, brand, g
   rotationTracker: LessonRotationTracker;
   calibrationRevision: number;
   onNext: (stage: LblLessonStageId) => void;
+  deviceButton?: ReactNode;
 }) {
   const freeScramble = stage === 'daisy';
   const preparationScreen = freeScramble ? 'setup' : 'intro';
@@ -307,9 +308,12 @@ export default function ConnectedLesson({ stage, facelets, moves, gyro, brand, g
       <div className="lbl-smart-cube">{liveCube}</div>
       <figcaption aria-live="polite">{signalLabel ?? <T zh="当前状态" en="Current state" />}</figcaption>
     </figure>;
-    return <PracticeWorkspace phase="prepare" visual={visual} actions={<button className="lbl-smart-action lbl-smart-action--primary" type="button" onClick={canSkipSetup ? continueLesson : startSetup}>
-      {canSkipSetup ? <T zh="开始练习" en="Start practice" /> : <T zh="开始摆题" en="Start setup" />}<ArrowRight size={17} aria-hidden="true" />
-    </button>}>
+    return <PracticeWorkspace phase="prepare" visual={visual} actions={<>
+      <button className="lbl-smart-action lbl-smart-action--primary" type="button" onClick={canSkipSetup ? continueLesson : startSetup}>
+        {canSkipSetup ? <T zh="开始练习" en="Start practice" /> : <T zh="开始摆题" en="Start setup" />}<ArrowRight size={17} aria-hidden="true" />
+      </button>
+      {deviceButton}
+    </>}>
       <h2>{tr(stageInfo.title)}</h2>
       {gripFeedback}
       {!gripRotation && !canSkipSetup && <p><T zh="跟着屏幕指引，把手上的魔方转到可开练的状态" en="Follow the guide to bring your cube to a suitable starting state" /></p>}
@@ -336,7 +340,7 @@ export default function ConnectedLesson({ stage, facelets, moves, gyro, brand, g
     {repairing && !layerHint && <button type="button" className="lbl-smart-action" onClick={restart}><T zh="重新生成步骤" en="Refresh steps" /></button>}
   </>;
   return <>
-    <PracticeWorkspace phase={finished ? 'complete' : screen === 'lesson' ? 'practice' : 'prepare'} visual={visual} actions={actions}>
+    <PracticeWorkspace phase={finished ? 'complete' : screen === 'lesson' ? 'practice' : 'prepare'} visual={visual} actions={<>{actions}{deviceButton}</>}>
       {(contextTitle || screen === 'setup') && <p className="lbl-smart-context">
         {contextTitle ? tr(contextTitle) : scrambling ? <T zh="自由打乱" en="Free scramble" /> : <T zh="摆题" en="Set up the cube" />}
       </p>}
@@ -368,7 +372,7 @@ export default function ConnectedLesson({ stage, facelets, moves, gyro, brand, g
         {edgeColors && <p><T zh={`当前目标：${edgeColors[0].zh}${edgeColors[1].zh}棱块`} en={`Target: ${edgeColors[0].en}–${edgeColors[1].en} edge`} /></p>}
         {moveHint && <div className="lbl-smart-next-turn" data-recovery={correcting} aria-live="polite">
           <span>{correcting ? <T zh="纠正动作" en="Correction" /> : <T zh="下一步" en="Next move" />}</span>
-          <strong>{moveHint.replaceAll("'", '′')}</strong>
+          <strong>{moveHint}</strong>
         </div>}
         {rotation && <RotationHint rotation={rotation} pose={pose} />}
         {!correcting && !(screen === 'setup' && setupError) && <p>{screen === 'setup'
@@ -390,7 +394,7 @@ export default function ConnectedLesson({ stage, facelets, moves, gyro, brand, g
     </PracticeWorkspace>
     {help && <PracticeReferenceSheet title={<T zh="转动记号" en="Move notation" />} onClose={() => setHelp(false)}>
       <div className="lbl-smart-help">
-        <p><T zh="以屏幕提示的中心朝向拿方。正对要转的面，字母表示顺时针，带 ′ 表示逆时针，2 表示转半圈。" en="Match the centers shown. Look straight at the face you are turning. A letter means clockwise, ′ means counterclockwise, and 2 means a half turn." /></p>
+        <p><T zh="以屏幕提示的中心朝向拿方。正对要转的面，字母表示顺时针，带 ' 表示逆时针，2 表示转半圈。" en="Match the centers shown. Look straight at the face you are turning. A letter means clockwise, ' means counterclockwise, and 2 means a half turn." /></p>
         {moveHint && <AlgPlayer puzzle="3x3" engine="sim" set="" alg={moveHint} startSolved sceneRot={LBL_INITIAL_VIEW}
           orientation={displayPose} interactionMode="none" autoPlay size={200} />}
         <Link href="/tutorial/lbl?step=structure&section=notation" prefetch={false}><T zh="查看转动记号教程" en="Review the notation lesson" /></Link>
@@ -403,10 +407,9 @@ function RotationHint({ rotation, pose, correction = false }: { rotation: string
   const { U, F } = orientedFaceColors(pose);
   const top = CUBE_COLOR_NAMES[U];
   const front = CUBE_COLOR_NAMES[F];
-  const notation = rotation.replaceAll("'", '′');
   return <p className={correction ? 'sr-only' : 'lbl-smart-rotation'} role={correction ? 'status' : undefined}>{correction
-    ? <T zh={<>先做 <strong>{notation}</strong> 转体，让{top.zh}心朝上、{front.zh}心朝前。</>}
-      en={<>Rotate <strong>{notation}</strong> so {top.en} is on top and {front.en} faces you.</>} />
+    ? <T zh={<>先做 <strong>{rotation}</strong> 转体，让{top.zh}心朝上、{front.zh}心朝前。</>}
+      en={<>Rotate <strong>{rotation}</strong> so {top.en} is on top and {front.en} faces you.</>} />
     : /^y[2']?$/.test(rotation)
     ? <T zh={`转体后，${front.zh}心朝前`} en={`After the rotation, the ${front.en} center should face you`} />
     : <T zh={`转体后，${top.zh}心朝上，${front.zh}心朝前`} en={`After the rotation, the ${top.en} center should be on top and the ${front.en} center should face you`} />}

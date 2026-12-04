@@ -68,6 +68,53 @@ it('confirms a skipped rotation only after the following turn', () => {
   expect(practiceCompletedMoves('R y U', 'R U')).toBe(3);
 });
 
+it('guides the corner exercise rotation before its first turn', () => {
+  const alg = "y' R U R' U'";
+  const options = { showRotations: true };
+  expect(practiceNextMove(alg, '', options)).toBe("y'");
+  expect(practiceCompletedMoves(alg, '', options)).toBe(0);
+  expect(practiceNextMove(alg, "y'", options)).toBe('R');
+  expect(practiceCompletedMoves(alg, "y'", options)).toBe(1);
+  const equivalentTurn = practiceNextMove(alg, '')!;
+  expect(practiceRecoveryMoves(alg, equivalentTurn)).toEqual([]);
+  expect(practiceCompletedMoves(alg, equivalentTurn, options)).toBe(2);
+});
+
+it.each([
+  ['d', 'd', 'U'],
+  ["d'", "d'", "U'"],
+  ['d2', 'd2', 'U2'],
+  ['Dw', 'd', 'U'],
+])('shows %s as a wide turn and accepts the equivalent outer turn', (notation, hint, equivalent) => {
+  const alg = `${notation} y' R2`;
+  expect(practiceNextMove(alg, '')).toBe(hint);
+  expect(practiceCompletedMoves(alg, equivalent)).toBe(1);
+  expect(practiceRecoveryMoves(alg, equivalent)).toEqual([]);
+});
+
+it.each([
+  ['d', 'D', 'E'],
+  ['d', 'E', 'D'],
+  ["d'", "D'", "E'"],
+  ['r', "M'", 'R'],
+  ['y f', 'R', "M'"],
+])('accepts part of %s and points to the remaining layer', (alg, first, remaining) => {
+  expect(practiceCompletedMoves(alg, first)).toBe(0);
+  expect(practiceRecoveryMoves(alg, first)).toEqual([]);
+  expect(practiceNextMove(alg, first)).toBe(remaining);
+  expect(practiceAlgFinished(alg, `${first} ${remaining}`)).toBe(true);
+});
+
+it('tracks both layers of a wide half turn and keeps valid partial progress after a mistake', () => {
+  expect(practiceRecoveryMoves('d2', "D' E")).toEqual([]);
+  expect(practiceNextMove('d2', "D' E")).toBe("D'");
+  expect(practiceNextMove('d2', 'D2 E')).toBe('E');
+  expect(practiceRecoveryMoves('d2', 'D2 E F')).toEqual(["F'"]);
+  expect(practiceNextMove('d2', "D2 E F F'")).toBe('E');
+  expect(practiceAlgFinished('d2', 'D2 E E')).toBe(true);
+  expect(practiceRecoveryMoves('d', "D'")).toEqual(['D']);
+});
+
 it('matches equivalent states and recovers an off-path turn without resetting', () => {
   expect(practiceNextMove(MIDDLE_RIGHT, "R R' U")).toBe('R');
   expect(practiceNextMove(MIDDLE_RIGHT, 'U F')).toBe("F'");

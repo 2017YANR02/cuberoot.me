@@ -39,33 +39,11 @@
   gap: 8px;
   min-inline-size: 0;
 }
-.lbl-smart-stage {
-  position: relative;
-  display: flex;
-  align-items: center;
-  flex: 1;
+.lbl-smart-stage-tools > .compact-select {
+  align-self: center;
   min-inline-size: 0;
-  border: 1px solid var(--border-default);
-  border-radius: 12px;
-  background: var(--card);
 }
-.lbl-smart-stage > span { padding-inline-start: 12px; white-space: nowrap; font-size: .78rem; color: var(--muted-foreground); }
-.lbl-smart-stage .lbl-smart-stage-select {
-  min-inline-size: 0;
-  min-block-size: 44px;
-  padding-inline: 10px 35px;
-  appearance: none;
-  border: 0;
-  border-radius: inherit;
-  background: transparent;
-  color: var(--foreground);
-  font: inherit;
-  font-size: .88rem;
-  font-weight: 600;
-  cursor: pointer;
-}
-.lbl-smart-stage .lbl-smart-stage-select option { background: var(--card); color: var(--foreground); }
-.lbl-smart-stage > svg { position: absolute; inset-inline-end: 11px; color: var(--muted-foreground); pointer-events: none; }
+.lbl-smart-stage-tools .compact-select-trigger { max-inline-size: 100%; }
 .lbl-smart-device-tools {
   grid-area: device;
   display: flex;
@@ -320,7 +298,6 @@
   cursor: default;
 }
 .lbl-smart-page :is(button, select, a):focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-.lbl-smart-stage .lbl-smart-stage-select:focus-visible { outline-offset: -2px; }
 
 .lbl-smart-next-turn {
   display: flex;
@@ -394,8 +371,6 @@
 }
 @media (max-width: 680px) and (orientation: portrait) {
   .lbl-smart-header { grid-template: 'back title device' auto 'stage stage stage' auto / auto minmax(0, 1fr) auto; }
-  .lbl-smart-stage { justify-content: space-between; }
-  .lbl-smart-stage .lbl-smart-stage-select { flex: 1; text-align: end; min-block-size: 38px; text-overflow: ellipsis; }
 }
 @media (max-width: 560px) and (orientation: portrait) {
   .lbl-smart-actions:has(.lbl-smart-action--primary) .lbl-smart-action--primary { flex: 1 0 100%; }

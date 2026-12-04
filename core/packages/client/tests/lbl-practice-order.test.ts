@@ -16,8 +16,6 @@ it('returns every exercise to its own tutorial section after reordering or group
       expect(review.daisyLiftIndex).toBe(chapter.id === 'daisy' && exampleIndex === 1 ? 1 : 0);
     });
   }
-  const cross = activeChapters.find(chapter => chapter.id === 'cross')!;
-  expect(cross.lessons[practiceReviewLocation(cross, 'white-edge').section].id).toBe('white-edge');
   const middle = activeChapters.find(chapter => chapter.id === 'middle')!;
   expect(middle.lessons[practiceReviewLocation(middle, '1').section].id).toBe('case-0');
 });
@@ -25,9 +23,10 @@ it('returns every exercise to its own tutorial section after reordering or group
 it('covers every exercise once and follows lesson order across all chapters', () => {
   for (const chapter of [...chapters, ...activeChapters]) {
     const order = practiceExampleOrder(chapter);
-    expect([...order].sort((a, b) => a - b)).toEqual(chapter.examples.map((_, index) => index));
-    const taught = chapter.lessons.flatMap(lesson => lesson.practiceIndices ?? []);
-    expect(order.slice(0, taught.length)).toEqual(taught);
+    const taught = chapter.lessons.filter(lesson => lesson.kind === 'example').flatMap(lesson => lesson.practiceIndices ?? []);
+    expect(order).toEqual(taught);
+    const practiceExamples = ['cross', 'structure'].includes(chapter.id) ? [] : chapter.examples;
+    expect([...order].sort((a, b) => a - b)).toEqual(practiceExamples.map((_, index) => index));
   }
 });
 

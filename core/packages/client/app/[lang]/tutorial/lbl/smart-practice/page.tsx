@@ -2,11 +2,12 @@
 
 import dynamic from 'next/dynamic';
 import { parseAsString, useQueryStates } from 'nuqs';
-import { ArrowLeft, Bluetooth, Check, ChevronDown, Crosshair, LoaderCircle } from '@app-foundation/icons/lucide';
+import { ArrowLeft, Bluetooth, Check, Crosshair, LoaderCircle } from '@app-foundation/icons/lucide';
 import type { Quat } from '@cuberoot/shared/smart-cube/orientation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from '@/components/AppLink';
 import BoolToggle from '@/components/BoolToggle';
+import { CompactSelect } from '@/components/CompactSelect';
 import { SettingsPopover } from '@/components/TrainingSettings';
 import { useT } from '@/hooks/useT';
 import { T, useLang } from '@/i18n/tr';
@@ -117,11 +118,12 @@ export default function SmartPracticePage() {
   const deviceLabel = cube.status.connected
     ? t('智能魔方已连接', 'Smart cube connected')
     : t('连接智能魔方', 'Connect smart cube');
-  const deviceButton = <button ref={cubeButton} type="button" className="lbl-smart-device"
+  const deviceButton = <button ref={cubeButton} type="button"
+    className={cube.status.connected ? 'lbl-smart-device' : 'lbl-smart-action lbl-smart-action--primary'}
     aria-label={deviceLabel} aria-expanded={deviceOpen} aria-haspopup="dialog"
     data-connected={cube.status.connected} onClick={openDevice}>
     <Bluetooth size={16} aria-hidden="true" />
-    <span>{cube.status.connected ? t('已连接', 'Connected') : t('未连接', 'Disconnected')}</span>
+    <span>{cube.status.connected ? t('已连接', 'Connected') : deviceLabel}</span>
   </button>;
   const liveFacelets = (cube.status.connected ? cube.facelets : null)
     ?? (savedFacelets?.deviceId === cube.status.deviceId ? savedFacelets?.facelets : null);
@@ -138,6 +140,8 @@ export default function SmartPracticePage() {
     turns: lessonStart(stage, 0).deviceAlg, pose: PRACTICE_GRIP,
   }, [showLesson, stage]);
   const stageInfo = LBL_STEPS.find(step => step.id === stage)!;
+  const stageLabel = t('课程阶段', 'Lesson stage');
+  const stageName = t(stageInfo.title.zh, stageInfo.title.en);
   const reviewHref = `/tutorial/lbl?${new URLSearchParams({ step: stage })}`;
   return <main className="lbl-smart-page">
     <header className="lbl-smart-header">
@@ -149,7 +153,6 @@ export default function SmartPracticePage() {
         <h1><T zh="智能魔方练习" en="Smart cube practice" /></h1>
       </div>
       <div className="lbl-smart-device-tools">
-        {deviceButton}
         {supportsGrayUnrelatedStickers(stage) &&
           <SettingsPopover label={t('练习设置', 'Practice settings')} align="end"
             triggerClassName="lbl-smart-action lbl-smart-settings-trigger">
@@ -158,19 +161,12 @@ export default function SmartPracticePage() {
           </SettingsPopover>}
       </div>
       <div className="lbl-smart-stage-tools">
-        <label className="lbl-smart-stage">
-          <span><T zh="课程阶段" en="Lesson stage" /></span>
-          <select className="lbl-smart-stage-select" aria-label={t('课程阶段', 'Lesson stage')} value={stage} onChange={event => {
-            const next = LBL_LESSON_STAGE_IDS.find(id => id === event.target.value);
-            if (next) selectStage(next);
-          }}>
-            {LBL_LESSON_STAGE_IDS.map(id => {
-              const name = LBL_STEPS.find(step => step.id === id)!.title;
-              return <option key={id} value={id}>{t(name.zh, name.en)}</option>;
-            })}
-          </select>
-          <ChevronDown size={16} aria-hidden="true" />
-        </label>
+        <CompactSelect ariaLabel={stageLabel} valueText={stageName} label={`${stageLabel} · ${stageName}`}
+          value={stage} onChange={selectStage} showArrow align="end" keyboardListNavigation
+          items={LBL_LESSON_STAGE_IDS.map(id => {
+            const name = LBL_STEPS.find(step => step.id === id)!.title;
+            return { value: id, label: t(name.zh, name.en) };
+          })} />
         {showLesson && cube.status.connected && <button type="button" className="lbl-smart-action lbl-smart-calibration-trigger" aria-haspopup="dialog"
           aria-expanded={calibrationDialog !== null} onClick={() => setCalibrationDialog('ready')}>
           {calibrationRevision > 0 ? <Check size={16} aria-hidden="true" /> : <Crosshair size={16} aria-hidden="true" />}
@@ -182,16 +178,12 @@ export default function SmartPracticePage() {
       ? <ConnectedLesson key={`${stage}/${cube.status.deviceId ?? 'ble'}`} stage={stage}
         facelets={liveFacelets} moves={onCubeMove} onNext={selectStage}
         gyro={onCubeGyro} brand={cube.status.brand} grayUnrelated={grayUnrelated}
-        rotationTracker={rotationTracker} calibrationRevision={calibrationRevision} />
+        rotationTracker={rotationTracker} calibrationRevision={calibrationRevision} deviceButton={deviceButton} />
       : <PracticeWorkspace phase="prepare" visual={<figure className="lbl-smart-live">
         <div className="lbl-smart-cube"><PracticeCube position={preview} grayUnrelatedStage={grayUnrelated ? stage : undefined} /></div>
         <figcaption><T zh="起始示例" en="Example starting state" /></figcaption>
-      </figure>} actions={!cube.status.connected && (
-        <button type="button" className="lbl-smart-action lbl-smart-action--primary" onClick={openDevice}>
-          <Bluetooth size={18} aria-hidden="true" /><T zh="连接智能魔方" en="Connect smart cube" />
-        </button>
-      )}>
-        <h2>{t(stageInfo.title.zh, stageInfo.title.en)}</h2>
+      </figure>} actions={deviceButton}>
+        <h2>{stageName}</h2>
         {cube.status.connected
           ? <p className="lbl-smart-loading" role="status"><LoaderCircle size={17} aria-hidden="true" /><T zh="正在读取魔方状态…" en="Reading your cube…" /></p>
           : <p><T zh="连上蓝牙后，转动手上的魔方。屏幕会跟随真机，并根据当前状态给出下一步。"
