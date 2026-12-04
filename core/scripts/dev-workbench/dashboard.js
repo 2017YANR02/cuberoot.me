@@ -146,6 +146,8 @@ export function initDashboard({ byId, t, request, refreshInsights }) {
     const container = byId('ci-rows'); container.replaceChildren(); byId('ci-totals').replaceChildren();
     const pulse = byId('ci-pulse'), caption = byId('pulse-caption');
     pulse.replaceChildren();
+    byId('ci-install').hidden = ci?.unavailable !== 'missing';
+    byId('ci-install-guide').hidden = true;
     if (!ci || ci.unavailable) {
       caption.textContent = byId('ci-info').textContent;
       return;
@@ -175,22 +177,58 @@ export function initDashboard({ byId, t, request, refreshInsights }) {
     }
     if (!runs.length) container.textContent = t('没有匹配的运行记录。','No matching runs.');
   }
+  let installing = false, awaitingManualInstall = false;
   async function loadCI() {
-    if (loadingCI) return;
-    loadingCI = true; byId('ci-refresh').disabled = true;
+    if (loadingCI || installing) return;
+    loadingCI = true; byId('ci-refresh').disabled = true; byId('ci-install').disabled = true;
     const info = byId('ci-info');
     try {
       byId('pulse-caption').textContent = t('正在读取 GitHub…','Reading GitHub…');
       info.textContent = t('正在读取 GitHub Actions…','Reading GitHub Actions…');
       ci = await request('/ci');
-      const errors = { missing:t('本机未安装 GitHub CLI。可打开 GitHub 查看运行记录。','GitHub CLI is not installed. View runs on GitHub.'),
-        auth:t('请用有仓库读取权限的账号登录 GitHub CLI（gh auth login）。','Sign in to GitHub CLI with repository access (gh auth login).'),
+      if (ci.unavailable !== 'missing') awaitingManualInstall = false;
+      const errors = { missing:t('需要 GitHub CLI 才能在这里显示运行记录。','Install GitHub CLI to see workflow runs here.'),
+        auth:t('已找到 GitHub CLI。请在终端运行 gh auth login 登录，再刷新运行记录。','GitHub CLI is installed. Run gh auth login in a terminal, then refresh the runs.'),
         network:t('暂时无法连接 GitHub 或读取该仓库。','GitHub or the repository is unavailable.') };
       info.textContent = ci.unavailable ? errors[ci.unavailable] : t('最近 ','Latest ')+ci.runs.length+t(' 次运行 · 更新于 ',' runs · Updated ')+time(ci.at);
       paintCI();
     } catch (error) { info.textContent = error.message; byId('pulse-caption').textContent = info.textContent; }
-    finally { loadingCI = false; byId('ci-refresh').disabled = false; }
+    finally { loadingCI = false; byId('ci-refresh').disabled = false; byId('ci-install').disabled = false; }
   }
+  byId('ci-install').onclick = async () => {
+    if (installing || loadingCI) return;
+    installing = true;
+    byId('ci-refresh').disabled = true;
+    byId('ci-install').disabled = true;
+    byId('ci-install-guide').hidden = true;
+    const info = byId('ci-info');
+    info.textContent = t('正在安装 GitHub CLI…','Installing GitHub CLI…');
+    try {
+      const { state } = await request('/ci/install', 'POST');
+      if (state === 'manual') {
+        awaitingManualInstall = true;
+        info.textContent = t('已打开官方安装页。安装后返回这里即可重新检测。','The official installation page is open. Return here after installation to check again.');
+        return;
+      }
+      if (state !== 'ready') throw Error();
+    } catch {
+      info.textContent = t('自动安装未完成。可以重试，或打开官方安装页。','Automatic installation did not finish. Retry or open the official installation page.');
+      byId('ci-install-guide').hidden = false;
+      return;
+    } finally {
+      installing = false;
+      byId('ci-install').disabled = false;
+      byId('ci-refresh').disabled = false;
+    }
+    await loadCI();
+  };
+  byId('ci-install-guide').onclick = async () => {
+    try {
+      await request('/ci/install-guide', 'POST');
+      awaitingManualInstall = true;
+    } catch (error) { byId('ci-info').textContent = error.message; }
+  };
+  window.addEventListener('focus', () => { if (awaitingManualInstall) void loadCI(); });
   byId('ci-filter').append(new Option(groups.other,'other'));
   byId('ci-filter').onchange = paintCI; byId('ci-refresh').onclick = loadCI;
   byId('selected-day').disabled = true;

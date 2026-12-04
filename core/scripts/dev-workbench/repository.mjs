@@ -1,5 +1,6 @@
 // Repository observations use the current checkout; no fetch, checkout or workflow dispatch.
 import { execFile } from 'node:child_process';
+import { delimiter, join } from 'node:path';
 import { promisify } from 'node:util';
 import { core, gitStatus } from './context.mjs';
 
@@ -46,17 +47,72 @@ export async function repositoryActivity(days) {
     asOf: now.getTime() };
 }
 
+// Finder and already-running Windows apps may have a shorter or older PATH than a terminal.
+function cliEnvironment() {
+  const env = { ...process.env, GH_PROMPT_DISABLED: '1', GH_NO_UPDATE_NOTIFIER: '1' };
+  const pathKey = process.platform === 'win32'
+    ? Object.keys(env).find(key => key.toUpperCase() === 'PATH') || 'PATH'
+    : 'PATH';
+  const paths = (env[pathKey] || '').split(delimiter).filter(Boolean);
+  if (process.platform === 'darwin') {
+    if (env.HOMEBREW_PREFIX) paths.push(join(env.HOMEBREW_PREFIX, 'bin'));
+    paths.push('/opt/homebrew/bin', '/usr/local/bin');
+  } else if (process.platform === 'win32') {
+    for (const prefix of [env.ProgramW6432, env.ProgramFiles]) {
+      if (prefix) paths.push(join(prefix, 'GitHub CLI'));
+    }
+    if (env.LOCALAPPDATA) paths.push(join(env.LOCALAPPDATA, 'Programs', 'GitHub CLI'),
+      join(env.LOCALAPPDATA, 'Microsoft', 'WindowsApps'), join(env.LOCALAPPDATA, 'Microsoft', 'WinGet', 'Links'));
+  }
+  env[pathKey] = [...new Set(paths)].join(delimiter);
+  return env;
+}
+
+let installation;
+export function installGitHubCLI() {
+  installation ??= ensureCLI().finally(() => { installation = null; });
+  return installation;
+}
+
+async function ensureCLI() {
+  const settings = { ...options, env: cliEnvironment() };
+  try {
+    await run('gh', ['--version'], settings);
+    return { state: 'ready' };
+  } catch (error) {
+    if (error.code !== 'ENOENT') return { state: 'failed' };
+  }
+  try {
+    const installSettings = { ...settings, timeout: 10 * 60000 };
+    if (process.platform === 'darwin') {
+      await run('brew', ['install', 'gh'], installSettings);
+    } else if (process.platform === 'win32') {
+      await run('winget.exe', ['install', '--id', 'GitHub.cli', '--exact', '--source', 'winget', '--disable-interactivity'], installSettings);
+    } else {
+      return { state: 'manual' };
+    }
+  } catch (error) {
+    return { state: error.code === 'ENOENT' ? 'manual' : 'failed' };
+  }
+  try {
+    await run('gh', ['--version'], settings);
+    return { state: 'ready' };
+  } catch {
+    return { state: 'failed' };
+  }
+}
+
 let ciRequest, cachedCI;
 export async function ciRuns() {
   if (cachedCI && Date.now() - cachedCI.at < 60000) return cachedCI;
   ciRequest ??= run('gh', ['run', 'list', '--repo', project, '--limit', '20', '--json',
     'databaseId,workflowName,displayTitle,status,conclusion,headBranch,createdAt,updatedAt,url'], {
-    ...options, env: { ...process.env, GH_PROMPT_DISABLED: '1', GH_NO_UPDATE_NOTIFIER: '1' },
+    ...options, env: cliEnvironment(),
   }).then(({ stdout }) => {
     cachedCI = { runs: JSON.parse(stdout), at: Date.now() };
     return cachedCI;
   }).catch(error => ({
-    unavailable: error.code === 'ENOENT' ? 'missing' : /gh auth login|not logged|authentication|HTTP 401|403/i.test(error.stderr || '') ? 'auth' : 'network',
+    unavailable: error.code === 'ENOENT' ? 'missing' : error.code === 4 || /gh auth login|not logged|HTTP 401/i.test(error.stderr || '') ? 'auth' : 'network',
   })).finally(() => { ciRequest = null; });
   return ciRequest;
 }

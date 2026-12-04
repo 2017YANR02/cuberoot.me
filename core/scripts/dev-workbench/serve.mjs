@@ -8,7 +8,7 @@ import { devicePreviewHandler } from '../device-preview-server.mjs';
 import { latestLaunch, launchActivity } from './launch-record.mjs';
 
 import { core, failureReport, gitStatus, localSite, probeSite, workspaceSnapshot } from './context.mjs';
-import { repositoryActivity, ciRuns } from './repository.mjs';
+import { repositoryActivity, ciRuns, installGitHubCLI } from './repository.mjs';
 import { ensureDeskPetServer } from '../ensure-deskpet-server.mjs';
 const devices = devicePreviewHandler(core);
 const execute = promisify(execFile);
@@ -56,6 +56,15 @@ const server = createServer(async (req, res) => {
       res.writeHead(403).end(); return;
     }
     const range = /^\/repository\?days=(7|30|90)$/.exec(req.url);
+    if (req.method === 'POST' && req.url === '/ci/install') {
+      const result = await installGitHubCLI();
+      if (result.state === 'manual') await openURL('https://cli.github.com/');
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(result)); return;
+    }
+    if (req.method === 'POST' && req.url === '/ci/install-guide') {
+      await openURL('https://cli.github.com/');
+      res.writeHead(204).end(); return;
+    }
     if (req.method === 'GET' && (range || req.url === '/ci')) {
       const data = range ? await repositoryActivity(Number(range[1])) : await ciRuns();
       res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(data)); return;

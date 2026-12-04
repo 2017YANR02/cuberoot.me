@@ -26,6 +26,8 @@ const ALLOWLIST = new Set<string>([
   'core/assets/brand/icon-192.png',
   'core/assets/brand/icon-512.png',
   'core/assets/brand/icon-maskable-512.png',
+  // The standalone local workbench serves this branded icon from its own loopback server.
+  'core/scripts/dev-workbench/icon.png',
 ]);
 
 // Preserve the owner's withheld originals outside public; only this versioned

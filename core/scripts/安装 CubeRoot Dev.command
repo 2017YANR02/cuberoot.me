@@ -85,7 +85,11 @@ setting NSMicrophoneUsageDescription "鸿蒙模拟器可使用 Mac 麦克风，�
 if [[ "$automatic" == --deskpet-server ]]; then
   /usr/bin/plutil -insert CFBundleURLTypes -json '[{"CFBundleURLName":"me.cuberoot.deskpet-local-server","CFBundleURLSchemes":["cuberoot-dev"]}]' "$plist"
 fi
-setting CubeRootToolPath "${commands[node]:h}:${commands[pnpm]:h}"
+typeset -aU tool_dirs
+for tool in node pnpm gh brew; do
+  if (( ${+commands[$tool]} )); then tool_dirs+=( "${commands[$tool]:h}" ); fi
+done
+setting CubeRootToolPath "${(j.:.)tool_dirs}"
 /usr/bin/plutil -insert LSUIElement -bool YES "$plist"
 /usr/bin/codesign --force --sign - "$next"
 /usr/bin/codesign --verify --strict "$next"
