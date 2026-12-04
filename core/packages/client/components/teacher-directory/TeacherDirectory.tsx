@@ -1,16 +1,17 @@
 'use client';
 
 import { Suspense, useEffect, useMemo, useState } from 'react';
-import { parseAsString, parseAsStringEnum, useQueryState } from 'nuqs';
+import { parseAsString, parseAsStringEnum, useQueryState, useQueryStates } from 'nuqs';
 import { BadgeCheck, ExternalLink, EyeOff, GraduationCap, MapPin, Mic2, Pencil, Plus, UserRound } from '@app-foundation/icons/lucide';
 import AppLink from '@/components/AppLink';
 import { PlatformTeacherCourses } from '@/components/platform/PlatformTeacherCourses';
 import { PlatformInstructorCard } from '@/components/platform/PlatformInstructorCard';
 import BackHome from '@/components/BackHome';
+import { CompactSelect } from '@/components/CompactSelect';
 import PersonLink from '@/components/PersonLink';
 import SearchInput from '@/components/SearchInput';
 import { useIsAdmin, useOwnerKey } from '@/lib/auth-store';
-import { tr } from '@/i18n/tr';
+import { tr, useLang } from '@/i18n/tr';
 import { fetchMyTeacherDirectory, fetchTeacherDirectory, mergeTeacherDirectoryEntries, type TeacherDirectoryEntry } from '@/lib/teacher-directory-api';
 import { fetchTeacherLiveScripts, type TeacherLiveScript } from '@/lib/teacher-live-scripts-api';
 import { creatorProfileHrefForWcaId } from '@/lib/creator-profile';
@@ -19,7 +20,7 @@ import { LoadingIndicator } from '@/components/LoadingIndicator';
 import { usePlatformSearchBinding } from '@/lib/platform-navigation-context';
 import './teacher-directory.css';
 
-function DirectoryEntry({ entry, canEdit, isAdmin, scripts }: { entry: TeacherDirectoryEntry; canEdit: boolean; isAdmin: boolean; scripts: TeacherLiveScript[] }) {
+function DirectoryEntry({ entry, canEdit, isAdmin, scripts, showCourses }: { entry: TeacherDirectoryEntry; canEdit: boolean; isAdmin: boolean; scripts: TeacherLiveScript[]; showCourses: boolean }) {
   const name = localDirectoryText(entry.nameZh, entry.nameEn);
   const alternateName = [entry.nameZh, entry.nameEn].find((candidate) => candidate && candidate !== name);
   const location = localDirectoryText(entry.locationZh, entry.locationEn);
@@ -56,7 +57,7 @@ function DirectoryEntry({ entry, canEdit, isAdmin, scripts }: { entry: TeacherDi
         {scripts.length > 0 && <div className="directory-scripts"><p>{tr({ zh: '直播话术', en: 'Livestream scripts' })}</p>{scripts.slice(0, 2).map((script) => <AppLink key={script.id} href={`/teachers/scripts/${script.id}`} prefetch={false}><Mic2 size={14} /><span>{localDirectoryText(script.titleZh, script.titleEn)}</span></AppLink>)}</div>}
         <div className="directory-facts"><span><GraduationCap size={16} />{directoryModeLabel(entry.teachingMode)}</span>{profileHref && <AppLink href={profileHref} className="directory-link"><UserRound size={15} />{tr({ zh: '完整个人介绍', en: 'Full profile' })}</AppLink>}{entry.wcaId && <PersonLink wcaId={entry.wcaId} className="directory-link">WCA {entry.wcaId}</PersonLink>}{entry.website && <a className="directory-link" href={entry.website} target="_blank" rel="noreferrer">{directoryWebsiteLabel(entry.website)}<ExternalLink size={14} /></a>}</div>
         {contacts.length > 0 && <div className="directory-contacts"><div className="directory-contact-list">{contacts.map(({ key, label, value, href }) => href ? <a key={key} className="directory-contact-item directory-link" href={href} target={URL_CONTACT_KEYS.has(key) ? '_blank' : undefined} rel={URL_CONTACT_KEYS.has(key) ? 'noreferrer' : undefined}><span className="directory-contact-label">{tr(label)}</span><span>{value}</span>{URL_CONTACT_KEYS.has(key) && <ExternalLink size={13} />}</a> : <span key={key} className="directory-contact-item"><span className="directory-contact-label">{tr(label)}</span><span>{value}</span></span>)}</div></div>}
-        <PlatformTeacherCourses teacherId={entry.id} />
+        {entry.kind === 'teacher' && <PlatformTeacherCourses teacherId={entry.id} inline={showCourses} />}
         {gallery.length > 0 && <div className="directory-gallery">{gallery.map((image) => <figure key={image.id}><img src={image.url} alt={localDirectoryText(image.captionZh, image.captionEn) || name} />{localDirectoryText(image.captionZh, image.captionEn) && <figcaption>{localDirectoryText(image.captionZh, image.captionEn)}</figcaption>}</figure>)}</div>}
       </div>
     </article>
@@ -65,14 +66,35 @@ function DirectoryEntry({ entry, canEdit, isAdmin, scripts }: { entry: TeacherDi
 
 type DirectoryProps = { platform?: boolean; teacherId?: string };
 
+const TEACHING_MODES = ['online', 'in_person', 'both'] as const;
+const DIRECTORY_FILTERS = {
+  q: parseAsString.withDefault(''),
+  teachingMode: parseAsStringEnum(['', ...TEACHING_MODES]).withDefault(''),
+  location: parseAsString.withDefault(''),
+  specialty: parseAsString.withDefault(''),
+};
+
+const facetKey = (value: string) => value.trim().toLowerCase();
+const locationKey = (entry: TeacherDirectoryEntry) => facetKey(entry.locationEn) || facetKey(entry.locationZh);
+
+function facetItems(labels: Map<string, string>, selected: string, allLabel: string, lang: string) {
+  const items = [...labels].map(([value, label]) => ({ value, label }));
+  if (selected && !labels.has(selected)) items.push({ value: selected, label: selected });
+  const { compare } = new Intl.Collator(lang);
+  items.sort((a, b) => compare(a.label, b.label));
+  return [{ value: '', label: allLabel }, ...items];
+}
+
 function TeachersDirectoryClient({ platform: inPlatformShell = false, teacherId }: DirectoryProps) {
+  const lang = useLang();
   const ownerKey = useOwnerKey();
   const isAdmin = useIsAdmin();
   const [teacherQuery, setTeacher] = useQueryState('teacher', parseAsString.withDefault(''));
   const teacher = teacherId ?? teacherQuery;
-  const [query, setQuery] = useQueryState('q', parseAsString.withDefault(''));
+  const [{ q: query, teachingMode, location, specialty }, setFilters] = useQueryStates(DIRECTORY_FILTERS);
   const [kind, setKind] = useQueryState('type', parseAsStringEnum([...DIRECTORY_KINDS]).withDefault('all'));
-  usePlatformSearchBinding('teachers', query, value => { void setQuery(value || null); void setTeacher(null); }, inPlatformShell, { routeId: 'teachers' });
+  const setQuery = (value: string) => { void setFilters({ q: value || null }); };
+  usePlatformSearchBinding('teachers', query, value => { setQuery(value); void setTeacher(null); }, inPlatformShell, { routeId: 'teachers' });
   const [publicEntries, setPublicEntries] = useState<TeacherDirectoryEntry[]>([]);
   const [myEntries, setMyEntries] = useState<TeacherDirectoryEntry[]>([]);
   const [scripts, setScripts] = useState<TeacherLiveScript[]>([]);
@@ -112,21 +134,50 @@ function TeachersDirectoryClient({ platform: inPlatformShell = false, teacherId 
     return map;
   }, [scripts]);
   const directoryLoading = loading || (!inPlatformShell && !!ownerKey && loadedOwnerKey !== ownerKey);
-  const filtered = useMemo(() => {
-    const needle = query.trim().toLocaleLowerCase();
-    return entries.filter((entry) => {
-      if (teacher && String(entry.id) !== teacher) return false;
-      if (inPlatformShell) {
-        // Explicit organization detail links still work, but the instructor catalog is teachers only.
-        if (!teacher && entry.kind !== 'teacher') return false;
-        if (!entry.isVisible || (entry.kind === 'teacher' && entry.instructorStatus != null && entry.instructorStatus !== 'active')) return false;
-      } else if (kind !== 'all' && entry.kind !== kind) return false;
-      if (!needle) return true;
-      return [entry.nameZh, entry.nameEn, entry.locationZh, entry.locationEn, entry.descriptionZh, entry.descriptionEn, entry.wcaId, ...Object.values(entry.contacts), ...entry.specialtiesZh, ...entry.specialtiesEn].join('\n').toLocaleLowerCase().includes(needle);
-    });
-  }, [entries, inPlatformShell, kind, query, teacher]);
-
+  const visibleEntries = useMemo(() => entries.filter((entry) => {
+    if (teacher && String(entry.id) !== teacher) return false;
+    if (inPlatformShell) {
+      // Explicit organization detail links still work, but the instructor catalog is teachers only.
+      if (!teacher && entry.kind !== 'teacher') return false;
+      if (!entry.isVisible || (entry.kind === 'teacher' && entry.instructorStatus != null && entry.instructorStatus !== 'active')) return false;
+    } else if (kind !== 'all' && entry.kind !== kind) return false;
+    return true;
+  }), [entries, inPlatformShell, kind, teacher]);
   const isCatalog = inPlatformShell && !teacher;
+  const needle = query.trim().toLocaleLowerCase();
+  const hasFilters = Boolean(needle || teachingMode || location || specialty);
+  const filtered = useMemo(() => visibleEntries.filter(entry => {
+    if (isCatalog) {
+      if (teachingMode && entry.teachingMode !== teachingMode) return false;
+      if (location && locationKey(entry) !== location) return false;
+      if (specialty && ![...entry.specialtiesZh, ...entry.specialtiesEn].some(tag => facetKey(tag) === specialty)) return false;
+    }
+    return !needle || [entry.nameZh, entry.nameEn, entry.locationZh, entry.locationEn, entry.descriptionZh, entry.descriptionEn, entry.wcaId, ...Object.values(entry.contacts), ...entry.specialtiesZh, ...entry.specialtiesEn].join('\n').toLocaleLowerCase().includes(needle);
+  }), [isCatalog, location, needle, specialty, teachingMode, visibleEntries]);
+
+  const { locationItems, specialtyItems } = useMemo(() => {
+    const locations = new Map<string, string>();
+    const specialties = new Map<string, string>();
+    if (isCatalog) {
+      for (const entry of visibleEntries) {
+        const key = locationKey(entry);
+        if (key) locations.set(key, localDirectoryText(entry.locationZh.trim(), entry.locationEn.trim()));
+        for (const tag of localDirectoryTags(entry.specialtiesZh, entry.specialtiesEn)) {
+          const value = facetKey(tag);
+          if (value) specialties.set(value, tag.trim());
+        }
+      }
+    }
+    return {
+      locationItems: facetItems(locations, location, tr({ zh: '全部地点', en: 'All locations' }), lang),
+      specialtyItems: facetItems(specialties, specialty, tr({ zh: '全部擅长方向', en: 'All specialties' }), lang),
+    };
+  }, [isCatalog, lang, location, specialty, visibleEntries]);
+  const modeItems = [
+    { value: '', label: tr({ zh: '全部授课方式', en: 'All teaching modes' }) },
+    ...TEACHING_MODES.map(value => ({ value, label: directoryModeLabel(value) })),
+  ];
+  const emptyCatalog = isCatalog && !directoryLoading && !loadError && visibleEntries.length === 0;
   const catalogTitle = tr({ zh: '全部讲师', en: 'All instructors' });
   const searchLabel = tr({ zh: '搜索讲师姓名或擅长方向', en: 'Search by instructor or specialty' });
   const Container = inPlatformShell ? 'div' : 'main';
@@ -134,7 +185,12 @@ function TeachersDirectoryClient({ platform: inPlatformShell = false, teacherId 
     <Container className={`teachers-page${inPlatformShell ? ' teachers-page--platform' : ''}`}>
       {!inPlatformShell && <div className="teachers-back-row"><BackHome /></div>}
       {inPlatformShell ? (isCatalog
-        ? <header className="platform-route-header"><div className="platform-route-heading"><h1>{catalogTitle}</h1></div></header>
+        ? <header className="platform-route-header platform-catalog-header"><div className="platform-route-heading">
+          <h1>{catalogTitle}</h1>
+          {!directoryLoading && !loadError && <span className="platform-catalog-result-count" role="status">{hasFilters
+            ? tr({ zh: `找到 ${filtered.length} 位讲师`, en: `Matching instructors: ${filtered.length}` })
+            : tr({ zh: `共 ${filtered.length} 位讲师`, en: `Instructors: ${filtered.length}` })}</span>}
+        </div></header>
         : <h1 className="sr-only">{catalogTitle}</h1>) : <header className="teachers-hero">
 
         <h1>{tr({ zh: '魔方老师与机构', en: 'Cube Teachers & Schools' })}</h1>
@@ -142,28 +198,30 @@ function TeachersDirectoryClient({ platform: inPlatformShell = false, teacherId 
         <div className="teachers-hero-actions"><AppLink href="/platform/teachers/apply" prefetch={false} className="directory-primary-button teachers-add-button"><Plus size={17} />{tr({ zh: '讲师入驻', en: 'Teach with us' })}</AppLink><AppLink href="/teachers/edit?kind=organization" prefetch={false} className="directory-edit-button">{tr({ zh: '添加培训机构', en: 'Add a school' })}</AppLink><AppLink href="/teachers/scripts" className="directory-edit-button teachers-script-library"><Mic2 size={15} />{tr({ zh: '浏览直播话术', en: 'Browse scripts' })}</AppLink></div>
       </header>}
       {teacher && (inPlatformShell ? <AppLink href="/platform/teachers" prefetch={false} className="directory-edit-button">{tr({ zh: '查看全部讲师', en: 'View all instructors' })}</AppLink> : <button type="button" className="directory-edit-button" onClick={() => { void setTeacher(null); }}>{tr({ zh: '查看全部老师与机构', en: 'Show all teachers and schools' })}</button>)}
-      {isCatalog && <>
-        <div className="platform-toolbar">
-          <SearchInput value={query} onChange={value => { void setQuery(value || null); }}
-            className="platform-search" inputClassName="platform-search-input" placeholder={searchLabel} ariaLabel={searchLabel} />
-        </div>
-        {!directoryLoading && !loadError && <div className="platform-catalog-count">
-          <span role="status">{query.trim()
-            ? tr({ zh: `找到 ${filtered.length} 位讲师`, en: `Matching instructors: ${filtered.length}` })
-            : tr({ zh: `共 ${filtered.length} 位讲师`, en: `Instructors: ${filtered.length}` })}</span>
-          {query.trim() && <button type="button" className="platform-button" onClick={() => { void setQuery(null); }}>{tr({ zh: '清除筛选', en: 'Clear filters' })}</button>}
-        </div>}
-      </>}
-      {!inPlatformShell && <div className="directory-toolbar"><SearchInput value={query} onChange={(value) => { void setQuery(value || null); }} className="directory-search" inputClassName="directory-search-input" placeholder={tr({ zh: '搜索姓名、地点或擅长方向', en: 'Search names, places, or specialties' })} /><label className="directory-kind-filter"><span>{tr({ zh: '类型', en: 'Type' })}</span><select className="directory-kind-control" value={kind} onChange={(event) => { void setKind(event.target.value as typeof kind); }}><option value="all">{tr({ zh: '全部', en: 'All' })}</option><option value="teacher">{tr({ zh: '魔方老师', en: 'Teachers' })}</option><option value="organization">{tr({ zh: '培训机构', en: 'Schools' })}</option></select></label></div>}
+      {isCatalog && !emptyCatalog && <div className="platform-toolbar platform-catalog-toolbar">
+        <SearchInput type="search" withSearchIcon value={query} onChange={setQuery} placeholder={searchLabel} ariaLabel={searchLabel}
+          className="platform-search" inputClassName="platform-search-input" />
+        <CompactSelect label={modeItems.find(item => item.value === teachingMode)?.label ?? modeItems[0].label}
+          ariaLabel={tr({ zh: '授课方式', en: 'Teaching mode' })} value={teachingMode} items={modeItems}
+          onChange={value => { void setFilters({ teachingMode: TEACHING_MODES.find(mode => mode === value) ?? null }); }} showArrow keyboardListNavigation />
+        {locationItems.length > 1 && <CompactSelect label={locationItems.find(item => item.value === location)?.label ?? locationItems[0].label}
+          ariaLabel={tr({ zh: '地点', en: 'Location' })} value={location} items={locationItems}
+          onChange={value => { void setFilters({ location: value || null }); }} showArrow keyboardListNavigation />}
+        {specialtyItems.length > 1 && <CompactSelect label={specialtyItems.find(item => item.value === specialty)?.label ?? specialtyItems[0].label}
+          ariaLabel={tr({ zh: '擅长方向', en: 'Specialties' })} value={specialty} items={specialtyItems}
+          onChange={value => { void setFilters({ specialty: value || null }); }} showArrow keyboardListNavigation />}
+        {hasFilters && <button type="button" className="platform-button" onClick={() => { void setFilters({ q: null, teachingMode: null, location: null, specialty: null }); }}>{tr({ zh: '清除筛选', en: 'Clear filters' })}</button>}
+      </div>}
+      {!inPlatformShell && <div className="directory-toolbar"><SearchInput value={query} onChange={setQuery} className="directory-search" inputClassName="directory-search-input" placeholder={tr({ zh: '搜索姓名、地点或擅长方向', en: 'Search names, places, or specialties' })} /><label className="directory-kind-filter"><span>{tr({ zh: '类型', en: 'Type' })}</span><select className="directory-kind-control" value={kind} onChange={(event) => { void setKind(event.target.value as typeof kind); }}><option value="all">{tr({ zh: '全部', en: 'All' })}</option><option value="teacher">{tr({ zh: '魔方老师', en: 'Teachers' })}</option><option value="organization">{tr({ zh: '培训机构', en: 'Schools' })}</option></select></label></div>}
       <section className="directory-list" aria-label={inPlatformShell ? catalogTitle : tr({ zh: '老师与机构名录', en: 'Teacher and school directory' })}>
         {directoryLoading && <p className="directory-state"><LoadingIndicator>{tr({ zh: '正在加载名录…', en: 'Loading the directory…' })}</LoadingIndicator></p>}
         {!directoryLoading && loadError && <p className="directory-state directory-load-error">{loadError}</p>}
         {!inPlatformShell && !directoryLoading && !loadError && myLoadError && <p className="directory-state directory-load-error">{myLoadError}</p>}
         {!directoryLoading && !loadError && filtered.length === 0 && <div className={isCatalog ? undefined : "directory-state"}>
-          {isCatalog && !query.trim() ? <div className="platform-teacher-empty"><h2>{tr({ zh: '讲师陆续入驻中', en: 'More instructors are joining' })}</h2><div className="platform-write-actions"><AppLink className="platform-button platform-button-primary" href="/platform/courses" prefetch={false}>{tr({ zh: '浏览课程', en: 'Browse courses' })}</AppLink><AppLink className="platform-button" href="/platform/teachers/apply" prefetch={false}>{tr({ zh: '讲师入驻', en: 'Teach with us' })}</AppLink></div></div> : <p>{tr({ zh: '没有找到符合条件的资料。', en: 'No matching entries.' })}</p>}
+          {emptyCatalog ? <div className="platform-teacher-empty"><h2>{tr({ zh: '讲师陆续入驻中', en: 'More instructors are joining' })}</h2><AppLink className="platform-button platform-button-primary" href="/platform/courses" prefetch={false}>{tr({ zh: '浏览课程', en: 'Browse courses' })}</AppLink></div> : <p>{tr({ zh: '没有找到符合条件的资料。', en: 'No matching entries.' })}</p>}
         </div>}
         {!showDetails && filtered.length > 0 ? <div className="platform-course-grid">{filtered.map(entry => <PlatformInstructorCard key={entry.id} teacher={entry} heading="h2" catalog />)}</div>
-          : filtered.map((entry) => <DirectoryEntry key={entry.id} entry={entry} isAdmin={isAdmin} canEdit={!inPlatformShell && (isAdmin || myIds.has(entry.id))} scripts={scriptsByEntry.get(entry.id) ?? []} />)}
+          : filtered.map((entry) => <DirectoryEntry key={entry.id} entry={entry} isAdmin={isAdmin} canEdit={!inPlatformShell && (isAdmin || myIds.has(entry.id))} scripts={scriptsByEntry.get(entry.id) ?? []} showCourses={inPlatformShell} />)}
       </section>
     </Container>
   );

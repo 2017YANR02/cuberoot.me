@@ -35,6 +35,13 @@ import {
 } from '@/lib/teacher-directory-presentation';
 
 const MAX_IMAGES = 8;
+
+function directoryMutationError(cause: unknown, fallback: string) {
+  if (!(cause instanceof Error)) return fallback;
+  return cause.message === 'Published courses require a visible instructor profile'
+    ? tr({ zh: '还有公开课程关联到该讲师。请先将课程下架或改为不公开列出，再隐藏讲师资料。', en: 'This instructor has listed courses. Unlist or archive them before hiding the profile.' })
+    : cause.message;
+}
 const IMAGE_KINDS: { value: DirectoryImageKind; label: { zh: string; en: string } }[] = [
   { value: 'portrait', label: { zh: '个人形象', en: 'Portrait' } },
   { value: 'organization', label: { zh: '机构环境', en: 'Organization' } },
@@ -158,7 +165,7 @@ export default function TeacherDirectoryEditor({
       const saved = initial ? await updateTeacherDirectoryEntry(initial.id, payload) : await createTeacherDirectoryEntry(payload);
       onSaved?.(saved);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : tr({ zh: '保存失败。', en: 'Could not save.' }));
+      setError(directoryMutationError(cause, tr({ zh: '保存失败。', en: 'Could not save.' })));
     } finally {
       setSaving(false);
     }
@@ -172,7 +179,7 @@ export default function TeacherDirectoryEditor({
       await deleteTeacherDirectoryEntry(initial.id);
       onDeleted();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : tr({ zh: '删除失败。', en: 'Could not delete.' }));
+      setError(directoryMutationError(cause, tr({ zh: '删除失败。', en: 'Could not delete.' })));
       setSaving(false);
     }
   };
