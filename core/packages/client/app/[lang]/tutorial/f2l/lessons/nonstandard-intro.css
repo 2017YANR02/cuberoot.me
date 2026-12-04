@@ -1,6 +1,5 @@
 .f2l-concept-video { min-width: 0; }
 .f2l-terminology-stage { position: relative; }
-.f2l-concept-scene-number { position: absolute; top: 0; right: 0; font-size: .875rem; font-variant-numeric: tabular-nums; }
 .f2l-terminology-summary { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; gap: 40px; padding: 16px; text-align: center; }
 .f2l-terminology-triangle { position: relative; width: min(100%, 620px); height: 430px; flex-shrink: 0; margin-inline: auto; }
 .f2l-terminology-term { position: absolute; top: 36px; left: 50%; width: 140px; margin-left: -70px; transform: translate(var(--term-x, 0px), var(--term-y, 0px)); transition: transform 500ms cubic-bezier(.22, 1, .36, 1); }
@@ -61,7 +60,7 @@
   .f2l-concept-cube > .alg-sim-player { transition: none; }
   .f2l-concept-line { animation: none; }
 }
-.chat-bubble.f2l-concept-result { display: flex; align-items: center; gap: 6px; font-size: 1rem; }
+.chat-bubble.f2l-concept-result { display: flex; align-items: center; gap: 6px; font-size: 1rem; white-space: nowrap; }
 .f2l-concept-signal { display: flex; flex-shrink: 0; }
 .f2l-concept-result .f2l-concept-signal > div { position: static; inset: auto; }
 .f2l-concept-signal svg { width: 24px; height: 24px; }
@@ -77,16 +76,22 @@
 /* Shared rows keep annotations out of the cube/arrow alignment band. */
 .f2l-treatment-path { display: grid; grid-auto-flow: column; grid-template-columns: minmax(0, 1fr) minmax(56px, .7fr) minmax(0, 1fr) minmax(80px, .9fr) minmax(0, 1fr); grid-template-rows: auto var(--f2l-summary-art) auto; gap: 4px 8px; }
 .f2l-treatment-path figure, .f2l-treatment-link { grid-row: 1 / span 3; display: grid; grid-template-rows: subgrid; grid-template-columns: minmax(0, 1fr); justify-items: center; min-width: 0; margin: 0; }
-.f2l-treatment-path .puzzle-art { grid-row: 2; align-self: center; max-width: min(100%, var(--f2l-summary-art)); height: auto !important; }
+.f2l-page .f2l-treatment-path .puzzle-art { grid-row: 2; align-self: center; max-width: min(100%, var(--f2l-summary-art)); height: auto !important; }
 .f2l-treatment-path .puzzle-art > svg { width: 100%; height: auto; }
 .f2l-treatment-path figcaption { grid-row: 3; font-size: 1.125rem; line-height: 1.5; }
 .f2l-treatment-path small { display: block; color: var(--muted-foreground); font-size: .75rem; }
-.f2l-treatment-link { color: var(--muted-foreground); font-size: .875rem; overflow-wrap: anywhere; }
-.f2l-treatment-link svg { grid-row: 2; align-self: center; width: 100%; height: 24px; }
+.f2l-treatment-link { --f2l-arrow-size: 24px; --f2l-arrow-label-gap: 6px; color: var(--muted-foreground); font-size: .875rem; overflow-wrap: anywhere; }
+.f2l-treatment-link svg { grid-row: 2; align-self: center; width: 100%; height: var(--f2l-arrow-size); }
 .f2l-treatment-link > * { grid-column: 1; }
-/* Anchor labels six pixels from the arrow, without moving its center line. */
-.f2l-treatment-link > :is(span, strong) { grid-row: 2; align-self: center; transform: translateY(calc(50% + 18px)); }
-.f2l-treatment-link > strong { transform: translateY(calc(-50% - 18px)); }
+/* Anchor both annotations to the arrow's center line. */
+.f2l-treatment-link > :is(span, strong) {
+  --f2l-arrow-label-offset: calc(50% + var(--f2l-arrow-size) / 2 + var(--f2l-arrow-label-gap));
+  grid-row: 2;
+  align-self: center;
+  line-height: 1.35;
+}
+.f2l-treatment-link > span { transform: translateY(var(--f2l-arrow-label-offset)); }
+.f2l-treatment-link > strong { transform: translateY(calc(-1 * var(--f2l-arrow-label-offset))); }
 .f2l-treatment-link[data-adjustment='true'] { color: var(--accent); }
 .f2l-treatment-link strong { padding: 3px 9px; border-radius: 6px; background: var(--accent-soft); font-weight: 600; }
 .f2l-treatment-summary > p { margin: 0; font-size: 1.125rem; line-height: 1.8; white-space: pre-line; }
@@ -100,4 +105,48 @@
   .f2l-concept-scene { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .f2l-concept-caption { min-height: 180px; }
   .f2l-concept-caption p { font-size: 1.25rem; }
+}
+
+.f2l-treatment-path[data-step-count='1'] {
+  width: min(100%, 440px);
+  margin-inline: auto;
+  grid-template-columns: minmax(0, 1fr) minmax(56px, .65fr) minmax(0, 1fr);
+}
+
+@container tutorial-shot (min-width: 700px) and (height > 450px) {
+  .f2l-treatment-summary {
+    --f2l-summary-art: clamp(116px, min(20cqw, 26cqh), 208px);
+    gap: clamp(16px, 4cqh, 32px);
+  }
+  .f2l-treatment-paths {
+    width: min(100%, 900px);
+    gap: clamp(12px, 3cqh, 24px);
+  }
+  .f2l-treatment-path[data-step-count='1'] { width: min(100%, 680px); }
+  .f2l-page .f2l-treatment-path .puzzle-art {
+    width: min(100%, var(--f2l-summary-art)) !important;
+  }
+  .f2l-treatment-path figcaption,
+  .f2l-treatment-summary > p {
+    font-size: clamp(1.25rem, 3.8cqh, 1.5rem);
+    line-height: 1.45;
+  }
+  .f2l-treatment-path small { font-size: .875rem; }
+  .f2l-treatment-link {
+    --f2l-arrow-size: 30px;
+    font-size: clamp(1rem, 3cqh, 1.25rem);
+  }
+}
+
+@container tutorial-shot (max-width: 640px) or (max-height: 340px) {
+  .f2l-treatment-video .tutorial-cube-callout > .chat-bubble {
+    font-size: .875rem;
+    padding: 4px 8px;
+    line-height: 1.35;
+  }
+}
+@container tutorial-shot (width > 480px) and (max-height: 340px) {
+  .f2l-treatment-video .tutorial-cube-callout > .f2l-concept-comparison {
+    --tutorial-callout-side-lines: 4;
+  }
 }

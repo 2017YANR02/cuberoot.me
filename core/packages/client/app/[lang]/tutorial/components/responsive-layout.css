@@ -41,31 +41,6 @@
   white-space: pre-line;
 }
 
-/* Treatment keeps the cube, its bubble and reference together above the transport. */
-@media (max-width: 760px) {
-  .f2l-page .f2l-treatment-video .f2l-video-stage > .f2l-concept-scene[data-tutorial-layout='C'] {
-    --tutorial-cube-chrome: 72px;
-    grid-template-rows: auto auto minmax(0, 1fr);
-    align-content: start;
-    gap: 8px;
-  }
-  .f2l-page .f2l-treatment-video .f2l-video-stage > .f2l-concept-scene[data-tutorial-layout='C'] > .f2l-concept-cube {
-    display: flex; flex-direction: column; align-items: center;
-    width: 100%; height: auto; aspect-ratio: auto; max-width: none;
-  }
-  .f2l-page .f2l-treatment-video .f2l-concept-cube > .alg-sim-player.is-fill {
-    position: relative; inset: auto; flex: none; padding: 0; min-height: 0;
-    width: min(100%, var(--tutorial-cube-budget)); height: auto; aspect-ratio: 1;
-  }
-  .f2l-page .f2l-treatment-video .f2l-video-stage [data-tutorial-layout='C'] > .f2l-concept-caption {
-    display: block; justify-content: start; align-self: stretch; padding: 0;
-    min-height: 0; overflow-y: auto;
-  }
-  .f2l-page .f2l-treatment-video .f2l-concept-reference { flex-shrink: 0; }
-  .f2l-page .f2l-treatment-video .f2l-concept-caption .f2l-concept-explanation {
-    flex: none; justify-content: start;
-  }
-}
 .f2l-page .f2l-video-viewport {
   display: block;
   container: tutorial-shot / size;
@@ -112,24 +87,6 @@
 }
 .f2l-page .f2l-video-stage .f2l-intro-methods[data-stage='cross'] :is(.f2l-intro-result-slot, .f2l-practice-segments) { display: none; }
 
-@container tutorial-shot (max-width: 400px) and (max-height: 365px) {
-  .f2l-page .f2l-treatment-video .f2l-video-stage > .f2l-concept-scene:has(> [data-bubble-target='edge']) {
-    gap: 4px;
-  }
-  .f2l-page .f2l-treatment-video .f2l-video-stage .chat-bubble.f2l-concept-comparison {
-    font-size: .9375rem; line-height: 1.4;
-  }
-  .f2l-page .f2l-treatment-video .f2l-video-stage [data-bubble-target='edge'] + .f2l-concept-caption p {
-    line-height: 1.4;
-  }
-  .f2l-page .f2l-treatment-video .f2l-video-stage .f2l-concept-scene:not([data-tutorial-layout='A'], [data-tutorial-layout='B']) [data-bubble-target='edge'] + .f2l-concept-caption p {
-    font-size: 1rem;
-  }
-  .f2l-page .f2l-treatment-video .f2l-video-stage [data-bubble-target='edge'] + .f2l-concept-caption .f2l-concept-reference {
-    grid-template-columns: 48px minmax(0, 1fr);
-  }
-}
-
 @media (max-width: 760px) {
   .f2l-page:has(.f2l-video-viewport) {
     height: 100dvh; display: grid; grid-template-columns: minmax(0, 1fr);
@@ -144,9 +101,6 @@
   .f2l-page .f2l-video-stage > :is(.f2l-concept-scene, .f2l-study-lesson):is([data-tutorial-layout='A'], [data-tutorial-layout='B'], [data-tutorial-layout='C']) {
     grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr);
     align-items: stretch; gap: 8px;
-  }
-  .f2l-page .f2l-video-stage > .f2l-concept-scene[data-tutorial-layout='C'] .f2l-concept-scene-number {
-    position: static; inset: auto; grid-column: 1 / -1; text-align: end;
   }
   .f2l-page .f2l-video-stage > .f2l-study-lesson .f2l-demo { min-height: 0; }
 
@@ -177,15 +131,6 @@
   .f2l-page .f2l-terminology-description p { font-size: 1rem; }
 }
 
-/* A dense closing reference becomes two shots, driven by the original clock:
-   both paths remain together; the conclusion follows without a second timer. */
-@container tutorial-shot (max-height: 450px) {
-  .f2l-page [data-summary-part='paths'] .f2l-treatment-summary > p { display: none; }
-  .f2l-page [data-summary-part='caption'] .f2l-treatment-paths { display: none; }
-  .f2l-page [data-summary-part='caption'] .f2l-treatment-summary > p { font-size: 1.25rem; }
-  .f2l-page .f2l-treatment-summary { height: 100%; box-sizing: border-box; }
-}
-
 .f2l-page .f2l-video-stage .f2l-intro-methods > .f2l-intro-method,
 .f2l-page .f2l-video-stage .f2l-intro-methods .f2l-lbl-intro { height: 100%; min-height: 0; }
 
@@ -209,11 +154,6 @@
 .f2l-page .f2l-video-stage > .f2l-concept-scene[data-summary='true'] { grid-template-rows: minmax(0, 1fr); }
 .f2l-page .f2l-video-stage > .f2l-concept-scene[data-summary='true'] > :is(.f2l-concept-cube, .f2l-concept-caption) { display: none; }
 .f2l-page .f2l-intro-result-slot { display: grid; place-items: center; min-height: 3lh; font-size: .875rem; line-height: 1.5; }
-@container tutorial-shot (max-width: 560px) {
-  .f2l-page .f2l-video-stage > .f2l-concept-scene[data-summary='true'] .f2l-concept-scene-number { position: static; inset: auto; grid-column: 1 / -1; text-align: end; }
-  .f2l-page .f2l-video-stage > .f2l-concept-scene[data-summary='true']:has(.f2l-concept-scene-number) { grid-template-rows: auto minmax(0, 1fr); }
-}
-
 .f2l-page .f2l-video-stage .f2l-intro-methods { box-sizing: border-box; }
 .f2l-page .f2l-video-stage .f2l-intro-methods .f2l-concept-scene { grid-template-rows: minmax(0, 1fr) auto; }
 .f2l-page .f2l-video-stage .f2l-intro-methods[data-stage='cross'] .f2l-intro-cube-slot { display: contents; }
@@ -254,16 +194,12 @@
   .f2l-page .f2l-video-stage .f2l-concept-reference { grid-template-columns: 64px minmax(0, 1fr); padding: 4px; }
 }
 
-@container tutorial-shot (max-width: 560px) {
-}
-
 /* Very short landscape windows cannot contain the full lesson chrome and a
    readable reference. Keep transport reachable and allow the stage to scroll. */
 @media (max-height: 500px) and (min-width: 761px) {
   .f2l-page:not(.f2l-practice-page) .f2l-video-viewport { overflow-y: auto; overscroll-behavior-y: contain; }
   .f2l-page .f2l-video-stage { min-height: 300px; }
   .f2l-page .f2l-video-stage > :is(.f2l-concept-scene, .f2l-study-lesson) { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr); }
-  .f2l-page .f2l-video-stage > .f2l-concept-scene:has(.f2l-concept-scene-number) { grid-template-rows: auto minmax(0, 1fr); }
   .f2l-page .f2l-video-stage > .f2l-concept-scene[data-summary='true'] { grid-template-columns: minmax(0, 1fr); }
 }
 
@@ -578,9 +514,6 @@
     grid-template-rows: auto minmax(56px, .8fr) minmax(88px, 1fr);
     align-items: stretch; align-content: stretch; gap: 4px;
   }
-  .f2l-page .f2l-video-stage > [data-tutorial-layout='C'] > .f2l-concept-scene-number {
-    position: static; inset: auto; grid-column: 1; text-align: end;
-  }
   .f2l-page .f2l-video-stage > [data-tutorial-layout='C'] > .f2l-concept-cube {
     display: flex; flex-direction: column; align-items: center; justify-content: safe center;
     width: 100%; height: 100%; min-height: 0; max-height: 100%; aspect-ratio: auto;
@@ -686,9 +619,6 @@
       grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
       grid-template-rows: auto minmax(0, 1fr);
       align-items: stretch; align-content: stretch; gap: 0 12px;
-    }
-    .f2l-page .f2l-video-stage > [data-tutorial-layout='C'] > .f2l-concept-scene-number {
-      grid-column: 1; grid-row: 1; text-align: start;
     }
     .f2l-page .f2l-video-stage > [data-tutorial-layout='C'] > .f2l-concept-cube {
       grid-column: 1; grid-row: 2;
@@ -796,5 +726,180 @@
   .f2l-page .f2l-study-main > [data-tutorial-layout='F'] .f2l-free-formulas {
     grid-area: 2 / 2;
     padding-top: 0;
+  }
+}
+
+/* Reserve room above the cube for the recognition callout on narrow portrait screens. */
+@media (max-width: 760px) and (orientation: portrait) {
+  .f2l-page .f2l-recognition-video .f2l-video-stage > .f2l-concept-scene[data-tutorial-layout='A'] {
+    --tutorial-cube-chrome: 56px;
+  }
+  .f2l-page .f2l-recognition-video .f2l-video-stage > [data-tutorial-layout='A'] > .f2l-concept-cube {
+    margin-block-start: 48px;
+  }
+}
+
+@media (orientation: landscape) {
+  @container tutorial-shot (max-height: 235px) {
+    .f2l-page .f2l-recognition-video .f2l-video-stage > [data-tutorial-layout='A'] > .f2l-concept-cube {
+      justify-self: start;
+    }
+  }
+}
+
+/* The treatment film uses the stage's available space below the lesson chrome. */
+.f2l-page .f2l-treatment-video .f2l-video-stage {
+  min-height: 0;
+}
+.f2l-page .f2l-treatment-video .f2l-video-stage > .f2l-concept-scene[data-tutorial-layout='C'] {
+  --tutorial-cube-budget: min(350px, 90cqh, 75cqw);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: clamp(8px, 3cqw, 32px);
+}
+.f2l-page .f2l-treatment-video .f2l-video-stage > [data-tutorial-layout='C'] > .f2l-concept-cube {
+  grid-area: 1 / 1;
+  width: min(100%, var(--tutorial-cube-budget));
+  height: auto;
+  max-height: none;
+  aspect-ratio: 1;
+  align-self: center;
+  margin: 0;
+}
+.f2l-page .f2l-treatment-video .f2l-video-stage .f2l-concept-cube > .alg-sim-player.is-fill {
+  position: relative;
+  inset: auto;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+}
+.f2l-page .f2l-treatment-video .f2l-video-stage > [data-tutorial-layout='C'] > .f2l-concept-caption {
+  --tutorial-compact-reference: 0;
+  grid-area: 1 / 2;
+  display: flex;
+  flex-direction: column;
+  justify-content: safe center;
+  align-self: stretch;
+  gap: clamp(6px, 3cqh, 20px);
+  height: auto;
+  padding: 4px 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  text-align: start;
+}
+.f2l-page .f2l-treatment-video .f2l-concept-caption .f2l-concept-explanation {
+  display: block;
+  flex: none;
+}
+.f2l-page .f2l-treatment-video .f2l-video-stage .f2l-concept-caption p {
+  font-size: clamp(1.25rem, min(3.2cqw, 8cqh), 1.5rem);
+  line-height: 1.45;
+  font-weight: 500;
+}
+.f2l-page .f2l-treatment-video .f2l-video-stage .f2l-concept-reference {
+  grid-template-columns: clamp(42px, min(15cqw, 32cqh), 96px) minmax(0, 1fr);
+  gap: clamp(8px, 2cqw, 16px);
+  flex: none;
+  margin: 0;
+  padding: clamp(6px, 2cqh, 14px);
+}
+.f2l-page .f2l-treatment-video .f2l-concept-reference figcaption > strong {
+  display: block;
+  margin-block-end: 2px;
+  font-size: .9375rem;
+}
+.f2l-page .f2l-treatment-video .f2l-concept-reference .alg-formula-row {
+  --alg-formula-row-inset: 0px;
+}
+.f2l-treatment-summary-pane {
+  align-self: stretch;
+  height: 100%;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior-y: contain;
+}
+.f2l-treatment-summary-pane > .f2l-treatment-summary {
+  box-sizing: border-box;
+  justify-content: safe center;
+  min-height: 100%;
+}
+@container tutorial-shot (max-width: 480px) and (min-height: 235px) {
+  .f2l-page .f2l-treatment-video .f2l-video-stage > .f2l-concept-scene[data-tutorial-layout='C'] {
+    --tutorial-cube-budget: min(312px, 74cqw, calc(48cqh - 28px), max(72px, calc(100cqh - 220px)));
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, max-content);
+    align-content: center;
+    gap: clamp(4px, 2cqh, 16px);
+  }
+  .f2l-page .f2l-treatment-video .f2l-video-stage > [data-tutorial-layout='C'] > .f2l-concept-cube {
+    margin-block-start: 52px;
+  }
+  .f2l-page .f2l-treatment-video .f2l-video-stage > [data-tutorial-layout='C'] > .f2l-concept-caption {
+    grid-area: 2 / 1;
+    align-items: stretch;
+    width: min(100%, 360px);
+    justify-self: center;
+    text-align: center;
+  }
+}
+@container tutorial-shot (width > 480px) and (max-height: 340px) {
+  /* Leave room for a sticker callout between the main cube and the copy column. */
+  .f2l-page .f2l-treatment-video .f2l-video-stage > [data-tutorial-layout='C'] > .f2l-concept-cube {
+    justify-self: start;
+    margin-inline-start: clamp(0px, calc((100cqw - 560px) * .1), 32px);
+  }
+}
+@container tutorial-shot (width > 480px) and (235px < height <= 340px) {
+  .f2l-page .f2l-treatment-video .f2l-video-stage > [data-tutorial-layout='C'] > .f2l-concept-cube {
+    margin-block-start: min(24px, calc(100cqh - var(--tutorial-cube-budget)));
+  }
+}
+@container tutorial-shot (max-height: 450px) {
+  .f2l-treatment-summary-pane > .f2l-treatment-summary {
+    --f2l-summary-art: clamp(32px, calc((100cqh - 170px) / 2), 88px);
+    gap: clamp(6px, 3cqh, 14px);
+    padding: 2px 4px;
+  }
+  .f2l-treatment-summary-pane .f2l-treatment-summary > p {
+    font-size: .9375rem;
+    line-height: 1.45;
+  }
+  .f2l-treatment-summary-pane .f2l-treatment-paths { gap: clamp(8px, 2cqh, 12px); width: min(100%, 560px); }
+  .f2l-treatment-summary-pane .f2l-treatment-path { row-gap: 2px; }
+  .f2l-treatment-summary-pane .f2l-treatment-path figcaption { font-size: .875rem; line-height: 1.25; }
+  .f2l-treatment-summary-pane .f2l-treatment-link {
+    --f2l-arrow-size: 18px;
+    --f2l-arrow-label-gap: 3px;
+    font-size: .75rem;
+  }
+  .f2l-treatment-summary-pane .f2l-treatment-link strong { padding: 1px 4px; line-height: 1.2; }
+}
+@container tutorial-shot (min-width: 460px) and (max-height: 340px) {
+  .f2l-treatment-summary-pane > .f2l-treatment-summary {
+    --f2l-summary-art: clamp(32px, calc((100cqh - 78px) / 2), 88px);
+    display: grid;
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+    align-items: center;
+    align-content: safe center;
+    column-gap: clamp(8px, 3cqw, 28px);
+    padding-inline: 4px;
+  }
+  .f2l-treatment-summary-pane .f2l-treatment-summary > p {
+    text-align: start;
+    font-size: clamp(.875rem, 1.8cqw, 1.0625rem);
+  }
+}
+@container tutorial-shot (max-height: 180px) {
+  .f2l-page .f2l-treatment-video .f2l-video-stage > [data-tutorial-layout='C'] > .f2l-concept-caption {
+    gap: 4px;
+    padding-block: 2px;
+  }
+  .f2l-page .f2l-treatment-video .f2l-video-stage .f2l-concept-caption p {
+    font-size: 1.125rem;
+    line-height: 1.35;
+  }
+  .f2l-page .f2l-treatment-video .f2l-video-stage .f2l-concept-reference {
+    grid-template-columns: 42px minmax(0, 1fr);
+    padding-block: 4px;
   }
 }

@@ -4,6 +4,18 @@ import type { LocalizedText } from './chapters';
 import { CUBE_COLOR_NAMES } from '@/lib/cube-colors';
 import { orientedFaceColors } from '@/lib/cube-orientation';
 
+export type NonstandardSummaryCube = {
+  setup: string;
+  label: LocalizedText;
+  note?: LocalizedText;
+  alt?: LocalizedText;
+};
+
+export type NonstandardSummaryRow = {
+  start: NonstandardSummaryCube;
+  steps: readonly { action: LocalizedText; adjustment?: LocalizedText; result: NonstandardSummaryCube }[];
+};
+
 export interface NonstandardIntroScene {
   caption: LocalizedText;
   setup: string;
@@ -35,7 +47,7 @@ export interface NonstandardIntroScene {
   bubbleAt?: number;
   reference?: { setup: string; label: LocalizedText; alg?: string; segments?: readonly string[] };
   activeReferenceSegment?: number;
-  comparisonSummary?: { standard: string; nonstandard: string; paired: string; unaligned: string };
+  comparisonSummary?: readonly NonstandardSummaryRow[];
   beats?: readonly {
     at: number;
     caption: LocalizedText;
@@ -155,12 +167,19 @@ export function nonstandardIntroScenes(edgeSetup: string, cornerSetup: string, o
   ];
   if (!terminologyOnly) {
     // Briefly recall the three standard placements, then introduce the two non-standard examples.
-    const recap = scenes.filter(scene => scene.result === 'standard').map((scene, index) => ({
+    const recapCaptions: LocalizedText[] = [
+      { zh: '一组棱角可以都在顶层', en: 'Both pieces of an F2L pair can be in the top layer' },
+      { zh: '可以一个在顶层、一个在目标槽内', en: 'One can be in the top layer and the other in their target slot' },
+      { zh: '或者两个都在目标槽内', en: 'Or both can be in their target slot' },
+    ];
+    const recap = scenes.filter(scene => scene.result === 'standard').map((scene, index): NonstandardIntroScene => ({
       ...scene,
-      duration: 2500,
-      caption: index === 0
-        ? { zh: '我们已经学过标态的概念', en: 'We have already learned what a standard case is' }
-        : scene.caption,
+      duration: index === 0 ? 5500 : 3000,
+      caption: recapCaptions[index],
+      beats: index === 0 ? [
+        { at: 0, caption: { zh: '我们已经学过标态的概念', en: 'We have already learned what a standard case is' }, highlight: [] },
+        { at: 2500, caption: recapCaptions[0], highlight: [] },
+      ] : undefined,
     }));
     return [...recap, ...scenes.filter(scene => scene.result === 'nonstandard')];
   }

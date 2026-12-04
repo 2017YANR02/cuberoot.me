@@ -1,38 +1,36 @@
-import { useMemo } from 'react';
+import { Fragment, useMemo } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { VisualCube } from '@/components/VisualCube';
-import { tr, T } from '@/i18n/tr';
-import type { NonstandardIntroScene } from '../data/nonstandard-intro';
+import { tr } from '@/i18n/tr';
+import type { NonstandardSummaryCube, NonstandardSummaryRow } from '../data/nonstandard-intro';
 import type { LocalizedText } from '../data/chapters';
 import { f2lDiagramFacelets } from '../lib/cube-preview';
 
-export default function NonstandardSummary({ states, orientation, caption }: {
-  states: NonNullable<NonstandardIntroScene['comparisonSummary']>; orientation: string; caption: LocalizedText;
+function SummaryCube({ cube, facelets }: { cube: NonstandardSummaryCube; facelets: string }) {
+  return <figure>
+    <VisualCube local view="iso" size={104} faceletColors={facelets} alt={tr(cube.alt ?? cube.label)} />
+    <figcaption>{tr(cube.label)}{cube.note && <small>{tr(cube.note)}</small>}</figcaption>
+  </figure>;
+}
+
+export default function NonstandardSummary({ rows, orientation, caption }: {
+  rows: readonly NonstandardSummaryRow[]; orientation: string; caption: LocalizedText;
 }) {
-  const rows = useMemo(() => [
-    { label: { zh: '标态 T', en: 'Standard T' }, adjustment: false, setups: [states.standard, states.paired, ''] },
-    { label: { zh: '非标 T', en: 'Non-standard T' }, adjustment: true, setups: [states.nonstandard, states.unaligned, ''] },
-  ].map(row => ({ ...row, diagrams: row.setups.map(setup => f2lDiagramFacelets(setup, orientation)) })), [states, orientation]);
+  const diagrams = useMemo(() => rows.map(row =>
+    [row.start, ...row.steps.map(step => step.result)].map(cube => f2lDiagramFacelets(cube.setup, orientation))), [rows, orientation]);
   return <div className="f2l-treatment-summary" role="group" aria-label={tr({ zh: '转化路径总结', en: 'Transformation paths: summary' })}>
-    <div className="f2l-treatment-paths">{rows.map(row => <div className="f2l-treatment-path" key={row.label.en}>
-      <figure>
-        <VisualCube local view="iso" size={104} faceletColors={row.diagrams[0]} alt={tr(row.label)} />
-        <figcaption>{tr(row.label)}</figcaption>
-      </figure>
-      <div className="f2l-treatment-link"><span><T zh="前段转化" en="Transform" /></span><ArrowRight aria-hidden="true" /></div>
-      <figure>
-        <VisualCube local view="iso" size={104} faceletColors={row.diagrams[1]} alt={tr(row.adjustment ? { zh: 'A+，待顶面调整', en: 'A+, before U-layer alignment' } : { zh: 'A+', en: 'A+' })} />
-        <figcaption>A+{row.adjustment && <small><T zh="待对位" en="To align" /></small>}</figcaption>
-      </figure>
-      <div className="f2l-treatment-link" data-adjustment={row.adjustment}>
-        {row.adjustment && <strong><T zh="U' 调整" en="U' adjustment" /></strong>}
-        <ArrowRight aria-hidden="true" /><span><T zh="三步复原" en="Three-move finish" /></span>
+    <div className="f2l-treatment-paths">{rows.map((row, rowIndex) => (
+      <div className="f2l-treatment-path" data-step-count={row.steps.length} key={row.steps[0].result.label.en + row.start.label.en}>
+        <SummaryCube cube={row.start} facelets={diagrams[rowIndex][0]} />
+        {row.steps.map((step, stepIndex) => <Fragment key={step.action.en}>
+          <div className="f2l-treatment-link" data-adjustment={step.adjustment ? true : undefined}>
+            {step.adjustment && <strong>{tr(step.adjustment)}</strong>}
+            <ArrowRight aria-hidden="true" /><span>{tr(step.action)}</span>
+          </div>
+          <SummaryCube cube={step.result} facelets={diagrams[rowIndex][stepIndex + 1]} />
+        </Fragment>)}
       </div>
-      <figure>
-        <VisualCube local view="iso" size={104} faceletColors={row.diagrams[2]} alt={tr({ zh: '目标棱角已还原', en: 'Target pair solved' })} />
-        <figcaption><T zh="复原" en="Solved" /></figcaption>
-      </figure>
-    </div>)}</div>
+    ))}</div>
     <p>{tr(caption)}</p>
   </div>;
 }

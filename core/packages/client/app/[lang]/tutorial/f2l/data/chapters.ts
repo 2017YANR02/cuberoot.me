@@ -41,6 +41,22 @@ const introChapter = {
     ]
 } as const satisfies ChapterContent;
 
+const nonstandardDefinition = {
+  zh: '如果目标棱或角跑到了其他槽里，就叫作非标情况',
+  en: 'If the target edge or corner is in another slot, this is a non-standard case.',
+};
+
+const nonstandardSharedTips = [
+  {
+    zh: '非标到标态的转化非常灵活，熟练后就不必拘泥于特定解法',
+    en: 'There are many ways to turn a non-standard case into a standard one. With practice, you will no longer need to stick to a particular method.',
+  },
+  {
+    zh: '适合自己的解法才是最好的',
+    en: 'The best method is the one that works for you',
+  },
+] as const;
+
 const chapters = [
   introChapter,
   {
@@ -265,14 +281,14 @@ const chapters = [
     },
     "answer": [
       {
-        "zh": "整体转动魔方，把卡住目标块的槽转到右前方，做 R U R′。如果另一块反而进入了这个槽，再做一次。",
-        "en": "Rotate the whole cube to bring the slot containing the trapped target piece to the front-right, then do R U R′. If the other target piece enters that slot, do it once more."
+        "zh": "整体转动魔方，把卡住目标块的槽转到右前方，做 R U R'。如果另一块反而进入了这个槽，再做一次。",
+        "en": "Rotate the whole cube to bring the slot containing the trapped target piece to the front-right, then do R U R'. If the other target piece enters that slot, do it once more."
       }
     ],
     "tips": [
       {
-        "zh": "如果目标棱或角跑到了其他槽里，就叫作非标情况\n先把它们取到顶层（或目标 FR槽），便能按标态继续学习",
-        "en": "If the target edge or corner is in another slot, this is a non-standard case. Bring the pieces to the top layer or the target FR slot, then continue with a standard case."
+        "zh": `${nonstandardDefinition.zh}\n先把它们取到顶层（或目标 FR槽），便能按标态继续学习`,
+        "en": `${nonstandardDefinition.en} Bring the pieces to the top layer or the target FR slot, then continue with a standard case.`
       },
       {
         "zh": "此处只练习取出，不接着复原整对",
@@ -283,17 +299,10 @@ const chapters = [
         "en": "Focus on mastering the basic method first. There is no need to memorize the optimized methods yet; these improvements will become intuitive with practice."
       },
       {
-        "zh": "(R U R′)(R U R′) 和 R U2 R′ 实际上等效，消除了冗余步骤，是一个很好的优化例子",
-        "en": "(R U R′)(R U R′) is equivalent to R U2 R′. Removing the redundant moves is a good example of optimization."
+        "zh": "(R U R')(R U R') 和 R U2 R' 实际上等效，消除了冗余步骤，是一个很好的优化例子",
+        "en": "(R U R')(R U R') is equivalent to R U2 R'. Removing the redundant moves is a good example of optimization."
       },
-      {
-        "zh": "非标到标态的转化非常灵活，熟练后就不必拘泥于特定解法",
-        "en": "There are many ways to turn a non-standard case into a standard one. With practice, you will no longer need to stick to a particular method."
-      },
-      {
-        "zh": "适合自己的解法才是最好的",
-        "en": "The best method is the one that works for you"
-      },
+      ...nonstandardSharedTips,
       {
         "zh": "两种方法都只演示取出，不要求最后得到完全相同的顶层位置",
         "en": "Both methods only demonstrate extraction; they do not need to leave the pieces in exactly the same top-layer positions"
@@ -324,6 +333,7 @@ export const F2L_CHAPTERS = [
       zh: '先看棱和角的相对位置，找到相似的标态，借用它的转化方式。',
       en: 'Look at the relative positions of the edge and corner, then find a similar standard case and use the same approach to transform it.',
     }],
+    tips: [nonstandardDefinition, ...nonstandardSharedTips],
   } : chapter),
   { ...chapters.find(chapter => chapter.id === 'lesson-4')!, id: 'lesson-17' },
 ] as const satisfies readonly ChapterContent[];

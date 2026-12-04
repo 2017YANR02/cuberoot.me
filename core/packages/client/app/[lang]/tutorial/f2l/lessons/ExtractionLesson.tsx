@@ -12,9 +12,13 @@ import { f2lNonstandardExamples, f2lSmartExtraction } from '../lib/curriculum';
 import StudyActions from '../components/StudyActions';
 import SectionNavigation from '../components/SectionNavigation';
 import NonstandardIntro from './NonstandardIntro';
-import { nonstandardTreatmentScenes, NONSTANDARD_TREATMENT_TITLE } from '../data/nonstandard-treatment';
+import {
+  nonstandardTreatmentScenes, separateSlotsTreatmentScenes,
+  NONSTANDARD_TREATMENT_TITLE, NONSTANDARD_TREATMENT_1_TITLE, NONSTANDARD_TREATMENT_2_TITLE,
+} from '../data/nonstandard-treatment';
 
 const NO_STOPS: readonly number[] = [];
+const INTRO_TITLE = { zh: '认识非标', en: 'Recognizing non-standard cases' };
 const EXTRACTION_TITLES = {
   edge: { zh: '棱在其他槽内', en: 'Edge in another slot' },
   corner: { zh: '角在其他槽内', en: 'Corner in another slot' },
@@ -26,25 +30,44 @@ export default function ExtractionLesson({ orientation, pauseBetween, onNextChap
   orientation: string; pauseBetween: boolean; onNextChapter: () => void; includeExamples?: boolean;
 }) {
   const [extractionKind, setExtractionKind] = useState<keyof typeof EXTRACTION_TITLES>('edge');
-  const [section, setSection] = useQueryState('section', parseAsStringEnum(['intro', 'treatment', 'examples']).withDefault('intro'));
-  const video = section === 'examples' ? (includeExamples ? null : 'intro') : section;
-  const setVideo = (next: 'intro' | 'treatment' | null) => void setSection(next ?? 'examples');
+  const [section, setSection] = useQueryState('section', parseAsStringEnum(['intro', 'treatment', 'treatment-2', 'examples']).withDefault('intro'));
+  const video = section === 'examples' ? (includeExamples ? null : 'intro')
+    : section === 'treatment-2' && includeExamples ? 'treatment' : section;
+  const setVideo = (next: typeof video) => void setSection(next ?? 'examples');
   const [extractionIndices, setExtractionIndices] = useState<Record<string, number>>({});
   const examples = useMemo(() => f2lNonstandardExamples(8), []);
   const treatmentScenes = useMemo(() => nonstandardTreatmentScenes(orientation), [orientation]);
+  const separateSlotsScenes = useMemo(() => video === 'treatment-2'
+    ? separateSlotsTreatmentScenes() : [], [video]);
   const extractionChoices = examples.filter(example => example.kind === extractionKind);
   const extractionIndex = extractionIndices[extractionKind] ?? 0;
   const extraction = extractionChoices[extractionIndex];
-  const smartExtraction = useMemo(() => extraction ? f2lSmartExtraction(extraction.setup) : '', [extraction]);
+  const smartExtraction = useMemo(() => !video && extraction ? f2lSmartExtraction(extraction.setup) : '', [extraction, video]);
   const kinds = Object.keys(EXTRACTION_TITLES) as (keyof typeof EXTRACTION_TITLES)[];
+  const treatmentTitle = includeExamples ? NONSTANDARD_TREATMENT_TITLE : NONSTANDARD_TREATMENT_1_TITLE;
+  const videos = [
+    { id: 'intro', title: INTRO_TITLE },
+    { id: 'treatment', title: treatmentTitle },
+    ...(includeExamples ? [] : [{ id: 'treatment-2', title: NONSTANDARD_TREATMENT_2_TITLE }] as const),
+  ] as const;
+  const videoIndex = videos.findIndex(item => item.id === video);
+  const selectedTitle = videoIndex < 0 ? EXTRACTION_TITLES[extractionKind] : videos[videoIndex].title;
   return <>
     <TutorialNavigationShell className="f2l-study-layout">
 
-      <SectionNavigation label={tr(video === 'intro' ? { zh: '认识非标', en: 'Recognizing non-standard cases' }
-        : video === 'treatment' ? NONSTANDARD_TREATMENT_TITLE : EXTRACTION_TITLES[extractionKind])} items={[{ id: 'section-0', label: tr({ zh: "认识非标", en: "Recognizing non-standard cases" }), active: video === 'intro', onSelect: () => setVideo('intro') }, { id: 'section-1', label: tr(NONSTANDARD_TREATMENT_TITLE), active: video === 'treatment', onSelect: () => setVideo('treatment') }, ...(includeExamples ? kinds.map((kind) => ({ id: String(kind), label: tr(EXTRACTION_TITLES[kind]), active: !video && extractionKind === kind, onSelect: () => { setVideo(null); setExtractionKind(kind); }, icon: <VisualCube view="iso" size={36} faceletColors={f2lDiagramFacelets(examples.find(item => item.kind === kind)!.setup, orientation)} alt=""/> })) : [])]} />
+      <SectionNavigation label={tr(selectedTitle)} items={[
+        ...videos.map(({ id, title }) => ({ id, label: tr(title), active: video === id, onSelect: () => setVideo(id) })),
+        ...(includeExamples ? kinds.map(kind => ({
+          id: kind, label: tr(EXTRACTION_TITLES[kind]), active: !video && extractionKind === kind,
+          onSelect: () => { setVideo(null); setExtractionKind(kind); },
+          icon: <VisualCube view="iso" size={36} faceletColors={f2lDiagramFacelets(examples.find(item => item.kind === kind)!.setup, orientation)} alt="" />,
+        })) : []),
+      ]} />
       <div className="f2l-study-main">
         {video === 'treatment' ? <NonstandardIntro key={`treatment:${orientation}`} orientation={orientation}
-          scenes={treatmentScenes} title={NONSTANDARD_TREATMENT_TITLE} showSceneNumber compactReference />
+          scenes={treatmentScenes} title={treatmentTitle} compactReference />
+        : video === 'treatment-2' ? <NonstandardIntro key={`treatment-2:${orientation}`} orientation={orientation}
+          scenes={separateSlotsScenes} title={NONSTANDARD_TREATMENT_2_TITLE} />
         : video === 'intro' ? <NonstandardIntro key={orientation} orientation={orientation}
           edgeSetup={examples.find(item => item.kind === 'edge')!.setup}
           cornerSetup={examples.find(item => item.kind === 'corner')!.setup} /> : extraction && <>
@@ -59,10 +82,11 @@ export default function ExtractionLesson({ orientation, pauseBetween, onNextChap
             <h3>{method.title}</h3>
           </section>)}</div>
         </>}
-        <StudyActions onPrevious={video === 'intro' ? undefined : video === 'treatment' ? () => setVideo('intro') : kinds.indexOf(extractionKind) > 0
+        <StudyActions onPrevious={video === 'intro' ? undefined : video ? () => setVideo(videos[videoIndex - 1].id) : kinds.indexOf(extractionKind) > 0
           ? () => setExtractionKind(kinds[kinds.indexOf(extractionKind) - 1]) : () => setVideo('treatment')} onContinue={() => {
-          if (video === 'intro') { setVideo('treatment'); return; }
-          if (video === 'treatment') {
+          if (video) {
+            const next = videos[videoIndex + 1];
+            if (next) { setVideo(next.id); return; }
             if (includeExamples) { setVideo(null); setExtractionKind('edge'); }
             else onNextChapter();
             return;
