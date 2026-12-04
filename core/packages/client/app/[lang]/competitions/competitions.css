@@ -175,17 +175,10 @@
   border-bottom: 1px solid var(--border-default);
   border-image: linear-gradient(var(--border-default), var(--border-default)) 1 / 0 0 1px / 0 100vmax;
 }
-.competition-lobby-brand {
-  display: flex;
+.competition-lobby-back {
   grid-column: 1;
   grid-row: 1;
-  align-items: center;
-  gap: 5px;
-  font-size: 1rem;
-  font-weight: 670;
-  letter-spacing: -.025em;
 }
-.competition-lobby-brand .back-home.competition-center-back { position: static; inset: auto; transform: none; flex: none; }
 .competition-lobby-role-actions {
   display: flex;
   align-items: center;
@@ -199,7 +192,6 @@
   border-radius: 8px;
   font-size: .8125rem;
 }
-.competition-lobby-brand .competition-center-back img { display: block; width: 32px; height: 32px; }
 .competition-lobby > .competition-center-title {
   margin: 30px 0 21px;
   font-size: 2.625rem;

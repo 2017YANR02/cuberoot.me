@@ -7,7 +7,6 @@ import {
   type CompetitionCubePhase, type NetBattleCredentials, type Solve,
 } from '@cuberoot/shared/timer';
 import { fromFaceletString } from '@cuberoot/shared/timer/reconstruct/state';
-import type { Solve333 } from '@cuberoot/shared/smart-cube/anchor';
 import { smartCubeTargetFacelets, SOLVED_SMART_CUBE_FACELETS } from '@cuberoot/shared/smart-cube/cubie';
 import { createSmartCubeGuidanceController, type SmartCubeGuidanceState } from '@cuberoot/shared/smart-cube/scramble-guidance';
 import { mirrorForBrand, sensorBasisForBrand, type Quat } from '@cuberoot/shared/smart-cube/orientation';
@@ -26,6 +25,7 @@ import {
 } from '@/lib/online-competition-api';
 import { preloadCompetitionReconstruction, replaySolve } from './CompetitionReconstruction';
 import { canResetCompetitionCube } from './competition-cube-reset';
+import { solveCompetitionCubeAnchor } from './competition-live-cube';
 
 type CompetitionTimeoutReason = Extract<CompetitionDnfReason, 'scramble_timeout' | 'solve_timeout'>;
 type ReplayTurnListener = (move: string | null, at: number, solved: boolean) => void;
@@ -46,11 +46,6 @@ export type CompetitionCubeTransport = {
 };
 
 const defaultGuidance: SmartCubeGuidanceState = { correctionActive: false, hint: null, match: null };
-const solveAnchor: Solve333 = async state => {
-  const { solve333 } = await import('@/app/[lang]/timer/_lib/scramble/kociemba/random_state');
-  return solve333(state);
-};
-
 export function useCompetitionCube({ id, duel, smart, roomId, credentials, roundNumber, round, settled, offset, refresh, transport, rememberDevice = false }: {
   id: string; duel: boolean; smart: boolean; roomId: string | null; credentials: NetBattleCredentials | null;
   roundNumber: number; round: CubeRound | null; settled: boolean; offset: number; refresh(): void; transport?: CompetitionCubeTransport; rememberDevice?: boolean;
@@ -129,8 +124,8 @@ export function useCompetitionCube({ id, duel, smart, roomId, credentials, round
   }
   const live = useNetBattleLiveCube({
     code: roomId, credentials: credentialRef.current.credentials, round: Math.max(1, roundNumber),
-    localConnected: smart && duel && cube.status.connected, localFacelets: cube.facelets,
-    websocketUrl: websocketApiUrl(COMPETITION_LIVE_PATH), solve: solveAnchor, onInvalidate: refresh,
+    localConnected: smart && cube.status.connected, localFacelets: cube.facelets,
+    websocketUrl: websocketApiUrl(COMPETITION_LIVE_PATH), solve: solveCompetitionCubeAnchor, onInvalidate: refresh,
   });
   const status = useRef(cube.status);
   status.current = cube.status;
@@ -351,7 +346,7 @@ export function useCompetitionCube({ id, duel, smart, roomId, credentials, round
     onMove(move, at, facelets, metadata, clock) {
       if (deviceOpen && !connection.connecting && !macPrompt && cube.status.connected && !metadata?.futureHistory) closeDevice();
       anchor.anchor.move(move, at);
-      if (duel) live.publishMove(move);
+      live.publishMove(move);
       lastFacelets.current = facelets;
       const attempt = active.current;
       if (!attempt || settledRef.current || attempt.machine.phase.kind === 'finished') {

@@ -144,7 +144,7 @@ import { driveRoutes } from './routes/drive.js';
 import { musicRoutes } from './routes/music.js';
 import { collaborativeDocuments } from './documents/realtime.js';
 import { smartCubeRelay } from './smart_cube/relay.js';
-import { authorizeCompetitionLive, competitionLiveRelay, startCompetitionLiveNotifications } from './platform/competition_live.js';
+import { authorizeCompetitionPublisher, authorizeCompetitionWatch, competitionLiveRelay, startCompetitionLiveNotifications } from './platform/competition_live.js';
 import { battleRoomLiveRelay } from './battle_live_relay.js';
 import { calcLiveRelay } from './calc/live_relay.js';
 import { ensureDaemon as ensureCubeoptDaemon, isEnabled as cubeoptEnabled } from './cubeopt/daemon.js';
@@ -352,7 +352,8 @@ app.get('/v1/smart-cube/relay', upgradeWebSocket((c) => {
         },
       };
       const mode = c.req.query('mode');
-      if (mode === 'competition') connection = competitionLiveRelay.connect(socket, authorizeCompetitionLive, getIp(c));
+      if (mode === 'competition') connection = competitionLiveRelay.connect(socket, authorizeCompetitionPublisher, getIp(c));
+      else if (mode === 'competition-watch') connection = competitionLiveRelay.connect(socket, authorizeCompetitionWatch, getIp(c));
       else if (mode === 'battle') connection = battleRoomLiveRelay.connect(socket, authorizeBattleRoomLivePlayer, getIp(c));
       else connection = smartCubeRelay.connect(socket, getIp(c));
     },

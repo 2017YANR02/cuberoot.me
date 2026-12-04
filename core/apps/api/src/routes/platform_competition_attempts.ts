@@ -9,7 +9,7 @@ import type { WCA_TIMED_EVENT_ORDER } from '@cuberoot/shared/wca-events';
 import { competitionAssignedJudge, competitionEntrant, competitionManagerAccess, competitionTestAudience, finishCompetitionSelfAttempt, requireCompetitionManager, requireCompetitionRegistration, validateCompetitionAttempts, validateCompetitionAttempt } from '../platform/competitions.js';
 import { competitionId, competitionScramble } from '../platform/competition_workflow.js';
 import { advanceCompetitionArena, arenaDnfReason, arenaEntry, arenaSolveAt, competitionArenaSnapshot, ensureCompetitionArena, ORDINARY_ARENA_OBSERVATION_WINDOW_MS, recordArenaDnf, competitionArenaLobby, lockCompetitionArenaSession, readyCompetitionArena, requireLegacyScrambleWindow } from '../platform/competition_arena.js';
-import { competitionLiveCredentials } from '../platform/competition_live.js';
+import { competitionLiveCredentials, competitionWatchCredentials, competitionWatchPlayer } from '../platform/competition_live.js';
 import { competitionSupervisionReady } from './video_rooms.js';
 
 export const platformCompetitionAttemptRoutes = platformRouter();
@@ -94,7 +94,9 @@ platformCompetitionAttemptRoutes.get('/platform/competitions/:eventId/solo-watch
   const requested = c.req.query('entry');
   const entry = requested === undefined ? null : registrationId(requested);
   const actor = c.req.header('Authorization') ? await requirePlatformActor(c) : null;
-  const [snapshot] = await platformQuery<{ serverNow: Date; seats: unknown[] }>(platformDb(), `WITH clock AS (SELECT clock_timestamp() AS now)
+  const [snapshot] = await platformQuery<{ serverNow: Date; seats: Array<{
+    id: string; attemptNumber: number | null; liveRoom: string | null; liveUser: string | null;
+  }> }>(platformDb(), `WITH clock AS (SELECT clock_timestamp() AS now)
     SELECT clock.now AS "serverNow",COALESCE((SELECT jsonb_agg(seat ORDER BY seat.status,seat.project,seat.device,seat.name,seat.id) FROM (
       SELECT r.id::text,o.buyer_display_name_snapshot AS name,u.wca_id AS "wcaId",u.country_iso2 AS "countryCode",
         r.competition_project AS project,t.competition_device AS device,
@@ -104,6 +106,9 @@ platformCompetitionAttemptRoutes.get('/platform/competitions/:eventId/solo-watch
           ELSE 'waiting' END AS status,
         current_attempt.attempt_number AS "attemptNumber",current_attempt.issued_at AS "startsAt",
         current_attempt.inspect_at AS "inspectAt",current_attempt.solve_at AS "solveAt",
+        CASE WHEN $3::uuid IS NOT NULL AND e.status='published' AND current_attempt.issued_at<=clock.now
+          AND r.result_recorded_at IS NULL THEN current_attempt.arena_round_id END AS "liveRoom",
+        CASE WHEN $3::uuid IS NOT NULL THEN r.user_id::text END AS "liveUser",
         COALESCE(current_attempt.arena_round_id IS NOT NULL,false) AS synchronized,
         CASE WHEN $3::uuid IS NOT NULL THEN COALESCE((SELECT jsonb_agg(jsonb_build_object(
           'attemptNumber',a.attempt_number,'centiseconds',a.centiseconds,'penalty',a.penalty) ORDER BY a.attempt_number)
@@ -117,6 +122,7 @@ platformCompetitionAttemptRoutes.get('/platform/competitions/:eventId/solo-watch
         LEFT JOIN platform_competition_device_reports d ON d.registration_id=a.registration_id AND d.attempt_number=a.attempt_number
         WHERE a.registration_id=r.id ORDER BY a.attempt_number DESC LIMIT 1) current_attempt ON true
       WHERE r.event_id=e.id AND r.status IN ('confirmed','attended') AND r.checked_in_at IS NOT NULL
+        AND t.competition_device='smart' AND r.competition_disqualified_at IS NULL
         AND s.session_kind<>'offline' AND ($3::uuid IS NULL OR r.id=$3::uuid)
         AND NOT EXISTS (SELECT 1 FROM platform_competition_disputes dispute WHERE dispute.registration_id=r.id AND dispute.resolved_at IS NULL)
     ) seat),'[]'::jsonb) AS seats
@@ -125,7 +131,12 @@ platformCompetitionAttemptRoutes.get('/platform/competitions/:eventId/solo-watch
     WHERE e.id=$1::uuid AND e.status IN ('published','completed') AND c.competition_format IS DISTINCT FROM 'advancement'
       AND (NOT c.is_test OR ${competitionTestAudience('$2')})`, [eventId, actor?.userId ?? null, entry]);
   if (!snapshot || (entry && !snapshot.seats.length)) notFound(entry ? 'Competition seat' : 'Competition');
-  return c.json(snapshot);
+  return c.json({ serverNow: snapshot.serverNow, seats: snapshot.seats.map(({ liveRoom, liveUser, ...seat }) => {
+    const playerId = liveRoom && competitionWatchPlayer(liveRoom, liveUser);
+    return { ...seat, live: liveRoom && playerId && seat.attemptNumber
+      ? { roomId: liveRoom, round: seat.attemptNumber, credentials: competitionWatchCredentials(liveRoom, seat.attemptNumber, seat.id), playerId }
+      : null };
+  }) });
 });
 
 platformCompetitionAttemptRoutes.get('/platform/competitions/registrations/:id/arena', async c => {

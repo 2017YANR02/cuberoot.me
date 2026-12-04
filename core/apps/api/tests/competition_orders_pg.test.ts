@@ -374,16 +374,8 @@ describe.skipIf(!databaseUrl)('real competition order HTTP and PostgreSQL transa
           expect(await (await arena(registration)).json()).toMatchObject({ roundNumber: index + 1, scramble: expect.any(String) });
           const complete = registration + '/self-attempts/' + (index + 1) + '/complete';
           if (index === 0) {
-            await db.unsafe(`UPDATE platform_competition_attempts SET inspect_at=clock_timestamp()-INTERVAL '45 seconds',
-              solve_at=clock_timestamp()-INTERVAL '30 seconds' WHERE registration_id=$1 AND attempt_number=1`, [entry.id]);
-            const live = await watchSeat();
-            expect(live.status, await live.clone().text()).toBe(200);
-            expect(live.headers.get('cache-control')).toContain('no-store');
-            expect(await live.json()).toEqual({ serverNow: expect.any(String), seats: [{ id: entry.id,
-              project: '333', device: 'ordinary', name: expect.any(String), wcaId: null, countryCode: null,
-              status: 'active', synchronized: true, attemptNumber: 1, startsAt: expect.any(String),
-              inspectAt: expect.any(String), solveAt: expect.any(String), results: [] }] });
-            expect(await (await app.request(watchPath, guest)).json()).toMatchObject({ seats: [{ id: entry.id, results: null }] });
+            expect((await watchSeat()).status).toBe(404);
+            expect(await (await app.request(watchPath, guest)).json()).toMatchObject({ seats: [] });
             const clipId = randomUUID();
             await db.unsafe(`INSERT INTO platform_competition_evidence(id,registration_id,uploaded_by,mime,size_bytes,attempt_number)
               VALUES($1,$2,3,'video/mp4',100,1)`, [clipId, entry.id]);
@@ -405,8 +397,7 @@ describe.skipIf(!databaseUrl)('real competition order HTTP and PostgreSQL transa
           expect(response.status, JSON.stringify(await response.clone().json())).toBe(200);
           expect(await response.json()).toEqual({ finished: index === 4 });
         }
-        expect(await (await watchSeat()).json()).toMatchObject({ seats: [{ status: 'finished',
-          results: scores.map((score, index) => ({ attemptNumber: index + 1, ...score })) }] });
+        expect((await watchSeat()).status).toBe(404);
       }
       let replayEndpoint: string | undefined;
       if (mode === 'self_service') {
@@ -435,6 +426,20 @@ describe.skipIf(!databaseUrl)('real competition order HTTP and PostgreSQL transa
         await db.unsafe("UPDATE platform_competition_arena_rounds SET starts_at=clock_timestamp()-INTERVAL '30 seconds' WHERE id=$1", [initial.roomId]);
         await db.unsafe('UPDATE platform_competition_attempts SET issued_at=(SELECT starts_at FROM platform_competition_arena_rounds WHERE id=$1) WHERE arena_round_id=$1', [initial.roomId]);
         const first = await snapshot(smart, 3);
+        const liveApi = await import('../src/platform/competition_live.js');
+        const liveResponse = await app.request(`${watchPath}?entry=${entry.id}`, guest);
+        expect(liveResponse.status, await liveResponse.clone().text()).toBe(200);
+        const watched = (await liveResponse.json()).seats[0];
+        expect(watched).toMatchObject({ id: entry.id, device: 'smart', attemptNumber: 1, status: 'active',
+          live: { roomId: first.roomId, playerId: expect.stringMatching(/^[a-f0-9]{16}$/), round: 1 } });
+        expect(watched).not.toHaveProperty('liveUser');
+        expect(watched).not.toHaveProperty('scramble');
+        expect(await liveApi.authorizeCompetitionPublisher(first.roomId, first.credentials)).toBe('publish-only');
+        const scope = await liveApi.authorizeCompetitionWatch(watched.live.roomId, watched.live.credentials);
+        expect(scope && Array.from(scope.players.entries())).toEqual([[first.credentials.playerId, watched.live.playerId]]);
+        expect(await liveApi.authorizeCompetitionWatch(first.roomId, first.credentials)).toBe(false);
+        expect(await liveApi.authorizeCompetitionPublisher(first.roomId, watched.live.credentials)).toBe(false);
+        expect(await liveApi.authorizeCompetitionWatch(randomUUID(), watched.live.credentials)).toBe(false);
         expect(first.scramble).toEqual(expect.any(String));
         expect(first.players.map((player: { id: string }) => player.id).sort()).toEqual([late.id, entry.id, peer.id].sort());
         expect(await (await myEntries(4)).json()).toMatchObject({
@@ -622,7 +627,10 @@ describe.skipIf(!databaseUrl)('real competition order HTTP and PostgreSQL transa
   }
 
   it('serves a read-only watch snapshot to guests and keeps test competitions restricted', async () => {
-    const { base, eventId, path, post, read } = await createBracket('watch-bracket', [2, 3]);
+    const ordinary = await createBracket('watch-ordinary-bracket', [2, 3]);
+    const ordinaryMatch = (await ordinary.read()).matches.find((row: { status: string }) => row.status === 'ready');
+    expect((await app.request(`${ordinary.path}/matches/${ordinaryMatch.id}/watch`)).status).toBe(404);
+    const { base, eventId, path, post, read } = await createBracket('watch-smart-bracket', [2, 3], 'smart');
     const match = (await read()).matches.find((row: { status: string }) => row.status === 'ready');
     const watch = `${path}/matches/${match.id}/watch`;
     const seat = `${base}/matches/${match.id}`;
@@ -637,27 +645,38 @@ describe.skipIf(!databaseUrl)('real competition order HTTP and PostgreSQL transa
 
     const [a, b] = await Promise.all([match.playerA, match.playerB].map(async (id: string) =>
       Number((await db.unsafe('SELECT user_id FROM platform_event_registrations WHERE id=$1', [id]))[0].user_id)));
+    for (const [registration, user] of [[match.playerA, a], [match.playerB, b]]) {
+      expect((await post(`${base}/registrations/${registration}/check-in`, smartCheckIn, user)).status).toBe(200);
+    }
     for (const player of [a, b]) expect((await post(`${seat}/ready`, { gameNumber: 1 }, player)).status).toBe(200);
     const running = await app.request(watch, guest);
     const payload = await running.json();
     expect(payload).toEqual({
-      serverNow: expect.any(String), project: '333', device: 'ordinary', status: 'in_progress',
+      serverNow: expect.any(String), project: '333', device: 'smart', status: 'in_progress',
       side: match.side, round: match.round, number: match.number, bestOf: 3, gameNumber: 1, startsAt: expect.any(String),
-      winner: null, history: [], players: ['a', 'b'].map(side => ({ side, score: 0, ready: true,
+      winner: null, live: null, history: [], players: ['a', 'b'].map(side => ({ side, score: 0, ready: true,
         name: expect.any(String), countryCode: null, wcaId: null, inspectAt: null, solveAt: null, result: null })),
     });
     await db.unsafe(`UPDATE platform_competition_match_games SET start_at=NOW()-INTERVAL '30 seconds',
       inspect_a_at=NOW()-INTERVAL '20 seconds',solve_a_at=NOW()-INTERVAL '15 seconds',
       result_b='{"centiseconds":null,"penalty":"DNF","dnfReason":"abandoned"}'::jsonb WHERE match_id=$1`, [match.id]);
-    expect(await (await app.request(watch, guest)).json()).toMatchObject({ players: [
+    const active = await (await app.request(watch, guest)).json();
+    expect(active).toMatchObject({ players: [
       { inspectAt: expect.any(String), solveAt: expect.any(String), result: null },
       { result: { centiseconds: null, penalty: 'DNF' } },
-    ] });
+    ], live: { roomId: match.id, round: 1, playerA: expect.stringMatching(/^[a-f0-9]{16}$/), playerB: expect.stringMatching(/^[a-f0-9]{16}$/) } });
+    expect(active).not.toHaveProperty('scramble');
+    const liveApi = await import('../src/platform/competition_live.js');
+    const scope = await liveApi.authorizeCompetitionWatch(match.id, active.live.credentials);
+    expect(scope && [...scope.players.values()].sort()).toEqual([active.live.playerA, active.live.playerB].sort());
+    expect(await liveApi.authorizeCompetitionPublisher(match.id, active.live.credentials)).toBe(false);
     await db.unsafe(`UPDATE platform_competition_match_games SET resolved_at=NOW(),winner_registration_id=$2,
       result_a='{"centiseconds":1110,"penalty":"none"}'::jsonb WHERE match_id=$1`, [match.id, match.playerA]);
     await db.unsafe(`UPDATE platform_competition_matches SET status='completed',score_a=2,winner_registration_id=$2 WHERE id=$1`, [match.id, match.playerA]);
     expect(await (await app.request(watch, guest)).json()).toMatchObject({ status: 'completed', winner: 'a',
       history: [{ gameNumber: 1, winner: 'a', resultA: { centiseconds: 1110, penalty: 'none' }, resultB: { centiseconds: null, penalty: 'DNF' } }] });
+
+    expect(await liveApi.authorizeCompetitionWatch(match.id, active.live.credentials)).toBe(false);
 
     await db.unsafe(`UPDATE platform_competitions SET is_test=true WHERE event_id=$1`, [eventId]);
     expect((await app.request(watch, guest)).status).toBe(404);

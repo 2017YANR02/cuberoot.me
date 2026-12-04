@@ -45,6 +45,7 @@ export interface UseNetBattleLiveCubeOptions {
   round: number;
   localConnected: boolean;
   localFacelets: string | null;
+  readOnly?: boolean;
 }
 
 const RECONNECT_MAX_MS = 5_000;
@@ -71,6 +72,7 @@ export function useNetBattleLiveCube({
   round,
   localConnected,
   localFacelets,
+  readOnly = false,
   websocketUrl, solve, onInvalidate,
 }: UseNetBattleLiveCubeOptions): {
   players: Record<string, NetBattleLiveCubePlayer>;
@@ -150,6 +152,7 @@ export function useNetBattleLiveCube({
   }, [code, patchPlayer, solve]);
 
   const send = useCallback((payload: NetBattleLiveClientPayload): boolean => {
+    if (readOnly) return false;
     const socket = socketRef.current;
     if (!socketReadyRef.current || !socket || socket.readyState !== WebSocket.OPEN) return false;
     try {
@@ -158,7 +161,7 @@ export function useNetBattleLiveCube({
     } catch {
       return false;
     }
-  }, []);
+  }, [readOnly]);
 
   const cancelGyro = useCallback(() => {
     if (gyroTimerRef.current !== null) clearTimeout(gyroTimerRef.current);

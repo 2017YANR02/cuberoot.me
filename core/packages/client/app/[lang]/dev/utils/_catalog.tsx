@@ -485,6 +485,15 @@ export const CATALOG: UtilEntry[] = [
     en: 'Viewport-width detection (matchMedia), SSR-safe with a live listener.',
   },
   {
+    name: 'useMediaQuery',
+    sig: 'useMediaQuery(query: string): boolean',
+    imp: "import { useMediaQuery } from '@/hooks/useIsMobile';",
+    usage: "const compact = useMediaQuery('(width < 768px)');",
+    category: 'hook',
+    zh: '订阅媒体查询，支持视口尺寸、指针和系统偏好。',
+    en: 'Subscribe to a media query for viewport, pointer or system preferences.',
+  },
+  {
     name: 'useTrainerSplitScreen',
     sig: 'useTrainerSplitScreen(options): { available: boolean; eligible: boolean }',
     imp: "import { useTrainerSplitScreen } from '@/hooks/useTrainerSplitScreen';",

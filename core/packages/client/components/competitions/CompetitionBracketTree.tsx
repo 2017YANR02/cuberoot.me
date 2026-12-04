@@ -185,7 +185,7 @@ export function CompetitionBracketTree({ matches, labels, ownMatch, registration
       <header>
         <strong className="competition-code">{competitionMatchCode(match)}</strong>
         <span className={match.status === 'in_progress' ? 'competition-match-live' : undefined}>{label}</span>
-        {watchCompetition && match.playerA && match.playerB && ['ready', 'in_progress', 'completed'].includes(match.status) &&
+        {watchCompetition && match.device === 'smart' && match.playerA && match.playerB && ['ready', 'in_progress', 'completed'].includes(match.status) &&
           <AppLink className="competition-match-watch" href={competitionWatchHref(watchCompetition, match.id)} prefetch={false}
             aria-label={t(`观赛 ${competitionMatchCode(match)}`, `Watch ${competitionMatchCode(match)}`)}>{t('观赛', 'Watch')}</AppLink>}
       </header>

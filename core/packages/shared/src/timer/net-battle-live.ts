@@ -8,6 +8,7 @@ import type { Quat } from '../smart_cube/orientation';
 
 export const NET_BATTLE_LIVE_PATH = '/v1/smart-cube/relay?mode=battle';
 export const COMPETITION_LIVE_PATH = '/v1/smart-cube/relay?mode=competition';
+export const COMPETITION_WATCH_LIVE_PATH = '/v1/smart-cube/relay?mode=competition-watch';
 export const isCompetitionLiveRoom = (value: unknown): value is string =>
   typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 export const NET_BATTLE_LIVE_PROTOCOL_VERSION = 1 as const;

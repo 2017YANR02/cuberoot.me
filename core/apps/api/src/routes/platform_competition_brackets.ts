@@ -15,7 +15,7 @@ import { decideCompetitionGame, finishCompetitionMatch, foldedSeedOrder, resolve
 import { competitionId, competitionScramble } from '../platform/competition_workflow.js';
 import { competitionDeviceResult, competitionReplay, validateCompetitionDeviceReport, verifyCompletedCompetitionDeviceReport } from '../platform/competition_device_reports.js';
 import { arenaDnfReason, arenaSolveAt, sweepCompetitionArenas } from '../platform/competition_arena.js';
-import { competitionLiveCredentials, competitionLivePlayer } from '../platform/competition_live.js';
+import { competitionLiveCredentials, competitionLivePlayer, competitionWatchCredentials, competitionWatchPlayer } from '../platform/competition_live.js';
 import { smartCubeTargetFacelets } from '@cuberoot/shared/smart-cube/cubie';
 import { competitionMatchCameraStatus, competitionMatchVideoReady, retireCompetitionVideoGeneration } from './video_rooms.js';
 
@@ -350,10 +350,11 @@ platformCompetitionBracketRoutes.get('/platform/competitions/:eventId/matches/:i
   const actor = c.req.header('Authorization') ? await requirePlatformActor(c) : null;
   const [match] = await platformQuery<Pick<SeatMatch, 'project' | 'device' | 'status' | 'best_of' | 'bracket_side'
     | 'round_number' | 'match_number' | 'score_a' | 'score_b' | 'title_a' | 'title_b' | 'a_wca_id' | 'b_wca_id'
-    | 'a_country' | 'b_country' | 'player_a_registration_id' | 'winner_registration_id'> & {
+    | 'a_country' | 'b_country' | 'a_user' | 'b_user' | 'player_a_registration_id' | 'winner_registration_id'> & {
       now: Date; active: WatchGame | null; history: SettledGame[];
     }>(platformDb(), `SELECT t.competition_project AS project,t.competition_device AS device,m.status,m.best_of,
     m.bracket_side,m.round_number,m.match_number,m.score_a,m.score_b,m.player_a_registration_id,m.winner_registration_id,
+    a.user_id::text AS a_user,b.user_id::text AS b_user,
     COALESCE(ao.buyer_display_name_snapshot,'') AS title_a,COALESCE(bo.buyer_display_name_snapshot,'') AS title_b,
     ua.wca_id AS a_wca_id,ub.wca_id AS b_wca_id,ua.country_iso2 AS a_country,ub.country_iso2 AS b_country,
     clock_timestamp() AS now,
@@ -375,12 +376,17 @@ platformCompetitionBracketRoutes.get('/platform/competitions/:eventId/matches/:i
     LEFT JOIN app_users ua ON ua.id=a.user_id LEFT JOIN app_users ub ON ub.id=b.user_id
     LEFT JOIN platform_order_items ai ON ai.id=a.order_item_id LEFT JOIN platform_orders ao ON ao.id=ai.order_id
     LEFT JOIN platform_order_items bi ON bi.id=b.order_item_id LEFT JOIN platform_orders bo ON bo.id=bi.order_id
-    WHERE m.id=$1::uuid AND m.event_id=$2::uuid AND c.competition_format='advancement'
+    WHERE m.id=$1::uuid AND m.event_id=$2::uuid AND c.competition_format='advancement' AND t.competition_device='smart'
       AND e.status IN ('published','completed') AND m.status IN ('ready','in_progress','completed')
       AND (NOT c.is_test OR ${competitionTestAudience('$3')})`, [id, eventId, actor?.userId ?? null]);
   if (!match) notFound('Match');
 
   const game = match.active;
+  const playerA = competitionWatchPlayer(id, match.a_user);
+  const playerB = competitionWatchPlayer(id, match.b_user);
+  const live = game?.start_at && new Date(game.start_at) <= match.now && playerA && playerB
+    ? { roomId: id, round: game.game_number, credentials: competitionWatchCredentials(id, game.game_number), playerA, playerB }
+    : null;
   const winner = (registrationId: string | null) => registrationId === null ? null : registrationId === match.player_a_registration_id ? 'a' : 'b';
   const players = PLAYER_SIDES.map(side => ({
     side, name: match[`title_${side}`], wcaId: match[`${side}_wca_id`], countryCode: match[`${side}_country`], score: match[`score_${side}`],
@@ -391,6 +397,7 @@ platformCompetitionBracketRoutes.get('/platform/competitions/:eventId/matches/:i
     serverNow: match.now, project: match.project, device: match.device, status: match.status,
     side: match.bracket_side, round: match.round_number, number: match.match_number, bestOf: match.best_of,
     gameNumber: game?.game_number ?? null, startsAt: game?.start_at ?? null,
+    live,
     winner: winner(match.winner_registration_id), players,
     history: match.history.map(game => ({ gameNumber: game.game_number,
       resultA: publicMatchResult(game.result_a), resultB: publicMatchResult(game.result_b), winner: winner(game.winner_registration_id) })),

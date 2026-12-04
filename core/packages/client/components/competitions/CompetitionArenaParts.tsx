@@ -64,22 +64,35 @@ export function ArenaSeatStatus({ value, ready = false }: { value: Readout; read
   </small>;
 }
 
-export function ArenaOpponentStrip({ readout, project, ready, label, resting = false, lastResult, automatic = false }: {
-  readout: Readout; project: string; ready: boolean; label?: string; resting?: boolean; lastResult?: CompetitionAttemptResult | null; automatic?: boolean;
+export function ArenaOpponentStrip({ readout, project, ready, resting = false, lastResult }: {
+  readout: Readout; project: string; ready: boolean; resting?: boolean; lastResult?: CompetitionAttemptResult | null;
 }) {
   const t = useT();
-  const now = useAnimationClock(!resting && automatic && (readout.stage === 'confirming' || readout.stage === 'inspecting'), 100);
-  const value = effectiveStage(readout, now, automatic);
-  const progress = { idle: 0, scrambling: 1, confirming: 2, inspecting: 2, running: 3, finished: 4 }[value.stage];
-  const showTimer = progress >= 3 || (label && value.stage === 'inspecting');
+  const progress = { idle: 0, scrambling: 1, confirming: 2, inspecting: 2, running: 3, finished: 4 }[readout.stage];
   return <div className="competition-opponent-strip">
-    <span>{label ?? t('对手状态', 'Opponent status')}</span>
-    <progress value={resting ? 4 : progress} max={4} aria-label={label ? t(`${label}本局进度`, `${label}'s game progress`)
-      : t('对手本局进度', 'Opponent game progress')} />
-    <div>{resting ? <small>{t('本局已完成', 'Game complete')}</small> : <ArenaSeatStatus value={value} ready={ready} />}
+    <span>{t('对手状态', 'Opponent status')}</span>
+    <progress value={resting ? 4 : progress} max={4} aria-label={t('对手本局进度', 'Opponent game progress')} />
+    <div>{resting ? <small>{t('本局已完成', 'Game complete')}</small> : <ArenaSeatStatus value={readout} ready={ready} />}
       {resting && lastResult && <strong>{attemptText(lastResult, project)}</strong>}
-      {!resting && showTimer && <ArenaReadout value={value} project={project} automatic={false} plain spectator />}
+      {!resting && progress >= 3 && <ArenaReadout value={readout} project={project} automatic={false} plain spectator />}
     </div>
+  </div>;
+}
+
+type ArenaCubeSeat = { value: Readout; cube: ReactNode; reading?: ReactNode; label?: string };
+
+export function ArenaDuelCubeGrid({ a, b, focusSide }: { a: ArenaCubeSeat; b: ArenaCubeSeat; focusSide?: 'a' | 'b' }) {
+  const seats = [['a', 'own', a], ['b', 'opponent', b]] as const;
+  return <div className="competition-arena-duel-grid" data-single-seat={!!focusSide || undefined}>
+    {seats.filter(([key]) => !focusSide || key === focusSide).map(([, side, seat]) =>
+      <section key={side} className={`competition-arena-seat competition-arena-seat--${side}`}
+        data-stage={seat.value.stage} aria-label={seat.label}>
+        <div className="competition-seat-model">
+          <header><ArenaSeatStatus value={seat.value} /></header>
+          {seat.cube}
+        </div>
+        {seat.reading}
+      </section>)}
   </div>;
 }
 

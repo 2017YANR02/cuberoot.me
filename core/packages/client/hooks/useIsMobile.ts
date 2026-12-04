@@ -16,8 +16,10 @@
 import { useCallback, useSyncExternalStore } from 'react';
 
 export function useIsMobile(maxWidth = 768): boolean {
-  const query = `(max-width: ${maxWidth}px)`;
+  return useMediaQuery(`(max-width: ${maxWidth}px)`);
+}
 
+export function useMediaQuery(query: string): boolean {
   const subscribe = useCallback((onChange: () => void) => {
     const mq = window.matchMedia(query);
     mq.addEventListener('change', onChange);

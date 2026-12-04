@@ -680,7 +680,7 @@ function CompetitionDetail({ id, view }: {
   const draftPreview = participant && competition.status === 'draft' && competition.canManage;
   const reviewState = view === 'manage' && status === 'draft' ? competition.reviewStatus ?? status : status;
   const duelRoster = view === 'manage' && competition.format === 'advancement';
-  const watchable = ['published', 'completed'].includes(competition.status);
+  const watchable = ['published', 'completed'].includes(competition.status) && competition.projects.some(project => project.device === 'smart');
   const canWatchSolo = watchable && competition.format !== 'advancement' && competition.supervisionMode !== 'offline';
   if (participant && watch && watchable) {
     if (competition.format === 'advancement') return <CompetitionWatchArena competition={competition} matches={bracket.brackets?.matches}
@@ -995,7 +995,7 @@ function CompetitionDetail({ id, view }: {
     </div> : undefined;
     return <CompetitionPublicDetail competition={competition} title={title} status={status}
       hrefToResults={showBracket ? '#competition-bracket' : canShowResults ? '#competition-results' : undefined}
-      hrefToWatch={showBracket && !finished ? competitionWatchHref(competition.slug || competition.id)
+      hrefToWatch={showBracket && watchable && !finished ? competitionWatchHref(competition.slug || competition.id)
         : showSoloTables ? '#competition-solo-tables' : undefined}
       badge={competition.isTest && <CompetitionTestBadge title={title} />}
       share={<CompetitionShareLink id={competition.slug || competition.id} compact />}

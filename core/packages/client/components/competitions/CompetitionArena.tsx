@@ -28,7 +28,7 @@ import '@app-foundation/navigation-ui/resize-divider.css';
 import { useCompetitionCube } from './useCompetitionCube';
 import { canResetCompetitionCube } from './competition-cube-reset';
 import { CompetitionDnfButton } from './CompetitionPriority';
-import { SmartScramble, ArenaBoardToggle, ArenaCountdown, ArenaLobby, ArenaReadinessDeadline, ArenaIdentity, ArenaLocalCube, ArenaRemoteCube, ArenaReadout, ArenaStatus, ArenaTop, ArenaDuelScore, ArenaOpponentStrip, ArenaSeatStatus, arenaPersonReadout, type ArenaCube, type Readout } from './CompetitionArenaParts';
+import { SmartScramble, ArenaBoardToggle, ArenaCountdown, ArenaLobby, ArenaReadinessDeadline, ArenaIdentity, ArenaLocalCube, ArenaRemoteCube, ArenaReadout, ArenaStatus, ArenaTop, ArenaDuelScore, ArenaDuelCubeGrid, ArenaOpponentStrip, arenaPersonReadout, type ArenaCube, type Readout } from './CompetitionArenaParts';
 import type { CompetitionStageReplaySource } from './CompetitionStageReplay';
 import { CompetitionGestureGuide } from './CompetitionGestureGuide';
 import { CompetitionReplayButton, CompetitionReplayDialog, replaySolve } from './CompetitionReconstruction';
@@ -465,7 +465,7 @@ function Ao5Settlement({ competition, registration, attempts, players, resultRev
           <AppLink className="competition-primary" href={`${competitionHref(competition.slug || competition.id)}#competition-results`} prefetch={false}>
             {t('查看比赛总榜', 'View overall results')}
           </AppLink>
-          {competition.status === 'published' && !competition.finishedAt && <AppLink className="competition-secondary"
+          {competition.status === 'published' && !competition.finishedAt && competition.projects.some(item => item.device === 'smart') && <AppLink className="competition-secondary"
             href={`${competitionHref(competition.slug || competition.id)}#competition-solo-tables`} prefetch={false}>
             {t('继续观赛', 'Keep watching')}
           </AppLink>}
@@ -565,23 +565,12 @@ function DuelCubeSeats({ cube, project, scramble, own, opponent, remote, playerI
   ownMetrics?: CompetitionSolveMetrics | null; opponentMetrics?: CompetitionSolveMetrics | null;
   replay?: CompetitionStageReplaySource | null;
 }) {
-  return <div className="competition-arena-duel-grid">
-    <section className="competition-arena-seat competition-arena-seat--own" data-stage={own.stage}>
-      <div className="competition-seat-model">
-        <header><ArenaSeatStatus value={own} /></header>
-        <ArenaLocalCube cube={cube} project={project} scramble={scramble} replay={replay} />
-      </div>
-      {readouts && own.stage !== 'scrambling' && <ArenaReadout value={own} project={project} moves={cube.moves} finishedMetrics={ownMetrics} plain />}
-    </section>
-    <section className="competition-arena-seat competition-arena-seat--opponent" data-stage={opponent.stage}>
-      <div className="competition-seat-model">
-        <header><ArenaSeatStatus value={opponent} /></header>
-        <ArenaRemoteCube project={project} scramble={scramble} smart remote={remote} playerId={playerId} stage={opponent.stage} />
-      </div>
-      {readouts && ['running', 'inspecting', 'confirming', 'finished'].includes(opponent.stage) &&
-        <ArenaReadout value={opponent} project={project} moves={opponentMoves} finishedMetrics={opponentMetrics} plain spectator />}
-    </section>
-  </div>;
+  return <ArenaDuelCubeGrid
+    a={{ value: own, cube: <ArenaLocalCube cube={cube} project={project} scramble={scramble} replay={replay} />,
+      reading: readouts && own.stage !== 'scrambling' && <ArenaReadout value={own} project={project} moves={cube.moves} finishedMetrics={ownMetrics} plain /> }}
+    b={{ value: opponent, cube: <ArenaRemoteCube project={project} scramble={scramble} smart remote={remote} playerId={playerId} stage={opponent.stage} />,
+      reading: readouts && ['running', 'inspecting', 'confirming', 'finished'].includes(opponent.stage) &&
+        <ArenaReadout value={opponent} project={project} moves={opponentMoves} finishedMetrics={opponentMetrics} plain spectator /> }} />;
 }
 
 export function CompetitionDuelArena({ id = '', competition, checkInEntry, matches, standings, reviewActions, onCheckedIn, onMatchSettled, onNextMatch }: {
@@ -797,7 +786,7 @@ export function CompetitionDuelArena({ id = '', competition, checkInEntry, match
           : duel.forfeitReason === 'double_no_show' ? t('双方弃权', 'Double walkover') : t('本场以弃权判定', 'Match decided by walkover')}</p>}
       </CompetitionMatchPassport>
       <div className="competition-duel-report-dock">
-        {competition.status === 'published' && !competition.finishedAt && !competition.finalizedAt &&
+        {competition.status === 'published' && !competition.finishedAt && !competition.finalizedAt && competition.projects.some(item => item.device === 'smart') &&
           <AppLink className={!won && !nextPlayable ? 'competition-primary' : 'competition-secondary'}
             href={competitionWatchHref(competition.slug || competition.id)} prefetch={false}>
             {t('继续观赛', 'Keep watching')}

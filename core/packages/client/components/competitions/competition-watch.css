@@ -7,4 +7,18 @@
 .competition-arena-watch-tables > .compact-select-trigger { min-width: 0; max-width: 100%; }
 .competition-arena-watch-tables .compact-select-current { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
+.competition-duel-support.competition-watch-perspective {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-inline: 6px;
+}
+.competition-watch-perspective > .competition-secondary { min-block-size: 44px; min-inline-size: 0; max-inline-size: 64%; }
+.competition-watch-perspective > span,
+.competition-watch-perspective .competition-secondary > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.competition-watch-perspective .competition-secondary > svg { flex: none; }
+.competition-arena-duel-grid[data-single-seat] { grid-template-columns: minmax(0, 1fr); }
+.competition-arena-duel-grid[data-single-seat] .competition-seat-model { border-inline-start: 0; }
+
 .competition-solo-tables th { text-align: start; }

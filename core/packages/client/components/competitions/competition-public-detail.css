@@ -11,7 +11,6 @@
   border-block-end: 1px solid var(--border-default);
   border-image: linear-gradient(var(--border-default), var(--border-default)) 1 / 0 0 1px / 0 100vmax;
 }
-.competition-public-brand,
 .competition-public-site-actions,
 .competition-public-breadcrumb,
 .competition-public-quiet {
@@ -19,14 +18,7 @@
   align-items: center;
   gap: 7px;
 }
-.competition-public-brand {
-  color: var(--foreground);
-  font-size: 1rem;
-  font-weight: 670;
-  letter-spacing: -.025em;
-  text-decoration: none;
-}
-.competition-public-brand img { flex: none; }
+.competition-public-site-back { flex: none; }
 .competition-public-site-actions { justify-content: flex-end; flex-wrap: wrap; }
 .competition-public-site-actions .competition-public-quiet { padding-inline: 10px; }
 .competition-public-quiet {

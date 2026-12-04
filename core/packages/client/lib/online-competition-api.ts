@@ -448,18 +448,21 @@ export type CompetitionWatchMatch = {
   status: 'ready' | 'in_progress' | 'completed'; side: CompetitionBracketMatch['side']; round: number; number: number; bestOf: number;
   gameNumber: number | null; startsAt: string | null; winner: CompetitionWatchSide | null;
   players: [CompetitionWatchPlayer, CompetitionWatchPlayer];
+  live?: (CompetitionWatchCube & { playerA: string; playerB: string }) | null;
   history: Array<{ gameNumber: number; resultA: CompetitionAttemptResult | null;
     resultB: CompetitionAttemptResult | null; winner: CompetitionWatchSide | null }>;
 };
+export type CompetitionWatchCube = { roomId: string; round: number; credentials: NetBattleCredentials };
 export const getCompetitionWatchMatch = (eventId: string, matchId: string) =>
-  viewerGet<CompetitionWatchMatch>(`${path(eventId)}/matches/${encodeURIComponent(matchId)}/watch?v=1`);
+  viewerGet<CompetitionWatchMatch>(`${path(eventId)}/matches/${encodeURIComponent(matchId)}/watch?v=2`);
 export type CompetitionSoloWatchSeat = CompetitionArenaIdentity & {
   id: string; project: string; device: CompetitionDevice; status: 'active' | 'waiting' | 'finished' | 'closed';
   attemptNumber: number | null; startsAt: string | null; inspectAt: string | null; solveAt: string | null; synchronized: boolean;
   results: Array<CompetitionAttemptResult & { attemptNumber: number }> | null;
+  live?: (CompetitionWatchCube & { playerId: string }) | null;
 };
 export const getCompetitionSoloWatch = (eventId: string, entry?: string) =>
-  viewerGet<{ serverNow: string; seats: CompetitionSoloWatchSeat[] }>(`${path(eventId)}/solo-watch?v=1${entry ? `&entry=${encodeURIComponent(entry)}` : ''}`);
+  viewerGet<{ serverNow: string; seats: CompetitionSoloWatchSeat[] }>(`${path(eventId)}/solo-watch?v=2${entry ? `&entry=${encodeURIComponent(entry)}` : ''}`);
 export type CompetitionJudgeAction = 'remind' | '+2' | 'DNF' | 'replay' | 'absence';
 export type CompetitionScoreClaim = {
   revision: string; state: 'submitted' | 'held' | 'suspected'; result: CompetitionAttemptResult | null;

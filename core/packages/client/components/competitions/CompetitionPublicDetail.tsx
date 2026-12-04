@@ -4,7 +4,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { ArrowLeft, ArrowRight, CircleUserRound } from '@app-foundation/icons/lucide';
 import { usePathname } from 'next/navigation';
 import AppLink from '@/components/AppLink';
-import CubeRootLogo from '@/components/CubeRootLogo';
+import BackHome from '@/components/BackHome';
 import HeaderToggles from '@/components/HeaderToggles';
 import MoreToggle from '@/components/MoreToggle';
 import PageBackLink from '@/components/PageBackLink';
@@ -26,7 +26,7 @@ export function CompetitionPublicHeader() {
   const user = useAuthUser();
   const pathname = usePathname() ?? COMPETITIONS_PATH;
   return <header className="competition-public-site-header">
-    <CubeRootLogo className="competition-public-brand" height={32}>CubeRoot</CubeRootLogo>
+    <BackHome className="competition-public-site-back" />
     <nav className="competition-public-site-actions" aria-label={t('个人与设置', 'Account and settings')}>
       <AppLink href={user ? COMPETITIONS_PATH : '/account' + nextQuery(pathname)} prefetch={false} className="competition-public-quiet">
         {user && <CircleUserRound size={16} aria-hidden="true" />}{user ? t('我的比赛', 'My competitions') : t('登录', 'Sign in')}

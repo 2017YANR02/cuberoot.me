@@ -1,3 +1,4 @@
+import BackHome from '@/components/BackHome';
 import HeaderToggles from '@/components/HeaderToggles';
 import PageBackLink from '@/components/PageBackLink';
 import PageHeading from '@/components/PageHeading';
@@ -8,7 +9,7 @@ export function CompetitionHeader({ title, actions, workspaceActions, fallback =
 }) {
   if (lobby) return <>
     <header className="competition-lobby-header">
-      <div className="competition-lobby-brand"><PageBackLink className="competition-center-back" fallback={fallback} /><span>CubeRoot</span></div>
+      <BackHome className="competition-lobby-back" />
       <div className="competition-center-actions">{actions}<HeaderToggles /></div>
       {workspaceActions && <div className="competition-lobby-role-actions">{workspaceActions}</div>}
     </header>

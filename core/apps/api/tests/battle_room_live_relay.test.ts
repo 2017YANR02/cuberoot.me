@@ -290,3 +290,38 @@ it('isolates competition invalidations by authenticated arena UUID', async () =>
   expect(messages(otherRoom)).not.toContainEqual({ type: 'invalidate' });
   expect(messages(outsider)).toEqual([]);
 });
+
+it('delivers only the selected cubes and round to read-only spectators', async () => {
+  const relay = new BattleRoomLiveRelay({ maxPeers: 3 });
+  const a = await connectPlayer(relay, PLAYER_A, fakeSocket(), async () => 'publish-only');
+  const b = await connectPlayer(relay, PLAYER_B);
+  const c = await connectPlayer(relay, PLAYER_C);
+  snapshot(a.connection);
+  snapshot(b.connection);
+  snapshot(c.connection);
+  const scope = { round: 1, expiresAt: Date.now() + 30_000, players: new Map([[PLAYER_A, 'seat01'], [PLAYER_B, 'seat02']]) };
+  const viewer = await connectPlayer(relay, 'viewer', fakeSocket(), async () => scope);
+  const other = await connectPlayer(relay, 'viewer', fakeSocket(), async () => scope);
+  expect(viewer.socket.close).not.toHaveBeenCalled();
+  expect(messages(viewer.socket).filter(message => message.type === 'snapshot').map(message => message.playerId))
+    .toEqual(['seat01', 'seat02']);
+  expect(JSON.stringify(messages(viewer.socket))).not.toMatch(/player[abc]/);
+  expect(messages(a.socket).some(message => message.type === 'snapshot')).toBe(false);
+  relay.invalidate(CODE);
+  expect(messages(a.socket)).toContainEqual({ type: 'invalidate' });
+
+  for (const [seat, move] of [[a, 'R'], [b, 'U'], [c, 'F']] as const) {
+    seat.connection.handleMessage(JSON.stringify({ type: 'move', round: 1, seq: 1, move }));
+  }
+  expect(messages(other.socket).filter(message => message.type === 'move').map(message => [message.playerId, message.move]))
+    .toEqual([['seat01', 'R'], ['seat02', 'U']]);
+  a.connection.handleMessage(JSON.stringify({ type: 'snapshot', round: 2, seq: 0, facelets: SOLVED_SMART_CUBE_FACELETS }));
+  expect(messages(other.socket).some(message => message.round === 2)).toBe(false);
+
+  snapshot(viewer.connection);
+  expect(viewer.socket.close).toHaveBeenCalledWith(1008, 'read-only watch');
+  b.connection.handleMessage(JSON.stringify({ type: 'move', round: 1, seq: 2, move: 'F' }));
+  expect(messages(other.socket).at(-1)).toMatchObject({ type: 'move', playerId: 'seat02', seq: 2 });
+  relay.disconnectRoom(CODE);
+  expect(other.socket.close).toHaveBeenCalledWith(4001, 'room closed');
+});
