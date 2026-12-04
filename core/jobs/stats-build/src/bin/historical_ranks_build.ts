@@ -7,7 +7,7 @@
 //   output/historical_ranks/wca_countries.copy.tsv
 //   output/historical_ranks/wca_persons.copy.tsv
 //   output/historical_ranks/historical_ranks_snapshot.copy.tsv          ← 年级,emit 全量
-//   output/historical_ranks/historical_ranks_snapshot.copy.tsv.gz       ← 压缩上传,流式灌库
+//   output/historical_ranks/historical_ranks_year_storage.copy.tsv.gz   ← 去重后压缩上传,流式灌库
 //   output/historical_ranks/historical_ranks_monthly_snapshot.copy.tsv  ← 月级,smart-emit (只有更新的 cuber)
 //   output/historical_ranks/load.sql                                    ← server 端 psql -f 灌进 PG
 //
@@ -20,6 +20,7 @@
 //   cd /tmp/wca_import && PGPASSWORD=... psql -U recon_user -h 127.0.0.1 -d cuberoot_db -f load.sql
 
 import mysql from 'mysql2/promise';
+import { compactAnnualPbDetails } from '../annual-pb-details.js';
 import { historicalRanksLoadSql } from '../historical-ranks-load.js';
 import { createReadStream, createWriteStream, mkdirSync, writeFileSync, readFileSync, statSync } from 'fs';
 import { pipeline } from 'node:stream/promises';
@@ -508,7 +509,8 @@ async function main() {
 
   // Keep plain TSV for the following SOR builder; upload only the compressed
   // snapshot so the server never stores a second uncompressed copy beside PG.
-  await pipeline(createReadStream(snapPath), createGzip(), createWriteStream(`${snapPath}.gz`));
+  await pipeline(createReadStream(snapPath, { encoding: 'utf8' }), compactAnnualPbDetails,
+    createGzip(), createWriteStream(resolve(outDir, 'historical_ranks_year_storage.copy.tsv.gz')));
 
   // ── 3. 写 load.sql:在 server 端原子替换
   const loadSql = historicalRanksLoadSql({

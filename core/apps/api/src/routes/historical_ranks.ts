@@ -1,7 +1,7 @@
 /**
  * 历史排名查询路由
  *
- * 数据源:`historical_ranks_snapshot` 表(每天 GH Actions 重灌 PG)
+ * 数据源:`historical_ranks_snapshot` 年度快照（兼容紧凑存储的视图）
  *   每行 = (event, year, person) 在 [WCA 起始 ~ year-12-31] 区间内的累积最佳 + 三层 rank
  *
  * 端点:
@@ -91,9 +91,23 @@ historicalRanksRoutes.get('/wca/historical-ranks', async (c) => {
   const wrCol = type === 'single' ? 's.single_world_rank' : 's.avg_world_rank';
   const crCol = type === 'single' ? 's.single_country_rank' : 's.avg_country_rank';
   // PB 上下文列(2026-05 加,migration 0006):show=persons 视图渲染 Date/Competition/Solves 用.
-  const compIdCol = type === 'single' ? 's.best_single_comp_id'   : 's.best_average_comp_id';
-  const dateCol   = type === 'single' ? 's.best_single_date'      : 's.best_average_date';
-  const attsCol   = type === 'single' ? 's.best_single_attempts'  : 's.best_average_attempts';
+  const pb = type === 'single' ? 'best_single' : 'best_average';
+  const pageDetails = `s.event_id, s.pb_detail_year, s.${pb}_comp_id AS comp_id,
+    s.${pb}_date AS comp_date, s.${pb}_attempts AS attempts`;
+
+  // Resolve shared details only for this page; the filtered ranking can be much larger.
+  function withPageDetails(pageSql: string, rank: 'world_rank' | 'country_rank' | 'val') {
+    return `WITH page AS MATERIALIZED (${pageSql})
+      SELECT page.wca_id, page.name, page.val, page.country_id, page.iso2, page.world_rank, page.country_rank,
+             COALESCE(page.comp_id, a.${pb}_comp_id) AS comp_id, c.name AS comp_name,
+             COALESCE(page.comp_date, a.${pb}_date) AS comp_date,
+             COALESCE(page.attempts, a.${pb}_attempts) AS attempts
+      FROM page
+      LEFT JOIN historical_ranks_year_storage a
+        ON (a.event_id,a.year,a.wca_id) = (page.event_id,page.pb_detail_year,page.wca_id)
+      LEFT JOIN wca_competitions c ON c.id = COALESCE(page.comp_id, a.${pb}_comp_id)
+      ORDER BY page.${rank}, page.wca_id`;
+  }
 
   // ── 主查询(分页)
   const offset = (page - 1) * size;
@@ -124,7 +138,7 @@ historicalRanksRoutes.get('/wca/historical-ranks', async (c) => {
     params.push(...relation.params, size, offset);
 
     rows = await query(
-      `
+      withPageDetails(`
       SELECT
         s.wca_id          AS wca_id,
         p.name            AS name,
@@ -133,20 +147,16 @@ historicalRanksRoutes.get('/wca/historical-ranks', async (c) => {
         co.iso2           AS iso2,
         ${wrCol}          AS world_rank,
         0                 AS country_rank,
-        ${compIdCol}      AS comp_id,
-        c.name            AS comp_name,
-        ${dateCol}        AS comp_date,
-        ${attsCol}        AS attempts
-      FROM historical_ranks_snapshot s
+        ${pageDetails}
+      FROM historical_ranks_year_storage s
       JOIN wca_persons p ON p.wca_id = s.wca_id
       LEFT JOIN wca_countries co ON co.id = s.country_id
-      LEFT JOIN wca_competitions c ON c.id = ${compIdCol}
       WHERE s.event_id = ? AND s.year = ? AND ${wrCol} > 0
         AND s.country_id IN (SELECT id FROM wca_countries WHERE continent_id = ?)
         ${genderClause}${relation.sql}
       ORDER BY ${wrCol} ASC, s.wca_id ASC
       LIMIT ? OFFSET ?
-      `,
+      `, 'world_rank'),
       params,
     );
     const countParams: unknown[] = [event, year, continentId];
@@ -155,7 +165,7 @@ historicalRanksRoutes.get('/wca/historical-ranks', async (c) => {
     const totalRow = await query<{ n: string }>(
       `
       SELECT COUNT(*) AS n
-      FROM historical_ranks_snapshot s
+      FROM historical_ranks_year_storage s
       ${gender !== 'all' ? 'JOIN wca_persons p ON p.wca_id = s.wca_id' : ''}
       WHERE s.event_id = ? AND s.year = ? AND ${wrCol} > 0
         AND s.country_id IN (SELECT id FROM wca_countries WHERE continent_id = ?)
@@ -174,7 +184,7 @@ historicalRanksRoutes.get('/wca/historical-ranks', async (c) => {
     params.push(...relation.params, size, offset);
 
     rows = await query(
-      `
+      withPageDetails(`
       SELECT
         s.wca_id          AS wca_id,
         p.name            AS name,
@@ -183,19 +193,15 @@ historicalRanksRoutes.get('/wca/historical-ranks', async (c) => {
         co.iso2           AS iso2,
         ${wrCol}          AS world_rank,
         ${crCol}          AS country_rank,
-        ${compIdCol}      AS comp_id,
-        c.name            AS comp_name,
-        ${dateCol}        AS comp_date,
-        ${attsCol}        AS attempts
-      FROM historical_ranks_snapshot s
+        ${pageDetails}
+      FROM historical_ranks_year_storage s
       JOIN wca_persons p ON p.wca_id = s.wca_id
       LEFT JOIN wca_countries co ON co.id = s.country_id
-      LEFT JOIN wca_competitions c ON c.id = ${compIdCol}
       WHERE s.event_id = ? AND s.year = ?
         ${whereExtra}${relation.sql}
       ORDER BY ${orderRank} ASC, s.wca_id ASC
       LIMIT ? OFFSET ?
-      `,
+      `, countryId ? 'country_rank' : 'world_rank'),
       params,
     );
     const countParams: unknown[] = [event, year];
@@ -204,7 +210,7 @@ historicalRanksRoutes.get('/wca/historical-ranks', async (c) => {
     const totalRow = await query<{ n: string }>(
       `
       SELECT COUNT(*) AS n
-      FROM historical_ranks_snapshot s
+      FROM historical_ranks_year_storage s
       WHERE s.event_id = ? AND s.year = ?
         ${countryId ? `AND ${crCol} > 0 AND s.country_id = ?` : `AND ${wrCol} > 0`}
       `,
@@ -222,7 +228,7 @@ historicalRanksRoutes.get('/wca/historical-ranks', async (c) => {
     const dataParams = [...params, size, offset];
 
     rows = await query(
-      `
+      withPageDetails(`
       WITH base AS (
         SELECT
           s.wca_id          AS wca_id,
@@ -230,14 +236,10 @@ historicalRanksRoutes.get('/wca/historical-ranks', async (c) => {
           ${valCol}         AS val,
           s.country_id      AS country_id,
           co.iso2           AS iso2,
-          ${compIdCol}      AS comp_id,
-          c.name            AS comp_name,
-          ${dateCol}        AS comp_date,
-          ${attsCol}        AS attempts
-        FROM historical_ranks_snapshot s
+          ${pageDetails}
+        FROM historical_ranks_year_storage s
         JOIN wca_persons p ON p.wca_id = s.wca_id
         LEFT JOIN wca_countries co ON co.id = s.country_id
-        LEFT JOIN wca_competitions c ON c.id = ${compIdCol}
         WHERE ${where}
       ),
       ranked AS (
@@ -245,17 +247,17 @@ historicalRanksRoutes.get('/wca/historical-ranks', async (c) => {
       )
       SELECT wca_id, name, val, country_id, iso2,
              rnk AS world_rank, rnk AS country_rank,
-             comp_id, comp_name, comp_date, attempts
+             event_id, pb_detail_year, comp_id, comp_date, attempts
       FROM ranked
       ORDER BY val ASC, wca_id ASC
       LIMIT ? OFFSET ?
-      `,
+      `, 'val'),
       dataParams,
     );
     const totalRow = await query<{ n: string }>(
       `
       SELECT COUNT(*) AS n
-      FROM historical_ranks_snapshot s
+      FROM historical_ranks_year_storage s
       JOIN wca_persons p ON p.wca_id = s.wca_id
       WHERE ${where}
       `,

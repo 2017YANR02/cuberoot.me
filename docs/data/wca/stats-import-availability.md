@@ -15,6 +15,38 @@ This change covers the daily `stats.yml` historical-ranks import, its appended
 historical SOR import, and the WCA stats-extra full/incremental paths. It does not
 change page authorization, cache stale permissions, or enlarge the API pool.
 
+## Annual personal-best details
+
+Each competitor retains one row per event and snapshot year, with the original
+single, average, country and six rankings. The 18-column TSV consumed by SOR
+keeps its original format. The uploaded annual COPY file adds a source year.
+When all six personal-best detail fields match the preceding snapshot for that
+competitor and event, the row points directly to the year containing the detail.
+A correction to either PB creates a new inline tuple. The importer rejects
+dangling or chained references and rolls back the complete batch.
+
+Apply [migration 0384](../../../core/apps/api/migrations/0384_historical_rank_pb_details.sql)
+before the new API or import job. It renames the original table, keeps existing
+rows inline and exposes the original 18 columns through a read view. The API
+fetches referenced details after paging. Older API readers can still use the
+view. An older import artifact writes to the old table name and must not be
+used after cutover. To roll back the writer, first restore the expanded physical
+layout from a verified logical export in a maintenance window.
+
+The schema migration alone releases no disk blocks. A first full refresh of an
+existing installation updates many rows under MVCC. In the local full-data
+upgrade rehearsal, ordinary vacuum left 3.58 GiB allocated; a separate offline
+rewrite reduced that to 1.74 GiB. A rewrite needs temporary disk space and an
+exclusive lock. Keep it outside the daily job and budget for staging, the new
+table and indexes, WAL, and rollback before scheduling it. The system disk is
+fixed at 80 GiB and existing capacity checks apply.
+
+On 2026-12-03 the same 7,553,771 production rows and five indexes were rebuilt
+locally on PostgreSQL 13.23. The expanded table and indexes used 2,473,197,568
+bytes and the compact ones used 1,868,046,336 bytes. 5,411,945 rows shared
+earlier details. The ordered COPY of all 18 logical columns had identical
+SHA-256 before and after reconstruction.
+
 ## Import contract
 
 - `pg-refresh.ts` owns the job-local SQL protocol. Typed temporary COPY input is

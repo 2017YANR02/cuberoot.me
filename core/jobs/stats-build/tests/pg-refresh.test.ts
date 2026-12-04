@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { importTransactionStart, refreshTable } from '../src/pg-refresh.js';
+import { compactAnnualPbDetails } from '../src/annual-pb-details.js';
 import { historicalRanksLoadSql } from '../src/historical-ranks-load.js';
 import { addRow, digestFile, fingerprintSnapshotSql, parseFingerprintSnapshot, PERSON_COLUMNS, planIncremental, signature, type RowDigests } from '../src/competition-fingerprints.js';
 import { deltaUploadPreflightSql } from '../src/pg-import-capacity.js';
@@ -75,6 +76,24 @@ async function bundle() {
   const history = refreshTable({ table: 'historical_ranks_snapshot', columns: ['person_id', 'value'], keyColumns: ['person_id'], file: await fixture('history.copy.tsv', '1\t11\n3\t30\n'), expectedRows: 2 });
   return `${countries}\n${await refreshPeople()}\n${history}\nUPDATE meta_historical SET value='v2' WHERE key='last_imported_at';`;
 }
+
+it('shares only identical annual PB details within an event and competitor, with direct references', async () => {
+  const row = (event: string, year: number, person: string, attempts: string) =>
+    [event, year, person, 500, 600, 'China', 1, 1, 1, 1, 1, 1, 'Cup', '2020-01-01', attempts, '\\N', '\\N', '\\N'].join('\t');
+  const rows = [
+    row('333', 2020, 'A', '{500,600}'), row('333', 2020, 'B', '{500,600}'),
+    row('333', 2021, 'A', '{500,600}'), row('333', 2022, 'A', '{500,600}'),
+    row('333', 2023, 'A', '{600,500}'), row('333', 2024, 'A', '{600,500}'),
+    row('444', 2020, 'A', '{600,500}'),
+  ];
+  const source = rows.join('\n');
+  async function* chunks() { yield source.slice(0, 7); yield source.slice(7); }
+  let output = '';
+  for await (const chunk of compactAnnualPbDetails(chunks())) output += chunk;
+  const packed = output.trimEnd().split('\n').map(line => line.split('\t'));
+  expect(packed.map(fields => fields[18])).toEqual(['\\N', '\\N', '2020', '2020', '\\N', '2023', '\\N']);
+  expect(packed[2].slice(12, 18)).toEqual(Array(6).fill('\\N'));
+});
 
 describe.skipIf(!enabled)('real PostgreSQL stats imports preserve online reads and rollback', () => {
   beforeAll(async () => {
@@ -244,11 +263,11 @@ ${fingerprintSnapshotSql()}`);
         CREATE TABLE wca_continents(id varchar(20) PRIMARY KEY,name varchar(50) NOT NULL);
         CREATE TABLE wca_countries(id varchar(50) PRIMARY KEY,iso2 varchar(2),name varchar(100) NOT NULL,continent_id varchar(20) NOT NULL);
         CREATE TABLE wca_persons(wca_id varchar(20) PRIMARY KEY,name varchar(200) NOT NULL,country_id varchar(50) NOT NULL,gender varchar(1) NOT NULL DEFAULT '');
-        CREATE TABLE historical_ranks_snapshot(
+        CREATE TABLE historical_ranks_year_storage(
           event_id varchar(20) NOT NULL,year smallint NOT NULL,wca_id varchar(20) NOT NULL,single integer,average integer,country_id varchar(50) NOT NULL,
           single_world_rank integer NOT NULL DEFAULT 0,single_country_rank integer NOT NULL DEFAULT 0,single_continent_rank integer NOT NULL DEFAULT 0,
           avg_world_rank integer NOT NULL DEFAULT 0,avg_country_rank integer NOT NULL DEFAULT 0,avg_continent_rank integer NOT NULL DEFAULT 0,
-          best_single_comp_id varchar(40),best_single_date date,best_single_attempts integer[],best_average_comp_id varchar(40),best_average_date date,best_average_attempts integer[],
+          best_single_comp_id varchar(40),best_single_date date,best_single_attempts integer[],best_average_comp_id varchar(40),best_average_date date,best_average_attempts integer[],pb_detail_year smallint,
           PRIMARY KEY(event_id,year,wca_id));
         CREATE TABLE historical_ranks_monthly_snapshot(
           event_id varchar(20) NOT NULL,year smallint NOT NULL,month smallint NOT NULL,wca_id varchar(20) NOT NULL,single integer,average integer,country_id varchar(50) NOT NULL,
@@ -260,14 +279,18 @@ ${fingerprintSnapshotSql()}`);
       await fixture('wca_continents.copy.tsv', '_Asia\tAsia\n');
       await fixture('wca_countries.copy.tsv', 'China\tCN\tChina\t_Asia\n');
       await fixture('wca_persons.copy.tsv', '2026TEST01\tOld person\tChina\tm\n');
-      await fixture('historical_ranks_snapshot.copy.tsv.gz', '333\t2026\t2026TEST01\t500\t\\N\tChina\t1\t1\t1\t0\t0\t0\tTest2026\t2026-09-11\t{500,600,700}\t\\N\t\\N\t\\N\n');
+      const firstYear = '333\t2026\t2026TEST01\t500\t\\N\tChina\t1\t1\t1\t0\t0\t0\tTest2026\t2026-09-11\t{500,600,700}\t\\N\t\\N\t\\N\t\\N\n';
+      const repeatYear = ['333', 2027, '2026TEST01', 500, '\\N', 'China', 8, 4, 2, 0, 0, 0,
+        ...Array(6).fill('\\N'), 2026].join('\t') + '\n';
+      const annualFile = 'historical_ranks_year_storage.copy.tsv.gz';
+      await fixture(annualFile, firstYear + repeatYear);
       await fixture('historical_ranks_monthly_snapshot.copy.tsv', '333\t2026\t9\t2026TEST01\t500\t\\N\tChina\t1\t1\t1\t0\t0\t0\n');
       const bestRow = `2026TEST01\t333\t${Array.from({ length: 6 }, () => '1\t500\t2026').join('\t')}\n`;
       await fixture('historical_best_ranks.copy.tsv', bestRow);
-      const artifactFile = await fixture('historical_load.sql', historicalRanksLoadSql({ continents: 1, countries: 1, persons: 1, year: 1, month: 1, best: 1 }));
+      const artifactFile = await fixture('historical_load.sql', historicalRanksLoadSql({ continents: 1, countries: 1, persons: 1, year: 2, month: 1, best: 1 }));
       const applyArtifact = () => inArtifact(`\\i ${artifactFile}`);
       await applyArtifact();
-      expect(await inArtifact(`SELECT p.name,y.single,y.average IS NULL,y.best_single_date,y.best_single_attempts,m.single,b.s_world_rank FROM wca_persons p JOIN historical_ranks_snapshot y USING(wca_id) JOIN historical_ranks_monthly_snapshot m USING(wca_id) JOIN historical_best_ranks b USING(wca_id);`)).toBe('Old person|500|t|2026-09-11|{500,600,700}|500|1');
+      expect(await inArtifact(`SELECT p.name,y.single,y.average IS NULL,y.best_single_date,y.best_single_attempts,m.single,b.s_world_rank FROM wca_persons p JOIN historical_ranks_year_storage y USING(wca_id) JOIN historical_ranks_monthly_snapshot m USING(wca_id) JOIN historical_best_ranks b USING(wca_id) WHERE y.year=2026;`)).toBe('Old person|500|t|2026-09-11|{500,600,700}|500|1');
       expect(await inArtifact(`SELECT count(*) FROM pg_index WHERE indrelid='historical_ranks_monthly_snapshot'::regclass AND indisunique;`)).toBe('0');
       const initialMonthlyVersion = await inArtifact('SELECT xmin::text FROM historical_ranks_monthly_snapshot;');
       const snapshot = session();
@@ -285,6 +308,13 @@ ${fingerprintSnapshotSql()}`);
         await snapshot.finish('ROLLBACK;');
       }
       const metadata = await inArtifact('SELECT value FROM meta_historical;');
+      await fixture(annualFile, firstYear + repeatYear.replace(/2026\n$/, '2025\n'));
+      const brokenAnchor = await session().finish(`SET search_path=${artifactSchema};\n\\i ${artifactFile}`);
+      expect(brokenAnchor.code).not.toBe(0);
+      expect(brokenAnchor.error).toContain('missing or indirect source year');
+      expect(await inArtifact('SELECT pb_detail_year FROM historical_ranks_year_storage WHERE year=2027')).toBe('2026');
+      expect(await inArtifact('SELECT value FROM meta_historical;')).toBe(metadata);
+      await fixture(annualFile, firstYear + repeatYear);
       await fixture('wca_persons.copy.tsv', '2026TEST01\tMust rollback\tChina\tm\n');
       await fixture('historical_best_ranks.copy.tsv', bestRow.replace('1\t500', 'invalid\t500'));
       const rejected = await session().finish(`SET search_path=${artifactSchema};\n\\i ${artifactFile}`);

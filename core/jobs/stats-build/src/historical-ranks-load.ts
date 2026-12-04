@@ -53,11 +53,25 @@ ${refreshTable({
 })}
 
 ${refreshTable({
-  table: 'historical_ranks_snapshot',
-  columns: ['event_id', 'year', 'wca_id', 'single', 'average', 'country_id', 'single_world_rank', 'single_country_rank', 'single_continent_rank', 'avg_world_rank', 'avg_country_rank', 'avg_continent_rank', 'best_single_comp_id', 'best_single_date', 'best_single_attempts', 'best_average_comp_id', 'best_average_date', 'best_average_attempts'],
+  table: 'historical_ranks_year_storage',
+  columns: ['event_id', 'year', 'wca_id', 'single', 'average', 'country_id', 'single_world_rank', 'single_country_rank', 'single_continent_rank', 'avg_world_rank', 'avg_country_rank', 'avg_continent_rank', 'best_single_comp_id', 'best_single_date', 'best_single_attempts', 'best_average_comp_id', 'best_average_date', 'best_average_attempts', 'pb_detail_year'],
   keyColumns: ['event_id', 'year', 'wca_id'],
-  file: 'historical_ranks_snapshot.copy.tsv.gz', expectedRows: counts.year,
+  file: 'historical_ranks_year_storage.copy.tsv.gz', expectedRows: counts.year,
 })}
+
+-- A historical correction may move or remove an anchor. Verify the complete
+-- post-refresh state before publishing it to readers, including unchanged rows.
+DO $anchors$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM historical_ranks_year_storage y
+    WHERE y.pb_detail_year IS NOT NULL AND NOT EXISTS (
+      SELECT 1 FROM historical_ranks_year_storage a
+      WHERE (a.event_id,a.year,a.wca_id) = (y.event_id,y.pb_detail_year,y.wca_id)
+        AND a.pb_detail_year IS NULL
+    )
+  ) THEN RAISE EXCEPTION 'Annual PB details reference a missing or indirect source year'; END IF;
+END $anchors$;
 
 ${refreshTable({
   table: 'historical_ranks_monthly_snapshot',
@@ -81,7 +95,7 @@ COMMIT;
 VACUUM (ANALYZE) wca_continents;
 VACUUM (ANALYZE) wca_countries;
 VACUUM (ANALYZE) wca_persons;
-VACUUM (ANALYZE) historical_ranks_snapshot;
+VACUUM (ANALYZE) historical_ranks_year_storage;
 VACUUM (ANALYZE) historical_ranks_monthly_snapshot;
 VACUUM (ANALYZE) historical_best_ranks;
 `;

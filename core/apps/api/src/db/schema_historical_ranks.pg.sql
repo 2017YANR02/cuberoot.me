@@ -48,12 +48,15 @@ CREATE TABLE IF NOT EXISTS wca_person_aka (
   former_detail JSONB
 );
 
--- ── 4. historical_ranks_snapshot: 每年末的累积最佳快照(~7.5M 行 ~470MB TSV / ~1GB 含索引) ──
+-- ── 4. historical_ranks_snapshot: 每年末的累积最佳快照（下方建初始表，0384 迁移将同名读取入口改为视图） ──
 -- 一行 = (event, year, person) 在 [WCA 开始 .. year-12-31] 区间的累积最佳 + 那一刻的世界/国家/洲排名。
 -- 跨年只新增不修改:已经定格的过去年份永远不变;当前年每天重算.
 --
 -- single 与 average 都存:有的人 single 有但 average 没有(MBLD 也没 average)→ NULL 占位.
 -- *_world_rank=0 表示该人那年没有该类型成绩.
+DO $bootstrap_annual$
+BEGIN
+IF to_regclass('historical_ranks_year_storage') IS NULL THEN
 CREATE TABLE IF NOT EXISTS historical_ranks_snapshot (
   event_id              VARCHAR(20) NOT NULL,
   year                  SMALLINT NOT NULL,
@@ -86,6 +89,8 @@ CREATE INDEX IF NOT EXISTS hrs_avg_wr ON historical_ranks_snapshot (event_id, ye
 --    idx_scan=0 ≠ 可删:这俩是 historical_ranks.ts 地区分支(WHERE event=year=country_id ORDER BY country_rank)的承重墙。
 CREATE INDEX IF NOT EXISTS hrs_single_cr ON historical_ranks_snapshot (event_id, year, country_id, single_country_rank) WHERE single_country_rank > 0;
 CREATE INDEX IF NOT EXISTS hrs_avg_cr ON historical_ranks_snapshot (event_id, year, country_id, avg_country_rank) WHERE avg_country_rank > 0;
+END IF;
+END $bootstrap_annual$;
 
 -- ── 4b. historical_ranks_monthly_snapshot: 每月末的累积最佳快照 ──
 -- 跟 4. snapshot 同结构,但分辨率到月.smart-emit:仅当该月本人有 result 时才 emit 一行.
