@@ -5,7 +5,7 @@ import { readLocalModuleSource } from '../../../scripts/read-local-module-source
 import { afterEach, describe, expect, it } from 'vitest';
 import { decryptPlatformPrivateData, encryptPlatformPrivateData } from '../src/platform/data_encryption.js';
 import { PlatformApiError } from '../src/platform/errors.js';
-import { createPlatformMediaToken, platformMediaPath, verifyPlatformMediaToken } from '../src/platform/media_access.js';
+import { createPlatformMediaToken, platformLessonCoverToken, platformMediaPath, verifyPlatformMediaToken } from '../src/platform/media_access.js';
 import { driveVideoNodeId } from '../src/routes/platform_catalog.js';
 import { ACTIVE_MEMBERSHIP_PREDICATE } from '../src/platform/commerce/membership-access.js';
 import {
@@ -156,14 +156,16 @@ describe('Platform private data and media tokens', () => {
     expect(verifyPlatformMediaToken({
       token: signed.token, mediaId: 'media-1', binding: 'lesson:lesson-1:3', nowSeconds: 1_800_000_301,
     })).toBe(false);
-    const cover = createPlatformMediaToken({
-      mediaId: 'cover-1', binding: 'lesson-cover:lesson-1:3', nowSeconds: 1_800_000_000,
-    });
+    const cover = platformLessonCoverToken('lesson-1', 3, 'cover-1');
+    expect(cover).toBeDefined();
     expect(verifyPlatformMediaToken({
-      token: cover.token, mediaId: 'cover-1', binding: 'lesson-cover:lesson-1:3', nowSeconds: 1_800_000_299,
+      token: cover!, mediaId: 'cover-1', binding: 'lesson-cover:lesson-1:3',
     })).toBe(true);
     expect(verifyPlatformMediaToken({
-      token: cover.token, mediaId: 'cover-1', binding: 'lesson:lesson-1:3', nowSeconds: 1_800_000_299,
+      token: cover!, mediaId: 'cover-1', binding: 'lesson-cover:lesson-1:4',
+    })).toBe(false);
+    expect(verifyPlatformMediaToken({
+      token: cover!, mediaId: 'cover-1', binding: 'lesson:lesson-1:3',
     })).toBe(false);
   });
 
@@ -240,7 +242,7 @@ describe('Platform route and security contract', () => {
     expect(learningSource).not.toContain('answers_snapshot,');
     expect(learningSource)
       .toContain('requireCourseEntitlement(db, await requirePlatformActor(c), lesson.course_id, lessonId)');
-    expect(learningSource).toContain("binding: `lesson-cover:${lessonId}:${revision}`");
+    expect(learningSource).toContain('platformLessonCoverToken(lessonId, revision, lesson.cover_id)');
     expect(catalogSource).toContain('receiveMusicFile(c.req.raw.body, platformMediaPath(\'.tmp\'), COVER_MAX_BYTES, sniffMusicCover');
     expect(catalogSource).toContain('authorizeCourseWrite(db, actor, courseKeyValue)');
     expect(routeBlock(learningSource, 'platformLearningRoutes', 'post', '/analytics'))
