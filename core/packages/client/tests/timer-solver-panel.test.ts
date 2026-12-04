@@ -106,6 +106,9 @@ it('switches solution views from the title and preserves the choice across fulls
   expect(document.querySelector('[data-view]')?.getAttribute('data-view')).toBe('solutions');
   await click('.solver-sheet-close');
   expect(document.querySelector('.solver-sheet')).toBeNull();
+  expect(document.querySelector('[data-view]')).toBeNull();
+  expect(localStorage.getItem('timer.solverHints.panelOpen')).toBe('0');
+  await click('.solver-panel-head');
   expect(document.querySelector('[data-view]')?.getAttribute('data-view')).toBe('solutions');
   expect(fixture.mounts).toBe(1);
 });
@@ -234,7 +237,7 @@ it('keeps exactly one live recap and one solver while native content folds below
   });
   await content(1200, 600);
   await act(async () => root.render(createElement(NativeHarness)));
-  for (const [contentWidth, contentHeight, wide] of [[1200, 600, true], [1200, 500, true], [740, 600, true], [380, 600, false], [951, 600, true]] as const) {
+  for (const [contentWidth, contentHeight, wide] of [[1200, 600, true], [1200, 500, true], [740, 600, true], [380, 600, false]] as const) {
     await content(contentWidth, contentHeight);
     expect(document.querySelectorAll('[data-live-recap]')).toHaveLength(1);
     expect(Boolean(document.querySelector('.shell-recap-rail [data-live-recap]'))).toBe(wide);
@@ -248,4 +251,11 @@ it('keeps exactly one live recap and one solver while native content folds below
       await click('.solver-sheet-close');
     } else expect(fixture.mounts).toBe(1);
   }
+  await content(951, 600);
+  expect(document.querySelectorAll('[data-live-recap]')).toHaveLength(1);
+  expect(document.querySelector('.shell-recap-rail [data-live-recap]')).not.toBeNull();
+  expect(document.querySelector('.timer-solver-rail .solver-panel-body')).toBeNull();
+  await click('.solver-light-trigger');
+  expect(document.querySelector('.timer-solver-rail .solver-panel-body')).not.toBeNull();
+  expect(fixture.mounts).toBe(1);
 });

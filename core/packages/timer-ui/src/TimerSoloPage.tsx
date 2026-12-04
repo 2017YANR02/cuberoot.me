@@ -62,14 +62,15 @@ export function TimerSoloPage({ title, resizeLabel = 'Resize panel', topbar, sta
   const hinge = host?.hinge;
   const wide = useTimerWideLayout();
   const fullHeightDock = wide && !hinge;
-  const separateSolver = host?.flatFoldPortrait || fullHeightDock || Boolean(hinge && (!stage.fullscreen || hinge.width > hinge.height));
-  const rail = <div className="shell-rail timer-solver-rail" data-full-height-dock={fullHeightDock && !stage.fullscreen ? '' : undefined} data-no-timer>{solver}</div>;
+  const hideSolver = stage.fullscreen && !host?.flatFoldPortrait && !(hinge && hinge.width > hinge.height);
   const [solverTriggerSlot, setSolverTriggerSlot] = useState<HTMLSpanElement | null>(null);
   const [previewHost, setPreviewHost] = useState<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
   const { surfaceRef, onContextMenu, onMouseDown, onMouseUp, onPointerDown, onPointerUp, onPointerCancel, ...canvas } = timing;
   return <SolverTriggerContext.Provider value={solverTriggerSlot}>
-    {separateSolver && rail}
+    {/* Keep the solver mounted when a fold or resize moves its controls between layouts. */}
+    <div className={hideSolver ? undefined : 'shell-rail timer-solver-rail'} hidden={hideSolver}
+      data-full-height-dock={fullHeightDock && !stage.fullscreen ? '' : undefined} data-no-timer>{solver}</div>
     {fullHeightDock && <TimerWorkspaceDivider side="left" label={resizeLabel} />}
     <TimerTopbar brand={topbar.brand} availableTopBar={topbar.availableTopBar}
       actions={topbar.liveStatus && <span role="status" className="timer-live-watch-status">{topbar.liveStatus}</span>}
@@ -86,8 +87,6 @@ export function TimerSoloPage({ title, resizeLabel = 'Resize panel', topbar, sta
         {afterTiming}
         {hints}
       </div>
-      {wide && !separateSolver && <TimerWorkspaceDivider side="left" label={resizeLabel} />}
-      {!separateSolver && rail}
     </TimerStageLayout>
     {history}
     {tools && <TimerTools {...tools} />}

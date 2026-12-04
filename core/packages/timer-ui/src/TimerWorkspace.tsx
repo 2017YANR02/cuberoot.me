@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useSyncExternalStore, type CSSProperties, type
 import './timer-workspace.css';
 import { ResizeDivider } from '@app-foundation/navigation-ui/resize-divider';
 import '@app-foundation/navigation-ui/resize-divider.css';
-import { useHostViewportLayout } from './host-viewport';
+import { getUsableViewport, useHostViewportLayout } from './host-viewport';
 import { DEFAULT_SOLO_LAYOUT, type SoloLayout } from '@cuberoot/shared/timer';
 import { observeSoloSpacing } from './solo-spacing-fit';
 
@@ -93,6 +93,7 @@ export function TimerWorkspace({ active = true, portraitSolver = false, panelOpe
 }
 
 const MIN_TIMER_WIDTH = 320;
+const CENTER_SNAP_DISTANCE = 12;
 function openDock(workspace: HTMLElement, side: 'left' | 'right') {
   if (side === 'right') return workspace.hasAttribute('data-panel-open')
     ? workspace.querySelector<HTMLElement>('.timer-workspace-panel') : null;
@@ -132,13 +133,14 @@ export function TimerWorkspaceDivider({ side, label }: { side: 'left' | 'right';
     const maximum = Math.max(0, workspace.clientWidth - otherWidth - Math.min(MIN_TIMER_WIDTH, workspace.clientWidth / 2));
     const minimum = Math.min(240, maximum);
     let next = Math.round(Math.max(minimum, Math.min(requested, maximum)));
-    if (host && element.classList.contains('is-dragging')) {
+    if (element.classList.contains('is-dragging')) {
       const dock = panel(element)?.getBoundingClientRect();
       if (dock) {
         // The side navigation can shift the workspace away from the physical midpoint.
-        const centerX = host.bounds.x + host.bounds.width / 2;
+        const viewport = host?.bounds ?? getUsableViewport();
+        const centerX = ('x' in viewport ? viewport.x : viewport.offsetLeft) + viewport.width / 2;
         const centeredWidth = side === 'left' ? centerX - dock.left : dock.right - centerX;
-        if (centeredWidth >= minimum && centeredWidth <= maximum && Math.abs(requested - centeredWidth) <= 12) {
+        if (centeredWidth >= minimum && centeredWidth <= maximum && Math.abs(requested - centeredWidth) <= CENTER_SNAP_DISTANCE) {
           next = centeredWidth;
         }
       }

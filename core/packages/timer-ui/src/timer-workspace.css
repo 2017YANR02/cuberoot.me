@@ -37,7 +37,7 @@
 .timer-workspace[data-wide-layout][data-recap-open] { grid-template-columns: minmax(0, 1fr) min(var(--timer-right-dock-width, clamp(340px, 30vw, 480px)), var(--timer-right-dock-limit, 100vw)); }
 /* Compact inner screens need narrower side panels than a desktop workspace. */
 @media (min-width: 800px) and (max-width: 1023px) and (min-height: 500px) and (orientation: landscape) {
-  .timer-workspace.timer-workspace { --timer-right-dock-width: clamp(260px, 28vw, 300px); --timer-right-dock-limit: 30vw; }
+  .timer-workspace.timer-workspace { --timer-right-dock-width: min(30vw, clamp(260px, 28vw, 300px)); }
 }
 .timer-workspace[data-wide-layout] > .shell-topbar { grid-area: topbar; }
 .timer-workspace[data-wide-layout] .timer-workspace-main { grid-area: main; }

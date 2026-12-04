@@ -203,7 +203,7 @@
     > .timer-solver-rail[data-full-height-dock] > .solver-panel[data-open='true'],
     > .timer-solver-stage:not([data-stage-fullscreen='true']) > .timer-solver-rail > .solver-panel[data-open='true']
   ) {
-    --shell-left-inset: min(var(--timer-left-dock-width, var(--solver-rail-w)), var(--solver-rail-limit, 100vw));
+    --shell-left-inset: var(--timer-left-dock-width, var(--solver-rail-w));
 
     .shell-topbar.timer-solo-topbar:not([data-use-top-bar]) {
       margin-inline-start: var(--shell-left-inset);
@@ -315,7 +315,7 @@
 /* Unfolded phones reserve the middle for timing when both docks are open. */
 @media (min-width: 800px) and (max-width: 1023px) and (min-height: 500px) and (orientation: landscape) {
   .timer-workspace { --solver-rail-w: 42vw; }
-  .timer-workspace[data-panel-open] { --solver-rail-w: 30vw; --solver-rail-limit: 30vw; }
+  .timer-workspace[data-panel-open] { --solver-rail-w: 30vw; }
 }
 
 /* The dock can be narrow even on a wide screen. Relax centering before
