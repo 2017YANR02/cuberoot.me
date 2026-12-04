@@ -83,7 +83,7 @@
 }
 .f2l-catalog-toolbar .lg-segmented :is(.lg-tab, .lg-tab-copy) { font-size: 1.05rem; }
 .f2l-catalog-toolbar .lg-segmented .lg-tab[data-selected] { color: var(--accent-foreground); }
-.f2l-catalog-breadcrumb > button {
+.f2l-catalog-breadcrumb-back {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -96,7 +96,7 @@
   font-size: .9rem;
   cursor: pointer;
 }
-.f2l-catalog-breadcrumb > button:hover { color: var(--foreground); }
+.f2l-catalog-breadcrumb-back:hover { color: var(--foreground); }
 .f2l-catalog-results { padding-block: 10px 16px; }
 .f2l-formula-catalog .f2l-catalog-results-heading { margin-block-end: 18px; }
 .f2l-catalog-breadcrumb { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 8px; }

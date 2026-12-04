@@ -4,7 +4,7 @@ import { cubeMove, SOLVED_3X3 } from '@cuberoot/puzzle-solvers/timer-333-cube';
 import { normalizeWcaScramble } from '@cuberoot/shared/normalize-wca-scramble';
 import { smartCubeTargetFacelets } from '@cuberoot/shared/smart-cube/cubie';
 import { resolvePlayerSetup } from '@/components/AlgPlayer/player-setup';
-import { activeChapters } from '@/app/[lang]/tutorial/lbl/curriculum';
+import { activeChapters, practiceExampleOrder } from '@/app/[lang]/tutorial/lbl/curriculum';
 import { daisyPracticeExample } from '@/app/[lang]/tutorial/lbl/daisy-practice';
 import { practiceAlgFinished, practiceNextMove } from '@/app/[lang]/tutorial/lbl/practice-next-move';
 import { practiceCenterAlignment, practiceState, practiceStickerState } from '@/app/[lang]/tutorial/lbl/practice-state';
@@ -14,7 +14,10 @@ const stickers = Array.from({ length: 54 }, (_, index) => String(index));
 
 it('maps every practice case and its lesson turns between the device and lesson frames', () => {
   for (const step of activeChapters.filter(chapter => chapter.id !== 'structure')) {
-    const examples = step.examples.map((example, index) => step.id === 'daisy' ? daisyPracticeExample(example, index) : example);
+    const examples = practiceExampleOrder(step).map(index => {
+      const example = step.examples[index];
+      return step.id === 'daisy' ? daisyPracticeExample(example, index) : example;
+    });
     const extra = step.lessons.find(lesson => lesson.id === 'white-edge')?.example;
     if (extra) examples.push(extra);
     for (const example of examples) {
@@ -30,10 +33,12 @@ it('maps every practice case and its lesson turns between the device and lesson 
       let history = '';
       for (let count = 0; count < 40 && !practiceAlgFinished(example.alg, history); count++) {
         const turn = practiceNextMove(example.alg, history);
-        expect(turn, name).toMatch(/^[URFDLB](2|')?$/);
+        if (!turn) throw new Error(`Missing next turn for ${name}`);
         const deviceTurn = normalizeWcaScramble(`${start.orientation} ${turn}`)!;
+        // A taught wide turn can be performed as an opposite face turn in the device frame.
+        expect(deviceTurn, name).toMatch(/^[URFDLB](2|')?$/);
         attempt = observeSmartPractice(attempt, cubeMove(attempt.facelets, deviceTurn), start, deviceTurn);
-        history = `${history} ${turn}`.trim();
+        history = `${history} ${normalizeWcaScramble(turn)}`.trim();
         expect(attempt.history, name).toBe(history);
         const expected = `${setup} ${history}`;
         const actual = smartPracticeStickers(attempt.facelets);

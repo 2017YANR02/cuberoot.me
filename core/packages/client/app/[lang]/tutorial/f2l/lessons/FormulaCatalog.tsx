@@ -151,7 +151,7 @@ export default function FormulaCatalog({ diagrams, lessons, orientation, pauseBe
           {mode === 'cube' ? <FreePracticeLesson orientation={orientation} pauseBetween={pauseBetween} headingRef={contentStart}
             initialPlacement={picked?.placement} onDemonstrate={openPlacement} /> : <>
             {mode === 'categories' && group ? <nav className="f2l-catalog-results-heading f2l-catalog-breadcrumb" aria-label={categoriesTitle}>
-              <button type="button" onClick={() => selectGroup(null)}>
+              <button type="button" className="f2l-catalog-breadcrumb-back" onClick={() => selectGroup(null)}>
                 <ArrowLeft size={16} aria-hidden="true" /><T zh="返回全部分类" en="Back to all categories" />
               </button>
               <span aria-hidden="true">/</span>

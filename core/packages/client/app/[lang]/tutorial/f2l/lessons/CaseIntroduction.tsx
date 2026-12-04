@@ -82,7 +82,10 @@ function BasicCaseAlignment({ lesson, setup, reference, orientation }: {
   reference: ReturnType<typeof f2lDiagramFacelets>;
   orientation: string;
 }) {
-  const [adjustment] = useState(() => F2L_TOP_ADJUSTMENTS[Math.floor(Math.random() * F2L_TOP_ADJUSTMENTS.length)]);
+  const [adjustment, setAdjustment] = useState<(typeof F2L_TOP_ADJUSTMENTS)[number]>(F2L_TOP_ADJUSTMENTS[0]);
+  useEffect(() => {
+    setAdjustment(F2L_TOP_ADJUSTMENTS[Math.floor(Math.random() * F2L_TOP_ADJUSTMENTS.length)]);
+  }, []);
   const [step, setStep] = useState(0);
   const turn = new Alg(adjustment).invert().toString();
   return <div className="f2l-case-introduction" data-tutorial-layout="C">

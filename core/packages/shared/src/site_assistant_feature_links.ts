@@ -323,7 +323,6 @@ export const ASSISTANT_FEATURE_LINKS: ReadonlyArray<readonly [string, string, st
   ["/tutorial/f2l?step=lesson-2","F2L教程三步基态","F2L lesson Three-move cases"],
   ["/tutorial/f2l?step=lesson-3","F2L教程其他标态","F2L lesson Other standard cases"],
   ["/tutorial/f2l?step=lesson-4","F2L教程非标态","F2L lesson Non-standard cases"],
-  ["/tutorial/f2l?step=lesson-5","F2L教程自由练习","F2L lesson Free practice"],
   ["/tutorial/lbl?step=lesson-1","层先法引言","LBL lesson Introduction"],
   ["/tutorial/lbl?step=lesson-2","层先法做小花","LBL lesson Make the daisy"],
   ["/tutorial/lbl?step=lesson-3","层先法底面十字","LBL lesson Bottom cross"],
