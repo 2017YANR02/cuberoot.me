@@ -1,6 +1,7 @@
 import { sessionFetch } from '@/lib/session-fetch';
 import { apiUrl } from './api-base';
 import { authHeaders, handleApi } from './admin-api';
+import { persistItem } from './safe-storage';
 
 export async function platformLearningRequest<T>(path: string, body?: Record<string, unknown>, method = 'POST', signal?: AbortSignal, idempotencyKey?: string, keepalive = false): Promise<T> {
   return handleApi<T>(await sessionFetch(apiUrl(`/v1/platform${path}`), {
@@ -10,8 +11,31 @@ export async function platformLearningRequest<T>(path: string, body?: Record<str
   }));
 }
 export interface LearningNote { id: string; body: string; positionSeconds: number | null; updatedAt?: string; lessonId?: string; courseId?: string; title?: string; courseTitleZh?: string; courseTitleEn?: string }
-export interface LearningLesson { id: string; titleZh?: string; titleEn?: string; ordinal?: number; status?: string; progressBps?: number; durationSeconds?: number; accessScope?: string; locked?: boolean; section?: { zh: string; en: string }; trial?: boolean }
+export interface LearningLesson { id: string; slug?: string; title?: string; titleZh?: string; titleEn?: string; ordinal?: number; status?: string; progressBps?: number; durationSeconds?: number; accessScope?: string; locked?: boolean; hasVideo?: boolean; posterUrl?: string }
 export interface QuizFeedback { questionId: string; selected: unknown; expected: unknown; correct: boolean; explanation?: string }
 export interface LearningAttempt { id: string; quizId: string; quizRevision?: number; attemptNumber: number; scoreBps: number; passed: boolean; gradedAt?: string; feedback?: QuizFeedback[]; awardedPoints?: boolean }
 export interface LessonLearningState { progress: { status: string; progressBps: number; positionSeconds: number } | null; notes: LearningNote[]; lessons: LearningLesson[]; attempts: LearningAttempt[] }
 export const learningTime = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
+
+type GuestLessonProgress = { positionSeconds: number; completed: boolean };
+const guestLessonKey = (id: string) => `platform.lesson.guest-progress.v1.${id}`;
+
+export function readGuestLessonProgress(id: string): GuestLessonProgress | null {
+  try {
+    const value = JSON.parse(localStorage.getItem(guestLessonKey(id)) ?? 'null');
+    return Number.isInteger(value?.positionSeconds) && value.positionSeconds >= 0 && value.positionSeconds <= 86400
+      ? { positionSeconds: value.positionSeconds, completed: value.completed === true }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveGuestLessonProgress(id: string, positionSeconds: number, ended: boolean): boolean {
+  const previous = readGuestLessonProgress(id);
+  const completed = ended || previous?.completed === true;
+  if (previous?.positionSeconds !== positionSeconds || previous?.completed !== completed) {
+    persistItem(guestLessonKey(id), JSON.stringify({ positionSeconds, completed }));
+  }
+  return completed;
+}

@@ -10,6 +10,7 @@ const MAX_CONTEXT_LENGTH = 4096;
 const STATE_KEYS = new Set(['q', 'tab', 'page', 'sort', 'forum', 'event', 'eventId', 'country', 'region', 'year', 'view', 'settings', 'section', 'pet', 'puzzle', 'category', 'teacher', 'id']);
 const RECENT_SCRAMBLE_KEYS = new Set(['method', 'stage', 'colors', 'moves', 'match', 'count', 'scope']);
 const ALG_LIBRARY_KEYS = new Set(['tag', 'hand', 'notation', 'black', 'sq1-notation', 'setup', 'other-algs', 'all', 'simplified', 'diagram', 'angle', 'orientation', 'metric', 'op', 'moves', 'parity', 'collapse-groups', 'open-group']);
+const TEACHER_CATALOG_KEYS = new Set(['teachingMode', 'location', 'specialty']);
 const LEGACY_KEYS = ['accountBack', 'accountEntry', 'shopBack', 'shopEntry'];
 const EXCLUDED = /^\/(?:api|v1|auth|_next|stats|tools|icons|images|fonts|contact\/[^/]+\.[^/]+)(?:\/|$)/;
 const VIDEO_TOOL_DOCUMENT = /^\/(?:en\/|zh\/)?frame-count\/?$/;
@@ -42,9 +43,10 @@ function snapshot(url: URL): string | null {
     const algFilter = pathname.startsWith('/alg/') && ALG_LIBRARY_KEYS.has(key);
     const competitionFilter = pathname === '/wca/comp' && (key === 'month' || key === 'cuber');
     const coursePageSize = key === 'pageSize' && pathname.replace(/\/$/, '') === '/platform/courses';
+    const teacherFilter = pathname.replace(/\/$/, '') === '/platform/teachers' && TEACHER_CATALOG_KEYS.has(key);
     const videoMode = key === 'mode' && VIDEO_TOOL_DOCUMENT.test(pathname)
       && (value === 'detector' || value === 'record');
-    if ((STATE_KEYS.has(key) || recentFilter || algFilter || competitionFilter || coursePageSize || videoMode) && value.length <= 200) clean.searchParams.append(key, value);
+    if ((STATE_KEYS.has(key) || recentFilter || algFilter || competitionFilter || coursePageSize || teacherFilter || videoMode) && value.length <= 200) clean.searchParams.append(key, value);
   }
   if (/^#[a-zA-Z0-9_%:/.-]{1,160}$/.test(url.hash)) clean.hash = url.hash;
   return pathOf(clean);

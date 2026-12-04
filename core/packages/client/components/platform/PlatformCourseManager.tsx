@@ -11,7 +11,7 @@ import { PlatformLessonVideoUpload } from './PlatformInstructorLessonCreate';
 import { PlatformLessonCoverEditor } from './PlatformLessonCoverEditor';
 import { PlatformState } from './PlatformState';
 import { type RunAction, type CommonProps } from './PlatformActionTypes';
-import { text, field, LESSON_FIELDS, QUIZ_FIELDS, LESSON_EDIT_FIELDS } from './PlatformFormDefinitions';
+import { text, field, LESSON_ACCESS_OPTIONS, LESSON_FIELDS, QUIZ_FIELDS, LESSON_EDIT_FIELDS } from './PlatformFormDefinitions';
 import { DomainForm, ActionButton } from './PlatformForm';
 import { PlatformContentReview, ContentReviewBadge, reviewEditableEntity } from './PlatformContentReview';
 
@@ -178,12 +178,12 @@ export function PlatformCourseContentManager(props: CommonProps & { courseEditor
         const title = t(String(data.titleZh || data.titleEn || lesson.title), String(data.titleEn || data.titleZh || lesson.title));
         const expanded = expandedLesson === lesson.id;
         const controls = `${panelId}-lesson-${index}`;
-        const scope = data.accessScope === 'public' ? t('公开', 'Public') : data.accessScope === 'entitled' ? t('需课程权益', 'Entitled learners') : '';
+        const scope = LESSON_ACCESS_OPTIONS.find(option => option.value === data.accessScope)?.label;
         return <li className="platform-instructor-lesson-row" key={lesson.id}>
           <MoreToggle className="platform-instructor-lesson-toggle" aria-controls={controls} expanded={expanded}
             onToggle={() => setExpandedLesson(expanded ? null : lesson.id)}>
             <span className="platform-instructor-lesson-index">{String(index + 1).padStart(2, '0')}</span>
-            <span className="platform-instructor-lesson-title"><strong>{title}</strong>{scope && <small>{scope}</small>}</span>
+            <span className="platform-instructor-lesson-title"><strong>{title}</strong>{scope && <small>{t(scope.zh, scope.en)}</small>}</span>
             <span className="platform-instructor-lesson-statuses">{lesson.status && <span className="platform-status" data-lesson-status={lesson.status}>{entityStatusLabel(lesson.status, t)}</span>}<ContentReviewBadge entity={lesson} /></span>
           </MoreToggle>
           {lesson.status !== 'archived' && <div className="platform-write-actions">

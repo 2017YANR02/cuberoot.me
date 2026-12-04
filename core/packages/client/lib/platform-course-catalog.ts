@@ -5,7 +5,6 @@ import { loadPlatformResource } from './platform-gateway';
 import type { PlatformEntity, PlatformResourceResult } from './platform-types';
 import { eventDisplayName } from './wca-events';
 import { platformTrialLessonIds } from '@cuberoot/shared/platform';
-import { platformCourseLessonSection } from './platform-routes';
 
 export const COURSE_TOPICS = {
   beginner: { zh: '入门复原', en: 'Beginner solving' },
@@ -16,12 +15,19 @@ export const COURSE_TOPICS = {
 
 export type CourseTopic = keyof typeof COURSE_TOPICS;
 export const COURSE_TOPIC_IDS = Object.keys(COURSE_TOPICS) as CourseTopic[];
+export const COURSE_LEVELS = {
+  'level:beginner': { zh: '初级', en: 'Beginner' },
+  'level:intermediate': { zh: '进阶', en: 'Intermediate' },
+  'level:advanced': { zh: '高级', en: 'Advanced' },
+} as const;
+export const COURSE_LEVEL_TAGS = Object.keys(COURSE_LEVELS) as (keyof typeof COURSE_LEVELS)[];
 const PUZZLE_IDS = new Set([...ALL_EVENT_IDS, ...CSTIMER_SOLVABLE_IDS]);
 
 export function isCourseCatalogTag(tag: string): boolean {
   const value = tag.trim();
   return value.startsWith('puzzle:') && PUZZLE_IDS.has(value.slice(7))
-    || COURSE_TOPIC_IDS.some(topic => value === `topic:${topic}`);
+    || COURSE_TOPIC_IDS.some(topic => value === `topic:${topic}`)
+    || COURSE_LEVEL_TAGS.some(level => value === level);
 }
 
 function nonEmptyText(value: unknown): string {
@@ -62,10 +68,6 @@ export function courseCatalogDetails(course: PlatformEntity) {
       zh: nonEmptyText(presentation.levelZh) || nonEmptyText(presentation.levelEn) || nonEmptyText(presentation.level),
       en: nonEmptyText(presentation.levelEn) || nonEmptyText(presentation.levelZh) || nonEmptyText(presentation.level),
     },
-    target: {
-      zh: nonEmptyText(presentation.targetZh) || nonEmptyText(presentation.targetEn) || nonEmptyText(presentation.target),
-      en: nonEmptyText(presentation.targetEn) || nonEmptyText(presentation.targetZh) || nonEmptyText(presentation.target),
-    },
     tags,
   };
 }
@@ -73,36 +75,37 @@ export function courseCatalogDetails(course: PlatformEntity) {
 export function matchesCourseCatalog(
   course: PlatformEntity,
   details: ReturnType<typeof courseCatalogDetails>,
-  filters: { q: string; puzzle: string; category: string; trialOnly?: boolean },
+  filters: { q: string; puzzle: string; category: string },
 ): boolean {
   if (filters.puzzle && !details.puzzles.includes(filters.puzzle)) return false;
   if (filters.category && !details.topics.some(topic => topic === filters.category)) return false;
-  if (filters.trialOnly && !hasCourseTrial(course)) return false;
   const terms = filters.q.toLowerCase().trim().split(/\s+/).filter(Boolean);
   if (!terms.length) return true;
   const data = course.data ?? {};
   const searchable = [
     course.title, course.summary, data.titleZh, data.titleEn, data.summaryZh, data.summaryEn,
     ...details.instructors, ...details.instructorsEn, details.level, ...details.tags,
+    ...COURSE_LEVEL_TAGS.filter(tag => details.tags.includes(tag)).flatMap(tag => [COURSE_LEVELS[tag].zh, COURSE_LEVELS[tag].en]),
     ...details.topics.flatMap(topic => [COURSE_TOPICS[topic].zh, COURSE_TOPICS[topic].en]),
     ...details.puzzles.flatMap(id => [eventDisplayName(id, true), eventDisplayName(id, false)]),
   ].join(' ').toLowerCase();
   return terms.every(term => searchable.includes(term));
 }
 
-/** Prefer the catalog's verified trial ID and accept older course detail records. */
+/** Course access is determined by the lesson scope. The catalog keeps its legacy preview field name. */
 export function firstPlatformTrialLessonId(course: PlatformEntity): string | undefined {
   const data = course.data ?? {};
   if ('firstTrialLessonId' in data) return nonEmptyText(data.firstTrialLessonId) || undefined;
   const ids = platformTrialLessonIds(data.presentation);
   if (!Array.isArray(data.lessons)) return ids?.[0];
-  const lesson = data.lessons.map(commerceRecord).find(item =>
-    item.accessScope === 'public' && platformCourseLessonSection(item, ids) === 'trial');
+  const publicLessons = data.lessons.map(commerceRecord).filter(item => item.accessScope === 'public');
+  const lesson = publicLessons.find(item => item.hasVideo !== false) ?? publicLessons[0];
   return nonEmptyText(lesson?.id) || undefined;
 }
 
-export function hasCourseTrial(course: PlatformEntity): boolean {
-  return Boolean(firstPlatformTrialLessonId(course));
+export function displayPlatformLessonTitle(title: string): string {
+  // Strip the old directory prefix for display, keeping teacher-authored text and numbers.
+  return title.replace(/^(?:引言|先导课|试听课?|正式课|Introduction|Trial(?: lessons?)?|Core lessons?)\s*(?:[·:：–—-]\s*|(?=\d))/i, '').trim() || title;
 }
 
 export function courseLessonAccess(data: Record<string, unknown>) {

@@ -33,7 +33,7 @@ describe('Platform capabilities stay in canonical main-site entrypoints', () => 
     expect(view).toContain('permissionHref={courseClassroom && error.status !== 403 ? courseSectionLoginHref : undefined}');
     expect(view).toContain("if (action === 'redeem-invite') {");
     expect(view).toContain("loadPlatformResource('entitlements', { params: {} })");
-    expect(view).toContain("window.location.replace(currentEntryHref(`${lang === 'zh' ? '/zh' : ''}/platform/courses/${encodeURIComponent(courseId)}/sections/core`, 'replace'));");
+    expect(view).toContain("window.location.replace(currentEntryHref(`${lang === 'zh' ? '/zh' : ''}/platform/courses/${encodeURIComponent(courseId)}`, 'replace'));");
     expect(view).not.toContain('setRedeemed(true)');
   });
 
@@ -145,11 +145,12 @@ describe('Platform capabilities stay in canonical main-site entrypoints', () => 
     expect(home).toMatch(/loadPlatformResource\(\s*'account-progress'/);
     expect(shell).toMatch(/loadPlatformResource\(\s*'instructor-application'/);
     expect(home).not.toMatch(/loadPlatformResource\(\s*'instructor-courses'/);
-    expect(home).toMatch(/listTeachingOrganizations\(/);
+    expect(home).not.toMatch(/listTeachingOrganizations\(/);
+    expect(shell).toMatch(/listTeachingOrganizations\(/);
     expect(home).not.toMatch(/\bPLATFORM_ROUTES\b|\bexecutePlatformAction\b|<PlatformDomainActions\b/);
     expect(routeView).toContain('const permissionDenied = error instanceof PlatformPermissionError;');
     expect(routeView).toMatch(/!permissionDenied && !orderUnavailable \? <PlatformDomainContent/);
-    expect(routeView).toContain("permissionDenied || orderUnavailable || definition.id === 'qr' || (courseDetail && !course)");
+    expect(routeView).toContain("permissionDenied || orderUnavailable || definition.id === 'qr' || courseDetail");
   });
 
   it('keeps glass progressive without a duplicate course hero or summary', () => {
@@ -157,7 +158,7 @@ describe('Platform capabilities stay in canonical main-site entrypoints', () => 
     const view = read('components/platform/PlatformResourceRouteView.tsx');
     const styles = read('components/platform/platform.css');
 
-    expect(shell).toContain('className="platform-home-header"');
+    expect(shell).toContain('<HomeNavigation className="platform-home-header"');
     expect(shell).not.toContain('className="platform-site-search"');
     expect(view).not.toContain('className="platform-course-portrait"');
     expect(view).not.toContain('className="platform-portrait-link platform-glass"');

@@ -99,8 +99,7 @@
 }
 
 .link svg,
-.primaryLink svg,
-.homeLink svg {
+.primaryLink svg {
   flex: 0 0 auto;
   width: 17px;
   height: 17px;
@@ -112,21 +111,13 @@
 }
 
 .link:hover strong,
-.primaryLink:hover strong,
-.homeLink:hover {
+.primaryLink:hover strong {
   text-decoration: underline;
   text-underline-offset: 4px;
 }
 
 .homeLink {
-  display: inline-flex;
-  width: fit-content;
   min-height: 44px;
-  align-items: center;
-  gap: 7px;
-  color: var(--primary);
-  font-weight: 720;
-  text-decoration: none;
 }
 
 .redirecting {

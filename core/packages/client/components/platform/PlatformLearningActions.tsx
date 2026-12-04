@@ -1,9 +1,10 @@
 'use client';
 
-import { Star } from '@app-foundation/icons/lucide';
+import { MessageSquare, Star } from '@app-foundation/icons/lucide';
 import { useEffect, useRef, useState } from 'react';
 import AppLink from '@/components/AppLink';
 import MoreToggle, { MoreTogglePanel } from '@/components/MoreToggle';
+import SettingsDialog from '@/components/SettingsDialog';
 import { useT } from '@/hooks/useT';
 import { useLang } from '@/i18n/tr';
 import { nextQuery, useAuthUser } from '@/lib/auth-store';
@@ -11,10 +12,11 @@ import { commerceRecord } from '@/lib/platform-commerce-format';
 import { loadPlatformResource } from '@/lib/platform-gateway';
 import type { PlatformEntity } from '@/lib/platform-types';
 import { PlatformPurchaseForm } from './PlatformPurchaseForm';
-import { PlatformFavoriteButton } from './PlatformFavoriteButton';
 import { type DomainFormSpec, type CommonProps } from './PlatformActionTypes';
 import { text, field } from './PlatformFormDefinitions';
 import { DomainForm, ActionButton } from './PlatformForm';
+
+const COURSE_REVIEWS_HASH = '#platform-course-reviews';
 
 const COURSE_REVIEW_FORM: DomainFormSpec = {
   title: text('撰写评价', 'Write a review'),
@@ -158,22 +160,18 @@ function CourseReviews({ definition, entity, busy, runAction, reviewMessage }: C
   const hasReview = typeof mine.id === 'string';
   const canWrite = Boolean(user) && data.canReview !== false;
   const reviews = readReviews(data.reviews);
-  const courseHref = `${lang === 'zh' ? '/zh' : ''}/platform/courses/${encodeURIComponent(entity.id)}#platform-course-reviews`;
+  const courseHref = `${lang === 'zh' ? '/zh' : ''}/platform/courses/${encodeURIComponent(entity.id)}${COURSE_REVIEWS_HASH}`;
   const editingEntity = hasReview ? { ...entity, data: mine } : undefined;
 
-  return <section className="platform-course-reviews" id="platform-course-reviews" aria-labelledby="platform-course-reviews-title">
-    <header className="platform-review-heading">
-      <h2 id="platform-course-reviews-title">{t('学员评价', 'Learner reviews')}</h2>
-      <div className="platform-review-actions">
-        <PlatformFavoriteButton definition={definition} targetType="course" entityId={entity.id} />
-        {!user ? <AppLink className="platform-button" href={`/account${nextQuery(courseHref)}`} prefetch={false}>
-          {t('登录后评价', 'Sign in to review')}
-        </AppLink> : canWrite ? <MoreToggle ref={trigger} className="platform-button" expanded={editing}
-          disabled={Boolean(busy)} onToggle={() => setEditing(open => !open)}>
-          {editing ? t('收起编辑', 'Close editor') : hasReview ? t('编辑评价', 'Edit review') : t('写评价', 'Write a review')}
-        </MoreToggle> : <span className="platform-review-eligibility">{t('解锁课程后可评价', 'Unlock this course to leave a review')}</span>}
-      </div>
-    </header>
+  return <div className="platform-course-reviews" id="platform-course-reviews">
+    <div className="platform-review-actions">
+      {!user ? <AppLink className="platform-button" href={`/account${nextQuery(courseHref)}`} prefetch={false}>
+        {t('登录后评价', 'Sign in to review')}
+      </AppLink> : canWrite ? <MoreToggle ref={trigger} className="platform-button" expanded={editing}
+        disabled={Boolean(busy)} onToggle={() => setEditing(open => !open)}>
+        {editing ? t('收起编辑', 'Close editor') : hasReview ? t('编辑评价', 'Edit review') : t('写评价', 'Write a review')}
+      </MoreToggle> : <span className="platform-review-eligibility">{t('解锁课程后可评价', 'Unlock this course to leave a review')}</span>}
+    </div>
     {canWrite && <MoreTogglePanel className="platform-review-composer" expanded={editing}>
       <DomainForm definition={definition} resourceId={entity.id} entity={editingEntity} busy={busy} runAction={runAction}
         spec={hasReview ? EDIT_REVIEW_FORM : COURSE_REVIEW_FORM} onResult={() => {
@@ -188,12 +186,42 @@ function CourseReviews({ definition, entity, busy, runAction, reviewMessage }: C
       <CourseReviewList key={`${entity.id}:${revision}:${reviews.map(item => item.id).join(',')}`}
         courseId={entity.id} initial={reviews} initialHasMore={data.reviewsHasMore === true} />
     </div>
-  </section>;
+  </div>;
+}
+
+export function PlatformCourseReviewButton(props: CommonProps & { entity: PlatformEntity }) {
+  const t = useT();
+  const label = t('学员评价', 'Learner reviews');
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    const syncReviewLink = () => setOpen(window.location.hash === COURSE_REVIEWS_HASH);
+    syncReviewLink();
+    window.addEventListener('hashchange', syncReviewLink);
+    return () => window.removeEventListener('hashchange', syncReviewLink);
+  }, [props.entity.id]);
+
+  return <>
+    <button type="button" className="platform-button" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>
+      <MessageSquare size={15} aria-hidden />{label}
+    </button>
+    {open && <SettingsDialog label={label} heading panelClassName="platform-course-review-dialog"
+      dismissDisabled={props.busy === 'submit-review'} onClose={() => setOpen(false)}>
+      <CourseReviews {...props} />
+    </SettingsDialog>}
+  </>;
 }
 
 export function PlatformLearningActions(props: CommonProps) {
   const { definition, params, entity, busy, runAction } = props;
   const t = useT();
+  const courseId = definition.id === 'course-detail' ? entity?.id : undefined;
+  useEffect(() => {
+    // The access section may mount after the initial fragment navigation.
+    if (courseId && window.location.hash === '#platform-course-access') {
+      document.getElementById('platform-course-access')?.scrollIntoView({ block: 'start' });
+    }
+  }, [courseId]);
   if (definition.id === 'course-detail') {
     if (!entity) return null;
     const mode = entity.data?.enrollmentMode;
@@ -204,7 +232,6 @@ export function PlatformLearningActions(props: CommonProps) {
         </section>}
         {mode === 'admin_grant' && <p>{t('这门课程由管理员或机构授予，请联系课程运营方。', 'This course is granted by an administrator or organization; contact the course operator.')}</p>}
         {mode === 'purchase' && <PlatformPurchaseForm entity={entity} kind="course" busy={busy} runAction={runAction} />}
-        <CourseReviews {...props} entity={entity} />
       </div>
     );
   }

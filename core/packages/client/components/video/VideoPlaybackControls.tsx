@@ -48,12 +48,13 @@ interface Props {
   onPlay: () => void;
   playDisabled?: boolean;
   afterPlay?: ReactNode;
+  afterTime?: ReactNode;
   filmstrip?: ReactNode;
   actions: ReactNode;
 }
 
 export function VideoPlaybackControls({ playing, label, visibility, keepVisible, position, total, buffered = 0,
-  step, currentTime, durationTime, onSeek, onPlay, playDisabled, afterPlay, filmstrip, actions }: Props) {
+  step, currentTime, durationTime, onSeek, onPlay, playDisabled, afterPlay, afterTime, filmstrip, actions }: Props) {
   const t = useT();
   const [hovered, setHovered] = useState(false);
   const playLabel = playing ? t('暂停', 'Pause') : t('播放', 'Play');
@@ -73,6 +74,7 @@ export function VideoPlaybackControls({ playing, label, visibility, keepVisible,
           {playButton}
           {afterPlay}
           <span className="lesson-video-time">{time}</span>
+          {afterTime}
         </div>
         <div className="lesson-video-right">{actions}</div>
       </div>

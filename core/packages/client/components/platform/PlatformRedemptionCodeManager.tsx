@@ -2,13 +2,15 @@
 
 import { useCopy } from '@/hooks/useCopy';
 import MoreToggle from '@/components/MoreToggle';
+import BoolToggle from '@/components/BoolToggle';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { toLocalIsoDate } from '@cuberoot/shared/iso-date';
 import { useT } from '@/hooks/useT';
 import { useLang } from '@/i18n/tr';
 import { loadPlatformResource } from '@/lib/platform-gateway';
 import type { PlatformEntity } from '@/lib/platform-types';
-import { PLATFORM_COURSE_SECTIONS, platformCourseSectionsIncludedBy } from '@/lib/platform-routes';
+import { displayPlatformLessonTitle } from '@/lib/platform-course-catalog';
+import { commerceRecord, commerceText } from '@/lib/platform-commerce-format';
 import { PlatformState } from './PlatformState';
 import { text, option, field } from './PlatformFormDefinitions';
 import { InviteExpiryField, DomainForm, ActionButton } from './PlatformForm';
@@ -17,26 +19,6 @@ import { type CommonProps } from './PlatformActionTypes';
 
 function escapeCsv(value: string): string {
   return `"${value.replace(/"/g, '""')}"`;
-}
-
-function directInviteSectionIds(course: PlatformEntity | null | undefined, slug: string): string[] {
-  const section = PLATFORM_COURSE_SECTIONS.find(item => item.slug === slug);
-  const lessons = Array.isArray(course?.data?.lessons) ? course.data.lessons : [];
-  if (!section) return [];
-  return lessons.flatMap((lesson) => {
-    if (!lesson || typeof lesson !== 'object' || Array.isArray(lesson)) return [];
-    const item = lesson as Record<string, unknown>;
-    return typeof item.id === 'string' && String(item.titleZh ?? '').startsWith(section.title.zh) ? [item.id] : [];
-  });
-}
-
-function inviteSectionIds(course: PlatformEntity | null | undefined, slug: string): string[] {
-  return platformCourseSectionsIncludedBy(slug).flatMap(section => directInviteSectionIds(course, section.slug));
-}
-
-function preferredInviteScope(course: PlatformEntity | null | undefined): string {
-  if (directInviteSectionIds(course, 'core').length) return 'core';
-  return PLATFORM_COURSE_SECTIONS.find(section => section.slug !== 'introduction' && directInviteSectionIds(course, section.slug).length)?.slug ?? 'all';
 }
 
 interface GeneratedRedemptionCode {
@@ -65,7 +47,8 @@ export function PlatformRedemptionCodeManager({ definition, entities = [], busy,
   const [generated, setGenerated] = useState<GeneratedRedemptionCodes | null>(null);
   const { copied, copy, feedback, reset: resetCopy } = useCopy({ persist: 'all' });
   const [courseId, setCourseId] = useState('');
-  const [scope, setScope] = useState('core');
+  const [scope, setScope] = useState<'all' | 'lessons'>('all');
+  const [selectedLessons, setSelectedLessons] = useState<string[]>([]);
   const [expiresAt, setExpiresAt] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
   const shareTextRef = useRef<HTMLTextAreaElement>(null);
@@ -78,7 +61,6 @@ export function PlatformRedemptionCodeManager({ definition, entities = [], busy,
         const available = result.items.filter((item) => item.status === 'published' || item.status === 'unlisted');
         setCourses(available);
         setCourseId(available[0]?.id ?? '');
-        setScope(preferredInviteScope(available[0]));
       })
       .catch((reason: unknown) => {
         if (!controller.signal.aborted) setCourseError(reason instanceof Error ? reason : new Error(String(reason)));
@@ -87,16 +69,15 @@ export function PlatformRedemptionCodeManager({ definition, entities = [], busy,
   }, []);
 
   const courseDetail = courses?.find(course => course.id === courseId) ?? null;
-  // Match the course directory's section names; never infer permissions from an invite's label.
-  const sectionIds = (slug: string) => inviteSectionIds(courseDetail, slug);
-  const hasDirectSection = (slug: string) => directInviteSectionIds(courseDetail, slug).length > 0;
+  const lessons = (Array.isArray(courseDetail?.data?.lessons) ? courseDetail.data.lessons : []).map(commerceRecord)
+    .filter(lesson => typeof lesson.id === 'string' && lesson.status === 'published' && (lesson.liveAccessScope ?? lesson.accessScope) === 'entitled');
+  const lessonIds = lessons.map(lesson => String(lesson.id)).filter(id => selectedLessons.includes(id));
   const generateCode = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (busy) return;
     const values = new FormData(event.currentTarget);
-    const lessonIds = sectionIds(scope);
-    if (!courseDetail || courseDetail.id !== courseId || (scope !== 'all' && !hasDirectSection(scope))) {
-      setFormError(t('请选择课程中已有的课时范围。', 'Choose an available lesson section.'));
+    if (!courseDetail || courseDetail.id !== courseId || (scope === 'lessons' && lessonIds.length === 0)) {
+      setFormError(t('请选择课程和至少一节可解锁的课时。', 'Choose a course and at least one locked lesson.'));
       return;
     }
     const expires = String(values.get('expiresAt') ?? '');
@@ -109,9 +90,8 @@ export function PlatformRedemptionCodeManager({ definition, entities = [], busy,
       setFormError(t('请选择将来的到期时间。', 'Choose an expiry time in the future.'));
       return;
     }
-    const section = PLATFORM_COURSE_SECTIONS.find(item => item.slug === scope);
     const label = String(values.get('label') ?? '').trim()
-      || `${courseDetail.title} ${section ? t(section.title.zh, section.title.en) : t('全部课程', 'Full course')}`;
+      || `${courseDetail.title} ${scope === 'all' ? t('全部课程', 'Full course') : t(`指定的 ${lessonIds.length} 节课`, `${lessonIds.length} selected lessons`)}`;
     setFormError(null);
     const response = await runAction('admin-save', undefined, {
       label, status: 'active', maxRedemptions: maximum ? Number(maximum) : null,
@@ -172,24 +152,30 @@ export function PlatformRedemptionCodeManager({ definition, entities = [], busy,
             <label><span>{t('课程', 'Course')}</span>
               <select className="platform-field-control" value={courseId} onChange={event => {
                 const nextCourseId = event.target.value;
-                const nextCourse = courses?.find(course => course.id === nextCourseId);
                 setCourseId(nextCourseId);
-                setScope(preferredInviteScope(nextCourse));
+                setScope('all');
+                setSelectedLessons([]);
                 setFormError(null);
               }}>
                 {courseOptions.map(course => <option key={course.value} value={course.value}>{t(course.label.zh, course.label.en)}</option>)}
               </select>
             </label>
             <label><span>{t('开放内容', 'Access to')}</span>
-              <select className="platform-field-control" value={scope} onChange={event => setScope(event.target.value)}>
-                {PLATFORM_COURSE_SECTIONS.filter(section => section.slug !== 'introduction').map(section => (
-                  <option key={section.slug} value={section.slug} disabled={!hasDirectSection(section.slug)}>{t(section.title.zh, section.title.en)}</option>
-                ))}
+              <select className="platform-field-control" value={scope} onChange={event => setScope(event.target.value === 'lessons' ? 'lessons' : 'all')}>
                 <option value="all">{t('全部课程', 'Full course')}</option>
+                <option value="lessons" disabled={!lessons.length}>{t('指定课时', 'Selected lessons')}</option>
               </select>
             </label>
           </div>
-          <p className="platform-domain-note">{t('引言免费公开，不需要兑换。默认每个码供 1 人使用，不限兑换日期。', 'Introductions are free. Each code is for one learner, with no expiry by default.')}</p>
+          {scope === 'lessons' && <div className="platform-invite-lesson-options">
+            {lessons.map(lesson => {
+              const id = String(lesson.id);
+              return <BoolToggle key={id} label={displayPlatformLessonTitle(commerceText(lesson, 'title', t))}
+                value={lessonIds.includes(id)} onChange={selected => setSelectedLessons(previous =>
+                  selected ? [...previous, id] : previous.filter(value => value !== id))} />;
+            })}
+          </div>}
+          <p className="platform-domain-note">{t('公开课时可直接观看。默认每个码供 1 人使用，不限兑换日期。', 'Public lessons can be watched directly. Each code is for one learner by default, with no expiry.')}</p>
           <details className="platform-invite-options">
             <MoreToggle as="summary">{t('更多设置', 'More options')}</MoreToggle>
             <div className="platform-form-grid">
@@ -199,7 +185,7 @@ export function PlatformRedemptionCodeManager({ definition, entities = [], busy,
             </div>
           </details>
           {formError ? <p role="alert" className="platform-form-error">{formError}</p> : null}
-          <button className="platform-button platform-button-primary" type="submit" disabled={Boolean(busy) || !courseDetail || (scope !== 'all' && !hasDirectSection(scope))}>{busy === 'admin-save' ? t('生成中…', 'Creating…') : t('生成一个兑换码', 'Create one code')}</button>
+          <button className="platform-button platform-button-primary" type="submit" disabled={Boolean(busy) || !courseDetail || (scope === 'lessons' && lessonIds.length === 0)}>{busy === 'admin-save' ? t('生成中…', 'Creating…') : t('生成一个兑换码', 'Create one code')}</button>
         </form>
       )}
       {generated?.codes?.length ? (
@@ -267,13 +253,8 @@ export function PlatformRedemptionCodeManager({ definition, entities = [], busy,
         const benefit = entity.data?.benefit as Record<string, unknown> | undefined;
         const linkedCourse = courses?.find(course => course.id === benefit?.courseId);
         const ids = Array.isArray(benefit?.lessonIds) ? benefit.lessonIds : null;
-        const matchedSection = linkedCourse && ids?.length
-          ? PLATFORM_COURSE_SECTIONS.find(section => {
-            const matching = inviteSectionIds(linkedCourse, section.slug);
-            return matching.length === ids.length && matching.every(id => ids.includes(id));
-          }) : undefined;
-        const scopeLabel = matchedSection ? t(matchedSection.title.zh, matchedSection.title.en) : ids
-          ? t(`指定的 ${ids.length} 节课`, `${ids.length} selected lessons`) : benefit?.membershipPlanId ? t('会员权益', 'Membership') : t('全部课程', 'Full course');
+        const scopeLabel = ids ? t(`指定的 ${ids.length} 节课`, `${ids.length} selected lessons`)
+          : benefit?.membershipPlanId ? t('会员权益', 'Membership') : t('全部课程', 'Full course');
         const courseLabel = [linkedCourse?.title, scopeLabel].filter(Boolean).join(' ');
         return (
           <article className="platform-invite-record" key={entity.id}>

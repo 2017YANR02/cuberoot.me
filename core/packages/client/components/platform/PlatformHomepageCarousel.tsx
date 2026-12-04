@@ -10,8 +10,7 @@ import { homeContentHref, homeContentKey, homeContentLabels, homeSectionLabels, 
 import { loadPlatformResource } from '@/lib/platform-gateway';
 import { courseCatalogDetails, firstPlatformTrialLessonId } from '@/lib/platform-course-catalog';
 import { commerceRecord } from '@/lib/platform-commerce-format';
-import { platformCourseLessonSection } from '@/lib/platform-routes';
-import { platformTrialLessonIds } from '@cuberoot/shared/platform';
+import { platformCourseLessonHref } from '@/lib/platform-routes';
 import type { PlatformEntity } from '@/lib/platform-types';
 import { PlatformCourseLabels } from './PlatformCourseCatalog';
 
@@ -34,7 +33,8 @@ export function PlatformHomepageCarousel({ excludedCourseIds = NO_EXCLUSIONS }: 
     void loadHomepageSlides(controller.signal).then(items => { if (!controller.signal.aborted) setSourceSlides(items); }).catch(() => {});
     return () => controller.abort();
   }, []);
-  const filtered = useMemo(() => sourceSlides.filter(item => item.type !== 'course' || !excludedCourseIds.has(item.id)), [sourceSlides, excludedCourseIds]);
+  const filtered = useMemo(() => sourceSlides.filter(item => item.type !== 'organization'
+    && (item.type !== 'course' || !excludedCourseIds.has(item.id))), [sourceSlides, excludedCourseIds]);
   const needsFallback = sourceSlides.some(item => item.type === 'course' && excludedCourseIds.has(item.id)) && !filtered.some(item => item.type === 'course');
   useEffect(() => {
     setCatalogFallback([]);
@@ -86,14 +86,11 @@ export function PlatformHomepageCarousel({ excludedCourseIds = NO_EXCLUSIONS }: 
   const details = course && courseCatalogDetails(course);
   const presentation = commerceRecord(data?.presentation);
   const lessons = Array.isArray(data?.lessons) ? data.lessons.map(commerceRecord) : [];
-  const trialIds = platformTrialLessonIds(presentation);
-  const previews = lessons.filter(lesson => typeof lesson.id === 'string' && lesson.accessScope === 'public' && platformCourseLessonSection(lesson, trialIds) === 'trial');
-  const introductionCount = lessons.filter(lesson => platformCourseLessonSection(lesson, trialIds) === 'introduction').length;
+  const previews = lessons.filter(lesson => typeof lesson.id === 'string' && lesson.accessScope === 'public');
   const duration = lessons.length && lessons.every(lesson => typeof lesson.durationSeconds === 'number' && Number.isFinite(lesson.durationSeconds) && lesson.durationSeconds > 0)
     ? Math.ceil(lessons.reduce((sum, lesson) => sum + Number(lesson.durationSeconds), 0) / 60) : null;
   const highlights = Array.isArray(presentation.highlights) ? presentation.highlights.filter((item): item is string => typeof item === 'string' && !!item.trim()) : [];
   const audience = details ? t(details.audience.zh, details.audience.en) : '';
-  const target = details ? t(details.target.zh, details.target.en) : '';
   const trialId = course ? firstPlatformTrialLessonId(course) : undefined;
   const action = trialId ? t('免费试听', 'Free preview') : active.type === 'course' ? t('了解课程', 'Explore course') : active.type === 'teacher' ? t('认识讲师', 'Meet instructor')
     : active.type === 'organization' ? t('了解机构', 'Explore school') : t('查看活动', 'View event');
@@ -122,11 +119,10 @@ export function PlatformHomepageCarousel({ excludedCourseIds = NO_EXCLUSIONS }: 
         {details && <>
           <PlatformCourseLabels details={details} />
           {audience && <p>{t('适合人群', 'Suitable for')} · {audience}</p>}
-          {target && <p>{t('目标水平', 'Target level')} · {target}</p>}
-          {!target && highlights[0] && <p>{t('课程亮点', 'Course highlight')}：{highlights[0]}</p>}
-          <p className="platform-carousel-course-meta">{[lessons.length ? t(`${introductionCount} 节引言 + ${lessons.length - introductionCount} 节正式课`, `${introductionCount} introductions + ${lessons.length - introductionCount} core lessons`) : details.lessonCount != null ? t(`${details.lessonCount} 课时`, `${details.lessonCount} lessons`) : null, duration != null ? t(`共 ${duration} 分钟`, `${duration} minutes`) : null, previews.length ? t(`含 ${previews.length} 节免费试听`, `Includes ${previews.length} free previews`) : lessons.length ? t('未设置免费试听', 'No free previews') : null].filter(Boolean).join(' · ')}</p>
+          {highlights[0] && <p>{t('课程亮点', 'Course highlight')}：{highlights[0]}</p>}
+          <p className="platform-carousel-course-meta">{[lessons.length ? t(`${lessons.length} 课时`, `${lessons.length} lessons`) : details.lessonCount != null ? t(`${details.lessonCount} 课时`, `${details.lessonCount} lessons`) : null, duration != null ? t(`共 ${duration} 分钟`, `${duration} minutes`) : null, previews.length ? t(`含 ${previews.length} 节免费试听`, `Includes ${previews.length} free previews`) : lessons.length ? t('未设置免费试听', 'No free previews') : null].filter(Boolean).join(' · ')}</p>
         </>}
-        <AppLink className="platform-button" href={trialId ? `${homeContentHref(active)}/sections/core?lesson=${encodeURIComponent(trialId)}` : homeContentHref(active)} prefetch={false}>{action}<ArrowRight aria-hidden /></AppLink>
+        <AppLink className="platform-button" href={course && trialId ? platformCourseLessonHref(course.id, trialId) : homeContentHref(active)} prefetch={false}>{action}<ArrowRight aria-hidden /></AppLink>
       </div>
       {count > 1 && <div className="platform-carousel-arrows">
         <button type="button" className="platform-button" aria-label={t('上一张', 'Previous slide')} onClick={() => choose(index - 1)}><ChevronLeft aria-hidden /></button>

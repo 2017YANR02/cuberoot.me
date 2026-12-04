@@ -6,8 +6,9 @@ import { Bell, BookOpen, LayoutDashboard, Search, Sparkles, UserRound, UsersRoun
 import { ClearButton } from '@/components/ClearButton';
 import { NavigationShell } from '@app-foundation/navigation-ui';
 import '@app-foundation/navigation-ui/navigation.css';
+import BackHome from '@/components/BackHome';
+import HomeNavigation from '@/components/HomeNavigation';
 import PageBackLink from '@/components/PageBackLink';
-import CubeRootLogo from '@/components/CubeRootLogo';
 import AppLink from '@/components/AppLink';
 import dynamic from 'next/dynamic';
 import { CompactSelect } from '@/components/CompactSelect';
@@ -180,12 +181,11 @@ function PlatformShellContent({ children, shared }: { children: ReactNode; share
   const instructorChecking = instructorWorkspace && Boolean(owner) && instructorAccess?.owner !== owner;
   const guardedContent = instructorChecking ? <PlatformState kind="loading" /> : instructorDenied ? <PlatformState kind="permission" message={t('当前账号没有有效讲师身份。', 'This account does not have an active instructor role.')} permissionHref="/platform/teachers/apply" permissionLabel={t('查看讲师身份', 'View instructor status')} /> : children;
   const pageContent = <PlatformInstructorAccessRefreshContext value={refreshInstructorAccess}>{guardedContent}</PlatformInstructorAccessRefreshContext>;
-  const header = <header className="platform-home-header">
-    <div className="platform-masthead-brand"><CubeRootLogo className="back-home platform-home-logo" height={38}><span className="platform-home-brand-text">{t('魔方根 CubeRoot', 'CubeRoot')}</span></CubeRootLogo></div>
-    <nav className="platform-home-nav" aria-label={t('学习导航', 'Learning navigation')}>
-      {PLATFORM_PUBLIC_NAV.map(item => <AppLink key={item.id} href={item.href} aria-current={item.id === primary ? 'location' : undefined} prefetch={false}>{t(item.label.zh, item.label.en)}</AppLink>)}
-    </nav>
-    <div className="platform-home-header-actions">
+  const showInstructorApplication = !isInstructor || isAdmin;
+  const header = <HomeNavigation className="platform-home-header" navigationLabel={t('学习导航', 'Learning navigation')}
+    navigationKey={pathname} selected={primary} sections={PLATFORM_PUBLIC_NAV.map(({ id, href, label }) => ({ id, href, title: label }))}
+    brand={<BackHome homeOnly className="platform-masthead-brand" />} drawerActions={null}
+    actions={<div className="home-navigation-actions platform-home-header-actions">
       <AppLink className="platform-home-icon" href="/search" aria-label={t('搜索', 'Search')} prefetch={false}><Search aria-hidden /></AppLink>
       {!aiDisabled && <button type="button" className="platform-home-icon platform-home-ai" aria-label={t('AI 助手', 'AI assistant')} aria-haspopup="dialog" onClick={() => setAssistantOpen(true)}><Sparkles aria-hidden /><span>{t('AI 助手', 'AI assistant')}</span></button>}
       {user && <AppLink className="platform-home-icon" href="/platform/notifications" aria-label={t('消息', 'Messages')} prefetch={false}><Bell aria-hidden /></AppLink>}
@@ -195,11 +195,9 @@ function PlatformShellContent({ children, shared }: { children: ReactNode; share
           admin={isAdmin} instructor={Boolean(isInstructor)} organization={organization}
           learner={Boolean(mine?.learner)} applicationLabel={applicationLabel}
           close={() => setAccountOpen(false)} />} />
-    </div>
-    {assistantOpen && <HomeAssistant close={() => setAssistantOpen(false)} lang={lang} cards={cards} />}
-  </header>;
+    </div>} />;
   const footer = <footer className="platform-home-more platform-shared-footer">
-    {(!isInstructor || isAdmin) && <AppLink href="/platform/teachers/apply" prefetch={false}>{applicationLabel}</AppLink>}
+    {showInstructorApplication && <AppLink href="/platform/teachers/apply" prefetch={false}>{applicationLabel}</AppLink>}
     <AppLink href="/platform/organizations/join" prefetch={false}>{t('机构入驻', 'Register an organization')}</AppLink>
     <AppLink href="/contact" prefetch={false}>{t('帮助与咨询', 'Help and contact')}</AppLink>
     <AppLink href="/platform/about" prefetch={false}>{t('关于魔方根', 'About CubeRoot')}</AppLink>
@@ -229,6 +227,7 @@ function PlatformShellContent({ children, shared }: { children: ReactNode; share
   return <PlatformNavigationContext value={true}>
     <div className={`platform-shell${shared ? ' platform-shell--shared' : ''}${home ? ' platform-home-shell' : ''}`}>
       {focusMode ? null : privateWorkspace ? <header className="platform-private-header" data-site-surface="heading"><PageBackLink fallback={workspaceFallback} /><strong>{definition?.area === 'admin' ? t('平台管理', 'Platform administration') : t('机构工作台', 'Organization workspace')}</strong></header> : header}
+      {!focusMode && !privateWorkspace && assistantOpen && <HomeAssistant close={() => setAssistantOpen(false)} lang={lang} cards={cards} />}
       {!home && admin && <PlatformSecondaryNav items={PLATFORM_ADMIN_NAV.map(group => ({ ...group, href: group.items[0].href }))} active={admin.group.id} label={t('管理功能区', 'Administration sections')} className="platform-admin-group-nav" />}
       {!home && !focusMode && contextNav}
       {!admin && !focusMode && workspaceNav}

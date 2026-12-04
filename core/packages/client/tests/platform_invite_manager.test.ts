@@ -11,8 +11,8 @@ vi.mock('@/lib/platform-gateway', async importOriginal => ({ ...await importOrig
 import { PlatformAdminActions } from '@/components/platform/PlatformDomainActions';
 
 const course = { id: 'course-test', title: '测试课程', status: 'published', data: { lessons: [
-  { id: 'intro', titleZh: '引言 01' }, { id: 'trial', titleZh: '试听课 01' },
-  { id: 'core-1', titleZh: '正式课 01' }, { id: 'core-2', titleZh: '正式课 02' },
+  { id: 'intro', titleZh: '引言 01', status:'published', accessScope:'public' }, { id: 'trial', titleZh: '试听课 01', status:'published', accessScope:'public' },
+  { id: 'core-1', titleZh: '正式课 01', status:'published', accessScope:'entitled' }, { id: 'core-2', titleZh: '正式课 02', status:'published', accessScope:'entitled' },
 ] } } as PlatformEntity;
 afterEach(() => vi.clearAllMocks());
 async function mount(entities: PlatformEntity[] = []) {
@@ -26,7 +26,7 @@ async function mount(entities: PlatformEntity[] = []) {
   return { host, runAction, close: () => act(async () => root.unmount()) };
 }
 
-it('includes trial lessons in formal access, with one learner by default and full access only when selected', async () => {
+it('grants the full course or explicitly selected locked lessons, with one learner by default', async () => {
   load.mockResolvedValue({ items: [course] });
   const writeText = vi.fn().mockResolvedValue(undefined);
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
@@ -41,7 +41,7 @@ it('includes trial lessons in formal access, with one learner by default and ful
     const submit = () => act(async () => { form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
     await submit();
     expect(runAction.mock.lastCall?.[2]).toMatchObject({ maxRedemptions: 1, expiresAt: null,
-      benefit: { courseId: course.id, lessonIds: ['trial', 'core-1', 'core-2'] } });
+      benefit: { courseId: course.id } });
     const result = host.querySelector('.platform-invite-result')!;
     expect(result.querySelector('input[readonly]')).toBeNull();
     expect(result.querySelector<HTMLTextAreaElement>('textarea[readonly]')?.value).toBe(
@@ -52,9 +52,14 @@ it('includes trial lessons in formal access, with one learner by default and ful
     await act(async () => { Array.from(result.querySelectorAll('button')).find(button => button.textContent === '复制')!.click(); });
     expect(writeText).toHaveBeenCalledWith('兑换码： TEST-ONLY-CODE\n课程链接： https://cuberoot.me/zh/platform/courses/course-test');
     expect(result.textContent).toContain('兑换码和课程链接已复制');
-    await act(async () => { scope.value = 'trial'; scope.dispatchEvent(new Event('change', { bubbles: true })); });
+    await act(async () => { scope.value = 'lessons'; scope.dispatchEvent(new Event('change', { bubbles: true })); });
+    const choices = [...host.querySelectorAll<HTMLButtonElement>('.platform-invite-lesson-options [role=switch]')];
+    expect(choices).toHaveLength(2);
+    expect(choices[0].getAttribute('aria-label')).toBe('01');
+    expect(host.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(true);
+    await act(async () => choices[0].click());
     await submit();
-    expect(runAction.mock.lastCall?.[2].benefit).toEqual({ courseId: course.id, lessonIds: ['trial'] });
+    expect(runAction.mock.lastCall?.[2].benefit).toEqual({ courseId: course.id, lessonIds: ['core-1'] });
     expect(host.querySelector<HTMLTextAreaElement>('textarea[readonly]')?.value).toBe(
       '兑换码： TEST-ONLY-CODE\n课程链接： https://cuberoot.me/zh/platform/courses/course-test\n\n'
       + '兑换码： TEST-ONLY-CODE\n课程链接： https://cuberoot.me/zh/platform/courses/course-test',
@@ -93,15 +98,16 @@ it('presents existing records in everyday language and keeps management folded',
   } finally { await close(); }
 });
 
-it('falls back to an available section when a course has no formal lessons', async () => {
-  const trialOnly = { ...course, data: { lessons: [{ id: 'trial-only', titleZh: '试听课 01' }] } } as PlatformEntity;
+it('has no restricted lessons to select on an entirely public course', async () => {
+  const trialOnly = { ...course, data: { lessons: [{ id: 'trial-only', titleZh: '试听课 01', status:'published', accessScope:'public' }] } } as PlatformEntity;
   load.mockResolvedValue({ items: [trialOnly] });
   const { host, runAction, close } = await mount();
   try {
-    expect(host.querySelectorAll('select')[1].value).toBe('trial');
+    expect(host.querySelectorAll('select')[1].value).toBe('all');
+    expect(host.querySelector<HTMLOptionElement>('option[value="lessons"]')?.disabled).toBe(true);
     expect(host.querySelector('button[type="submit"]')?.hasAttribute('disabled')).toBe(false);
     await act(async () => { host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
-    expect(runAction.mock.lastCall?.[2].benefit).toEqual({ courseId: trialOnly.id, lessonIds: ['trial-only'] });
+    expect(runAction.mock.lastCall?.[2].benefit).toEqual({ courseId: trialOnly.id });
   } finally { await close(); }
 });
 

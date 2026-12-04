@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { PlatformEntity, PlatformRouteDefinition } from '@/lib/platform-types';
 const { access, load, loadManaged, uploadCover, learningRequest, lessonData } = vi.hoisted(() => ({
-  access: { admin: false, user: null as null | {id:number} },
+  access: { admin: false, user: null as null | { id: number; uid?: number } },
   learningRequest: vi.fn(),
   lessonData: vi.fn(),
   load: vi.fn(),
@@ -38,7 +38,9 @@ const locale = vi.hoisted(() => ({ english: false }));
 vi.mock('@/hooks/useT', () => ({ useT: () => (zh: string, en: string) => locale.english ? en : zh }));
 vi.mock('@/components/AppLink', () => ({ default: ({ href, children, className }: { href: string; children: ReactNode; className?: string }) => createElement('a', { href, className }, children) }));
 vi.mock('@/components/platform/PlatformQrLanding', () => ({ PlatformQrLanding: () => null }));
+vi.mock('@/hooks/useEntryRouter', () => ({ useEntryRouter: () => ({ replace: vi.fn() }) }));
 import { PlatformDomainContent } from '@/components/platform/PlatformDomainContent';
+import { PlatformInstructorLessonCreate } from '@/components/platform/PlatformInstructorLessonCreate';
 import { LessonVideoPlayer } from '@/components/video/LessonVideoPlayer';
 import { PlatformPermissionError } from '@/lib/platform-gateway';
 
@@ -103,6 +105,25 @@ it('shares paused playback bar dismissal and the tooltip-free play button', asyn
     act(() => root.unmount());
     host.remove();
     vi.useRealTimers();
+  }
+});
+
+it('places playable neighbors between play and volume in the lesson toolbar', async () => {
+  const host = document.createElement('div'), root = createRoot(host);
+  const onNext = vi.fn();
+  try {
+    await act(async () => root.render(createElement(LessonVideoPlayer, {
+      src: '/signed-video', lessonTitle: '课程导览', onNext, onError: vi.fn(), onLoadedMetadata: vi.fn(),
+    })));
+    const buttons = [...host.querySelectorAll<HTMLButtonElement>('.lesson-video-left button')];
+    expect(buttons.map(button => button.getAttribute('aria-label'))).toEqual(['播放', '上一个视频', '下一个视频', '静音']);
+    expect(buttons[1].disabled).toBe(true);
+    expect(buttons[2].disabled).toBe(false);
+    expect(host.querySelector('.lesson-video-lesson-title')?.textContent).toBe('课程导览');
+    await act(async () => buttons[2].click());
+    expect(onNext).toHaveBeenCalledOnce();
+  } finally {
+    await act(async () => root.unmount());
   }
 });
 
@@ -352,7 +373,7 @@ it.each([[42, 42], [999, 120], [-1, 0], [NaN, 0], [Infinity, 0]])('seeks shared 
   } finally { await act(async () => root.unmount()); }
 });
 
-it('shows public and locked rows in two groups while preserving existing classroom links', async () => {
+it('shows one ordered directory with public and locked rows and keeps legacy classroom routes usable', async () => {
   const lessons = ['先导课', '试听课', '正式课'].flatMap((prefix, group) =>
     Array.from({ length: [2, 2, 19][group] }, (_, index) => ({
       id: `${group}-${index}`, titleZh: `${prefix} ${index + 1}：课时 ${index + 1}`, titleEn: `Lesson ${group}-${index}`,
@@ -367,28 +388,62 @@ it('shows public and locked rows in two groups while preserving existing classro
     })));
   try {
     await render(lessons);
-    expect([...host.querySelectorAll('.platform-course-chapter-summary > span:first-child')].map(node => node.textContent)).toEqual(['引言', '正式课']);
-    expect(host.querySelectorAll('details[open]')).toHaveLength(1);
+    expect(host.querySelectorAll('.platform-course-directory ol')).toHaveLength(1);
+    expect(host.querySelector('.platform-course-directory details')).toBeNull();
     expect(host.querySelector('video')).toBeNull();
     expect(load).not.toHaveBeenCalled();
-    expect(host.querySelectorAll('details li')).toHaveLength(23);
+    expect(host.querySelectorAll('.platform-course-lesson-rows li')).toHaveLength(23);
     expect(host.querySelectorAll('.platform-course-lesson-locked')).toHaveLength(19);
-    const formerTrial = host.querySelector('details:nth-of-type(2) a[href$="/sections/core?lesson=1-0"]');
-    expect(formerTrial?.textContent).toBe('课时 1');
-    expect(host.querySelector('details a[href$="/sections/core?lesson=2-0"]')).toBeNull();
+    const formerTrial = host.querySelector('.platform-course-directory a[href$="/learn/1-0"]');
+    expect(formerTrial?.querySelector('strong')?.textContent).toBe('1：课时 1');
+    expect(host.querySelector('.platform-course-directory a[href$="/learn/2-0"]')).toBeNull();
     expect(host.querySelector('.platform-course-lesson-locked svg')).not.toBeNull();
+    const primary = () => host.querySelector('.platform-course-overview-actions .platform-button-primary');
+    expect(primary()?.textContent).toBe('兑换课程');
+    expect(primary()?.getAttribute('href')).toBe('/platform/account/invites');
+
+    await render(lessons, 'course-detail', [{ id: '1-0', status: 'in_progress' }]);
+    expect(primary()?.textContent).toBe('兑换课程');
+    expect(host.querySelector('.platform-course-directory a[href$="/learn/1-0"]')?.textContent).toContain('继续观看');
+    expect(host.querySelector('.platform-course-overview-information a')).toBeNull();
 
     await render(lessons, 'course-detail', [{ id: '2-0', status: 'in_progress' }]);
     expect(host.querySelectorAll('.platform-course-lesson-locked')).toHaveLength(18);
-    expect(host.querySelector('details a[href$="/sections/core?lesson=2-0"]')).not.toBeNull();
-    const continueLink = host.querySelector('.platform-course-overview .platform-button-primary');
-    expect(continueLink?.getAttribute('href')).toBe('/platform/courses/course/sections/core?lesson=2-0');
-    expect(continueLink?.textContent).toBe('继续学习');
+    expect(host.querySelector('.platform-course-directory a[href$="/learn/2-0"]')).not.toBeNull();
+    expect(primary()?.textContent).toBe('兑换课程');
+
+    const fullAccess = lessons.filter(lesson => lesson.accessScope === 'entitled').map(lesson => ({ id: lesson.id, status: 'not_started' }));
+    await render(lessons, 'course-detail', fullAccess);
+    expect(primary()?.textContent).toBe('开始学习');
+    expect(primary()?.getAttribute('href')).toBe('/platform/courses/course/learn/0-0');
+
+    await render(lessons, 'course-detail', [{ id: '0-0', status: 'completed' }, ...fullAccess]);
+    expect(primary()?.textContent).toBe('继续学习');
+    expect(primary()?.getAttribute('href')).toBe('/platform/courses/course/learn/0-1');
+
+    await render(lessons, 'course-detail', fullAccess.map(lesson => lesson.id === '2-0' ? { ...lesson, status: 'in_progress' } : lesson));
+    expect(primary()?.getAttribute('href')).toBe('/platform/courses/course/learn/2-0');
+    expect(primary()?.textContent).toBe('继续学习');
 
     await render(lessons, 'course-section-core', [], '1-0');
     expect(host.querySelector('.platform-classroom-stage video')).not.toBeNull();
     expect(host.querySelectorAll('nav button:disabled')).toHaveLength(19);
     expect(host.querySelector('[aria-current="step"]')?.textContent).toContain('课时 1');
+    expect(host.querySelector('.platform-learning-classroom > :first-child')?.className).toBe('platform-learning-stage');
+    expect(host.querySelector('.platform-learning-directory-scroll [aria-current="step"] svg.lucide-play')).not.toBeNull();
+    expect(host.querySelectorAll('.platform-learning-directory-scroll button:disabled svg.lucide-lock-keyhole')).toHaveLength(19);
+    expect(host.querySelectorAll('.platform-learning-directory-scroll > li')).toHaveLength(23);
+    expect(host.querySelector('.platform-learning-directory-scroll summary')).toBeNull();
+    expect(host.querySelector('.platform-learning-directory-progress')?.textContent).toContain('第 3 / 23 节');
+    expect(host.querySelector('.platform-learning-directory-progress')?.textContent).toContain('已完成 0 / 23 节');
+    const disclosure = host.querySelector<HTMLButtonElement>('button[aria-label="收起课程目录"]')!;
+    const directory = host.querySelector('.platform-learning-directory-scroll');
+    await act(async () => disclosure.click());
+    expect(disclosure.getAttribute('aria-expanded')).toBe('false');
+    expect(directory?.closest('[inert]')).not.toBeNull();
+    await act(async () => disclosure.click());
+    expect(disclosure.getAttribute('aria-expanded')).toBe('true');
+    expect(host.querySelector('.platform-learning-directory-scroll')).toBe(directory);
 
     const mediaCalls = load.mock.calls.length;
     await render(lessons, 'course-section-core', [], '2-0');
@@ -401,18 +456,55 @@ it('shows public and locked rows in two groups while preserving existing classro
       await render(legacyLessons, `course-section-${section}`, lessons.map(lesson => ({ id: lesson.id, status: 'not_started' })));
       const expected = ['1', '2', '1', '2', ...Array.from({ length: 19 }, (_, n) => String(n + 1))];
       expect([...host.querySelectorAll('nav button > span:first-child')].map(node => node.textContent)).toEqual(expected);
-      expect(host.querySelectorAll('nav h3')).toHaveLength(3);
+      expect(host.querySelectorAll('nav h3')).toHaveLength(0);
       expect(host.querySelector('nav [aria-current="step"] > span')?.textContent).toBe('1');
       expect(host.querySelectorAll('video')).toHaveLength(1);
     }
     locale.english = true;
     await render(lessons);
-    expect([...host.querySelectorAll('.platform-course-chapter-summary > span:first-child')].map(node => node.textContent)).toEqual(['Introduction', 'Core lessons']);
+    expect(host.querySelector('.platform-course-directory h2')).toBeNull();
+    expect(host.querySelector('.platform-course-detail-body')?.getAttribute('aria-label')).toBe('Video lessons');
+    expect(host.querySelector('ol#platform-course-directory-title')?.matches('.platform-course-lesson-rows')).toBe(true);
     await render([...lessons, { id: 'extra', titleZh: '附加内容', accessScope: 'public' }]);
-    expect(host.querySelector('details a[href$="/sections/core?lesson=extra"]')).not.toBeNull();
+    expect(host.querySelector('.platform-course-directory a[href$="/learn/extra"]')).not.toBeNull();
     await render([]);
-    expect(host.querySelector('details')).toBeNull();
+    expect(host.querySelector('.platform-course-lesson-rows')).toBeNull();
   } finally { locale.english = false; await act(async () => root.unmount()); }
+});
+
+it('lists only video lessons on the right and keeps course information and other lessons in the sidebar', async () => {
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(createElement(PlatformDomainContent, {
+      definition: { id: 'course-detail' } as PlatformRouteDefinition,
+      entity: { id: 'course', title: '课程', summary: '课程摘要提示', data: {
+        descriptionZh: '## 练习路线\n\n完整课程介绍内容',
+        presentation: { targetZh: '目标水平提示', format: '授课方式提示', outline: [{ label: '自动大纲提示' }], tags: ['puzzle:333'] },
+        lessons: [
+          { id: 'video', titleZh: '复原演示', hasVideo: true, durationSeconds: 120 },
+          { id: 'reading', titleZh: '文字讲义', hasVideo: false },
+          { id: 'quiz', titleZh: '课后测验', hasVideo: false, hasQuiz: true },
+        ],
+      } },
+      params: {},
+      courseReview: createElement('button', { 'aria-haspopup': 'dialog' }, '学员评价'),
+    })));
+    const sidebar = host.querySelector('.platform-course-overview');
+    const directory = host.querySelector('.platform-course-detail-body');
+    expect(directory?.querySelectorAll('.platform-course-lesson-row')).toHaveLength(1);
+    expect(directory?.querySelector('.platform-course-lesson-copy strong')?.textContent).toBe('复原演示');
+    expect(directory?.textContent).not.toMatch(/文字讲义|课后测验|完整课程介绍内容|学员评价/);
+    expect(sidebar?.querySelector('h1 + .platform-course-overview-labels .platform-course-card-label-puzzle')).not.toBeNull();
+    expect(sidebar?.querySelector('.platform-learning-course-intro h2')?.textContent).toBe('练习路线');
+    expect(sidebar?.querySelector('.platform-learning-course-intro p')?.textContent).toBe('完整课程介绍内容');
+    expect(sidebar?.textContent).not.toMatch(/课程摘要提示|目标水平提示|授课方式提示|自动大纲提示/);
+    expect(sidebar?.querySelector('.platform-course-overview-actions button')?.textContent).toBe('学员评价');
+    expect(sidebar?.querySelector('#platform-course-reviews')).toBeNull();
+    expect([...sidebar!.querySelectorAll('.platform-course-extra-row')].map(row => row.getAttribute('href'))).toEqual([
+      '/platform/courses/course/learn/reading', '/platform/courses/course/learn/quiz',
+    ]);
+  } finally { await act(async () => root.unmount()); }
 });
 
 it('keeps legacy classroom links usable without advertising entitled lessons as free previews', async () => {
@@ -433,15 +525,15 @@ it('keeps legacy classroom links usable without advertising entitled lessons as 
     const signIn = Array.from(host.querySelectorAll('a')).find(link => link.textContent === '登录查看试看');
     expect(signIn).toBeUndefined();
     expect(host.querySelectorAll('.platform-course-lesson-sign-in')).toHaveLength(0);
-    expect(host.querySelectorAll('details .platform-course-lesson-locked')).toHaveLength(3);
+    expect(host.querySelectorAll('.platform-course-directory .platform-course-lesson-locked')).toHaveLength(3);
     await render(undefined, 'course-section-core', 'preview');
     expect(host.querySelector('video')).toBeNull();
     expect(host.textContent).toContain('这个课时需要解锁');
     access.user = { id: 42 };
     await render([{ id: 'preview' }]);
     expect(host.querySelector('.platform-course-lesson-sign-in')).toBeNull();
-    expect(host.querySelector('details a[href$="sections/core?lesson=preview"]')?.textContent).toBe('做小花');
-    expect(host.querySelectorAll('details .platform-course-lesson-locked')).toHaveLength(2);
+    expect(host.querySelector('.platform-course-directory a[href$="learn/preview"] strong')?.textContent).toBe('01：做小花');
+    expect(host.querySelectorAll('.platform-course-directory .platform-course-lesson-locked')).toHaveLength(2);
     expect(host.querySelector('video')).toBeNull();
     await render([{ id: 'preview' }], 'course-section-core', 'preview');
     expect(host.querySelector('video')).not.toBeNull();
@@ -465,9 +557,10 @@ it('opens instructor-selected trial lessons in the same public classroom and kee
   })));
   try {
     await render('course-detail');
-    expect(host.querySelector('.platform-course-overview .platform-button-primary')?.textContent).toBe('开始试听');
-    expect(host.querySelector('details a[href$="/sections/core?lesson=new-preview"]')).not.toBeNull();
-    expect(host.querySelectorAll('details .platform-course-lesson-locked')).toHaveLength(1);
+    expect(host.querySelector('.platform-course-overview .platform-button-primary')?.textContent).toBe('购买课程');
+    expect(host.querySelector('.platform-course-overview .platform-button-primary')?.getAttribute('href')).toBe('#platform-course-access');
+    expect(host.querySelector('.platform-course-directory a[href$="/learn/new-preview"]')).not.toBeNull();
+    expect(host.querySelectorAll('.platform-course-directory .platform-course-lesson-locked')).toHaveLength(1);
     await render('course-section-core', 'new-preview');
     expect(host.querySelector('video')).not.toBeNull();
     await render('course-section-core', 'paid');
@@ -501,6 +594,27 @@ it.each([
   } finally { locale.english = false; await act(async () => root.unmount()); }
 });
 
+it.each([
+  ['### **试听 · 右桥衔接**', ['练习步骤']],
+  ['右桥衔接\n--------', ['练习步骤']],
+  ['### 握法说明', ['握法说明', '练习步骤']],
+  ['先观察握法。\n\n### 右桥衔接', ['右桥衔接', '练习步骤']],
+] as const)('shows one lesson title while preserving the handout structure for %s', async (opening, headings) => {
+  const host = document.createElement('div'), root = createRoot(host);
+  lessonData.mockReturnValue({ mediaId: 'media', bodyZh: { markdown: `${opening}\n\n### 练习步骤\n\n观察棱块方向。` } });
+  try {
+    await act(async () => root.render(createElement(PlatformDomainContent, {
+      definition: { id: 'course-lesson' } as PlatformRouteDefinition,
+      params: { id: 'course', lessonId: 'first' },
+      entity: { id: 'course', title: 'Course', data: { lessons: [{ id: 'first', titleZh: '试听 · 右桥衔接' }] } } as PlatformEntity,
+    })));
+    expect(host.querySelector('.platform-classroom-stage-heading h2')?.textContent).toBe('右桥衔接');
+    const materials = host.querySelector('.platform-learning-materials > .platform-prose');
+    expect([...materials!.querySelectorAll('h2, h3')].map(heading => heading.textContent)).toEqual(headings);
+    expect(materials?.textContent).toContain('观察棱块方向。');
+  } finally { await act(async () => root.unmount()); }
+});
+
 it('switches videos in place, resets position, rejects stale IDs and ignores aborted media requests', async () => {
   const host = document.createElement('div'), root = createRoot(host);
   let resolveOld!: (value: unknown) => void;
@@ -518,20 +632,28 @@ it('switches videos in place, resets position, rejects stale IDs and ignores abo
   }
   try {
     await act(async () => root.render(createElement(Classroom)));
-    expect(load.mock.calls[0][0]).toBe('other');
-    expect(host.querySelectorAll('nav button')).toHaveLength(3);
-    await act(async () => (host.querySelectorAll('nav button')[2] as HTMLButtonElement).click());
+    expect(load.mock.calls[0][0]).toBe('first');
+    const directory = host.querySelector<HTMLElement>('.platform-learning-directory-scroll')!;
+    const lessonButtons = directory.querySelectorAll<HTMLButtonElement>('button');
+    expect(lessonButtons).toHaveLength(3);
+    const firstButton = directory.querySelector('button');
+    directory.scrollTop = 26;
+    await act(async () => lessonButtons[1].click());
     expect(load.mock.calls[0][1].aborted).toBe(true);
+    expect(host.querySelector('.platform-learning-directory-scroll')).toBe(directory);
+    expect(directory.querySelector('button')).toBe(firstButton);
+    expect(directory.scrollTop).toBe(26);
     expect(host.querySelector('[aria-current]')?.textContent).toBe('02');
     expect(host.querySelector('video')?.getAttribute('src')).toBe('/signed-video');
+    expect(host.querySelector('video')?.autoplay).toBe(true);
     await act(async () => resolveOld({ mimeType: 'video/mp4', accessUrl: '/stale' }));
     expect(host.querySelector('video')?.getAttribute('src')).toBe('/signed-video');
     host.querySelector('video')!.currentTime = 40;
-    await act(async () => (host.querySelectorAll('nav button')[1] as HTMLButtonElement).click());
+    await act(async () => lessonButtons[0].click());
     expect(host.querySelector('video')!.currentTime).toBe(0);
     expect(host.querySelectorAll('video')).toHaveLength(1);
     load.mockRejectedValueOnce(new Error('Access denied'));
-    await act(async () => (host.querySelectorAll('nav button')[2] as HTMLButtonElement).click());
+    await act(async () => lessonButtons[2].click());
     expect(host.querySelector('video')).toBeNull();
     expect(host.textContent).toContain('Access denied');
     await act(async () => root.render(createElement(PlatformDomainContent, { ...props, entity: { id: 'empty', data: { lessons: [] } } as unknown as PlatformEntity })));
@@ -557,9 +679,6 @@ it('shows instructor display names and only links an actual teacher directory en
     const instructors = host.querySelector('.platform-course-instructors')!;
     expect(instructors.querySelectorAll('a')).toHaveLength(1);
     expect(instructors.querySelector('a')?.getAttribute('href')).toBe('/platform/teachers/public-teacher');
-    expect(host.querySelector('.platform-course-overview > .back-home')?.getAttribute('href')).toBe('/platform/courses');
-    expect(host.querySelector('.platform-course-overview > .back-home span.sr-only')?.textContent).toBe('返回课程列表或上一层');
-    expect(host.querySelector('.platform-course-overview > .back-home span:not(.sr-only)')).toBeNull();
   } finally { await act(async () => root.unmount()); }
 });
 
@@ -655,7 +774,7 @@ it('pauses when the sleep timer expires and cancels a timer when disabled', asyn
   } finally { await act(async () => root.unmount()); vi.useRealTimers(); }
 });
 
-it('autoplays the next lesson only when enabled and stops at the last lesson', async () => {
+it('plays directory selections independently of automatic next-lesson playback', async () => {
   const host = document.createElement('div'), root = createRoot(host);
   function Classroom() {
     const [selectedLessonId, onSelectLesson] = useState<string | null>(null);
@@ -667,6 +786,7 @@ it('autoplays the next lesson only when enabled and stops at the last lesson', a
   }
   try {
     await act(async () => root.render(createElement(Classroom)));
+    expect(host.querySelector('video')!.autoplay).toBe(false);
     await act(async () => host.querySelector('video')!.dispatchEvent(new Event('ended')));
     expect(host.querySelector('[aria-current]')?.textContent).toBe('01');
     await act(async () => host.querySelector<HTMLButtonElement>('[role="switch"][aria-label="自动播放下一课"]')!.click());
@@ -675,9 +795,134 @@ it('autoplays the next lesson only when enabled and stops at the last lesson', a
     expect(host.querySelector('video')!.autoplay).toBe(true);
     await act(async () => host.querySelector('video')!.dispatchEvent(new Event('ended')));
     expect(load).toHaveBeenCalledTimes(2);
-    await act(async () => host.querySelector<HTMLButtonElement>('nav button')!.click());
-    expect(host.querySelector('video')!.autoplay).toBe(false);
+    await act(async () => host.querySelector<HTMLButtonElement>('[role="switch"][aria-label="自动播放下一课"]')!.click());
+    await act(async () => host.querySelector<HTMLButtonElement>('.platform-learning-directory-scroll button')!.click());
+    expect(host.querySelector('video')!.autoplay).toBe(true);
+    await act(async () => host.querySelector('video')!.dispatchEvent(new Event('ended')));
+    expect(host.querySelector('[aria-current]')?.textContent).toBe('01');
   } finally { await act(async () => root.unmount()); }
+});
+
+it('resumes each guest lesson independently and keeps a shared time ahead of the saved position', async () => {
+  const host = document.createElement('div'), root = createRoot(host);
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+  const previousUrl = location.href;
+  const keys = ['flower', 'flower-example'].map(id => `platform.lesson.guest-progress.v1.${id}`);
+  for (const key of keys) localStorage.removeItem(key);
+  const render = (id: string, lessonStartTime?: number) => act(async () => root.render(createElement(PlatformDomainContent, {
+    definition: { id: 'course-lesson' } as PlatformRouteDefinition,
+    params: { id: 'course', lessonId: 'flower' },
+    selectedLessonId: id, lessonStartTime,
+    entity: { id: 'course', title: 'Course', data: { lessons: [
+      { id: 'flower', titleZh: '试听课 01：做小花', accessScope: 'public' },
+      { id: 'flower-example', titleZh: '试听课 02：小花实例', accessScope: 'public' },
+    ] } },
+  })));
+  const readyVideo = async () => {
+    const video = host.querySelector('video')!;
+    Object.defineProperty(video, 'duration', { value: 120, configurable: true });
+    await act(async () => video.dispatchEvent(new Event('loadedmetadata')));
+    return video;
+  };
+  try {
+    history.replaceState(null, '', '/zh/platform/courses/course/learn/flower?lesson=flower-example&stay=1#notes');
+    await render('flower');
+    const first = await readyVideo();
+    first.currentTime = 45;
+    await act(async () => first.dispatchEvent(new Event('pause')));
+    await render('flower-example');
+    const second = await readyVideo();
+    expect(second.currentTime).toBe(0);
+    second.currentTime = 35.9;
+    const share = [...host.querySelectorAll('button')].find(button => button.textContent === '分享当前时间')!;
+    await act(async () => share.click());
+    expect(writeText).toHaveBeenCalledWith(`${location.origin}/zh/platform/courses/course/learn/flower-example?t=35`);
+    await act(async () => second.dispatchEvent(new Event('ended')));
+    expect(host.querySelector('.platform-learning-directory-progress')?.textContent).toContain('已完成 1 / 2 节');
+    await render('flower');
+    expect((await readyVideo()).currentTime).toBe(45);
+    expect(host.querySelector('.platform-learning-directory-progress')?.textContent).toContain('已完成 1 / 2 节');
+    await render('flower-example', 12);
+    expect((await readyVideo()).currentTime).toBe(12);
+    expect(learningRequest).not.toHaveBeenCalled();
+  } finally {
+    await act(async () => root.unmount());
+    history.replaceState(null, '', previousUrl);
+    for (const key of keys) localStorage.removeItem(key);
+  }
+});
+
+it('offers chapter jumps only on the lessons that published them', async () => {
+  const host = document.createElement('div'), root = createRoot(host);
+  lessonData.mockImplementation(id => ({ mediaId: 'media', videoChapters: id === 'chaptered' ? [
+    { startSeconds: 0, titleZh: '目标', titleEn: 'Goal' },
+    { startSeconds: 35, titleZh: '动作示范', titleEn: 'Demonstration' },
+  ] : null }));
+  const render = (id: string) => act(async () => root.render(createElement(PlatformDomainContent, {
+    definition: { id: 'course-lesson' } as PlatformRouteDefinition,
+    entity: { id: 'course', title: 'Course', data: { lessons: [
+      { id: 'chaptered', titleZh: '新的课时' }, { id: 'unsplit', titleZh: '原有课时' },
+    ] } }, params: { id: 'course', lessonId: id },
+  })));
+  try {
+    await render('chaptered');
+    const video = host.querySelector('video')!;
+    Object.defineProperty(video, 'duration', { value: 120, configurable: true });
+    const play = vi.spyOn(video, 'play').mockResolvedValue(undefined);
+    const chapters = host.querySelector('.platform-lesson-video-chapters')!;
+    expect(chapters.textContent).toContain('0:35动作示范');
+    await act(async () => chapters.querySelectorAll('button')[1].click());
+    expect(video.currentTime).toBe(35);
+    expect(play).toHaveBeenCalledOnce();
+    await render('unsplit');
+    expect(host.querySelector('.platform-lesson-video-chapters')).toBeNull();
+  } finally {
+    await act(async () => root.unmount());
+    localStorage.removeItem('platform.lesson.guest-progress.v1.chaptered');
+  }
+});
+
+it('lets an instructor add optional video chapters when submitting an uploaded lesson', async () => {
+  access.user = { id: 42, uid: 42 };
+  const key = 'cuberoot:platform:lesson-create:v1:42:course';
+  localStorage.setItem(key, JSON.stringify({
+    slug: 'new-video', mode: 'video', titleZh: '新课时', titleEn: '', bodyZh: '', bodyEn: '', durationSeconds: 90,
+    video: { nodeId: 'uploaded-video', name: 'lesson.mp4', storedName: 'lesson.mp4', size: 10, offset: 10, lastModified: 1 },
+  }));
+  const host = document.createElement('div'), root = createRoot(host);
+  document.body.append(host);
+  const runAction = vi.fn().mockResolvedValue({ lesson: { id: 'new-lesson' } });
+  try {
+    await act(async () => root.render(createElement(PlatformInstructorLessonCreate, {
+      definition: { id: 'instructor-lesson-new' } as PlatformRouteDefinition,
+      entity: { id: 'course', title: 'Course' }, params: { id: 'course' }, busy: null, runAction,
+    })));
+    const accessOptions = [...host.querySelectorAll('button')].filter(button => ['试看课', '权益课'].includes(button.textContent ?? ''));
+    expect(accessOptions.map(button => button.textContent)).toEqual(['试看课', '权益课']);
+    expect(accessOptions[1].hasAttribute('data-selected')).toBe(true);
+    await act(async () => accessOptions[0].click());
+    const editor = host.querySelector<HTMLDetailsElement>('.platform-lesson-chapter-editor')!;
+    expect(editor.open).toBe(false);
+    await act(async () => editor.querySelector('summary')!.click());
+    const add = [...editor.querySelectorAll('button')].find(button => button.textContent === '添加章节')!;
+    await act(async () => add.click());
+    const title = editor.querySelector('fieldset input[maxlength]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(title, '动作演示');
+      title.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const submit = [...host.querySelectorAll('button')].find(button => button.textContent === '提交审核')!;
+    await act(async () => submit.click());
+    expect(runAction).toHaveBeenCalledWith('save-course-lesson', 'course', expect.objectContaining({
+      driveVideo: 'uploaded-video', status: 'published', accessScope: 'public',
+      videoChapters: [{ startSeconds: 0, titleZh: '动作演示', titleEn: '' }],
+    }));
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    localStorage.removeItem(key);
+  }
 });
 
 

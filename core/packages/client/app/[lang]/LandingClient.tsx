@@ -1,5 +1,5 @@
 'use client';
-import { HomeToolbarIcon } from './HomeToolbarIcon';
+import { HomeToolbarIcon } from '@/components/HomeToolbarIcon';
 import { IcpRegistration, PublicSecurityRegistration } from '@app-foundation/registration-ui';
 import beianBadge from '@app-foundation/registration-ui/beian-badge.png';
 import { useDouyinToolSurface } from '@/lib/douyin-content';
@@ -29,7 +29,7 @@ import { RecordBadge } from '@/components/RecordBadge';
 import { CubingIcon } from '@cuberoot/event-icon';
 import HeaderToggles from '@/components/HeaderToggles';
 import PageNoticeBar from '@/components/PageNoticeBar';
-import HomeNavigation from './HomeNavigation';
+import HomeNavigation from '@/components/HomeNavigation';
 import { CubeRootLogoImage } from '@/components/CubeRootLogo';
 import { Tooltip } from '@/components/Tooltip';
 import { ClearButton } from '@/components/ClearButton';
@@ -74,7 +74,6 @@ const ForumFeedPreview = dynamic(() => import('@/components/forum/ForumFeedPrevi
 });
 const ContactDetails = dynamic(() => import('@/components/ContactDetails'), { ssr: false });
 import '../landing.css';
-import './home-navigation.css';
 import { tr } from '@/i18n/tr';
 import { isAdminWcaId } from '@cuberoot/shared/admin';
 import { fetchPageNotices, type PageNotice } from '@/lib/page-notices-api';
@@ -656,7 +655,7 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
         sections={SECTIONS} brand={<span className="brand-line">
         <CubeRootLogoImage className="brand-logo" />
         <span className="brand-name">{t('brand')}</span>
-      </span>} actions={<div className="landing-auth">
+      </span>} actions={<div className="landing-auth home-navigation-actions">
         {isAdmin && <>
         <button type="button" className="landing-auth-icon landing-edit-cards"
           aria-label={editingCards ? tr({ zh: '完成卡片编辑', en: 'Finish editing cards' }) : tr({ zh: '编辑首页卡片', en: 'Edit homepage cards' })}

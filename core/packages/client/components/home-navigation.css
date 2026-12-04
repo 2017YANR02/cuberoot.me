@@ -1,5 +1,5 @@
 
-/* Scoped to the homepage: existing subpage shells keep their own geometry. */
+/* The landing page keeps its own content and safe-area insets. */
 body:has(.landing-page--navigation) {
   --home-inline-gutter: 2rem;
 }
@@ -15,27 +15,28 @@ body .landing-page.landing-page--navigation {
 :root:is([data-installed-top-bar], [data-native-embed-top]) .landing-page--navigation {
   --home-navigation-row-height: 44px;
 }
-.landing-page--navigation:has(> .home-navigation[data-floating]) {
+:is(.landing-page--navigation, .platform-shell):has(> .home-navigation[data-floating]) {
   --home-navigation-top: max(10px, var(--sat, 0px));
   --home-mobile-nav-padding: 8px;
 }
 .home-navigation {
   position: sticky;
-  top: var(--home-navigation-top);
+  top: var(--home-navigation-top, var(--sat, 0px));
   z-index: 100;
-  width: min(100%, var(--landing-content-max));
+  width: min(var(--home-nav-available, 100%), var(--home-nav-max, var(--landing-content-max, 1100px)));
   display: flex;
   align-items: center;
-  min-height: var(--home-navigation-row-height);
+  min-height: var(--home-navigation-row-height, 48px);
   gap: 16px;
   margin-bottom: 20px;
+  margin-inline: auto;
   transition: top 220ms ease, width 220ms ease, padding-inline 220ms ease;
 }
 .home-navigation:has(+ .landing-notice-row > .page-notice-wrap[data-home]) { margin-bottom: 8px; }
 .landing-page--navigation > .landing-notice-row,
 .landing-page--navigation .landing-shortcuts-and-notices { margin-bottom: 20px; }
 .home-navigation[data-floating] {
-  width: min(calc(100% - 16px), calc(var(--landing-content-max) - 40px));
+  width: min(calc(var(--home-nav-available, 100%) - 16px), calc(var(--home-nav-max, var(--landing-content-max, 1100px)) - 40px));
   padding-inline: 16px;
 }
 .home-navigation-surface {
@@ -70,6 +71,7 @@ body .landing-page.landing-page--navigation {
   min-height: 44px;
 }
 .home-navigation-desktop { flex: 1; min-width: 0; }
+.home-navigation-actions { flex: 0 0 auto; margin-inline-start: auto; }
 .home-navigation .af-nav-menu { display: flex; justify-content: center; gap: 2px; }
 .home-navigation .af-nav-link { margin-block: 0; padding-inline: 10px; font-size: 16px; font-weight: 300; line-height: 1.4; height: 44px; }
 .home-navigation .af-nav-row[data-active="true"] .af-nav-link,
@@ -145,7 +147,7 @@ body .landing-page.landing-page--navigation {
 .home-navigation > .home-navigation-brand,
 .home-navigation > .home-navigation-desktop,
 .home-navigation > .home-navigation-toggle,
-.landing-page--navigation .home-navigation > .landing-auth { position: relative; z-index: 2; }
+.home-navigation > .home-navigation-actions { position: relative; z-index: 2; }
 .home-navigation-curtain {
   position: fixed;
   inset: var(--home-nav-bottom, 0px) 0 0;
@@ -181,7 +183,7 @@ body .landing-page.landing-page--navigation {
 }
 .home-navigation-flyout::-webkit-scrollbar { display: none; }
 .home-navigation-flyout-content {
-  width: min(100%, var(--landing-content-max));
+  width: min(100%, var(--home-nav-max, var(--landing-content-max, 1100px)));
   margin-inline: auto;
   padding-block: 24px 40px;
   box-sizing: border-box;
@@ -267,8 +269,8 @@ body .landing-page.landing-page--navigation {
   width: 100%;
 }
 .settings-dialog .settings-popover-panel.settings-dialog-panel.home-navigation-drawer {
-  --home-drawer-gutter-start: calc(var(--tools-top-left, max(var(--landing-inline-gutter), var(--sal))) + var(--home-mobile-nav-padding, 0px));
-  --home-drawer-gutter-end: calc(var(--tools-top-right, max(var(--landing-inline-gutter), var(--sar))) + var(--home-mobile-nav-padding, 0px));
+  --home-drawer-gutter-start: calc(var(--tools-top-left, max(var(--landing-inline-gutter, var(--home-inline-gutter, 16px)), var(--sal))) + var(--home-mobile-nav-padding, 0px));
+  --home-drawer-gutter-end: calc(var(--tools-top-right, max(var(--landing-inline-gutter, var(--home-inline-gutter, 16px)), var(--sar))) + var(--home-mobile-nav-padding, 0px));
   --home-drawer-icon-size: var(--compact-header-icon-size, 20px);
   --home-drawer-row-inset: calc((var(--compact-header-control-size, 44px) - var(--home-drawer-icon-size)) / 2);
   height: calc(100dvh - var(--home-drawer-top));
@@ -288,7 +290,7 @@ body .landing-page.landing-page--navigation {
   box-sizing: border-box;
 }
 .home-navigation-drawer .settings-dialog-heading {
-  min-height: var(--home-navigation-row-height);
+  min-height: var(--home-navigation-row-height, 48px);
   padding-inline-start: calc(var(--home-drawer-gutter-start) + var(--home-drawer-row-inset));
   overflow: hidden;
 }
@@ -306,14 +308,14 @@ body .landing-page.landing-page--navigation {
     .home-navigation-drawer-toggle[aria-expanded='true'].menu-toggle-icon::after { translate: 0 5px; rotate: 0deg; }
   }
 }
-.home-navigation > .landing-auth,
+.home-navigation > .home-navigation-actions,
 .home-navigation > .home-navigation-brand,
 .home-navigation > .home-navigation-desktop { transition: opacity 280ms ease; }
-.home-navigation[data-drawer-open]:not([data-drawer-closing]) > .landing-auth,
+.home-navigation[data-drawer-open]:not([data-drawer-closing]) > .home-navigation-actions,
 .home-navigation[data-drawer-open]:not([data-drawer-closing]) > .home-navigation-brand,
 .home-navigation[data-drawer-open]:not([data-drawer-closing]) > .home-navigation-desktop { opacity: 0; }
 @media (prefers-reduced-motion: reduce) {
-  .home-navigation > .landing-auth,
+  .home-navigation > .home-navigation-actions,
   .home-navigation > .home-navigation-brand,
   .home-navigation > .home-navigation-desktop { transition: none; }
 }
@@ -403,7 +405,7 @@ body .landing-page.landing-page--navigation {
    while narrower viewports retain the drawer. Match HomeNavigation's flyouts. */
 @media (max-width: 900px) {
   .home-navigation { gap: 8px; }
-  .home-navigation[data-floating] { width: 100%; padding-inline: var(--home-mobile-nav-padding); }
+  .home-navigation[data-floating] { width: var(--home-nav-available, 100%); padding-inline: var(--home-mobile-nav-padding, 8px); }
   .home-navigation-toggle { display: grid; }
   .home-navigation-desktop { display: none; }
   .home-navigation::before, .home-navigation-curtain, .home-navigation-flyout { display: none; }

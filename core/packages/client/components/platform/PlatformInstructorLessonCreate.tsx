@@ -1,29 +1,35 @@
 'use client';
 
 import LiquidGlassChips from '@/components/LiquidGlassChips';
-import BoolToggle from '@/components/BoolToggle';
 
 import { useEffect, useRef, useState } from 'react';
 import { Upload, Film } from '@app-foundation/icons/lucide';
+import { normalizePlatformLessonVideoChapters } from '@cuberoot/shared/platform';
 import { useT } from '@/hooks/useT';
 import { useLang } from '@/i18n/tr';
 import { useAuthUser } from '@/lib/auth-store';
 import { useEntryRouter } from '@/hooks/useEntryRouter';
 import { uploadPlatformLessonCover } from '@/lib/platform-gateway';
 import { PlatformLessonCoverEditor } from './PlatformLessonCoverEditor';
+import { PlatformLessonChapterEditor, type LessonVideoChapterDraft } from './PlatformLessonChapterEditor';
 import { persistItem } from '@/lib/safe-storage';
 import { cancelDriveUpload, courseLessonUploadTransport, createDriveUpload, uploadDriveChunk } from '@/lib/drive-api';
 import type { CommonProps } from './PlatformActionTypes';
+import { LESSON_ACCESS_OPTIONS } from './PlatformFormDefinitions';
 
 const MAX_BYTES = 1024 ** 3;
 const VIDEO_TYPES: Record<string, string> = { mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime' };
 type VideoDraft = { name: string; size: number; lastModified: number; mime: string; storedName: string; offset: number; uploadId?: string; nodeId?: string };
-type Draft = { slug: string; titleZh: string; titleEn: string; bodyZh: string; bodyEn: string; mode: 'video' | 'text'; lessonId?: string; lessonType?: 'introduction' | 'core'; trial?: boolean; trialTouched?: boolean; video?: VideoDraft; durationSeconds?: number };
+type LessonAccess = (typeof LESSON_ACCESS_OPTIONS)[number]['value'];
+type Draft = { slug: string; titleZh: string; titleEn: string; bodyZh: string; bodyEn: string; mode: 'video' | 'text'; lessonId?: string; accessScope?: LessonAccess; video?: VideoDraft; durationSeconds?: number; videoChapters?: LessonVideoChapterDraft[] };
 
 function readDraft(key: string): Draft {
   try {
-    const value = JSON.parse(localStorage.getItem(key) || 'null') as Draft | null;
-    if (value?.slug && typeof value.titleZh === 'string' && typeof value.titleEn === 'string') return value;
+    const value = JSON.parse(localStorage.getItem(key) || 'null') as (Draft & { lessonType?: string; trial?: boolean }) | null;
+    if (value?.slug && typeof value.titleZh === 'string' && typeof value.titleEn === 'string') {
+      const { lessonType, trial, ...draft } = value;
+      return { ...draft, accessScope: draft.accessScope ?? ((trial ?? lessonType === 'introduction') ? 'public' : 'entitled') };
+    }
   } catch { /* Storage may be unavailable. */ }
   return { slug: `lesson-${crypto.randomUUID()}`, titleZh: '', titleEn: '', bodyZh: '', bodyEn: '', mode: 'video' };
 }
@@ -188,6 +194,15 @@ function LessonCreator({ courseId, draftKey, nextOrdinal, entity, busy, runActio
       return;
     }
     if (submitting.current) return;
+    const chapters = normalizePlatformLessonVideoChapters(value.mode === 'video' ? value.videoChapters ?? [] : [], value.durationSeconds);
+    if (!chapters) {
+      if (status === 'draft' && !addAnother && persistItem(draftKey, JSON.stringify(value))) {
+        setDraftMessage(t('已保存到此设备，稍后可继续编辑。', 'Saved on this device. You can resume later.'));
+      } else {
+        setError(t('每个章节都需要名称，起始时间须按顺序排列、互不重复且在视频时长内。', 'Give each chapter a title and enter unique start times in increasing order within the video.'));
+      }
+      return;
+    }
     submitting.current = true;
     setSaving(true);
     setError('');
@@ -196,9 +211,10 @@ function LessonCreator({ courseId, draftKey, nextOrdinal, entity, busy, runActio
     const payload = {
       titleZh: value.titleZh.trim() || value.titleEn.trim(), titleEn: value.titleEn.trim() || value.titleZh.trim(),
       bodyZh: { markdown: value.bodyZh }, bodyEn: { markdown: value.bodyEn },
-      lessonType: value.lessonType ?? 'core', accessScope: (value.trial ?? value.lessonType === 'introduction') ? 'public' : 'entitled',
+      accessScope: value.accessScope ?? 'entitled',
       driveVideo: value.mode === 'video' ? value.video?.nodeId : undefined,
       durationSeconds: value.mode === 'video' ? value.durationSeconds : undefined,
+      videoChapters: chapters,
     };
     try {
       if (selectedCover) {
@@ -254,10 +270,15 @@ function LessonCreator({ courseId, draftKey, nextOrdinal, entity, busy, runActio
     </fieldset>
     {draft.mode === 'video' && <>
       <PlatformLessonVideoUpload key={draft.slug} courseId={courseId} video={video} disabled={saving || !!busy}
-        onVideoChange={(next, same) => { if (!same) setCover(undefined); update({ video: next, durationSeconds: same ? latest.current.durationSeconds : undefined }); }}
+        onVideoChange={(next, same) => {
+          if (!same) setCover(undefined);
+          update(same ? { video: next } : { video: next, durationSeconds: undefined, videoChapters: [] });
+        }}
         onDuration={durationSeconds => update({ durationSeconds })} onVideoElement={setVideoElement} />
       {video && <PlatformLessonCoverEditor scope="instructor" courseId={courseId} lessonId={draft.slug} currentVideo
         videoElement={videoElement} onDraftCover={setCover} />}
+      {video && <PlatformLessonChapterEditor chapters={draft.videoChapters ?? []} duration={draft.durationSeconds}
+        preview={videoElement} disabled={saving} onChange={videoChapters => update({ videoChapters })} />}
     </>}
     {cover && draft.mode === 'video' ? <p role="status">{t('已选择封面', 'Cover selected')} · {cover.name}</p> : null}
 
@@ -270,15 +291,12 @@ function LessonCreator({ courseId, draftKey, nextOrdinal, entity, busy, runActio
           <label><span>{t('中文课时内容', 'Chinese lesson content')}</span><textarea autoComplete="off" className="platform-field-control platform-field-textarea" rows={4} value={draft.bodyZh} disabled={saving} onChange={event => update({ bodyZh: event.target.value })} /></label>
           <label><span>{t('英文课时内容', 'English lesson content')}</span><textarea autoComplete="off" className="platform-field-control platform-field-textarea" rows={4} value={draft.bodyEn} disabled={saving} onChange={event => update({ bodyEn: event.target.value })} /></label>
         </>
-        <label><span>{t('目录分组', 'Lesson section')}</span><select className="platform-field-control" value={draft.lessonType ?? 'core'} disabled={saving} onChange={event => {
-          const lessonType = event.target.value === 'introduction' ? 'introduction' : 'core';
-          const trialTouched = draft.trialTouched ?? typeof draft.trial === 'boolean';
-          update({ lessonType, trialTouched, trial: trialTouched ? draft.trial : lessonType === 'introduction' });
-        }}><option value="core">{t('正式课', 'Core lesson')}</option><option value="introduction">{t('引言', 'Introduction')}</option></select></label>
-        <BoolToggle label={t('免费试听（发布后任何人可查看）', 'Free preview (public after publication)')}
-          value={draft.trial ?? draft.lessonType === 'introduction'} disabled={saving}
-          onChange={trial => update({ trial, trialTouched: true })} />
-        <small>{t('引言课默认公开可看，可手动更改。', 'Introductions are public by default. You can change access.')}</small>
+        <div className="platform-form-select-field">
+          <span>{t('观看权限', 'Viewing access')}</span>
+          <LiquidGlassChips ariaLabel={t('观看权限', 'Viewing access')}
+            items={LESSON_ACCESS_OPTIONS.map(({ value, label }) => ({ value, label: t(label.zh, label.en), disabled: saving }))}
+            value={draft.accessScope ?? 'entitled'} onChange={accessScope => update({ accessScope })} />
+        </div>
       </div>
     </section>
     {error && <p className="platform-form-error" role="alert">{error}</p>}

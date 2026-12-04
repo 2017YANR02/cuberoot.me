@@ -3,6 +3,7 @@
 import MoreToggle from '@/components/MoreToggle';
 import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { ArrowLeft, ArrowRight, Check, Star } from '@app-foundation/icons/lucide';
+import { normalizePlatformLessonVideoChapters } from '@cuberoot/shared/platform';
 import BoolToggle from '@/components/BoolToggle';
 import { CompactSelect } from '@/components/CompactSelect';
 import { DateInput } from '@/components/DateInput';
@@ -11,6 +12,7 @@ import { PLATFORM_ACTION_LABELS } from '@/lib/platform-gateway';
 import type { PlatformActionId, PlatformActionResult, PlatformEntity, PlatformLocaleText, PlatformRouteDefinition } from '@/lib/platform-types';
 import { PlatformReferenceField } from './PlatformReferenceField';
 import { PlatformStructuredField, type CoursePresentationPart } from './PlatformStructuredField';
+import { PlatformLessonChapterEditor, type LessonVideoChapterDraft } from './PlatformLessonChapterEditor';
 import { renderArticleMarkdown } from '@/lib/article-markdown';
 import { persistItem } from '@/lib/safe-storage';
 import { type DomainFormSpec, type RunAction } from './PlatformActionTypes';
@@ -124,10 +126,6 @@ export function DomainForm({ spec, definition, entity, resourceId, busy, runActi
     return [item.key, typeof restored === 'string' || typeof restored === 'boolean' ? restored : initialValue(item, entity)];
   })), [entity, spec.fields, storedDraft]);
   const { values, setValues, submission, accept } = usePlatformFormDraft(`${definition.id}:${resourceId ?? entity?.id ?? ''}`, initial);
-  const trialSelectionEdited = useRef(false);
-  const lessonAccessEdited = useRef(false);
-  const courseEditor = definition.id === 'instructor-course' || definition.id === 'admin-course';
-  const courseTrialCandidate = courseEditor && ['pending', 'rejected', 'withdrawn'].includes(String(entity?.data?.reviewStatus));
   const [validation, setValidation] = useState<string | null>(null);
   const [pendingUploads, setPendingUploads] = useState<ReadonlySet<string>>(() => new Set());
   const submittedResourceId = spec.resourceIdField ? String(values[spec.resourceIdField] ?? '').trim() : resourceId;
@@ -216,13 +214,25 @@ export function DomainForm({ spec, definition, entity, resourceId, busy, runActi
         else if(homepageDraft)payload.homepage=homepageDraft;
       }
       for (const item of spec.fields.filter(item => item.kind === 'markdown')) { const original=entity?.data?.[item.key]; if (original && typeof original === 'object' && !Array.isArray(original)) payload[item.key]={...original,...payload[item.key] as Record<string,unknown>}; }
+      if (spec.action === 'save-course-lesson' && 'videoChapters' in payload) {
+        const duration = payload.durationSeconds ?? (!payload.driveVideo ? entity?.data?.durationSeconds : null);
+        const chapters = normalizePlatformLessonVideoChapters(payload.videoChapters ?? [], typeof duration === 'number' ? duration : undefined);
+        if (!chapters) {
+          setValidation(t('每个章节都需要名称，起始时间须按顺序排列、互不重复且在视频时长内。', 'Give each chapter a title and enter unique start times in increasing order within the video.'));
+          return;
+        }
+        payload.videoChapters = chapters;
+      }
       if (spec.fields.some((item) => item.kind === 'rating' && (!Number.isInteger(payload[item.key]) || Number(payload[item.key]) < 1 || Number(payload[item.key]) > 5))) {
         setValidation(t('请先选择星级评分。', 'Choose a star rating first.'));
         return;
       }
-      if (courseEditor && (spec.action === 'save-instructor-course' || spec.action === 'admin-save') && payload.presentation && typeof payload.presentation === 'object') {
-        if (trialSelectionEdited.current) payload.trialSelectionChanged = true;
-        else if (!courseTrialCandidate) delete (payload.presentation as Record<string, unknown>).trialLessonIds;
+      if (payload.presentation && typeof payload.presentation === 'object' && (definition.id === 'instructor-course' || definition.id === 'admin-course' || courseWizard)) {
+        const presentation = payload.presentation as Record<string, unknown>;
+        delete presentation.trialLessonIds;
+        delete presentation.target;
+        delete presentation.targetZh;
+        delete presentation.targetEn;
       }
       if (spec.resourceIdField) delete payload[spec.resourceIdField];
       const problem = validatePayload(definition.id, payload, t);
@@ -246,6 +256,14 @@ export function DomainForm({ spec, definition, entity, resourceId, busy, runActi
 
   const renderField = (item: DomainFormSpec['fields'][number], coursePart?: CoursePresentationPart) => {
           const value = values[item.key] ?? '';
+          if (spec.action === 'save-course-lesson' && item.key === 'videoChapters') {
+            if (!entity?.data?.mediaId && !values.driveVideo && !spec.payloadBase?.driveVideo) return null;
+            const duration = (values.durationSeconds === undefined || values.durationSeconds === '' ? null : Number(values.durationSeconds))
+              ?? spec.payloadBase?.durationSeconds ?? (!values.driveVideo ? entity?.data?.durationSeconds : null);
+            return <PlatformLessonChapterEditor key={item.key} chapters={JSON.parse(String(value || '[]')) as LessonVideoChapterDraft[]}
+              duration={typeof duration === 'number' ? duration : undefined} disabled={busy === actionKey}
+              onChange={chapters => setValues(current => ({ ...current, [item.key]: JSON.stringify(chapters) }))} />;
+          }
           if (item.kind === 'boolean') {
             return (
               <BoolToggle
@@ -272,8 +290,8 @@ export function DomainForm({ spec, definition, entity, resourceId, busy, runActi
             })}</div><label><span>{t('擅长方向（公开，每行一项）','Specialties (public, one per line)')}</span><textarea className="platform-field-control platform-field-textarea" rows={3} value={String(value)} required onChange={event=>setValues(current=>({...current,specialties:event.target.value}))}/></label><small>{t(`${tags.length}/8 项，先选项目，再选择对应方向，也可手动补充。每项不超过 50 个字符。`,`${tags.length}/8 specialties. Choose a puzzle and its teaching focus, or add your own. Up to 50 characters each.`)}</small></div>;
           }
           if (item.key === 'instructorId') return <PlatformReferenceField key={item.key} source="instructorId" label={t('讲师','Instructor')} multiple={false} selected={value?[String(value)]:[]} onChange={ids=>setValues(current=>({...current,[item.key]:ids[0]??''}))}/>;
-          if (item.kind === 'structured') return <PlatformStructuredField key={`${resourceId ?? entity?.id ?? ''}:${item.key}:${coursePart ?? ''}`} fieldKey={item.key} label={label} routeId={definition.id} value={String(value)} coursePart={coursePart} courseLessons={item.key === 'presentation' && courseEditor ? (Array.isArray(entity?.data?.lessons) ? entity.data.lessons : []) : undefined}
-            courseTrialCandidate={courseTrialCandidate} onCourseTrialChange={() => { trialSelectionEdited.current = true; }} onChange={next => setValues(current=>({...current,[item.key]:next}))} onUploadPending={(key, pending) => setPendingUploads(current => { const next = new Set(current); if (pending) next.add(key); else next.delete(key); return next; })} />;
+          if (item.kind === 'structured') return <PlatformStructuredField key={`${resourceId ?? entity?.id ?? ''}:${item.key}:${coursePart ?? ''}`} fieldKey={item.key} label={label} routeId={definition.id} value={String(value)} coursePart={coursePart}
+            onChange={next => setValues(current=>({...current,[item.key]:next}))} onUploadPending={(key, pending) => setPendingUploads(current => { const next = new Set(current); if (pending) next.add(key); else next.delete(key); return next; })} />;
           if (item.kind === 'markdown') return <label key={item.key} className="platform-form-wide"><span>{label}</span><textarea className="platform-field-control platform-field-textarea" rows={item.rows??8} required={item.required && !(flexibleTitles && titleFields.includes(item.key))} value={String(value)} onChange={event=>setValues(current=>({...current,[item.key]:event.target.value}))}/><details><MoreToggle as="summary">{t('预览正文','Preview content')}</MoreToggle><div className="platform-prose">{renderArticleMarkdown(String(value))}</div></details></label>;
           if (item.kind === 'datetime-local' && definition.id === 'admin-invites') {
             return <InviteExpiryField key={item.key} label={label} value={String(value)}
@@ -286,14 +304,7 @@ export function DomainForm({ spec, definition, entity, resourceId, busy, runActi
               <span>{label}</span>
               <CompactSelect className="platform-form-select" triggerClassName="platform-field-control" unstyledTrigger showArrow
                 label={current} ariaLabel={label} valueText={current} value={String(value)} items={items}
-                onChange={next => {
-                  if (item.key === 'accessScope') lessonAccessEdited.current = true;
-                  setValues(previous => ({
-                    ...previous, [item.key]: next,
-                    ...(item.key === 'lessonType' && next === 'introduction' && !lessonAccessEdited.current && { accessScope: 'public' }),
-                  }));
-                }} />
-              {item.key === 'lessonType' && <small>{t('引言课默认公开可看，可手动更改。', 'Introductions are public by default. You can change access.')}</small>}
+                onChange={next => setValues(previous => ({ ...previous, [item.key]: next }))} />
               {item.key === 'currency' && value === 'USD' && values.enrollmentMode === 'purchase' && <small role="status">{t('美元课程暂未接入在线支付。', 'Online payment is not yet available for USD courses.')}</small>}
             </div>;
           }

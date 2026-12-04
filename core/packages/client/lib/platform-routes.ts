@@ -3,7 +3,6 @@ import type {
   PlatformRouteDefinition,
   PlatformRouteMatch,
 } from './platform-types';
-import { isPlatformIntroductionLesson } from '@cuberoot/shared/platform';
 import { PAGE_META } from '@cuberoot/shared/page-catalog';
 
 const text = (zh: string, en: string) => ({ zh, en } as const);
@@ -31,19 +30,23 @@ export function isPlatformInstructorApplication(id?: string): boolean {
 
 export const PLATFORM_INSTRUCTOR_PAGE_SIZES = [5, 10, 20];
 
-export function platformCourseSectionsIncludedBy(slug: string): readonly (typeof PLATFORM_COURSE_SECTIONS)[number][] {
-  return PLATFORM_COURSE_SECTIONS.filter(section => section.slug === slug || (slug === 'core' && section.slug === 'trial'));
+export function platformCourseLessonHref(courseId: string, lessonId: string): string {
+  return `/platform/courses/${encodeURIComponent(courseId)}/learn/${encodeURIComponent(lessonId)}`;
 }
 
-export function platformCourseLessonSection(lesson: Readonly<Record<string, unknown>>, trialLessonIds?: readonly string[]): (typeof PLATFORM_COURSE_SECTIONS)[number]['slug'] {
-  const slug = String(lesson.slug ?? '');
-  const title = String(lesson.titleZh || lesson.titleEn || '');
-  if (isPlatformIntroductionLesson(lesson)) return 'introduction';
-  if (lesson.accessScope === 'public') return 'trial';
-  if (lesson.accessScope === 'entitled') return 'core';
-  if (trialLessonIds !== undefined) return typeof lesson.id === 'string' && trialLessonIds.includes(lesson.id) ? 'trial' : 'core';
-  if (/^trial-/i.test(slug) || /^(?:试听课|Trial lessons?)/i.test(title)) return 'trial';
-  return 'core';
+export function platformLessonShareUrl(pageHref: string, lessonId?: string, positionSeconds?: number): string {
+  const url = new URL(pageHref);
+  url.search = '';
+  url.hash = '';
+  if (lessonId) {
+    const classroom = /^(\/(?:zh\/|en\/)?platform\/courses\/[^/]+)\/(?:learn|sections)\/[^/]+\/?$/.exec(url.pathname);
+    if (classroom) url.pathname = `${classroom[1]}/learn/${encodeURIComponent(lessonId)}`;
+    else url.searchParams.set('lesson', lessonId);
+  }
+  if (positionSeconds !== undefined && Number.isFinite(positionSeconds)) {
+    url.searchParams.set('t', String(Math.max(0, Math.floor(positionSeconds))));
+  }
+  return url.href;
 }
 
 const PUBLIC = text('浏览可公开访问的内容与服务。', 'Browse content and services available to everyone.');

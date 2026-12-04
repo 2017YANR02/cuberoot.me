@@ -1,13 +1,110 @@
-.platform-learning-workspace,.platform-learning-stage { display:grid; gap:20px; min-width:0; }
-.platform-learning-classroom { display:grid; grid-template-columns:minmax(180px,260px) minmax(0,1fr); gap:24px; align-items:start; }
-.platform-learning-directory { padding:16px; border:1px solid var(--border-default); border-radius:16px; display:grid; gap:8px; }
-.platform-learning-directory :is(button,a) { display:flex; justify-content:space-between; gap:8px; text-align:start; background:none; color:var(--foreground); border:0; padding:10px; font:inherit; text-decoration:none; border-radius:8px; cursor:pointer; }
-.platform-learning-directory :is(button,a) { width:100%; }
-.platform-learning-directory h3 { margin:8px 10px 4px; font-size:0.85rem; color:var(--muted-foreground); }
-.platform-learning-directory [aria-current=step] { background:var(--accent-soft); color:var(--accent); }
+.platform-learning-workspace,.platform-learning-materials { display:grid; gap:20px; min-width:0; }
+.platform-learning-classroom {
+  --platform-learning-directory-width: min(27.5cqi, 420px);
+  --platform-learning-column-gap: 16px;
+  --platform-learning-directory-track: clamp(240px, var(--platform-learning-directory-width), min(460px, 100cqi - var(--platform-learning-column-gap) - 360px));
+  --platform-learning-player-height: calc((100cqi - var(--platform-learning-directory-track) - var(--platform-learning-column-gap)) * 9 / 16);
+  --platform-learning-directory-height: calc(var(--platform-learning-player-height) + 12px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--platform-learning-column-gap) var(--platform-learning-directory-track);
+  grid-template-areas: 'stage divider directory' 'materials divider directory';
+  grid-template-rows: auto 1fr;
+  row-gap: 20px;
+  align-items: start;
+}
+.platform-learning-classroom:has(.lesson-video-player.is-theater) {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: 'stage' 'directory' 'materials';
+  grid-template-rows: auto;
+}
+.platform-learning-classroom:has(.lesson-video-player.is-theater) > .platform-learning-directory {
+  block-size: auto;
+  max-block-size: min(400px, 50dvh);
+}
+.platform-learning-classroom:has(.lesson-video-player.is-theater) > .platform-learning-directory-divider.resize-divider { display: none; }
+.platform-learning-stage { grid-area: stage; min-width: 0; }
+.platform-learning-materials { grid-area: materials; }
+.platform-learning-directory-divider.resize-divider {
+  grid-area: divider;
+  position: relative;
+  inset: auto;
+  inline-size: 100%;
+  block-size: var(--platform-learning-directory-height);
+  justify-self: center;
+}
+.platform-learning-directory-divider::after {
+  content: '';
+  display: block;
+  width: 2px;
+  height: 26px;
+  margin-inline: auto;
+  border-radius: 2px;
+  background: var(--border-default);
+}
+.platform-learning-directory-divider:is(:hover, :focus-visible, .is-dragging)::after { background: var(--accent); }
+
+.platform-learning-directory {
+  grid-area: directory;
+  box-sizing: border-box;
+  block-size: var(--platform-learning-directory-height);
+  min-width: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  overflow: hidden;
+  background: var(--card);
+  border: 1px solid var(--border-default);
+  border-radius: 16px;
+}
+.platform-learning-directory-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 8px 14px;
+}
+.platform-learning-directory-heading h2 { margin: 0; font-size: 1rem; font-weight: 650; line-height: 1.35; }
+.platform-learning-directory-heading > .more-toggle { justify-content: center; min-inline-size: 36px; min-block-size: 36px; }
+.platform-learning-directory-progress { display: flex; flex: 1 1 100%; flex-wrap: wrap; gap: 3px 12px; color: var(--muted-foreground); font-size: .8rem; font-variant-numeric: tabular-nums; }
+.platform-learning-classroom[data-directory-open=false] > .platform-learning-directory { block-size: auto; }
+.platform-learning-classroom[data-directory-open=false] > .platform-learning-directory-divider.resize-divider { display: none; }
+.platform-learning-directory-panel, .platform-learning-directory-panel > .more-toggle-panel-content { min-block-size: 0; }
+.platform-learning-directory-panel > .more-toggle-panel-content { display: grid; }
+.platform-learning-directory-scroll { min-block-size: 0; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: thin; scrollbar-gutter: stable; margin: 0; padding: 2px 5px 5px; list-style: none; }
+.platform-classroom-share { display: flex; flex-wrap: wrap; gap: 6px; }
+.platform-classroom-share-feedback { flex-basis: 100%; margin: 0; color: var(--muted-foreground); font-size: .85rem; }
+.platform-classroom-unlock-next { display: inline-flex; margin-block-start: 4px; }
+.platform-lesson-video-chapters h3 { margin: 0 0 6px; font-size: 1rem; }
+.platform-lesson-video-chapters ul { margin: 0; padding: 0; list-style: none; }
+.platform-lesson-video-chapters button.platform-text-button { display: inline-flex; align-items: baseline; gap: 12px; min-block-size: 36px; text-align: start; }
+.platform-lesson-video-chapters button > span { flex: none; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.platform-learning-directory-scroll :is(button,a) {
+  display: grid;
+  grid-template-columns: minmax(56px, 96px) minmax(0, 1fr) auto;
+  gap: 9px;
+  align-items: center;
+  width: 100%;
+  min-height: 48px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--foreground);
+  font: inherit;
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+}
+.platform-learning-directory-scroll :is(a, button:not(:disabled)):hover { background: var(--muted); }
+.platform-learning-directory-scroll :is(a, button)[aria-current=step] { background: var(--accent-soft); font-weight: 650; }
+.platform-learning-directory-scroll [aria-current=step] .platform-learning-lesson-status > svg { color: var(--accent); }
+.platform-learning-directory-scroll .platform-course-lesson-thumb { grid-column: 1; grid-row: 1; }
+.platform-learning-directory-title { grid-column: 2; grid-row: 1; overflow-wrap: anywhere; font-size: .875rem; line-height: 1.4; }
+.platform-learning-directory-scroll .platform-learning-lesson-status { grid-column: 3; grid-row: 1; }
 .platform-learning-directory .platform-learning-directory-locked:disabled { color:var(--muted-foreground); cursor:default; }
 .platform-learning-directory .platform-learning-directory-locked:disabled svg { flex:none; }
-.platform-learning-directory small { color:var(--muted-foreground); }
+.platform-learning-lesson-status { display: grid; justify-items: end; gap: 2px; }
+.platform-learning-lesson-status small { color: var(--muted-foreground); font-size: .6875rem; white-space: nowrap; }
 .platform-learning-panel { padding:20px; border:1px solid var(--border-default); border-radius:16px; min-width:0; overflow-wrap:anywhere; }
 .platform-learning-panel h2 { margin:0 0 12px; font-size:1.125rem; font-weight:600; line-height:1.5; }
 .platform-learning-panel h3 { margin:0 0 8px; font-size:1rem; font-weight:600; line-height:1.5; }
@@ -123,4 +220,17 @@
 .platform-learning-path { display:grid; gap:16px; padding-inline-start:24px; }
 .platform-learning-certificate { width:100%; max-width:960px; }
 .platform-learning-workspace progress,.platform-learning-panel progress { width:100%; accent-color:var(--accent); }
-@media(max-width:900px){.platform-learning-classroom{grid-template-columns:minmax(0,1fr)}.platform-learning-directory{max-height:240px;overflow:auto}}
+@media (max-width: 760px) {
+  .platform-learning-classroom {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'stage' 'directory' 'materials';
+    grid-template-rows: auto;
+    row-gap: 16px;
+  }
+  .platform-learning-directory { block-size: auto; max-block-size: min(400px, 50dvh); }
+  .platform-learning-directory-divider.resize-divider { display: none; }
+}
+@media (pointer: coarse) {
+  .platform-learning-directory-heading > .more-toggle,
+  .platform-lesson-video-chapters button.platform-text-button { min-block-size: 44px; }
+}

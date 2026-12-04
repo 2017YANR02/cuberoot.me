@@ -7,7 +7,7 @@ import { prepareImageUpload, uploadImageBlob } from '@/lib/image-upload';
 import PuzzlePicker from '@/components/PuzzlePicker/PuzzlePicker';
 import { ALL_EVENT_IDS } from '@/lib/event-constants';
 import { CSTIMER_SOLVABLE_IDS } from '@/lib/cstimer-scramble';
-import { COURSE_TOPICS, COURSE_TOPIC_IDS, isCourseCatalogTag } from '@/lib/platform-course-catalog';
+import { COURSE_LEVELS, COURSE_LEVEL_TAGS, COURSE_TOPICS, COURSE_TOPIC_IDS, isCourseCatalogTag } from '@/lib/platform-course-catalog';
 import { eventDisplayName } from '@/lib/wca-events';
 import { PlatformReferenceField } from './PlatformReferenceField';
 import BoolToggle from '@/components/BoolToggle';
@@ -17,7 +17,6 @@ import { apiUrl } from '@/lib/api-base';
 import { authHeaders, handleApi } from '@/lib/admin-api';
 import { platformLocalDateTime, platformMajorToMinor, platformMinorToMajor } from '@/lib/platform-commerce-fields';
 import { commerceRecord, commerceText } from './PlatformCommerceContent';
-import { isPlatformIntroductionLesson, platformTrialLessonIds } from '@cuberoot/shared/platform';
 import './platform-commerce.css';
 
 type Entry=Record<string,unknown>;
@@ -29,8 +28,6 @@ const productPresentation:Column[]=[{key:'brand',zh:'品牌',en:'Brand'},{key:'i
 const coursePresentation: Column[] = [
   { key: 'levelZh', zh: '中文适合人群', en: 'Audience in Chinese' },
   { key: 'levelEn', zh: '英文适合人群', en: 'Audience in English' },
-  { key: 'targetZh', zh: '中文目标水平', en: 'Target level in Chinese' },
-  { key: 'targetEn', zh: '英文目标水平', en: 'Target level in English' },
   { key: 'format', zh: '课程形式', en: 'Format' },
   { key: 'highlights', zh: '课程亮点（每行一项）', en: 'Highlights (one per line)', kind: 'lines' },
   { key: 'nextLiveAt', zh: '下次直播', en: 'Next live session', kind: 'datetime-local' },
@@ -95,6 +92,12 @@ function CourseTags({ value, onChange }: { value: unknown; onChange: (tags: stri
     <div><span>{t('课程项目', 'Course puzzles')}</span><div className="platform-course-tag-options"><PuzzlePicker isZh={isZh} wcaEvents={courseWcaEvents} availableEvents={CSTIMER_SOLVABLE_IDS} selectedEvents={puzzles} onToggle={id => toggle(`puzzle:${id}`)} placeholderLabel={t('选择项目', 'Choose puzzles')} showTriggerLabel showArrow triggerVariant="pill" />
       {[...puzzles].map(id => <button key={id} type="button" className="platform-filter-option" aria-pressed="true" onClick={() => toggle(`puzzle:${id}`)}>{eventDisplayName(id, isZh)} ×</button>)}</div></div>
     <div><span>{t('学习方向', 'Learning topics')}</span><div className="platform-filter-chips platform-course-tag-options">{COURSE_TOPIC_IDS.map(id => <button type="button" key={id} className="platform-filter-option" aria-pressed={tags.includes(`topic:${id}`)} onClick={() => toggle(`topic:${id}`)}>{t(COURSE_TOPICS[id].zh, COURSE_TOPICS[id].en)}</button>)}</div></div>
+    <div><span>{t('难度标签', 'Difficulty tag')}</span><div className="platform-filter-chips platform-course-tag-options">
+      {COURSE_LEVEL_TAGS.map(tag => <button type="button" key={tag} className="platform-filter-option" aria-pressed={tags.includes(tag)} onClick={() => {
+        const otherTags = tags.filter(value => !COURSE_LEVEL_TAGS.some(level => level === value));
+        onChange(tags.includes(tag) ? otherTags : [...otherTags, tag]);
+      }}>{t(COURSE_LEVELS[tag].zh, COURSE_LEVELS[tag].en)}</button>)}
+    </div></div>
     <label><span>{t('其他标签（选填，每行一项）', 'Other tags (optional, one per line)')}</span><textarea autoComplete="off" className="platform-field-control" rows={2} value={custom.join('\n')} onChange={event => onChange([...tags.filter(isCourseCatalogTag), ...event.target.value.split('\n')])} /></label>
   </div>;
 }
@@ -125,51 +128,24 @@ function Question({row,onChange}:{row:Entry;onChange:(row:Entry)=>void}) {
 
 export type CoursePresentationPart = 'positioning' | 'introduction' | 'cover' | 'outline';
 
-function CourseTrialSelection({ lessons, trialIds, onChange }: {
-  lessons: unknown[]; trialIds?: readonly string[]; onChange: (ids: string[]) => void;
-}) {
-  const t = useT();
-  const eligible = lessons.map(commerceRecord).filter(lesson => typeof lesson.id === 'string' && lesson.status !== 'archived'
-    && !isPlatformIntroductionLesson(lesson.liveSection ? commerceRecord(lesson.liveSection) : lesson));
-  const selected = new Set(trialIds ?? eligible.filter(lesson => (lesson.liveAccessScope ?? lesson.accessScope) === 'public').map(lesson => String(lesson.id)));
-  return <section className="platform-course-trial-settings" aria-label={t('试听课选择', 'Trial lesson selection')}>
-    <h3>{t('试听课', 'Trial lessons')}</h3>
-    {eligible.length ? <>
-      <p>{t('选中的课时发布后可免费试听，其余课时仍需课程权益。', 'Selected lessons are free to preview when published. Other lessons require course access.')}</p>
-      <div className="platform-course-trial-options">
-        {eligible.map(lesson => {
-          const id = String(lesson.id);
-          const title = t(String(lesson.titleZh || lesson.titleEn || id), String(lesson.titleEn || lesson.titleZh || id));
-          return <BoolToggle key={id} label={title} ariaLabel={t(`设为试听课：${title}`, `Make ${title} a trial lesson`)} value={selected.has(id)} onChange={enabled => {
-            const next = new Set(selected);
-            if (enabled) next.add(id); else next.delete(id);
-            onChange(eligible.map(item => String(item.id)).filter(item => next.has(item)));
-          }} />;
-        })}
-      </div>
-    </> : <p>{t('暂无可选课时，上传课时后可在这里设置试听。', 'Upload lessons before choosing which ones to offer as previews.')}</p>}
-  </section>;
-}
-
-export function PlatformStructuredField({fieldKey,label,value,onChange,routeId,onUploadPending,coursePart,compactOutline=false,courseLessons,courseTrialCandidate,onCourseTrialChange}:{fieldKey:string;label:string;value:string;onChange:(value:string)=>void;routeId:string;onUploadPending?:(key:string,pending:boolean)=>void;coursePart?:CoursePresentationPart;compactOutline?:boolean;courseLessons?:unknown[];courseTrialCandidate?:boolean;onCourseTrialChange?:()=>void}) {
+export function PlatformStructuredField({fieldKey,label,value,onChange,routeId,onUploadPending,coursePart,compactOutline=false}:{fieldKey:string;label:string;value:string;onChange:(value:string)=>void;routeId:string;onUploadPending?:(key:string,pending:boolean)=>void;coursePart?:CoursePresentationPart;compactOutline?:boolean}) {
   const t=useT();let parsed:unknown;try{parsed=JSON.parse(value||(['venue','presentation','eligibility'].includes(fieldKey)?'{}':'[]'));}catch{parsed={};}
   const rows=Array.isArray(parsed)?parsed.map(commerceRecord):[];const object=commerceRecord(parsed);
   const currentObject = useRef(object);
   currentObject.current = object;
   const [courses,setCourses]=useState<Entry[]>([]);const [loadError,setLoadError]=useState('');
   const [outlineIndex,setOutlineIndex]=useState(0);
-  const [trialEdited, setTrialEdited] = useState(false);
   useEffect(()=>{if(fieldKey!=='items')return;const controller=new AbortController();void(async()=>{try{const loaded:Entry[]=[];for(let page=1;page<=100;page++){const response=await sessionFetch(apiUrl(`/v1/platform/admin/courses?page=${page}&pageSize=100`),{headers:authHeaders(false),signal:controller.signal});const result=await handleApi<{courses:Entry[];total?:number}>(response);loaded.push(...result.courses);if(result.courses.length<100||(result.total!=null&&loaded.length>=result.total))break;}setCourses(loaded);setLoadError('');}catch(reason){if(!controller.signal.aborted)setLoadError(String(reason));}})();return()=>controller.abort();},[fieldKey]);
   const save=(next:unknown)=>onChange(JSON.stringify(next));
   const updateCourseField=(key:string,next:unknown)=>{ const updated={...currentObject.current,[key]:next}; currentObject.current=updated; save(updated); };
   const positioningValue = (key: string) => {
     const stem = key.replace(/(?:Zh|En)$/, '');
-    if ((stem === 'level' || stem === 'target') && !object[`${stem}Zh`] && !object[`${stem}En`]) return object[stem];
+    if (stem === 'level' && !object[`${stem}Zh`] && !object[`${stem}En`]) return object[stem];
     return object[key];
   };
   const updatePositioningField = (key: string, next: unknown) => {
     const stem = key.replace(/(?:Zh|En)$/, '');
-    if (stem !== 'level' && stem !== 'target') { updateCourseField(key, next); return; }
+    if (stem !== 'level') { updateCourseField(key, next); return; }
     const previous = currentObject.current;
     const updated = { ...previous, [key]: next };
     if (previous[stem] && !previous[`${stem}Zh`] && !previous[`${stem}En`]) {
@@ -191,8 +167,6 @@ export function PlatformStructuredField({fieldKey,label,value,onChange,routeId,o
     {(!coursePart || coursePart === 'positioning') && <CourseTags value={object.tags} onChange={next=>updateCourseField('tags',next)} />}
     {(!coursePart || coursePart === 'positioning' || coursePart === 'introduction') && <div className="platform-structured-fields">{coursePresentation.filter(column=>!coursePart || (coursePart === 'introduction' ? column.key === 'highlights' : column.key !== 'highlights')).map(column=><Scalar key={column.key} column={coursePart === 'introduction' ? {...column,rows:2} : column} value={positioningValue(column.key)} onChange={next=>updatePositioningField(column.key,next)} />)}</div>}
     {(!coursePart || coursePart === 'outline') && <PlatformStructuredField fieldKey="outline" label={t('课程大纲','Course outline')} value={JSON.stringify(object.outline??[])} routeId={routeId} onChange={next=>updateCourseField('outline',JSON.parse(next))} compactOutline={Boolean(coursePart)} />}
-    {courseLessons && <CourseTrialSelection lessons={courseLessons} trialIds={(courseTrialCandidate || trialEdited) ? platformTrialLessonIds(object) : undefined}
-      onChange={ids => { setTrialEdited(true); onCourseTrialChange?.(); updateCourseField('trialLessonIds', ids); }} />}
   </fieldset>;
   if(objectColumns)return <fieldset className="platform-structured-editor"><legend>{label}</legend><Fields columns={objectColumns} row={object} onChange={save}/></fieldset>;
   if(fieldKey==='eligibility')return <fieldset className="platform-structured-editor"><legend>{label}</legend><BoolToggle label={t('仅限会员使用','Members only')} value={object.memberOnly===true} onChange={value=>save({...object,memberOnly:value})}/>{['courseIds','productIds','productVariantIds','eventIds','eventTicketTypeIds','membershipPlanIds'].map(key=><PlatformReferenceField key={key} source={key} label={t(({courseIds:'适用课程',productIds:'适用商品',productVariantIds:'适用规格',eventIds:'适用活动',eventTicketTypeIds:'适用票种',membershipPlanIds:'适用会员套餐'} as Record<string,string>)[key],({courseIds:'Courses',productIds:'Products',productVariantIds:'Variants',eventIds:'Events',eventTicketTypeIds:'Ticket types',membershipPlanIds:'Membership plans'} as Record<string,string>)[key])} selected={Array.isArray(object[key])?(object[key] as unknown[]).map(String):[]} onChange={values=>save({...object,[key]:values})}/>)}</fieldset>;

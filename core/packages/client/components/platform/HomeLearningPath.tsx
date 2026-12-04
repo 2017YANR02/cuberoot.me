@@ -9,6 +9,7 @@ import AppLink from '@/components/AppLink';
 import { useT } from '@/hooks/useT';
 import { animateLearningPath, measureLearningPath } from './learning-path-motion';
 import { learningStages as stages } from '@/lib/platform-learning-path';
+import { loadPlatformResource } from '@/lib/platform-gateway';
 import { accountLearningStage } from '@/lib/platform-stage-preference';
 import { persistItem } from '@/lib/safe-storage';
 import './learning-path.css';
@@ -68,6 +69,19 @@ export function HomeLearningPath({ owner }: { owner: string }) {
   const [suggested, setSuggested] = useState<string | null>(null);
   const [selected, setSelected] = useState<number | null>(null);
   const [expanded, setExpanded] = useState(false);
+  const recommendation = expanded && selected !== null ? stages[selected]?.course : undefined;
+  const [availableCourse, setAvailableCourse] = useState<string | null>(null);
+  useEffect(() => {
+    setAvailableCourse(null);
+    if (!recommendation) return;
+    const controller = new AbortController();
+    const { category, query, href } = recommendation;
+    void loadPlatformResource('courses', { params: {}, category, query, page: 1, pageSize: 1, signal: controller.signal })
+      .then(({ items }) => {
+        if (!controller.signal.aborted && items.length > 0) setAvailableCourse(href);
+      }).catch(() => { /* Practice remains available without a confirmed course match. */ });
+    return () => controller.abort();
+  }, [recommendation]);
   const [sync, setSync] = useState<'idle' | 'saving' | 'load-error' | 'save-error'>('idle');
   const [restoring, setRestoring] = useState(true);
   const [reload, setReload] = useState(0);
@@ -241,15 +255,23 @@ export function HomeLearningPath({ owner }: { owner: string }) {
           {chosen && <button type="button" className="platform-home-secondary path-change" disabled={busy || (!mobile && !mobileSelection && sync === 'saving')} onClick={() => closeStage(i)}>{t('换一个阶段', 'Change stage')}</button>}
           {chosen && <div className="path-details">
             <div className="path-columns">
-              {(['courses', 'practice'] as const).map(group => <div key={group}>
-                <h3>{group === 'courses' ? t('推荐课程', 'Recommended courses') : t('推荐练习', 'Recommended practice')}</h3>
-                {stage[group].map((item, j) => <AppLink key={item.href} href={item.href} prefetch={false}>
+              <div>
+                <h3>{t('推荐练习', 'Recommended practice')}</h3>
+                {stage.practice.map((item, j) => <AppLink key={item.href} href={item.href} prefetch={false}>
                   <strong>{t(item.title.zh, item.title.en)}</strong>
-                  {stage[group].length > 1 && j === 0 && <small className="path-priority">{group === 'courses' ? t('先看这个', 'Watch first') : t('先做这个', 'Try first')}</small>}
+                  {stage.practice.length > 1 && j === 0 && <small className="path-priority">{t('先做这个', 'Try first')}</small>}
                   <span>{t(item.description.zh, item.description.en)}</span>
                   <ChevronRight aria-hidden size={15} />
                 </AppLink>)}
-              </div>)}
+              </div>
+              {availableCourse === stage.course.href && <div>
+                <h3>{t('推荐课程', 'Recommended courses')}</h3>
+                <AppLink href={stage.course.href} prefetch={false}>
+                  <strong>{t(stage.course.title.zh, stage.course.title.en)}</strong>
+                  <span>{t(stage.course.description.zh, stage.course.description.en)}</span>
+                  <ChevronRight aria-hidden size={15} />
+                </AppLink>
+              </div>}
             </div>
             <small className="path-recommendation-note">{t('仅用于推荐，不影响课程访问', 'For recommendations only. Course access stays the same.')}</small>
           </div>}

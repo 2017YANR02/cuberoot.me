@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import Image from 'next/image';
-import { ArrowRight, Play } from '@app-foundation/icons/lucide';
+import { ArrowRight, BookOpen, Play } from '@app-foundation/icons/lucide';
 import AppLink from '@/components/AppLink';
 import { HomeLearningPath } from './HomeLearningPath';
 import { fetchTeacherDirectory, type TeacherDirectoryEntry } from '@/lib/teacher-directory-api';
@@ -10,16 +10,14 @@ import { useT } from '@/hooks/useT';
 import { getSessionToken, nextQuery, useAuthUser } from '@/lib/auth-store';
 import { useLang } from '@/i18n/tr';
 import { loadPlatformLessonMedia, loadPlatformResource, platformMediaBrowserUrl } from '@/lib/platform-gateway';
-import { listTeachingLearningContexts, listTeachingOrganizations } from '@/lib/teaching-saas-api';
+import { listTeachingLearningContexts } from '@/lib/teaching-saas-api';
 import type { TeachingLearningContext } from '@cuberoot/shared/teaching';
-import type { TeachingOrganizationAccess } from '@/lib/teaching-saas-api';
 import type { PlatformEntity } from '@/lib/platform-types';
 import { SkeletonBlock } from '@/components/ContentSkeleton';
 import { courseCatalogDetails, courseLessonAccess, firstPlatformTrialLessonId } from '@/lib/platform-course-catalog';
 import { commerceRecord } from '@/lib/platform-commerce-format';
 import { learningTime } from '@/lib/platform-learning';
-import { platformCourseLessonSection } from '@/lib/platform-routes';
-import { platformTrialLessonIds } from '@cuberoot/shared/platform';
+import { platformCourseLessonHref } from '@/lib/platform-routes';
 import { PlatformHomepageCarousel } from './PlatformHomepageCarousel';
 import { PlatformInstructorCard } from './PlatformInstructorCard';
 
@@ -29,13 +27,16 @@ function HomeResume({ course, progress, detail, trialOnly }: { course: PlatformE
   const percent = typeof bps === 'number' && Number.isFinite(bps) ? Math.min(10000, Math.max(0, bps)) : null;
   const lessonId = progress?.data?.lessonId ?? (progress ? progress.id : course.data?.continueLessonId);
   const [poster, setPoster] = useState<{ lessonId: string; url: string } | null>(null);
+  const [failedPoster, setFailedPoster] = useState<string>();
   useEffect(() => {
     if (typeof lessonId !== 'string') return;
     const controller = new AbortController();
     void loadPlatformLessonMedia(lessonId, controller.signal).then(media => { if (!controller.signal.aborted && media.posterUrl) setPoster({ lessonId, url: platformMediaBrowserUrl(media.posterUrl) }); }).catch(() => {});
     return () => controller.abort();
   }, [lessonId]);
-  const cover = poster?.lessonId === lessonId ? poster?.url : undefined;
+  const lessonPoster = poster?.lessonId === lessonId && poster?.url !== failedPoster ? poster?.url : undefined;
+  const courseCover = (detail && courseCatalogDetails(detail).coverUrl) ?? courseCatalogDetails(course).coverUrl;
+  const cover = lessonPoster ?? courseCover;
   const lessonRows = detail?.data?.lessons ?? course.data?.lessons;
   const lesson = Array.isArray(lessonRows) ? lessonRows.map(commerceRecord).find(row => row.id === lessonId) : undefined;
   const lessonTitle = progress?.title || t(String(lesson?.titleZh || lesson?.titleEn || ''), String(lesson?.titleEn || lesson?.titleZh || ''));
@@ -51,7 +52,11 @@ function HomeResume({ course, progress, detail, trialOnly }: { course: PlatformE
     <AppLink href={href} className="platform-home-resume platform-entry-link" data-has-cover="true" prefetch={false}>
       <span className="platform-home-learning-main">
         <span className="platform-home-learning-cover">
-          {cover && <Image key={cover} src={cover} alt="" fill sizes="(max-width: 479px) 112px, 224px" unoptimized onError={event => { event.currentTarget.hidden = true; }} />}
+          <BookOpen size={24} aria-hidden="true" />
+          {cover && <Image key={cover} src={cover} alt="" fill sizes="(max-width: 479px) 112px, 224px" unoptimized onError={event => {
+            event.currentTarget.hidden = true;
+            if (lessonPoster && lessonPoster !== courseCover) setFailedPoster(lessonPoster);
+          }} />}
           <span className="platform-home-learning-play"><Play aria-hidden size={15} /></span>
         </span>
         <span className="platform-home-learning-copy">
@@ -60,8 +65,8 @@ function HomeResume({ course, progress, detail, trialOnly }: { course: PlatformE
           {percent !== null && <span className="platform-home-progress"><span>{t('课程进度', 'Course progress')} {Math.round(percent / 100)}%</span><progress max={10000} value={percent} aria-label={t('课程进度', 'Course progress')} /></span>}
           {hasPosition && <small className="platform-home-lesson-time"><span>{t('本课上次观看至', 'Last watched in this lesson')} {learningTime(position)}</span>{remaining !== null && <span>{t('本课剩余', 'Lesson remaining')} {learningTime(remaining)}</span>}</small>}
         </span>
+        <span className="platform-button platform-button-primary platform-home-learning-action">{resumes ? t('从上次位置继续', 'Resume where you left off') : completedPreview ? t('查看课程', 'View course') : t('开始学习', 'Start learning')}<ArrowRight aria-hidden /></span>
       </span>
-      <span className="platform-button platform-button-primary platform-home-learning-action">{resumes ? t('从上次位置继续', 'Resume where you left off') : completedPreview ? t('查看课程', 'View course') : t('开始学习', 'Start learning')}<ArrowRight aria-hidden /></span>
     </AppLink>
     {trialOnly && <p className="platform-home-trial-note"><AppLink href="/platform/account/invites" prefetch={false}>{t('试听结束后，可兑换码解锁完整课程', 'After your preview, redeem a code to unlock the full course')}</AppLink></p>}
   </section>;
@@ -73,10 +78,8 @@ export function PlatformLanding() {
   const user = useAuthUser();
   const [teachers, setTeachers] = useState<TeacherDirectoryEntry[]>([]);
   const [trial, setTrial] = useState<{ id: string; lessonId: string } | null>(null);
-  const [trialChecked, setTrialChecked] = useState(false);
   const [personal, setPersonal] = useState<{ owner: typeof user; courses: PlatformEntity[]; accountCourseIds: Set<string>; progress: PlatformEntity[]; failed: boolean } | null>(null);
   const [learningContexts, setLearningContexts] = useState<TeachingLearningContext[]>([]);
-  const [organizations, setOrganizations] = useState<TeachingOrganizationAccess[]>([]);
   const [currentDetail, setCurrentDetail] = useState<PlatformEntity>();
 
   useEffect(() => {
@@ -92,13 +95,12 @@ export function PlatformLanding() {
         const lessonId = firstPlatformTrialLessonId(course);
         if (lessonId) { setTrial({ id: course.id, lessonId }); break; }
       }
-      setTrialChecked(result.total === 0 || (result.total == null && result.items.length < 12));
     }).catch(() => {});
     return () => controller.abort();
   }, []);
 
   useEffect(() => {
-    setPersonal(null); setLearningContexts([]); setOrganizations([]);
+    setPersonal(null); setLearningContexts([]);
     if (!user) return;
     const controller = new AbortController();
     const options = { params: {}, signal: controller.signal };
@@ -132,7 +134,7 @@ export function PlatformLanding() {
           const lessonId = recent?.data?.lessonId ?? recent?.id;
           const watched = lessons.find(lesson => lesson.id === lessonId && lesson.accessScope === 'public');
           const completedPreview = recent?.data?.status === 'completed';
-          if (candidate?.id === recentCourseId && candidate.status === 'published' && watched && (!completedPreview || (platformCourseLessonSection(watched, platformTrialLessonIds(candidate.data?.presentation)) === 'trial' && lessons.some(lesson => lesson.accessScope === 'entitled')))) {
+          if (candidate?.id === recentCourseId && candidate.status === 'published' && watched && (!completedPreview || (watched.accessScope === 'public' && lessons.some(lesson => lesson.accessScope === 'entitled')))) {
             const recordByLesson = new Map<unknown, unknown>(records.filter(item => item.data?.courseId === candidate.id).map(item => [item.data?.lessonId ?? item.id, item.data?.progressBps]));
             const totalBps = lessons.reduce((sum, lesson) => { const value = recordByLesson.get(lesson.id); return sum + (typeof value === 'number' && Number.isFinite(value) ? Math.min(10000, Math.max(0, value)) : 0); }, 0);
             owned.push({ ...candidate, data: { ...candidate.data, progressBps: Math.round(totalBps / lessons.length) } });
@@ -142,7 +144,6 @@ export function PlatformLanding() {
       if (!controller.signal.aborted) setPersonal({ owner: user, courses: owned, accountCourseIds, progress: records, failed: courses.status === 'rejected' || progress.status === 'rejected' });
     });
     if (getSessionToken()) {
-      void listTeachingOrganizations().then(items => { if (!controller.signal.aborted) setOrganizations(items); }).catch(() => {});
       void listTeachingLearningContexts().then(items => { if (!controller.signal.aborted) setLearningContexts(items); }).catch(() => {});
     }
     return () => controller.abort();
@@ -173,11 +174,10 @@ export function PlatformLanding() {
       const lessons = data.lessons.map(commerceRecord);
       const { canWatch } = courseLessonAccess(data);
       const restricted = lessons.filter(lesson => lesson.accessScope === 'entitled');
-      const trialIds = platformTrialLessonIds(data.presentation);
       if (!restricted.length || restricted.some(lesson => typeof lesson.id !== 'string' || canWatch(lesson.id, lesson.accessScope))) return false;
       return studied.filter(item => item.data?.courseId === id).every(item => {
         const lesson = lessons.find(row => row.id === (item.data?.lessonId ?? item.id));
-        return lesson?.accessScope === 'public' && platformCourseLessonSection(lesson, trialIds) === 'trial';
+        return lesson?.accessScope === 'public';
       });
     })).then(results => {
       if (!controller.signal.aborted && results.every(Boolean)) setTrialHint({ personal: current, courseId });
@@ -195,12 +195,12 @@ export function PlatformLanding() {
     return () => controller.abort();
   }, [courseId, hasLessonRows]);
 
-  const trialHref = trial ? `/platform/courses/${encodeURIComponent(trial.id)}/sections/core?lesson=${encodeURIComponent(trial.lessonId)}` : trialChecked ? '/platform/courses' : '/platform/courses?trial=1';
-  const trialLabel = trial || !trialChecked ? t('免费试听第一课', 'Try your first lesson for free') : t('浏览课程', 'Browse courses');
+  const trialHref = trial ? platformCourseLessonHref(trial.id, trial.lessonId) : '/platform/courses';
+  const trialLabel = trial ? t('免费试听第一课', 'Try your first lesson for free') : t('浏览课程', 'Browse courses');
   return <div className="platform-landing">
-    {user && !current ? <section className="platform-home-learning" aria-label={t('正在读取学习进度', 'Loading learning progress')} aria-busy="true"><h1>{t('我的学习', 'My learning')}</h1><div className="platform-home-resume platform-home-resume-skeleton" data-has-cover="true"><span className="platform-home-learning-main"><SkeletonBlock className="platform-home-learning-cover" /><span className="platform-home-learning-copy"><SkeletonBlock /><SkeletonBlock /><SkeletonBlock /></span></span><SkeletonBlock className="platform-home-skeleton-action" /></div></section>
+    {user && !current ? <section className="platform-home-learning" aria-label={t('正在读取学习进度', 'Loading learning progress')} aria-busy="true"><h1>{t('我的学习', 'My learning')}</h1><div className="platform-home-resume platform-home-resume-skeleton" data-has-cover="true"><span className="platform-home-learning-main"><SkeletonBlock className="platform-home-learning-cover" /><span className="platform-home-learning-copy"><SkeletonBlock /><SkeletonBlock /><SkeletonBlock /></span><SkeletonBlock className="platform-home-learning-action platform-home-skeleton-action" /></span></div></section>
       : course ? <HomeResume course={course} progress={resumeProgress} detail={currentDetail?.id === course.id ? currentDetail : undefined} trialOnly={trialHint?.personal === current && trialHint.courseId === course.id} />
-      : learningContexts[0] ? <section className="platform-home-hero"><h1>{t('我的学习档案', 'My learning record')}</h1><p>{learningContexts[0].student.displayName} · {learningContexts[0].organization.name}</p><div className="platform-home-actions"><AppLink className="platform-button platform-button-primary" href="/learn" prefetch={false}>{t('查看学习档案', 'View learning record')}<ArrowRight aria-hidden /></AppLink></div></section>
+      : learningContexts[0] ? <section className="platform-home-hero"><h1>{t('我的学习档案', 'My learning record')}</h1><p>{learningContexts[0].student.displayName}</p><div className="platform-home-actions"><AppLink className="platform-button platform-button-primary" href="/learn" prefetch={false}>{t('查看学习档案', 'View learning record')}<ArrowRight aria-hidden /></AppLink></div></section>
       : current?.failed ? <section className="platform-home-hero"><h1>{t('我的学习', 'My learning')}</h1><p role="status">{t('学习进度暂时无法读取。', 'Your learning progress is temporarily unavailable.')}</p><div className="platform-home-actions"><AppLink className="platform-button platform-button-primary" href="/platform/account/courses" prefetch={false}>{t('查看我的课程', 'View my courses')}<ArrowRight aria-hidden /></AppLink></div></section>
       : <header className="platform-home-hero">
         <h1>{t('从第一次复原，到下一次突破。', 'From your first solve to your next breakthrough.')}</h1>
@@ -221,7 +221,5 @@ export function PlatformLanding() {
         <AppLink className="platform-home-secondary" href="/platform/teachers" prefetch={false}>{t('查看全部讲师', 'View all teachers')}<ArrowRight aria-hidden /></AppLink></div>
       <div className="platform-instructor-grid">{teachers.map(teacher => <PlatformInstructorCard key={teacher.id} teacher={teacher} />)}</div>
     </section>}
-    {user && current && organizations.length > 0 && <section className="platform-home-workspaces"><h2>{t('你的机构', 'Your organizations')}</h2>
-      <div className="platform-home-workspace-list">{organizations.map(org => <AppLink key={org.slug} className="platform-entry-link" data-site-surface="panel" href={`/platform/org/${encodeURIComponent(org.slug)}`} prefetch={false}><strong>{org.name}</strong><ArrowRight aria-hidden /></AppLink>)}</div></section>}
   </div>;
 }

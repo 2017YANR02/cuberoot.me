@@ -24,9 +24,9 @@ interface PlatformLessonPayload {
   bodyZh: Record<string, unknown>;
   bodyEn: Record<string, unknown>;
   durationSeconds?: number | null;
+  videoChapters?: unknown[];
   driveVideo?: string | null;
   status: 'draft' | 'published' | 'archived';
-  lessonType?: 'introduction' | 'core';
   accessScope: 'public' | 'entitled';
 }
 
@@ -154,6 +154,11 @@ export const INSTRUCTOR_APPLICATION_FIELDS = [
   field('contact', '审核联系信息（不公开）', 'Contact for review (private)', { sectionTitle: text('联系方式', 'Contact'), kind: 'textarea', rows: 2, required: true, maxLength: 500 }),
 ] satisfies ContractFields<PlatformInstructorApplicationPayload>;
 
+export const LESSON_ACCESS_OPTIONS = [
+  { value: 'public', label: text('试看课', 'Preview lesson') },
+  { value: 'entitled', label: text('权益课', 'Requires access') },
+] as const;
+
 export const LESSON_FIELDS = [
   field('slug', '课时 Slug', 'Lesson slug', { required: true, pattern: '[a-z0-9][a-z0-9_-]{0,119}', maxLength: 120 }),
   field('ordinal', '顺序', 'Order', { kind: 'number', min: 0, max: 1000000, step: 1, required: true }),
@@ -163,9 +168,9 @@ export const LESSON_FIELDS = [
   field('bodyEn', '英文课时内容', 'English lesson content', { kind: 'markdown', rows: 9 }),
   field('driveVideo', '网盘视频（文件 ID 或预览网址）', 'Drive video (file ID or preview URL)', { maxLength: 2048, placeholder: text('在网盘打开视频预览后，复制地址栏网址', 'Open the video preview in Drive, then copy the address-bar URL') }),
   field('durationSeconds', '时长（秒）', 'Duration (seconds)', { kind: 'number', min: 0, max: 86400, step: 1 }),
+  field('videoChapters', '视频章节', 'Video chapters', { kind: 'json', defaultValue: '[]' }),
   field('status', '状态', 'Status', { kind: 'select', defaultValue: 'draft', options: [option('draft', '草稿', 'Draft'), option('published', '已发布', 'Published'), option('archived', '已归档', 'Archived')] }),
-  field('lessonType', '目录分组', 'Lesson section', { kind: 'select', options: [option('', '沿用现有分组', 'Keep current section'), option('core', '正式课', 'Core lesson'), option('introduction', '引言', 'Introduction')] }),
-  field('accessScope', '免费试听', 'Free preview', { kind: 'select', defaultValue: 'entitled', options: [option('public', '免费试听', 'Free preview'), option('entitled', '需课程权益', 'Entitled learners')] }),
+  field('accessScope', '观看权限', 'Viewing access', { kind: 'select', defaultValue: 'entitled', options: LESSON_ACCESS_OPTIONS }),
 ] satisfies ContractFields<PlatformLessonPayload>;
 
 export const QUIZ_FIELDS = [

@@ -12,6 +12,8 @@ const mocks = vi.hoisted(() => ({
   stage: vi.fn(),
   user: { uid: 1, name: '学员' } as { uid: number; name: string } | null,
   teachers: vi.fn(),
+  sessionToken: vi.fn(),
+  learningContexts: vi.fn(),
   load: vi.fn(),
   media: vi.fn(),
   slides: vi.fn(),
@@ -21,13 +23,13 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@/lib/platform-stage-preference', () => ({ accountLearningStage: mocks.stage }));
 vi.mock('@/hooks/useT', () => ({ useT: () => (zh: string) => zh }));
-vi.mock('@/lib/auth-store', () => ({ useAuthUser: () => mocks.user, useIsAdmin: () => false, getSessionToken: () => null, nextQuery: (path: string) => `?next=${encodeURIComponent(path)}` }));
+vi.mock('@/lib/auth-store', () => ({ useAuthUser: () => mocks.user, useIsAdmin: () => false, getSessionToken: mocks.sessionToken, nextQuery: (path: string) => `?next=${encodeURIComponent(path)}` }));
 vi.mock('@/lib/teacher-directory-api', () => ({ fetchTeacherDirectory: mocks.teachers }));
-vi.mock('@/lib/teaching-saas-api', () => ({ listTeachingLearningContexts: vi.fn(), listTeachingOrganizations: vi.fn() }));
+vi.mock('@/lib/teaching-saas-api', () => ({ listTeachingLearningContexts: mocks.learningContexts }));
 vi.mock('@/lib/platform-gateway', () => ({ loadPlatformResource: mocks.load, loadPlatformLessonMedia: mocks.media, platformMediaBrowserUrl: (url: string) => url, PlatformPermissionError: class extends Error {} }));
 vi.mock('@/lib/platform-homepage', async importOriginal => ({ ...await importOriginal<typeof import('@/lib/platform-homepage')>(), loadHomepageSlides: mocks.slides, loadHomepageSettings: mocks.settings, saveHomepageSettings: mocks.saveSettings }));
 vi.mock('@/components/AppLink', () => ({ default: ({ prefetch: _prefetch, children, ...props }: React.ComponentProps<'a'> & { prefetch?: boolean; children: ReactNode }) => createElement('a', props, children) }));
-vi.mock('next/image', () => ({ default: ({ src, alt, className }: { src: string; alt: string; className?: string }) => createElement('img', { src, alt, className }) }));
+vi.mock('next/image', () => ({ default: ({ src, alt, className, onError }: React.ComponentProps<'img'>) => createElement('img', { src, alt, className, onError }) }));
 
 import { learningStages } from '@/lib/platform-learning-path';
 import { PlatformLanding } from '@/components/platform/PlatformLanding';
@@ -45,6 +47,8 @@ beforeEach(() => {
   mocks.user = { uid: 1, name: '学员' };
   mocks.stage.mockReset().mockImplementation(async (_signal, stage) => stage ?? null);
   mocks.teachers.mockReset().mockResolvedValue([]);
+  mocks.sessionToken.mockReset().mockReturnValue(null);
+  mocks.learningContexts.mockReset().mockResolvedValue([]);
   mocks.load.mockReset().mockResolvedValue({ items: [] });
   mocks.media.mockReset().mockResolvedValue({ posterUrl: null });
   mocks.slides.mockReset().mockResolvedValue([]);
@@ -58,8 +62,8 @@ it('prerenders the actual guest homepage without waiting for JavaScript or netwo
   host.innerHTML = renderToString(createElement(NuqsTestingAdapter, { children: createElement(PlatformPage) }));
   expect(host.querySelector('.platform-home-hero h1')?.textContent).toContain('从第一次复原');
   const action = host.querySelector('.platform-home-hero .platform-button-primary');
-  expect(action?.textContent).toContain('免费试听第一课');
-  expect(action?.getAttribute('href')).toBe('/platform/courses?trial=1');
+  expect(action?.textContent).toContain('浏览课程');
+  expect(action?.getAttribute('href')).toBe('/platform/courses');
   expect(host.querySelector('a[href^="/account?"]')?.textContent).toBe('登录 / 注册');
   expect(host.querySelectorAll('.path-grid li')).toHaveLength(6);
   expect(host.textContent).not.toContain('正在加载');
@@ -76,13 +80,13 @@ it('uses the resume-shaped skeleton and leaves the learning path rendered while 
   expect(host.querySelector('.platform-home-hero')).toBeNull();
 });
 
-it('filters actual trial candidates and distinct speed goals rather than adding ignored URL parameters', () => {
+it('matches course search regardless of preview availability', () => {
   const course = { id: '60', title: '稳定 60 秒课程', data: { presentation: { tags: ['topic:speed'], trialLessonIds: ['trial'] } } };
   const details = courseCatalogDetails(course);
-  expect(matchesCourseCatalog(course, details, { q: '60', puzzle: '', category: 'speed', trialOnly: true })).toBe(true);
-  expect(matchesCourseCatalog(course, details, { q: '30', puzzle: '', category: 'speed', trialOnly: true })).toBe(false);
+  expect(matchesCourseCatalog(course, details, { q: '60', puzzle: '', category: 'speed' })).toBe(true);
+  expect(matchesCourseCatalog(course, details, { q: '30', puzzle: '', category: 'speed' })).toBe(false);
   const noTrial = { ...course, data: { presentation: { tags: ['topic:speed'], trialLessonIds: [] } } };
-  expect(matchesCourseCatalog(noTrial, courseCatalogDetails(noTrial), { q: '60', puzzle: '', category: 'speed', trialOnly: true })).toBe(false);
+  expect(matchesCourseCatalog(noTrial, courseCatalogDetails(noTrial), { q: '60', puzzle: '', category: 'speed' })).toBe(true);
 });
 
 it.each([false, true])('offers a direct first free lesson to a new user (signed in=%s)', async signedIn => {
@@ -94,7 +98,7 @@ it.each([false, true])('offers a direct first free lesson to a new user (signed 
     await act(async () => root.render(landingWithQueryState()));
     const action = host.querySelector('.platform-home-hero .platform-button-primary');
     expect(action?.textContent).toContain('免费试听第一课');
-    expect(action?.getAttribute('href')).toBe('/platform/courses/trial-course/sections/core?lesson=trial-lesson');
+    expect(action?.getAttribute('href')).toBe('/platform/courses/trial-course/learn/trial-lesson');
   } finally { await act(async () => root.unmount()); }
 });
 
@@ -115,7 +119,8 @@ it('shows the self-assessed path states for the matching account, without derivi
     expect(buttons[4]!.disabled).toBe(true);
     const first = host.querySelector('.path-details a');
     expect(document.activeElement).toBe(first);
-    expect(first?.getAttribute('href')).toBe('/platform/courses?category=speed&q=15');
+    expect(first?.getAttribute('href')).toBe('/timer?content=pll');
+    expect(host.querySelector('.path-details a[href^="/platform/courses"]')).toBeNull();
     expect(host.querySelector('.path-details')?.textContent).toContain('仅用于推荐，不影响课程访问');
     expect(host.querySelector('.platform-home-path [role="status"]')?.textContent).toContain('已定位到');
     await act(async () => { document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'})); });
@@ -131,6 +136,21 @@ it('shows the self-assessed path states for the matching account, without derivi
   } finally { await act(async () => root.unmount()); host.remove(); localStorage.removeItem(key); }
 });
 
+it('only offers a stage course once the catalog confirms a match', async () => {
+  mocks.stage.mockResolvedValue('sub20');
+  const result = Promise.withResolvers<{ items: { id: string; title: string }[] }>();
+  mocks.load.mockImplementation(async (_resource, options) => options.query === '20' ? result.promise : { items: [] });
+  const host = document.createElement('div'), root = createRoot(host);
+  try {
+    await act(async () => root.render(landingWithQueryState()));
+    expect(mocks.load).toHaveBeenCalledWith('courses', expect.objectContaining({ category: 'speed', query: '20', page: 1, pageSize: 1 }));
+    expect(host.querySelector('.path-details a[href="/timer"]')).not.toBeNull();
+    expect(host.querySelector('.path-details a[href^="/platform/courses"]')).toBeNull();
+    await act(async () => result.resolve({ items: [{ id: 'speed-course', title: '20 秒阶段课' }] }));
+    expect(host.querySelector('.path-details a[href^="/platform/courses"]')?.getAttribute('href')).toBe('/platform/courses?category=speed&q=20');
+  } finally { await act(async () => root.unmount()); localStorage.removeItem('cuberoot-platform-home-milestone:1'); }
+});
+
 it.each(['trial', 'two-trials', 'finished', 'enrolled', 'unlocked', 'mixed', 'unknown'])('only shows the redemption hint for verified trial-only learning (%s)', async scenario => {
   const entity = (id: string, watchedTrial = true) => ({ id, title: id, status: 'published', data: { presentation: { trialLessonIds: ['trial'] }, lessons: [{ id: 'trial', accessScope: 'public', durationSeconds: 240 }, { id: 'core', accessScope: 'entitled', durationSeconds: 300 }, ...(!watchedTrial ? [{ id: 'public-core', lessonType: 'introduction', accessScope: 'public', durationSeconds: 200 }] : [])], lessonAccess: scenario === 'unknown' ? undefined : [{ id: 'trial' }, ...(scenario === 'unlocked' ? [{ id: 'core' }] : [])] } });
   const first = entity('course-1'), second = entity('course-2', scenario !== 'mixed');
@@ -144,7 +164,7 @@ it.each(['trial', 'two-trials', 'finished', 'enrolled', 'unlocked', 'mixed', 'un
     await act(async () => root.render(landingWithQueryState()));
     expect(host.querySelector('.platform-home-resume')).not.toBeNull();
     const hint = host.querySelector('.platform-home-trial-note a');
-    if (scenario === 'trial' || scenario === 'two-trials' || scenario === 'finished') {
+    if (scenario === 'trial' || scenario === 'two-trials' || scenario === 'finished' || scenario === 'mixed') {
       expect(hint?.textContent).toContain('试听结束后，可兑换码解锁完整课程');
       expect(hint?.getAttribute('href')).toBe('/platform/account/invites');
       if (scenario === 'finished') expect(host.querySelector('.platform-home-resume')?.getAttribute('href')).toBe('/platform/courses/course-1');
@@ -169,7 +189,7 @@ it.each([false, true])('replaces the current course in recommendations only if a
     const carousel = host.querySelector('.platform-home-carousel');
     if (hasOtherCourse) {
       expect(carousel?.textContent).toContain('其他课程');
-      expect(carousel?.textContent).toContain('1 节引言 + 2 节正式课');
+      expect(carousel?.textContent).toContain('3 课时');
       expect(carousel?.textContent).toContain('含 1 节免费试听');
       expect(carousel?.textContent).not.toContain('当前课程');
     } else expect(carousel).toBeNull();
@@ -233,13 +253,22 @@ it.runIf(process.env.PLATFORM_BROWSER_LAYOUT === '1')('fits guest, learner and e
                 const path = document.querySelector<HTMLElement>('.path-grid')!;
                 const cards = [...path.querySelectorAll('button')].map(button => button.getBoundingClientRect());
                 const columnCount = cards.filter(rect => Math.abs(rect.top - cards[0]!.top) < 1).length;
-                return { overflow: document.documentElement.scrollWidth > innerWidth, offset: Math.abs(main.left - (innerWidth - main.right)), minFont: Math.min(...links.map(link => parseFloat(getComputedStyle(link).fontSize))), contrast: Math.min(...ratios), contained: links.every(link => { const rect = link.getBoundingClientRect(); return rect.left >= 0 && rect.right <= innerWidth + 1; }), columnCount, minCardHeight: Math.min(...cards.map(rect => rect.height)), floatsHidden: [...document.querySelectorAll('.clawd-deskpet,.deskpet-compact')].every(element => getComputedStyle(element).display === 'none') };
+                const resume = document.querySelector('.platform-home-resume')?.getBoundingClientRect();
+                const copy = document.querySelector('.platform-home-learning-copy')?.getBoundingClientRect();
+                const action = document.querySelector('.platform-home-learning-action')?.getBoundingClientRect();
+                return { overflow: document.documentElement.scrollWidth > innerWidth, offset: Math.abs(main.left - (innerWidth - main.right)), minFont: Math.min(...links.map(link => parseFloat(getComputedStyle(link).fontSize))), contrast: Math.min(...ratios), contained: links.every(link => { const rect = link.getBoundingClientRect(); return rect.left >= 0 && rect.right <= innerWidth + 1; }), columnCount, minCardHeight: Math.min(...cards.map(rect => rect.height)), floatsHidden: [...document.querySelectorAll('.clawd-deskpet,.deskpet-compact')].every(element => getComputedStyle(element).display === 'none'),
+                  resumeFillsMain: resume && Math.abs(resume.width - main.width) < 1,
+                  actionBesideCopy: action && copy && action.left >= copy.right && action.top < copy.bottom };
               });
               expect(result, `${state}/${width}/${theme}`).toMatchObject({ overflow: false, contained: true, floatsHidden: true, columnCount: width < 700 ? 2 : 6 });
               expect(result.offset).toBeLessThanOrEqual(1);
               expect(result.minFont).toBeGreaterThanOrEqual(13);
               expect(result.minCardHeight).toBeGreaterThanOrEqual(44);
               expect(result.contrast).toBeGreaterThanOrEqual(4.5);
+              if (state === 'learner') {
+                expect(result.resumeFillsMain).toBe(true);
+                expect(result.actionBesideCopy).toBe(width > 760);
+              }
             }
           }
         } finally { await page.close(); }
@@ -263,8 +292,8 @@ it('uses a single primary catalog link and hides empty teacher and recommendatio
   } finally { await act(async () => root.unmount()); }
 });
 
-it('shows independent course progress, current lesson position and the authorized lesson poster', async () => {
-  mocks.media.mockResolvedValue({ posterUrl: '/test-lesson-frame.webp' });
+it.each([null, '/test-lesson-frame.webp'])('uses the course cover when the lesson poster is missing or fails (%s)', async posterUrl => {
+  mocks.media.mockResolvedValue({ posterUrl });
   mocks.load.mockImplementation(async (resource: PlatformResource) => {
     if (resource === 'account-courses') return { items: [{ id: 'course-1', title: '测试课程', data: { courseStatus: 'published', progressBps: 300, presentation: { coverUrl: '/test-course.webp' } } }] };
     if (resource === 'account-progress') return { items: [{ id: 'lesson-1', title: '测试课时', data: { courseId: 'course-1', lessonId: 'lesson-1', status: 'in_progress', positionSeconds: 224 } }] };
@@ -280,7 +309,11 @@ it('shows independent course progress, current lesson position and the authorize
     expect(learning?.textContent).toContain('测试课程');
     expect(learning?.textContent).toContain('测试课时');
     expect(learning?.querySelector('progress')?.value).toBe(300);
-    expect(learning?.querySelector('img')?.getAttribute('src')).toBe('/test-lesson-frame.webp');
+    expect(learning?.querySelector('img')?.getAttribute('src')).toBe(posterUrl ?? '/test-course.webp');
+    if (posterUrl) {
+      await act(async () => learning?.querySelector('img')?.dispatchEvent(new Event('error')));
+      expect(learning?.querySelector('img')?.getAttribute('src')).toBe('/test-course.webp');
+    }
     expect(learning?.querySelector('.platform-home-learning-play')).not.toBeNull();
     expect(learning?.textContent).toContain('课程进度 3%');
     expect(learning?.textContent).toContain('本课剩余 1:04');
@@ -352,10 +385,11 @@ it('displays the real teacher name, specialty and photo from the directory respo
   } finally { await act(async () => root.unmount()); }
 });
 
-it('rotates real mixed-content recommendations and removes navigation when only one remains', async () => {
+it('rotates course and teacher recommendations while omitting schools from the learning home', async () => {
   const course = { id: 'course1', type: 'course', section: 'featured', titleZh: '真实课程', titleEn: 'Course', summaryZh: '课程介绍', summaryEn: '', coverUrl: '/real.webp' };
   const school = { id: '42', type: 'organization', section: 'organization', titleZh: '公开机构', titleEn: 'School', summaryZh: '', summaryEn: '', coverUrl: null };
-  mocks.slides.mockResolvedValue([course, school]);
+  const teacher = { id: '43', type: 'teacher', section: 'teacher', titleZh: '公开讲师', titleEn: 'Instructor', summaryZh: '', summaryEn: '', coverUrl: null };
+  mocks.slides.mockResolvedValue([course, school, teacher]);
   const host = document.createElement('div'), root = createRoot(host);
   try {
     await act(async () => root.render(landingWithQueryState()));
@@ -363,11 +397,11 @@ it('rotates real mixed-content recommendations and removes navigation when only 
     expect(carousel.querySelector('h2')?.textContent).toBe(course.titleZh);
     expect(carousel.querySelector('a')?.getAttribute('href')).toBe('/platform/courses/course1');
     await act(async () => (carousel.querySelector('[aria-label="下一张"]') as HTMLButtonElement).click());
-    expect(carousel.querySelector('h2')?.textContent).toBe(school.titleZh);
-    expect(carousel.querySelector('a')?.getAttribute('href')).toBe('/platform/teachers/42');
+    expect(carousel.querySelector('h2')?.textContent).toBe(teacher.titleZh);
+    expect(carousel.querySelector('a')?.getAttribute('href')).toBe('/platform/teachers/43');
     expect(carousel.querySelector('img')).toBeNull();
   } finally { await act(async () => root.unmount()); }
-  mocks.slides.mockResolvedValue([course]);
+  mocks.slides.mockResolvedValue([course, school]);
   const singleHost = document.createElement('div'), singleRoot = createRoot(singleHost);
   try {
     await act(async () => singleRoot.render(landingWithQueryState()));
@@ -375,6 +409,18 @@ it('rotates real mixed-content recommendations and removes navigation when only 
     expect(singleHost.querySelector('.platform-carousel-controls')).toBeNull();
     expect(singleHost.querySelector('.platform-carousel-arrows')).toBeNull();
   } finally { await act(async () => singleRoot.unmount()); }
+});
+
+it('offers the learning record without revealing its organization on the home page', async () => {
+  mocks.sessionToken.mockReturnValue('session');
+  mocks.learningContexts.mockResolvedValue([{ student: { displayName: '学员姓名' }, organization: { name: '机构名称' } }]);
+  const host = document.createElement('div'), root = createRoot(host);
+  try {
+    await act(async () => root.render(landingWithQueryState()));
+    expect(host.querySelector('.platform-home-hero a[href="/learn"]')?.textContent).toContain('查看学习档案');
+    expect(host.textContent).toContain('学员姓名');
+    expect(host.textContent).not.toContain('机构名称');
+  } finally { await act(async () => root.unmount()); }
 });
 
 it('lets administrators select a real public organization and save the ordered feature list', async () => {
@@ -443,7 +489,7 @@ it.each([360, 375, 390, 430].flatMap(width => [0, 2, 5].map(index => ({ width, i
     expect(buttons[index]!.disabled).toBe(true);
     const stage = learningStages[index]!;
     expect(Array.from(grid.querySelectorAll('a'), link => link.getAttribute('href'))).toEqual(
-      [...stage.courses, ...stage.practice].map(entry => entry.href),
+      stage.practice.map(entry => entry.href),
     );
     expect(document.activeElement).toBe(grid.querySelector('a'));
     const back = vi.spyOn(window.history, 'back').mockImplementation(() => {});

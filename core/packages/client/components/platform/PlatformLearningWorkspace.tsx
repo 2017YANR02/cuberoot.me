@@ -1,6 +1,5 @@
 'use client';
 import { useCopy } from '@/hooks/useCopy';
-import { isCourseCatalogTag } from '@/lib/platform-course-catalog';
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { parseAsInteger, parseAsStringEnum, useQueryState } from 'nuqs';
@@ -110,29 +109,13 @@ function InstructorLearners({items,pager}:{items:Row[];pager:ReactNode}){
   })}</div>:<PlatformState kind="empty" title={t('暂无有效学员','No active learners yet')}/>}</section>{items.length>0&&pager}</div>;
 }
 
-export function PlatformCoursePresentation({ entity }: { entity: PlatformEntity }) {
+export function PlatformCourseDescription({ entity }: { entity: PlatformEntity }) {
   const t = useT();
-  const english = t('zh', 'en') === 'en';
-  const data = entity.data ?? {};
-  const details = (data.presentation ?? {}) as Row;
-  const description = localized(data, 'description', english);
-  const highlights = Array.isArray(details.highlights) ? details.highlights.filter(value => typeof value === 'string' && value.trim()) : [];
-  const outline = rows(details.outline);
-  const tags = Array.isArray(details.tags) ? details.tags.map(String).filter(tag => !isCourseCatalogTag(tag)) : [];
-  if (!description && !highlights.length && !outline.length && !tags.length && !details.format && !details.nextLiveAt) return null;
-  return <section className="platform-learning-course-intro">
-    <h2>{t('课程介绍', 'About this course')}</h2>
-    {(details.format || tags.length) ? <p>{[text(details.format), ...tags].filter(Boolean).join(' · ')}</p> : null}
-    {description && <div className="platform-prose">{renderArticleMarkdown(description)}</div>}
-    {details.nextLiveAt ? <p>{t('下次直播', 'Next live session')} {new Date(text(details.nextLiveAt)).toLocaleString()}</p> : null}
-    {highlights.length > 0 && <>
-      <h3>{t('课程亮点', 'Highlights')}</h3>
-      <ul>{highlights.map((item, index) => <li key={index}>{item}</li>)}</ul>
-    </>}
-    {outline.length > 0 && <>
-      <h3>{t('课程大纲', 'Course outline')}</h3>
-      <ol>{outline.map((item, index) => <li key={index}><strong>{text(item.label)}</strong> {text(item.topic)}</li>)}</ol>
-    </>}
+  const description = localized(entity.data ?? {}, 'description', t('zh', 'en') === 'en').trim();
+  const summary = entity.summary?.trim();
+  if (!description && !summary) return null;
+  return <section className="platform-learning-course-intro platform-prose" aria-label={t('课程介绍', 'About this course')}>
+    {description ? renderArticleMarkdown(description) : <p>{summary}</p>}
   </section>;
 }
 

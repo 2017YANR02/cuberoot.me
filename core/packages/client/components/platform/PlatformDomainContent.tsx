@@ -1,17 +1,18 @@
 'use client';
 
 import { competitionHref } from '@/lib/competition-links';
-import { useCallback, useEffect, useRef, useState, type SyntheticEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
+import { Check, Share2 } from '@app-foundation/icons/lucide';
 import AppLink from '@/components/AppLink';
 import { VisualCube } from '@/components/VisualCube';
+import { useCopy } from '@/hooks/useCopy';
 import { useT } from '@/hooks/useT';
 import { nextQuery, useIsAdmin } from '@/lib/auth-store';
 import { persistItem } from '@/lib/safe-storage';
-import { courseCatalogDetails, courseLessonAccess } from '@/lib/platform-course-catalog';
+import { courseCatalogDetails, courseLessonAccess, displayPlatformLessonTitle } from '@/lib/platform-course-catalog';
 import { loadPlatformLessonMedia, platformMediaBrowserUrl, PlatformPermissionError, type PlatformLessonMedia } from '@/lib/platform-gateway';
 import type { PlatformEntity, PlatformRouteDefinition } from '@/lib/platform-types';
-import { PLATFORM_COURSE_SECTIONS, platformCourseLessonSection, platformCourseSectionsIncludedBy } from '@/lib/platform-routes';
-import { platformTrialLessonIds } from '@cuberoot/shared/platform';
+import { isPlatformCourseClassroom, platformLessonShareUrl } from '@/lib/platform-routes';
 import { PlatformQrLanding } from './PlatformQrLanding';
 import { PlatformLessonCoverEditor } from './PlatformLessonCoverEditor';
 import { PlatformClassroom } from './PlatformClassroom';
@@ -35,18 +36,6 @@ function localized(item: Record<string, unknown>, stem: string, english: boolean
   return string(item[english ? `${stem}En` : `${stem}Zh`])
     ?? string(item[english ? `${stem}Zh` : `${stem}En`])
     ?? string(item[stem]);
-}
-
-// Section pages: directory and video titles omit the section prefix but keep lesson numbers.
-// Display only: preserve source titles and full titles outside a section context.
-function sectionLessonTitle(title: string, section: typeof PLATFORM_COURSE_SECTIONS[number]): string {
-  const prefixes = [section.title.zh, section.title.en, section.title.en.replace(/s$/, ''), section.title.en.replace(/ lessons$/, '')];
-  for (const prefix of prefixes) {
-    if (!title.toLowerCase().startsWith(prefix.toLowerCase())) continue;
-    const remainder = title.slice(prefix.length).trimStart();
-    if (/^\d/.test(remainder)) return remainder;
-  }
-  return title;
 }
 
 function readableJson(value: unknown): string | null {
@@ -91,18 +80,23 @@ function DomainList({ title, items, href, showStatus = true }: {
   return <section className="platform-domain-content"><h2>{title}</h2>{list}</section>;
 }
 
+function lessonUnlockHref(courseId: string, enrollmentMode?: string) {
+  if (enrollmentMode === 'invite') return '/platform/account/invites';
+  const anchor = enrollmentMode === 'purchase' || enrollmentMode === 'free' ? '#platform-course-access' : '';
+  return `/platform/courses/${encodeURIComponent(courseId)}${anchor}`;
+}
+
 function LessonGate({ status, courseId, enrollmentMode, courseCover }: {
   status: 401 | 403; courseId: string; enrollmentMode?: string; courseCover?: string;
 }) {
   const t = useT();
   if (status === 403) {
     const invite = enrollmentMode === 'invite';
-    const href = invite ? '/platform/account/invites' : `/platform/courses/${encodeURIComponent(courseId)}${['purchase', 'free'].includes(enrollmentMode ?? '') ? '#platform-course-access' : ''}`;
     const action = invite ? t('兑换课程', 'Redeem course') : enrollmentMode === 'purchase' ? t('前往购买课程', 'Buy this course')
       : enrollmentMode === 'free' ? t('前往免费报名', 'Enroll for free') : t('查看课程与解锁方式', 'View course and access options');
     return <div className="platform-locked-media">
       <div className="platform-locked-media-visual" aria-hidden="true">{courseCover ? <img src={courseCover} alt="" /> : <VisualCube view="iso" size={240} local alt="" />}</div>
-      <AppLink className="platform-locked-media-action" href={href} prefetch={false}>{action}</AppLink>
+      <AppLink className="platform-locked-media-action" href={lessonUnlockHref(courseId, enrollmentMode)} prefetch={false}>{action}</AppLink>
     </div>;
   }
   const href = `/account${nextQuery(`${window.location.pathname}${window.location.search}`)}`;
@@ -114,8 +108,9 @@ function LessonGate({ status, courseId, enrollmentMode, courseCover }: {
   </div>;
 }
 
-function LessonMedia({ lessonId, courseId, enrollmentMode, courseCover, autoContinue, onAutoContinueChange, onNext, onPrevious, autoPlay, startTime, posterOverride, onVideoElement }: {
+function LessonMedia({ lessonId, title, courseId, enrollmentMode, courseCover, autoContinue, onAutoContinueChange, onNext, onPrevious, autoPlay, startTime, posterOverride, onVideoElement }: {
   lessonId: string;
+  title: string;
   courseId: string;
   enrollmentMode?: string;
   courseCover?: string;
@@ -215,7 +210,7 @@ function LessonMedia({ lessonId, courseId, enrollmentMode, courseCover, autoCont
   </div>;
   if (!media) return <p className="platform-domain-note">{t('正在取得课时媒体访问权限。', 'Requesting lesson media access.')}</p>;
   if (media.mimeType.startsWith('video/')) return <LessonVideoPlayer src={platformMediaBrowserUrl(media.accessUrl)} poster={posterOverride ?? (media.posterUrl ? platformMediaBrowserUrl(media.posterUrl) : undefined)} onError={onError} onLoadedMetadata={onLoadedMetadata}
-    lessonId={lessonId} mediaId={media.mediaId} mimeType={media.mimeType} startTime={resume.current ? 0 : startTime}
+    lessonId={lessonId} lessonTitle={title} mediaId={media.mediaId} mimeType={media.mimeType} startTime={resume.current ? 0 : startTime}
     transitionFrame={transitionFrame} onFrameReady={() => setTransitionFrame(undefined)}
     autoContinue={autoContinue} onAutoContinueChange={onAutoContinueChange} onNext={onNext} onPrevious={onPrevious} autoPlay={autoPlay && !resume.current} onVideoElement={attachVideo} />;
   if (media.mimeType.startsWith('audio/')) return <audio ref={audio => { element.current = audio; }} className="platform-lesson-media" controls preload="metadata" src={media.accessUrl} onError={onError} onLoadedMetadata={onLoadedMetadata} />;
@@ -276,13 +271,14 @@ function OrderItems({ items, status, learner }: { items: unknown[]; status?: str
   );
 }
 
-function ClassroomLessonStage({ title, courseId, lessonId, enrollmentMode, hasMedia, canEditCover, startTime, autoContinue, onAutoContinueChange, autoPlay, onPrevious, onNext, onVideoElement, denied, courseCover }: {
+function ClassroomLessonStage({ title, courseId, lessonId, enrollmentMode, hasMedia, canEditCover, startTime, autoContinue, onAutoContinueChange, autoPlay, onPrevious, onNext, onVideoElement, denied, courseCover, lockedNext }: {
   title: string;
   courseId: string;
   lessonId: string;
   enrollmentMode?: string;
   hasMedia: boolean;
   denied?: 401 | 403;
+  lockedNext?: boolean;
   courseCover?: string;
   canEditCover: boolean;
   startTime?: number;
@@ -297,23 +293,18 @@ function ClassroomLessonStage({ title, courseId, lessonId, enrollmentMode, hasMe
   const [posterOverride, setPosterOverride] = useState<string>();
   const [videoElement, setVideoElement] = useState<HTMLVideoElement | null>(null);
   const attachVideo = useCallback((element: HTMLVideoElement | null) => { setVideoElement(element); onVideoElement?.(element); }, [onVideoElement]);
+  const { copiedKey, copy, feedback } = useCopy({ scope: lessonId });
+  const share = (withTime: boolean) => {
+    const position = withTime ? videoElement?.currentTime : undefined;
+    void copy(platformLessonShareUrl(window.location.href, lessonId, position), withTime ? 'time' : 'lesson');
+  };
   return <section className="platform-classroom-stage" aria-label={title}>
-    <div className="platform-classroom-stage-heading">
-      <h2 aria-live="polite">{title}</h2>
-      {canEditCover && hasMedia && !denied ? <PlatformLessonCoverEditor
-        scope="admin"
-        courseId={courseId}
-        lessonId={lessonId}
-        currentVideo
-        videoElement={videoElement}
-        onCoverUpdated={(posterUrl) => { if (posterUrl) setPosterOverride(posterUrl); }}
-      /> : null}
-    </div>
     {denied ? <div className="platform-classroom-player">
       {denied === 403 && <p>{t('这个课时需要解锁。', 'This lesson requires access.')}</p>}
       <LessonGate status={denied} courseId={courseId} enrollmentMode={enrollmentMode} courseCover={courseCover} />
     </div> : hasMedia ? <div className="platform-classroom-player"><LessonMedia
       lessonId={lessonId}
+      title={title}
       courseId={courseId}
       enrollmentMode={enrollmentMode}
       courseCover={courseCover}
@@ -326,13 +317,37 @@ function ClassroomLessonStage({ title, courseId, lessonId, enrollmentMode, hasMe
       posterOverride={posterOverride}
       onVideoElement={attachVideo}
     /></div> : null}
+    <div className="platform-classroom-stage-heading">
+      <h2 aria-live="polite">{title}</h2>
+      {!denied && <div className="platform-classroom-share" role="group" aria-label={t('分享课时', 'Share lesson')}>
+        <button type="button" className="platform-button" onClick={() => share(false)}>
+          {copiedKey === 'lesson' ? <Check size={16} aria-hidden /> : <Share2 size={16} aria-hidden />}
+          {t('分享课时', 'Share lesson')}
+        </button>
+        {hasMedia && <button type="button" className="platform-button" disabled={!videoElement} onClick={() => share(true)}>
+          {copiedKey === 'time' && <Check size={16} aria-hidden />}
+          {t('分享当前时间', 'Share from current time')}
+        </button>}
+      </div>}
+      {feedback && <p role="status" className={feedback.copied ? 'sr-only' : 'platform-classroom-share-feedback'}>
+        {feedback.copied ? t('已复制课时链接', 'Lesson link copied') : t('复制失败，请检查剪贴板权限后重试。', 'Copy failed. Check clipboard permissions and try again.')}
+      </p>}
+      {canEditCover && hasMedia && !denied ? <PlatformLessonCoverEditor
+        scope="admin"
+        courseId={courseId}
+        lessonId={lessonId}
+        currentVideo
+        videoElement={videoElement}
+        onCoverUpdated={(posterUrl) => { if (posterUrl) setPosterOverride(posterUrl); }}
+      /> : null}
+    </div>
+    {!denied && lockedNext && <AppLink className="platform-text-button platform-classroom-unlock-next" href={lessonUnlockHref(courseId, enrollmentMode)} prefetch={false}>
+      {t('解锁下一节', 'Unlock the next lesson')}
+    </AppLink>}
   </section>;
 }
 
-// Direct lesson navigation may remount the classroom. Carry autoplay in memory for that arrival.
-let classroomAutoplay: { course: string; lesson: string; expires: number } | undefined;
-
-export function PlatformDomainContent({ definition, entity, params, previewRedirect, selectedLessonId, onSelectLesson, lessonStartTime }: {
+export function PlatformDomainContent({ definition, entity, params, previewRedirect, selectedLessonId, onSelectLesson, lessonStartTime, courseActions, courseBack, courseReview }: {
   definition: PlatformRouteDefinition;
   entity?: PlatformEntity;
   params: Record<string, string>;
@@ -340,6 +355,9 @@ export function PlatformDomainContent({ definition, entity, params, previewRedir
   selectedLessonId?: string | null;
   lessonStartTime?: number;
   onSelectLesson?: (id: string) => void;
+  courseActions?: ReactNode;
+  courseBack?: ReactNode;
+  courseReview?: ReactNode;
 }) {
   const t = useT();
   const isAdmin = useIsAdmin();
@@ -352,71 +370,54 @@ export function PlatformDomainContent({ definition, entity, params, previewRedir
     persistItem('platform.lesson.autoplay', String(enabled));
   };
   const [autoPlayLessonId, setAutoPlayLessonId] = useState<string | null>(null);
-  useEffect(() => {
-    const arrival = classroomAutoplay;
-    if (!arrival || arrival.course !== params.id || arrival.lesson !== params.lessonId) return;
-    classroomAutoplay = undefined;
-    if (arrival.expires > Date.now()) setAutoPlayLessonId(arrival.lesson);
-  }, [params.id, params.lessonId]);
   const [localLessonId, setLocalLessonId] = useState<string | null>(null);
   if (['product-detail', 'event-detail', 'news-detail', 'admin', 'admin-event-analytics'].includes(definition.id)) return <PlatformCommerceContent definition={definition} entity={entity} />;
-  if (!entity?.data) return null;
-  const data = entity.data;
+  if (!entity || (!entity.data && definition.id !== 'course-detail')) return null;
+  const data = entity.data ?? {};
   const english = t('zh', 'en') === 'en';
 
   if (definition.id === 'admin-application') {
     return <InstructorApplicationDetails entity={entity} admin />;
   }
 
-  const selectedSection = PLATFORM_COURSE_SECTIONS.find(section => definition.id === `course-section-${section.slug}`);
   const directLesson = definition.id === 'course-lesson';
-  if (definition.id === 'course-detail' || selectedSection || (directLesson && Array.isArray(data.lessons))) {
-    const lessons = Array.isArray(data.lessons) ? data.lessons.flatMap(raw => {
-      const lesson = record(raw);
-      const titleZh = string(lesson?.titleZh);
-      return lesson ? [titleZh ? { ...lesson, titleZh: titleZh.replace(/^先导课/, PLATFORM_COURSE_SECTIONS[0].title.zh) } : lesson] : [];
-    }) : [];
-    if (!selectedSection && !directLesson) return <PlatformCourseDetail course={entity} lessons={lessons} />;
+  if (definition.id === 'course-detail' || (isPlatformCourseClassroom(definition.id) && (!directLesson || Array.isArray(data.lessons)))) {
+    const lessons = Array.isArray(data.lessons) ? data.lessons.map(record).filter(lesson => lesson !== null) : [];
+    if (definition.id === 'course-detail') return <PlatformCourseDetail course={entity} lessons={lessons} definition={definition} actions={courseActions} back={courseBack} review={courseReview} />;
 
     const { canWatch, entries } = courseLessonAccess(data);
     const progress = new Map(entries.map(item => [item.id, item.status]));
-    const trialLessonIds = platformTrialLessonIds(data.presentation);
-    const directory = PLATFORM_COURSE_SECTIONS.flatMap(section => lessons.flatMap(lesson => {
+    const directory = lessons.flatMap(lesson => {
       const id = string(lesson.id) ?? string(lesson.slug);
-      if (!id || platformCourseLessonSection(lesson, trialLessonIds) !== section.slug) return [];
-      const title = sectionLessonTitle(localized(lesson, 'title', english) ?? t('未命名课时', 'Untitled lesson'), section);
+      if (!id) return [];
+      const rawTitle = localized(lesson, 'title', english) ?? t('未命名课时', 'Untitled lesson');
       return [{
-        id, slug: lesson.slug, title, titleZh: title, titleEn: title, section: section.title,
-        sectionId: section.slug, locked: !canWatch(id, lesson.accessScope),
+        id, slug: string(lesson.slug) ?? undefined, title: displayPlatformLessonTitle(rawTitle),
+        titleZh: string(lesson.titleZh) ?? rawTitle, titleEn: string(lesson.titleEn) ?? rawTitle,
+        locked: !canWatch(id, lesson.accessScope),
         status: string(progress.get(id)) ?? undefined, durationSeconds: Number(lesson.durationSeconds) || undefined,
-        trial: lesson.accessScope === 'public',
+        hasVideo: typeof lesson.hasVideo === 'boolean' ? lesson.hasVideo : lesson.mediaId !== null,
+        posterUrl: typeof lesson.posterUrl === 'string' ? lesson.posterUrl : undefined,
       }];
-    }));
-    const sectionIds = selectedSection ? platformCourseSectionsIncludedBy(selectedSection.slug).map(section => section.slug) : [];
-    const defaults = selectedSection ? directory.filter(item => sectionIds.includes(item.sectionId)) : directory;
+    });
     const requested = selectedLessonId ?? localLessonId ?? (directLesson ? params.lessonId : undefined);
     const active = (requested ? directory.find(item => item.id === requested || item.slug === requested) : undefined)
-      ?? (directLesson && requested ? undefined : defaults.find(item => !item.locked) ?? defaults[0]);
+      ?? (directLesson && requested ? undefined : directory.find(item => !item.locked) ?? directory[0]);
     if (!active) return <p className="platform-domain-note">{t('暂无课时。', 'No lessons yet.')}</p>;
     const chooseLesson = onSelectLesson ?? setLocalLessonId;
-    const select = (id: string) => { classroomAutoplay = undefined; setAutoPlayLessonId(null); chooseLesson(id); };
-    const next = directory.slice(directory.indexOf(active) + 1).find(item => !item.locked);
-    return <PlatformClassroom key={active.id} courseId={entity.id} lessonId={active.id}
-      lessons={directory} locked={active.locked} startTime={lessonStartTime} onSelectLesson={select}
-      renderMedia={mediaProps => <ClassroomLessonStage {...mediaProps} title={active.title} courseId={entity.id}
-        enrollmentMode={string(data.enrollmentMode) ?? undefined} courseCover={courseCatalogDetails(entity).coverUrl}
+    const select = (id: string, play = false) => { setAutoPlayLessonId(play ? id : null); chooseLesson(id); };
+    const courseCover = courseCatalogDetails(entity).coverUrl;
+    return <PlatformClassroom key={entity.id} courseId={entity.id} lessonId={active.id} title={active.title}
+      courseCover={courseCover} lessons={directory} locked={active.locked} startTime={lessonStartTime} onSelectLesson={select}
+      renderMedia={mediaProps => <ClassroomLessonStage {...mediaProps} courseId={entity.id}
+        enrollmentMode={string(data.enrollmentMode) ?? undefined} courseCover={courseCover}
         canEditCover={isAdmin} autoContinue={autoContinue} onAutoContinueChange={updateAutoContinue}
-        autoPlay={autoPlayLessonId === active.id}
-        onNext={next ? () => {
-          if (directLesson && onSelectLesson) classroomAutoplay = { course: params.id, lesson: next.id, expires: Date.now() + 15_000 };
-          setAutoPlayLessonId(next.id);
-          chooseLesson(next.id);
-        } : undefined} />} />;
+        autoPlay={autoPlayLessonId === active.id} />} />;
   }
 
   if (directLesson) {
-    return <PlatformClassroom key={entity.id} courseId={params.id} lessonId={entity.id} startTime={lessonStartTime}
-      renderMedia={mediaProps => <ClassroomLessonStage {...mediaProps} title={entity.title} courseId={params.id} canEditCover={isAdmin} />} />;
+    return <PlatformClassroom key={entity.id} courseId={params.id} lessonId={entity.id} title={entity.title} startTime={lessonStartTime}
+      renderMedia={mediaProps => <ClassroomLessonStage {...mediaProps} courseId={params.id} canEditCover={isAdmin} />} />;
   }
   if (definition.id === 'path-detail') return <PlatformLearningPath entity={entity} />;
 

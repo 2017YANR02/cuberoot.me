@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { normalizePlatformLessonVideoChapters } from '@cuberoot/shared/platform';
 import MoreToggle from '@/components/MoreToggle';
 import { commerceMoney, commerceRecord } from '@/lib/platform-commerce-format';
 import { useT } from '@/hooks/useT';
@@ -9,8 +10,9 @@ import type { PlatformEntity } from '@/lib/platform-types';
 import type { RunAction } from './PlatformActionTypes';
 import { PlatformCourseDetail } from './PlatformCourseDetail';
 import { ActionButton } from './PlatformForm';
-import { text } from './PlatformFormDefinitions';
+import { LESSON_ACCESS_OPTIONS, text } from './PlatformFormDefinitions';
 import { renderArticleMarkdown } from '@/lib/article-markdown';
+import { learningTime } from '@/lib/platform-learning';
 
 export function ContentReviewBadge({ entity }: { entity: PlatformEntity }) {
   const t = useT();
@@ -57,7 +59,10 @@ export function PlatformContentReview({ entity, courseId, lesson = false, quiz =
     return String(fields.markdown ?? fields.text ?? fields.content ?? '');
   };
   const statusLabel = (value: unknown) => value === 'unlisted' ? t('不公开列出', 'Unlisted') : value === 'published' ? t('已发布', 'Published') : value === 'draft' ? t('草稿', 'Draft') : '';
-  const accessLabel = (value: unknown) => value === 'public' ? t('免费试听', 'Free preview') : t('需课程权益', 'Entitled learners');
+  const accessLabel = (value: unknown) => {
+    const label = LESSON_ACCESS_OPTIONS.find(option => option.value === value)?.label;
+    return label ? t(label.zh, label.en) : '';
+  };
   const field = (label: string, next: unknown, previous: unknown, kind: 'text' | 'markdown' | 'asset' | 'cover' | 'multiline' = 'text') => {
     const changed = compare && String(next ?? '') !== String(previous ?? '');
     const display = (value: unknown) => {
@@ -97,6 +102,8 @@ ${choices.join('\n')}`,
   };
   const newQuestions = quizQuestions(candidate);
   const previousQuestions = quizQuestions(before);
+  const videoChapters = (value: unknown) => (normalizePlatformLessonVideoChapters(value) ?? [])
+    .map(chapter => `${learningTime(chapter.startSeconds)}  ${t(chapter.titleZh || chapter.titleEn, chapter.titleEn || chapter.titleZh)}`).join('\n');
   const score = (value: unknown) => value == null ? '' : `${Number(value) / 100}%`;
   const contents = <>
     {field(t('中文标题', 'Chinese title'), candidate.titleZh, before.titleZh)}
@@ -112,6 +119,7 @@ ${choices.join('\n')}`,
       {field(t('中文讲义', 'Chinese notes'), body(candidate.bodyZh), body(before.bodyZh), 'markdown')}
       {field(t('英文讲义', 'English notes'), body(candidate.bodyEn), body(before.bodyEn), 'markdown')}
       {field(t('课时视频', 'Lesson video'), candidate.mediaId, before.mediaId, 'asset')}
+      {field(t('视频章节', 'Video chapters'), videoChapters(candidate.videoChapters), videoChapters(before.videoChapters), 'multiline')}
       {field(t('视频封面', 'Video cover'), candidate.coverMediaId, before.coverMediaId, 'asset')}
       {candidate.mediaId ? <LessonPreview key={String(reviewId ?? candidate.mediaId)} courseId={courseId} lessonId={entity.id} admin={admin} /> : null}
     </> : <>

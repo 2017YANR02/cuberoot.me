@@ -79,9 +79,7 @@ function EventCard({ event }: { event: CatalogEvent }) {
   const zone = typeof data.timezone === 'string' && isValidZone(data.timezone) ? data.timezone : 'UTC';
   const parts = Number.isFinite(starts) ? wallPartsIn(zone, new Date(starts)) : null;
   const pad = (part: number) => String(part).padStart(2, '0');
-  const month = parts ? `${String(parts.y).padStart(4, '0')}-${pad(parts.mo)}` : '';
-  const day = parts ? pad(parts.d) : '';
-  const date = parts ? `${month}-${day} ${pad(parts.h)}:${pad(parts.mi)}` : '';
+  const date = parts ? `${String(parts.y).padStart(4, '0')}-${pad(parts.mo)}-${pad(parts.d)} ${pad(parts.h)}:${pad(parts.mi)}` : '';
   const status = state === 'active' ? t('进行中', 'In progress') : state === 'ended' ? t('已结束', 'Ended') : t('即将开始', 'Upcoming');
   const format = online ? (competition ? t('线上赛', 'Online contest') : t('线上活动', 'Online event')) : t('线下活动', 'In person');
   const venueDetail = !online ? location : competition?.supervisionMode === 'supervised' ? t('视频监考', 'Live judging')
@@ -95,9 +93,6 @@ function EventCard({ event }: { event: CatalogEvent }) {
   const showResults = Boolean(competition && competition.format !== 'advancement' && online && state === 'ended');
   const href = competition ? competitionHref(item.id) + (showResults ? '#competition-results' : '') : `/platform/events/${encodeURIComponent(item.id)}`;
   const content = <>
-    <div className="platform-event-date-tile" aria-hidden>
-      <span>{month.replace('-', '.')}</span><strong>{day || '—'}</strong>
-    </div>
     <div className="platform-event-card-content">
       <div className="platform-event-title-row"><h2>{item.title}</h2><span className="platform-event-status">{status}</span></div>
       <div className="platform-event-meta">
@@ -105,7 +100,7 @@ function EventCard({ event }: { event: CatalogEvent }) {
         <span className="platform-event-format">{online ? <Trophy size={13} aria-hidden /> : <MapPin size={13} aria-hidden />}
           <span>{format}{venueDetail && ` · ${venueDetail}`}</span>
         </span>
-        {organizer && <span className="platform-event-organizer">{organizer}</span>}
+        {organizer && <span className="platform-event-organizer">{t('主办方', 'Organizer')}{' '}{organizer}</span>}
       </div>
       {projects.length > 0 && <ul className="platform-event-projects" aria-label={t('比赛项目', 'Competition events')}>
         {projects.slice(0, 4).map(project => <li key={project}>

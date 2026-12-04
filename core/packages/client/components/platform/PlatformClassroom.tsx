@@ -1,29 +1,148 @@
 'use client';
 
-import { LockKeyhole } from '@app-foundation/icons/lucide';
-import MoreToggle from '@/components/MoreToggle';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { BookOpen, LockKeyhole, Play } from '@app-foundation/icons/lucide';
+import { ResizeDivider } from '@app-foundation/navigation-ui/resize-divider';
+import { normalizePlatformLessonVideoChapters } from '@cuberoot/shared/platform';
+import '@app-foundation/navigation-ui/resize-divider.css';
+import MoreToggle, { MoreTogglePanel } from '@/components/MoreToggle';
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { visit } from 'unist-util-visit';
 import AppLink from '@/components/AppLink';
 import { useT } from '@/hooks/useT';
 import { getOwnerKey, useAuthUser } from '@/lib/auth-store';
 import { renderArticleMarkdown } from '@/lib/article-markdown';
 import { loadPlatformResource, PlatformPermissionError } from '@/lib/platform-gateway';
-import { platformLearningRequest, learningTime, type LearningLesson, type LearningNote, type LearningAttempt, type LessonLearningState } from '@/lib/platform-learning';
+import { displayPlatformLessonTitle } from '@/lib/platform-course-catalog';
+import { platformCourseLessonHref } from '@/lib/platform-routes';
+import { platformLearningRequest, learningTime, readGuestLessonProgress, saveGuestLessonProgress, type LearningLesson, type LearningNote, type LearningAttempt, type LessonLearningState } from '@/lib/platform-learning';
 import type { PlatformEntity } from '@/lib/platform-types';
 import { PlatformState } from './PlatformState';
+import { PlatformLessonThumbnail } from './PlatformLessonThumbnail';
 import './platform-learning.css';
 
-interface MediaProps { lessonId: string; startTime: number; hasMedia: boolean; denied?: 401 | 403; onVideoElement: (video: HTMLVideoElement | null) => void; onNext?: () => void; onPrevious?: () => void }
-interface Props { courseId: string; lessonId: string; lessons?: LearningLesson[]; locked?: boolean; startTime?: number; onSelectLesson?: (id: string) => void; renderMedia: (props: MediaProps) => ReactNode }
+interface MediaProps { lessonId: string; title: string; startTime: number; hasMedia: boolean; denied?: 401 | 403; lockedNext?: boolean; onVideoElement: (video: HTMLVideoElement | null) => void; onNext?: () => void; onPrevious?: () => void }
+interface Props { courseId: string; courseCover?: string; lessonId: string; title: string; lessons?: LearningLesson[]; locked?: boolean; startTime?: number; onSelectLesson?: (id: string, play?: boolean) => void; renderMedia: (props: MediaProps) => ReactNode }
 
-/** One learning session for both section pages and direct lesson links. */
-export function PlatformClassroom({ courseId, lessonId, lessons: initialLessons = [], locked = false, startTime, onSelectLesson, renderMedia }: Props) {
+interface DirectorySnapshot {
+  lessons?: LearningLesson[];
+  completedLessonIds?: readonly string[];
+}
+
+const EMPTY_LESSONS: LearningLesson[] = [];
+
+/** The directory remains mounted while the selected lesson gets its own playback session. */
+export function PlatformClassroom(props: Props) {
+  const { courseId, courseCover, lessonId, lessons: initialLessons = EMPTY_LESSONS, onSelectLesson } = props;
+  const t = useT();
+  const user = useAuthUser();
+  const english = t('zh', 'en') === 'en';
+  const classroom = useRef<HTMLDivElement>(null);
+  const directory = useRef<HTMLElement>(null);
+  const playlist = useRef<HTMLOListElement>(null);
+  const directoryId = useId();
+  const directoryHeadingId = useId();
+  const directoryListId = useId();
+  const [directoryOpen, setDirectoryOpen] = useState(true);
+  const [directorySnapshot, setDirectorySnapshot] = useState<{ courseId: string; user: typeof user; lessons?: LearningLesson[]; completedLessonIds: ReadonlySet<string> }>();
+  const saved = directorySnapshot && directorySnapshot.courseId === courseId && directorySnapshot.user === user ? directorySnapshot : undefined;
+  const updateDirectory = useCallback((snapshot: DirectorySnapshot) => {
+    setDirectorySnapshot(previous => {
+      const current = previous && previous.courseId === courseId && previous.user === user ? previous : undefined;
+      return {
+        courseId, user,
+        lessons: snapshot.lessons ?? current?.lessons,
+        completedLessonIds: new Set([...(current?.completedLessonIds ?? []), ...(snapshot.completedLessonIds ?? [])]),
+      };
+    });
+  }, [courseId, user]);
+  const title = (item: LearningLesson) => displayPlatformLessonTitle(item[english ? 'titleEn' : 'titleZh'] || item.titleZh || item.titleEn || '');
+  const lessons = initialLessons.length ? initialLessons : saved?.lessons ?? EMPTY_LESSONS;
+  const index=lessons.findIndex(item=>item.id===lessonId);
+  const savedStatuses = new Map(saved?.lessons?.map(lesson => [lesson.id, lesson.status]));
+  const completed = new Set(lessons.filter(lesson => saved?.completedLessonIds.has(lesson.id)
+    || (savedStatuses.get(lesson.id) ?? lesson.status) === 'completed').map(lesson => lesson.id));
+  useEffect(() => {
+    if (user) return;
+    const completedLessonIds = lessons.filter(lesson => readGuestLessonProgress(lesson.id)?.completed).map(lesson => lesson.id);
+    if (completedLessonIds.length) updateDirectory({ completedLessonIds });
+  }, [lessons, user, updateDirectory]);
+  function selectFromDirectory(item: LearningLesson) {
+    const play = item.hasVideo !== false;
+    const currentPlayer = play && item.id === lessonId ? classroom.current?.querySelector<HTMLVideoElement>('.lesson-video-player video') : null;
+    if (currentPlayer) {
+      if (currentPlayer.paused) void currentPlayer.play().catch(() => {});
+      return;
+    }
+    onSelectLesson?.(item.id, play);
+  }
+  useEffect(() => {
+    const list = playlist.current;
+    const active = list?.querySelector('[aria-current="step"]');
+    if (!directoryOpen || !list || !active || !list.clientHeight) return;
+    const viewTop = list.getBoundingClientRect().top + list.clientTop;
+    const item = active.getBoundingClientRect();
+    if (item.top < viewTop || item.bottom > viewTop + list.clientHeight) {
+      list.scrollTop += item.top - viewTop + (item.height - list.clientHeight) / 2;
+    }
+  }, [lessonId, index, directoryOpen]);
+  return <div className="platform-learning-classroom" data-directory-open={directoryOpen} ref={classroom}>
+    <ClassroomLessonSession key={lessonId} {...props} lessons={lessons} classroom={classroom}
+      hasCourseDirectory={initialLessons.length > 0} updateDirectory={updateDirectory} />
+    <ResizeDivider className="platform-learning-directory-divider" aria-controls={directoryId} direction={-1}
+      label={t('调整课程目录宽度', 'Resize lesson directory')}
+      getSize={() => directory.current?.offsetWidth ?? 0}
+      onResize={(_, width) => {
+        classroom.current?.style.setProperty('--platform-learning-directory-width', `${Math.round(width)}px`);
+        return directory.current?.offsetWidth;
+      }} />
+    <nav className="platform-learning-directory" id={directoryId} aria-labelledby={directoryHeadingId} ref={directory}>
+      <header className="platform-learning-directory-heading">
+        <h2 id={directoryHeadingId}>{t('课程目录', 'Course lessons')}</h2>
+        <MoreToggle animate={false} expanded={directoryOpen} aria-controls={directoryListId}
+          aria-label={directoryOpen ? t('收起课程目录', 'Collapse course lessons') : t('展开课程目录', 'Expand course lessons')}
+          onToggle={() => setDirectoryOpen(open => !open)} />
+        {index >= 0 && <div className="platform-learning-directory-progress" aria-live="polite">
+          <span>{t(`第 ${index + 1} / ${lessons.length} 节`, `Lesson ${index + 1} of ${lessons.length}`)}</span>
+          <span>{t(`已完成 ${completed.size} / ${lessons.length} 节`, `${completed.size} of ${lessons.length} completed`)}</span>
+        </div>}
+      </header>
+      <MoreTogglePanel id={directoryListId} className="platform-learning-directory-panel" expanded={directoryOpen} animate={false} keepMounted>
+        <ol className="platform-learning-directory-scroll" ref={playlist} tabIndex={0} role="list" aria-label={t('课时列表', 'Lesson list')}>
+          {lessons.map(item => {
+            const current = item.id === lessonId ? 'step' : undefined;
+            const Icon = item.locked ? LockKeyhole : item.hasVideo === false ? BookOpen : Play;
+            const label = <>
+              <span className="platform-learning-directory-title">{title(item)}</span>
+              <span className="platform-learning-lesson-status">
+                {completed.has(item.id) && <small>{t('已完成', 'Completed')}</small>}
+                <Icon size={15} aria-hidden />
+                {item.locked && <span className="sr-only">{t('需要解锁', 'Unlock required')}</span>}
+              </span>
+              <PlatformLessonThumbnail poster={item.posterUrl} cover={item.hasVideo === false ? undefined : courseCover}
+                video={item.hasVideo !== false} duration={item.durationSeconds} sizes="96px" />
+            </>;
+            return <li key={item.id}>
+              {item.locked ? <button className="platform-learning-directory-locked" type="button" disabled aria-current={current}>{label}</button>
+                : onSelectLesson ? <button type="button" aria-current={current} onClick={() => selectFromDirectory(item)}>{label}</button>
+                  : <AppLink href={platformCourseLessonHref(courseId, item.id)} prefetch={false} aria-current={current}>{label}</AppLink>}
+            </li>;
+          })}
+        </ol>
+      </MoreTogglePanel>
+    </nav>
+  </div>;
+}
+
+function ClassroomLessonSession({ courseId, lessonId, title, locked = false, startTime, lessons, onSelectLesson, renderMedia, classroom, hasCourseDirectory, updateDirectory }: Props & {
+  lessons: LearningLesson[];
+  classroom: RefObject<HTMLDivElement | null>;
+  hasCourseDirectory: boolean;
+  updateDirectory: (snapshot: DirectorySnapshot) => void;
+}) {
   const t = useT(); const user = useAuthUser();
   const [lesson,setLesson] = useState<PlatformEntity | null>(null);
   const [state,setState] = useState<LessonLearningState | null>(null);
-  const [publicLessons,setPublicLessons]=useState<LearningLesson[]>([]);
   const [permissionStatus, setPermissionStatus] = useState<401 | 403>();
-  const classroom = useRef<HTMLDivElement>(null);
   const [error,setError] = useState(''); const [saveError,setSaveError] = useState('');
   const [video,setVideo] = useState<HTMLVideoElement | null>(null);
   const [initialPosition,setInitialPosition] = useState(startTime ?? 0);
@@ -31,64 +150,89 @@ export function PlatformClassroom({ courseId, lessonId, lessons: initialLessons 
   const [draftPosition,setDraftPosition] = useState(0); const [noteOpen,setNoteOpen] = useState(false); const [busy,setBusy] = useState(false);
   const progress = useRef({ progressBps:0, status:'not_started' });
   const saveQueue = useRef(Promise.resolve());
-  const session=useRef({lessonId,user});session.current={lessonId,user};
+  const session = useRef({ active: false, user });
+  session.current.user = user;
+  useEffect(() => {
+    const current = session.current;
+    current.active = true;
+    return () => { current.active = false; };
+  }, []);
   const english=t('zh','en')==='en';
   const refresh=useCallback(async()=>{
     if(!user) return;
     const data=await platformLearningRequest<LessonLearningState>(`/learning/lessons/${encodeURIComponent(lessonId)}/state`,undefined,'GET');
-    if(session.current.lessonId===lessonId&&session.current.user===user)setState(data);
-  },[lessonId,user]);
+    if (!session.current.active || session.current.user !== user) return;
+    setState(data);
+    updateDirectory({ lessons: data.lessons, completedLessonIds: data.progress?.status === 'completed' ? [lessonId] : undefined });
+  }, [lessonId, updateDirectory, user]);
   useEffect(()=>{
     if (locked) return;
-    const abort=new AbortController();setLesson(null);setPermissionStatus(undefined);setState(null);setPublicLessons([]);setError('');setSaveError('');setNoteOpen(false);setEditing(null);setDraft('');
+    const abort=new AbortController();setLesson(null);setPermissionStatus(undefined);setState(null);setError('');setSaveError('');setNoteOpen(false);setEditing(null);setDraft('');
     void (async()=>{
       const result=await loadPlatformResource('course-lesson',{params:{id:courseId,lessonId},signal:abort.signal});
       if(abort.signal.aborted) return; setLesson(result.items[0]??null);
       if(user){
         const next=await platformLearningRequest<LessonLearningState>(`/learning/lessons/${encodeURIComponent(lessonId)}/state`,undefined,'GET',abort.signal);
-        if(abort.signal.aborted) return; setState(next);progress.current=next.progress??{progressBps:0,status:'not_started'};setInitialPosition(startTime ?? next.progress?.positionSeconds ?? 0);
+        if (abort.signal.aborted) return;
+        setState(next);
+        progress.current = next.progress ?? { progressBps: 0, status: 'not_started' };
+        setInitialPosition(startTime ?? next.progress?.positionSeconds ?? 0);
+        updateDirectory({ lessons: next.lessons, completedLessonIds: next.progress?.status === 'completed' ? [lessonId] : undefined });
       }else {
-        setInitialPosition(startTime ?? 0);
-        if(!initialLessons.length){
+        setInitialPosition(startTime ?? readGuestLessonProgress(lessonId)?.positionSeconds ?? 0);
+        if (!hasCourseDirectory) {
           const course=await loadPlatformResource('courses',{params:{id:courseId},signal:abort.signal});
           const directory=course.items[0]?.data?.lessons;
-          if(!abort.signal.aborted&&Array.isArray(directory))setPublicLessons(directory.filter((item):item is LearningLesson=>!!item&&typeof item==='object'&&typeof item.id==='string'));
+          if (!abort.signal.aborted && Array.isArray(directory)) {
+            const publicLessons = directory.filter((item): item is LearningLesson => !!item && typeof item === 'object' && typeof item.id === 'string')
+              .map(item => ({ ...item, locked: item.accessScope === 'entitled' }));
+            updateDirectory({ lessons: publicLessons });
+          }
         }
       }
     })().catch(reason=>{if(!abort.signal.aborted){if(reason instanceof PlatformPermissionError){setPermissionStatus(reason.status);setLesson({id:lessonId,title:'',data:{}});setState({progress:null,notes:[],lessons:[],attempts:[]});}else setError(String(reason.message??reason));}});
     return()=>abort.abort();
-  },[courseId,lessonId,user,startTime,locked,initialLessons.length]);
+  }, [courseId, hasCourseDirectory, lessonId, locked, startTime, updateDirectory, user]);
   useEffect(()=>{
-    if(!video||!user||!state)return;
+    if (!video || user && !state) return;
     const ownerKey=getOwnerKey();
     let last=0;
     const save=(ended=false, keepalive=false)=>{
       if(!Number.isFinite(video.duration)||video.duration<=0)return;
       const positionSeconds=Math.max(0,Math.min(86400,Math.floor(video.currentTime)));
+      if (!user) {
+        if (getOwnerKey() !== ownerKey) return;
+        if (positionSeconds === 0 && !ended && !readGuestLessonProgress(lessonId)) return;
+        const completed = saveGuestLessonProgress(lessonId, positionSeconds, ended);
+        if (ended && completed) updateDirectory({ completedLessonIds: [lessonId] });
+        return;
+      }
       const progressBps=Math.max(progress.current.progressBps,ended?10000:Math.min(9999,Math.round(video.currentTime/video.duration*10000)));
       const status=ended||progress.current.status==='completed'?'completed':'in_progress';
       progress.current={progressBps,status};
       const write = async () => {
         if(getOwnerKey()!==ownerKey)return;
-        await platformLearningRequest(`/me/progress/${encodeURIComponent(lessonId)}`,{positionSeconds,progressBps,status},'PUT',undefined,undefined,keepalive);if(session.current.lessonId===lessonId&&session.current.user===user)setSaveError('');
-        if(ended) await refresh();
+        await platformLearningRequest(`/me/progress/${encodeURIComponent(lessonId)}`,{positionSeconds,progressBps,status},'PUT',undefined,undefined,keepalive);if(session.current.active && session.current.user === user)setSaveError('');
+        if (ended && getOwnerKey() === ownerKey) {
+          updateDirectory({ completedLessonIds: [lessonId] });
+          await refresh();
+        }
       };
-      const report = () => { if (session.current.lessonId === lessonId && session.current.user === user) setSaveError(t('学习记录暂未同步，暂停或继续播放时会重试。','Progress could not sync. Pausing or continuing playback retries.')); };
+      const report = () => { if (session.current.active && session.current.user === user) setSaveError(t('学习记录暂未同步，暂停或继续播放时会重试。','Progress could not sync. Pausing or continuing playback retries.')); };
       if (keepalive) void write().catch(report);
       else saveQueue.current = saveQueue.current.then(write).catch(report);
     };
     const tick=()=>{if(Date.now()-last>=10000){last=Date.now();save();}};
     const pause=()=>save(); const ended=()=>save(true); const pagehide=()=>save(false,true); const visibility=()=>{if(document.visibilityState==='hidden')pagehide();};
     video.addEventListener('timeupdate',tick);video.addEventListener('pause',pause);video.addEventListener('ended',ended);document.addEventListener('visibilitychange',visibility);window.addEventListener('pagehide',pagehide);
-    return()=>{save();video.removeEventListener('timeupdate',tick);video.removeEventListener('pause',pause);video.removeEventListener('ended',ended);document.removeEventListener('visibilitychange',visibility);window.removeEventListener('pagehide',pagehide);};
+    if (!user) video.addEventListener('seeked', pause);
+    return()=>{save();video.removeEventListener('timeupdate',tick);video.removeEventListener('pause',pause);video.removeEventListener('ended',ended);document.removeEventListener('visibilitychange',visibility);window.removeEventListener('pagehide',pagehide);if (!user) video.removeEventListener('seeked', pause);};
     // Only a new player/session installs listeners; progress updates must not trigger save loops.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[video,user,lessonId,Boolean(state)]);
-  const lessons=initialLessons.length?initialLessons:state?.lessons??publicLessons;
-  const index=lessons.findIndex(item=>item.id===lessonId);
+  const index = lessons.findIndex(item => item.id === lessonId);
   const previous = index > 0 ? lessons.slice(0, index).findLast(item => !item.locked) : undefined;
   const next = index >= 0 ? lessons.slice(index + 1).find(item => !item.locked) : undefined;
-  const title=(item:LearningLesson)=>String(item[english?'titleEn':'titleZh']||item.titleZh||item.titleEn||'');
   const seek=(seconds:number)=>{if(video){video.currentTime=Math.min(seconds,Number.isFinite(video.duration)?video.duration:seconds);void video.play().catch(()=>{});}};
   const saveNote=async()=>{setBusy(true);try{await platformLearningRequest(`/me/notes/${encodeURIComponent(lessonId)}`,{...(editing?{noteId:editing.id}:{}),contentMarkdown:draft,positionSeconds:draftPosition},'PUT');setNoteOpen(false);setEditing(null);setDraft('');await refresh();}catch(reason){setSaveError(String(reason));}finally{setBusy(false);}};
   const completeReading = async () => {
@@ -106,8 +250,9 @@ export function PlatformClassroom({ courseId, lessonId, lessons: initialLessons 
   const denied = locked ? 403 : permissionStatus;
   const data = lesson?.data ?? {};
   const hasMedia = !denied && data.mediaId !== null;
-  const onPrevious = previous && onSelectLesson ? () => onSelectLesson(previous.id) : undefined;
-  const onNext = next && onSelectLesson ? () => onSelectLesson(next.id) : undefined;
+  const videoChapters = hasMedia ? normalizePlatformLessonVideoChapters(data.videoChapters) : null;
+  const onPrevious = previous && onSelectLesson ? () => onSelectLesson(previous.id, previous.hasVideo !== false) : undefined;
+  const onNext = next && onSelectLesson ? () => onSelectLesson(next.id, next.hasVideo !== false) : undefined;
   useEffect(() => {
     if (hasMedia || denied) return;
     const switchLesson = (event: KeyboardEvent) => {
@@ -122,26 +267,34 @@ export function PlatformClassroom({ courseId, lessonId, lessons: initialLessons 
     document.addEventListener('keydown', switchLesson);
     return () => document.removeEventListener('keydown', switchLesson);
   }, [hasMedia, denied, onNext, onPrevious]);
-  if(error)return <PlatformState kind="error" message={error}/>;
-  if(!denied && (!lesson || (user&&!state)))return <PlatformState kind="loading"/>;
+  const waiting = !denied && (!lesson || (user && !state));
   const readBody=(body:unknown):string=>{if(typeof body==='string')return body; if(!body||typeof body!=='object')return ''; const fields=body as Record<string,unknown>; return ['markdown','text','content'].map(key=>fields[key]).find((value):value is string=>typeof value==='string'&&Boolean(value.trim()))??'';};
   const markdown=readBody(data[english?'bodyEn':'bodyZh'])||readBody(data[english?'bodyZh':'bodyEn']);
-  return <div className="platform-learning-classroom" ref={classroom}>
-    <nav className="platform-learning-directory" data-site-surface="panel"><h2>{t('课程目录','Course lessons')}</h2>{lessons.map((item, index) => {
-      const done = item.id === lessonId ? state?.progress?.status === 'completed' || item.status === 'completed'
-        : state?.lessons.find(row => row.id === item.id)?.status === 'completed' || item.status === 'completed';
-      const label = <><span>{title(item)}</span>{done ? <small>{t('已完成','Completed')}</small> : item.trial || item.accessScope === 'public' ? <small>{t('试看','Preview')}</small> : item.durationSeconds ? <small>{learningTime(item.durationSeconds)}</small> : null}</>;
-      const previousSection = lessons[index - 1]?.section;
-      return <div key={item.id}>
-        {item.section && item.section !== previousSection ? <h3>{t(item.section.zh, item.section.en)}</h3> : null}
-        {item.locked ? <button className="platform-learning-directory-locked" type="button" disabled aria-current={item.id === lessonId ? 'step' : undefined}>
-          <span>{title(item)}</span><LockKeyhole size={14} aria-hidden /><span className="sr-only">{t('需要解锁','Unlock required')}</span>
-        </button> : onSelectLesson ? <button type="button" aria-current={item.id === lessonId ? 'step' : undefined} onClick={() => onSelectLesson(item.id)}>{label}</button>
-          : <AppLink href={`/platform/courses/${courseId}/learn/${item.id}`} prefetch={false} aria-current={item.id === lessonId ? 'step' : undefined}>{label}</AppLink>}
-      </div>;
-    })}</nav>
-    <div className="platform-learning-stage">{renderMedia({ lessonId, startTime: initialPosition, hasMedia, denied, onVideoElement: setVideo, onPrevious, onNext })}
-      {saveError?<p role="status">{saveError}</p>:null}{markdown?<div className="platform-prose">{renderArticleMarkdown(markdown)}</div>:null}
+  const materials = markdown ? renderArticleMarkdown(markdown, {
+    allowElement(element, index, parent) {
+      if (index !== 0 || parent?.type !== 'root' || !/^h[1-6]$/.test(element.tagName)) return true;
+      let heading = '';
+      visit(element, 'text', node => { heading += node.value; });
+      return displayPlatformLessonTitle(heading) !== displayPlatformLessonTitle(title);
+    },
+  }) : null;
+  return <>
+    <div className="platform-learning-stage">{waiting || error
+      ? <div className="platform-classroom-player platform-classroom-placeholder"><PlatformState kind={error ? 'error' : 'loading'} message={error || undefined} /></div>
+      : renderMedia({ lessonId, title, startTime: initialPosition, hasMedia, denied,
+        lockedNext: index >= 0 && lessons[index + 1]?.locked, onVideoElement: setVideo, onPrevious, onNext })}
+    </div>
+    {!waiting && !error && <div className="platform-learning-materials">
+      {saveError ? <p role="status">{saveError}</p> : null}
+      {!!videoChapters?.length && <section className="platform-lesson-video-chapters" aria-label={t('视频章节', 'Video chapters')}>
+        <h3>{t('视频章节', 'Video chapters')}</h3>
+        <ul>{videoChapters.map(chapter => <li key={chapter.startSeconds}>
+          <button type="button" className="platform-text-button" disabled={!video} onClick={() => seek(chapter.startSeconds)}>
+            <span>{learningTime(chapter.startSeconds)}</span>{t(chapter.titleZh || chapter.titleEn, chapter.titleEn || chapter.titleZh)}
+          </button>
+        </li>)}</ul>
+      </section>}
+      {materials && <div className="platform-prose">{materials}</div>}
       {!denied && !hasMedia && user ? <button className="platform-button platform-button-primary" type="button" disabled={busy || state?.progress?.status === 'completed'} onClick={() => void completeReading()}>
         {state?.progress?.status === 'completed' ? t('本节已完成', 'Lesson completed') : t('完成本节学习', 'Mark lesson complete')}
       </button> : null}
@@ -155,8 +308,8 @@ export function PlatformClassroom({ courseId, lessonId, lessons: initialLessons 
         {noteOpen?<form onSubmit={event=>{event.preventDefault();void saveNote();}}><label>{t('笔记','Note')} · {learningTime(draftPosition)}<textarea autoComplete="off" className="platform-field-control" required maxLength={20000} rows={4} value={draft} onChange={event=>setDraft(event.target.value)}/></label><div className="platform-write-actions"><button className="platform-button platform-button-primary" disabled={busy}>{t('保存','Save')}</button><button className="platform-button" type="button" onClick={()=>setNoteOpen(false)}>{t('取消','Cancel')}</button></div></form>:null}
         {!state?.notes.length?<p>{t('还没有笔记。','No notes yet.')}</p>:state.notes.map(note=><article key={note.id}><button type="button" className="platform-text-button" onClick={()=>seek(note.positionSeconds??0)}>{learningTime(note.positionSeconds??0)}</button><div className="platform-prose">{renderArticleMarkdown(note.body)}</div><div className="platform-write-actions"><button type="button" className="platform-text-button" onClick={()=>{setEditing(note);setDraft(note.body);setDraftPosition(note.positionSeconds??0);setNoteOpen(true);}}>{t('编辑','Edit')}</button><button type="button" className="platform-text-button" disabled={busy} onClick={()=>{if(window.confirm(t('删除这条笔记？','Delete this note?')))void platformLearningRequest(`/me/notes/${note.id}`,{},'DELETE').then(refresh).catch(reason=>setSaveError(String(reason)));}}>{t('删除','Delete')}</button></div></article>)}
       </section><ClassroomQuiz key={String(data.quizId??lessonId)} data={data} lessonId={lessonId} attempts={state?.attempts??[]} onSaved={refresh}/></>}
-    </div>
-  </div>;
+    </div>}
+  </>;
 }
 
 function ClassroomQuiz({data,lessonId,attempts,onSaved}:{data:Record<string,unknown>;lessonId:string;attempts:LearningAttempt[];onSaved:()=>Promise<void>}){

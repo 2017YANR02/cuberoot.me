@@ -1,7 +1,7 @@
 'use client';
 
 import Image, { getImageProps } from 'next/image';
-import { ArrowRight, BookOpen } from '@app-foundation/icons/lucide';
+import { BookOpen } from '@app-foundation/icons/lucide';
 import type { ReactNode } from 'react';
 import AppLink from '@/components/AppLink';
 import { CompactSelect } from '@/components/CompactSelect';
@@ -9,10 +9,11 @@ import PuzzlePicker from '@/components/PuzzlePicker/PuzzlePicker';
 import SearchInput from '@/components/SearchInput';
 import { useT } from '@/hooks/useT';
 import { useLang } from '@/i18n/tr';
-import { COURSE_TOPICS, firstPlatformTrialLessonId, type CourseTopic, type courseCatalogDetails } from '@/lib/platform-course-catalog';
+import { COURSE_LEVELS, COURSE_LEVEL_TAGS, COURSE_TOPICS, firstPlatformTrialLessonId, type CourseTopic, type courseCatalogDetails } from '@/lib/platform-course-catalog';
 import { commerceMoney } from '@/lib/platform-commerce-format';
 import type { PlatformEntity, PlatformRouteDefinition } from '@/lib/platform-types';
 import { eventDisplayName } from '@/lib/wca-events';
+import { platformCourseLessonHref } from '@/lib/platform-routes';
 import { usePlatformSearchBinding, type PlatformFilterGroup } from '@/lib/platform-navigation-context';
 import { localDetailHref } from './PlatformRouteHelpers';
 
@@ -70,6 +71,7 @@ export function PlatformCourseToolbar({ query, puzzle, topic, sort, puzzles, top
     routeId: 'courses', filters: { title: t('筛选课程', 'Filter courses'), groups,
       apply: values => onApplyFilters(values.puzzle ?? '', values.topic ?? '', values.sort === 'title' ? 'title' : 'updated') },
   });
+  if (searchInMasthead && !children) return null;
   return <div className="platform-toolbar platform-course-toolbar platform-catalog-toolbar">
     {!searchInMasthead && <>
       <CourseCatalogSearch query={query} onQuery={onQuery} />
@@ -88,13 +90,13 @@ export function PlatformCourseToolbar({ query, puzzle, topic, sort, puzzles, top
         value={sort} onChange={onSort} items={sortItems} showArrow
       />
     </>}
-    <div className="platform-course-toolbar-actions">{children}</div>
+    {children && <div className="platform-course-toolbar-actions">{children}</div>}
   </div>;
 }
 
 type CourseDetails = ReturnType<typeof courseCatalogDetails>;
 
-export function PlatformCourseCover({ coverUrl, mobileCoverUrl, eager = false, catalog = false, lessonCountLabel, children }: Pick<CourseDetails, 'coverUrl' | 'mobileCoverUrl'> & { eager?: boolean; catalog?: boolean; lessonCountLabel?: string; children?: ReactNode }) {
+export function PlatformCourseCover({ coverUrl, mobileCoverUrl, eager = false, catalog = false, lessonCountLabel, children, sizes }: Pick<CourseDetails, 'coverUrl' | 'mobileCoverUrl'> & { eager?: boolean; catalog?: boolean; lessonCountLabel?: string; children?: ReactNode; sizes?: string }) {
   const mobile = !catalog && mobileCoverUrl
     ? getImageProps({ src: mobileCoverUrl, alt: '', fill: true, sizes: mobileCoverSizes, unoptimized: !mobileCoverUrl.startsWith('/') }).props
     : null;
@@ -102,7 +104,7 @@ export function PlatformCourseCover({ coverUrl, mobileCoverUrl, eager = false, c
     <BookOpen size={32} aria-hidden="true" />
     {coverUrl && <picture>
       {mobile && <source media="(max-width: 600px)" srcSet={mobile.srcSet ?? mobile.src} sizes={mobile.sizes} />}
-      <Image src={coverUrl} alt="" fill sizes={catalog ? '(max-width: 639px) 36vw, (max-width: 719px) 50vw, (max-width: 953px) 33vw, (max-width: 1187px) 25vw, 228px' : courseCoverSizes} loading={eager ? 'eager' : 'lazy'}
+      <Image src={coverUrl} alt="" fill sizes={sizes ?? (catalog ? '(max-width: 639px) 36vw, (max-width: 719px) 50vw, (max-width: 953px) 33vw, (max-width: 1187px) 25vw, 228px' : courseCoverSizes)} loading={eager ? 'eager' : 'lazy'}
         unoptimized={!coverUrl.startsWith('/')} onError={event => { event.currentTarget.hidden = true; }} />
     </picture>}
     {lessonCountLabel && <span className="platform-course-cover-count">{lessonCountLabel}</span>}
@@ -115,8 +117,9 @@ export function PlatformCourseLabels({ details, limit }: { details: CourseDetail
   const isZh = useLang() === 'zh';
   const puzzles = new Set(details.puzzles.map(id => eventDisplayName(id, isZh)));
   const topics = new Set(details.topics.map(topic => t(COURSE_TOPICS[topic].zh, COURSE_TOPICS[topic].en)));
-  const audience = t(details.audience.zh, details.audience.en);
-  if (audience) topics.add(audience);
+  const level = COURSE_LEVEL_TAGS.find(tag => details.tags.includes(tag));
+  const difficulty = level ? t(COURSE_LEVELS[level].zh, COURSE_LEVELS[level].en) : t(details.audience.zh, details.audience.en);
+  if (difficulty) topics.add(difficulty);
   const labels = [...[...puzzles].map(label => ({ label, puzzle: true })), ...[...topics].filter(label => !puzzles.has(label)).map(label => ({ label, puzzle: false }))].slice(0, limit);
   if (!labels.length) return null;
   return <div className="platform-course-card-labels">
@@ -148,17 +151,15 @@ export function PlatformCourseCards({ courses, definition, ownedCourses }: {
       const progress = typeof bps === 'number' && Number.isFinite(bps) ? Math.min(100, Math.max(0, bps / 100)) : null;
       const lessonId = owned?.data?.continueLessonId;
       const continueHref = typeof lessonId === 'string' && lessonId
-        ? `/platform/courses/${encodeURIComponent(course.id)}/learn/${encodeURIComponent(lessonId)}` : href;
+        ? platformCourseLessonHref(course.id, lessonId) : href;
       const hasProgress = progress !== null && progress > 0;
       const free = data.enrollmentMode === 'free' || (data.enrollmentMode !== 'invite' && data.enrollmentMode !== 'admin_grant' && hasPrice && Number(price) === 0);
-      const trialId = !owned && !free ? firstPlatformTrialLessonId(course) : undefined;
-      const actionHref = owned ? continueHref : trialId ? `/platform/courses/${encodeURIComponent(course.id)}/sections/core?lesson=${encodeURIComponent(trialId)}` : null;
       const priceStatus = !owned && !free && data.enrollmentMode !== 'invite' && hasPrice;
       const status = hasProgress ? t(`已学 ${progress < 1 ? '<1' : Math.round(progress)}%`, `Learned ${progress < 1 ? '<1' : Math.round(progress)}%`)
         : owned ? t('已解锁', 'Unlocked')
           : free ? t('免费', 'Free')
             : priceStatus ? commerceMoney(price, currency)
-              : data.enrollmentMode === 'invite' && !trialId ? t('兑换课程', 'Redeem course') : '';
+              : data.enrollmentMode === 'invite' && !firstPlatformTrialLessonId(course) ? t('兑换课程', 'Redeem course') : '';
       return <article className="platform-course-card" data-site-surface="panel" key={course.id}>
         <AppLink className="platform-course-card-link" href={href} prefetch={false}>
           <PlatformCourseCover {...details} catalog lessonCountLabel={details.lessonCount === undefined ? undefined : t(`${details.lessonCount} 课时`, `${details.lessonCount} lessons`)}>
@@ -169,15 +170,13 @@ export function PlatformCourseCards({ courses, definition, ownedCourses }: {
             <div className="platform-course-card-title"><h3>{course.title}</h3></div>
             {(topicLabel || instructors) && <div className="platform-course-card-subtitle">
               {topicLabel && <span className="platform-course-card-label">{topicLabel}</span>}
-              {topicLabel && instructors && <span aria-hidden>·</span>}
               {instructors && <p className="platform-course-card-byline">{instructors}</p>}
             </div>}
           </div>
         </AppLink>
         {status && <div className={`platform-course-card-meta${priceStatus ? ' platform-catalog-price' : ''}`}>{status}</div>}
-        {actionHref
-          ? <AppLink className="platform-catalog-card-actions" data-action={owned ? 'learn' : 'preview'} href={actionHref} prefetch={false} aria-label={owned ? t(`学习${course.title}`, `Learn ${course.title}`) : t(`试听${course.title}`, `Preview ${course.title}`)}>{owned ? hasProgress ? t('继续学习', 'Continue learning') : t('开始学习', 'Start learning') : t('免费试听', 'Free preview')}</AppLink>
-          : <span className="platform-catalog-card-actions" aria-hidden>{t('查看', 'View')}<ArrowRight size={13} /></span>}
+        {owned && <AppLink className="platform-catalog-card-actions" data-action="learn" href={continueHref} prefetch={false}
+          aria-label={t(`学习${course.title}`, `Learn ${course.title}`)}>{hasProgress ? t('继续学习', 'Continue learning') : t('开始学习', 'Start learning')}</AppLink>}
       </article>;
     })}
   </div>;

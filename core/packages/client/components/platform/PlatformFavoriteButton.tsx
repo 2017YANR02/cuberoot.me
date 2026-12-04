@@ -1,6 +1,7 @@
 'use client';
 
 import { sessionFetch } from '@/lib/session-fetch';
+import { Bookmark } from '@app-foundation/icons/lucide';
 import { useEffect, useRef, useState } from 'react';
 import AppLink from '@/components/AppLink';
 import { useT } from '@/hooks/useT';
@@ -12,7 +13,14 @@ import { executePlatformAction, PlatformPermissionError } from '@/lib/platform-g
 import type { PlatformRouteDefinition } from '@/lib/platform-types';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
 
-type Props = { definition: PlatformRouteDefinition; targetType: 'course' | 'product' | 'event' | 'news'; entityId?: string };
+type Props = { definition: PlatformRouteDefinition; targetType: 'course' | 'product' | 'event' | 'news'; entityId?: string; iconOnly?: boolean };
+
+function FavoriteLoginLink({ href, label, iconOnly }: { href: string; label: string; iconOnly?: boolean }) {
+  return <AppLink className={iconOnly ? 'platform-button platform-course-tool' : 'platform-button'} href={href}
+    aria-label={iconOnly ? label : undefined} title={iconOnly ? label : undefined}>
+    {iconOnly ? <Bookmark size={18} aria-hidden /> : label}
+  </AppLink>;
+}
 
 function favoriteLoginHref(lang: string, targetType: Props['targetType'], entityId?: string) {
   const root = { course: '/platform/courses', product: '/shop', event: '/platform/events', news: '/platform/news' }[targetType];
@@ -24,12 +32,12 @@ export function PlatformFavoriteButton(props: Props) {
   const user = useAuthUser();
   const t = useT();
   const lang = useLang();
-  if (!user) return <AppLink className="platform-button" href={favoriteLoginHref(lang, props.targetType, props.entityId)}>{t('登录后收藏', 'Sign in to save')}</AppLink>;
+  if (!user) return <FavoriteLoginLink href={favoriteLoginHref(lang, props.targetType, props.entityId)} iconOnly={props.iconOnly} label={t('登录后收藏', 'Sign in to save')} />;
   if (!props.entityId) return null;
   return <AuthenticatedFavorite key={`${user.uid ?? user.wcaId}:${props.targetType}:${props.entityId}`} {...props} entityId={props.entityId} />;
 }
 
-function AuthenticatedFavorite({ definition, targetType, entityId }: Props & { entityId: string }) {
+function AuthenticatedFavorite({ definition, targetType, entityId, iconOnly }: Props & { entityId: string }) {
   const t = useT();
   const lang = useLang();
   const [active, setActive] = useState<boolean | null>(null);
@@ -78,9 +86,14 @@ function AuthenticatedFavorite({ definition, targetType, entityId }: Props & { e
     }
   }
 
+  const label = active ? wishlist ? t('移出心愿单', 'Remove from wishlist') : t('取消收藏', 'Remove from saved')
+    : wishlist ? t('加入心愿单', 'Add to wishlist') : t('收藏', 'Save');
+  const statusLabel = loading ? t('正在读取收藏…', 'Loading saved status…') : saving ? t('正在保存…', 'Saving…') : label;
   return <div className="platform-domain-stack">
-    {signIn ? <AppLink className="platform-button" href={favoriteLoginHref(lang, targetType, entityId)}>{t('请重新登录后收藏', 'Sign in again to save')}</AppLink> : <button type="button" className="platform-button" aria-pressed={active === true} disabled={loading || saving || active === null} onClick={() => { void toggle(); }}>
-      {loading ? <LoadingIndicator>{t('正在读取收藏…', 'Loading saved status…')}</LoadingIndicator> : saving ? t('正在保存…', 'Saving…') : active ? wishlist ? t('移出心愿单', 'Remove from wishlist') : t('取消收藏', 'Remove from saved') : wishlist ? t('加入心愿单', 'Add to wishlist') : t('收藏', 'Save')}
+    {signIn ? <FavoriteLoginLink href={favoriteLoginHref(lang, targetType, entityId)} iconOnly={iconOnly} label={t('请重新登录后收藏', 'Sign in again to save')} /> : <button type="button"
+      className={iconOnly ? 'platform-button platform-course-tool' : 'platform-button'} aria-label={iconOnly ? statusLabel : undefined}
+      title={iconOnly ? statusLabel : undefined} aria-pressed={active === true} disabled={loading || saving || active === null} onClick={() => { void toggle(); }}>
+      {iconOnly ? <Bookmark size={18} aria-hidden fill={active ? 'currentColor' : 'none'} /> : loading ? <LoadingIndicator>{statusLabel}</LoadingIndicator> : statusLabel}
     </button>}
     {error ? <p role="alert">{error}</p> : null}
     {error && active === null && !signIn ? <button type="button" className="platform-button" disabled={loading} onClick={() => setRevision(value => value + 1)}>{t('重新读取收藏', 'Retry loading saved status')}</button> : null}
