@@ -49,7 +49,7 @@ Agent 的追问状态随当前账号的私有对话保存。恢复父轮时，�
 
 <!-- auth-doc-review
 {
-  "fingerprint": "7707eef9ab14c29eb6d755a93b72ce38f215fe8e3b6c91ac1fb212b9e09fce68",
-  "reason": "Reviewed the merged competition write gateway and its authenticated-session requirement, mini-program avatar refresh on account changes, administrator-only device tools, and isolation of guest settings. Harmony release product detection preserves the installed origin; the mini-program album capability check only handles local video saving. Homepage notice dismissals now follow the signed-in account across devices and are combined when accounts merge. Reviewed the installed update notice, storefront lookup and native store launch. They use the distribution channel, installed build and storefront, independently of CubeRoot sign-in, web-session tickets and account switching."
+  "fingerprint": "b1e0a6ad09d2d008d05ee9a150afa4631d2829edba4bcd4b91d7eaa00a2a2b30",
+  "reason": "Reviewed the merged competition write gateway and its authenticated-session requirement, mini-program avatar refresh on account changes, administrator-only device tools, and isolation of guest settings. Harmony release product detection preserves the installed origin; the mini-program album capability check only handles local video saving. Homepage notice dismissals now follow the signed-in account across devices and are combined when accounts merge. Reviewed the installed update notice, storefront lookup and native store launch. They use the distribution channel, installed build and storefront, independently of CubeRoot sign-in, web-session tickets and account switching. The Apple release lookup now imports the numeric version comparator through the public shared package. It still checks only storefront and installed version, with credentials omitted."
 }
 -->
