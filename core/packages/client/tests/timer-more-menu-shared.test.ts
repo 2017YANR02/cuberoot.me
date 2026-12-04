@@ -138,6 +138,11 @@ describe('shared TimerMoreMenu interaction and viewport contract', () => {
 
   beforeEach(() => {
     (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    vi.stubGlobal('matchMedia', (media: string) => ({
+      media, matches: media === '(prefers-reduced-motion: reduce)', onchange: null,
+      addEventListener() {}, removeEventListener() {},
+      addListener() {}, removeListener() {}, dispatchEvent: () => true,
+    }));
     Object.defineProperty(document.documentElement, 'clientWidth', { configurable: true, value: 300 });
     Object.defineProperty(document.documentElement, 'clientHeight', { configurable: true, value: 460 });
     originalVisualViewport = Object.getOwnPropertyDescriptor(window, 'visualViewport');
@@ -189,6 +194,7 @@ describe('shared TimerMoreMenu interaction and viewport contract', () => {
     if (originalScrollWidth) Object.defineProperty(HTMLElement.prototype, 'scrollWidth', originalScrollWidth);
     if (originalScrollHeight) Object.defineProperty(HTMLElement.prototype, 'scrollHeight', originalScrollHeight);
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   async function render(items: readonly TimerMoreMenuItem[]) {
@@ -205,6 +211,13 @@ describe('shared TimerMoreMenu interaction and viewport contract', () => {
     await act(async () => trigger.click());
     await act(async () => { await new Promise((resolve) => requestAnimationFrame(resolve)); });
     return { panel: document.querySelector<HTMLDivElement>('.more-menu-panel')!, trigger };
+  }
+
+  async function waitForMenuRemoval() {
+    await vi.waitFor(async () => {
+      await act(async () => {});
+      expect(document.querySelector('.more-menu-panel')).toBeNull();
+    }, { timeout: 2000 });
   }
 
   function fixtureItems(select: () => void): TimerMoreMenuItem[] {
@@ -239,8 +252,7 @@ describe('shared TimerMoreMenu interaction and viewport contract', () => {
     expect(document.activeElement?.textContent).not.toContain('Clear current data');
 
     await act(async () => document.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Escape' })));
-    await act(async () => { await new Promise((resolve) => requestAnimationFrame(resolve)); });
-    expect(document.querySelector('.more-menu-panel')).toBeNull();
+    await waitForMenuRemoval();
     expect(document.activeElement).toBe(first.trigger);
 
     await openMenu();
@@ -267,9 +279,8 @@ describe('shared TimerMoreMenu interaction and viewport contract', () => {
     expect(document.querySelector('.more-menu-panel')).not.toBeNull();
 
     await act(async () => manual.click());
-    await act(async () => { await new Promise((resolve) => requestAnimationFrame(resolve)); });
+    await waitForMenuRemoval();
     expect(select).toHaveBeenCalledTimes(1);
-    expect(document.querySelector('.more-menu-panel')).toBeNull();
     expect(document.activeElement).toBe(trigger);
   });
 
