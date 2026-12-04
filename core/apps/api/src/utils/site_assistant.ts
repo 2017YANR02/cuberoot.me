@@ -45,6 +45,7 @@ import { boundAssistantEvidence, boundAssistantToolResult, assistantToolOutcome 
 import { hybridKnowledge } from './site_assistant_knowledge_db.js';
 import { createAssistantModel, AssistantOutputError } from './site_assistant_model.js';
 import { timerControlExample } from './site_assistant_timer_controls.js';
+import { appearanceReferenceAnswer } from './site_assistant_appearance_reference.js';
 import { puzzleNotationAnswer } from './site_assistant_puzzle_notation.js';
 import { siteMetricCalculation } from './site_assistant_metric_calculators.js';
 import { formulaConversationRequest, formulaHistoryScope, suppliedFormulaAnswer, singleOrientationAnswer, hasExplicitCubeMoveCheck, notationExampleEvidence, inverseMoveAnswer, moveVerificationInputHelp, requestsCubeMoveVerification, verifyAssistantCubeMoves, verifySuppliedCubeMoves } from './site_assistant_moves.js';
@@ -213,7 +214,7 @@ function currentRecordPair(question:string) {
 }
 
 export function canReadPublicResult(input:Pick<import('@cuberoot/shared/site-assistant').AssistantDurableInput,'question'|'history'|'images'|'references'> & {provider?: AssistantProvider; timeZone?:string; thinking?: AssistantThinkingMode}) {
-  if (!input.images?.length && !input.references?.length && !input.history.some(message=>message.images?.length) && (rankSumRequest(input.question,input.history) || (input.thinking==='fast' && firstCompetitionGuide(input.question,'zh',input.history)) || worldRecordReconRequest(input.question,input.history) || personalRankRequest(input.question,input.history) || siteMetricCalculation(input.question) || timerControlExample(input.question, input.history) || puzzleNotationAnswer(input.question, input.history) || formulaConversationRequest(input.question, formulaHistoryScope(input.history)) || publicCountRequest(resolveAssistantTime(input.question,new Date(),input.timeZone).normalizedQuestion,input.history)
+  if (!input.images?.length && !input.references?.length && !input.history.some(message=>message.images?.length) && (rankSumRequest(input.question,input.history) || (input.thinking==='fast' && firstCompetitionGuide(input.question,'zh',input.history)) || worldRecordReconRequest(input.question,input.history) || personalRankRequest(input.question,input.history) || appearanceReferenceAnswer(input.question) || siteMetricCalculation(input.question) || timerControlExample(input.question, input.history) || puzzleNotationAnswer(input.question, input.history) || formulaConversationRequest(input.question, formulaHistoryScope(input.history)) || publicCountRequest(resolveAssistantTime(input.question,new Date(),input.timeZone).normalizedQuestion,input.history)
       || latestWinRequest(input.question,input.history) || historicalWorldRecord(input.question,resolveAssistantTime(input.question,new Date(),input.timeZone).today,input.history)
       || personalSeasonRequest(input.question,resolveAssistantTime(input.question,new Date(),input.timeZone).today,input.history) || (!input.history.length && (overviewPerson(input.question) || currentRecordPair(input.question))) || upcomingDirectoryRequest(input.question,input.history) || upcomingEntryRequest(input.question,input.history,input.timeZone) || listedEntryRequest(input.question,input.history)
       || competitionScheduleRequest(input.question)?.listEvents || assistantNavigationRequest(input.question,input.history,'en'))) return true;
@@ -724,7 +725,7 @@ export async function answerSiteQuestion(
   };
   if (lang === 'zh' && !usesExplicitContext && !hasImages && !replayDraft && !entryOnlyRequest &&
       !presentationInstruction && !presentation.json && !presentation.sentences && !presentation.localTail && (requestedEvidence === 'auto' || requestedEvidence === 'pages')) {
-    const calculation = timerControlExample(question, history) ?? (requestedEvidence === 'auto'
+    const calculation = appearanceReferenceAnswer(question) ?? timerControlExample(question, history) ?? (requestedEvidence === 'auto'
       ? siteMetricCalculation(question) ?? puzzleNotationAnswer(question, history) : undefined);
     if (calculation) return withContext(calculation);
   }
