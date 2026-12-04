@@ -1,10 +1,10 @@
-import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { processReferences, pruneReleases, pruneStaging, type DeploymentAttempt } from '../../../../ops/maintenance/prune-api-releases';
-import { capacityReport } from '../../../../ops/maintenance/stats-capacity';
+import { capacityReport, inventoryEggTables } from '../../../../ops/maintenance/stats-capacity';
 import { compressLogs, logPolicies } from '../../../../ops/maintenance/compress-logs';
 
 const temporary: string[] = [];
@@ -24,6 +24,27 @@ function fixture() {
 }
 
 describe('automatic log compression', () => {
+  it('expires closed CubeRoot access archives after seven days, including retired hosts', () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'log-expiry-')));
+    temporary.push(root);
+    const now = Date.parse('2026-12-04T04:00:00Z');
+    const cutoff = now - 7 * 86400_000;
+    const old = 'retired.cuberoot.me.log-20261001.gz';
+    const raw = 'timing.api.cuberoot.me.log-20261127';
+    const kept = ['recent.cuberoot.me.log-20261127.gz', 'today.cuberoot.me.log-20261204.gz',
+      'open.cuberoot.me.log-20261101.gz', 'linked.cuberoot.me.log-20261101.gz',
+      'api.cuberoot.me.error.log-20261101.gz', 'mira.fans.log-20261101.gz', 'www.cuberoot.me.log'];
+    for (const name of [old, raw, ...kept]) {
+      writeFileSync(join(root, name), 'data');
+      utimesSync(join(root, name), new Date(cutoff - 1000), new Date(cutoff - 1000));
+    }
+    utimesSync(join(root, kept[0]), new Date(cutoff + 1000), new Date(cutoff + 1000));
+    linkSync(join(root, kept[3]), join(root, 'another-link'));
+    const result = compressLogs([{ ...logPolicies[0], root }], [join(root, kept[2])], now);
+    expect(result.expired).toEqual([join(root, old), join(root, raw)]);
+    for (const name of kept) expect(readFileSync(join(root, name), 'utf8')).toBe('data');
+    for (const name of [old, raw]) expect(existsSync(join(root, name))).toBe(false);
+  });
   it('losslessly compresses a closed archive and preserves active, referenced, recent and linked files', () => {
     const root = realpathSync(mkdtempSync(join(tmpdir(), 'log-compression-')));
     temporary.push(root);
@@ -143,6 +164,28 @@ describe('server capacity and release retention', () => {
     symlinkSync('/old/open-file', join(proc, '123/fd/1'));
     expect(processReferences(proc)).toEqual(['node\n/old/dist/server.bundle.js', '/older/library.so', '/working', '/node', '/old/open-file']);
     expect(() => processReferences(join(root, 'missing-proc'))).toThrow();
+  });
+
+  it('counts a table shared by bundles and archives once and counts an independent copy separately', () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'egg-table-inventory-')));
+    temporary.push(root);
+    const paths = ['bundles/current', 'archive/old', 'archive/skylake', 'independent', 'symlink'].map(dir => {
+      mkdirSync(join(root, dir), { recursive: true });
+      return join(root, dir, 'egg-h8.dat');
+    });
+    const [active, old, skylake, copy, alias] = paths;
+    const data = Buffer.alloc(16 * 1024, 17);
+    writeFileSync(active, data);
+    linkSync(active, old);
+    linkSync(active, skylake);
+    writeFileSync(copy, data);
+    symlinkSync(active, alias);
+    const tables = inventoryEggTables(root);
+    expect(tables).toHaveLength(2);
+    expect(tables).toContainEqual({
+      bytes: statSync(active, { bigint: true }).blocks * 512n, links: 3n, paths: [active, old, skylake].sort(),
+    });
+    expect(tables).toContainEqual({ bytes: statSync(copy, { bigint: true }).blocks * 512n, links: 1n, paths: [copy] });
   });
 
   it('rejects the observed failure and yesterday\'s marginal capacity, admits recovered capacity, and scales with data', () => {

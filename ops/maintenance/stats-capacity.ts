@@ -1,9 +1,46 @@
 import { execFileSync } from 'node:child_process';
-import { statfsSync, statSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { lstatSync, readFileSync, statfsSync, statSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const GiB = 1024 ** 3;
+
+// Scope the walk to the system filesystem. A file can have names in both
+// release bundles and historical directories, all referring to the same blocks.
+export function inventoryEggTables(root: string) {
+  const paths = execFileSync('find', [
+    resolve(root), '-xdev', ...(process.platform === 'linux' ? ['-ignore_readdir_race'] : []),
+    '-name', 'egg-h8.dat', '-type', 'f', '-print0',
+  ], { encoding: 'utf8', timeout: 30_000 });
+  const tables = new Map<string, { bytes: bigint; links: bigint; paths: string[] }>();
+  for (const path of paths.split('\0').filter(Boolean).sort()) {
+    const file = lstatSync(path, { bigint: true, throwIfNoEntry: false });
+    if (!file?.isFile()) continue;
+    const key = `${file.dev}/${file.ino}`;
+    const table = tables.get(key) ?? { bytes: file.blocks * 512n, links: file.nlink, paths: [] };
+    table.paths.push(path);
+    tables.set(key, table);
+  }
+  return [...tables.values()];
+}
+
+export function reportEggTables(store: string, root = '/') {
+  const tables = inventoryEggTables(root);
+  if (!tables.length) return;
+  let currentPath: string | undefined;
+  try {
+    const { bundle } = JSON.parse(readFileSync(join(store, 'current.json'), 'utf8'));
+    currentPath = resolve(store, 'bundles', bundle, 'egg-h8.dat');
+  } catch (error) {
+    console.warn('CubeOpt current bundle unavailable:', error instanceof Error ? error.message : error);
+  }
+  const total = tables.reduce((sum, table) => sum + table.bytes, 0n);
+  console.log(`CubeOpt · 三阶云端最优解 · egg-h8.dat 文件明细：${tables.length} 份，合计 ${(Number(total) / GiB).toFixed(2)} GiB（勿与目录小计相加）`);
+  for (const table of tables) {
+    console.log(`  文件占用 ${(Number(table.bytes) / GiB).toFixed(2)} GiB；硬链接数 ${table.links}，找到的同名路径 ${table.paths.length} 个`);
+    for (const path of table.paths) console.log(`    ${path}${path === currentPath ? '（当前版本）' : ''}`);
+  }
+}
 
 export function capacityReport(available: number, historyHeap: number) {
   if (![available, historyHeap].every((value) => Number.isSafeInteger(value) && value >= 0)) throw new Error('Invalid disk capacity measurement');
@@ -18,7 +55,7 @@ export function capacityReport(available: number, historyHeap: number) {
 export function checkServerCapacity() {
   const command = (file: string, args: string[]) => execFileSync(file, args, { encoding: 'utf8', timeout: 30_000, maxBuffer: 2 * 1024 ** 2 }).trim();
   const result = command('sudo', ['-u', 'postgres', 'psql', '-XAt', '-v', 'ON_ERROR_STOP=1', '-d', 'cuberoot_db', '-c',
-    "SELECT json_build_object('dataDirectory', current_setting('data_directory'), 'historyHeap', GREATEST(pg_table_size('historical_ranks_snapshot'), pg_table_size('historical_ranks_monthly_snapshot')));"]);
+    "SELECT json_build_object('dataDirectory', current_setting('data_directory'), 'historyHeap', GREATEST(pg_table_size(COALESCE(to_regclass('historical_ranks_year_storage'), 'historical_ranks_snapshot'::regclass)), pg_table_size('historical_ranks_monthly_snapshot')));"]);
   const { dataDirectory, historyHeap } = JSON.parse(result);
   if (typeof dataDirectory !== 'string' || !dataDirectory.startsWith('/')) throw new Error('Invalid PostgreSQL data directory');
   // The exact importer currently measures /tmp. Refuse to claim protection when
@@ -33,9 +70,16 @@ export function checkServerCapacity() {
   const disk = statfsSync('/tmp');
   const report = capacityReport(disk.bavail * disk.bsize, historyHeap);
   console.log(JSON.stringify(report));
-  console.log(command('df', ['-h', '/tmp', dataDirectory]));
-  console.log(command('du', ['-xsh', '/root/core-api/releases', '/root/core-api/artifacts', '/root/core-api/.drive-storage', '/www/wwwroot/toolkit', '/var/lib/pgsql', '/var/log', '/tmp']));
-  if (!report.admitted) throw new Error(`Insufficient server disk space before WCA computation: available=${report.available}, required=${report.required}; reclaim old releases or expand storage. Import-time checks remain mandatory.`);
+  console.log(command('df', ['-h', '/tmp']));
+  // One du process shares its inode set across every directory in this subtotal.
+  console.log('主要目录去重小计（共享文件计入先列出的目录）');
+  console.log(command('du', ['-xshc', '/root/core-api/releases', '/root/core-api/artifacts', '/root/core-api/.drive-storage', '/root/core-api/.platform-media', '/www/wwwroot/toolkit', '/var/lib/pgsql', '/var/log', '/tmp']));
+  try {
+    reportEggTables(process.env.CUBEOPT_ARTIFACT_DIR || '/root/core-api/artifacts/cubeopt');
+  } catch (error) {
+    console.warn('CubeOpt table inventory unavailable:', error instanceof Error ? error.message : error);
+  }
+  if (!report.admitted) throw new Error(`Insufficient server disk space before WCA computation: available=${report.available}, required=${report.required}; review disk usage within the fixed 80 GiB system disk. Import-time checks remain mandatory.`);
   return report;
 }
 

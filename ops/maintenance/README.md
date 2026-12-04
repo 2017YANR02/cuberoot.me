@@ -8,10 +8,11 @@
   active logs, unknown names and existing gzip destinations are preserved. The
   service shares `/run/lock/cuberoot-logrotate.lock` with the deployed daily
   logrotate wrapper and skips a busy rotation. The daily wrapper waits for an
-  in-flight compression instead of skipping its daily run. Existing
-  rotation/retention and journald caps remain unchanged; `delaycompress` still
-  protects asynchronous nginx reopening, without leaving closed archives raw
-  until the next day's rotation. Root/proc inspection errors fail closed.
+  in-flight compression. Closed, dated CubeRoot access logs expire after seven
+  days, including archives left by retired hosts. The hourly check uses the UTC
+  rotation date and the last modification time and also covers gzip archives.
+  `delaycompress` protects asynchronous nginx reopening. Root/proc inspection
+  errors stop maintenance.
 - `cuberoot-package-cache-clean.timer` runs `dnf clean all` daily at 19:30 UTC
   (03:30 Beijing time, up to five minutes of jitter), before the scheduled stats
   run. It removes downloadable cache files, not installed packages or service data.
