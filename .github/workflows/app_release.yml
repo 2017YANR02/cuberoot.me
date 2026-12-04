@@ -297,6 +297,7 @@ jobs:
           ssh -i ~/.ssh/app_release -o BatchMode=yes -o StrictHostKeyChecking=yes "$DEPLOY_HOST" "mkdir -p /www/wwwroot/toolkit/downloads/$PLATFORM && flock /www/wwwroot/toolkit/downloads/$PLATFORM/.publish.lock node '$stage/publish-server.mjs' '$stage' '$PLATFORM'"
           curl --fail --silent --show-error "https://static.cuberoot.me/downloads/$PLATFORM/latest.json" > published.json
           node -e 'const fs=require("fs");const a=JSON.parse(fs.readFileSync("release-staging/latest.json"));const b=JSON.parse(fs.readFileSync("published.json"));if(a.versionCode!==b.versionCode||a.commit!==b.commit)process.exit(1)'
+          ssh -i ~/.ssh/app_release -o BatchMode=yes -o StrictHostKeyChecking=yes "$DEPLOY_HOST" "rm -r -- '$stage'"
 
   publish-play:
     needs: sign-android

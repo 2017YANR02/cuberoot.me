@@ -1,10 +1,36 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, writeFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { publish } from './publish-server.mjs';
+
+test('Android promotion and retry keep both APK addresses on one inode', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'cuberoot-apk-link-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const source = join(root, 'source'), base = join(root, 'downloads');
+  await mkdir(source);
+  const output = join(base, 'android');
+  await mkdir(output, { recursive: true });
+  const alias = join(output, 'latest.apk');
+  await writeFile(alias, 'previous version');
+  const name = 'CubeRoot-1.0.2-2.apk', data = Buffer.from('new APK');
+  await writeFile(join(source, name), data);
+  await writeFile(join(source, 'latest.json'), JSON.stringify({
+    versionName: '1.0.2', versionCode: 2, commit: 'a'.repeat(40), size: data.length,
+    sha256: createHash('sha256').update(data).digest('hex'), url: 'https://static.cuberoot.me/downloads/android/' + name,
+  }));
+  t.mock.method(globalThis, 'fetch', async () => new Response(data));
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await publish(source, 'android', base);
+    const stored = await stat(join(output, name));
+    assert.equal((await stat(alias)).ino, stored.ino);
+    assert.equal(stored.nlink, 2);
+    assert.deepEqual(await readFile(alias), data);
+    await assert.rejects(stat(alias + '.next'), { code: 'ENOENT' });
+  }
+});
 
 test('Windows promotion preserves the old manifest on public verification failure and never downgrades', async () => {
   const root = await mkdtemp(join(tmpdir(), 'cuberoot-publish-'));

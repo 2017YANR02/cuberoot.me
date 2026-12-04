@@ -1,6 +1,6 @@
 /** Executed on the static host under flock. No credentials or shell interpolation. */
 import { createHash } from 'node:crypto';
-import { copyFile, link, mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
+import { link, mkdir, readFile, rename, rm, unlink, writeFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -39,8 +39,14 @@ export async function publish(directory, platform, base = '/www/wwwroot/toolkit/
   await mkdir(archive, { recursive: true });
   await writeFile(join(archive, 'latest.json'), JSON.stringify(metadata) + '\n', { mode: 0o644 });
   if (platform === 'android') {
-    await copyFile(join(target, basename(metadata.url)), join(target, 'latest.apk.next'));
-    await rename(join(target, 'latest.apk.next'), join(target, 'latest.apk'));
+    const pending = join(target, 'latest.apk.next');
+    await rm(pending, { force: true });
+    await link(join(target, basename(metadata.url)), pending);
+    try { await rename(pending, join(target, 'latest.apk')); }
+    finally {
+      // On a retry POSIX rename can succeed without removing a same-inode source.
+      await rm(pending, { force: true });
+    }
   }
   await writeFile(join(target, 'latest.json.next'), JSON.stringify(metadata) + '\n', { mode: 0o644 });
   await rename(join(target, 'latest.json.next'), manifestPath);
