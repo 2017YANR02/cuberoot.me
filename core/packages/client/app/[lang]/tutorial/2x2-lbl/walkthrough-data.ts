@@ -69,7 +69,7 @@ function insertCorner(read: ReadState, title: Text, home: number, left: boolean,
     return {
       title, alg: join(align, alg), formula: trigger,
       note: {
-        zh: `${align ? `先做 ${align}，把角块摆到${sideZh}` : `角块已在${sideZh}`}。做 ${repeats} 次${handZh}「上勾下回」，直到白格朝下、侧色对齐。`,
+        zh: `${align ? `先做 ${align}，把角块摆到${sideZh}` : `角块已在${sideZh}`}。做 ${repeats} 次${handZh}“上勾下回”，直到白格朝下、侧色对齐。`,
         en: `${align ? `Use ${align} to bring the corner to the ${sideEn}` : `The corner is already at the ${sideEn}`}. Do the ${handEn} trigger ${repeats === 1 ? 'once' : `${repeats} times`} to face white down and line up the side colors.`,
       },
     };

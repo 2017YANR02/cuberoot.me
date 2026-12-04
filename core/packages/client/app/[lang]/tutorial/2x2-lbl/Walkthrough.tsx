@@ -69,8 +69,7 @@ type Observation = {
 };
 
 function placementInstruction(turn: string): Text {
-  const notation = turn.replace("'", '′');
-  return { zh: `转体 ${notation}`, en: `Rotate the cube ${notation}` };
+  return { zh: `转体 ${turn}`, en: `Rotate the cube ${turn}` };
 }
 
 function matchingSides(stickers: CubeData) {

@@ -183,8 +183,8 @@ export default function RecognitionVideo({ orientation, setup, positionIndex }: 
   const scene = onTop ? (onRight ? FL_VIEWS.mixed : FL_VIEWS.top) : FL_VIEWS.bottom;
   const find = { zh: `先找出${reference.zh}，它就是第三角块`, en: `Find the ${reference.en}. That is the third corner.` };
   const explain = onTop
-    ? { zh: '看整颗角块在魔方的上排，所以选「顶层」', en: 'The whole corner is in the upper row, so choose Top layer.' }
-    : { zh: '看整颗角块在魔方的下排，所以选「底层」', en: 'The whole corner is in the lower row, so choose Bottom layer.' };
+    ? { zh: '看整颗角块在魔方的上排，所以选“顶层”', en: 'The whole corner is in the upper row, so choose Top layer.' }
+    : { zh: '看整颗角块在魔方的下排，所以选“底层”', en: 'The whole corner is in the lower row, so choose Bottom layer.' };
 
   return <FirstLayerVideo label={layerGuideLabel} length={2 * layerSceneDuration}
     renderScene={({ time, ...playback }) => {
