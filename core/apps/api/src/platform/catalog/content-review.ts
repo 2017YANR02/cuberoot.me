@@ -1,6 +1,7 @@
 import { platformQuery, type PlatformDb } from '../db.js';
 import { badRequest, conflict } from '../errors.js';
 import { enumField, type JsonObject } from '../validation.js';
+import { requirePublicCourseInstructors } from './course-access.js';
 
 export function requiresContentReview(admin: boolean, status: string): boolean {
   return !admin && (status === 'published' || status === 'unlisted');
@@ -37,6 +38,9 @@ export async function submitContentReview(db: PlatformDb, input: {
   courseId: string; lessonId?: string; quizId?: string; baseRevision: number; candidateRevision: number;
   targetStatus: string; metadata: Record<string, unknown>; userId: number | null;
 }) {
+  if (!input.lessonId && !input.quizId) {
+    await requirePublicCourseInstructors(db, input.courseId, input.userId, input.targetStatus === 'published');
+  }
   await withdrawPendingContentReview(db, input.courseId, input.lessonId ?? null, false, input.quizId ?? null);
   const rows = await platformQuery<{ id: string }>(db, `
     INSERT INTO platform_content_reviews

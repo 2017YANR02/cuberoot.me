@@ -2,13 +2,15 @@ import { requirePlatformActor } from '../auth.js';
 import { platformQuery, platformDb, courseEntitlementPredicate, findCourseReviewEntitlement, type PlatformDb } from '../db.js';
 import { badRequest, notFound } from '../errors.js';
 import { publicCache, privateNoStore } from '../http.js';
-import { pagination, resourceId, integerField, positiveIntegerParam } from '../validation.js';
+import { pagination, resourceId, positiveIntegerParam } from '../validation.js';
+import { platformLessonCoverToken } from '../media_access.js';
 import { courseKey } from './course-access.js';
 import { COURSE_PRESENTATION, COURSE_PROJECTION } from './course-fields.js';
 import { type Hono } from 'hono';
 
 const REVIEW_PAGE_SIZE = 10;
 const MAX_REVIEW_PAGE = 10000;
+type CourseOutlineLesson = { id: string; accessScope: string; coverId: string | null; revision: number };
 // Keep the list and detail views on the same public instructor identity.
 // A published course uses the chosen author name even when its teaching
 // directory page is hidden; hidden profiles never receive a public link.
@@ -18,11 +20,11 @@ const PUBLIC_COURSE_INSTRUCTORS = `
     'displayName', COALESCE(NULLIF(t.name_zh, ''), NULLIF(t.name_en, ''), i.display_name_snapshot),
     'displayNameZh', COALESCE(NULLIF(t.name_zh, ''), NULLIF(t.name_en, ''), i.display_name_snapshot),
     'displayNameEn', COALESCE(NULLIF(t.name_en, ''), NULLIF(t.name_zh, ''), i.display_name_snapshot),
-    'teacherEntryId', CASE WHEN t.is_visible THEN t.id ELSE NULL END, 'role', co.role
+    'teacherEntryId', CASE WHEN t.is_visible AND i.user_id IS NOT NULL THEN t.id ELSE NULL END, 'role', co.role
   ) ORDER BY CASE co.role WHEN 'owner' THEN 0 ELSE 1 END, i.display_name_snapshot)
   FROM platform_course_owners co JOIN platform_instructors i ON i.id = co.instructor_id
   LEFT JOIN teacher_directory_entries t ON t.id = i.teacher_entry_id AND t.kind = 'teacher'
-  WHERE co.course_id = c.id AND co.status = 'active' AND i.status = 'active'), '[]'::jsonb) AS instructors
+  WHERE co.course_id = c.id AND co.status = 'active' AND i.status = 'active' AND co.role IN ('owner', 'co_instructor')), '[]'::jsonb) AS instructors
 `;
 const PUBLIC_COURSE_LESSON_COUNT = `
   (SELECT COUNT(*)::int FROM platform_lessons l
@@ -67,10 +69,7 @@ export function registerPublicRoutes(platformCatalogRoutes: Hono): void {
         FROM platform_lessons l
         JOIN platform_lesson_revisions lr ON lr.lesson_id=l.id AND lr.revision=l.current_revision
         WHERE l.course_id=c.id AND l.status='published' AND l.access_scope='public'
-          AND CASE WHEN l.lesson_type IS NOT NULL THEN l.lesson_type='core'
-            ELSE NOT (l.slug ~* '^intro(duction)?-' OR COALESCE(NULLIF(lr.title_zh,''),lr.title_en) ~* '^(引言|先导课|Introduction)')
-          END
-        ORDER BY l.ordinal, l.id LIMIT 1
+        ORDER BY (lr.media_id IS NOT NULL) DESC, l.ordinal, l.id LIMIT 1
       ) trial ON TRUE
       WHERE c.status='published'
         AND ($2='' OR (${COURSE_PRESENTATION}->'tags') ? ('puzzle:'||$2))
@@ -84,7 +83,7 @@ export function registerPublicRoutes(platformCatalogRoutes: Hono): void {
             (SELECT string_agg(concat_ws(' ', i.display_name_snapshot, t.name_zh, t.name_en), ' ')
              FROM platform_course_owners o JOIN platform_instructors i ON i.id=o.instructor_id
              LEFT JOIN teacher_directory_entries t ON t.id=i.teacher_entry_id
-             WHERE o.course_id=c.id AND o.status='active' AND i.status='active')
+             WHERE o.course_id=c.id AND o.status='active' AND o.role IN ('owner', 'co_instructor') AND i.status='active')
           )), lower(term))=0
         )
     `;
@@ -140,15 +139,18 @@ export function registerPublicRoutes(platformCatalogRoutes: Hono): void {
       return c.json({ course: { id: course.id, ...page } });
     }
     const actor = c.req.query('includeAccess') === '1' ? await requirePlatformActor(c) : null;
-    const rows = await platformQuery<{ id: string } & Record<string, unknown>>(db, `
+    const rows = await platformQuery<{ id: string; lessons: CourseOutlineLesson[] } & Record<string, unknown>>(db, `
       SELECT ${COURSE_PROJECTION},
         COALESCE((SELECT jsonb_agg(jsonb_build_object(
           'id', l.id::text, 'slug', l.slug, 'ordinal', l.ordinal, 'lessonType', l.lesson_type,
           'titleZh', lr.title_zh, 'titleEn', lr.title_en,
-          'durationSeconds', lr.duration_seconds, 'accessScope', l.access_scope
+          'durationSeconds', lr.duration_seconds, 'accessScope', l.access_scope,
+          'hasVideo', lr.media_id IS NOT NULL, 'coverId', cover.id::text, 'revision', lr.revision,
+          'hasQuiz', EXISTS (SELECT 1 FROM platform_quizzes q WHERE q.lesson_id = l.id AND q.status = 'published' AND q.current_revision IS NOT NULL)
         ) ORDER BY l.ordinal)
         FROM platform_lessons l
         JOIN platform_lesson_revisions lr ON lr.lesson_id = l.id AND lr.revision = l.current_revision
+        LEFT JOIN platform_media_assets cover ON cover.id = lr.cover_media_id AND cover.status = 'ready' AND cover.access_scope IN ('public', 'entitled')
         WHERE l.course_id = c.id AND l.status = 'published'), '[]'::jsonb) AS lessons,
         ${PUBLIC_COURSE_INSTRUCTORS}, ${PUBLIC_COURSE_LESSON_COUNT}
       ${PUBLIC_COURSE_BY_KEY}
@@ -168,7 +170,7 @@ export function registerPublicRoutes(platformCatalogRoutes: Hono): void {
         FROM platform_course_reviews WHERE course_id = $1::uuid AND status = 'published'
       `, [course.id]),
       readCourseReviewPage(db, course.id, reviewPage),
-      actor ? platformQuery(db, `
+      actor ? platformQuery<{ id: string; status: string | null }>(db, `
         SELECT lesson.id::text AS id, progress.status AS status
         FROM platform_lessons lesson
         LEFT JOIN platform_lesson_progress progress ON progress.lesson_id = lesson.id AND progress.user_id = $1
@@ -182,7 +184,15 @@ export function registerPublicRoutes(platformCatalogRoutes: Hono): void {
         FROM platform_course_reviews WHERE user_id = $1 AND course_id = $2::uuid
       `, [actor.userId, course.id]) : null,
     ]);
-    const result: Record<string, unknown> = { ...course, ...reviews, reviewSummary: summary[0] };
+    const accessibleLessons = new Set(lessonAccess?.map(lesson => lesson.id));
+    const lessons = (course.lessons ?? []).map(({ coverId, revision, ...lesson }) => {
+      if (!coverId) return lesson;
+      const path = `/v1/platform/lessons/${encodeURIComponent(lesson.id)}/cover`;
+      if (lesson.accessScope === 'public') return { ...lesson, posterUrl: path };
+      const token = accessibleLessons.has(lesson.id) ? platformLessonCoverToken(lesson.id, revision, coverId) : undefined;
+      return token ? { ...lesson, posterUrl: `${path}?${new URLSearchParams({ token })}` } : lesson;
+    });
+    const result: Record<string, unknown> = { ...course, lessons, ...reviews, reviewSummary: summary[0] };
     if (lessonAccess) result.lessonAccess = lessonAccess;
     if (actor) {
       result.canReview = Boolean(reviewEntitlement);
@@ -201,7 +211,7 @@ export function registerPublicRoutes(platformCatalogRoutes: Hono): void {
       SELECT l.course_id::text, l.access_scope,
         l.id::text AS id, l.slug, l.ordinal, l.status, l.lesson_type AS "lessonType", l.access_scope AS "accessScope",
         lr.revision, lr.title_zh AS "titleZh", lr.title_en AS "titleEn",
-        lr.body_zh AS "bodyZh", lr.body_en AS "bodyEn",
+        lr.body_zh AS "bodyZh", lr.body_en AS "bodyEn", lr.body_zh->'videoChapters' AS "videoChapters",
         lr.media_id::text AS "mediaId", lr.duration_seconds AS "durationSeconds",
         q.id::text AS "quizId", qr.title_zh AS "quizTitleZh", qr.title_en AS "quizTitleEn",
         qr.passing_score_bps AS "passingScoreBps", qr.max_attempts AS "maxAttempts",
@@ -232,13 +242,14 @@ export function registerPublicRoutes(platformCatalogRoutes: Hono): void {
   });
 
   platformCatalogRoutes.get('/platform/teachers/:id/courses', async c => {
-    const id = integerField({id:c.req.param('id')},'id',{required:true,min:1})!;
+    const id = positiveIntegerParam(c.req.param('id'));
     const rows=await platformQuery(platformDb(),`SELECT ${COURSE_PROJECTION}
       FROM platform_courses c JOIN platform_course_revisions r ON r.course_id=c.id AND r.revision=c.current_revision
       WHERE c.status='published' AND EXISTS(SELECT 1 FROM platform_course_owners o JOIN platform_instructors i ON i.id=o.instructor_id
         JOIN teacher_directory_entries t ON t.id=i.teacher_entry_id AND t.kind='teacher' AND t.is_visible=TRUE
-        WHERE o.course_id=c.id AND o.status='active' AND i.status='active' AND i.user_id IS NOT NULL AND i.teacher_entry_id=$1)
-      ORDER BY c.published_at DESC`,[id]);
+        WHERE o.course_id=c.id AND o.status='active' AND o.role IN ('owner', 'co_instructor')
+          AND i.status='active' AND i.user_id IS NOT NULL AND i.teacher_entry_id=$1)
+      ORDER BY c.published_at DESC, c.id`,[id]);
     publicCache(c,rows.length>0);return c.json({items:rows});
   });
 }

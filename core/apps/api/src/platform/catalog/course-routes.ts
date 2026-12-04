@@ -13,7 +13,7 @@ import { isPlatformIntroductionLesson, platformTrialLessonIds } from '@cuberoot/
 import { notFound, badRequest, conflict } from '../errors.js';
 import { privateNoStore } from '../http.js';
 import { booleanField, pagination, positiveIntegerParam, readJsonObject } from '../validation.js';
-import { requiredParam, authorizeCourseWrite } from './course-access.js';
+import { requiredParam, authorizeCourseWrite, requirePublicCourseInstructors } from './course-access.js';
 import { COURSE_PRESENTATION, courseProjection, courseFields, requireBilingualTitle, hashJson } from './course-fields.js';
 import { requiresContentReview, contentReviewIntent, nextContentRevision, submitContentReview, withdrawPendingContentReview, assertNoPendingContentReview } from './content-review.js';
 import { type Context, type Hono } from 'hono';
@@ -55,9 +55,11 @@ async function listManagedCourses(c: Context, admin: boolean): Promise<Response>
         'titleZh', lr.title_zh, 'titleEn', lr.title_en,
         'coverMediaId', lr.cover_media_id::text, 'bodyZh', CASE WHEN $2::text IS NOT NULL THEN lr.body_zh END,
         'bodyEn', CASE WHEN $2::text IS NOT NULL THEN lr.body_en END,
+        'videoChapters', CASE WHEN $2::text IS NOT NULL THEN lr.body_zh->'videoChapters' END,
         'reviewId', lreview.id::text, 'reviewStatus', lreview.status, 'reviewNote', lreview.decision_note,
         'reviewBase', CASE WHEN $2::text IS NOT NULL AND llive.status='published' AND lreview.id IS NOT NULL THEN jsonb_build_object(
           'titleZh', llive.title_zh, 'titleEn', llive.title_en, 'bodyZh', llive.body_zh, 'bodyEn', llive.body_en,
+          'videoChapters', llive.body_zh->'videoChapters',
           'mediaId', llive.media_id::text, 'coverMediaId', llive.cover_media_id::text,
           'status', l.status, 'accessScope', l.access_scope, 'lessonType', l.lesson_type
         ) END, 'reviewMetadata', lreview.metadata, 'reviewTargetStatus', lreview.target_status, 'reviewSubmittedAt', lreview.submitted_at,
@@ -222,16 +224,23 @@ async function updateCourse(c: Context, admin: boolean): Promise<Response> {
     await assertNoPendingContentReview(db, id, null);
     const status = input.status ?? String(old.status);
     const reviewRequired = requiresContentReview(admin, status);
+    if (admin && status === 'published') await requirePublicCourseInstructors(db, id, null, true);
     const historicalSelection = platformTrialLessonIds(old.livePresentation);
     const editingCandidate = old.status !== 'archived' && ['rejected','withdrawn'].includes(String(old.editingReviewStatus));
-    const candidateSelection = editingCandidate ? platformTrialLessonIds(old.presentation) : undefined;
     const requestedSelection = platformTrialLessonIds(input.presentation);
     const explicitSelection = booleanField(body, 'trialSelectionChanged') === true;
     // Older clients may submit an unchanged selection from a sealed live revision.
     const staleSnapshot = !editingCandidate && !explicitSelection && historicalSelection !== undefined
       && JSON.stringify(requestedSelection) === JSON.stringify([...historicalSelection].sort());
-    const selection = staleSnapshot ? undefined : requestedSelection ?? candidateSelection;
+    // Only legacy clients submit a course-wide selection; course edits otherwise leave lesson access alone.
+    const selection = staleSnapshot ? undefined : requestedSelection;
     const presentation = { ...(input.presentation ?? old.presentation as Record<string, unknown> ?? {}) };
+    if (input.presentation && old.presentation && typeof old.presentation === 'object') {
+      for (const key of ['target', 'targetZh', 'targetEn']) {
+        const value = (old.presentation as Record<string, unknown>)[key];
+        if (typeof value === 'string') presentation[key] = value;
+      }
+    }
     delete presentation.trialLessonIds;
     let trialSelectionBase: string[] | undefined;
     if (selection !== undefined) {

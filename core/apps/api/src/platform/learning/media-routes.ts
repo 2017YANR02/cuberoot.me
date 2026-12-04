@@ -2,7 +2,7 @@ import { requirePlatformActor } from '../auth.js';
 import { platformDb, platformQuery, requireCourseEntitlement } from '../db.js';
 import { badRequest, notFound, PlatformApiError } from '../errors.js';
 import { privateNoStore } from '../http.js';
-import { verifyPlatformMediaToken, servePlatformMedia, createPlatformMediaToken } from '../media_access.js';
+import { verifyPlatformMediaToken, servePlatformMedia, createPlatformMediaToken, platformLessonCoverToken } from '../media_access.js';
 import { resourceId } from '../validation.js';
 import { type Context, type Hono } from 'hono';
 
@@ -70,16 +70,12 @@ export function registerMediaRoutes(platformLearningRoutes: Hono): void {
     const accessUrl = new URL(c.req.url);
     accessUrl.search = '';
     accessUrl.searchParams.set('token', signed.token);
+    const posterToken = lesson.cover_id && platformLessonCoverToken(lessonId, revision, lesson.cover_id);
     let posterUrl: string | null = null;
-    if (lesson.cover_id) {
-      const poster = createPlatformMediaToken({
-        mediaId: lesson.cover_id,
-        binding: `lesson-cover:${lessonId}:${revision}`,
-      });
+    if (posterToken) {
       const url = new URL(c.req.url);
       url.pathname = url.pathname.replace(/\/media$/, '/cover');
-      url.search = '';
-      url.searchParams.set('token', poster.token);
+      url.search = new URLSearchParams({ token: posterToken }).toString();
       posterUrl = url.toString();
     }
     privateNoStore(c);

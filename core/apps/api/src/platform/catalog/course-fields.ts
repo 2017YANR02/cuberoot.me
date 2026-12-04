@@ -18,7 +18,7 @@ function coursePresentation(value: unknown): Record<string, unknown> | undefined
   if (value === undefined) return undefined;
   if (!isObject(value)) badRequest('presentation must be an object');
   const result: Record<string, unknown> = {};
-  for (const key of ['level','levelZh','levelEn','target','targetZh','targetEn','format','coverUrl','mobileCoverUrl','previewUrl','nextLiveAt']) {
+  for (const key of ['level','levelZh','levelEn','format','coverUrl','mobileCoverUrl','previewUrl','nextLiveAt']) {
     const text = stringField(value,key,{max:2048});
     if (text && ['coverUrl','mobileCoverUrl','previewUrl'].includes(key)) {
       const sitePath = key === 'mobileCoverUrl' ? /^\/(?![/\\])/.test(text) : text.startsWith('/');

@@ -5,7 +5,7 @@
 import { Hono } from 'hono';
 import type { Context } from 'hono';
 import { getIp } from '../utils/analytics_helpers.js';
-import { query } from '../db/connection.js';
+import { query, withTransaction, type QueryRunner } from '../db/connection.js';
 import { PUBLIC_DIRECTORY_ENTRY_PREDICATE } from '../platform/db.js';
 import { cleanText, cleanContacts, cleanImages, isHttpUrl, readDraft, validateDraft, type DirectoryDraft, type DirectoryImage, type DirectoryContacts, type EntryKind, type TeachingMode } from '../utils/teacher-directory-draft.js';
 import {
@@ -254,6 +254,25 @@ async function requireOwnedTeacherEntry(id: number, user: WcaUser, admin: boolea
   const rows = await query<DirectoryRow>(`SELECT ${COLUMNS} FROM teacher_directory_entries t WHERE id = ?${admin ? '' : ` AND owner_key=? AND ${DIRECTORY_OWNER_PREDICATE}`}`, admin ? [id] : [id, user.wcaId, user.wcaId]);
   if (rows.length === 0 || (!admin && rows[0].owner_key !== user.wcaId)) return null;
   return rows[0];
+}
+
+async function updateDirectoryVisibility<T>(id: number, hidingTeacher: boolean, update: (run: QueryRunner) => Promise<T>): Promise<T | null> {
+  if (!hidingTeacher) return update(query);
+  return withTransaction(async run => {
+    const [entry] = await run<{ is_visible: boolean }>('SELECT is_visible FROM teacher_directory_entries WHERE id=? FOR UPDATE', [id]);
+    if (!entry?.is_visible) return update(run);
+    const [course] = await run<{ published: boolean }>(`SELECT EXISTS (
+      SELECT 1 FROM platform_instructors i JOIN platform_course_owners o ON o.instructor_id=i.id
+      JOIN platform_courses c ON c.id=o.course_id
+      WHERE i.teacher_entry_id=? AND i.status='active' AND i.user_id IS NOT NULL
+        AND o.status='active' AND o.role IN ('owner','co_instructor') AND c.status='published'
+    ) AS published`, [id]);
+    return course?.published ? null : update(run);
+  });
+}
+
+function publicCoursesRequireProfile(c: Context) {
+  return c.json({ error: 'Published courses require a visible instructor profile', code: 'public_courses_require_visible_profile' }, 409);
 }
 
 function toJson(row: DirectoryRow, withOwner = false) {
@@ -526,7 +545,7 @@ teacherDirectoryRoutes.put('/teachers/:id', async (c) => {
   if (draft.kind !== existing[0].kind) return c.json({ error: 'Directory entry type cannot be changed', code: 'kind_immutable' }, 400);
   const error = validateDraft(draft) ?? await validateImageOwnership(draft.images, user, admin);
   if (error) return c.json({ error: 'Invalid directory entry', code: error }, 400);
-  const rows = await query<DirectoryRow>(
+  const rows = await updateDirectoryVisibility(id, draft.kind === 'teacher' && !draft.isVisible, run => run<DirectoryRow>(
     `UPDATE teacher_directory_entries t SET
        kind = ?, name_zh = ?, name_en = ?, location_zh = ?, location_en = ?,
        description_zh = ?, description_en = ?, specialties_zh = ?::jsonb,
@@ -539,7 +558,8 @@ teacherDirectoryRoutes.put('/teachers/:id', async (c) => {
       draft.teachingMode, draft.contacts, draft.images, draft.contact, draft.website, draft.wcaId || null,
       admin ? draft.isCurated : existing[0].is_curated, draft.isVisible, id, ...(admin ? [] : [user.wcaId,user.wcaId]),
     ],
-  );
+  ));
+  if (rows === null) return publicCoursesRequireProfile(c);
   if (!rows[0]) return c.json({ error: 'Cannot edit this canonical directory entry' }, 403);
   return c.json({ entry: toJson(rows[0], true) });
 });
@@ -560,7 +580,8 @@ teacherDirectoryRoutes.delete('/teachers/:id', async (c) => {
   }
   if (!admin && !await requireOwnedTeacherEntry(id,user,admin)) return c.json({ error: 'Cannot edit this canonical directory entry' }, 403);
   if (rows[0].kind === 'teacher') {
-    const hidden = await query(`UPDATE teacher_directory_entries t SET is_visible=FALSE WHERE id = ?${admin ? '' : ` AND owner_key=? AND ${DIRECTORY_OWNER_PREDICATE}`} RETURNING id`, admin ? [id] : [id,user.wcaId,user.wcaId]);
+    const hidden = await updateDirectoryVisibility(id, true, run => run(`UPDATE teacher_directory_entries t SET is_visible=FALSE WHERE id = ?${admin ? '' : ` AND owner_key=? AND ${DIRECTORY_OWNER_PREDICATE}`} RETURNING id`, admin ? [id] : [id,user.wcaId,user.wcaId]));
+    if (hidden === null) return publicCoursesRequireProfile(c);
     if (!hidden.length) return c.json({ error: 'Cannot hide this canonical directory entry' }, 403);
   } else await query('DELETE FROM teacher_directory_entries WHERE id = ?', [id]);
   return c.json({ ok: true });

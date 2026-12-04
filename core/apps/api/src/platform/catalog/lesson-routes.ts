@@ -8,6 +8,7 @@ import { driveVideoNodeId, driveVideoMediaId, cleanupUnattachedCourseVideo } fro
 import { requiresContentReview, contentReviewIntent, nextContentRevision, submitContentReview, assertNoPendingContentReview } from './content-review.js';
 import { courseDriveUploadHandlers } from '../../routes/drive.js';
 import { type Context, type Hono } from 'hono';
+import { normalizePlatformLessonVideoChapters } from '@cuberoot/shared/platform';
 
 const LESSON_STATUSES = ['draft', 'published', 'archived'] as const;
 
@@ -26,11 +27,25 @@ function lessonFields(body: JsonObject, required: boolean) {
     titleZh: stringField(body, 'titleZh', { max: 240 }),
     titleEn: stringField(body, 'titleEn', { max: 240 }),
     bodyZh, bodyEn,
+    videoChapters: body.videoChapters,
     durationSeconds: body.durationSeconds === null ? null : integerField(body, 'durationSeconds', { min: 0, max: 86_400 }),
     driveVideo: driveVideoNodeId(body.driveVideo),
     status: enumField(body, 'status', LESSON_STATUSES),
     accessScope: enumField(body, 'accessScope', ACCESS_SCOPES),
   };
+}
+
+// Store lesson-wide video metadata in the existing structured revision body, once for both languages.
+// The same immutable body is carried through cover changes, review and approval.
+function lessonBodyWithVideoChapters(body: unknown, source: unknown, hasVideo: boolean, duration: number | null) {
+  const content = { ...(isObject(body) ? body : {}) };
+  delete content.videoChapters;
+  if (source === undefined) return content;
+  const chapters = normalizePlatformLessonVideoChapters(source, duration);
+  if (!chapters) badRequest('Video chapters need a title and unique, increasing start times within the video');
+  if (chapters.length && !hasVideo) badRequest('Video chapters require a video lesson');
+  if (chapters.length) content.videoChapters = chapters;
+  return content;
 }
 
 async function saveLesson(c: Context, admin: boolean, creating: boolean): Promise<Response> {
@@ -72,17 +87,19 @@ async function saveLesson(c: Context, admin: boolean, creating: boolean): Promis
       const reviewRequired = requiresContentReview(admin, requestedStatus);
       const status = reviewRequired ? 'draft' : requestedStatus;
       const revisionStatus = status === 'published' ? 'published' : 'draft';
+      const accessScope = input.accessScope ?? 'entitled';
       const ordinal = input.appendToCourse
         ? Number((await platformQuery<{ ordinal: number }>(db, 'SELECT COALESCE(MAX(ordinal), 0) + 1 AS ordinal FROM platform_lessons WHERE course_id = $1::uuid', [id]))[0]?.ordinal)
         : input.ordinal;
       if (ordinal == null || !Number.isSafeInteger(ordinal) || ordinal > 1_000_000) badRequest('Lesson order is out of range');
+      const bodyZh = lessonBodyWithVideoChapters(input.bodyZh, input.videoChapters, Boolean(input.driveVideo), input.durationSeconds ?? null);
       const mediaId = input.driveVideo ? await driveVideoMediaId(db, actor, input.driveVideo, onStage) : null;
       try {
         const rows = await platformQuery<{ id: string }>(db, `
           INSERT INTO platform_lessons (course_id, slug, ordinal, status, access_scope, lesson_type, current_revision)
           VALUES ($1::uuid, $2, $3, $4, $5, $6, 1) RETURNING id::text AS id
-        `, [id, input.slug, ordinal, status, input.accessScope ?? (input.lessonType === 'introduction' ? 'public' : 'entitled'), input.lessonType ?? null]);
-        const revision = { ...newTitle!, bodyZh: input.bodyZh ?? {}, bodyEn: input.bodyEn ?? {}, mediaId };
+        `, [id, input.slug, ordinal, status, accessScope, input.lessonType ?? null]);
+        const revision = { ...newTitle!, bodyZh, bodyEn: input.bodyEn ?? {}, mediaId };
         await platformQuery(db, `
           INSERT INTO platform_lesson_revisions (
             lesson_id, revision, title_zh, title_en, body_zh, body_en, media_id, duration_seconds,
@@ -92,7 +109,7 @@ async function saveLesson(c: Context, admin: boolean, creating: boolean): Promis
         `, [rows[0].id, revision.titleZh, revision.titleEn, revision.bodyZh, revision.bodyEn,
           mediaId, input.durationSeconds ?? null, revisionStatus, hashJson(revision), actor.userId]);
         if (reviewRequired) await submitContentReview(db, { courseId: id, lessonId: rows[0].id, baseRevision: 1, candidateRevision: 1,
-          targetStatus: requestedStatus, userId: actor.userId, metadata: { slug: input.slug, ordinal, accessScope: input.accessScope ?? (input.lessonType === 'introduction' ? 'public' : 'entitled'), lessonType: input.lessonType ?? null } });
+          targetStatus: requestedStatus, userId: actor.userId, metadata: { slug: input.slug, ordinal, accessScope, lessonType: input.lessonType ?? null } });
         return { status: 201, body: { lesson: { ...rows[0], status, reviewStatus: reviewRequired ? 'pending' : null } }, resourceType: 'lesson', resourceId: rows[0].id };
       } catch (error) {
         if (isPostgresConflict(error)) conflict('Lesson slug or order conflicts with an existing lesson');
@@ -114,11 +131,17 @@ async function saveLesson(c: Context, admin: boolean, creating: boolean): Promis
     const old = found[0];
     if (!old) notFound('Lesson');
     await assertNoPendingContentReview(db, id, String(old.id));
+    const replacingVideo = Boolean(input.driveVideo && input.driveVideo !== old.driveNodeId);
+    const previousChapters = isObject(old.bodyZh) ? old.bodyZh.videoChapters : undefined;
+    const duration = input.durationSeconds === undefined ? (replacingVideo ? null : old.durationSeconds as number | null) : input.durationSeconds;
     const revision = {
       ...requireBilingualTitle(input.titleZh ?? String(old.titleZh), input.titleEn ?? String(old.titleEn)),
-      bodyZh: input.bodyZh ?? old.bodyZh, bodyEn: input.bodyEn ?? old.bodyEn,
+      bodyZh: lessonBodyWithVideoChapters(input.bodyZh ?? old.bodyZh,
+        input.videoChapters === undefined ? (replacingVideo ? undefined : previousChapters) : input.videoChapters,
+        Boolean(input.driveVideo || old.mediaId), duration),
+      bodyEn: input.bodyEn ?? old.bodyEn,
     };
-    const accessScope = input.accessScope ?? (input.lessonType === 'introduction' && old.lessonType !== 'introduction' ? 'public' : old.accessScope);
+    const accessScope = input.accessScope ?? old.accessScope;
     const status = input.status ?? String(old.status);
     const reviewRequired = requiresContentReview(admin, status);
     const revisionStatus = !reviewRequired && status === 'published' ? 'published' : 'draft';
@@ -133,7 +156,7 @@ async function saveLesson(c: Context, admin: boolean, creating: boolean): Promis
       ) VALUES ($1::uuid, $2, $3, $4, $5::jsonb, $6::jsonb, $7::uuid, $8::uuid, $9, $10, decode($11, 'hex'), $12,
         CASE WHEN $10::varchar = 'published' THEN $12::bigint ELSE NULL END, CASE WHEN $10::varchar = 'published' THEN NOW() ELSE NULL END)
     `, [old.id, nextRevision, revision.titleZh, revision.titleEn, revision.bodyZh, revision.bodyEn,
-      mediaId, coverMediaId, input.durationSeconds === undefined ? old.durationSeconds : input.durationSeconds,
+      mediaId, coverMediaId, duration,
       revisionStatus, hashJson(revisionWithMedia), actor.userId]);
     if (reviewRequired) {
       const reviewId = await submitContentReview(db, { courseId: id, lessonId: String(old.id), baseRevision: Number(old.currentRevision),

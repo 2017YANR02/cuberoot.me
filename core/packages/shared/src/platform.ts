@@ -56,6 +56,34 @@ export function platformTrialLessonIds(presentation: unknown): string[] | undefi
   const ids = (presentation as Record<string, unknown>).trialLessonIds;
   return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : undefined;
 }
+
+export interface PlatformLessonVideoChapter {
+  startSeconds: number;
+  titleZh: string;
+  titleEn: string;
+}
+
+export const MAX_PLATFORM_LESSON_VIDEO_CHAPTERS = 100;
+export const MAX_PLATFORM_LESSON_CHAPTER_TITLE = 120;
+
+export function normalizePlatformLessonVideoChapters(input: unknown, duration?: number | null): PlatformLessonVideoChapter[] | null {
+  if (!Array.isArray(input) || input.length > MAX_PLATFORM_LESSON_VIDEO_CHAPTERS) return null;
+  const chapters: PlatformLessonVideoChapter[] = [];
+  let previousStart = -1;
+  for (const value of input) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+    const { startSeconds, titleZh, titleEn } = value as Record<string, unknown>;
+    if (typeof startSeconds !== 'number' || !Number.isInteger(startSeconds) || startSeconds <= previousStart
+      || startSeconds >= 86400 || (duration != null && startSeconds >= duration)) return null;
+    if ((titleZh != null && typeof titleZh !== 'string') || (titleEn != null && typeof titleEn !== 'string')) return null;
+    const zh = typeof titleZh === 'string' ? titleZh.trim() : '';
+    const en = typeof titleEn === 'string' ? titleEn.trim() : '';
+    if ((!zh && !en) || Math.max(zh.length, en.length) > MAX_PLATFORM_LESSON_CHAPTER_TITLE) return null;
+    chapters.push({ startSeconds, titleZh: zh, titleEn: en });
+    previousStart = startSeconds;
+  }
+  return chapters;
+}
 export type PlatformEventStatus = typeof PLATFORM_EVENT_STATUSES[number];
 export type PlatformProductStatus = typeof PLATFORM_PRODUCT_STATUSES[number];
 export type PlatformNewsStatus = typeof PLATFORM_NEWS_STATUSES[number];

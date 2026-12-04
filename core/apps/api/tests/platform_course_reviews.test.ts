@@ -84,10 +84,11 @@ it('uses the same public instructor identity and published lesson count in catal
   const projections = state.queries.filter(query => query.statement.includes('AS instructors') && query.statement.includes('AS "lessonCount"'));
   expect(projections).toHaveLength(2);
   for (const { statement } of projections) {
-    expect(statement).toContain('CASE WHEN t.is_visible THEN t.id ELSE NULL END');
+    expect(statement).toContain('CASE WHEN t.is_visible AND i.user_id IS NOT NULL THEN t.id ELSE NULL END');
     expect(statement).toContain("'displayNameZh'");
     expect(statement).toContain("'displayNameEn'");
     expect(statement).toContain("co.status = 'active' AND i.status = 'active'");
+    expect(statement).toContain("co.role IN ('owner', 'co_instructor')");
     expect(statement).toContain("l.status = 'published'");
   }
 });

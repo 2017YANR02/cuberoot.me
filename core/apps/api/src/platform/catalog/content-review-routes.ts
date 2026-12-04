@@ -5,7 +5,7 @@ import { requirePlatformActor, requirePlatformAdmin, type PlatformActor } from '
 import { enqueuePlatformEvent, platformQuery, sendMutation, withIdempotency, type PlatformDb } from '../db.js';
 import { badRequest, conflict, notFound } from '../errors.js';
 import { readJsonObject, enumField, stringField } from '../validation.js';
-import { authorizeCourseWrite, requiredParam } from './course-access.js';
+import { authorizeCourseWrite, requiredParam, requirePublicCourseInstructors } from './course-access.js';
 import { hashJson } from './course-fields.js';
 import { nextContentRevision } from './content-review.js';
 import { saveCourseTrialLessonSelection } from './course-routes.js';
@@ -82,6 +82,7 @@ async function applyReviewDecision(db: PlatformDb, actor: PlatformActor, courseI
       await enqueuePlatformEvent(db, 'platform.lesson.updated', 'lesson', review.lessonId,
         `lesson:${review.lessonId}:revision:${next}`, { courseId, lessonId: review.lessonId, revision: next, status: 'published' });
     } else {
+      await requirePublicCourseInstructors(db, courseId, review.submittedBy, review.targetStatus === 'published');
       if (Number(course.revision) !== review.baseRevision) conflict('The course changed after submission');
       const next = await nextContentRevision(db, courseId);
       const [candidate] = await platformQuery<{ presentation: Record<string, unknown> } & Record<string, unknown>>(db, `

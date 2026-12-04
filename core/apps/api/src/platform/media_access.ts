@@ -8,12 +8,22 @@ import { PlatformApiError, notFound } from './errors.js';
 
 const TOKEN_TTL_SECONDS = 5 * 60;
 
-function signingSecret(): Buffer {
+function configuredSigningSecret(): string | undefined {
   const value = process.env.PLATFORM_MEDIA_SIGNING_SECRET?.trim();
-  if (!value || Buffer.byteLength(value, 'utf8') < 32) {
+  return value && Buffer.byteLength(value, 'utf8') >= 32 ? value : undefined;
+}
+
+function signingSecret(): Buffer {
+  const value = configuredSigningSecret();
+  if (!value) {
     throw new PlatformApiError('SERVICE_UNAVAILABLE', 503, 'Platform media signing is not configured');
   }
   return Buffer.from(value, 'utf8');
+}
+
+export function platformLessonCoverToken(lessonId: string, revision: number, coverId: string): string | undefined {
+  if (!configuredSigningSecret()) return undefined;
+  return createPlatformMediaToken({ mediaId: coverId, binding: `lesson-cover:${lessonId}:${revision}` }).token;
 }
 
 function signature(message: string): string {

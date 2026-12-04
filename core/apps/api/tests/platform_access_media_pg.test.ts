@@ -176,8 +176,9 @@ describe.skipIf(!databaseUrl)('course access and signed media with PostgreSQL an
     await db.unsafe(`INSERT INTO platform_entitlement_ledger(entitlement_id,entry_type,delta_access,valid_from,lesson_ids,reason,actor_user_id)
       VALUES($1,'grant',1,NOW(),ARRAY[$2::uuid],'Acceptance fixture',5)`, [entitlement, lessons[0]]);
     for (const user of [3, 4]) {
-      const instructor = (await db.unsafe(`INSERT INTO platform_instructors(user_id,status,display_name_snapshot)
-        VALUES($1,'active','Fixture instructor') RETURNING id`, [user]))[0].id;
+      await db.unsafe(`INSERT INTO teacher_directory_entries(id,kind,is_visible,name_en) VALUES($1,'teacher',TRUE,'Fixture instructor')`, [user]);
+      const instructor = (await db.unsafe(`INSERT INTO platform_instructors(user_id,teacher_entry_id,status,display_name_snapshot)
+        VALUES($1,$1,'active','Fixture instructor') RETURNING id`, [user]))[0].id;
       if (user === 3) await db.unsafe(`INSERT INTO platform_course_owners(course_id,instructor_id,role) VALUES($1,$2,'owner')`, [courseId, instructor]);
     }
   }, 30_000);
@@ -201,6 +202,34 @@ describe.skipIf(!databaseUrl)('course access and signed media with PostgreSQL an
     for (const [actor, status] of [[1, 403], [2, 403], [3, 200], [4, 404], [5, 200]]) {
       expect((await app.request(`/course/${courseId}/write-access`, { headers: headers(actor) })).status).toBe(status);
     }
+  });
+
+  it('validates optional video chapters and publishes them with the approved lesson revision', async () => {
+    const lessonId = lessons[2];
+    const publicPath = `/platform/courses/${courseId}/lessons/${lessonId}`;
+    const instructorPath = `/platform/instructor/courses/${courseId}/lessons/${lessonId}`;
+    const adminPath = `/platform/admin/courses/${courseId}/lessons/${lessonId}`;
+    const mutate = (path: string, actor: number, body: unknown, method = 'PATCH') => app.request(path, {
+      method, headers: { ...headers(actor), 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID() }, body: JSON.stringify(body),
+    });
+    const read = async () => (await (await app.request(publicPath)).json()).lesson;
+    expect((await read()).videoChapters).toBeNull();
+    const chapters = [
+      { startSeconds: 0, titleZh: '', titleEn: 'Overview' },
+      { startSeconds: 35, titleZh: '动作示范', titleEn: '' },
+    ];
+    expect((await mutate(instructorPath, 3, { durationSeconds: 30, videoChapters: chapters })).status).toBe(400);
+    expect((await mutate(instructorPath, 3, { videoChapters: [chapters[0], chapters[0]] })).status).toBe(400);
+    const pending = await mutate(instructorPath, 3, { durationSeconds: 60, videoChapters: chapters });
+    expect(pending.status).toBe(200);
+    expect((await read()).videoChapters).toBeNull();
+    const { lesson: { reviewId } } = await pending.json();
+    expect((await mutate(`/platform/admin/courses/${courseId}/content-reviews/${reviewId}/decision`, 5, { decision: 'approved' }, 'POST')).status).toBe(200);
+    expect((await read()).videoChapters).toEqual(chapters);
+    expect((await mutate(adminPath, 5, { bodyZh: { markdown: 'New notes' } })).status).toBe(200);
+    expect((await read()).videoChapters).toEqual(chapters);
+    expect((await mutate(adminPath, 5, { videoChapters: [] })).status).toBe(200);
+    expect((await read()).videoChapters).toBeNull();
   });
 
   it('restricts course upload progress to the owner and the course folder', async () => {
@@ -281,6 +310,36 @@ describe.skipIf(!databaseUrl)('course access and signed media with PostgreSQL an
     const [notification] = await db.unsafe('SELECT title, excerpt FROM notifications WHERE dedupe_key=$1',
       [`content-review:${editReview}:rejected`]);
     expect(notification).toMatchObject({ title: expect.stringContaining('Rejected'), excerpt: 'Original lesson\nPlease revise' });
+  });
+
+  it('requires a public instructor profile both at submission and at approval, then exposes the course on that profile', async () => {
+    const write = (url: string, method: string, actor: number, body: unknown) => app.request(url, {
+      method, headers: { ...headers(actor), 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID() }, body: JSON.stringify(body),
+    });
+    const instructor = '/platform/instructor/courses';
+    const visibility = (visible: boolean) => db.unsafe('UPDATE teacher_directory_entries SET is_visible=$1 WHERE id=4', [visible]);
+    try {
+      await visibility(false);
+      const draft = await write(instructor, 'POST', 4, { slug: 'public-instructor-fixture', titleEn: 'Course with a public instructor' });
+      expect(draft.status).toBe(201);
+      const { course: { id } } = await draft.json();
+      const submit = () => write(`${instructor}/${id}`, 'PATCH', 4, { status: 'pending_review', targetStatus: 'published' });
+      expect((await submit()).status).toBe(409);
+      await visibility(true);
+      const submitted = await submit();
+      expect(submitted.status).toBe(200);
+      const { course: { reviewId } } = await submitted.json();
+      const approve = () => write(`/platform/admin/courses/${id}/content-reviews/${reviewId}/decision`, 'POST', 5, { decision: 'approved' });
+      await visibility(false);
+      expect((await approve()).status).toBe(409);
+      await visibility(true);
+      expect((await approve()).status).toBe(200);
+      const directory = await app.request('/platform/teachers/4/courses');
+      expect(directory.status).toBe(200);
+      expect((await directory.json()).items).toContainEqual(expect.objectContaining({ id }));
+      const detail = await app.request(`/platform/courses/${id}`);
+      expect((await detail.json()).course.instructors).toContainEqual(expect.objectContaining({ teacherEntryId: 4 }));
+    } finally { await visibility(true); }
   });
 
   it('publishes a text preview, reorders lessons atomically and preserves hidden reviews after edits', async () => {
@@ -384,8 +443,10 @@ describe.skipIf(!databaseUrl)('course access and signed media with PostgreSQL an
     const list = '/platform/courses?trial=1&puzzle=333&category=beginner&facets=1&q=Text-only+beginner&pageSize=1';
     const catalog = await app.request(list);
     expect(catalog.status, await catalog.clone().text()).toBe(200);
-    expect(await catalog.json()).toMatchObject({ total: 1, courses: [{ id, firstTrialLessonId: trial, presentation: { target: 'Solve independently' } }],
+    const catalogData = await catalog.json();
+    expect(catalogData).toMatchObject({ total: 1, courses: [{ id, firstTrialLessonId: trial, presentation: { tags: ['puzzle:333', 'topic:beginner'] } }],
       categories: expect.arrayContaining(['puzzle:333', 'topic:beginner']), catalogTopicPuzzles: { beginner: ['333'] } });
+    expect(catalogData.courses[0].presentation).not.toHaveProperty('target');
     expect(await (await app.request(list + '&page=2')).json()).toMatchObject({ total: 1, courses: [] });
     const lessonPage = await app.request(`/platform/courses/${id}/lessons/${trial}`);
     expect(await lessonPage.json()).toMatchObject({ lesson: { mediaId: null, lessonType: 'core', bodyEn: { markdown: '**Notes**' } } });
@@ -446,10 +507,15 @@ describe.skipIf(!databaseUrl)('course access and signed media with PostgreSQL an
       return (await result.json()).lesson.id;
     };
     const scope = async (lesson: string) => (await db.unsafe('SELECT access_scope FROM platform_lessons WHERE id=$1', [lesson]))[0].access_scope;
-    const intro = await add(1, 'introduction');
+    const intro = await add(1, 'introduction', 'public');
     const preview = await add(2, 'core', 'public');
     const paid = await add(3, 'core', 'entitled');
     const other = await add(4, 'core', 'entitled');
+    const defaultAccess = await add(5, 'core');
+    expect(await scope(defaultAccess)).toBe('entitled');
+    const legacyClassification = await write(`${adminCourse}/lessons/${defaultAccess}`, 5, { lessonType: 'introduction' }, 'PATCH');
+    expect(legacyClassification.status).toBe(200);
+    expect(await scope(defaultAccess)).toBe('entitled');
     expect(await scope(intro)).toBe('public');
     expect((await getCourse(editor, 3)).presentation).not.toHaveProperty('trialLessonIds');
     const stale = await write(adminCourse, 5, { titleEn: 'Title only', presentation: { trialLessonIds: [] } }, 'PATCH');
@@ -470,7 +536,7 @@ describe.skipIf(!databaseUrl)('course access and signed media with PostgreSQL an
     const published = await getCourse(`/platform/courses/${id}`, 1);
     expect(published.presentation).not.toHaveProperty('trialLessonIds');
     expect(published.lessons[0]).toMatchObject({ lessonType: 'introduction', titleZh: '课时 1', titleEn: '课时 1' });
-    expect((await (await app.request('/platform/courses?trial=1&q=Title+only')).json()).courses).toMatchObject([{ id, firstTrialLessonId: preview }]);
+    expect((await (await app.request('/platform/courses?trial=1&q=Title+only')).json()).courses).toMatchObject([{ id, firstTrialLessonId: intro }]);
   });
 
   it('exposes legacy presentation defaults without changing the sealed course revision', async () => {
@@ -506,6 +572,27 @@ describe.skipIf(!databaseUrl)('course access and signed media with PostgreSQL an
     } finally {
       await db.unsafe(`UPDATE platform_courses SET status='published',archived_at=NULL WHERE id=$1`, [courseId]);
     }
+  });
+
+  it('projects directory posters only for public or individually authorized lessons', async () => {
+    const publicDetail = await app.request(`/platform/courses/${courseId}`);
+    expect(publicDetail.status, await publicDetail.clone().text()).toBe(200);
+    const { course: publicCourse } = await publicDetail.json();
+    const [first, second, publicLesson] = publicCourse.lessons.slice(0, 3);
+    expect(first.posterUrl).toBeUndefined();
+    expect(second.posterUrl).toBeUndefined();
+    expect(publicLesson).toMatchObject({ id: lessons[2], posterUrl: `/v1/platform/lessons/${lessons[2]}/cover`, hasVideo: true });
+    expect(publicLesson.coverId).toBeUndefined();
+    expect((await app.request(publicLesson.posterUrl.replace(/^\/v1\/platform/, ''))).status).toBe(200);
+
+    const entitledDetail = await app.request(`/platform/courses/${courseId}?includeAccess=1`, { headers: headers(1) });
+    expect(entitledDetail.status, await entitledDetail.clone().text()).toBe(200);
+    const { course: entitledCourse } = await entitledDetail.json();
+    const granted = entitledCourse.lessons.find((lesson: { id: string }) => lesson.id === lessons[0]);
+    expect(granted.posterUrl).toMatch(new RegExp(`^/v1/platform/lessons/${lessons[0]}/cover\\?token=`));
+    expect((await app.request(granted.posterUrl.replace(/^\/v1\/platform/, ''))).status).toBe(200);
+    expect(entitledCourse.lessons.find((lesson: { id: string }) => lesson.id === lessons[1]).posterUrl).toBeUndefined();
+    expect((await app.request(`/lessons/${lessons[0]}/cover`)).status).toBe(401);
   });
 
   it('serves signed video ranges and cover bytes with private headers and HEAD support', async () => {
