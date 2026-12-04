@@ -26,6 +26,12 @@ import type { GanV4CubeStatus } from './smart-cube/gan-v4-cube';
 import type { Moyu32CubeStatus } from './smart-cube/moyu32-cube';
 import type { QiyiCubeStatus } from './smart-cube/qiyi-cube';
 
+export interface AvailableAppUpdate {
+  versionName: string;
+  url: string;
+  versionCode?: number;
+}
+
 export interface InstalledAppAuth {
   busy: boolean;
   error: boolean;
@@ -160,4 +166,6 @@ export interface InstalledAppHost {
   getAndroidUpdateInfo?(): Promise<{ versionName: string; versionCode: number; channel: 'direct' | 'play' }>;
   /** Only the Windows host exposes Windows downloads; version comes from the running binary. */
   getWindowsUpdateInfo?(): Promise<{ versionName: string }>;
+  /** An update available to this installation in its own store and region. */
+  checkStoreUpdate?(): Promise<AvailableAppUpdate | null>;
 }

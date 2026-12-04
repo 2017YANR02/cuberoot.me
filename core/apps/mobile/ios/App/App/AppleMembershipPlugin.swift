@@ -9,6 +9,7 @@ final class AppleMembershipPlugin: CAPPlugin, CAPBridgedPlugin {
     let identifier = "AppleMembershipPlugin"
     let jsName = "AppleMembership"
     let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "storeInstallInfo", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "products", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "purchase", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "transactions", returnType: CAPPluginReturnPromise),
@@ -41,6 +42,16 @@ final class AppleMembershipPlugin: CAPPlugin, CAPBridgedPlugin {
               let result = try? await AppTransaction.shared,
               case .verified(let transaction) = result else { return false }
         return transaction.environment == .sandbox
+    }
+
+    @objc func storeInstallInfo(_ call: CAPPluginCall) {
+        Task {
+            guard let storefront = await Storefront.current,
+                  let country = NSLocale(localeIdentifier: "en_\(storefront.countryCode)").object(forKey: .countryCode) as? String,
+                  let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+            else { call.resolve(); return }
+            call.resolve(["country": country, "version": version])
+        }
     }
 
     @objc func products(_ call: CAPPluginCall) {

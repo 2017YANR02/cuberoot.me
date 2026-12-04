@@ -62,10 +62,29 @@ func appleMembership(
     _ callback: MembershipCallback
 ) {
     let reply = Reply(context: context, callback: callback)
-    guard #available(macOS 12, *), appleMembershipAvailable(sandbox) != 0,
-          let request = try? JSONDecoder().decode(Request.self, from: Data(String(cString: json).utf8))
+    guard let request = try? JSONDecoder().decode(Request.self, from: Data(String(cString: json).utf8))
     else {
         reply.send("Invalid or unavailable StoreKit request")
+        return
+    }
+    if sandbox == 0 && (request.action == "storeInstallInfo" || request.action == "openStorePage") {
+        DispatchQueue.main.async {
+            if request.action == "openStorePage" {
+                let url = URL(string: "macappstore://apps.apple.com/app/id6816632957?mt=12")!
+                reply.send("{}", success: NSWorkspace.shared.open(url))
+                return
+            }
+            guard #available(macOS 10.15, *), let storefront = SKPaymentQueue.default().storefront,
+                  let country = NSLocale(localeIdentifier: "en_\(storefront.countryCode)").object(forKey: .countryCode) as? String,
+                  let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
+                  let data = try? JSONEncoder().encode(["country": country, "version": version])
+            else { reply.send("{}", success: true); return }
+            reply.send(String(decoding: data, as: UTF8.self), success: true)
+        }
+        return
+    }
+    guard #available(macOS 12, *), appleMembershipAvailable(sandbox) != 0 else {
+        reply.send("StoreKit unavailable")
         return
     }
     Task { @MainActor in

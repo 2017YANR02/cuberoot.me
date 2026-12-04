@@ -1,5 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 
+import { Capacitor } from '@capacitor/core';
+
 const ports = vi.hoisted(() => ({ browser: vi.fn(), launcher: vi.fn() }));
 vi.mock('@capacitor/browser', () => ({ Browser: { open: ports.browser } }));
 vi.mock('@capacitor/app-launcher', () => ({ AppLauncher: { openUrl: ports.launcher } }));
@@ -43,4 +45,15 @@ it.each(['javascript:alert(1)', 'file:///etc/passwd', 'tel:123', 'me.cuberoot.ap
   await expect(openNativeExternal(href)).rejects.toThrow('Unsupported external URL');
   expect(ports.browser).not.toHaveBeenCalled();
   expect(ports.launcher).not.toHaveBeenCalled();
+});
+
+it('opens the matching iPhone update in the native App Store', async () => {
+  const platform = vi.spyOn(Capacitor, 'getPlatform').mockReturnValue('ios');
+  try {
+    await openNativeExternal('https://apps.apple.com/us/app/cuberoot/id6816632957');
+    expect(ports.launcher).toHaveBeenCalledExactlyOnceWith({ url: 'itms-apps://apps.apple.com/us/app/cuberoot/id6816632957' });
+    expect(ports.browser).not.toHaveBeenCalled();
+  } finally {
+    platform.mockRestore();
+  }
 });

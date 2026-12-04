@@ -1,3 +1,4 @@
+import { StartupUpdateNotice } from './StartupUpdateNotice';
 import { timerEventNxnSize } from '@cuberoot/shared/timer';
 import { AppearanceBackground, AppAppearanceSettings, runViewTransition, applyAppearancePreferences, persistAppearancePreferences, readAppearancePreferences } from './appearance';
 import { resolveAppearanceScheme, type AppearancePreferences } from '@cuberoot/shared/appearance';
@@ -6386,6 +6387,8 @@ children: <>
         />
       ))}
 
+      <StartupUpdateNotice host={host} language={language} bottomInset={primaryNavBottomInset}
+        suppressed={pendingSolves.length > 0 || Boolean(undoToast) || !['idle', 'stopped'].includes(timer.machine.phase)} />
       <GestureWheel ref={gestureWheelRef} isZh={language === 'zh'} />
 
       {pendingSolves.length > 0 ? (

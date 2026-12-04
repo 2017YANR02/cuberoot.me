@@ -5,6 +5,8 @@ import { mobileApiUrl, type InstalledAppHost, type InstalledAuthClient } from '@
 import { createAppleMembershipHandler, type NativeAppleMembership } from '@cuberoot/app-ui/apple-membership';
 import type { WebSession } from '@cuberoot/shared/auth/web-session';
 
+import { checkAppleStoreUpdate, isAppleStoreUrl, type AppleInstallInfo } from '@cuberoot/shared/apple-release';
+
 type StoreMode = 'store' | 'sandbox';
 
 const native: NativeAppleMembership = {
@@ -18,7 +20,14 @@ const native: NativeAppleMembership = {
 
 export async function withMacAppleMembership(host: InstalledAppHost, auth: InstalledAuthClient): Promise<InstalledAppHost> {
   const mode = await invoke<StoreMode | null>('apple_membership_mode');
-  if (!mode) return host;
+  const storeHost: InstalledAppHost = mode === 'sandbox' ? host : {
+    ...host,
+    checkStoreUpdate: async () => checkAppleStoreUpdate('macos', await invoke<AppleInstallInfo>('apple_store', { action: 'storeInstallInfo' })),
+    openExternal: (url) => isAppleStoreUrl(url, 'macos')
+      ? invoke<void>('apple_store', { action: 'openStorePage' })
+      : host.openExternal(url),
+  };
+  if (!mode) return storeHost;
   const appleMembership = createAppleMembershipHandler({
     apiBase: mobileApiUrl('/v1/membership/apple'),
     native,
@@ -65,5 +74,5 @@ export async function withMacAppleMembership(host: InstalledAppHost, auth: Insta
       void subscription.then(unlisten => unlisten?.());
     };
   }
-  return { ...host, appleMembership, useAuth };
+  return { ...storeHost, appleMembership, useAuth };
 }

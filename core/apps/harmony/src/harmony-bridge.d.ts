@@ -14,6 +14,7 @@ interface CubeRootHarmonyBridge {
   bleWrite(deviceId: string, service: string, characteristic: string, value: string): Promise<string>;
   exitApp(): Promise<string>;
   getNetworkStatus(): Promise<string>;
+  checkStoreUpdate(): Promise<string>;
   openExternal(url: string): Promise<string>;
   secureGet(key: string): Promise<string>;
   secureRemove(key: string): Promise<string>;

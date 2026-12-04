@@ -121,6 +121,7 @@ repositories {
 dependencies {
     implementation 'org.opencv:opencv:5.0.0'
     implementation 'com.android.billingclient:billing:9.1.0'
+    implementation 'com.google.android.play:app-update:2.1.0'
     implementation 'com.getui:gtsdk:3.3.15.0'
     implementation 'com.getui:gtc:3.3.3.0'
     implementation fileTree(include: ['*.jar'], dir: 'libs')

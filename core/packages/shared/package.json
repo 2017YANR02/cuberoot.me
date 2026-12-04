@@ -266,6 +266,7 @@
       "./timer/rank-client": "runtime-neutral",
       "./double-zbll": "runtime-neutral",
       "./competition-calendar": "runtime-neutral",
+      "./apple-release": "runtime-neutral",
       "./android-release": "runtime-neutral",
       "./timer/timing-display": "runtime-neutral",
       "./timer/persistence": "runtime-neutral",
@@ -1007,6 +1008,11 @@
       "default": "./src/timer/rank-client.ts"
     },
     "./competition-calendar": "./src/competition_calendar.ts",
+    "./apple-release": {
+      "types": "./src/apple-release.ts",
+      "node": "./dist/apple-release.js",
+      "default": "./src/apple-release.ts"
+    },
     "./android-release": {
       "types": "./src/android-release.ts",
       "node": "./dist/android-release.js",

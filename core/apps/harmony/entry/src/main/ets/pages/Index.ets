@@ -163,6 +163,7 @@ struct Index {
             'pushStatus',
             'pushStop',
             'openExternal',
+            'checkStoreUpdate',
             'exportFile',
             'exitApp',
             'getNetworkStatus',

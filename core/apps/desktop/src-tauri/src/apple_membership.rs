@@ -1,4 +1,15 @@
 #[tauri::command]
+pub async fn apple_store(window: tauri::WebviewWindow, action: String) -> Result<serde_json::Value, String> {
+    if window.label() != "main" || !matches!(action.as_str(), "storeInstallInfo" | "openStorePage") {
+        return Err("Invalid App Store request".into());
+    }
+    #[cfg(all(target_os = "macos", feature = "mac-app-store", not(feature = "apple-iap-sandbox")))]
+    { macos::call(serde_json::json!({ "action": action })).await }
+    #[cfg(not(all(target_os = "macos", feature = "mac-app-store", not(feature = "apple-iap-sandbox"))))]
+    { Err("App Store unavailable".into()) }
+}
+
+#[tauri::command]
 pub fn apple_membership_mode(window: tauri::WebviewWindow) -> Option<&'static str> {
     if window.label() != "main" {
         return None;

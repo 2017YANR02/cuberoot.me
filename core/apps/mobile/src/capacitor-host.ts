@@ -10,9 +10,9 @@ import { exportNativeFile } from './native-export';
 import { openNativeExternal } from './native-external';
 import { createStackmatMicSource } from '@cuberoot/timer-ui/external';
 import { NativeBleTransport } from './bluetooth/native-ble-transport';
-import { handleAppleMembership } from './apple-membership';
+import { checkIosStoreUpdate, handleAppleMembership } from './apple-membership';
 import { handleGoogleMembership } from './google-membership';
-import { usesDirectPayments, usesGooglePayments } from './distribution';
+import { checkGooglePlayUpdate, usesDirectPayments, usesGooglePayments } from './distribution';
 import { handleWebMembership } from './web-membership';
 import { App as NativeApp } from '@capacitor/app';
 import { Clipboard } from '@capacitor/clipboard';
@@ -78,6 +78,7 @@ export const capacitorHost: InstalledAppHost = {
   version: packageInfo.version,
   icpFilingNumber: isIos ? '沪ICP备2025130431号-2A' : undefined,
   generativeAiDisabled: isIos,
+  checkStoreUpdate: isIos ? checkIosStoreUpdate : platform === 'android' ? checkGooglePlayUpdate : undefined,
   getAndroidUpdateInfo: platform === 'android' ? async () => {
     const info = await NativeApp.getInfo();
     const versionCode = Number(info.build);

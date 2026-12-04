@@ -2,6 +2,7 @@ import { util } from '@kit.ArkTS';
 import { picker, fileIo } from '@kit.CoreFileKit';
 import { abilityAccessCtrl, common, type Permissions } from '@kit.AbilityKit';
 import { notificationManager } from '@kit.NotificationKit';
+import { updateManager } from '@kit.AppGalleryKit';
 import { pushService } from '@kit.PushKit';
 import { window } from '@kit.ArkUI';
 
@@ -19,6 +20,13 @@ function successValue(value: Object | null): string {
 
 function failure(): string {
   return '{"ok":false}';
+}
+
+const APP_GALLERY_DETAIL = 'store://appgallery.huawei.com/app/detail?id=me.cuberoot.app';
+
+interface HarmonyStoreUpdate {
+  versionName: string;
+  url: string;
 }
 
 function isExternalUrl(url: string): boolean {
@@ -160,10 +168,24 @@ export class HarmonyBridge {
     } catch (_) { return failure(); }
   }
 
-  async openExternal(url: string): Promise<string> {
-    if (!this.context || !isExternalUrl(url)) return failure();
+  async checkStoreUpdate(): Promise<string> {
+    if (!this.context) return failure();
     try {
-      await this.context.openLink(url, { appLinkingOnly: false });
+      const update = await updateManager.checkAppUpdate(this.context);
+      if (update.updateAvailable !== updateManager.UpdateAvailableCode.LATER_VERSION_EXIST) return successValue(null);
+      return successValue({ versionName: '', url: APP_GALLERY_DETAIL } as HarmonyStoreUpdate);
+    } catch (_) { return failure(); }
+  }
+
+  async openExternal(url: string): Promise<string> {
+    if (!this.context) return failure();
+    try {
+      if (url === APP_GALLERY_DETAIL) {
+        await this.context.startAbility({ action: 'ohos.want.action.appdetail', uri: APP_GALLERY_DETAIL });
+      } else {
+        if (!isExternalUrl(url)) return failure();
+        await this.context.openLink(url, { appLinkingOnly: false });
+      }
       return success();
     } catch (_) {
       return failure();

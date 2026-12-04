@@ -1,6 +1,11 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 
-const nativeDistribution = registerPlugin<{ get(): Promise<{ channel: string }> }>('Distribution');
+import { GOOGLE_PLAY_APP_URL } from '@cuberoot/shared/android-release';
+
+const nativeDistribution = registerPlugin<{
+  get(): Promise<{ channel: string }>;
+  checkPlayUpdate(): Promise<{ versionCode?: number }>;
+}>('Distribution');
 let distribution: 'play' | 'direct' = 'play';
 
 export async function initializeDistribution(): Promise<void> {
@@ -15,6 +20,12 @@ export async function initializeDistribution(): Promise<void> {
     distribution = result.channel === 'direct' ? 'direct' : 'play';
   } catch { distribution = 'play'; }
   finally { clearTimeout(timeout); }
+}
+
+export async function checkGooglePlayUpdate() {
+  if (!usesGooglePayments()) return null;
+  const { versionCode } = await nativeDistribution.checkPlayUpdate();
+  return versionCode === undefined ? null : { versionCode, versionName: '', url: GOOGLE_PLAY_APP_URL };
 }
 
 export const usesDirectPayments = () => Capacitor.getPlatform() === 'android' && distribution === 'direct';

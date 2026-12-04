@@ -112,6 +112,7 @@ export const harmonyHost: InstalledAppHost = {
     client: harmonyNetBattleClient,
     sessions: harmonyNetBattleSessionStore,
   },
+  checkStoreUpdate: () => bridgeCall<{ versionName: string; url: string } | null>(nativeBridge().checkStoreUpdate()),
   openExternal: (url) => bridgeCall<void>(nativeBridge().openExternal(url)),
   print: browserPrintTransport,
   async exportFile(text, filename) {
