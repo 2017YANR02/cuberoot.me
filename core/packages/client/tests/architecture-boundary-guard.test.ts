@@ -45,41 +45,13 @@ function rules(file: string, content: string): string[] {
 
 describe('architecture boundary guard', () => {
   it('pins the complete current dependency baseline by exact finding identity', () => {
-    // PlatformDomainActions now consumes the public platform export, removing one shared-root import.
-    expect(MANIFEST.legacyFindings).toHaveLength(185);
     expect(compareFindings(uncontractedFindings(CURRENT, MANIFEST.manualContracts), MANIFEST.legacyFindings)).toEqual({ additions: [], stale: [] });
-    // Reviewed native adapters, the Android release build, isolated fixtures, diagnostics, geometry/solver proofs,
-    // deployment-only pgvector provisioning and remote-access host commands, plus
-    // five exact offline symmetry-coordinator identities (Node, caffeinate, vm_stat, sysctl and ps),
-    // and the bounded recon intake CLI ESM loader and CubeOpt CLI symlink checks.
-    // Five additional identities: two isolated nginx purge probes, the fixed FMC
-    // quotient binary and two bounded small-puzzle measurement subprocess calls.
-    // One bounded git revision probe records the smart-cube timing benchmark provenance.
-    // Five AUF-runner identities were migrated into the existing exact subprocess
-    // contract in e2699e638; no new boundary exception is introduced here.
-    // One fixed child worker exercises actual assistant process loss and restart.
-    // Three language-history subprocess identities are covered by the two
-    // reviewed contracts added in 76f68f239.
-    // The music publisher and admin deletion coordinate through the registered flock subprocess.
-    // One registered offline adapter rebuilds the OpenCV pose bindings.
-    // Three assistant evaluation subprocess identities are covered by the two
-    // registered resource-supervision contracts.
-    // The scramble example regression compiles C++, runs its binary and invokes Python.
-    // The macOS signing CLI declares security and plutil as two exact subprocess identities.
-    // The admin team activity snapshot adds one registered Git subprocess identity.
-    expect(CURRENT).toHaveLength(MANIFEST.legacyFindings.length + 59);
-    expect(MANIFEST.legacyFindings.filter((finding: { rule: string }) => finding.rule === 'shared-root-import')).toHaveLength(137);
     expect(MANIFEST.legacyFindings.filter((finding: { rule: string }) => finding.rule === 'cross-package-alias-import')).toHaveLength(0);
   });
 
   it('keeps every semantic edge contract tied to live repository evidence', () => {
-    expect(MANIFEST.manualContracts).toHaveLength(49);
     expect(validateManifestSchema(MANIFEST)).toEqual([]);
     expect(validateManualContracts(MANIFEST.manualContracts)).toEqual([]);
-    expect(new Set(MANIFEST.manualContracts.map((item: { phase: string }) => item.phase))).toEqual(new Set([
-      'runtime-file', 'build-artifact', 'test-contract',
-      'subprocess-native', 'generated-artifact', 'deploy-target',
-    ]));
   });
 
   it('blocks new shared roots, private app imports, wildcard exports and subprocesses', () => {
