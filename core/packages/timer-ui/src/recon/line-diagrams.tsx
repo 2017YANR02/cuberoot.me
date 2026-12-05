@@ -12,6 +12,7 @@ import { applyScramble } from '@cuberoot/shared/timer/reconstruct/state';
 import { FACE_COLOR_KEY } from '@cuberoot/shared/timer/reconstruct/orient';
 import { Masking } from '@cuberoot/visualcube';
 import { maskedReconFacelets } from './diagram-mask';
+import { rouxLineDiagrams } from './roux-diagrams';
 import { loadAlg, type AlgSticker } from '@cuberoot/shared/alg';
 import { reconCommentCaseIndex, reconCommentLinks } from '@cuberoot/shared/recon/comment-links';
 import { algCaseDetailHref, buildCaseSlugMap } from '@cuberoot/shared/recon/alg-case-link';
@@ -67,6 +68,8 @@ export function useReconLineDiagrams(scramble: string, text: string, enabled: bo
   const { VisualCube, tr } = host;
   const lineSetups = useMemo(() => reconLineSetups(scramble, text), [scramble, text]);
   const sourceLines = useMemo(() => text.replace(/\r\n?/g, '\n').split('\n'), [text]);
+  const roux = useMemo(() => enabled && scramble.trim() ? rouxLineDiagrams(sourceLines, lineSetups) : undefined,
+    [enabled, scramble, sourceLines, lineSetups]);
   // A later turn does not change an earlier row's state or annotation. Key
   // async results by their actual inputs, never by the whole live document.
   const rowKeys = useMemo(() => {
@@ -154,6 +157,9 @@ export function useReconLineDiagrams(scramble: string, text: string, enabled: bo
   });
   const diagramAt = (index: number): ReactNode => {
     if (!enabled || !scramble.trim()) return null;
+    const blockStage = roux?.get(index);
+    if (blockStage) return <VisualCube {...blockStage} size={28} local interactive enlargeable
+      alt={tr({ zh: '执行此行前的魔方状态', en: 'Cube state before this line' })} />;
     const line = sourceLines[index] ?? '';
     const commentAt = line.indexOf('//');
     const label = commentAt < 0 ? '' : line.slice(commentAt + 2).trim();

@@ -112,3 +112,35 @@ it('CFZB thumbnails use each stage pre-state including the inspection grip and p
   expect(applyScramble(3, firstSetup)).toEqual(applyScramble(3, 'z2 R U F z2'));
   expect(applyScramble(3, secondSetup)).toEqual(applyScramble(3, "z2 R U F z2 R U R'"));
 });
+
+it('shows both Roux blocks, the upper corners and the six remaining edges at their own boundaries', async () => {
+  const scramble = "R2 L' B2 D2 B L' F2 B' D' F2 R2 F U2 F' U2 B R2 F L2 D2";
+  const turns = ['z y', "r' D'", "U' r' U2 M' r U R2 U' R U' R' U' R U r R2 U r M'",
+    "F R U' R' U R U R' U R U' R' F'", "U' M U' M U M' U2 M' U"];
+  const labels = ['insp', 'FB', 'SB', 'CMLL', 'LSE'];
+  const text = turns.map((alg, index) => `${alg} // ${labels[index]}`).join('\n');
+  const finished = applyScramble(3, [scramble, ...turns].join(' '));
+  await render(text, scramble);
+  expect(host.querySelector('[data-diagram]')).toBeNull();
+  for (const [index, count] of [[1, 13], [2, 13], [3, 13], [4, 18]]) {
+    await render(text, scramble, index);
+    const facelets = host.querySelector('[data-diagram]')!.getAttribute('data-diagram')!;
+    const before = applyScramble(3, [scramble, ...turns.slice(0, index)].join(' '));
+    const colors = (['U', 'R', 'F', 'D', 'L', 'B'] as const)
+      .flatMap(face => before[face].map(sticker => FACE_COLOR_KEY[sticker][0]));
+    const visible = [...facelets].flatMap((sticker, i) => sticker === 'd' ? [] : [i]);
+    expect(visible).toHaveLength(count);
+    for (const i of visible) expect(facelets[i]).toBe(colors[i]);
+    if (index <= 2) {
+      const blockColor = FACE_COLOR_KEY[finished[index === 1 ? 'L' : 'R'][4]][0];
+      expect(visible.filter(i => facelets[i] === blockColor)).toHaveLength(6);
+    }
+    if (index === 3) expect(visible).toEqual([0, 2, 4, 6, 8, 9, 11, 18, 20, 36, 38, 45, 47]);
+    if (index === 4) expect(visible).toEqual([1, 3, 4, 5, 7, 10, 13, 19, 22, 25, 28, 31, 34, 37, 40, 46, 49, 52]);
+  }
+  await render(text, scramble, 1);
+  const fb = host.querySelector('[data-diagram]')!.getAttribute('data-diagram');
+  // Sliding the middle layer at the boundary moves the centres but leaves both blocks' pieces alone.
+  await render(text.replace("D' // FB", "D' M // FB"), scramble, 1);
+  expect(host.querySelector('[data-diagram]')!.getAttribute('data-diagram')).toBe(fb);
+});

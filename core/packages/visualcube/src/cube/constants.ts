@@ -144,6 +144,7 @@ export enum Masking {
   ROUX_DR_ONLY = 'roux_dronly',
   FB = 'fb',
   SB = 'sb',
+  L6E = 'l6e',
   FB1 = 'fb1',
   FB2 = 'fb2',
   SB1 = 'sb1',
