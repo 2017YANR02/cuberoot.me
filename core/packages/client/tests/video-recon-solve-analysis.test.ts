@@ -181,8 +181,8 @@ describe('video solve reconstruction', () => {
     expect(formula).toBe("y F' U L' U2 L F");
     const initial = (await getCube3()).defaultPattern().applyAlg(scramble);
     expect(initial.applyAlg(formula!).isIdentical(initial.applyAlg("R' U y L' U2 L F"))).toBe(true);
-    expect(zb?.moveRanges?.map(({ endTs }) => endTs)).toEqual([100, 100, 200, 300, 400, 500, 600]);
-    expect(result.rotations).toMatchObject([{ token: 'y', tMs: 250 }]);
+    expect(zb?.moveRanges?.map(({ endTs }) => endTs)).toEqual([0, 0, 100, 200, 300, 400, 500]);
+    expect(result.rotations).toMatchObject([{ token: 'y', tMs: 150 }]);
     expect(await checkReconCompletion({ event: '3x3', scramble, solution: result.text })).toEqual({ status: 'solved' });
   });
 
@@ -203,7 +203,7 @@ describe('video solve reconstruction', () => {
     expect(await checkReconCompletion({ event: '3x3', scramble: result.scramble, solution: result.text }))
       .toEqual({ status: 'solved' });
     if (lastHalfFrame === 13) {
-      expect(result.lines[0].moveRanges?.[0]).toEqual({ token: "FS'", ts: 367, endTs: 433, startIdx: 0, endIdx: 2 });
+      expect(result.lines[0].moveRanges?.[0]).toEqual({ token: "FS'", ts: 0, endTs: 66, startIdx: 0, endIdx: 2 });
       expect(videoNotationTimeline(result, 0).slice(0, 2)).toEqual([
         { offset: 1, timestampMs: 433 },
         { offset: 3, timestampMs: 433 },
@@ -311,7 +311,33 @@ describe('video solve reconstruction', () => {
     expect(observation.opening?.frame).toBe(4980);
     expect(observation.moves).toEqual([{ m: "R'", ts: 333 }]);
     expect(observation.frameMs).toBeCloseTo(1000 / 30);
-    expect(observation.timeMs).toBe(1000);
+    expect(observation.solveStartMs).toBe(333);
+    expect(observation.timeMs).toBe(0);
+  });
+
+  it('times the first moving layer through the solved gesture and seeks on the original clip clock', async () => {
+    const rows = frames(identity);
+    rows[5].pose.angles = [0, 0, 20];
+    rows[6].pose.angles = [0, 0, 40];
+    rows[21].pose.angles = [0, 0, 15];
+    rows[21].pose.axis = 2;
+    const steps = [commit(6, "R'"), commit(20, "U'"), commit(29, 'F')];
+    const observation = observeVideoSolve('U R', steps, rows, fps, .1, 2);
+    expect(observation).toMatchObject({ solveStartMs: 67, timeMs: 533,
+      moves: [{ m: "R'", ts: 100 }, { m: "U'", ts: 567 }] });
+    const analysis = await analyzeVideoSolve(observation, '', 'en');
+    expect(analysis?.solved).toBe(true);
+    expect(analysis?.result.seconds).toBeCloseTo(.533);
+    expect(videoNotationTimeline(analysis!.result, 0).map(mark => mark.timestampMs)).toEqual([100, 567]);
+    const longer = observeVideoSolve('U R', steps, rows, fps, 0, 20);
+    expect(longer.timeMs).toBe(observation.timeMs);
+  });
+
+  it('ignores opening whole-cube rotations, recognizes a rotated solved cube and times no idle footage', () => {
+    const steps = [commit(1, 'x'), commit(9, 'R'), commit(18, 'R'), commit(28, 'L')];
+    expect(observeVideoSolve('R2', steps, [], fps, 0, 4)).toMatchObject({solveStartMs: 300, timeMs: 300,
+      moves: [{m: 'x'}, {m: 'R'}, {m: 'R'}]});
+    expect(observeVideoSolve('', [], [], fps, 0, 4).timeMs).toBe(0);
   });
 
   it('maps the timer picker’s color pair to the actual center faces after a scramble rotation', () => {

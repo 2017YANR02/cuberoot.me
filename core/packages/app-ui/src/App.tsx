@@ -5121,20 +5121,27 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
           const notation = review.notation;
           const scramble = review.rawScramble;
           if (!notation?.analysis.solved || !review.rawMoves?.length || scramble === undefined) return;
+          const { solveStartMs = 0, timeMs } = notation.observation;
+          const moves = review.rawMoves.map(({ m, ts }) => ({ m, ts: Math.max(0, ts - solveStartMs) }));
           const track = new GyroRecorder();
           const replay = review.cubeReplay;
           if (replay) {
             const sample = capturedCubeSampler(replay);
             const view = replay.views[notation.analysis.cameraOpeningRotation ?? ''] ?? reviewIdentity;
-            for (const row of replay.rows) {
-              const [x, y, z, w] = videoRenderRotation(composeReviewRotation(view, sample(row.frame)!.rotation));
-              track.push({ w, x, y, z }, Math.max(0, Math.round(row.frame - start * 1000)));
+            const first = Math.round(start * 1000) + solveStartMs;
+            const last = first + timeMs;
+            const ticks = [first, ...replay.rows.filter(row => row.frame > first && row.frame < last).map(row => row.frame), last];
+            for (const tick of ticks) {
+              const pose = sample(tick);
+              if (!pose) continue;
+              const [x, y, z, w] = videoRenderRotation(composeReviewRotation(view, pose.rotation));
+              track.push({ w, x, y, z }, tick - first);
             }
           }
           const gyro = encodeGyroTrack(track.take(), 'scramble');
           await commitSessionMutation(() => repository.saveVideoSolve(store.database.activeSessionId, {
             id, ts: Date.now(), event: activeEvent === '333oh' ? '333oh' : '333', penalty: 'ok',
-            timeMs: notation.observation.timeMs, scramble, moves: review.rawMoves,
+            timeMs, scramble, moves,
             videoReconstruction: 'solved', videoNotation: {method: notation.analysis.method, grip: notation.analysis.result.openingRotation,
               result: notation.analysis.result}, ...(gyro && { gyro }),
           }));

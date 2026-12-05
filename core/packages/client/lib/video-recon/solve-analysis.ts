@@ -5,10 +5,11 @@ import type { RotationEvent } from '@cuberoot/shared/timer/reconstruct/rotation-
 import { formatObservedSolve } from '@cuberoot/timer-ui/video/solve-notation';
 export { singleLayerCross, compactVideoScramble, videoNotationRanges, videoNotationTimeline, videoOpeningFrame } from '@cuberoot/timer-ui/video/solve-notation';
 import { CUBE_COLOR_NAMES } from '@/lib/cube-colors';
-import { centerColorsForScramble, type CubeColor } from './engine/cube-colors';
+import { centerColorsForScramble, isLayerTurn, solveCommits, type CubeColor } from './engine/cube-colors';
 import { CAMERA_ORIENTATION, CUBE_GRIP_ROTATIONS, initialGripMoves, relativeCubeGrip } from './engine/cube-orientation';
 import { displaySliceCommits } from './engine/cube-display-slices';
 import { measuredWideTurns } from './measured-wide-turns';
+import { measuredGestureTimes } from './gesture-times';
 import type { MoveStep } from './engine/move-search-types';
 import type { MeasuredCubeFrame } from './engine/projected-cube';
 
@@ -47,7 +48,18 @@ export function observeVideoSolve(scramble: string, steps: readonly MoveStep[], 
   fps: number, start: number, end: number, clockFps = fps) {
   const measuredTimes = new Map(rows.map(row => [row.frame, row.timestamp]));
   const movesAt = (frame: number) => timeMs(Math.max(0, (measuredTimes.get(frame) ?? frame / clockFps) - start));
-  const commits = steps.filter(step => step.state_moves.length);
+  const commits = solveCommits(scramble, steps);
+  const turns = commits.filter(step => step.state_moves.some(isLayerTurn));
+  const gestures = measuredGestureTimes(commits, rows, start, clockFps);
+  function boundary(step: MoveStep | undefined, edge: 'start' | 'end') {
+    if (!step) return 0;
+    const commitMs = movesAt(step.frame_index);
+    const measured = gestures.get(commitMs)?.[edge];
+    const timestamp = measured === undefined ? commitMs : timeMs(measured - start);
+    return Math.max(0, Math.min(timeMs(end - start), timestamp));
+  }
+  const solveStartMs = boundary(turns[0], 'start');
+  const solveEndMs = boundary(turns.at(-1), 'end');
   const moves: { m: string; ts: number }[] = [];
   const moveEndByFrame = new Map<number, number>();
   for (const step of commits) {
@@ -180,7 +192,7 @@ export function observeVideoSolve(scramble: string, steps: readonly MoveStep[], 
   }
   const core: CoreTrack = { frame: 'scramble', layerMotionMeasured: true, events };
   return {
-    scramble, moves, timeMs: timeMs(Math.max(0, end - start)), frameMs: 1000 / fps,
+    scramble, moves, solveStartMs, timeMs: Math.max(0, solveEndMs - solveStartMs), frameMs: 1000 / fps,
     core, centers, opening, estimatedGrip, uncertain,
   };
 }

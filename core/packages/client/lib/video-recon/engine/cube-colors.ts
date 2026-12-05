@@ -21,6 +21,24 @@ function apply<T>(colors:T[],moves:readonly string[]) {
   }
   return colors;
 }
+const solvedPositions = tables.identity.map(index => tables.solved_colors[index] as CubeColor);
+
+export function solveCommits(scramble: string, steps: readonly MoveStep[]) {
+  let colors = apply(solvedPositions, scramble.replaceAll("’", "'").trim().split(/\s+/).filter(Boolean));
+  const commits: MoveStep[] = [];
+  for (const step of steps) {
+    if (!step.state_moves.length) continue;
+    commits.push(step);
+    colors = apply(colors, step.state_moves);
+    if (step.state_moves.some(isLayerTurn) && tables.face_groups.every(face => face.every(i => colors[i] === colors[face[0]]))) break;
+  }
+  return commits;
+}
+
+export function isLayerTurn(move: string) {
+  return !/^[xyz]/.test(move);
+}
+
 const faceColors = (positions:CubeColor[]) => tables.geometry_positions.map(index => positions[index]);
 const centerFaces = geometry.faces.flatMap((face,index) => {
  const center = [0,1,2].map(axis=>face.reduce((sum,point)=>sum+point[axis]/4,0));
@@ -35,7 +53,7 @@ export function centerColorsForScramble(scramble:string) {
 /** Same physical position permutations as the CPU search. Commits are applied
  * before drawing the current residual geometry, exactly once per frame. */
 export function buildColorTimeline(scramble:string,steps:readonly Pick<MoveStep,"frame_index"|"state_moves">[]):ColorTimeline {
-  let positions = tables.identity.map(index => tables.solved_colors[index] as CubeColor);
+  let positions = solvedPositions;
   const initialMoves=scramble.replaceAll("’","'").trim().split(/\s+/).filter(Boolean);
   positions = apply(positions,initialMoves);
   let identities=apply(tables.geometry_positions.map((_,i)=>i),initialMoves);

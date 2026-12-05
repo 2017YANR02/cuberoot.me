@@ -6,12 +6,14 @@ import { equivalentClean333Scramble } from '@cuberoot/shared/timer';
 import { conjugateCoreTrack, type CoreTrack } from '@cuberoot/shared/timer/reconstruct/core-track';
 import { compactCubeRotations, conjugateSequence, facePermFor, type CubeFace } from '@cuberoot/shared/timer/reconstruct/gyro-orient';
 import { detectSolveMethod } from '@cuberoot/shared/timer/reconstruct/method-walk';
-import { buildReconText, formattedReconMoves, formatReconLine, prepareReconstruction, type ReconTextLine, type ReconTextResult } from '@cuberoot/shared/timer/reconstruct/recon-text';
+import { buildReconText, formattedReconMoves, formatReconLine, prepareReconstruction, type ReconTextInput, type ReconTextLine, type ReconTextResult } from '@cuberoot/shared/timer/reconstruct/recon-text';
 import { findTokenPositions } from '../recon/text-tokens';
 import type { KPuzzle } from 'cubing/kpuzzle';
 export interface VideoNotationObservation {
   scramble: string;
   moves: {m: string; ts: number}[];
+  /** Offset from the selected video's start to the first observed layer movement. */
+  solveStartMs?: number;
   timeMs: number;
   frameMs: number;
   core: CoreTrack;
@@ -20,7 +22,7 @@ export interface VideoNotationObservation {
   uncertain: {startMs: number; endMs: number}[];
 }
 export interface VideoGrip {rotation: string; top: CubeFace; front: CubeFace}
-type VideoReconText = ReconTextResult & { openingRotation: string; inspectionEndMs?: number };
+type VideoReconText = ReconTextResult & { openingRotation: string; inspectionEndMs?: number; solveStartMs?: number };
 
 /** Separate the camera's opening orientation from the scramble used by the stage analyzer. */
 export function videoOpeningFrame(recognized: string) {
@@ -38,10 +40,11 @@ export async function compactVideoScramble(scramble: string) {
 /** Keep the renderer's text offsets paired with recorded frames. A compact
  * gesture can contain multiple notation tokens that share one video frame. */
 export function videoNotationRanges(result: VideoReconText, openingMs: number) {
+  const origin = result.solveStartMs ?? 0;
   const tokens = findTokenPositions(result.text);
   const inspectionLength = findTokenPositions(result.inspection).length;
   const timeline = tokens.slice(0, inspectionLength).map(token => ({
-    offset: token.end, startMs: 0, timestampMs: result.inspectionEndMs ?? openingMs,
+    offset: token.end, startMs: 0, timestampMs: result.inspectionEndMs === undefined ? openingMs : origin + result.inspectionEndMs,
   }));
   let index = inspectionLength;
   for (const line of result.lines) {
@@ -50,7 +53,7 @@ export function videoNotationRanges(result: VideoReconText, openingMs: number) {
       const range = line.moveRanges?.[moveIndex];
       if (range) {
         for (const token of tokens.slice(index, index + length)) {
-          timeline.push({ offset: token.end, startMs: range.ts, timestampMs: range.endTs });
+          timeline.push({ offset: token.end, startMs: origin + range.ts, timestampMs: origin + range.endTs });
         }
       }
       index += length;
@@ -327,12 +330,21 @@ export async function formatObservedSolve(grips: readonly VideoGrip[], observati
   const { scramble, rotation } = opening;
   const inverse = invertMoveString(rotation);
   const perm = facePermFor(inverse);
-  const moves = rotation ? observation.moves.map(move => {
+  const origin = observation.solveStartMs ?? 0;
+  const solveMoves = observation.moves.map(({m, ts}) => ({m, ts: ts - origin}));
+  const solveCore = { ...observation.core, events: observation.core.events.map(event => ({
+    ...event, tMs: event.tMs - origin,
+    startMs: event.startMs === undefined ? undefined : event.startMs - origin,
+    notationMs: event.notationMs === undefined ? undefined : event.notationMs - origin,
+    sliceStartMs: event.sliceStartMs === undefined ? undefined : event.sliceStartMs - origin,
+  })) };
+  const uncertain = observation.uncertain.map(gap => ({ startMs: gap.startMs - origin, endMs: gap.endMs - origin }));
+  const moves = rotation ? solveMoves.map(move => {
     const m = conjugateVideoMove(move.m, perm);
     if (!m) throw new Error(`Cannot reorient observed move: ${move.m}`);
     return { ...move, m };
-  }) : observation.moves;
-  const core = rotation ? conjugateCoreTrack(observation.core, perm) : observation.core;
+  }) : solveMoves;
+  const core = rotation ? conjugateCoreTrack(solveCore, perm) : solveCore;
   const { timeMs, frameMs } = observation;
   const inOpeningFrame = (grip: string | undefined) => grip === undefined || !rotation
     ? grip : compactCubeRotations(`${rotation} ${grip}`);
@@ -344,8 +356,8 @@ export async function formatObservedSolve(grips: readonly VideoGrip[], observati
   const checkpoints = moves.map(({ m }) => (raw = raw.applyMove(m)));
   const solved = raw.experimentalIsSolved({ ignorePuzzleOrientation: true, ignoreCenterOrientation: true });
   const method = detectSolveMethod(scramble, moves, timeMs, undefined, { allowPartial: !solved });
-  const prepare = (rotation: string | undefined) => prepareReconstruction(
-    { scramble, moves, timeMs }, method, language, undefined, { grip: rotation, core },
+  const prepare = (rotation: string | undefined, stages?: ReconTextInput) => prepareReconstruction(
+    { scramble, moves, timeMs }, method, language, undefined, { grip: rotation, core }, stages,
   ).text;
   const text = prepare(grip ?? inOpeningFrame(observation.estimatedGrip?.rotation));
   if (!text || !checkpoints.length) return undefined;
@@ -377,7 +389,7 @@ export async function formatObservedSolve(grips: readonly VideoGrip[], observati
       executionMs: null,
       stepMs: line.stepMs !== null && line.stepMs >= Math.floor(frameMs) ? line.stepMs : null,
     }));
-    return withVideoLines(result, lines);
+    return withVideoLines({ ...result, solveStartMs: origin }, lines);
   };
   const result = await report(text);
   let best = agrees(result) ? result : undefined;
@@ -389,7 +401,7 @@ export async function formatObservedSolve(grips: readonly VideoGrip[], observati
       const faces = facePermFor(result.openingRotation);
       const alternates = method === 'roux' ? grips : grips.filter(candidate => faces[candidate.top] === 'U' && faces[candidate.front] !== 'F');
       for (const candidate of alternates) {
-        const input = prepare(candidate.rotation);
+        const input = prepare(candidate.rotation, text);
         if (!input) continue;
         const alternate = await report(input).catch(() => undefined);
         if (!alternate || !agrees(alternate)) continue;
@@ -406,7 +418,7 @@ export async function formatObservedSolve(grips: readonly VideoGrip[], observati
     }
   }
   if (best) {
-    const crossNotation = solved ? crossWideNotation(best, { ...observation, core }, puzzle) : undefined;
+    const crossNotation = solved ? crossWideNotation(best, { ...observation, core, uncertain }, puzzle) : undefined;
     return { result: crossNotation?.variants[crossNotation.preferred] ?? best, method, solved, fallback: false, crossNotation,
       cameraOpeningRotation: compactCubeRotations(`${inverse} ${best.openingRotation}`) };
   }
