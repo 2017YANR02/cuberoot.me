@@ -430,6 +430,12 @@
 .video-recon-results[hidden] { display: none; }
 .review-result-movie { position: relative; overflow: hidden; border-radius: 8px; }
 .review-result-movie video { display: block; width: 100%; max-height: 55vh; }
+@media (orientation: portrait) and (min-width: 721px) {
+  .video-recon-results {
+    grid-template-areas: "source cube" "notation notation";
+    grid-template-rows: auto auto;
+  }
+}
 @media (max-width: 720px) {
   .video-recon-results { grid-template-columns: minmax(0, 1fr); grid-template-areas: "source" "notation" "cube"; grid-template-rows: auto; }
 }

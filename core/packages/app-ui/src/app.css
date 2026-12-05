@@ -1264,14 +1264,13 @@ button {
   display: flex;
   align-items: center;
   gap: 6px;
-  overflow-x: auto;
+  flex-wrap: wrap;
   margin-bottom: 12px;
 }
-.installed-review-tools > * { flex-shrink: 0; white-space: nowrap; }
-.installed-review-tools > .video-recon-actions { flex-wrap: nowrap; }
+.installed-review-tools > .video-recon-actions { flex-wrap: wrap; }
 .installed-review-tools .timer-video-source-action { justify-content: center; line-height: 1; }
 .installed-review-tools .timer-video-source-action svg { display: block; flex-shrink: 0; }
-.installed-review-tools > .detail-notation-toolbar { flex-wrap: nowrap; margin-bottom: 0; }
+.installed-review-tools > .detail-notation-toolbar { max-width: 100%; margin-bottom: 0; }
 
 .navigation-search-overlay {
   display: flex;
