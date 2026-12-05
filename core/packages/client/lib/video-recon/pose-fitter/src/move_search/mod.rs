@@ -1,6 +1,67 @@
 //! Incremental forward and post-fitting bidirectional move search. Numerical
 //! preparation and search state are independent of the decoder and UI.
 pub mod cube;
+// Aggregate per node or per geometry pair. Never read the clock per candidate.
+#[cfg(feature = "review-profile")]
+pub(crate) mod profile {
+    use std::{cell::Cell, time::Duration};
+    #[derive(Clone, Copy, Default)]
+    pub(super) struct Times {
+        pub rows: Duration, pub routes: Duration, pub material: Duration,
+        pub scoring: Duration, pub sort: Duration, pub admission: Duration,
+        pub camera: Duration,
+        pub enumerations: usize, pub remaps: usize,
+        pub camera_pairs: usize, pub matrices: usize, pub checked: usize, pub passed: usize,
+    }
+    thread_local! {
+        pub(super) static TIMES: Cell<Times> = Cell::default();
+        pub(super) static IN_ROWS: Cell<bool> = const { Cell::new(false) };
+    }
+    pub(crate) fn reset() { TIMES.with(Cell::take); }
+    pub(super) fn count(work: impl FnOnce(&mut Times)) {
+        if IN_ROWS.get() {
+            let mut t = TIMES.get();
+            work(&mut t);
+            TIMES.set(t);
+        }
+    }
+    pub(crate) fn report() {
+        let t = TIMES.with(Cell::take);
+        eprintln!("Review search geometry: {} enumerations, {} axis remaps, camera {:.3} s, {} pairs, {} matrices, {} routes checked, {} passed",
+            t.enumerations, t.remaps, t.camera.as_secs_f64(), t.camera_pairs, t.matrices, t.checked, t.passed);
+        eprintln!("Review search reverse: rows {:.3} s (routes {:.3}, material {:.3}), scoring {:.3} s, sort {:.3} s, admission {:.3} s",
+            t.rows.as_secs_f64(), t.routes.as_secs_f64(), t.material.as_secs_f64(),
+            t.scoring.as_secs_f64(), t.sort.as_secs_f64(), t.admission.as_secs_f64());
+    }
+}
+macro_rules! profile_search {
+    (rows, $work:expr) => {{
+        #[cfg(feature = "review-profile")]
+        let previous = super::profile::IN_ROWS.replace(true);
+        let value = profile_search!(@record rows, true, $work);
+        #[cfg(feature = "review-profile")]
+        super::profile::IN_ROWS.set(previous);
+        value
+    }};
+    (inside $field:ident, $work:expr) => {
+        profile_search!(@record $field, super::profile::IN_ROWS.get(), $work)
+    };
+    ($field:ident, $work:expr) => { profile_search!(@record $field, true, $work) };
+    (@record $field:ident, $enabled:expr, $work:expr) => {{
+        #[cfg(feature = "review-profile")]
+        let start = $enabled.then(std::time::Instant::now);
+        let value = $work;
+        #[cfg(feature = "review-profile")]
+        if let Some(start) = start {
+            super::profile::TIMES.with(|cell| {
+                let mut t = cell.get();
+                t.$field += start.elapsed();
+                cell.set(t);
+            });
+        }
+        value
+    }};
+}
 mod bidirectional;
 mod frontier;
 pub mod motion;

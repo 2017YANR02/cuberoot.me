@@ -11,6 +11,7 @@ struct CubiePath {
     start: [i32; 3],
     end: [i32; 3],
     rotation: M3,
+    rotation_id: Option<usize>,
 }
 // Cubies with the same endpoint slabs and the same discrete rotation produce
 // the same two matrix products at any fitted angles. Keep the first witness
@@ -40,60 +41,100 @@ impl CubiePaths {
     }
 }
 const MAX_MATERIAL_PATHS: usize = 4096;
+// Bounds the dense per-slab lookup even for unusually long or varied routes.
+const MAX_SHARED_ROTATIONS: usize = 512;
 #[derive(Default)]
 pub struct MaterialCache {
     paths: RefCell<HashMap<Vec<Group>, CubiePaths>>,
+    rotation_ids: RefCell<HashMap<[[u64; 3]; 3], usize>>,
 }
-impl MaterialCache {
-    /// The discrete cubie path depends on the moves alone. Reuse it across
-    /// fitted shape pairs; residual slab rotations still use their exact angles.
-    pub fn prepare(&self, old: &Shape, new: &Shape, groups: &[Group]) -> Box<[M3]> {
-        let axis = old
-            .axis
-            .or(new.axis)
-            .or_else(|| groups.first().map(|group| group.axis));
-        if axis.is_some_and(|axis| {
-            old.axis.is_none_or(|a| a == axis)
-                && new.axis.is_none_or(|a| a == axis)
-                && groups.iter().all(|group| group.axis == axis)
-        }) || groups.is_empty() && old.axis.is_none() && new.axis.is_none()
-        {
-            return prepare(old, new, groups).into_boxed_slice();
-        }
-        let mut cache = self.paths.borrow_mut();
-        if !cache.contains_key(groups) && cache.len() < MAX_MATERIAL_PATHS {
-            cache.insert(groups.to_vec(), cubie_paths(groups));
-        }
-        let mut uncached;
-        let paths = if let Some(paths) = cache.get_mut(groups) {
-            paths
+/// All routes between these two fitted shapes share endpoint slab rotations.
+/// A route stores indices into this pool, so a camera scores each distinct
+/// material rotation once. Pool keys retain the original floating-point bits.
+pub(super) struct MaterialPair<'a> {
+    old: &'a Shape,
+    new: &'a Shape,
+    before: [M3; 3],
+    after: [M3; 3],
+    single: [[[usize; 5]; 3]; 3],
+    crossed: [Vec<usize>; 9],
+    pub matrices: Vec<M3>,
+    pub indices: Vec<usize>,
+}
+impl<'a> MaterialPair<'a> {
+    pub fn new(old: &'a Shape, new: &'a Shape) -> Self {
+        let slabs = |s: &Shape| std::array::from_fn(|i| {
+            s.axis.map_or_else(identity, |axis| turn(axis, s.angles[i]))
+        });
+        Self { old, new, before: slabs(old).map(transpose), after: slabs(new),
+            single: [[[usize::MAX; 5]; 3]; 3], crossed: Default::default(),
+            matrices: Vec::new(), indices: Vec::new() }
+    }
+    pub fn append(&mut self, cache: &MaterialCache, groups: &[Group]) -> std::ops::Range<usize> {
+        let start = self.indices.len();
+        let axis = self.old.axis.or(self.new.axis).or_else(|| groups.first().map(|g| g.axis));
+        if let Some(axis) = axis.filter(|&axis| self.old.axis.is_none_or(|a| a == axis)
+            && self.new.axis.is_none_or(|a| a == axis) && groups.iter().all(|g| g.axis == axis)) {
+            for layer in 0..3 {
+                let offset: i32 = groups.iter().map(|g| g.offsets[layer]).sum();
+                let delta = || turn(axis, self.new.angles[layer] - self.old.angles[layer] + 90. * offset as f64);
+                let id = if (-2..=2).contains(&offset) {
+                    cached_matrix(&mut self.single[axis][layer][(offset + 2) as usize], &mut self.matrices, delta)
+                } else { push_matrix(&mut self.matrices, delta()) };
+                self.indices.push(id);
+            }
+        } else if axis.is_none() {
+            self.indices.push(push_matrix(&mut self.matrices, identity()));
         } else {
-            uncached = cubie_paths(groups);
-            &mut uncached
-        };
-        let slabs = |shape: &Shape| {
-            std::array::from_fn::<_, 3, _>(|layer| {
-                shape
-                    .axis
-                    .map(|axis| turn(axis, shape.angles[layer]))
-                    .unwrap_or_else(identity)
-            })
-        };
-        let before = slabs(old).map(transpose);
-        let after = slabs(new);
-        let mut result = vec![];
-        for path in paths.representatives(old.axis, new.axis) {
-            let first = old.axis.map_or(0, |axis| (path.start[axis] + 1) as usize);
-            let last = new.axis.map_or(0, |axis| (path.end[axis] + 1) as usize);
-            let delta = mm(mm(after[last], path.rotation), before[first]);
-            if !result.contains(&delta) {
-                result.push(delta);
+            let mut paths = cache.paths.borrow_mut();
+            if !paths.contains_key(groups) && paths.len() < MAX_MATERIAL_PATHS {
+                paths.insert(groups.to_vec(), cubie_paths(groups, Some(&mut cache.rotation_ids.borrow_mut())));
+            }
+            let mut uncached;
+            let paths = match paths.get_mut(groups) {
+                Some(paths) => paths,
+                None => {
+                    uncached = cubie_paths(groups, None);
+                    &mut uncached
+                }
+            };
+            for path in paths.representatives(self.old.axis, self.new.axis) {
+                let first = self.old.axis.map_or(0, |axis| (path.start[axis] + 1) as usize);
+                let last = self.new.axis.map_or(0, |axis| (path.end[axis] + 1) as usize);
+                let delta = || mm(mm(self.after[last], path.rotation), self.before[first]);
+                let id = if let Some(id) = path.rotation_id {
+                    let slots = &mut self.crossed[first * 3 + last];
+                    if slots.len() <= id { slots.resize(id + 1, usize::MAX); }
+                    cached_matrix(&mut slots[id], &mut self.matrices, delta)
+                } else { push_matrix(&mut self.matrices, delta()) };
+                self.indices.push(id);
             }
         }
-        result.into_boxed_slice()
+        start..self.indices.len()
     }
 }
-fn cubie_paths(groups: &[Group]) -> CubiePaths {
+fn push_matrix(matrices: &mut Vec<M3>, matrix: M3) -> usize {
+    let index = matrices.len();
+    matrices.push(matrix);
+    index
+}
+fn cached_matrix(slot: &mut usize, matrices: &mut Vec<M3>, make: impl FnOnce() -> M3) -> usize {
+    if *slot == usize::MAX { *slot = push_matrix(matrices, make()); }
+    *slot
+}
+#[cfg(test)]
+impl MaterialCache {
+    fn prepare(&self, old: &Shape, new: &Shape, groups: &[Group]) -> Vec<M3> {
+        let mut pair = MaterialPair::new(old, new);
+        let range = pair.append(self, groups);
+        let mut matrices = Vec::new();
+        for &id in &pair.indices[range] {
+            if !matrices.contains(&pair.matrices[id]) { matrices.push(pair.matrices[id]); }
+        }
+        matrices
+    }
+}
+fn cubie_paths(groups: &[Group], mut rotation_ids: Option<&mut HashMap<[[u64; 3]; 3], usize>>) -> CubiePaths {
     let mut paths = Vec::with_capacity(27);
     for x in -1..=1 {
         for y in -1..=1 {
@@ -112,6 +153,12 @@ fn cubie_paths(groups: &[Group]) -> CubiePaths {
                 paths.push(CubiePath {
                     start,
                     end,
+                    rotation_id: rotation_ids.as_deref_mut().and_then(|ids| {
+                        let key = rotation.map(|row| row.map(f64::to_bits));
+                        let next = ids.len();
+                        if next < MAX_SHARED_ROTATIONS { Some(*ids.entry(key).or_insert(next)) }
+                        else { ids.get(&key).copied() }
+                    }),
                     rotation,
                 });
             }
@@ -191,20 +238,41 @@ pub fn prepare(old: &Shape, new: &Shape, groups: &[Group]) -> Vec<M3> {
     result
 }
 pub fn measure_prepared(before: M3, after: M3, material: &[M3]) -> Motion {
-    let camera = mm(transpose(before), after);
+    measure_camera(mm(transpose(before), after), material)
+}
+pub(super) fn measure_camera(camera: M3, material: &[M3]) -> Motion {
+    motion_from_cosines(material.iter().map(|delta| camera_cosine(&camera, delta)))
+}
+pub(super) fn camera_cosine(camera: &M3, delta: &M3) -> f64 {
+    let trace = (0..3).flat_map(|i| (0..3).map(move |j| (i, j)))
+        .map(|(i, j)| camera[i][j] * delta[j][i]).sum::<f64>();
+    ((trace - 1.) * 0.5).clamp(-1., 1.)
+}
+pub(super) fn motion_from_cosines(cosines: impl Iterator<Item = f64>) -> Motion {
     let (mut low, mut high) = (1_f64, -1_f64);
-    for delta in material {
-        let trace = (0..3)
-            .flat_map(|i| (0..3).map(move |j| (i, j)))
-            .map(|(i, j)| camera[i][j] * delta[j][i])
-            .sum::<f64>();
-        let cosine = ((trace - 1.) * 0.5).clamp(-1., 1.);
+    for cosine in cosines {
         low = low.min(cosine);
         high = high.max(cosine);
     }
     Motion {
         rigid_degrees: high.acos().to_degrees(),
         combined_degrees: low.acos().to_degrees(),
+    }
+}
+/// acos is monotone on the clamped cosine range. Taking extrema of the
+/// shared angles returns the same two measurements as converting the extrema.
+pub(super) fn screen_angles(angles: &[f64], indices: &[usize], rigid_limit: f64, combined_limit: f64) -> Option<Motion> {
+    let mut motion = Motion { rigid_degrees: 180., combined_degrees: 0. };
+    for &index in indices {
+        let angle = angles[index];
+        if angle > combined_limit { return None; }
+        motion.rigid_degrees = motion.rigid_degrees.min(angle);
+        motion.combined_degrees = motion.combined_degrees.max(angle);
+    }
+    if motion.rigid_degrees > rigid_limit || motion.combined_degrees > combined_limit {
+        None
+    } else {
+        Some(motion)
     }
 }
 pub fn measure(before: M3, old: &Shape, after: M3, new: &Shape, groups: &[Group]) -> Motion {
@@ -214,6 +282,21 @@ pub fn measure(before: M3, old: &Shape, after: M3, new: &Shape, groups: &[Group]
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn pooled_angles_preserve_motion_and_exact_cutoffs() {
+        let cosines = [1_f64, 1_f64.next_down(), -0.25, 0., -1., f64::NAN];
+        let angles = cosines.map(|c| c.acos().to_degrees());
+        for indices in [&[][..], &[1], &[5, 1, 2, 1], &[4, 0], &[3, 3], &[5]] {
+            let expected = motion_from_cosines(indices.iter().map(|&i| cosines[i]));
+            let r = expected.rigid_degrees;
+            let c = expected.combined_degrees;
+            for (rigid, combined) in [(r, c), (r.next_down(), c), (r, c.next_down()), (r.next_up(), c.next_up())] {
+                assert_eq!(screen_angles(&angles, indices, rigid, combined),
+                    (r <= rigid && c <= combined).then_some(expected));
+            }
+        }
+    }
+
     #[test]
     fn a_full_material_cache_preserves_exact_motion_without_growing() {
         let cache = MaterialCache::default();
@@ -240,7 +323,7 @@ mod tests {
         ];
         for _ in 0..2 {
             assert_eq!(
-                cache.prepare(&old, &new, &groups).as_ref(),
+                cache.prepare(&old, &new, &groups),
                 prepare(&old, &new, &groups)
             );
             assert_eq!(cache.paths.borrow().len(), MAX_MATERIAL_PATHS);
@@ -277,10 +360,16 @@ mod tests {
         };
         for old in &shapes {
             for new in &shapes {
+                let mut pair = MaterialPair::new(old, new);
                 for groups in &moves {
                     let expected = prepare(old, new, groups);
                     let actual = cache.prepare(old, new, groups);
                     assert_eq!(bits(&actual), bits(&expected));
+                    let range = pair.append(&cache, groups);
+                    let camera = axis_rotation(1, 12.);
+                    let cosines: Vec<_> = pair.matrices.iter().map(|m| camera_cosine(&camera, m)).collect();
+                    assert_eq!(motion_from_cosines(pair.indices[range].iter().map(|&i| cosines[i])),
+                        measure_camera(camera, &expected));
                     assert_eq!(
                         measure_prepared(identity(), axis_rotation(1, 12.), &actual),
                         measure_prepared(identity(), axis_rotation(1, 12.), &expected)

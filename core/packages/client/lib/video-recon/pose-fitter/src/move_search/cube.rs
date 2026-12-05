@@ -35,7 +35,11 @@ pub struct Tables {
     #[serde(skip)]
     move_arrays: RefCell<HashSet<Arc<Vec<String>>>>,
     #[serde(skip)]
+    pub(super) route_boundaries: super::prepared::RouteBoundaries,
+    #[serde(skip)]
     pub material_cache:super::motion::MaterialCache,
+    #[serde(skip)]
+    pub(super) flat_routes: RefCell<HashMap<(u64, u64, bool), Arc<super::prepared::MechanicalRoutes>>>,
 }
 // Orientation alternatives and different group sequences often generate the
 // same sticker permutation or move spelling. Compare values once at creation.
@@ -162,6 +166,9 @@ pub(super) fn inverse_move(token: &str) -> String {
     }
 }
 pub fn normalize(groups: &[Group]) -> Vec<Group> {
+    normalize_path(groups)
+}
+pub(super) fn normalize_path<'a>(groups: impl IntoIterator<Item = &'a Group>) -> Vec<Group> {
     let mut result: Vec<Group> = vec![];
     for group in groups {
         let mut q = group.offsets;

@@ -139,6 +139,7 @@ impl Serialize for SavedStep {
         }
     }
 }
+#[cfg(test)]
 #[derive(Clone)]
 pub struct Choice {
     pub state: Vec<u8>,
@@ -414,6 +415,7 @@ fn score_choices<'a>(
         candidates: result,
     }
 }
+#[cfg(test)]
 pub(super) fn choices(
     t: &Tables,
     p: &Prepared,
@@ -437,6 +439,20 @@ pub(super) fn choices(
 /// search inverts this row; it does not invent a second motion/pose model.
 pub(super) fn reverse_step(t: &Tables, p: &Prepared, row: &Row, state: &[u8], colors: &[usize]) -> Option<Step> {
     let g = p.geometry(row.after)?;
+    reverse_evidence(t, p, g, state, colors).map(|e| e.step(p, g, row))
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct ReverseEvidence {
+    pub score: f64,
+    pub count: usize,
+    error: f64,
+    correct: usize,
+    confused: usize,
+    forbidden: usize,
+}
+
+pub(super) fn reverse_evidence(t: &Tables, p: &Prepared, g: &Geometry, state: &[u8], colors: &[usize]) -> Option<ReverseEvidence> {
     let (mut error, correct, confused, forbidden) = color(t, g, state, colors);
     let count = correct + confused + forbidden;
     if count == 0 && !g.signature.is_empty() {
@@ -446,22 +462,29 @@ pub(super) fn reverse_step(t: &Tables, p: &Prepared, row: &Row, state: &[u8], co
     }
     let score = 0.5 * g.score + 0.5 * error;
     if !score.is_finite() { return None; }
-    Some(Step {
-        frame_index: p.frame,
-        geometry_option_index: Some(g.bank_index),
-        previous_geometry_index: row.before,
-        orientation_symmetry_index: (g.symmetry != super::orientations::tables().identity_index).then_some(g.symmetry as u8),
-        cube_rotation_motion: row.motion,
-        cube_rotation_budget_degrees: p.rotation_limit,
-        state_moves: row.moves.as_ref().clone(),
-        state_score: score, color_error: error,
-        color_match_count: count, color_correct_count: correct,
-        color_confusion_count: confused, color_forbidden_count: forbidden,
-        angular_travel_degrees: row.degrees, rotation_budget_degrees: row.budget,
-        rotation_budget: true, sibling_rank: 0, branch_cutoff_bypassed: false,
-        pose_flagged: p.flagged, queue_priority: 0., recent_motion_penalty: None,
-        required_tps_ratio: None, window_mismatch_rate: None, window_mismatch_penalty: 0.,
-    })
+    Some(ReverseEvidence { score, count, error, correct, confused, forbidden })
+}
+
+impl ReverseEvidence {
+    pub(super) fn step(self, p: &Prepared, g: &Geometry, row: &Row) -> Step {
+        let Self { score, count, error, correct, confused, forbidden } = self;
+        Step {
+            frame_index: p.frame,
+            geometry_option_index: Some(g.bank_index),
+            previous_geometry_index: row.before,
+            orientation_symmetry_index: (g.symmetry != super::orientations::tables().identity_index).then_some(g.symmetry as u8),
+            cube_rotation_motion: row.motion,
+            cube_rotation_budget_degrees: p.rotation_limit,
+            state_moves: row.moves.as_ref().clone(),
+            state_score: score, color_error: error,
+            color_match_count: count, color_correct_count: correct,
+            color_confusion_count: confused, color_forbidden_count: forbidden,
+            angular_travel_degrees: row.degrees, rotation_budget_degrees: row.budget,
+            rotation_budget: true, sibling_rank: 0, branch_cutoff_bypassed: false,
+            pose_flagged: p.flagged, queue_priority: 0., recent_motion_penalty: None,
+            required_tps_ratio: None, window_mismatch_rate: None, window_mismatch_penalty: 0.,
+        }
+    }
 }
 pub(super) fn rank_cmp(a: &[f64; 4], b: &[f64; 4]) -> Ordering {
     for i in 0..4 {

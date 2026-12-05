@@ -12,6 +12,8 @@ if ! command -v rustup >/dev/null 2>&1; then
 fi
 mkdir -p "$output"
 node "$client/scripts/build-native-review.mjs" "$DERIVED_FILE_DIR/Review.js"
+features=native-review
+if [ "${CONFIGURATION:-}" = Debug ]; then features=review-profile; fi
 for arch in $ARCHS; do
   case "$PLATFORM_NAME:$arch" in
     iphoneos:arm64) triple=aarch64-apple-ios ;;
@@ -26,7 +28,7 @@ for arch in $ARCHS; do
   fi
   cv="$cache/$PLATFORM_NAME-$arch"
   sh "$mobile/scripts/build-review-cv.sh" "$cache" "$PLATFORM_NAME" "$arch" "$cv"
-  cargo rustc --lib --manifest-path "$fitter/Cargo.toml" --release --locked --target "$triple" --features native-review --crate-type staticlib
+  cargo rustc --lib --manifest-path "$fitter/Cargo.toml" --release --locked --target "$triple" --features "$features" --crate-type staticlib
   src="$cache/opencv-5.0.0/modules"
   for file in "$fitter/tools/opencv-pnp.cpp" "$SRCROOT/App/ReviewKernels.cpp"; do
     xcrun --sdk "$PLATFORM_NAME" clang++ -isysroot "$SDKROOT" -arch "$arch" -std=c++17 -O3 -ffp-contract=off \

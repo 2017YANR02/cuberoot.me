@@ -78,7 +78,7 @@ pub struct Prepared {
     pub rotation_limit: Option<f64>,
     pub orientation_parents: BTreeMap<Option<usize>, (Shape, Option<crate::M3>, bool)>,
     pub orientation_cache: RefCell<HashMap<(Option<usize>, usize), Arc<RowBatch>>>,
-    pub mechanical_cache: RefCell<HashMap<(ShapeKey, ShapeKey), Arc<Vec<MechanicalRoute>>>>,
+    pub mechanical_cache: RefCell<HashMap<(ShapeKey, ShapeKey), Arc<MechanicalRoutes>>>,
 }
 impl Prepared {
     pub fn set_motion_budget(&mut self, config: &Config, elapsed: f64) {
@@ -104,9 +104,14 @@ impl Prepared {
         }
     }
 }
-pub struct MechanicalRoute {
+pub struct MechanicalRoutes {
+    routes: Vec<MechanicalRoute>,
+    matrices: Vec<crate::M3>,
+    indices: Vec<usize>,
+}
+struct MechanicalRoute {
     route: routes::Route,
-    material: Box<[crate::M3]>,
+    material: std::ops::Range<usize>,
     permutation: std::sync::OnceLock<super::cube::SharedPermutation>,
 }
 #[derive(Clone, PartialEq, Eq, Hash)]
@@ -118,6 +123,57 @@ impl From<&Shape> for ShapeKey {
             shape.angles.map(|a| if a == 0. { 0 } else { a.to_bits() }),
         )
     }
+}
+// Enumerating legal groups depends on endpoint angles and which axes are
+// equal. The camera, cubie matrices, and sticker permutations do depend on
+// the actual axis and are always computed in the requested basis.
+const AXIS_RENAMES: [[usize; 3]; 5] = [
+    [1, 0, 2], [2, 1, 0], [0, 2, 1], [1, 2, 0], [2, 0, 1],
+];
+#[derive(Default)]
+pub(super) struct RouteBoundaries {
+    by_shape: RefCell<HashMap<(ShapeKey, u64, bool), Arc<[routes::Boundary]>>>,
+}
+impl RouteBoundaries {
+    fn get(&self, shape: &Shape, key: &ShapeKey, limit: f64, exiting: bool) -> Arc<[routes::Boundary]> {
+        let key = (key.clone(), limit.to_bits(), exiting);
+        let mut cache = self.by_shape.borrow_mut();
+        if let Some(edges) = cache.get(&key) { return Arc::clone(edges); }
+        let edges = Arc::from(routes::boundary(shape, limit, exiting));
+        // The cache is local to the search. Retain only small motion budgets.
+        if limit <= 180. {
+            if cache.len() >= 128 { cache.clear(); }
+            cache.insert(key, Arc::clone(&edges));
+        }
+        edges
+    }
+}
+fn mechanical_paths(t: &Tables, frame: &Prepared, old: &Shape, new: &Shape, shapes: &(ShapeKey, ShapeKey)) -> Vec<routes::Route> {
+    let cache = frame.mechanical_cache.borrow();
+    for axes in AXIS_RENAMES {
+        let rename = |s: &ShapeKey| ShapeKey(s.0.map(|i| axes[i]), s.1);
+        let key = (rename(&shapes.0), rename(&shapes.1));
+        if key == *shapes { continue; }
+        if let Some(cached) = cache.get(&key) {
+            let mut inverse = [0; 3];
+            for (i, axis) in axes.into_iter().enumerate() { inverse[axis] = i; }
+            let mut paths: Vec<_> = cached.routes.iter().map(|entry| {
+                let mut path = entry.route.clone();
+                for group in &mut path.groups { group.axis = inverse[group.axis]; }
+                path
+            }).collect();
+            // Ties use the group order of the requested axes.
+            routes::sort_routes(&mut paths);
+            #[cfg(feature = "review-profile")]
+            super::profile::count(|stats| stats.remaps += 1);
+            return paths;
+        }
+    }
+    #[cfg(feature = "review-profile")]
+    super::profile::count(|stats| stats.enumerations += 1);
+    let exits = t.route_boundaries.get(old, &shapes.0, frame.limit, true);
+    let entries = t.route_boundaries.get(new, &shapes.1, frame.limit, false);
+    routes::between_boundaries(old, new, frame.limit, frame.slice_limit, &exits, &entries)
 }
 pub const COLORS: [&str; 6] = ["blue", "green", "orange", "red", "white", "yellow"];
 fn balance(t: &Tables, k: f64, s: f64) -> f64 {
@@ -311,43 +367,55 @@ pub fn orientation_rows(
         let measure_motion =
             !frame.geometry_flagged && !*geometry_flagged && prior.is_some() && frame.rotation_limit.is_some();
         let routes = cached.unwrap_or_else(|| {
-            let routes = Arc::new(
-                routes::between_with_slice_limit(old, &geometry.shape, frame.limit, frame.slice_limit)
-                    .into_iter()
-                    .map(|route| {
-                        let material = if measure_motion {
-                            t.material_cache.prepare(old, &geometry.shape, &route.groups)
-                        } else {
-                            Box::new([])
-                        };
-                        MechanicalRoute { route, material, permutation: Default::default() }
-                    })
-                    .collect(),
-            );
+            // A fully aligned pair has identical mechanical paths across frames at the same
+            // travel limits. Camera rotations are still evaluated separately for every pair.
+            let flat = old.axis.is_none() && geometry.shape.axis.is_none() && frame.limit <= 180.;
+            let key = (frame.limit.to_bits(), frame.slice_limit.to_bits(), measure_motion);
+            if flat {
+                if let Some(routes) = t.flat_routes.borrow().get(&key) {
+                    let routes = Arc::clone(routes);
+                    frame.mechanical_cache.borrow_mut().insert(shapes, Arc::clone(&routes));
+                    return routes;
+                }
+            }
+            let paths = profile_search!(inside routes, mechanical_paths(t, frame, old, &geometry.shape, &shapes));
+            let routes = profile_search!(inside material, {
+                let mut pair = super::motion::MaterialPair::new(old, &geometry.shape);
+                let routes = paths.into_iter().map(|route| {
+                    let material = if measure_motion { pair.append(&t.material_cache, &route.groups) } else { 0..0 };
+                    MechanicalRoute { route, material, permutation: Default::default() }
+                }).collect();
+                Arc::new(MechanicalRoutes { routes, matrices: pair.matrices, indices: pair.indices })
+            });
+            if flat && t.flat_routes.borrow().len() < 12 {
+                t.flat_routes.borrow_mut().insert(key, Arc::clone(&routes));
+            }
             frame.mechanical_cache.borrow_mut().insert(shapes, Arc::clone(&routes));
             routes
         });
-        for prepared in routes.iter() {
+        let camera = if measure_motion {
+            prior.zip(frame.rotation_limit).map(|(prior, limit)| (crate::math::mm(crate::math::transpose(prior), geometry.rotation), limit))
+        } else { None };
+        let accepted = camera.map(|(camera, limit)| profile_search!(inside camera, {
+            let angles: Vec<_> = routes.matrices.iter().map(|matrix| {
+                super::motion::camera_cosine(&camera, matrix).acos().to_degrees()
+            }).collect();
+            let accepted: Vec<_> = routes.routes.iter().enumerate().filter_map(|(index, route)| {
+                let indices = &routes.indices[route.material.clone()];
+                super::motion::screen_angles(&angles, indices, limit + 1e-6, frame.limit + 1e-6)
+                    .map(|motion| (index, motion))
+            }).collect();
+            #[cfg(feature = "review-profile")]
+            super::profile::count(|stats| {
+                stats.camera_pairs += 1;
+                stats.matrices += routes.matrices.len();
+                stats.checked += routes.routes.len();
+                stats.passed += accepted.len();
+            });
+            accepted
+        }));
+        let mut include = |prepared: &MechanicalRoute, motion| {
             let route = &prepared.route;
-            let motion = if !frame.geometry_flagged && !*geometry_flagged {
-                prior.zip(frame.rotation_limit).map(|(prior, limit)| {
-                    (
-                        super::motion::measure_prepared(
-                            prior,
-                            geometry.rotation,
-                            &prepared.material,
-                        ),
-                        limit,
-                    )
-                })
-            } else {
-                None
-            };
-            if motion.is_some_and(|(m, limit)| {
-                m.rigid_degrees > limit + 1e-6 || m.combined_degrees > frame.limit + 1e-6
-            }) {
-                continue;
-            }
             let (sources, moves) = prepared.permutation.get_or_init(|| t.shared_permutation(&route.groups)).clone();
             if let Some(&i) = seen.get(&Arc::as_ptr(&moves)) {
                 let row: &mut Row = &mut result[i];
@@ -362,9 +430,16 @@ pub fn orientation_rows(
                     sources,
                     degrees: route.degrees,
                     budget: route.budget,
-                    motion: motion.map(|m| m.0),
+                    motion,
                 });
             }
+        };
+        if let Some(accepted) = accepted {
+            for (index, motion) in accepted {
+                include(&routes.routes[index], Some(motion));
+            }
+        } else {
+            for route in &routes.routes { include(route, None); }
         }
     }
     let result = Arc::new(RowBatch {
@@ -403,6 +478,40 @@ pub fn release(t: &Tables, frames: &mut [Prepared]) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn renamed_paths_match_independent_enumeration_in_order() {
+        let tables = Tables::load();
+        let input: Frame = serde_json::from_value(serde_json::json!({
+            "frame": 1, "sequence": 1, "bank": [], "colors": []
+        })).unwrap();
+        let mut frame = compile(&tables, &Config::default(), &input).unwrap();
+        let a = [17.25, 0., -24.75];
+        let b = [-34., 0., 19.25];
+        for (limit, slice) in [(0., 0.), (90., 61.), (179.999999999, 160.), (180., 180.), (220., 160.)] {
+            frame.limit = limit;
+            frame.slice_limit = slice;
+            for (old, new) in [(Shape::flat(), Shape::new(1, b)), (Shape::new(1, a), Shape::flat()),
+                (Shape::new(0, a), Shape::new(0, b)), (Shape::new(2, a), Shape::new(0, b))] {
+                let paths = routes::between_with_slice_limit(&old, &new, limit, slice);
+                let cache = frame.mechanical_cache.get_mut();
+                cache.clear();
+                cache.insert(((&old).into(), (&new).into()), Arc::new(MechanicalRoutes {
+                    routes: paths.into_iter().map(|route| MechanicalRoute {
+                        route, material: 0..0, permutation: Default::default(),
+                    }).collect(),
+                    matrices: vec![], indices: vec![],
+                }));
+                for axes in AXIS_RENAMES {
+                    let rename = |s: &Shape| Shape { axis: s.axis.map(|i| axes[i]), angles: s.angles };
+                    let (old, new) = (rename(&old), rename(&new));
+                    let keys = ((&old).into(), (&new).into());
+                    let actual = mechanical_paths(&tables, &frame, &old, &new, &keys);
+                    assert_eq!(actual, routes::between_with_slice_limit(&old, &new, limit, slice));
+                }
+            }
+        }
+    }
 
     #[test]
     fn scoring_index_keeps_first_row_metadata_and_separates_contexts() {

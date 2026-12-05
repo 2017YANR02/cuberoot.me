@@ -184,7 +184,13 @@ fn fit_frames(review: Review, frames: Receiver<SeededFrame>, preview: &Mutex<Pre
 
 fn search_frames(config: move_search::Config, frames: impl Iterator<Item=move_search::Frame>, active: impl Fn() -> bool) -> Result<Value,String> {
     let memory = MemoryBudget::new();
+    #[cfg(feature = "review-profile")]
+    let setup = Instant::now();
+    #[cfg(feature = "review-profile")]
+    move_search::profile::reset();
     let mut search = move_search::Engine::new(config)?;
+    #[cfg(feature = "review-profile")]
+    let push = Instant::now();
     let mut poses = Vec::new();
     for (sequence, mut fit) in frames.enumerate() {
         if !active() { return Err("Cancelled".into()); }
@@ -198,15 +204,29 @@ fn search_frames(config: move_search::Config, frames: impl Iterator<Item=move_se
         search.push(fit)?;
     }
     memory.check()?;
+    #[cfg(feature = "review-profile")]
+    let anchor = Instant::now();
     search.end()?;
     let started = Instant::now();
+    #[cfg(feature = "review-profile")]
+    let (mut snapshots, mut batches) = (Duration::ZERO, 0usize);
     loop {
         memory.check()?;
         if started.elapsed() >= Duration::from_secs(30) { return Err("review_search_limit".into()); }
         if !active() { return Err("Cancelled".into()); }
         search.advance(128);
+        #[cfg(feature = "review-profile")]
+        let snapshot = Instant::now();
         let result = search.snapshot();
+        #[cfg(feature = "review-profile")]
+        { snapshots += snapshot.elapsed(); batches += 1; }
         if result["status"] != "running" {
+            #[cfg(feature = "review-profile")]
+            move_search::profile::report();
+            #[cfg(feature = "review-profile")]
+            eprintln!("Review search: setup {:.3} s, prepare {:.3} s, anchor {:.3} s, advance {:.3} s, snapshot {:.3} s, {} batches",
+                (push-setup).as_secs_f64(), (anchor-push).as_secs_f64(), (started-anchor).as_secs_f64(),
+                (started.elapsed()-snapshots).as_secs_f64(), snapshots.as_secs_f64(), batches);
             return Ok(json!({"search":result,"poses":poses}));
         }
     }
@@ -325,7 +345,12 @@ fn response(result: Result<Value,String>) -> *mut c_char {
 
 #[no_mangle]
 pub extern "C" fn review_finish(session: &Session) -> *mut c_char {
-    response(drain(session).and_then(|rows| search_frames(session.config.clone(), rows.into_iter(),
+    #[cfg(feature = "review-profile")]
+    let start = Instant::now();
+    let rows = drain(session);
+    #[cfg(feature = "review-profile")]
+    eprintln!("Review search drain {:.3} s", start.elapsed().as_secs_f64());
+    response(rows.and_then(|rows| search_frames(session.config.clone(), rows.into_iter(),
         || session.active.load(Ordering::Relaxed))))
 }
 

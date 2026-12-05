@@ -3,7 +3,7 @@
 //! solution sequence. Reverse ties use predecessor-frame color evidence.
 use super::{
     cube::{inverse_move, Tables},
-    frontier::{self, Choice, SavedStep, Stats, Step},
+    frontier::{self, SavedStep, Stats, Step},
     motion_history::{required_tps_ratio, MotionHistory},
     prepared::{self, Prepared, RowBatch, COLORS},
     Config,
@@ -187,7 +187,9 @@ impl Side {
     }
 }
 struct Candidate {
-    choice: Choice,
+    state: Vec<u8>,
+    cue: Option<usize>,
+    step: Step,
     rank: [f64; 5],
 }
 pub(super) struct Bidirectional {
@@ -534,111 +536,66 @@ impl Bidirectional {
         self.reverse_rows.insert((index, after), Arc::clone(&rows));
         rows
     }
-    fn candidates(
-        &mut self,
-        t: &Tables,
-        frames: &[Prepared],
-        direction: usize,
-        node: &Node,
-    ) -> Vec<Candidate> {
-        if direction == 0 {
-            return frontier::choices(
-                t,
-                &frames[node.context.depth],
-                &node.context.state,
-                node.context.cue,
-                &self.color_ids,
-            )
-            .into_iter()
-            .map(|mut choice| {
-                if frames[node.context.depth].held {
-                    choice.step = held_step(frames, node.context.depth, node.context.cue);
-                }
-                let r = choice.rank;
-                Candidate {
-                    choice,
-                    rank: [r[0], r[1], r[2], r[3], 0.],
-                }
-            })
-            .collect();
-        }
+    // Reverse rows share the known successor. Score it once per geometry, rank
+    // row indices, then allocate the predecessor and its Step only when consumed.
+    fn reverse_candidates<'a>(
+        &mut self, t: &Tables, frames: &'a [Prepared], node: &'a Node,
+    ) -> (bool, impl ExactSizeIterator<Item = Candidate> + 'a) {
         let index = node.context.depth - 1;
         let p = &frames[index];
-        if p.held {
-            return vec![Candidate {
-                choice: Choice {
-                    state: node.context.state.clone(),
-                    cue: node.context.cue,
-                    step: held_step(frames, index, node.context.cue),
-                    rank: [0.; 4],
-                },
-                rank: [0.; 5],
-            }];
-        }
-        // The terminal row must have the same independently corroborated colors
-        // as the solved seed. A cheaper articulated fit can otherwise displace
-        // the witnessing geometry before the search ever reaches the opening.
-        let terminal_fits: Option<[bool; 6]> = (self.infer_scramble && index + 1 == self.length).then(|| {
-            std::array::from_fn(|bank| p.geometry(bank).is_some_and(|g| {
-                flat_agreement(t, p, g, &node.context.state, &self.color_ids) == Some(true)
-            }))
-        });
-        let rows = self.rows(t, frames, index, node.context.cue);
-        let mut candidates = vec![];
-        for row in rows
-            .iter()
-            .flat_map(|batch| batch.scoring_indices.iter().map(move |&i| &batch.rows[i]))
-        {
-            if terminal_fits.as_ref().is_some_and(|fits| fits.get(row.after) != Some(&true)) {
-                continue;
-            }
-            let Some(step) =
-                frontier::reverse_step(t, p, row, &node.context.state, &self.color_ids)
-            else {
-                continue;
-            };
-            let mut state = vec![0; 54];
-            for (target, &source) in row.sources.iter().enumerate() {
-                state[source] = node.context.state[target];
-            }
-            if row.before.is_none() && !self.infer_scramble && state != t.identity {
-                continue;
-            }
-            let prior = p.previous.and_then(|i| {
-                row.before
-                    .and_then(|cue| frames[i].geometry(cue))
-                    .map(|g| (i, g))
-            });
-            let earlier_color = prior.map_or(0., |(i, g)| {
-                if frames[i].flagged {
-                    0.
-                } else {
-                    frontier::color(t, g, &state, &self.color_ids).0
+        let rows = if p.held { Arc::new(vec![]) } else { profile_search!(rows, self.rows(t, frames, index, node.context.cue)) };
+        let terminal = self.infer_scramble && index + 1 == self.length;
+        let mut evidence = vec![None; p.geometry_lookup.len()];
+        let mut ranked = Vec::new();
+        let mut max_matches = 0;
+        profile_search!(scoring, for (batch_index, batch) in rows.iter().enumerate() {
+            for &row_index in &batch.scoring_indices {
+                let row = &batch.rows[row_index];
+                let g = p.geometry(row.after).unwrap();
+                let Some(score) = *evidence[row.after].get_or_insert_with(|| {
+                    if terminal && (row.after >= 6 || flat_agreement(t, p, g, &node.context.state, &self.color_ids) != Some(true)) {
+                        return None;
+                    }
+                    frontier::reverse_evidence(t, p, g, &node.context.state, &self.color_ids)
+                }) else { continue };
+                let prior = p.previous.and_then(|i| {
+                    if frames[i].flagged { return None; }
+                    row.before.and_then(|cue| frames[i].geometry(cue))
+                });
+                let mut earlier_color = 0.;
+                if prior.is_some() || (row.before.is_none() && !self.infer_scramble) {
+                    let mut state = [0; 54];
+                    for (target, &source) in row.sources.iter().enumerate() {
+                        state[source] = node.context.state[target];
+                    }
+                    if row.before.is_none() && !self.infer_scramble && state.as_slice() != t.identity { continue; }
+                    if let Some(g) = prior {
+                        earlier_color = frontier::color(t, g, &state, &self.color_ids).0;
+                        if !earlier_color.is_finite() { continue; }
+                    }
                 }
-            });
-            if !earlier_color.is_finite() {
-                continue;
+                max_matches = max_matches.max(score.count);
+                let rank = [score.score, earlier_color, -(g.inliers as f64), g.p90, -(g.layer_inliers as f64)];
+                ranked.push((batch_index, row_index, rank));
             }
-            let g = p.geometry(row.after).unwrap();
-            let rank = [
-                step.state_score,
-                earlier_color,
-                -(g.inliers as f64),
-                g.p90,
-                -(g.layer_inliers as f64),
-            ];
-            candidates.push(Candidate {
-                choice: Choice {
-                    state,
-                    cue: row.before,
-                    rank: [rank[0], rank[2], rank[3], rank[4]],
-                    step,
-                },
-                rank,
-            });
-        }
-        candidates.sort_by(|a, b| rank_cmp(&a.rank, &b.rank));
-        candidates
+        });
+        let sparse = !ranked.is_empty() && p.color_evidence_threshold.is_some_and(|n| max_matches <= n);
+        profile_search!(sort, ranked.sort_by(|a, b| rank_cmp(&a.2, &b.2)));
+        if p.held { ranked.push((0, 0, [0.; 5])); }
+        (sparse, ranked.into_iter().map(move |(batch, index_in_batch, rank)| {
+            let (state, cue, step) = if p.held {
+                (node.context.state.clone(), node.context.cue, held_step(frames, index, node.context.cue))
+            } else {
+                let row = &rows[batch].rows[index_in_batch];
+                let mut state = vec![0; 54];
+                for (target, &source) in row.sources.iter().enumerate() {
+                    state[source] = node.context.state[target];
+                }
+                let score = evidence[row.after].flatten().unwrap();
+                (state, row.before, score.step(p, p.geometry(row.after).unwrap(), row))
+            };
+            Candidate { state, cue, step, rank }
+        }))
     }
     pub(super) fn run_backward(
         &mut self,
@@ -687,14 +644,7 @@ impl Bidirectional {
                 node.context.depth - 1
             };
             let p = &frames[index];
-            let candidates = self.candidates(t, frames, direction, &node);
-            let sparse = !p.held
-                && c.unrestricted_sticker_count.is_some_and(|threshold| {
-                    !candidates.is_empty()
-                        && candidates
-                            .iter()
-                            .all(|v| v.choice.step.color_match_count <= threshold)
-                });
+            let (sparse, mut ranked) = self.reverse_candidates(t, frames, &node);
             let flagged = p.flagged || c.expand_flagged_frames && sparse;
             let unrestricted = flagged || sparse;
             if flagged {
@@ -704,11 +654,9 @@ impl Bidirectional {
             let mut moves = HashSet::new();
             let mut prior_rank = None;
             let mut admission = 0;
-            let mut ranked = candidates.into_iter();
-            while let Some(candidate) = ranked.next() {
+            profile_search!(admission, while let Some(candidate) = ranked.next() {
                 self.stats.attempted_transitions += 1;
-                let Candidate { choice, rank } = candidate;
-                let mut step = choice.step;
+                let Candidate { state, cue, mut step, rank } = candidate;
                 if self.blind_opening_floor.is_some_and(|floor| p.frame <= floor) && has_layer_turn(&step.state_moves) {
                     continue;
                 }
@@ -718,8 +666,8 @@ impl Bidirectional {
                     } else {
                         node.context.depth - 1
                     },
-                    state: choice.state,
-                    cue: choice.cue,
+                    state,
+                    cue,
                 };
                 if contexts.contains(&context) || !flagged && moves.contains(&step.state_moves) {
                     continue;
@@ -811,7 +759,7 @@ impl Bidirectional {
                         self.events.push(id);
                     }
                 }
-            }
+            });
             self.stats.peak_pending = self
                 .stats
                 .peak_pending
@@ -1541,10 +1489,9 @@ mod tests {
         let goals = engine.tables.solved_seeds("R").unwrap();
         let index = search.length - 1;
         let node = root(goals[0].clone(), search.length);
-        let candidates = search.candidates(&engine.tables, &engine.frames, 1, &node);
-        assert!(!candidates.is_empty());
-        for candidate in candidates {
-            let c = candidate.choice;
+        let (_, candidates) = search.reverse_candidates(&engine.tables, &engine.frames, &node);
+        assert!(candidates.len() > 0);
+        for c in candidates {
             let mut after = c.state.clone();
             for name in &c.step.state_moves {
                 after = engine.tables.moves[name]

@@ -1,5 +1,5 @@
 //! Mechanical port of independent_keypoint_rotation_budget.py.
-use super::cube::{normalize, Group};
+use super::cube::{normalize, normalize_path, Group};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::collections::HashMap;
@@ -75,9 +75,14 @@ fn cost(a: [f64; 3], b: [f64; 3]) -> f64 {
     let b = relative(b);
     (b[0] - a[0]).abs().max((b[1] - a[1]).abs())
 }
-fn boundary(s: &Shape, budget: f64, exiting: bool) -> Vec<(Vec<Group>, f64, [i32; 3])> {
+pub(super) struct Boundary {
+    group: Option<Group>,
+    cost: f64,
+    phase: Option<Phase>,
+}
+pub(super) fn boundary(s: &Shape, budget: f64, exiting: bool) -> Vec<Boundary> {
     let Some(axis) = s.axis else {
-        return vec![(vec![], 0., [0; 3])];
+        return vec![Boundary { group: None, cost: 0., phase: None }];
     };
     let (a, b) = if exiting {
         (s.angles, [0.; 3])
@@ -89,21 +94,34 @@ fn boundary(s: &Shape, budget: f64, exiting: bool) -> Vec<(Vec<Group>, f64, [i32
         .filter_map(|q| {
             let target =
                 std::array::from_fn(|i| 90. * q[i] as f64 + if exiting { 0. } else { s.angles[i] });
-            let distance = cost(if exiting { s.angles } else { [0.; 3] }, target);
-            (distance <= budget + 1e-9)
-                .then(|| (normalize(&[Group { axis, offsets: q }]), distance, q))
+            let distance = cost(a, target);
+            (distance <= budget + 1e-9).then(|| Boundary {
+                group: normalize(&[Group { axis, offsets: q }]).pop(),
+                cost: distance,
+                phase: Some(phase(axis, a, target)),
+            })
         })
         .collect()
 }
-fn hidden(count: usize) -> Arc<Vec<Vec<Group>>> {
-    type Cache = Mutex<HashMap<usize, Arc<Vec<Vec<Group>>>>>;
+struct HiddenPath {
+    groups: Vec<Group>,
+    phases: Vec<Phase>,
+}
+impl HiddenPath {
+    fn new(groups: Vec<Group>) -> Self {
+        let phases = groups.iter().map(|g| phase(g.axis, [0.; 3], g.offsets.map(|q| 90. * q as f64))).collect();
+        Self { groups, phases }
+    }
+}
+fn hidden(count: usize) -> Arc<Vec<HiddenPath>> {
+    type Cache = Mutex<HashMap<usize, Arc<Vec<HiddenPath>>>>;
     static CACHE: OnceLock<Cache> = OnceLock::new();
     let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
     if let Some(value) = cache.lock().unwrap().get(&count) {
         return value.clone();
     }
     if count == 0 {
-        return Arc::new(vec![vec![]]);
+        return Arc::new(vec![HiddenPath::new(vec![])]);
     }
     let mut result = std::collections::BTreeSet::new();
     let previous = hidden(count - 1);
@@ -115,8 +133,8 @@ fn hidden(count: usize) -> Arc<Vec<Vec<Group>>> {
                     offsets: std::array::from_fn(|i| if layers.contains(&i) { sign } else { 0 }),
                 };
                 for prior in previous.iter() {
-                    if prior.last().is_none_or(|g| g.axis != axis) {
-                        let mut path = prior.clone();
+                    if prior.groups.last().is_none_or(|g| g.axis != axis) {
+                        let mut path = prior.groups.clone();
                         path.push(group.clone());
                         result.insert(normalize(&path));
                     }
@@ -124,7 +142,7 @@ fn hidden(count: usize) -> Arc<Vec<Vec<Group>>> {
             }
         }
     }
-    let value = Arc::new(result.into_iter().collect());
+    let value = Arc::new(result.into_iter().map(HiddenPath::new).collect());
     cache.lock().unwrap().insert(count, Arc::clone(&value));
     value
 }
@@ -142,8 +160,8 @@ fn phase(axis: usize, start: [f64; 3], end: [f64; 3]) -> Phase {
     }
 }
 fn add(
-    unique: &mut BTreeMap<Vec<Group>, (f64, Route)>,
-    groups: impl FnOnce() -> Vec<Group>,
+    unique: &mut BTreeMap<Vec<Group>, (f64, f64, f64)>,
+    normalized_groups: impl FnOnce() -> Vec<Group>,
     phases: impl IntoIterator<Item = Phase>,
     budget: f64,
     double: f64,
@@ -188,18 +206,11 @@ fn add(
         f64::INFINITY
     });
     if fraction <= 1. + 1e-9 {
-        let groups = normalize(&groups());
-        let route = Route {
-            groups: groups.clone(),
-            degrees,
-            budget: if fraction > 0. {
-                degrees / fraction
-            } else {
-                budget
-            },
-        };
-        if unique.get(&groups).is_none_or(|(old, _)| fraction < *old) {
-            unique.insert(groups, (fraction, route));
+        let groups = normalized_groups();
+        let route_budget = if fraction > 0. { degrees / fraction } else { budget };
+        let entry = unique.entry(groups).or_insert((fraction, degrees, route_budget));
+        if fraction < entry.0 {
+            *entry = (fraction, degrees, route_budget);
         }
     }
 }
@@ -207,8 +218,16 @@ pub fn between(before: &Shape, after: &Shape, budget: f64) -> Vec<Route> {
     between_with_slice_limit(before, after, budget, budget)
 }
 pub fn between_with_slice_limit(before: &Shape, after: &Shape, budget: f64, slice_budget: f64) -> Vec<Route> {
+    let exits = boundary(before, budget, true);
+    let entries = boundary(after, budget, false);
+    between_boundaries(before, after, budget, slice_budget, &exits, &entries)
+}
+pub(super) fn between_boundaries(before: &Shape, after: &Shape, budget: f64, slice_budget: f64,
+    exits: &[Boundary], entries: &[Boundary],
+) -> Vec<Route> {
     let double = budget;
     let mut unique = BTreeMap::new();
+    let mut hidden_by_length = Vec::new();
     if before.axis.is_none() || after.axis.is_none() || before.axis == after.axis {
         let axes = if before.axis.is_none() && after.axis.is_none() {
             vec![0, 1, 2]
@@ -220,7 +239,7 @@ pub fn between_with_slice_limit(before: &Shape, after: &Shape, budget: f64, slic
                 let end = std::array::from_fn(|i| after.angles[i] + 90. * q[i] as f64);
                 add(
                     &mut unique,
-                    || vec![Group { axis, offsets: q }],
+                    || normalize(&[Group { axis, offsets: q }]),
                     [phase(axis, before.angles, end)],
                     budget,
                     double,
@@ -229,36 +248,40 @@ pub fn between_with_slice_limit(before: &Shape, after: &Shape, budget: f64, slic
             }
         }
     }
-    let entries = boundary(after, double, false);
-    for (exit, ec, eq) in boundary(before, double, true) {
-        let exiting = before.axis.map(|axis| phase(axis, before.angles, eq.map(|q| 90. * q as f64)));
-        for (entry, ic, iq) in &entries {
+    for exit in exits {
+        let ec = exit.cost;
+        let exiting = exit.phase;
+        for entry in entries {
+            let ic = entry.cost;
             if ec + ic > double + 1e-9 {
                 continue;
             }
-            let entering = after.axis.map(|axis| {
-                phase(axis, [0.; 3], std::array::from_fn(|i| after.angles[i] + 90. * iq[i] as f64))
-            });
-            add(&mut unique, || exit.iter().chain(entry).cloned().collect(),
+            let entering = entry.phase;
+            add(&mut unique, || normalize_path(exit.group.iter().chain(&entry.group)),
                 exiting.into_iter().chain(entering), budget, double, slice_budget);
             let limit = ((double - ec - ic + 1e-9) / 90.).floor().max(0.) as usize;
             for count in 1..=limit {
                 if exiting.is_none() && entering.is_none() && count as f64 * 90. > budget + 1e-9 {
                     continue;
                 }
-                for middle in hidden(count).iter() {
-                    let turns = middle.iter().map(|g| phase(g.axis, [0.; 3], g.offsets.map(|q| 90. * q as f64)));
-                    add(&mut unique, || exit.iter().chain(middle).chain(entry).cloned().collect(),
-                        exiting.into_iter().chain(turns).chain(entering), budget, double, slice_budget);
+                if hidden_by_length.len() < count {
+                    hidden_by_length.push(hidden(count));
+                }
+                for middle in hidden_by_length[count - 1].iter() {
+                    add(&mut unique, || normalize_path(exit.group.iter().chain(&middle.groups).chain(&entry.group)),
+                        exiting.into_iter().chain(middle.phases.iter().copied()).chain(entering), budget, double, slice_budget);
                 }
             }
         }
     }
-    let mut result: Vec<_> = unique.into_values().map(|(_, r)| r).collect();
-    result.sort_by(|a, b| {
+    let mut result: Vec<_> = unique.into_iter().map(|(groups, (_, degrees, budget))| Route { groups, degrees, budget }).collect();
+    sort_routes(&mut result);
+    result
+}
+pub(super) fn sort_routes(routes: &mut [Route]) {
+    routes.sort_unstable_by(|a, b| {
         a.degrees
             .total_cmp(&b.degrees)
             .then(a.groups.cmp(&b.groups))
     });
-    result
 }
