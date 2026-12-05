@@ -50,10 +50,13 @@ export function PersonLink({ person, isZh }: { person: ContestPerson; isZh: bool
   </AppLink>;
 }
 
-export function ContestEventLink({ id, name, category }: { id: string; name: string; category?: string }) {
+export function ContestEventLink({ id, name, category, showName }: { id: string; name: string; category?: string; showName?: boolean }) {
   const href = contestsHref({ view: 'rankings', event: id, category });
   const icon = contestEventIcon(id);
   if (!icon) return <AppLink href={href}>{name}</AppLink>;
+  if (showName) return <AppLink href={href} className="contests-event-label">
+    <span aria-hidden="true"><CubingIcon icon={icon} /></span><span>{name}</span>
+  </AppLink>;
   return <Tooltip content={name}>{tip => <AppLink {...tip} href={href} aria-label={name} className="contests-event-icon">
     <CubingIcon icon={icon} ariaLabel={name} />
   </AppLink>}</Tooltip>;

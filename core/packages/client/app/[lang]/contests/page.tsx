@@ -114,7 +114,8 @@ function ContestDirectory() {
       <p>{t('来自 Cubing Contests 的比赛、排名与纪录，每天同步。这里的成绩与 WCA 官方成绩分开展示。', 'Contests, rankings and records from Cubing Contests, synced daily and displayed separately from official WCA results.')}</p>
     </header>
     <nav className="contests-nav" aria-label={t('Contests 导航', 'Contests navigation')}>{nav.map(([key, label]) =>
-      <AppLink key={key} href={contestsHref({ view: key })} prefetch={false} aria-current={active === key ? 'page' : undefined}>{label}</AppLink>)}</nav>
+      <AppLink key={key} href={contestsHref({ view: key })} prefetch={false} aria-current={active === key ? 'page' : undefined}>{label}</AppLink>)}
+      <AppLink href="/contests/fun-stats">{t('趣味统计', 'Fun statistics')}</AppLink></nav>
     {view === 'home' && <section className="contests-intro" data-site-surface="panel">
       <h2>CubeRoot Contests</h2><p>{t('探索镜面、转面八面体、团队接力与极限盲拧等项目，也可查询非官方比赛中的 WCA 项目成绩。', 'Explore mirror blocks, FTO, team relays, extreme blindfolded events and WCA events held at unofficial contests.')}</p>
       <div className="contests-actions">

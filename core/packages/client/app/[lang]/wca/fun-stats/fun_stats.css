@@ -33,7 +33,7 @@
   position: sticky;
   top: 16px;
 }
-.fun-stats-mobile-nav { display: none; }
+.fun-stats-layout > .fun-stats-mobile-nav { display: none; }
 .fun-stats-nav-group { display: flex; flex-direction: column; gap: 2px; }
 .fun-stats-nav-head {
   font-size: 0.72rem;
@@ -57,7 +57,7 @@
 .fun-stats-nav-item:hover { background: color-mix(in srgb, var(--foreground) 6%, transparent); color: var(--foreground); }
 .fun-stats-nav-item.active {
   background: color-mix(in srgb, var(--accent) 16%, transparent);
-  color: var(--accent-foreground);
+  color: var(--foreground);
   font-weight: 600;
 }
 
@@ -134,7 +134,7 @@
 @media (max-width: 860px) {
   .fun-stats-layout { grid-template-columns: 1fr; gap: 16px; }
   .fun-stats-nav { display: none; }
-  .fun-stats-mobile-nav { display: block; width: 100%; min-width: 0; }
+  .fun-stats-layout > .fun-stats-mobile-nav { display: block; width: 100%; min-width: 0; }
 }
 @media (max-width: 480px) {
   .fun-stats { padding: 16px 10px 48px; }

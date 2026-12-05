@@ -59,3 +59,29 @@
   padding: 0;
   font-variant-numeric: tabular-nums;
 }
+
+.fun-stats-table.cc-leaderboard { width: auto; max-width: 100%; }
+.cc-leaderboard :is(th, td):first-child,
+.cc-leaderboard :is(th, td):last-child { text-align: end; font-variant-numeric: tabular-nums; }
+.cc-leaderboard td:nth-child(2),
+.cc-leaderboard details { white-space: normal; overflow-wrap: anywhere; }
+.cc-leaderboard details { text-align: start; }
+.cc-leaderboard summary { text-align: end; }
+
+.contests-event-label { display: inline-flex; align-items: center; gap: 0.45em; max-width: 100%; }
+.contests-event-label > [aria-hidden] { display: inline-flex; flex: none; font-size: 1.15em; }
+
+.cc-leaderboard td.cc-leaderboard-detail { padding: 0; border: 0; }
+
+.cc-leaderboard-events {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5em 1em;
+  contain: inline-size;
+  margin: 0;
+  padding: 0.55em 0.85em;
+  list-style: none;
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

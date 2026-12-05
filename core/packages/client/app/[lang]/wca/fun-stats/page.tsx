@@ -1,4 +1,5 @@
 'use client';
+import { FunStatsLayout } from '@/components/FunStatsLayout';
 import PageHeading from '@/components/PageHeading';
 import PersonLink from '@/components/PersonLink';
 import '@cuberoot/timer-ui/compact-select.css';
@@ -247,30 +248,9 @@ function FunStatsInner() {
         })}
       </p>
 
-      <div className="fun-stats-layout">
-        <select className="native-select fun-stats-mobile-nav" aria-label={tr({ zh: '榜单', en: 'Leaderboard' })}
-          value={stat.id} onChange={e => selectStat(e.target.value)}>
-          {FAMILIES.map(fam => <optgroup key={fam.key} label={tr(fam)}>
-            {FUN_STATS.filter(s => s.family === fam.key).map(s => <option key={s.id} value={s.id}>{tr(s)}</option>)}
-          </optgroup>)}
-        </select>
-        {/* 榜单导航 */}
-        <nav className="fun-stats-nav">
-          {FAMILIES.map(fam => (
-            <div key={fam.key} className="fun-stats-nav-group">
-              <div className="fun-stats-nav-head">{tr(fam)}</div>
-              {FUN_STATS.filter(s => s.family === fam.key).map(s => (
-                <button
-                  key={s.id}
-                  className={`fun-stats-nav-item${s.id === statId ? ' active' : ''}`}
-                  onClick={() => selectStat(s.id)}
-                >{tr(s)}</button>
-              ))}
-            </div>
-          ))}
-        </nav>
-
-        <div className="fun-stats-main">
+      <FunStatsLayout active={stat.id} onSelect={selectStat} groups={FAMILIES.map(fam => ({
+        id: fam.key, label: tr(fam), items: FUN_STATS.filter(s => s.family === fam.key).map(s => ({ id: s.id, label: tr(s) })),
+      }))}>
           <h2 className="fun-stats-stat-title">{tr(stat)}</h2>
 
           {/* 控件 */}
@@ -351,8 +331,7 @@ function FunStatsInner() {
               isZh={isZh} onPageChange={page => { void setFilters({ page }); }} onSizeChange={size => { setSize(size); void setFilters({ page: 1 }); }}
             />
           )}
-        </div>
-      </div>
+      </FunStatsLayout>
     </div>
   );
 }

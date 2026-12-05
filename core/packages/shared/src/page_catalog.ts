@@ -474,6 +474,7 @@ export const PAGE_META: Record<string, PageMetaEntry> = {
     description: { zh: '用蓝牙智能魔方参加周擂台赛，按个人最快 20 把有效成绩的平均用时排名。', en: 'Use a Bluetooth smart cube to compete in the Weekly Arena. Your rank is based on the average of your fastest 20 valid solves.' },
   },
   'competitions/[...segments]': { title: { zh: '比赛详情', en: 'Competition details' } },
+  'contests/fun-stats': { title: { zh: 'CC 趣味统计', en: 'CC Fun Statistics' }, description: { zh: '查看选手参赛项目数、双人搭档合作场次、非官方项目参与人数和比赛项目数排行。', en: 'Explore rankings by events entered, contests together, competitors per event, and unofficial events per contest.' } },
   'contests': {
     title: { zh: '非官方比赛与纪录', en: 'Unofficial contests & records' },
     description: {

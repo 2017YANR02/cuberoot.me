@@ -1,6 +1,7 @@
 import { apiUrl } from './api-base';
 
 export interface ContestEvent {
+  participants?: number;
   eventId: string; name: string; format: 'time' | 'time-3d' | 'number' | 'multi';
   category: { categoryId: string; name: string; videoBased: boolean };
   defaultRoundFormat?: 'a' | 'm' | '1' | '2' | '3' | '5';
