@@ -9,3 +9,5 @@
 ## 文档与登记
 
 - [iPhone 真机 UI 自动化](mobile-ios-automation.md)
+
+- [Android 视频复盘姿态推理计时与一加实测](../scripts/android-pose-profile/README.md)

@@ -21,6 +21,9 @@
 
 namespace {
 using Clock = std::chrono::steady_clock;
+static double elapsedMs(Clock::time_point start) {
+    return std::chrono::duration<double, std::milli>(Clock::now() - start).count();
+}
 using Asset = std::unique_ptr<AAsset, decltype(&AAsset_close)>;
 constexpr char bootstrap[] = R"JS(
 globalThis.performance={now:Date.now};
@@ -189,6 +192,35 @@ struct Detectors {
     }
 };
 
+// One profile per reconstruction, even when the networks are reused for a retry.
+struct InferenceProfile {
+    unsigned calls = 0;
+    double totalMs = 0, maxMs = 0;
+#ifndef NDEBUG
+    uint64_t fingerprint = 14695981039346656037ull;
+    void recordOutput(const float *values, size_t count) {
+        // Include tensor boundaries so a different candidate count cannot shift frames silently.
+        fingerprint = (fingerprint ^ count) * 1099511628211ull;
+        const auto *bytes = reinterpret_cast<const unsigned char *>(values);
+        for (size_t i = 0; i < count * sizeof(float); ++i)
+            fingerprint = (fingerprint ^ bytes[i]) * 1099511628211ull;
+    }
+#endif
+    void record(double ms) {
+        ++calls;
+        totalMs += ms;
+        maxMs = std::max(maxMs, ms);
+    }
+    void report(const char *name) const {
+        __android_log_print(ANDROID_LOG_INFO, "CubeReview", "Inference model=%s calls=%u totalMs=%.1f maxMs=%.1f",
+                            name, calls, totalMs, maxMs);
+#ifndef NDEBUG
+        __android_log_print(ANDROID_LOG_INFO, "CubeReview", "Candidate fingerprint model=%s hash=%016llx",
+                            name, static_cast<unsigned long long>(fingerprint));
+#endif
+    }
+};
+
 struct Engine {
     AAssetManager *assets;
     std::unique_ptr<Detectors> detectors;
@@ -201,7 +233,9 @@ struct Engine {
     std::atomic<bool> cancelled{false};
     YuvImage *image = nullptr;
     std::string scramble, language;
-    double fps, start, end, inferenceMs = 0;
+    double fps, start, end;
+    InferenceProfile bboxProfile, poseProfile;
+    double modelLoadMs = 0, preprocessMs = 0, observeMs = 0, submitMs = 0;
     Engine(AAssetManager *assets, std::string scramble, std::string language, double fps, double start, double end)
         : assets(assets), scramble(std::move(scramble)), language(std::move(language)), fps(fps), start(start),
           end(end) {
@@ -278,6 +312,7 @@ static JSValue predict(JSContext *ctx, JSValueConst, int argc, JSValueConst *arg
                 throw std::runtime_error("Invalid input crop");
             return n;
         };
+        auto prepStart = Clock::now();
         cv::Mat resized;
         int w = field("resizedWidth"), h = field("resizedHeight"), x = field("padX"), y = field("padY");
         cv::resize(
@@ -297,8 +332,10 @@ static JSValue predict(JSContext *ctx, JSValueConst, int argc, JSValueConst *arg
             }
         }
         auto before = Clock::now();
+        e.preprocessMs += std::chrono::duration<double, std::milli>(before - prepStart).count();
         auto output = m.predict();
-        e.inferenceMs += std::chrono::duration<double, std::milli>(Clock::now() - before).count();
+        auto &profile = m.size == 256 ? e.poseProfile : e.bboxProfile;
+        profile.record(elapsedMs(before));
         if (output.dims != 2 || output.w != (m.size == 256 ? 1344 : 8400) || output.h != (m.size == 256 ? 16 : 5))
             throw std::runtime_error("Unexpected detector tensor dimensions");
         // Reject exactly the columns the shared decoder discards by score. Keep source order
@@ -322,6 +359,9 @@ static JSValue predict(JSContext *ctx, JSValueConst, int argc, JSValueConst *arg
             count = candidates.size();
             if (count) values = candidates.data();
         }
+#ifndef NDEBUG
+        profile.recordOutput(values, count);
+#endif
         JsValue buffer(ctx, JS_NewArrayBufferCopy(ctx, reinterpret_cast<const uint8_t*>(values), count * sizeof(float)));
         checkJS(ctx, buffer.value);
         JSValue args[] = {buffer.value, JS_NewInt32(ctx, 0), JS_UNDEFINED};
@@ -352,6 +392,12 @@ void Engine::initialize(bool preview) {
 }
 
 std::string Engine::finish(void *capture, const std::vector<uint64_t>& ticks, int width, int height, bool repaired) {
+    bboxProfile.report("bbox");
+    poseProfile.report("pose");
+    const double inferenceMs = bboxProfile.totalMs + poseProfile.totalMs;
+    __android_log_print(ANDROID_LOG_INFO, "CubeReview",
+                        "Frame detection: lazyModelMs=%.0f preprocessMs=%.0f inferenceMs=%.0f postprocessMs=%.0f fitSubmitMs=%.0f",
+                        modelLoadMs, preprocessMs, inferenceMs, observeMs - preprocessMs - inferenceMs, submitMs);
     auto finishStart = Clock::now();
     detectors.reset();
     closed = true;
@@ -421,6 +467,13 @@ extern "C" JNIEXPORT jlong JNICALL JNI_REVIEW(prepare)(JNIEnv *env, jclass, jobj
         return 0;
     }
 }
+extern "C" JNIEXPORT jlong JNICALL JNI_REVIEW(detachModelsForRetry)(JNIEnv *, jclass, jlong handle) {
+    auto &engine = *reinterpret_cast<Engine *>(handle);
+    // Leave the fitter's full 512 MiB search allowance plus its 192 MiB floor.
+    // With less headroom, finish() releases the networks before starting the search.
+    if (!engine.detectors || review_android_headroom() <= (512u + 192u) * 1024u * 1024u) return 0;
+    return reinterpret_cast<jlong>(engine.detectors.release());
+}
 extern "C" JNIEXPORT void JNICALL JNI_REVIEW(discard)(JNIEnv *, jclass, jlong prepared) {
     delete reinterpret_cast<Detectors *>(prepared);
 }
@@ -466,16 +519,26 @@ extern "C" JNIEXPORT jboolean JNICALL JNI_REVIEW(frame)(JNIEnv *env, jclass, jlo
         // Convert only the selected upright region. MediaCodec's flexible 420
         // planes may be planar or interleaved and can have independent strides.
         YuvImage image{Y, U, V, width, height, left, top, rotation, colorStandard, colorRange, {cx, cy, cw, ch}};
-        if (!e.detectors) e.detectors = std::make_unique<Detectors>(e.assets);
+        if (!e.detectors) {
+            auto started = Clock::now();
+            e.detectors = std::make_unique<Detectors>(e.assets);
+            e.modelLoadMs += elapsedMs(started);
+        }
         e.image = &image;
         struct ResetImage {
             Engine &engine;
             ~ResetImage() { engine.image = nullptr; }
         } reset{e};
         auto ctx = e.context.get();
+        auto started = Clock::now();
         JsValue observed(ctx,
                          e.invoke("frame", {JS_NewInt32(ctx, cw), JS_NewInt32(ctx, ch), JS_NewInt32(ctx, tick)}));
-        return review_frame(e.pipeline, stringValue(ctx, observed.value).c_str());
+        auto observation = stringValue(ctx, observed.value);
+        e.observeMs += elapsedMs(started);
+        started = Clock::now();
+        bool accepted = review_frame(e.pipeline, observation.c_str());
+        e.submitMs += elapsedMs(started);
+        return accepted;
     } catch (const std::exception &ex) {
         throwJava(env, ex);
         return false;

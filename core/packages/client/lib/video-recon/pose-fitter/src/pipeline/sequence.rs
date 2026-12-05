@@ -5,7 +5,30 @@
 //! on source time, never on worker completion order.
 use super::*;
 
+// The timestamps only exist in instrumented native builds. Worker times overlap the detector.
+#[cfg(all(target_os = "android", feature = "native-review"))]
+#[derive(Default)]
+struct FitTimes {
+    initial: std::time::Duration,
+    neighbor: std::time::Duration,
+    orient: std::time::Duration,
+    finalize: std::time::Duration,
+}
+
+macro_rules! timed {
+    ($total:expr, $work:expr) => {{
+        #[cfg(all(target_os = "android", feature = "native-review"))]
+        let started = std::time::Instant::now();
+        let result = $work;
+        #[cfg(all(target_os = "android", feature = "native-review"))]
+        { $total += started.elapsed(); }
+        result
+    }};
+}
+
 struct Sequence<'a> {
+    #[cfg(all(target_os = "android", feature = "native-review"))]
+    times: FitTimes,
     g: &'a Geometry,
     input: Input,
     startups: Vec<Option<Pose>>,
@@ -33,25 +56,25 @@ impl Sequence<'_> {
             .filter_map(|j| self.initial.get(j).and_then(|b| b.first()).map(pose))
             .collect();
         let frame = &self.input.frames[i];
-        self.temporal[i] = jobs::neighbors(
+        self.temporal[i] = timed!(self.times.neighbor, jobs::neighbors(
             self.g,
             frame,
             self.initial[i].clone(),
             neighbors,
             static_frame(&self.input, frame),
-        );
+        ));
         self.orient(i);
     }
     fn orient(&mut self,i:usize) {
         let frame = &self.input.frames[i];
-        let bank = jobs::orient(
+        let bank = timed!(self.times.orient, jobs::orient(
             self.g,
             frame,
             self.temporal[i].clone(),
             &self.input.expected_center_colors,
             self.orientation_reference.as_ref(),
             self.input.fps,
-        );
+        ));
         self.oriented[i]=bank;
         self.orientation_reference = jobs::next_reference(frame, &self.oriented[i], self.orientation_reference.take());
     }
@@ -70,13 +93,13 @@ impl Sequence<'_> {
             {
                 break;
             }
-            self.initial[i] = jobs::initial(
+            self.initial[i] = timed!(self.times.initial, jobs::initial(
                 self.g,
                 frame,
                 source,
                 self.previous.clone(),
                 static_frame(&self.input, frame),
-            );
+            ));
             if let Some(first) = self.initial[i].first() {
                 self.previous = Some(pose(first));
             }
@@ -148,6 +171,8 @@ impl Sequence<'_> {
 pub(super) fn stream(g: &Geometry, input: Input, frames: impl Iterator<Item=(Frame, Option<Vec<startup::Seed>>)>, active: &impl Fn() -> bool, mut on_fit: impl FnMut(&Frame, &[Fit])) -> Result<Output, String> {
     opencv::diagnostic("CPU pipeline: finalized_unflagged_core_startup");
     let mut s = Sequence {
+        #[cfg(all(target_os = "android", feature = "native-review"))]
+        times: FitTimes::default(),
         g,
         input,
         startups: vec![],
@@ -188,7 +213,7 @@ pub(super) fn stream(g: &Geometry, input: Input, frames: impl Iterator<Item=(Fra
                 - s.input.frames[s.final_cursor].frame as f64 / s.input.fps
                 > 0.18
         {
-            s.finalize(s.final_cursor, &mut on_fit);
+            timed!(s.times.finalize, s.finalize(s.final_cursor, &mut on_fit));
             s.final_cursor += 1;
         }
         let frame = &s.input.frames[i];
@@ -209,8 +234,15 @@ pub(super) fn stream(g: &Geometry, input: Input, frames: impl Iterator<Item=(Fra
     let n = s.input.frames.len();
     s.advance_initial(n, true);
     while s.final_cursor < n {
-        s.finalize(s.final_cursor, &mut on_fit);
+        timed!(s.times.finalize, s.finalize(s.final_cursor, &mut on_fit));
         s.final_cursor += 1;
+    }
+    #[cfg(all(target_os = "android", feature = "native-review"))]
+    if n > 0 {
+        let message = format!("Review fitting: initial {:.3} s, neighbors {:.3} s, orientation {:.3} s, finalize {:.3} s",
+            s.times.initial.as_secs_f64(), s.times.neighbor.as_secs_f64(),
+            s.times.orient.as_secs_f64(), s.times.finalize.as_secs_f64());
+        crate::native_review::log_timing(message);
     }
     let stages = s.input.capture_stages.then(|| {
         let mut map = std::collections::BTreeMap::new();

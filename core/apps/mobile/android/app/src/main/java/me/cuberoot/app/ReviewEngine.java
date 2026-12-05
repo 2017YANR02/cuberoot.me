@@ -23,6 +23,7 @@ final class ReviewEngine {
     static { System.loadLibrary("cube_review"); }
     private static native long prepare(AssetManager assets);
     private static native void discard(long prepared);
+    private static native long detachModelsForRetry(long handle);
     private static native long create(AssetManager assets, long prepared, String scramble, String language, double fps, double start, double end, boolean preview);
     private static native boolean frame(long handle, ByteBuffer y, int yr, int yp, ByteBuffer u, int ur, int up,
         ByteBuffer v, int vr, int vp, int width, int height, int left, int top, int rotation, int standard, int range,
@@ -48,6 +49,10 @@ final class ReviewEngine {
             catch (RuntimeException e) { Log.w("CubeReview", "Model preparation will retry on reconstruction", e); }
         }
         long take() { long result = models; models = 0; return result; }
+        void keepForRetry(long handle) {
+            // The same serial executor performs take, return, and the discard queued by cancel.
+            if (!cancelled && models == 0) models = detachModelsForRetry(handle);
+        }
         void cancel(java.util.concurrent.Executor executor) {
             cancelled = true;
             executor.execute(() -> { if (models != 0) discard(take()); });
@@ -122,6 +127,7 @@ final class ReviewEngine {
                        JSObject crop, DoubleConsumer progress, Set<Integer> selectedTicks) {
         MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
         long startUs = Math.round(start * 1e6), endUs = Math.round(end * 1e6);
+        long began = System.nanoTime(), feedNs = 0, outputWaitNs = 0, submitNs = 0;
         input.seekTo(startUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
         SampleClock clock = new SampleClock(selectedTicks == null ? fps : 30);
         int count = 0;
@@ -129,6 +135,7 @@ final class ReviewEngine {
         while (true) {
             checkActive();
             if (!inputDone) {
+                long feedStart = System.nanoTime();
                 int slot = codec.dequeueInputBuffer(1000);
                 if (slot >= 0) {
                     int bytes = input.readSampleData(codec.getInputBuffer(slot), 0);
@@ -137,8 +144,11 @@ final class ReviewEngine {
                         inputDone ? MediaCodec.BUFFER_FLAG_END_OF_STREAM : 0);
                     if (!inputDone) input.advance();
                 }
+                feedNs += System.nanoTime() - feedStart;
             }
+            long waitStart = System.nanoTime();
             int index = codec.dequeueOutputBuffer(info, 1000);
+            outputWaitNs += System.nanoTime() - waitStart;
             if (index < 0) continue;
             try {
                 long pts = info.presentationTimeUs;
@@ -149,7 +159,10 @@ final class ReviewEngine {
                         try (Image image = codec.getOutputImage(index)) {
                             if (image == null) throw new IllegalStateException("Decoder has no video image");
                             count++;
-                            if (!submit(image, codec.getOutputFormat(index), rotation, crop, tick)) break;
+                            long submitStart = System.nanoTime();
+                            boolean accepted = submit(image, codec.getOutputFormat(index), rotation, crop, tick);
+                            submitNs += System.nanoTime() - submitStart;
+                            if (!accepted) break;
                         }
                         if (count % 4 == 1) progress.accept(0.60 * (pts - startUs) / (endUs - startUs));
                     }
@@ -157,6 +170,10 @@ final class ReviewEngine {
                 if ((info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) break;
             } finally { codec.releaseOutputBuffer(index, false); }
         }
+        long otherNs = System.nanoTime() - began - feedNs - outputWaitNs - submitNs;
+        Log.i("CubeReview", "Frame loop: frames=" + count + " codecFeedMs=" + feedNs / 1_000_000
+            + " codecOutputWaitMs=" + outputWaitNs / 1_000_000 + " submitMs=" + submitNs / 1_000_000
+            + " imageReleaseProgressOtherMs=" + otherNs / 1_000_000);
         if (count == 0) throw new IllegalStateException("Video contains no frames");
         return count;
     }
@@ -249,6 +266,7 @@ final class ReviewEngine {
             if (cached != 0) Log.i("CubeReview", "Recorded review entering search in " + (detected-began) + " ms; repaired=" + frames);
             progress.accept(0.62);
             checkActive();
+            if (preparation != null) preparation.keepForRetry(handle);
             JSObject result = new JSObject(new String(finish(handle, cached, ticks, area.width(), area.height(), frames > 0), StandardCharsets.UTF_8));
             checkActive();
             String error = result.optString("error");

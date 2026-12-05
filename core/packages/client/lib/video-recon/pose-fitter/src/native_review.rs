@@ -232,7 +232,18 @@ fn search_frames(config: move_search::Config, frames: impl Iterator<Item=move_se
     }
 }
 
+#[cfg(target_os = "android")]
+pub(crate) fn log_timing(message: String) {
+    #[link(name = "log")]
+    extern "C" { fn __android_log_write(priority: i32, tag: *const c_char, text: *const c_char) -> i32; }
+    if let Ok(text) = CString::new(message) {
+        unsafe { __android_log_write(4, b"CubeReview\0".as_ptr().cast(), text.as_ptr()); }
+    }
+}
+
 pub struct Session {
+    #[cfg(target_os = "android")]
+    queue_ns: std::sync::atomic::AtomicU64,
     preview: Arc<Mutex<Preview>>,
     capture_inputs: Option<Mutex<CaptureInputs>>,
     frames: Mutex<Option<SyncSender<pipeline::Frame>>>,
@@ -265,7 +276,10 @@ pub unsafe extern "C" fn review_begin(config: *const c_char) -> *mut Session {
         });
         fit_frames(review, ordered, &output, || running.load(Ordering::Relaxed))
     }));
-    Box::into_raw(Box::new(Session {config, preview, capture_inputs, frames:Mutex::new(Some(frames)), active, worker:Mutex::new(Some(worker))}))
+    Box::into_raw(Box::new(Session {
+        #[cfg(target_os = "android")]
+        queue_ns: 0.into(),
+        config, preview, capture_inputs, frames:Mutex::new(Some(frames)), active, worker:Mutex::new(Some(worker))}))
 }
 #[no_mangle]
 pub unsafe extern "C" fn review_frame(session: &Session, frame: *const c_char) -> bool {
@@ -280,7 +294,12 @@ pub unsafe extern "C" fn review_frame(session: &Session, frame: *const c_char) -
             capture.bytes += bytes;
         }
     }
-    session.frames.lock().unwrap().as_ref().is_some_and(|sender| sender.send(frame).is_ok())
+    #[cfg(target_os = "android")]
+    let started = Instant::now();
+    let sent = session.frames.lock().unwrap().as_ref().is_some_and(|sender| sender.send(frame).is_ok());
+    #[cfg(target_os = "android")]
+    session.queue_ns.fetch_add(started.elapsed().as_nanos() as u64, Ordering::Relaxed);
+    sent
 }
 #[no_mangle]
 pub extern "C" fn review_take_preview(session: &Session) -> *mut c_char {
@@ -296,6 +315,8 @@ pub extern "C" fn review_take_preview(session: &Session) -> *mut c_char {
 pub extern "C" fn review_cancel(session: &Session) { session.active.store(false,Ordering::Relaxed); }
 
 fn drain(session: &Session) -> Result<Vec<move_search::Frame>,String> {
+    #[cfg(target_os = "android")]
+    log_timing(format!("Fit producer: queueSendMs={}", session.queue_ns.load(Ordering::Relaxed) / 1_000_000));
     drop(session.frames.lock().unwrap().take());
     session.worker.lock().unwrap().take()
         .ok_or_else(|| "Pose session already finished".to_string())
