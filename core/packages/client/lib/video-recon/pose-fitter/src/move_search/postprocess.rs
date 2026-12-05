@@ -101,12 +101,7 @@ fn apply(t: &Tables, state: &[u8], name: &str) -> Result<Vec<u8>, String> {
 fn simplify_frame(t: &Tables, names: Vec<String>) -> Vec<String> {
     let groups: Option<Vec<_>> = names
         .iter()
-        .map(|name| {
-            t.groups
-                .iter()
-                .find(|g| g.sources == t.moves[name])
-                .map(|g| g.group.clone())
-        })
+        .map(|name| t.move_group(name))
         .collect();
     let Some(groups) = groups else {
         return names;

@@ -107,7 +107,7 @@ impl Prepared {
 pub struct MechanicalRoute {
     route: routes::Route,
     material: Box<[crate::M3]>,
-    permutation: std::cell::OnceCell<super::cube::SharedPermutation>,
+    permutation: std::sync::OnceLock<super::cube::SharedPermutation>,
 }
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub struct ShapeKey(Option<usize>, [u64; 3]);
@@ -123,7 +123,7 @@ pub const COLORS: [&str; 6] = ["blue", "green", "orange", "red", "white", "yello
 fn balance(t: &Tables, k: f64, s: f64) -> f64 {
     0.5 * (k / t.keypoint_scale).clamp(0., 1.) + 0.5 * (s / t.sticker_scale).clamp(0., 1.)
 }
-pub fn compile(t: &Tables, c: &Config, input: Frame) -> Result<Prepared, String> {
+pub fn compile(t: &Tables, c: &Config, input: &Frame) -> Result<Prepared, String> {
     let reason = super::reliability::reason(&input.bank, input.landmark_count, input.colors.len());
     let geometry_reason = super::reliability::geometry_reason(&input.bank, input.landmark_count, input.colors.len());
     // Legacy explicit flags described bad geometry. New producers distinguish

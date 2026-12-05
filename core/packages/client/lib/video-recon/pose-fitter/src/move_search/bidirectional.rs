@@ -1169,7 +1169,7 @@ mod tests {
     #[test]
     fn articulated_view_requires_a_nearby_flat_witness_with_enough_stickers() {
         let (config, frames) = inputs("R");
-        let mut frame = prepared::compile(&Tables::load(), &config, frames[0].clone()).unwrap();
+        let mut frame = prepared::compile(&Tables::load(), &config, &frames[0]).unwrap();
         let mut chosen = frame.geometries[0].clone();
         chosen.index = 1;
         chosen.shape = super::super::routes::Shape::new(0, [2., 0., 0.]);
@@ -1186,7 +1186,7 @@ mod tests {
     fn intermediate_sticker_witness_rejects_wrong_colors_and_duplicate_evidence() {
         let (config, frames) = inputs("");
         let t = Tables::load();
-        let mut frame = prepared::compile(&t, &config, frames[0].clone()).unwrap();
+        let mut frame = prepared::compile(&t, &config, &frames[0]).unwrap();
         let colors: Vec<_> = t.colors("").unwrap().iter()
             .map(|name| COLORS.iter().position(|color| color == name).unwrap()).collect();
         let color = |face: usize| colors[t.identity[t.geometry_positions[face]] as usize];
@@ -1293,6 +1293,7 @@ mod tests {
             for (sequence, mut frame) in input.into_iter().enumerate() {
                 frame.sequence = sequence;
                 frame.frame = sequence * 2;
+                frame.timestamp_ms = Some((sequence as u64 * 100 + 1) / 3);
                 engine.push(frame).unwrap();
             }
             engine.end().unwrap();

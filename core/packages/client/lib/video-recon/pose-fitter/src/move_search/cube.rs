@@ -74,6 +74,10 @@ impl Tables {
         }
         Ok(result)
     }
+    pub(super) fn move_group(&self, name: &str) -> Option<Group> {
+        let permutation = self.moves.get(name)?;
+        self.groups.iter().find(|g| g.sources == *permutation).map(|g| g.group.clone())
+    }
     pub fn permutation(&self, groups: &[Group]) -> (Vec<usize>, Vec<String>) {
         let (sources, moves) = self.shared_permutation(groups);
         (sources.as_ref().clone(), moves.as_ref().clone())

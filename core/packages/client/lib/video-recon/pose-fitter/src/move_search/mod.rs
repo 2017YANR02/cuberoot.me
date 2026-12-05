@@ -7,6 +7,7 @@ pub mod motion;
 mod motion_history;
 pub mod orientations;
 mod prepared;
+mod temporal_search;
 mod postprocess;
 pub mod reliability;
 pub mod routes;
@@ -98,6 +99,7 @@ pub struct Frame {
     pub geometry_flagged: Option<bool>,
 }
 pub struct Engine {
+    temporal: Option<temporal_search::TemporalSearch>,
     tables: cube::Tables,
     config: Config,
     pending: BTreeMap<usize, prepared::Prepared>,
@@ -142,6 +144,7 @@ impl Engine {
         let tables = cube::Tables::load();
         let frontier = frontier::Frontier::new(&tables, &config)?;
         Ok(Self {
+            temporal: config.infer_scramble.then(|| temporal_search::TemporalSearch::new(config.clone())),
             tables,
             config,
             pending: BTreeMap::new(),
@@ -158,14 +161,19 @@ impl Engine {
         })
     }
     pub fn push(&mut self, input: Frame) -> Result<(), String> {
-        if self.ended {
+        if self.input_closed() {
             return Err("Move search input is closed".into());
         }
         let sequence = input.sequence;
         if sequence < self.frames.len() || self.pending.contains_key(&sequence) {
             return Err("Duplicate move-search frame sequence".into());
         }
-        let prepared = prepared::compile(&self.tables, &self.config, input)?;
+        let prepared = prepared::compile(&self.tables, &self.config, &input)?;
+        if input.timestamp_ms.is_none() {
+            self.temporal = None;
+        } else if let Some(temporal) = &mut self.temporal {
+            temporal.record(input);
+        }
         self.pending.insert(sequence, prepared);
         while let Some(mut p) = self.pending.remove(&self.frames.len()) {
             if self.frames.last().is_some_and(|old| p.frame <= old.frame) {
@@ -215,11 +223,14 @@ impl Engine {
         self.frontier.unblock(&self.tables, &self.frames, false);
         Ok(())
     }
+    fn input_closed(&self) -> bool {
+        self.ended || self.temporal.as_ref().is_some_and(|search| search.report.is_some())
+    }
     pub fn end(&mut self) -> Result<(), String> {
         if !self.pending.is_empty() {
             return Err("Cannot close move search with a missing earlier frame".into());
         }
-        if self.ended { return Ok(()); }
+        if self.input_closed() { return Ok(()); }
         self.ended = true;
         self.frontier.unblock(&self.tables, &self.frames, true);
         if (self.config.bidirectional || self.config.infer_scramble) && self.frontier.winner.is_none() {
@@ -232,6 +243,14 @@ impl Engine {
         Ok(())
     }
     pub fn advance(&mut self, budget: usize) {
+        if let Some(mut temporal) = self.temporal.take() {
+            temporal.advance(self, budget);
+            self.temporal = Some(temporal);
+        } else {
+            self.advance_pass(budget);
+        }
+    }
+    fn advance_pass(&mut self, budget: usize) {
         if self.external_result.is_some() { return; }
         if self.config.infer_scramble {
             if let Some(search) = &mut self.bidirectional {
@@ -296,6 +315,9 @@ impl Engine {
         if let Some(search) = &mut self.bidirectional { search.carry_blind_states(evaluated); }
     }
     pub fn snapshot(&self) -> serde_json::Value {
+        if let Some(result) = self.temporal.as_ref().and_then(|search| search.report.as_ref()) {
+            return result.clone();
+        }
         let mut result=self.raw_snapshot();
         self.apply_postprocess(&mut result);
         result
