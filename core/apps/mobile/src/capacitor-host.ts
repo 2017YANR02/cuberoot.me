@@ -54,7 +54,12 @@ export const capacitorHost: InstalledAppHost = {
   appleMembership: isIos ? handleAppleMembership : undefined,
   get googleMembership() { return usesGooglePayments() ? handleGoogleMembership : undefined; },
   get webMembership() { return usesDirectPayments() ? handleWebMembership : undefined; },
-  addBackButtonListener: (listener) => NativeApp.addListener('backButton', listener),
+  async addBackButtonListener(listener) {
+    if (!isIos) return NativeApp.addListener('backButton', () => listener());
+    const back = () => listener('edge');
+    window.addEventListener('cuberoot:edge-back', back);
+    return { remove: async () => window.removeEventListener('cuberoot:edge-back', back) };
+  },
   addNetworkListener: (listener) => Network.addListener(
     'networkStatusChange',
     ({ connected }) => listener(connected),

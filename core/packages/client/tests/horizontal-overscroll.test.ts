@@ -13,9 +13,9 @@ function cssFiles(dir: string): string[] {
   });
 }
 
-it('disables horizontal boundary bounce for existing and future Web scroll containers', () => {
+it('limits the universal horizontal bounce rule to fine pointers', () => {
   const css = stripComments(readFileSync(join(root, 'app/globals.css'), 'utf8'));
-  expect(css).toMatch(/(?:^|})\s*\*\s*\{\s*overscroll-behavior-x:\s*none\s*!important;\s*\}/);
+  expect(css).toMatch(/@media\s*\(pointer:\s*fine\)\s*\{\s*\*\s*\{\s*overscroll-behavior-x:\s*none\s*!important;\s*\}\s*\}/);
 });
 
 it('does not allow component important declarations to restore horizontal bounce', () => {

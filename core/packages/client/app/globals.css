@@ -28,11 +28,12 @@ svg.site-support-heart { color: #ff5a5f; fill: currentColor; }
   }
 }
 
-/* 全站横向滚动到边缘即停止；仅约束 x 轴，保留纵向滚动与回弹。
-   important 防止组件的 overscroll-behavior: contain 简写重新打开横向回弹。
-   新增滚动容器自动适用，回归约束见 horizontal-overscroll.test.ts。 */
-* {
-  overscroll-behavior-x: none !important;
+/* Touch browsers own edge navigation. Individual horizontal scrollers can
+   contain their own overscroll without suppressing the viewport gesture. */
+@media (pointer: fine) {
+  * {
+    overscroll-behavior-x: none !important;
+  }
 }
 
 /* Mobile double-tap zoom off */

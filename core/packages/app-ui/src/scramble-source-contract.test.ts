@@ -355,7 +355,7 @@ describe('mobile scramble-source parity contract', () => {
       /const sourceControlsEnabled = timer\.machine\.phase !== 'running'[\s\S]*?&& !timerContextMutationBusy/,
     );
     expect(app).toContain("disabled={timer.machine.phase === 'running' || timerContextMutationBusy}");
-    expect(app).toMatch(/host\.addBackButtonListener\(\(\) => \{[\s\S]*?mobileBackAction\(\{/);
+    expect(app).toMatch(/host\.addBackButtonListener\(\(source\) => \{[\s\S]*?mobileBackAction\(\{/);
     expect(app).toContain('phase: timerPhaseRef.current');
     expect(app).toContain('mutationBusy: timerContextMutationBusyRef.current');
     expect(app).toContain("if (action === 'block-busy')");

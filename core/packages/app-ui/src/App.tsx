@@ -2806,11 +2806,18 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     void syncAccountWebSession();
   }, [accountDetails, auth.session?.token, clearAccountSyncTimeout, syncAccountWebSession, webSurfaceRevision.account]);
 
+  const returnToolsToHome = useCallback(() => {
+    setToolsEntryRoute(null);
+    setWebSurfaceReloadUrl(previous => ({ ...previous, tools: installedWebEntryUrl(siteUrl(language), language) }));
+    setWebSurfaceRevision(previous => ({ ...previous, tools: previous.tools + 1 }));
+  }, [language]);
+
   useEffect(() => {
     if (!host.isInstalled() || !host.addBackButtonListener) return;
     let active = true;
     let removeListener: (() => Promise<void>) | undefined;
-    void host.addBackButtonListener(() => {
+    void host.addBackButtonListener((source) => {
+      if (!active) return;
       if (toolsBlePickerRef.current) { toolsBlePickerRef.current.cancel(); return; }
       const current = viewRef.current;
       if (current === 'account' && accountPageRef.current !== 'home' && webDepthRef.current.account === 0) {
@@ -2841,6 +2848,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         return;
       }
       const action = mobileBackAction({
+        source,
         fullscreen: fullscreenRef.current,
         historyCompareMode: false,
         manualEntryOpen: manualEntryOpenRef.current,
@@ -2898,6 +2906,13 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         );
         return;
       }
+      if (action === 'stay') {
+        // Direct links can be the first document in Tools, with no iframe history.
+        if (current === 'tools' && !isEmbeddedHomeRoute('tools', new URL(webLastHrefRef.current.tools || '/', SITE_ORIGIN).pathname)) {
+          returnToolsToHome();
+        }
+        return;
+      }
       void host.exitApp?.();
     }).then((handle) => {
       if (!active) {
@@ -2910,7 +2925,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       active = false;
       void removeListener?.();
     };
-  }, [announce, closeHistorySolveDetail, copy.finishAttemptFirst, host, navigateAccount]);
+  }, [announce, closeHistorySolveDetail, copy.finishAttemptFirst, host, navigateAccount, returnToolsToHome]);
 
   useEffect(() => {
     const onFullscreenChange = () => setFullscreen(Boolean(document.fullscreenElement));
@@ -4805,9 +4820,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
           setWebSurfaceReloadUrl(current => ({ ...current, tools: previous }));
           setWebSurfaceRevision(current => ({ ...current, tools: current.tools + 1 }));
         } else if (toolsEntryRoute || !isEmbeddedHomeRoute('tools', new URL(webLastHrefRef.current.tools || toolsWebUrl, SITE_ORIGIN).pathname)) {
-          setToolsEntryRoute(null);
-          setWebSurfaceReloadUrl(current => ({ ...current, tools: installedWebEntryUrl(siteUrl(language), language) }));
-          setWebSurfaceRevision(current => ({ ...current, tools: current.tools + 1 }));
+          returnToolsToHome();
         }
       }
     };

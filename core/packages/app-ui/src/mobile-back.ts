@@ -11,6 +11,7 @@ export type MobileBackAction =
   | 'block-busy'
   | 'close-subview'
   | 'embedded-back'
+  | 'stay'
   | 'exit-app';
 
 export interface MobileBackContext {
@@ -22,9 +23,10 @@ export interface MobileBackContext {
   phase: TimerPhase;
   view: MobileBackView;
   webDepth: number;
+  source?: 'edge';
 }
 
-/** Android Back priority shared by the real listener and unit tests. */
+/** Shared priority for system Back and the iOS screen-edge gesture. */
 export function mobileBackAction(context: MobileBackContext): MobileBackAction {
   if (context.overlayOpen) return 'close-overlay';
   if (context.view === 'history' && context.historyCompareMode) return 'close-history-compare';
@@ -38,7 +40,8 @@ export function mobileBackAction(context: MobileBackContext): MobileBackAction {
   if (context.phase === 'running' || context.mutationBusy) return 'block-busy';
   if (context.view === 'history') return 'close-subview';
   if (context.view === 'tools' || context.view === 'account') {
-    return context.webDepth > 0 ? 'embedded-back' : 'close-subview';
+    if (context.webDepth > 0) return 'embedded-back';
+    return context.source === 'edge' ? 'stay' : 'close-subview';
   }
-  return 'exit-app';
+  return context.source === 'edge' ? 'stay' : 'exit-app';
 }

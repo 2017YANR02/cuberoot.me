@@ -50,6 +50,18 @@ describe('Android Back priority', () => {
     expect(mobileBackAction(BASE)).toBe('exit-app');
   });
 
+  it('keeps edge swipes on primary roots and delegates nested pages', () => {
+    for (const view of ['timer', 'tools', 'account'] as const) {
+      expect(mobileBackAction({ ...BASE, view, source: 'edge' })).toBe('stay');
+    }
+    for (const view of ['tools', 'account'] as const) {
+      expect(mobileBackAction({ ...BASE, view })).toBe('close-subview');
+      expect(mobileBackAction({ ...BASE, view, source: 'edge', webDepth: 1 })).toBe('embedded-back');
+    }
+    expect(mobileBackAction({ ...BASE, source: 'edge', overlayOpen: true })).toBe('close-overlay');
+    expect(mobileBackAction({ ...BASE, source: 'edge', phase: 'running' })).toBe('block-busy');
+  });
+
   it('controls every shared timer popover through one stable overlay id', () => {
     expect(app).toContain('useState<TimerOverlayId | null>(null)');
     expect(app).toContain('const openOverlayRef = useRef<TimerOverlayId | null>(openOverlay)');
@@ -85,7 +97,7 @@ describe('Android Back priority', () => {
 
   it('removes a late host listener after React cleanup wins the race', () => {
     const registration = app.slice(
-      app.indexOf('host.addBackButtonListener(() =>'),
+      app.indexOf('host.addBackButtonListener((source) =>'),
       app.indexOf("document.addEventListener('fullscreenchange'"),
     );
     expect(registration).toContain('if (!active) {');

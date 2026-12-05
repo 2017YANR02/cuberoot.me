@@ -194,6 +194,14 @@ final class CubeRootBridgeViewController: CAPBridgeViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        if let webView = bridge?.webView {
+            let back = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(completeEdgeBack(_:)))
+            back.edges = .left
+            // An edge drag must not send a timer stop on the initial touch.
+            back.delaysTouchesBegan = true
+            webView.addGestureRecognizer(back)
+            webView.scrollView.panGestureRecognizer.require(toFail: back)
+        }
         viewportPlugin.observeKeyboard(in: view)
         // Keep older SDK builds working; these guides are optional host geometry.
         #if compiler(>=6.4)
@@ -204,6 +212,15 @@ final class CubeRootBridgeViewController: CAPBridgeViewController {
             _ = view.layoutGuide(for: .bar(onEdge: NSDirectionalRectEdge.trailing, extent: 52))
         }
         #endif
+    }
+
+    @objc private func completeEdgeBack(_ gesture: UIScreenEdgePanGestureRecognizer) {
+        guard gesture.state == .ended, presentedViewController == nil, let surface = gesture.view else { return }
+        let drag = gesture.translation(in: surface)
+        let speed = gesture.velocity(in: surface)
+        guard drag.x > abs(drag.y), speed.x >= 0,
+              drag.x >= min(96, surface.bounds.width * 0.25) || (drag.x >= 32 && speed.x >= 550) else { return }
+        bridge?.triggerWindowJSEvent(eventName: "cuberoot:edge-back")
     }
 
     override func viewDidLayoutSubviews() {
