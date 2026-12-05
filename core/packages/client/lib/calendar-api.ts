@@ -108,10 +108,17 @@ export async function updateEvent(id: number, draft: EventDraft, scope: EditScop
   return normalizeCompetitionEvent((await handleApi<{ event: CalEvent }>(r)).event);
 }
 
-export async function deleteEvent(id: number, scope: EditScope, occurrenceMs?: number): Promise<void> {
+export async function deleteEvent(id: number, scope: EditScope, occurrenceMs?: number): Promise<string> {
   const q = `scope=${scope}${occurrenceMs != null ? `&occurrence=${occurrenceMs}` : ''}`;
-  const r = await sessionFetch(apiUrl(`/v1/calendar/events/${id}?${q}`), {
-    method: 'DELETE', headers: authHeaders(false),
+  const r = await sessionFetch(apiUrl(`/v1/calendar/events/${id}/delete?${q}`), {
+    method: 'POST', headers: authHeaders(false),
+  });
+  return (await handleApi<{ undoToken: string }>(r)).undoToken;
+}
+
+export async function undoEventDeletion(token: string): Promise<void> {
+  const r = await sessionFetch(apiUrl('/v1/calendar/events/undo-delete'), {
+    method: 'POST', headers: authHeaders(), body: JSON.stringify({ token }),
   });
   await handleApi<{ ok: boolean }>(r);
 }

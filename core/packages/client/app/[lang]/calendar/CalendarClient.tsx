@@ -35,7 +35,7 @@ import { useEffectiveTheme } from '@/lib/theme';
 import { calendarClockZone, calendarZoneLabel, calendarZoneSelectItems } from '@/lib/tz-zones';
 import { useStore } from 'zustand';
 import { expandRange, parseOccurrenceKey, createCalendarStore } from '@/lib/calendar-store';
-import { exportIcs, fetchEvents, listImports, undoImport } from '@/lib/calendar-api';
+import { exportIcs, fetchEvents, listImports, undoEventDeletion, undoImport } from '@/lib/calendar-api';
 import { importCalendarFile, type ImportProgress } from './_lib/import';
 import CalendarGrid, { type GridHandle, type GridRange } from '@/components/calendar/CalendarGrid';
 import EventDialog, { type DialogDraft } from './_components/EventDialog';
@@ -181,6 +181,11 @@ function AccountCalendar({ user }: { user: ReturnType<typeof useAuthUser> }) {
   }, [communityDisabled]);
   const [saving, setSaving] = useState(false);
   const [scopeAsk, setScopeAsk] = useState<{ mode: 'edit' | 'delete'; run: (s: EditScope) => void } | null>(null);
+  const [lastChange, setLastChange] = useState<{
+    kind: 'move'; updated: CalEvent; start: number; end: number; allDay: boolean; occurrence: number;
+  } | { kind: 'delete'; token: string; occurrence: number } | null>(null);
+  const moveLock = useRef(false);
+  const [moving, setMoving] = useState(false);
   const [pendingMove, setPendingMove] = useState<PendingMove | null>(null);
   const [toast, setToast] = useState('');
   /** 导入中的进度;非 null = 正在导。几千条要跑十几批,没进度会以为卡死了。 */
@@ -336,6 +341,7 @@ function AccountCalendar({ user }: { user: ReturnType<typeof useAuthUser> }) {
     try {
       if (d.id === 0) await store.addEvent(draftToPayload(d));
       else await store.patchEvent(d.id, draftToPayload(d), scope);
+      setLastChange(null);
       setDialog(null);
     } catch (e) {
       setToast((e as Error).message);
@@ -358,13 +364,17 @@ function AccountCalendar({ user }: { user: ReturnType<typeof useAuthUser> }) {
   const onDelete = useCallback((d: DialogDraft) => {
     const original = events.find((x) => x.id === d.id);
     const remove = async (scope: EditScope): Promise<void> => {
+      if (moveLock.current || sharedCalendarWriteBlocked()) return;
+      moveLock.current = true;
       setSaving(true);
       try {
-        await store.removeEvent(d.id, scope, d.occurrenceMs);
+        const token = await store.removeEvent(d.id, scope, d.occurrenceMs);
+        setLastChange({ kind: 'delete', token, occurrence: d.occurrenceMs ?? d.start });
         setDialog(null);
       } catch (e) {
         setToast((e as Error).message);
       } finally {
+        moveLock.current = false;
         setSaving(false);
       }
     };
@@ -374,30 +384,69 @@ function AccountCalendar({ user }: { user: ReturnType<typeof useAuthUser> }) {
     }
     void remove('all');
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [events]);
+  }, [events, sharedCalendarWriteBlocked]);
 
   /** 拖拽 / 缩放落地。重复事件先问作用域,取消就把块弹回原位。 */
   const applyMove = useCallback(async (mv: PendingMove, scope: EditScope) => {
-    if (sharedCalendarWriteBlocked()) { mv.revert(); return; }
+    if (moveLock.current || sharedCalendarWriteBlocked()) { mv.revert(); return; }
     const e = events.find((x) => x.id === mv.id);
     if (!e) return;
     // 全天块的落点由显示时区给出,但事件的「整日」锚在它自己的时区上,换算回去再存。
     const start = mv.allDay ? dayStart(e.tz, dayKeyIn(displayTz, mv.start)) : mv.start;
     const end = mv.allDay ? dayStart(e.tz, dayKeyIn(displayTz, mv.end)) : mv.end;
+    moveLock.current = true;
+    setMoving(true);
     try {
-      await store.patchEvent(mv.id, {
+      const updated = await store.patchEvent(mv.id, {
         calendarId: e.calendarId,
         start,
         end: Math.max(end, start + (mv.allDay ? DAY : 60_000)),
         allDay: mv.allDay,
         occurrenceMs: mv.occurrence,
       }, scope);
+      // A single occurrence or a split series has its own row after the move.
+      const originalStart = updated.id === e.id ? e.start : mv.occurrence;
+      setLastChange({ kind: 'move', updated, start: originalStart, end: originalStart + e.end - e.start,
+        allDay: e.allDay, occurrence: mv.occurrence });
     } catch (err) {
       mv.revert();
       setToast((err as Error).message);
+    } finally {
+      moveLock.current = false;
+      setMoving(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [events, displayTz, sharedCalendarWriteBlocked]);
+
+  async function undoLastChange() {
+    if (!lastChange || moveLock.current || !isCurrentOwner() || sharedCalendarWriteBlocked()) return;
+    moveLock.current = true;
+    setMoving(true);
+    try {
+      if (lastChange.kind === 'delete') {
+        await undoEventDeletion(lastChange.token);
+        await store.reload();
+        setToast(tr({ zh: '已恢复删除的日程', en: 'Deleted event restored' }));
+      } else {
+        const { updated, start, end, allDay } = lastChange;
+        const current = events.find(event => event.id === updated.id);
+        if (current && (current.start !== updated.start || current.end !== updated.end || current.allDay !== updated.allDay)) {
+          setLastChange(null);
+          setToast(tr({ zh: '日程时间已再次更改', en: 'The event time has changed again' }));
+          return;
+        }
+        await store.patchEvent(updated.id, { calendarId: current?.calendarId ?? updated.calendarId, start, end, allDay }, 'all');
+        setToast(tr({ zh: '已恢复原来的日程时间', en: 'Original event time restored' }));
+      }
+      setLastChange(null);
+      gotoDate(lastChange.occurrence);
+    } catch (err) {
+      setToast((err as Error).message);
+    } finally {
+      moveLock.current = false;
+      setMoving(false);
+    }
+  }
 
   const onEventMove = useCallback((key: string, start: number, end: number, allDay: boolean, revert: () => void) => {
     const parsed = parseOccurrenceKey(key);
@@ -580,6 +629,16 @@ function AccountCalendar({ user }: { user: ReturnType<typeof useAuthUser> }) {
     { key: 'threeDay', icon: Columns3 }, { key: 'timeGridWeek', icon: Columns3 },
     { key: 'dayGridMonth', icon: CalendarDays },
   ] as const;
+  const undoButton = (mobile: boolean) => (
+    <button type="button" className={mobile ? 'cal-mobile-action cal-mobile-tool cal-undo-move' : 'cal-icon-btn cal-undo-move'}
+      disabled={!lastChange || moving || saving} onClick={undoLastChange}
+      aria-label={lastChange?.kind === 'delete'
+        ? tr({ zh: '撤回删除日程', en: 'Undo event deletion' })
+        : tr({ zh: '撤回日程改动', en: 'Undo calendar change' })}>
+      <Undo2 size={mobile ? 23 : 18} aria-hidden />
+    </button>
+  );
+
   if (mounted && !user) {
     return (
       <div className="cal-page">
@@ -613,6 +672,7 @@ function AccountCalendar({ user }: { user: ReturnType<typeof useAuthUser> }) {
             <span>{mounted ? mobileMonthLabel : ''}</span>
           </MoreToggle>
           <div className="cal-mobile-glass cal-mobile-tools">
+            {undoButton(true)}
             {/* allow-manual-search: 仅打开搜索页面，输入 onChange 实时筛选日程。 */}
             <button type="button" className="cal-mobile-action cal-mobile-tool" aria-label={tr({ zh: '搜索日程', en: 'Search events' })} onClick={() => { setMobileSearch(true); setPickerMonth(null); }}><Search size={25} aria-hidden /></button>
             <button type="button" className="cal-mobile-action cal-mobile-tool cal-mobile-today" aria-label={tr({ zh: '今天', en: 'Today' })} onClick={() => { if (now) gotoDate(now); setPickerMonth(null); }}><span>{todayKey ? Number(todayKey.slice(-2)) : ''}</span></button>
@@ -648,6 +708,7 @@ function AccountCalendar({ user }: { user: ReturnType<typeof useAuthUser> }) {
           {mounted ? rangeTitle(view, range.anchor, displayTz, isZh, range.start, range.end) : ''}
         </span>
 
+        {undoButton(false)}
         <CalendarSearch open={desktopSearch} onOpen={() => setDesktopSearch(true)} onClose={closeSearch}
           query={query} onQuery={setQuery} filters={searchFilters} calendars={calendars}
           defaultFrom={searchWindow(EMPTY_SEARCH_FILTERS, todayKey || '2000-01-01', displayTz).fromKey}

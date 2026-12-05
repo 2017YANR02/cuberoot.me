@@ -20,7 +20,7 @@ describe.skipIf(process.env.CALENDAR_TEST_DATABASE !== '1')('personal calendar (
   });
   beforeAll(async () => {
     if (!process.env.DB_NAME?.startsWith('calendar_test_')) throw new Error('Dedicated calendar_test_ database required');
-    for (const name of ['0099_calendar.sql', '0101_calendar_imports.sql', '0299_calendar_competitions.sql']) {
+    for (const name of ['0099_calendar.sql', '0101_calendar_imports.sql', '0299_calendar_competitions.sql', '0385_calendar_delete_undo.sql']) {
       await sql.unsafe(readFileSync(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
     }
     await query('CREATE TABLE app_users (id BIGINT PRIMARY KEY, wca_id TEXT, display_name TEXT, avatar_url TEXT)');
@@ -33,6 +33,36 @@ describe.skipIf(process.env.CALENDAR_TEST_DATABASE !== '1')('personal calendar (
   });
   beforeEach(async () => { await query('TRUNCATE calendars, calendar_competitions RESTART IDENTITY CASCADE'); });
   afterAll(async () => { await sql.end(); });
+  it.each(['once', 'this', 'following', 'all'])('restores a deleted event (%s) with its original IDs and related records', async scope => {
+    const boot = await (await calendarRoutes.request('/calendar/bootstrap')).json();
+    const start = Date.UTC(2026, 11, 1);
+    const occurrence = start + 86400000;
+    const draft = { calendarId: boot.calendars[0].id, title: 'Undo', start, end: start + 3600000,
+      rrule: scope === 'once' ? '' : 'FREQ=DAILY;COUNT=5' };
+    const { event } = await (await write('events', 'POST', draft)).json();
+    let childId = event.id;
+    if (scope !== 'once') {
+      const override = await (await write(`events/${event.id}?scope=this`, 'PATCH', {
+        occurrenceMs: occurrence, start: occurrence + 60000, end: occurrence + 3600000,
+      })).json();
+      childId = override.event.id;
+    }
+    await query("INSERT INTO calendar_guests VALUES (?, '2018TEST01', 'accepted', 1)", [childId]);
+    await query("INSERT INTO calendar_reminder_log VALUES (?, ?, 15, '2017ROOT01', 1)", [childId, occurrence]);
+    await query("INSERT INTO calendar_competitions VALUES ('2017ROOT01', 'Test2026', ?)", [childId]);
+    const read = () => query('SELECT id, series_id, title, start_ms, end_ms, rrule, exdates FROM calendar_events ORDER BY id');
+    const before = await read();
+    const response = await write(`events/${event.id}/delete?scope=${scope === 'once' ? 'all' : scope}&occurrence=${occurrence}`, 'POST', {});
+    expect(response.status).toBe(200);
+    const { undoToken } = await response.json();
+    expect(await read()).not.toEqual(before);
+    expect((await write('events/undo-delete', 'POST', { token: undoToken })).status).toBe(200);
+    expect(await read()).toEqual(before);
+    expect(await query('SELECT status FROM calendar_guests')).toEqual([{ status: 'accepted' }]);
+    expect(await query('SELECT minutes FROM calendar_reminder_log')).toEqual([{ minutes: 15 }]);
+    expect(await query('SELECT event_id FROM calendar_competitions')).toEqual([{ event_id: String(childId) }]);
+    expect((await write('events/undo-delete', 'POST', { token: undoToken })).status).toBe(409);
+  });
   it('coalesces concurrent registration/follow/manual imports with exclusive local midnights', async () => {
     const responses = await Promise.all([add(), add(), add(true)]);
     expect(responses.map((r) => r.status)).toEqual([200, 200, 200]);

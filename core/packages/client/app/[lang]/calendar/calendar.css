@@ -214,7 +214,7 @@ html:root[data-theme=dark]:has(.cal-page) {
 
 .cal-btn.is-danger { color: var(--destructive); border-color: color-mix(in srgb, var(--destructive) 40%, transparent); }
 
-.cal-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.cal-undo-move:disabled, .cal-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
 .cal-icon-btn {
   display: inline-flex;

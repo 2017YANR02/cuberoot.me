@@ -106,8 +106,8 @@ interface Actions {
   patchCalendar: (id: number, input: Partial<{ name: string; color: string; tz: string }>) => Promise<void>;
   removeCalendar: (id: number) => Promise<void>;
   addEvent: (draft: EventDraft) => Promise<void>;
-  patchEvent: (id: number, draft: EventDraft, scope: EditScope) => Promise<void>;
-  removeEvent: (id: number, scope: EditScope, occurrenceMs?: number) => Promise<void>;
+  patchEvent: (id: number, draft: EventDraft, scope: EditScope) => Promise<CalEvent>;
+  removeEvent: (id: number, scope: EditScope, occurrenceMs?: number) => Promise<string>;
   respond: (id: number, status: 'accepted' | 'declined') => Promise<void>;
   updateShare: (input: {
     enabled?: boolean; detail?: ShareDetail; title?: string; calendarIds?: number[]; tz?: string;
@@ -206,13 +206,15 @@ export const createCalendarStore = () => createStore<State & Actions>()((set, ge
   },
 
   patchEvent: async (id, draft, scope) => {
-    await updateEvent(id, draft, scope);
+    const updated = await updateEvent(id, draft, scope);
     await get().reload();
+    return updated;
   },
 
   removeEvent: async (id, scope, occurrenceMs) => {
-    await deleteEvent(id, scope, occurrenceMs);
+    const token = await deleteEvent(id, scope, occurrenceMs);
     await get().reload();
+    return token;
   },
 
   respond: async (id, status) => {

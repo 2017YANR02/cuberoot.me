@@ -1281,6 +1281,8 @@ const ENDPOINTS: Ep[] = [
   { d: 'calendar', m: 'POST', p: '/v1/calendar/events', g: 'login', zh: '新建日程，可选已确认或待定，默认已确认', en: 'Create an event with confirmed or tentative status, defaulting to confirmed' },
   { d: 'calendar', m: 'PATCH', p: '/v1/calendar/events/:id', g: 'login', zh: '修改日程或状态，scope 决定只改这一次、此后或整条序列', en: 'Edit an event or its status. The scope selects this occurrence, the tail, or the whole series' },
   { d: 'calendar', m: 'DELETE', p: '/v1/calendar/events/:id', g: 'login', zh: '删日程(同样分 scope)', en: 'Delete an event (same scopes)' },
+  { d: 'calendar', m: 'POST', p: '/v1/calendar/events/:id/delete', g: 'login', zh: '删除指定范围的日程并返回撤回凭据', en: 'Delete events in the selected scope and return an undo token' },
+  { d: 'calendar', m: 'POST', p: '/v1/calendar/events/undo-delete', g: 'login', zh: '撤回最近一次删除并恢复日程关联记录', en: 'Undo the latest deletion and restore related calendar records' },
   { d: 'calendar', m: 'POST', p: '/v1/calendar/events/bulk', g: 'login', zh: 'ICS 导入(一次最多 500 条;带 importId 归入某个批次)', en: 'ICS import (up to 500 at a time; importId files them under a batch)' },
   { d: 'calendar', m: 'POST', p: '/v1/calendar/imports', g: 'login', c: 'no-store', zh: '开一个导入批次 —— 一次导入跨很多请求,后面的建日历 / 塞事件都挂它的 id', en: 'Open an import batch — one import spans many requests, and every calendar created or event inserted afterwards carries its id' },
   { d: 'calendar', m: 'GET', p: '/v1/calendar/imports', g: 'login', c: 'no-store', zh: '最近 10 次导入,给「撤销」用', en: 'The last 10 imports, for the undo list' },

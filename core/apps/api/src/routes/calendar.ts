@@ -1,4 +1,4 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import crypto from 'node:crypto';
 import { getIp } from '../utils/analytics_helpers.js';
 import { query, withTransaction, type QueryRunner } from '../db/connection.js';
@@ -856,38 +856,81 @@ function truncateSeries(row: EventRow, occurrence: number): { rrule: string; tai
   };
 }
 
-calendarRoutes.delete('/calendar/events/:id', async (c) => {
+async function deleteCalendarEvent(c: Context) {
   c.header('Cache-Control', NO_STORE);
   checkRateLimit(getIp(c));
   const me = await requireAuth(c);
   const id = Number(c.req.param('id'));
-  const row = await ownedEvent(me.wcaId, id);
-  if (!row) return c.json({ error: 'not found' }, 404);
-  const scope = String(c.req.query('scope') || 'all');
+  const scope = c.req.query('scope') ?? 'all';
   const occurrence = ms(c.req.query('occurrence'));
-
-  if (row.rrule !== '' && scope === 'this' && occurrence != null) {
-    const ex = [...numList(row.exdates), occurrence];
-    await query('UPDATE calendar_events SET exdates = ?, updated_at = ? WHERE id = ? AND owner_key = ?',
-      [normalizeExdates(ex), Date.now(), id, me.wcaId]);
-    // 这一次如果有单次覆盖行,一并删掉,否则它会孤零零地留在格子里。
-    await query('DELETE FROM calendar_events WHERE series_id = ? AND occurrence_ms = ? AND owner_key = ?',
-      [id, occurrence, me.wcaId]);
-    return c.json({ ok: true });
-  }
-  if (row.rrule !== '' && scope === 'following' && occurrence != null) {
-    const cut = truncateSeries(row, occurrence);
-    if (cut.remaining > 0) {
-      await query('UPDATE calendar_events SET rrule = ?, updated_at = ? WHERE id = ? AND owner_key = ?',
-        [cut.rrule, Date.now(), id, me.wcaId]);
-      await query('DELETE FROM calendar_events WHERE series_id = ? AND occurrence_ms >= ? AND owner_key = ?',
-        [id, occurrence, me.wcaId]);
-      return c.json({ ok: true });
+  const owner = me.wcaId;
+  return withTransaction(async run => {
+    await run('SET TRANSACTION ISOLATION LEVEL SERIALIZABLE');
+    const [row] = await run<EventRow>('SELECT * FROM calendar_events WHERE id = ? AND owner_key = ? FOR UPDATE', [id, owner]);
+    if (!row) return c.json({ error: 'not found' }, 404);
+    if (!['this', 'following', 'all'].includes(scope) || (row.rrule && scope !== 'all' && occurrence == null)) {
+      return c.json({ error: 'invalid deletion scope' }, 400);
     }
-  }
-  // 主事件删掉时,覆盖行靠 series_id 的 ON DELETE CASCADE 一起走。
-  await query('DELETE FROM calendar_events WHERE id = ? AND owner_key = ?', [id, me.wcaId]);
-  return c.json({ ok: true });
+    let filter = '(id = ? OR series_id = ?)';
+    let params: unknown[] = [id, id];
+    let version: number | null = null;
+    if (row.rrule && occurrence != null && scope !== 'all') {
+      const cut = scope === 'following' ? truncateSeries(row, occurrence) : null;
+      if (scope === 'this' || cut?.remaining) {
+        version = Math.max(Date.now(), Number(row.updated_at) + 1);
+        filter = scope === 'this' ? 'series_id = ? AND occurrence_ms = ?' : 'series_id = ? AND occurrence_ms >= ?';
+        params = [id, occurrence];
+        await run('UPDATE calendar_events SET rrule = ?, exdates = ?, updated_at = ? WHERE id = ?',
+          [cut?.rrule ?? row.rrule, cut ? row.exdates : normalizeExdates([...numList(row.exdates), occurrence]), version, id]);
+      }
+    }
+    const undoToken = crypto.randomUUID();
+    // Capture even exceptions outside the client's loaded date range, before FK cascades.
+    await run(`WITH removed AS (SELECT * FROM calendar_events WHERE owner_key = ? AND ${filter})
+      INSERT INTO calendar_delete_undo (owner_key, calendar_id, token, event_id, parent_version, old_rrule, old_exdates, snapshot)
+      SELECT ?, ?, ?, ?, ?, ?, ?, jsonb_build_object(
+        'events', (SELECT jsonb_agg(r) FROM removed r),
+        'guests', (SELECT jsonb_agg(g) FROM calendar_guests g JOIN removed r ON r.id = g.event_id),
+        'reminders', (SELECT jsonb_agg(l) FROM calendar_reminder_log l JOIN removed r ON r.id = l.event_id),
+        'competitions', (SELECT jsonb_agg(c) FROM calendar_competitions c JOIN removed r ON r.id = c.event_id))
+      ON CONFLICT (owner_key) DO UPDATE SET (calendar_id, token, event_id, parent_version, old_rrule, old_exdates, snapshot) =
+        (EXCLUDED.calendar_id, EXCLUDED.token, EXCLUDED.event_id, EXCLUDED.parent_version, EXCLUDED.old_rrule, EXCLUDED.old_exdates, EXCLUDED.snapshot)`,
+      [owner, ...params, owner, row.calendar_id, undoToken, id, version, row.rrule, row.exdates]);
+    await run(`DELETE FROM calendar_events WHERE owner_key = ? AND ${filter}`, [owner, ...params]);
+    return c.json({ ok: true, undoToken });
+  });
+}
+calendarRoutes.delete('/calendar/events/:id', deleteCalendarEvent);
+// A distinct path keeps older API deployments from silently performing an irreversible delete.
+calendarRoutes.post('/calendar/events/:id/delete', deleteCalendarEvent);
+
+calendarRoutes.post('/calendar/events/undo-delete', async c => {
+  c.header('Cache-Control', NO_STORE);
+  checkRateLimit(getIp(c));
+  const { wcaId: owner } = await requireAuth(c);
+  const { token } = await c.req.json<{ token: string }>();
+  return withTransaction(async run => {
+    const [undo] = await run<{ event_id: string; parent_version: string | null; old_rrule: string; old_exdates: string }>(
+      'SELECT * FROM calendar_delete_undo WHERE owner_key = ? AND token::text = ? FOR UPDATE', [owner, token]);
+    if (!undo) return c.json({ error: 'Deletion is no longer available to undo' }, 409);
+    if (undo.parent_version !== null) {
+      const restored = await run(`UPDATE calendar_events SET rrule = ?, exdates = ?, updated_at = ?
+        WHERE id = ? AND owner_key = ? AND updated_at = ? RETURNING id`,
+      [undo.old_rrule, undo.old_exdates, Date.now(), undo.event_id, owner, undo.parent_version]);
+      if (!restored.length) return c.json({ error: 'Series has changed since deletion' }, 409);
+    }
+    for (const [table, key] of [
+      ['calendar_events', 'events'], ['calendar_guests', 'guests'], ['calendar_reminder_log', 'reminders'],
+    ]) {
+      await run(`INSERT INTO ${table} SELECT r.* FROM calendar_delete_undo u,
+        jsonb_populate_recordset(NULL::${table}, NULLIF(u.snapshot->'${key}', 'null'::jsonb)) r WHERE u.owner_key = ?`, [owner]);
+    }
+    await run(`UPDATE calendar_competitions c SET event_id = saved.event_id FROM calendar_delete_undo u,
+      jsonb_populate_recordset(NULL::calendar_competitions, NULLIF(u.snapshot->'competitions', 'null'::jsonb)) saved
+      WHERE u.owner_key = ? AND c.owner_key = u.owner_key AND c.competition_id = saved.competition_id AND c.event_id IS NULL`, [owner]);
+    await run('DELETE FROM calendar_delete_undo WHERE owner_key = ?', [owner]);
+    return c.json({ ok: true });
+  });
 });
 
 /** 受邀者回应邀请(接受 / 拒绝),并通知发起人。 */
