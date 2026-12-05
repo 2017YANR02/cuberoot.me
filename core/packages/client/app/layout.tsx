@@ -1,4 +1,3 @@
-import { SiteCorners } from "@2017yanr02/continuous-corners/react";
 import { PrimaryNavigationOptics } from '@cuberoot/app-ui/appearance';
 import EntryNavigationBridge from '@/components/EntryNavigationBridge';
 import { DOUYIN_CONTENT_BOOTSTRAP } from '@/lib/douyin-content-bootstrap';
@@ -122,7 +121,6 @@ export default function RootLayout({
         <AppNuqsAdapter>
           <SiteChrome><SiteBackground /></SiteChrome>
           <PrimaryNavigationOptics siteWide />
-          <SiteCorners exclude=".maplibregl-map" containers=".cg-card, .rc-card, .recon-card, .sortable-card, .timer-workspace-panel" />
           <InstalledContentBoundary>{children}</InstalledContentBoundary>
           <SiteChrome>
             <DeskPet />

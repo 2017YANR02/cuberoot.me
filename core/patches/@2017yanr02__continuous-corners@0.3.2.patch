@@ -148,7 +148,7 @@ index 428f4da01..2a3f93f0b 100644
              observe();
          }
      };
-@@ -186,19 +249,67 @@ export function installSiteCorners(root, options = {}) {
+@@ -186,19 +249,70 @@ export function installSiteCorners(root, options = {}) {
          if (destroyed || node.closest("[data-cc-decoration], [data-continuous-corners], svg"))
              return;
          pending.add(node);
@@ -203,6 +203,9 @@ index 428f4da01..2a3f93f0b 100644
 +            if (record.type === "attributes" && record.attributeName === "style" && target instanceof win.HTMLElement) {
 +                if (styled.has(target)) continue;
 +                styled.add(target);
++                // Native subtrees own their paint. Their animation frames can carry
++                // large inline SVG masks; avoid reparsing these on every movement.
++                if (target.closest('[data-corner-shape="native"]')) continue;
 +                previousStyle.cssText = record.oldValue ?? "";
 +                const changed = new Set([...Array.from(previousStyle), ...Array.from(target.style)]
 +                    .filter(name => previousStyle.getPropertyValue(name) !== target.style.getPropertyValue(name)
@@ -224,7 +227,7 @@ index 428f4da01..2a3f93f0b 100644
              // Structural selectors (:first-child, :nth-child, :has) can also change
              // existing descendants' paint. Keep invalidation correct; batch it per frame.
              if (target instanceof win.HTMLElement)
-@@ -207,6 +318,19 @@ export function installSiteCorners(root, options = {}) {
+@@ -207,6 +321,19 @@ export function installSiteCorners(root, options = {}) {
                  if (node instanceof win.HTMLElement)
                      schedule(node, true);
          }
@@ -244,7 +247,7 @@ index 428f4da01..2a3f93f0b 100644
      };
      const observer = new win.MutationObserver(collect);
      const interaction = (event) => {
-@@ -237,9 +361,16 @@ export function installSiteCorners(root, options = {}) {
+@@ -237,9 +364,16 @@ export function installSiteCorners(root, options = {}) {
              destroyed = true;
              if (frame)
                  win.cancelAnimationFrame(frame);

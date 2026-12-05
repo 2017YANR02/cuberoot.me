@@ -17,6 +17,7 @@ on:
     branches: [main]
     paths:
       - 'tools/**'
+      - 'core/packages/client/public/tools/shared/site-corners.css'
       - 'stats/**'
   workflow_dispatch:
 
@@ -53,6 +54,10 @@ jobs:
           echo "$SSH_KEY" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
           ssh-keyscan -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null
+
+          # The static host receives only tools/. Materialize this shared CSS link in the runner.
+          cp -L tools/shared/site-corners.css "$RUNNER_TEMP/site-corners.css"
+          mv -f "$RUNNER_TEMP/site-corners.css" tools/shared/site-corners.css
 
           REMOTE=/www/wwwroot/toolkit
           # --exclude='.*'   git checkout 的 atomic-write 临时文件 (.<name>.<rand>)

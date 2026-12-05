@@ -147,7 +147,7 @@ export default function StackmatModal({ stackmat, onClose, connectAttempt, local
         <div className="modal-section">
           <div className="stackmat-health-summary" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <span
-              aria-hidden
+              aria-hidden data-corner-shape="round"
               style={{
                 width: 9, height: 9, borderRadius: '50%',
                 background: HEALTH_COLOR[health],

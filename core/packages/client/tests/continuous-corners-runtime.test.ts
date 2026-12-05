@@ -160,6 +160,24 @@ describe('continuous corners on large dynamic lists', () => {
     expect(controller.stats().passes).toBe(before + 1);
   });
 
+  it('leaves native lens animation to the control and resumes painting after opt-in', async () => {
+    const control = card();
+    const lens = card();
+    control.dataset.cornerShape = 'native';
+    control.append(lens);
+    document.body.append(control);
+    controller = installSiteCorners(document.body);
+    await flush();
+    const before = controller.stats().passes;
+    lens.style.filter = 'url(#glisse-lens-1)';
+    lens.style.setProperty('--lg-lift', '0.4');
+    await flush();
+    expect(controller.stats().passes).toBe(before);
+    delete control.dataset.cornerShape;
+    await flush();
+    expect(controller.stats().surfaces).toBe(2);
+  });
+
   it('still invalidates concentric descendants when an ancestor transforms', async () => {
     const container = card();
     container.dataset.cornerContainer = '';

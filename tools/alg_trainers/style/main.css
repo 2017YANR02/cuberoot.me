@@ -1,3 +1,4 @@
+@import url("/tools/shared/site-corners.css");
 .borderedContainer {
     border-width: var(--borderWidth);
     border-style: solid;

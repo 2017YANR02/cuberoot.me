@@ -1,0 +1,18 @@
+/* Shared by the website bundle and standalone /tools/ documents. */
+:root { --lg-corner-shape: superellipse(1.10); }
+
+/* The same curve applies to ordinary surfaces, inline styles and portal content.
+   Glisse assigns its own shapes, including the circular parts of its controls. */
+@layer base {
+  :where(:not([class^="lg-"], [class*=" lg-"])),
+  :where(:not([class^="lg-"], [class*=" lg-"]))::before,
+  :where(:not([class^="lg-"], [class*=" lg-"]))::after {
+    corner-shape: var(--lg-corner-shape);
+  }
+}
+
+[data-corner-shape="round"] { corner-shape: round; }
+
+/* These upstream controls have intentionally circular silhouettes. */
+:where(.rounded-full, .callback-msg .spinner, .wca-pp-spinner, .lds-ellipsis div, #astouch > span),
+.slider.round::before { corner-shape: round; }

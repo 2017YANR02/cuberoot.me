@@ -39,6 +39,8 @@ minimumReleaseAgeExclude:
 
 # Security floors for transitive dependencies; retain each undici major.
 overrides:
+  # Use the released Glisse optics that follow CSS corner-shape.
+  '@app-foundation/ui-controls>glisse': '1.0.2'
   # navigation-ui's peer must resolve to the same bundled, patched package.
   '@2017yanr02/continuous-corners': 'file:vendor/continuous-corners-0.3.2.tgz'
   'body-parser@>=2.0.0 <2.4.0': '2.4.0'

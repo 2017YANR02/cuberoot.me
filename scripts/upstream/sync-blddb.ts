@@ -89,6 +89,11 @@ export function syncBlddb({ root, upstream, skipPull = false, skipInstall = fals
     }
     mkdirSync(staging, { recursive: true });
     cpSync(out, candidate, { recursive: true });
+    for (const file of filesUnder(candidate).filter(path => path.endsWith('.html'))) {
+      const html = readUtf8(file);
+      if (!html.includes('</head>')) throw new Error(`Missing document head in ${file}`);
+      writeUtf8(file, html.replace('</head>', '<link rel="stylesheet" href="/tools/shared/site-corners.css"></head>'));
+    }
     cpSync(join(source, 'LICENSE'), join(candidate, 'LICENSE'));
     command('node', [join(root, '.sync/blddb_postprocess.mjs'), '--upstream', source, '--repo', root, '--data-dir', join(candidate, 'data')]);
     versionRecord(root, 'tools.blddb', source, join(candidate, 'UPSTREAM.txt'));

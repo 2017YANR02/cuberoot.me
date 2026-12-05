@@ -131,7 +131,7 @@ export default function DistributionViz({ wcaId, eventId }: Props) {
             <div className="csv-player-menu">
               {players.map((p, i) => (
                 <button key={p.wcaId} type="button" className="csv-menu-item" onClick={() => downloadForPlayer(i)}>
-                  <span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: playerHSL(i), marginRight: 6 }} />
+                  <span data-corner-shape="round" style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: playerHSL(i), marginRight: 6 }} />
                   {p.nameZh || p.name} ({p.wcaId})
                 </button>
               ))}

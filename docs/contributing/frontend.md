@@ -50,7 +50,7 @@
 
 ### 分段选择器
 
-同一处并排展示几个选项、同一时间选中一项、选中后切换同一内容区的视图、模式或筛选条件，统一用 **分段选择器（segmented control）**。复盘详情的「复盘 / 原始 / 求解」是参照。网站从 `@/components/LiquidGlassChips` 导入，计时器共享 UI 从 `@cuberoot/timer-ui/liquid-glass-chips` 导入，两者使用同一个 App Foundation Glisse `SegmentedControl`。
+同一处并排展示几个选项、同一时间选中一项、选中后切换同一内容区的视图、模式或筛选条件，统一用 **分段选择器（segmented control）**。复盘详情的「复盘 / 原始 / 求解」是参照。网站从 `@/components/LiquidGlassChips` 导入，计时器共享 UI 从 `@cuberoot/timer-ui/liquid-glass-chips` 导入，两者使用同一个上游 Glisse `SegmentedControl`。
 
 传入受控的 `value`、`onChange`、带双语标签的 `items` 和整组的 `ariaLabel`。页面继续负责 URL、筛选、权限和持久化。短标签沿用上游默认尺寸，长标签和窄容器由共享入口适配。使用 Glisse 自带的选中滑块、按住/拖动透镜和键盘操作；避免再画一层边框、滑块或 hover 效果。
 
@@ -85,7 +85,7 @@
 
 ## 圆角
 
-用 `@2017yanr02/continuous-corners`。全站入口为 `core/packages/client/app/layout.tsx` 的 `SiteCorners`。自定义或反向圆角用 `continuousCornerRadii`，真圆保持圆形，禁渐变、手绘曲线或 CSS squircle 替代。
+网站和独立工具页共用 [site-corners.css](../../core/packages/client/public/tools/shared/site-corners.css) 中的 `--lg-corner-shape`，尺寸沿用组件的 `border-radius`。开关轨道、面板、分段选择器和玻璃透镜都继承这一设置。浏览器原生绘制，旧引擎回退到普通圆角。真圆用 `border-radius: 50%`，内联样式同时标记 `data-corner-shape="round"`。独立 SwiftUI 曲线研究样本见 `/dev/continuous-corners`。
 
 ## 导航
 

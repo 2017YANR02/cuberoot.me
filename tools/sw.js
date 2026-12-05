@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pwa-cache_v68';
+const CACHE_NAME = 'pwa-cache_v69';
 
 const urlsToPrecache = [
 	'index.html',
@@ -6,6 +6,7 @@ const urlsToPrecache = [
 	'icons/icon-512x512.png',
 	'icons/icon-192x192.png',
 	'sw-register.js',
+	'shared/site-corners.css',
 	'url_params_compressor_simple.js'
 ];
 
@@ -27,6 +28,7 @@ const urlsToCache = [
 	'icons/icon-512x512.png',
 	'icons/icon-192x192.png',
 	'sw-register.js',
+	'shared/site-corners.css',
 	'url_params_compressor_simple.js',
 	'src/2x2solver/solver.js',
 	'src/2x2solver/solver.wasm',

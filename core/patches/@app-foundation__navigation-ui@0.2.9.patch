@@ -114,3 +114,56 @@ index ebf7d2c89435944c7f42785839b4730f27d4a462..cf51a6533defbb67ad599308565580a7
 +      resize(event.currentTarget, getSize(event.currentTarget) + (event.key === "ArrowRight" || event.key === "ArrowDown" ? 16 : -16) * direction);
      }} />;
  }
+diff --git a/dist/index.js b/dist/index.js
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -1,13 +1,8 @@
+ "use client";
+ import { jsx as _jsx, jsxs as _jsxs, Fragment as _Fragment } from "react/jsx-runtime";
+ import { useId, useState } from "react";
+-import { continuousCornerRadii } from "@2017yanr02/continuous-corners";
+-const corner = continuousCornerRadii({ width: 64, height: 64, radii: [20, 0, 0, 0] });
+-// Extend the outline beyond the SVG viewport so only the shared top-left
+-// curve and adjoining edges are painted, without an extra square border.
+-const cornerOutline = continuousCornerRadii({ width: 128, height: 128, radii: [20, 0, 0, 0] });
+ export function ContinuousInsetCorner({ className }) {
+-    return _jsxs("svg", { className: className, width: "64", height: "64", viewBox: "0 0 64 64", "aria-hidden": "true", focusable: "false", children: [_jsx("path", { d: `M0 0H64V64H0Z ${corner.d}`, fill: "currentColor", fillRule: "evenodd" }), _jsx("path", { d: cornerOutline.d, fill: "none", stroke: "var(--af-nav-outline, transparent)", strokeWidth: "0.5" })] });
++    return _jsx("span", { className: `af-nav-inset-corner ${className ?? ""}`, "aria-hidden": true });
+ }
+ export function SidebarToggle({ collapsed, onToggle, showLabel, hideLabel, controls }) {
+     const label = collapsed ? showLabel : hideLabel;
+diff --git a/src/index.tsx b/src/index.tsx
+--- a/src/index.tsx
++++ b/src/index.tsx
+@@ -1,3 +1,2 @@
+ "use client";
+ import { useId, useState, type AnchorHTMLAttributes, type CSSProperties, type ReactNode } from "react";
+-import { continuousCornerRadii } from "@2017yanr02/continuous-corners";
+@@ -5,13 +4,9 @@
+ export type NavigationItem = { id: string; href: string; label: string; icon: ReactNode; badge?: ReactNode; active?: boolean };
+ export type NavigationGroup = { id: string; label: string; icon: ReactNode; items: readonly NavigationItem[]; defaultOpen?: boolean };
+ export type NavigationLinkProps = Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "onClick"> & { href: string; onClick?: () => void };
+ export type NavigationLabels = { navigation: string; show: string; hide: string; openMobile: string; closeMobile: string };
+-const corner = continuousCornerRadii({ width: 64, height: 64, radii: [20, 0, 0, 0] });
+-// Extend the outline beyond the SVG viewport so only the shared top-left
+-// curve and adjoining edges are painted, without an extra square border.
+-const cornerOutline = continuousCornerRadii({ width: 128, height: 128, radii: [20, 0, 0, 0] });
+ export function ContinuousInsetCorner({ className }: { className?: string }) {
+-  return <svg className={className} width="64" height="64" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path d={`M0 0H64V64H0Z ${corner.d}`} fill="currentColor" fillRule="evenodd" /><path d={cornerOutline.d} fill="none" stroke="var(--af-nav-outline, transparent)" strokeWidth="0.5" /></svg>;
++  return <span className={`af-nav-inset-corner ${className ?? ""}`} aria-hidden="true" />;
+ }
+ export function SidebarToggle({ collapsed, onToggle, showLabel, hideLabel, controls }: { collapsed: boolean; onToggle: () => void; showLabel: string; hideLabel: string; controls?: string }) {
+   const label = collapsed ? showLabel : hideLabel;
+diff --git a/navigation.css b/navigation.css
+--- a/navigation.css
++++ b/navigation.css
+@@ -18,6 +18,9 @@
+ .af-nav-toggle[aria-expanded="false"] .af-nav-divider { transform: translateX(-2px) scaleY(.5); }
+ .af-navigation[data-collapsed="true"] .af-nav-link { gap: 0; }
+ .af-navigation[data-collapsed="true"] .af-nav-label { max-width: 0; opacity: 0; transform: translateX(-6px); pointer-events: none; }
++/* Paint the outside of the content corner using the same CSS curve as its panel. */
++:where(.af-nav-inset-corner) { display: block; position: relative; width: 64px; height: 64px; overflow: hidden; pointer-events: none; }
++.af-nav-inset-corner::before { content: ""; position: absolute; inset: 0 -1px -1px 0; border-top-left-radius: 20px; corner-shape: var(--lg-corner-shape, round); box-shadow: 0 0 0 64px currentColor, inset 0 0 0 .5px var(--af-nav-outline, transparent); }
+ .af-nav-corner { position: absolute; z-index: 1; top: 0; left: var(--af-nav-width); color: var(--af-nav-sidebar-bg); pointer-events: none; transition: left 240ms ease; }
+ .af-nav-main { position: relative; z-index: 0; min-width: 0; }
+ .af-nav-mobile-toggle, .af-nav-backdrop { display: none; }

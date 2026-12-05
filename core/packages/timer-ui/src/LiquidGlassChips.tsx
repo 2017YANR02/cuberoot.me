@@ -1,6 +1,6 @@
 'use client';
 
-import { SegmentedControl, TabBar } from '@app-foundation/ui-controls/glisse';
+import { SegmentedControl, TabBar } from 'glisse';
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import './LiquidGlassChips.css';
 
@@ -83,6 +83,7 @@ export default function LiquidGlassChips<T extends Key>(props: Props<T>) {
     <div className={['segment-viewport', props.className].filter(Boolean).join(' ')} ref={viewport}>
       <Control
         ref={control}
+        data-corner-shape="native"
         aria-label={props.ariaLabel}
         aria-controls={props.controls}
         items={options.map(({ value, label, title, iconOnly, disabled }) => ({

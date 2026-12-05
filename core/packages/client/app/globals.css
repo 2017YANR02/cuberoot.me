@@ -7,6 +7,7 @@
 @source "../app/**/*.{tsx,ts,jsx,js}";
 @source "../components/**/*.{tsx,ts,jsx,js}";
 @import "@cuberoot/timer-ui/country-flag.css";
+@import "../public/tools/shared/site-corners.css";
 
 /* Keep pin and unpin icons consistent across the website. */
 svg.lucide-pin, svg.lucide-pin-off { rotate: 45deg; }
