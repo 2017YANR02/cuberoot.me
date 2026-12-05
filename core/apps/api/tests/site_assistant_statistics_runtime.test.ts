@@ -192,3 +192,28 @@ it('passes the visitor timezone through tool dispatch and observes daylight savi
   expect(entry.lastPublishedAt).toBe('unknown');
   expect(entry.displayTimes.lastPublishedAt).toBeUndefined();
 });
+
+it('joins a delivery retry to the original successful computation', async () => {
+  const read = async (url: string) => {
+    const value = await baseRead(url);
+    if (url.includes('/runs?')) {
+      for (const run of value.workflow_runs) if (run.id === 1) run.run_attempt = 2;
+    }
+    if (url.includes('/runs/1/jobs?filter=all')) {
+      const fixture = jobs().jobs[0];
+      const item = (name: string, step: string, conclusion: string, attempt: number) => ({
+        ...fixture, name, conclusion, run_attempt: attempt,
+        steps: [{ name: step, status: 'completed', conclusion, completed_at: finished }],
+      });
+      return { total_count: 4, jobs: [
+        { ...fixture, run_attempt: 1, steps: fixture.steps.slice(0, 3) },
+        item('history / import', 'Apply saved database files', 'success', 1),
+        item('snapshot / publish', 'Publish and activate the latest dataset', 'success', 2),
+        item('snapshot / publish', 'Publish and activate the latest dataset', 'failure', 1),
+      ] };
+    }
+    return value;
+  };
+  const result = await readStatisticsRuntime({ id: 'wca-history' }, 'en', read);
+  expect(data(result).entries.find((entry: any) => entry.kind === 'last-success')).toMatchObject({ runId: 1, attempt: 2 });
+});

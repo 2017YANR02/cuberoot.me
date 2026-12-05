@@ -21,7 +21,8 @@ const runSchema = z.object({ id: z.number().int().positive(), run_attempt: z.num
 type Run = z.infer<typeof runSchema>;
 const stepSchema = z.object({ name: z.string().max(200), status: z.string().max(40), conclusion: z.string().max(40).nullable(), completed_at: iso.nullable() });
 const jobsSchema = z.object({ total_count: z.number().int().min(0).max(100), jobs: z.array(z.object({
-  name: z.string().max(200), status: z.string().max(40), conclusion: z.string().max(40).nullable(), completed_at: iso.nullable(), steps: z.array(stepSchema).max(100),
+  name: z.string().max(200), status: z.string().max(40), conclusion: z.string().max(40).nullable(), completed_at: iso.nullable(), steps: z.array(stepSchema).max(100).default([]),
+  run_attempt: z.number().int().positive().optional(),
 })).max(100) });
 type Job = z.infer<typeof jobsSchema>['jobs'][number];
 const requiredSteps: Record<string, string[]> = {
@@ -172,12 +173,34 @@ export async function readStatisticsRuntime(call: { id?: string; scope?: 'all' }
     const job = (run: Run) => {
       const key = `${run.id}/${run.run_attempt}`;
       if (!jobs.has(key)) jobs.set(key, (async () => {
-        const result = await readObserved(`${github}/actions/runs/${run.id}/attempts/${run.run_attempt}/jobs?per_page=100`, read, now);
+        const path = run.run_attempt === 1 ? 'attempts/1/jobs?per_page=100' : 'jobs?filter=all&per_page=100';
+        const result = await readObserved(`${github}/actions/runs/${run.id}/${path}`, read, now);
         const parsed = jobsSchema.parse(result.value);
         if (parsed.total_count !== parsed.jobs.length) throw new Error('Incomplete jobs');
-        const build = parsed.jobs.find(job => job.name === 'build');
+        // A delivery retry reuses successful jobs from an earlier attempt.
+        const latestJobs = new Map<string, Job>();
+        for (const item of parsed.jobs) {
+          const previous = latestJobs.get(item.name);
+          if ((item.run_attempt ?? 1) > run.run_attempt) continue;
+          if (!previous || (previous.run_attempt ?? 1) < (item.run_attempt ?? 1)) latestJobs.set(item.name, item);
+        }
+        const build = latestJobs.get('build');
         if (!build) throw new Error('Missing build job');
-        return { build, at: result.at };
+        const steps = [...build.steps];
+        let completed = build.completed_at;
+        for (const item of latestJobs.values()) {
+          if (item === build || item.conclusion === 'skipped') continue;
+          if (item.completed_at && (!completed || item.completed_at > completed)) completed = item.completed_at;
+          for (const step of item.steps) {
+            let name = step.name;
+            if (item.name === 'history / import' && name === 'Apply saved database files') name = 'Apply historical ranks on server';
+            if (item.name === 'snapshot / publish' && name === 'Publish and activate the latest dataset') name = 'Publish latest statistics snapshot';
+            steps.push({ ...step, name });
+          }
+        }
+        const unchanged = build.steps.find(step => step.name === 'Confirm unchanged statistics snapshot' && step.conclusion === 'success');
+        if (unchanged && run.conclusion === 'success') steps.push({ ...unchanged, name: 'Publish latest statistics snapshot' });
+        return { build: { ...build, steps, completed_at: run.status === 'completed' ? completed : null }, at: result.at };
       })());
       return jobs.get(key)!;
     };
