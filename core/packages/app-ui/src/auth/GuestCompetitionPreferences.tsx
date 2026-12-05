@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import BoolToggle from '@cuberoot/timer-ui/bool-toggle';
 import { countryName } from '@cuberoot/shared/country-name';
 import { CountryInput } from '@cuberoot/timer-ui/country-input';
 import { guestCompetitionSettings, saveGuestCompetitionSettings } from '../guest-competition-settings';
@@ -19,16 +20,18 @@ export function GuestCompetitionPreferences({ language }: { language: SupportedL
     saveGuestCompetitionSettings(next);
     set(next);
   }
-  return <details>
-    <summary>{t('比赛公示通知', 'Competition announcements')}</summary>
-    <label><input type="checkbox" checked={settings.enabled} onChange={e => save({ ...settings, enabled: e.target.checked })} />
-      {t('接收系统通知', 'Receive system notifications')}</label>
-    {settings.enabled && <>
-      <label><input type="checkbox" checked={settings.regions === null} onChange={e =>
-        save({ ...settings, regions: e.target.checked ? null : country ? [country] : [] })} />
-        {t('根据 IP 自动选择国家或地区', 'Use the country or region detected from my IP')}{country && ` (${countryName(country, language === 'zh')})`}</label>
-      {settings.regions !== null && <CountryInput multi host={{ language }} value={settings.regions}
-        ariaLabel={t('比赛举办地区', 'Competition regions')} onChange={regions => save({ ...settings, regions })} />}
-    </>}
-  </details>;
+  const automaticRegion = t('根据 IP 自动选择国家或地区', 'Use the country or region detected from my IP');
+  return (
+    <div className="installed-account-notification-options">
+      <BoolToggle label={t('接收系统通知', 'Receive system notifications')} value={settings.enabled}
+        onChange={enabled => save({ ...settings, enabled })} />
+      {settings.enabled && <>
+        <BoolToggle label={country ? `${automaticRegion} (${countryName(country, language === 'zh')})` : automaticRegion}
+          value={settings.regions === null}
+          onChange={automatic => save({ ...settings, regions: automatic ? null : country ? [country] : [] })} />
+        {settings.regions !== null && <CountryInput multi host={{ language }} value={settings.regions}
+          ariaLabel={t('比赛举办地区', 'Competition regions')} onChange={regions => save({ ...settings, regions })} />}
+      </>}
+    </div>
+  );
 }

@@ -1977,22 +1977,6 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     postWebSurfaceInit('tools');
   }, [postWebSurfaceInit, webSurfaceRevision.tools, toolsWebUrl]);
 
-  const beginWebSurfaceHandshake = useCallback((surface: MobileEmbedSurface) => {
-    clearWebSurfaceHandshake(surface);
-    if (connection !== 'online') return;
-    webHandshakeRetryRef.current[surface] = startWebSurfaceHandshake(
-      () => postWebSurfaceInit(surface),
-      MOBILE_EMBED_INIT_RETRY_MS,
-      MOBILE_EMBED_INIT_RETRIES,
-      surface === 'account' || host.generativeAiDisabled ? () => {
-        if (webBridgeReadyRef.current[surface]
-          || (surface === 'account' && !isAccountDetailsPage(accountPageRef.current))) return;
-        setWebSurfaceStatus((current) => current[surface] === 'loading'
-          ? { ...current, [surface]: 'error' } : current);
-      } : undefined,
-    );
-  }, [clearWebSurfaceHandshake, connection, host.generativeAiDisabled, postWebSurfaceInit]);
-
   const markWebSurfaceLoaded = useCallback((surface: MobileEmbedSurface) => {
     webSurfaceLoadedRef.current[surface] = true;
     setWebSurfaceStatus((current) => (
@@ -2151,6 +2135,33 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     setWebSurfaceRevision((current) => ({ ...current, [surface]: current[surface] + 1 }));
   }, [accountWebUrl, clearAccountSyncTimeout, clearWebSurfaceHandshake, toolsWebUrl]);
 
+  // Retry a transient homepage load once, including failures during background preload.
+  const toolsHomeRetryUsed = useRef(false);
+  const recoverToolsHome = useCallback(() => {
+    if (toolsHomeRetryUsed.current || !isEmbeddedHomeRoute('tools',
+      new URL(webLastHrefRef.current.tools || toolsWebUrl, SITE_ORIGIN).pathname)) return false;
+    toolsHomeRetryUsed.current = true;
+    retryWebSurface('tools');
+    return true;
+  }, [retryWebSurface, toolsWebUrl]);
+
+  const beginWebSurfaceHandshake = useCallback((surface: MobileEmbedSurface) => {
+    clearWebSurfaceHandshake(surface);
+    if (connection !== 'online') return;
+    webHandshakeRetryRef.current[surface] = startWebSurfaceHandshake(
+      () => postWebSurfaceInit(surface),
+      MOBILE_EMBED_INIT_RETRY_MS,
+      MOBILE_EMBED_INIT_RETRIES,
+      surface === 'account' || host.generativeAiDisabled ? () => {
+        if (webBridgeReadyRef.current[surface]
+          || (surface === 'account' && !isAccountDetailsPage(accountPageRef.current))) return;
+        if (surface === 'tools' && recoverToolsHome()) return;
+        setWebSurfaceStatus((current) => current[surface] === 'loading'
+          ? { ...current, [surface]: 'error' } : current);
+      } : undefined,
+    );
+  }, [clearWebSurfaceHandshake, connection, host.generativeAiDisabled, postWebSurfaceInit, recoverToolsHome]);
+
   const recoverAccountHandoff = useCallback(() => {
     if (accountHandoffRetriedRef.current || !authSessionRef.current) return false;
     retryWebSurface('account', true);
@@ -2230,6 +2241,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   }, [clearAccountCachedRoute, clearAccountSyncTimeout, clearWebSurfaceHandshake]);
 
   useEffect(() => {
+    toolsHomeRetryUsed.current = false;
     webLastHrefRef.current.tools = toolsWebUrl;
     desktopToolsHistory.current = [];
     webBridgeReadyRef.current.tools = false;
@@ -2348,6 +2360,9 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       return false;
     }
     if (next === 'tools') {
+      if (viewRef.current !== 'tools' && connection === 'online' && webSurfaceStatus.tools === 'error') {
+        retryWebSurface('tools');
+      }
       setOpenedWebViews((current) => {
         if (current[next]) return current;
         webDepthRef.current[next] = 0;
@@ -2357,7 +2372,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     if (next === 'account' && viewRef.current === 'account') navigateAccount('home');
     setView(next);
     return true;
-  }, [announce, copy.finishAttemptFirst, navigateAccount]);
+  }, [announce, connection, copy.finishAttemptFirst, navigateAccount, retryWebSurface, webSurfaceStatus.tools]);
 
   const openAppAppearance = useCallback(() => {
     if (timingRunningRef.current || battleModeActiveRef.current || timerContextMutationBusyRef.current) {
@@ -5752,7 +5767,7 @@ children: <>
           const showLoadingMark = connection !== 'offline' && status !== 'error';
           const stateLabel = connection === 'offline'
             ? copy.offline
-            : status === 'error' ? (surface === 'account' ? copy.accountPageUnavailable : copy.actionFailed) : copy.checking;
+            : status === 'error' ? (surface === 'account' ? copy.accountPageUnavailable : copy.toolsPageUnavailable) : copy.checking;
           return (
             <section
               aria-label={title}
@@ -5852,6 +5867,7 @@ children: <>
                   clearWebSurfaceHandshake(surface);
                   webBridgeReadyRef.current[surface] = false;
                   webSurfaceLoadedRef.current[surface] = false;
+                  if (surface === 'tools' && recoverToolsHome()) return;
                   setWebSurfaceStatus((current) => ({ ...current, [surface]: 'error' }));
                 }}
                 ref={(frame) => {

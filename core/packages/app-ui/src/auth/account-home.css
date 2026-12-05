@@ -77,3 +77,16 @@
 .installed-account-signin .auth-primary,
 .installed-account-signin .auth-sso { min-height: 44px; }
 .installed-account-signin .auth-otp-cell { min-width: 0; }
+
+.installed-account-notification-options {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+}
+.installed-account-notification-options .bool-toggle { min-height: 44px; }
+.installed-account-notification-options .bool-toggle-label {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
