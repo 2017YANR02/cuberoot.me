@@ -33,6 +33,14 @@ on:
       - 'stats/**'
       - 'scripts/stats/**'
       - '.github/workflows/update_upcoming.yml'
+  workflow_call:
+    inputs:
+      artifact:
+        type: string
+        required: true
+      candidate:
+        required: true
+        type: string
   workflow_dispatch:
     inputs:
       candidate:
@@ -53,6 +61,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ inputs.artifact && github.ref != 'refs/heads/main' && 'main' || github.sha }}
           sparse-checkout: |
             .node-version
             scripts/wca-data
@@ -64,10 +73,10 @@ jobs:
       - run: node --test scripts/wca-data/*.test.ts
 
   publish:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' || (github.workflow == 'Update Stats' && github.event_name == 'schedule')
     needs: check
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     # Serialize API reloading with the existing code-deployment job, including other AIs.
     concurrency:
       group: deploy-core-production
@@ -76,9 +85,11 @@ jobs:
       queue: max
     permissions:
       contents: write
+      actions: read
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ inputs.artifact && github.ref != 'refs/heads/main' && 'main' || github.sha }}
           sparse-checkout: |
             .node-version
             scripts/wca-data
@@ -97,7 +108,17 @@ jobs:
         run: |
           pnpm install --frozen-lockfile --filter @cuberoot/stats-build...
           pnpm --filter @cuberoot/stats-build build:deps
+      - name: Restore saved WCA candidate
+        id: restore
+        if: inputs.artifact != ''
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          artifact-ids: ${{ inputs.artifact }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/wca-checkpoint
       - name: Configure SSH
+        id: ssh
         env:
           SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           HOST: ${{ secrets.DEPLOY_HOST }}
@@ -112,8 +133,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           WCA_SSH_HOST: root@${{ secrets.DEPLOY_HOST }}
           CANDIDATE: ${{ inputs.candidate }}
+          WCA_CHECKPOINT: ${{ inputs.artifact && format('{0}/wca-checkpoint', runner.temp) || '' }}
         run: |
           case "$CANDIDATE" in
             statistics-server|stats-patch-*) node scripts/wca-data/snapshot-cli.ts publish "$CANDIDATE" ;;
             *) node scripts/wca-data/cli.ts publish "$CANDIDATE" ;;
           esac
+
+      - name: Retryable transfer failure
+        if: failure() && (steps.restore.outcome == 'failure' || steps.ssh.outcome == 'failure' || env.WCA_TRANSFER_FAILED == 'true')
+        run: echo "The staged candidate is available for a fresh runner."

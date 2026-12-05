@@ -169,6 +169,10 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     if (action === 'prepare') prepareSnapshot(root, argument, a, join(dirname(descriptor), '_inventory.json'), expected);
     else await activateSnapshot(root, '', a, expected, verifySnapshot, { directory: argument, inventorySha256: a.inventorySha256 });
   }
+  else if (action === 'verify-current') {
+    check(current(root) === safeHash(argument), 'Current snapshot differs from committed Release');
+    await verifySnapshot(root, validate(JSON.parse(readFileSync(join(base(root), 'current/_inventory.json'), 'utf8'))));
+  }
   else if (action === 'recover') recoverSnapshot(root, argument);
   else if (action === 'rollback') rollbackSnapshot(root);
   else if (action === 'finalize') finalizeSnapshot(root, argument);

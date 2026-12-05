@@ -104,13 +104,14 @@ function aggregate(table: string, columns: string, optionalLastField?: string) {
 FROM (SELECT comp_id, md5(concat_ws(chr(9), ${fields.join(', ')})) AS d FROM ${table}) rows
 GROUP BY comp_id`;
 }
-export function fingerprintSnapshotSql(): string {
+export function fingerprintSnapshotSql(includeImportVersion = false): string {
   return `BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;
 SET LOCAL statement_timeout = '10min';
 SET LOCAL work_mem = '16MB';
 SET LOCAL max_parallel_workers_per_gather = 0;
 SET LOCAL DateStyle = 'ISO, YMD';
 DO $$ BEGIN IF NOT pg_try_advisory_xact_lock(1129665108,1398030676) THEN RAISE EXCEPTION 'Stats import active'; END IF; END $$;
+${includeImportVersion ? "SELECT COALESCE((SELECT (value::jsonb->>'version')::bigint FROM meta_historical WHERE key = 'saved_import_extra'), 0);" : ''}
 SELECT '${HEADER}';
 WITH f AS (${aggregate('wca_results_flat', FLAT_COLUMNS)}),
 p AS (${aggregate('wca_person_results', PERSON_BASE_COLUMNS, 'dual_round_pos::text')}),
@@ -122,4 +123,4 @@ SELECT '# end';
 COMMIT;
 `;
 }
-if (process.argv.includes('--snapshot-sql')) process.stdout.write(fingerprintSnapshotSql());
+if (process.argv.includes('--snapshot-sql')) process.stdout.write(fingerprintSnapshotSql(process.argv.includes('--import-version')));

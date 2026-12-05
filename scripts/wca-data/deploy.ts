@@ -115,7 +115,13 @@ export async function recover(root: string, committedHash: string, reload = acti
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [command, root, archive, manifestPath] = process.argv.slice(2);
   check(root === '/www/wwwroot/toolkit/stats', 'Production deployment root must be explicit');
-  if (command === 'activate') await activate(root, archive, parseManifest(JSON.parse(readFileSync(manifestPath, 'utf8'))));
+  if (command === 'verify') {
+    const m = parseManifest(JSON.parse(readFileSync(archive, 'utf8')));
+    check(current(root) === `datasets/${m.archive.sha256}`, 'Active WCA version differs from Release');
+    await verifyStatic(root, m);
+    await activateApi(m);
+  }
+  else if (command === 'activate') await activate(root, archive, parseManifest(JSON.parse(readFileSync(manifestPath, 'utf8'))));
   else if (command === 'rollback') await rollback(root);
   else if (command === 'finalize') finalize(root, archive);
   else if (command === 'recover') await recover(root, archive);

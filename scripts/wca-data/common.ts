@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { readFileSync, writeFileSync, mkdirSync, statSync, readdirSync } from 'node:fs';
+import { appendFileSync, readFileSync, renameSync, writeFileSync, mkdirSync, statSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 
@@ -61,6 +61,31 @@ export function sha(bytes: Buffer): string { return createHash('sha256').update(
 export function run(command: string, args: string[], options = {}): string {
   return execFileSync(command, args, { encoding: 'utf8', maxBuffer: 2 * 1024 * 1024, ...options }).trim();
 }
+/** The reusable publisher sees the caller's workflow name. */
+export function requirePublisher() {
+  check(process.env.GITHUB_ACTIONS === 'true' && process.env.GITHUB_JOB === 'publish'
+    && ['Update Stats', 'Publish WCA data'].includes(process.env.GITHUB_WORKFLOW ?? ''),
+    'Use the serialized Publish WCA data job');
+}
+export function outputCandidate(name: string) {
+  check(process.env.GITHUB_OUTPUT, 'GitHub Actions step output is required');
+  appendFileSync(process.env.GITHUB_OUTPUT, `candidate=${name}\n`);
+}
+export function transfer(command: string, args: string[], timeout: number) {
+  try { return run(command, args, { timeout }); }
+  catch (error) {
+    const failure = error as { status?: number; code?: string; stderr?: string };
+    const diagnostic = String(failure.stderr ?? '');
+    const permanent = /permission denied|host key verification failed|no space left on device|disk quota exceeded/i.test(diagnostic);
+    const network = /connection (?:closed|refused|reset|timed out)|broken pipe|network is unreachable|no route to host|temporary failure in name resolution|i\/o timeout|unexpected EOF|HTTP 50[234]/i.test(diagnostic);
+    const disconnected = failure.status === 255 && (command === 'ssh' || command === 'scp' || command === 'rsync');
+    const rsyncTimeout = command === 'rsync' && (failure.status === 30 || failure.status === 35);
+    if (process.env.GITHUB_ENV && !permanent && (disconnected || rsyncTimeout || failure.code === 'ETIMEDOUT' || (command !== 'ssh' && network))) {
+      appendFileSync(process.env.GITHUB_ENV, 'WCA_TRANSFER_FAILED=true\n');
+    }
+    throw error;
+  }
+}
 export function readBounded(path: string, max = MAX_ARCHIVE): Buffer {
   const st = statSync(path);
   check(st.isFile() && st.size > 0 && st.size <= max, `Invalid file/size: ${path}`);
@@ -110,7 +135,7 @@ export function pack(root: string, out: string, sourceCommit: string): Manifest 
   const m = parseManifest({ schema: 1, sourceCommit, generatedAt: meta.generatedAt, exportDate: meta.exportDate, personCount: meta.personCount, rankCount: meta.rankCount,
     archive: { name: `wca-data-${hash}.tar`, bytes: bytes.length, sha256: hash },
     files: FILES.map(path => { const b = readBounded(join(root, path)); return { path, bytes: b.length, sha256: sha(b) }; }) });
-  writeFileSync(join(out, m.archive.name), bytes);
+  renameSync(tar, join(out, m.archive.name));
   writeFileSync(join(out, `candidate-${hash}.json`), JSON.stringify(m, null, 2));
   return m;
 }

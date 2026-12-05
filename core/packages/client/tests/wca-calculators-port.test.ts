@@ -118,17 +118,18 @@ describe('wca_kinch stats deploy contract', () => {
   });
 
   it('uploads the complete stats-extra output directory', () => {
-    expect(workflow).toMatch(/name: Upload WCA stats extra TSVs to server[\s\S]+?working-directory: core\/\$\{\{ steps\.workspace\.outputs\.stats \}\}\/output\/wca_stats_extra[\s\S]+?scp[^\n]+\.\/\*/);
+    expect(workflow).toMatch(/name: Package WCA stats extra import[\s\S]+?working-directory: core\/\$\{\{ steps\.workspace\.outputs\.stats \}\}\/output\/wca_stats_extra[\s\S]+?tar -czf "\$RUNNER_TEMP\/extra.tgz" \.\/\*/);
+    const delivery = readFileSync(join(REPO_ROOT, '.github/workflows/stats_import.yml'), 'utf8');
+    expect(delivery).toContain('tar -xzf "$BATCH.tgz" -C import');
+    expect(delivery).toContain('scp ./* "$HOST:$STAGE/"');
   });
 
-  it('can bootstrap stats-extra without duplicating or waiting for the full daily pipeline', () => {
-    expect(workflow).toMatch(/pipeline:\s+[\s\S]*?- wca_stats_extra/);
-    expect(workflow.match(/inputs\.pipeline != 'wca_stats_extra'/g)).toHaveLength(23);
-    expect(workflow).toMatch(/name: Publish latest WCA binary data\s+if: github\.event_name == 'schedule' \|\| inputs\.pipeline != 'wca_stats_extra'/);
-    // Cleanup follows the upload outcome, so skipped bootstrap uploads never open SSH cleanup.
-    expect(workflow).toMatch(/name: Cleanup historical ranks upload\s+if: always\(\) && steps\.stats_ssh\.outcome == 'success' && contains\(fromJSON\('\["success", "failure", "cancelled"\]'\), steps\.historical_ranks_upload\.outcome\)/);
+  it('delivers extra-only imports without depending on skipped full-build outputs', () => {
+    expect(workflow).toContain("needs.history.result == 'success' || needs.history.result == 'skipped'");
+    expect(workflow).toMatch(/history:\s+needs: build\s+if: github.event_name == 'schedule' \|\| inputs.pipeline != 'wca_stats_extra'/);
     expect(workflow).toMatch(/name: Build WCA stats extra\s+working-directory:/);
-    expect(workflow).toMatch(/name: Apply WCA stats extra on server\s+env:/);
+    expect(workflow).toContain('artifact: ${{ needs.build.outputs.extra_id }}');
+    expect(workflow).toContain('sha256: ${{ needs.build.outputs.extra_sha }}');
   });
 
   it('uses SQL rank semantics so tied two-decimal scores keep the same rank', () => {

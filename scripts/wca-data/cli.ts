@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { REPO, FILES, readReleaseBody, renderReleaseBody, check, run, pack, unpack, parseManifest, assertFresh, obsoleteAssets, type Manifest } from './common.ts';
+import { REPO, FILES, readReleaseBody, renderReleaseBody, check, run, requirePublisher, outputCandidate, transfer, pack, unpack, parseManifest, assertFresh, obsoleteAssets, type Manifest } from './common.ts';
 
 import { endpoint, gh, api, release, upload, download } from './github.ts';
 import { withLocalLock } from './local-lock.ts';
@@ -26,11 +26,11 @@ function sshConfig() {
   return { host, options: ['-i', key, '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes', '-o', 'ConnectTimeout=15', '-o', 'ServerAliveInterval=20', '-o', 'ServerAliveCountMax=3'] };
 }
 async function publish(candidate: string, out: string) {
-  check(process.env.GITHUB_ACTIONS === 'true' && process.env.GITHUB_WORKFLOW === 'Publish WCA data', 'Production publish must use the serialized Publish WCA data workflow');
+  requirePublisher();
   const { host, options } = sshConfig();
   const remote = `/tmp/cuberoot-wca-${process.env.GITHUB_RUN_ID}-${process.env.GITHUB_RUN_ATTEMPT}`;
   check(/^\/tmp\/cuberoot-wca-\d+-\d+$/.test(remote), 'Invalid remote staging directory');
-  const remoteRun = (args: string) => run('ssh', [...options, host, args], { timeout: 300_000 });
+  const remoteRun = (args: string) => transfer('ssh', [...options, host, args], 300_000);
   remoteRun(`mkdir -m 700 -p ${remote}`);
   let committed = false;
   let activated = false;
@@ -46,32 +46,32 @@ async function publish(candidate: string, out: string) {
     let r = release();
     const previousArchive = currentManifest(r)?.archive.name;
     const manifestPath = join(out, candidate);
-    if (!existsSync(manifestPath)) download(r, candidate, manifestPath);
+    const saved = process.env.WCA_CHECKPOINT;
+    if (saved) cpSync(join(saved, candidate), manifestPath);
+    else if (!existsSync(manifestPath)) download(r, candidate, manifestPath);
     const m = parseManifest(JSON.parse(readFileSync(manifestPath, 'utf8')));
     check(candidate === `candidate-${m.archive.sha256}.json`, 'Candidate identity mismatch');
     assertFresh(m, currentManifest(r));
     const archive = join(out, m.archive.name);
-    if (!existsSync(archive)) download(r, m.archive.name, archive);
+    if (saved) cpSync(join(saved, m.archive.name), archive);
+    else if (!existsSync(archive)) download(r, m.archive.name, archive);
     unpack(archive, m, join(out, 'verified'));
-    const transport = ['ssh', ...options].map(s => `'${s.replaceAll("'", "'\\''")}'`).join(' ');
-    // Keep partial files in the private staging directory for a second attempt.
-    // The existing activation step verifies the finished archive before switching.
-    for (let attempt = 1; ; attempt++) {
-      console.log(`Transferring WCA binary archive (${m.archive.bytes} bytes), attempt ${attempt}/2`);
-      try {
-        console.log(run('rsync', ['--checksum', '--partial-dir=.rsync-partial', '--timeout=90', '--stats', '-e', transport,
-          '--', archive, manifestPath, join(scripts, 'common.ts'), join(scripts, 'deploy.ts'), `${host}:${remote}/`], { timeout: 300_000 }));
-        break;
-      } catch (error) {
-        if (attempt === 2) throw error;
-        console.warn('WCA binary transfer interrupted; retrying from the staged partial files');
-      }
+    if (saved) {
+      upload(r, archive, m.archive.name);
+      upload(release(), manifestPath, candidate);
     }
+    const files = saved && previousArchive === m.archive.name ? [] : [archive];
+    console.log(files.length ? `Uploading verified WCA archive (${m.archive.bytes} bytes)` : 'Verifying the already published WCA archive');
+    transfer('scp', [...options, ...files, manifestPath, join(scripts, 'common.ts'), join(scripts, 'deploy.ts'), `${host}:${remote}/`], 600_000);
     const deploy = (action: string) => remoteRun(`flock -w 120 /tmp/cuberoot-wca-data.lock node ${remote}/deploy.ts ${action} /www/wwwroot/toolkit/stats${action === 'activate' ? ` ${remote}/${m.archive.name} ${remote}/${candidate}` : action === 'finalize' ? ` ${m.archive.sha256}` : ''}`);
     // A prior interrupted publish may have switched live data without advancing the Release.
     // Recover to the last committed Release before accepting a new candidate.
     remoteRun(`node ${remote}/deploy.ts recover /www/wwwroot/toolkit/stats ${currentManifest(r)?.archive.sha256 ?? 'none'}`);
-    console.log(deploy('activate'));
+    if (files.length === 0) {
+      remoteRun(`node ${remote}/deploy.ts verify /www/wwwroot/toolkit/stats ${remote}/${candidate}`);
+    } else {
+      console.log(deploy('activate'));
+    }
     activated = true;
     try {
       api(`${endpoint}/${r.id}`, { body: renderReleaseBody({ ...m, ...(readReleaseBody(r.body || '').statistics ? { statistics: readReleaseBody(r.body).statistics } : {}) }), draft: false, make_latest: 'false', name: 'WCA data' });
@@ -128,15 +128,20 @@ function hydrate(target: string, out: string) {
   for (const file of FILES) renameSync(`${join(target, file)}.next`, join(target, file));
   console.log(`Hydrated ${m.exportDate}: ${target}`);
 }
-const [command, argument] = process.argv.slice(2);
+const [command, argument, destination] = process.argv.slice(2);
 const out = mkdtempSync(join(tmpdir(), 'cuberoot-wca-'));
 try {
   if (command === 'pack') console.log(JSON.stringify(pack(resolve(argument ?? 'stats'), out, run('git', ['rev-parse', 'HEAD'])), null, 2));
+  else if (command === 'prepare') {
+    check(destination, 'Checkpoint directory required');
+    const m = pack(resolve(argument ?? 'stats'), destination, run('git', ['rev-parse', 'HEAD']));
+    outputCandidate(`candidate-${m.archive.sha256}.json`);
+  }
   else if (command === 'submit') await submit(resolve(argument ?? 'stats'), out);
   else if (command === 'publish') await publish(argument ?? 'server', out);
   else if (command === 'hydrate') {
     const target = resolve(argument ?? join(repoRoot, 'stats'));
     await withLocalLock(join(target, '.stats-release-base.json.lock'), () => hydrate(target, out));
   }
-  else throw new Error('Usage: node scripts/wca-data/cli.ts pack|hydrate|submit|publish [directory|candidate]');
+  else throw new Error('Usage: node scripts/wca-data/cli.ts pack|prepare|hydrate|submit|publish [directory|candidate]');
 } finally { rmSync(out, { recursive: true, force: true }); }

@@ -1,0 +1,37 @@
+name: Save computed statistics
+description: Save an immutable checkpoint before releasing the calculation runner.
+inputs:
+  name:
+    required: true
+    description: Unique batch and build attempt
+  path:
+    required: true
+    description: Prepared output files
+outputs:
+  id:
+    description: ID of the saved artifact
+    value: ${{ steps.second.outputs.artifact-id || steps.first.outputs.artifact-id }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/upload-artifact@v4
+      id: first
+      continue-on-error: true
+      with:
+        name: ${{ inputs.name }}
+        path: ${{ inputs.path }}
+        retention-days: 7
+        if-no-files-found: error
+        compression-level: 0
+    - if: steps.first.outcome == 'failure'
+      shell: bash
+      run: sleep 60
+    - if: steps.first.outcome == 'failure'
+      uses: actions/upload-artifact@v4
+      id: second
+      with:
+        name: ${{ inputs.name }}-retry
+        path: ${{ inputs.path }}
+        retention-days: 7
+        if-no-files-found: error
+        compression-level: 0

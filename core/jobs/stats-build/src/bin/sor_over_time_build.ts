@@ -18,7 +18,7 @@
 //   SNAP_TSV=.tmp/sor-feature/sor_snap.tsv OUT_DIR=jobs/stats-build/output/historical_ranks \
 //     npx tsx src/bin/sor_over_time_build.ts
 
-import { importTransactionStart, refreshTable } from '../pg-refresh.js';
+import { importTransactionStart, refreshTable, savedImportCommit } from '../pg-refresh.js';
 import { createReadStream, createWriteStream, mkdirSync, writeFileSync, readFileSync, statSync, appendFileSync, existsSync } from 'fs';
 import { createInterface } from 'readline';
 import { resolve, dirname } from 'path';
@@ -438,7 +438,7 @@ async function main() {
         keyColumns: ['wca_id', 'is_avg', 'scope'],
         file: 'sor_historical_best.copy.tsv', expectedRows: bestRows,
       }) +
-      `\nCOMMIT;\nVACUUM (ANALYZE) sor_historical_best;\n`,
+      `\n${savedImportCommit('history', ['sor_historical_best'])}\n`,
     );
     console.log('[sor] appended sor_historical_best load block to load.sql');
   } else {

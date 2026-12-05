@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { importTransactionStart, refreshTable } from '../src/pg-refresh.js';
+import { importTransactionStart, refreshTable, savedImportCommit } from '../src/pg-refresh.js';
 import { compactAnnualPbDetails } from '../src/annual-pb-details.js';
 import { historicalRanksLoadSql } from '../src/historical-ranks-load.js';
 import { addRow, digestFile, fingerprintSnapshotSql, parseFingerprintSnapshot, PERSON_COLUMNS, planIncremental, signature, type RowDigests } from '../src/competition-fingerprints.js';
@@ -107,7 +107,7 @@ describe.skipIf(!enabled)('real PostgreSQL stats imports preserve online reads a
       CREATE TABLE historical_ranks_snapshot(person_id integer NOT NULL,value integer NOT NULL);
       CREATE INDEX history_lookup ON historical_ranks_snapshot(person_id);
       CREATE TABLE home_card_locks(key text PRIMARY KEY,locked boolean NOT NULL);
-      CREATE TABLE meta_historical(key text PRIMARY KEY,value text NOT NULL);
+      CREATE TABLE meta_historical(key text PRIMARY KEY,value text NOT NULL,updated_at timestamptz DEFAULT now());
       CREATE VIEW people_view AS SELECT id,name FROM wca_persons;
       GRANT SELECT ON wca_persons TO PUBLIC;
     `);
@@ -127,6 +127,27 @@ describe.skipIf(!enabled)('real PostgreSQL stats imports preserve online reads a
       await run(`DROP SCHEMA IF EXISTS ${schema} CASCADE;`, false);
       await rm(workDir, { recursive: true, force: true });
     }
+  });
+
+  it('commits the saved receipt with its data and preserves it across a later maintenance failure', async () => {
+    const setup = `BEGIN;
+      SET LOCAL cuberoot.import_id = '42:abc';
+      SET LOCAL cuberoot.import_version = '7';
+      UPDATE wca_persons SET name='New name' WHERE id=1;`;
+    const saved = savedImportCommit('extra', ['wca_persons']);
+    const receipt = "SELECT value::jsonb->>'id',value::jsonb->>'version',value::jsonb->'vacuum' FROM meta_historical WHERE key='saved_import_extra'";
+    // Abort after PostgreSQL has executed the receipt INSERT but before its COMMIT.
+    const interrupted = saved.replace('\nCOMMIT;', '\nSELECT 1/0;\nCOMMIT;');
+    await expect(run(`${setup} ${interrupted}`)).rejects.toThrow(/division by zero/);
+    expect(await run(receipt)).toBe('');
+    expect(await run('SELECT name FROM wca_persons WHERE id=1')).toBe('Old name');
+
+    await expect(run(`${setup} ${savedImportCommit('extra', ['missing_table'])}`)).rejects.toThrow(/missing_table/);
+    expect(await run(receipt)).toBe('42:abc|7|["missing_table"]');
+    expect(await run('SELECT name FROM wca_persons WHERE id=1')).toBe('New name');
+    // Ordinary imports have no saved-delivery identity.
+    await run(`BEGIN; ${savedImportCommit('history', ['wca_persons'])}`);
+    expect(await run("SELECT count(*) FROM meta_historical WHERE key='saved_import_history'")).toBe('0');
   });
 
   it('compares PostgreSQL rows and generated COPY rows with identical fingerprints', async () => {
@@ -153,6 +174,10 @@ ${fingerprintSnapshotSql()}`);
     const f: RowDigests = new Map(), p: RowDigests = new Map();
     addRow(f, 'Old2000', flat); addRow(p, 'Old2000', person);
     addRow(f, 'Old2000', flat); addRow(f, 'Old2000', escaped);
+    const versioned = await run(`\\pset fieldsep '\t'
+INSERT INTO meta_historical(key,value) VALUES ('saved_import_extra','{"version":7}');
+${fingerprintSnapshotSql(true)}`);
+    expect(versioned).toBe(`7\n${output}`);
     const snapshot = parseFingerprintSnapshot(output);
     expect(snapshot.get('Old2000')).toEqual({ hash: 123n, flat: signature(f.get('Old2000')), person: signature(p.get('Old2000')) });
     const source = await fixture('person-source.tsv', `${person}\t\\N\n${dual}\t5\n`);

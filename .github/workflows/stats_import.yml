@@ -1,0 +1,113 @@
+name: Import saved WCA statistics
+on:
+  workflow_call:
+    inputs:
+      batch:
+        required: true
+        type: string
+      artifact:
+        required: true
+        type: string
+      base:
+        required: true
+        type: string
+      sha256:
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    env:
+      BASH_ENV: ${{ github.workspace }}/scripts/wca-data/stats-transport.sh
+      DIGEST: ${{ inputs.sha256 }}
+      BASE: ${{ inputs.base }}
+      BATCH: ${{ inputs.batch }}
+      HOST: ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}
+      STAGE: /tmp/cuberoot-stats-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.batch }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/wca-data
+      - name: Check saved artifact identity
+        env:
+          ARTIFACT: ${{ inputs.artifact }}
+        run: '[[ "$ARTIFACT" =~ ^[0-9]+$ ]]'
+      - name: Configure SSH
+        id: ssh
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts
+          printf 'Host *\n  BatchMode yes\n  ConnectTimeout 15\n  ServerAliveInterval 30\n  ServerAliveCountMax 3\n' > ~/.ssh/config
+      - name: Check database receipt before restoring the payload
+        id: probe
+        run: |
+          [[ "$BASE" =~ ^[0-9]+$ && "$DIGEST" =~ ^[a-f0-9]{64}$ ]]
+          case "$BATCH" in history|extra) ;; *) exit 1 ;; esac
+          status=$(stats_transport ssh -T "$HOST" "bash -s -- probe '$GITHUB_RUN_NUMBER' '$BATCH' '$STAGE' '$BASE' '$DIGEST'" < scripts/wca-data/apply-saved-import.sh)
+          case "$status" in complete|pending) ;; *) exit 1 ;; esac
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+      - id: restore
+        if: steps.probe.outputs.status == 'pending'
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          artifact-ids: ${{ inputs.artifact }}
+          merge-multiple: true
+          path: ${{ runner.temp }}
+      - name: Verify and unpack saved import on runner
+        if: steps.probe.outputs.status == 'pending'
+        run: |
+          cd "$RUNNER_TEMP"
+          echo "$DIGEST  $BATCH.tgz" | sha256sum -c -
+          mkdir import
+          tar -xzf "$BATCH.tgz" -C import
+      - name: Clean abandoned staging from previous deliveries
+        if: steps.probe.outputs.status == 'pending'
+        run: |
+          stats_transport ssh -T "$HOST" 'bash -se' <<'REMOTE'
+          state=/var/lib/cuberoot-stats-import
+          mkdir -p -m 700 "$state"
+          exec 9>"$state/lock"
+          flock -w 1800 9
+          # Each directory belongs to one attempt. Active uploads have a 15-minute deadline.
+          find /tmp -regextype posix-extended -maxdepth 1 -type d -user "$(id -un)" -mmin +30 \
+            -regex '/tmp/cuberoot-stats-[0-9]+-[0-9]+-(history|extra)' -exec rm -rf -- {} +
+          REMOTE
+      - name: Recheck delta capacity before upload
+        if: steps.probe.outputs.status == 'pending' && inputs.batch == 'extra'
+        run: stats_transport ssh -T "$HOST" 'cd /tmp && /usr/local/bin/dump_fingerprints.sh' < "$RUNNER_TEMP/import/preflight.sql"
+      - name: Check space for the saved historical import
+        if: steps.probe.outputs.status == 'pending' && inputs.batch == 'history'
+        run: |
+          used=$(du -s -B1 "$RUNNER_TEMP/import" | cut -f1)
+          available=$(stats_transport ssh -T -n "$HOST" 'df -B1 --output=avail /tmp | tail -1')
+          if (( available < used + 1073741824 )); then
+            echo "Insufficient space for $used bytes and the 1 GiB import reserve" >&2
+            exit 1
+          fi
+      - name: Upload saved database files
+        id: upload
+        if: steps.probe.outputs.status == 'pending'
+        run: |
+          stats_transport ssh -T -n "$HOST" "mkdir -m 700 '$STAGE'"
+          cd "$RUNNER_TEMP/import"
+          stats_transport timeout --kill-after=15s 15m scp ./* "$HOST:$STAGE/"
+      - name: Apply saved database files
+        if: steps.probe.outputs.status == 'pending'
+        run: |
+          stats_transport ssh -T "$HOST" "bash -s -- apply '$GITHUB_RUN_NUMBER' '$BATCH' '$STAGE' '$BASE' '$DIGEST'" < scripts/wca-data/apply-saved-import.sh
+      - name: Cleanup this upload
+        if: always() && steps.upload.outcome == 'failure'
+        run: ssh -T -n "$HOST" "rm -rf -- '$STAGE'"
+      - name: Retryable transfer failure
+        if: failure() && (steps.restore.outcome == 'failure' || steps.ssh.outcome == 'failure' || env.WCA_TRANSFER_FAILED == 'true')
+        run: echo "The database files remain available for a fresh runner."

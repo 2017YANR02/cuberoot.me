@@ -350,7 +350,7 @@
         ".github/workflows/stats.yml"
       ],
       "workingDirectory": ".",
-      "command": "WCA generation submits through node scripts/wca-data/cli.ts submit stats; local restore uses node scripts/wca-data/cli.ts hydrate",
+      "command": "Update Stats saves the WCA archive with node scripts/wca-data/cli.ts prepare and publishes the saved candidate; local restore uses node scripts/wca-data/cli.ts hydrate",
       "transientOutputs": [
         "stats/nemesizer/**",
         "stats/persons_search.json.gz"

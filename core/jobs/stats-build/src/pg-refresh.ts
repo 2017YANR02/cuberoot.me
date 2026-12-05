@@ -33,6 +33,23 @@ BEGIN
 END $import_lock$;`;
 }
 
+/** Commit a saved batch and its identity together. Keep the post-commit work
+ * in the receipt so a disconnected client can finish it without the payload. */
+export function savedImportCommit(batch: 'history' | 'extra', vacuumTables: string[]): string {
+  const tables = vacuumTables.map(identifier);
+  return `-- saved-import-v1: ${batch}
+INSERT INTO meta_historical (key, value, updated_at)
+SELECT 'saved_import_${batch}', jsonb_build_object(
+  'id', current_setting('cuberoot.import_id', true),
+  'version', current_setting('cuberoot.import_version', true)::bigint,
+  'vacuum', ARRAY[${tables.map(table => `'${table}'`).join(', ')}]::text[]
+)::text, now()
+WHERE NULLIF(current_setting('cuberoot.import_id', true), '') IS NOT NULL
+ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = EXCLUDED.updated_at;
+COMMIT;
+${tables.map(table => `VACUUM (ANALYZE) ${table};`).join('\n')}`;
+}
+
 /** Caller owns BEGIN/COMMIT and updates import metadata in that same transaction.
  * Stage one table at a time, retaining only its unique key index. Filter before
  * UPDATE so unchanged rows are not even row-locked or rewritten (including WAL).

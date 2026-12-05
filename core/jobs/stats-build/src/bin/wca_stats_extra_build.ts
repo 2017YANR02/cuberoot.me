@@ -22,7 +22,7 @@ import {
   calculateKinchEvent,
 } from '@cuberoot/shared/kinch';
 import { calculateCompetitionStreak } from '@cuberoot/shared/pr-streak';
-import { importTransactionStart, refreshTable } from '../pg-refresh.js';
+import { importTransactionStart, refreshTable, savedImportCommit } from '../pg-refresh.js';
 import { mutationCapacityGuard, stagedCapacityGuard, deltaUploadPreflightSql } from '../pg-import-capacity.js';
 import { digestFile, extractDelta, parseFingerprintSnapshot, planIncremental, FLAT_COLUMNS, PERSON_COLUMNS } from '../competition-fingerprints.js';
 import { addCountryBest, rankCountryBests, type CountryBest } from '../core/result_country.js';
@@ -1558,34 +1558,18 @@ END $$;`;
 
   // VACUUM (ANALYZE):wca_results_flat 走 Index Only Scan 跑深分页,必须更新 visibility map.
   // 增量同样需要:DELETE 的 dead tuple 页 + delta 新页都要进 vmap,否则 IOS 退化 heap fetch.
-  const vacuumAnalyze = `VACUUM (ANALYZE) wca_results_flat;
-VACUUM (ANALYZE) wca_competitions;
-VACUUM (ANALYZE) wca_grand_slam;
-VACUUM (ANALYZE) wca_cohort_ranks;
-VACUUM (ANALYZE) wca_success_rate;
-VACUUM (ANALYZE) wca_all_events_done;
-VACUUM (ANALYZE) wca_person_ranks;
-VACUUM (ANALYZE) wca_kinch;
-VACUUM (ANALYZE) wca_pr_streaks;
-VACUUM (ANALYZE) wca_comp_updated_at;
-VACUUM (ANALYZE) wca_fs_country_ranks;
-VACUUM (ANALYZE) wca_fs_country_ranks_meta;
-VACUUM (ANALYZE) wca_fs_medals;
-VACUUM (ANALYZE) wca_fs_placements;
-VACUUM (ANALYZE) wca_fs_best_podiums;
-VACUUM (ANALYZE) wca_fs_misser;
-VACUUM (ANALYZE) wca_fs_records_person;
-VACUUM (ANALYZE) wca_fs_records_comp;
-VACUUM (ANALYZE) wca_fs_current_records;
-VACUUM (ANALYZE) wca_fs_person_comps;
-VACUUM (ANALYZE) wca_fs_comp_persons;
-VACUUM (ANALYZE) wca_fs_person_comp_solves;
-VACUUM (ANALYZE) wca_fs_comp_solves;
-VACUUM (ANALYZE) wca_fs_person_solves;
-VACUUM (ANALYZE) wca_fs_person_year_solves;
-VACUUM (ANALYZE) wca_fs_person_event_year_solves;
-VACUUM (ANALYZE) wca_championship_podiums;
-VACUUM (ANALYZE) wca_person_results;`;
+  const vacuumTables = [
+    'wca_results_flat', 'wca_competitions', 'wca_grand_slam',
+    'wca_cohort_ranks', 'wca_success_rate', 'wca_all_events_done',
+    'wca_person_ranks', 'wca_kinch', 'wca_pr_streaks',
+    'wca_comp_updated_at', 'wca_fs_country_ranks', 'wca_fs_country_ranks_meta',
+    'wca_fs_medals', 'wca_fs_placements', 'wca_fs_best_podiums',
+    'wca_fs_misser', 'wca_fs_records_person', 'wca_fs_records_comp',
+    'wca_fs_current_records', 'wca_fs_person_comps', 'wca_fs_comp_persons',
+    'wca_fs_person_comp_solves', 'wca_fs_comp_solves', 'wca_fs_person_solves',
+    'wca_fs_person_year_solves', 'wca_fs_person_event_year_solves', 'wca_championship_podiums',
+    'wca_person_results',
+  ];
 
   const schemaSql = `${importTransactionStart('wca_stats_extra_schema')}
 ${ensureFsTables}
@@ -1651,9 +1635,7 @@ INSERT INTO meta_historical (key, value, updated_at) VALUES ('wca_annual_partici
 INSERT INTO meta_historical (key, value, updated_at) VALUES ('wca_stats_extra_imported_at', NOW()::TEXT, NOW())
   ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW();
 
-COMMIT;
-
-${vacuumAnalyze}
+${savedImportCommit('extra', vacuumTables)}
 `;
   writeFileSync(resolve(outDir, 'load.sql'), loadSql);
   const uploadBytes = readdirSync(outDir).reduce((total, file) => total + statSync(resolve(outDir, file)).size, 0);

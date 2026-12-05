@@ -27,6 +27,12 @@ on:
         required: false
         default: ''
 
+# The fingerprint read, both imports and activation belong to one generation.
+concurrency:
+  group: ${{ github.event_name == 'push' && format('stats-check-{0}', github.run_id) || 'update-stats-full' }}
+  cancel-in-progress: false
+  queue: max
+
 jobs:
   # 推送代码时只做语法检查（~30秒），快速发现错误
   syntax-check:
@@ -63,15 +69,21 @@ jobs:
   build:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    concurrency:
-      group: update-stats-full
-      cancel-in-progress: false
+    outputs:
+      base: ${{ steps.fingerprints.outputs.base }}
+      snapshot_id: ${{ steps.save_snapshot.outputs.id }}
+      binary_id: ${{ steps.save_binary.outputs.id }}
+      extra_id: ${{ steps.save_extra.outputs.id }}
+      history_id: ${{ steps.save_history.outputs.id }}
+      history_sha: ${{ steps.history.outputs.sha }}
+      extra_sha: ${{ steps.extra.outputs.sha }}
+      binary: ${{ steps.binary.outputs.candidate }}
+      snapshot: ${{ steps.snapshot.outputs.candidate }}
     # NOTE: 确保输出中文不乱码（ubuntu 默认 locale 可能非 UTF-8）
     env:
       LANG: en_US.UTF-8
     permissions:
-      contents: write
-      actions: write
+      contents: read
     steps:
       # NOTE: 删除 runner 上不需要的预装软件，腾出 ~10GB 磁盘
       # 防止 MySQL 临时文件撑满 /tmp (errno 28: No space left on device)
@@ -88,10 +100,11 @@ jobs:
       # Fail on server capacity before installing dependencies or downloading WCA.
       - name: Setup SSH for stats deploy
         id: stats_ssh
+        # The same configuration is used by the delivery runners.
         env:
           SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-        run: |
+        run: &stats-ssh |
           mkdir -p ~/.ssh
           echo "$SSH_KEY" > ~/.ssh/hr_id
           chmod 600 ~/.ssh/hr_id
@@ -153,6 +166,29 @@ jobs:
         run: |
           printf 'database: "wca_developer_database"\nusername: "root"\npassword: "root"\nhost: "127.0.0.1"' > "core/${{ steps.workspace.outputs.stats }}/database.yml"
 
+      - name: Fetch current fingerprints (incremental wca_results_flat)
+        id: fingerprints
+        working-directory: core/${{ steps.workspace.outputs.stats }}
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+        run: |
+          npx tsx src/competition-fingerprints.ts --snapshot-sql --import-version > prev_fp.sql
+          ssh -T -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -i ~/.ssh/hr_id "$DEPLOY_USER@$DEPLOY_HOST" '
+            set -eu
+            state=/var/lib/cuberoot-stats-import
+            mkdir -p -m 700 "$state"
+            exec 9>"$state/lock"
+            flock -s -w 1800 9
+            /usr/local/bin/dump_fingerprints.sh
+          ' < prev_fp.sql > snapshot.tsv
+          base=$(head -n1 snapshot.tsv)
+          tail -n +2 snapshot.tsv > prev_fp.tsv
+          [[ "$base" =~ ^[0-9]+$ ]]
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          test -s prev_fp.tsv
+          echo "fetched $(wc -l < prev_fp.tsv) fingerprint rows"
+
       # NOTE: TS 管线——完全替代 Ruby
       - name: Download and import WCA database
         working-directory: core/${{ steps.workspace.outputs.stats }}
@@ -163,19 +199,6 @@ jobs:
       # ── WCA stats extra:6 个 cubing.pro 风格 stats(grand_slam / all_results 等) ──
       # Compare actual stored rows, not hashes made by different source algorithms.
       # Missing/failed snapshots stop the job; never silently switch to full load.
-      - name: Fetch current fingerprints (incremental wca_results_flat)
-        working-directory: core/${{ steps.workspace.outputs.stats }}
-        env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
-        run: |
-          npx tsx src/competition-fingerprints.ts --snapshot-sql > prev_fp.sql
-          ssh -T -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -i ~/.ssh/hr_id \
-            "$DEPLOY_USER@$DEPLOY_HOST" '/usr/local/bin/dump_fingerprints.sh' \
-            < prev_fp.sql > prev_fp.tsv
-          test -s prev_fp.tsv
-          echo "fetched $(wc -l < prev_fp.tsv) fingerprint rows"
-
       - name: Build WCA stats extra
         working-directory: core/${{ steps.workspace.outputs.stats }}
         env:
@@ -184,14 +207,19 @@ jobs:
           PREV_FINGERPRINTS: ${{ github.workspace }}/core/${{ steps.workspace.outputs.stats }}/prev_fp.tsv
         run: npx tsx src/bin/wca_stats_extra_build.ts
 
-      - name: Check actual delta capacity before upload
+      - name: Package WCA stats extra import
+        id: extra
         working-directory: core/${{ steps.workspace.outputs.stats }}/output/wca_stats_extra
-        env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
         run: |
-          ssh -T -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -i ~/.ssh/hr_id \
-            "$DEPLOY_USER@$DEPLOY_HOST" 'cd /tmp && /usr/local/bin/dump_fingerprints.sh' < preflight.sql
+          tar -czf "$RUNNER_TEMP/extra.tgz" ./*
+          echo "sha=$(sha256sum "$RUNNER_TEMP/extra.tgz" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+      - name: Save WCA stats extra import
+        id: save_extra
+        uses: ./.github/actions/save-stats-output
+        with:
+          name: extra-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/extra.tgz
 
       - name: Validate stat queries (EXPLAIN preflight)
         if: github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra'
@@ -222,6 +250,19 @@ jobs:
         env:
           NODE_OPTIONS: '--expose-gc --max-old-space-size=6144'
         run: npx tsx src/bin/nemesizer.ts
+
+      - name: Package binary candidate
+        if: github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra'
+        id: binary
+        run: node scripts/wca-data/cli.ts prepare stats "$RUNNER_TEMP/binary"
+
+      - name: Save binary candidate
+        id: save_binary
+        if: steps.binary.outputs.candidate != '' && steps.binary.outputs.candidate != 'unchanged'
+        uses: ./.github/actions/save-stats-output
+        with:
+          name: binary-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/binary/*
 
       - name: Compute index
         if: github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra'
@@ -321,111 +362,152 @@ jobs:
           NODE_OPTIONS: '--max-old-space-size=8192'
         run: npx tsx src/bin/sor_over_time_daily_build.ts
 
-      - name: Upload historical ranks TSVs to server
-        id: historical_ranks_upload
+      - name: Package historical ranks import
         if: github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra'
-        env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+        id: history
         working-directory: core/${{ steps.workspace.outputs.stats }}/output/historical_ranks
         run: |
-          ssh -T -n -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -i ~/.ssh/hr_id "$DEPLOY_USER@$DEPLOY_HOST" 'mkdir -p /tmp/wca_import && rm -rf /tmp/wca_import/*'
-          scp -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -i ~/.ssh/hr_id load.sql wca_continents.copy.tsv wca_countries.copy.tsv wca_persons.copy.tsv \
+          tar -czf "$RUNNER_TEMP/history.tgz" load.sql wca_continents.copy.tsv wca_countries.copy.tsv wca_persons.copy.tsv \
             historical_ranks_year_storage.copy.tsv.gz historical_ranks_monthly_snapshot.copy.tsv historical_best_ranks.copy.tsv \
-            sor_historical_best.copy.tsv \
-            "$DEPLOY_USER@$DEPLOY_HOST:/tmp/wca_import/"
+            sor_historical_best.copy.tsv
+          echo "sha=$(sha256sum "$RUNNER_TEMP/history.tgz" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
 
-      - name: Apply historical ranks on server
+      - name: Save historical ranks import
+        id: save_history
+        if: steps.history.outcome == 'success'
+        uses: ./.github/actions/save-stats-output
+        with:
+          name: history-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/history.tgz
+
+      - name: Package snapshot candidate
         if: github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra'
-        env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
-        # NOTE: -T -n + ServerAlive 防 ssh 半挂死(2026-05-10 run #222 远端 apply 早完成,
-        # 客户端等 FIN 卡 2h+)。同 wca_stats_extra apply。
-        # load.sql checks temporary-table capacity, then actual changed rows + WAL before each refresh.
-        # A fixed whole-table threshold would reject safe small deltas or miss large replacements.
-        run: ssh -T -n -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -i ~/.ssh/hr_id "$DEPLOY_USER@$DEPLOY_HOST" '/usr/local/bin/apply_load.sh /tmp/wca_import historical_ranks_apply'
+        id: snapshot
+        run: node scripts/wca-data/snapshot-cli.ts prepare wca stats "$RUNNER_TEMP/snapshot"
 
-      # apply_load 自己会清理;这里兜住 scp 中断、apply step 未启动等情况。
-      - name: Cleanup historical ranks upload
-        if: always() && steps.stats_ssh.outcome == 'success' && contains(fromJSON('["success", "failure", "cancelled"]'), steps.historical_ranks_upload.outcome)
+      - name: Save snapshot candidate
+        id: save_snapshot
+        if: steps.snapshot.outputs.candidate != '' && steps.snapshot.outputs.candidate != 'unchanged'
+        uses: ./.github/actions/save-stats-output
+        with:
+          name: snapshot-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/snapshot/*
+
+      - name: Confirm unchanged statistics snapshot
+        if: steps.snapshot.outputs.candidate == 'unchanged'
+        run: echo "No statistics changes to publish."
+
+      - name: Verify saved checkpoints
         env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          EXTRA: ${{ steps.save_extra.outputs.id }}
+          HISTORY: ${{ steps.save_history.outputs.id }}
+          BINARY: ${{ steps.save_binary.outputs.id }}
+          SNAPSHOT: ${{ steps.save_snapshot.outputs.id }}
+          PATCH: ${{ steps.snapshot.outputs.candidate }}
+          FULL: ${{ github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra' }}
         run: |
-          ssh -T -n -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -i ~/.ssh/hr_id "$DEPLOY_USER@$DEPLOY_HOST" '
-            dir=/tmp/wca_import
-            if [ -e "$dir" ]; then
-              [ -d "$dir" ] && [ ! -L "$dir" ] && [ "$(readlink -f -- "$dir")" = "$dir" ] || exit 1
-              rm -rf -- "$dir"
-            fi
-          '
+          [[ "$EXTRA" =~ ^[0-9]+$ ]]
+          if [[ "$FULL" == true ]]; then
+            [[ "$HISTORY" =~ ^[0-9]+$ && "$BINARY" =~ ^[0-9]+$ ]]
+            [[ "$PATCH" == unchanged || "$SNAPSHOT" =~ ^[0-9]+$ ]]
+          fi
 
-      - name: Recheck delta capacity before upload
-        working-directory: core/${{ steps.workspace.outputs.stats }}/output/wca_stats_extra
+  history:
+    needs: build
+    if: github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra'
+    uses: ./.github/workflows/stats_import.yml
+    with:
+      batch: history
+      artifact: ${{ needs.build.outputs.history_id }}
+      base: ${{ needs.build.outputs.base }}
+      sha256: ${{ needs.build.outputs.history_sha }}
+    secrets: inherit
+
+  extra:
+    needs: [build, history]
+    if: >-
+      !cancelled() && needs.build.result == 'success' &&
+      (needs.history.result == 'success' || needs.history.result == 'skipped')
+    uses: ./.github/workflows/stats_import.yml
+    with:
+      batch: extra
+      artifact: ${{ needs.build.outputs.extra_id }}
+      base: ${{ needs.build.outputs.base }}
+      sha256: ${{ needs.build.outputs.extra_sha }}
+    secrets: inherit
+
+  purge-cache:
+    needs: extra
+    if: "!cancelled() && needs.extra.result == 'success'"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            ops/nginx
+            scripts/wca-data
+      - name: Configure SSH
+        id: ssh
         env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
-        run: |
-          ssh -T -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -i ~/.ssh/hr_id \
-            "$DEPLOY_USER@$DEPLOY_HOST" 'cd /tmp && /usr/local/bin/dump_fingerprints.sh' < preflight.sql
-
-      - name: Upload WCA stats extra TSVs to server
-        id: wca_stats_extra_upload
-        env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
-        working-directory: core/${{ steps.workspace.outputs.stats }}/output/wca_stats_extra
-        # Only actual result deltas and derived tables remain in this directory.
-        run: |
-          ssh -T -n -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -i ~/.ssh/hr_id "$DEPLOY_USER@$DEPLOY_HOST" 'mkdir -p /tmp/wca_stats_extra && rm -rf /tmp/wca_stats_extra/*'
-          scp -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -i ~/.ssh/hr_id ./* \
-            "$DEPLOY_USER@$DEPLOY_HOST:/tmp/wca_stats_extra/"
-
-      - name: Apply WCA stats extra on server
-        env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
-        # NOTE: -T -n + ServerAlive 防 ssh 半连卡死(2026-05-09 一次 FIN 丢了卡 1h+);
-        # 远端正常退出 → 立刻断;sshd 没回 FIN → 90s 内 keepalive 探活失败强断.
-        run: ssh -T -n -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -i ~/.ssh/hr_id "$DEPLOY_USER@$DEPLOY_HOST" '/usr/local/bin/apply_load.sh /tmp/wca_stats_extra wca_stats_extra_apply'
-
-      # apply_load 自己会清理;这里兜住 scp 中断、apply step 未启动等情况。
-      - name: Cleanup WCA stats extra upload
-        if: always() && steps.stats_ssh.outcome == 'success' && contains(fromJSON('["success", "failure", "cancelled"]'), steps.wca_stats_extra_upload.outcome)
-        env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
-        run: |
-          ssh -T -n -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -i ~/.ssh/hr_id "$DEPLOY_USER@$DEPLOY_HOST" '
-            dir=/tmp/wca_stats_extra
-            if [ -e "$dir" ]; then
-              [ -d "$dir" ] && [ ! -L "$dir" ] && [ "$(readlink -f -- "$dir")" = "$dir" ] || exit 1
-              rm -rf -- "$dir"
-            fi
-          '
-
-      # 重灌后 nginx 24h api_cache 仍持着老数据 → 清掉,新 id 排序立刻生效
-      # (memory: reference_nginx_proxy_cache.md)
+        run: *stats-ssh
       - name: Purge nginx api cache
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
         # stdin carries the shared script; do not add ssh -n.
         run: |
-          ssh -T -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -i ~/.ssh/hr_id \
+          source scripts/wca-data/stats-transport.sh
+          stats_transport ssh -T -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -i ~/.ssh/hr_id \
             "$DEPLOY_USER@$DEPLOY_HOST" 'node --input-type=module' < ops/nginx/purge-api-cache.ts
+      - name: Retryable transfer failure
+        if: failure() && (steps.ssh.outcome == 'failure' || env.WCA_TRANSFER_FAILED == 'true')
+        run: echo "Cache purge can resume on a fresh runner."
 
-      # Large gzip exports use the single mutable Release; do not put their daily
-      # versions in Git. The separate publish job serializes activation with API deploys.
-      - name: Publish latest WCA binary data
-        if: github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra'
+  binary:
+    needs: [build, purge-cache]
+    if: github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra'
+    uses: 2017YANR02/cuberoot.me/.github/workflows/wca_data_release.yml@main
+    permissions:
+      contents: write
+      actions: read
+    with:
+      artifact: ${{ needs.build.outputs.binary_id }}
+      candidate: ${{ needs.build.outputs.binary }}
+    secrets: inherit
+
+  snapshot:
+    needs: [build, binary]
+    if: needs.build.outputs.snapshot != 'unchanged'
+    uses: 2017YANR02/cuberoot.me/.github/workflows/wca_data_release.yml@main
+    permissions:
+      contents: write
+      actions: read
+    with:
+      artifact: ${{ needs.build.outputs.snapshot_id }}
+      candidate: ${{ needs.build.outputs.snapshot }}
+    secrets: inherit
+
+  cleanup:
+    needs: [build, history, extra, purge-cache, binary, snapshot]
+    if: >-
+      !cancelled() && needs.build.result == 'success' && needs.purge-cache.result == 'success' &&
+      needs.extra.result == 'success' &&
+      ((needs.build.outputs.history_id == '' && needs.history.result == 'skipped') ||
+       (needs.history.result == 'success' && needs.binary.result == 'success' &&
+        (needs.snapshot.result == 'success' || needs.build.outputs.snapshot == 'unchanged')))
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Remove delivered checkpoints
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node scripts/wca-data/cli.ts submit stats
-
-      - name: Publish latest statistics snapshot
-        if: github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: node scripts/wca-data/snapshot-cli.ts submit wca stats
+          IDS: ${{ format('{0} {1} {2} {3}', needs.build.outputs.history_id, needs.build.outputs.extra_id, needs.build.outputs.binary_id, needs.build.outputs.snapshot_id) }}
+        run: |
+          for id in $IDS; do
+            [[ "$id" =~ ^[0-9]+$ ]] || exit 1
+            gh api --method DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" ||
+              echo "::warning::Checkpoint $id will expire automatically."
+          done
