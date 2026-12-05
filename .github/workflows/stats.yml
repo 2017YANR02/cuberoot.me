@@ -416,6 +416,9 @@ jobs:
     needs: build
     if: github.event_name == 'schedule' || inputs.pipeline != 'wca_stats_extra'
     uses: ./.github/workflows/stats_import.yml
+    permissions:
+      contents: read
+      actions: read
     with:
       batch: history
       artifact: ${{ needs.build.outputs.history_id }}
@@ -429,6 +432,9 @@ jobs:
       !cancelled() && needs.build.result == 'success' &&
       (needs.history.result == 'success' || needs.history.result == 'skipped')
     uses: ./.github/workflows/stats_import.yml
+    permissions:
+      contents: read
+      actions: read
     with:
       batch: extra
       artifact: ${{ needs.build.outputs.extra_id }}
