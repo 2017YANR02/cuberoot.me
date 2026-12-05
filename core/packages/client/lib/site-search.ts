@@ -552,7 +552,7 @@ export function useSiteSearch(
       return;
     }
     const h = setTimeout(() => {
-      setCompMatches(compsRef.current ? searchComps(qRaw, compsRef.current, MATCH_HARD_CAP) : []);
+      setCompMatches(compsRef.current ? searchComps(qRaw, compsRef.current, compsRef.current.length) : []);
 
       if (reconsRef.current && tokens.length > 0) {
         const hits: ReconHit[] = [];

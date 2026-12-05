@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { resolveCnProvince } from '@/lib/city-localize';
-import { loadComps, searchComps, type Comp } from '@/lib/comp-search';
+import { competitionMatchesQuery, loadComps, searchComps, type Comp } from '@/lib/comp-search';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -38,6 +38,15 @@ const COMPS: Comp[] = [
     end_date: '2026-01-01',
   },
 ];
+
+describe('competition host country search', () => {
+  it.each(['中国', 'China', 'CHINA'])('finds ordinary competitions hosted in %s', (query) => {
+    const foreign = { ...COMPS[2], name: 'China Friendship Open' };
+    const pool = [...COMPS.slice(0, 2), foreign];
+    expect(searchComps(query, pool)).toEqual([COMPS[1], COMPS[0]]);
+    expect(pool.filter(comp => competitionMatchesQuery(comp, query))).toEqual(COMPS.slice(0, 2));
+  });
+});
 
 describe('competition province search', () => {
   it('searches source-provided Chinese names without requiring the WCA name dictionary', () => {

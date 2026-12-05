@@ -4,6 +4,8 @@ import {
   CompetitionIndexContractError,
   mergeCompetitionIndexes,
 } from '@cuberoot/shared/competition-index';
+import { WCA_COUNTRY_TO_ISO2 } from '@cuberoot/shared/country-flag';
+import { countryName } from './country-name';
 import { countryToIso2, loadFlagData } from './country-flags';
 import { resolveCompName } from './comp-localize';
 import { localizeCity, resolveCnProvince } from './city-localize';
@@ -133,6 +135,15 @@ export async function loadLandingComps(): Promise<Comp[]> {
   return landingInflight;
 }
 
+const countryBySearchName = new Map<string, string>();
+for (const [alias, iso2] of Object.entries(WCA_COUNTRY_TO_ISO2)) {
+  if (iso2) countryBySearchName.set(alias.toLowerCase(), iso2);
+}
+for (const iso2 of new Set(countryBySearchName.values())) {
+  countryBySearchName.set(countryName(iso2, true), iso2);
+  countryBySearchName.set(countryName(iso2, false).toLowerCase(), iso2);
+}
+
 interface SynEntry { tokens: string[]; phrase?: boolean }
 const NAME_SYNONYMS: Record<string, SynEntry> = {
   '锦标赛': { tokens: ['championship'] },
@@ -186,6 +197,8 @@ export function competitionMatchesQuery(
 ): boolean {
   const raw = query.trim();
   if (!raw) return true;
+  const country = countryBySearchName.get(raw.toLowerCase());
+  if (country) return normalizeCountry(comp.country) === country;
   const nameZh = resolveCompName(comp.id, comp.name, true, { explicitNameZh: comp.name_zh });
   const cityZh = comp.city ? localizeCity(comp.city, true, comp.country) : '';
   const text = [comp.id, comp.name, comp.name_zh, nameZh, comp.city, comp.city_zh, cityZh].join(' ').toLowerCase();
@@ -204,6 +217,12 @@ export function searchComps(query: string, comps: Comp[], limit = 20): Comp[] {
   const raw = query.trim();
   const q = raw.toLowerCase();
   if (!q) return [];
+  const country = countryBySearchName.get(q);
+  if (country) {
+    return comps.filter(comp => normalizeCountry(comp.country) === country)
+      .sort((a, b) => b.start_date.localeCompare(a.start_date))
+      .slice(0, limit);
+  }
   const scored: { c: Comp; s: number }[] = [];
   for (const c of comps) {
     const id = c.id.toLowerCase();
