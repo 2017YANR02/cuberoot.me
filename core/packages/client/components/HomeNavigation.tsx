@@ -45,6 +45,42 @@ export default function HomeNavigation({ selected, onSelect, isAdmin = false, se
   const [drawerClosing, setDrawerClosing] = useState(false);
   const [drawerSection, setDrawerSection] = useState<string | null>(null);
   const [drawerTop, setDrawerTop] = useState(0);
+  const drawerContentRef = useRef<HTMLDivElement>(null);
+  const drawerStart = useRef<{ row: HTMLElement; top: number; content: HTMLElement | null; clip?: string }[]>([]);
+  const toggleDrawerSection = (section: string) => {
+    const drawer = drawerContentRef.current;
+    if (drawer && CSS.supports('clip-path', 'inset(0)') &&
+        window.matchMedia('(prefers-reduced-motion: no-preference)').matches) {
+      // Read the currently visible frame so rapid taps can retarget a move in progress.
+      const rows = drawer.querySelectorAll<HTMLElement>('.af-nav-row, .home-navigation-drawer-actions');
+      drawerStart.current = Array.from(rows, row => {
+        const content = row.querySelector<HTMLElement>('.more-toggle-panel-content');
+        return { row, top: row.getBoundingClientRect().top, content, clip: content ? getComputedStyle(content).clipPath : undefined };
+      });
+    }
+    setDrawerSection(current => current === section ? null : section);
+  };
+  useLayoutEffect(() => {
+    // Read all destinations before starting animations. Each reveal and its following
+    // rows share a timeline, including when a third section interrupts the first two.
+    const changes = drawerStart.current.map(({ row, top, content, clip }) => ({
+      row, distance: top - row.getBoundingClientRect().top, content, clip,
+      endClip: content && getComputedStyle(content).clipPath,
+    }));
+    drawerStart.current = [];
+    const animations: Animation[] = [];
+    const timing = { duration: 220, easing: 'ease' };
+    for (const { row, distance, content, clip, endClip } of changes) {
+      if (distance) animations.push(row.animate(
+        { transform: [`translateY(${distance}px)`, 'translateY(0)'] }, timing,
+      ));
+      if (content && clip && endClip && clip !== endClip) {
+        // Keep the links at their natural height until the closing clip is finished.
+        animations.push(content.animate({ clipPath: [clip, endClip], height: ['auto', 'auto'] }, timing));
+      }
+    }
+    return () => { for (const animation of animations) animation.cancel(); };
+  }, [drawerSection, open]);
   const drawerDialogRef = useRef<{ close: () => void }>(null);
   const drawerToggleRef = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
@@ -183,10 +219,10 @@ export default function HomeNavigation({ selected, onSelect, isAdmin = false, se
         return <>
           <MoreToggle id={triggerId} className={`${className} home-navigation-submenu-toggle`}
             expanded={drawerExpanded} aria-current={current} aria-label={itemLabel} aria-controls={submenuId}
-            data-home-section={href} onToggle={() => setDrawerSection(value => value === href ? null : href)}>
+            data-home-section={href} onToggle={() => toggleDrawerSection(href)}>
             {children}
           </MoreToggle>
-          <MoreTogglePanel expanded={drawerExpanded} animate={false} id={submenuId}
+          <MoreTogglePanel expanded={drawerExpanded} id={submenuId}
             className="home-navigation-submenu" role="region" aria-labelledby={triggerId}>
             <div className="home-navigation-submenu-links" onClickCapture={event => {
               if ((event.target as Element).closest('a')) close();
@@ -280,7 +316,7 @@ export default function HomeNavigation({ selected, onSelect, isAdmin = false, se
         aria-label={tr({ zh: '关闭', en: 'Close' })} aria-expanded={!closing}
         aria-disabled={closing || undefined} onClick={close} />}
       surface="solid" panelClassName="home-navigation-drawer" onCloseStart={() => setDrawerClosing(true)} onClose={() => setOpen(false)}>
-      {close => <div className="home-navigation-drawer-content">
+      {close => <div ref={drawerContentRef} className="home-navigation-drawer-content">
         {menu(close)}
         {drawerActions && <div className="home-navigation-drawer-actions"
           onClickCapture={event => { if ((event.target as Element).closest('a, button')) close(); }}>

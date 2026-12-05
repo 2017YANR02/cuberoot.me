@@ -319,6 +319,25 @@ body .landing-page.landing-page--navigation {
   .home-navigation > .home-navigation-brand,
   .home-navigation > .home-navigation-desktop { transition: none; }
 }
+/* Commit the final row heights once. HomeNavigation moves the neighboring rows
+   while this clip reveals the links without scaling their text. */
+@supports (clip-path: inset(0)) {
+  @media (prefers-reduced-motion: no-preference) {
+    .home-navigation-drawer .home-navigation-submenu {
+      display: block;
+      visibility: visible;
+      transition: none;
+    }
+    .home-navigation-drawer .home-navigation-submenu[data-open="false"] { height: 0; }
+    .home-navigation-submenu > .more-toggle-panel-content {
+      clip-path: inset(0 0 0%);
+    }
+    .home-navigation-submenu[data-open="false"] > .more-toggle-panel-content {
+      height: 0;
+      clip-path: inset(0 0 100%);
+    }
+  }
+}
 .home-navigation-drawer-content {
   display: flex;
   flex-direction: column;
