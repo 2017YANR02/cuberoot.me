@@ -44,9 +44,11 @@ export function TimerMenuSurface({ children, className, ref, anchorRef, onScroll
     }
     const bounds = panel.getBoundingClientRect();
     const item = row.getBoundingClientRect();
-    surface.style.width = item.width + 'px';
-    surface.style.height = item.height + 'px';
-    surface.style.transform = `translate(${item.left - bounds.left + panel.scrollLeft}px, ${item.top - bounds.top + panel.scrollTop}px)`;
+    const scaleX = panel.style.scale && bounds.width ? panel.offsetWidth / bounds.width : 1;
+    const scaleY = panel.style.scale && bounds.height ? panel.offsetHeight / bounds.height : 1;
+    surface.style.width = item.width * scaleX + 'px';
+    surface.style.height = item.height * scaleY + 'px';
+    surface.style.transform = `translate(${(item.left - bounds.left) * scaleX + panel.scrollLeft}px, ${(item.top - bounds.top) * scaleY + panel.scrollTop}px)`;
     surface.style.opacity = '1';
   };
   const progress = useRef(0);
@@ -66,16 +68,23 @@ export function TimerMenuSurface({ children, className, ref, anchorRef, onScroll
       const height = Math.min(anchor.height, rect.height);
       const left = clamp(anchor.left - rect.left, rect.width - width);
       const top = clamp(anchor.top - rect.top, rect.height - height);
-      const insets = [top, rect.width - left - width, rect.height - top - height, left];
+      const sx = rect.width ? width / rect.width : 1;
+      const sy = rect.height ? height / rect.height : 1;
+      // Grow the actual glass panel from its anchor so the browser paints its contour.
+      panel.style.transformOrigin = `${sx < 1 ? left / (1 - sx) : 0}px ${sy < 1 ? top / (1 - sy) : 0}px`;
       cancel = animateGlassMorph(progress.current, leaving ? 0 : 1, value => {
         progress.current = value;
         panel.style.opacity = value === 1 ? '' : String(value);
-        // Clipping keeps viewport measurements and slider hit areas stable.
-        panel.style.clipPath = value === 1 ? '' : `inset(${insets.map(n => n * (1 - value) + 'px').join(' ')} round 20px)`;
+        panel.style.scale = value === 1 ? '' : `${sx + (1 - sx) * value} ${sy + (1 - sy) * value}`;
         if (value === 0 && leaving) finishExit?.();
       });
     });
-    return () => { cancelAnimationFrame(frame); cancel?.(); };
+    return () => {
+      cancelAnimationFrame(frame);
+      cancel?.();
+      panel.style.removeProperty('scale');
+      panel.style.removeProperty('transform-origin');
+    };
   }, [anchorRef, leaving, finishExit]);
   return <div {...props} ref={ref} className={`timer-glisse-panel ${className ?? ''}`}
     onPointerMove={event => { if (event.pointerType !== 'touch') highlight(event.currentTarget, event.target); onPointerMove?.(event); }}
