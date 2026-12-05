@@ -25,12 +25,10 @@ export function VideoReconProgress({ label, value, detail, showTrack = false, sh
 export function VideoReconAnalysisProgress({ value, onFrame = false }: { value?: number; onFrame?: boolean }) {
   const t = useT();
   const label = value === undefined ? t('生成复盘...', 'Generating reconstruction...') : t('分析视频...', 'Analyzing video...');
-  if (onFrame) return <>
-    <VideoFrameProgressRing label={label} progress={value ?? 100} />
-    {value !== undefined && <span aria-hidden="true" className="video-analysis-runner" style={{ offsetDistance: `${value}%` }}>
-      {/* eslint-disable-next-line @next/next/no-img-element -- Preserve the animated SVG rig. */}
+  if (onFrame) return <VideoFrameProgressRing label={label} progress={value ?? 100}
+    runner={value !== undefined &&
+      // eslint-disable-next-line @next/next/no-img-element -- Preserve the animated SVG rig.
       <img src="/deskpet/rootbeast-run.svg?v=1" width="48" height="48" alt="" draggable={false} />
-    </span>}
-  </>;
+    } />;
   return <VideoReconProgress label={label} value={value} showTrack showPercentage={false} />;
 }

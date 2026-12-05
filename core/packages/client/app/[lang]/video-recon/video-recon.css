@@ -173,7 +173,7 @@
   place-items: center;
   overflow: hidden;
   border: 1px solid var(--border-default);
-  border-radius: 8px;
+  border-radius: var(--video-frame-radius, 8px);
   background: var(--muted);
 }
 

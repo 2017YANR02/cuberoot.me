@@ -68,46 +68,66 @@
   min-width: 0;
 }
 
-.video-frame-progress-ring {
-  position: absolute;
-  top: -2px;
-  left: -2px;
-  width: calc(100% + 4px);
-  height: calc(100% + 4px);
-  z-index: 5;
-  pointer-events: none;
-}
-.video-frame-progress-ring rect {
-  width: calc(100% - 2px);
-  height: calc(100% - 2px);
-  fill: none;
-  stroke: var(--player-progress);
-  stroke-width: 2px;
-  stroke-linecap: round;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .video-frame-progress-ring rect { transition: stroke-dashoffset 100ms linear; }
-  .video-frame-progress-ring[aria-valuenow="100"] rect { transition: none; }
-  .video-frame-progress-ring[aria-valuenow="100"] { animation: video-frame-progress-fade 500ms ease-out both; }
-  @keyframes video-frame-progress-fade {
-    0%, 35% { opacity: 1; }
-    100% { opacity: 0; }
-  }
+@property --ring-sweep {
+  syntax: '<angle>';
+  inherits: true;
+  initial-value: 0deg;
 }
 
-/* Follow the stroke centre, 1px outside the player, with the same 9px corner radius. */
-.video-analysis-runner {
+.video-frame-progress-ring {
+  --ring-inset: -1px;
+  --ring-radius: max(0px, calc(var(--video-frame-radius, 8px) - var(--ring-inset)));
+  position: absolute;
+  inset: var(--ring-inset);
+  z-index: 5;
+  border-radius: var(--ring-radius);
+  corner-shape: var(--lg-corner-shape, round);
+  pointer-events: none;
+}
+.video-frame-progress-ring::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border: 2px solid var(--player-progress);
+  border-radius: calc(var(--ring-radius) + 1px);
+  corner-shape: inherit;
+  mask-image: conic-gradient(from var(--ring-start, 0deg), black var(--ring-progress), transparent 0);
+}
+@supports (offset-path: inset(0)) {
+  .video-frame-progress-ring::before {
+    mask-image: conic-gradient(from var(--ring-start, 0deg), black var(--ring-sweep), transparent 0);
+  }
+}
+.video-frame-progress-ring[aria-valuenow="0"]::before { opacity: 0; }
+.video-frame-progress-ring[aria-valuenow="100"]::before { mask: none; }
+.video-ring-end, .video-analysis-runner {
   position: absolute;
   top: 0;
   left: 0;
   width: 0;
   height: 0;
-  z-index: 5;
-  pointer-events: none;
-  offset-path: inset(-1px round 9px);
+  offset-path: inset(0 round var(--ring-radius));
+  offset-path: border-box;
   offset-anchor: 0 0;
-  offset-rotate: auto;
-  transition: offset-distance 100ms linear;
+  offset-distance: var(--ring-progress);
+}
+.video-ring-end {
+  width: 1px;
+  height: 1px;
+  offset-anchor: center;
+  offset-rotate: 0deg;
+}
+@supports not (offset-path: inset(0)) {
+  .video-analysis-runner { display: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .video-frame-progress-ring { transition: --ring-sweep 100ms linear; }
+  .video-analysis-runner { transition: offset-distance 100ms linear; }
+  .video-frame-progress-ring[aria-valuenow="100"] { animation: video-frame-progress-fade 500ms ease-out both; }
+  @keyframes video-frame-progress-fade {
+    0%, 35% { opacity: 1; }
+    100% { opacity: 0; }
+  }
 }
 .video-analysis-runner img {
   display: block;

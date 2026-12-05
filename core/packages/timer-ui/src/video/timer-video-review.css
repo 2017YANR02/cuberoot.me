@@ -119,12 +119,7 @@
 .timer-video-review :is(.video-recon-stage, .video-recon-orbit) {
   background: transparent;
 }
-.timer-video-review .video-frame-progress-ring {
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
-.timer-video-review .video-analysis-runner { offset-path: inset(1px round 9px); }
+.timer-video-review .video-frame-progress-ring { --ring-inset: 1px; }
 @media (pointer: coarse) {
   .timer-video-review .video-recon-page .btn-primary { min-height: 44px; }
 }
@@ -187,7 +182,7 @@
   align-self: center;
   width: min(100cqw, calc(100cqh * var(--video-frame-aspect)));
 }
-.timer-video-review [data-viewfinder] .video-recon-player-frame > .video-recon-stage { border-radius: 0; }
+.timer-video-review [data-viewfinder] .video-recon-player-frame { --video-frame-radius: 0px; }
 [data-viewfinder] .video-recon-source-panel > .video-recon-actions,
 [data-viewfinder] .video-recon-source-panel > .video-recon-actions > .video-recon-actions { display: contents; }
 .timer-video-review[data-source] [data-viewfinder] .video-recon-actions :is(.camera-flip, .timer-video-source-action, .camera-timed-capture) {
