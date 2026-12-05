@@ -529,6 +529,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     const previous = previousAccountScreen.current;
     previousAccountScreen.current = accountScreen;
     if (!previous || !accountScreen || previous === accountScreen
+      || typeof window.Element.prototype.animate !== 'function'
       || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 
     const returning = accountScreen === 'home' || (previous === 'recover-password' && accountScreen === 'sign-in')
