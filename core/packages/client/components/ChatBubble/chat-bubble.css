@@ -9,7 +9,6 @@
   max-width: calc(100% - var(--chat-bubble-tail-space, 0px));
   margin: 0;
   padding: .5em .85em;
-  /* Readable SSR fallback; the measured SVG uses continuousCornerRadii. */
   border-radius: 6px;
   background: var(--chat-bubble-color, var(--chat-bubble-default-color));
   color: var(--chat-bubble-text, var(--foreground));
@@ -24,19 +23,17 @@
 }
 html[data-theme='dark'] .chat-bubble { --chat-bubble-accent-share: 20%; }
 
-/* Single SVG paint layer. Its absolute size never affects the observed box. */
-.chat-bubble[data-shaped] { background: transparent; border-radius: 0; }
-.chat-bubble > svg.chat-bubble__shape {
+.chat-bubble > .chat-bubble__tail {
   position: absolute;
-  inset: -8px;
-  z-index: -1;
-  width: calc(100% + 16px);
-  height: calc(100% + 16px);
-  max-width: none;
+  width: 16px;
+  height: 8px;
   fill: var(--chat-bubble-color, var(--chat-bubble-default-color));
-  stroke: none;
   pointer-events: none;
 }
+.chat-bubble[data-tail='top'] > .chat-bubble__tail { bottom: 100%; left: 50%; translate: -50% 0; }
+.chat-bubble[data-tail='bottom'] > .chat-bubble__tail { top: 100%; left: 50%; translate: -50% 0; rotate: 180deg; }
+.chat-bubble[data-tail='left'] > .chat-bubble__tail { top: 50%; right: 100%; translate: 4px -50%; rotate: -90deg; }
+.chat-bubble[data-tail='right'] > .chat-bubble__tail { top: 50%; left: 100%; translate: -4px -50%; rotate: 90deg; }
 .chat-bubble[data-tail='left'], .chat-bubble[data-tail='right'] { --chat-bubble-tail-space: 8px; }
 .chat-bubble[data-tail='left'] { margin-left: 8px; }
 .chat-bubble[data-tail='right'] { margin-right: 8px; }
@@ -45,6 +42,6 @@ html[data-theme='dark'] .chat-bubble { --chat-bubble-accent-share: 20%; }
 
 .chat-bubble.chat-bubble > p { margin: .5em 0; font: inherit; }
 .chat-bubble.chat-bubble > :first-child,
-.chat-bubble.chat-bubble > .chat-bubble__shape + * { margin-top: 0; }
+.chat-bubble.chat-bubble > .chat-bubble__tail + * { margin-top: 0; }
 .chat-bubble.chat-bubble > :last-child { margin-bottom: 0; }
 .chat-bubble > :is(img, video, canvas) { max-width: 100%; height: auto; }

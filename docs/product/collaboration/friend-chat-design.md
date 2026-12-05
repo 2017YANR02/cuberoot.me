@@ -178,7 +178,7 @@ pnpm --filter @cuberoot/server exec tsx tests/fixtures/friend_chat_pg.ts
 pnpm --filter @cuberoot/app-ui typecheck
 pnpm --filter @cuberoot/app-ui exec vitest run src/chat
 pnpm --filter @cuberoot/client typecheck
-pnpm --filter @cuberoot/client exec vitest run tests/friend-chat-contract.test.ts tests/account_delete.test.ts tests/auth-doc-sync.test.ts tests/auth_flow_documentation.test.ts
+pnpm --filter @cuberoot/client exec vitest run tests/friend-chat-contract.test.ts tests/account_delete.test.ts tests/auth_flow_documentation.test.ts
 pnpm audit:boundaries
 ```
 
