@@ -521,6 +521,27 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const [accountDetailsReady, setAccountDetailsReady] = useState(false);
   const appearanceReturnRef = useRef<Exclude<AppView, 'appearance'>>('account');
   const selectedView = view === 'appearance' ? appearanceReturnRef.current : view;
+  const shellRef = useRef<HTMLElement>(null);
+  const accountScreen = view === 'account' ? accountPage
+    : view === 'appearance' && selectedView === 'account' ? 'appearance' : null;
+  const previousAccountScreen = useRef(accountScreen);
+  useLayoutEffect(() => {
+    const previous = previousAccountScreen.current;
+    previousAccountScreen.current = accountScreen;
+    if (!previous || !accountScreen || previous === accountScreen
+      || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+    const returning = accountScreen === 'home' || (previous === 'recover-password' && accountScreen === 'sign-in')
+      || previous === 'appearance';
+    // Animate the settings header separately so its fixed position stays anchored to the host viewport.
+    const selector = accountScreen === 'appearance' ? '.app-appearance-settings > *'
+      : isAccountDetailsPage(accountScreen) ? '.web-surface--account:not([hidden])' : '.installed-account-content';
+    const animations = Array.from(shellRef.current?.querySelectorAll(selector) ?? [], element => element.animate(
+      [{ opacity: 0.55, transform: `translateX(${returning ? -12 : 16}px)` }, { opacity: 1, transform: 'none' }],
+      { duration: 190, easing: 'cubic-bezier(0.2, 0.7, 0.25, 1)' },
+    ));
+    return () => animations.forEach(animation => animation.cancel());
+  }, [accountScreen]);
   const [settingsCategory, setSettingsCategory] = useState<TimerSettingCategoryId>('timer');
   const [timerMode, setTimerMode] = useState<TimerPlayersValue>(1);
   useEffect(() => {
@@ -5006,6 +5027,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
 
   return (
     <main
+      ref={shellRef}
       className={`app-shell app-shell--${dockHistory || view === 'settings' ? 'timer' : view}${shellViewport.classNameSuffix}${fullscreen ? ' app-shell--timer-fullscreen' : ''}${timer.machine.phase === 'running' ? ' is-solving' : ''}`}
       data-timer-hide-ui={hideRunningChrome ? '' : undefined}
       data-wide={wideLayout ? 'true' : undefined}
