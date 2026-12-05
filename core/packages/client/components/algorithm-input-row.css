@@ -22,11 +22,6 @@
   resize: none;
   overflow: hidden;
 }
-.sim-player-input:focus {
-  outline: 2px solid var(--ring);
-  outline-offset: -1px;
-  border-color: var(--ring);
-}
 /* placeholder(打乱 / 解法)走正文字体,跟上方「公式」标题一致,不用 mono */
 .sim-player-input::placeholder {
   font-family: var(--font-sans);

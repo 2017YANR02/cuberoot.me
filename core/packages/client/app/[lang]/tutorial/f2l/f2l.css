@@ -188,7 +188,6 @@
 .f2l-alg-card-preview { display: grid; justify-items: center; gap: 6px; width: 100%; min-width: 0; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
 .f2l-alg-card-preview::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
 .f2l-alg-card-grid > li:has(button:hover) { border-color: var(--border-strong); }
-.f2l-alg-card-grid > li:has(button:focus-visible) { outline: 2px solid var(--ring); outline-offset: 2px; }
 .f2l-alg-card-grid .alg-formula-row { min-width: 0; margin-top: auto; align-items: center; }
 .f2l-alg-card-grid code { font-size: .85rem; line-height: 1.5; overflow-wrap: anywhere; }
 .f2l-alg-card-play { position: relative; display: grid; place-items: center; width: 44px; height: 44px; border: 0; background: transparent; color: var(--accent); cursor: pointer; }
@@ -214,12 +213,10 @@
 .f2l-teaching-alg-summary { display: grid; gap: 4px; margin-top: 4px; text-align: left; }
 .f2l-teaching-alg-row { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
 .f2l-teaching-alg-icon { display: inline-flex; flex-shrink: 0; align-self: center; color: var(--muted-foreground); }
-.f2l-teaching-alg-icon:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
 .f2l-teaching-alg-summary code { font-size: .8rem; line-height: 1.75; overflow-wrap: anywhere; }
 .f2l-integrated-example .f2l-teaching-flow { width: 100%; }
 .f2l-integrated-example .f2l-stage-button { justify-content: center; align-items: center; height: 100%; padding: 4px; border-left: 0; text-align: center; font-size: 23px; line-height: 1.3; }
 .f2l-integrated-example .f2l-stage-title { font-family: var(--font-sans); font-weight: 400; }
-.f2l-integrated-example .f2l-stage-button:focus-visible { outline-offset: -2px; }
 .f2l-integrated-example .f2l-stage-button[aria-current='step'] { color: var(--foreground); }
 .f2l-integrated-example .f2l-move-complete { color: var(--accent); }
 .f2l-integrated-example .f2l-stage-content { justify-items: center; gap: 8px; }
@@ -318,7 +315,6 @@ body:has(.f2l-page) .visualcube-preview-body .puzzle-art svg { display: block; w
   .f2l-section-scroll-arrow[data-direction='up'] { top: 0; }
   .f2l-section-scroll-arrow[data-direction='down'] { bottom: 0; }
   .f2l-section-scroll-arrow:hover { color: var(--foreground); }
-  .f2l-section-scroll-arrow:focus-visible { outline: 2px solid var(--ring); }
 }
 .f2l-study-layout .f2l-section-label { gap: 8px; }
 .f2l-study-main { display: flex; flex-direction: column; min-width: 0; }
@@ -333,7 +329,6 @@ body:has(.f2l-page) .visualcube-preview-body .puzzle-art svg { display: block; w
 .f2l-page .f2l-footer-button svg { flex-shrink: 0; }
 .f2l-page .f2l-footer-button:hover:not(:disabled) { background: var(--muted); color: var(--foreground); }
 .f2l-page .f2l-footer-button:disabled { opacity: .35; cursor: default; }
-.f2l-page .f2l-footer-button:focus-visible { outline: 2px solid var(--ring); outline-offset: 4px; }
 .f2l-intro-players { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 24px; margin-top: 20px; }
 .f2l-intro-players > .f2l-demo > h3, .f2l-extraction > h3 { text-align: center; }
 .f2l-intro-progress { display: flex; align-items: center; gap: 12px; width: 100%; margin-top: 12px; }
@@ -598,7 +593,6 @@ body:has(.f2l-page) .visualcube-preview-body .puzzle-art svg { display: block; w
 .f2l-stage-content .f2l-stage-scramble code { font-size: .8rem; line-height: 1.75; }
 .f2l-stage-title { font-weight: 600; }
 .f2l-section-button:disabled, .f2l-stage-button:disabled, .f2l-restart:disabled, .f2l-tips-expand:disabled { cursor: default; opacity: .5; }
-.f2l-section-button:focus-visible, .f2l-stage-button:focus-visible, .f2l-restart:focus-visible, .f2l-tips-expand:focus-visible, .f2l-page a:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
 @media (hover: hover) {
   .f2l-restart:not(:disabled):hover { border-color: var(--border-strong); background: var(--muted); }
 }

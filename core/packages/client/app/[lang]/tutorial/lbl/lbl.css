@@ -5,8 +5,6 @@
 }
 .lbl-page { --af-nav-text: var(--muted-foreground); --af-nav-active: var(--accent); --af-nav-hover: var(--muted); --af-nav-selected: var(--accent-soft); box-sizing: border-box; height: 100dvh; display: grid; grid-template-rows: auto auto minmax(0, 1fr); max-width: 1180px; margin: 0 auto; padding: 12px 20px 16px; color: var(--foreground); }
 .lbl-page :is(.lbl-section-button, .lbl-practice-button, .lbl-alg-move), .lbl-footer .lbl-footer-button { font: inherit; cursor: pointer; }
-.lbl-page :is(.lbl-section-button, .lbl-practice-button, .lbl-alg-move, summary):focus-visible,
-.lbl-footer .lbl-footer-button:focus-visible { outline: 2px solid var(--ring); outline-offset: 4px; }
 .lbl-body { container-type: size; padding-top: 14px; }
 .lbl-page .tutorial-section-navigation { min-width: 0; min-height: 0; overflow-y: auto; padding-right: 12px; border-right: 1px solid color-mix(in srgb, var(--border-default) 60%, transparent); }
 .lbl-page .af-nav-menu { width: 100%; }
@@ -37,8 +35,7 @@
   cursor: pointer;
 }
 .lbl-practice-device-compact { display: none; }
-.lbl-practice-device:hover,
-.lbl-practice-device:focus-visible { border-color: var(--border-strong); }
+.lbl-practice-device:hover { border-color: var(--border-strong); }
 .lbl-practice-device[data-connected='true'] { color: var(--accent); }
 .lbl-practice-page .lbl-exercise .lbl-basic-content { min-height: 0; overflow: auto; overscroll-behavior: contain; align-items: start; }
 .lbl-practice-page .lbl-exercise .lbl-basic-copy { align-self: start; padding-top: 16px; }
@@ -201,7 +198,7 @@
   font: inherit;
   cursor: pointer;
 }
-.lbl-term-link:is(:hover, :focus-visible) { text-decoration: underline; }
+.lbl-term-link:is(:hover) { text-decoration: underline; }
 .lbl-placeholder { font-size: .75rem; color: var(--faint-foreground); }
 .lbl-footer { display: flex; justify-content: space-between; gap: 20px; padding-top: 16px; border-top: 1px solid color-mix(in srgb, var(--border-default) 60%, transparent); }
 .lbl-footer .lbl-footer-button { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 44px; padding: 8px 14px; border: 0; border-radius: 10px; color: var(--muted-foreground); background: transparent; }
@@ -273,7 +270,6 @@
 }
 .lbl-step-start { background: transparent; border: 0; padding: 0; color: inherit; font: inherit; text-align: start; cursor: pointer; }
 .lbl-step-start:hover { text-decoration: underline; }
-.lbl-step-start:focus-visible { outline: 2px solid var(--ring); outline-offset: 4px; }
 .lbl-explanation .lbl-instruction-phase[aria-current='step'] { color: var(--accent); }
 .lbl-explanation .lbl-demo-stages { gap: 0; }
 .lbl-explanation .lbl-demo-stage + .lbl-demo-stage {

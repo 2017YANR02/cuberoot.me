@@ -80,7 +80,6 @@
   border-radius: 8px;
   padding: 0.45rem 0.65rem;
 }
-.bsv-textarea:focus-visible { outline: none; border-color: var(--ring); }
 .bsv-def { white-space: pre; overflow-x: auto; }
 .bsv-textarea[readonly] { color: var(--muted-foreground); }
 .bsv-input {
@@ -93,7 +92,6 @@
   padding: 0.3rem 0.5rem;
   min-width: 0;
 }
-.bsv-input:focus-visible { outline: none; border-color: var(--ring); }
 .bsv-input-short { width: 6.5em; }
 .bsv-input-num { width: 5em; }
 .bsv-input-grow { flex: 1 1 12em; }

@@ -135,7 +135,7 @@
 .platform-instructor-task p { margin:0; color:var(--muted-foreground); font-size:.8125rem; line-height:1.5; }
 .platform-instructor-task-icon,.platform-instructor-activity-icon { width:44px; height:44px; display:grid; place-items:center; border-radius:12px; flex:none; background:var(--accent-soft); color:var(--accent); }
 .platform-instructor-task-arrow { color:var(--muted-foreground); }
-.platform-instructor-task:is(:hover,:focus-visible) { border-color:var(--accent); }
+.platform-instructor-task:is(:hover) { border-color:var(--accent); }
 .platform-instructor-activity { padding:18px; }
 .platform-instructor-activity-heading { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; }
 .platform-instructor-activity-heading h2 { margin:0; }

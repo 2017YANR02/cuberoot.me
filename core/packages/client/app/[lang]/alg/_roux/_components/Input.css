@@ -26,10 +26,6 @@
   border: 1px solid var(--input);
   border-radius: 4px;
 }
-.roux-color-input:focus {
-  outline: none;
-  border-color: var(--ring);
-}
 .roux-color-help {
   font-size: 0.75rem;
   color: var(--faint-foreground);

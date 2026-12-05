@@ -64,7 +64,6 @@
 .download-button-primary { min-height: 48px; padding: 12px 22px; background: var(--primary); color: var(--primary-foreground); border-color: var(--primary); font-weight: 550; }
 .download-primary-action .download-button-primary { box-sizing: border-box; height: var(--download-badge-height); min-height: var(--download-badge-height); padding: 0 14px; }
 .download-button-primary:hover { opacity: .88; }
-.download-page :is(a, button, summary):focus-visible, .download-button:focus-visible { outline: 2px solid var(--ring); outline-offset: 4px; }
 .download-button:disabled { color: var(--faint-foreground); background: var(--muted); border-color: var(--border-default); cursor: not-allowed; }
 .download-upcoming { display: flex; align-items: baseline; flex-wrap: wrap; gap: 12px 24px; margin-top: 28px; }
 .download-upcoming h2 { font-size: .95rem; }
@@ -83,7 +82,6 @@
 .download-release-platform, .download-release-notes { padding: 10px 12px; border: 1px solid var(--input); border-radius: 8px; background: var(--background); color: var(--foreground); font: inherit; }
 .download-release-platform { align-self: flex-start; max-width: 100%; }
 .download-release-notes { width: 100%; box-sizing: border-box; min-height: 132px; line-height: 1.6; resize: vertical; }
-.download-release-platform:focus-visible, .download-release-notes:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .download-release-manager code { overflow-wrap: anywhere; }
 .download-release-history ul { margin: 0; padding: 0; list-style: none; }
 .download-release-history li { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px 16px; padding: 12px 0; border-bottom: 1px solid var(--border-default); }

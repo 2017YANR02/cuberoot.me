@@ -28,11 +28,6 @@
   transition: color 0.15s, border-color 0.15s;
 }
 .pp-trigger:hover { color: var(--foreground); }
-.pp-trigger:focus-visible {
-  outline: none;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
-}
 .pp-trigger--active {
   color: var(--accent);
 }

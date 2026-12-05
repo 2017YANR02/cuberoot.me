@@ -97,10 +97,6 @@
   box-sizing: border-box;
 }
 .timer-history-workspace .history-search .timer-history-workspace .history-search-input::placeholder { color: var(--faint-foreground); }
-.timer-history-workspace .history-search .timer-history-workspace .history-search-input:focus {
-  outline: none;
-  border-color: color-mix(in srgb, var(--signal-info) 45%, transparent);
-}
 .timer-history-workspace .history-search-count {
   flex-shrink: 0;
   font-size: 11px;

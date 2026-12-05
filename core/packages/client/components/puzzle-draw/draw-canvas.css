@@ -52,11 +52,6 @@
   pointer-events: all;
 }
 
-.draw-canvas-preview [data-draw-toggle]:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
-
 .draw-canvas-controls {
   display: flex;
   flex-wrap: wrap;
@@ -91,11 +86,6 @@
   box-sizing: border-box;
   width: min(220px, 100%);
   max-width: 100%;
-}
-
-.draw-canvas-text-input:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
 }
 
 .draw-canvas-range-row {
@@ -174,13 +164,6 @@
   justify-content: center;
   width: fit-content;
   max-width: 100%;
-}
-
-.draw-canvas-button:focus-visible,
-.draw-canvas-swatch:focus-visible,
-.draw-canvas-custom-row input[type='color']:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
 }
 
 @media (max-width: 720px) {

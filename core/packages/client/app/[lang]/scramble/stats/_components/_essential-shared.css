@@ -63,7 +63,6 @@
   cursor: pointer;
 }
 .ess-filter .scramble-stats-select:hover { border-color: var(--border-strong); }
-.ess-filter .scramble-stats-select:focus { outline: none; border-color: var(--ring); }
 /* 控件行里的下拉高度对齐 PillToggle 的 switch(22px),否则两个带框控件明显不等高。 */
 .ess-stat-controls .ess-filter .scramble-stats-select {
   height: 22px;
@@ -182,7 +181,6 @@
   width: 190px;
   max-width: 46vw;
 }
-.ess-search-input:focus { outline: none; border-color: var(--ring); }
 .ess-cases-count {
   font-size: 13px;
   color: var(--muted-foreground);

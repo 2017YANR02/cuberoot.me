@@ -2004,7 +2004,6 @@
   cursor: pointer;
   max-width: 60vw;
 }
-.god-ev-jump:focus { outline: none; border-color: var(--god-accent); }
 
 /* hero */
 .god-ev-hero {

@@ -109,7 +109,6 @@
 .sim-slider-val:hover { border-color: var(--border-default); }
 .sim-slider-val:focus {
   outline: none;
-  border-color: var(--accent);
   color: var(--foreground);
 }
 .sim-slider input[type=range] {
@@ -134,11 +133,6 @@
   background: color-mix(in srgb, var(--foreground) 4%, transparent);
   cursor: crosshair;
   touch-action: none;   /* 触屏拖圆点不滚页 */
-}
-.sim-orbit-pad:focus-visible {
-  outline: none;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent);
 }
 .sim-orbit-axis {
   position: absolute;

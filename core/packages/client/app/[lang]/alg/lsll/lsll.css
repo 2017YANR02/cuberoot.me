@@ -49,10 +49,6 @@
   border: 1px solid var(--input);
   border-radius: 8px;
 }
-.lsll-locate-input:focus {
-  outline: none;
-  border-color: var(--ring);
-}
 .lsll-locate-field .clear-btn {
   position: absolute;
   right: 6px;
@@ -272,10 +268,6 @@
   background: color-mix(in srgb, var(--foreground) 5%, transparent);
   border: 1px solid var(--input);
   border-radius: 8px;
-}
-.lsll-verify-input:focus {
-  outline: none;
-  border-color: var(--ring);
 }
 
 /* ZBLS 交叉链接(人类公式指向) */

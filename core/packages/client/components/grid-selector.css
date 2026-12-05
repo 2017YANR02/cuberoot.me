@@ -31,7 +31,6 @@
   background: var(--accent-soft);
   color: var(--accent);
 }
-.grid-selector > .grid-selector-cell:focus-visible { z-index: 2; outline: 2px solid var(--ring); outline-offset: 2px; }
 .grid-selector > .grid-selector-cell:disabled { cursor: not-allowed; }
 .grid-selector.f2l-slot-selector.is-compact { --slot-cell-width: 12px; }
 button.grid-selector { appearance: none; border: 0; background: none; font: inherit; cursor: pointer; }

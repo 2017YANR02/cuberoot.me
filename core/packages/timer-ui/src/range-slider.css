@@ -15,7 +15,6 @@
   --rs-thumb-ring: var(--card);
   --rs-thumb-shadow: color-mix(in srgb, var(--foreground) 30%, transparent);
   --rs-mark-fg: var(--muted-foreground);
-  --rs-focus: var(--ring);
 }
 
 .range-slider.is-disabled { opacity: 0.5; pointer-events: none; }
@@ -83,9 +82,6 @@
   cursor: pointer;
   pointer-events: auto;
 }
-
-.range-slider .range-slider-input:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px var(--rs-focus); }
-.range-slider .range-slider-input:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 3px var(--rs-focus); }
 
 .range-slider-marks {
   position: absolute;

@@ -33,11 +33,6 @@
   border-color: var(--border-strong);
 }
 
-.speedfeel__pad:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
-
 .speedfeel__pad[data-phase='running'] {
   border-color: var(--accent);
   background: var(--accent-soft);
@@ -179,11 +174,6 @@
 
 .speedfeel__again:hover {
   border-color: var(--border-strong);
-}
-
-.speedfeel__again:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
 }
 
 @media (prefers-reduced-motion: reduce) {

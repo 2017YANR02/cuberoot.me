@@ -46,9 +46,6 @@
   background: var(--card);
   color: var(--muted-foreground);
 }
-.icon-search:focus-within {
-  border-color: var(--ring);
-}
 .icon-search-field {
   flex: 1;
   min-width: 0;

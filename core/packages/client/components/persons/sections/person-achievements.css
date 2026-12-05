@@ -16,7 +16,6 @@
 .wp-achievement-progress li[data-unlocked="true"] { color: var(--foreground); font-weight: 600; }
 .wp-achievement-label { font-size: var(--wp-type-caption, .65rem); color: var(--muted-foreground); white-space: nowrap; }
 .wp-achievement:hover .wp-achievement-illustration { transform: translateY(-2px); }
-.wp-achievement:focus-visible { outline: 2px solid var(--ring); outline-offset: 4px; }
 .wp-achievement-art-champion, .wp-achievement-art-gold, .wp-achievement-art-hundred { --badge-accent: var(--signal-warning); }
 .wp-achievement-art-wr, .wp-achievement-art-historicalWR { --badge-accent: var(--signal-info); }
 .wp-achievement-art-historicalCR, .wp-achievement-art-allEvents { --badge-accent: var(--signal-success); }

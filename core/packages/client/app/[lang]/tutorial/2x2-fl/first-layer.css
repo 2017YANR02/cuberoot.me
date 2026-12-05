@@ -202,7 +202,6 @@
   cursor: pointer;
 }
 .fl-alg-play:hover { color: var(--accent); background: var(--accent-soft); }
-.fl-alg-play:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .fl-diagram-card .fl-alg-play svg { inline-size: var(--alg-ui-size); block-size: var(--alg-ui-size); }
 
 .settings-dialog:has(.fl-walkthrough-dialog) { width: min(100%, 50rem); }

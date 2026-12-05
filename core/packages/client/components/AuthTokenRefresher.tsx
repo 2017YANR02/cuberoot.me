@@ -154,7 +154,7 @@ export function AdminTools({ centerX = 0.5 }: { centerX?: number }) {
       .admin-tool-action svg{width:17px;height:17px;}
       .admin-tool-action:hover{color:var(--accent);}
       .admin-tools-toggle{width:32px;height:32px;border-radius:50%;}
-      .admin-tools-toggle:focus-visible{outline:2px solid var(--ring);outline-offset:2px;}
+
       .admin-tools-actions{position:absolute;display:flex;align-items:center;gap:8px;width:max-content;max-width:calc(100vw - 42px);min-width:0;}
       .admin-tools-group{display:contents;}
       .admin-tools-group > *{

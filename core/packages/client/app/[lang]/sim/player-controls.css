@@ -213,9 +213,6 @@
 .sim-inline-moves button:hover,
 .sim-move-menu button:hover { background: var(--muted); }
 .sim-inline-moves button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
-.sim-inline-moves button:focus-visible,
-.sim-move-menu button:focus-visible,
-.sim-transform-select:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .sim-move-menu {
   /* Fixed body portal; AlgTransformPanel clamps both axes to the visual viewport. */
   position: fixed;
@@ -315,11 +312,6 @@
   font-size: 14px;
   cursor: pointer;
 }
-.sim-puzzle-select:focus {
-  outline: 2px solid var(--ring);
-  outline-offset: -1px;
-  border-color: var(--ring);
-}
 
 .sim-appearance-presets { margin: 0; }
 .sim-appearance-presets > :not(summary) { margin-top: 8px; }
@@ -337,7 +329,6 @@
   color: var(--foreground);
   font-size: 16px;
 }
-.sim-preset-name input:focus-visible { outline: 2px solid var(--ring); }
 @media (max-width: 767px) {
   .sim-appearance-presets .sim-player-tools > button,
   .sim-appearance-presets .sim-preset-select { min-height: 44px; height: auto; }
@@ -575,11 +566,6 @@
 .sim-picture-open:hover {
   border-color: var(--border-strong);
   background: color-mix(in srgb, var(--foreground) 5%, transparent);
-}
-.sim-picture-open:focus-visible,
-.sim-picture-dialog button:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
 }
 .sim-picture-setting-note {
   color: var(--muted-foreground);
@@ -835,10 +821,6 @@
   touch-action: none;
 }
 .sim-picture-crop-stage.is-dragging canvas { cursor: grabbing; }
-.sim-picture-crop-stage canvas:focus-visible {
-  outline: 3px solid var(--ring);
-  outline-offset: -3px;
-}
 .sim-picture-crop-grid {
   position: absolute;
   inset: 0;
@@ -903,7 +885,6 @@
   color: var(--foreground);
 }
 .sim-picture-rotation .sim-slider-val:hover { border-color: transparent; }
-.sim-picture-rotation .sim-slider-val:focus { border-color: transparent; }
 .sim-picture-rotation input[type="range"] {
   width: 100%;
   min-width: 42px;
@@ -1018,11 +999,6 @@
 }
 .sim-color-select-trigger .ccc-chip {
   --chip-edge: var(--border-strong);
-}
-.sim-color-select-trigger:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-  border-radius: 4px;
 }
 .sim-color-select-panel {
   /* anchored-panel: clamped (usePanelClamp in SwatchPopup) */
@@ -1302,12 +1278,6 @@
 .skewb-guide-restore:hover {
   background: color-mix(in srgb, var(--foreground) 8%, transparent);
   color: var(--foreground);
-}
-.skewb-guide-chip:focus-visible,
-.skewb-guide-toggle:focus-visible,
-.skewb-guide-restore:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 1px;
 }
 
 /* Site scenery: preserve the original surface when scenery is disabled. */

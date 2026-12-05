@@ -9,7 +9,6 @@
 .mem-head-actions { display: flex; align-items: center; gap: 12px; margin-inline-start: auto; }
 .mem-admin-entry { display: inline-grid; place-items: center; width: 44px; height: 44px; color: var(--foreground); border-radius: 10px; }
 .mem-admin-entry:hover { background: var(--muted); }
-.mem-admin-entry:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .mem-donate {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
   min-height: 44px; padding: 10px 16px;
@@ -18,7 +17,6 @@
   font: inherit; font-weight: 600; cursor: pointer;
 }
 .mem-donate:hover { background: var(--accent); color: var(--accent-foreground); }
-.mem-donate:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
 .mem-title {
   display: flex;
   align-items: center;
@@ -245,7 +243,6 @@
 .mem-store-period:only-of-type { grid-column: 1 / -1; }
 .mem-store-period-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-height: 24px; }
 .mem-store-period-radio { margin: 0; accent-color: var(--accent); }
-.mem-store-period-radio:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .mem-store-saving { padding: 2px 6px; border-radius: 6px; background: var(--accent-soft); color: var(--foreground); font-size: 0.75rem; font-weight: 600; }
 .mem-store-period strong { font-size: 1.2rem; }
 .mem-store-period span { color: var(--muted-foreground); }
@@ -276,8 +273,6 @@
 .mem-store-secondary:hover:not(:disabled) { background: var(--muted); }
 .mem-picker .mem-plan-cta:disabled,
 .mem-store .mem-store-secondary:disabled { opacity: 0.55; cursor: not-allowed; }
-.mem-store .mem-plan-cta:focus-visible,
-.mem-store .mem-store-secondary:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
 .mem-store-message {
   margin: 16px 0 0;
   padding: 12px 14px;
@@ -697,7 +692,6 @@
     font-size: 13px;
   }
   .mem-tier-picker .mem-store-period[data-selected="true"] { background: var(--card); }
-  .mem-tier-picker .mem-store-period:has(.mem-store-period-radio:focus-visible) { outline: 2px solid var(--ring); }
   .mem-tier-picker .mem-store-period-radio { position: absolute; opacity: 0; }
   .mem-tier-picker .mem-store-period-heading { min-height: 0; }
   .mem-tier-picker .mem-store-period-heading:not(:has(small)),

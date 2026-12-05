@@ -35,9 +35,6 @@
   outline: none;
   transition: border-color 0.1s;
   box-sizing: border-box;
-}.comp-input:focus {
-  border-color: var(--ring);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ring) 20%, transparent);
 }
 
 .comp-go-btn {
@@ -303,7 +300,6 @@
   display: inline-flex; align-items: center; justify-content: center; vertical-align: middle;
   width: 24px; height: 24px; margin-inline-start: 4px;
 }
-.comp-address-trigger:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .compact-select-popup.comp-address-menu {
   /* anchored-panel: clamped (usePanelClamp in CompAddress) */
   position: absolute; top: calc(100% + 6px); bottom: auto; left: auto; right: 0;
@@ -680,8 +676,6 @@ td.is-pr {
 }
 .comp-calc-link:focus-visible {
   color: var(--accent);
-  outline: 2px solid var(--ring);
-  outline-offset: 1px;
   opacity: 1;
 }
 

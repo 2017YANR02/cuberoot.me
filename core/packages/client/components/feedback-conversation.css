@@ -53,7 +53,6 @@
   background: var(--input, var(--background)); color: var(--foreground);
   border: 1px solid var(--border-default);
 }
-.fbc-input:focus { outline: none; border-color: var(--accent); }
 .fbc-input::placeholder { color: var(--faint-foreground); }
 
 .fbc-send {

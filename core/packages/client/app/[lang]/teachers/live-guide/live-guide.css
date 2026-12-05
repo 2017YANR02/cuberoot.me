@@ -27,7 +27,6 @@
 }
 .live-guide a:hover { text-decoration: underline; }
 .live-guide svg { flex-shrink: 0; }
-.live-guide :is(a, button, summary):focus-visible { outline: 2px solid var(--ring); outline-offset: 4px; }
 .live-guide-hero { max-width: 48rem; margin-block: 3.5rem 3rem; }
 .live-guide h1 { margin: 0; font-size: clamp(2.2rem, 5vw, 3.6rem); line-height: 1.2; letter-spacing: -0.035em; font-weight: 750; text-wrap: balance; }
 .live-guide-hero .live-guide-lead { margin-top: 1.5rem; font-size: clamp(1.1rem, 2.3vw, 1.4rem); color: var(--foreground); }
@@ -95,8 +94,6 @@
 /* 画布透出全站所选背景；节点和文字继续跟随主题色。 */
 .sales-mindmap-canvas { display: block; width: 100%; height: clamp(460px, 58vw, 610px); background: transparent; touch-action: none; user-select: none; cursor: grab; }
 .sales-mindmap-canvas:active { cursor: grabbing; }
-.sales-mindmap-canvas:focus-visible,
-.sales-mindmap-tool:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
 .sales-mindmap-amber { --branch-color: var(--signal-warning); }
 .sales-mindmap-green { --branch-color: var(--signal-success); }
 .sales-mindmap-blue { --branch-color: var(--signal-info); }
@@ -112,8 +109,9 @@
 .sales-mindmap-caption { fill: var(--muted-foreground); font-size: 12px; }
 .sales-mindmap-leaf { cursor: pointer; outline: none; }
 .sales-mindmap-hit { fill: transparent; stroke: transparent; stroke-width: 2; }
+.sales-mindmap-leaf:hover .sales-mindmap-hit { fill: color-mix(in srgb, var(--branch-color) 10%, transparent); stroke: var(--branch-color); }
 .sales-mindmap-leaf:hover .sales-mindmap-hit,
-.sales-mindmap-leaf:focus-visible .sales-mindmap-hit { fill: color-mix(in srgb, var(--branch-color) 10%, transparent); stroke: var(--branch-color); }
+.sales-mindmap-leaf:focus-visible .sales-mindmap-hit { fill: color-mix(in srgb, var(--branch-color) 10%, transparent); }
 .sales-mindmap-leaf-label { fill: var(--foreground); font-size: 19px; font-weight: 550; }
 .sales-mindmap-note { fill: var(--muted-foreground); font-size: 13px; }
 .sales-mindmap-center rect { fill: var(--primary); }

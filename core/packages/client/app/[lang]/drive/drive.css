@@ -200,12 +200,6 @@
   width: min(320px, 60vw);
 }
 
-.drive-text-control:focus {
-  border-color: var(--accent);
-  outline: 2px solid color-mix(in srgb, var(--accent) 18%, transparent);
-  outline-offset: 1px;
-}
-
 .drive-members,
 .drive-uploads,
 .drive-downloads {

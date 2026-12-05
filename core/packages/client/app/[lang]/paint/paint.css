@@ -373,9 +373,6 @@
   padding: 0 6px;
   height: 28px;
 }
-.paint-field:focus-within {
-  border-color: var(--accent);
-}
 .paint-field-prefix {
   color: var(--muted);
   font-size: 11px;
@@ -625,9 +622,6 @@
   font-family: inherit;
   cursor: pointer;
   outline: none;
-}
-.paint-select:focus {
-  border-color: var(--accent);
 }
 
 .paint-range {
@@ -930,9 +924,6 @@
   font-size: 14px;
   line-height: 1.4;
   outline: none;
-}
-.paint-sh-input:focus {
-  border-color: var(--accent);
 }
 .paint-sh-row {
   display: flex;

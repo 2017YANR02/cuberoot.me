@@ -147,12 +147,6 @@
   background: var(--muted);
 }
 
-.color-quiz-choice:focus-visible,
-.color-quiz-primary-button:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
-
 .color-quiz-choice:disabled { cursor: default; }
 
 .color-quiz-choice strong {

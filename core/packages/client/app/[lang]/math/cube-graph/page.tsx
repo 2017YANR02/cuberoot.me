@@ -237,7 +237,7 @@ const CSS = `
 .cube-graph-order{display:flex;align-items:center;gap:8px}
 .cube-graph-page button:not(.clear-btn){font:inherit;color:var(--foreground);background:transparent;border:0;border-radius:6px;padding:8px 10px;display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer;min-height:40px}
 .cube-graph-page button:hover{background:var(--muted)}
-.cube-graph-page button:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+
 .cube-graph-page button:disabled{opacity:.4;cursor:default}
 .cube-graph-views{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;align-items:center;margin:12px 0 24px}
 .cube-graph-views figure{margin:0;min-width:0}
@@ -261,7 +261,7 @@ const CSS = `
 .cube-graph-input-label{display:flex;align-items:center;gap:10px;width:100%;min-width:0}
 .cube-graph-input-label>span{white-space:nowrap;font-size:14px;color:var(--muted-foreground)}
 .cube-graph-input{box-sizing:border-box;width:100%;min-width:0;resize:none;overflow-y:hidden;font:inherit;line-height:1.7;color:var(--foreground);background:var(--input);border:1px solid var(--border-default);border-radius:8px;padding:10px 12px}
-.cube-graph-input:focus{outline:2px solid var(--ring);outline-offset:2px}
+
 .cube-graph-input-error{color:var(--signal-danger);font-size:13px}
 .cube-graph-lesson-controls{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
 .cube-graph-lesson-controls label{display:flex;align-items:center;gap:8px}

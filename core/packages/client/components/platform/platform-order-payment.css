@@ -9,7 +9,6 @@
 .platform-pay-submit { display: flex; align-items: center; justify-content: center; gap: 14px; width: 100%; min-height: 58px; padding: 14px 20px; border: 0; border-radius: 5px; background: var(--primary); color: var(--primary-foreground); font-size: 19px; font-weight: 700; cursor: pointer; }
 .platform-pay-submit:disabled { opacity: .5; cursor: not-allowed; }
 .platform-pay-submit:hover:not(:disabled) { background: color-mix(in srgb, var(--primary) 88%, var(--foreground)); }
-.platform-pay-submit:focus-visible { outline: 2px solid var(--ring); outline-offset: 4px; }
 .platform-pay-controls p { font-size: 14px; line-height: 1.6; margin: 12px 0 0; }
 .platform-pay-controls .platform-pay-security { display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 12px; color: var(--muted-foreground); }
 .platform-pay-note { color: var(--muted-foreground); }

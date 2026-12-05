@@ -41,7 +41,6 @@
   font: inherit;
   cursor: pointer;
 }
-.timer-room-player button:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .timer-room-player-view { min-width: 44px; }
 .timer-room-player-score { display: flex; align-items: center; gap: 4px; }
 .timer-room-player-status { font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -50,7 +49,6 @@
 .timer-room-toolbar { flex: 0 0 auto; padding: 4px 8px; font-size: 12px; }
 .timer-room-actions { margin-inline-start: auto; }
 .timer-room-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 44px; min-height: 44px; padding: 6px 8px; border: 1px solid var(--border-default); border-radius: 6px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
-.timer-room-actions button:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .timer-room-actions button:disabled { opacity: 0.5; cursor: default; }
 .timer-room-actions .timer-room-warning-action { color: var(--signal-warning); border-color: currentColor; }
 .timer-room-copy-status:empty { display: none; }
@@ -68,7 +66,6 @@
   border: 1px solid var(--border-default);
 }
 .timer-room-copy-standings svg { flex: none; }
-.timer-room-dialog button:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .timer-room-admin-list, .timer-room-history { list-style: none; padding: 0; margin: 16px 0 0; }
 .timer-room-admin-list > li { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--border-default); }
 .timer-room-admin-name { overflow-wrap: anywhere; }
@@ -115,7 +112,6 @@
 .timer-room-recent button { padding-inline: 8px; }
 .timer-room-recent strong { font-variant-numeric: tabular-nums; }
 .timer-room-lobby button:disabled, .timer-room-lobby input:disabled { opacity: 0.5; cursor: default; }
-.timer-room-lobby :is(button, input):focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .timer-room-lobby [role="alert"] { color: var(--destructive); }
 .timer-room-lobby .search-control, .timer-room-dialog .search-control, .timer-room-lobby .cuber-search-item, .timer-room-dialog .cuber-search-item { min-height: 44px; }
 .timer-room-lobby .clear-btn, .timer-room-dialog .clear-btn { width: 44px; height: 44px; right: 0; }
@@ -155,7 +151,6 @@
 .timer-battle-settings-reset p { font-size: 13px; color: var(--muted-foreground); }
 .timer-battle-settings-reset button { min-height: 44px; padding: 8px 12px; border: 1px solid var(--destructive); border-radius: 6px; color: var(--destructive); background: transparent; font: inherit; cursor: pointer; }
 .timer-battle-appearance-disclosure > summary { padding-block: 12px; cursor: pointer; }
-.timer-battle-appearance-disclosure > summary:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 
 .timer-room-event { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
 

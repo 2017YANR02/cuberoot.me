@@ -512,7 +512,6 @@
   font-family: inherit;
   text-transform: uppercase;
 }
-.colpi-detail-submit .colpi-submit-input:focus { outline: 2px solid var(--c-active); outline-offset: -1px; }
 .colpi-detail-submit .colpi-submit-select {
   padding: 6px 8px;
   border: 1px solid var(--c-border);
@@ -624,7 +623,6 @@
   font-family: inherit;
 }
 .colpi-pair-chip:hover { background: var(--c-active); color: var(--accent-foreground); border-color: var(--c-active); }
-.colpi-pair-chip:focus-visible { outline: 2px solid var(--c-active); outline-offset: 2px; }
 .colpi-pao-dot {
   display: inline-block;
   width: 12px;

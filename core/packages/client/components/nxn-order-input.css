@@ -19,9 +19,3 @@
   margin: 0;
   appearance: none;
 }
-
-.nxn-order-input:focus {
-  outline: 2px solid var(--ring);
-  outline-offset: -1px;
-  border-color: var(--ring);
-}

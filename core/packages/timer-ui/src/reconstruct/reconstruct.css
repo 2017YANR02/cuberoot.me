@@ -592,7 +592,6 @@
 }
 .sa-col-btn:disabled { cursor: default; }
 .sa-col-btn:not(:disabled):hover .sa-col-name { color: var(--accent); }
-.sa-col-btn:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 
 /* 展开的那一列整列点亮,免得横滚之后忘了在看哪一列。 */
 .sa-table th[data-open], .sa-table td[data-open] {
@@ -792,7 +791,6 @@
   text-decoration: none;
 }
 .rc-action:hover { background: color-mix(in srgb, var(--accent) 88%, black); }
-.rc-action:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .rc-action--ghost {
   color: var(--foreground); background: var(--shell-chip);
   border-color: var(--border-default);
@@ -915,7 +913,6 @@
   color: var(--destructive);
   background: var(--muted);  background: color-mix(in srgb, var(--destructive) 14%, transparent);
 }
-.rc-feedback-btn:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 
 /* 「这把没录姿态」——只在真猜过的时候出现,所以按提示写,不做成警告条(没有框)。
    图标不跟着文字换行:自己一列,文字在旁边整块折。 */
@@ -932,7 +929,6 @@
   color: var(--accent); border: 1px solid transparent;
 }
 .rc-nogyro-fix:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); }
-.rc-nogyro-fix:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 
 /* ── 时间轴:一步两段,亮 = 在拧,暗 = 在看 ────────────────────────────
    段的位置就是它在时间上的位置,所以不能用 flex 均分 —— 一律绝对定位。
@@ -957,7 +953,6 @@
   appearance: none; border: 0; padding: 0; display: block;
 }
 button.stl-track { cursor: ew-resize; touch-action: none; user-select: none; }
-button.stl-track:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .stl-seg {
   position: absolute; top: 0; bottom: 0;
   border-radius: 6px;
@@ -1023,7 +1018,6 @@ button.stl-track:focus-visible { outline: 2px solid var(--ring); outline-offset:
   background: var(--muted);  background: color-mix(in srgb, var(--foreground) 8%, transparent);
   color: var(--foreground);
 }
-.sml-copy:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 
 .sml-group + .sml-group { margin-top: 12px; }
 .sml-group-head {
@@ -1059,7 +1053,6 @@ button.stl-track:focus-visible { outline: 2px solid var(--ring); outline-offset:
   appearance: none; background: transparent; border: 0; padding: 0;
   cursor: pointer;
 }
-.sml-moves.is-seek:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .sml-label {
   font-family: var(--font-mono); font-size: 12px;
   color: var(--faint-foreground); white-space: normal;

@@ -51,7 +51,6 @@ html[lang='en'] .journey-place-copy h2 { letter-spacing: .02em; }
 .journey-secret-story > p:not(.journey-place-number) { font: 12px/1.8 var(--sans); margin: 0; text-wrap: pretty; }
 .journey-secret-actions { display: flex; align-items: center; gap: 22px; margin-top: 8px; }
 .journey-secret-actions a { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; font: 12px var(--sans); color: inherit; text-decoration: underline; text-underline-offset: 4px; }
-.journey-secret-actions a:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 @keyframes journey-glimmer { 0%, 100% { opacity: .6; transform: scale(.9); } 50% { opacity: 1; transform: scale(1.1); } }
 .journey-date-node { position: absolute; top: 0; left: 0; visibility: hidden; pointer-events: auto; display: flex; flex-direction: column; align-items: center; gap: 8px; width: 280px; max-width: calc(100% - 40px); padding: 4px 10px 8px; border: 0; background: none; color: var(--scroll-ink); cursor: pointer; will-change: transform; }
 .journey-date-node time { font: 11px/1.4 var(--mono); letter-spacing: .06em; white-space: nowrap; background: color-mix(in srgb, var(--scroll-paper) 85%, transparent); padding: 2px 5px; }
@@ -125,8 +124,6 @@ html[lang='en'] .journey-place-copy h2 { letter-spacing: .02em; }
 .journey-archive summary { cursor: pointer; font-size: 15px; padding: 16px 0; }
 .journey-archive summary span { display: inline-block; margin-left: 20px; font: 11px var(--sans); color: var(--muted-foreground); }
 .journey-archive[open] summary { margin-bottom: 28px; }
-.history-journey .journey-button:focus-visible, .journey-stage:focus-visible, .journey-archive summary:focus-visible { outline: 2px solid var(--ring); outline-offset: 4px; }
-.journey-scroll .journey-button:focus-visible, .journey-stage:focus-visible { outline-color: var(--scroll-vermilion); outline-offset: -2px; }
 @media (max-width: 700px) {
   .arch-page.history-page { padding: var(--dev-top-space) var(--dev-gutter) 48px; }
   .history-journey { margin-top: 30px; }

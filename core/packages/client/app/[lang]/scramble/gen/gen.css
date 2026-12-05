@@ -265,8 +265,6 @@
     transition: border-color 0.15s;
 }
 
-.gen-count-input:focus { border-color: var(--gen-accent); }
-
 /* combobox 形态:自己写的 input + popover dropdown(不用 datalist,后者会按输入过滤 option)。
  * type=number 自带的 ▲▼ spinner 也屏蔽,留 ChevronDown trigger 在 input 右侧。 */
 .gen-count-combo {
@@ -430,10 +428,6 @@
     border-color: var(--gen-border);
 }
 .gen-page .event-select-trigger:hover { border-color: var(--gen-border-strong); }
-.gen-page .event-select-trigger:focus-visible {
-    border-color: var(--gen-accent);
-    box-shadow: 0 0 0 3px var(--gen-accent-soft);
-}
 .gen-page .event-select-chevron { color: var(--gen-text-mute); }
 .gen-page .event-select-empty { color: var(--gen-text-mute); }
 .gen-page .event-select-popup {
@@ -540,7 +534,7 @@
 .gen-tn-controls .gen-btn-primary {
     height: 38px;
     box-sizing: border-box;
-}.gen-tn-comp-picker > .comp-picker-input:focus { border-color: var(--gen-accent); }
+}
 /* Import / Comp loaded 状态:比赛名展示块(国旗 + 本地化名),沿用 readonly input 的字号/粗细/居中 */
 .gen-tn-comp-display {
     height: 38px;
@@ -601,7 +595,6 @@
     resize: vertical;
     min-height: 100px;
 }
-.gen-tn-paste-area:focus { border-color: var(--gen-accent); }
 .gen-tn-paste-area::placeholder { color: var(--gen-text-mute); white-space: pre; }
 
 .gen-tn-event-list {

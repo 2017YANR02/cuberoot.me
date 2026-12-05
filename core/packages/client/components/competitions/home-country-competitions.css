@@ -30,10 +30,6 @@
   font-size: var(--competition-type-secondary);
   border-radius: var(--competition-radius-small);
 }
-.home-country-competitions .home-competition-search .comp-picker-input:focus-visible {
-  outline: 2px solid var(--ring);
-  box-shadow: none;
-}
 .home-country-competitions .home-competition-search :is(svg, .cubing-icon) { width: 1em; height: 1em; font-size: inherit; }
 
 .home-country-competitions .competition-list-layout {

@@ -60,7 +60,6 @@
 .solv-start-controls .solv-start-tier, .solv-start-controls .solv-start-copy { min-height: 44px; font: inherit; color: var(--foreground); background: var(--background); border: 1px solid var(--border-default); border-radius: 6px; padding: 8px 12px; }
 .solv-start-controls .solv-start-copy { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
 .solv-start summary { cursor: pointer; min-height: 44px; padding-block: 10px; }
-.solv-start :is(a, button, select, summary, pre):focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
 .solv-sec-head {
   display: flex;
   align-items: center;

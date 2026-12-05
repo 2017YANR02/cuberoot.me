@@ -122,10 +122,6 @@
   outline: none;
 }
 
-.cs-record-search-input:focus {
-  border-color: var(--accent);
-}
-
 .cs-record-search-input::placeholder {
   color: var(--muted);
 }
@@ -222,13 +218,6 @@
 .cs-record-place-button:hover .cs-record-place-name,
 .cs-record-place-button:focus-visible .cs-record-place-name {
   color: var(--accent);
-}
-
-.cs-record-place-button:focus-visible,
-.cs-record-count-button:focus-visible,
-.cs-record-detail-more:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
 }
 
 .cs-record-place {

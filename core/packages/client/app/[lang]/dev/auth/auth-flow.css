@@ -22,7 +22,6 @@
 .auth-map-page [id] { scroll-margin-top: 80px; }
 .auth-map-page a { color: var(--accent); text-underline-offset: 4px; }
 .auth-map-page a:hover { text-decoration: underline; }
-.auth-map-page :focus-visible { outline: 2px solid var(--ring); outline-offset: 4px; }
 
 .auth-workflow { margin-bottom: 36px; }
 .auth-workflow-heading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 8px 18px; margin-bottom: 16px; }

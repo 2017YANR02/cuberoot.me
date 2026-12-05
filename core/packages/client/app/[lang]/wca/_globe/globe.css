@@ -685,7 +685,6 @@
 }
 .globe-page .globe-search-input::placeholder { color: #6F7480; }
 .globe-page .globe-search-input:focus {
-    border-color: #E07752;
     background: rgba(255, 255, 255, 0.1);
 }
 .globe-page .globe-search-results {

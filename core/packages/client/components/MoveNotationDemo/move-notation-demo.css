@@ -55,10 +55,14 @@
   margin-top: 9px;
 }
 
+.move-notation-option:hover {
+  color: var(--accent);
+  outline: 1px solid transparent;
+}
+
 .move-notation-option:hover,
 .move-notation-option:focus-visible {
   color: var(--accent);
-  outline: 1px solid transparent;
 }
 
 .move-notation-options code {
@@ -151,11 +155,16 @@
 }
 
 .move-notation-square1-cell:hover,
-.move-notation-square1-cell:focus-visible,
 .move-notation-square1-cell.is-active {
   color: var(--foreground);
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+
+.move-notation-square1-cell:hover,
+.move-notation-square1-cell:focus-visible,
+.move-notation-square1-cell.is-active {
+  color: var(--foreground);
 }
 
 @media (max-width: 380px) {

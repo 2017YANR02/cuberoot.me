@@ -58,7 +58,7 @@ const CSS = `
 .deskpet-gallery-scene-name{display:block;font-weight:600;color:var(--foreground);}
 .deskpet-gallery-scene-description{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;overflow-wrap:anywhere;margin-top:5px;font-size:.72rem;color:var(--muted-foreground);}
 .deskpet-gallery-tile:hover .deskpet-gallery-scene-name{color:var(--accent);}
-.deskpet-gallery button:focus-visible{outline:2px solid var(--ring);outline-offset:3px;}
+
 .deskpet-story{max-width:600px;margin:0 auto;}
 .deskpet-story-art{position:relative;display:block;width:100%;height:min(42svh,350px);color-scheme:normal;}
 .deskpet-story-art object{width:100%;height:100%;pointer-events:none;}

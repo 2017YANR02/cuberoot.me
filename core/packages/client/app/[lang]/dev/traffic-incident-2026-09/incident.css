@@ -78,7 +78,6 @@
 .incident-disclosure summary:hover { color: var(--accent); }
 .incident-disclosure > div { padding-block: 0 12px; }
 .incident-disclosure p { margin: 0 0 8px; }
-.incident-page :is(a, summary):focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
 
 .incident-evidence { width: 100%; margin: 0; }
 .incident-chart-link {

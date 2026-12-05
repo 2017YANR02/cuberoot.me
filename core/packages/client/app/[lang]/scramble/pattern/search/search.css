@@ -140,11 +140,6 @@
   color: var(--foreground);
 }
 
-.psc-input:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 1px;
-}
-
 .psc-ex-error {
   margin-top: 8px;
   font-size: 0.8rem;

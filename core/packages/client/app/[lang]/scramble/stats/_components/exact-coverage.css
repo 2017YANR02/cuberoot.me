@@ -165,11 +165,6 @@
   background: color-mix(in srgb, var(--signal-success) 10%, transparent);
 }
 
-.exact-cov-cell.is-full:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: -2px;
-}
-
 /* 仅 0 步:有数但画不出图 —— 同样可点(跳过去看那一格能说什么) */
 .exact-cov-cell.is-zero .exact-cov-state {
   color: var(--signal-warning);
@@ -177,11 +172,6 @@
 
 .exact-cov-cell.is-zero:hover {
   background: color-mix(in srgb, var(--signal-warning) 10%, transparent);
-}
-
-.exact-cov-cell.is-zero:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: -2px;
 }
 
 /* 不适用:该阶段没有这个帧档 */

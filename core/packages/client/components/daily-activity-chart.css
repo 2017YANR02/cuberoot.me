@@ -51,11 +51,6 @@
   touch-action: pan-x;
 }
 
-.daily-activity-chart__scroll:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 3px;
-}
-
 .daily-activity-chart__canvas {
   display: block;
   width: max(100%, var(--daily-chart-width));
@@ -89,7 +84,6 @@
 .daily-activity-chart__bar.is-info { fill: var(--signal-info); }
 
 .daily-activity-chart__day { cursor: crosshair; outline: none; }
-.daily-activity-chart__day:focus-visible .daily-activity-chart__bar { stroke: var(--foreground); stroke-width: 1; }
 .daily-activity-chart__guide { stroke: color-mix(in srgb, var(--foreground) 28%, transparent); stroke-width: 1; stroke-dasharray: 3 4; }
 .daily-activity-chart__hit { fill: transparent; }
 

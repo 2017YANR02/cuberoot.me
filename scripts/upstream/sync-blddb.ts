@@ -55,10 +55,13 @@ export function syncBlddb({ root, upstream, skipPull = false, skipInstall = fals
       for (const file of filesUnder(join(source, 'src')).filter(path => /\.tsx?$/.test(path))) {
         const original = readUtf8(file);
         const matches = original.match(/(["']|\()\/images\//g);
-        if (!matches?.length) continue;
-        backups.set(file, original);
-        patchWrite(file, original.replace(/(["']|\()\/images\//g, `$1${basePath}/images/`));
-        imageHits += matches.length;
+        const patched = original
+          .replace(/(?:dark:)?focus:(?:border-(?:primary|transparent)|ring-(?:2|blue-500))(?=[\s"'`])/g, '')
+          .replace(/(["']|\()\/images\//g, `$1${basePath}/images/`);
+        if (patched === original) continue;
+        if (!backups.has(file)) backups.set(file, original);
+        patchWrite(file, patched);
+        imageHits += matches?.length ?? 0;
       }
       if (!imageHits) throw new Error('BLDDB image patch matched no /images/ references');
       const out = join(source, 'out');

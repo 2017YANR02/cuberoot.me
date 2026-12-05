@@ -70,12 +70,6 @@
   }
 }
 
-.more-menu-item:focus-visible,
-.more-menu-btn:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
-
 .more-menu-item:disabled {
   opacity: 0.45;
   cursor: not-allowed;

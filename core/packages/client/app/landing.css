@@ -126,10 +126,6 @@ body:has(.landing-page) { --landing-content-max: 1100px; }
     background: var(--muted);
     color: var(--foreground);
 }
-:is(.landing-page, .home-navigation-drawer) .landing-auth-btn.is-login:focus-visible {
-    outline: 2px solid var(--ring);
-    outline-offset: 2px;
-}
 :is(.landing-page, .home-navigation-drawer) .landing-auth-avatar {
     width: 22px;
     height: 22px;
@@ -428,10 +424,6 @@ body:is(:not([data-site-scenery]), [data-site-scenery=transparent]) .landing-pag
     color: inherit;
     text-decoration: none;
 }
-.landing-page :is(.landing-featured-news-target, .landing-history-feature):focus-visible {
-    outline: 2px solid var(--ring);
-    outline-offset: -2px;
-}
 .landing-page .landing-featured-news-icon {
     flex: none;
     color: var(--home-news-color);
@@ -526,10 +518,6 @@ body:is(:not([data-site-scenery]), [data-site-scenery=transparent]) .landing-pag
     :is(.home-navigation, .home-navigation-drawer) .landing-auth :is(.landing-auth-icon, .landing-auth-btn.is-avatar, .landing-calendar-link .landing-card):hover {
         transform: none;
     }
-}
-.landing-page .landing-card:focus-visible {
-    outline: 2px solid var(--ring);
-    outline-offset: 3px;
 }
 .landing-page :is(.landing-card, .rc-card, .recon-card, .ongoing-comps-chip).af-glass-surface {
     --landing-card-light: 7%;
@@ -1373,7 +1361,7 @@ body:is(:not([data-site-scenery]), [data-site-scenery=transparent]) .landing-pag
     width: 100%;
     min-width: 0;
     box-sizing: border-box;
-    /* Leave room for the hover lift and keyboard focus outline inside the scroller. */
+    /* Leave room for the hover lift inside the scroller. */
     padding: 6px;
     overflow-x: auto;
 }

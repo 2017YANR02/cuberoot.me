@@ -25,11 +25,6 @@
   transition: border-color 0.15s, box-shadow 0.15s;
 }
 
-.record-select-input:focus-visible {
-  border-color: color-mix(in srgb, var(--accent) 50%, transparent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 15%, transparent);
-}
-
 .record-select-input::placeholder {
   color: var(--faint-foreground);
 }

@@ -56,10 +56,6 @@
   padding: 7px 12px;
   font-size: 13px;
 }
-.wca-pp-host .wca-pp-input:focus {
-  border-color: rgba(0, 230, 255, 0.4);
-  outline: none;
-}
 
 /* NOTE: inline dropdown 面板——绝对定位在 input 下方 */
 .wca-pp-dropdown {

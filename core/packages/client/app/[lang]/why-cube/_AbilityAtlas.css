@@ -219,10 +219,6 @@
 .wc-atlas-ability:hover {
   border-color: color-mix(in srgb, var(--wc-atlas-tone) 44%, var(--border-default));
 }
-.wc-atlas-ability:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 3px;
-}
 
 .wc-atlas-card-topline {
   display: flex;

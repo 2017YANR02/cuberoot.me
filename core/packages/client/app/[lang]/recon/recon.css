@@ -120,10 +120,6 @@
   transition: border-color 0.2s;
 }
 
-.recon-filters .recon-filter-select:focus {
-  border-color: color-mix(in srgb, var(--accent) 50%, transparent);
-}
-
 .recon-stats-count {
   font-size: 0.8rem;
   color: var(--faint-foreground);
@@ -167,10 +163,6 @@
   font-family: var(--font-sans);
   outline: none;
   transition: border-color 0.2s;
-}
-
-.recon-search-input:focus {
-  border-color: color-mix(in srgb, var(--accent) 50%, transparent);
 }
 
 /* 窄屏：主切换同排，搜索收在筛选区末尾。 */
@@ -294,11 +286,6 @@
   padding: 4px 6px;
   color: var(--foreground);
   font-family: 'Roboto Mono', monospace;
-}
-
-.recon-range-filter .recon-range-input:focus {
-  outline: none;
-  border-color: color-mix(in srgb, var(--accent) 50%, transparent);
 }
 
 /* 单输入框范围 filter 旁边的 ~ 按钮 (iOS Safari decimal 键盘缺 ~) */

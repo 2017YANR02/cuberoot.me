@@ -9,7 +9,6 @@
 .viewButton { color: var(--muted-foreground); background: transparent; border: 1px solid transparent; border-radius: .5rem; padding: .4rem .65rem; min-height: 2.2rem; font: inherit; font-size: .83rem; cursor: pointer; }
 .viewButton[aria-pressed=true] { background: var(--accent-soft); color: var(--foreground); border-color: var(--border-strong); }
 .viewButton:hover { color: var(--foreground); }
-.viewButton:focus-visible, .zeroSlider:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .plotRow { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); align-items: center; gap: clamp(1.3rem, 3.2vw, 2.5rem); margin: 1.1rem 0 .8rem; }
 .plot { display: block; width: 100%; max-width: 438px; height: auto; margin-inline: auto; overflow: visible; }
 .strip { fill: color-mix(in srgb, var(--accent) 11%, transparent); }
@@ -27,7 +26,6 @@
 .ring { fill: none; stroke: transparent; stroke-width: 2; }
 .marker[aria-pressed=true] .ring, .marker:hover .ring { stroke: var(--accent); }
 .marker:focus-visible { outline: none; }
-.marker:focus-visible .ring { stroke: var(--ring); stroke-width: 3; }
 .controls { border-inline-start: 1px solid var(--border-default); padding-inline-start: clamp(1rem, 2.7vw, 2rem); min-width: 0; }
 .controls label { display: flex; align-items: baseline; justify-content: space-between; font-size: .86rem; font-weight: 600; }
 .controls label span { font-weight: 400; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }

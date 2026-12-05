@@ -5,7 +5,6 @@
 .cube-photo-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 24px 0 18px; }
 .cube-photo-action, .cube-photo-empty { display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 9px 13px; border: 1px solid var(--border-default); border-radius: 9px; background: var(--background); color: var(--foreground); font: inherit; font-size: 13px; cursor: pointer; }
 .cube-photo-action:hover { background: var(--muted); }
-.cube-photo-action:focus-visible, .cube-photo-empty:focus-visible, .cube-photo-copy:focus-visible, .cube-photo-expand:focus-visible, .cube-photo-retry:focus-visible, .cube-photo-details summary:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
 .cube-photo-action:disabled { opacity: .5; cursor: wait; }
 .cube-photo-action[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
 .cube-photo-action.cube-photo-primary { background: var(--primary); color: var(--primary-foreground); border-color: transparent; }
@@ -24,7 +23,6 @@
 .cube-photo-empty small { color: var(--muted-foreground); font-size: 12px; }
 .cube-photo-handle { touch-action: none; cursor: grab; }
 .cube-photo-handle:active { cursor: grabbing; }
-.cube-photo-handle:focus-visible { outline: none; stroke: var(--ring); stroke-width: 2; }
 .cube-photo-note, .cube-photo-details p { color: var(--muted-foreground); font-size: 13px; line-height: 1.6; }
 .cube-photo-details { margin-top: 24px; }
 .cube-photo-details summary { list-style: none; display: flex; gap: 6px; align-items: center; cursor: pointer; font-size: 13px; width: fit-content; }

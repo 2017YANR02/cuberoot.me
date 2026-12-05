@@ -4,7 +4,6 @@
 .sheet-back { display: grid; place-items: center; width: 34px; height: 34px; color: inherit; border-radius: calc(var(--radius) - 5px); }
 .sheet-back:hover { background: var(--muted); }
 .sheet-title-input { min-width: 140px; width: min(320px, 28vw); border: 0; border-bottom: 1px solid transparent; outline: 0; background: transparent; color: inherit; font: 600 1rem/1.3 inherit; }
-.sheet-title-input:focus:not(:read-only) { border-bottom-color: var(--primary); }
 .sheet-sync { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; color: var(--muted-foreground); font-size: .78rem; }
 .sheet-sync > span { width: 7px; height: 7px; border-radius: 50%; background: var(--muted-foreground); }
 .sheet-sync.is-connected > span { background: var(--signal-success); }
@@ -21,7 +20,6 @@
 .sheet-menu { position: relative; flex: 0 0 auto; }
 .sheet-menu-trigger { appearance: none; min-height: 28px; padding: 0 9px; border: 0; border-radius: calc(var(--radius) - 7px); background: transparent; color: inherit; font: inherit; font-size: .82rem; cursor: pointer; }
 .sheet-menu-trigger:hover, .sheet-menu-trigger[aria-expanded="true"] { background: var(--muted); }
-.sheet-menu-trigger:focus-visible, .sheet-menu-item:focus-visible, .sheet-tool:focus-visible, .sheet-tool-select:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .sheet-menu-panel { position: absolute; top: calc(100% + 3px); left: 0; z-index: 50; display: flex; align-items: stretch; flex-direction: column; width: max-content; min-width: 190px; max-width: min(330px, calc(100vw - 16px)); max-height: min(70vh, 560px); overflow-y: auto; padding: 5px; border: 1px solid var(--border-default); border-radius: calc(var(--radius) - 4px); background: var(--popover); color: var(--popover-foreground); box-shadow: 0 12px 32px color-mix(in srgb, var(--foreground) 18%, transparent); scrollbar-width: thin; /* anchored-panel: clamped */ }
 .sheet-menu-item { appearance: none; display: flex; align-items: center; flex: 0 0 auto; min-height: 33px; padding: 0 10px; border: 0; border-radius: calc(var(--radius) - 7px); background: transparent; color: inherit; text-align: left; text-decoration: none; font: inherit; font-size: .8rem; white-space: nowrap; cursor: pointer; }
 .sheet-menu-item:hover:not(:disabled) { background: var(--muted); }
@@ -40,7 +38,6 @@
 .sheet-tool-select.is-font { width: 78px; }
 .sheet-font-size-input { appearance: textfield; flex: 0 0 38px; width: 38px; height: 28px; padding: 0 3px; border: 1px solid var(--border-default); border-radius: calc(var(--radius) - 7px); outline: 0; background: transparent; color: inherit; text-align: center; font: .76rem/1 var(--font-mono, monospace); }
 .sheet-font-size-input::-webkit-inner-spin-button { appearance: none; }
-.sheet-font-size-input:focus-visible { border-color: var(--ring); }
 .sheet-symbol { font: 600 1rem/1 var(--font-mono, monospace); }
 .sheet-decimal-symbol { font: 600 .62rem/1 var(--font-mono, monospace); letter-spacing: -.06em; }
 .sheet-color-label { position: relative; display: inline-grid; place-items: center; flex: 0 0 auto; width: 32px; height: 32px; border-radius: calc(var(--radius) - 6px); color: inherit; cursor: pointer; }
@@ -53,7 +50,6 @@
 .sheet-fx { display: grid; place-items: center; flex: 0 0 38px; color: var(--muted-foreground); font: italic 600 .84rem/1 serif; }
 .sheet-formula-input { min-width: 0; flex: 1; border: 0; outline: 0; background: transparent; color: inherit; padding: 0 8px; font: .85rem/1.3 var(--font-mono, monospace); }
 .sheet-grid-scroll { min-height: 0; flex: 1; position: relative; overflow: auto; outline: none; background: var(--background); overscroll-behavior: contain; touch-action: pan-x pan-y; }
-.sheet-grid-scroll:focus-visible { box-shadow: inset 0 0 0 2px var(--ring); }
 .sheet-grid-canvas { position: relative; min-width: 100%; }
 .sheet-corner { position: sticky; top: 0; left: 0; z-index: 24; width: 46px; height: 26px; border-right: 1px solid var(--border-default); border-bottom: 1px solid var(--border-default); background: var(--muted); }
 .sheet-column-heads { position: sticky; top: 0; z-index: 20; height: 0; }

@@ -48,7 +48,6 @@
   border-bottom: 2px solid var(--border-strong);
   transition: border-color 0.15s ease;
 }
-.tt-search-row:focus-within { border-color: var(--accent); }
 .tt-search-row.is-invalid { border-color: var(--destructive); }
 .tt-scramble-input {
   min-width: 0;
@@ -143,7 +142,6 @@
   cursor: pointer;
 }
 .tt-color.is-on { border-color: var(--background); box-shadow: 0 0 0 2px var(--foreground); opacity: 1; }
-.tt-color:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
 
 .tt-result-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.55rem; margin-top: 0.25rem; }
 .tt-result-head h2 { margin: 0; font: 650 1.05rem/1.2 var(--font-sans); }

@@ -854,7 +854,6 @@ main { position: relative; z-index: 1; }
   outline: none;
   transition: border-color .2s;
 }
-.kx-playground-input .kx-playground-textarea:focus { border-color: var(--katex); }
 .kx-presets {
   display: flex; flex-wrap: wrap; gap: 6px;
 }

@@ -297,7 +297,6 @@
   border-color: var(--border-default);
   cursor: default;
 }
-.lbl-smart-page :is(button, select, a):focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 
 .lbl-smart-next-turn {
   display: flex;

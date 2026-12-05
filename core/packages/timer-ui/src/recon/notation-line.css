@@ -53,10 +53,13 @@
   text-underline-offset: 3px;
   cursor: pointer;
 }
+.recon-notation-list :is(.recon-comment-link, .sml-case-link):hover {
+  color: var(--accent);
+  text-decoration-style: solid;
+}
 .recon-notation-list :is(.recon-comment-link, .sml-case-link):hover,
 .recon-notation-list :is(.recon-comment-link, .sml-case-link):focus-visible {
   color: var(--accent);
-  text-decoration-style: solid;
 }
 
 /* 「当前招式」高亮——品牌橙,跟随光标(点击 / 方向键)。几何照搬 /sim 的

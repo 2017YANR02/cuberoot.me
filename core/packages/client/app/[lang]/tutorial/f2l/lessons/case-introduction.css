@@ -52,14 +52,12 @@
 .f2l-case-alignment-caption > span { display: block; }
 .f2l-case-reference-sheet .puzzle-art { max-width: min(116px, 26cqh); height: auto !important; aspect-ratio: 1; }
 .f2l-case-return-text { appearance: none; border: 0; background: transparent; padding: 8px 0; color: var(--accent); font: inherit; cursor: pointer; }
-.f2l-case-return-text:focus-visible { outline: 2px solid var(--ring); outline-offset: 4px; }
 .f2l-case-reference-sheet { position: relative; display: grid; justify-items: center; gap: 8px; margin: 0; padding: 12px 16px; border: 1px solid var(--border-default); border-radius: 2px 2px 14px 2px; background: linear-gradient(110deg, var(--card) 65%, color-mix(in srgb, var(--card) 94%, var(--foreground))); transform: perspective(900px) rotateY(-12deg) rotateZ(5deg); box-shadow: 2px 3px 0 var(--card), 3px 4px 0 var(--border-default), 10px 18px 22px -12px color-mix(in srgb, var(--foreground) 24%, transparent); }
 .f2l-case-reference-sheet::after { content: ''; position: absolute; right: 0; bottom: 0; width: 20px; height: 24px; border-radius: 0 0 14px 0; background: linear-gradient(135deg, transparent 40%, color-mix(in srgb, var(--foreground) 12%, var(--card)) 52%, var(--card) 72%, color-mix(in srgb, var(--foreground) 4%, var(--card))); pointer-events: none; }
 .f2l-basic-case-dialog .f2l-stage-list.f2l-case-stages { margin: 0; }
 .f2l-case-stage-moves { display: flex; gap: 12px; padding-left: 10px; }
 .f2l-case-move { appearance: none; border: 0; background: transparent; padding: 6px 10px; color: var(--foreground); font: inherit; cursor: pointer; }
 .f2l-case-move[aria-current='step'], .f2l-case-move:hover { color: var(--accent); }
-.f2l-case-move:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .f2l-case-reference-sheet figcaption { display: flex; align-items: center; gap: 8px; width: 100%; font-size: .875rem; color: var(--muted-foreground); }
 .f2l-case-reference-sheet figcaption span { margin-left: auto; color: var(--foreground); font-weight: 600; }
 .f2l-case-reference-sheet code { font-size: 1.25rem; word-spacing: .35em; }

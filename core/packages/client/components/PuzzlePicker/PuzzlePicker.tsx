@@ -290,7 +290,7 @@ export default function PuzzlePicker({
         <div ref={panelRef} className="pp-popup" id={popupId} role="menu" data-site-surface="popover">
           {groups.map((group) => (
             <div key={group.id} className="pp-group">
-              <div className="pp-group-title">{menuLabel(group.label)}</div>
+              {group.label && <div className="pp-group-title">{menuLabel(group.label)}</div>}
               <div className="pp-group-items">
                 {group.items.flatMap(item => item.children?.length ? item.children : [item]).map(item => itemAction ? (
                   <div key={item.id} className="country-pin-row">{renderItem(item)}{itemAction(item)}</div>

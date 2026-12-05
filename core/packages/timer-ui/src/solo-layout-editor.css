@@ -16,7 +16,7 @@
   pointer-events: none;
   transition: border-color 160ms, box-shadow 160ms;
 }
-.solo-layout-handles:has(button:hover, button:focus-visible, button:active) {
+.solo-layout-handles:has(button:hover, button:active) {
   border-color: color-mix(in srgb, var(--foreground) 44%, transparent);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--foreground) 4%, transparent);
 }
@@ -36,7 +36,6 @@
   user-select: none;
   cursor: ns-resize;
 }
-.solo-layout-handle:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; border-radius: 12px; }
 .solo-layout-handle--move { inset: 0; align-items: flex-start; }
 .solo-layout-grip {
   display: grid;
@@ -96,6 +95,4 @@
 .solo-layout-reset { width: 36px; padding: 0; color: var(--muted-foreground); background: transparent; }
 .solo-layout-reset:hover { color: var(--foreground); background: var(--muted); }
 .solo-layout-done { padding-inline: 14px; color: var(--background); background: var(--foreground); font-weight: 600; }
-.solo-layout-reset:focus-visible,
-.solo-layout-done:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .solo-layout-handles { transition: none; } }

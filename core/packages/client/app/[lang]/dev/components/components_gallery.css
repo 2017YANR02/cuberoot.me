@@ -28,7 +28,6 @@
   border-radius: 8px;
   padding: 7px 10px;
 }
-.cg-input:focus { outline: none; border-color: var(--ring); }
 .cg-num { width: 84px; }
 .cg-flag-row { font-size: 0; }
 .cg-flag { font-size: 26px; }

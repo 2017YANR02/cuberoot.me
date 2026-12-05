@@ -69,7 +69,6 @@
 .rr-time-note .rr-actions .rr-time-primary { color:var(--primary-foreground); background:var(--primary); border-color:var(--primary); }
 .rr-timeline-player { margin-top:12px; }
 .rr-time-close { display:grid; place-items:center; padding:6px; border:0; border-radius:6px; background:var(--muted); color:var(--foreground); }
-.rr-time-note :is(button,a):focus-visible { outline:2px solid var(--ring); outline-offset:1px; }
 
 .rr-exec-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); margin-block:14px; border-block:1px solid var(--border-default); }
 .rr-exec-lane { min-width:0; padding:12px 12px 10px 0; }

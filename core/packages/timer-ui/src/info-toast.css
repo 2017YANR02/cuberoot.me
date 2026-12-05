@@ -40,11 +40,6 @@
 
 .timer-info-toast-undo:hover { background: var(--shell-hover); }
 
-.timer-info-toast-undo:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 1px;
-}
-
 @media (max-width: 360px) {
   .timer-info-toast {
     align-items: flex-start;

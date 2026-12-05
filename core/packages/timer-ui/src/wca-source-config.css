@@ -69,12 +69,6 @@
   appearance: none;
 }
 
-.timer-wca-competition-input:focus {
-  border-color: var(--ring);
-  outline: none;
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ring) 22%, transparent);
-}
-
 .timer-wca-clear {
   display: inline-grid;
   place-items: center;
@@ -99,11 +93,6 @@
 
 .timer-wca-clear:where(:not(:disabled)):hover {
   background: color-mix(in srgb, var(--foreground) 7%, transparent);
-}
-
-.timer-wca-clear:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: -4px;
 }
 
 .timer-wca-clear:disabled {
@@ -267,11 +256,6 @@
 .timer-wca-source-retry:disabled {
   cursor: default;
   opacity: 0.5;
-}
-
-.timer-wca-source-retry:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
 }
 
 .timer-wca-round-groups {

@@ -116,21 +116,6 @@
   color: var(--foreground);
   font-weight: 600;
 }
-.settings-modal :where(
-  .settings-category-button,
-  .settings-header-button,
-  .settings-row-control-input,
-  .settings-row-control-select,
-  .settings-category-select,
-  .cstimer-target-select,
-  .hint-btn,
-  .keymap-bind-btn,
-  .pill-toggle,
-  .country-input-field
-):focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
 .settings-category-picker { display: none; }
 .settings-main {
   box-sizing: border-box;
@@ -225,7 +210,6 @@
 .settings-modal .settings-disclosure > summary::-webkit-details-marker { display: none; }
 .settings-modal .settings-disclosure > summary > svg { flex: none; transition: transform 140ms; }
 .settings-modal .settings-disclosure[open] > summary > svg { transform: rotate(90deg); }
-.settings-modal .settings-disclosure > summary:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .settings-modal .settings-disclosure > p { line-height: 1.6; color: var(--muted-foreground); }
 .settings-modal .settings-row-control > :disabled { opacity: .5; cursor: not-allowed; }
 .settings-modal .settings-row-label {
@@ -467,6 +451,5 @@
 .settings-modal .timer-settings-action svg { flex: none; color: var(--muted-foreground); }
 .settings-modal .timer-settings-action + .timer-settings-action { border-top: 1px solid var(--border-default); }
 .settings-modal .timer-settings-action:hover:not(:disabled) { background: var(--muted); }
-.settings-modal .timer-settings-action:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .settings-modal .timer-settings-action:disabled { opacity: .45; cursor: not-allowed; }
 .settings-modal .timer-settings-action-danger { width: 100%; color: var(--destructive); }

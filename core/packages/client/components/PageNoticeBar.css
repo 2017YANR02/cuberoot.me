@@ -82,7 +82,6 @@ html[data-theme=dark] {
 .page-notice:has(> .page-notice-target):is(:hover, :focus-within) {
   background: color-mix(in srgb, var(--pn-color) 21%, transparent);
 }
-.page-notice-target:focus-visible { outline-offset: -2px; }
 .page-notice-icon, .page-notice-arrow { flex: none; color: var(--pn-color); }
 .page-notice-edit { margin-inline-start: 4px; }
 
@@ -185,7 +184,6 @@ body[data-site-scenery] .page-notice-editor[data-site-surface='popover'] {
   padding: 6px 9px;
 }
 textarea.page-notice-input { resize: vertical; min-height: 64px; }
-.page-notice-input:focus { outline: none; border-color: var(--ring); }
 
 .page-notice-editor-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; }
 .page-notice-datetime { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }

@@ -26,7 +26,6 @@
   cursor: pointer;
 }
 .ns-name-select:hover { border-color: var(--border-strong); }
-.ns-name-select:focus-visible { outline: none; border-color: var(--accent); }
 
 /* ── 分布(复用 DiscreteHistogram)──
    把图表组件期望的局部 token 桥接到 /wca 全局 token;

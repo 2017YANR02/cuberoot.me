@@ -100,8 +100,6 @@ body:has(.music-page) .cr-metro[data-mode="music"] { display: none; }
 }
 .music-genre-select { width: max-content; max-width: 100%; padding-right: 22px; }
 .music-search-input { border: 0; border-radius: 10px; padding-left: 12px; background: var(--muted); font-size: 16px; }
-.music-search-input:focus,
-.music-genre-select:focus { border-color: var(--accent); }
 
 .music-track-list {
   min-height: 0;
@@ -315,7 +313,6 @@ body:has(.music-page) .cr-metro[data-mode="music"] { display: none; }
 .music-current-more { width: min(100%, 380px); }
 .music-current-more summary { margin-left: auto; }
 .music-play-error { margin: 8px 0 0; color: var(--destructive); font-size: 13px; }
-.music-page :is(button, summary, a, input, select):focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
 
 .music-primary-button,
 .music-text-button,
@@ -417,7 +414,6 @@ body:has(.music-page) .cr-metro[data-mode="music"] { display: none; }
   outline: none;
 }
 textarea.music-editor-control { resize: vertical; line-height: 1.55; }
-.music-editor-control:focus { border-color: var(--accent); }
 .music-editor-control:read-only { opacity: .66; }
 
 .music-file-picker {

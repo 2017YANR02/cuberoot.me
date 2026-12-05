@@ -63,11 +63,6 @@
   border-radius: 6px;
   padding: 8px 10px;
 }
-.roux-fav-add-input:focus {
-  outline: none;
-  border-color: var(--ring);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ring) 35%, transparent);
-}
 
 /* Site scenery: preserve the original surface when scenery is disabled. */
 @media screen {

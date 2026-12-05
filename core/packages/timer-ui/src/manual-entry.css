@@ -79,21 +79,6 @@
   resize: vertical;
 }
 
-.timer-manual-entry__input:focus,
-.timer-manual-entry__textarea:focus {
-  outline: 2px solid var(--signal-info, var(--ring));
-  outline-offset: 1px;
-  border-color: var(--signal-info, var(--ring));
-}
-
-@supports (color: color-mix(in srgb, black, white)) {
-  .timer-manual-entry__input:focus,
-  .timer-manual-entry__textarea:focus {
-    outline-color: color-mix(in srgb, var(--signal-info, var(--ring)) 45%, transparent);
-    border-color: color-mix(in srgb, var(--signal-info, var(--ring)) 45%, transparent);
-  }
-}
-
 .timer-manual-entry__input[aria-invalid="true"],
 .timer-manual-entry__textarea[aria-invalid="true"] {
   border-color: var(--destructive);
@@ -201,11 +186,6 @@
   .timer-manual-entry__action--primary:active:not(:disabled) {
     background: color-mix(in srgb, var(--signal-info, var(--accent)) 22%, transparent);
   }
-}
-
-.timer-manual-entry__action:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
 }
 
 .timer-manual-entry__action:disabled {

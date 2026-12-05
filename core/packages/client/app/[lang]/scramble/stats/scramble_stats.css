@@ -83,10 +83,6 @@
 .scramble-stats-select:hover {
   border-color: var(--border-strong);
 }
-.scramble-stats-select:focus {
-  outline: none;
-  border-color: var(--accent);
-}
 
 .scramble-stats-puzzle-meta {
   display: inline-flex;
@@ -846,10 +842,6 @@ a.scramble-timeline-scramble:hover {
   border-radius: 8px;
   font: inherit;
   font-size: 0.8rem;
-}
-.scramble-stats-fulllist-input:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
 }
 /* 日期范围复用共享 DateRangeInput,这里只管筛选栏里的占位。 */
 .scramble-stats-fulllist-daterange {

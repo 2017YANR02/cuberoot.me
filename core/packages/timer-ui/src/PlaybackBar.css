@@ -137,11 +137,6 @@ select.playback-speed-select {
   cursor: pointer;
 }
 
-select.playback-speed-select:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: -2px;
-}
-
 select.playback-speed-select:disabled {
   color: var(--muted-foreground);
   cursor: default;

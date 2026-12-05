@@ -61,10 +61,6 @@
     outline: none;
     transition: border-color 0.15s, box-shadow 0.15s;
 }
-.competition-search-toolbar .search-box-comp .comp-picker-input:focus {
-    border-color: var(--accent);
-    box-shadow: 0 0 0 3px var(--accent-soft);
-}
 .competition-search-toolbar .country-filter {
     width: auto;
     min-width: 200px;

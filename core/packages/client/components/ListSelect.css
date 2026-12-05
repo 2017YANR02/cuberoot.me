@@ -20,10 +20,6 @@
   transition: border-color 0.15s, box-shadow 0.15s;
 }
 
-.list-select-trigger:focus-visible {
-  border-color: color-mix(in srgb, var(--accent) 50%, transparent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 15%, transparent);
-}
 
 .list-select-current {
   display: inline-flex;
@@ -130,7 +126,6 @@ img.list-select-flag { object-fit: cover; }
 .list-select-item:has(.list-select-item-text) { padding: 12px; min-height: 64px; }
 .list-select-popup:has(.list-select-search-row > svg),
 .wca-relation-filter-popup:has(.list-select-search-row > svg) { width: min(440px, calc(100vw - 24px)); }
-.list-select-search:focus { border-color: color-mix(in srgb, var(--accent) 50%, transparent); }
 
 .list-select-list {
   max-height: 320px;

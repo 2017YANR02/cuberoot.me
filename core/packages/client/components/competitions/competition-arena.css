@@ -259,7 +259,6 @@ body:has(.competition-arena) .clawd-deskpet { display: none; }
   padding-inline: .75rem;
   font-size: inherit;
 }
-.competition-gesture-toggle:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .competition-gesture-list {
   display: grid;
   grid-template-columns: fit-content(7rem) minmax(0, 1fr);

@@ -28,8 +28,6 @@
 
 .bt-cube-option:hover:not(:disabled) { background: var(--muted); }
 .bt-cube-option[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 10%, transparent); }
-.bt-cube-option:focus-visible,
-.training-cube-previews:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .bt-cube-option:disabled { cursor: default; opacity: .55; }
 .bt-cube-number {
   display: inline-flex;

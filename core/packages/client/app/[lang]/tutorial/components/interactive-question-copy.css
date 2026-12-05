@@ -234,10 +234,6 @@ li[aria-current='step'] > .course-move-cue { border-color: var(--accent); backgr
   min-block-size: 44px;
   font-size: 1.125rem;
 }
-.course-demo-dialog[data-hand-toggle] .course-move-cue:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: -2px;
-}
 .course-demo-dialog[data-hand-toggle] [aria-current='step'] code { color: var(--foreground); }
 .course-demo-hands.bool-toggle {
   display: flex;

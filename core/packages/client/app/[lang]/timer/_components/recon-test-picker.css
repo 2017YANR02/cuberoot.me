@@ -25,7 +25,6 @@
 .recon-test-item small { flex: none; }
 .recon-test-pages { justify-content: space-between; margin-block: 8px; }
 .recon-test-panel :is(.recon-test-control, .recon-test-item, .recon-test-use):disabled { opacity: .45; cursor: default; }
-.recon-test-panel :is(.recon-test-control, .recon-test-item, .recon-test-use):focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .recon-test-selected { border-top: 1px solid var(--border-default); padding-top: 10px; }
 .recon-test-selected p, .recon-test-selected pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; line-height: 1.5; }
 .recon-test-selected pre { max-height: 200px; overflow-y: auto; }
@@ -52,7 +51,6 @@
   display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px;
   border: 0; background: transparent; color: inherit; cursor: pointer;
 }
-.recon-test-reference-close:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 @media (max-width: 900px) {
   .recon-test-reference { top: auto; bottom: 12px; left: 12px; width: min(380px, calc(100vw - 24px)); max-height: 30dvh; }
 }

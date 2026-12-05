@@ -26,13 +26,6 @@
 
 .timer-history-row:hover { background: var(--shell-hover); }
 
-.timer-history-row:focus-visible {
-  position: relative;
-  z-index: 1;
-  outline: 2px solid var(--ring);
-  outline-offset: -2px;
-}
-
 .timer-history-row .idx {
   color: var(--faint-foreground);
   font-size: 11px;
@@ -148,11 +141,6 @@
 .timer-history-quick-item:hover:not(:disabled),
 .timer-history-quick-item:focus-visible { background: var(--shell-hover); }
 
-.timer-history-quick-item:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: -2px;
-}
-
 .timer-history-quick-item:disabled {
   opacity: 0.45;
   cursor: not-allowed;
@@ -264,11 +252,6 @@
   font-size: 13px;
   line-height: 1.5;
   resize: vertical;
-}
-
-.timer-history-comment-textarea:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 1px;
 }
 
 .timer-history-comment-textarea:disabled {

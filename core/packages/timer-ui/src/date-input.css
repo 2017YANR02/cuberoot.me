@@ -80,11 +80,6 @@ input[type='search']:has(~ .clear-btn)::-webkit-search-cancel-button {
   padding-right: 11px;
 }
 
-.date-input:focus-within .date-input__display {
-  border-color: var(--ring);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ring) 20%, transparent);
-}
-
 .date-input[data-disabled] .date-input__display,
 .date-input[data-readonly] .date-input__display {
   background: color-mix(in srgb, var(--foreground) 4%, var(--background));
@@ -183,14 +178,6 @@ input[type='search']:has(~ .clear-btn)::-webkit-search-cancel-button {
 .date-input__calendar-today:hover,
 .date-input__calendar-day:hover:not(:disabled) {
   background: color-mix(in srgb, var(--foreground) 8%, transparent);
-}
-
-.date-input__calendar-nav:focus-visible,
-.date-input__calendar-today:focus-visible,
-.date-input__calendar-day:focus-visible,
-.date-input__calendar-select:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--ring) 65%, transparent);
-  outline-offset: 1px;
 }
 
 .date-input__calendar-nav:disabled,

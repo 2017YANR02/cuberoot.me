@@ -385,11 +385,6 @@
   resize: vertical;
 }
 
-.fieldControl:focus {
-  border-color: var(--ring);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 14%, transparent);
-}
-
 .fieldWide {
   grid-column: 1 / -1;
 }
@@ -657,9 +652,15 @@
 }
 
 .promptChoice:hover,
-.promptChoice:focus-visible,
 .promptChoice[aria-pressed='true'] {
   border-color: var(--accent);
+  background: var(--accent-soft);
+  color: color-mix(in srgb, var(--accent) 82%, var(--foreground));
+}
+
+.promptChoice:hover,
+.promptChoice:focus-visible,
+.promptChoice[aria-pressed='true'] {
   background: var(--accent-soft);
   color: color-mix(in srgb, var(--accent) 82%, var(--foreground));
 }
@@ -690,11 +691,6 @@
   font-size: 0.8rem;
   line-height: 1.55;
   resize: vertical;
-}
-
-.promptTextarea:focus {
-  border-color: var(--ring);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 14%, transparent);
 }
 
 .promptActions {

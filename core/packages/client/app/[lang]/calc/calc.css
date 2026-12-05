@@ -1,6 +1,6 @@
 @reference "../../../components/glass-utilities.css";
 /* NOTE: HTH Grapher 全局样式
-   从原 index.html <style> 提取 + 新增 DOM/SVG 布局样式 */.calc-page .calc-input,
+   从原 index.html \3c style> 提取 + 新增 DOM/SVG 布局样式 */.calc-page .calc-input,
 .calc-page .calc-btn {
     color: inherit;
 }
@@ -93,11 +93,6 @@
 .calc-page .calc-source-link:hover {
     color: var(--accent);
 }
-
-.calc-page .calc-source-link:focus-visible {
-    outline: 2px solid var(--ring);
-    outline-offset: 2px;
-}
 .calc-page .calc-title-help {
     flex-shrink: 0;
     align-self: center;
@@ -177,11 +172,6 @@
 
 .calc-page .calc-live-leave:hover {
     color: var(--foreground);
-}
-
-.calc-page :is(.calc-mode-toggle, .calc-live-leave):focus-visible {
-    outline: 2px solid var(--ring);
-    outline-offset: 2px;
 }
 
 @media (max-width: 600px) {
@@ -340,21 +330,7 @@
     color: var(--destructive);
 }
 
-.calc-page .time-cell:focus {
-    border-color: var(--ring);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--ring) 30%, transparent);
-}
-
 /* NOTE: 选手 A 橙色系高亮，选手 B 蓝色系高亮 */
-.calc-page .player-a .time-cell:focus {
-    border-color: color-mix(in srgb, var(--calc-a) 80%, transparent);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--calc-a) 20%, transparent);
-}
-
-.calc-page .player-b .time-cell:focus {
-    border-color: color-mix(in srgb, var(--calc-b) 80%, transparent);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--calc-b) 20%, transparent);
-}
 
 /* NOTE: Target Avg 格 — 透明边框保持与普通格子完全相同的盒模型 */
 .calc-page .tavg-cell {
@@ -1153,11 +1129,6 @@
 .calc-page .me-menu-item:hover,
 .calc-page .me-menu-item:focus-visible {
     background: color-mix(in srgb, var(--foreground) 8%, transparent);
-}
-
-.calc-page .me-menu-item:focus-visible {
-    outline: 2px solid var(--ring);
-    outline-offset: -2px;
 }
 
 /* Site scenery: preserve the original surface when scenery is disabled. */

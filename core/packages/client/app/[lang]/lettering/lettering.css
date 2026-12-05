@@ -100,8 +100,6 @@
   font: inherit;
   font-size: 1.4rem;
 }
-.lettering-input-wrap .lettering-character-input:focus-visible,
-.lettering-generate:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .lettering-generate {
   min-height: 44px;
   border: 0;

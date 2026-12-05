@@ -81,9 +81,6 @@
   outline: none;
 }
 .directory-search-input { height: 42px; padding: 0 38px 0 12px; }
-.directory-search-input:focus,
-.directory-kind-control:focus,
-.directory-field-control:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .directory-kind-filter {
   display: flex;
   flex-direction: column;

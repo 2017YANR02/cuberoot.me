@@ -258,11 +258,6 @@
   text-decoration: none;
 }
 
-.forum-forum-row:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 4px;
-}
-
 .forum-forum-icon { color: var(--accent); }
 
 .forum-forum-main { min-width: 0; overflow-wrap: anywhere; }
@@ -960,7 +955,6 @@ a.forum-post-author-name:hover { color: var(--accent); }
   border-radius: 8px;
   padding: 6px 10px;
 }
-.forum-title-input:focus { outline: none; border-color: var(--ring); }
 
 .forum-sort-select {
   font: inherit;

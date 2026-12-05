@@ -30,7 +30,6 @@
   padding: 4px 10px;
   cursor: pointer;
 }
-.cut-shape:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 
 .cut-group {
   display: flex;
@@ -69,7 +68,6 @@
   padding: 3px 6px;
   text-align: right;
 }
-.cut-num:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 
 .cut-del,
 .cut-add {
@@ -117,7 +115,7 @@
   border-radius: 6px;
   padding: 4px 8px;
 }
-.cut-desc:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; color: var(--foreground); }
+.cut-desc:focus-visible { color: var(--foreground); }
 
 @media (max-width: 480px) {
   .cut-num { width: 54px; }

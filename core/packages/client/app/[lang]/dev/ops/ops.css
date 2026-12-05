@@ -345,12 +345,6 @@
   box-sizing: border-box;
   transition: border-color .2s;
 }
-.ops-field .ops-field-input:focus,
-.ops-field .ops-field-textarea:focus,
-.ops-field .ops-field-select:focus {
-  outline: none;
-  border-color: var(--ops-accent);
-}
 .ops-field .ops-field-textarea { resize: vertical; line-height: 1.6; }
 .ops-field-mono { font-family: var(--ops-mono) !important; font-size: 13px !important; }
 .ops-field .ops-field-select:disabled { opacity: .55; cursor: not-allowed; }

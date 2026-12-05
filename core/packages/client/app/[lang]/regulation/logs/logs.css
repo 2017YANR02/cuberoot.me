@@ -32,6 +32,5 @@
 .reg-logs-body pre { overflow: auto; }
 .reg-logs-supplement { border-top: 1px solid var(--border-default); margin-top: 38px; padding-top: 30px; }
 .reg-logs-supplement > h3 { font-size: 23px; margin: 12px 0 24px; }
-.reg-logs-kind:focus-visible, .reg-logs-entry:focus-visible, .reg-logs-search:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
 @media(max-width: 900px) { .reg-logs-reader { grid-template-columns: 230px minmax(0, 1fr); gap: 24px; } .reg-logs-columns-compare { grid-template-columns: minmax(0, 1fr); } }
 @media(max-width: 640px) { .reg-logs-reader { grid-template-columns: minmax(0, 1fr); } .reg-logs-list { position: static; max-height: 240px; border-right: 0; border-bottom: 1px solid var(--border-default); padding: 0 0 12px; } .reg-logs-kinds { width: 100%; } .reg-logs-kind { flex: 1; } .reg-logs-controls { gap: 12px; } }

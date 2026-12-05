@@ -16,3 +16,19 @@
 /* These upstream controls have intentionally circular silhouettes. */
 :where(.rounded-full, .callback-msg .spinner, .wca-pp-spinner, .lds-ellipsis div, #astouch > span),
 .slider.round::before { corner-shape: round; }
+
+/* The site and standalone tools share the same browser focus reset. */
+@layer site-action-focus {
+  :where(:focus) { outline: none; }
+
+  /* Imported controls also draw rings on their wrappers and slider thumbs. */
+  :is([class^="af-"], [class*=" af-"], [class^="lg-"], [class*=" lg-"],
+      .lg-radio input, .lg-stepper button, .staff-workspace *):focus-visible,
+  .lg-select:has(select:focus-visible),
+  .lg-slider:has(input:focus-visible) .lg-slider-thumb {
+    outline: none !important;
+  }
+  :where([class~="focus:ring-2"], [class~="focus-visible:ring-2"]):focus {
+    --tw-ring-shadow: 0 0 transparent !important;
+  }
+}

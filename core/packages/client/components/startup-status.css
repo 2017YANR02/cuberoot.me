@@ -128,11 +128,6 @@
   background: color-mix(in srgb, var(--primary) 88%, black);
 }
 
-.app-startup-button:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
-
 .app-startup-copied {
   color: var(--signal-success);
   font-size: 13px;

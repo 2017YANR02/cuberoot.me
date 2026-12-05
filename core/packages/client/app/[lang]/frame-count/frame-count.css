@@ -565,7 +565,6 @@
   outline: none;
   cursor: pointer;
 }
-.fc-solve-select:focus { border-color: color-mix(in srgb, var(--foreground) 35%, transparent); }
 
 .fc-solve-header .fc-toolbar-time {
   height: 32px !important;
@@ -909,7 +908,6 @@
   width: 100px;
   transition: border-color 0.2s;
 }
-.fc-tab-input:focus { border-color: color-mix(in srgb, var(--foreground) 35%, transparent); }
 .fc-tab-input::-webkit-inner-spin-button,
 .fc-tab-input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 .fc-tab-input[type=number] { -moz-appearance: textfield; appearance: textfield; }
@@ -925,7 +923,6 @@
   outline: none;
   cursor: pointer;
 }
-.fc-tab-select:focus { border-color: color-mix(in srgb, var(--foreground) 35%, transparent); }
 
 .fc-tab-btn {
   display: inline-flex;
@@ -1457,10 +1454,6 @@
 }
 
 /* Keep keyboard focus visible across themes. */
-.frame-count-page :is(button, a, input, select):focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
 .fc-video-wrapper { background: #000; }
 .fc-solve-band-mark { color: var(--accent-foreground); }
 .fc-modal { max-width: calc(100vw - 24px); box-sizing: border-box; }

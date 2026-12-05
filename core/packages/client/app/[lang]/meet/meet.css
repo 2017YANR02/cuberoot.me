@@ -416,11 +416,6 @@ body:has(.meet-live) .clawd-deskpet {
   text-transform: uppercase;
 }
 
-.meet-code-input:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 1px;
-}
-
 /* 一行里的控件紧凑靠左,不塞 spacer 把最后一个推到行尾。 */
 .meet-row {
   display: flex;

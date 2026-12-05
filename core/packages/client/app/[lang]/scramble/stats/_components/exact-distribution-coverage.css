@@ -38,9 +38,6 @@
   font: inherit;
   padding: 0.15rem 0;
 }
-.exact-distribution-coverage-search:focus-within {
-  outline: 1px solid var(--ring);
-}
 .exact-distribution-coverage-query:focus {
   outline: none;
 }

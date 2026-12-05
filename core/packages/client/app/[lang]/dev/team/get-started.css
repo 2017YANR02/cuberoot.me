@@ -14,7 +14,6 @@
 .staff-start .staff-start-action { display: inline-flex; justify-content: center; align-items: center; flex-shrink: 0; min-height: 38px; padding: 8px 16px; border: 0; border-radius: 999px; background: var(--primary); color: var(--primary-foreground); font: inherit; font-size: .82rem; font-weight: 500; text-decoration: none; cursor: pointer; transition: opacity .15s; }
 .staff-start .staff-start-action:hover { opacity: .8; }
 .staff-start .staff-start-action:disabled { opacity: .45; cursor: wait; }
-.staff-start :is(button, a, summary, input, select):focus-visible { outline: 2px solid var(--ring); outline-offset: 4px; }
 .staff-start summary { cursor: pointer; }
 .staff-start :is(.staff-start-instructions, .staff-start-disclosure) > summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; list-style: none; }
 .staff-start :is(.staff-start-instructions, .staff-start-disclosure) > summary::-webkit-details-marker { display: none; }

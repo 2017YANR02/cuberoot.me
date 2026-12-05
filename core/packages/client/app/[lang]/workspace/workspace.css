@@ -29,7 +29,6 @@
 .workspace-check-folder > summary { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px; list-style: none; cursor: pointer; border-radius: 8px; }
 .workspace-check-folder > summary::-webkit-details-marker { display: none; }
 .workspace-check-folder > summary:is(:hover, :active) { background: var(--muted); }
-.workspace-check-folder > summary:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .workspace-check-folder > summary > svg { flex-shrink: 0; color: var(--muted-foreground); }
 .workspace-check-folder-name { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
 .workspace-check-count { flex-shrink: 0; color: var(--muted-foreground); font-size: 14px; font-variant-numeric: tabular-nums; }
@@ -40,7 +39,6 @@
 .workspace-check-folder > .workspace-check-items { margin: 0 0 8px 14px; padding-inline-start: 18px; border-inline-start: 1px solid var(--border-default); }
 .workspace-add-item { display: flex; align-items: center; gap: 4px; padding: 0 2px 0 12px; border: 1px solid var(--input); border-radius: 8px; background: var(--background); }
 .workspace-add-input { flex: 1; min-width: 0; height: 44px; padding: 0; border: 0; background: transparent; color: var(--foreground); font: inherit; }
-.workspace-add-item:focus-within { outline: 2px solid var(--ring); outline-offset: 2px; }
 .staff-workspace .workspace-add-input:focus-visible { outline: none; }
 
 .workspace-schedule-heading { justify-content: space-between; margin-bottom: 12px; }
@@ -80,7 +78,6 @@
 .workspace-lane-toggle svg { flex-shrink: 0; }
 .workspace-lane-toggle span { overflow: hidden; white-space: nowrap; }
 .workspace-lane-toggle:active { transform: translateY(1px); }
-.workspace-lane-toggle:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .workspace-gantt-bar.workspace-gantt-phase { height: 28px; background: color-mix(in srgb, var(--gantt-color) 32%, var(--background)); border: 0; }
 .workspace-gantt-phase:active { transform: translateY(-50%) scaleY(.92); }
 .workspace-gantt-key-label { position: absolute; top: 50%; transform: translate(12px, -50%); max-width: min(280px, 45%); overflow: hidden; white-space: nowrap; font-size: 14px; font-weight: 600; color: var(--gantt-color); pointer-events: none; }
@@ -110,7 +107,6 @@
 .workspace-gantt-bar:disabled, .workspace-gantt-milestone:disabled { opacity: 1; cursor: default; }
 .workspace-gantt-row.is-done .workspace-task-label > span { text-decoration: line-through; color: var(--muted-foreground); }
 .workspace-gantt-today { position: absolute; inset-block: 0; border-left: 1px dashed var(--destructive); pointer-events: none; z-index: 1; }
-.workspace-gantt-scroll:focus-visible, .workspace-task-label:focus-visible, .workspace-gantt-bar:focus-visible, .workspace-gantt-milestone:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 @media (max-width: 600px) {
   .workspace-gantt { --gantt-label-width: 136px; }
   .workspace-toolbar .staff-field { max-width: 100%; }
@@ -370,13 +366,11 @@
 .workspace-task-list .workspace-check-count { margin-inline-start: auto; padding-inline-start: 12px; }
 .workspace-task-text { appearance: none; border: 0; background: transparent; color: inherit; font: inherit; text-align: start; padding: 8px 0; cursor: text; }
 .workspace-task-text:disabled { opacity: 1; cursor: default; }
-.workspace-task-text:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .workspace-add-task { appearance: none; border: 0; background: transparent; color: var(--muted-foreground); font: inherit; padding: 10px 0; margin-inline-start: 24px; cursor: pointer; }
 .workspace-add-task:hover { color: var(--accent); }
 .workspace-add-task:disabled { opacity: .5; cursor: default; }
 .workspace-task-list .workspace-inline-form { flex: 1; min-width: 0; margin: 4px 0; }
 .workspace-task-list .workspace-add-item { max-width: none; margin: 0; }
-.workspace-task-list .workspace-add-item:focus-within { outline: none; border-color: var(--ring); }
 .workspace-task-list .workspace-add-input { flex: 1; min-width: 0; border: 0; background: transparent; }
 .workspace-check-bulk { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
 .workspace-checklist-toolbar { align-items: center; }

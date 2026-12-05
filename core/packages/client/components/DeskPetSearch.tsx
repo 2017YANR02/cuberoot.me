@@ -61,7 +61,7 @@ body:has(.deskpet-navigation .appearance-menu) .accent-color-menu{z-index:100030
 .deskpet-navigation-header .af-nav-toggle{margin:0;}
 .deskpet-home-logo{display:flex;align-items:center;justify-content:center;flex:none;width:44px;height:44px;margin-left:auto;}
 .deskpet-home-logo img{display:block;height:24px;width:auto;}
-.deskpet-home-logo:focus-visible{outline:2px solid var(--ring);outline-offset:-2px;border-radius:8px;}
+
 /* Native-window control colors sampled from the supplied macOS reference;
    this control keeps its red appearance independently of the site palette. */
 .deskpet-navigation-header .deskpet-workspace-close{
@@ -77,7 +77,7 @@ body:has(.deskpet-navigation .appearance-menu) .accent-color-menu{z-index:100030
 .deskpet-navigation-header .deskpet-workspace-close:active{
   background:linear-gradient(color-mix(in srgb,var(--window-close-top) 85%,black),
     color-mix(in srgb,var(--window-close-middle) 85%,black) 52%,color-mix(in srgb,var(--window-close-bottom) 85%,black));}
-.deskpet-workspace-close:focus-visible{outline:2px solid var(--ring);outline-offset:3px;}
+
 @media (hover:none){.deskpet-workspace-close .clear-btn-icon{opacity:1;}}
 .deskpet-navigation .deskpet-search-main{display:flex;align-items:stretch;min-height:0;height:100%;padding:0;}
 .deskpet-search-box{min-width:0;width:100%;height:100%;pointer-events:auto;}
@@ -129,7 +129,7 @@ body:has(.deskpet-navigation .appearance-menu) .accent-color-menu{z-index:100030
 }
 .deskpet-chat-rename{display:flex;align-items:center;width:100%;min-width:0;}
 .deskpet-chat-name-field{display:flex;align-items:center;flex:1;min-width:0;border:1px solid var(--input);border-radius:8px;background:var(--background);}
-.deskpet-chat-name-field:focus-within{outline:2px solid var(--ring);outline-offset:1px;}
+
 .deskpet-chat-name-field input{width:100%;min-width:0;padding:8px;border:0;outline:0;background:transparent;color:var(--foreground);font:inherit;}
 .deskpet-chat-name-field .clear-btn{flex:none;}
 .deskpet-chat-rename button:disabled{opacity:.4;cursor:default;}
@@ -193,7 +193,7 @@ body:has(.deskpet-navigation .appearance-menu) .accent-color-menu{z-index:100030
   .deskpet-navigation-header::after,.deskpet-conversation-title::before{display:none;}
   .deskpet-mobile-control{display:inline-flex;align-items:center;justify-content:center;flex:none;width:44px;height:44px;border:0;border-radius:10px;background:transparent;color:var(--foreground);cursor:pointer;}
   .deskpet-mobile-control .af-nav-toggle{width:44px;height:44px;margin:0;}
-  .deskpet-mobile-control:focus-visible{outline:2px solid var(--ring);outline-offset:-2px;}
+
   .deskpet-conversation-title{position:static;flex:1;right:auto;left:auto;padding:0 6px;height:44px;}
   .deskpet-conversation-title>svg{display:none;}
   .deskpet-navigation .af-nav-link{min-height:44px;height:auto;margin-block:2px;padding-block:8px;}

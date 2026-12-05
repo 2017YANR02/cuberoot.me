@@ -108,10 +108,6 @@
     box-sizing: border-box;
 }
 
-.avg-input:focus {
-    border-color: var(--avg-accent);
-}
-
 .avg-input-meta {
     color: var(--avg-text-mute);
     font-size: 0.75rem;

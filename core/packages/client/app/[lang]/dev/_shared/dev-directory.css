@@ -91,7 +91,6 @@
 }
 .dev-directory-arrow { margin-top: 5px; color: var(--muted-foreground); }
 .dev-directory-entry:hover :is(h3, .dev-directory-arrow) { color: var(--accent); }
-.dev-directory-entry:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
 
 @media (max-width: 680px) {
   .dev-directory-hero { padding-block: 28px 16px; }

@@ -46,11 +46,6 @@
   padding-right: 30px;
 }
 
-.country-input-field:focus {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-soft);
-}
-
 .country-input-popup {
   /* anchored-panel: clamped (usePanelClamp) */
   position: absolute;

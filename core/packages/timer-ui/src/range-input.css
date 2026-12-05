@@ -48,12 +48,6 @@ input[type='range']::-moz-range-thumb {
   box-shadow: 0 1px 3px color-mix(in srgb, var(--foreground) 30%, transparent);
   cursor: pointer;
 }
-input[type='range']:focus-visible::-webkit-slider-thumb {
-  box-shadow: 0 0 0 3px var(--ring);
-}
-input[type='range']:focus-visible::-moz-range-thumb {
-  box-shadow: 0 0 0 3px var(--ring);
-}
 input[type='range']:disabled {
   opacity: 0.5;
   cursor: not-allowed;

@@ -1239,10 +1239,6 @@
   cursor: pointer;
 }
 .tl-month-trigger:hover { color: var(--foreground); }
-.tl-month-trigger:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 3px;
-}
 .tl-month-chevron {
   flex: 0 0 auto;
   transition: transform .18s;
@@ -1561,10 +1557,6 @@
 .arch-page .cal-grid .day-cell.cal-cell-has-entry:hover {
   background: color-mix(in srgb, var(--accent) 10%, var(--bg-elev));
 }
-.arch-page .cal-grid .day-cell.cal-cell-has-entry:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-}
 .arch-page .cal-grid .day-cell.cal-cell-expanded {
   background: color-mix(in srgb, var(--hot) 14%, var(--bg-elev));
   box-shadow: 0 0 0 2px var(--hot) inset;
@@ -1678,7 +1670,6 @@
 .architecture-atlas__node:focus-visible,
 .architecture-atlas__node.is-connected { opacity: 1; }
 .architecture-atlas__node:hover { transform: translate(-50%, calc(-50% - 2px)); }
-.architecture-atlas__node:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .architecture-atlas__node.is-selected {
   border-color: var(--accent);
   box-shadow: 0 10px 30px color-mix(in srgb, var(--accent) 18%, transparent);

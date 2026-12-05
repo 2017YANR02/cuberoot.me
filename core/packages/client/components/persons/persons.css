@@ -183,7 +183,6 @@ html[data-theme=dark] .wp-page {
     color: var(--foreground); font-variant-numeric: tabular-nums;
 }
 .wp-rc-result-link { position: absolute; inset: 0; border-radius: inherit; z-index: 1; }
-.wp-rc-result-link:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .wp-rc-cause-link { position: relative; z-index: 2; text-underline-offset: 3px; }
 .wp-rc-context { display: flex; align-items: center; flex-wrap: wrap; gap: var(--wp-rc-inline-gap); line-height: 1.4; }
 .wp-rc-badge, .wp-rc-source {
@@ -245,7 +244,6 @@ html[data-theme=dark] .wp-page {
     background: var(--wp-bg); border: 1px solid var(--wp-border);
 }
 .wp-hero-avatar-button { padding: 0; appearance: none; cursor: zoom-in; }
-.wp-hero-avatar-button:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .wp-hero-avatar img { width: 100%; height: 100%; object-fit: cover; }
 .wp-avatar-preview {
     position: fixed; inset: 0; z-index: 1000;
@@ -462,10 +460,6 @@ html[data-theme=dark] .wp-page {
 .wp-pb-cell-button:hover .wp-pb-cell-result,
 .wp-pb-cell-button:focus-visible .wp-pb-cell-result,
 .wp-pb-cell-button.is-active .wp-pb-cell-result { color: var(--wp-accent); }
-.wp-pb-cell-button:focus-visible {
-    outline: 2px solid var(--ring);
-    outline-offset: 2px;
-}
 .wp-pb-cell-result {
     font-family: var(--font-mono);
     font-weight: 700;
@@ -531,11 +525,6 @@ html[data-theme=dark] .wp-page {
     background: var(--wp-bg);
     font: inherit;
 }
-.wp-pb-form-control:focus-visible {
-    border-color: var(--wp-accent);
-    outline: 2px solid var(--ring);
-    outline-offset: 2px;
-}
 .wp-pb-form-textarea { min-height: 84px; resize: vertical; }
 .wp-pb-clearable-control { padding-right: 38px; }
 .wp-pb-input-wrap .clear-btn { position: absolute; top: 8px; right: 8px; }
@@ -568,12 +557,6 @@ html[data-theme=dark] .wp-page {
 .wp-pb-primary-button:disabled,
 .wp-pb-secondary-button:disabled,
 .wp-pb-icon-button:disabled { opacity: 0.45; cursor: not-allowed; }
-.wp-pb-primary-button:focus-visible,
-.wp-pb-secondary-button:focus-visible,
-.wp-pb-icon-button:focus-visible {
-    outline: 2px solid var(--ring);
-    outline-offset: 2px;
-}
 .wp-pb-history h3 { margin-bottom: 12px; }
 .wp-pb-history ul {
     margin: 0;

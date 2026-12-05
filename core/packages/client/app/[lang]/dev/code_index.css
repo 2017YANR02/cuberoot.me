@@ -87,8 +87,8 @@
 .dev-cube-category-icon { position: absolute; inset: 9%; width: 82%; height: 82%; color: var(--foreground); opacity: .14; pointer-events: none; }
 .dev-cube-face[data-active='true'] .dev-cube-stickers > span, .dev-cube-sticker { background: color-mix(in srgb, var(--accent) 18%, var(--card)); border-color: color-mix(in srgb, var(--accent) 48%, var(--border-default)); }
 .dev-cube-sticker { text-decoration: none; touch-action: none; }
-.dev-cube-stickers > .dev-cube-sticker:is(:hover, :focus-visible) { background: var(--accent-soft); border-color: var(--accent); }
-.dev-cube-sticker:focus-visible { outline: 2px solid var(--ring); outline-offset: -3px; }
+.dev-cube-stickers > .dev-cube-sticker:is(:hover) { background: var(--accent-soft); border-color: var(--accent); }
+.dev-cube-stickers > .dev-cube-sticker:is(:hover, :focus-visible) { background: var(--accent-soft); }
 .dev-cube-sticker:is(:hover, :focus-visible) .dev-cube-sticker-label { color: var(--foreground); }
 .dev-cube-sticker-label { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; max-width: 100%; color: var(--muted-foreground); font-size: clamp(11px, 1vw, 14px); font-weight: 400; line-height: 1.5; text-align: center; overflow-wrap: anywhere; }
 .dev-cube-surface h2 {
@@ -115,7 +115,6 @@
 .dev-cube-link > svg { flex-shrink: 0; color: var(--muted-foreground); opacity: 0; transition: opacity 150ms, transform 150ms; }
 .dev-cube-link:hover, .dev-cube-link:focus-visible { color: var(--accent); background: var(--accent-soft); }
 .dev-cube-link:hover > svg, .dev-cube-link:focus-visible > svg { opacity: 1; color: var(--accent); transform: translate(1px, -1px); }
-.dev-cube-link:focus-visible, .dev-cube-categories :focus-visible, .dev-cube-toggle:focus-visible, .dev-cube-open:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
 
 .dev-cube-open {
   position: absolute;

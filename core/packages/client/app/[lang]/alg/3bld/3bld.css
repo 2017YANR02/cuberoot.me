@@ -108,11 +108,6 @@
   cursor: pointer;
   font-family: inherit;
 }
-.bld-input:focus,
-.bld-select:focus {
-  outline: none;
-  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
-}
 /* leave room for the inline ClearButton */
 .bld-input-wrap .bld-input { padding-right: 30px; }
 
@@ -307,10 +302,6 @@
   font-family: var(--font-mono, monospace);
   font-size: 0.92rem;
   line-height: 1.5;
-}
-.bld-modal-textarea:focus {
-  outline: none;
-  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
 }
 .bld-modal-msg {
   font-size: 0.82rem;
@@ -648,10 +639,6 @@
   font-size: 0.9rem;
   font-family: var(--font-mono, monospace);
   letter-spacing: 0.04em;
-}
-.bld-comm-search:focus {
-  outline: none;
-  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
 }
 .bld-comm-count {
   font-size: 0.8rem;
@@ -1421,10 +1408,6 @@
   font-size: 0.85rem;
   cursor: pointer;
 }
-.bld-db-slot-select:focus {
-  outline: none;
-  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
-}
 /* 位置 / 方向那些下拉走等宽,类型下拉是中文标签,跟正文字体。 */
 .bld-db-picker .bld-db-slot-select { font-family: var(--font-mono, monospace); }
 
@@ -1633,10 +1616,6 @@
   font-family: var(--font-mono, monospace);
   font-size: 0.85rem;
   text-align: right;
-}
-.bld-db-opt-secs:focus {
-  outline: none;
-  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
 }
 
 /* ─── 讲解视频浮层 (AlgVideoModal) ─── */

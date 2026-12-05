@@ -82,11 +82,6 @@
   background: color-mix(in srgb, var(--primary) 88%, black);
 }
 
-.timer-bootstrap-button:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
-
 .timer-bootstrap-copied {
   color: var(--signal-success);
   font-size: 13px;

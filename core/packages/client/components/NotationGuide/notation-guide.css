@@ -97,8 +97,7 @@
   text-decoration: none;
 }
 
-.alg-notation-reference:hover,
-.alg-notation-reference:focus-visible {
+.alg-notation-reference:hover {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -225,7 +224,6 @@
 }
 
 .notation-trainer-choice:hover,
-.notation-trainer-choice:focus-visible,
 .notation-trainer-choice.is-selected {
   border-color: var(--accent);
 }
@@ -331,11 +329,6 @@
   margin-top: 13px;
   overflow-x: auto;
   overscroll-behavior-inline: contain;
-}
-
-.alg-mnemonic-table-scroll:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 3px;
 }
 
 .alg-mnemonic-table {

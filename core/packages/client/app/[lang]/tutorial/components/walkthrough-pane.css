@@ -106,8 +106,6 @@
   cursor: pointer;
 }
 .walkthrough-all-steps:hover { color: var(--accent); }
-.walkthrough-copy :is(.walkthrough-current-step, .walkthrough-all-steps):focus-visible,
-.walkthrough-step-index .walkthrough-step-button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 
 .walkthrough-step-index section + section { margin-block-start: .9rem; }
 .walkthrough-step-index h3 { margin: 0 0 .2rem; color: var(--muted-foreground); font-size: .85rem; font-weight: 600; }

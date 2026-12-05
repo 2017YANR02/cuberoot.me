@@ -12,12 +12,6 @@ dialog#settings input[type=text] {
     color: var(--text);
 }
 
-input[type=text]:focus {
-    outline-style: solid;
-    outline-color: var(--secondary);
-    outline-width: var(--borderWidth);    
-}
-
 
 details.settingsDetails:open {
     display: flex;

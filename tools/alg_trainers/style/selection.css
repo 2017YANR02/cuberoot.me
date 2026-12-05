@@ -95,10 +95,3 @@ div#presetsSettings input[type=text] {
     background-color: var(--backgroundDarker);
     color: var(--text);
 }
-
-div#presetsSettings input[type=text]:focus {
-    border-style: solid;
-    border-color: var(--secondary);
-    border-width: var(--borderWidth);
-    outline: none;
-}

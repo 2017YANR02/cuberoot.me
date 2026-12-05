@@ -690,9 +690,6 @@ body:has(.sim-page:not([hidden])) {
 }
 .fto-image-alg-input-wrap > input { padding-right: 38px; font-size: 16px; }
 .fto-image-alg-input-wrap .clear-button { position: absolute; top: 50%; right: 8px; transform: translateY(-50%); }
-.fto-image-alg-input-wrap > input:focus-visible,
-.fto-image-hex input:focus-visible,
-.fto-image-color-grid button:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .fto-image-error { margin: 8px 0 0; color: var(--destructive); font-size: 13px; overflow-wrap: anywhere; }
 .fto-image-actions { display: flex; margin-top: 12px; }
 .fto-image-actions > * { width: 100%; }

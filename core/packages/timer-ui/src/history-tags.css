@@ -95,11 +95,6 @@
   color: var(--accent);
 }
 
-.timer-history-tag-filter-option:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
-
 @media (max-width: 480px) {
   .timer-history-tag-item:nth-of-type(n + 3) {
     display: none;

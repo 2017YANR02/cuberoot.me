@@ -4,7 +4,6 @@
 .shop-control { font: inherit; }
 .shop-button, .shop-icon-button, .shop-text-link, .shop-gallery-thumb, .shop-variant, .shop-sort-select, .shop-shell summary { cursor: pointer; }
 .shop-control:disabled { cursor: not-allowed; opacity: .45; }
-.shop-shell :is(a, button, input, select, summary):focus-visible { outline: 2px solid var(--ring); outline-offset: 4px; }
 .shop-shell h1, .shop-shell h2, .shop-shell h3, .shop-shell p { margin: 0; }
 .shop-shell img { max-width: 100%; }
 .shop-skip { position: absolute; top: -100px; left: 20px; z-index: 20; background: var(--popover); padding: 12px; }
@@ -203,7 +202,6 @@
 .shop-account-menu nav { display: flex; flex-direction: column; padding: 4px; }
 .shop-account-menu nav a { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 6px; color: var(--foreground); text-decoration: none; font-size: 14px; white-space: nowrap; }
 .shop-account-menu nav a:hover { background: var(--muted); }
-.shop-account-menu nav a:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .shop-product-kind, .shop-image-caption { color: var(--muted-foreground); font-size: 14px; line-height: 1.6; }
 .shop-gallery .shop-image-caption { margin-top: 10px; }
 .shop-product-description { max-width: 800px; margin-top: 36px; }

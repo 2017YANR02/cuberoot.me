@@ -45,10 +45,6 @@
   border-radius: 6px 6px 0 0;
   padding: 8px 10px;
 }
-.roux-analyzer-scramble-input:focus {
-  outline: none;
-  border-bottom-color: var(--ring);
-}
 .roux-analyzer-scramble-actions {
   display: flex;
   flex-direction: column;
@@ -85,11 +81,6 @@
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 8px center;
-}
-.roux-analyzer-select:focus {
-  outline: none;
-  border-color: var(--ring);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ring) 35%, transparent);
 }
 
 /* ---- solutions + cube grid --------------------------------------------- */
@@ -263,10 +254,6 @@
   border: 1px solid var(--input);
   border-radius: 6px;
   padding: 10px;
-}
-.roux-analyzer-solution-input:focus {
-  outline: none;
-  border-color: var(--ring);
 }
 
 /* ---- mobile ------------------------------------------------------------- */

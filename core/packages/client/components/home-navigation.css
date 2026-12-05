@@ -116,10 +116,6 @@ body .landing-page.landing-page--navigation {
   color: var(--foreground);
   cursor: pointer;
 }
-.home-navigation-brand:focus-visible, .home-navigation-toggle:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
 .landing-home-content { display: contents; }
 .landing-page--navigation [hidden] { display: none !important; }
 .landing-page--navigation .landing-footer-layout {
@@ -212,7 +208,6 @@ body .landing-page.landing-page--navigation {
   transition: background-color 160ms, border-color 160ms;
 }
 .home-navigation .home-navigation-card:hover { background: var(--accent-soft); --af-glass-edge: var(--accent); }
-.home-navigation .home-navigation-card:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .home-navigation .home-navigation-card .landing-card-icon {
   display: flex; align-items: center; justify-content: center;
   flex: 0 0 28px; width: 100%; height: 28px;
@@ -357,7 +352,6 @@ body .landing-page.landing-page--navigation {
   font-size: 16px;
   font-weight: 500;
 }
-.home-navigation-drawer .af-nav-link:focus-visible { outline-offset: -2px; }
 .home-navigation-drawer .home-navigation-submenu-toggle { justify-content: space-between; }
 .home-navigation-submenu-toggle > .more-toggle-chevron { color: var(--muted-foreground); }
 .home-navigation-drawer .af-nav-row[data-active="true"] .af-nav-link { font-weight: 600; }
@@ -389,7 +383,6 @@ body .landing-page.landing-page--navigation {
   cursor: pointer;
 }
 .home-navigation-submenu .home-navigation-card:is(:hover, :focus-visible) { background: var(--muted); }
-.home-navigation-submenu .home-navigation-card:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .home-navigation-submenu .landing-card-icon { display: none; }
 .home-navigation-submenu .landing-card-name {
   margin: 0;

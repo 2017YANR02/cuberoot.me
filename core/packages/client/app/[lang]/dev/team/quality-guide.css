@@ -6,8 +6,6 @@
 .quality-guide .quality-tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; overflow: visible; margin: 0 0 32px; }
 .quality-guide .quality-tab { min-width: 0; min-height: 46px; padding: 10px 4px 12px; font-size: .85rem; border-bottom-width: 2px; white-space: normal; }
 .quality-guide .quality-tab:hover { color: var(--foreground); }
-.quality-guide .quality-tab:focus-visible { outline: 2px solid var(--ring); outline-offset: 4px; border-radius: 3px; }
-.quality-panel:focus-visible { outline: 2px solid var(--ring); outline-offset: 6px; border-radius: 12px; }
 .quality-category-heading { margin-bottom: 22px; }
 .staff-start .quality-category-heading h3, .staff-start .quality-guide .sop-ui-standards > h3 { margin: 0 0 8px; font-size: 1.25rem; font-weight: 600; letter-spacing: -.025em; }
 .staff-start .quality-category-heading p, .staff-start .quality-ui-summary { margin: 0; font-size: .85rem; color: var(--muted-foreground); line-height: 1.65; }
@@ -81,7 +79,7 @@
 .quality-responsive-row > span:nth-child(2) { color: var(--muted-foreground); font-size: .62rem; }
 .quality-example-accessible { align-items: center; text-align: center; }
 .quality-example-accessible .quality-example-action { align-self: center; }
-.quality-example-action.has-focus { outline: 2px solid var(--ring); outline-offset: 4px; margin: 10px 0; }
+.quality-example-action.has-focus { color: var(--foreground); margin: 10px 0; }
 .quality-example-action.is-tiny { padding: 4px; border-radius: 2px; margin: 18px 0; }
 .quality-example-photo { display: flex; align-items: flex-end; justify-content: center; gap: 5px; height: 72px; padding: 12px 18px; overflow: hidden; border-radius: 8px; background: color-mix(in srgb, var(--accent) 9%, var(--background)); }
 .quality-example-photo > span { width: 26px; height: 30px; border-radius: 8px 8px 0 0; background: color-mix(in srgb, var(--accent) 30%, var(--muted)); }

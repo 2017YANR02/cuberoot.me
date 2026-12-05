@@ -193,11 +193,6 @@
   text-decoration: underline;
 }
 
-.contact-copy-value:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 3px;
-}
-
 .contact-qr-trigger {
   display: inline-flex;
   align-items: center;
@@ -210,11 +205,6 @@
   border: 0;
   background: transparent;
   cursor: pointer;
-}
-
-.contact-qr-trigger:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 3px;
 }
 
 .contact-qr-trigger.contact-coming-soon {

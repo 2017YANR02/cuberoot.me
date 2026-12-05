@@ -86,7 +86,6 @@
   .tutorial-navigation-shell .tutorial-nav-scroll-arrow[data-direction='up'] { top: 46px; }
   .tutorial-navigation-shell .tutorial-nav-scroll-arrow[data-direction='down'] { bottom: 8px; }
   .tutorial-navigation-shell .tutorial-nav-scroll-arrow:hover { background: var(--af-nav-hover); }
-  .tutorial-navigation-shell .tutorial-nav-scroll-arrow:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 }
 .tutorial-nav-scroll-arrow[hidden] { display: none; }
 @media (max-width: 760px), (orientation: landscape) and (max-height: 500px) {

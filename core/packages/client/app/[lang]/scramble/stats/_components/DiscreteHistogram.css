@@ -32,7 +32,6 @@
   transition: border-color 0.15s ease;
 }
 .scramble-hist-legend-select:hover { border-color: var(--border-strong); }
-.scramble-hist-legend-select:focus { outline: none; border-color: var(--accent); }
 
 .scramble-hist-legend-chips {
   display: inline-flex;

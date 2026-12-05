@@ -11,7 +11,6 @@
 .cc-page *, .cc-page *::before, .cc-page *::after { box-sizing: border-box; }
 .cc-page a { color: inherit; text-decoration: none; }
 .cc-page :is(.cc-button, .cc-range-input, .cc-view-select) { font: inherit; }
-.cc-page :is(a, button, input, select, summary, [tabindex]):focus-visible { outline: 3px solid var(--ring); outline-offset: 5px; }
 .cc-page :is(a, button, summary) { -webkit-tap-highlight-color: transparent; }
 .cc-page p { margin: 0 0 1em; }
 .cc-page h1, .cc-page h2, .cc-page h3 { text-wrap: balance; }

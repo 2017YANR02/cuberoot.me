@@ -288,7 +288,7 @@ const CSS = `
 .deskpet-compact-bar>button,.deskpet-compact-settings{display:flex;align-items:center;justify-content:center;width:46px;height:42px;padding:0;border:0;border-radius:999px;background:transparent;color:var(--foreground);cursor:pointer;}
 .deskpet-compact-settings>svg{width:21px;height:21px;}
 .deskpet-compact-bar>button:hover,.deskpet-compact-settings:hover{background:var(--muted);}
-.deskpet-compact-bar button:focus-visible{outline:2px solid var(--ring);outline-offset:2px;}
+
 .deskpet-compact-bar>button[aria-pressed=true]{color:var(--accent);background:var(--accent-soft);}
 .deskpet-compact-divider{height:24px;width:1px;background:var(--border-default);}
 .deskpet-compact .appearance-menu{top:auto;right:0;bottom:calc(100% + 10px);left:auto;}

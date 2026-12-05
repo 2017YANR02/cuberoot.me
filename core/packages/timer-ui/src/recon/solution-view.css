@@ -109,10 +109,6 @@
   text-align: start;
   cursor: pointer;
 }
-.recon-scramble-copy:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
 .recon-scramble-copy-check {
   position: absolute;
   inset-inline-end: 0;

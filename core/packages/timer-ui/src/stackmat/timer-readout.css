@@ -35,10 +35,14 @@
   cursor: pointer;
   touch-action: none;
 }
-.timer-stackmat-pad[aria-pressed="true"], .timer-stackmat-pad:focus-visible {
+.timer-stackmat-pad[aria-pressed="true"] {
   fill: color-mix(in srgb, var(--primary) 24%, transparent);
   stroke: var(--primary);
   stroke-width: 3px;
+  outline: none;
+}
+.timer-stackmat-pad[aria-pressed="true"], .timer-stackmat-pad:focus-visible {
+  fill: color-mix(in srgb, var(--primary) 24%, transparent);
   outline: none;
 }
 .timer-stackmat-pad[aria-disabled="true"] { pointer-events: none; }

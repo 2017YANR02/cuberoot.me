@@ -274,11 +274,6 @@
     font: inherit;
 }
 
-.quiz-input:focus-visible {
-    outline: 2px solid var(--ring);
-    outline-offset: 1px;
-}
-
 .quiz-open-actions {
     display: flex;
     gap: 0.5rem;
@@ -604,11 +599,6 @@
     font: inherit;
     line-height: 1.55;
     resize: vertical;
-}
-
-.quiz-textarea:focus-visible {
-    outline: 2px solid var(--ring);
-    outline-offset: 1px;
 }
 
 /* 中英并排。窄屏折成上下两行 —— 微信里 CJK 更宽,别钉定宽列 */

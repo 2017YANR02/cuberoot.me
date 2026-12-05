@@ -140,8 +140,6 @@
     transition: border-color 0.15s;
 }
 
-.cmt-num-input:focus { border-color: var(--cmt-accent); }
-
 .cmt-help {
     display: inline-flex;
     align-items: center;
@@ -176,8 +174,6 @@
     transition: border-color 0.15s;
     box-sizing: border-box;
 }
-
-.cmt-alg-input:focus { border-color: var(--cmt-accent); }
 
 .cmt-actions {
     display: flex;

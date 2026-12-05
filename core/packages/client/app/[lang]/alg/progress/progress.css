@@ -11,8 +11,7 @@
   margin: 0 auto;
   padding: 24px 24px 0;
 }
-.alg-progress-page .alg-cat-title { font-family: inherit; font-size: 1.5rem; font-weight: 600; }
-.alg-progress-page :is(button, a):focus-visible { outline: 2px solid var(--ring); outline-offset: 4px; }
+.alg-progress-page .alg-cat-title { font-family: inherit; }
 .alg-progress-page :is(.alg-prog-stat.is-reset, .alg-prog-reveal, .alg-prog-help, .alg-prog-reset-all):active,
 .alg-prog-cta:active { transform: translateY(1px); }
 

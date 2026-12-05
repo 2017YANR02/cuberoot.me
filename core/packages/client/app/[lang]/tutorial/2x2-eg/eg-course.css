@@ -293,7 +293,7 @@
 .eg-shape-card { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: .45rem; text-align: start;
   min-height: 52px; width: 100%; padding: .35rem .5rem; border: 1px solid var(--border-default); border-radius: 8px;
   color: inherit; background: transparent; font: inherit; cursor: pointer; }
-.eg-shape-card:hover, .eg-shape-card:focus-visible { border-color: var(--accent); }
+.eg-shape-card:hover { border-color: var(--accent); }
 .eg-shape-card .puzzle-art {
   width: var(--eg-group-art-size) !important;
   height: var(--eg-group-art-size) !important;
@@ -380,7 +380,6 @@
 .eg-case-select span:last-child { font-size: .95rem; font-weight: 600; }
 .eg-case-grid > li[data-compare-selected="false"]:has(> .eg-case-select:hover) { border-color: var(--border-strong); }
 .eg-case-grid > li[data-compare-selected="true"] { border-color: var(--accent); }
-.eg-case-select:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .eg-case-compare-pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .eg-case-compare-pair figure { min-width: 0; margin: 0; text-align: center; }
 .eg-case-compare-pair figcaption { display: grid; justify-items: center; gap: .2rem; }
@@ -493,7 +492,8 @@
   font-weight: 600;
   white-space: normal;
 }
-.eg-recognition-choices > .eg-control:is(:hover, :focus-visible) { border-color: var(--accent); background: var(--accent-soft); }
+.eg-recognition-choices > .eg-control:is(:hover) { border-color: var(--accent); background: var(--accent-soft); }
+.eg-recognition-choices > .eg-control:is(:hover, :focus-visible) { background: var(--accent-soft); }
 .eg-recognition-current .eg-control, .eg-recognition-nav .eg-control { min-height: 44px; }
 .eg-recognition-candidates { display: grid; gap: .35rem; font-size: .875rem; color: var(--muted-foreground); }
 .eg-recognition-candidates ul { display: flex; flex-wrap: wrap; gap: .35rem; margin: 0; padding: 0; list-style: none; }

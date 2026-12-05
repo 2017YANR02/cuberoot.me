@@ -91,7 +91,6 @@
 .account-identity-heading .account-avatar-editor { position: relative; display: block; margin: 0; flex-shrink: 0; }
 .account-avatar-preview.account-avatar-edit-button { display: block; width: 64px; height: 64px; padding: 0; border: 0; cursor: pointer; }
 .account-avatar-pencil { position: absolute; top: -2px; right: -2px; display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border: 1px solid var(--border-default); border-radius: 50%; background: var(--popover); color: var(--foreground); cursor: pointer; }
-.account-avatar-edit-button:focus-visible, .account-avatar-pencil:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
 .account-name-row {
   display: flex;
   align-items: center;
@@ -142,7 +141,6 @@
 }
 .account-order-toggle:hover { background: var(--muted); }
 .account-order-toggle[aria-pressed="true"] { color: var(--accent); }
-.account-subscribe:focus-visible, .account-order-toggle:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
 
 .account-cards {
   display: grid;
@@ -481,7 +479,6 @@
 .account-page .account-cards .sortable-card-drag-handle { inset:50% 4px auto auto;transform:translateY(-50%);opacity:.45; }
 .account-page .account-cards .sortable-card:hover .sortable-card-drag-handle,
 .account-page .account-cards .sortable-card-drag-handle:focus-visible { opacity:1; }
-.account-page .account-card:focus-visible,.account-back:focus-visible { outline:2px solid var(--ring);outline-offset:2px; }
 @media(max-width:640px) {
   .account-page .account-cards { grid-template-columns:minmax(0,1fr); }
   .account-page .account-cards .account-card { flex-wrap:nowrap; }

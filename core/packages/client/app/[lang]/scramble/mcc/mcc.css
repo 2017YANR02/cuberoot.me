@@ -91,10 +91,6 @@
   padding: 0.6rem 0.75rem;
   white-space: pre;
 }
-.mcc-textarea:focus-visible {
-  outline: none;
-  border-color: var(--ring);
-}
 .mcc-hint {
   margin: 0.45rem 0 0;
   font-size: 0.8rem;

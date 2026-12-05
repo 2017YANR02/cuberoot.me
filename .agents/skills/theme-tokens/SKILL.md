@@ -19,7 +19,6 @@ Web 与安装端共用的 token 定义在 `core/packages/app-ui/src/appearance.c
 | 默认边框 | `var(--border-default)` |
 | 强边框 | `var(--border-strong)` |
 | 输入框边框 | `var(--input)` |
-| focus ring | `var(--ring)` |
 | 品牌强调 (terracotta) | `var(--accent)` |
 | accent 上文字 | `var(--accent-foreground)` |
 | accent tag/badge 弱化背景 | `var(--accent-soft)` |
@@ -51,7 +50,7 @@ background: color-mix(in srgb, var(--accent) 12%, transparent); /* tag 弱化 */
 2. **状态色?** (success/warning/danger/info) → `--signal-success/-warning/-info` / `--destructive`
 3. **文字层级?** → `--foreground` (主) / `--muted-foreground` (副) / `--faint-foreground` (弱)
 4. **面板背景?** → 复用全站材质角色；默认主题色用 `--card` / `--popover` / `--muted` / `--secondary`
-5. **边框?** → `--border-default` / `--border-strong` / `--input` / `--ring`
+5. **边框?** → `--border-default` / `--border-strong` / `--input`
 6. **都不是?** → 多半想多了,选 `--muted-foreground` 或 `--border-default`
 
 ## 页面主题策略 (写 CSS 前先确认是哪类)

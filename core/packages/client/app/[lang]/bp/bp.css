@@ -8,7 +8,6 @@
 .overview-brand span { font-size: 10px; font-weight: 500; letter-spacing: .12em; color: var(--muted-foreground); }
 .overview-actions { display: flex; align-items: center; gap: 24px; }
 .overview-action { display: inline-flex; align-items: center; gap: 8px; border: 0; padding: 10px 0; background: none; color: var(--muted-foreground); font: inherit; font-size: 12px; cursor: pointer; }
-.overview-page a:focus-visible, .overview-action:focus-visible, .overview-page summary:focus-visible { outline: 3px solid var(--ring); outline-offset: 5px; }
 .overview-hero { display: grid; grid-template-columns: 1.1fr 1fr; gap: 64px; align-items: center; padding-block: 84px 76px; }
 .overview-kicker { display: flex; align-items: center; gap: 9px; color: var(--accent); font-size: 11px; font-weight: 600; letter-spacing: .1em; margin: 0 0 24px; }
 .bp-live-dot { width: 7px; height: 7px; flex-shrink: 0; background: var(--accent); border-radius: 50%; box-shadow: 0 0 0 5px var(--accent-soft); }

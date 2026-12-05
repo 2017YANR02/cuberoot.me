@@ -67,7 +67,6 @@ html[data-theme=dark] { --scramble-fg: #fff; }
   line-height: inherit;
   cursor: pointer;
 }
-.scramble-strip button.scramble-text:focus-visible { outline: 2px solid var(--ring); }
 .scramble-strip .scramble-moves,
 .timing-surface-scramble .scramble-strip .scramble-moves {
   min-width: 0;
@@ -166,12 +165,6 @@ html[data-theme=dark] { --scramble-fg: #fff; }
 }
 .scramble-marks-chip:hover { color: var(--foreground); }
 .scramble-marks-chip.marked { color: var(--signal-success); }
-.scramble-marks-chip:focus-visible,
-.scramble-marks-name:focus-visible,
-.scramble-marks-all:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
 
 /* anchored-panel: clamped (body portal + visualViewport bounds in component) */
 .scramble-marks-pop {
@@ -319,10 +312,6 @@ html[data-theme=dark] { --scramble-fg: #fff; }
   font-style: normal;
   text-decoration: underline;
   cursor: pointer;
-}
-.scramble-status-retry:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
 }
 @keyframes scramble-status-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) {

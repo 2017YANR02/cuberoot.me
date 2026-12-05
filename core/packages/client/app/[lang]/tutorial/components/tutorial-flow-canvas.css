@@ -11,7 +11,6 @@
   -webkit-user-select: none;
 }
 .lbl-flow-canvas[data-panning], .lbl-flow-canvas[data-panning] * { cursor: grabbing; }
-.lbl-flow-canvas:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 
 /* Keep scrollbar geometry fixed while fading the scrollbar thumb. */
 @property --flow-scroll-thumb {

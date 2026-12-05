@@ -84,11 +84,6 @@
   }
 }
 
-.timer-random-difficulty-help-trigger:focus-visible {
-  outline: 2px solid var(--ring, var(--accent));
-  outline-offset: 2px;
-}
-
 .timer-random-difficulty-help-panel {
   /* Body portal escapes the source row's scrolling clip; usePanelClamp keeps it in view. */
   position: fixed;

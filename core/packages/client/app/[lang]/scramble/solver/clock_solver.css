@@ -93,6 +93,5 @@
   padding: 0.5rem 0.6rem;
   resize: vertical;
 }
-.clocks-recon-input:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 .clocks-recon-err { font-size: 0.8rem; color: var(--destructive); text-align: center; }
 .clocks-recon-ok { font-size: 0.8rem; color: var(--muted-foreground); text-align: center; }

@@ -5,10 +5,12 @@ body .timer-glisse-panel.timer-glisse-panel {
   border: 0;
   border-radius: 20px;
   box-shadow: 0 12px 40px var(--lg-shadow);
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
+  /* Sample the page on the popover itself, including in the browser's top layer. */
+  -webkit-backdrop-filter: var(--af-glass-frost, none);
+  backdrop-filter: var(--af-glass-frost, none);
 }
 .timer-glisse-material {
+  --lg-glass: var(--glass-menu-bg, var(--popover, Canvas));
   position: absolute;
   inset: 0;
   z-index: -1;

@@ -89,10 +89,6 @@
   height: 28px;
 }
 
-.shell-players-select:focus-visible {
-  border-color: var(--accent);
-}
-
 .shell-players-select--readonly {
   display: inline-flex;
   align-items: center;
@@ -206,11 +202,6 @@
   background: color-mix(in srgb, currentColor 10%, transparent);
 }
 
-.shell-device-center-trigger:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -3px;
-}
-
 .shell-device-center-menu {
   position: absolute;
   right: 0;
@@ -287,12 +278,6 @@
   background: color-mix(in srgb, currentColor 10%, transparent);
 }
 
-.shell-device-connect:focus-visible,
-.shell-stackmat-connect:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -3px;
-}
-
 .shell-stat-rail {
   position: absolute;
   bottom: 10px;
@@ -314,11 +299,6 @@
 
 .shell-stat-rail:hover {
   background: var(--shell-hover);
-}
-
-.shell-stat-rail:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
 }
 
 .shell-stat {

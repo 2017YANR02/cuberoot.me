@@ -769,11 +769,6 @@ html[data-theme=dark] .gt-page { --accent: var(--user-accent, #D97082); --accent
   flex: 1;
   min-width: 140px;
 }
-.gt-input:focus {
-  outline: none;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 15%, transparent);
-}
 
 .gt-btn {
   font-family: var(--mono);
@@ -2083,10 +2078,6 @@ html[data-theme=dark] .gt-coset-cell { --coset-l: 40%; }
   background: var(--bg);
   color: var(--ink);
   margin-bottom: 16px;
-}
-.gt-parity-input:focus {
-  outline: none;
-  border-color: var(--accent);
 }
 .gt-parity-row {
   display: grid;
@@ -4019,10 +4010,6 @@ html[data-theme=dark] .gt-coset-cell { --coset-l: 40%; }
   text-align: center;
   border-radius: 3px;
   color: var(--ink);
-}
-.gt-peg-pagoda-cell:focus {
-  outline: 2px solid var(--accent);
-  outline-offset: -1px;
 }
 .gt-peg-pagoda-cell.bad {
   background: color-mix(in srgb, #C84A4A 30%, var(--bg-elev));

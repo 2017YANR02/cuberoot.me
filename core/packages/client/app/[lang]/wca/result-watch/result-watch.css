@@ -77,7 +77,6 @@
   cursor: pointer;
   max-width: 240px;
 }
-.rw-select:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 .rw-select-chev {
   position: absolute;
   right: 10px;

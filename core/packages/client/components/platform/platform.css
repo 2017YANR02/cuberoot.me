@@ -503,10 +503,6 @@ body[data-site-scenery] :is(
 .platform-home-actions .platform-button:hover { transform: translateY(-2px); box-shadow: 0 8px 20px color-mix(in srgb, var(--foreground) 18%, transparent); }
 .platform-home-secondary:hover > svg { transform: translateX(4px); }
 .platform-home-secondary:hover .platform-play-orb { transform: scale(1.06); }
-.platform-shell a:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 5px;
-}
 
 .platform-route-header h1 {
   max-width: 820px;
@@ -764,11 +760,6 @@ body[data-site-scenery] :is(
 .platform-entry-link:hover {
   border-color: var(--border-strong);
   background: var(--muted);
-}
-
-.platform-entry-link:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 3px;
 }
 
 @media (max-width: 760px), (pointer: coarse) {
@@ -1374,12 +1365,6 @@ a.platform-course-lesson-row:hover { background: color-mix(in srgb, var(--foregr
   padding: 8px 38px 8px 12px;
 }
 
-.platform-search-input:focus,
-.platform-field-control:focus {
-  border-color: var(--ring);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ring) 22%, transparent);
-}
-
 .platform-sort {
   display: inline-flex;
   align-items: center;
@@ -1847,7 +1832,6 @@ a.platform-course-lesson-row:hover { background: color-mix(in srgb, var(--foregr
 .platform-rating-input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
 .platform-rating-star svg { pointer-events: none; fill: none; }
 .platform-rating-star[data-filled="true"] svg { fill: currentColor; }
-.platform-rating-star:has(input:focus-visible) { outline: 2px solid var(--ring); outline-offset: 2px; }
 .platform-star-rating:disabled { opacity: 0.5; }
 .platform-star-rating:disabled .platform-rating-star { cursor: default; }
 @media (hover: hover) {
@@ -2277,7 +2261,6 @@ a.platform-course-lesson-row:hover { background: color-mix(in srgb, var(--foregr
   text-decoration: none;
 }
 .platform-locked-media-action:hover { text-decoration: underline; }
-.platform-locked-media-action:focus-visible { border-radius: 4px; outline: 2px solid var(--ring); outline-offset: 5px; }
 
 .platform-course-editor-heading {
   display: flex;
@@ -2462,11 +2445,6 @@ a.platform-course-lesson-row:hover { background: color-mix(in srgb, var(--foregr
   margin: 0 0 20px;
   color: var(--muted-foreground);
   font-size: 0.875rem;
-}
-
-.platform-shell :focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
 }
 
 .platform-course-detail .platform-route-header {
@@ -2797,7 +2775,6 @@ a.platform-instructor-card:hover :is(h2, h3) { text-decoration: underline; text-
 .platform-account-content summary { justify-content: space-between; }
 .platform-account-content details > a { padding-inline-start: 26px; }
 .platform-account-content :is(a, summary):hover { background: var(--accent-soft); }
-.platform-account-content :focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .platform-account-sections, .platform-account-preferences { border-block-start: 1px solid var(--border-default); margin-block-start: 4px; padding-block-start: 4px; }
 .platform-account-preferences { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; }
 
@@ -3107,7 +3084,6 @@ a.platform-instructor-card:hover :is(h2, h3) { text-decoration: underline; text-
 .platform-shell :is(.platform-context-nav, .platform-workspace-nav) { font-size: .875rem; border-bottom: 1px solid var(--border-default); padding-bottom: 6px; }
 .platform-shell :is(.platform-context-nav, .platform-workspace-nav) a { color: var(--platform-home-secondary-text); min-height: 40px; padding-inline: 12px; }
 .platform-shell :is(.platform-context-nav, .platform-workspace-nav) a[aria-current] { color: var(--foreground); background: var(--accent-soft); box-shadow: inset 0 -2px var(--accent); font-weight: 650; }
-.platform-shell :is(a, button, input, select, textarea):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .platform-shell .platform-main { min-width: 0; }
 .platform-shell .platform-course-card-label { font-size: var(--platform-home-small-size); }
 .platform-shell .platform-course-card-body :is(p, .platform-course-card-meta) { color: var(--platform-home-secondary-text); font-size: .875rem; }
@@ -3163,7 +3139,6 @@ a.platform-instructor-card:hover :is(h2, h3) { text-decoration: underline; text-
     padding: 12px 16px;
     min-height: 0;
   }
-  .platform-course-grid .platform-course-card-link:focus-visible { outline-offset: -2px; }
   .platform-course-grid .platform-course-card-cover {
     width: clamp(148px, 42%, 188px);
     align-self: flex-start;

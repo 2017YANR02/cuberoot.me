@@ -193,14 +193,6 @@
 .four-reduction-sources { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-block-start: 16px; }
 .four-reduction-sources span { color: var(--muted-foreground); }
 
-.four-reduction-reading .four-reduction-button:focus-visible,
-.four-reduction-phase-jump:focus-visible,
-.four-reduction-moves .four-reduction-button:focus-visible,
-.four-reduction-choices .four-reduction-button:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
-
 @container course-reading (max-width: 520px) {
   .four-reduction-overview-grid { grid-template-columns: minmax(0, 1fr); }
   .four-reduction-overview-grid .four-reduction-button { grid-template: auto / min(24%, 86px) minmax(0, 1fr); }

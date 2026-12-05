@@ -23,10 +23,6 @@
 .wse-page .wca-stats-controls :is(.search-control--with-clear, .cuber-search-chip) { padding-right: 34px; }
 .wse-page .wca-stats-controls .cuber-search-chip { border-color: var(--accent); }
 .wse-page .wca-stats-controls :is(.list-select-trigger, .region-picker-trigger, .search-control, .wse-filter-select):hover { border-color: var(--border-strong); }
-.wse-page .wca-stats-controls :is(.list-select-trigger, .region-picker-trigger, .search-control, .wse-filter-select):focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
 
 .wse-page .wca-stats-controls .region-picker { width: max-content; max-width: min(220px, calc(100vw - 32px)); }
 .wse-page .wca-stats-controls .wse-filter { min-width: 0; flex: 0 0 auto; }
@@ -50,7 +46,6 @@
   background: var(--background);
 }
 .wse-name-search:hover { border-color: var(--border-strong); }
-.wse-name-search:focus-within { outline: 2px solid var(--ring); outline-offset: 2px; }
 .wse-name-search-icon { flex: none; margin-left: 12px; color: var(--muted-foreground); }
 .wse-name-search-input { flex: 1; min-width: 0; }
 .wse-page .wca-stats-controls .wse-name-search .search-control {

@@ -181,11 +181,6 @@
 }
 .course-footer > .course-control:disabled, .course-practice-tools > .course-control:disabled { color: var(--faint-foreground); cursor: default; }
 .course-footer > .course-action { color: var(--accent); flex-shrink: 0; white-space: nowrap; }
-.course-footer > .course-control:focus-visible, .course-practice-tools > .course-control:focus-visible, .course-cube:focus-visible,
-.course-overview-diagram:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: -2px;
-}
 /* A wide desktop stage can be taller than it is wide after the sidebar is deducted. */
 @container course-stage (min-height: 120px) and ((min-width: 760px) or ((orientation: landscape) and (min-width: 440px))) {
   .course-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); column-gap: 12px; }

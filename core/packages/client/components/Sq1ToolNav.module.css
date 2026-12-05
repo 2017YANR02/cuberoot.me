@@ -37,12 +37,6 @@
   text-decoration-thickness: 2px;
 }
 
-.link:focus-visible {
-  border-radius: 4px;
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
-
 @media (max-width: 479px) {
   .nav {
     padding: 0 16px 12px;

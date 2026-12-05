@@ -41,7 +41,6 @@ export function VideoSeekBar({ position, total, buffered, step, time, currentTim
 
   const drag = useRef<{ id: number; x: number; y: number; threshold?: number; initial: number; reveal: number; last: number; rail: boolean } | null>(null);
   const [reveal, setReveal] = useState(0);
-  const [pointerFocus, setPointerFocus] = useState(false);
   const [visited, setVisited] = useState(false);
   const value = Math.max(0, Math.min(total, position));
 
@@ -85,7 +84,6 @@ export function VideoSeekBar({ position, total, buffered, step, time, currentTim
     if (!total || event.button !== 0 || event.isPrimary === false || drag.current) return;
     event.preventDefault();
     event.stopPropagation();
-    setPointerFocus(true);
     range.current?.focus({ preventScroll: true });
     event.currentTarget.setPointerCapture(event.pointerId);
     drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, initial: reveal, reveal, last: -1, rail };
@@ -124,11 +122,10 @@ export function VideoSeekBar({ position, total, buffered, step, time, currentTim
         <span className="video-progress-preview" aria-hidden />
         {reveal > 0 && <span className="video-scrubber-time lesson-video-time" aria-hidden
           style={{ '--time-width': `${currentTime.length}ch` } as CSSProperties}>{currentTime}</span>}
-        <input ref={range} className="lesson-video-range" data-pointer-focus={pointerFocus} onBlur={() => setPointerFocus(false)} type="range" aria-label={t('播放进度', 'Playback position')} aria-valuetext={time} aria-keyshortcuts={filmstrip ? 'Enter Escape' : undefined}
+        <input ref={range} className="lesson-video-range" type="range" aria-label={t('播放进度', 'Playback position')} aria-valuetext={time} aria-keyshortcuts={filmstrip ? 'Enter Escape' : undefined}
           min={0} max={total || 1} step={step} value={value} disabled={!total}
           onChange={event => onSeek(event.currentTarget.valueAsNumber)} onPointerDown={event => start(event, true)} {...tracking}
           onKeyDown={event => {
-            setPointerFocus(false);
             if (filmstrip && event.key === 'Enter') {
               event.preventDefault();
               event.stopPropagation();

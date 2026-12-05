@@ -347,12 +347,6 @@
 .detail-video-title:hover {
   text-decoration: underline;
 }
-.detail-video-switch:focus-visible,
-.detail-video-title:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-  border-radius: 4px;
-}
 
 .detail-video-facade {
   display: block;
@@ -581,10 +575,6 @@
   background: transparent;
   color: var(--foreground);
 }
-.detail-title-edit:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
 
 .alt-solution-text {
   margin: 6px 0 0 !important;
@@ -690,10 +680,6 @@
   border: 1px solid var(--border-strong);
   border-radius: 8px;
   background: var(--accent-soft);
-}
-.same-scramble-item:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
 }
 
 .same-scramble-item {
@@ -1096,7 +1082,6 @@
   transition: border-color 0.15s;
 }
 
-.yt-composer-input:focus,
 .yt-composer-active .yt-composer-input {
   border-bottom-color: var(--accent);
 }
@@ -1371,7 +1356,6 @@
 }
 .recon-comment-vote:hover { background: color-mix(in srgb, var(--foreground) 8%, transparent); }
 .recon-comment-vote[aria-pressed="true"] { color: var(--foreground); }
-.recon-comment-vote:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .recon-comment-vote-icon { display: inline-flex; }
 .recon-comment-vote-icon > svg {
   transform-origin: 30% 80%;

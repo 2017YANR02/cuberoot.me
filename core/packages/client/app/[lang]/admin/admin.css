@@ -3,7 +3,6 @@
 .admin-navigation__brand { color: var(--foreground); font-weight: 650; text-decoration: none; }
 .admin-navigation__brand span { margin-left: 8px; color: var(--muted-foreground); font-size: .9375rem; font-weight: 400; }
 .admin-navigation__account { margin-left: auto; min-width: 0; overflow-wrap: anywhere; color: var(--muted-foreground); font-size: .875rem; text-decoration: none; }
-.admin-navigation__brand:focus-visible, .admin-navigation__account:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
 .admin-navigation__content { min-width: 0; }
 .admin-navigation__content details > summary { list-style: none; cursor: pointer; }
 .admin-navigation__content details > summary::-webkit-details-marker { display: none; }
@@ -150,7 +149,6 @@
   text-align: start;
 }
 .admin-monitoring .admin-monitoring__review-link:hover { background-color: color-mix(in srgb, var(--accent) 20%, transparent); }
-.admin-monitoring__review-link:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
 .admin-monitoring__review-action {
   display: inline-flex;
   align-items: center;
@@ -178,7 +176,6 @@
 }
 .admin-monitoring__disclosure > summary.more-toggle-summary > .more-toggle-chevron { margin: 0; color: var(--muted-foreground); }
 .admin-monitoring__disclosure > summary.more-toggle-summary:hover { background-color: var(--muted); }
-.admin-monitoring__disclosure > summary.more-toggle-summary:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .admin-monitoring > .admin-monitoring__disclosure[open] { padding-block-end: 12px; }
 .admin-monitoring__disclosure[open] > summary.more-toggle-summary { margin-bottom: 12px; background-color: var(--accent-soft); }
 .admin-monitoring__help { margin: 8px 0; }

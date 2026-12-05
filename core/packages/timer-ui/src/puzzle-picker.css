@@ -29,11 +29,6 @@
 }
 
 .pp-trigger:hover { color: var(--foreground); }
-.pp-trigger:focus-visible {
-  outline: none;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
-}
 .pp-trigger--active { color: var(--accent); }
 .pp-trigger-icon { flex-shrink: 0; font-size: 1.05rem; }
 .pp-trigger-label { font-weight: 600; }

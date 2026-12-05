@@ -27,7 +27,6 @@
 .pets-empty{padding:80px 24px;text-align:center;color:var(--muted-foreground);}
 .pets-share-fallback{display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--muted-foreground);margin-bottom:20px;}
 .pets-share-url{padding:12px;border:1px solid var(--border-default);border-radius:12px;background:var(--card);color:var(--foreground);width:100%;}
-.pets-nav-action:focus-visible,.pets-roster-option:focus-visible,.pets-retry-action:focus-visible,.pets-page a:focus-visible{outline:2px solid var(--ring);outline-offset:4px;}
 @media(max-width:700px){.pets-page{padding:22px 18px 36px;}.pets-header{flex-wrap:wrap;gap:18px;}.pets-wordmark{font-size:15px;}.pets-header nav{width:100%;justify-content:space-between;}.pets-nav-action{padding:9px 10px;font-size:11px;}.pets-heading{padding:32px 0 24px;}.pets-roster{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}.pets-roster-option{padding:10px;font-size:12px;border-radius:16px;}.pets-roster-art{width:40px;height:40px;}.pets-roster-option>svg{width:12px;}.pets-meet{margin-top:28px;}.pets-heading h1{letter-spacing:-.7px;}}
 @media(prefers-reduced-motion:reduce){.pets-nav-action,.pets-roster-option,.pets-retry-action,.pets-page a{transition:none;}}
 

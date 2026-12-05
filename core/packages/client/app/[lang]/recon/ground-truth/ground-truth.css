@@ -47,7 +47,6 @@
   outline: none;
 }
 .gt-search-input { width: 100%; min-height: 38px; padding: 8px 34px 8px 10px; }
-.gt-search-input:focus, .gt-filter-select:focus, .gt-decision-select:focus, .gt-editor-textarea:focus { border-color: var(--ring); box-shadow: 0 0 0 2px color-mix(in srgb, var(--ring) 22%, transparent); }
 .gt-filter-label, .gt-editor label { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; color: var(--muted-foreground); font-size: 0.78rem; }
 .gt-filter-select, .gt-decision-select { min-height: 38px; padding: 7px 30px 7px 9px; width: fit-content; }
 

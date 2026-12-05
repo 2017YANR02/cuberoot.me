@@ -17,11 +17,6 @@
   display: grid;
 }
 
-.landing-world-record:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: -2px;
-}
-
 .landing-world-record-result,
 .landing-world-record-event {
   display: flex;

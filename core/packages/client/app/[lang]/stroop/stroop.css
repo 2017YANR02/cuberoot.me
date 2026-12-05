@@ -96,11 +96,6 @@
   touch-action: manipulation;
 }
 
-.stroop-stage:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
-
 .stroop-timer {
   font-family: var(--font-mono);
   font-size: clamp(2.6rem, 13vw, 4.2rem);

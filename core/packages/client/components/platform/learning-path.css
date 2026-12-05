@@ -9,7 +9,6 @@
 @media (hover: hover) {
   .path-grid[data-layout="compact"]:not([data-motion],.path-measure) > li:hover { transform: translateY(-2px); border-color: var(--platform-home-emphasis); }
 }
-.path-grid :focus-visible, .path-change:focus-visible { outline: 3px solid var(--ring); outline-offset: 2px; }
 .path-details { display: none; padding: 0 12px 12px; color: var(--platform-home-secondary-text); }
 .path-columns { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; }
 .path-columns h3 { margin: 12px 0 6px; font-size: 1rem; color: var(--foreground); }
@@ -131,7 +130,6 @@
   .path-grid[data-layout="compact"] .path-title { font-size: 15px; font-weight: 600; line-height: 1.25; }
   .path-grid[data-layout="compact"] :is(.path-hint,.path-description,.path-stage > small) { display: none; }
   .path-grid .path-status { font-size: 12px; }
-  .path-grid .path-stage:focus-visible { outline-offset: -3px; }
   .path-prompt.sr-only {
     position: static; width: auto; height: auto; margin: 0 16px; padding: 0 0 6px;
     clip-path: none; clip: auto; overflow: visible; white-space: normal;

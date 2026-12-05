@@ -50,7 +50,6 @@
   border-radius: 8px;
   outline: none;
 }
-.scrmarks-search-input:focus { border-color: var(--ring); }
 .scrmarks-search-input::placeholder { color: var(--faint-foreground); }
 
 .scrmarks-filter {

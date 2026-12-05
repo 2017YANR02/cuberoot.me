@@ -19,7 +19,6 @@
 }
 .rr-time-row[data-review] { background:var(--accent-soft); }
 .rr-time-row:not(:disabled):hover,.rr-time-row[aria-pressed=true] { background:var(--muted); }
-.rr-time-row:focus-visible { outline:2px solid var(--ring); outline-offset:1px; }
 .rr-time-row:disabled { cursor:default; }
 .rr-time-name { display:flex; align-items:baseline; flex-wrap:wrap; gap:4px; line-height:1.15; }
 .rr-time-name b { font-weight:600; }

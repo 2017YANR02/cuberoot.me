@@ -91,14 +91,6 @@
   color: var(--accent);
 }
 
-.timer-drill-picker__button:focus-visible,
-.timer-drill-picker__case:focus-visible,
-.timer-drill-picker__search:focus-visible,
-.timer-drill-picker__search-wrap .clear-btn:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
-
 .timer-drill-picker__search-wrap {
   position: relative;
   min-width: 0;

@@ -70,11 +70,6 @@
   box-shadow: 0 12px 30px color-mix(in srgb, var(--foreground) 8%, transparent);
 }
 
-.color-test-card:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 3px;
-}
-
 .color-test-pair-preview,
 .color-test-position-preview,
 .color-test-stroop-preview {

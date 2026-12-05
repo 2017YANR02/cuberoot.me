@@ -361,10 +361,6 @@ html[data-discrete-transition="appearance"] body {
 .appearance-scheme.is-active {
   background: var(--accent-soft);
 }
-.appearance-scheme:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 1px;
-}
 
 /* 柔和度三档:强度是「一条刻度」,横排 chip 能左右对比,比再堆三行单选清楚。 */
 .appearance-chips {
@@ -573,7 +569,6 @@ html[data-discrete-transition="appearance"] body {
   touch-action: none;
 }
 .sortable-card-drag-handle:hover { color: var(--accent); }
-.sortable-card-drag-handle:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .sortable-card-drag-handle:active { cursor: grabbing; }
 
 .miniprogram-tab-search {

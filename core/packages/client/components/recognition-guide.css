@@ -175,14 +175,6 @@
   background: color-mix(in srgb, var(--primary) 88%, var(--foreground));
 }
 
-.recognition-guide-primary-link:focus-visible,
-.recognition-guide-text-link:focus-visible,
-.recognition-guide-case-link:focus-visible,
-.recognition-guide-retry:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 3px;
-}
-
 .recognition-guide-text-link {
   color: var(--muted-foreground);
   font-weight: 650;

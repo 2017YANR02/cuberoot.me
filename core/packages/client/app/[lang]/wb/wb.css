@@ -124,11 +124,6 @@
     margin-bottom: 0.75rem;
 }
 
-.wb-search:focus-within {
-    border-color: var(--wb-accent);
-    box-shadow: 0 0 0 3px var(--wb-accent-soft);
-}
-
 .wb-search .wb-search-input {
     flex: 1;
     border: none;

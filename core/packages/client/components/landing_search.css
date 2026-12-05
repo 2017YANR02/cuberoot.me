@@ -79,10 +79,6 @@
   translate: 0 -3px;
 }
 
-.landing-search-chat:focus-visible {
-  outline-offset: 2px;
-}
-
 body:has(.clawd-deskpet:is([data-home-pet="expanded"].leaving, [data-home-pet="collapsed"])) .landing-page .landing-search-controls:has(> .landing-search-chat) {
   --landing-search-chat-space: calc(var(--landing-search-chat-size) + 0.5rem);
 }
@@ -115,11 +111,6 @@ body:has(.clawd-deskpet[data-home-pet="collapsed"]) .landing-page .landing-searc
 .landing-search-clear:hover {
   background: var(--accent-soft);
   color: var(--accent);
-}
-
-.landing-search-input:focus-within {
-  border-color: var(--border-strong);
-  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
 @property --landing-search-glow-angle {

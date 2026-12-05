@@ -25,7 +25,6 @@
 /* Inactive panels reserve the same space, so changing steps never moves the page. */
 .sop-guide-panel { grid-area: 1 / 1; display: flex; flex-direction: column; gap: 20px; padding: 20px var(--sop-guide-gap) var(--sop-guide-gap); visibility: hidden; }
 .sop-guide-panel[data-active='true'] { visibility: visible; }
-.sop-guide-panel:focus-visible { outline: 2px solid var(--ring); outline-offset: -4px; }
 .sop-guide-roles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
 .sop-guide-label { display: inline-flex; align-items: center; gap: 6px; font-size: .73rem; font-weight: 600; }
 .sop-guide-roles p { margin-top: 8px; font-size: .88rem; line-height: 1.8; }

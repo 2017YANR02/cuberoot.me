@@ -12,7 +12,6 @@
 .contents summary::-webkit-details-marker { display: none; }
 .contents[open] summary svg { transform: rotate(180deg); }
 .contents nav { display: grid; gap: 6px; padding: 6px 0 18px; }
-.reader :is(a,summary):focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
 .bar a:hover, .contents nav a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .text { width: min(100%, 96ch); margin: 14px auto 0; font-family: Georgia, 'Times New Roman', serif; font-size: clamp(1.06rem, 1.35vw, 1.24rem); line-height: 1.65; overflow-wrap: break-word; }
 .text h1 { margin: 0 auto 12px; max-width: 30ch; font-size: clamp(2rem, 3.8vw, 3.4rem); font-weight: 700; line-height: 1.12; text-align: center; text-wrap: balance; }

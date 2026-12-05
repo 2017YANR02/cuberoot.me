@@ -82,11 +82,6 @@
   font-size: 0.88rem;
   font-variant-numeric: tabular-nums;
 }
-.tz-input:focus-visible {
-  outline: none;
-  border-color: color-mix(in srgb, var(--accent) 50%, transparent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 15%, transparent);
-}
 
 .tz-now-btn {
   display: inline-flex;
@@ -637,7 +632,6 @@ img.tz-card-flag { object-fit: cover; }
 .tz-week-nav .tz-now-btn { padding: 9px 6px; border: 0; }
 .tz-convert-btn { display: inline-flex; align-items: center; gap: 0.5rem; margin-left: auto; padding: 11px 15px; border: 0; border-radius: 10px; background: var(--primary); color: var(--primary-foreground); font: inherit; font-size: 0.87rem; cursor: pointer; }
 .tz-planner :is(.tz-now-btn, .tz-convert-btn, .tz-window-pick, .tz-copy-btn):disabled { opacity: 0.45; cursor: default; }
-.tz-planner :is(.tz-now-btn, .tz-convert-btn, .tz-window-pick, .tz-copy-btn, .tz-availability-body, .tz-availability-delete):focus-visible, .tz-planner summary:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
 .tz-planner-caption { padding-bottom: 0.65rem; flex-wrap: wrap; font-size: 0.82rem; }
 .tz-planner-caption > span { color: var(--muted-foreground); }
 .tz-planner-caption > .tz-window-pick { margin-left: auto; }

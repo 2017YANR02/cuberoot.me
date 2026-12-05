@@ -8,7 +8,6 @@
   padding: 5px 12px; font-size: 13px; font-weight: 500; white-space: nowrap;
 }
 .ri-button:hover:not(:disabled) { border-color: var(--accent); }
-.ri-button:focus-visible, .ri-field:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .ri-button.ri-primary { background: var(--accent); border-color: var(--accent); color: var(--accent-foreground); font-weight: 600; }
 .ri-button:disabled { opacity: .5; cursor: default; }
 .ri-popover { /* anchored-panel: clamped */

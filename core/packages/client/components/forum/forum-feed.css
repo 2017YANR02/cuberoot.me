@@ -74,11 +74,6 @@
   text-decoration: none;
 }
 
-.community-feed-content:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 4px;
-}
-
 .community-feed-title {
   display: block;
   width: fit-content;
@@ -197,8 +192,6 @@
 
 .community-feed-meta-action:focus-visible {
   color: var(--accent);
-  outline: 2px solid var(--ring);
-  outline-offset: 1px;
 }
 
 .community-feed-meta-action:disabled { opacity: 0.65; }

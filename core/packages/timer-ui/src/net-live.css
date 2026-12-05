@@ -61,7 +61,6 @@ button.net-pk-side-name {
   text-align: start;
   cursor: pointer;
 }
-button.net-pk-side-name:focus-visible { outline: 2px solid var(--ring); }
 .net-pk-side-role {
   flex: none;
   font-size: 11px;

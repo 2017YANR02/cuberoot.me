@@ -19,5 +19,4 @@
 .face-verify-success { display: flex; align-items: center; gap: 12px; }
 .face-verify-success > svg { flex: none; color: var(--signal-success); }
 .face-verify-success p { margin-top: 4px; font-size: .85rem; }
-.face-verify :focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
 .face-verify .face-verify-error { color: var(--destructive); }

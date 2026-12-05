@@ -20,8 +20,6 @@ input[type='range'].code-history-slider::-webkit-slider-runnable-track { height:
 input[type='range'].code-history-slider::-moz-range-track { height: 1px; border-radius: 0; background: linear-gradient(var(--muted-foreground), var(--muted-foreground)) center / calc(100% - 16px) 100% no-repeat; }
 input[type='range'].code-history-slider::-webkit-slider-thumb { appearance: none; width: 16px; height: 16px; margin-top: -7.5px; border: 0; border-radius: 50%; background: var(--accent); box-shadow: none; }
 input[type='range'].code-history-slider::-moz-range-thumb { width: 16px; height: 16px; border: 0; border-radius: 50%; background: var(--accent); box-shadow: none; }
-input[type='range'].code-history-slider:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px var(--ring); }
-input[type='range'].code-history-slider:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 3px var(--ring); }
 .code-history-date { position: absolute; bottom: 14px; transform: translateX(-50%); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; }
 .code-history-bar { display: flex; height: 18px; overflow: hidden; }
 .code-history-bar span { height: 100%; flex-shrink: 0; }

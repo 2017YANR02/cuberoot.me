@@ -21,7 +21,6 @@
   text-decoration: none;
 }
 .llm-hub-card:hover { border-color: var(--accent); }
-.llm-hub-card:focus-visible, .llm-hub-archive a:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
 .llm-hub-card-art { display: flex; justify-content: space-between; align-items: flex-start; color: var(--muted-foreground); }
 .llm-hub-card-art img { display: block; object-fit: contain; object-position: left center; }
 /* Anthropic supplies these dark wordmarks for light surfaces. Keep the original colors. */

@@ -120,18 +120,6 @@
   border-color: var(--foreground);
 }
 
-.textarea:focus-visible,
-.select:focus-visible,
-.button:focus-visible,
-.primary:focus-visible,
-.choice:focus-visible,
-.shapeButton:focus-visible,
-.compactLink:focus-visible,
-.shapeFilter summary:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
-
 .error,
 .success,
 .hint {
@@ -241,11 +229,6 @@
 .alignmentButton:disabled {
   cursor: not-allowed;
   opacity: 0.5;
-}
-
-.alignmentButton:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
 }
 
 .alignmentWarning {

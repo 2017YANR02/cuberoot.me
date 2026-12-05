@@ -11,7 +11,6 @@
   width: min(440px, 38vw); min-width: 100px; padding: 5px 7px; border: 1px solid transparent;
   border-radius: calc(var(--radius) - 4px); background: transparent; color: var(--foreground); font: 600 1rem/1.25 inherit;
 }
-.doc-title-input:not([readonly]):focus { border-color: var(--border-default); outline: none; }
 .doc-sync, .doc-presence { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; color: var(--muted-foreground); font-size: .76rem; }
 .doc-sync > span { width: 7px; height: 7px; border-radius: 50%; background: var(--muted-foreground); }
 .doc-sync.is-connected > span { background: var(--signal-success); }

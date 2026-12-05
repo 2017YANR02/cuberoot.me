@@ -22,12 +22,6 @@
   color: var(--foreground);
 }
 
-.settings-popover-trigger:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-  border-radius: 0.35rem;
-}
-
 .settings-popover-panel {
   /* anchored-panel: clamped (usePanelClamp in SettingsPopover) */
   position: absolute;

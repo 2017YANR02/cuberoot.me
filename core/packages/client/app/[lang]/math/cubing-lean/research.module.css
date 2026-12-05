@@ -15,7 +15,6 @@
 }
 .page *, .page *::before, .page *::after { box-sizing: border-box; }
 .page a { color: inherit; text-decoration: none; }
-.page :is(a, button, input, summary, pre):focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
 .proofToggle, .codeCopy, .orbitButton, .page summary { cursor: pointer; }
 .page svg { flex-shrink: 0; }
 .page [hidden] { display: none; }

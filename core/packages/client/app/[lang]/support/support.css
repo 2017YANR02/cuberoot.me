@@ -381,13 +381,6 @@
   font-size: 0.85rem;
   font-family: inherit;
 }
-.sponsor-editor .sponsor-editor-input:focus,
-.sponsor-editor .sponsor-editor-select:focus,
-.sponsor-editor .sponsor-editor-textarea:focus {
-  outline: none;
-  border-color: var(--ring);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ring) 35%, transparent);
-}
 .sponsor-editor .sponsor-editor-textarea { resize: vertical; }
 
 /* 选手搜索框撑满弹窗宽度(组件默认 max-width:320px) */

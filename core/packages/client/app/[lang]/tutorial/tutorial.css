@@ -181,12 +181,6 @@
   color: var(--accent);
 }
 
-.tutorial-four-center-play:focus-visible,
-.tutorial-four-center-step:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 3px;
-}
-
 .tutorial-sources {
   display: flex;
   flex-wrap: wrap;

@@ -655,11 +655,6 @@
   width: fit-content;
 }
 
-.teaching-advanced-field-control:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
-
 .teaching-advanced-save {
   width: fit-content;
   padding: 9px 15px;
@@ -751,11 +746,6 @@
   background: var(--background);
   color: var(--foreground);
   font: inherit;
-}
-
-.teaching-access-input:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
 }
 
 .teaching-access-submit {

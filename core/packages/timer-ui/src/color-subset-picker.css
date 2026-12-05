@@ -33,7 +33,6 @@
   cursor: pointer;
   transition: border-color 0.12s;
 }
-.subset-picker-mode:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 .subset-picker-name { white-space: nowrap; }
 .subset-picker-name.is-row {
@@ -95,7 +94,6 @@
 }
 .subset-swatch-tile { display: block; width: 100%; height: 100%; }
 .subset-swatch:not(.is-static):hover { transform: scale(1.12); }
-.subset-swatch:not(.is-static):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .subset-swatch.is-active { outline: 2px solid var(--accent); outline-offset: 1px; }
 .subset-swatch.is-static { cursor: inherit; }
 /* 触发按钮里的色块小一号,和文字视觉等高 */
@@ -129,4 +127,3 @@
   border-color: color-mix(in srgb, currentColor 45%, transparent);
 }
 .subset-agg-item.is-active { border-color: var(--accent); color: var(--accent); }
-.subset-agg-item:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }

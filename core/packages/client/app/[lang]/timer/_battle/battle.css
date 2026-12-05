@@ -247,10 +247,6 @@ input:checked+.slider:before {
     cursor: pointer;
     outline: none;
 }
-
-.settings-select:focus {
-    border-color: var(--accent);
-}
 .key-bind-btn {
     background: var(--background);
     color: var(--foreground);

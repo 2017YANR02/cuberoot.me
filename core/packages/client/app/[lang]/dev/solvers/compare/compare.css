@@ -59,7 +59,6 @@
 .compare-number { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .compare-method { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 30px; border-block: 1px solid var(--border-default); padding: 16px 0; }
 .compare-footer { padding-top: 22px; font-size: 11px; color: var(--faint-foreground); }
-.solver-compare :is(a, button, select, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 @media (max-width: 760px) {
   .solver-compare { padding: 20px 20px 32px; }
 

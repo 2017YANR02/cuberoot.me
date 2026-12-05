@@ -41,10 +41,6 @@
   border: 1px solid var(--input);
   transition: border-color .15s, box-shadow .15s;
 }
-.fb-textarea:focus {
-  outline: none; border-color: var(--ring);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 22%, transparent);
-}
 .fb-textarea::placeholder { color: var(--faint-foreground); }
 
 .fb-url-field {
@@ -62,10 +58,6 @@
   background: var(--background); color: var(--foreground);
   border: 1px solid var(--input);
   transition: border-color .15s, box-shadow .15s;
-}
-.fb-url-input:focus {
-  outline: none; border-color: var(--ring);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 22%, transparent);
 }
 
 /* 附件缩略图 */

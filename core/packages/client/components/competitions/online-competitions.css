@@ -11,7 +11,6 @@
 .competition-empty { margin: 36px 0; }
 :is(.competition-primary, .competition-secondary, .competition-icon-button, .competition-project, .competition-session, .competition-tab) { cursor: pointer; font: inherit; }
 :is(.competition-primary, .competition-secondary, .competition-icon-button, .competition-project, .competition-session, .competition-tab):disabled { cursor: not-allowed; opacity: .45; }
-:is(.competition-primary, .competition-secondary, .competition-icon-button, .competition-project, .competition-session, .competition-tab):focus-visible, .competitions a:focus-visible, .competitions summary:focus-visible { outline: 2px solid var(--ring); outline-offset: 4px; }
 .competition-view-picker { display: none; }
 .competition-tabs { display: flex; flex-wrap: wrap; gap: 12px 24px; margin-bottom: 28px; }
 .competition-tab { border: 0; background: none; color: var(--muted-foreground); padding: 0 0 10px; white-space: nowrap; font-size: .88rem; }
@@ -277,7 +276,6 @@ body[data-site-scenery] .competition-list-row[data-public]:hover {
 .competition-match-card { box-sizing: border-box; position: absolute; display: grid; grid-template-rows: 21px 29px 29px auto; border: 1px solid var(--border-default); border-radius: 12px; padding: 6px 9px; }
 .competition-match-card:is([data-path], [data-own]) { border-color: var(--accent); }
 .competition-match-open { position: absolute; inset: 0; z-index: 0; border: 0; background: transparent; border-radius: inherit; cursor: pointer; }
-.competition-match-open:focus-visible, .competition-match-player:focus-visible, .competition-bracket-scroll:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .competition-match-card header, .competition-match-drop { pointer-events: none; }
 .competition-match-card header, .competition-match-player, .competition-match-drop, .competition-match-live { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .competition-match-card header { justify-content: space-between; font-size: .72rem; color: var(--muted-foreground); }
@@ -535,7 +533,7 @@ button.competition-match-player { cursor: pointer; }
 .competition-supervision-divider::after {
   position: absolute; content: ''; inset-block: 0; inset-inline-start: 50%; width: 1px; background: var(--border-default);
 }
-.competition-supervision-divider:is(:hover, :focus-visible, .is-dragging)::after { background: var(--border-strong); }
+.competition-supervision-divider:is(:hover, .is-dragging)::after { background: var(--border-strong); }
 .competition-judge-entry { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; width: 100%; }
 .competition-judge-entry > span:first-child, .competition-judge-context, .competition-judge-controls > div, .competition-judge-stage > header {
   display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 12px;
@@ -563,7 +561,6 @@ button.competition-match-player { cursor: pointer; }
 .competition-judge-camera-select { display: grid; gap: 5px; width: 100%; min-width: 0; color: inherit; font: inherit; text-align: start;
   background: transparent; border: 1px solid transparent; border-radius: 8px; padding: 5px; }
 .competition-judge-camera-select[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
-.competition-judge-camera-select:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .competition-judge-camera-select > strong, .competition-seat-ruling { overflow-wrap: anywhere; }
 .competition-judge-camera-select .competition-judge-camera-view { min-height: 68px; display: grid; place-items: center; }
 .competition-judge-status { margin-block: 10px; }
@@ -981,7 +978,6 @@ body:has(.competitions[data-offstage]) :is(.clawd-deskpet, .deskpet-compact) { d
 }
 .competition-scoreboard-actions .more-toggle { min-width: var(--competition-control-compact); }
 .competition-scoreboard-actions .competition-scoreboard-action:hover { background: var(--card); }
-.competition-scoreboard-actions .competition-scoreboard-action:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .competition-scoreboard-actions .more-toggle-chevron { width: 1em; height: 1em; }
 .competition-scoreboard .competition-result-table .competition-scoreboard-detail > td {
   padding-block: 0 var(--competition-space-3);

@@ -15,7 +15,6 @@
 .f2l-terminology-thumbnail { display: inline-flex; width: 88px; aspect-ratio: 1; padding: 0; border: 0; background: none; cursor: zoom-in; transform-origin: center bottom; transition: transform 500ms cubic-bezier(.22, 1, .36, 1); }
 .f2l-terminology-thumbnail > .puzzle-art { width: 100% !important; height: auto !important; }
 .f2l-terminology-term[data-active='true'] .f2l-terminology-thumbnail { transform: scale(1.65); cursor: zoom-out; }
-.f2l-terminology-thumbnail:focus-visible { outline: 2px solid var(--ring); outline-offset: 4px; }
 .f2l-terminology-description { position: absolute; inset: auto 0 0; height: 86px; }
 .f2l-terminology-description p { position: absolute; inset: 0; margin: 0; padding-inline: 12px; font-size: 1rem; line-height: 1.7; opacity: 0; transition: opacity 250ms ease; pointer-events: none; }
 .f2l-terminology-description p[data-visible='true'] { opacity: 1; }

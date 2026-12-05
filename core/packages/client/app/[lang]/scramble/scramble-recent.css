@@ -120,11 +120,6 @@
 .rs-browser-summary a:hover,
 .rs-card-similar:hover,
 .rs-browser-reset:hover { text-decoration: underline; text-underline-offset: 3px; }
-.rs-card-similar:focus-visible,
-.rs-browser-reset:focus-visible,
-.rs-browser-more:focus-visible,
-.rs-browser-select:focus-visible,
-.rs-browser a:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
 .rs-browser-empty { padding: 3rem 0; text-align: center; color: var(--muted-foreground); }
 @media (max-width: 760px) {
   .rs-browser .rs-browser-cards { grid-template-columns: 1fr; }

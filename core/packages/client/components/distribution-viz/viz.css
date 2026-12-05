@@ -788,10 +788,6 @@ body[data-site-scenery] .viz-page :is(
 .viz-page .wca-pp-input::placeholder {
   color: var(--text-muted);
 }
-.viz-page .wca-pp-input:focus {
-  border-color: var(--accent-cyan);
-  box-shadow: 0 0 0 2px rgba(0, 230, 255, 0.12);
-}
 
 /* 输入框包裹 — 去掉 inline 面板的亮色边框 */
 .viz-page .wca-pp-input-wrap {

@@ -94,14 +94,6 @@
   transform: translateY(1px);
 }
 
-.timer-smart-cube-device__close:focus-visible,
-.timer-smart-cube-device__action:focus-visible,
-.timer-smart-cube-device__connect:focus-visible,
-.timer-smart-cube-device__scan:focus-visible,
-.timer-smart-cube-device__device:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
 
 .timer-smart-cube-device__summary {
   min-width: 0;
@@ -131,7 +123,6 @@
   cursor: pointer;
 }
 .timer-smart-cube-device__battery[data-low="true"] { color: var(--destructive); }
-.timer-smart-cube-device__battery:focus-visible { outline: 2px solid var(--ring); outline-offset: 4px; }
 .timer-smart-cube-device__facts {
   gap: 6px 18px;
   margin-top: 8px;

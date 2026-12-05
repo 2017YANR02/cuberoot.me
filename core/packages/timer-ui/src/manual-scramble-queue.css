@@ -31,11 +31,6 @@
   .scramble-src-manual-input { font-size: 16px; }
 }
 
-.scramble-src-manual-input:focus {
-  outline: none;
-  border-color: var(--accent);
-}
-
 .scramble-src-manual-input::placeholder {
   color: var(--faint-foreground);
 }

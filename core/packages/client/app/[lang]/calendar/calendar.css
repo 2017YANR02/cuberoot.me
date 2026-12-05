@@ -547,7 +547,6 @@ html:root[data-theme=dark]:has(.cal-page) {
 .cal-competition-location svg { flex: 0 0 auto; margin-top: 3px; }
 .cal-travel-origin { display: flex; gap: 4px; align-items: center; border: 1px solid var(--input); background: var(--card); border-radius: 6px; padding: 6px 8px; max-width: 100%; }
 .cal-travel-origin-input { min-width: 0; width: 100%; background: transparent; border: 0; color: var(--foreground); font: inherit; outline: none; }
-.cal-travel-origin:focus-within { outline: 2px solid var(--ring); outline-offset: 2px; }
 
 @media (min-width: 901px) {
   .cal-page.sidebar-collapsed .cal-fab { display: flex; }
@@ -647,11 +646,6 @@ html:root[data-theme=dark]:has(.cal-page) {
 
 .cal-title-input::placeholder { color: var(--faint-foreground); }
 
-.cal-title-input:focus {
-  border-bottom: 2px solid var(--accent);
-  padding-bottom: 5px;
-}
-
 .cal-field {
   display: flex;
   gap: 10px;
@@ -705,7 +699,6 @@ html:root[data-theme=dark]:has(.cal-page) {
 .cal-num:focus {
   outline: none;
   background: color-mix(in srgb, var(--foreground) 7%, transparent);
-  border-color: var(--accent);
 }
 
 .cal-num { width: 68px; }
@@ -738,7 +731,6 @@ input.cal-event-time {
   font-variant-numeric: tabular-nums;
 }
 input.cal-event-time:is(:hover, :focus, [aria-expanded=true]) { color: var(--accent); }
-input.cal-event-time:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 input.cal-event-time[aria-invalid=true] { outline-color: var(--destructive); }
 .cal-event-time-picker {
   /* anchored-panel: clamped (body portal and usePopoverPosition) */
@@ -769,7 +761,6 @@ input.cal-event-time[aria-invalid=true] { outline-color: var(--destructive); }
   height: 200px;
   min-width: 0;
 }
-.cal-event-time-wheel:focus-visible .wheel-picker-highlight { box-shadow: inset 0 0 0 2px var(--ring); }
 .cal-time-opts { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
 
 .cal-row-colors { flex-basis: 100%; padding: 4px 0 6px 22px; }
@@ -817,9 +808,7 @@ input.cal-event-time[aria-invalid=true] { outline-color: var(--destructive); }
   background: color-mix(in srgb, var(--foreground) 7%, transparent);
 }
 
-.cal-modal .list-select-trigger:focus-visible { border-color: var(--accent); }
 
-/* 和弹窗里其它输入件同一副脾气:静止无框,悬停浮一层底,聚焦才出蓝框。 */
 .cal-guest-input {
   display: flex;
   align-items: center;
@@ -835,7 +824,6 @@ input.cal-event-time[aria-invalid=true] { outline-color: var(--destructive); }
 
 .cal-guest-input:focus-within {
   background: color-mix(in srgb, var(--foreground) 7%, transparent);
-  border-color: var(--accent);
 }
 
 .cal-guest-field {
@@ -1470,8 +1458,6 @@ input.cal-event-time[aria-invalid=true] { outline-color: var(--destructive); }
   .cal-event-dialog .cal-guest-input { padding: 6px 0; border: none; border-radius: 0; }
   .cal-event-dialog .cal-guest-input > svg { display: none; }
   .cal-event-dialog :is(.cal-text-input, .cal-textarea) { padding: 5px 0; border: none; border-radius: 0; font-size: 16px; }
-  .cal-event-dialog :is(.cal-title-input, .cal-text-input, .cal-textarea):focus-visible,
-  .cal-event-dialog .cal-guest-input:focus-within { outline: 1px solid var(--ring); outline-offset: 2px; }
   .cal-event-dialog .cal-textarea { min-height: 44px; }
   .cal-event-dialog .list-select { width: 100%; }
   .cal-event-dialog .list-select-trigger { min-height: 34px; width: 100%; padding-inline: 0; font-size: 15px; text-align: left; }

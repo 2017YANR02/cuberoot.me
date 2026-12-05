@@ -454,10 +454,6 @@
   border: 1px solid var(--input);
   border-radius: 7px;
 }
-.chx-inline-add .chx-inline-add-input:focus {
-  outline: 2px solid var(--ring);
-  outline-offset: 1px;
-}
 .chx-inline-add > .chx-inline-add-btn {
   display: inline-flex;
   align-items: center;

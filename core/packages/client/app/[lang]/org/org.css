@@ -32,7 +32,6 @@
 .org-page .org-secondary-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; }
 .org-page .org-form-actions { flex-wrap: wrap; }
 .org-page :is(button, .org-primary-link) { line-height: 1.5; }
-.org-page :is(button, a, input, select, textarea):focus-visible { outline: 2px solid var(--ring); outline-offset: 4px; }
 .org-page :is(.org-secondary-button, .org-primary-link, .org-form-button) { transition: transform 160ms, filter 160ms, border-color 160ms; }
 .org-page :is(.org-primary-link, .org-form-button):hover:not(:disabled) { filter: brightness(1.08); }
 .org-page .org-secondary-button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }

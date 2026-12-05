@@ -135,11 +135,6 @@
   appearance: none;
 }
 
-.rolling-stats-custom-input:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 1px;
-}
-
 .rolling-stats-custom-add {
   padding: 5px 12px;
   border: 1px solid var(--border-default);
@@ -153,11 +148,6 @@
 
 .rolling-stats-custom-add:hover,
 .rolling-stats-custom-add:focus-visible { background: var(--shell-hover); }
-
-.rolling-stats-custom-add:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 1px;
-}
 
 .rolling-stats-custom-add:disabled {
   opacity: 0.4;
@@ -228,11 +218,6 @@
   border-color: var(--border-strong);
   background: var(--popover);
   color: var(--foreground);
-}
-
-.stats-expand-toggle:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
 }
 
 .subx-section { margin-top: 12px; }

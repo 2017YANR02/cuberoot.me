@@ -52,9 +52,6 @@
   opacity: 0.45;
   cursor: default;
 }
-.draw-page .draw-button:focus-visible {
-  outline: 2px solid var(--ring);
-}
 .draw-page .draw-list-input {
   display: block;
   width: 100%;

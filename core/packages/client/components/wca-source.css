@@ -96,7 +96,6 @@
   padding: 4px 8px;
   font-size: 13px;
 }
-.wca-src-comppick .comp-picker-input:focus { outline: none; border-color: var(--ring); }
 /* 已选中一场:国旗 + 名(省略号截断)+ 清除,横向贴合不溢出。 */
 .wca-src-comp-selected { display: flex; align-items: center; gap: 7px; width: 100%; min-width: 0; }
 .wca-src-comp-flag { width: 20px; height: 14px; flex: none; object-fit: cover; }

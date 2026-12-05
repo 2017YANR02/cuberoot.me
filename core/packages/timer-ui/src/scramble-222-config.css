@@ -103,11 +103,6 @@
   }
 }
 
-.timer-222-mode-toggle:focus-visible {
-  outline: 2px solid var(--ring, var(--accent));
-  outline-offset: 2px;
-}
-
 .timer-222-mode-toggle:disabled {
   opacity: 0.4;
   cursor: not-allowed;

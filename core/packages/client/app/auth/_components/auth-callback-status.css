@@ -78,12 +78,6 @@
   cursor: pointer;
 }
 
-.auth-callback-status a:focus-visible,
-.auth-callback-status__retry:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 3px;
-}
-
 @keyframes auth-callback-spin {
   to { transform: rotate(360deg); }
 }

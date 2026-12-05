@@ -34,7 +34,6 @@
 .course-header button.course-back-link { padding: 0; border: 0; background: transparent; cursor: pointer; }
 .course-header .course-back-link:is(:hover, :focus-visible) { color: var(--accent); }
 .course-header .course-back-link:is(:hover, :focus-visible)::before { background: var(--accent-soft); }
-.course-header .course-back-link:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .course-header-action { margin-inline-start: auto; flex: none; }
 
 @media (orientation: landscape) and (max-height: 500px) {
@@ -69,7 +68,6 @@
     line-height: var(--compact-chapter-label-height);
     white-space: nowrap;
   }
-  [data-compact-landscape-header] > .tutorial-chapters .tutorial-chapter-button:focus-visible { outline-offset: -2px; }
   [data-compact-landscape-header] > .tutorial-chapters .tutorial-chapter-line {
     height: var(--compact-chapter-line-height);
     margin-bottom: var(--compact-chapter-line-gap);

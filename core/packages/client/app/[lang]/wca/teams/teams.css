@@ -11,7 +11,6 @@
 }
 .wca-team-choice:hover { background: var(--muted); }
 .wca-team-choice[aria-pressed=true]::after, .wca-team-choice.is-selected::after { content: ''; position: absolute; bottom: 0; left: 28%; right: 28%; height: 3px; border-radius: 2px; background: var(--accent); }
-.wca-team-choice:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
 .wca-team-choice-logo { display: flex; justify-content: center; align-items: center; height: 74px; width: 100%; min-width: 0; }
 .wca-team-choice .cubing-brand-label, .wca-team-menu .cubing-brand-label { justify-content: center; min-width: 0; max-width: 100%; font-size: 36px; }
 .wca-team-choice .cubing-brand-logo, .wca-team-menu .cubing-brand-logo { max-width: 100%; height: 64px; flex-shrink: 1; }

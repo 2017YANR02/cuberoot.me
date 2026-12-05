@@ -5,7 +5,6 @@
 .collab-share h3 { margin: 26px 0 14px; font-size: 1rem; font-weight: 600; }
 .collab-invite-row { display: flex; align-items: center; gap: 8px; margin-top: 24px; }
 .collab-search-wrap { display: flex; align-items: center; min-width: 0; flex: 1; border: 1px solid var(--input); border-radius: calc(var(--radius) - 5px); padding: 0 12px; }
-.collab-search-wrap:focus-within { outline: 2px solid var(--ring); outline-offset: 1px; }
 .collab-search-input { width: 100%; min-height: 46px; border: 0; outline: 0; background: transparent; color: inherit; font: inherit; }
 .collab-role-select, .collab-access-select { align-self: flex-start; width: max-content; max-width: 100%; min-height: 36px; border: 0; border-radius: calc(var(--radius) - 5px); background: transparent; color: inherit; padding: 0 4px; font: inherit; cursor: pointer; }
 .collab-role-select option, .collab-access-select option { background: var(--popover); color: var(--foreground); }

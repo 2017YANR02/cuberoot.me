@@ -20,7 +20,6 @@
   border-radius: 8px;
   padding: 8px 30px 8px 12px;
 }
-.forum-search-input:focus { outline: none; border-color: var(--ring); }
 
 .forum-search-total {
   font-size: 0.78rem;

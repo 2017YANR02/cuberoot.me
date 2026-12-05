@@ -166,7 +166,6 @@
 .weekly-table th:first-child { z-index: 4; }
 .weekly-table th:nth-child(2) { z-index: 3; }
 .weekly-table .resize-divider.weekly-column-divider { inset: 0 -6px 0 auto; inline-size: 12px; }
-.weekly-column-divider:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .weekly-column-divider::before {
   content: '';
   position: absolute;
@@ -447,7 +446,6 @@ button.weekly-slot:not(:disabled):hover { border-color: var(--accent); backgroun
   text-decoration: none;
 }
 .weekly-lobby-card:hover { background: color-mix(in srgb, var(--foreground) 7%, var(--background)); }
-.weekly-lobby-card:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
 .weekly-lobby-copy { position: relative; z-index: 1; }
 .weekly-lobby-copy h2 {
   display: flex;

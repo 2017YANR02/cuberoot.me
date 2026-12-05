@@ -39,7 +39,6 @@
   font-weight: 600;
 }
 .ftn-demo-link:hover { text-decoration: underline; }
-.ftn-demo-link:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 @media (max-width: 36rem) {
   .ftn-guide section:has(h3) dl { grid-template-columns: 1fr; gap: .1rem; }
   .ftn-guide section:has(h3) dd + dt { margin-top: .65rem; }

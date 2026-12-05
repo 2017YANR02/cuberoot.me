@@ -37,11 +37,6 @@
   background: var(--accent-soft);
 }
 
-.timer-penalty-actions > button:focus-visible {
-  outline: 2px dotted var(--foreground);
-  outline-offset: 2px;
-}
-
 .timer-penalty-actions > button:disabled {
   opacity: 0.5;
   cursor: default;

@@ -90,7 +90,6 @@
 .ac-background-description { margin: 5px 0 0; font-size: .88rem; color: var(--muted-foreground); line-height: 1.6; }
 .ac-background-credits { margin-top: 32px; color: var(--muted-foreground); font-size: .8rem; line-height: 1.8; }
 .ac-background-credits p { margin: 0 0 6px; }
-.ac-page :is(a, button):focus-visible { outline: 2px solid var(--ring); outline-offset: 4px; }
 
 @media (max-width: 600px) {
   .ac-background-grid { grid-template-columns: 1fr; gap: 28px; }

@@ -324,11 +324,6 @@
   box-shadow: 0 20px 48px color-mix(in srgb, var(--foreground) 17%, transparent);
 }
 
-.ruimin-award-image-link:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 4px;
-}
-
 .ruimin-award-image-link img {
   display: block;
   width: 100%;
@@ -381,11 +376,6 @@
   color: inherit;
   overflow: hidden;
   text-decoration: none;
-}
-
-.ruimin-gallery-image-link:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 4px;
 }
 
 .ruimin-gallery-image-link img {
@@ -445,11 +435,6 @@
   font: inherit;
   font-size: 0.86rem;
   line-height: 1.55;
-}
-
-.ruimin-gallery-caption-input:focus-visible {
-  border-color: var(--accent);
-  outline: 1px solid var(--accent);
 }
 
 .ruimin-gallery-actions {

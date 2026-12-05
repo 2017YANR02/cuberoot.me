@@ -20,11 +20,6 @@
   border-radius: 6px;
   padding: 10px 12px;
 }
-.roux-scrin-textarea:focus {
-  outline: none;
-  border-color: var(--ring);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ring) 35%, transparent);
-}
 
 .roux-scrin-actions {
   display: flex;

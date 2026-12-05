@@ -19,8 +19,6 @@
 .lesson-video-player:fullscreen video { height: 100%; max-height: none; }
 :is(.lesson-video-player, .lesson-video-controls) .lesson-video-button { font: inherit; color: inherit; cursor: pointer; }
 :is(.lesson-video-player, .lesson-video-controls) .lesson-video-button:disabled { cursor: default; opacity: .4; }
-:is(.lesson-video-player, .lesson-video-controls) .lesson-video-button:focus-visible, :is(.lesson-video-player, .lesson-video-controls) .lesson-video-range:focus-visible:not([data-pointer-focus="true"]) { outline: 2px solid var(--player-ink); outline-offset: -2px; }
-.lesson-video-progress .lesson-video-range[data-pointer-focus="true"] { outline: none; }
 .lesson-video-surface { position: absolute; inset: 0; width: 100%; border: 0; padding: 0; background: transparent; }
 .video-player-bottom-overlay { position: absolute; bottom: 0; inset-inline: 0; padding: 24px 12px 0; color: var(--player-ink); background: linear-gradient(transparent, color-mix(in srgb, var(--player-base) 90%, transparent)); }
 .lesson-video-controls { container-type: inline-size; opacity: 0; pointer-events: none; transition: opacity .18s; }

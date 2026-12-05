@@ -193,4 +193,3 @@
 .quality-tabs { display: flex; gap: 20px; overflow-x: auto; margin-bottom: 24px; }
 .quality-tab { flex: 1 0 auto; appearance: none; border: 0; border-bottom: 2px solid var(--border-default); padding: 10px 8px 12px; background: transparent; color: var(--muted-foreground); font: inherit; font-size: .9rem; cursor: pointer; white-space: nowrap; }
 .quality-tab[aria-selected="true"] { border-bottom-color: var(--foreground); color: var(--foreground); font-weight: 600; }
-.quality-tab:focus-visible { outline-offset: -3px; }

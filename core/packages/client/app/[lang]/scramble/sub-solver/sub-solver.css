@@ -98,7 +98,6 @@
   border-radius: 8px;
   padding: 0.45rem 0.65rem;
 }
-.ssv-input:focus-visible { outline: none; border-color: var(--ring); }
 
 .ssv-actions {
   display: flex;

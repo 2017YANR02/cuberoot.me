@@ -429,11 +429,6 @@
   min-height: 72px;
 }
 
-.wiki-form-input:focus,
-.wiki-form-textarea:focus {
-  border-color: var(--accent);
-}
-
 /* en/zh 两框并排;窄屏堆叠 */
 .wiki-form-bi {
   display: flex;

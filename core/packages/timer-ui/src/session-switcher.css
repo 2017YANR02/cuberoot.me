@@ -29,15 +29,6 @@
   background: color-mix(in srgb, var(--foreground) 10%, var(--background));
 }
 
-.tsession-trigger:focus-visible,
-.tsession-icon-btn:focus-visible,
-.tsession-name-btn:focus-visible,
-.tsession-add-btn:focus-visible,
-.tsession-input:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
-
 .tsession-trigger:disabled,
 .tsession-panel[aria-busy='true'] button:disabled,
 .tsession-panel[aria-busy='true'] input:disabled {

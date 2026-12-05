@@ -108,11 +108,6 @@
 .vc-num-sm { width: 56px; padding: 4px 7px; font-size: 12px; }
 .vc-text { flex: 1; min-width: 0; font-family: var(--font-mono, monospace); }
 .vc-color-text { width: 96px; font-size: 12px; font-family: var(--font-mono, monospace); }
-.vc-num:focus, .vc-text:focus, .vc-num-sm:focus, .vc-color-text:focus,
-.vc-select:focus {
-  border-color: var(--vc-accent);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 18%, transparent);
-}
 
 .vc-color, .vc-color-sm {
   padding: 0; border: none; border-radius: 3px; cursor: pointer; background: transparent;

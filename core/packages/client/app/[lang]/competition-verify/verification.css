@@ -10,7 +10,6 @@
 .competition-verification label { display: block; margin: 24px 0 8px; }
 .competition-verification-input { position: relative; }
 .competition-verification-code { width: 100%; box-sizing: border-box; border: 1px solid var(--input); border-radius: 8px; background: var(--background); color: var(--foreground); padding: 12px 40px; font: inherit; letter-spacing: 0.15em; text-align: center; }
-.competition-verification-code:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .competition-verification #competition-code-status { min-height: 1.7em; color: var(--destructive); font-size: 14px; }
 .competition-verification .competition-verification-submit { width: 100%; background: var(--primary); color: var(--primary-foreground); padding: 12px; }
 .competition-verification-note { font-size: 13px; margin-bottom: 0; }

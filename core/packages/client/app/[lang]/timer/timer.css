@@ -29,10 +29,6 @@
   background: var(--shell-hover);
   color: var(--foreground);
 }
-.timer-presence-trigger:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
 .timer-presence-total {
   min-width: 8px;
   font-size: 10px;
@@ -382,11 +378,6 @@
   resize: vertical;
   box-sizing: border-box;
 }
-.manual-input:focus,
-.manual-textarea:focus {
-  outline: none;
-  border-color: color-mix(in srgb, var(--signal-info) 45%, transparent);
-}
 .manual-err {
   color: var(--destructive);
   font-size: 12px;
@@ -447,7 +438,6 @@
   color: var(--foreground);
 }
 .dsp-nav:disabled { opacity: 0.35; cursor: default; }
-.dsp-nav:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 
 .dsp-table { font-family: var(--font-mono); }
 .dsp-row {

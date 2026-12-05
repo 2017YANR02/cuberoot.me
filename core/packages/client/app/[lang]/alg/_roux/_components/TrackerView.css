@@ -78,12 +78,6 @@
   background-repeat: no-repeat;
   background-position: right 9px center;
 }
-.roux-tracker-select:focus,
-.roux-tracker-input:focus {
-  outline: none;
-  border-color: var(--ring);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ring) 35%, transparent);
-}
 
 /* nav buttons */
 .roux-tracker-nav {

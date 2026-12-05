@@ -151,11 +151,6 @@
   font-weight: 650;
 }
 
-.page a:focus-visible {
-  outline: 2px solid var(--scene-paper);
-  outline-offset: 5px;
-}
-
 @media (hover: hover) {
   .page a:hover { color: var(--scene-accent); }
   .links .home:hover {

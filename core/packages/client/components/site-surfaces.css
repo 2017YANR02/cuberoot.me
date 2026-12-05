@@ -275,7 +275,7 @@ body[data-site-scenery]:where(:not([data-site-scenery='transparent'])) :is(
 }
 
 /* Inline algorithm editors share the formula's reading surface in both full
-   pages and dialogs. Keep their hover/focus borders and ordinary form fields. */
+   pages and dialogs. Keep their hover borders and ordinary form fields. */
 body[data-site-scenery] .alg-case-inline-editor .alg-admin-setup-textarea,
 body[data-site-scenery] .alg-case-inline-editor .alg-editor-input {
   background-color: transparent !important;
@@ -370,11 +370,6 @@ body[data-site-scenery] .landing-search-results-surface .landing-search-item:hov
   --af-glass-edge: color-mix(in srgb, var(--landing-search-lavender) 72%, var(--border-default));
   background: transparent;
   border-color: transparent;
-}
-
-.af-glass-surface.agent-composer-surface:not(.is-drag-over):focus-within {
-  --af-glass-edge: var(--landing-search-lavender);
-  box-shadow: none;
 }
 
 body[data-site-scenery] .landing-search-plus-menu.af-glass-surface[data-site-surface='popover'] {

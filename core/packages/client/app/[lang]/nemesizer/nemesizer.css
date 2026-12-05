@@ -72,7 +72,6 @@
   min-width: 0;
   box-sizing: border-box;
 }
-.nemesizer-whatif-input:focus-visible, .nemesizer-export:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .nemesizer-small-muted, .nemesizer-results-summary { color: var(--muted-foreground); font-size: 14px; }
 .nemesizer-results-summary { margin: 12px 0; }
 .nemesizer-loading { text-align: center; padding: 48px 16px; color: var(--muted-foreground); }

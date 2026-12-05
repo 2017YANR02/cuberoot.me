@@ -84,8 +84,6 @@ body:has(.settings-panel) .settings-typography { font-size: 16px !important; }
   color: var(--foreground);
   font-weight: 600;
 }
-.settings-panel-nav-item:focus-visible,
-.settings-panel-close:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .settings-panel-content {
   grid-column: 2;
   grid-row: 1 / -1;

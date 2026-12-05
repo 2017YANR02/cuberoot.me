@@ -44,7 +44,6 @@
 .dev-reference-selected .dev-reference-detail h3 { font-size: 14px; color: var(--muted-foreground); margin-top: 24px; }
 .dev-reference-selected .dev-reference-detail pre { border-inline-start: 3px solid var(--border-strong); background: var(--muted); }
 .dev-reference-back { display: none; }
-.dev-reference :focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 @media (max-width: 700px) {
   .dev-reference-workspace { display: flex; flex-direction: column; }
   .dev-reference-sidebar { flex: 1; border: 0; }

@@ -37,7 +37,6 @@
 }
 .recon-caption-text-handle { min-width: 24px; min-height: 24px; translate: -50% -50%; }
 :is(.recon-caption-cube-handle, .recon-caption-text-handle):active { cursor: grabbing; }
-:is(.recon-caption-cube-handle, .recon-caption-text-handle):focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
 .recon-caption-fields { border: 0; padding: 0; margin: 0; min-width: 0; }
 .recon-caption-fields section { display: grid; min-width: 0; gap: .6rem; padding: 1rem; margin-bottom: .8rem; }
 .recon-caption-fields h3 { font-size: 1rem; margin: 0; }

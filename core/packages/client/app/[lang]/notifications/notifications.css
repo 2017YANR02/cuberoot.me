@@ -25,7 +25,6 @@
   color: var(--foreground);
   background: color-mix(in srgb, var(--foreground) 7%, transparent);
 }
-.ntf-settings-button:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 
 .ntf-back {
   display: inline-flex;

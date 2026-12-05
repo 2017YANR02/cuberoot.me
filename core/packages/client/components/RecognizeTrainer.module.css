@@ -179,14 +179,6 @@
   text-decoration: none;
 }
 
-.trainer :global(.btn-primary):focus-visible,
-.trainer :global(.btn-secondary):focus-visible,
-.done :global(.btn-primary):focus-visible,
-.done :global(.btn-secondary):focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
-
 @media (max-width: 640px) {
   .header,
   .navRow,
@@ -293,11 +285,6 @@
   border-color: var(--accent);
   background: var(--accent-soft);
   color: var(--foreground);
-}
-
-.scopeDirection:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
 }
 
 .scopeDirection > span:first-child,

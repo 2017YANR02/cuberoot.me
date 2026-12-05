@@ -28,11 +28,6 @@
   color: var(--foreground);
 }
 
-.training-nav-button:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
-
 .training-nav-button:disabled {
   cursor: default;
   opacity: 0.5;

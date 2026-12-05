@@ -218,7 +218,8 @@
 }
 .competition-lobby-header .competition-workspace-links { margin: 0; gap: 4px 10px; }
 .competition-lobby-header .competition-workspace-links a { min-height: 40px; text-decoration: none; }
-.competition-lobby-header .competition-workspace-links a:is(:hover, :focus-visible) { color: var(--foreground); text-decoration: underline; }
+.competition-lobby-header .competition-workspace-links a:is(:hover) { color: var(--foreground); text-decoration: underline; }
+.competition-lobby-header .competition-workspace-links a:is(:hover, :focus-visible) { color: var(--foreground); }
 
 .competition-lobby-lead {
   display: grid;

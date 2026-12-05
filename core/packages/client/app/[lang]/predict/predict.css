@@ -112,11 +112,6 @@
   font-size: 0.9rem;
 }
 
-.predict-select:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 1px;
-}
-
 /* 自己输入的那条公式:独占一行(输入框比 chip 宽得多,挤在一行里两边都难看) */
 .predict-control--alg {
   flex: 1 1 100%;
@@ -157,11 +152,6 @@
   line-height: 1.45;
   resize: none;
   overflow: hidden; /* 高度交给 autoResize,别再出一根滚动条 */
-}
-
-.predict-alg-input:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 1px;
 }
 
 .predict-alg-input::placeholder {

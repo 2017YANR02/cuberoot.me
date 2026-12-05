@@ -63,16 +63,6 @@
   opacity: 0.5;
 }
 
-.primary:focus-visible,
-.secondary:focus-visible,
-.secondaryLink:focus-visible,
-.selectionButton:focus-visible,
-.caseButton:focus-visible,
-.group summary:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
-
 .shortcut,
 .scrambleLabel,
 .selectionHeading span,

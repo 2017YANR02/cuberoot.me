@@ -132,10 +132,6 @@
     min-width: 180px;
     max-width: 320px;
 }
-.calendar-page .search-box:focus {
-    border-color: var(--accent);
-    box-shadow: 0 0 0 3px var(--accent-soft);
-}
 
 .calendar-page .mode-toggle {
     display: inline-flex;
@@ -1171,10 +1167,6 @@
 }
 .calendar-page--compact .calendar--compact .day-cell.is-clickable:hover {
     background: color-mix(in srgb, var(--accent) 4%, var(--surface));
-}
-.calendar-page--compact .calendar--compact .day-cell.is-clickable:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: -2px;
 }
 .calendar-page--compact .calendar--compact .day-number {
     /* 紧凑模式 day-number 改 span,样式继承 .day-number 但去掉 button 状态 */

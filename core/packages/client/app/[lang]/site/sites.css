@@ -58,11 +58,6 @@
   font-size: 13px;
   color: var(--sites-text);
 }
-.sites-search-input:focus {
-  outline: none;
-  border-color: var(--sites-accent);
-  box-shadow: 0 0 0 2px var(--sites-accent-soft);
-}
 
 /* ── Main ────────────────────────────────────────────── */
 .sites-main {
@@ -115,10 +110,6 @@
 }
 .sites-topic:hover {
   background: color-mix(in srgb, var(--sites-accent) 22%, transparent);
-}
-.sites-topic:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
 }
 .sites-topic.is-active {
   background: var(--sites-accent);
@@ -181,10 +172,6 @@
   background: var(--sites-accent-soft);
   color: var(--sites-accent);
 }
-.site-row-external-link:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 1px;
-}
 .site-row-github-label {
   font-size: 11px;
   font-weight: 600;
@@ -204,10 +191,6 @@
   position: absolute;
   z-index: 1;
   inset: 0;
-}
-.site-row-primary-link:where(.sites-list:not(.is-grid) *):focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: -2px;
 }
 .site-row-main:where(.sites-list:not(.is-grid) *) > :not(.site-row-primary-link:where(.sites-list:not(.is-grid) *)) {
   position: relative;
@@ -697,7 +680,6 @@
 }
 
 .sites-heading-action:active { transform: scale(0.94); }
-.sites-heading-action:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 
 .sites-title {
   font-size: 1.4rem;
@@ -735,11 +717,6 @@
   color: var(--foreground);
   font-family: var(--font-sans);
   transition: border-color 0.15s, box-shadow 0.15s;
-}
-
-.sites-search-input:focus {
-  border-color: color-mix(in srgb, var(--accent) 50%, transparent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 15%, transparent);
 }
 
 .sites-filter-row {
@@ -990,11 +967,6 @@ body[data-site-scenery] .site-card:where(.sites-list.is-grid *) {
   position: absolute;
   z-index: 1;
   inset: 0;
-}
-
-.site-card-primary-link:where(.sites-list.is-grid *):focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: -3px;
 }
 
 .site-card-body:where(.sites-list.is-grid *) {
