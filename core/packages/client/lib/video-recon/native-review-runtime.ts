@@ -25,6 +25,8 @@ declare function reviewPredict(pose: boolean, transform: Transform): Float32Arra
 declare const reviewCandidates: undefined | ((pose: boolean, transform: Transform, threshold: number) => Float32Array);
 declare function reviewAlgorithm(name: string): string;
 declare const reviewPresentation: undefined | ((fields: object) => void);
+declare const reviewNotationStage: undefined | ((stage: string) => void);
+const mark = (stage: string) => { if (typeof reviewNotationStage === 'function') reviewNotationStage(stage); };
 declare function reviewComplete(text: string, error: string): void;
 const tracker = new RoiTracker();
 let captureTracking = false;
@@ -73,19 +75,24 @@ export async function notation(raw: string, current: string, fps: number, start:
     if (data.error) throw Error(data.error);
     const {search} = data;
     if (!['solved','already_solved'].includes(search.status)) throw Error(search.inference_failure ?? search.status);
+    mark('parse');
     configureAlgFileLoader(async (_, set) => JSON.parse(reviewAlgorithm(set)) as AlgFile);
     const lookup = JSON.parse(reviewAlgorithm('lookup')).lookup;
     await installOllLookup(lookup.oll);
     installPllLookup(lookup.pll);
     if (lookup.zbll) installZbllLabels(lookup.zbll);
+    mark('lookup');
     const scramble = search.inferred_scramble ?? current;
     const colors = buildColorTimeline(scramble, search.steps);
     const steps = new Map(search.steps.map(step => [step.frame_index,step]));
     const { measured, projected } = buildCubeReplayTimelines(data.poses.map(fittedPose => ({
       timestamp: fittedPose.sourceFrame! / 1000, result: { fittedPose } as FrameResult,
     })), colors, {fps: 1000, solved: true, steps: search.steps});
+    mark('replay');
     const observation = observeVideoSolve(scramble, search.steps, measured, fps, start, end, 1000);
+    mark('observe');
     const value = await analyzeVideoSolve(observation, undefined, language, !current);
+    mark('formula');
     if (!value?.solved || !value.result.text) throw Error('unverified');
     if (typeof reviewPresentation === 'function') {
       const openingMs = Math.round(((observation.opening?.timestamp ?? start) - start) * 1000);
@@ -100,6 +107,7 @@ export async function notation(raw: string, current: string, fps: number, start:
           face.points.map(([x, y]) => [Math.round(x), Math.round(y)]));
         return [{ timestamp: tick / 1000, polygons }];
       });
+      mark('wireframes');
       const queryKey = search.inferred_scramble ? 'generic' : 'scramble';
       const editorQuery = queryKey + '=' + encodeURIComponent(encodeUrlAlg(value.result.scramble))
         + '&alg=' + encodeURIComponent(encodeUrlAlg(value.result.text));
@@ -120,12 +128,14 @@ export async function notation(raw: string, current: string, fps: number, start:
       const options = videoGripOptions(centers);
       const views = Object.fromEntries(opening ? options.map(({grip}) =>
         [grip.rotation, openingGripView(opening.pose.rotation, grip.rotation)]) : []);
+      mark('presentation rows');
       reviewPresentation({ cubeReplay: {moves, rows, views}, notation: { analysis: value, observation: { ...observed, opening: !!opening || undefined },
         options, inferred: !current }, rawScramble: scramble, rawMoves: observation.moves, editorQuery,
         captionHeader: buildCaptionHeader(value.result.text, value.result.seconds, '3x3'), wireframes, width: sourceWidth, height: sourceHeight, timeline: videoNotationTimeline(value.result, openingMs), scramble: value.result.scramble, openingMs,
         inspectionColors: reconInspectionOrientations(value.result.text).map(row => [row.line, row.colors]),
         wasteBrackets: [...reconWasteBrackets(value.result.text, value.result.scramble)] });
     }
+    mark('bridge');
     reviewComplete(value.result.text, '');
   } catch (error) { reviewComplete('', error instanceof Error ? error.message : String(error)); }
 }

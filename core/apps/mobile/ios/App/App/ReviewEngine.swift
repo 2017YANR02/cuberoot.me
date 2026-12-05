@@ -2,6 +2,22 @@ import AVFoundation
 import CoreML
 import JavaScriptCore
 import os
+#if DEBUG
+import CryptoKit
+
+private struct DetectorCosts {
+    var calls = 0
+    var pixels = 0.0
+    var prediction = 0.0
+    var output = 0.0
+    var total: Double { pixels + prediction + output }
+
+    func log(_ name: String) {
+        NSLog("Review detector %@: %d calls, input %.3f s, Core ML %.3f s, output %.3f s",
+              name, calls, pixels, prediction, output)
+    }
+}
+#endif
 
 struct ReviewFailure: LocalizedError {
     let errorDescription: String?
@@ -15,6 +31,9 @@ enum ReviewLimit: String, LocalizedError {
 }
 
 private final class DetectorModel {
+    #if DEBUG
+    var costs = DetectorCosts()
+    #endif
     let model: MLModel
     let input: MLMultiArray
     let features: MLFeatureProvider
@@ -28,6 +47,9 @@ private final class DetectorModel {
     }
     func predict(_ frame: CVPixelBuffer, _ transform: CGAffineTransform, _ crop: JSValue, origin: CGPoint, in js: JSContext) throws -> JSValue {
         func n(_ key: String) -> Int32 { crop.forProperty(key).toInt32() }
+        #if DEBUG
+        let begin = CACurrentMediaTime()
+        #endif
         CVPixelBufferLockBaseAddress(frame, .readOnly)
         let valid = review_pixels(CVPixelBufferGetBaseAddress(frame)?.assumingMemoryBound(to: UInt8.self),
             Int32(CVPixelBufferGetWidth(frame)), Int32(CVPixelBufferGetHeight(frame)), Int32(CVPixelBufferGetBytesPerRow(frame)),
@@ -35,7 +57,21 @@ private final class DetectorModel {
             Int32(origin.x) + n("cropX"), Int32(origin.y) + n("cropY"), n("cropWidth"), n("cropHeight"), n("resizedWidth"), n("resizedHeight"), n("padX"), n("padY"),
             Int32(size), size == 256, input.dataPointer.assumingMemoryBound(to: Float.self))
         CVPixelBufferUnlockBaseAddress(frame, .readOnly)
-        guard valid, let array = try model.prediction(from: features).featureValue(for: "output0")?.multiArrayValue,
+        guard valid else { throw ReviewFailure("Detector input") }
+        #if DEBUG
+        let inputReady = CACurrentMediaTime()
+        #endif
+        let prediction = try model.prediction(from: features)
+        #if DEBUG
+        let predicted = CACurrentMediaTime()
+        defer {
+            costs.calls += 1
+            costs.pixels += inputReady - begin
+            costs.prediction += predicted - inputReady
+            costs.output += CACurrentMediaTime() - predicted
+        }
+        #endif
+        guard let array = prediction.featureValue(for: "output0")?.multiArrayValue,
               array.shape.count == 3, array.dataType == .float32,
               let dest = JSObjectMakeTypedArray(js.jsGlobalContextRef, kJSTypedArrayTypeFloat32Array, array.count, nil),
               let bytes = JSObjectGetTypedArrayBytesPtr(js.jsGlobalContextRef, dest, nil) else { throw ReviewFailure("Detector output") }
@@ -179,7 +215,23 @@ final class ReviewEngine {
         js.setObject(complete, forKeyedSubscript: "reviewComplete" as NSString)
         if let presentation {
             let receive: @convention(block) (JSValue) -> Void = { value in
-                if let fields = value.toDictionary() as? [String: Any] { presentation(fields) }
+                if let fields = value.toDictionary() as? [String: Any] {
+                    #if DEBUG
+                    // Compare the entire timed solution across runs without logging user footage or notation.
+                    let keys = ["rawScramble", "rawMoves", "timeline", "captionHeader", "scramble", "editorQuery"]
+                    let result = fields.filter { keys.contains($0.key) }
+                    if result.count == keys.count, let data = try? JSONSerialization.data(withJSONObject: result, options: .sortedKeys) {
+                        let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+                        NSLog("Review timed result SHA256 %@", digest)
+                        if ProcessInfo.processInfo.environment["CUBEROOT_REVIEW_COMPARE"] == "1" {
+                            let url = FileManager.default.temporaryDirectory.appendingPathComponent("review-comparison.json")
+                            do { try data.write(to: url, options: .atomic) }
+                            catch { NSLog("Review comparison export failed: %@", error.localizedDescription) }
+                        }
+                    }
+                    #endif
+                    presentation(fields)
+                }
             }
             js.setObject(receive, forKeyedSubscript: "reviewPresentation" as NSString)
         }
@@ -233,10 +285,21 @@ final class ReviewEngine {
             }
             review_capture_preview(pipeline, cache.handle, replayTicks, replayTicks.count, Int32(bounds.width), Int32(bounds.height))
         }
+        #if DEBUG
+        var decoded = 0, processed = 0
+        var decodeTime = 0.0, runtimeTime = 0.0, fitSubmitTime = 0.0
+        var modelLoadTime = 0.0
+        #endif
         var lastTick = -1
         var acceptingFrames = true
         for window in windows {
+            #if DEBUG
+            let loading = CACurrentMediaTime()
+            #endif
             try prepareModels()
+            #if DEBUG
+            modelLoadTime += CACurrentMediaTime() - loading
+            #endif
             let reader = try AVAssetReader(asset: asset)
             reader.timeRange = CMTimeRange(start: CMTime(seconds: window.lowerBound, preferredTimescale: 60000),
                 end: CMTime(seconds: window.upperBound, preferredTimescale: 60000))
@@ -247,7 +310,15 @@ final class ReviewEngine {
             guard reader.startReading() else { throw reader.error ?? ReviewFailure("Video decoder") }
             defer { reader.cancelReading() }
             var origin: Double?, lastBucket = -1
-            while active, acceptingFrames, let sample = out.copyNextSampleBuffer() {
+            while active, acceptingFrames {
+                #if DEBUG
+                let reading = CACurrentMediaTime()
+                #endif
+                guard let sample = out.copyNextSampleBuffer() else { break }
+                #if DEBUG
+                decoded += 1
+                decodeTime += CACurrentMediaTime() - reading
+                #endif
                 try autoreleasepool {
                     let time = CMSampleBufferGetPresentationTimeStamp(sample).seconds
                     let tick = Int((time * 1000).rounded())
@@ -264,10 +335,21 @@ final class ReviewEngine {
                     }
                     currentPixel = pixel
                     defer { currentPixel = nil }
+                    #if DEBUG
+                    let detecting = CACurrentMediaTime()
+                    #endif
                     let value = api.invokeMethod("frame", withArguments: [Int(bounds.width), Int(bounds.height), tick])
                     if let exception { throw ReviewFailure(exception) }
                     guard let frame = value?.toString() else { throw ReviewFailure("Frame observations") }
+                    #if DEBUG
+                    let submitting = CACurrentMediaTime()
+                    processed += 1
+                    runtimeTime += submitting - detecting
+                    #endif
                     acceptingFrames = review_frame(pipeline, frame)
+                    #if DEBUG
+                    fitSubmitTime += CACurrentMediaTime() - submitting
+                    #endif
                     progress((time - start) / (end - start) * 0.6)
                 }
             }
@@ -276,6 +358,14 @@ final class ReviewEngine {
         guard active else { throw CancellationError() }
         guard lastTick >= 0 || !replayTicks.isEmpty else { throw ReviewFailure("Video contains no frames") }
         let detected = ProcessInfo.processInfo.systemUptime
+        #if DEBUG
+        let bbox = acquisitionModel?.costs ?? DetectorCosts(), pose = poseModel?.costs ?? DetectorCosts()
+        bbox.log("bbox")
+        pose.log("pose")
+        NSLog("Review frames: %d decoded, %d inferred, %d reusable; load %.3f s, reader %.3f s, JS/bridge %.3f s, fit submit/wait %.3f s, other %.3f s, thermal %ld",
+              decoded, processed, reused, modelLoadTime, decodeTime, runtimeTime - bbox.total - pose.total, fitSubmitTime,
+              detected - ready - modelLoadTime - decodeTime - runtimeTime - fitSubmitTime, ProcessInfo.processInfo.thermalState.rawValue)
+        #endif
         // A recording can reuse every fitted frame and skip the decoder callbacks.
         progress(0.60)
         discardModels()
@@ -292,6 +382,15 @@ final class ReviewEngine {
         guard active else { throw CancellationError() }
         let solved = ProcessInfo.processInfo.systemUptime
         progress(0.94)
+        #if DEBUG
+        var lastMark = solved
+        let mark: @convention(block) (String) -> Void = { stage in
+            let now = ProcessInfo.processInfo.systemUptime
+            NSLog("Review notation %@ %.3f s", stage, now - lastMark)
+            lastMark = now
+        }
+        js.setObject(mark, forKeyedSubscript: "reviewNotationStage" as NSString)
+        #endif
         api.invokeMethod("notation", withArguments: [String(cString: result), scramble, fps > 0 ? fps : 30, start, end, language])
         if let exception { throw ReviewFailure(exception) }
         guard let notation, !notation.isEmpty else {
