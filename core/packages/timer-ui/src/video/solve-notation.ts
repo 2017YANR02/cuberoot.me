@@ -224,6 +224,8 @@ function frontBackTurns(moves: readonly string[]) {
 
 function scoreOpeningGrip(result: ReconTextResult) {
   const movesFor = (line: ReconTextLine) => toMoveStringStrict(line.moves.join(' ')).split(' ').filter(Boolean);
+  const lse = result.lines.find(line => line.key === 'lse');
+  if (lse) return [movesFor(lse).filter(token => !/^[UMxyz](?:2'?|')?$/.test(token)).length];
   const lastLayer = result.lines
     .filter(line => line.key !== 'tail' && (line.kind === 'oll' || line.kind === 'pll'))
     .map(movesFor);
@@ -381,10 +383,11 @@ export async function formatObservedSolve(grips: readonly VideoGrip[], observati
   let best = agrees(result) ? result : undefined;
   if (grip === undefined && solved) {
     let score = best && scoreOpeningGrip(best);
-    // The starting up face stays fixed. Keep the camera estimate on a tie.
+    // For Roux the two blocks determine the slice axis, even when the camera is tilted.
+    // Other methods keep the estimated up face. Ties retain the earlier grip.
     if (!best || (score && score.some(Boolean))) {
       const faces = facePermFor(result.openingRotation);
-      const alternates = grips.filter(candidate => faces[candidate.top] === 'U' && faces[candidate.front] !== 'F');
+      const alternates = method === 'roux' ? grips : grips.filter(candidate => faces[candidate.top] === 'U' && faces[candidate.front] !== 'F');
       for (const candidate of alternates) {
         const input = prepare(candidate.rotation);
         if (!input) continue;

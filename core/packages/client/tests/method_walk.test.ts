@@ -13,6 +13,7 @@
  */
 import { describe, it, expect } from 'vitest';
 
+import { outerTurnSequence } from '@cuberoot/shared/recon-ground-truth';
 import { walkMethod, methodFrame, detectSolveMethod } from '@/app/[lang]/timer/_lib/reconstruct/method_walk';
 import { conjugateSequence, conjugateToken, facePermFor } from '@cuberoot/shared/timer/reconstruct/gyro-orient';
 import { computeStepMetrics } from '@/app/[lang]/timer/_lib/reconstruct/step_metrics';
@@ -50,6 +51,29 @@ describe('walkMethod', () => {
         .toEqual(walkMethod(method, base.scramble, base.moves, totalMs, '')!.stages.map(s => s.endIdx));
     }
   });
+  it('ends FB when its five pieces join, before the left block rolls into its SB position', () => {
+    const scramble = "R2 L' B2 D2 B L' F2 B' D' F2 R2 F U2 F' U2 B R2 F L2 D2";
+    const blocks = "z y r' D' U' r' U2 r M' U R2 U' R U' R' U' R U r R2 U r";
+    const outer = outerTurnSequence(blocks.split(' ')).moves;
+    const moves = outer.map((m, i) => ({ m, ts: [2100, 2200, 2567, 2767][i] ?? 2800 + 100 * i }));
+    const walk = walkMethod('roux', scramble, moves, moves.at(-1)!.ts, 'z y')!;
+    expect(walk.stages[0]).toMatchObject({ endIdx: 1, cumulativeMs: 2200, turns: 2 });
+  });
+
+  it('keeps the final centre adjustment in SB and ends CMLL before the LSE AUF and slice', () => {
+    const scramble = "R2 L' B2 D2 B L' F2 B' D' F2 R2 F U2 F' U2 B R2 F L2 D2";
+    const blocks = "z y r' D' U' r' U2 r M' U R2 U' R U' R' U' R U r R2 U r M'";
+    const corners = "F R U' R' U R U R' U R U' R' F'";
+    const edges = "U' M U' M U M' U2 M' U";
+    const raw = (alg: string) => outerTurnSequence(alg.split(' ')).moves;
+    const rawBlocks = raw(blocks);
+    const rawCorners = raw(blocks + ' ' + corners);
+    const stream = raw([blocks, corners, edges].join(' ')).map((m, i) => ({ m, ts: 100 * (i + 1) }));
+    const stages = walkMethod('roux', scramble, stream, stream.at(-1)!.ts, 'z y')!.stages;
+    expect(stages.map(stage => stage.endIdx)).toEqual([1, rawBlocks.length - 1, rawCorners.length - 1, stream.length - 1]);
+    expect(stages[2].turns).toBe(13);
+  });
+
   it('CFOP 走新路和走老路给出同一批边界和同一批时间', () => {
     const walk = walkMethod('cfop', SCRAMBLE, moves, totalMs)!;
     const old = computeStepMetrics(SCRAMBLE, moves, totalMs)!;

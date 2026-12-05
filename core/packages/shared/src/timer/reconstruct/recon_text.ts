@@ -1181,6 +1181,15 @@ function markWideCoreEvents(
   const wideMoveTimes = new Map<number, number>();
   const wideMoveEnds = new Map<number, number>();
   const claimedOuter = new Set<number>();
+  // The camera can identify the compensating outer turn in the actual
+  // frames. Reserve it before matching any unclassified core motion by time.
+  for (const event of core.events) {
+    if (event.wide && event.wideEndIdx !== undefined) {
+      const end = event.wideEndIdx;
+      const index = counted.findIndex(move => move.startIdx <= end && end <= move.endIdx);
+      if (index >= 0) claimedOuter.add(index);
+    }
+  }
   const belongsToSlice = (idx: number): boolean => counted.some((move, moveIdx) => {
     const next = counted[moveIdx + 1];
     const split = next ? slicePairs.get(`${move.m} ${next.m}`) : undefined;
@@ -1195,7 +1204,7 @@ function markWideCoreEvents(
     for (let i = 0; i < core.events.length; i++) {
       const a = core.events[i], b = core.events[i + 1];
       const half = `${a.token[0]}2${a.token.endsWith("'") ? "'" : ''}`;
-      const match = b && !a.regripOnly && !b.regripOnly && a.token === b.token && /^[xyz]'?$/.test(a.token)
+      const match = b && !a.wide && !b.wide && !a.regripOnly && !b.regripOnly && a.token === b.token && /^[xyz]'?$/.test(a.token)
         && !belongsToSlice(i) && !belongsToSlice(i + 1)
         && counted.some((move, moveIdx) => {
           if (!WIDE_PAIRS.has(`${move.m} ${half}`)) return false;
@@ -1213,6 +1222,12 @@ function markWideCoreEvents(
   }
   core.events.forEach((event, idx) => {
     if (event.regripOnly) return;
+    if (event.wide && event.wideEndIdx !== undefined && event.notationMs !== undefined) {
+      wideTokens.set(idx, event.token);
+      wideMoveTimes.set(idx, event.notationMs);
+      wideMoveEnds.set(idx, event.wideEndIdx);
+      return;
+    }
     const inverse = inverseRotationToken(event.token);
     if (!inverse) return;
     const eventMs = event.startMs !== undefined && event.tMs - event.startMs <= 1200

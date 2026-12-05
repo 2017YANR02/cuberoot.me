@@ -230,6 +230,8 @@ export function coreTurnsIn(
     if (expectedToken !== undefined && !supportsRotation(track.events[i].token,
       track.frame === 'scramble' ? inverseRotation(expectedToken) : expectedToken)) continue;
     const event = track.events[i];
+    if (expectedToken !== undefined && event.exactSliceCommits
+      && (fromMs !== event.startMs || toMs !== event.tMs)) continue;
     const start = event.sliceStartMs !== undefined && expectedToken !== undefined
       ? event.sliceStartMs : event.startMs !== undefined && event.tMs - event.startMs <= 1200
       ? event.startMs : event.tMs;

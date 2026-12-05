@@ -106,6 +106,8 @@ export const HOLD_MS = 120;
 export interface RotationEvent {
   /** Earlier measured entry into this pose's 45-degree cell, for slice ownership only. */
   sliceStartMs?: number;
+  /** Video geometry identified this particular pair at startMs and tMs. */
+  exactSliceCommits?: boolean;
   /** Display-only boundary when an early angular snap is followed by a closer pose. */
   notationMs?: number;
   /** 核心开始离开上一格的时刻。记谱位置用它,避免把转体晚插到后面几手。 */

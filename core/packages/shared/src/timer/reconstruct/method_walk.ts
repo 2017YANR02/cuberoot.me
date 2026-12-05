@@ -29,6 +29,7 @@ import { metricForRange } from './step_metrics';
 import { facesToFacelets, methodById } from './methods';
 import type { MethodId, SolveMethod } from './methods';
 import { methodFrame } from './method_frame';
+import { hasSameRouxLeftBlock, rouxBlockStatus } from './steps';
 import { isSolved } from './cfop-detect';
 export { methodFrame } from './method_frame';
 
@@ -89,8 +90,10 @@ function walkFramed(method: SolveMethod, scramble: string, moves: SolveMove[], t
   }
 
   const endIdx: Array<number | null> = method.stages.map(() => null);
+  const blockHistory: string[] = []; // Entry 0 is the scramble, then one per move through CMLL.
   if (method.id !== 'cfop') {
     const facelets = facesToFacelets(state);
+    if (method.id === 'roux') blockHistory.push(facelets);
     for (let s = 0; s < method.stages.length; s++) {
       if (method.stages[s].done(state, facelets)) {
         for (let k = 0; k <= s; k++) endIdx[k] = -1;
@@ -102,6 +105,10 @@ function walkFramed(method: SolveMethod, scramble: string, moves: SolveMove[], t
     // Facelets are only built when some stage still needs them — that string is
     // rebuilt per move and the walk runs on every report open.
     let facelets: string | null = null;
+    if (method.id === 'roux' && endIdx[2] === null) {
+      facelets = facesToFacelets(state);
+      blockHistory.push(facelets);
+    }
     for (let s = 0; s < method.stages.length; s++) {
       if (endIdx[s] !== null) continue;
       facelets ??= facesToFacelets(state);
@@ -110,6 +117,34 @@ function walkFramed(method: SolveMethod, scramble: string, moves: SolveMove[], t
       // Back-fill: finishing stage s means every earlier one is finished too,
       // even if the cube skipped straight past them.
       for (let k = 0; k < s; k++) if (endIdx[k] === null) endIdx[k] = i;
+    }
+  }
+
+  const alignedBlockIdx = endIdx[1] ?? endIdx[0];
+  if (blockHistory.length && alignedBlockIdx !== null) {
+    const aligned = blockHistory[alignedBlockIdx + 1];
+    const first = blockHistory.findIndex(facelets => hasSameRouxLeftBlock(facelets, aligned));
+    if (first >= 0) endIdx[0] = first - 1;
+  }
+
+  const sb = endIdx[1];
+  if (blockHistory.length && sb !== null) {
+    const aligned = blockHistory[sb + 1];
+    let finishingBlocks = sb >= 0;
+    for (let i = sb; i + 1 < blockHistory.length; i++) {
+      // Only the immediately following adjustment along the block axis can
+      // finish SB. A corner algorithm's setup or first trigger ends this run.
+      if (i > sb && !/^[LRM](?:2'?|')?$/.test(moves[i].m)) finishingBlocks = false;
+      const status = rouxBlockStatus(blockHistory[i + 1], aligned);
+      if (!status) continue;
+      if (status.cornersSolved) {
+        endIdx[2] = i;
+        break;
+      }
+      if (finishingBlocks && status.centersAligned) {
+        endIdx[1] = i;
+        finishingBlocks = false;
+      }
     }
   }
 

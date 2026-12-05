@@ -211,6 +211,49 @@ describe('video solve reconstruction', () => {
     }
   });
 
+  it('records both legs of a held inspection flip when the return pose is tilted', () => {
+    const rows = frames(identity);
+    for (const row of rows) {
+      const degrees = row.frame < 6 ? 0 : row.frame < 14 ? -90 : -33;
+      row.pose.rotation = axisAngle([0, 0, degrees * Math.PI / 180]);
+    }
+    const observed = observeVideoSolve("R'", [commit(27, 'R')], rows, fps, 0, 1);
+    expect(observed.core.events.map(({ token, tMs, regripOnly }) => [token, tMs, regripOnly]))
+      .toEqual([['y', 200, true], ["y'", 467, true]]);
+  });
+
+  it('combines an opposite outer turn with measured core motion only when the layer is moving', async () => {
+    const rows = frames(identity);
+    const steps = [commit(11, "L'"), commit(24, "R'")];
+    for (const row of rows) {
+      const progress = Math.min(1, Math.max(0, (row.frame - 9) / 3));
+      row.pose.rotation = axisAngle([progress * Math.PI / 2, 0, 0]);
+      if (progress > 0 && progress < 1) row.pose.angles = [-90 * progress, 0, 0];
+    }
+    const observe = (measured: MeasuredCubeFrame[]) => observeVideoSolve('R L', steps, measured, fps, 0, 1);
+    const coupled = observe(rows);
+    expect(coupled.core.events).toMatchObject([{ token: "x'", notationMs: 367, wide: true, wideEndIdx: 0 }]);
+    const report = await analyzeVideoSolve(coupled, '', 'en');
+    expect(report?.result.lines.flatMap(line => line.moves)).toContain("r'");
+    const rigid = rows.map(row => ({ ...row, pose: { ...row.pose, angles: [0, 0, 0] as V3 } }));
+    expect(observe(rigid).core.events).toMatchObject([{ token: "x'", regripOnly: true }]);
+  });
+
+  it('recognizes a short slice already moving when the preceding outer turn lands', () => {
+    const steps = [commit(100, 'R'), commit(133, "U'", 'D'), commit(200, 'F')];
+    const rows = [0, 67, 100, 133, 167, 200].map(frame => ({
+      frame, timestamp: frame / 1000,
+      pose: { state, axis: 2, angles: (frame === 100 ? [-25, 0, -30] : [0, 0, 0]) as V3,
+        rotation: axisAngle([0, 0, frame < 100 ? 0 : frame === 100 ? -Math.PI / 4 : -Math.PI / 2]) },
+    }));
+    const observed = (measured: typeof rows) => observeVideoSolve("F' D' U R'", steps, measured, 30, 0, .2, 1000);
+    expect(observed(rows).core.events.filter(event => event.exactSliceCommits)).toMatchObject([
+      { token: 'y', startMs: 133, tMs: 133 },
+    ]);
+    const stationary = rows.map(row => ({ ...row, pose: { ...row.pose, rotation: identity } }));
+    expect(observed(stationary).core.events).toHaveLength(0);
+  });
+
   it('preserves the timing of a same-frame move batch and marks a pose gap', async () => {
     const rows = frames(identity).filter(row => row.frame <= 4 || row.frame >= 16);
     const observation = observeVideoSolve('R U', [commit(16, "U'", "R'")], rows, fps, 0, 1);

@@ -265,6 +265,30 @@ function maskHolds(facelets: string, groups: readonly number[][], orientation: r
   return true;
 }
 
+// A completed first block can roll around L while the other block is built.
+// Match its actual stickers to the later aligned block, including the L centre.
+const blockStickers = (step: 'fb' | 'sb') => [...STEPS[step].mask].flatMap((sticker, i) => sticker === '-' ? [] : [i]);
+const FB_STICKERS = blockStickers('fb');
+const SB_STICKERS = blockStickers('sb');
+const LEFT_CENTER = 40;
+const LEFT_BLOCK_ROLLS = ORIENTATIONS.filter(perm => perm[LEFT_CENTER] === LEFT_CENTER);
+
+export function hasSameRouxLeftBlock(facelets: string, aligned: string): boolean {
+  return LEFT_BLOCK_ROLLS.some(perm => FB_STICKERS.every(i => facelets[perm[i]] === aligned[i]));
+}
+
+/** The two blocks can roll together in the recorded frame during an M turn.
+ * Keep their identities and judge the last four corners in that same pose. */
+export function rouxBlockStatus(facelets: string, aligned: string) {
+  const roll = LEFT_BLOCK_ROLLS.find(perm => SB_STICKERS.every(i => facelets[perm[i]] === aligned[i]));
+  if (!roll) return undefined;
+  return {
+    // D centre against the LD edge, F centre against the DFL corner.
+    centersAligned: facelets[roll[31]] === aligned[30] && facelets[roll[22]] === aligned[24],
+    cornersSolved: maskHolds(facelets, EQUIVALENCES.cmll, roll),
+  };
+}
+
 /** Judge the displayed training frame only, without accepting another cross face or Roux axis. */
 export function stepSolvedInFrame(step: CubeStep, facelets: string): boolean {
   return facelets.length === 54 && EQUIVALENCES[step].every((group) =>
