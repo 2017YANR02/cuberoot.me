@@ -9,17 +9,18 @@
 .contests-nav { display: flex; gap: 6px; flex-wrap: wrap; padding: 20px 0; border-bottom: 1px solid var(--border-default); margin-bottom: 20px; }
 .contests-nav a { padding: 8px 15px; border-radius: 8px; color: var(--foreground); }
 .contests-nav a[aria-current=page] { background: var(--accent-soft); color: var(--accent); }
-.contests-intro { padding: 20px; border: 1px solid var(--border-default); border-radius: 12px; }
-.contests-intro h2 { margin-top: 0; }
-.contests-actions { display: flex; flex-wrap: wrap; gap: 20px; }
+.contests-intro { display: grid; gap: 8px; margin-bottom: clamp(20px, 3vw, 32px); padding: 20px; border: 1px solid var(--border-default); border-radius: 12px; }
+.contests-intro > :is(h2, p) { margin: 0; }
+.contests-actions { display: flex; flex-wrap: wrap; gap: 8px 20px; }
 .contests-filters { display: flex; flex-wrap: wrap; align-items: end; gap: 16px; margin: 20px 0; }
-.contests-filters label, .contests-label { display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
-.contests-label { margin-bottom: 6px; }
+.contests-filters > label, .contests-picker-field { display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.contests-picker-field { align-items: flex-start; max-width: 100%; }
+.contests-filters :is(.pp-trigger, .region-picker-trigger, .contests-filter-select) { box-sizing: border-box; height: 36px; }
 .contests-filter-select { width: fit-content; align-self: flex-start; max-width: 100%; padding: 7px 10px; border: 1px solid var(--input); border-radius: 7px; color: var(--foreground); background: var(--background); }
 .contests-action-button { cursor: pointer; font: inherit; }
 .contests-action-button { appearance: none; padding: 8px 14px; border: 1px solid var(--border-default); border-radius: 7px; background: var(--card); color: var(--foreground); }
 .contests-action-button:disabled { opacity: .5; cursor: default; }
-.contests-table-scroll { max-height: 72dvh; margin: 18px 0; }
+.contests-table-scroll { margin: 18px 0; }
 .contests-table { border-collapse: separate; border-spacing: 0; width: 100%; text-align: left; font-size: 14px; }
 .contests-table th, .contests-table td { padding: 12px 10px; border-bottom: 1px solid var(--border-default); vertical-align: top; }
 .contests-table th { white-space: nowrap; font-weight: 500; color: var(--muted-foreground); }
@@ -41,3 +42,20 @@
 .contests-empty { padding: 40px 0; color: var(--muted-foreground); }
 .contests-footer { display: flex; flex-wrap: wrap; gap: 12px 24px; font-size: 13px; border-top: 1px solid var(--border-default); margin-top: 40px; padding-top: 20px; }
 @media (max-width: 600px) { .contests-nav a { padding: 8px 10px; } .contests-table th, .contests-table td { padding: 10px 8px; } }
+
+.cc-profile .cc-profile-id { grid-column: 2; flex-wrap: wrap; }
+.cc-profile .cc-profile-stats { margin: 0; flex-wrap: wrap; }
+.cc-profile .wp-hero-card { justify-content: space-between; }
+
+.contests-event-icon { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; min-height: 24px; font-size: 21px; }
+.cc-profile .wp-rankings-scroll > .wp-pr-table { --wp-column-padding: clamp(3px, 1.15cqi, 12px); }
+.cc-profile .wp-tab-btn { font-weight: 600; }
+
+.cc-profile .contests-attempts {
+  display: flex;
+  gap: 0.65em;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-variant-numeric: tabular-nums;
+}

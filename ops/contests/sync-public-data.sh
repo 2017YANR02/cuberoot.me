@@ -1,11 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-EXPORT_URL="${CONTESTS_UPSTREAM_EXPORT_URL:-https://cubingcontests.com/api/default/export/v1/csv}"
-EVENTS_URL="${CONTESTS_UPSTREAM_EVENTS_URL:-https://cubingcontests.com/api/default/events}"
-EXPORT_FILE="${CONTESTS_UPSTREAM_EXPORT_FILE:-}"
-EVENTS_FILE="${CONTESTS_UPSTREAM_EVENTS_FILE:-}"
+EXPORT_FILE="${CONTESTS_UPSTREAM_EXPORT_FILE:?set to the prepared live-sync archive}"
 
 for variable in DB_HOST DB_PORT DB_NAME DB_USERNAME DB_PASSWORD; do
   if [ -z "${!variable:-}" ]; then
@@ -14,7 +10,7 @@ for variable in DB_HOST DB_PORT DB_NAME DB_USERNAME DB_PASSWORD; do
   fi
 done
 
-for command in curl node psql unzip; do
+for command in node psql unzip; do
   if ! command -v "$command" >/dev/null 2>&1; then
     echo "ERROR: required command is unavailable: $command" >&2
     exit 1
@@ -25,16 +21,9 @@ IMPORT_DIR="$(mktemp -d)"
 trap 'rm -rf "$IMPORT_DIR"; unset PGPASSWORD' EXIT
 
 echo "Preparing the Cubing Contests public export..."
-if [ -n "$EXPORT_FILE" ]; then
-  test -s "$EXPORT_FILE"
-  cp "$EXPORT_FILE" "$IMPORT_DIR/export.zip"
-else
-  curl --fail --silent --show-error --location --retry 3 --max-time 300 \
-    "$EXPORT_URL" --output "$IMPORT_DIR/export.zip"
-fi
-unzip -q "$IMPORT_DIR/export.zip" -d "$IMPORT_DIR/export"
+unzip -q "$EXPORT_FILE" -d "$IMPORT_DIR/export"
 
-for file in export_events.csv export_persons.csv export_contests.csv export_rounds.csv export_results.csv metadata.json; do
+for file in export_events.csv export_persons.csv export_contests.csv export_rounds.csv export_results.csv metadata.json live-sync.json withdrawn.csv; do
   if [ ! -s "$IMPORT_DIR/export/$file" ]; then
     echo "ERROR: public export is missing $file" >&2
     exit 1
@@ -46,15 +35,17 @@ if ! grep -q '"export_format_version"[[:space:]]*:[[:space:]]*"v1"' "$IMPORT_DIR
   exit 1
 fi
 
-if [ -n "$EVENTS_FILE" ]; then
-  test -s "$EVENTS_FILE"
-  cp "$EVENTS_FILE" "$IMPORT_DIR/events.json"
-else
-  curl --fail --silent --show-error --location --retry 3 --max-time 120 \
-    "$EVENTS_URL" --output "$IMPORT_DIR/events.json"
-fi
-node "$SCRIPT_DIR/extract-event-categories.mjs" \
-  "$IMPORT_DIR/events.json" "$IMPORT_DIR/export/export_event_categories.csv"
+# A raw upstream ZIP is never eligible for publication, including on first install.
+SYNC_INFO="$(node -e '
+  const fs = require("node:fs");
+  const dir = process.argv[1];
+  const snapshot = JSON.parse(fs.readFileSync(dir + "/metadata.json")).export_date;
+  const sync = JSON.parse(fs.readFileSync(dir + "/live-sync.json"));
+  if (sync.version !== 1 || sync.snapshot !== snapshot || !/^\d{4}-\d{2}-\d{2}$/.test(snapshot)
+      || !Number.isFinite(Date.parse(sync.started)) || !(sync.competitions > 0)) process.exit(1);
+  console.log(snapshot, new Date(sync.started).toISOString(), sync.competitions);
+' "$IMPORT_DIR/export")"
+read -r SNAPSHOT SYNC_STARTED PUBLIC_COUNT <<< "$SYNC_INFO"
 
 validate_csv_header() {
   local file="$1"
@@ -96,8 +87,25 @@ PSQL=(
   --set ON_ERROR_STOP=1
 )
 
-"${PSQL[@]}" <<SQL
+"${PSQL[@]}" -v snapshot="$SNAPSHOT" -v sync_started="$SYNC_STARTED" -v public_count="$PUBLIC_COUNT" <<SQL
 BEGIN;
+SELECT pg_advisory_xact_lock(hashtext('cuberoot-contests-public-import'));
+CREATE TEMP TABLE verified_withdrawals (competition_id text PRIMARY KEY);
+\copy verified_withdrawals FROM '$IMPORT_DIR/export/withdrawn.csv' WITH (FORMAT csv, HEADER true)
+CREATE TEMP TABLE incoming_sync (snapshot date, started timestamptz, public_contests integer);
+INSERT INTO incoming_sync VALUES (:'snapshot', :'sync_started', :'public_count');
+DO \$\$
+BEGIN
+  IF EXISTS (
+    SELECT FROM record_ranks.settings, incoming_sync
+    WHERE organization_id = 'default' AND key = 'cuberoot-live-sync'
+      AND ((value::jsonb->>'snapshot')::date > snapshot
+        OR (value::jsonb->>'started')::timestamptz > started)
+  ) THEN
+    RAISE EXCEPTION 'refusing to overwrite newer Cubing Contests data with an older bundle';
+  END IF;
+END
+\$\$;
 
 CREATE TEMP TABLE import_event_categories (
   id text, category_id text, rank text, name text, short_name text, color text, hidden text, video_based text
@@ -143,6 +151,20 @@ BEGIN
     WHERE COALESCE(NULLIF(higher_is_better, '')::boolean, false)
   ) THEN
     RAISE EXCEPTION 'public export contains higher-is-better events unsupported by the pinned RecordRanks revision';
+  END IF;
+END
+\$\$;
+
+DO \$\$
+BEGIN
+  IF EXISTS (
+    SELECT competition_id FROM record_ranks.contests WHERE organization_id = 'default'
+    EXCEPT (SELECT competition_id FROM import_contests UNION SELECT competition_id FROM verified_withdrawals)
+  ) THEN
+    RAISE EXCEPTION 'public index omits an existing contest without a verified withdrawal';
+  END IF;
+  IF (SELECT count(*) FROM import_contests) <> (SELECT public_contests FROM incoming_sync) THEN
+    RAISE EXCEPTION 'prepared contest count does not match the public index';
   END IF;
 END
 \$\$;
@@ -368,6 +390,10 @@ INSERT INTO record_ranks.settings (organization_id, key, "group", value)
 VALUES
   ('default', 'home-page-description', 'page-contents', E'CubeRoot 非官方比赛与纪录。公开数据来自 [Cubing Contests](https://cubingcontests.com/)，每天同步；与 WCA 官方成绩分开展示。\n\nUnofficial contests and records, using public data from Cubing Contests, synced daily. These results are separate from official WCA results.\n\n[中文查询](https://cuberoot.me/zh/contests) · [English](https://cuberoot.me/contests?lang=en)'),
   ('default', 'website-link', 'socials', 'https://cuberoot.me/zh/contests')
+ON CONFLICT (organization_id, key) DO UPDATE SET value = EXCLUDED.value, updated_at = now();
+
+INSERT INTO record_ranks.settings (organization_id, key, "group", value)
+SELECT 'default', 'cuberoot-live-sync', 'sync', to_jsonb(incoming_sync)::text FROM incoming_sync
 ON CONFLICT (organization_id, key) DO UPDATE SET value = EXCLUDED.value, updated_at = now();
 
 COMMIT;

@@ -4,12 +4,13 @@ import { z } from 'zod';
 // Fixed read-only origin: never forward cookies, authorization or arbitrary URLs.
 // RecordRanks owns its data, result formats and ranking calculations.
 const query = z.object({
-  view: z.enum(['catalog', 'competitions', 'contest', 'rankings', 'records', 'persons', 'person']),
+  view: z.enum(['catalog', 'competitions', 'contest', 'rankings', 'records', 'persons', 'person', 'person-bests']),
   event: z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/).optional(),
   id: z.string().regex(/^[a-zA-Z0-9_-]{1,120}$/).optional(),
   region: z.string().regex(/^[A-Z]{2}$/).optional(),
   group: z.string().regex(/^[a-z0-9-]{1,40}$/).optional(),
   category: z.enum(['competitions', 'meetups', 'online']).optional(),
+  source: z.enum(['all', 'competitions', 'meetups', 'online']).optional(),
   type: z.enum(['single', 'average', 'all-avg-formats']).optional(),
   q: z.string().trim().max(100).optional(),
   offset: z.coerce.number().int().min(0).max(100000).optional(),

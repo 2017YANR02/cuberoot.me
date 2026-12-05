@@ -1,6 +1,9 @@
 import { eventDisplayName } from '@/lib/wca-events';
 import type { ContestEvent } from '@/lib/contests-api';
-import type { Msg } from '@/i18n/tr';
+import { eventIconClass } from '@/components/EventIcon/EventIcon';
+import { SVG_BY_KEY } from '@cuberoot/event-icon/maps';
+import type { PuzzlePickerGroup } from '@/components/PuzzlePicker/PuzzlePicker';
+import { tr, type Msg } from '@/i18n/tr';
 
 export const CONTEST_GROUPS: Record<string, Msg> = {
   main: { zh: '主要非官方项目', en: 'Main events' }, wca: { zh: 'WCA 项目', en: 'WCA events' },
@@ -71,3 +74,23 @@ export function contestEventName(event: ContestEvent, isZh: boolean): string {
   return cuboid ? `${cuboid[1]}${cuboid[2]}${cuboid[3]}` : event.name;
 }
 
+
+const ccIconAliases: Record<string, string> = {
+  gear_cube: 'unofficial-gear', mfto: 'puzzle-masterfto', corner_heli222: 'unofficial-corner_helicopter_222',
+  pyram_duo: 'unofficial-pyraminx_duo', pyram_crystal: 'unofficial-pyraminx_crystal',
+};
+
+export function contestEventIcon(id: string) {
+  const candidates = [ccIconAliases[id], `unofficial-${id}`, eventIconClass(aliases[id] ?? id), `puzzle-${id}`];
+  return candidates.find(key => key && Object.hasOwn(SVG_BY_KEY, key));
+}
+
+export function contestPickerGroups(pickerEvents: ContestEvent[], isZh: boolean): PuzzlePickerGroup[] {
+  const groups = [...new Set(pickerEvents.map(e => e.category.categoryId))];
+  return groups.map(group => ({ id: group, label: CONTEST_GROUPS[group] ? tr(CONTEST_GROUPS[group]) : group,
+    items: pickerEvents.filter(e => e.category.categoryId === group).map(e => ({
+      id: e.eventId, label: contestEventName(e, isZh), searchText: `${e.name} ${e.eventId}`,
+      iconClass: contestEventIcon(e.eventId), textLabel: contestEventName(e, isZh),
+    })),
+  }));
+}

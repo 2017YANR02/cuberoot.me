@@ -9,6 +9,7 @@ import { fetchWcaPersonChampionshipPodiums, type ChampionshipPodiumRow } from '@
 import type { ReconAttemptInfo } from '@/lib/recon-attempt-lookup';
 
 // 默认成绩视图随页面加载，避免等 profile 返回后才开始请求代码。
+import { ProfileTabs } from '../ProfileTabs';
 import ResultsTab from './results/ResultsTab';
 import CompetitionGroupAwards from '@/components/CompetitionGroupAwards';
 import { useGroupAwards } from '@/lib/competition-group-awards';
@@ -88,18 +89,8 @@ export default function PersonTabs({ profile, results, comps, liveResults, liveC
 
   return (
     <section className="wp-card wp-tabs-card">
-      <div className="wp-tabs-bar">
-        {visibleTabs.map((k) => (
-          <button
-            key={k}
-            className={`wp-tab-btn ${k === effectiveActive ? 'is-active' : ''} ${tabEmpty(k) ? 'wp-tab-btn--empty' : ''}`}
-            disabled={tabEmpty(k)}
-            onClick={() => setActive(k)}
-          >
-            {labels[k]}
-          </button>
-        ))}
-      </div>
+      <ProfileTabs active={effectiveActive} onChange={setActive}
+        items={visibleTabs.map(value => ({ value, label: labels[value], disabled: tabEmpty(value) }))} />
       <div className="wp-tab-body">
         <Suspense fallback={<ContentSkeleton variant="table" />}>
           {effectiveActive === 'results' && <ResultsTab profile={profile} results={results} comps={comps} liveResults={liveResults} liveComps={liveComps} reconLookup={reconLookup} isZh={isZh} femaleRecordLookup={femaleRecordLookup} />}

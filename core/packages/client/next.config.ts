@@ -306,6 +306,7 @@ const nextConfig: NextConfig = {
         // route before the generic person route so /students is not swallowed as
         // a WCA ID. Clients read the real id from window.location.
         { source: "/:lang(en|zh)/wca/persons/:wcaId/students", destination: "/:lang/wca/persons/_/students" },
+        { source: "/:lang(en|zh)/contests/persons/:id", destination: "/:lang/contests/persons/_" },
         { source: "/:lang(en|zh)/wca/persons/:wcaId", destination: "/:lang/wca/persons/_" },
         // Teacher/organization livestream scripts are DB-backed and unbounded.
         // One static shell reads the real numeric id from window.location.

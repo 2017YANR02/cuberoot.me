@@ -4,6 +4,7 @@
 // 复选框:显示排名 / 显示领奖台.
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { RankCell } from '../RankCell';
 import { ALL_EVENT_IDS } from '@/lib/event-constants';
 import { EventIcon } from '@/components/EventIcon/EventIcon';
 import { formatWcaResult } from '@/lib/wca-format-result';
@@ -34,19 +35,6 @@ interface Props {
   /** 「废止项」口径(21 项含废止),状态在 PersonDetailClient,与「最优项目组合」共用 */
   inclCancelled: boolean;
   mode: 'current' | 'historical';
-}
-
-function rankTier(r: number | null | undefined): string {
-  if (!r || r <= 0) return 'wp-rank-tier-mute';
-  if (r <= 3) return 'wp-rank-tier-1';
-  if (r <= 10) return 'wp-rank-tier-2';
-  if (r <= 100) return 'wp-rank-tier-3';
-  return 'wp-rank-tier-4';
-}
-
-function RankCell({ r }: { r: number | null | undefined }) {
-  if (r === null || r === undefined || r <= 0) return <span className="wp-rank wp-rank-tier-mute">—</span>;
-  return <span className={`wp-rank ${rankTier(r)}`}>{r}</span>;
 }
 
 export default function PersonPRTable({ profile, results, isZh, inclCancelled, mode }: Props) {

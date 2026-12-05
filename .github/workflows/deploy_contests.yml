@@ -20,7 +20,62 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: ops/contests
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/cc-cache
+          key: cc-data-v1-${{ hashFiles('ops/contests/prepare-live-data.py') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            cc-data-v1-${{ hashFiles('ops/contests/prepare-live-data.py') }}-
+      - name: Prepare complete public contest data
+        run: ops/contests/prepare-public-bundle.sh "$RUNNER_TEMP/cc-cache" "$RUNNER_TEMP/cc-public.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cc-public
+          path: ${{ runner.temp }}/cc-public.zip
+          retention-days: 1
+
+  sync:
+    if: github.event_name == 'schedule'
+    needs: prepare
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: cc-public
+      - name: Import public data without restarting the app
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id
+          chmod 600 ~/.ssh/id
+          ssh-keyscan -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          archive="/tmp/cc-public-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.zip"
+          target="$DEPLOY_USER@$DEPLOY_HOST"
+          scp -i ~/.ssh/id cc-public.zip "$target:$archive"
+          ssh -i ~/.ssh/id "$target" bash -s -- "$archive" <<'REMOTE'
+          set -euo pipefail
+          trap 'rm -f -- "$1"' EXIT
+          set -a
+          . /etc/contests-next.env
+          set +a
+          importer=/www/wwwroot/contests-next/sync-public-data.sh
+          # Do not pass a live overlay to a release predating freshness checks.
+          grep -q cuberoot-live-sync "$importer"
+          CONTESTS_UPSTREAM_EXPORT_FILE="$1" "$importer"
+          REMOTE
+
   deploy:
+    if: github.event_name != 'schedule'
+    needs: prepare
     runs-on: ubuntu-latest
     steps:
       - name: Check out CubeRoot deployment files
@@ -62,19 +117,10 @@ jobs:
         working-directory: recordranks/client
         run: pnpm install --frozen-lockfile
 
-      - name: Download and validate upstream public data
-        run: |
-          mkdir -p /tmp/contests-public
-          curl --fail --silent --show-error --location --retry 3 --max-time 300 \
-            https://cubingcontests.com/api/default/export/v1/csv \
-            --output /tmp/contests-public/export.zip
-          curl --fail --silent --show-error --location --retry 3 --max-time 120 \
-            https://cubingcontests.com/api/default/events \
-            --output /tmp/contests-public/events.json
-          unzip -tq /tmp/contests-public/export.zip
-          node ops/contests/extract-event-categories.mjs \
-            /tmp/contests-public/events.json /tmp/contests-public/event-categories.csv
-          test -s /tmp/contests-public/event-categories.csv
+      - uses: actions/download-artifact@v4
+        with:
+          name: cc-public
+          path: /tmp/contests-public
 
       - name: Build RecordRanks standalone
         working-directory: recordranks/client
@@ -99,7 +145,8 @@ jobs:
           DB_PASSWORD: build-only-password
         run: |
           touch ../.env
-          export NEXT_PUBLIC_BUILD_DATE="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          NEXT_PUBLIC_BUILD_DATE="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          export NEXT_PUBLIC_BUILD_DATE
           export NEXT_PUBLIC_VERSION="${{ steps.recordranks.outputs.sha }}"
           pnpm build
 
@@ -117,9 +164,7 @@ jobs:
           cp -r "$APP/server/db/drizzle" "$BUNDLE/migrations"
           cp ops/contests/apply-migrations.sh "$BUNDLE/apply-migrations.sh"
           cp ops/contests/sync-public-data.sh "$BUNDLE/sync-public-data.sh"
-          cp ops/contests/extract-event-categories.mjs "$BUNDLE/extract-event-categories.mjs"
-          cp /tmp/contests-public/export.zip "$BUNDLE/upstream-export.zip"
-          cp /tmp/contests-public/events.json "$BUNDLE/upstream-events.json"
+          cp /tmp/contests-public/cc-public.zip "$BUNDLE/upstream-export.zip"
 
           cat > "$BUNDLE/start.sh" <<'EOF'
           #!/bin/sh
@@ -204,7 +249,6 @@ jobs:
           set +a
           "$STAGE/apply-migrations.sh" "$STAGE/migrations"
           CONTESTS_UPSTREAM_EXPORT_FILE="$STAGE/upstream-export.zip" \
-            CONTESTS_UPSTREAM_EVENTS_FILE="$STAGE/upstream-events.json" \
             "$STAGE/sync-public-data.sh"
 
           if [ -d "$LIVE" ]; then

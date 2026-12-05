@@ -16,6 +16,15 @@ describe('Contests read-only gateway', () => {
     expect(options.redirect).toBe('error');
     expect(result.headers.get('cache-control')).toBe('public, max-age=300, s-maxage=300');
   });
+  it('passes the same result source and identity to the ranked profile view', async () => {
+    const fetcher = vi.fn().mockResolvedValue(Response.json({ data: [] }));
+    vi.stubGlobal('fetch', fetcher);
+    const path = '/contests?view=person-bests&id=2017BRYA06&source=meetups';
+    expect((await contestsRoutes.request(path)).status).toBe(200);
+    expect(String(fetcher.mock.calls[0][0])).toBe('https://contests.cuberoot.me/api/default/cuberoot' + path.slice('/contests'.length));
+    expect((await contestsRoutes.request(path.replace('meetups', 'invalid'))).status).toBe(400);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
   it('rejects traversal and excessive pagination without fetching', async () => {
     const fetcher = vi.fn(); vi.stubGlobal('fetch', fetcher);
     for (const query of ['view=contest&id=../admin', 'view=persons&offset=100001', 'view=enter-attempt']) {

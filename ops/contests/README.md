@@ -15,11 +15,13 @@ implementations (including the distinct RecordRanks multi-blind encoding).
 The adapter is enabled only with `PROJECT_ID=cuberoot-contests`, and rejects a
 private default organization. It never returns user accounts or moderation data.
 
+The profile reads `/v1/contests?view=person-bests&id=32&source=all` for per-event single and standard-average world ranks. The adapter ranks all approved results in the selected source, including tied competitors beyond the first 100. The ranks reflect the imported dataset at query time.
+
 The independent public views offer Chinese and English links into the matching
 main-site page, preserving event, contest, region and result-category filters.
 Existing routes are retained without redirects. Administration, authentication,
 exports and source rules remain available on the independent application.
-The daily importer sets the instance name, description and website separately
+The importer sets the instance name, description and website separately
 from imported event/result data. Missing contact email is omitted in the fork;
 no address is fabricated.
 
@@ -36,7 +38,8 @@ RecordRanks process to the production DB (its instrumentation can seed data).
 Browser fixtures verify the host UI separately from live deployment acceptance.
 
 - Upstream code: run `pnpm --dir core upstream:sync --only recordranks`, review the pinned SHA change, then commit and push this repository.
-- Upstream public data: `Deploy Contests` downloads and validates the v1 CSV export in CI, then imports it transactionally on every deployment and once per day.
-- Manual refresh: run `gh workflow run deploy_contests.yml` from this repository.
-- The import replaces the `default` organization's public events, people, contests, rounds, and results. A failed download, validation, or SQL statement rolls the transaction back.
+- Public data: the workflow prepares the latest v1 export plus the live public contest index. It revisits contests ending on/after 2026-09-25, contests missing from the export, and older contests with pending results in the snapshot. Standalone submissions without a contest remain at the export date. Upstream approval flags are preserved.
+- The JSON contest endpoint returns all events but only one event's rounds and results. The preparer reads the other events from their public results pages, checks contest/event/round/person references and collects the public contest metadata. Changes to the public page format that prevent a complete read fail preparation.
+- The daily 03:17 UTC scheduled job only prepares and imports data. It reuses complete contest responses for up to twenty hours for nearby contests and seven days for older or distant ones. A changed listing or a new snapshot forces a refresh. The cache is disposable. A push deployment uses the same prepared archive.
+- For a local replay, run `ops/contests/prepare-public-bundle.sh <cache-directory> <absolute-output-zip>`. Point `CONTESTS_UPSTREAM_EXPORT_FILE` at that ZIP and run `sync-public-data.sh` with the existing DB settings. Plain official exports do not qualify for import. The importer checks the snapshot date and live run timestamp under a PostgreSQL transaction lock, and commits the freshness marker with the data.
 - The pinned app does not implement higher-is-better rankings yet, so imports accept that CSV column only while every value is false.

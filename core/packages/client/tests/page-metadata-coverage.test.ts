@@ -48,6 +48,7 @@ const ALLOWLIST = new Map<string, string>([
   ['recon/submit/[editId]', '哨兵壳:提交表单,且本就 noindex'],
   ['teachers/scripts/[scriptId]', '哨兵壳:数据库话术 id 服务端不可见'],
   ['wca/comp/[slug]', '哨兵壳:~17k 比赛页,robots.txt 同样 Disallow'],
+  ['contests/persons/[id]', '哨兵壳：CC 选手身份和标题在客户端加载'],
   ['wca/persons/[wcaId]', '哨兵壳:~200k 选手页,robots.txt 同样 Disallow'],
   ['ffmpeg-poc', 'dev/poc 页,不进站点地图(app/sitemap.ts EXCLUDE)'],
   ['jsonEditor', 'dev/poc 页,不进站点地图(app/sitemap.ts EXCLUDE)'],
