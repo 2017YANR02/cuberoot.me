@@ -3,7 +3,7 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import ReconSubmitForm from '@/app/[lang]/recon/submit/ReconSubmitForm';
-import { getRecon, listRecons, updateRecon, deleteRecon, uploadReconVideo, RECON_VIDEO_MAX_BYTES } from '@/lib/recon-api';
+import { addRecon, getRecon, listRecons, updateRecon, deleteRecon, uploadReconVideo, RECON_VIDEO_MAX_BYTES } from '@/lib/recon-api';
 import { checkReconCompletion, type ReconCompletionResult } from '@cuberoot/shared/recon-completion';
 import type { VideoReviewSurface } from '@/app/[lang]/video-recon/VideoReconClient';
 import type { VerifiedVideoDraft } from '@/app/[lang]/video-recon/VideoSolveAnalysis';
@@ -29,7 +29,7 @@ vi.mock('@/lib/auth-store', async original => ({
 }));
 vi.mock('@/lib/recon-api', async original => ({
   ...await original<typeof import('@/lib/recon-api')>(),
-  getRecon: vi.fn(), listRecons: vi.fn(), updateRecon: vi.fn(), deleteRecon: vi.fn(), uploadReconVideo: vi.fn(),
+  addRecon: vi.fn(async () => ({ id: 42 })), getRecon: vi.fn(), listRecons: vi.fn(), updateRecon: vi.fn(), deleteRecon: vi.fn(), uploadReconVideo: vi.fn(),
   checkDuplicate: vi.fn(async () => ({ duplicate: false })), fetchMethodCubeHistory: vi.fn(async () => ({ methods: [], cubes: [] })),
 }));
 vi.mock('@/hooks/useMembership', () => ({ useMembership: () => ({ isMember: fixture.member }) }));
@@ -84,6 +84,31 @@ beforeEach(() => {
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.useRealTimers(); });
 const render = (editId: string | null = '2795') => act(async () =>
   root.render(createElement<{ editId?: string }>(ReconSubmitForm, { editId: editId ?? undefined })));
+
+it('defaults a new solve to the signed-in solver and shows the missing-solution error', async () => {
+  fixture.user = { uid: 7, wcaId: '2025TEST01', name: 'Default Solver' };
+  vi.mocked(addRecon).mockClear();
+  await render(null);
+  expect(host.querySelector('.submit-solver-name')?.textContent).toContain('Default Solver');
+  await act(async () => host.querySelector<HTMLButtonElement>('.submit-btn-primary')!.click());
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain('Enter a solution.');
+  expect(addRecon).not.toHaveBeenCalled();
+});
+
+it('saves a freely typed name after clearing the default solver', async () => {
+  fixture.user = { uid: 7, wcaId: '2025TEST01', name: 'Default Solver' };
+  vi.mocked(addRecon).mockClear();
+  await render(null);
+  await act(async () => host.querySelector<HTMLButtonElement>('.submit-solver-pill button')!.click());
+  const field = host.querySelector<HTMLInputElement>('.submit-hero input')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, '  Guest Solver  ');
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    fixture.changeSolution!('R');
+  });
+  await act(async () => host.querySelector<HTMLButtonElement>('.submit-btn-primary')!.click());
+  expect(addRecon).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ person: 'Guest Solver', personId: '' }));
+});
 
 it.each([null, 8])('shows the saved form disabled for visitor %s and leaves original solution selectable', async uid => {
   fixture.user = uid === null ? null : { uid, wcaId: '', name: 'Viewer' };
