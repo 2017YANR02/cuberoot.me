@@ -268,11 +268,19 @@ pub unsafe extern "C" fn review_begin(config: *const c_char) -> *mut Session {
         let (seeded, ordered) = sync_channel(5);
         let active = &running;
         scope.spawn(move || {
+            #[cfg(feature = "review-profile")]
+            let mut seed_time = Duration::ZERO;
             for frame in receiver {
                 if !active.load(Ordering::Relaxed) { break; }
+                #[cfg(feature = "review-profile")]
+                let started = Instant::now();
                 let seeds = pipeline::validate_frame(&frame, None).is_ok().then(|| pipeline::frame_seeds(geometry(), &frame));
+                #[cfg(feature = "review-profile")]
+                { seed_time += started.elapsed(); }
                 if seeded.send((frame, seeds)).is_err() { break; }
             }
+            #[cfg(feature = "review-profile")]
+            if !seed_time.is_zero() { eprintln!("Review seeds: PnP hypotheses {:.3} s", seed_time.as_secs_f64()); }
         });
         fit_frames(review, ordered, &output, || running.load(Ordering::Relaxed))
     }));

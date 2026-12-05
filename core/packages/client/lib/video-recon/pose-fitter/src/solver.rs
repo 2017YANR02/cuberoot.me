@@ -276,16 +276,15 @@ fn cost(f: &[f64]) -> f64 {
         .map(|v| 9. * ((1. + (v / 3.).powi(2)).sqrt() - 1.))
         .sum()
 }
-fn robust(f: &[f64], j: &Mat<f64>) -> (VecN<f64>, Mat<f64>) {
+fn robust(f: &[f64], mut js: Mat<f64>) -> (VecN<f64>, Mat<f64>) {
     let mut fs = VecN::from_column_slice(f);
-    let mut js = j.clone();
     for i in 0..f.len() {
         let z = 1. + (f[i] / 3.).powi(2);
         let r1 = 1. / z.sqrt();
         let r2 = -0.5 / z.powf(1.5) / 9.;
         let scale = (r1 + 2. * r2 * f[i] * f[i]).max(f64::EPSILON).sqrt();
         fs[i] *= r1 / scale;
-        for k in 0..j.ncols() {
+        for k in 0..js.ncols() {
             js[(i, k)] *= scale;
         }
     }
@@ -327,9 +326,10 @@ pub fn refine(
         }
         x
     };
+    let residual_scale = projection::residual_scale(g, w);
     let evaluate = |z: &[f64]| {
         let x = unpack(z);
-        let (mut f, mut jac) = projection::evaluate(g, w, axis, &x);
+        let (mut f, mut jac) = projection::evaluate_scaled(g, w, axis, &x, residual_scale);
         for k in 0..8 {
             f.push((x[k] - if k < 6 { prior[k] } else { 0. }) / sigmas[k]);
             let mut row = [0.; 8];
@@ -355,11 +355,11 @@ fn loss_cost(f: &[f64], soft_l1: bool) -> f64 {
         0.5 * f.iter().map(|v| v * v).sum::<f64>()
     }
 }
-fn loss_state(f: &[f64], j: &Mat<f64>, soft_l1: bool) -> (VecN<f64>, Mat<f64>) {
+fn loss_state(f: &[f64], j: Mat<f64>, soft_l1: bool) -> (VecN<f64>, Mat<f64>) {
     if soft_l1 {
         robust(f, j)
     } else {
-        (VecN::from_column_slice(f), j.clone())
+        (VecN::from_column_slice(f), j)
     }
 }
 pub(crate) fn bounded_lsq<F>(
@@ -377,9 +377,8 @@ where
     let n = x0.len();
     let mut x = feasible(x0, lo, hi, true);
     let (f0, j0) = evaluate(&x);
-    let mut ftrue = f0;
-    let (mut f, mut j) = loss_state(&ftrue, &j0, soft_l1);
-    let mut current_cost = loss_cost(&ftrue, soft_l1);
+    let (mut f, mut j) = loss_state(&f0, j0, soft_l1);
+    let mut current_cost = loss_cost(&f0, soft_l1);
     let mut grad = j.transpose() * &f;
     let (v, dv) = cl(&x, grad.as_slice(), &lo, &hi);
     let mut delta = x
@@ -491,10 +490,11 @@ where
         }
         if reduction > 0. {
             x = next_x;
-            ftrue = next_f;
             current_cost = next_cost;
-            (f, j) = loss_state(&ftrue, &next_j, soft_l1);
-            grad = j.transpose() * &f;
+            if !terminate && nfev < iterations {
+                (f, j) = loss_state(&next_f, next_j, soft_l1);
+                grad = j.transpose() * &f;
+            }
         }
         if terminate || nfev == iterations {
             break;

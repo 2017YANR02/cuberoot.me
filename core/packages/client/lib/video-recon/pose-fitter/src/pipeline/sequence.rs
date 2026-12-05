@@ -6,7 +6,7 @@
 use super::*;
 
 // The timestamps only exist in instrumented native builds. Worker times overlap the detector.
-#[cfg(all(target_os = "android", feature = "native-review"))]
+#[cfg(any(feature = "review-profile", all(target_os = "android", feature = "native-review")))]
 #[derive(Default)]
 struct FitTimes {
     initial: std::time::Duration,
@@ -17,17 +17,17 @@ struct FitTimes {
 
 macro_rules! timed {
     ($total:expr, $work:expr) => {{
-        #[cfg(all(target_os = "android", feature = "native-review"))]
+        #[cfg(any(feature = "review-profile", all(target_os = "android", feature = "native-review")))]
         let started = std::time::Instant::now();
         let result = $work;
-        #[cfg(all(target_os = "android", feature = "native-review"))]
+        #[cfg(any(feature = "review-profile", all(target_os = "android", feature = "native-review")))]
         { $total += started.elapsed(); }
         result
     }};
 }
 
 struct Sequence<'a> {
-    #[cfg(all(target_os = "android", feature = "native-review"))]
+    #[cfg(any(feature = "review-profile", all(target_os = "android", feature = "native-review")))]
     times: FitTimes,
     g: &'a Geometry,
     input: Input,
@@ -171,7 +171,7 @@ impl Sequence<'_> {
 pub(super) fn stream(g: &Geometry, input: Input, frames: impl Iterator<Item=(Frame, Option<Vec<startup::Seed>>)>, active: &impl Fn() -> bool, mut on_fit: impl FnMut(&Frame, &[Fit])) -> Result<Output, String> {
     opencv::diagnostic("CPU pipeline: finalized_unflagged_core_startup");
     let mut s = Sequence {
-        #[cfg(all(target_os = "android", feature = "native-review"))]
+        #[cfg(any(feature = "review-profile", all(target_os = "android", feature = "native-review")))]
         times: FitTimes::default(),
         g,
         input,
@@ -237,12 +237,15 @@ pub(super) fn stream(g: &Geometry, input: Input, frames: impl Iterator<Item=(Fra
         timed!(s.times.finalize, s.finalize(s.final_cursor, &mut on_fit));
         s.final_cursor += 1;
     }
-    #[cfg(all(target_os = "android", feature = "native-review"))]
+    #[cfg(any(feature = "review-profile", all(target_os = "android", feature = "native-review")))]
     if n > 0 {
         let message = format!("Review fitting: initial {:.3} s, neighbors {:.3} s, orientation {:.3} s, finalize {:.3} s",
             s.times.initial.as_secs_f64(), s.times.neighbor.as_secs_f64(),
             s.times.orient.as_secs_f64(), s.times.finalize.as_secs_f64());
+        #[cfg(all(target_os = "android", feature = "native-review"))]
         crate::native_review::log_timing(message);
+        #[cfg(not(all(target_os = "android", feature = "native-review")))]
+        eprintln!("{message}");
     }
     let stages = s.input.capture_stages.then(|| {
         let mut map = std::collections::BTreeMap::new();

@@ -28,11 +28,6 @@ fn tilt(c: &Camera) -> M3 {
     )
 }
 fn distort(c: &Camera, x: f64, y: f64) -> (f64, f64, V2, V2) {
-    // Video inputs use a pinhole camera. The calibration path below is only
-    // needed when the supplied lens model actually changes the projection.
-    if c.dist.iter().all(|&v| v == 0.) {
-        return (x, y, [1., 0.], [0., 1.]);
-    }
     let r2 = x * x + y * y;
     let r4 = r2 * r2;
     let r6 = r4 * r2;
@@ -83,11 +78,19 @@ fn distort(c: &Camera, x: f64, y: f64) -> (f64, f64, V2, V2) {
     (u, v, du, dv)
 }
 pub fn project(c: &Camera, rot: M3, drot: [M3; 3], t: V3, obj: V3) -> (V2, J6) {
+    if c.dist.iter().all(|&v| v == 0.) {
+        project_point::<true>(c, rot, drot, t, obj)
+    } else {
+        project_point::<false>(c, rot, drot, t, obj)
+    }
+}
+
+fn project_point<const PINHOLE: bool>(c: &Camera, rot: M3, drot: [M3; 3], t: V3, obj: V3) -> (V2, J6) {
     let p = add(mv(rot, obj), t);
     let iz = if p[2] != 0. { 1. / p[2] } else { 1. };
     let x = p[0] * iz;
     let y = p[1] * iz;
-    let (u, v, du, dv) = distort(c, x, y);
+    let (u, v, du, dv) = if PINHOLE { (x, y, [1., 0.], [0., 1.]) } else { distort(c, x, y) };
     let fx = c.k[0][0];
     let fy = c.k[1][1];
     let trans = [
@@ -112,9 +115,21 @@ pub fn project(c: &Camera, rot: M3, drot: [M3; 3], t: V3, obj: V3) -> (V2, J6) {
     ([fx * u + c.k[0][2], fy * v + c.k[1][2]], jac)
 }
 pub fn project_uv(c: &Camera, rot: M3, t: V3, obj: V3) -> V2 {
+    if c.dist.iter().all(|&v| v == 0.) {
+        project_pixel::<true>(c, rot, t, obj)
+    } else {
+        project_pixel::<false>(c, rot, t, obj)
+    }
+}
+
+fn project_pixel<const PINHOLE: bool>(c: &Camera, rot: M3, t: V3, obj: V3) -> V2 {
     let p = add(mv(rot, obj), t);
     let iz = if p[2] != 0. { 1. / p[2] } else { 1. };
-    let (u, v, _, _) = distort(c, p[0] * iz, p[1] * iz);
+    let (x, y) = (p[0] * iz, p[1] * iz);
+    let (u, v) = if PINHOLE { (x, y) } else {
+        let (u, v, _, _) = distort(c, x, y);
+        (u, v)
+    };
     [c.k[0][0] * u + c.k[0][2], c.k[1][1] * v + c.k[1][2]]
 }
 pub fn cube_diameter(g: &Geometry, c: &Camera, rvec: V3, tvec: V3) -> f64 {
@@ -161,55 +176,67 @@ pub fn undistort(c: &Camera, p: V2) -> V3 {
     }
     [x, y, 1.]
 }
-pub fn entry(g: &Geometry, origin: V3, ray: V3, rot: M3, axis: usize, layer: usize) -> f64 {
-    let o = mv(transpose(rot), origin);
-    let d = mv(transpose(rot), ray);
-    let mut near = 0f64;
-    let mut far = f64::INFINITY;
-    for k in 0..3 {
-        let lo = if k == axis {
-            -g.cube_size / 2. + layer as f64 * g.cube_size / 3.
-        } else {
-            -g.cube_size / 2.
-        };
-        let hi = if k == axis {
-            lo + g.cube_size / 3.
-        } else {
-            g.cube_size / 2.
-        };
-        if d[k].abs() < 1e-12 {
-            if o[k] < lo - 1e-7 || o[k] > hi + 1e-7 {
-                return f64::INFINITY;
-            }
-        } else {
-            let a = (lo - o[k]) / d[k];
-            let b = (hi - o[k]) / d[k];
-            near = near.max(a.min(b));
-            far = far.min(a.max(b));
+// All visibility rays for a layer share its camera origin and slab endpoints.
+#[derive(Clone)]
+pub(crate) struct LayerBox {
+    inverse: M3,
+    near_delta: V3,
+    far_delta: V3,
+    outside: [bool; 3],
+}
+
+impl LayerBox {
+    fn new(g: &Geometry, origin: V3, rotation: M3, axis: usize, layer: usize) -> Self {
+        let inverse = transpose(rotation);
+        let o = mv(inverse, origin);
+        let mut lo = [-g.cube_size / 2.; 3];
+        let mut hi = [g.cube_size / 2.; 3];
+        lo[axis] += layer as f64 * g.cube_size / 3.;
+        hi[axis] = lo[axis] + g.cube_size / 3.;
+        Self {
+            inverse, near_delta: sub(lo, o), far_delta: sub(hi, o),
+            outside: std::array::from_fn(|k| o[k] < lo[k] - 1e-7 || o[k] > hi[k] + 1e-7),
         }
     }
-    if near <= far + 1e-7 {
-        near
-    } else {
-        f64::INFINITY
+
+    pub(crate) fn entry(&self, ray: V3) -> f64 {
+        let d = mv(self.inverse, ray);
+        let mut near = 0f64;
+        let mut far = f64::INFINITY;
+        for k in 0..3 {
+            if d[k].abs() < 1e-12 {
+                if self.outside[k] { return f64::INFINITY; }
+            } else {
+                let a = self.near_delta[k] / d[k];
+                let b = self.far_delta[k] / d[k];
+                near = near.max(a.min(b));
+                far = far.min(a.max(b));
+            }
+        }
+        if near <= far + 1e-7 { near } else { f64::INFINITY }
     }
 }
+
 #[derive(Clone)]
 pub struct Surface {
     pub objects: Vec<V3>,
     pub points: Vec<V2>,
     pub point_jac: Vec<J6>,
+    // The derivative pass stores only visible rows, in original geometry order.
+    point_ids: Vec<usize>,
+    face_ids: Vec<usize>,
     pub point_visible: Vec<bool>,
     pub point_front: Vec<bool>,
     pub face_polygons: Vec<[V2; 4]>,
     pub centers: Vec<V2>,
     pub center_jac: Vec<J6>,
+    center_angle_jac: Vec<V2>,
     pub face_visible: Vec<bool>,
     pub face_front: Vec<bool>,
     pub matrices: [M3; 3],
+    pub(crate) layers: [LayerBox; 3],
     pub origin: V3,
     pub rotation: M3,
-    pub rotation_jac: [M3; 3],
 }
 pub fn surface(
     g: &Geometry,
@@ -229,25 +256,46 @@ fn surface_with_derivatives<const DERIVATIVES: bool>(
     rvec: V3,
     tvec: V3,
 ) -> Surface {
+    // Choose the lens model once for all projected landmarks and face vertices.
+    if c.dist.iter().all(|&v| v == 0.) {
+        project_surface::<DERIVATIVES, true>(g, c, axis, angles, rvec, tvec)
+    } else {
+        project_surface::<DERIVATIVES, false>(g, c, axis, angles, rvec, tvec)
+    }
+}
+
+fn project_surface<const DERIVATIVES: bool, const PINHOLE: bool>(
+    g: &Geometry,
+    c: &Camera,
+    axis: usize,
+    angles: [f64; 3],
+    rvec: V3,
+    tvec: V3,
+) -> Surface {
     let a = &g.axes[axis];
     let matrices = angles.map(|v| axis_rotation(axis, v));
     let (rotation, rotation_jac) = rodrigues(rvec);
     let origin = scale(mv(transpose(rotation), tvec), -1.);
+    let points = a.points.len();
+    let faces = g.faces.len();
     let mut s = Surface {
-        objects: vec![],
-        points: vec![],
-        point_jac: vec![],
-        point_visible: vec![],
-        point_front: vec![],
-        face_polygons: vec![],
-        centers: vec![],
-        center_jac: vec![],
-        face_visible: vec![],
-        face_front: vec![],
+        objects: Vec::with_capacity(points),
+        points: Vec::with_capacity(points),
+        point_jac: Vec::with_capacity(if DERIVATIVES { points } else { 0 }),
+        point_ids: Vec::with_capacity(if DERIVATIVES { points } else { 0 }),
+        face_ids: Vec::with_capacity(if DERIVATIVES { faces } else { 0 }),
+        point_visible: Vec::with_capacity(if DERIVATIVES { 0 } else { points }),
+        point_front: Vec::with_capacity(if DERIVATIVES { 0 } else { points }),
+        face_polygons: Vec::with_capacity(if DERIVATIVES { 0 } else { faces }),
+        centers: Vec::with_capacity(faces),
+        center_jac: Vec::with_capacity(if DERIVATIVES { faces } else { 0 }),
+        center_angle_jac: Vec::with_capacity(if DERIVATIVES { faces } else { 0 }),
+        face_visible: Vec::with_capacity(if DERIVATIVES { 0 } else { faces }),
+        face_front: Vec::with_capacity(if DERIVATIVES { 0 } else { faces }),
+        layers: std::array::from_fn(|l| LayerBox::new(g, origin, matrices[l], axis, l)),
         matrices,
         origin,
         rotation,
-        rotation_jac,
     };
     for (i, &base) in a.points.iter().enumerate() {
         let obj = mv(matrices[a.layers[i]], base);
@@ -255,23 +303,22 @@ fn surface_with_derivatives<const DERIVATIVES: bool>(
             a.masks[i][j] && dot(mv(matrices[a.layers[i]], a.normals[i][j]), sub(origin, obj)) > 0.
         });
         let visible = front
-            && (0..3)
-                .all(|l| entry(g, origin, sub(obj, origin), matrices[l], axis, l) >= 1. - 1e-5);
-        let p = if DERIVATIVES && !visible {
-            // The least-squares matcher only reads visible candidate values.
-            s.point_jac.push([[0.; 6]; 2]);
-            [0.; 2]
-        } else if DERIVATIVES {
-            let (p, j) = project(c, rotation, rotation_jac, tvec, obj);
+            && s.layers.iter().all(|layer| layer.entry(sub(obj, origin)) >= 1. - 1e-5);
+        let p = if DERIVATIVES {
+            if !visible { continue; }
+            s.point_ids.push(i);
+            let (p, j) = project_point::<PINHOLE>(c, rotation, rotation_jac, tvec, obj);
             s.point_jac.push(j);
             p
         } else {
-            project_uv(c, rotation, tvec, obj)
+            project_pixel::<PINHOLE>(c, rotation, tvec, obj)
         };
         s.objects.push(obj);
         s.points.push(p);
-        s.point_visible.push(visible);
-        s.point_front.push(front);
+        if !DERIVATIVES {
+            s.point_visible.push(visible);
+            s.point_front.push(front);
+        }
     }
     for (i, face) in g.faces.iter().enumerate() {
         let rot = matrices[a.face_layers[i]];
@@ -279,25 +326,25 @@ fn surface_with_derivatives<const DERIVATIVES: bool>(
         let center = scale(objects.into_iter().fold([0.; 3], add), 0.25);
         let front = dot(mv(rot, g.face_normals[i]), sub(origin, center)) > 0.;
         let visible = front
-            && (0..3)
-                .all(|l| entry(g, origin, sub(center, origin), matrices[l], axis, l) >= 1. - 1e-5);
+            && s.layers.iter().all(|layer| layer.entry(sub(center, origin)) >= 1. - 1e-5);
         let mut poly = [[0.; 2]; 4];
         let mut jac = [[0.; 6]; 2];
-        if DERIVATIVES && !visible {
-            s.centers.push([0.; 2]);
-            s.face_polygons.push(poly);
-            s.center_jac.push(jac);
-            s.face_visible.push(false);
-            s.face_front.push(front);
-            continue;
-        }
+        let mut angle_jac = [0.; 2];
+        if DERIVATIVES && !visible { continue; }
         for k in 0..4 {
             if !DERIVATIVES {
-                poly[k] = project_uv(c, rotation, tvec, objects[k]);
+                poly[k] = project_pixel::<PINHOLE>(c, rotation, tvec, objects[k]);
                 continue;
             }
-            let (p, j) = project(c, rotation, rotation_jac, tvec, objects[k]);
+            let (p, j) = project_point::<PINHOLE>(c, rotation, rotation_jac, tvec, objects[k]);
             poly[k] = p;
+            // The center and its outer-layer derivative use exactly the same four projected vertices.
+            if a.face_layers[i] != 1 {
+                let v = mv(rotation, scale(cross(identity()[axis], objects[k]), std::f64::consts::PI / 180.));
+                for row in 0..2 {
+                    angle_jac[row] += (j[row][3] * v[0] + j[row][4] * v[1] + j[row][5] * v[2]) * 0.25;
+                }
+            }
             for row in 0..2 {
                 for col in 0..6 {
                     jac[row][col] += j[row][col] * 0.25;
@@ -308,12 +355,15 @@ fn surface_with_derivatives<const DERIVATIVES: bool>(
             (poly[0][0] + poly[1][0] + poly[2][0] + poly[3][0]) * 0.25,
             (poly[0][1] + poly[1][1] + poly[2][1] + poly[3][1]) * 0.25,
         ]);
-        s.face_polygons.push(poly);
         if DERIVATIVES {
             s.center_jac.push(jac);
+            s.center_angle_jac.push(angle_jac);
+            s.face_ids.push(i);
+        } else {
+            s.face_polygons.push(poly);
+            s.face_front.push(front);
+            s.face_visible.push(visible);
         }
-        s.face_visible.push(visible);
-        s.face_front.push(front);
     }
     s
 }
@@ -323,6 +373,16 @@ pub fn evaluate(
     axis: usize,
     x: &[f64; 8],
 ) -> (Vec<f64>, Vec<[f64; 8]>) {
+    evaluate_scaled(g, w, axis, x, residual_scale(g, w))
+}
+
+pub(crate) fn residual_scale(g: &Geometry, w: &Workload) -> f64 {
+    (cube_diameter(g, &w.camera, w.camera.rvec, w.camera.tvec) / 220.).max(0.3)
+}
+
+pub(crate) fn evaluate_scaled(
+    g: &Geometry, w: &Workload, axis: usize, x: &[f64; 8], scale: f64,
+) -> (Vec<f64>, Vec<[f64; 8]>) {
     let s = surface_with_derivatives::<true>(
         g,
         &w.camera,
@@ -331,34 +391,38 @@ pub fn evaluate(
         [x[0], x[1], x[2]],
         [x[3], x[4], x[5]],
     );
-    let scale = (cube_diameter(g, &w.camera, w.camera.rvec, w.camera.tvec) / 220.).max(0.3);
     let a = &g.axes[axis];
     let obs = &w.observations;
     let unit = identity()[axis];
-    let mut residual = Vec::new();
-    let mut jacobian = Vec::new();
+    let rows = 2 * (obs.points.len() + obs.stickers.len());
+    let mut residual = Vec::with_capacity(rows + 8);
+    let mut jacobian = Vec::with_capacity(rows + 8);
     for (kind, observations) in [&obs.points, &obs.stickers].into_iter().enumerate() {
         for (i, &p) in observations.iter().enumerate() {
             let candidates = if kind == 0 { &s.points } else { &s.centers };
-            let visible = if kind == 0 {
-                &s.point_visible
-            } else {
-                &s.face_visible
-            };
+            let ids = if kind == 0 { &s.point_ids } else { &s.face_ids };
             let mut best = 0;
-            let mut bestd = f64::INFINITY;
-            for (j, &q) in candidates.iter().enumerate() {
-                let compatible = kind != 0
-                    || obs.classes[i] < 0
-                    || a.classes[j] < 0
-                    || obs.classes[i] == a.classes[j];
-                if visible[j] && compatible {
-                    let d = distance(p, q);
-                    if d < bestd {
-                        bestd = d;
+            let mut best_distance = f64::INFINITY;
+            let mut smallest_squared = f64::INFINITY;
+            for (j, (&id, &q)) in ids.iter().zip(candidates).enumerate() {
+                if kind == 0 && obs.classes[i] >= 0 && a.classes[id] >= 0 && obs.classes[i] != a.classes[id] {
+                    continue;
+                }
+                let squared = (p[0] - q[0]).powi(2) + (p[1] - q[1]).powi(2);
+                if squared < smallest_squared {
+                    smallest_squared = squared;
+                    // Keep the first candidate when two distances round to the same square root.
+                    let distance = squared.sqrt();
+                    if distance < best_distance {
+                        best_distance = distance;
                         best = j;
                     }
                 }
+            }
+            if !best_distance.is_finite() {
+                residual.extend([(40. * scale) / scale; 2]);
+                jacobian.extend([[0.; 8]; 2]);
+                continue;
             }
             let base_jac = if kind == 0 {
                 s.point_jac[best]
@@ -366,9 +430,9 @@ pub fn evaluate(
                 s.center_jac[best]
             };
             let layer = if kind == 0 {
-                a.layers[best]
+                a.layers[ids[best]]
             } else {
-                a.face_layers[best]
+                a.face_layers[ids[best]]
             };
             let mut angle_jac = [0.; 2];
             if kind == 0 {
@@ -381,42 +445,21 @@ pub fn evaluate(
                         base_jac[row][3] * v[0] + base_jac[row][4] * v[1] + base_jac[row][5] * v[2];
                 }
             } else {
-                for &vertex in &g.faces[best] {
-                    let object = mv(s.matrices[layer], vertex);
-                    let (_, j) = project(
-                        &w.camera,
-                        s.rotation,
-                        s.rotation_jac,
-                        [x[3], x[4], x[5]],
-                        object,
-                    );
-                    let v = mv(
-                        s.rotation,
-                        scale3(cross(unit, object), std::f64::consts::PI / 180.),
-                    );
-                    for row in 0..2 {
-                        angle_jac[row] +=
-                            (j[row][3] * v[0] + j[row][4] * v[1] + j[row][5] * v[2]) * 0.25;
-                    }
-                }
+                angle_jac = s.center_angle_jac[best];
             }
             for row in 0..2 {
                 let mut jac = [0.; 8];
-                if bestd.is_finite() {
-                    jac[..6].copy_from_slice(&base_jac[row]);
-                    if layer == 0 {
-                        jac[6] = angle_jac[row]
-                    }
-                    if layer == 2 {
-                        jac[7] = angle_jac[row]
-                    }
-                    for v in &mut jac {
-                        *v /= scale
-                    }
-                    residual.push((candidates[best][row] - p[row]) / scale);
-                } else {
-                    residual.push((40. * scale) / scale);
+                jac[..6].copy_from_slice(&base_jac[row]);
+                if layer == 0 {
+                    jac[6] = angle_jac[row]
                 }
+                if layer == 2 {
+                    jac[7] = angle_jac[row]
+                }
+                for v in &mut jac {
+                    *v /= scale
+                }
+                residual.push((candidates[best][row] - p[row]) / scale);
                 jacobian.push(jac);
             }
         }

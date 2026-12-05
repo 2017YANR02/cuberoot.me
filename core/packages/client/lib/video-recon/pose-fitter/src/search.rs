@@ -153,7 +153,7 @@ fn metrics(
         for &p in &obs.stickers {
             let ray = mv(transpose(s.rotation), projection::undistort(&w.camera, p));
             let depths: [f64; 3] = std::array::from_fn(|l| {
-                projection::entry(g, s.origin, ray, s.matrices[l], axis, l)
+                s.layers[l].entry(ray)
             });
             let depth = depths.into_iter().fold(f64::INFINITY, f64::min);
             let mut best = f64::INFINITY;
@@ -239,7 +239,15 @@ fn core(c: &Camera, x: [f64; 8]) -> V3 {
     let uv = projection::project_uv(c, identity(), t, [0.; 3]);
     [uv[0], uv[1], t[2]]
 }
-fn equivalent(g: &Geometry, c: &Camera, first: &Fit, second: &Fit) -> bool {
+// Only shortlisted proposals need materialized sticker assignments and fit diagnostics.
+pub(crate) struct SweepCandidate {
+    axis: usize,
+    params: [f64; 8],
+    angles: [f64; 3],
+    pub(crate) score: f64,
+}
+
+fn equivalent(g: &Geometry, c: &Camera, first: &SweepCandidate, second: &SweepCandidate) -> bool {
     let one = core(c, first.params);
     let two = core(c, second.params);
     if distance([one[0], one[1]], [two[0], two[1]]) > 3.
@@ -288,15 +296,15 @@ fn equivalent(g: &Geometry, c: &Camera, first: &Fit, second: &Fit) -> bool {
     }
     true
 }
-fn shortlist(g: &Geometry, c: &Camera, mut fits: Vec<Fit>, size: usize, include_near_ties: bool) -> Vec<Fit> {
+fn shortlist<'a>(g: &Geometry, c: &Camera, mut fits: Vec<&'a SweepCandidate>, size: usize, include_near_ties: bool) -> Vec<&'a SweepCandidate> {
     fits.retain(|f| f.score.is_finite());
-    fits.sort_by(compare_fits);
-    let mut ranked: Vec<Fit> = vec![];
+    fits.sort_by(|a, b| compare_scores((a.score, a.axis, a.angles), (b.score, b.axis, b.angles)));
+    let mut ranked: Vec<&SweepCandidate> = vec![];
     for f in fits {
         if ranked.len() >= size && f.score >= ranked[size - 1].score + 0.01 {
             break;
         }
-        if !ranked.iter().any(|a| equivalent(g, c, a, &f)) {
+        if !ranked.iter().any(|a| equivalent(g, c, a, f)) {
             ranked.push(f);
             if !include_near_ties && ranked.len() == size {
                 return ranked;
@@ -310,18 +318,12 @@ fn shortlist(g: &Geometry, c: &Camera, mut fits: Vec<Fit>, size: usize, include_
     ranked.retain(|f| f.score < cutoff);
     ranked
 }
-fn compare_fits(a: &Fit, b: &Fit) -> Ordering {
-    a.score
-        .total_cmp(&b.score)
-        .then(a.axis.cmp(&b.axis))
+fn compare_scores(a: (f64, usize, [f64; 3]), b: (f64, usize, [f64; 3])) -> Ordering {
+    a.0.total_cmp(&b.0)
+        .then(a.1.cmp(&b.1))
         .then_with(|| {
-            for i in 0..3 {
-                let cmp = a.angles[i].total_cmp(&b.angles[i]);
-                if !cmp.is_eq() {
-                    return cmp;
-                }
-            }
-            std::cmp::Ordering::Equal
+            a.2.iter().zip(b.2).map(|(x, y)| x.total_cmp(&y))
+                .find(|ordering| !ordering.is_eq()).unwrap_or(Ordering::Equal)
         })
 }
 
@@ -376,7 +378,7 @@ pub(crate) fn assignment_bank(g: &Geometry, mut fits: Vec<Fit>, size: usize) -> 
     for fit in &mut fits {
         fit.flat_fallback = false;
     }
-    fits.sort_by(compare_fits);
+    fits.sort_by(|a, b| compare_scores((a.score, a.axis, a.angles), (b.score, b.axis, b.angles)));
     let Some(first) = fits.first() else {
         return vec![];
     };
@@ -415,7 +417,7 @@ fn sweep_distances(
     visibility: &[[[u8; 3]; 7]],
     compatible: impl Fn(usize, usize) -> bool,
     projected: impl Fn(usize, usize) -> V2,
-) -> Vec<Vec<SweepDistance>> {
+) -> Vec<[[[f64; 7]; 7]; 7]> {
     observations.iter().enumerate().map(|(i, &observation)| {
         let mut candidates = Vec::new();
         for (point, &layer) in layers.iter().enumerate() {
@@ -429,16 +431,45 @@ fn sweep_distances(
             }
         }
         candidates.sort_unstable_by(|a, b| a.distance.total_cmp(&b.distance));
-        candidates
+        nearest_by_angles(&candidates)
     }).collect()
 }
 
-fn nearest_visible(candidates: &[SweepDistance], angles: [u8; 3]) -> Option<f64> {
-    candidates.iter().find(|candidate| (0..3).all(|l| candidate.visible[l] & angles[l] != 0))
-        .map(|candidate| candidate.distance)
+// For each angle triple, the first visible candidate in distance order wins.
+// A bit represents one as-yet unassigned angle of the third layer.
+fn nearest_by_angles(sorted: &[SweepDistance]) -> [[[f64; 7]; 7]; 7] {
+    let mut distances = [[[f64::INFINITY; 7]; 7]; 7];
+    let mut missing = [[0x7f_u8; 7]; 7];
+    let mut remaining = 7 * 7 * 7;
+    for candidate in sorted {
+        let [mut outer, middle, inner] = candidate.visible;
+        while outer != 0 {
+            let i = outer.trailing_zeros() as usize;
+            outer &= outer - 1;
+            let mut rows = middle;
+            while rows != 0 {
+                let j = rows.trailing_zeros() as usize;
+                rows &= rows - 1;
+                let mut hits = missing[i][j] & inner;
+                missing[i][j] &= !hits;
+                remaining -= hits.count_ones();
+                while hits != 0 {
+                    let k = hits.trailing_zeros() as usize;
+                    hits &= hits - 1;
+                    distances[i][j][k] = candidate.distance;
+                }
+            }
+        }
+        if remaining == 0 { break; }
+    }
+    distances
 }
 
-pub(crate) fn sweep(g: &Geometry, w: &Workload, camera: &Pose) -> Vec<Fit> {
+pub(crate) fn sweep(g: &Geometry, w: &Workload, camera: &Pose) -> Vec<SweepCandidate> {
+    sweep_axes(g, w, camera, 0..3)
+}
+
+fn sweep_axes(g: &Geometry, w: &Workload, camera: &Pose, axes: std::ops::Range<usize>) -> Vec<SweepCandidate> {
     let arot = align(g, camera.rvec, rodrigues(w.camera.rvec).0);
     let rvec = matrix_rvec(arot);
     let mut c = w.camera.clone();
@@ -448,8 +479,8 @@ pub(crate) fn sweep(g: &Geometry, w: &Workload, camera: &Pose) -> Vec<Fit> {
     // Each neighboring camera gets its own gate, exactly as swept_geometries
     // constructs its temporary pose before the CPU batched sweep.
     let original_limit = g.assignment_fraction * base_d;
-    let mut fits = vec![];
-    for axis in 0..3 {
+    let mut fits = Vec::with_capacity(axes.len() * 343);
+    for axis in axes {
         let a = &g.axes[axis];
         let cached: Vec<Surface> = (-45..=45)
             .step_by(15)
@@ -481,8 +512,8 @@ pub(crate) fn sweep(g: &Geometry, w: &Workload, camera: &Pose) -> Vec<Fit> {
                 } else { data.objects[source] };
                 let ray = sub(object, cached[0].origin);
                 std::array::from_fn(|layer| (0..7).fold(0, |mask, angle| {
-                    let matrix = cached[if angle == 6 { 0 } else { angle }].matrices[0];
-                    mask | (u8::from(projection::entry(g, cached[0].origin, ray, matrix, axis, layer) >= 1. - 1e-5) << angle)
+                    let slab = &cached[if angle == 6 { 0 } else { angle }].layers[layer];
+                    mask | (u8::from(slab.entry(ray) >= 1. - 1e-5) << angle)
                 }))
             })).collect()
         };
@@ -502,13 +533,13 @@ pub(crate) fn sweep(g: &Geometry, w: &Workload, camera: &Pose) -> Vec<Fit> {
                     }
                     let indices = [i, j, k];
                     let angles = indices.map(|i| -45. + 15. * i as f64);
-                    let mask = indices.map(|row| 1u8 << row);
                     let rv = middle[j];
                     let d = diameters[j];
                     let mut sum = 0.;
                     let mut count = 0;
                     for observation in &points {
-                        if let Some(best) = nearest_visible(observation, mask) {
+                        let best = observation[i][j][k];
+                        if best.is_finite() {
                             sum += best / d;
                             count += 1;
                         }
@@ -517,7 +548,8 @@ pub(crate) fn sweep(g: &Geometry, w: &Workload, camera: &Pose) -> Vec<Fit> {
                     let mut penalty = 0.;
                     let mut total = 0.;
                     for (index, observation) in stickers.iter().enumerate() {
-                        if let Some(best) = nearest_visible(observation, mask) {
+                        let best = observation[i][j][k];
+                        if best.is_finite() {
                             let (weight, loss) = sticker_penalty(obs, index, best, d, original_limit * d / base_d);
                             if weight > 0. {
                                 penalty += loss;
@@ -542,7 +574,7 @@ pub(crate) fn sweep(g: &Geometry, w: &Workload, camera: &Pose) -> Vec<Fit> {
                             a
                         }
                     });
-                    fits.push(Fit {
+                    fits.push(SweepCandidate {
                         axis,
                         params: [
                             rv[0],
@@ -556,15 +588,6 @@ pub(crate) fn sweep(g: &Geometry, w: &Workload, camera: &Pose) -> Vec<Fit> {
                         ],
                         angles: relative,
                         score,
-                        recovery_score_components: None,
-                        source: "angle_sweep".into(),
-                        flat_fallback: false,
-                        metrics: m,
-                        nearest: vec![],
-                        valid: vec![],
-                        assignment_objects: vec![],
-                        assignment_projected: vec![],
-                        assignment_classes: vec![],
                     });
                 }
             }
@@ -582,22 +605,13 @@ pub(crate) fn sweep(g: &Geometry, w: &Workload, camera: &Pose) -> Vec<Fit> {
         );
         let score = cost(g, &m);
         if score.is_finite() {
-            fits.push(Fit {
+            fits.push(SweepCandidate {
                 axis,
                 params: [
                     rvec[0], rvec[1], rvec[2], c.tvec[0], c.tvec[1], c.tvec[2], 0., 0.,
                 ],
                 angles: [0.; 3],
                 score,
-                recovery_score_components: None,
-                source: "angle_sweep".into(),
-                flat_fallback: false,
-                metrics: m,
-                nearest: vec![],
-                valid: vec![],
-                assignment_objects: vec![],
-                assignment_projected: vec![],
-                assignment_classes: vec![],
             });
         }
     }
@@ -657,51 +671,69 @@ pub fn fit_frame(g: &Geometry, w: &Workload, traces: &mut Vec<RefinementTrace>) 
         });
     }
     cameras.extend(w.neighbors.clone());
-    let mut proposals = vec![];
-    let mut seeds = vec![];
-    for camera in cameras {
-        let swept = sweep(g, w, &camera);
-        for axis in 0..3 {
+    // Each camera proposal is refined against the same immutable observations and prior.
+    // Preserve camera order when merging: equal scores can select different representatives.
+    let evaluate_axes = |camera: &Pose, axes: std::ops::Range<usize>| {
+        let swept = sweep_axes(g, w, camera, axes.clone());
+        let mut refined = Vec::new();
+        let mut camera_traces = Vec::new();
+        for axis in axes {
             for mask in [[false, false], [true, false], [false, true], [true, true]] {
-                let group = swept
-                    .iter()
-                    .filter(|f| f.axis == axis && [f.angles[0] != 0., f.angles[2] != 0.] == mask)
-                    .cloned()
-                    .collect();
-                seeds.extend(shortlist(g, &w.camera, group, 2, false));
+                let group = swept.iter().filter(|f| {
+                    f.axis == axis && [f.angles[0] != 0., f.angles[2] != 0.] == mask
+                }).collect();
+                for f in shortlist(g, &w.camera, group, 2, false) {
+                    let x = solver::refine(g, w, axis, f.params, prior, mask);
+                    camera_traces.push(RefinementTrace {
+                        axis, seed_score: Some(f.score), seed: f.params, output: x.params,
+                        nfev: x.nfev, status: x.status, cost: x.cost,
+                    });
+                    if let Some(mut revised) = materialize(g, w, axis, x.params) {
+                        revised.source = "angle_sweep_refined".into();
+                        refined.push(revised);
+                    }
+                }
             }
         }
+        (swept, refined, camera_traces)
+    };
+    let serial = || cameras.iter().map(|camera| evaluate_axes(camera, 0..3)).collect::<Vec<_>>();
+    #[cfg(all(target_os = "ios", feature = "native-review"))]
+    let results = {
+        // At most two lanes. A lone initial camera can split its independent axes;
+        // the neighbor pass already supplies two independent cameras.
+        let pair = match cameras.as_slice() {
+            [only] => Some(((only, 0..1), (only, 1..3))),
+            [before, after] => Some(((before, 0..3), (after, 0..3))),
+            _ => None,
+        };
+        if let Some(((first, first_axes), (second, second_axes))) = pair {
+            std::thread::scope(|scope| {
+                let Ok(worker) = std::thread::Builder::new().spawn_scoped(scope, || evaluate_axes(first, first_axes)) else {
+                    return serial();
+                };
+                let second = evaluate_axes(second, second_axes);
+                vec![worker.join().expect("camera fit"), second]
+            })
+        } else { serial() }
+    };
+    #[cfg(not(all(target_os = "ios", feature = "native-review")))]
+    let results = serial();
+
+    let mut proposals = Vec::new();
+    let mut refined = Vec::new();
+    for (swept, camera_fits, camera_traces) in results {
         proposals.extend(swept);
+        refined.extend(camera_fits);
+        traces.extend(camera_traces);
     }
     let mut fits = w.retained.clone();
-    for f in shortlist(g, &w.camera, proposals, 5, true) {
+    for f in shortlist(g, &w.camera, proposals.iter().collect(), 5, true) {
         if let Some(f) = materialize(g, w, f.axis, f.params) {
             fits.push(f)
         }
     }
-    for f in seeds {
-        let x = solver::refine(
-            g,
-            w,
-            f.axis,
-            f.params,
-            prior,
-            [f.params[6] != 0., f.params[7] != 0.],
-        );
-        traces.push(RefinementTrace {
-            axis: f.axis,
-            seed_score: Some(f.score),
-            seed: f.params,
-            output: x.params,
-            nfev: x.nfev,
-            status: x.status,
-            cost: x.cost,
-        });
-        if let Some(mut revised) = materialize(g, w, f.axis, x.params) {
-            revised.source = "angle_sweep_refined".into();
-            fits.push(revised)
-        }
-    }
+    fits.extend(refined);
     assignment_bank(g, fits, 5)
 }
 
