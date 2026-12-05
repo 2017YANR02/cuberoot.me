@@ -23,7 +23,7 @@ import MoreToggle from './MoreToggle';
 import BoolToggle from './BoolToggle';
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Info, X, SlidersHorizontal, ArrowLeft, ArrowRight, ChevronDown } from 'lucide-react';
+import { CircleCheck, Info, X, SlidersHorizontal, ArrowLeft, ArrowRight, ChevronDown } from 'lucide-react';
 import { CompactSelect } from './CompactSelect';
 import { MethodStagePicker } from './TimerPuzzlePicker';
 import { Spinner } from './Spinner';
@@ -1304,7 +1304,7 @@ export default function StageSolver({ scramble, lang, initialMethod = 'std', ini
                   ) : (
                     <span className="stsv-angle-dot">·</span>
                   )}
-                  {isBest && <span className="stsv-angle-best">{t('最优', 'best')}</span>}
+                  {isBest && <CircleCheck className="stsv-angle-best" size="1em" role="img" aria-label={t('最优', 'best')} />}
                 </button>
               );
             })}

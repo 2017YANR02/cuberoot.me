@@ -148,7 +148,7 @@ html[data-theme='dark'] .stsv {
 .stsv-controls {
   display: flex;
   gap: 16px;
-  align-items: end;
+  align-items: center;
   flex-wrap: wrap;
   margin: 4px 0 12px;
 }
@@ -174,7 +174,6 @@ html[data-theme='dark'] .stsv {
   border: 1px solid var(--sv-border-strong);
   border-radius: 6px;
 }
-.stsv-control > .stsv-control-select:focus { outline: none; border-color: var(--sv-accent); }
 /* 底色 picker 嵌进工具栏:高度与相邻 select 对齐;菜单浮层用工具栏自己的 surface(本组件默认取全局 --popover) */
 .stsv-control-subset .subset-picker { min-height: 33px; --sp-surface: var(--sv-surface); }
 .stsv-control-subset .subset-picker-mode { color: var(--sv-text); }
@@ -219,7 +218,7 @@ html[data-theme='dark'] .stsv {
   cursor: pointer;
   width: fit-content;
 }
-.stsv-slotsel-btn.is-open, .stsv-slotsel-btn:focus-visible { outline: none; border-color: var(--sv-accent); }
+.stsv-slotsel-btn.is-open { outline: none; border-color: var(--sv-accent); }
 .stsv-slotsel-caret { color: var(--sv-text-mute); flex: 0 0 auto; }
 .stsv-slotsel-auto { white-space: nowrap; }
 /* anchored-panel: clamped(组件挂 usePanelClamp,触发钮靠右时面板右缘越界 → 实测左移) */
@@ -434,8 +433,6 @@ body:not([data-site-scenery]) .timer-room-dialog.stsv-settings-dialog {
 .stsv-hint { color: var(--sv-text-mute); font-size: 12px; margin: 2px 0 8px; }
 
 /* ── 6 视角对比 ── */
-/* 视角格现随控件同排(与设置入口相邻):作为 .stsv-controls(align-items:end)的一个 flex 子项,
-   自身无外边距,底边与相邻 select 对齐;窄屏 controls 换行时整块一起下移。 */
 .stsv-angles {
   display: flex;
   flex-wrap: wrap;
@@ -464,20 +461,18 @@ body:not([data-site-scenery]) .timer-room-dialog.stsv-settings-dialog {
 .stsv-angle:hover { filter: brightness(1.07); }
 /* 选中时直接高亮原边框，保留底面色，不叠加外圈。 */
 .stsv-angle.is-sel { border: 2px solid var(--sv-accent); }
-.stsv-angle:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .stsv-angle-n { font-size: 14px; font-weight: 700; line-height: 1; color: var(--face-fg, var(--sv-text)); }
 .stsv-angle-dot { color: var(--face-fg, var(--sv-text-mute)); font-size: 12px; line-height: 1; }
 .stsv-angle-best {
   position: absolute;
-  top: -7px;
-  right: -6px;
-  font-size: 9px;
-  line-height: 1;
-  padding: 2px 4px;
-  border-radius: 4px;
-  background: var(--sv-accent);
-  color: #fff;
-  letter-spacing: 0.02em;
+  top: -0.35em;
+  right: -0.35em;
+  color: var(--background);
+  pointer-events: none;
+}
+.stsv-angle-best circle {
+  fill: var(--signal-success);
+  stroke: var(--signal-success);
 }
 
 /* ── result: 解法与共享播放器 ── */
@@ -674,7 +669,6 @@ body:not([data-site-scenery]) .timer-room-dialog.stsv-settings-dialog {
   appearance: none; border: 0; background: transparent; color: inherit; font: inherit;
   padding: 6px 0; flex: 1; min-width: 0; text-align: left; cursor: pointer;
 }
-.stsv-solution-choice:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .stsv-solution-row.is-selected .stsv-solution-choice { font-weight: 700; }
 .stsv-solution-choice .stsv-sol-option code { white-space: normal; overflow-wrap: anywhere; }
 .stsv-solution-choice .stsv-sol-len { margin-left: auto; }
@@ -692,4 +686,3 @@ body:not([data-site-scenery]) .timer-room-dialog.stsv-settings-dialog {
 }
 .stsv-sol-orientation:hover { background: var(--accent-soft); }
 .stsv-solution-list .stsv-sol-orientation-icon:hover { background: transparent; }
-.stsv-sol-orientation:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

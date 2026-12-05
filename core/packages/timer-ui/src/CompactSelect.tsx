@@ -239,7 +239,8 @@ export function CompactSelect<T extends string | number>({
     </button>
   );
 
-  const toolbarMenu = !panelContainer && Boolean(triggerRef.current?.closest('.shell-topbar, .timer-training-workspace__toolbar'));
+  const toolbar = !panelContainer && triggerRef.current?.closest('.shell-topbar, .timer-training-workspace__toolbar, .solver-toolbar-start');
+  const toolbarMenu = Boolean(toolbar);
   const Panel = toolbarMenu ? TimerMenuSurface : 'div';
   return (
     <div
@@ -288,7 +289,7 @@ export function CompactSelect<T extends string | number>({
       <TimerMenuPresence animate={toolbarMenu}>{open && !disabled && typeof document !== 'undefined' && createPortal(
         <Panel {...(toolbarMenu ? { anchorRef: triggerRef } : {})}
           ref={panelRef}
-          className={['compact-select-popup', popupClassName].filter(Boolean).join(' ')}
+          className={['compact-select-popup', toolbarMenu && 'timer-toolbar-menu', popupClassName].filter(Boolean).join(' ')}
           popover={triggerRef.current?.closest('dialog, [role="dialog"]') ? 'manual' : undefined}
           data-site-surface="popover"
           role={hasPanelContent ? 'dialog' : 'listbox'}

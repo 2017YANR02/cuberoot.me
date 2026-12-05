@@ -1347,7 +1347,7 @@ const INLINE_CSS = `
   font-family: var(--font-mono, ui-monospace, Menlo, Consolas, monospace);
   font-size: 0.95rem; line-height: 1.5; resize: vertical;
 }
-.move-input-area:focus { outline: none; border-color: var(--accent, #ff8800); }
+
 .move-input-hint { font-size: 0.8rem; color: var(--text-muted, #888); line-height: 1.4; }
 .move-input-err { font-size: 0.82rem; color: #ff8866; line-height: 1.4; }
 .move-input-actions {

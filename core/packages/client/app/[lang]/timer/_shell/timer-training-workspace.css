@@ -1,3 +1,5 @@
+@import '../../../../components/page-heading.css';
+
 .timer-training-workspace {
   width: 100%;
   min-height: 100dvh;
@@ -283,11 +285,6 @@
   cursor: not-allowed;
 }
 
-.timer-practice-settings__action:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 4px;
-}
-
 .timer-practice-settings__action.timer-practice-settings__more {
   align-self: flex-end;
   color: var(--muted-foreground);
@@ -347,4 +344,51 @@
   transform: none;
   translate: none;
   margin: 0;
+}
+
+/* Size artwork against its label while keeping the button hit area. */
+.timer-room-dialog.timer-difficulty-dialog :is(button > svg, .subset-picker-mode .subset-swatch),
+.shell-scramble-source-popup .lucide {
+  width: 1em;
+  height: 1em;
+}
+:is(.timer-difficulty-dialog, .shell-scramble-source-popup) .lucide { stroke-width: 1.5; }
+.timer-difficulty-dialog .range-slider-marks { height: auto; line-height: 1.2; }
+.timer-difficulty-dialog :is(.timer-random-difficulty-range, .timer-wca-difficulty-range) { padding-bottom: 1.2em; }
+
+/* One type scale for the solver, timer toolbars and their portalled menus. */
+.solver-panel,
+.solver-sheet,
+.solver-panel .solver-panel-head,
+:is(.shell-topbar.timer-solo-topbar .shell-topbar-left, .timer-training-workspace .timer-training-workspace__navigation) :is(
+  .shell-players-select, .timer-scramble-source-trigger, .timer-difficulty-trigger,
+  .settings-row-tight-group, .solver-light-trigger, .timer-solo-control, .tb-btn,
+  .shell-device-center-trigger, .settings-popover-trigger, .more-menu-btn, .pp-trigger-icon,
+  .timer-practice-control, .pp-trigger, .pp-trigger-label, .compact-select-trigger,
+  .pp-popup, .pp-item, .pp-group-title, .timer-practice-settings__action
+),
+.compact-select-popup.timer-toolbar-menu :is(.compact-select-option, .compact-select-header),
+body :is(.timer-room-dialog.timer-difficulty-dialog, .timer-scramble-source-popup.shell-scramble-source-popup),
+body :is(.timer-room-dialog.timer-difficulty-dialog, .timer-scramble-source-popup.shell-scramble-source-popup)
+  :is(button, select, option, input, span, label, strong, small, p, .range-slider-marks) {
+  font-size: var(--page-heading-font-size);
+  font-weight: 300;
+}
+
+:is(.shell-topbar.timer-solo-topbar .shell-topbar-left, .timer-training-workspace .timer-training-workspace__navigation)
+.timer-practice-control :is(.pp-trigger, .compact-select-trigger, .timer-scramble-source-trigger, .timer-practice-settings__action),
+.shell-topbar.timer-solo-topbar .shell-topbar-left .shell-topbar-diff .timer-difficulty-trigger,
+:is(.solver-panel, .solver-sheet) :is(.solver-toolbar-start .solver-view-select, .stsv-method-controls .pp-trigger) {
+  color-scheme: var(--site-color-scheme);
+  color: var(--muted-foreground);
+  &:is(:hover, :focus-visible):not(:disabled) { color: light-dark(var(--foreground), white); }
+}
+.timer-training-workspace__navigation .pp-trigger .pp-trigger-icon {
+  color: inherit;
+  font-size: inherit;
+}
+
+.shell-topbar.timer-solo-topbar .shell-topbar-left :is(.tb-btn, .solver-light-trigger, .timer-solo-control, .shell-device-center-trigger, .settings-popover-trigger, .more-menu-btn) > svg {
+  width: 1em;
+  height: 1em;
 }

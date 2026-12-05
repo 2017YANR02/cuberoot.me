@@ -40,12 +40,6 @@
   cursor: not-allowed;
 }
 
-.compact-select-trigger:where(:not(.compact-select-trigger--unstyled)):focus-visible,
-.native-select:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
-
 /* Native dropdowns use the same arrow-free trigger as CompactSelect. */
 select {
   appearance: none;
@@ -178,11 +172,6 @@ select {
 .compact-select-option:hover,
 .compact-select-option:focus-visible {
   background: color-mix(in srgb, var(--foreground) 8%, transparent);
-}
-
-.compact-select-option:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: -2px;
 }
 
 .compact-select-option.active {

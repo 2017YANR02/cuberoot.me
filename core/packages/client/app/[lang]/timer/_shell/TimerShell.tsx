@@ -42,6 +42,7 @@ import TimerPresencePanel from '../_components/TimerPresencePanel';
 import { useTimerPresence, type TimerPresenceReport } from '../_lib/presence';
 import { TimerPlayersSelect, type TimerPlayersValue } from '@cuberoot/timer-ui';
 import './timer-training-workspace.css';
+import './timer-toolbar-spacing.css';
 import { ClientLoadStatus } from '@/components/StartupStatus';
 
 // 对战两个视图连同 _battle 引擎和 battle.css

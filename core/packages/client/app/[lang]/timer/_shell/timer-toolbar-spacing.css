@@ -1,0 +1,53 @@
+/* Reserve horizontal space between controls once, including nested practice pickers. */
+.shell-topbar.timer-solo-topbar .shell-topbar-left,
+.shell-topbar.timer-solo-topbar .shell-topbar-left[data-practice-toolbar],
+.timer-training-workspace .timer-training-workspace__navigation {
+  column-gap: var(--page-toolbar-gap);
+  flex-wrap: nowrap;
+}
+.timer-workspace .shell-topbar.timer-solo-topbar:not([data-use-top-bar]) {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+.timer-workspace .timer-solo-topbar:not([data-use-top-bar]) .shell-topbar-left {
+  justify-self: stretch;
+  justify-content: space-evenly;
+  column-gap: 0;
+}
+.shell-topbar.timer-solo-topbar .shell-topbar-left > :not(.shell-topbar-diff),
+.timer-training-workspace .timer-training-workspace__navigation > .timer-practice-control {
+  flex: 0 0 auto;
+  margin-inline: 0;
+}
+:is(.shell-topbar.timer-solo-topbar .shell-topbar-left, .timer-training-workspace .timer-training-workspace__navigation) :is(
+  .pp-trigger, .compact-select-trigger, .timer-scramble-source-trigger, .timer-difficulty-trigger,
+  .timer-camera-toggle, .solver-light-trigger, .timer-solo-control, .shell-device-center, .shell-device-center-trigger
+) {
+  inline-size: max-content;
+  min-inline-size: 0;
+  padding-inline: 0;
+  border-inline-width: 0;
+}
+@media (max-width: 767px) {
+  .timer-training-workspace .timer-training-workspace__navigation { display: flex; }
+  .timer-training-workspace__toolbar { justify-content: flex-start; }
+  .timer-training-workspace__navigation { flex: 1; }
+}
+
+/* A shared content row keeps both sides centered below any safe-area inset. */
+:is(.timer-workspace .timer-solo-topbar:not([data-use-top-bar]),
+    .timer-workspace:has(.timer-solver-rail .solver-panel[data-open='true']) .timer-solver-rail .solver-panel-headrow,
+    .solver-sheet-head,
+    .timer-training-workspace__toolbar) {
+  box-sizing: border-box;
+  min-block-size: calc(48px + var(--toolbar-safe-top, 0px));
+  padding-block: var(--toolbar-safe-top, 0px) 0;
+  align-items: center;
+}
+.solver-sheet-head { --toolbar-safe-top: var(--sat, env(safe-area-inset-top)); }
+:is(.solver-sheet-head, .solver-panel-headrow) .solver-view-select {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 44px;
+  padding-block: 0;
+  line-height: 1;
+}

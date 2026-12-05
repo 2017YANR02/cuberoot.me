@@ -90,9 +90,6 @@
 .shell-topbar-left {
   --timer-topbar-control-size: 32px;
 }
-.timer-solo-topbar .shell-topbar-left {
-  --timer-topbar-label-size: clamp(14px, 3.5vw, 16px);
-}
 .shell-topbar-left .settings-popover-trigger,
 .shell-topbar-left .solo-layout-toggle {
   width: var(--timer-topbar-control-size);
@@ -503,16 +500,6 @@
 .timer-shell[data-camera-capture] .timer-camera-preview {
   --timer-camera-preview-height: min(480px, 55dvh);
   width: min(100%, 44rem);
-}
-
-/* Keyboard focus ring — the shell had none, so tab-focus fell back to the
-   near-invisible UA outline on the dark surface. Token-only, both themes. */
-.shell-topbar .tb-btn:focus-visible,
-.shell-panel-tab:focus-visible,
-.shell-undersurface .solver-hints .solver-hint-btn:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-  border-radius: inherit;
 }
 
 /* Print header meta: gap-separated spans (no middle-dot). */
