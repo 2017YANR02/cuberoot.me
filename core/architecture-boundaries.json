@@ -794,8 +794,10 @@
       "evidence": [
         {"file":"core/jobs/stats-build/src/bin/nemesizer.ts","contains":"const OUTPUT_DIR = resolve(__dirname, '../../../../../stats/nemesizer')"},
         {"file":".github/workflows/stats.yml","contains":"Generate nemesizer dataset"},
-        {"file":".github/workflows/stats.yml","contains":"node scripts/wca-data/cli.ts submit stats"},
-        {"file":".github/workflows/stats.yml","contains":"node scripts/wca-data/snapshot-cli.ts submit wca stats"},
+        {"file":".github/workflows/stats.yml","contains":"node scripts/wca-data/cli.ts prepare stats"},
+        {"file":".github/workflows/stats.yml","contains":"node scripts/wca-data/snapshot-cli.ts prepare wca stats"},
+        {"file":".github/workflows/stats.yml","contains":"candidate: ${{ needs.build.outputs.binary }}"},
+        {"file":".github/workflows/stats.yml","contains":"candidate: ${{ needs.build.outputs.snapshot }}"},
         {"file":".github/workflows/wca_data_release.yml","contains":"group: deploy-core-production"},
         {"file":"scripts/wca-data/deploy.ts","contains":"/www/wwwroot/toolkit/stats"},
         {"file":".github/workflows/sync_toolkit.yml","contains":"stats/tutorial/ \"${USER}@${HOST}:${REMOTE}/stats/tutorial/\""},
