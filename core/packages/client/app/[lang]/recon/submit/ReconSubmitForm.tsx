@@ -106,7 +106,7 @@ const SubmitVideoReview = dynamic(() => import('./SubmitVideoReview'), {
   loading: () => <LoadingIndicator>{tr({ zh: '正在打开视频复盘', en: 'Opening video reconstruction' })}</LoadingIndicator>,
 });
 
-type SubmitVideo = { file: File; owner: string; source: 'local' | 'link' };
+type SubmitVideo = { file: File; owner: string; source: 'local' | 'link'; sourceUrl?: string };
 type VideoReview = { video: SubmitVideo; draft: string; scramble: string };
 
 const videoLinkErrors = {
@@ -117,7 +117,7 @@ const videoLinkErrors = {
   unavailable: { zh: '无法读取视频。请检查链接是否有效、源站是否允许跨域读取，或选择本地视频。', en: 'Could not read the video. Check that the link works and allows cross-origin access, or choose a local video.' },
 };
 
-function VideoLinkEntry({ id, onCancel, onVideo }: { id: string; onCancel: () => void; onVideo: (file: File) => void }) {
+function VideoLinkEntry({ id, onCancel, onVideo }: { id: string; onCancel: () => void; onVideo: (file: File, sourceUrl: string) => void }) {
   const [value, setValue] = useState('');
   const [error, setError] = useState<keyof typeof videoLinkErrors>();
   const [loading, setLoading] = useState(false);
@@ -140,7 +140,7 @@ function VideoLinkEntry({ id, onCancel, onVideo }: { id: string; onCancel: () =>
     const timeout = window.setTimeout(() => controller.abort(), 90_000);
     try {
       const file = await readReconVideoLink(link, controller.signal);
-      if (!controller.signal.aborted) onVideo(file);
+      if (!controller.signal.aborted) onVideo(file, link.trim());
     } catch (cause) {
       if (request.current === controller) setError(cause instanceof ReconVideoLinkError ? cause.reason : 'unavailable');
     } finally {
@@ -535,7 +535,7 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
     pruneReused(key as string);
   }, [pruneReused]);
 
-  const selectVideo = (file: File | undefined, source: SubmitVideo['source']) => {
+  const selectVideo = (file: File | undefined, source: SubmitVideo['source'], sourceUrl?: string) => {
     if (!canSelectVideo || saving || !file) return;
     setVideoUploadError('');
     setSubmitError(error => error?.field === 'videoUrl' ? null : error);
@@ -543,7 +543,7 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
       setVideoUploadError(tr({ zh: '请选择有效的视频文件。', en: 'Choose a valid video file.' }));
       return;
     }
-    const video = { file, owner: draftOwner, source };
+    const video = { file, owner: draftOwner, source, sourceUrl };
     setVideoLinkDraft(undefined);
     hostedVideo.current = undefined;
     setAttachment(undefined);
@@ -2017,9 +2017,13 @@ export default function ReconSubmitForm({ editId }: { editId?: string } = {}) {
   </>;
   const videoLinkEntry = videoLinkOpen && <VideoLinkEntry key={draftIdentity} id={videoLinkId}
     onCancel={() => { setVideoLinkDraft(undefined); videoLinkButton.current?.focus(); }}
-    onVideo={file => selectVideo(file, 'link')} />;
+    onVideo={(file, url) => selectVideo(file, 'link', url)} />;
   const videoError = videoUploadError && <span className="submit-hint submit-hint-warn" role="alert">{videoUploadError}</span>;
-  const videoReviewDialog = activeVideoReview && <SettingsDialog ref={videoReviewDialogRef} label={tr({ zh: '视频复盘', en: 'Video reconstruction' })} heading
+  const videoReviewTitle = tr({ zh: '视频复盘', en: 'Video reconstruction' });
+  const reviewVideo = activeVideoReview?.video;
+  const videoSource = reviewVideo?.sourceUrl || reviewVideo?.file.webkitRelativePath || reviewVideo?.file.name;
+  const videoReviewDialog = activeVideoReview && <SettingsDialog ref={videoReviewDialogRef} label={videoReviewTitle}
+    heading={<><h2>{videoReviewTitle}</h2><span className="submit-video-review-source" dir="auto">{videoSource}</span></>}
     panelClassName="submit-video-review" onCloseStart={() => { closingVideoReview.current = activeVideoReview; }}
     onClose={() => setVideoReview(prev => prev === activeVideoReview ? undefined : prev)}>
     <SubmitVideoReview file={activeVideoReview.video.file} event={form.event} solution={captionText}
