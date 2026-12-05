@@ -5,7 +5,7 @@ import { ArrowRight } from '@app-foundation/icons/lucide';
 import { VisualCube } from '@/components/VisualCube';
 import { T, tr } from '@/i18n/tr';
 import { PAGE_META } from '@/lib/page-meta';
-import InteractiveTutorial, { LessonPane, type CourseChapter, type CoursePosition } from '../../components/InteractiveTutorial';
+import InteractiveTutorial, { type CourseChapter, type CoursePosition } from '../../components/InteractiveTutorial';
 import { CourseOverview, Playback } from '../CourseSections';
 import { ORIENTATION, SCHEME, type Demo } from '../lesson-data';
 import '../reduction-course.css';
@@ -72,17 +72,17 @@ const chapters: readonly CourseChapter[] = [
   { id: 'demo', title: { zh: '动作演示', en: 'Move demonstration' }, sections: [
     { id: 'short', title: shortTitle, stage: () => <Playback key="short" demo={shortDemo} /> },
     { id: 'long', title: longTitle, stage: () => <Playback key="long" demo={longDemo} /> },
-    { id: 'observation', title: observationTitle, stage: () => <LessonPane layout="B" cube={
-      <div className="course-cube four-reduction-case" data-course-cube>
-        <VisualCube puzzleSize={4} view="iso" scheme={SCHEME} size={310} setup={samples[2].setup} local
-          alt={tr({ zh: '四阶魔方示意图', en: 'Sample 4×4 cube diagram' })} />
-      </div>
-    }>
-      <div className="course-copy">
-        <h2><T {...observationTitle} /></h2>
-        <p><T zh="这里放一条观察提示" en="One short observation prompt goes here." /></p>
-      </div>
-    </LessonPane> },
+    { id: 'observation', title: observationTitle, stage: () =>
+      <section className="course-stage four-reduction-observation-stage" data-course-stage data-tutorial-layout="A">
+        <figure className="four-reduction-observation">
+          <VisualCube puzzleSize={4} view="iso" scheme={SCHEME} size={440} setup={samples[2].setup} local
+            alt={tr({ zh: '四阶魔方示意图', en: 'Sample 4×4 cube diagram' })} />
+          <figcaption className="course-copy">
+            <h2><T {...observationTitle} /></h2>
+            <p><T zh="这里放一条观察提示" en="One short observation prompt goes here." /></p>
+          </figcaption>
+        </figure>
+      </section> },
   ] },
 ];
 

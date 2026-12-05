@@ -150,6 +150,37 @@
   padding: clamp(4px, 2cqh, 12px);
 }
 .four-reduction-case .puzzle-art { max-width: min(100%, 310px, 82cqh); }
+
+.four-reduction-observation-stage { overflow: auto; }
+
+.four-reduction-observation {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: safe center;
+  gap: clamp(10px, 3cqh, 24px);
+  min-block-size: 100%;
+  margin: 0;
+  padding: 8px 12px;
+  text-align: center;
+}
+
+.four-reduction-observation > .puzzle-art {
+  display: block;
+  inline-size: min(100%, 27.5rem, 68cqh) !important;
+  block-size: auto !important;
+  flex: none;
+}
+
+.four-reduction-observation svg { display: block; inline-size: 100%; block-size: auto; }
+.four-reduction-observation > figcaption { text-wrap: balance; }
+
+@container course-stage (min-width: 440px) and (max-height: 400px) {
+  .four-reduction-observation { flex-direction: row; gap: clamp(12px, 4cqw, 32px); }
+  .four-reduction-observation > .puzzle-art { inline-size: min(46%, 20rem, 87cqh) !important; }
+  .four-reduction-observation > figcaption { inline-size: min(18rem, 46%); margin-inline: 0; }
+}
 .four-reduction-quiz-actions { flex-direction: column; align-items: start; }
 .four-reduction-choices { display: flex; flex-wrap: wrap; gap: 6px; }
 .four-reduction-choices .four-reduction-button[aria-pressed='true'] { border-color: var(--accent); }
