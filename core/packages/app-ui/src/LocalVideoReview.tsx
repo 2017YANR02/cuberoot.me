@@ -7,7 +7,7 @@ import { identity } from '@cuberoot/timer-ui/video/cube-replay-motion';
 import type { VideoCubeEngine } from '@cuberoot/timer-ui/video/timed-cubing-cube';
 import { InstalledReviewResult } from './InstalledReviewResult';
 import { TimerMoviePlayer } from '@cuberoot/timer-ui/video/movie-player';
-import { ReviewExitConfirmation, ReviewResultPanels, ReviewSourceAction, ReviewSourceChooser, ReviewStartButton, SolveRange, useReviewScramblePreference,
+import { ReviewExitConfirmation, ReviewResultPanels, ReviewSourceAction, ReviewSourceChooser, SolveRange, useReviewScramblePreference,
   type NativeReviewProcessing, type ReviewMovie, type ReviewPreview, type ReviewResult } from '@cuberoot/timer-ui/video/review';
 import { LocalReviewProgress } from './LocalReviewProgress';
 import { INITIAL_VIDEO_TRANSFORM, VideoImageTools, videoImageTransformCss } from '@cuberoot/timer-ui/video/image-tools';
@@ -245,7 +245,7 @@ export function LocalVideoReview({ language, scramble, origin, processing, onSav
                     crop: cropping ? t('退出裁切', 'Exit Crop') : t('裁切', 'Crop'), reset: t('重置裁切', 'Reset crop') }} />
                 {replaceVideo}
               </div>
-              <SolveRange t={t} view={{ solveStart: range.start, solveEnd: range.end, position, duration: clip.duration, sourceFps: clip.fps,
+              <SolveRange t={t} onBegin={() => void reconstruct()} startButtonClassName="primary-action" view={{ solveStart: range.start, solveEnd: range.end, position, duration: clip.duration, sourceFps: clip.fps,
                 thumbnails: images, cropPreview: cropping, initialScramble: useSelectedScramble ? selectedScramble : '', status: picking ? 'loading' : 'ready' }}
                 showScramble={false} timerScramble={clip.source === 'library' ? selectedScramble : undefined}
                 workspace={{ previewSelection: seek, changeTrim(edge, value) {
@@ -256,8 +256,5 @@ export function LocalVideoReview({ language, scramble, origin, processing, onSav
         </section>}
       {error && <p className="video-recon-error" role="alert">{error}</p>}
     </div>
-    {clip && !split && <footer className="local-review-footer">
-      <ReviewStartButton className="primary-action" t={t} disabled={picking || cropping} onBegin={() => void reconstruct()} />
-    </footer>}
   </TimerRoomDialog>;
 }

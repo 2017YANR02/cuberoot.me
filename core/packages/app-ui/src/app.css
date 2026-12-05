@@ -1252,11 +1252,6 @@ button {
     --video-stage-height: clamp(7rem, 34vh, 24rem);
   }
 }
-.local-review-footer {
-  flex: none;
-  display: grid;
-  padding-top: 10px;
-}
 .installed-video-review.is-trimming .video-recon-setup > .video-recon-actions { justify-content: center; }
 .installed-video-review > iframe {
   flex: 0 1 auto;

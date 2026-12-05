@@ -61,13 +61,14 @@ export function ReviewStartButton({ onBegin, disabled, t, className = '' }: {
   </button>;
 }
 
-export function SolveRange({ view, workspace, onBegin, showScramble = true, timerScramble, t }: {
+export function SolveRange({ view, workspace, onBegin, startButtonClassName, showScramble = true, timerScramble, t }: {
   view: { solveStart: number; solveEnd: number; duration: number; thumbnails: readonly string[];
     position: number; sourceFps: number; initialScramble: string; cropLoading?: boolean; cropPreview?: unknown; status: string };
   workspace: { previewSelection(time: number): void; changeTrim(edge: 'start' | 'end', time: number): void;
     stepPreview(direction: -1 | 1): void; setScramble(scramble: string): void };
   t: ReviewTranslate;
   onBegin?: () => void;
+  startButtonClassName?: string;
   showScramble?: boolean;
   timerScramble?: string;
 }) {
@@ -105,7 +106,7 @@ export function SolveRange({ view, workspace, onBegin, showScramble = true, time
       <input type="text" value={view.initialScramble} onChange={event => workspace.setScramble(event.currentTarget.value)}
         autoComplete="off" autoCapitalize="none" spellCheck={false} />
     </label>}
-    {onBegin && <ReviewStartButton onBegin={onBegin} t={t}
+    {onBegin && <ReviewStartButton onBegin={onBegin} t={t} className={startButtonClassName}
       disabled={view.status !== 'ready' || view.cropLoading || !!view.cropPreview} />}
   </section>;
 }
