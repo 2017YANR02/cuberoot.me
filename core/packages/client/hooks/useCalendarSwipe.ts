@@ -12,6 +12,7 @@ export function useCalendarSwipe(container: RefObject<HTMLElement | null>, previ
   const ignoreTapUntil = useRef(0);
   const cancelRef = useRef<() => void>(() => {});
   const readyRef = useRef<() => void>(() => {});
+  const dragTransition = useRef<(direction: number) => void>(() => {});
   const onPageReady = useCallback(() => readyRef.current(), []);
   const trackpadZoomEnabled = pinch !== undefined;
   useEffect(() => { navigation.current = { previous, next, pinch }; }, [previous, next, pinch]);
@@ -33,8 +34,17 @@ export function useCalendarSwipe(container: RefObject<HTMLElement | null>, previ
 
     // 只复制已画好的 DOM，不挂载第二个 FullCalendar 或加载第二份事件。
     // cloneNode 不保留滚动位置；同步 scroller，避免旧画面闪回午夜。
-    const snapshot = (element: HTMLElement, layer: 'backdrop' | 'outgoing') => {
+    const snapshot = (element: HTMLElement, layer: 'backdrop' | 'outgoing' | 'incoming') => {
       const copy = element.cloneNode(true) as HTMLElement;
+      // A drag preview belongs to the destination only. A copied mirror must
+      // also stay out of FullCalendar's document-wide live-mirror lookup.
+      const landing = copy.querySelector('.fc-event-mirror');
+      if (layer === 'incoming' && landing) {
+        copy.querySelectorAll('.fc-event-dragging:not(.fc-event-mirror)').forEach(node => node.remove());
+        copy.querySelectorAll('.fc-event-mirror').forEach(node => node.classList.remove('fc-event-mirror'));
+      } else if (layer !== 'incoming') {
+        copy.querySelectorAll('.fc-event-dragging, .fc-event-mirror').forEach(node => node.remove());
+      }
       copy.dataset.swipeSnapshot = layer;
       copy.setAttribute('aria-hidden', 'true');
       copy.inert = true;
@@ -76,6 +86,31 @@ export function useCalendarSwipe(container: RefObject<HTMLElement | null>, previ
       ], { duration, easing: 'cubic-bezier(.2,.7,.2,1)', fill: 'forwards' });
       animations.push(animation);
       return animation;
+    };
+    // Animate visual copies so FullCalendar can hit-test the live grid even
+    // when the pointer is released halfway through the slide.
+    dragTransition.current = direction => {
+      reset();
+      const element = content();
+      if (!element || reduced()) return;
+      const width = element.offsetWidth;
+      root.classList.add('cal-swipe-active');
+      outgoing = snapshot(element, 'outgoing');
+      outgoing.style.zIndex = '4';
+      settling = true;
+      readyRef.current = () => {
+        readyRef.current = () => {};
+        frame = requestAnimationFrame(() => {
+          frame = 0;
+          if (!outgoing) return;
+          backdrop = snapshot(element, 'incoming');
+          backdrop.style.zIndex = '4';
+          const oldPage = animate(outgoing, 0, -direction * width, 320);
+          const newPage = animate(backdrop, direction * width, 0, 320);
+          oldPage.startTime = newPage.startTime = document.timeline.currentTime;
+          void newPage.finished.then(reset, () => {});
+        });
+      };
     };
     const cancel = () => {
       gesture = null;
@@ -206,6 +241,7 @@ export function useCalendarSwipe(container: RefObject<HTMLElement | null>, previ
     }
     return () => {
       disposed = true;
+      dragTransition.current = () => {};
       root.removeEventListener('touchstart', start, true);
       root.removeEventListener('touchmove', move, true);
       root.removeEventListener('touchend', end, true);
@@ -224,6 +260,7 @@ export function useCalendarSwipe(container: RefObject<HTMLElement | null>, previ
   return {
     ignoreTapUntil,
     onPageReady,
+    beginDragTransition: (direction: number) => dragTransition.current(direction),
     cancelSwipe: () => cancelRef.current(),
     onClickCapture: (event: ReactMouseEvent) => {
       if (event.detail !== 0 && performance.now() < ignoreTapUntil.current) {

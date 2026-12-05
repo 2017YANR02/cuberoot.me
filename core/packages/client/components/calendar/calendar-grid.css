@@ -204,3 +204,9 @@
 .cal-grid .fc .fc-list-day-cushion { background: var(--muted); }
 .cal-grid .fc .fc-list-empty { background: transparent; color: var(--muted-foreground); }
 
+
+/* After paging, the source card can be detached. Prefer the live snapped
+   preview whenever FullCalendar also leaves its free-floating clone visible. */
+.cal-grid .fc:has(.fc-event-mirror) > .fc-event-dragging:not(.fc-event-mirror) {
+  visibility: hidden !important;
+}

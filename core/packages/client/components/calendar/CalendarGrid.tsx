@@ -9,6 +9,7 @@
 import { forwardRef, useCallback, useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import FullCalendar from '@fullcalendar/react';
 import './calendar-grid.css';
+import { watchWeekDrag } from './week-drag';
 import type { CalendarOptions, EventInput, DateSelectArg, EventClickArg, EventDropArg, DatesSetArg, FormatterInput } from '@fullcalendar/core';
 import type { DateClickArg, EventResizeDoneArg } from '@fullcalendar/interaction';
 import timeGridPlugin from '@fullcalendar/timegrid';
@@ -88,6 +89,12 @@ interface Props {
 const CalendarGrid = forwardRef<GridHandle, Props>(function CalendarGrid(props, ref) {
   const api = useRef<FullCalendar | null>(null);
   const gridRef = useRef<HTMLDivElement>(null);
+  const stopWeekDrag = useRef<(() => void) | undefined>(undefined);
+  const dragScrollTop = useRef<number | null>(null);
+  useEffect(() => () => {
+    stopWeekDrag.current?.();
+    dragScrollTop.current = null;
+  }, [props.view]);
   const hasKeyboardShortcuts = props.keyboardShortcuts !== undefined;
   const onCalendarKey = useEffectEvent((event: KeyboardEvent) => {
     const shortcuts = props.keyboardShortcuts;
@@ -150,7 +157,7 @@ const CalendarGrid = forwardRef<GridHandle, Props>(function CalendarGrid(props, 
     const bounds = slots.getBoundingClientRect();
     scroller.scrollTop += bounds.top + anchor.ratio * bounds.height - anchor.clientY;
   }, [slotDensity]);
-  const { ignoreTapUntil, cancelSwipe, onClickCapture, onPageReady } = useCalendarSwipe(
+  const { ignoreTapUntil, cancelSwipe, beginDragTransition, onClickCapture, onPageReady } = useCalendarSwipe(
     gridRef, () => api.current?.getApi().prev(), () => api.current?.getApi().next(),
     props.trackpadZoom ? onTrackpadPinch : undefined,
   );
@@ -300,7 +307,22 @@ const CalendarGrid = forwardRef<GridHandle, Props>(function CalendarGrid(props, 
             arg.jsEvent.preventDefault();
             if (performance.now() >= ignoreTapUntil.current) props.onEventClick(arg.event.id, arg.el);
           }}
-          eventDragStart={cancelSwipe}
+          eventDragStart={({ el, jsEvent, view }) => {
+            cancelSwipe();
+            stopWeekDrag.current?.();
+            const grid = gridRef.current;
+            if (!grid || view.type !== 'timeGridWeek') return;
+            stopWeekDrag.current = watchWeekDrag(grid, el, jsEvent, direction => {
+              const calendar = api.current?.getApi();
+              if (!calendar) return;
+              const scroller = grid.querySelector('.fc-timegrid-body')?.closest('.fc-scroller');
+              dragScrollTop.current = scroller?.scrollTop ?? 0;
+              beginDragTransition(direction);
+              if (direction > 0) calendar.next();
+              else calendar.prev();
+            });
+          }}
+          eventDragStop={() => stopWeekDrag.current?.()}
           eventResizeStart={cancelSwipe}
           eventDrop={(arg: EventDropArg) => {
             const start = arg.event.start?.getTime() ?? 0;
@@ -313,6 +335,14 @@ const CalendarGrid = forwardRef<GridHandle, Props>(function CalendarGrid(props, 
             props.onEventMove?.(arg.event.id, start, end, arg.event.allDay, arg.revert);
           }}
           datesSet={(arg: DatesSetArg) => {
+            if (dragScrollTop.current !== null) {
+              const grid = gridRef.current;
+              const scroller = grid?.querySelector('.fc-timegrid-body')?.closest('.fc-scroller');
+              if (scroller) scroller.scrollTop = dragScrollTop.current;
+              dragScrollTop.current = null;
+              // The new columns are mounted. Refresh the stationary pointer's drop target.
+              grid?.dispatchEvent(new Event('scroll'));
+            }
             props.onRangeChange({
               start: arg.start.getTime(),
               end: arg.end.getTime(),
