@@ -456,6 +456,15 @@ export const PRIVACY_SECTIONS: readonly PrivacyNode[] = [
         "tag": "li",
         "children": [
           {
+            "zh": "生成合成内容：发布或转发利用深度学习、虚拟现实、生成式人工智能等技术制作的非真实内容时，请在显著位置标明内容经过生成或合成。不得将合成内容冒充真实记录，也不得利用这些技术制作或传播虚假新闻及其他法律法规禁止的信息。违反上述要求时，CubeRoot 可视情况添加标识、移除内容或限制相关账号的发布功能。",
+            "en": "Generated and synthetic content: when publishing or sharing non-authentic content created using deep learning, virtual reality, generative AI or similar technologies, clearly label it as generated or synthetic. Do not present synthetic content as an authentic record or use these technologies to create or spread false news or other prohibited information. CubeRoot may label or remove the content or restrict the account’s ability to publish."
+          }
+        ]
+      },
+      {
+        "tag": "li",
+        "children": [
+          {
             "zh": "音视频交流：主动加入音视频房间并启用摄像头、麦克风或屏幕分享时，媒体通过实时通信服务传输给房间参与者。实时传输不等于自动录制；当前通话流程没有自动录制存档。你另行上传的音视频文件则会保存到服务器，参与者也可能自行保存其接收到的内容。",
             "en": "Audio/video communication: when you join a room and enable your camera, microphone or screen sharing, media is transmitted to room participants through the real-time communication service. Live transmission is not automatic recording; the current call flow does not automatically archive recordings. Audio/video files you separately upload are stored on the server, and participants may independently save content they receive."
           }
@@ -781,7 +790,7 @@ export const PRIVACY_SECTIONS: readonly PrivacyNode[] = [
 // The native Mini Program reader displays both documents offline.
 export const PRIVACY_DOCUMENT: readonly PrivacyNode[] = [
   { tag: 'h1', children: [{ zh: 'CubeRoot 用户协议与隐私政策', en: 'CubeRoot User Agreement and Privacy Policy' }] },
-  { tag: 'p', children: [{ zh: '更新日期：2026-11-23', en: 'Updated November 23, 2026' }] },
+  { tag: 'p', children: [{ zh: '更新日期：2026-12-05', en: 'Updated December 5, 2026' }] },
   ...TERMS_SECTIONS,
   { tag: 'h2', children: [{ zh: '隐私政策', en: 'Privacy Policy' }] },
   PRIVACY_INTRO,

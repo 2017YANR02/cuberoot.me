@@ -10,6 +10,9 @@ export default function LegalDocument({ kind, lang }: { kind: 'terms' | 'privacy
   const meta = PAGE_META[kind];
   const terms = kind === 'terms';
   const sections = terms ? TERMS_SECTIONS : PRIVACY_SECTIONS;
+  const revision = terms
+    ? { date: '2026-11-23', zh: '更新于 2026 年 11 月 23 日', en: 'Updated November 23, 2026' }
+    : { date: '2026-12-05', zh: '更新于 2026 年 12 月 5 日', en: 'Updated December 5, 2026' };
   const related = terms ? 'privacy' : 'terms';
   function render(node: PrivacyNode, key: number): ReactNode {
     if ('zh' in node) return node[lang];
@@ -22,7 +25,7 @@ export default function LegalDocument({ kind, lang }: { kind: 'terms' | 'privacy
     <BackHome />
     <header>
       <h1>{PAGE_META[kind].title[lang]}</h1>
-      <div className="legal-meta"><time dateTime="2026-11-23">{lang === 'zh' ? '更新于 2026 年 11 月 23 日' : 'Updated November 23, 2026'}</time>
+      <div className="legal-meta"><time dateTime={revision.date}>{revision[lang]}</time>
         <AppLink href={'/' + related}>{PAGE_META[related].title[lang]}</AppLink>
       </div>
     </header>
