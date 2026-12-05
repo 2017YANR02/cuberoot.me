@@ -512,7 +512,7 @@ export default function StageSolver({ scramble, lang, initialMethod = 'std', ini
   const computingRef = useRef(false);
   const statusRef = useRef(status);
   statusRef.current = status;
-  const firstScrambleRun = useRef(true);
+  const previousScramble = useRef(normScramble);
 
   // 选中 method/stage 变化时上报(经 ref 取最新回调,只在 method/stage 真变时触发,不被回调身份变化牵连)。
   const onSelRef = useRef(onSelectionChange);
@@ -733,7 +733,8 @@ export default function StageSolver({ scramble, lang, initialMethod = 'std', ini
 
   // 打乱变化(WCA 选取 / 粘贴 / 编辑)→ 防抖后自动重算当前阶段。跳过首挂(上面已算)。
   useEffect(() => {
-    if (firstScrambleRun.current) { firstScrambleRun.current = false; return; }
+    if (previousScramble.current === normScramble) return;
+    previousScramble.current = normScramble;
     if (statusRef.current !== 'ready') return;
     const id = setTimeout(() => { void compute(); }, 350);
     return () => clearTimeout(id);
