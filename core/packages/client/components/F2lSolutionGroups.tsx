@@ -57,7 +57,7 @@ export default function F2lSolutionGroups({ cases, entries, setup, orientation, 
   const headings = blocks.map(({ indices, group }) => {
     if (!group) return null;
     const start = displayRows.get(indices[0])!;
-    const selected = indices.some(i => entries[i].alg === selectedAlg);
+    const selected = !editing && indices.some(i => entries[i].alg === selectedAlg);
     return <div key={group.key} className={`f2l-edit-group-prefix${selected ? ' is-selected' : ''}`} style={{ gridRow: `${start} / ${start + indices.length}` }}>
       <span>{group.prefix}</span>
       <svg className="f2l-solution-brace" viewBox="0 0 16 100" preserveAspectRatio="none" aria-hidden="true">
@@ -71,7 +71,7 @@ export default function F2lSolutionGroups({ cases, entries, setup, orientation, 
   const prefixSpacer = (i: number) => {
     const group = rowGroup(i);
     if (!group) return null;
-    const selected = group.sourceIndices.some(index => entries[index].alg === selectedAlg);
+    const selected = !editing && group.sourceIndices.some(index => entries[index].alg === selectedAlg);
     return <span aria-hidden="true" className={`f2l-prefix-spacer${selected ? ' is-selected' : ''}`}>{group.prefix}</span>;
   };
   return <div className="f2l-edit-groups">

@@ -12,7 +12,6 @@
  */
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ShieldCheck } from '@app-foundation/icons/lucide';
 import type { AlgCase, AlgPuzzle } from '@cuberoot/shared';
 import type { ValidationScope } from '@/components/ValidationReportModal';
 import dynamic from 'next/dynamic';
@@ -61,7 +60,7 @@ export default function AlgAdminValidate({ scope, options, triggerContainer, lab
         onClick={() => setActiveScope(scope)}
         title={tr({ zh: '校验公式(setup + 公式是否还原)', en: 'Validate algs (setup + alg solves)' })}
       >
-        <ShieldCheck size={14} /> {label ?? tr({ zh: '校验', en: 'Validate' })}
+        {label ?? tr({ zh: '校验', en: 'Validate' })}
       </button>;
 
   return (

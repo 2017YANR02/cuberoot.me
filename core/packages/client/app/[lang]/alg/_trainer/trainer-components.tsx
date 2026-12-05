@@ -591,7 +591,7 @@ export function CaseTreePicker({
         <TriCheckbox checked={allSelected} indeterminate={!allSelected && !noneSelected} />
         <span>{tr({ zh: '全选', en: 'Select all'
         })}</span>
-        <span style={{ color: 'var(--muted-foreground)', fontWeight: 400, fontSize: '0.85rem' }}>
+        <span style={{ color: 'var(--muted-foreground)' }}>
           ({totalSelected}/{cases.length})
         </span>
       </button>
@@ -628,8 +628,8 @@ export function CaseTreePicker({
                   onClick={(e) => { e.stopPropagation(); toggleTop(top.label); }}
                 >
                   <TopThumb g={top} puzzle={puzzle} set={set} hasSubLevel={hasSubLevel} />
-                  <span>{showSetName && `${set.toUpperCase()} `}{set === 'zbll' ? displayZbllToken(top.label) : top.label}</span>
-                  <span style={{ color: 'var(--muted-foreground)', fontWeight: 400, fontSize: '0.85rem' }}>
+                  <span className="trainer-group-name">{showSetName && `${set.toUpperCase()} `}{set === 'zbll' ? displayZbllToken(top.label) : top.label}</span>
+                  <span style={{ color: 'var(--muted-foreground)' }}>
                     ({topSelectedCount}/{top.allCases.length})
                   </span>
 
@@ -675,8 +675,8 @@ export function CaseTreePicker({
                             >
                               <CaseThumb loading="lazy" puzzle={puzzle} set={set} sticker={subCases[0].sticker}
                                 alg={subSampleAlg} setup={subCases[0].setup} size={36} mask={pickerMask} local />
-                              <span>{set === 'zbll' ? displayZbllToken(subLabel) : subLabel}</span>
-                              <span style={{ color: 'var(--muted-foreground)', fontWeight: 400, fontSize: '0.85rem' }}>
+                              <span className="trainer-group-name">{set === 'zbll' ? displayZbllToken(subLabel) : subLabel}</span>
+                              <span style={{ color: 'var(--muted-foreground)' }}>
                                 ({subSelectedCount}/{subCases.length})
                               </span>
 

@@ -267,7 +267,7 @@ export default function AdminCaseEditor({ puzzle, setSlug, state, initialInvalid
   }, [algsJson, stickerJson, oriNamesJson, initial]);
 
   const handleSave = async ({ closeAfterSave = true, background = false }: { closeAfterSave?: boolean; background?: boolean } = {}) => {
-    if (!active) return;
+    if (!active || algEditorRef.current?.hasPendingMirrorEdit()) return;
     setError(null);
     if (!caseName.trim()) { setError(tr({ zh: 'Case 名不能为空', en: 'caseName required' })); return; }
 
@@ -544,7 +544,7 @@ export default function AdminCaseEditor({ puzzle, setSlug, state, initialInvalid
           </label>);
   const setupField = (<label className="alg-admin-setup-label">
               <span aria-label={tr({ zh: '打乱', en: 'Setup' })}>
-                <Shuffle size={16} aria-hidden="true" />
+                <Shuffle className="alg-case-icon" aria-hidden="true" />
               </span>
             <span className="alg-admin-setup-input-row">
             <AlgInput
@@ -576,6 +576,7 @@ export default function AdminCaseEditor({ puzzle, setSlug, state, initialInvalid
             <AlgEditor
               ref={algEditorRef}
               puzzle={puzzle}
+              reviewGenerated={MIRROR_ALG_SYNC_SETS.has(`${puzzle}/${setSlug}`)}
               initialValue={initial.algs}
               selectedAlgorithms={selectedAlgorithms}
               onSelectAlgorithm={onSelectAlgorithm}
@@ -692,6 +693,10 @@ export default function AdminCaseEditor({ puzzle, setSlug, state, initialInvalid
   const confirmDiscard = () => {
     if (state.mode === 'edit') {
       if (autoSaveRunning.current) return false;
+      if (algEditorRef.current?.hasPendingMirrorEdit()) return window.confirm(tr({
+        zh: '生成公式的修改尚未保存。放弃本次未保存的修改并离开吗？',
+        en: 'Your generated algorithm edit has not been saved. Discard unsaved changes and leave?',
+      }));
       return editRevision === savedRevision.current || window.confirm(tr({
         zh: '仍有未保存的修改，放弃这些修改并继续吗？',
         en: 'There are unsaved changes. Discard them and continue?',

@@ -9,12 +9,16 @@ import { tr } from '@/i18n/tr';
 import type { CaseImageBatch } from '@/lib/alg-case-images';
 import './alg-image-download.css';
 
+function isLinkTarget(target: EventTarget | null) {
+  return target instanceof Element && Boolean(target.closest('a[href]'));
+}
+
 /** Snapshot the current display settings at click time; render images only on download. */
 export default function AlgImageDownloadButton({ build, icon = false, batch = false, children }: {
   build: () => CaseImageBatch;
   icon?: boolean;
   batch?: boolean;
-  /** Right-click / touch hold on a case opens the same export options. */
+  /** Right-click / touch hold outside links opens the same export options. */
   children?: ReactNode;
 }) {
   const [snapshot, setSnapshot] = useState<CaseImageBatch | null>(null);
@@ -26,15 +30,20 @@ export default function AlgImageDownloadButton({ build, icon = false, batch = fa
   const label = tr({ zh: '下载图片', en: 'Download images' });
   return <>
     {children ? <div className="alg-image-download-target" role="group" tabIndex={0} aria-label={label}
-      onContextMenu={event => { event.preventDefault(); event.stopPropagation(); cancelHold(); setSnapshot(build()); }}
+      onContextMenu={event => {
+        cancelHold();
+        if (isLinkTarget(event.target)) return;
+        event.preventDefault(); event.stopPropagation(); setSnapshot(build());
+      }}
       onKeyDown={event => {
+        if (isLinkTarget(event.target)) return;
         if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
           event.preventDefault(); event.stopPropagation(); setSnapshot(build());
         }
       }}
       onPointerDown={event => {
         cancelHold(); suppressClick.current = false;
-        if (event.pointerType === 'mouse' || !event.isPrimary) return;
+        if (event.pointerType === 'mouse' || !event.isPrimary || isLinkTarget(event.target)) return;
         origin.current = { x: event.clientX, y: event.clientY };
         hold.current = setTimeout(() => { suppressClick.current = true; setSnapshot(build()); }, 550);
       }}

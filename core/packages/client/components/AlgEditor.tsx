@@ -29,7 +29,7 @@ import AlgFormulaRow from '@/components/AlgFormulaRow';
 import { usePopoverDismiss } from '@/hooks/usePopoverDismiss';
 import { sq1NotationText, type Sq1NotationMode } from '@/lib/sq1-pbl-notation';
 import { canonicalSq1Alg } from '@cuberoot/shared/sq1-notation';
-import { canonicalNnnAlg, mirrorCascadeOnEdit, VIEWS, type MirrorCascadeEntry } from '@cuberoot/shared/alg-mirror';
+import { canonicalNnnAlg, mirrorCascadeOnEdit, regenerateMirrorAlgs, VIEWS, type MirrorCascadeEntry } from '@cuberoot/shared/alg-mirror';
 import CubeKeyboardSection from '@/components/CubeKeyboardSection';
 import type { AlgInputHandle } from '@/components/AlgInput';
 import AlgInput from '@/components/AlgEditorProjectedInput';
@@ -55,6 +55,7 @@ export interface AlgEditorMirror {
 
 export interface AlgEditorHandle {
   getValue(): AlgEntry[][];
+  hasPendingMirrorEdit(): boolean;
   /**
    * 把校验没过的行标红。
    *
@@ -82,6 +83,7 @@ interface Props {
   mirror?: AlgEditorMirror | null;
   /** 伙伴 case 还在路上 —— 这期间弹层不让点删,免得在连带算清楚之前就下手。 */
   mirrorPending?: boolean;
+  reviewGenerated?: boolean;
   /** 伙伴 case 拉不回来的说明。有值就在弹层里明说,不假装「没有连带」。 */
   mirrorError?: string | null;
   /** 当前聚焦行的纯文本和专属 setup —— 父组件用来驱动左侧 AlgPlayer。 */
@@ -126,7 +128,7 @@ function RowActions({ entry, text, oi, context }: { entry: AlgEntry; text: strin
   </>;
 }
 
-const AlgEditor = forwardRef<AlgEditorHandle, Props>(({ initialValue, puzzle = '3x3', formatInitialAlg, formatInitialHtml, caseContext, renderOrientation = rows => rows, renderRows, renderBeforeAdd, initialInvalid, oriNames, mirror, mirrorPending, mirrorError, onCurrentAlgChange, onCursorMoveCount, onChange, selectedAlgorithms, onSelectAlgorithm }, ref) => {
+const AlgEditor = forwardRef<AlgEditorHandle, Props>(({ initialValue, puzzle = '3x3', formatInitialAlg, formatInitialHtml, caseContext, renderOrientation = rows => rows, renderRows, renderBeforeAdd, initialInvalid, oriNames, mirror, mirrorPending, mirrorError, reviewGenerated, onCurrentAlgChange, onCursorMoveCount, onChange, selectedAlgorithms, onSelectAlgorithm }, ref) => {
   useTranslation(); // subscribe to language changes; text via tr()
   const [layout, setLayout] = useState<Row[][]>(() => {
     const src = initialValue.length === 0
@@ -179,6 +181,12 @@ const AlgEditor = forwardRef<AlgEditorHandle, Props>(({ initialValue, puzzle = '
     const entry = handle ? editedAlgEntry(original, formatInitialAlg?.(row.alg) ?? row.alg, initialHtmlOf(row), handle.getText(), handle.getHtml()) : original;
     return puzzle === '3x3' ? canonicalizeInitialU2(entry) : entry;
   };
+  const generatedDraftChanged = (row: Row) => {
+    if (!reviewGenerated || !row.gen || editedText[row.uid] === undefined) return false;
+    const shown = formatInitialAlg?.(row.alg) ?? row.alg;
+    if (editedText[row.uid] !== shown) return true;
+    return readEntry(row).algHtml !== row.algHtml;
+  };
   const keyboardTargetRef = useMemo(
     () => ({ current: focusedUid ? (elements.current.get(focusedUid) ?? null) : null }),
     [focusedUid],
@@ -201,6 +209,7 @@ const AlgEditor = forwardRef<AlgEditorHandle, Props>(({ initialValue, puzzle = '
   }, [currentAlg, focusedUid, layout, onCurrentAlgChange]);
 
   useImperativeHandle(ref, () => ({
+    hasPendingMirrorEdit: () => layout.some(rows => rows.some(generatedDraftChanged)),
     getValue: (): AlgEntry[][] =>
       layout.map(ori =>
         ori.map(readEntry),
@@ -253,6 +262,16 @@ const AlgEditor = forwardRef<AlgEditorHandle, Props>(({ initialValue, puzzle = '
       const entry = readEntry(row);
       return entry.alg.trim() ? [entry] : [];
     }));
+
+  // Preview only while reviewing a draft. The server also aligns the generated
+  // moves to the case setup, so this preview is explicitly before AUF alignment.
+  const reviewResults = useMemo(() => {
+    if (!mirror || !layout.some(rows => rows.some(generatedDraftChanged))) return null;
+    const self = { id: mirror.selfId, algs: snapshot() };
+    return regenerateMirrorAlgs(self, mirror.partner, initialValue).algsById.get(self.id);
+    // Input handles contain the current text and marks; editedText signals either edit.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mirror, layout, editedText, initialValue, reviewGenerated]);
 
   const [pending, setPending] = useState<PendingRemoval | null>(null);
 
@@ -311,6 +330,19 @@ const AlgEditor = forwardRef<AlgEditorHandle, Props>(({ initialValue, puzzle = '
             const bad = invalid.get(row.uid);
             const initialText = formatInitialAlg?.(row.alg || '') ?? (row.alg || '');
             const currentText = editedText[row.uid] ?? initialText;
+            const reviewing = generatedDraftChanged(row);
+            const regenerated = reviewing && row.src && reviewResults?.[oi]?.find(entry =>
+              entry.gen === row.gen && entry.src?.id === row.src?.id &&
+              entry.src?.ori === row.src?.ori && entry.src?.i === row.src?.i);
+            const expectedText = regenerated ? (formatInitialAlg?.(regenerated.alg) ?? regenerated.alg) : undefined;
+            const src = row.src;
+            const selfId = mirror?.selfId ?? caseContext?.caseObj.id;
+            const sourceViews = src && (src.id === selfId ? initialValue
+              : src.id === mirror?.partner.id ? mirror.partner.algs : undefined);
+            const sourceEntry = src && sourceViews?.[src.ori]?.[src.i];
+            const sourceName = src && (src.id === selfId ? mirror?.selfName ?? caseContext?.caseObj.name
+              : src.id === mirror?.partner.id ? mirror.partner.name : undefined);
+            const source = src && [sourceName, VIEWS[src.ori]].filter(Boolean).join(' · ');
             return (
               <SortableAlgRow key={row.uid} id={row.uid} draggable={!!caseContext}>{dragHandle => <>
               <AlgFormulaRow tags={row.tags} selected={selectedAlgorithms?.[oi] === row.alg} actions={
@@ -411,6 +443,24 @@ const AlgEditor = forwardRef<AlgEditorHandle, Props>(({ initialValue, puzzle = '
                   }}
                 />
               </AlgFormulaRow>
+                {reviewGenerated && row.gen && (isFocused || reviewing) && <div className="alg-alg-note alg-generated-notice" role="status">
+                  <div>{tr({ zh: '源公式', en: 'Source algorithm' })}{source && ` · ${source}`} {sourceEntry && !sourceEntry.gen
+                    ? <code>{sourceEntry.alg}</code>
+                    : tr({ zh: mirrorPending ? '正在加载…' : '暂时无法读取', en: mirrorPending ? 'Loading…' : 'Currently unavailable' })}</div>
+                  <div>{tr({ zh: '保存时会根据这条源公式重新生成当前公式。', en: 'Saving regenerates this row from the source algorithm.' })}</div>
+                  {reviewing && <>
+                    <div>{tr({ zh: '已暂停保存，你的修改仍在输入框中。', en: 'Saving is paused. Your edit is still in the field.' })}</div>
+                    {expectedText !== undefined ? <div>{expectedText !== currentText
+                        ? tr({ zh: '重算写法与你的输入不同（对齐前）', en: 'Regeneration differs from your edit (before alignment)' })
+                        : tr({ zh: '预计重算（对齐前）', en: 'Expected before alignment' })} <code>{expectedText}</code></div>
+                      : <div>{tr({ zh: '暂时无法确认重算后的写法。', en: 'The regenerated notation cannot be confirmed yet.' })}</div>}
+                    <button type="button" onClick={() => {
+                      const uid = newUid();
+                      setLayout(groups => groups.map(rows => rows.map(item => item.uid === row.uid ? { ...item, uid } : item)));
+                      onChange?.();
+                    }}>{tr({ zh: '撤回本行修改', en: 'Undo this row edit' })}</button>
+                  </>}
+                </div>}
                 {bad && (
                   <div className="alg-editor-row-error">
                     <AlertTriangle size={12} />

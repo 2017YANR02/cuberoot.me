@@ -1,11 +1,12 @@
 'use client';
 
+import { useId } from 'react';
 import { Shuffle, AlertTriangle } from '@app-foundation/icons/lucide';
 import type { AlgEntry, AlgPuzzle } from '@cuberoot/shared/alg';
 import { formatScrambleForEvent } from '@cuberoot/shared/sq1-notation';
 import { AlgFormulaReadRow } from '@/components/AlgFormulaRow';
 import AlgMirrorPanel, { supportsAlgMirrorPreview } from '@/components/AlgMirrorPanel';
-import { MoreTogglePanel } from '@/components/MoreToggle';
+import MoreToggle, { MoreTogglePanel } from '@/components/MoreToggle';
 import { caseAlgIssue } from '@/lib/alg_case_alignment';
 import { caseViewAlg, displayCaseAlg, displayCaseAlgHtml, type CaseViewAngle } from '@/lib/alg_display';
 import { consistentAlgEntry, sanitizeAlgHtml } from '@/lib/alg_html';
@@ -37,7 +38,7 @@ export function AlgCaseSetupRow({ puzzle, setup, sq1NotationMode = 'compact', se
           activate();
         }
       } : undefined}>
-      <Shuffle size={13} className="alg-case-icon" aria-label={tr({ zh: '打乱', en: 'Setup' })} />
+      <Shuffle className="alg-case-icon" aria-label={tr({ zh: '打乱', en: 'Setup' })} />
       <code>{text}</code>
       {(issue || note) && <span className="alg-alg-note">{issue || note}</span>}
     </div>
@@ -45,7 +46,7 @@ export function AlgCaseSetupRow({ puzzle, setup, sq1NotationMode = 'compact', se
 }
 
 /** 可播放的公式行:切换同一朝向旁边的共享播放器。 */
-export function AlgCaseReadRow({ entry, puzzle, set, mirror, ori = 0, viewAngle = 'default', sq1NotationMode = 'compact', sourceKarnaukh, invalid, selected = false, actionsVisible = false, onSelect }: {
+export function AlgCaseReadRow({ entry, puzzle, set, mirror, ori = 0, viewAngle = 'default', sq1NotationMode = 'compact', sourceKarnaukh, invalid, selected = false, actionsVisible = false, onToggleActions, onSelect }: {
   entry: AlgEntry; puzzle: AlgPuzzle;
   set: string;
   /** 复用情况关系的目标；有链接则跳页，嵌入场景沿用宿主的切换回调。 */
@@ -59,6 +60,7 @@ export function AlgCaseReadRow({ entry, puzzle, set, mirror, ori = 0, viewAngle 
   invalid?: string;
   selected?: boolean;
   actionsVisible?: boolean;
+  onToggleActions?: () => void;
   onSelect?: () => void;
 }) {
   entry = consistentAlgEntry(entry);
@@ -71,33 +73,32 @@ export function AlgCaseReadRow({ entry, puzzle, set, mirror, ori = 0, viewAngle 
     : null;
   const shownText = sq1Notation ? tr(sq1Notation) : shown;
   const isKarnaukh = puzzle === 'sq1' && sq1NotationMode === 'karnaukh';
+  const panelId = useId();
+  const canExpand = selected && onToggleActions && supportsAlgMirrorPreview(puzzle) && !issue;
+  const formula = <>
+    {invalidReason && <AlertTriangle size={13} className="alg-alg-invalid-icon" aria-label={invalidReason} />}
+    <span className={isKarnaukh ? 'is-karnaukh' : undefined}>
+      {sq1Notation
+        ? shownText
+        : entry.algHtml && viewAngle === 'default' && puzzle !== 'sq1'
+        ? <span dangerouslySetInnerHTML={{ __html: sanitizeAlgHtml(displayCaseAlgHtml(puzzle, set, entry.algHtml)) }} />
+        : shown}
+      {!sourceKarnaukh && entry.note && <span className="alg-alg-note">({tr(entry.note)})</span>}
+      {issue && <span className="alg-alg-note">{tr({ zh: '（原公式与本图不匹配）', en: '(Source algorithm does not match this case)' })}</span>}
+    </span>
+  </>;
   return (
     <>
       <AlgFormulaReadRow tags={entry.tags} selected={selected}
-        role={onSelect ? 'button' : undefined}
-        tabIndex={onSelect ? 0 : undefined}
         className={`alg-alg-row${selected ? ' is-expanded' : ''}${invalidReason ? ' is-invalid' : ''}`}
-        style={onSelect ? undefined : { cursor: 'default' }}
-        title={invalidReason}
-        aria-disabled={!!issue}
-        aria-pressed={onSelect ? selected : undefined}
-        aria-expanded={onSelect && supportsAlgMirrorPreview(puzzle) && !issue ? actionsVisible : undefined}
-        onClick={onSelect ? () => { if (!issue) onSelect(); } : undefined}
-        onKeyDown={onSelect ? (e) => { if (e.target === e.currentTarget && !issue && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onSelect(); } } : undefined}
-      >
-        {invalidReason && <AlertTriangle size={13} className="alg-alg-invalid-icon" aria-label={invalidReason} />}
-        <span className={isKarnaukh ? 'is-karnaukh' : undefined}>
-          {sq1Notation
-            ? shownText
-            : entry.algHtml && viewAngle === 'default' && puzzle !== 'sq1'
-            ? <span dangerouslySetInnerHTML={{ __html: sanitizeAlgHtml(displayCaseAlgHtml(puzzle, set, entry.algHtml)) }} />
-            : shown}
-          {!sourceKarnaukh && entry.note && <span className="alg-alg-note">({tr(entry.note)})</span>}
-          {issue && <span className="alg-alg-note">{tr({ zh: '（原公式与本图不匹配）', en: '(Source algorithm does not match this case)' })}</span>}
-        </span>
+        title={invalidReason}>
+        {onSelect ? <button type="button" className="alg-case-select-formula" aria-pressed={selected}
+          disabled={!!issue} onClick={onSelect}>{formula}</button> : formula}
+        {canExpand && <MoreToggle className="alg-mirror-toggle" expanded={actionsVisible} onToggle={onToggleActions}
+          aria-controls={panelId} aria-label={tr({ zh: '镜像和旋转公式', en: 'Mirrored and rotated algorithms' })} />}
       </AlgFormulaReadRow>
       {onSelect && supportsAlgMirrorPreview(puzzle) && !issue && (
-        <MoreTogglePanel expanded={actionsVisible}>
+        <MoreTogglePanel id={panelId} expanded={selected && actionsVisible}>
           <AlgMirrorPanel alg={caseViewAlg(entry.alg, viewAngle)} algHtml={viewAngle === 'default' ? entry.algHtml : undefined} puzzle={puzzle} set={set} mirrorName={mirror?.partner} selfName={mirror?.self} ori={ori} mirrorHref={mirror?.partnerHref} selfHref={mirror?.selfHref} onMirrorSelect={mirror?.onPartnerSelect} onSelfSelect={mirror?.onSelfSelect} />
         </MoreTogglePanel>
       )}

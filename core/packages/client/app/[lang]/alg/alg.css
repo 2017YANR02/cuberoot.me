@@ -94,8 +94,34 @@
   padding: 20px 24px 12px;
   display: flex;
   align-items: center;
-  gap: 16px;
+  row-gap: 16px;
   flex-wrap: wrap;
+}
+/* Header actions share their horizontal spacing through the flex gap. */
+:is(.alg-cat-header, .alg-case-detail-head) {
+  column-gap: var(--page-toolbar-gap);
+}
+:is(.alg-cat-header, .alg-case-detail-head) :is(.page-heading, .page-heading > h1.page-heading-title) {
+  column-gap: var(--page-toolbar-gap);
+}
+:is(.alg-cat-header, .alg-case-detail-head) :is(.alg-index-progress-link, .pp-trigger, .alg-order-toggle, .alg-case-edit-toggle, .settings-popover-trigger) {
+  padding-inline: 0;
+  border-inline-width: 0;
+}
+@media (pointer: fine) {
+  :is(.alg-cat-header, .alg-case-detail-head) .settings-popover-trigger {
+    width: auto;
+  }
+}
+.alg-cat-header--list {
+  align-items: flex-start;
+}
+.alg-cat-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: inherit;
+  min-width: 0;
 }
 .f2l-slot-selector.alg-category-slot-picker {
   margin-inline-start: auto;
@@ -105,10 +131,44 @@
   flex-basis: 100%;
 }
 
-.alg-cat-header--puzzle :is(.alg-train-cta, .alg-index-progress-link, .alg-admin-validate-btn) {
-  font-size: 16px;
-  font-weight: 500;
-  line-height: 1.5;
+.alg-case-list :is(.alg-case-name, .alg-case-standard, .alg-alg-row),
+.alg-subgroup-title,
+.alg-card .alg-card-title,
+.alg-set-section-heading h2,
+.alg-set-section-heading .alg-index-progress-link,
+:is(.alg-cat-header, .alg-case-detail-head) :is(.pp .pp-popup, .settings-popover .settings-popover-panel),
+:is(.alg-cat-header, .alg-case-detail-head) .page-heading > h1.page-heading-title,
+:is(.alg-cat-header, .alg-case-detail-head) :is(.alg-train-cta, .alg-recog-cta, .alg-index-progress-link, .alg-back, .alg-admin-add-btn, .alg-order-toggle, .settings-popover-trigger, .back-home, .pp-trigger) {
+  font-size: var(--page-heading-font-size);
+  font-weight: 300;
+}
+/* Use the active site palette even when the OS appearance differs. */
+:is(.alg-cat-header, .alg-case-detail-head) {
+  color-scheme: var(--site-color-scheme);
+  --alg-action-hover: light-dark(var(--foreground), white);
+}
+:is(.alg-cat-header, .alg-case-detail-head) :is(.alg-train-cta, .alg-recog-cta, .alg-index-progress-link, .alg-back, .alg-admin-add-btn, .alg-order-toggle, .settings-popover-trigger, .back-home, .pp-trigger, .pp-item) {
+  color: var(--muted-foreground);
+  &:is(:hover, :focus-visible) { color: var(--alg-action-hover); }
+}
+:is(.alg-cat-header, .alg-case-detail-head) .pp-popup :is(.pp-item, .pp-group-title, .pp-item-icon) {
+  font-size: inherit;
+  font-weight: inherit;
+}
+:is(.alg-cat-header, .alg-case-detail-head) .pp-item .pp-item-icon {
+  color: inherit;
+}
+:is(.alg-cat-header, .alg-case-detail-head) .pp-popup .pp-submenu-arrow {
+  width: 1em;
+  height: 1em;
+}
+:is(.alg-cat-header, .alg-case-detail-head) .pp-trigger :is(.pp-trigger-label, .pp-trigger-icon) {
+  font-size: inherit;
+  font-weight: inherit;
+}
+:is(.alg-cat-header, .alg-case-detail-head) :is(.alg-order-toggle, .alg-admin-add-btn, .settings-popover-trigger, .back-home, .alg-back, .alg-meta-head-open) > svg {
+  width: 1em;
+  height: 1em;
 }
 
 .alg-back {
@@ -167,7 +227,6 @@
 }
 .alg-set-section-heading h2 {
   margin: 0;
-  font-size: 18px;
 }
 .alg-ls-guide {
   max-width: 720px;
@@ -383,8 +442,6 @@
   padding: 16px 24px 0;
 }
 .alg-subgroup-title {
-  font-size: 14px;
-  font-weight: 600;
   color: var(--muted-foreground);
   margin: 16px 0 10px;
   letter-spacing: 0.04em;
@@ -513,7 +570,7 @@
 }
 .alg-group-covers > .alg-card .alg-card-thumb { min-height: 0; }
 .alg-group-covers > .alg-card:hover { transform: none; }
-.alg-group-covers > .alg-card .alg-card-title { font-size: 16px; font-weight: 700; letter-spacing: normal; }
+.alg-group-covers > .alg-card .alg-card-title { letter-spacing: normal; }
 .alg-group-covers > .alg-card .alg-card-foot,
 .alg-group-section .alg-case-list.is-cards .alg-case-name { min-height: 24px; line-height: 24px; }
 .alg-group-section .alg-case-cube { line-height: 0; }
@@ -704,6 +761,13 @@ body:where(:not([data-site-scenery]), [data-site-scenery='transparent']) .alg-ca
   border: 0;
   border-radius: 0;
 }
+.alg-case-figure {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
 .alg-case-cube {
   flex: 0 0 auto;
 }
@@ -725,10 +789,11 @@ body:where(:not([data-site-scenery]), [data-site-scenery='transparent']) .alg-ca
 .alg-case-detail-link:hover,
 .alg-case-detail-link:focus-visible {
   color: var(--accent);
-}
-.alg-case-detail-link:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 3px;
+
+  & > code,
+  & > svg {
+    color: inherit;
+  }
 }
 .alg-thumb-rotate {
   appearance: none;
@@ -741,10 +806,6 @@ body:where(:not([data-site-scenery]), [data-site-scenery='transparent']) .alg-ca
   z-index: 3;
   cursor: pointer;
   touch-action: manipulation;
-}
-.alg-thumb-rotate:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 3px;
 }
 .alg-thumb-rotate:disabled { cursor: progress; }
 .alg-case-cube.is-dual {
@@ -769,6 +830,21 @@ body:where(:not([data-site-scenery]), [data-site-scenery='transparent']) .alg-ca
 /* F2L 字母命名（A+/A-/...）主位 + 原 1..41 编号小字。 */
 .alg-case-letter {
   font-weight: 700;
+}
+.alg-case-list :is(.alg-case-letter, .alg-case-index, .alg-case-standard code) {
+  font-weight: inherit;
+}
+.alg-case-list .alg-case-standard {
+  justify-content: flex-start;
+  text-align: start;
+}
+.alg-case-list .alg-case-standard code {
+  flex: 0 1 auto;
+  margin: 0;
+  line-height: inherit;
+}
+.alg-case-list :is(.alg-case-standard code, .alg-alg-text) {
+  font-family: ui-monospace, var(--font-mono, Consolas, monospace);
 }
 .alg-case-index {
   font-size: 12px;
@@ -817,13 +893,14 @@ body:where(:not([data-site-scenery]), [data-site-scenery='transparent']) .alg-ca
   color: var(--muted-foreground);
 }
 .alg-case-icon {
+  width: 1em;
+  height: 1em;
   flex-shrink: 0;
-  margin-top: 2px;
   color: var(--faint-foreground);
 }
 .alg-case-standard code {
   font-family: Consolas, monospace;
-  font-size: 12px;
+  font-size: inherit;
   color: var(--foreground);
   background: none;
   padding: 0;
@@ -831,27 +908,6 @@ body:where(:not([data-site-scenery]), [data-site-scenery='transparent']) .alg-ca
   word-break: break-word;
   flex: 1;
   min-width: 0;
-}
-.alg-formula-copy {
-  appearance: none;
-  border: 0;
-  padding: 0;
-  background: none;
-  font: inherit;
-  color: inherit;
-  text-align: left;
-  cursor: pointer;
-  min-width: 0;
-}
-.alg-case-standard.alg-formula-copy {
-  width: 100%;
-}
-.alg-formula-copy:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 3px;
-}
-.alg-formula-copy:disabled {
-  cursor: not-allowed;
 }
 /* 打乱行的复制按钮:行是 align-items:flex-start(打乱会折行),按钮得自己贴顶,
    否则长打乱折成两行时它会掉到中间。 */
@@ -893,6 +949,14 @@ body:where(:not([data-site-scenery]), [data-site-scenery='transparent']) .alg-ca
   overflow-wrap: anywhere;
   word-break: break-word;
 }
+.alg-case-list .alg-alg-row {
+  justify-content: flex-start;
+}
+.alg-case-detail-link.alg-alg-text {
+  flex: 0 1 auto;
+  display: block;
+  min-width: 0;
+}
 .alg-alg-text.is-karnaukh {
   white-space: pre-line;
 }
@@ -908,6 +972,10 @@ body:where(:not([data-site-scenery]), [data-site-scenery='transparent']) .alg-ca
   font-size: 11px;
   font-style: italic;
   white-space: pre-line;
+}
+.alg-generated-notice {
+  color: #ff0000;
+  font-style: normal;
 }
 .alg-alg-text u,
 .alg-mirror-alg u {
@@ -1013,7 +1081,6 @@ body:where(:not([data-site-scenery]), [data-site-scenery='transparent']) .alg-ca
   font-size: 0.85rem;
 }
 .alg-case-inline-editor .alg-editor-input:hover { border-color: var(--border-default); }
-.alg-case-inline-editor .alg-editor-input:focus { border-color: var(--accent); }
 .alg-case-inline-editor .alg-editor-tools { max-width: 250px; }
 .alg-case-inline-editor .alg-alg-sortable { display: block; padding-left: 18px; margin-bottom: 6px; }
 /* Align with the input's first text line (1px border + 6px padding), even when it wraps. */
@@ -1054,11 +1121,7 @@ body:where(:not([data-site-scenery]), [data-site-scenery='transparent']) .alg-ca
   white-space: pre-wrap;
   word-break: break-word;
 }
-.alg-editor-input:focus {
-  border-color: var(--accent);
-}
-/* 保存时没过校验的那一行 —— 红框 + 行下写清楚为什么。
-   比 :focus 那条更具体,所以点进去改的时候红框还在(改动了才摘掉)。 */
+/* 校验未通过时用红框和行下说明标出原因。 */
 .alg-editor-row.is-invalid .alg-editor-input {
   border-color: var(--destructive);
   background: color-mix(in srgb, var(--destructive) 6%, var(--background));
@@ -1412,13 +1475,21 @@ a.alg-community-author:hover {
   .alg-bento .alg-card-foot,
   .alg-subgroup-grid .alg-card-foot { gap: 2px 4px; }
   .alg-bento .alg-card-title,
-  .alg-subgroup-grid .alg-card-title { font-size: 12px; letter-spacing: 0; }
+  .alg-subgroup-grid .alg-card-title { letter-spacing: 0; }
   .alg-subgroup-grid .alg-card-sub { font-size: 10px; }
   .alg-subgroup-grid .alg-card-chevron { top: 4px; left: 4px; }
 }
 
 /* ─── Admin alg case editor (modal) ─── */
-.alg-admin-add-btn,
+.alg-admin-add-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  background: transparent;
+  border: 0;
+  padding: 2px 0;
+  cursor: pointer;
+}
 .alg-admin-edit-btn {
   display: inline-flex; align-items: center; gap: 4px;
   background: color-mix(in srgb, var(--foreground) 8%, transparent);
@@ -1428,14 +1499,10 @@ a.alg-community-author:hover {
   font-size: 0.78rem; cursor: pointer;
   transition: background 0.15s, border-color 0.15s;
 }
-.alg-admin-add-btn:hover,
 .alg-admin-edit-btn:hover {
   background: color-mix(in srgb, var(--foreground) 16%, transparent);
   border-color: color-mix(in srgb, var(--foreground) 55%, transparent);
 }
-.alg-admin-add-btn.alg-admin-validate-btn { background: transparent; border-color: transparent; }
-.alg-admin-add-btn.alg-admin-validate-btn:hover { background: color-mix(in srgb, var(--foreground) 8%, transparent); }
-.alg-admin-validate-btn:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .alg-admin-edit-btn {
   margin-left: 6px; padding: 2px 4px;
 }
@@ -1547,7 +1614,6 @@ a.alg-community-author:hover {
 .alg-list-settings .settings-popover-panel {
   max-height: min(80dvh, 640px);
   overflow-y: auto;
-  font-size: 14px;
 }
 .alg-list-settings :is(.alg-list-settings-label, .alg-view-angle, .alg-optimal-filter-label, .alg-header-select, .alg-notation-style-select, .alg-pdf-btn, .alg-filter-clear) {
   font-size: inherit;
@@ -2008,7 +2074,7 @@ a.alg-community-author:hover {
 .alg-case-detail-head {
   display: flex;
   align-items: center;
-  gap: 16px;
+  row-gap: 16px;
   flex-wrap: wrap;
 }
 .alg-case-edit-toggle {
@@ -2026,8 +2092,8 @@ a.alg-community-author:hover {
 }
 .alg-case-edit-toggle:hover,
 .alg-case-edit-toggle[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
-.alg-case-edit-toggle:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .alg-case-edit-toggle:disabled { opacity: .5; cursor: wait; }
+.alg-case-detail-head > .alg-case-edit-toggle { margin-inline-start: auto; }
 .alg-order-toggle {
   display: inline-flex;
   align-items: center;
@@ -2041,7 +2107,6 @@ a.alg-community-author:hover {
 }
 .alg-order-toggle[aria-pressed="true"], .alg-order-toggle:hover { color: var(--accent); }
 .alg-order-toggle:disabled { opacity: .4; cursor: default; }
-.alg-order-toggle:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 :is(.alg-cat-title, .alg-case-detail-title) .timer-practice-control { font: inherit; }
 .alg-case-details-tabs { min-width: 0; margin-top: 24px; }
 .alg-case-details-tabs > [role="tablist"] { display: flex; gap: 20px; margin-bottom: 16px; }
@@ -2055,7 +2120,6 @@ a.alg-community-author:hover {
   cursor: pointer;
 }
 .alg-case-details-tabs [role="tab"][aria-selected="true"] { border-bottom-color: var(--accent); color: var(--foreground); }
-.alg-case-details-tabs [role="tab"]:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
 .alg-case-details-viewport { overflow: hidden; }
 .alg-case-details-track { display: flex; align-items: flex-start; transition: transform 220ms ease; }
 .alg-case-details-track > [role="tabpanel"] { box-sizing: border-box; flex-shrink: 0; min-width: 0; height: 0; overflow: hidden; visibility: hidden; }
@@ -2093,12 +2157,10 @@ a.alg-community-author:hover {
   font-size: 14px;
 }
 a.alg-case-navigation-link:hover { color: var(--accent); }
-a.alg-case-navigation-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 a.alg-case-navigation-link:active { transform: scale(.97); }
 .alg-case-navigation-link[aria-disabled="true"] { opacity: .4; }
 .alg-case-detail-title {
   margin: 0;
-  font-size: 1.1rem;
   display: inline-flex;
   align-items: center;
 }
@@ -2231,25 +2293,21 @@ a.alg-case-navigation-link:active { transform: scale(.97); }
 }
 .alg-case-detail-ori-algs {
   min-width: 0;
-  --alg-case-detail-formula-size: 1.125rem;
+  --alg-case-detail-formula-size: var(--page-heading-font-size);
   --alg-case-detail-formula-indent: 32px;
 }
-.alg-case-detail-ori-algs .alg-case-icon {
-  width: var(--alg-ui-size);
-  height: var(--alg-ui-size);
-  align-self: center;
-  margin-top: 0;
+.alg-case-detail-ori-algs :is(.alg-case-standard-detail, .alg-admin-setup-label > span:first-child) {
+  font-size: var(--alg-case-detail-formula-size);
 }
 .is-f2l-orientation-grid .alg-case-detail-ori-algs { --alg-case-detail-formula-indent: 0px; }
 .alg-case-detail-ori-algs .alg-case-standard-detail,
 .alg-case-inline-editor .alg-case-detail-ori-algs .alg-admin-setup-label {
   display: grid;
-  grid-template-columns: 24px minmax(0, 1fr) auto;
+  grid-template-columns: var(--alg-case-detail-formula-size) minmax(0, 1fr) auto;
   column-gap: 8px;
   align-items: center;
 }
 .alg-case-detail-ori-algs .alg-admin-setup-label > span:first-child { display: flex; align-items: center; }
-.alg-case-detail-ori-algs .alg-admin-setup-label > span:first-child svg { width: var(--alg-ui-size); height: var(--alg-ui-size); }
 .alg-case-detail-ori-algs .alg-admin-setup-label > :is(.vkb, .vkb-suggest-bar) { grid-column: 2 / -1; }
 .alg-case-detail-ori-algs .alg-case-standard-detail .alg-case-icon {
   justify-self: start;
@@ -2362,7 +2420,7 @@ a.alg-case-navigation-link:active { transform: scale(.97); }
     padding: 12px;
     gap: 10px;
   }
-  .alg-case-detail-head { gap: 10px; }
+  .alg-case-detail-head { row-gap: 10px; }
   .alg-case-detail-head .alg-recog-cta {
     display: inline-flex;
     min-inline-size: 44px;
@@ -2392,7 +2450,7 @@ a.alg-case-navigation-link:active { transform: scale(.97); }
     grid-column: 1 / -1;
     min-width: 0;
   }
-  .alg-case-detail-head { gap: 10px; }
+  .alg-case-detail-head { row-gap: 10px; }
   .alg-case-navigation { gap: 6px; }
   .alg-case-navigation > .alg-case-slot-picker { --slot-cell-width: 44px; }
   .alg-case-detail-lean-algs.is-paired-player.is-f2l-orientation-grid:not(.is-editing) {
@@ -2477,7 +2535,6 @@ a.alg-case-navigation-link:active { transform: scale(.97); }
   color: var(--foreground);
 }
 .alg-case-inline-editor .alg-admin-setup-textarea:hover { border-color: var(--border-default); }
-.alg-case-inline-editor .alg-admin-setup-textarea:focus { border-color: var(--accent); }
 .alg-case-inline-editor .alg-case-detail-ori-algs .alg-admin-setup-textarea {
   border: 0;
   padding: 0;
@@ -2486,7 +2543,6 @@ a.alg-case-navigation-link:active { transform: scale(.97); }
   white-space: nowrap;
 }
 .alg-case-inline-editor .alg-case-detail-ori-algs .alg-admin-setup-textarea:hover { outline: 1px solid var(--border-default); }
-.alg-case-inline-editor .alg-case-detail-ori-algs .alg-admin-setup-textarea:focus { outline: 1px solid var(--accent); }
 
 .alg-view-angle {
   display: inline-flex;
@@ -2734,6 +2790,8 @@ a.alg-case-navigation-link:active { transform: scale(.97); }
 
 /* ── 镜像公式行内展开(issue #40 T5 的 U1;组件 components/AlgMirrorPanel.tsx) ───────── */
 .alg-mirror-toggle {
+  appearance: none;
+  -webkit-tap-highlight-color: transparent;
   flex: none;
   display: inline-flex;
   align-items: center;
@@ -2745,7 +2803,11 @@ a.alg-case-navigation-link:active { transform: scale(.97); }
   color: var(--muted-foreground);
   border-radius: 4px;
 }
-.alg-mirror-toggle:hover { background: color-mix(in srgb, var(--foreground) 6%, transparent); color: var(--foreground); }
+.alg-formula-row .alg-mirror-toggle:is(:hover, :active, :focus, .is-open) {
+  background: transparent;
+  box-shadow: none;
+}
+.alg-mirror-toggle:hover { color: var(--foreground); }
 .alg-mirror-toggle.is-on { color: var(--accent); }
 
 /* 变换类型、公式两列对齐。 */
@@ -2766,7 +2828,6 @@ a.alg-case-navigation-link:active { transform: scale(.97); }
 .alg-mirror-line { display: contents; }
 a.alg-mirror-line { text-decoration: none; }
 button.alg-mirror-line { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: inherit; cursor: pointer; }
-:is(a, button).alg-mirror-line:focus-visible > * { text-decoration: underline; }
 .alg-mirror-label {
   flex: none;
   /* CJK 单行标签禁定宽 px —— 微信内置浏览器字体偏宽会折行 */
@@ -2862,4 +2923,20 @@ button.alg-mirror-line { padding: 0; border: 0; background: none; color: inherit
     width: min(360px, 100%, calc(50% + var(--f2l-playback-width) / 2));
     margin-inline: max(0px, calc((100% - var(--f2l-playback-width)) / 2)) 0;
   }
+}
+
+.alg-cat-actions .page-heading > .back-home {
+  width: 1em;
+  flex-basis: 1em;
+}
+@media (max-width: 600px) {
+  .alg-cat-header--list { padding-inline: 8px; }
+  .alg-cat-actions .page-heading > h1.page-heading-title { flex-wrap: nowrap; }
+  .alg-cat-actions :is(.alg-train-cta, .alg-recog-cta, .alg-admin-add-btn, .alg-order-toggle, .settings-popover-trigger) {
+    padding-inline: 0;
+    min-inline-size: 0;
+    inline-size: auto;
+    white-space: nowrap;
+  }
+  .alg-cat-header .alg-cat-actions .alg-list-settings .settings-popover-trigger { inline-size: 1em; }
 }

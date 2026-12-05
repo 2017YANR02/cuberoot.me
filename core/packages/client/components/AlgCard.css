@@ -51,8 +51,7 @@
   gap: 4px 8px;
 }
 .alg-card-title {
-  font-size: 15px;
-  font-weight: 600;
+  overflow-wrap: anywhere;
   letter-spacing: 0.02em;
 }
 .alg-card-sub {

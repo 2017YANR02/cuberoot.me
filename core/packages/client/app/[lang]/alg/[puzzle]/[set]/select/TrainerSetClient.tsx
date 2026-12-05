@@ -265,7 +265,7 @@ export default function TrainerSetClient() {
   return (
     <div className="trainer-root trainer-select">
       <div className="trainer-topbar">
-        {(!trainingHost || scopeSlug) && <span style={{ fontSize: '1.1rem', fontWeight: 600 }}>
+        {(!trainingHost || scopeSlug) && <span>
           {!trainingHost && `${puzzle} · ${tr(meta)}`}
           {scopeSlug && `${trainingHost ? '' : ' · '}${setSlug === 'zbll' ? displayZbllToken(scopeSlug) : scopeSlug.toUpperCase()}`}
         </span>}

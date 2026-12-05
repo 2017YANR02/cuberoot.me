@@ -383,13 +383,6 @@ export default function AlgPuzzleClient({ initialCatalog = null }: { initialCata
     <div className="alg-root">
       <div className="alg-cat-header alg-cat-header--puzzle">
         <PageHeading titleClassName="alg-cat-title">{tr({ zh: '公式库', en: 'Algorithm DB' })}</PageHeading>
-        {isAdmin && <Tooltip content={editingOrder ? tr({ zh: '完成排序', en: 'Finish reordering' }) : tr({ zh: '编辑排序', en: 'Edit order' })}>
-          {tip => <button {...tip} type="button" className="alg-order-toggle" aria-pressed={editingOrder}
-            aria-label={editingOrder ? tr({ zh: '完成排序', en: 'Finish reordering' }) : tr({ zh: '编辑排序', en: 'Edit order' })}
-            disabled={picking} onClick={() => setEditingOrder(value => !value)}>
-            {editingOrder ? <Check size={17} /> : <Pencil size={17} />}
-          </button>}
-        </Tooltip>}
         {/* 项目切换:原落地页那一排卡片压成一个下拉,每项仍是真链接 */}
         <AlgPuzzlePicker
           current={puzzle}
@@ -423,6 +416,13 @@ export default function AlgPuzzleClient({ initialCatalog = null }: { initialCata
             { label: tr({ zh: '全库', en: 'Entire library' }), scope: { kind: 'all' } },
           ]}
         />
+        {isAdmin && <Tooltip content={editingOrder ? tr({ zh: '完成排序', en: 'Finish reordering' }) : tr({ zh: '编辑排序', en: 'Edit order' })}>
+          {tip => <button {...tip} type="button" className="alg-order-toggle" aria-pressed={editingOrder}
+            aria-label={editingOrder ? tr({ zh: '完成排序', en: 'Finish reordering' }) : tr({ zh: '编辑排序', en: 'Edit order' })}
+            disabled={picking} onClick={() => setEditingOrder(value => !value)}>
+            {editingOrder ? <Check size={17} /> : <Pencil size={17} />}
+          </button>}
+        </Tooltip>}
       </div>
 
       {puzzle === 'sq1' && <Sq1ToolNav />}

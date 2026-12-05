@@ -39,7 +39,7 @@ beforeAll(async () => {
 });
 afterAll(async () => { await browser?.close(); vi.unstubAllGlobals(); });
 
-const css = ['app/[lang]/alg/alg.css', 'components/alg-formula-row.css', 'components/alg-tag-label.css', 'components/alg-input.css', '../timer-ui/src/compact-select.css']
+const css = ['components/page-heading.css', 'app/[lang]/alg/alg.css', 'components/alg-formula-row.css', 'components/alg-tag-label.css', 'components/alg-input.css', '../timer-ui/src/compact-select.css']
   .map(path => readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '..', path), 'utf8')).join('\n');
 const entries: AlgEntry[] = [
   { alg: "U' R U R' U2 R U' R'", tags: ['beginner', 'mainstream'] },
@@ -65,6 +65,37 @@ it('opens legacy mismatched markup as the visible algorithm and saves that same 
     await act(async () => { input.focus(); input.blur(); });
     expect(input.textContent).toBe(legacy.alg);
     expect(editor!.getValue()).toEqual([[{ alg: legacy.alg, altId: legacy.altId }]]);
+  } finally { await act(async () => root.unmount()); host.remove(); }
+});
+
+it('warns before typing in a generated F2L row and keeps a signed half-turn draft pending until undone', async () => {
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  let editor: AlgEditorHandle | null = null;
+  const views: AlgEntry[][] = [[{ alg: "U2 R U2 R'", gen: 'y2', src: { id: 1, ori: 2, i: 0 } }],
+    [], [{ alg: "U2 L U2 L'" }], []];
+  try {
+    await act(async () => root.render(h(AlgEditor, {
+      ref: value => { editor = value; }, initialValue: views, reviewGenerated: true,
+      mirror: { selfId: 1, selfName: 'A+', partner: { id: 2, name: 'A-', algs: [[], [], [], []] } },
+    })));
+    const input = host.querySelector<HTMLElement>('[contenteditable="true"]')!;
+    await act(async () => input.focus());
+    expect(host.textContent).toContain('Source algorithm · A+ · BL');
+    expect(host.querySelector('[role="status"] code')?.textContent).toBe(views[2][0].alg);
+    expect(editor!.hasPendingMirrorEdit()).toBe(false);
+    await act(async () => {
+      input.textContent = "U2 R U2' R'";
+      input.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: "'" }));
+    });
+    expect(host.textContent).toContain('Saving is paused');
+    expect(Array.from(host.querySelectorAll('[role="status"] code'), el => el.textContent)).toEqual([views[2][0].alg, "U2 R U2' R'"]);
+    expect(editor!.hasPendingMirrorEdit()).toBe(true);
+    expect(editor!.getValue()[0][0].alg).toBe("U2 R U2' R'");
+    await act(async () => host.querySelector<HTMLButtonElement>('[role="status"] button')!.click());
+    expect(editor!.hasPendingMirrorEdit()).toBe(false);
+    expect(editor!.getValue()[0][0].alg).toBe(views[0][0].alg);
   } finally { await act(async () => root.unmount()); host.remove(); }
 });
 
@@ -133,8 +164,8 @@ for (const { width, touch } of [{ width: 260, touch: true }, { width: 390, touch
     // These fixtures must never reach production, including accidental future fetches.
     await page.route('**/*', route => route.abort());
     try {
-      const show = async (editing: boolean, toolsOpen = false) => {
-        const html = await markup(editing, grouped, selected, false, toolsOpen);
+      const show = async (editing: boolean, toolsOpen = false, rowSelected = selected) => {
+        const html = await markup(editing, grouped, rowSelected, false, toolsOpen);
         await page.setContent(`<meta name="viewport" content="width=device-width, initial-scale=1"><style>${css}</style><style>
           body { margin: 16px; font-family: Arial, sans-serif; }
           .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -145,8 +176,15 @@ for (const { width, touch } of [{ width: 260, touch: true }, { width: 390, touch
         return measure(page);
       };
       const reading = await show(false);
+      const normalWeightLayout = selected ? await show(false, false, false) : reading;
       const editing = await show(true);
-      expect(editing).toEqual(reading);
+      expect(editing).toEqual(normalWeightLayout);
+      const dots = page.locator('.alg-editor-tools-toggle').first();
+      expect(await dots.evaluate(el => getComputedStyle(el).opacity)).toBe(touch ? '1' : '0');
+      if (!touch) {
+        await page.locator('.alg-editor-input').first().hover();
+        expect(await dots.evaluate(el => getComputedStyle(el).opacity)).toBe('1');
+      }
       expect(reading.rows).toHaveLength(3);
       expect(reading.rows.filter(row => row.icon)).toHaveLength(2);
       expect(reading.rows.filter(row => row.icon).map(row => row.icon!.slice(2))).toEqual([[14, 14], [14, 14]]);

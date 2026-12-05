@@ -21,7 +21,7 @@ export const TUTORIAL_PUZZLE_PICKER_IDS = [...ALG_PUZZLE_PICKER_IDS, 'ivy'] as c
 function algPuzzleGroups(isZh: boolean, groupLabel?: string, includeIvy = false): readonly PuzzlePickerGroup[] {
   return [{
     id: 'algorithm-puzzles',
-    label: groupLabel ?? tr({ zh: '公式库项目', en: 'Algorithm puzzles' }),
+    label: groupLabel ?? '',
     items: [
       ...ALG_PUZZLES.map((p) => ({
         id: p,

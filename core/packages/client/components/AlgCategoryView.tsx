@@ -25,7 +25,7 @@ import { parseAsBoolean, parseAsInteger, parseAsString, parseAsStringEnum } from
 import { useTrainingQueryState as useQueryState, useTrainingQueryStates as useQueryStates, useTrainingRouter } from '@/lib/training-host';
 import Link from '@/components/AppLink';
 import { useTranslation } from 'react-i18next';
-import { Shuffle, Plus, ShieldCheck, AlertTriangle, HelpCircle, Pencil, Check } from '@app-foundation/icons/lucide';
+import { Shuffle, Plus, AlertTriangle, HelpCircle, Pencil, Check } from '@app-foundation/icons/lucide';
 import { Tooltip } from '@/components/Tooltip';
 import { TimerPracticeContentPicker } from '@cuberoot/timer-ui';
 import { segToEvent } from '@cuberoot/shared/timer';
@@ -72,7 +72,6 @@ import AlgPdfButton from '@/components/AlgPdfButton';
 import AlgImageDownloadButton from '@/components/AlgImageDownloadButton';
 import { caseImageBatch } from '@/lib/alg-case-images';
 import { algSheetFromCases, type FromCasesOptions } from '@/lib/alg_pdf/from_cases';
-import { useCopy } from '@/hooks/useCopy';
 import { listSubmissions } from '@/lib/alg_api';
 import { reorderCases, reorderCaseAlgs, rotateCaseClockwise } from '@/lib/alg_sets_api';
 import { hasAdminAccess, useAuthUser } from '@/lib/auth-store';
@@ -217,31 +216,28 @@ const RECOGNIZE_SETS_3X3 = new Set(['oll', 'pll', 'coll', 'ell', 'zbll', '1lll']
 const ZBLL_DIAGRAM_MODES = ['full', 'simplified', 'dual'] as const;
 type ZbllDiagramMode = (typeof ZBLL_DIAGRAM_MODES)[number];
 
-/** 打乱行。复制的是**屏幕上这一条**(含当前记号模式),不是库里的原文。 */
-function SetupLine({ puzzle, setup, notationStyle, sq1NotationMode = 'compact' }: {
+function SetupLine({ href, puzzle, setup, notationStyle, sq1NotationMode = 'compact' }: {
+  href: string;
   puzzle: string;
   setup: string;
   notationStyle: AlgNotationStyle;
   sq1NotationMode?: Sq1NotationMode;
 }) {
-  const { copy } = useCopy();
   const sq1Text = puzzle === 'sq1' ? sq1NotationText(setup, sq1NotationMode) : null;
   const text = sq1Text
     ? tr(sq1Text)
     : formatAlgNotation(formatScrambleForEvent(puzzle, setup), notationStyle);
   return (
-    <button type="button" className="alg-case-standard alg-formula-copy"
-      onClick={event => { event.stopPropagation(); copy(text); }}
-      title={tr({ zh: '点击复制打乱', en: 'Click to copy setup' })}
-    >
-      <Shuffle size="1em" className="alg-case-icon" aria-label={tr({ zh: '打乱', en: 'Setup' })} />
+    <Link href={href} prefetch={false} className="alg-case-detail-link alg-case-standard">
+      <Shuffle className="alg-case-icon" aria-label={tr({ zh: '打乱', en: 'Setup' })} />
       <code>{text}</code>
-    </button>
+    </Link>
   );
 }
 
-function AlgRow({ entry, puzzle, set, invalid, notationStyle, viewAngle, ohHand, sq1NotationMode = 'compact', sourceKarnaukh }: {
+function AlgRow({ entry, href, puzzle, set, invalid, notationStyle, viewAngle, ohHand, sq1NotationMode = 'compact', sourceKarnaukh }: {
   entry: AlgEntry;
+  href: string;
   puzzle: AlgPuzzle; invalid?: string;
   set: string;
   notationStyle: AlgNotationStyle;
@@ -254,8 +250,7 @@ function AlgRow({ entry, puzzle, set, invalid, notationStyle, viewAngle, ohHand,
   const { alg, algHtml } = entry;
   const issue = caseAlgIssue(entry);
   invalid ||= issue;
-  const { copy } = useCopy();
-  // 列表只负责显示 / 复制,剥掉收尾 AUF；完整公式的动画统一放到 case 详情页。
+  // 列表剥掉收尾 AUF；完整公式的动画统一放到 case 详情页。
   const angledAlg = displayCaseAlg(puzzle, set, caseViewAlg(alg, viewAngle));
   const standardAlgShown = formatScrambleForEvent(puzzle, angledAlg);
   const algShown = formatAlgNotation(standardAlgShown, notationStyle);
@@ -271,9 +266,8 @@ function AlgRow({ entry, puzzle, set, invalid, notationStyle, viewAngle, ohHand,
     >
         {/* 就是这条过不了校验 —— 卡片红框只说「这张有问题」,不说是哪条 */}
         {invalid && <AlertTriangle size={13} className="alg-alg-invalid-icon" aria-label={invalid} />}
-        <button type="button" onClick={event => { event.stopPropagation(); copy(shownText); }}
-          disabled={!!issue} title={tr({ zh: '点击复制公式', en: 'Click to copy algorithm' })}
-          className={`alg-formula-copy alg-alg-text${isKarnaukh ? ' is-karnaukh' : ''}`}>
+        <Link href={href} prefetch={false}
+          className={`alg-case-detail-link alg-alg-text${isKarnaukh ? ' is-karnaukh' : ''}`}>
           {sq1Notation
             ? shownText
             : algHtml && viewAngle === 'default' && puzzle !== 'sq1' && notationStyle === 'standard'
@@ -281,7 +275,7 @@ function AlgRow({ entry, puzzle, set, invalid, notationStyle, viewAngle, ohHand,
             : algShown}
           {!sourceKarnaukh && entry.note && <span className="alg-alg-note">({tr(entry.note)})</span>}
           {issue && <span className="alg-alg-note">{tr({ zh: '（原公式与本图不匹配）', en: '(Source algorithm does not match this case)' })}</span>}
-        </button>
+        </Link>
         {entry.tags?.map(t => {
           const label = t === 'oh' && ohHand === 'right' ? OH_TAG_LABEL.right() : algTagLabel(t);
           return <span key={t} className={`alg-tag alg-tag-${t}`}><AlgTagLabel tag={t} label={label} hand={ohHand} /></span>;
@@ -1106,6 +1100,7 @@ export default function AlgCategoryView({ puzzleParam, set, subgroupParam, initi
             : defaultCardName;
           // 筛了标签就别拖:看到的是子集,拖出来的顺序对不上真实数组
           const dragAlgs = canReorder && c.id != null && !filtering && showOtherAlgs;
+          const detailHref = caseDetailHref(c);
           const rows = effectiveView === 'full' ? (showOtherAlgs ? algsForOri : algsForOri.slice(0, 1)).map((entry, displayIdx) => {
             // 校验结果 / 拖动 id 都按**未筛选**的下标走(标签筛选只是个视图)——
             // 拿对象身份换回真下标
@@ -1113,6 +1108,7 @@ export default function AlgCategoryView({ puzzleParam, set, subgroupParam, initi
             const row = (
               <AlgRow
                 entry={entry}
+                href={detailHref}
                 puzzle={puzzleParam as AlgPuzzle}
                 set={set}
                 invalid={isAdmin && c.id != null && trueIdx >= 0 ? invalidAlgs.get(`${c.id}:${oriIdx}:${trueIdx}`) : undefined}
@@ -1135,6 +1131,123 @@ export default function AlgCategoryView({ puzzleParam, set, subgroupParam, initi
               : <Fragment key={key}>{row}</Fragment>;
           }) : [];
 
+          const captionBelowCube = f2lSlots.length > 0 && !isCardsView;
+          const thumbnail = (
+            <div className={`alg-case-cube${useSvDualThumb || useZbllDualThumb ? ' is-dual' : ''}`}>
+              {useSvDualThumb ? (
+                <>
+                  {/* SV / VLS / WV 共用 /sim 的 VLS 可见区:
+                      黄色块上的非黄色贴纸置灰；外围灰色侧环不提供识别信息，直接隐藏。
+                      小图保留立体拿方，但沿用同一遮罩。 */}
+                  <SvThumbImages
+                    onRotate={isAdmin && c.id != null && canChooseViewAngle ? () => rotateCase(c) : undefined}
+                    puzzle={puzzleParam as AlgPuzzle}
+                    set={set}
+                    sticker={c.sticker}
+                    alg={firstAlg || c.setup || ''}
+                    setup={orientedSetup}
+                    largeSize={dualLargeThumbSize}
+                    smallSize={dualSmallThumbSize}
+                    simplifyRecognition={recognitionSimplified}
+                    viewAngle={effectiveViewAngle}
+                    orientation={effectiveOrientation}
+                  />
+                </>
+              ) : useZbllDualThumb ? (
+                <>
+                  <CaseThumb local
+                    onRotate={isAdmin && c.id != null && canChooseViewAngle ? () => rotateCase(c) : undefined}
+                    puzzle={puzzleParam as AlgPuzzle}
+                    set={set}
+                    sticker={c.sticker}
+                    alg={firstAlg || c.setup || ''}
+                    setup={orientedSetup}
+                    size={dualLargeThumbSize}
+                    loading="lazy"
+                    simplifyRecognition
+                    viewAngle={effectiveViewAngle}
+                    orientation={effectiveOrientation}
+                  />
+                  <CaseThumb local
+                    onRotate={isAdmin && c.id != null && canChooseViewAngle ? () => rotateCase(c) : undefined}
+                    puzzle={puzzleParam as AlgPuzzle}
+                    set={set}
+                    sticker={c.sticker}
+                    alg={firstAlg || c.setup || ''}
+                    setup={orientedSetup}
+                    size={dualSmallThumbSize}
+                    loading="lazy"
+                    viewAngle={effectiveViewAngle}
+                    orientation={effectiveOrientation}
+                  />
+                </>
+              ) : (
+                <CaseThumb local
+                    onRotate={isAdmin && c.id != null && canChooseViewAngle ? () => rotateCase(c) : undefined}
+                  puzzle={puzzleParam as AlgPuzzle}
+                  set={set}
+                  sticker={c.sticker}
+                  alg={firstAlg || c.setup || ''}
+                  setup={orientedSetup}
+                  size={accordion ? (narrow ? 60 : 110) : undefined}
+                  /* 大集只在接近视口时本地生成图，禁止移除 loading="lazy"
+                     后同步绘制整份题库，也不再依赖网络 SVG。 */
+                  loading="lazy"
+                  sq1BlackTop={sq1BlackTop}
+                  simplifyRecognition={recognitionSimplified}
+                  viewAngle={effectiveViewAngle}
+                  orientation={effectiveOrientation}
+                />
+              )}
+            </div>
+          );
+          const caption = (
+            <div className="alg-case-name">
+              <Link href={detailHref} prefetch={false} className="alg-case-detail-link"
+                aria-label={tr({ zh: `查看 ${cardName} 详情`, en: `View ${cardName} details` })}>
+              <span data-alg-shared-title={cardName} className={`alg-case-letter${set === 'zbll' ? ' alg-case-letter--zbll' : ''}`}>
+                {cardName}
+                {set === 'zbll' && c.meta?.ollcp && (
+                  <span className="alg-case-index"> ({displayAlgCaseName(puzzleParam, set, c.name).replace(/^ZBLL\s+/i, '').replace(/\s+/g, '')})</span>
+                )}
+              </span>
+              </Link>
+              {/* 字母制主名接管之后,站上原来那个名字(`1LLL 6 7` / `ZBLL L 34`)降为副名 —— 不丢。
+                  但 PLL 的 OLLCP 名剥掉 `PLL-` 前缀后就等于站上的名字,再挂一个副名纯属重复。 */}
+              {(() => {
+                if (!c.meta?.ollcp || set === 'zbll') return null;
+                const disp = displayAlgCaseName(puzzleParam, set, c.name);
+                const primary = primaryCaseName(puzzleParam, set, c);
+                return disp.startsWith(primary) ? null : <span className="alg-case-index">{disp}</span>;
+              })()}
+              {showCaseNumbers && c.number != null && <span className="alg-case-index">#{c.number}</span>}
+              {oriCount > 1 && (f2lSlots.length > 1 ? (
+                <F2lSlotSelector compact className="alg-case-slot-mini"
+                  ariaLabel={tr({ zh: `顺时针切换槽位：${shortOriName(c.oriNames?.[oriIdx] ?? '')}`, en: `Rotate slot clockwise: ${shortOriName(c.oriNames?.[oriIdx] ?? '')}` })}
+                  selected={[shortOriName(c.oriNames?.[oriIdx] ?? '')]}
+                  onCycle={() => {
+                    const slots = ['FR', 'FL', 'BL', 'BR'];
+                    const current = slots.indexOf(shortOriName(c.oriNames?.[oriIdx] ?? ''));
+                    for (let offset = 1; offset <= slots.length; offset++) {
+                      const next = slots[(current + offset) % slots.length];
+                      const index = c.oriNames?.findIndex(name => shortOriName(name) === next) ?? -1;
+                      if (index >= 0) { setCaseOri(prev => ({ ...prev, [c.name]: index })); break; }
+                    }
+                  }}
+                />
+              ) : (
+                <button
+                  type="button"
+                  className="alg-case-y-btn"
+                  onClick={() => setCaseOri(prev => ({ ...prev, [c.name]: (oriIdx + 1) % oriCount }))}
+                  title={`${shortOriName(c.oriNames?.[oriIdx] ?? '')} → ${shortOriName(c.oriNames?.[(oriIdx + 1) % oriCount] ?? '')}`}
+                >
+                  <span className="alg-case-y-current">{shortOriName(c.oriNames?.[oriIdx] ?? '')}</span>
+                </button>
+              ))}
+            </div>
+          );
+
           return (
             <SortableCard key={c.id ?? c.name} id={c.id ?? 0} draggable={canReorder && c.id != null}>
             <AlgImageDownloadButton build={() => caseImageBatch({
@@ -1152,7 +1265,7 @@ export default function AlgCategoryView({ puzzleParam, set, subgroupParam, initi
               {/* 整卡跳到这张 case 的独立页(缩略图 + 名字 = 跳转区;公式/复制/社区区
                   z-index 抬到覆盖层之上,照常交互)。真 <a>,中键可新开。 */}
               <Link
-                href={caseDetailHref(c)}
+                href={detailHref}
                 className="alg-case-cardlink"
                 prefetch={false}
                 aria-label={cardName}
@@ -1163,120 +1276,17 @@ export default function AlgCategoryView({ puzzleParam, set, subgroupParam, initi
                   strategy={verticalListSortingStrategy}
                 >
               <div className="alg-case-head">
-                <div className={`alg-case-cube${useSvDualThumb || useZbllDualThumb ? ' is-dual' : ''}`}>
-                  {useSvDualThumb ? (
-                    <>
-                      {/* SV / VLS / WV 共用 /sim 的 VLS 可见区:
-                          黄色块上的非黄色贴纸置灰；外围灰色侧环不提供识别信息，直接隐藏。
-                          小图保留立体拿方，但沿用同一遮罩。 */}
-                      <SvThumbImages
-                        onRotate={isAdmin && c.id != null && canChooseViewAngle ? () => rotateCase(c) : undefined}
-                        puzzle={puzzleParam as AlgPuzzle}
-                        set={set}
-                        sticker={c.sticker}
-                        alg={firstAlg || c.setup || ''}
-                        setup={orientedSetup}
-                        largeSize={dualLargeThumbSize}
-                        smallSize={dualSmallThumbSize}
-                        simplifyRecognition={recognitionSimplified}
-                        viewAngle={effectiveViewAngle}
-                        orientation={effectiveOrientation}
-                      />
-                    </>
-                  ) : useZbllDualThumb ? (
-                    <>
-                      <CaseThumb local
-                        onRotate={isAdmin && c.id != null && canChooseViewAngle ? () => rotateCase(c) : undefined}
-                        puzzle={puzzleParam as AlgPuzzle}
-                        set={set}
-                        sticker={c.sticker}
-                        alg={firstAlg || c.setup || ''}
-                        setup={orientedSetup}
-                        size={dualLargeThumbSize}
-                        loading="lazy"
-                        simplifyRecognition
-                        viewAngle={effectiveViewAngle}
-                        orientation={effectiveOrientation}
-                      />
-                      <CaseThumb local
-                        onRotate={isAdmin && c.id != null && canChooseViewAngle ? () => rotateCase(c) : undefined}
-                        puzzle={puzzleParam as AlgPuzzle}
-                        set={set}
-                        sticker={c.sticker}
-                        alg={firstAlg || c.setup || ''}
-                        setup={orientedSetup}
-                        size={dualSmallThumbSize}
-                        loading="lazy"
-                        viewAngle={effectiveViewAngle}
-                        orientation={effectiveOrientation}
-                      />
-                    </>
-                  ) : (
-                    <CaseThumb local
-                        onRotate={isAdmin && c.id != null && canChooseViewAngle ? () => rotateCase(c) : undefined}
-                      puzzle={puzzleParam as AlgPuzzle}
-                      set={set}
-                      sticker={c.sticker}
-                      alg={firstAlg || c.setup || ''}
-                      setup={orientedSetup}
-                      size={accordion ? (narrow ? 60 : 110) : undefined}
-                      /* 大集只在接近视口时本地生成图，禁止移除 loading="lazy"
-                         后同步绘制整份题库，也不再依赖网络 SVG。 */
-                      loading="lazy"
-                      sq1BlackTop={sq1BlackTop}
-                      simplifyRecognition={recognitionSimplified}
-                      viewAngle={effectiveViewAngle}
-                      orientation={effectiveOrientation}
-                    />
-                  )}
-                </div>
-                <div className="alg-case-info">
-                  <div className="alg-case-name">
-                    <Link href={caseDetailHref(c)} prefetch={false} className="alg-case-detail-link"
-                      aria-label={tr({ zh: `查看 ${cardName} 详情`, en: `View ${cardName} details` })}>
-                    <span data-alg-shared-title={cardName} className={`alg-case-letter${set === 'zbll' ? ' alg-case-letter--zbll' : ''}`}>
-                      {cardName}
-                      {set === 'zbll' && c.meta?.ollcp && (
-                        <span className="alg-case-index"> ({displayAlgCaseName(puzzleParam, set, c.name).replace(/^ZBLL\s+/i, '').replace(/\s+/g, '')})</span>
-                      )}
-                    </span>
-                    </Link>
-                    {/* 字母制主名接管之后,站上原来那个名字(`1LLL 6 7` / `ZBLL L 34`)降为副名 —— 不丢。
-                        但 PLL 的 OLLCP 名剥掉 `PLL-` 前缀后就等于站上的名字,再挂一个副名纯属重复。 */}
-                    {(() => {
-                      if (!c.meta?.ollcp || set === 'zbll') return null;
-                      const disp = displayAlgCaseName(puzzleParam, set, c.name);
-                      const primary = primaryCaseName(puzzleParam, set, c);
-                      return disp.startsWith(primary) ? null : <span className="alg-case-index">{disp}</span>;
-                    })()}
-                    {showCaseNumbers && c.number != null && <span className="alg-case-index">#{c.number}</span>}
-                    {oriCount > 1 && (f2lSlots.length > 1 ? (
-                      <F2lSlotSelector compact className="alg-case-slot-mini"
-                        ariaLabel={tr({ zh: `顺时针切换槽位：${shortOriName(c.oriNames?.[oriIdx] ?? '')}`, en: `Rotate slot clockwise: ${shortOriName(c.oriNames?.[oriIdx] ?? '')}` })}
-                        selected={[shortOriName(c.oriNames?.[oriIdx] ?? '')]}
-                        onCycle={() => {
-                          const slots = ['FR', 'FL', 'BL', 'BR'];
-                          const current = slots.indexOf(shortOriName(c.oriNames?.[oriIdx] ?? ''));
-                          for (let offset = 1; offset <= slots.length; offset++) {
-                            const next = slots[(current + offset) % slots.length];
-                            const index = c.oriNames?.findIndex(name => shortOriName(name) === next) ?? -1;
-                            if (index >= 0) { setCaseOri(prev => ({ ...prev, [c.name]: index })); break; }
-                          }
-                        }}
-                      />
-                    ) : (
-                      <button
-                        type="button"
-                        className="alg-case-y-btn"
-                        onClick={() => setCaseOri(prev => ({ ...prev, [c.name]: (oriIdx + 1) % oriCount }))}
-                        title={`${shortOriName(c.oriNames?.[oriIdx] ?? '')} → ${shortOriName(c.oriNames?.[(oriIdx + 1) % oriCount] ?? '')}`}
-                      >
-                        <span className="alg-case-y-current">{shortOriName(c.oriNames?.[oriIdx] ?? '')}</span>
-                      </button>
-                    ))}
+                {captionBelowCube ? (
+                  <div className="alg-case-figure">
+                    {thumbnail}
+                    {caption}
                   </div>
+                ) : thumbnail}
+                <div className="alg-case-info">
+                  {!captionBelowCube && caption}
                   {effectiveView === 'full' && orientedSetup && (
                     <SetupLine
+                      href={detailHref}
                       puzzle={puzzleParam}
                       setup={displayCaseScramble(puzzleParam, set,
                         caseViewSetup(orientedSetup, effectiveViewAngle))}
@@ -1341,322 +1351,323 @@ export default function AlgCategoryView({ puzzleParam, set, subgroupParam, initi
         captureAlgCaseNavigation(event);
       }}>
       <div className="alg-cat-header alg-cat-header--list">
-
-        <PageHeading backHref={backTo} titleClassName="alg-cat-title">
-          <AlgPuzzlePicker current={puzzleParam} isZh={isZh} linkFor={id => ({ href: `/alg/${id}` })} />
-          {collection ? setHeading : <TimerPracticeContentPicker entries={setChoices} selectedId={set} label={setHeading}
-            language={isZh ? 'zh' : 'en'} onSelect={next => navigation.push(`${isZh ? '/zh' : ''}/alg/${puzzleParam}/${next}`)} />}
-          {subgroupDisplay && (set === 'zbll' && data && !collection
-            ? <TimerPracticeContentPicker
-                entries={groupAlgCases(data.cases).tops.map(group => ({
-                  id: group.label.toLowerCase(),
-                  title: { zh: displayZbllToken(group.label), en: displayZbllToken(group.label) },
-                }))}
-                selectedId={subParentSlug ?? subgroupSlug ?? ''}
-                label={subgroupDisplay}
-                language={isZh ? 'zh' : 'en'}
-                onSelect={next => {
-                  const query = new URLSearchParams(sq1Query);
-                  if (collapseGroups) query.set('collapse-groups', 'true');
-                  setExpandedGroup(null);
-                  navigation.push(`${isZh ? '/zh' : ''}/alg/${puzzleParam}/${set}/${encodeURIComponent(next)}${query.size ? `?${query}` : ''}`);
-                }}
-              />
-            : <span className="alg-cat-subgroup"> {subgroupDisplay}</span>)}
-        </PageHeading>
-        {isAdmin && !collection && <Tooltip content={editingOrder ? tr({ zh: '完成排序', en: 'Finish reordering' }) : tr({ zh: '编辑排序', en: 'Edit order' })}>
-          {tip => <button {...tip} type="button" className="alg-order-toggle" aria-pressed={editingOrder}
-            aria-label={editingOrder ? tr({ zh: '完成排序', en: 'Finish reordering' }) : tr({ zh: '编辑排序', en: 'Edit order' })}
-            onClick={() => setEditingOrder(value => !value)}>{editingOrder ? <Check size={17} /> : <Pencil size={17} />}</button>}
-        </Tooltip>}
-        {(collection || meta.short) && (
-          <p className="alg-cat-intro">{collection ? tr(collection.intro) : tr(meta.intro ?? meta)}</p>
-        )}
-        {/* 所有公式集共用列表设置，偏好跨 `/alg` 页面生效。 */}
-        {data && (
-          <AlgListSettings
-            view={view}
-            onViewChange={next => changeLayout(() => changeView(next), next)}
-            showCaseNumbers={showCaseNumbers}
-            onShowCaseNumbersChange={setShowCaseNumbers}
-            showViewMode={!collection?.cardsOnly}
-            {...(isZh && !showSubgroupPicker && effectiveView === 'full' && canChooseNotationStyle
-              ? {
-                  notationStyle,
-                  onNotationStyleChange: (value: AlgNotationStyle) => void setNotationStyle(value),
-                }
-              : {})}
-          >
-            {canCollapseGroups && <BoolToggle
-              value={collapseGroups}
-              onChange={value => { setExpandedGroup(null); void setCollapseGroups(value); }}
-              label={tr({ zh: '分类展开', en: 'Expand groups' })}
-            />}
-            {requires3x3AlgCaseSetup(puzzleParam as AlgPuzzle, set) && <AlgSetupModeSelect
-              value={setupMode} onChange={mode => void setSetupMode(mode)} />}
-            {!collection?.cardsOnly && <BoolToggle
-              value={showOtherAlgs}
-              onChange={value => changeLayout(() => { void setShowOtherAlgs(value); }, effectiveView)}
-              label={tr({ zh: '显示更多公式', en: 'Show more algorithms' })}
-            />}
-            {data && canShowAllCases && (
-              <BoolToggle
-                value={showAllCases}
-                onChange={(value) => {
-                  void setShowAllCasesParam(value);
-                  if (!value) {
-                    void setOptimalMoves(null);
-                    void setDiagramParams({ simplified: null, diagram: null });
-                  }
-                }}
-                label={tr({ zh: '显示全部情况', en: 'Show all cases' })}
-                className="alg-show-all-toggle"
-              />
-            )}
-            {data && canShowAllCases && (
-              <select
-                className="alg-header-select"
-                value={zbllDiagramMode}
-                onChange={(event) => {
-                  const diagram = event.target.value as ZbllDiagramMode;
-                  void setDiagramParams({
-                    simplified: null,
-                    diagram: diagram === 'full' ? null : diagram,
-                  });
-                }}
-                aria-label={tr({ zh: '图片显示', en: 'Diagram display' })}
-              >
-                <option value="full">{tr({ zh: '完整', en: 'Full' })}</option>
-                <option value="simplified">{tr({ zh: '简化', en: 'Simplified' })}</option>
-                <option value="dual">{tr({ zh: '双图', en: 'Dual' })}</option>
-              </select>
-            )}
-            {data && !canShowAllCases && canSimplifyRecognition && !showSubgroupPicker && (
-              <BoolToggle
-                value={simplified}
-                onChange={value => setDiagramParams({ simplified: value })}
-                label={tr({ zh: '简化图', en: 'Simplified diagrams' })}
-                className="alg-show-all-toggle"
-              />
-            )}
-            {data && canChooseViewAngleHere && !showSubgroupPicker && (
-              <label className="alg-view-angle">
-                <span>{tr({ zh: '角度', en: 'Angle' })}</span>
-                <select
-                  className="alg-header-select"
-                  value={effectiveViewAngle}
-                  onChange={event => setViewAngle(event.target.value as CaseViewAngle)}
-                  aria-label={tr({ zh: '角度', en: 'Angle' })}
-                >
-                  <option value="default">{tr({ zh: '默认', en: 'Default' })}</option>
-                  <option value="u">U</option>
-                  <option value="u2">U2</option>
-                  <option value="up">U&apos;</option>
-                </select>
-              </label>
-            )}
-            {data && canChooseOrientation && (
-              <label className="alg-view-angle">
-                <span>{tr({ zh: '朝向', en: 'Holding' })}</span>
-                <CubeOrientationSelect
-                  className="alg-header-select"
-                  value={effectiveOrientation}
-                  onChange={value => void setOrientation(value)}
-                  ariaLabel={tr({ zh: '魔方朝向', en: 'Cube holding orientation' })}
-                />
-              </label>
-            )}
-            {data && !collection && (
-              <div className="alg-optimal-filter" role="group" aria-label={tr({ zh: '按最优步数筛选', en: 'Filter by optimal move count' })}
-                title={computeOptimal ? tr({ zh: '标准状态的整解最优 HTM，转体不计步', en: 'Optimal full-solve HTM from the standard setup; rotations are free' }) : undefined}>
-                <span className="alg-optimal-filter-label">{tr({ zh: '最优', en: 'Optimal' })}</span>
-                <select
-                  className="alg-header-select"
-                  value={resolvedOptimalMetric}
-                  disabled={!selectedOptimalRange}
-                  onChange={e => setOptimalMetric(e.target.value as OptimalMetric)}
-                  aria-label={tr({ zh: '步数指标', en: 'Move metric' })}
-                >
-                  {availableMetrics.map(metric => <option key={metric} value={metric}>{metric.toUpperCase()}</option>)}
-                  {availableMetrics.length === 0 && <option value={resolvedOptimalMetric}>—</option>}
-                </select>
-                <select
-                  className="alg-header-select alg-optimal-comparison"
-                  value={optimalComparison}
-                  disabled={!selectedOptimalRange}
-                  onChange={e => setOptimalComparison(e.target.value as OptimalComparison)}
-                  aria-label={tr({ zh: '比较方式', en: 'Comparison' })}
-                >
-                  <option value="lte">≤</option>
-                  <option value="eq">=</option>
-                  <option value="gte">≥</option>
-                </select>
-                <select
-                  className="alg-header-select"
-                  value={optimalMoves ?? ''}
-                  disabled={!selectedOptimalRange}
-                  onChange={e => setOptimalMoves(e.target.value ? Number(e.target.value) : null)}
-                  aria-label={tr({ zh: '最优步数', en: 'Optimal move count' })}
-                >
-                  <option value="">{selectedOptimalRange
-                    ? tr({ zh: '步数', en: 'Moves' })
-                    : optimalPending ? tr({ zh: '计算中…', en: 'Computing…' })
-                      : optimalFailed ? tr({ zh: '最优计算未完成', en: 'Optimal calculation incomplete' })
-                        : tr({ zh: '暂无最优数据', en: 'No optimal data' })}</option>
-                  {selectedOptimalRange && Array.from(
-                    { length: selectedOptimalRange.max - selectedOptimalRange.min + 1 },
-                    (_, i) => selectedOptimalRange.min + i,
-                  ).map(moves => <option key={moves} value={moves}>{moves}</option>)}
-                </select>
-                {optimalFilterActive && (
-                  <button type="button" className="alg-filter-clear" onClick={() => setOptimalMoves(null)}>
-                    {tr({ zh: '清除', en: 'Clear' })}
-                  </button>
-                )}
-              </div>
-            )}
-            {puzzleParam === 'sq1' && !isSq1Ep && (
-              <BoolToggle
-                value={sq1BlackTop}
-                onChange={setSq1BlackTop}
-                label={tr({ zh: '黑顶', en: 'Black top' })}
-                className="alg-sq1-black-top-toggle"
-              />
-            )}
-            {data && puzzleParam === 'sq1' && (
-              <Sq1NotationSelect
-                value={sq1NotationMode}
-                onChange={value => void setSq1NotationMode(value)}
-              />
-            )}
-            {/* 标签筛选只在公式内联时有意义(只看图时没公式可筛) */}
-            {data && !showSubgroupPicker && effectiveView === 'full' && availableTags.length > 0 && (
-              <label className="alg-list-settings-row"><span>{tr({ zh: '公式筛选', en: 'Algorithm filter' })}</span>
-                <select
-                  className="alg-header-select"
-                  value={tagFilter === 'oh' && ohHand === 'right' ? RIGHT_OH_MENU_VALUE : tagFilter}
-                  onChange={e => {
-                    const value = e.target.value as AlgTagMenuValue;
-                    if (value === RIGHT_OH_MENU_VALUE) {
-                      void setTagParams({ tag: 'oh', hand: 'right' });
-                      return;
-                    }
-                    void setTagParams({ tag: value, hand: 'left' });
+        <div className="alg-cat-actions">
+          <PageHeading backHref={backTo} titleClassName="alg-cat-title">
+            <AlgPuzzlePicker current={puzzleParam} isZh={isZh} linkFor={id => ({ href: `/alg/${id}` })} />
+            {collection ? setHeading : <TimerPracticeContentPicker entries={setChoices} selectedId={set} label={setHeading}
+              language={isZh ? 'zh' : 'en'} onSelect={next => navigation.push(`${isZh ? '/zh' : ''}/alg/${puzzleParam}/${next}`)} />}
+            {subgroupDisplay && (set === 'zbll' && data && !collection
+              ? <TimerPracticeContentPicker
+                  entries={groupAlgCases(data.cases).tops.map(group => ({
+                    id: group.label.toLowerCase(),
+                    title: { zh: displayZbllToken(group.label), en: displayZbllToken(group.label) },
+                  }))}
+                  selectedId={subParentSlug ?? subgroupSlug ?? ''}
+                  label={subgroupDisplay}
+                  language={isZh ? 'zh' : 'en'}
+                  onSelect={next => {
+                    const query = new URLSearchParams(sq1Query);
+                    if (collapseGroups) query.set('collapse-groups', 'true');
+                    setExpandedGroup(null);
+                    navigation.push(`${isZh ? '/zh' : ''}/alg/${puzzleParam}/${set}/${encodeURIComponent(next)}${query.size ? `?${query}` : ''}`);
                   }}
-                  aria-label={tr({ zh: '按标签筛选公式', en: 'Filter algs by tag' })}
+                />
+              : <span className="alg-cat-subgroup"> {subgroupDisplay}</span>)}
+          </PageHeading>
+          {(collection || meta.short) && (
+            <p className="alg-cat-intro">{collection ? tr(collection.intro) : tr(meta.intro ?? meta)}</p>
+          )}
+          {/* 所有公式集共用列表设置，偏好跨 `/alg` 页面生效。 */}
+          {data && (
+            <AlgListSettings
+              view={view}
+              onViewChange={next => changeLayout(() => changeView(next), next)}
+              showCaseNumbers={showCaseNumbers}
+              onShowCaseNumbersChange={setShowCaseNumbers}
+              showViewMode={!collection?.cardsOnly}
+              {...(isZh && !showSubgroupPicker && effectiveView === 'full' && canChooseNotationStyle
+                ? {
+                    notationStyle,
+                    onNotationStyleChange: (value: AlgNotationStyle) => void setNotationStyle(value),
+                  }
+                : {})}
+            >
+              {canCollapseGroups && <BoolToggle
+                value={collapseGroups}
+                onChange={value => { setExpandedGroup(null); void setCollapseGroups(value); }}
+                label={tr({ zh: '分类展开', en: 'Expand groups' })}
+              />}
+              {requires3x3AlgCaseSetup(puzzleParam as AlgPuzzle, set) && <AlgSetupModeSelect
+                value={setupMode} onChange={mode => void setSetupMode(mode)} />}
+              {!collection?.cardsOnly && <BoolToggle
+                value={showOtherAlgs}
+                onChange={value => changeLayout(() => { void setShowOtherAlgs(value); }, effectiveView)}
+                label={tr({ zh: '显示更多公式', en: 'Show more algorithms' })}
+              />}
+              {data && canShowAllCases && (
+                <BoolToggle
+                  value={showAllCases}
+                  onChange={(value) => {
+                    void setShowAllCasesParam(value);
+                    if (!value) {
+                      void setOptimalMoves(null);
+                      void setDiagramParams({ simplified: null, diagram: null });
+                    }
+                  }}
+                  label={tr({ zh: '显示全部情况', en: 'Show all cases' })}
+                  className="alg-show-all-toggle"
+                />
+              )}
+              {data && canShowAllCases && (
+                <select
+                  className="alg-header-select"
+                  value={zbllDiagramMode}
+                  onChange={(event) => {
+                    const diagram = event.target.value as ZbllDiagramMode;
+                    void setDiagramParams({
+                      simplified: null,
+                      diagram: diagram === 'full' ? null : diagram,
+                    });
+                  }}
+                  aria-label={tr({ zh: '图片显示', en: 'Diagram display' })}
                 >
-                  <option value="all">{tr({ zh: '全部', en: 'All' })}</option>
-                  {availableTags.map(t => t === 'oh' && canChooseOhHand ? (
-                    <Fragment key={t}>
-                      <option value="oh">{algTagLabel('oh')}</option>
-                      <option value={RIGHT_OH_MENU_VALUE}>{OH_TAG_LABEL.right()}</option>
-                    </Fragment>
-                  ) : (
-                    <option key={t} value={t}>{algTagLabel(t)}</option>
-                  ))}
+                  <option value="full">{tr({ zh: '完整', en: 'Full' })}</option>
+                  <option value="simplified">{tr({ zh: '简化', en: 'Simplified' })}</option>
+                  <option value="dual">{tr({ zh: '双图', en: 'Dual' })}</option>
                 </select>
-              </label>
-            )}
-            {data.cases.length > 0 && (
+              )}
+              {data && !canShowAllCases && canSimplifyRecognition && !showSubgroupPicker && (
+                <BoolToggle
+                  value={simplified}
+                  onChange={value => setDiagramParams({ simplified: value })}
+                  label={tr({ zh: '简化图', en: 'Simplified diagrams' })}
+                  className="alg-show-all-toggle"
+                />
+              )}
+              {data && canChooseViewAngleHere && !showSubgroupPicker && (
+                <label className="alg-view-angle">
+                  <span>{tr({ zh: '角度', en: 'Angle' })}</span>
+                  <select
+                    className="alg-header-select"
+                    value={effectiveViewAngle}
+                    onChange={event => setViewAngle(event.target.value as CaseViewAngle)}
+                    aria-label={tr({ zh: '角度', en: 'Angle' })}
+                  >
+                    <option value="default">{tr({ zh: '默认', en: 'Default' })}</option>
+                    <option value="u">U</option>
+                    <option value="u2">U2</option>
+                    <option value="up">U&apos;</option>
+                  </select>
+                </label>
+              )}
+              {data && canChooseOrientation && (
+                <label className="alg-view-angle">
+                  <span>{tr({ zh: '朝向', en: 'Holding' })}</span>
+                  <CubeOrientationSelect
+                    className="alg-header-select"
+                    value={effectiveOrientation}
+                    onChange={value => void setOrientation(value)}
+                    ariaLabel={tr({ zh: '魔方朝向', en: 'Cube holding orientation' })}
+                  />
+                </label>
+              )}
+              {data && !collection && (
+                <div className="alg-optimal-filter" role="group" aria-label={tr({ zh: '按最优步数筛选', en: 'Filter by optimal move count' })}
+                  title={computeOptimal ? tr({ zh: '标准状态的整解最优 HTM，转体不计步', en: 'Optimal full-solve HTM from the standard setup; rotations are free' }) : undefined}>
+                  <span className="alg-optimal-filter-label">{tr({ zh: '最优', en: 'Optimal' })}</span>
+                  <select
+                    className="alg-header-select"
+                    value={resolvedOptimalMetric}
+                    disabled={!selectedOptimalRange}
+                    onChange={e => setOptimalMetric(e.target.value as OptimalMetric)}
+                    aria-label={tr({ zh: '步数指标', en: 'Move metric' })}
+                  >
+                    {availableMetrics.map(metric => <option key={metric} value={metric}>{metric.toUpperCase()}</option>)}
+                    {availableMetrics.length === 0 && <option value={resolvedOptimalMetric}>—</option>}
+                  </select>
+                  <select
+                    className="alg-header-select alg-optimal-comparison"
+                    value={optimalComparison}
+                    disabled={!selectedOptimalRange}
+                    onChange={e => setOptimalComparison(e.target.value as OptimalComparison)}
+                    aria-label={tr({ zh: '比较方式', en: 'Comparison' })}
+                  >
+                    <option value="lte">≤</option>
+                    <option value="eq">=</option>
+                    <option value="gte">≥</option>
+                  </select>
+                  <select
+                    className="alg-header-select"
+                    value={optimalMoves ?? ''}
+                    disabled={!selectedOptimalRange}
+                    onChange={e => setOptimalMoves(e.target.value ? Number(e.target.value) : null)}
+                    aria-label={tr({ zh: '最优步数', en: 'Optimal move count' })}
+                  >
+                    <option value="">{selectedOptimalRange
+                      ? tr({ zh: '步数', en: 'Moves' })
+                      : optimalPending ? tr({ zh: '计算中…', en: 'Computing…' })
+                        : optimalFailed ? tr({ zh: '最优计算未完成', en: 'Optimal calculation incomplete' })
+                          : tr({ zh: '暂无最优数据', en: 'No optimal data' })}</option>
+                    {selectedOptimalRange && Array.from(
+                      { length: selectedOptimalRange.max - selectedOptimalRange.min + 1 },
+                      (_, i) => selectedOptimalRange.min + i,
+                    ).map(moves => <option key={moves} value={moves}>{moves}</option>)}
+                  </select>
+                  {optimalFilterActive && (
+                    <button type="button" className="alg-filter-clear" onClick={() => setOptimalMoves(null)}>
+                      {tr({ zh: '清除', en: 'Clear' })}
+                    </button>
+                  )}
+                </div>
+              )}
+              {puzzleParam === 'sq1' && !isSq1Ep && (
+                <BoolToggle
+                  value={sq1BlackTop}
+                  onChange={setSq1BlackTop}
+                  label={tr({ zh: '黑顶', en: 'Black top' })}
+                  className="alg-sq1-black-top-toggle"
+                />
+              )}
+              {data && puzzleParam === 'sq1' && (
+                <Sq1NotationSelect
+                  value={sq1NotationMode}
+                  onChange={value => void setSq1NotationMode(value)}
+                />
+              )}
+              {/* 标签筛选只在公式内联时有意义(只看图时没公式可筛) */}
+              {data && !showSubgroupPicker && effectiveView === 'full' && availableTags.length > 0 && (
+                <label className="alg-list-settings-row"><span>{tr({ zh: '公式筛选', en: 'Algorithm filter' })}</span>
+                  <select
+                    className="alg-header-select"
+                    value={tagFilter === 'oh' && ohHand === 'right' ? RIGHT_OH_MENU_VALUE : tagFilter}
+                    onChange={e => {
+                      const value = e.target.value as AlgTagMenuValue;
+                      if (value === RIGHT_OH_MENU_VALUE) {
+                        void setTagParams({ tag: 'oh', hand: 'right' });
+                        return;
+                      }
+                      void setTagParams({ tag: value, hand: 'left' });
+                    }}
+                    aria-label={tr({ zh: '按标签筛选公式', en: 'Filter algs by tag' })}
+                  >
+                    <option value="all">{tr({ zh: '全部', en: 'All' })}</option>
+                    {availableTags.map(t => t === 'oh' && canChooseOhHand ? (
+                      <Fragment key={t}>
+                        <option value="oh">{algTagLabel('oh')}</option>
+                        <option value={RIGHT_OH_MENU_VALUE}>{OH_TAG_LABEL.right()}</option>
+                      </Fragment>
+                    ) : (
+                      <option key={t} value={t}>{algTagLabel(t)}</option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {data.cases.length > 0 && (
+                <div className="alg-list-settings-row">
+                  <AlgPdfButton build={buildPdfSheet} />
+                  <AlgImageDownloadButton batch build={() => caseImageBatch(buildExportOptions())} />
+                </div>
+              )}
               <div className="alg-list-settings-row">
-                <AlgPdfButton build={buildPdfSheet} />
-                <AlgImageDownloadButton batch build={() => caseImageBatch(buildExportOptions())} />
+                <span>{tr({ zh: '情况数量', en: 'Case count' })}</span>
+                <span>{headerCaseCount}</span>
               </div>
-            )}
-            <div className="alg-list-settings-row">
-              <span>{tr({ zh: '情况数量', en: 'Case count' })}</span>
-              <span>{headerCaseCount}</span>
-            </div>
-          </AlgListSettings>
-        )}
-        {puzzleParam === 'fto' && (
-          <Link href="/alg/fto/notation" className="alg-recog-cta" prefetch={false}>
-            <HelpCircle size={15} aria-hidden="true" />
-            {tr({ zh: '转动记号', en: 'Move notation' })}
-          </Link>
-        )}
-        {!collection && !subgroupParam && puzzleParam === 'sq1' && set === 'cs' && (
-          <Link href="/sq1/cs/name" className="alg-recog-cta" prefetch={false}>
-            {tr({ zh: '命名', en: 'Shape names' })}
-          </Link>
-        )}
-        {!collection && !subgroupParam && puzzleParam === 'sq1' && set === 'pbl' && (
-          <>
-            <Link href="/alg/sq1/karnaukh-notation" className="alg-recog-cta" prefetch={false}>
-              {tr({ zh: '卡脑壳记号', en: 'Karnaukh notation' })}
-            </Link>
-            <Link href="/alg/sq1/pbl-finder" className="alg-recog-cta" prefetch={false}>
-              {tr({ zh: '高级查找', en: 'Advanced finder' })}
-            </Link>
-          </>
-        )}
-        {isZh && data && !showSubgroupPicker && effectiveView === 'full' && canChooseNotationStyle && (
-          displayedNotationStyle !== 'standard' && (
-            <Link href="/notation" prefetch={false} className="alg-back">
+            </AlgListSettings>
+          )}
+          {puzzleParam === 'fto' && (
+            <Link href="/alg/fto/notation" className="alg-recog-cta" prefetch={false}>
               <HelpCircle size={15} aria-hidden="true" />
-              {tr({ zh: '记号说明', en: 'Notation guide' })}
+              {tr({ zh: '转动记号', en: 'Move notation' })}
             </Link>
-          )
-        )}
-        {/* set 级(含 umbrella 落地页)从全集选;subgroup 页带 ?scope= 只从该组选 */}
-        {data && !collection && (
-          <Link
-            href={`/alg/${puzzleParam}/${set}/select${subgroupSlug ? `?scope=${encodeURIComponent(subgroupSlug)}` : ''}`}
-            className="alg-train-cta"
-            prefetch={false}
-          >
-            {tr({ zh: '训练', en: 'Train' })}
-          </Link>
-        )}
-        {data && !collection && validPuzzle && (
-          <Link
-            href={`/alg/time-attack?puzzle=${puzzleParam}&set=${set}${timeAttackScope ? `&scope=${encodeURIComponent(timeAttackScope)}` : ''}`}
-            className="alg-recog-cta"
-            prefetch={false}
-          >
-            {tr({ zh: '连拧', en: 'Time Attack' })}
-          </Link>
-        )}
-        {/* 观察训练:只认图形不还原,和上面的「训练」是同一套 case 的另一种练法,
-            所以入口就在这套自己的页首(以前是 /alg/3x3 底部一排不分套的 chip)。 */}
-        {!collection && puzzleParam === '3x3' && RECOGNIZE_SETS_3X3.has(set) && (
-          <Link href={`/recognize/${set}`} className="alg-recog-cta" prefetch={false}>
-            {tr({ zh: '观察', en: 'Recognition' })}
-          </Link>
-        )}
-        {!collection && !subgroupParam && puzzleParam === '3x3' && set === 'zbll' && (
-          <Link href="/alg/3x3/zbll/simple" className="alg-recog-cta" prefetch={false}>
-            {tr({ zh: '简单', en: 'Simple' })}
-          </Link>
-        )}
-        {!collection && !subgroupParam && puzzleParam === '3x3' && (set === 'pll' || set === 'oll') && (
-          <Link href={`/recognize/${set}/guide`} className="alg-recog-cta" prefetch={false}>
-            {tr({ zh: '识别指南', en: 'Recognition guide' })}
-          </Link>
-        )}
-        {/* 新增 / 校验作用在**整个 set** 上,和这一层是不是列 case 卡片无关 ——
-            子组选择页(umbrella set 首页,如 /alg/3x3/zbls)照样要有:那一层没有卡片可点,
-            但「这套公式集有没有校验不过的」正是从这儿开始查的。 */}
-        {!collection && isAdmin && data && (
-          <>
-            <button
-              type="button"
-              className="alg-admin-add-btn"
-              onClick={() => setEditorState({ mode: 'add' })}
-              title={tr({ zh: '新增 case (admin)', en: 'Add case (admin)' })} aria-label={tr({ zh: '新增 case (admin)', en: 'Add case (admin)' })}
+          )}
+          {!collection && !subgroupParam && puzzleParam === 'sq1' && set === 'cs' && (
+            <Link href="/sq1/cs/name" className="alg-recog-cta" prefetch={false}>
+              {tr({ zh: '命名', en: 'Shape names' })}
+            </Link>
+          )}
+          {!collection && !subgroupParam && puzzleParam === 'sq1' && set === 'pbl' && (
+            <>
+              <Link href="/alg/sq1/karnaukh-notation" className="alg-recog-cta" prefetch={false}>
+                {tr({ zh: '卡脑壳记号', en: 'Karnaukh notation' })}
+              </Link>
+              <Link href="/alg/sq1/pbl-finder" className="alg-recog-cta" prefetch={false}>
+                {tr({ zh: '高级查找', en: 'Advanced finder' })}
+              </Link>
+            </>
+          )}
+          {isZh && data && !showSubgroupPicker && effectiveView === 'full' && canChooseNotationStyle && (
+            displayedNotationStyle !== 'standard' && (
+              <Link href="/notation" prefetch={false} className="alg-back">
+                <HelpCircle size={15} aria-hidden="true" />
+                {tr({ zh: '记号说明', en: 'Notation guide' })}
+              </Link>
+            )
+          )}
+          {/* set 级(含 umbrella 落地页)从全集选;subgroup 页带 ?scope= 只从该组选 */}
+          {data && !collection && (
+            <Link
+              href={`/alg/${puzzleParam}/${set}/select${subgroupSlug ? `?scope=${encodeURIComponent(subgroupSlug)}` : ''}`}
+              className="alg-train-cta"
+              prefetch={false}
             >
-              <Plus size={14} />
-            </button>
-            <button
-              type="button"
-              className="alg-admin-add-btn"
-              onClick={() => setValidationOpen(true)}
-              title={tr({ zh: '校验此 set 所有公式', en: 'Validate this set' })}
+              {tr({ zh: '训练', en: 'Train' })}
+            </Link>
+          )}
+          {data && !collection && validPuzzle && (
+            <Link
+              href={`/alg/time-attack?puzzle=${puzzleParam}&set=${set}${timeAttackScope ? `&scope=${encodeURIComponent(timeAttackScope)}` : ''}`}
+              className="alg-recog-cta"
+              prefetch={false}
             >
-              <ShieldCheck size={14} /> {tr({ zh: '校验', en: 'Validate' })}
-            </button>
-          </>
-        )}
+              {tr({ zh: '连拧', en: 'Time Attack' })}
+            </Link>
+          )}
+          {/* 观察训练:只认图形不还原,和上面的「训练」是同一套 case 的另一种练法,
+              所以入口就在这套自己的页首(以前是 /alg/3x3 底部一排不分套的 chip)。 */}
+          {!collection && puzzleParam === '3x3' && RECOGNIZE_SETS_3X3.has(set) && (
+            <Link href={`/recognize/${set}`} className="alg-recog-cta" prefetch={false}>
+              {tr({ zh: '观察', en: 'Recognition' })}
+            </Link>
+          )}
+          {!collection && !subgroupParam && puzzleParam === '3x3' && set === 'zbll' && (
+            <Link href="/alg/3x3/zbll/simple" className="alg-recog-cta" prefetch={false}>
+              {tr({ zh: '简单', en: 'Simple' })}
+            </Link>
+          )}
+          {!collection && !subgroupParam && puzzleParam === '3x3' && (set === 'pll' || set === 'oll') && (
+            <Link href={`/recognize/${set}/guide`} className="alg-recog-cta" prefetch={false}>
+              {tr({ zh: '识别指南', en: 'Recognition guide' })}
+            </Link>
+          )}
+          {/* 新增 / 校验作用在**整个 set** 上,和这一层是不是列 case 卡片无关 ——
+              子组选择页(umbrella set 首页,如 /alg/3x3/zbls)照样要有:那一层没有卡片可点,
+              但「这套公式集有没有校验不过的」正是从这儿开始查的。 */}
+          {!collection && isAdmin && data && (
+            <>
+              <button
+                type="button"
+                className="alg-admin-add-btn"
+                onClick={() => setEditorState({ mode: 'add' })}
+                title={tr({ zh: '新增 case (admin)', en: 'Add case (admin)' })} aria-label={tr({ zh: '新增 case (admin)', en: 'Add case (admin)' })}
+              >
+                <Plus size={14} />
+              </button>
+              <button
+                type="button"
+                className="alg-admin-add-btn"
+                onClick={() => setValidationOpen(true)}
+                title={tr({ zh: '校验此 set 所有公式', en: 'Validate this set' })}
+              >
+                {tr({ zh: '校验', en: 'Validate' })}
+              </button>
+            </>
+          )}
+          {isAdmin && !collection && <Tooltip content={editingOrder ? tr({ zh: '完成排序', en: 'Finish reordering' }) : tr({ zh: '编辑排序', en: 'Edit order' })}>
+            {tip => <button {...tip} type="button" className="alg-order-toggle" aria-pressed={editingOrder}
+              aria-label={editingOrder ? tr({ zh: '完成排序', en: 'Finish reordering' }) : tr({ zh: '编辑排序', en: 'Edit order' })}
+              onClick={() => setEditingOrder(value => !value)}>{editingOrder ? <Check size={17} /> : <Pencil size={17} />}</button>}
+          </Tooltip>}
+        </div>
         {f2lSlots.length > 1 && (
           <F2lSlotSelector
             className="alg-category-slot-picker"

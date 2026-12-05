@@ -23,7 +23,7 @@ import { alignAlgFile, caseAlgIssue, casePreviewSetup, commonCaseSetup, loadAlg,
 import { Fragment, useEffect, useMemo, useState, useRef, useId, type ReactNode } from 'react';
 import { useAlgCaseEntryTransition } from '@/hooks/useAlgViewTransition';
 import Link from '@/components/AppLink';
-import { Pencil, ChevronLeft, ChevronRight, ExternalLink, HelpCircle } from '@app-foundation/icons/lucide';
+import { Pencil, ChevronLeft, ChevronRight, HelpCircle } from '@app-foundation/icons/lucide';
 import type { AlgCase, AlgEntry, AlgFile, AlgPuzzle, AlgSubmission } from '@cuberoot/shared';
 import { requires3x3AlgCaseSetup } from '@cuberoot/shared/alg';
 import AlgInformation from '@/components/AlgInformation';
@@ -512,9 +512,6 @@ export default function AlgCaseView({ puzzle, set, caseObj: caseProp, data, embe
               }} />}
           </span>}
           {showSub && <span className="alg-meta-head-sub">{sub}</span>}
-          <Link href={backHref} className="alg-meta-head-open" prefetch={false} title={tr({ zh: '在列表中打开', en: 'Open in the list' })} aria-label={tr({ zh: '在列表中打开', en: 'Open in the list' })}>
-            <ExternalLink size={14} />
-          </Link>
         </PageHeading>
         <SettingsPopover label={tr({ zh: '公式设置', en: 'Algorithm settings' })}>
           {m && <div ref={setScrambleSettingsContainer} />}
@@ -599,17 +596,6 @@ export default function AlgCaseView({ puzzle, set, caseObj: caseProp, data, embe
           />
           {editing && <div ref={setValidationTriggerContainer} />}
         </SettingsPopover>
-        {isAdmin && caseObj.id != null && <button type="button" className="alg-case-edit-toggle"
-          aria-label={editing ? tr({ zh: '退出编辑', en: 'Exit editing' }) : tr({ zh: '编辑', en: 'Edit' })}
-          title={editing ? tr({ zh: '退出编辑', en: 'Exit editing' }) : tr({ zh: '编辑', en: 'Edit' })}
-          aria-pressed={editing} disabled={editor?.busy || editor?.saving}
-          onClick={() => {
-            if (editing && editor && !editor.confirmDiscard()) return;
-            if (embedded) setEditingCase(editing ? null : caseKey);
-            else void setEditMode(!editing);
-          }}>
-          <Pencil size={15} aria-hidden="true" />
-        </button>}
         {/* 校验只扫这一张 —— 报告里点失败项就开上面同一个编辑器,不再叠第二个 */}
         {editing && <AlgAdminValidate
           triggerContainer={validationTriggerContainer}
@@ -622,6 +608,17 @@ export default function AlgCaseView({ puzzle, set, caseObj: caseProp, data, embe
           })))}
         />}
         {editor?.actions && <div className="alg-case-inline-actions">{editor.actions}</div>}
+        {isAdmin && caseObj.id != null && <button type="button" className="alg-case-edit-toggle"
+          aria-label={editing ? tr({ zh: '退出编辑', en: 'Exit editing' }) : tr({ zh: '编辑', en: 'Edit' })}
+          title={editing ? tr({ zh: '退出编辑', en: 'Exit editing' }) : tr({ zh: '编辑', en: 'Edit' })}
+          aria-pressed={editing} disabled={editor?.busy || editor?.saving}
+          onClick={() => {
+            if (editing && editor && !editor.confirmDiscard()) return;
+            if (embedded) setEditingCase(editing ? null : caseKey);
+            else void setEditMode(!editing);
+          }}>
+          <Pencil size={15} aria-hidden="true" />
+        </button>}
       </div>
 
       {!embedded && <nav ref={caseNavigation} className="alg-case-navigation" aria-label={tr({ zh: '切换 case', en: 'Navigate cases' })}>
@@ -686,7 +683,7 @@ export default function AlgCaseView({ puzzle, set, caseObj: caseProp, data, embe
               const playingScramble = requestedAlgIdx === 'scramble' && !!orientationSetup;
               const playRequest = playRequestByOri[oi] ?? 0;
               const rows = oriAlgs.map((entry, i) => {
-                const expanded = selectedAlgByOri[oi] === i && expandedAlgByOri[oi] === i && !composedByOri[oi];
+                const selected = !playingScramble && !composedByOri[oi] && i === selectedAlgIdx;
                 // setup 必须跟着朝向走 —— 四个槽共用一条原始 setup 时,FL/BL/BR 演的是别的 case
                 const row = (
                   <PlayableAlgRow
@@ -696,12 +693,12 @@ export default function AlgCaseView({ puzzle, set, caseObj: caseProp, data, embe
                     sq1NotationMode={sq1NotationMode}
                     sourceKarnaukh={isSq1Pbl}
                     invalid={invalidReasonByRow.get(`${oi}:${i}`)}
-                    selected={showAnimation && !playingScramble && !composedByOri[oi] && i === selectedAlgIdx}
-                    actionsVisible={expanded}
+                    selected={selected}
+                    actionsVisible={selected && expandedAlgByOri[oi] === i}
+                    onToggleActions={() => setExpandedAlgByOri(current => ({ ...current, [oi]: current[oi] === i ? null : i }))}
                     onSelect={() => {
                       selectInfoOrientation(oi);
-                      setExpandedAlgByOri(current => ({ ...current, [oi]: expanded ? null : i }));
-                      if (expanded) return;
+                      if (!selected) setExpandedAlgByOri(current => ({ ...current, [oi]: null }));
                       setComposedByOri(current => { const next = { ...current }; delete next[oi]; return next; });
                       setSelectedAlgByOri(current => ({ ...current, [oi]: i }));
                       if (showAnimation) setPlayRequestByOri(current => ({ ...current, [oi]: (current[oi] ?? 0) + 1 }));
@@ -743,6 +740,7 @@ export default function AlgCaseView({ puzzle, set, caseObj: caseProp, data, embe
                           selected={playingScramble}
                           onPlay={() => {
                             selectInfoOrientation(oi);
+                            setExpandedAlgByOri(current => ({ ...current, [oi]: null }));
                             setSelectedAlgByOri(current => ({ ...current, [oi]: 'scramble' }));
                             if (showAnimation) setPlayRequestByOri(current => ({ ...current, [oi]: (current[oi] ?? 0) + 1 }));
                           }}
@@ -753,6 +751,7 @@ export default function AlgCaseView({ puzzle, set, caseObj: caseProp, data, embe
                         selectedAlgorithm={composedByOri[oi]?.alg ?? null}
                         onSelect={entry => {
                           selectInfoOrientation(oi);
+                          setExpandedAlgByOri(current => ({ ...current, [oi]: null }));
                           setComposedByOri(current => ({ ...current, [oi]: entry }));
                           setSelectedAlgByOri(current => ({ ...current, [oi]: 0 }));
                           setPlayRequestByOri(current => ({ ...current, [oi]: (current[oi] ?? 0) + 1 }));
@@ -797,6 +796,7 @@ export default function AlgCaseView({ puzzle, set, caseObj: caseProp, data, embe
         selectInfoOrientation(oi);
         const index = caseObj.algs[oi]?.findIndex(entry => entry.alg === alg) ?? -1;
         if (index < 0) return;
+        setExpandedAlgByOri(current => ({ ...current, [oi]: null }));
         setSelectedAlgByOri(current => ({ ...current, [oi]: index }));
         setComposedByOri(current => {
           const next = { ...current };

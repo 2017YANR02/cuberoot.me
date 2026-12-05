@@ -101,7 +101,7 @@ export default function AlgMirrorPanel({
       const out = made(key);
       if (!out) return [];
       const html = key === 'lr' ? lrMirrorAlgHtml({ alg, algHtml }, out) : undefined;
-      const entry = puzzle === '3x3' ? canonicalizeInitialU2({ alg: out, algHtml: html ?? undefined }) : { alg: out, algHtml: html ?? undefined };
+      const entry = puzzle === '3x3' ? canonicalizeInitialU2({ gen: key, alg: out, algHtml: html ?? undefined }) : { alg: out, algHtml: html ?? undefined };
       return [{ key, label, where: at(key), alg: displayCaseAlg(puzzle, set, entry.alg),
         html: entry.algHtml ? displayCaseAlgHtml(puzzle, set, entry.algHtml) : undefined }];
     });

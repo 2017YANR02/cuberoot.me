@@ -61,7 +61,7 @@ export default function AlgTimeAttackPage() {
   const isZh = i18n.language.startsWith('zh');
   const puzzlePickerGroups = useMemo<readonly PuzzlePickerGroup[]>(() => [{
     id: 'algorithm-puzzles',
-    label: tr({ zh: '公式库项目', en: 'Algorithm puzzles' }),
+    label: '',
     items: ALG_PUZZLES.map((item) => ({
       id: item,
       label: eventDisplayName(item, isZh),
