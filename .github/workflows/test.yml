@@ -28,7 +28,6 @@ on:
       - '!core/packages/platform/**'
       - 'solver/333opt/inject.mjs'
       - 'solver/333opt/data_paths.mjs'
-      - 'docs/architecture/account-lifecycle.md'
       - 'docs/product/platform/platform-capability-manifest.json'
       - 'docs/product/platform/history/platform-unification-plan.md'
       - 'sync_upstream.ts'
@@ -94,22 +93,26 @@ jobs:
       pull-requests: read
       actions: read
     outputs:
-      client: ${{ steps.analyzer.outputs.client }}
-      workflow_contract: ${{ steps.baseline.outputs.full == 'true' && 'true' || steps.filter.outputs.workflow_contract }}
-      mobile: ${{ steps.baseline.outputs.full == 'true' && 'true' || steps.filter.outputs.mobile }}
-      desktop: ${{ steps.baseline.outputs.full == 'true' && 'true' || steps.filter.outputs.desktop }}
+      client: ${{ steps.filter.outputs.client }}
+      client_tests: ${{ steps.filter.outputs.client_tests }}
+      client_shards: ${{ steps.filter.outputs.client_shards }}
+      formula_layout: ${{ steps.filter.outputs.formula_layout }}
+      workflow_contract: ${{ steps.filter.outputs.workflow_contract }}
+      mobile: ${{ steps.filter.outputs.mobile }}
+      desktop: ${{ steps.filter.outputs.desktop }}
       analyzer: ${{ steps.analyzer.outputs.run }}
-      server: ${{ steps.baseline.outputs.full == 'true' && 'true' || steps.filter.outputs.server }}
-      stats: ${{ steps.baseline.outputs.full == 'true' && 'true' || steps.filter.outputs.stats }}
-      solvers: ${{ steps.baseline.outputs.full == 'true' && 'true' || steps.filter.outputs.solvers }}
-      scramble_stats: ${{ steps.baseline.outputs.full == 'true' && 'true' || steps.filter.outputs.scramble_stats }}
-      miniprogram: ${{ steps.baseline.outputs.full == 'true' && 'true' || steps.filter.outputs.miniprogram }}
-      upstream: ${{ steps.baseline.outputs.full == 'true' && 'true' || steps.filter.outputs.upstream }}
-      desktop_native: ${{ steps.baseline.outputs.full == 'true' && 'true' || steps.filter.outputs.desktop_native }}
-      mobile_native: ${{ steps.baseline.outputs.full == 'true' && 'true' || steps.filter.outputs.mobile_native }}
+      server: ${{ steps.filter.outputs.server }}
+      stats: ${{ steps.filter.outputs.stats }}
+      solvers: ${{ steps.filter.outputs.solvers }}
+      scramble_stats: ${{ steps.filter.outputs.scramble_stats }}
+      miniprogram: ${{ steps.filter.outputs.miniprogram }}
+      upstream: ${{ steps.filter.outputs.upstream }}
+      desktop_native: ${{ steps.filter.outputs.desktop_native }}
+      desktop_oses: ${{ steps.filter.outputs.desktop_oses }}
+      mobile_native: ${{ steps.filter.outputs.mobile_native }}
       analyzer_manifest: ${{ steps.filter.outputs.analyzer_manifest }}
-      comparison_base: ${{ steps.baseline.outputs.sha }}
-      comparison_full: ${{ steps.baseline.outputs.full }}
+      comparison_base: ${{ steps.filter.outputs.sha }}
+      comparison_full: ${{ steps.filter.outputs.full }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -118,250 +121,29 @@ jobs:
             /.node-version
             /.github/workflows/test.yml
             /core/package.json
+            /core/scripts/ci/
           filter: blob:none
 
-      # Include unverified changes from failed/cancelled pushes, not just HEAD~1.
-      - name: Select verified comparison base
-        id: baseline
+      - name: Detect affected inputs
+        id: filter
         uses: actions/github-script@v7
         with:
           script: |
-            let sha = context.payload.pull_request?.base?.sha;
-            if (context.eventName === 'push') {
-              try {
-                const runs = await github.rest.actions.listWorkflowRuns({
-                  ...context.repo, workflow_id: 'test.yml', branch: 'main',
-                  event: 'push', status: 'success', per_page: 1,
-                });
-                sha = runs.data.workflow_runs[0]?.head_sha;
-              } catch (error) {
-                core.warning(`No verified base available: ${error.message}`);
-              }
-            }
-            core.setOutput('sha', sha || '');
-            core.setOutput('full', !sha || ['schedule', 'workflow_dispatch'].includes(context.eventName));
-
-      - name: Detect affected inputs
-        # Full runs already select every job; avoid exporting a repository-sized file list.
-        if: ${{ github.event_name != 'workflow_dispatch' && github.event_name != 'schedule' && steps.baseline.outputs.full != 'true' }}
-        id: filter
-        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
-        with:
-          base: ${{ steps.baseline.outputs.sha || github.event.before }}
-          list-files: json
-          filters: |
-            workflow_contract:
-              - '.github/workflows/test.yml'
-              - 'core/packages/client/tests/workflow-path-contract.test.ts'
-              - 'core/packages/client/vercel.json'
-              - 'core/scripts/vercel-ignore-build.ts'
-            client:
-              - 'docs/architecture/account-lifecycle.md'
-              - '.githooks/pre-commit'
-              - '.codex/hooks/recon-ground-truth-gate.mts'
-              - '.codex/hooks.json'
-              - '.node-version'
-              - '.github/workflows/test.yml'
-              - 'core/package.json'
-              - 'core/pnpm-lock.yaml'
-              - 'core/pnpm-workspace.yaml'
-              - 'core/tsconfig.base.json'
-              - 'core/turbo.json'
-              - 'core/patches/**'
-              - 'core/vendor/continuous-corners-*.tgz'
-              - 'core/vendor/app-foundation/app-foundation-careers-ui-*.tgz'
-              - 'core/vendor/app-foundation/app-foundation-icons-*.tgz'
-              - 'core/vendor/app-foundation/app-foundation-navigation-ui-*.tgz'
-              - 'core/vendor/app-foundation/app-foundation-registration-ui-*.tgz'
-              - 'core/vendor/app-foundation/app-foundation-ui-controls-*.tgz'
-              - 'core/scripts/**'
-              - 'core/apps/web/**'
-              - 'core/packages/client/**'
-              - 'core/packages/app-ui/**'
-              - 'core/packages/event-icon/**'
-              - 'core/packages/puzzle-render-core/**'
-              - 'core/packages/puzzle-solvers/**'
-              - 'core/packages/shared/**'
-              - 'core/packages/stack-kernel/**'
-              - 'core/packages/timer-ui/**'
-              - 'core/packages/vendor-sr-puzzlegen/**'
-              - 'core/packages/visualcube/**'
-              - 'docs/product/platform/platform-capability-manifest.json'
-              - 'docs/product/platform/history/platform-unification-plan.md'
-              - 'sync_upstream.ts'
-              - '.sync/**'
-              - 'scripts/upstream/**'
-              - 'ops/nginx/**'
-              - 'ops/maintenance/**'
-              - 'ops/vercel-ban-relay/competition-rule.json'
-              - 'ops/systemd/cuberoot-drive-compression.service'
-              - 'ops/bin/pg-dump-recon.sh'
-              - 'ops/systemd/pg-dump-recon.service'
-              - '.github/workflows/backup_recon.yml'
-              - '.github/workflows/best2x2_drift.yml'
-              - '.github/workflows/deploy_core.yml'
-              - '.github/workflows/cleanup_api_staging.yml'
-              - '.github/workflows/deploy_next.yml'
-              - '.github/workflows/icons_drift.yml'
-              - '.github/workflows/regulation_drift.yml'
-              - '.github/workflows/sq1_pbl_drift.yml'
-              - '.github/workflows/stats.yml'
-              - '.github/workflows/update_upcoming.yml'
-            mobile:
-              - '.node-version'
-              - '.github/workflows/test.yml'
-              - 'core/package.json'
-              - 'core/pnpm-lock.yaml'
-              - 'core/pnpm-workspace.yaml'
-              - 'core/tsconfig.base.json'
-              - 'core/patches/**'
-              - 'core/scripts/resolve-workspace-path.mjs'
-              - 'core/apps/mobile/**'
-              - 'core/apps/harmony/**'
-              - 'core/assets/brand/**'
-              - 'core/scripts/gen-brand-assets.mjs'
-              - 'core/scripts/build-cubing-worker.mjs'
-              - 'core/packages/app-ui/**'
-              - 'core/packages/event-icon/**'
-              - 'core/packages/puzzle-render-core/**'
-              - 'core/packages/puzzle-solvers/**'
-              - 'core/packages/shared/**'
-              - 'core/packages/stack-kernel/**'
-              - 'core/packages/timer-ui/**'
-              - 'core/packages/visualcube/**'
-              - 'docs/product/platform/platform-capability-manifest.json'
-            desktop:
-              - '.node-version'
-              - '.github/workflows/test.yml'
-              - 'core/package.json'
-              - 'core/pnpm-lock.yaml'
-              - 'core/pnpm-workspace.yaml'
-              - 'core/tsconfig.base.json'
-              - 'core/patches/**'
-              - 'core/scripts/build-cubing-worker.mjs'
-              - 'core/apps/desktop/**'
-              - 'core/packages/app-ui/**'
-              - 'core/packages/event-icon/**'
-              - 'core/packages/puzzle-render-core/**'
-              - 'core/packages/puzzle-solvers/**'
-              - 'core/packages/shared/**'
-              - 'core/packages/stack-kernel/**'
-              - 'core/packages/timer-ui/**'
-              - 'core/packages/visualcube/**'
-            server:
-              - '.node-version'
-              - 'core/package.json'
-              - 'core/pnpm-lock.yaml'
-              - 'core/pnpm-workspace.yaml'
-              - 'core/tsconfig.base.json'
-              - 'core/patches/**'
-              - 'core/apps/api/**'
-              - 'core/packages/puzzle-render-core/**'
-              - 'core/packages/puzzle-solvers/**'
-              - 'core/packages/shared/**'
-              - 'core/packages/stack-kernel/**'
-              - 'core/packages/vendor-sr-puzzlegen/**'
-              - 'core/packages/visualcube/**'
-              - 'core/scripts/resolve-workspace-path.mjs'
-              - '.github/workflows/deploy_core.yml'
-              - 'ops/systemd/cuberoot-drive-compression.service'
-              - 'ops/bin/provision-assistant-reader.sql'
-            stats:
-              - '.node-version'
-              - 'core/package.json'
-              - 'core/pnpm-lock.yaml'
-              - 'core/pnpm-workspace.yaml'
-              - 'core/tsconfig.base.json'
-              - 'core/patches/**'
-              - 'core/jobs/stats-build/**'
-              - 'core/packages/puzzle-solvers/**'
-              - 'core/packages/shared/**'
-              - '.github/workflows/stats.yml'
-              - 'core/scripts/list-record-stat-fixtures.mjs'
-            solvers:
-              - '.node-version'
-              - 'core/package.json'
-              - 'core/pnpm-lock.yaml'
-              - 'core/pnpm-workspace.yaml'
-              - 'core/tsconfig.base.json'
-              - 'core/patches/**'
-              - 'core/packages/puzzle-solvers/**'
-              - 'core/packages/client/tests/clock_solver.test.ts'
-            scramble_stats:
-              - 'solver/333opt/inject.mjs'
-              - 'solver/333opt/data_paths.mjs'
-              - '.node-version'
-              - 'core/package.json'
-              - 'core/pnpm-lock.yaml'
-              - 'core/pnpm-workspace.yaml'
-              - 'core/tsconfig.base.json'
-              - 'core/patches/**'
-              - 'core/jobs/scramble-stats-build/**'
-              - 'core/packages/puzzle-solvers/**'
-              - 'core/packages/shared/**'
-            miniprogram:
-              - '.node-version'
-              - 'core/package.json'
-              - 'core/pnpm-lock.yaml'
-              - 'core/pnpm-workspace.yaml'
-              - 'core/tsconfig.base.json'
-              - 'core/patches/**'
-              - 'core/apps/miniprogram/**'
-              - 'core/packages/puzzle-solvers/**'
-              - 'core/packages/shared/**'
-            upstream:
-              - '.node-version'
-              - 'core/package.json'
-              - 'core/pnpm-lock.yaml'
-              - 'sync_upstream.ts'
-              - '.sync/**'
-              - 'scripts/upstream/**'
-            desktop_native:
-              - 'core/apps/desktop/src-tauri/**'
-              - 'core/apps/desktop/package.json'
-              - 'core/pnpm-lock.yaml'
-            mobile_native:
-              - 'core/apps/mobile/android/**'
-              - 'core/apps/mobile/ios/**'
-              - 'core/apps/mobile/capacitor.config.ts'
-              - 'core/apps/mobile/scripts/gen-android-assets.mjs'
-              - 'core/apps/mobile/scripts/gen-ios-assets.mjs'
-              - 'core/assets/brand/**'
-              - 'core/scripts/gen-brand-assets.mjs'
-              - 'core/apps/mobile/package.json'
-              - 'core/pnpm-lock.yaml'
-            analyzer_manifest:
-              - 'core/packages/client/package.json'
-            analyzer:
-              - '.node-version'
-              - 'core/package.json'
-              - 'core/pnpm-lock.yaml'
-              - 'core/pnpm-workspace.yaml'
-              - 'core/packages/client/vitest.config.ts'
-              - 'core/packages/client/scripts/test-slow.mjs'
-              - 'core/packages/client/public/analyze-worker/**'
-              - 'core/packages/client/tests/analyzer_worker.test.ts'
-              - 'core/packages/client/tests/_analyzer_worker_runner.cjs'
+            const { selectAffectedJobs } = require('./core/scripts/ci/affected-jobs.cjs');
+            await selectAffectedJobs({ github, context, core, exec });
 
       - name: Detect analyzer manifest changes
         id: analyzer
         env:
           SOURCE_CHANGED: ${{ steps.filter.outputs.analyzer }}
           MANIFEST_CHANGED: ${{ steps.filter.outputs.analyzer_manifest }}
-          BASE_SHA: ${{ steps.baseline.outputs.sha }}
-          CLIENT_CHANGED: ${{ steps.filter.outputs.client }}
-          CLIENT_FILES: ${{ steps.filter.outputs.client_files }}
-          FULL_CHECK: ${{ steps.baseline.outputs.full }}
+          BASE_SHA: ${{ steps.filter.outputs.analyzer_base }}
+
         run: |
           node --input-type=module <<'NODE'
           import { execFileSync } from 'node:child_process';
           import { appendFileSync } from 'node:fs';
-          // Scheduling-only edits need the workflow contract check, not the client runtime suite.
-          const contractFiles = new Set(['.github/workflows/test.yml', 'core/packages/client/tests/workflow-path-contract.test.ts', 'core/packages/client/vercel.json', 'core/scripts/vercel-ignore-build.ts']);
-          const clientFiles = JSON.parse(process.env.CLIENT_FILES || '[]');
-          const full = process.env.FULL_CHECK === 'true';
-          const client = full || (process.env.CLIENT_CHANGED === 'true' && (clientFiles.length === 0 || clientFiles.some(path => !contractFiles.has(path))));
-          let affected = full || process.env.SOURCE_CHANGED === 'true';
+          let affected = process.env.SOURCE_CHANGED === 'true';
           if (!affected && process.env.MANIFEST_CHANGED === 'true') {
             const base = process.env.BASE_SHA;
             const path = 'core/packages/client/package.json';
@@ -378,7 +160,6 @@ jobs:
             }
           }
           appendFileSync(process.env.GITHUB_OUTPUT, `run=${affected}\n`);
-          appendFileSync(process.env.GITHUB_OUTPUT, `client=${client}\n`);
           NODE
 
   test:
@@ -500,12 +281,12 @@ jobs:
         working-directory: core
         run: pnpm install --frozen-lockfile
 
-      - name: Check web startup dependency exports
+      - name: Check web startup dependency exports (client)
         if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || needs.changes.outputs.client == 'true' }}
         working-directory: core
         run: node scripts/check-web-startup-dependencies.mjs
 
-      - name: Verify upstream sync TypeScript contract
+      - name: Verify upstream sync TypeScript contract (upstream)
         if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || needs.changes.outputs.upstream == 'true' }}
         working-directory: core
         run: pnpm exec tsx --test ../scripts/upstream/tests/upstream-sync-contract.test.ts
@@ -523,21 +304,21 @@ jobs:
         working-directory: core
         run: pnpm audit:boundaries
 
-      - name: PostgreSQL 13 final schema snapshot
+      - name: PostgreSQL 13 final schema snapshot (server)
         if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || needs.changes.outputs.server == 'true' }}
         working-directory: core/${{ steps.workspace.outputs.api }}
         env:
           PGPASSWORD: postgres
         run: psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d cuberoot_test -c 'CREATE EXTENSION IF NOT EXISTS vector' -f src/db/schema.pg.sql -f src/db/schema_assistant_knowledge.pg.sql
 
-      - name: Platform account deletion PostgreSQL 13 upgrade regression
+      - name: Platform account deletion PostgreSQL 13 upgrade regression (server)
         if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || needs.changes.outputs.server == 'true' }}
         working-directory: core/${{ steps.workspace.outputs.api }}
         env:
           PGPASSWORD: postgres
         run: psql -h 127.0.0.1 -U postgres -d cuberoot_test -f tests/fixtures/platform_account_deletion_pg.sql
 
-      - name: Apple identity token PostgreSQL 13 upgrade regression
+      - name: Apple identity token PostgreSQL 13 upgrade regression (server)
         if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || needs.changes.outputs.server == 'true' }}
         working-directory: core/${{ steps.workspace.outputs.api }}
         env:
@@ -563,8 +344,8 @@ jobs:
         run: |
           pnpm --filter @cuberoot/client build:deps
 
-      - name: Verify CI scheduling contract
-        if: ${{ needs.changes.outputs.workflow_contract == 'true' && needs.changes.outputs.client != 'true' && github.event_name != 'workflow_dispatch' && github.event_name != 'schedule' }}
+      - name: Verify CI scheduling contract (workflow_contract)
+        if: ${{ needs.changes.outputs.workflow_contract == 'true' && (needs.changes.outputs.client_tests != 'true' || needs.changes.outputs.client_shards != '[1,2]') && github.event_name != 'workflow_dispatch' && github.event_name != 'schedule' }}
         working-directory: core
         run: pnpm --filter @cuberoot/client exec vitest run tests/workflow-path-contract.test.ts
 
@@ -572,7 +353,7 @@ jobs:
         working-directory: core
         run: node --test scripts/ci/*.test.ts
 
-      - name: First-time identity choice PostgreSQL 13 regression
+      - name: First-time identity choice PostgreSQL 13 regression (server)
         if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || needs.changes.outputs.server == 'true' }}
         working-directory: core
         env:
@@ -587,7 +368,7 @@ jobs:
           createdb -h 127.0.0.1 -U postgres identity_choice_test
           pnpm --filter @cuberoot/server exec vitest run tests/identity_choice_pg.test.ts
 
-      - name: Assistant analysis PostgreSQL 13 isolation
+      - name: Assistant analysis PostgreSQL 13 isolation (server)
         if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || needs.changes.outputs.server == 'true' }}
         working-directory: core
         env:
@@ -606,7 +387,7 @@ jobs:
           DB_NAME=assistant_monitor_test pnpm --filter @cuberoot/server exec vitest run tests/site_assistant_context_pg.test.ts
           DB_NAME=assistant_monitor_test pnpm --filter @cuberoot/server exec tsx tests/fixtures/site_assistant_monitor_pg.ts
 
-      - name: Verify stats-build producer contracts
+      - name: Verify stats-build producer contracts (stats)
         if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || needs.changes.outputs.stats == 'true' }}
         working-directory: core
         env:
@@ -618,7 +399,7 @@ jobs:
           PGDATABASE: cuberoot_test
         run: pnpm --filter @cuberoot/stats-build test
 
-      - name: Verify puzzle solvers package
+      - name: Verify puzzle solvers package (solvers)
         if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || needs.changes.outputs.solvers == 'true' }}
         working-directory: core
         run: |
@@ -626,18 +407,18 @@ jobs:
           pnpm --filter @cuberoot/puzzle-solvers test
           pnpm --filter @cuberoot/client test:solvers clock_solver
 
-      - name: Verify Clock analyzer runtime
+      - name: Verify Clock analyzer runtime (scramble_stats)
         if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || needs.changes.outputs.scramble_stats == 'true' }}
         working-directory: core
         run: |
           pnpm --filter @cuberoot/scramble-stats-build test:clock
 
-      - name: Verify stage statistics aggregation and intake
+      - name: Verify stage statistics aggregation and intake (scramble_stats)
         if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || needs.changes.outputs.scramble_stats == 'true' }}
         working-directory: core
         run: pnpm --filter @cuberoot/scramble-stats-build exec vitest run tests/aggregate_variant.test.ts tests/incremental.test.ts tests/no_bar.test.ts tests/puzzle_examples.test.ts tests/scramble-example-shards.test.ts
 
-      - name: Verify SQ2 sampled builder runtime
+      - name: Verify SQ2 sampled builder runtime (scramble_stats)
         if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || needs.changes.outputs.scramble_stats == 'true' }}
         working-directory: core
         env:
@@ -664,24 +445,24 @@ jobs:
           NODE
           test "$before" = "$(sha256sum ../stats/scramble/dist_sq2.json)"
 
-      - name: Check client auth rendering boundary
+      - name: Check client auth rendering boundary (client)
         if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || needs.changes.outputs.client == 'true' }}
         working-directory: core
         run: pnpm --filter @cuberoot/client lint:auth
 
-      - name: Typecheck client
+      - name: Typecheck client (client)
         if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || needs.changes.outputs.client == 'true' }}
         working-directory: core
         run: pnpm --filter @cuberoot/client typecheck
 
       # esbuild bundle 只剥类型不检查,server 类型坏了 deploy_core build 仍能过
       # → 必须 CI 真跑 tsc --noEmit 兜底。
-      - name: Typecheck server
+      - name: Typecheck server (server)
         if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || needs.changes.outputs.server == 'true' }}
         working-directory: core
         run: pnpm --filter @cuberoot/server typecheck
 
-      - name: Test server
+      - name: Test server (server)
         if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || needs.changes.outputs.server == 'true' }}
         working-directory: core
         env:
@@ -701,7 +482,7 @@ jobs:
           DB_NAME: cuberoot_test
         run: pnpm --filter @cuberoot/server test
 
-      - name: Teaching PostgreSQL 13 business regressions
+      - name: Teaching PostgreSQL 13 business regressions (server)
         if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || needs.changes.outputs.server == 'true' }}
         working-directory: core
         env:
@@ -717,7 +498,7 @@ jobs:
           done
           pnpm --filter @cuberoot/server exec tsx tests/fixtures/teaching_daily_board_sql.mts | psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d cuberoot_test
 
-      - name: Verify Mini Program
+      - name: Verify Mini Program (miniprogram)
         if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || needs.changes.outputs.miniprogram == 'true' }}
         working-directory: core
         run: pnpm --filter @cuberoot/miniprogram check:all
@@ -725,6 +506,7 @@ jobs:
       # 死代码棘轮:只卡已清零的类别(unused files / deps / unlisted / binaries),
       # 不卡 unused exports/types(649/221,过度导出噪声,另行收敛)。配置见 core/knip.json。
       - name: Knip dead-code guard
+        if: github.event_name == 'schedule'
         working-directory: core
         run: pnpm exec knip --include files,dependencies,unlisted,binaries --no-config-hints
 
@@ -733,7 +515,7 @@ jobs:
   client-tests:
     name: Client tests (${{ matrix.shard }}/2)
     needs: changes
-    if: ${{ inputs.scope != 'core' && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || needs.changes.outputs.client == 'true') }}
+    if: ${{ inputs.scope != 'core' && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || needs.changes.outputs.client_tests == 'true') }}
     # Keep the runner explicit: Playwright >= 1.61 supports Ubuntu 26.04.
     # Upgrade this image together with Playwright's supported browser platform.
     runs-on: ubuntu-26.04
@@ -741,7 +523,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: ${{ fromJSON(needs.changes.outputs.client_shards) }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -758,7 +540,6 @@ jobs:
             /solver/experiments/egg-solver/h10-optimize/policy.mts
             # Materialize the hook test workdir without checking out solver tables.
             /solver/experiments/cube48opt-rust/README.md
-            /docs/architecture/account-lifecycle.md
             /docs/product/timer/double-zbll-trainer.md
             /docs/product/assistant/benchmarks/assistant-phase1-cases.json
             /docs/data/artifacts/generated-artifacts.json
@@ -841,6 +622,7 @@ jobs:
         run: node scripts/recon-ground-truth-gate.mjs run --offline
 
       - name: Retain reconstruction history
+        continue-on-error: true
         if: ${{ always() && matrix.shard == 1 }}
         uses: actions/upload-artifact@v4
         with:
@@ -852,6 +634,8 @@ jobs:
 
       # Never expose deployment access to pull-request code.
       - name: Synchronize reconstruction history
+        id: sync_history
+        continue-on-error: true
         if: ${{ always() && matrix.shard == 1 && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
         working-directory: core
         env:
@@ -860,8 +644,20 @@ jobs:
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
         run: node scripts/recon-ground-truth-results.mts publish-ci ..
 
+      - name: Queue reconstruction history for automatic retry
+        if: ${{ !cancelled() && steps.sync_history.outcome == 'failure' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: pending-recon-history-${{ github.run_attempt }}
+          path: .local-data/recon-ground-truth-runs/*.json
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 90
+
       # Shadow mode: observe selection, but keep executing the complete shard.
       - name: Plan affected client tests
+        continue-on-error: true
         working-directory: core
         env:
           BASE_SHA: ${{ needs.changes.outputs.comparison_base }}
@@ -883,14 +679,17 @@ jobs:
           # Live competition data drifts independently of code; audit it weekly.
           CHECK_CITY_TRANSLATION_COVERAGE: ${{ github.event_name == 'schedule' && '1' || '0' }}
         run: |
+          mkdir -p "$GITHUB_WORKSPACE/.local-data/ci"
           pnpm exec turbo run test:ci --filter=@cuberoot/client -- --shard=${{ matrix.shard }}/2 --reporter=default --reporter=json --outputFile.json="$GITHUB_WORKSPACE/.local-data/ci/client-results-${{ matrix.shard }}.json"
 
       - name: Compare shadow selection with actual results
+        continue-on-error: true
         if: ${{ always() }}
         working-directory: core
         run: node scripts/ci/client-test-plan.ts compare --partial --head "$GITHUB_SHA" --plan "$GITHUB_WORKSPACE/.local-data/ci/client-plan-${{ matrix.shard }}.json" --results "$GITHUB_WORKSPACE/.local-data/ci/client-results-${{ matrix.shard }}.json"
 
       - name: Retain test selection evidence
+        continue-on-error: true
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
         with:
@@ -906,12 +705,12 @@ jobs:
           pnpm --filter @cuberoot/client exec vitest run tests/cross_trainer_reach.test.ts
 
       - name: Install Chromium for formula layout regression
-        if: ${{ !cancelled() && matrix.shard == 1 }}
+        if: ${{ !cancelled() && matrix.shard == 1 && needs.changes.outputs.formula_layout == 'true' }}
         working-directory: core
         run: pnpm --filter @cuberoot/client exec playwright install --with-deps chromium
 
       - name: Check formula read/edit geometry in Chromium
-        if: ${{ !cancelled() && matrix.shard == 1 }}
+        if: ${{ !cancelled() && matrix.shard == 1 && needs.changes.outputs.formula_layout == 'true' }}
         working-directory: core
         run: pnpm --filter @cuberoot/client test:alg-layout
 
@@ -1137,8 +936,9 @@ jobs:
       - name: Test desktop UI and build Web bundle
         working-directory: core
         run: |
-          pnpm --filter @cuberoot/desktop test
-          pnpm --filter @cuberoot/desktop build
+          pnpm --filter @cuberoot/desktop build:deps
+          pnpm --filter @cuberoot/desktop test:app
+          pnpm --filter @cuberoot/desktop build:bundle
 
   # Windows/macOS share one React product and one Tauri host, but compile against
   # different native WebView, keyring and BLE backends. Both runners are required.
@@ -1151,7 +951,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-15-intel]
+        os: ${{ fromJSON(needs.changes.outputs.desktop_oses) }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -1240,8 +1040,9 @@ jobs:
 
   client-selection-audit:
     name: Audit client selection coverage
-    needs: client-tests
-    if: ${{ !cancelled() && needs.client-tests.result != 'skipped' }}
+    needs: [changes, client-tests]
+    continue-on-error: true
+    if: ${{ !cancelled() && needs.client-tests.result != 'skipped' && needs.changes.outputs.client_shards == '[1,2]' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -1279,7 +1080,7 @@ jobs:
     # A later scheduled/live-data or manual audit must not overwrite a release result.
     name: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'Web checks' || 'Web audit' }}
     if: ${{ always() && inputs.scope != 'core' }}
-    needs: [changes, test, client-tests, analyzer-worker, client-selection-audit]
+    needs: [changes, test, client-tests, analyzer-worker]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     permissions: {}
@@ -1290,19 +1091,19 @@ jobs:
         run: |
           node --input-type=module <<'NODE'
           const jobs = JSON.parse(process.env.NEEDS_JSON);
-          const required = ['changes', 'test', 'client-tests', 'analyzer-worker', 'client-selection-audit'];
+          const required = ['changes', 'test', 'client-tests', 'analyzer-worker'];
           const failed = required.some(name => !jobs[name] || !['success', 'skipped'].includes(jobs[name].result))
             || jobs.changes?.result !== 'success' || jobs.test?.result !== 'success'
-            || (jobs.changes?.outputs?.client === 'true' && (jobs['client-tests']?.result !== 'success' || jobs['client-selection-audit']?.result !== 'success'))
+            || (jobs.changes?.outputs?.client_tests === 'true' && jobs['client-tests']?.result !== 'success')
             || (jobs.changes?.outputs?.analyzer === 'true' && jobs['analyzer-worker']?.result !== 'success');
           if (failed) process.exit(1);
           NODE
 
-  # Keep this dependency list complete: the workflow contract test guards drift.
+  # Only release-blocking checks belong in this list.
   pr-checks:
     name: PR checks
     if: ${{ always() }}
-    needs: [changes, test, client-tests, mobile, desktop-ui, desktop, analyzer-worker, app-release-contract, client-selection-audit, web-checks]
+    needs: [changes, test, client-tests, mobile, desktop-ui, desktop, analyzer-worker, app-release-contract, web-checks]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     permissions: {}

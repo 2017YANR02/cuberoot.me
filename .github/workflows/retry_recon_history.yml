@@ -1,0 +1,56 @@
+name: Retry reconstruction history
+on:
+  schedule:
+    - cron: '24 8 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write
+concurrency:
+  group: retry-reconstruction-history
+  cancel-in-progress: false
+
+jobs:
+  retry:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: |
+            core/scripts
+            core/packages/client/lib
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
+      - name: Retry pending reports
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+        run: |
+          repo="repos/$GITHUB_REPOSITORY"
+          queue="$RUNNER_TEMP/recon-history-queue"
+          gh api --paginate "$repo/actions/artifacts?per_page=100" --jq '
+            .artifacts[] | select(.expired == false and (.name | test("^pending-recon-history-[0-9]+$")))
+            | [.id, .workflow_run.id, .name] | @tsv' > "$queue"
+          failures=0
+          while read -r artifact run name; do
+            # Only process reports from this repository's main-branch Test workflow.
+            source=$(gh api "$repo/actions/runs/$run" --jq '[.head_repository.full_name, .path, .head_branch, .event] | join(" ")')
+            case "$source" in
+              "$GITHUB_REPOSITORY .github/workflows/test.yml main push"|"$GITHUB_REPOSITORY .github/workflows/test.yml main schedule"|"$GITHUB_REPOSITORY .github/workflows/test.yml main workflow_dispatch") ;;
+              *) continue ;;
+            esac
+            root="$RUNNER_TEMP/recon-retry-$artifact"
+            if gh run download "$run" --repo "$GITHUB_REPOSITORY" --name "$name" --dir "$root/.local-data/recon-ground-truth-runs" &&
+               node core/scripts/recon-ground-truth-results.mts publish-ci "$root"; then
+              gh api --method DELETE "$repo/actions/artifacts/$artifact"
+            else
+              echo "::warning::History from Test run $run remains queued for the next retry."
+              failures=1
+            fi
+          done < "$queue"
+          exit "$failures"

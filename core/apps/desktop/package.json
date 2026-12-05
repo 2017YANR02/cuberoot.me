@@ -9,8 +9,8 @@
   "scripts": {
     "build:deps": "pnpm --filter @cuberoot/puzzle-solvers build && pnpm --filter @cuberoot/shared build && pnpm --filter @cuberoot/visualcube build && pnpm --filter @cuberoot/puzzle-render-core build",
     "dev": "pnpm run build:deps && node ../../scripts/build-cubing-worker.mjs apps/desktop/public/cubing-chunks && vite --host 127.0.0.1 --port 1420",
-    "build": "pnpm run build:deps && tsc --noEmit && node ../../scripts/build-cubing-worker.mjs apps/desktop/public/cubing-chunks && vite build",
-    "test": "pnpm run build:deps && node --test scripts/windows-store.node-test.ts scripts/macos-push-config.node-test.ts && vitest run",
+    "build": "pnpm run build:deps && pnpm run build:bundle",
+    "test": "pnpm run build:deps && pnpm run test:app",
     "typecheck": "pnpm run build:deps && tsc --noEmit",
     "tauri": "node scripts/tauri.mjs",
     "tauri:build": "node scripts/tauri.mjs build",
@@ -21,7 +21,9 @@
     "build:store": "node scripts/windows-store.ts build",
     "store:test": "node --test scripts/windows-store.node-test.ts",
     "store:materials": "node scripts/windows-store-materials.ts prepare",
-    "store:materials:check": "node scripts/windows-store-materials.ts check"
+    "store:materials:check": "node scripts/windows-store-materials.ts check",
+    "build:bundle": "tsc --noEmit && node ../../scripts/build-cubing-worker.mjs apps/desktop/public/cubing-chunks && vite build",
+    "test:app": "node --test scripts/windows-store.node-test.ts scripts/macos-push-config.node-test.ts && vitest run"
   },
   "dependencies": {
     "@cuberoot/app-ui": "workspace:*",

@@ -1,12 +1,12 @@
 # Affected CI and web release checks
 
-The workflow remains in **shadow mode**: both complete Vitest shards, isolated Cross tests and formula browser geometry still run. A candidate selection is evidence, not permission to skip tests. Do not enable narrowed execution until real CI reports cover the business groups and shared/structural changes without missed failures or missing results.
+The workflow remains in **shadow mode**: each selected shard runs its complete inventory. The first shard also runs the isolated Cross tests. Formula geometry runs in Chromium for relevant inputs and during full checks. A candidate selection is evidence, not permission to skip tests. Do not enable narrowed execution until real CI reports cover the business groups and shared/structural changes without missed failures or missing results.
 
 ## Single sources
 
 - Workspace dependencies come from existing package manifests and `resolve-workspace-path.mjs`.
 - `client-test-plan.ts` owns business grouping and conservative fallbacks. Vitest `list --filesOnly --json` supplies the actual test inventory; there is no second test discovery engine. Unknown tests stay in the common group; shared, unknown, new, removed and renamed inputs select everything.
-- `test.yml` uses the last successful main/push Test run as the comparison base. Failed or cancelled pushes remain in the next comparison. PRs use their base SHA. Missing evidence selects the full check set; scheduled/manual runs retain their existing complete scope.
+- Main pushes compare each core domain, client shard, analyzer, mobile, desktop UI and desktop compiler with its own verified revision. Conditional integration steps carry their domain in parentheses in their Actions step names. A failed mobile run can reuse the Web result from the same push. Missing history runs the affected platform in full. PRs compare against their base, and scheduled/manual runs keep their existing scope. Input paths live in `affected-paths.json`.
 - `build:ci` in `core/turbo.json` reuses the five existing library build scripts and caches `dist` plus TypeScript build info. `build:deps` selects the client's dependency closure. No native WASM build is added. Root TypeScript settings, Node version and generated stack-kernel inputs participate in hashing. GitHub caches the local Turbo cache; a remote cache service is not required.
 - Client tests run through Turbo with caching disabled: fixtures read outside package boundaries, live-data checks and environment dependencies are not yet modeled as deterministic cache inputs.
 
@@ -21,11 +21,13 @@ pnpm --filter @cuberoot/client exec vitest run tests/workflow-path-contract.test
 
 CI saves each inventory, candidate plan and actual JSON result in `.local-data/ci/`, uploaded as `client-selection-1` and `client-selection-2`. Each shard compares with `--partial`; the audit job merges both results and checks complete coverage. Vitest 4's `list` does not narrow its inventory with `--shard`, so a partial comparison alone must never count as full coverage. Aggregation rejects mismatched plans/SHAs, unknown result files, missing results and failures the candidate selection would have missed. The candidate selection does not suppress existing test failures.
 
+Reconstruction regressions still block on a failed test. If publishing their history fails, CI keeps a retry copy for up to 90 days. A separate daily job resends pending reports and removes each retry copy after acknowledgement. The API deduplicates reports by ID. The full Knip scan runs weekly.
+
 Before enforcing selection, review representative CI artifacts for each group, exercise shared/config/new/deleted paths and compare the union of full shards. Keep weekly full execution, conservative fallbacks and explicit run/skip reasons after enforcement. A successful small local fixture is not evidence that the entire library is safe to narrow.
 
 ## Production release boundary
 
-`Web checks` aggregates core integration, both client shards, complete selection evidence and the affected analyzer. Mobile and desktop jobs are outside this gate. Only a push to `main` publishes this check name. PR, scheduled and manual runs use `Web audit`: Vercel keys GitHub checks by name, so a later live-data audit must neither block nor approve the same commit's release. The audit still reports its real result; a manual `scope: core` run still skips this incomplete web verification.
+`Web checks` aggregates core integration, the selected client shards and the affected analyzer. The shadow comparison is advisory and runs when both shards are available. Mobile and desktop jobs are outside this gate. Only a push to `main` publishes this check name. PR, scheduled and manual runs use `Web audit`: Vercel keys GitHub checks by name, so a later live-data audit must neither block nor approve the same commit's release. The audit still reports its real result; a manual `scope: core` run still skips this incomplete web verification.
 
 `deploy_next.yml` builds in parallel, then invokes `wait-web-checks.ts` before SSH/upload. It accepts only the current attempt of the latest `test.yml` push/main run for the exact deployment SHA. Missing, failed, cancelled or ambiguous checks and API errors fail closed. A rerun of the failed check may require rerunning the deployment; manual deployment does not bypass verification.
 

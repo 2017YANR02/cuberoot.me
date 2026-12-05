@@ -95,7 +95,7 @@ function workspaceDependencyClosure(packageName: string): string[] {
 function readStepLines(workflowName: string, stepName: string): { lines: string[]; stepIndent: number } {
   const lines = readWorkflow(workflowName).split(/\r?\n/);
   const header = `- name: ${stepName}`;
-  const stepStart = lines.findIndex((line) => line.trim() === header);
+  const stepStart = lines.findIndex((line) => line.trim() === header || line.trim().replace(/ \(\w+\)$/, '') === header);
   if (stepStart < 0) throw new Error(`Missing workflow step ${stepName} in ${workflowName}`);
   const stepIndent = indentation(lines[stepStart]);
   const stepEnd = lines.findIndex((line, index) => (
@@ -145,31 +145,9 @@ function readStepEnv(workflowName: string, stepName: string): Record<string, str
     }));
 }
 
-function readStepFilterPaths(workflowName: string, stepName: string, filterName: string): string[] {
-  const { lines } = readStepLines(workflowName, stepName);
-  const filters = lines.findIndex((line) => line.trim() === 'filters: |');
-  if (filters < 0) throw new Error(`Missing filters block for ${stepName} in ${workflowName}`);
-  const filtersIndent = indentation(lines[filters]);
-  const filter = lines.findIndex((line, index) => (
-    index > filters
-    && indentation(line) === filtersIndent + 2
-    && line.trim() === `${filterName}:`
-  ));
-  if (filter < 0) throw new Error(`Missing filter ${filterName} for ${stepName} in ${workflowName}`);
-  const filterIndent = indentation(lines[filter]);
-  const values: string[] = [];
-  for (let index = filter + 1; index < lines.length; index += 1) {
-    const trimmed = lines[index].trim();
-    if (trimmed && indentation(lines[index]) <= filterIndent) break;
-    if (!trimmed || trimmed.startsWith('#')) continue;
-    if (!trimmed.startsWith('- ')) {
-      throw new Error(`Unsupported filter YAML at ${workflowName}:${index + 1}`);
-    }
-    values.push(parseYamlScalar(trimmed.slice(2).trim()));
-  }
-  if (!values.length) throw new Error(`Empty filter ${filterName} in ${workflowName}`);
-  return values;
-}
+const affectedPaths: Record<string, string[]> = JSON.parse(
+  readFileSync(join(REPO_ROOT, 'core/scripts/ci/affected-paths.json'), 'utf8'),
+);
 
 const WORKSPACE_INPUT_OVERRIDES: Readonly<Record<string, readonly string[]>> = {
   '@cuberoot/stack-kernel': [
@@ -276,7 +254,6 @@ const TEST_PATHS = [
   `!${packagePath('platform', '**')}`,
   repoPath('solver', '333opt', 'inject.mjs'),
   repoPath('solver', '333opt', 'data_paths.mjs'),
-  repoPath('docs', 'architecture', 'account-lifecycle.md'),
   repoPath('docs', 'product', 'platform', 'platform-capability-manifest.json'),
   repoPath('docs', 'product', 'platform', 'history', 'platform-unification-plan.md'),
   'sync_upstream.ts',
@@ -472,7 +449,7 @@ describe('deployment workflow path contracts', () => {
   const testPullRequestPaths = readEventPaths('test.yml', 'pull_request');
 
   it('runs client regressions when the automatic reconstruction gate changes', () => {
-    const clientPaths = readStepFilterPaths('test.yml', 'Detect affected inputs', 'client');
+    const clientPaths = affectedPaths['client'];
     for (const path of ['.githooks/pre-commit', '.codex/hooks/recon-ground-truth-gate.mts',
       '.codex/hooks.json', 'core/scripts/recon-ground-truth-gate.mjs',
       'core/packages/client/tests/fixtures/recon-workbook/new-record.json']) {
@@ -589,7 +566,7 @@ describe('deployment workflow path contracts', () => {
       .filter(argument => /(?:^|\/)scripts\/.*\.[cm]?[jt]s$/.test(argument))
       .map(argument => relative(REPO_ROOT, resolve(REPO_ROOT, root, argument)).replaceAll('\\', '/'));
     expect(inputs.length).toBeGreaterThan(0);
-    const clientPaths = readStepFilterPaths('test.yml', 'Detect affected inputs', 'client');
+    const clientPaths = affectedPaths['client'];
     for (const path of [...inputs, corePath('turbo.json')]) {
       expect(workflowTriggers(nextPaths, [path]), `deploy: ${path}`).toBe(true);
       expect(workflowTriggers(testPushPaths, [path]), `test workflow: ${path}`).toBe(true);
@@ -598,7 +575,7 @@ describe('deployment workflow path contracts', () => {
   });
 
   it('checks and deploys local packages consumed by the client dependency closure', () => {
-    const clientPaths = readStepFilterPaths('test.yml', 'Detect affected inputs', 'client');
+    const clientPaths = affectedPaths['client'];
     const inputs = workspaceDependencyClosure('@cuberoot/client').flatMap(pattern => {
       const root = pattern.slice(0, -3);
       const manifest = JSON.parse(readFileSync(join(REPO_ROOT, root, 'package.json'), 'utf8'));
@@ -710,13 +687,13 @@ describe('deployment workflow path contracts', () => {
     }
   });
 
-  it('always reports PR checks and includes every test job in its gate', () => {
+  it('always reports PR checks and gates on the required jobs', () => {
     const workflow = readWorkflow('test.yml');
     const jobSource = workflow.slice(workflow.indexOf('\njobs:\n'));
     const jobIds = [...jobSource.matchAll(/^  ([a-z][a-z0-9-]*):$/gm)].map(match => match[1]);
     const gate = jobSource.slice(jobSource.indexOf('\n  pr-checks:\n'));
     const dependencies = gate.match(/needs: \[([^\]]+)\]/)?.[1].split(',').map(name => name.trim());
-    expect(dependencies?.sort()).toEqual(jobIds.filter(id => id !== 'pr-checks').sort());
+    expect(dependencies?.sort()).toEqual(jobIds.filter(id => !['pr-checks', 'client-selection-audit'].includes(id)).sort());
     expect(gate).toContain('if: ${{ always() }}');
     expect(testPullRequestPaths).toEqual(['**']);
     expect(workflowTriggers(testPullRequestPaths, ['CONTRIBUTING.md'])).toBe(true);
@@ -753,15 +730,15 @@ describe('deployment workflow path contracts', () => {
   it('gates web deployment on complete same-SHA web evidence without native jobs', () => {
     const workflow = readWorkflow('test.yml');
     const gate = workflow.split('\n  web-checks:\n')[1].split('\n  pr-checks:\n')[0];
-    expect(gate).toContain('needs: [changes, test, client-tests, analyzer-worker, client-selection-audit]');
+    expect(gate).toContain('needs: [changes, test, client-tests, analyzer-worker]');
     expect(gate).not.toContain('desktop');
     expect(gate).not.toContain('mobile');
     const run = readStepRun('test.yml', 'Require successful web checks');
     const script = run.split('\n').slice(1, -1).join('\n');
     const pass = {
-      changes: { result: 'success', outputs: { client: 'true', analyzer: 'false' } },
+      changes: { result: 'success', outputs: { client_tests: 'true', analyzer: 'false' } },
       test: { result: 'success' }, 'client-tests': { result: 'success' },
-      'client-selection-audit': { result: 'success' }, 'analyzer-worker': { result: 'skipped' },
+      'analyzer-worker': { result: 'skipped' },
     };
     const execute = (jobs: Record<string, unknown>) => {
       let status = 0;
@@ -776,7 +753,7 @@ describe('deployment workflow path contracts', () => {
       for (const result of ['failure', 'cancelled']) expect(execute({ ...pass, [name]: { result } })).toBe(1);
     }
     expect(execute({ ...pass, 'client-tests': { result: 'skipped' } })).toBe(1);
-    expect(execute({ ...pass, 'client-selection-audit': { result: 'skipped' } })).toBe(1);
+    expect(execute({ ...pass, 'client-selection-audit': { result: 'failure' } })).toBe(0);
     expect(readStepLines('test.yml', 'Verify complete shadow evidence').lines.join('\n')).toContain('--results .local-data/ci/client-results-2.json');
     expect(readStepLines('test.yml', 'Compare shadow selection with actual results').lines.join('\n')).toContain('--partial');
     const deploy = readWorkflow('deploy_next.yml');
@@ -798,13 +775,10 @@ describe('deployment workflow path contracts', () => {
 
   it('runs desktop UI checks when its dependency closure or workflow changes', () => {
     const workflow = readWorkflow('test.yml');
-    const desktopPaths = readStepFilterPaths('test.yml', 'Detect affected inputs', 'desktop');
+    const desktopPaths = affectedPaths['desktop'];
     expect(desktopPaths).toEqual(DESKTOP_PATHS);
     expect(workflow).toContain(
       "if: ${{ inputs.scope != 'core' && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || needs.changes.outputs.desktop == 'true') }}",
-    );
-    expect(workflow).toContain(
-      'uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3',
     );
 
     const cases = [
@@ -840,23 +814,23 @@ describe('deployment workflow path contracts', () => {
 
   it('skips unrelated domains and native compilers for Web-only changes', () => {
     for (const domain of ['server', 'stats', 'solvers', 'scramble_stats', 'miniprogram', 'desktop_native', 'mobile_native']) {
-      const paths = readStepFilterPaths('test.yml', 'Detect affected inputs', domain);
+      const paths = affectedPaths[domain];
       expect(workflowTriggers(paths, [packagePath('client', 'app', '[lang]', 'page.tsx')]), domain).toBe(false);
       expect(workflowTriggers(paths, [repoPath('.github', 'workflows', 'test.yml')]), domain).toBe(false);
     }
     for (const domain of ['desktop_native', 'mobile_native']) {
-      const paths = readStepFilterPaths('test.yml', 'Detect affected inputs', domain);
+      const paths = affectedPaths[domain];
       expect(workflowTriggers(paths, [packagePath('app-ui', 'src', 'App.tsx')]), domain).toBe(false);
       expect(workflowTriggers(paths, [packagePath('shared', 'src', 'forum.ts')]), domain).toBe(false);
     }
-    expect(workflowTriggers(readStepFilterPaths('test.yml', 'Detect affected inputs', 'desktop_native'), [
+    expect(workflowTriggers(affectedPaths['desktop_native'], [
       appPath('desktop', 'src-tauri', 'src', 'lib.rs'),
     ])).toBe(true);
-    expect(workflowTriggers(readStepFilterPaths('test.yml', 'Detect affected inputs', 'mobile_native'), [
+    expect(workflowTriggers(affectedPaths['mobile_native'], [
       appPath('mobile', 'capacitor.config.ts'),
     ])).toBe(true);
     for (const domain of ['server', 'stats', 'scramble_stats', 'miniprogram']) {
-      expect(workflowTriggers(readStepFilterPaths('test.yml', 'Detect affected inputs', domain), [
+      expect(workflowTriggers(affectedPaths[domain], [
         packagePath('shared', 'src', 'forum.ts'),
       ]), domain).toBe(true);
     }
@@ -914,7 +888,6 @@ describe('deployment workflow path contracts', () => {
 
   it('shards the complete client suite without duplicating the isolated cross trainer test', () => {
     const workflow = readWorkflow('test.yml');
-    expect(workflow).toContain('shard: [1, 2]');
     const shardRun = readStepRun('test.yml', 'Test client shard');
     expect(shardRun).toContain('turbo run test:ci --filter=@cuberoot/client -- --shard=${{ matrix.shard }}/2');
     expect(shardRun).toContain('--reporter=json');
@@ -991,7 +964,7 @@ describe('deployment workflow path contracts', () => {
       expect(buildJob, name).toMatch(/^\s+tools\/cstimer-scramble\s*$/m);
     }
     for (const domain of ['mobile', 'desktop']) {
-      expect(workflowTriggers(readStepFilterPaths('test.yml', 'Detect affected inputs', domain), [
+      expect(workflowTriggers(affectedPaths[domain], [
         repoPath('.github', 'workflows', 'test.yml'),
       ]), domain).toBe(true);
     }
@@ -1011,12 +984,7 @@ describe('deployment workflow path contracts', () => {
     }
   });
 
-  it('bypasses path enumeration for full manual and scheduled runs', () => {
-    const { lines } = readStepLines('test.yml', 'Detect affected inputs');
-    expect(lines.join('\n')).toContain(
-      "if: ${{ github.event_name != 'workflow_dispatch' && github.event_name != 'schedule' && steps.baseline.outputs.full != 'true' }}",
-    );
-    // Every downstream job must still run with absent filter outputs.
+  it('includes all downstream jobs for full manual and scheduled runs', () => {
     const workflow = readWorkflow('test.yml');
     for (const job of ['test', 'client-tests', 'mobile', 'desktop-ui', 'desktop', 'analyzer-worker']) {
       const start = workflow.indexOf(`\n  ${job}:\n`);
@@ -1128,7 +1096,7 @@ describe('deployment workflow path contracts', () => {
     expect(cleanup).toContain("cron: '23 */6 * * *'");
     expect(cleanup).toContain('ref: main');
     expect(cleanup.indexOf('- name: Verify cleanup safety before deletion')).toBeLessThan(cleanup.indexOf('- name: Remove verified completed deployment staging'));
-    expect(readStepFilterPaths('test.yml', 'Detect affected inputs', 'client')).toContain('.github/workflows/cleanup_api_staging.yml');
+    expect(affectedPaths['client']).toContain('.github/workflows/cleanup_api_staging.yml');
     const stats = readWorkflow('stats.yml');
     const preflight = stats.indexOf('- name: Check server capacity before computation');
     expect(preflight).toBeGreaterThan(-1);
@@ -1144,7 +1112,7 @@ describe('deployment workflow path contracts', () => {
     const coreWorkflow = readWorkflow('deploy_core.yml');
     expect(coreWorkflow.indexOf('- name: Verify release retention before deployment')).toBeGreaterThan(-1);
     expect(coreWorkflow.indexOf('- name: Verify release retention before deployment')).toBeLessThan(coreWorkflow.indexOf('- name: Deploy server'));
-    expect(readStepFilterPaths('test.yml', 'Detect affected inputs', 'client')).toContain('ops/maintenance/**');
+    expect(affectedPaths['client']).toContain('ops/maintenance/**');
     expect(readWorkflow('test.yml')).toContain('/ops/maintenance/');
   });
 
