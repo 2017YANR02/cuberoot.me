@@ -30,6 +30,16 @@
 
 export type MoveKind = 'face' | 'wide' | 'slice' | 'rotation';
 
+/** 中起手 U2 连拨方向规则. Unknown grips leave the written direction intact. */
+export function resolveU2DoubleFlick(
+  written: 'U2' | "U2'",
+  grip: { leftHome: boolean | null; rightHome: boolean | null },
+): 'U2' | "U2'" {
+  if (grip.leftHome === true && grip.rightHome === false) return "U2'";
+  if (grip.rightHome === true && grip.leftHome === false) return 'U2';
+  return written;
+}
+
 /** A timer reports a half turn as 2 in either direction. Keep comments and all other notation verbatim. */
 export function timerHalfTurns(text: string): string {
   return text.replace(/(\/\/[^\r\n]*)|([RLUDFBMSExyzrludfbmse]w?2)['’′]/g,

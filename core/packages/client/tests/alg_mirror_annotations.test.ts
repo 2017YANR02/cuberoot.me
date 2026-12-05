@@ -1,32 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { lrMirrorAlgHtml, lrMirrorEntry, planExistingLrAnnotationRepairs, regenerateMirrorAlgs, syncCaseOrientationAnnotations, syncExistingLrAnnotations, type AlgEntry, type MirrorPairCase } from '@cuberoot/shared/alg-mirror';
+import { lrMirrorAlgHtml, lrMirrorEntry, planExistingLrAnnotationRepairs, regenerateMirrorAlgs, syncExistingLrAnnotations, type AlgEntry, type MirrorPairCase } from '@cuberoot/shared/alg-mirror';
 import { algHtmlMatchesText, algHtmlRuns, algHtmlText } from '@cuberoot/shared/alg-html';
 import type { AlgFile } from '@cuberoot/shared/alg';
 
-describe('annotations across the same case orientations', () => {
-  const algorithms = ["=y2 U L F U' F' L'", "=y2 U B L U' L' B'", "=y2 U R B U' B' R'", "=y2 U F R U' R' F'"];
-  const expected = ["=y2 U L <u>F</u> <u>U'</u> F' L'", "=y2 U B <u>L</u> <u>U'</u> L' B'", "=y2 U R <u>B</u> <u>U'</u> B' R'", "=y2 U F <u>R</u> <u>U'</u> R' F'"];
-  it('fills VP markings by corresponding moves, preserving the actual text and other metadata', () => {
-    const views: AlgEntry[][] = algorithms.map((alg, i) => [{ alg, altId: `vp-${i}` }]);
-    views[0][0].algHtml = "=y2 U L <u>F U'</u> F' L'";
-    views[1].unshift({ alg: 'R U' });
-    expect(syncCaseOrientationAnnotations(views)).toEqual([]);
-    expect(views[1][0]).toEqual({ alg: 'R U' });
-    for (let i = 1; i < 4; i++) expect(views[i].at(-1)).toEqual({ alg: algorithms[i], altId: `vp-${i}`, algHtml: expected[i] });
-    const before = structuredClone(views);
-    expect(syncCaseOrientationAnnotations(views)).toEqual([]);
-    expect(views).toEqual(before);
-  });
-  it.each([0, 1, 2, 3])('propagates edits and explicit clears from orientation %i through the save path', from => {
-    const before: AlgEntry[][] = algorithms.map((alg, i) => [{ alg, algHtml: expected[i] }]);
-    const edited = structuredClone(before);
-    edited[from][0].algHtml = expected[from].replaceAll('<u>', '<s>').replaceAll('</u>', '</s>');
-    const result = regenerateMirrorAlgs({ id: 1, algs: edited }, null, before).algsById.get(1)!;
-    for (let i = 0; i < 4; i++) expect(result[i][0].algHtml).toBe(expected[i].replaceAll('<u>', '<s>').replaceAll('</u>', '</s>'));
-    const cleared = structuredClone(result);
-    delete cleared[from][0].algHtml;
-    const after = regenerateMirrorAlgs({ id: 1, algs: cleared }, null, result).algsById.get(1)!;
-    expect(after.flat().every(e => e.algHtml === undefined)).toBe(true);
+describe('slot-specific fingertricks', () => {
+  it('syncs an F trigger to its LR partner and preserves independent marks on rotated triggers', () => {
+    const before: AlgEntry[][] = [[{ alg: "R U R'", algHtml: "R <em>U</em> R'" }], [{ alg: "F U F' y'" }], [], []];
+    const marked = structuredClone(before);
+    marked[1][0].algHtml = "F <s>U</s> F' y'";
+    const partner = { id: 2, algs: [[{ alg: "F' U' F" }], [], [], []] };
+    const saved = regenerateMirrorAlgs({ id: 1, algs: marked }, partner, before).algsById;
+    expect(saved.get(1)![0][0]).toEqual(before[0][0]);
+    expect(saved.get(2)![0][0].algHtml).toBe("F' <s>U'</s> F");
+    const cleared = regenerateMirrorAlgs({ id: 1, algs: before }, { id: 2, algs: saved.get(2)! }, marked).algsById;
+    expect(cleared.get(1)![0][0]).toEqual(before[0][0]);
+    expect(cleared.get(2)![0][0].algHtml).toBeUndefined();
   });
 });
 
@@ -169,12 +157,13 @@ describe('existing single-view LR counterparts', () => {
   });
   it('audits stored slot and table-number relations without changing the input snapshot', () => {
     const file = { puzzle: '3x3', set: 'f2l', cases: [
-      { id: 1, name: 'B+', mirrorCaseId: 2, algs: [[], [{ alg: "F U F'", algHtml: "F <s>U</s> F'" }], [], []] },
+      { id: 1, name: 'B+', mirrorCaseId: 2, algs: [[{ alg: "R U R'" }], [{ alg: "F U F'", algHtml: "F <s>U</s> F'" }], [], []] },
       { id: 2, name: 'B-', mirrorCaseId: 1, algs: [[{ alg: "F' U' F" }], [], [], []] },
     ] } as unknown as AlgFile;
     const snapshot = structuredClone(file);
     const result = planExistingLrAnnotationRepairs(file);
     expect(result.cases[1].algs[0][0].algHtml).toBe("F' <s>U'</s> F");
+    expect(result.cases[0].algs[0][0].algHtml).toBeUndefined();
     expect(result.coverage).toMatchObject({ marked: 1, linkedMarked: 1, unmatchedMarked: 0 });
     expect(result.notes).toEqual([]);
     expect(file).toEqual(snapshot);

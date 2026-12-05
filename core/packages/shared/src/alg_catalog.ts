@@ -142,7 +142,7 @@ export const ALG_CATALOG: Record<AlgPuzzle, AlgSetMeta[]> = {
       },
     },
     { slug: 'sbls',      scd: 'SBLS',        en: 'SBLS',                 zh: 'SBLS' },
-    { slug: 'eo4a',      scd: 'EO4A',        en: 'LSE EO (4a)',          zh: 'LSE 棱朝向 (4a)' },
+    { slug: 'eo4a',      scd: 'EO4A',        en: 'LSE EO (4a)',          zh: 'LSE EO (4a)' },
     {
       slug: 'lse-eolr', scd: '', en: 'LSE EOLR', zh: 'LSE EOLR',
       intro: {

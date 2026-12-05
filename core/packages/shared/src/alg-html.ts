@@ -34,7 +34,8 @@ export function correctOllFrontFlickHtml(alg: string, html: string): string {
 
 /** Catalog convention: only an initial U half-turn loses its direction mark.
  * Keep later signed half-turns and all finger annotations unchanged. */
-export function canonicalizeInitialU2<T extends { alg: string; algHtml?: string }>(entry: T): T {
+export function canonicalizeInitialU2<T extends { alg: string; algHtml?: string; gen?: string }>(entry: T): T {
+  if (entry.gen === 'y2') return entry;
   const initialTurn = /^[\s(]*U2'(?=$|[\s)URFDLBMESxyzurfdlb])/;
   const initial = initialTurn.exec(entry.alg);
   if (!initial) return entry;

@@ -33,6 +33,7 @@ import {
   mirrorFamily,
   mirrorKeepsAmount,
   relabelYMoveString,
+  resolveU2DoubleFlick,
   renderMove,
   tokenizeMoves,
   type MirrorAxis,
@@ -132,11 +133,36 @@ export function mirrorMoveString(alg: string, axis: MirrorAxis): string {
   }));
 }
 
+/** Track wrist turns from two home grips in execution order. A repeated or
+ * inverted group can execute the same written U2 with different grips. */
+export function y2GripNotation(alg: string, source: string): string {
+  if (!alg.includes('U2') || /\)[0-9']/.test(alg) ||
+      cubeOnly(source) !== source.trim().replace(/\s+/g, ' ')) return alg;
+  let right = 0;
+  let left = 0;
+  let known = true;
+  return alg.replace(/[^\s()]+/g, token => {
+    if (!known) return token;
+    const wrist = /^([RLrl])(?:w)?(2)?(')?$/.exec(token);
+    if (wrist) {
+      const amount = (wrist[2] ? 2 : 1) * (wrist[3] ? -1 : 1);
+      if (wrist[1].toUpperCase() === 'R') right = (right + amount + 4) % 4;
+      else left = (left + amount + 4) % 4;
+    } else if (token === 'U2' || token === "U2'") {
+      return resolveU2DoubleFlick(token, { leftHome: left === 0, rightHome: right === 0 });
+    } else if (!/^U'?$/.test(token)) {
+      known = false;
+    }
+    return token;
+  });
+}
+
 /** 按 {@link MirrorGen} 重写一条公式。 */
 export function applyMirrorGen(alg: string, gen: MirrorGen): string {
   if (gen === 'lr') return mirrorMoveString(alg, 'M');
   if (gen === 'fb') return mirrorMoveString(alg, 'S');
-  return rewrite(alg, m => tokenizeMoves(relabelYMoveString(renderMove(m), 2)).moves[0]);
+  const rotated = rewrite(alg, m => tokenizeMoves(relabelYMoveString(renderMove(m), 2)).moves[0]);
+  return y2GripNotation(rotated, alg);
 }
 
 /** F 族 / B 族 —— `Fw` 与 `f` 是同一件事的两种写法,都要认。 */
@@ -403,35 +429,6 @@ function syncExistingAnnotations(
   return notes;
 }
 
-/** The same case's four stored orientations are face relabelings, not FB mirrors.
- * Match complete algorithms, never array positions; preserve destination text.
- * Snapshot all inputs so a propagated mark cannot become a new source mid-pass. */
-export function syncCaseOrientationAnnotations(views: AlgEntry[][], previous?: AlgEntry[][]): string[] {
-  if (views.length !== VIEWS.length) return [];
-  const source = structuredClone(views);
-  const notes: string[] = [];
-  views.forEach((targets, to) => {
-    const pending = targets.map(() => new Set<string | undefined>());
-    source.forEach((entries, from) => {
-      if (from === to) return;
-      const copies = structuredClone(targets);
-      notes.push(...syncExistingAnnotations(entries, copies, previous?.[from],
-        alg => relabelYMoveString(alg, to - from), `${VIEWS[from]}→${VIEWS[to]}`));
-      copies.forEach((entry, i) => {
-        if (entry.algHtml !== targets[i].algHtml) pending[i].add(entry.algHtml);
-      });
-    });
-    targets.forEach((entry, i) => {
-      if (pending[i].size > 1) { notes.push(`Orientation annotation conflict: ${entry.alg}`); return; }
-      if (!pending[i].size) return;
-      const html = pending[i].values().next().value;
-      if (html) entry.algHtml = html;
-      else delete entry.algHtml;
-    });
-  });
-  return notes;
-}
-
 /** Read-only library audit/repair plan. Uses stored case relations, never names
  * or guessed cube states. Unsupported puzzles/links remain visible in coverage. */
 export function planExistingLrAnnotationRepairs(file: AlgFile) {
@@ -442,9 +439,6 @@ export function planExistingLrAnnotationRepairs(file: AlgFile) {
   const notes: string[] = [];
   const missing: Array<{ caseId: number; partnerId: number; ori: number; targetOri: number; index: number; entry: AlgEntry }> = [];
   const unsupported = !/^([2-7])x\1$/.test(file.puzzle);
-  if (MIRROR_ALG_SYNC_SETS.has(`${file.puzzle}/${file.set}`)) {
-    for (const c of cases) notes.push(...syncCaseOrientationAnnotations(c.algs).map(note => `case ${c.id} ${c.name}: ${note}`));
-  }
   let marked = 0, fingerMarked = 0, linkedMarked = 0, unmatchedMarked = 0, mismatchedHtml = 0;
   for (const c of file.cases) {
     const formatted = c.algs.flat().filter(e => e.algHtml);
@@ -487,10 +481,6 @@ export function planExistingLrAnnotationRepairs(file: AlgFile) {
       }
       notes.push(...syncExistingLrAnnotations(view, targets).map(note => `case ${c.id} ${c.name}: ${note}`));
     });
-  }
-  // LR filling may have introduced the first marked entry on a partner case.
-  if (MIRROR_ALG_SYNC_SETS.has(`${file.puzzle}/${file.set}`)) {
-    for (const c of cases) notes.push(...syncCaseOrientationAnnotations(c.algs).map(note => `case ${c.id} ${c.name}: ${note}`));
   }
   return { cases, notes, missing, coverage: { cases: cases.length, entries: file.cases.reduce((n, c) => n + c.algs.flat().length, 0), marked, fingerMarked, linkedMarked, unmatchedMarked, mismatchedHtml, unsupported } };
 }
@@ -595,7 +585,6 @@ export function regenerateMirrorAlgs(
   self = clone(self);
   partner = sameCase ? self : partner ? clone(partner) : null;
   if (partner && previousSelfAlgs) removeMirrorOrbit(self, partner, previousSelfAlgs);
-  notes.push(...syncCaseOrientationAnnotations(self.algs, previousSelfAlgs));
   if (partner && previousSelfAlgs) syncEditedLrAnnotations(self, partner, previousSelfAlgs, notes);
   const distinct = partner && partner.id !== self.id ? [self, partner] : [self];
 

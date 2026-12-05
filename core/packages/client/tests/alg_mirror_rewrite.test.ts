@@ -132,6 +132,16 @@ describe('§5.1 的锚点:一条公式的三份重写', () => {
   it("y² = U L U' L' —— 不是镜像,手性没变", () => {
     expect(relabelYMoveString(A, 2)).toBe("U L U' L'");
   });
+  it.each([
+    ["U2 L U2 L'", "U2 R U2' R'"],
+    ["U2' R U2' R'", "U2' L U2 L'"],
+    ["L L' U2'", "R R' U2'"],
+    ["L R U2'", "R L U2'"],
+    ["F L U2", "B R U2"],
+    ["(L U2)2", "(R U2)2"],
+  ])('chooses the y2 double flick only with a unique home hand: %s', (source, expected) => {
+    expect(applyMirrorGen(source, 'y2')).toBe(expected);
+  });
   it('库里的 A- 就长这样 —— 这三条不是推的,是数据本来的样子', () => {
     // A+ 第 0 视角首条 → A- 的 FL 首条 / A- 的 BR 首条 / A+ 自己的 BL 首条
     expect([applyMirrorGen(A, 'lr'), applyMirrorGen(A, 'fb'), applyMirrorGen(A, 'y2')])
