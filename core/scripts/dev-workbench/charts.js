@@ -26,7 +26,8 @@ export function renderCharts(activity, { byId, t }) {
     column.append(plot, caption); return column;
   });
   trend.replaceChildren(...buttons);
-  buttons.at(-1)?.onclick();
+  const latestLaunchDay = activity.daily.findLastIndex(day => total(day) > 0);
+  buttons.at(latestLaunchDay)?.onclick();
   const platforms = byId('platforms');
   platforms.replaceChildren(...Object.entries(activity.platforms).sort((a,b) => b[1]-a[1]).map(([platform,count]) => {
     const row = document.createElement('div'), name = document.createElement('span'), amount = document.createElement('strong');

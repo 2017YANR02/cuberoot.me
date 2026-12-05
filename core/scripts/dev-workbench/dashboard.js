@@ -6,35 +6,157 @@ function element(tag, text, cls) {
   return el;
 }
 
-export function initDashboard({ byId, t, request, refreshInsights }) {
+export function initDashboard({ byId, t, request, onOpen, setLoading }) {
   let days = 30, generation = 0, selected = 0, repository, ci, loadingCI = false;
   byId('commit-chart').setAttribute('aria-label',t('每日提交','Daily commits'));
   document.querySelector('.range').setAttribute('aria-label',t('日期范围','Date range'));
+  const identityName = byId('git-identity-name');
+  const identitySwitch = byId('git-identity-switch');
+  const identityStatus = byId('git-identity-status');
+  const switchLabel = t('切换 Git 署名', 'Switch Git author');
+  identitySwitch.setAttribute('aria-label', switchLabel);
+  const identityLabels = { yuan: 'cuber_yuan', huizhi: 'huizhiLLL' };
+  let identityRequest = 0, currentIdentity = '';
+
+  function showIdentity({ author, profiles, globalAuthor }) {
+    identityLabels.ruimin = globalAuthor;
+    currentIdentity = profiles.find(profile => identityLabels[profile] === author) || '';
+    identityName.hidden = !author || !!profiles.length;
+    identityName.textContent = author ? t('Git 署名 ', 'Git author ') + author : '';
+    identitySwitch.hidden = !profiles.length;
+    const options = profiles.map(profile => {
+      const option = element('option', identityLabels[profile]);
+      option.value = profile;
+      return option;
+    });
+    if (!currentIdentity) {
+      const current = element('option', author || switchLabel);
+      current.value = '';
+      current.disabled = true;
+      options.unshift(current);
+    }
+    identitySwitch.replaceChildren(...options);
+    identitySwitch.value = currentIdentity;
+  }
+
+  async function loadIdentity() {
+    if (identitySwitch.disabled) return;
+    const sequence = ++identityRequest;
+    try {
+      const identity = await request('/git-identity');
+      if (sequence === identityRequest) showIdentity(identity);
+    } catch {
+      if (sequence === identityRequest) {
+        identityStatus.textContent = t('无法读取 Git 署名。', 'Could not read the Git author.');
+      }
+    }
+  }
+
+  identitySwitch.onchange = async () => {
+    const profile = identitySwitch.value;
+    if (!profile) return;
+    ++identityRequest;
+    identitySwitch.disabled = true;
+    try {
+      showIdentity(await request('/git-identity/' + encodeURIComponent(profile), 'POST'));
+      identityStatus.textContent = t('已更新本仓库的 Git 署名。', 'Updated the Git author for this repository.');
+    } catch {
+      identityStatus.textContent = t('切换失败，请刷新后重试。', 'Could not switch the Git author. Refresh and try again.');
+    } finally {
+      identitySwitch.value = currentIdentity;
+      identitySwitch.disabled = false;
+    }
+  };
+
+  const hoursBridge = window.webkit?.messageHandlers.workbenchHoursRequest;
+  let hoursRequest = '', hoursTimeout;
+  let hoursState = '';
+  const hoursStatus = byId('work-hours-status'), hoursLogin = byId('work-hours-login');
+  const hours = byId('work-hours');
+  byId('work-hours-link').href = 'https://cuberoot.me' + t('/zh','') + '/admin/team?section=updates';
+
+  async function loadHours({ signIn = false } = {}) {
+    if (!hoursBridge) return;
+    const requestId = crypto.randomUUID();
+    hoursRequest = requestId;
+    if (!signIn) {
+      hoursState = 'loading';
+      setLoading('hours-loading', t('正在读取工时', 'Loading work hours'));
+      hoursLogin.hidden = true;
+    }
+    clearTimeout(hoursTimeout);
+    const unavailable = () => window.cubeRootWorkHours({ request: requestId, state: 'unavailable' });
+    try {
+      const { server } = await request('/status', 'GET', AbortSignal.timeout(5000));
+      if (hoursRequest !== requestId) return;
+      if (server !== 'online') {
+        window.cubeRootWorkHours({ request: requestId, state: 'offline' });
+        return;
+      }
+      if (!signIn) hoursTimeout = setTimeout(unavailable, 20000);
+      hoursBridge.postMessage({ days, request: requestId, signIn });
+    } catch {
+      unavailable();
+    }
+  }
+
+  window.cubeRootWorkHours = ({ request, state, rows }) => {
+    if (request !== hoursRequest) return;
+    clearTimeout(hoursTimeout);
+    setLoading('hours-loading');
+    hoursState = state;
+    const visibleRows = (rows ?? []).filter(row => row.hours > 0);
+    hoursLogin.hidden = state !== 'guest' && state !== 'unavailable';
+    hoursLogin.textContent = state === 'guest' ? t('登录查看工时','Sign in to view work hours') : t('重试','Retry');
+    const messages = {
+      denied: t('此账号没有查看工时的权限。','This account cannot view team hours.'),
+      offline: t('本地服务器就绪后会自动加载工时。','Work hours will load when the local server is ready.'),
+      unavailable: t('暂时无法读取工时。','Could not load work hours.'),
+      ready: visibleRows.length ? '' : t('此时段没有工时记录。','No work hours in this period.'),
+    };
+    hoursStatus.textContent = messages[state] || '';
+    hours.replaceChildren();
+    if (state !== 'ready' || !visibleRows.length) return;
+    const table = element('table'), body = table.createTBody();
+    table.setAttribute('aria-label', t('成员已填报工时','Reported hours by member'));
+    for (const { name, hours: total } of visibleRows) {
+      const row = body.insertRow();
+      row.insertCell().textContent = name;
+      row.insertCell().textContent = number(total);
+    }
+    hours.append(table);
+  };
+  hoursLogin.onclick = () => void loadHours({ signIn: hoursState === 'guest' });
   const names = { feature: t('功能','Features'), fix: t('修复','Fixes'), docs: t('文档','Docs'), other: t('其他','Other') };
-  const title = { dashboard:t('仪表盘','Dashboard'), overview:t('设备预览','Device preview'), insights:t('统计与诊断','Activity & diagnostics'), ci:t('持续集成','Continuous integration') };
+  const title = { dashboard:t('仪表盘','Dashboard'), overview:t('设备预览','Device preview'), ci:t('持续集成','Continuous integration') };
   const date = (at, options) => new Date(at).toLocaleDateString(document.documentElement.lang, options || { month:'short', day:'numeric' });
   const time = at => new Date(at).toLocaleTimeString(document.documentElement.lang, { hour:'2-digit', minute:'2-digit' });
   function open(page) {
+    if (!Object.hasOwn(title, page)) return;
     for (const key of Object.keys(title)) {
       byId(key).hidden = key !== page;
       byId(key+'-tab').setAttribute('aria-pressed', String(key === page));
     }
     byId('page-title').textContent = title[page];
     document.querySelector('main').scrollTop = 0;
-    if (page === 'dashboard') { loadRepository(); loadCI(); }
+    if (page === 'dashboard') { loadRepository(); loadCI(); void loadHours(); void loadIdentity(); }
     if (page === 'ci') loadCI();
-    if (page === 'insights') refreshInsights();
+    onOpen(page);
   }
   for (const key of Object.keys(title)) byId(key+'-tab').onclick = () => open(key);
-  byId('pulse-more').onclick = () => open('ci');
   byId('dash-devices').onclick = () => open('overview');
-  byId('dash-result').onclick = () => open('insights');
+  byId('dash-result').onclick = () => {
+    open('overview');
+    byId('launch-history-heading').focus();
+    byId('launch-history').scrollIntoView({ block: 'start' });
+  };
   byId('dash-server').onclick = () => { open('overview'); byId('open-site').focus(); };
   for (const button of document.querySelectorAll('[data-days]')) {
     button.onclick = () => {
       days = Number(button.dataset.days);
       for (const item of button.parentNode.children) item.setAttribute('aria-pressed', String(item === button));
       loadRepository();
+      void loadHours();
     };
   }
   function showCommits(target, commits) {
@@ -65,11 +187,27 @@ export function initDashboard({ byId, t, request, refreshInsights }) {
     byId('selected-day').setAttribute('aria-expanded', String(!byId('day-commits').hidden));
     selectDay(selected);
   };
+  function workingCopyNotes(s) {
+    const notes = [
+      s.conflicts && t('有 '+s.conflicts+' 个冲突文件待处理','Resolve '+s.conflicts+' conflicting files'),
+      s.behind && t('当前分支落后本地记录的 '+s.upstream+' '+s.behind+' 次提交','Local branch is '+s.behind+' commits behind its tracking ref '+s.upstream),
+      s.ahead && t('当前分支有 '+s.ahead+' 次提交领先跟踪分支','Local branch is '+s.ahead+' commits ahead of its tracking ref'),
+      (s.staged || s.modified || s.untracked) && t('工作区变更','Working copy changes')+' · '+t('已暂存 ','Staged ')+s.staged+' / '+t('已修改 ','Modified ')+s.modified+' / '+t('未跟踪 ','Untracked ')+s.untracked,
+    ].filter(Boolean);
+    return notes.length ? notes : [t('工作区干净，未发现待处理的分支差异。','Clean working copy with no observed branch divergence.')];
+  }
   function renderRepository(data) {
     repository = data;
     byId('branch-label').textContent = '⑂  '+(data.status.branch || 'HEAD')+'  ·  '+(data.status.head || '').slice(0,8);
     byId('commit-total').textContent = number(data.total);
     byId('authors').textContent = number(data.authors)+t(' 个提交作者',' commit authors');
+    const team = byId('team-commits');
+    team.replaceChildren(...data.authorCounts.map(author => {
+      const row = element('li');
+      row.append(element('span', author.name), element('strong', number(author.count)));
+      return row;
+    }));
+    if (!data.authorCounts.length) team.append(element('li', t('此时段没有提交。','No commits in this period.')));
     byId('brief').disabled = false;
     byId('brief').textContent = t('复制开发简报','Copy dev brief');
     byId('updated-at').textContent = t('更新于 ','Updated ')+time(data.asOf);
@@ -106,18 +244,11 @@ export function initDashboard({ byId, t, request, refreshInsights }) {
     byId('mix-chart').style.backgroundImage = data.total ? 'conic-gradient('+segments.join(',')+')' : 'none';
     byId('mix-number').textContent = number(data.total);
     byId('mix-legend').replaceChildren(...rows);
-    const attention = byId('attention-list'), s = data.status;
-    const notes = [
-      s.conflicts && t('有 '+s.conflicts+' 个冲突文件待处理','Resolve '+s.conflicts+' conflicting files'),
-      s.behind && t('当前分支落后本地记录的 '+s.upstream+' '+s.behind+' 次提交','Local branch is '+s.behind+' commits behind its tracking ref '+s.upstream),
-      s.ahead && t('当前分支有 '+s.ahead+' 次提交领先跟踪分支','Local branch is '+s.ahead+' commits ahead of its tracking ref'),
-      (s.staged || s.modified || s.untracked) && t('工作区变更','Working copy changes')+' · '+t('已暂存 ','Staged ')+s.staged+' / '+t('已修改 ','Modified ')+s.modified+' / '+t('未跟踪 ','Untracked ')+s.untracked,
-    ].filter(Boolean);
-    attention.replaceChildren(...(notes.length ? notes : [t('工作区干净，未发现待处理的分支差异。','Clean working copy with no observed branch divergence.')]).map(note => element('p',note)));
     showCommits(byId('commit-feed'), data.recent);
   }
   async function loadRepository() {
     const sequence = ++generation;
+    setLoading('repository-loading', t('正在读取仓库', 'Reading repository'));
     byId('dashboard').setAttribute('aria-busy','true');
     byId('dash-error').textContent = '';
     byId('dash-refresh').disabled = true; byId('brief').disabled = true;
@@ -130,10 +261,11 @@ export function initDashboard({ byId, t, request, refreshInsights }) {
       if (sequence === generation) {
         byId('dash-refresh').disabled = false;
         byId('dashboard').setAttribute('aria-busy','false');
+        setLoading('repository-loading');
       }
     }
   }
-  byId('dash-refresh').onclick = () => { loadRepository(); loadCI(); byId('refresh').click(); };
+  byId('dash-refresh').onclick = () => { loadRepository(); loadCI(); void loadHours(); void loadIdentity(); byId('refresh').click(); };
   function group(run) {
     if (run.status !== 'completed') return 'active';
     if (['failure','timed_out','action_required','startup_failure','stale'].includes(run.conclusion)) return 'failed';
@@ -142,36 +274,36 @@ export function initDashboard({ byId, t, request, refreshInsights }) {
   const groups = {success:t('成功','Passed'),failed:t('异常','Problems'),active:t('进行中','Active'),other:t('其他','Other')};
   function runURL(run) { return 'https://github.com/2017YANR02/cuberoot.me/actions/runs/'+Number(run.databaseId); }
   function paintCI() {
-    const container = byId('ci-rows'); container.replaceChildren(); byId('ci-totals').replaceChildren();
-    const pulse = byId('ci-pulse'), caption = byId('pulse-caption');
-    pulse.replaceChildren();
+    const container = byId('ci-rows'); container.replaceChildren();
     byId('ci-install').hidden = ci?.unavailable !== 'missing';
     byId('ci-install-guide').hidden = true;
-    if (!ci || ci.unavailable) {
-      caption.textContent = byId('ci-info').textContent;
-      return;
-    }
-    for (const run of [...ci.runs].reverse()) {
-      const mark = element('a', null, group(run));
-      mark.href = runURL(run); mark.target = '_blank'; mark.rel = 'noopener';
-      mark.title = run.workflowName+' · '+groups[group(run)]+' · '+date(run.createdAt)+' '+time(run.createdAt);
-      mark.setAttribute('aria-label', mark.title); pulse.append(mark);
-    }
-    const failureCount = ci.runs.filter(run => group(run) === 'failed').length;
-    caption.textContent = t('最近 '+ci.runs.length+' 次运行，'+failureCount+' 次异常','Last '+ci.runs.length+' runs, '+failureCount+' problems');
-    for (const [key,label] of Object.entries(groups)) {
-      const button = element('button',label+'  '+ci.runs.filter(run => group(run) === key).length,key);
-      button.onclick = () => { byId('ci-filter').value = key; paintCI(); };
-      byId('ci-totals').append(button);
-    }
+    if (!ci || ci.unavailable) return;
     const filter = byId('ci-filter').value;
     const runs = ci.runs.filter(run => filter === 'all' || group(run) === filter);
     for (const run of runs) {
-      const row = element('div',null,'run-row'), link = element('a',run.displayTitle || run.workflowName);
+      const title = run.displayTitle || run.workflowName;
+      const row = element('div', null, 'run-row');
+      const link = element('a', title, 'run-title');
       link.href = runURL(run); link.target = '_blank'; link.rel = 'noopener';
-      const detail = element('div');
-      detail.append(link,element('small',run.workflowName+' · '+run.headBranch+' · '+date(run.createdAt)+' '+time(run.createdAt)));
-      row.append(element('span',groups[group(run)],'ci-state '+group(run)),detail);
+
+      const state = group(run);
+      const indicator = element('span', null, 'ci-state ' + state);
+      indicator.setAttribute('role', 'img');
+      indicator.setAttribute('aria-label', groups[state]);
+      indicator.title = groups[state];
+
+      const detail = element('div', null, 'run-detail');
+      const metadata = element('div', null, 'run-meta');
+      if (run.workflowName && run.workflowName !== title) {
+        metadata.append(element('span', run.workflowName, 'run-workflow'));
+      }
+      if (run.headBranch) metadata.append(element('code', run.headBranch, 'run-branch'));
+      detail.append(link);
+      if (metadata.childElementCount) detail.append(metadata);
+
+      const timestamp = element('time', date(run.createdAt) + ' ' + time(run.createdAt), 'run-time');
+      timestamp.dateTime = run.createdAt;
+      row.append(indicator, detail, timestamp);
       container.append(row);
     }
     if (!runs.length) container.textContent = t('没有匹配的运行记录。','No matching runs.');
@@ -182,8 +314,8 @@ export function initDashboard({ byId, t, request, refreshInsights }) {
     loadingCI = true; byId('ci-refresh').disabled = true; byId('ci-install').disabled = true;
     const info = byId('ci-info');
     try {
-      byId('pulse-caption').textContent = t('正在读取 GitHub…','Reading GitHub…');
-      info.textContent = t('正在读取 GitHub Actions…','Reading GitHub Actions…');
+      const label = t('正在读取 GitHub Actions','Reading GitHub Actions');
+      setLoading('ci-loading', label);
       ci = await request('/ci');
       if (ci.unavailable !== 'missing') awaitingManualInstall = false;
       const errors = { missing:t('需要 GitHub CLI 才能在这里显示运行记录。','Install GitHub CLI to see workflow runs here.'),
@@ -191,8 +323,13 @@ export function initDashboard({ byId, t, request, refreshInsights }) {
         network:t('暂时无法连接 GitHub 或读取该仓库。','GitHub or the repository is unavailable.') };
       info.textContent = ci.unavailable ? errors[ci.unavailable] : t('最近 ','Latest ')+ci.runs.length+t(' 次运行 · 更新于 ',' runs · Updated ')+time(ci.at);
       paintCI();
-    } catch (error) { info.textContent = error.message; byId('pulse-caption').textContent = info.textContent; }
-    finally { loadingCI = false; byId('ci-refresh').disabled = false; byId('ci-install').disabled = false; }
+    } catch (error) { info.textContent = error.message; }
+    finally {
+      loadingCI = false;
+      byId('ci-refresh').disabled = false;
+      byId('ci-install').disabled = false;
+      setLoading('ci-loading');
+    }
   }
   byId('ci-install').onclick = async () => {
     if (installing || loadingCI) return;
@@ -201,7 +338,7 @@ export function initDashboard({ byId, t, request, refreshInsights }) {
     byId('ci-install').disabled = true;
     byId('ci-install-guide').hidden = true;
     const info = byId('ci-info');
-    info.textContent = t('正在安装 GitHub CLI…','Installing GitHub CLI…');
+    setLoading('ci-loading', t('正在安装 GitHub CLI','Installing GitHub CLI'));
     try {
       const { state } = await request('/ci/install', 'POST');
       if (state === 'manual') {
@@ -216,6 +353,7 @@ export function initDashboard({ byId, t, request, refreshInsights }) {
       return;
     } finally {
       installing = false;
+      setLoading('ci-loading');
       byId('ci-install').disabled = false;
       byId('ci-refresh').disabled = false;
     }
@@ -227,21 +365,28 @@ export function initDashboard({ byId, t, request, refreshInsights }) {
       awaitingManualInstall = true;
     } catch (error) { byId('ci-info').textContent = error.message; }
   };
-  window.addEventListener('focus', () => { if (awaitingManualInstall) void loadCI(); });
+  window.addEventListener('focus', () => {
+    if (awaitingManualInstall) void loadCI();
+    if (!byId('dashboard').hidden) void loadIdentity();
+  });
   byId('ci-filter').append(new Option(groups.other,'other'));
   byId('ci-filter').onchange = paintCI; byId('ci-refresh').onclick = loadCI;
   byId('selected-day').disabled = true;
   byId('brief').onclick = async () => {
     if (!repository) return;
+    const runs = ci?.runs;
+    const failures = (runs || []).filter(run => group(run) === 'failed');
+    const ciSummary = runs ? t('最近 '+runs.length+' 次运行，'+failures.length+' 次异常',
+      'Last '+runs.length+' runs, '+failures.length+' problems') : byId('ci-info').textContent;
     const r = repository, text = [
       '# CubeRoot Dev · '+date(r.asOf)+' '+time(r.asOf),
       byId('branch-label').textContent, r.daily.length+t(' 天 · ',' days · ')+number(r.total)+t(' 次提交',' commits'),
       t('本地服务器','Local server')+' · '+byId('dash-server').textContent,
       t('设备目标','Device targets')+' · '+byId('dash-devices').textContent+' · '+byId('device-summary').textContent,
       t('最近设备启动','Last launch')+' · '+byId('dash-result').textContent+' '+byId('dash-last').textContent,
-      ...Array.from(byId('attention-list').children, line => line.textContent),
-      '', 'GitHub Actions · '+byId('pulse-caption').textContent,
-      ...(ci?.runs || []).filter(run => group(run) === 'failed').slice(0,3).map(run => '- '+run.workflowName+' · '+run.displayTitle+' '+runURL(run)),
+      ...workingCopyNotes(r.status),
+      '', 'GitHub Actions · '+ciSummary,
+      ...failures.slice(0,3).map(run => '- '+run.workflowName+' · '+run.displayTitle+' '+runURL(run)),
       '', t('最近改动','Recent changes'), ...r.recent.slice(0,5).map(c => '- '+c.hash.slice(0,8)+' '+c.title),
     ].join('\n');
     try {
@@ -255,5 +400,10 @@ export function initDashboard({ byId, t, request, refreshInsights }) {
       byId('export').showModal();
     }
   };
-  return {open};
+  return {
+    open,
+    updateServerState(server) {
+      if (server === 'online' && hoursState === 'offline' && !byId('dashboard').hidden) void loadHours();
+    },
+  };
 }

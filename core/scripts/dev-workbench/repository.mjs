@@ -1,5 +1,6 @@
 // Repository observations use the current checkout; no fetch, checkout or workflow dispatch.
 import { execFile } from 'node:child_process';
+import { access } from 'node:fs/promises';
 import { delimiter, join } from 'node:path';
 import { promisify } from 'node:util';
 import { core, gitStatus } from './context.mjs';
@@ -7,6 +8,57 @@ import { core, gitStatus } from './context.mjs';
 const run = promisify(execFile);
 const options = { cwd: core, windowsHide: true, timeout: 15000, maxBuffer: 12 * 1024 * 1024 };
 export const project = '2017YANR02/cuberoot.me';
+
+const identityProfiles = ['yuan', 'huizhi', 'ruimin'];
+const identityScript = '.local-data/git-identity/switch';
+
+async function configuredIdentityProfiles() {
+  try { await access(join(core, '..', identityScript)); }
+  catch (error) {
+    if (error.code === 'ENOENT') return [];
+    throw error;
+  }
+
+  const available = await Promise.all(identityProfiles.map(async profile => {
+    try {
+      const args = ['--get', 'alias.' + profile];
+      const expected = '!' + identityScript + ' ' + profile;
+      const { stdout: local } = await run('git', ['config', '--local', ...args], options);
+      const { stdout: effective } = await run('git', ['config', ...args], options);
+      return local.trim() === expected && effective.trim() === expected ? profile : null;
+    } catch (error) {
+      if (error.code === 1) return null;
+      throw error;
+    }
+  }));
+  return available.filter(Boolean);
+}
+
+export async function gitIdentity() {
+  const [profiles, author, globalAuthor] = await Promise.all([
+    configuredIdentityProfiles(),
+    run('git', ['var', 'GIT_AUTHOR_IDENT'], options).then(({ stdout }) => {
+      // Do not include the author's email or Git's timestamp in the workbench response.
+      return /^(.+) <[^<>]*> \d+ [+-]\d{4}\s*$/.exec(stdout)?.[1] || '';
+    }).catch(() => ''),
+    run('git', ['config', '--global', '--includes', '--get', 'user.name'], options)
+      .then(({ stdout }) => stdout.trim()).catch(() => ''),
+  ]);
+  return { author, profiles: profiles.filter(p => p !== 'ruimin' || globalAuthor), globalAuthor };
+}
+
+let switchingIdentity = false;
+export async function switchGitIdentity(profile) {
+  if (switchingIdentity) return null;
+  switchingIdentity = true;
+  try {
+    if (!(await configuredIdentityProfiles()).includes(profile)) return null;
+    await run('git', [profile], options);
+    return await gitIdentity();
+  } finally {
+    switchingIdentity = false;
+  }
+}
 
 export async function repositoryActivity(days) {
   if (![7, 30, 90].includes(days)) throw Error('Unsupported range');
@@ -27,7 +79,7 @@ export async function repositoryActivity(days) {
     day.setDate(day.getDate() + index);
     return { start: day.getTime(), count: 0 };
   });
-  const types = {}, contributors = new Set();
+  const types = {}, contributors = new Map();
   for (let index = 0; index + 3 < fields.length; index += 4) {
     const [hash, seconds, author, title] = fields.slice(index, index + 4);
     const timestamp = Number(seconds) * 1000;
@@ -36,12 +88,14 @@ export async function repositoryActivity(days) {
     const prefix = /^(\w+)(?:\([^)]*\))?!?:/.exec(title)?.[1]?.toLowerCase();
     const type = prefix === 'feat' ? 'feature' : prefix === 'fix' ? 'fix' : prefix === 'docs' ? 'docs' : 'other';
     types[type] = (types[type] || 0) + 1;
-    contributors.add(author);
+    contributors.set(author, (contributors.get(author) || 0) + 1);
     day.count++;
     commits.push({ hash, at: timestamp, author, title, type, day: day.start });
   }
   commits.sort((a, b) => b.at - a.at);
-  return { status, daily, types, total: commits.length, authors: contributors.size, recent: commits.slice(0, 12),
+  const authorCounts = Array.from(contributors, ([name, count]) => ({ name, count }))
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+  return { status, daily, types, authorCounts, total: commits.length, authors: contributors.size, recent: commits.slice(0, 12),
     // Each chart point can show the most recent five changes that day.
     highlights: Object.fromEntries(daily.map(day => [day.start, commits.filter(c => c.day === day.start).slice(0, 5)])),
     asOf: now.getTime() };

@@ -8,9 +8,9 @@ import { devicePreviewHandler } from '../device-preview-server.mjs';
 import { latestLaunch, launchActivity } from './launch-record.mjs';
 
 import { core, failureReport, gitStatus, localSite, probeSite, workspaceSnapshot } from './context.mjs';
-import { repositoryActivity, ciRuns, installGitHubCLI } from './repository.mjs';
+import { repositoryActivity, ciRuns, installGitHubCLI, gitIdentity, switchGitIdentity } from './repository.mjs';
 import { ensureDeskPetServer } from '../ensure-deskpet-server.mjs';
-const devices = devicePreviewHandler(core);
+const devices = devicePreviewHandler(core, { reuseRunning: true });
 const execute = promisify(execFile);
 const files = new Map([
   ['/', ['index.html', 'text/html']],
@@ -43,7 +43,7 @@ const server = createServer(async (req, res) => {
     res.writeHead(403).end(); return;
   }
   res.setHeader('Cache-Control', 'no-store');
-  res.setHeader('Content-Security-Policy', "default-src 'self'; frame-src http://localhost:3000 https://cuberoot.me; frame-ancestors 'none'; object-src 'none'; base-uri 'none'");
+  res.setHeader('Content-Security-Policy', "default-src 'self'; frame-src 'none'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'");
   res.setHeader('X-Content-Type-Options', 'nosniff');
   lastSeen = Date.now();
   try {
@@ -54,6 +54,17 @@ const server = createServer(async (req, res) => {
     }
     if (req.headers['x-cuberoot-device-preview'] !== '1' || (req.method === 'POST' && requestOrigin !== origin)) {
       res.writeHead(403).end(); return;
+    }
+    const identityProfile = /^\/git-identity\/(yuan|huizhi|ruimin)$/.exec(req.url)?.[1];
+    if ((req.method === 'GET' && req.url === '/git-identity') || (req.method === 'POST' && identityProfile)) {
+      try {
+        const identity = identityProfile ? await switchGitIdentity(identityProfile) : await gitIdentity();
+        if (!identity) { res.writeHead(409).end(); return; }
+        res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(identity));
+      } catch {
+        res.writeHead(500).end();
+      }
+      return;
     }
     const range = /^\/repository\?days=(7|30|90)$/.exec(req.url);
     if (req.method === 'POST' && req.url === '/ci/install') {

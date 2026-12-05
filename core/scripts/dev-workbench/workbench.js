@@ -3,6 +3,11 @@ const t = (zh, en) => english ? en : zh;
 document.documentElement.lang = t('zh-CN', 'en');
 if (english) for (const label of document.querySelectorAll('[data-en]')) label.textContent = label.dataset.en;
 const byId = id => document.getElementById(id);
+function setLoading(id, label = '') {
+  const indicator = byId(id);
+  indicator.hidden = !label;
+  indicator.firstElementChild.textContent = label;
+}
 const list = byId('devices'), notice = byId('notice'), site = byId('open-site');
 const labels = {
   online: t('运行中', 'Running'), offline: t('未启动', 'Stopped'), unavailable: t('未就绪', 'Not ready'),
@@ -16,83 +21,137 @@ const labels = {
   androidLicense: t('请在 Android Studio 确认许可', 'Review the licenses in Android Studio'),
   deveco: t('请完成 DevEco Studio 安装', 'Complete the DevEco Studio installation'),
 };
-const detail = byId('detail'), result = byId('result');
-let inventory = [], lastName = '';
-let busy = false, pending = '', startingSite = false, reading = false;
+let inventory = [], lastName = '', lastLaunchState = '';
+let busy = false, pending = '', openingKey = '', startingSite = false, reading = false, statusUnavailable = false;
+let hasStatus = false;
+const runtimeLabels = {
+  running: t('运行中', 'Running'), starting: t('启动中', 'Starting'),
+  stopped: t('已关闭', 'Stopped'), stopping: t('正在关闭', 'Stopping'),
+  unknown: t('状态未知', 'Unknown'), setup: t('待配置', 'Needs setup'),
+};
 
-async function request(path, method = 'GET') {
-  const response = await fetch(path, { method, cache: 'no-store',
+function renderDeviceStates() {
+  for (const indicator of list.querySelectorAll('[data-device-key]')) {
+    const device = inventory.find(item => item.key === indicator.dataset.deviceKey);
+    let state = device.needsSetup ? 'setup' : device.runtime;
+    if (device.key === openingKey || (device.name === lastName && lastLaunchState === 'opening')) {
+      if (state !== 'running') state = 'starting';
+    } else if (device.name === lastName && ['failed', 'interrupted'].includes(lastLaunchState)) {
+      state = lastLaunchState;
+    }
+    indicator.dataset.runtime = state || '';
+    const label = runtimeLabels[state] || labels[state] || '';
+    const button = indicator.parentElement.querySelector('button');
+    const running = device.runtime === 'running';
+    const action = running ? t('切换到模拟器窗口', 'Switch to simulator window')
+      : device.needsSetup ? t('配置并启动', 'Set up and start') : t('启动', 'Start');
+    button.title = action;
+    button.setAttribute('aria-label', action + ' ' + device.name);
+    indicator.title = label;
+    if (label) {
+      indicator.setAttribute('role', 'img');
+      indicator.setAttribute('aria-label', label);
+    } else {
+      indicator.removeAttribute('role');
+      indicator.removeAttribute('aria-label');
+    }
+  }
+}
+
+async function request(path, method = 'GET', signal) {
+  const response = await fetch(path, { method, signal, cache: 'no-store',
     headers: { 'X-CubeRoot-Device-Preview': '1', Accept: 'application/vnd.cuberoot.preview-job+json' } });
+  if (response.status === 410) throw Error(t('模拟器已关闭，请重新点击启动。', 'The simulator has stopped. Select Start to open it.'));
+  if (response.status === 422) throw Error(t('无法切换到该模拟器窗口。', 'Could not switch to this simulator window.'));
   if (response.status === 409) throw Error(t('另一台设备正在启动。', 'Another device is starting.'));
   if (!response.ok) throw Error((await response.text()).trim() || t('请求失败', 'Request failed') + ' (' + response.status + ')');
   if (response.status !== 204) return response.json();
 }
 
 function updateButtons() {
-  for (const button of list.querySelectorAll('button')) button.disabled = busy || !!pending;
-  const again = byId('again');
-  again.hidden = !inventory.some(item => item.name === lastName);
-  again.disabled = busy || !!pending;
+  for (const button of list.querySelectorAll('button')) {
+    const device = inventory.find(item => item.key === button.dataset.key);
+    button.disabled = device?.runtime !== 'running' && (busy || !!pending || !!openingKey || ['starting', 'stopping'].includes(device?.runtime));
+  }
 }
 
-const teamHome = byId('team-home');
-teamHome.title = t('平台与团队','Platform and team');
-function loadTeamHome(server) {
-  const base = server === 'online' ? 'http://localhost:3000' : 'https://cuberoot.me';
-  const url = base + t('/zh/admin','/admin');
-  if (teamHome.getAttribute('src') !== url) { teamHome.style.height = '480px'; teamHome.src = url; }
-}
-window.addEventListener('message', event => {
-  if (!teamHome.src || event.source !== teamHome.contentWindow || event.origin !== new URL(teamHome.src).origin) return;
-  const height = event.data?.height;
-  if (event.data?.type === 'cuberoot-dashboard-height' && Number.isFinite(height)) {
-    teamHome.style.height = Math.max(86,Math.min(12000,Math.ceil(height)+2)) + 'px';
-  }
-});
-byId('reload-platform').onclick = () => { if (teamHome.src) { teamHome.style.height = '480px'; teamHome.src = teamHome.src; } };
+let lastHistoryRevision;
 async function readStatus() {
   if (reading) return;
   reading = true;
+  if (!hasStatus || statusUnavailable) {
+    setLoading('server-loading', t('正在读取本地服务器状态', 'Reading local server status'));
+  }
   try {
-    const { server, launch } = await request('/status');
-    loadTeamHome(server);
+    const { server, launch } = await request('/status', 'GET', AbortSignal.timeout(5000));
+    const revision = launch ? [launch.started, launch.state, launch.finished].join('/') : '';
+    if (hasStatus && revision !== lastHistoryRevision && !byId('overview').hidden) void refreshLaunchHistory();
+    lastHistoryRevision = revision;
+    statusUnavailable = false;
+    hasStatus = true;
     byId('server').textContent = labels[server];
     byId('server').dataset.state = server;
     site.textContent = server === 'online' ? t('打开网站', 'Open website') : t('启动服务', 'Start server');
     site.disabled = startingSite || server === 'starting';
     lastName = launch?.name || '';
+    lastLaunchState = launch?.state || '';
     busy = launch?.state === 'opening';
-    result.textContent = !launch ? t('暂无启动记录', 'No launches yet') : busy ? labels[launch.stage] || labels.prepare : labels[launch.state];
-    result.dataset.state = launch?.state || '';
-    byId('target').textContent = launch ? launch.name + ' · ' + new Date(launch.finished || launch.started).toLocaleString(document.documentElement.lang) + (launch.finished ? ' · ' + ((launch.finished-launch.started)/1000).toFixed(1) + ' s' : '') : '';
-    detail.textContent = launch?.detail || (launch?.state === 'interrupted' ? t('上次启动进程在完成前退出。', 'The launch process exited before finishing.') : '');
-    detail.hidden = !detail.textContent;
     byId('dash-server').textContent = labels[server];
     byId('dash-server').dataset.state = server;
     byId('dash-result').textContent = !launch ? t('暂无记录','No launches') : busy ? t('启动中','Opening') : labels[launch.state];
     byId('dash-result').dataset.state = launch?.state || '';
     byId('dash-last').textContent = launch?.name || '';
     byId('dash-server').disabled = server === 'starting' || startingSite;
-    if (pending) {
-      const job = await request('/devices/progress?job=' + encodeURIComponent(pending));
+    dashboard.updateServerState(server);
+  } catch {
+    statusUnavailable = true;
+    const unavailable = t('无法读取状态', 'Status unavailable');
+    for (const status of [byId('server'), byId('dash-server'), byId('dash-result')]) {
+      status.textContent = unavailable;
+      status.dataset.state = '';
+    }
+    site.textContent = t('重试', 'Retry');
+    site.disabled = false;
+  } finally {
+    setLoading('server-loading');
+  }
+  if (pending && !statusUnavailable) {
+    try {
+      const job = await request('/devices/progress?job=' + encodeURIComponent(pending), 'GET', AbortSignal.timeout(5000));
       if (job.state !== 'opening') {
         pending = '';
+        openingKey = '';
+        void refresh({ quiet: true });
         if (job.state === 'failed' && launch?.state !== 'failed') notice.textContent = t('启动未完成，请刷新设备后重试。', 'Launch did not finish. Refresh devices and retry.');
       }
-    }
-  } catch (error) {
-    byId('server').textContent = byId('dash-server').textContent = t('无法读取状态', 'Status unavailable');
-    notice.textContent = error.message;
-  } finally { reading = false; updateButtons(); }
+    } catch (error) { notice.textContent = error.message; }
+  }
+  reading = false;
+  updateButtons();
+  renderDeviceStates();
 }
 
 async function openDevice(device) {
-  if (busy || pending) return;
-  busy = true; updateButtons(); notice.textContent = '';
+  if (device.runtime === 'running') {
+    try {
+      notice.textContent = '';
+      await request('/devices/' + device.key + '/focus', 'POST');
+    } catch (error) {
+      notice.textContent = error.message;
+      void refresh({ quiet: true });
+    }
+    return;
+  }
+  if (busy || pending || openingKey) return;
+  busy = true; openingKey = device.key; updateButtons(); renderDeviceStates(); notice.textContent = '';
   try {
     const job = await request('/devices/' + device.key + '/open', 'POST');
-    pending = job.id;
-  } catch (error) { notice.textContent = error.message; }
+    pending = job?.id || '';
+    if (!pending) {
+      openingKey = '';
+      void refresh({ quiet: true });
+    }
+  } catch (error) { openingKey = ''; notice.textContent = error.message; }
   finally { await readStatus(); }
 }
 
@@ -100,7 +159,6 @@ const search = byId('search'), kind = byId('kind');
 search.placeholder = t('搜索设备', 'Find a device');
 search.setAttribute('aria-label', search.placeholder);
 kind.setAttribute('aria-label', t('设备类型', 'Device type'));
-byId('again').onclick = () => { const device = inventory.find(item => item.name === lastName); if (device) openDevice(device); };
 function renderInventory() {
   const query = search.value.trim().toLocaleLowerCase();
   const matches = inventory.filter(d => (!kind.value || (kind.value === 'setup' ? d.needsSetup : d.kind === kind.value))
@@ -114,12 +172,20 @@ function renderInventory() {
     name.textContent = parts?.[1] || device.name;
     meta.textContent = parts?.[2] || device.platform;
     info.append(name, meta);
-    open.textContent = device.needsSetup ? t('配置并打开', 'Set up and open') : t('打开', 'Open');
-    open.setAttribute('aria-label', open.textContent + ' ' + device.name);
-    open.onclick = () => openDevice(device);
-    row.append(info, open); return row;
+    open.className = 'device-open';
+    open.textContent = '▶';
+    open.dataset.key = device.key;
+    open.onclick = () => {
+      const current = inventory.find(item => item.key === device.key);
+      if (current) void openDevice(current);
+    };
+    const status = document.createElement('span');
+    status.className = 'device-runtime';
+    status.dataset.deviceKey = device.key;
+    row.append(status, info, open); return row;
   }));
   updateButtons();
+  renderDeviceStates();
 }
 search.oninput = renderInventory; kind.onchange = renderInventory;
 document.addEventListener('keydown', event => {
@@ -128,27 +194,51 @@ document.addEventListener('keydown', event => {
   }
 });
 
-async function refresh() {
+let refreshing = false, inventoryUnavailable = false;
+async function refresh({ quiet = false } = {}) {
+  if (refreshing) return;
+  refreshing = true;
   const button = byId('refresh');
   button.disabled = true;
-  notice.textContent = t('正在查找设备…', 'Finding devices…');
+  if (!quiet) setLoading('devices-loading', t('正在查找设备', 'Finding devices'));
   try {
     const devices = await request('/devices');
-    byId('count').textContent = String(devices.length);
+    const rowsChanged = JSON.stringify(devices.map(({runtime, ...row}) => row))
+      !== JSON.stringify(inventory.map(({runtime, ...row}) => row));
     inventory = devices;
     byId('dash-devices').textContent = String(devices.length);
     byId('device-summary').textContent = [t('真机','Physical') + ' ' + devices.filter(d => d.kind === 'physical').length, t('模拟器','Simulators') + ' ' + devices.filter(d => d.kind === 'simulator').length].join(' · ');
-    renderInventory();
-    notice.textContent = devices.length ? '' : t('未找到设备。连接设备后可刷新。', 'No devices found. Connect a device and refresh.');
+    if (rowsChanged) renderInventory();
+    else { updateButtons(); renderDeviceStates(); }
+    if (!quiet || !devices.length || inventoryUnavailable) notice.textContent = devices.length ? '' : t('未找到设备。连接设备后可刷新。', 'No devices found. Connect a device and refresh.');
+    inventoryUnavailable = false;
   } catch (error) {
-    notice.textContent = error.message;
-    byId('dash-devices').textContent = '—';
-    byId('device-summary').textContent = t('读取设备失败','Device list unavailable');
-  }
-  finally { button.disabled = false; }
+    inventory = inventory.map(device => ({ ...device, runtime: device.runtime ? 'unknown' : undefined }));
+    renderDeviceStates();
+    inventoryUnavailable = true;
+    notice.textContent = t('无法刷新设备状态。','Could not refresh device status.') + (quiet ? '' : ' ' + error.message);
+    if (!inventory.length) {
+      byId('dash-devices').textContent = '—';
+      byId('device-summary').textContent = t('读取设备失败','Device list unavailable');
+    }
+  } finally { refreshing = false; button.disabled = false; setLoading('devices-loading'); }
 }
-byId('refresh').onclick = refresh;
+byId('refresh').onclick = () => {
+  void readStatus();
+  void refresh();
+};
+async function pollInventory() {
+  if (!byId('overview').hidden && !document.hidden) await refresh({ quiet: true });
+  setTimeout(pollInventory, 5000);
+}
+setTimeout(pollInventory, 5000);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) return;
+  void readStatus();
+  if (!byId('overview').hidden) void refresh({ quiet: true });
+});
 site.onclick = async () => {
+  if (statusUnavailable) { await readStatus(); return; }
   startingSite = true; site.disabled = true;
   try { await request('/site/open', 'POST'); }
   catch (error) { notice.textContent = error.message; }
@@ -156,13 +246,24 @@ site.onclick = async () => {
 };
 refresh();
 async function poll() {
-  await readStatus();
-  setTimeout(poll, busy || pending ? 650 : 2500);
+  try { await readStatus(); }
+  finally { setTimeout(poll, busy || pending ? 650 : 2500); }
 }
-poll();
 
 import { initInsights } from './insights.js';
 import { initDashboard } from './dashboard.js';
-const refreshInsights = initInsights({ byId, t, request, labels });
-const dashboard = initDashboard({ byId, t, request, labels, refreshInsights });
+const refreshLaunchHistory = initInsights({ byId, t, request, labels, setLoading });
+const dashboard = initDashboard({
+  byId, t, request, labels, setLoading,
+  onOpen(page) {
+    window.webkit?.messageHandlers.workbenchPage?.postMessage(page);
+    if (page === 'overview') {
+      void refreshLaunchHistory();
+      void readStatus();
+      void refresh({ quiet: true });
+    }
+  },
+});
+window.cubeRootOpenPage = dashboard.open;
+void poll();
 dashboard.open('dashboard');
