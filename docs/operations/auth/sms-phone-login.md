@@ -1,6 +1,6 @@
 # 手机号登录(阿里云短信)
 
-## 当前状态(2026-08-04)
+## 旧签名送达记录（2026-08-04）
 
 **全链路通了,真机收到验证码。** 回执实证:
 
@@ -34,12 +34,14 @@ SendStatus 3  ErrCode DELIVERED
 
 ## 配置
 
+目标签名为「上海魔方根科技有限公司」。2026-12-04 查询生产账号，阿里云返回 `SignatureNotFound`。须先申请新签名，确认审核通过且运营商报备可用后，再切换生产配置。
+
 服务器 `/root/core-api/.env`(`node --env-file` 读),4 个变量:
 
 ```
 ALIYUN_SMS_ACCESS_KEY_ID=…        # RAM 用户 sms-sender,授 AliyunDysmsFullAccess
 ALIYUN_SMS_ACCESS_KEY_SECRET=…    # 只在创建时显示一次
-ALIYUN_SMS_SIGN_NAME=上海魔方根教育科技工作室
+ALIYUN_SMS_SIGN_NAME=上海魔方根科技有限公司
 ALIYUN_SMS_TEMPLATE_CODE=SMS_511315001
 ```
 
