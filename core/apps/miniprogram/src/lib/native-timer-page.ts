@@ -59,7 +59,6 @@ import { TIMER_SCRAMBLE_SOURCE_COPY, TIMER_WCA_COMPETITION_PERIODS, availableTim
   type TimerWcaCompetition, type TimerWcaCompetitionPeriod, type TimerWcaCompetitionScramble } from '@cuberoot/shared/timer/wca-source-config';
 import { timerEventNxnSize, timerFullPracticeContent, timerSupportsRealWcaScrambles, timerWcaScrambleEventId } from '@cuberoot/shared/timer/event-catalog';
 import { miniProgramApi } from './platform';
-import { SITE_ORIGIN } from './runtime-config';
 import { applyNativeAppearance } from './appearance';
 import { tr, getMiniProgramLocale, type BilingualText, type MiniProgramLocale } from './i18n';
 import { getSmartCubeSession, type SmartCubeSessionSnapshot } from './smart-cube/session';
@@ -222,16 +221,6 @@ function buildCopy(language: MiniProgramLocale) {
   loading: tr({ en: 'Generating scramble…', zh: '正在生成打乱…' }), retry: tr({ en: 'Retry', zh: '重试' }),
   cube: tr({ en: 'Follow the scramble; the first turn starts timing and solving stops it.', zh: '按打乱转动魔方，匹配后首转开始，还原自动停止。' }),
   close: tr({ en: 'Close', zh: '关闭' }), export: tr({ en: 'Copy CSV', zh: '复制 CSV' }),
-  useCurrentScramble: tr({ en: 'Current scramble', zh: '当前打乱' }),
-  stopVideo: tr({ en: 'Stop recording', zh: '停止录制' }),
-  recordVideo: tr({ en: 'Record', zh: '录制' }), importVideo: tr({ en: 'Choose video', zh: '选视频' }),
-  frontCamera: tr({ en: 'Front camera', zh: '前置摄像头' }), backCamera: tr({ en: 'Rear camera', zh: '后置摄像头' }),
-  videoScopeUnavailable: tr({ en: 'Video access is not enabled in this mini program. You can use the web review link.', zh: '此小程序尚未开通视频权限，可复制网址在浏览器复盘。' }),
-  recordUnavailable: tr({ en: 'Camera unavailable. Check camera permissions or choose a video.', zh: '摄像头不可用，请检查相机权限或选择已有视频。' }),
-  videoUnavailable: tr({ en: 'Could not open this video. Choose another video.', zh: '无法打开视频，请重新选择。' }),
-  saveVideo: tr({ en: 'Save to album', zh: '保存到相册' }), videoSaved: tr({ en: 'Saved to album', zh: '已保存到相册' }),
-  videoLink: tr({ en: 'Copy automatic review link', zh: '复制自动复盘网址' }),
-  videoLinkCopied: tr({ en: 'Open the copied link in your browser and choose the video from your album.', zh: '在浏览器打开已复制的网址，选择相册里的视频即可自动复盘。' }),
   bulkTitle: tr(TIMER_MORE_ACTION_COPY['more.bulk']),
   bulkCount: tr(TIMER_BULK_SCRAMBLE_COPY.count),
   bulkGenerate: tr(TIMER_BULK_SCRAMBLE_COPY.generate),
@@ -375,7 +364,7 @@ function buildCopy(language: MiniProgramLocale) {
   rankCountry: tr(TIMER_SETTING_FIELD_CONTRACTS.find(f => f.storagePath === 'rankCountry')!.copy),
   };
   return { ...labels, sheetTitles: {
-    video: tr({ en: 'Video review', zh: '视频复盘' }), solver: labels.solver, content: labels.content, difficulty: labels.difficultyTitle, devices: labels.devices,
+    solver: labels.solver, content: labels.content, difficulty: labels.difficultyTitle, devices: labels.devices,
     bulk: labels.bulkTitle, wca: labels.source, source: labels.source, project: labels.event, settings: labels.settings, manual: labels.manualEntry,
     create: labels.newSession, rename: labels.rename, comment: labels.comment,
     'net-history': TIMER_ROOM_HISTORY_COPY[language].title,
@@ -410,9 +399,6 @@ interface NativePage {
   ticker?: ReturnType<typeof setInterval>;
   unsubscribe?: () => void;
   sheet?: string;
-  videoPicker?: symbol;
-  captureToken?: symbol;
-  savingVideoPath?: string;
   active?: boolean;
   localBattle?: ReturnType<typeof createNativeTimerLocalBattle>;
   soloViewport?: ReturnType<typeof nativeContentViewport>;
@@ -1037,6 +1023,7 @@ function refreshLiveCube(p: NativePage, timer: NativeTimer) {
   });
 }
 function updateTrainerCase(p: NativePage, timer: NativeTimer) {
+  if (!p.data.solutionHints) return;
   const current = timer.randomDifficultyResult;
   if (p.trainerCase === current) {
     if (timer.busy && p.trainerController) {
@@ -1468,9 +1455,9 @@ function generate(page: NativePage, event?: string) {
     page.setData({ generating: false }); refresh(page, true);
   }, 20);
 }
-export function createNativeTimerPageOptions(): WechatMiniprogram.Page.Options<Record<string, unknown>, WechatMiniprogram.Page.CustomOption> {
+export function createNativeTimerPageOptions({ solutionHints = true } = {}): WechatMiniprogram.Page.Options<Record<string, unknown>, WechatMiniprogram.Page.CustomOption> {
   return {
-    data: { nativeTimerPage: true, appearanceStyle: '', appearanceScheme: 'light', copy: copy(), display: '0.000', phase: 'idle', scramble: '', generating: true, sheet: '', settingsCategory: 'timer', settingsCategoryIndex: 0, playerCountIndex: 0, netCode: '', summary: { rows: [] } },
+    data: { nativeTimerPage: true, solutionHints, appearanceStyle: '', appearanceScheme: 'light', copy: copy(), display: '0.000', phase: 'idle', scramble: '', generating: true, sheet: '', settingsCategory: 'timer', settingsCategoryIndex: 0, playerCountIndex: 0, netCode: '', summary: { rows: [] } },
     onLoad() {
       const p = this as unknown as NativePage;
       p.nativeTimer = new NativeTimer(miniProgramApi(), undefined, createNativeWcaPool());
@@ -1659,7 +1646,7 @@ export function createNativeTimerPageOptions(): WechatMiniprogram.Page.Options<R
       cancelHold(p); if (p.ticker) clearInterval(p.ticker); p.ticker = undefined; p.unsubscribe?.(); p.unsubscribe = undefined;
       this.setData({ generating: false, bulkGenerating: false, bulkProjectMenu: null, solverLoading: false, layoutEditing: false, trainerBusy: false });
     },
-    onUnload() { this.onHide?.(); const p = this as unknown as NativePage; p.captureToken = undefined; p.videoPicker = undefined; p.liveShare?.dispose(); p.netBattle?.dispose(); const t = p.nativeTimer; if (t) { t.onChange = undefined; t.onPersistedSolve = undefined; t.onCubeMove = undefined; t.onCubePose = undefined; t.dispose(); } void getSmartCubeSession().stopLocal(); },
+    onUnload() { this.onHide?.(); const p = this as unknown as NativePage; p.liveShare?.dispose(); p.netBattle?.dispose(); const t = p.nativeTimer; if (t) { t.onChange = undefined; t.onPersistedSolve = undefined; t.onCubeMove = undefined; t.onCubePose = undefined; t.dispose(); } void getSmartCubeSession().stopLocal(); },
     startLiveShare() {
       const p = this as unknown as NativePage;
       if (p.active && p.sheet === 'settings') void p.liveShare?.start();
@@ -1741,7 +1728,7 @@ export function createNativeTimerPageOptions(): WechatMiniprogram.Page.Options<R
     nextScramble() { generate(this as unknown as NativePage); },
     async toggleTrainerAnswer() {
       const p = this as unknown as NativePage, t = p.nativeTimer, item = t?.randomDifficultyResult;
-      if (!p.active || !t || !item || t.busy || p.trainerController) return;
+      if (!solutionHints || !p.active || !t || !item || t.busy || p.trainerController) return;
       if (p.trainerAnswer) { this.setData({ trainerShown: !this.data.trainerShown }); return; }
       const controller = p.trainerController = new AbortController();
       const current = () => p.active && !t.busy && !controller.signal.aborted && item === t.randomDifficultyResult;
@@ -1830,173 +1817,17 @@ export function createNativeTimerPageOptions(): WechatMiniprogram.Page.Options<R
       p.nativeTimer?.setAutoReadyBlocked(Boolean(p.sheet || p.layoutEditing));
       refresh(p);
     },
-    toggleReviewScramble() {
-      const enabled = !this.data.reviewUseScramble;
-      this.setData({ reviewUseScramble: enabled });
-      miniProgramApi().setStorageSync?.('timer.videoReview.useCurrentScramble', enabled);
-    },
-    flipReviewCamera() {
-      if (this.data.reviewRecording || this.data.reviewCaptureBusy || this.data.reviewLensChanging) return;
-      this.setData({ reviewLensChanging: true }, () => {
-        setTimeout(() => {
-          if ((this as unknown as NativePage).sheet !== 'video') return;
-          this.setData({ reviewCameraFront: !this.data.reviewCameraFront });
-        }, 120);
-      });
-    },
-    reviewCameraReady(e: WechatMiniprogram.CustomEvent<{maxZoom: number}>) {
-      this.setData({ reviewCameraReady: true, reviewCameraError: false, reviewLensChanging: false, reviewZoom: 1,
-        reviewZooms: [1, 2, 3, 5].filter(value => value <= (e.detail.maxZoom || 1)) });
-    },
-    reviewCameraFailed() {
-      const p = this as unknown as NativePage;
-      p.captureToken = undefined;
-      this.setData({ reviewCameraReady: false, reviewLensChanging: false, reviewCameraError: true, reviewRecording: false, reviewCaptureBusy: false });
-    },
-    zoomReviewCamera(e: WechatMiniprogram.TouchEvent) {
-      const zoom = Number(e.currentTarget.dataset.zoom);
-      if (!this.data.reviewCameraReady || !Number.isFinite(zoom)) return;
-      if (this.data.reviewLensChanging || zoom === this.data.reviewZoom) return;
-      this.setData({ reviewLensChanging: true }, () => {
-        setTimeout(() => {
-          if ((this as unknown as NativePage).sheet !== 'video') return;
-          miniProgramApi().createCameraContext().setZoom({ zoom,
-            success: result => this.setData({ reviewZoom: result.zoom }),
-            complete: () => this.setData({ reviewLensChanging: false }) });
-        }, 120);
-      });
-    },
-    finishReviewCapture(path: string) {
-      const p = this as unknown as NativePage;
-      if (!p.captureToken || p.sheet !== 'video') return;
-      p.captureToken = undefined;
-      this.setData({ reviewVideoPath: path, reviewVideoRecorded: true, reviewVideoSaved: false,
-        reviewVideoScramble: this.data.reviewUseScramble ? p.nativeTimer?.scramble ?? '' : '',
-        reviewVideoEvent: p.nativeTimer?.event, reviewVideoRatio: null, reviewRecording: false, reviewCaptureBusy: false });
-      this.saveReviewVideo();
-    },
-    toggleReviewRecording() {
-      const p = this as unknown as NativePage;
-      if (p.sheet !== 'video' || this.data.reviewCaptureBusy || this.data.reviewVideoBusy) return;
-      if (this.data.reviewCameraError || typeof miniProgramApi().createCameraContext !== 'function') {
-        this.pickReviewVideo({ currentTarget: { dataset: { source: 'camera' } } });
-        return;
-      }
-      if (!this.data.reviewCameraReady) return;
-      const camera = miniProgramApi().createCameraContext();
-      const token = p.captureToken ??= Symbol();
-      this.setData({ reviewCaptureBusy: true });
-      const failed = () => {
-        if (token !== p.captureToken) return;
-        p.captureToken = undefined;
-        this.setData({ reviewVideoError: copy(p.locale).recordUnavailable, reviewRecording: false, reviewCaptureBusy: false });
-      };
-      const saved = (video: { tempVideoPath: string }) => {
-        if (p.captureToken !== token) return;
-        if (video.tempVideoPath) this.finishReviewCapture(video.tempVideoPath);
-        else failed();
-      };
-      if (this.data.reviewRecording) camera.stopRecord({ compressed: false, success: saved, fail: failed });
-      else camera.startRecord({ timeout: 300, timeoutCallback: saved, success: () => {
-        if (p.captureToken === token) this.setData({ reviewRecording: true, reviewCaptureBusy: false });
-      }, fail: failed });
-    },
-    pickReviewVideo(e: { currentTarget: { dataset: { source?: string } } }) {
-      const p = this as unknown as NativePage;
-      const source = e.currentTarget.dataset.source;
-      if (p.sheet !== 'video' || p.videoPicker || p.captureToken || (source !== 'camera' && source !== 'album')) return;
-      const api = miniProgramApi();
-      const labels = copy(p.locale);
-      const token = p.videoPicker = Symbol();
-      const scramble = this.data.reviewUseScramble ? p.nativeTimer?.scramble ?? '' : '';
-      const event = p.nativeTimer?.event;
-      const finish = (patch: Record<string, unknown> = {}) => {
-        if (p.videoPicker !== token) return;
-        p.videoPicker = undefined;
-        this.setData({ reviewVideoBusy: false, ...patch });
-      };
-      const failed = (error: { errMsg?: string; errorCode?: number }) => {
-        if (error.errorCode === 119779 || /scope is not declared/i.test(error.errMsg ?? '')) {
-          finish({ reviewVideoError: labels.videoScopeUnavailable });
-          return;
-        }
-        const message = source === 'camera' ? labels.recordUnavailable : labels.videoUnavailable;
-        finish({ reviewVideoError: /cancel/i.test(error.errMsg ?? '') ? '' : message });
-      };
-      this.setData({ reviewVideoBusy: true, reviewVideoError: '' });
-      const choose = (camera: 'back' | 'front') => {
-        if (p.videoPicker !== token) return;
-        if (!api.chooseVideo) { failed({}); return; }
-        api.chooseVideo({
-          sourceType: [source], camera, compressed: false, maxDuration: 1800,
-          success: video => {
-            if (p.videoPicker !== token) return;
-            if (!video.tempFilePath) { failed({}); return; }
-            finish({ reviewVideoPath: video.tempFilePath, reviewVideoScramble: scramble, reviewVideoEvent: event,
-              reviewVideoRatio: video.width > 0 && video.height > 0 ? video.width / video.height : null,
-              reviewVideoRecorded: source === 'camera', reviewVideoSaved: false });
-            if (source === 'camera') this.saveReviewVideo();
-          },
-          fail: failed,
-        });
-      };
-      // The iOS host accepts a preferred lens. Android uses its native recorder UI.
-      if (source === 'camera' && api.getSystemInfoSync?.().platform === 'ios') {
-        api.showActionSheet({ itemList: [labels.backCamera, labels.frontCamera],
-          success: result => choose(result.tapIndex === 1 ? 'front' : 'back'), fail: failed });
-      } else choose('back');
-    },
-    reviewVideoLoaded(e: WechatMiniprogram.CustomEvent<{ width: number; height: number }>) {
-      const { width, height } = e.detail;
-      if (e.currentTarget.dataset.path === this.data.reviewVideoPath && width > 0 && height > 0 && width / height !== this.data.reviewVideoRatio) {
-        this.setData({ reviewVideoRatio: width / height });
-      }
-    },
-    reviewVideoPlaybackError() {
-      this.setData({ reviewVideoError: copy().videoUnavailable });
-    },
-    saveReviewVideo() {
-      const path = this.data.reviewVideoPath;
-      const p = this as unknown as NativePage;
-      if (typeof path !== 'string' || !path || this.data.reviewVideoSaved || p.savingVideoPath === path) return;
-      const api = miniProgramApi();
-      if (typeof api.saveVideoToPhotosAlbum !== 'function') {
-        this.setData({ reviewVideoError: copy().dataTransferError });
-        return;
-      }
-      p.savingVideoPath = path;
-      api.saveVideoToPhotosAlbum({ filePath: path,
-        complete: () => { if (p.savingVideoPath === path) p.savingVideoPath = undefined; },
-        success: () => { if (this.data.reviewVideoPath === path) this.setData({ reviewVideoSaved: true, reviewVideoError: '' }); },
-        fail: () => { if (this.data.reviewVideoPath === path) this.setData({ reviewVideoError: copy().dataTransferError }); },
-      });
-    },
-    copyReviewVideoLink() {
-      const p = this as unknown as NativePage;
-      const event = this.data.reviewVideoEvent ?? p.nativeTimer?.event ?? '333';
-      const scramble = this.data.reviewVideoScramble ?? p.nativeTimer?.scramble ?? '';
-      const path = getMiniProgramLocale() === 'zh' ? '/zh/timer' : '/timer';
-      const api = miniProgramApi(), labels = copy(p.locale);
-      api.setClipboardData({
-        data: `${SITE_ORIGIN}${path}?video=true&event=${encodeURIComponent(String(event))}&scramble=${encodeURIComponent(String(scramble))}`,
-        success: () => api.showModal({ title: labels.sheetTitles.video, content: labels.videoLinkCopied, showCancel: false }),
-        fail: () => this.setData({ reviewVideoError: labels.dataTransferError }),
-      });
-    },
     openSheet(e: { currentTarget: { dataset: { sheet?: string } } }) {
       const p = this as unknown as NativePage;
+      const sheet = String(e.currentTarget.dataset.sheet);
+      if (sheet === 'video' || (!solutionHints && (sheet === 'solver' || sheet === 'puzzle-hints'))) return;
       if (p.nativeTimer?.busy || p.layoutEditing || p.localBattle?.snapshot().active || p.netBattle?.snapshot().active) return;
       stopNativeSolver(p, true);
       stopNativeBulkScrambles(p);
       p.localBattle?.cancelTouches();
       p.detailPreviewController?.abort(); p.detailPreviewController = undefined;
       const previousSheet = p.sheet;
-      p.sheet = String(e.currentTarget.dataset.sheet);
-      if (p.sheet === 'video') {
-        this.setData({ reviewVideoPath: '', reviewRecording: false, reviewCameraReady: false, reviewCaptureBusy: false,
-          reviewCameraFront: false, reviewLensChanging: false, reviewCameraError: typeof miniProgramApi().createCameraContext !== 'function', reviewZooms: [], reviewZoom: 1,
-          reviewUseScramble: miniProgramApi().getStorageSync?.('timer.videoReview.useCurrentScramble') === true });
-      }
+      p.sheet = sheet;
       const resultsWorkspace = p.sheet === 'history'
         || (previousSheet === 'history' && (p.sheet === 'statistics' || p.sheet === 'manual'));
       p.nativeTimer?.setAutoReadyBlocked(Boolean(p.sheet || p.netMode || p.manualEditing));
@@ -2120,11 +1951,6 @@ export function createNativeTimerPageOptions(): WechatMiniprogram.Page.Options<R
       // Dismiss only taps originating on the backdrop; inner controls retain their defaults.
       if (e?.currentTarget.id === 'nt-backdrop' && e.target.id !== 'nt-backdrop') return;
       const p = this as unknown as NativePage;
-      if (p.sheet === 'video') {
-        if (p.captureToken) return;
-        p.videoPicker = undefined;
-        this.setData({ reviewVideoBusy: false, reviewVideoError: '' });
-      }
       if (e && p.sheet === 'solver' && this.data.solverScrambleEditing) {
         this.cancelSolverScrambleEdit();
         return;

@@ -9,8 +9,6 @@ import { timer333StepNotation } from '@cuberoot/puzzle-solvers/timer-333-step';
 const clipboard = vi.hoisted(() => ({
   write: vi.fn<(options: { data: string; success?: () => void; fail?: () => void }) => void>(),
   toast: vi.fn(),
-  chooseVideo: vi.fn<(options: WechatMiniprogram.ChooseVideoOption) => void>(),
-  showActionSheet: vi.fn<(options: WechatMiniprogram.ShowActionSheetOption) => void>(),
 }));
 
 vi.mock('../src/lib/native-timer-wca', () => ({
@@ -25,7 +23,6 @@ vi.mock('../src/lib/native-timer-wca', () => ({
 }));
 vi.mock('../src/lib/platform', async importOriginal => ({
   ...await importOriginal<typeof import('../src/lib/platform')>(), miniProgramApi: () => ({
-    chooseVideo: clipboard.chooseVideo, showActionSheet: clipboard.showActionSheet,
     getSystemInfoSync: () => ({ platform: 'ios' }),
     openBluetoothAdapter: vi.fn(), setClipboardData: clipboard.write, showToast: clipboard.toast, setNavigationBarTitle: vi.fn(),
   }),
@@ -47,21 +44,19 @@ function deferred<T>() {
   const promise = new Promise<T>((yes, no) => { resolve = yes; reject = no; });
   return { promise, resolve, reject };
 }
-function fixture(useWca = false, now?: () => number) {
+function fixture(useWca = false, now?: () => number, solutionHints = true) {
   const pool = useWca ? {
     sourceKey: () => 'test-wca', isWcaCompUnindexed: () => false, cancelSource: vi.fn(),
     startNext: () => ({ cancel: vi.fn(), result: new Promise(() => {}) }),
   } as unknown as ConstructorParameters<typeof NativeTimer>[2] : undefined;
   const timer = new NativeTimer({ getStorageSync: () => undefined, setStorageSync: vi.fn(), removeStorageSync: vi.fn() }, now, pool);
   timer.settings.wcaComp = 'Test2026';
-  const options = createNativeTimerPageOptions() as {
+  const options = createNativeTimerPageOptions({ solutionHints }) as {
     data: Record<string, unknown>;
     onShow(): void;
     markAttemptSplit(event: WechatMiniprogram.TouchEvent): void;
     openSheet(event: WechatMiniprogram.TouchEvent): void;
     openDeviceCenter(): void;
-    pickReviewVideo(event: WechatMiniprogram.TouchEvent): void;
-    copyReviewVideoLink(): void;
     clearWca(event: WechatMiniprogram.TouchEvent): void;
     closeSheet(): void;
     chooseSource(event: WechatMiniprogram.TouchEvent): void;
@@ -161,30 +156,13 @@ describe('native timer source sheet lifecycle', () => {
     vi.mocked(nativeCompetitionCatalog.load).mockResolvedValue([]);
   });
 
-  it('uses the chosen lens, preserves the recorded scramble, and ignores a dismissed picker', () => {
-    const { page, timer } = fixture();
-    timer.scramble = "U R'";
-    page.openSheet(event({ sheet: 'video' }));
-    page.data.reviewUseScramble = true;
-    page.pickReviewVideo(event({ source: 'camera' }));
-    const lensSheet = clipboard.showActionSheet.mock.lastCall![0];
-    expect(lensSheet.itemList).toHaveLength(2);
-    lensSheet.success?.({ tapIndex: 1, errMsg: 'ok' });
-    const camera = clipboard.chooseVideo.mock.lastCall![0];
-    expect(camera).toMatchObject({ camera: 'front', sourceType: ['camera'] });
-    timer.scramble = 'L2';
-    camera.success?.({ tempFilePath: 'ttfile://review.mp4' } as WechatMiniprogram.ChooseVideoSuccessCallbackResult);
-    expect(page.data).toMatchObject({ reviewVideoPath: 'ttfile://review.mp4', reviewVideoScramble: "U R'", reviewVideoBusy: false });
-    page.copyReviewVideoLink();
-    const url = new URL(clipboard.write.mock.lastCall![0].data);
-    expect(url.searchParams.get('scramble')).toBe("U R'");
-    expect(url.searchParams.get('video')).toBe('true');
-    page.pickReviewVideo(event({ source: 'album' }));
-    const album = clipboard.chooseVideo.mock.lastCall![0];
-    expect(album.sourceType).toEqual(['album']);
-    page.closeSheet();
-    album.success?.({ tempFilePath: 'ttfile://stale.mp4' } as WechatMiniprogram.ChooseVideoSuccessCallbackResult);
-    expect(page.data.reviewVideoPath).toBe('ttfile://review.mp4');
+  it('keeps removed Douyin tools closed without interrupting the active timer sheet', () => {
+    const { page } = fixture(false, undefined, false);
+    page.openSheet(event({ sheet: 'source' }));
+    for (const sheet of ['video', 'solver', 'puzzle-hints']) {
+      page.openSheet(event({ sheet }));
+      expect(page.data.sheet).toBe('source');
+    }
   });
 
   it('opens the inline manual queue and accepts its first line without a second submit', () => {
