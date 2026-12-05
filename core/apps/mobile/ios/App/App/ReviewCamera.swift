@@ -337,6 +337,9 @@ final class ReviewCaptureController: UIViewController, AVCaptureFileOutputRecord
     private var lastSample = -Double.infinity
     private var lastAnalysisBucket = -1
     private var started = false
+    // Keep the recording intent through file finalization, when isRecording can already be false.
+    private var recordingRequested = false
+    private var endingForBackground = false
     private var device: AVCaptureDevice
     private let format: AVCaptureDevice.Format
     private var rate: Int
@@ -633,7 +636,7 @@ final class ReviewCaptureController: UIViewController, AVCaptureFileOutputRecord
         zoomIndicator.isUserInteractionEnabled = false
         surface.cameraPane.addSubview(zoomIndicator)
         surface.cameraPane.addSubview(zoomStack)
-        NotificationCenter.default.addObserver(self, selector: #selector(stop), name: UIApplication.didEnterBackgroundNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(didEnterBackground), name: UIApplication.didEnterBackgroundNotification, object: nil)
         shutter.bounds.size = CGSize(width: 80, height: 80)
         shutter.overrideUserInterfaceStyle = .dark
         if #available(iOS 26, *) {
@@ -809,8 +812,9 @@ final class ReviewCaptureController: UIViewController, AVCaptureFileOutputRecord
     }
 
     func startCapture() {
-        guard !started else { return }
+        guard !started, !cancelled, !endingForBackground else { return }
         started = true
+        recordingRequested = !manualShutter
         let rotation = captureRotation
         queue.async {
             do {
@@ -924,6 +928,8 @@ final class ReviewCaptureController: UIViewController, AVCaptureFileOutputRecord
 
     @objc private func toggleRecording() {
         if !manualShutter || movie.isRecording { stop(); return }
+        guard !endingForBackground, !cancelled, !recordingRequested else { return }
+        recordingRequested = true
         shutter.isEnabled = false
         album.isHidden = true
         sourceBar.isHidden = true
@@ -945,12 +951,24 @@ final class ReviewCaptureController: UIViewController, AVCaptureFileOutputRecord
             else { self.finish(CancellationError()) }
         }
     }
+    @objc private func didEnterBackground() {
+        guard !endingForBackground else { return }
+        endingForBackground = true
+        if recordingRequested {
+            stopMovieIfRecording()
+        } else {
+            cancelCapture()
+        }
+    }
+    private func stopMovieIfRecording() {
+        queue.async { if self.movie.isRecording { self.movie.stopRecording() } }
+    }
     @objc private func stop() {
         guard shutter.isEnabled, movie.isRecording else { return }
         shutter.isEnabled = false
         shutterTransition.enter()
         updateShutter(recording: false, animated: true) { self.shutterTransition.leave() }
-        queue.async { if self.movie.isRecording { self.movie.stopRecording() } }
+        stopMovieIfRecording()
     }
     func fileOutput(_ output: AVCaptureFileOutput, didStartRecordingTo fileURL: URL, from connections: [AVCaptureConnection]) {
         recordingDidStart()
@@ -963,6 +981,8 @@ final class ReviewCaptureController: UIViewController, AVCaptureFileOutputRecord
     }
     private func recordingDidStart() {
         DispatchQueue.main.async {
+            // Backgrounding can race the asynchronous start-recording delegate.
+            if self.endingForBackground { self.stopMovieIfRecording(); return }
             if let sound = Self.startSound { AudioServicesPlaySystemSound(sound) }
             if self.clock.isHidden {
                 self.clock.alpha = 0
