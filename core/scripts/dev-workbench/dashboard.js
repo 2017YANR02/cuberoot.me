@@ -74,7 +74,6 @@ export function initDashboard({ byId, t, request, refreshInsights }) {
     byId('brief').textContent = t('复制开发简报','Copy dev brief');
     byId('updated-at').textContent = t('更新于 ','Updated ')+time(data.asOf);
     const peak = Math.max(...data.daily.map(d => d.count));
-    byId('period-caption').textContent = t('每日提交 · 当前分支','Daily commits · current branch');
     byId('max-tick').textContent = number(peak);
     byId('first-day').textContent = date(data.daily[0].start);
     byId('last-day').textContent = date(data.daily.at(-1).start);
