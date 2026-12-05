@@ -91,6 +91,7 @@ async function prepareOutput(sourceFiles) {
         appConfig.tabBar.custom = true;
         appConfig.workers = douyinWorkersDirectory;
         appConfig.pages = appConfig.pages.filter(page => !isDouyinExcludedPage(page));
+        delete appConfig.subPackages;
         appConfig.tabBar.list = appConfig.tabBar.list.filter(tab => !isDouyinExcludedPage(tab.pagePath));
         await writeFile(output, `${JSON.stringify(appConfig, null, 2)}\n`, 'utf8');
         return;
@@ -190,6 +191,7 @@ async function buildProject() {
     { labelForPath: (file) => normalizedRelativePath(packageRoot, file) },
   );
   await prepareOutput(sourceFiles);
+  const { subPackages } = JSON.parse(await readFile(appConfigPath, 'utf8'));
   const buildResult = await buildWechatBundle({
     absWorkingDir: packageRoot,
     bundle: true,
@@ -207,6 +209,7 @@ async function buildProject() {
     minifyIdentifiers: !watch,
     outbase: sourceRoot,
     outdir: compileRoot,
+    subpackageRoot: douyin ? undefined : subPackages?.[0]?.root,
     platform: 'browser',
     sourcemap: watch,
     target: 'chrome91',

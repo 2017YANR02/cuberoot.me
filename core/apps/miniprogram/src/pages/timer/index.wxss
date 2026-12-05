@@ -181,7 +181,7 @@
   .nt-sheet-content.nt-settings-scroll { height: 100%; min-width: 0; }
   .nt-settings-body { padding: 16px 24px env(safe-area-inset-bottom); }
 }
-.nt-settings .nt-settings-body > :last-child { margin-bottom: 0; }
+.nt-settings .nt-settings-body > view:last-child { margin-bottom: 0; }
 .nt-settings-card {
   padding: 8px 16px;
   margin-bottom: 16px;

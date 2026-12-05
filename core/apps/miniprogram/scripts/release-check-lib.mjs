@@ -157,7 +157,6 @@ export const PUBLIC_INDEXED_PAGES = [
 
 export const EXPECTED_APP_PAGES = [
   'pages/timer/index',
-  'pages/assistant/index',
   'pages/smart-cube/index',
   'pages/external-timer/index',
   'pages/tools/index',
@@ -174,6 +173,10 @@ export const EXPECTED_APP_PAGES = [
   'pages/membership/index',
   'pages/preferences/index',
   'pages/payouts/index',
+];
+
+export const EXPECTED_APP_SUBPACKAGES = [
+  { root: 'pages/assistant', pages: ['index'] },
 ];
 
 export const EXPECTED_TAB_BAR = [
@@ -382,6 +385,13 @@ export function collectReleaseFailures({
         `src/app.json 页面清单或顺序已漂移，应为：${EXPECTED_APP_PAGES.join('、')}。`,
       );
     }
+    const subpackagesMatch = Array.isArray(appConfig.subPackages)
+      && appConfig.subPackages.length === EXPECTED_APP_SUBPACKAGES.length
+      && EXPECTED_APP_SUBPACKAGES.every(({ root, pages }, index) => {
+        const declared = appConfig.subPackages[index];
+        return declared?.root === root && JSON.stringify(declared.pages) === JSON.stringify(pages);
+      });
+    if (!subpackagesMatch) failures.push('src/app.json 助理分包声明缺失或已漂移。');
 
     const requiredFiles = new Set([
       'app.js',
@@ -390,7 +400,10 @@ export function collectReleaseFailures({
       'sitemap.json',
       ...BUILD_ASSETS.map(({ output }) => output),
     ]);
-    for (const page of appConfig.pages) {
+    const subpackagePages = EXPECTED_APP_SUBPACKAGES.flatMap(({ root, pages }) =>
+      pages.map((page) => `${root}/${page}`),
+    );
+    for (const page of [...appConfig.pages, ...subpackagePages]) {
       if (typeof page !== 'string' || page.length === 0) continue;
       for (const extension of ['js', 'json', 'wxml', 'wxss']) {
         requiredFiles.add(`${page}.${extension}`);
