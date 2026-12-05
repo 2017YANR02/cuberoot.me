@@ -3,6 +3,10 @@ import { Eye, EyeOff } from 'lucide-react';
 import type { AccountTranslate } from './credential-forms';
 import './password-input.css';
 
+export function CredentialUsername({ value }: { value: string }) {
+  return <input type="text" name="username" autoComplete="username" value={value} readOnly hidden />;
+}
+
 export interface PasswordInputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'value' | 'onChange'> {
   value: string;
   onChange: (value: string) => void;
@@ -38,6 +42,8 @@ export function PasswordInput({
         autoCapitalize="none"
         autoCorrect="off"
         spellCheck={false}
+        name="password"
+        autoComplete="current-password"
         {...inputProps}
         className={`password-input__field ${className ?? ''}`.trim()}
         type={show ? 'text' : 'password'}

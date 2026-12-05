@@ -17,7 +17,7 @@ import { providerGlyphs } from '@cuberoot/app-ui/account-forms';
 import { primaryHandle, visibleAccountIdentities, ACCOUNT_PROVIDER_LABELS as PROVIDER_LABEL } from '@cuberoot/shared/account';
 import type { MobileAuthProvider } from '@cuberoot/shared/auth/web-session';
 import AppLink from '@/components/AppLink';
-import { PasswordInput } from '@/components/PasswordInput';
+import { CredentialUsername, PasswordInput, rememberBrowserPassword } from '@/components/PasswordInput';
 import { ClearButton } from '@/components/ClearButton';
 import { applySession, useAuthUser, authActions, getAuthUser } from '@/lib/auth-store';
 import { useLang } from '@/i18n/tr';
@@ -88,6 +88,14 @@ export type { SignedIn };
 type OnSignedIn = (info?: SignedIn) => void;
 
 const webCredentialPort: CredentialFormPort = {
+  rememberPassword: rememberBrowserPassword,
+  async passwordLoginEmail() {
+    const uid = getAuthUser()?.uid;
+    const { identities } = await fetchIdentities();
+    return uid && getAuthUser()?.uid === uid
+      ? identities.find(identity => identity.provider === 'email')?.providerUid
+      : undefined;
+  },
   sendEmailCode, verifyEmailCode, sendPhoneCode, verifyPhoneCode,
   sendPhonePasswordResetCode, verifyPhonePasswordResetCode, loginPassword, apiSetPassword,
   applySession: (token, user, signal) => applySession(token, user, () => !signal.aborted),
@@ -163,8 +171,8 @@ function SsoButton({ icon, label, busy, mobileAuthProvider, onClick }: {
 }
 
 /** 移除密码(退回纯验证码登录)。凭据要求与改密一致:无「刚验过邮箱」的 grant 就得输当前密码。 */
-function RemovePasswordForm({ needCurrent, onDone, onCancel }: {
-  needCurrent: boolean; onDone: () => void; onCancel: () => void;
+function RemovePasswordForm({ username, needCurrent, onDone, onCancel }: {
+  username: string; needCurrent: boolean; onDone: () => void; onCancel: () => void;
 }) {
   const lang = useLang();
   const t = (zh: string, en: string) => (lang === 'zh' ? zh : en);
@@ -172,21 +180,25 @@ function RemovePasswordForm({ needCurrent, onDone, onCancel }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const submit = useCallback(async () => {
+  const submit = useCallback(async (password: string) => {
     setError(null);
     setBusy(true);
     try {
-      await removePassword(needCurrent ? current : undefined);
+      await removePassword(needCurrent ? password : undefined);
       onDone();
     } catch (e) {
       setError(authErrorText(e instanceof Error ? e.message : String(e), t));
       setBusy(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [current, needCurrent, onDone]);
+  }, [needCurrent, onDone]);
 
   return (
-    <div className="auth-flow auth-pwform">
+    <form method="post" className="auth-flow auth-pwform" onSubmit={(event) => {
+      event.preventDefault();
+      if (!busy) void submit(String(new FormData(event.currentTarget).get('password') ?? ''));
+    }}>
+      {needCurrent && <CredentialUsername value={username} />}
       <p className="auth-hint">{t('移除后仍可用邮箱验证码登录,不会丢失账号。', 'You can still sign in with an emailed code — your account stays.')}</p>
       {needCurrent && (
         <>
@@ -194,17 +206,17 @@ function RemovePasswordForm({ needCurrent, onDone, onCancel }: {
           <PasswordInput
             className="auth-input"
             value={current} onChange={setCurrent} autoComplete="current-password" autoFocus
-            onEnter={() => { if (!busy && current) void submit(); }}
+            required
           />
         </>
       )}
       {error && <p className="auth-error">{error}</p>}
-      <button className="auth-primary" disabled={busy || (needCurrent && !current)} onClick={() => void submit()}>
+      <button className="auth-primary" type="submit" disabled={busy}>
         {busy ? <Loader2 size={ICON} className="auth-spin" /> : null}
         {t('移除密码', 'Remove password')}
       </button>
-      <button className="auth-textbtn" onClick={onCancel}>{t('取消', 'Cancel')}</button>
-    </div>
+      <button type="button" className="auth-textbtn" onClick={onCancel}>{t('取消', 'Cancel')}</button>
+    </form>
   );
 }
 
@@ -923,6 +935,7 @@ function AccountSecurity({ expectedAppleUid, miniProgramLogin = false }: { expec
       )}
       {pwAction === 'set' && (
         <SetPasswordForm
+          username={primaryHandle(identities ?? [], currentUid)}
           needCurrent={hasPassword && !canReset}
           label={hasPassword ? t('新密码', 'New password') : t('设置密码', 'Set password')}
           onDone={() => { setPwAction(null); void reload(); }}
@@ -930,6 +943,7 @@ function AccountSecurity({ expectedAppleUid, miniProgramLogin = false }: { expec
       )}
       {pwAction === 'remove' && (
         <RemovePasswordForm
+          username={primaryHandle(identities ?? [], currentUid)}
           needCurrent={!canReset}
           onDone={() => { setPwAction(null); void reload(); }}
           onCancel={() => setPwAction(null)}
@@ -1048,13 +1062,13 @@ function DeleteAccountForm({ uid, backHref, onDeleted }: { uid?: number; backHre
   // 大小写折叠比对,与服务端同一判据 —— 邮箱按小写存、WCA ID 全大写,照抄时对不上很常见。
   const matched = !!handle && confirm.trim().toLowerCase() === handle.toLowerCase();
 
-  const submit = useCallback(async () => {
+  const submit = useCallback(async (password: string) => {
     if (!uid || !matched || busy || getAuthUser()?.uid !== uid) return;
     setError(null);
     setRenewalBlocked(false);
     setBusy(true);
     try {
-      await deleteAccount(confirm.trim(), hasPassword ? pw : undefined);
+      await deleteAccount(confirm.trim(), hasPassword ? password : undefined);
       if (getAuthUser()?.uid !== uid) return;
       onDeleted(uid);
       logout();       // 账号已经没了,本地会话立刻清掉,别留一个指向空账号的 token
@@ -1064,7 +1078,7 @@ function DeleteAccountForm({ uid, backHref, onDeleted }: { uid?: number; backHre
       setRenewalBlocked(message.toLowerCase().includes('cancel automatic renewal before deleting account'));
       setBusy(false);
     }
-  }, [uid, matched, busy, confirm, pw, hasPassword, logout, onDeleted, t]);
+  }, [uid, matched, busy, confirm, hasPassword, logout, onDeleted, t]);
 
 
   return (
@@ -1117,33 +1131,38 @@ function DeleteAccountForm({ uid, backHref, onDeleted }: { uid?: number; backHre
               spellCheck={false}
               onChange={(e) => setConfirm(e.target.value)}
             />
-            {hasPassword && (
-              <>
-                <label className="auth-label">{t('当前密码', 'Current password')}</label>
-                <PasswordInput
-                  className="auth-input"
-                  value={pw}
-                  onChange={setPw}
-                  autoComplete="current-password"
-                  onEnter={() => { if (matched && pw && !busy) void submit(); }}
-                />
-              </>
-            )}
-            {error && <p className="auth-error">{error}</p>}
-            {renewalBlocked && (
-              <AppLink href="/membership/subscription" className="auth-textbtn" prefetch={false}>
-                {t('管理并取消自动续费', 'Manage and cancel automatic renewal')}
-              </AppLink>
-            )}
-            <button
-              type="button"
-              className="auth-danger"
-              disabled={busy || !matched || (hasPassword && !pw)}
-              onClick={() => void submit()}
-            >
-              {busy ? <Loader2 size={ICON} className="auth-spin" /> : null}
-              {t('永久注销账号', 'Permanently delete my account')}
-            </button>
+            <form method="post" className="auth-flow" onSubmit={(event) => {
+              event.preventDefault();
+              void submit(String(new FormData(event.currentTarget).get('password') ?? ''));
+            }}>
+              {hasPassword && (
+                <>
+                  <CredentialUsername value={handle} />
+                  <label className="auth-label">{t('当前密码', 'Current password')}</label>
+                  <PasswordInput
+                    className="auth-input"
+                    value={pw}
+                    onChange={setPw}
+                    autoComplete="current-password"
+                    required
+                  />
+                </>
+              )}
+              {error && <p className="auth-error">{error}</p>}
+              {renewalBlocked && (
+                <AppLink href="/membership/subscription" className="auth-textbtn" prefetch={false}>
+                  {t('管理并取消自动续费', 'Manage and cancel automatic renewal')}
+                </AppLink>
+              )}
+              <button
+                type="submit"
+                className="auth-danger"
+                disabled={busy || !matched}
+              >
+                {busy ? <Loader2 size={ICON} className="auth-spin" /> : null}
+                {t('永久注销账号', 'Permanently delete my account')}
+              </button>
+            </form>
             <AppLink href={backHref} className="auth-textbtn" prefetch={false}>{t('取消', 'Cancel')}</AppLink>
           </>
         )}

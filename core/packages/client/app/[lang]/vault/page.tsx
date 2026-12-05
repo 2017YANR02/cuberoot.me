@@ -9,7 +9,7 @@ import { arrayMove } from '@dnd-kit/sortable';
 import { ClientLoadStatus } from '@/components/StartupStatus';
 import BackHome from '@/components/BackHome';
 import AppLink from '@/components/AppLink';
-import { PasswordInput } from '@/components/PasswordInput';
+import { CredentialUsername, PasswordInput, rememberBrowserPassword } from '@/components/PasswordInput';
 import { SearchInput } from '@/components/SearchInput';
 import VaultSortList from './VaultSortList';
 import { displayedVaultFields, removeVaultInformation, setVaultInformationOrder, vaultInformationGroups, vaultStatusLabels } from '@/lib/vault-information';
@@ -59,6 +59,8 @@ interface VaultItemPayload {
   id: string; ownerUserId: number; ownerName: string; ciphertext: string; iv: string;
   version: number; updatedAt: string; trashedAt?: string | null; wrappedKey: string; shares: VaultShare[];
 }
+const vaultCredentialId = (userId: number) => `CubeRoot Vault #${userId}`;
+
 interface VaultPayload {
   userId: number;
   canManage: boolean;
@@ -325,7 +327,7 @@ export default function VaultPage() {
           matches(name) || fieldsMatch(fields) || matches(notes ?? '') || matches(privateNotes ?? '')))).map(({ item }) => item);
   }, [filter, categoryFilter, categorizedItems]);
 
-  const openVault = async (key: CryptoKey, data: VaultPayload) => {
+  const openVault = async (key: CryptoKey, data: VaultPayload, verifiedPassphrase: string) => {
     const trash = data.trash ?? [];
     const results = await Promise.allSettled([...data.items, ...trash].map((item) => decryptOpenItem(item, key)));
     const opened = results.flatMap((result) => result.status === 'fulfilled' ? [result.value] : []);
@@ -343,10 +345,14 @@ export default function VaultPage() {
     setEditMode(false);
     setDirty(false);
     setPassphrase('');
+    void rememberBrowserPassword(vaultCredentialId(data.userId), verifiedPassphrase);
   };
 
-  const setup = async (event: FormEvent) => {
+  const setup = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    const fields = new FormData(event.currentTarget);
+    const passphrase = String(fields.get('password') ?? '');
+    const confirmation = String(fields.get('confirmPassword') ?? '');
     if (!payload || !isValidVaultPassphrase(passphrase)) {
       setError(tr({ zh: '资料库口令必须是 6 位数字。', en: 'The vault passphrase must be exactly 6 digits.' }));
       return;
@@ -363,7 +369,7 @@ export default function VaultPage() {
       await handleApi(await sessionFetch(apiUrl('/v1/vault/key'), { method: 'PUT', headers: authHeaders(), body: JSON.stringify(keyProfile) }));
       const next = { ...payload, keyProfile };
       setPayload(next);
-      await openVault(await unlockVaultPrivateKey(passphrase, keyProfile.encryptedPrivateKey), next);
+      await openVault(await unlockVaultPrivateKey(passphrase, keyProfile.encryptedPrivateKey), next, passphrase);
       setRecoveryCode(created.recoveryCode);
       setMustSaveRecoveryCode(true);
       setConfirmation('');
@@ -372,8 +378,10 @@ export default function VaultPage() {
     } finally { setBusy(false); }
   };
 
-  const unlock = async (event: FormEvent) => {
+  const unlock = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    const fields = new FormData(event.currentTarget);
+    const passphrase = String(fields.get('password') ?? '');
     if (!payload?.keyProfile) return;
     if (!isValidVaultPassphrase(passphrase)) {
       setError(tr({ zh: '资料库口令必须是 6 位数字。', en: 'The vault passphrase must be exactly 6 digits.' }));
@@ -382,14 +390,17 @@ export default function VaultPage() {
     setBusy(true);
     setError(null);
     try {
-      await openVault(await unlockVaultPrivateKey(passphrase, payload.keyProfile.encryptedPrivateKey), payload);
+      await openVault(await unlockVaultPrivateKey(passphrase, payload.keyProfile.encryptedPrivateKey), payload, passphrase);
     } catch {
       setError(tr({ zh: '口令不正确，或加密资料已损坏。', en: 'The passphrase is wrong or the encrypted data is damaged.' }));
     } finally { setBusy(false); }
   };
 
-  const recover = async (event: FormEvent) => {
+  const recover = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    const fields = new FormData(event.currentTarget);
+    const passphrase = String(fields.get('password') ?? '');
+    const confirmation = String(fields.get('confirmPassword') ?? '');
     if (!payload?.keyProfile || recoveryCode.trim().length === 0 || !isValidVaultPassphrase(passphrase)) {
       setError(tr({ zh: '请填写恢复密钥，并设置一个 6 位数字的新口令。', en: 'Enter the recovery key and set a new 6-digit passphrase.' }));
       return;
@@ -409,7 +420,7 @@ export default function VaultPage() {
       setRecoveryMode(false);
       setRecoveryCode('');
       setConfirmation('');
-      await openVault(recovered.privateKey, next);
+      await openVault(recovered.privateKey, next, passphrase);
     } catch {
       setError(tr({ zh: '恢复密钥不正确，或恢复资料已损坏。', en: 'The recovery key is wrong or the recovery data is damaged.' }));
     } finally { setBusy(false); }
@@ -783,10 +794,11 @@ export default function VaultPage() {
           : tr(payload.canManage
               ? { zh: '设置一个独立解锁口令。创建后会生成一枚只显示一次的恢复密钥。', en: 'Set a separate vault passphrase. A one-time recovery key will be generated after creation.' }
               : { zh: '设置解锁口令以接收好友分享。只有会员和管理员可以新建或管理自己的内容。', en: 'Set a passphrase to receive shares from friends. Only members and administrators can create or manage their own items.' })}</p>}
-        <form className="vault-unlock" onSubmit={recoveryMode ? recover : isSetup ? setup : unlock}>
+        <form id="vault-credentials" method="post" className="vault-unlock" onSubmit={recoveryMode ? recover : isSetup ? setup : unlock}>
+          <CredentialUsername value={vaultCredentialId(payload.userId)} />
           {recoveryMode && <><label htmlFor="vault-recovery">{tr({ zh: '恢复密钥', en: 'Recovery key' })}</label><input id="vault-recovery" className="vault-unlock-input" value={recoveryCode} autoComplete="off" onChange={(event) => setRecoveryCode(event.target.value)} /></>}
-          <PasswordInput wrapperClassName="vault-password-field" id="vault-passphrase" className="vault-unlock-input" aria-label={passphraseLabel} placeholder={passphraseLabel} autoFocus={!recoveryMode} value={passphrase} inputMode="numeric" pattern="[0-9]{6}" minLength={6} maxLength={6} autoComplete={isSetup || recoveryMode ? 'new-password' : 'current-password'} onChange={setPassphrase} show={showPassphrases} onShowChange={setShowPassphrases} />
-          {(isSetup || recoveryMode) && <><label htmlFor="vault-confirm">{recoveryMode ? tr({ zh: '再次输入新口令', en: 'Confirm new passphrase' }) : tr({ zh: '再次输入', en: 'Confirm passphrase' })}</label><PasswordInput wrapperClassName="vault-password-field" id="vault-confirm" className="vault-unlock-input" value={confirmation} inputMode="numeric" pattern="[0-9]{6}" minLength={6} maxLength={6} autoComplete="new-password" onChange={setConfirmation} show={showPassphrases} onShowChange={setShowPassphrases} /></>}
+          <PasswordInput wrapperClassName="vault-password-field" name="password" id="vault-passphrase" className="vault-unlock-input" aria-label={passphraseLabel} placeholder={passphraseLabel} autoFocus={!recoveryMode} value={passphrase} inputMode="numeric" pattern="[0-9]{6}" minLength={6} maxLength={6} autoComplete={isSetup || recoveryMode ? 'new-password' : 'current-password'} onChange={setPassphrase} show={showPassphrases} onShowChange={setShowPassphrases} />
+          {(isSetup || recoveryMode) && <><label htmlFor="vault-confirm">{recoveryMode ? tr({ zh: '再次输入新口令', en: 'Confirm new passphrase' }) : tr({ zh: '再次输入', en: 'Confirm passphrase' })}</label><PasswordInput wrapperClassName="vault-password-field" name="confirmPassword" id="vault-confirm" className="vault-unlock-input" value={confirmation} inputMode="numeric" pattern="[0-9]{6}" minLength={6} maxLength={6} autoComplete="new-password" onChange={setConfirmation} show={showPassphrases} onShowChange={setShowPassphrases} /></>}
           <div className="vault-actions">
             <button type="submit" className="vault-button is-primary" disabled={busy}>{busy && <Loader2 className="vault-spin" />}{tr(recoveryMode ? { zh: '重设口令并解锁', en: 'Reset and unlock' } : isSetup ? payload.canManage ? { zh: '创建并解锁', en: 'Create and unlock' } : { zh: '启用接收并解锁', en: 'Enable receiving and unlock' } : { zh: '解锁', en: 'Unlock' })}</button>
             {!isSetup && <button type="button" className="vault-button" onClick={() => { setRecoveryMode((current) => !current); setRecoveryCode(''); setPassphrase(''); setConfirmation(''); setShowPassphrases(false); setError(null); }}>{recoveryMode ? tr({ zh: '返回口令解锁', en: 'Back to passphrase' }) : tr({ zh: '忘记口令', en: 'Forgot passphrase' })}</button>}
@@ -1067,13 +1079,13 @@ export default function VaultPage() {
             )}
           </div>
         </div>
+        {canEditVault && !showTrash && <button type="button" className="vault-button is-primary" disabled={busy} onClick={addItem}><Plus />{tr({ zh: '新建', en: 'New item' })}</button>}
       </header>
-      {canEditVault && (
+      {canEditVault && showTrash && (
         <div className="vault-actions vault-toolbar">
-          {!showTrash && <button type="button" className="vault-button is-primary" disabled={busy} onClick={addItem}><Plus />{tr({ zh: '新建', en: 'New item' })}</button>}
-          {showTrash && <button type="button" className="vault-button is-danger" disabled={busy || !hasTrash} onClick={() => void emptyTrash()}>
+          <button type="button" className="vault-button is-danger" disabled={busy || !hasTrash} onClick={() => void emptyTrash()}>
             <Trash2 aria-hidden="true" />{tr({ zh: '清空回收站', en: 'Empty Trash' })}
-          </button>}
+          </button>
         </div>
       )}
       {!payload.canManage && <p className="vault-muted">{tr({ zh: '你可以查看现有内容；成为会员后才能新建、编辑、删除或分享。', en: 'You can view existing items. Membership is required to create, edit, delete, or share.' })}</p>}

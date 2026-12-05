@@ -31,6 +31,8 @@
 ### 布局与交互
 
 - **界面（2026-10-19）**信息只显示一次，去掉常驻提示和套话。必要说明放设置、按需帮助或短反馈。列数、宽度、间距随内容和屏幕调整，优先留白与排版，分隔线只标实际边界。
+- 展开箭头等行内图标按钮只显示图标，悬停、按下和展开时也不加底色、边框或阴影，保留键盘操作。
+- 全站控件和容器获得焦点时不额外画框、光圈或底线。键盘定位可用文字或图标变色。
 - **滚动容器（维护者要求，2026-12-03）** 页面、弹窗、侧栏和设置面板仅在内容超出可视区域时滚动。相邻条目优先用 `gap` 或相邻选择器控制间距，末项不再追加条目间距，底部安全区只计一次。
   - 调整滚动区域或其外层板块的尺寸后，在实际滚动容器上按受影响的方向验收。内容刚好放下时，横向应满足 `scrollWidth === clientWidth`，纵向应满足 `scrollHeight === clientHeight`。缩窄或缩矮窗口至内容确实溢出时，应能滚到并操作最后一列或最后一项。
   - 表头与数据行等元素需要同宽时，优先由 CSS 共用列宽；确需测量并回写时，保留 `getBoundingClientRect()` 返回的小数 CSS 像素。纵向滚动条占位后也要按容器实际可用宽度核对。即使只多出 1px，也要查末项外边距、容器内边距和尺寸取整，避免用隐藏滚动条或裁切内容掩盖问题。
@@ -41,12 +43,18 @@
 - **过渡**大弹窗用 `@cuberoot/timer-ui/dialog-motion` 的 `useDialogMotion`（Web `hooks/useModalDismiss`）。`motionRef` 挂遮罩，按钮和 dismiss 接 `close`，退出后回调。嵌入 `enabled: false`，手机日程底窗 `sheet: true`。仅变遮罩颜色、面板位移及缩放，玻璃祖先禁 opacity/filter，不留入场填充态。支持减少动态效果和卸载取消。跨模块用语言 layout 的 `PageTransition`，查询参数、换题、同模块详情不加全页动画。
 - **按钮**用去 UA 样式的 `<button>` 或 `AppLink`，图标可用 lucide-react。禁 div/span 点击（iOS Safari），特例 div 加 `role="button"`、`tabIndex`、`onKeyDown`、`allow-static-onclick`（Hook + CI ratchet）。
 - **返回（2026-10-20）**页面不新增返回按钮，wizard 步骤除外。已有或确需的导航仅显示箭头，保留 `aria-label` / `sr-only`，暂不加 Hook。恢复内容操作除外。回首页用 `BackHome`，放正文同宽容器，禁直挂 full-bleed root。其余复用现有返回组件。
-- **共享控件**。选择、搜索框非空用 `components/ClearButton`。密码用带显隐眼睛的 `components/PasswordInput`，禁手写 `type="password"`。切换默认下拉，≤4 项且需横比才用 chip。chip、tab、下拉项不显示计数。答题对错用 `components/TrainingFeedbackOverlay` 的绿 ✅、红 ❌。
+- **共享控件**。选择、搜索框非空用 `components/ClearButton`。密码字段见[密码保存与自动填充](#密码保存与自动填充)。切换默认下拉，≤4 项且需横比才用 chip。chip、tab、下拉项不显示计数。答题对错用 `components/TrainingFeedbackOverlay` 的绿 ✅、红 ❌。
 - **开关**。布尔用 `BoolToggle`，含独立标签的 DOM 一律左文右开关，禁 `row-reverse` / `order` 反转。同组纵向设置行撑满，开关右齐。折叠显示的二选一设置用原生 `<select>`，同时展示的互斥分段见下节，`PillToggle` 仅作无文字开关底层。禁裸 checkbox，特例标 `allow-checkbox: <理由>`（Hook + CI ratchet）。`block-toggle-side.mts` 和 `toggle-side-guard.test.ts` 共用扫描器覆盖 client/timer-ui/app-ui，Hook 查增量，CI 查全集及共享 DOM 顺序。
 - **菜单与表格**。下拉宽度 `fit-content`，列 flex 加 `align-self:flex-start`，禁固定 `min-width`。absolute + `top:100%` 锚定面板用 `hooks/usePanelClamp`，标 `anchored-panel: clamped`。确证安全标 `anchored-panel: safe (<理由>)`（Hook + CI ratchet，`audit:overflow` popup 已通过）。表头排序用 `components/SortArrow`，只在当前列文字右侧显示（CI）。吸顶表头用 `components/sticky-table.css` 的 `.sticky-scroll`、`.sticky-thead`，契约见文件头。
 - **CSS 定位**。共享控件用 `.共享class.角色class` 等明确作用域，禁止同优先级单 class 覆盖。absolute/fixed 改 relative 重置原 inset/top/left 等。改 static 重置 transform/translate，未生效的 inset 无需修。全局固定按钮右沿用 `right: max(16px, calc((100vw - <content-max-width>) / 2))`。定位守卫为 `block-css-position-cascade.mts` 和 `css-position-cascade-guard.test.ts`（共用扫描器）。规则内 `allow-css-position: 具体理由` 可豁免，动态 class 或复杂选择器须浏览器复核。
 - **项目选择**统一 `components/PuzzlePicker`，禁自写菜单（Hook + CI `component-reuse-guard`）。WCA 选择器、内联例外和比赛表头按下文链接的 wca-event。
 - **共享元素的位置稳定（维护者要求，2026-11-25）**：在相同视口下，同类页面或同一流程各状态共用的主图、导航、操作按钮等元素，应相对各自的容器保持稳定。随步骤出现、消失或改变长度的控件和文案，放在共享元素下方或独立区域。验收时对照切换前后的元素位置，同时检查外框尺寸。
+
+### 密码保存与自动填充
+
+- 网站新增或修改密码入口时，账号登录、设置和重置优先复用现有账号表单。独立口令（如资料库解锁、课程预览）复用 [PasswordInput 模块](../../core/packages/client/components/PasswordInput.tsx)导出的 `PasswordInput`、`CredentialUsername` 和 `rememberBrowserPassword`。页面只负责校验和业务提交，禁止另写密码输入框、显隐按钮或密码存储逻辑。
+- 桌面和手机网页共用原生表单。可见账号字段标记 `autocomplete="username"`；账号已知时用 `CredentialUsername`。账号密码和独立口令使用各自稳定的凭据标识。当前密码标记 `current-password`，新密码和确认密码标记 `new-password`，提交时读取表单实际值，以接收密码管理器填入的内容。
+- 登录、解锁、设置或重置成功后才请求密码管理器保存或更新；移除密码和注销确认仅使用自动填充。保存由用户和浏览器控制，浏览器不支持或用户拒绝保存时，原操作仍可完成。禁止将明文密码写入网页存储。一次性验证码和恢复密钥不作为可保存密码。
 
 ### 分段选择器
 

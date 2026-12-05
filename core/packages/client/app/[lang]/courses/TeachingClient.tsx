@@ -6,7 +6,7 @@ import { Clock3, Mic2, Target, Video } from '@app-foundation/icons/lucide';
 import { usePathname } from 'next/navigation';
 import Link from '@/components/AppLink';
 import BackHome from '@/components/BackHome';
-import { PasswordInput } from '@/components/PasswordInput';
+import { CredentialUsername, PasswordInput, rememberBrowserPassword } from '@/components/PasswordInput';
 import { T, tr } from '@/i18n/tr';
 import { nextQuery, useIsAdmin } from '@/lib/auth-store';
 import {
@@ -302,6 +302,8 @@ function TeachingPage({ isAdmin, lang }: { isAdmin: boolean; lang: string }) {
   );
 }
 
+const teachingCredentialId = 'CubeRoot Course Preview';
+
 function TeachingAccessNotice({ onUnlock }: { onUnlock: () => void }) {
   const pathname = usePathname();
   const [password, setPassword] = useState('');
@@ -311,12 +313,14 @@ function TeachingAccessNotice({ onUnlock }: { onUnlock: () => void }) {
   async function submitPassword(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setChecking(true);
-    const matches = await matchesTeachingPassword(password);
+    const submitted = String(new FormData(event.currentTarget).get('password') ?? '');
+    const matches = await matchesTeachingPassword(submitted);
     setChecking(false);
     if (!matches) {
       setError(true);
       return;
     }
+    void rememberBrowserPassword(teachingCredentialId, submitted);
     try { sessionStorage.setItem(TEACHING_ACCESS_KEY, 'granted'); } catch { /* Storage may be unavailable in privacy mode. */ }
     onUnlock();
   }
@@ -327,7 +331,8 @@ function TeachingAccessNotice({ onUnlock }: { onUnlock: () => void }) {
       <p className="teaching-eyebrow"><T zh="课程筹备中" en="Coming soon" /></p>
       <h1><T zh="教学页面暂未公开" en="This teaching page is not public yet" /></h1>
       <p><T zh="管理员或持有预览密码的学员可以查看课程内容。" en="Administrators and learners with the preview password can view the course content." /></p>
-      <form className="teaching-access-form" onSubmit={submitPassword}>
+      <form method="post" className="teaching-access-form" onSubmit={submitPassword}>
+        <CredentialUsername value={teachingCredentialId} />
         <label htmlFor="teaching-password"><T zh="预览密码" en="Preview password" /></label>
         <div className="teaching-access-row">
           <PasswordInput

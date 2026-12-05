@@ -1,8 +1,8 @@
-import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Loader2 } from 'lucide-react';
 import { ClearButton } from '@cuberoot/timer-ui/clear-button';
 import type { WebSession, WebSessionUser } from '@cuberoot/shared/auth/web-session';
-import { PasswordInput } from './PasswordInput';
+import { CredentialUsername, PasswordInput } from './PasswordInput';
 import { authErrorText } from './account-errors';
 
 export type AccountTranslate = (zh: string, en: string) => string;
@@ -19,6 +19,8 @@ export interface CredentialFormPort {
   verifyPhonePasswordResetCode(phone: string, code: string, signal: AbortSignal): Promise<CredentialResult>;
   loginPassword(email: string, password: string, signal: AbortSignal): Promise<CredentialResult>;
   applySession(token: string, user: WebSessionUser, signal: AbortSignal): Promise<boolean>;
+  passwordLoginEmail?(): Promise<string | undefined>;
+  rememberPassword?(username: string, password: string): void;
   apiSetPassword(password: string, currentPassword?: string): Promise<unknown>;
   handleChoice(error: unknown): Promise<boolean>;
   manage?: {
@@ -87,7 +89,7 @@ function CodeCells({ value, onChange, disabled }: {
       {Array.from({ length: CODE_LEN }).map((_, i) => {
         const active = focused && (i === value.length || (value.length === CODE_LEN && i === CODE_LEN - 1));
         return (
-          <div key={i} className={`auth-otp-cell${active ? ' is-active' : ''}${value[i] ? ' is-filled' : ''}`}>
+          <div key={i} className={`auth-otp-cell${value[i] ? ' is-filled' : ''}`}>
             {value[i] ? <span>{value[i]}</span> : active ? <span className="auth-otp-caret" /> : null}
           </div>
         );
@@ -389,8 +391,12 @@ function EmailPasswordFlow({ email, setEmail, onDone, toCode, onForgot }: {
 
   const verification = useRef<AbortController | null>(null);
   useEffect(() => () => { verification.current?.abort(); }, []);
-  const submit = useCallback(async () => {
-    if (verification.current) return;
+  const submit = useCallback(async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const fields = new FormData(event.currentTarget);
+    const email = String(fields.get('username') ?? '').trim();
+    const pw = String(fields.get('password') ?? '');
+    if (!email || !pw || verification.current) return;
     const controller = new AbortController();
     verification.current = controller;
     setError(null);
@@ -400,6 +406,7 @@ function EmailPasswordFlow({ email, setEmail, onDone, toCode, onForgot }: {
       if (controller.signal.aborted) return;
       if (!(await port.applySession(r.token, r.user, controller.signal))) throw new Error('session storage failed');
       rememberLogin('email', email);
+      port.rememberPassword?.(email, pw);
       onDone();
     } catch (e) {
       if (!controller.signal.aborted) setError(authErrorText(e instanceof Error ? e.message : String(e), t));
@@ -408,13 +415,15 @@ function EmailPasswordFlow({ email, setEmail, onDone, toCode, onForgot }: {
       if (!controller.signal.aborted) setBusy(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [email, pw, onDone, port, t]);
+  }, [onDone, port, t]);
 
   return (
-    <div className="auth-flow">
+    <form method="post" className="auth-flow" onSubmit={submit}>
       <label className="auth-label" htmlFor={emailId}>{t('邮箱', 'Email')}</label>
       <div className="auth-clearfield">
         <input
+          name="username"
+          required
           id={emailId}
           className="auth-input"
           type="email"
@@ -438,16 +447,16 @@ function EmailPasswordFlow({ email, setEmail, onDone, toCode, onForgot }: {
         onChange={setPw}
         autoComplete="current-password"
         placeholder={t('密码', 'Password')}
-        onEnter={() => { if (email && pw && !busy) void submit(); }}
+        required
       />
       {error && <p className="auth-error">{error}</p>}
-      <button className="auth-primary" disabled={!email || !pw || busy} onClick={() => void submit()}>
+      <button className="auth-primary" type="submit" disabled={busy}>
         {busy ? <Loader2 size={ICON} className="auth-spin" /> : null}
         {t('登录', 'Sign in')}
       </button>
-      <button className="auth-textbtn" onClick={toCode}>{t('用邮箱验证码登录', 'Email me a code instead')}</button>
-      <button className="auth-textbtn" onClick={onForgot}>{t('忘记密码?', 'Forgot your password?')}</button>
-    </div>
+      <button type="button" className="auth-textbtn" onClick={toCode}>{t('用邮箱验证码登录', 'Email me a code instead')}</button>
+      <button type="button" className="auth-textbtn" onClick={onForgot}>{t('忘记密码?', 'Forgot your password?')}</button>
+    </form>
   );
 }
 
@@ -463,17 +472,24 @@ interface RecoveryNavigation {
   onRecoveryChange: (open: boolean) => void;
 }
 
-function PasswordRecovery({ channel, onDone, children }: {
-  channel: Channel; onDone: OnSignedIn; children: (onVerified: () => void) => ReactNode;
+function PasswordRecovery({ channel, username, onDone, children }: {
+  channel: Channel; username: string; onDone: OnSignedIn; children: (onVerified: () => void) => ReactNode;
 }) {
-  const { t } = useCredentialForms();
+  const { t, port } = useCredentialForms();
   const [verified, setVerified] = useState(false);
+  const [loginEmail, setLoginEmail] = useState<string>();
+  useEffect(() => {
+    if (!verified || channel !== 'phone' || !port.passwordLoginEmail) return;
+    let active = true;
+    void port.passwordLoginEmail().then(email => { if (active) setLoginEmail(email); }).catch(() => {});
+    return () => { active = false; };
+  }, [verified, channel, port]);
   if (!verified) return children(() => setVerified(true));
   return <div className="auth-flow">
     <p className="auth-hint">{channel === 'email'
       ? t('邮箱已验证。设置一个新密码，下次即可用它登录。', 'Email verified. Set a new password to sign in with next time.')
       : t('手机号已验证。现在可以为账号设置新密码。', 'Phone number verified. You can now set a new account password.')}</p>
-    <SetPasswordForm needCurrent={false} label={t('新密码', 'New password')} onDone={onDone} />
+    <SetPasswordForm username={channel === 'email' ? username : loginEmail} needCurrent={false} label={t('新密码', 'New password')} onDone={onDone} />
     {channel === 'email' && <button className="auth-textbtn" onClick={() => onDone()}>{t('跳过', 'Skip')}</button>}
   </div>;
 }
@@ -484,7 +500,7 @@ function EmailAuth({ onDone, alternatives, existingOnly, recovering, onRecoveryC
   const [email, setEmail] = useState('');
   useEffect(() => { setEmail(readRememberedLogin('email')); }, []);
   const [password, setPassword] = useState(false);
-  if (recovering) return <PasswordRecovery channel="email" onDone={onDone}>{onVerified =>
+  if (recovering) return <PasswordRecovery username={email} channel="email" onDone={onDone}>{onVerified =>
     <EmailCodeFlow reset email={email} setEmail={setEmail} onDone={onVerified} toPassword={() => onRecoveryChange(false)} />
   }</PasswordRecovery>;
   if (password) return <>
@@ -504,7 +520,7 @@ function PhoneAuth({ onDone, recovering, onRecoveryChange }: RecoveryNavigation 
   const [phone, setPhone] = useState('');
   useEffect(() => { setPhone(readRememberedLogin('phone')); }, []);
   const identifier = { value: phone, change: setPhone };
-  if (recovering) return <PasswordRecovery channel="phone" onDone={onDone}>{onVerified => <>
+  if (recovering) return <PasswordRecovery username={phone} channel="phone" onDone={onDone}>{onVerified => <>
     <p className="auth-hint">{t('给已绑定的手机号发一个验证码，验证后即可设置新密码。', "We'll text your linked phone number a code to reset your password.")}</p>
     <CodeFlow channel="phone" mode="reset" identifier={identifier} onDone={onVerified} />
     <button className="auth-textbtn" onClick={() => onRecoveryChange(false)}>{t('返回手机号登录', 'Back to phone sign-in')}</button>
@@ -520,8 +536,8 @@ function PhoneAuth({ onDone, recovering, onRecoveryChange }: RecoveryNavigation 
  * 设置 / 修改 / 重置密码。needCurrent 决定要不要先验旧密码 —— 与后端同一条规矩:
  * 已有密码要改 → 要旧密码;首次设置、或本次会话刚验过邮箱(忘记密码) → 不要。
  */
-export function SetPasswordForm({ needCurrent, label, onDone }: {
-  needCurrent: boolean; label: string; onDone: () => void;
+export function SetPasswordForm({ username, needCurrent, label, onDone }: {
+  username?: string; needCurrent: boolean; label: string; onDone: () => void;
 }) {
   const { t, port, autoFocus } = useCredentialForms();
   const [current, setCurrent] = useState('');
@@ -540,7 +556,13 @@ export function SetPasswordForm({ needCurrent, label, onDone }: {
     };
   }, []);
 
-  const submit = useCallback(async () => {
+  const submit = useCallback(async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (busy) return;
+    const fields = new FormData(event.currentTarget);
+    const current = String(fields.get('password') ?? '');
+    const next = String(fields.get('newPassword') ?? '');
+    const confirm = String(fields.get('confirmPassword') ?? '');
     setError(null);
     if (next.length < 8) { setError(t('密码至少 8 位', 'Password must be at least 8 characters')); return; }
     if (next !== confirm) { setError(t('两次输入的密码不一致', 'Passwords do not match')); return; }
@@ -548,6 +570,7 @@ export function SetPasswordForm({ needCurrent, label, onDone }: {
     try {
       await port.apiSetPassword(next, needCurrent ? current : undefined);
       if (!mounted.current) return;
+      if (username) port.rememberPassword?.(username, next);
       setDone(true);
       completionTimer.current = window.setTimeout(onDone, 800);
     } catch (e) {
@@ -556,22 +579,25 @@ export function SetPasswordForm({ needCurrent, label, onDone }: {
       setBusy(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [current, next, confirm, needCurrent, onDone, port, t]);
+  }, [busy, username, needCurrent, onDone, port, t]);
 
   if (done) {
     return <div className="auth-flow auth-pwform"><p className="auth-hint">{t('密码已保存。', 'Password saved.')}</p></div>;
   }
   return (
-    <div className="auth-flow auth-pwform">
+    <form method="post" className="auth-flow auth-pwform" onSubmit={submit}>
+      {username && <CredentialUsername value={username} />}
       {needCurrent && (
         <>
           <label className="auth-label">{t('当前密码', 'Current password')}</label>
-          <PasswordInput t={t} className="auth-input" value={current} onChange={setCurrent} autoComplete="current-password" autoFocus={autoFocus} />
+          <PasswordInput t={t} className="auth-input" required value={current} onChange={setCurrent} autoComplete="current-password" autoFocus={autoFocus} />
         </>
       )}
       <label className="auth-label">{label}</label>
       <PasswordInput t={t}
         className="auth-input"
+        name="newPassword"
+        required
         value={next}
         onChange={setNext}
         autoComplete="new-password"
@@ -581,21 +607,22 @@ export function SetPasswordForm({ needCurrent, label, onDone }: {
       <label className="auth-label">{t('确认密码', 'Confirm password')}</label>
       <PasswordInput t={t}
         className="auth-input"
+        name="confirmPassword"
+        required
         value={confirm}
         onChange={setConfirm}
         autoComplete="new-password"
-        onEnter={() => { if (!busy) void submit(); }}
       />
       {error && <p className="auth-error">{error}</p>}
       <button
         className="auth-primary"
-        disabled={busy || !next || !confirm || (needCurrent && !current)}
-        onClick={() => void submit()}
+        type="submit"
+        disabled={busy}
       >
         {busy ? <Loader2 size={ICON} className="auth-spin" /> : null}
         {t('保存', 'Save')}
       </button>
-    </div>
+    </form>
   );
 }
 

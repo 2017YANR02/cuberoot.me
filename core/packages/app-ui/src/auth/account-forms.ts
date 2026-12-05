@@ -1,7 +1,7 @@
 export { authErrorText } from './account-errors';
 export { CodeFlow, CredentialFormsProvider, FirstPartyLogin, SetPasswordForm,
   type AccountTranslate, type CredentialFormPort, type SignedIn } from './credential-forms';
-export { PasswordInput, type PasswordInputProps } from './PasswordInput';
+export { CredentialUsername, PasswordInput, type PasswordInputProps } from './PasswordInput';
 export { RegistrationConsent } from './RegistrationConsent';
 export { providerGlyphs } from './provider-glyphs';
 export { accountChoiceCopy, accountLinkTarget } from './account-choice';
