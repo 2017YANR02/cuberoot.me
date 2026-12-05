@@ -448,6 +448,13 @@ describe('deployment workflow path contracts', () => {
   const testPushPaths = readEventPaths('test.yml', 'push');
   const testPullRequestPaths = readEventPaths('test.yml', 'pull_request');
 
+  it('checks and deploys changes to the shared chat UI', () => {
+    const path = packagePath('app-ui', 'src', 'chat', 'ChatPanel.tsx');
+    expect(workflowTriggers(testPushPaths, [path])).toBe(true);
+    expect(workflowTriggers(affectedPaths['client'], [path])).toBe(true);
+    expect(workflowTriggers(nextPaths, [path])).toBe(true);
+  });
+
   it('runs client regressions when the automatic reconstruction gate changes', () => {
     const clientPaths = affectedPaths['client'];
     for (const path of ['.githooks/pre-commit', '.codex/hooks/recon-ground-truth-gate.mts',

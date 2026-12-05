@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { relative, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { workspaceFixturePath } from './workspace-fixture-path';
 
@@ -17,12 +17,6 @@ describe('shared friend chat integration contracts', () => {
     expect(page).toContain("from '@cuberoot/app-ui/chat'");
     expect(page).toContain('renderIdentity={renderChatIdentity}');
     expect(page).toContain('onSignIn={login}');
-  });
-  it('includes shared UI changes in website validation and deployment triggers', () => {
-    for (const workflow of ['test.yml', 'deploy_next.yml']) {
-      const appPath = relative(repo, workspaceFixturePath('@cuberoot/app-ui')).replaceAll('\\', '/');
-      expect(readFileSync(resolve(repo, '.github/workflows', workflow), 'utf8')).toContain(`${appPath}/**`);
-    }
     expect(source('@cuberoot/client', 'next.config.ts')).toContain('@cuberoot/app-ui');
   });
   it('keeps private chat notifications transactional and out of email delivery', () => {
