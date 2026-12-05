@@ -1,11 +1,11 @@
 // Shared foreground entry for localhost, existing FRP, and per-device SSH previews.
 // Default: stop this checkout's previous session, clear its cache and start fresh.
-import { spawn, execFileSync, type StdioOptions } from 'node:child_process';
+import { spawn, spawnSync, execFileSync, type StdioOptions } from 'node:child_process';
 import { createConnection } from 'node:net';
 import { resolve, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
-import { ensureDeskPetServer } from './ensure-deskpet-server.mjs';
+import { ensureDevelopmentApps } from './ensure-deskpet-server.mjs';
 import { prepareWebStartupDependencies } from './check-web-startup-dependencies.mjs';
 import { resolveWorkspacePath } from './resolve-workspace-path.mjs';
 import { startDevicePreview } from './device-preview-server.mjs';
@@ -53,7 +53,11 @@ export function prepareLocalDev(workspace: string, stdio: StdioOptions = 'inheri
 }
 export async function main() {
   const { values } = parseArgs({ options: { url: { type: 'string' }, preview: { type: 'string' }, reuse: { type: 'boolean' } } });
-  ensureDeskPetServer();
+  if (!process.env.CI) {
+    const hooks = spawnSync(process.execPath, [join(core, 'scripts/recon-ground-truth-gate.mjs'), 'install'], { stdio: 'inherit' });
+    if (hooks.status !== 0) console.warn('项目 Git hooks 未启用；本地服务将继续启动。');
+  }
+  ensureDevelopmentApps();
   const switching = process.env.CUBEROOT_SWITCH_TO_LOCAL === '1';
   if (switching && await restartManaged(core, { keepActive: true }) === 'active') return;
   if (values.preview) {

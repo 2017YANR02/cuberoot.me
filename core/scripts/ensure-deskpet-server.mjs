@@ -36,6 +36,17 @@ export function ensureDeskPetServer() {
   console.warn('桌宠的本地服务器入口未配置成功。配好本机开发工具后，下次运行 cuberoot 时会重试。');
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+export function ensureDevelopmentApps() {
   ensureDeskPetServer();
+  if (process.platform !== 'darwin' || process.env.CI) return;
+  const installer = fileURLToPath(new URL('./安装 CubeRoot Dev.command', import.meta.url));
+  try {
+    execFileSync('/bin/zsh', [installer, join(homedir(), 'Applications'), '--if-needed'], { stdio: 'inherit' });
+  } catch {
+    console.warn('CubeRoot Dev 更新未完成。请检查上方的安装提示，下次运行 cuberoot 时会重试。');
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  ensureDevelopmentApps();
 }

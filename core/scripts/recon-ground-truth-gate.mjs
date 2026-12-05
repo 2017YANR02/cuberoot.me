@@ -5,6 +5,7 @@ import {
   mkdirSync,
   readFileSync,
   readdirSync,
+  statSync,
   unlinkSync,
   writeFileSync,
 } from 'node:fs';
@@ -255,10 +256,11 @@ function installHook() {
   }
   const hook = resolve(REPO_ROOT, '.githooks/pre-commit');
   if (!existsSync(hook)) return 2;
-  if (process.platform !== 'win32') chmodSync(hook, 0o755);
+  if (process.platform !== 'win32' && !(statSync(hook).mode & 0o100)) chmodSync(hook, 0o755);
+  if (existing?.[0]) return 0;
   const result = spawnSync('git', ['-C', REPO_ROOT, 'config', '--local', 'core.hooksPath', '.githooks'], { stdio: 'inherit' });
   if (result.status !== 0) return result.status ?? 2;
-  process.stdout.write('Automatic reconstruction pre-commit checks installed.\n');
+  process.stdout.write('CubeRoot project Git hooks enabled.\n');
   return 0;
 }
 

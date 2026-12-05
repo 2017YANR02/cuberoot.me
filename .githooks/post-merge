@@ -5,4 +5,4 @@ export PATH="$PATH:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin"
 if command -v node >/dev/null; then
   exec node core/scripts/ensure-deskpet-server.mjs
 fi
-echo '桌宠的本地服务器入口将在下次运行 cuberoot 或 pnpm install 时配置。' >&2
+echo '下次运行 cuberoot 或 pnpm install 时会检查本机开发工具。' >&2
