@@ -1,8 +1,8 @@
 'use client';
 
-import { useEffect, useState, type ComponentType } from 'react';
+import { useEffect, useState, useSyncExternalStore, type ComponentType } from 'react';
 import { useEntryRouter as useRouter } from '@/hooks/useEntryRouter';
-import { parseAsStringEnum, useQueryState } from 'nuqs';
+import { parseAsInteger, parseAsStringEnum, useQueryState } from 'nuqs';
 import { BadgeCheck, BellRing, BookOpen, Clapperboard, Compass, Gift, GraduationCap, Grid3X3, HardDrive, HeartHandshake, History, Images, Inbox, Layers, Library, ListChecks, MessageSquare, Music, Pin, Presentation, ScanSearch, ShieldCheck, ShoppingBag, Users, Wrench } from '@app-foundation/icons/lucide';
 import AppLink from '@/components/AppLink';
 import { useT } from '@/hooks/useT';
@@ -10,6 +10,7 @@ import { loginHref, useIsAdmin, useAuthUser } from '@/lib/auth-store';
 import BootDiagnostics from './BootDiagnostics';
 import { reportDevDashboardHeight, useDevDashboardFrame } from '@/lib/dev-dashboard-frame';
 import Dashboard from './Dashboard';
+import { loadTeamWorkHours } from './TeamActivity';
 import UsersManagement from './users/UsersManagement';
 import DiskManagement from './disk/DiskManagement';
 import WorkResources from './WorkResources';
@@ -74,6 +75,38 @@ const DESTINATIONS: AdminDestination[] = [
   { href: '/account', Icon: BellRing, title: ['页面通知与公式校验', 'Page notices and algorithm validation'] },
 ];
 
+type WorkbenchHoursBridge = {
+  postMessage: (result: { request: string; state: string; rows?: { name: string; hours: number | null }[] }) => void;
+};
+
+function workbenchHoursBridge() {
+  if (typeof window === 'undefined' || window.top !== window) return undefined;
+  return (window as Window & { webkit?: { messageHandlers?: { workbenchHours?: WorkbenchHoursBridge } } })
+    .webkit?.messageHandlers?.workbenchHours;
+}
+
+const subscribeBridge = () => () => {};
+function WorkbenchHours({ days, request, access }: { days: number; request: string; access: 'guest' | 'denied' | 'admin' }) {
+  useEffect(() => {
+    const bridge = workbenchHoursBridge();
+    if (!bridge) return;
+    if (access !== 'admin') {
+      bridge.postMessage({ request, state: access });
+      return;
+    }
+    const controller = new AbortController();
+    const { signal } = controller;
+    void loadTeamWorkHours(days, signal).then(rows => {
+      if (!signal.aborted) bridge.postMessage({ request, state: 'ready',
+        rows: rows.map(row => ({ name: row.name, hours: row.days ? row.total : null })) });
+    }).catch(() => {
+      if (!signal.aborted) bridge.postMessage({ request, state: 'unavailable' });
+    });
+    return () => controller.abort();
+  }, [days, request, access]);
+  return null;
+}
+
 export default function AdminPage() {
   const t = useT();
   const router = useRouter();
@@ -81,12 +114,16 @@ export default function AdminPage() {
   const isAdmin = useIsAdmin();
   const framed = useDevDashboardFrame();
   const [mounted, setMounted] = useState(false);
+  const [workbenchDays] = useQueryState('workbenchHours', parseAsInteger);
+  const [workbenchRequest] = useQueryState('workbenchRequest');
+  const nativeBridge = useSyncExternalStore(subscribeBridge, () => !!workbenchHoursBridge(), () => false);
+  const workbenchMode = nativeBridge && workbenchDays !== null && [7, 30, 90].includes(workbenchDays) && workbenchRequest;
   const [section] = useQueryState('section', parseAsStringEnum([...ADMIN_SECTIONS]).withDefault('overview'));
   const [view] = useQueryState('view', parseAsStringEnum([...SYSTEM_VIEWS]).withDefault('tools'));
   useEffect(() => setMounted(true), []);
   useEffect(() => {
-    if (mounted && !user && !framed) router.replace(loginHref());
-  }, [mounted, user, router, framed]);
+    if (mounted && !user && !framed && !workbenchMode) router.replace(loginHref());
+  }, [mounted, user, router, framed, workbenchMode]);
 
   useEffect(() => {
     if (!framed || !mounted) return;
@@ -97,6 +134,10 @@ export default function AdminPage() {
     observer.observe(panel); announceSize();
     return () => observer.disconnect();
   }, [framed, mounted, user, isAdmin, section]);
+  if (workbenchMode && workbenchDays !== null) {
+    return mounted ? <WorkbenchHours days={workbenchDays} request={workbenchMode}
+      access={!user ? 'guest' : isAdmin ? 'admin' : 'denied'} /> : null;
+  }
   if (framed && mounted && !user) return <main className="admin-hub dev-frame-guest">
     <p>{t('登录管理员账号即可查看平台运营、开发活跃度和团队工时。','Sign in as an administrator to see platform metrics, contributions and team work hours.')}</p>
     <a href={loginHref()} onClick={() => reportDevDashboardHeight(650)}>{t('登录 CubeRoot','Sign in to CubeRoot')}</a>

@@ -18,7 +18,7 @@ const hourLabels = Array.from({length:24}, (_,h) => String(h).padStart(2,'0')+':
 async function load<T>(url: string, signal: AbortSignal): Promise<T> {
   return handleApi<T>(await sessionFetch(url,{headers:authHeaders(false),cache:'no-store',signal}));
 }
-async function loadHours(days: number, signal: AbortSignal) {
+export async function loadTeamWorkHours(days: number, signal: AbortSignal) {
   const {from,to} = dayBounds(days);
   const {members} = await load<{members:Member[]}>(apiUrl('/v1/workspace/members'),signal);
   const reports: ReportInterval[] = [];
@@ -39,7 +39,7 @@ export default function TeamActivity({ days, refresh }: { days:number; refresh:n
     const controller = new AbortController(), {signal} = controller;
     setGit(null); setWork(null);
     void load<Git>('/api/admin/team-activity?days='+days,signal).then(data => {if (!signal.aborted) setGit({data});}).catch(() => {if (!signal.aborted) setGit({error:true});});
-    void loadHours(days,signal).then(data => {if (!signal.aborted) setWork({data});}).catch(() => {if (!signal.aborted) setWork({error:true});});
+    void loadTeamWorkHours(days,signal).then(data => {if (!signal.aborted) setWork({data});}).catch(() => {if (!signal.aborted) setWork({error:true});});
     return () => controller.abort();
   },[days,refresh]);
   const history = git && 'data' in git ? git.data : null, members = work && 'data' in work ? work.data : null;
