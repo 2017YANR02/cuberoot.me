@@ -630,6 +630,7 @@ const MIGRATIONS: { n: number; slug: string; desc: Bi }[] = [
   { n: 381, slug: 'competition_result_verification', desc: { zh: '保存双败申报和裁判核验、逐局录像、赛事取消资格及周赛复核索引。', en: 'Store duel claims and judge verification, game evidence, event disqualifications, and an index for weekly reviews.' } },
   { n: 382, slug: 'weekly_arena_review_quarantine', desc: { zh: '暂挂待复核的周赛记录并重算受影响的 Top 20。', en: 'Quarantine weekly solves under review and recalculate affected Top 20 standings.' } },
   { n: 385, slug: 'calendar_delete_undo', desc: { zh: '保留最近删除的日程及其关联记录，供撤回时恢复。', en: 'Restore the last deleted calendar event and its related records.' } },
+  { n: 386, slug: 'notification_push_wakeup', desc: { zh: '站内消息入箱后立即唤醒系统推送。', en: 'Wake the push worker when an inbox notification is committed.' } },
   { n: 384, slug: 'historical_rank_pb_details', desc: { zh: '压缩历年排名快照中的重复个人最佳成绩详情。', en: 'Deduplicate personal-best details across annual ranking snapshots.' } },
   { n: 383, slug: 'competition_supervisor_pool', desc: { zh: '支持机构裁判池、独立 Ao5 席位与按桌分配双败裁判。', en: 'Support organization referee pools, independent Ao5 seats, and table assignments.' } },
   { n: 378, slug: 'competition_completion', desc: { zh: '区分参赛截止和实际完赛时间，记录自动收尾与对局完成。', en: 'Track automatic closure and actual completion separately from the competition deadline.' } },

@@ -4,7 +4,7 @@ import { fetchCompetitionRegistration } from './competition_notifications.js';
 import { isChatUuid } from '@cuberoot/shared/chat';
 import { notificationActionText } from './notify.js';
 import { randomBytes } from 'node:crypto';
-import { query, withTransaction, type QueryRunner } from '../db/connection.js';
+import { sql, query, withTransaction, type QueryRunner } from '../db/connection.js';
 import { ApnsError, sendApnsRecord, type ApnsEnvironment } from './apns.js';
 import { drainMonitorAlerts } from './monitor_alerts.js';
 import { pushConfigured, type PushProvider } from './push_provider.js';
@@ -43,15 +43,18 @@ const supported = `(n.kind = 'wca_record' OR (d.push_version >= 3 AND n.kind NOT
               AND f.wca_id IN (u.wca_id, 'u' || u.id::text))))))))`;
 
 /** Inbox is the durable source. No replay before device opt-in or after an account switch. */
-export async function sweepRecordPush(): Promise<void> {
+async function cleanExpiredPushData(): Promise<void> {
   await query("DELETE FROM notification_push_devices WHERE refreshed_at < NOW() - INTERVAL '30 days'");
   await query(`DELETE FROM notification_push_deliveries p USING notifications n
     WHERE p.notification_id = n.id AND n.created_at < NOW() - INTERVAL '7 days'`);
+}
+
+export async function sweepRecordPush(): Promise<boolean> {
   const targets = ['me.cuberoot.app', 'me.cuberoot.app.debug', 'me.cuberoot.desktop'].flatMap(app =>
     (['getui', 'apns', 'huawei', 'wns'] as const).flatMap(provider =>
       (['sandbox', 'production'] as const).filter(environment => pushConfigured(app, provider, environment))
         .map(environment => [app, provider, environment])));
-  if (!targets.length) return;
+  if (!targets.length) return false;
   const targetWhere = targets.map(() => '(d.app_id = ? AND d.provider = ? AND d.environment = ?)').join(' OR ');
   const targetValues = targets.flat();
   await query(`INSERT INTO notification_push_deliveries (notification_id, installation_id)
@@ -136,18 +139,41 @@ export async function sweepRecordPush(): Promise<void> {
       }
       return true;
     });
-    if (!processed) break;
+    if (!processed) return false;
   }
+  return true;
 }
 
 export function startRecordPushSweep(): void {
   let running = false;
-  const timer = setInterval(() => {
+  let pending = false;
+  async function wake() {
+    pending = true;
     if (running) return;
     running = true;
-    void Promise.allSettled([sweepRecordPush(), drainMonitorAlerts()]).then(results => {
-      if (results.some(result => result.status === 'rejected')) console.warn('[record-push] sweep pending');
-    }).catch(() => console.warn('[record-push] sweep failed')).finally(() => { running = false; });
+    try {
+      while (pending) {
+        pending = false;
+        if (await sweepRecordPush()) pending = true;
+      }
+    } catch {
+      console.warn('[record-push] sweep pending');
+    } finally {
+      running = false;
+    }
+  }
+
+  // PostgreSQL delivers the signal after commit and coalesces identical signals in a transaction.
+  void sql.listen('cuberoot_notification_push', wake, wake)
+    .catch(() => console.warn('[record-push] listener unavailable'));
+  let maintaining = false;
+  const timer = setInterval(() => {
+    void wake();
+    if (maintaining) return;
+    maintaining = true;
+    void Promise.allSettled([cleanExpiredPushData(), drainMonitorAlerts()]).then(results => {
+      if (results.some(result => result.status === 'rejected')) console.warn('[record-push] maintenance pending');
+    }).finally(() => { maintaining = false; });
   }, 30_000);
   timer.unref();
 }

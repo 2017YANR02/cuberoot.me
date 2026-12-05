@@ -148,26 +148,52 @@ function NotificationsContent() {
     setErr(null);
     setLoading(true);
     if (!before) setItems(null);
-    fetchNotifications(51, { q: term, kinds: matchingKinds.split(',').filter(Boolean), before })
-      .then(async (list) => {
+    let fetching = false;
+    async function load(background = false) {
+      if (fetching || (background && document.hidden)) return;
+      fetching = true;
+      try {
+        const rows = await fetchNotifications(51, { q: term, kinds: matchingKinds.split(',').filter(Boolean), before });
         if (!active) return;
+        setErr(null);
         // Older API deployments ignore the cursor on an unfiltered inbox.
-        if (before && list.some(row => row.id === before)) {
+        if (before && rows.some(row => row.id === before)) {
           setHasMore(false);
           return;
         }
-        setHasMore(list.length > 50);
-        list = list.slice(0, 50);
-        setItems(previous => before ? [...(previous ?? []), ...list] : list);
+        setHasMore(rows.length > 50);
+        const list = rows.slice(0, 50);
+        setItems(previous => {
+          if (before) return [...(previous ?? []), ...list];
+          if (!background) return list;
+          // Keep the new-message highlight while the reader stays on this page.
+          const highlighted = new Set(previous?.filter(row => !row.read).map(row => row.id));
+          return list.map(row => highlighted.has(row.id) ? { ...row, read: false } : row);
+        });
         const unreadIds = list.filter(n => !n.read).map(n => n.id);
-        if (unreadIds.length) {
+        if (unreadIds.length && !document.hidden) {
           await markNotificationsRead(unreadIds).catch(() => {});
           if (active) await refreshNotificationsUnread();
         }
-      })
-      .catch((e) => { if (active) setErr(e instanceof Error ? e.message : String(e)); })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
+      } catch (e) {
+        if (active && !background) setErr(e instanceof Error ? e.message : String(e));
+      } finally {
+        fetching = false;
+        if (active) setLoading(false);
+      }
+    }
+    void load();
+    // Keep the newest page current without disturbing someone browsing older messages.
+    const refresh = () => { if (!before) void load(true); };
+    const timer = before ? undefined : window.setInterval(refresh, 5000);
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('focus', refresh);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('focus', refresh);
+    };
   }, [user, mounted, term, matchingKinds, before]);
 
   useEffect(() => {

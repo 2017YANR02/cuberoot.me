@@ -4213,6 +4213,17 @@ CREATE TABLE notifications (
     )
   )
 );
+
+CREATE FUNCTION wake_notification_push() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  PERFORM pg_notify('cuberoot_notification_push', '');
+  RETURN NULL;
+END;
+$$;
+
+CREATE TRIGGER notification_push_insert AFTER INSERT ON notifications
+FOR EACH ROW EXECUTE FUNCTION wake_notification_push();
+
 CREATE INDEX idx_notifications_unread ON notifications (user_key, created_at DESC) WHERE read_at IS NULL;
 CREATE INDEX idx_notifications_recent ON notifications (user_key, created_at DESC);
 CREATE UNIQUE INDEX uq_notifications_user_kind_dedupe
