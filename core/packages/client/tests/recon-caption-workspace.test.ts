@@ -180,11 +180,11 @@ it('previews and exports the verified cues from one review surface, and drops st
     await act(async () => { fullExport!.click(); await vi.dynamicImportSettled(); });
     expect(renderReconVideo).toHaveBeenCalledWith(file, cues, expect.objectContaining({ ...style, size: 80, cubeScale: 1.25 }),
       expect.any(Function), expect.any(AbortSignal), cubingCube, undefined, { start: 0, end: 2 }, undefined);
-    const ring = frame.querySelector(':scope > [role="progressbar"]');
+    const ring = frame.querySelector<HTMLElement>(':scope > [role="progressbar"]');
     const updateProgress = vi.mocked(renderReconVideo).mock.lastCall![3];
     act(() => updateProgress(54));
     expect(ring?.getAttribute('aria-valuenow')).toBe('54');
-    expect(ring?.querySelector('rect')?.getAttribute('stroke-dashoffset')).toBe('46');
+    expect(ring?.style.getPropertyValue('--ring-progress')).toBe('54%');
     expect(settings.textContent).not.toContain('54%');
     act(() => updateProgress(100));
     expect(ring?.getAttribute('aria-valuenow')).toBe('99');
