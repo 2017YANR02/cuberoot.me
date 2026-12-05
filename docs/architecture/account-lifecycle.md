@@ -6,7 +6,7 @@
 
 - 公开页 /dev/auth 提供用户能执行的操作、各端入口、失败后可采取的行动，以及合并和注销的后果。中英文均按已可用的入口描述。界面因平台或版本而异时，以用户实际看到的选项为准。
 - 服务端鉴权、会话交接、权限判断、内部管理和设备接入的实现放在仓库专题文档。实验或灰度路径、后台配置、环境标识与验收证据同样在仓库维护。真实凭据和个人敏感信息遵循根 AGENTS.md 的本地留存规则。
-- 先用[下方源码入口](#源码入口)核对当前行为。整理前的双语流程细节、版本状态及复核说明见[2026-11-29 归档](history/account-lifecycle-notes-2026-11-29.md)。归档保留记录时点的状态，现行操作仍以源码和对应平台实际发布为准。仓库文档由开发检查读取，不引入客户端或网站内容索引。
+- 先用[下方源码入口](#源码入口)核对当前行为。整理前的双语流程细节、版本状态及复核说明见[2026-11-29 归档](history/account-lifecycle-notes-2026-11-29.md)。归档保留记录时点的状态，现行操作仍以源码和对应平台实际发布为准。仓库文档供开发维护时查阅。
 
 ## 源码入口
 
@@ -19,9 +19,7 @@
 | 员工、机构、后台和开发接入 | [机构与 Platform](../product/platform/README.md)、[开发预览登记](../contributing/dev-preview-onboarding.md) |
 | AI 助手、访问保护和流量处置 | [助手专题](../product/assistant/README.md)、[流量防护](../operations/observability/traffic-defense.md) |
 
-## 源码复核
-
-按[登录系统与流程图同步](../contributing/domains.md#登录系统与流程图同步)更新下方记录。源码变化影响真实用户操作或边界时，同时检查公开页的流程图、各平台入口和中英文说明。技术细节在其所属文档更新。实现、部署和验收的状态分别记录。
+## 账号流程说明
 
 安装端的「我的」提供当前账号。工具页与账号管理页分别建立对应的网页会话。切换账号或退出时，旧页面的交接结果和未完成的资料编辑随原身份失效。网络暂时不可用时保留可重试的状态，服务端确认凭据无效后清除对应会话。iOS、Android 的旧版安全存储在迁移成功后再移除旧键。Windows 分块保存超过单条容量的凭据，鸿蒙串行读写，macOS 使用系统认证会话接收本次登录的回跳。
 
@@ -50,10 +48,3 @@ Agent 的追问状态随当前账号的私有对话保存。恢复父轮时，�
 首页与学习空间复用导航界面，首页账号入口的身份条件和登录回跳沿用原有规则。返回讲师列表时可恢复授课方式、地点和擅长方向筛选，仍按原先的站内路径及参数长度限制保存来源。
 
 网站首页公告的关闭记录随账号设置同步。同一账号在不同设备关闭的公告取并集，合并账号时也保留双方的关闭记录。游客记录保存在浏览器。
-
-<!-- auth-doc-review
-{
-  "fingerprint": "06749b16ae64da8a12be85f4ea47a7d67732818c0c0c2542283fa8f5a6e62b70",
-  "reason": "Reviewed the read-only competition viewing channel against participant check-in and the official-write session boundary. The homepage navigation reuses the account actions and sign-in destinations. Entry navigation records only the three public teacher filters on the teacher-list route under the existing query-length limit. Sign-in, account linking, merging and deletion retain their existing flows. Prior review covered installed update lookup and native store launch, account-scoped notices, mini-program account state, administrator-only device tools and official competition writes."
-}
--->

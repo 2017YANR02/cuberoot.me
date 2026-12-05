@@ -827,7 +827,6 @@
       "rationale": "Integration guards currently verify cross-layer behavior from the client test suite.",
       "replacement": "Move reusable contract fixtures to a neutral test boundary when the corresponding domain is refactored.",
       "evidence": [
-        {"file":"core/packages/client/tests/auth-doc-sync.test.ts","contains":"tracks account tour state and its homepage trigger"},
         {"file":"core/packages/client/tests/teaching_message_notification_contract.test.ts","contains":"workspaceFixturePath('@cuberoot/server'"},
         {"file":"core/packages/client/tests/timer_presence.test.ts","contains":"workspaceFixturePath('@cuberoot/server'"},
         {"file":"core/packages/client/tests/wca-calculators-port.test.ts","contains":"workspaceFixturePath('@cuberoot/server'"},
