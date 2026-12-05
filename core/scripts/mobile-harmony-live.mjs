@@ -3,6 +3,7 @@ import { delimiter, dirname, join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { openOfficialPage, previewStage, setupError, waitForTool } from './mobile-preview-setup.mjs';
 import { ensurePreviewInstalled } from './mobile-preview-install.mjs';
+import { focusEmulatorWindow } from './mobile-emulator-window.mjs';
 
 const bundle = 'me.cuberoot.app.dev';
 // The shared API allows the installed clients' loopback origin on port 1420.
@@ -31,8 +32,17 @@ export function listHarmonyTargets(run) {
   const targets = installed.map(device => ({
     id: device.uuid,
     name: `${device.name}（鸿蒙模拟器 · ${device['os.osVersion']}）`,
+    runtime: { true: 'running', false: 'stopped' }[String(device.isRunning)],
   }));
   return targets.length ? targets : [setup];
+}
+
+export function focusHarmonySimulator(target, run) {
+  if (target === 'setup') return false;
+  const device = phones(run).find(item => item.uuid === target);
+  if (String(device?.isRunning) !== 'true') return false;
+  focusEmulatorWindow(Number(device['hw.hdc.port']), run);
+  return true;
 }
 
 async function connect(device, { run, startDetached, cache }) {

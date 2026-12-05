@@ -38,7 +38,7 @@ export function startDevicePreview(core, previewUrl) {
   return () => server.close();
 }
 
-export function devicePreviewHandler(core) {
+export function devicePreviewHandler(core, { reuseRunning = false } = {}) {
   const script = join(core, 'scripts/mobile-ios-live.mjs');
   const secret = randomBytes(32);
   let devices = new Map();
@@ -78,7 +78,10 @@ export function devicePreviewHandler(core) {
       const [mode, id] = target.arguments;
       const platform = { '--android': 'Android', '--harmony': 'HarmonyOS' }[mode] || 'Apple';
       const kind = mode === '--device' || (mode === '--android' && id.startsWith('phone:')) ? 'physical' : 'simulator';
-      return { key, platform, kind, name: target.name, needsSetup: target.needsSetup === true };
+      return {
+        key, platform, kind, name: target.name, needsSetup: target.needsSetup === true,
+        runtime: kind === 'simulator' && !target.needsSetup ? target.runtime ?? 'unknown' : undefined,
+      };
     });
     devices = next;
     return result;
@@ -98,11 +101,27 @@ export function devicePreviewHandler(core) {
         const targets = await listing;
         res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(targets)); return;
       }
-      const key = /^\/devices\/([a-f0-9]{64})\/open$/.exec(req.url)?.[1];
-      const target = devices.get(key);
+      const match = /^\/devices\/([a-f0-9]{64})\/(open|focus)$/.exec(req.url);
+      const target = match && devices.get(match[1]);
       if (req.method !== 'POST' || !target) { res.writeHead(404).end(); return; }
+      const [mode, id] = target.arguments;
+      const focusOnly = match[2] === 'focus';
+      const simulator = mode === '--simulator' || mode === '--harmony' || (mode === '--android' && id.startsWith('avd:'));
+      if (reuseRunning && simulator && !target.needsSetup) {
+        try {
+          await exec(process.execPath, [script, '--focus-running', mode, id],
+            { cwd: core, windowsHide: true, timeout: 25000 });
+          res.writeHead(204).end(); return;
+        } catch (error) {
+          if (error.code !== 3) {
+            console.error('[设备预览] 切换窗口失败:', error.message);
+            res.writeHead(422).end(); return;
+          }
+        }
+      }
+      if (focusOnly) { res.writeHead(410).end(); return; }
       if (opening) { res.writeHead(409).end(); return; }
-      const { job, done } = startJob(key, target);
+      const { job, done } = startJob(match[1], target);
       // First-time downloads can outlast a browser's HTTP timeout.
       if (req.headers.accept === 'application/vnd.cuberoot.preview-job+json') {
         res.writeHead(202, { 'Content-Type': 'application/json' }).end(JSON.stringify(job));

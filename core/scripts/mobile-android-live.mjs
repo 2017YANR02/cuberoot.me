@@ -1,6 +1,7 @@
 import { androidJava, prepareAndroidAvd } from './mobile-android-setup.mjs';
 import { previewStage } from './mobile-preview-setup.mjs';
 import { ensurePreviewInstalled } from './mobile-preview-install.mjs';
+import { focusEmulatorWindow } from './mobile-emulator-window.mjs';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -20,13 +21,21 @@ function androidTools() {
   return { sdk, adb: join(sdk, 'platform-tools', adb), emulator: join(sdk, 'emulator', windows ? 'emulator.exe' : 'emulator') };
 }
 
-function connectedAndroids(adb, run) {
+function androidDevices(adb, run) {
   return run(adb, ['devices', '-l']).split(/\r?\n/).flatMap(line => {
     const [serial, state] = line.trim().split(/\s+/);
-    if (state !== 'device') return [];
+    if (state !== 'device' && !serial.startsWith('emulator-')) return [];
     const model = line.match(/\bmodel:(\S+)/)?.[1].replaceAll('_', ' ');
-    return [{ serial, model, emulator: serial.startsWith('emulator-') }];
+    return [{ serial, state, model, emulator: serial.startsWith('emulator-') }];
   });
+}
+
+function connectedAndroids(adb, run) {
+  return androidDevices(adb, run).filter(device => device.state === 'device');
+}
+
+function avdName(adb, serial, run) {
+  return run(adb, ['-s', serial, 'emu', 'avd', 'name'], { timeout: 2000 }).split(/\r?\n/)[0].trim();
 }
 
 function listAvds(tools, run) {
@@ -35,16 +44,56 @@ function listAvds(tools, run) {
 
 export function listAndroidTargets(run) {
   const tools = androidTools();
-  let avds = [], connected = [];
+  let avds = [], connected = [], complete = false;
+  const runtimes = new Map();
   if (existsSync(tools.adb)) {
     try { avds = listAvds(tools, run); } catch (error) { console.error(error.message); }
-    try { connected = connectedAndroids(tools.adb, run); } catch (error) { console.error(error.message); }
+    try {
+      connected = androidDevices(tools.adb, run);
+      complete = true;
+      for (const device of connected.filter(item => item.emulator)) {
+        let name;
+        try { name = avdName(tools.adb, device.serial, run); } catch { /* Not all booting emulators answer. */ }
+        if (!avds.includes(name)) { complete = false; continue; }
+        runtimes.set(name, device.state === 'device' ? 'running' : 'starting');
+      }
+    } catch (error) { console.error(error.message); }
   }
-  const simulators = avds.map(avd => ({ id: `avd:${avd}`, name: avds.length === 1 ? 'Android 模拟器' : `Android 模拟器（${avd.replaceAll('_', ' ')}）` }));
+  const simulators = avds.map(avd => ({
+    id: `avd:${avd}`,
+    name: avds.length === 1 ? 'Android 模拟器' : `Android 模拟器（${avd.replaceAll('_', ' ')}）`,
+    runtime: runtimes.get(avd) ?? (complete ? 'stopped' : 'unknown'),
+  }));
   if (!avds.length) simulators.push({ id: 'setup', name: 'Android 手机模拟器（未安装 · 自动配置）', needsSetup: true });
-  const phones = connected.filter(device => !device.emulator)
+  const phones = connected.filter(device => !device.emulator && device.state === 'device')
     .map(({ serial, model }) => ({ id: `phone:${serial}`, name: `${model ?? 'Android'}（安卓真机）` }));
   return [...simulators, ...phones];
+}
+
+function runningAvd(adb, avd, run) {
+  return connectedAndroids(adb, run).find(device => {
+    if (!device.emulator) return false;
+    try { return avdName(adb, device.serial, run) === avd; }
+    catch { return false; }
+  });
+}
+
+export function focusAndroidSimulator(target, run) {
+  if (!target.startsWith('avd:')) return false;
+  const { adb } = androidTools();
+  let unidentified = false;
+  for (const device of androidDevices(adb, run).filter(item => item.emulator)) {
+    let name;
+    try { name = avdName(adb, device.serial, run); }
+    catch { unidentified = true; continue; }
+    if (!name) { unidentified = true; continue; }
+    if (name !== target.slice(4)) continue;
+    if (device.state !== 'device') throw new Error('这个模拟器正在启动。');
+    focusEmulatorWindow(Number(device.serial.slice('emulator-'.length)), run);
+    return true;
+  }
+  if (unidentified) throw new Error('无法确认模拟器是否已运行。');
+  return false;
 }
 
 async function bootEmulator({ adb, emulator }, avd, { run, startDetached, log }) {
@@ -52,14 +101,7 @@ async function bootEmulator({ adb, emulator }, avd, { run, startDetached, log })
     throw new Error('找不到这个安卓模拟器。请在 Android Studio 中打开设备管理器检查。');
   }
   function findSerial() {
-    for (const device of connectedAndroids(adb, run).filter(device => device.emulator)) {
-      try {
-        const name = run(adb, ['-s', device.serial, 'emu', 'avd', 'name'], { timeout: 4000 }).split(/\r?\n/)[0].trim();
-        if (name === avd) return device.serial;
-      } catch {
-        // A disconnected or still-starting emulator will be picked up on the next poll.
-      }
-    }
+    return runningAvd(adb, avd, run)?.serial;
   }
   let serial = findSerial();
   if (!serial) await startDetached(emulator, ['-avd', avd], log);

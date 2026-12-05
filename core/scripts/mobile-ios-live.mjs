@@ -8,8 +8,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { ensurePreviewInstalled } from './mobile-preview-install.mjs';
 import { previewStage } from './mobile-preview-setup.mjs';
-import { launchHarmony, listHarmonyTargets } from './mobile-harmony-live.mjs';
-import { launchAndroid, listAndroidTargets } from './mobile-android-live.mjs';
+import { focusHarmonySimulator, launchHarmony, listHarmonyTargets } from './mobile-harmony-live.mjs';
+import { focusAndroidSimulator, launchAndroid, listAndroidTargets } from './mobile-android-live.mjs';
 import { devicePreviewDerivedData } from './mobile-ios-preview-cache.mjs';
 
 const mobile = realpathSync(fileURLToPath(new URL('../apps/mobile/', import.meta.url)));
@@ -95,8 +95,9 @@ function simulatorTargets(includeMissing = false) {
     const candidates = inHub.length ? inHub : matches;
     const target = candidates.find(({ state }) => state === 'Booted') ?? candidates[0];
     if (!target) return includeMissing && stockModels.includes(name) ? [missingModel(name)] : [];
-    const { id, platform, version } = target;
-    return [{ id, name: `${name}（${platform} ${version} 模拟器）` }];
+    const { id, platform, version, state } = target;
+    const runtime = { Booted: 'running', Booting: 'starting', Shutdown: 'stopped', ShuttingDown: 'stopping' }[state];
+    return [{ id, name: `${name}（${platform} ${version} 模拟器）`, runtime }];
   });
 }
 
@@ -365,6 +366,21 @@ async function launchPairedDevice(selected) {
   console.log('CubeRoot Dev 已在 ' + target.name + ' 上打开。');
 }
 
+function openAppleSimulatorWindow(udid) {
+  run('/usr/bin/open', ['-b', 'com.apple.dt.Devices', `devices://device/open?id=${udid}`]);
+}
+
+function focusRunningSimulator(mode, id) {
+  if (mode === '--android') return focusAndroidSimulator(id, run);
+  if (mode === '--harmony') return focusHarmonySimulator(id, run);
+  if (mode !== '--simulator' || process.platform !== 'darwin') return false;
+  const device = availableSimulators().find(item => item.id === id);
+  if (device?.state === 'Booting' || device?.state === 'ShuttingDown') throw new Error('模拟器正在切换运行状态。');
+  if (device?.state !== 'Booted') return false;
+  openAppleSimulatorWindow(id);
+  return true;
+}
+
 async function launchSimulator(selected) {
   if (selected?.startsWith(setupPrefix)) previewStage('prepare');
   const { id: udid, state, platform } = findSimulator(selected);
@@ -383,7 +399,7 @@ async function launchSimulator(selected) {
   });
   previewStage('launch');
   console.log(sim('launch', '--terminate-running-process', udid, id));
-  run('/usr/bin/open', ['-b', 'com.apple.dt.Devices', `devices://device/open?id=${udid}`]);
+  openAppleSimulatorWindow(udid);
 }
 
 // Both the Mac launcher and the desk pet consume the same names and launch arguments.
@@ -400,15 +416,17 @@ const deviceSources = [
 try {
   const [mode, host, peer, listenPort = port] = process.argv.slice(2);
   const source = deviceSources.find(source => source.list === mode);
-  if (mode === '--prepare-simulator' && process.platform === 'darwin') {
+  if (mode === '--focus-running') {
+    if (!focusRunningSimulator(host, peer)) process.exitCode = 3;
+  } else if (mode === '--prepare-simulator' && process.platform === 'darwin') {
     console.log(provisionSimulator(host));
   } else if (mode === '--paired-proxy') {
     forwardPairedDevice(host, peer, listenPort);
   } else if (mode === '--list-preview-targets') {
     console.log(JSON.stringify(deviceSources.flatMap(source => {
       try {
-        return source.devices(true).map(({ id, name, needsSetup }) => ({
-          name, arguments: [source.mode, id], ...((needsSetup || (source.mode === '--simulator' && id.startsWith(setupPrefix))) && { needsSetup: true }),
+        return source.devices(true).map(({ id, name, needsSetup, runtime }) => ({
+          name, runtime, arguments: [source.mode, id], ...((needsSetup || (source.mode === '--simulator' && id.startsWith(setupPrefix))) && { needsSetup: true }),
         }));
       }
       catch (error) { console.error(`${source.list}: ${error.message}`); return []; }
