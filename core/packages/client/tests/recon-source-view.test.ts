@@ -73,10 +73,15 @@ it.each([[7, false], [8, false], [8, true]] as const)('keeps the edit entry avai
   fixture.user = { uid, wcaId: '' }; fixture.isAdmin = isAdmin;
   await render();
   expect(host.querySelector('a[href$="/recon/submit/2795"]')).not.toBeNull();
-  expect([...host.querySelectorAll('.detail-notation-toolbar [role="radio"]')].map(tab => tab.textContent)).toEqual(['Recon', 'Raw']);
-  const solver = host.querySelector<HTMLAnchorElement>('a.recon-optimal-link');
-  expect(solver?.pathname).toMatch(/\/timer$/);
-  expect(new URLSearchParams(solver?.search).get('scramble')).toBe(fixture.scramble);
+  expect([...host.querySelectorAll('.detail-notation-toolbar [role="radio"]')].map(tab => tab.textContent)).toEqual(['Recon', 'Raw', 'Solve']);
+  expect(host.querySelector('a[href*="hints=true"]')).toBeNull();
+  await choose(2);
+  expect(host.querySelector('.detail-scramble-solution')?.hasAttribute('hidden')).toBe(true);
+  expect(host.querySelector('[data-player-solution]')).toBeNull();
+  await choose(1);
+  expect(host.querySelector('[data-player-solution]')?.getAttribute('data-player-solution')).toBe(fixture.source);
+  await choose(0);
+  expect(host.querySelector('[data-player-solution]')).not.toBeNull();
 });
 
 it('does not expose source through the existing private-recon error gate', async () => {

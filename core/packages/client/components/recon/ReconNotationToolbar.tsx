@@ -4,7 +4,6 @@ import { useId, useLayoutEffect, useRef, useState, type ReactElement, type RefOb
 import dynamic from 'next/dynamic';
 import { CopySuccessIcon } from '@/components/CopySuccessIcon';
 import { Copy, Download, Ellipsis, Pencil } from '@app-foundation/icons/lucide';
-import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { CompactSelect } from '@/components/CompactSelect';
 import { Tooltip } from '@/components/Tooltip';
 import Link from '@/components/AppLink';
@@ -15,13 +14,11 @@ import { saveBlob } from '@/lib/puzzle-image/image-export';
 import { exportReconImages, type ReconImageFont, type ReconImageStyle } from '@/lib/export-recon-image';
 import { Glass, animateGlassMorph, useHoverDisclosure } from '@cuberoot/app-ui/appearance';
 import { ACTION_PITCH, glassActionOutline } from './recon-glass-morph';
-import { ReconSourceText as SharedSourceText } from '@cuberoot/timer-ui/recon/notation-toolbar';
+import { ReconSourceText as SharedSourceText, ReconNotationViewSelector, type NotationView } from '@cuberoot/timer-ui/recon/notation-toolbar';
 import './recon-notation-toolbar.css';
 
 const StageSolver = dynamic(() => import('@/components/StageSolver'), { ssr: false });
-const NOTATION_VIEWS = ['recon', 'source'] as const;
-const SOLVER_NOTATION_VIEWS = ['recon', 'source', 'solver'] as const;
-export type NotationView = typeof SOLVER_NOTATION_VIEWS[number];
+export type { NotationView };
 
 type DetailActions = {
   editHref?: string;
@@ -63,9 +60,7 @@ export function ReconNotationToolbar({ view, onChange, canSolve, formattedText, 
   );
 
   return <div className={className ? `${className} detail-notation-toolbar` : 'detail-notation-toolbar'}>
-    <LiquidGlassChips items={canSolve ? SOLVER_NOTATION_VIEWS : NOTATION_VIEWS} value={view} onChange={onChange}
-      getLabel={item => item === 'solver' ? tr({ zh: '求解', en: 'Solve' }) : item === 'source' ? tr({ zh: '原始', en: 'Raw' }) : tr({ zh: '复盘', en: 'Recon' })}
-      ariaLabel={tr({ zh: '复盘展示方式', en: 'Reconstruction view' })} />
+    <ReconNotationViewSelector view={view} onChange={onChange} canSolve={canSolve} tr={tr} />
     {view !== 'solver' && <>
       {detailActions ? (
         <ReconMoreActions copyButton={copyButton} key={key} {...detailActions} onDownload={downloadImage} />

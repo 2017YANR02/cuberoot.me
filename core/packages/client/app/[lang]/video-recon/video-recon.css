@@ -328,6 +328,9 @@
 }
 
 .video-recon-actions.video-recon-caption-actions { align-items: flex-start; }
+.video-recon-result-notation:has(> .video-recon-notation:is([data-notation-view="source"], [data-notation-view="solver"])) > .video-recon-caption-actions {
+  display: none;
+}
 .video-recon-caption-actions > div { min-width: 0; }
 .video-recon-caption-actions > div:empty { display: none; }
 

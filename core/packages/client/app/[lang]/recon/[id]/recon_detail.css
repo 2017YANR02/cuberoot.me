@@ -59,9 +59,9 @@
 
 .detail-page .detail-header-block {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 20px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
   flex-shrink: 0;
   padding: 12px 20px 0;
 }
@@ -450,21 +450,6 @@
 .recon-external-links {
   margin-bottom: 12px;
   font-size: 0.92rem;
-}
-
-.detail-content-pane .recon-optimal-link {
-  display: inline-flex;
-  align-items: center;
-  padding: 6px 9px;
-  border: 2px solid currentColor;
-  border-radius: 6px;
-  color: var(--accent);
-  text-decoration: none;
-}
-
-.detail-content-pane .recon-optimal-link:hover {
-  background: var(--accent-soft);
-  text-decoration: none;
 }
 
 .recon-navigation-links a {

@@ -13,6 +13,17 @@ const NOTATION_VIEWS = ['recon', 'source'] as const;
 const SOLVER_NOTATION_VIEWS = ['recon', 'source', 'solver'] as const;
 export type NotationView = typeof SOLVER_NOTATION_VIEWS[number];
 
+export function ReconNotationViewSelector({ view, onChange, canSolve, tr }: {
+  view: NotationView;
+  onChange: (view: NotationView) => void;
+  canSolve: boolean;
+  tr: (labels: { zh: string; en: string }) => string;
+}) {
+  return <LiquidGlassChips items={canSolve ? SOLVER_NOTATION_VIEWS : NOTATION_VIEWS} value={view} onChange={onChange}
+      getLabel={item => item === 'solver' ? tr({ zh: '求解', en: 'Solve' }) : item === 'source' ? tr({ zh: '原始', en: 'Raw' }) : tr({ zh: '复盘', en: 'Recon' })}
+      ariaLabel={tr({ zh: '复盘展示方式', en: 'Reconstruction view' })} />;
+}
+
 export function ReconNotationToolbar({ view, onChange, canSolve, formattedText, sourceText, copyKey, downloadImage, className, onEdit, tr }: {
   view: NotationView;
   onChange: (view: NotationView) => void;
@@ -34,9 +45,7 @@ export function ReconNotationToolbar({ view, onChange, canSolve, formattedText, 
   const editLabel = tr({ zh: '编辑复盘', en: 'Edit reconstruction' });
 
   return <div className={className ? `${className} detail-notation-toolbar` : 'detail-notation-toolbar'}>
-    <LiquidGlassChips items={canSolve ? SOLVER_NOTATION_VIEWS : NOTATION_VIEWS} value={view} onChange={onChange}
-      getLabel={item => item === 'solver' ? tr({ zh: '求解', en: 'Solve' }) : item === 'source' ? tr({ zh: '原始', en: 'Raw' }) : tr({ zh: '复盘', en: 'Recon' })}
-      ariaLabel={tr({ zh: '复盘展示方式', en: 'Reconstruction view' })} />
+    <ReconNotationViewSelector view={view} onChange={onChange} canSolve={canSolve} tr={tr} />
     {view !== 'solver' && <>
       <button type="button" className="detail-source-copy" title={copyLabel} onClick={() => copy(sourceView ? sourceText : formattedText, key)}>
         {copied ? <CopySuccessIcon size={14} /> : <Copy size={14} aria-hidden />}

@@ -277,7 +277,7 @@ export function VideoSolveAnalysis({ scramble, steps, measured, fps, clockFps, s
         playback={playback} />
     </div>;
   }
-  return <div className="video-recon-notation">
+  return <div className="video-recon-notation" data-notation-view={result ? view : undefined}>
     {!result?.text && openingOrientation?.()}
     {!openingOrientation && <span className="video-recon-muted">{t('起手姿态未拍清，按固定朝向分段。', 'The opening grip is unavailable. Stages use a fixed orientation.')}</span>}
     {!current && <ContentSkeleton variant="text" label={t('正在识别解法和分段…', 'Identifying the method and stages…')} />}

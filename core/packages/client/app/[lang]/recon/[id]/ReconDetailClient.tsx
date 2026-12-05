@@ -71,7 +71,7 @@ import { RecordBadge } from '@/components/RecordBadge';
 import ReconPlayerCanvas from '@/components/recon/ReconPlayerCanvas';
 import { getPuzzleId } from '@/lib/recon-utils';
 import { ReconNotationBlock } from '@/components/ReconNotationBlock';
-import { ReconNotationToolbar, ReconSourceText, type NotationView } from '@/components/recon/ReconNotationToolbar';
+import { ReconNotationToolbar, ReconSourceText, ReconStageSolver, type NotationView } from '@/components/recon/ReconNotationToolbar';
 import { expandReconCancellation } from '@/lib/recon-f2l-links';
 import { canonicalSq1Alg, formatScrambleForEvent, compactSq1Solution } from '@cuberoot/shared/sq1-notation';
 import {
@@ -409,7 +409,7 @@ function ReconDetailBody({ children, scramble, solutionText, solve, comments, on
     <div className="detail-header-block">
       {children}
       {solve.recordType !== 'timing' && (solutionText || canSolveScramble) &&
-        <ReconNotationToolbar view={notationView} canSolve={false}
+        <ReconNotationToolbar view={notationView} canSolve={canSolveScramble}
           detailActions={{
             renderShare: solutionText && !communityDisabled ? onOpenChange => (
               <ExternalLinks event={solve.event} scramble={playerScramble} alg={sourceView ? solutionText : rawDisplayText}
@@ -422,7 +422,7 @@ function ReconDetailBody({ children, scramble, solutionText, solve, comments, on
           imageRef={imageRef} imageName={`recon-${solve.id}`} />}
     </div>
     <div className="detail-layout">
-      {solve.recordType !== 'timing' && <div className="detail-player-pane" data-player-fullscreen-surface>
+      {solve.recordType !== 'timing' && notationView !== 'solver' && <div className="detail-player-pane" data-player-fullscreen-surface>
         {/* 有解法 → 播放复盘;无解法(只录了 WCA 成绩 + 打乱)→ alg 为空,
             player 停在 setup(打乱)后的 3D 状态,至少能看到这个打乱。 */}
         <ReconPlayerCanvas
@@ -440,8 +440,9 @@ function ReconDetailBody({ children, scramble, solutionText, solve, comments, on
       <div className="detail-content-pane">
         {solve.recordType !== 'timing' && (scramble || solutionText) && (
           <div className="detail-section">
+            {notationView === 'solver' && <ReconStageSolver scramble={scramble} lang={isZh ? 'zh' : 'en'} />}
             {sourceView && <ReconSourceText text={sourceText} />}
-            <div className="detail-scramble-solution" ref={imageRef} hidden={sourceView}>
+            <div className="detail-scramble-solution" ref={imageRef} hidden={notationView !== 'recon'}>
             <ReconNotationBlock captionHeader={captionHeader} scramble={scramble} scrambleCubeOrder={scrambleCubeOrder}
               cancellationLines={cancellationLines} expandedCancellationLine={expandedCancellationLine}
               onToggleCancellation={line => setExpandedCancellation(expandedCancellationLine === line ? null : { text: baseDisplayText, line })}
@@ -467,11 +468,7 @@ function ReconDetailBody({ children, scramble, solutionText, solve, comments, on
           scramble={solve.wcaScramble || solve.scramble || scramble}
           optimalScramble={solve.optimalScramble}
           resolveOriginal
-          emptyContent={canSolveScramble && (
-            <Link className="recon-optimal-link" href={`/timer?${new URLSearchParams({ hints: 'true', scramble })}`}>
-              {tr({ zh: '查看解法', en: 'View solutions' })}
-            </Link>
-          )}
+          emptyContent={null}
         />
 
         <SameScrambleNav key={`same-scramble-${solve.id}`} solve={solve} initial={initialSameScramble} />
