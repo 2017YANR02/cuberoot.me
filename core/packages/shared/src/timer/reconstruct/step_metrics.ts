@@ -261,13 +261,14 @@ export function computeStepMetrics(
   scramble: string,
   moves: SolveMove[],
   totalMs: number,
+  precomputed?: StageSegments,
 ): StepMetricsResult | null {
   if (!moves || moves.length === 0) return null;
   // `computeStageSegments` rotates the solve into the cross-on-D frame itself
   // (see its header). Everything here is indices and timestamps into the
   // caller's array, and the rotation is a 1:1 token rewrite, so the boundaries
   // it returns are already the right ones — nothing to re-map.
-  const segments = computeStageSegments(scramble, moves, totalMs);
+  const segments = precomputed ?? computeStageSegments(scramble, moves, totalMs);
   if (!segments) return null;
 
   // Merged once for the whole stream; every per-step count is a slice of this.

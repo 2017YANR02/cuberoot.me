@@ -182,16 +182,16 @@ export interface ReconTextResult {
 export function prepareReconstruction(record: {
   scramble: string; moves?: SolveMove[]; timeMs: number; gyro?: string; device?: { model?: string };
 }, method: MethodId, language: 'zh' | 'en', samples?: GyroSample[],
-capture?: { grip?: string; core: CoreTrack }) {
+capture?: { grip?: string; core: CoreTrack }, stages?: Pick<ReconTextInput, 'segs' | 'metrics' | 'slots'>) {
   const moves = record.moves ?? [];
   const gyroSamples = samples ?? decodeGyroTrack(record.gyro);
   const rotation = capture?.grip ?? initialPoseRotation(gyroSamples, record.device?.model);
   const view = method === 'cfop' || capture?.grip !== undefined ? normalizeSolve(record.scramble, moves, {
     preferredRotation: rotation, measuredGrip: capture?.grip !== undefined || gyroSamples[0]?.frame === 'scramble',
   }) : methodFrame(method, record.scramble, moves, rotation);
-  const stageSegs = computeStageSegments(record.scramble, moves, record.timeMs);
-  const stepMx = stageSegs ? computeStepMetrics(record.scramble, moves, record.timeMs) : null;
-  const slots = stageSegs ? computeF2lSlots(record.scramble, moves, record.timeMs, stageSegs) : null;
+  const stageSegs = stages?.segs ?? computeStageSegments(record.scramble, moves, record.timeMs);
+  const stepMx = stages ? stages.metrics : stageSegs && computeStepMetrics(record.scramble, moves, record.timeMs, stageSegs);
+  const slots = stages ? stages.slots : stageSegs && computeF2lSlots(record.scramble, moves, record.timeMs, stageSegs);
   const core = capture?.core ?? (gyroSamples.length ? buildCoreTrack(gyroSamples, { brand: record.device?.model, moves }) : null);
   const text: ReconTextInput | null = stageSegs && moves.length ? {
     method, language, scramble: view.scramble, moves: view.moves, totalMs: record.timeMs,

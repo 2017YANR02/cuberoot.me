@@ -508,15 +508,7 @@ export async function bestOrientationAlg(pattern: KPattern): Promise<string> {
  * needs to be re-rotated to default centers before lookup.
  */
 export async function defaultCentersRotation(pattern: KPattern): Promise<string> {
-  await getCube3();
-  for (const rot of ORIENTATION_ALGS) {
-    const t = rot ? pattern.applyAlg(rot) : pattern;
-    const c = t.patternData.CENTERS.pieces;
-    if (c[0] === 0 && c[1] === 1 && c[2] === 2 && c[3] === 3 && c[4] === 4 && c[5] === 5) {
-      return rot;
-    }
-  }
-  return '';
+  return ORIENTATION_ALGS[await defaultCentersIndex(pattern)] ?? '';
 }
 
 // ── Fast frame-invariant primitives (for tight brute-force loops) ────────────
@@ -529,27 +521,23 @@ async function orientTransforms(): Promise<KTransformation[]> {
   return _orientTransforms;
 }
 
-// Centers-arrangement → the rotation transformation that brings centers home.
-// There are only 24 distinct arrangements, so this fills in O(1) after warmup.
-const _centersTransformCache = new Map<string, KTransformation | null>();
-/**
- * Like `defaultCentersRotation` but returns a cached KTransformation, so callers
- * normalising thousands of post-move patterns to the centres-home frame pay one
- * `applyTransformation` each (no alg re-parse, no 24-search). Returns null for
- * invalid/unreachable centre arrangements.
- */
-export async function defaultCentersTransform(pattern: KPattern): Promise<KTransformation | null> {
-  const key = pattern.patternData.CENTERS.pieces.join(',');
-  const hit = _centersTransformCache.get(key);
+// Use the same 24 center permutations for both the notation spelling and the transform.
+const centerOrientations = new Map<string, number>();
+async function defaultCentersIndex(pattern: KPattern): Promise<number> {
+  const centers = pattern.patternData.CENTERS.pieces;
+  const key = centers.join(',');
+  const hit = centerOrientations.get(key);
   if (hit !== undefined) return hit;
-  const ts = await orientTransforms();
-  let found: KTransformation | null = null;
-  for (const t of ts) {
-    const c = pattern.applyTransformation(t).patternData.CENTERS.pieces;
-    if (c[0] === 0 && c[1] === 1 && c[2] === 2 && c[3] === 3 && c[4] === 4 && c[5] === 5) { found = t; break; }
-  }
-  _centersTransformCache.set(key, found);
-  return found;
+  const transforms = await orientTransforms();
+  const index = transforms.findIndex(t =>
+    t.transformationData.CENTERS.permutation.every((source, target) => centers[source] === target));
+  if (index >= 0) centerOrientations.set(key, index);
+  return index;
+}
+
+export async function defaultCentersTransform(pattern: KPattern): Promise<KTransformation | null> {
+  const index = await defaultCentersIndex(pattern);
+  return index < 0 ? null : (await orientTransforms())[index];
 }
 
 /** Frame-invariant: home id of the cubie sitting at each F2L slot of cross face

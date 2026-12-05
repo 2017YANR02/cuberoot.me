@@ -38,7 +38,8 @@ export function methodFrame(method: MethodId, scramble: string, moves: SolveMove
     // first milestone. The same frame is used for detection and presentation.
     const blockStage = method === 'roux' ? 1 : 2;
     let first = Infinity, second = Infinity, blocks = Infinity;
-    for (let i = -1; i < framed.length; i++) {
+    // A later block cannot beat the best frame. Include the tying move for the other milestones.
+    for (let i = -1; i < framed.length && i <= bestScore[0]; i++) {
       if (i >= 0) state = applyOneToken(state, framed[i].m);
       const facelets = facesToFacelets(state);
       if (first === Infinity && METHODS[method].stages[0].done(state, facelets)) first = i;

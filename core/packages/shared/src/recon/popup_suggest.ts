@@ -30,31 +30,44 @@ import { lookupPllAlgs } from './pll_lookup';
 import { lookupZbllCaseName } from './zbll_lookup';
 import { ollCommentName, pllCommentLabel, isEpll, zbllCommentLabel } from './alg_case_display';
 
-/** Recognize an executed corner-orientation alg by its move order, not by
- * the final state (a ZBLL for the same state would have the same effect).
- * AUF and the choice of starting grip do not change the executed alg. */
+function cornerAlgText(alg: string): string {
+  const trimmed = alg.trim().replace(/^(?:[xyz](?:2'?|')?\s+)+|(?:\s+[xyz](?:2'?|')?)+$/g, '');
+  return simplifyAlg(trimmed).replace(/([rludfb])/g, face => face.toUpperCase() + 'w');
+}
+
+function stripCornerAuf(alg: string, top: string): string {
+  const tokens = alg.split(/\s+/);
+  const isAuf = (token: string) => token === top || token === `${top}'` || token === `${top}2`;
+  let start = 0, end = tokens.length;
+  while (start < end && isAuf(tokens[start])) start++;
+  while (end > start && isAuf(tokens[end - 1])) end--;
+  return tokens.slice(start, end).join(' ');
+}
+
+let cornerCases: { top: string; cases: Map<string, string> }[] | undefined;
+
+/** Ignore leading/trailing AUF and grip. Preserve rotation order and the first matching reference. */
 function executedCornerOrientation(text: string): string | undefined {
-  const trimRotations = (alg: string) => alg.trim().replace(/^(?:[xyz](?:2'?|')?\s+)+|(?:\s+[xyz](?:2'?|')?)+$/g, '');
-  const normalized = simplifyAlg(trimRotations(cleanReconAlgForPlayer(text))).replace(/([rludfb])/g, face => face.toUpperCase() + 'w');
-  const stripAuf = (alg: string, top: string) => {
-    const tokens = alg.split(/\s+/);
-    const isAuf = (token: string) => token === top || token === `${top}'` || token === `${top}2`;
-    while (tokens.length && isAuf(tokens[0])) tokens.shift();
-    while (tokens.length && isAuf(tokens[tokens.length - 1])) tokens.pop();
-    return tokens.join(' ');
-  };
-  const entries = Object.entries(ollData).filter(([, entry]) => entry.group === 'All Edges Oriented Correctly');
-  for (const rotation of ORIENTATION_ALGS) {
-    const perm = facePermFor(rotation);
-    const executed = stripAuf(normalized, perm.U);
-    for (const [name, entry] of entries) {
-      for (const alg of [entry.alg, entry.alg2]) {
-        if (!alg) continue;
-        const reference = simplifyAlg(trimRotations(alg)).replace(/([rludfb])/g, face => face.toUpperCase() + 'w');
+  const normalized = cornerAlgText(cleanReconAlgForPlayer(text));
+  if (!cornerCases) {
+    const references = Object.entries(ollData)
+      .filter(([, entry]) => entry.group === 'All Edges Oriented Correctly')
+      .flatMap(([name, entry]) => [entry.alg, entry.alg2].filter(Boolean).map(alg => [name, cornerAlgText(alg!)] as const));
+    cornerCases = ORIENTATION_ALGS.map(rotation => {
+      const perm = facePermFor(rotation);
+      const cases = new Map<string, string>();
+      for (const [name, reference] of references) {
         const moved = conjugateSequence(reference, perm);
-        if (moved && executed === stripAuf(moved, perm.U)) return ollCommentName(name);
+        if (!moved) continue;
+        const key = stripCornerAuf(moved, perm.U);
+        if (!cases.has(key)) cases.set(key, ollCommentName(name));
       }
-    }
+      return { top: perm.U, cases };
+    });
+  }
+  for (const { top, cases } of cornerCases) {
+    const name = cases.get(stripCornerAuf(normalized, top));
+    if (name !== undefined) return name;
   }
 }
 

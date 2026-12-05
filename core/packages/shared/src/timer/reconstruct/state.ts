@@ -548,6 +548,10 @@ function applyOne(faces: CubeFaces, n: number, mv: ParsedMove): void {
   }
 }
 
+// The same strip coordinates recur for every move in 3×3 reconstruction.
+const threeByThreeStrips = new Map(Object.values(TURN_TABLES).map(def =>
+  [def, Array.from({ length: 3 }, (_, k) => def.strips.map(strip => strip(3, k)))] as const));
+
 function cycleFour(
   faces: CubeFaces,
   n: number,
@@ -555,33 +559,20 @@ function cycleFour(
   k: number,
   dir: 1 | -1,
 ): void {
-  const idx0 = def.strips[0](n, k);
-  const idx1 = def.strips[1](n, k);
-  const idx2 = def.strips[2](n, k);
-  const idx3 = def.strips[3](n, k);
-  const f0 = faces[def.faces[0]];
-  const f1 = faces[def.faces[1]];
-  const f2 = faces[def.faces[2]];
-  const f3 = faces[def.faces[3]];
+  const [idx0, idx1, idx2, idx3] = (n === 3 && threeByThreeStrips.get(def)?.[k])
+    || def.strips.map(strip => strip(n, k));
+  const f0 = faces[def.faces[0]], f1 = faces[def.faces[1]];
+  const f2 = faces[def.faces[2]], f3 = faces[def.faces[3]];
 
-  // Save current strips.
-  const s0 = idx0.map(i => f0[i]);
-  const s1 = idx1.map(i => f1[i]);
-  const s2 = idx2.map(i => f2[i]);
-  const s3 = idx3.map(i => f3[i]);
-
-  if (dir === 1) {
-    // CW: 0 → 1 → 2 → 3 → 0.
-    for (let i = 0; i < n; i++) f1[idx1[i]] = s0[i];
-    for (let i = 0; i < n; i++) f2[idx2[i]] = s1[i];
-    for (let i = 0; i < n; i++) f3[idx3[i]] = s2[i];
-    for (let i = 0; i < n; i++) f0[idx0[i]] = s3[i];
-  } else {
-    // CCW: 0 → 3 → 2 → 1 → 0.
-    for (let i = 0; i < n; i++) f3[idx3[i]] = s0[i];
-    for (let i = 0; i < n; i++) f2[idx2[i]] = s3[i];
-    for (let i = 0; i < n; i++) f1[idx1[i]] = s2[i];
-    for (let i = 0; i < n; i++) f0[idx0[i]] = s1[i];
+  // Each index belongs to a different face. Rotate one four-sticker cycle at a time.
+  for (let i = 0; i < n; i++) {
+    const a = idx0[i], b = idx1[i], c = idx2[i], d = idx3[i];
+    const saved = f0[a];
+    if (dir === 1) {
+      f0[a] = f3[d]; f3[d] = f2[c]; f2[c] = f1[b]; f1[b] = saved;
+    } else {
+      f0[a] = f1[b]; f1[b] = f2[c]; f2[c] = f3[d]; f3[d] = saved;
+    }
   }
 }
 
