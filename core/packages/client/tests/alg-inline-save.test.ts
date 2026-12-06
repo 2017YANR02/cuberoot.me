@@ -22,7 +22,7 @@ vi.mock('@/components/CubeKeyboardSection', () => ({ default: () => null }));
 vi.mock('@/components/AlgEditor', async () => {
   const { forwardRef, useImperativeHandle } = await import('react');
   return { default: forwardRef(({ initialValue }: { initialValue: AlgCase['algs'] }, ref) => {
-    useImperativeHandle(ref, () => ({ getValue: () => initialValue, markInvalid: mocks.markInvalid }));
+    useImperativeHandle(ref, () => ({ getValue: () => initialValue, markInvalid: mocks.markInvalid, hasPendingMirrorEdit: () => false }));
     return null;
   }) };
 });

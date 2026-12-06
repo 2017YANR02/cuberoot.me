@@ -187,7 +187,8 @@ for (const { width, touch } of [{ width: 260, touch: true }, { width: 390, touch
       }
       expect(reading.rows).toHaveLength(3);
       expect(reading.rows.filter(row => row.icon)).toHaveLength(2);
-      expect(reading.rows.filter(row => row.icon).map(row => row.icon!.slice(2))).toEqual([[14, 14], [14, 14]]);
+      const formulaSize = await page.locator('.alg-formula-text').first().evaluate(el => parseFloat(getComputedStyle(el).fontSize));
+      expect(reading.rows.filter(row => row.icon).map(row => row.icon!.slice(2))).toEqual(Array(2).fill([formulaSize, formulaSize]));
       expect(reading.rows.map(row => [row.flames, row.books]).sort()).toEqual([[0, 0], [1, 0], [1, 1]]);
       expect(reading.braces).toHaveLength(grouped ? 1 : 0);
       if (width === 390) expect(reading.rows.some(row => row.value![3] > 27)).toBe(true);
