@@ -146,7 +146,8 @@ describe('adversarial 89 × 3 shared scramble-source matrix', () => {
   });
 
   it('does not expose PLL chains in the installed host before its completion handler is wired', () => {
-    expect(appSource).toContain('timerPracticeContents(activeEvent)');
+    expect(appSource).toContain('const menuEvent = pendingMenuEvent ?? activeEvent');
+    expect(appSource).toContain('timerPracticeContents(menuEvent)');
     expect(timerPracticeContents('333').some(content => content.timer?.event === 'pll-chain')).toBe(false);
     expect(timerPracticeContents('333', { pllChain: true }).some(content => content.timer?.event === 'pll-chain')).toBe(true);
   });

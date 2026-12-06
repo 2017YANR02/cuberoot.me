@@ -619,6 +619,7 @@ describe('installed App GAN lifecycle integration', () => {
     expect((memory.data as TimerStoreData).settings.event).toBe('pll');
     await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Practice method"]')!.click());
     await clickText('[role="option"]', 'Recall');
+    await vi.waitFor(async () => { await settle(); expect(container.querySelector('iframe')).not.toBeNull(); });
     const frame = container.querySelector<HTMLIFrameElement>('iframe')!;
     expect(frame.closest<HTMLElement>('.web-surface')?.hidden).toBe(false);
     expect(openExternal).not.toHaveBeenCalled();
