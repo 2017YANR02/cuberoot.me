@@ -3,11 +3,13 @@
  * 名录只维护公开资料；机构沿用原有独立目录。
  */
 import { Hono } from 'hono';
+import { BANNED_WCA_IDS } from '@cuberoot/shared/admin';
 import type { Context } from 'hono';
 import { getIp } from '../utils/analytics_helpers.js';
 import { query, withTransaction, type QueryRunner } from '../db/connection.js';
 import { PUBLIC_DIRECTORY_ENTRY_PREDICATE } from '../platform/db.js';
-import { cleanText, cleanContacts, cleanImages, isHttpUrl, readDraft, validateDraft, type DirectoryDraft, type DirectoryImage, type DirectoryContacts, type EntryKind, type TeachingMode } from '../utils/teacher-directory-draft.js';
+import { directoryImageIds, cleanText, cleanContacts, cleanImages, isHttpUrl, readDraft, validateDraft, validDirectoryProfileLayout, type DirectoryDraft, type DirectoryImage, type DirectoryContacts, type EntryKind, type TeachingMode } from '../utils/teacher-directory-draft.js';
+import { defaultTeacherProfileLayout, normalizeTeacherProfileLayout } from '@cuberoot/shared/platform';
 import {
   checkRateLimit,
   requireAdminOrApiKey,
@@ -17,7 +19,7 @@ import {
 
 export const teacherDirectoryRoutes = new Hono();
 
-interface DirectoryRow {
+export interface DirectoryRow {
   id: number | string;
   kind: EntryKind;
   name_zh: string;
@@ -31,6 +33,7 @@ interface DirectoryRow {
   teaching_mode: TeachingMode;
   contacts: DirectoryContacts | null;
   images: DirectoryImage[] | null;
+  profile_layout: unknown;
   contact: string;
   website: string;
   wca_id: string | null;
@@ -95,7 +98,7 @@ interface LiveScriptRow {
 
 const COLUMNS = `id, kind, name_zh, name_en, location_zh, location_en,
   description_zh, description_en, specialties_zh, specialties_en, teaching_mode,
-  contacts, images, contact, website, wca_id, is_curated, is_visible, owner_key, owner_name, created_at, updated_at`;
+  contacts, images, profile_layout, contact, website, wca_id, is_curated, is_visible, owner_key, owner_name, created_at, updated_at`;
 const INSTRUCTOR_STATUS = `CASE WHEN t.kind='teacher' THEN COALESCE(
   (SELECT i.status FROM platform_instructors i WHERE i.teacher_entry_id=t.id), 'unverified') END AS instructor_status`;
 // A legacy directory creator must not retain control over another account's
@@ -116,17 +119,18 @@ function noStore(c: { header: (key: string, value: string) => void }): void {
 }
 
 async function validateImageOwnership(
-  images: DirectoryImage[],
+  ids: number[],
   user: WcaUser,
   admin: boolean,
+  run: QueryRunner = query,
 ): Promise<string | null> {
-  if (images.length === 0) return null;
-  const placeholders = images.map(() => '?').join(', ');
-  const rows = await query<{ id: number | string; owner_wca_id: string }>(
+  if (ids.length === 0) return null;
+  const placeholders = ids.map(() => '?').join(', ');
+  const rows = await run<{ id: number | string; owner_wca_id: string }>(
     `SELECT id, owner_wca_id FROM article_image WHERE id IN (${placeholders})`,
-    images.map((image) => image.id),
+    ids,
   );
-  if (rows.length !== images.length) return 'image_not_found';
+  if (rows.length !== ids.length) return 'image_not_found';
   if (!admin && rows.some((row) => row.owner_wca_id !== user.wcaId)) return 'image_not_owned';
   return null;
 }
@@ -250,24 +254,27 @@ function liveScriptToJson(row: LiveScriptRow, withOwner = false) {
   };
 }
 
-async function requireOwnedTeacherEntry(id: number, user: WcaUser, admin: boolean): Promise<DirectoryRow | null> {
-  const rows = await query<DirectoryRow>(`SELECT ${COLUMNS} FROM teacher_directory_entries t WHERE id = ?${admin ? '' : ` AND owner_key=? AND ${DIRECTORY_OWNER_PREDICATE}`}`, admin ? [id] : [id, user.wcaId, user.wcaId]);
+async function requireOwnedTeacherEntry(id: number, user: WcaUser, admin: boolean, run: QueryRunner = query): Promise<DirectoryRow | null> {
+  const rows = await run<DirectoryRow>(`SELECT ${COLUMNS} FROM teacher_directory_entries t WHERE id = ?${admin ? '' : ` AND owner_key=? AND ${DIRECTORY_OWNER_PREDICATE}`}`, admin ? [id] : [id, user.wcaId, user.wcaId]);
   if (rows.length === 0 || (!admin && rows[0].owner_key !== user.wcaId)) return null;
   return rows[0];
+}
+
+async function hasPublishedCourses(run: QueryRunner, id: number) {
+  const [course] = await run<{ published: boolean }>(`SELECT EXISTS (
+      SELECT 1 FROM platform_instructors i JOIN platform_course_owners o ON o.instructor_id=i.id
+      JOIN platform_courses c ON c.id=o.course_id
+      WHERE i.teacher_entry_id=? AND i.status='active' AND i.user_id IS NOT NULL
+        AND o.status='active' AND o.role IN ('owner','co_instructor') AND c.status='published'
+    ) AS published`, [id]);
+  return Boolean(course?.published);
 }
 
 async function updateDirectoryVisibility<T>(id: number, hidingTeacher: boolean, update: (run: QueryRunner) => Promise<T>): Promise<T | null> {
   if (!hidingTeacher) return update(query);
   return withTransaction(async run => {
     const [entry] = await run<{ is_visible: boolean }>('SELECT is_visible FROM teacher_directory_entries WHERE id=? FOR UPDATE', [id]);
-    if (!entry?.is_visible) return update(run);
-    const [course] = await run<{ published: boolean }>(`SELECT EXISTS (
-      SELECT 1 FROM platform_instructors i JOIN platform_course_owners o ON o.instructor_id=i.id
-      JOIN platform_courses c ON c.id=o.course_id
-      WHERE i.teacher_entry_id=? AND i.status='active' AND i.user_id IS NOT NULL
-        AND o.status='active' AND o.role IN ('owner','co_instructor') AND c.status='published'
-    ) AS published`, [id]);
-    return course?.published ? null : update(run);
+    return entry?.is_visible && await hasPublishedCourses(run, id) ? null : update(run);
   });
 }
 
@@ -275,7 +282,7 @@ function publicCoursesRequireProfile(c: Context) {
   return c.json({ error: 'Published courses require a visible instructor profile', code: 'public_courses_require_visible_profile' }, 409);
 }
 
-function toJson(row: DirectoryRow, withOwner = false) {
+export function teacherDirectoryEntryJson(row: DirectoryRow, withOwner = false) {
   return {
     id: Number(row.id),
     kind: row.kind,
@@ -290,13 +297,13 @@ function toJson(row: DirectoryRow, withOwner = false) {
     teachingMode: row.teaching_mode,
     contacts: cleanContacts(row.contacts, row.contact),
     images: cleanImages(row.images),
-    contact: row.contact,
+    ...(row.kind === 'teacher' ? { profileLayout: normalizeTeacherProfileLayout(row.profile_layout) } : {}),
     website: row.website,
     wcaId: row.wca_id ?? '',
     isCurated: row.is_curated,
     isVisible: row.is_visible,
     ...(row.instructor_status ? { instructorStatus: row.instructor_status } : {}),
-    ...(withOwner ? { ownerKey: row.owner_key, ownerName: row.owner_name } : {}),
+    ...(withOwner ? { ownerKey: row.owner_key, ownerName: row.owner_name, contact: row.contact } : {}),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -311,14 +318,21 @@ async function requireDirectoryEditor(c: Context): Promise<{ user: WcaUser; admi
 }
 
 teacherDirectoryRoutes.get('/teachers', async (c) => {
+  const requested = c.req.query('id');
+  const id = requested === undefined ? undefined : Number(requested);
+  if (requested !== undefined && (!/^[1-9]\d*$/.test(requested) || !Number.isSafeInteger(id))) {
+    noStore(c);
+    return c.json({ error: 'Invalid entry id' }, 400);
+  }
   const rows = await query<DirectoryRow>(
     `SELECT ${COLUMNS}, ${INSTRUCTOR_STATUS} FROM teacher_directory_entries t
-     WHERE ${PUBLIC_DIRECTORY_ENTRY_PREDICATE}
+     WHERE ${PUBLIC_DIRECTORY_ENTRY_PREDICATE}${id === undefined ? '' : ' AND t.id = ?'}
      ORDER BY is_curated DESC, created_at, id`,
+    id === undefined ? [] : [id],
   );
-  if (rows.length === 0) noStore(c);
+  if (id !== undefined || rows.length === 0) noStore(c);
   else c.header('Cache-Control', 'public, max-age=60, s-maxage=300');
-  return c.json({ entries: rows.map((row) => toJson(row)) });
+  return c.json({ entries: rows.map((row) => teacherDirectoryEntryJson(row)) });
 });
 
 teacherDirectoryRoutes.get('/teachers/mine', async (c) => {
@@ -329,7 +343,7 @@ teacherDirectoryRoutes.get('/teachers/mine', async (c) => {
      WHERE owner_key = ? AND ${DIRECTORY_OWNER_PREDICATE} ORDER BY updated_at DESC, id DESC`,
     [user.wcaId,user.wcaId],
   );
-  return c.json({ entries: rows.map((row) => toJson(row, true)) });
+  return c.json({ entries: rows.map((row) => teacherDirectoryEntryJson(row, true)) });
 });
 
 teacherDirectoryRoutes.get('/teachers/admin/:id', async (c) => {
@@ -340,16 +354,23 @@ teacherDirectoryRoutes.get('/teachers/admin/:id', async (c) => {
   if (!Number.isSafeInteger(id) || id <= 0) return c.json({ error: 'Invalid entry id' }, 400);
   const rows = await query<DirectoryRow>(`SELECT ${COLUMNS}, ${INSTRUCTOR_STATUS} FROM teacher_directory_entries t WHERE id = ?`, [id]);
   if (!rows[0]) return c.json({ error: 'Directory entry not found' }, 404);
-  return c.json({ entry: toJson(rows[0], true) });
+  return c.json({ entry: teacherDirectoryEntryJson(rows[0], true) });
 });
 
 teacherDirectoryRoutes.get('/teachers/scripts', async (c) => {
+  const requested = c.req.query('teacher');
+  const id = requested === undefined ? undefined : Number(requested);
+  if (requested !== undefined && (!/^[1-9]\d*$/.test(requested) || !Number.isSafeInteger(id))) {
+    noStore(c);
+    return c.json({ error: 'Invalid teacher id' }, 400);
+  }
   const rows = await query<LiveScriptRow>(
     `SELECT ${SCRIPT_COLUMNS}
      FROM teacher_live_scripts s
      JOIN teacher_directory_entries t ON t.id = s.teacher_entry_id
-     WHERE s.is_visible = TRUE AND ${PUBLIC_DIRECTORY_ENTRY_PREDICATE}
+     WHERE s.is_visible = TRUE AND ${PUBLIC_DIRECTORY_ENTRY_PREDICATE}${id === undefined ? '' : ' AND s.teacher_entry_id = ?'}
      ORDER BY s.updated_at DESC, s.id DESC`,
+    id === undefined ? [] : [id],
   );
   if (rows.length === 0) noStore(c);
   else c.header('Cache-Control', 'public, max-age=60, s-maxage=300');
@@ -499,7 +520,7 @@ teacherDirectoryRoutes.post('/teachers', async (c) => {
   const { user, admin } = await requireDirectoryEditor(c);
   const draft = readDraft(await c.req.json<Partial<DirectoryDraft>>());
   if (draft.kind === 'teacher') return c.json({ error: 'Apply through the instructor admission flow', code: 'instructor_application_required' }, 403);
-  const error = validateDraft(draft) ?? await validateImageOwnership(draft.images, user, admin);
+  const error = validateDraft(draft) ?? await validateImageOwnership(directoryImageIds(draft), user, admin);
   if (error) return c.json({ error: 'Invalid directory entry', code: error }, 400);
 
   const rows = await query<DirectoryRow>(
@@ -516,8 +537,71 @@ teacherDirectoryRoutes.post('/teachers', async (c) => {
       admin ? draft.isCurated : false, draft.isVisible, user.wcaId, user.name,
     ],
   );
-  return c.json({ entry: toJson(rows[0], true) }, 201);
+  return c.json({ entry: teacherDirectoryEntryJson(rows[0], true) }, 201);
 });
+
+type DirectoryWriteResult =
+  | { status: 200; entry: ReturnType<typeof teacherDirectoryEntryJson> }
+  | { status: 400 | 403 | 404 | 409; error: string; code?: string };
+
+/** Both REST and scoped MCP writes validate and update the same locked row. */
+export async function saveTeacherDirectoryEntry(run: QueryRunner, existing: DirectoryRow, user: WcaUser, admin: boolean,
+  body: Partial<DirectoryDraft> & { displayMode?: unknown }, dryRun = false): Promise<DirectoryWriteResult> {
+  const id = Number(existing.id);
+  const mode = body.displayMode;
+  if (mode !== undefined && ((mode !== 'classic' && mode !== 'canvas') || existing.kind !== 'teacher' || body.profileLayout !== undefined)) {
+    return { status: 400, error: 'Invalid directory entry', code: 'profile_layout_invalid' };
+  }
+  if (!validDirectoryProfileLayout(body.profileLayout, existing.profile_layout)) return { status: 400, error: 'Invalid directory entry', code: 'profile_layout_invalid' };
+  const draft = readDraft(body, {
+    isVisible: existing.is_visible,
+    contacts: existing.contacts ?? {},
+    images: existing.images ?? [],
+    contact: existing.contact,
+  });
+  if (draft.kind !== existing.kind) return { status: 400, error: 'Directory entry type cannot be changed', code: 'kind_immutable' };
+  const error = validateDraft(draft) ?? await validateImageOwnership(directoryImageIds(draft), user, admin, run);
+  if (error) return { status: 400, error: 'Invalid directory entry', code: error };
+  if (draft.kind === 'teacher' && existing.is_visible && !draft.isVisible && await hasPublishedCourses(run, id)) {
+    return { status: 409, error: 'Published courses require a visible instructor profile', code: 'public_courses_require_visible_profile' };
+  }
+  if (dryRun) return { status: 200, entry: { ...teacherDirectoryEntryJson(existing, true), ...draft } };
+  const rows = await run<DirectoryRow>(
+    `UPDATE teacher_directory_entries t SET
+       kind = ?, name_zh = ?, name_en = ?, location_zh = ?, location_en = ?,
+       description_zh = ?, description_en = ?, specialties_zh = ?::jsonb,
+       specialties_en = ?::jsonb, teaching_mode = ?, contacts = ?::jsonb, images = ?::jsonb, contact = ?, website = ?,
+       wca_id = ?, is_curated = ?, is_visible = ?,
+       profile_layout = CASE WHEN ? THEN ?::jsonb
+         WHEN ? THEN COALESCE(t.profile_layout, ?::jsonb) || ?::jsonb
+         ELSE t.profile_layout END
+     WHERE id = ?${admin ? '' : ` AND owner_key=? AND ${DIRECTORY_OWNER_PREDICATE}`} RETURNING ${COLUMNS}, ${INSTRUCTOR_STATUS}`,
+    [
+      draft.kind, draft.nameZh, draft.nameEn, draft.locationZh, draft.locationEn,
+      draft.descriptionZh, draft.descriptionEn, draft.specialtiesZh, draft.specialtiesEn,
+      draft.teachingMode, draft.contacts, draft.images, draft.contact, draft.website, draft.wcaId || null,
+      admin ? draft.isCurated : existing.is_curated, draft.isVisible,
+      draft.profileLayout !== undefined, draft.profileLayout ?? null,
+      mode !== undefined, { ...defaultTeacherProfileLayout(), template: existing.is_visible ? 'editorial' : 'bento' },
+      { displayMode: mode }, id, ...(admin ? [] : [user.wcaId,user.wcaId]),
+    ],
+  );
+  if (!rows[0]) return { status: 403, error: 'Cannot edit this canonical directory entry' };
+  return { status: 200, entry: teacherDirectoryEntryJson(rows[0], true) };
+}
+
+/** Checks the live account, canonical instructor and directory ownership on one connection. */
+export async function activeTeacherDirectoryEntry(run: QueryRunner, userId: number, teacherEntryId: number, lock = false) {
+  const [owner] = await run<{ owner_key: string; owner_name: string }>(`SELECT t.owner_key, t.owner_name
+    FROM platform_instructors i JOIN app_users u ON u.id=i.user_id
+    JOIN teacher_directory_entries t ON t.id=i.teacher_entry_id
+    WHERE i.user_id=? AND i.teacher_entry_id=? AND i.status='active' AND t.kind='teacher'
+      AND t.owner_key=COALESCE(NULLIF(u.wca_id,''),'u'||u.id::text)${lock ? ' FOR UPDATE OF i, t, u' : ''}`, [userId, teacherEntryId]);
+  if (!owner || BANNED_WCA_IDS.includes(owner.owner_key)) return null;
+  const user: WcaUser = { uid: userId, wcaId: owner.owner_key, name: owner.owner_name, isAdmin: false };
+  const entry = await requireOwnedTeacherEntry(teacherEntryId, user, false, run);
+  return entry ? { user, entry } : null;
+}
 
 teacherDirectoryRoutes.put('/teachers/:id', async (c) => {
   noStore(c);
@@ -525,43 +609,17 @@ teacherDirectoryRoutes.put('/teachers/:id', async (c) => {
   const { user, admin } = await requireDirectoryEditor(c);
   const id = Number(c.req.param('id'));
   if (!Number.isInteger(id) || id <= 0) return c.json({ error: 'Invalid entry id' }, 400);
-
-  const existing = await query<DirectoryRow>(
-    `SELECT ${COLUMNS} FROM teacher_directory_entries WHERE id = ?`,
-    [id],
-  );
-  if (existing.length === 0) return c.json({ error: 'Directory entry not found' }, 404);
-  if (!admin && existing[0].owner_key !== user.wcaId) {
-    return c.json({ error: 'Cannot edit this directory entry' }, 403);
-  }
-  if (!admin && !await requireOwnedTeacherEntry(id,user,admin)) return c.json({ error: 'Cannot edit this canonical directory entry' }, 403);
-
-  const draft = readDraft(await c.req.json<Partial<DirectoryDraft>>(), {
-    isVisible: existing[0].is_visible,
-    contacts: existing[0].contacts ?? {},
-    images: existing[0].images ?? [],
-    contact: existing[0].contact,
+  const body = await c.req.json<Partial<DirectoryDraft> & { displayMode?: unknown }>();
+  const result = await withTransaction(async (run): Promise<DirectoryWriteResult> => {
+    const [existing] = await run<DirectoryRow>(`SELECT ${COLUMNS} FROM teacher_directory_entries WHERE id = ? FOR UPDATE`, [id]);
+    if (!existing) return { status: 404, error: 'Directory entry not found' };
+    if (!admin && existing.owner_key !== user.wcaId) return { status: 403, error: 'Cannot edit this directory entry' };
+    if (!admin && !await requireOwnedTeacherEntry(id, user, admin, run)) return { status: 403, error: 'Cannot edit this canonical directory entry' };
+    return saveTeacherDirectoryEntry(run, existing, user, admin, body);
   });
-  if (draft.kind !== existing[0].kind) return c.json({ error: 'Directory entry type cannot be changed', code: 'kind_immutable' }, 400);
-  const error = validateDraft(draft) ?? await validateImageOwnership(draft.images, user, admin);
-  if (error) return c.json({ error: 'Invalid directory entry', code: error }, 400);
-  const rows = await updateDirectoryVisibility(id, draft.kind === 'teacher' && !draft.isVisible, run => run<DirectoryRow>(
-    `UPDATE teacher_directory_entries t SET
-       kind = ?, name_zh = ?, name_en = ?, location_zh = ?, location_en = ?,
-       description_zh = ?, description_en = ?, specialties_zh = ?::jsonb,
-       specialties_en = ?::jsonb, teaching_mode = ?, contacts = ?::jsonb, images = ?::jsonb, contact = ?, website = ?,
-       wca_id = ?, is_curated = ?, is_visible = ?
-     WHERE id = ?${admin ? '' : ` AND owner_key=? AND ${DIRECTORY_OWNER_PREDICATE}`} RETURNING ${COLUMNS}, ${INSTRUCTOR_STATUS}`,
-    [
-      draft.kind, draft.nameZh, draft.nameEn, draft.locationZh, draft.locationEn,
-      draft.descriptionZh, draft.descriptionEn, draft.specialtiesZh, draft.specialtiesEn,
-      draft.teachingMode, draft.contacts, draft.images, draft.contact, draft.website, draft.wcaId || null,
-      admin ? draft.isCurated : existing[0].is_curated, draft.isVisible, id, ...(admin ? [] : [user.wcaId,user.wcaId]),
-    ],
-  ));
-  if (rows === null) return publicCoursesRequireProfile(c);
-  if (!rows[0]) return c.json({ error: 'Cannot edit this canonical directory entry' }, 403);
-  return c.json({ entry: toJson(rows[0], true) });
+  if (result.status === 200) return c.json({ entry: result.entry });
+  if (result.status === 409) return publicCoursesRequireProfile(c);
+  return c.json({ error: result.error, ...(result.code && { code: result.code }) }, result.status);
 });
 
 teacherDirectoryRoutes.delete('/teachers/:id', async (c) => {

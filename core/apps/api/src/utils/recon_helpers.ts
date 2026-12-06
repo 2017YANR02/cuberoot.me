@@ -369,6 +369,7 @@ const tokenCache = new Map<string, WcaUser>();
 export async function authenticateUser(authHeader: string | undefined): Promise<WcaUser | null> {
   if (!authHeader?.startsWith('Bearer ')) return null;
   const token = authHeader.slice(7);
+  if (token.startsWith('cr_tp_')) return null;
 
   // NOTE: 优先尝试 JWT 验证（自签令牌，365 天有效期，无需网络调用）
   // 载荷三种:{ wcaId }(老 token)/ { uid }(纯邮箱手机账号)/ { uid, wcaId }(绑了 WCA)。

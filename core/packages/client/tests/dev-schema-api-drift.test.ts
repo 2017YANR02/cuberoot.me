@@ -160,7 +160,7 @@ function isDispatchFallback(endpoint: string, registration: ts.CallExpression): 
 
 function dispatchedEndpoints(endpoint: string): string[] {
   // The stateless MCP catalog documents the JSON-RPC POST operation.
-  if (endpoint === 'ALL /v1/mcp') return ['POST /v1/mcp'];
+  if (endpoint === 'ALL /v1/mcp' || endpoint === 'ALL /v1/mcp/teacher-profile') return [endpoint.replace(/^ALL /, 'POST ')];
   if (endpoint === 'ALL /v1/workspace/:action') {
     const service = readFileSync(join(SERVER, 'src', 'workspace', 'service.ts'), 'utf8');
     const routes = readFileSync(join(routesDir, 'workspace.ts'), 'utf8');

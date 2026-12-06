@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { Context } from 'hono';
 import { platformRouter } from '../src/platform/http.js';
+import { validDirectoryProfileLayout } from '../src/utils/teacher-directory-draft.js';
 
 const state = vi.hoisted(() => ({ user: 7, admin: false, status: '', instructor: '', profile: 0, extraProfile: 0, linkedProfile: 0, snapshot: {} as Record<string, unknown>, note: '', imageOwner:'u7', query: vi.fn() }));
 const id = '00000000-0000-4000-8000-000000000001';
@@ -25,6 +26,18 @@ const app = platformRouter();
 registerInstructorRoutes(app);
 const post = (path: string, body: object = {}) => app.request(`/platform/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'fixture' }, body: JSON.stringify(body) });
 const form = { experience: 'Three years', specialties: ['333'], contact: 'demo@example.test', city: 'Shanghai', teachingMode: 'both' };
+
+it('allows legacy embeds to keep their photos while limiting new associations', () => {
+  const layout = (imageIds: number[]) => ({ template: 'bento', blocks: [{
+    kind: 'embed', id: 'map', titleZh: '', titleEn: '', bodyZh: '', bodyEn: '', source: '31.23, 121.47', imageIds,
+  }] });
+  const old = layout([1, 2, 3, 4, 5, 6]);
+  expect(validDirectoryProfileLayout(layout([1, 2, 3, 4]))).toBe(true);
+  expect(validDirectoryProfileLayout(old)).toBe(false);
+  expect(validDirectoryProfileLayout(old, old)).toBe(true);
+  expect(validDirectoryProfileLayout(layout([2, 3, 4, 5, 6]), old)).toBe(true);
+  expect(validDirectoryProfileLayout(layout([1, 2, 3, 4, 8]), old)).toBe(false);
+});
 
 beforeEach(() => {
   Object.assign(state, { user: 7, admin: false, status: '', instructor: '', profile: 0, extraProfile: 0, linkedProfile: 0, snapshot: {}, note: '',imageOwner:'u7' });
@@ -117,6 +130,26 @@ it('validates homepage assets, stores a private snapshot and applies it only on 
   const insert=state.query.mock.calls.find(([sql])=>sql.includes('INSERT INTO teacher_directory_entries'))!;
   expect(insert[1][5]).toBe('Public introduction');expect(insert[1][9]).toEqual({email:'public@example.test'});expect(insert[1][10]).toEqual([{id:91,kind:'portrait',captionZh:'照片',captionEn:''}]);
   expect(JSON.stringify(insert[1])).not.toContain(form.contact);expect(JSON.stringify(insert[1])).not.toContain(form.experience);
+});
+
+it('keeps the homepage template and block order through approval and rejects unsafe blocks', async () => {
+  const apply = 'instructor/applications';
+  const action = { kind: 'action', id: 'book', titleZh: '报名', titleEn: 'Enroll', bodyZh: '', bodyEn: '',
+    labelZh: '查看课程', labelEn: 'View course', href: '/platform/courses', tone: 'tinted' };
+  const layout = { template: 'magazine', pageStyle: { preset: 'glass', density: 'airy' }, blocks: [{ kind: 'teaching' }, action, { kind: 'about' }] };
+  const normalizedLayout = { ...layout, blocks: [layout.blocks[0], { ...action, kind: 'card' }, layout.blocks[2]] };
+  const homepage = { nameZh: '样例讲师', descriptionZh: '公开简介', isVisible: true, profileLayout: layout };
+  expect((await post(apply, { ...form, homepage: { ...homepage,
+    profileLayout: { ...layout, blocks: [{ ...layout.blocks[1], href: 'javascript:alert(1)' }] } } })).status).toBe(400);
+  expect((await post(apply, { ...form, homepage: { ...homepage,
+    profileLayout: { ...layout, blocks: [{ ...action, kind: 'card', imageIds: [91] }] } } })).status).toBe(400);
+  expect((await post(apply, { ...form, homepage })).status).toBe(201);
+  expect(state.snapshot).toMatchObject({ homepage: { profileLayout: normalizedLayout } });
+  state.admin = true;
+  expect((await post(`admin/instructor-applications/${id}/decision`, { decision: 'approved' })).status).toBe(200);
+  const insert = state.query.mock.calls.find(([sql]) => sql.includes('INSERT INTO teacher_directory_entries'))!;
+  expect(insert[0]).toContain('profile_layout');
+  expect(insert[1].at(-1)).toEqual(normalizedLayout);
 });
 
 it('does not guess among multiple legacy profiles and never switches a canonical link', async () => {
@@ -221,4 +254,15 @@ it('does not use a pending application to restore a suspended instructor', async
   expect((await post(`admin/instructor-applications/${id}/decision`, { decision: 'approved' })).status).toBe(409);
   expect(state.instructor).toBe('suspended');
   expect(state.status).toBe('pending');
+});
+
+it('validates the independent avatar even when the album is empty', async () => {
+  const homepage = { nameZh: '讲师', descriptionZh: '简介', images: [], profileLayout: {
+    template: 'bento', blocks: [{ kind: 'identity', avatarId: 91, grid: { x: 1, y: 1, w: 2, h: 1 } }],
+  } };
+  state.imageOwner = 'u8';
+  expect((await post('instructor/applications', { ...form, homepage })).status).toBe(400);
+  state.imageOwner = 'u7';
+  expect((await post('instructor/applications', { ...form, homepage })).status).toBe(201);
+  expect(state.snapshot).toMatchObject({ homepage });
 });

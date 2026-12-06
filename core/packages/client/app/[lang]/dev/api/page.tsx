@@ -13,7 +13,7 @@ import './api.css';
 const BASE = 'api.cuberoot.me';
 
 type Method = 'GET' | 'HEAD' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
-type Gate = 'public' | 'login' | 'admin' | 'oauth' | 'proof' | 'webhook';
+type Gate = 'public' | 'login' | 'admin' | 'oauth' | 'teacherKey' | 'proof' | 'webhook';
 type Cache = 'cdn' | 'short' | 'no-store' | 'validate';
 
 interface Ep {
@@ -1106,13 +1106,17 @@ const ENDPOINTS: Ep[] = [
   { d: 'wechat', m: 'POST', p: '/v1/wechat/pc-opensdk-ticket', g: 'public', c: 'no-store', zh: '签发网站应用 PC OpenSDK 五分钟一次性分享 ticket', en: 'Issue a five-minute single-use sharing ticket for the Website App PC OpenSDK' },
 
   // ---- content ----
-  { d: 'content', m: 'GET', p: '/v1/teachers', g: 'public', c: 'cdn', zh: '已认证且公开的讲师与培训机构目录', en: 'Public approved instructors and training schools' },
+  { d: 'content', m: 'GET', p: '/v1/teachers', g: 'public', c: 'cdn', zh: '公开讲师与机构目录，支持按 ID 查询', en: 'Public instructors and schools, with optional lookup by ID' },
   { d: 'content', m: 'GET', p: '/v1/teachers/mine', g: 'login', c: 'no-store', zh: '本人讲师与机构资料（含未公开）', en: 'Owned teaching and school profiles including private entries' },
   { d: 'content', m: 'GET', p: '/v1/teachers/admin/:id', g: 'admin', c: 'no-store', zh: '管理员查看指定名录资料', en: 'Administrator reads a directory profile' },
   { d: 'content', m: 'POST', p: '/v1/teachers', g: 'login', zh: '新增培训机构资料；讲师通过入驻创建', en: 'Create a school profile; teachers use instructor admission' },
   { d: 'content', m: 'PUT', p: '/v1/teachers/:id', g: 'login', zh: '作者改自己的资料,管理员可改任意资料', en: 'Authors edit their own profiles; admins edit any' },
   { d: 'content', m: 'DELETE', p: '/v1/teachers/:id', g: 'login', zh: '隐藏讲师资料或删除机构资料', en: 'Hide a teaching profile or delete a school profile' },
-  { d: 'content', m: 'GET', p: '/v1/teachers/scripts', g: 'public', c: 'cdn', zh: '公开的话术库', en: 'Public livestream-script library' },
+  { d: 'content', m: 'GET', p: '/v1/teachers/:id/mcp-tokens', g: 'login', c: 'no-store', zh: '列出本人主页密钥元数据', en: 'List key metadata for the instructor’s own profile' },
+  { d: 'content', m: 'POST', p: '/v1/teachers/:id/mcp-tokens', g: 'login', c: 'no-store', zh: '创建讲师主页作用域密钥，明文仅返回一次', en: 'Create a scoped teacher profile key and return its value once' },
+  { d: 'content', m: 'DELETE', p: '/v1/teachers/:id/mcp-tokens/:tokenId', g: 'login', c: 'no-store', zh: '吊销本人主页密钥', en: 'Revoke a key for the instructor’s own profile' },
+  { d: 'content', m: 'POST', p: '/v1/mcp/teacher-profile', g: 'teacherKey', c: 'no-store', zh: '使用讲师作用域密钥访问本人主页 MCP', en: 'Access the instructor’s own homepage MCP with a scoped key' },
+  { d: 'content', m: 'GET', p: '/v1/teachers/scripts', g: 'public', c: 'cdn', zh: '公开的话术库，可按讲师筛选', en: 'Public livestream scripts, optionally filtered by instructor' },
   { d: 'content', m: 'GET', p: '/v1/teachers/scripts/mine', g: 'login', c: 'no-store', zh: '我名下的全部话术', en: 'All livestream scripts owned by my profiles' },
   { d: 'content', m: 'GET', p: '/v1/teachers/scripts/owned/:id', g: 'login', c: 'no-store', zh: '作者预览自己未公开的话术;管理员可查看任意话术', en: 'Authors preview their private scripts; admins may view any script' },
   { d: 'content', m: 'GET', p: '/v1/teachers/scripts/:id', g: 'public', c: 'cdn', zh: '读取一条公开话术', en: 'Read one public livestream script' },
@@ -1305,13 +1309,14 @@ const ENDPOINTS: Ep[] = [
 ];
 
 const METHODS: Method[] = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'];
-const GATES: Gate[] = ['public', 'login', 'admin', 'oauth', 'proof', 'webhook'];
+const GATES: Gate[] = ['public', 'login', 'admin', 'oauth', 'teacherKey', 'proof', 'webhook'];
 
 const GATE_LABEL: Record<Gate, { zh: string; en: string }> = {
   public: { zh: '公开', en: 'Public' },
   login: { zh: '需登录', en: 'Login' },
   admin: { zh: '需管理员权限', en: 'Admin' },
   oauth: { zh: 'MCP OAuth', en: 'MCP OAuth' },
+  teacherKey: { zh: '讲师作用域密钥', en: 'Scoped instructor key' },
   proof: { zh: '访问凭证', en: 'Access proof' },
   webhook: { zh: '服务商回调', en: 'Provider callback' },
 };
@@ -1321,6 +1326,7 @@ const GATE_NOTE: Record<Gate, { zh: string; en: string }> = {
   login: { zh: '通常使用 Authorization: Bearer <token>。角色、资源归属或二次验证要求按端点而定，教学平台也支持受信服务端桥接。', en: 'Usually called with Authorization: Bearer <token>. Role, ownership and additional verification requirements depend on the endpoint. The teaching platform also supports a trusted server bridge.' },
   admin: { zh: '管理员端点按各自规则校验账号角色或专用凭据。仅明确支持 API Key 的端点接受 X-Admin-Key。', en: 'Administrator endpoints check the required account role or dedicated credential. X-Admin-Key is accepted only on endpoints that explicitly support it.' },
   oauth: { zh: '使用为 CubeRoot MCP 资源签发的 OAuth Bearer token。', en: 'Send an OAuth bearer token issued for the CubeRoot MCP resource.' },
+  teacherKey: { zh: '使用讲师主页工作台创建的 Bearer 密钥。', en: 'Send the bearer key created in the instructor profile workbench.' },
   proof: { zh: '启用比赛访问保护时，需要有效的浏览器通行凭证或受信服务凭证，服务端按当前保护范围应用豁免。', en: 'When competition access protection is enabled, a valid browser proof or trusted service credential is required. Exemptions follow the active protection scope.' },
   webhook: { zh: '由服务商服务端发送。按服务商和端点校验签名、签发的通知载荷或 OIDC 凭证。', en: 'Sent by a provider server. Verification uses signatures, signed notification payloads or OIDC credentials depending on the provider and endpoint.' },
 };

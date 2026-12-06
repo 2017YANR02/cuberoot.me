@@ -582,6 +582,10 @@ const TABLES: Table[] = [
     { name: 'is_curated, is_visible', note: { zh: '管理员认证与作者控制的公开状态', en: 'admin curation and owner-controlled public visibility' } },
     { name: 'owner_key, owner_name', note: { zh: '作者身份与显示名;公开列表不返回 owner_key', en: 'author identity and display name; the public list omits owner_key' } },
   ] },
+  { name: 'teacher_profile_mcp_tokens', domain: 'community', origin: '0388', purpose: { zh: '讲师本人主页的作用域密钥，仅存 SHA-256 摘要', en: 'Instructor-owned homepage keys with scoped access and SHA-256 digests' }, cols: [
+    { name: 'user_id, teacher_entry_id', note: { zh: '限定密钥账号与唯一主页', en: 'Bind each key to one account and one profile' } },
+    { name: 'token_prefix, token_hash, scopes, expires_at, last_used_at, revoked_at' },
+  ] },
   { name: 'creator_gallery_captions', domain: 'community', origin: '0176', purpose: { zh: '/ruimin-yan 个人图库的双语照片说明;图片本体作为前端静态资源保存', en: 'Bilingual captions for the /ruimin-yan personal gallery; image files remain frontend static assets' }, cols: [
     { name: 'image_key', note: { zh: '固定对应 photo-01 至 photo-08', en: 'Fixed to photo-01 through photo-08' } },
     { name: 'caption_zh, caption_en' },
@@ -632,6 +636,8 @@ const MIGRATIONS: { n: number; slug: string; desc: Bi }[] = [
   { n: 385, slug: 'calendar_delete_undo', desc: { zh: '保留最近删除的日程及其关联记录，供撤回时恢复。', en: 'Restore the last deleted calendar event and its related records.' } },
   { n: 386, slug: 'notification_push_wakeup', desc: { zh: '站内消息入箱后立即唤醒系统推送。', en: 'Wake the push worker when an inbox notification is committed.' } },
   { n: 384, slug: 'historical_rank_pb_details', desc: { zh: '压缩历年排名快照中的重复个人最佳成绩详情。', en: 'Deduplicate personal-best details across annual ranking snapshots.' } },
+  { n: 388, slug: 'teacher_profile_mcp_tokens', desc: { zh: '保存讲师主页的作用域密钥摘要与吊销状态。', en: 'Store scoped instructor homepage key digests and revocation state.' } },
+  { n: 387, slug: 'teacher_profile_layout', desc: { zh: '保存讲师主页模板和模块布局。', en: 'Store the template and block layout for instructor profiles.' } },
   { n: 383, slug: 'competition_supervisor_pool', desc: { zh: '支持机构裁判池、独立 Ao5 席位与按桌分配双败裁判。', en: 'Support organization referee pools, independent Ao5 seats, and table assignments.' } },
   { n: 378, slug: 'competition_completion', desc: { zh: '区分参赛截止和实际完赛时间，记录自动收尾与对局完成。', en: 'Track automatic closure and actual completion separately from the competition deadline.' } },
   { n: 377, slug: 'competition_abandoned_attempt', desc: { zh: '记录选手主动放弃产生的 DNF。', en: 'Record participant-initiated DNFs.' } },

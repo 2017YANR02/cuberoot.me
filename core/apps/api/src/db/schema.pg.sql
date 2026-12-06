@@ -956,6 +956,7 @@ CREATE TABLE teacher_directory_entries (
                                 CHECK (teaching_mode IN ('online', 'in_person', 'both')),
   contacts         JSONB        NOT NULL DEFAULT '{}'::jsonb,
   images           JSONB        NOT NULL DEFAULT '[]'::jsonb,
+  profile_layout   JSONB,
   contact          VARCHAR(300) NOT NULL DEFAULT '',
   website          TEXT         NOT NULL DEFAULT '',
   wca_id           VARCHAR(20),
@@ -970,6 +971,7 @@ CREATE TABLE teacher_directory_entries (
   CONSTRAINT teacher_directory_organization_contact_required CHECK (kind='teacher' OR contact <> '' OR website <> ''),
   CHECK (jsonb_typeof(contacts) = 'object'),
   CHECK (jsonb_typeof(images) = 'array'),
+  CONSTRAINT teacher_directory_profile_layout_check CHECK (profile_layout IS NULL OR (kind='teacher' AND jsonb_typeof(profile_layout) = 'object')),
   CHECK (jsonb_typeof(specialties_zh) = 'array'),
   CHECK (jsonb_typeof(specialties_en) = 'array'),
   CHECK (wca_id IS NULL OR wca_id ~ '^[0-9]{4}[A-Z]{4}[0-9]{2}$')
@@ -980,6 +982,23 @@ CREATE INDEX idx_teacher_directory_owner
   ON teacher_directory_entries(owner_key, updated_at DESC);
 CREATE TRIGGER teacher_directory_updated_at BEFORE UPDATE ON teacher_directory_entries
   FOR EACH ROW EXECUTE FUNCTION trg_set_updated_at();
+
+CREATE TABLE teacher_profile_mcp_tokens (
+  id UUID PRIMARY KEY,
+  user_id BIGINT NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+  teacher_entry_id BIGINT NOT NULL REFERENCES teacher_directory_entries(id) ON DELETE CASCADE,
+  label VARCHAR(80) NOT NULL,
+  token_prefix VARCHAR(20) NOT NULL,
+  token_hash CHAR(64) NOT NULL UNIQUE,
+  scopes JSONB NOT NULL CHECK (scopes IN ('["profile:read"]'::jsonb, '["profile:read","profile:write"]'::jsonb)),
+  expires_at TIMESTAMPTZ NOT NULL,
+  last_used_at TIMESTAMPTZ,
+  revoked_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX idx_teacher_profile_mcp_tokens_owner
+  ON teacher_profile_mcp_tokens (user_id, teacher_entry_id, created_at DESC)
+  WHERE revoked_at IS NULL;
 
 -- Canonical schema additions from migration 0167.
 -- 0167_platform_core.sql

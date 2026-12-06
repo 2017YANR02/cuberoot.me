@@ -245,7 +245,7 @@ export function registerPublicRoutes(platformCatalogRoutes: Hono): void {
 
   platformCatalogRoutes.get('/platform/teachers/:id/courses', async c => {
     const id = positiveIntegerParam(c.req.param('id'));
-    const rows=await platformQuery(platformDb(),`SELECT ${COURSE_PROJECTION}
+    const rows=await platformQuery(platformDb(),`SELECT ${COURSE_PROJECTION}, ${PUBLIC_COURSE_LESSON_COUNT}
       FROM platform_courses c JOIN platform_course_revisions r ON r.course_id=c.id AND r.revision=c.current_revision
       WHERE c.status='published' AND EXISTS(SELECT 1 FROM platform_course_owners o JOIN platform_instructors i ON i.id=o.instructor_id
         JOIN teacher_directory_entries t ON t.id=i.teacher_entry_id AND t.kind='teacher' AND t.is_visible=TRUE

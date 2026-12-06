@@ -1,5 +1,12 @@
 [
   {
+    "name": "Mellow Grid / YuSaZh",
+    "url": "https://github.com/YuSaZh/mellow-grid",
+    "zh": "讲师主页自由网格移植了 Mellow Grid 的卡片吸附、碰撞避让与紧凑排列算法，采用 MIT 许可。",
+    "en": "The instructor profile grid adapts Mellow Grid’s snapping, collision handling, and compaction under the MIT license.",
+    "section": "platform"
+  },
+  {
     "name": "LosslessCut / mifi",
     "url": "https://github.com/mifi/lossless-cut",
     "zh": "离线数帧桌面版基于 GPL-2.0 许可的 LosslessCut 开发。",

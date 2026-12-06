@@ -24,7 +24,7 @@ import {
   booleanField,
 } from '../validation.js';
 import { requiredParam } from './course-access.js';
-import { readDraft, validateDraft, type DirectoryDraft } from '../../utils/teacher-directory-draft.js';
+import { directoryImageIds, readDraft, validateDraft, validDirectoryProfileLayout, type DirectoryDraft } from '../../utils/teacher-directory-draft.js';
 import { type Context, type Hono } from 'hono';
 
 const APPLICATION_STATUSES = ['pending', 'approved', 'rejected', 'withdrawn'] as const;
@@ -36,9 +36,10 @@ type ProfileDraft = {
 };
 
 async function requireOwnedProfileImages(db:PlatformDb,profile:DirectoryDraft,owner:string):Promise<void>{
-  if(!profile.images.length)return;
-  const rows=await platformQuery<{id:number;owner_wca_id:string}>(db,'SELECT id,owner_wca_id FROM article_image WHERE id=ANY($1::bigint[])',[profile.images.map(image=>image.id)]);
-  if(rows.length!==profile.images.length||rows.some(row=>row.owner_wca_id!==owner))badRequest('Invalid or unowned teaching profile image');
+  const ids=directoryImageIds(profile);
+  if(!ids.length)return;
+  const rows=await platformQuery<{id:number;owner_wca_id:string}>(db,'SELECT id,owner_wca_id FROM article_image WHERE id=ANY($1::bigint[])',[ids]);
+  if(rows.length!==ids.length||rows.some(row=>row.owner_wca_id!==owner))badRequest('Invalid or unowned teaching profile image');
 }
 
 /** Called only inside the account/identity write transaction. Existing profile
@@ -79,10 +80,12 @@ async function ensureApprovedProfile(db: PlatformDb, input: {
     if(entryId!=null){
       const owned=await platformQuery(db,`SELECT id FROM teacher_directory_entries WHERE id=$1 AND owner_key=$2 AND kind='teacher' FOR UPDATE`,[entryId,input.ownerKey]);
       if(!owned.length)conflict('Canonical teaching profile ownership requires administrator review');
-      await platformQuery(db,`UPDATE teacher_directory_entries SET name_zh=$1,name_en=$2,location_zh=$3,location_en=$4,description_zh=$5,description_en=$6,specialties_zh=$7::jsonb,specialties_en=$8::jsonb,teaching_mode=$9,contacts=$10::jsonb,images=$11::jsonb,contact=$12,website=$13,is_visible=$14 WHERE id=$15 AND kind='teacher'`,[...values,entryId]);
+      await platformQuery(db,`UPDATE teacher_directory_entries SET name_zh=$1,name_en=$2,location_zh=$3,location_en=$4,description_zh=$5,description_en=$6,specialties_zh=$7::jsonb,specialties_en=$8::jsonb,teaching_mode=$9,contacts=$10::jsonb,images=$11::jsonb,contact=$12,website=$13,is_visible=$14,
+        profile_layout=CASE WHEN $16 THEN $17::jsonb ELSE profile_layout END
+        WHERE id=$15 AND kind='teacher'`,[...values,entryId,profile.profileLayout !== undefined,profile.profileLayout ?? null]);
       return entryId;
     }
-    const [created]=await platformQuery<{id:number}>(db,`INSERT INTO teacher_directory_entries(kind,name_zh,name_en,location_zh,location_en,description_zh,description_en,specialties_zh,specialties_en,teaching_mode,contacts,images,contact,website,is_visible,owner_key,owner_name,wca_id) VALUES('teacher',$1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb,$9,$10::jsonb,$11::jsonb,$12,$13,$14,$15,$16,$17) RETURNING id`,[...values,input.ownerKey,input.accountName,input.wcaId]);
+    const [created]=await platformQuery<{id:number}>(db,`INSERT INTO teacher_directory_entries(kind,name_zh,name_en,location_zh,location_en,description_zh,description_en,specialties_zh,specialties_en,teaching_mode,contacts,images,contact,website,is_visible,owner_key,owner_name,wca_id,profile_layout) VALUES('teacher',$1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb,$9,$10::jsonb,$11::jsonb,$12,$13,$14,$15,$16,$17,$18::jsonb) RETURNING id`,[...values,input.ownerKey,input.accountName,input.wcaId,profile.profileLayout ?? null]);
     return Number(created.id);
   }
   if (entryId != null) {
@@ -218,7 +221,7 @@ export function registerInstructorRoutes(platformCatalogRoutes: Hono): void {
       SELECT t.id, t.name_zh AS "nameZh", t.name_en AS "nameEn", t.is_visible AS "isVisible",
         t.description_zh AS "descriptionZh",t.description_en AS "descriptionEn",t.location_zh AS "locationZh",
         t.location_en AS "locationEn",t.specialties_zh AS "specialtiesZh",t.specialties_en AS "specialtiesEn",t.teaching_mode AS "teachingMode",
-        t.contacts,t.images,t.website
+        t.contacts,t.images,t.website,t.profile_layout AS "profileLayout"
       FROM teacher_directory_entries t WHERE t.owner_key=$1 AND t.kind='teacher' AND (t.wca_id IS NULL OR t.wca_id=$3)
       AND NOT EXISTS (SELECT 1 FROM platform_instructors i WHERE i.teacher_entry_id=t.id AND i.user_id IS DISTINCT FROM $2)
       ORDER BY t.updated_at DESC, t.id
@@ -244,7 +247,9 @@ export function registerInstructorRoutes(platformCatalogRoutes: Hono): void {
     let homepage:DirectoryDraft|undefined;
     if(body.homepage!=null){
       if(profileDeferred||typeof body.homepage!=='object'||Array.isArray(body.homepage))badRequest('Invalid teaching profile draft');
-      homepage=readDraft({...body.homepage as Partial<DirectoryDraft>,kind:'teacher',isCurated:false,wcaId:actor.wcaId??'',contact:''});
+      const submitted = body.homepage as Partial<DirectoryDraft>;
+      if (!validDirectoryProfileLayout(submitted.profileLayout)) badRequest('Invalid teaching profile layout');
+      homepage=readDraft({...submitted,kind:'teacher',isCurated:false,wcaId:actor.wcaId??'',contact:''});
       const problem=validateDraft(homepage);if(problem)badRequest(`Invalid teaching profile: ${problem}`);
       publicName=homepage.nameZh||homepage.nameEn;publicNameEn=homepage.nameEn;publicBio=homepage.descriptionZh||homepage.descriptionEn;profileVisible=homepage.isVisible;
     }else if(profileDeferred){
