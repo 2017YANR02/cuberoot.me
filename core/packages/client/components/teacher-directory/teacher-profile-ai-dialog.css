@@ -163,7 +163,7 @@
 .teacher-ai-quiet:disabled { color: var(--faint-foreground); cursor: default; }
 .teacher-ai-danger { color: var(--destructive); }
 
-.teacher-ai-dialog :is(.teacher-ai-quiet, summary, .teacher-ai-checkbox input):focus-visible {
+.teacher-ai-dialog :is(.teacher-ai-quiet, summary):focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
@@ -232,21 +232,11 @@
 }
 
 .teacher-ai-key-fields label { flex: 1 1 180px; min-width: 0; }
-.teacher-ai-key-fields input { width: 100%; box-sizing: border-box; }
+.teacher-ai-key-fields .teacher-ai-key-name { width: 100%; box-sizing: border-box; }
 .teacher-ai-key-fields span { color: var(--muted-foreground); }
 
-.teacher-ai-checkbox {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: fit-content;
-  min-height: 32px;
-  color: var(--foreground);
-  font-size: .875rem;
-  cursor: pointer;
-}
-
-.teacher-ai-checkbox input { margin: 0; accent-color: var(--primary); }
+.teacher-ai-draft-toggle { min-height: 32px; font-size: .875rem; }
+.teacher-ai-draft-toggle .bool-toggle-label { white-space: normal; text-align: start; }
 
 .teacher-ai-json {
   box-sizing: border-box;
@@ -348,7 +338,7 @@
   .teacher-ai-scroll { gap: 16px; padding-block-start: 14px; }
   .teacher-ai-dialog .platform-button, .teacher-ai-quiet, .teacher-ai-details summary { min-height: 42px; }
   .teacher-ai-band { padding-inline: 8px; }
-  .teacher-ai-json, .teacher-ai-key-fields input { font-size: 1rem; }
+  .teacher-ai-json, .teacher-ai-key-fields .teacher-ai-key-name { font-size: 1rem; }
 }
 
 @media (max-width: 350px) {

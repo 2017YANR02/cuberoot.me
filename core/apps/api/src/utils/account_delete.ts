@@ -175,6 +175,7 @@ export const NOT_USER_OWNED: Readonly<Record<string, string>> = {
   role_preview_sessions: '角色测试审计保留，实际操作者与测试账号删除时外键置空',
   auth_identities: '身份行,随 app_users 级联删',
   mcp_oauth_grants: '管理员 MCP 授权通过 user_id 外键随账号级联删除，不迁移到合并后的账号',
+  teacher_profile_mcp_tokens: '讲师主页 MCP 密钥通过 user_id 外键随账号级联删除，不迁移到合并后的账号',
   account_last_devices: '账号最近设备摘要是私有支持数据,随 app_users 级联删',
   smart_cube_macs: '智能魔方地址和上次连接的设备 ID 是账号私有数据，通过 user_id 外键级联删除',
   record_notification_preferences: '纪录通知偏好是账号私有数据,通过 user_id 外键随 app_users 级联删',

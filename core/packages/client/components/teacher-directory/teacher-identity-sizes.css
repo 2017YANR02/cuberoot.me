@@ -161,11 +161,11 @@
   border-radius: var(--media-radius);
 }
 .identity-presets { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
-.identity-presets button {
+.identity-presets .identity-preset-button {
   display: grid; grid-template-rows: 44px auto auto; justify-items: center; gap: 3px; min-width: 78px;
   padding: 5px 8px; border: 1px solid transparent; border-radius: 9px; background: var(--muted); color: var(--foreground); cursor: pointer;
 }
-.identity-presets button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
+.identity-presets .identity-preset-button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
 .identity-presets small { color: var(--muted-foreground); font-size: .72rem; }
 .identity-mini { display: grid; align-self: center; gap: 3px; padding: 4px; background: var(--card); border-radius: 3px; overflow: hidden; }
 .identity-mini i { grid-area: picture; display: block; min-height: 0; background: var(--accent-soft); border-radius: 2px; overflow: hidden; }
@@ -328,7 +328,7 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 58px), 1fr));
 }
 .teacher-bento-grid .identity-card-gallery .teacher-profile-gallery figure { grid-column: auto; }
-.teacher-bento-grid .identity-card-gallery .teacher-profile-gallery button { max-block-size: clamp(62px, 14cqw, 135px); }
+.teacher-bento-grid .identity-card-gallery .teacher-profile-gallery .teacher-profile-gallery-button { max-block-size: clamp(62px, 14cqw, 135px); }
 .teacher-bento-grid [data-identity-preset="showcase"] .identity-card-copy:not(:has(.identity-card-gallery)) .identity-footer {
   border-block-start: 1px solid var(--border-default);
   padding-block-start: 8px;

@@ -173,9 +173,9 @@ function PhotoLightbox({ photos, start, name, onClosed }: { photos: DirectoryIma
         {caption && <figcaption>{caption}</figcaption>}
       </figure>
       {photos.length > 1 && <div className="teacher-profile-photo-controls">
-        <button type="button" aria-label={t('上一张', 'Previous photo')} onClick={() => step(-1)}><ChevronLeft aria-hidden /></button>
+        <button type="button" className="teacher-profile-photo-step" aria-label={t('上一张', 'Previous photo')} onClick={() => step(-1)}><ChevronLeft aria-hidden /></button>
         <span aria-live="polite">{index + 1} / {photos.length}</span>
-        <button type="button" aria-label={t('下一张', 'Next photo')} onClick={() => step(1)}><ChevronRight aria-hidden /></button>
+        <button type="button" className="teacher-profile-photo-step" aria-label={t('下一张', 'Next photo')} onClick={() => step(1)}><ChevronRight aria-hidden /></button>
       </div>}
     </div>
   </dialog>;
@@ -208,7 +208,7 @@ function CardGallery({ photos, name, open, aspects, captions = true }: {
       const label = caption || t(`照片 ${index + 1}`, `Photo ${index + 1}`);
       return <figure key={image.id} data-photo-id={image.id}
         style={aspects && { '--gallery-photo-ratio': aspects[index]?.join(' / ') } as CSSProperties}>
-        <button type="button" onClick={() => open(index)} aria-label={t(`放大${label}`, `Enlarge ${label}`)}>
+        <button type="button" className="teacher-profile-gallery-button" onClick={() => open(index)} aria-label={t(`放大${label}`, `Enlarge ${label}`)}>
           <img src={image.url} alt={caption || name} loading="lazy" decoding="async" />
           <ZoomIn size={17} className="teacher-profile-zoom" aria-hidden />
         </button>
@@ -514,7 +514,7 @@ function PublicTeacherProfile({ profile, courses = [], scripts = [], preview }: 
             {showSite && <li><a href={website} target="_blank" rel="noreferrer"><ContactIcon kind="website" />{t('个人网站', 'Website')}<ExternalLink size={13} aria-hidden /></a></li>}
             {links.map(({ key, label, value, href }) => <li key={key}>
               {href ? <a href={href} target="_blank" rel="noreferrer"><ContactIcon kind={key} />{t(label.zh, label.en)}<ExternalLink size={13} aria-hidden /></a>
-                : <button type="button" onClick={() => void copy(value, key)}><ContactIcon kind={key} />{t(label.zh, label.en)}
+                : <button type="button" className="teacher-profile-social-copy" onClick={() => void copy(value, key)}><ContactIcon kind={key} />{t(label.zh, label.en)}
                   <span>{value}</span>{copiedKey === key ? <Check size={15} aria-hidden /> : <Copy size={15} aria-hidden />}</button>}
             </li>)}
           </ul>

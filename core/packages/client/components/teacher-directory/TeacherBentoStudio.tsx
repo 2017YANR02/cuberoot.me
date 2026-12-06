@@ -317,10 +317,10 @@ export function TeacherBentoStudio({ profile, layout, selected, onSelect, onLayo
             <h3>{t('添加到主页', 'Add to profile')}</h3>
             <div className="studio-library">{libraryItems.map(kind => {
               const { Icon, label } = groups[kind];
-              return <button key={kind} type="button" onClick={() => add(kind)}><Icon size={19} /><span>{tr(label)}</span></button>;
+              return <button key={kind} type="button" className="studio-library-button" onClick={() => add(kind)}><Icon size={19} /><span>{tr(label)}</span></button>;
             })}</div>
             {!full && <><h3 className="studio-quick-heading">{t('快捷起手式', 'Quick starts')}</h3>
-            <div className="studio-quick-starts">{quickStarts.map(({ Icon, label, run }) => <button type="button" key={label} onClick={run}><Icon size={15} />{label}</button>)}</div></>}
+            <div className="studio-quick-starts">{quickStarts.map(({ Icon, label, run }) => <button type="button" className="studio-quick-start-button" key={label} onClick={run}><Icon size={15} />{label}</button>)}</div></>}
           </section>}
           {templates && <section className="studio-shelf studio-settings" aria-label={t('样式与布局', 'Style and layout')}>
             <div><h3>{t('布局', 'Layout')}</h3>

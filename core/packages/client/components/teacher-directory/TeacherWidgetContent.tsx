@@ -132,13 +132,13 @@ function AudioPlayer({ src, title, onError }: { src: string; title: string; onEr
       onDurationChange={event => setDuration(Number.isFinite(event.currentTarget.duration) ? event.currentTarget.duration : 0)}
       onTimeUpdate={event => setElapsed(event.currentTarget.currentTime)}
       onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)} />
-    <button type="button" onClick={() => {
+    <button type="button" className="bento-audio-play" onClick={() => {
       if (!player.current) return;
       if (player.current.paused) void player.current.play().catch(onError);
       else player.current.pause();
     }} aria-label={label}>{playing ? <Pause size={17} aria-hidden /> : <Play size={17} aria-hidden />}</button>
     <div className="bento-audio-progress">
-      <input type="range" min={0} max={duration || 1} step=".01" value={elapsed} disabled={!duration}
+      <input type="range" className="bento-audio-range" min={0} max={duration || 1} step=".01" value={elapsed} disabled={!duration}
         style={{ '--audio-progress': `${duration ? elapsed / duration * 100 : 0}%` } as CSSProperties}
         aria-label={t('播放进度', 'Playback position')} aria-valuetext={timeLabel(elapsed)} onChange={event => {
           if (player.current) player.current.currentTime = Number(event.currentTarget.value);
@@ -161,7 +161,7 @@ function VideoPlayer({ source, title, onError }: { source: Exclude<Source, { typ
   return <div className="bento-video" data-started={started || undefined} data-frame-ready={frameReady || undefined}>
     <video ref={video} src={previewSrc} controls={started} playsInline preload="metadata" aria-label={title}
       onLoadedData={() => setFrameReady(true)} onError={onError} />
-    {!started && <button type="button" className="af-glass-surface" aria-label={t('播放视频', 'Play video')} onClick={() => {
+    {!started && <button type="button" className="af-glass-surface bento-video-play" aria-label={t('播放视频', 'Play video')} onClick={() => {
       setStarted(true);
       void video.current?.play().catch(() => setStarted(false));
     }}><Play size={22} aria-hidden /></button>}

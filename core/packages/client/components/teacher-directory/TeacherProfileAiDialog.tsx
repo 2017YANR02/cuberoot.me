@@ -184,10 +184,8 @@ function TeacherProfileTemplates({ draft, busy, onApply, onClose }: {
           '无需配置 MCP。把指令发给任意对话式 AI，让它输出一份主页 JSON。',
           'Send the prompt to any AI chat to generate a homepage JSON file. No MCP setup is needed.',
         )}</p>
-        <label className="teacher-ai-checkbox">
-          <input type="checkbox" checked={includeDraft} onChange={event => setIncludeDraft(event.target.checked)} />
-          {t('附带我当前主页内容（便于在现有基础上优化）', 'Include my current homepage so AI can build on it')}
-        </label>
+        <BoolToggle className="teacher-ai-draft-toggle" value={includeDraft} onChange={setIncludeDraft}
+          label={t('附带我当前主页内容（便于在现有基础上优化）', 'Include my current homepage so AI can build on it')} />
         <div className="teacher-ai-actions">
           <button type="button" className="platform-button platform-button-primary"
             onClick={() => void copy(buildTeacherProfileAiPrompt(lang, includeDraft ? draft : undefined), 'prompt')}>
@@ -547,7 +545,7 @@ function TeacherProfileMcpKeys({ teacherId, active, onBusyChange }: {
         <summary tabIndex={0}>{t('自定义名称、权限与有效期', 'Customize key name, permissions and expiry')}</summary>
         <div className="teacher-ai-key-fields">
           <label><span>{t('名称备注（可选）', 'Key name (optional)')}</span>
-            <input value={label} className="directory-field-control" maxLength={80}
+            <input value={label} className="directory-field-control teacher-ai-key-name" maxLength={80}
               onChange={event => setLabel(event.target.value)} placeholder={t('留空自动命名', 'Leave blank to name automatically')} />
           </label>
           <div><span>{t('权限', 'Permission')}</span>

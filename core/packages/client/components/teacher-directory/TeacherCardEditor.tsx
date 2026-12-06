@@ -27,14 +27,14 @@ export function TeacherCardEditor({ block, images, language, onChange, onMedia }
   return <div className="card-writing" data-kind={block.kind} data-variant={block.variant}>
     {image && <div className="card-writing-cover">
       <img className="card-writing-photo" src={image.url} alt={localDirectoryText(image.captionZh, image.captionEn)} />
-      <button type="button" onClick={onMedia} aria-label={t('更换素材', 'Change media')}><span>{t('更换素材', 'Change media')}</span></button>
+      <button type="button" className="card-writing-cover-action" onClick={onMedia} aria-label={t('更换素材', 'Change media')}><span>{t('更换素材', 'Change media')}</span></button>
     </div>}
     <div className="card-writing-text">
       <input className="card-writing-title" ref={titleInput} aria-label={t('组件标题', 'Card title')} placeholder={t('添加标题', 'Add a title')}
         value={block[title]} maxLength={120} onChange={event => onChange({ ...block, [title]: event.target.value })} />
       {block.kind === 'section' ? <input className="card-writing-body" aria-label={t('副标题', 'Subtitle')} placeholder={t('添加副标题', 'Add a subtitle')}
         value={block[body]} maxLength={1600} onChange={event => onChange({ ...block, [body]: event.target.value })} />
-        : <textarea className="card-writing-body" data-card-excerpt rows={2} aria-label={t('组件正文', 'Card text')}
+        : <textarea className="card-writing-body card-writing-textarea" data-card-excerpt rows={2} aria-label={t('组件正文', 'Card text')}
           placeholder={block.variant === 'editorial' ? t('写下引言…', 'Write a quotation…') : t('在这里写内容…', 'Write here…')}
           value={block[body]} maxLength={1600} onChange={event => onChange({ ...block, [body]: event.target.value })} />}
     </div>

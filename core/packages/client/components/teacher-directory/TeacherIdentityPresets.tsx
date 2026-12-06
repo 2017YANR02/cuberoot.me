@@ -20,7 +20,7 @@ export function TeacherIdentityPresets({ size, onChange, image, columns }: {
   return <section className="studio-shelf identity-presets" aria-label={t('名片推荐尺寸', 'Suggested card sizes')}>
     {identityPresets.map(key => {
       const dimensions = identitySize(key, columns), hasPhoto = TEACHER_IDENTITY_PRESETS[key].photo;
-      return <button key={key} type="button" data-preset={key} aria-pressed={size?.w === dimensions.w && size.h === dimensions.h} onClick={() => onChange(key)}>
+      return <button key={key} type="button" className="identity-preset-button" data-preset={key} aria-pressed={size?.w === dimensions.w && size.h === dimensions.h} onClick={() => onChange(key)}>
         <span className="identity-mini" aria-hidden>
           {hasPhoto && <i>{image && <img src={image} alt="" />}</i>}
           <span><b/><em/></span>

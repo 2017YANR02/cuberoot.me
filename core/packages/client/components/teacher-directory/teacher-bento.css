@@ -180,7 +180,7 @@
 .teacher-bento-grid[data-reading] :is(.card-writing-profile, .card-writing-text) { max-width: 72ch; }
 .teacher-bento-grid[data-reading] .card-writing-cover { flex: none; height: min(280px, 30vh); }
 .teacher-bento-grid[data-reading] .identity-writing { height: auto; }
-.teacher-bento-tile textarea { field-sizing: content; overflow-y: clip; resize: none; }
+.teacher-bento-tile .card-writing-textarea { field-sizing: content; overflow-y: clip; resize: none; }
 .identity-fixed:has(.identity-writing) { min-height: min-content; }
 
 

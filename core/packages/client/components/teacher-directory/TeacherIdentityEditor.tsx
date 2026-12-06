@@ -30,8 +30,8 @@ export function TeacherIdentityEditor({ profile, language, busy, upload, edit }:
       </button>}
       <div className="identity-writing-text identity-card-copy">
         <label><span>{language === 'zh' ? t('中文名称', 'Chinese name') : t('英文名称', 'English name')}</span>
-          <input ref={nameRef} className="identity-name-input" value={profile[name]} maxLength={160} onChange={event => edit(name, event.target.value)} /></label>
-        <label><span>{t('所在城市', 'City')}</span><input value={profile[city]} maxLength={160} onChange={event => edit(city, event.target.value)} /></label>
+          <input ref={nameRef} className="identity-writing-field identity-name-input" value={profile[name]} maxLength={160} onChange={event => edit(name, event.target.value)} /></label>
+        <label><span>{t('所在城市', 'City')}</span><input className="identity-writing-field" value={profile[city]} maxLength={160} onChange={event => edit(city, event.target.value)} /></label>
       </div>
     </div>
   </div>;
