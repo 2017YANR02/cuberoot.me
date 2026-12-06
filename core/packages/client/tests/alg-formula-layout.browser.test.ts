@@ -179,8 +179,7 @@ async function measure(page: Page) {
         return { row: rect(row), value: rect(value), text: [r.x, r.y, r.width, r.height],
           icon: rect(row.querySelector('.alg-formula-body .alg-tag-symbol svg')),
           flames: row.querySelectorAll('.alg-formula-body .lucide-flame').length,
-          books: row.querySelectorAll('.alg-formula-body .lucide-book-open').length,
-          weight: getComputedStyle(value).fontWeight };
+          books: row.querySelectorAll('.alg-formula-body .lucide-book-open').length };
       }).sort((a, b) => a.row![1] - b.row![1]),
       braces: [...document.querySelectorAll('.f2l-solution-brace')].map(rect),
       bottom: document.querySelector('.alg-case-detail-ori-algs')!.getBoundingClientRect().bottom,
@@ -211,8 +210,11 @@ for (const { width, touch } of [{ width: 260, touch: true }, { width: 390, touch
       expect(editing).toEqual(normalWeightLayout);
       const dots = page.locator('.alg-editor-tools-toggle').first();
       expect(await dots.evaluate(el => getComputedStyle(el).opacity)).toBe(touch ? '1' : '0');
+      const input = page.locator('.alg-editor-input').first();
+      expect(await input.evaluate(el => getComputedStyle(el).fontWeight)).toBe('300');
       if (!touch) {
-        await page.locator('.alg-editor-input').first().hover();
+        await input.hover();
+        expect(await input.evaluate(el => getComputedStyle(el).fontWeight)).toBe('400');
         expect(await dots.evaluate(el => getComputedStyle(el).opacity)).toBe('1');
       }
       expect(reading.rows).toHaveLength(3);
