@@ -4,7 +4,7 @@ import { Suspense, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { parseAsInteger, parseAsString, parseAsStringEnum, useQueryStates } from 'nuqs';
 import { ContentSkeleton } from '@/components/ContentSkeleton';
-import { FunStatsLayout } from '@/components/FunStatsLayout';
+import { FunStatsLayout, type FunStatsGroup } from '@/components/FunStatsLayout';
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import MoreToggle, { MoreTogglePanel } from '@/components/MoreToggle';
 import PageHeading from '@/components/PageHeading';
@@ -76,13 +76,13 @@ function Leaderboards() {
   const response = useData<{ rows: StatRow[]; hasMore: boolean }>({
     view: 'fun-stats', stat: params.stat, source: params.source, event: pairs ? params.event : undefined, offset,
   });
-  const groups = [{ id: 'persons', label: t('选手', 'Competitors'), items: [
-    { id: 'most-events' as const, label: t('参赛项目最多的选手', 'Most events entered') },
-    { id: 'most-partnerships' as const, label: t('合作场次最多的双人搭档', 'Most contests as a pair') },
+  const groups: FunStatsGroup<typeof params.stat>[] = [{ id: 'persons', label: t('选手', 'Competitors'), items: [
+    { id: 'most-events', label: t('参赛项目最多的选手', 'Most events entered') },
+    { id: 'most-partnerships', label: t('合作场次最多的双人搭档', 'Most contests as a pair') },
   ] }, { id: 'events', label: t('项目', 'Events'), items: [
-    { id: 'most-competitors-by-event' as const, label: t('参与人数最多的非官方项目', 'Unofficial events with the most competitors') },
+    { id: 'most-competitors-by-event', label: t('参与人数最多的非官方项目', 'Unofficial events with the most competitors') },
   ] }, { id: 'contests', label: t('比赛', 'Contests'), items: [
-    { id: 'most-events-by-contest' as const, label: t('非官方项目最多的比赛', 'Contests with the most unofficial events') },
+    { id: 'most-events-by-contest', label: t('非官方项目最多的比赛', 'Contests with the most unofficial events') },
   ] }];
   return <main className="fun-stats">
     <PageHeading backHref="/contests" titleClassName="fun-stats-title">{t('趣味统计', 'Fun statistics')}</PageHeading>

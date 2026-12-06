@@ -1,14 +1,14 @@
 import type { ReactNode } from 'react';
 import { useT } from '@/hooks/useT';
 
-interface Group<T extends string> {
+export interface FunStatsGroup<T extends string> {
   id: string;
   label: string;
   items: { id: T; label: string }[];
 }
 
 export function FunStatsLayout<T extends string>({ groups, active, onSelect, children }: {
-  groups: Group<T>[]; active: T; onSelect: (value: T) => void; children: ReactNode;
+  groups: FunStatsGroup<T>[]; active: T; onSelect: (value: T) => void; children: ReactNode;
 }) {
   const t = useT();
   const label = t('榜单', 'Leaderboard');
