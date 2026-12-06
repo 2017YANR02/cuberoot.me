@@ -1,0 +1,288 @@
+.directory-editor-layout.directory-editor-layout--builder,
+.directory-editor-layout--builder .directory-form { display: block; width: 100%; min-width: 0; }
+.directory-editor-layout--builder [hidden] { display: none; }
+.profile-builder-toolbar, .profile-builder-actions, .profile-builder-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.profile-builder-toolbar { justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+.profile-builder-heading { gap: 12px; }
+.profile-builder-heading h2 { margin: 0; font-size: clamp(1.25rem, 2.4vw, 1.8rem); font-weight: 650; white-space: nowrap; }
+.profile-builder-heading span { color: var(--muted-foreground); font-size: .82rem; }
+.profile-builder-toolbar .profile-builder-actions :is(button, a) { white-space: nowrap; }
+.profile-builder-actions .directory-primary-button { position: relative; }
+.profile-builder-actions .directory-primary-button[data-dirty]::after {
+  content: "";
+  position: absolute;
+  inset-block-start: 6px;
+  inset-inline-end: 7px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--signal-warning);
+  pointer-events: none;
+}
+.bento-studio :is(button, input, textarea, a):focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.classic-studio-card { position: relative; padding: 14px; min-height: 60px; }
+.classic-studio-card[data-selected] { outline: 2px solid var(--ring); border-radius: 14px; }
+.classic-studio-card:is(:hover, :focus-within) .teacher-bento-grip { opacity: 1; }
+.card-writing { display: flex; flex-direction: column; height: 100%; min-width: 0; text-align: start; }
+.card-writing-text { display: grid; gap: 6px; padding: 16px; min-width: 0; }
+.card-writing :is(input, textarea) {
+  display: block; width: 100%; box-sizing: border-box; padding: 4px 2px; margin: 0; border: 0; border-radius: 3px;
+  background: transparent; color: var(--foreground); font: inherit; line-height: 1.45; caret-color: var(--accent);
+}
+.card-writing :is(input, textarea):focus { outline: none; box-shadow: inset 0 -1px var(--accent); }
+.card-writing :is(input, textarea)::placeholder { color: var(--faint-foreground); }
+.card-writing .card-writing-title { font-size: clamp(1rem, 2.8cqw, 1.45rem); font-weight: 650; line-height: 1.3; }
+.card-writing .card-writing-body { font-size: .92rem; resize: none; field-sizing: content; min-height: 2.8em; }
+.card-writing .card-writing-label { color: var(--accent); font-size: .85rem; }
+.card-writing-photo, .card-writing-media { min-height: 40px; width: 100%; max-height: 60%; flex: 1 1 auto; object-fit: contain; }
+.card-writing-media { overflow: hidden; }
+.card-writing-profile, .card-profile-record { padding: 16px; }
+.card-profile-record { max-width: 720px; margin: 0 auto 24px; }
+.bento-studio .directory-form-section { padding: 0; border: 0; margin: 0 0 12px; gap: 10px; }
+.bento-studio .directory-section-heading { margin: 0; }
+.bento-studio .directory-section-heading > span { display: none; }
+.bento-studio .directory-section-heading h2 { font-size: 1rem; }
+.card-writing-profile :is(.directory-form-grid, .directory-photo-editor) { grid-template-columns: minmax(0,1fr); }
+.studio-tools { position: sticky; z-index: 5; bottom: max(12px, env(safe-area-inset-bottom)); width: fit-content;
+  max-width: min(100%, 620px); box-sizing: border-box; margin: 24px auto 0; border-radius: 16px; background: var(--popover);
+  box-shadow: 0 4px 20px color-mix(in srgb, var(--foreground) 12%, transparent); }
+.studio-tool-row { display: flex; align-items: center; flex-wrap: wrap; justify-content: center; gap: 4px; padding: 6px; }
+.studio-tool-row .platform-button:not(.platform-button-primary) { border: 0; background: transparent; }
+.studio-tool-row .platform-button:is([aria-expanded=true], [aria-pressed=true], :hover):not(.platform-button-primary) { background: var(--accent-soft); color: var(--accent); }
+.studio-add-limit { display: inline-flex; cursor: not-allowed; border-radius: 8px; }
+.studio-add-limit > .platform-button:disabled { pointer-events: none; }
+.studio-add-limit:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.studio-language { display: inline-flex; align-items: center; padding: 2px; border-radius: 9px; background: var(--muted); }
+.studio-language button, .studio-layouts button, .studio-library button, .card-photo-upload {
+  border: 0; background: transparent; color: var(--foreground); cursor: pointer; font: inherit;
+}
+.studio-language button { min-height: 32px; padding-inline: 8px; font-size: .8rem; border-radius: 7px; }
+.studio-language button[aria-pressed=true], .studio-layouts button[aria-pressed=true] { background: var(--card); color: var(--accent); }
+.studio-shelf { padding: 14px 14px 8px; max-height: 42dvh; overflow: auto; overscroll-behavior: contain; }
+.studio-course-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.studio-course-controls > * { min-width: 0; max-width: 100%; }
+.studio-course-controls p { margin: 0; font-size: .82rem; }
+.studio-shelf > h3 { margin: 0 0 8px; font-size: .94rem; }
+.studio-library, .studio-layouts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
+.studio-library button, .studio-layouts button { padding: 10px 6px; border-radius: 10px; background: var(--muted); font-size: .85rem; min-width: 0; }
+.studio-library button { display: grid; justify-items: center; gap: 6px; }
+.studio-library svg { color: var(--accent); }
+.studio-library button:hover, .studio-layouts button:hover { background: var(--accent-soft); }
+.card-assets { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-width: 0; width: 100%; }
+.card-assets > *, .card-assets .card-photo-strip { min-width: 0; max-width: 100%; }
+.card-assets input { box-sizing: border-box; min-width: 0; width: 100%; }
+.card-assets :is(summary, .card-photo-spec) { overflow-wrap: anywhere; }
+.card-assets .more-toggle-summary { display: flex; align-items: center; gap: 4px; white-space: normal; }
+.card-assets .more-toggle-summary > svg { flex: none; margin-inline-start: 0; }
+.card-assets small { color: var(--destructive); }
+.card-photo-strip { display: flex; align-items: center; gap: 7px; overflow-x: auto; }
+.card-photo-upload, .card-photo-choice { position: relative; flex-shrink: 0; min-height: 48px; padding: 4px; border-radius: 8px; }
+.card-photo-upload { display: grid; justify-items: center; font-size: .75rem; }
+.card-photo-choice { padding: 0; border: 2px solid transparent; background: transparent; cursor: pointer; overflow: hidden; width: 52px; height: 48px; }
+.card-photo-choice[aria-pressed=true] { border-color: var(--accent); }
+.card-photo-choice img { width: 100%; height: 100%; object-fit: contain; }
+.card-photo-choice svg { position: absolute; right: 0; bottom: 0; color: var(--accent-foreground); background: var(--accent); border-radius: 50%; }
+.studio-tools .directory-form-error { padding: 6px 12px; }
+@media (max-width: 540px) {
+  .studio-tool-row .studio-device { display: none; }
+  .studio-tool-row { gap: 2px; }
+  .studio-tool-row .platform-button { padding-inline: 8px; }
+  .studio-library { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+.card-writing-profile { display: grid; gap: 10px; }
+.card-writing-profile label { min-width: 0; }
+.card-writing-profile .directory-field-control { width: 100%; }
+.card-writing-profile p { margin: 0; }
+.album-card-actions { display: flex; align-items: center; gap: 6px; }
+.card-writing-cover { position: relative; width: 100%; height: 60%; flex: 1 0 40px; min-height: 40px; max-height: 60%; }
+.teacher-bento-tile .card-writing-cover {
+  margin: var(--media-inset) var(--media-inset) 0; width: calc(100% - 2 * var(--media-inset));
+  border-radius: var(--media-radius); overflow: clip;
+}
+.card-writing-cover :is(.card-writing-photo, .card-writing-media) { display: block; width: 100%; height: 100%; max-height: none; }
+.card-writing-cover > button { position: absolute; inset: 0; display: flex; align-items: flex-end; padding: 8px; border: 0; background: transparent; cursor: pointer; }
+.card-writing-cover > button span { opacity: 0; padding: 3px 8px; border-radius: 6px; background: var(--card); color: var(--foreground); font-size: .75rem; }
+.card-writing-cover > button:is(:hover, :focus-visible) span { opacity: 1; }
+.identity-writing { display: grid; gap: 10px; align-content: center; min-height: 100%; padding: 14px; box-sizing: border-box; }
+.identity-writing-main { display: grid; grid-template-columns: auto minmax(0,1fr); gap: 12px; align-items: center; }
+.identity-upload { position: relative; display: grid; place-items: center; width: clamp(52px, 18cqw, 80px); aspect-ratio: 1;
+  border: 0; border-radius: 12px; padding: 0; background: var(--accent-soft); color: var(--accent); cursor: pointer; overflow: hidden; }
+.identity-upload img { width: 100%; height: 100%; object-fit: contain; }
+.identity-upload span { position: absolute; inset: auto 0 0; background: var(--popover); color: var(--foreground); font-size: .7rem; padding: 1px; }
+.identity-writing-text { display: grid; gap: 6px; }
+.identity-settings { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 16px; }
+.identity-writing label, .identity-writing .directory-form-select { min-width: 0; gap: 2px; }
+.identity-writing label > span, .identity-writing .directory-form-select > span { color: var(--muted-foreground); font-size: .75rem; }
+.identity-writing input { box-sizing: border-box; max-width: 100%; width: 100%; border: 0; border-bottom: 1px solid var(--border-default);
+  padding: 3px 0; background: transparent; color: var(--foreground); font: inherit; }
+.identity-writing input.identity-name-input { font-size: 1.1rem; font-weight: 650; }
+.identity-settings label { flex: 1 1 7em; max-width: 12em; }
+
+.bento-studio .identity-writing input:focus-visible { outline: 0; border-bottom-color: var(--accent); box-shadow: 0 1px var(--accent); }
+.directory-editor-mode { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; margin-bottom: 16px; }
+.directory-classic-avatar-actions { display: flex; align-items: center; gap: 8px; }
+@media (min-width: 481px) and (max-width: 820px) {
+  .directory-classic-avatar-actions { grid-column: 1; grid-row: 7; }
+}
+
+.profile-builder-heading h2 { font-size: clamp(1.13rem, 2vw, 1.4rem); }
+.profile-builder-toolbar > .profile-builder-actions { gap: 10px 12px; }
+.profile-builder-toolbar .directory-form-actions { margin: 0; }
+.bento-studio .bento-studio-canvas .teacher-profile { padding-block-end: 10px; }
+.studio-tools { max-width: min(100%, 720px); }
+.studio-shelf > .studio-quick-heading { margin-block-start: 14px; }
+.studio-quick-starts { display: flex; flex-wrap: wrap; gap: 5px; }
+.studio-quick-starts button {
+  display: inline-flex; align-items: center; gap: 5px; min-height: 32px; padding: 4px 8px; border: 0; border-radius: 8px;
+  background: transparent; color: var(--foreground); cursor: pointer; font: inherit; font-size: .82rem;
+}
+.studio-quick-starts button:hover { background: var(--accent-soft); }
+.studio-quick-starts svg { color: var(--accent); }
+.studio-settings { display: grid; gap: 10px 14px; }
+.studio-settings > div { display: grid; grid-template-columns: minmax(4em, auto) minmax(0, 1fr); align-items: center; gap: 6px 12px; }
+.studio-settings h3 { margin: 0; font-weight: 600; font-size: .82rem; }
+.studio-sizes, .studio-settings > div, .studio-tool-row > * { min-width: 0; max-width: 100%; }
+.studio-sizes { font-variant-numeric: tabular-nums; }
+.card-assets-fields { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; }
+.card-assets label { min-width: 0; }
+.card-writing[data-variant="editorial"] textarea { font-family: var(--font-serif); font-size: 1.1rem; }
+.card-writing[data-kind="section"] { justify-content: end; }
+.card-writing[data-kind="section"] .card-writing-text { padding: 2px; gap: 0; }
+.card-writing[data-kind="section"] .card-writing-body { min-height: 0; font-size: .82rem; padding-block: 0; }
+.classic-studio-card[data-tone] { padding: 0; }
+@media (max-width: 540px) {
+  .studio-settings > div { grid-template-columns: minmax(0,1fr); }
+  .studio-tool-row .studio-sizes { flex-basis: 100%; display: grid; justify-items: center; }
+  .card-assets-fields { grid-template-columns: minmax(0,1fr); }
+}
+
+
+.card-photo-spec { margin: 0; font-size: .8rem; color: var(--muted-foreground); }
+.card-photo-manager { display: grid; gap: 8px; min-width: 0; }
+.card-photo-manager .card-photo-strip { align-items: start; padding-block: 2px; }
+.card-photo-item { flex: 0 0 66px; display: grid; justify-items: center; gap: 3px; }
+.card-photo-orientation { color: var(--muted-foreground); font-size: .7rem; }
+.card-photo-order { display: flex; }
+.card-photo-order .platform-text-button { display: grid; place-items: center; width: 22px; min-height: 26px; padding: 0; }
+.card-photo-order .platform-text-button[aria-pressed="true"] { color: var(--accent); }
+.teacher-bento-tile:not([data-expanded]) .card-writing .card-writing-text {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  grid-template-rows: auto minmax(0, 1fr);
+  padding: var(--tile-padding);
+}
+.teacher-bento-tile:not([data-expanded]) .card-writing textarea.card-writing-body {
+  min-block-size: 0;
+  max-block-size: 100%;
+  overflow-y: auto;
+}
+.teacher-bento-tile:not([data-expanded]) .card-writing .card-writing-cover {
+  flex: 0 0 auto;
+  align-self: center;
+  block-size: auto;
+  max-block-size: 38cqh;
+  inline-size: min(calc(100% - 2 * var(--media-inset)), calc(38cqh * (var(--tile-photo-ratio))));
+  aspect-ratio: var(--tile-photo-ratio);
+}
+.teacher-bento-tile[data-shape="strip"]:not([data-expanded]) .card-writing .card-writing-cover { display: none; }
+
+.settings-dialog:has(> .teacher-photo-crop) {
+  width: min(100%, 620px);
+}
+.teacher-crop-canvas {
+  align-self: stretch;
+  height: min(46dvh, 380px);
+  min-width: 0;
+  background: var(--muted);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.teacher-crop-canvas > img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.teacher-crop-canvas:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.teacher-crop-canvas .cropper-view-box { outline-color: var(--accent); }
+.teacher-crop-canvas :is(.cropper-line, .cropper-point) { background-color: var(--accent); }
+.teacher-crop-hint, .teacher-crop-progress { color: var(--muted-foreground); font-size: .82rem; }
+.teacher-crop-hint { margin: 0; }
+.teacher-crop-controls, .teacher-crop-actions, .teacher-crop-zoom {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.teacher-crop-actions { align-self: stretch; justify-content: flex-end; }
+.teacher-crop-progress { margin-inline-end: auto; }
+.teacher-crop-zoom .platform-button { padding-inline: 9px; }
+
+
+.bento-studio { container: teacher-studio / inline-size; }
+.studio-workspace { min-width: 0; }
+.studio-inspector-layer { display: contents; }
+.resize-divider.studio-inspector-divider { display: none; }
+.studio-tools.studio-inspector {
+  width: 100%;
+  max-width: none;
+  max-height: min(48dvh, 540px);
+  overflow: auto;
+}
+.studio-inspector-heading {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--popover);
+}
+.studio-inspector-heading h3 { margin: 0; font-size: 1rem; }
+.studio-inspector-heading .profile-builder-actions { margin-inline-start: auto; }
+.studio-inspector-heading .platform-text-button.studio-delete-block { color: var(--destructive); }
+.studio-inspector .studio-shelf { max-height: none; overflow: visible; }
+.studio-inspector .studio-tool-row { justify-content: flex-start; }
+.studio-inspector .studio-sizes { flex-basis: 100%; justify-items: start; }
+.studio-inspector-fields { min-width: 0; padding: 0 12px; }
+.studio-inspector-fields .card-writing-profile, .studio-inspector-fields .card-writing-text { padding: 8px 0; }
+.studio-inspector-fields .card-writing { height: auto; }
+.studio-inspector-fields .card-writing-cover { flex: none; height: 138px; }
+.studio-inspector-fields .identity-writing-main { grid-template-columns: minmax(0, 1fr); }
+.studio-inspector-fields .identity-writing-text { min-width: 0; }
+.studio-inspector-fields .card-writing textarea { max-height: 25dvh; }
+
+.studio-workspace[data-inspecting] { position: relative; }
+/* anchored-panel: safe (TeacherBentoStudio positions the panel inside the workspace and caps its width) */
+.studio-workspace[data-inspecting] .studio-inspector-layer {
+  position: absolute;
+  inset: var(--studio-inspector-y, 0px) auto auto var(--studio-inspector-x, 0px);
+  z-index: 5;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: min(100%, calc(clamp(204px, var(--studio-inspector-width, 300px), 420px) + 12px));
+}
+.studio-workspace[data-inspecting] .studio-inspector-layer[data-side="right"] {
+  grid-template-columns: 12px minmax(0, 1fr);
+}
+.studio-workspace[data-inspecting] .studio-inspector-layer[data-side="left"] {
+  grid-template-columns: minmax(0, 1fr) 12px;
+}
+.studio-inspector-layer[data-side="left"] .studio-inspector-divider { grid-area: 1 / 2; }
+.studio-inspector-layer[data-side="left"] .studio-inspector { grid-area: 1 / 1; }
+.studio-inspector-layer:is([data-side="left"], [data-side="right"]) .resize-divider.studio-inspector-divider {
+  position: relative;
+  inset: auto;
+  display: grid;
+  place-items: center;
+  align-self: stretch;
+  width: 12px;
+  color: var(--muted-foreground);
+}
+.studio-tools.studio-inspector {
+  position: relative;
+  inset: auto;
+  margin: 0;
+}
+@container teacher-studio (width >= 760px) {
+  .studio-tools.studio-inspector { max-height: calc(100dvh - 104px); }
+  .studio-inspector .studio-settings > div, .studio-inspector .card-assets-fields { grid-template-columns: minmax(0, 1fr); }
+}

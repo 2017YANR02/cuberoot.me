@@ -99,7 +99,8 @@
   padding: 34px 0;
   border-bottom: 1px solid var(--border-default);
 }
-.directory-entry-heading h2 {
+.directory-entry > * { min-width: 0; }
+.directory-entry-heading :is(h1, h2) {
   margin: 9px 0 0;
   font-family: var(--font-serif);
   font-size: clamp(1.55rem, 3vw, 2.05rem);
@@ -260,4 +261,9 @@
   .directory-photo-editor { grid-template-columns: 84px minmax(0, 1fr); gap: 12px; }
   .directory-photo-editor > img { width: 84px; }
   .directory-form-section { margin-bottom: 32px; padding-bottom: 32px; }
+}
+
+.directory-entry[data-directory-kind="teacher"] :is(.directory-cover, .directory-gallery) img,
+.directory-editor-layout[data-directory-kind="teacher"] :is(.directory-preview-photo, .directory-photo-editor > img) {
+  object-fit: contain;
 }

@@ -3,6 +3,57 @@ import { apiUrl } from './api-base';
 import { metadataFromEntry } from './page-meta';
 import { fillPlatformParams, matchPlatformRoute } from './platform-routes';
 import { findShopDesign } from './shop-designs';
+import { teacherPortrait, type TeacherDirectoryEntry } from './teacher-directory-api';
+import { directoryContactGroups, directoryProfileNames, isDirectoryHttpUrl } from './teacher-directory-presentation';
+import { getTeacherProfile } from './teacher-profile-data';
+
+const teacherProfilePath = (id: number) => `/platform/teachers/${id}`;
+const teacherProfilePortrait = (entry: TeacherDirectoryEntry) => teacherPortrait(entry)?.url;
+
+function teacherProfileAlternates(id: number, lang: string) {
+  const path = teacherProfilePath(id);
+  const en = `https://cuberoot.me${path}`;
+  const zh = `https://cuberoot.me/zh${path}`;
+  return { canonical: lang === 'zh' ? zh : en, languages: { en, zh, 'x-default': en } };
+}
+
+export function teacherProfileJsonLd(entry: TeacherDirectoryEntry, lang: string) {
+  const names = directoryProfileNames(entry);
+  const name = lang === 'zh' ? names.zh : names.en;
+  const location = lang === 'zh' ? entry.locationZh || entry.locationEn : entry.locationEn || entry.locationZh;
+  const specialties = lang === 'zh' ? entry.specialtiesZh : entry.specialtiesEn;
+  const showContacts = (entry.profileLayout?.displayMode === 'classic' || entry.profileLayout?.blocks.some(block => block.kind === 'contact') !== false);
+  const showAbout = (entry.profileLayout?.displayMode === 'classic' || entry.profileLayout?.blocks.some(block => block.kind === 'about') !== false);
+  const sameAs = showContacts
+    ? [entry.website, ...directoryContactGroups(entry.contacts).social.flatMap(item => item.href ?? [])].filter(isDirectoryHttpUrl) : [];
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'Person',
+    name,
+    url: teacherProfileAlternates(entry.id, lang).canonical,
+    ...(teacherProfilePortrait(entry) ? { image: teacherProfilePortrait(entry) } : {}),
+    ...(location ? { address: { '@type': 'PostalAddress', addressLocality: location } } : {}),
+    ...(showAbout && { knowsAbout: specialties.length ? specialties : lang === 'zh' ? entry.specialtiesEn : entry.specialtiesZh }),
+    ...(sameAs.length ? { sameAs } : {}),
+  };
+}
+
+function teacherProfileMetadata(entry: TeacherDirectoryEntry, lang: string): Metadata {
+  const name = directoryProfileNames(entry);
+  const excerpt = (description: string) => Array.from(description.trim().replace(/\s+/g, ' ')).slice(0, 120).join('');
+  const metadata = metadataFromEntry({
+    title: { zh: `${name.zh} · 魔方讲师`, en: `${name.en} · Cube Instructor` },
+    ...((entry.profileLayout?.displayMode === 'classic' || entry.profileLayout?.blocks.some(block => block.kind === 'about') !== false) && {
+      description: { zh: excerpt(entry.descriptionZh || entry.descriptionEn), en: excerpt(entry.descriptionEn || entry.descriptionZh) },
+    }),
+  }, lang);
+  const image = teacherProfilePortrait(entry);
+  return {
+    ...metadata,
+    alternates: teacherProfileAlternates(entry.id, lang),
+    ...(image ? { openGraph: { ...metadata.openGraph, images: [image] }, twitter: { ...metadata.twitter, images: [image] } } : {}),
+  };
+}
 
 async function detailMetadata(id: string, resourceId: string | undefined) {
   const resources: Record<string, string> = { 'course-detail': 'courses', 'path-detail': 'paths', 'event-detail': 'events', 'news-detail': 'news', 'product-detail': 'products' };
@@ -31,6 +82,11 @@ async function detailMetadata(id: string, resourceId: string | undefined) {
 export async function platformPageMetadata(lang: string, segments: string[]): Promise<Metadata> {
   const match = matchPlatformRoute(segments);
   if (!match) return { robots: { index: false, follow: false } };
+  if (match.definition.id === 'teacher-detail') {
+    const profile = await getTeacherProfile(match.params.id);
+    if (profile?.kind === 'teacher') return teacherProfileMetadata(profile, lang);
+    if (!profile) return { ...metadataFromEntry({ title: match.definition.title }, lang), robots: { index: false, follow: false } };
+  }
 
   const noindex = match.definition.access !== 'public'
     || ['shop-cart', 'shop-checkout'].includes(match.definition.id)

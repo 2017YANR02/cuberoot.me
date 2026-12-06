@@ -30,8 +30,12 @@ export interface Msg {
 // Generic: defaults to string (`tr({ en, zh })`), but also selects a localized
 // value of any type — `tr(obj)` where obj is `{ en, zh }` returns the picked
 // branch, so `tr(card).title` / ReactNode branches work too.
-export function tr<T = string>(m: { en: T; zh: T }): T {
-  return normalizeLang(i18n.language) === 'en' ? m.en : m.zh;
+export function tr<T = string>(m: { en: T; zh: T }, lang: Lang | undefined): T;
+export function tr<T = string>(m: { en: T; zh: T }): T;
+export function tr(m: Msg): string;
+export function tr<T>(m: { en: T; zh: T }, lang?: Lang): T {
+  // Array.map(tr) passes its numeric index as the second argument.
+  return m[lang === 'zh' || lang === 'en' ? lang : normalizeLang(i18n.language)];
 }
 
 // Hook form: subscribes to language changes (re-renders on toggle) and returns

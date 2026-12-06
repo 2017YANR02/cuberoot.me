@@ -6,13 +6,16 @@ import { BadgeCheck, ExternalLink, EyeOff, GraduationCap, MapPin, Mic2, Pencil, 
 import AppLink from '@/components/AppLink';
 import { PlatformTeacherCourses } from '@/components/platform/PlatformTeacherCourses';
 import { PlatformInstructorCard } from '@/components/platform/PlatformInstructorCard';
+import type { TeacherProfileCourse, TeacherProfileScript } from '@/lib/teacher-profile-data';
+import PageBackLink from '@/components/PageBackLink';
+import { TeacherProfileOwnerAction } from './TeacherProfilePage';
 import BackHome from '@/components/BackHome';
 import { CompactSelect } from '@/components/CompactSelect';
 import PersonLink from '@/components/PersonLink';
 import SearchInput from '@/components/SearchInput';
 import { useIsAdmin, useOwnerKey } from '@/lib/auth-store';
 import { tr, useLang } from '@/i18n/tr';
-import { fetchMyTeacherDirectory, fetchTeacherDirectory, mergeTeacherDirectoryEntries, type TeacherDirectoryEntry } from '@/lib/teacher-directory-api';
+import { teacherPortrait, fetchMyTeacherDirectory, fetchTeacherDirectory, mergeTeacherDirectoryEntries, type TeacherDirectoryEntry } from '@/lib/teacher-directory-api';
 import { fetchTeacherLiveScripts, type TeacherLiveScript } from '@/lib/teacher-live-scripts-api';
 import { creatorProfileHrefForWcaId } from '@/lib/creator-profile';
 import { CONTACT_FIELDS, DIRECTORY_KINDS, URL_CONTACT_KEYS, directoryContactHref, directoryKindLabel, directoryModeLabel, directoryWebsiteLabel, localDirectoryTags, localDirectoryText } from '@/lib/teacher-directory-presentation';
@@ -20,48 +23,61 @@ import { LoadingIndicator } from '@/components/LoadingIndicator';
 import { usePlatformSearchBinding } from '@/lib/platform-navigation-context';
 import './teacher-directory.css';
 
-function DirectoryEntry({ entry, canEdit, isAdmin, scripts, showCourses }: { entry: TeacherDirectoryEntry; canEdit: boolean; isAdmin: boolean; scripts: TeacherLiveScript[]; showCourses: boolean }) {
-  const name = localDirectoryText(entry.nameZh, entry.nameEn);
+function DirectoryEntry({ entry, canEdit, isAdmin, scripts, showCourses, courses, primary = false }: { entry: TeacherDirectoryEntry; canEdit: boolean; isAdmin: boolean; scripts: TeacherProfileScript[]; showCourses: boolean; courses?: TeacherProfileCourse[]; primary?: boolean }) {
+  const lang = useLang();
+  const Heading = primary ? 'h1' : 'h2';
+  const name = localDirectoryText(entry.nameZh, entry.nameEn, lang);
   const alternateName = [entry.nameZh, entry.nameEn].find((candidate) => candidate && candidate !== name);
-  const location = localDirectoryText(entry.locationZh, entry.locationEn);
-  const tags = localDirectoryTags(entry.specialtiesZh, entry.specialtiesEn);
+  const location = localDirectoryText(entry.locationZh, entry.locationEn, lang);
+  const tags = localDirectoryTags(entry.specialtiesZh, entry.specialtiesEn, lang);
   const contacts = CONTACT_FIELDS.flatMap((field) => {
     const value = entry.contacts[field.key];
     return value ? [{ ...field, value, href: directoryContactHref(field.key, value) }] : [];
   });
-  const cover = entry.images.find((image) => image.kind === 'portrait') ?? entry.images[0];
+  const cover = teacherPortrait(entry) ?? entry.images.find(image => image.kind !== 'portrait');
   const gallery = entry.images.filter((image) => image.id !== cover?.id);
   const profileHref = creatorProfileHrefForWcaId(entry.wcaId);
 
   return (
-    <article className="directory-entry">
+    <article className="directory-entry" data-directory-kind={entry.kind}>
       <div className="directory-entry-heading">
         <div className="directory-entry-labels">
-          <span>{directoryKindLabel(entry.kind)}</span>
-          {entry.kind === 'teacher' && entry.instructorStatus === 'active' && <span className="directory-curated"><BadgeCheck size={14} />{tr({ zh: '认证讲师', en: 'Verified instructor' })}</span>}
-          {entry.kind === 'teacher' && entry.instructorStatus && entry.instructorStatus !== 'active' && <span className="directory-curated"><EyeOff size={14} />{tr({ zh: '未公开：讲师权限尚未生效', en: 'Not public: instructor access is inactive' })}</span>}
-          {entry.isCurated && <span className="directory-curated"><BadgeCheck size={14} />{tr({ zh: '站方录入', en: 'Curated' })}</span>}
-          {!entry.isVisible && <span className="directory-curated"><EyeOff size={14} />{tr({ zh: '仅自己可见', en: 'Only visible to you' })}</span>}
+          <span>{directoryKindLabel(entry.kind, lang)}</span>
+          {entry.kind === 'teacher' && entry.instructorStatus === 'active' && <span className="directory-curated"><BadgeCheck size={14} />{tr({ zh: '认证讲师', en: 'Verified instructor' }, lang)}</span>}
+          {entry.kind === 'teacher' && entry.instructorStatus && entry.instructorStatus !== 'active' && <span className="directory-curated"><EyeOff size={14} />{tr({ zh: '未公开：讲师权限尚未生效', en: 'Not public: instructor access is inactive' }, lang)}</span>}
+          {entry.isCurated && <span className="directory-curated"><BadgeCheck size={14} />{tr({ zh: '站方录入', en: 'Curated' }, lang)}</span>}
+          {!entry.isVisible && <span className="directory-curated"><EyeOff size={14} />{tr({ zh: '仅自己可见', en: 'Only visible to you' }, lang)}</span>}
         </div>
-        <h2>{profileHref ? <AppLink className="directory-profile-name" href={profileHref}>{name}</AppLink> : name}</h2>
+        <Heading>{profileHref ? <AppLink className="directory-profile-name" href={profileHref}>{name}</AppLink> : name}</Heading>
         {alternateName && <p className="directory-alt-name">{alternateName}</p>}
         {location && <p className="directory-location"><MapPin size={15} />{location}</p>}
         {canEdit && <div className="directory-owner-actions">{entry.kind === 'teacher' && !isAdmin
-          ? <AppLink href={entry.instructorStatus === 'active' ? '/platform/instructor/profile' : '/platform/teachers/apply'} prefetch={false} className="directory-edit-button"><Pencil size={15} />{tr({ zh: '讲师资料', en: 'Instructor profile' })}</AppLink>
-          : <><AppLink href={`/teachers/edit?id=${entry.id}`} prefetch={false} className="directory-edit-button"><Pencil size={15} />{tr({ zh: '编辑资料', en: 'Edit profile' })}</AppLink><AppLink href={`/teachers/scripts/manage?teacher=${entry.id}`} prefetch={false} className="directory-edit-button"><Mic2 size={15} />{tr({ zh: '管理话术', en: 'Manage scripts' })}</AppLink></>}</div>}
+          ? <AppLink href={entry.instructorStatus === 'active' ? '/platform/instructor/profile' : '/platform/teachers/apply'} prefetch={false} className="directory-edit-button"><Pencil size={15} />{tr({ zh: '讲师资料', en: 'Instructor profile' }, lang)}</AppLink>
+          : <><AppLink href={`/teachers/edit?id=${entry.id}`} prefetch={false} className="directory-edit-button"><Pencil size={15} />{tr({ zh: '编辑资料', en: 'Edit profile' }, lang)}</AppLink><AppLink href={`/teachers/scripts/manage?teacher=${entry.id}`} prefetch={false} className="directory-edit-button"><Mic2 size={15} />{tr({ zh: '管理话术', en: 'Manage scripts' }, lang)}</AppLink></>}</div>}
       </div>
       <div className="directory-entry-body">
-        {cover && <figure className="directory-cover"><img src={cover.url} alt={localDirectoryText(cover.captionZh, cover.captionEn) || name} />{localDirectoryText(cover.captionZh, cover.captionEn) && <figcaption>{localDirectoryText(cover.captionZh, cover.captionEn)}</figcaption>}</figure>}
-        <p className="directory-description">{localDirectoryText(entry.descriptionZh, entry.descriptionEn)}</p>
-        {tags.length > 0 && <div className="directory-tags" aria-label={tr({ zh: '擅长方向', en: 'Specialties' })}>{tags.map((tag) => <span key={tag}>{tag}</span>)}</div>}
-        {scripts.length > 0 && <div className="directory-scripts"><p>{tr({ zh: '直播话术', en: 'Livestream scripts' })}</p>{scripts.slice(0, 2).map((script) => <AppLink key={script.id} href={`/teachers/scripts/${script.id}`} prefetch={false}><Mic2 size={14} /><span>{localDirectoryText(script.titleZh, script.titleEn)}</span></AppLink>)}</div>}
-        <div className="directory-facts"><span><GraduationCap size={16} />{directoryModeLabel(entry.teachingMode)}</span>{profileHref && <AppLink href={profileHref} className="directory-link"><UserRound size={15} />{tr({ zh: '完整个人介绍', en: 'Full profile' })}</AppLink>}{entry.wcaId && <PersonLink wcaId={entry.wcaId} className="directory-link">WCA {entry.wcaId}</PersonLink>}{entry.website && <a className="directory-link" href={entry.website} target="_blank" rel="noreferrer">{directoryWebsiteLabel(entry.website)}<ExternalLink size={14} /></a>}</div>
-        {contacts.length > 0 && <div className="directory-contacts"><div className="directory-contact-list">{contacts.map(({ key, label, value, href }) => href ? <a key={key} className="directory-contact-item directory-link" href={href} target={URL_CONTACT_KEYS.has(key) ? '_blank' : undefined} rel={URL_CONTACT_KEYS.has(key) ? 'noreferrer' : undefined}><span className="directory-contact-label">{tr(label)}</span><span>{value}</span>{URL_CONTACT_KEYS.has(key) && <ExternalLink size={13} />}</a> : <span key={key} className="directory-contact-item"><span className="directory-contact-label">{tr(label)}</span><span>{value}</span></span>)}</div></div>}
-        {entry.kind === 'teacher' && <PlatformTeacherCourses teacherId={entry.id} inline={showCourses} />}
-        {gallery.length > 0 && <div className="directory-gallery">{gallery.map((image) => <figure key={image.id}><img src={image.url} alt={localDirectoryText(image.captionZh, image.captionEn) || name} />{localDirectoryText(image.captionZh, image.captionEn) && <figcaption>{localDirectoryText(image.captionZh, image.captionEn)}</figcaption>}</figure>)}</div>}
+        {cover && <figure className="directory-cover"><img src={cover.url} alt={localDirectoryText(cover.captionZh, cover.captionEn, lang) || name} />{localDirectoryText(cover.captionZh, cover.captionEn, lang) && <figcaption>{localDirectoryText(cover.captionZh, cover.captionEn, lang)}</figcaption>}</figure>}
+        <p className="directory-description">{localDirectoryText(entry.descriptionZh, entry.descriptionEn, lang)}</p>
+        {tags.length > 0 && <div className="directory-tags" aria-label={tr({ zh: '擅长方向', en: 'Specialties' }, lang)}>{tags.map((tag) => <span key={tag}>{tag}</span>)}</div>}
+        {scripts.length > 0 && <div className="directory-scripts"><p>{tr({ zh: '直播话术', en: 'Livestream scripts' }, lang)}</p>{scripts.slice(0, 2).map((script) => <AppLink key={script.id} href={`/teachers/scripts/${script.id}`} prefetch={false}><Mic2 size={14} /><span>{localDirectoryText(script.titleZh, script.titleEn, lang)}</span></AppLink>)}</div>}
+        <div className="directory-facts"><span><GraduationCap size={16} />{directoryModeLabel(entry.teachingMode, lang)}</span>{profileHref && <AppLink href={profileHref} className="directory-link"><UserRound size={15} />{tr({ zh: '完整个人介绍', en: 'Full profile' }, lang)}</AppLink>}{entry.wcaId && <PersonLink wcaId={entry.wcaId} className="directory-link">WCA {entry.wcaId}</PersonLink>}{entry.website && <a className="directory-link" href={entry.website} target="_blank" rel="noreferrer">{directoryWebsiteLabel(entry.website)}<ExternalLink size={14} /></a>}</div>
+        {contacts.length > 0 && <div className="directory-contacts"><div className="directory-contact-list">{contacts.map(({ key, label, value, href }) => href ? <a key={key} className="directory-contact-item directory-link" href={href} target={URL_CONTACT_KEYS.has(key) ? '_blank' : undefined} rel={URL_CONTACT_KEYS.has(key) ? 'noreferrer' : undefined}><span className="directory-contact-label">{tr(label, lang)}</span><span>{value}</span>{URL_CONTACT_KEYS.has(key) && <ExternalLink size={13} />}</a> : <span key={key} className="directory-contact-item"><span className="directory-contact-label">{tr(label, lang)}</span><span>{value}</span></span>)}</div></div>}
+        {entry.kind === 'teacher' && <PlatformTeacherCourses teacherId={entry.id} inline={showCourses} initialCourses={courses} />}
+        {gallery.length > 0 && <div className="directory-gallery">{gallery.map((image) => <figure key={image.id}><img src={image.url} alt={localDirectoryText(image.captionZh, image.captionEn, lang) || name} />{localDirectoryText(image.captionZh, image.captionEn, lang) && <figcaption>{localDirectoryText(image.captionZh, image.captionEn, lang)}</figcaption>}</figure>)}</div>}
       </div>
     </article>
   );
+}
+
+export function ClassicTeacherProfile({ entry, courses, scripts }: { entry: TeacherDirectoryEntry; courses: TeacherProfileCourse[]; scripts: TeacherProfileScript[] }) {
+  const lang = useLang();
+  return <div className="teachers-page teachers-page--platform" data-profile-mode="classic">
+    <div className="teacher-profile-back">
+      <PageBackLink fallback="/platform/teachers" label={tr({ zh: '返回讲师名录', en: 'Back to teachers' }, lang)} />
+      <TeacherProfileOwnerAction profileId={entry.id} />
+    </div>
+    <DirectoryEntry entry={entry} primary canEdit={false} isAdmin={false} showCourses courses={courses} scripts={scripts} />
+  </div>;
 }
 
 type DirectoryProps = { platform?: boolean; teacherId?: string };
@@ -188,8 +204,8 @@ function TeachersDirectoryClient({ platform: inPlatformShell = false, teacherId 
         ? <header className="platform-route-header platform-catalog-header"><div className="platform-route-heading">
           <h1>{catalogTitle}</h1>
           {!directoryLoading && !loadError && <span className="platform-catalog-result-count" role="status">{hasFilters
-            ? tr({ zh: `找到 ${filtered.length} 位讲师`, en: `Matching instructors: ${filtered.length}` })
-            : tr({ zh: `共 ${filtered.length} 位讲师`, en: `Instructors: ${filtered.length}` })}</span>}
+            ? tr({ zh: `找到 ${filtered.length} 位讲师`, en: `${filtered.length} matching ${filtered.length === 1 ? 'instructor' : 'instructors'}` })
+            : tr({ zh: `共 ${filtered.length} 位讲师`, en: `${filtered.length} ${filtered.length === 1 ? 'instructor' : 'instructors'}` })}</span>}
         </div></header>
         : <h1 className="sr-only">{catalogTitle}</h1>) : <header className="teachers-hero">
 
@@ -220,7 +236,7 @@ function TeachersDirectoryClient({ platform: inPlatformShell = false, teacherId 
         {!directoryLoading && !loadError && filtered.length === 0 && <div className={isCatalog ? undefined : "directory-state"}>
           {emptyCatalog ? <div className="platform-teacher-empty"><h2>{tr({ zh: '讲师陆续入驻中', en: 'More instructors are joining' })}</h2><AppLink className="platform-button platform-button-primary" href="/platform/courses" prefetch={false}>{tr({ zh: '浏览课程', en: 'Browse courses' })}</AppLink></div> : <p>{tr({ zh: '没有找到符合条件的资料。', en: 'No matching entries.' })}</p>}
         </div>}
-        {!showDetails && filtered.length > 0 ? <div className="platform-course-grid">{filtered.map(entry => <PlatformInstructorCard key={entry.id} teacher={entry} heading="h2" catalog />)}</div>
+        {!showDetails && filtered.length > 0 ? <div className="platform-course-catalog-grid">{filtered.map(entry => <PlatformInstructorCard key={entry.id} teacher={entry} heading="h2" catalog />)}</div>
           : filtered.map((entry) => <DirectoryEntry key={entry.id} entry={entry} isAdmin={isAdmin} canEdit={!inPlatformShell && (isAdmin || myIds.has(entry.id))} scripts={scriptsByEntry.get(entry.id) ?? []} showCourses={inPlatformShell} />)}
       </section>
     </Container>

@@ -1,0 +1,236 @@
+import { describe, expect, it } from 'vitest';
+import { TEACHER_PROFILE_BLOCK_LIMIT, withTeacherIdentity, normalizeTeacherProfileLayout, teacherIdentityCard, teacherIdentityImageIds, teacherWidgetSource, type TeacherProfileBlock, type TeacherProfileLayout } from '@cuberoot/shared/platform';
+import { applyIdentityPreset, identityLayout, identityPhotoAspect, identityStory, identityPreset, identitySize, nearestIdentityPreset, applyGrid, blockSizeLimits, recommendedSizes, tileContentSpec, tilePhotoDimensions, tileSize, moveGridItem, overlap, profileGrid } from '@/lib/teacher-bento-layout';
+
+const blocks: TeacherProfileBlock[] = [{ kind: 'about' }, { kind: 'courses' }, { kind: 'teaching' }, { kind: 'contact' }];
+
+describe('instructor Bento layout', () => {
+  it('pins the moved card, resolves collisions and saves desktop and mobile independently', () => {
+    const start = profileGrid(blocks, 4);
+    const moved = moveGridItem(start, 'courses', { x: 0, y: 0, w: 3, h: 1.5 }, 4);
+    expect(moved.find(item => item.id === 'courses')).toMatchObject({ x: 0, y: 0, w: 3, h: 1.5 });
+    expect(moved.some((a, i) => moved.slice(i + 1).some(b => overlap(a, b)))).toBe(false);
+    const wide = applyGrid(blocks, moved, 4);
+    const small = moveGridItem(profileGrid(wide, 2), 'courses', { w: 1, x: 1, y: .5 }, 2);
+    const saved = normalizeTeacherProfileLayout({ template: 'bento', blocks: applyGrid(wide, small, 2) });
+    expect(profileGrid(saved!.blocks, 4)).toEqual(moved);
+    expect(profileGrid(saved!.blocks, 2)).toEqual(small);
+    expect(blocks[0].grid).toBeUndefined();
+  });
+
+  it('stores the published mode independently of canvas geometry', () => {
+    const layout = { template: 'bento', blocks: applyGrid(blocks, profileGrid(blocks, 4), 4) };
+    for (const displayMode of ['classic', 'canvas']) {
+      const selected = { ...layout, displayMode };
+      expect(normalizeTeacherProfileLayout(selected)).toEqual(selected);
+    }
+    expect(normalizeTeacherProfileLayout({ ...layout, displayMode: 'unsupported' })).toBeNull();
+  });
+
+  it('rejects invalid stored geometry and preserves existing layouts without coordinates', () => {
+    const old = { template: 'magazine', blocks };
+    expect(normalizeTeacherProfileLayout(old)).toEqual(old);
+    for (const grid of [{ x: 3, y: 0, w: 2, h: 1 }, { x: 0, y: Infinity, w: 1, h: 1 }, { x: 0, y: 0, w: 1, h: .2 }]) {
+      expect(normalizeTeacherProfileLayout({ template: 'bento', blocks: [{ kind: 'about', grid }] })).toBeNull();
+    }
+  });
+});
+
+describe('teacher profile primitives', () => {
+  it.each([
+    ['github', 'https://github.com/octocat'], ['map', '31.23, 121.47'],
+    ['photo', 'https://youtu.be/M7lc1UVf-VE'], ['music', 'https://open.spotify.com/track/123'],
+  ])('retains the %s source when saving the layout', (kind, source) => {
+    const block = { id: 'card', kind, source, titleZh: '', titleEn: '', bodyZh: '', bodyEn: '' };
+    expect(normalizeTeacherProfileLayout({ template: 'bento', blocks: [block] })?.blocks).toEqual([{ ...block, kind: 'embed' }]);
+  });
+  it.each([
+    ['map', '100, 0'], ['github', 'not/a/profile'], ['music', 'http://example.com/player'],
+    ['photo', 'javascript:alert(1)'],
+  ])('rejects an invalid %s source', (kind, source) => {
+    const block = { id: 'card', kind, source, titleZh: '', titleEn: '', bodyZh: '', bodyEn: '' };
+    expect(normalizeTeacherProfileLayout({ template: 'bento', blocks: [block] })).toBeNull();
+  });
+});
+
+it('upgrades a full legacy layout with a single independently positioned identity card', () => {
+  const blocks = Array.from({ length: TEACHER_PROFILE_BLOCK_LIMIT }, (_, i) =>
+    ({ kind: 'card' as const, id: String(i), titleZh: '', titleEn: '', bodyZh: '', bodyEn: '' }));
+  const layout = withTeacherIdentity({ template: 'bento', blocks });
+  expect(layout.blocks.slice(1)).toEqual(blocks);
+  expect(withTeacherIdentity(layout)).toBe(layout);
+  expect(normalizeTeacherProfileLayout(layout)).toEqual(layout);
+  expect(normalizeTeacherProfileLayout({ ...layout, blocks: [...layout.blocks, { kind: 'identity' }] })).toBeNull();
+  expect(normalizeTeacherProfileLayout({ ...layout, blocks: [...blocks, { kind: 'contact' }] })).toBeNull();
+});
+
+it('preserves an explicit identity removal across reload and clears it when the card returns', () => {
+  const layout: TeacherProfileLayout = { template: 'bento', blocks: [{ kind: 'about' }], identityHidden: true };
+  const saved = normalizeTeacherProfileLayout(JSON.parse(JSON.stringify(layout)))!;
+  expect(withTeacherIdentity(saved)).toEqual(layout);
+  expect(normalizeTeacherProfileLayout({ ...saved, blocks: [...saved.blocks, { kind: 'identity' }] })).toEqual({
+    template: 'bento', blocks: [{ kind: 'about' }, { kind: 'identity' }],
+  });
+});
+
+it('keeps the desktop and mobile dimensions selected by a shortcut', () => {
+  const initial = withTeacherIdentity({ template: 'bento', blocks });
+  const portrait = applyIdentityPreset(initial.blocks, 'feature').map(block =>
+    block.kind === 'identity' ? { ...block, avatarId: 91 } : block);
+  const text = applyIdentityPreset(portrait, 'signature');
+  const saved = normalizeTeacherProfileLayout({ ...initial, blocks: text })!;
+  expect(saved.blocks.find(block => block.kind === 'identity')).toMatchObject({ preset: 'signature', avatarId: 91 });
+  for (const cols of [2, 4] as const) {
+    const panel = profileGrid(portrait, cols).find(item => item.id === 'identity')!;
+    expect(panel).toMatchObject(identitySize('feature', cols));
+    const items = profileGrid(saved.blocks, cols);
+    expect(items.find(item => item.id === 'identity')).toMatchObject({ w: 1, h: 1 });
+    expect(items.some((a, i) => items.slice(i + 1).some(b => overlap(a, b)))).toBe(false);
+  }
+  expect(nearestIdentityPreset(2.8, 1.9, 4)).toBe('feature');
+  expect(identityPreset({ kind: 'identity', grid: { x: 0, y: 0, w: 2, h: 1 } })).toBe('byline');
+  expect(normalizeTeacherProfileLayout({ ...initial, blocks: [{ kind: 'identity', preset: 'arbitrary' }] })).toBeNull();
+});
+
+it('saves free identity dimensions independently and derives its composition from each viewport', () => {
+  const initial = withTeacherIdentity({ template: 'bento', blocks });
+  const wide = moveGridItem(profileGrid(initial.blocks, 4), 'identity', { w: 4, h: .5 }, 4);
+  const small = moveGridItem(profileGrid(initial.blocks, 2), 'identity', { w: 1, h: 3 }, 2);
+  const saved = normalizeTeacherProfileLayout({ ...initial, blocks: applyGrid(applyGrid(initial.blocks, wide, 4), small, 2) })!;
+  const identity = saved.blocks.find(block => block.kind === 'identity')!;
+  expect(identity).toMatchObject({ grid: { w: 4, h: .5 }, mobileGrid: { w: 1, h: 3 } });
+  expect(profileGrid(saved.blocks, 4).find(item => item.id === 'identity')).toMatchObject({ w: 4, h: .5 });
+  expect(profileGrid(saved.blocks, 2).find(item => item.id === 'identity')).toMatchObject({ w: 1, h: 3 });
+  expect(identityLayout(tileSize({ w: 4, h: .5 }), identity)).toBe('strip');
+  expect(identityLayout(tileSize({ w: 1, h: 3 }), identity)).toBe('portrait');
+  expect(identityLayout(tileSize({ w: 4, h: 3 }), { kind: 'identity', variant: 'editorial' })).toBe('essay');
+  expect(profileGrid([{ kind: 'identity', grid: { x: 0, y: 0, w: 1, h: .5 } }], 4)[0]).toMatchObject({ w: 1, h: 1 });
+});
+
+it('keeps legacy photo references and validates new identity photo IDs and dimensions', () => {
+  const legacy = { template: 'bento', blocks: [{ kind: 'identity', preset: 'byline', avatarId: null }] };
+  expect(normalizeTeacherProfileLayout(legacy)).toEqual(legacy);
+  const hydrated = { ...legacy, blocks: [{ ...legacy.blocks[0], avatarId: 12, photoIds: [12, 29], variant: 'cover' }],
+    photoMeta: { 12: { w: 800, h: 1200 }, 29: { w: 1200, h: 750 } } };
+  expect(normalizeTeacherProfileLayout(hydrated)).toEqual(hydrated);
+  for (const photoIds of [[1, 2, 3, 4, 5, 6, 7], [-1], [3.5], ['12']]) {
+    expect(normalizeTeacherProfileLayout({ ...legacy, blocks: [{ ...legacy.blocks[0], photoIds }] })).toBeNull();
+  }
+  for (const photoMeta of [{ 12: { w: 0, h: 15 } }, { 12: { w: 10, h: 4.2 } }, { 'bad-id': { w: 2, h: 3 } }, []]) {
+    expect(normalizeTeacherProfileLayout({ ...legacy, photoMeta })).toBeNull();
+  }
+});
+
+it('keeps legacy content, IDs, media, destinations and placements when migrating to primitives', () => {
+  const text = { titleZh: '标题', titleEn: 'Title', bodyZh: '正文', bodyEn: 'Text' };
+  const grid = { x: 0, y: 0, w: 2, h: 1.5 };
+  const legacy = [
+    { ...text, id: 'story', kind: 'story', imageId: 2, grid },
+    { ...text, id: 'photo', kind: 'photo', imageId: 3 },
+    { ...text, id: 'quote', kind: 'quote' },
+    { ...text, id: 'action', kind: 'action', href: '/platform/teachers', labelEn: 'Teachers' },
+    { ...text, id: 'heading', kind: 'heading' },
+  ];
+  const layout = normalizeTeacherProfileLayout({ template: 'bento', blocks: legacy });
+  expect(layout?.blocks).toEqual([
+    { ...legacy[0], kind: 'card' }, { ...legacy[1], kind: 'card', variant: 'cover' },
+    { ...legacy[2], kind: 'card', variant: 'editorial' }, { ...legacy[3], kind: 'card' }, { ...legacy[4], kind: 'section' },
+  ]);
+  expect(normalizeTeacherProfileLayout(layout)).toEqual(layout);
+});
+
+it('validates independent content slots, tone and page style through round trips', () => {
+  const card = { kind: 'card', id: 'metric', titleZh: '', titleEn: 'My record', bodyZh: '', bodyEn: '', tone: 'ghost',
+    variant: 'metric', align: 'end', eyebrowEn: 'Competition', icon: 'metric', metric: 'Sub-10', imageIds: [2, 3],
+    href: '/wca', source: 'https://example.com/image.webp' };
+  const identity = { kind: 'identity', preset: 'feature', tone: 'tinted', showIntro: false, showSpecialties: true };
+  const pageStyle = { preset: 'glass', density: 'airy', radius: 'round', accent: 'forest' };
+  const layout = { template: 'bento', pageStyle, blocks: [identity, card] };
+  expect(normalizeTeacherProfileLayout(layout)).toEqual(layout);
+  expect(normalizeTeacherProfileLayout({ ...layout, pageStyle: { radius: 'huge' } })).toBeNull();
+  expect(normalizeTeacherProfileLayout({ ...layout, blocks: [{ ...identity, tone: 'ghost' }] })).toBeNull();
+  expect(normalizeTeacherProfileLayout({ ...layout, blocks: [{ ...card, imageIds: [0] }] })).toBeNull();
+});
+
+it('recognizes actual sources and uses a bookmark for unrelated HTTPS URLs', () => {
+  const examples = [
+    ['31.23, 121.47', 'map'], ['https://www.openstreetmap.org/#map=14/31.23/121.47', 'map'],
+    ['octocat', 'github'], ['https://example.test/demo.ogg', 'audio'], ['https://example.test/clip.mp4', 'video'],
+    ['https://youtu.be/M7lc1UVf-VE', 'embed'], ['https://example.test/lesson.webp', 'image'],
+    ['https://www.youtube.com.example.com/embed/M7lc1UVf-VE', 'link'],
+  ];
+  for (const [url, type] of examples) expect(teacherWidgetSource(url)?.type).toBe(type);
+  expect(teacherWidgetSource('https://alice:secret@example.test')).toBeNull();
+});
+
+it('classifies each breakpoint footprint and clamps control and media sizes', () => {
+  expect([[2,.5], [3,1], [1,1], [2,1], [1,2], [2,2], [3,1.5], [3,2], [4,2], [3,4], [4,1.5], [4,.5]].map(([w,h]) => {
+    const { shape, tier } = tileSize({ w, h });
+    return [shape, tier];
+  })).toEqual([
+    ['strip', 'xs'], ['landscape', 'md'], ['compact', 'xs'], ['landscape', 'sm'], ['portrait', 'sm'],
+    ['square', 'md'], ['landscape', 'md'], ['landscape', 'lg'], ['landscape', 'xl'], ['portrait', 'xl'], ['landscape', 'lg'], ['strip', 'sm'],
+  ]);
+  const empty = { id: 'media', titleZh: '', titleEn: '', bodyZh: '', bodyEn: '' };
+  const audio = { ...empty, kind: 'embed' as const, source: 'https://example.test/song.mp3' };
+  const map = { ...empty, kind: 'embed' as const, source: '31.23, 121.47' };
+  const cover = { ...empty, kind: 'card' as const, variant: 'cover' as const };
+  const section = { ...empty, kind: 'section' as const };
+  expect(profileGrid([{ ...audio, grid: { x: 0, y: 0, w: 2, h: 3 } }], 4)[0].h).toBe(3);
+  expect(profileGrid([{ ...map, grid: { x: 0, y: 0, w: 2, h: .5 } }], 4)[0]).toMatchObject({ w: 2, h: .5 });
+  expect(recommendedSizes(map, 4)).toContainEqual({ w: 2, h: .5 });
+  expect(profileGrid([{ ...section, mobileGrid: { x: 1, y: 0, w: 1, h: 3 } }], 2)[0]).toMatchObject({ x: 0, w: 2, h: 1 });
+  expect(blockSizeLimits(cover, 4).minH).toBe(1);
+  expect(recommendedSizes(audio, 2)).toEqual([{ w: 1, h: 1 }, { w: 2, h: .5 }, { w: 2, h: 1 }, { w: 1, h: 2 }]);
+});
+
+it('recommends photo dimensions from the current card shape', () => {
+  const wide = tileContentSpec({ w: 2, h: 1.5 });
+  const mobile = tileContentSpec({ w: 1, h: 2 });
+  expect(tilePhotoDimensions(wide.photo)).toEqual([800, 1200]);
+  expect(tilePhotoDimensions(mobile.photo)).toEqual([960, 1200]);
+  expect(tilePhotoDimensions([3, 1.5])).toEqual([1200, 600]);
+  expect(tileContentSpec({ w: 2, h: 1 }).photo).toEqual([1, 1]);
+  expect(tileContentSpec({ w: 2, h: .5 }).photo).toEqual([1, 1]);
+});
+
+it('selects the identity composition and fixed ratio for each footprint', () => {
+  const sizes = [[4,.5], [1,1], [4,1], [1,2], [3,3], [4,1.5], [4,2]];
+  expect(sizes.map(([w,h]) => identityLayout(tileSize({w,h})))).toEqual([
+    'strip', 'compact', 'byline', 'portrait', 'square', 'feature', 'showcase',
+  ]);
+  expect(identityPhotoAspect('square', { w: 3, h: 3 })).toEqual([16,10]);
+  expect(identityPhotoAspect('feature', { w: 4, h: 1.5 })).toEqual([3,4]);
+  expect(identityPhotoAspect('cover', { w: 4, h: 1.5 })).toEqual([4,1.5]);
+  const portrait = tileSize({w:1,h:2});
+  expect(identityStory(portrait, {kind:'identity',showIntro:true}, true).showIntro).toBe(false);
+  expect(identityStory(tileSize({w:4,h:1}), undefined, true).showIntro).toBe(true);
+  expect(identityStory(tileSize({w:3,h:3}), {kind:'identity',showSpecialties:false}, true).showSpecialties).toBe(false);
+  const text = applyIdentityPreset([{kind:'identity',variant:'cover'}], 'essay');
+  expect(text[0]).toMatchObject({variant:'editorial'});
+  expect(applyIdentityPreset(text, 'feature')[0]).toMatchObject({variant:'auto'});
+});
+
+it('validates independently assigned identity photos and preserves an explicitly empty slot map', () => {
+  const layout = (stylePhotos: unknown, showcaseExtras: unknown = []) => ({
+    template:'bento', blocks:[{kind:'identity', avatarId:7, photoIds:[8], stylePhotos, showcaseExtras}],
+  });
+  expect(normalizeTeacherProfileLayout(layout({}, [3,3,4]))?.blocks[0]).toMatchObject({avatarId:7,photoIds:[8],stylePhotos:{},showcaseExtras:[3,4]});
+  expect(normalizeTeacherProfileLayout(layout({square:11,byline:12}))).toEqual(layout({square:11,byline:12}));
+  const removed = normalizeTeacherProfileLayout(layout({square:11,byline:null}, [13]));
+  const identity = teacherIdentityCard(removed);
+  expect(identity?.stylePhotos).toEqual({square:11,byline:null});
+  expect(teacherIdentityImageIds(identity)).toEqual([7,8,11,13]);
+  for (const map of [{essay:1}, {square:-2}, {strip:2.5}, [1], null]) expect(normalizeTeacherProfileLayout(layout(map))).toBeNull();
+  expect(normalizeTeacherProfileLayout(layout({}, [1,2,3]))).toBeNull();
+});
+
+it('round-trips both canvas surfaces and leaves old layouts without a surface', () => {
+  const layout = { template: 'bento', blocks: [{ kind: 'identity' }, { kind: 'about' }] };
+  expect(normalizeTeacherProfileLayout(layout)).toEqual(layout);
+  for (const surface of ['cards', 'seamless']) {
+    const styled = { ...layout, pageStyle: { surface, density: 'compact' } };
+    expect(normalizeTeacherProfileLayout(styled)).toEqual(styled);
+  }
+  expect(normalizeTeacherProfileLayout({ ...layout, pageStyle: { surface: 'outline' } })).toBeNull();
+});

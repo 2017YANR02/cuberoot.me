@@ -12,7 +12,6 @@ import WcaEventSelector from '@/components/WcaEventSelector';
 import { CompactSelect } from '@/components/CompactSelect';
 import { VisualCube } from '@/components/VisualCube';
 import { tr } from '@/i18n/tr';
-import type { PreparedImageUpload } from '@/lib/image-upload';
 import { readPhoto, type PhotoImage as Photo } from '@/lib/cube-photo/image';
 import type { PhotoPuzzle } from '@/lib/cube-photo/puzzle-geometry';
 import { loadAssistantAttachment } from '@/lib/site-assistant-images';
@@ -63,7 +62,7 @@ export function CubePhotoTool({ topbar }: { topbar?: ReactNode }) {
     const version = generation.current;
     void loadAssistantAttachment(id, controller.signal).then(image => {
       if (controller.signal.aborted || version !== generation.current) return;
-      void upload(undefined, { dataB64: image.data, mime: image.mediaType, previewUrl: `data:${image.mediaType};base64,${image.data}` });
+      void upload(undefined, { previewUrl: `data:${image.mediaType};base64,${image.data}` });
     }).catch(() => {
       if (!controller.signal.aborted && version === generation.current) setError(tr({ zh: '无法读取会话图片，请登录原账号或重新选择照片。', en: 'Could not read the chat image. Sign in to its owner account or choose a photo.' }));
     });
@@ -89,7 +88,7 @@ export function CubePhotoTool({ topbar }: { topbar?: ReactNode }) {
     });
   }
 
-  async function upload(file?: File, saved?: PreparedImageUpload) {
+  async function upload(file?: File, saved?: { previewUrl: string }) {
     if (!file && !saved) return;
     setRecognized(false);
     const version = ++generation.current;

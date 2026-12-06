@@ -469,7 +469,7 @@ export function PlatformResourceRouteView({
   const navigation = inPlatformShell && !courseDetail && !courseClassroom
     ? platformNavigationState(`/platform/${fillPlatformParams(definition.pattern, params)}`) : null;
   const workspaceRoutes = navigation ? platformWorkspaceRoutes(definition, Boolean(user), isAdmin) : [];
-  const headingInNavigation = navigation?.secondary === definition.id || workspaceRoutes.some(item => item.id === definition.id);
+  const headingInNavigation = (inPlatformShell && instructorProfile) || navigation?.secondary === definition.id || workspaceRoutes.some(item => item.id === definition.id);
   const showAreaTitle = !activityManagementHref && definition.area !== 'discover' && !inviteManager && !orderPage && !courseCatalog && areaTitle !== pageTitle
     && !(inPlatformShell && definition.area === 'instructor' && definition.id !== 'teacher-apply' && !instructorCourseEditor)
     && !navigation?.primary && workspaceRoutes.length === 0;

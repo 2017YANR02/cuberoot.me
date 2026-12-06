@@ -1,0 +1,217 @@
+.platform-application-flow.platform-domain-stack:has(.bento-studio),
+.platform-instructor-studio .platform-instructor-studio-main:has(.bento-studio) { max-width: 1400px; min-width: 0; }
+.bento-studio { min-width: 0; }
+.bento-studio .bento-studio-canvas { width: 100%; padding: 0 0 96px; background: transparent; }
+.bento-studio-canvas[data-phone] { max-width: 390px; margin-inline: auto; }
+.teacher-profile[data-template="bento"] { max-width: 1240px; padding-inline: 0; }
+.teacher-profile[data-template="bento"]::before { display: none; }
+.teacher-profile[data-template="bento"] .teacher-profile-layout { grid-template-columns: minmax(155px, .8fr) minmax(0, 3.2fr); gap: clamp(20px, 3vw, 44px); }
+.teacher-bento-host { container: bento / inline-size; min-width: 0; }
+.teacher-bento-grid {
+  --bento-columns: 4;
+  --tile-gap: var(--profile-gap-wide);
+  --tile-pitch: calc((100cqw + var(--tile-gap)) / var(--bento-columns));
+  --visible-rows: var(--canvas-rows);
+  position: relative;
+  height: max(0px, calc(var(--visible-rows) * var(--tile-pitch) - var(--tile-gap)));
+}
+.teacher-bento-tile, .teacher-profile-section[data-tone], .classic-studio-card[data-tone] {
+  --tile-fill: var(--profile-fill);
+  --tile-border: var(--profile-card-border);
+  --tile-shadow: var(--profile-card-shadow);
+  border: 1px solid var(--tile-border);
+  border-radius: var(--card-radius);
+  background: var(--tile-fill);
+  box-shadow: var(--tile-shadow);
+  color: var(--foreground);
+}
+.teacher-profile [data-tone="tinted"] {
+  --tile-fill: color-mix(in srgb, var(--profile-accent) var(--profile-tint-weight), var(--muted));
+  --tile-border: color-mix(in srgb, var(--border-default) 75%, transparent);
+  --tile-shadow: none;
+}
+.teacher-profile [data-tone="inverted"] {
+  --foreground: var(--profile-inverse-ink);
+  --card: var(--profile-inverse-fill);
+  --card-foreground: var(--foreground);
+  --muted-foreground: color-mix(in srgb, var(--foreground) 76%, var(--card));
+  --faint-foreground: var(--muted-foreground);
+  --profile-accent: var(--profile-inverse-accent);
+  --accent: var(--profile-accent);
+  --accent-foreground: var(--card);
+  --accent-soft: color-mix(in srgb, var(--accent) 18%, var(--card));
+  --muted: color-mix(in srgb, var(--foreground) 11%, var(--card));
+  --secondary: var(--muted);
+  --secondary-foreground: var(--foreground);
+  --border-default: color-mix(in srgb, var(--foreground) 26%, var(--card));
+  --border-strong: color-mix(in srgb, var(--foreground) 54%, var(--card));
+  --input: var(--border-default);
+  --ring: var(--accent);
+  --tile-fill: var(--profile-inverse-fill);
+  --tile-border: var(--border-default);
+  --profile-chart-filter: var(--profile-inverse-chart-filter);
+}
+.teacher-profile [data-tone="ghost"] { --tile-fill: transparent; --tile-border: transparent; --tile-shadow: none; }
+.teacher-bento-tile[data-profile-kind="section"] { --tile-fill: transparent; --tile-border: transparent; --tile-shadow: none; }
+.teacher-bento-tile:not([data-profile-kind="section"], [data-expanded]) { container: tile / size; }
+.teacher-bento-tile {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  scroll-margin-top: 80px;
+}
+.teacher-bento-grid > :is(.teacher-bento-tile, .teacher-bento-add) {
+  --x: var(--tile-x); --y: var(--tile-y); --w: var(--tile-w); --h: var(--tile-h);
+  position: absolute;
+  box-sizing: border-box;
+  width: var(--live-width, calc(var(--w) * var(--tile-pitch) - var(--tile-gap)));
+  height: var(--live-height, calc(var(--h) * var(--tile-pitch) - var(--tile-gap)));
+}
+.teacher-bento-grid > :is(.teacher-bento-tile, .teacher-bento-add) {
+  inset: 0 auto auto 0;
+  z-index: 1;
+  translate: var(--live-left, calc(var(--x) * var(--tile-pitch))) var(--live-top, calc(var(--y) * var(--tile-pitch)));
+}
+.teacher-bento-face {
+  isolation: isolate;
+  --tile-padding: clamp(10px, calc(5.6cqw * var(--profile-spacing)), 28px);
+  --media-inset: min(clamp(6px, 2.9cqw, 14px), calc(var(--card-radius) - 2px));
+  --media-radius: calc(var(--card-radius) - var(--media-inset));
+  --tile-title-size: clamp(1rem, 5.3cqw, 1.55rem);
+  --tile-body-size: clamp(.82rem, 3.7cqw, 1rem);
+  height: 100%;
+  overflow: clip;
+  border-radius: inherit;
+}
+.teacher-bento-grid[data-editing] .teacher-bento-tile:is(:hover, :focus-within, [data-selected], [data-resizing]) {
+  outline: 2px solid color-mix(in srgb, var(--ring) 72%, transparent);
+  outline-offset: 2px;
+}
+.teacher-bento-hit, .teacher-bento-grip {
+  position: absolute; border: 0; cursor: grab; touch-action: none; background: transparent; color: var(--foreground);
+}
+.teacher-bento-hit { inset: 0; z-index: 1; border-radius: inherit; width: 100%; height: 100%; }
+.teacher-bento-grip {
+  z-index: 2;
+  display: grid; place-items: center; border-radius: 50%; width: 30px; height: 30px;
+  inset: 6px 7px auto auto; opacity: 0; background: var(--tile-fill, var(--card));
+}
+.teacher-bento-tile:is(:hover, :focus-within, [data-selected], [data-moving]) .teacher-bento-grip { opacity: 1; }
+.teacher-bento-add {
+  display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 7px;
+  border: 1px dashed var(--border-strong); border-radius: var(--card-radius); background: transparent; color: var(--muted-foreground); cursor: pointer;
+}
+.teacher-bento-add:hover { color: var(--accent); background: var(--accent-soft); }
+.teacher-bento-tile[data-moving] { z-index: 4; outline-style: dashed; }
+.teacher-bento-tile[data-moving] .teacher-bento-face {
+  transform: translate(var(--lift-x), var(--lift-y)); background: var(--tile-fill); pointer-events: none;
+}
+.teacher-bento-tile[data-resizing] { z-index: 2; }
+.bento-resize-corner {
+  position: absolute; inset: auto 6px 6px auto; width: 12px; height: 12px; pointer-events: none; opacity: 0;
+  border: solid var(--ring); border-width: 0 2px 2px 0; border-end-end-radius: 8px;
+}
+.teacher-bento-tile:is(:hover, :focus-within, [data-selected]) .bento-resize-corner { opacity: .75; }
+.bento-resize-label {
+  position: absolute; z-index: 5; padding: 3px 8px; border-radius: 6px; pointer-events: none;
+  background: var(--accent); color: var(--accent-foreground); font-size: .75rem; font-variant-numeric: tabular-nums;
+}
+.bento-resize-label { inset: auto 8px 8px auto; white-space: nowrap; }
+.teacher-bento-edge { --edge-width: 10px; --corner-size: 18px; position: absolute; z-index: 3; touch-action: none; user-select: none; }
+.teacher-bento-edge:is([data-edge="n"], [data-edge="s"]) { inset-inline: calc(var(--corner-size) - 2px); height: var(--edge-width); cursor: ns-resize; }
+.teacher-bento-edge:is([data-edge="e"], [data-edge="w"]) { inset-block: calc(var(--corner-size) - 2px); width: var(--edge-width); cursor: ew-resize; }
+.teacher-bento-edge[data-edge*="n"] { top: -2px; }
+.teacher-bento-edge[data-edge*="s"] { bottom: -2px; }
+.teacher-bento-edge[data-edge*="w"] { left: -2px; }
+.teacher-bento-edge[data-edge*="e"] { right: -2px; }
+.teacher-bento-edge:is([data-edge="ne"], [data-edge="sw"], [data-edge="nw"], [data-edge="se"]) {
+  width: var(--corner-size); height: var(--corner-size); cursor: nwse-resize;
+}
+.teacher-bento-edge:is([data-edge="ne"], [data-edge="sw"]) { cursor: nesw-resize; }
+
+@container bento (width <= 540px) {
+  .teacher-bento-grid { --bento-columns: 2; --tile-gap: var(--profile-gap-small); --visible-rows: var(--mobile-rows); }
+  .teacher-bento-grid > :is(.teacher-bento-tile, .teacher-bento-add) {
+    --x: var(--mobile-x); --y: var(--mobile-y); --w: var(--mobile-w); --h: var(--mobile-h);
+  }
+}
+@media (pointer: coarse) {
+  .teacher-bento-hit { touch-action: pan-y; }
+  .teacher-bento-grip { opacity: 1; width: 34px; height: 34px; }
+  .teacher-bento-edge { --edge-width: 15px; --corner-size: 22px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .teacher-bento-grid[data-editing] > :is(.teacher-bento-tile, .teacher-bento-add) {
+    transition-property: translate, width, height, left, top;
+    transition-duration: 210ms;
+    transition-timing-function: cubic-bezier(.2,.75,.3,1);
+  }
+  .teacher-bento-grid[data-editing] > .teacher-bento-tile:is([data-resizing], [data-moving]) { transition: none; }
+}
+.teacher-bento-grid[data-measuring] > :is(.teacher-bento-tile, .teacher-bento-add) { transition: none; }
+.teacher-bento-grid[data-measuring] > .teacher-bento-tile { width: var(--measure-width, calc(var(--w) * var(--tile-pitch) - var(--tile-gap))); }
+.teacher-bento-grid[data-measuring] :is(.teacher-bento-face, .teacher-card, .identity-card-read, .teacher-profile-section-heading) { height: auto; }
+.teacher-bento-grid[data-measuring] .teacher-bento-face { padding-block-end: 0; padding-inline-end: 0; }
+
+.bento-read-more {
+  position: absolute; z-index: 1; inset: auto 7px 6px auto; padding: 0; border: 0; border-radius: 7px;
+  cursor: pointer; background: var(--tile-fill, var(--card)); color: var(--foreground);
+}
+.bento-read-more > span { display: flex; align-items: center; gap: 5px; padding: 4px 7px; font-size: .77rem; font-weight: 600; }
+.teacher-bento-face[data-excerpt]:has(.teacher-card[data-authored], .teacher-profile-section-heading) {
+  box-sizing: border-box;
+  padding-block-end: 34px;
+}
+.teacher-bento-tile[data-shape="strip"] .teacher-bento-face[data-excerpt] {
+  box-sizing: border-box;
+  padding-block-end: 0;
+  padding-inline-end: 32px;
+}
+.teacher-bento-tile[data-shape="strip"] .bento-read-more-label { display: none; }
+.teacher-bento-face[data-excerpt]:has(.card-writing, .card-writing-profile, .identity-writing) { mask-image: linear-gradient(to bottom, currentColor 86%, transparent); }
+.teacher-bento-grid[data-reading] { height: auto; }
+.teacher-bento-grid[data-reading] > :not([data-expanded]) { display: none; }
+.teacher-bento-grid[data-reading] > .teacher-bento-tile[data-expanded] {
+  position: relative; inset: auto; translate: none; width: 100%; height: auto; margin: 0; padding: 0;
+  border: 0; box-shadow: none; border-radius: 0; outline: 0; background: var(--tile-fill); container-type: normal; transition: none;
+}
+.teacher-bento-grid[data-reading] .teacher-bento-face { height: auto; overflow: visible; }
+.bento-return { margin: 0 0 12px; }
+.teacher-bento-grid[data-reading] :is(.card-writing-profile, .card-writing-text) { max-width: 72ch; }
+.teacher-bento-grid[data-reading] .card-writing-cover { flex: none; height: min(280px, 30vh); }
+.teacher-bento-grid[data-reading] .identity-writing { height: auto; }
+.teacher-bento-tile textarea { field-sizing: content; overflow-y: clip; resize: none; }
+.identity-fixed:has(.identity-writing) { min-height: min-content; }
+
+
+.teacher-profile[data-surface="seamless"] .teacher-bento-face {
+  --tile-padding: clamp(14px, calc(4.2cqw * var(--profile-spacing)), 24px);
+  --media-inset: 0px;
+  --media-radius: var(--card-radius);
+}
+.teacher-profile[data-surface="seamless"] .teacher-bento-grid[data-editing] > .teacher-bento-tile[data-empty] {
+  outline: 1px dashed color-mix(in srgb, var(--border-strong) 70%, transparent);
+  outline-offset: 6px;
+}
+.teacher-profile[data-surface="seamless"] .teacher-bento-grid[data-editing] > .teacher-bento-tile:is(:hover, :focus-within) {
+  outline: 1.5px dashed color-mix(in srgb, var(--ring) 60%, transparent);
+  outline-offset: 6px;
+}
+.teacher-profile[data-surface="seamless"] .teacher-bento-grid[data-editing] > .teacher-bento-tile:is([data-selected], [data-resizing], [data-moving]) {
+  outline: 2px solid color-mix(in srgb, var(--ring) 78%, transparent);
+  outline-offset: 6px;
+}
+.teacher-profile[data-surface="seamless"] :is(.teacher-bento-grip, .bento-read-more) {
+  background: var(--card);
+  box-shadow: 0 0 0 1px var(--border-default);
+}
+.teacher-profile[data-surface="seamless"] .teacher-bento-tile[data-moving] .teacher-bento-face {
+  border-radius: var(--card-radius);
+  background: var(--card);
+}
+@media (pointer: coarse) {
+  .teacher-profile[data-surface="seamless"] .teacher-bento-tile:not(:is([data-selected], [data-moving], :focus-within)) .teacher-bento-grip {
+    opacity: 0;
+    pointer-events: none;
+  }
+}

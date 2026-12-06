@@ -1,11 +1,11 @@
-import { prepareImageUpload, type PreparedImageUpload } from '@/lib/image-upload';
+import { prepareImageUpload } from '@/lib/image-upload';
 import { resizePhotoPixels } from '@cuberoot/shared/cube-photo/pixels';
 import type { PhotoPixels } from '@cuberoot/shared/cube-photo/detect';
 
 export interface PhotoImage { src: string; width: number; height: number; pixels: PhotoPixels }
 
 /** Decode locally; the smaller pixel buffer is shared by both photo workflows. */
-export async function readPhoto(file?: File, saved?: PreparedImageUpload): Promise<PhotoImage> {
+export async function readPhoto(file?: File, saved?: { previewUrl: string }): Promise<PhotoImage> {
   const prepared = saved ?? await prepareImageUpload(file!, 1920);
   const image = new Image();
   image.src = prepared.previewUrl;

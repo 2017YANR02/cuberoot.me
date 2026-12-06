@@ -21,15 +21,18 @@ export default function I18nProvider({
   children: ReactNode;
   initialLang?: 'zh' | 'en';
 }) {
-  const [instance] = useState(() => i18n);
+  // Streaming SSR may resume this subtree after another locale has rendered.
+  // Share the catalogs, but keep the translator's current language per render.
+  const [instance] = useState(() => typeof window === 'undefined' && initialLang
+    ? i18n.cloneInstance({ lng: initialLang }) : i18n);
 
-  // SSR must render the route's language synchronously. In the browser the
+  // Legacy non-React callers still use the default translator. In the browser the
   // singleton starts with the URL locale; later route changes emit from the
   // passive effect below, after newly mounted useTranslation subscribers bind.
   // A layout effect emits too early and leaves new route content in the old
   // language even though the singleton has already changed.
-  if (typeof window === 'undefined' && initialLang && instance.language !== initialLang) {
-    void instance.changeLanguage(initialLang);
+  if (typeof window === 'undefined' && initialLang && i18n.language !== initialLang) {
+    changeAppLanguage(initialLang);
   }
   useEffect(() => {
     if (initialLang) {

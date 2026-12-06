@@ -1,4 +1,4 @@
-import { tr } from '@/i18n/tr';
+import { tr, type Lang } from '@/i18n/tr';
 import { ALL_EVENT_IDS } from '@/lib/event-constants';
 import { COURSE_LEVELS } from '@/lib/platform-course-catalog';
 import { eventDisplayName, eventProseName } from '@/lib/wca-events';
@@ -29,6 +29,7 @@ export const CONTACT_FIELDS: { key: DirectoryContactKey; label: { zh: string; en
   { key: 'other', label: { zh: '其他联系方式', en: 'Other contact' } },
 ];
 
+const directContactKeys = new Set<DirectoryContactKey>(['wechat', 'qq', 'email', 'phone']);
 const projectTags = new Map(ALL_EVENT_IDS.flatMap(id => [
   eventDisplayName(id, true), eventDisplayName(id, false), eventProseName(id, false),
 ].map(tag => [tag.toLowerCase(), id] as const)));
@@ -53,6 +54,35 @@ export function catalogInstructorName(name: string, specialties: readonly string
   return /^(?:测试讲师|Demo Instructor) \d+$/u.test(person) || specialties.includes(suffix) ? person : name.trim();
 }
 
+export function directoryProfileNames(entry: TeacherDirectoryEntry) {
+  const tags = [...entry.specialtiesZh, ...entry.specialtiesEn];
+  return {
+    zh: catalogInstructorName(entry.nameZh || entry.nameEn, tags),
+    en: catalogInstructorName(entry.nameEn || entry.nameZh, tags),
+  };
+}
+
+export function directoryContactGroups(contacts: TeacherDirectoryEntry['contacts']) {
+  const items = CONTACT_FIELDS.flatMap(field => {
+    const value = contacts[field.key]?.trim();
+    return value && field.key !== 'other' ? [{ ...field, value, href: directoryContactHref(field.key, value) }] : [];
+  });
+  return {
+    direct: items.filter(item => directContactKeys.has(item.key)),
+    social: items.filter(item => !directContactKeys.has(item.key)),
+    note: contacts.other?.trim(),
+  };
+}
+
+export function splitDirectoryBio(description: string) {
+  const [lead = '', ...paragraphs] = description.trim().split(/\r?\n[ \t]*\r?\n+/).map(text => text.trim()).filter(Boolean);
+  if (lead.length <= 260) return { lead, body: paragraphs.join('\n\n') };
+  const firstSentence = lead.match(/^.+?(?:[。！？]|[.!?](?=\s|$))/su)?.[0];
+  return firstSentence && firstSentence.length < lead.length
+    ? { lead: firstSentence, body: [lead.slice(firstSentence.length).trim(), ...paragraphs].join('\n\n') }
+    : { lead: '', body: [lead, ...paragraphs].join('\n\n') };
+}
+
 export const EMPTY_DIRECTORY_DRAFT: TeacherDirectoryDraft = {
   kind: 'teacher', nameZh: '', nameEn: '', locationZh: '', locationEn: '',
   specialtiesZh: [], specialtiesEn: [], teachingMode: 'both',
@@ -60,12 +90,12 @@ export const EMPTY_DIRECTORY_DRAFT: TeacherDirectoryDraft = {
   isCurated: false, isVisible: true, images: [],
 };
 
-export function localDirectoryText(zh: string, en: string): string {
-  return tr({ zh: zh || en, en: en || zh });
+export function localDirectoryText(zh: string, en: string, lang?: Lang): string {
+  return tr({ zh: zh || en, en: en || zh }, lang);
 }
 
-export function localDirectoryTags(zh: string[], en: string[]): string[] {
-  return tr({ zh: zh.length ? zh : en, en: en.length ? en : zh });
+export function localDirectoryTags(zh: string[], en: string[], lang?: Lang): string[] {
+  return tr({ zh: zh.length ? zh : en, en: en.length ? en : zh }, lang);
 }
 
 export function directoryEntryToDraft(entry: TeacherDirectoryEntry): TeacherDirectoryDraft {
@@ -77,6 +107,7 @@ export function directoryEntryToDraft(entry: TeacherDirectoryEntry): TeacherDire
     descriptionEn: entry.descriptionEn, contacts: { ...entry.contacts }, website: entry.website,
     wcaId: entry.wcaId, isCurated: entry.isCurated, isVisible: entry.isVisible,
     images: entry.images.map((image) => ({ ...image })),
+    profileLayout: entry.profileLayout,
   };
 }
 
@@ -89,7 +120,7 @@ export function directoryWebsiteLabel(value: string): string {
 }
 
 export function directoryContactHref(key: DirectoryContactKey, value: string): string | undefined {
-  if (URL_CONTACT_KEYS.has(key)) return value;
+  if (URL_CONTACT_KEYS.has(key) || key === 'wechatChannels') return isDirectoryHttpUrl(value) ? value : undefined;
   if (key === 'email') return `mailto:${value}`;
   if (key === 'phone') return `tel:${value.replace(/[^\d+*#]/g, '')}`;
   return undefined;
@@ -104,12 +135,12 @@ export function isDirectoryHttpUrl(value: string): boolean {
   }
 }
 
-export function directoryModeLabel(mode: DirectoryTeachingMode): string {
-  if (mode === 'online') return tr({ zh: '线上教学', en: 'Online' });
-  if (mode === 'in_person') return tr({ zh: '线下教学', en: 'In person' });
-  return tr({ zh: '线上及线下', en: 'Online and in person' });
+export function directoryModeLabel(mode: DirectoryTeachingMode, lang?: Lang): string {
+  if (mode === 'online') return tr({ zh: '线上教学', en: 'Online' }, lang);
+  if (mode === 'in_person') return tr({ zh: '线下教学', en: 'In person' }, lang);
+  return tr({ zh: '线上及线下', en: 'Online and in person' }, lang);
 }
 
-export function directoryKindLabel(kind: DirectoryEntryKind): string {
-  return kind === 'teacher' ? tr({ zh: '魔方老师', en: 'Teacher' }) : tr({ zh: '培训机构', en: 'School' });
+export function directoryKindLabel(kind: DirectoryEntryKind, lang?: Lang): string {
+  return kind === 'teacher' ? tr({ zh: '魔方老师', en: 'Teacher' }, lang) : tr({ zh: '培训机构', en: 'School' }, lang);
 }

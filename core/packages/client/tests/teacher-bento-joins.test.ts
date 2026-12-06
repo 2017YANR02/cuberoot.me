@@ -1,0 +1,44 @@
+import { expect, it } from 'vitest';
+import { normalizeTeacherProfileLayout } from '@cuberoot/shared/platform';
+import { fitGridContent, moveGridItem, withoutLayoutJoins, type BentoItem } from '@/lib/teacher-bento-layout';
+
+const tile = (id: string, x: number, y: number, w = 1, h = 1): BentoItem => ({ id, x, y, w, h });
+
+it('fits content into an adjacent free column before shifting any neighbors', () => {
+  const base = [tile('about', 1, 0), tile('courses', 1, 1), tile('teaching', 3, 2)];
+  expect(fitGridContent(base, 4, new Map([['about', [2, 1, 1, 1]]])))
+    .toEqual([tile('about', 1, 0, 2), base[1], base[2]]);
+});
+
+it('expands one card and shifts only the cards in its way', () => {
+  const base = [tile('identity', 0, 0, 2), tile('about', 2, 0, 2), tile('contact', 2, 1, 2), tile('teaching', 0, 2, 2)];
+  const fitted = fitGridContent(base, 4, new Map([['about', [2.5, 1.5]]]));
+  expect(fitted).toContainEqual(tile('about', 2, 0, 2, 1.5));
+  expect(fitted).toContainEqual(tile('contact', 2, 1.5, 2));
+  expect(fitted).toContainEqual(base[0]);
+  expect(fitted).toContainEqual(base[3]);
+});
+
+it('lets a card move next to another without moving or attaching its neighbor', () => {
+  const base = [tile('about', 0, 2), tile('contact', 2, 2)];
+  expect(moveGridItem(base, 'about', { x: 1 }, 4)).toEqual([tile('about', 1, 2), base[1]]);
+});
+
+it('reads legacy joins and strips them for the next save without changing placements', () => {
+  const legacy = {
+    template: 'bento',
+    blocks: [
+      { kind: 'about', grid: { x: 0, y: 0, w: 1, h: 1 }, mobileGrid: { x: 0, y: 0, w: 1, h: 1 } },
+      { kind: 'contact', grid: { x: 1, y: 0, w: 1, h: 1 }, mobileGrid: { x: 0, y: 1, w: 1, h: 1 } },
+    ],
+    joins: [['about', 'contact']],
+    mobileJoins: [['about', 'contact']],
+  };
+  const layout = normalizeTeacherProfileLayout(legacy);
+  expect(layout).toEqual(legacy);
+  const cleaned = withoutLayoutJoins(layout!);
+  expect(cleaned).toEqual({ template: legacy.template, blocks: legacy.blocks });
+  expect(cleaned.blocks).toBe(layout!.blocks);
+  expect(withoutLayoutJoins(cleaned)).toBe(cleaned);
+  expect(layout!.joins).toEqual(legacy.joins);
+});

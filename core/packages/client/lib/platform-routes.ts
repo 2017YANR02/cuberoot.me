@@ -113,7 +113,7 @@ export const PLATFORM_ROUTES: readonly PlatformRouteDefinition[] = [
   canonical('teacher-scripts', 'teachers/scripts', 'discover', 'public', text('直播话术', 'Livestream scripts'), '/teachers/scripts'),
   canonical('teacher-script-page', 'teachers/scripts/:rest*', 'discover', 'public', text('直播话术', 'Livestream scripts'), '/teachers/scripts/:rest*'),
   canonical('teacher-live-guide', 'teachers/live-guide', 'discover', 'public', text('直播指南', 'Livestream guide'), '/teachers/live-guide'),
-  route({ id: 'teacher-detail', pattern: 'teachers/:id', area: 'discover', access: 'public', kind: 'detail', title: text('讲师详情', 'Teacher details'), resource: 'teachers', canonicalHref: '/teachers?teacher=:id', description: text('直接读取主站讲师名录；旧 Platform 自动播种的演示讲师未导入，找不到时请返回主站名录。', 'This reads the main-site teacher directory directly. Auto-seeded demo teachers from the legacy Platform were not imported; use the main-site directory when an entry is not found.') }),
+  route({ id: 'teacher-detail', pattern: 'teachers/:id', area: 'discover', access: 'public', kind: 'detail', title: text('讲师详情', 'Teacher details'), resource: 'teachers', canonicalHref: '/teachers?teacher=:id' }),
   route({ id: 'teacher-apply', pattern: 'teachers/apply', area: 'instructor', access: 'account', kind: 'form', title: text('申请成为讲师', 'Apply as an instructor'), resource: 'instructor-application', actions: ['apply-instructor', 'withdraw-instructor-application', 'archive-instructor'], description: text('提交教学经历、擅长方向和联系方式，申请进度与主站账号绑定。', 'Submit teaching experience, specialties, and contact details; application status follows the main-site account.') }),
   route({ id: 'teacher-apply-start', pattern: 'teachers/apply/start', area: 'instructor', access: 'account', kind: 'form', title: text('填写讲师申请', 'Instructor application'), resource: 'instructor-application', actions: ['apply-instructor', 'withdraw-instructor-application', 'archive-instructor'], description: text('填写讲师资料并提交审核。', 'Complete your instructor application and submit it for review.') }),
   route({ id: 'community', pattern: 'community', area: 'community', access: 'public', kind: 'canonical', title: text('社区', 'Community'), resource: 'community', canonicalHref: '/forum', canonicalLabel: text('打开完整论坛', 'Open the full forum') }),
@@ -268,7 +268,8 @@ export function resolvePlatformCanonicalPath(segments: readonly string[]): {
   rewritten: boolean;
 } | null {
   const match = matchPlatformRoute(segments);
-  if (!match?.definition.canonicalHref) return null;
+  // The profile resolves its canonical URL and indexing policy from public data.
+  if (!match?.definition.canonicalHref || match.definition.id === 'teacher-detail') return null;
   return {
     path: fillPlatformParams(match.definition.canonicalHref, match.params),
     rewritten: match.definition.kind === 'canonical',

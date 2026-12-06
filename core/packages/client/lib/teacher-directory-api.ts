@@ -1,6 +1,7 @@
 import { sessionFetch } from '@/lib/session-fetch';
 import { apiUrl } from './api-base';
 import { authHeaders, handleApi } from './admin-api';
+import { teacherIdentityCard, teacherIdentityImageIds, teacherIdentitySlotImageId, TEACHER_PROFILE_CONTACT_KEYS, type IdentityPhotoSlot, type TeacherPhotoMeta, normalizeTeacherProfileLayout, type TeacherProfileLayout, type TeacherProfileDisplayMode } from '@cuberoot/shared/platform';
 
 export type DirectoryEntryKind = 'teacher' | 'organization';
 export type DirectoryTeachingMode = 'online' | 'in_person' | 'both';
@@ -12,20 +13,7 @@ export interface DirectoryImage {
   captionZh: string;
   captionEn: string;
 }
-export const DIRECTORY_CONTACT_KEYS = [
-  'wechat',
-  'qq',
-  'email',
-  'phone',
-  'youtube',
-  'bilibili',
-  'douyin',
-  'kuaishou',
-  'xiaohongshu',
-  'wechatChannels',
-  'facebook',
-  'other',
-] as const;
+export const DIRECTORY_CONTACT_KEYS = TEACHER_PROFILE_CONTACT_KEYS;
 export type DirectoryContactKey = typeof DIRECTORY_CONTACT_KEYS[number];
 export type DirectoryContacts = Partial<Record<DirectoryContactKey, string>>;
 
@@ -48,6 +36,7 @@ export interface TeacherDirectoryEntry {
   isVisible: boolean;
   instructorStatus?: 'active' | 'suspended' | 'archived' | 'unverified';
   images: DirectoryImage[];
+  profileLayout?: TeacherProfileLayout | null;
   ownerKey?: string;
   createdAt: string;
   updatedAt: string;
@@ -70,10 +59,11 @@ export interface TeacherDirectoryDraft {
   isCurated: boolean;
   isVisible: boolean;
   images: DirectoryImage[];
+  profileLayout?: TeacherProfileLayout | null;
 }
 
 type TeacherDirectoryImageWire = Omit<DirectoryImage, 'url'> & { url?: string };
-type TeacherDirectoryEntryWire = Omit<TeacherDirectoryEntry, 'isVisible' | 'contacts' | 'images'> & {
+export type TeacherDirectoryEntryWire = Omit<TeacherDirectoryEntry, 'isVisible' | 'contacts' | 'images'> & {
   isVisible?: boolean;
   contacts?: unknown;
   contact?: string;
@@ -121,13 +111,14 @@ export function normalizeDirectoryContacts(value: unknown, legacyContact = ''): 
   return contacts;
 }
 
-function normalizeTeacherDirectoryEntry(entry: TeacherDirectoryEntryWire): TeacherDirectoryEntry {
+export function normalizeTeacherDirectoryEntry(entry: TeacherDirectoryEntryWire): TeacherDirectoryEntry {
   const { contact = '', ...rest } = entry;
   return {
     ...rest,
     contacts: normalizeDirectoryContacts(entry.contacts, contact),
     isVisible: entry.isVisible !== false,
     images: normalizeDirectoryImages(entry.images),
+    ...(entry.kind === 'teacher' && { profileLayout: normalizeTeacherProfileLayout(entry.profileLayout) }),
   };
 }
 
@@ -145,7 +136,7 @@ export function mergeTeacherDirectoryEntries(
 
 export async function fetchTeacherDirectory(): Promise<TeacherDirectoryEntry[]> {
   const data = await handleApi<{ entries: TeacherDirectoryEntryWire[] }>(
-    await sessionFetch(apiUrl('/v1/teachers?v=5')),
+    await sessionFetch(apiUrl('/v1/teachers?v=7')),
   );
   return data.entries.map(normalizeTeacherDirectoryEntry);
 }
@@ -173,7 +164,7 @@ export async function createTeacherDirectoryEntry(draft: TeacherDirectoryDraft):
 
 export async function updateTeacherDirectoryEntry(
   id: number,
-  draft: TeacherDirectoryDraft,
+  draft: TeacherDirectoryDraft & { displayMode?: TeacherProfileDisplayMode },
 ): Promise<TeacherDirectoryEntry> {
   const data = await handleApi<{ entry: TeacherDirectoryEntryWire }>(await sessionFetch(apiUrl(`/v1/teachers/${id}`), {
     method: 'PUT',
@@ -188,4 +179,42 @@ export async function deleteTeacherDirectoryEntry(id: number): Promise<void> {
     method: 'DELETE',
     headers: authHeaders(false),
   }));
+}
+
+export function teacherPortrait(profile: Pick<TeacherDirectoryEntry, 'images' | 'profileLayout'>): DirectoryImage | undefined {
+  const override = teacherIdentityCard(profile.profileLayout)?.avatarId;
+  if (override === null) return undefined;
+  if (override === undefined) return profile.images.find(image => image.kind === 'portrait');
+  return profile.images.find(image => image.id === override) ?? {
+    id: override, kind: 'portrait', url: apiUrl(`/v1/article/img/${override}`), captionZh: '', captionEn: '',
+  };
+}
+
+export function teacherDirectoryPhoto(images: DirectoryImage[], id: number): DirectoryImage {
+  return images.find(image => image.id === id) ?? {
+    id, kind: 'portrait', url: apiUrl(`/v1/article/img/${id}`), captionZh: '', captionEn: '',
+  };
+}
+
+export function pruneTeacherProfilePhotoMeta(layout: TeacherProfileLayout, images: readonly DirectoryImage[]): TeacherProfileLayout {
+  if (!layout.photoMeta) return layout;
+  const ids = new Set([...images.map(photo => photo.id), ...teacherIdentityImageIds(teacherIdentityCard(layout))]);
+  const current = Object.entries(layout.photoMeta);
+  const available = current.filter(([id]) => ids.has(Number(id)));
+  return available.length === current.length ? layout : { ...layout, photoMeta: Object.fromEntries(available) };
+}
+
+export function teacherIdentityPhotos(profile: Pick<TeacherDirectoryEntry, 'images' | 'profileLayout'>): DirectoryImage[] {
+  const primary = teacherPortrait(profile);
+  const ids = teacherIdentityImageIds(teacherIdentityCard(profile.profileLayout));
+  if (primary && !ids.includes(primary.id)) ids.unshift(primary.id);
+  return ids.map(id => teacherDirectoryPhoto(profile.images, id));
+}
+
+export function teacherIdentityStylePhoto(
+  profile: Pick<TeacherDirectoryEntry, 'images' | 'profileLayout'>, slot: IdentityPhotoSlot,
+  [w, h]: readonly [number, number], photoMeta: TeacherPhotoMeta,
+) {
+  const id = teacherIdentitySlotImageId(teacherIdentityCard(profile.profileLayout), teacherPortrait(profile)?.id, slot, [w, h], photoMeta);
+  return id === undefined ? undefined : teacherDirectoryPhoto(profile.images, id);
 }

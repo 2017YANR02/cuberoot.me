@@ -3,6 +3,7 @@ import { act, createElement, useState, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { PlatformActionId, PlatformActionResult } from '@/lib/platform-types';
+import type { TeacherDirectoryEntry } from '@/lib/teacher-directory-api';
 
 const state = vi.hoisted(() => ({
   user: null as null | { uid: number }, admin: false, load: vi.fn(), execute: vi.fn(), learning: vi.fn(), entry: vi.fn((path: string) => path), t: (zh: string) => zh,
@@ -818,12 +819,15 @@ it('keeps four application steps private until one final submission and preserve
   await fillCourseField('教学经历（审核专用）','私密教学经历');
   await advanceApplication();
   expect(currentCourseStep()).toBe('公开主页');
-  await fillCourseField('中文介绍','欢迎学习三阶魔方');
-  await fillCourseField('英文介绍','Learn the cube');
+  await act(async () => host.querySelector<HTMLButtonElement>('#about .teacher-bento-hit')!.click());
+  await fillCourseField('教学简介','欢迎学习三阶魔方');
+  await act(async () => [...host.querySelectorAll<HTMLButtonElement>('.studio-tool-row button[role=radio]')].find(button => button.textContent === 'EN')!.click());
+  await fillCourseField('教学简介','Learn the cube');
+  await act(async () => host.querySelector<HTMLButtonElement>('#contact .teacher-bento-hit')!.click());
   await fillCourseField('邮箱','public@example.test');
-  expect(host.querySelector('.directory-profile-preview')?.textContent).toContain('测试讲师');
-  expect(host.querySelector('.directory-profile-preview')?.textContent).toContain('欢迎学习三阶魔方');
-  expect(host.querySelector('.directory-profile-preview')?.textContent).not.toContain('私密教学经历');
+  expect(host.querySelector('.profile-builder-preview')?.textContent).toContain('测试讲师');
+  expect(host.querySelector('.profile-builder-preview')?.textContent).toContain('欢迎学习三阶魔方');
+  expect(host.querySelector('.profile-builder-preview')?.textContent).not.toContain('私密教学经历');
   await advanceApplication();
   expect(currentCourseStep()).toBe('确认提交');
   await fillCourseField('审核联系信息（不公开）','demo@example.test');
@@ -942,19 +946,97 @@ it('confirms self-archival, refreshes the workspace entry and shows the reapplic
   } finally { confirm.mockRestore(); }
 });
 
+it('shares the draft between classic and canvas editors and saves the selected public mode with its layout', async () => {
+  const profile = { id: 51, kind: 'teacher', nameZh: '经典讲师', nameEn: '', locationZh: '上海', locationEn: '', specialtiesZh: [],
+    specialtiesEn: [], teachingMode: 'both', descriptionZh: '教学介绍', descriptionEn: '', contacts: {}, images: [], website: '', wcaId: '',
+    isVisible: true, profileLayout: null };
+  state.myDirectory.mockReset().mockResolvedValue([profile]);
+  state.load.mockResolvedValue({ items: [{ id: 'fixture', title: 'fixture', data: { instructorStatus: 'active', teacherEntryId: 51 } }] });
+  state.updateDirectory.mockImplementation(async (_id, draft) => ({ ...profile, ...draft,
+    profileLayout: { template: 'editorial', blocks: [], displayMode: draft.displayMode } }));
+  const key = 'teacher-profile.editor-mode.u1';
+  localStorage.setItem(key, 'classic');
+  const switchMode = async (label: string) => act(async () => {
+    const button = [...host.querySelectorAll<HTMLButtonElement>('.profile-builder-heading button[role=radio]')].find(item => item.textContent === label);
+    expect(button).toBeDefined();
+    button!.click();
+  });
+  try {
+    await renderInShell('instructor-profile');
+    await act(async () => { await vi.dynamicImportSettled(); });
+    await fillCourseField('中文名称', '跨模式草稿');
+    expect(host.querySelector('.directory-profile-preview h2')?.textContent).toBe('跨模式草稿');
+    await switchMode('画布编辑');
+    expect(host.querySelector('.profile-builder-preview h1')?.textContent).toBe('跨模式草稿');
+    expect(host.querySelector('.profile-builder-preview article.teacher-profile')?.getAttribute('data-template')).toBe('editorial');
+    await switchMode('经典表单');
+    expect(state.updateDirectory).not.toHaveBeenCalled();
+    await act(async () => host.querySelector('form.directory-form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+    expect(state.updateDirectory).toHaveBeenCalledWith(51, expect.objectContaining({ nameZh: '跨模式草稿' }));
+    expect(state.updateDirectory.mock.calls[0][1]).toMatchObject({ displayMode: 'classic', profileLayout: undefined });
+    expect(localStorage.getItem(key)).toBe('classic');
+  } finally { localStorage.removeItem(key); }
+});
+
+it('applies a portable template to the canvas, shows missing photos, and undoes both parts of the draft', async () => {
+  state.myDirectory.mockReset().mockResolvedValue([{
+    id: 42, kind: 'teacher', nameZh: '原讲师', nameEn: '', locationZh: '', locationEn: '', teachingMode: 'both',
+    specialtiesZh: [], specialtiesEn: [], descriptionZh: '原履历', descriptionEn: '', contacts: {}, website: '', wcaId: '',
+    images: [], isVisible: false, profileLayout: { template: 'bento', displayMode: 'canvas', blocks: [{ kind: 'identity' }] },
+  }]);
+  state.load.mockResolvedValue({ items: [{ id: 'fixture', title: 'fixture', data: { instructorStatus: 'active', teacherEntryId: 42 } }] });
+  await renderInShell('instructor-profile');
+  await act(async () => { await vi.dynamicImportSettled(); });
+  const click = async (label: string, scope: ParentNode = host) => act(async () => {
+    const button = [...scope.querySelectorAll('button')].find(node => node.textContent?.trim() === label);
+    expect(button).toBeDefined();
+    button!.click();
+  });
+  await click('AI / 导入');
+  const dialog = document.querySelector('[role="dialog"][aria-label="AI 与主页模板"]')!;
+  expect(dialog.querySelector('[role="tabpanel"]:not([hidden])')?.getAttribute('aria-label')).toBe('连接 AI（MCP）');
+  await click('模板导入 / 导出', dialog);
+  const panel = dialog.querySelector('[role="tabpanel"]:not([hidden])')!;
+  const raw = panel.querySelector('textarea')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(raw, JSON.stringify({
+      schema: 'cuberoot.teacher-profile/v1', profile: { nameZh: '模板讲师' },
+      layout: { template: 'bento', blocks: [{ kind: 'identity' }, { kind: 'teaching' }] },
+    }));
+    raw.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  expect(panel.textContent).toContain('待补照片');
+  await click('应用到画布（可撤销）', panel);
+  expect(host.querySelector('#identity h1')?.textContent).toBe('模板讲师');
+  expect(host.querySelector('#teaching')).not.toBeNull();
+  expect(host.querySelector('.teacher-import-notice')?.textContent).toContain('已导入模板');
+  await click('撤销');
+  expect(host.querySelector('#identity h1')?.textContent).toBe('原讲师');
+  expect(host.querySelector('#teaching')).toBeNull();
+  expect(host.querySelector('.teacher-import-notice')).toBeNull();
+  expect(state.updateDirectory).not.toHaveBeenCalled();
+});
+
 it('shows the actual owned teaching profile within the instructor workspace and denies inactive accounts', async () => {
   const profile = { id: 42, kind: 'teacher', nameZh: '演示讲师', nameEn: 'Demo instructor', locationZh: '上海', locationEn: 'Shanghai', specialtiesZh: ['三阶'], specialtiesEn: ['3x3'], teachingMode: 'both', descriptionZh: '教学履历', descriptionEn: '', contacts: { wechat: 'demo' }, website: '', wcaId: '', isVisible: false, images: [{ id: 1, url: '/test-photo.png', kind: 'portrait', captionZh: '形象照', captionEn: '' }] };
-  state.myDirectory.mockReset().mockResolvedValue([profile]);
+  state.myDirectory.mockReset().mockResolvedValue([{ ...profile,
+    profileLayout: { template: 'bento', blocks: [{ kind: 'identity' }, { kind: 'about' }, { kind: 'contact' }],
+      photoMeta: { 1: { w: 400, h: 400 } } } }]);
   state.load.mockResolvedValue({ items: [{ id: 'fixture', title: 'fixture', data: { instructorStatus: 'active', instructorDisplayName: '示例账号', teacherEntryId: 42 } }] });
   await renderInShell('instructor-profile');
   await act(async () => { await vi.dynamicImportSettled(); });
+  expect([...host.querySelectorAll('h1.sr-only')].map(heading => heading.textContent)).toContain('讲师资料');
+  expect(host.querySelector('.profile-builder-toolbar h2')?.textContent).toBe('个人主页');
   expect(host.textContent).toContain('演示讲师');
   expect(host.textContent).toContain('教学履历');
   expect(host.textContent).toContain('仅自己可见');
   expect(host.querySelector('form.directory-form')).not.toBeNull();
-  expect(host.querySelector('.directory-preview-photo')?.getAttribute('src')).toBe('/test-photo.png');
-  expect([...host.querySelectorAll('form.directory-form input')].some(input => (input as HTMLInputElement).value === 'demo')).toBe(true);
-  state.updateDirectory.mockResolvedValue({ ...profile, nameZh: '更新讲师' });
+  expect(host.querySelector('.profile-builder-preview .teacher-profile-portrait img')?.getAttribute('src')).toBe('/test-photo.png');
+  await act(async () => host.querySelector<HTMLButtonElement>('#contact .teacher-bento-hit')!.click());
+  expect(host.querySelector<HTMLInputElement>('.studio-inspector input[aria-label="微信"]')?.value).toBe('demo');
+  expect(host.querySelector('#contact .teacher-profile-contact-list')?.textContent).toContain('demo');
+  await act(async () => host.querySelector<HTMLButtonElement>('#identity .teacher-bento-hit')!.click());
+  state.updateDirectory.mockImplementation(async (_id, draft) => ({ ...profile, ...draft }));
   await fillCourseField('中文名称', '更新讲师');
   await act(async () => host.querySelector('form.directory-form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
   expect(state.updateDirectory).toHaveBeenCalledWith(42, expect.objectContaining({ nameZh: '更新讲师', contacts: { wechat: 'demo' }, images: profile.images }));
@@ -969,6 +1051,101 @@ it('shows the actual owned teaching profile within the instructor workspace and 
   expect(host.textContent).toContain('当前账号没有可用的讲师权限');
   expect(host.textContent).not.toContain('演示讲师');
   expect(state.myDirectory).not.toHaveBeenCalled();
+});
+
+const ownedProfile: TeacherDirectoryEntry = {
+  id: 42, kind: 'teacher', nameZh: '可编辑讲师', nameEn: '', locationZh: '上海', locationEn: '', teachingMode: 'both',
+  specialtiesZh: [], specialtiesEn: [], descriptionZh: '可编辑教学履历', descriptionEn: '', contacts: {},
+  website: '', wcaId: '', isCurated: false, isVisible: false, images: [], createdAt: '', updatedAt: '',
+};
+const profileApplication = {
+  instructorStatus: 'active', teacherEntryId: 42, instructorDisplayName: '旧版摘要姓名', instructorBioZh: '旧版讲师简介正文',
+  application: {
+    publicName: '原申请姓名', publicNameEn: 'Original applicant', publicBio: '原申请简介', city: '上海', teachingMode: 'both',
+    specialties: ['三阶'], experience: '原申请教学经历', achievements: '原申请教学成果', contact: 'review@example.com',
+    profileVisible: false, homepage: { descriptionEn: 'Original biography', contacts: { email: 'public@example.com' } },
+  },
+};
+const loadProfileApplication = () =>
+  state.load.mockResolvedValue({ items: [{ id: 'fixture', title: 'fixture', data: profileApplication }] });
+const expectNoLegacyProfile = () => {
+  expect(host.querySelector('.platform-application-profile-section, .platform-instructor-profile-entry, .platform-application-history, .platform-application-details')).toBeNull();
+  expect(host.textContent).not.toMatch(/旧版摘要姓名|旧版讲师简介正文|原申请姓名|原申请教学经历/);
+  expect(host.querySelector('form.directory-form')).toBeNull();
+};
+const expectProfileEditorWithHistory = () => {
+  expect(host.querySelector('form.directory-form')).not.toBeNull();
+  const history = host.querySelector<HTMLDetailsElement>('details.platform-application-history');
+  expect(history?.open).toBe(false);
+  expect(history?.querySelector('summary')?.textContent).toContain('查看原申请资料');
+  expect(history?.textContent).toContain('原申请教学经历');
+  expect(host.querySelectorAll('.platform-application-details')).toHaveLength(1);
+  expect(host.textContent).not.toContain('旧版讲师简介正文');
+};
+
+it('shows only loading while the owned directory request is pending, then opens the editor directly', async () => {
+  const directory = Promise.withResolvers<TeacherDirectoryEntry[]>();
+  loadProfileApplication();
+  state.myDirectory.mockReset().mockReturnValueOnce(directory.promise);
+  await renderInShell('instructor-profile');
+  await act(async () => { await vi.dynamicImportSettled(); });
+  expect(state.myDirectory).toHaveBeenCalledTimes(1);
+  expect(host.querySelector('.platform-state-loading')?.textContent).toContain('正在加载');
+  expectNoLegacyProfile();
+
+  await act(async () => directory.resolve([ownedProfile]));
+  expectProfileEditorWithHistory();
+});
+
+it.each([
+  { action: 'link-instructor-profile', hasLegacyProfile: true, directoryCalls: 1 },
+  { action: 'initialize-instructor-profile', hasLegacyProfile: false, directoryCalls: 2 },
+] as const)('shows only syncing while $action is pending', async ({ action, hasLegacyProfile, directoryCalls }) => {
+  const repair = Promise.withResolvers<PlatformActionResult>();
+  const refreshedDirectory = Promise.withResolvers<TeacherDirectoryEntry[]>();
+  state.myDirectory.mockReset().mockResolvedValueOnce(hasLegacyProfile ? [ownedProfile] : []);
+  if (!hasLegacyProfile) state.myDirectory.mockReturnValueOnce(refreshedDirectory.promise);
+  state.load.mockResolvedValue({ items: [{ id: 'fixture', title: 'fixture', data: {
+    ...profileApplication, teacherEntryId: null, directoryProfiles: hasLegacyProfile ? [{ id: 42 }] : [],
+  } }] });
+  state.execute.mockReset().mockReturnValueOnce(repair.promise);
+  await renderInShell('instructor-profile');
+  await act(async () => { await vi.dynamicImportSettled(); });
+  expect(state.execute).toHaveBeenCalledTimes(1);
+  expect(state.execute).toHaveBeenCalledWith(expect.objectContaining({ id: 'instructor-profile' }), expect.objectContaining({ action }));
+  expect(host.querySelector('.platform-state-loading')?.textContent).toContain('正在同步个人主页…');
+  expectNoLegacyProfile();
+
+  await act(async () => repair.resolve({ ok: true, teacherEntryId: 42 }));
+  expect(state.myDirectory).toHaveBeenCalledTimes(directoryCalls);
+  if (!hasLegacyProfile) {
+    expect(host.querySelector('.platform-state-loading')).not.toBeNull();
+    expectNoLegacyProfile();
+    await act(async () => refreshedDirectory.resolve([ownedProfile]));
+  }
+  expectProfileEditorWithHistory();
+});
+
+it('shows only the directory error and retries into the editor', async () => {
+  const directory = Promise.withResolvers<TeacherDirectoryEntry[]>();
+  const retry = Promise.withResolvers<TeacherDirectoryEntry[]>();
+  loadProfileApplication();
+  state.myDirectory.mockReset().mockReturnValueOnce(directory.promise).mockReturnValueOnce(retry.promise);
+  await renderInShell('instructor-profile');
+  await act(async () => { await vi.dynamicImportSettled(); });
+  expect(state.myDirectory).toHaveBeenCalledTimes(1);
+  await act(async () => directory.reject(new Error('Directory unavailable')));
+  const error = host.querySelector('.platform-state-error');
+  expect(error?.textContent).toContain('讲师资料暂时无法加载。');
+  expectNoLegacyProfile();
+  const retryButton = error?.querySelector('button');
+  expect(retryButton?.textContent).toBe('重试');
+  await act(async () => retryButton!.click());
+  expect(state.myDirectory).toHaveBeenCalledTimes(2);
+  expect(host.querySelector('.platform-state-loading')).not.toBeNull();
+  expectNoLegacyProfile();
+  await act(async () => retry.resolve([ownedProfile]));
+  expectProfileEditorWithHistory();
 });
 
 it('automatically connects a uniquely owned legacy profile and does not offer editing for ambiguous records', async () => {

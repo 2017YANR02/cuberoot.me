@@ -90,7 +90,7 @@ describe('teacher directory visibility', () => {
   it('selects photos in the public query and checks uploaded-image ownership before writes', () => {
     const source = readFileSync(join(SERVER_ROOT, 'src', 'routes', 'teacher_directory.ts'), 'utf8');
     expect(source).toContain('contacts, images, contact');
-    expect(source).toContain('validateImageOwnership(draft.images, user, admin)');
+    expect(source).toContain('validateImageOwnership(directoryImageIds(draft), user, admin)');
     expect(source).toContain("SELECT id, owner_wca_id FROM article_image");
     expect(source).toContain("return 'image_not_owned'");
   });

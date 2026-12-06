@@ -1,0 +1,356 @@
+.settings-dialog-backdrop:has(.teacher-ai-dialog) {
+  padding: 12px;
+}
+
+.settings-dialog:has(> .teacher-ai-dialog) {
+  width: min(660px, calc(100vw - 24px));
+}
+
+.settings-dialog .settings-popover-panel.settings-dialog-panel.teacher-ai-dialog {
+  --teacher-ai-inset: 24px;
+  --teacher-ai-divider: var(--border-subtle, color-mix(in srgb, var(--foreground) 12%, transparent));
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  height: min(740px, calc(100dvh - 24px));
+  max-height: calc(100dvh - 24px);
+  padding: 0;
+  overflow: hidden;
+  color: var(--foreground);
+}
+
+.teacher-ai-dialog > .settings-dialog-heading {
+  box-sizing: border-box;
+  padding: 14px var(--teacher-ai-inset) 8px;
+}
+
+.teacher-ai-dialog > .settings-dialog-heading h2 {
+  font-size: 1.125rem;
+  font-weight: 650;
+}
+
+.teacher-ai-tabs {
+  flex: none;
+  padding: 0 var(--teacher-ai-inset) 12px;
+  border-bottom: 1px solid var(--teacher-ai-divider);
+}
+
+.teacher-ai-tabs .lg-tab-bar { --lg-tab-width: 128px; }
+
+.teacher-ai-template-panel {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.teacher-ai-scroll {
+  display: grid;
+  align-content: start;
+  gap: 20px;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  padding: 18px var(--teacher-ai-inset) 20px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 14px;
+}
+
+.teacher-ai-scroll[hidden], .teacher-ai-template-panel[hidden] { display: none; }
+
+.teacher-ai-step,
+.teacher-ai-keys,
+.teacher-ai-preview {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.teacher-ai-step + .teacher-ai-step,
+.teacher-ai-keys {
+  border-top: 1px solid var(--teacher-ai-divider);
+  padding-top: 16px;
+}
+
+.teacher-ai-dialog h3,
+.teacher-ai-dialog h4 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 650;
+}
+
+.teacher-ai-step h3 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.teacher-ai-preview h4 { font-size: .875rem; }
+
+.teacher-ai-step-number,
+.teacher-ai-badge {
+  width: fit-content;
+  flex: none;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--muted);
+  color: var(--foreground);
+  font-size: .75rem;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.55;
+}
+
+.teacher-ai-step-number {
+  min-width: 1.75rem;
+  box-sizing: border-box;
+  text-align: center;
+  background: color-mix(in srgb, var(--accent) 12%, var(--card));
+}
+
+.teacher-ai-intro,
+.teacher-ai-note {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: .875rem;
+  line-height: 1.52;
+  overflow-wrap: anywhere;
+}
+
+.teacher-ai-intro {
+  color: var(--foreground);
+  max-width: 68ch;
+}
+
+.teacher-ai-actions,
+.teacher-ai-row,
+.teacher-ai-token-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-width: 0;
+}
+
+.teacher-ai-row { justify-content: space-between; }
+
+.teacher-ai-dialog .platform-button,
+.teacher-ai-quiet {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  max-width: 100%;
+  white-space: normal;
+}
+
+.teacher-ai-quiet {
+  padding: 4px 7px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--foreground);
+  cursor: pointer;
+  font: inherit;
+  font-size: .875rem;
+  font-weight: 550;
+  text-align: start;
+}
+
+.teacher-ai-quiet:hover:enabled { background: var(--muted); }
+.teacher-ai-quiet:disabled { color: var(--faint-foreground); cursor: default; }
+.teacher-ai-danger { color: var(--destructive); }
+
+.teacher-ai-dialog :is(.teacher-ai-quiet, summary, .teacher-ai-checkbox input):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.teacher-ai-band {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 7%, var(--card));
+}
+
+.teacher-ai-code {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 10px 12px;
+  margin: 0;
+  border: 0;
+  border-radius: 10px;
+  background: var(--muted);
+  color: var(--foreground);
+  font: .8125rem/1.44 var(--font-mono, monospace);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 2;
+}
+
+.teacher-ai-code code { font: inherit; }
+.teacher-ai-manual { resize: vertical; }
+.teacher-ai-manual:focus { outline: 2px solid var(--ring); outline-offset: 1px; }
+.teacher-ai-secret { gap: 0 8px; }
+.teacher-ai-secret .teacher-ai-quiet { min-height: 28px; }
+
+.teacher-ai-details {
+  min-width: 0;
+  font-size: .875rem;
+}
+
+.teacher-ai-details summary {
+  width: fit-content;
+  min-height: 32px;
+  align-content: center;
+  cursor: pointer;
+  color: var(--muted-foreground);
+}
+
+.teacher-ai-details summary:hover { color: var(--foreground); }
+
+.teacher-ai-key-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 12px;
+  margin-block: 4px 8px;
+}
+
+.teacher-ai-key-fields > * {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+}
+
+.teacher-ai-key-fields label { flex: 1 1 180px; min-width: 0; }
+.teacher-ai-key-fields input { width: 100%; box-sizing: border-box; }
+.teacher-ai-key-fields span { color: var(--muted-foreground); }
+
+.teacher-ai-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  min-height: 32px;
+  color: var(--foreground);
+  font-size: .875rem;
+  cursor: pointer;
+}
+
+.teacher-ai-checkbox input { margin: 0; accent-color: var(--primary); }
+
+.teacher-ai-json {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 104px;
+  resize: vertical;
+  font-family: var(--font-mono, monospace);
+  overflow-wrap: anywhere;
+}
+
+.teacher-ai-json[data-dragging] {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  background: color-mix(in srgb, var(--accent) 7%, var(--card));
+}
+
+.teacher-ai-options { gap: 10px 14px; }
+
+.teacher-ai-status {
+  margin: 0;
+  padding: 9px 11px;
+  border-radius: 9px;
+  background: var(--muted);
+  color: var(--foreground);
+  font-size: .875rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.teacher-ai-success,
+.teacher-ai-check {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.teacher-ai-success { background: color-mix(in srgb, var(--signal-success) 10%, var(--card)); }
+.teacher-ai-success svg, .teacher-ai-check svg { flex: none; color: var(--signal-success); }
+.teacher-ai-warning { background: color-mix(in srgb, var(--signal-warning) 12%, var(--card)); }
+.teacher-ai-errors { margin: 4px 0; padding-inline-start: 18px; }
+
+.teacher-ai-photo-list,
+.teacher-ai-token-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.teacher-ai-photo-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 212px), 1fr));
+  gap: 0 14px;
+}
+
+.teacher-ai-photo-list li {
+  min-width: 0;
+  padding: 7px 0;
+  border-top: 1px solid var(--teacher-ai-divider);
+  font-size: .875rem;
+  overflow-wrap: anywhere;
+}
+
+.teacher-ai-photo-list .teacher-ai-row { flex-wrap: nowrap; }
+.teacher-ai-photo-list strong { min-width: 0; }
+
+.teacher-ai-footer {
+  flex: none;
+  justify-content: flex-end;
+  padding: 8px var(--teacher-ai-inset);
+  border-top: 1px solid var(--teacher-ai-divider);
+}
+
+.teacher-ai-keys[data-highlight] h3 { text-decoration: underline; text-decoration-color: var(--signal-warning); text-underline-offset: 4px; }
+
+.teacher-ai-token-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px 10px;
+  padding-block: 8px;
+  border-top: 1px solid var(--teacher-ai-divider);
+}
+
+.teacher-ai-token-info { min-width: 0; overflow-wrap: anywhere; }
+.teacher-ai-token-name { gap: 3px 8px; }
+.teacher-ai-token-name strong { font-weight: 650; }
+.teacher-ai-token-list code { font-variant-numeric: tabular-nums; }
+.teacher-ai-revoke { flex: none; justify-content: end; }
+
+.teacher-import-notice { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 14px; }
+.teacher-import-notice p { margin: 0; color: var(--muted-foreground); }
+
+@media (max-width: 500px) {
+  .settings-dialog .settings-popover-panel.settings-dialog-panel.teacher-ai-dialog {
+    --teacher-ai-inset: 14px;
+    height: calc(100dvh - 24px);
+  }
+  .teacher-ai-scroll { gap: 16px; padding-block-start: 14px; }
+  .teacher-ai-dialog .platform-button, .teacher-ai-quiet, .teacher-ai-details summary { min-height: 42px; }
+  .teacher-ai-band { padding-inline: 8px; }
+  .teacher-ai-json, .teacher-ai-key-fields input { font-size: 1rem; }
+}
+
+@media (max-width: 350px) {
+  .teacher-ai-tabs .lg-tab-bar { --lg-tab-width: 112px; }
+}
