@@ -75,7 +75,7 @@ export default function PhotoCamera({ onCapture, onClose, onChoosePhoto }: {
   }
 
   return createPortal(<div className="photo-camera-backdrop" {...backdropProps}>
-    <div ref={panel} className="photo-camera-panel" data-site-surface="panel" role="dialog" aria-modal="true" aria-labelledby={titleId}
+    <div ref={panel} className="photo-camera-panel" data-af-glass-optics="frosted" data-site-surface="panel" role="dialog" aria-modal="true" aria-labelledby={titleId}
       onKeyDown={event => {
         if (event.key !== 'Tab') return;
         const buttons = panel.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)');

@@ -32,7 +32,7 @@ function CancellationConfirmation({ subscription, onClose, onConfirm }: {
   const checkout = isPendingCheckout(subscription);
   useEffect(() => { dialog.current?.showModal(); }, []);
   return (
-    <dialog ref={dialog} className="mem-cancel-dialog" aria-labelledby="mem-cancel-title" aria-describedby="mem-cancel-description" onCancel={onClose} {...backdrop}>
+    <dialog ref={dialog} className="mem-cancel-dialog" data-site-surface="dialog" aria-labelledby="mem-cancel-title" aria-describedby="mem-cancel-description" onCancel={onClose} {...backdrop}>
       <div className="mem-cancel-body">
       <h2 id="mem-cancel-title">{checkout ? t('关闭未付款订单？', 'Close this unpaid order?') : t('确认取消自动续费？', 'Cancel auto-renewal?')}</h2>
       <p>{fmtPrice(subscription.priceCents, subscription.currency)} / {subscription.periodCount} {subscription.period === 'year' ? t('年', 'year(s)') : t('个月', 'month(s)')}</p>

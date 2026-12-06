@@ -60,7 +60,7 @@ function HomeAssistant({ close, lang, cards }: { close: () => void; lang: 'zh' |
     if (allowed) { assistantConversations.restorePinned(owner); ensureAssistantConversation(owner); }
   }, [allowed, owner]);
   const conversation = state.conversations.find(item => item.id === state.activeId);
-  return <dialog ref={dialog} className="platform-home-assistant" aria-labelledby="platform-home-assistant-title" onCancel={event => { event.preventDefault(); close(); }} {...dismiss}>
+  return <dialog ref={dialog} className="platform-home-assistant" data-site-surface="dialog" aria-labelledby="platform-home-assistant-title" onCancel={event => { event.preventDefault(); close(); }} {...dismiss}>
     <div className="platform-home-assistant-panel">
       <header><h2 id="platform-home-assistant-title">{t('魔方根 AI 助手', 'CubeRoot AI assistant')}</h2><ClearButton variant="standalone" className="platform-home-icon" onClick={close} ariaLabel={t('关闭助手', 'Close assistant')} /></header>
       {allowed ? <>

@@ -126,7 +126,7 @@ function ImagePreview({ label, children, onClose }: { label: string; children: R
     return () => element.close();
   }, []);
   return <dialog ref={dialog} className="lbl-flow-preview" {...backdropProps} onCancel={event => { event.preventDefault(); onClose(); }} aria-label={label}>
-    <div className="lbl-flow-preview-card" data-site-surface="panel">
+    <div className="lbl-flow-preview-card" data-af-glass-optics="frosted" data-site-surface="panel">
       <button type="button" className="lbl-flow-preview-close" onClick={onClose} aria-label={tr(text('关闭', 'Close'))}><X size={22} /></button>
       <div className="lbl-flow-preview-image">{children}</div>
     </div>

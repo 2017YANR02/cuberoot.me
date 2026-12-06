@@ -107,7 +107,7 @@ function TrainerResultDialog({ title, onClose, children }: { title: string; onCl
   }, []);
   return (
     <div className="alg-admin-modal-backdrop" {...backdropProps} data-no-timer>
-      <div ref={dialogRef} className="alg-admin-modal trainer-review-dialog" data-site-surface="popover" role="dialog" aria-modal="true" aria-labelledby={titleId}
+      <div ref={dialogRef} className="alg-admin-modal trainer-review-dialog" data-af-glass-optics="frosted" data-site-surface="popover" role="dialog" aria-modal="true" aria-labelledby={titleId}
         onKeyDown={event => {
           if (event.key !== 'Tab') return;
           const controls = [...event.currentTarget.querySelectorAll<HTMLElement>('button:not([disabled]), a[href], input:not([disabled]), [tabindex="0"]')];

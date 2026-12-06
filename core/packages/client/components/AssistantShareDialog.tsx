@@ -67,7 +67,7 @@ export function AssistantShareDialog({ turn, lang, preview, text, shareId, onSha
     finally { setPending(false); }
   };
   return createPortal(<div ref={motionRef} className="site-assistant-backdrop" {...backdrop}>
-    <section ref={panel} className="assistant-share-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId} data-site-surface="panel" onKeyDown={event => {
+    <section ref={panel} className="assistant-share-dialog" data-af-glass-optics="frosted" role="dialog" aria-modal="true" aria-labelledby={titleId} data-site-surface="panel" onKeyDown={event => {
       if (event.key !== 'Tab') return;
       const items = panel.current?.querySelectorAll<HTMLElement>('button:not(:disabled),a[href]');
       if (!items?.length) return;

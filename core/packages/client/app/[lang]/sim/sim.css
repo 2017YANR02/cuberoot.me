@@ -650,7 +650,7 @@ body:has(.sim-page:not([hidden])) {
   }
   @media screen {
     @media not (prefers-reduced-transparency: reduce) {
-      &:not([data-site-scenery-failed]) :is(.compact-select-popup, .sim-playback-settings-panel) {
+      & :is(.compact-select-popup, .sim-playback-settings-panel) {
         background-image: var(--af-studio-rim, none);
         background-origin: border-box;
         background-size: 100% 100%;

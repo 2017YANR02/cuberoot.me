@@ -67,7 +67,7 @@ function ConceptVideo({ title, duration, scene, onClose }: Video & { onClose: ()
     setSeekVersion(version => version + 1);
   };
 
-  return <dialog ref={dialog} className="course-demo-dialog concept-video-dialog" aria-labelledby={titleId}
+  return <dialog ref={dialog} className="course-demo-dialog concept-video-dialog" data-site-surface="dialog" aria-labelledby={titleId}
     onCancel={event => { event.preventDefault(); close(); }} {...backdrop}>
     <div className="course-demo-panel concept-video-panel" data-site-surface="popover">
       <header>

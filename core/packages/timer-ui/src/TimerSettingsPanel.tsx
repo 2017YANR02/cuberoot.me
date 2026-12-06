@@ -64,7 +64,7 @@ export function TimerSettingsPanel({ language, activeCategory, onCategoryChange,
   if (typeof document === 'undefined') return null;
   return createPortal(
     <div ref={motionRef} className="timer-settings-overlay" data-no-timer {...backdrop}>
-      <div ref={dialogRef} className="timer-modal settings-modal" data-site-surface="panel" role="dialog" aria-modal="true"
+      <div ref={dialogRef} className="timer-modal settings-modal" data-af-glass-optics="frosted" data-site-surface="panel" role="dialog" aria-modal="true"
         aria-labelledby={titleId} tabIndex={-1} onKeyDown={event => {
           if (event.key !== 'Tab' || !dialogRef.current) return;
           const focusable = [...dialogRef.current.querySelectorAll<HTMLElement>(

@@ -24,7 +24,7 @@ export function RegistrationConsent({ busy, onCreate, links, t, Toggle = BoolTog
       {t('创建新账号', 'Create a new account')}
     </button>
     <dialog ref={dialog} aria-labelledby={titleId} className="auth-consent-dialog" {...backdrop}>
-      <div data-site-surface="popover" className="auth-flow">
+      <div data-site-surface="popover" className="auth-flow" data-af-glass-optics="frosted">
         <h2 className="auth-title" id={titleId}>{t('是否同意并注册？', 'Agree and create an account?')}</h2>
         <p>{t('创建账号需要你同意', 'To create an account, please agree to the ')}{links}{t('。', '.')}</p>
         <button type="button" className="auth-primary" onClick={() => { close(); setAccepted(true); onCreate(true); }}>

@@ -228,7 +228,9 @@ export function RegionPicker(props: RegionPickerProps) {
         <ChevronDown size={14} className="region-picker-caret" aria-hidden="true" />
       </button>
       {open && (
-        <div ref={panelRef} className="region-picker-popup" data-site-surface="popover" onKeyDown={e => { if (e.key === 'Escape') closeAndClear(); }}>
+        <div ref={panelRef} className="region-picker-popup af-glass-surface"
+          data-site-surface="popover" data-af-glass-role="popover" data-af-glass-optics="frosted"
+          onKeyDown={e => { if (e.key === 'Escape') closeAndClear(); }}>
           <div className="region-picker-search">
             <Search size={14} />
             {/* allow-manual-search: Options filter while typing; Enter selects a matching region. */}

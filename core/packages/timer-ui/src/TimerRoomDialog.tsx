@@ -55,7 +55,7 @@ export function TimerRoomDialog({ title, headerTitle, className, glassOptics, su
   if (typeof document === 'undefined') return null;
   const close = { en: 'Close', zh: '关闭' }[language];
   return createPortal(<div ref={motionRef} popover={topLayer ? 'manual' : undefined} className={['timer-room-overlay timer-no-selection', overlayClassName].filter(Boolean).join(' ')} data-no-timer {...backdrop}>
-    <div className={`timer-room-dialog${className ? ` ${className}` : ''}`} data-site-surface={surface} data-af-glass-optics={glassOptics} role="dialog" aria-modal="true"
+    <div className={`timer-room-dialog${className ? ` ${className}` : ''}`} data-site-surface={surface} data-af-glass-optics={surface === 'solid' ? undefined : glassOptics ?? 'frosted'} role="dialog" aria-modal="true"
       aria-labelledby={headerTitle == null ? titleId : undefined} aria-label={headerTitle == null ? undefined : title}
       ref={ref} tabIndex={-1} onKeyUp={(event) => event.stopPropagation()} onKeyDown={(event) => {
         event.stopPropagation();

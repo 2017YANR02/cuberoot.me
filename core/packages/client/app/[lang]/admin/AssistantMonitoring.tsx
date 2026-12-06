@@ -32,7 +32,7 @@ function ChatDetailWindow({ children, onClose }: { children: ReactNode; onClose:
     element.showModal();
     return () => element.close();
   }, []);
-  return <dialog ref={dialog} className="admin-chat-dialog" aria-labelledby="admin-chat-title"
+  return <dialog ref={dialog} className="admin-chat-dialog" data-site-surface="dialog" aria-labelledby="admin-chat-title"
     onCancel={event => { event.preventDefault(); close(); }} {...backdrop}>
     <div ref={motionRef} data-site-surface="popover">
       <header className="admin-dashboard__toolbar"><h3 id="admin-chat-title">{t('问答详情', 'Chat details')}</h3>

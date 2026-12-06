@@ -232,7 +232,7 @@ function ReportDialog({ data, offstage, onClose: onDismiss }: { data: ReportData
 
   return <dialog ref={dialog} className="competition-report-dialog" data-offstage-report={offstage || undefined} aria-labelledby={titleId}
     onClose={onDismiss} onCancel={event => { event.preventDefault(); onClose(); }} {...backdropProps}>
-    <div className="competition-report-panel" data-site-surface="popover">
+    <div className="competition-report-panel" data-af-glass-optics="frosted" data-site-surface="popover">
       <header><h3 id={titleId}>{title}</h3><ClearButton variant="standalone" ariaLabel={t('关闭', 'Close')} onClick={onClose} /></header>
       <canvas ref={canvas} width={width * scale} height={height * scale} aria-label={[data.competition, data.name, status].join(t('，', ', '))}>
         {data.metrics.map(metric => `${metric.label} ${metric.value}`).join(t('，', ', '))}

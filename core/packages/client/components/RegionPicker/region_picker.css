@@ -11,8 +11,6 @@
   --rp-text-sub: var(--muted-foreground);
   --rp-border: color-mix(in srgb, var(--foreground) 12%, transparent);
   --rp-border-hover: color-mix(in srgb, var(--foreground) 25%, transparent);
-  --rp-popup-bg: var(--popover);
-  --rp-popup-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
 
   position: relative;
   width: 220px;
@@ -60,10 +58,8 @@
   overflow-x: clip;
   display: flex;
   flex-direction: column;
-  background: var(--rp-popup-bg);
-  border: 1px solid var(--rp-border);
+  --af-glass-inset: 0px;
   border-radius: 8px;
-  box-shadow: var(--rp-popup-shadow);
   z-index: 50;
   color: var(--rp-text);
 }

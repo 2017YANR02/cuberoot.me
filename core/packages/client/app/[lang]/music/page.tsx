@@ -119,7 +119,7 @@ function MusicUploadDialog({ onClose, onUploaded }: {
   return (
     <dialog
       ref={ref}
-      className="music-dialog"
+      className="music-dialog" data-site-surface="dialog"
       aria-labelledby="music-upload-title"
       onClose={onClose}
       onClick={(event) => { if (event.target === event.currentTarget) ref.current?.close(); }}

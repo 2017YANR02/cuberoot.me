@@ -159,7 +159,7 @@ export default function FeedbackModal({ lang, onClose: onClosed, embedded = fals
   return (
     <div ref={motionRef} className={embedded ? undefined : "fb-overlay"} {...(!embedded ? backdropProps : {})}
       role={embedded ? undefined : "dialog"} aria-modal={embedded ? undefined : true}>
-      <div className="fb-modal settings-typography" onPaste={onPaste}>
+      <div className="fb-modal settings-typography" data-af-glass-optics={embedded ? undefined : 'frosted'} onPaste={onPaste}>
         <button className="fb-close" onClick={onClose} aria-label={t('关闭', 'Close')} disabled={submitting}>
           <X size={ICON} />
         </button>

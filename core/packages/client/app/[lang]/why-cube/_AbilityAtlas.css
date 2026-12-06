@@ -325,7 +325,13 @@
   background: color-mix(in srgb, var(--background) 72%, transparent);
 }
 
+/* Keep the scrolling content above the independently composited frost. */
+.wc-atlas-dialog > * { transform: translateZ(0); }
+
 .wc-atlas-dialog {
+  --af-glass-inset: 0px;
+  --af-glass-border-image: none;
+  --af-glass-tint: var(--glass-menu-bg);
   --wc-atlas-tone: var(--accent);
   position: relative;
   width: min(760px, 100%);

@@ -19,10 +19,6 @@ body[data-site-scenery] .wp-page {
   --wp-border-strong: var(--border-strong);
 }
 
-/* These homepage panels match the page canvas when no image is showing. */
-body:is(:not([data-site-scenery]), [data-site-scenery=transparent]) .landing-page :is(.tr-recent, .rs-scard)[data-site-surface=panel] {
-  background-color: var(--background);
-}
 
 /* Cards and panels that already have a material, never unframed prose or cells. */
 body[data-site-scenery] .competition-view-toggle, body[data-site-scenery] .calendar-page :is(.calendar, .mode-toggle) {
@@ -150,7 +146,6 @@ body[data-site-scenery] :is(
   .pp-popup,
   .recon-autofill,
   .record-select-popup,
-  .region-picker-popup,
   .stsv-slotsel-panel,
   .stsv-modal,
   .tfp-popup,
@@ -197,6 +192,7 @@ body[data-site-scenery] .vkb-popup::after {
 
 /* Filters and image export menus need stronger separation from text below. */
 body[data-site-scenery] .gen-comp-header-slot .comp-picker-popup,
+body[data-site-scenery] .cal-repeat > .list-select > .list-select-popup,
 body[data-site-scenery] .sites-filter-row .pp-popup,
 body[data-site-scenery] .compact-select-popup.recon-filter-popup,
 body[data-site-scenery] .compact-select-popup.stsv-solution-menu,
@@ -204,12 +200,6 @@ body[data-site-scenery] .vc-export-formats {
   background-color: var(--glass-menu-bg);
   -webkit-backdrop-filter: var(--glass-menu-filter);
   backdrop-filter: var(--glass-menu-filter);
-}
-
-body[data-site-scenery] .cal-repeat > .list-select > .list-select-popup {
-  background: var(--popover);
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
 }
 
 /* Dialog shells provide the reading layer; inner sections need no opaque mat. */
@@ -232,14 +222,14 @@ body[data-site-scenery] .calendar-page .comp-card-modal .rc-card {
   box-shadow: none;
 }
 
-/* Form controls sample the image only while a scenery image is visible.
+/* Form controls sample the page behind them in every theme.
    Explicit text/date types exclude checkboxes, radio, ranges,
    color swatches, uploads, images, hidden fields and semantic submit buttons.
    Background-color preserves existing select arrows and date-input artwork.
    Important is limited to the neutral fill because legacy pages set it inline.
    The vault title, read-only values and inline playback speed need no field surface.
    Onboarding controls keep their solid field backgrounds. */
-body[data-site-scenery]:where(:not([data-site-scenery='transparent'])) :is(
+body[data-site-scenery] :is(
   select:not(:where(.playback-speed-select)),
   textarea:not(.site-assistant-draft, :where(
     .scramble-manual-inline .scramble-src-manual-input,
@@ -303,8 +293,8 @@ body[data-site-scenery] :is(option, optgroup) {
   color: var(--popover-foreground);
 }
 
-body[data-site-scenery]:where(:not([data-site-scenery='transparent'])) .date-input__display,
-body[data-site-scenery]:where(:not([data-site-scenery='transparent'])) .compact-select:not(.compact-select--plain) > .compact-select-trigger:not(.compact-select-trigger--unstyled),
+body[data-site-scenery] .date-input__display,
+body[data-site-scenery] .compact-select:not(.compact-select--plain) > .compact-select-trigger:not(.compact-select-trigger--unstyled),
 body[data-site-scenery] :is(
   .event-select-trigger,
   .recon-grid-filters .list-select-trigger,
@@ -482,7 +472,6 @@ body[data-site-scenery] :is(
   .tsession-panel,
   .timer-history-quick-panel
 ),
-body[data-site-scenery] .timer-room-dialog.stsv-settings-dialog[data-site-surface='panel'],
 body[data-site-scenery] .stsv-modal-backdrop > .stsv-modal[data-site-surface='panel'] {
   /* Direct paint stays fixed while these menus scroll their own content. */
   background-color: var(--glass-popover-bg);
@@ -507,15 +496,9 @@ body[data-site-scenery] :is(
 body[data-site-scenery] :is(
   .timer-history-compare-modal,
   .timer-solve-detail-modal,
-  .timer-room-dialog
+  .timer-room-dialog:not(.stsv-settings-dialog)
 ) {
   background: var(--glass-dialog-bg);
-}
-
-body[data-site-scenery] .timer-room-dialog.reconstruct-modal {
-  background: var(--card);
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
 }
 
 body .timer-room-overlay:has(> .reconstruct-modal) {
@@ -538,7 +521,9 @@ body .timer-room-overlay > .reconstruct-modal {
   position: sticky;
   top: 0;
   z-index: 3;
-  background: var(--card);
+  background: var(--glass-dialog-bg);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
   padding-block-start: max(8px, var(--sat));
 }
 

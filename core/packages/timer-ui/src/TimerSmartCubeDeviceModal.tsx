@@ -310,7 +310,7 @@ export function TimerSmartCubeDeviceModal({
         aria-modal={anchored ? undefined : true}
         className={`timer-smart-cube-device__modal${anchored ? ' timer-smart-cube-device__popover' : ''}${className ? ` ${className}` : ''}`}
         data-no-timer
-        data-site-surface="popover"
+        data-site-surface="popover" data-af-glass-optics="frosted"
         onClick={(event) => event.stopPropagation()}
         ref={dialogRef}
         role="dialog"

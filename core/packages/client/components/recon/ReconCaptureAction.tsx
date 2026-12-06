@@ -253,7 +253,7 @@ function CaptureDialog({ owner, solve, onClose }: { owner: string; solve: Solve;
   const shownRecording = capture?.input.recording ?? draft?.input.recording ?? recording;
   const moves = shownRecording.moves;
   return <div className="ri-backdrop" {...dismiss}>
-    <section className="ri-dialog rc-dialog" role="dialog" aria-modal="true" aria-label={tr({ zh: '采集视频样本', en: 'Collect a video sample' })}
+    <section className="ri-dialog rc-dialog" data-af-glass-optics="frosted" role="dialog" aria-modal="true" aria-label={tr({ zh: '采集视频样本', en: 'Collect a video sample' })}
       data-site-surface="panel" onKeyDownCapture={event => { if (event.key === 'Escape') { event.stopPropagation(); close(); } }}>
       <div className="ri-heading"><h2>{tr({ zh: '采集视频样本', en: 'Collect a video sample' })}</h2>
         <button className="ri-button" type="button" onClick={close}>{tr({ zh: '关闭', en: 'Close' })}</button></div>

@@ -24,8 +24,12 @@ body[data-site-scenery] [data-site-surface='popover']:not(:where(.af-glass-surfa
   --af-glass-tint: var(--glass-menu-bg);
 }
 
+body[data-site-scenery] [data-site-surface='dialog']:not(:where(.af-glass-surface, .timer-glisse-panel)) {
+  background-color: var(--glass-dialog-bg);
+}
+
 /* Legacy roles paint directly for compatibility with their existing layout. */
-body[data-site-scenery] :is([data-site-surface='panel'], [data-site-surface='popover']):not(:where(.af-glass-surface, .timer-glisse-panel)) {
+body[data-site-scenery] :is([data-site-surface='panel'], [data-site-surface='popover'], [data-site-surface='dialog']):not(:where(.af-glass-surface, .timer-glisse-panel)) {
   --af-glass-border-image: var(--af-studio-rim, none), var(--af-glass-border-gradient, none);
   --af-glass-border-clip: border-box, var(--af-glass-border-region, padding-box);
   background-image: var(--af-glass-border-image);
@@ -39,6 +43,18 @@ body[data-site-scenery] :is([data-site-surface='panel'], [data-site-surface='pop
 }
 body[data-site-scenery] .timer-modal.settings-modal {
   background: var(--glass-dialog-bg);
+}
+
+/* Direct-painted dialog surfaces use the standard blur. Lens menus and
+   surfaces with their own optical layer keep their respective renderers. */
+body[data-site-scenery] :is([data-af-glass-optics='frosted'], [data-site-surface='dialog']):not(.af-glass-surface) {
+  --af-glass-border-image: none;
+  --af-glass-border-color: var(--border-default);
+  --af-studio-filter: var(--af-glass-frost, none);
+  background-image: none;
+  border-color: var(--border-default);
+  -webkit-backdrop-filter: var(--af-glass-frost, none);
+  backdrop-filter: var(--af-glass-frost, none);
 }
 
 /* Camera chrome uses the same contrast against live footage in both themes. */

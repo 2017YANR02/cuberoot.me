@@ -24,7 +24,7 @@ export default function DonateModal({ lang, onClose: onClosed, embedded = false 
   const t = (zh: string, en: string) => (lang === 'zh' ? zh : en);
   if (installedMembershipStore()) return (
     <div ref={motionRef} className={embedded ? undefined : "donate-overlay"} {...(!embedded ? backdropProps : {})}>
-      <section className="donate-modal settings-typography">
+      <section className="donate-modal settings-typography" data-af-glass-optics={embedded ? undefined : 'frosted'}>
         <AppLink href="/membership" onClick={onClose}>{t('前往 App 内订阅 Pro', 'View Pro plans in the app')}</AppLink>
         <button onClick={onClose}>{t('关闭', 'Close')}</button>
       </section>
@@ -33,7 +33,7 @@ export default function DonateModal({ lang, onClose: onClosed, embedded = false 
 
   return (
     <div ref={motionRef} className={embedded ? undefined : "donate-overlay"} {...(!embedded ? backdropProps : {})} role={embedded ? undefined : "dialog"} aria-modal={embedded ? undefined : true}>
-      <div className="donate-modal settings-typography">
+      <div className="donate-modal settings-typography" data-af-glass-optics={embedded ? undefined : 'frosted'}>
         <button className="donate-close" onClick={onClose} aria-label={t('关闭', 'Close')}>✕</button>
         <h2 className="donate-title">{t('谢谢你的支持 ♡', 'Thanks for your support ♡')}</h2>
 

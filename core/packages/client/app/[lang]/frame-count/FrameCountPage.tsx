@@ -239,7 +239,7 @@ function ShortcutsDialog({ onClose }: { onClose: () => void }) {
   const backdropProps = useModalDismiss(onClose);
   return (
     <div className="fc-modal-overlay" {...backdropProps}>
-      <div className="fc-modal" data-site-surface="popover" role="dialog" aria-modal="true" aria-labelledby="fc-shortcuts-title">
+      <div className="fc-modal" data-af-glass-optics="frosted" data-site-surface="popover" role="dialog" aria-modal="true" aria-labelledby="fc-shortcuts-title">
         <button className="fc-modal-close" onClick={onClose} aria-label={tr({ zh: '关闭', en: 'Close' })} autoFocus><X size={18} /></button>
         <h2 id="fc-shortcuts-title">{t('frameCount.shortcutsModal.title')}</h2>
         {SHORTCUTS.map((item, i) =>

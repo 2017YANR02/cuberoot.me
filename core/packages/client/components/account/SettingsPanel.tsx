@@ -77,8 +77,8 @@ export default function SettingsPanel({ embedded = false, onClose }: { embedded?
     <div className="settings-panel-content" ref={contentRef}>
       {general && !delegateSettings && <section aria-label={t('设置', 'Settings')} className="settings-general settings-modal">
         <h2>{t('设置', 'Settings')}</h2>
-        <section className="settings-section"><div className="settings-section-head"><h4>{t('通用', 'General')}</h4></div><AppearanceToggle embedded section="general" /></section>
-        <section className="settings-section"><div className="settings-section-head"><h4>{t('外观', 'Appearance')}</h4></div><AppearanceToggle embedded section="appearance" /></section>
+        <section className="settings-section" data-site-surface="panel"><div className="settings-section-head"><h4>{t('通用', 'General')}</h4></div><AppearanceToggle embedded section="general" /></section>
+        <section className="settings-section" data-site-surface="panel"><div className="settings-section-head"><h4>{t('外观', 'Appearance')}</h4></div><AppearanceToggle embedded section="appearance" /></section>
       </section>}
       {general && delegateSettings && <button type="button" className="settings-panel-nav-item" data-mobile-open-settings="appearance"><Sun size={18} aria-hidden="true" /><span>{t('外观', 'Appearance')}</span></button>}
       {(accountVisited || !general) && <div hidden={general}><AccountSettings embedded={embedded} /></div>}

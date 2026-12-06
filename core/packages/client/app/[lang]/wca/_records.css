@@ -48,8 +48,6 @@
   --rp-text-sub: var(--faint-foreground);
   --rp-border: color-mix(in srgb, var(--foreground) 12%, transparent);
   --rp-border-hover: color-mix(in srgb, var(--foreground) 25%, transparent);
-  --rp-popup-bg: var(--card);
-  --rp-popup-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
 }
 
 /* 「详细成绩」attempts 网格的表头居中 + 整页按内容自适应居中,统一在 _wca_stats_extra.css 里按

@@ -17,7 +17,7 @@ export default function PracticeReferenceSheet({ children, title, onClose }: { c
   }, []);
   return <dialog ref={dialog} className="tutorial-practice-reference-sheet" aria-labelledby={titleId} onCancel={event => { event.preventDefault(); close(); }}>
     <div ref={motionRef} className="tutorial-practice-reference-backdrop" {...backdropProps}>
-      <section className="tutorial-practice-reference-panel" data-site-surface="popover">
+      <section className="tutorial-practice-reference-panel" data-af-glass-optics="frosted" data-site-surface="popover">
         <header>
           <h2 id={titleId}>{title}</h2>
           <button type="button" className="tutorial-practice-reference-close" onClick={close}><T zh="收起面板" en="Close panel" /></button>

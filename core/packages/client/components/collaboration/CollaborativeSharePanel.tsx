@@ -71,7 +71,7 @@ export function CollaborativeSharePanel({ id, kind, details, reload, close }: {
   };
   const AccessIcon = sharing.access === 'anyone' ? Globe : sharing.access === 'admins' ? Users : LockKeyhole;
   return <div className="collab-share-backdrop" role="presentation" {...backdrop}>
-    <section className="collab-share" data-site-surface="popover" role="dialog" aria-modal="true" aria-labelledby="collab-share-title" aria-busy={busy}>
+    <section className="collab-share" data-af-glass-optics="frosted" data-site-surface="popover" role="dialog" aria-modal="true" aria-labelledby="collab-share-title" aria-busy={busy}>
       <div className="collab-share-head">
         {settings && <button className="collab-icon-button" type="button" onClick={() => setSettings(false)} aria-label={tr({ zh: '返回共享', en: 'Back to sharing' })}><ArrowLeft size={20} /></button>}
         <h2 id="collab-share-title">{settings ? tr({ zh: `“${details.document.title}”的设置`, en: `Settings for “${details.document.title}”` }) : tr({ zh: `共享“${details.document.title}”`, en: `Share “${details.document.title}”` })}</h2>

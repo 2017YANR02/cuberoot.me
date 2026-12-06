@@ -115,7 +115,7 @@ function CreateTestDialog({ onClose }: { onClose: () => void }) {
 
   return <dialog ref={dialog} className="competition-report-dialog competition-test-dialog" aria-labelledby={titleId}
     onCancel={event => { event.preventDefault(); close(); }} {...backdrop}>
-    <form className="competition-report-panel competition-test-form" data-site-surface="popover" onSubmit={submit}>
+    <form className="competition-report-panel competition-test-form" data-af-glass-optics="frosted" data-site-surface="popover" onSubmit={submit}>
       <header><h3 id={titleId}>{t('一键测试赛', 'Quick test competition')}</h3></header>
       <fieldset className="competition-test-fields" disabled={busy}>
         <label className="competition-field">{t('赛制', 'Format')}

@@ -48,7 +48,7 @@ function BackgroundPreview({ scene, onClose }: { scene: (typeof HOME_BACKGROUNDS
   return (
     <dialog ref={ref} className="ac-image-dialog" aria-label={tr(scene)} {...backdropProps}
       onCancel={(event) => { event.preventDefault(); onClose(); }}>
-      <figure className="ac-image-preview" data-site-surface="popover">
+      <figure className="ac-image-preview" data-af-glass-optics="frosted" data-site-surface="popover">
         {/* eslint-disable-next-line @next/next/no-img-element -- Original landscape loads only when the preview opens. */}
         <img src={`${HOME_BACKGROUND_ASSETS}/original/${scene.id}.png`} alt={tr(scene)} width={1672} height={941}
           onError={(event) => {

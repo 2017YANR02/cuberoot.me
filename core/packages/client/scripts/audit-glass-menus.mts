@@ -11,16 +11,14 @@ mkdirSync(output, { recursive: true });
 
 type Fixture = { name: string; path: string; panel: string; open: (page: Page) => Promise<unknown> };
 const fixtures: Fixture[] = [
+  { name: 'home-competition-countries', path: '/zh', panel: '.home-country-competitions .region-picker-popup',
+    open: p => p.locator('.home-country-competitions .region-picker-trigger').click() },
   { name: 'sim-workspace', path: '/zh/sim', panel: '.sim-select-menu', open: p =>
     p.getByRole('button', { name: '工作模式', exact: true }).click() },
   { name: 'sim-playback', path: '/zh/sim', panel: '.sim-playback-settings-panel', open: p =>
     p.getByRole('button', { name: '播放设置', exact: true }).click() },
-  { name: 'appearance', path: '/zh', panel: '.appearance-menu', open: async p => {
-    // The server placeholder has the same label but no handlers or menu role.
-    const button = p.locator('button[aria-label="设置"][aria-haspopup="menu"]').first();
-    await button.focus();
-    await button.press('Enter');
-  } },
+  { name: 'appearance', path: '/zh/account?settings=general', panel: '.compact-select-popup.accent-color-menu',
+    open: p => p.getByRole('button', { name: '外观', exact: true }).click() },
   { name: 'scramble-competition-search', path: '/zh/scramble/gen', panel: '.comp-picker-popup', open: async p => {
     await p.locator('.gen-comp-header-slot .comp-picker-input').fill('Shanghai');
   } },
@@ -39,6 +37,12 @@ const fixtures: Fixture[] = [
   { name: 'space-puzzles', path: '/zh/space', panel: '.space-top-tools .pp-popup', open: p => p.locator('.space-top-tools .pp-trigger').first().click() },
 ];
 
+const requested = process.argv.slice(2);
+for (const name of requested) {
+  if (!fixtures.some(fixture => fixture.name === name)) throw new Error(`Unknown fixture: ${name}`);
+}
+const selected = requested.length ? fixtures.filter(fixture => requested.includes(fixture.name)) : fixtures;
+
 const modes = [
   { name: 'system-light', theme: 'system', os: 'light', width: 1440, image: false },
   { name: 'system-dark', theme: 'system', os: 'dark', width: 1440, image: false },
@@ -46,6 +50,7 @@ const modes = [
   { name: 'explicit-dark', theme: 'dark', os: 'light', width: 1440, image: false },
   { name: 'mobile', theme: 'dark', os: 'dark', width: 390, image: false },
   { name: 'image', theme: 'dark', os: 'dark', width: 1440, image: true },
+  { name: 'failed-image', theme: 'dark', os: 'dark', width: 1440, image: true },
 ] as const;
 
 // Inspect actual computed styles, including ancestors outside the known static
@@ -54,8 +59,13 @@ function inspectMenu(element: Element) {
   const rect = element.getBoundingClientRect();
   const style = getComputedStyle(element);
   const issues: string[] = [];
-  const expectsGlass = document.body.hasAttribute('data-site-scenery') || element.matches('.sim-select-menu, .sim-playback-settings-panel');
-  if (expectsGlass && style.backdropFilter === 'none') issues.push('Menu has no backdrop filter');
+  const surface = element.matches('.af-glass-surface') ? getComputedStyle(element, '::before') : style;
+  if (surface.backdropFilter === 'none' || (surface !== style && surface.content === 'none')) issues.push('Menu has no backdrop filter');
+  // An opaque tint hides the sampled backdrop even when a filter is present.
+  const paint = document.createElement('canvas').getContext('2d')!;
+  paint.fillStyle = surface.backgroundColor;
+  paint.fillRect(0, 0, 1, 1);
+  if (paint.getImageData(0, 0, 1, 1).data[3] === 255) issues.push('Menu has an opaque background');
   if (rect.left < -1 || rect.right > innerWidth + 1) issues.push('Menu exceeds viewport width');
   for (let ancestor = element.parentElement; ancestor; ancestor = ancestor.parentElement) {
     const s = getComputedStyle(ancestor), r = ancestor.getBoundingClientRect();
@@ -72,7 +82,7 @@ function inspectMenu(element: Element) {
     const hit = document.elementFromPoint(x, y);
     if (hit && hit !== element && !element.contains(hit)) issues.push(`Menu covered by ${hit.tagName}.${hit.className}`);
   }
-  return { blur: style.backdropFilter, issues };
+  return { blur: surface.backdropFilter, issues };
 }
 
 const browser = await chromium.launch({ channel: process.env.AUDIT_BROWSER_CHANNEL ?? 'chrome', headless: true });
@@ -87,14 +97,23 @@ try {
       localStorage.setItem('home-background.v1.dark', image ? '07' : 'transparent');
       localStorage.setItem('home-background.v1.light', image ? '07' : 'transparent');
     }, mode);
+    if (mode.name === 'failed-image') {
+      await context.route('**/home-backgrounds/v1/07.webp', route => route.abort());
+    }
     const page = await context.newPage();
     page.setDefaultTimeout(20000);
-    for (const fixture of fixtures) {
+    for (const fixture of selected) {
       const row = { fixture: fixture.name, mode: mode.name, issues: [] as string[], blur: undefined as string | undefined };
       try {
         const response = await page.goto(base + fixture.path, { waitUntil: 'domcontentloaded' });
         if (!response?.ok()) throw new Error(`HTTP ${response?.status()}`);
-        if (mode.image) await page.waitForFunction(() => !!document.body.dataset.siteScenery);
+        if (mode.name === 'failed-image') {
+          await page.waitForFunction(() => document.body.hasAttribute('data-site-scenery-failed')
+            && document.body.dataset.siteScenery === 'transparent');
+        } else if (mode.image) {
+          await page.waitForFunction(() => document.body.dataset.siteScenery === '07'
+            && !!document.querySelector<HTMLImageElement>('.site-scenery img')?.naturalWidth);
+        }
         if (fixture.name.startsWith('competition-')) {
           const hasToolbarSurface = await page.locator('.calendar-page .toolbar').evaluate(element =>
             [null, '::before', '::after'].some(pseudo => {

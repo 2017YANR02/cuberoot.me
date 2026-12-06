@@ -15,6 +15,8 @@
 @utility site-glass-dialog {
   @apply site-glass-panel;
   background: var(--glass-dialog-bg);
+  -webkit-backdrop-filter: var(--af-glass-frost);
+  backdrop-filter: var(--af-glass-frost);
 }
 
 @utility site-glass-heading {

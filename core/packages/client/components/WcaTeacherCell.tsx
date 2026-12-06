@@ -760,6 +760,7 @@ export function WcaStudentAdder({
       {editing && typeof document !== 'undefined' && createPortal(
         <div className="wca-teacher-dialog-layer" {...backdropProps}>
           <dialog
+            data-af-glass-optics="frosted"
             className="wca-teacher-dialog"
             open
             aria-modal="true"
@@ -877,6 +878,7 @@ export function WcaStudentAdder({
       {batchEditing && typeof document !== 'undefined' && createPortal(
         <div className="wca-teacher-dialog-layer" {...batchBackdropProps}>
           <dialog
+            data-af-glass-optics="frosted"
             className="wca-teacher-dialog wca-student-batch-dialog"
             open
             aria-modal="true"
@@ -1190,6 +1192,7 @@ export function WcaNamedStudentCell({ student, teacherWcaId, directory, isZh, on
       {editing && typeof document !== 'undefined' && createPortal(
         <div className="wca-teacher-dialog-layer" {...backdropProps}>
           <dialog
+            data-af-glass-optics="frosted"
             className="wca-teacher-dialog"
             open
             aria-modal="true"
@@ -1629,6 +1632,7 @@ export function WcaTeacherCell({ studentWcaId, eventIds, editableEventIds = even
       {editing && typeof document !== 'undefined' && createPortal(
         <div className="wca-teacher-dialog-layer" {...backdropProps}>
           <dialog
+            data-af-glass-optics="frosted"
             className="wca-teacher-dialog"
             open
             aria-modal="true"

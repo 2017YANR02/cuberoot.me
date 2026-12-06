@@ -144,7 +144,7 @@ export function ReconIntakeEditor({ solve, host, mode, source, existing, onClose
     }}>{tr({ zh: '批注', en: 'Annotate' })}</button> : undefined,
   };
   return <div className="ri-backdrop" {...dismiss}>
-    <section className="ri-dialog" role="dialog" aria-modal="true" aria-label={tr({ zh: '复盘样本批注', en: 'Review reconstruction sample' })} data-site-surface="panel"
+    <section className="ri-dialog" data-af-glass-optics="frosted" role="dialog" aria-modal="true" aria-label={tr({ zh: '复盘样本批注', en: 'Review reconstruction sample' })} data-site-surface="panel"
       onKeyDownCapture={event => { if (event.key === 'Escape') { event.stopPropagation(); if (!saving) onClose(); } }}>
       <div className="ri-heading"><h2>{tr({ zh: '收录复盘样本', en: 'Collect reconstruction sample' })}</h2>
         <button className="ri-button" type="button" disabled={saving} onClick={onClose}>{tr({ zh: '关闭', en: 'Close' })}</button></div>

@@ -76,7 +76,7 @@ function ExpandedInfoTooltip({ content, iconSize = 11, className, icon: Icon = I
       </button>
       {open && variant === 'modal' && (
         <div className="info-modal-overlay" onClick={() => setOpen(false)}>
-          <div className="info-modal" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+          <div className="info-modal" data-af-glass-optics="frosted" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
             <button type="button" className="info-modal-close" onClick={() => setOpen(false)} aria-label={tr({ zh: '关闭', en: 'Close' })}>
               <X size={16} />
             </button>

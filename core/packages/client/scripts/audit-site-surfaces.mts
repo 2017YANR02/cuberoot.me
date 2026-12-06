@@ -53,7 +53,8 @@ try {
     try {
       const response = await page.goto(base + route, { waitUntil: 'domcontentloaded', timeout: 20000 });
       if (!response?.ok()) throw new Error(`HTTP ${response?.status()}`);
-      await page.waitForFunction(() => !!document.body.dataset.siteScenery);
+      await page.waitForFunction(() => document.body.dataset.siteScenery === '01'
+        && !!document.querySelector<HTMLImageElement>('.site-scenery img')?.naturalWidth);
       await page.waitForTimeout(400);
       if (route.includes('/wca/results?events=')) {
         const toggle = page.locator('.sor-census-toggle').first();

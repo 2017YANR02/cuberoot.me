@@ -67,7 +67,7 @@ function MemberIntroDialog({ name, profile, closeLabel, onClose }: {
   return (
     <dialog
       ref={ref}
-      className="wp-member-dialog"
+      className="wp-member-dialog" data-site-surface="dialog"
       aria-labelledby="wp-member-dialog-title"
       onCancel={onClose}
       onClose={onClose}

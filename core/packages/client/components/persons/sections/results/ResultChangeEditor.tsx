@@ -226,7 +226,7 @@ export function ResultChangeEditor({ target, existingChanges, onClose, onSaved }
 
   return (
     <div className="wp-rce-overlay" onClick={onClose}>
-      <div className="wp-rce-modal" onClick={stop} role="dialog" aria-modal="true">
+      <div className="wp-rce-modal" data-af-glass-optics="frosted" onClick={stop} role="dialog" aria-modal="true">
         <div className="wp-rce-head">
           <div className="wp-rce-title">{tr({ zh: '编辑成绩变更', en: 'Edit result changes' })}</div>
           <button className="wp-rce-x" onClick={onClose} aria-label="close">×</button>

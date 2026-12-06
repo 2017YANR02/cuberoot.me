@@ -102,7 +102,7 @@ function ContactDetailDialog({ title, icon, count, children, onClose }: {
   return (
     <dialog ref={dialog} className="contact-social-dialog"
       aria-labelledby={titleId} onCancel={onClose} {...backdropProps}>
-      <div className="contact-social-panel" data-site-surface="popover">
+      <div className="contact-social-panel" data-af-glass-optics="frosted" data-site-surface="popover">
       <ClearButton variant="standalone" className="contact-social-close"
         ariaLabel={tr({ zh: '关闭', en: 'Close' })} onClick={onClose} />
       <div className="contact-social-heading">

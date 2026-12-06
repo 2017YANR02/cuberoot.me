@@ -117,7 +117,8 @@ export default function RootLayout({
             app down to the old engine; it only renders an actionable fallback. */}
         <script dangerouslySetInnerHTML={{ __html: APP_BOOT_EARLY_SCRIPT }} />
       </head>
-      <body>
+      {/* Keep the shared material active from first paint, including pages without wallpaper. */}
+      <body data-site-scenery="transparent">
         <AppNuqsAdapter>
           <SiteChrome><SiteBackground /></SiteChrome>
           <PrimaryNavigationOptics siteWide />

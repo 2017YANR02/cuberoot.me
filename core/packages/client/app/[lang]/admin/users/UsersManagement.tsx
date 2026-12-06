@@ -156,7 +156,7 @@ function UserImpersonationDialog({
   return (
     <div className="admin-users-modal-backdrop" {...dismiss}>
       <form
-        className="admin-users-modal"
+        className="admin-users-modal" data-af-glass-optics="frosted"
         data-site-surface="popover"
         role="dialog"
         aria-modal="true"

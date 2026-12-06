@@ -51,7 +51,7 @@ export default function SettingsDialog({ ref, label, heading = false, panelClass
             event.preventDefault(); first?.focus();
           }
         }}>
-        <div className={`settings-popover-panel settings-dialog-panel${panelClassName ? ` ${panelClassName}` : ''}`} data-site-surface={surface} data-af-glass-optics={glassOptics}>
+        <div className={`settings-popover-panel settings-dialog-panel${panelClassName ? ` ${panelClassName}` : ''}`} data-site-surface={surface} data-af-glass-optics={surface === 'solid' ? undefined : glassOptics ?? 'frosted'}>
           {heading ? <header className="settings-dialog-heading">{heading === true ? <h2>{label}</h2> : heading}
             {renderCloseButton ? renderCloseButton(onClose, isClosing) : <ClearButton variant="standalone" ariaLabel={tr({ zh: '关闭', en: 'Close' })} disabled={dismissDisabled} onClick={onClose} />}
           </header> : <ClearButton variant="standalone" className="settings-dialog-close" ariaLabel={tr({ zh: '关闭', en: 'Close' })} disabled={dismissDisabled} onClick={onClose} />}

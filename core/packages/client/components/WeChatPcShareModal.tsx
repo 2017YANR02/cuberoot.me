@@ -120,7 +120,7 @@ export function PageShareModal({ share: page, onClose: onClosed }: { share: { ur
       aria-labelledby={titleId}
       {...backdropProps}
     >
-      <div className="wechat-pc-share-modal" data-site-surface="panel">
+      <div className="wechat-pc-share-modal" data-af-glass-optics="frosted" data-site-surface="panel">
         <ClearButton
           variant="standalone"
           className="wechat-pc-share-close"

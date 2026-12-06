@@ -350,7 +350,7 @@ export function WeeklyArenaDetailDialog({ week, row, project, error, onClose, on
   const entry = data?.entry ?? row;
 
   return createPortal(<div className="weekly-modal-backdrop" ref={motionRef} {...backdrop}>
-    <section ref={panel} className="weekly-modal" role="dialog" aria-modal="true" aria-labelledby={id} data-site-surface="panel">
+    <section ref={panel} className="weekly-modal" data-af-glass-optics="frosted" role="dialog" aria-modal="true" aria-labelledby={id} data-site-surface="panel">
       <header><h2 id={id}>{t('最快 20 把成绩', 'Fastest 20 solves')}</h2>
         <ClearButton variant="standalone" onClick={close} ariaLabel={t('关闭', 'Close')} /></header>
       <div className="weekly-detail-summary">

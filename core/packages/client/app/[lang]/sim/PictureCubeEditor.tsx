@@ -634,7 +634,7 @@ export default function PictureCubeEditor({
     >
       <section
         ref={dialogRef}
-        className="sim-picture-dialog"
+        className="sim-picture-dialog" data-site-surface="dialog"
         role="dialog"
         aria-modal="true"
         aria-labelledby="sim-picture-title"

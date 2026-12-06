@@ -353,7 +353,7 @@ export function TutorialAlgDemo({ insertion, puzzle, orientation, view, mutedSti
     return () => window.clearTimeout(timer);
   }, [ready]);
 
-  return <dialog ref={dialog} className="course-demo-dialog" data-long-alg={insertion.steps.length > 4 || undefined}
+  return <dialog ref={dialog} className="course-demo-dialog" data-site-surface="dialog" data-long-alg={insertion.steps.length > 4 || undefined}
     data-hand-toggle={handToggle || undefined} aria-labelledby={titleId}
     onCancel={event => { event.preventDefault(); close(); }} {...backdrop}>
     <div className="course-demo-panel" data-site-surface="popover">
@@ -1255,7 +1255,7 @@ function UnfinishedQuizDialog({ onDismiss, onSkip }: { onDismiss: () => void; on
     element?.showModal();
     return () => element?.close();
   }, []);
-  return <dialog ref={dialog} className="course-demo-dialog course-skip-dialog" aria-labelledby={titleId} aria-describedby={descriptionId}
+  return <dialog ref={dialog} className="course-demo-dialog course-skip-dialog" data-site-surface="dialog" aria-labelledby={titleId} aria-describedby={descriptionId}
     onCancel={event => { event.preventDefault(); dismiss(); }} {...backdrop}>
     <div className="course-demo-panel" data-site-surface="popover">
       <h2 id={titleId}>{t('本节还没学完', 'This section is unfinished')}</h2>

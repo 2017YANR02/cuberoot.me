@@ -214,7 +214,7 @@ function AvatarChooser({ onClose }: { onClose: () => void }) {
   if (!user) return null;
   return <dialog ref={dialogRef} className="account-avatar-dialog" aria-labelledby="account-avatar-title"
     {...backdropProps} onCancel={event => { event.preventDefault(); event.stopPropagation(); if (!saving) onClose(); }}>
-    <section className="account-avatar-modal" data-site-surface="popover">
+    <section className="account-avatar-modal" data-af-glass-optics="frosted" data-site-surface="popover">
       <header className="account-avatar-modal-header">
         <h2 id="account-avatar-title">{t('更换头像', 'Change avatar')}</h2>
         <button type="button" className="auth-link" aria-label={t('关闭', 'Close')} disabled={saving} onClick={onClose}><X size={18} /></button>

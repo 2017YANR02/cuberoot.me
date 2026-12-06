@@ -123,7 +123,7 @@ export default function StackmatModal({ stackmat, onClose, connectAttempt, local
       <div
         ref={dialogRef}
         tabIndex={-1}
-        data-site-surface="popover" className="timer-modal stackmat-modal"
+        data-site-surface="popover" className="timer-modal stackmat-modal" data-af-glass-optics="frosted"
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}

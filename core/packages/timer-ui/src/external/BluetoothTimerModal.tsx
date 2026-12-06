@@ -124,7 +124,7 @@ export default function BluetoothTimerModal({
       <div
         ref={dialogRef}
         tabIndex={-1}
-        data-site-surface="popover" className="timer-modal bluetooth-modal bt-timer-modal"
+        data-site-surface="popover" className="timer-modal bluetooth-modal bt-timer-modal" data-af-glass-optics="frosted"
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}

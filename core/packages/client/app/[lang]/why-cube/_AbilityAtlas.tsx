@@ -110,7 +110,8 @@ function AbilityDialog({ ability, icon: Icon, index, onClose }: AbilityDialogPro
     <div className="wc-atlas-dialog-backdrop" {...backdropProps}>
       <section
         ref={dialogRef}
-        className="wc-atlas-dialog"
+        className="wc-atlas-dialog af-glass-surface"
+        data-af-glass-optics="frosted"
         data-site-surface="popover"
         data-tone={ability.tone}
         role="dialog"

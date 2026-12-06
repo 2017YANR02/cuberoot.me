@@ -169,7 +169,7 @@ body:has(.settings-panel) .settings-typography { font-size: 16px !important; }
   padding: 0;
   border: 0;
   border-radius: 0;
-  background: var(--background);
+  background: transparent;
   color: var(--foreground);
   overflow: hidden;
 }

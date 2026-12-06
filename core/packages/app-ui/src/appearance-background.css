@@ -43,14 +43,14 @@ html[data-contrast='soft'] .site-scenery img {
 
 /* A document stacking context keeps the negative scenery above the html canvas.
    Isolation leaves fixed and sticky positioning intact. */
-body[data-site-scenery] {
+body[data-site-scenery]:where(:not([data-site-scenery='transparent'])) {
   isolation: isolate;
   background: transparent;
 
 }
 
 @supports (color: color-mix(in srgb, black, white)) {
-  body[data-site-scenery] {
+  body[data-site-scenery]:where(:not([data-site-scenery='transparent'])) {
     --muted-foreground: color-mix(in srgb, var(--foreground) 72%, var(--background));
     --faint-foreground: color-mix(in srgb, var(--foreground) 65%, var(--background));
   }

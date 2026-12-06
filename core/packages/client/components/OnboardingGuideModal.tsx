@@ -150,7 +150,7 @@ function Tour({ onClose }: Pick<Props, 'onClose'>) {
       <div className="onboarding-guide-highlight" aria-hidden="true"
         style={{ left: x, top: y, width: w, height: h, borderRadius: layout.radius }} />
       <div ref={bounds} className="onboarding-guide-bounds">
-        {current && <div ref={panel} className="onboarding-guide-card" data-site-surface="popover"
+        {current && <div ref={panel} className="onboarding-guide-card" data-af-glass-optics="frosted" data-site-surface="popover"
           style={{ left: layout.left, top: layout.top, maxHeight: layout.maxHeight || undefined }}>
           <div className="onboarding-guide-heading">
             <span className="onboarding-guide-icon"><StepIcon size={20} strokeWidth={1.8} aria-hidden="true" /></span>

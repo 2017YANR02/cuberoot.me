@@ -21,11 +21,13 @@ export function AppearanceBackground({ choice, scheme, assetRoot = HOME_BACKGROU
   const imageFailed = enabled && source !== null && source === failedSource;
   useEffect(() => {
     if (!manageDocument) return;
+    // An image temporarily replaces the host's default material.
+    const hostMaterial = document.body.getAttribute('data-site-scenery');
     if (material) document.body.dataset.siteScenery = material;
-    else delete document.body.dataset.siteScenery;
     document.body.toggleAttribute('data-site-scenery-failed', imageFailed);
     return () => {
-      delete document.body.dataset.siteScenery;
+      if (hostMaterial === null) delete document.body.dataset.siteScenery;
+      else document.body.dataset.siteScenery = hostMaterial;
       document.body.removeAttribute('data-site-scenery-failed');
     };
   }, [material, imageFailed, manageDocument]);
