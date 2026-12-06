@@ -389,7 +389,7 @@ interface NativePage {
   nativeTimer?: NativeTimer;
   locale?: MiniProgramLocale;
   events?: ReturnType<typeof nativeTimerEvents>;
-  data: { phase?: string; cubeConnected?: boolean; display?: string; soloReadoutSize?: number; soloReadoutTextSize?: number }
+  data: { solutionHints?: boolean; phase?: string; cubeConnected?: boolean; display?: string; soloReadoutSize?: number; soloReadoutTextSize?: number }
     & Partial<ReturnType<typeof soloRealtimeData>>;
   liveShare?: ReturnType<typeof createNativeTimerLiveShare>;
   liveAnalysis?: ReturnType<typeof createNativeTimerLiveAnalysis>;
