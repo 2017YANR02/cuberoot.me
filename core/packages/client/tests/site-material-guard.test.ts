@@ -175,7 +175,7 @@ describe('site materials have one definition and shared scenery tokens', () => {
     expect(material).toContain('--glass-dialog-bg: var(--af-glass-dialog-bg);');
     expect(foundation).toContain('--af-glass-dialog-bg: color-mix(in srgb, var(--af-glass-popover, Canvas) 96%, transparent);');
     expect(timer).toMatch(/body\[data-site-scenery\] \.timer-modal:where\(:not\(\.bt-timer-modal\)\)\s*\{\s*background: var\(--glass-dialog-bg\);/);
-    expect(surfaces).toMatch(/:is\(\s*\.timer-history-compare-modal,\s*\.timer-solve-detail-modal,\s*\.timer-room-dialog\s*\)\s*\{\s*background: var\(--glass-dialog-bg\);/);
+    expect(surfaces).toMatch(/:is\(\s*\.timer-history-compare-modal,\s*\.timer-solve-detail-modal,\s*\.timer-room-dialog:not\(\.stsv-settings-dialog\)\s*\)\s*\{\s*background: var\(--glass-dialog-bg\);/);
     expect(battle).toMatch(/body\[data-site-scenery\] \.ao-detail-panel\s*\{\s*background: var\(--glass-dialog-bg\);/);
   });
 
