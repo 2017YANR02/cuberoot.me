@@ -61,6 +61,6 @@ describe('community algorithm placement', () => {
     expect(communitySource).not.toContain('UserIdLabel');
     expect(styles).toContain('--alg-case-detail-formula-indent: 32px;');
     expect(rowStyles).toContain('padding-inline-start: var(--alg-case-detail-formula-indent, 0px);');
-    expect(styles).toContain('grid-template-columns: 24px minmax(0, 1fr) auto;');
+    expect(styles).toContain('grid-template-columns: var(--alg-case-detail-formula-size) minmax(0, 1fr) auto;');
   });
 });

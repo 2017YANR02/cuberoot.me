@@ -18,7 +18,8 @@ describe('algorithm player placement', () => {
     expect(detail).toContain('if (editing && editor && !editor.confirmDiscard()) return;');
     expect(category).toContain('draggable={canReorder && c.id != null}');
     expect(category).toContain('const canReorder = isAdmin && editingOrder;');
-    expect(category).toMatch(/<Link\s+href=\{caseDetailHref\(c\)\}\s+className="alg-case-cardlink"/);
+    expect(category).toContain('const detailHref = caseDetailHref(c);');
+    expect(category).toMatch(/<Link\s+href=\{detailHref\}\s+className="alg-case-cardlink"/);
     expect(category).not.toContain("setEditorState({ mode: 'edit'");
     expect(detail).toContain('isAdmin && caseObj.id != null');
     expect(detail).toContain("useQueryState('edit', parseAsBoolean.withDefault(false))");

@@ -56,7 +56,7 @@ afterEach(async () => { await act(async () => root.unmount()); host.remove(); to
 it('plays the full raw scramble from solved, replays it, and restores the solution setup', async () => {
   await render();
   const scramble = host.querySelector<HTMLElement>('.alg-meta-scramble-row .alg-case-standard-detail[role="button"]')!;
-  const solution = host.querySelector<HTMLElement>('.alg-alg-row[role="button"]')!;
+  const solution = host.querySelector<HTMLElement>('.alg-case-select-formula')!;
   // Top-layer display rewrites the trailing rotation; playback must keep the raw y.
   expect(scramble.querySelector('code')!.textContent).toBe("R U R' U");
   expect(player()).toMatchObject({ alg: example.algs[0][0].alg, setup: example.setup, startSolved: false });
@@ -86,16 +86,18 @@ it('keeps scramble settings independent of playback and shares F2L row controls'
 
 it('expands mirrors on explicit PLL selection and collapses without replaying', async () => {
   await render();
-  const solution = host.querySelector<HTMLElement>('.alg-alg-row[role="button"]')!;
-  expect(solution.getAttribute('aria-expanded')).toBe('false');
-  expect(host.querySelector('.alg-mirror-panel')).toBeNull();
+  const solution = host.querySelector<HTMLElement>('.alg-case-select-formula')!;
+  const toggle = host.querySelector<HTMLButtonElement>('.alg-mirror-toggle')!;
+  expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  expect(host.querySelector('.more-toggle-panel')?.getAttribute('aria-hidden')).toBe('true');
   await act(async () => solution.click());
-  expect(solution.getAttribute('aria-expanded')).toBe('true');
+  await act(async () => toggle.click());
+  expect(toggle.getAttribute('aria-expanded')).toBe('true');
   expect(host.querySelectorAll('.alg-mirror-line')).toHaveLength(2);
   expect(player().alg).toBe(example.algs[0][0].alg);
   expect(player().playRequest).toBe(1);
-  await act(async () => solution.click());
-  expect(solution.getAttribute('aria-expanded')).toBe('false');
+  await act(async () => toggle.click());
+  expect(toggle.getAttribute('aria-expanded')).toBe('false');
   expect(host.querySelector('.alg-case-detail-ori-algs .more-toggle-panel')?.getAttribute('aria-hidden')).toBe('true');
   expect(player().playRequest).toBe(1);
 });
@@ -107,9 +109,11 @@ it('unmounts animation in diagram-only mode while keeping the shared mirror inte
   expect(host.querySelector('output')).toBeNull();
   expect(host.querySelector('[aria-label="Case diagram"]')).not.toBeNull();
   expect(host.querySelector('.alg-meta-scramble-row .alg-case-standard-detail[role="button"]')).toBeNull();
-  const solution = host.querySelector<HTMLElement>('.alg-alg-row[role="button"]')!;
+  const solution = host.querySelector<HTMLElement>('.alg-case-select-formula')!;
   await act(async () => solution.click());
-  expect(solution.getAttribute('aria-expanded')).toBe('true');
+  const toggle = host.querySelector<HTMLButtonElement>('.alg-mirror-toggle')!;
+  await act(async () => toggle.click());
+  expect(toggle.getAttribute('aria-expanded')).toBe('true');
   expect(host.querySelector('output')).toBeNull();
   await render();
   expect(host.querySelector('[aria-label="Case diagram"]')).toBeNull();
@@ -123,7 +127,7 @@ it('links PLL mirrors through the existing case relationship and navigation URL'
     caseObj: current, puzzle: '3x3', set: 'pll', byNo: new Map([[7, partner]]), playable: true,
     jump: { kind: 'link', href: c => `/alg/3x3/pll/${c.name.toLowerCase()}?angle=y2` },
   })));
-  await act(async () => host.querySelector<HTMLElement>('.alg-alg-row')!.click());
+  await act(async () => host.querySelector<HTMLElement>('.alg-mirror-toggle')!.click());
   const link = host.querySelector<HTMLAnchorElement>('.alg-mirror-line')!;
   expect(link.tagName).toBe('A');
   expect(link.getAttribute('href')).toBe('/alg/3x3/pll/ga?angle=y2');
@@ -139,8 +143,8 @@ it('uses the host callback for embedded mirror navigation', async () => {
     caseObj: current, puzzle: '3x3', set: 'pll', byNo: new Map([[7, partner]]), playable: true,
     jump: { kind: 'callback', onJump },
   })));
-  await act(async () => host.querySelector<HTMLElement>('.alg-alg-row')!.click());
+  await act(async () => host.querySelector<HTMLElement>('.alg-mirror-toggle')!.click());
   await act(async () => host.querySelector<HTMLButtonElement>('button.alg-mirror-line')!.click());
   expect(onJump).toHaveBeenCalledExactlyOnceWith(partner);
-  expect(player().playRequest).toBe(1);
+  expect(player().playRequest).toBe(0);
 });
