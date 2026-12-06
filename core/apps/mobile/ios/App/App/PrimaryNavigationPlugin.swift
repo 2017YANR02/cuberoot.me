@@ -132,9 +132,20 @@ final class PrimaryNavigationPlugin: CAPPlugin, CAPBridgedPlugin {
                         self?.notifyListeners("searchInput", data: ["active": query != nil, "query": query ?? ""])
                     }
                     parent.addChild(controller)
-                    controller.host.frame = parent.view.bounds
-                    controller.host.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+                    controller.host.translatesAutoresizingMaskIntoConstraints = false
+                    controller.host.clipsToBounds = true
                     parent.view.addSubview(controller.host)
+                    // Only the bottom controls belong to UIKit. A full-height tab
+                    // controller can composite an opaque column on a mirrored iPad.
+                    let keyboard = parent.view.keyboardLayoutGuide
+                    // The tab controller already accounts for the home indicator.
+                    keyboard.usesBottomSafeArea = false
+                    NSLayoutConstraint.activate([
+                        controller.host.leadingAnchor.constraint(equalTo: parent.view.leadingAnchor),
+                        controller.host.trailingAnchor.constraint(equalTo: parent.view.trailingAnchor),
+                        controller.host.bottomAnchor.constraint(equalTo: keyboard.topAnchor),
+                        controller.hostHeight
+                    ])
                     controller.view.frame = controller.host.bounds
                     controller.host.content = controller.view
                     controller.host.addSubview(controller.view)
@@ -146,6 +157,9 @@ final class PrimaryNavigationPlugin: CAPPlugin, CAPBridgedPlugin {
                 // Allow 8 extra points per destination in the compact, icon-only layout.
                 let capsuleWidth = target.width + CGFloat(items.count) * 8
                 controller.host.compactWidth = capsuleWidth + search.frame.width + 8 + 32
+                // Leave room for UIKit's outer padding around the floating controls.
+                controller.hostHeight.constant = max(target.height, search.frame.height,
+                                                     controller.tabBar.sizeThatFits(parent.view.bounds.size).height) + 16
                 controller.apply(items, selected: selected, avatar: self.model.avatar, searchLabel: search.label, expanded: search.expanded)
                 self.systemCapsule?.isHidden = true
                 self.overlay?.view.isHidden = true
@@ -272,6 +286,7 @@ private final class NavigationHostView: UIView {
 @available(iOS 26, *)
 private final class StandardNavigationTabs: UITabBarController, UITabBarControllerDelegate, UISearchResultsUpdating, UISearchControllerDelegate {
     let host = NavigationHostView()
+    lazy var hostHeight = host.heightAnchor.constraint(equalToConstant: 0)
     var onSelect: ((String) -> Void)?
     var onSearch: ((String?) -> Void)?
     private let field = UISearchController(searchResultsController: nil)

@@ -1,12 +1,16 @@
 package me.cuberoot.app;
 
 import android.os.Bundle;
+import android.os.Build;
 import android.util.Log;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.webkit.WebView;
 import android.widget.TextView;
 
 import androidx.core.splashscreen.SplashScreen;
+import androidx.activity.BackEventCompat;
+import androidx.activity.OnBackPressedCallback;
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
 
@@ -19,6 +23,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 
 public class MainActivity extends BridgeActivity {
+    private BackPreviewPlugin backPreview;
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         SplashScreen.installSplashScreen(this);
@@ -26,6 +31,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(TimerPrintPlugin.class);
         registerPlugin(NativeFilesPlugin.class);
         registerPlugin(ScreenAwakePlugin.class);
+        if (Build.VERSION.SDK_INT >= 34) registerPlugin(BackPreviewPlugin.class);
         registerPlugin(RecordPushPlugin.class);
         registerPlugin(SmartCubePickerPlugin.class);
         registerPlugin(DistributionPlugin.class);
@@ -46,6 +52,39 @@ public class MainActivity extends BridgeActivity {
         }
         installEmbeddedLayout();
         super.load();
+        if (Build.VERSION.SDK_INT >= 34) installBackMotion();
+    }
+
+    private void installBackMotion() {
+        backPreview = (BackPreviewPlugin) bridge.getPlugin("BackPreview").getInstance();
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+
+            @Override public void handleOnBackStarted(BackEventCompat event) {
+                backPreview.begin(event.getSwipeEdge() == BackEventCompat.EDGE_RIGHT ? -1 : 1);
+            }
+
+            @Override public void handleOnBackProgressed(BackEventCompat event) {
+                backPreview.move(event.getProgress());
+            }
+
+            @Override public void handleOnBackCancelled() { backPreview.finish(false); }
+
+            @Override public void handleOnBackPressed() {
+                backPreview.finish(true);
+                // Capacitor retains the final Back action, including hardware buttons.
+                setEnabled(false);
+                try {
+                    getOnBackPressedDispatcher().onBackPressed();
+                } finally {
+                    setEnabled(true);
+                }
+            }
+        });
+    }
+
+    @Override public boolean dispatchTouchEvent(MotionEvent event) {
+        if (backPreview != null && event.getActionMasked() == MotionEvent.ACTION_UP) backPreview.scheduleCapture();
+        return super.dispatchTouchEvent(event);
     }
 
     private void installEmbeddedLayout() {

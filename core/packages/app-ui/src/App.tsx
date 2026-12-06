@@ -700,6 +700,14 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   });
   const previousConnectionRef = useRef<ConnectionState>('checking');
   const webDepthRef = useRef<Record<MobileEmbedSurface, number>>({ account: 0, tools: 0 });
+  // Each embedded frame owns its own depth. Use opaque visit IDs for native previews.
+  const previewVisits = useRef<Record<MobileEmbedSurface, Map<number, { href: string; key: string }>>>({
+    tools: new Map(), account: new Map(),
+  });
+  const nextPreviewVisit = useRef(0);
+  const [webPreview, setWebPreview] = useState<Record<MobileEmbedSurface, { page: string; parent: string | null } | null>>({
+    tools: null, account: null,
+  });
   // The site's in-document back stack starts over after a full frame refresh.
   const desktopToolsHistory = useRef<string[]>([]);
   const webBridgeReadyRef = useRef<Record<MobileEmbedSurface, boolean>>({
@@ -2746,7 +2754,23 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       if (floatingNavigation && previousHref !== navigation.href) {
         postWebSurfaceInit(navigation.surface);
       }
+      const previousDepth = webDepthRef.current[navigation.surface];
       webDepthRef.current[navigation.surface] = navigation.depth;
+      if (host.setBackPreview) {
+        const { surface, depth, href } = navigation;
+        const visits = previewVisits.current[surface];
+        const visit = visits.get(depth);
+        if (visit?.href !== href || previousHref !== href || previousDepth !== depth) {
+          for (const index of visits.keys()) if (index > depth || index < depth - 12) visits.delete(index);
+          const home = surface === 'tools' && isEmbeddedHomeRoute('tools', destination.pathname);
+          const key = home && depth === 0 ? 'tools/home'
+            : visit?.href === href ? visit.key : `web/${++nextPreviewVisit.current}`;
+          visits.set(depth, { href, key });
+          const parent = depth > 0 ? visits.get(depth - 1)?.key ?? null
+            : surface === 'account' ? 'account/home' : home ? null : 'tools/home';
+          setWebPreview(current => ({ ...current, [surface]: { page: key, parent } }));
+        }
+      }
       const usesChrome = navigation.usesChrome === true;
       setWebChrome(current => current[navigation.surface] === usesChrome
         ? current : { ...current, [navigation.surface]: usesChrome });
@@ -2812,6 +2836,29 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     setWebSurfaceReloadUrl(previous => ({ ...previous, tools: installedWebEntryUrl(siteUrl(language), language) }));
     setWebSurfaceRevision(previous => ({ ...previous, tools: previous.tools + 1 }));
   }, [language]);
+
+  const accountPreview = isAccountDetailsPage(accountPage) && webPreview.account
+    ? webPreview.account
+    : { page: `account/${accountPage}`, parent: accountPage === 'home' ? null
+      : accountPage === 'recover-password' ? 'account/sign-in' : 'account/home' };
+  const toolsPreview = webPreview.tools ?? { page: 'tools/home', parent: null };
+  const timerPage = timerMode === 1 ? 'timer' : `timer/${timerMode}`;
+  const baseView = view === 'appearance' ? appearanceReturnRef.current : view;
+  const basePreview = baseView === 'account' ? accountPreview : baseView === 'tools' ? toolsPreview
+    : baseView === 'timer' ? { page: timerPage, parent: timerMode === 1 || battleModeActive ? null : 'timer' }
+    : { page: baseView, parent: timerPage };
+  const modal = openOverlay ?? (trainerSubsetOpen || (statsOpen && 'stats') || (replayBlocking && 'replay')
+    || (manualEntryOpen && 'manual') || (historyModalOpen && 'history-dialog') || (layoutEditing && 'layout'));
+  const previewPage = view === 'appearance' ? 'appearance' : modal ? `${basePreview.page}/${modal}` : basePreview.page;
+  const previewParent = view === 'appearance' || modal ? basePreview.page : basePreview.parent;
+  const systemPreviewParent = !modal && ((view === 'tools' && webDepthRef.current.tools === 0)
+    || (view === 'account' && accountPage === 'home')) ? 'timer' : previewParent;
+  const previewScope = String(auth.session?.user.uid ?? 'guest') + '/' + language;
+  const cacheable = !(view === 'account' && (accountPage === 'sign-in' || accountPage === 'recover-password'));
+  const previewReady = store !== null;
+  useLayoutEffect(() => {
+    if (previewReady) host.setBackPreview?.({ page: previewPage, parent: previewParent, systemParent: systemPreviewParent, scope: previewScope, cacheable });
+  }, [host, previewPage, previewParent, systemPreviewParent, previewScope, cacheable, previewReady]);
 
   useEffect(() => {
     if (!host.isInstalled() || !host.addBackButtonListener) return;
@@ -2915,6 +2962,28 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         return;
       }
       void host.exitApp?.();
+    }, () => {
+      const current = viewRef.current;
+      const dialogs = document.querySelectorAll<HTMLElement>('dialog[open], [role="dialog"]');
+      const dialog = Array.from(dialogs).reverse().find(element => element.getClientRects().length > 0);
+      if (dialog) return dialog;
+      const shell = shellRef.current;
+      if (!shell) return null;
+      if (current === 'tools') {
+        const path = new URL(webLastHrefRef.current.tools || '/', SITE_ORIGIN).pathname;
+        if (!webDepthRef.current.tools && isEmbeddedHomeRoute('tools', path)) return null;
+        return shell.querySelector('.web-surface:not([hidden])');
+      }
+      if (current === 'account') {
+        if (accountPageRef.current === 'home') return null;
+        return shell.querySelector('.installed-account, .web-surface--account:not([hidden])');
+      }
+      if (current === 'appearance') return shell.querySelector('.app-appearance-settings');
+      if (current === 'history') return shell.querySelector('.history-view');
+      if (current === 'timer' && timerModeRef.current !== 1 && !battleModeActiveRef.current) {
+        return shell.querySelector('.view-container');
+      }
+      return null;
     }).then((handle) => {
       if (!active) {
         void handle.remove();

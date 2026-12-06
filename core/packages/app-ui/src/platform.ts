@@ -146,7 +146,8 @@ export interface InstalledAppHost {
   appleMembership?(request: AppleMembershipRequest, session: WebSession): Promise<Omit<AppleMembershipResult, 'type' | 'requestId'>>;
   googleMembership?(request: GoogleMembershipRequest, session: WebSession): Promise<Omit<GoogleMembershipResult, 'type' | 'requestId'>>;
   webMembership?(request: WebMembershipRequest, session: WebSession): Promise<Omit<WebMembershipResult, 'type' | 'requestId'>>;
-  addBackButtonListener?(listener: (source?: 'edge') => void): Promise<InstalledAppListener>;
+  setBackPreview?(state: { page: string; parent: string | null; systemParent: string | null; scope: string; cacheable: boolean }): void;
+  addBackButtonListener?(listener: (source?: 'edge') => void, gestureSurface: () => HTMLElement | null): Promise<InstalledAppListener>;
   addNetworkListener(listener: (connected: boolean) => void): Promise<InstalledAppListener>;
   exitApp?(): Promise<void>;
   getNetworkStatus(): Promise<boolean>;

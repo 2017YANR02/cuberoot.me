@@ -2,6 +2,14 @@
 
 状态：`HISTORICAL`。从路线图迁出，逐段保留原文、决策、提交及验收限制。旧命令、未发布和未验收描述只代表各记录时点；当前入口见[路线图](../mobile-app-roadmap.md)。
 
+### 2026-12-05 返回手势复盘
+
+用户希望像 Safari 一样，从屏幕边缘拖动时就能看到上一页，松手可以返回，也可以取消。第一版为了复用 iOS 和 Android 已有的返回逻辑，用系统识别手势，再把每次拖动进度发给 WebView，由网页移动当前页。这个选择把“松手后回到哪儿”和“手指移动时画什么”绑在了一起。每帧更新都要经过原生与网页之间的桥接，当前页移开时，后面也没有准备好上一页的画面。用户在 iPhone 上看到了掉帧和左侧黑屏。
+
+iOS 有两种现成机制。页面由 `UINavigationController` 管理时，UIKit 可以接管侧滑返回。上一页在 `WKWebView` 的网页历史中时，WebKit 可以提供类似 Safari 的前进、后退手势。CubeRoot 从「我的」打开「外观」时，两者是同一个 WebView 内的应用界面，系统没有与这次切换对应的上一页可供弹出。修正后，iOS 宿主保留上一页的画面快照，用 UIKit 让画面跟手移动，用户松手确认后才执行已有的返回逻辑。这段过渡仍由项目实现，用户已在 iPhone 真机确认效果。[UIKit 交互式返回](https://developer.apple.com/documentation/uikit/uinavigationcontroller/interactivepopgesturerecognizer) · [WebKit 网页历史手势](https://developer.apple.com/documentation/webkit/wkwebview/allowsbackforwardnavigationgestures)
+
+Android 的对应能力叫**预测性返回**。系统可以为返回桌面、跨 Activity 等场景显示目的地预览，支持该能力的导航组件也可以处理自己的页面栈。对于同一个 WebView 内的切换，Android 14 起提供手势进度，App 可以据此绘制自己的预览。CubeRoot 已接入这套回调，由 Android 宿主显示上一页快照并处理完成或取消。一次 Android 16 模拟器同路径对比中，卡顿帧从 37/95 降到 2/130；这个测量只覆盖该模拟器和这条路径。[Android 预测性返回](https://developer.android.com/develop/ui/compose/system/predictive-back-setup) · [自定义返回动画与进度回调](https://developer.android.com/guide/navigation/custom-back/support-animations-views)
+
 ### 2026-11-10：Duo 安全区与响应式计时布局
 
 - iOS 薄宿主读取 UIKit 安全内容与竖栏区域；共享 React 的“计时 / 工具 / 我的”三个按钮移入系统允许的竖栏，保留可访问名称和 44px 点击区。弹窗、菜单和在线 iframe 同时避让，未创建第二套原生导航。

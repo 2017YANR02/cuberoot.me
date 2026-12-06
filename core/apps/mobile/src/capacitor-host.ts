@@ -1,5 +1,6 @@
 import { initializeTimerMenuAnchors, nativeDifficulty, presentTimerMenu } from './native-timer-menu';
 import { nativeVideoReview } from './native-video-review';
+import { installBackGestureMotion } from './back-gesture-motion';
 import { primaryNavigation } from './primary-navigation';
 import { timerManualEntry } from './timer-manual-entry';
 import { addDockedKeyboardListener } from './viewport-layout';
@@ -16,7 +17,7 @@ import { checkGooglePlayUpdate, usesDirectPayments, usesGooglePayments } from '.
 import { handleWebMembership } from './web-membership';
 import { App as NativeApp } from '@capacitor/app';
 import { Clipboard } from '@capacitor/clipboard';
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { Network } from '@capacitor/network';
 import type { InstalledAppHost } from '@cuberoot/app-ui';
 
@@ -32,6 +33,9 @@ import {
 
 const platform = Capacitor.getPlatform();
 const isIos = platform === 'ios';
+const backPreview = Capacitor.isPluginAvailable('BackPreview')
+  ? registerPlugin<{ update(state: Parameters<NonNullable<InstalledAppHost['setBackPreview']>>[0] & { left?: number; right?: number; bottom?: number }): Promise<void> }>('BackPreview')
+  : undefined;
 const hasTimerMenu = isIos && Capacitor.isPluginAvailable('TimerMenu');
 if (hasTimerMenu) void initializeTimerMenuAnchors();
 
@@ -54,11 +58,45 @@ export const capacitorHost: InstalledAppHost = {
   appleMembership: isIos ? handleAppleMembership : undefined,
   get googleMembership() { return usesGooglePayments() ? handleGoogleMembership : undefined; },
   get webMembership() { return usesDirectPayments() ? handleWebMembership : undefined; },
-  async addBackButtonListener(listener) {
-    if (!isIos) return NativeApp.addListener('backButton', () => listener());
-    const back = () => listener('edge');
-    window.addEventListener('cuberoot:edge-back', back);
-    return { remove: async () => window.removeEventListener('cuberoot:edge-back', back) };
+  setBackPreview: backPreview ? state => {
+    if (isIos) { void backPreview.update(state).catch(() => undefined); return; }
+    // The Android navigation bar is drawn inside the WebView. Keep that strip live.
+    const nav = document.querySelector<HTMLElement>('.app-shell > .primary-nav');
+    const rect = nav?.getBoundingClientRect();
+    const clip: { left?: number; right?: number; bottom?: number } = {};
+    if (rect?.width && rect.height) {
+      if (rect.height <= rect.width) clip.bottom = rect.top / innerHeight;
+      else if (rect.left > innerWidth / 2) clip.right = rect.left / innerWidth;
+      else clip.left = rect.right / innerWidth;
+    }
+    void backPreview.update({ ...state, parent: state.systemParent, ...clip }).catch(() => undefined);
+  } : undefined,
+  async addBackButtonListener(listener, gestureSurface) {
+    if (backPreview && !isIos) return NativeApp.addListener('backButton', () => listener());
+    if (backPreview) {
+      const back = () => listener('edge');
+      window.addEventListener('cuberoot:edge-back', back);
+      return { remove: async () => window.removeEventListener('cuberoot:edge-back', back) };
+    }
+    const motion = installBackGestureMotion(gestureSurface);
+    const back = () => motion.commit(() => listener(isIos ? 'edge' : undefined));
+    if (isIos) {
+      window.addEventListener('cuberoot:edge-back', back);
+      return { remove: async () => {
+        motion.remove();
+        window.removeEventListener('cuberoot:edge-back', back);
+      } };
+    }
+    try {
+      const subscription = await NativeApp.addListener('backButton', back);
+      return { remove: async () => {
+        motion.remove();
+        await subscription.remove();
+      } };
+    } catch (error) {
+      motion.remove();
+      throw error;
+    }
   },
   addNetworkListener: (listener) => Network.addListener(
     'networkStatusChange',
