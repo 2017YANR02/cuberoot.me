@@ -390,7 +390,7 @@ describe('shared timer history mutations and Web consumers', () => {
     expect(soloSource).toContain('updateTimerHistorySolve(prev[event] ?? [], solveId, patch)');
     expect(soloSource).toContain('deleteTimerHistorySolve(prev[event] ?? [], solveId)');
     expect(soloSource).toContain('restoreTimerHistorySolve(prev[ev] ?? [], last)');
-    expect(soloSource).toContain('timerHistoryMoveTargets(listSessions(), getActiveSessionId())');
+    expect(soloSource).toContain('timerHistoryMoveTargets(sessionSnapshot.sessions, activeSessionId)');
     expect(soloSource).toContain('<TimerInfoToast');
     expect(soloSource).not.toContain('shell-info-toast');
     expect(detailSource).toContain('<TimerSolveDetailModal');

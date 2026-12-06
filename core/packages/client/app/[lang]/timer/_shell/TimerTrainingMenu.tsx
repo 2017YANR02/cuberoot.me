@@ -102,12 +102,9 @@ export default function TimerTrainingMenu({ currentEvent, disabled = false, show
   useEffect(() => {
     if (!pending) return;
     if (disabled || running) { setPending(null); return; }
-    const cancel = afterTimerToolbarPaint(() => {
+    return afterTimerToolbarPaint(() => {
       try { pending.commit(); } finally { setPending(null); }
     });
-    const back = () => { cancel(); setPending(null); };
-    window.addEventListener('popstate', back);
-    return () => { cancel(); window.removeEventListener('popstate', back); };
   }, [pending, disabled, running]);
   const actualMode = pending?.values['train.mode'] ?? (ownsSession && target?.kind === 'alg-run' ? storeMode : params.get('train.mode'));
   const method: PracticeMethod = target?.kind === 'recognize' || target?.kind === 'recognize-guide' ? 'recognize'
@@ -123,7 +120,9 @@ export default function TimerTrainingMenu({ currentEvent, disabled = false, show
     next.scramble222 = null;
     if (href) for (const [key, value] of new URLSearchParams(href.split('?')[1])) next[`train.${key}`] = value;
     Object.assign(next, options);
+    const originHref = window.location.href;
     setPending({ values: next, commit: () => {
+      if (window.location.href !== originHref) return;
       if (!href) {
         if (onTimerEventChange) onTimerEventChange(nextEvent);
         else if (training) selectSessionForEvent(nextEvent, settings.autoSessionForEvent);
