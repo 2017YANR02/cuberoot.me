@@ -20,7 +20,8 @@ import {
   autoSpaceAfterComment, autoCloseBracket,
 } from '@/lib/alg-autospace';
 import { sanitizeAlgHtml, escapeAlgText, replaceAlgHtmlText } from '@/lib/alg_html';
-import { insertEditorText, setEditorCaret, ensureEditorLineEnd } from '@/lib/alg-editor-dom';
+import { insertEditorText, setEditorCaret, ensureEditorLineEnd, resetTypingStyleAfterDelete } from '@/lib/alg-editor-dom';
+import { bindAlgPrimeInput } from '@/lib/alg-prime-input';
 import './alg-input.css';
 import { useIsMobile } from '@/hooks/useIsMobile';
 
@@ -97,11 +98,17 @@ const AlgInput = forwardRef<AlgInputHandle, AlgInputProps>(function AlgInput(pro
 
   const taRef = useRef<HTMLTextAreaElement | null>(null);
   const ceRef = useRef<HTMLDivElement | null>(null);
-  const pendingInputFrame = useRef<number | null>(null);
+  const primeInput = useRef<ReturnType<typeof bindAlgPrimeInput> | null>(null);
 
-  useEffect(() => () => {
-    if (pendingInputFrame.current !== null) cancelAnimationFrame(pendingInputFrame.current);
-  }, []);
+  useEffect(() => {
+    const el = markable ? ceRef.current : taRef.current;
+    if (!el) return;
+    primeInput.current = bindAlgPrimeInput(el);
+    return () => {
+      primeInput.current?.dispose();
+      primeInput.current = null;
+    };
+  }, [markable]);
 
   const attachEl = (el: HTMLTextAreaElement | HTMLDivElement | null) => {
     if (markable) ceRef.current = el as HTMLDivElement | null;
@@ -146,6 +153,7 @@ const AlgInput = forwardRef<AlgInputHandle, AlgInputProps>(function AlgInput(pro
       return taRef.current?.value ?? '';
     },
     setText: (s: string) => {
+      primeInput.current?.reset();
       if (markable) {
         const el = ceRef.current;
         if (el) { el.innerHTML = sanitizeAlgHtml(s); ensureEditorLineEnd(el); }
@@ -198,6 +206,7 @@ const AlgInput = forwardRef<AlgInputHandle, AlgInputProps>(function AlgInput(pro
 
   const runCeInput = (el: HTMLDivElement, inputType: string) => {
     cleanAlgTextCE(el);
+    if (inputType.startsWith('delete')) resetTypingStyleAfterDelete(el);
     // 'simple' 只给 textarea 场景(/sim 解法框);contenteditable 只有 WCA 规则版。
     if (autoSpace === true) autoSpaceMovesCE(el, inputType);
     if (autoSpace) {
@@ -212,27 +221,6 @@ const AlgInput = forwardRef<AlgInputHandle, AlgInputProps>(function AlgInput(pro
     const text = el.textContent ?? '';
     onChange?.(text, el.innerHTML);
     onCaretChange?.(text, getTextBeforeCaret(el).length);
-  };
-
-  const runInput = (el: HTMLTextAreaElement | HTMLDivElement, inputType: string, data?: string | null, isComposing = false) => {
-    if (pendingInputFrame.current !== null) {
-      cancelAnimationFrame(pendingInputFrame.current);
-      pendingInputFrame.current = null;
-    }
-    if (isComposing) return;
-    const apply = () => {
-      if (el instanceof HTMLTextAreaElement) runTextareaInput(el, inputType);
-      else runCeInput(el, inputType);
-    };
-    // WeChat IME inserts both quotes, then moves the native caret between them.
-    // Collapsing them during input makes that later move land before the prime.
-    // Wait for the native selection, then map it through the existing cleanup.
-    if (data === '‘’' || data === '“”') {
-      pendingInputFrame.current = requestAnimationFrame(() => {
-        pendingInputFrame.current = null;
-        apply();
-      });
-    } else apply();
   };
 
   if (!markable) {
@@ -257,9 +245,9 @@ const AlgInput = forwardRef<AlgInputHandle, AlgInputProps>(function AlgInput(pro
           const native = e.nativeEvent as InputEvent;
           // 组字中(IME 缓冲区还开着):**别碰 value** —— 一改缓冲区就错乱、字会重复。
           // 等 compositionend,那时候字落地了再洗。
-          runInput(el, native.inputType ?? '', native.data, native.isComposing);
+          if (!native.isComposing) runTextareaInput(el, native.inputType ?? '');
         }}
-        onCompositionEnd={e => runInput(e.currentTarget, 'insertText', e.data)}
+        onCompositionEnd={e => runTextareaInput(e.currentTarget, 'insertText')}
         onClick={e => {
           onClick?.(e);
           const el = e.target as HTMLTextAreaElement;
@@ -296,9 +284,9 @@ const AlgInput = forwardRef<AlgInputHandle, AlgInputProps>(function AlgInput(pro
       onInput={e => {
         const el = e.target as HTMLDivElement;
         const native = e.nativeEvent as InputEvent;
-        runInput(el, native.inputType ?? '', native.data, native.isComposing);
+        if (!native.isComposing) runCeInput(el, native.inputType ?? '');
       }}
-      onCompositionEnd={e => runInput(e.currentTarget, 'insertText', e.data)}
+      onCompositionEnd={e => runCeInput(e.currentTarget, 'insertText')}
       onClick={e => {
         onClick?.(e);
         const el = e.currentTarget as HTMLDivElement;

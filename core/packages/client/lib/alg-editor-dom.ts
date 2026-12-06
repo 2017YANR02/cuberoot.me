@@ -43,6 +43,24 @@ export function placeCaretAtTextOffset(root: HTMLElement, offset: number) {
   sel.addRange(range);
 }
 
+/** After deleting a marked move Chromium retains its typing style even when
+ * the mark is gone. Reselect the surviving DOM position to drop that cache,
+ * without rewriting adjacent annotations or the browser's undo history. */
+export function resetTypingStyleAfterDelete(root: HTMLElement) {
+  const selection = root.ownerDocument.getSelection();
+  if (!selection?.isCollapsed || !selection.rangeCount || !root.contains(selection.anchorNode)) return;
+  const caret = selection.getRangeAt(0).cloneRange();
+  let parent = caret.startContainer.nodeType === Node.ELEMENT_NODE
+    ? caret.startContainer as Element : caret.startContainer.parentElement;
+  while (parent && root.contains(parent) && parent !== root && !parent.textContent) {
+    caret.setStartBefore(parent);
+    caret.collapse(true);
+    parent = parent.parentElement;
+  }
+  selection.removeAllRanges();
+  selection.addRange(caret);
+}
+
 /** A trailing newline needs a layout-only break for Chromium's editing caret.
  * It contributes no source text and is removed by the shared HTML allowlist. */
 export function ensureEditorLineEnd(root: HTMLElement) {

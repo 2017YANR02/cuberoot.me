@@ -30,6 +30,8 @@ import AlgInput from '@/components/AlgInput';
 import { Shuffle } from '@app-foundation/icons/lucide';
 import F2lSolutionGroups from '@/components/F2lSolutionGroups';
 
+import { resetTypingStyleAfterDelete } from '@/lib/alg-editor-dom';
+
 let browser: Browser;
 beforeAll(async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -97,6 +99,34 @@ it('warns before typing in a generated F2L row and keeps a signed half-turn draf
     expect(editor!.hasPendingMirrorEdit()).toBe(false);
     expect(editor!.getValue()[0][0].alg).toBe(views[0][0].alg);
   } finally { await act(async () => root.unmount()); host.remove(); }
+});
+
+it.each(['physical', 'virtual'])('clears deleted finger marks on %s keyboard re-entry', async keyboard => {
+  const page = await browser.newPage();
+  try {
+    await page.setContent(`<div contenteditable><u>L</u> <s>U</s> <em>L'</em></div>`);
+    const input = page.locator('[contenteditable]');
+    await page.addScriptTag({ content: `document.addEventListener('input', event => {
+      if (event.inputType.startsWith('delete')) (${resetTypingStyleAfterDelete.toString()})(event.target);
+    });` });
+    await input.evaluate(el => {
+      el.focus();
+      getSelection()!.collapse(el.querySelector('s')!.firstChild!, 1);
+    });
+    if (keyboard === 'physical') {
+      await page.keyboard.press('Backspace');
+      await page.keyboard.type('U');
+    } else {
+      await page.evaluate(() => {
+        document.execCommand('delete', false);
+        document.execCommand('insertText', false, 'U');
+      });
+    }
+    expect((await input.innerHTML()).replaceAll('&nbsp;', ' ')).toBe("<u>L</u> U <em>L'</em>");
+    await page.keyboard.press('ControlOrMeta+z');
+    await page.keyboard.press('ControlOrMeta+z');
+    expect((await input.innerHTML()).replaceAll('&nbsp;', ' ')).toBe("<u>L</u> <s>U</s> <em>L'</em>");
+  } finally { await page.close(); }
 });
 
 async function markup(editing: boolean, grouped: boolean, selected: boolean, menuOpen = false, toolsOpen = false, toolsRow = 0) {
