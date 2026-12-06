@@ -6,6 +6,10 @@ import { decodeAppearancePreferences } from '@cuberoot/shared/appearance';
 import { TimerVideoReview } from './TimerVideoReview';
 import './embedded-video-review.css';
 
+function notifyComparisonWindow(windowRange?: {start: number; end: number}) {
+  if (window.parent !== window) window.parent.postMessage({ type: 'cuberoot:video-review:comparison-window', windowRange }, '*');
+}
+
 function notify(busy: boolean) {
   if (window.parent !== window) window.parent.postMessage({ type: 'cuberoot:video-review:ready', busy }, '*');
 }
@@ -20,7 +24,7 @@ function notifyViewfinder(active: boolean) {
 
 export default function EmbeddedVideoReview() {
   const [scramble] = useState(() => new URLSearchParams(window.location.hash.slice(1)).get('scramble') ?? '');
-  // No user data is sent to the embedding document. The host verifies origin and window.
+  const [compare] = useState(() => new URLSearchParams(window.location.hash.slice(1)).get('cubeComparison') === '1');
   const main = useRef<HTMLElement>(null);
   useEffect(() => {
     window.dispatchEvent(new Event('app-boot-stop'));
@@ -61,5 +65,5 @@ export default function EmbeddedVideoReview() {
     };
   }, []);
   return <main ref={main} className="timer-video-embedded"><TimerVideoReview scramble={scramble} onBusyChange={notify}
-    onSourceOpen={notifyWorkspaceOpen} onViewfinderChange={notifyViewfinder} /></main>;
+    onComparisonWindow={compare ? notifyComparisonWindow : undefined} onSourceOpen={notifyWorkspaceOpen} onViewfinderChange={notifyViewfinder} /></main>;
 }

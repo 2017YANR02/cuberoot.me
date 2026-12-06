@@ -105,6 +105,7 @@ final class ReviewCaptureCamera implements TextureView.SurfaceTextureListener {
     private int rotation, displayRotation;
     private Range<Integer> frameRate;
     private boolean continuousFocus, recording, opening;
+    long recordingStartedAt;
     private boolean ownsDetachedTexture;
 
     ReviewCaptureCamera(Activity activity, File file, boolean audio, ReviewEngine.Preparation preparation,
@@ -491,6 +492,7 @@ final class ReviewCaptureCamera implements TextureView.SurfaceTextureListener {
         if (recording) { finish(true, null); return; }
         try {
             writer.start();
+            recordingStartedAt = System.currentTimeMillis();
             repeat(true);
             recording = true;
             activity.runOnUiThread(this::showStopButton);

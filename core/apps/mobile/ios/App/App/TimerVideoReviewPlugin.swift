@@ -139,6 +139,7 @@ final class TimerVideoReviewPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCon
         camera.finished = { [weak camera] error in
             let useScramble = camera?.useScramble == true
             let library = camera?.requestedLibrary == true
+            let recordingStartedAt = camera?.recordingStartedAt
             camera?.dismiss(animated: true) {
                 if error is CancellationError, self.pickerCall === call {
                     self.pickerCall = nil
@@ -150,7 +151,7 @@ final class TimerVideoReviewPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCon
                 let capture = engine?.finishCapture()
                 defer { try? FileManager.default.removeItem(at: file) }
                 if !(error is CancellationError) {
-                    self.keepCopy(error == nil ? file : nil, error, call: call, capture: capture, useScramble: useScramble)
+                    self.keepCopy(error == nil ? file : nil, error, call: call, capture: capture, useScramble: useScramble, recordingStartedAt: recordingStartedAt)
                 }
             }
         }
@@ -202,7 +203,7 @@ final class TimerVideoReviewPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCon
     }
 
     // A Photos provider URL is valid only during its callback. Copy it directly to disk.
-    private func keepCopy(_ source: URL?, _ error: Error?, call: CAPPluginCall, capture: CapturedReviewFits? = nil, useScramble: Bool? = nil) {
+    private func keepCopy(_ source: URL?, _ error: Error?, call: CAPPluginCall, capture: CapturedReviewFits? = nil, useScramble: Bool? = nil, recordingStartedAt: Double? = nil) {
         let id = UUID().uuidString
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(id).appendingPathExtension(source?.pathExtension ?? "mov")
         do {
@@ -227,7 +228,9 @@ final class TimerVideoReviewPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCon
                 selection.capture = capture
                 if capture == nil { selection.prepared = self.pickerEngine ?? self.prepareEngine() }
                 self.clips[id] = selection
-                call.resolve(["useScramble": useScramble ?? call.getBool("useScramble") ?? false, "id": id, "url": preview.absoluteString, "duration": duration, "fps": clip.fps, "width": abs(size.width), "height": abs(size.height)])
+                var movie: [String: Any] = ["useScramble": useScramble ?? call.getBool("useScramble") ?? false, "id": id, "url": preview.absoluteString, "duration": duration, "fps": clip.fps, "width": abs(size.width), "height": abs(size.height)]
+                movie["recordingStartedAt"] = recordingStartedAt
+                call.resolve(movie)
             }
         } catch {
             try? FileManager.default.removeItem(at: file)

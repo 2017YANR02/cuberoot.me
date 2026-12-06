@@ -163,7 +163,11 @@ final class ReviewCamera: NSObject, WKScriptMessageHandlerWithReply {
                         reply(nil, error.localizedDescription)
                     } else {
                         completion([url])
-                        reply(split ? camera?.movieSeconds ?? 0 : true as Any, nil)
+                        if split && body["recordingWindow"] as? Bool == true, let start = camera?.recordingStartedAt {
+                            reply(["duration": camera?.movieSeconds ?? 0, "recordingStartedAt": start], nil)
+                        } else {
+                            reply(split ? camera?.movieSeconds ?? 0 : true as Any, nil)
+                        }
                     }
                 }
                 if split {
@@ -325,6 +329,7 @@ final class ReviewCaptureController: UIViewController, AVCaptureFileOutputRecord
     private let cancelButton = UIButton(type: .system)
     var sendFrame: ((String, Double, Bool, @escaping () -> Void) -> Void)?
     private(set) var movieSeconds = 0.0
+    private(set) var recordingStartedAt: Double?
     private let samples = AVCaptureVideoDataOutput()
     private let sampleQueue = DispatchQueue(label: "me.cuberoot.camera.analysis", qos: .utility)
     private let context = CIContext(options: [.cacheIntermediates: false])
@@ -980,6 +985,8 @@ final class ReviewCaptureController: UIViewController, AVCaptureFileOutputRecord
         recordingDidStart()
     }
     private func recordingDidStart() {
+        let elapsed = movie.recordedDuration.seconds
+        recordingStartedAt = (Date().timeIntervalSince1970 - (elapsed.isFinite ? max(0, elapsed) : 0)) * 1000
         DispatchQueue.main.async {
             // Backgrounding can race the asynchronous start-recording delegate.
             if self.endingForBackground { self.stopMovieIfRecording(); return }

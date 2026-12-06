@@ -3,6 +3,8 @@ import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import { InstalledTimerVideoReview } from './InstalledTimerVideoReview';
+import { ReviewCubeCapture } from '@cuberoot/timer-ui/video/review-cube';
+import { smartCubeTargetFacelets, SOLVED_SMART_CUBE_FACELETS } from '@cuberoot/shared/smart-cube/cubie';
 import type { NativeReviewProcessing, ReviewResult } from '@cuberoot/timer-ui/video/review';
 
 it.each(['Choose video', 'Record'])('smooths native progress from %s and renders its timed notation locally', async source => {
@@ -19,18 +21,22 @@ it.each(['Choose video', 'Record'])('smooths native progress from %s and renders
     if (source === 'Choose video') progress(.60);
     return new Promise(resolve => { finish = resolve; });
   });
+  const capture = new ReviewCubeCapture({ model: 'gan', name: 'Test cube' }, '333');
+  capture.move("U'", 500, smartCubeTargetFacelets('F')!);
+  capture.move("F'", 1500, SOLVED_SMART_CUBE_FACELETS);
   const processing: NativeReviewProcessing = {
     pick: vi.fn<NativeReviewProcessing['pick']>(async (_session, entry, _formats, labels, selection) => {
       expect(entry).toBe('camera');
       expect(labels?.library).toBe('Choose video');
       const enabled = source === 'Record';
       selection?.remember(enabled);
-      return { source: enabled ? 'camera' : 'library', useScramble: enabled, id: 'clip', url: 'capacitor://localhost/clip.mov', duration: 4.7, fps: 30, width: 640, height: 360 }; }),
+      return { recordingStartedAt: enabled ? performance.timeOrigin : undefined, source: enabled ? 'camera' : 'library', useScramble: enabled, id: 'clip', url: 'capacitor://localhost/clip.mov', duration: 4.7, fps: 30, width: 640, height: 360 }; }),
     thumbnails: vi.fn(async () => []), reconstruct, release: vi.fn(async () => {}),
   };
   const button = (label: string) => [...document.querySelectorAll('button')].find(el => el.textContent === label)!;
   const open = (key: number) => act(async () => root.render(createElement(InstalledTimerVideoReview, {
       key, language: 'en', origin: 'https://cuberoot.me', scramble: 'F U', appearance: null,
+      cubeComparison: { capture, render: solve => solve.moves?.map(move => move.m).join(' ') },
       onClose() {}, onDismissChange() {}, processing,
     })));
   try {
@@ -70,6 +76,9 @@ it.each(['Choose video', 'Record'])('smooths native progress from %s and renders
     await act(async () => finish({ text: 'R U // cross', scramble: "U' R'", timeline: [{ offset: 1, timestampMs: 1000 }], openingMs: 0 }));
     expect(document.querySelector('.local-review-progress')).toBeNull();
     expect(document.querySelector('.video-recon-result-notation pre')?.textContent).toContain('R U');
+    const bluetooth = document.querySelector('[aria-label="Smart cube reconstruction"]');
+    if (source === 'Record') expect(bluetooth?.textContent).toContain("U' F'");
+    else expect(bluetooth).toBeNull();
     const video = document.querySelector('video')!;
     await act(async () => { video.currentTime = 1.6; video.dispatchEvent(new Event('timeupdate')); });
     expect(document.querySelector('.recon-move-current')?.textContent).toBe('R');

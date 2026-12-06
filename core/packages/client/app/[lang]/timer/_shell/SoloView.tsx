@@ -76,6 +76,7 @@ import { syncLangToUrl } from '@/i18n/i18n-client';
 
 import { createRandomScrambleClient } from '@cuberoot/timer-ui/random-scramble';
 import type { TimerScrambleRequest } from '@cuberoot/shared/timer';
+import { ReviewCubeCapture } from '@cuberoot/timer-ui/video/review-cube';
 import type { LiveSmartCubeAnchor } from '@cuberoot/shared/smart-cube/anchor';
 import { useLiveCubeAnchor } from '../_shared/useLiveCubeAnchor';
 import TrainingCubePreview from '../_components/TrainingCubePreview';
@@ -1510,6 +1511,7 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
   const [reviewScramble] = useQueryState('scramble', parseAsString);
   const [cameraOpen, setCameraOpen] = useState(false);
   const [cameraMounted, setCameraMounted] = useState(false);
+  const bluetoothCubeRef = useRef<typeof bluetoothCube | null>(null);
   const cameraSupportedEvent = event === '333' || event === '333oh';
   const timedCameraAllowed = isAdmin && !douyin && !multiEnabled && cameraSupportedEvent;
   const [simulationFile, setSimulationFile] = useState<File>();
@@ -1776,6 +1778,11 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
   // entire shell at gyro cadence for a number nothing here reads.
   const gyroQuatRef = useRef<Quat | null>(null);
   const scrambleGyroRef = useRef<Quat | null>(null);
+  const reviewCube = useMemo(() => {
+    const device = bluetoothCubeRef.current?.status;
+    return videoReview && device?.connected && (event === '333' || event === '333oh')
+      ? new ReviewCubeCapture({ model: device.brand, name: device.deviceName }, event, scrambleGyroRef.current ?? undefined) : undefined;
+  }, [videoReview, event]);
   const [calibrateNonce, setCalibrateNonce] = useState(0);
   const [cubeCalibrateTokens, setCubeCalibrateTokens] = useState<Record<string, number>>({});
   const calibrationReferenceRef = useRef<Quat | null>(null);
@@ -1949,6 +1956,7 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
         cubeGyrosRef.current.set(cubeId, gyro);
         if (cubeId !== activeCubeIdRef.current) return;
         gyroQuatRef.current = q;
+        if (settings.recordGyro) reviewCube?.pose(q, performance.now());
         // The scramble reference and current sample recover the net inspection grip at start.
         if (settings.recordGyro && phaseSnapshotRef.current === 'running') {
           smartCubeAttemptProducerRef.current.recordGyro(q, performance.now() - gyroStartRef.current);
@@ -1971,6 +1979,11 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
         return;
       }
       if (cubeId !== FIRST_TRAINING_CUBE) return;
+      if (reviewCube) {
+        reviewCube.move(move, ts, facelets, clock);
+        liveAnchorRef.current?.move(move, ts);
+        return;
+      }
       if (!timerSupportsTrainingTiming(event)) setBluetoothOpen(false);
       liveAnchorRef.current?.move(move, ts);
       if (isPllChain && phaseSnapshotRef.current !== 'running') pllChainOriginRef.current = pllChainBeforeMove(facelets, move);
@@ -1984,13 +1997,14 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
     },
     onSolved: (atMs, clock) => {
       if (multiEnabledRef.current) { multiTraining.solved(cubeId, atMs, clock); return; }
-      if (cubeId !== FIRST_TRAINING_CUBE) return;
+      if (cubeId !== FIRST_TRAINING_CUBE || reviewCube) return;
       smartCubeSoloController.solved(atMs, clock);
     },
     onNeedMac: requestMac,
     // The hook has always emitted these; nothing consumed them, so a cube that
     // dropped mid-session went quiet with no explanation. Surface them.
     onConnectionEvent: (ev) => {
+      if (cubeId === FIRST_TRAINING_CUBE && ev.kind === 'disconnected') reviewCube?.disconnect();
       if (cubeId === FIRST_TRAINING_CUBE && ev.kind === 'disconnected' && eventAtStartRef.current === 'pll-chain'
         && phaseSnapshotRef.current === 'running') pllChainRef.current.interrupt();
       if (multiEnabledRef.current && ev.kind === 'disconnected') {
@@ -2030,7 +2044,6 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
     bluetoothCube.status.connected && timerSupportsSmartCubeAutoTiming(event)
       ? normalizeWcaScramble(scramble) ?? scramble
       : scramble);
-  const bluetoothCubeRef = useRef<typeof bluetoothCube | null>(null);
   bluetoothCubeRef.current = bluetoothCube;
   // Dev-only: publish the fake-smart-cube console API. Gives the whole
   // smart-cube flow (connect → scramble check → auto-stop → live view) a way
@@ -3207,6 +3220,8 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
   const hideAllUi = !showTrainingCubes && timerHidesRunningUi(timer.phase, settings);
   const sourceControlsEnabled = timer.phase !== 'running';
   const cameraLabel = cameraOpen ? tr({ zh: '关闭摄像头计时', en: 'Close camera timer' }) : tr({ zh: '视频复盘', en: 'Video reconstruction' });
+  const cubeReviewCanOpen = cubeConnected && cameraSupportedEvent && !cameraOpen && !cameraWaiting
+    && (timer.phase === 'ready' || timer.phase === 'inspecting');
   const cameraToggleDisabled = !timerCanSwitchScramble(timer.phase) || cameraWaiting;
   const openTimedCamera = (deviceId?: string) => {
     if (!timedCameraAllowed || cameraToggleDisabled) return;
@@ -3457,7 +3472,9 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
       {trainingCubes.connections}
       {pllChain.orderOpen && <PllChainOrderDialog order={pllChain.order} cases={pllChain.cases} defaults={pllChain.defaults}
         onSave={pllChain.saveOrder} onClose={() => pllChain.setOrderOpen(false)} />}
-      {videoReview && <TimerVideoReviewDialog scramble={cameraSupportedEvent ? reviewScramble ?? scramble : ''} onClose={() => void setVideoReview(null)}
+      {videoReview && <TimerVideoReviewDialog scramble={cameraSupportedEvent ? reviewScramble ?? scramble : ''} cubeComparison={reviewCube && { capture: reviewCube, render: solve =>
+          <LiveReconstructReport key={solve.id} solve={solve} isZh={isZh} hideDate hideActions /> }}
+        onClose={() => void setVideoReview(null)}
         onTimedCapture={timedCameraAllowed && !cameraToggleDisabled ? openTimedCamera : undefined}
         onSimulateCamera={timedCameraAllowed && !cameraToggleDisabled ? chooseSimulationFile : undefined} />}
       {timedCameraAllowed && <input ref={simulationFileInput} hidden type="file" accept="video/*,.mp4,.mov,.webm" onChange={event => {
@@ -3512,12 +3529,13 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
             onSelect={useReconTestScramble} />}
           {!douyin && !multiEnabled &&
             <button type="button" className="tb-btn timer-camera-toggle" data-no-timer
-              aria-label={cameraLabel} aria-haspopup={cameraOpen ? undefined : 'dialog'} aria-expanded={cameraOpen || !!videoReview} disabled={cameraToggleDisabled}
+              aria-label={cameraLabel} aria-haspopup={cameraOpen ? undefined : 'dialog'} aria-expanded={cameraOpen || !!videoReview} disabled={cameraToggleDisabled && !cubeReviewCanOpen}
               onClick={() => {
                 if (cameraOpen) {
                   closeCamera();
                   return;
                 }
+                if (cubeReviewCanOpen) timer.cancelArm();
                 void setVideoReview(true);
               }}>
               <Video size={16} aria-hidden />

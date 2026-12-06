@@ -129,7 +129,7 @@ export function ReviewResultPanels({ movie, actions, children }: { movie: ReactN
 }
 
 export interface ReviewCrop { x: number; y: number; width: number; height: number }
-export interface ReviewMovie { source?: 'camera' | 'library'; useScramble?: boolean; id: string; url: string; duration: number; fps: number; width: number; height: number }
+export interface ReviewMovie { recordingStartedAt?: number; source?: 'camera' | 'library'; useScramble?: boolean; id: string; url: string; duration: number; fps: number; width: number; height: number }
 export interface ReviewResult {
   cubeReplay?: import('./captured-cube-replay').CapturedCubeReplay;
   text: string;

@@ -1,3 +1,4 @@
+import { recordingWindows } from './camera-recording';
 import { recordingHeights, recordingRates } from '@cuberoot/timer-ui/video/recording-formats';
 
 export interface NativeRecordingFormat {
@@ -55,7 +56,12 @@ export async function recordNativeMovie({ front, height, rate }: NativeRecording
       input.onchange = () => input.files?.[0] ? resolve(input.files[0]) : reject(new Error('Missing movie'));
       input.oncancel = () => reject(new Error('Capture cancelled'));
     });
-    const [file, duration] = await Promise.all([selected, bridge.postMessage({ action: 'record', front, height, rate, splitReview: true })]);
+    const [file, result] = await Promise.all([selected, bridge.postMessage({ action: 'record', front, height, rate, splitReview: true, recordingWindow: true })]);
+    const timing = result as { duration?: number; recordingStartedAt?: number } | null;
+    const duration = typeof result === 'number' ? result : timing?.duration;
+    if (typeof timing?.recordingStartedAt === 'number' && Number.isFinite(timing.recordingStartedAt) && duration && duration > 0) {
+      recordingWindows.set(file, { start: timing.recordingStartedAt, end: timing.recordingStartedAt + duration * 1000 });
+    }
     return { file, duration: typeof duration === 'number' && Number.isFinite(duration) ? duration : 0 };
   } finally {
     if (frameWindow.cubeRootReviewFrame === receiveFrame) delete frameWindow.cubeRootReviewFrame;

@@ -3,6 +3,7 @@
 import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ReviewExitConfirmation, ReviewSourceAction, ReviewSourceChooser, useReviewScramblePreference } from '@cuberoot/timer-ui/video/review';
+import type { RecordingWindow, ReviewCubeComparison } from '@cuberoot/timer-ui/video/review-cube';
 import { Film, Timer } from '@app-foundation/icons/lucide';
 import { ClearButton } from '@/components/ClearButton';
 import SettingsDialog from '@/components/SettingsDialog';
@@ -21,6 +22,8 @@ const Workspace = dynamic(() => import('../../video-recon/VideoReconClient').the
   { ssr: false, loading: LoadingWorkspace });
 
 interface Props {
+  cubeComparison?: ReviewCubeComparison;
+  onComparisonWindow?: (window?: RecordingWindow) => void;
   scramble: string;
   onTimedCapture?: (deviceId?: string) => void;
   onSimulateCamera?: () => void;
@@ -29,7 +32,7 @@ interface Props {
   onViewfinderChange?: (active: boolean) => void;
 }
 
-export function TimerVideoReview({ scramble, onTimedCapture, onSimulateCamera, onBusyChange, onSourceOpen, onViewfinderChange }: Props) {
+export function TimerVideoReview({ scramble, cubeComparison, onComparisonWindow, onTimedCapture, onSimulateCamera, onBusyChange, onSourceOpen, onViewfinderChange }: Props) {
   const t = useT();
   const [source, setSource] = useState<{ mode: 'record' | 'detector'; scramble: string; availableScramble?: string; file?: File; recorded?: { live?: TimerReconstructionResult } }>({ mode: 'record', scramble: scramble.trim() });
   const [busy, setBusy] = useState(false);
@@ -80,6 +83,7 @@ export function TimerVideoReview({ scramble, onTimedCapture, onSimulateCamera, o
         disabled={busy} onClick={onSimulateCamera}>
         <Film size={18} aria-hidden /><span>{t('模拟', 'Simulate camera with a video')}</span>
       </button>}
+      {cubeComparison && <span className="review-cube-device" role="status">{t('智能魔方已连接', 'Smart cube connected')} · {cubeComparison.capture.device.name}</span>}
     </ReviewSourceChooser></div>;
   return <div className="timer-video-review" data-source={mode} ref={reviewRegion} tabIndex={mode && -1}
     role={mode && 'region'} aria-label={mode && (mode === 'record' ? t('录制', 'Record') : t('视频复盘', 'Video reconstruction'))}>
@@ -89,7 +93,7 @@ export function TimerVideoReview({ scramble, onTimedCapture, onSimulateCamera, o
       if (file) openFile(file, selectedOpening.current);
     }} />
     {source && <Workspace mode={source.mode} onTimerBusyChange={reportBusy}
-        timerSource={{ scramble: source.mode === 'record' && !useTimerScramble ? '' : source.scramble, captureOptions: source.mode === 'record' ? captureOptions : undefined, availableScramble: source.availableScramble, file: source.file, recorded: source.recorded, takeCamera, onSelectFile: file => openFile(file, fileSelection), onReviewFile: reviewTake, onTimedCapture: useTimerScramble ? onTimedCapture : undefined, onViewfinderChange,
+        timerSource={{ cubeComparison, comparisonScramble: scramble, onComparisonWindow, scramble: source.mode === 'record' && !useTimerScramble ? '' : source.scramble, captureOptions: source.mode === 'record' ? captureOptions : undefined, availableScramble: source.availableScramble, file: source.file, recorded: source.recorded, takeCamera, onSelectFile: file => openFile(file, fileSelection), onReviewFile: reviewTake, onTimedCapture: useTimerScramble ? onTimedCapture : undefined, onViewfinderChange,
           switchSourceAction: source.mode === 'record' ? undefined : recordButton }} />}
   </div>;
 }

@@ -24,6 +24,8 @@ import { requestVideoCamera } from '@/lib/video-recon/engine/camera-source';
 import { CameraRecordingFormat } from './CameraRecordingFormat';
 import type { VideoCubeEngine } from '@/lib/video-recon/timed-cubing-cube';
 import { ProjectedCube, useVideoCubeEngine } from './ProjectedCube';
+import { ReviewCubeResult, type RecordingWindow, type ReviewCubeComparison } from '@cuberoot/timer-ui/video/review-cube';
+import { recordingWindows } from '@/lib/video-recon/engine/camera-recording';
 import { ReviewResultPanels, ReviewWorkspaceLayout } from '@cuberoot/timer-ui/video/review';
 import { SolveRange } from './SolveRange';
 import { VideoStatsStage } from './VideoStatsStage';
@@ -110,6 +112,9 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
   onWorkspace?: (workspace: VideoWorkspace | undefined) => void;
   onTimerBusyChange?: (busy: boolean) => void;
   timerSource?: {
+    cubeComparison?: ReviewCubeComparison;
+    comparisonScramble?: string;
+    onComparisonWindow?(window?: RecordingWindow): void;
     scramble: string;
     availableScramble?: string;
     file?: File;
@@ -481,12 +486,23 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
   const moviePlayer = originalFile && <TimerMoviePlayer file={originalFile} workspace={workspace} playerRef={originalPlayer}
           onPosition={setPlaybackTime} onPlayingChange={setMoviePlaying} start={timerSource?.recorded || liveMovie ? 0 : view?.solveStart ?? 0}
           end={timerSource?.recorded || liveMovie ? undefined : view?.solveEnd} />;
+  const comparisonFile = timerFile ?? finishedTake;
+  const takeWindow = comparisonFile && recordingWindows.get(comparisonFile);
+  const compareStart = takeWindow ? takeWindow.start + (timerFileStarted ? view.solveStart * 1000 : 0) : undefined;
+  const compareEnd = takeWindow ? Math.min(takeWindow.end, timerFileStarted && view.solveEnd > 0
+    ? takeWindow.start + view.solveEnd * 1000 : takeWindow.end) : undefined;
+  const notifyWindow = timerSource?.onComparisonWindow;
+  useEffect(() => {
+    notifyWindow?.(compareStart !== undefined && compareEnd !== undefined ? { start: compareStart, end: compareEnd } : undefined);
+    return () => notifyWindow?.(undefined);
+  }, [compareStart, compareEnd, notifyWindow]);
   const movieTimeline = view?.projectedTimeline.length ? view.projectedTimeline : measured ?? [];
   const movieFrame = Math.round(playbackTime * (view?.clockFps ?? 30));
   return <section className="video-recon-page" hidden={!mode} data-review-results={finishedTake || processingFile ? '' : undefined} data-viewfinder={viewfinder ? '' : undefined}
     data-live-review={viewfinder ? '' : undefined}
     style={viewfinder ? { '--camera-aspect': frameAspect } as CSSProperties : undefined}
     onKeyDown={submissionFile && !finishedTake ? event => workspace?.reviewKeydown(event.nativeEvent) : undefined}>
+    {finishedTake && takeWindow && (timerSource?.cubeComparison || notifyWindow) && <h3>{t('视频复盘结果', 'Video reconstruction')}</h3>}
     {finishedTake && <ReviewResultPanels movie={moviePlayer} actions={<>
       {(timerSource?.recorded || liveMovie) && <SaveRecordingButton file={finishedTake} />}
       {reviewing && <>
@@ -684,6 +700,8 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
         sourceFile={timerSource || view.cameraRecordingRecovered || view.cameraRecordingHasMovieFrames ? view.cameraRecordingFile : undefined}
         fileOrigin={timerSource && !view.cameraRecordingRecovered ? view.cameraRecordingReplay.start : 0}
         timerReview={timerSource && { scramble: timerSource.scramble, onRetry: () => workspace?.reviewRecordedFile(crypto.randomUUID(), view.cameraRecordingFile!) }} />}
+    {timerSource?.cubeComparison && compareStart !== undefined && compareEnd !== undefined &&
+      <ReviewCubeResult comparison={timerSource.cubeComparison} start={compareStart} end={compareEnd} scramble={timerSource.comparisonScramble ?? timerSource.scramble} t={t} />}
     {filming && timerSource && <input ref={nativeRecorder} type="file" accept="video/*" capture="environment" hidden
       onChange={event => {
         const file = event.currentTarget.files?.[0];

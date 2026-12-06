@@ -17,8 +17,11 @@ import { strokeWireframe } from '@cuberoot/timer-ui/video/wireframe';
 import { cameraFormatLabels, recordingPresets } from '@cuberoot/timer-ui/video/recording-formats';
 import { trimRange } from '@cuberoot/timer-ui/video/solve-range';
 
-export function LocalVideoReview({ language, scramble, origin, processing, onSave, onClose, onDismissChange }: {
+import { ReviewCubeResult, type ReviewCubeComparison } from '@cuberoot/timer-ui/video/review-cube';
+
+export function LocalVideoReview({ cubeComparison, language, scramble, origin, processing, onSave, onClose, onDismissChange }: {
   language: 'en' | 'zh'; scramble: string; origin: string; processing: NativeReviewProcessing;
+  cubeComparison?: ReviewCubeComparison;
   onSave?(review: ReviewResult, id: string, start: number): Promise<void>;
   onClose(): void; onDismissChange(dismiss: (() => boolean) | null): void;
 }) {
@@ -209,8 +212,10 @@ export function LocalVideoReview({ language, scramble, origin, processing, onSav
     className={`installed-video-review timer-video-dialog timer-video-glass af-glass-surface${clip ? ' is-workspace' : ''}${split ? ' is-review-result' : clip ? ' is-trimming' : ''}`}>
     {confirmExit && phase === 'processing' && <ReviewExitConfirmation t={t} onContinue={() => setConfirmExit(false)} onDiscard={onClose} />}
     <div className="timer-video-review" data-source={clip ? 'detector' : undefined}>
+      {cubeComparison && !clip && <p role="status">{t('同步记录智能魔方', 'Recording turns from')} · {cubeComparison.capture.device.name}</p>}
       {!clip ? <ReviewSourceChooser scramble={scramble} enabled={enabled} onChange={setEnabled} t={t}>{sourceActions}</ReviewSourceChooser>
         : <section className="video-recon-page" data-review-results={split ? '' : undefined}>
+          {split && cubeComparison && clip.recordingStartedAt !== undefined && <h3>{t('视频复盘结果', 'Video reconstruction')}</h3>}
           {split ? <ReviewResultPanels movie={movie}>
             {result ? <InstalledReviewResult actions={<>{replaceVideo}
               <button type="button" className="btn-secondary timer-video-source-action" onClick={() => { setPhase('trim'); seek(range.start); }}>
@@ -254,6 +259,11 @@ export function LocalVideoReview({ language, scramble, origin, processing, onSav
                 }, stepPreview: step => seek(position + step / clip.fps), setScramble: value => setUseSelectedScramble(!!value) }} />
             </section>}
         </section>}
+      {cubeComparison && clip?.source === 'camera' && clip.recordingStartedAt !== undefined && (split || error) &&
+        <ReviewCubeResult comparison={cubeComparison} start={clip.recordingStartedAt + range.start * 1000}
+          end={clip.recordingStartedAt + range.end * 1000} scramble={selectedScramble} t={t} />}
+      {cubeComparison && clip?.source === 'camera' && clip.recordingStartedAt === undefined &&
+        <p role="status">{t('相机未提供录像起点，无法对齐蓝牙动作。', 'This camera did not provide a recording start time to align Bluetooth turns.')}</p>}
       {error && <p className="video-recon-error" role="alert">{error}</p>}
     </div>
   </TimerRoomDialog>;

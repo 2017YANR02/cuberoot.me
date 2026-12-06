@@ -24,6 +24,8 @@
   inset-inline: max(12px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right));
   justify-content: center;
 }
+.review-cube-device { grid-column: 1 / -1; text-align: center; overflow-wrap: anywhere; }
+[data-viewfinder] .review-cube-device { position: absolute; top: 100%; inset-inline: 0; margin-top: 4px; pointer-events: none; }
 [data-viewfinder] .review-capture-options .timer-video-scramble-toggle {
   position: absolute;
   z-index: 4;

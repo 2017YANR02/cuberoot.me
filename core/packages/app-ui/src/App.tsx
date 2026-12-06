@@ -20,6 +20,7 @@ import { TimerSoloControls, TimerSoloPage, timerSoloModalState, useTimerSoloComp
 import { encodeGyroTrack, GyroRecorder } from '@cuberoot/shared/smart-cube/gyro-track';
 import { capturedCubeSampler } from '@cuberoot/timer-ui/video/captured-cube-replay';
 import { identity as reviewIdentity, videoRenderRotation, multiply as composeReviewRotation } from '@cuberoot/timer-ui/video/cube-replay-motion';
+import { ReviewCubeCapture } from '@cuberoot/timer-ui/video/review-cube';
 import { InstalledTimerVideoReview } from './InstalledTimerVideoReview';
 import { InstalledBleHost, installedBleRequestPort } from './installed-ble-host';
 import { pickInstalledBleDevice, type InstalledBlePicker } from './installed-ble-picker';
@@ -3111,6 +3112,11 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   };
   const [smartCubeRenderedView, setSmartCubeRenderedView] = useState('net');
   const connectedSmartCubeRef = useRef<Solve['device']>(undefined);
+  const reviewCube = useMemo(() => {
+    const device = connectedSmartCubeRef.current;
+    return openOverlay === TIMER_OVERLAY_IDS.videoReview && device && (activeEvent === '333' || activeEvent === '333oh')
+      ? new ReviewCubeCapture(device, activeEvent, smartCubeReferenceRef.current ?? undefined) : undefined;
+  }, [openOverlay, activeEvent]);
   const smartCubeAttemptDeviceRef = useRef<Solve['device']>(undefined);
   const externalActiveRef = useRef(false);
   const externalAttemptRef = useRef<{ kind: 'smart-timer' | 'stackmat'; sessionId: string } | null>(null);
@@ -3461,11 +3467,12 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       if (timerModeRef.current !== 1 && (event.kind === 'disconnected' || event.kind === 'error')) {
         battleSmartCubeHandlersRef.current?.onConnectionLost?.();
       }
-      if (event.kind === 'disconnected') announce(copy.smartCubeDisconnected);
+      if (event.kind === 'disconnected') { reviewCube?.disconnect(); announce(copy.smartCubeDisconnected); }
       else if (event.kind === 'error') announce(copy.smartCubeError);
     },
     onGyro: (quaternion, timestamp) => {
       smartCubeQuatRef.current = quaternion;
+      if (storeRef.current?.settings.recordGyro) reviewCube?.pose(quaternion, timestamp);
       if (timerModeRef.current !== 1) battleSmartCubeHandlersRef.current?.onGyro?.(quaternion, timestamp);
       if (timerModeRef.current === 1 && timerPhaseRef.current === 'running'
         && storeRef.current?.settings.recordGyro) {
@@ -3479,6 +3486,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         if (!futureHistory) battleSmartCubeHandlersRef.current?.onMove(move, timestamp, facelets, clock);
         return;
       }
+      if (reviewCube) { reviewCube.move(move, timestamp, facelets, clock); return; }
       const outcome = smartCubeSoloController.move({ facelets, metadata, move, timestamp, clock });
       if (outcome.guidancePenultimate && storeRef.current?.settings.autoCalibrateGyro && smartCubeQuatRef.current) {
         resetSmartCubeOrientation();
@@ -3492,7 +3500,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         battleSmartCubeHandlersRef.current?.onSolved(timestamp, clock);
         return;
       }
-      smartCubeSoloController.solved(timestamp, clock);
+      if (!reviewCube) smartCubeSoloController.solved(timestamp, clock);
     },
   });
   connectedSmartCubeRef.current = smartCube.phase === 'connected' && smartCube.deviceName
@@ -5186,6 +5194,8 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
 
 
       {openOverlay === TIMER_OVERLAY_IDS.videoReview && <InstalledTimerVideoReview
+        cubeComparison={reviewCube && { capture: reviewCube, render: solve =>
+          <Suspense fallback={null}><ReconstructReport key={solve.id} solve={solve} isZh={language === 'zh'} host={reconstructionHost} hideDate hideActions /></Suspense> }}
         onSave={activeAuthSession && store ? async (review, id, start) => {
           if (authSessionRef.current?.user.uid !== activeAuthSession.user.uid) return;
           const notation = review.notation;
@@ -5245,7 +5255,10 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
                   <button type="button" className="timer-solo-control" data-no-timer aria-haspopup="dialog"
                     aria-label={{ zh: '视频复盘', en: 'Video review' }[language]}
                     disabled={!sourceControlsEnabled}
-                    onClick={() => setOpenOverlay(TIMER_OVERLAY_IDS.videoReview)}>
+                    onClick={() => {
+                      if (connectedSmartCubeRef.current && (timer.machine.phase === 'ready' || timer.machine.phase === 'inspecting')) timer.cancelArm();
+                      setOpenOverlay(TIMER_OVERLAY_IDS.videoReview);
+                    }}>
                     <Video size={18} aria-hidden="true" />
                   </button>
                   {smartCubeDeviceCenter}

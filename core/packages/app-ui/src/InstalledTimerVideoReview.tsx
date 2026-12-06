@@ -4,7 +4,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AppearancePreferences } from '@cuberoot/shared/appearance';
 import { TimerRoomDialog } from '@cuberoot/timer-ui';
 
+import { ReviewCubeResult, type RecordingWindow, type ReviewCubeComparison } from '@cuberoot/timer-ui/video/review-cube';
+
 type ReviewProps = {
+  cubeComparison?: ReviewCubeComparison;
   language: 'en' | 'zh'; origin: string; scramble: string; appearance: AppearancePreferences | null; onClose(): void;
   onSave?(review: ReviewResult, id: string, start: number): Promise<void>;
   onDismissChange(dismiss: (() => boolean) | null): void;
@@ -13,11 +16,12 @@ export function InstalledTimerVideoReview({processing, ...props}: ReviewProps & 
   if (processing) return <LocalVideoReview {...props} processing={processing} />;
   return <EmbeddedReview {...props} />;
 }
-function EmbeddedReview({language, origin, scramble, appearance, onClose, onDismissChange}: ReviewProps) {
+function EmbeddedReview({cubeComparison, language, origin, scramble, appearance, onClose, onDismissChange}: ReviewProps) {
   const title = { zh: '视频复盘', en: 'Video review' }[language];
   const [src] = useState(() => {
     const url = new URL(`/${language}/timer?video=review`, origin);
     const context = new URLSearchParams({ scramble });
+    if (cubeComparison) context.set('cubeComparison', '1');
     if (appearance) context.set('appearance', JSON.stringify(appearance));
     url.hash = context.toString();
     return url.href;
@@ -26,6 +30,7 @@ function EmbeddedReview({language, origin, scramble, appearance, onClose, onDism
   const busy = useRef(false);
   const [attempt, setAttempt] = useState(0);
   const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
+  const [captureWindow, setCaptureWindow] = useState<RecordingWindow>();
   const [height, setHeight] = useState(96);
   const [workspaceOpen, setWorkspaceOpen] = useState(false);
   const [formatOpen, setFormatOpen] = useState(false);
@@ -60,6 +65,12 @@ function EmbeddedReview({language, origin, scramble, appearance, onClose, onDism
     };
     const receive = (event: MessageEvent) => {
       if (event.source !== frame.current?.contentWindow || event.origin !== origin) return;
+      if (event.data?.type === 'cuberoot:video-review:comparison-window') {
+        const range = event.data.windowRange;
+        setCaptureWindow(range && Number.isFinite(range.start) && Number.isFinite(range.end) && range.end >= range.start
+          ? { start: range.start, end: range.end } : undefined);
+        return;
+      }
       if (event.data?.type === 'cuberoot:video-review:format' && typeof event.data.open === 'boolean') {
         setFormatOpen(event.data.open);
         return;
@@ -105,6 +116,8 @@ function EmbeddedReview({language, origin, scramble, appearance, onClose, onDism
       </button>
     </div>}
     <iframe name="cuberoot-timer-video-review" ref={frame} key={attempt} src={src} title={title} style={{ height, visibility: status === 'ready' ? 'visible' : 'hidden' }} allow="camera; fullscreen"
-      onError={() => setStatus('failed')} />
+      onError={() => { setCaptureWindow(undefined); setStatus('failed'); }} />
+    {cubeComparison && captureWindow && <ReviewCubeResult comparison={cubeComparison} {...captureWindow} scramble={scramble}
+      t={(zh, en) => ({ zh, en })[language]} />}
   </TimerRoomDialog>;
 }

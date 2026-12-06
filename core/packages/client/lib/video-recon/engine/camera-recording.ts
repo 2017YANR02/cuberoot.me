@@ -1,5 +1,8 @@
 import { openRecordingFrames } from './frame-stream';
 
+// A library selection has no capture interval, even if it has the same filename.
+export const recordingWindows = new WeakMap<File, { start: number; end: number }>();
+
 export function startCameraRecording(stream: MediaStream, analyze = false, onStop?: () => void) {
   const track = stream.getVideoTracks().find(track => track.readyState === 'live');
   if (!track) throw new Error('Camera video is unavailable.');
@@ -20,6 +23,7 @@ export function startCameraRecording(stream: MediaStream, analyze = false, onSto
   }), track.getSettings().frameRate || 30) : undefined;
   const chunks: Blob[] = [];
   let stopRequested = false;
+  let end: number | undefined;
   let settle: (file: File) => void;
   let fail: (error: Error) => void;
   const result = new Promise<File>((resolve, reject) => {
@@ -48,6 +52,7 @@ export function startCameraRecording(stream: MediaStream, analyze = false, onSto
   function requestStop(didStop?: () => void) {
     if (stopRequested || recorder.state === 'inactive') return;
     stopRequested = true;
+    end = performance.timeOrigin + performance.now();
     recorder.stop();
     didStop?.();
   }
@@ -72,9 +77,11 @@ export function startCameraRecording(stream: MediaStream, analyze = false, onSto
     if (!stopRequested) onStop?.();
     const file = new File(chunks, `cube-camera-${Date.now()}.${extension}`, { type });
     chunks.length = 0;
+    recordingWindows.set(file, { start, end: end ?? performance.timeOrigin + performance.now() });
     settle(file);
   };
 
+  const start = performance.timeOrigin + performance.now();
   recorder.start(frames ? 250 : 1000);
   return {
     result,

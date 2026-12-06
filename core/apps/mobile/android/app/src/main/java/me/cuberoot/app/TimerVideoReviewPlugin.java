@@ -184,6 +184,7 @@ public class TimerVideoReviewPlugin extends Plugin {
         int nextFormat = camera == null ? -1 : camera.nextFormat;
         boolean library = camera != null && camera.openLibrary;
         boolean enabled = camera != null && camera.useScramble;
+        if (started && movie != null && camera != null) call.getData().put("recordingStartedAt", camera.recordingStartedAt);
         call.getData().put("useScramble", enabled);
         camera = null;
         if (library && !started) {
@@ -293,7 +294,7 @@ public class TimerVideoReviewPlugin extends Plugin {
                 clips.put(id, clip);
                 copy = null;
                 picking = null;
-                call.resolve(new JSObject().put("useScramble", call.getBoolean("useScramble", false)).put("id", id).put("url", url).put("duration", clip.duration)
+                call.resolve(new JSObject().put("recordingStartedAt", call.getData().opt("recordingStartedAt")).put("useScramble", call.getBoolean("useScramble", false)).put("id", id).put("url", url).put("duration", clip.duration)
                     .put("fps", clip.fps).put("width", clip.width).put("height", clip.height));
             }
         } catch (Exception e) {
