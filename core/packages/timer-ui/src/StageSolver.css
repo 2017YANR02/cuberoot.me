@@ -146,6 +146,7 @@ html[data-theme='dark'] .stsv {
 
 /* ── controls ── */
 .stsv-controls {
+  --stsv-control-size: 33px;
   display: flex;
   gap: 16px;
   align-items: center;
@@ -175,8 +176,17 @@ html[data-theme='dark'] .stsv {
   border-radius: 6px;
 }
 /* 底色 picker 嵌进工具栏:高度与相邻 select 对齐;菜单浮层用工具栏自己的 surface(本组件默认取全局 --popover) */
-.stsv-control-subset .subset-picker { min-height: 33px; --sp-surface: var(--sv-surface); }
-.stsv-control-subset .subset-picker-mode { color: var(--sv-text); }
+.stsv-control-subset .subset-picker { min-height: var(--stsv-control-size); --sp-surface: var(--sv-surface); }
+.stsv-method-controls :is(.subset-picker-mode, .pp-trigger) {
+  box-sizing: border-box;
+  min-height: var(--stsv-control-size);
+  padding-block: 0;
+}
+.stsv-control-subset .subset-picker-mode { min-width: var(--stsv-control-size); justify-content: center; color: var(--sv-text); }
+.stsv-control-subset .subset-picker-mode .subset-swatch {
+  width: calc(var(--stsv-control-size) * 2 / 3);
+  height: calc(var(--stsv-control-size) * 2 / 3);
+}
 
 /* ── 槽位色标(F2L 槽两片侧贴纸颜色,左右竖分)+ 自绘槽位下拉 ──
    槽位方位(BL/BR/FR/FL)对应两片侧面贴纸,这里画成两色竖分小块(竖线分隔),替代方位字母。
@@ -363,8 +373,7 @@ html[data-theme='dark'] .stsv {
   padding: 16px 18px;
   font-variant-numeric: tabular-nums;
 }
-body:not([data-site-scenery]) .stsv-modal[data-site-surface='panel'],
-body:not([data-site-scenery]) .timer-room-dialog.stsv-settings-dialog {
+body:not([data-site-scenery]) .stsv-modal[data-site-surface='panel'] {
   background: var(--card);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
@@ -446,8 +455,8 @@ body:not([data-site-scenery]) .timer-room-dialog.stsv-settings-dialog {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 33px;
-  height: 33px;
+  width: var(--stsv-control-size);
+  height: var(--stsv-control-size);
   padding: 0;
   background: var(--face-bg, var(--sv-surface));
   /* 边框 = 自身色压暗一档,白格也有清晰边缘 */
@@ -604,8 +613,8 @@ body:not([data-site-scenery]) .timer-room-dialog.stsv-settings-dialog {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 33px;
-  height: 33px;
+  width: var(--stsv-control-size);
+  height: var(--stsv-control-size);
   padding: 0;
   border: none;
   background: none;
@@ -614,7 +623,16 @@ body:not([data-site-scenery]) .timer-room-dialog.stsv-settings-dialog {
 }
 .stsv-settings-toggle:hover,
 .stsv-settings-toggle[aria-expanded="true"] { color: var(--accent); }
-.stsv-settings-dialog { max-width: 440px; }
+.timer-room-dialog.stsv-settings-dialog {
+  --af-glass-inset: 0px;
+  --af-glass-tint: var(--glass-menu-bg);
+  --af-glass-border-image: none;
+  --af-glass-border-color: var(--border-default);
+  position: relative;
+  max-width: 440px;
+  background: transparent;
+  border-color: transparent;
+}
 .stsv-settings {
   display: flex;
   flex-direction: column;
@@ -683,6 +701,11 @@ body:not([data-site-scenery]) .timer-room-dialog.stsv-settings-dialog {
   border-radius: 4px;
   background: transparent;
   cursor: pointer;
+}
+.stsv-solution-row > .stsv-sol-orientation-icon { align-self: stretch; }
+.stsv-sol-orientation-icon .cube-orientation-chip {
+  height: 0.92em;
+  width: 0.75em;
 }
 .stsv-sol-orientation:hover { background: var(--accent-soft); }
 .stsv-solution-list .stsv-sol-orientation-icon:hover { background: transparent; }

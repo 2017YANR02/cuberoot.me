@@ -328,6 +328,7 @@ button {
 
 .mobile-scramble-source-config .scramble-src-manual-input {
   min-height: 4.75rem;
+  text-align: center;
 }
 
 .mobile-scramble-source-config:disabled .scramble-src-manual-input {

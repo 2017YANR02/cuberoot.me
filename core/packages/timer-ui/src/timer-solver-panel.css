@@ -82,8 +82,8 @@
 .solver-layout-action { color: var(--foreground); }
 .solver-layout-action .solver-panel-chevron { opacity: 1; }
 .solver-panel-body { width: 100%; margin-top: 8px; }
-.solver-panel-body .stsv-controls { justify-content: center; }
-.solver-panel-body .stsv-angles { justify-content: center; }
+:is(.solver-panel-body, .solver-sheet-body) .stsv-controls { justify-content: center; }
+:is(.solver-panel-body, .solver-sheet-body) .stsv-angles { justify-content: center; }
 .solver-panel-body .stsv-result { margin-inline: auto; }
 /* The adjacent timer already shows the scramble. Keep the editor and the
    standalone sheet's reference visible. */
@@ -191,6 +191,17 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 10px var(--solver-sheet-padding) calc(16px + env(safe-area-inset-bottom));
+}
+
+.solver-sheet-body .stsv-solution-list {
+  width: fit-content;
+  max-width: 100%;
+  margin-inline: auto;
+}
+.solver-sheet-body .stsv-solution-list > .stsv-player {
+  justify-self: center;
+  margin-inline: 0;
+  max-width: 100%;
 }
 
 /* Desktop: solutions dock on the left of .timer-solver-stage. The right grid column
@@ -387,10 +398,5 @@
   gap: 1rem 1.5rem;
   max-width: 68rem;
   margin-inline: auto;
-
-  & > .solver-scramble-row {
-    justify-content: center;
-    text-align: center;
-  }
 }
 :is(.solver-panel-body, .solver-sheet-body) .solver-panel-scramble { grid-column: 1 / -1; }

@@ -43,6 +43,13 @@
   user-select: text;
 }
 .solver-scramble-row, .solver-scramble-editor { display: flex; align-items: flex-start; gap: 8px; }
+.solver-scramble-row { justify-content: center; text-align: center; }
 .solver-scramble-row > span { min-width: 0; }
 .solver-scramble-row > button, .solver-scramble-editor > button { flex-shrink: 0; }
 .solver-scramble-editor > .scramble-src-manual { flex: 1; }
+.solver-scramble-editor .scramble-src-manual-input {
+  text-align: center;
+  field-sizing: content;
+  min-height: 0;
+  resize: none;
+}

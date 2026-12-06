@@ -13,6 +13,7 @@
     text-decoration: none;
 }
 .scramble-statistics.scramble-statistics-panel {
+  margin-inline: auto;
   font-weight: 300;
   box-sizing: border-box;
   border: 1px solid var(--border-default);

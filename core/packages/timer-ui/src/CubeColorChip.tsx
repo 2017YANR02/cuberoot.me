@@ -30,7 +30,7 @@ export interface CubeColorChipProps {
   localize?: (text: { en: string; zh: string }) => string;
   /** 色字母,1~2 片(`'GR'` 这样的整串也收)。认不出的字母整个不渲染。 */
   colors: string | readonly ColorLetter[];
-  /** 悬浮 / 无障碍标题。不给就用颜色名(「绿 红」)。 */
+  /** 默认提示颜色名。空字符串关闭悬停提示，读屏仍可读取颜色名。 */
   title?: string;
   className?: string;
   faceColors?: Readonly<Record<CubeFace, string>>;
@@ -40,9 +40,9 @@ export default function CubeColorChip({ colors, title, className, faceColors = C
   const letters = (typeof colors === 'string' ? [...colors] : colors) as ColorLetter[];
   // 认不出的字母整块不画:一个颜色错了的色块比没有色块更糟,它会被当成真的。
   if (!isCubeColorLetters(letters.join(''))) return null;
-  const label = title ?? letters.map(c => localize(COLOR_NAME[c])).join(' ');
+  const label = title || letters.map(c => localize(COLOR_NAME[c])).join(' ');
   return (
-    <span className={`ccc-chip${className ? ` ${className}` : ''}`} title={label} aria-label={label} role="img">
+    <span className={`ccc-chip${className ? ` ${className}` : ''}`} title={title ?? label} aria-label={label} role="img">
       {letters.map((c, i) => (
         <span key={`${c}-${i}`} style={{ background: faceColors[CUBE_FACE_FOR_COLOR_LETTER[c]] }} />
       ))}

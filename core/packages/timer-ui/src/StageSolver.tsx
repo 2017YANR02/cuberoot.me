@@ -1075,7 +1075,7 @@ export default function StageSolver({ scramble, lang, initialMethod = 'std', ini
   };
   const orientationButton = (i: number, lead: string) => {
     const label = t('切换 y 预转体', 'Toggle y pre-rotation');
-    const title = inlineSolutions && lead ? lead : undefined;
+    const title = inlineSolutions ? lead : undefined;
     return (
       <button type="button" className="stsv-sol-orientation stsv-sol-orientation-icon" title={title}
         aria-label={title ? `${label} · ${title}` : label}
@@ -1328,7 +1328,7 @@ export default function StageSolver({ scramble, lang, initialMethod = 'std', ini
 
       {settingsOpen && (
         <TimerRoomDialog title={t('求解设置', 'Solver settings')} language={lang}
-          className="stsv stsv-settings-dialog" overlayClassName="stsv-settings-overlay" onClose={() => setSettingsOpen(false)}>
+          glassOptics="frosted" className="stsv stsv-settings-dialog af-glass-surface" overlayClassName="stsv-settings-overlay" onClose={() => setSettingsOpen(false)}>
         <div id={settingsId} className="stsv-settings">
           {allowProgressiveReveal && <BoolToggle value={revealEnabled} onChange={changeRevealEnabled}
             label={t('逐步揭示', 'Progressive reveal')} />}
@@ -1661,7 +1661,7 @@ export default function StageSolver({ scramble, lang, initialMethod = 'std', ini
 
       {solverInfo && createPortal(
         <div className="stsv-modal-backdrop" {...infoBackdrop}>
-          <div className="stsv-modal" data-site-surface="panel" role="dialog" aria-modal="true" aria-label={STAGE_SOLVER_INFO_TITLE[lang]} onClick={(e) => e.stopPropagation()}>
+          <div className="stsv-modal" data-af-glass-optics="frosted" data-site-surface="panel" role="dialog" aria-modal="true" aria-label={STAGE_SOLVER_INFO_TITLE[lang]} onClick={(e) => e.stopPropagation()}>
             <div className="stsv-modal-head">
               <strong>{STAGE_SOLVER_INFO_TITLE[lang]}</strong>
               <button className="stsv-modal-x" onClick={() => setInfoOpen(false)} aria-label={t('关闭', 'Close')}>
