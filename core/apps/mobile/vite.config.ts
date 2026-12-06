@@ -24,8 +24,8 @@ export default defineConfig({
       : {},
   },
   build: {
-    // Keep older Android syntax and iOS WebKit prefixes (notably user-select).
-    cssTarget: ['chrome103', 'safari15'],
+    // iOS is a separate CSS target from desktop Safari (e.g. -webkit-text-size-adjust).
+    cssTarget: ['chrome103', 'safari15', 'ios15'],
     target: 'chrome103',
   },
   plugins: [react(), {

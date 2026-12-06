@@ -10,9 +10,9 @@ const appCss = readFileSync(new URL(import.meta.resolve('@cuberoot/app-ui/app.cs
 const appearanceCss = readFileSync(new URL(import.meta.resolve('@cuberoot/app-ui/appearance.css')), 'utf8');
 
 describe('installed mobile WebView build targets', () => {
-  it('keeps OPPO WebView 103 syntax and iOS selection prefixes', () => {
+  it('targets OPPO WebView 103 and iOS WebKit when generating CSS prefixes', () => {
     expect(viteConfig).toContain("target: 'chrome103'");
-    expect(viteConfig).toContain("cssTarget: ['chrome103', 'safari15']");
+    expect(viteConfig).toContain("cssTarget: ['chrome103', 'safari15', 'ios15']");
   });
 
   it('keeps the loading spinner visible when color-mix is unsupported', () => {
