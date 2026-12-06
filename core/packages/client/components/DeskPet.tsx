@@ -167,7 +167,7 @@ const MINI_KEYS: Record<string, keyof MiniTheme['files']> = {
 
 // Only CubeRoot popovers should hide the pet. Browser extensions can keep a
 // native popover open even while their overlay is invisible.
-const blockingOverlays = `[aria-modal="true"], dialog[open], .pp-popup,
+const blockingOverlays = `[aria-modal="true"], dialog[open], .pp-popup, .alg-mix-bar,
   :is([data-site-surface="popover"], .settings-popover-layer, .contact-qr-popover):popover-open`;
 
 const CSS = `

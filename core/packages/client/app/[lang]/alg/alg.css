@@ -2724,13 +2724,15 @@ a.alg-case-navigation-link:active { transform: scale(.97); }
 .alg-mix-bar {
   position: fixed;
   left: 50%;
-  bottom: 16px;
+  bottom: max(16px, var(--embedded-nav-clearance, 0px));
   transform: translateX(-50%);
   z-index: 40;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+  box-sizing: border-box;
+  width: max-content;
   max-width: min(94vw, 900px);
   padding: 10px 14px;
   border: 1px solid var(--border-default);
@@ -2739,7 +2741,22 @@ a.alg-case-navigation-link:active { transform: scale(.97); }
   box-shadow: 0 6px 24px rgb(0 0 0 / 18%);
   font-size: 13px;
 }
-.alg-mix-bar-sets { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.alg-mix-bar-sets {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-width: 100%;
+  max-height: 20vh;
+  overflow: auto;
+}
+@media (orientation: landscape) and (max-height: 600px) {
+  .alg-mix-bar { width: min(94vw, 900px); }
+  .alg-mix-bar-sets {
+    flex: 1 1 6em;
+    min-width: 0;
+    flex-wrap: nowrap;
+  }
+}
 .alg-mix-bar-chip {
   display: inline-flex;
   align-items: center;
