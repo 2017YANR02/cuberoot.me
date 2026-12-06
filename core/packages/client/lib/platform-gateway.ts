@@ -402,13 +402,14 @@ export async function loadPlatformManagedLessonMedia(
 }
 
 export async function uploadPlatformLessonCover(
-  scope: PlatformCourseManagementScope,
+  scope: PlatformCourseManagementScope | 'classroom',
   courseId: string,
   lessonId: string,
   file: File,
 ): Promise<PlatformActionResult> {
+  const coursesPath = scope === 'classroom' ? '/v1/platform/courses' : `/v1/platform/${scope}/courses`;
   const response = await sessionFetch(apiUrl(
-    `/v1/platform/${scope}/courses/${encodeURIComponent(courseId)}/lessons/${encodeURIComponent(lessonId)}/${scope === 'instructor' ? 'cover-review' : 'cover'}`,
+    `${coursesPath}/${encodeURIComponent(courseId)}/lessons/${encodeURIComponent(lessonId)}/${scope === 'instructor' ? 'cover-review' : 'cover'}`,
   ), {
     method: 'PUT',
     headers: { ...authHeaders(false), 'Content-Type': file.type, 'Idempotency-Key': idempotencyKey() },

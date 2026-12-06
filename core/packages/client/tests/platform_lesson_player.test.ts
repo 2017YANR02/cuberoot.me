@@ -31,6 +31,7 @@ vi.mock('@/lib/auth-store', () => ({
   nextQuery: (next: string) => `?next=${encodeURIComponent(next)}`,
   useIsAdmin: () => access.admin,
   useAuthUser: () => access.user,
+  useOwnerKey: () => access.user ? `u${access.user.id}` : '',
   getOwnerKey: () => access.user ? `u${access.user.id}` : '',
 }));
 vi.mock('@/lib/platform-learning', async importOriginal => ({...await importOriginal<typeof import('@/lib/platform-learning')>(), platformLearningRequest: learningRequest}));
@@ -148,19 +149,27 @@ it('keeps the poster visible instead of seeking to the first video frame on open
   }
 });
 
-it('shows the shared current-frame cover editor only to administrators', async () => {
-  access.admin = true;
+it('shows and saves the current-frame cover editor only for the signed-in course publisher', async () => {
   const host = document.createElement('div'), root = createRoot(host);
   const createObjectUrl = Object.getOwnPropertyDescriptor(URL, 'createObjectURL');
   Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: vi.fn(() => 'blob:lesson-cover') });
   const getContext = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => ({ drawImage: vi.fn() }) as never);
   const toBlob = vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation(callback => callback(new Blob(['cover'], { type: 'image/jpeg' })));
+  const render = () => act(async () => root.render(createElement(PlatformDomainContent, {
+    definition: { id: 'course-lesson' } as PlatformRouteDefinition,
+    entity: { id: 'course', title: 'Course', data: { lessonCoverEditorKey: 'u3', lessons: [{ id: 'first', titleZh: '正式课 01' }] } },
+    params: { id: 'course', lessonId: 'first' },
+  })));
   try {
-    await act(async () => root.render(createElement(PlatformDomainContent, {
-      definition: { id: 'course-section-core' } as PlatformRouteDefinition,
-      entity: { id: 'course', title: 'Course', data: { lessons: [{ id: 'first', titleZh: '正式课 01' }] } } as PlatformEntity,
-      params: {},
-    })));
+    access.user = { id: 5, uid: 5 };
+    access.admin = true;
+    await render();
+    expect(host.querySelector('.platform-classroom-cover-editor')).toBeNull();
+    expect(host.querySelector('.platform-classroom-share')).not.toBeNull();
+
+    access.user = { id: 3, uid: 3 };
+    access.admin = false;
+    await render();
     const details = host.querySelector<HTMLDetailsElement>('.platform-classroom-cover-editor');
     expect(details?.querySelector('summary')?.textContent).toBe('编辑封面');
     await act(async () => {
@@ -182,8 +191,12 @@ it('shows the shared current-frame cover editor only to administrators', async (
     const useFrame = [...host.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === '使用当前画面')!;
     expect(useFrame.disabled).toBe(false);
     await act(async () => useFrame.click());
-    expect(uploadCover).toHaveBeenCalledWith('admin', 'course', 'first', expect.objectContaining({ type: 'image/jpeg' }));
+    expect(uploadCover).toHaveBeenCalledWith('classroom', 'course', 'first', expect.objectContaining({ type: 'image/jpeg' }));
     expect(video.getAttribute('poster')).toBe('blob:lesson-cover');
+
+    access.user = null;
+    await render();
+    expect(host.querySelector('.platform-classroom-cover-editor')).toBeNull();
   } finally {
     getContext.mockRestore();
     toBlob.mockRestore();

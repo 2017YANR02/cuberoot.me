@@ -13,7 +13,7 @@ import {
 import { LoadingIndicator } from '@/components/LoadingIndicator';
 
 interface Props {
-  scope: PlatformCourseManagementScope;
+  scope: PlatformCourseManagementScope | 'classroom';
   courseId: string;
   lessonId: string;
   currentVideo?: boolean;
@@ -46,6 +46,7 @@ export function PlatformLessonCoverEditor({
   }, []);
 
   const load = async (): Promise<PlatformManagedLessonMedia | null> => {
+    if (scope === 'classroom') return null;
     setLoading(true);
     setMessage('');
     try {

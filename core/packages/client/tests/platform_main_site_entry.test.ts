@@ -57,7 +57,7 @@ describe('Platform capabilities stay in canonical main-site entrypoints', () => 
     expect(styles).toMatch(/\.platform-invite-code-lines\s*\{[^}]*overflow:\s*hidden[^}]*resize:\s*none/s);
   });
 
-  it('lets course managers upload a cover or capture the current video frame', () => {
+  it('lets course managers and classroom publishers upload a cover or capture a video frame', () => {
     const actions = read('components/platform/PlatformCourseManager.tsx');
     const content = read('components/platform/PlatformDomainContent.tsx');
     const editor = read('components/platform/PlatformLessonCoverEditor.tsx');
@@ -71,7 +71,9 @@ describe('Platform capabilities stay in canonical main-site entrypoints', () => 
     expect(editor).toContain('platformMediaBrowserUrl');
     expect(gateway).toContain('export async function uploadPlatformLessonCover(');
     expect(gateway).toContain('export function platformMediaBrowserUrl(');
-    expect(content).toContain('canEditCover={isAdmin}');
+    expect(content).toContain('ownerKey && data.lessonCoverEditorKey === ownerKey');
+    expect(content).toContain('canEditCover={canEditCover}');
+    expect(content).toContain('scope="classroom"');
     expect(content).toContain('videoElement={videoElement}');
     expect(content).toContain('src={platformMediaBrowserUrl(media.accessUrl)}');
   });

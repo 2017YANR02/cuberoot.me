@@ -7,7 +7,7 @@ import AppLink from '@/components/AppLink';
 import { VisualCube } from '@/components/VisualCube';
 import { useCopy } from '@/hooks/useCopy';
 import { useT } from '@/hooks/useT';
-import { nextQuery, useIsAdmin } from '@/lib/auth-store';
+import { nextQuery, useOwnerKey } from '@/lib/auth-store';
 import { persistItem } from '@/lib/safe-storage';
 import { courseCatalogDetails, courseLessonAccess, displayPlatformLessonTitle } from '@/lib/platform-course-catalog';
 import { loadPlatformLessonMedia, platformMediaBrowserUrl, PlatformPermissionError, type PlatformLessonMedia } from '@/lib/platform-gateway';
@@ -333,7 +333,7 @@ function ClassroomLessonStage({ title, courseId, lessonId, enrollmentMode, hasMe
         {feedback.copied ? t('已复制课时链接', 'Lesson link copied') : t('复制失败，请检查剪贴板权限后重试。', 'Copy failed. Check clipboard permissions and try again.')}
       </p>}
       {canEditCover && hasMedia && !denied ? <PlatformLessonCoverEditor
-        scope="admin"
+        scope="classroom"
         courseId={courseId}
         lessonId={lessonId}
         currentVideo
@@ -360,7 +360,7 @@ export function PlatformDomainContent({ definition, entity, params, previewRedir
   courseReview?: ReactNode;
 }) {
   const t = useT();
-  const isAdmin = useIsAdmin();
+  const ownerKey = useOwnerKey();
   const [autoContinue, setAutoContinue] = useState(false);
   useEffect(() => {
     try { setAutoContinue(localStorage.getItem('platform.lesson.autoplay') === 'true'); } catch {}
@@ -375,6 +375,7 @@ export function PlatformDomainContent({ definition, entity, params, previewRedir
   if (!entity || (!entity.data && definition.id !== 'course-detail')) return null;
   const data = entity.data ?? {};
   const english = t('zh', 'en') === 'en';
+  const canEditCover = Boolean(ownerKey && data.lessonCoverEditorKey === ownerKey);
 
   if (definition.id === 'admin-application') {
     return <InstructorApplicationDetails entity={entity} admin />;
@@ -411,13 +412,13 @@ export function PlatformDomainContent({ definition, entity, params, previewRedir
       courseCover={courseCover} lessons={directory} locked={active.locked} startTime={lessonStartTime} onSelectLesson={select}
       renderMedia={mediaProps => <ClassroomLessonStage {...mediaProps} courseId={entity.id}
         enrollmentMode={string(data.enrollmentMode) ?? undefined} courseCover={courseCover}
-        canEditCover={isAdmin} autoContinue={autoContinue} onAutoContinueChange={updateAutoContinue}
+        canEditCover={canEditCover} autoContinue={autoContinue} onAutoContinueChange={updateAutoContinue}
         autoPlay={autoPlayLessonId === active.id} />} />;
   }
 
   if (directLesson) {
     return <PlatformClassroom key={entity.id} courseId={params.id} lessonId={entity.id} title={entity.title} startTime={lessonStartTime}
-      renderMedia={mediaProps => <ClassroomLessonStage {...mediaProps} courseId={params.id} canEditCover={isAdmin} />} />;
+      renderMedia={mediaProps => <ClassroomLessonStage {...mediaProps} courseId={params.id} canEditCover={canEditCover} />} />;
   }
   if (definition.id === 'path-detail') return <PlatformLearningPath entity={entity} />;
 

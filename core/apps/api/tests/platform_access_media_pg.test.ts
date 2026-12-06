@@ -40,6 +40,7 @@ import { registerCertificateRoutes } from '../src/platform/learning/certificate-
 import { registerReviewRoutes } from '../src/platform/learning/review-routes.js';
 import { registerEnrollmentRoutes } from '../src/platform/learning/enrollment-routes.js';
 import { registerLessonRoutes } from '../src/platform/catalog/lesson-routes.js';
+import { registerLessonMediaRoutes } from '../src/platform/catalog/lesson-media-routes.js';
 import { registerMediaRoutes } from '../src/platform/learning/media-routes.js';
 import { platformDb, type PlatformDb } from '../src/platform/db.js';
 
@@ -107,6 +108,7 @@ describe.skipIf(!databaseUrl)('course access and signed media with PostgreSQL an
   const app = platformRouter();
   registerMediaRoutes(app);
   registerLessonRoutes(app);
+  registerLessonMediaRoutes(app);
   registerCourseRoutes(app);
   registerContentReviewRoutes(app);
   registerPublicRoutes(app);
@@ -639,5 +641,54 @@ describe.skipIf(!databaseUrl)('course access and signed media with PostgreSQL an
       expect(response.status).toBe(500);
       expect(await response.json()).toMatchObject({ error: { code: 'PRIVATE_DATA_UNREADABLE' } });
     } finally { await writeFile(path.join(mediaDirectory, 'lesson.mp4'), bytes); }
+  });
+
+  it('allows only the active course publisher to replace the live lesson cover from the classroom', async () => {
+    const lessonId = lessons[2];
+    const coursePath = `/platform/courses/${courseId}`;
+    const path = `${coursePath}/lessons/${lessonId}/cover`;
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR2YAAAAASUVORK5CYII=', 'base64');
+    const key = randomUUID();
+    const put = (actor?: number, requestKey = key) => app.request(path, {
+      method: 'PUT', headers: { ...headers(actor), 'Content-Type': 'image/png', 'Idempotency-Key': requestKey }, body: new Uint8Array(png),
+    });
+    const editorKey = async (actor?: number) => {
+      const response = await app.request(actor ? `${coursePath}?includeAccess=1` : coursePath, { headers: headers(actor) });
+      expect(response.status, await response.clone().text()).toBe(200);
+      return (await response.json()).course.lessonCoverEditorKey;
+    };
+    await db.unsafe(`INSERT INTO platform_course_owners(course_id,instructor_id,role)
+      SELECT $1,id,'co_instructor' FROM platform_instructors WHERE user_id=4`, [courseId]);
+    for (const actor of [undefined, 1, 4, 5]) {
+      expect(await editorKey(actor)).toBeUndefined();
+      expect((await put(actor)).status).toBe(actor == null ? 401 : 403);
+    }
+    expect(await editorKey(3)).toBe('u3');
+
+    const original = (await (await app.request(`${coursePath}/lessons/${lessonId}`)).json()).lesson;
+    const reviewRequest = (url: string, method: 'PATCH' | 'POST', actor: number, body: unknown) => app.request(url, {
+      method, headers: { ...headers(actor), 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID() }, body: JSON.stringify(body),
+    });
+    const draft = await reviewRequest(`/platform/instructor/courses/${courseId}/lessons/${lessonId}`, 'PATCH', 3, { titleEn: 'Unapproved title' });
+    expect(draft.status, await draft.clone().text()).toBe(200);
+    const { lesson: { reviewId } } = await draft.json();
+    expect((await put(3)).status).toBe(409);
+    const rejected = await reviewRequest(`/platform/admin/courses/${courseId}/content-reviews/${reviewId}/decision`, 'POST', 5, { decision: 'rejected', note: 'Revise title' });
+    expect(rejected.status, await rejected.clone().text()).toBe(200);
+
+    const update = await put(3);
+    expect(update.status, await update.clone().text()).toBe(200);
+    const change = (await update.json()).lesson;
+    expect(change).toMatchObject({ id: lessonId, reviewStatus: null });
+    expect(change.revision).toBeGreaterThan(original.revision);
+    const updated = (await (await app.request(`${coursePath}/lessons/${lessonId}`)).json()).lesson;
+    expect(updated).toMatchObject({ revision: change.revision, titleEn: original.titleEn, bodyEn: original.bodyEn, mediaId: original.mediaId });
+    const cover = await app.request(`/lessons/${lessonId}/cover`);
+    expect(Buffer.from(await cover.arrayBuffer())).toEqual(png);
+    expect((await put(3)).headers.get('Idempotency-Replayed')).toBe('true');
+
+    await db.unsafe(`UPDATE platform_course_owners SET status='inactive' WHERE course_id=$1 AND role='owner'`, [courseId]);
+    expect(await editorKey(3)).toBeUndefined();
+    expect((await put(3)).status).toBe(403);
   });
 });

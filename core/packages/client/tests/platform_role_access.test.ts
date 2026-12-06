@@ -14,7 +14,7 @@ vi.mock('@/hooks/useT', () => ({ useT: () => state.t }));
 vi.mock('@/hooks/useIsMobile', () => ({ useIsMobile: () => false }));
 vi.mock('@/hooks/useEntryRouter', () => ({ useEntryRouter: () => ({ push: vi.fn(), replace: state.replace }) }));
 vi.mock('@/i18n/tr', () => ({ useLang: () => 'zh', tr: ({ zh }: { zh: string }) => zh }));
-vi.mock('@/lib/auth-store', () => ({ useAuthUser: () => state.user, useIsAdmin: () => state.admin, nextQuery: () => '' }));
+vi.mock('@/lib/auth-store', () => ({ useAuthUser: () => state.user, useOwnerKey: () => state.user?.uid ? `u${state.user.uid}` : '', useIsAdmin: () => state.admin, nextQuery: () => '' }));
 vi.mock('@/lib/entry-navigation', () => ({ currentEntryHref: state.entry, readEntryNavigationBack: () => null }));
 vi.mock('nuqs', async original => {
   const { useState } = await import('react');

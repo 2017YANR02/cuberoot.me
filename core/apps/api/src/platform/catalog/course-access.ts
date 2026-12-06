@@ -1,6 +1,6 @@
 import { type PlatformActor } from '../auth.js';
 import { type PlatformDb, platformQuery, requireCourseOwner } from '../db.js';
-import { badRequest, conflict, notFound } from '../errors.js';
+import { badRequest, conflict, forbidden, notFound } from '../errors.js';
 import { resourceId } from '../validation.js';
 import { type Context } from 'hono';
 
@@ -29,6 +29,28 @@ export async function authorizeCourseWrite(db: PlatformDb, actor: PlatformActor,
   const id = await courseId(db, key);
   if (!actor.isAdmin) await requireCourseOwner(db, actor, id);
   return id;
+}
+
+export async function isCoursePublisher(db: PlatformDb, courseId: string, userId: number | null, lock = false): Promise<boolean> {
+  if (userId == null) return false;
+  const [owner] = await platformQuery(db, `
+    SELECT 1 FROM platform_course_owners co JOIN platform_instructors i ON i.id = co.instructor_id
+    WHERE co.course_id = $1::uuid AND i.user_id = $2
+      AND co.role = 'owner' AND co.status = 'active' AND i.status = 'active'
+    ${lock ? 'FOR SHARE OF co, i' : ''}
+  `, [courseId, userId]);
+  return Boolean(owner);
+}
+
+export async function authorizePublishedCourseCover(db: PlatformDb, actor: PlatformActor, key: string, lock = false): Promise<string> {
+  const [course] = await platformQuery<{ id: string }>(db, `
+    SELECT id::text AS id FROM platform_courses
+    WHERE (id::text = $1 OR slug = $1) AND status IN ('published', 'unlisted')
+    ${lock ? 'FOR UPDATE' : ''}
+  `, [key]);
+  if (!course) notFound('Course');
+  if (!await isCoursePublisher(db, course.id, actor.userId, lock)) forbidden('Course publisher access required');
+  return course.id;
 }
 
 export async function requirePublicCourseInstructors(db: PlatformDb, courseId: string, submittedBy: number | string | null, listed: boolean): Promise<void> {

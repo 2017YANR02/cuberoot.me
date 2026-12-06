@@ -163,7 +163,7 @@ export function PlatformResourceRouteView({
   const permissionDenied = error instanceof PlatformPermissionError;
   const courseCatalog = definition.id === 'courses';
   const courseClassroom = isPlatformCourseClassroom(definition.id);
-  const includeCourseAccess = Boolean(user) && (definition.id === 'course-detail' || courseClassroom);
+  const courseAccessOwner = definition.id === 'course-detail' || courseClassroom ? courseOwner : '';
   const pendingFilter = ['admin-courses', 'admin-payouts', 'admin-reconcile'].includes(definition.id);
   const requestPuzzle = courseCatalog ? puzzle || '' : '';
   const requestPending = pendingFilter && pendingOnly === '1';
@@ -187,6 +187,7 @@ export function PlatformResourceRouteView({
 
   useEffect(() => {
     if (!mounted || !allowed || !definition.resource || !loadsResource) return;
+    const includeCourseAccess = Boolean(courseAccessOwner);
     const controller = new AbortController();
     if (courseCatalog) setCourseCatalogLoading(true);
     else if (definition.id !== 'course-detail') setResult(null);
@@ -234,7 +235,7 @@ export function PlatformResourceRouteView({
       if (courseCatalog) setCourseCatalogLoading(false);
     });
     return () => controller.abort();
-  }, [allowed, definition.resource, loadsResource, mounted, owned, params, retry, courseCatalog, eventCatalog, resourceQuery, resourceSort, resourcePage, resourcePageSize, category, requestPuzzle, requestPending, reviewPage, days, includeCourseAccess, activityManagementHref, courseClassroom]);
+  }, [allowed, definition.resource, loadsResource, mounted, owned, params, retry, courseCatalog, eventCatalog, resourceQuery, resourceSort, resourcePage, resourcePageSize, category, requestPuzzle, requestPending, reviewPage, days, courseAccessOwner, activityManagementHref, courseClassroom]);
 
   const catalogCourseIds = courseCatalog ? result?.items.map(item => item.id).join(',') : undefined;
   useEffect(() => {

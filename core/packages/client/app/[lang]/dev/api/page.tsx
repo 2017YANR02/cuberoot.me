@@ -696,6 +696,7 @@ const ENDPOINTS: Ep[] = [
   { d: 'platform', m: 'GET', p: '/v1/platform/courses', g: 'public', c: 'short', zh: '公开课程目录，支持项目、方向、试听、搜索、分页和首节试听 ID', en: 'Paginated public courses with puzzle, topic, preview and search filters, plus the first available preview ID' },
   { d: 'platform', m: 'GET', p: '/v1/platform/courses/:id', g: 'public', c: 'short', zh: '课程详情、显式课时分组及可选学习权益', en: 'Course detail, lesson sections and optional learning access' },
   { d: 'platform', m: 'GET', p: '/v1/platform/courses/:courseId/lessons/:lessonId', g: 'public', c: 'no-store', zh: '读取公开或已获权课时，含课时类型和可空媒体 ID', en: 'Read a public or entitled lesson with its type and nullable media ID' },
+  { d: 'platform', m: 'PUT', p: '/v1/platform/courses/:courseId/lessons/:lessonId/cover', g: 'login', c: 'no-store', zh: '课程发布者直接更新已发布的视频课时封面', en: 'Let the course publisher update a published video lesson cover directly' },
   { d: 'platform', m: 'GET', p: '/v1/platform/paths', g: 'public', c: 'short', zh: '公开学习路径', en: 'Public learning paths' },
   { d: 'platform', m: 'GET', p: '/v1/platform/paths/:id', g: 'public', c: 'short', zh: '学习路径详情', en: 'Learning-path detail' },
   { d: 'platform', m: 'GET', p: '/v1/platform/events', g: 'public', c: 'short', zh: '公开教学活动', en: 'Public learning events' },

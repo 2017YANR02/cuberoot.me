@@ -203,6 +203,7 @@ describe('Platform route and security contract', () => {
     for (const path of [
       '/platform/instructor/courses/:courseId/lessons/:lessonId/media',
       '/platform/admin/courses/:courseId/lessons/:lessonId/media',
+      '/platform/courses/:courseId/lessons/:lessonId/cover',
       '/platform/instructor/courses/:courseId/lessons/:lessonId/cover',
       '/platform/admin/courses/:courseId/lessons/:lessonId/cover',
     ]) expect(catalog.has(path), path).toBe(true);

@@ -11,7 +11,7 @@ import { platformDb, platformQuery, withIdempotency, sendMutation } from '../db.
 import { notFound, badRequest } from '../errors.js';
 import { privateNoStore } from '../http.js';
 import { createPlatformMediaToken, platformMediaPath } from '../media_access.js';
-import { authorizeCourseWrite, courseKey, requiredParam } from './course-access.js';
+import { authorizeCourseWrite, authorizePublishedCourseCover, courseKey, requiredParam } from './course-access.js';
 import { hashJson } from './course-fields.js';
 import { assertNoPendingContentReview, nextContentRevision, requiresContentReview, submitContentReview } from './content-review.js';
 import { type Context, type Hono } from 'hono';
@@ -68,9 +68,13 @@ async function managedLessonMedia(c: Context, admin: boolean): Promise<Response>
   });
 }
 
-async function uploadLessonCover(c: Context, admin: boolean): Promise<Response> {
-  const actor = admin ? await requirePlatformAdmin(c) : await requirePlatformActor(c);
+async function uploadLessonCover(c: Context, scope: 'admin' | 'instructor' | 'classroom'): Promise<Response> {
+  const actor = scope === 'admin' ? await requirePlatformAdmin(c) : await requirePlatformActor(c);
   if (actor.userId == null) badRequest('A signed-in account is required to upload a lesson cover');
+  const courseKeyValue = courseKey(c);
+  const lessonKey = requiredParam(c, 'lessonId');
+  const classroom = scope === 'classroom';
+  if (classroom) await authorizePublishedCourseCover(platformDb(), actor, courseKeyValue);
   let received: ReceivedMusicFile;
   try {
     received = await receiveMusicFile(c.req.raw.body, platformMediaPath('.tmp'), COVER_MAX_BYTES, sniffMusicCover, 'cover');
@@ -78,20 +82,19 @@ async function uploadLessonCover(c: Context, admin: boolean): Promise<Response> 
     if (error instanceof MusicUploadError) badRequest(error.message);
     throw error;
   }
-  const hash = createHash('sha256');
-  for await (const chunk of createReadStream(received.tempPath)) hash.update(chunk);
-  const sha256 = hash.digest('hex');
   const storageKey = `lesson-covers/${randomUUID()}.${COVER_EXT[received.mime]}`;
   const finalPath = platformMediaPath(storageKey);
   let stored = false;
   try {
-    const courseKeyValue = courseKey(c);
-    const lessonKey = requiredParam(c, 'lessonId');
+    const hash = createHash('sha256');
+    for await (const chunk of createReadStream(received.tempPath)) hash.update(chunk);
+    const sha256 = hash.digest('hex');
     const result = await withIdempotency(c, actor,
-      `platform.${admin ? 'admin' : 'instructor'}.lesson.cover:${courseKeyValue}:${lessonKey}`,
+      `platform.${scope}.lesson.cover:${courseKeyValue}:${lessonKey}`,
       { sha256, sizeBytes: received.sizeBytes, mimeType: received.mime }, async (db) => {
-        const id = await authorizeCourseWrite(db, actor, courseKeyValue);
-        await platformQuery(db, 'SELECT id FROM platform_courses WHERE id=$1::uuid FOR UPDATE', [id]);
+        const id = classroom ? await authorizePublishedCourseCover(db, actor, courseKeyValue, true)
+          : await authorizeCourseWrite(db, actor, courseKeyValue);
+        if (!classroom) await platformQuery(db, 'SELECT id FROM platform_courses WHERE id=$1::uuid FOR UPDATE', [id]);
         const rows = await platformQuery<Record<string, unknown>>(db, `
           SELECT lesson.id::text AS id, lesson.current_revision AS "currentRevision",
             revision.title_zh AS "titleZh", revision.title_en AS "titleEn",
@@ -101,10 +104,13 @@ async function uploadLessonCover(c: Context, admin: boolean): Promise<Response> 
           FROM platform_lessons lesson
           LEFT JOIN LATERAL (SELECT candidate_revision,status FROM platform_content_reviews WHERE lesson_id=lesson.id AND quiz_id IS NULL AND base_revision=lesson.current_revision ORDER BY submitted_at DESC,id DESC LIMIT 1) review ON true
           JOIN platform_lesson_revisions revision
-            ON revision.lesson_id = lesson.id AND revision.revision = CASE WHEN review.status IN ('rejected','withdrawn') THEN review.candidate_revision ELSE lesson.current_revision END
+            ON revision.lesson_id = lesson.id AND revision.revision = CASE
+              WHEN NOT $3::boolean AND review.status IN ('rejected','withdrawn') THEN review.candidate_revision
+              ELSE lesson.current_revision END
           WHERE lesson.course_id = $1::uuid AND (lesson.id::text = $2 OR lesson.slug = $2)
+            AND (NOT $3::boolean OR (lesson.status = 'published' AND revision.media_id IS NOT NULL))
           FOR UPDATE OF lesson
-        `, [id, lessonKey]);
+        `, [id, lessonKey, classroom]);
         const old = rows[0];
         if (!old) notFound('Lesson');
         await assertNoPendingContentReview(db, id, String(old.id));
@@ -119,7 +125,7 @@ async function uploadLessonCover(c: Context, admin: boolean): Promise<Response> 
         `, [actor.userId, storageKey, received.mime, received.sizeBytes, sha256, { source: 'lesson_cover' }]);
         const coverMediaId = assets[0]!.id;
         const nextRevision = await nextContentRevision(db, id, String(old.id));
-        const reviewRequired = requiresContentReview(admin, String(old.status));
+        const reviewRequired = scope === 'instructor' && requiresContentReview(false, String(old.status));
         const revision = {
           titleZh: old.titleZh, titleEn: old.titleEn, bodyZh: old.bodyZh, bodyEn: old.bodyEn,
           mediaId: old.mediaId ?? null, coverMediaId,
@@ -143,7 +149,7 @@ async function uploadLessonCover(c: Context, admin: boolean): Promise<Response> 
           body: { lesson: { id: old.id, revision: nextRevision, coverMediaId, reviewStatus: reviewRequired ? 'pending' : null } },
           resourceType: 'lesson', resourceId: String(old.id),
         };
-      });
+      }, classroom ? (db) => authorizePublishedCourseCover(db, actor, courseKeyValue, true) : undefined);
     stored = false;
     return sendMutation(c, result);
   } catch (error) {
@@ -159,8 +165,10 @@ export function registerLessonMediaRoutes(platformCatalogRoutes: Hono): void {
 
   platformCatalogRoutes.get('/platform/admin/courses/:courseId/lessons/:lessonId/media', (c) => managedLessonMedia(c, true));
 
-  platformCatalogRoutes.put('/platform/instructor/courses/:courseId/lessons/:lessonId/cover', (c) => uploadLessonCover(c, false));
-  platformCatalogRoutes.put('/platform/instructor/courses/:courseId/lessons/:lessonId/cover-review', (c) => uploadLessonCover(c, false));
+  platformCatalogRoutes.put('/platform/courses/:courseId/lessons/:lessonId/cover', (c) => uploadLessonCover(c, 'classroom'));
 
-  platformCatalogRoutes.put('/platform/admin/courses/:courseId/lessons/:lessonId/cover', (c) => uploadLessonCover(c, true));
+  platformCatalogRoutes.put('/platform/instructor/courses/:courseId/lessons/:lessonId/cover', (c) => uploadLessonCover(c, 'instructor'));
+  platformCatalogRoutes.put('/platform/instructor/courses/:courseId/lessons/:lessonId/cover-review', (c) => uploadLessonCover(c, 'instructor'));
+
+  platformCatalogRoutes.put('/platform/admin/courses/:courseId/lessons/:lessonId/cover', (c) => uploadLessonCover(c, 'admin'));
 }

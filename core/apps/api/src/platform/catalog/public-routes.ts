@@ -4,7 +4,7 @@ import { badRequest, notFound } from '../errors.js';
 import { publicCache, privateNoStore } from '../http.js';
 import { pagination, resourceId, positiveIntegerParam } from '../validation.js';
 import { platformLessonCoverToken } from '../media_access.js';
-import { courseKey } from './course-access.js';
+import { courseKey, isCoursePublisher } from './course-access.js';
 import { COURSE_PRESENTATION, COURSE_PROJECTION } from './course-fields.js';
 import { type Hono } from 'hono';
 
@@ -157,7 +157,7 @@ export function registerPublicRoutes(platformCatalogRoutes: Hono): void {
     `, [key]);
     if (!rows[0]) notFound('Course');
     const course = rows[0];
-    const [summary, reviews, lessonAccess, reviewEntitlement, personalReview] = await Promise.all([
+    const [summary, reviews, lessonAccess, reviewEntitlement, personalReview, isPublisher] = await Promise.all([
       platformQuery(db, `
         SELECT COUNT(*)::int AS count, AVG(rating)::float8 AS average,
           ARRAY[
@@ -183,6 +183,7 @@ export function registerPublicRoutes(platformCatalogRoutes: Hono): void {
         SELECT id::text, rating, title, body
         FROM platform_course_reviews WHERE user_id = $1 AND course_id = $2::uuid
       `, [actor.userId, course.id]) : null,
+      actor ? isCoursePublisher(db, course.id, actor.userId) : false,
     ]);
     const accessibleLessons = new Set(lessonAccess?.map(lesson => lesson.id));
     const lessons = (course.lessons ?? []).map(({ coverId, revision, ...lesson }) => {
@@ -197,6 +198,7 @@ export function registerPublicRoutes(platformCatalogRoutes: Hono): void {
     if (actor) {
       result.canReview = Boolean(reviewEntitlement);
       result.myReview = personalReview?.[0] ?? null;
+      if (isPublisher) result.lessonCoverEditorKey = actor.ownerKey;
     }
     // A successful review write is immediately followed by a fresh course read.
     c.header('Cache-Control', 'no-store');
