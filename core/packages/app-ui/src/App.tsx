@@ -5571,8 +5571,8 @@ digits: <SegmentTime text={timerText} />,
 interactive: scrambleReady,
 onContextMenu: (event) => event.preventDefault(),
 phase: timer.machine.phase,
-// Fullscreen hides the source panel, including its manual queue editor.
-scrambleSlot: (scrambleSource !== 'manual' || fullscreen) && (
+// The manual editor shows the queue, while the strip carries live cube guidance.
+scrambleSlot: (scrambleSource !== 'manual' || fullscreen || smartCubeGuidance.hint || smartCubeScrambleMatch !== null) && (
                   <TimerScrambleStrip compact={store!.settings.compactScramble}
                     font={store!.settings.scrambleFont}
                     fontScale={store!.settings.scrambleFontScale}
