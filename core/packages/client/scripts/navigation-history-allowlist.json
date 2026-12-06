@@ -298,5 +298,15 @@
     "path": "app/[lang]/wca/results/page.tsx",
     "call": "setQuery({tab,view,mmetric,mtype,mevent,events,type,country,gender}) history='push'",
     "reason": "排名与纪录两个主要内容页之间导航，同步适用筛选；页内筛选仍使用 replace"
+  },
+  {
+    "path": "app/[lang]/contests/fun-stats/page.tsx",
+    "call": "set({stat,event,offset}) history='push'",
+    "reason": "切换到另一张榜单时可返回上一张榜单"
+  },
+  {
+    "path": "app/[lang]/contests/persons/[id]/ContestProfile.tsx",
+    "call": "setParams({section,offset}) history='push'",
+    "reason": "选手资料的主栏目切换支持返回上一栏目"
   }
 ]

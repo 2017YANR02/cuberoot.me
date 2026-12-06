@@ -63,7 +63,7 @@ function Leaderboards() {
     stat: parseAsStringEnum(['most-events', 'most-partnerships', 'most-competitors-by-event', 'most-events-by-contest']).withDefault('most-events'),
     source: parseAsStringEnum(['all', 'competitions', 'meetups']).withDefault('all'),
     event: parseAsString.withDefault(''), offset: parseAsInteger.withDefault(0),
-  }, { history: 'push', scroll: false });
+  }, { history: 'replace', scroll: false });
   const pairs = params.stat === 'most-partnerships';
   const byEvent = params.stat === 'most-competitors-by-event';
   const byContest = params.stat === 'most-events-by-contest';
@@ -86,7 +86,7 @@ function Leaderboards() {
   ] }];
   return <main className="fun-stats">
     <PageHeading backHref="/contests" titleClassName="fun-stats-title">{t('趣味统计', 'Fun statistics')}</PageHeading>
-    <FunStatsLayout groups={groups} active={params.stat} onSelect={stat => void set({ stat, event: null, offset: null })}>
+    <FunStatsLayout groups={groups} active={params.stat} onSelect={stat => void set({ stat, event: null, offset: null }, { history: 'push' })}>
       <h2 className="fun-stats-stat-title">{groups.flatMap(group => group.items).find(item => item.id === params.stat)?.label}</h2>
       <p className="fun-stats-intro">{byEvent
         ? t('每位选手在同一项目只计一次。双人或团队项目按成员分别计数。', 'Each competitor counts once per event, including each member of a pair or team.')
