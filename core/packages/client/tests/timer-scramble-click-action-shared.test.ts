@@ -78,7 +78,7 @@ describe('shared scramble click action setting', () => {
     expect(solo).toContain('settings.scrambleClickAction,');
     // Editing the layout must suppress both starting the timer and other strip actions.
     expect(solo).toContain("timingEnabled={!multiEnabled && !layoutEditing && settings.scrambleSource !== 'manual' && scrambleClickEffect === 'start'}");
-    expect(solo).toContain("onActivate={layoutEditing ? undefined : settings.scrambleSource === 'manual' ? () => { if (canSwitchScramble()) setManualEditing(true); } : scrambleClickEffect === 'next'");
+    expect(solo).toContain("onActivate={layoutEditing ? undefined : settings.scrambleSource === 'manual' ? () => { if (canSwitchScramble()) focusManualScrambleEditor(manualScrambleInput, () => setManualEditing(true)); } : scrambleClickEffect === 'next'");
     expect(display).toContain('<TimerScrambleClickActionSetting');
   });
 
