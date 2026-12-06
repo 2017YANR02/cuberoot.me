@@ -52,7 +52,7 @@ it('plays the full selected algorithm without duplicate rows or copy buttons', a
   vi.stubGlobal('navigator', { clipboard: { writeText } });
   const fullAlg = "U' L U L' U2 L U' L' y2";
   mocks.group.mockResolvedValue({ groups: [{ key: 'group', prefix: "U' L U L'", standardName: 'A+', standardId: 1,
-    orientation: 2, sourceIndices: [0, 1], options: [{ alg: "U2 L U' L' y2", fullAlg, source: 'standard' }] }], ungrouped: [2] });
+    orientation: 2, sourceIndices: [0, 1], options: [{ alg: "U2 L U' L' y2", fullAlg, algHtml: "U2 L <u>U'</u> L' y2", sourceIndices: [0], source: 'standard' }] }], ungrouped: [2] });
   const host = document.createElement('div'); document.body.append(host);
   const root = createRoot(host);
   const onSelect = vi.fn();
@@ -64,6 +64,8 @@ it('plays the full selected algorithm without duplicate rows or copy buttons', a
     expect(host.querySelector('.alg-formula-generator')).toBeNull();
     await act(async () => host.querySelector<HTMLButtonElement>('.f2l-solution-play')!.click());
     expect(host.querySelector('.alg-formula-generator')).toBeNull();
+    expect(host.querySelector('.f2l-solution-play u')?.textContent).toBe("U'");
+    expect(host.querySelectorAll('.f2l-solution-play')[1].querySelector('u')).toBeNull();
     expect(onSelect).toHaveBeenLastCalledWith({ alg: fullAlg, tags: ['beginner'] });
     expect(host.querySelectorAll('.alg-tag-beginner')).toHaveLength(1);
     expect(host.querySelector('.alg-tag-beginner .sr-only')?.textContent).toBe('Beginner pick');

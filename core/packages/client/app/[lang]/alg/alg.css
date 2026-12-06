@@ -2568,8 +2568,11 @@ a.alg-case-navigation-link:active { transform: scale(.97); }
   padding-inline-end: 8px;
 }
 .alg-case-standard-detail[role="button"] { cursor: pointer; }
-.alg-case-standard-detail[aria-pressed="true"] code { font-weight: 700; }
+@media (hover: hover) {
+  .alg-case-standard-detail:hover code { font-weight: 400; }
+}
 .alg-case-standard-detail code {
+  font-weight: 300;
   white-space: nowrap;
   word-break: normal;
   overflow-x: auto;

@@ -3,11 +3,13 @@ import type { KPattern } from 'cubing/kpuzzle';
 import { invertMoveString, renderMove, tokenizeMoves, toMoveStringStrict } from '@cuberoot/shared/alg-notation';
 import { getCube3 } from '@/lib/cube3';
 import { commonCaseSetup } from '@/lib/alg_case_alignment';
-import { simplifyAdjacentU } from '@/lib/alg_display';
+import { algHtmlText, consistentAlgEntry, editAlgHtmlText, escapeAlgText } from '@/lib/alg_html';
+import { adjacentUEdits, simplifyAdjacentU } from '@/lib/alg_display';
 
 export interface F2lInsertion {
   alg: string;
   fullAlg: string;
+  algHtml?: string;
   source: 'standard' | 'original';
   sourceIndices?: number[];
 }
@@ -108,7 +110,11 @@ export async function groupF2lSolutions(
               const insertionKey = f2lMethodKey(alg);
               if (seen.has(insertionKey) || f2lStateKey(state.applyAlg(alg)) !== solvedKey) continue;
               seen.add(insertionKey);
-              options.push({ alg, fullAlg: `${prefix} ${alg}`, source: 'standard' });
+              const source = consistentAlgEntry(insertion);
+              const annotated = source.algHtml ?? (source.alg !== toMoveStringStrict(source.alg) ? escapeAlgText(source.alg) : undefined);
+              const html = annotated && [invertMoveString(auf), annotated].filter(Boolean).join(' ');
+              const algHtml = html && editAlgHtmlText(html, adjacentUEdits(algHtmlText(html), 4));
+              options.push({ alg, ...(algHtml && { algHtml }), fullAlg: `${prefix} ${alg}`, source: 'standard' });
             } catch { /* Unusable library choices are not offered. */ }
           }
           if (!options.length) continue;

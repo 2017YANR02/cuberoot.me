@@ -37,6 +37,17 @@ describe('F2L standard insertion references', () => {
     expect(JSON.stringify(entries)).toBe(before);
   });
 
+  it("carries an edited A+ BL finger mark into the matching W+ BL suffix", async () => {
+    const library = cases.map(c => c.name !== 'A+' ? c : {
+      ...c, algs: c.algs.map((rows, oi) => oi !== 2 ? rows : rows.map((row, i) => i ? row : {
+        ...row, algHtml: row.alg.replace("U'", "<u>U'</u>"),
+      })),
+    });
+    const result = await groupF2lSolutions(library, commonCaseSetup('3x3', 'f2l', w, 2), w.algs[2], 2);
+    const linked = result.groups.flatMap(group => group.options).find(option => option.sourceIndices?.includes(1));
+    expect(linked?.algHtml).toBe("U2 L <u>U'</u> L' y2");
+  });
+
   it('keeps invalid and unrecognized originals visible', async () => {
     const result = await groupF2lSolutions(cases, w.setup, [{ alg: "U' R U R' F" }, { alg: '@bad' }], 0);
     expect(result.groups).toEqual([]);

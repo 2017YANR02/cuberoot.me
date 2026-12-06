@@ -32,6 +32,7 @@
   color: var(--accent);
 }
 .grid-selector > .grid-selector-cell:disabled { cursor: not-allowed; }
+.f2l-slot-selector > .f2l-slot-button { font-weight: 300; }
 .grid-selector.f2l-slot-selector.is-compact { --slot-cell-width: 12px; }
 button.grid-selector { appearance: none; border: 0; background: none; font: inherit; cursor: pointer; }
 .f2l-slot-selector.is-compact > .grid-selector-cell { min-height: 12px; padding: 0; }

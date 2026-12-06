@@ -5,7 +5,8 @@ import { AlgFormulaReadRow } from '@/components/AlgFormulaRow';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { AlgCase, AlgEntry } from '@cuberoot/shared/alg';
 import { tr } from '@/i18n/tr';
-import { displayCaseAlg } from '@/lib/alg_display';
+import { consistentAlgEntry, editAlgHtmlText, sanitizeAlgHtml, escapeAlgText } from '@/lib/alg_html';
+import { displayCaseAlg, displayCaseAlgHtml } from '@/lib/alg_display';
 import { groupF2lSolutions, type F2lGroupedSolutions, type F2lSolutionGroup } from '@/lib/f2l-solution-groups';
 
 /** Reading projection only: the original rows remain the editor/save source. */
@@ -83,13 +84,22 @@ export default function F2lSolutionGroups({ cases, entries, setup, orientation, 
       const prefix = rowGroup(i)?.prefix ?? '';
       const fullText = displayCaseAlg('3x3', 'f2l', entry.alg);
       const suffix = prefix && fullText.startsWith(prefix + ' ') ? fullText.slice(prefix.length + 1) : fullText;
+      const sourceGroup = result?.groups.find(g => g.sourceIndices.includes(i));
+      const linked = sourceGroup?.options.find(o => o.source === 'standard' && o.sourceIndices?.includes(i));
+      const localHtml = consistentAlgEntry(entry).algHtml;
+      let html = localHtml && displayCaseAlgHtml('3x3', 'f2l', localHtml);
+      if (html && suffix !== fullText) html = editAlgHtmlText(html, [{ start: 0, end: fullText.length - suffix.length, text: '' }]);
+      if (linked?.algHtml && sourceGroup) {
+        const insertion = displayCaseAlgHtml('3x3', 'f2l', linked.algHtml);
+        html = prefix ? insertion : escapeAlgText(sourceGroup.prefix) + ' ' + insertion;
+      }
       return <div key={i} className="f2l-edit-source-row" data-grouped={!!rowGroup(i)} style={rowStyle(i)}>
         {prefixSpacer(i)}
           <AlgFormulaReadRow tags={entry.tags} selected={selectedAlg === entry.alg} role="button" tabIndex={0} className="f2l-solution-play" aria-pressed={selectedAlg === entry.alg}
             onClick={() => { setSelectedAlg(entry.alg); onSelect(entry); }}
             onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSelectedAlg(entry.alg); onSelect(entry); } }}
             aria-label={tr({ zh: '播放完整公式：', en: 'Play complete algorithm: ' }) + entry.alg}>
-            {suffix}
+            {html ? <span dangerouslySetInnerHTML={{ __html: sanitizeAlgHtml(html) }} /> : suffix}
           </AlgFormulaReadRow>
       </div>;
     })}

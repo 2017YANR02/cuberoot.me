@@ -63,13 +63,16 @@
   color: inherit;
   font-family: inherit;
   font-size: var(--alg-case-detail-formula-size, .92rem);
+  font-weight: 300;
   line-height: 1.5;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   word-break: break-word;
 }
 .alg-formula-row .alg-formula-value > .alg-editor-input:hover { outline: 1px solid var(--border-default); }
-.alg-formula-row:not(.alg-editor-row)[data-selected='true'] .alg-formula-text { font-weight: 700; }
+@media (hover: hover) {
+  .alg-formula-row:hover .alg-formula-value > .alg-formula-text { font-weight: 400; }
+}
 .alg-formula-row .alg-formula-body .alg-tag-symbol { font-size: var(--alg-case-detail-formula-size, .92rem); }
 .alg-editor-tools,
 .alg-editor-tools :is(button, .alg-tag-symbol, .compact-select-current),
