@@ -4,7 +4,6 @@ import { Children, useCallback, useEffect, useId, useLayoutEffect, useRef, useSt
 import { NavigationMenu } from '@app-foundation/navigation-ui';
 import AppLink from '@/components/AppLink';
 import { CubeRootLogoImage } from '@/components/CubeRootLogo';
-import { HomeToolbarIcon } from './HomeToolbarIcon';
 import MoreToggle, { MoreTogglePanel } from '@/components/MoreToggle';
 import SettingsDialog from '@/components/SettingsDialog';
 import { tr } from '@/i18n/tr';
@@ -287,7 +286,7 @@ export default function HomeNavigation({ selected, onSelect, isAdmin = false, se
       : <div {...brandPreview} onClickCapture={closeFlyout}>{brand}</div>}
     <div className="home-navigation-desktop">{menu()}</div>
     {actions}
-    <button ref={drawerToggleRef} type="button" className="home-navigation-toggle" aria-label={label} aria-expanded={open}
+    <button ref={drawerToggleRef} type="button" className="home-navigation-toggle menu-toggle-icon" aria-label={label} aria-expanded={open}
       data-menu-closing={open && drawerClosing || undefined}
       aria-haspopup="dialog" onClick={() => {
         closeFlyout();
@@ -295,7 +294,7 @@ export default function HomeNavigation({ selected, onSelect, isAdmin = false, se
         setDrawerSection(items.find(item => item.active)?.id ?? null);
         setDrawerClosing(false);
         setOpen(true);
-      }}><HomeToolbarIcon name="menu" /></button>
+      }} />
     {flyouts && <>
       <div className="home-navigation-curtain" aria-hidden="true" onPointerEnter={scheduleClose} onClick={closeFlyout} />
       <div id={flyoutId} className="home-navigation-flyout af-glass-surface" data-af-glass-theme="" data-af-glass-role="popover" role="region"

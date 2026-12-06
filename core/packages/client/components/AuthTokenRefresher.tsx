@@ -109,6 +109,7 @@ export function AdminTools({ centerX = 0.5 }: { centerX?: number }) {
   const local = environment.current === 'local';
   const environmentLabel = local ? t('切换到线上', 'Switch to live') : t('切换到本地', 'Switch to local');
   const environmentHref = (local ? 'https://cuberoot.me' : environment.localOrigin) + liveUrlSuffix;
+  const surfaceWidth = Math.max(42, actionsWidth + 10);
   const items = [
     { value: 'superadmin' as const, label: t('超级管理员', 'Super administrator') },
     { value: 'admin' as const, label: t('管理员', 'Administrator') },
@@ -136,7 +137,7 @@ export function AdminTools({ centerX = 0.5 }: { centerX?: number }) {
       if (!event.currentTarget.contains(event.relatedTarget as Node | null)
         && !(event.relatedTarget as Element | null)?.closest?.('.admin-tools-role-popup, .accent-color-menu')) collapse();
     }}
-    // This 42px anchor and its icon never animate. Only the separate surface grows.
+    // Both glass shapes keep their layout size so the lens is not rebuilt on every animation frame.
     style={{ position: 'absolute', top: '100%', left: `${centerX * 100}%`, transform: 'translateX(-21px)', marginTop: 8, width: 42, pointerEvents: 'auto', color: 'var(--foreground)', display: 'flex', alignItems: 'center' }}>
     <style>{`
       .admin-tools{box-sizing:border-box;height:42px;}
@@ -145,7 +146,11 @@ export function AdminTools({ centerX = 0.5 }: { centerX?: number }) {
         border:1px solid var(--glass-edge);background:var(--glass-popover-bg);
         backdrop-filter:var(--glass-filter);-webkit-backdrop-filter:var(--glass-filter);
         box-shadow:var(--glass-shadow);
-        transition:width 420ms cubic-bezier(.22,1,.36,1),left 420ms cubic-bezier(.22,1,.36,1);}
+        transform-origin:left center;
+        transition:transform 300ms cubic-bezier(.22,1,.36,1),opacity 160ms ease;}
+      .admin-tools-circle{left:0;width:42px;}
+      .admin-tools[data-expanded="true"] .admin-tools-circle{opacity:0;pointer-events:none;}
+      .admin-tools[data-expanded="false"] .admin-tools-capsule{opacity:0;pointer-events:none;}
       .admin-tools .compact-select-trigger{border:0;background:transparent;padding:6px;}
       .admin-tools .compact-select-trigger:hover{background:transparent;color:var(--accent);text-decoration:none;}
       .admin-tools .compact-select-arrow{display:none;}
@@ -168,8 +173,10 @@ export function AdminTools({ centerX = 0.5 }: { centerX?: number }) {
       .admin-tool-impersonation span{overflow:hidden;text-overflow:ellipsis;}
       @media(prefers-reduced-motion:reduce){.admin-tools-surface,.admin-tools-group > *{transition:none;}}
     `}</style>
-    <span aria-hidden="true" className="admin-tools-surface" data-site-surface="popover"
-      style={{ left: expanded ? -toggleLeft : 0, width: expanded ? actionsWidth + 10 : 42 }} />
+    <span aria-hidden="true" className="admin-tools-surface admin-tools-circle" data-site-surface="popover" />
+    <span aria-hidden="true" className="admin-tools-surface admin-tools-capsule" data-site-surface="popover"
+      style={{ left: -toggleLeft, width: surfaceWidth,
+        transform: expanded ? 'none' : `translateX(${toggleLeft}px) scaleX(${42 / surfaceWidth})` }} />
     <div ref={actionsRef} className="admin-tools-actions" style={{ left: 5 - toggleLeft }}>
     {admin && <div className="admin-tools-group" inert={!expanded}>
       {canPreviewDevices && <button type="button" className="admin-tool-action" aria-haspopup="dialog"

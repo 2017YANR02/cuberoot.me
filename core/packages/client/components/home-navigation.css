@@ -289,9 +289,14 @@ body .landing-page.landing-page--navigation {
   padding-inline-start: calc(var(--home-drawer-gutter-start) + var(--home-drawer-row-inset));
   overflow: hidden;
 }
-.home-navigation-drawer-toggle.menu-toggle-icon::before,
-.home-navigation-drawer-toggle.menu-toggle-icon::after {
-  width: var(--home-drawer-icon-size);
+/* The opaque curtain reveals the aligned header icon as it clips away.
+   Keep the header inert until the drawer finishes closing. */
+.home-navigation[data-drawer-open]:not([data-drawer-closing]) > .home-navigation-toggle {
+  visibility: hidden;
+}
+.home-navigation-toggle.menu-toggle-icon::before,
+.home-navigation-toggle.menu-toggle-icon::after {
+  width: var(--compact-header-icon-size, 20px);
 }
 .home-navigation-drawer .home-navigation-submenu-toggle > .more-toggle-chevron {
   width: var(--home-drawer-icon-size);
