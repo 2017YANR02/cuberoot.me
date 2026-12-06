@@ -14,7 +14,7 @@ Mac App Store 与 iOS 使用同一 App Store Connect 记录。商店构建走 `p
 
 1. 本地验证可给构建命令加 `--no-sign`。发行时通过额外的 `--config` 指向本机生成的 Tauri JSON，将 `bundle.macOS.files.embedded.provisionprofile` 设置为 Mac App Store 描述文件的绝对路径。签名私钥和描述文件保存在本机，不能进入 Git。
 2. 签名前确保普通用户可以读取 App 包内文件和进入目录。用 Apple Distribution 身份签署 `.app`，用 Mac Installer Distribution 身份经 `productbuild --component` 生成 `.pkg`。核对签名、沙盒、版本和构建号。[Tauri 打包说明](https://v2.tauri.app/distribute/app-store/)
-3. 用 `asc --profile CubeRoot builds upload --app 6816632957 --pkg <文件> --version <版本> --build-number <构建号> --wait` 上传。关联 `MAC_OS` 版本草稿，按实际加密算法和发售地区填写加密出口信息，核对 Mac 截图及资料，再用 `asc review submit --platform MAC_OS` 预检并送审。[Apple 加密出口说明](https://developer.apple.com/help/app-store-connect/reference/app-information/export-compliance-documentation-for-encryption/)
+3. 用 `asc --profile CubeRoot builds upload --app 6816632957 --pkg <文件> --version <版本> --build-number <构建号> --wait` 上传。关联 `MAC_OS` 版本草稿，按实际加密算法和发售地区填写加密出口信息，核对 Mac 截图及资料，再从 `core/` 用 `node scripts/apple-review.mjs --platform MAC_OS --version <版本> --build-number <构建号> --profile CubeRoot` 预检，获授权时加 `--confirm` 正式送审。[Apple 加密出口说明](https://developer.apple.com/help/app-store-connect/reference/app-information/export-compliance-documentation-for-encryption/)
 
 ### macOS 订阅与沙盒构建
 

@@ -19,6 +19,7 @@ description: "Use for CubeRoot installed-client work across Android, iOS, Harmon
   不得根据局部截图、一个项目或一条 happy path 声称“完全一致”。
 - 修改底部导航、工具页或账号页：必须读取 `docs/product/apps/mobile-three-tab-contract.md`；
   三栏固定为“计时 / 工具 / 我的”。「我的」首页和第一方登录由共享 App 提供，账号管理子页与工具沿用网站路由。原生壳负责导航、安全区和系统能力。
+- 商店正式送审（含重送）：先执行[正式 App 审核通过后自动发布](../../../docs/compliance/README.md#正式-app-审核通过后自动发布)的平台核验。
 - 账号、上架或进度：再读 `docs/product/apps/mobile-app-roadmap.md` 与 `docs/compliance/mobile-store-submission.md`。
 - 修改共享契约：再读 `core/packages/shared` 中相关入口与消费者。
 - iOS 首次接入、签名或 TestFlight：读 [references/ios-release.md](references/ios-release.md)。

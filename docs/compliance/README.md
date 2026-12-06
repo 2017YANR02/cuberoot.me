@@ -6,6 +6,19 @@
 
 开始：[备案与主体迁移汇总](filing-and-identity.md)，再按具体平台读提审/支付说明。
 
+## 正式 App 审核通过后自动发布
+
+自 2026-12-06 起，每次获授权提交苹果、安卓或原生鸿蒙正式版本，默认选择审核通过后立即发布。首次送审、更新和驳回重送均适用。仅在维护者明确指定本次版本手动或定时上线时采用例外，并记录平台、版本和要求。地区、分阶段推送比例仍沿用本次发行计划。
+
+| 商店 | 提交前核验 |
+| --- | --- |
+| Apple App Store（iOS、macOS） | 在 `core/` 使用 `node scripts/apple-review.mjs --platform IOS --version <版本> --build-number <构建号>` 预检，macOS 用 `MAC_OS`。获授权正式送审时加 `--confirm`。命令设置并从 Apple 回读本版本的 `AFTER_APPROVAL`，回读不符即终止。已有多项目审核单、重送或网页提审也须对同一版本设置并回读该字段，再提交原审核单。 |
+| Android · Google Play | 在「发布概览」确认本应用「自管式发布」关闭，记录后台状态后再提交 production。该开关影响本应用其他待发布更改，若开启，先核对受影响的更改再调整。 |
+| 原生鸿蒙 · 华为应用市场 | 在当前版本的「上架时间」选「审核通过立即上架」，保存后核对版本及选项，再正式送审。 |
+| 国内 Android 商店 | 逐渠道选「即时上线」或同义选项；平台默认自动上线时核对该渠道说明。只支持人工发布的渠道须记录限制及批准后的发布入口。 |
+
+送审记录写明渠道、版本、构建号和实际核验的发布模式。审核通过后分别核对商店后台状态和目标地区公开版本。平台选项见 [Apple 发布说明](https://developer.apple.com/help/app-store-connect/manage-your-apps-availability/select-an-app-store-version-release-option/)、[Google Play 发布说明](https://support.google.com/googleplay/android-developer/answer/9859654?hl=zh-Hans)、[华为发布指引](https://developer.huawei.com/consumer/cn/doc/App/agc-help-release-app-guide-0000002287176372/)。
+
 ## 审批、备案和上架的交接
 
 每次完成提交、收到补件要求、核实审核通过或拒绝、发布、变更或撤回后，当次更新[工作台总排期](https://cuberoot.me/zh/admin/team?section=schedule&schedule=bb5a92ca-79f6-4b19-a548-9af52de60225)中的「新公司备案与上架（目标排期）」并回读确认，同时更新[备案跟踪](filing-and-identity.md#当前进度与下一步2026-11-26)或对应平台跟踪文档。本地入口为[工作台排期](http://localhost:3000/zh/admin/team?section=schedule)。
