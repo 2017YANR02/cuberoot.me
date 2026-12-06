@@ -1,29 +1,66 @@
 'use client';
 
-import { UserRound } from '@app-foundation/icons/lucide';
+import { BadgeCheck, GraduationCap, MapPin, UserRound } from '@app-foundation/icons/lucide';
 import AppLink from '@/components/AppLink';
 import { useT } from '@/hooks/useT';
-import type { TeacherDirectoryEntry } from '@/lib/teacher-directory-api';
+import { teacherPortrait, type TeacherDirectoryEntry } from '@/lib/teacher-directory-api';
+import { catalogInstructorName, directoryModeLabel, localDirectoryTags, localDirectoryText, sortDirectoryTags } from '@/lib/teacher-directory-presentation';
+import { PlatformCatalogCard } from './PlatformCatalogCard';
+
+function CatalogInstructorCard({ teacher, heading }: { teacher: TeacherDirectoryEntry; heading: 'h2' | 'h3' }) {
+  const t = useT();
+  const name = catalogInstructorName(localDirectoryText(teacher.nameZh.trim(), teacher.nameEn.trim()), [
+    ...teacher.specialtiesZh, ...teacher.specialtiesEn,
+  ]);
+  const initial = [...name][0]?.toLocaleUpperCase();
+  const portrait = teacherPortrait(teacher);
+  const teaching = teacher.images.find(item => item.kind === 'teaching');
+  const photo = portrait ?? teaching;
+  const tags = sortDirectoryTags(localDirectoryTags(teacher.specialtiesZh, teacher.specialtiesEn));
+  const location = localDirectoryText(teacher.locationZh.trim(), teacher.locationEn.trim());
+  const extra = tags.length - 3;
+  return <PlatformCatalogCard instructor href={`/platform/teachers/${teacher.id}`} title={name} heading={heading}
+    badge={teacher.instructorStatus === 'active' && <span className="platform-catalog-verified" role="img" aria-label={t('认证讲师', 'Verified instructor')}>
+      <BadgeCheck size={16} aria-hidden />
+    </span>}
+    cover={<div className="platform-course-card-cover" aria-hidden="true">
+      <span className="platform-catalog-initial">{initial || <UserRound />}</span>
+      {photo && <img key={photo.url} src={photo.url} alt="" loading="lazy" onError={event => {
+        const img = event.currentTarget;
+        if (teaching && img.getAttribute('src') !== teaching.url) img.src = teaching.url;
+        else img.hidden = true;
+      }} />}
+    </div>}
+    labels={<>
+      {tags.slice(0, 3).map(tag => <span className="platform-course-card-label" key={tag}>{tag}</span>)}
+      {extra > 0 && <span className="platform-course-card-label" aria-label={t(`另有 ${extra} 项擅长方向`, `${extra} more specialties`)}>+{extra}</span>}
+    </>}
+    footer={<div className="platform-catalog-instructor-facts">
+      {teacher.teachingMode && <span><GraduationCap size={14} aria-hidden />{directoryModeLabel(teacher.teachingMode)}</span>}
+      {location && <span><MapPin size={14} aria-hidden />{location}</span>}
+    </div>}
+  />;
+}
 
 export function PlatformInstructorCard({ teacher, heading: Heading = 'h3', catalog = false }: { teacher: TeacherDirectoryEntry; heading?: 'h2' | 'h3'; catalog?: boolean }) {
   const t = useT();
+  if (catalog) return <CatalogInstructorCard teacher={teacher} heading={Heading} />;
   const photo = teacher.images.find(item => item.kind === 'teaching')
-    ?? teacher.images.find(item => item.kind === 'portrait') ?? teacher.images[0];
+    ?? teacherPortrait(teacher) ?? teacher.images.find(image => image.kind !== 'portrait');
   const specialties = t(
     teacher.specialtiesZh.join(' · ') || teacher.specialtiesEn.join(' · '),
     teacher.specialtiesEn.join(' · ') || teacher.specialtiesZh.join(' · '),
   );
   const name = t(teacher.nameZh || teacher.nameEn, teacher.nameEn || teacher.nameZh);
   const summary = specialties || t(teacher.descriptionZh || teacher.descriptionEn, teacher.descriptionEn || teacher.descriptionZh);
-  const link = <AppLink className={catalog ? 'platform-course-card-link' : 'platform-instructor-card'} href={`/platform/teachers/${teacher.id}`} prefetch={false}>
-    <div className={catalog ? 'platform-course-card-cover' : 'platform-instructor-cover'}>
+  return <AppLink className="platform-instructor-card" href={`/platform/teachers/${teacher.id}`} prefetch={false}>
+    <div className="platform-instructor-cover">
       <UserRound aria-hidden />
       {photo && <img src={photo.url} alt="" loading="lazy" onError={event => { event.currentTarget.hidden = true; }} />}
     </div>
-    <div className={catalog ? 'platform-course-card-body' : 'platform-instructor-info'}>
-      <div className={catalog ? 'platform-course-card-title' : undefined}><Heading>{name}</Heading></div>
-      {summary && <p className={catalog ? 'platform-course-card-summary' : undefined}>{summary}</p>}
+    <div className="platform-instructor-info">
+      <Heading>{name}</Heading>
+      {summary && <p>{summary}</p>}
     </div>
   </AppLink>;
-  return catalog ? <article className="platform-course-card" data-site-surface="panel">{link}</article> : link;
 }

@@ -1,24 +1,28 @@
 'use client';
 
 import Image, { getImageProps } from 'next/image';
-import { BookOpen } from '@app-foundation/icons/lucide';
+import { BookOpen, Check, GraduationCap } from '@app-foundation/icons/lucide';
 import type { ReactNode } from 'react';
 import AppLink from '@/components/AppLink';
 import { CompactSelect } from '@/components/CompactSelect';
+import { EventIcon, eventIconClass } from '@/components/EventIcon/EventIcon';
 import PuzzlePicker from '@/components/PuzzlePicker/PuzzlePicker';
 import SearchInput from '@/components/SearchInput';
 import { useT } from '@/hooks/useT';
-import { useLang } from '@/i18n/tr';
-import { COURSE_LEVELS, COURSE_LEVEL_TAGS, COURSE_TOPICS, firstPlatformTrialLessonId, type CourseTopic, type courseCatalogDetails } from '@/lib/platform-course-catalog';
+import { tr, useLang } from '@/i18n/tr';
+import { COURSE_LEVELS, COURSE_LEVEL_TAGS, COURSE_TOPICS, type CourseTopic, type courseCatalogDetails } from '@/lib/platform-course-catalog';
 import { commerceMoney } from '@/lib/platform-commerce-format';
 import type { PlatformEntity, PlatformRouteDefinition } from '@/lib/platform-types';
 import { eventDisplayName } from '@/lib/wca-events';
 import { platformCourseLessonHref } from '@/lib/platform-routes';
 import { usePlatformSearchBinding, type PlatformFilterGroup } from '@/lib/platform-navigation-context';
+import { catalogInstructorName } from '@/lib/teacher-directory-presentation';
+import { PlatformCatalogCard } from './PlatformCatalogCard';
 import { localDetailHref } from './PlatformRouteHelpers';
 
 const mobileCoverSizes = '(max-width: 307px) 80px, (max-width: 430px) 26vw, 112px';
 const courseCoverSizes = '(max-width: 307px) 80px, (max-width: 430px) 26vw, (max-width: 600px) 112px, (max-width: 960px) 50vw, 370px';
+const catalogCoverSizes = '(max-width: 540px) 100vw, (max-width: 796px) 50vw, (max-width: 1048px) 33vw, (max-width: 1232px) 25vw, 288px';
 
 function CourseCatalogSearch({ query, onQuery }: { query: string; onQuery: (value: string) => void }) {
   const t = useT();
@@ -86,25 +90,26 @@ export function PlatformCourseToolbar({ query, puzzle, topic, sort, puzzles, top
         label={topicItems.find(item => item.value === topic)?.label ?? allTopics}
         ariaLabel={t('学习方向', 'Learning topic')} value={topic} onChange={onTopic} items={topicItems} showArrow
       />}
-      <CompactSelect label={sort === 'title' ? sortItems[1].label : sortItems[0].label} ariaLabel={t('课程排序', 'Sort courses')}
-        value={sort} onChange={onSort} items={sortItems} showArrow
-      />
     </>}
-    {children && <div className="platform-course-toolbar-actions">{children}</div>}
+    {children}
+    {!searchInMasthead && <CompactSelect className="platform-catalog-sort"
+      label={t('排序：', 'Sort: ') + (sortItems.find(item => item.value === sort)?.label ?? sortItems[0].label)}
+      ariaLabel={t('课程排序', 'Sort courses')} value={sort} onChange={onSort} items={sortItems} showArrow keyboardListNavigation
+    />}
   </div>;
 }
 
 type CourseDetails = ReturnType<typeof courseCatalogDetails>;
 
-export function PlatformCourseCover({ coverUrl, mobileCoverUrl, eager = false, catalog = false, lessonCountLabel, children, sizes }: Pick<CourseDetails, 'coverUrl' | 'mobileCoverUrl'> & { eager?: boolean; catalog?: boolean; lessonCountLabel?: string; children?: ReactNode; sizes?: string }) {
+export function PlatformCourseCover({ coverUrl, mobileCoverUrl, eager = false, catalog = false, lessonCountLabel, children, sizes, artwork }: Pick<CourseDetails, 'coverUrl' | 'mobileCoverUrl'> & { eager?: boolean; catalog?: boolean; lessonCountLabel?: string; children?: ReactNode; sizes?: string; artwork?: ReactNode }) {
   const mobile = !catalog && mobileCoverUrl
     ? getImageProps({ src: mobileCoverUrl, alt: '', fill: true, sizes: mobileCoverSizes, unoptimized: !mobileCoverUrl.startsWith('/') }).props
     : null;
   return <div className="platform-course-card-cover" aria-hidden={lessonCountLabel || children ? undefined : true}>
-    <BookOpen size={32} aria-hidden="true" />
+    {artwork ?? <BookOpen size={32} aria-hidden="true" />}
     {coverUrl && <picture>
       {mobile && <source media="(max-width: 600px)" srcSet={mobile.srcSet ?? mobile.src} sizes={mobile.sizes} />}
-      <Image src={coverUrl} alt="" fill sizes={sizes ?? (catalog ? '(max-width: 639px) 36vw, (max-width: 719px) 50vw, (max-width: 953px) 33vw, (max-width: 1187px) 25vw, 228px' : courseCoverSizes)} loading={eager ? 'eager' : 'lazy'}
+      <Image src={coverUrl} alt="" fill sizes={sizes ?? (catalog ? catalogCoverSizes : courseCoverSizes)} loading={eager ? 'eager' : 'lazy'}
         unoptimized={!coverUrl.startsWith('/')} onError={event => { event.currentTarget.hidden = true; }} />
     </picture>}
     {lessonCountLabel && <span className="platform-course-cover-count">{lessonCountLabel}</span>}
@@ -134,50 +139,79 @@ export function PlatformCourseCards({ courses, definition, ownedCourses }: {
 }) {
   const t = useT();
   const isZh = useLang() === 'zh';
-  return <div className="platform-course-grid platform-course-catalog-grid" aria-label={t('全部课程', 'All courses')}>
+  function catalogCardState(course: PlatformEntity, owned: PlatformEntity | undefined) {
+    if (owned) {
+      const bps = owned.data?.progressBps;
+      const progress = typeof bps === 'number' && Number.isFinite(bps) ? bps / 100 : 0;
+      if (progress >= 100) return { kind: 'complete', label: t('已完成', 'Completed'), actionLabel: t('复习', 'Review') } as const;
+      if (progress >= 1) {
+        // Keep the percentage below 100 until the course is complete.
+        return { kind: 'progress', label: `${Math.min(99, Math.floor(progress))}%`, progress, actionLabel: t('继续学习', 'Continue learning') } as const;
+      }
+      if (progress > 0) return { kind: 'started', label: t('已开始', 'Started'), actionLabel: t('继续学习', 'Continue learning') } as const;
+      return { kind: 'unlocked', label: t('已解锁', 'Unlocked'), actionLabel: t('开始学习', 'Start learning') } as const;
+    }
+    const { baseAmountMinor, fromAmountMinor, amountMinor, enrollmentMode, currency } = course.data ?? {};
+    const price = baseAmountMinor ?? fromAmountMinor ?? amountMinor;
+    const hasPrice = price != null && Number.isFinite(Number(price)) && Number(price) >= 0;
+    if (enrollmentMode === 'invite') return { kind: 'invite', label: t('兑换课程', 'Redeem course') } as const;
+    if (enrollmentMode === 'free' || (enrollmentMode !== 'admin_grant' && hasPrice && Number(price) === 0)) {
+      return { kind: 'free', label: t('免费', 'Free') } as const;
+    }
+    if (enrollmentMode !== 'admin_grant' && hasPrice && Number(price) > 0) {
+      const currencyCode = typeof currency === 'string' && /^[A-Z]{3}$/.test(currency) ? currency : 'CNY';
+      return { kind: 'price', label: commerceMoney(price, currencyCode) } as const;
+    }
+    return { kind: 'unavailable', label: '' } as const;
+  }
+
+  return <div className="platform-course-catalog-grid" aria-label={t('全部课程', 'All courses')}>
     {courses.map(({ course, details }) => {
-      const data = course.data ?? {};
       const href = course.href?.startsWith('/') ? course.href : localDetailHref(definition, course);
       if (!href) return null;
-      const price = data.baseAmountMinor ?? data.fromAmountMinor ?? data.amountMinor;
-      const hasPrice = price != null && Number.isFinite(Number(price)) && Number(price) >= 0;
-      const currency = typeof data.currency === 'string' && /^[A-Z]{3}$/.test(data.currency) ? data.currency : 'CNY';
-      const instructors = t(details.instructors.join('、'), details.instructorsEn.join(', '));
+      const instructorNames = new Set(tr({ zh: details.instructors, en: details.instructorsEn }).map(name => catalogInstructorName(name)));
+      const instructors = [...instructorNames].slice(0, 2).join(t('、', ', '));
+      const moreInstructors = instructorNames.size - 2;
       const puzzle = details.puzzles[0];
-      const topic = details.topics[0];
-      const topicLabel = topic ? t(COURSE_TOPICS[topic].zh, COURSE_TOPICS[topic].en) : t(details.audience.zh, details.audience.en);
+      const labels = details.topics.map(topic => t(COURSE_TOPICS[topic].zh, COURSE_TOPICS[topic].en));
+      const level = COURSE_LEVEL_TAGS.find(tag => details.tags.includes(tag))
+        ?? COURSE_LEVEL_TAGS.find(tag => details.audience.zh === COURSE_LEVELS[tag].zh || details.audience.en === COURSE_LEVELS[tag].en);
+      let title = course.title;
+      if (level) {
+        const { zh, en } = COURSE_LEVELS[level];
+        const suffix = [` · ${zh}`, ` · ${en}`].find(value => title.endsWith(value));
+        if (suffix && title.length > suffix.length) title = title.slice(0, -suffix.length);
+        labels.push(t(zh, en));
+      }
       const owned = ownedCourses.get(course.id);
-      const bps = owned?.data?.progressBps;
-      const progress = typeof bps === 'number' && Number.isFinite(bps) ? Math.min(100, Math.max(0, bps / 100)) : null;
+      const state = catalogCardState(course, owned);
       const lessonId = owned?.data?.continueLessonId;
       const continueHref = typeof lessonId === 'string' && lessonId
         ? platformCourseLessonHref(course.id, lessonId) : href;
-      const hasProgress = progress !== null && progress > 0;
-      const free = data.enrollmentMode === 'free' || (data.enrollmentMode !== 'invite' && data.enrollmentMode !== 'admin_grant' && hasPrice && Number(price) === 0);
-      const priceStatus = !owned && !free && data.enrollmentMode !== 'invite' && hasPrice;
-      const status = hasProgress ? t(`已学 ${progress < 1 ? '<1' : Math.round(progress)}%`, `Learned ${progress < 1 ? '<1' : Math.round(progress)}%`)
-        : owned ? t('已解锁', 'Unlocked')
-          : free ? t('免费', 'Free')
-            : priceStatus ? commerceMoney(price, currency)
-              : data.enrollmentMode === 'invite' && !firstPlatformTrialLessonId(course) ? t('兑换课程', 'Redeem course') : '';
-      return <article className="platform-course-card" data-site-surface="panel" key={course.id}>
-        <AppLink className="platform-course-card-link" href={href} prefetch={false}>
-          <PlatformCourseCover {...details} catalog lessonCountLabel={details.lessonCount === undefined ? undefined : t(`${details.lessonCount} 课时`, `${details.lessonCount} lessons`)}>
-            {puzzle && <span className="platform-course-cover-puzzle">{eventDisplayName(puzzle, isZh)}</span>}
-            {hasProgress && <progress className="platform-catalog-progress" max={100} value={progress} aria-label={t('课程进度', 'Course progress')} />}
-          </PlatformCourseCover>
-          <div className="platform-course-card-body">
-            <div className="platform-course-card-title"><h3>{course.title}</h3></div>
-            {(topicLabel || instructors) && <div className="platform-course-card-subtitle">
-              {topicLabel && <span className="platform-course-card-label">{topicLabel}</span>}
-              {instructors && <p className="platform-course-card-byline">{instructors}</p>}
-            </div>}
-          </div>
-        </AppLink>
-        {status && <div className={`platform-course-card-meta${priceStatus ? ' platform-catalog-price' : ''}`}>{status}</div>}
-        {owned && <AppLink className="platform-catalog-card-actions" data-action="learn" href={continueHref} prefetch={false}
-          aria-label={t(`学习${course.title}`, `Learn ${course.title}`)}>{hasProgress ? t('继续学习', 'Continue learning') : t('开始学习', 'Start learning')}</AppLink>}
-      </article>;
+      return <PlatformCatalogCard key={course.id} href={href} title={title}
+        cover={<PlatformCourseCover {...details} catalog
+          artwork={<span className="platform-catalog-course-art" aria-hidden="true">
+            {puzzle && eventIconClass(puzzle) ? <EventIcon event={puzzle} /> : <GraduationCap />}
+          </span>}
+          lessonCountLabel={details.lessonCount ? t(`${details.lessonCount} 课时`, `${details.lessonCount} ${details.lessonCount === 1 ? 'lesson' : 'lessons'}`) : undefined}
+        >
+          {puzzle && <span className="platform-course-cover-puzzle">{eventDisplayName(puzzle, isZh)}</span>}
+        </PlatformCourseCover>}
+        labels={labels.map(label => <span className="platform-course-card-label" key={label}>{label}</span>)}
+        byline={instructors && <p className="platform-course-card-byline">
+          {instructors}{moreInstructors > 0 && t(` 等 ${instructorNames.size} 位`, ` +${moreInstructors}`)}
+        </p>}
+        footer={<>
+          {state.label && <div className={`platform-course-card-meta platform-catalog-state-${state.kind}`}>
+            {state.kind === 'progress' && <progress className="platform-catalog-progress" max={100} value={state.progress} aria-label={t('课程进度', 'Course progress')} />}
+            {state.kind === 'complete' && <Check size={13} aria-hidden />}
+            <span aria-hidden={state.kind === 'progress' || undefined}>{state.label}</span>
+          </div>}
+          {'actionLabel' in state && <AppLink className="platform-button platform-button-primary platform-catalog-card-actions"
+            data-action="learn" href={continueHref} prefetch={false}
+            aria-label={`${state.actionLabel} · ${title}`}>{state.actionLabel}</AppLink>}
+        </>}
+      />;
     })}
   </div>;
 }

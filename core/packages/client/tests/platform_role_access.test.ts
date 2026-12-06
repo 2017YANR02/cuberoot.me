@@ -102,7 +102,7 @@ it('shows server course progress and hides price for redeemed courses only', asy
     ? [{ id: course.id, title: course.title, status: 'active', data: { progressBps: 345, continueLessonId: 'lesson-2' } }]
     : [course] }));
   await render('courses');
-  expect(host.textContent).toContain('已学 3%');
+  expect(host.querySelector('.platform-course-card-meta')?.textContent).toBe('3%');
   expect(host.textContent).toContain('继续学习');
   expect(host.querySelector('.platform-catalog-header h1')?.textContent).toBe('全部课程');
   expect(host.querySelector('.platform-catalog-header [role="status"]')?.textContent).toBe('共 1 门课程');
@@ -164,29 +164,40 @@ it('shows one course return link while loading and in the ready sidebar', async 
 });
 
 it('groups owned courses before the public catalog and keeps their learning shortcuts', async () => {
-  const entries = Array.from({ length: 6 }, (_, index) => ({
-    id: `course-${index}`, title: `课程 ${index}`, summary: '不可显示在列表的说明',
-    data: { baseAmountMinor: index === 1 ? 0 : 9900, enrollmentMode: index === 1 ? 'free' : index === 2 ? 'invite' : 'purchase', presentation: { tags: ['puzzle:333', 'topic:beginner', 'topic:speed'], trialLessonIds: index === 0 ? ['preview-1'] : [] } },
+  const entries = Array.from({ length: 8 }, (_, index) => ({
+    id: `course-${index}`, title: `课程 ${index}${index === 7 ? ' · 高级' : ''}`, summary: '不可显示在列表的说明',
+    data: { baseAmountMinor: index === 1 ? 0 : 9900, enrollmentMode: index === 1 ? 'free' : index === 2 ? 'invite' : 'purchase',
+      lessonCount: index === 0 ? 0 : 5,
+      instructors: ['测试讲师 011 · CFOP', '测试讲师 012 · CFOP', '测试讲师 013 · CFOP'].map(displayNameZh => ({ displayNameZh })),
+      presentation: { tags: ['puzzle:333', 'topic:beginner', 'topic:speed', 'level:advanced'], trialLessonIds: index === 0 ? ['preview-1'] : [] } },
   }));
   state.load.mockImplementation(async (resource: string) => ({ items: resource === 'account-courses'
     ? [{ id: 'course-4', title: entries[4]!.title, status: 'active', data: { progressBps: 0 } },
-      { id: 'course-5', title: entries[5]!.title, status: 'active', data: { progressBps: 1000 } }]
+      { id: 'course-5', title: entries[5]!.title, status: 'active', data: { progressBps: 1000 } },
+      { id: 'course-6', title: entries[6]!.title, status: 'active', data: { progressBps: 60 } },
+      { id: 'course-7', title: entries[7]!.title, status: 'active', data: { progressBps: 10_000, continueLessonId: 'review-lesson' } }]
     : entries }));
   await render('courses');
   expect(host.querySelectorAll('.platform-course-catalog-grid')).toHaveLength(1);
-  expect(host.querySelectorAll('.platform-course-card')).toHaveLength(6);
+  expect(host.querySelectorAll('.platform-course-card')).toHaveLength(8);
   expect(host.querySelector('.platform-course-toolbar')).not.toBeNull();
   expect(host.textContent).not.toContain('不可显示在列表的说明');
   const cards = [...host.querySelectorAll('.platform-course-card')];
-  expect(cards.map(card => card.querySelector('.platform-course-card-link')?.getAttribute('href'))).toEqual(['course-4', 'course-5', 'course-0', 'course-1', 'course-2', 'course-3'].map(id => `/platform/courses/${id}`));
-  expect(cards.map(card => card.querySelector('.platform-course-card-meta')?.textContent)).toEqual(['已解锁', '已学 10%', commerceMoney(9900, 'CNY'), '免费', '兑换课程', commerceMoney(9900, 'CNY')]);
-  expect(cards.filter(card => card.querySelector('a.platform-catalog-card-actions'))).toHaveLength(2);
+  expect(cards.map(card => card.querySelector('.platform-course-card-link')?.getAttribute('href'))).toEqual(['course-4', 'course-5', 'course-6', 'course-7', 'course-0', 'course-1', 'course-2', 'course-3'].map(id => `/platform/courses/${id}`));
+  expect(cards.map(card => card.querySelector('.platform-course-card-meta')?.textContent)).toEqual(['已解锁', '10%', '已开始', '已完成', commerceMoney(9900, 'CNY'), '免费', '兑换课程', commerceMoney(9900, 'CNY')]);
+  const actions = [...host.querySelectorAll('a.platform-catalog-card-actions')];
+  expect(actions.map(action => action.textContent)).toEqual(['开始学习', '继续学习', '继续学习', '复习']);
+  expect(actions[3]?.getAttribute('href')).toBe('/platform/courses/course-7/learn/review-lesson');
+  expect(cards[3]?.querySelector('h3')?.textContent).toBe('课程 7');
   expect(cards.every(card => card.querySelector('.platform-course-cover-puzzle')?.textContent === '三阶')).toBe(true);
-  expect(cards.every(card => card.querySelectorAll('.platform-course-card-body .platform-course-card-label').length === 1)).toBe(true);
-  expect(cards[2]?.querySelector('.platform-catalog-card-actions')).toBeNull();
+  expect([...cards[0]!.querySelectorAll('.platform-course-card-label')].map(label => label.textContent)).toEqual(['入门复原', '速度提升', '高级']);
+  expect(cards[0]?.querySelector('.platform-course-card-byline')?.textContent).toBe('测试讲师 011、测试讲师 012 等 3 位');
+  expect(cards[4]?.querySelector('.platform-course-cover-count')).toBeNull();
   expect(cards.flatMap(card => [...card.querySelectorAll('a a, a button')])).toHaveLength(0);
   expect(cards[0]?.querySelector('progress')).toBeNull();
-  expect(cards[1]?.querySelector<HTMLProgressElement>('.platform-course-card-cover progress')?.value).toBe(10);
+  expect(cards[1]?.querySelector<HTMLProgressElement>('.platform-catalog-card-footer progress')?.value).toBe(10);
+  expect(host.querySelector('.platform-course-card-cover progress')).toBeNull();
+  expect(host.querySelector('.platform-catalog-sort button')?.textContent).toBe('排序：最近更新');
   state.user = null;
   await render('courses');
   expect(host.querySelectorAll('.platform-course-catalog-grid')).toHaveLength(1);
@@ -200,7 +211,7 @@ it('links a public catalog card to the course detail without fetching it eagerly
   await render('courses');
   expect(host.querySelector('.platform-course-card-link')?.getAttribute('href')).toBe('/platform/courses/legacy-course');
   expect(host.querySelector('.platform-catalog-card-actions')).toBeNull();
-  expect(host.querySelector('.platform-course-card-meta')).toBeNull();
+  expect(host.querySelector('.platform-course-card-meta')?.textContent).toBe('兑换课程');
   expect(state.load.mock.calls.filter(([resource]) => resource === 'courses')).toEqual([
     ['courses', expect.objectContaining({ params: {}, page: 1, facets: true })],
   ]);
