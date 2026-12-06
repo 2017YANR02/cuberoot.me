@@ -16,6 +16,7 @@ import { API_ORIGIN, apiUrl } from '@/lib/api-base';
 import type { StackToolMeta } from '@/app/[lang]/dev/stack/_lib/stack_meta';
 import { WR_METRICS, resultsQueryForMetric } from '@/lib/wr-metrics';
 import { ALG_CATALOG } from '@cuberoot/shared/alg';
+import { buildFormulaLookup, isFormulaQuery, type FormulaHit, type FormulaSearchSet } from './formula-search';
 import { searchForum, type SearchData, type SearchThread } from '@/lib/forum-api';
 import { useWcaTranslationSearch, type TranslationMatch } from '@/lib/wca-translation-search';
 import { isInstalledCommunityHref, useInstalledCommunityDisabled } from '@/lib/installed-content';
@@ -210,6 +211,25 @@ function cachedEntries<T>(load: () => Promise<T>): () => Promise<T> {
 const loadGlossaryEntries = cachedEntries(() => import('@/app/[lang]/wiki/glossary.json').then(data => glossaryRecords(data.default)));
 const loadStackEntries = cachedEntries(() => import('@/app/[lang]/dev/stack/_lib/stack_meta').then(data => stackRecords(data.STACK_TOOLS_META)));
 
+type FormulaLookup = ReturnType<typeof buildFormulaLookup>;
+const formulaGroups = ['cfop', 'other'] as const;
+type FormulaGroup = typeof formulaGroups[number];
+const formulaLoads = new Map<FormulaGroup, { time: number; request: Promise<FormulaLookup> }>();
+
+function loadFormulaGroup(group: FormulaGroup): Promise<FormulaLookup> {
+  const cached = formulaLoads.get(group);
+  if (cached && Date.now() - cached.time < 3600_000) return cached.request;
+  const request = fetch('/api/alg/search-index/' + group).then(async response => {
+    if (!response.ok) throw new Error('Algorithm index unavailable');
+    return buildFormulaLookup(await response.json() as FormulaSearchSet[]);
+  }).catch(error => {
+    formulaLoads.delete(group);
+    throw error;
+  });
+  formulaLoads.set(group, { time: Date.now(), request });
+  return request;
+}
+
 type ReconSolve = Awaited<ReturnType<typeof listRecons>>[number];
 interface ReconRecord { hit: ReconHit; hay: string }
 
@@ -367,6 +387,9 @@ export interface SiteSearchResult {
   aboutMatches: AboutHit[];
   stackMatches: StackHit[];
   algSetMatches: AlgSetHit[];
+  formulaMatches: FormulaHit[];
+  formulaSearchPending: boolean;
+  formulaSearchError: boolean;
   platformMatches: PlatformSearchHit[];
   platformSearchError: boolean;
   forumMatches: SearchThread[];
@@ -416,6 +439,30 @@ export function useSiteSearch(
   const qRaw = deferredRawQuery.trim();
   const xSearchEnabled = qRaw.length >= (hasNonLatin(qRaw) ? 1 : MIN_LEN_LATIN);
   const tokens = useMemo(() => tokenize(q), [q]);
+  const formulaQuery = isFormulaQuery(query) ? query.trim() : '';
+  const [formulaResults, setFormulaResults] = useState<{
+    query: string; groups: Partial<Record<FormulaGroup, FormulaHit[] | null>>;
+  }>({ query: '', groups: {} });
+  const groups = formulaResults.query === formulaQuery ? formulaResults.groups : {};
+  const formulaMatches = formulaGroups.flatMap(group => groups[group] ?? []);
+  const formulaSearchPending = !!formulaQuery && formulaGroups.some(group => groups[group] === undefined);
+  const formulaSearchError = !!formulaQuery && formulaGroups.some(group => groups[group] === null);
+
+  useEffect(() => {
+    if (!formulaQuery) return;
+    let cancelled = false;
+    const publish = (group: FormulaGroup, matches: FormulaHit[] | null) => {
+      if (!cancelled) setFormulaResults(previous => ({ query: formulaQuery,
+        groups: { ...(previous.query === formulaQuery ? previous.groups : {}), [group]: matches } }));
+    };
+    const timer = setTimeout(() => {
+      for (const group of formulaGroups) {
+        void loadFormulaGroup(group).then(lookup => publish(group, lookup(formulaQuery)))
+          .catch(() => publish(group, null));
+      }
+    }, 180);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [formulaQuery]);
   const translationSearch = useWcaTranslationSearch(
     xSearchEnabled && qRaw.length <= 200 && !/[\u0000-\u001f]/.test(qRaw) && !/^(19|20)\d{2}$/.test(qRaw) ? qRaw : '', 3, 300,
   );
@@ -669,9 +716,10 @@ export function useSiteSearch(
     postMatches.length +
     aboutMatches.length +
     stackMatches.length +
-    algSetMatches.length + platformMatches.length + forumTotal + translationSearch.matches.length;
+    formulaMatches.length + algSetMatches.length + platformMatches.length + forumTotal + translationSearch.matches.length;
 
   return {
+    formulaMatches, formulaSearchPending, formulaSearchError,
     q, qRaw, xSearchEnabled, xLoaded,
     localSearchPending: personSearchPending || (q !== '' && (!localEntries.posts || !localEntries.glossary || !localEntries.stack || !localEntries.about) && !localSearchError),
     localSearchError: localSearchError || personSearchError,

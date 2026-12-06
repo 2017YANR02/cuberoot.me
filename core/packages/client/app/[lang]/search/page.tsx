@@ -23,8 +23,8 @@ export default function SearchPage() {
       <header className="site-search-header">
         <h1>{tr({ zh: '全站搜索', en: 'Site search' })}</h1>
         <p>{tr({
-          zh: '搜索页面、工具、比赛、选手、统计、复盘、术语和公式库。',
-          en: 'Search pages, tools, competitions, persons, statistics, reconstructions, glossary entries, and algorithm sets.',
+          zh: '搜索页面、工具、比赛、选手、统计、复盘、术语和公式。输入转动记号可查找对应公式。',
+          en: 'Search pages, tools, competitions, persons, statistics, reconstructions, glossary entries, and algorithms. Enter a move sequence to find a matching algorithm.',
         })}</p>
       </header>
       <LandingSearch

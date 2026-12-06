@@ -50,6 +50,7 @@ import {
   type SiteSearchCard,
   type AlgSetHit,
 } from '@/lib/site-search';
+import { isFormulaQuery } from '@/lib/formula-search';
 import { detectPasteIntent, type PasteIntent } from '@/lib/smart-paste';
 import { speechInputError } from '@/lib/speech-input-error';
 import { useSpeechToText } from '@/hooks/useSpeechToText';
@@ -70,9 +71,9 @@ import type { AssistantReference } from '@cuberoot/shared/site-assistant';
 import { replaceAssistantAlgorithm } from '@cuberoot/shared/site-assistant-algorithms';
 import { missingOverviewExamples } from '@/lib/assistant-algorithms';
 import type { AssistantConversationSnapshot } from '@/lib/assistant-conversations';
-import { ALG_PUZZLES, type AlgCase } from '@cuberoot/shared/alg';
+import { ALG_PUZZLES, getAlgSetMeta, type AlgCase } from '@cuberoot/shared/alg';
 
-// EventIcon inlines all WCA event SVGs (~68KB gzip);only used in recon hits.
+// Load the shared event SVGs only when a search result needs an icon.
 const EventIcon = dynamic(
   () => import('@/components/EventIcon/EventIcon').then(m => ({ default: m.EventIcon })),
   {
@@ -645,7 +646,7 @@ export default function LandingSearch({
   }, []);
 
   const {
-    q, localSearchError,
+    q, localSearchError, formulaMatches, formulaSearchPending, formulaSearchError,
     cardMatches, toolMatches, lookupMatches, statMatches,
     personMatches, compMatches,
     reconMatches, glossaryMatches, postMatches, aboutMatches, stackMatches, algSetMatches,
@@ -709,6 +710,7 @@ export default function LandingSearch({
   // top-to-bottom order the dropdown renders its sections in.
   const pushInternal = (href: string) => { closeAfter(); router.push(href); };
   const goFirstResult = () => {
+    if (formulaMatches.length) { pushInternal(langHref(formulaMatches[0].href)); return; }
     if (!yearMatch && cardMatches.length > 0) { goCard(cardMatches[0]); return; }
     if (personMatches.length > 0) { pushInternal(langHref(`/wca/persons/${personMatches[0].wcaId}`)); return; }
     if (yearMatch) { pushInternal(langHref('/wca/comp', `year=${yearMatch}`)); return; }
@@ -736,6 +738,7 @@ export default function LandingSearch({
     if (reconMatches.length > 0) { pushInternal(langHref(`/recon/${reconPathSeg(reconMatches[0])}`)); return; }
   };
 
+  const formulaActionLabel = tr({ zh: '打开匹配的公式', en: 'Open matching algorithm' });
   // Smart paste — 读剪贴板,识别 WCA URL / 打乱 / cubing.com 等并跳转;识别不出就当搜索词。
   const onSmartPaste = async () => {
     setPlusMenuOpen(false);
@@ -746,7 +749,7 @@ export default function LandingSearch({
       return;
     }
     const intent = detectPasteIntent(text);
-    if (intent) {
+    if (intent && !(intent.kind === 'scramble' && isFormulaQuery(text))) {
       goPasteIntent(intent);
     } else {
       setQuery(text);
@@ -803,6 +806,29 @@ export default function LandingSearch({
 
   const searchResults = (
 <div className={conversation ? "site-assistant-search-results" : "landing-search-panel"}>
+          {(formulaMatches.length > 0 || formulaSearchPending || formulaSearchError) && (
+            <section className="landing-search-section">
+              <div className="landing-search-section-header">
+                <Library size={14} strokeWidth={1.75} />
+                <h3>{tr({ zh: '公式', en: 'Algorithms' })}</h3>
+              </div>
+              <div className="landing-search-grid">
+                {formulaMatches.map(hit => {
+                  const meta = getAlgSetMeta(hit.puzzle, hit.set);
+                  return <Link key={hit.href} href={hit.href} prefetch={false} onClick={closeAfter}
+                    className="af-glass-surface landing-search-item">
+                    <span className="landing-search-item-name">
+                      <EventIcon event={hit.puzzle} />{' '}
+                      {meta?.short ?? (meta ? tr(meta) : hit.set)} · {hit.name}{hit.slot && ` · ${hit.slot}`}
+                    </span>
+                    <span className="landing-search-item-meta">{hit.formula}</span>
+                  </Link>;
+                })}
+              </div>
+              {formulaSearchPending && <p role="status">{tr({ zh: '正在查找公式…', en: 'Searching algorithms…' })}</p>}
+              {formulaSearchError && <p role="status">{tr({ zh: '部分公式暂时无法查询。', en: 'Some algorithms could not be searched.' })}</p>}
+            </section>
+          )}
           {!yearMatch && cardMatches.length > 0 && (
             <section className="landing-search-section">
               <div className="landing-search-section-header">
@@ -1313,8 +1339,9 @@ export default function LandingSearch({
             onChange={e => { if (listening) micCancel(); setQuery(e.target.value); setOpen(true); }}
             onFocus={() => setOpen(true)}
             onPaste={e => {
-              const intent = detectPasteIntent(e.clipboardData.getData('text'));
-              if (intent) { e.preventDefault(); goPasteIntent(intent); }
+              const text = e.clipboardData.getData('text');
+              const intent = detectPasteIntent(text);
+              if (intent && !(intent.kind === 'scramble' && isFormulaQuery(text))) { e.preventDefault(); goPasteIntent(intent); }
             }}
             onKeyDown={e => {
               if (e.key === 'Escape') {
@@ -1336,7 +1363,8 @@ export default function LandingSearch({
                 });
               } else if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) {
                 e.preventDefault();
-                if (searchOnly || yearMatch || pasteIntent) goFirstResult();
+                if (formulaSearchPending && !formulaMatches.length) setOpen(true);
+                else if (formulaMatches.length || searchOnly || yearMatch || pasteIntent) goFirstResult();
                 else if (assistantAllowed) void askAssistant();
                 else beginAssistantAuth(query);
               }
@@ -1359,11 +1387,16 @@ export default function LandingSearch({
           >
             <Mic size={16} strokeWidth={1.75} />
           </button>}</Tooltip>}
-            {!searchOnly && <button type="button" className={`landing-search-mic landing-search-send${assistantAllowed ? '' : ' landing-search-auth-send'}`} disabled={assistantBusy || !!currentChat?.pending || (!query.trim() && !suggestedQuestion && !(workspaceEntry && currentChat?.snapshot.images.length)) || query.trim().length > SITE_ASSISTANT_QUESTION_MAX_LENGTH}
+            {!searchOnly && (formulaMatches.length > 0 ? (
+              <button type="button" className="landing-search-mic landing-search-send" onClick={goFirstResult}
+                aria-label={formulaActionLabel} title={formulaActionLabel}>
+                <ArrowUp size={20} strokeWidth={1.75} />
+              </button>
+            ) : (<button type="button" className={`landing-search-mic landing-search-send${assistantAllowed ? '' : ' landing-search-auth-send'}`} disabled={assistantBusy || !!currentChat?.pending || (!query.trim() && !suggestedQuestion && !(workspaceEntry && currentChat?.snapshot.images.length)) || query.trim().length > SITE_ASSISTANT_QUESTION_MAX_LENGTH}
               onClick={() => { if (assistantAllowed) void askAssistant(); else beginAssistantAuth(query); }}
               aria-label={assistantAllowed ? tr({ zh: '提问', en: 'Ask' }) : authSendLabel} title={assistantAllowed ? tr({ zh: '提问（回车）', en: 'Ask (Enter)' }) : authSendLabel}>
               {assistantAllowed ? <ArrowUp size={20} strokeWidth={1.75} /> : authSendLabel}
-            </button>}
+            </button>))}
         </form>
         {workspaceEntry && showChatLink && (
           <Link href="/chat" className="landing-search-chat" aria-label={chatLinkLabel} title={chatLinkLabel}
