@@ -2,11 +2,14 @@ import { registerPlugin, type PluginListenerHandle } from '@capacitor/core';
 import type { DifficultyHost, NativeTimerMenu } from '@cuberoot/timer-ui';
 
 const plugin = registerPlugin<{
+  focusManualScrambleInput(): Promise<void>;
   present(options: object): Promise<{ id?: string }>;
   needsTouchAnchors(): Promise<{ needed: boolean }>;
   setTouchAnchors(options: { anchors: object[] }): Promise<void>;
   addListener(name: 'requestMenu', callback: (event: { key: number }) => void): Promise<PluginListenerHandle>;
 }>('TimerMenu');
+
+export const focusManualScrambleInput = () => plugin.focusManualScrambleInput();
 
 const anchorKeys = new WeakMap<HTMLElement, number>();
 const isDark = (element: HTMLElement) => getComputedStyle(element).getPropertyValue('--site-color-scheme').trim() === 'dark';

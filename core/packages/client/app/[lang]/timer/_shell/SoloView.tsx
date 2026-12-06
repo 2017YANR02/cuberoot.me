@@ -228,7 +228,7 @@ import {
 } from '../_lib/scramble/cube222-special-pool';
 import {
   loadAll, saveAll, makeSolve, subscribeNetSolveSaved,
-  listSessions, getActiveSessionId, moveSolveToSession,
+  getSessionSnapshot, getActiveSessionId, moveSolveToSession,
   getSelectedSessionEvent, selectSessionForEvent,
 } from '../_lib/storage/db';
 import { useSettings, getSettings, updateSettings } from '../_lib/settings';
@@ -284,6 +284,7 @@ import {
   TimerPrintController,
   TimerScrambleStrip,
   ManualScrambleQueueEditor,
+  focusManualScrambleEditor,
   TimerWcaScrambleProgress,
   TimerWcaScrambleSource,
   TimerScrambleSourceSelect,
@@ -582,13 +583,15 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
   }, [sourceParam]);
   useEffect(() => { persistItem('cuberoot-timer.event', event); }, [event]);
 
+  // Session actions reload byEvent. Ordinary toolbar renders can reuse the same metadata.
+  const sessionSnapshot = useMemo(() => getSessionSnapshot(), [byEvent]);
+  const activeSessionId = sessionSnapshot.activeSessionId;
   const selectEvent = useCallback((nextEvent: EventId) => {
     if (nextEvent === event) return;
-    const previousSessionId = getActiveSessionId();
     const selected = selectSessionForEvent(nextEvent, settings.autoSessionForEvent);
-    if (selected.activeSessionId !== previousSessionId) reloadActiveSession();
+    if (selected.activeSessionId !== activeSessionId) reloadActiveSession();
     void setEvent(nextEvent);
-  }, [event, reloadActiveSession, setEvent, settings.autoSessionForEvent]);
+  }, [activeSessionId, event, reloadActiveSession, setEvent, settings.autoSessionForEvent]);
 
   const handleSessionsChanged = useCallback((activeSessionId?: string) => {
     reloadActiveSession();
@@ -601,10 +604,10 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
   }, [event, reloadActiveSession, setEvent, settings.autoEventForSession]);
 
   const solves = useMemo(() => byEvent[event] ?? [], [byEvent, event]);
-  const activePrintSessionName = useMemo(() => {
-    const activeSessionId = getActiveSessionId();
-    return listSessions().find((session) => session.id === activeSessionId)?.name;
-  }, [byEvent]);
+  const activePrintSessionName = sessionSnapshot.sessions.find(session => session.id === activeSessionId)?.name;
+  const statisticsSessions = useMemo(() => visiblePanelTab === 'stats'
+    ? loadAllSessionData().map(item => item.session.id === activeSessionId ? { ...item, byEvent } : item)
+    : [], [visiblePanelTab, activeSessionId, byEvent]);
 
   const [ordinaryRandom] = useState(createRandomScrambleClient);
   useEffect(() => () => ordinaryRandom.reset(), [ordinaryRandom]);
@@ -793,6 +796,7 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
 
   // 手动输入队列:每行一条打乱(去空行);source==='manual' 时按游标顺序取用(走完循环回队首),
   // ←/→ 仍走 scrambleHist 历史。队列内容变了即重置打乱历史(经 genScramble 身份变化)+ 游标。
+  const manualScrambleInput = useRef<HTMLTextAreaElement>(null);
   const [manualEditing, setManualEditing] = useState(false);
   useEffect(() => setManualEditing(settings.scrambleSource === 'manual'), [settings.scrambleSource]);
   const manualQueue = useMemo(
@@ -2301,7 +2305,7 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
   ]);
 
   // ── Round simulation ────────────────────────────────────────────
-  const trainingRound = useTimerRound(solves, settings.round, `${getActiveSessionId()}|${event}`);
+  const trainingRound = useTimerRound(solves, settings.round, `${activeSessionId}|${event}`);
 
   // ── Live move count + TPS ───────────────────────────────────────
   // Turns per second was previously only available after the fact, in the
@@ -3258,7 +3262,7 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
             minimal
             searchQuery={historyQuery}
             onSearchQueryChange={setHistoryQuery}
-            historyContextKey={`${getActiveSessionId()}|${event}`}
+            historyContextKey={`${activeSessionId}|${event}`}
             solves={solves}
             isZh={isZh}
             rollingStatColumns={settings.statsRollingColumns}
@@ -3275,7 +3279,7 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
       return <TimerStatisticsWorkspace compact view={tab} language={isZh ? 'zh' : 'en'} event={event} solves={solves}
         labels={timerStatsPanelLabels(isZh ? 'zh' : 'en')} rollingColumns={settings.statsRollingColumns}
         onRollingColumnsChange={statsRollingColumns => updateSettings({statsRollingColumns})}
-        sessionData={loadAllSessionData().map(item => item.session.id === getActiveSessionId() ? {...item, byEvent} : item)} activeSessionId={getActiveSessionId()}
+        sessionData={statisticsSessions} activeSessionId={activeSessionId}
         onOpenFull={() => setStatsModalOpen(true)} />;
     }
     return null;
@@ -3625,7 +3629,14 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
             trainingItems={onSelectCases ? [{ value: 'cases', label: tr({ zh: '选定情况', en: 'Selected cases' }) }] : []}
             onTrainingChange={onSelectCases}
             onChange={(scrambleSource) => {
-              updateSettings({ scrambleSource });
+              if (scrambleSource === 'manual') {
+                focusManualScrambleEditor(manualScrambleInput, () => {
+                  setManualEditing(true);
+                  updateSettings({ scrambleSource });
+                });
+              } else {
+                updateSettings({ scrambleSource });
+              }
               void setSourceParam(scrambleSource === 'wca' ? null : scrambleSource);
             }}
             realValue="wca"
@@ -3691,7 +3702,7 @@ scrambleSlot: isPllChain ? <>
             </div>}
             {(!multiEnabled || Boolean(multiSnapshot.scrambleId)) && <TimerScrambleStrip
               editor={settings.scrambleSource === 'manual' && manualEditing ? <ManualScrambleQueueEditor
-                inline disabled={timer.phase !== 'idle' && timer.phase !== 'stopped'}
+                inputRef={manualScrambleInput} inline disabled={timer.phase !== 'idle' && timer.phase !== 'stopped'}
                 ariaLabel={tr({ zh: '手动输入打乱', en: 'Manual scramble input' })}
                 placeholder={tr({ zh: '输入打乱，回车提交', en: 'Enter scramble, press Enter to apply' })}
                 value={settings.manualScrambles}
@@ -3737,7 +3748,7 @@ scrambleSlot: isPllChain ? <>
                 : undefined}
               title={settings.scrambleSource === 'manual' ? tr({ zh: '编辑打乱，回车提交', en: 'Edit scramble, press Enter to apply' }) : tr(TIMER_SCRAMBLE_CLICK_TITLE_COPY[scrambleClickEffect])}
               timingEnabled={!multiEnabled && !layoutEditing && settings.scrambleSource !== 'manual' && scrambleClickEffect === 'start'}
-              onActivate={layoutEditing ? undefined : settings.scrambleSource === 'manual' ? () => { if (canSwitchScramble()) setManualEditing(true); } : scrambleClickEffect === 'next' ? sheetNextScramble
+              onActivate={layoutEditing ? undefined : settings.scrambleSource === 'manual' ? () => { if (canSwitchScramble()) focusManualScrambleEditor(manualScrambleInput, () => setManualEditing(true)); } : scrambleClickEffect === 'next' ? sheetNextScramble
                 : scrambleClickEffect === 'copy' ? () => {
                   if (!canSwitchScramble()) return;
                   void browserTimerToolTransport.copy(displayScramble).then(() => {
@@ -3964,7 +3975,7 @@ children: <>
               updateSolve(modalSolve.s.id, { reconOk: ok });
               setModalSolve(m => (m ? { ...m, s: { ...m.s, reconOk: ok } } : m));
             }}
-            moveTargets={modalSolve.simulated ? undefined : timerHistoryMoveTargets(listSessions(), getActiveSessionId())}
+            moveTargets={modalSolve.simulated ? undefined : timerHistoryMoveTargets(sessionSnapshot.sessions, activeSessionId)}
             onMoveToSession={modalSolve.simulated ? undefined : (toId) => {
               if (moveSolveToSession(modalSolve.s.id, toId)) {
                 setByEvent(loadAll());

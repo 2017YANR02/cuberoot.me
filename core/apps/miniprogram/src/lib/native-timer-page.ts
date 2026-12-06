@@ -441,6 +441,7 @@ interface NativePage {
   manualDraft?: TimerManualEntryDraft;
   manualCheck?: ReturnType<typeof setTimeout>;
   manualEditing?: boolean;
+  manualSelectionEnd?: number;
   resultId?: string;
   historyLimit?: number;
   statisticsOptions?: NativeTimerStatisticsOptions;
@@ -1377,6 +1378,8 @@ function refresh(page: NativePage, history = false) {
       : t.event === 'sq1' ? labels.sq1Hint : t.event === 'mega' ? labels.megaHint : '',
     source: t.currentSource, officialAvailable: t.officialAvailable, randomDifficultyStatus: t.randomDifficultyStatus,
     entryPenalties: TIMER_HISTORY_PENALTIES.map(value => value === 'ok' ? 'OK' : value), timingEnabled: t.timingEnabled, entryKind: timerManualEntryKind(t.event),
+    manualSelectionEnd: page.manualEditing ? page.manualSelectionEnd ?? 0 : -1,
+    manualInputFocused: t.currentSource === 'manual' && !!page.manualEditing,
     manualEditing: t.currentSource === 'manual' && (Boolean(page.manualEditing) || !t.scramble),
     hint: t.state.phase === 'running' ? labels.stop : t.state.phase === 'ready' ? labels.ready : t.state.phase === 'inspecting' ? labels.inspection : labels.hold,
     cubeConnected: t.cubeConnected, canResetCube: t.canResetCube, calibrating: t.calibrating,
@@ -1446,7 +1449,10 @@ function refreshNativeStatistics(page: NativePage) {
 function generate(page: NativePage, event?: string) {
   const timer = page.nativeTimer;
   if (!timer || timer.busy) return;
-  page.setData({ generating: true });
+  const project = event ? (page.events ?? nativeTimerEvents(page.locale)).find(item => item.id === event) : null;
+  page.setData({ generating: true, ...(project ? {
+    event: project.id, eventName: project.name, eventIcon: project.icon, eventTextLabel: project.textLabel,
+  } : {}) });
   const generation = page.generation = (page.generation ?? 0) + 1;
   setTimeout(() => {
     if (!page.active || generation !== page.generation) return;
@@ -1765,18 +1771,20 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
         return;
       }
       if (p.sheet !== 'project' || !p.nativeTimer || p.nativeTimer.busy || !event) return;
-      this.closeSheet();
-      if (event !== p.nativeTimer.event) generate(p, event);
+      const changed = event !== p.nativeTimer.event;
+      this.closeSheet(undefined, !changed);
+      if (changed) generate(p, event);
     },
     selectFullContent() {
       const p = this as unknown as NativePage, t = p.nativeTimer;
       if (!t || t.busy || p.sheet !== 'content') return;
+      this.closeSheet(undefined, false);
       const content = timerFullPracticeContent(t.event).timer;
       if (content.type222 && t.settings.scramble222Type !== content.type222) {
         t.updateSettings({ scramble222Type: content.type222 });
       }
-      if (content.event !== t.event) t.selectEvent(content.event);
-      this.closeSheet(); refresh(p, true);
+      if (content.event !== t.event) generate(p, content.event);
+      else refresh(p, true);
     },
     chooseSource(e: WechatMiniprogram.TouchEvent) {
       const p = this as unknown as NativePage, t = p.nativeTimer;
@@ -1784,11 +1792,15 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
       const id = e.currentTarget.dataset.source;
       if (id === 'wca') {
         if (!t.officialAvailable) return;
+        this.setData({ source: 'wca' });
         if (t.currentSource !== 'wca') t.useWcaScrambles();
         if (p.sheet !== 'wca') this.openSheet({ currentTarget: { dataset: { sheet: 'wca' } } });
         return;
       }
-      this.closeSheet();
+      if (id !== 'manual' && id !== 'random') return;
+      this.closeSheet(undefined, false);
+      this.setData({ source: id });
+      p.manualSelectionEnd = t.settings.manualScrambles.length;
       p.manualEditing = id === 'manual';
       t.setAutoReadyBlocked(p.manualEditing);
       if (id === 'manual') {
@@ -1800,6 +1812,7 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
     editManualScrambles() {
       const p = this as unknown as NativePage;
       if (p.nativeTimer?.busy || p.layoutEditing || p.nativeTimer?.currentSource !== 'manual') return;
+      p.manualSelectionEnd = p.nativeTimer.settings.manualScrambles.length;
       p.manualEditing = true;
       p.nativeTimer.setAutoReadyBlocked(true);
       this.setData({ manualText: p.nativeTimer.settings.manualScrambles });
@@ -1946,7 +1959,7 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
         void this.loadWcaCompetitions();
       }
     },
-    closeSheet(e?: WechatMiniprogram.TouchEvent) {
+    closeSheet(e?: WechatMiniprogram.TouchEvent, refreshTimer = true) {
       // Douyin catch handlers cancel native scrolling and input defaults as well as bubbling.
       // Dismiss only taps originating on the backdrop; inner controls retain their defaults.
       if (e?.currentTarget.id === 'nt-backdrop' && e.target.id !== 'nt-backdrop') return;
@@ -1986,7 +1999,7 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
         this.setData({ toolbarMenuLeaving: true });
         setTimeout(() => { if (p.active && generation === p.sheetGeneration) clearSheet(); }, 150);
       } else clearSheet();
-      refresh(p);
+      if (refreshTimer) refresh(p);
     },
     choosePlayerCount(e: WechatMiniprogram.PickerChange) {
       const p = this as unknown as NativePage;

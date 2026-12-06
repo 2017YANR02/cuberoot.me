@@ -5,12 +5,35 @@ import Capacitor
 final class TimerMenuPlugin: CAPPlugin, CAPBridgedPlugin {
     let identifier = "TimerMenuPlugin"
     let jsName = "TimerMenu"
-    let pluginMethods: [CAPPluginMethod] = ["present", "needsTouchAnchors", "setTouchAnchors"].map {
+    let pluginMethods: [CAPPluginMethod] = ["present", "needsTouchAnchors", "setTouchAnchors", "focusManualScrambleInput"].map {
         CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise)
     }
     private weak var activeButton: TimerMenuButton?
 
+    private weak var closingButton: TimerMenuButton?
     private var touchAnchors: [Int: TimerMenuButton] = [:]
+
+    // The selection updates the toolbar immediately. Only keyboard focus needs to wait for UIKit.
+    @objc func focusManualScrambleInput(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            if let button = self.closingButton {
+                button.afterDismissal.append { self.focusManualScrambleInput(call) }
+                return
+            }
+            guard let web = self.bridge?.webView else { call.reject("Web view unavailable"); return }
+            web.evaluateJavaScript("""
+                (() => {
+                    const field = document.querySelector('textarea[data-manual-scramble-editor]:not(:disabled)');
+                    if (!field) return;
+                    if (document.activeElement === field) field.blur();
+                    field.focus();
+                    if (field.value.length) field.setSelectionRange(0, field.value.length);
+                })()
+                """) { _, error in
+                if let error { call.reject(error.localizedDescription) } else { call.resolve() }
+            }
+        }
+    }
 
     // Before iOS 17.4 a UIButton has to receive the original tap to open its menu.
     @objc func needsTouchAnchors(_ call: CAPPluginCall) {
@@ -58,6 +81,10 @@ final class TimerMenuPlugin: CAPPlugin, CAPBridgedPlugin {
 
     @objc func present(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
+            if let button = self.closingButton {
+                button.afterDismissal.append { self.present(call) }
+                return
+            }
             let touchButton = call.getInt("key").flatMap { self.touchAnchors[$0] }
             guard self.activeButton == nil, let web = self.bridge?.webView, web.window != nil,
                   touchButton?.supply != nil || self.bridge?.viewController?.presentedViewController == nil,
@@ -68,11 +95,17 @@ final class TimerMenuPlugin: CAPPlugin, CAPBridgedPlugin {
             }
 
             let button = touchButton ?? TimerMenuButton(type: .custom)
-            var selectedID: String?
+            var delivered = false
+            let choose: (String) -> Void = { [weak self, weak button] id in
+                guard !delivered else { return }
+                delivered = true
+                self?.closingButton = button
+                call.resolve(["id": id])
+            }
             let selection = call.getString("selected")
             let sections: [UIMenuElement] = groups.flatMap { group -> [UIMenuElement] in
                 let items = (group["items"] as? [[String: Any]] ?? []).compactMap {
-                    Self.element($0, selection: selection) { selectedID = $0 }
+                    Self.element($0, selection: selection, choose: choose)
                 }
                 guard !items.isEmpty else { return [] }
                 let label = group["label"] as? String ?? ""
@@ -84,9 +117,13 @@ final class TimerMenuPlugin: CAPPlugin, CAPBridgedPlugin {
                 call.resolve()
                 return
             }
+            let dismissed = { [weak self, weak button] in
+                if self?.closingButton === button { self?.closingButton = nil }
+                if !delivered { delivered = true; call.resolve() }
+            }
             if let supply = button.supply {
                 button.supply = nil
-                button.didClose = { call.resolve(selectedID.map { ["id": $0] } ?? [:]) }
+                button.didClose = dismissed
                 supply(sections)
                 return
             }
@@ -99,7 +136,7 @@ final class TimerMenuPlugin: CAPPlugin, CAPBridgedPlugin {
             button.didClose = { [weak self, weak button] in
                 button?.removeFromSuperview()
                 self?.activeButton = nil
-                call.resolve(selectedID.map { ["id": $0] } ?? [:])
+                dismissed()
             }
             web.addSubview(button)
             self.activeButton = button
@@ -126,6 +163,7 @@ final class TimerMenuPlugin: CAPPlugin, CAPBridgedPlugin {
 
 private final class TimerMenuButton: UIButton {
     var didClose: (() -> Void)?
+    var afterDismissal: [() -> Void] = []
     var supply: (([UIMenuElement]) -> Void)?
 
     func finish() {
@@ -134,6 +172,9 @@ private final class TimerMenuButton: UIButton {
         let completion = didClose
         didClose = nil
         completion?()
+        let waiting = afterDismissal
+        afterDismissal.removeAll()
+        waiting.forEach { $0() }
     }
 
     override func contextMenuInteraction(_ interaction: UIContextMenuInteraction,

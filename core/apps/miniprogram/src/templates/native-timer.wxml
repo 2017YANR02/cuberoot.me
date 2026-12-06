@@ -207,7 +207,7 @@
   <view data-timer-surface="stage" class="nt-solo-scramble-content {{hideChrome ? 'nt-solo-chrome-hidden' : ''}}" aria-hidden="{{hideChrome}}">
   <view data-timer-surface="stage" id="nt-layout-scrambleGap" class="nt-layout-region" style="top: {{timerLayout.scrambleOffsetY}}px">
     <view wx:if="{{manualEditing && !layoutEditing}}">
-      <textarea class="nt-draft" value="{{manualText}}" bindinput="inputManualScrambles" bindblur="finishManualScrambles" maxlength="-1" placeholder="{{copy.queuePlaceholder}}" aria-label="{{copy.manualScrambles}}" />
+      <textarea class="nt-draft" focus="{{manualInputFocused}}" selection-start="{{manualInputFocused ? 0 : -1}}" selection-end="{{manualSelectionEnd}}" value="{{manualText}}" bindinput="inputManualScrambles" bindblur="finishManualScrambles" maxlength="-1" placeholder="{{copy.queuePlaceholder}}" aria-label="{{copy.manualScrambles}}" />
     </view>
     <button wx:else hover-class="press-feedback" class="nt-scramble nt-scramble-font--{{soloScrambleFont}} {{compactScramble ? 'nt-scramble--compact' : ''}}" style="--nt-scramble-scale: {{soloScrambleScale}}; --nt-scramble-length: {{soloScrambleLengthScale}}" bindtap="scrambleTap" data-timer-surface="scramble" disabled="{{generating || (phase === 'running' && settings.scrambleClickAction !== 'start')}}" aria-label="{{scramble}}">{{generating ? copy.loading : event === 'custom' && !scramble ? '—' : scramble}}</button>
     <button wx:if="{{source === 'manual' && !manualEditing && !layoutEditing}}" class="nt-control {{busy ? 'nt-solo-chrome-hidden' : ''}}" aria-hidden="{{busy}}" bindtap="editManualScrambles" hover-class="press-feedback">{{copy.manualScrambles}}</button>
@@ -464,7 +464,7 @@
       </view>
       <view wx:if="{{sheet === 'solver' && solverView === 0}}" class="nt-solver-workbench">
         <form wx:if="{{solverScrambleEditing}}" class="nt-solver-scramble-editor" bindsubmit="applySolverScramble">
-          <textarea class="nt-solver-scramble-input {{solverScrambleFocused ? 'is-focused' : ''}}" name="scramble" value="{{solverScrambleDraft}}" maxlength="-1"
+          <textarea auto-height="{{true}}" class="nt-solver-scramble-input {{solverScrambleFocused ? 'is-focused' : ''}}" name="scramble" value="{{solverScrambleDraft}}" maxlength="-1"
             focus="{{true}}" bindfocus="changeSolverScrambleFocus" bindblur="changeSolverScrambleFocus" bindinput="inputSolverScramble" bindconfirm="applySolverScramble" aria-label="{{copy.solverScrambleInput}}" />
           <button class="nt-control" form-type="submit" disabled="{{!solverScrambleApplyEnabled || busy}}" aria-label="{{copy.solverScrambleApply}}" hover-class="press-feedback"><template is="nt-solver-icon" data="{{icon: 'check'}}" /></button>
           <button class="nt-control" bindtap="cancelSolverScrambleEdit" aria-label="{{copy.solverScrambleCancel}}" hover-class="press-feedback"><template is="nt-solver-icon" data="{{icon: 'x'}}" /></button>

@@ -3,12 +3,12 @@ import '@/components/training-settings.css';
 import { useDouyinToolSurface } from '@/lib/douyin-content';
 import { DOUYIN_BASIC_TIMER_EVENTS } from '@cuberoot/shared/douyin-content';
 
-import { useMemo, type ReactNode } from 'react';
-import { TimerSoloControls } from '@cuberoot/timer-ui/TimerSoloPage';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { afterTimerToolbarPaint, TimerSoloControls } from '@cuberoot/timer-ui/TimerSoloPage';
 import { TimerPracticeMethodPicker, TimerPracticeContentPicker, TimerPuzzlePicker } from '@cuberoot/timer-ui';
 import { TIMER_EVENT_PICKER_GROUPS, timerEventIdFromSelector, type EventId } from '@cuberoot/shared/timer';
 import { useTimerSearchParams as useSearchParams } from '@/lib/timer-practice-url-adapter';
-import { parseAsString, useQueryState, useQueryStates } from 'nuqs';
+import { parseAsString, useQueryStates } from 'nuqs';
 import { CompactSelect } from '@/components/CompactSelect';
 import { useTrainerSplitScreen } from '@/hooks/useTrainerSplitScreen';
 import { tr } from '@/i18n/tr';
@@ -36,12 +36,28 @@ export default function TimerTrainingMenu({ currentEvent, disabled = false, show
   beforeSettings?: ReactNode;
 }) {
   const douyin = useDouyinToolSurface();
-  const [training] = useQueryState('training');
   const search = useSearchParams().toString();
+  const queryParsers = useMemo(() => {
+    const keys = new Set(['training', 'event', 'source', 'scramble222', 'train.mode', 'train.draw', 'train.split', 'train.room', 'train.multi']);
+    for (const key of new URLSearchParams(search).keys()) if (key.startsWith('train.')) keys.add(key);
+    for (const group of TRAINING_DIRECTORY) for (const item of group.items) {
+      for (const key of new URLSearchParams(item.path.split('?')[1]).keys()) keys.add(`train.${key}`);
+    }
+    return Object.fromEntries([...keys].map(key => [key, parseAsString]));
+  }, [search]);
+  const [navigation, setNavigation] = useQueryStates(queryParsers, { history: 'push' });
+
+  // nuqs publishes choices immediately, before the browser flushes its history queue.
+  const [pending, setPending] = useState<{ values: Record<string, string | null>; commit(): void } | null>(null);
   const params = new URLSearchParams(search);
+  for (const [key, value] of Object.entries({ ...navigation, ...pending?.values })) {
+    if (value === null) params.delete(key);
+    else params.set(key, value);
+  }
+  const training = params.get('training');
   const target = training && training !== 'home' ? resolveTrainingTarget(training) : null;
   const timerEvent = timerEventIdFromSelector(params.get('event')?.split(',')[0] || '333') ?? '333';
-  const selectedEvent = timerEventIdFromSelector(currentEvent ?? timerEvent) ?? timerEvent;
+  const selectedEvent = timerEventIdFromSelector(pending?.values.event ?? currentEvent ?? timerEvent) ?? timerEvent;
   const trainingEvent = target ? trainingEventForTarget(target) : null;
   const event = trainingEvent && trainingEvent !== trainingPuzzleForEvent(selectedEvent)
     ? timerEventIdFromSelector(trainingEvent) ?? selectedEvent : selectedEvent;
@@ -83,19 +99,19 @@ export default function TimerTrainingMenu({ currentEvent, disabled = false, show
   const fixedPracticeMethod = roomLocked || splitActive || (ownsSession && doubleZbll);
   // Split/double practice can return to selection just like the trainer's own back link.
   const sourceLocked = navigationDisabled || roomLocked;
-  const actualMode = ownsSession && target?.kind === 'alg-run' ? storeMode : params.get('train.mode');
+  useEffect(() => {
+    if (!pending) return;
+    if (disabled || running) { setPending(null); return; }
+    const cancel = afterTimerToolbarPaint(() => {
+      try { pending.commit(); } finally { setPending(null); }
+    });
+    const back = () => { cancel(); setPending(null); };
+    window.addEventListener('popstate', back);
+    return () => { cancel(); window.removeEventListener('popstate', back); };
+  }, [pending, disabled, running]);
+  const actualMode = pending?.values['train.mode'] ?? (ownsSession && target?.kind === 'alg-run' ? storeMode : params.get('train.mode'));
   const method: PracticeMethod = target?.kind === 'recognize' || target?.kind === 'recognize-guide' ? 'recognize'
     : training && actualMode === 'memo' ? 'memo' : 'train';
-
-  const queryParsers = useMemo(() => {
-    const keys = new Set(['training', 'event', 'source', 'scramble222', 'train.mode', 'train.draw', 'train.split', 'train.room', 'train.multi']);
-    for (const key of new URLSearchParams(search).keys()) if (key.startsWith('train.')) keys.add(key);
-    for (const group of TRAINING_DIRECTORY) for (const item of group.items) {
-      for (const key of new URLSearchParams(item.path.split('?')[1]).keys()) keys.add(`train.${key}`);
-    }
-    return Object.fromEntries([...keys].map(key => [key, parseAsString]));
-  }, [search]);
-  const [, setNavigation] = useQueryStates(queryParsers, { history: 'push' });
 
   const navigate = (href: string | null, nextEvent: EventId, sameContent: boolean, options: Record<string, string | null> = {}) => {
     const next: Record<string, string | null> = sameContent && href ? {} : Object.fromEntries(
@@ -107,11 +123,13 @@ export default function TimerTrainingMenu({ currentEvent, disabled = false, show
     next.scramble222 = null;
     if (href) for (const [key, value] of new URLSearchParams(href.split('?')[1])) next[`train.${key}`] = value;
     Object.assign(next, options);
-    if (!href) {
-      if (onTimerEventChange) onTimerEventChange(nextEvent);
-      else if (training) selectSessionForEvent(nextEvent, settings.autoSessionForEvent);
-    }
-    void setNavigation(next);
+    setPending({ values: next, commit: () => {
+      if (!href) {
+        if (onTimerEventChange) onTimerEventChange(nextEvent);
+        else if (training) selectSessionForEvent(nextEvent, settings.autoSessionForEvent);
+      }
+      void setNavigation(next);
+    } });
   };
 
   const settingsControl = onAdvancedSettings && {
@@ -128,7 +146,7 @@ export default function TimerTrainingMenu({ currentEvent, disabled = false, show
           id: item.id, label: tr({ zh: item.nameZh, en: item.nameEn }), iconClass: item.iconClass,
         })),
       })).filter(group => group.items.length > 0)}
-      onSelect={id => { const next = timerEventIdFromSelector(id); if (next && DOUYIN_BASIC_TIMER_EVENTS.includes(next)) onTimerEventChange?.(next); }}
+      onSelect={id => { const next = timerEventIdFromSelector(id); if (next && DOUYIN_BASIC_TIMER_EVENTS.includes(next)) navigate(null, next, false); }}
     />}
     afterSource={beforeSettings}
     settings={settingsControl}

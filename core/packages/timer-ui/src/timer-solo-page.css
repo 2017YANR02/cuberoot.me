@@ -14,6 +14,12 @@
   grid-column: 3;
 }
 .shell-topbar.timer-solo-topbar--fullscreen { display: none; }
+:is(.timer-solo-topbar, .timer-training-workspace__toolbar) :is(button, a) {
+  touch-action: manipulation;
+}
+:is(.timer-solo-topbar, .timer-training-workspace__toolbar) :is(button:enabled, a):active {
+  scale: 0.96;
+}
 .solver-trigger-slot { display: inline-flex; align-items: center; }
 .timer-solo-practice-selectors { display: contents; }
 

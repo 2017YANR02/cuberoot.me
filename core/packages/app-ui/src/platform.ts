@@ -123,6 +123,7 @@ interface PrimaryNavigationState {
 
 export interface InstalledAppHost {
   nativeDifficulty?: import('@cuberoot/timer-ui').DifficultyHost;
+  focusManualScrambleInput?(): Promise<void>;
   nativeTimerEventMenu?: import('@cuberoot/timer-ui').NativeTimerMenu;
   /** Local website used by the simulator live-reload host. */
   videoReviewProcessing?: import('@cuberoot/timer-ui/video/review').NativeReviewProcessing;

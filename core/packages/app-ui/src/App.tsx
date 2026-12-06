@@ -16,7 +16,7 @@ import { timerBattleTrainingQuery, timerPracticeContents, selectedTimerPracticeC
 import { TimerBattleRoundReplays } from '@cuberoot/timer-ui/battle-round-replays';
 import { SiteCorners } from "@2017yanr02/continuous-corners/react";
 import { shareOrDownloadBackup } from './file-export';
-import { TimerSoloControls, TimerSoloPage, timerSoloModalState, useTimerSoloCompactLayout } from '@cuberoot/timer-ui/TimerSoloPage';
+import { afterTimerToolbarPaint, TimerSoloControls, TimerSoloPage, timerSoloModalState, useTimerSoloCompactLayout } from '@cuberoot/timer-ui/TimerSoloPage';
 import { encodeGyroTrack, GyroRecorder } from '@cuberoot/shared/smart-cube/gyro-track';
 import { capturedCubeSampler } from '@cuberoot/timer-ui/video/captured-cube-replay';
 import { identity as reviewIdentity, videoRenderRotation, multiply as composeReviewRotation } from '@cuberoot/timer-ui/video/cube-replay-motion';
@@ -231,6 +231,7 @@ import {
   Flag,
   GestureWheel,
   ManualScrambleQueueEditor,
+  focusManualScrambleEditor,
   SegmentTime,
   TimerDeviceCenter,
   TIMER_DEVICE_CENTER_LABELS,
@@ -636,6 +637,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const wcaMarksCacheRef = useRef(new Map<string, TimerWcaScrambleMarksResponse>());
   const wcaMarksRequestsRef = useRef(new Map<string, Promise<TimerWcaScrambleMarksResponse>>());
   const [, refreshWcaMarks] = useState(0);
+  const manualScrambleInput = useRef<HTMLTextAreaElement>(null);
   const [scrambleSource, setScrambleSource] = useState<ScrambleSource>(DEFAULT_TIMER_SCRAMBLE_SOURCE);
   const [scrambleHistory, setScrambleHistory] = useState<ScrambleHistory<MobileScrambleHistoryEntry>>({
     list: [],
@@ -819,8 +821,14 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const manualScrambles = store?.settings.manualScrambles ?? '';
   const scramble222Mode = store?.settings.scramble222Mode ?? 'optimal';
   const scramble222Type = store?.settings.scramble222Type ?? 'full';
-  const practiceContents = useMemo(() => timerPracticeContents(activeEvent), [activeEvent]);
-  const practiceContent = selectedTimerPracticeContent(practiceContents, activeEvent, scramble222Type, null);
+  const [pendingMenuEvent, setPendingMenuEvent] = useState<EventId | null>(null);
+  const pendingMenuEventRef = useRef<EventId | null>(null);
+  const menuEvent = pendingMenuEvent ?? activeEvent;
+  const practiceContents = useMemo(() => timerPracticeContents(menuEvent), [menuEvent]);
+  const [pendingPractice, setPendingPractice] = useState<{
+    entry: TimerPracticeContent; method: 'train' | 'memo' | 'recognize'; select: boolean; route: string;
+  } | null>(null);
+  const practiceContent = pendingPractice?.entry ?? selectedTimerPracticeContent(practiceContents, menuEvent, scramble222Type, null);
   const byStepsSettings: TimerByStepsSettings = {
     genByStepsOn: store?.settings.genByStepsOn ?? DEFAULT_TIMER_BY_STEPS_SETTINGS.genByStepsOn,
     genStepsMetric: store?.settings.genStepsMetric ?? DEFAULT_TIMER_BY_STEPS_SETTINGS.genStepsMetric,
@@ -3956,7 +3964,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   }, [announce, copy.finishAttemptFirst, invalidateCurrentScramble, sourceControlsEnabled, updateSettings]);
 
   const updateScramble222Type = useCallback((type: Scramble222Type) => {
-    if (!sourceControlsEnabled) {
+    if (!sourceControlsEnabled && pendingMenuEventRef.current === null) {
       announce(copy.finishAttemptFirst);
       return;
     }
@@ -4054,16 +4062,20 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     });
   }, [announce, applyStoreSnapshot, canSwitchScramble, copy.actionFailed, copy.finishAttemptFirst, invalidateCurrentScramble, recoverLatestStoreSnapshot, sourceControlsEnabled]);
 
+  const eventRequest = useRef<SnapshotRevision | null>(null);
   const selectTimerEvent = useCallback((id: string) => {
     const nextEvent = timerEventIdFromSelector(id);
-    if (!nextEvent || nextEvent === activeEvent) return;
+    if (!nextEvent || nextEvent === (pendingMenuEventRef.current ?? activeEvent)) return;
     if (timer.machine.phase === 'running') {
       announce(copy.finishAttemptFirst);
       return;
     }
-    if (!beginTimerContextMutation()) return;
+    if (pendingMenuEventRef.current === null && !beginTimerContextMutation()) return;
+    pendingMenuEventRef.current = nextEvent;
+    setPendingMenuEvent(nextEvent);
     timer.cancelArm();
     const revision = storeSnapshotGateRef.current.beginMutation();
+    eventRequest.current = revision;
     void repository.selectEvent(nextEvent).then((data) => {
       const committed = storeSnapshotGateRef.current.commitIfLatest(revision, data, (latest) => {
         invalidateCurrentScramble();
@@ -4077,8 +4089,11 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       }
     }).catch(async () => {
       await recoverLatestStoreSnapshot(revision).catch(() => undefined);
-      announce(copy.actionFailed);
+      if (eventRequest.current === revision) announce(copy.actionFailed);
     }).finally(() => {
+      if (eventRequest.current !== revision) return;
+      pendingMenuEventRef.current = null;
+      setPendingMenuEvent(null);
       endTimerContextMutation();
     });
   }, [activeEvent, announce, applyStoreSnapshot, beginTimerContextMutation, copy.actionFailed, copy.finishAttemptFirst, endTimerContextMutation, invalidateCurrentScramble, recoverLatestStoreSnapshot, smartCube, timer]);
@@ -4092,8 +4107,16 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     const params = new URLSearchParams({ event: activeEvent, training: pathname });
     for (const [key, value] of new URLSearchParams(search)) params.set(`train.${key}`, value);
     if (method !== 'recognize') params.set('train.mode', method === 'memo' ? 'memo' : 'recap');
-    openToolsRoute(`/timer?${params}`);
+    setPendingPractice({ entry, method, select, route: `/timer?${params}` });
   };
+  useEffect(() => {
+    if (!pendingPractice) return;
+    if (!timerVisible || view === 'settings' || !sourceControlsEnabled) { setPendingPractice(null); return; }
+    return afterTimerToolbarPaint(() => {
+      openToolsRoute(pendingPractice.route);
+      setPendingPractice(null);
+    });
+  }, [pendingPractice, timerVisible, view, sourceControlsEnabled, openToolsRoute]);
   const choosePracticeContent = (id: string) => {
     if (!sourceControlsEnabled) return;
     const entry = practiceContents.find(item => item.id === id);
@@ -5268,7 +5291,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
                         showArrow={false}
                         combineScrambleTypes
                         dataNoTimer
-                        disabled={timer.machine.phase === 'running' || timerContextMutationBusy}
+                        disabled={timer.machine.phase === 'running' || (timerContextMutationBusy && pendingMenuEvent === null)}
                         groups={eventPickerGroups}
                         onOpenChange={handleTimerOverlayOpenChange}
                         onSelect={id => {
@@ -5278,14 +5301,14 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
                         open={openOverlay === TIMER_OVERLAY_IDS.puzzlePicker}
                         puzzleLabel={copy.puzzle}
                         scrambleTypeLabel={copy.scrambleType}
-                        selectedEvent={activeEvent}
+                        selectedEvent={menuEvent}
                       />}
                     content={<TimerPracticeContentPicker nativeMenu={host.nativeTimerEventMenu} entries={practiceContents} selectedId={practiceContent?.id}
                         label={practiceContent?.title[language] ?? (language === 'zh' ? '请选择' : 'Choose content')}
                         disabled={!sourceControlsEnabled} language={language} onSelect={choosePracticeContent}
                         open={openOverlay === TIMER_OVERLAY_IDS.practiceContent} onOpenChange={handleTimerOverlayOpenChange} />}
                     method={practiceContent && (practiceContent.runPath || practiceContent.recognizePath) && <TimerPracticeMethodPicker nativeMenu={host.nativeTimerEventMenu}
-                        value="train" recall={!!practiceContent.runPath} recognize={!!practiceContent.recognizePath}
+                        value={pendingPractice?.method ?? 'train'} recall={!!practiceContent.runPath} recognize={!!practiceContent.recognizePath}
                         disabled={!sourceControlsEnabled} language={language}
                         open={openOverlay === TIMER_OVERLAY_IDS.practiceMethod}
                         onOpenChange={open => handleTimerOverlayOpenChange(open, { id: TIMER_OVERLAY_IDS.practiceMethod, reason: 'trigger' })}
@@ -5294,6 +5317,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
                         showArrow={false}
                         language={language}
                         trainingItems={practiceContent?.selectPath ? [{ value: 'cases', label: language === 'zh' ? '选定情况' : 'Selected cases' }] : []}
+                        trainingValue={pendingPractice?.select ? 'cases' : undefined}
                         onTrainingChange={() => { if (practiceContent) openPractice(practiceContent, 'train', true); }}
                         className="shell-scramble-source-select"
                         disabled={!sourceControlsEnabled}
@@ -5309,6 +5333,14 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
                         onChange={(source) => {
                           if (!sourceControlsEnabled) {
                             announce(copy.finishAttemptFirst);
+                            return;
+                          }
+                          if (source === 'manual') {
+                            focusManualScrambleEditor(manualScrambleInput, () => {
+                              if (scrambleSourceRef.current === source) return;
+                              invalidateCurrentScramble();
+                              setScrambleSource(source);
+                            }, host.focusManualScrambleInput);
                             return;
                           }
                           if (source === scrambleSourceRef.current) return;
@@ -5475,6 +5507,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
                     disabled={!sourceControlsEnabled}
                   >
                     <ManualScrambleQueueEditor
+                      inputRef={manualScrambleInput}
                       ariaLabel={copy.manualScrambles}
                       placeholder={TIMER_MANUAL_SCRAMBLE_EMPTY_COPY[language]}
                       onChange={updateManualScrambles}
@@ -5538,7 +5571,8 @@ digits: <SegmentTime text={timerText} />,
 interactive: scrambleReady,
 onContextMenu: (event) => event.preventDefault(),
 phase: timer.machine.phase,
-scrambleSlot: (
+// Fullscreen hides the source panel, including its manual queue editor.
+scrambleSlot: (scrambleSource !== 'manual' || fullscreen) && (
                   <TimerScrambleStrip compact={store!.settings.compactScramble}
                     font={store!.settings.scrambleFont}
                     fontScale={store!.settings.scrambleFontScale}

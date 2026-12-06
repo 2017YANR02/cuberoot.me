@@ -1,4 +1,4 @@
-import { initializeTimerMenuAnchors, nativeDifficulty, presentTimerMenu } from './native-timer-menu';
+import { focusManualScrambleInput, initializeTimerMenuAnchors, nativeDifficulty, presentTimerMenu } from './native-timer-menu';
 import { nativeVideoReview } from './native-video-review';
 import { installBackGestureMotion } from './back-gesture-motion';
 import { primaryNavigation } from './primary-navigation';
@@ -42,6 +42,7 @@ if (hasTimerMenu) void initializeTimerMenuAnchors();
 
 export const capacitorHost: InstalledAppHost = {
   nativeDifficulty: isIos && Capacitor.isPluginAvailable('TimerDifficulty') ? nativeDifficulty : undefined,
+  focusManualScrambleInput: hasTimerMenu ? focusManualScrambleInput : undefined,
   nativeTimerEventMenu: hasTimerMenu ? presentTimerMenu : undefined,
   videoReviewProcessing: isIos || platform === 'android' ? nativeVideoReview : undefined,
   videoReviewOrigin: import.meta.env.DEV && location.hostname === '127.0.0.1' ? 'http://127.0.0.1:3000' : undefined,

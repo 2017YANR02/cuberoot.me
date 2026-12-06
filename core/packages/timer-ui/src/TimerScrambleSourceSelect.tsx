@@ -119,7 +119,10 @@ export function TimerScrambleSourceSelect<
   const close = useCallback((reason: TimerOverlayOpenReason, restoreFocus = false) => {
     setGroupId(null);
     changeOpen(false, reason);
-    if (restoreFocus) requestAnimationFrame(() => triggerRef.current?.focus());
+    if (restoreFocus) requestAnimationFrame(() => {
+      if (reason === 'select' && document.activeElement?.hasAttribute('data-manual-scramble-editor')) return;
+      triggerRef.current?.focus();
+    });
   }, [changeOpen]);
 
   const returnToGroups = useCallback(() => {

@@ -1,7 +1,23 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type RefObject } from 'react';
+import { flushSync } from 'react-dom';
+
+/** Mount and focus in the selection gesture, while mobile browsers can still open the keyboard. */
+export function focusManualScrambleEditor(field: RefObject<HTMLTextAreaElement | null>, open: () => void,
+  nativeFocus?: () => Promise<void>) {
+  flushSync(open);
+  const input = field.current;
+  if (!input || input.disabled) return;
+  const focusInput = () => {
+    input.focus();
+    if (input.value.length) input.setSelectionRange(0, input.value.length);
+  };
+  if (nativeFocus) void nativeFocus().catch(focusInput);
+  else focusInput();
+}
 
 export interface ManualScrambleQueueEditorProps {
   ariaLabel: string;
+  inputRef?: RefObject<HTMLTextAreaElement | null>;
   /** Edit in the scramble strip; Enter commits, Shift+Enter keeps queue editing. */
   inline?: boolean;
   disabled?: boolean;
@@ -19,6 +35,7 @@ export interface ManualScrambleQueueEditorProps {
  */
 export function ManualScrambleQueueEditor({
   ariaLabel,
+  inputRef,
   inline = false,
   disabled,
   placeholder,
@@ -31,6 +48,8 @@ export function ManualScrambleQueueEditor({
   return (
     <Wrapper className={inline ? "scramble-manual-inline" : "settings-row scramble-src-manual"} data-no-timer>
       <textarea
+        ref={inputRef}
+        data-manual-scramble-editor={inputRef ? '' : undefined}
         autoComplete="off"
         aria-label={ariaLabel}
         disabled={disabled}

@@ -10,6 +10,13 @@ import { TimerTools, type TimerToolsProps } from './TimerTools';
 import TimingSurface from './TimingSurface';
 import { useHostViewportLayout } from './host-viewport';
 
+/** Let the newly selected toolbar item paint before session I/O or trainer navigation. */
+export function afterTimerToolbarPaint(action: () => void): () => void {
+  let task: ReturnType<typeof setTimeout>;
+  const frame = requestAnimationFrame(() => { task = setTimeout(action, 0); });
+  return () => { cancelAnimationFrame(frame); clearTimeout(task); };
+}
+
 export interface TimerSoloControlsProps {
   project?: ReactNode;
   content?: ReactNode;
