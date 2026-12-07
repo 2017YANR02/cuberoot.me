@@ -8,6 +8,7 @@ export type ReplayRecording = {scramble: string; moves: import('@cuberoot/shared
 export type ReplayPracticeOrigin = {owner: string; solveKey: string; returnPath: string; recording?: ReplayRecording};
 export type ReplayReply = { origin?: ReplayPracticeOrigin; summary: ReconstructAssistantSummary; cases?: ReplayF2lCases; afterPractice?: boolean };
 export interface AssistantConversationSnapshot {
+  newChatMessageId?: string;
   replayDraft?: { question: string; report: ReplayReply };
   delivery?: {key:string;id:string;input:import('@cuberoot/shared/site-assistant').AssistantDurableInput};
   draft: string;
@@ -151,7 +152,7 @@ export function createAssistantConversations() {
     update(owner: string, id: string, snapshot: AssistantConversationSnapshot) {
       const current = read(owner);
       const found = current.conversations.find(item => item.id === id);
-      if (!found || (found.snapshot.draft === snapshot.draft && found.snapshot.images === snapshot.images && found.snapshot.turns === snapshot.turns && found.snapshot.conversationId === snapshot.conversationId && found.snapshot.delivery === snapshot.delivery && found.snapshot.replayDraft === snapshot.replayDraft)) return;
+      if (!found || (found.snapshot.draft === snapshot.draft && found.snapshot.images === snapshot.images && found.snapshot.turns === snapshot.turns && found.snapshot.conversationId === snapshot.conversationId && found.snapshot.delivery === snapshot.delivery && found.snapshot.newChatMessageId === snapshot.newChatMessageId && found.snapshot.replayDraft === snapshot.replayDraft)) return;
       write(owner, { ...current, conversations: current.conversations.map(item => item.id === id ? { ...item, snapshot } : item) });
     },
   };

@@ -70,6 +70,7 @@ import { assistantTurnHistory } from '@/lib/assistant-turn-history';
 import type { AssistantReference } from '@cuberoot/shared/site-assistant';
 import { replaceAssistantAlgorithm } from '@cuberoot/shared/site-assistant-algorithms';
 import { missingOverviewExamples } from '@/lib/assistant-algorithms';
+import type { AssistantMessageLocation } from '@/lib/assistant-message-search';
 import type { AssistantConversationSnapshot } from '@/lib/assistant-conversations';
 import { ALG_PUZZLES, getAlgSetMeta, type AlgCase } from '@cuberoot/shared/alg';
 
@@ -195,7 +196,7 @@ function HeaderMore({ overflow, title, href, onClick }: {
 
 interface Props {
   /** Reuse the same request/composer implementation inside the chat workspace. */
-  conversation?: { initial: AssistantConversationSnapshot; active: boolean; onChange: (snapshot: Partial<AssistantConversationSnapshot>) => void; owner: string; id: string; pending?: AssistantConversation['pending'] };
+  conversation?: { searchTarget?: AssistantMessageLocation; initial: AssistantConversationSnapshot; active: boolean; onChange: (snapshot: Partial<AssistantConversationSnapshot>) => void; owner: string; id: string; pending?: AssistantConversation['pending'] };
   workspaceEntry?: boolean;
   showChatLink?: boolean;
 
@@ -328,6 +329,7 @@ export default function LandingSearch({
   const pendingDelivery=useRef<{key:string;id:string;input:AssistantDurableInput}|undefined>(conversation?.initial.delivery);
   const [assistantStopping,setAssistantStopping]=useState(false);
   const [stopUnconfirmed,setStopUnconfirmed]=useState(false);
+  const stopRequest=useRef<{id:string;confirmed:boolean}|null>(null);
   const assistantConversation = useRef<string | null>(conversation?.initial.conversationId ?? null);
   const assistantRequest = useRef<AbortController | null>(null);
   const [assistantBusy, setAssistantBusy] = useState(false);
@@ -433,8 +435,13 @@ export default function LandingSearch({
     if(latestSnapshot.current.id===snapshot.conversationId && latestSnapshot.current.revision>snapshot.revision)return;
     latestSnapshot.current={id:snapshot.conversationId,revision:snapshot.revision};
     setQueueSnapshot(snapshot);
-    setAssistantStopping(snapshot.paused && !!snapshot.activeId);
+    const request=stopRequest.current;
     const pending=snapshot.messages.some(message=>message.state==='queued' || message.state==='running');
+    if(snapshot.paused || (!snapshot.activeId && !pending)) {
+      if(request?.id===snapshot.conversationId) request.confirmed=true;
+      setStopUnconfirmed(false);
+    }
+    setAssistantStopping(!!(request?.id===snapshot.conversationId && !request.confirmed) || snapshot.paused && !!snapshot.activeId);
     queueActivity.current=!!snapshot.activeId || (!snapshot.paused && pending);
     setAssistantBusy(queueActivity.current);
     const active=snapshot.messages.find(message=>message.id===snapshot.activeId);
@@ -445,7 +452,10 @@ export default function LandingSearch({
       const legacy=previous.filter(turn=>!turn.messageId || !ids.has(turn.messageId));
       return [...legacy,...snapshot.messages.map(message=>{
         const old=previous.find(turn=>turn.messageId===message.id);
-        const result=message.state==='completed' && old?.endState==='complete' && old.serverAnswerUpdatedAt===message.updatedAt?old.result:message.answer;
+        const sameAnswer=message.state==='completed' && old?.endState==='complete' && old.serverAnswerUpdatedAt===message.updatedAt;
+        // A resumed claim can temporarily clear its answer before the next chunk arrives.
+        const previousPartial=old?.partial && message.state!=='completed' && message.state!=='applied' ? old.result : undefined;
+        const result=sameAnswer ? old.result : message.answer ?? previousPartial;
         return {...old,messageId:message.id,question:message.input.question,images:message.input.images,references:message.input.references,
           createdAt:message.createdAt,requestId:message.requestId,result,progress:message.progress,
           serverAnswerUpdatedAt:message.updatedAt,deliveryState:message.state,deliveryError:message.error,targetId:message.targetId,
@@ -485,19 +495,30 @@ export default function LandingSearch({
   },[durableId,assistantUser?.uid,applyQueue,queueRefresh,conversation?.active]);
   const stopAssistant=useCallback(async()=>{
     const id=assistantConversation.current,uid=getAuthUser()?.uid;if(!id)return true;
+    if(stopRequest.current?.id===id)return false;
+    const request={id,confirmed:false};stopRequest.current=request;
     setAssistantStopping(true);setStopUnconfirmed(false);
     try {
       const snapshot=await assistantQueueRequest(id,'stop');
       setQueueRefresh(value=>value+1);
       if(id!==assistantConversation.current || getAuthUser()?.uid!==uid)return true;
+      request.confirmed=true;
       if(snapshot && 'messages' in snapshot)applyQueue(snapshot);
       return true;
-    } catch {setStopUnconfirmed(true);setAssistantStopping(false);return false;}
+    } catch {
+      if(id===assistantConversation.current && getAuthUser()?.uid===uid && !request.confirmed) {
+        setStopUnconfirmed(true);setAssistantStopping(false);setQueueRefresh(value=>value+1);
+      }
+      return request.confirmed;
+    } finally {if(stopRequest.current===request)stopRequest.current=null;}
   },[applyQueue]);
   const resumeAssistant=async()=>{
     const id=assistantConversation.current,uid=getAuthUser()?.uid;if(!id)return;
     try {const snapshot=await assistantQueueRequest(id,'resume');setQueueRefresh(value=>value+1);if(snapshot && 'messages' in snapshot && id===assistantConversation.current && getAuthUser()?.uid===uid)applyQueue(snapshot);}
-    catch(error){setAssistantError(error instanceof AssistantQueueError?error.code:'network');}
+    catch(error){
+      if(id===assistantConversation.current && getAuthUser()?.uid===uid)
+        setAssistantError(error instanceof AssistantQueueError?error.code:'network');
+    }
   };
   const closeAssistant=useCallback(()=>{submissionEpoch.current++;setAssistantDialog(false);},[]);
   const suggestedQuestion = assistantAllowed && workspaceEntry && !query.trim() && !currentChat?.snapshot.images.length
@@ -535,8 +556,10 @@ export default function LandingSearch({
     if(mode==='parallel' || queueSnapshot?.paused) {
       if((!question && !images.length) || question.length>SITE_ASSISTANT_QUESTION_MAX_LENGTH)return false;
       const id=crypto.randomUUID();
+      const firstMessageId=crypto.randomUUID();
       assistantConversations.create(owner,id);
-      const accepted=assistantConversations.submit(owner,id,question,images,crypto.randomUUID(),references);
+      assistantConversations.patch(owner,id,{newChatMessageId:firstMessageId});
+      const accepted=assistantConversations.submit(owner,id,question,images,firstMessageId,references);
       if(accepted)router.push(langPrefix+'/chat');
       return accepted;
     }
@@ -1288,11 +1311,11 @@ export default function LandingSearch({
         </div>
   );
 
-  const assistantView = <SiteAssistantDialog practiceChatId={conversation?.id} onAlgorithmChange={(index,artifact,card,expected,next)=>setAssistantTurns(turns=>turns.map((turn,i)=> {
+  const assistantView = <SiteAssistantDialog searchTarget={conversation?.searchTarget} practiceChatId={conversation?.id} onAlgorithmChange={(index,artifact,card,expected,next)=>setAssistantTurns(turns=>turns.map((turn,i)=> {
     if(i!==index || !turn.result) return turn;
     const result=replaceAssistantAlgorithm(turn.result,artifact,card,expected,next);
     return result===turn.result ? turn : {...turn,result};
-  }))} onAnswerRevealed={onAnswerRevealed} onBranch={index => { assistantConversations.branch(owner, crypto.randomUUID(), assistantTurns.slice(0, index + 1)); router.push(`${langPrefix}/chat`); }} searchResults={conversation?.active && query.trim() && !assistantBusy ? searchResults : undefined} embedded={!!conversation} active={conversation?.active ?? true} key={`${assistantUser?.uid ?? "guest"}:${assistantUser?.wcaId ?? ""}`} images={assistantImages} onImagesChange={setAssistantImages} provider={assistantProvider} providers={providers} onProviderChange={setAssistantProvider} thinking={assistantThinking} onThinkingChange={setAssistantThinking} lang={lang} draft={assistantDraft} onDraftChange={value => { rememberDraft(value); setAssistantDraft(value); }} authSendLabel={assistantAllowed ? undefined : authSendLabel} authPlaceholder={assistantAllowed ? undefined : authPlaceholder} authNotice={authNotice} onAuthSend={beginAssistantAuth} turns={assistantTurns} onFeedback={(id,value)=>setAssistantTurns(turns=>turns.map(turn=>turn.requestId===id?{...turn,feedback:value}:turn))} status={assistantStatus} busy={assistantBusy} stopping={assistantStopping} paused={queueSnapshot?.paused} recovering={queueSnapshot?.recovering} activeMessageId={queueSnapshot?.activeId} onResume={resumeAssistant} stopUnconfirmed={stopUnconfirmed} error={assistantError} onAsk={askAssistant} onStop={()=>{submissionEpoch.current++;void stopAssistant();}} onClose={closeAssistant} onNew={() => { submissionEpoch.current++; assistantConversation.current = null; setDurableId(null);setQueueSnapshot(undefined);pendingDelivery.current=undefined;setAssistantBusy(false);setAssistantStopping(false); setAssistantDraft(''); setAssistantImages([]); setAssistantTurns([]); setAssistantAnswer(null); setAssistantError(null); }} />;
+  }))} onAnswerRevealed={onAnswerRevealed} onBranch={index => { assistantConversations.branch(owner, crypto.randomUUID(), assistantTurns.slice(0, index + 1)); router.push(`${langPrefix}/chat`); }} searchResults={conversation?.active && query.trim() && !assistantBusy ? searchResults : undefined} embedded={!!conversation} active={conversation?.active ?? true} key={`${assistantUser?.uid ?? "guest"}:${assistantUser?.wcaId ?? ""}`} images={assistantImages} onImagesChange={setAssistantImages} provider={assistantProvider} providers={providers} onProviderChange={setAssistantProvider} thinking={assistantThinking} onThinkingChange={setAssistantThinking} lang={lang} draft={assistantDraft} onDraftChange={value => { rememberDraft(value); setAssistantDraft(value); }} authSendLabel={assistantAllowed ? undefined : authSendLabel} authPlaceholder={assistantAllowed ? undefined : authPlaceholder} authNotice={authNotice} onAuthSend={beginAssistantAuth} turns={assistantTurns} onFeedback={(id,value)=>setAssistantTurns(turns=>turns.map(turn=>turn.requestId===id?{...turn,feedback:value}:turn))} status={assistantStatus} busy={assistantBusy} stopping={assistantStopping} paused={queueSnapshot?.paused} recovering={queueSnapshot?.recovering} activeMessageId={queueSnapshot?.activeId} newChatMessageId={conversation?.initial.newChatMessageId} onResume={resumeAssistant} stopUnconfirmed={stopUnconfirmed} error={assistantError} onAsk={askAssistant} onStop={()=>{submissionEpoch.current++;void stopAssistant();}} onClose={closeAssistant} onNew={() => { submissionEpoch.current++; assistantConversation.current = null; setDurableId(null);setQueueSnapshot(undefined);pendingDelivery.current=undefined;setAssistantBusy(false);setAssistantStopping(false);setStopUnconfirmed(false); setAssistantDraft(''); setAssistantImages([]); setAssistantTurns([]); setAssistantAnswer(null); setAssistantError(null); }} />;
   if (conversation) return searchOnly ? null : assistantView;
 
   return (

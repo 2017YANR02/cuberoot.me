@@ -64,7 +64,7 @@ export const CATALOG: UtilEntry[] = [
   },
   {
     name: 'useAssistantProvider',
-    sig: 'useAssistantProvider(active: boolean): { providerForSend: () => Promise<AssistantProvider>; provider: AssistantProvider; setProvider: Dispatch<SetStateAction<AssistantProvider>>; openaiAvailable: boolean }',
+    sig: 'useAssistantProvider(active: boolean): { providerForSend: () => Promise<AssistantProvider>; provider: AssistantProvider; setProvider: Dispatch<SetStateAction<AssistantProvider>>; providers: AssistantProvider[]; openaiAvailable: boolean; refreshProviders: () => void }',
     imp: "import { useAssistantProvider } from '@/hooks/useAssistantProvider';",
     category: 'hook',
     zh: '在助手启用时查询 OpenAI 可用性，提供模型选择和发送时的服务确认。',
