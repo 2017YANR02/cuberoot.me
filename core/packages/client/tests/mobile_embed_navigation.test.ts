@@ -8,7 +8,8 @@ import { decodeMobileEmbedInit, decodeMobileEmbedSelectTab, decodeMobileEmbedOpe
   mobileEmbedOpenSettingsMessage, mobileEmbedAppearanceMessage, decodeMobileEmbedAppearance,
   mobileEmbedExternalMessage, mobileEmbedNavigationMessage } from '@cuberoot/shared/mobile-embed';
 import { DEFAULT_APPEARANCE_PREFERENCES } from '@cuberoot/shared/appearance';
-const state = vi.hoisted(() => ({ path: '/en/account', back: null as string | null, post: vi.fn() }));
+const state = vi.hoisted(() => ({ path: '/en/account', back: null as string | null, post: vi.fn(), replace: vi.fn() }));
+vi.mock('@/hooks/useEntryRouter', () => ({ useEntryRouter: () => ({ replace: state.replace }) }));
 vi.mock('next/navigation', () => ({ usePathname: () => state.path }));
 vi.mock('@/lib/auth-store', () => ({
   clearInstalledFrameSession: vi.fn(), getRolePreview: () => null,
@@ -19,6 +20,7 @@ vi.mock('@/i18n/tr', () => ({ tr: ({ en }: { en: string }) => en }));
 vi.mock('@/lib/entry-navigation', () => ({ readEntryNavigationBack: () => state.back, subscribeEntryNavigation: () => () => undefined }));
 vi.mock('@/components/AppLink', () => ({ default: ({ navigation: _nav, prefetch: _prefetch, ...props }: ComponentProps<'a'> & { navigation?: string; prefetch?: false }) => createElement('a', props) }));
 vi.mock('@/components/HomeLink', () => ({ default: ({ miniProgramTarget: _target, prefetch: _prefetch, ...props }: ComponentProps<'a'> & { miniProgramTarget?: string; prefetch?: false }) => createElement('a', { ...props, href: '/' }) }));
+import { restoreInstalledToolsHome } from '@/lib/installed-tools-home';
 import MobileEmbedBridge from '@/components/MobileEmbedBridge';
 import PageBackLink from '@/components/PageBackLink';
 import { openInstalledAccount, openInstalledAppearance, useInstalledShellNavigation } from '@/lib/installed-shell-navigation';
@@ -365,4 +367,31 @@ it('delegates scripted web popups to the host after trusted init', async () => {
   expect(open).toHaveBeenCalledOnce();
   window.open('about:blank', '_blank');
   expect(open).toHaveBeenCalledTimes(2);
+});
+
+it('returns a directly opened tool to the chosen locale without replacing the iframe', async () => {
+  window.name = 'cuberoot-mobile-tools';
+  await act(async () => root.render(createElement(MobileEmbedBridge)));
+  send(mobileEmbedInitMessage('tools'));
+  send(mobileEmbedBackMessage('tools', 'en'), parent, 'https://example.org');
+  expect(state.replace).not.toHaveBeenCalled();
+  send(mobileEmbedBackMessage('tools', 'en'));
+  expect(state.replace).toHaveBeenCalledExactlyOnceWith('/en');
+});
+
+it('restores only an earlier tools home in the same document and language', () => {
+  window.name = 'cuberoot-mobile-tools';
+  const entry = (path: string, key: string, sameDocument = true) => ({ url: new URL(path, location.origin).href, key, sameDocument });
+  const traverseTo = vi.fn(() => ({ committed: Promise.resolve(), finished: Promise.resolve() }));
+  vi.stubGlobal('navigation', { currentEntry: { index: 4, key: 'child' }, traverseTo, entries: () => [
+    entry('/zh', 'old', false), entry('/zh', 'home'), entry('/zh?guide=1', 'guide'),
+    entry('/zh/tutorial', 'tutorial'), entry('/zh/wca', 'child'), entry('/en', 'forward'),
+  ] });
+  expect(restoreInstalledToolsHome('/zh')).toBe(true);
+  expect(traverseTo).toHaveBeenCalledExactlyOnceWith('home');
+  expect(restoreInstalledToolsHome('/zh?guide=1')).toBe(false);
+  expect(restoreInstalledToolsHome('/en')).toBe(false);
+  expect(restoreInstalledToolsHome('https://example.org/zh')).toBe(false);
+  window.name = 'cuberoot-mobile-account';
+  expect(restoreInstalledToolsHome('/zh')).toBe(false);
 });

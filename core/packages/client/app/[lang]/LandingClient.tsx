@@ -6,6 +6,7 @@ import { useDouyinToolSurface } from '@/lib/douyin-content';
 import { douyinContentAvailable } from '@cuberoot/shared/douyin-content';
 import { isInstalledWebsiteSurface, isInstalledCommunityHref, useInstalledCommunityDisabled } from '@/lib/installed-content';
 
+import { rememberInstalledToolsHome } from '@/lib/installed-tools-home';
 import { useRetainedState } from '@/hooks/useRetainedState';
 import { useContentRefreshKey } from '@/hooks/useContentRefreshKey';
 import { usePageNoticeDismissals } from '@/hooks/usePageNoticeDismissals';
@@ -385,6 +386,9 @@ export default function LandingPage({ initialLayout = null }: { initialLayout?: 
     }
   };
   const [homeLayout, setHomeLayout] = useState(initialLayout);
+  useEffect(() => {
+    if (homeLayout) rememberInstalledToolsHome(<LandingPage initialLayout={homeLayout} />);
+  }, [homeLayout, user]);
   const cardOrders = homeLayout?.orders ?? {};
   const cardLocks = homeLayout?.locks ?? {};
   const locksLoaded = homeLayout !== null;

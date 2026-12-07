@@ -1445,6 +1445,9 @@ body:has(.landing-page) { --landing-content-max: 1100px; }
 .landing-widget > .landing-slot-message {
     animation: var(--home-content-reveal);
 }
+html[data-installed-surface="true"] .landing-page {
+    --home-content-reveal: none;
+}
 @keyframes home-content-reveal {
     from { opacity: 0; }
     to { opacity: 1; }

@@ -1,5 +1,6 @@
 'use client';
 
+import { useRetainedState } from '@/hooks/useRetainedState';
 import { useContentRefreshKey } from '@/hooks/useContentRefreshKey';
 
 // 每页顶部管理员通知条(维护中 / WIP / 已知 bug)。全站注入(见 app/[lang]/layout.tsx)。
@@ -95,7 +96,7 @@ export default function PageNoticeBar() {
   const douyin = useDouyinToolSurface();
   const key = pageKeyFromPathname(pathname || '/');
 
-  const [notices, setNotices] = useState<PageNotice[]>([]);
+  const [notices, setNotices] = useRetainedState<PageNotice[]>('page-notices:public', []);
   const { dismissed, dismiss } = usePageNoticeDismissals(notices);
   const [form, setForm] = useState<NoticeFormState | null>(null);
   const refreshKey = useContentRefreshKey(form === null);
@@ -105,7 +106,7 @@ export default function PageNoticeBar() {
     let active = true;
     fetchPageNotices().then(rows => { if (active) setNotices(rows); }).catch(() => {});
     return () => { active = false; };
-  }, [key, refreshKey]);
+  }, [key, refreshKey, setNotices]);
 
   // 写操作后用返回行就地更新，改动即时可见。
   const applyResult = (row: PageNotice) => {

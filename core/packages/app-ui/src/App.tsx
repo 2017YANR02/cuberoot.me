@@ -714,6 +714,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     tools: new Map(), account: new Map(),
   });
   const nextPreviewVisit = useRef(0);
+  const toolsHomeNavigation = useRef(false);
   const [webPreview, setWebPreview] = useState<Record<MobileEmbedSurface, { page: string; parent: string | null } | null>>({
     tools: null, account: null,
   });
@@ -2771,6 +2772,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       }
       const previousHref = webLastHrefRef.current[navigation.surface];
       webLastHrefRef.current[navigation.surface] = navigation.href;
+      if (navigation.surface === 'tools') toolsHomeNavigation.current = navigation.toolsHomeNavigation === true;
       if (host.listenDesktopNavigation && navigation.surface === 'tools') {
         const history = desktopToolsHistory.current;
         const index = history.lastIndexOf(navigation.href);
@@ -2866,6 +2868,13 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   }, [accountDetails, auth.session?.token, clearAccountSyncTimeout, syncAccountWebSession, webSurfaceRevision.account]);
 
   const returnToolsToHome = useCallback(() => {
+    const frame = webFrameRefs.current.tools?.contentWindow;
+    if (frame && webBridgeReadyRef.current.tools && toolsHomeNavigation.current) {
+      desktopToolsHistory.current = [];
+      frame.postMessage(mobileEmbedBackMessage('tools', language), SITE_ORIGIN);
+      return;
+    }
+    // Older website builds only understand a single-step back.
     setToolsEntryRoute(null);
     setWebSurfaceReloadUrl(previous => ({ ...previous, tools: installedWebEntryUrl(siteUrl(language), language) }));
     setWebSurfaceRevision(previous => ({ ...previous, tools: previous.tools + 1 }));

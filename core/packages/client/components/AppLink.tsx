@@ -2,6 +2,7 @@
 import { useDouyinToolSurface } from '@/lib/douyin-content';
 import { douyinContentAvailable } from '@cuberoot/shared/douyin-content';
 import NextLink from 'next/link';
+import { isToolsHomePath, restoreInstalledToolsHome } from '@/lib/installed-tools-home';
 import { useParams } from 'next/navigation';
 import { useContext, useRef, useSyncExternalStore, type ComponentProps } from 'react';
 import { PlatformNavigationContext } from '@/lib/platform-navigation-context';
@@ -9,7 +10,7 @@ import { platformNavigationHref, platformPathname } from '@/lib/platform-navigat
 import { useTrainingHref } from '@/lib/training-host';
 import { currentEntryHref, entryNavigationHref, navigateVideoToolDocument, type EntryNavigationMode } from '@/lib/entry-navigation';
 import { LinkPendingIndicator } from '@/components/StartupStatus';
-import { isInstalledCommunityHref, isInstalledWebsiteSurface, useInstalledCommunityDisabled } from '@/lib/installed-content';
+import { isInstalledCommunityHref, installedWebsiteSurface, isInstalledWebsiteSurface, useInstalledCommunityDisabled } from '@/lib/installed-content';
 
 type Props = ComponentProps<typeof NextLink> & { navigation?: EntryNavigationMode; loadingOverlay?: boolean };
 
@@ -69,7 +70,9 @@ export default function AppLink({ href, navigation = 'push', prefetch = false, l
   // not replace the persistent workspace chrome with the site-wide overlay.
   const targetPath = typeof h === 'string' ? platformPathname(h) : '';
   const showLoadingOverlay = loadingOverlay ?? !(platform && (targetPath === '/platform' || targetPath.startsWith('/platform/')));
-  return <NextLink href={h} prefetch={prefetch} data-entry-navigation={navigation} {...props}
+  const toolsHome = installed && typeof h === 'string' && isToolsHomePath(h) && installedWebsiteSurface() === 'tools';
+  return <NextLink href={h} prefetch={toolsHome || prefetch} data-entry-navigation={navigation} {...props}
+    replace={props.replace ?? (toolsHome && navigation === 'return')}
     onClick={(event) => {
       props.onClick?.(event);
       clickedHref.current = event.currentTarget.getAttribute('href') ?? '';
@@ -78,6 +81,7 @@ export default function AppLink({ href, navigation = 'push', prefetch = false, l
       let cancelled = false;
       props.onNavigate?.({ preventDefault: () => { cancelled = true; event.preventDefault(); } });
       if (cancelled) return;
+      if (restoreInstalledToolsHome(clickedHref.current)) { event.preventDefault(); return; }
       const target = currentEntryHref(clickedHref.current, props.replace && navigation === 'push' ? 'replace' : navigation);
       if (navigateVideoToolDocument(target, props.replace)) event.preventDefault();
     }}>
