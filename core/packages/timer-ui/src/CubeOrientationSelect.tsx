@@ -90,7 +90,7 @@ export default function CubeOrientationSelect({
       label={triggerColors ? <CubeColorChip localize={tr} className="cube-orientation-chip" colors={triggerColors} /> : current?.triggerLabel ?? value}
       ariaLabel={ariaLabel ?? title ?? tr({ en: 'Cube orientation', zh: '魔方朝向' })}
       valueText={current?.textValue ?? value}
-      title={title}
+      triggerTooltip={title}
       triggerClassName={className}
     />
   );

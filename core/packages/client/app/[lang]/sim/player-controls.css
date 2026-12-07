@@ -317,7 +317,6 @@
 .sim-appearance-presets > :not(summary) { margin-top: 8px; }
 .sim-appearance-presets p { color: var(--muted-foreground); font-size: 12px; line-height: 1.5; margin-bottom: 6px; }
 .sim-appearance-presets p:empty { display: none; }
-.sim-puzzle-select.sim-preset-select { min-width: 0; max-width: 100%; align-self: flex-start; }
 .sim-preset-name { position: relative; max-width: 100%; }
 .sim-preset-name input {
   box-sizing: border-box;
@@ -331,7 +330,7 @@
 }
 @media (max-width: 767px) {
   .sim-appearance-presets .sim-player-tools > button,
-  .sim-appearance-presets .sim-preset-select { min-height: 44px; height: auto; }
+  .sim-appearance-presets .compact-select-trigger { min-height: 44px; height: auto; }
 }
 
 .sim-player-scramble {
@@ -391,13 +390,8 @@
 
 .sim-puzzle-toggles {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  gap: 6px 12px;
-}
-@media (max-width: 640px) {
-  .sim-puzzle-toggles {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: 6px 16px;
 }
 .sim-puzzle-toggles .sim-toggle {
   min-width: 0;
@@ -406,11 +400,14 @@
   justify-content: space-between;
   gap: 8px;
 }
-.sim-puzzle-toggles .sim-toggle > span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.sim-puzzle-toggles .sim-toggle > span { min-width: 0; }
+.sim-puzzle-toggles .sim-toggle .bool-toggle-label,
+.sim-puzzle-toggles .sim-toggle > span:not(.bool-toggle) {
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  overflow: visible;
+  text-overflow: clip;
 }
 /* 控件(PillToggle 开关 / 下拉)固定尺寸不被网格挤压,紧跟标签后 */
 .sim-puzzle-toggles .sim-toggle .pill-toggle,
@@ -981,6 +978,7 @@
 .sim-face-pick .sim-color-select {
   align-self: center;
 }
+.sim-color-settings .sim-face-pick .sim-color-select-trigger { justify-content: center; }
 /* 触发器 = 裸按钮,边框直接描在色块上(.sim-swatch-box 自带 border),不再套外框 */
 .sim-color-select-trigger {
   display: inline-flex;
@@ -1151,32 +1149,10 @@
 }
 
 .sim-keyboard-section {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: 6px;
-}
-/* 键盘行:左 = 虚拟键盘开关(图标 toggle),竖线,右 = 快捷键 / 恢复默认(文字动作按钮)。
-   上方 8px 间距原来自 .vkb-toggle 自带 margin-top,收编到行容器统一管。 */
-.sim-keyboard-switcher {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  margin-top: 8px;
-}
-.sim-keyboard-switcher .vkb-toggle {
-  margin-top: 0;
-}
-.sim-keyboard-toggles { display: contents; }
-.sim-keyboard-switcher .sim-keymap-open-btn,
-.sim-keyboard-switcher .reset-defaults-btn {
-  padding: 4px 10px;
-  font-size: 12px;
-}
-.sim-kb-sep {
-  width: 1px;
-  height: 16px;
-  background: var(--border-default);
 }
 .sim-qwerty-keypad {
   font-size: 12px;
@@ -1402,38 +1378,9 @@
   .sim-player-row--top > .sim-player-hlwrap { min-width: 0; }
   .sim-player-row--top > button { order: 2; flex-shrink: 0; padding-inline: 8px; }
   .sim-player-row--top > .sim-setup-preview { order: 1; }
-  .sim-keyboard-switcher .sim-keymap-open-btn,
-  .sim-keyboard-switcher .reset-defaults-btn,
   .sim-alg-tools .sim-player-tools > button,
   .sim-alg-tools .sim-toggle,
   .sim-alg-tools .sim-transform-select { font-size: 14px; }
-  .sim-keyboard-switcher {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
-  }
-  .sim-keyboard-switcher:has(.vkb-toggle) {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-  .sim-keyboard-toggles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .sim-keyboard-toggles .vkb-toggle { width: 100%; height: 44px; padding: 0; justify-content: center; }
-  .sim-keyboard-toggles .vkb-toggle svg { width: 18px; height: 18px; }
-  .sim-keyboard-switcher .sim-kb-sep { display: none; }
-  .sim-keyboard-switcher > button {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    height: 44px;
-    padding-inline: 4px;
-    text-align: center;
-  }
-  .sim-alg-tools > .sim-player-tools { row-gap: 16px; }
-  .sim-edit-tools,
-  .sim-edit-actions { display: grid; width: 100%; gap: 8px; }
-  .sim-edit-tools { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .sim-edit-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .sim-edit-tools > *,
-  .sim-edit-actions > * { min-width: 0; width: 100%; }
   .sim-alg-tools .sim-player-tools > button,
   .sim-alg-tools .sim-toggle,
   .sim-alg-tools .sim-transform-select {
@@ -1444,8 +1391,6 @@
   }
   /* Native selects share the tool typography; text inputs retain the iOS zoom guard. */
   .sim-alg-tools select.sim-transform-select { font-size: 14px !important; text-align: center; }
-  .sim-edit-tools > .sim-menu-select { grid-column: 1 / -1; margin-top: 8px; }
-  .sim-edit-tools .sim-menu-select .compact-select-trigger { width: 100%; min-height: 44px; justify-content: center; }
   .sim-stage-controls .playback-bar-btn,
   .sim-player button:not(.pill-toggle):not(.bool-toggle-label),
   .sim-float-close,
@@ -1481,14 +1426,40 @@
 .sim-appearance-presets[open] > summary::before,
 .sim-puzzle-debug[open] > summary::before { transform: rotate(45deg); }
 
-.sim-alg-tools { padding-block: 4px; }
+.sim-alg-tools { padding-block: 4px; container: alg-tools / inline-size; }
+.sim-alg-tools > .sim-player-tools { row-gap: 12px; }
+.sim-edit-tools,
+.sim-edit-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: 100%;
+  gap: 8px;
+}
+@container alg-tools (min-width: 540px) {
+  .sim-edit-tools,
+  .sim-edit-actions { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+.sim-edit-tools > *,
+.sim-edit-actions > * {
+  width: 100%;
+  min-width: 0;
+  justify-content: center;
+  box-sizing: border-box;
+}
+.sim-edit-tools .sim-transform-select { text-align: center; }
+.sim-edit-tools .compact-select-trigger {
+  width: 100%;
+  min-height: 34px;
+  justify-content: center;
+}
+.sim-edit-actions > .sim-toggle:last-child {
+  grid-column: 1 / -1;
+  justify-content: flex-end;
+}
 .sim-puzzle-section-title,
 .sim-appearance-presets > summary,
 .sim-puzzle-debug > summary { font-size: 13px; font-weight: 500; }
 .sim-puzzle-toggles > .sim-toggle { min-height: 36px; }
-@media (max-width: 480px) {
-  .sim-puzzle-toggles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
 
 .sim-puzzle-toggles .sim-toggle > .bool-toggle { width: 100%; justify-content: space-between; }
 
@@ -1528,7 +1499,6 @@
 .sim-view-settings .sim-orbit-pad { width: clamp(112px, 12vw, 160px); height: clamp(112px, 12vw, 160px); }
 .sim-preset-row.sim-player-tools { gap: 6px; }
 .sim-preset-row > .sim-preset-name { flex: 1 1 140px; }
-.sim-preset-row .sim-preset-select { align-self: center; }
 .sim-preset-row input { min-height: 34px; padding-block: 6px; font-size: 13px; }
 .sim-puzzle-toggles .sim-logo-setting > .sim-toggle { width: 100%; min-height: 36px; }
 .sim-puzzle-toggles .sim-toggle select {
@@ -1577,10 +1547,6 @@
 
 .sim-view-tools .playback-bar-btn,
 .sim-view-tools .compact-select-trigger.sim-player-mode { font-size: 14px; }
-.sim-puzzle-toggles > * { border-inline-end: 1px solid color-mix(in srgb, var(--border-default) 65%, transparent); padding-inline-end: 12px; }
-@media (max-width: 480px) {
-  .sim-puzzle-toggles > * { border-inline-end: 0; padding-inline-end: 0; }
-}
 
 /* Touch phones: secondary view/speed controls live in the existing settings
    popover, leaving one aligned transport row and a larger canvas. */
@@ -1830,4 +1796,64 @@
 .finger-guide-caption-text > span {
   font-size: clamp(16px, 1.5vw, 18px);
   color: color-mix(in srgb, var(--foreground) 76%, var(--background));
+}
+
+.sim-formula-match { color: var(--muted-foreground); font-size: 0.875rem; }
+.sim-formula-match summary { cursor: pointer; }
+.sim-formula-match details[open] > div { margin-block: 0.375rem; }
+.sim-formula-match code { color: var(--foreground); overflow-wrap: anywhere; }
+
+.sim-input-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow-x: auto;
+}
+.sim-input-toolbar > .sim-color-select { display: flex; align-self: center; }
+.sim-input-toolbar .sim-color-select-panel[popover] {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  width: 200px;
+  box-sizing: border-box;
+}
+.sim-input-toolbar .sim-color-select-trigger {
+  justify-content: center;
+  padding-inline: 3px;
+  white-space: nowrap;
+  min-width: 32px;
+  min-height: 44px;
+}
+.sim-input-toolbar > * { flex-shrink: 0; }
+.sim-input-toolbar .sim-keyboard-toggles { display: contents; }
+.sim-input-toolbar .vkb-toggle { margin: 0; min-width: 44px; padding: 0 3px; }
+.sim-input-toolbar .sim-toggle { padding-inline: 3px; }
+.sim-mark-keys {
+  display: flex;
+  gap: 2px;
+  min-width: 0;
+  overflow-x: auto;
+}
+.sim-player .sim-mark-keys button.vkb-popup-item {
+  flex: 1 0 auto;
+  min-width: 26px;
+  min-height: 44px;
+  padding-inline: 3px;
+  color: inherit;
+}
+@container (max-width: 420px) {
+  .sim-player .sim-mark-keys button.vkb-popup-item { font-size: 1rem; }
+}
+.sim-formula-match summary { display: flex; align-items: center; gap: 8px; }
+.sim-input-toolbar .vkb-toggle,
+.sim-input-toolbar .bool-toggle,
+.sim-input-toolbar .sim-color-select-trigger {
+  display: grid;
+  grid-template-rows: auto 22px;
+  place-items: center;
+  place-content: center;
+  row-gap: 3px;
+  min-height: 44px;
+  font-size: 13px;
+  line-height: 20px;
 }

@@ -137,8 +137,8 @@ export async function exportSimVideo(opts: SimExportOptions): Promise<void> {
     const pct = Math.min(0.99, frameIndex / Math.max(1, totalEstimate));
     onProgress?.({
       phase: isZh
-        ? `${phaseZh} · ${fps.toFixed(0)} fps`
-        : `${phaseEn} · ${fps.toFixed(0)} fps`,
+        ? `${phaseZh} ${fps.toFixed(0)} fps`
+        : `${phaseEn} ${fps.toFixed(0)} fps`,
       pct,
       framesDone: frameIndex,
       framesTotal: totalEstimate,

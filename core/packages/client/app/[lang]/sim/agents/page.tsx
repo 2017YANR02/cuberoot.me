@@ -85,7 +85,7 @@ export default function AgentReplayPage() {
       <p className="agents-run-controls">{t('本页回放一次真实实验；播放不会发起模型请求。两组均使用非思考模式，每个代理最多六次尝试。', 'A recorded real experiment. Playback makes no model requests. Both teams use non-thinking mode, with up to six attempts per agent.')}</p>
       <section className="agents-showcase" aria-label={t('AI 解魔方真实对比', 'Real AI cube comparison')}>
         <div className="agents-board-title">
-          <span>{t('四路并行 · 同题对比', 'FOUR AGENTS · ONE PUZZLE')}</span>
+          <span>{t('四路并行 同题对比', 'FOUR AGENTS ONE PUZZLE')}</span>
           <span className="agents-replay-label">{t('真实记录回放', 'RECORDED RUN')}</span>
         </div>
         <div className="agents-board" ref={board}>
@@ -141,12 +141,12 @@ export default function AgentReplayPage() {
         <a href={REFERENCE_URL} target="_blank" rel="noopener noreferrer">{t('视觉参考', 'Visual reference')}<ArrowUpRight size={14} /></a>
       </div>
       {run && <details className="agents-log"><MoreToggle as="summary">{t('查看本轮记录', 'Inspect this run')}</MoreToggle>
-        <p>{t('打乱', 'Scramble')}: <code>{run.scramble}</code> · {run.startedAt}</p>
+        <p>{t('打乱', 'Scramble')}: <code>{run.scramble}</code> {run.startedAt}</p>
         {run.teams.map(team => <div key={team.model}><h3>{team.name}</h3>
-          <p>{team.model} · {team.modelCalls} {t('次模型调用', 'model calls')} · {team.inputTokens} {t('输入', 'input')} / {team.outputTokens} {t('输出', 'output')} tokens</p>
+          <p>{team.model} {team.modelCalls} {t('次模型调用', 'model calls')} {team.inputTokens} {t('输入', 'input')} / {team.outputTokens} {t('输出', 'output')} tokens</p>
           {team.pricing && <p><a href={team.pricing.source} target="_blank" rel="noopener noreferrer">{t('本轮官方价格依据', 'Price reference for this run')}</a></p>}
           {team.agents.map((agent, index) => <div key={index}><b>{t('代理', 'Agent')} {index + 1}: {status(agent.status)}</b>
-            <ol>{agent.trials.map((trial, i) => <li key={i}><time>{(trial.atMs / 1000).toFixed(2)}s</time> <code>{trial.moves || '∅'}</code> · {trial.solved ? t('验证通过', 'Verified solved') : t(`${trial.correct}/8 角块归位`, `${trial.correct}/8 corners solved`)}</li>)}</ol>
+            <ol>{agent.trials.map((trial, i) => <li key={i}><time>{(trial.atMs / 1000).toFixed(2)}s</time> <code>{trial.moves || '∅'}</code> {trial.solved ? t('验证通过', 'Verified solved') : t(`${trial.correct}/8 角块归位`, `${trial.correct}/8 corners solved`)}</li>)}</ol>
           </div>)}
         </div>)}
       </details>}

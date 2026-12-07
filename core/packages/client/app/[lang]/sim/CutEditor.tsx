@@ -10,6 +10,7 @@
 // shape ∈ c/t/o/d/i, cutType ∈ f/v/e. Cut order is geometry-irrelevant (all cut
 // planes are collected then applied), so we group them by type for the UI.
 
+import { Tooltip } from '@/components/Tooltip';
 import { copyClipboardText } from '@/lib/clipboard';
 import { useMemo, useCallback } from 'react';
 import { X, Plus, Copy } from '@app-foundation/icons/lucide';
@@ -123,15 +124,14 @@ export default function CutEditor({
                     if (Number.isFinite(v)) setCutValue(i, v);
                   }}
                 />
-                <button
+                <Tooltip content={t('删除', 'Remove')}>{tip => <button {...tip}
                   type="button"
                   className="cut-del"
                   onClick={() => removeCut(i)}
                   aria-label={t('删除', 'Remove')}
-                  title={t('删除', 'Remove')}
                 >
                   <X size={14} />
-                </button>
+                </button>}</Tooltip>
               </div>
             ) : null,
           )}
@@ -154,15 +154,14 @@ export default function CutEditor({
           onChange={(e) => onChange(e.target.value)}
           aria-label={t('切割描述', 'Cut description')}
         />
-        <button
+        <Tooltip content={t('复制', 'Copy')}>{tip => <button {...tip}
           type="button"
           className="cut-del"
           onClick={copyDesc}
           aria-label={t('复制', 'Copy')}
-          title={t('复制', 'Copy')}
         >
           <Copy size={14} />
-        </button>
+        </button>}</Tooltip>
       </div>
     </div>
   );

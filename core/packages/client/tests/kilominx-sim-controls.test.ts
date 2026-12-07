@@ -154,7 +154,7 @@ describe('Kilominx simulator controls', () => {
   }
 
   function button(title: string) {
-    const element = host.querySelector<HTMLButtonElement>(`button[aria-label="${title}"], button[title="${title}"]`);
+    const element = Array.from(host.querySelectorAll('button')).find(el => (el.getAttribute('aria-label') ?? el.textContent?.trim()) === title) ?? null;
     expect(element, title).not.toBeNull();
     return element!;
   }
@@ -274,7 +274,7 @@ describe('Kilominx simulator controls', () => {
     expect({ setup: player.experimentalSetupAlg, alg: player.alg, anchor: player.experimentalSetupAnchor }).toEqual(original);
     expect(player.experimentalModel.animationTimelineLeavesRequest.set).not.toHaveBeenCalled();
     expect(player.play).not.toHaveBeenCalled();
-    expect(host.querySelector('button[title="Return to algorithm"]')).toBeNull();
+    expect(host.querySelector('.sim-preview-notice button')).toBeNull();
   });
 
   it('switches notation from current drafts atomically and keeps multi-letter moves intact while typing', async () => {
@@ -346,7 +346,7 @@ describe('Kilominx simulator controls', () => {
     const latestAlg = text('Solution');
     expect(latestAlg?.trimEnd()).toBe('U R2 DR');
     expect(algChanges).not.toHaveBeenCalled();
-    await act(async () => button('Copy this page link (with scramble / solution)').click());
+    await act(async () => button('Copy link').click());
     expect(copyLinks).toHaveBeenCalledExactlyOnceWith('DR2', latestAlg);
     expect(writeText).not.toHaveBeenCalled();
   });

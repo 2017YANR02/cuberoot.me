@@ -70,7 +70,7 @@ const getInitialHandLoad = () => INITIAL_HAND_LOAD;
 const noHandSubscription = () => () => {};
 
 /** The rig is created imperatively after settings are applied; subscribe once it exists. */
-function useHandsLoadState(world: World | null, enabled: boolean): HandsLoadState {
+export function useHandsLoadState(world: World | null, enabled: boolean): HandsLoadState {
   const [rig, setRig] = useState<HandsRig | null>(null);
   useEffect(() => {
     if (!world || !enabled) { setRig(null); return; }
@@ -86,6 +86,28 @@ function useHandsLoadState(world: World | null, enabled: boolean): HandsLoadStat
     rig?.getLoadState ?? getInitialHandLoad, getInitialHandLoad);
 }
 
+export function HandModelStatus({ handLoad, fullBody, onRetry, t }: {
+  handLoad: HandsLoadState;
+  fullBody: boolean;
+  onRetry: () => void;
+  t: (zh: string, en: string) => string;
+}) {
+  const loadingBody = handLoad.hands === 'ready' && fullBody;
+  const phase = loadingBody ? handLoad.body : handLoad.hands;
+  if (phase === 'ready' || phase === 'idle') return null;
+  return (
+    <div className="sim-hand-status">
+      {phase === 'error' ? <>
+        <span role="status">{loadingBody ? t('人物模型加载失败', 'Could not load the character') : t('手部模型加载失败', 'Could not load the hands')}</span>
+        <button type="button" onClick={onRetry}>{t('重试', 'Retry')}</button>
+      </> : <LoadingIndicator>
+        {phase === 'texturing' ? t('正在生成皮肤细节…', 'Preparing skin detail…')
+          : loadingBody ? t('人物模型加载中…', 'Loading character…') : t('手部模型加载中…', 'Loading hands…')}
+      </LoadingIndicator>}
+    </div>
+  );
+}
+
 const FACE_ORDER = ['U', 'L', 'F', 'R', 'B', 'D'] as const;
 const FACE_LABELS_ZH: Record<typeof FACE_ORDER[number], string> = {
   U: '顶', D: '底', L: '左', R: '右', F: '前', B: '后',
@@ -95,11 +117,13 @@ const FACE_LABELS_ZH: Record<typeof FACE_ORDER[number], string> = {
  *  trigger 普通态显当前色块、特殊态显特殊图标格;面板顶部一个特殊项 + 自定义取色 + 预设色板。
  *  选色 = 退出特殊模式并用该色;选特殊项 = 进特殊模式。 */
 function ModeColorSelect({
-  special = false, color, presets, specialTitle, specialSwatchClass,
+  special = false, floating = false, showLabel = false, color, presets, specialTitle, specialSwatchClass,
   onPickColor, onPickSpecial, title, t,
 }: {
   /** 特殊模式(镜面六色 / 内核原核)。不传 special 系列即退化成普通取色下拉(面色用)。 */
   special?: boolean;
+  floating?: boolean;
+  showLabel?: boolean;
   color: string;
   presets: string[];
   specialTitle?: string;
@@ -112,20 +136,23 @@ function ModeColorSelect({
   const specialSwatch = specialSwatchClass ? <span className={'sim-swatch-box ' + specialSwatchClass} /> : null;
   return (
     <SwatchPopup
+      floating={floating}
       title={title}
-      trigger={special && specialSwatch ? specialSwatch : <span className="sim-swatch-box" style={{ background: color }} />}
+      trigger={<>
+        {showLabel && <span>{title}</span>}
+        {special && specialSwatch ? specialSwatch : <span className="sim-swatch-box" style={{ background: color }} />}
+      </>}
     >
       {(close) => (
         <>
           {onPickSpecial && specialSwatch && (
-            <button
+            <Tooltip content={specialTitle ?? ''}>{tip => <button {...tip} aria-label={specialTitle}
               type="button"
               className={'sim-swatch' + (special ? ' active' : '')}
-              title={specialTitle}
               onClick={() => { onPickSpecial(); close(); }}
             >
               {specialSwatch}
-            </button>
+            </button>}</Tooltip>
           )}
           <SwatchCell
             color={color}
@@ -148,6 +175,26 @@ function ModeColorSelect({
   );
 }
 
+export function NailColorSelect({ color, onChange, t }: {
+  color: string;
+  onChange: (color: string) => void;
+  t: (zh: string, en: string) => string;
+}) {
+  return <ModeColorSelect
+    floating
+    showLabel
+    special={!color}
+    color={color || NAIL_DEFAULT_COLOR}
+    presets={NAIL_COLOR_PRESETS}
+    specialTitle={t('自然甲', 'Natural')}
+    specialSwatchClass="sim-swatch-nail-box"
+    onPickColor={onChange}
+    onPickSpecial={() => onChange('')}
+    title={t('指甲配色', 'Nail colour')}
+    t={t}
+  />;
+}
+
 function ColorRow({
   label, children, action, trailing, disabled, title,
 }: {
@@ -161,17 +208,17 @@ function ColorRow({
   title?: string;
 }) {
   return (
-    <div className={'sim-color-row' + (disabled ? ' sim-color-row--disabled' : '')} aria-disabled={disabled || undefined} title={title}>
+    <Tooltip content={title ?? ''}>{tip => <div {...tip} className={'sim-color-row' + (disabled ? ' sim-color-row--disabled' : '')} aria-disabled={disabled || undefined}>
       <span className="sim-color-row-label">{label}</span>
       {/* trailing(如「原核」开关)紧贴标签右侧,再到色块 */}
       {trailing}
       {action && (
-        <button type="button" className="sim-face-color-reset" onClick={action.onClick} title={action.title}>
+        <Tooltip content={action.title ?? ''}>{tip => <button {...tip} type="button" className="sim-face-color-reset" onClick={action.onClick}>
           {action.label}
-        </button>
+        </button>}</Tooltip>
       )}
       <div className="sim-swatch-list">{children}</div>
-    </div>
+    </div>}</Tooltip>
   );
 }
 
@@ -191,7 +238,7 @@ function PercentRow({
   title?: string;
 }) {
   return (
-    <div className={'sim-color-row sim-percent-row' + (disabled ? ' sim-color-row--disabled' : '')} aria-disabled={disabled || undefined} title={title}>
+    <Tooltip content={title ?? ''}>{tip => <div {...tip} className={'sim-color-row sim-percent-row' + (disabled ? ' sim-color-row--disabled' : '')} aria-disabled={disabled || undefined}>
       <span className="sim-color-row-label">{label}</span>
       <input
         type="range"
@@ -218,7 +265,7 @@ function PercentRow({
           return q;
         }}
       />
-    </div>
+    </div>}</Tooltip>
   );
 }
 
@@ -247,7 +294,7 @@ const UNIT_PITCH: SliderUnit = { to: (v) => (50 - v) * 1.8, from: (d) => 50 - d 
 
 export default function SimAppearancePanel({
   open = true, onToggle,
-  world,
+  world, handLoad,
   order, puzzleKind,
   renderer, onRendererChange,
   settings, onSettingsChange, transCore, bgSlot, t,
@@ -256,6 +303,7 @@ export default function SimAppearancePanel({
   open?: boolean;
   onToggle?: () => void;
   world: World | null;
+  handLoad: HandsLoadState;
   order: number;
   puzzleKind: SimPuzzle;
   renderer: 'cubing' | 'engine' | 'group';
@@ -274,11 +322,9 @@ export default function SimAppearancePanel({
   // by the current puzzle and renderer; unsupported controls stay out of the UI.
   const caps = resolveCaps(puzzleKind, renderer);
   const handsEnabled = caps.supports.hands && settings.hands === true;
-  const handLoad = useHandsLoadState(world, handsEnabled);
+  const skeletonVisible = caps.supports.handsSkeleton && settings.handsSkeleton === true;
+  const nailsVisible = !skeletonVisible && settings.showNails !== false;
   const fullBody = puzzleKind === 3 && settings.fullBody;
-  const loadPhase = handLoad.hands !== 'ready' ? handLoad.hands
-    : fullBody ? handLoad.body : 'ready';
-  const loadingBody = handLoad.hands === 'ready' && fullBody;
   const roomsActive = roomCubeActive(puzzleKind, settings.roomTheme) && caps.engineActive;
   // Rooms replace only the visible surface; keep the user's ordinary cube settings.
   if (roomsActive) Object.assign(caps.supports, {
@@ -624,69 +670,36 @@ export default function SimAppearancePanel({
               <Toggle label={t('箭头', 'Arrows')} value={settings.arrow} onChange={(v) => set('arrow', v)} disabled={roomsActive} title={hint(!roomsActive)} />
             )}
           </div>
-          {caps.supports.hands && (
+          {handsEnabled && (
             <div className="sim-hand-settings" role="group" aria-label={t('手部演示', 'Hand animation')}>
-              <Toggle label={t('手指', 'Hands')} value={settings.hands === true} onChange={(v) => set('hands', v)} />
-              {handsEnabled && <>
-                {(loadPhase === 'loading' || loadPhase === 'texturing' || loadPhase === 'error') && (
-                  <div className="sim-hand-status" role={loadPhase === 'error' ? 'status' : undefined}>
-                    {loadPhase === 'error' ? <>
-                      <span>{loadingBody ? t('人物模型加载失败', 'Could not load the character') : t('手部模型加载失败', 'Could not load the hands')}</span>
-                      <button type="button" onClick={() => world?.hands?.retryLoad()}>{t('重试', 'Retry')}</button>
-                    </> : <LoadingIndicator>
-                      {loadPhase === 'texturing' ? t('正在生成皮肤细节…', 'Preparing skin detail…')
-                        : loadingBody ? t('人物模型加载中…', 'Loading character…') : t('手部模型加载中…', 'Loading hands…')}
-                    </LoadingIndicator>}
-                  </div>
-                )}
-                <div className="sim-hand-toggles">
-                  <Toggle label={t('指甲', 'Nails')} value={settings.showNails} onChange={(v) => set('showNails', v)} />
-                  {puzzleKind === 3 && <Toggle label={t('全身人物', 'Full body')} value={settings.fullBody === true} onChange={(v) => set('fullBody', v)} />}
-                  {caps.supports.handsSkeleton && <Toggle label={t('骨架线条', 'Skeleton overlay')} value={settings.handsSkeleton} onChange={(v) => set('handsSkeleton', v)} />}
-                </div>
-                {settings.showNails && (<ColorRow
+                {nailsVisible && settings.nailColor && (<ColorRow
                   label={t('指甲配色', 'Nail colour')}
                 >
-                  <ModeColorSelect
-                    special={!settings.nailColor}
-                    color={settings.nailColor || NAIL_DEFAULT_COLOR}
-                    presets={NAIL_COLOR_PRESETS}
-                    specialTitle={t('自然甲', 'Natural')}
-                    specialSwatchClass="sim-swatch-nail-box"
-                    onPickColor={(c) => set('nailColor', c)}
-                    onPickSpecial={() => set('nailColor', '')}
-                    title={t('指甲配色', 'Nail colour')}
-                    t={t}
-                  />
-                  {settings.nailColor !== '' && (
-                    <>
-                      <span className="sim-face-pick">
-                        <span className="sim-swatch-label">{t('渐变', 'Tip')}</span>
-                        <ModeColorSelect
-                          special={!settings.nailColorTip}
-                          color={settings.nailColorTip || settings.nailColor}
-                          presets={NAIL_COLOR_PRESETS}
-                          specialTitle={t('无渐变', 'No gradient')}
-                          specialSwatchClass="sim-swatch-nail-off-box"
-                          onPickColor={(c) => set('nailColorTip', c)}
-                          onPickSpecial={() => set('nailColorTip', '')}
-                          title={t('渐变第二色(甲根 → 指尖)', 'Gradient tip colour (root → tip)')}
-                          t={t}
-                        />
-                      </span>
-                      <label className="sim-nail-shade">
-                        <span className="sim-swatch-label">{t('深浅', 'Depth')}</span>
-                        <input
-                          aria-label={t('甲油深浅', 'Nail colour depth')}
-                          type="range"
-                          min={0}
-                          max={100}
-                          value={settings.nailShade}
-                          onChange={(e) => set('nailShade', Number(e.target.value))}
-                        />
-                      </label>
-                    </>
-                  )}
+                  <span className="sim-face-pick">
+                    <span className="sim-swatch-label">{t('渐变', 'Tip')}</span>
+                    <ModeColorSelect
+                      special={!settings.nailColorTip}
+                      color={settings.nailColorTip || settings.nailColor}
+                      presets={NAIL_COLOR_PRESETS}
+                      specialTitle={t('无渐变', 'No gradient')}
+                      specialSwatchClass="sim-swatch-nail-off-box"
+                      onPickColor={(c) => set('nailColorTip', c)}
+                      onPickSpecial={() => set('nailColorTip', '')}
+                      title={t('渐变第二色(甲根 → 指尖)', 'Gradient tip colour (root → tip)')}
+                      t={t}
+                    />
+                  </span>
+                  <label className="sim-nail-shade">
+                    <span className="sim-swatch-label">{t('深浅', 'Depth')}</span>
+                    <input
+                      aria-label={t('甲油深浅', 'Nail colour depth')}
+                      type="range"
+                      min={0}
+                      max={100}
+                      value={settings.nailShade}
+                      onChange={(e) => set('nailShade', Number(e.target.value))}
+                    />
+                  </label>
                 </ColorRow>)}
                 {fullBody && (
                   <div className="sim-person-avatar">
@@ -716,7 +729,6 @@ export default function SimAppearancePanel({
                     {avatarError && <small role="alert">{avatarError}</small>}
                   </div>
                 )}
-              </>}
             </div>
           )}
           {/* 拼图结构调试；手部控件统一放在上方手部演示区域。 */}
@@ -731,7 +743,7 @@ export default function SimAppearancePanel({
               {!caps.flat && puzzleKind !== 2 && (<Toggle label={t('SMPL-X 全身', 'SMPL-X body')} value={settings.showSmplxBody === true} onChange={(v) => set('showSmplxBody', v)} disabled={caps.flat} title={hint(!caps.flat)} />)}
               {/* 挖块:仅当该拼图有「原生转动元素」(角/面/棱)可掀起时可选;NxN/SQ1 无单一会动块组,
                   cubing.js 拼图引擎未驱动 → 灰掉。 */}
-              {caps.supports.carve && (<label className={'sim-toggle' + (caps.supports.carve ? '' : ' sim-toggle--disabled')} title={hint(caps.supports.carve)}>
+              {caps.supports.carve && (<label className={'sim-toggle' + (caps.supports.carve ? '' : ' sim-toggle--disabled')}>
                 <span>{t('挖块', 'Carve')}</span>
                 <select
                   value={settings.debugCarve}
@@ -747,7 +759,7 @@ export default function SimAppearancePanel({
               {/* 隔离:只保留某类块、挖掉其余(挖块的反操作)。选项由 simCaps 各魔方声明的
                   isolate 列表驱动(目前仅齿轮:角/棱/中心 —— 中心块含核心骨架),未声明置灰。
                   选了某类后旁边出「编号」下拉:全部 / 第 1…count 个(用户要单独看一个块)。 */}
-              {caps.supports.isolate && (<label className={'sim-toggle' + (caps.supports.isolate ? '' : ' sim-toggle--disabled')} title={hint(caps.supports.isolate)}>
+              {caps.supports.isolate && (<label className={'sim-toggle' + (caps.supports.isolate ? '' : ' sim-toggle--disabled')}>
                 <span>{t('隔离', 'Isolate')}</span>
                 <select
                   value={settings.debugIsolate}
@@ -897,7 +909,6 @@ export default function SimAppearancePanel({
           </ColorRow>)}
           {caps.supports.pictureCube && (<div
             className={'sim-picture-setting' + (caps.supports.pictureCube ? '' : ' sim-picture-setting--disabled')}
-            title={hint(caps.supports.pictureCube)}
           >
             <div className="sim-toggle">
               <span>{t('图案魔方', 'Picture cube')}</span>

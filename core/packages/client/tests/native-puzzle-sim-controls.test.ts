@@ -159,7 +159,7 @@ describe('native PG simulator controls', () => {
   }
 
   function button(title: string) {
-    const element = host.querySelector<HTMLButtonElement>(`button[aria-label="${title}"], button[title="${title}"]`);
+    const element = Array.from(host.querySelectorAll('button')).find(el => (el.getAttribute('aria-label') ?? el.textContent?.trim()) === title) ?? null;
     expect(element, title).not.toBeNull();
     return element!;
   }
@@ -246,7 +246,7 @@ describe('native PG simulator controls', () => {
     expect(latest.trimEnd()).toBe(`${reduced}\n${spec.manual}`);
     expect(algChanges).not.toHaveBeenCalled();
     expect(() => parseNativePuzzleAlg(spec.id, latest)).not.toThrow();
-    await act(async () => button('Copy this page link (with scramble / solution)').click());
+    await act(async () => button('Copy link').click());
     expect(copyLinks).toHaveBeenCalledExactlyOnceWith(draftSetup, latest);
     expect(writeText).not.toHaveBeenCalled();
   });
@@ -279,7 +279,7 @@ describe('native PG simulator controls', () => {
     expect(settingsChanges).not.toHaveBeenCalled();
     await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label="Playback settings"]')!.click());
     expect(host.querySelector('button[aria-label="Anchor: keep the scramble start or the solve end fixed"]')?.textContent).toBe('End');
-    await act(async () => button('Copy this page link (with scramble / solution)').click());
+    await act(async () => button('Copy link').click());
     expect(copyLinks).toHaveBeenCalledExactlyOnceWith(nextSetup, nextAlg);
     expect(writeText).not.toHaveBeenCalled();
 
@@ -412,7 +412,7 @@ describe('native PG simulator controls', () => {
     expect({ setup: player.experimentalSetupAlg, alg: player.alg, anchor: player.experimentalSetupAnchor }).toEqual(original);
     expect(player.experimentalModel.animationTimelineLeavesRequest.set).not.toHaveBeenCalled();
     expect(player.play).not.toHaveBeenCalled();
-    expect(host.querySelector('button[title="Return to algorithm"]')).toBeNull();
+    expect(host.querySelector('.sim-preview-notice button')).toBeNull();
   });
 
   it.each(['Scramble', 'Solution'].flatMap((placeholder) => [0, 1].map((elapsedFrames) => ({ placeholder, elapsedFrames }))))(
@@ -527,7 +527,7 @@ describe('native scramble preview with the real detached Twisty model', () => {
   });
 
   function button(title: string) {
-    const element = host.querySelector<HTMLButtonElement>(`button[aria-label="${title}"], button[title="${title}"]`);
+    const element = Array.from(host.querySelectorAll('button')).find(el => (el.getAttribute('aria-label') ?? el.textContent?.trim()) === title) ?? null;
     expect(element, title).not.toBeNull();
     return element!;
   }

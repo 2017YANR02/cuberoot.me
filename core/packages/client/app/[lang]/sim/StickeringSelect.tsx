@@ -1,3 +1,4 @@
+import { Tooltip } from '@/components/Tooltip';
 import '@cuberoot/timer-ui/compact-select.css';
 
 // 按阶段展示色块下拉(twizzle edit 的 Stickering select,issue #27)。
@@ -193,10 +194,9 @@ export default function StickeringSelect({
         footer={isAdmin && order > 0 && !adminOpen ? () => (
           <div className="sim-stage-menu-heading">
             <span className="sim-stage-group">{t('阶段', 'Stickering')}</span>
-            <button type="button" className="sim-stage-edit-button" onClick={() => setAdminOpen(true)}
-              title={t('编辑', 'Edit')} aria-label={t('编辑', 'Edit')}>
+            <Tooltip content={t('编辑', 'Edit')}>{tip => <button {...tip} type="button" className="sim-stage-edit-button" onClick={() => setAdminOpen(true)} aria-label={t('编辑', 'Edit')}>
               <Settings size={14} />
-            </button>
+            </button>}</Tooltip>
           </div>
         ) : undefined}
         panelContent={isAdmin && adminOpen && order > 0 ? (
@@ -264,17 +264,15 @@ export default function StickeringSelect({
           {(close) => BADGE_FACE_ORDER.map((face) => {
             const title = t(`${CUBE_COLOR_NAMES[face].zh}底`, `${CUBE_COLOR_NAMES[face].en} base`);
             return (
-              <button
-                key={face}
+              <Tooltip key={face} content={title ?? ''}>{tip => <button {...tip}
                 type="button"
                 className={`sim-swatch${baseFace === face ? ' active' : ''}`}
-                title={title}
                 aria-label={title}
                 aria-pressed={baseFace === face}
                 onClick={() => { onOrientationChange?.(orientationForBottomFace(face)); close(); }}
               >
                 <CubeColorChip colors={CUBE_COLOR_LETTER_FOR_FACE[face]} faceColors={faceColors} />
-              </button>
+              </button>}</Tooltip>
             );
           })}
         </SwatchPopup>
@@ -299,29 +297,25 @@ export default function StickeringSelect({
             <option value="true">{t('格', 'sticker')}</option>
             <option value="false">{t('块', 'piece')}</option>
           </select>
-              <select
+              <Tooltip content={t('选择样式后点击贴纸或整块，已设置的位置保持原样', 'Choose a style, then click a sticker or piece; existing styles stay unchanged')}>{tip => <select {...tip}
                 className="sim-player-mode sim-player-stickering"
                 value={pick}
                 onChange={(e) => onPickChange?.(e.target.value as CustomBrush)}
-                title={t('选择样式后点击贴纸或整块，已设置的位置保持原样', 'Choose a style, then click a sticker or piece; existing styles stay unchanged')}
                 aria-label={t('画笔样式', 'Brush style')}
               >
                 {PICK_OPTIONS.map((o) => <option key={o.v} value={o.v}>{t(o.zh, o.en)}</option>)}
-              </select>
-              <select
+              </select>}</Tooltip>
+              <Tooltip content={t('尚未设置样式的贴纸怎么显示', 'How stickers without an applied style are drawn')}>{tip => <select {...tip}
                 className="sim-player-mode sim-player-stickering"
                 value={rest}
                 onChange={(e) => onRestChange?.(e.target.value as CustomTreatment)}
-                title={t('尚未设置样式的贴纸怎么显示', 'How stickers without an applied style are drawn')}
                 aria-label={t('未设置的贴纸', 'Unset stickers')}
               >
                 {REST_OPTIONS.map((o) => <option key={o.v} value={o.v}>{t(o.zh, o.en)}</option>)}
-              </select>
+              </select>}</Tooltip>
           {picked === 0 && <span className="sim-stickering-count">{t('点魔方选贴纸', 'Click a sticker')}</span>}
-          <button type="button" className="sim-stickering-clear sim-stickering-history" disabled={!canUndo} onClick={onUndo}
-            title={t('撤销画笔操作', 'Undo brush edit')} aria-label={t('撤销画笔操作', 'Undo brush edit')}><Undo2 size={14} /></button>
-          <button type="button" className="sim-stickering-clear sim-stickering-history" disabled={!canRedo} onClick={onRedo}
-            title={t('重做画笔操作', 'Redo brush edit')} aria-label={t('重做画笔操作', 'Redo brush edit')}><Redo2 size={14} /></button>
+          <Tooltip content={t('撤销画笔操作', 'Undo brush edit')}>{tip => <button {...tip} type="button" className="sim-stickering-clear sim-stickering-history" disabled={!canUndo} onClick={onUndo} aria-label={t('撤销画笔操作', 'Undo brush edit')}><Undo2 size={14} /></button>}</Tooltip>
+          <Tooltip content={t('重做画笔操作', 'Redo brush edit')}>{tip => <button {...tip} type="button" className="sim-stickering-clear sim-stickering-history" disabled={!canRedo} onClick={onRedo} aria-label={t('重做画笔操作', 'Redo brush edit')}><Redo2 size={14} /></button>}</Tooltip>
           {picked > 0 && (
             <button
               type="button"

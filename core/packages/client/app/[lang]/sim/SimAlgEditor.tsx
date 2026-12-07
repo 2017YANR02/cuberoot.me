@@ -1,5 +1,6 @@
 'use client';
 
+import { Tooltip } from '@/components/Tooltip';
 import type { ReactNode, RefObject } from 'react';
 import { AlgorithmInputRow, type SimAlgHighlightSpan } from '@/components/AlgorithmInputRow';
 import type { ComponentProps } from 'react';
@@ -52,7 +53,7 @@ export default function SimAlgEditor({
     <>
       {scramble.previewing && <div className="sim-preview-notice" role="status">
         <span>{t('正在预览打乱', 'Previewing scramble')}</span>
-        <button type="button" onClick={scramble.onRestore} title={t('返回公式', 'Return to algorithm')}>{t('返回公式', 'Return to algorithm')}</button>
+        <Tooltip content={t('返回公式', 'Return to algorithm')}>{tip => <button {...tip} type="button" onClick={scramble.onRestore}>{t('返回公式', 'Return to algorithm')}</button>}</Tooltip>
       </div>}
       <label className="sim-field-label" htmlFor={`${idPrefix}sim-setup`}>{t('初始状态', 'Initial state')}</label>
       <div className="sim-player-row sim-player-row--top">
@@ -79,39 +80,36 @@ export default function SimAlgEditor({
             onInput={(e) => setup.onInput(e.currentTarget)}
           />
         </div>
-        <button
+        <Tooltip content={t('随机打乱', 'Random scramble')}>{tip => <button {...tip}
           type="button"
           className="sim-player-scramble"
           onClick={scramble.onRandom}
           disabled={scramble.randomDisabled}
-          title={t('随机打乱', 'Random scramble')}
           aria-label={t('随机打乱', 'Random scramble')}
         >
           <Shuffle size={14} />
           <span>{t('随机', 'Random')}</span>
-        </button>
+        </button>}</Tooltip>
         {scramble.onDerive && (
-          <button
+          <Tooltip content={t('从下方解法反推最优打乱(云端，需登录)', 'Derive an optimal scramble from the solution below (cloud, sign-in required)')}>{tip => <button {...tip}
             type="button"
             className="sim-player-scramble"
             onClick={scramble.onDerive}
             disabled={scramble.busy || !alg.text.trim()}
-            title={t('从下方解法反推最优打乱(云端，需登录)', 'Derive an optimal scramble from the solution below (cloud, sign-in required)')}
             aria-label={t('反推最优打乱', 'Derive optimal scramble')}
           >
             {scramble.busy ? <Loader2 size={14} className="sim-spin" /> : <Search size={14} />}
-          </button>
+          </button>}</Tooltip>
         )}
-        <button
+        <Tooltip content={t('动画展示打乱', 'Animate scramble')}>{tip => <button {...tip}
           type="button"
           className="sim-player-scramble sim-setup-preview"
           onClick={scramble.onPreview}
           disabled={scramble.previewDisabled}
-          title={t('动画展示打乱', 'Animate scramble')}
           aria-label={t('动画展示打乱', 'Animate scramble')}
         >
           <Play size={14} />
-        </button>
+        </button>}</Tooltip>
       </div>
       {setupExtras}
       {scramble.status && (

@@ -440,8 +440,9 @@ export function applySettings(world: World, s: SimSettings, prev?: SimSettings):
   world.setHandsWanted(supports.hands && s.hands === true);
   world.setHandsFullBody(world.puzzleKind === 3 && supports.hands && s.hands === true && s.fullBody === true);
   world.setHandsAvatar(s.bodyAvatar, (s.bodyAvatarX - 50) / 100, (s.bodyAvatarY - 50) / 100, 2 ** ((s.bodyAvatarZoom - 50) / 50));
-  world.hands?.setSkeletonVisible(supports.handsSkeleton && s.handsSkeleton === true);
-  world.hands?.setNailsVisible(s.showNails !== false);
+  const skeletonVisible = supports.handsSkeleton && s.handsSkeleton === true;
+  world.hands?.setSkeletonVisible(skeletonVisible);
+  world.hands?.setNailsVisible(!skeletonVisible && s.showNails !== false);
   // 指甲配色(甲油):'' = 自然甲。rig 内部存最后值,手模晚加载时回放。
   world.hands?.setNailPolish(
     s.nailColor ? { color: s.nailColor, tip: s.nailColorTip || '', shade: s.nailShade ?? 50 } : null,
@@ -682,7 +683,7 @@ export function ValueField({ display, decimals, min, max, step, suffix, disabled
 
 export function Slider({ label, value, onChange, disabled, title, unit }: { label: string; value: number; onChange: (v: number) => void; disabled?: boolean; title?: string; unit?: SliderUnit }) {
   return (
-    <label className={'sim-slider' + (disabled ? ' sim-slider--disabled' : '')} aria-disabled={disabled || undefined} title={title}>
+    <Tooltip content={title ?? ''}>{tip => <label {...tip} className={'sim-slider' + (disabled ? ' sim-slider--disabled' : '')} aria-disabled={disabled || undefined}>
       <div className="sim-slider-row">
         <span>{label}</span>
         <ValueField
@@ -711,7 +712,7 @@ export function Slider({ label, value, onChange, disabled, title, unit }: { labe
         disabled={disabled}
         onChange={(e) => onChange(Number(e.target.value))}
       />
-    </label>
+    </label>}</Tooltip>
   );
 }
 
@@ -721,7 +722,7 @@ function PadNumberField({ label, value, onChange, unit, title }: {
   label: string; value: number; onChange: (v: number) => void; unit: SliderUnit; title?: string;
 }) {
   return (
-    <label className="sim-orbit-field" title={title}>
+    <Tooltip content={title ?? ''}>{tip => <label {...tip} className="sim-orbit-field">
       <span>{label}</span>
       <ValueField
         display={unit.to(value)}
@@ -736,7 +737,7 @@ function PadNumberField({ label, value, onChange, unit, title }: {
           return unit.to(clamped);
         }}
       />
-    </label>
+    </label>}</Tooltip>
   );
 }
 
@@ -762,6 +763,7 @@ export function OrbitPad({
   xUnit: SliderUnit; yUnit: SliderUnit;
   xTitle?: string; yTitle?: string;
 }) {
+  const t = useT();
   const padRef = useRef<HTMLDivElement>(null);
   const draggingRef = useRef(false);
 
@@ -821,7 +823,7 @@ export function OrbitPad({
 
   return (
     <div className="sim-orbit">
-      <div
+      <Tooltip content={t('拖动圆点，调整视角', 'Drag the dot to adjust the view')}>{tip => <div {...tip}
         ref={padRef}
         className="sim-orbit-pad"
         onPointerDown={onPointerDown}
@@ -832,8 +834,14 @@ export function OrbitPad({
       >
         <span className="sim-orbit-axis sim-orbit-axis-x" />
         <span className="sim-orbit-axis sim-orbit-axis-y" />
+        <span className="sim-orbit-directions" aria-hidden="true">
+          <span className="sim-orbit-top">{t('俯视', 'Above')}</span>
+          <span className="sim-orbit-left">{t('左侧', 'Left')}</span>
+          <span className="sim-orbit-right">{t('右侧', 'Right')}</span>
+          <span className="sim-orbit-bottom">{t('仰视', 'Below')}</span>
+        </span>
         <span className="sim-orbit-dot" style={{ left: `${leftPct}%`, top: `${topPct}%` }} />
-      </div>
+      </div>}</Tooltip>
       <div className="sim-orbit-fields">
         <PadNumberField label={xLabel} value={xValue} onChange={(v) => onChange(v, yValue)} unit={xUnit} title={xTitle} />
         <PadNumberField label={yLabel} value={yValue} onChange={(v) => onChange(xValue, v)} unit={yUnit} title={yTitle} />
@@ -844,9 +852,10 @@ export function OrbitPad({
 
 export function Toggle({ label, value, onChange, disabled, title, tooltip }: { label: string; value: boolean; onChange: (v: boolean) => void; disabled?: boolean; title?: string; tooltip?: string }) {
   const control = <BoolToggle label={label} value={value} onChange={onChange} disabled={disabled} />;
-  return tooltip
-    ? <Tooltip content={tooltip}>{tip => <span {...tip} className="sim-toggle">{control}</span>}</Tooltip>
-    : <span className="sim-toggle" title={title}>{control}</span>;
+  const description = tooltip ?? title;
+  return description
+    ? <Tooltip content={description}>{tip => <span {...tip} className="sim-toggle">{control}</span>}</Tooltip>
+    : <span className="sim-toggle">{control}</span>;
 }
 
 interface KeymapModalProps {
@@ -909,7 +918,7 @@ export function KeymapModal({ pocket = false, doubleClickReset = false, open, on
                       onClick={() => setEditingCode(editing ? null : code)}
                     >
                       <span className="sim-key-label">{keyLabel(code)}</span>
-                      <span className="sim-key-move">{m ? displayMove(m) : '·'}</span>
+                      <span className="sim-key-move">{m ? displayMove(m) : ''}</span>
                     </button>
                   );
                 })}

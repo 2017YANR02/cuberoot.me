@@ -139,8 +139,24 @@
   background: color-mix(in srgb, var(--foreground) 14%, transparent);
   pointer-events: none;
 }
-.sim-orbit-axis-x { left: 6px; right: 6px; top: 50%; height: 1px; }
-.sim-orbit-axis-y { top: 6px; bottom: 6px; left: 50%; width: 1px; }
+.sim-orbit-axis-x { left: 37px; right: 37px; top: 50%; height: 1px; }
+.sim-orbit-axis-y { top: 23px; bottom: 23px; left: 50%; width: 1px; }
+.sim-orbit-directions {
+  position: absolute;
+  inset: 5px;
+  display: grid;
+  grid-template: "top top top" auto "left . right" 1fr "bottom bottom bottom" auto / 1fr auto 1fr;
+  place-items: center;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  line-height: 1.2;
+  pointer-events: none;
+  user-select: none;
+}
+.sim-orbit-top { grid-area: top; }
+.sim-orbit-left { grid-area: left; justify-self: start; }
+.sim-orbit-right { grid-area: right; justify-self: end; }
+.sim-orbit-bottom { grid-area: bottom; }
 .sim-orbit-dot {
   position: absolute;
   width: 12px;

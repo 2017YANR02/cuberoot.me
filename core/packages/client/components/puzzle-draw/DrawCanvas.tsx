@@ -1,5 +1,6 @@
 'use client';
 
+import { Tooltip } from '@/components/Tooltip';
 import {
   createContext,
   useContext,
@@ -371,16 +372,14 @@ export function DrawCanvas({
     const transparent = color === DRAW_TRANSPARENT || color === 'transparent';
     const label = transparent ? t('透明', 'Transparent') : color;
     return (
-      <button
-        key={`${source}-${color}`}
+      <Tooltip key={`${source}-${color}`} content={label}>{tip => <button {...tip}
         type="button"
         className={`draw-canvas-swatch${transparent ? ' is-transparent' : ''}${selectedColor === color ? ' is-active' : ''}`}
         style={transparent ? undefined : { backgroundColor: color }}
         onClick={() => setSelectedColor(color)}
-        title={label}
         aria-label={label}
         aria-pressed={selectedColor === color}
-      />
+      />}</Tooltip>
     );
   };
 

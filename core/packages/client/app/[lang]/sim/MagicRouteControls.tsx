@@ -46,7 +46,7 @@ export default function MagicRouteControls({ cube, puzzle, valid, onRoute, onFol
       <button type="button" className="sim-player-scramble" disabled={busy || !valid || !cube?.canFold(1)} onClick={() => onFold(1)}>
         {tr('折一步', 'Fold one step')}
       </button>
-      <output aria-live="polite">{cube?.state.step ?? 0} / {magicStepCount(puzzle)}{cube?.complete ? ` · ${tr('完成', 'Complete')}` : ''}</output>
+      <output aria-live="polite">{cube?.state.step ?? 0} / {magicStepCount(puzzle)}{cube?.complete ? ` ${tr('完成', 'Complete')}` : ''}</output>
       <span style={{ flexBasis: '100%' }}>
         {valid
           ? tr('标准路线练习：F 前进一步，F′ 退回一步；也可拖动活动板片。包含必要的整体翻面。', 'Guided route: F advances one step, F′ retraces it. Drag a moving tile to fold. Includes whole-puzzle flips.')

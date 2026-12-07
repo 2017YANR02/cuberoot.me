@@ -2,6 +2,7 @@
 // 阶段菜单内的遮罩清单编辑器(仅管理员可见)。
 //
 // 标签与显隐用条目覆盖层；分组顺序、组内顺序与跨组归属一次保存完整布局。
+import { Tooltip } from '@/components/Tooltip';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Eye, EyeOff, Menu, Trash2, X } from '@app-foundation/icons/lucide';
 import { DndContext, closestCenter, PointerSensor, KeyboardSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
@@ -268,22 +269,20 @@ export default function SimMaskAdmin({
                     </label>
                     </div>
                     <div className="sim-mask-admin-row-actions">
-                    <button
+                    <Tooltip content={hidden ? t('取消隐藏', 'Show again') : t('隐藏', 'Hide')}>{tip => <button {...tip}
                       type="button" className="sim-mask-admin-icon" disabled={busy}
                       onClick={() => editRow(key, { hidden: !hidden })}
-                      title={hidden ? t('取消隐藏', 'Show again') : t('隐藏', 'Hide')}
                       aria-label={hidden ? t('取消隐藏', 'Show again') : t('隐藏', 'Hide')}
                     >
                       {hidden ? <EyeOff size={14} /> : <Eye size={14} />}
-                    </button>
-                    {key.startsWith(PRESET_PREFIX) && <button
+                    </button>}</Tooltip>
+                    {key.startsWith(PRESET_PREFIX) && <Tooltip content={t('删除', 'Delete')}>{tip => <button {...tip}
                       type="button" className="sim-mask-admin-icon" disabled={busy || !r}
                       onClick={() => removeRow(key)}
-                      title={t('删除', 'Delete')}
                       aria-label={t('删除', 'Delete')}
                     >
                       <Trash2 size={14} />
-                    </button>}
+                    </button>}</Tooltip>}
                     </div>
                   </SortableCard>
                 );
