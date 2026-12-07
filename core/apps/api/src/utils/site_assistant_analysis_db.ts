@@ -83,6 +83,9 @@ export async function runAnalysisQuery(call:{title:string;description:string;que
     const result=await execute(compiled,signal,goal);
     let truncated=result.rows.length>compiled.limit,characters=0;
     const rows:string[][]=[];
+    const displayRows:string[][]=[];
+    const personLabels = new Map<string,string>();
+    const cellLinks:Array<Array<string|null>>=[];
     for(const row of result.rows.slice(0,compiled.limit)) {
       const cells=compiled.columns.map(c=>{
         const raw=row[c.key]==null?'—':String(row[c.key]);
@@ -92,15 +95,43 @@ export async function runAnalysisQuery(call:{title:string;description:string;que
       });
       const size=JSON.stringify(cells).length;
       if(characters+size>9000){truncated=true;break;}
+      displayRows.push(cells.map((cell,i)=>{
+        const c=compiled.columns[i];
+        const name=c.competitorId && row['__name_'+c.key];
+        if (typeof name!=='string' || !name) return cell;
+        const label = displayCuberName(name,lang==='zh');
+        personLabels.set(cell,label);
+        return label;
+      }));
+      if (compiled.links.length || compiled.columns.some(c=>c.competitorId)) cellLinks.push(compiled.columns.map(col=>{
+        if (col.competitorId && /^\d{4}[A-Z]{4}\d{2}$/.test(String(row[col.key]))) return '/wca/persons/'+row[col.key];
+        const link = compiled.links.find(item=>item.column === col.key);
+        if (!link) return null;
+        const id = String(row[link.key] ?? '');
+        const valid = link.path === '/wca/persons/' ? /^\d{4}[A-Z]{4}\d{2}$/.test(id) : /^[a-zA-Z0-9_-]+$/.test(id);
+        return valid ? link.path+id : null;
+      }));
       rows.push(cells);characters+=size;
     }
     const id='analysis:'+createHash('sha256').update(JSON.stringify([compiled.sql,compiled.params])).digest('hex').slice(0,16);
     const label={zh:'现场计算',en:'Computed analysis'}[lang];
     const columns=compiled.columns.map(c=>({...c,...(c.countMeasure?{countUnit:analysisCountLabel(c.countMeasure,lang)}:{})}));
-    return {sources:[{id,title:call.title,href:ANALYSIS_DATASETS[compiled.datasets[0]].href,read:true}],
+    const wcaData=compiled.datasets.some(dataset=>['results','attempts','competitions'].includes(dataset));
+    const verified=goal && validation?.status==='program_checks_passed' && !validation.notes.length;
+    const metric=goal?.metric;
+    const scope=verified && wcaData && goal.time?.basis!=='reconstruction_date' ? [
+      metric && metric!=='other' && (metric==='dnf_rate' ? {zh:'DNF 率（DNF 次数除以有效还原与 DNF 的总次数）',en:'DNF attempts divided by successful and DNF attempts'}[lang] : analysisCountLabel(metric,lang)),
+      goal.event, ...goal.personIds.map(id=>personLabels.get(id) ?? id),
+      goal.location && [{host:{zh:'举办地',en:'Host'},nationality:{zh:'选手代表地区',en:'Representing'}}[goal.location.basis][lang],
+        ...('countryIds' in goal.location ? goal.location.countryIds : goal.location.continentIds)].join(' '),
+      goal.time && {zh:`比赛开始日期从 ${goal.time.from} 至 ${goal.time.before} 前`,
+        en:`Competition start dates from ${goal.time.from} to before ${goal.time.before}`}[lang],
+    ].filter(Boolean).join(' / ') : '';
+    return {sources:[{id,title:call.title,href:ANALYSIS_DATASETS[compiled.datasets[0]].href,read:true,
+      ...(scope && {statistics:{basis:scope,...(result.importedAt && {dataDate:result.importedAt.slice(0,10)})}})}],
       factualSummary:{zh:'现场计算结果见下表。',en:'The computed results are shown below.'}[lang],
-      artifacts:[{kind:'table',title:call.title,columns:columns.map(c=>c.countUnit && !c.label.includes(c.countUnit)?`${c.label} · ${c.countUnit}`:c.label),rows}],
-      evidence:{goal,actualQuery:compiled.plan,validation,description:call.description,datasets:compiled.datasets,importedAt:result.importedAt,columns,rows,truncated,returnedRows:rows.length,
+      artifacts:[{kind:'table',title:call.title,columns:columns.map(c=>c.countUnit && !c.label.includes(c.countUnit)?`${c.label} · ${c.countUnit}`:c.label),rows:displayRows,...(cellLinks.length?{cellLinks}:{})}],
+      evidence:{goal,actualQuery:compiled.plan,validation,description:call.description,datasets:compiled.datasets,importedAt:result.importedAt,columns,rows,...(personLabels.size && {personNames:Object.fromEntries(personLabels)}),truncated,returnedRows:rows.length,
         basis:label,instruction:'Review the actual query predicates and these rows against the question before finalizing. Description and column headings were authored by you; they do not prove the query implements that method. If a displayed total/denominator contradicts its components, correct the query and use only the corrected source ID; NEVER silently fix the number in prose while leaving a wrong table. Include derived rates/differences in the database query. These rows were computed before output limiting. State only the scope, units or denominator necessary to interpret the answer, once; keep the complete method in evidence. Imported WCA data is not live. Returned database aggregate/window values were computed BEFORE the output limit and remain valid for their actual query scope even if detail rows are truncated. Truncation alone does not invalidate those totals; do not replace a correct aggregate with a sum/count of visible rows. Never aggregate truncated rows or treat NULL as zero. Empty rows alone are not a zero count. Cite this analysis source; do not claim broader coverage than these projections.'},
     };
   } catch(error) {

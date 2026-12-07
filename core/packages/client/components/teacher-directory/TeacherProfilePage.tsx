@@ -2,8 +2,8 @@
 
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import {
-  TEACHER_IDENTITY_PRESETS, teacherIdentityCard, withTeacherIdentity, teacherWidgetSource, defaultTeacherProfileLayout, normalizeTeacherProfileLayout, isTeacherProfileCustomBlock, isTeacherProfileLink, teacherProfileBlockId, teacherCardImageIds,
-  type TeacherPhotoMeta, type TeacherProfileBlock, type TeacherProfileBuiltin, type TeacherProfileCustomBlock,
+  identityContentPlan, teacherIdentityCard, withTeacherIdentity, teacherWidgetSource, defaultTeacherProfileLayout, normalizeTeacherProfileLayout, isTeacherProfileCustomBlock, isTeacherProfileLink, teacherProfileBlockId, teacherCardImageIds,
+  type IdentityPhotoSlot, type GridColumns, type IdentityField, type TeacherIdentityCard, type TeacherPhotoMeta, type TeacherProfileBlock, type TeacherProfileBuiltin, type TeacherProfileCustomBlock,
 } from '@cuberoot/shared/platform';
 import { BrandIcon, type BrandIconName } from '@app-foundation/icons';
 import {
@@ -11,6 +11,7 @@ import {
   GraduationCap, Mail, MapPin, Phone, Share2, UserRound, ZoomIn,
 } from '@app-foundation/icons/lucide';
 import AppLink from '@/components/AppLink';
+import { CompactSelect } from '@/components/CompactSelect';
 import { ClearButton } from '@/components/ClearButton';
 import { EventIcon } from '@/components/EventIcon/EventIcon';
 import MoreToggle from '@/components/MoreToggle';
@@ -28,15 +29,15 @@ import { creatorProfileHrefForWcaId } from '@/lib/creator-profile';
 import { commerceMoney } from '@/lib/platform-commerce-format';
 import { courseCatalogDetails } from '@/lib/platform-course-catalog';
 import { eventDisplayName } from '@/lib/wca-events';
-import { teacherPortrait, teacherIdentityPhotos, teacherIdentityStylePhoto, teacherDirectoryPhoto, fetchMyTeacherDirectory, type DirectoryImage, type TeacherDirectoryEntry } from '@/lib/teacher-directory-api';
+import { teacherPortrait, teacherIdentityStylePhoto, fetchMyTeacherDirectory, type DirectoryImage, type TeacherDirectoryEntry } from '@/lib/teacher-directory-api';
 import {
   directoryContactGroups, directoryModeLabel, directoryProfileNames, directoryTagEvent, directoryWebsiteLabel,
   isDirectoryHttpUrl, localDirectoryTags, localDirectoryText, sortDirectoryTags, splitDirectoryBio,
 } from '@/lib/teacher-directory-presentation';
 import type { TeacherProfileCourse, TeacherProfileScript } from '@/lib/teacher-profile-data';
-import { identityLayout, identityPreset, identityStory, identityPhotoAspect, identityExtraAspect, type IdentityPhotoTarget, type TileSize } from '@/lib/teacher-bento-layout';
+import { applyTeacherPageDefaults, identityLayoutSpec, type TileSize } from '@/lib/teacher-bento-layout';
 import { photoAspects, pickBestPhotos, useTeacherPhotoMeta, type PhotoAspect } from '@/lib/teacher-bento-media';
-import { ClassicIdentityFrame, TeacherIdentityFace } from './TeacherIdentityFace';
+import { IdentityInput, TeacherIdentityFace, identityFieldLabels, type IdentityTextEditor } from './TeacherIdentityFace';
 import { TeacherWidgetContent } from './TeacherWidgetContent';
 import { TeacherBentoGrid, type BentoControls } from './TeacherBentoGrid';
 import { blockLabel, cardIcons, groups, hints } from './teacher-profile-blocks';
@@ -184,8 +185,12 @@ function PhotoLightbox({ photos, start, name, onClosed }: { photos: DirectoryIma
 type Sections = { courses?: TeacherProfileCourse[]; scripts?: TeacherProfileScript[] };
 type ProfilePreview = {
   bento?: BentoControls;
-  onIdentityPhoto?: (slot: IdentityPhotoTarget, aspect: PhotoAspect) => void;
-  renderBlock?: (block: TeacherProfileBlock, title: string, content: ReactNode) => ReactNode;
+  identity?: {
+    fields?: IdentityTextEditor;
+    onPhoto?: (slot: IdentityPhotoSlot, aspect: PhotoAspect) => void;
+    onHide: (field: 'intro' | 'specialties') => void;
+    onShow: (field: 'intro' | 'specialties') => void;
+  };
 };
 
 function isSmallTile(size?: TileSize) {
@@ -197,7 +202,7 @@ function isLargeTile(size?: TileSize) {
 }
 
 function CardGallery({ photos, name, open, aspects, captions = true }: {
-  photos: DirectoryImage[]; name: string; open: (index: number) => void; aspects?: PhotoAspect[]; captions?: boolean;
+  photos: DirectoryImage[]; name: string; open?: (index: number) => void; aspects?: PhotoAspect[]; captions?: boolean;
 }) {
   const t = useT();
   const lang = useLang();
@@ -208,10 +213,10 @@ function CardGallery({ photos, name, open, aspects, captions = true }: {
       const label = caption || t(`照片 ${index + 1}`, `Photo ${index + 1}`);
       return <figure key={image.id} data-photo-id={image.id}
         style={aspects && { '--gallery-photo-ratio': aspects[index]?.join(' / ') } as CSSProperties}>
-        <button type="button" className="teacher-profile-gallery-button" onClick={() => open(index)} aria-label={t(`放大${label}`, `Enlarge ${label}`)}>
+        {open ? <button type="button" className="teacher-profile-gallery-button" onClick={() => open(index)} aria-label={t(`放大${label}`, `Enlarge ${label}`)}>
           <img src={image.url} alt={caption || name} loading="lazy" decoding="async" />
           <ZoomIn size={17} className="teacher-profile-zoom" aria-hidden />
-        </button>
+        </button> : <div className="teacher-profile-gallery-button"><img src={image.url} alt="" /></div>}
         {captions && caption && <figcaption>{caption}</figcaption>}
       </figure>;
     })}
@@ -275,7 +280,8 @@ function CustomProfileBlock({ block, title, images, name, open, empty, size, pho
   const eyebrow = localDirectoryText(block.eyebrowZh ?? '', block.eyebrowEn ?? '', lang);
   const hasCaption = Boolean(title.trim() || body.trim() || eyebrow.trim() || label.trim() || block.icon || block.metric || href);
   const captionless = Boolean(embedType && (!hasCaption || (block.hideCaption && embedType !== 'audio' && embedType !== 'link')));
-  const media = source && <TeacherWidgetContent source={source} title={sourceTitle} captionTitle={Boolean(embedType && !captionless && title.trim())} />;
+  const media = source && <TeacherWidgetContent source={source} title={sourceTitle} captionTitle={Boolean(embedType && !captionless && title.trim())}
+    customCover={embedType && !audioArtwork ? photos[0]?.url : undefined} />;
   const image = embedType ? media : gallery || media;
   const details = embedType && <>
     {source?.type === 'map' && size?.shape !== 'compact' && size?.shape !== 'strip' &&
@@ -283,7 +289,7 @@ function CustomProfileBlock({ block, title, images, name, open, empty, size, pho
         <a className="teacher-card-link" href={source.href} target="_blank" rel="noreferrer">
           {t('打开地图', 'Open map')}<ArrowUpRight size={15} aria-hidden />
         </a></div>}
-    {(!size || large) && gallery && !audioArtwork && <div className="teacher-card-supplement">{gallery}</div>}
+    {(!size || large) && gallery && !audioArtwork && photos.length > 1 && <div className="teacher-card-supplement">{gallery}</div>}
   </>;
   const linkText = label || title || t('打开链接', 'Open link');
   const linkCopy = label || (!title ? linkText : '');
@@ -338,16 +344,21 @@ function PublicTeacherProfile({ profile, courses = [], scripts = [], preview }: 
   const name = t(names.zh, names.en) || t('你的名称', 'Your name');
   const storedLayout = normalizeTeacherProfileLayout(profile.profileLayout) ?? defaultTeacherProfileLayout();
   const movableIdentity = profile.kind === 'teacher';
-  const layout = movableIdentity ? withTeacherIdentity(storedLayout) : storedLayout;
+  const layout = movableIdentity ? withTeacherIdentity(applyTeacherPageDefaults(storedLayout)) : storedLayout;
   const courseId = layout.blocks.find(block => block.kind === 'courses')?.courseId;
   const displayedCourses = courseId ? courses.filter(course => course.id === courseId) : courses;
   const alternate = t(names.en, names.zh);
-  const location = localDirectoryText(profile.locationZh, profile.locationEn, lang);
-  const tags = sortDirectoryTags(localDirectoryTags(profile.specialtiesZh, profile.specialtiesEn, lang));
-  const { lead, body } = splitDirectoryBio(localDirectoryText(profile.descriptionZh, profile.descriptionEn, lang));
+  const editingCanvas = Boolean(preview?.bento);
+  const location = editingCanvas ? tr({ zh: profile.locationZh, en: profile.locationEn }, lang)
+    : localDirectoryText(profile.locationZh, profile.locationEn, lang);
+  const specialties = editingCanvas ? tr({ zh: profile.specialtiesZh, en: profile.specialtiesEn }, lang)
+    : localDirectoryTags(profile.specialtiesZh, profile.specialtiesEn, lang);
+  const tags = sortDirectoryTags(specialties);
+  const biography = editingCanvas ? tr({ zh: profile.descriptionZh, en: profile.descriptionEn }, lang)
+    : localDirectoryText(profile.descriptionZh, profile.descriptionEn, lang);
+  const { lead, body } = splitDirectoryBio(biography);
   const portrait = teacherPortrait(profile);
-  const identityPhotos = teacherIdentityPhotos(profile);
-  const photoMeta = useTeacherPhotoMeta([...profile.images, ...identityPhotos], layout.photoMeta);
+  const photoMeta = useTeacherPhotoMeta(profile.images, layout.photoMeta);
   const galleryPortrait = profile.images.find(image => image.kind === 'portrait');
   const gallery = profile.images.filter(image => image.id !== galleryPortrait?.id);
   const magazineCover = layout.template === 'magazine' && gallery.find(image => image.kind === 'teaching' || image.kind === 'organization');
@@ -368,12 +379,12 @@ function PublicTeacherProfile({ profile, courses = [], scripts = [], preview }: 
     const id = teacherProfileBlockId(block);
     if (!isTeacherProfileCustomBlock(block)) {
       const { title, visible } = builtins[block.kind];
-      return visible || preview?.renderBlock || preview?.bento ? [{ id, title, block, visible, content: null }] : [];
+      return visible || preview?.bento ? [{ id, title, block, visible, content: null }] : [];
     }
     const title = localDirectoryText(block.titleZh, block.titleEn, lang);
     const visible = Boolean(title || localDirectoryText(block.bodyZh, block.bodyEn, lang) || block.metric || block.href || block.icon
       || block.eyebrowZh || block.eyebrowEn || teacherWidgetSource(block.source ?? '') || teacherCardImageIds(block).some(imageId => profile.images.some(image => image.id === imageId)));
-    return visible || preview?.renderBlock || preview?.bento ? [{ id, title: title || tr(groups[block.kind].label, lang), block, visible,
+    return visible || preview?.bento ? [{ id, title: title || tr(groups[block.kind].label, lang), block, visible,
       content: <CustomProfileBlock block={block} title={title} images={profile.images} name={name} empty={!visible} open={(photos, index) => setOpenPhoto({ photos, index })} /> }] : [];
   });
   const indexSections = sections.filter(section => section.id !== 'identity');
@@ -396,47 +407,60 @@ function PublicTeacherProfile({ profile, courses = [], scripts = [], preview }: 
       onClick={share} aria-label={shareLabel}>{copiedKey === 'share' ? <Check size={18} aria-hidden /> : <Share2 size={18} aria-hidden />}</button>}</Tooltip>
     <TeacherProfileOwnerAction profileId={profile.id} />
   </>;
-  const identityFacts = (full = true, showCourseCount = false) => <>
+  const identityFacts = <>
     {location && <li><MapPin size={16} aria-hidden /><span>{location}</span></li>}
     <li><GraduationCap size={16} aria-hidden /><span>{directoryModeLabel(profile.teachingMode, lang)}</span></li>
-    {full && profile.wcaId && <li><PersonLink wcaId={profile.wcaId}>WCA {profile.wcaId}</PersonLink></li>}
-    {full && website && <li><Globe size={16} aria-hidden /><a href={website} target="_blank" rel="noreferrer">{directoryWebsiteLabel(website)}</a></li>}
-    {full && creator && <li><UserRound size={16} aria-hidden /><AppLink href={creator} prefetch={false}>{t('完整个人介绍', 'Full profile')}</AppLink></li>}
-    {showCourseCount && courses.length > 0 && <li><span>{t(`${courses.length} 门在线课程`, `${courses.length} online courses`)}</span></li>}
+    {profile.wcaId && <li><PersonLink wcaId={profile.wcaId}>WCA {profile.wcaId}</PersonLink></li>}
+    {website && <li><Globe size={16} aria-hidden /><a href={website} target="_blank" rel="noreferrer">{directoryWebsiteLabel(website)}</a></li>}
+    {creator && <li><UserRound size={16} aria-hidden /><AppLink href={creator} prefetch={false}>{t('完整个人介绍', 'Full profile')}</AppLink></li>}
   </>;
-  const publicBio = layout.blocks.some(block => block.kind === 'about');
   const IdentityTag = movableIdentity ? 'div' : 'aside';
   const identity = teacherIdentityCard(layout);
   const specialty = (tag: string) => {
     const event = directoryTagEvent(tag);
     return <>{event && <EventIcon event={event} aria-hidden />}{tag}</>;
   };
-  const renderIdentity = (size?: TileSize, expanded = false) => {
-    const composition = size && identityLayout(size, identity);
-    const slot = composition === 'essay' ? undefined : composition;
-    const aspect = size && slot ? identityPhotoAspect(slot, size) : undefined;
-    const story = identityStory(size, identity, publicBio, expanded);
-    const rich = expanded || size?.tier === 'xl';
-    const intro = story.showIntro ? (story.full ? [lead, body].filter(Boolean).join('\n\n') : lead || body) : '';
-    const primary = size ? slot && aspect && teacherIdentityStylePhoto(profile, slot, aspect, photoMeta) : portrait;
-    const editable = Boolean(preview?.bento);
-    const showPhoto = size
-      ? Boolean(slot && (primary || editable || slot === 'byline' || slot === 'compact'))
-      : TEACHER_IDENTITY_PRESETS[identityPreset(identity)].photo;
-    const extras = slot === 'showcase'
-      ? (identity?.showcaseExtras ?? []).filter(id => id !== primary?.id).map(id => teacherDirectoryPhoto(profile.images, id)) : [];
-    const gallery = extras.length > 0 && <CardGallery photos={extras} name={name} aspects={extras.map(() => identityExtraAspect)} captions={false}
-      open={index => setOpenPhoto({ photos: extras, index })} />;
-    return <TeacherIdentityFace name={name} alternate={size?.shape === 'strip' && !expanded ? '' : alternate}
-      portrait={primary} showPhoto={showPhoto} verified={profile.instructorStatus === 'active'}
-      facts={identityFacts(!size || rich || isLargeTile(size), Boolean(rich && !gallery))} editing={editable} fitContent={Boolean(size)}
-      intro={intro} specialties={story.showSpecialties ? tags : []} photoAspect={aspect}
-      uploadPortrait={preview?.bento?.selectedId === 'identity' && !primary && slot && aspect && preview?.onIdentityPhoto ? () => preview.onIdentityPhoto?.(slot, aspect) : undefined}
-      renderSpecialty={size ? specialty : undefined} gallery={gallery}
-      openPortrait={!editable && size && primary ? () => setOpenPhoto({ photos: [primary, ...extras], index: 0 }) : undefined} />;
+  const identityPreview = preview?.identity;
+  const renderIdentity = (size: TileSize, block: TeacherIdentityCard | undefined, columns: GridColumns) => {
+    const spec = identityLayoutSpec(size, block);
+    const slot = spec.photo.slot;
+    const primary = slot ? teacherIdentityStylePhoto({ ...profile, profileLayout: layout }, slot) : undefined;
+    const fields = identityPreview?.fields;
+    const placeholder = (label: string) => <span className="identity-preview-placeholder">{label}</span>;
+    const plan = identityContentPlan(size, block, { columns });
+    const shown = (field: IdentityField) => plan[field].state === 'shown';
+    const cityKey = tr({ zh: 'locationZh', en: 'locationEn' } as const, lang);
+    const wcaLabel = profile.wcaId ? `WCA ${profile.wcaId}` : t('添加 WCA ID', 'Add WCA ID');
+    const editableWca = fields && !fields.wcaIdReadOnly;
+    const wcaFact = shown('wcaId') && (profile.wcaId || editableWca) && <li data-identity-field="wcaId">
+      {editableWca ? <IdentityInput label={tr(identityFieldLabels.wcaId, lang)} value={fields.values.wcaId}
+        placeholder={t('添加 WCA ID', 'Add WCA ID')} maxLength={10} autoComplete="off" autoCapitalize="characters"
+        change={value => fields.change('wcaId', value)} />
+        : fields ? <span>{wcaLabel}</span> : <PersonLink wcaId={profile.wcaId}>{wcaLabel}</PersonLink>}
+    </li>;
+    const facts = <>
+      {shown('location') && (location || fields) && <li data-identity-field="location"><MapPin size={16} aria-hidden />{fields ? <IdentityInput label={tr(identityFieldLabels.location, lang)}
+        placeholder={t('添加所在城市', 'Add city')} value={fields.values[cityKey]} change={value => fields.change(cityKey, value)} /> : location ? <span>{location}</span> : placeholder(tr(identityFieldLabels.location, lang))}</li>}
+      {shown('teachingMode') && <li data-identity-field="teachingMode"><GraduationCap size={16} aria-hidden />{fields ? <CompactSelect ariaLabel={tr(identityFieldLabels.teachingMode, lang)}
+        label={directoryModeLabel(profile.teachingMode, lang)} value={profile.teachingMode} unstyledTrigger
+        triggerClassName="identity-inline-button"
+        items={(['both', 'online', 'in_person'] as const).map(value => ({ value, label: directoryModeLabel(value, lang) }))}
+        onChange={value => fields.change('teachingMode', value)} />
+        : <span>{directoryModeLabel(profile.teachingMode, lang)}</span>}</li>}
+      {wcaFact}
+    </>;
+    return <TeacherIdentityFace spec={spec} size={size} block={block} name={name} alternate={shown('alternate') ? alternate : ''}
+      portrait={primary} verified={profile.instructorStatus === 'active'}
+      facts={facts} fields={fields && { ...fields, alternateVisible: shown('alternate') }}
+      lead={shown('intro') ? biography : ''}
+      specialties={shown('specialties') ? tags : []}
+      showIntro={shown('intro')} showSpecialties={shown('specialties')}
+      onHide={fields ? identityPreview?.onHide : undefined} onShow={fields ? identityPreview?.onShow : undefined}
+      uploadPortrait={slot && identityPreview?.onPhoto ? ratio => identityPreview.onPhoto?.(slot, ratio) : undefined}
+      renderSpecialty={specialty}
+      openPortrait={!preview?.bento && primary ? () => setOpenPhoto({ photos: [primary], index: 0 }) : undefined} />;
   };
-  const identityFace = movableIdentity ? renderIdentity()
-    : <IdentityTag className={movableIdentity ? 'teacher-identity-card' : 'teacher-profile-identity'}>
+  const identityFace = !movableIdentity && <IdentityTag className="teacher-profile-identity">
     {!movableIdentity && cover}
     <div className="teacher-profile-portrait">
       <span aria-hidden>{[...name][0]?.toLocaleUpperCase() || <UserRound />}</span>
@@ -448,17 +472,16 @@ function PublicTeacherProfile({ profile, courses = [], scripts = [], preview }: 
       <h1>{name}</h1>
       {alternate && alternate !== name && <p>{alternate}</p>}
     </div>
-    <ul className="teacher-profile-facts">{identityFacts()}</ul>
+    <ul className="teacher-profile-facts">{identityFacts}</ul>
     <div className="teacher-profile-actions">
-      {hasContact && !preview?.renderBlock && <a className="teacher-profile-primary" href="#contact">{t('联系讲师', 'Contact instructor')}</a>}
+      {hasContact && <a className="teacher-profile-primary" href="#contact">{t('联系讲师', 'Contact instructor')}</a>}
       {!movableIdentity && publicActions}
     </div>
     {!movableIdentity && pageIndex}
   </IdentityTag>;
 
   const sectionContent: Record<TeacherProfileBuiltin, (size?: TileSize) => ReactNode> = {
-    identity: size => size ? renderIdentity(size) : movableIdentity
-      ? <ClassicIdentityFrame preset={identityPreset(identity)} tone={identity?.tone}>{identityFace}</ClassicIdentityFrame> : identityFace,
+    identity: () => identityFace,
     about: size => <>
       <div className="teacher-about-main">
         {(lead || isSmallTile(size) && body) && <p className="teacher-profile-lead" data-card-excerpt>{lead || body.split('\n')[0]}</p>}
@@ -484,38 +507,34 @@ function PublicTeacherProfile({ profile, courses = [], scripts = [], preview }: 
     scripts: size => <ul className="teacher-profile-scripts">{(isSmallTile(size) ? scripts.slice(0, 1) : scripts).map(script => <li key={script.id}>
       <AppLink href={`/teachers/scripts/${script.id}`} prefetch={false}>{localDirectoryText(script.titleZh, script.titleEn, lang)}<ArrowUpRight size={16} aria-hidden /></AppLink>
     </li>)}</ul>,
-    contact: size => {
-      const compact = isSmallTile(size);
-      const hasPrimary = direct.length > 0;
-      const methods = compact ? direct.slice(0, 1) : direct;
-      const links = compact ? hasPrimary || website ? [] : social.slice(0, 1) : social;
-      const showSite = website && (!compact || !hasPrimary);
+    contact: () => {
+      const hasMethods = direct.length > 0 || Boolean(note);
+      const hasLinks = Boolean(website) || social.length > 0;
+      const showGroupTitles = hasMethods && hasLinks;
       return <>
-        {(methods.length > 0 || note && (!compact || !hasPrimary && !website && !social.length)) && <div className="teacher-contact-methods">
-          {methods.length > 0 && <>
-            {!compact && <h3>{t('咨询方式', 'Get in touch')}</h3>}
-            <ul className="teacher-profile-contact-list">{methods.map(({ key, label, value, href }) => {
-              const field = t(label.zh, label.en);
-              const copied = copiedKey === key;
-              const copyLabel = copied ? t('已复制', 'Copied') : t(`复制${field}`, `Copy ${field}`);
-              return <li key={key}>
-                <span className="teacher-profile-contact-label"><ContactIcon kind={key} />{field}</span>
-                {href ? <a href={href} className="teacher-profile-contact-value">{value}</a> : <span className="teacher-profile-contact-value">{value}</span>}
-                <Tooltip content={copyLabel}>{trigger => <button {...trigger} className="teacher-profile-icon-button teacher-profile-copy-button" type="button" aria-label={copyLabel}
-                  onClick={() => void copy(value, key)}>{copied ? <>{copyLabel}<Check size={14} aria-hidden /></> : <Copy size={16} aria-hidden />}</button>}</Tooltip>
-              </li>;
-            })}</ul>
-          </>}
-          {note && (!compact || !hasPrimary && !website && !social.length) && <p className="teacher-profile-contact-note">{note}</p>}
+        {hasMethods && <div className="teacher-contact-methods">
+          {showGroupTitles && <h3>{t('咨询方式', 'Get in touch')}</h3>}
+          {direct.length > 0 && <ul className="teacher-profile-contact-list">{direct.map(({ key, label, value, href }) => {
+            const field = t(label.zh, label.en);
+            const copied = copiedKey === key;
+            const copyLabel = copied ? t('已复制', 'Copied') : t(`复制${field}`, `Copy ${field}`);
+            return <li key={key}>
+              <span className="teacher-profile-contact-label"><ContactIcon kind={key} />{field}</span>
+              {href ? <a href={href} className="teacher-profile-contact-value">{value}</a> : <span className="teacher-profile-contact-value">{value}</span>}
+              <Tooltip content={copyLabel}>{trigger => <button {...trigger} className="teacher-profile-icon-button teacher-profile-copy-button" type="button" aria-label={copyLabel}
+                onClick={() => void copy(value, key)}>{copied ? <>{copyLabel}<Check size={14} aria-hidden /></> : <Copy size={16} aria-hidden />}</button>}</Tooltip>
+            </li>;
+          })}</ul>}
+          {note && <p className="teacher-profile-contact-note">{note}</p>}
         </div>}
-        {(showSite || links.length > 0) && <div className="teacher-contact-links">
-          {!compact && <h3>{t('关注与主页', 'Links and social profiles')}</h3>}
+        {hasLinks && <div className="teacher-contact-links">
+          {showGroupTitles && <h3>{t('关注与主页', 'Links and social profiles')}</h3>}
           <ul className="teacher-profile-social">
-            {showSite && <li><a href={website} target="_blank" rel="noreferrer"><ContactIcon kind="website" />{t('个人网站', 'Website')}<ExternalLink size={13} aria-hidden /></a></li>}
-            {links.map(({ key, label, value, href }) => <li key={key}>
+            {website && <li><a href={website} target="_blank" rel="noreferrer"><ContactIcon kind="website" />{t('个人网站', 'Website')}<ExternalLink size={13} aria-hidden /></a></li>}
+            {social.map(({ key, label, value, href }) => <li key={key}>
               {href ? <a href={href} target="_blank" rel="noreferrer"><ContactIcon kind={key} />{t(label.zh, label.en)}<ExternalLink size={13} aria-hidden /></a>
-                : <button type="button" className="teacher-profile-social-copy" onClick={() => void copy(value, key)}><ContactIcon kind={key} />{t(label.zh, label.en)}
-                  <span>{value}</span>{copiedKey === key ? <Check size={15} aria-hidden /> : <Copy size={15} aria-hidden />}</button>}
+                : <button type="button" className="teacher-profile-social-copy" onClick={() => void copy(value, key)}><ContactIcon kind={key} /><span>{t(label.zh, label.en)}</span>
+                  <span className="teacher-profile-social-value">{value}</span>{copiedKey === key ? <Check size={15} aria-hidden /> : <Copy size={15} aria-hidden />}</button>}
             </li>)}
           </ul>
         </div>}
@@ -561,11 +580,11 @@ function PublicTeacherProfile({ profile, courses = [], scripts = [], preview }: 
             if (block.kind === 'scripts') return scripts.length > 1;
             if (block.kind === 'courses') return displayedCourses.length > 1;
             if (block.kind === 'teaching') return gallery.length > 1;
-            if (block.kind === 'contact') return direct.length + social.length + Number(Boolean(website)) + Number(Boolean(note)) > 1;
             return false;
           };
-          return { block, title, empty: !visible, hasMore, content: (size, expanded) => {
-            if (block.kind === 'identity') return renderIdentity(size, expanded);
+          return { block, title, empty: !visible, hasMore,
+            content: (size, expanded, columns) => {
+            if (block.kind === 'identity') return renderIdentity(size, identity, columns);
             const dimensions = expanded ? undefined : size;
             if (isTeacherProfileCustomBlock(block)) return <CustomProfileBlock block={block} title={localDirectoryText(block.titleZh, block.titleEn, lang)}
               images={profile.images} photoMeta={photoMeta} size={dimensions} name={name} empty={!visible} open={(photos, index) => setOpenPhoto({ photos, index })} />;
@@ -577,7 +596,6 @@ function PublicTeacherProfile({ profile, courses = [], scripts = [], preview }: 
           const body = isTeacherProfileCustomBlock(block) ? custom : sectionContent[block.kind]();
           const face = movableIdentity && block.kind !== 'identity' && !isTeacherProfileCustomBlock(block)
             ? <ProfileCard title={title}>{visible ? body : <p className="teacher-bento-hint">{tr(hints[block.kind], lang)}</p>}</ProfileCard> : body;
-          if (preview?.renderBlock) return preview.renderBlock(block, title, face);
           return <section key={id} id={id} className="teacher-profile-section" data-profile-section data-profile-kind={block.kind}
             data-tone={movableIdentity && block.kind !== 'identity' && block.kind !== 'section' ? block.tone ?? 'surface' : undefined} aria-label={title}>
             {!movableIdentity && block.kind !== 'identity' && <h2>{title}</h2>}{face}

@@ -146,9 +146,11 @@ describe('assistant public data adapters',()=>{
       {rank:2,name:'Two',wcaId:'2024LUUZ11',value:1505,iso2:'CN',compId:'VietnamChampionship2026',compName:'Vietnam Championship 2026',compDate:'2026-08-14'},
     ];
     const result=await runDataTool({tool:'rankings',event:'333bf',type:'single',country:'CN',limit:10},'en',async url=>url.includes('/meta') ? {lastImportedAt:'2026-10-01'} : {rows,total:2});
+    expect(result.sources[0].statistics).toMatchObject({
+      basis:expect.stringContaining('Cumulative personal bests'),dataDate:'2026-10-01',
+    });
     expect(result.artifacts[0]).toMatchObject({
-      links:['/wca/persons/2017WANY29','/wca/persons/2024LUUZ11'],
-      cellLinks:[[null,null,null,null,null,'/wca/comp/Hefei2026',null],[null,null,null,null,null,'/wca/comp/VietnamChampionship2026',null]],
+      cellLinks:rows.map(row=>[null,'/wca/persons/'+row.wcaId,'/wca/persons/'+row.wcaId,null,null,'/wca/comp/'+row.compId,null]),
     });
   });
   it('filters an inclusive date interval before limiting, including overlapping multi-day competitions',async()=>{
@@ -160,6 +162,10 @@ describe('assistant public data adapters',()=>{
     ];
     const result=await runDataTool({tool:'competitions',query:'',country:'',upcoming:true,from:'2026-09-28',to:'2026-10-04',limit:20},'en',async url=>url.endsWith('/all_past_comps.json')?rows:[],undefined,'2026-10-02');
     expect(result.sources.map(s=>s.id)).toEqual(['comp:Inside','comp:Overlap']);
+    expect(result.sources[0].statistics?.basis).toBe(result.sources[1].statistics?.basis);
+    expect(result.sources[0].statistics?.basis).toContain('Schedules overlapping 2026-09-28 to 2026-10-04');
+    expect(result.sources[0].statistics?.basis).toContain('2 matches, 2 listed');
+    expect(result.sources[0].statistics?.dataDate).toBeUndefined();
     expect(result.evidence).toMatchObject({total:2,returnedRows:2,truncated:false});
     expect(toolCallSchema.safeParse({tool:'competitions',from:'2026-02-30'}).success).toBe(false);
     expect(toolCallSchema.safeParse({tool:'competitions',from:'2026-10-03',to:'2026-10-01'}).success).toBe(false);
@@ -218,7 +224,7 @@ describe('assistant public data adapters',()=>{
     const result=await runDataTool({tool:'records',event:'333',region:'world'},'en',read);
     const table=result.artifacts[0];
     expect(table.kind==='table' && table.rows.map(r=>r[1])).toEqual(['2.76','2.76','3.51']);
-    expect(table).toMatchObject({cellLinks:Array.from({length:3},()=>[null,null,null,null,'/wca/comp/C2026',null])});
+    expect(table).toMatchObject({cellLinks:expect.arrayContaining([[null,null,'/wca/persons/2021ZAJD03',null,'/wca/comp/C2026',null],[null,null,'/wca/persons/2019WANY36',null,'/wca/comp/C2026',null]])});
     expect(result.evidence).toMatchObject({updated:'2026-09-28'});
   });
   it('excludes past competitions from a stale upcoming index',async()=>{
@@ -313,6 +319,7 @@ it('does not infer a person-level statistic from person and competition links',a
   for(const id of ['round_top3_sum','best_round','tied_podium_results','most_records_at_single_competition']) {
     const read=async(url:string)=>url.endsWith('/index.json')?{categories:[{stats:[{id,titleEn:id,titleZh:id}]}]}:{title:id,header:[{key:'person',label:'Person'},{key:'competition',label:'Competition'}],rows:[['[One](https://www.worldcubeassociation.org/persons/2017YANR02)','[Comp](https://www.worldcubeassociation.org/competitions/Comp2026)']]};
     const result=await runDataTool({tool:'statistics',id,limit:5},'en',read);
+    expect(result.artifacts[0]).toMatchObject({cellLinks:[['/wca/persons/2017YANR02','/wca/comp/Comp2026']]});
     expect(result.factualSummary?.includes('one person at one competition')).toBe(id==='most_records_at_single_competition');
     expect((result.evidence as {interpretation:string[]}).interpretation.some(text=>text.includes('PERSON at a COMPETITION'))).toBe(id==='most_records_at_single_competition');
   }

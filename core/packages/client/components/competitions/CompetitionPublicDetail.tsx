@@ -26,7 +26,7 @@ export function CompetitionPublicHeader() {
   const user = useAuthUser();
   const pathname = usePathname() ?? COMPETITIONS_PATH;
   return <header className="competition-public-site-header">
-    <BackHome className="competition-public-site-back" />
+    <BackHome homeOnly className="competition-public-site-back" />
     <nav className="competition-public-site-actions" aria-label={t('个人与设置', 'Account and settings')}>
       <AppLink href={user ? COMPETITIONS_PATH : '/account' + nextQuery(pathname)} prefetch={false} className="competition-public-quiet">
         {user && <CircleUserRound size={16} aria-hidden="true" />}{user ? t('我的比赛', 'My competitions') : t('登录', 'Sign in')}

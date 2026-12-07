@@ -5,8 +5,7 @@ import { useTeacherTableFilter } from '@/components/WcaRelationColumnHeader';
 import AppLink from '@/components/AppLink';
 import { CompCell } from '@/components/CompCell/CompCell';
 import { EventIcon } from '@/components/EventIcon';
-import { Flag } from '@/components/Flag';
-import PersonLink from '@/components/PersonLink';
+import { ResultsTable, ResultPerson } from '@/components/wca-results/ResultsTable';
 import { RecordBadge } from '@/components/RecordBadge';
 import {
   WcaTeacherCell,
@@ -16,7 +15,6 @@ import {
 import { AttemptCells, AttemptHeaderCells } from '@/components/wca-results/AttemptsGrid';
 import { tr } from '@/i18n/tr';
 import { compLinkProps } from '@/lib/comp-link';
-import { personFlagIso2 } from '@/lib/country-flags';
 import { eventDisplayName } from '@/lib/wca-events';
 import { formatDateRangeIso } from '@/lib/wca-date';
 import { formatWcaResult } from '@/lib/wca-format-result';
@@ -66,7 +64,7 @@ export function WcaRecordRowsTable({
 
   return (
     <>
-    <table className={`wse-table wca-record-rows-table sticky-thead${showEvent ? ' wse-multi-event' : ''}`}>
+    <ResultsTable className={`wca-record-rows-table sticky-thead${showEvent ? ' wse-multi-event' : ''}`}>
       <thead>
         <tr>
           <th>{tr({ zh: '类型', en: 'Type' })}</th>
@@ -82,7 +80,6 @@ export function WcaRecordRowsTable({
       </thead>
       <tbody>
         {filteredRows.slice(0, limit).map(({ row, index }) => {
-          const personIso2 = row.pc || personFlagIso2(row.p);
           return (
             <tr key={`${row.p}-${row.c}-${row.e}-${row.t}-${index}`}>
               <td>
@@ -102,9 +99,7 @@ export function WcaRecordRowsTable({
                 {row.t === 'a' ? formatWcaResult(row.v, row.e, 'average') : ''}
               </td>
               <td className="wse-name-col">
-                <PersonLink flag={<>{personIso2 && (
-                  <Flag iso2={personIso2} spanClassName="country-flag" imgClassName="country-flag-ct" />
-                )}{' '}</>} wcaId={row.p} name={row.pn} isZh={isZh} />
+                <ResultPerson id={row.p} name={row.pn} isZh={isZh} country={row.pc}/>
               </td>
               <td className="records-extra-column">
                 <WcaTeacherCell
@@ -126,7 +121,7 @@ export function WcaRecordRowsTable({
           );
         })}
       </tbody>
-    </table>
+    </ResultsTable>
     {limit < filteredRows.length && <button type="button" className="cs-record-detail-more" onClick={() => setExtra(value => value + (initialLimit ?? 100))}>{tr({ zh: '显示更多', en: 'Show more' })}</button>}
     </>
   );

@@ -1,3 +1,4 @@
+import {visibleAssistantTable} from '@cuberoot/shared/site-assistant-competition-table';
 import {describe, expect, it} from 'vitest';
 import {assistantTableProse, SITE_ASSISTANT_HISTORY_MESSAGE_MAX_LENGTH, type AssistantAnswer} from '@cuberoot/shared/site-assistant';
 import {assistantAnswerHistory, assistantAnswerText} from '@/lib/assistant-answer-export';
@@ -36,6 +37,18 @@ describe('assistant follow-up context', () => {
     ], artifacts:[table]};
     expect(assistantTableProse(result).trim()).toMatch(/^分数按决赛计算。\s*\[\[rules\]\]$/);
     expect(assistantTableProse({...result,answer:markdown.replace('甲 | 8','甲 | 9')})).toContain('甲 | 9');
+  });
+  it('keeps scope, citations and comparisons while dropping only the matching record row',()=>{
+    const table={kind:'table' as const,title:'历史纪录',columns:['类型','成绩','选手','WCA ID','比赛','日期'],
+      rows:[['单次','7.52','First Person','2020TEST01','Spring Open','2025-04-05']],
+      cellLinks:[[null,null,'/wca/persons/2020TEST01',null,'/wca/comp/Spring2025',null]]};
+    const row='单次：7.52 秒，First Person，Spring Open（2025-04-05）。';
+    const prose='按比赛开始日期统计。';
+    const note='这次比上一次快 0.30 秒。';
+    const result={answer:[prose,row+' [[export]]',note].join('\n'),sources:[{id:'export',title:'WCA',href:'/wca/results',read:true}],artifacts:[table]};
+    expect(assistantTableProse(result)).toBe(prose+'\n'+note+' [[export]]');
+    expect(assistantTableProse({...result,answer:row.replace('7.52','17.52')})).toContain('17.52');
+    expect(assistantTableProse({...result,answer:row.replace('单次','平均')})).toContain('平均');
   });
   it('makes displayed row positions explicit when prose mentions a different order', () => {
     const result: AssistantAnswer = {answer:'最快的是耿暄一，其次是连允之。',sources:[],artifacts:[{
@@ -82,4 +95,31 @@ describe('assistant follow-up context', () => {
     expect(history).toContain('2026-11-01\t8.53\t颜瑞民\t比赛二');
     expect(history).not.toContain('javascript:');
   });
+});
+
+it('hides the ID column after linking each namesake and keeps other cells aligned', () => {
+  const table = { kind:'table' as const, title:'候选选手', columns:['WCA_ID','姓名','赛事','成绩'],
+    rows:[['2019WANY36','同名','甲','7.00'],['2025WANY02','同名','乙','6.00']],
+    cellLinks:[[null,null,'/wca/comp/First',null],[null,null,'/wca/comp/Second',null]] };
+  const shown = visibleAssistantTable(table);
+  expect(shown.columns).toEqual(['姓名','赛事','成绩']);
+  expect(shown.rows).toEqual([['同名','甲','7.00'],['同名','乙','6.00']]);
+  expect(shown.cellLinks).toEqual([
+    ['/wca/persons/2019WANY36','/wca/comp/First',null],
+    ['/wca/persons/2025WANY02','/wca/comp/Second',null],
+  ]);
+  expect(visibleAssistantTable({...table,columns:['赛事 ID','姓名','赛事','成绩']}).columns[0]).toBe('赛事 ID');
+  const copied = assistantAnswerText({answer:'',sources:[],artifacts:[table]},origin);
+  expect(copied).not.toContain('WCA_ID');
+  expect(copied).toContain('[同名](<https://www.cuberoot.me/wca/persons/2025WANY02>)');
+});
+
+it('links raw IDs in a competitor column and removes only redundant identity annotations', () => {
+  const table = {kind:'table' as const,title:'年度比较',columns:['年份','选手','平均'],
+    rows:[['2026','2019WANY36','3.51'],['2026','2023GENG02','3.67']]};
+  expect(visibleAssistantTable(table).cellLinks).toEqual([
+    [null,'/wca/persons/2019WANY36',null],[null,'/wca/persons/2023GENG02',null]]);
+  const answer = '按确认的对象（王艺衡，WCA ID 2019WANY36）对比，年度最佳平均快 0.16 秒。';
+  expect(assistantAnswerText({answer,artifacts:[table],sources:[]},origin)).toContain('（王艺衡）对比，年度最佳平均快 0.16 秒');
+  expect(assistantAnswerText({answer,sources:[]},origin)).toContain('WCA ID 2019WANY36');
 });

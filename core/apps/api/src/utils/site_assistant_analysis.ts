@@ -147,6 +147,24 @@ export function compileAnalysis(input:unknown) {
     iso2:['countries.iso2','competitions.country_iso2'],continent:['countries.continent_id'],
     event:['results.event_id','attempts.event_id'],
   })) for (const column of columns) keyDomains.set(column,domain);
+  // Carry identity alongside a displayed name without exposing extra data columns to the model.
+  const identities = new Map<string,{key:string;path:string}>([
+    ['persons.name',{key:'wca_id',path:'/wca/persons/'}],['competitions.name',{key:'id',path:'/wca/comp/'}],
+    ['recons.person',{key:'person_id',path:'/wca/persons/'}],['recons.comp',{key:'comp_wca_id',path:'/wca/comp/'}],
+  ]);
+  function identityColumns(query:z.infer<typeof selectSchema>) {
+    return query.select.flatMap(column=>{
+      if (!('col' in column.expr)) return [];
+      const identity=identities.get(columnOrigin(query,column.expr));
+      if (!identity) return [];
+      const id=column.expr.col.split('.')[0]+'.'+identity.key;
+      // Adding another distinct key could split rows that were requested as one.
+      if (query.distinct && !query.select.some(c=>'col' in c.expr && c.expr.col===id)) return [];
+      const field=id.split('.').map(quote).join('.');
+      const sql=query.groupBy.length ? `CASE WHEN COUNT(${field})=COUNT(*) AND MIN(${field})=MAX(${field}) THEN MIN(${field}) END` : field;
+      return [{column:column.as, key:'__link_'+column.as, path:identity.path, sql}];
+    });
+  }
   const personNames=new Set(['persons.name','recons.person']);
   const arg=(value:string|number|boolean|null)=>{
     const key=JSON.stringify(value);
@@ -217,7 +235,7 @@ export function compileAnalysis(input:unknown) {
       return sql;
     }
     if(new Set(query.select.map(c=>c.as)).size!==query.select.length)reject('Output column aliases must be unique');
-    return `SELECT ${query.distinct?'DISTINCT ':''}${query.select.map(c=>`${expr(c.expr)} AS ${quote(c.as)}`).join(',')} FROM ${base} ${joins.join(' ')}${query.where?' WHERE '+expr(query.where):''}${query.groupBy.length?' GROUP BY '+query.groupBy.map(expr).join(','):''}${query.having?' HAVING '+expr(query.having):''}${query.orderBy.length?' ORDER BY '+query.orderBy.map(o=>`${expr(o.expr)} ${o.direction.toUpperCase()} NULLS LAST`).join(','):''}`;
+    return `SELECT ${query.distinct?'DISTINCT ':''}${[...query.select.map(c=>`${expr(c.expr)} AS ${quote(c.as)}`),...identityColumns(query).map(c=>c.sql+' AS '+quote(c.key))].join(',')} FROM ${base} ${joins.join(' ')}${query.where?' WHERE '+expr(query.where):''}${query.groupBy.length?' GROUP BY '+query.groupBy.map(expr).join(','):''}${query.having?' HAVING '+expr(query.having):''}${query.orderBy.length?' ORDER BY '+query.orderBy.map(o=>`${expr(o.expr)} ${o.direction.toUpperCase()} NULLS LAST`).join(','):''}`;
   }
   const steps:string[]=[];
   function columnOrigin(query:z.infer<typeof selectSchema>,e:AnalysisExpr):string {
@@ -230,6 +248,7 @@ export function compileAnalysis(input:unknown) {
     if(available.has(step.name))reject('Step name shadows an existing dataset: '+step.name);
     steps.push(`${quote(step.name)} AS (${select(step.query)})`);
     available.set(step.name,step.query.select.map(c=>c.as));
+    for (const link of identityColumns(step.query)) identities.set(step.name+'.'+link.column,{key:link.key,path:link.path});
     for(const column of step.query.select) {
       const origin=columnOrigin(step.query,column.expr), projected=step.name+'.'+column.as;
       if(personNames.has(origin))personNames.add(projected);
@@ -242,12 +261,18 @@ export function compileAnalysis(input:unknown) {
   const sql=(steps.length?'WITH '+steps.join(',')+' ':'')+body+` LIMIT ${plan.limit+1}`;
   // Remove NUMERIC division's padding without rounding or converting through JS Number.
   // Inspect the SQL type so text (including numeric-looking names/IDs) stays unchanged.
+  const links=identityColumns(plan);
+  // Resolve ID projections after grouping, sorting and limiting. Name lookup
+  // must not change the cardinality (including namesakes) or the rank order.
+  const competitorIds = plan.select.filter(c=>keyDomains.get(columnOrigin(plan,c.expr))==='competitor');
+  const names = competitorIds.map(c=>'(SELECT p.name FROM assistant_public.persons p WHERE p.wca_id=analysis_output.'+
+    quote(c.as)+') AS '+quote('__name_'+c.as));
   const output=`SELECT ${plan.select.map(c=>{
     const column=quote(c.as);
     return `left(CASE WHEN pg_typeof(${column}) = 'numeric'::regtype THEN trim_scale((${column})::text::numeric)::text ELSE (${column})::text END,501) AS ${column}`;
-  }).join(',')} FROM (${sql}) AS analysis_output`;
+  }).concat(links.map(link=>quote(link.key)),names).join(',')} FROM (${sql}) AS analysis_output`;
   const measures=countMeasures(plan);
-  return {sql:output,params,datasets:[...used],plan,columns:plan.select.map(c=>({key:c.as,label:c.label,personName:personNames.has(columnOrigin(plan,c.expr)),...(measures.has(c.as)?{countMeasure:measures.get(c.as)!}:{})})),limit:plan.limit};
+  return {sql:output,params,datasets:[...used],plan,links,columns:plan.select.map(c=>({key:c.as,label:c.label,competitorId:competitorIds.includes(c),personName:personNames.has(columnOrigin(plan,c.expr)),...(measures.has(c.as)?{countMeasure:measures.get(c.as)!}:{})})),limit:plan.limit};
 }
 
 /** Conservative, executable checks. Unknown expression semantics remain for isolated review. */
@@ -379,7 +404,7 @@ export function checkAnalysisGoal(compiled:ReturnType<typeof compileAnalysis>,go
 }
 
 export const ANALYSIS_PLAN_GUIDE = `Use analysis_query {title,description,goal,query} to compute from public raw rows when existing tools do not answer the question. goal is REQUIRED for this complex tool: {metric:"competitions|cities|countries|persons|results|attempts|dnf_rate|other",subject:"all|resolved_people|viewer",personIds:[resolved WCA IDs],event?:"333",grain:"total|month|year|other",time?:{basis:"competition_start|reconstruction_date",from:"YYYY-MM-DD",before:"YYYY-MM-DD"},location?:{basis:"host|nationality",countryIds:[exact IDs] OR continentIds:[exact WCA continent IDs such as "_Asia"]},outputs:[requested output measures]}. For continent filters join the host competition or the person country_id to countries.id and filter that same alias on continent_id. Preserve the ORIGINAL question. Use half-open date intervals, including both year bounds. A goal is a hypothesis checked against the plan, never evidence. Do not give up because no precomputed statistic exists. First call analysis_schema {datasets:[]} (all) or a selected list. Only returned datasets/columns exist.
-Plan the smallest final table that answers the request. Final select contains only requested dimensions/measures and identifiers needed to understand the rows. A total-only question needs one aggregate column and one row, not earliest/latest dates or example records. Filters, joins, grouping and intermediate steps may use additional columns without displaying them. Do not add other metrics, ranks, date columns or breakdowns merely because the schema makes them available. Table titles and final display headings use the visitor's language and clear units; do not add a second code/ID column alongside a name unless needed to distinguish rows or explicitly requested.
+Plan the smallest final table that answers the request. Final select contains only requested dimensions/measures and identifiers needed to understand the rows. A total-only question needs one aggregate column and one row, not earliest/latest dates or example records. Filters, joins, grouping and intermediate steps may use additional columns without displaying them. Do not add other metrics, ranks, date columns or breakdowns merely because the schema makes them available. Table titles and final display headings use the visitor's language and clear units; display competitors by name with a profile link. Omit redundant WCA IDs in the table and accompanying prose unless explicitly requested.
 For person/result listings (including winners), join persons on wca_id and select persons.name; a WCA ID alone does not answer who. Join competitions on results.comp_id = competitions.id and select competitions.name when listing competitions; do not substitute internal competition IDs for names. Champions require final rounds f/c and pos=1, not the fastest single across rounds. Preserve the requested event scope; if defaulting an unspecified event to 333, state that assumption briefly. For weekend questions use the weekend dates in timeContext, not the whole week; use competitions.start_date/end_date overlap for competitions held during that weekend. Document that competition dates do not establish the exact final/solve date in description; include a brief user-facing qualification when needed to avoid implying otherwise.
 query: {from:{dataset,as},select:[{as:"output_name",label:"display heading",expr}],where?:expr,joins?:[{dataset,as,type:"inner"|"left",on:expr}],groupBy?:[expr],having?:expr,orderBy?:[{expr,direction:"asc"|"desc"}],distinct?:boolean,limit?:1..100,steps?:[{name,query:the same select structure WITHOUT steps/limit}]}. Up to 3 steps are untruncated CTEs; later steps/final query may read earlier steps as datasets. Filters and grouping always happen before the final output limit. Join on equal columns from new and existing aliases; no cross joins. orderBy must repeat expressions or use an earlier step's columns, not current output aliases.
 expr is exactly ONE of {col:"alias.column"}, {value:string|number|boolean|null}, {op:"=|!=|<|<=|>|>=|+|-|*|/|and|or|not|in|is_null|is_not_null|like|ilike",args:[expr,...]}, {fn:"count|sum|avg|min|max|stddev_pop|median|abs|round|floor|ceil|coalesce|nullif|lower|upper|length|year|month|day|weekday|row_number|rank|dense_rank|lag|lead",args:[expr,...],distinct?:boolean,filter?:expr,over?:{partitionBy:[expr],orderBy:[{expr,direction}],frame?:"all"|"through_current"|"before_current"}}, or {case:[{when:expr,then:expr}],else:expr}. count args:[] counts rows; count distinct needs one column; in args:[left,choice1,...]; year/month/day/weekday take a date; weekday is Monday=1. / uses numeric division with zero denominator returning NULL. Window functions need over, stable chronological ordering, and usually a previous dedup/grouping step. Return final output units in headings (e.g. seconds after dividing valid time results by 100).

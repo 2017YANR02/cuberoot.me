@@ -1,19 +1,15 @@
 'use client';
 
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { BrandIcon } from '@app-foundation/icons';
 import { ArrowUpRight, Globe, MapPin, Pause, Play } from '@app-foundation/icons/lucide';
 import type { teacherWidgetSource } from '@cuberoot/shared/platform';
 import { useT } from '@/hooks/useT';
+import { tr } from '@/i18n/tr';
+import { loadBiliCover, loadDouyinCover } from '@/lib/recon-video-cover';
+import { teacherEmbedPlatform } from '@/lib/teacher-embed-input';
 
 type Source = NonNullable<ReturnType<typeof teacherWidgetSource>>;
-
-const providerNames: Record<string, string> = {
-  'www.youtube-nocookie.com': 'YouTube',
-  'player.vimeo.com': 'Vimeo',
-  'open.spotify.com': 'Spotify',
-  'embed.music.apple.com': 'Apple Music',
-  'w.soundcloud.com': 'SoundCloud',
-};
 
 function providerArtworkRequest(host: string, href: string) {
   const url = new URL(href);
@@ -34,15 +30,29 @@ function providerArtworkRequest(host: string, href: string) {
   }
 }
 
-function ProviderCover({ source, title }: { source: Exclude<Source, { type: 'map' }>; title: string }) {
+function ProviderCover({ source, title, customCover }: { source: Exclude<Source, { type: 'map' }>; title: string; customCover?: string }) {
   const t = useT();
   const url = new URL(source.src);
-  const provider = providerNames[url.hostname];
+  const { brand, name, host } = teacherEmbedPlatform(source);
+  const provider = name ? tr(name) : host;
   const youtubeId = url.hostname === 'www.youtube-nocookie.com' ? url.pathname.split('/').at(-1) : undefined;
   const request = providerArtworkRequest(url.hostname, source.href);
   const [artwork, setArtwork] = useState<string>();
-  const [failed, setFailed] = useState(false);
-  const cover = !failed && (youtubeId ? `https://i.ytimg.com/vi/${youtubeId}/hqdefault.jpg` : artwork);
+  const [failed, setFailed] = useState<string[]>([]);
+  const automatic = youtubeId ? `https://i.ytimg.com/vi/${youtubeId}/hqdefault.jpg` : artwork;
+  const cover = [customCover, automatic].find(candidate => candidate && !failed.includes(candidate));
+
+  const biliId = source.provider === 'bilibili' ? url.pathname.match(/^\/video\/(BV[a-z0-9]+)/i)?.[1] : undefined;
+  const douyinUrl = source.provider === 'douyin' ? source.href : undefined;
+  useEffect(() => {
+    const pending = biliId ? loadBiliCover(biliId) : douyinUrl ? loadDouyinCover(douyinUrl) : undefined;
+    if (!pending) return;
+    let current = true;
+    void pending.then(cover => {
+      if (current && cover && /^https:\/\//i.test(cover)) setArtwork(cover);
+    });
+    return () => { current = false; };
+  }, [biliId, douyinUrl]);
 
   useEffect(() => {
     if (!request) return;
@@ -67,8 +77,8 @@ function ProviderCover({ source, title }: { source: Exclude<Source, { type: 'map
   return <a className="bento-provider" href={source.href} target="_blank" rel="noreferrer"
     aria-label={t(`打开原链接：${title}`, `Open original link: ${title}`)}>
     {cover
-      ? <img src={cover} alt="" loading="lazy" decoding="async" onError={() => setFailed(true)} />
-      : <span className="bento-provider-name">{provider}</span>}
+      ? <img src={cover} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setFailed(previous => [...previous, cover])} />
+      : <span className="bento-provider-name">{brand && <BrandIcon name={brand} size={25} aria-hidden />}{provider}</span>}
     <span className="bento-provider-source" aria-hidden>
       <span>{t('打开原链接', 'Open original link')}</span><ArrowUpRight size={14} />
     </span>
@@ -120,7 +130,7 @@ function timeLabel(seconds: number) {
   return Math.floor(time / 60) + ':' + String(time % 60).padStart(2, '0');
 }
 
-function AudioPlayer({ src, title, onError }: { src: string; title: string; onError: () => void }) {
+function AudioPlayer({ src, title, onError, artwork }: { src: string; title: string; onError: () => void; artwork?: string }) {
   const t = useT();
   const player = useRef<HTMLAudioElement>(null);
   const [playing, setPlaying] = useState(false);
@@ -136,7 +146,10 @@ function AudioPlayer({ src, title, onError }: { src: string; title: string; onEr
       if (!player.current) return;
       if (player.current.paused) void player.current.play().catch(onError);
       else player.current.pause();
-    }} aria-label={label}>{playing ? <Pause size={17} aria-hidden /> : <Play size={17} aria-hidden />}</button>
+    }} aria-label={label} data-artwork={Boolean(artwork) || undefined}>
+      {artwork && <img className="bento-audio-artwork" src={artwork} alt="" />}
+      {playing ? <Pause size={17} aria-hidden /> : <Play size={17} aria-hidden />}
+    </button>
     <div className="bento-audio-progress">
       <input type="range" className="bento-audio-range" min={0} max={duration || 1} step=".01" value={elapsed} disabled={!duration}
         style={{ '--audio-progress': `${duration ? elapsed / duration * 100 : 0}%` } as CSSProperties}
@@ -149,7 +162,7 @@ function AudioPlayer({ src, title, onError }: { src: string; title: string; onEr
   </div>;
 }
 
-function VideoPlayer({ source, title, onError }: { source: Exclude<Source, { type: 'map' }>; title: string; onError: () => void }) {
+function VideoPlayer({ source, title, onError, poster }: { source: Exclude<Source, { type: 'map' }>; title: string; onError: () => void; poster?: string }) {
   const t = useT();
   const [started, setStarted] = useState(false);
   const [frameReady, setFrameReady] = useState(false);
@@ -158,8 +171,8 @@ function VideoPlayer({ source, title, onError }: { source: Exclude<Source, { typ
     if (video.current && video.current.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) setFrameReady(true);
   }, []);
   const previewSrc = source.src.includes('#') ? source.src : source.src + '#t=0.001';
-  return <div className="bento-video" data-started={started || undefined} data-frame-ready={frameReady || undefined}>
-    <video ref={video} src={previewSrc} controls={started} playsInline preload="metadata" aria-label={title}
+  return <div className="bento-video" data-started={started || undefined} data-frame-ready={frameReady || Boolean(poster) || undefined}>
+    <video ref={video} src={previewSrc} poster={poster} controls={started} playsInline preload="metadata" aria-label={title}
       onLoadedData={() => setFrameReady(true)} onError={onError} />
     {!started && <button type="button" className="af-glass-surface bento-video-play" aria-label={t('播放视频', 'Play video')} onClick={() => {
       setStarted(true);
@@ -168,26 +181,34 @@ function VideoPlayer({ source, title, onError }: { source: Exclude<Source, { typ
   </div>;
 }
 
-export function TeacherWidgetContent({ source, title, captionTitle }: { source: Source; title: string; captionTitle: boolean }) {
-  return <WidgetMedia key={source.href} source={source} title={title} captionTitle={captionTitle} />;
+type WidgetMediaProps = { source: Source; title: string; captionTitle: boolean; customCover?: string };
+
+export function TeacherWidgetContent(props: WidgetMediaProps) {
+  return <WidgetMedia key={props.source.href} {...props} />;
 }
 
-function WidgetMedia({ source, title, captionTitle }: { source: Source; title: string; captionTitle: boolean }) {
+function WidgetMedia({ source, title, captionTitle, customCover }: WidgetMediaProps) {
   const t = useT();
   const [failed, setFailed] = useState(false);
+  const [failedCover, setFailedCover] = useState<string>();
+  const cover = customCover && customCover !== failedCover ? customCover : undefined;
   const fail = () => setFailed(true);
   if (source.type === 'map') return <LocationPreview source={source} title={title} />;
-  if (source.type === 'link' || failed) return <a className="bento-bookmark" href={source.href} target="_blank" rel="noreferrer">
-    {(!captionTitle || failed) && <Globe size={18} aria-hidden />}
-    <span>
-      {failed && !captionTitle && <strong>{title}</strong>}
-      <small>{failed ? t('预览不可用，打开原链接', 'Preview unavailable. Open the source.') : new URL(source.href).hostname}</small>
-    </span>
-    <ArrowUpRight size={16} aria-hidden />
-  </a>;
-  if (source.type === 'audio') return <AudioPlayer src={source.src} title={title} onError={fail} />;
-  if (source.type === 'video') return <VideoPlayer source={source} title={title} onError={fail} />;
-  if (source.type === 'embed') return <ProviderCover source={source} title={title} />;
+  if (source.type === 'link' || failed) {
+    const { host, brand, name } = teacherEmbedPlatform(source);
+    return <a className="bento-bookmark" href={source.href} target="_blank" rel="noreferrer">
+      {cover ? <img className="bento-bookmark-cover" src={cover} alt="" loading="lazy" onError={() => setFailedCover(cover)} />
+        : brand ? <BrandIcon name={brand} size={21} aria-hidden /> : <Globe size={18} aria-hidden />}
+      <span>
+        {!captionTitle && (failed || name) && <strong>{failed ? title : name && tr(name)}</strong>}
+        <small>{failed ? t('预览不可用，打开原链接', 'Preview unavailable. Open the source.') : host}</small>
+      </span>
+      <ArrowUpRight size={16} aria-hidden />
+    </a>;
+  }
+  if (source.type === 'audio') return <AudioPlayer src={source.src} title={title} onError={fail} artwork={cover} />;
+  if (source.type === 'video') return <VideoPlayer source={source} title={title} onError={fail} poster={cover} />;
+  if (source.type === 'embed') return <ProviderCover source={source} title={title} customCover={cover} />;
   return <img className={source.type === 'github' ? 'bento-contributions' : undefined} src={source.src}
     alt={source.type === 'github' ? t('GitHub 贡献日历', 'GitHub contribution calendar') : title} loading="lazy" onError={fail} />;
 }

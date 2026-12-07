@@ -23,6 +23,16 @@ const isProd = process.env.NODE_ENV === "production";
 // resolution (vercel/next.js#88579 — doubles path, manifest ENOENT).
 const isVercel = process.env.VERCEL === "1";
 
+const localDomains = process.env.NODE_ENV === 'development'
+  ? (process.env.LOCAL_DOMAINS ?? '').split(',').map(domain => domain.trim()).filter(Boolean)
+  : [];
+const domainOrigin = (domain: string) =>
+  `http://127.0.0.1:${process.env[`LOCAL_API_PORT_${domain.toUpperCase().replaceAll('-', '_')}`] || process.env.LOCAL_API_PORT || '3001'}`;
+const localAssistantOrigin = process.env.NODE_ENV === 'development'
+  ? process.env.NEXT_PUBLIC_SITE_ASSISTANT_API_ORIGIN?.replace(/\/$/, '') ||
+    (localDomains.includes('site-assistant') ? domainOrigin('site-assistant') : undefined)
+  : undefined;
+
 if (process.env.NODE_ENV === 'development') {
   const source = process.env.NEXT_PUBLIC_STATS_SOURCE;
   if (source && source !== 'local' && source !== 'published') {
@@ -32,6 +42,7 @@ if (process.env.NODE_ENV === 'development') {
 }
 
 const nextConfig: NextConfig = {
+  ...(localAssistantOrigin && { env: { NEXT_PUBLIC_SITE_ASSISTANT_API_ORIGIN: localAssistantOrigin } }),
   outputFileTracingIncludes: { "/api/admin/team-activity": ["./.generated/team-activity.json"] },
   // Distinguish the self-hosted build before Vercel's reserved static 404 handler.
   // Relative URLs keep module workers and fonts on the page's own origin.
@@ -55,7 +66,8 @@ const nextConfig: NextConfig = {
   // Dev-only: allow the frp tunnel host (dev.cuberoot.me → frp → 127.0.0.1:3000)
   // to hit /_next/* dev assets + HMR. Next 16 dev blocks cross-origin requests to
   // internal resources unless the origin is listed here. Ignored in prod/Vercel.
-  allowedDevOrigins: ["dev.cuberoot.me", "*.cuberoot.me","*.huizhi.ink"],
+  allowedDevOrigins: ["dev.cuberoot.me", "*.cuberoot.me", "*.huizhi.ink",
+    ...(process.env.NEXT_PUBLIC_CUBEROOT_LAN_ORIGIN ? [new URL(process.env.NEXT_PUBLIC_CUBEROOT_LAN_ORIGIN).hostname] : [])],
 
   // Tree-shake named exports from large libs that ship a barrel index.
   // three / maplibre-gl / katex re-export hundreds of symbols; importing
@@ -263,6 +275,8 @@ const nextConfig: NextConfig = {
   // Keep external proxies limited to /v1. afterFiles runs before dynamic
   // routes, so the local capture catch-all is explicitly excluded below.
   async rewrites() {
+    const localApi = process.env.NODE_ENV === 'development' && process.env.CUBEROOT_LOCAL_DB === '1'
+      ? process.env.NEXT_PUBLIC_API_ORIGIN : undefined;
     // [lang] makes even named WCA pages dynamic to Next's matcher. Derive their
     // names from the filesystem so a catch-all 404 cannot swallow a sibling page.
     const wcaSiblings = readdirSync(path.join(__dirname, 'app/[lang]/wca'), { withFileTypes: true })
@@ -373,21 +387,17 @@ const nextConfig: NextConfig = {
         // Pick domains with LOCAL_DOMAINS=alg,wiki (comma list); every other /v1
         // endpoint still hits prod via the rule below — so local pg13 only needs the
         // seeded tables for the chosen domains. Seed + run: server/scripts/README.md.
-        ...(process.env.NODE_ENV === "development"
-          ? (process.env.LOCAL_DOMAINS ?? "")
-              .split(",")
-              .map((d) => d.trim())
-              .filter((d) => d && d !== 'recon-capture-local')
-              .map((d) => ({
-                source: `/v1/${d}/:path*`,
-                destination: `http://127.0.0.1:${process.env[`LOCAL_API_PORT_${d.toUpperCase().replaceAll('-', '_')}`] || process.env.LOCAL_API_PORT || '3001'}/v1/${d}/:path*`,
-              }))
-          : []),
+        ...[...new Set(localAssistantOrigin ? [...localDomains, 'site-assistant'] : localDomains)]
+          .filter(domain => domain !== 'recon-capture-local' && (!localApi || domain === 'site-assistant' && localAssistantOrigin))
+          .map(domain => ({
+            source: `/v1/${domain}/:path*`,
+            destination: `${domain === 'site-assistant' ? localAssistantOrigin : domainOrigin(domain)}/v1/${domain}/:path*`,
+          })),
         // Dev: proxy backend so loadAlg() etc. don't trip CORS from 127.0.0.1.
         // In prod, apiUrl() builds absolute https://api.cuberoot.me URLs directly.
         // The capture-only local handler must reach its dynamic route, including
         // in production where it returns 404. Never fall back to the live API.
-        { source: "/v1/:path((?!recon-capture-local(?:/|$)).*)?", destination: "https://api.cuberoot.me/v1/:path*" },
+        { source: "/v1/:path((?!recon-capture-local(?:/|$)).*)?", destination: `${localApi ?? 'https://api.cuberoot.me'}/v1/:path*` },
       ],
       fallback: [],
     };
@@ -400,8 +410,7 @@ const nextConfig: NextConfig = {
   async redirects() {
     // Model admission uses the visitor IP observed by the API. Avoid forwarding
     // these requests from the website server's own outbound IP.
-    const assistantOrigin = (process.env.NODE_ENV === 'development' && process.env.NEXT_PUBLIC_SITE_ASSISTANT_API_ORIGIN)
-      || 'https://api.cuberoot.me';
+    const assistantOrigin = localAssistantOrigin || 'https://api.cuberoot.me';
     return [
       ...['/v1/site-assistant', '/v1/site-assistant/providers', '/v1/site-assistant/conversations/:conversation/messages'].map(source => ({
         source, destination: assistantOrigin.replace(/\/$/, '') + source, permanent: false,

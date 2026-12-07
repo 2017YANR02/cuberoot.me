@@ -1,3 +1,4 @@
+import {hideMarkdownPersonIds, visibleAssistantTable} from './site_assistant_competition_table';
 import {fromMarkdown} from 'mdast-util-from-markdown';
 import {gfm} from 'micromark-extension-gfm';
 import {gfmFromMarkdown} from 'mdast-util-gfm';
@@ -9,17 +10,24 @@ type Node = { type: string; value?: string; depth?: number; ordered?: boolean; u
 const text = (value: string): RichTextNode => ({type:'text', text:value});
 const paragraph = (content: RichTextNode[]): RichTextNode => ({type:'paragraph', content});
 
+// A linked competitor's name is sufficient in a printed table.
+const personProfileUrl = /^https:\/\/(?:www\.)?(?:worldcubeassociation\.org\/persons|cuberoot\.me\/(?:zh\/|en\/)?wca\/persons)\/\d{4}[A-Z]{4}\d{2}\/?$/i;
+
 /** Markdown, tables and selected algorithm cards for every PDF export host. */
 export async function assistantPdfDocument(question: string, answer: string, lang: 'zh' | 'en', artifacts: AssistantArtifact[] = [], diagram: (card:AssistantAlgorithmCard)=>Promise<string|null>): Promise<RichTextNode> {
   const root = fromMarkdown(answer,{extensions:[gfm()],mdastExtensions:[gfmFromMarkdown()]}) as Node;
-  function convert(node: Node): RichTextNode[] {
-    const content = () => (node.children ?? []).flatMap(convert);
+  hideMarkdownPersonIds(root);
+  function convert(node: Node, inTable = false): RichTextNode[] {
+    const content = () => (node.children ?? []).flatMap(child => convert(child, inTable));
     switch (node.type) {
       case 'text': return [text(node.value ?? '')];
       case 'inlineCode': return [{...text(node.value ?? ''), marks:[{type:'code'}]}];
       case 'strong': case 'emphasis': case 'delete':
         return content().map(child => ({...child, marks:[...child.marks ?? [], {type:node.type === 'strong' ? 'bold' : node.type === 'emphasis' ? 'italic' : 'strike'}]}));
-      case 'link': return [...content(), ...(node.url && /^(https?:\/\/|mailto:)/i.test(node.url) ? [text(` (${node.url})`)] : [])];
+      case 'link': {
+        const showUrl = node.url && /^(https?:\/\/|mailto:)/i.test(node.url) && !(inTable && personProfileUrl.test(node.url));
+        return showUrl ? [...content(), text(` (${node.url})`)] : content();
+      }
       case 'break': return [{type:'hardBreak'}];
       case 'heading': return [{type:'heading', attrs:{level:node.depth}, content:content()}];
       case 'paragraph': return [paragraph(content())];
@@ -29,7 +37,7 @@ export async function assistantPdfDocument(question: string, answer: string, lan
       case 'listItem': return [{type:'listItem', content:content()}];
       case 'thematicBreak': return [{type:'horizontalRule'}];
       case 'table': return [{type:'table', content:(node.children ?? []).map((row, index) => ({
-        type:'tableRow', content:(row.children ?? []).map(cell => ({type:index === 0 ? 'tableHeader' : 'tableCell', content:[paragraph(convert(cell))]})),
+        type:'tableRow', content:(row.children ?? []).map(cell => ({type:index === 0 ? 'tableHeader' : 'tableCell', content:[paragraph(convert(cell,true))]})),
       }))}];
       case 'html': return [];
       case 'image': return [];
@@ -61,7 +69,10 @@ export async function assistantPdfDocument(question: string, answer: string, lan
       ]), ...(artifact.nextOffset===undefined ? [] : [paragraph([text(
         {zh: `第 ${artifact.offset+1}–${artifact.nextOffset} / ${artifact.total} 个 case`,en: `Cases ${artifact.offset+1}–${artifact.nextOffset} of ${artifact.total}`}[lang]
       )])])];
-      if (artifact.kind === 'table') return [heading, table(artifact.columns, artifact.rows)];
+      if (artifact.kind === 'table') {
+        const visible = visibleAssistantTable(artifact);
+        return visible.columns.length ? [heading, table(visible.columns, visible.rows)] : [];
+      }
       if (artifact.kind === 'cube-photo') return [heading,
         paragraph([text(artifact.status === 'partial'
           ? { zh: '完整状态尚不唯一，仅展示所有可能状态均适用的公式。', en: 'The complete state is ambiguous; displayed algorithms work for every compatible state.' }[lang]

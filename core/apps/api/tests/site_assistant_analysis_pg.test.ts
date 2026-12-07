@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import postgres from 'postgres';
 import { beforeAll,afterAll,describe,it,expect,vi } from 'vitest';
 import { ANALYSIS_DATASETS,compileAnalysis } from '../src/utils/site_assistant_analysis.js';
-import { executeAnalysis } from '../src/utils/site_assistant_analysis_db.js';
+import { executeAnalysis, runAnalysisQuery } from '../src/utils/site_assistant_analysis_db.js';
 import { canReadPublicResult, answerSiteQuestion } from '../src/utils/site_assistant.js';
 import { recentChampionWindow } from '../src/utils/site_assistant_champions.js';
 import { withAssistantProgress } from '../src/utils/site_assistant_progress.js';
@@ -48,6 +48,28 @@ describe.skipIf(!enabled)('assistant analysis PostgreSQL isolation and calculati
     await db.unsafe(await readFile(new URL('../migrations/0267_assistant_public_analysis.sql',import.meta.url),'utf8'));
   });
   afterAll(async()=>{await db.end();});
+  it('keeps competition links across projections and leaves a shared name unlinked',async()=>{
+    await db.unsafe("INSERT INTO wca_persons VALUES ('2001TEST01','Identical','China'), ('2001TEST02','Identical','Japan')");
+    try {
+      const result=await runAnalysisQuery({title:'Venues',description:'Competition names',query:{
+        steps:[{name:'venues',query:{from:{dataset:'competitions',as:'c'},select:[output('venue',col('c.name'))]}}],
+        from:{dataset:'venues',as:'v'},select:[output('competition',col('v.venue'))],orderBy:[{expr:col('v.venue'),direction:'asc'}],
+      }},'en',signal(),new Set());
+      expect(result.artifacts[0]).toMatchObject({rows:[['A'],['B'],['C']],cellLinks:[['/wca/comp/A'],['/wca/comp/B'],['/wca/comp/C']]});
+      const grouped=await runAnalysisQuery({title:'People',description:'Name frequency',query:{
+        from:{dataset:'persons',as:'p'},select:[output('person',col('p.name')),output('count',{fn:'count',args:[]})],
+        where:{op:'=',args:[col('p.name'),value('Identical')]},groupBy:[col('p.name')],
+      }},'en',signal(),new Set());
+      expect(grouped.artifacts[0]).toMatchObject({rows:[['Identical','2']],cellLinks:[[null,null]]});
+      const byAthlete=await runAnalysisQuery({title:'Athletes',description:'Individual totals',query:{
+        steps:[{name:'roster',query:{from:{dataset:'persons',as:'p'},select:[output('athlete',col('p.wca_id'))]}}],
+        from:{dataset:'roster',as:'r'},select:[output('total',{fn:'count',args:[]}),output('athlete',col('r.athlete'))],
+        groupBy:[col('r.athlete')],orderBy:[{expr:col('r.athlete'),direction:'asc'}],
+      }},'en',signal(),new Set());
+      expect(byAthlete.artifacts[0]).toMatchObject({rows:[['1','Identical'],['1','Identical']],
+        cellLinks:[[null,'/wca/persons/2001TEST01'],[null,'/wca/persons/2001TEST02']]});
+    } finally { await db.unsafe("DELETE FROM wca_persons WHERE wca_id IN ('2001TEST01','2001TEST02')"); }
+  });
   it('streams the same verified annual count for two viewers in auto and deep, without a model',async()=>{
     vi.useFakeTimers({toFake:['Date']});
     try {
@@ -192,7 +214,7 @@ describe.skipIf(!enabled)('assistant analysis PostgreSQL isolation and calculati
       const answer=await withAssistantProgress(emit,deadline,performance.now(),()=>answerSiteQuestion(
         recentWinsQuestion,'zh',{key:'fixture',baseUrl:'https://model.invalid',model:'fixture'},deadline,fetcher,[],undefined,emit,'America/Los_Angeles'));
       expect(fetcher).not.toHaveBeenCalled();
-      expect(answer.answer).toContain('First Person、Second Person并列第一，均夺冠 2 次');
+      expect(answer.answer).toContain('2 位选手并列第一');
       expect(answer.answer).toContain('2026-08-23 至 2026-11-23');
       expect(answer.answer).toContain('2026-10-01');
       expect(answer.artifacts?.[0]).toMatchObject({rows:[['First Person','2'],['Second Person','2']]});

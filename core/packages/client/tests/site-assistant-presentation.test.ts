@@ -8,11 +8,16 @@ vi.mock('next/link',()=>({useLinkStatus:()=>({pending:false}),default:({children
 vi.mock('next/navigation',()=>({useParams:()=>({lang:'zh'})}));
 vi.mock('@/hooks/useSpeechToText',()=>({useSpeechToText:()=>({listening:false,start:vi.fn(),stop:vi.fn()})}));
 vi.mock('@/lib/site-assistant-request',()=>({sendAssistantEvent:vi.fn().mockResolvedValue({ok:true})}));
+vi.mock('@/lib/comp-city',()=>({getCanonicalCompCityLabels:async()=>new Map([['HF2026','Hefei']])}));
+vi.mock('@/lib/wca-team-directory',()=>{
+  const teams=[{id:7,name:'GAN'}];
+  return {getWcaPersonTeams:(id:string)=>id==='2017WANY29'?teams:undefined,subscribeWcaTeams:()=>()=>{},requestWcaPersonTeams:()=>{}};
+});
 vi.mock('@/lib/site-assistant-images',()=>({prepareAssistantImage:vi.fn()}));
 vi.mock('@/lib/assistant-speech',()=>({playAssistantSpeech:vi.fn().mockRejectedValue(new Error('unavailable'))}));
 vi.mock('@/lib/country-flags',()=>({
-  loadFlagData:vi.fn(async()=>1),compFlagIso2:(id:string)=>id==='WC2025'?'us':'tw',
-  compNameZh:()=>null,compNameEnFromZh:()=>null,
+  loadFlagData:vi.fn(async()=>1),compFlagIso2:(id:string)=>id==='WC2025'?'us':id==='HF2026'?'cn':'tw',
+  personFlagIso2:()=>'cn',compNameZh:()=>null,compNameEnFromZh:()=>null,
 }));
 import SiteAssistantDialog from '@/components/SiteAssistantDialog';
 import { loadFlagData } from '@/lib/country-flags';
@@ -50,6 +55,24 @@ async function render(answer:AssistantAnswer,overrides:Partial<ComponentProps<ty
   await act(async()=>root.render(createElement(SiteAssistantDialog,props)));
   return props;
 }
+
+it('lets the user clarify by typing or by choosing the intended competitor', async () => {
+  const reply = '对比今年2015WANY01和耿暄一的三阶平均';
+  const {onAsk} = await render({answer:'你指哪位选手？', sources:[], clarificationOptions:[{label:'候选选手（2015WANY01）', reply}]});
+  const group = document.querySelector('[role="group"][aria-label="补充问题"]')!;
+  const [candidate, other] = group.querySelectorAll('button');
+  candidate.focus();
+  await act(async () => { candidate.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true})); });
+  expect(document.activeElement).toBe(other);
+  await act(async () => { other.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowUp',bubbles:true})); });
+  expect(document.activeElement).toBe(candidate);
+  expect(onAsk).not.toHaveBeenCalled();
+  await act(async () => other.click());
+  expect(document.activeElement).toBe(document.querySelector('textarea'));
+  expect(onAsk).not.toHaveBeenCalled();
+  await act(async () => candidate.click());
+  expect(onAsk).toHaveBeenCalledExactlyOnceWith(reply);
+});
 
 it('indexes rendered sections per completed mobile answer, including repeated headings', async () => {
   vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() })));
@@ -139,6 +162,20 @@ describe('assistant general conversation controls',()=>{
     expect(turns[1].querySelector('.site-assistant-recovery')).toBeNull();
     expect(onResume).toHaveBeenCalledOnce();
     expect(props.onAsk).not.toHaveBeenCalled();
+  });
+  it('sends only one recovery while a retry is pending and retains the attachment and draft',async()=>{
+    let finish!: (value:boolean)=>void;
+    const onAsk=vi.fn(()=>new Promise<boolean>(resolve=>{finish=resolve;}));
+    const images=[{mediaType:'image/png' as const,data:'previous-image'}];
+    const props=await render(result,{error:'network',draft:'只算三阶',onAsk,turns:[{question:'失败的问题',images,endState:'error',result,partial:true}]});
+    const retry=document.querySelector<HTMLButtonElement>('.site-assistant-recovery button')!;
+    await act(async()=>{retry.click();retry.click();});
+    expect(retry.disabled).toBe(true);
+    expect(onAsk).toHaveBeenCalledExactlyOnceWith('失败的问题',true,images,undefined,'queue');
+    expect(document.querySelector<HTMLTextAreaElement>('textarea')?.value).toBe('只算三阶');
+    await act(async()=>finish(false));
+    expect(retry.disabled).toBe(false);
+    expect(props.onImagesChange).not.toHaveBeenCalled();
   });
   it('labels the new chat explicitly when a paused legacy turn has no resumable message ID',async()=>{
     const props=await render(result,{paused:true,error:'timeout',turns:[{question:'Legacy question',endState:'error'}]});
@@ -273,13 +310,13 @@ describe('assistant general conversation controls',()=>{
     ];
     const turns=[{question:'对比成绩',createdAt,requestId:'fixture-request',progress:[steps[0]]}];
     const props=await render({answer:'',sources:[]},{turns,busy:true});
-    expect(document.querySelector('.site-assistant-progress-heading')?.textContent).toContain('第 1 步 · 正在梳理问题并规划回答');
-    for(const [index,label] of ['正在读取选手成绩 · 三阶','正在对照证据核对回答','正在组织内容并生成回答'].entries()){
+    expect(document.querySelector('.site-assistant-progress-heading')?.textContent).toContain('第 1 步 正在梳理问题并规划回答');
+    for(const [index,label] of ['正在读取选手成绩 三阶','正在对照证据核对回答','正在组织内容并生成回答'].entries()){
       const step=index+1;
       const progress=steps.slice(0,step+1).map((item,i)=>i===step?item:{...item,state:'complete' as const});
       await act(async()=>roots.at(-1)!.render(createElement(SiteAssistantDialog,{...props,turns:[{...turns[0],progress}]})));
       expect(document.querySelectorAll('.site-assistant-progress-heading')).toHaveLength(1);
-      expect(document.querySelector('.site-assistant-progress-heading')?.textContent).toContain(`第 ${step+1} 步 · ${label}`);
+      expect(document.querySelector('.site-assistant-progress-heading')?.textContent).toContain(`第 ${step+1} 步 ${label}`);
       expect(document.querySelector('.site-assistant-progress-steps')).toBeNull();
       expect(document.querySelector('.site-assistant-progress .more-toggle')).toBeNull();
     }
@@ -292,6 +329,7 @@ describe('assistant general conversation controls',()=>{
     await act(async()=>document.querySelector<HTMLButtonElement>('.site-assistant-progress .more-toggle')!.click());
     expect(document.querySelector('.site-assistant-progress .more-toggle')?.getAttribute('aria-expanded')).toBe('true');
     expect(document.querySelectorAll('.site-assistant-progress-steps li')).toHaveLength(4);
+    expect(document.querySelector('.site-assistant-progress')?.textContent).not.toContain('·');
     expect(document.querySelector('.site-assistant-progress-steps')?.textContent).toContain('已读取 2 条来源');
   });
   it('summarizes incomplete query evidence before a later planning timeout, with all steps still available',async()=>{
@@ -300,9 +338,10 @@ describe('assistant general conversation controls',()=>{
       {id:2,phase:'model',activity:'plan',state:'running',elapsedMs:200},
     ]}]});
     const heading=document.querySelector('.site-assistant-progress-heading')!;
-    expect(heading.textContent).toContain('资料不完整');
-    expect(heading.textContent).toContain('可缩小范围后再查');
     await act(async()=>heading.querySelector<HTMLButtonElement>('button')!.click());
+    const details=document.querySelector('.site-assistant-progress .more-toggle-panel')!;
+    expect(details.textContent).toContain('资料不完整');
+    expect(details.textContent).toContain('可缩小范围后再查');
     expect(document.querySelectorAll('.site-assistant-progress-steps li')).toHaveLength(2);
   });
   it('identifies the timed-out action in one line and suppresses an empty unfinished draft',async()=>{
@@ -311,7 +350,7 @@ describe('assistant general conversation controls',()=>{
       progress:[{id:2,phase:'tool',tool:'recent_3x3_champions',state:'running',elapsedMs:10,scope:{from:'2026-08-23',to:'2026-11-23'}}],
     }]});
     expect(document.querySelectorAll('.site-assistant-progress-heading')).toHaveLength(1);
-    expect(document.querySelector('.site-assistant-progress-heading')?.textContent).toContain('第 2 步 · 统计 WCA 三阶决赛夺冠次数 · 2026-08-23~11-23 · 超时58 s');
+    expect(document.querySelector('.site-assistant-progress-heading')?.textContent).toBe('用时 58秒');
     expect(document.body.textContent).toContain('这次查询超时了');
     expect(document.querySelector('.site-assistant-incomplete')).toBeNull();
     expect(document.querySelector('.site-assistant-response')).toBeNull();
@@ -345,6 +384,15 @@ describe('assistant general conversation controls',()=>{
   });
 });
 
+async function openAnswerMenu() {
+  await act(async()=>document.querySelector<HTMLButtonElement>('.assistant-answer-toolbar button[aria-label="更多"]')!.click());
+}
+
+async function chooseAnswerAction(label: string) {
+  await openAnswerMenu();
+  await act(async()=>Array.from(document.querySelectorAll<HTMLElement>('[role="option"]')).find(el=>el.textContent?.includes(label))!.click());
+}
+
 describe('assistant image interactions',()=>{
   const image={mediaType:'image/png' as const,data:'fixture'};
   const empty={answer:'Screenshot',sources:[]};
@@ -353,7 +401,7 @@ describe('assistant image interactions',()=>{
     await act(async()=>{document.querySelector<HTMLButtonElement>('.site-assistant-compose button[type="submit"]')!.click();});
     expect(props.onAsk).toHaveBeenCalledWith('',false,[image],[],'queue');
     expect(props.onImagesChange).toHaveBeenCalledWith([]);
-    await act(async()=>{document.querySelector<HTMLButtonElement>('button[aria-label="重试"]')!.click();});
+    await chooseAnswerAction('重试');
     expect(props.onAsk).toHaveBeenCalledWith('',true,[image]);
     await act(async()=>{document.querySelector<HTMLButtonElement>('button[title="编辑问题"]')!.click();});
     expect(document.querySelector('.site-assistant-edit img')).not.toBeNull();
@@ -441,14 +489,38 @@ describe('assistant linked table presentation',()=>{
       cellLinks:[[null,null,null,null,null,sources[0].href,null],[null,null,null,null,null,sources[1].href,null]],
     }]});
     const rows=document.querySelectorAll('.site-assistant-table tbody tr');
-    expect(rows[0].children[4].querySelector('.fi-cn')).not.toBeNull();
-    const competition=rows[0].children[5];
+    expect(rows[0].children[1].querySelector('.fi-cn')).not.toBeNull();
+    expect(rows[0].children[1].querySelector('a[href="/zh/wca/teams?team=7"]')).not.toBeNull();
+    expect(rows[0].children[1].querySelector('a[href="/zh/wca/persons/2017WANY29"]')?.textContent).toBe('One');
+    expect(rows[0].children[0].querySelector('a')).toBeNull();
+    expect(Array.from(document.querySelectorAll('.site-assistant-table th'), cell => cell.textContent)).not.toContain('WCA ID');
+    expect(rows[0].children[3].textContent?.trim()).toBe('中国');
+    const competition=rows[0].children[4];
     expect(competition.querySelector('a')?.getAttribute('href')).toBe('/zh/wca/comp/WC2025');
     expect(competition.querySelector('.comp-cell')?.firstElementChild?.classList.contains('fi-us')).toBe(true);
     expect(competition.textContent).toBe(' 世界锦标赛');
-    expect(rows[1].children[5].querySelector('img.cr-flag-img')?.getAttribute('alt')).toBe('Chinese Taipei');
+    expect(rows[1].children[4].querySelector('img.cr-flag-img')?.getAttribute('alt')).toBe('Chinese Taipei');
     expect(document.querySelector('a[href="/zh/wca/persons/2017WANY29"]')).not.toBeNull();
     expect(document.querySelector('.site-assistant-navigation')).toBeNull();
+  });
+  it('shows verified profiles, teams and venue locations in Markdown results',async()=>{
+    await render({answer:'| 选手 | 比赛 |\n| --- | --- |\n| One | 合肥公开赛 |',sources:[
+      {id:'p',title:'One',href:'/wca/persons/2017WANY29',read:true},
+      {id:'c',title:'合肥公开赛',href:'/wca/comp/HF2026',read:true},
+    ]});
+    const table=document.querySelector('.site-assistant-prose table.wse-table')!;
+    expect(table.querySelector('a[href="/zh/wca/persons/2017WANY29"]')?.textContent).toBe('One');
+    expect(table.querySelector('a[href="/zh/wca/teams?team=7"]')).not.toBeNull();
+    expect(table.querySelector('a[href="/zh/wca/comp/HF2026"]')).not.toBeNull();
+    expect(table.querySelector('.site-assistant-venue')?.textContent).toMatch(/安徽.*合肥/);
+  });
+  it('preserves both identities in a shared podium cell',async()=>{
+    const first='https://www.worldcubeassociation.org/persons/2017WANY29',second='https://www.worldcubeassociation.org/persons/2024LUUZ11';
+    await render({answer:'',sources:[],artifacts:[{kind:'table',title:'同场选手',columns:['选手组合'],rows:[[`[One](${first})、[Two](${second})`]]}]});
+    const cell=document.querySelector('.site-assistant-table td')!;
+    expect(cell.querySelector('a[href="/zh/wca/persons/2017WANY29"]')?.textContent).toBe('One');
+    expect(cell.querySelector('a[href="/zh/wca/persons/2024LUUZ11"]')?.textContent).toBe('Two');
+    expect(cell.textContent).not.toContain('https://');
   });
   it('shows each competition once in the table and omits duplicate open actions',async()=>{
     await render(result);
@@ -509,7 +581,7 @@ describe('assistant linked table presentation',()=>{
 it('keeps feedback in one menu and does not apply failed saves',async()=>{
   const id='aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa';
   const props=await render(result,{turns:[{question:'PLL?',result,requestId:id,feedback:'helpful'}]});
-  const open = async()=>act(async()=>document.querySelector<HTMLButtonElement>('button[aria-label="评价回答"]')!.click());
+  const open = openAnswerMenu;
   const bad = async()=>act(async()=>Array.from(document.querySelectorAll<HTMLElement>('[role="option"]')).find(el=>el.textContent?.includes('回复不佳'))!.click());
   await open();
   expect(document.querySelector('[role="option"][aria-selected="true"]')?.textContent).toContain('回复优秀');
@@ -526,8 +598,8 @@ it('opens a single-message share preview without publishing it and offers branch
   const onBranch=vi.fn();
   await render(result,{onBranch,turns:[{question:'PLL?',result,createdAt:1793034000000}]});
   const labels=Array.from(document.querySelectorAll('.assistant-answer-toolbar button')).map(el=>el.getAttribute('aria-label'));
-  expect(labels.slice(0,6)).toEqual(['引用回答','复制','朗读','选择音色','选择语速','分享']);
-  await act(async()=>document.querySelector<HTMLButtonElement>('button[aria-label="分享"]')!.click());
+  expect(labels).toEqual(['复制','引用回答','朗读','更多']);
+  await chooseAnswerAction('分享');
   await act(async()=>{ await vi.dynamicImportSettled(); });
   expect(document.querySelector('.assistant-share-dialog')?.textContent).toContain('分享这条消息的公开链接');
   expect(fetcher.mock.calls.some(([url])=>String(url).includes('/site-assistant/shares'))).toBe(false);
@@ -547,7 +619,9 @@ it('cancels cloud generation without showing a failure or starting browser speec
   await render({answer:'回答',sources:[]});
   await act(async()=>document.querySelector<HTMLButtonElement>('button[aria-label="朗读"]')!.click());
   expect(document.body.textContent).toContain('正在生成语音');
+  expect(document.querySelector('button[aria-label="选择语速"]')).not.toBeNull();
   await act(async()=>document.querySelector<HTMLButtonElement>('button[aria-label="停止朗读"]')!.click());
+  expect(document.querySelector('button[aria-label="选择语速"]')).toBeNull();
   expect(signal?.aborted).toBe(true);
   expect(document.body.textContent).not.toContain('使用浏览器朗读');
   expect(document.querySelector('button[aria-label="朗读"]')).not.toBeNull();
@@ -613,4 +687,25 @@ it('renders verified public source metadata while rejecting private addresses an
   expect(document.querySelector('a[href="https://docs.example.org/guide"]')).not.toBeNull();
   expect(document.querySelector('a[href*="localhost"]')).toBeNull();
   expect(document.querySelector('a[href*="unverified.example"]')).toBeNull();
+});
+
+it('groups verified statistics sources by scope and dataset date',async()=>{
+  const stats={basis:'按比赛开始日期统计',dataDate:'2026-10-01'};
+  await render({answer:'统计结果',sources:[
+    ...sources.map(source=>({...source,statistics:stats})),
+    {...sources[0],id:'duplicate',statistics:stats},
+    {...sources[0],read:false,statistics:{basis:'unread'}},
+    {...sources[0],href:'javascript:void(0)',statistics:{basis:'unsafe'}},
+  ]});
+  const evidence=document.querySelector('.assistant-answer-evidence')!;
+  expect(evidence.textContent).toContain(stats.basis);
+  expect(evidence.textContent).toContain(stats.dataDate);
+  expect(evidence.querySelectorAll('strong')).toHaveLength(1);
+  expect(evidence.querySelectorAll('details li a')).toHaveLength(2);
+  expect(evidence.textContent).not.toMatch(/unread|unsafe/);
+});
+
+it('keeps ordinary replies and legacy citations free of inferred statistics',async()=>{
+  await render({answer:'这是一条说明。',sources});
+  expect(document.querySelector('.assistant-answer-evidence')).toBeNull();
 });

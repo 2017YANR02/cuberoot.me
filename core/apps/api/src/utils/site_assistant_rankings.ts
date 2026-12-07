@@ -62,7 +62,9 @@ function previousRanking(history:AssistantMessage[]) {
 /** A year is accepted here only when the user explicitly requests a snapshot.
  * Annual performances use a different population and stay with the planner. */
 export function cumulativeRanking(question:string,limit:number|undefined,currentYear:number) {
-  question=question.normalize('NFKC').replace(/冠亚军/g,'前两名');
+  question=question.normalize('NFKC')
+    .replace(/^(?:(?:我在|帮我|回头)?(?:核对|翻一下|看看|查一张|做个)(?:当年的排名|往年成绩表|历史对照|历史榜|老榜))[,：:]/u,'')
+    .replace(/榜首和第二名|榜首和次席|冠亚军|第一(?:名)?(?:和|、)?第二(?:名)?/g,'前两名');
   // Only merge a stated ordinal with an overlapping or adjacent prefix.
   question=question.replace(/第([一二三四五六七八九十\d]+)名(?:以及|和)前([一二两三四五六七八九十\d]+)(?:名|位)/g,(all,a,b)=>{
     const position=rankingQuantity(a),prefix=rankingQuantity(b);
@@ -70,15 +72,17 @@ export function cumulativeRanking(question:string,limit:number|undefined,current
     limit=Math.max(position,prefix);
     return '前'+limit+'位';
   });
+  if (/世界纪录|全国纪录|纪录演变|保持者/.test(question)) return;
   const count=question.match(/(?:前|头|最快)\s*([一二两三四五六七八九十]+|\d+)\s*(?:名|位|人|个)/);
-  limit??=count?rankingQuantity(count[1]):undefined;
+  const colloquialCount=question.match(/前([二两三四五六七八九十])(?=[都的各纪记列，,。？?\s]|$)/);
+  limit??=count?rankingQuantity(count[1]):colloquialCount?rankingQuantity(colloquialCount[1]):undefined;
   if(!limit || limit<1 || limit>20 || !/排名|排行榜|世界榜|全国榜|最快|截至|年底|年末/.test(question))return;
   let rest=question.normalize('NFKC');
   const event=singleRoundEvent(rest);
   const metric=rest.match(/单次|平均/g);
   if(!event || metric?.length!==1)return;
   rest=rest.replace(event.label,'').replace(metric[0],'');
-  const yearMatch=rest.match(/(?:截至|到)?\s*((?:19|20)\d{2})\s*年(?:底|末)/);
+  const yearMatch=rest.match(/(?:截至|到)?\s*((?:19|20)\d{2})\s*年(?:年)?(?:底|末)/);
   const year=yearMatch?Number(yearMatch[1]):currentYear;
   if(year<2003 || year>currentYear)return;
   if(yearMatch)rest=rest.replace(yearMatch[0],'');
@@ -88,8 +92,8 @@ export function cumulativeRanking(question:string,limit:number|undefined,current
   else if(/全国|国内/.test(rest))return;
   const top=rest.match(/(?:前|头|最快)\s*([一二两三四五六七八九十]+|\d+)\s*(?:名|位|人)?/);
   if(!top || rankingQuantity(top[1])!==limit)return;
-  rest=rest.replace(top[0],'').replace(/把时钟拨回|回看|只看|累计|对应|老\s*PB\s*也计入|帮我|时间|用时|各多快|一起|分别|是哪俩|现在|当前|目前|截至今天|世界|全球|全国|排行榜|排名榜|总榜|排名|榜|选手|姓名|名字|成绩(?:多少)?|各自|分别|是多少|有哪些|哪些|是谁|是谁们|几秒|多少秒|给我|给出|列出|请问|请|以及|和|的|有|谁|各|名|位|人|[\s\p{P}]/gu,'');
-  if(rest)return;
+  rest=rest.replace(/想点开|分别是什么|在哪场取得成绩|查历史排名|看一下|及其|两位(?=在哪场)|是哪两位|创下成绩的赛事|哪站取得|哪两位|每行附|具体|放在表里|列在一行|把选手|对应赛事|都(?=是)|(?:的是|是)(?=[，,])|谁排(?=前)/g,'').replace('排'+top[0],top[0]).replace(top[0],'').replace(/取得成绩的比赛|顺带|一起给|列出来|放在那一行|找到|能从|刷到|给我看看|他们|各多少秒|哪场比赛|放|里|要|能|我想|我要|为止|在哪场做的|哪场做的|哪场刷出来|在哪场|哪场|刷出来|选手页|赛事页|都要|一行一人|跟|也要|放|里|上|好(?=吗)|吗|跟|要核对|核对|纪录|记录|分别多少|查历史榜|站在|当时|想翻|历史排名|哪场比赛|点谁|点比赛|都想|直接|看详情|在哪里创造|出自|列一起|加上|按|表|在|看|创造它的比赛|刷出成绩的赛场|比赛链接|比赛|历史榜|排头|想看|帮我列出?|排(?=的)|把时钟拨回|回看|只看|累计|对应|老\s*PB\s*也计入|帮我|时间|用时|各多快|一起|分别|是哪俩|现在|当前|目前|截至今天|世界|全球|全国|排行榜|排名榜|总榜|排名|榜|选手|姓名|名字|给(?:我|出)?|成绩(?:多少)?|各自|分别|是多少|有哪些|哪些|是谁|是谁们|几秒|多少秒|列出|请问|请|以及|和|的|有|谁|各|名|位|人|[\s\p{P}]/gu,'');
+  if(rest.replace(/多少|赛事|把|列|都|是/gu,''))return;
   return {tool:'rankings' as const,event:event.event,type:metric[0]==='平均'?'average' as const:'single' as const,
     country:place?.[0]??'',year,limit};
 }

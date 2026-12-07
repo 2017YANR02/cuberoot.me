@@ -2,8 +2,9 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
 import { CopySuccessIcon } from '@/components/CopySuccessIcon';
-import { Copy, ThumbsUp, ThumbsDown, Volume2, Square, Share, RefreshCw, Ellipsis, GitBranch, ChevronRight, FileText, Quote, SlidersHorizontal } from '@app-foundation/icons/lucide';
+import { Copy, ThumbsUp, ThumbsDown, Volume2, Square, Share, RefreshCw, Ellipsis, GitBranch, FileText, Quote, SlidersHorizontal } from '@app-foundation/icons/lucide';
 import { CompactSelect } from '@/components/CompactSelect';
+import { AssistantAnswerEvidence } from './AssistantAnswerEvidence';
 import { Tooltip } from '@/components/Tooltip';
 import { useCopy } from '@/hooks/useCopy';
 import { tr } from '@/i18n/tr';
@@ -17,6 +18,10 @@ const AssistantShareDialog = dynamic(() => import('./AssistantShareDialog').then
 
 function Action({ label, children, onClick, disabled, pressed }: { label: string; children: ReactNode; onClick: () => void; disabled?: boolean; pressed?: boolean }) {
   return <Tooltip content={label}>{tip => <button {...tip} type="button" className="site-assistant-action" aria-label={label} aria-pressed={pressed} disabled={disabled} onClick={onClick}>{children}</button>}</Tooltip>;
+}
+
+function menuLabel(icon: ReactNode, text: string) {
+  return <span className="assistant-menu-label">{icon}{text}</span>;
 }
 
 export default function AssistantAnswerActions({ turn, lang, active, onRetry, onBranch, onQuote, onFeedback, preview }: {
@@ -118,27 +123,41 @@ export default function AssistantAnswerActions({ turn, lang, active, onRetry, on
   };
   const timestamp = turn.createdAt ? new Intl.DateTimeFormat(lang === 'zh' ? 'zh-CN' : 'en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(turn.createdAt) : null;
   return <>
+    <AssistantAnswerEvidence sources={turn.result?.sources ?? []}/>
     <div className="site-assistant-response-actions assistant-answer-toolbar">
-      {onQuote && <Action label={tr({zh:'引用回答',en:'Quote answer'})} onClick={onQuote}><Quote size={18}/></Action>}
       <Action label={tr(copied ? { zh: '已复制', en: 'Copied' } : { zh: '复制', en: 'Copy' })} onClick={() => copy(exportText())}>{copied ? <CopySuccessIcon size={18} /> : <Copy size={18}/>}</Action>
-      {turn.requestId && !turn.partial && <CompactSelect side="top" unstyledTrigger triggerClassName="site-assistant-action" popupClassName="assistant-action-menu" className="assistant-toolbar-menu" ariaLabel={tr({ zh: '评价回答', en: 'Rate response' })} label={feedback ? feedback === 'helpful' ? <ThumbsUp size={18}/> : <ThumbsDown size={18}/> : <span className="assistant-feedback-symbol"><ThumbsUp size={12}/><ThumbsDown size={12}/></span>} disabled={pending} value={feedback === 'helpful' ? 'helpful' : feedback ? 'other' : undefined} onChange={value => void saveFeedback(value)} items={[
-        { value: 'helpful' as const, label: <span className="assistant-menu-label"><ThumbsUp size={19}/>{tr({ zh: '回复优秀', en: 'Good response' })}</span> },
-        { value: 'other' as const, label: <span className="assistant-menu-label"><ThumbsDown size={19}/>{tr({ zh: '回复不佳', en: 'Bad response' })}</span> },
-      ]}/>}
+      {onQuote && <Action label={tr({zh:'引用回答',en:'Quote answer'})} onClick={onQuote}><Quote size={18}/></Action>}
       <Action label={tr(speaking ? { zh: '停止朗读', en: 'Stop reading' } : { zh: '朗读', en: 'Read aloud' })} onClick={() => void read()} pressed={speaking}>{speaking ? <Square size={16} fill="currentColor"/> : <Volume2 size={19}/>}</Action>
-      <CompactSelect side="top" unstyledTrigger triggerClassName="site-assistant-action" popupClassName="assistant-action-menu" className="assistant-toolbar-menu" ariaLabel={tr({ zh: '选择音色', en: 'Choose voice' })} label={<SlidersHorizontal size={17}/>} onOpenChange={open => { if (open) refreshVoices(); }} value={voiceOptions?.voices.some(item => item.id === speechPreferences.voice) ? speechPreferences.voice : ''} items={voiceError ? [{ value: '__retry', label: tr({ zh: '加载失败，重试', en: 'Loading failed. Retry' }) }] : voiceOptions ? [
-        { value: '', label: tr({ zh: '默认音色', en: 'Default voice' }) },
-        ...voiceOptions.voices.map(voice => ({ value: voice.id, label: tr(voice.name) })),
-      ] : [{ value: '__loading', label: tr({ zh: '正在加载…', en: 'Loading…' }), disabled: true }]} onChange={voice => { if (voice === '__retry') refreshVoices(); else setSpeechPreferences({ voice }); }}/>
-      <CompactSelect side="top" unstyledTrigger triggerClassName="site-assistant-action" popupClassName="assistant-action-menu" className="assistant-toolbar-menu" ariaLabel={tr({ zh: '选择语速', en: 'Choose speed' })} label={<span style={{ fontSize: 12 }}>{speechPreferences.rate}×</span>} value={speechPreferences.rate} items={speechRates.map(rate => ({ value: rate, label: `${rate}×` }))} onChange={rate => setSpeechPreferences({ rate })}/>
-      {!turn.partial && <Action label={tr({ zh: '分享', en: 'Share' })} pressed={shareOpen} onClick={() => setShareOpen(true)}><Share size={18}/></Action>}
-      {onRetry && <Action label={tr({ zh: '重试', en: 'Retry' })} onClick={() => { stop(); onRetry(); }}><RefreshCw size={18}/></Action>}
-      {(timestamp || onBranch) && <CompactSelect side="top" unstyledTrigger triggerClassName="site-assistant-action" popupClassName="assistant-action-menu" className="assistant-toolbar-menu" ariaLabel={tr({ zh: '更多', en: 'More' })} label={<Ellipsis size={20}/>} items={[
-        ...(timestamp ? [{ value: 'time', disabled: true, label: <span className="assistant-menu-time">{timestamp}</span> }] : []),
-        ...(onBranch ? [{ value: 'branch', label: <span className="assistant-menu-label"><GitBranch size={18}/>{tr({ zh: '创建对话分支', en: 'Branch in new chat' })}<ChevronRight size={16}/></span> }] : []),
-      ]} onChange={value => { if (value === 'branch') { stop(); onBranch?.(); } }}/>}
-      <span className="assistant-toolbar-divider" aria-hidden="true"/>
-      <Tooltip content={tr({ zh: '转换为 PDF', en: 'Export as PDF' })}>{tip => <button {...tip} className="site-assistant-action assistant-pdf-action" aria-label={tr({ zh: '转换为 PDF', en: 'Export as PDF' })} type="button" disabled={pdfBusy} onClick={() => void pdf()}><FileText size={18}/><span>PDF</span></button>}</Tooltip>
+      {speaking && <>
+        <CompactSelect side="top" unstyledTrigger triggerClassName="site-assistant-action" popupClassName="assistant-action-menu" className="assistant-toolbar-menu" ariaLabel={tr({ zh: '选择音色', en: 'Choose voice' })} label={<SlidersHorizontal size={17}/>} onOpenChange={open => { if (open) refreshVoices(); }} value={voiceOptions?.voices.some(item => item.id === speechPreferences.voice) ? speechPreferences.voice : ''} items={voiceError ? [{ value: '__retry', label: tr({ zh: '加载失败，重试', en: 'Loading failed. Retry' }) }] : voiceOptions ? [
+          { value: '', label: tr({ zh: '默认音色', en: 'Default voice' }) },
+          ...voiceOptions.voices.map(voice => ({ value: voice.id, label: tr(voice.name) })),
+        ] : [{ value: '__loading', label: tr({ zh: '正在加载…', en: 'Loading…' }), disabled: true }]} onChange={voice => { if (voice === '__retry') refreshVoices(); else setSpeechPreferences({ voice }); }}/>
+        <CompactSelect side="top" unstyledTrigger triggerClassName="site-assistant-action" popupClassName="assistant-action-menu" className="assistant-toolbar-menu" ariaLabel={tr({ zh: '选择语速', en: 'Choose speed' })} label={<span style={{ fontSize: 12 }}>{speechPreferences.rate}×</span>} value={speechPreferences.rate} items={speechRates.map(rate => ({ value: rate, label: `${rate}×` }))} onChange={rate => setSpeechPreferences({ rate })}/>
+      </>}
+      <CompactSelect side="top" keyboardListNavigation unstyledTrigger triggerClassName="site-assistant-action" popupClassName="assistant-action-menu" className="assistant-toolbar-menu" ariaLabel={tr({ zh: '更多', en: 'More' })} triggerTooltip={tr({ zh: '更多', en: 'More' })} label={<Ellipsis size={20}/>}
+        value={feedback === 'helpful' ? 'helpful' : feedback ? 'other' : undefined}
+        items={[
+          ...(!turn.partial ? [{ value: 'share', label: menuLabel(<Share size={18}/>, tr({ zh: '分享', en: 'Share' })) }] : []),
+          ...(onRetry ? [{ value: 'retry', label: menuLabel(<RefreshCw size={18}/>, tr({ zh: '重试', en: 'Retry' })) }] : []),
+          ...(turn.requestId && !turn.partial ? [
+            { value: 'helpful', disabled: pending, label: menuLabel(<ThumbsUp size={18}/>, tr({ zh: '回复优秀', en: 'Good response' })) },
+            { value: 'other', disabled: pending, label: menuLabel(<ThumbsDown size={18}/>, tr({ zh: '回复不佳', en: 'Bad response' })) },
+          ] : []),
+          ...(onBranch ? [{ value: 'branch', label: menuLabel(<GitBranch size={18}/>, tr({ zh: '创建对话分支', en: 'Branch in new chat' })) }] : []),
+          { value: 'pdf', disabled: pdfBusy, label: menuLabel(<FileText size={18}/>, tr({ zh: '转换为 PDF', en: 'Export as PDF' })) },
+          ...(timestamp ? [{ value: 'time', disabled: true, label: <span className="assistant-menu-time">{timestamp}</span> }] : []),
+        ]}
+        onChange={value => {
+          switch (value) {
+            case 'share': setShareOpen(true); break;
+            case 'retry': stop(); onRetry?.(); break;
+            case 'branch': stop(); onBranch?.(); break;
+            case 'pdf': void pdf(); break;
+            case 'helpful': case 'other': void saveFeedback(value); break;
+          }
+        }}
+      />
     </div>
     {speechLoading && <div className="site-assistant-progress-heading" role="status">{tr({ zh: '正在生成语音…', en: 'Generating audio…' })}</div>}
     {speechFallback && <button type="button" className="site-assistant-action" onClick={readBrowser}>{tr({ zh: '使用浏览器朗读', en: 'Use browser read aloud' })}</button>}

@@ -205,7 +205,7 @@ export default function WcaEventSelector({
       ? undefined
       : () => (isMulti ? onToggle!(id) : onSelect?.(id));
     return (
-      <Tooltip key={id} content={tooltip} disabled={isDisabled}>{(tip) => <button {...tip}  className={cls}  data-event={id} aria-label={tooltip} onClick={handleClick}>
+      <Tooltip key={id} content={tooltip} disabled={isDisabled}>{(tip) => <button {...tip} type="button" className={cls}  data-event={id} aria-label={tooltip} onClick={handleClick}>
         {inner}
       </button>}</Tooltip>
     );
@@ -242,8 +242,7 @@ export default function WcaEventSelector({
     }
 
     return (
-      <Tooltip key={id} content={tooltip}>{(tip) => <button {...tip}
-
+      <Tooltip key={id} content={tooltip}>{(tip) => <button {...tip} type="button"
         className={cls}
 
         data-event={id}

@@ -64,7 +64,7 @@ export const CATALOG: UtilEntry[] = [
   },
   {
     name: 'useAssistantProvider',
-    sig: 'useAssistantProvider(active: boolean): { providerForSend: () => Promise<AssistantProvider>; provider: AssistantProvider; setProvider: Dispatch<SetStateAction<AssistantProvider>>; openaiAvailable: boolean }',
+    sig: 'useAssistantProvider(active: boolean): { providerForSend: () => Promise<AssistantProvider>; provider: AssistantProvider; setProvider: Dispatch<SetStateAction<AssistantProvider>>; providers: AssistantProvider[]; openaiAvailable: boolean; refreshProviders: () => void }',
     imp: "import { useAssistantProvider } from '@/hooks/useAssistantProvider';",
     category: 'hook',
     zh: '在助手启用时查询 OpenAI 可用性，提供模型选择和发送时的服务确认。',
@@ -111,12 +111,12 @@ export const CATALOG: UtilEntry[] = [
     en: 'Synchronize assistant thinking mode with an automatic server snapshot, safe browser storage and cross-tab updates.',
   },
   {
-    name: 'useAssistantProvider',
-    sig: 'useAssistantProvider(active: boolean)',
-    imp: "import { useAssistantProvider } from '@/hooks/useAssistantProvider';",
+    name: 'useAssistantSearchJump',
+    sig: 'useAssistantSearchJump(target: AssistantMessageLocation | undefined, turns: AssistantTurn[], messages: RefObject<HTMLDivElement | null>, follow: RefObject<boolean>): void',
+    imp: "import { useAssistantSearchJump } from '@/hooks/useAssistantSearchJump';",
     category: 'hook',
-    zh: '查询助手可用的服务商，并在发送时解析当前选择。',
-    en: 'Discover available assistant providers and resolve the selection when sending.',
+    zh: '在聊天侧栏选择搜索结果后，定位并短暂高亮对应消息。',
+    en: 'Jump to a sidebar search result and briefly highlight the matching message.',
   },
   {
     name: 'useIvyMode',

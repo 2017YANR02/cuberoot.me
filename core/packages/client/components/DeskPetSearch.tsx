@@ -7,7 +7,7 @@ import { Spinner } from '@/components/Spinner/Spinner';
 // The existing LandingSearch assistant owns each request/composer; the workspace
 // only coordinates selection and page-session snapshots. Lazy-loaded by DeskPet.
 
-import { cloneElement, isValidElement, useEffect, useLayoutEffect, useRef, useState, useCallback, useSyncExternalStore, type ComponentProps } from 'react';
+import { cloneElement, isValidElement, useEffect, useLayoutEffect, useMemo, useRef, useState, useCallback, useSyncExternalStore, type ComponentProps } from 'react';
 import { NavigationShell, SidebarToggle, type NavigationItem, type NavigationLinkProps } from '@app-foundation/navigation-ui';
 import '@app-foundation/navigation-ui/navigation.css';
 import { Check, Lock, LockOpen, ArrowLeft, ArrowRight, Pencil, Trash2, RotateCcw, Maximize2, Coffee, Sun, Heart, Home, Sparkles, Shuffle, ClipboardList, Music, MessageSquare, SquarePen, Pin, Search, AudioLines, Settings, PawPrint, Bell, Ellipsis, X } from '@app-foundation/icons/lucide';
@@ -19,7 +19,8 @@ import { useDeskPetVisible } from '@/hooks/useDeskPetVisible';
 import { useIsMobile } from '@/hooks/useIsMobile';
 import CubeRootLogo from '@/components/CubeRootLogo';
 import AssistantConversationView from '@/components/AssistantConversationView';
-import { assistantConversations, assistantOwner } from '@/lib/assistant-conversations';
+import { assistantConversations, assistantOwner, type AssistantConversation } from '@/lib/assistant-conversations';
+import { findAssistantMessages, type AssistantMessageLocation, type AssistantMessageHit } from '@/lib/assistant-message-search';
 import ChatAccountMenu from '@/components/ChatAccountMenu';
 import DonateModal from '@/components/DonateModal';
 import FeedbackModal from '@/components/FeedbackModal';
@@ -134,6 +135,14 @@ body:has(.deskpet-navigation .appearance-menu) .accent-color-menu{z-index:100030
 .deskpet-chat-name-field .clear-btn{flex:none;}
 .deskpet-chat-rename button:disabled{opacity:.4;cursor:default;}
 .deskpet-chat-search{width:100%;margin-bottom:8px;}
+.deskpet-search-scope{margin:2px 8px 8px;font-size:.8rem;color:var(--muted-foreground);}
+.deskpet-message-hit{display:flex;gap:6px;align-items:baseline;width:100%;min-height:36px;padding:6px 10px;text-align:start;font:inherit;color:var(--foreground);border:0;border-radius:8px;background:transparent;cursor:pointer;}
+.deskpet-message-hit:is(:hover,:focus-visible){background:var(--muted);}
+.deskpet-hit-role{flex:none;color:var(--muted-foreground);font-size:.78rem;}
+.deskpet-hit-snippet{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;font-size:.85rem;line-height:1.5;}
+.deskpet-hit-snippet mark{background:var(--accent-soft);color:var(--accent);font-weight:600;}
+.deskpet-conversation [data-search-highlight]{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px;}
+@media(max-width:767px){.deskpet-message-hit{min-height:44px;}}
 .deskpet-search-box:has(.landing-search-plus-menu){z-index:1;}
 .deskpet-search-box .landing-search{margin:0;}
 /* Results open above the bottom-anchored search. */
@@ -294,7 +303,9 @@ export default function DeskPetSearch({
     assistantConversations.create(owner, crypto.randomUUID());
     if (window.matchMedia('(max-width:767px)').matches) setActivePanel(null);
   };
-  const selectChat = (id: string) => {
+  const [messageJump, setMessageJump] = useState<{owner:string; chatId:string; location:AssistantMessageLocation} | null>(null);
+  const selectChat = (id: string, hit?: AssistantMessageLocation) => {
+    setMessageJump(hit ? { owner, chatId: id, location: { ...hit } } : null);
     assistantConversations.select(owner, id);
     if (window.matchMedia('(max-width:767px)').matches) setActivePanel(null);
   };
@@ -304,6 +315,7 @@ export default function DeskPetSearch({
   const [activePanel, setActivePanel] = useState<'chats' | 'pet' | 'music' | 'feedback' | 'donate' | null>(null);
   const [chatSearchOpen, setChatSearchOpen] = useState(false);
   const [chatSearch, setChatSearch] = useState('');
+  useEffect(() => { setChatSearch(''); setChatSearchOpen(false); setMessageJump(null); }, [owner]);
   const [editingChat, setEditingChat] = useState<{ id: string; title: string } | null>(null);
   useEffect(() => { if (mobile) setActivePanel(null); }, [mobile]);
   const [petPanelContainer, setPetPanelContainer] = useState<HTMLElement | null>(null);
@@ -322,8 +334,7 @@ export default function DeskPetSearch({
   }, [feedbackOpen]);
   const zh = lang === 'zh';
   const t = (z: string, e: string) => (zh ? z : e);
-  const chatTitle = (id: string) => {
-    const chat = chats.conversations.find(item => item.id === id);
+  const chatTitle = (chat: AssistantConversation | undefined) => {
     if (typeof chat?.title === 'string' && chat.title) return chat.title;
     const report = chat?.snapshot.turns[0]?.replayReport ?? (!chat?.snapshot.turns.length && chat?.snapshot.replayDraft?.report);
     if (report) {
@@ -332,6 +343,15 @@ export default function DeskPetSearch({
     }
     return chat?.snapshot.turns[0]?.question || chat?.snapshot.draft.trim() || t('新聊天', 'New chat');
   };
+  const term = chatSearch.trim();
+  const bodyMatches = useMemo<Map<string, AssistantMessageHit[]>>(() => {
+    if (!term || !chatSearchOpen || activePanel !== 'chats') return new Map();
+    return new Map(chats.conversations.map(chat => [chat.id, findAssistantMessages(chat.snapshot.turns, term)]));
+  }, [chats.conversations, term, chatSearchOpen, activePanel]);
+  const visibleChats = chats.conversations.filter(chat => {
+    const hasContent = chat.snapshot.turns.length || chat.snapshot.draft.trim() || chat.snapshot.images.length || chat.title;
+    return hasContent && (!term || chatTitle(chat).toLocaleLowerCase().includes(term.toLocaleLowerCase()) || bodyMatches.get(chat.id)?.length);
+  });
   const currentCharacter = characters.find(item => item.id === character);
   const [editingName, setEditingName] = useState(false);
   const [nameZh, setNameZh] = useState('');
@@ -623,7 +643,7 @@ export default function DeskPetSearch({
             },
           }) : toggle}
           <button type="button" className="deskpet-conversation-title" onClick={newChat}
-            aria-label={t('新聊天', 'New chat')}><SquarePen size={18} /><span>{chatTitle(chats.activeId)}</span></button>
+            aria-label={t('新聊天', 'New chat')}><SquarePen size={18} /><span>{chatTitle(chats.conversations.find(chat => chat.id === chats.activeId))}</span></button>
           <button className="deskpet-mobile-control" type="button" aria-label={t('新聊天', 'New chat')} onClick={newChat}><SquarePen size={21}/></button>
           <CubeRootLogo className="deskpet-home-logo" height={24} variant="mark" />
         </div>}>
@@ -636,19 +656,20 @@ export default function DeskPetSearch({
               <CompactSelect unstyledTrigger triggerClassName="deskpet-chat-action deskpet-chat-bell" popupClassName="deskpet-reply-menu"
                 ariaLabel={unreadReplies.length ? tr({ zh: `回答通知，${unreadReplies.length} 条未读`, en: `Reply notifications, ${unreadReplies.length} unread` }) : tr({ zh: '回答通知', en: 'Reply notifications' })}
                 label={<><Bell size={18} aria-hidden />{unreadReplies.length > 0 && <span className="deskpet-chat-unread" aria-hidden />}</>}
-                items={unreadReplies.map(chat => ({ value: chat.id, label: <span className="deskpet-reply-item"><span>{chatTitle(chat.id)}</span><small>{tr({ zh: '回答已完成', en: 'Answer ready' })}</small></span> }))}
+                items={unreadReplies.map(chat => ({ value: chat.id, label: <span className="deskpet-reply-item"><span>{chatTitle(chat)}</span><small>{tr({ zh: '回答已完成', en: 'Answer ready' })}</small></span> }))}
                 panelContent={unreadReplies.length ? undefined : <p className="deskpet-reply-empty">{tr({ zh: '暂无未读回答', en: 'No unread replies' })}</p>}
-                onChange={selectChat} />
+                onChange={id => selectChat(id)} />
               <span className="sr-only" role="status">{unreadReplies.length > 0 ? tr({ zh: `有 ${unreadReplies.length} 个聊天的回答已完成`, en: `${unreadReplies.length} conversations have new replies` }) : ''}</span>
               <button type="button" className="deskpet-chat-action" aria-label={t('搜索聊天', 'Search conversations')} aria-expanded={chatSearchOpen} onClick={() => { setChatSearchOpen(value => !value); setChatSearch(''); }}><Search size={18}/></button>
             </div>
             {chatSearchOpen && <SearchInput className="deskpet-chat-search" value={chatSearch} onChange={setChatSearch} placeholder={t('搜索聊天', 'Search conversations')} />}
+            {chatSearchOpen && <p className="deskpet-search-scope">{tr({zh:'搜索标题和已加载的问答',en:'Search chat titles and loaded messages'})}</p>}
             <button type="button" className="af-nav-link" onClick={newChat}>
               <span className="af-nav-icon" aria-hidden="true"><SquarePen size={18}/></span><span>{t('新聊天', 'New chat')}</span>
             </button>
             {[true, false].map(pinned => {
-              const items = chats.conversations.filter(chat => !!chat.pinned === pinned && (chat.snapshot.turns.length > 0 || chat.snapshot.draft.trim() || chat.snapshot.images.length > 0) && chatTitle(chat.id).toLocaleLowerCase().includes(chatSearch.trim().toLocaleLowerCase())).slice().reverse();
-              return items.length ? <div key={String(pinned)}><div className="deskpet-chat-section">{pinned ? t('置顶', 'Pinned') : t('最近', 'Recent')}</div>{items.map(chat => <div className="deskpet-chat-row" key={chat.id}>
+              const items = visibleChats.filter(chat => !!chat.pinned === pinned).reverse();
+              return items.length ? <div key={String(pinned)}><div className="deskpet-chat-section">{pinned ? t('置顶', 'Pinned') : t('最近', 'Recent')}</div>{items.map(chat => <div key={chat.id}><div className="deskpet-chat-row">
                 {editingChat?.id === chat.id ? <form className="deskpet-chat-rename" onSubmit={event => {
                   event.preventDefault();
                   if (!editingChat.title.trim()) return;
@@ -663,7 +684,7 @@ export default function DeskPetSearch({
                   <Tooltip content={tr({ zh: '保存名称', en: 'Save name' })}>{tip => <button {...tip} type="submit" className="deskpet-chat-action" disabled={!editingChat.title.trim()} aria-label={tr({ zh: '保存名称', en: 'Save name' })}><Check size={18} aria-hidden /></button>}</Tooltip>
                   <Tooltip content={tr({ zh: '取消重命名', en: 'Cancel rename' })}>{tip => <button {...tip} type="button" className="deskpet-chat-action" aria-label={tr({ zh: '取消重命名', en: 'Cancel rename' })} onClick={() => setEditingChat(null)}><X size={18} aria-hidden /></button>}</Tooltip>
                 </form> : <>
-                <button type="button" className="af-nav-link" aria-current={chat.id === chats.activeId ? 'page' : undefined} onClick={() => selectChat(chat.id)}><span className="af-nav-icon" aria-hidden="true"><MessageSquare size={18} /></span><span className="deskpet-chat-title">{chatTitle(chat.id)}</span>{(chat.responding || chat.pending || chat.unreadReply) && <span className="deskpet-chat-status">{chat.responding || chat.pending
+                <button type="button" className="af-nav-link" aria-current={chat.id === chats.activeId ? 'page' : undefined} onClick={() => selectChat(chat.id, bodyMatches.get(chat.id)?.[0])}><span className="af-nav-icon" aria-hidden="true"><MessageSquare size={18} /></span><span className="deskpet-chat-title">{chatTitle(chat)}</span>{(chat.responding || chat.pending || chat.unreadReply) && <span className="deskpet-chat-status">{chat.responding || chat.pending
                   ? <Spinner size={16} label={chat.responding === 'writing' ? t('回答输出中', 'Writing answer') : t('思考中', 'Thinking')} />
                   : chat.unreadReply ? <span className="deskpet-chat-complete" role="img" aria-label={t('回答已完成，未读', 'Answer complete, unread')} />
                   : null}</span>}</button>
@@ -672,11 +693,18 @@ export default function DeskPetSearch({
                   ariaLabel={tr({ zh: '聊天更多操作', en: 'More conversation actions' })} label={<Ellipsis size={18} aria-hidden />}
                   items={[{ value: 'pin', label: <><Pin size={16} aria-hidden />{chat.pinned ? tr({ zh: '取消置顶', en: 'Unpin conversation' }) : tr({ zh: '置顶聊天', en: 'Pin conversation' })}</> }]}
                   onChange={() => assistantConversations.setPinned(owner, chat.id, !chat.pinned)} />
-                <Tooltip content={tr({ zh: '重命名聊天', en: 'Rename conversation' })}>{tip => <button {...tip} type="button" className="deskpet-chat-action" aria-label={tr({ zh: '重命名聊天', en: 'Rename conversation' })} onClick={() => setEditingChat({ id: chat.id, title: chatTitle(chat.id) })}><SquarePen size={18} aria-hidden /></button>}</Tooltip>
+                <Tooltip content={tr({ zh: '重命名聊天', en: 'Rename conversation' })}>{tip => <button {...tip} type="button" className="deskpet-chat-action" aria-label={tr({ zh: '重命名聊天', en: 'Rename conversation' })} onClick={() => setEditingChat({ id: chat.id, title: chatTitle(chat) })}><SquarePen size={18} aria-hidden /></button>}</Tooltip>
                 </div>
                 </>}
+              </div>
+                {bodyMatches.get(chat.id)?.map(hit => <button key={hit.index + ':' + hit.role} type="button" className="deskpet-message-hit" onClick={() => selectChat(chat.id, hit)}>
+                  <span className="sr-only">{chatTitle(chat)}　</span>
+                  <span className="deskpet-hit-role">{tr(hit.role === 'user' ? {zh:'问题',en:'Question'} : {zh:'回答',en:'Answer'})}</span>
+                  <span className="deskpet-hit-snippet">{hit.before}<mark>{hit.match}</mark>{hit.after}</span>
+                </button>)}
               </div>)}</div> : null;
             })}
+            {term && !visibleChats.length && <p className="deskpet-search-scope" role="status">{tr({zh:'没有找到匹配的聊天或消息',en:'No matching chats or messages'})}</p>}
           </nav>}
           {activePanel === 'music' && <FloatingMetronome embedded lang={lang} onClose={() => setActivePanel(null)} />}
           {donateOpen && <DonateModal embedded lang={lang} onClose={() => setDonateOpen(false)} />}
@@ -689,7 +717,7 @@ export default function DeskPetSearch({
           getSize={handle => handle.closest('.deskpet-navigation')?.querySelector('.af-nav-panel')?.getBoundingClientRect().width ?? 400}
           onResize={(handle, requested) => resizeColumn(handle, requested, 'panel')} />}
         <div className="deskpet-search-box" ref={boxRef} inert={mobile && !!activePanel}>
-          {chats.conversations.map(chat => <AssistantConversationView key={`${owner}:${chat.id}`} owner={owner} conversation={chat} active={open && chat.id === chats.activeId && !(mobile && !!activePanel)} cards={searchCards} lang={lang} />)}
+          {chats.conversations.map(chat => <AssistantConversationView key={`${owner}:${chat.id}`} owner={owner} conversation={chat} searchTarget={messageJump?.owner===owner && messageJump.chatId===chat.id ? messageJump.location : undefined} active={open && chat.id === chats.activeId && !(mobile && !!activePanel)} cards={searchCards} lang={lang} />)}
         </div>
       </NavigationShell>
     </div>

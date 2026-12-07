@@ -98,12 +98,11 @@ describe('portable instructor homepage', () => {
     ] } };
     const result = applyPortableProfile(draft, document, { preservePhotos: false });
     expect(result.missingPhotos).toEqual(expect.arrayContaining([
-      expect.objectContaining({ slot: 'showcase', ratioLabel: '3:4', recommendedPx: [900, 1200], hintZh: '讲师肖像' }),
-      expect.objectContaining({ slot: 'byline', ratioLabel: '1:1' }),
+      expect.objectContaining({ slot: 'square', ratioLabel: '25:12', hintZh: '讲师肖像' }),
       expect.objectContaining({ blockId: 'profile-block-new-card', ratioLabel: '4:3' }),
       expect.objectContaining({ blockKind: 'teaching', ratioLabel: '4:3' }),
     ]));
-    expect(result.missingPhotos.filter(slot => slot.slot === 'showcaseExtras')).toHaveLength(2);
+    expect(result.missingPhotos.filter(slot => slot.slot === 'showcaseExtras')).toHaveLength(0);
     expect(collectMissingPhotoSlots(result.draft).every(slot => !slot.hintZh)).toBe(true);
     expect(JSON.stringify(result.draft.profileLayout)).not.toContain('photoHintZh');
   });

@@ -21,6 +21,7 @@ export function TeacherPhotoPicker({ photos, selected, limit, label, recommendat
 }) {
   const t = useT();
   const meta = useTeacherPhotoMeta(photos, photoMeta);
+  const single = limit === 1;
   const selectedSet = new Set(selected);
   const pool = new Map(photos.map(photo => [photo.id, photo]));
   const ordered = [...selected.flatMap(id => pool.get(id) ?? []), ...photos.filter(photo => !selectedSet.has(photo.id))];
@@ -31,10 +32,10 @@ export function TeacherPhotoPicker({ photos, selected, limit, label, recommendat
   };
   const labels = { portrait: t('竖图', 'Portrait'), square: t('方图', 'Square'), landscape: t('横图', 'Landscape') };
   return <div className="card-photo-manager">
-    <p className="card-photo-spec">{recommendation}</p>
+    {recommendation && <p className="card-photo-spec">{recommendation}</p>}
     <div className="card-photo-strip" role="group" aria-label={label}>
-      <button type="button" className="card-photo-upload" disabled={!onUpload || selected.length >= limit} onClick={onUpload}>
-        <ImagePlus size={18} aria-hidden />{t('上传照片', 'Upload photos')}
+      <button type="button" className="card-photo-upload" disabled={!onUpload || !single && selected.length >= limit} onClick={onUpload}>
+        <ImagePlus size={18} aria-hidden />{single ? t('上传封面', 'Upload a cover') : t('上传照片', 'Upload photos')}
       </button>
       {ordered.map((photo, index) => {
         const picked = selectedSet.has(photo.id);
@@ -42,12 +43,12 @@ export function TeacherPhotoPicker({ photos, selected, limit, label, recommendat
         const orientation = meta[photo.id] && labels[photoOrientation(meta[photo.id])];
         return <div className="card-photo-item" key={photo.id}>
           <button type="button" className="card-photo-choice" aria-label={photoLabel} aria-pressed={picked}
-            disabled={!picked && selected.length >= limit}
-            onClick={() => onChange(picked ? selected.filter(id => id !== photo.id) : [...selected, photo.id])}>
+            disabled={!single && !picked && selected.length >= limit}
+            onClick={() => onChange(picked ? selected.filter(id => id !== photo.id) : single ? [photo.id] : [...selected, photo.id])}>
             <img src={photo.url} alt="" />{picked && <Check size={15} aria-hidden />}
           </button>
           {orientation && <span className="card-photo-orientation">{orientation}</span>}
-          {picked && <div className="card-photo-order">
+          {picked && !single && <div className="card-photo-order">
             <button type="button" className="platform-text-button" disabled={index === 0} onClick={() => move(index, -1)}
               aria-label={t(`前移${photoLabel}`, `Move ${photoLabel} earlier`)}><ChevronLeft size={14} aria-hidden /></button>
             {onPrimary && <button type="button" className="platform-text-button" aria-pressed={primaryId === photo.id} onClick={() => onPrimary(photo.id)}

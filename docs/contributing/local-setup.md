@@ -30,6 +30,18 @@ pnpm setup:local
 devsite add cuberoot "C:/实际项目目录/core" http://127.0.0.1:3000/zh -- "C:/实际Node目录/node.exe" "C:/实际项目目录/core/scripts/local-dev.mts"
 ```
 
+### 使用本地数据库
+
+运行 `cuberoot local` 会启动本机 PostgreSQL 和视频服务，补齐 Platform、线上比赛及计时器联机所需的本地迁移和初始配置，然后启动 API 和网页。命令会先核对讲师、课程、比赛、周擂台及视频服务，再打开 `http://127.0.0.1:3000/zh`。联机 WebSocket 和视频信令都使用本机地址。Ctrl+C 停止网页和 API，Docker 容器继续运行。
+
+命令复用已有的 CubeRoot 开发数据库基线 `127.0.0.1:5433/cuberoot_db`，Docker 容器默认名为 `pg13`。其他容器名可通过 devsite 登记的 `--db-container 容器名` 指定。维护迁移范围时更新 [本地数据库启动器](../../scripts/local/prepare-dev-db.mts) 的迁移检查，保留已存在的开发数据。
+
+首次启动会创建本地测试机构、示范讲师和课程。账号页支持 `admin1`–`admin5`（管理员）、`teacher1`–`teacher5`（讲师）及 `user1`–`user5`（普通参赛账号），密码均为 `password`。本地账号清单保存在 `.local-data/local-dev/accounts.json`。线上支付、通知供应商和真实线上账号需要各自的独立配置。
+
+同一局域网的设备可用 `cuberoot local --lan` 联调。启动器默认选取本机局域网地址，也可加 `--lan-address 本机IPv4` 指定网卡。终端会显示 HTTPS 地址和两个证书下载链接。网站证书随局域网 IP 变化重新签发，使用同一个本地根证书。
+
+在 iPhone 或 iPad 的 Safari 打开终端显示的 `.mobileconfig` 下载链接，在「设置 → 通用 → VPN 与设备管理」安装配置描述文件，再到「设置 → 通用 → 关于本机 → 证书信任设置」启用 **CubeRoot Local Development CA** 的完全信任。其他设备可下载 `.cer` 并导入受信任的根证书。完成后打开终端显示的 HTTPS 网址。证书下载端口为 3444，HTTPS 端口为 3443，视频媒体使用本机局域网的 TCP 7881 和 UDP 7882。 [Apple 的证书信任说明](https://support.apple.com/zh-cn/102390)
+
 ## 多电脑同时开发
 
 开始工作、跨电脑交接与发布按[双机开发流程](multi-machine.md)执行；新设备应用其中的仓库级 Git 配置。`git sync` 只在工作区干净时 rebase 更新，不自动提交或推送。

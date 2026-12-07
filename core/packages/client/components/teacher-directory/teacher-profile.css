@@ -401,6 +401,7 @@
   color: var(--muted-foreground);
   line-height: 1.55;
   overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 .teacher-profile-social { display: flex; flex-wrap: wrap; gap: 7px; }
 .teacher-profile-social li { min-width: 0; max-width: 100%; }
@@ -942,7 +943,7 @@ html:is([data-theme="dark"], [data-palette-scheme="dark"]) .teacher-profile {
 .teacher-bento-grid > .teacher-bento-tile[data-shape="compact"]:not([data-expanded]) .teacher-profile-courses .platform-course-card-cover {
   max-block-size: clamp(44px, 42cqw, 160px);
 }
-:is(.teacher-card, .identity-card-gallery) :is(.teacher-profile-gallery .teacher-profile-gallery-button, .teacher-profile-gallery[data-layout="feature"] > figure:first-child .teacher-profile-gallery-button) {
+.teacher-card :is(.teacher-profile-gallery .teacher-profile-gallery-button, .teacher-profile-gallery[data-layout="feature"] > figure:first-child .teacher-profile-gallery-button) {
   padding: 0; border-radius: var(--media-radius, 12px); background: transparent;
 }
 .teacher-card .teacher-profile-gallery { gap: 5px; }
@@ -1011,10 +1012,10 @@ html:is([data-theme="dark"], [data-palette-scheme="dark"]) .teacher-profile {
 .teacher-bento-grid > .teacher-bento-tile:not([data-expanded]) .teacher-card-media > .teacher-profile-gallery {
   flex: 0 0 auto;
 }
-:is(.teacher-card, .identity-card-gallery) .teacher-profile-zoom {
+.teacher-card .teacher-profile-zoom {
   opacity: 0; background: color-mix(in srgb, var(--card) 87%, transparent); transition: opacity 140ms ease;
 }
-:is(.teacher-card, .identity-card-gallery) .teacher-profile-gallery .teacher-profile-gallery-button:is(:hover, :focus-visible) .teacher-profile-zoom { opacity: 1; }
+.teacher-card .teacher-profile-gallery .teacher-profile-gallery-button:is(:hover, :focus-visible) .teacher-profile-zoom { opacity: 1; }
 .teacher-profile .teacher-profile-section:has(> .teacher-card) { padding: 0; }
 .teacher-profile .teacher-profile-section .teacher-card:not([data-copy-first]) .teacher-card-media { min-height: 140px; }
 .teacher-profile .teacher-profile-section .teacher-card-media > img { max-height: 480px; }
@@ -1116,7 +1117,7 @@ a.bento-provider {
 .teacher-source-link:hover { color: var(--profile-accent); }
 .teacher-card-eyebrow svg, .teacher-card-link svg { flex: none; }
 
-:is(.teacher-profile-section, .classic-studio-card) .teacher-card[data-photo]:not([data-variant="cover"]) .teacher-card-media {
+.teacher-profile-section .teacher-card[data-photo]:not([data-variant="cover"]) .teacher-card-media {
   inline-size: min(calc(100% - 20px), 850px);
   aspect-ratio: 16 / 9;
   margin-inline: auto;
@@ -1148,14 +1149,21 @@ a.bento-provider {
   line-height: 1.48;
   font-weight: 550;
 }
+.teacher-bento-tile[data-profile-kind="contact"] .teacher-card .teacher-profile-contact-list li {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
 @container tile (width >= 370px) {
   .teacher-bento-grid > .teacher-bento-tile:is([data-tier="lg"], [data-tier="xl"]):not([data-expanded])
-    .teacher-card-copy:has(.teacher-about-main + .teacher-profile-bio-copy, .teacher-contact-methods + .teacher-contact-links) {
+    .teacher-card-copy:has(.teacher-about-main + .teacher-profile-bio-copy),
+  .teacher-bento-grid > .teacher-bento-tile[data-profile-kind="contact"]:not([data-expanded], [data-shape="strip"])
+    .teacher-card-copy:has(.teacher-contact-methods + .teacher-contact-links) {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     column-gap: clamp(16px, 5cqw, 40px);
   }
   .teacher-bento-grid > .teacher-bento-tile:is([data-tier="lg"], [data-tier="xl"]):not([data-expanded])
-    .teacher-card-copy:has(.teacher-about-main + .teacher-profile-bio-copy, .teacher-contact-methods + .teacher-contact-links) > h2 {
+    .teacher-card-copy:has(.teacher-about-main + .teacher-profile-bio-copy) > h2,
+  .teacher-bento-grid > .teacher-bento-tile[data-profile-kind="contact"]:not([data-expanded], [data-shape="strip"])
+    .teacher-card-copy:has(.teacher-contact-methods + .teacher-contact-links) > h2 {
     grid-column: 1 / -1;
   }
 }
@@ -1164,12 +1172,42 @@ a.bento-provider {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px clamp(12px, 4cqw, 32px);
 }
-.teacher-bento-grid > .teacher-bento-tile[data-shape="strip"]:not([data-expanded]) .teacher-contact-methods {
-  flex: 1 1 160px;
+.teacher-bento-grid > .teacher-bento-tile[data-profile-kind="contact"][data-shape="strip"]:not([data-expanded])
+  .teacher-card:not([data-embed-type]) .teacher-card-copy {
+  align-items: start;
 }
-.teacher-bento-grid > .teacher-bento-tile[data-shape="strip"]:not([data-expanded]) .teacher-profile-contact-list li {
+.teacher-bento-grid > .teacher-bento-tile[data-profile-kind="contact"][data-shape="strip"]:not([data-expanded])
+  :is(.teacher-contact-methods, .teacher-contact-links) {
+  flex: 1 1 160px;
+  max-width: 100%;
+}
+.teacher-bento-grid > .teacher-bento-tile[data-profile-kind="contact"][data-shape="strip"]:not([data-expanded]) .teacher-profile-contact-list li {
   padding-block: 0;
   border-block-end: 0;
+}
+@container tile (width < 280px) {
+  .teacher-bento-tile[data-profile-kind="contact"]:not([data-expanded]) .teacher-card .teacher-profile-contact-list li {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 2px;
+  }
+  .teacher-bento-tile[data-profile-kind="contact"]:not([data-expanded]) .teacher-profile-contact-label {
+    grid-area: 1 / 1;
+  }
+  .teacher-bento-tile[data-profile-kind="contact"]:not([data-expanded]) .teacher-profile-copy-button {
+    grid-area: 1 / 2;
+  }
+  .teacher-bento-tile[data-profile-kind="contact"]:not([data-expanded]) .teacher-profile-contact-value {
+    grid-area: 2 / 1 / auto / -1;
+  }
+  .teacher-bento-tile[data-profile-kind="contact"]:not([data-expanded]) .teacher-profile-social-copy {
+    display: inline-grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    row-gap: 2px;
+    text-align: start;
+  }
+  .teacher-bento-tile[data-profile-kind="contact"]:not([data-expanded]) .teacher-profile-social-value {
+    grid-area: 2 / 1 / auto / -1;
+  }
 }
 .teacher-map-details {
   display: flex;
@@ -1196,18 +1234,18 @@ a.bento-provider {
 .teacher-profile[data-surface="seamless"] { --profile-gap-wide: 26px; --profile-gap-small: 18px; }
 .teacher-profile[data-surface="seamless"][data-density="compact"] { --profile-gap-wide: 16px; --profile-gap-small: 12px; }
 .teacher-profile[data-surface="seamless"][data-density="airy"] { --profile-gap-wide: 36px; --profile-gap-small: 24px; }
-.teacher-profile[data-surface="seamless"] :is(.teacher-bento-tile, .teacher-profile-section[data-tone], .classic-studio-card[data-tone]) {
+.teacher-profile[data-surface="seamless"] :is(.teacher-bento-tile, .teacher-profile-section[data-tone]) {
   border: 0;
   box-shadow: none;
 }
-.teacher-profile[data-surface="seamless"] :is(.teacher-bento-tile, .teacher-profile-section, .classic-studio-card):is([data-tone="surface"], [data-tone="ghost"]) {
+.teacher-profile[data-surface="seamless"] :is(.teacher-bento-tile, .teacher-profile-section):is([data-tone="surface"], [data-tone="ghost"]) {
   --tile-fill: transparent;
 }
 .teacher-profile[data-surface="seamless"] .teacher-card[data-variant="cover"] .teacher-card-copy {
   padding: clamp(14px, 4cqw, 24px);
 }
 .teacher-profile[data-surface="seamless"] .teacher-profile-section-heading { padding-inline: 0; }
-.teacher-profile[data-surface="seamless"] :is(.teacher-profile-section[data-tone], .classic-studio-card[data-tone]) {
+.teacher-profile[data-surface="seamless"] .teacher-profile-section[data-tone] {
   --tile-padding: clamp(14px, calc(4.2cqw * var(--profile-spacing)), 24px);
   --media-inset: 0px;
   --media-radius: var(--card-radius);
@@ -1434,4 +1472,33 @@ a.bento-provider {
 .teacher-bento-grid[data-measuring] .teacher-card[data-media-layout="audio-cover"] .teacher-card-leading {
   contain: size;
   min-block-size: var(--embed-media-floor);
+}
+
+.bento-provider-name {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+}
+.bento-bookmark > .bento-bookmark-cover {
+  flex: none;
+  inline-size: clamp(24px, 12cqw, 56px);
+  aspect-ratio: 1;
+  border-radius: 6px;
+  object-fit: cover;
+}
+.bento-audio .bento-audio-play[data-artwork] {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  color: var(--primary-foreground);
+  background: var(--primary);
+}
+.bento-audio-artwork {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: .38;
 }

@@ -150,7 +150,7 @@
 }
 .teacher-bento-grid[data-measuring] > :is(.teacher-bento-tile, .teacher-bento-add) { transition: none; }
 .teacher-bento-grid[data-measuring] > .teacher-bento-tile { width: var(--measure-width, calc(var(--w) * var(--tile-pitch) - var(--tile-gap))); }
-.teacher-bento-grid[data-measuring] :is(.teacher-bento-face, .teacher-card, .identity-card-read, .teacher-profile-section-heading) { height: auto; }
+.teacher-bento-grid[data-measuring] :is(.teacher-bento-face, .teacher-card, .teacher-profile-section-heading) { height: auto; }
 .teacher-bento-grid[data-measuring] .teacher-bento-face { padding-block-end: 0; padding-inline-end: 0; }
 
 .bento-read-more {
@@ -168,7 +168,7 @@
   padding-inline-end: 32px;
 }
 .teacher-bento-tile[data-shape="strip"] .bento-read-more-label { display: none; }
-.teacher-bento-face[data-excerpt]:has(.card-writing, .card-writing-profile, .identity-writing) { mask-image: linear-gradient(to bottom, currentColor 86%, transparent); }
+.teacher-bento-face[data-excerpt]:has(.card-writing, .card-writing-profile) { mask-image: linear-gradient(to bottom, currentColor 86%, transparent); }
 .teacher-bento-grid[data-reading] { height: auto; }
 .teacher-bento-grid[data-reading] > :not([data-expanded]) { display: none; }
 .teacher-bento-grid[data-reading] > .teacher-bento-tile[data-expanded] {
@@ -179,9 +179,7 @@
 .bento-return { margin: 0 0 12px; }
 .teacher-bento-grid[data-reading] :is(.card-writing-profile, .card-writing-text) { max-width: 72ch; }
 .teacher-bento-grid[data-reading] .card-writing-cover { flex: none; height: min(280px, 30vh); }
-.teacher-bento-grid[data-reading] .identity-writing { height: auto; }
 .teacher-bento-tile .card-writing-textarea { field-sizing: content; overflow-y: clip; resize: none; }
-.identity-fixed:has(.identity-writing) { min-height: min-content; }
 
 
 .teacher-profile[data-surface="seamless"] .teacher-bento-face {

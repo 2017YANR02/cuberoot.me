@@ -80,15 +80,20 @@ export async function recentChampionAnswer(window:Window,lang:'zh'|'en',signal:A
   const title={zh:'三阶速拧夺冠次数',en:'3×3 wins'}[lang];
   const source={id:'wca:recent-3x3-wins',title:{zh:'WCA 正式比赛成绩导出',en:'Official WCA results export'}[lang],href:'https://www.worldcubeassociation.org/export/results',read:true};
   const names=rows.map(row=>displayCuberName(String(row.name),lang==='zh'));
-  const wins=Number(rows[0]?.wins);
   const tied=Number(rows[0]?.tied);
-  const conclusion=lang==='zh'
-    ? !rows.length ? '已导入的成绩中没有符合条件的三阶决赛冠军记录。' : tied>rows.length ? `最高为 ${wins} 次，共 ${tied} 人并列。下表列出其中 ${rows.length} 人。` : `${names.join('、')}${tied>1?'并列第一，均夺冠':'夺冠次数最多，共'} ${wins} 次。`
-    : !rows.length ? 'The imported results contain no eligible 3×3 winners for this period.' : tied>rows.length ? `${tied} competitors tied with ${wins} wins. The table shows ${rows.length} of them.` : `${names.join(', ')} ${tied>1?'tied for first with':'led with'} ${wins} ${wins===1?'win':'wins'}.`;
+  let conclusion='';
+  if (!rows.length) conclusion=lang==='zh' ? '已导入的成绩中没有符合条件的三阶决赛冠军记录。' : 'The imported results contain no eligible 3×3 winners for this period.';
+  else if (tied>1) {
+    conclusion=lang==='zh' ? `共有 ${tied} 位选手并列第一。` : `${tied} competitors tied for first.`;
+    if (tied>rows.length) conclusion+=lang==='zh' ? `下表列出其中 ${rows.length} 人。` : ` The table shows ${rows.length} of them.`;
+  }
   const imported=importedAt.slice(0,10);
   const scope=lang==='zh'
     ? `按比赛结束日期统计 ${window.from} 至 ${window.to} 的有效决赛第一名，每人每场计一次。基于 ${imported} 导入的 WCA 正式成绩，尚未录入的成绩未计入。`
     : `Counts one valid first-place final per competitor per competition, using competition end dates from ${window.from} to ${window.to}. Based on WCA results imported on ${imported}. Results outside that snapshot are excluded.`;
-  return {answer:`${conclusion}\n\n${scope} [[${source.id}]]`,sources:[source],artifacts:rows.length?[{kind:'table',title,
+  return {answer:[conclusion,`${scope} [[${source.id}]]`].filter(Boolean).join('\n\n'),sources:[{...source,statistics:{
+    basis: lang==='zh' ? `按比赛结束日期（${window.from} 至 ${window.to}），每位选手每场比赛最多计一次三阶决赛第一名。`
+      : `3×3 final wins per competitor, once per competition ending from ${window.from} to ${window.to}.`,
+    dataDate:imported}}],artifacts:rows.length?[{kind:'table',title,
     columns:{zh:['选手','夺冠次数'],en:['Competitor','Wins']}[lang],rows:rows.map((row,index)=>[names[index],String(row.wins)]),links:rows.map(row=>'/wca/persons/'+row.wca_id)}]:[]};
 }

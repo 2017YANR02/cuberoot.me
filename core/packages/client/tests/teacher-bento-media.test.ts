@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { teacherIdentityStylePhoto } from '@/lib/teacher-directory-api';
+import { teacherIdentityStylePhoto, teacherPortrait } from '@/lib/teacher-directory-api';
 import { tileSize } from '@/lib/teacher-bento-layout';
 import type { TeacherProfileLayout } from '@cuberoot/shared/platform';
 import { formatPhotoRatio, photoAspects, photoOrientation, pickBestPhotos } from '@/lib/teacher-bento-media';
@@ -34,15 +34,23 @@ it('formats both integer and half-grid ratios as reduced integers', () => {
   expect(formatPhotoRatio([.5, .5])).toBe('1:1');
 });
 
-it('keeps the compatible legacy portrait in unset slots and respects explicit removal', () => {
+it('keeps compatible legacy portraits and saved slot photos as crop geometry changes', () => {
   const profileLayout: TeacherProfileLayout = { template:'bento', blocks:[{kind:'identity',avatarId:1}] };
   const legacy = { images:[], profileLayout };
-  expect(teacherIdentityStylePhoto(legacy, 'byline', [1,1], meta)?.id).toBe(1);
-  expect(teacherIdentityStylePhoto(legacy, 'feature', [3,4], meta)).toBeUndefined();
+  expect(teacherIdentityStylePhoto(legacy, 'byline')?.id).toBe(1);
+  expect(teacherIdentityStylePhoto(legacy, 'feature')?.id).toBe(1);
   const migrated = { images:[], profileLayout:{ ...profileLayout, blocks:[{ kind:'identity',avatarId:1,stylePhotos:{square:2,compact:null,cover:2} }] } as TeacherProfileLayout };
-  expect(teacherIdentityStylePhoto(migrated, 'byline', [1,1], meta)?.id).toBe(1);
-  expect(teacherIdentityStylePhoto(migrated, 'compact', [1,1], meta)).toBeUndefined();
-  expect(teacherIdentityStylePhoto(migrated, 'feature', [3,4], meta)).toBeUndefined();
-  expect(teacherIdentityStylePhoto(migrated, 'cover', [16,10], meta)?.id).toBe(2);
-  expect(teacherIdentityStylePhoto(migrated, 'cover', [3,2], meta)).toBeUndefined();
+  expect(teacherIdentityStylePhoto(migrated, 'byline')?.id).toBe(1);
+  expect(teacherIdentityStylePhoto(migrated, 'compact')).toBeUndefined();
+  expect(teacherIdentityStylePhoto(migrated, 'feature')?.id).toBe(1);
+  expect(teacherIdentityStylePhoto(migrated, 'cover')?.id).toBe(2);
+});
+
+it('uses the canvas photo in the classic preview when no default portrait has been uploaded', () => {
+  const profileLayout: TeacherProfileLayout = { template: 'bento', blocks: [
+    { kind: 'identity', stylePhotos: { feature: 5 } },
+  ] };
+  const profile = { images: [], profileLayout };
+  expect(teacherPortrait(profile)?.id).toBe(5);
+  expect(teacherIdentityStylePhoto(profile, 'portrait')).toEqual(teacherPortrait(profile));
 });

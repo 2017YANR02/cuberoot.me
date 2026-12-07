@@ -1263,6 +1263,7 @@ const ENDPOINTS: Ep[] = [
   { d: 'timer', m: 'POST', p: '/v1/timer/video-shares/:id/movie', g: 'login', zh: '上传录像并启用分享链接', en: 'Upload the recording and activate its share link' },
   { d: 'timer', m: 'GET', p: '/v1/timer/video-shares/:id', g: 'public', zh: '读取已分享的视频复盘', en: 'Read a shared video reconstruction' },
   { d: 'timer', m: 'GET', p: '/v1/timer/video-shares/:id/movie', g: 'public', zh: '播放分享的录像', en: 'Stream the shared recording' },
+  { d: 'timer', m: 'HEAD', p: '/v1/timer/video-shares/:id/movie', g: 'public', zh: '读取分享录像的响应头', en: 'Read response headers for the shared recording' },
   { d: 'timer', m: 'POST', p: '/v1/timer/replay-shares', g: 'login', zh: '将单次还原保存为分享快照，返回分享 ID', en: 'Save a solve snapshot and return its replay share ID' },
   { d: 'timer', m: 'GET', p: '/v1/timer/replay-shares/:id', g: 'public', c: 'short', zh: '凭分享 ID 读取单次还原回放快照', en: 'Read a solve replay snapshot by share ID' },
   { d: 'live', m: 'GET', p: '/v1/calc/live', g: 'public', c: 'no-store', zh: '成绩计算器主播与只读观看者之间的临时 WebSocket 直播', en: 'Ephemeral WebSocket relay between a score-calculator host and read-only viewers' },

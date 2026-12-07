@@ -149,8 +149,10 @@ const calendarDate = (value: unknown): string | null => {
   return isValidIsoDate(day) && (value.length === 10 || Number.isFinite(Date.parse(value))) ? day : null;
 };
 
+const isRegulationsPage=(href?:string)=>href==='https://www.worldcubeassociation.org/regulations' || href==='https://www.worldcubeassociation.org/regulations/';
+
 /** Dates retain their stated calendar day. Fetch time is never a publication/event date. */
-export function assistantWebDocument(html: string) {
+export function assistantWebDocument(html: string, href?:string) {
   const { document } = parseHTML(html);
   const published: string[] = [], events: string[] = [];
   for (const node of document.querySelectorAll('meta[property="article:published_time"],meta[itemprop="datePublished"],meta[name="datePublished"]')) {
@@ -179,8 +181,13 @@ export function assistantWebDocument(html: string) {
       visit(JSON.parse(node.textContent ?? ''));
     } catch { /* Malformed metadata does not become a guessed date. */ }
   }
-  document.querySelectorAll('script,style,nav,header,footer,aside,form,iframe,[hidden],[aria-hidden="true"]').forEach(node => node.remove());
-  const root = document.querySelector('main article') ?? document.querySelector('article') ?? document.querySelector('main');
+  // The regulations site streams the actual handbook into a React segment.
+  // Read only the identified handbook, never arbitrary hidden template content.
+  const handbook = isRegulationsPage(href) && [...document.querySelectorAll('.container')].find(node =>
+    node.querySelector('h1')?.textContent?.trim()==='WCA Regulations' && node.querySelector('li[id="1a"] a[href="#1a"]'));
+  const scope=handbook || document;
+  scope.querySelectorAll('script,style,nav,header,footer,aside,form,iframe,[hidden],[aria-hidden="true"]').forEach(node => node.remove());
+  const root = handbook || (document.querySelector('main article') ?? document.querySelector('article') ?? document.querySelector('main'));
   const nodes = root ? [...root.querySelectorAll('h1,h2,h3,p,li,tr')].filter(node => !node.parentElement?.closest('p,li,tr')) : [];
   let characters = 0;
   const passages = nodes.map((node, index) => ({ locator: `article-block:${index + 1}`, text: (node.textContent ?? '').replace(/\s+/g, ' ').trim() }))
@@ -220,12 +227,12 @@ export async function readAssistantWebSources(candidates: readonly { id: string;
       try {
         for (;;) {
           const { done, value } = await reader.read(); if (done) break;
-          size += value.byteLength; if (size > 512000) throw new Error('oversized');
+          size += value.byteLength; if (size > (isRegulationsPage(href) ? 2_000_000 : 512000)) throw new Error('oversized');
           html += decoder.decode(value, { stream: true });
         }
         html += decoder.decode();
       } finally { await reader.cancel().catch(() => {}); reader.releaseLock(); }
-      const parsed = assistantWebDocument(html);
+      const parsed = assistantWebDocument(html,href);
       if (!parsed.passages.length) throw new Error('empty_body');
       const day = options.dateBasis === 'event' ? parsed.eventAt : parsed.publishedAt;
       const inWindow = options.from || options.to ? day == null ? null : (!options.from || day >= options.from) && (!options.to || day <= options.to) : true;
@@ -351,7 +358,7 @@ export async function searchAssistantWeb(call: WebCall, lang: 'zh' | 'en', optio
     const verifiedSourceIds = originals.filter(item => item.status === 'read' && item.admissible).map(item => item.id);
     const sources = retained.map(({ id, title, href }) => ({ id, title, href, read: verifiedSourceIds.includes(id) }));
     recordAssistantRetrieval({ mode: 'web', hits: sources.map(({ id, href }) => ({ id, href })) });
-    const state = verifiedSourceIds.length === retained.length ? 'success' : 'partial';
+    const state = retained.length && verifiedSourceIds.length === retained.length ? 'success' : 'partial';
     return { sources, artifacts: [], outcome: { state }, evidence: {
       status: state === 'success' ? 'ok' : 'partial', query, recencyPreference: call.recency, dateFilterEnforced: !!(call.from || call.to),
       from: call.from, to: call.to, dateBasis: call.dateBasis ?? 'publication',

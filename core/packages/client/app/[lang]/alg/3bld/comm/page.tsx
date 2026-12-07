@@ -26,6 +26,8 @@ import {
   useState,
   type JSX,
 } from 'react';
+import { parseAsStringEnum } from 'nuqs';
+import { useTrainingQueryState } from '@/lib/training-host';
 import { useTranslation } from 'react-i18next';
 import { CopySuccessIcon } from '@/components/CopySuccessIcon';
 import { Search, Lightbulb, Boxes, Square, Pencil, Copy, AlertTriangle } from '@app-foundation/icons/lucide';
@@ -84,9 +86,9 @@ export default function CommLibraryPage(): JSX.Element {
   const isZh = i18n.language.startsWith('zh');
   const isAdmin = useIsAdmin();
 
-  const [kind, setKind] = useState<Kind>('corner');
+  const [kind, setKind] = useTrainingQueryState('kind', parseAsStringEnum<Kind>(['corner', 'edge']).withDefault('corner'));
   const [query, setQuery] = useState('');
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useTrainingQueryState('pair');
   // 全站共用的「图 / 公式」偏好:图 = 只留缩略图 + 编码(认图),公式 = 卡上内联公式 + 联想词。
   const [view, changeView] = useAlgViewMode();
   const showAlgs = view === 'full';

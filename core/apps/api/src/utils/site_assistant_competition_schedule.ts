@@ -371,7 +371,10 @@ export async function readCompetitionSchedule(call: ScheduleCall, lang: 'zh' | '
     const scheduleSource = source ?? candidates[0];
     const scheduleVerified = !cancelled && (published || cached === null);
     out.sources.push({ id: scheduleId, title: groupResult ? label(`${compId} 公开分组赛程`, `${compId} published group schedule`)
-      : label(`${compId} 赛程`, `${compId} schedule`), href: (groupResult ? scheduleSource?.groupsHref : scheduleSource?.href) ?? scheduleHref, read: scheduleVerified });
+      : label(`${compId} 赛程`, `${compId} schedule`), href: (groupResult ? scheduleSource?.groupsHref : scheduleSource?.href) ?? scheduleHref, read: scheduleVerified,
+      ...(scheduleVerified && rows.length && slots ? {statistics:{basis:label(
+        `${title}的公开${groupResult ? '分组' : '轮次'}赛程，按场馆当地时间，列出 ${slots.total} 个匹配时段中的 ${rows.length} 个。`,
+        `Published ${groupResult ? 'group' : 'round'} schedule for ${title}, in venue local time. Showing ${rows.length} of ${slots.total} matching slots.`)}} : {}) });
     lines.push(status + (scheduleVerified ? ` [[${scheduleId}]]` : ''));
     if (rows.length) out.artifacts.push({ kind: 'table', title: groupResult ? label(`${title} · 分组赛程`, `${title} · Group schedule`)
       : label(`${title} · 赛程`, `${title} · Schedule`),

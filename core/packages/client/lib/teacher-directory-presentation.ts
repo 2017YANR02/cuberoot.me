@@ -99,12 +99,18 @@ export function localDirectoryTags(zh: string[], en: string[], lang?: Lang): str
 }
 
 export function directoryEntryToDraft(entry: TeacherDirectoryEntry): TeacherDirectoryDraft {
+  // Older local fixtures stored example copy in visible profiles. Keep it out of the edit draft.
+  const localFixture = entry.kind === 'teacher' && process.env.NODE_ENV === 'development'
+    && process.env.NEXT_PUBLIC_CUBEROOT_LOCAL_DB === '1';
+  const sampleZh = entry.descriptionZh === '用于本地讲师主页和课程联调。'
+    || entry.descriptionZh === '用于本地讲师主页和课程联调。\n\n这是原有的第二段，不应被第一行覆盖。';
+  const sampleEn = entry.descriptionEn === 'Example profile for local course and instructor development.';
   return {
     kind: entry.kind, nameZh: entry.nameZh, nameEn: entry.nameEn,
     locationZh: entry.locationZh, locationEn: entry.locationEn,
     specialtiesZh: entry.specialtiesZh, specialtiesEn: entry.specialtiesEn,
-    teachingMode: entry.teachingMode, descriptionZh: entry.descriptionZh,
-    descriptionEn: entry.descriptionEn, contacts: { ...entry.contacts }, website: entry.website,
+    teachingMode: entry.teachingMode, descriptionZh: localFixture && sampleZh ? '' : entry.descriptionZh,
+    descriptionEn: localFixture && sampleEn ? '' : entry.descriptionEn, contacts: { ...entry.contacts }, website: entry.website,
     wcaId: entry.wcaId, isCurated: entry.isCurated, isVisible: entry.isVisible,
     images: entry.images.map((image) => ({ ...image })),
     profileLayout: entry.profileLayout,
@@ -113,6 +119,44 @@ export function directoryEntryToDraft(entry: TeacherDirectoryEntry): TeacherDire
 
 export function splitDirectoryTags(value: string): string[] {
   return value.split(/[,，\n]/).map((tag) => tag.trim()).filter(Boolean).slice(0, 8);
+}
+
+type SpecialtyDraft = Record<Lang, string>;
+
+function specialtyMatch(tag: string, lang: Lang) {
+  const text = tag.normalize('NFC').toLowerCase();
+  const event = projectTags.get(text);
+  if (event) return { key: `event:${event}`, label: eventDisplayName(event, lang === 'zh') };
+  const level = Object.values(COURSE_LEVELS).find(item => item.zh === text || item.en.toLowerCase() === text);
+  if (level) return { key: `level:${level.en}`, label: level[lang] };
+  return { key: `custom:${text}`, label: tag };
+}
+
+export function syncDirectorySpecialties(draft: SpecialtyDraft, lang: Lang, value: string): SpecialtyDraft {
+  const other = lang === 'zh' ? 'en' : 'zh';
+  const previous = new Set(splitDirectoryTags(draft[lang]).map(tag => specialtyMatch(tag, other).key));
+  const next = splitDirectoryTags(value).map(tag => specialtyMatch(tag, other));
+  const nextKeys = new Set(next.map(tag => tag.key));
+  const existing = splitDirectoryTags(draft[other]);
+  const mirrored = existing.filter(tag => {
+    const { key } = specialtyMatch(tag, other);
+    return !previous.has(key) || nextKeys.has(key);
+  });
+  const mirroredKeys = new Set(mirrored.map(tag => specialtyMatch(tag, other).key));
+  for (const { key, label } of next) {
+    if (previous.has(key) || mirroredKeys.has(key) || mirrored.length >= 8) continue;
+    mirrored.push(label);
+    mirroredKeys.add(key);
+  }
+  const otherValue = mirrored.join(', ');
+  return { ...draft, [lang]: value, [other]: otherValue === existing.join(', ') ? draft[other] : otherValue };
+}
+
+export function directorySpecialtyDraft(zh: readonly string[], en: readonly string[]): SpecialtyDraft {
+  const draft = { zh: zh.join(', '), en: en.join(', ') };
+  if (zh.length && !en.length) return syncDirectorySpecialties({ zh: '', en: '' }, 'zh', draft.zh);
+  if (en.length && !zh.length) return syncDirectorySpecialties({ zh: '', en: '' }, 'en', draft.en);
+  return draft;
 }
 
 export function directoryWebsiteLabel(value: string): string {

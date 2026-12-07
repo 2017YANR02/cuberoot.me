@@ -10,7 +10,7 @@ import { selectCurrentRecords, personalRecordFlags, type WcaRecordRow } from '@c
 import { displayCuberName } from '@cuberoot/shared/cuber-name-display';
 import { WCA_EVENT_ORDER, EVENT_DISPLAY_ZH, EVENT_DISPLAY_EN } from '@cuberoot/shared/wca-events';
 import { localizeCompName } from '@cuberoot/shared/comp-localize';
-import { presentCompetitionTable } from '@cuberoot/shared/site-assistant-competition-table';
+import { presentCompetitionTable, competitionPlace, assistantEntityParts } from '@cuberoot/shared/site-assistant-competition-table';
 import { localizeCity } from '@cuberoot/shared/city-localize';
 import { formatDateRangeIso, isValidIsoDate } from '@cuberoot/shared/iso-date';
 import { roundChronologicalOrder } from '@cuberoot/shared/wca-round';
@@ -102,7 +102,13 @@ const url = (path: string, params: Record<string, string | number | undefined>) 
   for (const [key, value] of Object.entries(params)) if (value !== undefined) result.searchParams.set(key, String(value));
   return result.href;
 };
-const source = (id: string, title: string, href: string): AssistantSource => ({ id, title, href, read: true });
+const source = (id: string, title: string, href: string, statistics?: AssistantSource['statistics']): AssistantSource =>
+  ({ id, title, href, read: true, ...(statistics && { statistics }) });
+
+function statistics(basis: string, updated?: unknown): NonNullable<AssistantSource['statistics']> {
+  const date = typeof updated === 'string' ? updated.slice(0, 10) : '';
+  return isValidIsoDate(date) ? { basis, dataDate: date } : { basis };
+}
 const attendancePeriod = (from: string | undefined, to: string | undefined, lang: 'zh'|'en') => {
   if (from && to && from.endsWith('-01-01') && to===from.slice(0,4)+'-12-31') return from.slice(0,4)+(lang==='zh'?' 年':'');
   return from && to ? formatDateRangeIso(from,to) : from ? lang==='zh'?`${from} 起`:`since ${from}` : to ? lang==='zh'?`截至 ${to}`:`through ${to}` : '';
@@ -308,7 +314,7 @@ export function glossaryItemPreview(item:string, result:ToolResult, lang:'en'|'z
 }
 
 /** An exact localized entry can supply the definition in a two-part request. */
-export function glossaryDefinitionExcerpt(term:string, result:ToolResult, lang:'zh'|'en'):AssistantAnswer|undefined {
+export function glossaryDefinitionExcerpt(term:string, result:ToolResult, lang:'zh'|'en', oneSentence=false):AssistantAnswer|undefined {
   const data=result.evidence as {entries?:Array<GlossaryEntry & {sourceId:string}>;total?:number;truncated?:boolean;contextIncomplete?:boolean;unmatchedTerms?:string[];notEvidence?:boolean};
   if(data?.total!==1 || data.entries?.length!==1 || data.truncated || data.contextIncomplete || data.notEvidence || data.unmatchedTerms?.length)return;
   const row=data.entries[0], subject=glossaryText(term);
@@ -317,11 +323,53 @@ export function glossaryDefinitionExcerpt(term:string, result:ToolResult, lang:'
   const key=glossaryNotationKey(term);
   if(!names.includes(subject) && !(key && names.includes(key)))return;
   const source=result.sources.find(s=>s.id===row.sourceId && s.read);
-  const body=(lang==='zh'?row.bodyZh:row.bodyEn)?.trim();
+  // A glossary lookup asks for the definition. Old as-of examples about
+  // champions and events must not be repeated as current facts.
+  // The legacy all-rounder entry appends a roster without an as-of date.
+  // Keep the definition; other multiline entries may have more conditions.
+  const rawBody=(lang==='zh'?row.bodyZh:row.bodyEn)?.trim();
+  const entryBody=(row.headEn==='King of All-Rounder'
+    ? rawBody?.split(/\r?\n(?:国家|洲际|世界)全能王/u,1)[0] : rawBody)?.replace(/\r?\n/g,' ');
+  let body=entryBody?.replace(/\s+https?:\/\/[^\s<>\[\]]+$/iu,'').trim();
+  if (lang==='zh' && body) {
+    // A term definition does not need a glossary editor's old assessment of
+    // the strongest current practitioner, or a simplified event-rule example.
+    if (row.headEn === 'Inspection' && body.includes('最长观察时间为15s')) {
+      body = '在开始计时还原前观察打乱状态、规划起手的阶段。';
+    }
+    body = body.replace(/(?<=[。.!])[^。.!]*全世界最强[^。.!]*(?:[。.!]|$)/gu,'').trim();
+    body=body.replace(/(?<=[。.!])\s*目前[\s\S]*$/u,'').trim();
+    // Legacy entries use shorthand that is ambiguous without the statistic's
+    // definition. Only expand the matching old wording, retaining edited entries.
+    if (/^AoX(?:\s*\(|$)/i.test(row.headEn ?? '') && body.startsWith('用圆括号将最好和最坏')) {
+      body='连续 X 把的去尾平均。按该组的规则去掉最快和最慢成绩，再用剩下的成绩算术平均。';
+    } else if (row.headEn==="God's Number" && body.startsWith('魔方群直径')) {
+      body='在给定转动计步规则下，先求每个状态的最短复原步数，再取其中的最大值，即魔方群的直径。';
+    }
+  }
+  if (lang==='zh' && /^用右中指做/.test(body ?? '') && /^Use right ring finger to do /i.test(row.bodyEn ?? '')) {
+    body='中文词条写的是'+body+'。英文词条把同一动作写为用右手无名指，两处对用指的描述有出入。';
+  }
+  if (body && oneSentence && lang==='zh') {
+    // Some glossary entries append a bilingual swatch list after the
+    // explanation. Keep the definition when a short answer is requested.
+    const palette=body.match(/^([^:：]+?)\s+[A-Za-z][^:：]*[:：].*#[0-9a-f]{6}/iu);
+    const definition = palette?.[1] ?? body;
+    // Periods after numbered labels separate a heading from its content,
+    // not two sentences. Keep every sense when condensing a dictionary entry.
+    const senses = definition.match(/定义\s*\d+[.．、:：]/gu);
+    if (senses && senses.length > 1) {
+      body = definition.replace(/定义\s*(\d+)[.．、:：]\s*/gu, '定义$1：')
+        .replace(/\s+(?=定义\d+：)/gu, '，').replace(/[。.]$/u,'') + '。';
+    } else {
+      const clauses = definition.split(/。|\.(?:\s+|$)/u).map(s=>s.trim()).filter(Boolean);
+      body=clauses.slice(0,2).join('，')+'。';
+    }
+  }
   const title=(lang==='zh'?row.headZh:row.headEn)?.trim();
   if(!body || !title || !source || body.length>400 || /^(?:see\b|refer to\b|cf\.|参见|详见|另见)/iu.test(body))return;
   // Allow notation such as [A:B], but no links, embedded markup or citation tokens.
-  const prose=(title+' '+body).replace(/\[[A-Za-z\d'′ ,:]+\]/gu,'');
+  const prose=(title+' '+body).replace(/\[[A-Za-z\d'′ ,:]+\]/gu,'').replace(/#[0-9a-f]{6}\b/giu,'');
   if(/[\[\]<>|`*_\\#\r\n]|https?:\/\//iu.test(prose))return;
   return {answer:title+(lang==='zh'?'：':': ')+body+' [['+source.id+']]',sources:[source],artifacts:[]};
 }
@@ -672,7 +720,11 @@ export async function personalSeasonAnswer(request:NonNullable<ReturnType<typeof
   if(unknownDateCompetitions)answer+=zh?' 另有缺少日期的记录，以上仅含可核实的比赛。':' Records without a start date are excluded.';
   const years=request.pick?[first]:request.years;
   const recent=[...new Set([...(request.recent??[]).filter(y=>!years.includes(y)),...years])].slice(-2);
-  return {reply:{answer:answer+' [['+source.id+']]',sources:[source],artifacts:[]},
+  const period=[...new Set([...years,...(request.comparePeak ? [request.comparePeak] : [])])].join(', ');
+  const basis=request.kind==='dnf'
+    ? (zh ? '三阶实际还原中 DNF 的占比，分母为有效还原和 DNF 之和。' : '3×3 DNF rate among successful and DNF attempts.')
+    : (zh ? '按开始日期统计有正式成绩的不同比赛，包括仅有 DNF 的参赛记录。' : 'Distinct competitions by start date with official results, including DNF-only participation.');
+  return {reply:{answer:answer+' [['+source.id+']]',sources:[{...source,statistics:{basis:period+' / '+basis}}],artifacts:[]},
     scope:{kind:'attendance',subject:wcaId,measure:request.kind,years,recent,activeMonths:request.activeMonths}};
 }
 
@@ -690,7 +742,7 @@ async function executeDataTool(call: Exclude<AssistantToolCall, {tool:'pages'|'n
   const compNames = lang === 'zh' && !(call.tool==='records' && call.asOf) && ['records','rankings','competitions'].includes(call.tool) ? await read(`${stat}/comp_names_zh.json`).catch(() => ({})) : {};
   const compName = (id:string, raw:string, date?:string) => localizeCompName(id,raw,lang === 'zh',{date,resolveNameZh:n=>compNames[n] ?? n});
   const out: ToolResult = { evidence: null, sources: [], artifacts: [] };
-  const table = (title: string, columns: string[], rows: string[][], links?: string[], columnKinds?: AssistantTable['columnKinds'], cellLinks?: AssistantTable['cellLinks']) => out.artifacts.push({ kind:'table', title, columns, rows, links, ...(columnKinds ? {columnKinds} : {}), ...(cellLinks ? {cellLinks} : {}) });
+  const table = (title: string, columns: string[], rows: string[][], links?: string[], columnKinds?: AssistantTable['columnKinds'], cellLinks?: AssistantTable['cellLinks'], identity?: Pick<AssistantTable,'titleHref'|'personCountries'>) => out.artifacts.push({ kind:'table', title, columns, rows, links, ...identity, ...(columnKinds ? {columnKinds} : {}), ...(cellLinks ? {cellLinks} : {}) });
   const freshness = async () => (await read(`${api}/wca/historical-ranks/meta`)).lastImportedAt;
   if (call.tool === 'statistics') {
     const entries=call.id===fourthsId ? [{id:fourthsId,titleEn:'Most 4th places',titleZh:'最多第四名'}] : (await read(stat+'/index.json')).categories.flatMap((c:any)=>c.stats);
@@ -720,6 +772,9 @@ async function executeDataTool(call: Exclude<AssistantToolCall, {tool:'pages'|'n
       emptyMeaning:tables.length?undefined:'The published file contains no rows. This may reflect unavailable generation/import; it does not prove nobody achieved the statistic.'};
     if (selected) {
       const rows=selected.rows.slice(0,call.limit);
+      out.sources[0].statistics=statistics(label(
+        `已发布榜单「${selected.title}」，共 ${selected.rows.length} 行，展示前 ${rows.length} 行。`,
+        `Published table “${selected.title}”, showing the first ${rows.length} of ${selected.rows.length} rows.`));
       const note=lang==='zh'?data.noteZh:data.note;
       const annualized=selected.header.some(h=>h.key==='competitions_per_year') && selected.header.some(h=>h.key==='years');
       const personCompetition=call.id==='most_records_at_single_competition';
@@ -733,7 +788,13 @@ async function executeDataTool(call: Exclude<AssistantToolCall, {tool:'pages'|'n
       const width=Math.max(selected.header.length,...rows.map(row=>row.length));
       const columns=Array.from({length:width},(_,i)=>{
         const header=selected.header[i];
-        if(header) return lang==='zh'?header.labelZh ?? header.label:header.label;
+        if (header) {
+          const heading = lang === 'zh' ? header.labelZh ?? header.label : header.label;
+          if (heading) return heading;
+          if (header.key === 'person') return label('选手','Competitor');
+          if (header.key === '4th_places') return label('第四名次数','Fourth-place finishes');
+          if (header.key) return header.key;
+        }
         // Some legacy published tables omit the competition heading while retaining
         // its cells. Preserve the data and label it only from explicit WCA links.
         return rows.every(row=>typeof row[i]==='string' && /\]\(https:\/\/www\.worldcubeassociation\.org\/competitions\//.test(row[i] as string)) ? label('比赛','Competition') : label('补充信息','Additional information');
@@ -742,8 +803,18 @@ async function executeDataTool(call: Exclude<AssistantToolCall, {tool:'pages'|'n
       const value=row[column];
       // Text transport for the same published solves-cell contract used by WcaStatView.
       const raw=value && typeof value==='object' && '_type' in value && value._type==='solves' && 'csv' in value ? value.csv : value;
-      const text=(Array.isArray(raw)?raw.join(', '):String(raw ?? '')).replace(/\[([^\]]+)\]\([^)]+\)/g,'$1');
+      if (raw && typeof raw==='object' && '_type' in raw && raw._type==='competition-itinerary' && 'competitions' in raw && Array.isArray(raw.competitions)) {
+        return raw.competitions.map(c=>`${formatDateRangeIso(c.startDate,c.endDate)} [${c.name}](https://www.worldcubeassociation.org/competitions/${c.id})`).join(' · ');
+      }
+      const published=(Array.isArray(raw)?raw.join(', '):String(raw ?? '')).replace(/<br\s*\/?>/gi,' · ');
+      const parts=assistantEntityParts(published);
+      if (parts.length>1) return published;
+      const text=published.replace(/\[([^\]]+)\]\([^)]+\)/g,'$1');
       return selected.header[column]?.key==='person' ? name(text) : text;
+      })),undefined,undefined,rows.map(row=>Array.from({length:width},(_,i)=>{
+        const value = row[i];
+        const link = typeof value === 'string' && /^\s*\[[^\]]+\]\(https:\/\/www\.worldcubeassociation\.org\/(persons|competitions)\/([A-Za-z0-9_-]+)\/?\)\s*$/.exec(value);
+        return link ? '/wca/'+(link[1]==='persons'?'persons':'comp')+'/'+link[2] : null;
       })));
     }
   } else if (call.tool === 'records') {
@@ -755,7 +826,11 @@ async function executeDataTool(call: Exclude<AssistantToolCall, {tool:'pages'|'n
     const href = `/wca/results?tab=records&rshow=${call.asOf?'history':'current'}&rregion=${call.region}&revent=${call.event}`;
     const formatted = rows.map(r => [r.t === 's' ? label('单次','Single') : label('平均','Average'), formatWcaResult(r.v, r.e, r.t === 's' ? 'single' : 'average'), name(r.pn), r.p, compName(r.c,r.cn,r.d), r.d]);
     out.evidence = { updated: data.updated, event:call.event, region:call.region, ...(call.asOf && {asOf:call.asOf}), columns:['type','result','person','wcaId','competition','date'], rows:formatted };
-    out.sources.push(source(`records:${call.region}:${call.event}`, label('WCA 纪录','WCA records'), href));
+    out.sources.push(source(`records:${call.region}:${call.event}`, label('WCA 纪录','WCA records'), href, statistics([
+      ({zh:EVENT_DISPLAY_ZH,en:EVENT_DISPLAY_EN})[lang][call.event], call.region==='world' ? label('世界纪录','World records') : call.region,
+      call.metric==='single' ? label('单次','Single') : call.metric==='average' ? label('平均','Average') : label('单次和平均','Single and average'),
+      call.asOf && label('比赛开始日期截至 '+call.asOf,'Competition start dates through '+call.asOf),
+    ].filter(Boolean).join(' / '), data.updated)));
     if (call.asOf) {
       const eventName=({zh:EVENT_DISPLAY_ZH,en:EVENT_DISPLAY_EN})[lang][call.event];
       const region=call.region==='world' ? label('世界','world') : call.region;
@@ -769,14 +844,14 @@ async function executeDataTool(call: Exclude<AssistantToolCall, {tool:'pages'|'n
       out.factualSummary=[label(`截至 ${call.asOf}，${eventName}${region}纪录（按比赛开始日期统计）：`,
         `As of ${call.asOf}, ${eventName} ${region} records by competition start date:`),...values].join('\n');
     }
-    table(call.asOf ? label('截至 '+call.asOf+' 的纪录','Records as of '+call.asOf) : label('当前纪录','Current records'), [label('类型','Type'),label('成绩','Result'),label('选手','Person'),'WCA ID',label('比赛','Competition'),label('日期','Date')], formatted,undefined,['text','text','text','text','text','date'],rows.map(r=>[null,null,null,null,`/wca/comp/${r.c}`,null]));
+    table(call.asOf ? label('截至 '+call.asOf+' 的纪录','Records as of '+call.asOf) : label('当前纪录','Current records'), [label('类型','Type'),label('成绩','Result'),label('选手','Person'),'WCA ID',label('比赛','Competition'),label('日期','Date')], formatted,undefined,['text','text','text','text','text','date'],rows.map(r=>[null,null,`/wca/persons/${r.p}`,null,`/wca/comp/${r.c}`,null]),{personCountries:rows.map(r=>r.pc || null)});
   } else if (call.tool === 'find_person') {
     const rows = await findPeople(call.query);
     out.evidence = rows;
     out.sources = rows.map(r => source(`person:${r.wcaId}`, name(r.name), `/wca/persons/${r.wcaId}`));
     if (rows.length > 1) table(label('匹配的 WCA 选手','Matching WCA competitors'),
       [label('选手','Person'),'WCA ID',label('国家或地区','Country or region')],
-      rows.map(r => [name(r.name),r.wcaId,r.country]),rows.map(r => `/wca/persons/${r.wcaId}`));
+      rows.map(r => [name(r.name),r.wcaId,r.country]),rows.map(r => `/wca/persons/${r.wcaId}`),['text','text','country']);
   } else if (call.tool === 'person_competitions') {
     const [data, updated] = await Promise.all([read(url(`${api}/wca/person-page`, {wcaId:call.wcaId})), freshness()]);
     const title = name(data.profile.person.name);
@@ -785,7 +860,10 @@ async function executeDataTool(call: Exclude<AssistantToolCall, {tool:'pages'|'n
     const {competitions,unknownDateCompetitions} = selectAttendance(data,call);
     if (call.view === 'latest') {
       const sourceId = `person-latest-competition:${call.wcaId}:${call.event ?? 'all'}:${call.from ?? 'all'}:${call.to ?? 'all'}`;
-      out.sources.push(source(sourceId, title, `/wca/persons/${call.wcaId}`));
+      out.sources.push(source(sourceId, title, `/wca/persons/${call.wcaId}`, statistics([
+        title, call.event && ({zh:EVENT_DISPLAY_ZH,en:EVENT_DISPLAY_EN})[lang][call.event], attendancePeriod(call.from,call.to,lang),
+        label('按开始日期取最近有正式成绩的比赛，同日并列','Latest start date among competitions with official results, retaining same-day ties'),
+      ].filter(Boolean).join(' / '), updated)));
       const latestDate = competitions.map(comp => comp.start!).sort().at(-1);
       const latestIds = new Set(competitions.filter(comp => comp.start === latestDate).map(comp => comp.id));
       const latest = data.comps.filter((comp: any) => latestIds.has(comp.id))
@@ -807,9 +885,10 @@ async function executeDataTool(call: Exclude<AssistantToolCall, {tool:'pages'|'n
     const byYear = [...years].sort(([a],[b])=>a.localeCompare(b)).map(([year,competitions])=>({year,competitions}));
     out.evidence = {updated,wcaId:call.wcaId,name:title,event:call.event,from:call.from,to:call.to,count,...(call.groupBy==='year'?{byYear}:{}),unknownDateCompetitions,
       basis:'Distinct competition IDs with imported official results, grouped/filtered by competition start date. DNF participation is included. Not a count of rounds, events, registrations or an annualized average. Missing years have zero imported competitions only when unknownDateCompetitions is zero. Coverage ends at the import timestamp, not today.'};
-    out.sources.push(source(`person-competitions:${call.wcaId}:${call.from ?? 'all'}:${call.to ?? 'all'}${call.event?':'+call.event:''}${call.groupBy?':'+call.groupBy:''}`,title,`/wca/persons/${call.wcaId}`));
     const period = attendancePeriod(call.from,call.to,lang) || label('全部年份','all years');
     const scope = period + (call.event ? ` · ${({zh:EVENT_DISPLAY_ZH,en:EVENT_DISPLAY_EN})[lang][call.event]}` : '');
+    out.sources.push(source(`person-competitions:${call.wcaId}:${call.from ?? 'all'}:${call.to ?? 'all'}${call.event?':'+call.event:''}${call.groupBy?':'+call.groupBy:''}`,title,`/wca/persons/${call.wcaId}`,
+      statistics([title, scope, label('按比赛开始日期、比赛 ID 去重，包含有 DNF 成绩的参赛记录','Distinct competitions by start date, including DNF participation')].filter(Boolean).join(' / '), updated)));
     out.factualSummary = (call.from && call.from>today
       ? label(`${period} 尚未发生，当前没有该期间的正式比赛成绩，无法提供未来的确切成绩。`,`The period ${period} is in the future. Official results do not exist yet, so exact future results are unavailable.`)
       : label(`${title}在 ${scope} 参加过 ${count} 场比赛，以比赛开始日期计。`,`${title} competed in ${count} competitions (${scope}), counted by competition start date.`))
@@ -830,10 +909,11 @@ async function executeDataTool(call: Exclude<AssistantToolCall, {tool:'pages'|'n
     const regions = new Intl.DisplayNames([lang === 'zh' ? 'zh-Hans' : 'en'],{type:'region'});
     const countries = [...counts].sort(([a],[b])=>a.localeCompare(b)).map(([iso2,competitions])=>({iso2,name:regions.of(iso2) ?? iso2,competitions}));
     out.evidence = {updated,wcaId:call.wcaId,name:title,event:call.event,from:call.from,to:call.to,countries,unknownCompetitions,unknownDateCompetitions:call.from || call.to ? unknownDateCompetitions : 0,basis:'Competition host country/region, distinct competitions with official results including DNF, filtered by event and competition start date before counting; not nationality or travel without competing. Coverage ends at the import timestamp.'};
-    out.sources.push(source(call.event || call.from || call.to ? `person-countries:${call.wcaId}:${call.from ?? 'all'}:${call.to ?? 'all'}:${call.event ?? 'all'}` : `person:${call.wcaId}`,title,`/wca/persons/${call.wcaId}`));
     table(label('参赛国家和地区','Countries and regions competed in'),[label('国家或地区','Country or region'),label('比赛数','Competitions')],countries.map(c=>[c.name,String(c.competitions)]));
     const period = attendancePeriod(call.from,call.to,lang);
     const scope = [period,call.event?({zh:EVENT_DISPLAY_ZH,en:EVENT_DISPLAY_EN})[lang][call.event]:''].filter(Boolean).join(' · ');
+    out.sources.push(source(call.event || call.from || call.to ? `person-countries:${call.wcaId}:${call.from ?? 'all'}:${call.to ?? 'all'}:${call.event ?? 'all'}` : `person:${call.wcaId}`,title,`/wca/persons/${call.wcaId}`,
+      statistics([title, scope, label('按比赛开始日期筛选有成绩的比赛，以举办地统计国家和地区','Result-bearing competitions by start date, grouped by host country or region')].filter(Boolean).join(' / '), updated)));
     out.factualSummary = (call.from && call.from>today
       ? label(`${period} 尚未发生，当前没有该期间的正式比赛成绩。`,`The period ${period} is in the future; official results do not exist yet.`)
       : label(`${title}${scope?`（${scope}）`:''}在 ${countries.length} 个国家或地区参赛。以比赛举办地计算。`,`${title} competed in ${countries.length} countries or regions${scope?` (${scope})`:''}. Locations refer to competition hosts.`))
@@ -870,21 +950,26 @@ async function executeDataTool(call: Exclude<AssistantToolCall, {tool:'pages'|'n
       [metric,call.metric && !(profile.personal_records[record.event]?.[metric]?.best>0) ? null : record[metric]],
       ...(rankings ? [[metric+'Rank',record[metric==='single'?'singleRank':'averageRank']]] : []),
     ]))}));
-    out.evidence = { updated, wcaId:call.wcaId, name:title, event:call.event, ...(call.metric ? {metric:call.metric} : {country:profile.person.country_iso2,competitionCount:profile.competition_count,medals:profile.medals,historicalRecordBreaks:profile.records}), ...(rankings ? {rankScope:region,rankField} : {}), personalRecords:records };
+    const eventLabels = lang === 'zh' ? EVENT_DISPLAY_ZH : EVENT_DISPLAY_EN;
+    const eventNames = Object.fromEntries(selected.map(row => [row.event, eventLabels[row.event] ?? row.event]));
+    out.evidence = { updated, wcaId:call.wcaId, name:title, event:call.event, ...(call.event === 'all' ? {eventNames} : {}), ...(call.metric ? {metric:call.metric} : {country:profile.person.country_iso2,competitionCount:profile.competition_count,medals:profile.medals,historicalRecordBreaks:profile.records}), ...(rankings ? {rankScope:region,rankField} : {}), personalRecords:records };
     const href = `/wca/persons/${call.wcaId}`;
     const sourceId = national ? `person:${call.wcaId}:${call.event}:${call.metric ?? 'both'}:rank:${region}` : call.metric || !rankings ? `person:${call.wcaId}:${call.event}:${call.metric ?? 'both'}:${rankings?'ranks':'no-ranks'}:${call.progress?'progress':'current'}` : `person:${call.wcaId}`;
     const metricName = call.metric==='single' ? label('单次','single') : label('平均','average');
     const eventName = call.event==='all' ? label('全部项目','all events') : ({zh:EVENT_DISPLAY_ZH,en:EVENT_DISPLAY_EN})[lang][call.event];
     // A scalar's citation must still distinguish people/events when several
     // values are requested together; the value itself stays concise.
-    out.sources.push(source(sourceId, call.metric ? `${title} · ${eventName} ${metricName}` : title, href));
+    out.sources.push(source(sourceId, call.metric ? `${title} · ${eventName} ${metricName}` : title, href, statistics(
+      [title, eventName, call.metric ? metricName : label('单次和平均','Single and average'),
+        rankings ? rankLabel : '',
+        call.progress ? label('按比赛开始日期记录刷新个人最佳的轮次','Personal best improvements by competition start date') : label('已公布的个人最佳成绩','Published personal bests')].filter(Boolean).join(' / '), updated)));
     if (call.metric && !rankings && !call.progress && call.event!=='all') {
       const raw = profile.personal_records?.[call.event]?.[call.metric]?.best;
       const formatted = raw>0 ? formatWcaResult(raw,call.event,call.metric) + (call.event==='333fm' ? label(' 步',' moves') : !['333mbf','333mbo'].includes(call.event) && raw<6000 ? label(' 秒',' seconds') : '') : '';
       out.factualSummary = raw>0
         ? formatted
         : label(`${title}没有已导入的${eventName}有效${metricName}成绩。`,`${title} has no imported valid ${eventName} ${metricName} result.`);
-    } else table(title, [label('项目','Event'),...metrics.flatMap(metric=>[metric==='single'?label('单次','Single'):label('平均','Average'),...(rankings?[rankLabel]:[])])], records.map(record=>[({zh:EVENT_DISPLAY_ZH,en:EVENT_DISPLAY_EN})[lang][record.event] ?? record.event,...metrics.flatMap(metric=>[String((record as Record<string,unknown>)[metric] ?? '—'),...(rankings?[String((record as Record<string,unknown>)[metric+'Rank'] ?? '—')]:[])])]));
+    } else table(title, [label('项目','Event'),...metrics.flatMap(metric=>[metric==='single'?label('单次','Single'):label('平均','Average'),...(rankings?[rankLabel]:[])])], records.map(record=>[eventNames[record.event],...metrics.flatMap(metric=>[String((record as Record<string,unknown>)[metric] ?? '—'),...(rankings?[String((record as Record<string,unknown>)[metric+'Rank'] ?? '—')]:[])])]),undefined,undefined,undefined,{titleHref:'/wca/persons/'+call.wcaId});
     if(call.event==='all') out.factualSummary=label(`已列出${title}全部 ${selected.length} 个有成绩项目的官方个人最佳成绩。`,`Showing ${title}'s official personal bests for all ${selected.length} events with results.`);
     if (call.rankRegion && rankings) {
       out.factualSummary = selected.length
@@ -917,8 +1002,14 @@ async function executeDataTool(call: Exclude<AssistantToolCall, {tool:'pages'|'n
     out.evidence={updated,...call,year,timeBasis:{kind:'cumulative_snapshot',through:`${year}-12-31`,coverageThrough:updated,
       rowDate:'Date of the competition where this personal best was achieved, NOT the ranking snapshot date.',
       instruction:'Include personal bests achieved in earlier years. This is the cumulative ranking through year end (or latest import for the current year), not a list of results achieved during that year. Do not discard an earlier result or call it out-of-period. For results achieved within a date interval use analysis_query instead.'},total:data.total,columns:['rank','person','wcaId','result','country','competition','date'],rows};
-    out.sources.push(source('rankings',label('WCA 排名','WCA rankings'),'/wca/results'));
-    table(label('排名','Rankings'),[label('名次','Rank'),label('选手','Person'),'WCA ID',label('成绩','Result'),label('地区','Country'),label('比赛','Competition'),label('日期','Date')],rows,data.rows.map((r:any)=>`/wca/persons/${r.wcaId}`),['text','text','text','text','country','text','date'],data.rows.map((r:any)=>[null,null,null,null,null,r.compId ? `/wca/comp/${r.compId}` : null,null]));
+    out.sources.push(source('rankings',label('WCA 排名','WCA rankings'),'/wca/results',statistics([
+      ({zh:EVENT_DISPLAY_ZH,en:EVENT_DISPLAY_EN})[lang][call.event],call.country || label('全球','Worldwide'),
+      call.type==='single' ? label('单次','Single') : label('平均','Average'),
+      label(`截至 ${year} 年末的累计个人最佳排名，覆盖至最近导入的数据`,`Cumulative personal bests through year-end ${year}, limited to the latest import`),
+    ].join(' / '), updated)));
+    const hasVenue = data.rows.some((r:any)=>r.compCity);
+    const displayRows = hasVenue ? rows.map((row:string[],i:number)=>[...row,competitionPlace(data.rows[i].compCity || '',data.rows[i].compCountry || '',lang)]) : rows;
+    table(label('排名','Rankings'),[label('名次','Rank'),label('选手','Person'),'WCA ID',label('成绩','Result'),label('代表国家或地区','Representing'),label('比赛','Competition'),label('日期','Date'),...(hasVenue ? [label('举办地','Venue city')] : [])],displayRows,undefined,['text','text','text','text','country','text','date',...(hasVenue ? ['text' as const] : [])],data.rows.map((r:any)=>[null,`/wca/persons/${r.wcaId}`,`/wca/persons/${r.wcaId}`,null,null,r.compId ? `/wca/comp/${r.compId}` : null,null]));
   } else if (call.tool === 'competitions') {
     const [upcoming,countries]=await Promise.all([
       read(`${stat}/all_upcoming_comps.json`),
@@ -959,14 +1050,20 @@ async function executeDataTool(call: Exclude<AssistantToolCall, {tool:'pages'|'n
     out.evidence={...call,total:matches.length,returnedRows:rows.length,truncated:rows.length<matches.length,
       coverage:'Matching competitions in the imported site catalogs, filtered before the output limit. total is the full matched catalog count; returnedRows is only the displayed list length. Do not report returnedRows as the total when truncated. This is schedule metadata, not published results or champions, and does not establish that a competition has results. Catalog coverage is not a live exhaustive WCA check. Date filters use competition date overlap, not individual round or solve dates.',
       competitions:rows.map((c:any)=>({...c,name:compName(c.id,c.name,c.start_date)}))};
-    out.sources=rows.map((c:any)=>source(`comp:${c.id}`,compName(c.id,c.name,c.start_date),`/wca/comp/${c.id}`));
+    const scheduleScope = [upcomingOnly ? label('已收录的近期赛程','Indexed upcoming schedules') : label('已收录的赛程','Indexed schedules'),
+      call.continent && CONTINENT_NAMES[call.continent][lang], call.country, call.city, call.query,
+      call.from && call.to ? label(`与 ${call.from} 至 ${call.to} 有重叠的赛期`,`Schedules overlapping ${call.from} to ${call.to}`)
+        : call.from ? label('结束日期不早于 '+call.from,'Ending on or after '+call.from)
+        : call.to && label('开始日期不晚于 '+call.to,'Starting on or before '+call.to),
+      label(`匹配 ${matches.length} 场，列出 ${rows.length} 场`,`${matches.length} matches, ${rows.length} listed`)].filter(Boolean).join(' / ');
+    out.sources=rows.map((c:any)=>source(`comp:${c.id}`,compName(c.id,c.name,c.start_date),`/wca/comp/${c.id}`,statistics(scheduleScope)));
     const title = matches.length > rows.length
       ? label(`比赛（共 ${matches.length} 场，列出前 ${rows.length} 场）`, `Competitions (first ${rows.length} of ${matches.length})`)
       : label('比赛','Competitions');
     out.artifacts.push(presentCompetitionTable({
       kind:'table', title:call.continent ? title+' · '+CONTINENT_NAMES[call.continent][lang] : title, columns:[label('比赛','Competition'),label('城市','City'),label('国家或地区','Country or region'),label('日期','Dates')],
       columnKinds:['text','text','country','date'], links:out.sources.map(source=>source.href),
-      rows:rows.map((c:any)=>[compName(c.id,c.name,c.start_date), (lang==='zh' && c.city_zh) || c.city || '', c.country, formatDateRangeIso(c.start_date,c.end_date)]),
+      rows:rows.map((c:any)=>[compName(c.id,c.name,c.start_date), competitionPlace(c.city || '',c.country || '',lang,c.city_zh), c.country, formatDateRangeIso(c.start_date,c.end_date)]),
     }, lang));
   } else if (call.tool === 'scrambles') {
     const all=await read(url(`${api}/wca/scrambles`,{compId:call.compId}));
@@ -980,7 +1077,7 @@ async function executeDataTool(call: Exclude<AssistantToolCall, {tool:'pages'|'n
     out.evidence=rows.map((r:any)=>({id:r.id,person:r.person,personId:r.personId,event:r.event,value:r.value,rawTime:r.rawTime,comp:r.comp,compWcaId:r.compWcaId,official:r.official,recordType:r.recordType,regionalSingleRecord:r.regionalSingleRecord,date:r.date,stm:r.stm,tps:r.tps,method:r.method}));
     out.sources=rows.map((r:any)=>source(`recon:${r.id}`,`${name(r.person)} · ${r.value ?? r.rawTime ?? '—'}`,`/recon/${r.id}`));
     out.factualSummary=label(`已列出 ${rows.length} 条公开复盘。比赛或练习场景以表格中的原始记录为准。`,`Showing ${rows.length} public reconstructions. Competition or practice settings follow the original records in the table.`);
-    table(label('公开复盘','Public reconstructions'),[label('选手','Person'),label('成绩','Result'),label('比赛或场景','Competition or setting'),label('日期','Date')],rows.map((r:any)=>[name(r.person),String(r.value??r.rawTime??''),r.comp??'',r.date??'']),rows.map((r:any)=>`/recon/${r.id}`));
+    table(label('公开复盘','Public reconstructions'),[label('选手','Person'),label('成绩','Result'),label('比赛或场景','Competition or setting'),label('日期','Date')],rows.map((r:any)=>[name(r.person),String(r.value??r.rawTime??''),r.comp??'',r.date??'']),undefined,['text','text','text','date'],rows.map((r:any)=>[/^\d{4}[A-Z]{4}\d{2}$/.test(r.personId)?'/wca/persons/'+r.personId:null,'/recon/'+r.id,r.compWcaId?'/wca/comp/'+r.compWcaId:null,null]));
   } else if (call.tool === 'recon') {
     const r=await read(`${api}/recon/${call.id}`);
     if (r.visibility && r.visibility !== 'public') throw new Error('Only published reconstructions are indexed');
@@ -996,7 +1093,8 @@ async function executeDataTool(call: Exclude<AssistantToolCall, {tool:'pages'|'n
   } else if (call.tool === 'glossary') {
     const data=await read(`${api}/wiki/terms`);
     const allEntries:GlossaryEntry[]=data.sections.flatMap((section:{entries:GlossaryEntry[]})=>section.entries);
-    const matches=glossaryMatches(allEntries,call.query);
+    const term = /^sub[ -]?\d+(?:\.\d+)?(?:秒)?$/i.test(call.query.trim()) ? 'Sub-T' : call.query;
+    const matches=glossaryMatches(allEntries,term);
     const resolved=glossaryExpansions(allEntries,matches.entries);
     out.evidence={entries:resolved.entries.map(entry=>({id:entry.id,sourceId:`wiki:${entry.id}`,head:entry.head,body:entry.body,headEn:entry.headEn,headZh:entry.headZh,bodyEn:entry.bodyEn,bodyZh:entry.bodyZh,source:entry.source,
       ...resolved.expansions.get(entry.id),
