@@ -1,5 +1,8 @@
 .workspace-communication {
   --communication-action-size: 30px;
+  --communication-message-action-height: var(--communication-action-size);
+  --communication-card-gap: 3px;
+  --communication-card-inset: 14px;
   max-inline-size: 900px;
   block-size: min(720px, calc(100dvh - 155px));
   min-block-size: 380px;
@@ -28,10 +31,10 @@
 
 .communication-feed {
   list-style: none;
-  padding: 12px 0;
+  padding: 10px 0;
   margin: 0;
   display: grid;
-  gap: 14px;
+  gap: 8px;
 }
 
 .communication-message,
@@ -47,7 +50,7 @@
 .communication-message-content {
   display: grid;
   justify-items: start;
-  gap: 5px;
+  gap: 4px;
   min-inline-size: 0;
   inline-size: min(76%, 540px);
 }
@@ -69,21 +72,36 @@
 .communication-meta { color: var(--muted-foreground); font-size: 12px; }
 
 .communication-bubble,
-.communication-card {
+.communication-card-stack {
   inline-size: fit-content;
   max-inline-size: 100%;
   color: var(--foreground);
 }
 
-.communication-card {
-  text-align: start;
+.communication-card-stack {
   min-inline-size: min(220px, 100%);
   display: grid;
-  gap: 9px;
-  padding: 12px 14px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--communication-card-gap);
 }
-.communication-card-header,
-.communication-card-footer {
+.communication-card,
+.communication-reply-card {
+  display: grid;
+  min-inline-size: 0;
+  gap: 9px;
+  padding: 12px var(--communication-card-inset);
+}
+.chat-message-surface.communication-card {
+  --communication-kind-color: var(--signal-info);
+  background-color: color-mix(in srgb, var(--communication-kind-color) 12%, var(--muted));
+}
+.communication-card[data-kind="announcement"] { --communication-kind-color: var(--article-red); }
+.communication-card[data-kind="update"] { --communication-kind-color: var(--signal-success); }
+.communication-card[data-kind="feedback"] {
+  --communication-kind-color: color-mix(in srgb, var(--article-blue) 60%, var(--article-red));
+}
+.communication-reply-card { gap: 6px; }
+.communication-card-header {
   display: flex;
   gap: 8px;
   align-items: center;
@@ -91,10 +109,32 @@
 .communication-card-type {
   display: grid;
   place-items: center;
-  flex: none;
-  color: var(--muted-foreground);
+  flex: 0 0 26px;
+  block-size: 26px;
+  border-radius: 7px;
+  color: color-mix(in srgb, var(--communication-kind-color) 68%, var(--foreground));
+  background-color: color-mix(in srgb, var(--communication-kind-color) 24%, var(--muted));
 }
-.communication-card-footer { justify-content: space-between; flex-wrap: wrap; }
+.communication-card-actions {
+  display: grid;
+  justify-items: end;
+  min-inline-size: 0;
+  padding-inline-end: var(--communication-card-inset);
+}
+.communication-card-actions > .staff-field { justify-self: stretch; }
+.communication-card-actions .communication-thread-actions { justify-content: flex-end; }
+.communication-card-actions:has(+ .communication-reply-card) {
+  position: relative;
+  padding-inline-start: calc(var(--communication-card-inset) + 32px);
+}
+.communication-card-actions:has(+ .communication-reply-card)::before {
+  content: '';
+  position: absolute;
+  inset-block: calc(-1 * var(--communication-card-gap));
+  inset-inline-start: calc(var(--communication-card-inset) + 16px);
+  inline-size: 1px;
+  background: var(--border-default);
+}
 .communication-status {
   display: grid;
   place-items: center;
@@ -119,7 +159,6 @@
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
-.communication-card[data-kind="announcement"] .communication-card-type,
 .communication-link { color: var(--accent); }
 
 .communication-body { margin: 0; }
@@ -153,7 +192,7 @@
 
 .communication-thread {
   display: grid;
-  gap: 7px;
+  gap: var(--communication-card-gap);
   inline-size: 100%;
   min-inline-size: min(280px, 100%);
   padding-block-start: 4px;
@@ -194,7 +233,7 @@
   text-align: start;
   cursor: pointer;
 }
-.communication-pinned > svg { flex: none; color: var(--accent); }
+.communication-pinned > svg { flex: none; color: var(--article-red); }
 .communication-pinned strong { flex: none; }
 .communication-pinned span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .communication-pinned:is(:hover, :focus-visible) strong { color: var(--accent); }
@@ -249,10 +288,10 @@
 }
 
 .communication-entry { min-inline-size: 0; }
-.communication-day {
-  display: flex;
-  justify-content: center;
-  margin-block: 0 15px;
+.communication-time-group {
+  display: block;
+  text-align: center;
+  margin-block: 0 10px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -262,11 +301,25 @@
   font-weight: 600;
 }
 
-.communication-message-meta {
+.communication-message-actions {
   display: flex;
   align-items: center;
   gap: 4px;
-  min-block-size: 30px;
+  min-block-size: var(--communication-message-action-height);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .workspace-communication { --communication-message-action-height: 24px; }
+  .staff-workspace :is(.communication-thread-actions, .communication-message-actions) .communication-ghost.workspace-action.btn {
+    block-size: var(--communication-message-action-height);
+    min-block-size: var(--communication-message-action-height);
+  }
+
+  :is(.communication-card-stack, .communication-thread):not(:hover, :has(:focus-visible)) > .communication-card-actions > .communication-thread-actions,
+  .communication-message-content:not(:hover, :has(:focus-visible)) > .communication-message-actions {
+    opacity: 0;
+    pointer-events: none;
+  }
 }
 
 .communication-compose-context {

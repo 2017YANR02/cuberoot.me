@@ -13,6 +13,7 @@ import { CompactSelect } from '@/components/CompactSelect';
 import { Tooltip } from '@/components/Tooltip';
 import { resolveAccountAvatar } from '@/lib/account-avatar';
 import { WorkspaceButton as Button, WorkspaceDialog } from './WorkspaceControls';
+import { startsChatTimeGroup } from '@cuberoot/app-ui/chat-time';
 import '@cuberoot/app-ui/chat-surfaces.css';
 import './communication.css';
 
@@ -63,9 +64,12 @@ function AuthorName({ name }: { name: string }) {
   return <span className="communication-author">{formatName(name)}</span>;
 }
 
-function MessageTime({ createdAt }: { createdAt: string }) {
-  const date = new Date(Number(createdAt));
-  return <time className="communication-meta" dateTime={date.toISOString()}>
+function MessageGroupTime({ timestamp, previous }: { timestamp: number; previous?: number }) {
+  const date = new Date(timestamp);
+  const day = toLocalIsoDate(date);
+  const showDate = previous === undefined || toLocalIsoDate(new Date(previous)) !== day;
+  return <time className="chat-time-group communication-time-group" dateTime={date.toISOString()}>
+    {showDate && `${day} `}
     {String(date.getHours()).padStart(2, '0')}:{String(date.getMinutes()).padStart(2, '0')}
   </time>;
 }
@@ -269,8 +273,12 @@ function PostActions({ post, canResolve, canPin, onChanged, onReply }: PostActio
 function Replies({ replies }: { replies: Reply[] }) {
   return replies.map(item => <div key={item.id} className="communication-reply">
     <Avatar {...item} />
-    <div><AuthorName name={item.name} /> <MessageTime createdAt={item.createdAt} /><p className="chat-message-text communication-body">{item.body}</p></div>
+    <div><AuthorName name={item.name} /><p className="chat-message-text communication-body">{item.body}</p></div>
   </div>);
+}
+
+function ReplyCard({ children }: { children: ReactNode }) {
+  return <div className="chat-message-surface communication-reply-card">{children}</div>;
 }
 
 function CardReplies({ id, count }: { id: string; count: number }) {
@@ -287,20 +295,22 @@ function PostCard({ post, children, ...actions }: PostActionsProps & { children?
   const t = useT();
   if (post.kind === 'text') return null;
   const { Icon, label } = templates[post.kind];
-  return <article className="chat-message-surface communication-card" data-kind={post.kind}>
-    <header className="communication-card-header">
-      <span className="communication-card-type" role="img" aria-label={t(...label)} title={t(...label)}><Icon size={14} aria-hidden="true" /></span>
-      <h3 className="communication-card-title">{post.title || t(...label)}</h3>
-      {post.kind === 'help' && <RequestStatus resolved={post.resolved} />}
-    </header>
-    <p className="chat-message-text communication-body">{post.body}</p>
-    {post.link && <a className="communication-link" href={post.link} target="_blank" rel="noopener noreferrer">{post.link}</a>}
-    {post.workDate && <div className="communication-meta">{post.workDate}
-      {post.startHour != null && post.endHour != null && ` · ${String(post.startHour).padStart(2, '0')}:00–${String(post.endHour).padStart(2, '0')}:00`}
-    </div>}
-    <footer className="communication-card-footer"><MessageTime createdAt={post.createdAt} /><PostActions post={post} {...actions} /></footer>
-    {children}
-  </article>;
+  return <div className="communication-card-stack">
+    <article className="chat-message-surface communication-card" data-kind={post.kind}>
+      <header className="communication-card-header">
+        <span className="communication-card-type" role="img" aria-label={t(...label)} title={t(...label)}><Icon size={16} aria-hidden="true" /></span>
+        <h3 className="communication-card-title">{post.title || t(...label)}</h3>
+        {post.kind === 'help' && <RequestStatus resolved={post.resolved} />}
+      </header>
+      <p className="chat-message-text communication-body">{post.body}</p>
+      {post.link && <a className="communication-link" href={post.link} target="_blank" rel="noopener noreferrer">{post.link}</a>}
+      {post.workDate && <div className="communication-meta">{post.workDate}
+        {post.startHour != null && post.endHour != null && ` · ${String(post.startHour).padStart(2, '0')}:00–${String(post.endHour).padStart(2, '0')}:00`}
+      </div>}
+    </article>
+    <div className="communication-card-actions"><PostActions post={post} {...actions} /></div>
+    {children && <ReplyCard>{children}</ReplyCard>}
+  </div>;
 }
 
 function RequestStatus({ resolved }: { resolved: boolean }) {
@@ -326,11 +336,13 @@ function Discussion({ id, showOriginal, onChanged, revision, onReply, active = t
       {showOriginal && <AuthorName name={data.post.name} />}
       {data.post.kind !== 'text'
         ? <PostCard post={data.post} canResolve={data.canResolve} canPin={administrator && data.post.kind === 'announcement'}
-            onChanged={changed} onReply={onReply}><Replies replies={data.replies} /></PostCard>
+            onChanged={changed} onReply={onReply}>
+            {data.replies.length > 0 && <Replies replies={data.replies} />}
+          </PostCard>
         : <>
-          {showOriginal && <p className="chat-message-text communication-body">{data.post.body}</p>}
-          <PostActions post={data.post} canResolve={false} onChanged={changed} onReply={onReply} />
-          <Replies replies={data.replies} />
+          {showOriginal && <div className="chat-message-surface communication-bubble"><p className="chat-message-text communication-body">{data.post.body}</p></div>}
+          <div className="communication-card-actions"><PostActions post={data.post} canResolve={false} onChanged={changed} onReply={onReply} /></div>
+          {data.replies.length > 0 && <ReplyCard><Replies replies={data.replies} /></ReplyCard>}
         </>}
     </>}
   </div>;
@@ -424,11 +436,11 @@ export default function Communication({ administrator, actor, directory }: { adm
         {chronological.map((post, index) => {
           const open = expanded.has(post.id);
           const template = post.kind === 'text' ? null : templates[post.kind];
-          const date = toLocalIsoDate(new Date(Number(post.createdAt)));
+          const timestamp = Number(post.createdAt);
           const previous = chronological[index - 1];
-          const dayChanged = !previous || toLocalIsoDate(new Date(Number(previous.createdAt))) !== date;
+          const previousTime = previous ? Number(previous.createdAt) : undefined;
           return <li key={post.id} className="communication-entry">
-            {dayChanged && <div className="chat-time-group communication-day"><time dateTime={date}>{date}</time></div>}
+            {startsChatTimeGroup(timestamp, previousTime) && <MessageGroupTime timestamp={timestamp} previous={previousTime} />}
             <div id={`communication-post-${post.id}`} className="communication-message" data-own={post.memberId === actor.id}>
               <Avatar {...post} />
               <div className="communication-message-content">
@@ -441,8 +453,7 @@ export default function Communication({ administrator, actor, directory }: { adm
                   : <div className="chat-message-surface communication-bubble" data-own={post.memberId === actor.id}>
                       <p className="chat-message-text communication-body">{post.body}</p>
                     </div>}
-                {!template && <><div className="communication-message-meta">
-                  <MessageTime createdAt={post.createdAt} />
+                {!template && <><div className="communication-message-actions">
                   {!open && (post.replyCount > 0
                     ? <Button className="communication-ghost communication-reply-count" variant="secondary" action="reply"
                         iconOnly={false} aria-label={t(`${post.replyCount} 条回复`, `${post.replyCount} replies`)}
