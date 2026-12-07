@@ -38,6 +38,8 @@ export interface SourcePanel {
 }
 
 export interface MetricPanel {
+  /** Event availability across the snapshot when only the requested event is loaded. */
+  eventIds?: string[];
   id: string;
   labelEn: string;
   labelZh: string;

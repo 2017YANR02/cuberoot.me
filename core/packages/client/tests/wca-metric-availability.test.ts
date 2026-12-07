@@ -27,6 +27,13 @@ describe('WCA metric availability by event', () => {
     metric('variance', ["Rubik's Cube", '6x6x6 Cube']),
   ];
 
+  it('keeps other rolling windows selectable without loading their rows', () => {
+    const windows = [{ ...metric('ao3', ["Rubik's Cube"]), eventIds: ['333', '222'] },
+      { id: 'ao1000', labelEn: 'Ao1000', labelZh: 'Ao1000', eventIds: ['333'] }];
+    expect([...metricIdsWithDataForEvent(windows, '333')]).toEqual(['ao3', 'ao1000']);
+    expect([...metricIdsWithDataForEvent(windows, '222')]).toEqual(['ao3']);
+  });
+
   it('keeps Mo3 metrics and hides an unavailable Ao5 metric for 6x6', () => {
     expect([...metricIdsWithDataForEvent(metrics, '666')]).toEqual([
       'single', 'average', 'median', 'worst', 'variance',

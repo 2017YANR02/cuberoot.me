@@ -55,7 +55,7 @@ export function metricIdsWithDataForEvent(
   if (!eventId) return new Set(metricPanels.map(mp => mp.id));
   return new Set(
     metricPanels
-      .filter(mp => getAllPanelsFromMetric(mp).some(panel =>
+      .filter(mp => mp.eventIds ? mp.eventIds.includes(eventId) : getAllPanelsFromMetric(mp).some(panel =>
         panel.sections.some(section => eventIdFromSectionTitle(section.title) === eventId)
       ))
       .map(mp => mp.id),

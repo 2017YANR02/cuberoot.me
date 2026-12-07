@@ -15,7 +15,8 @@ export default function WcaStatClient() {
   const statIdRaw = params?.statId;
   const statId = Array.isArray(statIdRaw) ? statIdRaw[0] : (statIdRaw ?? '');
   if (statId === 'longest_streak_of_personal_records') return <PersonalRecordStreakPage />;
-  if (statId) {
+  // Rolling-average files depend on the actual query of this static route.
+  if (statId && statId !== 'average_of') {
     const path = `/stats/${statId}.json`;
     preload(usesLocalStats() ? path : statsUrl(path), { as: 'fetch', crossOrigin: 'anonymous' });
   }

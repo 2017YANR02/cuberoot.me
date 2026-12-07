@@ -29,7 +29,7 @@ test('released datasets and retired build bundles cannot re-enter the Git index'
   assert.equal(execFileSync('git', ['ls-files', '--', '_assets/', ...paths], { cwd: root, encoding: 'utf8' }).trim(), '');
   const tracked = execFileSync('git', ['ls-files', '--', 'stats', ':(exclude)stats/tutorial/**'], { cwd: root, encoding: 'utf8' }).trim().split('\n').filter(Boolean);
   assert.deepEqual(tracked.filter(path => managed(path.slice(6)) || path.startsWith('stats/data/')), []);
-  const candidates = [...paths, '_assets/retired-build.js', 'stats/all_past_comps.json', 'stats/all_past_comps.json.next', 'stats/scramble/distribution.json', 'stats/scramble/downloads/a.txt', 'stats/records/history/a.json', 'stats/data/old.json'];
+  const candidates = [...paths, '_assets/retired-build.js', 'stats/all_past_comps.json', 'stats/all_past_comps.json.next', 'stats/average_of/ao3/333.json', 'stats/scramble/distribution.json', 'stats/scramble/downloads/a.txt', 'stats/records/history/a.json', 'stats/data/old.json'];
   const ignored = execFileSync('git', ['check-ignore', '--no-index', '--', ...candidates], { cwd: root, encoding: 'utf8' }).trim().split('\n');
   assert.deepEqual(ignored.sort(), candidates.sort());
 });

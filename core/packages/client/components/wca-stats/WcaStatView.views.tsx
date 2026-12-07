@@ -8,6 +8,7 @@
 // `isZh ? '<literal>' : '<literal>'` text ternaries use tr({zh,en}).
 import LiquidGlassChips from '@/components/LiquidGlassChips';
 import MoreToggle from '@/components/MoreToggle';
+import { ContentSkeleton } from '@/components/ContentSkeleton';
 import { LoadMoreSentinel } from '@/components/LoadMoreSentinel';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { BarChart3, Play, Pause } from '@app-foundation/icons/lucide';
@@ -704,7 +705,8 @@ export function SourcePanelsView({ sourcePanels, searchTerm, isZh, selectedEvent
   );
 }
 
-export function MetricPanelsView({ leadingControls, metricPanels, metricGroups, searchTerm, isZh, selectedEvent, availableMetricIds, hideSelector, activeMetric, onSetActiveMetric, onSetActivePanel, activePanel, belowTabs, sourceId, onSetSource, panelNavigation, historyLayout }: {
+export function MetricPanelsView({ loadingSelection, leadingControls, metricPanels, metricGroups, searchTerm, isZh, selectedEvent, availableMetricIds, hideSelector, activeMetric, onSetActiveMetric, onSetActivePanel, activePanel, belowTabs, sourceId, onSetSource, panelNavigation, historyLayout }: {
+  loadingSelection?: boolean;
   leadingControls?: React.ReactNode;
   metricPanels: MetricPanel[];
   metricGroups?: MetricGroup[];
@@ -789,6 +791,8 @@ export function MetricPanelsView({ leadingControls, metricPanels, metricGroups, 
             zh: '该项目暂无此类型的数据', en: 'No data for this type in the selected event',
           })}</p>
         </>
+      ) : loadingSelection ? (
+        <ContentSkeleton variant="table" />
       ) : metric && metric.sourcePanels ? (
         <SourcePanelsView sourcePanels={metric.sourcePanels} searchTerm={searchTerm} isZh={isZh} selectedEvent={selectedEvent}
           activeSource={Math.max(0, metric.sourcePanels.findIndex(s => s.id === `${metric.id}-${sourceId}` || s.id === sourceId))}
