@@ -128,6 +128,7 @@ const ENDPOINTS: Ep[] = [
   { d: 'account', m: 'POST', p: '/v1/workspace/work-pattern', g: 'admin', c: 'no-store', zh: '本人每周整点工作时段；version 防覆盖，从 from 起替换后续安排与临时调整', en: 'Own weekly whole-hour slots; version checked, replaces schedules and overrides from the effective date' },
   { d: 'account', m: 'POST', p: '/v1/workspace/work-exception', g: 'admin', c: 'no-store', zh: '本人单日调整；空数组休息，null 恢复固定安排；服务端检查归属与版本', en: 'Own day override; empty array cancels, null restores weekly hours; ownership and version checked' },
   { d: 'account', m: 'GET', p: '/v1/workspace/announcement', g: 'admin', c: 'no-store', zh: '管理员读取共享团队公告及版本', en: 'Administrators read shared team announcements and their version' },
+  { d: 'account', m: 'GET', p: '/v1/workspace/development-urls', g: 'login', c: 'no-store', zh: '工作台成员查看已批准的开发网址及所属成员姓名', en: 'Workspace members read approved development URLs and their owners’ names' },
   { d: 'account', m: 'POST', p: '/v1/workspace/announcement', g: 'admin', c: 'no-store', zh: '管理员按版本保存公告，冲突返回 409 并保留原内容', en: 'Administrators save announcements by version; conflicts return 409 without overwriting' },
   { d: 'account', m: 'GET', p: '/v1/workspace/member-request', g: 'login', c: 'no-store', zh: '读取本人申请及员工权限状态', en: 'Read own employee access and request status' },
   { d: 'account', m: 'POST', p: '/v1/workspace/member-request', g: 'login', c: 'no-store', zh: '按登录账号申请员工权限，重复提交复用待审批申请', en: 'Request employee access for the signed-in account; repeated submissions reuse the pending request' },

@@ -26,6 +26,8 @@ suite('independent CubeRoot workspace',()=>{
     await q('CREATE SCHEMA workspace_fixture');await q('SET search_path TO workspace_fixture');
     await q('CREATE TABLE app_users(id BIGINT PRIMARY KEY,display_name TEXT,is_admin BOOLEAN,forum_banned BOOLEAN DEFAULT FALSE,merged_into_user_id BIGINT,wca_id TEXT)');
     await q("INSERT INTO app_users(id,display_name,is_admin) VALUES (1,'Owner',TRUE),(2,'Alice',FALSE),(3,'Bob',FALSE),(4,'Unassigned',FALSE)");
+    await sql.unsafe(readFileSync(new URL('../migrations/0217_role_preview.sql',import.meta.url),'utf8'));
+    await sql.unsafe(readFileSync(new URL('../migrations/0273_dev_preview_requests.sql',import.meta.url),'utf8'));
     await sql.unsafe(readFileSync(new URL('../migrations/0281_workspace.sql',import.meta.url),'utf8'));
     await sql.unsafe(readFileSync(new URL('../migrations/0282_workspace_account_deletion.sql',import.meta.url),'utf8'));
     await sql.unsafe(readFileSync(new URL('../migrations/0284_workspace_admin_access.sql',import.meta.url),'utf8'));
@@ -89,6 +91,21 @@ suite('independent CubeRoot workspace',()=>{
     expect(await q("SELECT action FROM workspace_audit WHERE action='announcement.save'")).toHaveLength(4);
     await q('DELETE FROM workspace_members WHERE user_id=88001');
     await q('DELETE FROM app_users WHERE id=88001');
+  });
+  it('shares approved development addresses with workspace members only', async () => {
+    await q(`INSERT INTO dev_preview_requests (id,user_id,user_name,owner_slug,device_slug,os,status,ticket_hash)
+      SELECT gen_random_uuid(), uid, 'Application name', owner, device, 'mac', status, device
+      FROM (VALUES (2,'alice','mac','ready'), (3,'bob','mini','approved'), (3,'bob','pro','provisioning'),
+        (2,'alice','pending','pending'), (3,'bob','rejected','rejected'), (4,'other','offline','ready'))
+        AS devices(uid,owner,device,status)`);
+    const get = (identity: Identity) => service.get(identity, 'development-urls', new URLSearchParams());
+    const urls = [
+      {name:'Alice', host:'dev-alice-mac.cuberoot.me'},
+      {name:'Bob', host:'dev-bob-mini.cuberoot.me'},
+      {name:'Bob', host:'dev-bob-pro.cuberoot.me'},
+    ];
+    for (const reader of [admin, alice, bob]) expect(await get(reader)).toEqual({urls});
+    await expect(get(unassigned)).rejects.toMatchObject({status:403});
   });
   it('keeps existing WCA administrator access without a duplicate employee grant',async()=>{
     await q('UPDATE app_users SET wca_id=?,is_admin=FALSE WHERE id=1',[[...ADMIN_WCA_IDS][0]]);

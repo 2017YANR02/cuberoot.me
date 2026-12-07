@@ -9,6 +9,7 @@ import { workCalendarService } from './work-calendar.js';
 import { contractsService } from './contracts.js';
 import { projectTasksService } from './project-tasks.js';
 import { payrollService } from './payroll.js';
+import { eligibleRecipient } from './project-recipient.js';
 
 export type Actor = WorkspaceActor & { name: string; memberId?: number; canManageReports?: boolean };
 export type Identity = { uid: number; isAdmin: boolean; name: string };
@@ -186,6 +187,14 @@ export function createWorkspaceService(query: QueryRunner, transact: Transaction
         case 'project-tasks': return projectTasks(query, a, identity).list(search);
         case 'payroll': return payroll(query, a, identity).list(search);
         case 'work-calendar': return workCalendar(query, a, identity).list(search);
+        case 'development-urls': return { urls: await query(`
+          SELECT m.name, 'dev-' || r.owner_slug || '-' || r.device_slug || '.cuberoot.me' AS host
+          FROM dev_preview_requests r
+          JOIN ${memberSource} m ON m.user_id=r.user_id
+          JOIN app_users u ON u.id=r.user_id
+          WHERE (m.active OR m.admin_access) AND ${eligibleRecipient}
+            AND r.status IN ('approved','provisioning','ready')
+          ORDER BY m.name, host`) };
         case 'announcement': {
           admin(a);
           const [notice] = await query<{ lines: string[]; version: number; updatedAt: number }>('SELECT lines,version,updated_at AS "updatedAt" FROM workspace_announcement WHERE id=1');

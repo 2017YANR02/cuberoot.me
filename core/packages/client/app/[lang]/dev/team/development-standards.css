@@ -38,6 +38,10 @@
 .team-announcement-editor .team-announcement-input { box-sizing: border-box; display: block; width: 100%; resize: vertical; min-height: 220px; margin-bottom: 16px; padding: 16px; border: 1px solid var(--border-default); border-radius: 12px; background: var(--background); color: var(--foreground); font: inherit; font-size: 18px; line-height: 1.7; }
 .team-announcement-editor [role="alert"] { color: var(--destructive); }
 .team-announcement-empty { font-size: 18px; color: var(--muted-foreground); }
+.team-announcement + .team-development-urls { margin-top: 28px; }
+.team-development-urls h3 { margin: 0 0 12px; font-size: 22px; }
+.team-development-urls ul { list-style: none; margin: 0; padding: 0; }
+.team-development-urls li { display: flex; flex-wrap: wrap; gap: 4px 16px; padding-block: 6px; overflow-wrap: anywhere; }
 @media (max-width: 600px) {
   .cuberoot-workspace-navigation .staff-main:has(.development-standards) { padding-block: 16px; }
   .development-standards-tabs { gap: 0 18px; margin-bottom: 16px; }

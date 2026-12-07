@@ -1,5 +1,6 @@
 'use client';
 import { parseAsStringEnum, useQueryState } from 'nuqs';
+import { ErrorNotice, useResource, useWorkspace } from '@app-foundation/workspace-ui';
 import { useT } from '@/hooks/useT';
 import { useIsAdmin } from '@/lib/auth-store';
 import QualityStandards from './QualityStandards';
@@ -8,13 +9,29 @@ import TeamAnnouncement from './TeamAnnouncement';
 import './development-standards.css';
 
 const sections = ['notice', 'quality', 'workflow', 'collaboration', 'delivery', 'office'] as const;
-export default function StaffSopPage() {
+function TeamDevelopmentUrls() {
+  const t = useT();
+  const { formatName = name => name } = useWorkspace();
+  const resource = useResource<{ urls: { name: string; host: string }[] }>('development-urls');
+  const urls = resource.data?.urls;
+  return <section className="team-development-urls" aria-labelledby="team-development-urls-title">
+    <h3 id="team-development-urls-title">{t('开发网址', 'Development URLs')}</h3>
+    <ErrorNotice error={resource.error} retry={resource.reload} />
+    {resource.loading && !urls && <p role="status">{t('正在加载…', 'Loading…')}</p>}
+    {urls && (urls.length ? <ul>{urls.map(({ name, host }) => <li key={host}>
+      <span>{formatName(name)}</span>
+      <a href={`https://${host}/zh`} target="_blank" rel="noreferrer">{host}</a>
+    </li>)}</ul> : <p>{t('暂无已批准的开发网址', 'No approved development URLs yet')}</p>)}
+  </section>;
+}
+
+export default function StaffSopPage({ canViewTeam }: { canViewTeam: boolean }) {
   const t = useT();
   const admin = useIsAdmin();
   const [tab, setTab] = useQueryState('standard', parseAsStringEnum([...sections]).withDefault('notice').withOptions({ scroll: false }));
-  const labels = [t('团队公告', 'Announcements'), t('质量标准', 'Quality standards'), t('工作流程', 'Workflow'), t('协作交接', 'Collaboration'), t('发布验收', 'Delivery'), t('工作约定', 'Team conventions')];
-  const visible = sections.filter(key => admin || key !== 'notice');
-  const active = !admin && tab === 'notice' ? 'quality' : tab;
+  const labels = [admin ? t('团队公告', 'Announcements') : t('开发网址', 'Development URLs'), t('质量标准', 'Quality standards'), t('工作流程', 'Workflow'), t('协作交接', 'Collaboration'), t('发布验收', 'Delivery'), t('工作约定', 'Team conventions')];
+  const visible = sections.filter(key => canViewTeam || key !== 'notice');
+  const active = !canViewTeam && tab === 'notice' ? 'quality' : tab;
   return <section className="development-standards">
     <h2>{t('开发规范', 'Development standards')}</h2>
     <div className="development-standards-tabs" role="tablist" aria-label={t('开发规范分类', 'Development standards sections')}>
@@ -25,7 +42,7 @@ export default function StaffSopPage() {
       }}>{labels[sections.indexOf(key)]}</button>)}
     </div>
     <div id="standard-panel" role="tabpanel" aria-labelledby={`standard-${active}`} tabIndex={0}>
-      {active === 'notice' ? <TeamAnnouncement /> : active === 'quality' ? <QualityStandards /> : <WorkflowGuide area={active} />}
+      {active === 'notice' ? <>{admin && <TeamAnnouncement />}<TeamDevelopmentUrls /></> : active === 'quality' ? <QualityStandards /> : <WorkflowGuide area={active} />}
     </div>
   </section>;
 }
