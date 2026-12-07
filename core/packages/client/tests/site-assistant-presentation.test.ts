@@ -493,12 +493,13 @@ describe('assistant linked table presentation',()=>{
     expect(rows[0].children[1].querySelector('a[href="/zh/wca/teams?team=7"]')).not.toBeNull();
     expect(rows[0].children[1].querySelector('a[href="/zh/wca/persons/2017WANY29"]')?.textContent).toBe('One');
     expect(rows[0].children[0].querySelector('a')).toBeNull();
-    expect(rows[0].children[4].textContent?.trim()).toBe('中国');
-    const competition=rows[0].children[5];
+    expect(Array.from(document.querySelectorAll('.site-assistant-table th'), cell => cell.textContent)).not.toContain('WCA ID');
+    expect(rows[0].children[3].textContent?.trim()).toBe('中国');
+    const competition=rows[0].children[4];
     expect(competition.querySelector('a')?.getAttribute('href')).toBe('/zh/wca/comp/WC2025');
     expect(competition.querySelector('.comp-cell')?.firstElementChild?.classList.contains('fi-us')).toBe(true);
     expect(competition.textContent).toBe(' 世界锦标赛');
-    expect(rows[1].children[5].querySelector('img.cr-flag-img')?.getAttribute('alt')).toBe('Chinese Taipei');
+    expect(rows[1].children[4].querySelector('img.cr-flag-img')?.getAttribute('alt')).toBe('Chinese Taipei');
     expect(document.querySelector('a[href="/zh/wca/persons/2017WANY29"]')).not.toBeNull();
     expect(document.querySelector('.site-assistant-navigation')).toBeNull();
   });
