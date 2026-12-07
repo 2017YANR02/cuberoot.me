@@ -10,6 +10,7 @@ import android.content.Context;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.Matrix;
+import android.graphics.Rect;
 import android.graphics.SurfaceTexture;
 import android.hardware.camera2.CameraCaptureSession;
 import android.media.MediaCodec;
@@ -37,6 +38,7 @@ import android.os.HandlerThread;
 import android.util.Range;
 import android.util.Size;
 import android.view.Gravity;
+import android.view.ScaleGestureDetector;
 import android.view.Surface;
 import android.view.TextureView;
 import android.view.ViewGroup;
@@ -48,6 +50,7 @@ import android.widget.ImageButton;
 import android.widget.ImageView;
 import java.io.File;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -75,6 +78,12 @@ final class ReviewCaptureCamera implements TextureView.SurfaceTextureListener {
     private int transition;
     private int revealAfterFrame;
     private float zoom = 1f;
+    private Rect zoomSensor;
+    private Range<Float> gestureZoomRange = new Range<>(1f, 1f);
+    private float shownZoom = 1f;
+    private float pinchZoom = 1f;
+    private Float queuedPinchZoom;
+    private boolean applyingPinchZoom;
 
     private static final class Choice {
         final int index, fps;
@@ -120,11 +129,35 @@ final class ReviewCaptureCamera implements TextureView.SurfaceTextureListener {
         handler = new Handler(cameraThread.getLooper());
     }
 
+    @SuppressLint("ClickableViewAccessibility") // The separate preset buttons are accessible.
     void show() {
         dialog = new Dialog(activity, android.R.style.Theme_Material_NoActionBar_Fullscreen);
         FrameLayout root = new FrameLayout(activity);
         root.setBackgroundColor(Color.BLACK);
         view = new TextureView(activity);
+        ScaleGestureDetector pinch = new ScaleGestureDetector(activity, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            @Override public boolean onScaleBegin(ScaleGestureDetector detector) {
+                if (finished.get() || !shutter.isEnabled() || gestureZoomRange.getLower().equals(gestureZoomRange.getUpper())) return false;
+                transition++;
+                revealAfterFrame = 0;
+                zoomCover.animate().cancel();
+                zoomCover.setVisibility(View.GONE);
+                zoomCover.setImageDrawable(null);
+                pinchZoom = applyingPinchZoom ? pinchZoom : shownZoom;
+                return true;
+            }
+            @Override public boolean onScale(ScaleGestureDetector detector) {
+                float factor = detector.getScaleFactor();
+                if (!Float.isFinite(factor) || factor <= 0) return false;
+                pinchZoom = gestureZoomRange.clamp(pinchZoom * factor);
+                queuedPinchZoom = pinchZoom;
+                applyPinchZoom();
+                return true;
+            }
+        });
+        pinch.setQuickScaleEnabled(false);
+        pinch.setStylusScaleEnabled(false);
+        view.setOnTouchListener((target, event) -> pinch.onTouchEvent(event));
         root.addView(view, new FrameLayout.LayoutParams(-1, -1));
         zoomCover = new ImageView(activity);
         zoomCover.setScaleType(ImageView.ScaleType.FIT_XY);
@@ -266,15 +299,19 @@ final class ReviewCaptureCamera implements TextureView.SurfaceTextureListener {
     }
 
     private void showZooms(CameraManager manager, CameraCharacteristics cameraInfo) {
-        if (Build.VERSION.SDK_INT < 30) return;
-        Range<Float> range = cameraInfo.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE);
-        if (range == null) return;
+        Range<Float> hardwareRange = Build.VERSION.SDK_INT >= 30 ? cameraInfo.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE) : null;
+        Float maximumCrop = cameraInfo.get(CameraCharacteristics.SCALER_AVAILABLE_MAX_DIGITAL_ZOOM);
+        if (hardwareRange == null) zoomSensor = cameraInfo.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE);
+        Range<Float> range = hardwareRange != null ? hardwareRange : new Range<>(1f,
+            zoomSensor != null && maximumCrop != null ? Math.max(1f, maximumCrop) : 1f);
+        zoom = range.clamp(1f);
+        if (range.getLower().equals(range.getUpper())) return;
         TreeSet<Float> stops = new TreeSet<>();
-        stops.add(1f);
+        stops.add(range.clamp(1f));
         if (range.getLower() < 1f) stops.add(range.getLower());
         if (range.contains(2f)) stops.add(2f);
         float main = focalRatio(cameraInfo);
-        for (String id : cameraInfo.getPhysicalCameraIds()) {
+        for (String id : Build.VERSION.SDK_INT >= 28 && hardwareRange != null ? cameraInfo.getPhysicalCameraIds() : Collections.<String>emptySet()) {
             try {
                 float physical = focalRatio(manager.getCameraCharacteristics(id));
                 if (main <= 0 || physical <= 0) continue;
@@ -282,8 +319,8 @@ final class ReviewCaptureCamera implements TextureView.SurfaceTextureListener {
                 if (range.contains(factor) && factor > 1.1f) stops.add(factor);
             } catch (Exception ignored) { /* Some vendors hide physical camera metadata. */ }
         }
-        if (stops.size() < 2) return;
         activity.runOnUiThread(() -> {
+            gestureZoomRange = range;
             for (float factor : stops) {
                 Button button = new Button(activity, null, android.R.attr.borderlessButtonStyle);
                 button.setMinWidth(0); button.setMinimumWidth(0); button.setPadding(0,0,0,0);
@@ -291,7 +328,7 @@ final class ReviewCaptureCamera implements TextureView.SurfaceTextureListener {
                 button.setOnClickListener(v -> changeZoom(factor));
                 zooms.addView(button, dp(48), dp(48));
             }
-            markZoom(1f);
+            markZoom(range.clamp(1f));
         });
     }
 
@@ -302,20 +339,56 @@ final class ReviewCaptureCamera implements TextureView.SurfaceTextureListener {
     }
 
     private void markZoom(float active) {
+        shownZoom = active;
+        int selectedIndex = -1;
+        float nearest = Float.POSITIVE_INFINITY;
+        for (int i = 0; i < zooms.getChildCount(); i++) {
+            float distance = Math.abs((float) zooms.getChildAt(i).getTag() - active);
+            if (distance < nearest) { nearest = distance; selectedIndex = i; }
+        }
+        NumberFormat format = NumberFormat.getNumberInstance();
+        format.setMaximumFractionDigits(1);
         for (int i = 0; i < zooms.getChildCount(); i++) {
             Button button = (Button)zooms.getChildAt(i);
             float factor = (float)button.getTag();
-            String title = NumberFormat.getNumberInstance().format(factor);
-            boolean selected = active == factor;
+            String title = format.format(factor);
+            boolean selected = i == selectedIndex;
             button.setSelected(selected);
             button.setTextColor(selected ? Color.YELLOW : Color.WHITE);
             button.setContentDescription(title + "×");
-            button.setText(selected ? title + "×" : title);
+            button.setText(selected ? format.format(active) + "×" : title);
         }
+    }
+
+    private void applyPinchZoom() {
+        if (applyingPinchZoom || queuedPinchZoom == null) return;
+        float value = queuedPinchZoom;
+        queuedPinchZoom = null;
+        if (value == shownZoom) return;
+        applyingPinchZoom = true;
+        int token = transition;
+        handler.post(() -> {
+            float actual = applyZoom(value);
+            activity.runOnUiThread(() -> {
+                applyingPinchZoom = false;
+                if (finished.get()) return;
+                if (transition == token) markZoom(actual);
+                applyPinchZoom();
+            });
+        });
+    }
+
+    private float applyZoom(float factor) {
+        if (finished.get() || session == null) return zoom;
+        float previous = zoom;
+        try { zoom = factor; repeat(recording); }
+        catch (Exception ignored) { zoom = previous; }
+        return zoom;
     }
 
     private void changeZoom(float factor) {
         if (finished.get() || !view.isAvailable()) return;
+        queuedPinchZoom = null;
         int token = ++transition;
         zoomCover.animate().cancel();
         // Downsample the last visible frame for a soft handoff while the HAL changes lenses.
@@ -325,10 +398,7 @@ final class ReviewCaptureCamera implements TextureView.SurfaceTextureListener {
         zoomCover.animate().alpha(1).setDuration(ValueAnimator.areAnimatorsEnabled() ? 100 : 0).withEndAction(() ->
             handler.post(() -> {
                 if (finished.get() || session == null) return;
-                float previous = zoom;
-                try { zoom = factor; repeat(recording); }
-                catch (Exception ignored) { zoom = previous; }
-                float actual = zoom;
+                float actual = applyZoom(factor);
                 activity.runOnUiThread(() -> {
                     if (transition == token) { markZoom(actual); zoomCover.postDelayed(() -> { if (transition == token) revealAfterFrame = token; }, 110); }
                 });
@@ -480,7 +550,14 @@ final class ReviewCaptureCamera implements TextureView.SurfaceTextureListener {
 
     private void repeat(boolean record) throws Exception {
         CaptureRequest.Builder request = camera.createCaptureRequest(record ? CameraDevice.TEMPLATE_RECORD : CameraDevice.TEMPLATE_PREVIEW);
-        if (Build.VERSION.SDK_INT >= 30 && zoom != 1f) request.set(CaptureRequest.CONTROL_ZOOM_RATIO, zoom);
+        if (zoom != 1f) {
+            if (zoomSensor != null) {
+                int width = Math.round(zoomSensor.width() / zoom), height = Math.round(zoomSensor.height() / zoom);
+                int left = zoomSensor.left + (zoomSensor.width() - width) / 2;
+                int top = zoomSensor.top + (zoomSensor.height() - height) / 2;
+                request.set(CaptureRequest.SCALER_CROP_REGION, new Rect(left, top, left + width, top + height));
+            } else if (Build.VERSION.SDK_INT >= 30) request.set(CaptureRequest.CONTROL_ZOOM_RATIO, zoom);
+        }
         request.addTarget(preview);
         if (record) request.addTarget(writer.input());
         if (frameRate != null) request.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, frameRate);

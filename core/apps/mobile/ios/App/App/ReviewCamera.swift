@@ -290,6 +290,7 @@ final class ReviewCaptureController: UIViewController, AVCaptureFileOutputRecord
     var useScramble = false
     private(set) var requestedLibrary = false
     private let sourceBar = UIStackView()
+    private var sourceBarAvailableWidth: CGFloat?
     private let album = UIButton(type: .system)
 
     private func configureSourceBar() {
@@ -308,6 +309,7 @@ final class ReviewCaptureController: UIViewController, AVCaptureFileOutputRecord
         sourceBar.axis = .horizontal
         sourceBar.spacing = 8
         sourceBar.alignment = .center
+        sourceBar.overrideUserInterfaceStyle = .dark
         sourceBar.addArrangedSubview(caption)
         sourceBar.addArrangedSubview(toggle)
         sourceBar.layer.shadowOpacity = 0.75
@@ -388,7 +390,7 @@ final class ReviewCaptureController: UIViewController, AVCaptureFileOutputRecord
         guard let panel = formatPanel else { return }
         view.layoutIfNeeded()
         formatOpen = open
-        zoomStack.isHidden = open || zoomButtons.count < 2
+        zoomStack.isHidden = open || zoomRange.lowerBound == zoomRange.upperBound || zoomButtons.isEmpty
         sourceBar.isHidden = open || startingRecording
         album.isHidden = open || startingRecording
         panel.isHidden = false
@@ -416,6 +418,10 @@ final class ReviewCaptureController: UIViewController, AVCaptureFileOutputRecord
     private var zoomButtons: [UIButton] = []
     private var zoomStops: [CGFloat] = []
     private var selectedZoom: CGFloat = 1
+    private var zoomRange: ClosedRange<CGFloat> = 1...1
+    private var pinchZoom: CGFloat = 1
+    private var queuedPinchZoom: CGFloat?
+    private var applyingPinchZoom = false
     private let zoomIndicator = UIView()
     private let lensCover = UIImageView()
     private let lensBlur = UIVisualEffectView()
@@ -423,8 +429,60 @@ final class ReviewCaptureController: UIViewController, AVCaptureFileOutputRecord
     // The sample queue owns this one-shot callback. No per-frame image copies during ordinary capture.
     private var nextZoomFrame: ((CVPixelBuffer) -> Void)?
 
+    @objc private func pinchToZoom(_ gesture: UIPinchGestureRecognizer) {
+        guard !formatOpen, zoomRange.lowerBound < zoomRange.upperBound else { return }
+        switch gesture.state {
+        case .began:
+            zoomTransition += 1
+            lensCover.layer.removeAllAnimations()
+            lensCover.alpha = 0
+            lensCover.image = nil
+            sampleQueue.async { self.nextZoomFrame = nil }
+            pinchZoom = queuedPinchZoom ?? (applyingPinchZoom ? pinchZoom : selectedZoom)
+        case .changed, .ended:
+            guard gesture.scale.isFinite, gesture.scale > 0 else { break }
+            pinchZoom = min(zoomRange.upperBound, max(zoomRange.lowerBound, pinchZoom * gesture.scale))
+            queuedPinchZoom = pinchZoom
+            applyPinchZoom()
+        default:
+            break
+        }
+        gesture.scale = 1
+    }
+
+    private func applyPinchZoom() {
+        guard !applyingPinchZoom, let value = queuedPinchZoom else { return }
+        queuedPinchZoom = nil
+        guard abs(value - selectedZoom) > 0.0001 else { return }
+        applyingPinchZoom = true
+        let generation = zoomTransition
+        queue.async {
+            if self.session.isRunning { try? self.setDisplayZoom(value) }
+            let actual = self.displayZoom
+            DispatchQueue.main.async {
+                self.applyingPinchZoom = false
+                if generation == self.zoomTransition {
+                    self.selectedZoom = actual
+                    self.updateZoomButtons()
+                    self.positionZoomIndicator()
+                }
+                self.applyPinchZoom()
+            }
+        }
+    }
+
+    // The capture queue owns the device and uses the same zoom for all outputs.
+    private func setDisplayZoom(_ value: CGFloat) throws {
+        let scale = zoomMultiplier
+        try device.lockForConfiguration()
+        defer { device.unlockForConfiguration() }
+        device.videoZoomFactor = min(device.maxAvailableVideoZoomFactor, max(device.minAvailableVideoZoomFactor, value / scale))
+        displayZoom = device.videoZoomFactor * scale
+    }
+
     private func changeZoom(to value: CGFloat) {
-        if value == selectedZoom, lensCover.alpha == 0 { return }
+        if !applyingPinchZoom, value == selectedZoom, lensCover.alpha == 0 { return }
+        queuedPinchZoom = nil
         zoomTransition += 1
         let generation = zoomTransition
         let reduced = UIAccessibility.isReduceMotionEnabled
@@ -450,15 +508,14 @@ final class ReviewCaptureController: UIViewController, AVCaptureFileOutputRecord
                     }) { _ in
                         guard generation == self.zoomTransition else { return }
                         self.queue.async {
-                            let factor = value / self.zoomMultiplier
-                            guard (self.device.minAvailableVideoZoomFactor...self.device.maxAvailableVideoZoomFactor).contains(factor) else {
-                                DispatchQueue.main.async(execute: reveal); return
-                            }
+                            guard self.session.isRunning else { DispatchQueue.main.async(execute: reveal); return }
                             do {
-                                try self.device.lockForConfiguration()
-                                self.device.videoZoomFactor = factor
-                                self.device.unlockForConfiguration()
-                                self.refreshZoomControls()
+                                try self.setDisplayZoom(value)
+                                let actual = self.displayZoom
+                                DispatchQueue.main.async {
+                                    guard generation == self.zoomTransition else { return }
+                                    self.showZoomControls(self.zoomStops, selected: actual, range: self.zoomRange)
+                                }
                                 // Discard frames queued before reconfiguration. Keep the cover until post-switch frames arrive.
                                 let readyAfter = CACurrentMediaTime() + 0.12
                                 self.sampleQueue.async {
@@ -507,11 +564,17 @@ final class ReviewCaptureController: UIViewController, AVCaptureFileOutputRecord
         let stops = Set(factors.filter(range.contains).map { ($0 * scale * 100).rounded() / 100 }).sorted()
         displayZoom = device.videoZoomFactor * scale
         let active = displayZoom
-        DispatchQueue.main.async { self.showZoomControls(stops, selected: active) }
+        let displayRange = (range.lowerBound * scale)...(range.upperBound * scale)
+        DispatchQueue.main.async { self.showZoomControls(stops, selected: active, range: displayRange) }
     }
 
-    private func showZoomControls(_ stops: [CGFloat], selected: CGFloat) {
+    private var activeZoomButton: Int? {
+        zoomStops.indices.min { abs(zoomStops[$0] - selectedZoom) < abs(zoomStops[$1] - selectedZoom) }
+    }
+
+    private func showZoomControls(_ stops: [CGFloat], selected: CGFloat, range: ClosedRange<CGFloat>) {
         let moved = stops == zoomStops && selectedZoom != selected
+        zoomRange = range
         selectedZoom = selected
         if stops != zoomStops {
             zoomStops = stops
@@ -527,15 +590,8 @@ final class ReviewCaptureController: UIViewController, AVCaptureFileOutputRecord
                 return button
             }
         }
-        for (value, button) in zip(stops, zoomButtons) {
-            let active = abs(value - selected) < 0.015
-            let number = Double(value).formatted(.number.precision(.fractionLength(0...2)))
-            button.accessibilityLabel = number + "×"
-            button.accessibilityTraits = active ? [.button, .selected] : .button
-            button.setTitle((value == 0.5 && !active ? ".5" : number) + (active ? "×" : ""), for: .normal)
-            button.setTitleColor(active ? .systemYellow : .white, for: .normal)
-        }
-        zoomStack.isHidden = stops.count < 2 || formatOpen
+        updateZoomButtons()
+        zoomStack.isHidden = stops.isEmpty || range.lowerBound == range.upperBound || formatOpen
         if moved && !UIAccessibility.isReduceMotionEnabled {
             UIView.animate(withDuration: 0.22, delay: 0, options: [.beginFromCurrentState, .curveEaseInOut]) {
                 self.positionZoomIndicator()
@@ -544,9 +600,23 @@ final class ReviewCaptureController: UIViewController, AVCaptureFileOutputRecord
         view.setNeedsLayout()
     }
 
+    private func updateZoomButtons() {
+        let activeIndex = activeZoomButton
+        for (index, button) in zoomButtons.enumerated() {
+            let value = zoomStops[index]
+            let active = index == activeIndex
+            let number = Double(active ? selectedZoom : value).formatted(.number.precision(.fractionLength(0...(active ? 1 : 2))))
+            button.accessibilityValue = active ? number + "×" : nil
+            button.accessibilityLabel = Double(value).formatted(.number.precision(.fractionLength(0...2))) + "×"
+            button.accessibilityTraits = active ? [.button, .selected] : .button
+            button.setTitle((value == 0.5 && !active ? ".5" : number) + (active ? "×" : ""), for: .normal)
+            button.setTitleColor(active ? .systemYellow : .white, for: .normal)
+        }
+    }
+
     private func positionZoomIndicator() {
         zoomIndicator.isHidden = zoomStack.isHidden
-        guard let index = zoomStops.firstIndex(where: { abs($0 - selectedZoom) < 0.015 }) else {
+        guard let index = activeZoomButton else {
             zoomIndicator.isHidden = true
             return
         }
@@ -625,6 +695,7 @@ final class ReviewCaptureController: UIViewController, AVCaptureFileOutputRecord
         super.viewDidLoad()
         surface.cameraPane.backgroundColor = .black
         surface.cameraPane.clipsToBounds = true
+        surface.cameraPane.addGestureRecognizer(UIPinchGestureRecognizer(target: self, action: #selector(pinchToZoom)))
         view.addSubview(surface.cameraPane)
         preview.videoGravity = .resizeAspect
         surface.cameraPane.layer.addSublayer(preview)
@@ -706,8 +777,20 @@ final class ReviewCaptureController: UIViewController, AVCaptureFileOutputRecord
             let coordinator = AVCaptureDevice.RotationCoordinator(device: device, previewLayer: preview)
             rotationCoordinator = coordinator
             previewRotation = coordinator.observe(\.videoRotationAngleForHorizonLevelPreview, options: [.new]) { [weak self] _, _ in
-                self?.view.setNeedsLayout()
+                // Horizon updates follow device motion independently of the controls' layout.
+                self?.updatePreviewRotation()
             }
+        }
+    }
+
+    private func updatePreviewRotation() {
+        guard let connection = preview.connection else { return }
+        if #available(iOS 17, *), let coordinator = rotationCoordinator as? AVCaptureDevice.RotationCoordinator,
+           connection.isVideoRotationAngleSupported(coordinator.videoRotationAngleForHorizonLevelPreview) {
+            let angle = coordinator.videoRotationAngleForHorizonLevelPreview
+            if connection.videoRotationAngle != angle { connection.videoRotationAngle = angle }
+        } else if connection.isVideoOrientationSupported, connection.videoOrientation != orientation {
+            connection.videoOrientation = orientation
         }
     }
 
@@ -730,12 +813,7 @@ final class ReviewCaptureController: UIViewController, AVCaptureFileOutputRecord
         preview.frame = surface.cameraPane.bounds
         lensCover.frame = preview.frame
         lensBlur.frame = lensCover.bounds
-        if let connection = preview.connection {
-            if #available(iOS 17, *), let coordinator = rotationCoordinator as? AVCaptureDevice.RotationCoordinator,
-               connection.isVideoRotationAngleSupported(coordinator.videoRotationAngleForHorizonLevelPreview) {
-                connection.videoRotationAngle = coordinator.videoRotationAngleForHorizonLevelPreview
-            } else if connection.isVideoOrientationSupported { connection.videoOrientation = orientation }
-        }
+        updatePreviewRotation()
         let safe = pane.intersection(view.safeAreaLayoutGuide.layoutFrame)
         let radius = shutter.bounds.width / 2
         shutter.center = CGPoint(x: landscape ? safe.maxX - 24 - radius : safe.midX,
@@ -758,15 +836,18 @@ final class ReviewCaptureController: UIViewController, AVCaptureFileOutputRecord
                 shutter.center.x = min(shutter.center.x, right - 72 - 8 - radius)
             }
             let available = max(0, right - shutter.frame.maxX - 8)
-            let rowWidth = sourceBar.arrangedSubviews.reduce(CGFloat(6)) { $0 + $1.intrinsicContentSize.width }
-            let stacked = rowWidth > available
-            sourceBar.axis = stacked ? .vertical : .horizontal
-            sourceBar.spacing = stacked ? 2 : 6
-            let width = min(available, stacked ? 72 : rowWidth)
-            let size = sourceBar.systemLayoutSizeFitting(CGSize(width: width, height: 0),
-                withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel)
-            sourceBar.bounds.size = CGSize(width: width, height: max(44, size.height))
-            sourceBar.center = CGPoint(x: right - width / 2, y: shutter.center.y)
+            if sourceBarAvailableWidth != available {
+                sourceBarAvailableWidth = available
+                let rowWidth = sourceBar.arrangedSubviews.reduce(CGFloat(6)) { $0 + $1.intrinsicContentSize.width }
+                let stacked = rowWidth > available
+                sourceBar.axis = stacked ? .vertical : .horizontal
+                sourceBar.spacing = stacked ? 2 : 6
+                let width = min(available, stacked ? 72 : rowWidth)
+                let size = sourceBar.systemLayoutSizeFitting(CGSize(width: width, height: 0),
+                    withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel)
+                sourceBar.bounds.size = CGSize(width: width, height: max(44, size.height))
+            }
+            sourceBar.center = CGPoint(x: right - sourceBar.bounds.width / 2, y: shutter.center.y)
         }
         album.bounds.size = CGSize(width: 44, height: 44)
         album.center = CGPoint(x: side ? shutter.center.x : max(safe.minX + 30, shutter.center.x - 96),

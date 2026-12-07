@@ -3,9 +3,10 @@ import { openRecordingFrames } from './frame-stream';
 // A library selection has no capture interval, even if it has the same filename.
 export const recordingWindows = new WeakMap<File, { start: number; end: number }>();
 
-export function startCameraRecording(stream: MediaStream, analyze = false, onStop?: () => void) {
-  const track = stream.getVideoTracks().find(track => track.readyState === 'live');
-  if (!track) throw new Error('Camera video is unavailable.');
+export function startCameraRecording(stream: MediaStream, analyze = false, onStop?: () => void, zoomCanvas?: HTMLCanvasElement) {
+  const sourceTrack = stream.getVideoTracks().find(track => track.readyState === 'live');
+  if (!sourceTrack) throw new Error('Camera video is unavailable.');
+  const track = sourceTrack;
   if (typeof MediaRecorder === 'undefined') throw new Error('This browser does not support camera recording.');
 
   const mimeType = ['video/mp4', 'video/webm;codecs=vp8', 'video/webm']
@@ -15,7 +16,11 @@ export function startCameraRecording(stream: MediaStream, analyze = false, onSto
   const videoBitsPerSecond = pixels >= 3840 * 2160 ? 40_000_000 : pixels >= 1920 * 1080 ? 10_000_000 : undefined;
   const analyzeMovie = analyze && typeof VideoDecoder !== 'undefined';
   const options = { mimeType, videoBitsPerSecond, ...(analyzeMovie && { videoKeyFrameIntervalDuration: 400 }) };
-  const recorder = new MediaRecorder(new MediaStream([track]), options);
+  const recordingStream = zoomCanvas?.captureStream(track.getSettings().frameRate || 30) ?? new MediaStream([track]);
+  const releaseZoomTrack = () => { if (zoomCanvas) recordingStream.getTracks().forEach(zoomTrack => zoomTrack.stop()); };
+  let recorder: MediaRecorder;
+  try { recorder = new MediaRecorder(recordingStream, options); }
+  catch (cause) { releaseZoomTrack(); throw cause; }
   let writer: ReadableStreamDefaultController<Blob> | undefined;
   const frames = analyzeMovie ? openRecordingFrames(new ReadableStream<Blob>({
     start(controller) { writer = controller; },
@@ -38,6 +43,8 @@ export function startCameraRecording(stream: MediaStream, analyze = false, onSto
     recorder.ondataavailable = null;
     recorder.onerror = null;
     recorder.onstop = null;
+    if (zoomCanvas) track.removeEventListener('ended', stopForCameraEnd);
+    releaseZoomTrack();
   }
 
   function discard(cause: unknown) {
@@ -55,6 +62,11 @@ export function startCameraRecording(stream: MediaStream, analyze = false, onSto
     end = performance.timeOrigin + performance.now();
     recorder.stop();
     didStop?.();
+  }
+
+  function stopForCameraEnd() {
+    try { requestStop(onStop); }
+    catch (cause) { discard(cause); }
   }
 
   recorder.ondataavailable = event => {
@@ -82,7 +94,9 @@ export function startCameraRecording(stream: MediaStream, analyze = false, onSto
   };
 
   const start = performance.timeOrigin + performance.now();
-  recorder.start(frames ? 250 : 1000);
+  try { recorder.start(frames ? 250 : 1000); }
+  catch (cause) { discard(cause); throw cause; }
+  if (zoomCanvas) track.addEventListener('ended', stopForCameraEnd, { once: true });
   return {
     result,
     frames,

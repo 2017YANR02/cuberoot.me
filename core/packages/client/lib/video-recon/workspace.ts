@@ -501,12 +501,12 @@ export function createVideoWorkspace(stage: HTMLCanvasElement, initialTab: Works
   // Keep the original recording and pass it to the same file review pipeline.
   const canRecordFileOnly = () => state.activeTab === 'record' && state.sourceKind === 'camera' &&
     !!state.stream?.active && typeof MediaRecorder !== 'undefined' && (!capture || state.status === 'error');
-  function recordCamera() {
+  function recordCamera(zoomCanvas?: HTMLCanvasElement) {
     if (state.activeTab !== 'record' || !state.stream || (!cameraReady() && !canRecordFileOnly()) || recordingBusy()) return;
     let recorder: ReturnType<typeof startCameraRecording>;
     try {
       state.sourceFps = state.stream.getVideoTracks()[0]?.getSettings().frameRate || state.sourceFps;
-      recorder = startCameraRecording(state.stream, state.status !== 'error', recordingSounds?.stop);
+      recorder = startCameraRecording(state.stream, state.status !== 'error', recordingSounds?.stop, zoomCanvas);
     } catch (cause) {
       state.cameraRecordingError = cause instanceof Error ? cause.message : String(cause);
       return;

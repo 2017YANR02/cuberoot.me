@@ -3,6 +3,7 @@ import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import { CameraRecordingFormat } from '@/app/[lang]/video-recon/CameraRecordingFormat';
+import { drawCameraZoom } from '@/lib/video-recon/engine/camera-zoom';
 
 vi.mock('@/hooks/useT', () => ({ useT: () => (_zh: string, en: string) => en }));
 
@@ -72,4 +73,57 @@ it('shows separate resolution and frame rate rows on Apple and keeps the sheet o
     platform.mockRestore();
     await act(async () => root.unmount());
   }
+});
+
+it('uses the latest pinch position without overlapping zoom requests or adding presets', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const host = document.createElement('div');
+  const surface = document.createElement('div');
+  const video = document.createElement('video');
+  video.setAttribute('data-camera-zoom', '');
+  surface.append(video);
+  const root = createRoot(host);
+  let zoom = 1;
+  const requests: { target: number; complete: () => void }[] = [];
+  const track = {
+    readyState: 'live',
+    getSettings: () => ({ width: 1920, height: 1080, frameRate: 30, zoom }),
+    getCapabilities: () => ({ zoom: { min: 1, max: 5, step: 0.1 } }),
+    getConstraints: () => ({ width: { exact: 1920 }, advanced: [{ torch: true, zoom }] }),
+    applyConstraints: (constraints: { width: { exact: number }; advanced: ({ zoom?: number; torch?: boolean })[] }) => {
+      expect(constraints.width).toEqual({ exact: 1920 });
+      expect(constraints.advanced[0]).toEqual({ torch: true });
+      const target = constraints.advanced[1].zoom!;
+      return new Promise<void>(resolve => requests.push({ target, complete: () => { zoom = target; resolve(); } }));
+    },
+  } as unknown as MediaStreamTrack;
+  const touch = (type: string, span: number) => {
+    const event = new Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'touches', { value: [{ clientX: 0, clientY: 0 }, { clientX: span, clientY: 0 }] });
+    video.dispatchEvent(event);
+  };
+  const zoomButtons = () => [...host.querySelectorAll('[role="group"][aria-label="Zoom"] button')];
+  try {
+    await act(async () => root.render(createElement(CameraRecordingFormat, { track, preview: { current: video }, disabled: false, onChanging: () => {} })));
+    await act(async () => { touch('touchstart', 100); touch('touchmove', 140); touch('touchmove', 150); touch('touchmove', 160); });
+    expect(requests.map(request => Number(request.target.toFixed(1)))).toEqual([1.4]);
+    await act(async () => requests[0].complete());
+    expect(requests.map(request => Number(request.target.toFixed(1)))).toEqual([1.4, 1.6]);
+    await act(async () => requests[1].complete());
+    expect(zoomButtons().map(button => button.getAttribute('aria-label'))).toEqual(['1×', '2×', '3×', '5×']);
+    expect(zoomButtons().find(button => button.getAttribute('aria-pressed') === 'true')?.textContent).toBe('1.6×');
+  } finally { await act(async () => root.unmount()); }
+});
+
+it('keeps the recording frame size while digitally cropping the preview', () => {
+  const video = document.createElement('video');
+  Object.defineProperties(video, {
+    videoWidth: { value: 1920 }, videoHeight: { value: 1080 }, readyState: { value: HTMLMediaElement.HAVE_CURRENT_DATA },
+  });
+  const canvas = document.createElement('canvas');
+  const drawImage = vi.fn();
+  Object.defineProperty(canvas, 'getContext', { value: () => ({ drawImage }) });
+  expect(drawCameraZoom(video, canvas, 2)).toBe(true);
+  expect([canvas.width, canvas.height]).toEqual([1920, 1080]);
+  expect(drawImage).toHaveBeenCalledWith(video, 480, 270, 960, 540, 0, 0, 1920, 1080);
 });

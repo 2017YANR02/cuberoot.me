@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
 import { Camera, Film, Maximize, Timer, Upload, Video } from '@app-foundation/icons/lucide';
 import { VideoSourceFilmstrip } from '@/components/video/VideoSourceFilmstrip';
 import { VideoCropSelection } from '@/components/VideoCropSelection';
@@ -26,6 +26,7 @@ import type { VideoCubeEngine } from '@/lib/video-recon/timed-cubing-cube';
 import { ProjectedCube, useVideoCubeEngine } from './ProjectedCube';
 import { ReviewCubeResult, type RecordingWindow, type ReviewCubeComparison } from '@cuberoot/timer-ui/video/review-cube';
 import { recordingWindows } from '@/lib/video-recon/engine/camera-recording';
+import { cameraZoomRange, drawCameraZoom, supportsDigitalCameraZoom } from '@/lib/video-recon/engine/camera-zoom';
 import { ReviewResultPanels, ReviewWorkspaceLayout } from '@cuberoot/timer-ui/video/review';
 import { SolveRange } from './SolveRange';
 import { VideoStatsStage } from './VideoStatsStage';
@@ -136,6 +137,8 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
   const fileInput = useRef<HTMLInputElement>(null);
   const nativeRecorder = useRef<HTMLInputElement>(null);
   const cameraPreview = useRef<HTMLVideoElement>(null);
+  const cameraZoomPreview = useRef<HTMLCanvasElement>(null);
+  const [cameraZoom, setCameraZoom] = useState<{ track: MediaStreamTrack; value: number }>();
   const lensCover = useRef<HTMLCanvasElement>(null);
   const [switchingLens, setSwitchingLens] = useState(false);
   const switchingRef = useRef(false);
@@ -148,7 +151,8 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
     cover.height = Math.round(cover.width * video.videoHeight / video.videoWidth);
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     try {
-      cover.getContext('2d')?.drawImage(video, 0, 0, cover.width, cover.height);
+      const zoomedPreview = cameraZoomPreview.current;
+      cover.getContext('2d')?.drawImage(zoomedPreview?.hasAttribute('data-visible') ? zoomedPreview : video, 0, 0, cover.width, cover.height);
       setSwitchingLens(true);
       // Keep the previous frame visible even if the browser tears down the old stream.
       if (!reduce) await new Promise(resolve => setTimeout(resolve, 120));
@@ -370,6 +374,39 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
     view.status !== 'error' && !view.recordingReview &&
     (!view.cameraRecordingFile || recordedStream.current !== stream));
   const liveCapture = viewfinder && (recordingPhase === 'recording' || recordingPhase === 'finalizing');
+  const cameraTrack = stream?.getVideoTracks()[0];
+  const hardwareZoom = cameraTrack && cameraZoomRange(cameraTrack);
+  const canZoomCamera = liveRecordingCamera && !!cameraTrack && !nativeFormat && !simulatedCamera;
+  const digitalZoomAvailable = canZoomCamera && !hardwareZoom && supportsDigitalCameraZoom();
+  const requestedZoom = cameraZoom?.track === cameraTrack ? cameraZoom?.value ?? 1 : 1;
+  const digitalZoom = digitalZoomAvailable ? requestedZoom : undefined;
+  const showDigitalZoom = digitalZoom !== undefined && digitalZoom > 1;
+  const paintZoom = useEffectEvent((video: HTMLVideoElement, canvas: HTMLCanvasElement) => drawCameraZoom(video, canvas, digitalZoom ?? 1));
+  const paintingZoom = showDigitalZoom || (digitalZoom !== undefined && recordingPhase === 'recording');
+  useEffect(() => {
+    if (!paintingZoom || !cameraPreview.current || !cameraZoomPreview.current) return;
+    const video = cameraPreview.current, canvas = cameraZoomPreview.current;
+    let frame: number;
+    const useVideoFrames = typeof video.requestVideoFrameCallback === 'function';
+    let lastTime = -1;
+    const paint = () => {
+      if (useVideoFrames || video.currentTime !== lastTime) {
+        if (paintZoom(video, canvas)) lastTime = video.currentTime;
+      }
+      frame = useVideoFrames ? video.requestVideoFrameCallback(paint) : requestAnimationFrame(paint);
+    };
+    paint();
+    return () => {
+      if (useVideoFrames) video.cancelVideoFrameCallback(frame);
+      else cancelAnimationFrame(frame);
+    };
+  }, [paintingZoom, cameraTrack]);
+  function recordCamera() {
+    const video = cameraPreview.current, canvas = cameraZoomPreview.current;
+    const input = digitalZoom !== undefined && video && canvas && drawCameraZoom(video, canvas, digitalZoom) ? canvas : undefined;
+    workspace?.recordCamera(input);
+    if (input && video) drawCameraZoom(video, input, digitalZoom ?? 1);
+  }
   const liveTake = view?.cameraRecordingResult;
   const hasReplay = !view?.recordingReview && view?.cameraRecordingReplay?.complete && view.cameraRecordingResult &&
     (recordingPhase === 'complete' || recordingPhase === 'error');
@@ -566,7 +603,9 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
               x: left, y: top, width: right - left, height: bottom - top,
             })} />
           </div>}
-          <video ref={cameraPreview} hidden={!showCamera} muted autoPlay playsInline aria-label={t('摄像头预览', 'Camera preview')} />
+          <video ref={cameraPreview} hidden={!showCamera} data-camera-zoom={canZoomCamera && (digitalZoomAvailable || hardwareZoom) ? '' : undefined}
+            muted autoPlay playsInline aria-label={t('摄像头预览', 'Camera preview')} />
+          <canvas ref={cameraZoomPreview} className="camera-zoom-preview" data-camera-zoom="" data-visible={showDigitalZoom || undefined} aria-hidden />
           <canvas ref={lensCover} className="camera-lens-cover" data-visible={switchingLens || undefined} aria-hidden />
           {!splitRecording && <VideoReconResultPet result={reaction} />}
           {submissionFile && !fileSelected && !mediaError && <div className="video-recon-empty">
@@ -594,12 +633,13 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
           </div>}
         </VideoStatsStage>
         {!finishedTake && !nativeCapturing && !detector && (filming || cameraConnected || onModeChange) && <div className="video-recon-actions">
-          {filming ? <CameraRecordingAction onRecord={nativeFormat ? startNativeRecording : undefined} changingQuality={changingQuality} viewfinder={viewfinder} connected={cameraConnected} view={view} workspace={workspace} />
+          {filming ? <CameraRecordingAction onRecord={nativeFormat ? startNativeRecording : recordCamera} nativeRecording={!!nativeFormat} changingQuality={changingQuality} viewfinder={viewfinder} connected={cameraConnected} view={view} workspace={workspace} />
             : cameraConnected && workspace && <CameraDisconnectButton
               textOnly={activeMode === 'timer'} disabled={timerBusy || view.cameraSwitchLocked || timedCameraControls?.locked || !!view.recordingReview}
               onDisconnect={simulatedCamera?.disconnect ?? timedCameraControls?.close ?? workspace.stopSource} />}
-          {filming && cameraConnected && !simulatedCamera && stream?.getVideoTracks()[0] && <CameraRecordingFormat
-            key={stream.id} track={stream.getVideoTracks()[0]} changeLens={changeLens} zoomOnly={liveCapture} disabled={switchingLens || changingQuality || (!liveCapture && (timerBusy || view.cameraSwitchLocked))}
+          {filming && cameraConnected && !simulatedCamera && cameraTrack && <CameraRecordingFormat
+            key={cameraTrack.id} track={cameraTrack} preview={cameraPreview} digitalZoom={digitalZoom} onDigitalZoom={value => setCameraZoom({ track: cameraTrack, value })}
+            changeLens={changeLens} zoomOnly={liveCapture} disabled={switchingLens || changingQuality || recordingPhase === 'finalizing' || (!liveCapture && (timerBusy || view.cameraSwitchLocked))}
             nativeFormat={nativeFormat} onNativeFormat={timerSource ? setNativeFormat : undefined}
             onChanging={setChangingQuality} />}
           {!liveCapture && cameraConnected && !simulatedCamera && workspace && view?.stream && <CameraSelector changeLens={changeLens} viewfinder={viewfinder} stream={view.stream}
