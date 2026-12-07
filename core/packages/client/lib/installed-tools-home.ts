@@ -73,7 +73,8 @@ export function restoreInstalledToolsHome(href: string): boolean {
   try {
     returningHome = lastHome?.href === previous.url && lastHome.owner === owner() ? lastHome : null;
     const traversal = navigation.traverseTo(previous.key);
-    void traversal.finished.catch(() => {});
+    void traversal.finished?.catch(() => {});
+    if (!traversal.committed) { returningHome = null; return false; }
     void traversal.committed.catch(error => {
       // A newer navigation wins. If the entry was evicted, follow the original link.
       if (error?.name !== 'AbortError' && navigation.currentEntry?.key === current.key) location.assign(target.href);
