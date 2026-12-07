@@ -12,6 +12,8 @@ on:
       - 'core/scripts/check-web-startup-dependencies.mjs'
       - 'core/scripts/resolve-workspace-path.mjs'
       - 'core/packages/shared/src/dev-preview.ts'
+      - 'core/package.json'
+      - 'core/vendor/app-foundation/app-foundation-devsite-*.tgz'
       - 'ops/dev-preview/**'
       - 'ops/nginx/dev-machines.conf'
       - '.github/workflows/dev_preview.yml'
@@ -25,6 +27,8 @@ on:
       - 'core/scripts/check-web-startup-dependencies.mjs'
       - 'core/scripts/resolve-workspace-path.mjs'
       - 'core/packages/shared/src/dev-preview.ts'
+      - 'core/package.json'
+      - 'core/vendor/app-foundation/app-foundation-devsite-*.tgz'
       - 'ops/dev-preview/**'
       - 'ops/nginx/dev-machines.conf'
       - '.github/workflows/dev_preview.yml'
@@ -40,6 +44,8 @@ jobs:
         with:
           sparse-checkout: |
             .node-version
+            core/package.json
+            core/vendor/app-foundation/app-foundation-devsite-*.tgz
             core/scripts/dev-preview
             core/scripts/local-dev.ts
             core/scripts/local-dev.mts
@@ -54,4 +60,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version-file: '.node-version'
+      - name: Install vendored devsite for the macOS enrollment test
+        if: runner.os == 'macOS'
+        working-directory: core
+        run: |
+          archive="$(node -p "require('./package.json').devDependencies['@app-foundation/devsite'].slice('file:'.length)")"
+          mkdir -p node_modules/@app-foundation/devsite
+          tar -xzf "$archive" -C node_modules/@app-foundation/devsite --strip-components=1
       - run: node --test core/scripts/dev-preview/deployments.test.ts core/scripts/dev-preview/checkout.test.ts core/scripts/dev-preview/model.test.ts core/scripts/dev-preview/retry.test.ts core/scripts/dev-preview/enroll.test.ts core/scripts/dev-preview/reuse.test.ts core/scripts/dev-preview/restart.test.ts

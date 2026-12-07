@@ -302,11 +302,11 @@
   {
     "path": "app/[lang]/contests/fun-stats/page.tsx",
     "call": "set({stat,event,offset}) history='push'",
-    "reason": "切换到另一张榜单时可返回上一张榜单"
+    "reason": "切换独立赛事榜单时可返回上一榜单；榜内筛选和翻页替换当前地址"
   },
   {
     "path": "app/[lang]/contests/persons/[id]/ContestProfile.tsx",
     "call": "setParams({section,offset}) history='push'",
-    "reason": "选手资料的主栏目切换支持返回上一栏目"
+    "reason": "选手详情主视图间导航可返回上一视图；筛选和翻页替换当前地址"
   }
 ]

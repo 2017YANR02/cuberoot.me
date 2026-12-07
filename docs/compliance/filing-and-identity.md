@@ -24,6 +24,12 @@
 
 操作证据和进度每次变更后同时按[工作台更新规则](README.md#审批备案和上架的交接)维护。本节为当前跨平台入口，下方分日记录保留当时快照。
 
+## 2026-12-05 iOS 与 Android 新版送审
+
+- 上海魔方根科技有限公司的 CubeRoot iOS `1.0.5`（构建 `12`）于 04:19 PST 通过 App Store Connect CLI 送审。版本与审核单均回读为「等待审核」，中国大陆和美国均在分发范围，审核通过后手动发布。归档源码为 `15e0819f71`，其 iOS 构建输入与已推送的 `529a233c54` 一致。待核对审核结果，发布后再核验中美商店。 [App Store Connect 审核单](https://appstoreconnect.apple.com/apps/6816632957/distribution/reviewsubmissions/details/49a632fd-5734-4853-a222-9a1f2af7941b)
+- Google Play 开发者组织为上海魔方根科技有限公司。CubeRoot Android `1.0.13`（`1000013`）于 04:24 PST 进入覆盖 146 个国家和地区的正式轨道审核，发布概览回读为「正在审核中的更改」。沿用标准发布模式，审核通过后自动发布。正式 AAB 从 `529a233c54` 构建并验签。待核对审核结果和正式轨道更新。 [发布工作流](https://github.com/2017YANR02/cuberoot.me/actions/runs/47518228248) · [Play Console 发布概览](https://play.google.com/console/u/1/developers/6323828446405834634/app/4976362312165645983/publishing)
+- 工作台总排期已更新并回读为版本 75。两端的提交、审核结果和正式上线均有独立节点，待办日期为占位。 [工作台总排期](https://cuberoot.me/zh/admin/team?section=schedule&schedule=bb5a92ca-79f6-4b19-a548-9af52de60225)
+
 ## 2026-12-05 阿里云国内短信迁移
 
 - 管理员安排：[阿里云工单](https://smartservice.console.aliyun.com/service/chat?entrance=100&id=0002HTD4JX&product=dysms)确认，更换管理员不会影响运营商已完成报备的通道，但已登记过的人员即使换下也不能用于其他企业资质，运营商后续调整的影响无法预判。因此旧工作室保留原管理员，由同事直接担任新公司短信管理员。
