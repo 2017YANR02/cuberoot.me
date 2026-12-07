@@ -24,6 +24,7 @@ it.each(['Choose video', 'Record'])('smooths native progress from %s and renders
   const capture = new ReviewCubeCapture({ model: 'gan', name: 'Test cube' }, '333');
   capture.move("U'", 500, smartCubeTargetFacelets('F')!);
   capture.move("F'", 1500, SOLVED_SMART_CUBE_FACELETS);
+  const solveOpening = vi.fn(async () => 'F U');
   const processing: NativeReviewProcessing = {
     pick: vi.fn<NativeReviewProcessing['pick']>(async (_session, entry, _formats, labels, selection) => {
       expect(entry).toBe('camera');
@@ -35,8 +36,8 @@ it.each(['Choose video', 'Record'])('smooths native progress from %s and renders
   };
   const button = (label: string) => [...document.querySelectorAll('button')].find(el => el.textContent === label)!;
   const open = (key: number) => act(async () => root.render(createElement(InstalledTimerVideoReview, {
-      key, language: 'en', origin: 'https://cuberoot.me', scramble: 'F U', appearance: null,
-      cubeComparison: { capture, render: solve => solve.moves?.map(move => move.m).join(' ') },
+      key, language: 'en', origin: 'https://cuberoot.me', scramble: "L L' F U", appearance: null,
+      cubeComparison: { capture, solveOpening, render: solve => [solve.scramble, solve.moves?.map(move => move.m).join(' ')].join(' | ') },
       onClose() {}, onDismissChange() {}, processing,
     })));
   try {
@@ -52,7 +53,7 @@ it.each(['Choose video', 'Record'])('smooths native progress from %s and renders
     const start = document.querySelector('[role=slider][aria-label="Start"]')!;
     await act(async () => { start.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); });
     await act(async () => button('Reconstruct').click());
-    expect(reconstruct).toHaveBeenCalledExactlyOnceWith({ session, id: 'clip', start: 1 / 30, end: 4.7, crop: undefined, scramble: source === 'Record' ? 'F U' : '', language: 'en' }, expect.any(Function), expect.any(Function));
+    expect(reconstruct).toHaveBeenCalledExactlyOnceWith({ session, id: 'clip', start: 1 / 30, end: 4.7, crop: undefined, scramble: source === 'Record' ? "L L' F U" : '', language: 'en' }, expect.any(Function), expect.any(Function));
     const bar = document.querySelector<HTMLProgressElement>('.local-review-progress progress')!;
     const number = document.querySelector('.local-review-progress strong')!;
     const advance = async (ms: number) => { await act(async () => vi.advanceTimersByTime(ms)); };
@@ -77,7 +78,11 @@ it.each(['Choose video', 'Record'])('smooths native progress from %s and renders
     expect(document.querySelector('.local-review-progress')).toBeNull();
     expect(document.querySelector('.video-recon-result-notation pre')?.textContent).toContain('R U');
     const bluetooth = document.querySelector('[aria-label="Smart cube reconstruction"]');
-    if (source === 'Record') expect(bluetooth?.textContent).toContain("U' F'");
+    if (source === 'Record') {
+      expect(solveOpening).toHaveBeenCalled();
+      expect(bluetooth?.textContent).toContain("F U | U' F'");
+      expect(bluetooth?.textContent).not.toContain("L L'");
+    }
     else expect(bluetooth).toBeNull();
     const video = document.querySelector('video')!;
     await act(async () => { video.currentTime = 1.6; video.dispatchEvent(new Event('timeupdate')); });

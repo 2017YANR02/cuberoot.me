@@ -8,6 +8,7 @@ import { compactCubeRotations, conjugateSequence, facePermFor, type CubeFace } f
 import { countHtm } from '@cuberoot/shared/timer/reconstruct/htm';
 import { detectSolveMethod } from '@cuberoot/shared/timer/reconstruct/method-walk';
 import { buildReconText, formattedReconMoves, formatReconLine, prepareReconstruction, type ReconTextInput, type ReconTextLine, type ReconTextResult } from '@cuberoot/shared/timer/reconstruct/recon-text';
+import { formulaOpeningGrips } from './formula-grip';
 import { findTokenPositions } from '../recon/text-tokens';
 import type { KPuzzle } from 'cubing/kpuzzle';
 export interface VideoNotationObservation {
@@ -382,8 +383,8 @@ export async function formatObservedSolve(grips: readonly VideoGrip[], observati
     const text = prepare(grip ?? inOpeningFrame(observation.estimatedGrip?.rotation));
     if (!text || !checkpoints.length) return undefined;
 
-    const report = async (input: typeof text) => {
-      const result = compactVideoInspection(rewriteVideoNotation(await buildReconText(input)));
+    const report = (observed: ReconTextResult) => {
+      const result = compactVideoInspection(rewriteVideoNotation(observed));
       const lines = result.lines.map(line => ({
         ...line,
         // A commit frame does not locate the onset of the gesture or split
@@ -394,28 +395,42 @@ export async function formatObservedSolve(grips: readonly VideoGrip[], observati
       }));
       return withVideoLines({ ...result, solveStartMs: origin }, lines);
     };
-    const result = await report(text);
+    const observed = await buildReconText(text);
+    const result = report(observed);
     let best = agrees(result) ? result : undefined;
     if (grip === undefined && solved) {
-      let score = best && scoreOpeningGrip(best);
-      // For Roux the two blocks determine the slice axis, even when the camera is tilted.
-      // Other methods keep the estimated up face. Ties retain the earlier grip.
-      if (!best || (score && score.some(Boolean))) {
-        const faces = facePermFor(result.openingRotation);
-        const alternates = method === 'roux' ? grips : grips.filter(candidate => faces[candidate.top] === 'U' && faces[candidate.front] !== 'F');
-        for (const candidate of alternates) {
-          const input = prepare(candidate.rotation, text);
-          if (!input) continue;
-          const alternate = await report(input).catch(() => undefined);
-          if (!alternate || !agrees(alternate)) continue;
-          const next = scoreOpeningGrip(alternate);
-          if (!next) continue;
-          const previous = score;
-          const difference = previous ? next.findIndex((count, i) => count !== previous[i]) : -1;
-          if (!previous || (difference >= 0 && next[difference] < previous[difference])) {
-            best = alternate;
-            score = next;
-            if (score.every(count => count === 0)) break;
+      const uncertainFromMs = Math.min(Infinity, ...uncertain.map(gap => gap.startMs),
+        ...core.events.filter(e => e.token === '?').map(e => e.startMs ?? e.tMs));
+      const matched = await formulaOpeningGrips(grips, observed, moves, uncertainFromMs);
+      // Multiple compatible openings, or inconsistent stages, cannot displace
+      // an already verified estimate. Manual selections never enter this path.
+      const preferred = matched?.length === 1 ? matched[0] : undefined;
+      if (preferred !== undefined && (!best || compactCubeRotations(result.openingRotation) !== compactCubeRotations(preferred))) {
+        const input = prepare(preferred, text);
+        const anchored = input && await buildReconText(input).then(report).catch(() => undefined);
+        if (anchored && agrees(anchored)) best = anchored;
+      }
+      if (matched === undefined || !best) {
+        let score = best && scoreOpeningGrip(best);
+        // For Roux the two blocks determine the slice axis, even when the camera is tilted.
+        // Other methods keep the estimated up face. Ties retain the earlier grip.
+        if (!best || (score && score.some(Boolean))) {
+          const faces = facePermFor(result.openingRotation);
+          const alternates = method === 'roux' ? grips : grips.filter(candidate => faces[candidate.top] === 'U' && faces[candidate.front] !== 'F');
+          for (const candidate of alternates) {
+            const input = prepare(candidate.rotation, text);
+            if (!input) continue;
+            const alternate = await buildReconText(input).then(report).catch(() => undefined);
+            if (!alternate || !agrees(alternate)) continue;
+            const next = scoreOpeningGrip(alternate);
+            if (!next) continue;
+            const previous = score;
+            const difference = previous ? next.findIndex((count, i) => count !== previous[i]) : -1;
+            if (!previous || (difference >= 0 && next[difference] < previous[difference])) {
+              best = alternate;
+              score = next;
+              if (score.every(count => count === 0)) break;
+            }
           }
         }
       }
@@ -425,7 +440,7 @@ export async function formatObservedSolve(grips: readonly VideoGrip[], observati
       return { result: crossNotation?.variants[crossNotation.preferred] ?? best, method, solved, fallback: false, crossNotation,
         cameraOpeningRotation: compactCubeRotations(`${inverse} ${best.openingRotation}`) };
     }
-    const fixed = await report({ ...text, core: { ...core, events: [] } });
+    const fixed = report(await buildReconText({ ...text, core: { ...core, events: [] } }));
     if (agrees(fixed)) return { result: fixed, method, solved, fallback: true,
       cameraOpeningRotation: compactCubeRotations(`${inverse} ${fixed.openingRotation}`) };
     throw new Error('Reconstruction notation does not reproduce the recognized states');

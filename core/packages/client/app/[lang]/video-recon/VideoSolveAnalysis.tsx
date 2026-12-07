@@ -45,7 +45,7 @@ export interface VideoSolveAnalysisProps {
   position: number;
   onSeek: (timestamp: number) => void;
   onOpeningView?: (view: Quaternion) => void;
-  onAnalysisResolved?: (verified: boolean) => void;
+  onAnalysisResolved?: (verified: boolean, inferredScramble?: string) => void;
   inferredScramble?: boolean;
   draftTarget?: {
     openEditor?: boolean;
@@ -178,7 +178,7 @@ export function VideoSolveAnalysis({ scramble, steps, measured, fps, clockFps, s
   useEffect(() => () => onPreview?.(undefined), [onPreview]);
   const verified = !!current?.value?.solved && (draftScramble === undefined || !!verifiedDraft);
   useEffect(() => {
-    if (current) onAnalysisResolved?.(verified);
+    if (current) onAnalysisResolved?.(verified, current.verifiedInferredScramble);
   }, [current, verified, onAnalysisResolved]);
   const onDraftReady = draftTarget?.onReady;
   const onDraftApply = draftTarget?.onApply;

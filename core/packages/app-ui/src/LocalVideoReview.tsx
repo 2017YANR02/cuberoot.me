@@ -5,6 +5,7 @@ import { ReviewCubeOrbit } from '@cuberoot/timer-ui/video/cube-orbit';
 import { measuredCubeSampler } from '@cuberoot/timer-ui/video/captured-cube-replay';
 import { identity } from '@cuberoot/timer-ui/video/cube-replay-motion';
 import type { VideoCubeEngine } from '@cuberoot/timer-ui/video/timed-cubing-cube';
+import { compactVideoScramble } from '@cuberoot/timer-ui/video/solve-notation';
 import { InstalledReviewResult } from './InstalledReviewResult';
 import { TimerMoviePlayer } from '@cuberoot/timer-ui/video/movie-player';
 import { ReviewExitConfirmation, ReviewResultPanels, ReviewSourceAction, ReviewSourceChooser, SolveRange, useReviewScramblePreference,
@@ -55,6 +56,17 @@ export function LocalVideoReview({ cubeComparison, language, scramble, origin, p
   const [cubeView, setCubeView] = useState(identity);
   const [fittedThrough, setFittedThrough] = useState<number>();
   const [result, setResult] = useState<ReviewResult>();
+  const opening = result?.notation?.inferred && result.notation.analysis.solved ? result.scramble : undefined;
+  const [compact, setCompact] = useState<{opening: string; scramble: string}>();
+  useEffect(() => {
+    if (!opening) return;
+    let active = true;
+    void compactVideoScramble(opening).then(scramble => {
+      if (active) setCompact({opening, scramble});
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [opening]);
+  const inferredScramble = compact && compact.opening === opening ? compact.scramble : opening;
   const player = useRef<HTMLVideoElement>(null);
   const readMovieTime = useCallback(() => player.current?.currentTime ?? 0, []);
   const [playing, setPlaying] = useState(false);
@@ -224,7 +236,7 @@ export function LocalVideoReview({ cubeComparison, language, scramble, origin, p
         : <section className="video-recon-page" data-review-results={split ? '' : undefined}>
           {split && cubeComparison && clip.recordingStartedAt !== undefined && <h3>{t('视频复盘结果', 'Video reconstruction')}</h3>}
           {split ? <ReviewResultPanels movie={movie}>
-            {result ? <InstalledReviewResult actions={<>{replaceVideo}
+            {result ? <InstalledReviewResult inferredScramble={inferredScramble} actions={<>{replaceVideo}
               <button type="button" className="btn-secondary timer-video-source-action" onClick={() => { setPhase('trim'); seek(range.start); }}>
                 <RotateCcw size={18} aria-hidden /><span>{t('重试', 'Retry')}</span>
               </button></>} engine={cubeEngine} onEngineChange={setCubeEngine} movieTime={position} playing={playing} readTime={readMovieTime} result={result} language={language} origin={origin} timeMs={(position - range.start) * 1000}
@@ -268,7 +280,7 @@ export function LocalVideoReview({ cubeComparison, language, scramble, origin, p
         </section>}
       {cubeComparison && clip?.source === 'camera' && clip.recordingStartedAt !== undefined && (split || error) &&
         <ReviewCubeResult comparison={cubeComparison} start={clip.recordingStartedAt + range.start * 1000}
-          end={clip.recordingStartedAt + range.end * 1000} scramble={selectedScramble} t={t} />}
+          end={clip.recordingStartedAt + range.end * 1000} scramble={selectedScramble} inferredScramble={inferredScramble} t={t} />}
       {cubeComparison && clip?.source === 'camera' && clip.recordingStartedAt === undefined &&
         <p role="status">{t('相机未提供录像起点，无法对齐蓝牙动作。', 'This camera did not provide a recording start time to align Bluetooth turns.')}</p>}
       {error && <p className="video-recon-error" role="alert">{error}</p>}

@@ -197,10 +197,11 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
   const [previewDraft, setPreviewDraft] = useState<VerifiedVideoDraft>();
   const [verifiedDraft, setVerifiedDraft] = useState<VerifiedVideoDraft>();
   const fileReviewId = view?.fileReviewId;
-  const [notationVerdict, setNotationVerdict] = useState<{ id: number; verified: boolean }>();
-  const onAnalysisResolved = useCallback((verified: boolean) => {
+  const [notationVerdict, setNotationVerdict] = useState<{ id: number; verified: boolean; inferredScramble?: string }>();
+  const onAnalysisResolved = useCallback((verified: boolean, inferredScramble?: string) => {
     if (fileReviewId === undefined) return;
-    setNotationVerdict(previous => previous?.id === fileReviewId ? previous : { id: fileReviewId, verified });
+    setNotationVerdict(previous => previous?.id === fileReviewId && previous.verified === verified && previous.inferredScramble === inferredScramble
+      ? previous : { id: fileReviewId, verified, inferredScramble });
   }, [fileReviewId]);
   const [playerMenu, setPlayerMenu] = useState<HTMLDivElement | null>(null);
   const captions = submitReview?.captions;
@@ -475,11 +476,17 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
   const liveClip = liveMovie && recordingPhase === 'complete' ? view?.cameraRecordingReplay : undefined;
   const liveMeasured = useMemo(() => liveClip && liveTake && replayTimelines(liveClip, liveTake).measured,
     [liveClip, liveTake]);
+  const [liveOpening, setLiveOpening] = useState<{file: File; inferredScramble?: string}>();
+  const resolveLiveOpening = useCallback((verified: boolean, inferredScramble?: string) => {
+    if (!liveMovie || !verified || !inferredScramble) { setLiveOpening(undefined); return; }
+    setLiveOpening(previous => previous?.file === liveMovie && previous.inferredScramble === inferredScramble
+      ? previous : {file: liveMovie, inferredScramble});
+  }, [liveMovie]);
   let recordingNotation: ReactNode;
   if (finishedTake) {
     if (liveClip && liveMeasured && liveTake?.result && liveTake.config) {
       const config = liveTake.config;
-      recordingNotation = <TimerSolution solutionOnly scramble={config.scramble} steps={liveTake.result.steps}
+      recordingNotation = <TimerSolution solutionOnly onAnalysisResolved={resolveLiveOpening} scramble={config.scramble} steps={liveTake.result.steps}
         inferredScramble={!!liveTake.result.inferred_scramble} measured={liveMeasured} fps={config.source_fps ?? 30} clockFps={liveClip.clockFps}
         start={liveClip.start} end={liveClip.end} position={liveClip.start + playbackTime}
         onSeek={time => { if (originalPlayer.current) originalPlayer.current.currentTime = time - liveClip.start; }} />;
@@ -528,11 +535,14 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
   const compareStart = takeWindow ? takeWindow.start + (timerFileStarted ? view.solveStart * 1000 : 0) : undefined;
   const compareEnd = takeWindow ? Math.min(takeWindow.end, timerFileStarted && view.solveEnd > 0
     ? takeWindow.start + view.solveEnd * 1000 : takeWindow.end) : undefined;
+  const inferredScramble = timerFileStarted
+    ? notationVerdict?.id === fileReviewId && notationVerdict?.verified ? notationVerdict.inferredScramble : undefined
+    : liveOpening?.file === comparisonFile ? liveOpening?.inferredScramble : undefined;
   const notifyWindow = timerSource?.onComparisonWindow;
   useEffect(() => {
-    notifyWindow?.(compareStart !== undefined && compareEnd !== undefined ? { start: compareStart, end: compareEnd } : undefined);
+    notifyWindow?.(compareStart !== undefined && compareEnd !== undefined ? { start: compareStart, end: compareEnd, inferredScramble } : undefined);
     return () => notifyWindow?.(undefined);
-  }, [compareStart, compareEnd, notifyWindow]);
+  }, [compareStart, compareEnd, inferredScramble, notifyWindow]);
   const movieTimeline = view?.projectedTimeline.length ? view.projectedTimeline : measured ?? [];
   const movieFrame = Math.round(playbackTime * (view?.clockFps ?? 30));
   return <section className="video-recon-page" hidden={!mode} data-review-results={finishedTake || processingFile ? '' : undefined} data-viewfinder={viewfinder ? '' : undefined}
@@ -741,7 +751,7 @@ export function VideoReconWorkspace({ mode, handoff, submission: submitReview, o
         fileOrigin={timerSource && !view.cameraRecordingRecovered ? view.cameraRecordingReplay.start : 0}
         timerReview={timerSource && { scramble: timerSource.scramble, onRetry: () => workspace?.reviewRecordedFile(crypto.randomUUID(), view.cameraRecordingFile!) }} />}
     {timerSource?.cubeComparison && compareStart !== undefined && compareEnd !== undefined &&
-      <ReviewCubeResult comparison={timerSource.cubeComparison} start={compareStart} end={compareEnd} scramble={timerSource.comparisonScramble ?? timerSource.scramble} t={t} />}
+      <ReviewCubeResult comparison={timerSource.cubeComparison} start={compareStart} end={compareEnd} inferredScramble={inferredScramble} scramble={timerSource.comparisonScramble ?? timerSource.scramble} t={t} />}
     {filming && timerSource && <input ref={nativeRecorder} type="file" accept="video/*" capture="environment" hidden
       onChange={event => {
         const file = event.currentTarget.files?.[0];

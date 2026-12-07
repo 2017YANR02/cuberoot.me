@@ -459,6 +459,16 @@ export async function identifyLibraryCase(line: Pick<ReconTextLine, 'moves'>, ca
   return equivalent.size === 1 ? [...equivalent][0] : undefined;
 }
 
+export function matchesReconCaseName(item: AlgCase, set: string, name?: string): boolean {
+  if (!name) return true;
+  const key = (text: string) => text.toLowerCase().replace(/\s+/g, '');
+  return [item.name, item.meta?.ollcp, primaryCaseName('3x3', set, item),
+    set === 'oll' ? ollCommentName(item.name) : set === 'pll' ? pllCommentName(item.name) : undefined,
+    set === 'zbll' ? zbllCommentLabel(item.name)?.replace(/^ZBLL-/, '') : undefined,
+  ].some(alias => !!alias && (key(alias) === key(name)
+    || (set === 'pll' && key(alias) === key(pllCommentName(name)))));
+}
+
 export async function correctReconFromLibrary(
   recon: ReconTextResult,
   load: (set: string) => Promise<AlgFile> = set => loadAlg('3x3', set),
@@ -492,13 +502,7 @@ export async function correctReconFromLibrary(
     const set = librarySet(label[1]);
     if (!files.has(set)) files.set(set, boundedLoad(() => load(set)));
     const file = await files.get(set)!;
-    const key = (text: string) => text.toLowerCase().replace(/\s+/g, '');
-    const cases = file?.cases.filter(item => !label[2] || [item.name, item.meta?.ollcp,
-      primaryCaseName('3x3', set, item),
-      set === 'oll' ? ollCommentName(item.name) : set === 'pll' ? pllCommentName(item.name) : undefined,
-      set === 'zbll' ? zbllCommentLabel(item.name)?.replace(/^ZBLL-/, '') : undefined,
-    ].some(alias => alias && (key(alias) === key(label[2])
-      || (set === 'pll' && key(alias) === key(pllCommentName(label[2]))))));
+    const cases = file?.cases.filter(item => matchesReconCaseName(item, set, label[2]));
     // A unique case fingerprint is a necessary condition for an exact full
     // transformation match. Narrow before enumerating 64 AUF/y variants per
     // formula; retain the old candidate order whenever recognition is ambiguous.

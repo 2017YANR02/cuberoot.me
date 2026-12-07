@@ -248,6 +248,7 @@ import {
   fromFaceletString,
   toFaceletString,
 } from '../_lib/cube/state';
+import { solve333 } from '@/lib/kociemba/random_state';
 import { fixupScramble } from '../_lib/bluetooth/scramble_fixup';
 import { installFakeCube } from '../_lib/bluetooth/fake_cube';
 import {
@@ -3476,7 +3477,7 @@ export default function SoloView({ playersControl, presenceControl, onPresenceCh
       {trainingCubes.connections}
       {pllChain.orderOpen && <PllChainOrderDialog order={pllChain.order} cases={pllChain.cases} defaults={pllChain.defaults}
         onSave={pllChain.saveOrder} onClose={() => pllChain.setOrderOpen(false)} />}
-      {videoReview && <TimerVideoReviewDialog scramble={cameraSupportedEvent ? reviewScramble ?? scramble : ''} cubeComparison={reviewCube && { capture: reviewCube, render: solve =>
+      {videoReview && <TimerVideoReviewDialog scramble={cameraSupportedEvent ? reviewScramble ?? scramble : ''} cubeComparison={reviewCube && { capture: reviewCube, solveOpening: solve333, render: solve =>
           <LiveReconstructReport key={solve.id} solve={solve} isZh={isZh} hideDate hideActions /> }}
         onClose={() => void setVideoReview(null)}
         onTimedCapture={timedCameraAllowed && !cameraToggleDisabled ? openTimedCamera : undefined}

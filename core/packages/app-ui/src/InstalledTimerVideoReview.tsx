@@ -69,7 +69,7 @@ function EmbeddedReview({cubeComparison, language, origin, scramble, appearance,
       if (event.data?.type === 'cuberoot:video-review:comparison-window') {
         const range = event.data.windowRange;
         setCaptureWindow(range && Number.isFinite(range.start) && Number.isFinite(range.end) && range.end >= range.start
-          ? { start: range.start, end: range.end } : undefined);
+          ? { start: range.start, end: range.end, inferredScramble: typeof range.inferredScramble === 'string' ? range.inferredScramble : undefined } : undefined);
         return;
       }
       if (event.data?.type === 'cuberoot:video-review:format' && typeof event.data.open === 'boolean') {

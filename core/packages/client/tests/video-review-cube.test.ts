@@ -33,6 +33,22 @@ describe('smart cube recording paired with a video take', () => {
     expect(capture.read(origin + 40, origin + 150, 'R U')).toMatchObject({ status: 'partial' });
   });
 
+  it('uses the inferred video setup after locating and verifying the BLE opening', () => {
+    const { capture, move } = setup();
+    move('F', 10); move("F'", 20);
+    move('R', 30); move('L', 40);
+    move("L'", 80); move("R'", 120);
+    // Opposite faces commute. The timer, video, and recorded setup can spell
+    // exactly the same opening differently.
+    const result = capture.read(origin, origin + 150, "F F' R L", 'L R');
+    expect(result.solve).toMatchObject({scramble: 'L R', moves: [{m: "L'", ts: 0}, {m: "R'", ts: 40}]});
+    expect(capture.read(origin, origin + 150, '', 'L R').solve).toEqual(result.solve);
+    expect(capture.read(origin, origin + 150, "F F' R L", 'B').solve?.scramble).toBe('R L');
+    // Starting after scrambling, R is a real intermediate state. A wrong
+    // video inference must not remove the first BLE turn to make it fit.
+    expect(capture.read(origin + 50, origin + 150, '', 'R').solve?.moves).toEqual(result.solve?.moves);
+  });
+
   it('keeps a correction that returns to the opening state during the solve', () => {
     const { capture, move } = setup('R U');
     move('F', 50); move("F'", 70); move("U'", 90); move("R'", 130);
