@@ -291,12 +291,26 @@ private final class NavigationHostView: UIView {
 }
 
 @available(iOS 26, *)
-private final class StandardNavigationTabs: UITabBarController, UITabBarControllerDelegate, UISearchResultsUpdating, UISearchControllerDelegate {
+private final class StandardNavigationTabs: UITabBarController, UITabBarControllerDelegate, UISearchResultsUpdating, UISearchControllerDelegate, UISearchBarDelegate {
     let host = NavigationHostView()
     lazy var hostHeight = host.heightAnchor.constraint(equalToConstant: 0)
     var onSelect: ((String) -> Void)?
     var onSearch: ((String?) -> Void)?
     private let field = UISearchController(searchResultsController: nil)
+    private lazy var padSearchBar: UISearchBar = {
+        let bar = UISearchBar()
+        bar.searchBarStyle = .minimal
+        bar.delegate = self
+        return bar
+    }()
+    private lazy var padSearchControls: UIStackView = {
+        let close = UIButton(type: .close)
+        close.addAction(UIAction { [weak self] _ in self?.endSearch() }, for: .touchUpInside)
+        let controls = UIStackView(arrangedSubviews: [padSearchBar, close])
+        controls.alignment = .center
+        controls.translatesAutoresizingMaskIntoConstraints = false
+        return controls
+    }()
     private var destinations = [String: UITab]()
     private var activeSearch = false
     private var hostExpanded = false
@@ -354,6 +368,12 @@ private final class StandardNavigationTabs: UITabBarController, UITabBarControll
     func endSearch() {
         guard activeSearch else { return }
         activeSearch = false
+        if traitCollection.userInterfaceIdiom == .pad {
+            padSearchBar.resignFirstResponder()
+            padSearchControls.removeFromSuperview()
+            padSearchBar.text = nil
+            view.isHidden = false
+        }
         field.isActive = false
         field.searchBar.text = nil
         selectedTab = destinations[hostSelection]
@@ -363,6 +383,21 @@ private final class StandardNavigationTabs: UITabBarController, UITabBarControll
 
     func tabBarController(_ controller: UITabBarController, shouldSelectTab tab: UITab) -> Bool {
         if tab === search {
+            // On iPad the bottom tab can select without presenting its text field.
+            if traitCollection.userInterfaceIdiom == .pad {
+                activeSearch = true
+                view.isHidden = true
+                padSearchBar.placeholder = field.searchBar.placeholder
+                host.addSubview(padSearchControls)
+                NSLayoutConstraint.activate([
+                    padSearchControls.leadingAnchor.constraint(equalTo: host.safeAreaLayoutGuide.leadingAnchor),
+                    padSearchControls.trailingAnchor.constraint(equalTo: host.safeAreaLayoutGuide.trailingAnchor, constant: -8),
+                    padSearchControls.centerYAnchor.constraint(equalTo: host.safeAreaLayoutGuide.centerYAnchor)
+                ])
+                onSearch?("")
+                padSearchBar.becomeFirstResponder()
+                return false
+            }
             // UIKit measures the search field when it activates the tab. Give it its
             // expanded width before it positions the text and attaches the keyboard.
             host.searching = true
@@ -387,6 +422,10 @@ private final class StandardNavigationTabs: UITabBarController, UITabBarControll
             onSelect?(tab.identifier)
         }
     }
+
+    func searchBar(_ searchBar: UISearchBar, textDidChange searchText: String) { onSearch?(searchText) }
+
+    func searchBarSearchButtonClicked(_ searchBar: UISearchBar) { searchBar.resignFirstResponder() }
 
     @objc private func browseResults(_ input: UISearchTextField) {
         input.resignFirstResponder()

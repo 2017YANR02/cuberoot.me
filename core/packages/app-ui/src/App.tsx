@@ -4867,7 +4867,8 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       setAccountInputViewport(null);
     };
   }, [signingIn, host]);
-  const accountKeyboardVisible = signingIn && (dockedKeyboardTop !== null
+  // Native search owns its keyboard even when the underlying page is the sign-in form.
+  const accountKeyboardVisible = signingIn && nativeSearchQuery === null && (dockedKeyboardTop !== null
     || (accountInputViewport !== null && accountInputViewport - viewportHeight > 80));
   const navigationInLayout = canShowNavigation && (!toolsSearchExpanded || nativeSearchQuery !== null) && !accountKeyboardVisible;
   const navigationInteractive = navigationInLayout && !videoReviewOpen;
