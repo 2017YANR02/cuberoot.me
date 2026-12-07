@@ -141,16 +141,15 @@ it('uses project amounts for remote contracts and pays both calculation modes mo
 
   await setInput(container.querySelector<HTMLSelectElement>('select[name="settlement"]')!, 'daily');
   await setInput(container.querySelector<HTMLInputElement>('input[name="dailyRate"]')!, '');
-  await setInput(container.querySelector<HTMLInputElement>('input[aria-label="Internship start date"]')!, '');
   container.querySelector<HTMLTextAreaElement>('textarea[name="duties"]')!.value = '';
   const saveButton = container.querySelector<HTMLButtonElement>('button[value="save"]')!;
   expect(saveButton.formNoValidate).toBe(true);
   // jsdom does not honor formNoValidate on the submitter.
   await act(async () => saveButton.form!.dispatchEvent(new SubmitEvent('submit', { bubbles:true, cancelable:true, submitter:saveButton })));
   expect(onApply).toHaveBeenCalledTimes(1);
-  expect(onSave).toHaveBeenCalledWith(expect.objectContaining({duties:'', start:'', end:initial.end, allowance:''}));
+  expect(onSave).toHaveBeenCalledWith(expect.objectContaining({duties:'', start:initial.start, end:initial.end, allowance:''}));
   const partial = readInternshipTemplate(fillInternshipTemplate(template, onSave.mock.calls[0][0]))?.values;
-  expect(partial).toMatchObject({duties:'', start:'', end:initial.end, settlement:'daily', allowance:''});
+  expect(partial).toMatchObject({duties:'', start:initial.start, end:initial.end, settlement:'daily', allowance:''});
   expect(completeInternshipFields(partial!)).toBe(false);
 });
 function ExternalNavigation() {
@@ -406,8 +405,8 @@ it('keeps the calendar and tooltip inside the native modal layer', async () => {
   await mount(h(Schedules, { actor: { kind: 'staff', id: 1, role: 'manager', name: 'Manager' } }));
   await act(async () => container.querySelector<HTMLButtonElement>('.workspace-gantt-bar')!.click());
   const dialog = container.querySelector('dialog')!;
-  const date = dialog.querySelector<HTMLInputElement>('input[type="date"]')!;
-  await act(async () => date.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 })));
+  const date = dialog.querySelector<HTMLButtonElement>('button.date-input__display')!;
+  await act(async () => date.click());
   expect(document.querySelector('.date-input__calendar')?.closest('dialog')).toBe(dialog);
   const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
   await act(async () => date.dispatchEvent(escape));
@@ -706,7 +705,11 @@ it('opens the same editor from a timeline task and copies a schedule with shifte
   await click('Save');
   expect(calls.at(-1)).toMatchObject({ action: 'schedule', body: { version: 1, tasks: [{ progress: 100 }] } });
   await click('Copy schedule');
-  await setInput(container.querySelector<HTMLInputElement>('[name="start"]')!, '2028-02-28');
+  await click('2026-12-30');
+  const [year, month] = Array.from(document.querySelectorAll<HTMLSelectElement>('.date-input__calendar-select'));
+  await setInput(year!, '2028');
+  await setInput(month!, '2');
+  await click('Feb 28, 2028');
   await click('Save');
   const copy = calls.at(-1)?.body as Schedule;
   expect(copy.id).not.toBe('schedule');
