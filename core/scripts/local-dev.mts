@@ -10,8 +10,6 @@ import { prepareWebStartupDependencies } from './check-web-startup-dependencies.
 import { resolveWorkspacePath } from './resolve-workspace-path.mjs';
 import { startDevicePreview } from './device-preview-server.mjs';
 import { restartManaged, registerSession as registerRestartSession, clearPreviousDev } from './dev-preview/restart.ts';
-import { prepareDevDatabase, prepareDevVideo } from '../../scripts/local/prepare-dev-db.mts';
-import { checkLanGateway, prepareLanGateway, startLanGateway } from '../../scripts/local/lan-gateway.mts';
 export { restartManaged, clearPreviousDev, stopLegacyRunner } from './dev-preview/restart.ts';
 
 const core = resolve(import.meta.dirname, '..');
@@ -68,7 +66,8 @@ export async function main() {
       || (!localDb && values.lan) || (values['lan-address'] && !values.lan)) {
     throw Error('Usage: cuberoot local [--lan [--lan-address IP]]');
   }
-  const lan = values.lan ? prepareLanGateway(values['lan-address']) : undefined;
+  const lanGateway = values.lan ? await import('../../scripts/local/lan-gateway.mts') : undefined;
+  const lan = lanGateway?.prepareLanGateway(values['lan-address']);
   if (!process.env.CI) {
     const hooks = spawnSync(process.execPath, [join(core, 'scripts/recon-ground-truth-gate.mjs'), 'install'], { stdio: 'inherit' });
     if (hooks.status !== 0) console.warn('项目 Git hooks 未启用；本地服务将继续启动。');
@@ -134,12 +133,13 @@ export async function main() {
     let videoEnv: NodeJS.ProcessEnv = {};
     if (localDb) {
       if (await listening(3001)) throw Error('Port 3001 is already in use. Stop the existing API before starting cuberoot local.');
+      const { prepareDevDatabase, prepareDevVideo } = await import('../../scripts/local/prepare-dev-db.mts');
       await prepareDevDatabase(values['db-container'] ?? 'pg13');
       if (ended) return;
       videoEnv = await prepareDevVideo(lan?.address);
       if (ended) return;
-      if (lan) {
-        closeLan = await startLanGateway(lan, videoEnv.LIVEKIT_URL!);
+      if (lan && lanGateway) {
+        closeLan = await lanGateway.startLanGateway(lan, videoEnv.LIVEKIT_URL!);
         if (ended) { closeLan(); return; }
       }
     }
@@ -187,7 +187,7 @@ export async function main() {
     console.log(`Starting ${url} — keep this terminal open; Ctrl+C stops this server.`);
     for (let i = 0; i < 90 && !ended; i++) {
       if (await healthy(localUrl).catch(() => false) && (url === localUrl || await healthy(url).catch(() => false))
-        && (!lan || await checkLanGateway(lan))) {
+        && (!lan || await lanGateway?.checkLanGateway(lan))) {
         if (ended) return;
         if (lan) {
           console.log(`LAN HTTPS: ${lan.origin}/zh`);
