@@ -1,5 +1,6 @@
 'use client';
 
+import { Tooltip } from '@/components/Tooltip';
 import { useMemo, useEffect, useId, useCallback, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import AppLink from '@/components/AppLink';
@@ -68,13 +69,13 @@ function methodLabel(method: LessonMethod, t: ReturnType<typeof useT>) {
   else if (method.style === 'sliceNailDouble') action = t(`${first}甲连拨两次`, `two flicks with the ${first} nail`);
   else if (method.nail && !method.rollsToNail) action = t(`${first}甲拨动`, `${first} nail flick`);
   const surface = second && method.nail && !method.rollsToNail ? t('指甲接力', 'nail relay') : '';
-  return [hand, action, surface].filter(Boolean).join(' · ');
+  return [hand, action, surface].filter(Boolean).join(' ');
 }
 function setupLabel(method: LessonMethod, t: ReturnType<typeof useT>) {
   return method.setup.map(({ side, grip }) => {
     const [zh, en] = grips[grip];
     return side === 'R' ? t(`右手先换到${zh}`, `Regrip right to ${en}`) : t(`左手先换到${zh}`, `Regrip left to ${en}`);
-  }).join(' · ') || t('可直接做', 'Direct');
+  }).join(' ') || t('可直接做', 'Direct');
 }
 
 function Example({ entry, text }: { entry: Entry; text: string }) {
@@ -187,16 +188,16 @@ function Preview({ actionSlot, hands, startPose, method, playRequest, order, ent
   function phaseLabel(phase: DemoPhase, marked: boolean) {
     if (contact && phase === 'turn') {
       const cue = marked ? contact.marked.cues[cueIndex] : contact.ordinary.cues[cueIndex];
-      if (cue) return (paused ? t('已暂停 · ', 'Paused · ') : '') + t(...cue.finger) + ' · ' + cue.sticker;
+      if (cue) return (paused ? t('已暂停 ', 'Paused ') : '') + t(...cue.finger) + ' ' + cue.sticker;
     }
     if (paused) return t('已暂停', 'Paused');
     if (indexComparison && phase === 'turn') {
-      if (!secondStroke) return t('第一拨 · 食指', 'First flick · index');
-      return marked ? t('第二拨 · 中指', 'Second flick · middle') : t('第二拨 · 食指', 'Second flick · index');
+      if (!secondStroke) return t('第一拨 食指', 'First flick index');
+      return marked ? t('第二拨 中指', 'Second flick middle') : t('第二拨 食指', 'Second flick index');
     }
     if (marked && method?.second && phase === 'turn') {
       const finger = fingerNames[percent < 50 ? method.finger : method.second];
-      return percent < 50 ? t(`第一拨 · ${finger[0]}`, `First flick · ${finger[1]}`) : t(`第二拨 · ${finger[0]}`, `Second flick · ${finger[1]}`);
+      return percent < 50 ? t(`第一拨 ${finger[0]}`, `First flick ${finger[1]}`) : t(`第二拨 ${finger[0]}`, `Second flick ${finger[1]}`);
     }
     return t(demoPhases[phase][0], demoPhases[phase][1]);
   }
@@ -205,7 +206,7 @@ function Preview({ actionSlot, hands, startPose, method, playRequest, order, ent
   let compareTitle = t('对比普通转动', 'Compare with plain turn');
   if (contact && entry.mark === 'em') {
     primaryTitle = t('拇指上拨', 'Thumb pushes up');
-    referenceTitle = t('普通 · 食指下拨', 'Plain · index pushes down');
+    referenceTitle = t('普通 食指下拨', 'Plain index pushes down');
     compareTitle = t('对比拇指与食指', 'Compare thumb and index');
   } else if (contact) {
     if (order !== 2) primaryTitle = t('指甲接力', 'Nail relay');
@@ -252,7 +253,7 @@ function Preview({ actionSlot, hands, startPose, method, playRequest, order, ent
           {entry.grip || reference ? <code>{captionMove}</code> : <code>{method?.marks?.reduce<ReactNode>((text, Tag) => <Tag>{text}</Tag>, captionMove) ?? captionMove}</code>}
         </span>
         <div className="finger-guide-caption-text">
-          <strong>{reference && !entry.grip ? referenceTitle : primaryTitle}{entry.grip && hasChoices && ' · ' + exampleLabel(example)}</strong>
+          <strong>{reference && !entry.grip ? referenceTitle : primaryTitle}{entry.grip && hasChoices && ' ' + exampleLabel(example)}</strong>
           {phase !== 'pose' && <span>{phaseLabel(phase, !reference)}</span>}
         </div>
       </div>
@@ -304,8 +305,8 @@ export default function FingerNotationGuide({ order, onOpen, selectedPush, ...st
     stop(); setMove(''); setVariant(''); setNailOnly(false); setTechnique(next);
   }
   function chip(label: ReactNode, selected: boolean, click: () => void, key: string, title?: string) {
-    return <button type="button" key={key} className={'skewb-guide-chip' + (selected ? ' is-active' : '')}
-      aria-pressed={selected} onClick={click} title={title}>{label}</button>;
+    return <Tooltip key={key} content={title ?? ''}>{tip => <button {...tip} type="button" className={'skewb-guide-chip' + (selected ? ' is-active' : '')}
+      aria-pressed={selected} onClick={click}>{label}</button>}</Tooltip>;
   }
   function playMove(nextMove: string, nextVariant: string) {
     onOpen();
@@ -319,7 +320,7 @@ export default function FingerNotationGuide({ order, onOpen, selectedPush, ...st
     const selected = choice.move === move;
     const target = selected && method ? method : choice.methods[0];
     return chip(<code>{choice.move.replace("'", '′')}</code>, selected, () => playMove(choice.move, target.id),
-      choice.move, methodLabel(target, t) + ' · ' + setupLabel(target, t));
+      choice.move, methodLabel(target, t) + ' ' + setupLabel(target, t));
   }
   const columns = [
     { label: t('可直接做', 'Direct'), items: choices.filter(c => !c.methods[0].setup.length) },
@@ -394,7 +395,7 @@ export default function FingerNotationGuide({ order, onOpen, selectedPush, ...st
             {Array.from(methodOptions, ([label, candidate]) =>
               chip(label, label === selectedLabel, () => playMove(move, candidate.id), candidate.id))}
           </div>}
-          <p className="finger-guide-meaning"><strong>{method.move.replace("'", '′')} · {selectedLabel}</strong></p>
+          <p className="finger-guide-meaning"><strong>{method.move.replace("'", '′')} {selectedLabel}</strong></p>
         </>}
         {open && hands && (playing && method || showPose) && <Preview {...stageProps} actionSlot={actionSlot} hands={hands} playRequest={playRequest} order={order}
           entry={playing ? lesson : grip} example={playing && method ? method.move : side} method={playing ? method : undefined}

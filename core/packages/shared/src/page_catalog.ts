@@ -859,8 +859,8 @@ export const PAGE_META: Record<string, PageMetaEntry> = {
     },
   },
   'sim/grips': {
-    title: { zh: '握姿与手法', en: 'Grip & Turn Atlas' },
-    description: { zh: '逐项回放二阶至四阶在不同双手握姿下的转动，观察换握、发力手指和双指接力。', en: 'Replay 2×2, 3×3 and 4×4 turns from each pair of starting grips and inspect regrips, driving fingers and relays.' },
+    title: { zh: '起手与手法', en: 'Grip & Turn Atlas' },
+    description: { zh: '逐项回放二阶至四阶在不同双手起手组合下的转动，观察换握、发力手指和双指接力。', en: 'Replay 2×2, 3×3 and 4×4 turns from each pair of starting grips and inspect regrips, driving fingers and relays.' },
   },
   'sim/embed': {
     title: { zh: '魔方嵌入', en: 'Cube Embed' },

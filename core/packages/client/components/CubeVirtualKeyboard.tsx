@@ -20,6 +20,8 @@
 import { useState, useRef, useCallback, useEffect, type RefObject, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
+import { Tooltip } from '@/components/Tooltip';
+import { gripMarkNamesZh } from '@/lib/grip-mark-labels';
 import { cleanAlgText } from '@/lib/alg-autospace';
 import { tr } from '@/i18n/tr';
 import './cube_virtual_keyboard.css';
@@ -30,6 +32,7 @@ type EditorTarget = HTMLTextAreaElement | HTMLDivElement;
 type FingerKeyState = 'selected' | 'available' | 'hidden' | 'disabled';
 
 interface Props {
+  layout?: 'combined' | 'moves' | 'marks';
   pocket?: boolean;
   /** 目标编辑器(textarea 或 contenteditable div)的 ref */
   target: RefObject<EditorTarget | null>;
@@ -307,16 +310,16 @@ const MARK_ITEMS: Array<{ key: string; label: ReactNode; tip: { zh: string; en: 
   { key: 'mark-wavy',  label: <u className="wavy">U</u>, tip: { zh: '波浪线', en: 'Wavy underline' } },
   { key: 'mark-s',     label: <s>U</s>,                  tip: { zh: '删除线', en: 'Strikethrough' } },
   { key: 'mark-push', label: 'p', tip: { zh: '推法', en: 'Push' } },
-  { key: 'mark-up',    label: '↑',   tip: { zh: '上箭头', en: 'Up arrow' } },
-  { key: 'mark-down',  label: '↓',   tip: { zh: '下箭头', en: 'Down arrow' } },
-  { key: 'mark-up-double', label: '↑↑', tip: { zh: '向上半转换握', en: 'Half-turn grip via up' } },
-  { key: 'mark-down-double', label: '↓↓', tip: { zh: '向下半转换握', en: 'Half-turn grip via down' } },
-  { key: 'mark-both-up', label: '↑｜↑', tip: { zh: '双手上起手', en: 'Both hands up' } },
-  { key: 'mark-both-down', label: '↓｜↓', tip: { zh: '双手下起手', en: 'Both hands down' } },
-  { key: 'mark-mid',   label: '·',   tip: { zh: '间隔号', en: 'Middle dot' } },
+  { key: 'mark-up',    label: '↑',   tip: { zh: gripMarkNamesZh['↑'], en: 'Up arrow' } },
+  { key: 'mark-down',  label: '↓',   tip: { zh: gripMarkNamesZh['↓'], en: 'Down arrow' } },
+  { key: 'mark-up-double', label: '↑↑', tip: { zh: gripMarkNamesZh['↑↑'], en: 'Half-turn grip via up' } },
+  { key: 'mark-down-double', label: '↓↓', tip: { zh: gripMarkNamesZh['↓↓'], en: 'Half-turn grip via down' } },
+  { key: 'mark-both-up', label: '↑｜↑', tip: { zh: gripMarkNamesZh['↑｜↑'], en: 'Both hands up' } },
+  { key: 'mark-both-down', label: '↓｜↓', tip: { zh: gripMarkNamesZh['↓｜↓'], en: 'Both hands down' } },
+  { key: 'mark-mid',   label: '·',   tip: { zh: gripMarkNamesZh['·'], en: 'Middle dot' } },
 ];
 
-export default function CubeVirtualKeyboard({ pocket = false, target, onInput, enableMarks = false, onFingerMark, fingerMarkState, fingerExamples, getPushSuffix, onMarksOpen, toggleButton }: Props) {
+export default function CubeVirtualKeyboard({ layout = 'combined', pocket = false, target, onInput, enableMarks = false, onFingerMark, fingerMarkState, fingerExamples, getPushSuffix, onMarksOpen, toggleButton }: Props) {
   const { t } = useTranslation();
   const [activePage, setActivePage] = useState(0);
   const [shiftState, setShiftState] = useState<ShiftState>('off');
@@ -918,11 +921,46 @@ export default function CubeVirtualKeyboard({ pocket = false, target, onInput, e
   /** 生成 QWERTY 行按键文本(根据 Shift 状态切换大小写) */
   const qwertyKey = (k: string) => isUpper ? k.toUpperCase() : k;
 
-  const markStates: Partial<Record<string, FingerKeyState>> = marksPopupVisible && fingerMarkState ? {
+  const showMarks = marksPopupVisible || layout === 'marks';
+  const markStates: Partial<Record<string, FingerKeyState>> = showMarks && fingerMarkState ? {
     'mark-u': fingerMarkState('u'), 'mark-s': fingerMarkState('s'), 'mark-em': fingerMarkState('em'),
   } : {};
 
-  const pushSuffix = marksPopupVisible ? getPushSuffix?.() : null;
+  const pushSuffix = showMarks ? getPushSuffix?.() : null;
+
+  const markButtons = showMarks && MARK_ITEMS.filter(it => {
+    if (it.key === 'mark-push') return !!getPushSuffix;
+    if (onFingerMark) return it.key !== 'mark-wavy' && markStates[it.key] !== 'hidden';
+    return enableMarks || typeof it.label === 'string';
+  }).map(it => {
+    const label = onFingerMark && it.key === 'mark-s' ? tr({ zh: '中指', en: 'Middle finger' })
+      : onFingerMark && it.key === 'mark-em' ? tr({ zh: '拇指', en: 'Thumb' })
+      : onFingerMark && it.key === 'mark-u' ? tr({ zh: '指甲', en: 'Fingernail' })
+      : layout === 'marks' && it.key === 'mark-mid' ? tr({ zh: '中起手', en: 'Home grip' }) : tr(it.tip);
+    return (
+      <Tooltip key={it.key} content={label}>{tip => <button {...tip}
+        type="button"
+        className={`vkb-popup-item ${activeMark === it.key ? 'active' : ''}`}
+        aria-label={label}
+        data-mk={it.key}
+        disabled={it.key === 'mark-push' && !pushSuffix || markStates[it.key] === 'disabled'}
+        aria-pressed={it.key === 'mark-push' ? !!pushSuffix?.marked : onFingerMark && (it.key === 'mark-s' || it.key === 'mark-em' || it.key === 'mark-u')
+          ? markStates[it.key] === 'selected' : undefined}
+        onPointerDown={e => e.preventDefault()}
+        onClick={() => {
+          handleMarkItem(it.key);
+          hideMarksPopup();
+          setActiveMark(null);
+        }}
+      >
+        {it.key === 'mark-em' && onFingerMark ? <em>{fingerExamples?.em[0] ?? 'F'}</em>
+          : it.key === 'mark-s' && fingerExamples ? <s>{fingerExamples.s[0]}</s>
+          : it.key === 'mark-u' && fingerExamples ? <u>{fingerExamples.u[0]}</u> : it.label}
+      </button>}</Tooltip>
+    );
+  });
+
+  if (layout === 'marks') return <div className="sim-mark-keys vkb-marks-popup" role="group" aria-label={tr({ zh: '指法记号', en: 'Finger notation' })}>{markButtons}</div>;
 
   return (
     <div>
@@ -981,10 +1019,10 @@ export default function CubeVirtualKeyboard({ pocket = false, target, onInput, e
           </div>
           <div className="vkb-row vkb-row-bottom">
             <button type="button" data-key="switch" className="vkb-fn vkb-key-btn">🌐</button>
-            <button type="button" data-key="marks-trigger" className="vkb-fn vkb-marks-trigger vkb-key-btn"
-              title={tr({ zh: '选择记号', en: 'Choose a mark' })}>
+            {layout === 'combined' && <Tooltip content={tr({ zh: '选择记号', en: 'Choose a mark' })}>{tip => <button {...tip} type="button" data-key="marks-trigger" className="vkb-fn vkb-marks-trigger vkb-key-btn"
+              aria-label={tr({ zh: '选择记号', en: 'Choose a mark' })}>
               ✎
-            </button>
+            </button>}</Tooltip>}
             <button type="button" data-key="tab" className="vkb-fn vkb-tab vkb-key-btn">Tab</button>
             <button type="button" data-key=" " className="vkb-space vkb-key-btn">space</button>
             <button type="button" data-key="enter" className="vkb-return vkb-key-btn">return</button>
@@ -1093,35 +1131,7 @@ export default function CubeVirtualKeyboard({ pocket = false, target, onInput, e
           data-site-surface="popover"
           style={{ left: marksPopupPos.left, top: marksPopupPos.top }}
         >
-          {MARK_ITEMS.filter(it => it.key === 'mark-push' ? !!getPushSuffix : onFingerMark
-            ? it.key !== 'mark-wavy' && markStates[it.key] !== 'hidden'
-            : enableMarks || typeof it.label === 'string').map(it => (
-            <button
-              type="button"
-              key={it.key}
-              className={`vkb-popup-item ${activeMark === it.key ? 'active' : ''}`}
-              title={onFingerMark && it.key === 'mark-s' ? tr({ zh: '中指', en: 'Middle finger' })
-                : onFingerMark && it.key === 'mark-em' ? tr({ zh: '拇指', en: 'Thumb' })
-                : onFingerMark && it.key === 'mark-u' ? tr({ zh: '指甲', en: 'Fingernail' }) : tr(it.tip)}
-              aria-label={onFingerMark && it.key === 'mark-s' ? tr({ zh: '中指', en: 'Middle finger' })
-                : onFingerMark && it.key === 'mark-em' ? tr({ zh: '拇指', en: 'Thumb' })
-                : onFingerMark && it.key === 'mark-u' ? tr({ zh: '指甲', en: 'Fingernail' }) : tr(it.tip)}
-              data-mk={it.key}
-              disabled={it.key === 'mark-push' && !pushSuffix || markStates[it.key] === 'disabled'}
-              aria-pressed={it.key === 'mark-push' ? !!pushSuffix?.marked : onFingerMark && (it.key === 'mark-s' || it.key === 'mark-em' || it.key === 'mark-u')
-                ? markStates[it.key] === 'selected' : undefined}
-              onPointerDown={e => e.preventDefault()}
-              onClick={() => {
-                handleMarkItem(it.key);
-                hideMarksPopup();
-                setActiveMark(null);
-              }}
-            >
-              {it.key === 'mark-em' && onFingerMark ? <em>{fingerExamples?.em[0] ?? 'F'}</em>
-                : it.key === 'mark-s' && fingerExamples ? <s>{fingerExamples.s[0]}</s>
-                : it.key === 'mark-u' && fingerExamples ? <u>{fingerExamples.u[0]}</u> : it.label}
-            </button>
-          ))}
+          {markButtons}
         </div>,
         document.body,
       )}
