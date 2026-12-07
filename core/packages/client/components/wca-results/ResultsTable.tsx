@@ -13,5 +13,5 @@ export function ResultPerson({id,name,isZh,country,showCountryName=false}:{id:st
   const iso2 = country || personFlagIso2(id);
   return <><PersonLink wcaId={id} name={name} isZh={isZh} flag={iso2 && <>
     <Flag iso2={iso2} spanClassName="country-flag" imgClassName="country-flag-ct"/>{' '}
-  </>}/>{iso2 && showCountryName && <> · {countryName(countryToIso2(iso2) || iso2,isZh)}</>}</>;
+  </>}/>{iso2 && showCountryName && <>{' '}{countryName(countryToIso2(iso2) || iso2,isZh)}</>}</>;
 }

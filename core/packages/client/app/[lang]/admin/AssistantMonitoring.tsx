@@ -266,7 +266,7 @@ export default function AssistantMonitoring() {
           <h4>{detail.answer && detail.status !== 'success' ? t('AI 回答（未完成）', 'Partial AI answer') : t('AI 回答', 'AI answer')}</h4>
           {detail.answer ? <SiteAssistantAnswerText result={{...detail.response, sources: detail.response?.sources ?? [], answer: detail.answer}} partial={detail.status !== 'success'}/>
             : <p>{t('暂无回答', 'No answer yet')}</p>}
-          {detail.response?.artifacts?.map((artifact, i) => <SiteAssistantResult key={i} artifact={artifact} lang={lang}/>)}
+          {detail.response?.artifacts?.map((artifact, i) => <SiteAssistantResult key={i} artifact={artifact} previous={detail.response?.artifacts?.[i-1]} lang={lang}/>)}
           {relatedPages.length > 0 && <details>
             <MoreToggle as="summary">{t('相关页面', 'Related pages')}</MoreToggle>
             <ul>{relatedPages.map(page => <li key={page.href}><AppLink href={page.href} prefetch={false}>{page.title}</AppLink></li>)}</ul>
