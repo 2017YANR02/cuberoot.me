@@ -5,9 +5,11 @@ import type { StackmatMicSource } from '@cuberoot/shared/timer/external/stackmat
 // Real App, timer/controller, repository and reconstruction UI. Only IndexedDB
 // IO, host radio and WebGL are replaced; this is not a physical GAN acceptance.
 import { activeTimerSolves, createTimerStoreData, type TimerPhase, type TimerStoreData } from '@cuberoot/shared/timer';
+import { buildReconText } from '@cuberoot/shared/timer/reconstruct/recon-text';
 import { cubeMove, SOLVED_3X3 } from '@cuberoot/puzzle-solvers/timer-333-cube';
 import { decodeGyroTrack } from '@cuberoot/shared/smart-cube/gyro-track';
 import { setHostViewportLayout, TIMER_WIDE_QUERY } from '@cuberoot/timer-ui';
+import { reconstructionAnalyzer } from '@cuberoot/timer-ui/reconstruct-analysis';
 import { act, useState, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -1112,6 +1114,14 @@ describe('installed App GAN lifecycle integration', () => {
   });
 
   it.each([false, true])('routes the live cube, saved recap and full report (wide=%s)', async (wide) => {
+    // JSDOM has no Worker. Compute the real notation on the test thread.
+    vi.spyOn(reconstructionAnalyzer, 'subscribe').mockImplementation((input, publish) => {
+      let active = true;
+      void buildReconText(input.text).then(text => {
+        if (active) publish({ text, reference: null, slotReference: null, status: 'complete' });
+      });
+      return () => { active = false; };
+    });
     await act(async () => { wideViewport = wide; mediaListeners.forEach(fn => fn()); });
     expect(container.querySelector('[aria-label="Live 3D smart-cube state"]')).not.toBeNull();
     await act(async () => move('R', 1_000));
@@ -1170,6 +1180,10 @@ describe('installed App GAN lifecycle integration', () => {
     expect(document.querySelector('[role="dialog"]')).not.toBeNull();
     await vi.waitFor(() => expect(document.body.textContent).toContain('Move stream (3)'), { timeout: 15_000 });
     expect(document.querySelector('[role="dialog"] h2')?.textContent).toBe('#1');
+    await vi.waitFor(async () => {
+      await settle();
+      expect(document.querySelector('[role="dialog"] .sml-diagram svg')).not.toBeNull();
+    }, { timeout: 5_000 });
     if (wide) {
       await act(async () => document.querySelector<HTMLButtonElement>('[data-history-action-id="solve.detail.close"]')!.click());
     } else {

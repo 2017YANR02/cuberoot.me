@@ -19,6 +19,17 @@ import { algCaseDetailHref, buildCaseSlugMap } from '@cuberoot/shared/recon/alg-
 
 type DiagramHost = { VisualCube: ComponentType<VisualCubeProps>; tr(labels: {zh: string; en: string}): string };
 
+export function ReconLineDiagramProvider({ scramble, text, enabled, children, host }: {
+  scramble: string;
+  text: string;
+  enabled: boolean;
+  host: DiagramHost;
+  children: (diagramAt: (line: number) => ReactNode, caseHrefAt: (line: number, colors: string) => string | undefined) => ReactNode;
+}) {
+  const { diagramAt, f2lLinks, libraryLinks } = useReconLineDiagrams(scramble, text, enabled, host);
+  return children(diagramAt, (line, key) => f2lLinks.get(line)?.get(key) ?? libraryLinks.get(line)?.get(key));
+}
+
 function CrossLineDiagram({ setup, cross, VisualCube, tr }: DiagramHost & { setup: string; cross: string | null }) {
   const facelets = useMemo(() => {
     const orientation = cross ? CUBE_ORIENTATIONS.find(option =>

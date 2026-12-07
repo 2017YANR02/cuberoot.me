@@ -393,6 +393,7 @@ const SITE_ORIGIN = 'https://cuberoot.me';
 const ReconstructModal = lazy(() => import('@cuberoot/timer-ui/reconstruct-modal'));
 const ReconstructActions = lazy(() => import('@cuberoot/timer-ui/reconstruct-actions'));
 const ReconstructReport = lazy(() => import('@cuberoot/timer-ui/reconstruct-report'));
+const InstalledReconLineDiagrams = lazy(() => import('./InstalledReconLineDiagrams'));
 const StageSolverDialog = lazy(() => import('./StageSolverDialog'));
 const SolveRecap = lazy(() => import('@cuberoot/timer-ui/solve-recap'));
 const MOBILE_EMBED_SURFACES = ['tools', 'account'] as const;
@@ -4235,6 +4236,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
 
   const reconstructionHost = {
     localize: <T,>(text: { en: T; zh: T }) => text[language],
+    LineDiagramProvider: InstalledReconLineDiagrams,
     renderCaseLink: (path: string, label: ReactNode, className: string) => renderToolsLink(path, label, { className }),
     writeClipboardText: host.writeClipboardText,
     replayUrl: communityAvailable ? async (solve: Solve) => {
