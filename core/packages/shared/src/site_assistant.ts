@@ -24,7 +24,11 @@ export const SITE_ASSISTANT_BODY_BYTES = 3_300_000;
 /** Saved attachments use an opaque ID and empty data; bytes are resolved only after owner authentication. */
 export interface AssistantImage { mediaType: 'image/png' | 'image/jpeg' | 'image/webp'; data: string; attachmentId?: string }
 export type AssistantErrorCode = 'conversation_full' | 'steering_full' | 'provider_unavailable' | 'provider_region_unavailable' | 'analysis_context_limit' | 'request_too_large' | 'invalid_image' | 'vision_unavailable' | 'login_required' | 'wca_link_required' | 'account_forbidden' | 'daily_limit' | 'busy' | 'verification_required' | 'source_verification_required' | 'timeout' | 'network' | 'model_unavailable' | 'model_output_invalid' | 'model_rate_limited' | 'source_unavailable' | 'unavailable';
-export interface AssistantSource { id: string; title: string; href: string; read: boolean }
+export interface AssistantSource {
+  id: string; title: string; href: string; read: boolean;
+  /** Scope of the executed statistics query and its dataset date, when known. */
+  statistics?: { basis: string; dataDate?: string };
+}
 /** Render only adapter-verified source metadata. Never apply this to model-authored links. */
 export function isAssistantSourceHref(href: string): boolean {
   if (href.length > 2000 || /[\\\s\u0000-\u001f]/.test(href)) return false;
@@ -38,6 +42,10 @@ export function isAssistantSourceHref(href: string): boolean {
 }
 export interface AssistantTable {
   kind: 'table'; title: string; columns: string[]; rows: string[][];
+  /** Profile whose results this table contains, even when its rows are events. */
+  titleHref?: string;
+  /** Represented country at the time of a result, aligned with the rows. */
+  personCountries?: Array<string | null>;
   /** One canonical source link for each row, supplied by the data adapter. */
   links?: string[];
   /** Additional canonical links by row and column; null supplies no cell-specific link. */
@@ -342,6 +350,7 @@ export function assistantOpenTarget(question:string):string|undefined {
   return command.exec(scene[2])?.[1];
 }
 export interface AssistantAnswer {
+  clarificationOptions?: Array<{ label: string; reply: string }>;
   navigation?: 'choose' | 'link' | 'open';
   answer: string; sources: AssistantSource[]; artifacts?: AssistantArtifact[];
   /** Verified destinations selected from site catalogs or public data adapters. */

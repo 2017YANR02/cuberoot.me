@@ -1996,7 +1996,7 @@ export const PLACE_CITY_ZH: Record<string, string> = {
   "MX:zapopan": "萨波潘",
   "MY:bandarseriiskandar": "班达斯里伊斯坎达",
   "MY:bangi": "万宜",
-  "MY:bayanlepas": "峇央峇鲁",
+  "MY:bayanlepas": "峇六拜",
   "MY:bukitjalil": "武吉加里尔",
   "MY:bukitmertajam": "大山脚",
   "MY:cyberjaya": "赛城",

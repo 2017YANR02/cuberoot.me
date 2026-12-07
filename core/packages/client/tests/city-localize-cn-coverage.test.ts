@@ -18,6 +18,11 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..'); // packages/cl
 const DATA = join(ROOT, '..', '..', '..', 'stats', 'all_upcoming_comps.json'); // 仓库根 stats/
 
 describe('city-localize administrative suffixes', () => {
+  it('preserves already translated city names and distinguishes states from their capitals', () => {
+    expect(localizeCity('首尔', true, 'KR')).toBe('首尔');
+    expect(localizeCity('Babylon, New York', true, 'US')).toBe('巴比伦，纽约州');
+    expect(localizeCity('Bayan Lepas, Penang', true, 'MY')).toBe('峇六拜，槟城');
+  });
   it('reuses the base city translation when a Swiss canton code is appended', () => {
     expect(localizeCity('La Tour-de-Peilz (VD)', true, 'CH')).toBe('拉图尔德佩勒');
   });

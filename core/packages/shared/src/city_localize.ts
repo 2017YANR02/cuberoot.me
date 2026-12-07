@@ -9,6 +9,7 @@ import { PLACE_CITY_ZH, PLACE_ADMIN_ZH } from './data/place_zh';
 // 手维护补充表(覆盖层 / 无 iso2 调用时的兜底 / 台湾等 CN_PLACE_ZH 未覆盖处)。
 const CITY_ZH: Record<string, string> = {
   'Monaco': '摩纳哥',
+  'Stryków': '斯特雷库夫',
   'Airdrie': '艾尔德里',
   'North Lanarkshire': '北拉纳克郡',
   'Asker': '阿斯克尔',
@@ -124,7 +125,16 @@ export function normalizeCityKey(city: string): string {
 
 // 单段译:第 1 段=城市,其余=行政区。生成字典(按国家 scope)优先,再回退手维护表。
 function translateSeg(seg: string, idx: number, I: string): string {
-  const k = `${I}:${normSeg(seg)}`;
+  // A translated label or native-script-only city must never match an empty
+  // transliteration key from a different city in the same country.
+  const normalized = normSeg(seg);
+  if (!normalized) return seg;
+  if (I === 'MY' && normalized === 'penang') return '槟城';
+  if (idx > 0 && I === 'US') {
+    if (normalized === 'newyork') return '纽约州';
+    if (normalized === 'washington') return '华盛顿州';
+  }
+  const k = `${I}:${normalized}`;
   // 瑞士等地常把州缩写写在城市后面:`La Tour-de-Peilz (VD)`。生成表存的是城市本名,
   // 查整串会变成 latourdepeilzvd 而漏掉已有的 latourdepeilz;只对 2~3 位大写行政缩写
   // 做第二次查找,不碰 `(Vicenza)` 这类真正参与地名消歧的括号内容。
