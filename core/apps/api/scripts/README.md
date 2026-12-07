@@ -144,9 +144,10 @@ to a dedicated directory under `.local-data/`; set `SITE_ASSISTANT_KNOWLEDGE_ENA
 when the local vector index is absent (public lexical retrieval remains available).
 
 In the client's ignored `.env.local`, set `LOCAL_DOMAINS=site-assistant` and
-`LOCAL_API_PORT=3002`, preserving any other local domains. Also set
-`NEXT_PUBLIC_SITE_ASSISTANT_API_ORIGIN=http://localhost:3002` for the direct streaming
-request (development only); this does not redirect authentication or other API domains.
+`LOCAL_API_PORT_SITE_ASSISTANT=3002`, preserving any other local domains. This routes
+provider discovery, message submission, conversation reads and streaming to the same
+local API. To specify a different browser-accessible origin, set
+`NEXT_PUBLIC_SITE_ASSISTANT_API_ORIGIN` instead. Both configurations apply only in development.
 Apply `0294_assistant_message_shares.sql` and `0325_assistant_share_versions.sql` to
 the isolated database when testing share snapshots. Reload the Next config
 so its rewrites update. Responses include `X-Assistant-Backend: local`; `/health`
