@@ -38,6 +38,8 @@ const backPreview = Capacitor.isPluginAvailable('BackPreview')
   : undefined;
 const hasTimerMenu = isIos && Capacitor.isPluginAvailable('TimerMenu');
 if (hasTimerMenu) void initializeTimerMenuAnchors();
+const localWebsiteOrigin = import.meta.env.DEV && location.origin === 'http://127.0.0.1:1420'
+  ? 'http://127.0.0.1:3000' : undefined;
 
 
 export const capacitorHost: InstalledAppHost = {
@@ -45,6 +47,7 @@ export const capacitorHost: InstalledAppHost = {
   focusManualScrambleInput: hasTimerMenu ? focusManualScrambleInput : undefined,
   nativeTimerEventMenu: hasTimerMenu ? presentTimerMenu : undefined,
   videoReviewProcessing: isIos || platform === 'android' ? nativeVideoReview : undefined,
+  accountPreviewOrigin: localWebsiteOrigin,
   videoReviewOrigin: import.meta.env.DEV && location.hostname === '127.0.0.1' ? 'http://127.0.0.1:3000' : undefined,
   uuRemote,
   addNotificationOpenListener,

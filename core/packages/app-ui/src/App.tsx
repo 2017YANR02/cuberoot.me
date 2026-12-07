@@ -410,12 +410,16 @@ const TOOLS_PRELOAD_DELAY_MS = 250;
 const repository = new TimerRepository(new IndexedDbTimerStoreDriver());
 const netRecordingOutbox = new NetRecordingOutbox(({ context, solve }) => repository.saveNetSolve(context.sessionId, solve), createNetOutboxStorage());
 
-type AccountDetailPage = Extract<AccountPage, 'profile' | 'security' | 'membership' | 'notifications'>;
+type AccountDetailPage = Extract<AccountPage, 'profile' | 'security' | 'membership' | 'notifications' | 'competition-announcements'>;
 type AccountDocument = { frame: Window; id: string; contentReady: boolean; page?: AccountDetailPage };
 type ParkedAccountFrame = { page: AccountDetailPage; revision: number; src: string; override: string | null };
 
+function isNotificationsAccountPage(page: AccountPage) {
+  return page === 'notifications' || page === 'competition-announcements';
+}
+
 function isAccountDetailsPage(page: AccountPage): page is AccountDetailPage {
-  return page === 'security' || page === 'membership' || page === 'profile' || page === 'notifications';
+  return page === 'security' || page === 'membership' || page === 'profile' || isNotificationsAccountPage(page);
 }
 
 type AppView = 'timer' | 'tools' | 'account' | 'history' | 'settings' | 'appearance';
@@ -442,6 +446,10 @@ function accountUrl(language: SupportedLanguage, view?: 'delete' | 'signin'): st
 }
 
 export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark?: ReactNode }) {
+  const accountWebOrigin = host.accountPreviewOrigin ?? SITE_ORIGIN;
+  const webSurfaceOrigin = useCallback((surface: MobileEmbedSurface) => (
+    surface === 'account' ? accountWebOrigin : SITE_ORIGIN
+  ), [accountWebOrigin]);
   const communityAvailability = useInstalledCommunityAvailability(host.generativeAiDisabled === true, SITE_ORIGIN);
   const communityAvailable = communityAvailability === true;
   const communityAvailableRef = useRef(communityAvailable);
@@ -690,7 +698,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     tools: null,
   });
   const webLastHrefRef = useRef<Record<MobileEmbedSurface, string>>({
-    account: SITE_ORIGIN,
+    account: accountWebOrigin,
     tools: SITE_ORIGIN,
   });
   const webHandshakeRetryRef = useRef<Record<MobileEmbedSurface, (() => void) | null>>({
@@ -787,9 +795,12 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     ? siteRouteUrl(language, toolsEntryRoute)
     : siteUrl(language), language);
   const accountEntryLocale = accountFrameLocale ?? language;
-  const accountEntryUrl = useCallback((page: AccountDetailPage) => installedWebEntryUrl(page === 'membership' || page === 'notifications'
-    ? siteRouteUrl(accountEntryLocale, `/${page}`)
-    : accountUrl(accountEntryLocale, page === 'security' ? 'signin' : undefined), accountEntryLocale), [accountEntryLocale]);
+  const accountEntryUrl = useCallback((page: AccountDetailPage) => {
+    const route = page === 'competition-announcements' ? '/notifications?settings=competition'
+      : page === 'membership' || page === 'notifications' ? `/${page}` : null;
+    const entry = route ?? (page === 'security' ? '/account?view=signin' : '/account');
+    return installedWebEntryUrl(new URL(entry, accountWebOrigin).href, accountEntryLocale);
+  }, [accountEntryLocale, accountWebOrigin]);
   const accountWebUrl = accountEntryUrl(accountFramePage);
   const auth = host.useAuth(language);
   const accountAvatar = useMemo(() => sessionAvatarUrl(auth.session?.user, SITE_ORIGIN, false), [auth.session?.user]);
@@ -2004,15 +2015,16 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         shellNavigation: surface === 'tools',
         inlineAccountSettings: surface === 'account' ? true : undefined,
         accountDetailNavigation: surface === 'account' ? true : undefined,
-        appearance: surface === 'tools' || accountInlineSettingsRef.current ? appearanceRef.current ?? undefined : undefined,
+        appearance: surface === 'tools' || host.accountPreviewOrigin || accountInlineSettingsRef.current
+          ? appearanceRef.current ?? undefined : undefined,
         appleMembership: Boolean(host.appleMembership),
         googleMembership: Boolean(host.googleMembership),
         webMembership: Boolean(host.webMembership),
         bluetooth: surface === 'tools' && Boolean(host.createBleTransport),
         chrome: embeddedChromeRef.current,
-      }), SITE_ORIGIN,
+      }), webSurfaceOrigin(surface),
     );
-  }, [host.appleMembership, host.googleMembership, host.webMembership, host.createBleTransport, toolsUid]);
+  }, [host.accountPreviewOrigin, host.appleMembership, host.googleMembership, host.webMembership, host.createBleTransport, toolsUid, webSurfaceOrigin]);
 
   useEffect(() => {
     toolsHandoff.current = null;
@@ -2031,14 +2043,14 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     clearWebSurfaceHandshake(surface);
     webBridgeReadyRef.current[surface] = true;
     if (appearanceRef.current && (surface === 'tools' || accountInlineSettingsRef.current)) webFrameRefs.current[surface]?.contentWindow?.postMessage(
-      mobileEmbedAppearanceMessage(surface, appearanceRef.current), SITE_ORIGIN,
+      mobileEmbedAppearanceMessage(surface, appearanceRef.current), webSurfaceOrigin(surface),
     );
     webSurfaceLoadedRef.current[surface] = true;
     setWebSurfaceStatus((current) => (
       current[surface] === 'ready' || (surface === 'account' && current.account === 'error')
         ? current : { ...current, [surface]: 'ready' }
     ));
-  }, [clearWebSurfaceHandshake]);
+  }, [clearWebSurfaceHandshake, webSurfaceOrigin]);
 
   const clearAccountSyncTimeout = useCallback(() => {
     if (accountSyncTimeoutRef.current !== null) window.clearTimeout(accountSyncTimeoutRef.current);
@@ -2086,7 +2098,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       && document.frame === webFrameRefs.current.account?.contentWindow
       && accountEntryUrl(document.page) === webLastHrefRef.current.account;
 
-    if (isAccountDetailsPage(page) && page !== 'notifications' && accountFramePage !== 'notifications' && (page === 'membership') !== (accountFramePage === 'membership')) {
+    if (isAccountDetailsPage(page) && !isNotificationsAccountPage(page) && !isNotificationsAccountPage(accountFramePage) && (page === 'membership') !== (accountFramePage === 'membership')) {
       const parked = parkedAccountSessionRef.current;
       const savedFrame = parkedAccountFrame;
       if (reusable && document && token) {
@@ -2121,7 +2133,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       }
     }
 
-    if (reusable && document && isAccountDetailsPage(page) && page !== 'notifications' && accountFramePage !== 'notifications') {
+    if (reusable && document && isAccountDetailsPage(page) && !isNotificationsAccountPage(page) && !isNotificationsAccountPage(accountFramePage)) {
       if (document.page === page) {
         accountPageRef.current = page;
         setAccountPage(page);
@@ -2138,7 +2150,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         accountCachedRouteRef.current = { page, timeout };
         document.frame.postMessage({
           type: 'cuberoot:mobile:embedded-account-switch', surface: 'account', documentId: document.id, page,
-        }, SITE_ORIGIN);
+        }, accountWebOrigin);
       }
       return;
     }
@@ -2147,7 +2159,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     setAccountPage(page);
     // Keep the trusted account frame available for explicit web-session cleanup on sign-out.
     if (isAccountDetailsPage(page)) loadAccountDetails(page);
-  }, [accountDetailsReady, accountEntryUrl, accountFramePage, accountWebUrl, auth.refreshAccountSession,
+  }, [accountDetailsReady, accountEntryUrl, accountFramePage, accountWebOrigin, accountWebUrl, auth.refreshAccountSession,
     clearAccountCachedRoute, clearAccountSyncTimeout, connection, loadAccountDetails, parkedAccountFrame,
     webSurfaceReloadUrl.account, webSurfaceRevision.account, webSurfaceStatus.account]);
 
@@ -2169,14 +2181,14 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     const fallbackUrl = surface === 'tools' ? toolsWebUrl : accountWebUrl;
     let nextUrl = webLastHrefRef.current[surface] || fallbackUrl;
     try {
-      if (new URL(nextUrl).origin !== SITE_ORIGIN) nextUrl = fallbackUrl;
+      if (new URL(nextUrl).origin !== webSurfaceOrigin(surface)) nextUrl = fallbackUrl;
     } catch {
       nextUrl = fallbackUrl;
     }
     setWebSurfaceStatus((current) => ({ ...current, [surface]: 'loading' }));
     setWebSurfaceReloadUrl((current) => ({ ...current, [surface]: nextUrl }));
     setWebSurfaceRevision((current) => ({ ...current, [surface]: current[surface] + 1 }));
-  }, [accountWebUrl, clearAccountSyncTimeout, clearWebSurfaceHandshake, toolsWebUrl]);
+  }, [accountWebUrl, clearAccountSyncTimeout, clearWebSurfaceHandshake, toolsWebUrl, webSurfaceOrigin]);
 
   // Retry a transient homepage load once, including failures during background preload.
   const toolsHomeRetryUsed = useRef(false);
@@ -2352,8 +2364,8 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       setWebSurfaceStatus(current => ({ ...current, account: 'error' }));
       announce(copy.authError);
     }, MOBILE_EMBED_WEB_SESSION_ACK_TIMEOUT_MS);
-    frame.postMessage(mobileEmbedWebSessionMessage(pending.ticket, requestId), SITE_ORIGIN);
-  }, [announce, auth.issueWebSessionTicket, auth.session?.token, clearAccountSyncTimeout, connection, copy.authError]);
+    frame.postMessage(mobileEmbedWebSessionMessage(pending.ticket, requestId), accountWebOrigin);
+  }, [accountWebOrigin, announce, auth.issueWebSessionTicket, auth.session?.token, clearAccountSyncTimeout, connection, copy.authError]);
 
   useEffect(() => {
     if (toolsAuthStatus?.status !== 'loading') return;
@@ -2387,12 +2399,12 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     authSessionRef.current = null;
     webFrameRefs.current.account?.contentWindow?.postMessage(
       mobileEmbedAuthClearMessage(),
-      SITE_ORIGIN,
+      accountWebOrigin,
     );
     webFrameRefs.current.tools?.contentWindow?.postMessage(mobileEmbedAuthClearMessage(undefined, 'tools'), SITE_ORIGIN);
     await auth.logout();
     navigateAccount('home');
-  }, [auth.logout, clearAccountCachedRoute, clearAccountSyncTimeout, navigateAccount]);
+  }, [accountWebOrigin, auth.logout, clearAccountCachedRoute, clearAccountSyncTimeout, navigateAccount]);
   logoutEverywhereRef.current = logoutEverywhere;
 
   const selectPrimaryView = useCallback((next: PrimaryView) => {
@@ -2527,18 +2539,20 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
 
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
-      if (event.origin !== SITE_ORIGIN) return;
       const accountFrame = webFrameRefs.current.account;
-      const accountSource = Boolean(accountFrame && event.source === accountFrame.contentWindow);
+      const toolsFrame = webFrameRefs.current.tools?.contentWindow;
+      const accountSource = event.origin === accountWebOrigin && Boolean(accountFrame?.contentWindow && event.source === accountFrame.contentWindow);
+      const parkedAccountSource = event.origin === accountWebOrigin && parkedAccountSessionRef.current?.document.frame === event.source;
+      const toolsSource = event.origin === SITE_ORIGIN && Boolean(toolsFrame && event.source === toolsFrame);
+      if (!accountSource && !parkedAccountSource && !toolsSource) return;
       const authClear = decodeMobileEmbedAuthClear(event.data);
       const explicitAuthClear = authClear?.reason === 'user-action';
-      const toolsFrame = webFrameRefs.current.tools?.contentWindow;
-      if (authClear?.surface === 'tools' && toolsFrame && event.source === toolsFrame && viewRef.current === 'tools' && explicitAuthClear) {
+      if (authClear?.surface === 'tools' && toolsSource && viewRef.current === 'tools' && explicitAuthClear) {
         if (authSessionRef.current) void logoutEverywhereRef.current();
         return;
       }
       if (authClear && authClear.surface !== 'account') return;
-      if (authClear && parkedAccountSessionRef.current?.document.frame === event.source) {
+      if (authClear && parkedAccountSource) {
         parkedAccountSessionRef.current = null;
         setParkedAccountFrame(null);
         return;
@@ -2549,7 +2563,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         const page = event.data.page;
         if ((accountPageRef.current === 'membership' || page === 'membership')
           && (accountPageRef.current !== 'membership' || page !== 'membership'
-            || event.data.href !== installedWebEntryUrl(siteRouteUrl(accountEntryLocale, '/membership'), accountEntryLocale))) return;
+            || event.data.href !== accountEntryUrl('membership'))) return;
         accountDocument.contentReady = true;
         if (page === 'membership') accountDocument.page = page;
         if (page === 'profile' || page === 'security') {
@@ -2630,7 +2644,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         if (!frame || event.source !== frame.contentWindow) return;
         const session = authSessionRef.current;
         const reply = (result: object) => frame.contentWindow?.postMessage({ ...result,
-          type: `${purchase.type}-result`, requestId: purchase.requestId }, SITE_ORIGIN);
+          type: `${purchase.type}-result`, requestId: purchase.requestId }, webSurfaceOrigin(purchase.surface));
         if (!session || session.user.uid !== purchase.expectedUid) {
           reply({ status: 'error' }); return;
         }
@@ -2645,7 +2659,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       const management = decodeMobileEmbedAccountManage(event.data);
       if (accountSource && management) {
         const reply = (ok: boolean) => accountFrame?.contentWindow?.postMessage(
-          mobileEmbedAccountManageResultMessage(ok, management.requestId), SITE_ORIGIN,
+          mobileEmbedAccountManageResultMessage(ok, management.requestId), accountWebOrigin,
         );
         if (accountManagementRequestRef.current) { reply(false); return; }
         accountManagementRequestRef.current = management.requestId;
@@ -2730,7 +2744,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       let destination: URL;
       try {
         destination = new URL(navigation.href);
-        if (destination.origin !== SITE_ORIGIN) return;
+        if (destination.origin !== webSurfaceOrigin(navigation.surface)) return;
       } catch {
         return;
       }
@@ -2799,6 +2813,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     announce,
     accountEntryLocale,
     accountEntryUrl,
+    accountWebOrigin,
     auth.login,
     auth.loading,
     auth.busy,
@@ -2820,6 +2835,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     openAppAppearance,
     host,
     syncAccountWebSession,
+    webSurfaceOrigin,
   ]);
 
   useEffect(() => {
@@ -2963,7 +2979,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       if (action === 'embedded-back' && (current === 'tools' || current === 'account')) {
         webFrameRefs.current[current]?.contentWindow?.postMessage(
           mobileEmbedBackMessage(current),
-          SITE_ORIGIN,
+          webSurfaceOrigin(current),
         );
         return;
       }
@@ -3008,7 +3024,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       active = false;
       void removeListener?.();
     };
-  }, [announce, closeHistorySolveDetail, copy.finishAttemptFirst, host, navigateAccount, returnToolsToHome]);
+  }, [announce, closeHistorySolveDetail, copy.finishAttemptFirst, host, navigateAccount, returnToolsToHome, webSurfaceOrigin]);
 
   useEffect(() => {
     const onFullscreenChange = () => setFullscreen(Boolean(document.fullscreenElement));
@@ -3887,19 +3903,19 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       setAppearance(next);
       for (const surface of MOBILE_EMBED_SURFACES) {
         if (webBridgeReadyRef.current[surface] && (surface === 'tools' || accountInlineSettingsRef.current)) {
-          webFrameRefs.current[surface]?.contentWindow?.postMessage(mobileEmbedAppearanceMessage(surface, next), SITE_ORIGIN);
+          webFrameRefs.current[surface]?.contentWindow?.postMessage(mobileEmbedAppearanceMessage(surface, next), webSurfaceOrigin(surface));
         }
       }
       if (storeRef.current?.settings.theme !== next.theme || storeRef.current?.settings.language !== next.locale) {
         updateSettings({ theme: next.theme, language: next.locale });
       }
     } catch { announce(copy.actionFailed); }
-  }, [announce, copy.actionFailed, updateSettings]);
+  }, [announce, copy.actionFailed, updateSettings, webSurfaceOrigin]);
 
   useEffect(() => {
     const receiveAccountAppearance = (event: MessageEvent) => {
       const accountWindow = webFrameRefs.current.account?.contentWindow;
-      if (event.origin !== SITE_ORIGIN || !accountWindow || event.source !== accountWindow
+      if (event.origin !== accountWebOrigin || !accountWindow || event.source !== accountWindow
         || !accountInlineSettingsRef.current || viewRef.current !== 'account' || !isAccountDetailsPage(accountPageRef.current)) return;
       const change = decodeMobileEmbedAppearance(event.data);
       if (change?.surface !== 'account' || JSON.stringify(change.preferences) === JSON.stringify(appearanceRef.current)) return;
@@ -3907,7 +3923,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     };
     window.addEventListener('message', receiveAccountAppearance);
     return () => window.removeEventListener('message', receiveAccountAppearance);
-  }, [updateAppAppearance]);
+  }, [accountWebOrigin, updateAppAppearance]);
 
   const updateWcaSourceSettings = useCallback((
     patch: Partial<TimerWcaSourceSettings>,
@@ -5947,6 +5963,7 @@ children: <>
                   <strong>{accountPage === 'security'
                     ? ({ zh: '账号与安全', en: 'Account & security' })[language]
                     : accountPage === 'notifications' ? ({ zh: '消息', en: 'Notifications' })[language]
+                    : accountPage === 'competition-announcements' ? copy.competitionAnnouncements
                     : accountPage === 'membership' ? ({ zh: '订阅 Pro', en: 'Subscribe to Pro' })[language]
                       : ({ zh: '我的空间', en: 'My space' })[language]}</strong>
                 </header>

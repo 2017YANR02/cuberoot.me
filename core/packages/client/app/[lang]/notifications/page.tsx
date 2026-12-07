@@ -19,6 +19,7 @@ import { Tooltip } from '@/components/Tooltip';
 import SettingsDialog from '@/components/SettingsDialog';
 import { useT } from '@/hooks/useT';
 import { useAuthUser, authActions } from '@/lib/auth-store';
+import { useInstalledAccountDetailNavigation } from '@/lib/installed-shell-navigation';
 import {
   fetchNotifications, markNotificationsRead, fetchEmailNotifyPref, setEmailNotifyPref,
   type SiteNotification, type NotificationKind,
@@ -84,16 +85,21 @@ export default function NotificationsPage() {
 
 function NotificationsContent() {
   const t = useT();
+  const appOwnsHeader = useInstalledAccountDetailNavigation();
 
   const user = useAuthUser();
   const login = authActions.login;
-  const [mounted, setMounted] = useState(false);
+  const [mode, setMode] = useState<'loading' | 'inbox' | 'competition'>('loading');
+  const mounted = mode !== 'loading';
+  const competitionOnly = mode === 'competition';
   const [items, setItems] = useState<SiteNotification[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [emailNotify, setEmailNotify] = useState<boolean | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
-  useEffect(() => { setMounted(true); }, []);
+  useEffect(() => {
+    setMode(new URLSearchParams(window.location.search).get('settings') === 'competition' ? 'competition' : 'inbox');
+  }, []);
 
   const [query, setQuery] = useState('');
   const term = query.trim();
@@ -143,7 +149,7 @@ function NotificationsContent() {
   const matchingKinds = Object.keys(KIND_ICON).filter(k =>
     kindText(k as NotificationKind).toLowerCase().includes(term.toLowerCase())).join(',');
   useEffect(() => {
-    if (!user || !mounted) return;
+    if (!user || !mounted || competitionOnly) return;
     let active = true;
     setErr(null);
     setLoading(true);
@@ -194,12 +200,12 @@ function NotificationsContent() {
       document.removeEventListener('visibilitychange', refresh);
       window.removeEventListener('focus', refresh);
     };
-  }, [user, mounted, term, matchingKinds, before]);
+  }, [user, mounted, term, matchingKinds, before, competitionOnly]);
 
   useEffect(() => {
-    if (!user || !mounted) return;
+    if (!user || !mounted || competitionOnly) return;
     fetchEmailNotifyPref().then(setEmailNotify).catch(() => {});
-  }, [user, mounted]);
+  }, [user, mounted, competitionOnly]);
 
   // 乐观切换:失败回滚,免开关卡在错的位置。
   async function toggleEmail(next: boolean) {
@@ -215,20 +221,25 @@ function NotificationsContent() {
 
   if (!mounted) return <div className="ntf-page" />;
 
+  const settingsButton = user && !competitionOnly && <Tooltip content={t('消息设置', 'Notification settings')}>
+    {(tip) => <button {...tip} type="button" className="ntf-settings-button"
+      aria-label={t('消息设置', 'Notification settings')}
+      aria-expanded={settingsOpen} aria-haspopup="dialog"
+      onClick={() => setSettingsOpen(open => !open)}>
+      <Settings size={19} aria-hidden="true" />
+    </button>}
+  </Tooltip>;
+  const search = <SearchInput className="ntf-search" withSearchIcon value={query} debounceMs={220}
+    onChange={value => { setBefore(undefined); setHasMore(false); setQuery(value); }}
+    placeholder={t('搜索消息', 'Search notifications')} ariaLabel={t('搜索消息', 'Search notifications')} />;
+
   return (
-    <div className="ntf-page">
-      <header className="ntf-header page-back-heading">
+    <div className="ntf-page" data-app-inbox={appOwnsHeader ? '' : undefined}>
+      {!appOwnsHeader && <header className="ntf-header page-back-heading">
         <PageBackLink className="ntf-back" />
-        <h1 className="ntf-title">{t('消息', 'Notifications')}</h1>
-        {user && <Tooltip content={t('消息设置', 'Notification settings')}>
-          {(tip) => <button {...tip} type="button" className="ntf-settings-button"
-            aria-label={t('消息设置', 'Notification settings')}
-            aria-expanded={settingsOpen} aria-haspopup="dialog"
-            onClick={() => setSettingsOpen(open => !open)}>
-            <Settings size={19} aria-hidden="true" />
-          </button>}
-        </Tooltip>}
-      </header>
+        <h1 className="ntf-title">{competitionOnly ? t('比赛公示通知', 'Competition announcements') : t('消息', 'Notifications')}</h1>
+        {settingsButton}
+      </header>}
 
       {!user ? (
         <div className="ntf-login">
@@ -240,7 +251,7 @@ function NotificationsContent() {
             <LogIn size={15} /> {t('登录', 'Sign in')}
           </button>
         </div>
-      ) : (
+      ) : competitionOnly ? <CompetitionPreferences showHeading={false} /> : (
         <>
           {settingsOpen && <SettingsDialog label={t('消息设置', 'Notification settings')} onClose={() => setSettingsOpen(false)}>
           <h2 className="ntf-settings-title">{t('消息设置', 'Notification settings')}</h2>
@@ -257,9 +268,7 @@ function NotificationsContent() {
           <RecordPreferences key={user.uid ?? user.wcaId} />
           <CompetitionPreferences key={`competitions:${user.uid ?? user.wcaId}`} />
           </SettingsDialog>}
-          <SearchInput className="ntf-search" withSearchIcon value={query} debounceMs={220}
-            onChange={value => { setBefore(undefined); setHasMore(false); setQuery(value); }}
-            placeholder={t('搜索消息', 'Search notifications')} ariaLabel={t('搜索消息', 'Search notifications')} />
+          {appOwnsHeader ? <div className="ntf-app-controls">{search}{settingsButton}</div> : search}
           {err && <div className="ntf-error">{err}</div>}
           {!items && !err && <ContentSkeleton variant="list" />}
           {items && items.length === 0 && (

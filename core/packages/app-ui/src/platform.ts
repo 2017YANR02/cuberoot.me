@@ -129,6 +129,8 @@ export interface InstalledAppHost {
   /** Local website used by the simulator live-reload host. */
   videoReviewProcessing?: import('@cuberoot/timer-ui/video/review').NativeReviewProcessing;
   videoReviewOrigin?: string;
+  /** Loopback website origin supplied by the Mobile live preview host. */
+  accountPreviewOrigin?: string;
   addNotificationOpenListener?(listener: (value: import('@cuberoot/shared/notification-push').NotificationOpen) => void): Promise<InstalledAppListener>;
   uuRemote?: import('./uu-remote').UURemoteClient;
   watchTimer?: import('./watch-timer').WatchTimerPort;

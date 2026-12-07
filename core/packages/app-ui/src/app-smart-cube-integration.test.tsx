@@ -472,10 +472,40 @@ describe('installed App GAN lifecycle integration', () => {
     expect(retriedFrame.closest('section')?.hidden).toBe(true);
   });
 
-  it.each(['account button', 'system notification'])('opens the complete inbox with the native session via %s', async entry => {
+  it('opens device competition announcements from the signed-out account home', async () => {
+    await act(async () => container.querySelector<HTMLButtonElement>('.primary-nav button[aria-label="Me"]')!.click());
+    const openAnnouncements = async () => {
+      const entry = [...container.querySelectorAll<HTMLButtonElement>('.installed-account-action')]
+        .find(button => button.textContent?.trim() === 'Competition announcements')!;
+      await act(async () => entry.click());
+    };
+    const notificationSwitch = () => container.querySelector<HTMLButtonElement>('[role="switch"][aria-label="Receive system notifications"]')!;
+    await openAnnouncements();
+    expect(container.querySelector('.installed-account h1')?.textContent).toBe('Competition announcements');
+    expect(container.querySelector('.web-surface--account iframe')).toBeNull();
+    expect(notificationSwitch().getAttribute('aria-checked')).toBe('true');
+    await act(async () => notificationSwitch().click());
+    await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="Back to My account"]')!.click());
+    await openAnnouncements();
+    expect(notificationSwitch().getAttribute('aria-checked')).toBe('false');
+  });
+
+  it.each([
+    { label: 'Notifications', route: '/en/notifications' },
+    { label: 'System notification', route: '/en/notifications' },
+    { label: 'Competition announcements', route: '/en/notifications?settings=competition' },
+    { label: 'My space', route: '/en/account', preview: true },
+    { label: 'Account & security', route: '/en/account?view=signin', preview: true },
+    { label: 'Subscribe to Pro', route: '/en/membership', preview: true },
+    { label: 'Notifications', route: '/en/notifications', preview: true },
+    { label: 'Competition announcements', route: '/en/notifications?settings=competition', preview: true },
+  ])('opens $label with the native session ($route, preview: $preview)', async ({ label, route, preview }) => {
     const issueWebSessionTicket = vi.fn(async () => ({ ticket: 'a'.repeat(43), expiresIn: 90 }));
     let tap: Parameters<NonNullable<InstalledAppHost['addNotificationOpenListener']>>[0] | undefined;
+    const siteOrigin = 'https://cuberoot.me';
+    const accountOrigin = preview ? 'http://127.0.0.1:3000' : siteOrigin;
     const accountHost: InstalledAppHost = { ...host, getNetworkStatus: async () => true,
+      accountPreviewOrigin: preview ? accountOrigin : undefined,
       addNotificationOpenListener: async listener => { tap = listener; return { remove: async () => {} }; },
       useAuth: () => ({ ...host.useAuth('en'), issueWebSessionTicket,
         session: { token: 'test-session', user: {
@@ -484,24 +514,31 @@ describe('installed App GAN lifecycle integration', () => {
       }),
     };
     await act(async () => root.render(<App host={accountHost} />));
-    if (entry === 'account button') {
+    if (label !== 'System notification') {
       await act(async () => container.querySelector<HTMLButtonElement>('.primary-nav button[aria-label="Me"]')!.click());
-      const inbox = [...container.querySelectorAll<HTMLButtonElement>('.installed-account-action')]
-        .find(button => button.textContent?.trim() === 'Notifications')!;
-      await act(async () => inbox.click());
+      const button = [...container.querySelectorAll<HTMLButtonElement>('.installed-account-action, .installed-account-membership')]
+        .find(button => button.textContent?.trim() === label)!;
+      await act(async () => button.click());
+      expect(container.querySelector('.installed-account-detail-header strong')?.textContent).toBe(label);
     } else {
       await act(async () => tap!({ kind: 'inbox', link: '/notifications', notificationId: '42', recipientUid: '7' }));
     }
     const frame = container.querySelector<HTMLIFrameElement>('.web-surface--account iframe')!;
-    expect(new URL(frame.src).pathname).toBe('/en/notifications');
+    expect(frame.src).toBe(accountOrigin + route);
     expect(frame.getAttribute('aria-hidden')).toBe('true');
     const post = vi.spyOn(frame.contentWindow!, 'postMessage');
-    const send = (data: object) => act(async () => window.dispatchEvent(new MessageEvent('message', {
-      origin: 'https://cuberoot.me', source: frame.contentWindow, data,
+    const send = (data: object, origin = accountOrigin) => act(async () => window.dispatchEvent(new MessageEvent('message', {
+      origin, source: frame.contentWindow, data,
     })));
-    await send({ type: 'cuberoot:mobile:navigation', surface: 'account', href: frame.src, depth: 0 });
-    const handoff = post.mock.calls.find(([data]) => data.type === 'cuberoot:mobile:web-session')?.[0];
+    const navigation = { type: 'cuberoot:mobile:navigation', surface: 'account', href: frame.src, depth: 0 };
+    if (preview) {
+      await send(navigation, siteOrigin);
+      expect(post.mock.calls.some(([data]) => data.type === 'cuberoot:mobile:web-session')).toBe(false);
+    }
+    await send(navigation);
+    const [handoff, targetOrigin] = post.mock.calls.find(([data]) => data.type === 'cuberoot:mobile:web-session') ?? [];
     expect(handoff?.requestId).toBeDefined();
+    expect(targetOrigin).toBe(accountOrigin);
     await send({ type: 'cuberoot:mobile:web-session-result', surface: 'account', requestId: handoff.requestId, ok: true, keepsDocument: true });
     expect(frame.getAttribute('aria-hidden')).not.toBe('true');
     expect(issueWebSessionTicket).toHaveBeenCalledOnce();
