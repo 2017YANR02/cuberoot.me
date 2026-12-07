@@ -101,6 +101,7 @@ final class ReviewCaptureCamera implements TextureView.SurfaceTextureListener {
     private Dialog dialog;
     private TextureView view;
     private ImageButton shutter;
+    int[] stopCenterOnScreen;
     private final MediaActionSound shutterSounds;
     private final GradientDrawable shutterMark = new GradientDrawable();
     private ValueAnimator shutterTransition;
@@ -172,7 +173,19 @@ final class ReviewCaptureCamera implements TextureView.SurfaceTextureListener {
         shutter.setContentDescription(activity.getString(R.string.review_camera_record));
         setShutterShape(0);
         shutter.setEnabled(false);
-        shutter.setOnClickListener(v -> { shutter.setEnabled(false); formatButton.setVisibility(View.GONE); library.setVisibility(View.GONE); scrambleControl.setVisibility(View.GONE); handler.post(this::toggle); });
+        shutter.setOnClickListener(v -> {
+            if (recording) {
+                stopCenterOnScreen = new int[2];
+                shutter.getLocationOnScreen(stopCenterOnScreen);
+                stopCenterOnScreen[0] += shutter.getWidth() / 2;
+                stopCenterOnScreen[1] += shutter.getHeight() / 2;
+            }
+            shutter.setEnabled(false);
+            formatButton.setVisibility(View.GONE);
+            library.setVisibility(View.GONE);
+            scrambleControl.setVisibility(View.GONE);
+            handler.post(this::toggle);
+        });
         int pad = dp(20);
         FrameLayout.LayoutParams bottom = new FrameLayout.LayoutParams(dp(80), dp(80), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         bottom.bottomMargin = pad;

@@ -283,6 +283,7 @@ final class ReviewCaptureController: UIViewController, AVCaptureFileOutputRecord
     }
 
     var manualShutter = false
+    var onStopShutter: ((UIView) -> Void)?
     var analyzePixel: ((CVPixelBuffer, Double) -> Void)?
     var includeAudio = false
     var sourceLabels: [String: String] = [:]
@@ -1051,6 +1052,7 @@ final class ReviewCaptureController: UIViewController, AVCaptureFileOutputRecord
     }
     @objc private func stop() {
         guard shutter.isEnabled, movie.isRecording else { return }
+        onStopShutter?(shutter)
         shutter.isEnabled = false
         shutterTransition.enter()
         updateShutter(recording: false, animated: true) { self.shutterTransition.leave() }

@@ -184,7 +184,18 @@ public class TimerVideoReviewPlugin extends Plugin {
         int nextFormat = camera == null ? -1 : camera.nextFormat;
         boolean library = camera != null && camera.openLibrary;
         boolean enabled = camera != null && camera.useScramble;
-        if (started && movie != null && camera != null) call.getData().put("recordingStartedAt", camera.recordingStartedAt);
+        if (started && movie != null && camera != null) {
+            call.getData().put("recordingStartedAt", camera.recordingStartedAt);
+            int[] center = camera.stopCenterOnScreen;
+            android.webkit.WebView web = getBridge().getWebView();
+            if (center != null && web.getWidth() > 0 && web.getHeight() > 0) {
+                int[] origin = new int[2];
+                web.getLocationOnScreen(origin);
+                call.getData().put("stopAnchor", new JSObject()
+                    .put("x", (center[0] - origin[0]) / (double) web.getWidth())
+                    .put("y", (center[1] - origin[1]) / (double) web.getHeight()));
+            }
+        }
         call.getData().put("useScramble", enabled);
         camera = null;
         if (library && !started) {
@@ -283,6 +294,7 @@ public class TimerVideoReviewPlugin extends Plugin {
     private void ownClip(PluginCall call, File copy) {
         try {
             Clip clip = new Clip(copy, call.getString("session"));
+            String poster = "camera".equals(call.getString("source")) ? firstFrame(clip) : null;
             String id = UUID.randomUUID().toString();
             String url = FileUtils.getPortablePath(getContext(), getBridge().getLocalUrl(), Uri.fromFile(copy));
             synchronized (this) {
@@ -294,7 +306,7 @@ public class TimerVideoReviewPlugin extends Plugin {
                 clips.put(id, clip);
                 copy = null;
                 picking = null;
-                call.resolve(new JSObject().put("recordingStartedAt", call.getData().opt("recordingStartedAt")).put("useScramble", call.getBoolean("useScramble", false)).put("id", id).put("url", url).put("duration", clip.duration)
+                call.resolve(new JSObject().put("poster", poster).put("stopAnchor", call.getData().opt("stopAnchor")).put("recordingStartedAt", call.getData().opt("recordingStartedAt")).put("useScramble", call.getBoolean("useScramble", false)).put("id", id).put("url", url).put("duration", clip.duration)
                     .put("fps", clip.fps).put("width", clip.width).put("height", clip.height));
             }
         } catch (Exception e) {
@@ -335,6 +347,32 @@ public class TimerVideoReviewPlugin extends Plugin {
         });
     }
 
+    private static String firstFrame(Clip clip) {
+        MediaMetadataRetriever reader = new MediaMetadataRetriever();
+        try {
+            reader.setDataSource(clip.file.getPath());
+            return frameImage(reader, 0, MediaMetadataRetriever.OPTION_CLOSEST, 720, 720);
+        } catch (Exception e) {
+            Log.w("CubeReview", "Could not read the recording's first frame", e);
+            return null;
+        } finally { try { reader.release(); } catch (Exception ignored) {} }
+    }
+
+    private static String frameImage(MediaMetadataRetriever reader, long us, int mode, int width, int height) {
+        Bitmap frame = Build.VERSION.SDK_INT >= 27 ? reader.getScaledFrameAtTime(us, mode, width, height) : reader.getFrameAtTime(us, mode);
+        if (frame == null) return null;
+        try {
+            double scale = Math.min(1, Math.min((double) width / frame.getWidth(), (double) height / frame.getHeight()));
+            Bitmap small = Bitmap.createScaledBitmap(frame, Math.max(1, (int)(scale * frame.getWidth())),
+                Math.max(1, (int)(scale * frame.getHeight())), true);
+            try {
+                ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+                if (!small.compress(Bitmap.CompressFormat.JPEG, 70, bytes)) return null;
+                return "data:image/jpeg;base64," + Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP);
+            } finally { if (small != frame) small.recycle(); }
+        } finally { frame.recycle(); }
+    }
+
     @PluginMethod public synchronized void thumbnails(PluginCall call) {
         Clip clip = clip(call);
         if (clip == null) return;
@@ -345,17 +383,8 @@ public class TimerVideoReviewPlugin extends Plugin {
                 JSArray images = new JSArray();
                 for (int i = 0; i < 10; i++) {
                     long us = (long)((i + 0.5) * clip.duration * 100000);
-                    int mode = MediaMetadataRetriever.OPTION_CLOSEST_SYNC;
-                    Bitmap frame = Build.VERSION.SDK_INT >= 27 ? reader.getScaledFrameAtTime(us, mode, 144, 96) : reader.getFrameAtTime(us, mode);
-                    if (frame == null) { images.put(""); continue; }
-                    double scale = Math.min(1, Math.min(144.0/frame.getWidth(), 96.0/frame.getHeight()));
-                    Bitmap small = Bitmap.createScaledBitmap(frame, Math.max(1,(int)(scale*frame.getWidth())),
-                        Math.max(1,(int)(scale*frame.getHeight())), true);
-                    if (small != frame) frame.recycle();
-                    ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-                    small.compress(Bitmap.CompressFormat.JPEG, 70, bytes);
-                    small.recycle();
-                    images.put("data:image/jpeg;base64," + Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP));
+                    String image = frameImage(reader, us, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 144, 96);
+                    images.put(image == null ? "" : image);
                 }
                 call.resolve(new JSObject().put("images", images));
             } catch (Exception e) { call.reject(e.getMessage(), e); }

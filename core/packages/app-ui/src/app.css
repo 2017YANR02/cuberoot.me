@@ -1247,6 +1247,18 @@ button {
   overflow: auto;
   overscroll-behavior: contain;
 }
+/* Match the shutter height and use the trim workspace's normal button width and safe-area insets. */
+.installed-video-review.is-trimming > .review-stop-slot {
+  position: absolute;
+  inset-inline: 0;
+  padding-inline: inherit;
+  top: calc(var(--review-stop-y) * 100%);
+  transform: translateY(-50%);
+  display: grid;
+}
+.installed-video-review.is-trimming > .timer-video-review:has(+ .review-stop-slot) {
+  margin-bottom: calc((1 - var(--review-stop-y)) * 100dvh + 22px);
+}
 .installed-video-review.is-trimming [data-timer-trimming] > .video-recon-setup {
   padding-top: 0;
 }

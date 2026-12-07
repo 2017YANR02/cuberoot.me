@@ -114,6 +114,13 @@ final class TimerVideoReviewPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCon
             ]
             camera.configureFormats(selection.choices, active: selection.active, labels: labels)
         }
+        var stopAnchor: CGPoint?
+        camera.onStopShutter = { [weak self] shutter in
+            guard let web = self?.bridge?.webView, web.bounds.width > 0, web.bounds.height > 0 else { return }
+            let center = shutter.convert(CGPoint(x: shutter.bounds.midX, y: shutter.bounds.midY), to: web)
+            stopAnchor = CGPoint(x: (center.x - web.bounds.minX) / web.bounds.width,
+                                 y: (center.y - web.bounds.minY) / web.bounds.height)
+        }
         camera.manualShutter = true
         camera.sourceLabels = call.getObject("labels") as? [String: String] ?? [:]
         camera.scrambleAvailable = call.getBool("scrambleAvailable") == true
@@ -140,6 +147,7 @@ final class TimerVideoReviewPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCon
             let useScramble = camera?.useScramble == true
             let library = camera?.requestedLibrary == true
             let recordingStartedAt = camera?.recordingStartedAt
+            let anchor = stopAnchor
             let recordingRate = camera?.rate ?? selection.active.rate
             camera?.dismiss(animated: true) {
                 if error is CancellationError, self.pickerCall === call {
@@ -152,7 +160,7 @@ final class TimerVideoReviewPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCon
                 let capture = engine?.finishCapture(rate: recordingRate)
                 defer { try? FileManager.default.removeItem(at: file) }
                 if !(error is CancellationError) {
-                    self.keepCopy(error == nil ? file : nil, error, call: call, capture: capture, useScramble: useScramble, recordingStartedAt: recordingStartedAt)
+                    self.keepCopy(error == nil ? file : nil, error, call: call, capture: capture, useScramble: useScramble, recordingStartedAt: recordingStartedAt, stopAnchor: anchor)
                 }
             }
         }
@@ -205,7 +213,7 @@ final class TimerVideoReviewPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCon
     }
 
     // A Photos provider URL is valid only during its callback. Copy it directly to disk.
-    private func keepCopy(_ source: URL?, _ error: Error?, call: CAPPluginCall, capture: CapturedReviewFits? = nil, useScramble: Bool? = nil, recordingStartedAt: Double? = nil) {
+    private func keepCopy(_ source: URL?, _ error: Error?, call: CAPPluginCall, capture: CapturedReviewFits? = nil, useScramble: Bool? = nil, recordingStartedAt: Double? = nil, stopAnchor: CGPoint? = nil) {
         let id = UUID().uuidString
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(id).appendingPathExtension(source?.pathExtension ?? "mov")
         do {
@@ -217,6 +225,15 @@ final class TimerVideoReviewPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCon
             let size = track.naturalSize.applying(track.preferredTransform)
             let fps = Double(track.nominalFrameRate)
             let clip = Clip(session: session, file: file, duration: duration, fps: fps > 0 && fps.isFinite ? fps : 30)
+            let poster: String?
+            if call.getString("source") == "camera" {
+                let generator = AVAssetImageGenerator(asset: asset)
+                generator.appliesPreferredTrackTransform = true
+                generator.maximumSize = CGSize(width: 720, height: 720)
+                generator.requestedTimeToleranceBefore = .zero
+                generator.requestedTimeToleranceAfter = CMTime(seconds: 1 / clip.fps, preferredTimescale: 60000)
+                poster = Self.frameImage(generator, at: track.timeRange.start)
+            } else { poster = nil }
             DispatchQueue.main.async {
                 guard self.pickerCall === call else { try? FileManager.default.removeItem(at: file); return }
                 self.pickerCall = nil
@@ -231,6 +248,8 @@ final class TimerVideoReviewPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCon
                 if capture == nil { selection.prepared = self.pickerEngine ?? self.prepareEngine() }
                 self.clips[id] = selection
                 var movie: [String: Any] = ["useScramble": useScramble ?? call.getBool("useScramble") ?? false, "id": id, "url": preview.absoluteString, "duration": duration, "fps": clip.fps, "width": abs(size.width), "height": abs(size.height)]
+                if let poster { movie["poster"] = poster }
+                if let stopAnchor { movie["stopAnchor"] = ["x": stopAnchor.x, "y": stopAnchor.y] }
                 movie["recordingStartedAt"] = recordingStartedAt
                 call.resolve(movie)
             }
@@ -266,6 +285,12 @@ final class TimerVideoReviewPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCon
         }
     }
 
+    private static func frameImage(_ generator: AVAssetImageGenerator, at time: CMTime) -> String? {
+        guard let cg = try? generator.copyCGImage(at: time, actualTime: nil),
+              let jpg = UIImage(cgImage: cg).jpegData(compressionQuality: 0.7) else { return nil }
+        return "data:image/jpeg;base64," + jpg.base64EncodedString()
+    }
+
     @objc func thumbnails(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
             guard let (_, clip) = self.clip(for: call) else { return }
@@ -275,9 +300,7 @@ final class TimerVideoReviewPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCon
                 generator.maximumSize = CGSize(width: 144, height: 96)
                 let images = (0..<10).map { index -> String in
                     let time = CMTime(seconds: clip.duration * (Double(index) + 0.5) / 10, preferredTimescale: 60000)
-                    guard let cg = try? generator.copyCGImage(at: time, actualTime: nil),
-                          let jpg = UIImage(cgImage: cg).jpegData(compressionQuality: 0.7) else { return "" }
-                    return "data:image/jpeg;base64," + jpg.base64EncodedString()
+                    return Self.frameImage(generator, at: time) ?? ""
                 }
                 call.resolve(["images": images])
             }

@@ -135,7 +135,7 @@ export function ReviewResultPanels({ movie, frameProgress, movieAspect, actions,
 }
 
 export interface ReviewCrop { x: number; y: number; width: number; height: number }
-export interface ReviewMovie { recordingStartedAt?: number; source?: 'camera' | 'library'; useScramble?: boolean; id: string; url: string; duration: number; fps: number; width: number; height: number }
+export interface ReviewMovie { poster?: string; stopAnchor?: { x: number; y: number }; recordingStartedAt?: number; source?: 'camera' | 'library'; useScramble?: boolean; id: string; url: string; duration: number; fps: number; width: number; height: number }
 export interface ReviewResult {
   cubeReplay?: import('./captured-cube-replay').CapturedCubeReplay;
   text: string;

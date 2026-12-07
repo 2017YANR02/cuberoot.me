@@ -28,13 +28,14 @@ it.each(['Choose video', 'Record'])('smooths native progress from %s and renders
   const reserve = vi.fn(async () => new Response(JSON.stringify({ id: 'v_123456789abc' }), { status: 201 }));
   const copyLink = vi.fn(async () => {});
   const upload = vi.fn(async () => 204);
+  const poster = source === 'Record' ? 'data:image/jpeg;base64,Zmlyc3Q=' : undefined;
   const processing: NativeReviewProcessing = {
     pick: vi.fn<NativeReviewProcessing['pick']>(async (_session, entry, _formats, labels, selection) => {
       expect(entry).toBe('camera');
       expect(labels?.library).toBe('Choose video');
       const enabled = source === 'Record';
       selection?.remember(enabled);
-      return { recordingStartedAt: enabled ? performance.timeOrigin : undefined, source: enabled ? 'camera' : 'library', useScramble: enabled, id: 'clip', url: 'capacitor://localhost/clip.mov', duration: 4.7, fps: 30, width: 640, height: 360 }; }),
+      return { poster, stopAnchor: enabled ? { x: .9, y: .5 } : undefined, recordingStartedAt: enabled ? performance.timeOrigin : undefined, source: enabled ? 'camera' : 'library', useScramble: enabled, id: 'clip', url: 'capacitor://localhost/clip.mov', duration: 4.7, fps: 30, width: 640, height: 360 }; }),
     thumbnails: vi.fn(async () => []), uploadMovie: upload, reconstruct, release: vi.fn(async () => {}),
   };
   const button = (label: string) => [...document.querySelectorAll('button')].find(el => el.textContent === label)!;
@@ -50,6 +51,12 @@ it.each(['Choose video', 'Record'])('smooths native progress from %s and renders
     await act(async () => { await new Promise(resolve => window.setTimeout(resolve, 10)); });
     expect(processing.pick).toHaveBeenCalledTimes(1);
     expect(document.querySelector('.timer-video-source-actions')).toBeNull();
+    expect(document.querySelector('video')?.getAttribute('poster')).toBe(poster ?? null);
+    const slot = button('Reconstruct').closest<HTMLElement>('.review-stop-slot');
+    if (source === 'Record') {
+      expect(slot?.style.getPropertyValue('--review-stop-y')).toBe('0.5');
+      expect(button('Reconstruct').classList.contains('primary-action')).toBe(true);
+    } else expect(slot).toBeNull();
     const session = vi.mocked(processing.pick).mock.calls[0][0];
     expect(document.querySelector('.review-workspace-overlay [data-timer-trimming]')).not.toBeNull();
     expect(document.querySelector('input[type=number]')).toBeNull();
@@ -58,6 +65,7 @@ it.each(['Choose video', 'Record'])('smooths native progress from %s and renders
     await act(async () => { start.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); });
     await act(async () => button('Reconstruct').click());
     expect(reconstruct).toHaveBeenCalledExactlyOnceWith({ session, id: 'clip', start: 1 / 30, end: 4.7, crop: undefined, scramble: source === 'Record' ? "L L' F U" : '', language: 'en' }, expect.any(Function), expect.any(Function));
+    expect(document.querySelector('video')?.hasAttribute('poster')).toBe(false);
     const ring = document.querySelector('.review-result-running [role=progressbar]')!;
     const percent = () => Number(ring.getAttribute('aria-valuenow'));
     expect(ring.querySelector('.video-analysis-runner img')).not.toBeNull();
