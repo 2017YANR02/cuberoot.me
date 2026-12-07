@@ -108,6 +108,14 @@ export function attemptCells(row: RoundRow, event: string): string[] {
 function roundSource(compId: string) {
   return {id:'competition:'+compId,title:compId,href:'/wca/comp/'+compId,read:true};
 }
+function roundStatisticsSource(call: RoundCall, lang: Lang) {
+  const event = (lang === 'zh' ? EVENT_DISPLAY_ZH : EVENT_DISPLAY_EN)[call.event];
+  const rounds: Record<string, string> = { first:'第一轮', second:'第二轮', third:'第三轮', semifinal:'半决赛', final:'决赛' };
+  const round = lang === 'zh' ? rounds[call.round] ?? call.round : call.round;
+  return {...roundSource(call.compId), statistics:{ basis:[call.compId, event, round,
+    lang === 'zh' ? '按该轮公布的名次和成绩' : 'Published placings and results for this round'].join(' / ') }};
+}
+
 function profile(row: RoundRow, lang:Lang) {
   return {id:'wca-person:'+row.wca_id,title:displayCuberName(row.name,lang==='zh')+' · WCA',href:'https://www.worldcubeassociation.org/persons/'+row.wca_id,read:false};
 }
@@ -116,10 +124,10 @@ export async function roundAnswer(call: RoundCall, lang:Lang, read:JsonReader): 
   const columns = lang==='zh' ? ['名次','选手','单次','平均'] : ['Place','Competitor','Single','Average'];
   if (call.details) columns.push(lang==='zh'?'逐把成绩（括号为剔除项）':'Attempts (discarded results in parentheses)');
   return {evidence:{compId:call.compId,event:call.event,round:call.round,rows},roundRows:rows,
-    sources:[roundSource(call.compId)],artifacts:[{kind:'table',title:call.compId,columns,
+    sources:[roundStatisticsSource(call, lang)],artifacts:[{kind:'table',title:call.compId,titleHref:'/wca/comp/'+call.compId,columns,
       rows:rows.map(row => [String(row.pos),displayCuberName(row.name,lang==='zh'),formatWcaResult(row.best,call.event,'single'),
         formatWcaResult(row.average,call.event,'average'),...(call.details?[attemptCells(row,call.event).join(' · ') || '—']:[])]),
-      links:rows.map(row => profile(row,lang).href)}]};
+      cellLinks:rows.map(row => columns.map((_,index)=>index===1?'/wca/persons/'+row.wca_id:null))}]};
 }
 
 const roundNames=[
@@ -234,7 +242,7 @@ export async function standingsAnswer(call:RoundCall,lang:Lang,read:JsonReader,p
 }
 
 export async function medalComparison(call: RoundCall, lang: Lang, read: JsonReader, profiles: boolean): Promise<ToolResult|undefined> {
-  const source = roundSource(call.compId);
+  const source = roundStatisticsSource(call, lang);
   let ranked: RoundRow[];
   try {
     ranked = await readCompetitionRound(call,read);
@@ -323,7 +331,7 @@ export async function compareRoundAttempt(question:string,lang:Lang,history:Assi
     try { rows=await readCompetitionRound(call,read); }
     catch { return {call,result:unavailableRound(call,lang)}; }
   }
-  const source=roundSource(call.compId);
+  const source=roundStatisticsSource(call,lang);
   const compared=rows.map(row=>{
     const name=displayCuberName(row.name,lang==='zh');
     const valid=(row.attempts ?? []).filter(value=>value>0);

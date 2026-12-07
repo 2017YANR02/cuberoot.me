@@ -196,8 +196,8 @@ it('recomputes displayed arithmetic from the cited table when summarizing statis
 });
 
 describe('published rows and their operands',()=>{
-  it('preserves the requested count for a year-end ranking with a conversational suffix',()=>{
-    const q='截至2018年底，日本选手的三阶平均最快两人和各自时间帮我列出。';
+  it.each(['帮我列出','帮我列','请给出','给我列出'])('preserves the requested count for a year-end ranking with the suffix %s',suffix=>{
+    const q=`截至2018年底，日本选手的三阶平均最快两人和各自时间${suffix}。`;
     expect(cumulativeRanking(q,undefined,2026)).toMatchObject({country:'JP',event:'333',type:'average',year:2018,limit:2});
     expect(cumulativeRanking(q.replace('日本选手','日本女子选手'),undefined,2026)).toBeUndefined();
   });

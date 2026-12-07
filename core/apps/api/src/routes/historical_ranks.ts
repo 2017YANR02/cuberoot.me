@@ -100,6 +100,7 @@ historicalRanksRoutes.get('/wca/historical-ranks', async (c) => {
     return `WITH page AS MATERIALIZED (${pageSql})
       SELECT page.wca_id, page.name, page.val, page.country_id, page.iso2, page.world_rank, page.country_rank,
              COALESCE(page.comp_id, a.${pb}_comp_id) AS comp_id, c.name AS comp_name,
+             c.city AS comp_city, c.country_iso2 AS comp_country,
              COALESCE(page.comp_date, a.${pb}_date) AS comp_date,
              COALESCE(page.attempts, a.${pb}_attempts) AS attempts
       FROM page
@@ -124,6 +125,8 @@ historicalRanksRoutes.get('/wca/historical-ranks', async (c) => {
     country_rank: number;
     comp_id: string | null;
     comp_name: string | null;
+    comp_city: string | null;
+    comp_country: string | null;
     comp_date: string | null;
     attempts: number[] | null;
   }[];
@@ -286,6 +289,8 @@ historicalRanksRoutes.get('/wca/historical-ranks', async (c) => {
       iso2: r.iso2,
       compId: r.comp_id,
       compName: r.comp_name,
+      compCity: r.comp_city,
+      compCountry: r.comp_country,
       compDate: r.comp_date,
       attempts: r.attempts ?? [],
     })),

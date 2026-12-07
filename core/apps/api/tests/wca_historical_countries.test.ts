@@ -29,7 +29,7 @@ describe.skipIf(!url)('historical country buckets (PostgreSQL)', () => {
     await state.db.unsafe(`
       CREATE TABLE wca_persons (wca_id text PRIMARY KEY, name text, country_id text);
       CREATE TABLE wca_countries (id text PRIMARY KEY, iso2 text, name text, continent_id text);
-      CREATE TABLE wca_competitions (id text PRIMARY KEY, name text, start_date date, end_date date);
+      CREATE TABLE wca_competitions (id text PRIMARY KEY, name text, start_date date, end_date date, city text, country_iso2 text);
       INSERT INTO wca_persons VALUES ('p', 'Transferred person', 'USA'), ('q', 'Hong Kong person', 'Hong Kong');
       INSERT INTO wca_countries VALUES ('China', 'CN', 'China', '_Asia'), ('Hong Kong', 'HK', 'Hong Kong', '_Asia'), ('USA', 'US', 'USA', '_North America');
       INSERT INTO wca_fs_medals VALUES ('p','China','__all__',10,2,1), ('p','Hong Kong','__all__',3,1,0), ('p','USA','__all__',1,0,0), ('q','Hong Kong','__all__',4,0,0);

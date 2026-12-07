@@ -50,5 +50,10 @@ export async function publicCountAnswer(scope:PublicCountRequest, lang:'zh'|'en'
   const unit=count==='1' ? measure.en.replace(/competitions$/,'competition').replace(/competitors$/,'competitor').replace(/names$/,'name').replace('countries or regions','country or region') : measure.en;
   const answer = lang==='zh' ? `按比赛开始日期统计，${zh}（数据导入于 ${date}）。`
     : `The WCA data imported on ${date} lists ${count} ${unit}${metric==='competitions' ? '' : ' at WCA competitions'} starting in ${region.en} during ${scope.en}.`;
-  return {answer:answer+statusNote+countryNote+' [['+source.id+']]',sources:[source],artifacts:[]};
+  const basis=lang==='zh' ? `${region.zh}，按比赛开始日期从 ${from} 至 ${before} 前统计${measure.zh}。`
+    : `${measure.en} in ${region.en}, for competitions starting on or after ${from} and before ${before}.`;
+  const sourceTitle=lang==='zh' ? 'WCA 比赛目录' : 'WCA competition catalog';
+  return {answer:answer+statusNote+countryNote+' [['+source.id+']]',sources:[{
+    ...source,title:sourceTitle,statistics:{basis:basis+statusNote+countryNote,dataDate:date},
+  }],artifacts:[]};
 }
