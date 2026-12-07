@@ -168,6 +168,60 @@ describe('installed App GAN lifecycle integration', () => {
     expect(shell.hasAttribute('data-navigation-covered')).toBe(false);
   });
 
+  it('keeps the timer and native navigation layout through camera cancellation and video review', async () => {
+    const renders = vi.fn<NonNullable<InstalledAppHost['primaryNavigation']>['render']>(async () => true);
+    const nativeHost: InstalledAppHost = {
+      ...host,
+      primaryNavigation: { render: renders, addSelectListener: async () => ({ remove: async () => {} }) },
+    };
+    const pendingPicks: ((movie?: Awaited<ReturnType<NonNullable<InstalledAppHost['videoReviewProcessing']>['pick']>>) => void)[] = [];
+    nativeHost.videoReviewProcessing = {
+      pick: () => new Promise(resolve => pendingPicks.push(resolve)),
+      thumbnails: async () => [],
+      reconstruct: async () => { throw new Error('No reconstruction expected'); },
+      release: async () => {},
+    };
+    const measure = HTMLElement.prototype.getBoundingClientRect;
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this.matches('.primary-nav')) return new DOMRect(107, 700, 176, 56);
+      if (this.matches('.tools-search-toggle')) return new DOMRect(291, 700, 56, 56);
+      if (this.matches('.app-shell')) return new DOMRect(0, 0, 390, 768);
+      return measure.call(this);
+    });
+    await act(async () => root.render(<App host={nativeHost} />));
+    const shell = container.querySelector('.app-shell')!;
+    const nav = shell.querySelector('nav.primary-nav')!;
+    const timer = shell.querySelector('.timing-surface')!;
+    const camera = shell.querySelector<HTMLButtonElement>('button[aria-label="Video review"]')!;
+    const frame = renders.mock.lastCall?.[0]?.frame;
+    expect(frame).toBeDefined();
+    renders.mockClear();
+
+    const expectLayout = (presentation: 'inactive' | 'covered' | undefined) => {
+      expect(shell.hasAttribute('data-navigation-layout')).toBe(true);
+      expect(shell.hasAttribute('data-navigation-covered')).toBe(presentation === 'covered');
+      expect(shell.querySelector('nav.primary-nav')).toBe(nav);
+      expect(shell.querySelector('.timing-surface')).toBe(timer);
+      expect(renders.mock.lastCall?.[0]).toMatchObject({ frame, presentation });
+    };
+
+    await act(async () => camera.click());
+    await settle();
+    expectLayout('inactive');
+    await act(async () => pendingPicks[0]());
+    expectLayout(undefined);
+
+    await act(async () => camera.click());
+    await settle();
+    expectLayout('inactive');
+    await act(async () => pendingPicks[1]({ id: 'clip', url: 'capacitor://localhost/clip.mov', duration: 4, fps: 30, width: 640, height: 360 }));
+    expect(document.querySelector('.installed-video-review')).not.toBeNull();
+    expectLayout('covered');
+    await act(async () => backListener?.());
+    expectLayout(undefined);
+    expect(renders.mock.calls.some(([state]) => state === null)).toBe(false);
+  });
+
   it.each([false, true])('stops from the visible button and saves one DNF (disconnected: %s)', async (disconnected) => {
     const stopButton = () => [...container.querySelectorAll<HTMLButtonElement>('button')]
       .find(button => button.getAttribute('aria-label') === 'Stop (DNF)');

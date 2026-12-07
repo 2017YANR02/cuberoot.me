@@ -195,6 +195,7 @@ export function usePrimaryNavigation(
   options: {
     accountAvatar: string;
     visible: boolean;
+    presentation?: NavigationState['presentation'];
     selected: NavigationId;
     vertical: boolean;
     horizontalOffset: number;
@@ -233,7 +234,7 @@ export function usePrimaryNavigation(
   }, [host]);
 
   const {
-    accountAvatar, visible, selected, vertical, horizontalOffset, dark, language, disabled, running, viewport, viewportHeight,
+    accountAvatar, visible, presentation, selected, vertical, horizontalOffset, dark, language, disabled, running, viewport, viewportHeight,
     searchRef, showSearch, searchExpanded,
   } = options;
   // Measure after every relevant React commit, including a native fold geometry
@@ -253,6 +254,7 @@ export function usePrimaryNavigation(
           ? centeredCapsuleLeft(container, frame.width) + horizontalOffset : frame.x;
         state = {
           accountAvatar: accountAvatar || undefined,
+          presentation,
           frame: { x, y: frame.y, width: frame.width, height: frame.height },
           search: searchButton && searchFrame?.width && searchFrame.height ? {
             frame: { x: searchFrame.x, y: searchFrame.y, width: searchFrame.width, height: searchFrame.height },
@@ -294,7 +296,7 @@ export function usePrimaryNavigation(
       visualViewport?.removeEventListener('scroll', update);
       visualViewport?.removeEventListener('resize', update);
     };
-  }, [host, nav, connected, accountAvatar, visible, selected, vertical, horizontalOffset, dark, language, disabled, running, viewport, viewportHeight, options.viewportTop, searchRef, showSearch, searchExpanded]);
+  }, [host, nav, connected, accountAvatar, visible, presentation, selected, vertical, horizontalOffset, dark, language, disabled, running, viewport, viewportHeight, options.viewportTop, searchRef, showSearch, searchExpanded]);
 
   return connected && rendered;
 }

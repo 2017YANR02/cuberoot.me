@@ -107,6 +107,7 @@ final class PrimaryNavigationPlugin: CAPPlugin, CAPBridgedPlugin {
 
             let style: UIUserInterfaceStyle = state["dark"] as? Bool == true ? .dark : .light
             let vertical = state["vertical"] as? Bool == true
+            let presentation = state["presentation"] as? String
             let wasVertical = self.model.state.vertical
             self.model.state = .init(items: items, selected: selected, vertical: vertical)
             self.updateAvatar(state["accountAvatar"] as? String)
@@ -153,7 +154,7 @@ final class PrimaryNavigationPlugin: CAPPlugin, CAPBridgedPlugin {
                     self.standardTabs = controller
                 }
                 controller.overrideUserInterfaceStyle = style
-                controller.host.isHidden = false
+                self.applyPresentation(presentation, to: controller.host)
                 // Allow 8 extra points per destination in the compact, icon-only layout.
                 let capsuleWidth = target.width + CGFloat(items.count) * 8
                 controller.host.compactWidth = capsuleWidth + search.frame.width + 8 + 32
@@ -193,7 +194,7 @@ final class PrimaryNavigationPlugin: CAPPlugin, CAPBridgedPlugin {
                 accessory.rootView = action
                 accessory.overrideUserInterfaceStyle = style
                 accessory.view.frame = search.frame
-                accessory.view.isHidden = false
+                self.applyPresentation(presentation, to: accessory.view)
             } else {
                 self.searchOverlay?.view.isHidden = true
             }
@@ -217,10 +218,16 @@ final class PrimaryNavigationPlugin: CAPPlugin, CAPBridgedPlugin {
                     capsule.frame = target
                 }
             }
-            capsule.isHidden = false
+            self.applyPresentation(presentation, to: capsule)
 
             call.resolve(["rendered": true])
         }
+    }
+
+    private func applyPresentation(_ presentation: String?, to control: UIView) {
+        control.isHidden = presentation == "covered"
+        control.isUserInteractionEnabled = presentation == nil
+        control.accessibilityElementsHidden = presentation != nil
     }
 
     private func hideStandardTabs() {

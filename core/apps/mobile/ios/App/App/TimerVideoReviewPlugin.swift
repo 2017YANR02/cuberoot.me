@@ -156,7 +156,8 @@ final class TimerVideoReviewPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCon
                 }
             }
         }
-        camera.modalPresentationStyle = .fullScreen
+        // Keep the timer and its native navigation in the hierarchy throughout the transition.
+        camera.modalPresentationStyle = .overFullScreen
         self.picker = camera
         parent.present(camera, animated: true)
     }

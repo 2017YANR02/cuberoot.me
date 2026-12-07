@@ -1148,7 +1148,7 @@ button {
   width: 100%;
 }
 .app-shell[data-floating-navigation] > .primary-nav[data-native-navigation],
-.app-shell[data-navigation-covered] > .primary-nav {
+.app-shell[data-navigation-covered] > :is(.primary-nav, .tools-search-toggle) {
   visibility: hidden;
   pointer-events: none;
 }
@@ -1195,7 +1195,7 @@ button {
   .tools-search-toggle > svg { transition: none; }
 }
 
-.app-shell[data-floating-navigation]:not([data-side-navigation], [data-navigation-covered]) {
+.app-shell[data-floating-navigation][data-navigation-layout]:not([data-side-navigation]) {
   --app-nav-clearance: calc(var(--app-nav-height) + var(--app-nav-bottom) + 8px);
 }
 .app-shell[data-floating-navigation] > .view-container {
@@ -1204,7 +1204,7 @@ button {
 .app-shell[data-floating-navigation] :is(.timer-solo-main, .mobile-timer-stage, .timer-workspace-panel-body, .app-appearance-settings-scroll) {
   scroll-padding-bottom: var(--app-nav-clearance, 8px);
 }
-:root[data-ios-standard-tabs] .app-shell[data-floating-navigation]:not([data-side-navigation], [data-navigation-covered]) .timer-solo-main > .timer-stage-footer,
+:root[data-ios-standard-tabs] .app-shell[data-floating-navigation][data-navigation-layout]:not([data-side-navigation]) .timer-solo-main > .timer-stage-footer,
 .app-shell[data-floating-navigation] .timer-stage-footer[data-nav-clearance] {
   margin-block-end: var(--app-nav-clearance, 0px);
 }

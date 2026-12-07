@@ -113,6 +113,7 @@ type PrimaryNavigationFrame = { x: number; y: number; width: number; height: num
 
 interface PrimaryNavigationState {
   accountAvatar?: string;
+  presentation?: 'inactive' | 'covered';
   frame: PrimaryNavigationFrame;
   search?: { frame: PrimaryNavigationFrame; label: string; expanded: boolean };
   items: { id: PrimaryNavigationId; label: string; disabled: boolean }[];

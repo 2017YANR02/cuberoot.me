@@ -751,7 +751,11 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     || openOverlay === TIMER_OVERLAY_IDS.practiceMethod
     || openOverlay === TIMER_OVERLAY_IDS.puzzlePicker
     || openOverlay === TIMER_OVERLAY_IDS.scrambleSource;
-  const timerCoversNavigation = timerPanelBlocking || (openOverlay !== null && !topbarPickerOpen);
+  const videoReviewOpen = openOverlay === TIMER_OVERLAY_IDS.videoReview;
+  const [localReviewDialogVisible, setLocalReviewDialogVisible] = useState(false);
+  const videoReviewCoversNavigation = videoReviewOpen && (!host.videoReviewProcessing || localReviewDialogVisible);
+  // The review covers the timer instead of changing its navigation clearance.
+  const timerCoversNavigation = timerPanelBlocking || (openOverlay !== null && !topbarPickerOpen && !videoReviewOpen);
   const openOverlayRef = useRef<TimerOverlayId | null>(openOverlay);
   const [solverOpenRequest, setSolverOpenRequest] = useState(0);
   const changeSolverSheet = useCallback((open: boolean) => {
@@ -4779,7 +4783,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const inlineSearchExpanded = hasInlineToolsSearch && toolsSearchOpen;
   const toolsSearchExpanded = inlineSearchExpanded || (searchOverlayOpen && canShowNavigation);
   const activateSiteSearch = (toggle: boolean) => {
-    if (!canShowNavigation) return;
+    if (!canShowNavigation || videoReviewOpen) return;
     if (toolsSearchExpanded && toggle) {
       setToolsSearchOpen(false);
       setSearchOverlayOpen(false);
@@ -4827,7 +4831,8 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   }, [signingIn, host]);
   const accountKeyboardVisible = signingIn && (dockedKeyboardTop !== null
     || (accountInputViewport !== null && accountInputViewport - viewportHeight > 80));
-  const navVisible = canShowNavigation && (!toolsSearchExpanded || nativeSearchQuery !== null) && !accountKeyboardVisible;
+  const navigationInLayout = canShowNavigation && (!toolsSearchExpanded || nativeSearchQuery !== null) && !accountKeyboardVisible;
+  const navigationInteractive = navigationInLayout && !videoReviewOpen;
   useLayoutEffect(() => {
     if (!toolsSearchExpanded || !host.addDockedKeyboardListener) {
       setSearchViewportTop(0);
@@ -4863,9 +4868,10 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const primaryDestination = selectedView === 'tools' || selectedView === 'account' ? selectedView : 'timer';
   const keepNavigationCentered = host.floatingNavigation === 'draggable';
   const navHorizontalOffset = useTimerNavigationAvoidance(primaryNavRef,
-    floatingNavigation && !sideNavigation && navVisible && view === 'timer' && timerMode === 1, keepNavigationCentered);
+    floatingNavigation && !sideNavigation && navigationInLayout && view === 'timer' && timerMode === 1, keepNavigationCentered);
   const nativeNavigation = usePrimaryNavigation(host.primaryNavigation, primaryNavRef, {
-    visible: navVisible,
+    visible: navigationInLayout,
+    presentation: videoReviewCoversNavigation ? 'covered' : videoReviewOpen ? 'inactive' : undefined,
     accountAvatar,
     selected: primaryDestination,
     vertical: sideNavigation,
@@ -4877,23 +4883,23 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     viewportHeight,
     viewportTop: searchViewportTop,
     searchRef: toolsSearchRef,
-    showSearch: navVisible,
+    showSearch: navigationInLayout,
     searchExpanded: toolsSearchExpanded,
     dark: appearance ? resolveAppearanceScheme(appearance, systemDark) === 'dark' : systemDark,
   }, id => {
-    if (id === 'search') {
-      if (navVisible) activateSiteSearch(true);
-    } else if (navVisible) selectPrimaryView(id);
+    if (!navigationInteractive) return;
+    if (id === 'search') activateSiteSearch(true);
+    else selectPrimaryView(id);
   });
   const glassNavigation = (keepNavigationCentered || labeledCapsule) && !nativeNavigation;
   const draggableNavigation = glassNavigation && !sideNavigation;
-  const navigationDragHandlers = useDraggablePrimaryNavigation(draggableNavigation && navVisible, selectPrimaryView);
+  const navigationDragHandlers = useDraggablePrimaryNavigation(draggableNavigation && navigationInteractive, selectPrimaryView);
 
   const desktopCommand = useRef<(command: string) => void>(() => {});
   useLayoutEffect(() => {
     desktopCommand.current = command => {
       if (command === 'timer' || command === 'tools' || command === 'account') {
-        if (navVisible) selectPrimaryView(command);
+        if (navigationInteractive) selectPrimaryView(command);
         return;
       }
       if (command === 'search') {
@@ -4959,7 +4965,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     };
   }, [host, language]);
 
-  const embeddedBottom = navVisible && !sideNavigation
+  const embeddedBottom = navigationInLayout && !sideNavigation
     ? Math.max(0, primaryNavBottomInset - (hostViewport
       ? Math.max(0, viewportHeight - hostViewport.content.y - hostViewport.content.height) : 0)) + 8
     : 0;
@@ -5102,11 +5108,11 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const webTop = embeddedTopBar && frameUsesTopBar ? nativeTopBar?.y : undefined;
   // The system draws its status capsule over the scrolling surface. Only the first row is inset.
   const shellTop = webTop !== undefined ? 0 : contentRect?.y ?? 0;
-  const searchButton = navVisible && (
+  const searchButton = navigationInLayout && (
     <button type="button" className="tools-search-toggle" ref={toolsSearchRef}
       data-site-surface="popover" data-native-navigation={nativeNavigation ? '' : undefined}
-      aria-label={host.primaryNavigation?.findOnPage && !sideNavigation ? copy.searchPrompt : copy.siteSearch} aria-expanded={toolsSearchExpanded} aria-hidden={nativeNavigation || undefined}
-      inert={nativeNavigation} data-no-timer data-timer-hide-while-running
+      aria-label={host.primaryNavigation?.findOnPage && !sideNavigation ? copy.searchPrompt : copy.siteSearch} aria-expanded={toolsSearchExpanded} aria-hidden={nativeNavigation || !navigationInteractive || undefined}
+      inert={nativeNavigation || !navigationInteractive} data-no-timer data-timer-hide-while-running
       style={floatingNavigation && sideNavigation && hostViewport?.bar ? {
         left: hostViewport.bar.x,
         top: Math.max(hostViewport.bar.y, Math.min(hostViewport.bar.y + hostViewport.bar.height, viewportHeight) - 208),
@@ -5148,7 +5154,8 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       data-side-navigation={sideNavigation ? '' : undefined}
       data-labeled-capsule={labeledCapsule ? '' : undefined}
       data-floating-navigation={floatingNavigation ? '' : undefined}
-      data-navigation-covered={!navVisible ? '' : undefined}
+      data-navigation-covered={!navigationInLayout || videoReviewCoversNavigation ? '' : undefined}
+      data-navigation-layout={navigationInLayout ? '' : undefined}
       data-surface-top-bar={webTop !== undefined ? '' : undefined}
       data-layout-editing={layoutEditing ? '' : undefined}
       style={{ ...shellViewport.style,
@@ -5216,7 +5223,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
 
 
 
-      {openOverlay === TIMER_OVERLAY_IDS.videoReview && <InstalledTimerVideoReview
+      {videoReviewOpen && <InstalledTimerVideoReview onDialogVisibilityChange={setLocalReviewDialogVisible}
         cubeComparison={reviewCube && { capture: reviewCube, render: solve =>
           <Suspense fallback={null}><ReconstructReport key={solve.id} solve={solve} isZh={language === 'zh'} host={reconstructionHost} hideDate hideActions /></Suspense> }}
         onSave={activeAuthSession && store ? async (review, id, start) => {
@@ -6477,7 +6484,7 @@ children: <>
         data-drag-lens={draggableNavigation ? '' : undefined}
         data-selected={floatingNavigation ? primaryDestination : undefined}
         data-native-navigation={nativeNavigation ? '' : undefined}
-        aria-hidden={nativeNavigation || !navVisible || undefined} inert={nativeNavigation || !navVisible}
+        aria-hidden={nativeNavigation || !navigationInteractive || undefined} inert={nativeNavigation || !navigationInteractive}
         style={sideNavigation && hostViewport?.bar ? { left: hostViewport.bar.x,
           width: hostViewport.bar.width, ...(floatingNavigation
             ? { top: Math.min(hostViewport.bar.y + hostViewport.bar.height, viewportHeight) - 148 }

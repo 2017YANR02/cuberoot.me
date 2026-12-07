@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { Replace, RotateCcw } from 'lucide-react';
 import { TimerRoomDialog } from '@cuberoot/timer-ui';
 import { ReviewCubeOrbit } from '@cuberoot/timer-ui/video/cube-orbit';
@@ -19,11 +19,12 @@ import { trimRange } from '@cuberoot/timer-ui/video/solve-range';
 
 import { ReviewCubeResult, type ReviewCubeComparison } from '@cuberoot/timer-ui/video/review-cube';
 
-export function LocalVideoReview({ cubeComparison, language, scramble, origin, processing, onSave, onClose, onDismissChange }: {
+export function LocalVideoReview({ cubeComparison, language, scramble, origin, processing, onSave, onClose, onDismissChange, onDialogVisibilityChange }: {
   language: 'en' | 'zh'; scramble: string; origin: string; processing: NativeReviewProcessing;
   cubeComparison?: ReviewCubeComparison;
   onSave?(review: ReviewResult, id: string, start: number): Promise<void>;
   onClose(): void; onDismissChange(dismiss: (() => boolean) | null): void;
+  onDialogVisibilityChange?(visible: boolean): void;
 }) {
   const t = useCallback((zh: string, en: string) => language === 'zh' ? zh : en, [language]);
   const [session] = useState(() => crypto.randomUUID());
@@ -41,6 +42,12 @@ export function LocalVideoReview({ cubeComparison, language, scramble, origin, p
   const [picking, setPicking] = useState(false);
   const [confirmExit, setConfirmExit] = useState(false);
   const [error, setError] = useState('');
+  const dialogVisible = Boolean(clip || error);
+  useLayoutEffect(() => {
+    if (!dialogVisible || !onDialogVisibilityChange) return;
+    onDialogVisibilityChange(true);
+    return () => onDialogVisibilityChange(false);
+  }, [dialogVisible, onDialogVisibilityChange]);
   const reportedProgress = useRef(0);
   const previewRows = useRef<ReviewPreview['frames']>([]);
   const liveCube = useRef<ReturnType<typeof measuredCubeSampler> | null>(null);
@@ -206,7 +213,7 @@ export function LocalVideoReview({ cubeComparison, language, scramble, origin, p
     <ReviewSourceAction kind="library" busy={picking} onClick={() => void pick('library')} t={t} /></>;
   const replaceVideo = <button type="button" className="btn-secondary timer-video-source-action" disabled={picking}
     onClick={() => void pick('library')}><Replace size={18} aria-hidden /><span>{t('更换', 'Replace')}</span></button>;
-  if (!clip && !error) return null;
+  if (!dialogVisible) return null;
   return <TimerRoomDialog glassOptics="frosted" title={title} language={language} onClose={onClose} canClose={canClose}
     overlayClassName={clip ? 'review-workspace-overlay' : undefined}
     className={`installed-video-review timer-video-dialog timer-video-glass af-glass-surface${clip ? ' is-workspace' : ''}${split ? ' is-review-result' : clip ? ' is-trimming' : ''}`}>

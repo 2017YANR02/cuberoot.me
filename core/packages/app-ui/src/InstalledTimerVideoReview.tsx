@@ -11,6 +11,7 @@ type ReviewProps = {
   language: 'en' | 'zh'; origin: string; scramble: string; appearance: AppearancePreferences | null; onClose(): void;
   onSave?(review: ReviewResult, id: string, start: number): Promise<void>;
   onDismissChange(dismiss: (() => boolean) | null): void;
+  onDialogVisibilityChange?(visible: boolean): void;
 };
 export function InstalledTimerVideoReview({processing, ...props}: ReviewProps & { processing?: NativeReviewProcessing }) {
   if (processing) return <LocalVideoReview {...props} processing={processing} />;
