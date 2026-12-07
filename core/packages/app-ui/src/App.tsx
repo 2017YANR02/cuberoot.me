@@ -2167,6 +2167,12 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
     if (accountDetails && !auth.loading && !auth.session) navigateAccount('home');
   }, [accountDetails, auth.loading, auth.session, navigateAccount]);
 
+  useLayoutEffect(() => {
+    if (view === 'account' && accountPage === 'home' && !auth.loading && !auth.accountReadError && !auth.session) {
+      navigateAccount('sign-in');
+    }
+  }, [view, accountPage, auth.loading, auth.accountReadError, auth.session, navigateAccount]);
+
   const retryWebSurface = useCallback((surface: MobileEmbedSurface, automaticAccountRetry = false) => {
     clearWebSurfaceHandshake(surface);
     webBridgeReadyRef.current[surface] = false;
@@ -2883,7 +2889,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
 
   const accountPreview = isAccountDetailsPage(accountPage) && webPreview.account
     ? webPreview.account
-    : { page: `account/${accountPage}`, parent: accountPage === 'home' ? null
+    : { page: `account/${accountPage}`, parent: accountPage === 'home' || accountPage === 'sign-in' ? null
       : accountPage === 'recover-password' ? 'account/sign-in' : 'account/home' };
   const toolsPreview = webPreview.tools ?? { page: 'tools/home', parent: null };
   const timerPage = timerMode === 1 ? 'timer' : `timer/${timerMode}`;
@@ -2896,7 +2902,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const previewPage = view === 'appearance' ? 'appearance' : modal ? `${basePreview.page}/${modal}` : basePreview.page;
   const previewParent = view === 'appearance' || modal ? basePreview.page : basePreview.parent;
   const systemPreviewParent = !modal && ((view === 'tools' && webDepthRef.current.tools === 0)
-    || (view === 'account' && accountPage === 'home')) ? 'timer' : previewParent;
+    || (view === 'account' && (accountPage === 'home' || accountPage === 'sign-in'))) ? 'timer' : previewParent;
   const previewScope = String(auth.session?.user.uid ?? 'guest') + '/' + language;
   const cacheable = !(view === 'account' && (accountPage === 'sign-in' || accountPage === 'recover-password'));
   const previewReady = store !== null;
@@ -2912,7 +2918,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       if (!active) return;
       if (toolsBlePickerRef.current) { toolsBlePickerRef.current.cancel(); return; }
       const current = viewRef.current;
-      if (current === 'account' && accountPageRef.current !== 'home' && webDepthRef.current.account === 0) {
+      if (current === 'account' && accountPageRef.current !== 'home' && accountPageRef.current !== 'sign-in' && webDepthRef.current.account === 0) {
         navigateAccount(accountPageRef.current === 'recover-password' ? 'sign-in' : 'home');
         return;
       }
@@ -3019,7 +3025,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         return shell.querySelector('.web-surface:not([hidden])');
       }
       if (current === 'account') {
-        if (accountPageRef.current === 'home') return null;
+        if (accountPageRef.current === 'home' || accountPageRef.current === 'sign-in') return null;
         return shell.querySelector('.installed-account, .web-surface--account:not([hidden])');
       }
       if (current === 'appearance') return shell.querySelector('.app-appearance-settings');

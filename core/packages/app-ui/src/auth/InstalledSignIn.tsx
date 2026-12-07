@@ -175,7 +175,7 @@ export function InstalledSignIn({ auth, language, onClose, openPolicy, recoverin
     void auth.login(provider);
   };
 
-  const forms = <CredentialFormsProvider t={t} port={port} autoFocus={false}>
+  const forms = <CredentialFormsProvider t={t} port={port}>
     <FirstPartyLogin recovering={recovering} onRecoveryChange={open => {
       if (!open) candidate.current = null;
       onRecoveryChange(open);

@@ -218,7 +218,7 @@ export function CodeFlow({ channel, mode, onDone, identifier }: {
     <div className="auth-flow">
       {step === 'input' ? (
         <>
-          <label className="auth-label" htmlFor={targetId}>{label}</label>
+          <label className="auth-label auth-identifier-label" htmlFor={targetId}>{label}</label>
           {/* 手机号框挂一个 +86 前缀:只支持中国大陆号,这事该在输入前就说,而不是等人填完
               国外号码再回一句错误。前缀纯装饰,不进 target —— normalizePhone 认裸 11 位。 */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -341,7 +341,7 @@ function EmailCodeFlow({ email, setEmail, onDone, toPassword, reset, alternative
           {t('给你的邮箱发一个验证码,验证后即可设置新密码。', "We'll email you a code — verify it and you can set a new password.")}
         </p>
       )}
-      <label className="auth-label" htmlFor={emailId}>{t('邮箱', 'Email')}</label>
+      <label className="auth-label auth-identifier-label" htmlFor={emailId}>{t('邮箱', 'Email')}</label>
       <div className="auth-clearfield">
         <input
           id={emailId}
@@ -419,7 +419,7 @@ function EmailPasswordFlow({ email, setEmail, onDone, toCode, onForgot }: {
 
   return (
     <form method="post" className="auth-flow" onSubmit={submit}>
-      <label className="auth-label" htmlFor={emailId}>{t('邮箱', 'Email')}</label>
+      <label className="auth-label auth-identifier-label" htmlFor={emailId}>{t('邮箱', 'Email')}</label>
       <div className="auth-clearfield">
         <input
           name="username"

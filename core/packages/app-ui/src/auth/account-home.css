@@ -73,6 +73,7 @@
 .installed-account-action > span { display: grid; place-items: center; }
 .installed-account-action > span > svg { width: 19px; height: 19px; }
 .installed-account-action > svg { color: var(--muted-foreground); }
+.installed-account-signin .auth-identifier-label { font-weight: 700; }
 .installed-account-signin .auth-input { min-height: 44px; font-size: 16px; }
 .installed-account-signin .auth-primary,
 .installed-account-signin .auth-sso { min-height: 44px; }

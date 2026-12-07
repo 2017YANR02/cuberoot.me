@@ -351,7 +351,6 @@ describe('installed App GAN lifecycle integration', () => {
     };
     await act(async () => root.render(<App host={accountHost} />));
     await act(async () => container.querySelector<HTMLButtonElement>('.primary-nav button[aria-label="Me"]')!.click());
-    await act(async () => container.querySelector<HTMLButtonElement>('.installed-account-login')!.click());
     const form = container.querySelector('.installed-account-signin')!;
     expect(form).not.toBeNull();
     expect(form.querySelector('input')).not.toBeNull();
@@ -360,7 +359,7 @@ describe('installed App GAN lifecycle integration', () => {
     await act(async () => root.render(<App host={accountHost} />));
 
     expect(container.querySelector('.installed-account-signin')).toBe(form);
-    expect(container.querySelector('iframe')).toBeNull();
+    expect(container.querySelector('.web-surface--account iframe')).toBeNull();
     expect(container.textContent).toContain('Account sign-in is temporarily unavailable. Try again.');
   });
 
