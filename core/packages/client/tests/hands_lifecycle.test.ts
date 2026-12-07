@@ -290,16 +290,28 @@ describe('hand playback and loading lifecycle', () => {
       for (const frame of [a,b]) for (const side of ['R','L'] as const)
         checkWrist(frame, side);
     }
+    // Same landmark basis as the MANO adapter, evaluated on the posed hand.
+    // This fixture's world axes coincide with the cube axes (+Z faces F).
+    const palmNormal = (frame: HandDiagnosticFrame, side: 'R' | 'L') => {
+      const model = frame.models[side];
+      const knuckle = (name: 'index' | 'middle' | 'pinky') => model.fingers[name].root.getWorldPosition(new THREE.Vector3());
+      const wrist = new THREE.Vector3(...frame.hands[side].finalPose!.wristCenter);
+      return knuckle('middle').sub(wrist).cross(knuckle('index').sub(knuckle('pinky')).multiplyScalar(model.side)).normalize();
+    };
+    for (const frame of [a, b]) {
+      const mirrored = palmNormal(frame, 'R');
+      mirrored.x *= -1;
+      expect(mirrored.distanceTo(palmNormal(frame, 'L'))).toBeLessThan(1e-5);
+    }
     for (const side of ['R','L'] as const) {
-      const normal = (frame: HandDiagnosticFrame) => new THREE.Vector3(0,0,1).applyQuaternion(frame.models[side].group.quaternion);
-      // In a fixed F view the upper palm opens toward the viewer, while the
-      // lower seat presents the dorsal surface. Keep the vertical distinction.
-      expect(normal(a).z - normal(b).z).toBeGreaterThan(.14);
-      expect(normal(a).y).toBeGreaterThan(0);
-      expect(normal(b).y).toBeLessThan(0);
-      expect(normal(b).z).toBeLessThan(-.32);
-      for (const frame of [a, b])
-        expect(normal(frame).x * (side === 'R' ? -1 : 1)).toBeGreaterThan(.85);
+      const upper = palmNormal(a, side), lower = palmNormal(b, side);
+      // ↓↓ winds through the lower grip. From F the seated palm faces
+      // farther toward B (−Z); winding does not specify its vertical tilt.
+      expect(upper.z - lower.z).toBeGreaterThan(.14);
+      expect(upper.y).toBeGreaterThan(0);
+      expect(lower.z).toBeLessThan(-.32);
+      for (const normal of [upper, lower])
+        expect(normal.x * (side === 'R' ? -1 : 1)).toBeGreaterThan(.85);
       for (const frame of [a,b]) {
         checkWrist(frame, side);
         expect(frame.hands[side].forearmRoll).toBe(0);

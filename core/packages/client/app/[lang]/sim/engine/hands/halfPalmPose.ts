@@ -26,7 +26,7 @@ const UPPER_RELAY_CLEARANCE = [
 
 // Right-hand fits to the four material stickers carried through a half turn.
 // The upper ring pad is close to the F sticker rim, so a small in-plane roll
-// gives the index more room. The lower grip can shift outward as a unit.
+// gives the index more room.
 const STANDARD_SEATS = {
   up: {
     pitch: 1.1297, yaw: 14.2399, roll: -1.0515,
@@ -41,6 +41,10 @@ const STANDARD_SEATS = {
     distalFlex: [0, -2.658, -0.116, -1.32],
   },
 };
+// Roll the lower seat around its index pad on F8. The middle and ring pads
+// then line up with the outer column as in the upper seat.
+const lowerRoll = THREE.MathUtils.degToRad(-8);
+const lowerSeatShift = new THREE.Vector3(22.7074, -4.1596, 0);
 // Swivel the fitted hand about the ring pad. A slight tilt lets the index
 // close toward the hand side while keeping the upper palm facing upward.
 const toRadians = THREE.MathUtils.degToRad;
@@ -190,13 +194,14 @@ export class HalfPalmPose {
     // Across a direct branch switch both seats are present. On an approach
     // from home the lower branch follows its original trajectory throughout.
     const pivotWeight = switching ? t : Math.max(0, winding);
+    const lowerWeight = THREE.MathUtils.smoothstep(-winding, 0, 1);
     const mirror = -this.model.side;
     const pitch = THREE.MathUtils.degToRad(THREE.MathUtils.lerp(down.pitch, up.pitch, t))
       + upperTilt.x * pivotWeight;
     const yaw = mirror * (THREE.MathUtils.degToRad(THREE.MathUtils.lerp(down.yaw, up.yaw, t))
       + upperTilt.y * pivotWeight);
     const roll = mirror * (THREE.MathUtils.degToRad(THREE.MathUtils.lerp(down.roll, up.roll, t))
-      + upperTilt.z * pivotWeight);
+      + upperTilt.z * pivotWeight + lowerRoll * lowerWeight);
     // Derive the wrist aim from the fitted pads. In the completed hand frame
     // the outward cube X axis runs along the intersection of the F and D planes.
     this.rotation.setFromEuler(this.euler.set(pitch, yaw, roll, 'ZYX'));
@@ -213,7 +218,8 @@ export class HalfPalmPose {
     }
     group.position.applyQuaternion(this.rotation);
     const clearance = switching || reseating ? 0 : 28 * (1 - weight);
-    this.shift.lerpVectors(down.offset, up.offset, t).addScaledVector(upperSeatShift, pivotWeight).lerp(work.offset, working);
+    this.shift.lerpVectors(down.offset, up.offset, t).addScaledVector(upperSeatShift, pivotWeight)
+      .addScaledVector(lowerSeatShift, lowerWeight).lerp(work.offset, working);
     // As the pads roll between half grips, the ring pad passes the outer
     // corner of its sticker. Bring it in briefly, then seat it outward again.
     const inset = switching ? 3.3 * (1 - winding * winding) : 0;
@@ -229,7 +235,8 @@ export class HalfPalmPose {
       const name = FINGERS[i], finger = this.model.fingers[name];
       // The opposing thumb settles as the index and middle pads roll.
       const padBend = name === 'ring' || name === 'pinky' ? undefined : UPPER_PAD_BEND[name];
-      const seated = THREE.MathUtils.lerp(down.flex[i], up.flex[i], t) + (padBend?.middle ?? 0) * pivotWeight;
+      const lowerMiddle = name === 'middle' ? lowerWeight : 0;
+      const seated = THREE.MathUtils.lerp(down.flex[i], up.flex[i], t) + (padBend?.middle ?? 0) * pivotWeight + 4 * lowerMiddle;
       // The index and ring pads roll past the outer F edge at different
       // heights. Tiny sagittal corrections keep their skin on the sticker.
       let clearanceDegrees = 0;
@@ -239,7 +246,7 @@ export class HalfPalmPose {
       const limits = FINGERS[i] === 'thumb' ? this.thumbLimits : this.fingerLimits;
       finger.mid.rotation.y = THREE.MathUtils.clamp(finger.mid.rotation.y + flex,
         (finger.restBend?.[0] ?? 0) - limits.middleMax, -limits.middleMin);
-      const distalFlex = (1 - working) * weight * THREE.MathUtils.degToRad(THREE.MathUtils.lerp(down.distalFlex[i], up.distalFlex[i], t) + (padBend?.distal ?? 0) * pivotWeight);
+      const distalFlex = (1 - working) * weight * THREE.MathUtils.degToRad(THREE.MathUtils.lerp(down.distalFlex[i], up.distalFlex[i], t) + (padBend?.distal ?? 0) * pivotWeight - 9 * lowerMiddle);
       finger.tip.rotation.y = THREE.MathUtils.clamp(finger.tip.rotation.y + distalFlex,
         (finger.restBend?.[1] ?? 0) - limits.distalMax, -.03);
     }

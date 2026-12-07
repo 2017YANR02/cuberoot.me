@@ -1,6 +1,9 @@
+import { jointSkinContour } from './handKnuckleStrain';
 import { describe, expect, it, vi } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import * as THREE from 'three';
+import { FACE } from '@cuberoot/puzzle-render-core/engine/define';
+import { engineHomeSid } from '@cuberoot/puzzle-render-core/engine/nxn/netIndex';
 import Cube from '@cuberoot/puzzle-render-core/engine/nxn/cube';
 import HandsRig, { gripQuat, type HandDiagnosticFrame } from '@/app/[lang]/sim/engine/hands/handsRig';
 import { buildManoHand } from '@/app/[lang]/sim/engine/hands/handModelMano';
@@ -27,19 +30,19 @@ vi.mock('@/app/[lang]/sim/engine/hands/handSkeleton', async original => ({
 
 describe.skipIf(!existsSync(asset(-1)) || !existsSync(asset(1)))('mixed-grip upward strokes', () => {
   it.each((['R', 'L'] as const).flatMap(side => [
-    { side, finger: 'thumb' as const, grip: 'down' as const },
-    ...(['home', 'up', 'down'] as const).map(grip => ({ side, finger: 'index' as const, grip })),
-  ]))('$side $finger tracks the rotating sticker from $grip', async ({ side, finger, grip }) => {
+    { side, finger: 'thumb' as const, grip: 'down' as const, supportGrip: 'home' as const },
+    { side, finger: 'thumb' as const, grip: 'down' as const, supportGrip: 'up' as const },
+    ...(['home', 'up', 'down'] as const).map(grip => ({ side, finger: 'index' as const, grip, supportGrip: grip === 'home' ? 'down' as const : 'home' as const })),
+  ]))('$side $finger tracks the rotating sticker from $grip with $supportGrip support', async ({ side, finger, grip, supportGrip }) => {
       const rig = new HandsRig(), cube = new Cube(3);
       try {
         rig.attachCube({ order: 3, table: { groups: { x: cube.table.groups.x, y: cube.table.groups.y, z: cube.table.groups.z } } });
         rig.setEnabled(true);
         await vi.waitFor(() => expect(rig.getLoadState().hands).toBe('ready'));
         const index = finger === 'index', layer = index ? 1 : 2, sign = side === 'R' ? -1 : 1;
-        const supportGrip = grip === 'home' ? 'down' : 'home';
         rig.setGrips(gripQuat(side === 'R' ? grip : supportGrip), gripQuat(side === 'L' ? grip : supportGrip));
         const prepare = () => rig.prepareTwist('z', [layer], sign, 1, false, undefined, false,
-          index && grip !== 'home' ? { contact: 'nail' } : undefined);
+          !index ? (supportGrip === 'up' ? undefined : { finger: 'thumb' }) : grip !== 'home' ? { contact: 'nail' } : undefined);
         let frame!: HandDiagnosticFrame;
         rig.subscribeDiagnostics(value => { frame = value; });
         expect(prepare()).toBe(true);
@@ -80,6 +83,11 @@ describe.skipIf(!existsSync(asset(-1)) || !existsSync(asset(1)))('mixed-grip upw
             expect(axialAngle()).toBeCloseTo(seatedTwist, 6);
             const degree = THREE.MathUtils.radToDeg(Math.abs(cube.table.groups.z[layer].angle));
             if (degree > contactEnd + 12) expect(nail.contacts.some(c => c.stickerId === sticker)).toBe(false);
+          }
+          if (!index && frame.active?.gesture) {
+            expect(frame.grips[side === 'R' ? 'L' : 'R']).toBe(supportGrip);
+            expect(frame.active.bearing?.normal.toArray()).toEqual([0, -1, 0]);
+            expect(frame.active.bearing?.center.toArray()).toEqual([side === 'R' ? 64 : -64, -96, 64]);
           }
           if (press) {
             if (index) {
@@ -131,6 +139,42 @@ describe.skipIf(!existsSync(asset(-1)) || !existsSync(asset(1)))('mixed-grip upw
       } finally { rig.dispose(); cube.dispose(); }
     });
 
+  it.each([
+    { hand: 'R', support: 'L', dir: 1, sticker: 'U8' },
+    { hand: 'L', support: 'R', dir: -1, sticker: 'U6' },
+  ] as const)('drives the front layer from $sticker with the $hand index while $support stays down', async ({ hand, support, dir, sticker }) => {
+    const rig = new HandsRig(), cube = new Cube(3);
+    try {
+      const { x, y, z } = cube.table.groups;
+      rig.attachCube({ order: 3, table: { groups: { x, y, z } }, twister: cube.twister });
+      rig.setEnabled(true);
+      await vi.waitFor(() => expect(rig.getLoadState().hands).toBe('ready'));
+      const grips = { R: hand === 'R' ? 'home' : 'down', L: hand === 'L' ? 'home' : 'down' } as const;
+      rig.setGrips(gripQuat(grips.R), gripQuat(grips.L));
+      let frame!: HandDiagnosticFrame;
+      rig.subscribeDiagnostics(value => { frame = value; });
+      rig.tick(0);
+      const supportWrist = frame.hands[support].wristAngle;
+      for (let i = 0; i < 180 && rig.prepareTwist('z', [2], dir); i++) rig.tick(4);
+      expect(rig.prepareTwist('z', [2], dir)).toBe(false);
+      const skin = new FingerSurfaceSampler(frame.models[hand]);
+      const front = cube.table.groups.z[2];
+      front.drag();
+      for (const degrees of [1, 15, 30, 45, 60, 75, 90]) {
+        front.angle = THREE.MathUtils.degToRad(degrees * dir);
+        rig.tick(4);
+        expect(frame.grips).toEqual(grips);
+        expect(frame.hands[support].wristAngle).toBeCloseTo(supportWrist, 8);
+        expect(frame.active?.gesture).toMatchObject({ hand, finger: 'index', style: 'topPush' });
+        if (degrees <= 60) {
+          const contact = measureIndexContact(skin.samplePoints('index'), readDiagnosticPieces(cube));
+          expect(contact.contacts.map(c => c.stickerId)).toContain(sticker);
+        }
+      }
+      front.drop();
+    } finally { rig.dispose(); cube.dispose(); }
+  });
+
   it.each(['R', 'L'] as const)('seats the lower %s hand for U and restores it before the next F', async hand => {
     const rig = new HandsRig(), cube = new Cube(3);
     try {
@@ -163,6 +207,11 @@ describe.skipIf(!existsSync(asset(-1)) || !existsSync(asset(1)))('mixed-grip upw
         const bones = [model.group, ...FINGER_NAMES.flatMap(n => {
           const f = model.fingers[n]; return [f.root, f.mid, f.tip];
         })];
+        const indexStroke = dir === sign;
+        const xSlot = hand === 'R' ? 2 : 0;
+        const corner = cube.cubelets.get(18 + (indexStroke ? 6 : 0) + xSlot)!;
+        const sticker = engineHomeSid(corner.initial, corner.getFace(indexStroke ? FACE.U : FACE.D), 3);
+        const driver = new FingerSurfaceSampler(frame.models[hand]);
         prepare('z', dir);
         z[2].drag();
         const poses = bones.map(b => b.quaternion.clone().normalize());
@@ -174,6 +223,13 @@ describe.skipIf(!existsSync(asset(-1)) || !existsSync(asset(1)))('mixed-grip upw
           for (const [j, bone] of bones.entries()) expect(bone.quaternion.clone().normalize().angleTo(poses[j])).toBeLessThan(1e-6);
           expect(model.group.position.distanceTo(position)).toBeLessThan(1e-6);
           const pieces = readDiagnosticPieces(cube);
+          expect(frame.grips[hand]).toBe('down');
+          expect(frame.active?.bearing?.normal.y).toBe(indexStroke ? 1 : -1);
+          if (indexStroke || k <= 25) {
+            const points = indexStroke && k >= 60 ? nailPoints(frame.models[hand], 'index', toCube)
+              : driver.samplePoints(indexStroke ? 'index' : 'thumb');
+            expect(measureIndexContact(points, pieces).contacts.map(c => c.stickerId), hand + ' at ' + k).toContain(sticker);
+          }
           for (const finger of FINGER_NAMES) {
             const skinAndNail = [...surface.samplePoints(finger), ...nailPoints(model, finger, toCube)];
             expect(measureIndexContact(skinAndNail, pieces).penetration.depthU).toBeLessThanOrEqual(.1);
@@ -330,7 +386,8 @@ describe.skipIf(!existsSync(asset(-1)) || !existsSync(asset(1)))('mixed-grip upw
               expect(measureIndexContact(lead, pieces).contacts.map(c => c.stickerId), 'index ' + angle).toContain(dir > 0 ? 'B0' : 'B2');
             }
             if (angle >= 90) {
-              const relay = measureIndexContact(surface.samplePoints('middle'), pieces);
+              const points = angle < 130 ? surface.samplePoints('middle') : nailPoints(model, 'middle', new THREE.Matrix4());
+              const relay = measureIndexContact(points, pieces);
               expect(relay.contacts.map(c => c.stickerId), 'middle ' + angle).toContain(dir > 0 ? 'L0' : 'R2');
             }
           }
@@ -361,13 +418,63 @@ describe.skipIf(!existsSync(asset(-1)) || !existsSync(asset(1)))('mixed-grip upw
           const hand = (dir > 0) === upper ? 'R' : 'L';
           const finger = upper ? 'middle' : index ? 'index' : 'thumb';
           const mark = index ? { contact: 'nail' as const } : { finger: upper ? 'middle' as const : 'thumb' as const };
-          rig.setGrips(gripQuat(R), gripQuat(L)); rig.tick(0);
+          rig.setGrips(gripQuat(R), gripQuat(L)); rig.tick(0, false, !upper);
           const wristAngle = frame.hands[hand].wristAngle;
           const model = frame.models[hand], other = hand === 'R' ? 'L' : 'R';
           const surfaces = { L: new FingerSurfaceSampler(frame.models.L), R: new FingerSurfaceSampler(frame.models.R) };
+          const palmAtEntry = model.group.position.clone();
+          const indexNail = upper && L === 'home' && R === 'home'
+            ? model.nailMeshes!.find(mesh => mesh.userData.nail.finger === 'index') : undefined;
+          const nailCenter = new THREE.Vector3();
+          if (indexNail) {
+            indexNail.geometry.computeBoundingBox();
+            indexNail.geometry.boundingBox!.getCenter(nailCenter);
+          }
+          const indexAtEntry = indexNail?.localToWorld(nailCenter.clone());
+          const indexRoot = model.fingers.index.root;
+          const rootAtEntry = indexRoot.quaternion.clone();
+          const indexBones = model.fingers.index;
+          const hingesAtEntry = [indexBones.mid, indexBones.tip].map(bone => bone.quaternion.clone());
+          const joints = [indexRoot, indexBones.mid, indexBones.tip];
+          const heightsAtEntry = joints.map(bone => bone.getWorldPosition(new THREE.Vector3()).y);
+          const knuckle = indexNail && jointSkinContour(model, 'index', 'root');
+          const support = frame.models[other];
+          const supportBones = [support.group, ...FINGER_NAMES.flatMap(name => {
+            const { root, mid, tip } = support.fingers[name];
+            return [root, mid, tip];
+          })];
+          support.group.updateWorldMatrix(true, true);
+          const supportAtEntry = supportBones.map(bone => bone.matrixWorld.clone());
           const inspect = (phase: string, degree?: number) => {
             const at = `${L}/${R} ${finger} ${hand} ${phase}`;
             expect(frame.grips[other], at).toBe(other === 'R' ? R : L);
+            if (upper) {
+              support.group.updateWorldMatrix(true, true);
+              supportBones.forEach((bone, i) => {
+                const error = Math.max(...bone.matrixWorld.elements.map((v, j) => Math.abs(v - supportAtEntry[i].elements[j])));
+                expect(error, at + ' supporting ' + bone.name).toBeLessThan(1e-7);
+              });
+              if ((hand === 'R' ? R : L) === 'home')
+                expect(model.group.position.distanceTo(palmAtEntry), at + ' driving palm').toBeLessThan(1e-7);
+            }
+            if (indexNail && indexAtEntry) {
+              const shift = indexNail.localToWorld(nailCenter.clone()).sub(indexAtEntry);
+              const swing = indexRoot.quaternion.angleTo(rootAtEntry);
+              expect(swing, at + ' index root swing').toBeLessThan(.23);
+              expect(knuckle!().fold, at + ' index knuckle fold').toBeLessThan(21);
+              for (const [i, bone] of [indexBones.mid, indexBones.tip].entries())
+                expect(bone.quaternion.angleTo(hingesAtEntry[i]), at + ' resting index hinge').toBeLessThan(1e-6);
+              // The base swings the finger up on an arc. A vertical translation
+              // would raise every joint equally and would fail this check.
+              if (degree !== undefined) {
+                const [mcp, pip, dip] = joints.map((bone, i) => bone.getWorldPosition(new THREE.Vector3()).y - heightsAtEntry[i]);
+                expect(pip - mcp, at + ' proximal lift from base').toBeGreaterThan(15);
+                expect(dip - pip, at + ' middle segment lift').toBeGreaterThan(3);
+                expect(shift.y - dip, at + ' distal lift').toBeGreaterThan(3);
+              }
+              expect(shift.y, at + ' index lift').toBeLessThan(76);
+              expect(Math.hypot(shift.x, shift.z), at + ' index drift').toBeLessThan(24);
+            }
             if (index && degree !== undefined) expect(frame.grips[hand], at).toBe('home');
             const obstacle = new FingerObstacle(surfaces[hand].sample(finger));
             for (const side of ['L', 'R'] as const) for (const fixed of FINGER_NAMES) {
@@ -394,19 +501,19 @@ describe.skipIf(!existsSync(asset(-1)) || !existsSync(asset(1)))('mixed-grip upw
           let ticks = 0;
           while (rig.prepareTwist(axis, [layer], dir, 1, false, undefined, false, mark)) {
             expect(++ticks).toBeLessThan(360);
-            rig.tick(4); inspect('prepare ' + ticks);
+            rig.tick(4, false, !upper); inspect('prepare ' + ticks);
           }
           const group = cube.table.groups[axis][layer];
           group.drag();
           for (let degree = 1; degree <= 90; degree++) {
             group.angle = THREE.MathUtils.degToRad(dir * degree);
-            rig.tick(0); inspect('turn ' + degree, degree);
+            rig.tick(0, false, !upper); inspect('turn ' + degree, degree);
           }
           expect(frame.active?.gesture).toMatchObject({ hand, finger, style: upper ? 'marked' : index ? 'sliceNail' : 'thumbLift' });
           group.drop();
           let recoveryTicks = 0;
           do {
-            rig.tick(4); inspect('return ' + recoveryTicks);
+            rig.tick(4, false, !upper); inspect('return ' + recoveryTicks);
             expect(++recoveryTicks).toBeLessThan(360);
           } while (rig.isReachRetreating || rig.isRegripping || frame.hands[hand].phase !== 'stable');
           expect(frame.grips).toEqual({ L, R });

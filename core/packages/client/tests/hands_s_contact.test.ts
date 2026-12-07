@@ -7,7 +7,8 @@ import { buildManoHand } from '@/app/[lang]/sim/engine/hands/handModelMano';
 import { IndexSkinSampler, readDiagnosticPieces, measureIndexContact } from '@/app/[lang]/sim/engine/hands/uContactGeometry';
 import { FingerSurfaceSampler, FingerObstacle, FINGER_NAMES } from '@/app/[lang]/sim/engine/hands/fingerCollision';
 import { SLICE_INDEX_CONTACT } from '@/app/[lang]/sim/engine/hands/sliceIndexFollow';
-import { sliceIndexPose, SLICE_PRESS_END_DEGREES } from '@/app/[lang]/sim/engine/hands/sliceIndexMotion';
+import { sliceIndexPose, SLICE_NAIL_DEGREES, SLICE_PRESS_END_DEGREES } from '@/app/[lang]/sim/engine/hands/sliceIndexMotion';
+import { GestureContactTrace, nailPoints as sampleNail } from '@/app/[lang]/sim/engine/hands/gestureContactTrace';
 import { homeRight } from '@/app/[lang]/sim/engine/hands/handPoses';
 
 const asset = (side: number) => new URL(`../public/sim/hands/mano/${side === -1 ? 'right' : 'left'}.mano.json`, import.meta.url);
@@ -111,7 +112,7 @@ describe.skipIf(!existsSync(asset(-1)) || !existsSync(asset(1)))('home S / S-pri
         }
         return faces;
       };
-      const check = (phase: string, touching: boolean, fingers: boolean) => {
+      const check = (phase: string, touching: boolean, fingers: boolean, rolling = false) => {
         const pieces = readDiagnosticPieces(cube), skin = measureIndexContact(sampler.sample(cube), pieces);
         expect(skin.penetration.depthU, `${phase}: index / cube`).toBeLessThanOrEqual(.1);
         expect(measureIndexContact(nailPoints(), pieces).penetration.depthU, `${phase}: nail / cube`).toBeLessThanOrEqual(.1);
@@ -140,8 +141,9 @@ describe.skipIf(!existsSync(asset(-1)) || !existsSync(asset(1)))('home S / S-pri
           }
           expect(contact, `${phase}: ${JSON.stringify(skin.nearest)}`).toBeDefined();
           const normal = new THREE.Vector3(0, 0, 1).transformDirection(model.fingers.index.tip.matrixWorld);
-          expect(normal.dot(new THREE.Vector3(...contact!.normalCube)), `${phase}: pad faces sticker`).toBeLessThan(-.5);
-          expect(measureIndexContact(nailPoints().map(p => ({ ...p, pad: true })), pieces).contacts
+          const patchNormal = surface.vertexNormal('index', contact!.witnessVertex, new THREE.Matrix4()) ?? normal;
+          expect(patchNormal.dot(new THREE.Vector3(...contact!.normalCube)), `${phase}: loaded pad faces sticker`).toBeLessThan(-.5);
+          if (!rolling) expect(measureIndexContact(nailPoints().map(p => ({ ...p, pad: true })), pieces).contacts
             .filter(c => c.stickerId === sid), `${phase}: nail does not drive the sticker`).toEqual([]);
         }
         if (fingers) {
@@ -159,19 +161,60 @@ describe.skipIf(!existsSync(asset(-1)) || !existsSync(asset(1)))('home S / S-pri
       expect(rig.prepareTwist('z', [1], sign)).toBe(false);
       expect(check('start', true, true).contacts.find(c => c.stickerId === sid)?.currentSlot).toBe(sid);
       const s = cube.table.groups.z[1]; s.drag();
+      const trace = new GestureContactTrace();
+      const releaseTwist: number[] = [];
+      const pressFrames: { tip: THREE.Vector3; distalBend: number }[] = [];
       const step = grip === 'home' ? .5 : 2;
       const angles = Array.from({ length: (cancelled ? 30 : 90) / step }, (_, i) => (i + 1) * step);
       if (cancelled) angles.push(...angles.slice(0, -1).reverse());
+      else {
+        // Include the frame-16 press, the pad-to-nail handoff and the start of withdrawal.
+        for (const at of [12.4, 16.3, 20.2, SLICE_NAIL_DEGREES, SLICE_PRESS_END_DEGREES]) if (!angles.includes(at)) angles.push(at);
+        angles.sort((a, b) => a - b);
+      }
       for (const degrees of angles) {
         s.angle = sign * degrees * Math.PI / 180; rig.tick(0);
-        const skin = check(`S ${degrees}`, degrees <= SLICE_PRESS_END_DEGREES, degrees % 5 === 0);
-        // The second half intentionally releases the driving sticker.
-        if (degrees >= 60) expect(skin.contacts.filter(c => c.stickerId === sid), `released ${degrees}`).toEqual([]);
+        if (!cancelled && [12.4, 16.3, 20.2].includes(degrees)) {
+          const finger = model.fingers.index;
+          pressFrames.push({ tip: finger.tip.localToWorld(finger.tipOffset!.clone()),
+            distalBend: finger.tip.quaternion.angleTo(new THREE.Quaternion()) });
+        }
+        if (degrees >= SLICE_NAIL_DEGREES - 2 && degrees <= SLICE_NAIL_DEGREES) {
+          trace.observe(frame, cube);
+          if (degrees === SLICE_NAIL_DEGREES) {
+            const sample = trace.read().at(-1);
+            expect(sample?.surface).toBe('nail');
+            expect(sample?.contacts).toContain(sid);
+          }
+        }
+        const skin = check(`S ${degrees}`, degrees < SLICE_NAIL_DEGREES, degrees % 5 === 0, degrees > SLICE_NAIL_DEGREES - 5);
+        if (degrees >= SLICE_NAIL_DEGREES) releaseTwist.push(frame.hands[side].finalPose!.fingers.index.knuckleLine.axialTwist!);
+        if (degrees >= SLICE_NAIL_DEGREES) {
+          const nail = measureIndexContact(sampleNail(model, 'index', new THREE.Matrix4(), true), readDiagnosticPieces(cube));
+          const stickers = nail.contacts.map(c => c.stickerId);
+          if (degrees <= SLICE_PRESS_END_DEGREES) expect(stickers, `nail at ${degrees}`).toContain(sid);
+          if (degrees >= SLICE_PRESS_END_DEGREES + 1) expect(stickers, `nail released at ${degrees}`).not.toContain(sid);
+        }
+        if (degrees >= SLICE_PRESS_END_DEGREES + 5) expect(skin.contacts.filter(c => c.stickerId === sid), `released ${degrees}`).toEqual([]);
+      }
+      if (!cancelled) {
+        const [before, at, after] = pressFrames;
+        // At playback frames 15–17 the distal joint flexes as the pad follows
+        // the sticker. A sideways reversal used to kink the tip path here.
+        expect(at.distalBend).toBeGreaterThan(before.distalBend + .005);
+        expect(after.distalBend).toBeGreaterThan(at.distalBend + .005);
+        const incoming = at.tip.clone().sub(before.tip), outgoing = after.tip.clone().sub(at.tip);
+        expect(incoming.angleTo(outgoing)).toBeLessThan(THREE.MathUtils.degToRad(15));
       }
       s.drop(); rig.tick(0);
       if (!cancelled) expect(frame.hands[side].decay).toBe(0); // Already released; no extra hover pause.
       expect(rig.prepareTwist('x', [2], 1)).toBe(true); // Wait for index withdrawal before the next wrist turn.
-      for (let i = 0; i < 200; i++) { rig.tick(4); check(`return ${i}`, false, i % 10 === 0); }
+      for (let i = 0; i < 200; i++) {
+        rig.tick(4);
+        check(`return ${i}`, false, i % 10 === 0);
+        if (!cancelled) releaseTwist.push(frame.hands[side].finalPose!.fingers.index.knuckleLine.axialTwist!);
+      }
+      if (!cancelled) expect(Math.max(...releaseTwist) - Math.min(...releaseTwist)).toBeLessThan(20);
       expect(frame.grips).toEqual(side === 'R' ? { R: 'home', L: grip } : { L: 'home', R: grip });
       expect(rig.isReachRetreating).toBe(false);
       expect(frame.hands[side].phase).toBe('stable');

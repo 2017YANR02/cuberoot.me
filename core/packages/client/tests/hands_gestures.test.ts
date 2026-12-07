@@ -14,6 +14,34 @@ import { planHomeStroke, gestureForLayers, classifyHandGesture, classifyLayers, 
 const BOTH_HOME: HandGripNames = { R: 'home', L: 'home' };
 const R_DOWN: HandGripNames = { R: 'down', L: 'home' };
 
+it('uses the left index in both U directions for the single-handed A perms', () => {
+  for (const dir of [1, -1] as const) {
+    const stroke = planHomeStroke(3, BOTH_HOME, 'y', [2], dir, 1, true);
+    expect(stroke).toMatchObject({ grip: 'home', gesture: { hand: 'L', finger: 'index',
+      style: dir > 0 ? 'upPush' : 'indexHook' } });
+  }
+  expect(planHomeStroke(3, { L: 'down', R: 'home' }, 'z', [0], -1, 2, true)?.gesture)
+    .toMatchObject({ hand: 'L', finger: 'pinky', finger2: 'ring' });
+  expect(gestureForLayers('y', [2], 1, BOTH_HOME, undefined, 3)).toMatchObject({ hand: 'R' });
+});
+
+it('preserves viable entry grips for both ordinary upper quarters across the 25 grip pairs', () => {
+  for (const L of gripNames) for (const R of gripNames) for (const dir of [1, -1] as const) {
+    const grips = { L, R }, hand = dir > 0 ? 'R' : 'L', other = dir > 0 ? 'L' : 'R';
+    const stroke = planHomeStroke(3, grips, 'y', [2], dir, 1)!;
+    expect(stroke.gesture.finger).toBe('index');
+    if (grips[hand] === 'home') {
+      expect(stroke).toMatchObject({ upperEntry: 'back-pad', gesture: { hand, style: 'indexHook' } });
+    } else if (hand === 'R' && R === 'up') {
+      expect(stroke).toMatchObject({ grip: 'up', gesture: { hand, style: 'topPush' } });
+    } else if (grips[other] === 'home') {
+      expect(stroke).toMatchObject({ grip: 'home', gesture: { hand: other, style: 'upPush' } });
+    } else {
+      expect(stroke).toMatchObject({ grip: 'home', gesture: { hand, style: 'indexHook' } });
+    }
+  }
+});
+
 it('uses the seated index stroke after either hand regrips for a four-layer inner upper turn', () => {
   for (const dir of [1, -1] as const) {
     const hand = dir === 1 ? 'R' : 'L';
@@ -21,6 +49,19 @@ it('uses the seated index stroke after either hand regrips for a four-layer inne
       const stroke = planHomeStroke(4, { ...BOTH_HOME, [hand]: entry }, 'y', [2], dir, 1);
       expect(stroke?.grip).toBe('home');
       expect(stroke?.gesture).toMatchObject({ kind: 'flick', hand, finger: 'index', style: 'indexHook' });
+    }
+  }
+});
+
+it('uses the ring then little finger for the outer back half turn from each even-order grip pair', () => {
+  for (const order of [2, 4]) for (const L of gripNames) for (const R of gripNames) {
+    for (const dir of [-1, 1] as const) {
+      const stroke = planHomeStroke(order, { L, R }, 'z', [0], dir, 2);
+      const corner = (order - 1) * 32;
+      expect(stroke?.bearing?.center.toArray()).toEqual([dir * corner, order * 32, -corner]);
+      expect(stroke).toMatchObject({ grip: 'down', gesture: {
+        kind: 'flick', hand: dir > 0 ? 'R' : 'L', finger: 'ring', finger2: 'pinky', style: 'lowerHook',
+      } });
     }
   }
 });
@@ -40,7 +81,28 @@ it('selects the front half-turn relay independently of either entry wrist across
           expect(stroke).toMatchObject({ grip: 'down', gesture: {
             kind: 'flick', hand: move.endsWith("'") ? 'L' : 'R', finger: 'index', finger2: 'middle', style: 'downPush',
           } });
-        } else if (/^[BD]w?2'?$/.test(move)) {
+        } else if (/^U2'?$/.test(move)) {
+          expect(stroke).toMatchObject({ grip: 'home', gesture: {
+            kind: 'flick', hand: twist > 0 ? 'R' : 'L', finger: 'index', finger2: 'middle', style: 'downPush',
+          } });
+        } else if (/^B2'?$/.test(move)) {
+          expect(stroke?.bearing?.center.toArray()).toEqual([move.endsWith("'") ? 64 : -64, 96, -64]);
+          expect(stroke?.bearing?.normal.toArray()).toEqual([0, 1, 0]);
+          expect(stroke).toMatchObject({ grip: 'down', gesture: {
+            hand: move.endsWith("'") ? 'R' : 'L', finger: 'ring', finger2: 'pinky',
+          } });
+        } else if (/^D'?$/.test(move)) {
+          const prime = move.endsWith("'");
+          expect(stroke?.bearing?.center.toArray()).toEqual([prime ? 64 : -64, -64, -96]);
+          expect(stroke?.bearing?.normal.toArray()).toEqual([0, 0, -1]);
+          expect(stroke?.gesture).toEqual({ kind: 'flick', hand: prime ? 'R' : 'L', finger: 'ring', style: 'bottomCornerPad' });
+        } else if (/^Dw?2'?$/.test(move)) {
+          const wide = move.includes('w');
+          expect(stroke?.gesture).toMatchObject({ hand: twist < 0 ? 'L' : 'R',
+            finger: wide ? 'pinky' : 'ring', finger2: wide ? 'ring' : 'pinky' });
+          expect(stroke?.bearing?.center.toArray()).toEqual([twist < 0 ? -64 : 64, -64, -96]);
+          expect(stroke?.bearing?.normal.toArray()).toEqual([0, 0, -1]);
+        } else if (/^Bw2'?$/.test(move)) {
           expect(stroke?.gesture).toMatchObject({ hand: move.endsWith("'") ? 'R' : 'L', finger: 'pinky', finger2: 'ring' });
         } else if (/^[RLxyz]/.test(move)) {
           expect(stroke).toBeUndefined();
@@ -118,13 +180,20 @@ describe('classifyHandGesture', () => {
     expect(classifyHandGesture('x', 'high', 1, BOTH_HOME)).toEqual({ kind: 'weld', hands: ['R'] }); // R 不受影响
   });
 
-  it.each(['home', 'up', 'down', 'half', null] as const)('右中手 F / F2 从 U8 越顶，按左手 %s 区分下握拇指上推', (left) => {
+  it.each(['home', 'up', 'down', 'half', null] as const)('三阶右中起手 F / F2 由右食指从 U8 越顶，左手为 %s', (left) => {
     const grips: HandGripNames = { R: 'home', L: left };
     for (const quarters of [1, 2]) {
       expect(classifyHandGesture('z', 'high', 1, grips, { quarters }))
-        .toEqual(quarters === 1 && left === 'down' ? { kind: 'flick', hand: 'L', finger: 'thumb', style: 'thumbLift' }
-          : { kind: 'flick', hand: 'R', finger: 'index', style: 'topPush' });
+        .toEqual({ kind: 'flick', hand: 'R', finger: 'index', style: 'topPush' });
     }
+  });
+
+  it('左下右中时，斜体 F 用左拇指，下划线 F 用右食指甲', () => {
+    const grips = { R: 'home', L: 'down' } as const;
+    expect(classifyHandGesture('z', 'high', 1, grips, { thumb: true }))
+      .toEqual({ kind: 'flick', hand: 'L', finger: 'thumb', style: 'thumbLift' });
+    expect(classifyHandGesture('z', 'high', 1, grips, { nail: true }))
+      .toEqual({ kind: 'flick', hand: 'R', finger: 'index', style: 'frontIndexNail' });
   });
 
   it.each(['home', 'up', 'down', 'half', null] as const)('右中手单步 S 从 U5 下按，不受左手 %s 握姿影响', left => {
@@ -151,11 +220,10 @@ describe('classifyHandGesture', () => {
       .toEqual({ kind: 'flick', hand: 'L', finger: 'middle' });
   });
 
-  it.each(['home', 'up', 'down', 'half', null] as const)('左中手 F\' / F2\' 从 U6 越顶，按右手 %s 区分下握拇指上推', (right) => {
+  it.each(['home', 'up', 'down', 'half', null] as const)('三阶左中起手 F′ / F2′ 由左食指从 U6 越顶，右手为 %s', (right) => {
     for (const quarters of [1, 2]) {
       expect(classifyHandGesture('z', 'high', -1, { R: right, L: 'home' }, { quarters }))
-        .toEqual(quarters === 1 && right === 'down' ? { kind: 'flick', hand: 'R', finger: 'thumb', style: 'thumbLift' }
-          : { kind: 'flick', hand: 'L', finger: 'index', style: 'topPush' });
+        .toEqual({ kind: 'flick', hand: 'L', finger: 'index', style: 'topPush' });
     }
   });
 
@@ -199,8 +267,9 @@ describe('classifyHandGesture', () => {
     expect(classifyHandGesture('y', 'high', -1, afterR, { quarters: 1 }, true, 2)).not.toHaveProperty('finger2');
     for (const order of [2, 3, 4]) {
       for (const right of ['up', 'down', 'half', 'halfDown', null] as const) {
+        const threeLayerHomeStroke = order === 3 && (right === 'up' || right === 'down');
         expect(classifyHandGesture('y', 'high', -1, { R: right, L: 'home' }, halfTurn, true, order))
-          .toEqual({ ...relay, style: 'hook' });
+          .toEqual({ ...relay, style: threeLayerHomeStroke ? 'downPush' : 'hook' });
       }
     }
   });
@@ -221,18 +290,17 @@ describe('classifyHandGesture', () => {
   it('双中手 y 族 = 接触勾拨 hook;180° 提示连拨(FINGERTRICKS §4.2)', () => {
     expect(classifyHandGesture('y', 'high', 1, BOTH_HOME)).toEqual({ kind: 'flick', hand: 'R', finger: 'index', style: 'indexHook' });  // U
     expect(classifyHandGesture('y', 'high', -1, BOTH_HOME)).toEqual({ kind: 'flick', hand: 'L', finger: 'index', style: 'indexHook' }); // U'
-    expect(classifyHandGesture('y', 'low', 1, BOTH_HOME)).toEqual({ kind: 'flick', hand: 'R', finger: 'ring', style: 'hook' });    // D'
-    // U2 连拨:先食指后中指;D2' 连拨:先小指后无名指(用户口述顺序)
+    expect(classifyHandGesture('y', 'low', 1, BOTH_HOME)).toEqual({ kind: 'flick', hand: 'R', finger: 'ring', style: 'bottomCornerPad' });    // D'
+    // U2 连拨:先食指后中指;D2′ 连拨：右无名指接小指
     expect(classifyHandGesture('y', 'high', 1, BOTH_HOME, { quarters: 2 }))
-      .toEqual({ kind: 'flick', hand: 'R', finger: 'index', finger2: 'middle', style: 'hook' }); // U2
+      .toEqual({ kind: 'flick', hand: 'R', finger: 'index', finger2: 'middle', style: 'downPush' }); // U2
     expect(classifyHandGesture('y', 'low', 1, BOTH_HOME, { quarters: 2 }))
-      .toEqual({ kind: 'flick', hand: 'R', finger: 'pinky', finger2: 'ring', style: 'hook' });   // D2'
-    // U2' 镜像连拨(2026-07-09 L 侧 hook_index/hook_middle2 标定后解锁);
-    // D2 镜像连拨(2026-07-10 L 侧 hook_pinky/hook_ring2 标定后解锁)
+      .toEqual({ kind: 'flick', hand: 'R', finger: 'ring', finger2: 'pinky', style: 'lowerHook' });   // D2'
+    // D2 从 B8 先用左无名指，左小指接拨。
     expect(classifyHandGesture('y', 'low', -1, BOTH_HOME, { quarters: 2 }))
-      .toEqual({ kind: 'flick', hand: 'L', finger: 'pinky', finger2: 'ring', style: 'hook' });   // D2 连拨
+      .toEqual({ kind: 'flick', hand: 'L', finger: 'ring', finger2: 'pinky', style: 'lowerHook' });   // D2 连拨
     expect(classifyHandGesture('y', 'high', -1, BOTH_HOME, { quarters: 2 }))
-      .toEqual({ kind: 'flick', hand: 'L', finger: 'index', finger2: 'middle', style: 'hook' }); // U2' 连拨
+      .toEqual({ kind: 'flick', hand: 'L', finger: 'index', finger2: 'middle', style: 'downPush' }); // U2' 连拨
     // E 族 / 非标准握不受影响
     expect(classifyHandGesture('y', 'mid', -1, BOTH_HOME)).toEqual({ kind: 'flick', hand: 'L', finger: 'ring' }); // E
     expect(classifyHandGesture('y', 'high', 1)).toEqual({ kind: 'flick', hand: 'R', finger: 'index' });           // U(非标准握)
@@ -255,6 +323,21 @@ describe('classifyHandGesture', () => {
     expect(classifyHandGesture('z', 'low', 1)).toEqual({ kind: 'flick', hand: 'R', finger: 'middle' }); // B' 非标准握回落中指
   });
 
+  it.each([[-1, 'R'], [1, 'L']] as const)('uses the %s lower turn with the %s ring nail', (dir, driver) => {
+    const nail = { nail: true, quarters: 1 };
+    const gesture = { kind: 'flick', hand: driver, finger: 'ring', style: 'lowerRingNail' };
+    const support = driver === 'R' ? 'L' : 'R';
+    for (const supportGrip of ['home', 'down'] as const) {
+      const grips = { ...BOTH_HOME, [support]: supportGrip };
+      expect(gestureForLayers('y', [0], dir, grips, nail, 3)).toEqual(gesture);
+      expect(gestureForLayers('y', [0], dir, grips, {}, 3)).not.toEqual(gesture);
+      expect(gestureForLayers('y', [0], dir, grips, { ...nail, quarters: 2 }, 3)).not.toEqual(gesture);
+      expect(gestureForLayers('y', [0, 1], dir, grips, nail, 3)).not.toEqual(gesture);
+    }
+    expect(gestureForLayers('y', [0], dir, { ...BOTH_HOME, [driver]: 'down' }, nail, 3)).not.toEqual(gesture);
+    expect(gestureForLayers('y', [0], dir, { ...BOTH_HOME, [support]: 'up' }, nail, 3)).not.toEqual(gesture);
+  });
+
   it.each([2, 4])('maps only marked outer quarter turns from home to the four push gestures on %i layers', order => {
     const push = { push: true, quarters: 1 };
     for (const rule of pushRules) {
@@ -272,7 +355,8 @@ describe('classifyHandGesture', () => {
     expect(classifyHandGesture('z', 'high', 1, R_DOWN)).toEqual({ kind: 'flick', hand: 'R', finger: 'index', style: 'downPush' }); // F
     expect(classifyHandGesture('z', 'high', 1, R_DOWN, { quarters: 2 }))
       .toEqual({ kind: 'flick', hand: 'R', finger: 'index', finger2: 'middle', style: 'downPush' }); // F2
-    expect(classifyHandGesture('z', 'high', -1, R_DOWN)).toEqual({ kind: 'flick', hand: 'R', finger: 'thumb', style: 'thumbLift' });
+    expect(classifyHandGesture('z', 'high', -1, R_DOWN, { thumb: true })).toEqual({ kind: 'flick', hand: 'R', finger: 'thumb', style: 'thumbLift' });
+    expect(classifyHandGesture('z', 'high', -1, R_DOWN, { nail: true })).toEqual({ kind: 'flick', hand: 'L', finger: 'thumb', style: 'frontThumbNail' });
     expect(classifyHandGesture('z', 'high', 1, { R: 'down', L: 'down' })).toEqual({ kind: 'flick', hand: 'R', finger: 'index', style: 'downPush' });
   });
 

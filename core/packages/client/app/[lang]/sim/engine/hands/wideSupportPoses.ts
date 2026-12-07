@@ -82,7 +82,8 @@ export const WIDE_SUPPORT_SEATS: Record<ClearanceKey, Seat> = {
       ],
       pinky: [
         [0.0, 1.1206, 0.2156, 0.03, 0.3918, 0.2883, 0.0, 0.0],
-        [1.0, 1.1206, 0.2156, 0.03005, 0.3918, 0.2883, 0.0, 0.0],
+        // Unload the free little fingertip as the thumb and middle hold the fixed strip.
+        [1.0, 1.0606, 0.2156, 0.03005, 0.3918, 0.2883, 0.0, 0.0],
       ],
     },
   },
@@ -371,3 +372,51 @@ export const homeWideIndex: FingerPoseRows = [
   [89, 0.02773, -0.08136, 0.0518, 0.06339, -0.00232, 0.00324, 0.01047],
   [90, 0.02835, -0.07739, 0.0461, 0.06584, -0.00255, -0.00036, 0.00601],
 ];
+
+// The Dw2 support palm stays in its entry grip. Lift the thumb in cube space
+// before either stroke, then reverse the same local joint rotations on release.
+export const lowerWideSupportThumb = {
+  home: [[0, 0, 0, 0], [1, -.10, .15, .12]],
+  up: [[0, 0, 0, 0], [1, 0, 0, .06]],
+  // Leave the underside around the front bevel before lifting alongside it.
+  down: [
+    [0, 0, 0, 0, 0, 0],
+    [.58, -.086, .361, -.214, -.082, .074],
+    [1, -.315, .236, -.155, -.141, -.069],
+  ],
+  half: [[0, 0, 0, 0], [1, .05, -.15, .06]],
+  halfDown: [[0, 0, 0, 0], [1, .10, -.05, .06]],
+} as const;
+
+// Additive local joint rotations in the driving down grip for three-layer Bw and its mirror.
+export const backWideSeat = {
+  thumb: [0.03071, 0.09424, -0.08126, 0.05291, -0.03180],
+  index: [-0.01936, 0.12749, -0.00669, -0.00765, -0.00296],
+  middle: [-0.01347, 0.25934, 0.15671, -0.11815, -0.17736, 0.06822, 0.10725, -0.04966],
+  pinky: [.01932, -.04057, .02729, -.01135, -.07172],
+} as const;
+
+// Ring pad straddles U0/U3, then rolls onto its nail along the moving seam.
+// Rows are layer degrees and additive MCP, splay, PIP, roll, DIP rotations.
+export const backWideRing = [
+  [0, -0.22193, 0.02417, 0.34649, -0.06575, 0.00432],
+  [2, -0.22126, -0.06156, 0.27581, -0.13126, 0.18986],
+  [5, -0.25195, -0.06790, 0.28174, -0.10991, 0.31922],
+  [8, -0.25370, -0.03699, 0.30615, -0.08276, 0.29616],
+  [11, -0.15935, -0.02043, 0.21861, -0.05503, 0.13895],
+  [13, -0.15245, -0.02489, 0.20750, -0.07694, 0.13875],
+  [16, -0.05803, -0.01301, 0.09835, -0.01223, 0.02247],
+  [19, -0.02346, -0.00490, 0.04256, -0.00802, 0.00428],
+  [22, -0.03285, 0.00249, 0.04620, -0.03745, 0.03190],
+  [25, -0.00686, 0.02159, 0.01524, -0.02919, 0.00043],
+  [28, 0.01310, 0.02635, -0.02059, -0.04124, -0.04077],
+  [30, 0.02445, 0.03273, -0.04640, -0.03776, -0.05158],
+  [32, 0.00826, 0.04014, -0.00357, -0.04678, 0.01618],
+  [35, 0.01157, 0.04836, -0.00726, -0.05323, 0.01713],
+  [38, 0.00888, 0.02283, -0.00707, -0.00847, 0.00323],
+  [42, -0.00398, 0.01371, -0.00106, -0.00088, 0.00414],
+  [46, 0, 0, 0, 0, 0],
+] as const;
+
+// Park the receiver beside the little finger until the back corner passes.
+export const backWideRingWait = [0.46304, 0.66471, -0.32962, 0.28745, -0.52071, 0.08448, 0.09513, -0.09391];

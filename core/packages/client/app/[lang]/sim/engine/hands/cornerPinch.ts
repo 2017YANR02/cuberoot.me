@@ -1,16 +1,18 @@
 import { Euler, MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
-import type { HandGesture } from './handsRig';
+import { mirrorMoveString } from '@cuberoot/shared/alg-mirror';
+import type { HandGesture, HandSide } from './handsRig';
 import type Cube from '../nxn/cube';
 import { FINGER_NAMES } from './fingerCollision';
 import type { HandModel } from './handModel';
 import type { HandPose } from './handPoses';
 import { sampleFingerPose } from './markedFingerMotion';
 
-export const RIGHT_PINCH_MOVES = ['R2', "U'", "S'", "U2'", 'S', "U'", 'R2'] as const;
+const uaMoves = ['R2', "U'", "S'", "U2'", 'S', "U'", 'R2'] as const;
+export const cornerPinchMoves = { R: uaMoves, L: mirrorMoveString(uaMoves.join(' '), 'M').split(' ') };
 const xAxis = new Vector3(1, 0, 0), yAxis = new Vector3(0, 1, 0), zAxis = new Vector3(0, 0, 1);
 // U quarter turns completed at each step boundary. Neither S turn carries a corner.
 const upperQuarters = [0, 0, 1, 1, 3, 3, 4, 4];
-const rollPivot = new Vector3(60, -64, 0);
+
 // Layer degrees, MCP/PIP/DIP flexion, MCP splay/roll, PIP roll/splay, metacarpal flexion/splay/roll.
 const ringDrive = [
   [0.0, 0.563281, 0.193466, 0.52585, 0.235631, -0.232559, 0.120249, 0.185303, 0.288491, -0.043062, -0.033538],
@@ -35,7 +37,7 @@ const ringDrive = [
   [45.0, 0.801065, 0.354452, 0.440332, 0.135781, -0.360901, -0.131588, 0.050445, 0.259252, -0.019449, -0.054291],
 ];
 
-export class RightCornerPinch {
+export class CornerPinch {
   private readonly matrix = new Matrix4();
   private readonly bind = new Quaternion();
   private readonly frame = new Quaternion();
@@ -49,10 +51,25 @@ export class RightCornerPinch {
   private hasTurned = false;
   private retreat = 0;
 
-  constructor(private cube: Cube, completed: number) {
-    const rotation = new Quaternion().setFromAxisAngle(yAxis, upperQuarters[completed] * Math.PI / 2);
-    if (completed > 0 && completed < RIGHT_PINCH_MOVES.length) rotation.multiply(this.roll.setFromAxisAngle(xAxis, Math.PI));
-    const slot = this.axis.set(1, -1, 1).applyQuaternion(rotation).round().addScalar(1);
+  private readonly sign: number;
+  private readonly pivot: Vector3;
+  private seatProgress: number;
+  private seatTarget = 1;
+  get seatWeight() { return MathUtils.smoothstep(this.seatProgress, 0, 1); }
+  get released() { return this.seatTarget === 0 && this.seatProgress === 0; }
+
+  setSeated(seated: boolean) {
+    this.seatTarget = Number(seated);
+    return this.seatProgress !== this.seatTarget;
+  }
+
+  constructor(private cube: Cube, completed: number, readonly hand: HandSide, fromHome = false) {
+    this.seatProgress = fromHome ? 0 : 1;
+    this.sign = hand === 'R' ? 1 : -1;
+    this.pivot = new Vector3(60 * this.sign, -64, 0);
+    const rotation = new Quaternion().setFromAxisAngle(yAxis, this.sign * upperQuarters[completed] * Math.PI / 2);
+    if (completed > 0 && completed < uaMoves.length) rotation.multiply(this.roll.setFromAxisAngle(xAxis, Math.PI));
+    const slot = this.axis.set(this.sign, -1, 1).applyQuaternion(rotation).round().addScalar(1);
     this.initial = cube.cubelets.get(slot.x + 3 * slot.y + 9 * slot.z)!.initial;
     cube.instancedRenderer.getCubeletRenderMatrix(this.initial, this.matrix);
     this.bind.setFromRotationMatrix(this.matrix).normalize().invert().multiply(rotation);
@@ -69,31 +86,38 @@ export class RightCornerPinch {
     return this.stroke && !reverse && this.approach < 1;
   }
 
+  private turnGroup(token: string) {
+    return token[0] === 'S' ? this.cube.table.groups.z[1] : this.cube.table.face(token[0]);
+  }
+
   matches(axis: string, layers: readonly number[], angle: number) {
     if (this.step === null || layers.length !== 1) return false;
-    const token = RIGHT_PINCH_MOVES[this.step];
-    const face = token[0];
-    if (axis !== (face === 'R' ? 'x' : face === 'U' ? 'y' : 'z') || layers[0] !== (face === 'S' ? 1 : 2)) return false;
+    const token = cornerPinchMoves[this.hand][this.step];
+    const group = this.turnGroup(token);
+    if (axis !== group.axis || layers[0] !== group.layer) return false;
     return token.includes('2') || Math.sign(angle) === (token.endsWith("'") !== this.reverse ? -1 : 1);
   }
 
   driver(axis: string, layers: readonly number[], dir: number): HandGesture | undefined {
     if (layers.length !== 1) return;
-    if (this.stroke && axis === 'z' && layers[0] === 1 && dir === (this.reverse ? -1 : 1))
-      return { kind: 'flick', hand: 'R', finger: 'ring', style: 'hook' };
+    if (this.stroke && axis === 'z' && layers[0] === 1 && dir === this.sign * (this.reverse ? -1 : 1))
+      return { kind: 'flick', hand: this.hand, finger: 'ring', style: 'hook' };
     if ((this.step === 1 || this.step === 3 || this.step === 5) && axis === 'y' && layers[0] === 2)
-      return { kind: 'weld', hands: ['R'] };
+      return { kind: 'weld', hands: [this.hand] };
   }
 
   advance(dt: number) {
+    if (this.seatProgress !== this.seatTarget) {
+      const delta = this.seatTarget - this.seatProgress;
+      this.seatProgress += Math.sign(delta) * Math.min(Math.abs(delta), dt / 240);
+      return true;
+    }
     if (this.retreat > 0) {
       this.retreat = Math.max(0, this.retreat - dt / 280);
       return true;
     }
     if (this.step === null) return false;
-    const face = RIGHT_PINCH_MOVES[this.step][0];
-    const group = face === 'S' ? this.cube.table.groups.z[1] : this.cube.table.face(face);
-    const angle = group.angle;
+    const angle = this.turnGroup(cornerPinchMoves[this.hand][this.step]).angle;
     if (angle !== 0) this.hasTurned = true;
     else if (this.hasTurned) {
       if (this.stroke && this.reverse) this.retreat = 1;
@@ -112,20 +136,20 @@ export class RightCornerPinch {
     return this.axis.copy(xAxis).applyQuaternion(this.frame);
   }
 
-  applyLeftHome(model: HandModel, home: HandPose, reach: number) {
+  applySupportHome(model: HandModel, home: HandPose, reach: number) {
     model.group.position.copy(home.pos);
     model.group.quaternion.copy(home.quat);
-    // Seat the stationary pads on F3 and B5. Curl the index out of the
-    // upper corners' path and give its normal S-prime stroke control at U3.
+    // Keep the support wrist home. Its index clears the passing corners,
+    // then takes the first slice from U3 (Ua) or U5 (U+).
     model.fingers.thumb.root.rotateY(-.004);
     model.fingers.middle.root.rotateY(-.010);
     const direction = this.updatePinchFrame();
-    const yaw = MathUtils.euclideanModulo(Math.atan2(-direction.z, direction.x), 2 * Math.PI);
+    const yaw = MathUtils.euclideanModulo(Math.atan2(-this.sign * direction.z, direction.x), 2 * Math.PI);
     const passage = MathUtils.smoothstep(yaw, 0, .65) * (1 - MathUtils.smoothstep(yaw, 3.70, 4.48));
     const lift = passage * (1 - MathUtils.smoothstep(reach, 0, .48));
     const index = model.fingers.index;
     index.root.rotateY(.61 * lift + .16 * (1 - passage) * Math.abs(Math.sin(2 * yaw)));
-    index.root.rotateZ(.065 * lift);
+    index.root.rotateZ(this.sign * .065 * lift);
     index.mid.rotateY(-1.25 * lift);
     index.tip.rotateY(-.067 * lift);
   }
@@ -134,16 +158,16 @@ export class RightCornerPinch {
     restoreFingers();
     const direction = this.updatePinchFrame();
     // Roll around the opposing pads as the hand crosses the far side of U.
-    this.roll.setFromAxisAngle(zAxis, -1.23 * MathUtils.smoothstep(-direction.x, 0, 1));
+    this.roll.setFromAxisAngle(zAxis, this.sign * -1.23 * MathUtils.smoothstep(-direction.x, 0, 1));
     model.fingers.thumb.root.rotateY(.003);
     model.fingers.middle.root.rotateY(-.010);
-    const front = MathUtils.smoothstep(direction.z, 0, .72);
+    const front = MathUtils.smoothstep(this.sign * direction.z, 0, .72);
     model.fingers.index.root.rotateY(.30 + .80 * front);
-    model.fingers.index.root.rotateZ(.20 * front);
+    model.fingers.index.root.rotateZ(this.sign * .20 * front);
     model.group.position.copy(home.pos);
-    model.group.position.x -= 16;
+    model.group.position.x -= this.sign * 16;
     model.group.position.y -= 64;
-    model.group.position.sub(rollPivot).applyQuaternion(this.roll).add(rollPivot).applyQuaternion(this.frame);
+    model.group.position.sub(this.pivot).applyQuaternion(this.roll).add(this.pivot).applyQuaternion(this.frame);
     model.group.quaternion.copy(this.frame).multiply(this.roll).multiply(home.quat);
 
     if (this.retreat > 0) {
@@ -164,13 +188,13 @@ export class RightCornerPinch {
   private seatRing(model: HandModel, degrees: number, weight: number) {
     const f = model.fingers.ring;
     const [mcp, pip, dip, splay, twist, midRoll, midSplay, metaCurl, metaSplay, metaRoll] = sampleFingerPose(ringDrive, degrees);
-    const target = (x: number, y: number, z: number) => this.joint.setFromEuler(this.euler.set(x, y, z, 'YZX'));
+    const target = (x: number, y: number, z: number) => this.joint.setFromEuler(this.euler.set(this.sign * x, y, this.sign * z, 'YZX'));
     f.root.quaternion.slerp(target(-twist, -mcp, -splay).premultiply(f.rootBase), weight);
-    // Arc around the supporting middle finger while entering or leaving L1.
+    // Arc around the supporting middle finger while seating or releasing the ring.
     if (degrees === 0) {
       const lift = 4 * weight * (1 - weight);
       f.root.rotateY(.20 * lift);
-      f.root.rotateZ(.10 * lift);
+      f.root.rotateZ(this.sign * .10 * lift);
     }
     f.mid.quaternion.slerp(target(-midRoll, -pip, -midSplay), weight);
     f.tip.quaternion.slerp(target(0, -dip, 0), weight);
