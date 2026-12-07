@@ -778,7 +778,9 @@
       "rationale": "The daily job publishes static JSON and separately loads derived database tables.",
       "replacement": "Preserve builder, upload and load manifests as one reviewed contract; use the existing pipeline dry-run guard for changes.",
       "evidence": [
-        {"file":"core/jobs/stats-build/src/bin/compute.ts","contains":"const outputPath = resolve(outputDir, `${statId}.json`)"},
+        {"file":"core/jobs/stats-build/src/bin/compute.ts","contains":"const outputDir = resolve(__dirname, '../../../../../stats')"},
+        {"file":"core/jobs/stats-build/src/bin/compute.ts","contains":"const outputPath = writeStatistic(outputDir, statId, json)"},
+        {"file":"core/jobs/stats-build/src/core/write-statistic.ts","contains":"const path = join(outputDir, statId + '.json')"},
         {"file":".github/workflows/stats.yml","contains":"historical_ranks_year_storage.copy.tsv.gz"}
       ]
     },
