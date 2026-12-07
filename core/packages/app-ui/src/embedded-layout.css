@@ -1,3 +1,8 @@
+/* Override the scroll-dependent offset on website builds bundled by older hosts. */
+html:root .landing-page.landing-page--navigation {
+  --home-navigation-top: var(--sat, 0px);
+}
+
 /* The installed shell already constrains the iframe to the safe content area. */
 :root:is([data-installed-account-frame], [data-native-account-frame])
   .settings-panel-page > .settings-panel-header .settings-panel-heading > a {
@@ -153,6 +158,7 @@
 
 :root:is([data-installed-top-bar], [data-native-embed-top]) .landing-page > .home-navigation {
   top: var(--tools-top-offset);
+  transition-property: none;
   --tools-header-left-margin: calc(var(--tools-top-left) - max(var(--landing-inline-gutter), var(--sal)));
   --tools-header-right-margin: calc(var(--tools-top-right) - max(var(--landing-inline-gutter), var(--sar)));
   min-height: 44px;
