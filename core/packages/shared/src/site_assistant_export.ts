@@ -1,4 +1,4 @@
-import { compactCompetitionProse, isCompetitionDirectoryTable } from './site_assistant_competition_table';
+import { assistantEntityHref, assistantEntityParts, assistantTableHrefs, compactCompetitionProse, isCompetitionDirectoryTable, linkAssistantTable, visibleAssistantTable } from './site_assistant_competition_table';
 import { assistantAlgorithmsText, isAssistantSourceHref, SITE_ASSISTANT_HISTORY_MESSAGE_MAX_LENGTH, type AssistantAnswer, type AssistantArtifact, type AssistantTable } from './site_assistant';
 import { countryName } from './country-name';
 import { formatWcaResult } from './wca_format_result';
@@ -20,15 +20,61 @@ function assistantArtifactText(a: AssistantArtifact, origin: string, context = f
   return [a.title, ...a.points.map(p => [p.date, formatWcaResult(p.value, a.event, a.metric), ...(context ? [p.person, p.label] : [])].join('\t'))].join('\n');
 }
 
+/** Drop a standalone recital only when its entity and every stated value belong to the same row. */
+function compactIdentityRows(body: string, tables: AssistantTable[]) {
+  if (/^ {0,3}(?:```|~~~)/m.test(body)) return body;
+  const citations = new Set<string>();
+  const kept = body.split('\n').filter(original => {
+    const line=original.replace(/(?:\s*\[\[[^\]\n]+\]\])+\s*$/u,'').trim();
+    const duplicate=tables.some(table => table.rows.some((row, i) => {
+      const entity = row.some((cell, j) => {
+        const link = table.cellLinks?.[i]?.[j] ?? (j === 0 ? table.links?.[i] : '');
+        return cell && link?.startsWith('/wca/') && line.includes(cell);
+      });
+      if (!entity) return false;
+      // Keep labels bound to their values: swapping the single and average is
+      // different information, even though both numbers occur in the same row.
+      const normalize=(value:string)=>value.trim().replace(/^[-*•]\s+/,'').replace(/[。.]$/,'').replace(/[：:，,、（）()\s]+/gu,' ').trim();
+      const identity=row.findIndex((_,j)=>(table.cellLinks?.[i]?.[j] ?? (j===0?table.links?.[i]:''))?.startsWith('/wca/persons/'));
+      const forms=[row.join(' ')];
+      // The historical record adapter emits type, value, holder, event and date
+      // in that order; the optional ID column provides its link in the table.
+      if (table.columns.join('|')==='类型|成绩|选手|WCA ID|比赛|日期' || table.columns.join('|')==='Type|Result|Person|WCA ID|Competition|Date') {
+        const [kind,value,person,,competition,date]=row;
+        forms.push([kind,value,person,competition,date].join(' '),[kind,value,'秒',person,competition,date].join(' '));
+      }
+      if (identity>=0) {
+        const stats=row.flatMap((cell,j)=>j===identity || !cell || cell==='—' || /^WCA ID$/i.test(table.columns[j]) ? [] : [table.columns[j]+' '+cell]);
+        if (stats.length) forms.push(row[identity]+' '+stats.join(' '));
+      }
+      return forms.some(form=>form && normalize(form)===normalize(line));
+    }));
+    if (duplicate) for (const marker of original.matchAll(/\[\[[^\]\n]+\]\]/gu)) citations.add(marker[0]);
+    return !duplicate;
+  }).join('\n').trim();
+  return [kept,...[...citations].filter(marker=>!kept.includes(marker))].filter(Boolean).join(' ');
+}
+
 /** Only discard Markdown rows when every cell is already present in a structured table. */
 export function assistantTableProse(result: AssistantAnswer): string {
-  const tables=(result.artifacts ?? []).filter(a=>a.kind==='table');
+  const tables=(result.artifacts ?? []).filter(a=>a.kind==='table').map(a=>linkAssistantTable(a,result.sources));
   if (!tables.length) return result.answer;
-  const links=new Set(tables.flatMap(a=>[...a.links ?? [],...a.cellLinks?.flat() ?? []]));
+  const links=new Set(tables.flatMap(assistantTableHrefs));
   let body=result.answer.replace(/(?:\s*\[\[[^\]\n]+\]\])+\s*$/u, suffix=>suffix.replace(/\[\[([^\]\n]+)\]\]/gu,(marker,id)=>{
     const source=result.sources.find(source=>source.id===id);
-    return source && links.has(source.href) ? '' : marker;
+    return source && links.has(assistantEntityHref(source.href)) ? '' : marker;
   })).trimEnd();
+  // Drop a parenthetical ID annotation beside a name when its profile
+  // is already linked in the table. Preserve explicit ID answers and URLs.
+  if (!body.includes('`')) {
+    body = body.replace(/([（(][^（）()\n,，]+)[，,]\s*WCA[ _-]*ID[：:\s]+(\d{4}[A-Z]{4}\d{2})([）)])/gi,
+      (annotation, name, id, close) => links.has('/wca/persons/'+id) ? name+close : annotation);
+  }
+  const options=result.clarificationOptions;
+  if(options?.length && tables.some(t=>t.rows.length===options.length && t.columns.includes('WCA ID'))) {
+    const list=options.map((option,i)=>(i+1)+'. '+option.label).join('\n');
+    if(body.endsWith('\n'+list))body=body.slice(0,-list.length).trimEnd();
+  }
   const directories = tables.filter(isCompetitionDirectoryTable);
   if (directories.length && !/^(?: {0,3})(?:```|~~~)/m.test(body)) {
     const linked = new Set(directories.flatMap(table=>table.links ?? []));
@@ -46,6 +92,7 @@ export function assistantTableProse(result: AssistantAnswer): string {
         rows.every((row,i)=>same(row,t.rows[i]))) ? '' : block;
     }).trim();
   }
+  body = compactIdentityRows(body,tables);
   return tables.some(table=>table.title===body) ? '' : body;
 }
 
@@ -53,8 +100,11 @@ function linkedTableText(table: AssistantTable, origin: string) {
   const escape=(value:string)=>value.replace(/[\\|`*_\[\]<>]/g,'\\$&').replace(/\s*\n\s*/g,' ');
   const line=(cells:string[])=>'| '+cells.join(' | ')+' |';
   const zh=table.columns.some(column=>/[\u3400-\u9fff]/u.test(column));
-  return [table.title,'',line(table.columns.map(escape)),line(table.columns.map(()=>'---')),
+  const title = table.titleHref && isAssistantSourceHref(table.titleHref) ? `[${escape(table.title)}](<${new URL(table.titleHref,origin).href}>)` : table.title;
+  return [title,'',line(table.columns.map(escape)),line(table.columns.map(()=>'---')),
     ...table.rows.map((row,i)=>line(row.map((cell,j)=>{
+      const parts=assistantEntityParts(cell);
+      if (parts.length) return parts.map(p=>p.href ? `[${escape(p.text)}](<${new URL(p.href,origin).href}>)` : escape(p.text)).join('');
       const label=escape(table.columnKinds?.[j]==='country' ? countryName(cell,zh) : cell);
       const href=table.cellLinks?.[i]?.[j] ?? (j===0 ? table.links?.[i] : undefined);
       return href && isAssistantSourceHref(href) ? `[${label}](<${new URL(href,origin).href}>)` : label;
@@ -67,9 +117,12 @@ export function assistantAnswerText(result: AssistantAnswer, origin: string) {
     const source = result.sources.find(s => s.id === id && isAssistantSourceHref(s.href));
     return source ? `[${source.title}](${new URL(source.href, origin).href})` : '';
   });
-  const tables = (result.artifacts ?? []).map(a =>
-    a.kind === 'table' && (a.links?.some(Boolean) || a.cellLinks?.some(row=>row.some(Boolean)))
-      ? linkedTableText(a, origin) : assistantArtifactText(a, origin));
+  const tables = (result.artifacts ?? []).map(a => {
+    if (a.kind !== 'table') return assistantArtifactText(a,origin);
+    const table=visibleAssistantTable(a,result.sources);
+    if (!table.columns.length) return '';
+    return assistantTableHrefs(table).length ? linkedTableText(table,origin) : assistantArtifactText(table,origin);
+  });
   return [text, ...tables].filter(Boolean).join('\n\n');
 }
 

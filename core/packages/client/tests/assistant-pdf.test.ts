@@ -88,3 +88,13 @@ it.each([
     expect(svg).toContain('fill="#FFFF00"');
   }
 });
+
+it('omits ID columns from both Markdown and structured PDF tables without editing the question', async () => {
+  const doc = await assistantPdfDocument('WCA ID 是什么？',
+    '| **WCA ID** | 选手 |\n| --- | --- |\n| 2019WANY36 | **甲** |', 'zh',
+    [{kind:'table',title:'候选',columns:['姓名','WCAID'],rows:[['乙','2025WANY02']]}]);
+  const tables = doc.content!.filter(node => node.type === 'table');
+  expect(tables.map(t => t.content?.[0].content?.length)).toEqual([1,1]);
+  expect(documentExportText(doc)).toContain('WCA ID 是什么？');
+  expect(tables.map(documentExportText).join(' ')).not.toMatch(/WCA.?ID|2019WANY36|2025WANY02/i);
+});
