@@ -1,4 +1,3 @@
-:root { --player-progress: #ff0032; }
 /* Video chrome stays white on black in every site theme. */
 .lesson-video-player, .video-player-bottom-overlay, .lesson-video-menu, .lesson-video-settings {
   --player-ink: white;

@@ -581,6 +581,26 @@ function withoutF2lZ(line: ReconTextLine): ReconTextLine {
   };
 }
 
+/** Rotation of the written frame that puts the completed CFOP cross on D.
+ * Read the stage endpoint so a wide turn or regrip during Cross is included. */
+function completedCrossTilt(recon: ReconTextResult): string | undefined {
+  const cross = recon.lines.find(line => line.kind === 'cross');
+  if (!cross || !recon.crossColor) return undefined;
+  const end = applyOneToken(solved(3), reconstructionAlg([recon.scramble, recon.inspection, ...cross.moves]));
+  return ['', 'x', "x'", 'x2', 'z', "z'"].find(rotation => {
+    const state = applyOneToken(end, rotation);
+    return state.D[4] === recon.crossColor && isCross(state);
+  });
+}
+
+/** Keep the measured grip available for camera replay. Only project notation
+ * when the completed cross proves that the written frame is tilted. */
+export function presentVideoCrossDown(recon: ReconTextResult): ReconTextResult {
+  if (!completedCrossTilt(recon)) return recon;
+  const shown = simplifyF2lRotations(recon);
+  return completedCrossTilt(shown) === '' ? shown : recon;
+}
+
 function orientInspectionForCross(recon: ReconTextResult): ReconTextResult {
   if (!recon.crossColor) return recon;
   const state = applyOneToken(solved(3), `${recon.scramble} ${recon.inspection}`);

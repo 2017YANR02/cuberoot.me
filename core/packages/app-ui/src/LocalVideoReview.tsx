@@ -235,20 +235,18 @@ export function LocalVideoReview({ cubeComparison, language, scramble, origin, p
       {!clip ? <ReviewSourceChooser scramble={scramble} enabled={enabled} onChange={setEnabled} t={t}>{sourceActions}</ReviewSourceChooser>
         : <section className="video-recon-page" data-review-results={split ? '' : undefined}>
           {split && cubeComparison && clip.recordingStartedAt !== undefined && <h3>{t('视频复盘结果', 'Video reconstruction')}</h3>}
-          {split ? <ReviewResultPanels movie={movie}>
+          {split ? <ReviewResultPanels movie={movie} frameProgress={phase === 'processing' &&
+            <LocalReviewProgress label={t('生成复盘...', 'Generating reconstruction...')}
+              reported={reportedProgress} duration={range.end - range.start} />}
+            movieAspect={clip.width / clip.height}>
             {result ? <InstalledReviewResult inferredScramble={inferredScramble} actions={<>{replaceVideo}
               <button type="button" className="btn-secondary timer-video-source-action" onClick={() => { setPhase('trim'); seek(range.start); }}>
                 <RotateCcw size={18} aria-hidden /><span>{t('重试', 'Retry')}</span>
               </button></>} engine={cubeEngine} onEngineChange={setCubeEngine} movieTime={position} playing={playing} readTime={readMovieTime} result={result} language={language} origin={origin} timeMs={(position - range.start) * 1000}
-              onSeek={ms => seek(range.start + ms / 1000)} /> : <>
-              <ReviewCubeOrbit live engine={cubeEngine} onEngineChange={setCubeEngine} t={t}
+              onSeek={ms => seek(range.start + ms / 1000)} /> : <ReviewCubeOrbit live engine={cubeEngine} onEngineChange={setCubeEngine} t={t}
                 clockFps={1000} sourceTimestamp={position} pose={liveCube.current?.sample(position * 1000)}
                 reviewPlayback={{ playing, readTime: readMovieTime }} sample={liveCube.current?.sample}
-                orientation={cubeView} setOrientation={setCubeView} openingView={identity} />
-              <aside className="video-recon-result-notation">
-                <LocalReviewProgress label={t('生成复盘...', 'Generating reconstruction...')}
-                  reported={reportedProgress} duration={range.end - range.start} />
-              </aside></>}
+                orientation={cubeView} setOrientation={setCubeView} openingView={identity} />}
           </ReviewResultPanels>
           : <section className="video-recon-source-panel" data-timer-trimming="">
               <div className="video-recon-player-frame local-review-frame" style={{ '--frame-aspect': frameAspect } as CSSProperties}>

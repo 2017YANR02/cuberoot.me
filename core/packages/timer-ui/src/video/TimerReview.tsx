@@ -118,10 +118,16 @@ export function ReviewWorkspaceLayout({ results, className, hidden, children }: 
   return <div hidden={hidden} className={results ? 'video-recon-columns video-recon-results' : className}>{children}</div>;
 }
 
-export function ReviewResultPanels({ movie, actions, children }: { movie: ReactNode; actions?: ReactNode; children: ReactNode }) {
+export function ReviewResultPanels({ movie, frameProgress, movieAspect, actions, children }: {
+  movie: ReactNode; frameProgress?: ReactNode; movieAspect?: number; actions?: ReactNode; children: ReactNode;
+}) {
   return <ReviewWorkspaceLayout results>
     <section className="video-recon-source-panel">
-      <div className="review-result-movie">{movie}</div>
+      <div className={frameProgress ? 'review-result-running' : undefined}
+        style={frameProgress && movieAspect ? { width: `min(calc(100% - 5rem), ${55 * movieAspect}vh)` } : undefined}>
+        <div className="review-result-movie">{movie}</div>
+        {frameProgress}
+      </div>
       {actions && <div className="video-recon-actions">{actions}</div>}
     </section>
     {children}

@@ -409,6 +409,7 @@ html[data-theme=dark],
    量到底给多少的判据是对比度不是手感:柔和档下正文 ≈5:1、次要文字 ≈3.5:1,都还在
    WCAG AA 之上,再狠就该跌破了。 */
 :root {
+  --player-progress: #ff0032;
   --soften-text: 0%;
   --soften-bg: 0%;
   --soften-muted: 0%;

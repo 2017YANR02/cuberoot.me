@@ -7,7 +7,7 @@ import { conjugateCoreTrack, type CoreTrack } from '@cuberoot/shared/timer/recon
 import { compactCubeRotations, conjugateSequence, facePermFor, type CubeFace } from '@cuberoot/shared/timer/reconstruct/gyro-orient';
 import { countHtm } from '@cuberoot/shared/timer/reconstruct/htm';
 import { detectSolveMethod } from '@cuberoot/shared/timer/reconstruct/method-walk';
-import { buildReconText, formattedReconMoves, formatReconLine, prepareReconstruction, type ReconTextInput, type ReconTextLine, type ReconTextResult } from '@cuberoot/shared/timer/reconstruct/recon-text';
+import { presentVideoCrossDown, buildReconText, formattedReconMoves, formatReconLine, prepareReconstruction, type ReconTextInput, type ReconTextLine, type ReconTextResult } from '@cuberoot/shared/timer/reconstruct/recon-text';
 import { correctReconWithLibraries } from '@cuberoot/shared/timer/reconstruct/library-correction';
 import { formulaOpeningGrips, videoFormulaLibraries } from './formula-grip';
 import { findTokenPositions } from '../recon/text-tokens';
@@ -467,7 +467,13 @@ export async function formatObservedSolve(grips: readonly VideoGrip[], observati
         if (corrected !== bestSource) best = verifiedReport(corrected) ?? best;
       }
       const crossNotation = solved ? crossWideNotation(best, { ...observation, core, uncertain }, puzzle) : undefined;
-      return { result: crossNotation?.variants[crossNotation.preferred] ?? best, method, solved, fallback, crossNotation,
+      const present = (value: VideoReconText) => {
+        if (!solved || grip !== undefined || method !== 'cfop') return value;
+        const shown = presentVideoCrossDown(value);
+        return shown !== value && agrees(shown) ? { ...value, ...shown } : value;
+      };
+      const presentedCross = crossNotation && { ...crossNotation, variants: crossNotation.variants.map(present) };
+      return { result: presentedCross?.variants[presentedCross.preferred] ?? present(best), method, solved, fallback, crossNotation: presentedCross,
         cameraOpeningRotation: compactCubeRotations(`${inverse} ${best.openingRotation}`) };
     }
     throw new Error('Reconstruction notation does not reproduce the recognized states');

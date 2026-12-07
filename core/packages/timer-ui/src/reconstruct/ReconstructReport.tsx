@@ -55,7 +55,7 @@ import { reportComposition, reportNotationExtras, reportSummary, reportTrainingS
 import { rememberMethodStages, useMethodHistory } from './method-history';
 import { recordingRotation } from './replay-view';
 import StepMoveList from './StepMoveList';
-import { simplifyF2lRotations } from '@cuberoot/shared/timer/reconstruct/recon-text';
+import { presentVideoCrossDown, simplifyF2lRotations } from '@cuberoot/shared/timer/reconstruct/recon-text';
 import { reconstructionSummary, trainingCaseHistory, trainingCaseStatistics } from './report-presentation';
 import { buildCfopColumns, buildWalkColumns } from './report-columns';
 import { snapshotReconNotation } from './review-snapshot';
@@ -202,9 +202,12 @@ function ReconstructReportBody({
     ? analysisState.snapshot : analysisInput && !live ? reconstructionAnalyzer.peek(analysisInput, solve.id) : null;
   const displayedMethod = live ? analysis?.method ?? method : method;
   const captured = solve.videoNotation;
-  const reconText = useMemo(() => captured ? { ...captured.result, cameraNotation: true } : analysis?.text
+  const reconText = useMemo(() => captured ? {
+    ...(method === 'cfop' ? presentVideoCrossDown(captured.result) : captured.result),
+    cameraNotation: true,
+  } : analysis?.text
     ? displayedMethod === 'cfop' ? applyReconTextOverride(analysis.text, solve.reconstruction) : analysis.text
-    : null, [captured, analysis?.text, solve.reconstruction, displayedMethod]);
+    : null, [captured, method, analysis?.text, solve.reconstruction, displayedMethod]);
   useEffect(() => {
     if (!live && !analysis?.provisional && reconText?.methodStages) rememberMethodStages(solve, method, reconText.methodStages);
   }, [live, analysis?.provisional, reconText?.methodStages, solve, method]);
