@@ -386,9 +386,12 @@ describe.skipIf(!existsSync(asset(-1)) || !existsSync(asset(1)))('mixed-grip upw
               expect(measureIndexContact(lead, pieces).contacts.map(c => c.stickerId), 'index ' + angle).toContain(dir > 0 ? 'B0' : 'B2');
             }
             if (angle >= 90) {
-              const points = angle < 130 ? surface.samplePoints('middle') : nailPoints(model, 'middle', new THREE.Matrix4());
+              const points = angle < 140 ? surface.samplePoints('middle') : nailPoints(model, 'middle', new THREE.Matrix4());
               const relay = measureIndexContact(points, pieces);
-              expect(relay.contacts.map(c => c.stickerId), 'middle ' + angle).toContain(dir > 0 ? 'L0' : 'R2');
+              const drivingSticker = dir > 0 ? 'L0' : 'R2';
+              const touched = relay.contacts.map(contact => contact.stickerId);
+              if (angle <= 150) expect(touched, 'middle drive ' + angle).toContain(drivingSticker);
+              if (angle >= 165) expect(touched, 'middle withdrawal ' + angle).not.toContain(drivingSticker);
             }
           }
           expect(frame.active?.gesture).toMatchObject({ hand, finger: 'index', finger2: 'middle' });

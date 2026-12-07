@@ -36,6 +36,8 @@ function classifyPalm(model: HandModel): HandModel {
     }
   }
   palmLengths.set(model, { front: [...lengths.front.values()], back: [...lengths.back.values()] });
+  const fit = model.withLittleFingerFit;
+  if (fit) model.withLittleFingerFit = extended => classifyPalm(fit(extended));
   return model;
 }
 
