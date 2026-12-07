@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { lockPreviewResource } from './mobile-preview-resource.mjs';
 import { previewStage } from './mobile-preview-setup.mjs';
 import { buildSync } from 'esbuild';
 
@@ -78,7 +79,11 @@ export function ensurePreviewInstalled({ core, cache, run, platform, target, ins
   const expected = revision(runtime);
   previewStage('build');
   console.log('正在构建并安装当前开发版。');
-  install();
+  // Android and Apple builds both regenerate apps/mobile/dist. Harmony has its own tree.
+  const lock = lockPreviewResource(cache, platform === 'harmony' ? 'build-harmony' : 'build-mobile');
+  try {
+    install();
+  } finally { lock.close(); }
   const identity = installedIdentity();
   if (!identity) throw new Error('安装后未能在所选设备上确认开发版。');
   const temp = receiptPath + '.' + randomUUID();

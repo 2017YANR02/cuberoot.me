@@ -7,6 +7,7 @@ import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { ensurePreviewInstalled } from './mobile-preview-install.mjs';
+import { lockPreviewResource } from './mobile-preview-resource.mjs';
 import { previewStage } from './mobile-preview-setup.mjs';
 import { focusHarmonySimulator, launchHarmony, listHarmonyTargets } from './mobile-harmony-live.mjs';
 import { focusAndroidSimulator, launchAndroid, listAndroidTargets } from './mobile-android-live.mjs';
@@ -191,6 +192,13 @@ async function startDetached(command, args, logPath, directory = mobile, env = p
 }
 
 async function startServer(directory = mobile, listenPort = port, serverLog = log) {
+  const lock = lockPreviewResource(cache, 'vite-' + listenPort);
+  try {
+    await ensureServerReady(directory, listenPort, serverLog);
+  } finally { lock.close(); }
+}
+
+async function ensureServerReady(directory, listenPort, serverLog) {
   const windows = process.platform === 'win32';
   const previewId = createHash('sha256').update(realpathSync(directory)).digest('hex');
   async function running() {
