@@ -5,7 +5,8 @@
 import { COMPETITION_WRITE_GATEWAY, isCompetitionWritePath } from '@cuberoot/shared/competition-write';
 
 const lanOrigin = process.env.NODE_ENV === 'development' ? process.env.NEXT_PUBLIC_CUBEROOT_LAN_ORIGIN : undefined;
-const lanBrowserOrigin = typeof window !== 'undefined' && window.location.origin === lanOrigin ? lanOrigin : undefined;
+const lanBrowserOrigin = lanOrigin && typeof window !== 'undefined' && window.location?.origin === lanOrigin
+  ? lanOrigin : undefined;
 const directOrigin = lanBrowserOrigin || process.env.NEXT_PUBLIC_API_ORIGIN || 'https://api.cuberoot.me';
 
 export const API_ORIGIN = (() => {

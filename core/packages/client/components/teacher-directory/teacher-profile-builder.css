@@ -375,10 +375,10 @@
   border-color: transparent;
   color: var(--foreground);
 }
-.teacher-embed-caption textarea { resize: vertical; }
+.teacher-embed-caption .teacher-embed-description { resize: vertical; }
 .teacher-embed-actions { display: flex; flex-wrap: wrap; gap: 6px 12px; }
 .teacher-embed-places { padding: 0; margin: 0; list-style: none; }
-.teacher-embed-places button {
+.teacher-embed-places .teacher-embed-place {
   display: flex;
   align-items: start;
   gap: 8px;
@@ -392,9 +392,9 @@
   font: inherit;
   cursor: pointer;
 }
-.teacher-embed-places button:is(:hover, :focus-visible) { color: var(--accent); background: var(--accent-soft); }
-.teacher-embed-places button > svg { flex: none; }
-.teacher-embed-places button > span { display: grid; gap: 2px; min-inline-size: 0; overflow-wrap: anywhere; }
+.teacher-embed-places .teacher-embed-place:is(:hover, :focus-visible) { color: var(--accent); background: var(--accent-soft); }
+.teacher-embed-places .teacher-embed-place > svg { flex: none; }
+.teacher-embed-places .teacher-embed-place > span { display: grid; gap: 2px; min-inline-size: 0; overflow-wrap: anywhere; }
 .teacher-embed-editor details > :not(summary) { margin-block-start: 8px; }
 .teacher-embed-audio-cover { display: grid; gap: 5px; }
 .teacher-embed-audio-cover > strong { font-size: .82rem; font-weight: 600; }

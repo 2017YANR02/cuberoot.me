@@ -293,7 +293,7 @@ export function TeacherEmbedEditor({ block, language, initialMode, cities, image
       {choosingMap && <>
         {visiblePlaces.length > 0 && <ul className="teacher-embed-places">
           {visiblePlaces.map(place => <li key={place.coordinates.join(',')}>
-            <button type="button" onClick={() => pickPlace(place)}><MapPin size={16} aria-hidden />
+            <button type="button" className="teacher-embed-place" onClick={() => pickPlace(place)}><MapPin size={16} aria-hidden />
               <span>{place.name}{place.detail && <small>{place.detail}</small>}</span>
             </button>
           </li>)}
@@ -361,7 +361,7 @@ export function TeacherEmbedEditor({ block, language, initialMode, cities, image
           event.preventDefault();
           event.currentTarget.blur();
         }} /></label>
-      <label>{t('补充说明（选填）', 'Description (optional)')}<textarea className="directory-field-control" value={block[body]} rows={2} maxLength={1600}
+      <label>{t('补充说明（选填）', 'Description (optional)')}<textarea className="directory-field-control teacher-embed-description" value={block[body]} rows={2} maxLength={1600}
         onChange={event => onChange({ ...block, [body]: event.target.value })} /></label>
     </div>
     {(kind === 'video' || source.type === 'map' || source.type === 'image' || source.type === 'github') &&

@@ -432,7 +432,6 @@
   color: var(--foreground);
   font: inherit;
 }
-.identity-field-popover textarea { resize: vertical; }
 .identity-field-popover .platform-text-button { justify-self: end; }
 
 .identity-restore-field.identity-inline-button {

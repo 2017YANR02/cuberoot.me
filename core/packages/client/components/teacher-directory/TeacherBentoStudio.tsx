@@ -313,6 +313,7 @@ export function TeacherBentoStudio({ profile, layout, selected, onSelect, onLayo
     </div>
     {missingField && <section className="card-profile-record">{directoryCard(missingField, language)}<button type="button" className="platform-button" onClick={done}>{t('完成', 'Done')}</button></section>}
     <div className="studio-workspace" data-identity-selected={identitySelected || undefined} data-inspecting={Boolean(editingId) || undefined} ref={workspace}>
+      {/* allow-static-onclick: blank canvas dismisses editing; Done and Escape provide keyboard dismissal. */}
       <div ref={canvas} className="profile-builder-preview bento-studio-canvas" data-phone={phone || undefined} onClick={event => {
         const target = event.target;
         if (identity && target instanceof Element && event.currentTarget.contains(target) &&
