@@ -130,7 +130,7 @@ export const ChatDraftInput = forwardRef<ChatDraftInputHandle, {
     pendingSelection.current = true;
     onChange(value.slice(0, start) + text + value.slice(end));
   };
-  return <div ref={element} id="friend-chat-message" className="friend-chat-input" role="textbox" aria-label={label}
+  return <div ref={element} id="friend-chat-message" className="chat-compose-input friend-chat-input" role="textbox" aria-label={label}
     aria-multiline="true" aria-disabled={disabled} contentEditable={!disabled} suppressContentEditableWarning
     onInput={() => { if (!composing.current) publish(); }}
     onSelect={rememberSelection} onBlur={rememberSelection} onMouseUp={rememberSelection} onKeyUp={rememberSelection}

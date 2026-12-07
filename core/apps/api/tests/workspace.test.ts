@@ -24,14 +24,14 @@ suite('independent CubeRoot workspace',()=>{
   const input=(id:string,status='draft')=>({id,version:0,workDate:'2026-10-19',status,visibility:'company',progress:'Delivered',resultUrl:'https://example.com/result',help:'',next:''});
   beforeAll(async()=>{
     await q('CREATE SCHEMA workspace_fixture');await q('SET search_path TO workspace_fixture');
-    await q('CREATE TABLE app_users(id BIGINT PRIMARY KEY,display_name TEXT,is_admin BOOLEAN,forum_banned BOOLEAN DEFAULT FALSE,merged_into_user_id BIGINT,wca_id TEXT)');
+    await q('CREATE TABLE app_users(id BIGINT PRIMARY KEY,display_name TEXT,is_admin BOOLEAN,forum_banned BOOLEAN DEFAULT FALSE,merged_into_user_id BIGINT,wca_id TEXT,avatar_url TEXT,avatar_source TEXT,avatar_preset TEXT)');
     await q("INSERT INTO app_users(id,display_name,is_admin) VALUES (1,'Owner',TRUE),(2,'Alice',FALSE),(3,'Bob',FALSE),(4,'Unassigned',FALSE)");
     await sql.unsafe(readFileSync(new URL('../migrations/0217_role_preview.sql',import.meta.url),'utf8'));
     await sql.unsafe(readFileSync(new URL('../migrations/0273_dev_preview_requests.sql',import.meta.url),'utf8'));
     await sql.unsafe(readFileSync(new URL('../migrations/0281_workspace.sql',import.meta.url),'utf8'));
     await sql.unsafe(readFileSync(new URL('../migrations/0282_workspace_account_deletion.sql',import.meta.url),'utf8'));
     await sql.unsafe(readFileSync(new URL('../migrations/0284_workspace_admin_access.sql',import.meta.url),'utf8'));
-    for (const file of ['0291_workspace_checklists','0292_workspace_schedules','0293_workspace_remove_checklist_categories','0332_workspace_remove_projects','0337_workspace_checklist_sections','0338_workspace_announcement', '0340_workspace_member_requests']) await sql.unsafe(readFileSync(new URL('../migrations/'+file+'.sql',import.meta.url),'utf8'));
+    for (const file of ['0291_workspace_checklists','0292_workspace_schedules','0293_workspace_remove_checklist_categories','0332_workspace_remove_projects','0337_workspace_checklist_sections','0338_workspace_announcement', '0340_workspace_member_requests', '0389_workspace_communication', '0390_workspace_announcement_pins']) await sql.unsafe(readFileSync(new URL('../migrations/'+file+'.sql',import.meta.url),'utf8'));
     // A separate application's account record is not in CubeRoot app_users.
     await q('CREATE SCHEMA other_application');await q('CREATE TABLE other_application.employees(id INT PRIMARY KEY,name TEXT)');await q("INSERT INTO other_application.employees VALUES (99,'External employee')");
     aliceId=(await service.post(admin,'member',{userId:2,name:'Alice',role:'member',active:true})).id as number;
@@ -91,6 +91,79 @@ suite('independent CubeRoot workspace',()=>{
     expect(await q("SELECT action FROM workspace_audit WHERE action='announcement.save'")).toHaveLength(4);
     await q('DELETE FROM workspace_members WHERE user_id=88001');
     await q('DELETE FROM app_users WHERE id=88001');
+  });
+  it('keeps team communication private and applies post, reply and resolution permissions', async () => {
+    const post = { id: randomUUID(), kind: 'help', title: 'Verify preview', body: 'Please check the timer.', link: 'https://example.com/preview' };
+    const announcement = { ...post, id: randomUUID(), kind: 'announcement' };
+    const search = new URLSearchParams({ id: post.id });
+    await expect(service.get(unassigned, 'posts', new URLSearchParams())).rejects.toMatchObject({ status: 403 });
+    await expect(service.get(unassigned, 'post', search)).rejects.toMatchObject({ status: 403 });
+    await expect(service.post(unassigned, 'post', post)).rejects.toMatchObject({ status: 403 });
+    await expect(service.post(alice, 'post', announcement)).rejects.toMatchObject({ status: 403 });
+    await expect(service.post(alice, 'post', { ...post, link: 'javascript:alert(1)' })).rejects.toThrow();
+    await service.post(admin, 'post', announcement);
+    await service.post(alice, 'post', post);
+    await service.post(alice, 'post', post);
+    await expect(service.post(bob, 'post', post)).rejects.toMatchObject({ status: 409 });
+    const reply = { id: randomUUID(), postId: post.id, body: 'I can check.' };
+    await expect(service.post(unassigned, 'post-reply', reply)).rejects.toMatchObject({ status: 403 });
+    await service.post(bob, 'post-reply', reply);
+    await service.post(bob, 'post-reply', reply);
+    expect(await service.get(bob, 'post', search)).toMatchObject({
+      post: { id: post.id, name: 'Alice', resolved: false }, replies: [{ id: reply.id, name: 'Bob' }], canResolve: false,
+    });
+    expect(await service.get(alice, 'posts', new URLSearchParams({ kind: 'help' }))).toMatchObject({
+      posts: [{ id: post.id, replyCount: 1 }], hasMore: false,
+    });
+    expect(await service.get(bob, 'posts', new URLSearchParams({ kind: 'announcement' }))).toMatchObject({ posts: [{ id: announcement.id }] });
+    const shared = randomUUID(), restricted = randomUUID(), draft = randomUUID();
+    await service.post(alice, 'report', { ...input(shared, 'submitted'), startHour: 9, endHour: 10 });
+    await service.post(alice, 'report', { ...input(restricted, 'submitted'), visibility: 'managers', startHour: 9, endHour: 10 });
+    await service.post(alice, 'report', input(draft));
+    expect(await service.get(alice, 'posts', new URLSearchParams({ kind: 'update' }))).toMatchObject({
+      posts: [{ id: `report:${shared}`, body: 'Delivered', startHour: 9 }],
+      pinned: [],
+    });
+    for (const privateId of [restricted, draft]) {
+      await expect(service.get(alice, 'post', new URLSearchParams({ id: `report:${privateId}` }))).rejects.toMatchObject({ status: 404 });
+    }
+    const progressReply = { id: randomUUID(), postId: `report:${shared}`, body: 'Seen' };
+    await service.post(bob, 'post-reply', progressReply);
+    expect(await service.get(alice, 'detail', new URLSearchParams({ id: shared }))).toMatchObject({
+      comments: [{ id: progressReply.id, body: 'Seen' }],
+    });
+
+    await expect(service.post(bob, 'post-resolution', { id: post.id, resolved: true })).rejects.toMatchObject({ status: 403 });
+    await service.post(alice, 'post-resolution', { id: post.id, resolved: true });
+    expect(await service.get(bob, 'post', search)).toMatchObject({ post: { resolved: true } });
+    await service.post(admin, 'post-resolution', { id: post.id, resolved: false });
+    expect(await service.get(alice, 'post', search)).toMatchObject({ post: { resolved: false } });
+    expect(await q("SELECT action FROM workspace_audit WHERE target=? AND action='post.publish'", [post.id])).toHaveLength(1);
+    expect(await q("SELECT action FROM workspace_audit WHERE target=? AND action='post.reply'", [reply.id])).toHaveLength(1);
+  });
+  it('pins announcements explicitly and unpins them independently', async () => {
+    const first = { id: randomUUID(), kind: 'announcement', title: 'First note', body: 'First' };
+    const second = { ...first, id: randomUUID(), title: 'Second note' };
+    const ordinaryPost = { id: randomUUID(), kind: 'text', body: 'Chat message' };
+    for (const post of [first, second, ordinaryPost]) await service.post(admin, 'post', post);
+    const pin = (identity: Identity, id: string, pinned: boolean) => service.post(identity, 'post-pin', { id, pinned });
+    const list = () => service.get(alice, 'posts', new URLSearchParams({ page: '2' }));
+    await expect(list()).resolves.toMatchObject({ pinned: [] });
+    await expect(pin(alice, first.id, true)).rejects.toMatchObject({ status: 403 });
+    await expect(pin(admin, ordinaryPost.id, true)).rejects.toMatchObject({ status: 404 });
+    await pin(admin, first.id, true);
+    await pin(admin, second.id, true);
+    await pin(admin, first.id, true);
+    const pins = [first, second].map(({ id, title }) => ({ id, title }));
+    await expect(list()).resolves.toMatchObject({ pinned: expect.arrayContaining(pins) });
+    await expect(service.get(alice, 'post', new URLSearchParams({ id: first.id }))).resolves.toMatchObject({ post: { pinned: true } });
+    await expect(pin(alice, second.id, false)).rejects.toMatchObject({ status: 403 });
+    await pin(admin, first.id, false);
+    await pin(admin, first.id, false);
+    await expect(list()).resolves.toMatchObject({ pinned: [pins[1]] });
+    await expect(service.get(alice, 'post', new URLSearchParams({ id: first.id }))).resolves.toMatchObject({ post: { pinned: false } });
+    await expect(q("SELECT action FROM workspace_audit WHERE target=? AND action IN ('post.pin', 'post.unpin') ORDER BY action", [first.id]))
+      .resolves.toEqual([{ action: 'post.pin' }, { action: 'post.unpin' }]);
   });
   it('shares approved development addresses with workspace members only', async () => {
     await q(`INSERT INTO dev_preview_requests (id,user_id,user_name,owner_slug,device_slug,os,status,ticket_hash)

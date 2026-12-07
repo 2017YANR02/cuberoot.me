@@ -207,13 +207,13 @@ export function ChatPanel({ expressionPacks = EMPTY_EXPRESSION_PACKS, onReloadEx
           {state?.loading && <p className="friend-chat-muted" role="status">{t('加载中…', 'Loading…')}</p>}
           {state?.page && !state.messages.length && <p className="friend-chat-muted">{t('还没有消息。', 'No messages yet.')}</p>}
           {state?.messages.map((m, index) => <Fragment key={`${m.conversationId}:${m.sequence}`}>
-            {startsChatTimeGroup(m.createdAt, state.messages[index - 1]?.createdAt) && <time className="friend-chat-time-group" dateTime={m.createdAt}>{formatTime(m.createdAt)}</time>}
+            {startsChatTimeGroup(m.createdAt, state.messages[index - 1]?.createdAt) && <time className="chat-time-group friend-chat-time-group" dateTime={m.createdAt}>{formatTime(m.createdAt)}</time>}
             <div className={`friend-chat-message-row${m.senderUserId === userId ? ' is-mine' : ''}`}>
-            <div className={`friend-chat-message${m.senderUserId === userId ? ' is-mine' : ''}`} tabIndex={0}>
+            <div className="chat-message-surface friend-chat-message" data-own={m.senderUserId === userId} tabIndex={0}>
             {m.stickerId && client.stickers ? <>
               <ChatStickerImage client={client.stickers} id={m.stickerId} label={t('表情包', 'Sticker')} retryLabel={t('重试', 'Retry')} />
               <button type="button" className="friend-chat-action friend-chat-save-sticker" disabled={savingFavorites.includes(m.stickerId) || stickerItems.some((item) => item.id === m.stickerId)} onClick={() => void saveSticker(m.stickerId!)}><Star size={13} />{stickerItems.some((item) => item.id === m.stickerId) ? t('已收藏', 'Saved') : t('收藏', 'Save sticker')}</button>
-            </> : <div className="friend-chat-message-body">{messageBody(m.body)}</div>}</div>
+            </> : <div className="chat-message-text friend-chat-message-body">{messageBody(m.body)}</div>}</div>
             <div className="friend-chat-message-meta"><div className="friend-chat-message-details">
               <time className="friend-chat-exact-time" dateTime={m.createdAt}>{formatTime(m.createdAt, true)}</time>
               {m.senderUserId === userId && state?.page?.peerReadSequence !== undefined && <span className="friend-chat-receipt" aria-label={compareChatSequence(m.sequence, state.page.peerReadSequence) <= 0 ? t('对方已读', 'Read by recipient') : t('对方未读', 'Not yet read by recipient')}>
@@ -222,14 +222,14 @@ export function ChatPanel({ expressionPacks = EMPTY_EXPRESSION_PACKS, onReloadEx
             </div></div>
           </div></Fragment>)}
           <div ref={tail} className="friend-chat-tail" aria-hidden="true" />
-          {state?.pending.map((m) => <div key={m.clientMessageId} className="friend-chat-message is-mine is-pending">
-            {m.stickerId && client.stickers ? <ChatStickerImage client={client.stickers} id={m.stickerId} label={t('表情包', 'Sticker')} retryLabel={t('重试', 'Retry')} /> : <div className="friend-chat-message-body">{messageBody(m.body)}</div>}{m.status === 'sending' && <span role="status">{t('发送中', 'Sending')}</span>}
+          {state?.pending.map((m) => <div key={m.clientMessageId} className="chat-message-surface friend-chat-message is-pending" data-own="true">
+            {m.stickerId && client.stickers ? <ChatStickerImage client={client.stickers} id={m.stickerId} label={t('表情包', 'Sticker')} retryLabel={t('重试', 'Retry')} /> : <div className="chat-message-text friend-chat-message-body">{messageBody(m.body)}</div>}{m.status === 'sending' && <span role="status">{t('发送中', 'Sending')}</span>}
             {m.status === 'failed' && <button type="button" className="friend-chat-action friend-chat-failed-retry" aria-label={t('未确认发送，点击重试', 'Delivery unconfirmed. Retry sending')} title={t('未确认发送，点击重试', 'Delivery unconfirmed. Retry sending')} onClick={() => void controller?.send(m.clientMessageId)}><CircleAlert size={22} aria-hidden="true" /></button>}
           </div>)}
         </div>
         {hasNew && <button type="button" className="friend-chat-action friend-chat-new" onClick={() => { bottom.current = true; controller?.latest(); setHasNew(false); }}>{t('查看新消息', 'Show new messages')}</button>}
         {state?.page && !state.page.canSend ? <p className="friend-chat-muted friend-chat-readonly">{t('好友关系已解除或聊天不可用，仍可查看已有记录。', 'You can still read this history, but cannot send messages while the friendship is inactive.')}</p>
-          : <form className="friend-chat-composer" onSubmit={(event) => { event.preventDefault(); send(); }}>
+          : <form className="chat-compose-bar friend-chat-composer" onSubmit={(event) => { event.preventDefault(); send(); }}>
             {stickerFailure && <p className="friend-chat-error" role="alert">{stickerFailure}</p>}
             <ChatExpressions key={userId + ':' + peerId} client={client.stickers} packs={expressionPacks} onReloadExpressions={onReloadExpressions} disabled={!canSend} items={stickerItems}
               recentKey={'cuberoot.chat.recent-expressions.' + userId} onKeyboard={() => textarea.current?.focus()} onOpenPanel={() => textarea.current?.blur()} onBackspace={backspace}

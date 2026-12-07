@@ -34,6 +34,7 @@ zsystem flock -t 120 -f lock_fd "$lock"
 cd "$repo"
 icon=core/assets/brand/CubeRoot-Dev.icns
 inputs=( "core/scripts/${0:t}" "$source_file" core/scripts/start-local-server.swift "$icon" )
+if [[ "$automatic" != --deskpet-server ]]; then inputs+=( core/scripts/workbench-staff-login.swift core/scripts/dev-workbench/build-theme-motion.mjs core/packages/app-ui/src/appearance.css ); fi
 function revision() { /usr/bin/shasum -a 256 "${inputs[@]}" | /usr/bin/shasum -a 256 | /usr/bin/cut -d ' ' -f 1; }
 expected=$(revision)
 if [[ -e "$app" || -L "$app" ]]; then
@@ -63,7 +64,8 @@ if [[ "$automatic" == --deskpet-server ]]; then
 else
   # Swift uses main.swift for top-level code in a multi-file build.
   cp "$source_file" "$stage/main.swift"
-  xcrun swiftc -O "$stage/main.swift" core/scripts/start-local-server.swift -o "$contents/MacOS/Launch"
+  node core/scripts/dev-workbench/build-theme-motion.mjs core/packages/app-ui/src/appearance.css "$stage/WebsiteThemeMotion.swift"
+  xcrun swiftc -O "$stage/WebsiteThemeMotion.swift" "$stage/main.swift" core/scripts/start-local-server.swift core/scripts/workbench-staff-login.swift -o "$contents/MacOS/Launch"
 fi
 cp "$icon" "$contents/Resources/${icon:t}"
 

@@ -3,6 +3,7 @@ const t = (zh, en) => english ? en : zh;
 document.documentElement.lang = t('zh-CN', 'en');
 if (english) for (const label of document.querySelectorAll('[data-en]')) label.textContent = label.dataset.en;
 const byId = id => document.getElementById(id);
+byId('communication-link').href = 'https://cuberoot.me' + t('/zh', '') + '/admin/team?section=communication';
 function setLoading(id, label = '') {
   const indicator = byId(id);
   indicator.hidden = !label;

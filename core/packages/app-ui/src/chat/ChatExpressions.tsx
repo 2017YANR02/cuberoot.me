@@ -88,7 +88,7 @@ export function ChatExpressions({ input, sendButton, voiceControl, recentKey, on
   return <div ref={host} className="friend-chat-expressions">
     <input ref={fileInput} type="file" hidden accept={CHAT_STICKER_MIMES.join(',')} onChange={(event) => { show('expressions'); selectPack('stickers'); void upload(event.target.files?.[0]); event.target.value = ''; }} />
     <input ref={cameraInput} type="file" hidden accept="image/*" capture="environment" onChange={(event) => { show('expressions'); selectPack('stickers'); void upload(event.target.files?.[0]); event.target.value = ''; }} />
-    <div className="friend-chat-input-row" onFocusCapture={event => { if (event.target instanceof HTMLTextAreaElement) setOpen(null); }}>
+    <div className="chat-compose-row friend-chat-input-row" onFocusCapture={event => { if (event.target instanceof HTMLTextAreaElement) setOpen(null); }}>
       {voiceControl}
       {input}
       <button type="button" className="friend-chat-action friend-chat-icon" disabled={disabled} aria-label={open === 'expressions' ? t('键盘', 'Keyboard') : t('表情', 'Expressions')} aria-expanded={open === 'expressions'} onClick={() => { if (open === 'expressions') { show(null); onKeyboard(); } else { show('expressions'); onReloadExpressions?.(); if (packId === 'stickers') onReload(); } }}>{open === 'expressions' ? <Keyboard size={26} /> : <Smile size={28} />}</button>

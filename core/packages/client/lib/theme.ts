@@ -117,7 +117,12 @@ function prefersReducedMotion(): boolean {
   return typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
+function followsWorkbenchAppearance(): boolean {
+  return typeof document !== 'undefined' && document.documentElement.hasAttribute('data-workbench-appearance');
+}
+
 export function readTheme(): Theme {
+  if (followsWorkbenchAppearance()) return 'system';
   try {
     const value = localStorage.getItem(THEME_KEY);
     return value === 'light' || value === 'dark' || value === 'system' ? value : 'system';
@@ -225,6 +230,7 @@ export function readContrast(): ContrastLevel {
 }
 
 export function readPalette(): string | null {
+  if (followsWorkbenchAppearance()) return null;
   try {
     const p = localStorage.getItem(PALETTE_KEY);
     return isPaletteId(p) ? p : null;

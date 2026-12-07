@@ -45,14 +45,15 @@ func refreshLauncher() throws {
 }
 
 private let prefersChinese = (Locale.preferredLanguages.first ?? "en").hasPrefix("zh")
-private func localized(_ zh: String, _ en: String) -> String { prefersChinese ? zh : en }
+func localized(_ zh: String, _ en: String) -> String { prefersChinese ? zh : en }
 
 private enum WorkbenchPage: String, CaseIterable, Identifiable {
-    case dashboard, overview, ci
+    case dashboard, communication, overview, ci
     var id: Self { self }
     var name: String {
         switch self {
         case .dashboard: localized("仪表盘", "Dashboard")
+        case .communication: localized("交流协助", "Team Exchange")
         case .overview: localized("设备预览", "Device Preview")
         case .ci: localized("持续集成", "Continuous Integration")
         }
@@ -60,6 +61,7 @@ private enum WorkbenchPage: String, CaseIterable, Identifiable {
     var icon: String {
         switch self {
         case .dashboard: "rectangle.3.group"
+        case .communication: "text.bubble"
         case .overview: "iphone"
         case .ci: "arrow.triangle.branch"
         }
@@ -68,6 +70,21 @@ private enum WorkbenchPage: String, CaseIterable, Identifiable {
 
 private final class SidebarSelection: ObservableObject {
     @Published var page: WorkbenchPage? = .dashboard
+}
+
+private final class ThemeSnapshotView: NSImageView {
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
+private enum WorkbenchAppearance: String {
+    case light, dark
+
+    static let preferenceKey = "CubeRootDevAppearance"
+    static let toolbarItem = NSToolbarItem.Identifier("CubeRootDevAppearance")
+
+    func apply() {
+        NSApp.appearance = NSAppearance(named: self == .dark ? .darkAqua : .aqua)
+    }
 }
 
 private struct WorkbenchSidebar: View {
@@ -122,12 +139,29 @@ private struct WorkbenchSidebar: View {
     }
 }
 
-final class Workbench: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScriptMessageHandler {
+final class Workbench: NSObject, NSApplicationDelegate, NSToolbarDelegate, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
     private var window: NSWindow?
     private let control = Pipe()
     private let host = Process()
     private var origin: URL?
+    private var pendingAppearance: WorkbenchAppearance?
+    private var appearanceRequest = 0
+    private var appearanceOverlay: NSImageView?
     private var workbenchView: WKWebView?
+    private var communicationView: WKWebView?
+    private var communicationLocation: NSKeyValueObservation?
+    private var staffLogin: NSWindow?
+    private var staffGuest = false
+    private let disableSiteChrome = WKUserScript(source: "window.name = 'cuberoot-dev-window';",
+        injectionTime: .atDocumentStart, forMainFrameOnly: true)
+    private let communicationPreviewURL: URL? = {
+        let value = ProcessInfo.processInfo.environment["CUBEROOT_DEV_COMMUNICATION_PREVIEW_PORT"]
+            ?? UserDefaults.standard.string(forKey: "CubeRootDevCommunicationPreviewPort")
+        guard let value, let port = UInt16(value), port > 0 else { return nil }
+        return URL(string: "http://127.0.0.1:\(port)/fixture")
+    }()
+    private let communicationURL = URL(string: "https://cuberoot.me" + (prefersChinese ? "/zh" : "") +
+        "/admin/team?section=communication&devApp=1")!
     private var hoursView: WKWebView?
     private var hoursWindow: NSWindow?
     private var hoursURL: URL?
@@ -135,6 +169,9 @@ final class Workbench: NSObject, NSApplicationDelegate, WKNavigationDelegate, WK
     private let selection = SidebarSelection()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        if let saved = UserDefaults.standard.string(forKey: WorkbenchAppearance.preferenceKey) {
+            WorkbenchAppearance(rawValue: saved)?.apply()
+        }
         do {
             let environment = launcherEnvironment()
             guard let checkout = environment["CUBEROOT_REPO"] else {
@@ -177,8 +214,7 @@ final class Workbench: NSObject, NSApplicationDelegate, WKNavigationDelegate, WK
             let split = NSSplitViewController()
             let sidebar = NSSplitViewItem(sidebarWithViewController: NSHostingController(rootView:
                 WorkbenchSidebar(selection: selection) { [weak self] page in
-                    self?.workbenchView?.callAsyncJavaScript("window.cubeRootOpenPage(page)",
-                        arguments: ["page": page.rawValue], in: nil, in: .page, completionHandler: nil)
+                    self?.open(page)
                 }
             ))
             sidebar.minimumThickness = 160
@@ -192,7 +228,12 @@ final class Workbench: NSObject, NSApplicationDelegate, WKNavigationDelegate, WK
             split.addSplitViewItem(NSSplitViewItem(viewController: content))
             let panel = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1120, height: 780),
                                  styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
-            panel.title = "CubeRoot Dev"
+            panel.title = communicationPreviewURL == nil ? "CubeRoot Dev" :
+                localized("CubeRoot Dev · 本机演示", "CubeRoot Dev · Local Demo")
+            let toolbar = NSToolbar(identifier: "CubeRootDevToolbar")
+            toolbar.delegate = self
+            panel.toolbarStyle = .unifiedCompact
+            panel.toolbar = toolbar
             panel.minSize = NSSize(width: 540, height: 420)
             panel.contentViewController = split
             panel.setContentSize(NSSize(width: 1120, height: 780))
@@ -203,17 +244,208 @@ final class Workbench: NSObject, NSApplicationDelegate, WKNavigationDelegate, WK
             panel.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
             view.load(URLRequest(url: url))
+            if communicationPreviewURL != nil {
+                selection.page = .communication
+                open(.communication)
+            }
         } catch {
             NSAlert(error: error).runModal()
             NSApp.terminate(nil)
         }
     }
 
+    func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
+        [.flexibleSpace, WorkbenchAppearance.toolbarItem]
+    }
+
+    func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
+        toolbarAllowedItemIdentifiers(toolbar)
+    }
+
+    func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier identifier: NSToolbarItem.Identifier,
+                 willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
+        guard identifier == WorkbenchAppearance.toolbarItem else { return nil }
+        let label = localized("切换亮暗主题", "Toggle Light and Dark Appearance")
+        let item = NSToolbarItem(itemIdentifier: identifier)
+        item.label = label
+        item.toolTip = label
+        let button = NSButton(image: NSImage(systemSymbolName: "circle.lefthalf.filled", accessibilityDescription: label)!,
+                              target: self, action: #selector(toggleAppearance(_:)))
+        button.bezelStyle = .texturedRounded
+        button.toolTip = label
+        button.setAccessibilityLabel(label)
+        item.view = button
+        return item
+    }
+
+    @objc private func toggleAppearance(_ sender: NSButton) {
+        let current = NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua])
+        let dark = pendingAppearance.map { $0 == .dark } ?? (current == .darkAqua)
+        let next: WorkbenchAppearance = dark ? .light : .dark
+        UserDefaults.standard.set(next.rawValue, forKey: WorkbenchAppearance.preferenceKey)
+        appearanceRequest += 1
+        let request = appearanceRequest
+        appearanceOverlay?.removeFromSuperview()
+        appearanceOverlay = nil
+        pendingAppearance = next
+        let visibleView = selection.page == .communication ? communicationView : workbenchView
+        guard let view = visibleView, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
+            pendingAppearance = nil
+            next.apply()
+            return
+        }
+        view.takeSnapshot(with: nil) { [weak self] image, _ in
+            guard let self, self.appearanceRequest == request else { return }
+            self.pendingAppearance = nil
+            guard let image, !view.isHidden, let frameView = self.window?.contentView?.superview,
+                  let bitmap = frameView.bitmapImageRepForCachingDisplay(in: frameView.bounds) else {
+                next.apply()
+                return
+            }
+            // AppKit draws the window chrome; WebKit supplies its separately composited content.
+            frameView.cacheDisplay(in: frameView.bounds, to: bitmap)
+            let overlay = ThemeSnapshotView(frame: frameView.bounds)
+            overlay.imageScaling = .scaleAxesIndependently
+            overlay.autoresizingMask = [.width, .height]
+            overlay.wantsLayer = true
+            frameView.addSubview(overlay, positioned: .above, relativeTo: nil)
+            let bounds = overlay.bounds
+            let webRect = overlay.convert(view.bounds, from: view)
+            overlay.image = NSImage(size: bounds.size, flipped: false) { _ in
+                bitmap.draw(in: bounds)
+                image.draw(in: webRect)
+                return true
+            }
+            self.appearanceOverlay = overlay
+            let center = overlay.convert(NSPoint(x: sender.bounds.midX, y: sender.bounds.midY), from: sender)
+            let radius = hypot(max(center.x, bounds.width - center.x),
+                               max(center.y, bounds.height - center.y)) + 1
+            func maskPath(_ radius: CGFloat) -> CGPath {
+                let path = CGMutablePath()
+                path.addRect(bounds)
+                path.addEllipse(in: CGRect(x: center.x - radius, y: center.y - radius,
+                                           width: 2 * radius, height: 2 * radius))
+                return path
+            }
+            let mask = CAShapeLayer()
+            mask.frame = bounds
+            mask.fillRule = .evenOdd
+            mask.path = maskPath(radius)
+            overlay.layer?.mask = mask
+            let reveal = CAKeyframeAnimation(keyPath: "path")
+            reveal.values = WebsiteThemeMotion.radii.map { maskPath(max(0.01, $0 * radius)) }
+            reveal.keyTimes = WebsiteThemeMotion.keyTimes
+            reveal.timingFunctions = WebsiteThemeMotion.timingFunctions
+            reveal.duration = WebsiteThemeMotion.duration * 1.25
+            CATransaction.begin()
+            CATransaction.setCompletionBlock { [weak self] in
+                overlay.removeFromSuperview()
+                if self?.appearanceOverlay === overlay { self?.appearanceOverlay = nil }
+            }
+            next.apply()
+            mask.add(reveal, forKey: "appearanceReveal")
+            CATransaction.commit()
+        }
+    }
+
+    private func open(_ page: WorkbenchPage) {
+        guard let workbenchView, let container = workbenchView.superview else { return }
+        guard page == .communication else {
+            communicationView?.isHidden = true
+            workbenchView.isHidden = false
+            workbenchView.callAsyncJavaScript("window.cubeRootOpenPage(page)",
+                arguments: ["page": page.rawValue], in: nil, in: .page, completionHandler: nil)
+            return
+        }
+        workbenchView.isHidden = true
+        if let communicationView {
+            communicationView.isHidden = false
+            communicationView.evaluateJavaScript("window.dispatchEvent(new Event('workbench-communication-open'))")
+            if staffGuest { showStaffLogin() }
+            return
+        }
+        // The authenticated website surface receives no local developer-tool bridge.
+        let configuration = WKWebViewConfiguration()
+        configuration.userContentController.add(self, name: "workbenchStaffSession")
+        configuration.userContentController.addUserScript(disableSiteChrome)
+        if communicationPreviewURL != nil { configuration.websiteDataStore = .nonPersistent() }
+        let view = WKWebView(frame: container.bounds, configuration: configuration)
+        view.autoresizingMask = [.width, .height]
+        view.navigationDelegate = self
+        view.uiDelegate = self
+        container.addSubview(view)
+        communicationView = view
+        // Older website builds may push the account route without navigating the WebView.
+        communicationLocation = view.observe(\.url, options: [.new]) { [weak self] view, _ in
+            DispatchQueue.main.async {
+                guard let self, let url = view.url, self.isCommunicationLoginLink(url) else { return }
+                view.load(URLRequest(url: self.communicationURL))
+                self.requestStaffLogin()
+            }
+        }
+        view.load(URLRequest(url: communicationPreviewURL ?? communicationURL))
+    }
+
+    private func isCommunicationPage(_ url: URL) -> Bool {
+        let expected = communicationPreviewURL ?? communicationURL
+        guard sameOrigin(url, expected), ["/admin/team", "/zh/admin/team"].contains(url.path),
+              let parameters = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems else { return false }
+        return parameters.contains(URLQueryItem(name: "section", value: "communication")) &&
+            parameters.contains(URLQueryItem(name: "devApp", value: "1"))
+    }
+
+    private func isCommunicationLoginLink(_ url: URL) -> Bool {
+        guard communicationPreviewURL == nil, sameOrigin(url, communicationURL),
+              ["/account", "/zh/account"].contains(url.path),
+              let next = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
+                  .first(where: { $0.name == "next" })?.value,
+              let returnURL = URL(string: next, relativeTo: communicationURL)?.absoluteURL else { return false }
+        return isCommunicationPage(returnURL)
+    }
+
+    private func requestStaffLogin() {
+        staffGuest = true
+        showStaffLogin()
+    }
+
+    private func showStaffLogin() {
+        guard staffLogin == nil, selection.page == .communication, let window else { return }
+        let endpoint = communicationPreviewURL ?? URL(string: "https://api.cuberoot.me")!
+        let view = WorkbenchStaffLogin(auth: WorkbenchStaffAuth(origin: endpoint), isPreview: communicationPreviewURL != nil, onTicket: { [weak self] ticket in
+            guard let self, let view = self.communicationView, let url = view.url, self.isCommunicationPage(url) else { return false }
+            do {
+                let result = try await view.callAsyncJavaScript(
+                    "return await window.workbenchExchangeLogin?.(ticket) ?? false;",
+                    arguments: ["ticket": ticket], in: nil, contentWorld: .page
+                )
+                guard result as? Bool == true else { return false }
+                self.closeStaffLogin()
+                return true
+            } catch { return false }
+        }, onCancel: { [weak self] in self?.closeStaffLogin() })
+        let sheet = NSWindow(contentViewController: NSHostingController(rootView: view))
+        sheet.title = localized("登录 CubeRoot", "Sign in to CubeRoot")
+        staffLogin = sheet
+        window.beginSheet(sheet)
+    }
+
+    private func closeStaffLogin() {
+        guard let staffLogin else { return }
+        window?.endSheet(staffLogin)
+        self.staffLogin = nil
+    }
+
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.frameInfo.isMainFrame, let url = message.frameInfo.request.url else { return }
-        if message.webView === workbenchView, let origin, sameOrigin(url, origin) {
+        if message.webView === communicationView, message.name == "workbenchStaffSession",
+           isCommunicationPage(url), let state = message.body as? String {
+            if state == "ready" { staffGuest = false }
+            if state == "guest" || state == "login" { requestStaffLogin() }
+        } else if message.webView === workbenchView, let origin, sameOrigin(url, origin) {
             if message.name == "workbenchPage", let raw = message.body as? String {
-                selection.page = WorkbenchPage(rawValue: raw)
+                if selection.page != .communication, let page = WorkbenchPage(rawValue: raw) {
+                    selection.page = page
+                }
             } else if message.name == "workbenchHoursRequest",
                       let body = message.body as? [String: Any], let days = body["days"] as? Int,
                       [7, 30, 90].contains(days), let request = body["request"] as? String,
@@ -245,6 +477,7 @@ final class Workbench: NSObject, NSApplicationDelegate, WKNavigationDelegate, WK
         hoursRequest = request
         let configuration = WKWebViewConfiguration()
         configuration.userContentController.add(self, name: "workbenchHours")
+        configuration.userContentController.addUserScript(disableSiteChrome)
         let view = WKWebView(frame: container.bounds, configuration: configuration)
         view.setAccessibilityHidden(true)
         view.navigationDelegate = self
@@ -295,9 +528,43 @@ final class Workbench: NSObject, NSApplicationDelegate, WKNavigationDelegate, WK
         url.scheme == base.scheme && url.host == base.host && url.port == base.port
     }
 
+    private func communicationExternalLink(_ action: WKNavigationAction) -> URL? {
+        guard action.navigationType == .linkActivated, action.sourceFrame.isMainFrame,
+              let url = action.request.url, url.scheme == "https", url.host?.isEmpty == false,
+              url.user == nil, url.password == nil else { return nil }
+        return url
+    }
+
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         guard let url = action.request.url else { decisionHandler(.cancel); return }
+        if webView === communicationView {
+            if isCommunicationLoginLink(url) {
+                decisionHandler(.cancel)
+                requestStaffLogin()
+                return
+            }
+            let externalLink = communicationExternalLink(action)
+            if action.targetFrame == nil {
+                // Let the UI delegate hand new-tab links to the default browser.
+                decisionHandler(externalLink == nil ? .cancel : .allow)
+                return
+            }
+            let allowed: Bool
+            let prefix = prefersChinese ? "/zh" : ""
+            if let preview = communicationPreviewURL {
+                allowed = sameOrigin(url, preview) && [preview.path, "/zh/admin/team", "/admin/team"].contains(url.path)
+            } else {
+                allowed = sameOrigin(url, communicationURL) && url.path == prefix + "/admin/team"
+            }
+            if allowed {
+                decisionHandler(.allow)
+            } else {
+                if let externalLink { NSWorkspace.shared.open(externalLink) }
+                decisionHandler(.cancel)
+            }
+            return
+        }
         if webView === hoursView {
             // Login and report reads use the same site session as the account page.
             let allowed = hoursURL.map { sameOrigin(url, $0) } == true
@@ -314,6 +581,15 @@ final class Workbench: NSObject, NSApplicationDelegate, WKNavigationDelegate, WK
         }
     }
 
+    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
+                 for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        if webView === communicationView, let url = communicationExternalLink(action) {
+            if isCommunicationLoginLink(url) { requestStaffLogin() }
+            else { NSWorkspace.shared.open(url) }
+        }
+        return nil
+    }
+
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
         if window?.isVisible != true { window?.makeKeyAndOrderFront(nil) }
         return true
@@ -321,6 +597,7 @@ final class Workbench: NSObject, NSApplicationDelegate, WKNavigationDelegate, WK
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
     func applicationWillTerminate(_ notification: Notification) {
+        communicationView?.configuration.userContentController.removeScriptMessageHandler(forName: "workbenchStaffSession")
         workbenchView?.configuration.userContentController.removeScriptMessageHandler(forName: "workbenchPage")
         workbenchView?.configuration.userContentController.removeScriptMessageHandler(forName: "workbenchHoursRequest")
         hoursView?.configuration.userContentController.removeScriptMessageHandler(forName: "workbenchHours")
