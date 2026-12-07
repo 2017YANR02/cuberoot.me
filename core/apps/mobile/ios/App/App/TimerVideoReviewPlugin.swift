@@ -140,6 +140,7 @@ final class TimerVideoReviewPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCon
             let useScramble = camera?.useScramble == true
             let library = camera?.requestedLibrary == true
             let recordingStartedAt = camera?.recordingStartedAt
+            let recordingRate = camera?.rate ?? selection.active.rate
             camera?.dismiss(animated: true) {
                 if error is CancellationError, self.pickerCall === call {
                     self.pickerCall = nil
@@ -148,7 +149,7 @@ final class TimerVideoReviewPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCon
                 }
             }
             self.work.async {
-                let capture = engine?.finishCapture()
+                let capture = engine?.finishCapture(rate: recordingRate)
                 defer { try? FileManager.default.removeItem(at: file) }
                 if !(error is CancellationError) {
                     self.keepCopy(error == nil ? file : nil, error, call: call, capture: capture, useScramble: useScramble, recordingStartedAt: recordingStartedAt)

@@ -114,11 +114,17 @@ final class ReviewEngine {
         // Leave the UI and decoder the same minimum reserve used by move search.
         let reserve = 192 * 1024 * 1024
         if acquisitionModel == nil {
-            guard os_proc_available_memory() > reserve else { throw ReviewLimit.memory }
+            guard os_proc_available_memory() > reserve else {
+                NSLog("Review diagnostic stage=model_load reason=review_memory_budget")
+                throw ReviewLimit.memory
+            }
             acquisitionModel = try DetectorModel("ReviewBBox", size: 640)
         }
         if poseModel == nil {
-            guard os_proc_available_memory() > reserve else { throw ReviewLimit.memory }
+            guard os_proc_available_memory() > reserve else {
+                NSLog("Review diagnostic stage=model_load reason=review_memory_budget")
+                throw ReviewLimit.memory
+            }
             poseModel = try DetectorModel("ReviewPose", size: 256)
         }
     }
@@ -180,7 +186,7 @@ final class ReviewEngine {
         } else { cancel() }
     }
 
-    func finishCapture() -> CapturedReviewFits? {
+    func finishCapture(rate: Int) -> CapturedReviewFits? {
         guard let handle = session else { return nil }
         let data = review_capture_seal(handle)
         lock.lock(); session = nil; lock.unlock()
@@ -188,7 +194,7 @@ final class ReviewEngine {
         captureAPI = nil
         discardModels()
         guard let data else { return nil }
-        return CapturedReviewFits(data, ticks: captureTicks, size: captureSize, key: captureKey)
+        return CapturedReviewFits(data, rate: rate, ticks: captureTicks, size: captureSize, key: captureKey)
     }
 
     func run(url: URL, start: Double, end: Double, scramble: String, language: String,
@@ -210,6 +216,10 @@ final class ReviewEngine {
             return try? String(contentsOf: watch.appendingPathComponent(path), encoding: .utf8)
         }
         js.setObject(algorithm, forKeyedSubscript: "reviewAlgorithm" as NSString)
+        let diagnostic: @convention(block) (String, String, Int) -> Void = { stage, reason, tick in
+            NSLog("Review diagnostic stage=%@ reason=%@ tick_ms=%ld", stage, reason, tick)
+        }
+        js.setObject(diagnostic, forKeyedSubscript: "reviewDiagnostic" as NSString)
         var notation: String?, failure: String?
         let complete: @convention(block) (String, String) -> Void = { value, error in notation = value; failure = error }
         js.setObject(complete, forKeyedSubscript: "reviewComplete" as NSString)
@@ -236,7 +246,7 @@ final class ReviewEngine {
             js.setObject(receive, forKeyedSubscript: "reviewPresentation" as NSString)
         }
         let api = js.objectForKeyedSubscript("Review")!
-        guard let config = api.invokeMethod("configuration", withArguments: [scramble, fps > 0 ? fps : 30, start, end, true])?.toString(),
+        guard let config = api.invokeMethod("configuration", withArguments: [scramble, fps > 0 ? fps : 30, start, end, true, true])?.toString(),
               let pipeline = review_begin(config) else { throw ReviewFailure(exception ?? "Pose configuration") }
         lock.lock(); session = pipeline; lock.unlock()
         var closed = false
@@ -262,21 +272,28 @@ final class ReviewEngine {
         }
         #endif
         var matchedTicks: [Int: Int] = [:]
+        var missingTicks = Set<Int>()
         var replayTicks: [UInt64] = []
         var windows = [start..<end]
         var reused = 0
         if let cache {
             // Compressed sample timestamps verify exactly which camera frames actually made it into the movie.
-            let movieTicks = try readMovieTicks(asset, track, start, end)
+            let times = try readMovieTimes(asset, track, start, end)
             windows = []
-            for tick in movieTicks {
-                let match = [tick, tick - 1, tick + 1].first(where: cache.ticks.contains)
+            let samples = ReviewSampling.samples(times, fps: Double(cache.rate)) { tick in
+                guard cache.ticks.contains(tick) else { return false }
+                let fitted = review_capture_has_fit(cache.handle, tick)
+                if !fitted { diagnostic("cache_preflight", "missing_fit", tick) }
+                return fitted
+            }
+            for (tick, match) in samples {
                 replayTicks.append(UInt64(match ?? tick))
                 if let match {
                     matchedTicks[tick] = match
                     reused += 1
                     continue
                 }
+                missingTicks.insert(tick)
                 let t = Double(tick) / 1000
                 let window = max(start, t - 0.20)..<min(end, t + 0.20)
                 if let last = windows.last, last.upperBound >= window.lowerBound {
@@ -309,7 +326,7 @@ final class ReviewEngine {
             reader.add(out)
             guard reader.startReading() else { throw reader.error ?? ReviewFailure("Video decoder") }
             defer { reader.cancelReading() }
-            var origin: Double?, lastBucket = -1
+            var lastBucket = -1
             while active, acceptingFrames {
                 #if DEBUG
                 let reading = CACurrentMediaTime()
@@ -323,16 +340,21 @@ final class ReviewEngine {
                     let time = CMSampleBufferGetPresentationTimeStamp(sample).seconds
                     let tick = Int((time * 1000).rounded())
                     guard time >= start - 1e-7, time < end, tick > lastTick, let pixel = CMSampleBufferGetImageBuffer(sample) else { return }
-                    if origin == nil { origin = time }
-                    let bucket = Int(floor((time - origin!) * 30 + 0.0001))
-                    guard cache != nil || fps <= 30.001 || bucket > lastBucket else { return }
-                    lastBucket = bucket; lastTick = tick
-                    if let matched = matchedTicks[tick], let cache, let observations = review_capture_observation(cache.handle, matched) {
-                        api.invokeMethod("restoreTracking", withArguments: [String(cString: observations)])
-                        if let exception { throw ReviewFailure(exception) }
-                        acceptingFrames = review_frame(pipeline, observations)
-                        return
+                    if let cache {
+                        if let matched = matchedTicks[tick] {
+                            if let observations = review_capture_observation(cache.handle, matched) {
+                                api.invokeMethod("restoreTracking", withArguments: [String(cString: observations)])
+                                if let exception { throw ReviewFailure(exception) }
+                            }
+                            return
+                        }
+                        guard missingTicks.contains(tick) else { return }
+                    } else {
+                        let bucket = ReviewSampling.bucket(time, fps: fps)
+                        guard bucket > lastBucket else { return }
+                        lastBucket = bucket
                     }
+                    lastTick = tick
                     currentPixel = pixel
                     defer { currentPixel = nil }
                     #if DEBUG
@@ -410,16 +432,17 @@ final class ReviewEngine {
 
 final class CapturedReviewFits {
     let handle: UnsafeMutableRawPointer
+    let rate: Int
     let ticks: Set<Int>
     let size: CGSize
     let key: String?
-    init(_ handle: UnsafeMutableRawPointer, ticks: Set<Int>, size: CGSize, key: String?) {
-        self.handle = handle; self.ticks = ticks; self.size = size; self.key = key
+    init(_ handle: UnsafeMutableRawPointer, rate: Int, ticks: Set<Int>, size: CGSize, key: String?) {
+        self.handle = handle; self.rate = rate; self.ticks = ticks; self.size = size; self.key = key
     }
     deinit { review_capture_free(handle) }
 }
 
-private func readMovieTicks(_ asset: AVAsset, _ track: AVAssetTrack, _ start: Double, _ end: Double) throws -> [Int] {
+private func readMovieTimes(_ asset: AVAsset, _ track: AVAssetTrack, _ start: Double, _ end: Double) throws -> [Double] {
     let reader = try AVAssetReader(asset: asset)
     reader.timeRange = CMTimeRange(start: CMTime(seconds: start, preferredTimescale: 60000),
                                    end: CMTime(seconds: end, preferredTimescale: 60000))
@@ -427,11 +450,36 @@ private func readMovieTicks(_ asset: AVAsset, _ track: AVAssetTrack, _ start: Do
     out.alwaysCopiesSampleData = false
     reader.add(out)
     guard reader.startReading() else { throw reader.error ?? ReviewFailure("Movie timestamps") }
-    var ticks = Set<Int>()
+    var times = [Double]()
     while let sample = out.copyNextSampleBuffer() {
         let time = CMSampleBufferGetPresentationTimeStamp(sample).seconds
-        if time >= start - 1e-7 && time < end { ticks.insert(Int((time * 1000).rounded())) }
+        if time >= start - 1e-7 && time < end { times.append(time) }
     }
     if let error = reader.error { throw error }
-    return ticks.sorted()
+    return times.sorted()
+}
+
+enum ReviewSampling {
+    // Use the original PTS for the 30 Hz grid; millisecond rounding moves bucket boundaries.
+    static func bucket(_ elapsed: Double, fps: Double) -> Int {
+        fps > 30.001 ? Int(floor(elapsed * 30 + 0.0001)) : Int((elapsed * 1000).rounded())
+    }
+
+    static func samples(_ times: [Double], fps: Double, hasFit: (Int) -> Bool) -> [(tick: Int, match: Int?)] {
+        var selected: [(tick: Int, match: Int?)] = []
+        var lastBucket = -1
+        for time in times {
+            let bucket = bucket(time, fps: fps)
+            let tick = Int((time * 1000).rounded())
+            let match = [tick, tick - 1, tick + 1].first(where: hasFit)
+            if bucket != lastBucket {
+                selected.append((tick, match))
+                lastBucket = bucket
+            } else if match != nil, selected.last?.match == nil {
+                // The camera delegate may have received only a later frame in this bucket.
+                selected[selected.count - 1] = (tick, match)
+            }
+        }
+        return selected
+    }
 }

@@ -347,7 +347,7 @@ final class ReviewCaptureController: UIViewController, AVCaptureFileOutputRecord
     private var endingForBackground = false
     private var device: AVCaptureDevice
     private let format: AVCaptureDevice.Format
-    private var rate: Int
+    private(set) var rate: Int
     private let url: URL
     private let session = AVCaptureSession()
     private let movie = AVCaptureMovieFileOutput()
@@ -890,8 +890,8 @@ final class ReviewCaptureController: UIViewController, AVCaptureFileOutputRecord
         guard elapsed >= 0 else { return }
         // Match the file detector's FrameSelector: preserve low-rate inputs;
         // for faster inputs take the first available frame in each 1/30s bucket.
-        let bucket = Int(floor(elapsed * 30 + 0.0001))
-        guard rate <= 30 || bucket > lastAnalysisBucket else { return }
+        let bucket = ReviewSampling.bucket(elapsed, fps: Double(rate))
+        guard bucket > lastAnalysisBucket else { return }
         let timestamp = aligned ? elapsed : elapsed + firstMovieTime
         if let analyzePixel {
             if aligned { analyzePixel(buffer, timestamp) }

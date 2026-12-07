@@ -1,10 +1,11 @@
-import { invertMoveString, mergeAdjacentMoves, toMoveStringStrict } from '@cuberoot/shared/alg-notation';
+import { invertMoveString, mergeAdjacentMoves, stm, toMoveStringStrict } from '@cuberoot/shared/alg-notation';
 import { findCrossLineIndex, hasNormalizableCrossMove, normalizeLines, outerTurnSequence } from '@cuberoot/shared/recon-ground-truth';
 import { getCube3 } from '@cuberoot/shared/recon/cube3';
 import { SLICE_PAIRS } from '@cuberoot/shared/recon-slice';
 import { equivalentClean333Scramble } from '@cuberoot/shared/timer';
 import { conjugateCoreTrack, type CoreTrack } from '@cuberoot/shared/timer/reconstruct/core-track';
 import { compactCubeRotations, conjugateSequence, facePermFor, type CubeFace } from '@cuberoot/shared/timer/reconstruct/gyro-orient';
+import { countHtm } from '@cuberoot/shared/timer/reconstruct/htm';
 import { detectSolveMethod } from '@cuberoot/shared/timer/reconstruct/method-walk';
 import { buildReconText, formattedReconMoves, formatReconLine, prepareReconstruction, type ReconTextInput, type ReconTextLine, type ReconTextResult } from '@cuberoot/shared/timer/reconstruct/recon-text';
 import { findTokenPositions } from '../recon/text-tokens';
@@ -324,7 +325,7 @@ function crossWideNotation(result: VideoReconText, observation: Pick<VideoNotati
   return { variants, preferred, lineIndex };
 }
 
-export async function formatObservedSolve(grips: readonly VideoGrip[], observation: VideoNotationObservation, selectedGrip: string | undefined, language: 'zh' | 'en', inferredScramble = false) {
+export async function formatObservedSolve(grips: readonly VideoGrip[], observation: VideoNotationObservation, selectedGrip: string | undefined, language: 'zh' | 'en', inferredScramble = false, onReplay?: (solved: boolean) => void, onTextRetry?: () => void) {
   const puzzle = await getCube3();
   const opening = inferredScramble ? videoOpeningFrame(observation.scramble) : { scramble: observation.scramble, rotation: '' };
   const { scramble, rotation } = opening;
@@ -355,13 +356,8 @@ export async function formatObservedSolve(grips: readonly VideoGrip[], observati
   }
   const checkpoints = moves.map(({ m }) => (raw = raw.applyMove(m)));
   const solved = raw.experimentalIsSolved({ ignorePuzzleOrientation: true, ignoreCenterOrientation: true });
+  onReplay?.(solved);
   const method = detectSolveMethod(scramble, moves, timeMs, undefined, { allowPartial: !solved });
-  const prepare = (rotation: string | undefined, stages?: ReconTextInput) => prepareReconstruction(
-    { scramble, moves, timeMs }, method, language, undefined, { grip: rotation, core }, stages,
-  ).text;
-  const text = prepare(grip ?? inOpeningFrame(observation.estimatedGrip?.rotation));
-  if (!text || !checkpoints.length) return undefined;
-
   // Match whole cubie states modulo orientation at every published cut, not
   // just the solved endpoint. A timing or direction error can affect one line
   // even when subsequent turns happen to bring the solve back on track.
@@ -379,53 +375,86 @@ export async function formatObservedSolve(grips: readonly VideoGrip[], observati
     return result.lines.at(-1)?.toIdx === checkpoints.length - 1;
   };
 
-  const report = async (input: typeof text) => {
-    const result = compactVideoInspection(rewriteVideoNotation(await buildReconText(input)));
-    const lines = result.lines.map(line => ({
-      ...line,
-      // A commit frame does not locate the onset of the gesture or split
-      // waiting from execution. Only export a resolved stage duration.
-      recognitionMs: null,
-      executionMs: null,
-      stepMs: line.stepMs !== null && line.stepMs >= Math.floor(frameMs) ? line.stepMs : null,
-    }));
-    return withVideoLines({ ...result, solveStartMs: origin }, lines);
-  };
-  const result = await report(text);
-  let best = agrees(result) ? result : undefined;
-  if (grip === undefined && solved) {
-    let score = best && scoreOpeningGrip(best);
-    // For Roux the two blocks determine the slice axis, even when the camera is tilted.
-    // Other methods keep the estimated up face. Ties retain the earlier grip.
-    if (!best || (score && score.some(Boolean))) {
-      const faces = facePermFor(result.openingRotation);
-      const alternates = method === 'roux' ? grips : grips.filter(candidate => faces[candidate.top] === 'U' && faces[candidate.front] !== 'F');
-      for (const candidate of alternates) {
-        const input = prepare(candidate.rotation, text);
-        if (!input) continue;
-        const alternate = await report(input).catch(() => undefined);
-        if (!alternate || !agrees(alternate)) continue;
-        const next = scoreOpeningGrip(alternate);
-        if (!next) continue;
-        const previous = score;
-        const difference = previous ? next.findIndex((count, i) => count !== previous[i]) : -1;
-        if (!previous || (difference >= 0 && next[difference] < previous[difference])) {
-          best = alternate;
-          score = next;
-          if (score.every(count => count === 0)) break;
+  async function formatStages() {
+    const prepare = (rotation: string | undefined, stages?: ReconTextInput) => prepareReconstruction(
+      { scramble, moves, timeMs }, method, language, undefined, { grip: rotation, core }, stages,
+    ).text;
+    const text = prepare(grip ?? inOpeningFrame(observation.estimatedGrip?.rotation));
+    if (!text || !checkpoints.length) return undefined;
+
+    const report = async (input: typeof text) => {
+      const result = compactVideoInspection(rewriteVideoNotation(await buildReconText(input)));
+      const lines = result.lines.map(line => ({
+        ...line,
+        // A commit frame does not locate the onset of the gesture or split
+        // waiting from execution. Only export a resolved stage duration.
+        recognitionMs: null,
+        executionMs: null,
+        stepMs: line.stepMs !== null && line.stepMs >= Math.floor(frameMs) ? line.stepMs : null,
+      }));
+      return withVideoLines({ ...result, solveStartMs: origin }, lines);
+    };
+    const result = await report(text);
+    let best = agrees(result) ? result : undefined;
+    if (grip === undefined && solved) {
+      let score = best && scoreOpeningGrip(best);
+      // For Roux the two blocks determine the slice axis, even when the camera is tilted.
+      // Other methods keep the estimated up face. Ties retain the earlier grip.
+      if (!best || (score && score.some(Boolean))) {
+        const faces = facePermFor(result.openingRotation);
+        const alternates = method === 'roux' ? grips : grips.filter(candidate => faces[candidate.top] === 'U' && faces[candidate.front] !== 'F');
+        for (const candidate of alternates) {
+          const input = prepare(candidate.rotation, text);
+          if (!input) continue;
+          const alternate = await report(input).catch(() => undefined);
+          if (!alternate || !agrees(alternate)) continue;
+          const next = scoreOpeningGrip(alternate);
+          if (!next) continue;
+          const previous = score;
+          const difference = previous ? next.findIndex((count, i) => count !== previous[i]) : -1;
+          if (!previous || (difference >= 0 && next[difference] < previous[difference])) {
+            best = alternate;
+            score = next;
+            if (score.every(count => count === 0)) break;
+          }
         }
       }
     }
+    if (best) {
+      const crossNotation = solved ? crossWideNotation(best, { ...observation, core, uncertain }, puzzle) : undefined;
+      return { result: crossNotation?.variants[crossNotation.preferred] ?? best, method, solved, fallback: false, crossNotation,
+        cameraOpeningRotation: compactCubeRotations(`${inverse} ${best.openingRotation}`) };
+    }
+    const fixed = await report({ ...text, core: { ...core, events: [] } });
+    if (agrees(fixed)) return { result: fixed, method, solved, fallback: true,
+      cameraOpeningRotation: compactCubeRotations(`${inverse} ${fixed.openingRotation}`) };
+    throw new Error('Reconstruction notation does not reproduce the recognized states');
   }
-  if (best) {
-    const crossNotation = solved ? crossWideNotation(best, { ...observation, core, uncertain }, puzzle) : undefined;
-    return { result: crossNotation?.variants[crossNotation.preferred] ?? best, method, solved, fallback: false, crossNotation,
-      cameraOpeningRotation: compactCubeRotations(`${inverse} ${best.openingRotation}`) };
+
+  if (!onTextRetry || !solved || !moves.length) return formatStages();
+  try {
+    const formatted = await formatStages();
+    if (formatted?.result.text) return formatted;
+  } catch {
+    // Keep the verified checkpoints and timed turns for a plain transcription.
   }
-  const fixed = await report({ ...text, core: { ...core, events: [] } });
-  if (agrees(fixed)) return { result: fixed, method, solved, fallback: true,
-    cameraOpeningRotation: compactCubeRotations(`${inverse} ${fixed.openingRotation}`) };
-  throw new Error('Reconstruction notation does not reproduce the recognized states');
+  onTextRetry();
+  const line: ReconTextLine = {
+    key: 'moves', kind: 'training', label: null, fromIdx: 0, toIdx: moves.length - 1,
+    moves: moves.map(move => move.m),
+    moveRanges: moves.map(({m, ts}, i) => ({token: m, ts, endTs: ts, startIdx: i, endIdx: i})),
+    stepMs: null, executionMs: null, recognitionMs: null,
+  };
+  const turns = countHtm(moves);
+  const seconds = timeMs / 1000;
+  const plainText = formatReconLine(line);
+  const result: VideoReconText = {
+    scramble, inspection: '', openingRotation: '', lines: [line], text: plainText,
+    turns, stm: stm(plainText), seconds, tps: seconds > 0 ? turns / seconds : null,
+    rotations: [], blindPairs: 0, cameraNotation: true, solveStartMs: origin,
+  };
+  if (!agrees(result)) throw new Error('Recovered notation does not reproduce the verified moves');
+  return { result, method, solved, fallback: true, crossNotation: undefined, cameraOpeningRotation: inverse };
 }
 
 export type MoveTimeline = ReturnType<typeof videoNotationTimeline>;
