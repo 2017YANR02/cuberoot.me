@@ -151,7 +151,7 @@ export default class Controller {
     this.update();
   }
 
-  /** 永久停掉 loop()(不可恢复)。/sim 不调,行为不变。 */
+  /** Stop this controller permanently when its view is disposed. */
   stop(): void {
     this._loopStopped = true;
   }
