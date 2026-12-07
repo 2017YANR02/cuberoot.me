@@ -4,12 +4,6 @@ import { isTeacherProfileCustomBlock, type TeacherProfileBlock } from '@cuberoot
 import { tr } from '@/i18n/tr';
 import { localDirectoryText } from '@/lib/teacher-directory-presentation';
 
-export const templateLabels = {
-  bento: { zh: '自由网格', en: 'Freeform grid' },
-  editorial: { zh: '博客名片', en: 'Editorial' },
-  magazine: { zh: '杂志封面', en: 'Magazine' },
-  portfolio: { zh: '作品集', en: 'Portfolio' },
-} as const;
 export const groups = {
   identity: { label: { zh: '个人名片', en: 'Profile card' }, Icon: UserRound },
   about: { label: { zh: '关于我', en: 'About' }, Icon: FileText },
@@ -34,7 +28,7 @@ export const hints = {
   scripts: { zh: '自动展示已公开的直播话术。', en: 'Lists your public livestream scripts automatically.' },
   contact: { zh: '添加学员可以找到你的联系方式。', en: 'Choose how students can reach you.' },
   card: { zh: '添加标题、正文、指标、配图或链接。', en: 'Add a title, text, metric, photo, or link.' },
-  embed: { zh: '粘贴链接、经纬度或 GitHub 用户名。', en: 'Paste a link, coordinates, or a GitHub username.' },
+  embed: { zh: '粘贴链接，或选一种内容。', en: 'Paste a link or pick a type.' },
   section: { zh: '给下方的内容加一个标题。', en: 'Add a heading for the content below.' },
 };
 

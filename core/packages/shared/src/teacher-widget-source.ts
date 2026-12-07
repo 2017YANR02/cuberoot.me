@@ -1,6 +1,6 @@
 // Only generated provider URLs are used as iframe sources. Direct media uses native elements.
 export type TeacherWidgetSource =
-  | { type: 'audio' | 'video' | 'image' | 'embed' | 'github' | 'link'; src: string; href: string; media?: 'audio' | 'video' }
+  | { type: 'audio' | 'video' | 'image' | 'embed' | 'github' | 'link'; src: string; href: string; media?: 'audio' | 'video'; provider?: 'bilibili' | 'douyin' }
   | { type: 'map'; src: string; href: string; coordinates: [number, number] };
 
 function mapSource(lat: number, lon: number): TeacherWidgetSource | null {
@@ -10,27 +10,59 @@ function mapSource(lat: number, lon: number): TeacherWidgetSource | null {
     href: `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=15/${lat}/${lon}` };
 }
 
+const githubUser = /^[a-z0-9](?:[a-z0-9]|-(?=[a-z0-9])){0,38}$/i;
+
+const coordinate = '-?\\d{1,3}(?:\\.\\d+)?';
+const coordinates = new RegExp(`^(${coordinate})(?:\\s*[,，]\\s*|\\s+)(${coordinate})$`);
+
+function readMapPair(value: string | null) {
+  const pair = value?.trim().match(coordinates);
+  return pair ? mapSource(Number(pair[1]), Number(pair[2])) : null;
+}
+
 export function teacherWidgetSource(input: string): TeacherWidgetSource | null;
 export function teacherWidgetSource(kind: string, input: string): TeacherWidgetSource | null;
 export function teacherWidgetSource(kindOrInput: string, input?: string): TeacherWidgetSource | null {
   const raw = (input ?? kindOrInput).trim();
   if (!raw || raw.length > 2000) return null;
-  const pair = raw.match(/^(-?\d{1,3}(?:\.\d+)?)\s*[,，]\s*(-?\d{1,3}(?:\.\d+)?)$/);
-  if (pair) return mapSource(Number(pair[1]), Number(pair[2]));
+  if (coordinates.test(raw)) return readMapPair(raw);
 
   const username = raw.replace(/^(?:https:\/\/(?:www\.)?github\.com\/|@)/i, '').replace(/\/$/, '');
-  if (/^[a-z0-9](?:[a-z0-9]|-(?=[a-z0-9])){0,38}$/i.test(username))
+  if (githubUser.test(username))
     return { type: 'github', src: `https://ghchart.rshah.org/${username}`, href: `https://github.com/${username}` };
   let url: URL;
   try { url = new URL(raw); } catch { return null; }
   if (url.protocol !== 'https:' || url.username || url.password || url.port) return null;
   const { hostname, pathname, href } = url;
+  if (hostname === 'github.com' || hostname === 'www.github.com') {
+    const name = pathname.slice(1).replace(/\/$/, '');
+    if (githubUser.test(name)) return { type: 'github', src: `https://ghchart.rshah.org/${name}`, href: `https://github.com/${name}` };
+  }
   if (hostname === 'www.openstreetmap.org' || hostname === 'openstreetmap.org') {
     const lat = url.searchParams.get('mlat'), lon = url.searchParams.get('mlon');
     const coords = url.hash.match(/^#map=\d+\/(-?[\d.]+)\/(-?[\d.]+)/);
     if (lat && lon) return mapSource(Number(lat), Number(lon));
     if (coords) return mapSource(Number(coords[1]), Number(coords[2]));
   }
+  if (['google.com', 'www.google.com', 'maps.google.com'].includes(hostname) &&
+    (hostname === 'maps.google.com' || /^\/maps(?:\/|$)/.test(pathname))) {
+    const pathPair = pathname.match(/\/@(-?[\d.]+,-?[\d.]+)(?:,|\/|$)/)?.[1] ?? null;
+    const map = readMapPair(pathPair) ?? readMapPair(url.searchParams.get('q')) ?? readMapPair(url.searchParams.get('ll'));
+    if (map) return map;
+  }
+  if (hostname === 'maps.apple.com') {
+    const map = readMapPair(url.searchParams.get('ll')) ?? readMapPair(url.searchParams.get('q'));
+    if (map) return map;
+  }
+
+  // These providers use a cover and an outbound link in the client.
+  const bili = (['bilibili.com', 'www.bilibili.com', 'm.bilibili.com'].includes(hostname) && /^\/video\/BV[A-Za-z0-9]+\/?$/.test(pathname))
+    || (hostname === 'b23.tv' && /^\/[A-Za-z0-9_-]+\/?$/.test(pathname));
+  if (bili) return { type: 'embed', media: 'video', provider: 'bilibili', src: href, href };
+  const douyin = (['douyin.com', 'www.douyin.com'].includes(hostname) && /^\/(?:video|note)\/\d+\/?$/.test(pathname))
+    || (['m.iesdouyin.com', 'v.douyin.com'].includes(hostname) && pathname !== '/');
+  if (douyin) return { type: 'embed', media: 'video', provider: 'douyin', src: href, href };
+
   if (/\.(mp3|m4a|aac|oga|ogg|wav|flac)$/i.test(pathname)) return { type: 'audio', src: href, href };
   if (/\.(jpg|jpeg|png|webp|gif|avif)$/i.test(pathname)) return { type: 'image', src: href, href };
   if (/\.(mp4|webm|ogv|mov)$/i.test(pathname)) return { type: 'video', src: href, href };

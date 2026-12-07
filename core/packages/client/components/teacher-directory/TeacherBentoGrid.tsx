@@ -19,7 +19,7 @@ export type BentoControls = {
 };
 export type BentoSizing = { cols: GridColumns; heights: BentoContentHeights };
 export type BentoSection = {
-  block: TeacherProfileBlock; title: string; content: ReactNode | ((size: TileSize, expanded: boolean) => ReactNode);
+  block: TeacherProfileBlock; title: string; content: ReactNode | ((size: TileSize, expanded: boolean, columns: GridColumns) => ReactNode);
   empty: boolean; hasMore?: (size: TileSize) => boolean;
 };
 const edges = ['n', 'e', 's', 'w', 'nw', 'ne', 'se', 'sw'] as const;
@@ -53,6 +53,7 @@ function measureContent(grid: HTMLDivElement, width: number, cols: GridColumns) 
   for (let w = 1; w <= cols; w++) {
     grid.style.setProperty('--measure-width', `${w * pitch - gap}px`);
     for (const tile of tiles) {
+      if (tile.dataset.profileKind === 'identity') continue;
       const face = tile.querySelector('.teacher-bento-face');
       if (!face) continue;
       const borders = tile.offsetHeight - tile.clientHeight;
@@ -245,14 +246,15 @@ export function TeacherBentoGrid({ blocks, sections, controls, contentKey }: {
       const west = g.edge.includes('w'), east = g.edge.includes('e');
       const north = g.edge.includes('n'), south = g.edge.includes('s');
       const right = g.item.x + g.item.w, bottom = g.item.y + g.item.h;
-      const { minW, maxW, minH, maxH } = blockSizeLimits(blocksById.get(g.item.id)!, g.cols);
+      const block = blocksById.get(g.item.id)!;
+      const { minW, maxW, minH, maxH } = blockSizeLimits(block, g.cols);
       let w = west || east ? Math.max(minW, Math.min(maxW, west ? right : g.cols - g.item.x,
         (g.initialWidth + (west ? -dx : dx) + g.gap) / g.step)) : g.item.w;
       const ceiling = Math.max(maxH, g.item.h);
       let h = north || south ? Math.max(minH, Math.min(north ? Math.min(ceiling, bottom) : ceiling,
         (g.initialHeight + (north ? -dy : dy) + g.gap) / g.step)) : g.item.h;
       const heightAtSize = (size: TileSize) => {
-        const minimum = g.item.id === 'identity' && size.w === 1 ? 1 : minH;
+        const minimum = blockSize(block, { w: size.w, h: minH }, g.cols).h;
         return sameTileComposition(g.item, size)
           ? Math.max(minimum, contentHeight(heights, g.item.id, size.w)) : minimum;
       };
@@ -343,7 +345,7 @@ export function TeacherBentoGrid({ blocks, sections, controls, contentKey }: {
           if (!suppressClick.current && grid.current) controls?.edit(id, gridColumns(grid.current));
           suppressClick.current = false;
         };
-        return <section key={id} id={id} data-profile-section data-expanded={expanded || undefined} data-profile-kind={block.kind} data-empty={empty || undefined} data-identity-preset={block.kind === 'identity' ? identityLayout(size, block) : undefined}
+        return <section key={id} id={id} tabIndex={block.kind === 'identity' && editingContent ? -1 : undefined} data-profile-section data-expanded={expanded || undefined} data-profile-kind={block.kind} data-empty={empty || undefined} data-identity-preset={block.kind === 'identity' ? identityLayout(size, block) : undefined}
           data-large-heading={block.kind === 'section' && size.h >= 1 || undefined}
           data-shape={shape} data-tier={tier} data-tone={block.tone ?? 'surface'}
           data-selected={controls?.selectedId === id || undefined} data-moving={(drag?.id === id && !drag.resize) || undefined} className="teacher-bento-tile"
@@ -356,7 +358,7 @@ export function TeacherBentoGrid({ blocks, sections, controls, contentKey }: {
           </button>}
           <TeacherTileFace title={title} editing={showEditor} selecting={Boolean(controls && !showEditor && block.kind !== 'identity')}
             expanded={expanded} hasMore={!controls && hasMore?.(size)} open={() => openTile(id, showEditor)}>
-            {showEditor ? controls.editor : typeof content === 'function' ? content(size, expanded) : content}
+            {showEditor ? controls.editor : typeof content === 'function' ? content(size, expanded, displayCols) : content}
           </TeacherTileFace>
           {controls && !expanded && <>
             {!editingContent && <button type="button" className="teacher-bento-hit" aria-label={t(`编辑${title}`, `Edit ${title}`)}

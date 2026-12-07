@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import AppLink from '@/components/AppLink';
 import MoreToggle from '@/components/MoreToggle';
 import TeacherDirectoryEditor from '@/components/teacher-directory/TeacherDirectoryEditor';
 import { useT } from '@/hooks/useT';
@@ -115,12 +114,11 @@ function ActiveInstructorProfile({ entity, busy, runAction }: { entity: Platform
       ? t('历史讲师资料尚未关联，请联系管理员处理。', 'A legacy teaching profile needs administrator assistance.')
       : t('已关联讲师名录，但当前无法读取该资料。', 'A teaching profile is linked, but its details could not be loaded.');
   return <div className="platform-domain-stack platform-application-flow">
-    {editableProfile ? <div>
+    {editableProfile ? (
       <TeacherDirectoryEditor key={editableProfile.id} initial={editableProfile} isAdmin={false}
         onSaved={entry => setDirectory(previous => previous && previous.owner === owner && previous.retry === retry && previous.entries
           ? { ...previous, entries: previous.entries.map(old => old.id === entry.id ? entry : old) } : previous)} />
-      <div className="platform-write-actions">{editableProfile.isVisible && <AppLink href={`/platform/teachers/${editableProfile.id}`} className="platform-button" prefetch={false}>{t('查看公开主页', 'View public profile')}</AppLink>}<AppLink href={`/teachers/scripts/manage?teacher=${encodeURIComponent(String(editableProfile.id))}`} className="platform-button" prefetch={false}>{t('管理直播话术', 'Manage livestream scripts')}</AppLink></div>
-    </div> : <>
+    ) : <>
       {repairFailed ? <PlatformState kind="error" title={t('个人主页暂时无法同步', 'Personal profile could not be synchronized')} message=""
         onRetry={() => setRepairRevision(value => value + 1)} />
         : <PlatformState kind="error" title={t('暂时无法打开个人主页', 'Could not open your personal profile')} message={unavailableMessage} />}

@@ -275,7 +275,7 @@ export const TEACHER_IDENTITY_PRESETS = {
   essay: { w: 2, h: 1.5, photo: false },
   byline: { w: 2, h: 1, photo: true },
   portrait: { w: 1, h: 2, photo: true },
-  feature: { w: 3, h: 2, photo: true },
+  feature: { w: 2, h: 2, photo: true },
 } as const;
 export type IdentityPreset = keyof typeof TEACHER_IDENTITY_PRESETS;
 export type TeacherIdentityVariant = typeof TEACHER_IDENTITY_VARIANTS[number];

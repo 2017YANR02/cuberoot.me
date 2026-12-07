@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { ArrowLeft, ArrowRight, ImagePlus } from '@app-foundation/icons/lucide';
 import { CompactSelect } from '@/components/CompactSelect';
 import { useT } from '@/hooks/useT';
@@ -9,11 +9,10 @@ import type { DirectoryContactKey, DirectoryContacts, DirectoryImage, DirectoryI
 import type { TeacherProfileCourse } from '@/lib/teacher-profile-data';
 import { CONTACT_FIELDS, localDirectoryText } from '@/lib/teacher-directory-presentation';
 
-export function CourseCardEditor({ courses, courseId, onChange, children }: {
+export function CourseCardEditor({ courses, courseId, onChange }: {
   courses?: TeacherProfileCourse[];
   courseId?: string;
   onChange: (courseId?: string) => void;
-  children?: ReactNode;
 }) {
   const t = useT();
   const lang = useLang();
@@ -30,12 +29,11 @@ export function CourseCardEditor({ courses, courseId, onChange, children }: {
       {!picked ? <p>{t('可重新选择要展示的课程。', 'Choose another course to display.')}</p>
         : !courses.length && <p>{t('课程发布后会出现在这里。', 'Your courses will appear here after publication.')}</p>}
     </>}
-    {children}
   </div>;
 }
 
-export function ContactCardEditor({ contacts, website, update }: {
-  contacts: DirectoryContacts; website: string; update: (key: DirectoryContactKey | 'website', value: string) => void;
+export function ContactCardEditor({ contacts, website, update, inline = false }: {
+  contacts: DirectoryContacts; website: string; inline?: boolean; update: (key: DirectoryContactKey | 'website', value: string) => void;
 }) {
   const t = useT();
   const [field, setField] = useState<DirectoryContactKey | 'website'>(() => CONTACT_FIELDS.find(item => contacts[item.key])?.key ?? (website ? 'website' : 'email'));
@@ -43,7 +41,13 @@ export function ContactCardEditor({ contacts, website, update }: {
     { value: 'website' as const, label: t('个人网站', 'Website') }];
   const label = items.find(item => item.value === field)!.label;
   return <div className="card-writing-profile">
-    <CompactSelect ariaLabel={t('联系方式', 'Contact method')} label={label} value={field} items={items} onChange={value => setField(value as typeof field)} showArrow />
+    {inline
+      ? <label><span>{t('选择联系方式', 'Choose contact method')}</span>
+        <select className="directory-field-control" value={field} onChange={event => setField(event.target.value as typeof field)}>
+          {items.map(item => <option value={item.value} key={item.value}>{item.label}</option>)}
+        </select>
+      </label>
+      : <CompactSelect ariaLabel={t('联系方式', 'Contact method')} label={label} value={field} items={items} onChange={setField} showArrow />}
     <label><span>{label}</span><input className="directory-field-control" aria-label={label} value={field === 'website' ? website : contacts[field] ?? ''}
       maxLength={field === 'website' ? 2000 : 500} onChange={e => update(field, e.target.value)} /></label>
   </div>;

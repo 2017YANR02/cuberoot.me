@@ -4,10 +4,10 @@ import {
   TEACHER_PROFILE_CONTACT_KEYS, TEACHER_PROFILE_TEMPLATES, TEACHER_PROFILE_URL_CONTACT_KEYS, TEACHER_SURFACE_TONES,
   defaultTeacherProfileLayout, isTeacherProfileCustomBlock, isTeacherProfileLink, normalizeTeacherProfileLayout,
   teacherCardImageIds, teacherIdentityCard, teacherIdentityImageIds, teacherProfileBlockId, teacherWidgetSource, withTeacherIdentity,
-  type IdentityPhotoSlot, type TeacherIdentityCard, type TeacherPhotoMeta, type TeacherProfileBlock,
+  type IdentityPhotoSlot, type TeacherIdentityCard, type TeacherProfileBlock,
   type TeacherProfileCustomBlock, type TeacherProfileLayout,
 } from './platform';
-import { applyGrid, identityExtraAspect, identityLayout, identityPhotoAspect, profileGrid, tilePhotoDimensions, tileSize } from './teacher-profile-grid';
+import { applyGrid, identityLayoutSpec, identityPhotoAspect, identityPhotoReferenceSizes, profileGrid, recommendedSizes, tilePhotoDimensions, tileSize } from './teacher-profile-grid';
 
 export const TEACHER_PROFILE_PORTABLE_SCHEMA = 'cuberoot.teacher-profile/v1';
 export type PortableContactKey = typeof TEACHER_PROFILE_CONTACT_KEYS[number];
@@ -291,20 +291,11 @@ export function reducePortablePhotoAspect([w, h]: readonly [number, number]): [n
   return [width / a, height / a];
 }
 
-export function teacherIdentitySlotImageId(block: TeacherIdentityCard | undefined, legacyId: number | undefined,
-  slot: IdentityPhotoSlot, [w, h]: readonly [number, number], photoMeta: TeacherPhotoMeta): number | undefined {
+export function teacherIdentitySlotImageId(block: TeacherIdentityCard | undefined, portraitId: number | undefined,
+  slot: IdentityPhotoSlot): number | undefined {
   const slots = block?.stylePhotos ?? {};
-  if (!Object.hasOwn(slots, slot)) {
-    const size = legacyId && photoMeta[legacyId];
-    return size && Math.abs(Math.log(size.w / size.h / (w / h))) <= .18 ? legacyId : undefined;
-  }
-  const id = slots[slot];
-  if (id == null) return undefined;
-  if (slot === 'cover') {
-    const size = photoMeta[id];
-    if (!size || Math.abs(Math.log(size.w / size.h / (w / h))) > 1 / Math.min(size.w, size.h)) return undefined;
-  }
-  return id;
+  if (Object.hasOwn(slots, slot)) return slots[slot] ?? undefined;
+  return block?.avatarId ?? Object.values(slots).find(id => id != null) ?? (block?.avatarId === null ? undefined : portraitId);
 }
 
 export function collectMissingPhotoSlots(draft: PortableProfileDraft): MissingProfilePhoto[] {
@@ -324,15 +315,12 @@ export function collectMissingPhotoSlots(draft: PortableProfileDraft): MissingPr
     for (const block of layout.blocks) {
       const size = sizes.get(teacherProfileBlockId(block))!;
       if (block.kind === 'identity') {
-        const slot = identityLayout(size, block);
-        if (slot === 'essay') continue;
-        const dimensions = identityPhotoAspect(slot, size);
-        const main = teacherIdentitySlotImageId(block, legacy, slot, dimensions, layout.photoMeta ?? {});
+        const spec = identityLayoutSpec(size, block);
+        const slot = spec.photo.slot;
+        if (!slot) continue;
+        const dimensions = identityPhotoAspect(size, block);
+        const main = teacherIdentitySlotImageId(block, legacy, slot);
         if (!main) add(block, dimensions, slot);
-        if (slot === 'showcase') {
-          const extras = (block.showcaseExtras ?? []).filter(id => id !== main).length;
-          for (let i = extras; i < 2; i++) add(block, identityExtraAspect, 'showcaseExtras', i);
-        }
       } else if (isTeacherProfileCustomBlock(block) && block.kind !== 'section' && block.variant === 'cover'
         && !teacherCardImageIds(block).some(id => draft.images.some(image => image.id === id)) && teacherWidgetSource(block.source ?? '')?.type !== 'image') {
         add(block, [size.w, size.h]);
@@ -452,10 +440,13 @@ export function teacherProfileDesignSpec(lang: 'zh' | 'en') {
     builtins: TEACHER_PROFILE_BUILTINS, primitives: ['card', 'embed', 'section'], templates: TEACHER_PROFILE_TEMPLATES,
     pageStyles: TEACHER_PAGE_STYLES, cardVariants: TEACHER_CARD_VARIANTS, cardTones: TEACHER_CARD_TONES,
     sectionTones: TEACHER_SURFACE_TONES, icons: TEACHER_CARD_ICON_KEYS, identityPresets: TEACHER_IDENTITY_PRESETS, identityVariants: TEACHER_IDENTITY_VARIANTS,
-    identityPhotoSlots: TEACHER_IDENTITY_PHOTO_SLOTS,
-    identityPhotos: TEACHER_IDENTITY_PHOTO_SLOTS.map(slot => ({
-      slot, aspect: slot === 'cover' ? 'w:h' : identityPhotoAspect(slot, { w: 2, h: 1 }).join(':'),
-    })), showcaseExtras: { maxPhotos: 2, aspect: identityExtraAspect.join(':') },
+    identityPhotoSlots: TEACHER_IDENTITY_PHOTO_SLOTS.filter(slot => slot !== 'showcase'),
+    identityPhotos: TEACHER_IDENTITY_PHOTO_SLOTS.filter(slot => slot !== 'showcase').map(slot => ({
+      slot, aspect: slot === 'cover' ? 'w:h' : identityPhotoAspect(tileSize({
+        w: identityPhotoReferenceSizes[slot][0], h: identityPhotoReferenceSizes[slot][1],
+      })).join(':'),
+    })),
+    identityGrid: { maxWidth: 2, maxHeight: 2, footprints: recommendedSizes({ kind: 'identity' }, 2) },
     embedPhotoLimit: TEACHER_EMBED_PHOTO_LIMIT,
     grid: { desktopColumns: 4, mobileColumns: 2, heightStep: .5, minHeight: .5, maxHeight: 4 },
     sources: Object.fromEntries(['31.2304, 121.4737', 'octocat', 'https://example.com/lesson.mp4', 'https://example.com/lesson.mp3',

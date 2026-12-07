@@ -1,10 +1,8 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
-import { isTeacherProfileLink, teacherCardImageIds, teacherWidgetSource, TEACHER_EMBED_PHOTO_LIMIT, type TeacherPhotoMeta, type TeacherProfileCustomBlock } from '@cuberoot/shared/platform';
-import BoolToggle from '@/components/BoolToggle';
+import { useEffect, useId, useRef, useState } from 'react';
+import { isTeacherProfileLink, teacherCardImageIds, teacherWidgetSource, type TeacherPhotoMeta, type TeacherProfileCustomBlock } from '@cuberoot/shared/platform';
 import { CompactSelect } from '@/components/CompactSelect';
-import MoreToggle from '@/components/MoreToggle';
 import { useT } from '@/hooks/useT';
 import type { TeacherDirectoryEntry } from '@/lib/teacher-directory-api';
 import { localDirectoryText } from '@/lib/teacher-directory-presentation';
@@ -41,21 +39,54 @@ export function TeacherCardEditor({ block, images, language, onChange, onMedia }
   </div>;
 }
 
-export function TeacherCardAssets({ block, images, onChange, onUpload, language, sourcePlaceholder, photoSpec, photoMeta }: EditProps & {
-  onUpload?: () => void; language: 'zh' | 'en'; sourcePlaceholder?: string; photoSpec: string; photoMeta?: TeacherPhotoMeta;
+function TeacherSourceField({ source, label, placeholder, onApply }: {
+  source: string; label: string; placeholder: string; onApply: (value?: string) => void;
+}) {
+  const t = useT();
+  const hintId = useId();
+  const [draft, setDraft] = useState<{ source: string; value: string }>();
+  const value = draft?.source === source ? draft.value : source;
+  const candidate = value.trim();
+  const invalid = Boolean(candidate && !teacherWidgetSource(candidate));
+  const apply = () => {
+    if (invalid) return;
+    setDraft(undefined);
+    if (candidate !== source) onApply(candidate || undefined);
+  };
+
+  return <label>
+    <span>{label}</span>
+    <input className="directory-field-control" aria-label={label} value={value} placeholder={placeholder} maxLength={2000}
+      aria-invalid={invalid || undefined} aria-describedby={invalid ? hintId : undefined}
+      onChange={event => setDraft({ source, value: event.target.value })}
+      onBlur={apply}
+      onKeyDown={event => {
+        if (event.nativeEvent.isComposing) return;
+        if (event.key === 'Enter') {
+          if (invalid || !(event.metaKey || event.ctrlKey)) event.preventDefault();
+          apply();
+        } else if (event.key === 'Escape' && value !== source) {
+          event.preventDefault();
+          setDraft(undefined);
+        }
+      }} />
+    {invalid && <small id={hintId}>{t('数据源格式有误。画布保留原有内容。', 'The source format is invalid. The canvas keeps its existing content.')}</small>}
+  </label>;
+}
+
+export function TeacherCardAssets({ block, images, onChange, onUpload, language, photoSpec, photoMeta }: EditProps & {
+  onUpload?: () => void; language: 'zh' | 'en'; photoSpec: string; photoMeta?: TeacherPhotoMeta;
 }) {
   const t = useT();
   const source = block.source?.trim() ?? '';
   const href = block.href?.trim() ?? '';
-  const sourceInfo = teacherWidgetSource(source);
-  const invalidSource = Boolean(source && !sourceInfo);
   const invalidLink = Boolean(href && !isTeacherProfileLink(href));
   const ids = teacherCardImageIds(block);
   const eyebrow = language === 'zh' ? 'eyebrowZh' : 'eyebrowEn';
   const label = language === 'zh' ? 'labelZh' : 'labelEn';
-  const field = (name: 'source' | 'href' | 'metric' | typeof eyebrow | typeof label, caption: string, placeholder?: string, error = false) =>
+  const field = (name: 'href' | 'metric' | typeof eyebrow | typeof label, caption: string, placeholder?: string, error = false) =>
     <label><span>{caption}</span><input className="directory-field-control" value={block[name] ?? ''} aria-invalid={error || undefined}
-      maxLength={name === 'source' || name === 'href' ? 2000 : 80} placeholder={placeholder}
+      maxLength={name === 'href' ? 2000 : 80} placeholder={placeholder}
       onChange={event => onChange({ ...block, [name]: event.target.value })} />
       {error && <small>{t('请检查输入格式。', 'Check the format.')}</small>}</label>;
   const icons = {
@@ -64,16 +95,9 @@ export function TeacherCardAssets({ block, images, onChange, onUpload, language,
   } satisfies Record<keyof typeof cardIcons | '', string>;
   const iconLabel = t('图标', 'Icon');
   const icon = block.icon && Object.hasOwn(icons, block.icon) ? block.icon as keyof typeof icons : '';
-  const directAudio = block.kind === 'embed' && sourceInfo?.type === 'audio';
-  const photos = <TeacherPhotoPicker photos={images} selected={ids} limit={block.kind === 'embed' ? TEACHER_EMBED_PHOTO_LIMIT : 8}
-    label={directAudio ? t('音频封面（大尺寸时显示）', 'Audio artwork (large cards)') : t('卡片配图', 'Card photos')}
-    recommendation={directAudio ? t('音频封面（大尺寸时显示）。建议使用方图。', 'Audio artwork appears on large cards. Use a square photo.') : photoSpec}
-    photoMeta={photoMeta} onUpload={onUpload} onChange={imageIds => onChange({ ...block, imageId: undefined, imageIds })} />;
   return <div className="card-assets">
-    {field('source', block.kind === 'embed' ? t('数据源', 'Source') : t('外部媒体地址', 'External media URL'),
-      sourcePlaceholder ?? (block.kind === 'embed' ? t('HTTPS 链接、经纬度或 GitHub 用户名', 'HTTPS URL, coordinates, or GitHub username') : 'https://'), invalidSource)}
-    {block.kind === 'embed' && <BoolToggle label={t('隐藏媒体文案栏', 'Hide media caption')} value={Boolean(block.hideCaption)}
-      onChange={hideCaption => onChange({ ...block, hideCaption })} disabled={!sourceInfo || ['audio', 'link'].includes(sourceInfo.type)} />}
+    <TeacherSourceField key={block.id} source={source} label={t('外部媒体地址', 'External media URL')} placeholder="https://"
+      onApply={source => onChange({ ...block, source })} />
     {block.kind === 'card' &&
       <div className="card-assets-fields">
         {field(eyebrow, t('顶部标签', 'Eyebrow'))}
@@ -87,9 +111,8 @@ export function TeacherCardAssets({ block, images, onChange, onUpload, language,
         {field(label, t('链接文字', 'Link label'))}
       </div>
     }
-    {block.kind === 'embed' && sourceInfo && !directAudio ? <details>
-      <MoreToggle as="summary">{t('补充附图（仅大尺寸展示）', 'Additional photos (large cards)')}</MoreToggle>
-      {photos}
-    </details> : photos}
+    <TeacherPhotoPicker photos={images} selected={ids} limit={8} label={t('卡片配图', 'Card photos')}
+      recommendation={photoSpec} photoMeta={photoMeta} onUpload={onUpload}
+      onChange={imageIds => onChange({ ...block, imageId: undefined, imageIds })} />
   </div>;
 }

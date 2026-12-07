@@ -1,7 +1,7 @@
 import { sessionFetch } from '@/lib/session-fetch';
 import { apiUrl } from './api-base';
 import { authHeaders, handleApi } from './admin-api';
-import { teacherIdentityCard, teacherIdentityImageIds, teacherIdentitySlotImageId, TEACHER_PROFILE_CONTACT_KEYS, type IdentityPhotoSlot, type TeacherPhotoMeta, normalizeTeacherProfileLayout, type TeacherProfileLayout, type TeacherProfileDisplayMode } from '@cuberoot/shared/platform';
+import { teacherIdentityCard, teacherIdentityImageIds, teacherIdentitySlotImageId, TEACHER_PROFILE_CONTACT_KEYS, type IdentityPhotoSlot, normalizeTeacherProfileLayout, type TeacherProfileLayout, type TeacherProfileDisplayMode } from '@cuberoot/shared/platform';
 
 export type DirectoryEntryKind = 'teacher' | 'organization';
 export type DirectoryTeachingMode = 'online' | 'in_person' | 'both';
@@ -182,12 +182,10 @@ export async function deleteTeacherDirectoryEntry(id: number): Promise<void> {
 }
 
 export function teacherPortrait(profile: Pick<TeacherDirectoryEntry, 'images' | 'profileLayout'>): DirectoryImage | undefined {
-  const override = teacherIdentityCard(profile.profileLayout)?.avatarId;
-  if (override === null) return undefined;
-  if (override === undefined) return profile.images.find(image => image.kind === 'portrait');
-  return profile.images.find(image => image.id === override) ?? {
-    id: override, kind: 'portrait', url: apiUrl(`/v1/article/img/${override}`), captionZh: '', captionEn: '',
-  };
+  const identity = teacherIdentityCard(profile.profileLayout);
+  if (identity?.avatarId === null) return undefined;
+  const id = identity?.avatarId ?? Object.values(identity?.stylePhotos ?? {}).find(id => id != null);
+  return id === undefined ? profile.images.find(image => image.kind === 'portrait') : teacherDirectoryPhoto(profile.images, id);
 }
 
 export function teacherDirectoryPhoto(images: DirectoryImage[], id: number): DirectoryImage {
@@ -204,17 +202,9 @@ export function pruneTeacherProfilePhotoMeta(layout: TeacherProfileLayout, image
   return available.length === current.length ? layout : { ...layout, photoMeta: Object.fromEntries(available) };
 }
 
-export function teacherIdentityPhotos(profile: Pick<TeacherDirectoryEntry, 'images' | 'profileLayout'>): DirectoryImage[] {
-  const primary = teacherPortrait(profile);
-  const ids = teacherIdentityImageIds(teacherIdentityCard(profile.profileLayout));
-  if (primary && !ids.includes(primary.id)) ids.unshift(primary.id);
-  return ids.map(id => teacherDirectoryPhoto(profile.images, id));
-}
-
 export function teacherIdentityStylePhoto(
   profile: Pick<TeacherDirectoryEntry, 'images' | 'profileLayout'>, slot: IdentityPhotoSlot,
-  [w, h]: readonly [number, number], photoMeta: TeacherPhotoMeta,
 ) {
-  const id = teacherIdentitySlotImageId(teacherIdentityCard(profile.profileLayout), teacherPortrait(profile)?.id, slot, [w, h], photoMeta);
+  const id = teacherIdentitySlotImageId(teacherIdentityCard(profile.profileLayout), profile.images.find(image => image.kind === 'portrait')?.id, slot);
   return id === undefined ? undefined : teacherDirectoryPhoto(profile.images, id);
 }
