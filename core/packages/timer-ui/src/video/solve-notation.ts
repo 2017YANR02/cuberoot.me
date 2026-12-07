@@ -8,7 +8,8 @@ import { compactCubeRotations, conjugateSequence, facePermFor, type CubeFace } f
 import { countHtm } from '@cuberoot/shared/timer/reconstruct/htm';
 import { detectSolveMethod } from '@cuberoot/shared/timer/reconstruct/method-walk';
 import { buildReconText, formattedReconMoves, formatReconLine, prepareReconstruction, type ReconTextInput, type ReconTextLine, type ReconTextResult } from '@cuberoot/shared/timer/reconstruct/recon-text';
-import { formulaOpeningGrips } from './formula-grip';
+import { correctReconWithLibraries } from '@cuberoot/shared/timer/reconstruct/library-correction';
+import { formulaOpeningGrips, videoFormulaLibraries } from './formula-grip';
 import { findTokenPositions } from '../recon/text-tokens';
 import type { KPuzzle } from 'cubing/kpuzzle';
 export interface VideoNotationObservation {
@@ -195,8 +196,13 @@ function compactVideoInspection(result: ReconTextResult): VideoReconText {
 function rewriteVideoNotation(result: ReconTextResult) {
   const rotationChanges = new Map<string, string | null>();
   let inverseZ = 0;
-  const lines = result.lines.map(source => {
+  const lastMatched = result.lines.map(line => !!line.libraryCorrection).lastIndexOf(true);
+  const lines = result.lines.map((source, index) => {
+    if (source.libraryCorrection) return source;
     const line = compactVideoSlices(source, rotationChanges);
+    // Carrying z through a later library formula would rename its proven
+    // gestures. Keep the measured frame up to the last matched stage.
+    if (index < lastMatched) return line;
     if (!inverseZ && !line.moves.some(token => token.startsWith('z'))) return line;
     const entries = line.moves.flatMap((token, index) => {
       const range = line.moveRanges?.[index];
@@ -215,7 +221,7 @@ function rewriteVideoNotation(result: ReconTextResult) {
       moveRanges: line.moveRanges && entries.map(({ token, index }) => ({ ...line.moveRanges![index], token })),
       wasteGroups: line.wasteGroups && entries.map(({ index }) => line.wasteGroups![index]),
     };
-  }).map(mergeVideoXTurns).map(moveZblsYawToStart);
+  }).map(line => line.libraryCorrection ? line : moveZblsYawToStart(mergeVideoXTurns(line)));
   const rotations = result.rotations.flatMap(rotation => {
     const token = rotationChanges.get(rotationKey(rotation.tMs, rotation.token));
     return token === null ? [] : [{ ...rotation, token: token ?? rotation.token }];
@@ -395,20 +401,31 @@ export async function formatObservedSolve(grips: readonly VideoGrip[], observati
       }));
       return withVideoLines({ ...result, solveStartMs: origin }, lines);
     };
+    const verifiedReport = (source: ReconTextResult) => {
+      try {
+        const candidate = report(source);
+        return agrees(candidate) ? candidate : undefined;
+      } catch { return undefined; }
+    };
+    const load = videoFormulaLibraries();
     const observed = await buildReconText(text);
+    let bestSource = observed;
     const result = report(observed);
     let best = agrees(result) ? result : undefined;
     if (grip === undefined && solved) {
       const uncertainFromMs = Math.min(Infinity, ...uncertain.map(gap => gap.startMs),
         ...core.events.filter(e => e.token === '?').map(e => e.startMs ?? e.tMs));
-      const matched = await formulaOpeningGrips(grips, observed, moves, uncertainFromMs);
+      const matched = await formulaOpeningGrips(grips, observed, moves, uncertainFromMs, load);
       // Multiple compatible openings, or inconsistent stages, cannot displace
       // an already verified estimate. Manual selections never enter this path.
       const preferred = matched?.length === 1 ? matched[0] : undefined;
       if (preferred !== undefined && (!best || compactCubeRotations(result.openingRotation) !== compactCubeRotations(preferred))) {
         const input = prepare(preferred, text);
-        const anchored = input && await buildReconText(input).then(report).catch(() => undefined);
-        if (anchored && agrees(anchored)) best = anchored;
+        const source = input && await buildReconText(input).catch(() => undefined);
+        if (source) {
+          const anchored = verifiedReport(source);
+          if (anchored) { best = anchored; bestSource = source; }
+        }
       }
       if (matched === undefined || !best) {
         let score = best && scoreOpeningGrip(best);
@@ -420,14 +437,17 @@ export async function formatObservedSolve(grips: readonly VideoGrip[], observati
           for (const candidate of alternates) {
             const input = prepare(candidate.rotation, text);
             if (!input) continue;
-            const alternate = await buildReconText(input).then(report).catch(() => undefined);
-            if (!alternate || !agrees(alternate)) continue;
+            const source = await buildReconText(input).catch(() => undefined);
+            if (!source) continue;
+            const alternate = verifiedReport(source);
+            if (!alternate) continue;
             const next = scoreOpeningGrip(alternate);
             if (!next) continue;
             const previous = score;
             const difference = previous ? next.findIndex((count, i) => count !== previous[i]) : -1;
             if (!previous || (difference >= 0 && next[difference] < previous[difference])) {
               best = alternate;
+              bestSource = source;
               score = next;
               if (score.every(count => count === 0)) break;
             }
@@ -435,14 +455,21 @@ export async function formatObservedSolve(grips: readonly VideoGrip[], observati
         }
       }
     }
+    let fallback = false;
+    if (!best) {
+      bestSource = await buildReconText({ ...text, core: { ...core, events: [] } });
+      best = verifiedReport(bestSource);
+      fallback = true;
+    }
     if (best) {
+      if (solved) {
+        const corrected = await correctReconWithLibraries(bestSource, load).catch(() => bestSource);
+        if (corrected !== bestSource) best = verifiedReport(corrected) ?? best;
+      }
       const crossNotation = solved ? crossWideNotation(best, { ...observation, core, uncertain }, puzzle) : undefined;
-      return { result: crossNotation?.variants[crossNotation.preferred] ?? best, method, solved, fallback: false, crossNotation,
+      return { result: crossNotation?.variants[crossNotation.preferred] ?? best, method, solved, fallback, crossNotation,
         cameraOpeningRotation: compactCubeRotations(`${inverse} ${best.openingRotation}`) };
     }
-    const fixed = report(await buildReconText({ ...text, core: { ...core, events: [] } }));
-    if (agrees(fixed)) return { result: fixed, method, solved, fallback: true,
-      cameraOpeningRotation: compactCubeRotations(`${inverse} ${fixed.openingRotation}`) };
     throw new Error('Reconstruction notation does not reproduce the recognized states');
   }
 

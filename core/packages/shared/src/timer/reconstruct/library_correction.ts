@@ -177,7 +177,9 @@ const matchingFrames = CUBE_ORIENTATIONS.map(({ value: rotation }) => {
     tilted: /[xz]/.test(rotation), perm: facePermFor(inverse) };
 });
 
-async function matchBody(kp: KPuzzle, moves: string[], candidates: AlgEntry[], preserveMoves = false): Promise<Match | null> {
+const executionFrame = matchingFrames.filter(frame => !frame.rotation);
+
+async function matchBody(kp: KPuzzle, moves: string[], candidates: AlgEntry[], preserveMoves: boolean, fixedFrame: boolean): Promise<Match | null> {
   const before = states(kp, moves), sourceForm = strictOuterForm(moves);
   const spelling = (token: string) => {
     const move = new Move(token.replace(/^([urfdlb])/, face => `${face.toUpperCase()}w`));
@@ -216,7 +218,7 @@ async function matchBody(kp: KPuzzle, moves: string[], candidates: AlgEntry[], p
     }
     // The recorded stage can still have its last layer on B/F/L/R/D;
     // cross-down presentation is applied later. Match in that actual frame.
-    for (const { rotation, wrapper, inverse, tilted, perm } of matchingFrames) {
+    for (const { rotation, wrapper, inverse, tilted, perm } of (fixedFrame ? executionFrame : matchingFrames)) {
       const mappedBody = tilted ? body.map(token => conjugateToken(
         token.replace(/^([urfdlb])/, face => `${face.toUpperCase()}w`), perm,
       )) : body;
@@ -288,10 +290,36 @@ async function matchBody(kp: KPuzzle, moves: string[], candidates: AlgEntry[], p
   return preferred;
 }
 
+// A simultaneous face/slice gesture can be stored as one token ("RM").
+// Both components seek the same observed interval; consume its raw span once.
+export function expandLibraryGestures(line: ReconTextLine): ReconTextLine {
+  if (!line.moveRanges || line.moveRanges.length !== line.moves.length
+    || line.moves.every(token => /^[URFDLBMESxyzurfdlb]w?\d*'?$/.test(token))) return line;
+  try {
+    const ranges = line.moveRanges;
+    const groups: Array<number | null> = [];
+    const moveRanges = line.moves.flatMap((token, index) => {
+      const parts = toMoveStringStrict(token).split(' ');
+      return parts.map((part, i) => {
+        const range = ranges[index];
+        groups.push(line.wasteGroups?.[index] ?? null);
+        return {...range, token: part, endIdx: i + 1 === parts.length ? range.endIdx : range.startIdx - 1};
+      });
+    });
+    return moveRanges.length === ranges.length ? line : {...line, moveRanges, moves: moveRanges.map(r => r.token), wasteGroups: groups};
+  } catch { return line; }
+}
+
 /** No input mutations, no change without complete transforms and replay coverage. */
-export async function correctLibraryLine(line: ReconTextLine, candidates: AlgEntry[], preserveMoves = false): Promise<ReconTextLine> {
+export async function correctLibraryLine(line: ReconTextLine, candidates: AlgEntry[], preserveMoves = false, fixedFrame = false): Promise<ReconTextLine> {
   if (line.libraryCorrection || !line.moveRanges || line.moves.length !== line.moveRanges.length
     || !line.moves.length || line.moves.length > MAX_MOVES) return line;
+  const expanded = expandLibraryGestures(line);
+  if (expanded !== line) {
+    const corrected = await correctLibraryLine(expanded, candidates, preserveMoves, fixedFrame);
+    return corrected.libraryCorrection ? {...corrected, libraryCorrection: {...corrected.libraryCorrection,
+      originalLine: line, originalMoves: line.moves, originalRanges: line.moveRanges}} : line;
+  }
   const originalCoverage = coverage(line.moveRanges);
   if (originalCoverage === null) return line;
   const kp = await getCube3();
@@ -330,8 +358,8 @@ export async function correctLibraryLine(line: ReconTextLine, candidates: AlgEnt
         variants.push({ kept: variants[0].kept.filter(index => !removed.has(index)), waste });
       }
       for (const variant of variants) {
-        if (!variant.kept.length) continue;
-        const matched = await matchBody(kp, variant.kept.map(index => line.moves[index]), candidates, preserveMoves);
+        if (!variant.kept.length || (fixedFrame && variant.kept.length < 3)) continue;
+        const matched = await matchBody(kp, variant.kept.map(index => line.moves[index]), candidates, preserveMoves, fixedFrame);
         if (!matched) continue;
         const items: RangeMoveItem[] = [], groups: Array<number | null> = [];
         const inserts = new Map<number, number[]>();
@@ -469,55 +497,62 @@ export function matchesReconCaseName(item: AlgCase, set: string, name?: string):
     || (set === 'pll' && key(alias) === key(pllCommentName(name)))));
 }
 
-export async function correctReconFromLibrary(
+/** Ordinary pair rows keep their pair label while consulting the F2L library. */
+export function reconLineFormula(line: ReconTextLine) {
+  if (line.key === 'tail') return;
+  const label = /^(?:([WYGBOR]{2})\/?\s*)?(OLL\(CP\)|OLLCP|1LLL|ZBLL|COLL|CMLL|EPLL|OLL|PLL|ELL|ZBLS|VLS|WV|SV)(?:[- ](.+?))?(\/PLL Skip)?$/.exec(line.label ?? '');
+  const keyFamily = line.kind !== 'f2l' && ['cmll', 'oll', 'pll'].includes(line.key) ? line.key.toUpperCase() : undefined;
+  const family = label?.[2] ?? keyFamily;
+  const set = family === 'EPLL' ? 'pll' : family === 'OLL(CP)' ? 'ollcp' : family?.toLowerCase() ?? (line.kind === 'f2l' ? 'f2l' : undefined);
+  if (!set) return;
+  const lastSlot = line.kind === 'f2l' || line.stageKey === 'zbls';
+  const preserveMoves = set === 'f2l' || (lastSlot && line.moves.some(move => /^(?:[rludfb]|[RLUDFB]w)(?:2'?|')?$/.test(move)));
+  return {set, family, name: label?.[3], colors: label?.[1], suffix: label?.[4], lastSlot, preserveMoves};
+}
+
+export function correctReconFromLibrary(
   recon: ReconTextResult,
   load: (set: string) => Promise<AlgFile> = set => loadAlg('3x3', set),
   confirmedEnd = -1,
 ): Promise<ReconTextResult> {
+  return correctReconWithLibraries(recon, set => boundedLoad(() => load(set)), confirmedEnd);
+}
+
+export async function correctReconWithLibraries(
+  recon: ReconTextResult, read: (set: string) => Promise<AlgFile | null>, confirmedEnd = -1,
+): Promise<ReconTextResult> {
   const files = new Map<string, Promise<AlgFile | null>>();
-  const lineLabel = (line: ReconTextLine) => /^(?:([WYGBOR]{2})\/?\s*)?(OLL\(CP\)|OLLCP|1LLL|ZBLL|COLL|EPLL|OLL|PLL|ELL|ZBLS|VLS|WV|SV)(?:[- ](.+?))?(\/PLL Skip)?$/.exec(line.label ?? '');
-  const librarySet = (label: string) => label === 'EPLL' ? 'pll' : label === 'OLL(CP)' ? 'ollcp' : label.toLowerCase();
-  // Start independent set requests together; four F2L lines share one request.
   for (const line of recon.lines) {
     if (line.toIdx <= confirmedEnd) continue;
-    const label = lineLabel(line);
-    const set = label ? librarySet(label[2]) : line.kind === 'f2l' ? 'f2l' : null;
-    if (set && !files.has(set)) files.set(set, boundedLoad(() => load(set)));
+    const set = reconLineFormula(line)?.set;
+    if (set && !files.has(set)) files.set(set, read(set));
   }
   const lines: ReconTextLine[] = [];
   for (const line of recon.lines) {
-    if (line.toIdx <= confirmedEnd) { lines.push(line); continue; }
-    const label = lineLabel(line);
+    const formula = reconLineFormula(line);
+    if (!formula || line.toIdx <= confirmedEnd) { lines.push(line); continue; }
+    const { set, family, name, colors, suffix, lastSlot, preserveMoves } = formula;
+    const file = await files.get(set);
     // F2L case links identify a starting state; preserving the executed formula
     // requires the same strict move-path match used for last-layer algorithms.
     // Keep pair labels unchanged and never substitute another solution to a case.
-    if (line.kind === 'f2l' && !label) {
-      if (!files.has('f2l')) files.set('f2l', boundedLoad(() => load('f2l')));
-      const file = await files.get('f2l')!;
+    if (set === 'f2l') {
       lines.push(file ? await correctLibraryLine(line, file.cases.flatMap(item => item.algs.flat()), true) : line);
       continue;
     }
-    if (!label) { lines.push(line); continue; }
-    const colors = label.splice(1, 1)[0];
-    const set = librarySet(label[1]);
-    if (!files.has(set)) files.set(set, boundedLoad(() => load(set)));
-    const file = await files.get(set)!;
-    const cases = file?.cases.filter(item => matchesReconCaseName(item, set, label[2]));
+    const cases = file?.cases.filter(item => matchesReconCaseName(item, set, name));
     // A unique case fingerprint is a necessary condition for an exact full
     // transformation match. Narrow before enumerating 64 AUF/y variants per
     // formula; retain the old candidate order whenever recognition is ambiguous.
-    const identified = !label[2] && cases?.length ? await identifyLibraryCase(line, cases, set).catch(() => undefined) : undefined;
+    const identified = !name && cases?.length ? await identifyLibraryCase(line, cases, set).catch(() => undefined) : undefined;
     const candidates = identified ? [identified] : cases;
     // Named last-slot cases remain F2L. Preserve measured wide-turn gestures
     // just as for ordinary pairs instead of substituting a library fingertrick.
-    const lastSlot = line.kind === 'f2l' || line.stageKey === 'zbls';
-    const preserveWide = lastSlot
-      && line.moves.some(move => /^(?:[rludfb]|[RLUDFB]w)(?:2'?|')?$/.test(move));
-    let corrected = candidates?.length ? await correctLibraryLine(line, candidates.flatMap(item => item.algs.flat()), preserveWide) : line;
+    let corrected = candidates?.length ? await correctLibraryLine(line, candidates.flatMap(item => item.algs.flat()), preserveMoves) : line;
     // A last-slot formula is still F2L: recognizing its library name must not
     // move a recorded regrip across layer turns (for example y' R' -> F' y').
     // Retain the match proof, but use the original path and encoder timing.
-    if (lastSlot && corrected.libraryCorrection
+    if ((lastSlot || ['zbls', 'vls', 'wv', 'sv'].includes(set)) && corrected.libraryCorrection
       && line.moves.some((token, i) => /^[xyz]/.test(token)
         && line.moves.slice(0, i).some(move => !/^[xyz]/.test(move))
         && line.moves.slice(i + 1).some(move => !/^[xyz]/.test(move)))) {
@@ -525,9 +560,9 @@ export async function correctReconFromLibrary(
     }
     // Names are independent of whether the recorded fingertrick matches a
     // library algorithm. Use the same primary name as the /alg case list.
-    let namedCases = label[2] ? cases : cases?.filter(item => corrected.libraryCorrection
+    let namedCases = name ? cases : cases?.filter(item => corrected.libraryCorrection
       && item.algs.flat().some(alg => alg.alg === corrected.libraryCorrection!.algorithm));
-    if (!label[2] && namedCases?.length !== 1 && cases?.length) {
+    if (!name && namedCases?.length !== 1 && cases?.length) {
       if (identified) namedCases = [identified];
     }
     if (namedCases?.length === 1) {
@@ -535,7 +570,7 @@ export async function correctReconFromLibrary(
       // only the library name, not that parenthesized secondary identifier.
       const primary = primaryCaseName('3x3', set, namedCases[0]).replace(/\s+\(([^()]*)\)$/,
         (suffix, identifier: string) => /^\d+$/.test(identifier) || Object.hasOwn(PLL_RENAME, identifier) ? '' : suffix);
-      const name = `${colors ? `${colors}/` : ''}${label[1]}-${primary}${label[3] ?? ''}`;
+      const name = `${colors ? `${colors}/` : ''}${family}-${primary}${suffix ?? ''}`;
       if (corrected.label !== name) corrected = { ...corrected, label: name };
     }
     lines.push(corrected);

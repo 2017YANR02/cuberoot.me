@@ -75,3 +75,69 @@ it('keeps the estimate when OLL and PLL imply different openings', async () => {
   useFormulas([conjugateSequence(sune, facePermFor('y2'))!], [tPerm]);
   expect((await analyzeVideoSolve(observation(), undefined, 'en'))?.cameraOpeningRotation).toBe('');
 });
+
+it('matches the PLL through an extra turn and undo, retaining both time points', async () => {
+  useFormulas([], [tPerm]);
+  const record = observation();
+  const index = prefix.split(' ').length + 2;
+  const extra = conjugateSequence("B B'", facePermFor("y' x'"))!.split(' ');
+  const start = record.moves[index - 1].ts;
+  record.moves.splice(index, 0, ...extra.map((m, i) => ({m, ts: start + 25 * (i + 1)})));
+  const result = await analyzeVideoSolve(record, undefined, 'en');
+  expect(result?.cameraOpeningRotation).toBe(reference);
+  const line = result?.result.lines.at(-1);
+  expect(line?.libraryCorrection?.algorithm).toBe(tPerm);
+  const waste = line?.moveRanges?.filter((_, i) => line.wasteGroups?.[i] != null);
+  expect(waste?.map(r => [r.token, r.ts + record.solveStartMs])).toEqual([['B', start + 25], ["B'", start + 50]]);
+});
+
+it('matches a normal F2L pair using the same library as the smart cube', async () => {
+  configureAlgFileLoader(async (_, set) => set === 'f2l' ? libraries.f2l : {...libraries[set], cases: []});
+  const result = await analyzeVideoSolve(observation(), reference, 'en');
+  const pairs = result?.result.lines.filter(l => l.kind === 'f2l' && !l.label?.includes('/'));
+  expect(pairs?.some(l => !!l.libraryCorrection)).toBe(true);
+});
+
+it('rewrites the Gc with its implicit final AUF', async () => {
+  const gc = "R2 U' R U' R U R' U R2 D' U R U' R' D U'";
+  configureAlgFileLoader(async (_, set) => ({...libraries[set], cases: set === 'pll'
+    ? libraries.pll.cases.filter(c => c.name === 'Gc').map(c => ({...c, algs: [[{alg: gc}]]})) : []}));
+  const first = "R2' U'";
+  // The player regrips x before the wide turn. Subsequent notifications
+  // are still named against the starting centers.
+  const last = "Lw U' R U R' U R2 E B U' B' E'";
+  const before = prefix + ' U ' + first;
+  const tokens = (before + ' ' + conjugateSequence(last, facePermFor("x'"))).split(' ');
+  const steps = tokens.map((m, i) => ({frame_index: 3 * (i + 1), state_moves: [m], geometry_option_index: 0}));
+  const record = observeVideoSolve(invertMoveString(tokens.join(' ')), steps, [], 30, 0, 8);
+  record.core.events = [{token: 'x', tMs: before.split(' ').length * 100 + 50, angleRad: Math.PI / 2, regripOnly: true}];
+  const result = await analyzeVideoSolve(record, '', 'en');
+  const line = result?.result.lines.at(-1);
+  expect(line?.libraryCorrection?.implicitAuf?.after).toBe("U'");
+  expect(line?.moves.join(' ')).toBe('U ' + gc);
+  expect(line?.moveRanges?.at(-1)?.endTs).toBe(record.moves.at(-1)!.ts - record.solveStartMs);
+});
+
+it('writes a split-slice H perm as the library M turns with the recorded end time', async () => {
+  const hPerm = 'M2 U M2 U2 M2 U M2';
+  configureAlgFileLoader(async (_, set) => ({...libraries[set], cases: set === 'pll'
+    ? libraries.pll.cases.filter(c => c.name === 'H').map(c => ({...c, algs: [[{alg: hPerm}]]})) : []}));
+  const tokens = [...prefix.split(' '), 'U'];
+  const events = [];
+  for (const token of hPerm.split(' ')) {
+    if (token === 'M2') {
+      tokens.push('R2', 'L2');
+      events.push({token: 'x2', tMs: tokens.length * 100 + 25, angleRad: Math.PI, regripOnly: true});
+    } else {
+      tokens.push(events.length % 2 ? token.replace('U', 'D') : token);
+    }
+  }
+  const steps = tokens.map((m, i) => ({frame_index: 3 * (i + 1), state_moves: [m], geometry_option_index: 0}));
+  const record = observeVideoSolve(invertMoveString(tokens.join(' ')), steps, [], 30, 0, 8);
+  record.core.events = events;
+  const result = await analyzeVideoSolve(record, '', 'en');
+  const line = result?.result.lines.at(-1);
+  expect(line?.libraryCorrection?.algorithm).toBe(hPerm);
+  expect(line?.moves.join(' ')).toContain(hPerm);
+  expect(line?.moveRanges?.at(-1)?.endTs).toBe(record.moves.at(-1)!.ts - record.solveStartMs + 25);
+});

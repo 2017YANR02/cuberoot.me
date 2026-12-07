@@ -12,7 +12,7 @@ export async function buildReviewAlgorithms(outDir: string) {
   await mkdir(directory, { recursive: true });
   const source = 'https://api.cuberoot.me/v1/alg/sets';
   const files: Record<string, any> = {};
-  for (const set of ['oll','pll','zbll','ollcp','1lll','coll','ell','zbls','vls','wv','sv','cmll']) {
+  for (const set of ['f2l','oll','pll','zbll','ollcp','1lll','coll','ell','zbls','vls','wv','sv','cmll']) {
     const target = resolve(directory, set + '.json');
     let cached: string | undefined;
     if (process.env.WATCH_REFRESH_ALGORITHMS !== '1') try { cached = await readFile(target, 'utf8'); } catch {}
