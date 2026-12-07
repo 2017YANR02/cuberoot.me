@@ -1,0 +1,62 @@
+/* The shell and the embedded document reserve the same space for pending content. */
+.installed-page-skeleton,
+:root[data-installed-surface="true"] .app-startup-loading {
+  box-sizing: border-box;
+  display: grid;
+  align-content: start;
+  justify-items: stretch;
+  gap: 22px;
+  width: min(100%, 680px);
+  margin-inline: auto;
+  padding: 18px 16px;
+  color: var(--foreground);
+  text-align: start;
+}
+
+.installed-page-skeleton strong,
+:root[data-installed-surface="true"] .app-startup-loading::before {
+  font: 650 1.35rem/1.4 var(--font-sans);
+}
+
+:root[data-installed-surface="true"] .app-startup-loading::before {
+  content: var(--installed-page-title, '');
+}
+
+.installed-page-skeleton::after,
+:root[data-installed-surface="true"] .app-startup-loading::after {
+  content: '';
+  display: block;
+  height: 156px;
+  color: var(--border-default);
+  background:
+    linear-gradient(currentColor, currentColor) left 0 / 44% 12px,
+    linear-gradient(currentColor, currentColor) left 22px / 78% 8px,
+    linear-gradient(currentColor, currentColor) left 62px / 58% 12px,
+    linear-gradient(currentColor, currentColor) left 84px / 85% 8px,
+    linear-gradient(currentColor, currentColor) left 124px / 36% 12px,
+    linear-gradient(currentColor, currentColor) left 146px / 68% 8px;
+  background-repeat: no-repeat;
+}
+
+/* Keep the previous screen usable until the router switches its content. */
+:root[data-installed-surface="true"] .app-navigation-loading {
+  inset: 0 0 auto;
+  height: 2px;
+  background: var(--accent);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  animation: none;
+}
+:root[data-installed-surface="true"] .app-navigation-loading.is-leaving,
+:root[data-installed-surface="true"] :is(.app-startup-loading, .app-navigation-loading) .loading-brand-mark {
+  display: none;
+}
+
+.installed-page-preview {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  overflow: hidden;
+  background: var(--background);
+  pointer-events: none;
+}

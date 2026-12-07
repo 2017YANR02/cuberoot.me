@@ -3,6 +3,7 @@
 @import "@cuberoot/app-ui/appearance.css";
 @import "tailwindcss";
 @import "@cuberoot/app-ui/embedded-layout.css";
+@import "@cuberoot/app-ui/installed-page-loading.css";
 /* battle dark-lock removed — battle now dual-theme (2026-06-01) */
 @source "../app/**/*.{tsx,ts,jsx,js}";
 @source "../components/**/*.{tsx,ts,jsx,js}";

@@ -17,6 +17,8 @@
     "runtime": {
       ".": "react-dom",
       "./app.css": "asset",
+      "./installed-page-loading.css": "asset",
+      "./embedded-page-preview.js": "asset",
       "./embedded-layout.css": "asset",
       "./embedded-layout.js": "asset",
       "./embedded-search-overlay.js": "asset",
@@ -45,6 +47,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./app.css": "./src/app.css",
+    "./installed-page-loading.css": "./src/installed-page-loading.css",
+    "./embedded-page-preview.js": "./src/embedded-page-preview.js",
     "./embedded-layout.css": "./src/embedded-layout.css",
     "./embedded-layout.js": "./src/embedded-layout.js",
     "./embedded-search-overlay.js": "./src/embedded-search-overlay.js",

@@ -84,7 +84,7 @@ export async function loadComps(): Promise<Comp[]> {
       const [past, upcoming] = await Promise.all([
         loadList('/stats/all_past_comps.json'),
         loadList('/stats/all_upcoming_comps.json'),
-        loadFlagData().catch(() => 0),
+        loadFlagData({ persons: false }).catch(() => 0),
       ]);
       if (!past.ok || !upcoming.ok) throw new Error('competition indexes unavailable');
       const norm = (c: Comp): Comp => ({ ...c, country: normalizeCountry(c.country) });

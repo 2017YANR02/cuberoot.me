@@ -4,7 +4,6 @@ import { sessionFetch } from '@/lib/session-fetch';
 import { apiUrl } from './api-base';
 import { authHeaders, handleApi } from './admin-api';
 import { tr } from '@/i18n/tr';
-import { regulationPostForHref } from './regulation-posts';
 
 export type NoticeLevel = 'info' | 'warning' | 'maintenance';
 export type NoticePlacement = 'page_top' | 'home_featured';
@@ -48,9 +47,15 @@ export interface PageNoticeInput {
   endsAt: string | null;
 }
 
-function currentNoticeContent(notice: PageNotice): PageNotice {
+async function featuredPost(placement: NoticePlacement | undefined, href: string | undefined) {
+  if (placement !== 'home_featured' || !href) return undefined;
+  const { regulationPostForHref } = await import('./regulation-posts');
+  return regulationPostForHref(href);
+}
+
+async function currentNoticeContent(notice: PageNotice): Promise<PageNotice> {
   const href = notice.href?.replace(/^(\/(?:zh\/|en\/)?regulation\/)news(?=\/|[?#]|$)/, '$1post');
-  const post = notice.placement === 'home_featured' ? regulationPostForHref(href) : undefined;
+  const post = await featuredPost(notice.placement, href);
   // Stored bodies are compatibility snapshots, never the authority for article titles.
   if (post) return { ...notice, href, bodyZh: post.title.zh, bodyEn: post.title.en };
   return href === notice.href ? notice : { ...notice, href };
@@ -63,7 +68,7 @@ export function fetchPageNotices(): Promise<PageNotice[]> {
   if (!pendingNotices) {
     const request = sessionFetch(apiUrl('/v1/page-notices'), { cache: 'no-cache' })
       .then((r) => handleApi<PageNotice[]>(r))
-      .then((rows) => rows.map(currentNoticeContent))
+      .then((rows) => Promise.all(rows.map(currentNoticeContent)))
       .finally(() => {
         if (pendingNotices === request) pendingNotices = null;
       });
@@ -75,12 +80,12 @@ export function fetchPageNotices(): Promise<PageNotice[]> {
 /** 全部通知含 disabled(admin,行内编辑器预填用)。 */
 export async function fetchAllPageNotices(): Promise<PageNotice[]> {
   const r = await sessionFetch(apiUrl('/v1/page-notices/manage'), { headers: authHeaders(false), cache: 'no-store' });
-  return (await handleApi<PageNotice[]>(r)).map(currentNoticeContent);
+  return Promise.all((await handleApi<PageNotice[]>(r)).map(currentNoticeContent));
 }
 
 /** 按 path/placement upsert，首页焦点额外按 href 区分(admin)。 */
 export async function savePageNotice(body: PageNoticeInput): Promise<PageNotice> {
-  const post = body.placement === 'home_featured' ? regulationPostForHref(body.href) : undefined;
+  const post = await featuredPost(body.placement, body.href);
   if (post) body = { ...body, bodyZh: post.title.zh, bodyEn: post.title.en };
   const r = await sessionFetch(apiUrl(body.placement === 'home_featured' ? '/v1/page-notices/home-feature' : '/v1/page-notices'), {
     method: 'PUT',
@@ -155,4 +160,12 @@ export function matchNotices(notices: PageNotice[], key: string): PageNotice[] {
   return notices
     .filter((n) => (n.placement ?? 'page_top') === 'page_top' && noticeMatches(n.path, key))
     .sort((a, b) => noticeSpecificity(b.path) - noticeSpecificity(a.path));
+}
+
+export function noticeTargetKind(href: string | undefined): 'internal' | 'external' | null {
+  if (!href || /[\u0000-\u001f\u007f]/.test(href)) return null;
+  if (/^\/(?![/\\])/.test(href)) return 'internal';
+  if (!/^https?:\/\//i.test(href)) return null;
+  try { return new URL(href).hostname ? 'external' : null; }
+  catch { return null; }
 }

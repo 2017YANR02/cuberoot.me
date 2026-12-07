@@ -11,7 +11,9 @@ const startupMark = readFileSync(new URL('../../assets/brand/CubeRoot-mark.svg',
   .replace('<g>', '<style>@media (prefers-color-scheme: dark) { path { fill: #fff; } }</style><g>');
 const parentOrigins = ['capacitor://localhost', 'https://localhost'];
 if (process.env.CUBEROOT_LIVE_PREVIEW === '1') parentOrigins.push('http://127.0.0.1:1420');
-const embeddedStyles = readFileSync(resolve('@cuberoot/app-ui/embedded-layout.css'), 'utf8');
+const embeddedStyles = ['embedded-layout.css', 'installed-page-loading.css']
+  .map(file => readFileSync(resolve('@cuberoot/app-ui/' + file), 'utf8')).join('\n');
+const embeddedPagePreview = readFileSync(resolve('@cuberoot/app-ui/embedded-page-preview.js'), 'utf8');
 const embeddedTopRow = readFileSync(resolve('@cuberoot/app-ui/embedded-top-row.js'), 'utf8');
 const embeddedSearchOverlay = readFileSync(resolve('@cuberoot/app-ui/embedded-search-overlay.js'), 'utf8');
 const embeddedLayoutScript = readFileSync(resolve('@cuberoot/app-ui/embedded-layout.js'), 'utf8');
@@ -72,7 +74,7 @@ export default defineConfig({
       this.emitFile({
         type: 'asset',
         fileName: 'embedded-layout.js',
-        source: `(() => { const parentOrigins = ${JSON.stringify(parentOrigins)}; const styles = ${JSON.stringify(embeddedStyles)};\n${embeddedTopRow}\n${embeddedSearchOverlay}\n${embeddedLayoutScript}\n})();`,
+        source: `(() => { const parentOrigins = ${JSON.stringify(parentOrigins)}; const styles = ${JSON.stringify(embeddedStyles)};\n${embeddedTopRow}\n${embeddedSearchOverlay}\n${embeddedPagePreview}\n${embeddedLayoutScript}\n})();`,
       });
     },
   }],

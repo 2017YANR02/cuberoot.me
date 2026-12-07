@@ -296,7 +296,7 @@ describe('installed App GAN lifecycle integration', () => {
     await select('Tools');
     expect(container.querySelector('iframe')).toBe(frame);
     const loading = container.querySelector('.web-surface [role="status"]')!;
-    expect(loading.querySelector('.loading-brand-colours')).not.toBeNull();
+    expect(loading.querySelector('.installed-page-skeleton')).not.toBeNull();
     expect(loading.querySelector('p')).toBeNull();
     await act(async () => {
       window.dispatchEvent(new MessageEvent('message', {
@@ -409,7 +409,7 @@ describe('installed App GAN lifecycle integration', () => {
 
     const retryPost = vi.spyOn(retriedFrame.contentWindow!, 'postMessage');
     const retrySource = retriedFrame.contentWindow;
-    const loadingMark = retriedFrame.closest('section')?.querySelector('.loading-brand-mark');
+    const loadingSkeleton = retriedFrame.closest('section')?.querySelector('.installed-page-skeleton');
     const documentStarted = (accountDocumentId: string) => send({
       type: 'cuberoot:mobile:embedded-top-ready', surface: 'account', accountDocumentId,
     }, retrySource);
@@ -436,8 +436,8 @@ describe('installed App GAN lifecycle integration', () => {
       expect(retriedFrame.getAttribute('aria-hidden')).toBe('true');
       await documentStarted(stableDocument);
     }
-    expect(loadingMark).toBeTruthy();
-    expect(retriedFrame.closest('section')?.querySelector('.loading-brand-mark')).toBe(loadingMark);
+    expect(loadingSkeleton).toBeTruthy();
+    expect(retriedFrame.closest('section')?.querySelector('.installed-page-skeleton')).toBe(loadingSkeleton);
     await contentReady(stableDocument);
     expect(retriedFrame.getAttribute('aria-hidden')).toBe('false');
 
@@ -559,7 +559,7 @@ describe('installed App GAN lifecycle integration', () => {
     const frame = container.querySelector<HTMLIFrameElement>('.web-surface--account iframe')!;
     const source = frame.contentWindow!;
     const post = vi.spyOn(source, 'postMessage');
-    const logo = frame.closest('section')?.querySelector('.loading-brand-mark');
+    const skeleton = frame.closest('section')?.querySelector('.installed-page-skeleton');
     const send = (data: object) => act(async () => window.dispatchEvent(new MessageEvent('message', {
       origin: 'https://cuberoot.me', source, data,
     })));
@@ -574,7 +574,7 @@ describe('installed App GAN lifecycle integration', () => {
     await send({ type: 'cuberoot:mobile:web-session-result', surface: 'account', requestId: handoff.requestId, ok: true });
     await documentStarted(settledDocument);
     expect(frame.getAttribute('aria-hidden')).toBe('true');
-    expect(frame.closest('section')?.querySelector('.loading-brand-mark')).toBe(logo);
+    expect(frame.closest('section')?.querySelector('.installed-page-skeleton')).toBe(skeleton);
 
     const content = { type: 'cuberoot:mobile:embedded-account-content-ready', documentId: settledDocument };
     await send({ ...content, page: 'profile', href: 'https://cuberoot.me/en/account' });

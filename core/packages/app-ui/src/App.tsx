@@ -372,7 +372,6 @@ import {
 import type { InstalledAppHost } from './platform';
 import { NavigationSearchOverlay } from './NavigationSearchOverlay';
 import { startWebSurfaceHandshake } from './web-surface-handshake';
-import { LoadingBrandMark } from './LoadingBrandMark';
 import { installedWebEntryUrl } from './web-surface-url';
 import { useDraggablePrimaryNavigation, usePrimaryNavigation, useTimerNavigationAvoidance } from './use-primary-navigation';
 import { NavigationDragLens } from './NavigationDragLens';
@@ -406,7 +405,6 @@ const MOBILE_EMBED_INIT_RETRY_MS = 400;
 const MOBILE_EMBED_INIT_RETRIES = 25;
 const MOBILE_EMBED_WEB_SESSION_ACK_TIMEOUT_MS = 15_000;
 const ACCOUNT_CACHED_ROUTE_TIMEOUT_MS = 1_200;
-const TOOLS_PRELOAD_DELAY_MS = 250;
 const repository = new TimerRepository(new IndexedDbTimerStoreDriver());
 const netRecordingOutbox = new NetRecordingOutbox(({ context, solve }) => repository.saveNetSolve(context.sessionId, solve), createNetOutboxStorage());
 
@@ -2226,10 +2224,12 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   useEffect(() => {
     if (!storeLoaded || connection !== 'online' || openedWebViews.tools) return;
     // Give the local timer its first paint before starting the online homepage.
-    const timeout = window.setTimeout(() => {
-      setOpenedWebViews((current) => current.tools ? current : { ...current, tools: true });
-    }, TOOLS_PRELOAD_DELAY_MS);
-    return () => window.clearTimeout(timeout);
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        setOpenedWebViews(current => current.tools ? current : { ...current, tools: true });
+      });
+    });
+    return () => cancelAnimationFrame(frame);
   }, [storeLoaded, connection, openedWebViews.tools]);
 
   useEffect(() => {
@@ -2545,6 +2545,11 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       const parkedAccountSource = event.origin === accountWebOrigin && parkedAccountSessionRef.current?.document.frame === event.source;
       const toolsSource = event.origin === SITE_ORIGIN && Boolean(toolsFrame && event.source === toolsFrame);
       if (!accountSource && !parkedAccountSource && !toolsSource) return;
+      if (event.data?.type === 'cuberoot:mobile:request-init') {
+        if (toolsSource && event.data.surface === 'tools') postWebSurfaceInit('tools');
+        else if (accountSource && event.data.surface === 'account') postWebSurfaceInit('account');
+        return;
+      }
       const authClear = decodeMobileEmbedAuthClear(event.data);
       const explicitAuthClear = authClear?.reason === 'user-action';
       if (authClear?.surface === 'tools' && toolsSource && viewRef.current === 'tools' && explicitAuthClear) {
@@ -5946,7 +5951,7 @@ children: <>
           const canonicalUrl = surface === 'tools' ? toolsWebUrl : accountWebUrl;
           const frameUrl = webSurfaceReloadUrl[surface] ?? canonicalUrl;
           const showState = connection !== 'online' || status !== 'ready' || (surface === 'account' && (!accountDetailsReady || accountSyncedTokenRef.current !== auth.session?.token));
-          const showLoadingMark = connection !== 'offline' && status !== 'error';
+          const loading = connection !== 'offline' && status !== 'error';
           const stateLabel = connection === 'offline'
             ? copy.offline
             : status === 'error' ? (surface === 'account' ? copy.accountPageUnavailable : copy.toolsPageUnavailable) : copy.checking;
@@ -5969,10 +5974,12 @@ children: <>
                 </header>
               )}
               {showState && view === surface && (
-                <div className="web-surface-state" role={status === 'error' ? 'alert' : 'status'}>
-                  {showLoadingMark ? (
+                <div className={`web-surface-state${loading ? ' web-surface-state--loading' : ''}`} role={status === 'error' ? 'alert' : 'status'}>
+                  {loading ? (
                     <>
-                      {loadingMark ?? <LoadingBrandMark />}
+                      <div className="installed-page-skeleton" aria-hidden="true">
+                        {surface === 'tools' && <strong>{title}</strong>}
+                      </div>
                       <span className="sr-only">{surface === 'tools' ? copy.loadingTools : copy.checking}</span>
                     </>
                   ) : <p>{stateLabel}</p>}

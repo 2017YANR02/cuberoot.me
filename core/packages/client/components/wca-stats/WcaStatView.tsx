@@ -15,7 +15,7 @@ import PageHeading from '@/components/PageHeading';
 import { SearchInput } from '@/components/SearchInput';
 import { InfoTooltip } from '@/components/InfoTooltip/InfoTooltip';
 import { HelpCircle } from '@app-foundation/icons/lucide';
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useQueryStates, parseAsString } from 'nuqs';
 import { useTranslation } from 'react-i18next';
 import WcaEventSelector from '@/components/WcaEventSelector';
@@ -23,7 +23,7 @@ import { EVENT_NAME_TO_ID, ALL_EVENT_IDS } from '@/lib/event-constants';
 import { loadFlagData, flagDataVersion } from '@/lib/country-flags';
 import { statsUrl } from '@/lib/stats-base';
 import { WR_METRICS } from '@/lib/wr-metrics';
-import Top10HistoryPage from '@/components/wca-stats/Top10HistoryPage';
+import dynamic from 'next/dynamic';
 import type { Metric as Top10Metric } from '@/lib/top10-axis';
 import type { StatData, StatSection, StatPanel, MetricPanel } from './WcaStatView.types';
 import { getAllPanelsFromMetric, metricIdsWithDataForEvent } from './WcaStatView.cells';
@@ -34,6 +34,10 @@ import '../../app/[lang]/wca/_wca_stats.css';
 import { tr } from '@/i18n/tr';
 import '@/i18n/i18n-client';
 import { ContentSkeleton } from '@/components/ContentSkeleton';
+
+const Top10HistoryPage = dynamic(() => import('./Top10HistoryPage'), {
+  loading: () => <ContentSkeleton variant="table" />,
+});
 
 interface WcaStatViewProps {
   statId: string;
@@ -63,10 +67,11 @@ interface WcaStatViewProps {
 export function WcaStatView({ statId, headerMode = 'full', urlScope = '', metricId = null, eventSelectorPresentation = 'menu', afterEventSelector = null, panelId, panelNavigation, eventId, onEventChange, hideEventSelector = false, historyLayout }: WcaStatViewProps) {
   const { i18n } = useTranslation();
   const [data, setData] = useState<StatData | null>(null);
+  const requestRef = useRef<{ statId: string; data: Promise<StatData> } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const isCompetitionStreak = statId === 'competition_streaks';
-  const [selectedEvent, setSelectedEvent] = useState<string>('');
+  const [selectedEvent, setSelectedEvent] = useState('');
   const [activePanel, setActivePanel] = useState(0);
   const [activeMetric, setActiveMetric] = useState(0);
 
@@ -103,12 +108,17 @@ export function WcaStatView({ statId, headerMode = 'full', urlScope = '', metric
     setActivePanel(0);
     setActiveMetric(0);
 
-    fetch(statsUrl(`/stats/${statId}.json`))
-      .then(res => {
+    let active = true;
+    if (requestRef.current?.statId !== statId) {
+      const data = fetch(statsUrl(`/stats/${statId}.json`)).then(res => {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return res.json();
-      })
-      .then((json: StatData) => {
+        return res.json() as Promise<StatData>;
+      });
+      requestRef.current = { statId, data };
+    }
+    requestRef.current.data
+      .then(json => {
+        if (!active) return;
         setData(json);
         setLoading(false);
         // 初始深链:从 ?type= / ?metric=(带前缀)还原面板/指标(挂载读一次,直接读 URL 不入 effect deps)
@@ -130,9 +140,12 @@ export function WcaStatView({ statId, headerMode = 'full', urlScope = '', metric
         }
       })
       .catch(err => {
+        if (!active) return;
+        requestRef.current = null;
         setError(err.message);
         setLoading(false);
       });
+    return () => { active = false; };
   }, [statId, k]);
 
   // 受控指标:宿主页(/wca/results 顶层「类型」下拉)传 metricId 时,跟随它切换面板,免重挂载/闪烁。
@@ -150,7 +163,6 @@ export function WcaStatView({ statId, headerMode = 'full', urlScope = '', metric
   const effectivePanel = panelId
     ? Math.max(0, (controlledMetric ?? data?.metricPanels?.[effectiveMetric])?.panels?.findIndex(p => p.id === panelId) ?? 0)
     : activePanel;
-  const effectiveEvent = eventId ?? selectedEvent;
 
   const handleSelectEvent = useCallback((ev: string) => {
     if (onEventChange) { onEventChange(ev); return; }
@@ -216,23 +228,25 @@ export function WcaStatView({ statId, headerMode = 'full', urlScope = '', metric
     return ids;
   }, [data]);
 
+  // Select the requested event before mounting its tables. Rendering every event
+  // once is particularly expensive for rankings with per-person solve charts.
+  const requestedEvent = urlState[k('event')];
+  const initialEvent = requestedEvent && availableEvents.has(requestedEvent)
+    ? requestedEvent
+    : ALL_EVENT_IDS.find(id => availableEvents.has(id)) ?? '';
+  const effectiveEvent = eventId ?? (selectedEvent || initialEvent);
+
   const availableMetricIds = useMemo(
     () => metricIdsWithDataForEvent(data?.metricPanels ?? [], effectiveEvent || undefined),
     [data?.metricPanels, effectiveEvent],
   );
 
   useEffect(() => {
-    if (eventId === undefined && renderMode !== 'annual' && availableEvents.size > 0 && !selectedEvent) {
-      const urlEvent = new URLSearchParams(window.location.search).get(k('event'));
-      const initial = (urlEvent && availableEvents.has(urlEvent))
-        ? urlEvent
-        : ALL_EVENT_IDS.find((id: string) => availableEvents.has(id));
-      if (initial) {
-        setSelectedEvent(initial);
-        setUrlState({ [k('event')]: initial });
-      }
+    if (eventId === undefined && renderMode !== 'annual' && !selectedEvent && initialEvent) {
+      setSelectedEvent(initialEvent);
+      if (requestedEvent !== initialEvent) void setUrlState({ [k('event')]: initialEvent });
     }
-  }, [availableEvents, selectedEvent, setUrlState, k, renderMode, eventId]);
+  }, [selectedEvent, requestedEvent, initialEvent, setUrlState, k, renderMode, eventId]);
 
   const showEventSelector = !hideEventSelector && !['annual', 'records', 'rows', 'empty'].includes(renderMode) && availableEvents.size >= 2;
 
@@ -347,7 +361,7 @@ export function WcaStatView({ statId, headerMode = 'full', urlScope = '', metric
           sections={data.sections}
           searchTerm={searchTerm}
           isZh={isZh}
-          selectedEvent={eventId !== undefined ? eventId || undefined : showEventSelector ? selectedEvent : undefined}
+          selectedEvent={eventId !== undefined || showEventSelector ? effectiveEvent || undefined : undefined}
         />
       )}
 
@@ -357,7 +371,7 @@ export function WcaStatView({ statId, headerMode = 'full', urlScope = '', metric
           panels={data.panels}
           searchTerm={searchTerm}
           isZh={isZh}
-          selectedEvent={eventId !== undefined ? eventId || undefined : showEventSelector ? selectedEvent : undefined}
+          selectedEvent={eventId !== undefined || showEventSelector ? effectiveEvent || undefined : undefined}
           activePanel={activePanel}
           onSetActivePanel={(idx) => handleSetActivePanel(idx, data.panels!)}
         />
@@ -370,7 +384,7 @@ export function WcaStatView({ statId, headerMode = 'full', urlScope = '', metric
           metricGroups={data.metricGroups}
           searchTerm={searchTerm}
           isZh={isZh}
-          selectedEvent={eventId !== undefined ? eventId || undefined : showEventSelector ? selectedEvent : undefined}
+          selectedEvent={eventId !== undefined || showEventSelector ? effectiveEvent || undefined : undefined}
           availableMetricIds={availableMetricIds}
           hideSelector={metricId != null}
           activeMetric={effectiveMetric}

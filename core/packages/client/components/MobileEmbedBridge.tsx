@@ -1,6 +1,7 @@
 'use client';
 
 import '@cuberoot/app-ui/embedded-top-row.js';
+import '@cuberoot/app-ui/embedded-page-preview.js';
 import '@cuberoot/app-ui/embedded-search-overlay.js';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef } from 'react';
@@ -444,6 +445,9 @@ export default function MobileEmbedBridge() {
     document.addEventListener('click', onClick, true);
     document.addEventListener('keydown', onKeyDown, true);
     window.addEventListener('message', onMessage);
+    // No session or page data is sent. The existing trusted-origin init exchange
+    // can start as soon as this document is listening, even before iframe load.
+    window.parent.postMessage({ type: 'cuberoot:mobile:request-init', surface }, '*');
     window.addEventListener(APPEARANCE_CHANGE_EVENT, commitAppearance);
     window.addEventListener('theme-change', commitAppearance);
     window.addEventListener('home-background-change', commitAppearance);

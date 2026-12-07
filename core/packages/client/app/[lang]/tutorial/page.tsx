@@ -7,16 +7,19 @@ import { VisualCube } from '@/components/VisualCube';
 import AlgPuzzlePicker, {
   TUTORIAL_PUZZLE_PICKER_IDS,
 } from '@/components/AlgPuzzlePicker';
-import AlgPlayer from '@/components/AlgPlayer/AlgPlayer';
-import Ivy3YGuide from './_Ivy3YGuide';
+import dynamic from 'next/dynamic';
 import Link from '@/components/AppLink';
 import { T, tr } from '@/i18n/tr';
 import { ArrowRight, Check, Play } from '@app-foundation/icons/lucide';
 import { useParams } from 'next/navigation';
 import { parseAsStringEnum, useQueryState } from 'nuqs';
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
+import { ContentSkeleton } from '@/components/ContentSkeleton';
 import '../alg/alg.css';
 import './tutorial.css';
+
+const AlgPlayer = dynamic(() => import('@/components/AlgPlayer/AlgPlayer'));
+const Ivy3YGuide = dynamic(() => import('./_Ivy3YGuide'));
 
 const FOUR_CENTER_SETUP = "D' B' D B L' R' L R";
 // Solved, white up and green front. Show the centers, bottom cross and FR pair.
@@ -250,30 +253,31 @@ function IvyTutorial() {
   );
 }
 
-export default function TutorialPage() {
+function TutorialHeader({ puzzle }: { puzzle?: string }) {
   const isZh = useParams()?.lang === 'zh';
-  const [puzzle] = useQueryState(
-    'puzzle',
-    parseAsStringEnum([...TUTORIAL_PUZZLE_PICKER_IDS])
-      .withDefault('3x3'),
-  );
-
   return (
-    <main className="alg-root">
-      <header className="alg-cat-header alg-cat-header--puzzle">
-        <div className="alg-puzzle-back-row"><BackHome /></div>
-        <h1 className="alg-cat-title"><T zh="教程" en="Tutorials" /></h1>
-        <AlgPuzzlePicker
-          current={puzzle}
-          isZh={isZh}
-          includeIvy
-          groupLabel={tr({ zh: '教程项目', en: 'Tutorial puzzles' })}
-          linkFor={(id) => ({ href: `/tutorial?puzzle=${id}` })}
-        />
-        <Link href="/tutorial-legacy" prefetch={false} className="alg-back">
-          <T zh="旧版教程" en="Legacy tutorials" /> <ArrowRight size={14} aria-hidden="true" />
-        </Link>
-      </header>
+    <header className="alg-cat-header alg-cat-header--puzzle">
+      <div className="alg-puzzle-back-row"><BackHome /></div>
+      <h1 className="alg-cat-title"><T zh="教程" en="Tutorials" /></h1>
+      {puzzle && <AlgPuzzlePicker
+        current={puzzle}
+        isZh={isZh}
+        includeIvy
+        groupLabel={tr({ zh: '教程项目', en: 'Tutorial puzzles' })}
+        linkFor={(id) => ({ href: `/tutorial?puzzle=${id}` })}
+      />}
+      <Link href="/tutorial-legacy" prefetch={false} className="alg-back">
+        <T zh="旧版教程" en="Legacy tutorials" /> <ArrowRight size={14} aria-hidden="true" />
+      </Link>
+    </header>
+  );
+}
+
+function TutorialContent() {
+  const [puzzle] = useQueryState('puzzle', parseAsStringEnum([...TUTORIAL_PUZZLE_PICKER_IDS]).withDefault('3x3'));
+  return (
+    <>
+      <TutorialHeader puzzle={puzzle} />
       {puzzle === 'ivy' ? <IvyTutorial /> : null}
       {puzzle === '2x2' && <div className="tutorial-methods">
         <AlgCard href="/tutorial/2x2-lbl" prefetch={false}
@@ -311,6 +315,16 @@ export default function TutorialPage() {
           title={<T zh="入门降阶法" en="Beginner Reduction" />}
           sub={<T zh="拼中心、配棱，再用三阶解法收尾" en="Build centers, pair edges, then finish with your 3×3 method" />} />
       </div>}
+    </>
+  );
+}
+
+export default function TutorialPage() {
+  return (
+    <main className="alg-root">
+      <Suspense fallback={<><TutorialHeader /><ContentSkeleton variant="cards" rows={2} columns={2} /></>}>
+        <TutorialContent />
+      </Suspense>
     </main>
   );
 }
