@@ -9,6 +9,7 @@ type Options = Parameters<Processing['reconstruct']>[0];
 const native = registerPlugin<{
   prepare(options: {session: string}): Promise<void>;
   pick(options: {session: string; source: 'library' | 'camera'; formats?: RecordingPreset[]; labels?: Parameters<Processing['pick']>[3]; height?: number; rate?: number; scrambleAvailable?: boolean; useScramble?: boolean}): Promise<(Movie | {cancelled: true} | {openLibrary: true} | {changeFormat: number}) & {useScramble?: boolean}>;
+  uploadMovie(options: {session: string; id: string; url: string; token: string}): Promise<{status: number}>;
   thumbnails(options: {session: string; id: string}): Promise<{images: string[]}>;
   preview(options: {session: string; id: string}): Promise<Partial<ReviewPreview>>;
   reconstruct(options: Options): ReturnType<Processing['reconstruct']>;
@@ -46,6 +47,7 @@ export const nativeVideoReview: Processing = {
       if (activePicks.get(session) === token) activePicks.delete(session);
     }
   },
+  async uploadMovie(session, id, url, token) { return (await native.uploadMovie({ session, id, url, token })).status; },
   async thumbnails(session, id) { return (await native.thumbnails({session, id})).images; },
   async reconstruct(options, onProgress, onPreview) {
     const listener = await native.addListener('progress', update => { if (update.id === options.id) onProgress(update.value); });

@@ -308,6 +308,33 @@ public class TimerVideoReviewPlugin extends Plugin {
         call.reject("Video selection expired"); return null;
     }
 
+    @PluginMethod public synchronized void uploadMovie(PluginCall call) {
+        Clip clip = clip(call);
+        if (clip == null) return;
+        media.execute(() -> {
+            java.net.HttpURLConnection request = null;
+            try {
+                request = (java.net.HttpURLConnection) new java.net.URL(call.getString("url")).openConnection();
+                request.setRequestMethod("POST");
+                request.setInstanceFollowRedirects(false);
+                request.setConnectTimeout(30000);
+                request.setReadTimeout(600000);
+                request.setRequestProperty("Authorization", "Bearer " + call.getString("token"));
+                request.setRequestProperty("Content-Type", "application/octet-stream");
+                request.setDoOutput(true);
+                request.setFixedLengthStreamingMode(clip.file.length());
+                try (java.io.InputStream in = new java.io.FileInputStream(clip.file);
+                     java.io.OutputStream out = request.getOutputStream()) {
+                    byte[] buffer = new byte[65536];
+                    int count;
+                    while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
+                }
+                call.resolve(new JSObject().put("status", request.getResponseCode()));
+            } catch (Exception e) { call.reject("Movie upload failed", e); }
+            finally { if (request != null) request.disconnect(); }
+        });
+    }
+
     @PluginMethod public synchronized void thumbnails(PluginCall call) {
         Clip clip = clip(call);
         if (clip == null) return;

@@ -1,10 +1,7 @@
 import { axisAngle, slerp, preparedTransition, span, type DisplayPose, type DisplayPhase, type Quaternion, type V3 } from './cube-replay-motion';
 
-export interface CapturedCubeReplay {
-  moves: string[][];
-  rows: { frame: number; pose: DisplayPose<number>; phases: DisplayPhase<number>[] }[];
-  views: Record<string, Quaternion>;
-}
+import type { CapturedCubeReplay } from '@cuberoot/shared/timer/video-share';
+export type { CapturedCubeReplay } from '@cuberoot/shared/timer/video-share';
 
 type State = DisplayPose['state'];
 type Transition = ReturnType<typeof preparedTransition<State>>;

@@ -164,6 +164,7 @@ export interface ReviewPreview {
   complete: boolean;
 }
 export interface NativeReviewProcessing {
+  uploadMovie?(session: string, id: string, url: string, token: string): Promise<number>;
   prepare?(session: string): Promise<void>;
   pick(session: string, source: 'library' | 'camera', formats?: import('./recording-formats').RecordingPreset[], labels?: ReturnType<typeof import('./recording-formats').cameraFormatLabels>,
     selection?: { available: boolean; enabled: boolean; remember(enabled: boolean): void }): Promise<ReviewMovie | undefined>;

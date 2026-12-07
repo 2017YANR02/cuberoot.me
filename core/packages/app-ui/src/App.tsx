@@ -5255,7 +5255,8 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
 
 
 
-      {videoReviewOpen && <InstalledTimerVideoReview onDialogVisibilityChange={setLocalReviewDialogVisible}
+      {videoReviewOpen && <InstalledTimerVideoReview shareTransport={communityAvailable ? { token: () => activeAuthSession?.token,
+        apiUrl: mobileApiUrl, fetcher: fetch, copy: text => host.writeClipboardText(text), origin: SITE_ORIGIN } : undefined} onDialogVisibilityChange={setLocalReviewDialogVisible}
         cubeComparison={reviewCube && { capture: reviewCube, solveOpening: solveMobileSmartCubeAnchor, render: solve =>
           <Suspense fallback={null}><ReconstructReport key={solve.id} solve={solve} isZh={language === 'zh'} host={reconstructionHost} hideDate hideActions /></Suspense> }}
         onSave={activeAuthSession && store ? async (review, id, start) => {

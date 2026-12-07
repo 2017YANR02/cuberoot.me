@@ -7,7 +7,7 @@ import { decode, decodeCube, letterbox, roiTransform, RoiTracker, type Transform
 import manifest from '@/public/vendor/video-recon/models/detector.json';
 import { pipelineFrame } from '@/lib/video-recon/engine/pose-fitter';
 import { buildColorTimeline, centerColorsForScramble } from '@/lib/video-recon/engine/cube-colors';
-import { layerTransition } from '@/lib/video-recon/engine/cube-motion';
+import { packCubeReplay } from './pack-replay';
 import { openingGripView } from '@/lib/video-recon/engine/cube-orientation';
 import { buildCubeReplayTimelines } from '@/lib/video-recon/engine/projected-cube';
 import { observeVideoSolve, analyzeVideoSolve, videoNotationTimeline, videoGripOptions } from '@/lib/video-recon/solve-analysis';
@@ -140,24 +140,11 @@ export async function notation(raw: string, current: string, fps: number, start:
       const editorQuery = queryKey + '=' + encodeURIComponent(encodeUrlAlg(value.result.scramble))
         + '&alg=' + encodeURIComponent(encodeUrlAlg(value.result.text));
       const { centers, opening, ...observed } = observation;
-      const moves: string[][] = [];
-      const stateIds = new Map<string, number>();
-      function stateId(history: readonly string[]) {
-        const key = history.join(' ');
-        if (!stateIds.has(key)) { stateIds.set(key, moves.length); moves.push([...history]); }
-        return stateIds.get(key)!;
-      }
-      const rows = projected.map(({ frame, pose }, index) => ({
-        frame, pose: { ...pose, state: stateId(pose.state.moves) },
-        phases: index ? layerTransition(projected[index - 1].pose, pose).phases.map(phase => ({
-          ...phase, state: stateId(phase.state.moves),
-        })) : [],
-      }));
       const options = videoGripOptions(centers);
       const views = Object.fromEntries(opening ? options.map(({grip}) =>
         [grip.rotation, openingGripView(opening.pose.rotation, grip.rotation)]) : []);
       mark('presentation rows');
-      reviewPresentation({ cubeReplay: {moves, rows, views}, notation: { analysis: value, observation: { ...observed, opening: !!opening || undefined },
+      reviewPresentation({ cubeReplay: packCubeReplay(projected, 1000, 0, views), notation: { analysis: value, observation: { ...observed, opening: !!opening || undefined },
         options, inferred: !current }, rawScramble: scramble, rawMoves: observation.moves, editorQuery,
         captionHeader: buildCaptionHeader(value.result.text, value.result.seconds, '3x3'), wireframes, width: sourceWidth, height: sourceHeight, timeline: videoNotationTimeline(value.result, openingMs), scramble: value.result.scramble, openingMs,
         inspectionColors: reconInspectionOrientations(value.result.text).map(row => [row.line, row.colors]),

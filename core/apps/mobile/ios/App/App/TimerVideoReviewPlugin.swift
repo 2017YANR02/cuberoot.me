@@ -9,7 +9,7 @@ final class TimerVideoReviewPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCon
                                    UIImagePickerControllerDelegate, UINavigationControllerDelegate, UIAdaptivePresentationControllerDelegate {
     let identifier = "TimerVideoReviewPlugin"
     let jsName = "TimerVideoReview"
-    let pluginMethods: [CAPPluginMethod] = ["pick", "thumbnails", "preview", "reconstruct", "release"].map {
+    let pluginMethods: [CAPPluginMethod] = ["pick", "uploadMovie", "thumbnails", "preview", "reconstruct", "release"].map {
         CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise)
     }
 
@@ -250,6 +250,22 @@ final class TimerVideoReviewPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewCon
         }
         return (id, clip)
     }
+    @objc func uploadMovie(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            guard let (_, clip) = self.clip(for: call) else { return }
+            guard let target = call.getString("url"), let url = URL(string: target),
+                  let token = call.getString("token") else { call.reject("Missing upload destination"); return }
+            var request = URLRequest(url: url)
+            request.httpMethod = "POST"
+            request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+            request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+            URLSession.shared.uploadTask(with: request, fromFile: clip.file) { _, response, error in
+                guard let http = response as? HTTPURLResponse, error == nil else { call.reject("Movie upload failed"); return }
+                call.resolve(["status": http.statusCode])
+            }.resume()
+        }
+    }
+
     @objc func thumbnails(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
             guard let (_, clip) = self.clip(for: call) else { return }

@@ -6,7 +6,8 @@ import { measuredCubeSampler } from '@cuberoot/timer-ui/video/captured-cube-repl
 import { identity } from '@cuberoot/timer-ui/video/cube-replay-motion';
 import type { VideoCubeEngine } from '@cuberoot/timer-ui/video/timed-cubing-cube';
 import { compactVideoScramble } from '@cuberoot/timer-ui/video/solve-notation';
-import { InstalledReviewResult } from './InstalledReviewResult';
+import { ReviewResultView } from '@cuberoot/timer-ui/video/result';
+import { VideoShareButton, type VideoShareTransport } from '@cuberoot/timer-ui/video/share';
 import { TimerMoviePlayer } from '@cuberoot/timer-ui/video/movie-player';
 import { ReviewExitConfirmation, ReviewResultPanels, ReviewSourceAction, ReviewSourceChooser, SolveRange, useReviewScramblePreference,
   type NativeReviewProcessing, type ReviewMovie, type ReviewPreview, type ReviewResult } from '@cuberoot/timer-ui/video/review';
@@ -14,14 +15,15 @@ import { LocalReviewProgress } from './LocalReviewProgress';
 import { INITIAL_VIDEO_TRANSFORM, VideoImageTools, videoImageTransformCss } from '@cuberoot/timer-ui/video/image-tools';
 import { VideoCropSelection } from '@cuberoot/timer-ui/video/crop-selection';
 import type { ReviewCrop } from '@cuberoot/timer-ui/video/review';
-import { strokeWireframe } from '@cuberoot/timer-ui/video/wireframe';
+import { packWireframe, strokeWireframe } from '@cuberoot/timer-ui/video/wireframe';
 import { cameraFormatLabels, recordingPresets } from '@cuberoot/timer-ui/video/recording-formats';
 import { trimRange } from '@cuberoot/timer-ui/video/solve-range';
 
 import { ReviewCubeResult, type ReviewCubeComparison } from '@cuberoot/timer-ui/video/review-cube';
 
-export function LocalVideoReview({ cubeComparison, language, scramble, origin, processing, onSave, onClose, onDismissChange, onDialogVisibilityChange }: {
+export function LocalVideoReview({ cubeComparison, language, scramble, origin, processing, shareTransport, onSave, onClose, onDismissChange, onDialogVisibilityChange }: {
   language: 'en' | 'zh'; scramble: string; origin: string; processing: NativeReviewProcessing;
+  shareTransport?: VideoShareTransport;
   cubeComparison?: ReviewCubeComparison;
   onSave?(review: ReviewResult, id: string, start: number): Promise<void>;
   onClose(): void; onDismissChange(dismiss: (() => boolean) | null): void;
@@ -239,7 +241,11 @@ export function LocalVideoReview({ cubeComparison, language, scramble, origin, p
             <LocalReviewProgress label={t('生成复盘...', 'Generating reconstruction...')}
               reported={reportedProgress} duration={range.end - range.start} />}
             movieAspect={clip.width / clip.height}>
-            {result ? <InstalledReviewResult inferredScramble={inferredScramble} actions={<>{replaceVideo}
+            {result ? <ReviewResultView shareAction={shareTransport && processing.uploadMovie && ((snapshot, identity) => <VideoShareButton
+              key={JSON.stringify([clip.id, range.start, range.end, identity])} language={language} transport={shareTransport}
+              snapshot={() => ({ ...snapshot(), ...range, wireframes: result.width && result.height
+                ? result.wireframes?.map(row => packWireframe(row, result.width!, result.height!, crop)) : undefined })} upload={(url, token) => processing.uploadMovie!(session, clip.id, url, token)} />)}
+              inferredScramble={inferredScramble} actions={<>{replaceVideo}
               <button type="button" className="btn-secondary timer-video-source-action" onClick={() => { setPhase('trim'); seek(range.start); }}>
                 <RotateCcw size={18} aria-hidden /><span>{t('重试', 'Retry')}</span>
               </button></>} engine={cubeEngine} onEngineChange={setCubeEngine} movieTime={position} playing={playing} readTime={readMovieTime} result={result} language={language} origin={origin} timeMs={(position - range.start) * 1000}

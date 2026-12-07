@@ -7,6 +7,7 @@ import { TimerRoomDialog } from '@cuberoot/timer-ui';
 import { ReviewCubeResult, type RecordingWindow, type ReviewCubeComparison } from '@cuberoot/timer-ui/video/review-cube';
 
 type ReviewProps = {
+  shareTransport?: import('@cuberoot/timer-ui/video/share').VideoShareTransport;
   cubeComparison?: ReviewCubeComparison;
   language: 'en' | 'zh'; origin: string; scramble: string; appearance: AppearancePreferences | null; onClose(): void;
   onSave?(review: ReviewResult, id: string, start: number): Promise<void>;

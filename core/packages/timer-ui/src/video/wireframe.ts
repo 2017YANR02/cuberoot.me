@@ -12,3 +12,24 @@ export function strokeWireframe(ctx: OffscreenCanvasRenderingContext2D | CanvasR
     ctx.stroke();
   }
 }
+
+type Outline = import('@cuberoot/shared/timer/video-share').SharedWireframe;
+export function packWireframe(row: Outline, width: number, height: number,
+  crop = { x: 0, y: 0, width: 1, height: 1 }): Outline {
+  return { timestamp: row.timestamp, polygons: row.polygons.map(face => face.map(([x, y]) => [
+    Math.round(10000 * (crop.x + crop.width * x / width)), Math.round(10000 * (crop.y + crop.height * y / height)),
+  ])) };
+}
+
+export function drawSharedWireframe(ctx: CanvasRenderingContext2D, rows: Outline[], time: number) {
+  let lo = 0, hi = rows.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (rows[mid].timestamp < time) lo = mid + 1; else hi = mid;
+  }
+  const before = rows[Math.max(0, lo - 1)], after = rows[Math.min(rows.length - 1, lo)];
+  if (!before || !after) return;
+  const row = Math.abs(before.timestamp - time) <= Math.abs(after.timestamp - time) ? before : after;
+  if (Math.abs(row.timestamp - time) <= 1 / 30 + .001)
+    strokeWireframe(ctx, row.polygons, ctx.canvas.width / 10000, ctx.canvas.height / 10000, ctx.canvas.width);
+}

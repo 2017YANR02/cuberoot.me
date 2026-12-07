@@ -4,7 +4,7 @@ interface MovieOverlay {
   drawTimerMovieWireframe(ctx: CanvasRenderingContext2D, file: File, timestamp: number): void;
 }
 
-export function TimerMoviePlayer({ playerRef, file, url, workspace, onPosition, onPlayingChange, start, end, label, drawWireframe, fittedThrough, autoPlay = true, completed = false, controlsOnDemand = completed }: {
+export function TimerMoviePlayer({ playerRef, file, url, workspace, onPosition, onPlayingChange, onError, start, end, label, drawWireframe, fittedThrough, autoPlay = true, completed = false, controlsOnDemand = completed }: {
   playerRef: RefObject<HTMLVideoElement | null>;
   file?: File;
   url?: string;
@@ -15,6 +15,7 @@ export function TimerMoviePlayer({ playerRef, file, url, workspace, onPosition, 
   fittedThrough?: number;
   workspace?: MovieOverlay;
   drawWireframe?: (ctx: CanvasRenderingContext2D, time: number) => void;
+  onError?: () => void;
   onPlayingChange?: (playing: boolean) => void;
   onPosition: (seconds: number) => void;
   start: number;
@@ -127,7 +128,7 @@ export function TimerMoviePlayer({ playerRef, file, url, workspace, onPosition, 
     if (completed) playerRef.current?.pause();
   }, [completed, playerRef]);
   return <>
-    <video ref={playerRef} className="timer-recorded-video" controls={showControls} tabIndex={showControls ? undefined : 0}
+    <video ref={playerRef} onError={onError} className="timer-recorded-video" controls={showControls} tabIndex={showControls ? undefined : 0}
       onClick={() => setRevealed(true)} onKeyDown={event => {
         if (!showControls && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); setRevealed(true); }
       }} autoPlay={autoPlay && !bufferedPreview} muted loop={autoPlay} playsInline

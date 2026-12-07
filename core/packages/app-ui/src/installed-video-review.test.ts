@@ -25,6 +25,9 @@ it.each(['Choose video', 'Record'])('smooths native progress from %s and renders
   capture.move("U'", 500, smartCubeTargetFacelets('F')!);
   capture.move("F'", 1500, SOLVED_SMART_CUBE_FACELETS);
   const solveOpening = vi.fn(async () => 'F U');
+  const reserve = vi.fn(async () => new Response(JSON.stringify({ id: 'v_123456789abc' }), { status: 201 }));
+  const copyLink = vi.fn(async () => {});
+  const upload = vi.fn(async () => 204);
   const processing: NativeReviewProcessing = {
     pick: vi.fn<NativeReviewProcessing['pick']>(async (_session, entry, _formats, labels, selection) => {
       expect(entry).toBe('camera');
@@ -32,10 +35,11 @@ it.each(['Choose video', 'Record'])('smooths native progress from %s and renders
       const enabled = source === 'Record';
       selection?.remember(enabled);
       return { recordingStartedAt: enabled ? performance.timeOrigin : undefined, source: enabled ? 'camera' : 'library', useScramble: enabled, id: 'clip', url: 'capacitor://localhost/clip.mov', duration: 4.7, fps: 30, width: 640, height: 360 }; }),
-    thumbnails: vi.fn(async () => []), reconstruct, release: vi.fn(async () => {}),
+    thumbnails: vi.fn(async () => []), uploadMovie: upload, reconstruct, release: vi.fn(async () => {}),
   };
   const button = (label: string) => [...document.querySelectorAll('button')].find(el => el.textContent === label)!;
   const open = (key: number) => act(async () => root.render(createElement(InstalledTimerVideoReview, {
+      shareTransport: { origin: 'https://cuberoot.me', apiUrl: path => 'https://api.cuberoot.me' + path, fetcher: reserve, token: () => 'test-token', copy: copyLink },
       key, language: 'en', origin: 'https://cuberoot.me', scramble: "L L' F U", appearance: null,
       cubeComparison: { capture, solveOpening, render: solve => [solve.scramble, solve.moves?.map(move => move.m).join(' ')].join(' | ') },
       onClose() {}, onDismissChange() {}, processing,
@@ -79,6 +83,13 @@ it.each(['Choose video', 'Record'])('smooths native progress from %s and renders
     await act(async () => finish({ text: 'R U // cross', scramble: "U' R'", timeline: [{ offset: 1, timestampMs: 1000 }], openingMs: 0 }));
     expect(document.querySelector('.review-result-running')).toBeNull();
     expect(document.querySelector('.video-recon-result-notation pre')?.textContent).toContain('R U');
+    expect(upload).not.toHaveBeenCalled();
+    await act(async () => button('Share review and original video').click());
+    expect(upload).toHaveBeenCalledWith(session, 'clip', 'https://api.cuberoot.me/v1/timer/video-shares/v_123456789abc/movie', 'test-token');
+    expect(copyLink).toHaveBeenCalledWith('https://cuberoot.me/timer?video=v_123456789abc');
+    await act(async () => button('Share review and original video').click());
+    expect(reserve).toHaveBeenCalledTimes(1);
+    expect(upload).toHaveBeenCalledTimes(1);
     const bluetooth = document.querySelector('[aria-label="Smart cube reconstruction"]');
     if (source === 'Record') {
       expect(solveOpening).toHaveBeenCalled();

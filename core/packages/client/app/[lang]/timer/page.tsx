@@ -15,12 +15,15 @@ import { listenForMiniProgramTabSession } from '@/lib/miniprogram-tab-session';
 import TimerBootstrap from './_components/TimerBootstrap';
 import { TimerPracticeUrlProvider } from '@/lib/timer-practice-url-adapter';
 
+const SharedVideoReview = dynamic(() => import('./_components/SharedVideoReview'), { ssr: false });
 const EmbeddedVideoReview = dynamic(() => import('./_components/EmbeddedVideoReview'), { ssr: false });
 
 function TimerEntry() {
   useEffect(() => listenForMiniProgramTabSession('timer'), []);
   const params = useSearchParams();
-  if (params.get('video') === 'review') return <EmbeddedVideoReview />;
+  const video = params.get('video');
+  if (video && video !== 'review') return <SharedVideoReview key={video} id={video} />;
+  if (video === 'review') return <EmbeddedVideoReview />;
   return <TimerPracticeUrlProvider><TimerBootstrap /></TimerPracticeUrlProvider>;
 }
 
