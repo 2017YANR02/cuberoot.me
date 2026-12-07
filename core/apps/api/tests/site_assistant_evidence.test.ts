@@ -1,6 +1,8 @@
 import {expect,it,vi,afterEach} from 'vitest';
 import {answerSiteQuestion,requestedAssistantEvidence} from '../src/utils/site_assistant.js';
 import {assistantAnswerContext,assistantContextFollowUpCall,rememberAssistantContext,parseAssistantContext,restoreAssistantContext,resolveAssistantSnapshotAnswer,assistantSnapshotReference} from '../src/utils/site_assistant_context.js';
+import { fastestPbSummary, ownFastestPbMetrics } from '../src/utils/site_assistant_fastest_pb.js';
+import { quotedTableReply } from '../src/utils/site_assistant_quoted_table.js';
 import {modelResponse,wireEvidence} from './fixtures/site_assistant_model.js';
 const config={key:'fixture',baseUrl:'https://model.example/v1',model:'test'};
 const decodedEvidence=(request:any)=>wireEvidence(request).map((item:any)=>{
@@ -388,4 +390,50 @@ it.each([false,true])('buffers a bounded plan and repairs an over-budget allocat
   else expect((await task).answer).toBe(good);
   expect(fetcher).toHaveBeenCalledTimes(2);
   expect(emit.mock.calls.some(([event])=>event.type==='answer'&&event.answer?.includes('6分钟'))).toBe(false);
+});
+
+it.each([
+  ['我目前所有项目中最快的单次成绩是多少？', '二阶单次最快，2.37 秒。', []],
+  ['What is my fastest average?', '2×2 has the fastest average at 3.48 seconds.', []],
+  ['哪个项目的成绩最快？', '二阶单次最快，2.37 秒。', ['查看我的 WCA 成绩']],
+  ['那平均呢？', '二阶平均最快，3.48 秒。', ['我的哪个项目单次最快？']],
+  ['我的单次和平均分别哪个项目最快？', '二阶单次最快，2.37 秒。 二阶平均最快，3.48 秒。', []],
+] as const)('derives the fastest personal best from the returned row: %s', async (question, expected, previous) => {
+  const lang = question.startsWith('What') ? 'en' : 'zh';
+  const fetcher = vi.fn<typeof fetch>(async url => {
+    if (String(url).endsWith('/meta')) return Response.json({lastImportedAt:'2026-12-01'});
+    expect(String(url)).toContain('/wca/person-page?wcaId=2019LIUZ14');
+    const pb = (single:number, average:number) => ({single:{best:single,world_rank:1},average:{best:average,world_rank:2}});
+    return Response.json({profile:{person:{name:'Zezhen Liu (刘泽震)'},personal_records:{
+      '333':pb(750,803), '222':pb(237,348), '444':pb(3744,4317), '333oh':pb(1582,1834), pyram:pb(551,935),
+    }}});
+  });
+  const history = previous.flatMap(content => [{role:'user' as const,content},{role:'assistant' as const,content:'三阶（222）的 2.37 秒。'}]);
+  const reply = await answerSiteQuestion(question,lang,config,AbortSignal.timeout(5000),fetcher,history,'2019LIUZ14');
+  expect(reply.answer).toBe(expected+' [[person:2019LIUZ14]]');
+  expect(reply.artifacts?.[0]).toMatchObject({kind:'table', rows:expect.arrayContaining([
+    [lang==='zh'?'二阶':'2×2','2.37','1','3.48','2'],[lang==='zh'?'三阶':'3×3','7.50','1','8.03','2'],
+  ])});
+  expect(fetcher).toHaveBeenCalledTimes(2);
+});
+
+it('ties event names to the requested metric, ignoring ranks, failures and incompatible units', () => {
+  const columns = ['项目','世界排名','平均','单次'];
+  const rows = [
+    ['四阶','1','1:02.00','1:00.01'],['三阶','5','5.20','3.12'],['二阶','8','DNF','3.12'],
+    ['最少步','1','2.00','1'],['多盲','1','—','1/1 1:20'],['金字塔','3','3.95','DNS'],
+  ];
+  expect(fastestPbSummary(columns, rows, ['single','average'], 'zh')).toBe('三阶、二阶并列单次最快，3.12 秒。 金字塔平均最快，3.95 秒。');
+  expect(fastestPbSummary(columns, rows.slice(0,1), ['single'], 'zh')).toBe('四阶单次最快，1:00.01。');
+  expect(fastestPbSummary(columns, rows.slice(3,5), ['single'], 'zh')).toBe('表中没有有效的计时项目单次成绩。');
+  expect(fastestPbSummary(columns, [['二阶','1','2.99','???']], ['single'], 'zh')).toBeUndefined();
+});
+
+it('reads the displayed event cell even when earlier prose names another event', () => {
+  const quoted = '三阶（222）的 2.37 秒。\n|项目|单次|平均|\n|---|---|---|\n|三阶|7.50|8.03|\n|二阶|2.37|3.48|';
+  expect(quotedTableReply('表中哪个项目单次最快？', quoted)).toBe('二阶单次最快，2.37 秒。');
+});
+
+it.each(['我今年的单次最快是多少？','我的三阶单次最快是多少？','我练习时最快的一把是多少？','告诉我哪个项目最快？','我哪个项目最快，世界排名多少？'])('does not broaden a scoped query into an all-event personal best: %s', question => {
+  expect(ownFastestPbMetrics(question, [])).toBeUndefined();
 });

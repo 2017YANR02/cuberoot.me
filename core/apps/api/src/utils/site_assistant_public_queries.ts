@@ -247,7 +247,7 @@ export async function annualAnswer(lang:Lang,limit:number):Promise<ToolResult> {
   const title={zh:'单年参赛次数',en:'Competitions in one calendar year'}[lang];
   const columns={zh:['选手','年份','不同比赛数'],en:['Competitor','Year','Distinct competitions']}[lang];
   const basis={zh:'按比赛开始年份统计有正式成绩的不同比赛，包括仅有 DNF 的参赛记录。每人取最高的一年，同次数取较早年份。',en:'Distinct competitions with official results, including DNF-only participation, by start year. Each person appears once, with the earliest of their best years.'}[lang];
-  return {evidence:{rows,basis},factualSummary:basis+' '+rows.map(r=>displayCuberName(r.name,lang==='zh')+' ('+r.year+'): '+r.competitions).join(', '),
-    sources:rows.map(r=>({id:'person:'+r.wca_id,title:r.name,href:'/wca/persons/'+r.wca_id,read:true})),
+  return {evidence:{rows,basis},factualSummary:basis,
+    sources:rows.map(r=>({id:'person:'+r.wca_id,title:r.name,href:'/wca/persons/'+r.wca_id,read:true,statistics:{basis}})),
     artifacts:[{kind:'table',title,columns,rows:rows.map(r=>[displayCuberName(r.name,lang==='zh'),String(r.year),String(r.competitions)]),links:rows.map(r=>'/wca/persons/'+r.wca_id)}]};
 }

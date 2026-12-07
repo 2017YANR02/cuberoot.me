@@ -4,7 +4,7 @@ vi.mock('../src/utils/site_assistant_monitor.js', async importOriginal => {
   const original = await importOriginal<typeof import('../src/utils/site_assistant_monitor.js')>();
   return { ...original, recordAssistantModel: () => monitor.model, recordAssistantSearch: () => monitor.search, recordAssistantRetrieval: monitor.retrieval };
 });
-import { assistantSearchProtectedTerms, assistantWebAvailable, assistantWebConfig, searchAssistantWeb } from '../src/utils/site_assistant_web.js';
+import { readAssistantWebSources, assistantSearchProtectedTerms, assistantWebAvailable, assistantWebConfig, searchAssistantWeb } from '../src/utils/site_assistant_web.js';
 
 const controller = () => new AbortController();
 const config = () => {
@@ -25,6 +25,15 @@ describe('assistant public web search', () => {
     for (const key of ['SITE_ASSISTANT_WEB_ENABLED','SITE_ASSISTANT_WEB_API_KEY','SITE_ASSISTANT_WEB_BASE_URL','SITE_ASSISTANT_WEB_MODEL','SITE_ASSISTANT_VISION_API_KEY','SITE_ASSISTANT_VISION_BASE_URL','SITE_ASSISTANT_API_KEY','SITE_ASSISTANT_BASE_URL']) vi.stubEnv(key, '');
   });
   afterEach(() => vi.unstubAllEnvs());
+
+  it('reads the full official handbook from its streamed container only on its original route',async()=>{
+    const href='https://www.worldcubeassociation.org/regulations';
+    const html='<script>'+ ' '.repeat(520_000) +'</script><div hidden id="S:4"><div class="container"><h1>WCA Regulations</h1><ul><li id="1a"><a href="#1a">1a</a>) A competition must include a WCA Delegate.</li></ul><p hidden>This is not public evidence.</p></div></div>';
+    const read=(url:string)=>readAssistantWebSources([{id:'web:1',title:'WCA',href:url}],{signal:new AbortController().signal,fetcher:async()=>new Response(html,{headers:{'content-type':'text/html'}})});
+    const [page]=await read(href);expect(page).toMatchObject({status:'read',admissible:true});
+    expect(JSON.stringify(page)).toContain('WCA Delegate');expect(JSON.stringify(page)).not.toContain('not public evidence');
+    expect((await read('https://www.worldcubeassociation.org/posts/handbook'))[0].status).not.toBe('read');
+  });
 
   it('keeps keys on an exact trusted provider and never mixes half configured pairs', () => {
     config();

@@ -67,6 +67,12 @@ describe('site assistant grounding', () => {
     expect(system).toContain("site owner's personal creator identity");
     expect(result).toMatchObject({sources:[],artifacts:[]});
   });
+  it('returns selectable replies for an ambiguous general question', async () => {
+    const choices = ['按速度比较','按稳定性比较'];
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(modelResponse({answerKind:'general',answer:'你想比较哪个方面？',sourceIds:[],clarificationChoices:choices}));
+    const result = await answerSiteQuestion('帮我选个比较的角度','zh',config,AbortSignal.timeout(5000),fetcher);
+    expect(result.clarificationOptions,JSON.stringify(result)).toEqual(choices.map(label=>({label,reply:label})));
+  });
   it('keeps trusted site identity available when history contains an incorrect denial',async()=>{
     vi.mocked(findAssistantPeople).mockClear();
     const fetcher=vi.fn<typeof fetch>().mockResolvedValue(modelResponse({answerKind:'general',answer:'刚才说错了，魔方根就是本站 CubeRoot。',sourceIds:[]}));
@@ -79,21 +85,12 @@ describe('site assistant grounding', () => {
     expect(system).toContain('If an earlier assistant reply got this identity wrong, correct it briefly');
     expect(system).toContain('does not establish the visitor as the owner');
   });
-  it('returns WCA PBs for an isolated homophone instead of asking about a famous namesake',async()=>{
+  it('asks before reading a profile even for one phonetic candidate',async()=>{
     vi.mocked(findAssistantPeople).mockResolvedValueOnce([{wcaId:'2012MAZH01',name:'Zhiyuan Ma (马志远)',country:'China',match:'pinyin'}]);
-    const fetcher=vi.fn<typeof fetch>(async input=>{
-      const url=new URL(String(input));
-      expect(url.origin).toBe('https://api.cuberoot.me');
-      if(url.pathname.endsWith('/meta'))return Response.json({lastImportedAt:'2026-10-31'});
-      expect(url.searchParams.get('wcaId')).toBe('2012MAZH01');
-      return Response.json({profile:{person:{name:'Zhiyuan Ma (马志远)'},personal_records:{333:{single:{best:800},average:{best:1000}},222:{single:{best:200},average:{best:300}}}}});
-    });
+    const fetcher=vi.fn<typeof fetch>();
     const result=await answerSiteQuestion('马致远','zh',config,AbortSignal.timeout(5000),fetcher);
-    expect(findAssistantPeople).toHaveBeenLastCalledWith('马致远');
-    expect(result.sources).toMatchObject([{id:'person:2012MAZH01',title:'马志远'}]);
-    expect(result.answer).toBe('已列出马志远全部 2 个有成绩项目的官方个人最佳成绩。 [[person:2012MAZH01]]');
-    expect(result.artifacts[0]).toMatchObject({rows:[['三阶','8.00','—','10.00','—'],['二阶','2.00','—','3.00','—']]});
-    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(result.clarificationOptions).toMatchObject([{reply:'2012MAZH01'}]);
   });
   it('lists equally strong candidates without fetching or inventing one person\'s results',async()=>{
     vi.mocked(findAssistantPeople).mockResolvedValueOnce([
@@ -104,8 +101,8 @@ describe('site assistant grounding', () => {
     const result=await answerSiteQuestion('ma zhi yuan','en',config,AbortSignal.timeout(5000),fetcher);
     expect(fetcher).not.toHaveBeenCalled();
     expect(result.sources).toHaveLength(2);
-    expect(result.artifacts[0]).toMatchObject({rows:[['Zhiyuan Ma','2012MAZH01','China'],['Zhiyuan Ma','2013MAZH01','China']]});
-    expect(result.answer).toContain('Please choose one');
+    expect(result.clarificationOptions?.map(option=>option.reply)).toEqual(['2012MAZH01','2013MAZH01']);
+    expect(result.answer).toContain('Choose one');
   });
   it('respects an explicit non-cubing subject in recent conversation',async()=>{
     vi.mocked(findAssistantPeople).mockClear();

@@ -13,7 +13,7 @@ import type { AssistantConfig } from './site_assistant.js';
 import { type AssistantModelPurpose, recordAssistantModel, recordAssistantContextSelection } from './site_assistant_monitor.js';
 import { refersToDisplayedAnswer, composeAssistantContext, assistantMemoryPayload, estimateAssistantTokens, assistantHistoryTurns, AssistantContextBudgetError, type AssistantMemory } from './site_assistant_memory.js';
 
-const answerSchema = z.object({ requirementChecks: z.array(z.string().max(300)).max(12).optional(), imageTask: z.enum(['cube-state', 'other']).optional(), answerKind: z.enum(['general','site_content','grounded','image']).optional(), answer: z.string().max(SITE_ASSISTANT_ANSWER_MAX_LENGTH), plan: assistantStructuredPlanSchema.optional(), sourceIds: z.array(z.string()).max(100), reviewedSourceIds: z.array(z.string()).max(12).optional() });
+const answerSchema = z.object({ clarificationChoices: z.array(z.string().trim().min(1).max(100)).min(2).max(5).optional(), requirementChecks: z.array(z.string().max(300)).max(12).optional(), imageTask: z.enum(['cube-state', 'other']).optional(), answerKind: z.enum(['general','site_content','grounded','image']).optional(), answer: z.string().max(SITE_ASSISTANT_ANSWER_MAX_LENGTH), plan: assistantStructuredPlanSchema.optional(), sourceIds: z.array(z.string()).max(100), reviewedSourceIds: z.array(z.string()).max(12).optional() });
 type ModelPlanOutput = AssistantPlanOutputConstraints & { independentEnding?:boolean };
 
 /** A completed but malformed answer needs format repair, not another tool plan. */

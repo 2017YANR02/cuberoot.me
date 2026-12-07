@@ -136,7 +136,7 @@ function resultFacts(result: ToolResult) {
 export function rememberAssistantContext(answer: AssistantAnswer, observations: AssistantObservation[], prior?: AssistantContext, now = Date.now()): AssistantAnswer {
   const validPrior=prior ? parseAssistantContext(prior,now) : undefined;
   const selected = new Set(answer.sources.map(source => source.id));
-  const sources = answer.sources.slice(0, 12).flatMap(source => {
+  const sources = answer.sources.slice(0, 12).flatMap(({ statistics: _displayScope, ...source }) => {
     const parsed = sourceSchema.safeParse({ ...source, title: source.title.slice(0, 160) });
     return parsed.success ? [parsed.data] : [];
   });
