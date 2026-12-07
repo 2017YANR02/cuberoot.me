@@ -31,7 +31,8 @@ export default function SettingsPanel({ embedded = false, onClose }: { embedded?
   const accountShell = useInstalledShellSurface() === 'account';
   const inlineSettings = useInlineInstalledAccountSettings();
   const detailNavigation = useInstalledAccountDetailNavigation();
-  const accountDetail = !embedded && (detailNavigation || mini_program === 'space');
+  const installedDetail = !embedded && detailNavigation;
+  const accountDetail = installedDetail || (!embedded && mini_program === 'space');
   const showHeader = !accountDetail && (!accountShell || inlineSettings);
   const delegateSettings = shellNavigation && (accountDetail || !inlineSettings);
   useEffect(() => {
@@ -53,7 +54,7 @@ export default function SettingsPanel({ embedded = false, onClose }: { embedded?
     }
   };
 
-  return <section className={`settings-panel${embedded ? ' settings-panel-embedded' : ' settings-panel-page'}${accountDetail ? ' settings-panel-account-detail' : ''}`} data-site-surface="panel" aria-labelledby={showHeader ? titleId : undefined} aria-label={showHeader ? undefined : accountDetail && !general
+  return <section className={`settings-panel${embedded ? ' settings-panel-embedded' : ' settings-panel-page'}${accountDetail ? ' settings-panel-account-detail' : ''}`} data-site-surface={installedDetail ? undefined : 'panel'} aria-labelledby={showHeader ? titleId : undefined} aria-label={showHeader ? undefined : accountDetail && !general
       ? (security ? t('账号与安全', 'Account & security') : t('我的空间', 'My space')) : t('设置', 'Settings')}>
     {showHeader && <header className="settings-panel-header">
       <div className="settings-panel-heading">

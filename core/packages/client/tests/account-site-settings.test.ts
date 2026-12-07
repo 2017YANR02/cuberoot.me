@@ -6,6 +6,7 @@ import { readDeviceSettings } from '@/lib/site-settings-local';
 import { setDisplayTimeZone } from '@/lib/display-time-zone';
 import { syncSiteSettings } from '@/lib/account-api';
 import { siteSettingEdited } from '@/lib/site-setting-change';
+import { setInstalledShellNavigation } from '@/lib/installed-shell-navigation';
 
 const session = vi.hoisted(() => ({ uid: null as number | null, change: () => {} }));
 vi.mock('@/lib/auth-store', () => ({
@@ -32,7 +33,7 @@ beforeEach(() => {
   localStorage.setItem('trainer-lang', 'zh');
   stop = startAccountSiteSettings(navigate);
 });
-afterEach(() => { stop(); vi.useRealTimers(); localStorage.clear(); });
+afterEach(() => { stop(); setInstalledShellNavigation(null); vi.useRealTimers(); localStorage.clear(); });
 
 it('imports device settings only for a new account, restores guests and applies all saved fields on another browser', async () => {
   setDisplayTimeZone('Asia/Shanghai');
@@ -74,6 +75,18 @@ it('keeps an explicit Chinese URL across account sync, reload and focus while re
   expect(remote.get(1)?.locale).toBe('en');
   expect(syncSiteSettings).toHaveBeenCalled();
   expect(vi.mocked(syncSiteSettings).mock.calls.every(([, , update]) => !update)).toBe(true);
+});
+
+it('keeps the installed account appearance when website settings sync', async () => {
+  setInstalledShellNavigation(() => {}, 'account', true, true);
+  remote.set(1, { ...DEFAULT_SITE_SETTINGS, theme: 'light', lightBackground: '02', timeZone: 'Asia/Shanghai' });
+  login(1);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(readDeviceSettings()).toMatchObject({
+    theme: DEFAULT_SITE_SETTINGS.theme,
+    lightBackground: DEFAULT_SITE_SETTINGS.lightBackground,
+    timeZone: 'Asia/Shanghai',
+  });
 });
 
 it('retains edits when offline and sends only changed fields after reloading', async () => {
