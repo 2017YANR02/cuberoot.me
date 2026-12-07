@@ -3042,7 +3042,7 @@ export default class HandsRig extends THREE.Group {
     const waitingForSupport = widePreparing || fourPreparing;
     if (!HandsRig.needsReach(g) || g.kind !== "flick") {
       if (cube.order === 3 && axis === 'y' && layers.length === 1 && layers[0] === 2 && dir === 1 && quarters === 1
-        && !push && !pin && g.kind === 'flick' && g.hand === 'R' && !g.finger2 && g.finger === 'index') {
+        && !push && !pin && !explicit && g.kind === 'flick' && !g.finger2 && g.finger === 'index') {
         this.emitDiagnostic('prepare-u', undefined, g);
       }
       return waitingForSupport;
@@ -3088,7 +3088,7 @@ export default class HandsRig extends THREE.Group {
     else if (held && ready && held.weight >= .98 && held.seat.hand === g.hand && held.seat.finger === g.finger
       && matchesHandSeat(hands.L.model, ready.L) && matchesHandSeat(hands.R.model, ready.R)) h.reachT = 1;
     this.lastActivityAt = performance.now();
-    if (h.reachT === 1 && single && axis === 'y' && g.hand === 'R' && g.finger === 'index') {
+    if (cube.order === 3 && h.reachT === 1 && single && !explicit && axis === 'y' && !g.finger2 && g.finger === 'index') {
       this.emitDiagnostic('prepare-u', undefined, g);
     }
     return waitingForSupport || h.reachT < 1 || g.style === 'backThumbNail' && hands.L.flickDecay > 0;
@@ -4102,7 +4102,7 @@ export default class HandsRig extends THREE.Group {
     if (this.wideSupport) this.wideSupport.returning = true;
     if (gesture.kind === 'flick' && gesture.style === 'marked') { this.markedMotion?.completeTurn(); return; }
     if (this.active?.axis === 'y' && this.active.cls === 'high' && this.active.dir === 1
-      && gesture.kind === 'flick' && gesture.hand === 'R' && gesture.finger === 'index'
+      && gesture.kind === 'flick' && gesture.finger === 'index'
       && !gesture.finger2) this.emitDiagnostic('end-u');
     for (const side of ["R", "L"] as const) {
       const h = hands[side];

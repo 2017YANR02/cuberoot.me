@@ -68,7 +68,7 @@ export class UContactRecorder {
   private droppedGripEvents = 0;
   private lastGripState: string | null = null;
   private nextId = 1;
-  private active: { record: URecord; cube: Cube; skin: IndexSkinSampler; anchor: MaterialAnchor | null;
+  private active: { record: URecord; cube: Cube; hand: 'L' | 'R'; skin: IndexSkinSampler; anchor: MaterialAnchor | null;
     probeInitial: number; startInverse: THREE.Matrix4; lastAngle: number; lastAt: number } | null = null;
   private error: string | null = null;
 
@@ -171,8 +171,8 @@ export class UContactRecorder {
     const gesture = a.record.preparedGesture;
     const style = gesture?.kind === 'flick' ? gesture.style : null;
     const handoff = style === 'indexHook' ? HOME_U_NAIL_DEGREES : style === 'topPush' ? UPPER_U_NAIL_DEGREES : Infinity;
-    const nail = nailPoints(frame.models.R, 'index', a.cube.matrixWorld.clone().invert());
-    const handAngle = THREE.MathUtils.radToDeg(frame.hands.R.flickAngle);
+    const nail = nailPoints(frame.models[a.hand], 'index', a.cube.matrixWorld.clone().invert());
+    const handAngle = THREE.MathUtils.radToDeg(frame.hands[a.hand].flickAngle);
     const released = style === 'indexHook' && checkpoint !== 'after-return' && Math.abs(handAngle) > HOME_U_RELEASE_DEGREES + 1e-7;
     const onNail = nail.length > 0 && checkpoint !== 'after-return' && Math.abs(handAngle) + 1e-7 >= handoff;
     const surfacePoints = onNail ? [...points.map(p => ({ ...p, pad: false })), ...nail]
@@ -211,7 +211,8 @@ export class UContactRecorder {
     if (!cube || cube.order < 2 || cube.order > 4) { this.contactTrace.reset(); this.interrupt('puzzle-changed'); return; }
     this.contactTrace.observe(frame, cube);
     if (cube.order !== 3) { this.interrupt('puzzle-changed'); return; }
-    if (frame.event === 'prepare-u') {
+    if (frame.event === 'prepare-u' && frame.preparedGesture?.kind === 'flick') {
+      const hand = frame.preparedGesture.hand;
       this.interrupt('new-action-before-return');
       const probe = cube.cubelets.get(8); // Current UBR slot, regardless of scramble / original identity.
       if (!probe) throw new Error('No cubie in UBR slot');
@@ -223,7 +224,7 @@ export class UContactRecorder {
         maxFrameGapMs: 0, missingCheckpoints: [] };
       this.records.push(record);
       if (this.records.length > 20) this.records.shift();
-      this.active = { record, cube, skin: new IndexSkinSampler(frame.models.R), anchor: null,
+      this.active = { record, cube, hand, skin: new IndexSkinSampler(frame.models[hand]), anchor: null,
         probeInitial: probe.initial, startInverse: matrix.invert(), lastAngle: 0, lastAt: frame.atMs };
       this.capture('start', 0, frame);
       return;
@@ -253,7 +254,7 @@ export class UContactRecorder {
       if (record.status === 'turning' && angle >= 45 && angle < 90 && !record.checkpoints['45deg']) {
         this.capture('45deg', angle, frame);
       }
-      if (record.status === 'returning' && frame.hands.R.phase === 'stable') {
+      if (record.status === 'returning' && frame.hands[a.hand].phase === 'stable') {
         this.capture('after-return', angle, frame);
         record.status = 'complete';
         this.finish();

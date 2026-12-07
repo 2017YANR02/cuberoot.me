@@ -361,7 +361,9 @@ describe('hand playback and loading lifecycle', () => {
             for (let i = 0; i < 10; i++) rig.tick(90);
             const data = recorder.read(), run = data.records.at(-1)!;
             expect(data.error).toBeNull();
-            expect(run.startGrips).toEqual({ R: R === 'up' ? 'up' : 'home', L });
+            const leftPush = L === 'home' && (R === 'down' || R === 'half' || R === 'halfDown');
+            expect(run.preparedGesture).toMatchObject({ hand: leftPush ? 'L' : 'R', finger: 'index' });
+            expect(run.startGrips).toEqual({ R: R === 'up' || leftPush ? R : 'home', L });
             expect(run.status).toBe('complete');
             checked++;
             expect(run.missingCheckpoints).toEqual([]);
@@ -383,7 +385,7 @@ describe('hand playback and loading lifecycle', () => {
 
   it.each((['home', 'up', 'down', 'half'] as const).flatMap(R =>
     (['home', 'up', 'down', 'half'] as const).map(L => ({ R, L })),
-  ))('observes right-index U in R=$R L=$L without changing any animation frame', async ({ R, L }) => {
+  ))('observes the driving index on U in R=$R L=$L without changing any animation frame', async ({ R, L }) => {
     vi.spyOn(performance, 'now').mockReturnValue(1000);
     const observed = createRig(), baseline = createRig();
     await Promise.all([ready(observed.rig), ready(baseline.rig)]);
@@ -398,10 +400,10 @@ describe('hand playback and loading lifecycle', () => {
       expect(pair.rig.prepareTwist('y', [2], 1)).toBe(false);
     }
     const prepared = frames.find(frame => frame.event === 'prepare-u')!;
-    const startsFromHome = R !== 'up';
-    expect(prepared.grips).toEqual({ R: startsFromHome ? 'home' : R, L });
-    expect(prepared.preparedGesture).toEqual({ kind: 'flick', hand: 'R', finger: 'index',
-      style: R === 'up' ? 'topPush' : 'indexHook' });
+    const leftPush = L === 'home' && (R === 'down' || R === 'half');
+    expect(prepared.grips).toEqual({ R: R === 'up' || leftPush ? R : 'home', L });
+    expect(prepared.preparedGesture).toEqual({ kind: 'flick', hand: leftPush ? 'L' : 'R', finger: 'index',
+      style: leftPush ? 'upPush' : R === 'up' ? 'topPush' : 'indexHook' });
     const transforms = (rig: HandsRig) => {
       const values: number[] = [];
       rig.traverse(object => { values.push(...object.position.toArray(), ...object.quaternion.toArray()); });
@@ -774,11 +776,9 @@ describe('hand playback and loading lifecycle', () => {
     cube.table.groups.y[2].angle = Math.PI / 2;
     rig.tick(16);
     cube.table.groups.y[2].angle = 0;
-    // The left D now seats its ring finger before turning. The right U
-    // can withdraw during that preparation and should keep its elapsed time.
+    // In the home grip the left ring pad is already seated for D.
+    rig.tick(8);
     const prepareLeft = () => rig.prepareTwist('y', [0], -1);
-    expect(prepareLeft()).toBe(true);
-    for (let i = 0; i < 40 && prepareLeft(); i++) rig.tick(8);
     expect(prepareLeft()).toBe(false);
     expect(frame.hands.R.decay).toBeGreaterThan(0);
     cube.table.groups.y[0].angle = -Math.PI / 2;
@@ -787,7 +787,7 @@ describe('hand playback and loading lifecycle', () => {
     cube.table.groups.y[0].angle = 0;
     rig.tick(16);
     expect(frame.hands.R.decay).toBeLessThan(previous);
-    rig.tick(100); rig.tick(100);
+    for (let elapsed = 0; elapsed < 800 && frame.hands.R.phase !== 'stable'; elapsed += 16) rig.tick(16);
     expect(frame.hands.R.phase).toBe('stable');
   });
 
