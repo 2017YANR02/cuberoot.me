@@ -176,6 +176,15 @@ const menuEnumeration=assistantPhraseWords(`
   重新 编号 编上 序号 号码 挨个 逐个 可选 都列 都 给我 我想 我要 想 让我 把 挑 选 换成 训练 也给
 `);
 export function learningLinksAnswer(question:string, lang:Lang):AssistantAnswer|undefined {
+  if (/打开|入口|链接|页面/.test(question) && !/只练|训练|识别|区别|介绍|为什么|不要打开|别打开|另外|分别|以及/.test(question)) {
+    const sim=/^(?:我想|请|帮我)?(?:打开|进入)(?:本站|站里|网站)?的?(?:虚拟)?魔方模拟器(?:[,，]?(?:直接)?给(?:我)?入口)?[。！？?]?$/.test(question.trim());
+    const set=/^(?:我想看|请打开|进入|打开)(?:Roux的?|桥式的?)?([A-Za-z0-9-]+)公式(?:合集|库|大全)(?:[,，]打开对应页面)?[。！？?]?$/i.exec(question.trim())?.[1];
+    const href=sim ? '/sim' : set ? '/alg/3x3/'+set.toLowerCase() : undefined;
+    if(href && destinations.has(href)) {
+      const action={id:'nav:'+href,title:destinations.get(href)![lang],href};
+      return {answer:'[['+action.id+']]',sources:[{...action,read:false}],actions:[action],navigation:/给(?:我)?入口|链接/.test(question)?'link':'open'};
+    }
+  }
   const learning=assistantLearningDestinations(question);
   if(learning && learning.paths.every(path=>destinations.has(path))) {
     const actions=learning.paths.map(href=>({id:'nav:'+href,title:destinations.get(href)![lang],href}));
