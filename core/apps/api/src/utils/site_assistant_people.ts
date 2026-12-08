@@ -94,6 +94,20 @@ export function exactPublishedPeople(rows:unknown,input:string,includePhonetic=f
   return matches.map(person=>({...person}));
 }
 
+// Directory suggestions may use a whole given name. A partial name always
+// needs confirmation, even when the export has only one candidate.
+export function givenNameMatches(rows:unknown,subject:string):ExactMatches {
+  if(!Array.isArray(rows) || !/^[a-z]{3,32}$/i.test(subject))return [];
+  const matches:ExactMatches=[];
+  for(const row of rows){
+    if(!Array.isArray(row) || typeof row[1]!=='string' || typeof row[2]!=='string' || !/^\d{4}[A-Z]{4}\d{2}$/.test(row[0]))continue;
+    if(row[1].split(' (')[0].toLowerCase().split(/[- ]/)[0]!==subject.toLowerCase())continue;
+    matches.push({wcaId:row[0],name:row[1],country:row[2].toUpperCase(),match:'partial'});
+    if(matches.length===10)break;
+  }
+  return matches;
+}
+
 /** A public lookup when the local people mirror is unavailable. Keep exact
  * written names ahead of transliteration, and never resolve a partial hit. */
 export async function findPublicAssistantPeople(input:string,read:(url:string)=>Promise<any>, requireBothSpellings=false):ReturnType<typeof findAssistantPeople> {

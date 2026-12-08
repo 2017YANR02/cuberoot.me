@@ -1,3 +1,4 @@
+import { formatWcaResult } from '@cuberoot/shared/wca-format-result';
 import { displayCuberName } from '@cuberoot/shared/cuber-name-display';
 import type { AssistantAnswer, AssistantMessage } from '@cuberoot/shared/site-assistant';
 import { query, type QueryRunner } from '../db/connection.js';
@@ -217,9 +218,12 @@ function thresholdRequest(question: string, history: AssistantMessage[]) {
   return current;
 }
 
+// Explicitly counts results, so repeated solves by the same person remain eligible.
+const seasonExtremes=/^(?:请列出|列出|查一下)?\s*(今年|去年|(?:19|20)\d{2}年)\s*(?:全球)?三阶(?:魔方)?(单次最快|平均最快|平均最慢)的?\s*([1-9]\d?|十)\s*(?:个|条|笔)?成绩[。？！?\s]*$/u;
+
 export function isPerformanceRequest(question: string, history: AssistantMessage[]) {
   const resolved = resumeCompetitorSelection(question, history);
-  return !!performancePair(selectedSubject(resolved,history)) || !!comparisonFollowUp(resolved,history) || refersToPair.test(resolved) || !!thresholdRequest(resolved,history);
+  return seasonExtremes.test(resolved) || !!performancePair(selectedSubject(resolved,history)) || !!comparisonFollowUp(resolved,history) || refersToPair.test(resolved) || !!thresholdRequest(resolved,history);
 }
 
 type AnnualScore = {id:string; best:number; rounds:number};
@@ -246,8 +250,45 @@ function publishedAnnualScore(page:PersonResultsPage, id:string, year:number): A
 type ResultsPage = {
   event?: string; type?: string; year?: number; page?: number; total?: number;
   country?: string; month?: number; q?: string; gender?: string; group?: string; basis?: string; size?: number;
-  rows?: {rank:number; value:number; compDate:string; attempts:number[]}[];
+  rows?: {rank:number; value:number; compDate:string; attempts:number[]; wcaId?:string; name?:string; compId?:string; compName?:string; iso2?:string}[];
 };
+
+async function seasonExtremesAnswer(year:number, metric:string, limit:number, read:(url:string)=>Promise<ResultsPage>):Promise<AssistantAnswer> {
+  const type=metric.startsWith('单次')?'single':'average';
+  const descending=metric.endsWith('最慢');
+  const url=`https://api.cuberoot.me/v1/wca/all-results?event=333&type=${type}&year=${year}&basis=period&group=result&size=100`;
+  const title=`${year} 年全球三阶${metric}的 ${limit} 个有效成绩`;
+  const unavailable={answer:`暂时无法核实${title}，需要取得该年对应的比赛成绩页。`,sources:[]};
+  const first=await read(url);
+  const total=first.total;
+  if(typeof total!=='number' || !Number.isSafeInteger(total) || total<=0)return unavailable;
+  const lastPage=Math.ceil(total/100);
+  const pages=descending ? [...new Set([Math.floor(Math.max(0,total-limit)/100)+1,lastPage])] : [1];
+  const batch=await Promise.all(pages.map(n=>n===1?first:read(url+'&page='+n)));
+  const entries=[];
+  let previous=0;
+  for(const [k,page] of batch.entries()) {
+    const offset=(pages[k]-1)*100;
+    if(page.page!==pages[k] || page.total!==total || page.size!==100 || page.event!=='333' || page.type!==type ||
+       page.year!==year || page.month!==0 || page.q!=='' || page.country!=='' || page.gender!=='all' ||
+       (page.basis!==undefined && page.basis!=='period') || (page.group!==undefined && page.group!=='result') ||
+       page.rows?.length!==Math.min(100,total-offset))return unavailable;
+    for(const [i,row] of page.rows.entries()) {
+      if(row.rank!==offset+i+1 || !Number.isSafeInteger(row.value) || row.value<=0 || row.value<previous ||
+         !row.compDate?.startsWith(year+'-') || !row.name || !row.compName || !row.compId || !row.wcaId)return unavailable;
+      previous=row.value;
+      const values=type==='single'?row.attempts:[row.value];
+      if(!Array.isArray(values) || !values.includes(row.value) || values.some(v=>!Number.isSafeInteger(v) || (v>0 && v<row.value)))return unavailable;
+      for(const v of values)if(v>0)entries.push({value:v,name:row.name,id:row.wcaId,comp:row.compName,compId:row.compId,date:row.compDate,country:row.iso2??''});
+    }
+  }
+  const selected=entries.sort((a,b)=>descending?b.value-a.value:a.value-b.value).slice(0,limit);
+  // An unseen round cannot contain an attempt faster than its best attempt.
+  if(!selected.length || (!descending && total>100 && selected.at(-1)!.value>previous))return unavailable;
+  return {answer:title,sources:[{id:'wca:annual-results',title,href:url,read:true}],artifacts:[{kind:'table',title,
+    columns:['成绩','选手','比赛','日期'],rows:selected.map(r=>[formatWcaResult(r.value,'333',type),displayCuberName(r.name,true),r.comp,r.date.slice(0,10)]),
+    cellLinks:selected.map(r=>[null,'/wca/persons/'+encodeURIComponent(r.id),'/wca/comp/'+encodeURIComponent(r.compId),null]),personCountries:selected.map(r=>r.country)}]};
+}
 
 // A sorted prefix is sufficient only if it reaches the cutoff, or exhausts the
 // entire year. Each row contains one round; several of its attempts can count.
@@ -291,6 +332,11 @@ export async function performanceAnswer(question: string, history: AssistantMess
   lookup: (name: string) => ReturnType<typeof findAssistantPeople>, run: QueryRunner = query,
   readPublic?: (url:string)=>Promise<ResultsPage & PersonResultsPage>): Promise<AssistantAnswer | undefined> {
   const yearOf = (period: string) => period === '今年' ? Number(today.slice(0,4)) : period === '去年' ? Number(today.slice(0,4))-1 : Number(period.slice(0,4));
+  const extremes=seasonExtremes.exec(question.trim());
+  if(extremes && readPublic) {
+    const year=yearOf(extremes[1]),limit=extremes[3]==='十'?10:Number(extremes[3]);
+    return seasonExtremesAnswer(year,extremes[2],limit,readPublic).catch(()=>({answer:`暂时无法读取 ${year} 年三阶比赛成绩，无法核实这份榜单。`,sources:[]}));
+  }
   const count = thresholdRequest(question,history);
   if (count) {
     if (!count.period || !count.seconds) return thresholdClarification(count.period,count.seconds);
