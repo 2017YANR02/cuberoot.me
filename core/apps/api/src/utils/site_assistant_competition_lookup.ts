@@ -409,3 +409,29 @@ export async function listedEntryAnswer(request:NonNullable<ReturnType<typeof li
     : label(`上次列出的 ${request.total} 场比赛`,`Previously listed ${request.total} competitions`);
   return {answer:[heading,...lines].join('\n\n'),sources,actions:sources.filter(s=>s.id.includes('registration:')).map(({id,title,href})=>({id,title,href}))};
 }
+
+/** Old exported conversations may retain visible titles and dates but lose destination links. */
+export async function recoverListedEntryIds(question:string, history:readonly {role:string;content:string}[],
+  read:(url:string)=>Promise<any>):Promise<string[]> {
+  if(!/^(?:这些|这几场|这两场)比赛(?:分别|各自)?有哪些项目可以报名[？?。]?$/.test(question.trim()))return [];
+  const previous=history.at(-1);
+  if(previous?.role!=='assistant')return [];
+  const lines=previous.content.split('\n');
+  const header=lines.findIndex(s=>/^比赛\s*\|\s*城市\s*\|\s*日期/.test(s.trim()));
+  if(header<0)return [];
+  const narrative=lines.slice(0,header).join(' ');
+  const entries=lines.slice(header+1).map(line=>line.split('|').map(cell=>cell.trim())).filter(cells=>cells.length>=3 && cells[0] && /^\d{4}-\d{2}-\d{2}/.test(cells[2]));
+  const named=entries.filter(([name])=>narrative.includes(name));
+  const requested=named.length ? named : entries;
+  if(!requested.length || requested.length>12)return [];
+  const [catalog,names]=await Promise.all([read('https://static.cuberoot.me/stats/all_upcoming_comps.json'),read('https://static.cuberoot.me/stats/comp_names_zh.json')]);
+  if(!Array.isArray(catalog))return [];
+  const normalize=(s:string)=>s.replace(/\d{4}|WCA|魔方|\s/gi,'');
+  const ids:string[]=[];
+  for(const [title,,date] of requested){
+    const matches=catalog.filter(entry=>entry.start_date===date.slice(0,10) && [entry.name,names?.[entry.name]].some(name=>typeof name==='string' && normalize(name)===normalize(title)));
+    if(matches.length!==1 || typeof matches[0].id!=='string')return [];
+    ids.push(matches[0].id);
+  }
+  return ids;
+}

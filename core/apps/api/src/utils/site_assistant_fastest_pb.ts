@@ -15,7 +15,7 @@ export function fastestPbMetrics(question: string): Metric[] | undefined {
   if (!/最快|最短|\bfastest\b|\bquickest\b/i.test(q)) return;
   // Consume the entire request. A named event, season, training log, rank or
   // second task cannot be answered from all-time official personal bests.
-  const rest = q.replace(/个人最佳|个人纪录|到目前为止|迄今|目前|现在|官方|所有|全部|各个|各项|哪个|哪一|哪项|哪种|哪一个|什么|这个|里面|表里|表中|上表|表格|这张表|这份表|刚才的表|项目|魔方|用时|时间|成绩|最快|最短|单次|平均|分别|多少|几秒|请问|告诉我|帮我查|查一下|看一下|请|我|自己|本人|我的|是|哪|个|的|和|与|中|里|有|了|呢|在|秒|一次|一把|还原|求|想知道|告诉|当中|当|最好|\b(?:what's|wca|pbs?|prs?|what|which|is|are|was|my|the|fastest|quickest|official|personal|best|times?|results?|singles?|averages?|events?|across|all|in|of|and|table|this|from)\b|[\s，,、。.!?？']/gi, '');
+  const rest = q.replace(/个人最佳|个人纪录|个人|到目前为止|迄今|目前|现在|官方|所有|全部|各个|各项|哪个|哪一|哪项|哪种|哪一个|什么|这个|里面|表里|表中|上表|表格|这张表|这份表|刚才的表|项目|魔方|用时|时间|成绩|最快|最短|单次|平均|分别|多少|几秒|请问|告诉我|帮我查|查一下|看一下|请|我|自己|本人|我的|是|哪|个|的|和|与|中|里|有|了|呢|在|秒|一次|一把|还原|求|想知道|告诉|当中|当|最好|\b(?:what's|wca|pbs?|prs?|what|which|is|are|was|my|the|fastest|quickest|official|personal|best|times?|results?|singles?|averages?|events?|across|all|in|of|and|table|this|from)\b|[\s，,、。.!?？']/gi, '');
   if (rest) return;
   const average = /平均|\baverages?\b/i.test(q);
   if (average && /单次|\bsingles?\b/i.test(q)) return ['single','average'];

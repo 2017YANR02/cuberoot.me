@@ -4,24 +4,32 @@ import { executeAnalysis, type AnalysisRows } from './site_assistant_analysis_db
 import { assistantDeadline, assistantFailureCode, assistantStage, AssistantFailure } from './site_assistant_diagnostics.js';
 import { publicReadCache } from './site_assistant_public_queries.js';
 
+import { localRankingSnapshot, snapshotWinLeaders } from './site_assistant_ranking_snapshot.js';
+
 type Window = { from:string; to:string };
 const rollingMonths = /(?:最近|近|过去|此前)\s*(1[0-2]|[1-9一二两三四五六七八九]|十[一二]?)\s*个?月(?:里|内)?|\b(?:past|last|preceding)\s+(1[0-2]|[1-9]|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+months?\b/gi;
 const monthsByName: Record<string,number> = {一:1,二:2,两:2,三:3,四:4,五:5,六:6,七:7,八:8,九:9,十:10,十一:11,十二:12,
   one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12};
 
 /** Accept only a complete, global 3x3 win-count question. Other scopes need the planner. */
-export function recentChampionWindow(question:string,today:string):Window|undefined {
-  const q=question.normalize('NFKC').toLowerCase().replace(/×/g,'x');
+export function recentChampionWindow(question:string,today:string,previous?:string):Window|undefined {
+  let q=question.normalize('NFKC').toLowerCase().replace(/×/g,'x');
+  if(previous && /^make that /i.test(q))q=q.replace(/^make that /,'last ');
   const periods=[...q.matchAll(rollingMonths)];
   if(periods.length!==1)return;
   const period=periods[0];
-  const request=q.replace(period[0],' ').replace(/^(?:(?:请问|请|帮我|最近)\s*)+/,'');
+  let request=q.replace(period[0],' ').replace(/^(?:(?:请问|请|帮我|最近)\s*)+/,'');
   const event=/三阶\s*(?:魔方\s*)?(?:速拧)?|\b3x3(?:x3)?\b/i;
-  if(!event.test(request) || !/夺冠|冠军|\b(?:won|wins?|titles?|championships)\b/.test(request)
-    || !/最多|\bmost\b/.test(request) || !/谁|哪(?:个|位)|\b(?:who|which)\b/.test(request))return;
+  if(previous && recentChampionWindow(previous,today) && (
+      /^(?:(?:范围|收窄到|改查|还是看|刚才|项目|和|口径沿用|次数|如果|把|将|窗口|区间|缩成|改成|换成|同一口径|再看|全球|三阶|的|冠军|场数|第一|榜首|还是|谁)|[\s\p{P}])+$/u.test(request.trim()) || !request.replace(/\b(?:keep(?:ing)?|using|with|the|same|previous|event|ranking|window|and|instead)\b/g,'').replace(/[\s\p{P}]/gu,''))) {
+    request='三阶夺冠最多的是谁';
+  }
+  if(!event.test(request) || !/夺冠|冠军|赢下|\b(?:won|wins?|titles?|championships)\b/.test(request)
+    || !/最多|最高|榜首|排第一|场数第一|第一名|\bleads?\b|\bmost\b/.test(request) || !/谁|哪(?:个|位)|\b(?:who|which)\b/.test(request))return;
   const residual=request.replace(event,' ')
+    .replace(/同次数的人都要|有并列也列出|想知道次数|多少次|冠军数|冠军榜|正式|赢下|第一名|魔友|只统计|冠军场数|决赛|场数|最多场|最高|排第一|第一|人里|拿下|拿得|拿|只|场/g,'')
     .replace(/在全球范围内|世界范围内|全球|官方比赛|正式比赛|比赛|赛事|夺冠|冠军|获胜|最多|次数|选手|运动员|哪(?:个|位)|拿到|获得|赢得|统计|是谁|谁|的|人|在|中|里|是|了|有/g,'')
-    .replace(/\b(?:who|which|cuber|competitor|person|won|has|had|the|most|wins?|titles?|championships|in|at|for|during|over|worldwide|wca|official|competitions?|events?|did|win|got|scored|finals?|speedsolving|times?)\b/g,'')
+    .replace(/\b(?:who|which|cuber|competitor|person|won|has|had|the|most|wins?|titles?|championships|in|at|for|during|over|worldwide|wca|official|competitions?|events?|did|win|got|scored|finals?|if|you|count|leads?|speedsolving|times?)\b/g,'')
     .replace(/[\s\p{P}]/gu,'');
   if(residual)return;
   const token=period[1] ?? period[2];
@@ -71,8 +79,11 @@ export async function recentChampionAnswer(window:Window,lang:'zh'|'en',signal:A
   const result=await assistantDeadline(()=>read(()=>{
     const deadline=AbortSignal.timeout(5_000);
     return assistantDeadline(()=>executeAnalysis({sql:recentWinsSql,params:[window.from,window.to],datasets:['results','competitions','persons']},deadline),deadline);
-  }),signal).catch(error=>{
+  }),signal).catch(async error=>{
     signal.throwIfAborted();
+    const snapshot=await localRankingSnapshot();
+    signal.throwIfAborted();
+    if(snapshot && window.from<=snapshot.importedAt.slice(0,10)) return snapshotWinLeaders(snapshot,window.from,window.to);
     throw new AssistantFailure(assistantFailureCode(error)==='timeout' || error?.code==='57014' ? 'timeout' : 'source_unavailable');
   });
   const {rows,importedAt}=result;
