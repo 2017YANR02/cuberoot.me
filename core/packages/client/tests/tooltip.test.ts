@@ -2,6 +2,7 @@
 import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
+import { ClearButton } from '@cuberoot/timer-ui/clear-button';
 import { Tooltip } from '@/components/Tooltip';
 
 it('waits for a sustained hover, cancels a pending tooltip and opens help immediately on touch click', async () => {
@@ -117,5 +118,22 @@ it('keeps overflow-only labels conditional and portals inside fullscreen content
     host.remove();
     if (fullscreen) Object.defineProperty(document, 'fullscreenElement', fullscreen);
     else Reflect.deleteProperty(document, 'fullscreenElement');
+  }
+});
+
+it('describes inline clear buttons on focus and leaves the standalone close button quiet', async () => {
+  const host = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(host);
+  try {
+    for (const variant of ['inline', 'standalone'] as const) {
+      await act(async () => root.render(createElement(ClearButton, {
+        key: variant, variant, ariaLabel: 'Clear', onClick() {},
+      })));
+      await act(async () => host.querySelector('button')!.focus());
+      expect(document.querySelector('[role="tooltip"]')?.textContent).toBe(variant === 'inline' ? 'Clear' : undefined);
+    }
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
   }
 });
