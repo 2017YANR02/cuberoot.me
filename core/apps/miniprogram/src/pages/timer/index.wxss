@@ -170,7 +170,7 @@
     --nt-settings-actions-space: 104px;
     width: min(780px, calc(100% - var(--nt-settings-actions-space)));
     margin-right: max(var(--nt-settings-actions-space), calc((100% - 780px) / 2));
-    padding-top: max(16px, env(safe-area-inset-top));
+    padding-top: max(28px, env(safe-area-inset-top));
   }
   .nt-settings-picker { display: none; }
   .nt-settings-rail { grid-area: 1 / 1; display: block; min-width: 0; min-height: 0; margin-top: calc(54px + env(safe-area-inset-top)); }
@@ -419,7 +419,7 @@
 /* The host's reported window height can be slightly smaller than its WebView. */
 .native-timer--solo { min-height: 0; height: calc(100vh - 50px - env(safe-area-inset-bottom)); padding: 0; overflow-y: auto; }
 .native-timer--solo .nt-solo-stage,
-.native-timer--solo .nt-solo-footer { box-sizing: border-box; width: 100%; max-width: 960px; margin-inline: auto; }
+.native-timer--solo .nt-solo-footer { box-sizing: border-box; width: 100%; }
 .native-timer--solo .nt-toolbar { flex: 0 0 auto; width: calc(100% - 8px); max-width: 420px; min-height: 56px; align-items: center; }
 .native-timer--solo .nt-tool { min-height: 44px; height: 44px; font-size: 13px; font-weight: 400; }
 .native-timer--solo .nt-tool .nt-icon { width: 18px; height: 18px; }

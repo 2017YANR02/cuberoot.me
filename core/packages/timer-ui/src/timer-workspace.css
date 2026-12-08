@@ -16,7 +16,9 @@
   min-width: 0;
   min-height: 0;
 }
-.timer-workspace[data-fit-viewport]:not([data-fold-axis], [data-panel-open], [data-recap-open]):not(:has(.solver-panel[data-open='true'])) {
+.timer-workspace:not([data-fold-axis]) > .timer-solo-topbar:not([data-use-top-bar]) {
+  box-sizing: border-box;
+  width: 100%;
   max-width: 960px;
   margin-inline: auto;
 }
