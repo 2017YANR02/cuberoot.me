@@ -5010,7 +5010,7 @@ export default class HandsRig extends THREE.Group {
           const home = [pose.curl[0], pose.curl[1], pose.curl[2], pose.splay, 0, 0, 0, 0];
           const returning = h.flickDecay > 0 ? 1 - h.flickDecay
             : h.reachTarget === 0 && rawAbs > 0 ? 1 : 0;
-          const p = sliceIndexPose(rawAbs * 180 / Math.PI, returning, h.reachT, home, TOP_PUSH);
+          const p = sliceIndexPose(rawAbs * 180 / Math.PI, returning, h.reachT, home, TOP_PUSH, order);
           [c1, c2, c3] = p;
           splay = p[3] * sideSign;
           twist = ((pose.twist ?? 0) + p[4]) * sideSign;
