@@ -1075,6 +1075,9 @@ impl CrossSolverWasm {
         if variant == 0 {
             return self.cross.get_stats(&alg, &ROTS);
         }
+        if (5..=8).contains(&variant) {
+            return ROTS.iter().map(|rot| self.xcross().half_solutions(&alg, rot, (variant - 5) as usize, 0, 1, |_| {})).collect();
+        }
         let max_v = (variant.min(4) - 1) as usize; // 1→0(xc) .. 4→3(xxxxc)
         let all = self.xcross().get_stats_small(&alg, &ROTS, max_v);
         let off = max_v * 6;
@@ -1086,6 +1089,9 @@ impl CrossSolverWasm {
     pub fn solve_face(&self, scramble: &str, variant: u32, face: u32) -> u32 {
         let alg = string_to_alg(scramble);
         let rot = [ROTS[(face as usize).min(5)]];
+        if (5..=8).contains(&variant) {
+            return self.xcross().half_solutions(&alg, rot[0], (variant - 5) as usize, 0, 1, |_| {});
+        }
         if variant == 0 {
             return self.cross.get_stats(&alg, &rot)[0];
         }
@@ -1137,6 +1143,25 @@ impl CrossSolverWasm {
                     (m, String::new())
                 })
                 .collect();
+            return sols_json(len, &items);
+        }
+        if (5..=8).contains(&variant) {
+            use crate::xcross_solver::HalfFilter;
+            // The half-slot menu sends required full-slot bits, extra slot (4 = any), and piece kind.
+            let filter = if combo.is_empty() { HalfFilter::default() } else {
+                let mut fields = combo.split(':').map(|s| s.parse::<u8>().ok());
+                match (fields.next(), fields.next(), fields.next(), fields.next()) {
+                    (Some(Some(fixed)), Some(Some(slot @ 0..=4)), Some(Some(piece)), None) =>
+                        HalfFilter { fixed, target: (slot < 4).then_some(slot as usize), piece },
+                    _ => return sols_json(u32::MAX, &[]),
+                }
+            };
+            let mut items = Vec::new();
+            let len = self.xcross().half_solutions_filtered(&alg, rot, (variant - 5) as usize, extra, cap.max(1), filter, |path| {
+                let m = fmt_moves(rot, path);
+                emit_sol(on_sol, &m, "", path.len());
+                items.push((m, String::new()));
+            });
             return sols_json(len, &items);
         }
         let k = (variant.min(4)) as usize; // 1..=4 槽
