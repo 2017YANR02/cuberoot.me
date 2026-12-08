@@ -1,7 +1,7 @@
 import {expect,it,vi} from 'vitest';
 import {answerSiteQuestion,canReadPublicResult} from '../src/utils/site_assistant.js';
 import {firstCompetitionGuide} from '../src/utils/site_assistant_wca_faq.js';
-import {personalRankRequest} from '../src/utils/site_assistant_scope.js';
+import {namedBestWithWorldRanks,personalRankRequest} from '../src/utils/site_assistant_scope.js';
 import {asksForWorldRecordRecon,worldRecordReconRequest} from '../src/utils/site_assistant_record_recon.js';
 import {upcomingDirectoryRequest} from '../src/utils/site_assistant_competition_lookup.js';
 
@@ -78,4 +78,27 @@ it('keeps a reconstruction in scope only for questions it covers',()=>{
   expect(worldRecordReconRequest('分析当前三阶单次世界纪录和我上次成绩的差距')).toBeUndefined();
   expect(worldRecordReconRequest('复盘2019年的三阶单次WR')).toBeUndefined();
   expect(worldRecordReconRequest('这把用什么方法？')).toBeUndefined();
+});
+
+it('keeps both current PBs and world ranks together without dropping narrower constraints',()=>{
+  const q='耿暄一的三阶个人最好单次和平均各是多少？请给出对应世界排名和数据来源。';
+  expect(namedBestWithWorldRanks(q)).toEqual({name:'耿暄一',event:'333',view:'records'});
+  expect(canReadPublicResult({question:q,provider:'bailian',thinking:'fast',history:[]})).toBe(true);
+  for (const other of [q.replace('世界排名','全国排名'),q.replace('个人最好','去年年底的个人最好'),q+'也列出每次比赛。'])
+    expect(namedBestWithWorldRanks(other)).toBeUndefined();
+});
+
+it.each([2,null])('retains both results, available ranks and their profile citation (average rank %s)',async rank=>{
+  const name='Xuanyi Geng (耿暄一)', wcaId='2023GENG02';
+  const answer=await ask('耿暄一的三阶个人最好单次和平均各是多少？请给出对应世界排名和数据来源。',async input=>{
+    const url=new URL(String(input));
+    if (url.pathname.endsWith('/search/persons')) return Response.json({result:[{name,wca_id:wcaId,country_iso2:'CN'}]});
+    if (url.pathname.endsWith('/person-page')) return Response.json({profile:{person:{name,country_iso2:'CN'},personal_records:{333:{single:{best:251,world_rank:1},average:{best:367,world_rank:rank}}}}});
+    if (url.pathname.endsWith('/meta')) return Response.json({lastImportedAt:'2026-12-07'});
+    return Response.json([]);
+  });
+  expect(answer.answer).toContain('单次 2.51（世界第 1 名）');
+  expect(answer.answer).toContain(rank?'平均 3.67（世界第 2 名）':'平均 3.67（暂无世界排名）');
+  expect(answer.sources).toMatchObject([{href:'/wca/persons/'+wcaId,read:true}]);
+  expect(answer.artifacts).toMatchObject([{rows:[['三阶','2.51','1','3.67',rank?'2':'—']]}]);
 });

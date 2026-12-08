@@ -94,7 +94,7 @@ import { publicCountRequest } from './site_assistant_competition_scope.js';
 import { publicCountAnswer } from './site_assistant_competition_count.js';
 import { describeAnalysis, runAnalysisQuery } from './site_assistant_analysis_db.js';
 import { fastestPbSummary, ownFastestPbMetrics, ownRecordOverview } from './site_assistant_fastest_pb.js';
-import { personalRankRequest, personalBestRequest, assistantAttendanceScope, applyAttendanceScope, attendanceScopeError, attendanceRequiresAnalysis } from './site_assistant_scope.js';
+import { personalRankRequest, personalBestRequest, namedBestWithWorldRanks, assistantAttendanceScope, applyAttendanceScope, attendanceScopeError, attendanceRequiresAnalysis } from './site_assistant_scope.js';
 import { championListPresentation, assistantPresentationContract, assistantPresentationInstruction, assistantPresentationViolation, assistantJsonAnswer, assistantLocalTailBoundary, assistantPlanSupplement } from './site_assistant_presentation.js';
 import { assistantContextFollowUpCall, assistantContextPeople, assistantContextSources, rememberQueryScope, rememberAssistantContext, rememberAssistantConversation, resolveAssistantSnapshotAnswer, type AssistantContext, type AssistantObservation } from './site_assistant_context.js';
 import { assistantTrainingLinkMode, ASSISTANT_MODE_DESTINATIONS, resolveAssistantTime, SITE_ASSISTANT_ANSWER_MAX_LENGTH, isAssistantSourceHref, type AssistantProvider, type AssistantThinkingMode, type AssistantStreamEvent, type AssistantAnswer, type AssistantSource, type AssistantTable, type AssistantMessage, type AssistantImage } from '@cuberoot/shared/site-assistant';
@@ -218,6 +218,8 @@ function pairedPersonalBests(question:string) {
 }
 
 function overviewPerson(question:string) {
+  const records=namedBestWithWorldRanks(question);
+  if(records) return records;
   const q=question.trim().replace(/[。.？！!?]+$/u,'');
   const progress=/^(?:看看|帮我看看|能列出)([\p{Script=Han}]{2,8}?)(?:的)?三阶(?:成绩是怎么进步的|单次和平均的进步过程[，,]给出起点和最近的\s*PB|个人最好成绩的变化吗)$/iu.exec(q)?.[1]
     ?? /^show me ([a-z -]+)[’']s progress in 3x3$/i.exec(q)?.[1]
@@ -1606,6 +1608,15 @@ export async function answerSiteQuestion(
       const clarification=clarifyCompetitor(people,name,question,lang);
       if (clarification) return withContext(clarification);
       const matches=people.evidence as {wcaId:string;match:string}[];
+      if(matches.length===1 && ['exact','id'].includes(matches[0].match) && subject.view==='records') {
+        const call={tool:'person' as const,wcaId:matches[0].wcaId,event:subject.event,rankings:true,rankRegion:'world' as const,progress:false};
+        await emit?.({type:'status',status:{phase:'querying',tool:'person'}});
+        const data=await assistantStage('tool',()=>runDataTool(call,lang,read),0,call.tool);
+        if(data.factualSummary && data.sources[0]?.read) {
+          observations.push({call,result:data});
+          return withContext({answer:data.factualSummary+' [['+data.sources[0].id+']]',sources:data.sources,artifacts:data.artifacts});
+        }
+      }
       if(matches.length===1 && matches[0].match==='exact' && subject.view==='recons') {
         const call={tool:'recons' as const,wcaId:matches[0].wcaId,event:'333',limit:3};
         await emit?.({type:'status',status:{phase:'querying',tool:'recons'}});
@@ -3140,12 +3151,11 @@ export async function answerSiteQuestion(
         if (reason==='mechanics_proof_conflict' && verifiedOpening) return withContext({answer:verifiedOpening+'\n\n'+(lang==='en'?'The additional requests could not be independently verified.':'其余要求尚未核实。'),sources:[]});
         const missingItems=reason?.match(/^request_items_missing:([\d,]+)$/);
         if(missingItems) {
-          const numbers=missingItems[1];
+          const pending=missingItems[1].split(',').map(n=>requirements[Number(n)-1]).filter(Boolean).join(' / ');
           if (verifiedOpening) {
-            const pending=numbers.split(',').map(n=>requirements[Number(n)-1]).join(' / ');
             return withContext({answer:verifiedOpening+'\n\n'+(lang==='en'?'Remaining requests not independently verified: ':'其余要求尚未核实：')+pending,sources:[]});
           }
-          return withContext({answer:lang==='zh' ? '未能逐项核实这次请求。仍待回答的项目编号为 '+numbers+'。' : 'I could not verify coverage of every request. Outstanding item numbers: '+numbers+'.',sources:[],artifacts:[]});
+          return withContext({answer:lang==='zh' ? '暂时无法核实以下请求：'+pending : 'I could not verify the following requests: '+pending,sources:[],artifacts:[]});
         }
         if(reason==='duration_limit_exceeded' || reason?.startsWith('plan_') || reason?.startsWith('presentation_')) throw new AssistantFailure('model_output_invalid');
         return withContext({answer:{zh:'现有证据未能支持可靠结论，暂时无法确认。',en:'The available evidence does not support a reliable conclusion yet.'}[lang],sources:[],artifacts:[]});
