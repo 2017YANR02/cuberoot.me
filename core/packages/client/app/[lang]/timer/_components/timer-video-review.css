@@ -9,13 +9,40 @@
 
 .camera-timed-capture ~ .review-capture-options .timer-sync-action { display: none; }
 .review-capture-options { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; }
+/* Keep connection actions and alternate sources on their own centered rows. */
+.timer-video-review[data-source="record"] .video-recon-page:not([data-viewfinder]) .review-capture-options {
+  flex-basis: 100%;
+}
+.timer-video-review .review-capture-options .timer-video-source-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.timer-video-review .review-capture-options .timer-video-source-action {
+  flex: 0 1 auto;
+}
+.settings-dialog:has(.timer-video-dialog .timer-video-review[data-source="record"] .video-recon-error):not(:has([data-viewfinder], [data-review-results])) {
+  width: min(100%, 40rem);
+}
+.timer-video-review[data-source="record"] .video-recon-camera-layout .video-recon-error {
+  justify-items: center;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
 [data-viewfinder] .review-capture-options { display: contents; pointer-events: none; }
 [data-viewfinder] .review-capture-options > * { pointer-events: auto; }
 [data-viewfinder] .review-capture-options .timer-video-source-actions { display: flex; gap: 4px; }
-.timer-video-review[data-source] [data-viewfinder] .review-capture-options .timer-video-source-action {
-  position: static; transform: none; margin: 0;
+.timer-video-review[data-source] [data-viewfinder] .review-capture-options .timer-video-source-actions > .timer-video-source-action {
+  position: static; justify-content: center; flex: 0 0 44px; transform: none; margin: 0;
 }
-[data-viewfinder]:has(.camera-format-sheet[data-open="true"]) .review-capture-options { visibility: hidden; }
+[data-viewfinder]:has(.camera-format-sheet[data-open="true"]) :is(.review-capture-options, .camera-zooms) {
+  visibility: hidden;
+}
+@container timer-viewfinder (orientation: landscape) and (max-height: 26rem) {
+  [data-viewfinder]:has(.camera-format-sheet[data-open="true"]) :is(button[data-shutter], .camera-format-trigger) {
+    visibility: hidden;
+  }
+}
 /* The switch shares the shutter centerline, independent of the toolbar above. */
 [data-viewfinder] .review-capture-options .timer-video-source-actions {
   position: absolute;
@@ -34,6 +61,12 @@
   transform: translateY(50%);
   max-width: calc(50% - 58px - env(safe-area-inset-right));
 }
+@container timer-viewfinder (orientation: portrait) {
+  .timer-video-review [data-viewfinder] .camera-zooms {
+    bottom: max(calc(var(--camera-shutter-bottom) + clamp(29px, 6cqmin, 40px) + 8px),
+      calc((100cqh - 100cqw / var(--camera-aspect)) / 2 + 10px));
+  }
+}
 @container timer-viewfinder (max-width: 410px) {
   .review-capture-options .timer-video-scramble-toggle { flex-direction: column; gap: 2px; }
   .review-capture-options .bool-toggle-label { white-space: normal; }
@@ -43,7 +76,7 @@
     bottom: 50%; width: 72px; flex-direction: column; gap: 2px;
   }
   .review-capture-options .bool-toggle-label { white-space: normal; }
-  .timer-video-review [data-viewfinder] {
+  [data-viewfinder] .video-recon-source-panel {
     --camera-shutter-right: max(calc(env(safe-area-inset-right) + 136px), 15cqw);
   }
 }

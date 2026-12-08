@@ -317,10 +317,11 @@ export function VideoSolveAnalysis({ scramble, steps, measured, fps, clockFps, s
           ))}
         </div>
       </details>}
-      {shareButton}
       <ReconNotationToolbar view={view} canSolve={canSolve} onChange={view => setSelectedView({ observation, view })}
         formattedText={clipboard} sourceText={sourceText} copyKey={view === 'source' ? sourceText : clipboard}
-        imageRef={imageRef} imageName="video-recon" onEdit={editing ? undefined : () => setEdit({ result, text: solution, timeline })} />
+        imageRef={imageRef} imageName="video-recon" onEdit={editing ? undefined : () => setEdit({ result, text: solution, timeline })}>
+        {shareButton}
+      </ReconNotationToolbar>
       {view === 'recon' && editing && <div className="recon-caption-editor">
         <label className="sr-only" htmlFor={editorId + 'sim-alg'}>{t('编辑复盘', 'Edit reconstruction')}</label>
         <div inert={editing.saving}>

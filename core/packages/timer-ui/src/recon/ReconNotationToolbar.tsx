@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Copy, Download, Pencil } from 'lucide-react';
 import LiquidGlassChips from '../LiquidGlassChips';
 import { CopySuccessIcon } from '../CopySuccessIcon';
@@ -24,7 +24,7 @@ export function ReconNotationViewSelector({ view, onChange, canSolve, tr }: {
       ariaLabel={tr({ zh: '复盘展示方式', en: 'Reconstruction view' })} />;
 }
 
-export function ReconNotationToolbar({ view, onChange, canSolve, formattedText, sourceText, copyKey, downloadImage, className, onEdit, tr }: {
+export function ReconNotationToolbar({ children, view, onChange, canSolve, formattedText, sourceText, copyKey, downloadImage, className, onEdit, tr }: {
   view: NotationView;
   onChange: (view: NotationView) => void;
   canSolve: boolean;
@@ -34,6 +34,7 @@ export function ReconNotationToolbar({ view, onChange, canSolve, formattedText, 
   downloadImage?: (style: ReconImageStyle | 'both', font: ReconImageFont) => Promise<void>;
   tr: (labels: { zh: string; en: string }) => string;
   className?: string;
+  children?: ReactNode;
   onEdit?: () => void;
 }) {
   const { feedback, copy } = useClipboardFeedback(copyKey, browserClipboardTransport);
@@ -58,6 +59,7 @@ export function ReconNotationToolbar({ view, onChange, canSolve, formattedText, 
         </button>
       )}</Tooltip>}
     </>}
+    {children}
   </div>;
 }
 

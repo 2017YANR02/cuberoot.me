@@ -22,8 +22,9 @@ function TimerEntry() {
   useEffect(() => listenForMiniProgramTabSession('timer'), []);
   const params = useSearchParams();
   const video = params.get('video');
-  if (video && video !== 'review') return <SharedVideoReview key={video} id={video} />;
   if (video === 'review') return <EmbeddedVideoReview />;
+  // SoloView owns the boolean camera-dialog state on the timer itself.
+  if (video && video !== 'true' && video !== 'false') return <SharedVideoReview key={video} id={video} />;
   return <TimerPracticeUrlProvider><TimerBootstrap /></TimerPracticeUrlProvider>;
 }
 

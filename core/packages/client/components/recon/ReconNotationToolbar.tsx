@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useLayoutEffect, useRef, useState, type ReactElement, type RefObject } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode, type RefObject } from 'react';
 import dynamic from 'next/dynamic';
 import { CopySuccessIcon } from '@/components/CopySuccessIcon';
 import { Copy, Download, Ellipsis, Pencil } from '@app-foundation/icons/lucide';
@@ -25,7 +25,7 @@ type DetailActions = {
   renderShare?: (onOpenChange: (open: boolean) => void) => ReactElement;
 };
 
-export function ReconNotationToolbar({ view, onChange, canSolve, formattedText, sourceText, copyKey, imageRef, imageName, className, onEdit, detailActions }: {
+export function ReconNotationToolbar({ children, view, onChange, canSolve, formattedText, sourceText, copyKey, imageRef, imageName, className, onEdit, detailActions }: {
   view: NotationView;
   onChange: (view: NotationView) => void;
   canSolve: boolean;
@@ -35,6 +35,7 @@ export function ReconNotationToolbar({ view, onChange, canSolve, formattedText, 
   imageRef: RefObject<HTMLDivElement | null>;
   imageName: string;
   className?: string;
+  children?: ReactNode;
   onEdit?: () => void;
   detailActions?: DetailActions;
 }) {
@@ -71,6 +72,7 @@ export function ReconNotationToolbar({ view, onChange, canSolve, formattedText, 
         </button>
       )}</Tooltip>}
     </>}
+    {children}
   </div>;
 }
 

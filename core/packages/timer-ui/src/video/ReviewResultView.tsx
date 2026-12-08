@@ -115,11 +115,7 @@ export function ReviewResultView({ shareAction, actions, result, inferredScrambl
     </div>}
     <section className="video-recon-result-notation" aria-label={tr({zh: '复盘结果', en: 'Reconstruction'})}>
       <div className="installed-review-tools">
-      <div className="video-recon-actions">{actions}{shareAction?.(() => ({
-        text, scramble, captionHeader: header ?? '', timeline, openingMs: result.openingMs,
-        rawMoves: result.rawMoves ?? [], rawScramble: result.rawScramble ?? result.scramble,
-        cubeReplay: replay && { ...replay, views: { '': openingView } },
-      }), JSON.stringify([text, scramble, selected?.grip, crossMode]))}</div>
+      {actions && <div className="video-recon-actions">{actions}</div>}
       <ReconNotationToolbar view={view} onChange={setView} tr={tr} canSolve={!!result.scramble} sourceText={source}
         formattedText={formatted} copyKey={view === 'source' ? source : formatted} onEdit={edit === undefined ? () => { setView('recon'); setEdit(text); setError(''); } : undefined}
         downloadImage={async (style, font) => {
@@ -132,7 +128,13 @@ export function ReviewResultView({ shareAction, actions, result, inferredScrambl
             anchor.click();
             setTimeout(() => URL.revokeObjectURL(anchor.href), 0);
           }
-        }} /></div>
+        }}>
+        {shareAction?.(() => ({
+          text, scramble, captionHeader: header ?? '', timeline, openingMs: result.openingMs,
+          rawMoves: result.rawMoves ?? [], rawScramble: result.rawScramble ?? result.scramble,
+          cubeReplay: replay && { ...replay, views: { '': openingView } },
+        }), JSON.stringify([text, scramble, selected?.grip, crossMode]))}
+      </ReconNotationToolbar></div>
       {view === 'source' && <ReconSourceText text={source} label={tr({zh: '复盘原文', en: 'Reconstruction source'})} />}
       {view === 'solver' && <Suspense><StageSolver scramble={scramble} lang={language} compact allowProgressiveReveal inlineSolutions /></Suspense>}
       {view === 'recon' && edit !== undefined && <div className="recon-caption-editor">

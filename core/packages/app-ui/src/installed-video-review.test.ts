@@ -38,7 +38,7 @@ it.each(['Choose video', 'Record'])('smooths native progress from %s and renders
       return { poster, stopAnchor: enabled ? { x: .9, y: .5 } : undefined, recordingStartedAt: enabled ? performance.timeOrigin : undefined, source: enabled ? 'camera' : 'library', useScramble: enabled, id: 'clip', url: 'capacitor://localhost/clip.mov', duration: 4.7, fps: 30, width: 640, height: 360 }; }),
     thumbnails: vi.fn(async () => []), uploadMovie: upload, reconstruct, release: vi.fn(async () => {}),
   };
-  const button = (label: string) => [...document.querySelectorAll('button')].find(el => el.textContent === label)!;
+  const button = (label: string) => [...document.querySelectorAll('button')].find(el => el.textContent === label || el.getAttribute('aria-label') === label)!;
   const open = (key: number) => act(async () => root.render(createElement(InstalledTimerVideoReview, {
       shareTransport: { origin: 'https://cuberoot.me', apiUrl: path => 'https://api.cuberoot.me' + path, fetcher: reserve, token: () => 'test-token', copy: copyLink },
       key, language: 'en', origin: 'https://cuberoot.me', scramble: "L L' F U", appearance: null,
@@ -95,7 +95,7 @@ it.each(['Choose video', 'Record'])('smooths native progress from %s and renders
     await act(async () => button('Share review and original video').click());
     expect(upload).toHaveBeenCalledWith(session, 'clip', 'https://api.cuberoot.me/v1/timer/video-shares/v_123456789abc/movie', 'test-token');
     expect(copyLink).toHaveBeenCalledWith('https://cuberoot.me/timer?video=v_123456789abc');
-    await act(async () => button('Share review and original video').click());
+    await act(async () => button('Share link copied').click());
     expect(reserve).toHaveBeenCalledTimes(1);
     expect(upload).toHaveBeenCalledTimes(1);
     const bluetooth = document.querySelector('[aria-label="Smart cube reconstruction"]');
