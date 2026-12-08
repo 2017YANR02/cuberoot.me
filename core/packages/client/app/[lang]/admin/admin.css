@@ -210,6 +210,7 @@
 .admin-overview .admin-dashboard__metrics > * { padding: 16px; gap: 8px; }
 .admin-overview .admin-dashboard__metrics strong { font-size: 2rem; }
 .admin-overview .admin-dashboard__grid { gap: 16px; }
+.admin-overview .admin-dashboard__metrics + .admin-dashboard__grid { align-items: stretch; margin-bottom: 16px; }
 .admin-overview .admin-dashboard__panel { padding: 20px; }
 .admin-overview .admin-dashboard__panel > p { margin: 12px 0; }
 .admin-overview .admin-dashboard__empty { min-height: 64px; }
