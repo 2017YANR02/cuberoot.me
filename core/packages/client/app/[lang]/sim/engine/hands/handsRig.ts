@@ -6282,6 +6282,9 @@ export default class HandsRig extends THREE.Group {
         && !seat.gesture.finger2 && h.grip.angleTo(HandsRig._qIdent) < .01 && opposite.grip.angleTo(HandsRig._qIdent) < .01) {
         this.fourContacts.get(h.model)?.clearReverseUpperIndex(this.active?.lastAngle ?? 0);
       }
+      if (order === 3 && frontDownRelay && turn?.layers.length === 2) {
+        this.layerContact(h.model)?.clearSurface({ axis: 'z', layers: turn.layers, angle: turn.lastAngle }, 3, 'thumb');
+      }
       // F3 and F5 belong to the turning face. Unload both pads before F
       // sweeps past them and close towards neutral over its last few degrees.
       const frontClearance = turn?.frontHandoff

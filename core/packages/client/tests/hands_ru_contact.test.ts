@@ -1178,13 +1178,14 @@ describe.runIf(haveBothHands)('R U anticipation with real MANO skin', () => {
             axisVector[group.axis as Axis] = 1;
             const center = target.center.clone().applyAxisAngle(axisVector, angle);
             const normal = target.normal.clone().applyAxisAngle(axisVector, angle);
-            const piece = pieces.find(candidate => {
+            const bearingPieces = pieces.filter(candidate => {
               const offset = new THREE.Vector3().setFromMatrixPosition(candidate.matrix).sub(center)
                 .addScaledVector(normal, 32).applyAxisAngle(axisVector, -angle);
-              return Math.max(Math.abs(offset.x), Math.abs(offset.y), Math.abs(offset.z)) < 32;
+              // A seam grip bears on the shared edge of both adjacent stickers.
+              return Math.max(Math.abs(offset.x), Math.abs(offset.y), Math.abs(offset.z)) <= 32 + 1e-6;
             });
-            expect(piece, label + ' bearing belongs to the moving slab').toBeDefined();
-            const targetContact = measureIndexContact(samples, [piece!], 32 * (1 - cube.instancedRenderer.stickerGap));
+            expect(bearingPieces.length, label + ' bearing belongs to the moving slab').toBeGreaterThan(0);
+            const targetContact = measureIndexContact(samples, bearingPieces, 32 * (1 - cube.instancedRenderer.stickerGap));
             const matching = targetContact.contacts.find(c => new THREE.Vector3(...c.normalCube).dot(normal) > .99);
             witness = matching;
             if (earlyDrive) targetGaps[quarter] = Math.min(targetGaps[quarter] ?? Infinity, matching?.distanceToRectangleU ?? Infinity);
@@ -1728,7 +1729,7 @@ describe.runIf(haveBothHands)('R U anticipation with real MANO skin', () => {
         joint, down: joint.quaternion.clone(),
       })) : [];
       const firstLoadEnd = bottomBackCorner || back ? 45 : 90;
-      const drivingEnd = bottomBackCorner || backRingRelay ? 135 : front && layers.length === 1 && second === 'middle' ? 150 : 180;
+      const drivingEnd = bottomBackCorner || backRingRelay ? 135 : front && second === 'middle' ? 150 : 180;
       const coastTrace = new GestureContactTrace();
       const angles = Array.from({ length: Math.abs(twist) * 90 + 1 }, (_, i) => i);
       if (bottomBackCorner) {
