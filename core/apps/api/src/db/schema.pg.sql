@@ -9649,7 +9649,9 @@ CREATE TABLE workspace_revisions (
 );
 CREATE TABLE workspace_comments (
   id UUID PRIMARY KEY, report_id UUID NOT NULL REFERENCES workspace_reports(id),
-  actor TEXT NOT NULL, name TEXT NOT NULL, body TEXT NOT NULL CHECK(length(body) BETWEEN 1 AND 2000),
+  actor TEXT NOT NULL, name TEXT NOT NULL, images JSONB NOT NULL DEFAULT '[]' CHECK (jsonb_typeof(images) = 'array' AND jsonb_array_length(images) <= 9),
+  image_count INTEGER GENERATED ALWAYS AS (jsonb_array_length(images)) STORED,
+  body TEXT NOT NULL CHECK (char_length(body) <= 2000 AND (body <> '' OR image_count > 0)),
   created_at INTEGER NOT NULL
 );
 CREATE INDEX workspace_comments_report ON workspace_comments(report_id,created_at,id);
@@ -10467,13 +10469,16 @@ ALTER TABLE notification_push_devices
 CREATE TABLE workspace_posts (
   id UUID PRIMARY KEY,
   member_id INTEGER NOT NULL REFERENCES workspace_members(id),
-  kind TEXT NOT NULL CHECK (kind IN ('text', 'help', 'feedback', 'announcement')),
-  title TEXT NOT NULL CHECK (char_length(title) <= 120 AND (title = '') = (kind = 'text')),
-  body TEXT NOT NULL CHECK (char_length(body) BETWEEN 1 AND 5000),
+  kind TEXT NOT NULL CHECK (kind IN ('text', 'help', 'feedback', 'announcement', 'goal')),
+  title TEXT NOT NULL CONSTRAINT workspace_posts_title_kind CHECK (char_length(title) <= 120 AND (title = '') = (kind IN ('text', 'goal'))),
+  images JSONB NOT NULL DEFAULT '[]' CHECK (jsonb_typeof(images) = 'array' AND jsonb_array_length(images) <= 9),
+  image_count INTEGER GENERATED ALWAYS AS (jsonb_array_length(images)) STORED,
+  body TEXT NOT NULL CHECK (char_length(body) <= 5000 AND (body <> '' OR image_count > 0)),
   link TEXT NOT NULL DEFAULT '' CHECK (char_length(link) <= 2000 AND (kind <> 'text' OR link = '')),
   resolved BOOLEAN NOT NULL DEFAULT FALSE CHECK (kind = 'help' OR NOT resolved),
   pinned_at BIGINT CONSTRAINT workspace_posts_pinned_announcement CHECK (pinned_at IS NULL OR kind = 'announcement'),
-  created_at BIGINT NOT NULL
+  created_at BIGINT NOT NULL,
+  CONSTRAINT workspace_posts_plain_goal CHECK (kind <> 'goal' OR (btrim(body) <> '' AND link = '' AND image_count = 0))
 );
 CREATE INDEX workspace_posts_latest ON workspace_posts(created_at DESC, id DESC);
 CREATE INDEX workspace_posts_pinned ON workspace_posts(pinned_at DESC, id DESC) WHERE pinned_at IS NOT NULL;
@@ -10482,7 +10487,9 @@ CREATE TABLE workspace_post_replies (
   id UUID PRIMARY KEY,
   post_id UUID NOT NULL REFERENCES workspace_posts(id) ON DELETE CASCADE,
   member_id INTEGER NOT NULL REFERENCES workspace_members(id),
-  body TEXT NOT NULL CHECK (char_length(body) BETWEEN 1 AND 2000),
+  images JSONB NOT NULL DEFAULT '[]' CHECK (jsonb_typeof(images) = 'array' AND jsonb_array_length(images) <= 9),
+  image_count INTEGER GENERATED ALWAYS AS (jsonb_array_length(images)) STORED,
+  body TEXT NOT NULL CHECK (char_length(body) <= 2000 AND (body <> '' OR image_count > 0)),
   created_at BIGINT NOT NULL
 );
 CREATE INDEX workspace_post_replies_thread ON workspace_post_replies(post_id, created_at, id);

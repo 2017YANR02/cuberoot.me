@@ -1,9 +1,10 @@
+import { rasterImageMime } from '../utils/raster_image.js';
 import { z } from 'zod';
 import type { QueryRunner } from '../db/connection.js';
 
 const idSchema = z.string().uuid();
-const kindSchema = z.enum(['text', 'help', 'feedback', 'announcement']);
-const feedKindSchema = z.enum(['text', 'help', 'feedback', 'announcement', 'update']);
+const kindSchema = z.enum(['text', 'help', 'goal', 'announcement']);
+const feedKindSchema = z.enum(['text', 'help', 'goal', 'feedback', 'announcement', 'update']);
 const linkSchema = z.string().trim().max(2000).refine(value => {
   if (!value) return true;
   try {
@@ -13,18 +14,32 @@ const linkSchema = z.string().trim().max(2000).refine(value => {
     return false;
   }
 });
+export const messageImages = z.array(z.string().max(7 * 1024 * 1024).refine(source => {
+  const comma = source.indexOf(',');
+  const mime = source.slice(0, comma);
+  if (!['data:image/webp;base64', 'data:image/jpeg;base64', 'data:image/png;base64'].includes(mime)) return false;
+  const encoded = source.slice(comma + 1);
+  const bytes = Buffer.from(encoded, 'base64');
+  return bytes.toString('base64') === encoded && mime === `data:${rasterImageMime(bytes)};base64`;
+})).max(9).default([]);
 const postInput = z.object({
   id: idSchema,
   kind: kindSchema,
   title: z.string().trim().max(120).default(''),
-  body: z.string().trim().min(1).max(5000),
+  images: messageImages,
+  body: z.string().trim().max(5000),
   link: linkSchema.default(''),
-}).refine(post => post.kind === 'text' ? !post.title && !post.link : !!post.title);
+}).refine(post => {
+  if (post.kind === 'goal') return !!post.body && !post.title && !post.link && !post.images.length;
+  if (!post.body && !post.images.length) return false;
+  return post.kind === 'text' ? !post.title && !post.link : !!post.title;
+});
 const replyInput = z.object({
   id: idSchema,
   postId: idSchema,
-  body: z.string().trim().min(1).max(2000),
-});
+  images: messageImages,
+  body: z.string().trim().max(2000),
+}).refine(reply => reply.body || reply.images.length);
 const resolutionInput = z.object({ id: idSchema, resolved: z.boolean() });
 const pinInput = z.object({ id: idSchema, pinned: z.boolean() });
 const pageSchema = z.coerce.number().int().min(1).max(10000);
@@ -50,12 +65,12 @@ type Options = {
 
 export function communicationService(query: QueryRunner, { memberId, administrator, memberSource, now, audit, fail }: Options) {
   const avatar = 'u.avatar_url AS avatar,u.avatar_source AS "avatarSource",u.avatar_preset AS "avatarPreset"';
-  const posts = `SELECT p.id::text,p.member_id AS "memberId",m.name,${avatar},p.kind,p.title,p.body,p.link,
+  const posts = `SELECT p.id::text,p.member_id AS "memberId",m.name,${avatar},p.kind,p.title,p.body,p.link,p.image_count AS "imageCount",
     NULL::text AS "workDate",NULL::integer AS "startHour",NULL::integer AS "endHour",p.resolved,
     p.pinned_at IS NOT NULL AS pinned,p.created_at AS "createdAt"
     FROM workspace_posts p JOIN ${memberSource} m ON m.id=p.member_id LEFT JOIN app_users u ON u.id=m.user_id`;
   const reports = `SELECT 'report:' || r.id::text AS id,r.member_id AS "memberId",m.name,${avatar},
-    'update'::text AS kind,''::text AS title,r.payload->>'progress' AS body,r.payload->>'resultUrl' AS link,
+    'update'::text AS kind,''::text AS title,r.payload->>'progress' AS body,r.payload->>'resultUrl' AS link,0 AS "imageCount",
     r.work_date::text AS "workDate",(r.payload->>'startHour')::integer AS "startHour",
     (r.payload->>'endHour')::integer AS "endHour",FALSE AS resolved,FALSE AS pinned,r.updated_at::bigint * 1000 AS "createdAt"
     FROM workspace_reports r JOIN ${memberSource} m ON m.id=r.member_id LEFT JOIN app_users u ON u.id=m.user_id
@@ -85,6 +100,16 @@ export function communicationService(query: QueryRunner, { memberId, administrat
         WHERE pinned_at IS NOT NULL ORDER BY pinned_at DESC,id DESC`);
       return { posts: rows.slice(0, 20), hasMore: rows.length > 20, pinned };
     },
+    async image(search: URLSearchParams) {
+      const id = idSchema.parse(search.get('id'));
+      const index = z.coerce.number().int().min(0).max(8).parse(search.get('index') ?? 0);
+      const source = z.enum(['post', 'reply', 'comment']).parse(search.get('source'));
+      const from = source === 'post' ? 'workspace_posts m' : source === 'reply' ? 'workspace_post_replies m'
+        : "workspace_comments m JOIN workspace_reports r ON r.id=m.report_id AND r.visibility='company' AND r.status='submitted'";
+      const [row] = await query<{src: string | null}>(`SELECT m.images->>?::integer AS src FROM ${from} WHERE m.id=?`, [index, id]);
+      if (!row?.src) return missingPost();
+      return row;
+    },
     async detail(search: URLSearchParams) {
       const rawId = search.get('id');
       const reportId = reportPostId(rawId);
@@ -95,7 +120,7 @@ export function communicationService(query: QueryRunner, { memberId, administrat
         const replies = await query(`
           SELECT c.id,COALESCE(NULLIF(a.display_name,''),m.name,c.name) AS name,
             u.avatar_url AS avatar,u.avatar_source AS "avatarSource",u.avatar_preset AS "avatarPreset",
-            c.body,c.created_at::bigint * 1000 AS "createdAt"
+            c.body,c.image_count AS "imageCount",c.created_at::bigint * 1000 AS "createdAt"
           FROM workspace_comments c LEFT JOIN app_users a ON c.actor='admin:' || a.id::text
           LEFT JOIN ${memberSource} m ON c.actor='staff:' || m.id::text
           LEFT JOIN app_users u ON u.id=COALESCE(a.id,m.user_id)
@@ -106,7 +131,7 @@ export function communicationService(query: QueryRunner, { memberId, administrat
       const [post] = await query<Post>(`${posts} WHERE p.id=?`, [id]);
       if (!post) missingPost();
       const replies = await query(`
-        SELECT r.id,r.member_id AS "memberId",m.name,${avatar},r.body,r.created_at::text AS "createdAt"
+        SELECT r.id,r.member_id AS "memberId",m.name,${avatar},r.body,r.image_count AS "imageCount",r.created_at::text AS "createdAt"
         FROM workspace_post_replies r JOIN ${memberSource} m ON m.id=r.member_id
         LEFT JOIN app_users u ON u.id=m.user_id
         WHERE r.post_id=? ORDER BY r.created_at,r.id`, [id]);
@@ -117,14 +142,14 @@ export function communicationService(query: QueryRunner, { memberId, administrat
       if (data.kind === 'announcement' && !administrator) {
         return fail('仅管理员可发布公告 / Only administrators can post announcements', 403);
       }
-      const [created] = await query(`INSERT INTO workspace_posts(id,member_id,kind,title,body,link,created_at)
-        VALUES (?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING RETURNING id`,
-        [data.id, memberId, data.kind, data.title, data.body, data.link, now()]);
+      const [created] = await query(`INSERT INTO workspace_posts(id,member_id,kind,title,body,link,images,created_at)
+        VALUES (?,?,?,?,?,?,?::jsonb,?) ON CONFLICT(id) DO NOTHING RETURNING id`,
+        [data.id, memberId, data.kind, data.title, data.body, data.link, data.images, now()]);
       if (created) await audit('post.publish', data.id);
       else {
         const [matching] = await query(`SELECT id FROM workspace_posts
-          WHERE id=? AND member_id=? AND kind=? AND title=? AND body=? AND link=?`,
-          [data.id, memberId, data.kind, data.title, data.body, data.link]);
+          WHERE id=? AND member_id=? AND kind=? AND title=? AND body=? AND link=? AND images=?::jsonb`,
+          [data.id, memberId, data.kind, data.title, data.body, data.link, data.images]);
         if (!matching) conflict();
       }
       return { id: data.id };
@@ -133,13 +158,13 @@ export function communicationService(query: QueryRunner, { memberId, administrat
       const data = replyInput.parse(input);
       const [post] = await query('SELECT id FROM workspace_posts WHERE id=?', [data.postId]);
       if (!post) missingPost();
-      const [created] = await query(`INSERT INTO workspace_post_replies(id,post_id,member_id,body,created_at)
-        VALUES (?,?,?,?,?) ON CONFLICT(id) DO NOTHING RETURNING id`,
-        [data.id, data.postId, memberId, data.body, now()]);
+      const [created] = await query(`INSERT INTO workspace_post_replies(id,post_id,member_id,body,images,created_at)
+        VALUES (?,?,?,?,?::jsonb,?) ON CONFLICT(id) DO NOTHING RETURNING id`,
+        [data.id, data.postId, memberId, data.body, data.images, now()]);
       if (created) await audit('post.reply', data.id);
       else {
-        const [matching] = await query(`SELECT id FROM workspace_post_replies WHERE id=? AND post_id=? AND member_id=? AND body=?`,
-          [data.id, data.postId, memberId, data.body]);
+        const [matching] = await query(`SELECT id FROM workspace_post_replies WHERE id=? AND post_id=? AND member_id=? AND body=? AND images=?::jsonb`,
+          [data.id, data.postId, memberId, data.body, data.images]);
         if (!matching) conflict();
       }
       return { id: data.id };

@@ -10,7 +10,7 @@ import { contractsService } from './contracts.js';
 import { projectTasksService } from './project-tasks.js';
 import { payrollService } from './payroll.js';
 import { eligibleRecipient } from './project-recipient.js';
-import { communicationService, reportPostId } from './communication.js';
+import { communicationService, messageImages, reportPostId } from './communication.js';
 
 export type Actor = WorkspaceActor & { name: string; memberId?: number; canManageReports?: boolean };
 export type Identity = { uid: number; isAdmin: boolean; name: string };
@@ -26,7 +26,7 @@ const memberDecision = z.object({ id: uuid, decision: z.enum(['approved', 'rejec
 const memberInput = z.object({ userId: positive, name, role, active: z.boolean() });
 const reportInput = z.object({ id: uuid, memberId: positive.optional(), version, workDate: z.string().refine(isWorkDate), status: z.enum(['draft', 'submitted']), visibility: z.enum(['company', 'managers']), progress: z.string().trim().max(5000), resultUrl: url, help: z.string().trim().max(2000), next: z.string().trim().max(2000) });
 const reportDeleteInput = z.object({ id: uuid, version });
-const commentInput = z.object({ id: uuid, reportId: uuid, body: z.string().trim().min(1).max(2000) });
+const commentInput = z.object({ id: uuid, reportId: uuid, images: messageImages, body: z.string().trim().max(2000) }).refine(d => d.body || d.images.length);
 const now = () => Math.floor(Date.now() / 1000);
 const key = (actor: Actor) => `${actor.kind}:${actor.id}`;
 // Automatic administrator identities belong to app_users; only explicitly managed
@@ -171,10 +171,10 @@ export function createWorkspaceService(query: QueryRunner, transact: Transaction
     const d=commentInput.parse(input);const report=(await detail(q,a,d.reportId)).report;
     if(companyOnly && report.visibility!=='company')throw new WorkspaceError('记录不存在或无权访问 / Report unavailable',404);
     if(report.status!=='submitted')throw new WorkspaceError('草稿不能评论 / Drafts cannot receive comments');
-    const [old]=await q<{report_id:string;actor:string;body:string}>('SELECT report_id,actor,body FROM workspace_comments WHERE id=?',[d.id]);
-    if(old){if(old.report_id===d.reportId&&old.actor===key(a)&&old.body===d.body)return{id:d.id};throw new WorkspaceError('评论编号冲突 / Comment conflict',409);}
+    const [old]=await q<{report_id:string;actor:string;body:string;images:string[]}>('SELECT report_id,actor,body,images FROM workspace_comments WHERE id=?',[d.id]);
+    if(old){if(old.report_id===d.reportId&&old.actor===key(a)&&old.body===d.body&&JSON.stringify(old.images)===JSON.stringify(d.images))return{id:d.id};throw new WorkspaceError('评论编号冲突 / Comment conflict',409);}
     const [count]=await q<{n:number}>('SELECT count(*)::int AS n FROM workspace_comments WHERE report_id=?',[d.reportId]);if(count.n>=500)throw new WorkspaceError('评论已达上限 / Comment limit');
-    await q('INSERT INTO workspace_comments(id,report_id,actor,name,body,created_at) VALUES (?,?,?,?,?,?)',[d.id,d.reportId,key(a),a.name,d.body,now()]);await audit(q,a,'comment.create',d.id);return{id:d.id};
+    await q('INSERT INTO workspace_comments(id,report_id,actor,name,body,images,created_at) VALUES (?,?,?,?,?,?::jsonb,?)',[d.id,d.reportId,key(a),a.name,d.body,d.images,now()]);await audit(q,a,'comment.create',d.id);return{id:d.id};
   }
   function communication(q: QueryRunner, a: Actor) {
     return communicationService(q, {
@@ -202,6 +202,7 @@ export function createWorkspaceService(query: QueryRunner, transact: Transaction
         case 'contract-draft': return contracts(query, identity).draft(search);
         case 'contract-versions': return contracts(query, identity).versions(search);
         case 'project-tasks': return projectTasks(query, a, identity).list(search);
+        case 'post-image': return communication(query, a).image(search);
         case 'posts': return communication(query, a).list(search);
         case 'post': return communication(query, a).detail(search);
         case 'payroll': return payroll(query, a, identity).list(search);
@@ -257,10 +258,10 @@ export function createWorkspaceService(query: QueryRunner, transact: Transaction
           case 'project-task-status': return projectTasks(q, a, identity).changeStatus(input);
           case 'post': return communication(q, a).publish(input);
           case 'post-reply': {
-            const reply = input as { id?: unknown; postId?: unknown; body?: unknown } | null;
+            const reply = input as { id?: unknown; postId?: unknown; images?: unknown; body?: unknown } | null;
             const reportId = reportPostId(reply?.postId);
             return reportId === null ? communication(q, a).reply(input)
-              : saveReportComment(q, a, { id:reply?.id, reportId, body:reply?.body }, true);
+              : saveReportComment(q, a, { id:reply?.id, reportId, body:reply?.body, images:reply?.images }, true);
           }
           case 'post-resolution': return communication(q, a).setResolution(input);
           case 'post-pin': return communication(q, a).setPin(input);

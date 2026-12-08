@@ -31,7 +31,7 @@ suite('independent CubeRoot workspace',()=>{
     await sql.unsafe(readFileSync(new URL('../migrations/0281_workspace.sql',import.meta.url),'utf8'));
     await sql.unsafe(readFileSync(new URL('../migrations/0282_workspace_account_deletion.sql',import.meta.url),'utf8'));
     await sql.unsafe(readFileSync(new URL('../migrations/0284_workspace_admin_access.sql',import.meta.url),'utf8'));
-    for (const file of ['0291_workspace_checklists','0292_workspace_schedules','0293_workspace_remove_checklist_categories','0332_workspace_remove_projects','0337_workspace_checklist_sections','0338_workspace_announcement', '0340_workspace_member_requests', '0389_workspace_communication', '0390_workspace_announcement_pins']) await sql.unsafe(readFileSync(new URL('../migrations/'+file+'.sql',import.meta.url),'utf8'));
+    for (const file of ['0291_workspace_checklists','0292_workspace_schedules','0293_workspace_remove_checklist_categories','0332_workspace_remove_projects','0337_workspace_checklist_sections','0338_workspace_announcement', '0340_workspace_member_requests', '0389_workspace_communication', '0390_workspace_announcement_pins', '0392_workspace_message_images', '0394_workspace_daily_goals']) await sql.unsafe(readFileSync(new URL('../migrations/'+file+'.sql',import.meta.url),'utf8'));
     // A separate application's account record is not in CubeRoot app_users.
     await q('CREATE SCHEMA other_application');await q('CREATE TABLE other_application.employees(id INT PRIMARY KEY,name TEXT)');await q("INSERT INTO other_application.employees VALUES (99,'External employee')");
     aliceId=(await service.post(admin,'member',{userId:2,name:'Alice',role:'member',active:true})).id as number;
@@ -140,6 +140,40 @@ suite('independent CubeRoot workspace',()=>{
     expect(await service.get(alice, 'post', search)).toMatchObject({ post: { resolved: false } });
     expect(await q("SELECT action FROM workspace_audit WHERE target=? AND action='post.publish'", [post.id])).toHaveLength(1);
     expect(await q("SELECT action FROM workspace_audit WHERE target=? AND action='post.reply'", [reply.id])).toHaveLength(1);
+  });
+  it('accepts titleless plain-text daily goals and retires the old feedback composer', async () => {
+    const goal = { id: randomUUID(), kind: 'goal', body: 'Finish the lesson' };
+    await service.post(alice, 'post', goal);
+    expect(await service.get(bob, 'posts', new URLSearchParams({ kind: 'goal' }))).toMatchObject({
+      posts: [{ id: goal.id, kind: 'goal', body: goal.body, title: '' }],
+    });
+    for (const invalid of [{ title: 'Extra' }, { body: ' ' }, { link: 'https://example.com' }, { kind: 'feedback', title: 'Legacy' }]) {
+      await expect(service.post(alice, 'post', { ...goal, ...invalid, id: randomUUID() })).rejects.toThrow();
+    }
+  });
+  it('stores one ordered image album per message or reply and checks membership on reads', async () => {
+    const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWZkAAAAASUVORK5CYII=';
+    const second = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR42mP4DwABAQEAG7buVgAAAABJRU5ErkJggg==';
+    const images = [png, second];
+    const post = { id: randomUUID(), kind: 'text', body: '', images };
+    await service.post(alice, 'post', post);
+    await service.post(alice, 'post', post);
+    await expect(service.post(alice, 'post', { ...post, images: [second, png] })).rejects.toMatchObject({ status: 409 });
+    const read = (source: string, id: string, index: number) => new URLSearchParams({ source, id, index: String(index) });
+    expect(await service.get(bob, 'post', new URLSearchParams({ id: post.id }))).toMatchObject({ post: { imageCount: 2 } });
+    expect(await service.get(bob, 'post-image', read('post', post.id, 1))).toEqual({ src: second });
+    await expect(service.get(unassigned, 'post-image', read('post', post.id, 0))).rejects.toMatchObject({ status: 403 });
+    const reply = { id: randomUUID(), postId: post.id, body: '', images };
+    await service.post(bob, 'post-reply', reply);
+    expect(await service.get(alice, 'post-image', read('reply', reply.id, 0))).toEqual({ src: png });
+    const shared = randomUUID();
+    await service.post(alice, 'report', { ...input(shared, 'submitted'), startHour: 8, endHour: 9 });
+    const comment = { ...reply, id: randomUUID(), postId: `report:${shared}` };
+    await service.post(bob, 'post-reply', comment);
+    expect(await service.get(alice, 'post-image', read('comment', comment.id, 1))).toEqual({ src: second });
+    await q("UPDATE workspace_reports SET visibility='managers' WHERE id=?", [shared]);
+    await expect(service.get(bob, 'post-image', read('comment', comment.id, 1))).rejects.toMatchObject({status: 404});
+    await expect(service.post(alice, 'post', { ...post, id: randomUUID(), images: ['https://example.com/image'] })).rejects.toThrow();
   });
   it('pins announcements explicitly and unpins them independently', async () => {
     const first = { id: randomUUID(), kind: 'announcement', title: 'First note', body: 'First' };
