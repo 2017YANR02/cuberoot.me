@@ -4388,8 +4388,8 @@ export default class HandsRig extends THREE.Group {
     const order = this.cube?.order ?? 3;
     const turn = this.active;
     const partner = hands[side === 'R' ? 'L' : 'R'];
-    const partnerHoldingBottom = order === 3 && !this.leftHandedA && (partner.strokeLayers.length === 1 && hasBottomBackRelay(partner)
-      || partner.flickStyle === 'bottomCornerPad' && atHalfTurn(h.gripAngle));
+    const partnerHoldingBottom = order === 3 && !this.leftHandedA && partner.strokeLayers.length === 1
+      && (hasBottomBackRelay(partner) || partner.flickStyle === 'bottomCornerPad' && atHalfTurn(h.gripAngle));
     const holdsBackRelay = partner.flickAxis === 'z' && partner.flickStyle === 'lowerHook' && partner.flickFinger2 === 'pinky';
     const sweep = !partnerHoldingBottom && !holdsBackRelay && turn?.gesture?.kind === 'flick' && turn.gesture.hand !== side && turn.layers.length === 1
       && !mark && !wide && !halfRelaySupport
@@ -6099,10 +6099,13 @@ export default class HandsRig extends THREE.Group {
           const degrees = THREE.MathUtils.radToDeg(Math.abs(partner.flickAmount));
           const sweep = THREE.MathUtils.smoothstep(degrees, 0, 4)
             * (1 - THREE.MathUtils.smoothstep(degrees, 176, 180));
+          const cornerPad = partner.flickStyle === 'bottomCornerPad';
+          const clearanceWeight = (cornerPad || grip === 'up' ? partner.reachT : sweep) * (partner.flickDecay || 1);
           for (const digit of ['thumb', 'index', 'ring'] as const) {
             const clearance = D2_SUPPORT_FINGERS[grip][digit];
-            if (clearance) applyPocketFingerPose(h.model.fingers[digit], clearance,
-              (partner.flickStyle === 'bottomCornerPad' || grip === 'up' ? partner.reachT : sweep) * (partner.flickDecay || 1), -sideSign);
+            // The D2 support thumb stays planted through the driving finger's return arc.
+            const weight = digit === 'thumb' && !cornerPad ? partner.reachT : clearanceWeight;
+            if (clearance) applyPocketFingerPose(h.model.fingers[digit], clearance, weight, -sideSign);
           }
         }
       }
