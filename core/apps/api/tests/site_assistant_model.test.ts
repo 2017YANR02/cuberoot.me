@@ -277,3 +277,13 @@ it('keeps standalone coaching structured and exposes specialist tools once it de
   expect(names(1)).toContain('analysis_schema');
   expect(names(1)).not.toContain('web_search');
 });
+
+it('allows a plain numeric Bailian reply without forcing a JSON object',async()=>{
+  const qwen={...config,model:'qwen3.8-flash',baseUrl:'https://dashscope.aliyuncs.com/compatible-mode/v1'};
+  const fetcher=vi.fn<typeof fetch>().mockResolvedValue(response({content:'26.91'}));
+  const result=await createAssistantModel(qwen,fetcher,AbortSignal.timeout(2000),'')
+    .complete({...options,system:'Return only the number.',scenarioProse:true,allowTools:false,thinking:false,finalOnly:true});
+  const request=JSON.parse(String(fetcher.mock.calls[0][1]?.body));
+  expect(request).not.toHaveProperty('response_format');
+  expect(result.answer).toBe('26.91');
+});
