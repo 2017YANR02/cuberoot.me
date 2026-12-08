@@ -3202,6 +3202,11 @@ describe.runIf(haveBothHands)('R U anticipation with real MANO skin', () => {
             if (degrees <= 40) expect(pad, 'pad at ' + degrees).toBeDefined();
             if (degrees >= 40) expect(nail, 'nail at ' + degrees).toBeDefined();
           }
+          if (grip === 'home' && degrees > 70) {
+            // The home finger unloads B0 before the upper grip finishes its stroke.
+            if (degrees >= 80) expect(pad ?? nail).toBeUndefined();
+            continue;
+          }
           const contact = grip === 'up' && degrees >= 40 ? nail : pad ?? nail;
           expect(contact).toBeDefined();
           samples.push({ bearing: fingerBearing(model, 'index', toCube).distal.clone(),

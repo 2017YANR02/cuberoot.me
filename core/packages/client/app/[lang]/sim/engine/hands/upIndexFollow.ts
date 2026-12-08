@@ -1,4 +1,4 @@
-import { CubicInterpolant, Vector3, type Object3D } from 'three';
+import { CubicInterpolant, MathUtils, Vector3, type Object3D } from 'three';
 import type { FingerJoints } from './handModel';
 import type { Axis, HandGesture } from './handsRig';
 import { UPPER_U_INDEX_FOLLOW } from './frontIndexFollow';
@@ -94,6 +94,14 @@ export function alignUpperIndexRoll(finger: FingerJoints, degrees: number, weigh
   applySwing(finger.root, rx, ry, rz, weight);
   applySwing(finger.mid, px, py, pz, weight);
   applySwing(finger.tip, dx, dy, dz, weight);
+  // Turn the nail toward the moving sticker, then let its distal edge follow
+  // the home stroke as the layer passes the supporting thumb.
+  const transfer = MathUtils.smootherstep(degrees, 40, 45) * (1 - MathUtils.smootherstep(degrees, 46, 51));
+  const follow = MathUtils.smootherstep(degrees, 58, 68) * (1 - MathUtils.smootherstep(degrees, 70, 77));
+  finger.mid.rotateX(.12 * transfer * weight);
+  const flex = MathUtils.smootherstep(degrees, 55, 60) * (1 - MathUtils.smootherstep(degrees, 60, 65));
+  finger.tip.rotateY(-.13 * flex * weight);
+  finger.tip.rotateZ(-.11 * follow * weight);
 }
 
 export const UPPER_U_NAIL_DEGREES = 40;
