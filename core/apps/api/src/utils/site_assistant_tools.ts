@@ -729,7 +729,7 @@ export async function personalSeasonAnswer(request:NonNullable<ReturnType<typeof
 }
 
 /** Only fixed public origins/endpoints. Never forwards cookies or credentials. */
-async function executeDataTool(call: Exclude<AssistantToolCall, {tool:'pages'|'navigation'|'analysis_schema'|'analysis_query'|'web_search'|'deliberate'|'lookup_cube_photo'|'my_formula_reviews'}>, lang: 'zh'|'en', read: JsonReader, findPeople = findAssistantPeople,today=new Date().toISOString().slice(0,10),timeZone='UTC'): Promise<ToolResult> {
+async function executeDataTool(call: Exclude<AssistantToolCall, {tool:'pages'|'navigation'|'analysis_schema'|'analysis_query'|'web_search'|'deliberate'|'lookup_cube_photo'|'my_formula_reviews'}>, lang: 'zh'|'en', read: JsonReader, findPeople = findAssistantPeople,today=new Date().toISOString().slice(0,10),timeZone='UTC',preferOfficialProfile=false): Promise<ToolResult> {
   if (call.tool === 'person_competitions' && call.view==='latest_win') return readLatestWin(call,lang,read);
   if (call.tool === 'person_countries' && call.location) return attendanceLocationResult(call,call.location,lang,read);
   if (call.tool === 'annual_attendance') return annualAnswer(lang,call.limit);
@@ -920,7 +920,11 @@ async function executeDataTool(call: Exclude<AssistantToolCall, {tool:'pages'|'n
       + ((call.from || call.to) && unknownDateCompetitions ? label(`另有 ${unknownDateCompetitions} 场比赛缺少有效日期，未计入，以上范围可能不完整。`,` ${unknownDateCompetitions} competitions lack valid dates and are excluded; coverage may be incomplete.`) : '')
       + (unknownCompetitions ? label(`另有 ${unknownCompetitions} 场比赛缺少有效举办地，未计入。`,` ${unknownCompetitions} competitions lack a valid host location and are excluded.`) : '');
   } else if (call.tool === 'person') {
-    const [data, updated] = await Promise.all([read(url(`${api}/wca/person-page`, { wcaId:call.wcaId })), freshness()]);
+    const officialUrl='https://www.worldcubeassociation.org/api/v0/persons/'+call.wcaId;
+    const official=preferOfficialProfile && !call.progress ? await read(officialUrl).catch(()=>undefined) : undefined;
+    const verified=official?.person?.wca_id===call.wcaId && typeof official.person.name==='string' && official.personal_records && typeof official.personal_records==='object';
+    const [data, updated] = verified ? [{profile:official},undefined] : await Promise.all([read(url(`${api}/wca/person-page`, { wcaId:call.wcaId })), freshness()]);
+
     const profile = data.profile;
     const title = name(profile.person.name);
     if (call.view === 'profile') {
@@ -929,7 +933,7 @@ async function executeDataTool(call: Exclude<AssistantToolCall, {tool:'pages'|'n
       return out;
     }
     const region = call.rankRegion ?? 'world';
-    const country = profile.person.country_iso2;
+    const country = profile.person.country_iso2 ?? profile.person.country?.iso2;
     const national = region !== 'world';
     const rankField = national ? 'country_rank' : 'world_rank';
     const rankLabel = national
@@ -954,6 +958,7 @@ async function executeDataTool(call: Exclude<AssistantToolCall, {tool:'pages'|'n
     const eventNames = Object.fromEntries(selected.map(row => [row.event, eventLabels[row.event] ?? row.event]));
     out.evidence = { updated, wcaId:call.wcaId, name:title, event:call.event, ...(call.event === 'all' ? {eventNames} : {}), ...(call.metric ? {metric:call.metric} : {country:profile.person.country_iso2,competitionCount:profile.competition_count,medals:profile.medals,historicalRecordBreaks:profile.records}), ...(rankings ? {rankScope:region,rankField} : {}), personalRecords:records };
     const href = `/wca/persons/${call.wcaId}`;
+    if (verified) out.sources.push(source('wca-profile:'+call.wcaId,'WCA · '+title,'https://www.worldcubeassociation.org/persons/'+call.wcaId));
     const sourceId = national ? `person:${call.wcaId}:${call.event}:${call.metric ?? 'both'}:rank:${region}` : call.metric || !rankings ? `person:${call.wcaId}:${call.event}:${call.metric ?? 'both'}:${rankings?'ranks':'no-ranks'}:${call.progress?'progress':'current'}` : `person:${call.wcaId}`;
     const metricName = call.metric==='single' ? label('单次','single') : label('平均','average');
     const eventName = call.event==='all' ? label('全部项目','all events') : ({zh:EVENT_DISPLAY_ZH,en:EVENT_DISPLAY_EN})[lang][call.event];
@@ -973,7 +978,7 @@ async function executeDataTool(call: Exclude<AssistantToolCall, {tool:'pages'|'n
     if(call.event==='all') out.factualSummary=label(`已列出${title}全部 ${selected.length} 个有成绩项目的官方个人最佳成绩。`,`Showing ${title}'s official personal bests for all ${selected.length} events with results.`);
     if (call.rankRegion && rankings) {
       out.factualSummary = selected.length
-        ? label(`${title}的${rankLabel}见表，按最近导入的 WCA 个人最佳成绩统计。空缺表示没有对应名次。`, `${title} · ${rankLabel}, based on the latest imported WCA personal bests. A dash means no rank is available.`)
+        ? verified ? label(`${title}的${rankLabel}见表，数据来自 WCA 选手档案。`, `${title} · ${rankLabel}, from the WCA competitor profile.`) : label(`${title}的${rankLabel}见表，按最近导入的 WCA 个人最佳成绩统计。空缺表示没有对应名次。`, `${title} · ${rankLabel}, based on the latest imported WCA personal bests. A dash means no rank is available.`)
         : label(`${title}没有该项目已导入的正式成绩。`, `No official result is available for ${title} in this event.`);
     }
     if (region==='world' && rankings && call.rankRegion && !call.metric && !call.progress && call.event!=='all' && selected.length===1) {

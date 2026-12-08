@@ -124,6 +124,13 @@ const otherIncident = /故障|触碰|碰到|没(?:有)?放|未(?:完全)?松|掉
 
 export function inspectionStartTimes(question:string):number[]|undefined {
   if (headToHead.test(question) || stopping.test(question)) return;
+  const measured=[...question.matchAll(/(\d+(?:\.\d+)?)\s*(?:秒|seconds?\b)/gi)].map(m=>Number(m[1]));
+  if(measured.length && measured.length<=12 && measured.every(n=>n<=120) && /观察|揭罩|inspection/i.test(question) && /开表|起表|开始还原|启动|\bstart(?:s|ed|ing)?\b/i.test(question)){
+    const rest=question.toLowerCase().replace(/\+2(?=\s*(?:还是|或|吗|[?？]))/g,'加两秒').replace(/\d+(?:\.\d+)?\s*(?:秒|seconds?\b)/g,'')
+      .replace(/会罚几秒|开表时刻为|还只是|请给对应规则|从揭罩起算|逐把|加两秒|一个|都是|怎么判|哪条|该判什么|各|算|时(?=启动|开表)|启动|再|启动计时器|这把|给|请|和条款|条款|在|按|吗|stackmat|wca|普通|常规|三阶|比赛|决赛|平均轮|轮里|判什么|观察|揭罩|两把|才|分别|是否|超时|了吗|开表|起表|开始还原|怎么判|给规则号|要加罚|还是|dnf|请给条款|同罚|列出|分开给|判罚|规则号|用|后|到|整|和|与|的/g,'')
+      .replace(/\b(?:with|an|ordinary|normal|solve|during|i|timer|starts?|started|at|of|what|s|my|is|the|does|add|penalty|and|rule|for|a|regular|3x3|attempt|starting|inspection|which|applies)\b/g,'').replace(/[\s\p{P}]/gu,'');
+    if(!rest)return measured;
+  }
   const elapsedSingle=/^(?:普通)?(?:三阶)?比赛从(?:开始观察|揭罩)到(?:启动(?:计时器|Stackmat)?|起表|开始还原)(?:用了|经过)\s*(\d+(?:\.\d+)?)\s*秒[，,]?(?:成绩)?(?:要加几秒|怎么判|如何判罚)[？?。]?$/iu.exec(question.trim());
   if(elapsedSingle && Number(elapsedSingle[1])<=120) return [Number(elapsedSingle[1])];
   const spoken=/^(?:(?:如果|普通|三阶|比赛|我|从开始)\s*)*观察(?:时间)?(?:用了|用时|经过)?\s*(\d+(?:\.\d+)?)\s*秒(?:整)?(?:时|才|后)?(?:启动\s*(?:Stackmat|计时器)|开始还原|起表)[，,]?\s*(?:应该怎么判|怎么判|还能记作加二吗|算加二吗|会加几秒|是加二还是DNF)[?？。!！]?$/iu.exec(question.trim());
@@ -264,6 +271,13 @@ export function conversationRuling(question:string,history:{role:string;content:
   let prior:InspectionScenario|undefined;
   for(const msg of history)if(msg.role==='user')prior=numericRuling(msg.content,prior)??inspectionScenario(msg.content);
   if(saved)prior=saved.unit==='degrees'?{kind:'alignment',angle:saved.value}:{kind:'standard',times:[saved.value]};
+  if(prior?.kind==='standard' && !otherIncident.test(question)){
+    const revised=question.replace(/^(?:沿用刚才的比赛条件|其他情况不动)[，,]\s*/,'');
+    const amended=/^(?:开表|观察时间)(?:改成|改为)\s*(\d+(?:\.\d+)?)\s*秒(?:整|才开表)?[，,]\s*(?:给判罚和条款|还是同判吗)[。?？]?$/.exec(revised);
+    if(amended && Number(amended[1])<=120)return {current:{kind:'standard' as const,times:[Number(amended[1])]},prior};
+  }
+  const changed=prior?.kind==='standard' && /^(?:同样条件|如果|那)?(?:提前到|改为|换成|改成)(?:正好)?\s*(\d+(?:\.\d+)?)\s*秒(?:开表|启动|起表)[，, ]*(?:呢|改判什么)?[？?。，, ]*(?:按哪条判|请带上条款号)?[？?。]?$/.exec(question.trim());
+  if(changed && Number(changed[1])<=120)return {current:{kind:'standard' as const,times:[Number(changed[1])]},prior};
   const edit = prior?.kind==='standard' && /^(?:如果|那)?(?:上题|刚才|上次)?(?:改为|换成|改成)(?:观察|起表)?\s*(\d+(?:\.\d+)?)\s*秒(?:才(?:开始|起表|启动))?(?:呢|怎么判)?[？?。]?$/.exec(question.trim());
   const current=(edit ? {kind:'standard' as const,times:[Number(edit[1])]} : undefined) ?? numericRuling(question,prior)??(!history.length ? inspectionScenario(question):undefined);
   return {current,prior};
@@ -326,6 +340,47 @@ function readVerdictClauses(html:string, sourceUrl:string, lang:'zh'|'en') {
     sources:ids.map(id=>({id:'wca:clause:'+id,title:'WCA '+id,href:sourceUrl+'#'+id,read:true})),
   });
   return {clause,cite,result,version};
+}
+
+/** Keep compound inspection questions on the same rule edition for every subanswer. */
+export function detailedRulingKind(question:string) {
+  if(/揭罩时.{0,8}(?:三阶|魔方).{0,8}(?:不到|小于|不超过)\s*45\s*度.{0,5}错位/.test(question) && /观察期间.{0,8}对齐/.test(question) && !/再转|超过了|别的|另外|盲拧/.test(question))return 'initial-alignment';
+  if (/三阶/.test(question) && /(?:一[个枚]|只有一[个枚]?)中心盖/.test(question) && /掉|脱落|飞出/.test(question) &&
+    /其[余他].{0,8}(?:已经|都|完全)?(?:复原|还原)/.test(question) && /DNF|判定|有效/i.test(question) &&
+    !/另外|还有|故意|同时|如果|另一个|两[个枚]/.test(question)) return 'cap';
+  if (/观察/.test(question) && /调整对齐/.test(question) && /第一步/.test(question) && /开表|起表/.test(question) &&
+    /恰好|刚好/.test(question) && !/对决|盲拧|最少步/.test(question)) return 'inspection';
+}
+export function detailedRuling(question:string,html:string,url:string) {
+  const kind=detailedRulingKind(question),read=kind && readVerdictClauses(html,url,'zh');
+  if (!read) return;
+  const requestedEdition=question.match(/(20\d{2})\s*年\s*(\d{1,2})\s*月/);
+  if (requestedEdition) {
+    const version=Date.parse(read.version ?? '');
+    if (!Number.isFinite(version)) return;
+    const date=new Date(version);
+    if(date.getFullYear()!==Number(requestedEdition[1]) || date.getMonth()+1!==Number(requestedEdition[2]))return;
+  }
+  if(kind==='initial-alignment'){
+    if(!/align/i.test(read.clause('A3c2')??'') || !/45/.test(read.clause('10f1')??''))return;
+    return read.result('无需判 DNF。揭罩时已有错位，观察期间可把它对齐，前提是整个对齐过程都在三阶允许的 45° 以内（含 45°）。'+read.cite('A3c2')+' '+read.cite('10f1'),['A3c2','10f1']);
+  }
+  if (kind==='cap') {
+    const ids=['5b5','5b5+','5b5b','5b5c','5b5d'];
+    if (!ids.every(id=>read.clause(id)) || !/center cap/i.test(read.clause('5b5+')))return;
+    return read.result('其余部分已经复原，仅意外掉了一个只有一面的三阶中心盖，这次按已还原判定。'+read.cite('5b5b')+' '+read.cite('5b5+')+' 若有两个或更多带单色面的部件受影响，或有带多个颜色面的部件受影响，则判 DNF。'+read.cite('5b5c')+' '+read.cite('5b5d'),ids);
+  }
+  const bounds=[...question.matchAll(/(?:恰好|刚好)\s*(\d+(?:\.\d+)?)\s*秒/g)].map(m=>Number(m[1]));
+  const scenario=question.split(/[？?。；;]/).find(part=>/第一步|第一下/.test(part)) ?? '';
+  const start=scenario.match(/(\d+(?:\.\d+)?)\s*秒(?:已|就)?(?:启动计时器|开表|起表)/);
+  const move=scenario.match(/(\d+(?:\.\d+)?)\s*秒才(?:转动|做|转)(?:第一步|第一下)/);
+  const ids=['A3b5','A4d1+','A4d2+','A3c1','A3c2','A3c5','A3c5+'];
+  if (!start || !move || Number(move[1])<Number(start[1]) || !bounds.length ||
+      !ids.every(id=>read.clause(id)) || !/15\.00/.test(read.clause('A4d1+')) || !/17\.00/.test(read.clause('A4d2+')))return;
+  const verdict=(t:number)=>t>=17?'DNF':t>=15?'加罚 2 秒':'不罚时';
+  return read.result(bounds.map(t=>`${t.toFixed(2)} 秒开表：${verdict(t)}`).join('；')+'。'+read.cite('A4d1+')+' '+read.cite('A4d2+')+
+    `\n\n${start[1]} 秒已经开表，观察在开表时结束，判定为${verdict(Number(start[1]))}；${move[1]} 秒才转第一步不延长观察时间。`+read.cite('A3b5')+
+    '\n\n观察期间转动或故意改变错位程度通常判 DNF。揭罩时已有错位，可以在 10f 允许的范围内对齐。Square-1 的意外转动未超出该限度时免罚；若不能直接做 /，可做 (X,Y) 到最近的可切状态。若适用 11i1，应给予额外尝试。'+read.cite('A3c1')+' '+read.cite('A3c2')+' '+read.cite('A3c5')+' '+read.cite('A3c5+'),ids);
 }
 
 /** A scenario selects clause families. Individual outcomes still depend on
@@ -526,6 +581,10 @@ export function procedureQuestion(q:string) {
   // Scope direct rulings by subject and vocabulary so that a second incident
   // (or a different event such as 4BLD) still gets a complete investigation.
   const only=(terms:RegExp)=>!q.replace(terms,'').replace(/能不能|可不可以|能否|可以|允许|如果|是否|什么|哪种|为什么|但是|可是|规则|规定|请问|一下|什么|多少|吗|呢|我|就|但|的|能|用|有|在|了|到|几|是|会|又|还|也|说|给|后|都|对|不|[\s\p{P}]/gu,'');
+  if (/单手/.test(q) && /同一(?:把|次)|还原中途/.test(q) && /换(?:另一只手|手)/.test(q) &&
+      only(/WCA|三阶|单手|项目|同一把|同一次|里|还原中途|换另一只手|换手|继续转|操作|魔方/gi)) return 'switchHands';
+  if (/成绩单/.test(q) && /签字前|签名前/.test(q) && /不一样|不一致|不符/.test(q) &&
+      only(/比赛|成绩单|上|圈出|记录|显示|时间|跟|和|秒表|计时器|不一样|不一致|不符|签字前|签名前|应该|怎么做|怎么办/gu)) return 'scoreMismatch';
   if(/(?:未满|不到)\s*18\s*岁|未成年/.test(q) && /(?:报名|注册|参赛)/.test(q) && /(?:谁|家长|父母|监护人).{0,6}(?:同意|许可)/.test(q) && !/陪同|代办|证明|签字/.test(q))return 'minorConsent';
   if(/最少步|FMC/i.test(q) && /55/.test(q) && /60/.test(q) && /提示|报时|喊/.test(q) &&
     only(/按|WCA|三阶|最少步|FMC|开赛|时限|一小时|裁判|第|55|60|分钟|和|分别|怎么|提示|报时|喊/gi))return 'fmcCallouts';
@@ -579,6 +638,10 @@ export function procedureVerdict(html:string,url:string,kind:NonNullable<ReturnT
   const rules=readVerdictClauses(html,url,'zh');
   if(!rules)return;
   const {clause,cite,result}=rules;
+  if (kind==='switchHands' && /must not operate the puzzle with the other hand/i.test(clause('C1c')))
+    return result('同一把单手还原不能中途换手。一只手已经操作过魔方后，再用另一只手操作，该把记 DNF。 '+cite('C1c'),['C1c']);
+  if (kind==='scoreMismatch' && /must check the recorded result/i.test(clause('A7c')) && /resolve the dispute/i.test(clause('A7c1')))
+    return result('先别签字，请裁判一起核对计时器原始读数、成绩单记录和已判的加罚。确认结果正确、完整后再签；双方仍有分歧时，请 WCA 代表到场处理。 '+cite('A7c')+' '+cite('A7c1'),['A7c','A7c1']);
   if(kind==='minorConsent' && /parent|guardian/i.test(clause('2b')) && /consent/i.test(clause('2b')))
     return result('未满 18 岁的选手在注册和参赛前需要取得父母或法定监护人的同意。 '+cite('2b'),['2b']);
   if(kind==='fmcCallouts' && /should call .5 MINUTES REMAINING. at 55 minutes.*must call .STOP. at 60 minutes/i.test(clause('E2b1')))

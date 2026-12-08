@@ -10,28 +10,30 @@ function reference(answer:string, title:string, href:string, read:boolean):Assis
   return {answer:answer+' [['+id+']]', sources:[{id,title,href,read}]};
 }
 
+export async function officialRankComparison(q:string,read:Reader):Promise<AssistantAnswer|undefined> {
+  // The WCA country_rank is for the region the competitor represents.
+  // It cannot answer a counterfactual placement in another country's list.
+  const ranks=/^(?:请查|查下|查一下)?(?:选手)?(\d{4}[A-Z]{4}\d{2})(?:的)?(二阶|三阶|四阶|五阶|六阶|七阶)(单次|平均)(?:的)?([\p{Script=Han}]{1,10})排名(?:和|与|、)世界排名(?:[，,](?:请)?(?:分清两个范围|分别列出|分开说))?[？?。]?$/iu.exec(q.trim());
+  if(!ranks)return;
+  const [,raw,event,metric,region]=ranks, id=raw.toUpperCase();
+  const data=await read(root+'/api/v0/persons/'+id);
+  const iso=data?.person?.country_iso2;
+  if(data?.person?.wca_id!==id || typeof iso!=='string' || !/^[A-Z]{2}$/.test(iso))return;
+  const country=new Intl.DisplayNames('zh-CN',{type:'region'}).of(iso);
+  if(!country || region!==country && region!=='国内' && region!=='本国')return;
+  const eventId=String('零一二三四五六七'.indexOf(event[0])).repeat(3);
+  const pb=data.personal_records?.[eventId]?.[metric==='单次'?'single':'average'];
+  if(!Number.isSafeInteger(pb?.country_rank) || pb.country_rank<1 || !Number.isSafeInteger(pb.world_rank) || pb.world_rank<1)return;
+  return reference(data.person.name+' 的'+event+metric+'在'+country+'排第 '+pb.country_rank+'，世界排第 '+pb.world_rank+'。',data.person.name,root+'/persons/'+id,true);
+}
+
 // Only single-purpose lookups qualify. Leave requested comparisons, rankings,
 // other scopes and requested actions to their respective tools.
 export async function officialReference(q:string, history:AssistantMessage[], read:Reader):Promise<AssistantAnswer|undefined> {
+  if(q.length<=180 && q.includes('排名'))return officialRankComparison(q,read);
   if (q.length>180 || /不要|不用|翻译|区别|比较|推荐|解释|分析|去年|今年|另外|分别列|及其|顺便/.test(q)) return;
   if (/WCA.*(?:官方|英文).*规则|WCA.*规则.*(?:官网|原文)/i.test(q) && /入口|链接/.test(q) && !/第|条款|判|罚/.test(q))
     return reference('WCA 英文竞赛规则','WCA Regulations',root+'/regulations/',false);
-  if(q.includes('排名')) {
-    // The WCA country_rank is for the region the competitor represents.
-    // It cannot answer a counterfactual placement in another country's list.
-    const ranks=/^(?:请查|查下|查一下)?(?:选手)?(\d{4}[A-Z]{4}\d{2})(?:的)?(二阶|三阶|四阶|五阶|六阶|七阶)(单次|平均)(?:的)?([\p{Script=Han}]{1,10})排名(?:和|与|、)世界排名(?:[，,](?:请)?(?:分清两个范围|分别列出|分开说))?[？?。]?$/iu.exec(q.trim());
-    if(!ranks)return;
-    const [,raw,event,metric,region]=ranks, id=raw.toUpperCase();
-    const data=await read(root+'/api/v0/persons/'+id);
-    const iso=data?.person?.country_iso2;
-    if(data?.person?.wca_id!==id || typeof iso!=='string' || !/^[A-Z]{2}$/.test(iso))return;
-    const country=new Intl.DisplayNames('zh-CN',{type:'region'}).of(iso);
-    if(!country || region!==country && region!=='国内' && region!=='本国')return;
-    const eventId=String('零一二三四五六七'.indexOf(event[0])).repeat(3);
-    const pb=data.personal_records?.[eventId]?.[metric==='单次'?'single':'average'];
-    if(!Number.isSafeInteger(pb?.country_rank) || pb.country_rank<1 || !Number.isSafeInteger(pb.world_rank) || pb.world_rank<1)return;
-    return reference(data.person.name+' 的'+event+metric+'在'+country+'排第 '+pb.country_rank+'，世界排第 '+pb.world_rank+'。',data.person.name,root+'/persons/'+id,true);
-  }
   const historical=/^([A-Za-z][A-Za-z .'-]{1,60}?)\s*在\s*([A-Za-z][A-Za-z0-9 .'-]{1,80}?)\s+(\d{4})\s*(?:刷新|创造|打破)的?(?:三阶|3[x×]3)(单次|平均)世界纪[录錄](?:是多少|是什么)[？?。]?$/.exec(q.trim());
   if(historical) {
     const [,person,competition,year,metric]=historical;

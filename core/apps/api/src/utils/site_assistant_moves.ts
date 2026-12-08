@@ -602,6 +602,7 @@ const noExplanation = /(?:不要|不用|别|无需)解释|(?:no|without) explana
 // Other compound questions go to the planner with the engine-checked inverse.
 function supportedInverseWording(text:string) {
   const extra=text
+    .replace(/按可执行的顺序写(?:出)?|整条|从还原态(?:开始)?做|我想|回原样|写出(?!来)|解释为什么|给一个|能直接|这段|本站|或对话内演示/g,'')
     .replace(/三阶|魔方|求逆|逆序|逆公式|这串公式|这段转法|给我|逆操作|逆动作|逆算法|逆转法|倒放|原动作|原公式|原序列|第一步|最后一步|转多少度|多少度|转角|角度|哪个面|哪一面|哪面|面转计数|四分之一转计数|各有几步|步数|两个数都写出来|再告诉我|告诉我|只写一行|只给一行|一行|不要链接|不要解释|模拟器|播放|链接|另外|按|转的是|转的|转|把|只|请|给|和|的|是|再|并|也|都/g,'')
     .replace(/\b(?:3[x×]3|inverse|invert|undo|moves?|algorithm|sequence|how|do|i|can|you|please|me|this|the|of|on|in|a|an|one|single|line|only|no|without|explanation|give|show|both|and|htm|qtm|counts?|original|first|last|face|angle|degrees?|describe|what|which|turns?|its|is|does|s|links?|replay|simulator)\b/gi,'')
     .replace(/[\s\p{P}]/gu,'');

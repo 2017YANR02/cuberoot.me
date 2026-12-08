@@ -50,6 +50,7 @@ describe('site assistant grounding', () => {
   });
 
   it.each([
+    '请写约 350 字的中文短文，给刚入门的魔方玩家讲如何保持练习习惯。只输出正文。',
     '四阶魔方白十字怎么做？', '不要链接，白十字怎么做？', '白十字怎么拼，顺便查一下世界纪录', "r'怎么拧？",
   ])('leaves unrelated or explicitly constrained requests to the normal assistant: %s', question => {
     expect(beginnerLessonAnswer(question, 'zh', false)).toBeUndefined();
@@ -72,6 +73,11 @@ describe('site assistant grounding', () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(modelResponse({answerKind:'general',answer:'你想比较哪个方面？',sourceIds:[],clarificationChoices:choices}));
     const result = await answerSiteQuestion('帮我选个比较的角度','zh',config,AbortSignal.timeout(5000),fetcher);
     expect(result.clarificationOptions,JSON.stringify(result)).toEqual(choices.map(label=>({label,reply:label})));
+  });
+  it('renders an editable choice when the model requests a detail without supplying alternatives',async()=>{
+    const fetcher=vi.fn<typeof fetch>().mockResolvedValue(modelResponse({answerKind:'general',answer:'需要知道你的比较标准。',needsClarification:true,sourceIds:[]}));
+    const result=await answerSiteQuestion('帮我选个比较的角度','zh',config,AbortSignal.timeout(5000),fetcher);
+    expect(result.clarificationOptions?.some(o=>o.compose)).toBe(true);
   });
   it('keeps trusted site identity available when history contains an incorrect denial',async()=>{
     vi.mocked(findAssistantPeople).mockClear();
@@ -111,10 +117,16 @@ describe('site assistant grounding', () => {
     expect(findAssistantPeople).not.toHaveBeenCalled();
     expect(result.answer).toBe('马致远的散曲。');
   });
+  it('answers a standalone greeting without querying a database or model',async()=>{
+    const fetcher=vi.fn<typeof fetch>();
+    const result=await answerSiteQuestion('你好','zh',config,AbortSignal.timeout(5000),fetcher);
+    expect(result.answer).toContain('你好');
+    expect(fetcher).not.toHaveBeenCalled();
+  });
   it('keeps ordinary conversation available when a speculative name lookup fails',async()=>{
     vi.mocked(findAssistantPeople).mockRejectedValueOnce(new Error('public data unavailable'));
     const fetcher=vi.fn<typeof fetch>().mockResolvedValue(modelResponse({answerKind:'general',answer:'你好！'}));
-    const result=await answerSiteQuestion('你好','zh',config,AbortSignal.timeout(5000),fetcher);
+    const result=await answerSiteQuestion('Greetings','zh',config,AbortSignal.timeout(5000),fetcher);
     expect(result).toMatchObject({answer:'你好！',sources:[],artifacts:[]});
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
@@ -123,7 +135,7 @@ describe('site assistant grounding', () => {
     vi.spyOn(AbortSignal,'timeout').mockReturnValue(lookupDeadline.signal);
     vi.mocked(findAssistantPeople).mockClear().mockImplementationOnce(()=>new Promise(()=>{}));
     const fetcher=vi.fn<typeof fetch>().mockResolvedValue(modelResponse({answerKind:'general',answer:'Hello!'}));
-    const pending=answerSiteQuestion('Hello','en',config,new AbortController().signal,fetcher);
+    const pending=answerSiteQuestion('Greetings','en',config,new AbortController().signal,fetcher);
     await vi.waitFor(()=>expect(findAssistantPeople).toHaveBeenCalledTimes(1));
     lookupDeadline.abort();
     expect(await pending).toMatchObject({answer:'Hello!',sources:[],artifacts:[]});
@@ -155,7 +167,7 @@ describe('site assistant grounding', () => {
     expect(result.answer).toBe('The available imported results cannot verify an event that just happened.');
   });
   it.each([
-    ['你好', '你好，有什么想聊的？'],
+
     ['解释一下光合作用', '光合作用把光能转化为化学能。'],
     ['Translate this sentence into English: 今天的天气很好。', 'The weather is nice today.'],
     ['帮我写一封给老师的感谢信', '老师您好：谢谢您一直以来的耐心指导。'],

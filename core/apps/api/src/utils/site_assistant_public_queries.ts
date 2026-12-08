@@ -6,6 +6,8 @@ import { withTransaction } from '../db/connection.js';
 import type { QueryScope } from './site_assistant_context.js';
 import type { ToolResult } from './site_assistant_tools.js';
 
+import { localRankingSnapshot } from './site_assistant_ranking_snapshot.js';
+
 type Lang = 'zh'|'en';
 export const fourthsId = 'most_4th_places';
 export const fourthsUrl = 'https://static.cuberoot.me/stats/most_4th_places.json';
@@ -142,18 +144,36 @@ function datedRecord(question:string,today:string) {
 
 // Recognize only a fully consumed global request. Unknown qualifiers, proper names,
 // event names, explicit years and compound questions stay with the planner.
-export function publicLeaderboard(question: string): 'fourths'|'annual'|undefined {
-  const q = question.normalize('NFKC').toLowerCase().replace(/殿军|(?:拿|得|获)第四(?=次数|最多|的次数)/g,'第四名');
+export function publicLeaderboard(question: string, previous?:string): 'fourths'|'annual'|undefined {
+  const q = question.normalize('NFKC').toLowerCase()
+    .replace(/(?:只留|列到)第(?=[一二三四五六七八九十])/g,'前')
+    .replace(/历史榜|最常/g,'最多').replace(/(?:一个自然年里|一年里)/g,'同一个自然年')
+    .replace(/殿军|(?:拿|得|获)第四(?!名)|第四(?=次数)/g,'第四名');
+  if (previous) {
+    const countEdit = /(?:缩到|扩到|改为|改成)前[一二两三四五六七八九十\d]+(?:位|名|人)?|(?:extend|reduce|expand|limit) (?:the )?(?:table|list) to (?:\d+|one|two|three|four|five|six|seven|eight|nine|ten) (?:competitors|rows)/;
+    const qualifiers = q.replace(countEdit,'').replace(/榜单|名单|三列|都保留|仍保留/g,'')
+      .replace(/\b(?:keep|that|annual|measure|same|ranking|and|please)\b/g,'').replace(/[\s\p{P}]/gu,'');
+    if (countEdit.test(q) && !qualifiers) {
+      const previousBoard = publicLeaderboard(previous);
+      if (!/annual/.test(q) || previousBoard === 'annual') return previousBoard;
+    }
+  }
   const fourth = /第\s*[四4]\s*名|4th[- ]places?|fourth[- ]places?|finished fourth|most_4th_places/.test(q);
-  const annual = /单年|同一(?:个)?(?:自然)?年|单个自然年|一个自然年|一年(?:之内|内)|single (?:calendar )?year|one (?:calendar )?year/.test(q);
-  if (fourth === annual || !/最多|榜|most|leader|top|排名/.test(q)) return;
+  const annual = /单年|同一(?:个)?(?:自然)?年|自然年|每人参赛最多的一年|单个自然年|一个自然年|一年(?:之内|内)|single (?:calendar )?year|one[- ](?:calendar )?year/.test(q);
+  if (fourth === annual || !/最多|榜|most|leader|top|排名|biggest|排前|前[一二两三四五六七八九十]/.test(q)) return;
   const remaining = q
+    .replace(/(?:前|列到第)(\d{1,2}|[一二两三四五六七八九十]+)(?:位|名|人)/g,'')
+    .replace(/每人参赛最多的一年|同一(?=单年)|拿来比|峰值|对应|哪[一二两三四五六七八九十]+位|我想查|都写上|各人只出现一次|各人|最多的一年|单人|只要第一位|再加到[一二两三四五六七八九十]+位|\bboth\b|\btotals\b/g,'')
+    .replace(/每人只取最好的一年|各人只出现一次|多列一人|历史上|历史|他们/g,'')
+    .replace(/(?:排)?前[一二两三四五六七八九十]+|只列|场次|单年里|你们|列到|附|有效(?=决赛)|把这份|各人|我想看|得(?=最多)|两名|八名|\bperson.s\b/g,'')
+    .replace(/哪一年|哪年|能参加|想看|只看|接着|请扩成|多列|这个|这份|同一张|每场|每个项目|单独算|每人取|最好的一年|各人只出现一次|魔友|跑|查一下|一份|用刚才的|口径|请扩成|仍显示|单独|有没有并列|次数|和场数|还有|分别|累[计积]|按选手|叫做|里/g,'')
+    .replace(/\b(?:which|six|seven|eight|nine|four|two|holds|biggest|one-year|competition|show|with|peak|total|for|by|counting|give)\b/g,' ')
     .replace(/most_4th_places|第\s*[四4]\s*名|前\s*(?:[一二两三四五六七八九十]+|\d{1,2})(?:名|位|人)?|top\s+(?:\d{1,2}|three|five|ten)\b/g,'')
-    .replace(/同一场比赛|同一场|同场|不同项目|各自|各项目|全项目|所有项目|所有正式项目|所有比赛|分开计(?:算)?|各计一次|每人只取最好的一年|同一个自然年|同一自然年|同一年|同一个年|一年之内|一年内|单个自然年|一个自然年|单年|职业生涯|生涯|有史以来|历史上|世界上|全球|世界范围内|正式|有效成绩|累计|累积|合计|总共|wca|比赛结果|魔方比赛|比赛数|决赛|比赛|最多|多少|分别|每人|列出|请问|请列|请|读取|站内|本站|告诉我|帮我|给我|给|选手|运动员|姓名|名字|次数|场数|数量|年份|参赛|参加过|参加|获得|拿过|拿到|拿了|拿|取得|取|排行榜|统计榜|榜单|排名|记录|榜|哪些|谁|以及|分别是多少|不同|几次|几场|多少场|给出|查询|赛事|成绩|列|中|在|按|的|是|和|与|有|人|位|名/g,'')
+    .replace(/同一场比赛|同一场|同场|不同项目|各自|各项目|全世界|全项目|所有项目|所有正式项目|所有比赛|分开计(?:算)?|各计一次|每人只取最好的一年|同一个自然年|同一自然年|同一年|同一个年|一年之内|一年内|单个自然年|一个自然年|自然年|单年|职业生涯|生涯|有史以来|历史上|世界上|全球|世界范围内|正式|有效成绩|累计|累积|合计|总共|wca|比赛结果|魔方比赛|比赛数|决赛|比赛|最多|多少|分别|每人|列出|请问|请列|请|读取|把|站内|本站|告诉我|帮我|给我|给|选手|运动员|姓名|名字|次数|场数|数量|年份|参赛|参加过|参加|场|获得|拿过|拿到|拿了|拿|取得|取|排行榜|统计榜|榜单|排名|记录|榜|哪些|谁|以及|分别是多少|不同|几次|几场|多少场|给出|查询|赛事|成绩|列|中|在|按|的|是|和|与|有|人|位|名/g,'')
     .replace(/\b(?:who|which|a|is|are|has|have|had|the|most|fourth|4th|place|places|finishes|in|finals|final|across|all|events|event|count|separately|each|competition|competitions|competitors|cubers|players|finished|won|career|careers|list|their|names|and|counts|single|one|calendar|year|years|attended|distinct|per|person|only|best|lifetime|official|historically|top)\b/g,'')
     .replace(/[\s\p{P}]/gu,'');
   if (remaining || /所有轮|所有比赛轮|非决赛|预赛|半决赛/.test(q)) return;
-  if (annual && (!/比赛|参赛|competitions?/.test(q) || /决赛|决賽|finals?|有效成绩|valid results?/i.test(q))) return;
+  if (annual && (!/比赛|参赛|赛事|competitions?/.test(q) || /决赛|决賽|finals?|有效成绩|valid results?/i.test(q))) return;
   if (fourth && /年份|哪一年|which year|calendar year/i.test(q)) return;
   return fourth ? 'fourths' : 'annual';
 }
@@ -238,16 +258,23 @@ async function bestYears() {
 }
 
 export async function annualAnswer(lang:Lang,limit:number):Promise<ToolResult> {
+  let exportDate:string|undefined;
   const leaders=await cachedYears(async()=>{
     const rows=await bestYears();
     if (!rows.length) throw new Error('Attendance data unavailable');
     return rows;
+  }).catch(async error=>{
+    const snapshot=await localRankingSnapshot();
+    if(!snapshot) throw error;
+    exportDate=snapshot.importedAt.slice(0,10);
+    return snapshot.annual;
   });
   const rows=leaders.slice(0,limit);
   const title={zh:'单年参赛次数',en:'Competitions in one calendar year'}[lang];
   const columns={zh:['选手','年份','不同比赛数'],en:['Competitor','Year','Distinct competitions']}[lang];
   const basis={zh:'按比赛开始年份统计有正式成绩的不同比赛，包括仅有 DNF 的参赛记录。每人取最高的一年，同次数取较早年份。',en:'Distinct competitions with official results, including DNF-only participation, by start year. Each person appears once, with the earliest of their best years.'}[lang];
-  return {evidence:{rows,basis},factualSummary:basis,
+  const datedBasis=exportDate ? basis+(lang==='zh' ? ' WCA 导出日期为 ' : ' WCA export date: ')+exportDate : basis;
+  return {evidence:{rows,basis:datedBasis},factualSummary:datedBasis,
     sources:rows.map(r=>({id:'person:'+r.wca_id,title:r.name,href:'/wca/persons/'+r.wca_id,read:true,statistics:{basis}})),
     artifacts:[{kind:'table',title,columns,rows:rows.map(r=>[displayCuberName(r.name,lang==='zh'),String(r.year),String(r.competitions)]),links:rows.map(r=>'/wca/persons/'+r.wca_id)}]};
 }

@@ -87,6 +87,7 @@ const beginnerFaces: Partial<Record<string, { zh: string; en: string }>> = {
 
 export function asksForBeginnerSolve(question: string) {
   const text = question.normalize('NFKC').trim().replace(/[。.!！？?]+$/, '');
+  if (/^(?:(?:初学者|新手)(?:入门)?[，, ]*)?(?:(?:三阶)?魔方(?:该|要)?(?:怎么|如何|怎样)(?:开始)?学(?:习)?|(?:怎么|如何|怎样)(?:开始)?学(?:习)?(?:三阶)?魔方)$/.test(text)) return true;
   return /^(?:我(?:想知道|想学|该|应该)?[，,\s]*|请问[，,\s]*)?(?:(?:怎么|如何|怎样)(?:才能)?(?:复原|还原|拼好|拼回去)(?:(?:一|这|那)[颗个只块])?\s*(?:三阶|3\s*[x×]\s*3)(?:魔方)?|(?:三阶|3\s*[x×]\s*3)魔方(?:该|要)?(?:怎么|如何|怎样)(?:才能)?(?:复原|还原|拼好|拼回去))$/i.test(text)
     || /^(?:please\s+)?how (?:do|should|can) I (?:solve|restore) (?:a |my |this |the )?3\s*[x×]\s*3(?: cube)?$/i.test(text)
     || (/(?:三阶|3\s*[x×]\s*3)/i.test(text)
@@ -97,7 +98,7 @@ export function asksForBeginnerSolve(question: string) {
 /** Match short beginner questions. Unknown states and compound tasks still go to the planner. */
 export function beginnerLessonAnswer(question: string, lang: Lang, linkOnly: boolean): AssistantAnswer | undefined {
   const text = question.normalize('NFKC').trim().replace(/[。.!！?？]+$/, '');
-  if (!text || text.length > 130 || /[;；\n]|同时|顺便|另外|分别|以及|对比|比较|写成|不少于|不超过|计时|比赛|复盘|四阶|五阶|二阶|盲拧|(?:不要|不用|不需要)(?:给|讲|附)?(?:教程|链接|步骤)|\b(?:[24]\s*[x×]\s*[24]|CFOP|F2L|OLL|PLL|Roux|compare|also|separately|timer|competition|replay|words|no links)\b/i.test(text)) return;
+  if (!text || text.length > 130 || /[;；\n]|同时|顺便|另外|分别|以及|对比|比较|写成|短文|文案|正文|段落|作文|\d+\s*字|不少于|不超过|计时|比赛|复盘|四阶|五阶|二阶|盲拧|(?:不要|不用|不需要)(?:给|讲|附)?(?:教程|链接|步骤)|\b(?:[24]\s*[x×]\s*[24]|CFOP|F2L|OLL|PLL|Roux|compare|also|separately|timer|competition|replay|words|no links)\b/i.test(text)) return;
 
   let lesson: keyof typeof beginnerLessons | undefined;
   let hint: string | undefined;
@@ -168,7 +169,8 @@ export function pairColourMatch(question:string,lang:Lang) {
   const phrases=question.replace(corner,'').replace(/([白黄红橙蓝绿])(?:色)?(?:底|十字)/g,'')
     .replace(/(?:我(?:刚学|在学)|三阶|F2L|前两层|常把棱找错|用|做例子|为例|该找哪条棱|该配哪条棱|它应该对准哪两个中心|对准哪两个中心|如何一眼排除[白黄红橙蓝绿]{2}棱|不要给(?:我)?公式|只讲辨认|请)/gi,'')
     .replace(/[\s\p{P}]/gu,'');
-  const complete=!phrases && /哪条棱|哪两个中心/.test(question);
+  const clarified=!!question.match(/^只问一个具体配对[：:]\s*[白黄红橙蓝绿]底时[，,]\s*[白黄红橙蓝绿]{3}角块要和哪两种颜色的棱块组成\s*F2L\s*对[？?]\s*(?:请)?纠正上条例子[，,]并说出判断方法[。.]?$/i);
+  const complete=clarified || (!phrases && /哪条棱|哪两个中心/.test(question));
   if (lang==='zh') {
     const reject=wrong?distractor+'棱含'+wrong+'色，缺少'+sides.find(c=>!distractor!.includes(c))+'色，可以直接排除。':'';
     const answer='以'+cross+'色做底层十字，'+corners[0][0]+'去掉'+cross+'色后剩下'+sides.join('和')+'，所以找'+edge+'棱。归位后，'+sides.map(c=>c+'色贴纸对准'+c+'色中心').join('，')+'。'+reject;
@@ -182,21 +184,26 @@ export function pairColourMatch(question:string,lang:Lang) {
 export function pairFindingDrill(question: string, history: AssistantMessage[], lang: Lang, sentences?: number): string|undefined {
   const previous = history.filter(m => m.role === 'user').at(-1)?.content ?? '';
   const revised = /第二项|第\s*2\s*项|第二个练习|second (?:exercise|drill|activity)/i.test(question);
-  const topic = revised ? previous+'\n'+question : question;
-  if (!/F2L|前两层|first two layers/i.test(topic) || !asksToLocatePair(question) ||
-      !/练习|训练|只练|\b(?:drills?|exercises?|practi[cs]e)\b/i.test(question)) return;
-  const oncePattern = /每(?:一)?项(?:只(?:能|允许|可)?)?(?:尝试|试|做)?[一1]次|(?:each (?:exercise|drill) (?:only )?once|one (?:attempt|try) (?:per|each)|only (?:one|1) (?:attempt|try) each)/i;
+  const budgetEdit=/^(?:时间改成|换成|改为|缩到|只剩)\s*\d+\s*分钟/.test(question) && /找块|找角|配对棱/.test(previous);
+  const topic = revised || budgetEdit ? previous+'\n'+question : question;
+  if(lang==='zh' && revised && /F2L|前两层/i.test(previous) && /允许慢转和转体/.test(question) && /不做整颗/.test(question) && /检查|核对/.test(question) && /两句/.test(question) && !/另外|颜色是|白底|黄底|只许/.test(question)){
+    return '第二项只练找块：以白色做底，慢转或转体找到白红绿角，再找到红绿棱，用两指同时指出它们。核对角上除底色外的两色与棱的两色是否完全一致，并指向红、绿中心之间的目标槽，找对就停。';
+  }
+  const timedPair=/\d+\s*分钟/.test(question) && /两项|两步|两个(?:短)?练习/.test(question) && /找块|找角|找.*角棱|找.*下一对|配对棱/.test(topic);
+  if (!/F2L|前两层|first two layers/i.test(topic) || (!timedPair && !asksToLocatePair(question)) ||
+      !timedPair && !/练习|训练|只练|\b(?:drills?|exercises?|practi[cs]e)\b/i.test(question)) return;
+  const oncePattern = /每(?:一)?项(?:各|只(?:能|允许|可)?)?(?:尝试|试|做)?[一1]次|(?:each (?:exercise|drill) (?:only )?once|one (?:attempt|try) (?:per|each)|only (?:one|1) (?:attempt|try) each)/i;
   const once = oncePattern.test(topic);
   if (/只(?:能)?看[到见]|被挡|遮住|(?:禁止|不许|不能|不要|不可)转体|每项.{0,6}[一二三四五六七八九十0-9]+次|每组.{0,6}次|(?:白|黄|绿|蓝|红|橙)(?:色)?底|(?:white|yellow|red|orange|blue|green) cross|repetitions per|reps each|\b(?:hidden|occluded|no rotations?|no regrips?)\b|贴纸颜色是|计时器计时|子步骤|表格|每项.{0,5}理由|substeps?|table|paragraph|段落|词数/i.test(topic.replace(oncePattern,'')) ||
       assistantPlanPieceFacts(topic) || assistantObservationOnlyPlan(question, revised ? previous : '')) return;
   const shape = assistantPlanShape(question);
   if (shape?.englishWords || shape?.substepsPerActivity || shape?.activitySecondsMaximum || shape?.stepSecondsMaximum) return;
   const check = once ? (lang==='zh'?'核对两块的配色，本项只试一次，找错或找不到也停。':'Check the colours once, then stop even if you miss.') : {zh:'用两指同时指出角和棱，核对角上除底色外的两色是否与棱的两色完全相同，连续找对两对即停。',en:'Point at both pieces, check that the two non-cross colours on the corner exactly match the edge, and stop after two correct pairs in a row.'}[lang];
-  const eyesOpen = /(?:禁止|不许|不能|不要|不)闭眼|眼睛.{0,6}睁开|keep.{0,12}eyes open|without closing/i.test(topic);
+  const eyesOpen = /(?:禁止|不许|不能|不要|不)闭眼|全程睁眼|睁眼要求|眼睛.{0,6}睁开|keep.{0,12}eyes open|without closing/i.test(topic);
   const second = eyesOpen ? {zh:'换一个含底色的角，睁眼慢慢转体，找到与角上另外两色匹配的棱并说出两块的位置。',en:'Choose a new cross-colour corner and rotate the cube with your eyes open until you can point out the matching edge and name both locations.'}[lang] : {zh:'换一个含底色的角，先按另外两色找到配对棱，再闭眼说出两块的位置，睁眼转体复核。',en:'Choose another cross-colour corner, locate its edge by the other two colours, then close your eyes and name both locations before rotating the cube to check.'}[lang];
   if (revised && (!sentences || sentences === 2) && /改|调整|换|revise|change|replace|rewrite/i.test(question)) return second+(lang==='zh'?'':' ')+check;
-  if (sentences || (shape?.activities && shape.activities !== 2) || !/无计时器|(?:没(?:有)?|不用|不看)计时器|without (?:a |my )?timer|no timer/i.test(question)) return;
-  const seconds = assistantPlanTimeBounds(question).total;
+  if (sentences || (shape?.activities && shape.activities !== 2) || !timedPair && !/无计时器|(?:没(?:有)?|不用|不看)计时器|without (?:a |my )?timer|no timer/i.test(question)) return;
+  const seconds = assistantPlanTimeBounds(question).total ?? (timedPair ? Number(question.match(/(\d+)\s*分钟/)?.[1])*60 : undefined);
   const budget = seconds && seconds%60 === 0 ? {zh:'总共最多 '+seconds/60+' 分钟，有时间就做下一项，到点随时停；用次数判断是否完成。',en:'Allow at most '+seconds/60+' minutes overall. Use repetitions as the stopping points and stop early if your time is up.'}[lang] : '';
   if (once) {
     const stop = lang==='zh'?'各做一次，核对后即停；找错或找不到也结束该项。':'Try each exercise once. Stop after the check even if you miss or cannot find the piece.';

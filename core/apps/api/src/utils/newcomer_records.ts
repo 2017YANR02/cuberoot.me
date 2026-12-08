@@ -1,3 +1,4 @@
+import { toWcaEventId } from '@cuberoot/shared/wca-events';
 import { parsePbResultInput } from '@cuberoot/shared/pb';
 import { query } from '../db/connection.js';
 import { EVENT_NAME_BY_ID } from './record_format.js';
@@ -23,18 +24,19 @@ interface StatData {
 }
 
 /** The same published history used by /wca/wr_newcomer, including its two independent sources. */
-export function newcomerHistory(data: StatData): HistoryRow[] {
+export function newcomerHistory(data: StatData, personId?:string): HistoryRow[] {
   const rows: HistoryRow[] = [];
-  const eventIds = new Map(Object.entries(EVENT_NAME_BY_ID).map(([id, name]) => [name, id]));
+
   for (const metric of data.metricPanels) {
     if (metric.id !== 'single' && metric.id !== 'average') continue;
     for (const source of metric.sourcePanels) {
       const sourceId = source.id.slice(metric.id.length + 1);
       if (sourceId !== '1st-solve' && sourceId !== '1st-comp') continue;
       for (const section of source.panels.find(p => p.id === 'history')?.sections ?? []) {
-        const eventId = eventIds.get(section.title);
-        if (!eventId) continue;
+        const eventId = toWcaEventId(section.title);
+        if (!Object.hasOwn(EVENT_NAME_BY_ID,eventId)) continue;
         for (const row of section.rows) {
+          if (personId && String(row[3]).match(/\/persons\/(\d{4}[A-Z]{4}\d{2})\)/)?.[1]!==personId) continue;
           const value = parsePbResultInput(String(row[0]), eventId, metric.id);
           const date = String(row[4]);
           const compId = String(row[5]).match(/\/competitions\/([A-Za-z0-9]+)\)/)?.[1];

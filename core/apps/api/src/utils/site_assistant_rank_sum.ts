@@ -30,7 +30,7 @@ function follow(request:RankSum, text:string, previous:string): RankSum | undefi
   let missing: Missing;
   if (/^(?:(?:把|将)?缺项的选手(?:整个人)?排除|只(?:算|看|排|保留)(?:全部项目|全项)(?:都)?有(?:效)?成绩的(?:选手|人)|(?:剔除|排除)缺项(?:的)?选手|(?:缺项|缺成绩|无成绩)的选手不(?:计入|参与|参加)排名(?:内)?|completecompetitorsonly)$/.test(text)) missing='complete';
   else if (/^(?:(?:没有|无|缺少)成绩的项目|缺项|没参加的项目)(?:跳过|不(?:计入|算入|参与)(?:排名|总和|总分)?(?:内)?)$|^(?:跳过|忽略)(?:缺项|缺成绩的项目|没有成绩的项目)(?:保留选手)?$|^skipmissingevents$/.test(text)) missing='skip';
-  else if (/^(?:按)?(?:缺项)?(?:罚分|参赛人数(?:加|\+)一|参赛人数(?:加|\+)1)(?:计入|计算)?$|^penalty$/.test(text)) missing='penalty';
+  else if (/^(?:(?:缺项按|按缺项|缺项|按))?(?:罚分|参赛人数(?:加|\+)一|参赛人数(?:加|\+)1)(?:计入|计算)?$|^penalty$/.test(text)) missing='penalty';
   else if (/^(?:就|那就)?(?:不计入|不算入|不纳入|不算)(?:排名|名次|总和|总分)?(?:内|里|中)?$/.test(text)) {
     const prompt=previous.split('Referenced destinations:')[0];
     const people=/(?:缺项|缺少成绩|没有成绩|没有.{0,5}成绩|未完成全部项目)的?(?:选手|人)|排除.{0,6}选手/.test(prompt);
@@ -79,11 +79,16 @@ async function leaders(metric:'single'|'average',missing:Missing) {
 
 export async function rankSumAnswer(request:Request,lang:'zh'|'en',signal:AbortSignal):Promise<AssistantAnswer> {
   const reply=(zh:string,en:string)=>({answer:{zh,en}[lang],sources:[]});
-  if (request==='missing-ranking-context') return reply('你在看哪张排名？想排除的是缺成绩的项目，还是某位选手？','Which ranking are you looking at, and do you want to exclude missing events or a competitor?');
-  if (!request.sum) return reply('你想按各项目的世界名次相加来排第一，还是按成绩积分来排？','Should I add world ranks across events, or rank by performance points?');
-  if (!request.metric) return reply('按各项目世界名次相加。用单次排名，还是平均排名？','I’ll add the world ranks. Should I use singles or averages?');
-  if (request.missing==='clarify') return reply('你说的不计入，是跳过这名选手缺成绩的项目、保留选手，还是把缺项的选手整个人排除？','Should I skip missing events and keep the competitor, or exclude the competitor entirely?');
-  if (!request.missing) return reply('没有成绩的项目要跳过，还是按该项目参赛人数加一补分？如果只看全项都有成绩的选手，也可以直接说明。','Should missing events be skipped or scored as the number of ranked competitors plus one? You can also request only competitors ranked in every event.');
+  const ask=(zh:string,en:string,choices: [string,string,string?][]):AssistantAnswer=>({
+    ...reply(zh,en),clarificationOptions:choices.map(([cn,english,value])=>({
+      label:lang==='zh'?cn:english,reply:lang==='zh'?cn:value ?? english,
+    })),
+  });
+  if (request==='missing-ranking-context') return ask('你在看哪张排名？想排除的是缺成绩的项目，还是某位选手？','Which ranking are you looking at, and do you want to exclude missing events or a competitor?',[['缺成绩的项目','Missing events'],['某位选手','A competitor']]);
+  if (!request.sum) return ask('你想按各项目的世界名次相加来排第一，还是按成绩积分来排？','Should I add world ranks across events, or rank by performance points?',[['按名次相加','Sum of ranks'],['按成绩积分','Performance points']]);
+  if (!request.metric) return ask('按各项目世界名次相加。用单次排名，还是平均排名？','I’ll add the world ranks. Should I use singles or averages?',[['单次','Singles','single'],['平均','Averages','average']]);
+  if (request.missing==='clarify') return ask('你说的不计入，是跳过这名选手缺成绩的项目、保留选手，还是把缺项的选手整个人排除？','Should I skip missing events and keep the competitor, or exclude the competitor entirely?',[['跳过缺项','Skip missing events'],['排除缺项选手','Exclude competitors with missing events','Complete competitors only']]);
+  if (!request.missing) return ask('没有成绩的项目要跳过，还是按该项目参赛人数加一补分？如果只看全项都有成绩的选手，也可以直接说明。','Should missing events be skipped or scored as the number of ranked competitors plus one? You can also request only competitors ranked in every event.',[['跳过缺项','Skip missing events'],['缺项按参赛人数加一','Field size plus one','Penalty'],['排除缺项选手','Exclude competitors with missing events','Complete competitors only']]);
   const {metric,missing}=request;
   let rows:Leader[];
   try { rows=await assistantDeadline(()=>leaders(metric,missing),AbortSignal.any([signal,AbortSignal.timeout(5000)])); }

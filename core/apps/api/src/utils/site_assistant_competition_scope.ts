@@ -82,6 +82,11 @@ export function publicCountRequest(normalizedQuestion:string,history:readonly {r
   const period=countPeriod(text);
   if (!period || text.includes('@')) return;
   const q=text.replace(period.token,'@').replace(/(?:的)?(?:WCA\s*)?(?:魔方)?(?:比赛|赛事)(?:一共|总共|共)?有(多少|几)场$/i,'有$1场比赛');
+  // An unqualified count starts worldwide. After a prior results query the
+  // omitted subject or host may come from the conversation.
+  if (!history.some(m=>m.role==='user' && /比赛|赛事|参赛|competitions?/i.test(m.content)) &&
+      /^(?:请问)?@(?:一共|共|总共)?有(?:多少|几)场(?:WCA\s*)?(?:比赛|赛事)$/i.test(q))
+    return {region:world,metric:'competitions' as const,...period};
   const zh=/^(?:请问|请统计|请查询)?\s*(?:@\s*(?:在)?(.{1,32}?)|(.{1,32}?)\s*@)(?:地区)?(?:一共|总共|共)?((?:有|举办|举行|多少|几).+)$/i.exec(q);
   if (zh) {
     const region=regions.get((zh[1] ?? zh[2]).trim().toLowerCase());

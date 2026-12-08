@@ -1,6 +1,15 @@
 import {assistantPhraseWords} from '@cuberoot/shared/site-assistant';
 
 const invitationWords=assistantPhraseWords(`帮我 请 写 一段 一条 介绍 校园 魔方社团 魔方社 社团 的 招新 招募 文案 消息 语气 自然 一点 欢迎 零基础 要让 不会 复原 的 人 也 敢 来 同学 新手 给 写个 简短 友好 write a warm short welcoming introduction invitation for recruiting members to cubing cube club students who have never solved one beginner friendly`);
+export function timedCrossPlan(question:string) {
+  const q=question.normalize('NFKC').trim().replace(/[.!?。！？]+$/u,'');
+  const cross=/^每天(?:只有|有|能练)?\s*(\d{1,2})\s*分钟[, ]*(?:请|帮我|给我)?(?:安排|排|做)(?:个)?\s*(?:三|3)\s*天十字练习[, ]*(?:每天|每次).{0,8}验收(?:方式|标准|方法)$/.exec(q);
+  if(cross && Number(cross[1])>0) {
+    const time=cross[1]+' 分钟';
+    return '每天练 '+time+'，到点就停，记录当天完成的尝试。\n第 1 天，找准位置。固定底色，慢慢拼十字。验收时检查四条底棱是否也和各自侧面中心同色。\n第 2 天，练观察。先找两条棱并想好动作，再闭眼执行这两条。验收时核对实际位置和预想是否一致。\n第 3 天，练连贯。完整做十字，记下中途停手找棱的次数。验收时看能否在侧色全部对齐的前提下，比第一把少一次停顿或保持零停顿。';
+  }
+}
+
 /** Common single-turn requests. Extra instructions or a personalised brief go to the writer. */
 export function introductoryAdvice(question:string,lang:'zh'|'en'):string|undefined {
   const q=question.normalize('NFKC').trim().replace(/[.!?。！？]+$/u,'');
@@ -11,15 +20,6 @@ export function introductoryAdvice(question:string,lang:'zh'|'en'):string|undefi
     return '斜杠 / 表示沿切线将右半边整体转 180°，右半边上下两组块随之交换。先确认上下层的切口已对齐，再做这一步。';
   if(zh && /(?:没|尚未|未)绑定\s*WCA/i.test(q) && /(?:知道|确定|识别).{0,12}(?:哪位|哪个|谁)/.test(q) && !/另外|比较|统计/.test(q))
     return '目前无法确认你的选手身份。请提供 WCA ID 或个人主页；也可以先登录并绑定 WCA 账号。';
-  if(zh && /报名提醒/.test(q) && /(?:没说|不知道|没给|未说明).{0,8}(?:哪场|比赛名)/.test(q))
-    return '你想关注哪场比赛？请发赛事名称、WCA 比赛 ID 或赛事链接；如果只记得举办地和大致日期，也可以先用它们来查找。';
-  if(zh && /三盲/.test(q) && /多盲/.test(q) && /先让我选|先问我|让我确认/.test(q))
-    return '你想练哪一个？① 三阶盲拧，记忆并还原一个三阶。② 多个三阶盲拧，先记忆多个三阶再蒙眼还原。';
-  const cross=zh && /每天(?:只有|有|能练)?\s*(\d{1,2})\s*分钟[, ]*(?:请|帮我|给我)?(?:安排|排|做)(?:个)?\s*(?:三|3)\s*天十字练习[, ]*(?:每天|每次).{0,8}验收(?:方式|标准|方法)/.exec(q);
-  if(cross && Number(cross[1])>0) {
-    const time=cross[1]+' 分钟';
-    return '每天练 '+time+'，到点就停，记录当天完成的尝试。\n1. 找准位置。固定底色，慢慢拼十字。验收时检查四条底棱是否也和各自侧面中心同色。\n2. 练观察。先找两条棱并想好动作，再闭眼执行这两条。验收时核对实际位置和预想是否一致。\n3. 练连贯。完整做十字，记下中途停手找棱的次数。验收时看能否在侧色全部对齐的前提下，比第一把少一次停顿或保持零停顿。';
-  }
   if(zh && /(?:词卡|全称|缩写|代表什么)/.test(q) && /\bPB\s*(?:和|与|、|及)\s*WR\b/i.test(q) && !/例子|举例|差值|怎么练|除了|另外|还要|哪些人/.test(q))
     return 'PB · Personal Best · 个人最好成绩。\nWR · World Record · 世界纪录。';
   const invitation=/招新|招募|invitation|recruiting/i.test(q) && /魔方社|cub(?:e|ing) club/i.test(q);

@@ -74,7 +74,26 @@ export function suppliedAverageAnswer(question:string,lang:'zh'|'en'):string|und
   const spokenList=question.trim().replace(/一次\s*DNF/ig,'DNF').replace(/,\s*and\s+/ig,', ');
   const five=new RegExp(String.raw`^五把(?:成绩)?(?:是|为)\s*${list}[，,。]\s*(?:三阶)?(?:五次)?平均(?:成绩)?是多少[?？。]?$`,'i').exec(spokenList)
     ?? new RegExp(String.raw`^a 3x3 average has times\s+${list}\.\s*what is the average\??$`,'i').exec(spokenList);
+  const validity=new RegExp(String.raw`^(?:算|计算)?(?:五次平均|Ao5)(?:时)?(?:结果|成绩)(?:是|为|[:：])\s*${list}[，,。]\s*(?:这组|该组)?平均(?:还)?有效吗[？?。]?$`,'i').exec(spokenList);
+  if (validity) {
+    const attempts=validity[1].split(/\s*[,，、]\s*/);
+    if (attempts.length===5 && attempts.filter(attempt=>/^DN[FS]$/i.test(attempt)).length>=2)
+      return lang==='zh'?'该组平均为 DNF。五次平均只能剔除一个最差成绩，剩余三把中仍有 DNF 或 DNS。':'The average is DNF. Only one worst result is discarded, leaving a DNF or DNS among the three counted attempts.';
+  }
   if(five)return suppliedAverageAnswer('成绩是 '+five[1]+'，求 ao5',lang);
+  const trimmedExample=new RegExp(String.raw`^(?:请|帮我|请帮我)?(?:计算|算一下)(?:这)?(?:五|5)(?:次|把)三阶成绩的\s*ao5\s*[:：]\s*${list}[。；;]\s*(?:请)?说明去掉哪两(?:次|把)(?:以及|和)计算结果[。？?]?$`,'i').exec(spokenList);
+  if(trimmedExample) {
+    const attempts=trimmedExample[1].split(/\s*(?:[,，、]|和|及|and)\s*/i);
+    if(attempts.length!==5)return;
+    const value=suppliedAverage(attempts,5);
+    if(value==null)return;
+    const time=(t:string)=>/^DN[FS]$/i.test(t)?Infinity:parseFloat(t);
+    const ordered=[...attempts].sort((a,b)=>time(a)-time(b));
+    const seconds=(t:string)=>Number.isFinite(time(t)) ? time(t).toFixed(2)+(lang==='zh'?' 秒':' s') : t.toUpperCase();
+    const result=Number.isFinite(value)?seconds(String(value/1000)):'DNF';
+    return lang==='zh' ? `去掉最快的 ${seconds(ordered[0])} 和最慢的 ${seconds(ordered[4])}。中间三次为 ${ordered.slice(1,4).map(seconds).join('、')}，Ao5 为 ${result}。`
+      : `Drop the fastest (${seconds(ordered[0])}) and slowest (${seconds(ordered[4])}). The middle three are ${ordered.slice(1,4).map(seconds).join(', ')}. Ao5 = ${result}.`;
+  }
   const replaceSlowest=new RegExp(String.raw`^(?:练习)?成绩(?:是|为)?\s*${list}\s*[,，。]\s*(?:如果|若)?只?把最慢的?(?:一把)?改成\s*(\d+(?:\.\d{1,3})?)\s*秒[,，。]\s*Ao5\s*(?:会不会变|会变吗)[,，。]\s*(?:还是|现在是|变成)几秒[？?。]?$`,'i').exec(question.trim());
   if(replaceSlowest) {
     const times=replaceSlowest[1].split(/\s*(?:[,，、]|和|及|and)\s*/i);
@@ -89,11 +108,12 @@ export function suppliedAverageAnswer(question:string,lang:'zh'|'en'):string|und
     return (original===updated?'不会变。':'会变。')+'两组都去掉最快和最慢各一把，原 Ao5 为 '+original+' 秒，替换后为 '+updated+' 秒。';
   }
   // An explicit change to one named attempt is two independent Ao5 calculations.
-  const change=new RegExp(String.raw`^(?:三阶|3x3)\s*(?:一轮)?(?:五|5)(?:把|次)(?:成绩)?(?:依次)?(?:是|为|[:：])\s*${list}[。；;，,]\s*(?:WCA\s*)?(?:平均|ao5)(?:成绩)?是多少[？?。]\s*如果把\s*(\d+(?:\.\d{1,3})?)\s*(?:秒)?\s*(?:也)?改成\s*(DNF|DNS)\s*[，,]?\s*(?:平均|ao5)(?:又)?是多少[？?。](?:请说明怎么算[。.]?)?$`,'i').exec(question.trim());
+  const change=new RegExp(String.raw`^(?:三阶|3x3)\s*(?:一轮)?(?:五|5)(?:把|次)(?:成绩)?(?:依次)?(?:是|为|[:：])\s*${list}[。；;，,]\s*(?:WCA\s*)?(?:平均|ao5)(?:成绩)?是多少[？?。]\s*如果把\s*(\d+(?:\.\d{1,3})?)\s*(?:秒)?\s*(?:也)?改成\s*(DNF|DNS)\s*[，,]?\s*(?:平均|ao5)(?:又)?是多少[？?。](?:请说明怎么算[。.]?)?$`,'i').exec(question.trim())
+    ?? new RegExp(String.raw`^(?:计算|求)\s*${list}\s*的\s*ao5[。？?]\s*(?:如果|若)(?:再)?把\s*(\d+(?:\.\d{1,3})?)\s*(?:秒)?\s*(?:换成|改成)\s*(DNF|DNS)\s*(?:呢)?[？?。]?$`,'i').exec(question.trim());
   if(change) {
     const times=change[1].split(/\s*(?:[,，、]|和|及|and)\s*/i);
     const indices=times.flatMap((value,i)=>parseFloat(value)===Number(change[2])?[i]:[]);
-    if(times.length!==5 || indices.length!==1 || !/秒/.test(change[1]))return;
+    if(times.length!==5 || indices.length!==1 || !/(?:秒|\d\.\d)/.test(change[1]))return;
     const calculate=(values:string[])=>suppliedAverageAnswer('what is the ao5 of '+values.map(v=>/^DN[FS]$/i.test(v)?v:parseFloat(v)+' seconds').join(', '),lang);
     const before=calculate(times);
     const kept=times.map(t=>/^DN[FS]$/i.test(t)?Infinity:parseFloat(t)).sort((a,b)=>a-b).slice(1,-1);
@@ -230,6 +250,29 @@ const chartComparisonWords=assistantPhraseWords(`
   week day slowest did exceed than
   which interval dropped more from to second third by much read each trend
 `);
+export function scoreboardRequest(question:string) {
+  const both=/^(?:读|看)?(?:附件|图片|比分图)(?:中|里)?[：: ]*([\p{L}]{1,12}队)\s*(?:和|与)\s*([\p{L}]{1,12}队)各(?:有|得)?(?:几|多少)分[？?，, ]*(?:请分别列出)?[。？?]?$/u.exec(question.trim());
+  if (both && both[1]!==both[2]) return {teams:[both[1],both[2]],numberOnly:false,operation:'scores' as const};
+  const query=/^(?:附件|图(?:片)?|比分(?:图|表))里?\s*([\p{L}]{1,12}队)\s*(?:领先|比)\s*([\p{L}]{1,12}队)\s*(?:领先|多)?(?:多少|几)分[？?。，, ]*(只(?:给|写|回)(?:数字|数值))?[。？?]?$/u.exec(question.trim());
+  if (query && query[1]!==query[2]) return {teams:[query[1],query[2]],numberOnly:!!query[3],operation:'difference' as const};
+}
+
+export function scoreboardAnswer(raw:string,request:NonNullable<ReturnType<typeof scoreboardRequest>>) {
+  let pair:unknown;
+  try { pair=JSON.parse(raw.trim().replace(/^```(?:json)?\s*|\s*```$/gi,'')); } catch {return;}
+  if (pair && typeof pair==='object' && !Array.isArray(pair)) {
+    const byTeam=pair as Record<string,unknown>;
+    if (Object.keys(byTeam).length!==2 || !request.teams.every(team=>Object.hasOwn(byTeam,team))) return;
+    pair=request.teams.map(team=>byTeam[team]);
+  }
+  if (!Array.isArray(pair) || pair.length!==2 || !pair.every(n=>Number.isSafeInteger(n) && n>=0)) return;
+  if(request.operation==='scores')return request.teams.map((name,i)=>name+' '+pair[i]+' 分').join('，')+'。';
+  const diff=pair[0]-pair[1];
+  if(request.numberOnly)return String(diff);
+  if(!diff)return '两队打平，相差 0 分。';
+  return request.teams[0]+(diff>0?'领先':'落后')+request.teams[1]+' '+Math.abs(diff)+' 分。';
+}
+
 export function chartComparison(question:string) {
   const q=question.normalize('NFKC').toLowerCase();
   if(!chartComparisonWords(q.replace(/[.]/g,'')))return;

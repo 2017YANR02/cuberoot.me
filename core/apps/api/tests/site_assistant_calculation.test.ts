@@ -71,3 +71,46 @@ it('derives a remaining target from supplied counts, and declines inconsistent o
   expect(suppliedTargetMean(q+'再算我的 Ao5。','zh')).toBeUndefined();
   expect(suppliedTargetMean(q.replace('5次平均3秒','5次平均1秒'),'zh')).toContain('无法达到');
 });
+
+it('computes both Ao5 values when a second attempt is changed to DNF',async()=>{
+  const q='计算 9.00、10.00、11.00、12.00、DNF 的 ao5。如果再把 12.00 换成 DNF 呢？';
+  const fetcher=vi.fn<typeof fetch>();
+  const result=await answerSiteQuestion(q,'zh',null,AbortSignal.timeout(2000),fetcher);
+  expect(result.answer).toContain('11.00 秒');
+  expect(result.answer).toMatch(/改为 DNF 后，ao5 = DNF/i);
+  expect(fetcher).not.toHaveBeenCalled();
+});
+
+it('counts only visible user turns and distinguishes the current question',async()=>{
+  const history=[{role:'user' as const,content:'PLL 是什么？'},{role:'assistant' as const,content:'顶层排列。'}];
+  const result=await answerSiteQuestion('我刚刚问了你多少个问题？','zh',null,AbortSignal.timeout(2000),vi.fn(),history);
+  expect(result.answer).toMatch(/这条之前问了 1 次，算上这条是 2 次/);
+});
+
+it('explains exactly which two supplied timed attempts are trimmed',()=>{
+  const answer=suppliedAverageAnswer('帮我计算这五次三阶成绩的 ao5：9.00、10.00、11.00、12.00、DNF。请说明去掉哪两次以及计算结果。','zh');
+  expect(answer).toMatch(/最快的 9.00 秒 和最慢的 DNF/);
+  expect(answer).toMatch(/10.00 秒、11.00 秒、12.00 秒，Ao5 为 11.00 秒/);
+});
+
+it('uses both visible scoreboard values in the requested order, including ties and deficits', async () => {
+  const {scoreboardRequest,scoreboardAnswer}=await import('../src/utils/site_assistant_calculation.js');
+  const diff=scoreboardRequest('图片里红队比蓝队多多少分，只给数字？')!;
+  expect(diff.teams).toEqual(['红队','蓝队']);
+  expect(scoreboardAnswer('[13, 17]',diff)).toBe('-4');
+  expect(scoreboardAnswer('[9, 9]',diff)).toBe('0');
+  expect(scoreboardAnswer('[null, 17]',diff)).toBeUndefined();
+  const scores=scoreboardRequest('读附件：红队与蓝队各得几分？')!;
+  expect(scoreboardAnswer('[6, 11]',scores)).toBe('红队 6 分，蓝队 11 分。');
+  expect(scoreboardRequest('附件里红队领先蓝队几分，还能晋级吗？')).toBeUndefined();
+});
+
+it('uses both observations for an even median, including repeats',async()=>{
+ const res=await answerSiteQuestion('给小学生解释中位数，用9、7、7、1举例。','zh',null,AbortSignal.timeout(3000));
+ expect(res.answer).toContain('1、7、7、9');
+ expect(res.answer).toContain('平均数 7');
+});
+it('counts the requested colour and keeps the original denominator',async()=>{
+ const res=await answerSiteQuestion('一个袋子只有8枚绿筹码和2枚白筹码，闭眼摸一枚，给小学生讲讲摸到白的机会。','zh',null,AbortSignal.timeout(3000));
+ expect(res.answer).toContain('2/10');
+});

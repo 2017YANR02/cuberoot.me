@@ -340,6 +340,11 @@ describe('support examples after changing one condition', () => {
     expect(previous?.seen).toEqual([]);
     expect(ask('收到一张成功回执，没写编号。')).toContain('请说明哪个编号');
     expect(previous?.active).toEqual([]);
+    const restored:WatchCheckpoint={};
+    const restoredAnswer=featureHelp(second, history, restored);
+    expect(restoredAnswer?.answer).toContain(second);
+    expect(restored.next?.active).toEqual([second]);
+    expect(restored.next?.awaiting).toEqual([first]);
     ask(second);
     expect(previous?.active).toEqual([second]);
     expect(previous?.awaiting).toEqual([first]);

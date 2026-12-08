@@ -1,3 +1,4 @@
+import { EVENT_DISPLAY_ZH } from '@cuberoot/shared/wca-events';
 import { localizeCompName } from '@cuberoot/shared/comp-localize';
 import { competitionPlace, presentCompetitionTable } from '@cuberoot/shared/site-assistant-competition-table';
 import { formatDateRangeIso, isValidIsoDate } from '@cuberoot/shared/iso-date';
@@ -35,9 +36,65 @@ async function coversCatalogRequest(question: string, projection: string, readIn
 }
 interface CalendarEntry {id:string; name:string; country:string; city:string; city_zh?:string; start_date:string; end_date:string}
 
+const cityByOfficialId=/^([A-Za-z][A-Za-z0-9]*\d{4})\s*(?:(?:这场|这届)\s*(?:WCA\s*)?(?:世界锦标赛|比赛|赛事))?\s*(?:在哪个城市举办|在哪里举办|的举办城市是哪里)[？?，,。 ]*(?:(?:给|附上)(?:我)?(?:可核对的|官方)?(?:赛事|比赛)?(?:链接|网址))?[。？?]?$/i;
+export async function specificCompetitionPlaceOrDates(question:string,history:AssistantMessage[],read:JsonReader):Promise<AssistantAnswer|undefined> {
+  const city=cityByOfficialId.exec(question.trim());
+  const dates=/^(?:还是|回到)(?:这届|这场|刚才的)(?:世锦赛|比赛|赛事)[，, ]*(?:从哪一天办到哪一天|起止日期是什么|几号开始几号结束)[？?。 ]*(?:两个日期都给我)?[。？?]?$/.test(question.trim());
+  const previous=dates ? history.filter(turn=>turn.role==='user').at(-1)?.content : undefined;
+  const id=(city ?? (previous && cityByOfficialId.exec(previous.trim())))?.[1];
+  if (!id) return;
+  const comp=await read('https://www.worldcubeassociation.org/api/v0/competitions/'+id);
+  if (comp?.id!==id) return;
+  const value=dates ? (isValidIsoDate(comp.start_date) && isValidIsoDate(comp.end_date) ? comp.start_date+' 至 '+comp.end_date : undefined)
+    : (typeof comp.city==='string' && comp.city.trim() ? competitionPlace(comp.city,comp.country_iso2 ?? '', 'zh') : undefined);
+  if (!value) return;
+  return {answer:value+' [[comp:'+id+']]',sources:[{id:'comp:'+id,title:comp.name||id,href:'https://www.worldcubeassociation.org/competitions/'+id,read:true}]};
+}
+
+/** Project only the requested facts from the positively identified competition. */
+export async function clarifiedCompetition(question:string,today:string,read:JsonReader,history:AssistantMessage[]=[]):Promise<AssistantAnswer|undefined>{
+  const activeIds=(text:string)=>[...new Set([...text.matchAll(/\b[A-Za-z][A-Za-z0-9_-]{1,94}(?:19|20)\d{2}\b/g)]
+    .filter(m=>!/(?:不是|不要|排除|并非)\s*$/.test(text.slice(0,m.index))).map(m=>m[0]))];
+  let ids=activeIds(question);
+  if(!ids.length&&/(?:这场|那场|这站|这届|该赛事|它的)/.test(question)&&!/换|改成|另|不是|排除/.test(question)){
+    const last=history.filter(m=>m.role==='user').at(-1);
+    if(last)ids=activeIds(last.content);
+  }
+  if(ids.length!==1)return;
+  const id=ids[0];
+  const intent=question.replace(/(?:不是问|不查|不是查)[^，,。；;]{1,24}[，,。；;]/gu,'');
+  const historyStatus=/(?:当时|那(?:一)?天|那时候).{0,16}(?:能报|资格|能否报|名额|剩|能不能报)/.test(intent);
+  const listEvents=historyStatus && /哪些项目|项目(?:清单|有哪些)|开(?:了|设)什么/.test(intent);
+  if(/报名费|提醒我|帮我设|给我设|候补|轮次|决赛|几点|如何|为什么|顺便|路线|天气|交通|酒店|冠军|成绩|退费|退赛|退报名|奖励|门票|直播|电话|邮[箱件]|日程|周边|取消.{0,3}提醒/.test(intent)
+    || !listEvents && /名额|资格|个人|项目/.test(intent))return;
+  const city=/城市/.test(question);
+  const dates=/几号到几号|起止日期|从哪一天.{0,3}哪一天/.test(intent);
+  const status=/报名(?:提醒|(?:已经|早已|还没|已)?结束|还来得及|截止了?吗)|还(?:能|可以|来得及)报(?:名)?|开报提醒/.test(intent);
+  const registerLink=/报名(?:入口|链接|网址|页面)|官方报名/.test(question);
+  if(!listEvents&&!city&&!dates&&!status&&!registerLink&&!/官方.{0,6}(?:链接|网址|页面|地址)/.test(question))return;
+  const comp=await read('https://www.worldcubeassociation.org/api/v0/competitions/'+id);
+  if(comp?.id!==id)return;
+  const href='https://www.worldcubeassociation.org/competitions/'+id+(registerLink?'/register':'');
+  const source={id:'comp:'+id,title:comp.name||id,href,read:true};
+  const parts:string[]=[];
+  if(listEvents){
+    if(!Array.isArray(comp.event_ids)||!comp.event_ids.length||!comp.event_ids.every((v:unknown)=>typeof v==='string'&&Object.hasOwn(EVENT_DISPLAY_ZH,v)))return;
+    parts.push('公布项目：'+comp.event_ids.map((v:string)=>EVENT_DISPLAY_ZH[v]).join('、')+'。要核实你当时能报哪些，还需要当时的资格条件和带日期的报名记录或名额快照。');
+  }
+  if(city){if(typeof comp.city!=='string'||!comp.city.trim())return;parts.push(competitionPlace(comp.city,comp.country_iso2??'','zh'));}
+  if(dates){if(!isValidIsoDate(comp.start_date)||!isValidIsoDate(comp.end_date))return;parts.push(comp.start_date+' 至 '+comp.end_date);}
+  if(status){
+    if(!isValidIsoDate(comp.end_date)||comp.end_date>=today)return;
+    parts.push('比赛已于 '+comp.end_date+' 结束，报名已截止。'+(/提醒/.test(question)?'现在设置开报提醒已没有作用。':''));
+  }
+  if(!parts.length)return {answer:'[['+source.id+']]',sources:[{...source,title:registerLink?'官方报名页面':'官方赛事页面'}]};
+  return {answer:parts.join('，')+' [['+source.id+']]',sources:[source]};
+}
+
 /** Resolve a named calendar entry before searching by pieces of its title.
  * A second name, filter, or an unanswered extra question leaves this route. */
 export async function competitionLocationAnswer(q:string, read:JsonReader, readIntent?: ReadAssistantIntent):Promise<AssistantAnswer|undefined> {
+  // An exact official ID resolves past competitions as well as future ones.
   if (!/城市|省市|举办地|地点|什么地方|哪个地方|在哪[儿里]?.{0,2}办/.test(q) || !/首日|日期|哪天|开赛|时间|几号|几月几[日号]/.test(q)) return;
   const [rows,names] = await Promise.all([read(catalog+'all_upcoming_comps.json'),read(catalog+'comp_names_zh.json')]);
   if (!Array.isArray(rows)) return;
@@ -115,6 +172,8 @@ export async function resolveDefinitionSubject(q: string, readIntent: ReadAssist
 /** Both numbers must have an explicit role. Minutes, FMC and multi-blind
  * cannot inherit the meaning of a timed solve in seconds. */
 export function thresholdVerdict(q:string):AssistantAnswer|undefined {
+  const spoken=/^(?:赛后)?(?:别人|队友|朋友)说[“「"]?差一点\s*(sub[ -]?\d+(?:\.\d+)?)[”」"]?[。？，, ]*(.+)$/i.exec(q);
+  if (spoken && spoken[2].toLowerCase().includes(spoken[1].toLowerCase())) q=spoken[2];
   const directComparison=/(\d+(?:\.\d+)?)\s*秒(?:本身|整|正好)?(?:算|算不算|能叫)\s*sub[ -]?(\d+(?:\.\d+)?)\s*(?:吗|么)?[?？。]?$/i.test(q);
   if ((!directComparison && !/标签|行不行|对不对|有问题吗|达标|算不算|算达成|算进|够没够|能叫|过线|合适吗|算错|能说|算进|够到|填.*对吗/.test(q)) || /最少步|多盲|分钟|分\d|罚|DNF|平均|几把|举例|为什么.*以及/i.test(q))return;
   const terms=[...q.matchAll(/\bsub\s*[- ]?(\d+(?:\.\d+)?)\b/gi)];

@@ -350,7 +350,7 @@ export function assistantOpenTarget(question:string):string|undefined {
   return command.exec(scene[2])?.[1];
 }
 export interface AssistantAnswer {
-  clarificationOptions?: Array<{ label: string; reply: string }>;
+  clarificationOptions?: Array<{ label: string; reply: string; compose?: boolean }>;
   navigation?: 'choose' | 'link' | 'open';
   answer: string; sources: AssistantSource[]; artifacts?: AssistantArtifact[];
   /** Verified destinations selected from site catalogs or public data adapters. */

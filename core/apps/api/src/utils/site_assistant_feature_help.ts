@@ -6,7 +6,7 @@ import type { AssistantAnswer } from '@cuberoot/shared/site-assistant';
 import { backupHelp, sheetHelp, watchHelp, type SupportFeature as Feature } from './site_assistant_feature_data.js';
 
 import { catalogHelp } from './site_assistant_catalog_help.js';
-import { clarifiedReceiptId, watchScenario, type WatchCheckpoint } from './site_assistant_feature_scenarios.js';
+import { clarifiedReceiptId, receiptClarificationIds, watchScenario, type WatchCheckpoint } from './site_assistant_feature_scenarios.js';
 
 const draw: Feature = {
   name: '抽奖使用说明', doc: 'community/draw', topic: /抽奖|抽签工具|盲拧词卡|lucky-draw/i,
@@ -145,6 +145,11 @@ export function featureHelp(question: string, history: readonly {role: string; c
       continue;
     }
     let topic = features.find(item => reply.content.includes(`${item.name} (${sourceHref(item)})`));
+    // Older chat exports preserve the source chip's title immediately before the
+    // table, while newer exports retain its URL. Anchor both to the same topic.
+    if (!topic && priorFeature===watchHelp && receiptClarificationIds(reply.content).length) topic=watchHelp;
+    if (!topic && reply.content.includes(watchHelp.name+'\n |') &&
+        (watchHelp.topic.test(user.content) || (priorFeature===watchHelp && referencesByFeature[watchHelp.doc].test(user.content)))) topic=watchHelp;
     if (!topic && (!reply.content.trim() || /^现有证据未能支持可靠结论[，,]暂时无法确认[。.]?$/.test(reply.content.trim())) &&
         !outsideSupport.test(user.content)) {
       const named = features.filter(item => item.topic.test(user.content));
@@ -165,14 +170,37 @@ export function featureHelp(question: string, history: readonly {role: string; c
   // Carry unlabelled requests only when their grammar points back to the previous answer.
   const continuation = /^(?:那|这|它|他|她|我|把|如果|要是|要确认|可以|能否|能不能|能依靠|有没有|是不是|会不会|原来|原始|刚才|再|换|还有|也|反过来|相反|两人|两边|两把|每人|同一|同账号|后来|后准备|只|已经|还没|中间|会|第[一二]|什么时候|怎么|练到|练完|压着|到了|对于|隔天|切换|复制|直接粘|手机收到|云端|不想|不知道|成绩随包|连同|想让|想真的|所以|另外|改成|离开|所有者|撤掉|在手机|以后)/;
   const waiting = feature === watchHelp ? watch?.previous : undefined;
-  const identifiesReceipt = waiting?.unassignedReceipt && q.split(/[，,。；;：:！？!?]/)
-    .some(part => clarifiedReceiptId(part, waiting.receiptCandidates ?? waiting.awaiting));
+  const candidates=waiting?.unassignedReceipt ? waiting.receiptCandidates ?? waiting.awaiting :
+    feature===watchHelp ? receiptClarificationIds(history.at(-1)?.content ?? '') : [];
+  const identifiesReceipt = candidates.length>0 && q.split(/[，,。；;：:！？!?]/)
+    .some(part => clarifiedReceiptId(part, candidates));
   if (!explicit.length && ((!identifiesReceipt && !continuation.test(q) && !referencesByFeature[feature.doc]?.test(q)) ||
       /世界纪[录錄]|世界排名|最近.{0,4}比赛|微信聊天|我的账单|世界杯|Google Sheets|iCloud 备份/i.test(q))) return;
   const continuesExample = priorFeature === feature && !/(?:另举|换个|新的)(?:一个)?(?:算例|例子)/.test(q);
   const related = continuesExample ? priorQuestions : [];
   if (watch && !continuesExample) watch.previous = undefined;
+  if (feature === watchHelp && watch && !watch.previous && related.length) {
+    // A restored conversation may have the transcript but no structured checkpoint.
+    // Rebuild turn boundaries so deltas compare with the immediately preceding turn.
+    for (const turn of related) {
+      const replay:WatchCheckpoint={previous:watch.previous};
+      watchScenario(turn,[],replay);
+      if (replay.next) watch.previous=replay.next;
+    }
+  }
   const context = feature === watchHelp ? watchScenario(q, related, watch) : feature.contextual?.(q, related);
+  if (feature === watchHelp && context && receiptClarificationIds(context).length) {
+    const ids = receiptClarificationIds(context);
+    return {answer:context, sources:[{id:'help:'+feature.doc,title:feature.name,href:sourceHref(feature),read:true}],
+      clarificationOptions:ids.slice(0,5).map(label=>({label,reply:label}))};
+  }
+  if (feature === watchHelp && watch?.next && !watch.next.unassignedReceipt) {
+    const countOnly = /(?:只|仅)(?:给|写|报|填|输出)(?:一个)?(?:整数|数字|数值)/.test(q);
+    const idOnly = /待重试.{0,12}编号.{0,6}(?:只|仅)(?:写|给|报|输出)(?:编号|原串)/.test(q);
+    const answer = idOnly ? watch.next.pending.join('、') || '无'
+      : countOnly && /(?:确认入库|现存|已入库).{0,12}(?:多少|几把)/.test(q) ? String(watch.next.active.length) : undefined;
+    if (answer !== undefined) return {answer,sources:[]};
+  }
   const hits = feature === watchHelp && (context?.startsWith('本轮新增') || context?.startsWith('与上一轮相比')) ? [] : feature.facts.filter(([when]) => when.test(q));
   if (!hits.length && !context) return;
   // Defer an independent, unsupported follow-up to the regular answer path.

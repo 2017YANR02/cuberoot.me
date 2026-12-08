@@ -3,7 +3,7 @@ import { formatDateRangeIso, isValidIsoDate } from '@cuberoot/shared/iso-date';
 import { analysisQuerySchema, compileAnalysis, type AnalysisExpr } from './site_assistant_analysis.js';
 import type { AssistantStructuredPlan } from './site_assistant_plan.js';
 
-export type AssistantPresentationContract = { json?: boolean; sentences?: number; localTail?: { sentences:number; request:string; separateParagraph?:boolean } };
+export type AssistantPresentationContract = { hanTarget?:number; json?: boolean; sentences?: number; localTail?: { sentences:number; request:string; separateParagraph?:boolean } };
 const sentenceRequest=/(?:用|写|只(?:给|写|用)|仅用)\s*(一|两|二|三|[1-9])\s*句(?:话)?|\b(?:write|give|use|in|using)\s+(?:exactly\s+)?(one|two|three|[1-9])\s+(?:(?:friendly|short|complete|concise)\s+)?sentences?\b/i;
 const chineseSeparateParagraph=String.raw`另起一段|单独(?:成段|一段|写成一段)`;
 const separateParagraph=new RegExp(String.raw`${chineseSeparateParagraph}|\b(?:separate|standalone|fresh|new) paragraph\b|\bits own paragraph\b|\ba paragraph of its own\b`,'i');
@@ -38,6 +38,8 @@ export function assistantPresentationContract(question:string, relevantUsers:str
       contract={sentences:sentenceNumber(match)};
     }
   }
+  const requestedLength=/^(?:请|帮我)?写(?:一篇|一段)?约\s*(\d{2,4})\s*字的?中文(?:短文|文章|介绍)/.exec(question.trim());
+  if(requestedLength && !contract.json && !contract.localTail && !contract.sentences)contract.hanTarget=Number(requestedLength[1]);
   return contract;
 }
 export function assistantJsonAnswer(answer:string):boolean {
@@ -97,6 +99,10 @@ export function assistantPlanSupplement(answer:string,activities?:number,plan?:A
 
 export function assistantPresentationViolation(answer:string,contract:AssistantPresentationContract,activities?:number):string|undefined {
   if(contract.json && !assistantJsonAnswer(answer))return 'presentation_json';
+  if(contract.hanTarget){
+    const chars=[...answer.matchAll(/\p{Script=Han}/gu)].length;
+    if(Math.abs(chars-contract.hanTarget)>Math.ceil(contract.hanTarget*0.15))return 'presentation_chinese_length';
+  }
   let counted=answer,expected=contract.sentences;
   if(contract.localTail) {
     // Count the entire supplemental part, not just its last paragraph: splitting
@@ -125,6 +131,7 @@ export function assistantPresentationViolation(answer:string,contract:AssistantP
   }
 }
 export function assistantPresentationInstruction(contract:AssistantPresentationContract):string {
+  if(contract.hanTarget)return 'Write approximately '+contract.hanTarget+' Chinese characters, counting Han characters without punctuation. Aim within 10 percent. Provide only the requested prose.';
   return contract.json?'The USER-VISIBLE answer string must itself contain one valid JSON object or array, without Markdown fences or text outside it. The outer assistant protocol JSON does not satisfy this request. Preserve any requested keys and put citations inside JSON string values; never append citations after the closing bracket.'
     :contract.localTail?`The final independent task ${JSON.stringify(contract.localTail.request)} requires exactly ${contract.localTail.sentences} sentences in its own final paragraph. Finish the earlier tasks with their evidence and citations before the independent task. If using an activity list, keep its items on separate lines without blank lines between them. Use one blank line before the independent task. The preceding content has no sentence-count limit. Count the entire final task, including greetings such as "Happy birthday!"; integrate greetings into the requested sentences. Do not add another final paragraph, introduction or recap. Never omit the earlier task to satisfy the local count.`
     :contract.sentences?`The complete user-visible answer must contain exactly ${contract.sentences} sentences. A standalone greeting such as "Hey!" counts as a sentence; integrate greetings into a requested sentence. Preserve all requested content without an extra introduction or recap.`:'';

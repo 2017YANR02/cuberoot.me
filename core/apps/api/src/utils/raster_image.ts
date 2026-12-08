@@ -1,5 +1,5 @@
 /** Read raster headers only; never accept SVG, an arbitrary URL, or the supplied MIME alone. */
-export function rasterImageMime(data: Buffer): string | null {
+export function rasterImageMime(data: Buffer, maxPixels = 16_000_000): string | null {
   let mime = '';
   let width = 0;
   let height = 0;
@@ -33,7 +33,7 @@ export function rasterImageMime(data: Buffer): string | null {
       offset += 2 + size;
     }
   }
-  if (!mime || width < 1 || height < 1 || width > 4096 || height > 4096 || width * height > 16_000_000) return null;
+  if (!mime || width < 1 || height < 1 || width > 4096 || height > 4096 || width * height > maxPixels) return null;
   return mime;
 }
 

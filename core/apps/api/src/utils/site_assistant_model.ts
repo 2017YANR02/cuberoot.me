@@ -13,7 +13,7 @@ import type { AssistantConfig } from './site_assistant.js';
 import { type AssistantModelPurpose, recordAssistantModel, recordAssistantContextSelection } from './site_assistant_monitor.js';
 import { refersToDisplayedAnswer, composeAssistantContext, assistantMemoryPayload, estimateAssistantTokens, assistantHistoryTurns, AssistantContextBudgetError, type AssistantMemory } from './site_assistant_memory.js';
 
-const answerSchema = z.object({ clarificationChoices: z.array(z.string().trim().min(1).max(100)).min(2).max(5).optional(), requirementChecks: z.array(z.string().max(300)).max(12).optional(), imageTask: z.enum(['cube-state', 'other']).optional(), answerKind: z.enum(['general','site_content','grounded','image']).optional(), answer: z.string().max(SITE_ASSISTANT_ANSWER_MAX_LENGTH), plan: assistantStructuredPlanSchema.optional(), sourceIds: z.array(z.string()).max(100), reviewedSourceIds: z.array(z.string()).max(12).optional() });
+const answerSchema = z.object({ needsClarification: z.boolean().optional(), clarificationChoices: z.array(z.string().trim().min(1).max(100)).min(2).max(5).optional(), requirementChecks: z.array(z.string().max(300)).max(12).optional(), imageTask: z.enum(['cube-state', 'other']).optional(), answerKind: z.enum(['general','site_content','grounded','image']).optional(), answer: z.string().max(SITE_ASSISTANT_ANSWER_MAX_LENGTH), plan: assistantStructuredPlanSchema.optional(), sourceIds: z.array(z.string()).max(100), reviewedSourceIds: z.array(z.string()).max(12).optional() });
 type ModelPlanOutput = AssistantPlanOutputConstraints & { independentEnding?:boolean };
 
 /** A completed but malformed answer needs format repair, not another tool plan. */
@@ -30,7 +30,7 @@ export class AssistantOutputError extends AssistantFailure {
         : ASSISTANT_STRUCTURED_PLAN_GUIDE;
       return `The previous answer failed validation (${this.diagnostic!.reason}${issues ? `; ${issues}` : ''}). Repair the JSON while preserving the requested structured plan and all user constraints. Return one complete object with answerKind, answer, sourceIds and plan; do not replace the plan with prose. Preserve verified evidence and supporting source IDs; a source-free general plan uses answerKind:"general" and sourceIds:[]. Required plan shape: ${JSON.stringify(structuredPlan)}. Do not call tools or invent sources. ${guide}`;
     }
-    return `The previous answer failed validation (${this.diagnostic!.reason}${issues ? `; ${issues}` : ''}). Return one complete JSON object with answerKind, answer (a non-empty plain string), sourceIds (an array of source ID strings), and reviewedSourceIds (an array of at most 12 reviewed source ID strings when reviewing analysis). Do not call tools. Preserve verified evidence and do not invent sources. Example shape only: {"answerKind":"general","answer":"A complete answer.","sourceIds":[]}.`;
+    return `The previous answer failed validation (${this.diagnostic!.reason}${issues ? `; ${issues}` : ''}). Return one complete JSON object with answerKind, answer (a non-empty plain string), sourceIds (an array of source ID strings), and reviewedSourceIds (an array of at most 12 reviewed source ID strings when reviewing analysis). Preserve needsClarification and the choices for an unresolved user decision. Do not call tools. Preserve verified evidence and do not invent sources. Example shape only: {"answerKind":"general","answer":"A complete answer.","sourceIds":[]}.`;
   }
 }
 

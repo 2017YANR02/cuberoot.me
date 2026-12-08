@@ -206,3 +206,26 @@ describe.skipIf(!enabled)('assistant name search PostgreSQL semantics',()=>{
     for(const input of ['不存在的名字',"%' OR 1=1 --",'___',''])expect(await findAssistantPeople(input,run)).toEqual([]);
   });
 });
+
+it('keeps separate attempts from a round when ranking annual single results',async()=>{
+  const round={rank:1,value:251,compDate:'2026-09-01',attempts:[251,269,-1],wcaId:'2023GENG02',name:'Xuanyi Geng (耿暄一)',compId:'Example2026',compName:'Example'};
+  const page={event:'333',type:'single',year:2026,month:0,country:'',gender:'all',q:'',size:100,page:1,total:2,
+    rows:[round,{...round,rank:2,value:275,attempts:[275]}]};
+  const ask=(data:typeof page)=>performanceAnswer('今年三阶魔方单次最快的2个成绩',[],'2026-12-07',async()=>[],undefined,async()=>data);
+  const table=(await ask(page))?.artifacts?.[0];
+  expect(table?.kind==='table' && table.rows.map(row=>row[0])).toEqual(['2.51','2.69']);
+  expect((await ask({...page,year:2025}))?.artifacts).toBeUndefined();
+  expect((await ask({...page,rows:[round]}))?.artifacts).toBeUndefined();
+});
+
+it('reads the tail of the annual average ranking when the last page holds too few rows',async()=>{
+  const ask='去年三阶平均最慢的3个成绩';
+  const read=async(url:string)=>{
+    const page=Number(new URL(url).searchParams.get('page')??1);
+    expect(new URL(url).searchParams.get('year')).toBe('2025');
+    return {event:'333',type:'average',year:2025,month:0,country:'',gender:'all',q:'',size:100,page,total:101,
+      rows:Array.from({length:page===1?100:1},(_,i)=>{const rank=(page-1)*100+i+1;return {rank,value:rank*100,compDate:'2025-03-01',attempts:[],wcaId:'2019WANY36',name:'Wang',compId:'Example2025',compName:'Example'};})};
+  };
+  const table=(await performanceAnswer(ask,[],'2026-12-07',async()=>[],undefined,read))?.artifacts?.[0];
+  expect(table?.kind==='table' && table.rows.map(r=>r[0])).toEqual(['1:41.00','1:40.00','1:39.00']);
+});

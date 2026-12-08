@@ -94,7 +94,10 @@ describe('assistant library cards',()=>{
       return model(url,init);
     };
     const result=await answerSiteQuestion(question,'zh',{key:'fixture',baseUrl:'https://model.example/v1',model:'fixture'},AbortSignal.timeout(5000),fetcher);
-    expect(model).toHaveBeenCalledTimes(2);
+    if (question === '二阶 EG 法是什么？') {
+      expect(result.answer).toContain('Erik-Gunnar');
+      expect(model).not.toHaveBeenCalled();
+    } else expect(model).toHaveBeenCalledTimes(2);
     expect(result.artifacts).toEqual([expect.objectContaining({puzzle:'2x2',set:'eg1',display,cards:[expect.objectContaining({name:'EG1 S 1'})]})]);
   });
   it('resolves T exactly and preserves the selected alternative and its drawing setup',()=>{

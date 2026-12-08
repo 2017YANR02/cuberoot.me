@@ -1,10 +1,37 @@
+import {countryName} from '@cuberoot/shared/country-name';
 import type { AssistantAnswer } from '@cuberoot/shared/site-assistant';
-import type { PublicCountRequest } from './site_assistant_competition_scope.js';
+import { mergeCompetitionIndexes } from '@cuberoot/shared/competition-index';
+import { isValidIsoDate } from '@cuberoot/shared/iso-date';
+import { competitionHostRegion, type PublicCountRequest } from './site_assistant_competition_scope.js';
 import { assistantStage } from './site_assistant_diagnostics.js';
 import { runAnalysisQuery } from './site_assistant_analysis_db.js';
 import type { AnalysisExpr, AnalysisGoal } from './site_assistant_analysis.js';
 
-export async function publicCountAnswer(scope:PublicCountRequest, lang:'zh'|'en', signal:AbortSignal, context:{question:string;normalizedQuestion:string}):Promise<AssistantAnswer> {
+type CompetitionRow = {id:string; start_date:string; country:string; end_date?:string; name?:string; competitors?:number};
+function isCatalog(value:unknown):value is CompetitionRow[] {
+  return Array.isArray(value) && value.every(row=>row && typeof row.id==='string' &&
+    typeof row.start_date==='string' && isValidIsoDate(row.start_date) && typeof row.country==='string' && row.country.length>0);
+}
+
+async function catalogCount(scope:PublicCountRequest,lang:'zh'|'en',read:(url:string)=>Promise<unknown>):Promise<AssistantAnswer|undefined> {
+  const base='https://static.cuberoot.me/stats/';
+  const [past,upcoming,countries]=await Promise.all([read(base+'all_past_comps.json'),read(base+'all_upcoming_comps.json'),
+    scope.region.kind==='continent' ? read('https://www.worldcubeassociation.org/api/v0/countries') : undefined]);
+  if (!isCatalog(past) || !past.length || !isCatalog(upcoming)) return;
+  let hosts:Set<string>|undefined;
+  if (scope.region.kind==='continent') {
+    if (!Array.isArray(countries) || !countries.every(c=>typeof c?.iso2==='string' && typeof c.continent_id==='string')) return;
+    hosts=new Set(countries.filter(c=>c.continent_id===scope.region.id).map(c=>c.iso2));
+    if (!hosts.size) return;
+  } else if (scope.region.kind==='country') hosts=new Set([scope.region.id]);
+  const count=mergeCompetitionIndexes(past,upcoming).filter(c=>c.start_date>=scope.from && c.start_date<scope.before && (!hosts || hosts.has(c.country))).length;
+  const zh=lang==='zh';
+  const source={id:'wca:competition-catalog',title:zh?'WCA 比赛目录':'WCA competition catalog',href:'https://www.worldcubeassociation.org/competitions',read:true};
+  return {answer:(zh ? `${scope.zh}${scope.region.zh}已收录的 WCA 比赛共有 ${count} 场。按举办地和开赛日期统计，同一赛事只计一次，含目录中已公布的后续赛程。` :
+    `The published calendar lists ${count} WCA competitions starting in ${scope.region.en} during ${scope.en}. Each competition is counted once by host location and start date, including scheduled competitions.`)+' [['+source.id+']]',sources:[source],artifacts:[]};
+}
+
+export async function publicCountAnswer(scope:PublicCountRequest, lang:'zh'|'en', signal:AbortSignal, context:{question:string;normalizedQuestion:string},read?:(url:string)=>Promise<unknown>):Promise<AssistantAnswer> {
   const {region,metric,from,before}=scope;
   const measure={
     competitions:{column:'c.id',zh:'WCA 比赛场数',en:'WCA competitions',unit:'场'},
@@ -29,17 +56,22 @@ export async function publicCountAnswer(scope:PublicCountRequest, lang:'zh'|'en'
   if (metric==='persons') joins.push({dataset:'results',as:'r',type:'inner',on:{op:'=',args:[{col:'r.comp_id'},{col:'c.id'}]}});
   const query={from:{dataset:'competitions',as:'c'},joins,where:{op:'and',args:filters},
     select:[{as:'count',label:heading,expr:{fn:'count',distinct:true,args:[{col:measure.column}]}}]};
-  const result = await assistantStage('tool',()=>runAnalysisQuery({goal, query, title, description:title},lang,signal,new Set(),undefined,context),0,'analysis_query');
-  const table = result.artifacts.find(a=>a.kind==='table');
+  const result = await assistantStage('tool',()=>runAnalysisQuery({goal, query, title, description:title},lang,signal,new Set(),undefined,context),0,'analysis_query').catch(error=>{signal.throwIfAborted();if(metric!=='competitions' || !read)throw error;return undefined;});
+  const table = result?.artifacts.find(a=>a.kind==='table');
   const count = table?.rows[0]?.[0];
-  const evidence = result.evidence as {
+  const evidence = (result?.evidence ?? {}) as {
     importedAt?:string; truncated?:boolean; columns?:Array<{countMeasure?:string}>;
     validation?:{status:string;notes:string[]};
   };
-  const source = result.sources[0];
+  const source = result?.sources[0];
   const verified=evidence.validation?.status==='program_checks_passed' && !evidence.validation.notes.length
     && evidence.columns?.length===1 && evidence.columns[0].countMeasure===metric && evidence.truncated===false;
   if (!verified || !source || !evidence.importedAt || table?.rows.length!==1 || !/^\d+$/.test(count ?? '')) {
+    if (metric==='competitions' && read) {
+      const count=await catalogCount(scope,lang,read).catch(()=>undefined);
+      signal.throwIfAborted();
+      if (count) return count;
+    }
     return {answer:lang==='zh'?'暂时无法核实该范围的统计结果，请稍后重试。':'The count is temporarily unavailable. Please try again later.',sources:[],artifacts:[]};
   }
   const date = evidence.importedAt.slice(0,10);
@@ -57,4 +89,49 @@ export async function publicCountAnswer(scope:PublicCountRequest, lang:'zh'|'en'
   return {answer:answer+countBasis+statusNote+countryNote+' [['+source.id+']]',sources:[{
     ...source,title:sourceTitle,statistics:{basis:basis+countBasis+statusNote+countryNote,dataDate:date},
   }],artifacts:[]};
+}
+
+// Restrict superlatives to completed competitions. Counts and capacity are different measures.
+export async function catalogSuperlative(question:string,today:string,read:(url:string)=>Promise<unknown>):Promise<AssistantAnswer|undefined> {
+  const q=question.trim().replace(/[？?。！!]+$/,'');
+  const size=/^(今年|去年|20\d{2}年)(.{1,14}?)(?:规模最大|参赛人数最多)的(?:WCA|魔方)?比赛是(?:哪个|哪一?场)$/i.exec(q);
+  const sameDay=/^(?:目前|历史上)?(?:WCA)?最多(?:在同一天进行的(?:WCA)?比赛有多少场|一天同时进行的(?:WCA)?比赛有多少场)$/i.test(q);
+  const hosts=/^(?:世界上|全球)?(?:都)?有哪些国家(?:或地区)?(?:举办|举行)过\s*WCA\s*比赛[？?]?(?:[（(]全部列出[)）])?$/i.test(q);
+  const region=size && competitionHostRegion(size[2]);
+  if (!hosts && !sameDay && (!size || region?.kind!=='country')) return;
+  const url='https://static.cuberoot.me/stats/all_past_comps.json';
+  const data=await read(url);
+  if (!isCatalog(data) || !data.length) return;
+  const source={id:'wca:past-competitions',title:'已举行赛事目录',href:url,read:true};
+  const complete=data.filter(c=>c.end_date && isValidIsoDate(c.end_date) && c.end_date>=c.start_date && c.end_date<=today);
+  if (!complete.length) return;
+  if (hosts) {
+    const countries=[...new Set(complete.map(c=>c.country))].filter(code=>/^[A-Z]{2}$/.test(code) && countryName(code,true)!==code);
+    const names=countries.map(code=>countryName(code,true)).sort((a,b)=>a.localeCompare(b,'zh'));
+    return {answer:'截至 '+today+'，已完赛目录有 '+names.length+' 个可识别的举办国家或地区：'+names.join('、')+'。多国联合举办且未分别登记国家的记录不拆分。 [['+source.id+']]',sources:[source]};
+  }
+  if (size && region) {
+    const year=size[1]==='今年'?Number(today.slice(0,4)):size[1]==='去年'?Number(today.slice(0,4))-1:Number(size[1].slice(0,4));
+    const matches=complete.filter(c=>c.start_date.startsWith(year+'-') && c.country===region.id);
+    const known=matches.filter(c=>Number.isSafeInteger(c.competitors) && c.competitors!>0);
+    if (!known.length) return;
+    const maximum=Math.max(...known.map(c=>c.competitors!));
+    const winners=known.filter(c=>c.competitors===maximum);
+    const sources=winners.map(c=>({id:'comp:'+c.id,title:c.name || c.id,href:'https://www.worldcubeassociation.org/competitions/'+encodeURIComponent(c.id),read:false}));
+    const missing=matches.length-known.length;
+    return {answer:year+' 年'+region.zh+'已结束且有实际参赛人数的 '+known.length+' 场比赛中，'+sources.map(s=>s.title+' [['+s.id+']]').join('、')+'人数最多，为 '+maximum+' 人。'+(missing?'另有 '+missing+' 场缺少人数。':'')+'按开赛年份统计，截至 '+today+'。 [['+source.id+']]',sources:[...sources,source]};
+  }
+  // Sweep date boundaries instead of expanding each multi-day event into rows.
+  const changes=new Map<number,number>();
+  for (const c of complete) {
+    const start=Date.parse(c.start_date),after=Date.parse(c.end_date!)+86400000;
+    changes.set(start,(changes.get(start)??0)+1);
+    changes.set(after,(changes.get(after)??0)-1);
+  }
+  let current=0,max=0,day=0;
+  for (const [time,delta] of [...changes].sort((a,b)=>a[0]-b[0])) {
+    current+=delta;
+    if (current>max) {max=current;day=time;}
+  }
+  return {answer:'截至 '+today+'，已完赛目录中，同一当地日历日最多有 '+max+' 场 WCA 比赛同时处于赛期。首次达到这个数量的是 '+new Date(day).toISOString().slice(0,10)+'。跨日比赛从开赛日计至结束日，两端都计入。 [['+source.id+']]',sources:[source]};
 }
