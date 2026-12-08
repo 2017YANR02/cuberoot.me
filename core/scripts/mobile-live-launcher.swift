@@ -819,6 +819,11 @@ do {
     applicationMenu.addItem(withTitle: localized("退出 CubeRoot Dev", "Quit CubeRoot Dev"),
                             action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
     parent.submenu = applicationMenu
+
+    let editMenu = NSMenu(title: localized("编辑", "Edit"))
+    editMenu.addItem(withTitle: localized("粘贴", "Paste"),
+                     action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+    menu.addItem(withTitle: editMenu.title, action: nil, keyEquivalent: "").submenu = editMenu
     app.mainMenu = menu
     let workbench = Workbench()
     app.delegate = workbench
