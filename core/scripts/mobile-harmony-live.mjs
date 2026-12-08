@@ -59,11 +59,12 @@ export function listHarmonyTargets(run) {
   return [...physical, ...(targets.length ? targets : [setup])];
 }
 
-export function focusHarmonySimulator(target, run) {
+export function controlHarmonySimulator(target, run, action) {
   if (target === 'setup' || target.startsWith('phone:')) return false;
   const device = phones(run).find(item => item.uuid === target);
   if (String(device?.isRunning) !== 'true') return false;
-  focusEmulatorWindow(Number(device['hw.hdc.port']), run);
+  if (action === 'stop') run(emulator, ['-stop', device.name]);
+  else focusEmulatorWindow(Number(device['hw.hdc.port']), run);
   return true;
 }
 

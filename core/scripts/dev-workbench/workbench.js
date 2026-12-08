@@ -25,6 +25,7 @@ const labels = {
 let inventory = [], deviceLaunches = {}, legacyLaunch;
 // A key is pending from the click until its own job finishes.
 const pending = new Map();
+const stopping = new Set();
 let startingSite = false, reading = false, statusUnavailable = false;
 let hasStatus = false;
 const runtimeLabels = {
@@ -42,7 +43,8 @@ function renderDeviceStates() {
     const device = inventory.find(item => item.key === indicator.dataset.deviceKey);
     let state = device.needsSetup ? 'setup' : device.runtime;
     const launchState = launchStateFor(device);
-    if (pending.has(device.key) || launchState === 'opening') {
+    if (stopping.has(device.key)) state = 'stopping';
+    else if (pending.has(device.key) || launchState === 'opening') {
       if (state !== 'running') state = 'starting';
     } else if (['failed', 'interrupted'].includes(launchState)) {
       state = launchState;
@@ -50,8 +52,9 @@ function renderDeviceStates() {
     indicator.dataset.runtime = state || '';
     const label = runtimeLabels[state] || labels[state] || '';
     const button = indicator.parentElement.querySelector('button');
-    const running = device.runtime === 'running';
-    const action = running ? t('切换到模拟器窗口', 'Switch to simulator window')
+    const running = device.kind === 'simulator' && (device.runtime === 'running' || state === 'stopping');
+    button.textContent = running ? '⏸︎' : '▶';
+    const action = running ? t('关闭模拟器', 'Shut down simulator')
       : device.needsSetup ? t('配置并启动', 'Set up and start') : t('启动', 'Start');
     button.title = action;
     button.setAttribute('aria-label', action + ' ' + device.name);
@@ -70,8 +73,9 @@ async function request(path, method = 'GET', signal) {
   const response = await fetch(path, { method, signal, cache: 'no-store',
     headers: { 'X-CubeRoot-Device-Preview': '1', Accept: 'application/vnd.cuberoot.preview-job+json' } });
   if (response.status === 410) throw Error(t('模拟器已关闭，请重新点击启动。', 'The simulator has stopped. Select Start to open it.'));
+  if (response.status === 422 && path.endsWith('/stop')) throw Error(t('无法关闭该模拟器。', 'Could not shut down this simulator.'));
   if (response.status === 422) throw Error(t('无法切换到该模拟器窗口。', 'Could not switch to this simulator window.'));
-  if (response.status === 409) throw Error(t('这台设备正在启动。', 'This device is already starting.'));
+  if (response.status === 409) throw Error(t('设备正在执行其他操作，请稍后重试。', 'Device busy. Try again shortly.'));
   if (!response.ok) throw Object.assign(Error((await response.text()).trim()
     || t('请求失败', 'Request failed') + ' (' + response.status + ')'), { status: response.status });
   if (response.status !== 204) return response.json();
@@ -80,8 +84,8 @@ async function request(path, method = 'GET', signal) {
 function updateButtons() {
   for (const button of list.querySelectorAll('button')) {
     const device = inventory.find(item => item.key === button.dataset.key);
-    button.disabled = device.runtime !== 'running' && (pending.has(device.key)
-      || launchStateFor(device) === 'opening' || ['starting', 'stopping'].includes(device.runtime));
+    button.disabled = stopping.has(device.key) || pending.has(device.key)
+      || launchStateFor(device) === 'opening' || ['starting', 'stopping'].includes(device.runtime);
   }
 }
 
@@ -146,17 +150,24 @@ async function readStatus() {
 }
 
 async function openDevice(device) {
-  if (device.runtime === 'running') {
+  if (stopping.has(device.key) || pending.has(device.key) || launchStateFor(device) === 'opening') return;
+  if (device.kind === 'simulator' && device.runtime === 'running') {
+    stopping.add(device.key);
+    updateButtons();
+    renderDeviceStates();
     try {
       notice.textContent = '';
-      await request('/devices/' + device.key + '/focus', 'POST');
+      await request('/devices/' + device.key + '/stop', 'POST');
     } catch (error) {
       notice.textContent = error.message;
-      void refresh({ quiet: true });
+    } finally {
+      await refresh({ quiet: true });
+      stopping.delete(device.key);
+      updateButtons();
+      renderDeviceStates();
     }
     return;
   }
-  if (pending.has(device.key) || launchStateFor(device) === 'opening') return;
   pending.set(device.key, null);
   updateButtons();
   renderDeviceStates();
@@ -196,7 +207,6 @@ function renderInventory() {
     meta.textContent = parts?.[2] || device.platform;
     info.append(name, meta);
     open.className = 'device-open';
-    open.textContent = '▶';
     open.dataset.key = device.key;
     open.onclick = () => {
       const current = inventory.find(item => item.key === device.key);

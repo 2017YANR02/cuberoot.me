@@ -10,8 +10,8 @@ import { ensurePreviewInstalled } from './mobile-preview-install.mjs';
 import { lockPreviewResource } from './mobile-preview-resource.mjs';
 import { startNativeWatch, watchNativePreview } from './mobile-preview-watch.mjs';
 import { previewStage } from './mobile-preview-setup.mjs';
-import { harmonySdkVersion, harmonyPreviewPid, focusHarmonySimulator, launchHarmony, listHarmonyTargets } from './mobile-harmony-live.mjs';
-import { androidSdkVersion, androidPreviewPid, focusAndroidSimulator, launchAndroid, listAndroidTargets } from './mobile-android-live.mjs';
+import { harmonySdkVersion, harmonyPreviewPid, controlHarmonySimulator, launchHarmony, listHarmonyTargets } from './mobile-harmony-live.mjs';
+import { androidSdkVersion, androidPreviewPid, controlAndroidSimulator, launchAndroid, listAndroidTargets } from './mobile-android-live.mjs';
 import { devicePreviewDerivedData } from './mobile-ios-preview-cache.mjs';
 
 const mobile = realpathSync(fileURLToPath(new URL('../apps/mobile/', import.meta.url)));
@@ -391,14 +391,15 @@ function openAppleSimulatorWindow(udid) {
   run('/usr/bin/open', ['-b', 'com.apple.dt.Devices', `devices://device/open?id=${udid}`]);
 }
 
-function focusRunningSimulator(mode, id) {
-  if (mode === '--android') return focusAndroidSimulator(id, run);
-  if (mode === '--harmony') return focusHarmonySimulator(id, run);
+function controlRunningSimulator(mode, id, action) {
+  if (mode === '--android') return controlAndroidSimulator(id, run, action);
+  if (mode === '--harmony') return controlHarmonySimulator(id, run, action);
   if (mode !== '--simulator' || process.platform !== 'darwin') return false;
   const device = availableSimulators().find(item => item.id === id);
   if (device?.state === 'Booting' || device?.state === 'ShuttingDown') throw new Error('模拟器正在切换运行状态。');
   if (device?.state !== 'Booted') return false;
-  openAppleSimulatorWindow(id);
+  if (action === 'stop') sim('shutdown', id);
+  else openAppleSimulatorWindow(id);
   return true;
 }
 
@@ -455,8 +456,8 @@ try {
       busy: () => latestLaunch(installContext.core)?.state === 'opening',
       launch: session => spawnSync(process.execPath, [script, session.mode, session.target], { stdio: 'inherit' }).status,
     });
-  } else if (mode === '--focus-running') {
-    if (!focusRunningSimulator(host, peer)) process.exitCode = 3;
+  } else if (mode === '--focus-running' || mode === '--stop-running') {
+    if (!controlRunningSimulator(host, peer, mode === '--stop-running' ? 'stop' : 'focus')) process.exitCode = 3;
   } else if (mode === '--prepare-simulator' && process.platform === 'darwin') {
     console.log(provisionSimulator(host));
   } else if (mode === '--paired-proxy') {

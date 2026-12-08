@@ -93,7 +93,7 @@ function runningAvd(adb, avd, run) {
   });
 }
 
-export function focusAndroidSimulator(target, run) {
+export function controlAndroidSimulator(target, run, action) {
   if (!target.startsWith('avd:')) return false;
   const { adb } = androidTools();
   let unidentified = false;
@@ -104,7 +104,8 @@ export function focusAndroidSimulator(target, run) {
     if (!name) { unidentified = true; continue; }
     if (name !== target.slice(4)) continue;
     if (device.state !== 'device') throw new Error('这个模拟器正在启动。');
-    focusEmulatorWindow(Number(device.serial.slice('emulator-'.length)), run);
+    if (action === 'stop') run(adb, ['-s', device.serial, 'emu', 'kill']);
+    else focusEmulatorWindow(Number(device.serial.slice('emulator-'.length)), run);
     return true;
   }
   if (unidentified) throw new Error('无法确认模拟器是否已运行。');

@@ -46,6 +46,7 @@ export function devicePreviewHandler(core, { reuseRunning = false } = {}) {
   let listing;
   const opening = new Map();
   const jobs = new Map();
+  const controlling = new Set();
 
   function startJob(key, target) {
     const job = { id: randomUUID(), key, stage: 'prepare', state: 'opening' };
@@ -104,26 +105,31 @@ export function devicePreviewHandler(core, { reuseRunning = false } = {}) {
         const targets = await listing;
         res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(targets)); return;
       }
-      const match = /^\/devices\/([a-f0-9]{64})\/(open|focus)$/.exec(req.url);
+      const match = /^\/devices\/([a-f0-9]{64})\/(open|focus|stop)$/.exec(req.url);
       const target = match && devices.get(match[1]);
       if (req.method !== 'POST' || !target) { res.writeHead(404).end(); return; }
       const [mode, id] = target.arguments;
       const focusOnly = match[2] === 'focus';
       const simulator = mode === '--simulator' || (mode === '--harmony' && !id.startsWith('phone:')) || (mode === '--android' && id.startsWith('avd:'));
+      const stop = match[2] === 'stop';
+      if (stop && (!reuseRunning || !simulator || target.needsSetup)) { res.writeHead(404).end(); return; }
+      if (opening.has(match[1]) || controlling.has(match[1])) { res.writeHead(409).end(); return; }
       if (reuseRunning && simulator && !target.needsSetup) {
+        controlling.add(match[1]);
         try {
-          await exec(process.execPath, [script, '--focus-running', mode, id],
+          await exec(process.execPath, [script, stop ? '--stop-running' : '--focus-running', mode, id],
             { cwd: core, windowsHide: true, timeout: 25000 });
           res.writeHead(204).end(); return;
         } catch (error) {
           if (error.code !== 3) {
-            console.error('[设备预览] 切换窗口失败:', error.message);
+            console.error('[设备预览]', error.message);
             res.writeHead(422).end(); return;
           }
+        } finally {
+          controlling.delete(match[1]);
         }
       }
-      if (focusOnly) { res.writeHead(410).end(); return; }
-      if (opening.has(match[1])) { res.writeHead(409).end(); return; }
+      if (stop || focusOnly) { res.writeHead(410).end(); return; }
       const { job, done } = startJob(match[1], target);
       // First-time downloads can outlast a browser's HTTP timeout.
       if (req.headers.accept === 'application/vnd.cuberoot.preview-job+json') {
