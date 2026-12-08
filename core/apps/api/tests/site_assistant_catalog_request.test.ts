@@ -64,6 +64,8 @@ describe('scoped catalog questions', () => {
   it('only answers an unambiguous timed solve and treats equality as a miss', () => {
     expect(thresholdVerdict('三阶单次 12.00 秒算不算 sub12？')?.answer).toMatch(/^未达标/);
     expect(thresholdVerdict('三阶单次 11.99 秒算不算 sub12？')?.answer).toMatch(/^达标/);
+    expect(thresholdVerdict('12 秒整能叫 sub-12 么？')?.answer).toMatch(/^未达标/);
+    expect(thresholdVerdict('12 秒本身算 sub-13 吗？')?.answer).toMatch(/^达标/);
     expect(thresholdVerdict('三阶单次 -12 秒算不算 sub13？')).toBeUndefined();
     expect(thresholdVerdict('最少步 12 秒算不算 sub13？')).toBeUndefined();
   });
