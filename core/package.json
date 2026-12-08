@@ -13,6 +13,7 @@
     "dev:context": "node scripts/dev-workbench/context.mjs",
     "dev:mcp": "node scripts/dev-workbench/mcp.mjs",
     "audit:boundaries": "node scripts/check-architecture-boundaries.mjs",
+    "check:push": "node scripts/ci/check-push.mts",
     "solver:build-wasm": "tsx ../solver/scripts/build_wasm.mts",
     "solver:verify": "tsx ../solver/scripts/verify.mts",
     "solver:first-layer": "tsx ../solver/scripts/run_first_layer_gods_number.mts",

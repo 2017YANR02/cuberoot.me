@@ -43,6 +43,7 @@ Cargo 命令在所属模块目录执行。
 - 临时验证目录禁用 Junction / SymbolicLink 复用正式 `node_modules` 或 `packages`；各自运行 `pnpm install --offline --frozen-lockfile`。
 
 ```bash
+pnpm check:push                                # 推送前快检：受影响 typecheck + 全部静态守卫 + --related 单测（~10s）
 pnpm --filter @cuberoot/client dev            # http://127.0.0.1:3000/
 pnpm --filter @cuberoot/client typecheck      # tsgo,日常用这个
 pnpm --filter @cuberoot/client typecheck:tsc  # 怀疑 tsgo 漏报时
@@ -67,9 +68,9 @@ pnpm --filter @cuberoot/client lint
 
 - **智能魔方默认真机（维护者要求，2026-10-15）**：维护者有多款智能魔方，日常开发和真机验证默认使用 **GAN 16 UI**，适用于 iOS、Android、Apple Watch 等客户端；以后不要重复询问默认品牌/型号。只有任务明确针对其他型号时再按该型号验证。Apple Watch 当前需求是直接连接魔方、离开 iPhone 也可使用；连接、协议及自动计时证据按平台独立记录，不把其他端的通过当作手表通过。
 
-- 非必要不新增、不运行测试。简单、可逆的改动优先直接实现并审阅差异，不写只复述实现的测试，不为凑验证数量扩展测试范围。只有涉及明确的回归风险、关键计算或安全边界，且已有证据不足时，才做能验证具体风险的最小检查；用户本次要求不测试时优先遵从。必要构建与发布后的部署状态确认不属于额外测试。
+- 非必要不新增、不运行测试。简单、可逆的改动优先直接实现并审阅差异，不写只复述实现的测试，不为凑验证数量扩展测试范围。只有涉及明确的回归风险、关键计算或安全边界，且已有证据不足时，才做能验证具体风险的最小检查；用户本次要求不测试时优先遵从。必要构建、推送前 `pnpm check:push` 快检与发布后的部署状态确认不属于额外测试。
 - **跨平台 UI 小改动**：核对各端入口及共享实现。按钮显隐、位置或跳转有变化时，优先在反馈页面用现有预览验证一次可见性和点击结果。多个宿主共用已验证的实现时，到此即可。只有用户明确要求、存在具体的平台差异或适用的构建、发布规则要求时，才扩大相应的验证范围。
-- 提交前完成适用验证;push 后不重复已通过的检查,只观察对应提交的 CI;新增改动、失败或遗漏的必要验收仅跑对应最小检查;本地 commit 不视为触发 CI;用户本次“不用检查”限制仍优先。
+- 提交前完成适用验证（日常推送前推荐在 `core/` 跑一次 `pnpm check:push`，一次性跑完受影响 typecheck、全部静态守卫和 `--related` 单测；涉及新增脚本时可加 `--knip`）;push 后不重复已通过的检查,只观察对应提交的 CI;新增改动、失败或遗漏的必要验收仅跑对应最小检查;本地 commit 不视为触发 CI;用户本次“不用检查”限制仍优先。
 - `pnpm --filter @cuberoot/client test` 全集;单文件 `pnpm --filter @cuberoot/client exec vitest run <path>`(**禁** `test -- <path>`,pnpm 透传会被 vitest 吞、跑全集)。
 - `tests/analyzer_worker.test.ts` ~225s(占全集 99%),只改别处就单跑其它文件。
 - 测试统一 `packages/client/tests/*.test.ts`(不与源码并排),源文件 `@/` alias import。
