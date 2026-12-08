@@ -304,12 +304,15 @@ async function poll() {
 
 import { initInsights } from './insights.js';
 import { initDashboard } from './dashboard.js';
+import { initLinks } from './links.js';
+const loadLinks = initLinks({ byId, t, request });
 const refreshLaunchHistory = initInsights({ byId, t, request, labels, setLoading });
 const dashboard = initDashboard({
   byId, t, request, labels, setLoading,
   snapshot: dashboardSnapshot, remember: rememberDashboard,
   onOpen(page) {
     window.webkit?.messageHandlers.workbenchPage?.postMessage(page);
+    if (page === 'links') void loadLinks();
     if (page === 'overview') {
       void refreshLaunchHistory();
       void readStatus();

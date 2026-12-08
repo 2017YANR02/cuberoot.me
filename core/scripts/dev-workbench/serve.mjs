@@ -10,11 +10,13 @@ import { latestLaunch, launchActivity, deviceLaunchStates } from './launch-recor
 import { core, failureReport, gitStatus, localSite, probeSite, workspaceSnapshot } from './context.mjs';
 import { repositoryActivity, ciRuns, installGitHubCLI, gitIdentity, switchGitIdentity } from './repository.mjs';
 import { ensureDeskPetServer } from '../ensure-deskpet-server.mjs';
+import { handleLinks } from './links-store.mjs';
 const devices = devicePreviewHandler(core, { reuseRunning: true });
 const execute = promisify(execFile);
 const files = new Map([
   ['/', ['index.html', 'text/html']],
   ['/workbench.js', ['workbench.js', 'text/javascript']],
+  ['/links.js', ['links.js', 'text/javascript']],
   ['/dashboard.js', ['dashboard.js', 'text/javascript']],
   ['/dashboard.css', ['dashboard.css', 'text/css']],
   ['/icon.png', ['icon.png', 'image/png']],
@@ -54,6 +56,9 @@ const server = createServer(async (req, res) => {
     }
     if (req.headers['x-cuberoot-device-preview'] !== '1' || (req.method === 'POST' && requestOrigin !== origin)) {
       res.writeHead(403).end(); return;
+    }
+    if (req.url === '/links' && ['GET', 'POST'].includes(req.method)) {
+      await handleLinks(core, req, res); return;
     }
     const identityProfile = /^\/git-identity\/(yuan|huizhi|ruimin)$/.exec(req.url)?.[1];
     if ((req.method === 'GET' && req.url === '/git-identity') || (req.method === 'POST' && identityProfile)) {

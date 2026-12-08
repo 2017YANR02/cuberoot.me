@@ -48,7 +48,7 @@ private let prefersChinese = (Locale.preferredLanguages.first ?? "en").hasPrefix
 func localized(_ zh: String, _ en: String) -> String { prefersChinese ? zh : en }
 
 private enum WorkbenchPage: String, CaseIterable, Identifiable {
-    case dashboard, communication, overview, ci
+    case dashboard, communication, overview, ci, links
     var id: Self { self }
     var name: String {
         switch self {
@@ -56,6 +56,7 @@ private enum WorkbenchPage: String, CaseIterable, Identifiable {
         case .communication: localized("协作", "Collaboration")
         case .overview: localized("设备", "Devices")
         case .ci: "CI/CD"
+        case .links: localized("网址", "Links")
         }
     }
     var icon: String {
@@ -64,6 +65,7 @@ private enum WorkbenchPage: String, CaseIterable, Identifiable {
         case .communication: "text.bubble"
         case .overview: "iphone"
         case .ci: "arrow.triangle.branch"
+        case .links: "link"
         }
     }
 }
@@ -990,7 +992,7 @@ final class Workbench: NSObject, NSApplicationDelegate, NSToolbarDelegate, WKNav
         if let origin, sameOrigin(url, origin) {
             decisionHandler(.allow)
         } else {
-            if action.navigationType == .linkActivated && url.scheme == "https" {
+            if action.navigationType == .linkActivated && (url.scheme == "https" || url.scheme == "http") {
                 NSWorkspace.shared.open(url)
             }
             decisionHandler(.cancel)

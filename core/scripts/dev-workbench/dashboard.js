@@ -188,7 +188,7 @@ export function initDashboard({ byId, t, request, onOpen, setLoading, snapshot =
   }
   hoursLogin.onclick = () => void loadHours({ signIn: hoursState === 'guest' });
   const names = { feature: t('功能','Features'), fix: t('修复','Fixes'), docs: t('文档','Docs'), other: t('其他','Other') };
-  const pages = ['dashboard', 'overview', 'ci'];
+  const pages = ['dashboard', 'overview', 'ci', 'links'];
   const date = (at, options) => new Date(at).toLocaleDateString(document.documentElement.lang, options || { month:'short', day:'numeric' });
   const time = at => new Date(at).toLocaleTimeString(document.documentElement.lang, { hour:'2-digit', minute:'2-digit' });
   function open(page) {

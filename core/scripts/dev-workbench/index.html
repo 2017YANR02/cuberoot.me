@@ -5,7 +5,7 @@
 <svg class="workbench-icon-definitions" width="0" height="0" aria-hidden="true">
 <symbol id="workbench-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
 </svg>
-<aside><div class="brand"><img src="/icon.png" alt=""><span>CubeRoot <b>Dev</b></span></div><nav aria-label="Workspace"><button id="dashboard-tab" aria-pressed="true" data-en="Dashboard">仪表盘</button><button id="overview-tab" aria-pressed="false" data-en="Devices">设备</button><button id="ci-tab" aria-pressed="false">CI/CD</button></nav><section><h2 data-en="Team resources">团队入口</h2><div class="links">
+<aside><div class="brand"><img src="/icon.png" alt=""><span>CubeRoot <b>Dev</b></span></div><nav aria-label="Workspace"><button id="dashboard-tab" aria-pressed="true" data-en="Dashboard">仪表盘</button><button id="overview-tab" aria-pressed="false" data-en="Devices">设备</button><button id="ci-tab" aria-pressed="false">CI/CD</button><button id="links-tab" aria-pressed="false" data-en="Links">网址</button></nav><section><h2 data-en="Team resources">团队入口</h2><div class="links">
 <a href="https://cuberoot.me/zh/admin/team?section=schedule" data-en="Schedule ↗">排期 ↗</a>
 <a href="https://cuberoot.me/zh/admin" data-en="Admin dashboard ↗">管理后台 ↗</a></div></section></aside>
 <main>
@@ -36,6 +36,19 @@
 <div class="plot-grid"><section class="plot-panel"><h2 data-en="Development activity">开发活跃度</h2><div class="plot-axis"><small id="max-tick"></small><div id="commit-chart" role="group" aria-label="每日提交"></div></div><div class="plot-dates"><span id="first-day"></span><span id="last-day"></span></div><button id="selected-day" aria-expanded="false"></button><div id="day-commits" hidden></div></section>
 <section class="plot-panel"><h2 data-en="Commit mix">提交构成</h2><div class="mix-layout"><div class="donut" id="mix-chart" aria-hidden="true"><b id="mix-number"></b></div><div id="mix-legend"></div></div></section></div>
 </div>
+<section id="links" hidden>
+<button type="button" id="link-add" disabled data-en="Add link">添加网址</button>
+<p id="link-message" role="status"></p>
+<ul id="link-list"></ul>
+<dialog id="link-editor"><form id="link-form">
+<h2 id="link-editor-title"></h2>
+<label><span data-en="Name">名称</span><input name="name" required maxlength="160"></label>
+<label>URL<input name="url" type="url" required maxlength="4096" placeholder="https://"></label>
+<label><span data-en="Status / purpose">状态/用途</span><input name="status" maxlength="600"></label>
+<p id="link-error" role="alert"></p>
+<div class="actions"><button type="button" id="link-cancel" data-en="Cancel">取消</button>
+<button type="submit" data-en="Save">保存</button></div></form></dialog>
+</section>
 <div id="ci" hidden><div class="section-head">
 <h2><span class="heading-loading-anchor"><span>GitHub Actions</span><span id="ci-loading" class="heading-loading" role="status" hidden><span></span></span></span></h2>
 <div class="ci-controls">

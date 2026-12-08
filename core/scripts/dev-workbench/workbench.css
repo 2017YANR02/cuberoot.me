@@ -151,3 +151,21 @@ html[data-native-sidebar] h1 { font-size:26px; margin-bottom:16px; }
 .heading-loading > span {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
 @keyframes heading-loading-spin {to {transform:rotate(1turn);}}
 @media (prefers-reduced-motion: reduce) {.heading-loading::before {animation:none;}}
+
+#links { container-type:inline-size; }
+#link-list { display:grid; grid-template-columns:minmax(0, 1fr); column-gap:24px; }
+@container (min-width:640px) {
+  #link-list { grid-template-columns:repeat(2, minmax(0, 1fr)); }
+}
+#link-list li { position:relative; isolation:isolate; align-items:flex-start; }
+#link-list li a::after { content:""; position:absolute; inset:0; }
+#link-list li > button { position:relative; z-index:1; }
+@media (hover:hover) {
+  #link-list li:not(:hover):not(:has(:focus-visible)) > button { opacity:0; pointer-events:none; }
+}
+#link-list li > div { min-width:0; overflow-wrap:anywhere; }
+#link-list span, #link-form label, #link-form input { display:block; }
+#link-form label { margin:12px 0; }
+#link-form input { width:100%; padding:7px; font:inherit; }
+#link-editor { width:min(460px, 92vw); }
+#link-message:empty, #link-error:empty { display:none; }
