@@ -385,7 +385,7 @@ function AttemptPopoverBody({
   return createPortal(
     <>
       <div style={backdropStyle} onClick={onClose} />
-      <div ref={popRef} data-site-surface="popover" style={{ ...boxStyle, top: pos.top, left: pos.left }} role="dialog" onClick={(e) => e.stopPropagation()}>
+      <div ref={popRef} data-site-surface="popover" data-af-glass-optics="frosted" style={{ ...boxStyle, top: pos.top, left: pos.left }} role="dialog" onClick={(e) => e.stopPropagation()}>
         <div data-site-surface="heading" style={closeBarStyle}>
           <button type="button" style={closeBtnStyle} onClick={onClose} aria-label={tr({ zh: '关闭', en: 'Close' })}>
             <X size={16} />

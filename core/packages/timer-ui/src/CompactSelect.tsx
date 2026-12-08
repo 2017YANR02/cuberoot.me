@@ -292,7 +292,7 @@ export function CompactSelect<T extends string | number>({
           ref={panelRef}
           className={['compact-select-popup', toolbarMenu && 'timer-toolbar-menu', popupClassName].filter(Boolean).join(' ')}
           popover={triggerRef.current?.closest('dialog, [role="dialog"]') ? 'manual' : undefined}
-          data-site-surface="popover"
+          data-site-surface="popover" data-af-glass-optics="frosted"
           role={hasPanelContent ? 'dialog' : 'listbox'}
           aria-multiselectable={!hasPanelContent && selectedValues ? true : undefined}
           aria-label={ariaLabel}
