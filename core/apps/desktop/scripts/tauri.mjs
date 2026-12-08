@@ -26,6 +26,13 @@ if (windowsBuild && certificate && !args.includes('--no-sign')) {
   const runnerArgs = args.indexOf('--');
   args.splice(runnerArgs === -1 ? args.length : runnerArgs, 0, '--config', JSON.stringify({ bundle: { windows } }));
 }
+if (args[0] === 'dev') {
+  const deps = spawnSync('pnpm', ['install', '--prefer-offline'], {
+    cwd: new URL('../../../', import.meta.url), stdio: 'inherit', shell: process.platform === 'win32',
+  });
+  if (deps.error) throw deps.error;
+  if (deps.status !== 0) process.exit(deps.status ?? 1);
+}
 const cli = createRequire(import.meta.url).resolve('@tauri-apps/cli/tauri.js');
 const result = spawnSync(process.execPath, [cli, ...args], { env, stdio: 'inherit' });
 if (result.error) throw result.error;

@@ -4,6 +4,12 @@
   "version": "0.1.0",
   "identifier": "me.cuberoot.desktop",
   "build": {
+    "additionalWatchFolders": [
+      "../../../packages/app-ui/src/embedded-layout.css",
+      "../../../packages/app-ui/src/embedded-layout.js",
+      "../../../packages/app-ui/src/embedded-search-overlay.js",
+      "../../../packages/app-ui/src/embedded-top-row.js"
+    ],
     "beforeDevCommand": "pnpm dev",
     "devUrl": "http://127.0.0.1:1420",
     "beforeBuildCommand": "pnpm build",

@@ -115,7 +115,7 @@ export async function runRecordedPreview(core, name) {
         json_extract(data, '$.target') = ? OR (json_extract(data, '$.target') IS NULL AND json_extract(data, '$.name') = ?)
       )
     `).all(job.target, name);
-    if (existing.some(row => readJob(row).state === 'opening')) throw Error('这台设备正在启动，请稍后重试。');
+    if (existing.some(row => readJob(row).state === 'opening')) throw Object.assign(Error('这台设备正在启动，请稍后重试。'), { code: 'PREVIEW_BUSY' });
     db.prepare('DELETE FROM launches WHERE started < ?').run(Date.now() - 30 * 86400000);
     save();
     db.exec('COMMIT');

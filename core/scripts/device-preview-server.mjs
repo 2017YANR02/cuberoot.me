@@ -80,7 +80,7 @@ export function devicePreviewHandler(core, { reuseRunning = false } = {}) {
       next.set(key, target);
       const [mode, id] = target.arguments;
       const platform = { '--android': 'Android', '--harmony': 'HarmonyOS' }[mode] || 'Apple';
-      const kind = mode === '--device' || (mode === '--android' && id.startsWith('phone:')) ? 'physical' : 'simulator';
+      const kind = mode === '--device' || id.startsWith('phone:') ? 'physical' : 'simulator';
       return {
         key, platform, kind, ...(reuseRunning && { target: previewTargetId(mode, id) }), name: target.name, needsSetup: target.needsSetup === true,
         runtime: kind === 'simulator' && !target.needsSetup ? target.runtime ?? 'unknown' : undefined,
@@ -109,7 +109,7 @@ export function devicePreviewHandler(core, { reuseRunning = false } = {}) {
       if (req.method !== 'POST' || !target) { res.writeHead(404).end(); return; }
       const [mode, id] = target.arguments;
       const focusOnly = match[2] === 'focus';
-      const simulator = mode === '--simulator' || mode === '--harmony' || (mode === '--android' && id.startsWith('avd:'));
+      const simulator = mode === '--simulator' || (mode === '--harmony' && !id.startsWith('phone:')) || (mode === '--android' && id.startsWith('avd:'));
       if (reuseRunning && simulator && !target.needsSetup) {
         try {
           await exec(process.execPath, [script, '--focus-running', mode, id],

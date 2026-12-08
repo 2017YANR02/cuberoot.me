@@ -8,9 +8,10 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { ensurePreviewInstalled } from './mobile-preview-install.mjs';
 import { lockPreviewResource } from './mobile-preview-resource.mjs';
+import { startNativeWatch, watchNativePreview } from './mobile-preview-watch.mjs';
 import { previewStage } from './mobile-preview-setup.mjs';
-import { focusHarmonySimulator, launchHarmony, listHarmonyTargets } from './mobile-harmony-live.mjs';
-import { focusAndroidSimulator, launchAndroid, listAndroidTargets } from './mobile-android-live.mjs';
+import { harmonySdkVersion, harmonyPreviewPid, focusHarmonySimulator, launchHarmony, listHarmonyTargets } from './mobile-harmony-live.mjs';
+import { androidSdkVersion, androidPreviewPid, focusAndroidSimulator, launchAndroid, listAndroidTargets } from './mobile-android-live.mjs';
 import { devicePreviewDerivedData } from './mobile-ios-preview-cache.mjs';
 
 const mobile = realpathSync(fileURLToPath(new URL('../apps/mobile/', import.meta.url)));
@@ -18,7 +19,13 @@ const cache = fileURLToPath(new URL('../../.tmp/cache/ios-live/', import.meta.ur
 const bundleId = 'me.cuberoot.app';
 const watchBundleId = `${bundleId}.watchkitapp`;
 const simulatorProducts = join(tmpdir(), 'cuberoot-mobile-ios-derived-data/Build/Products');
-const installContext = { core: join(mobile, '../..'), cache, run, force: process.argv.includes('--rebuild') };
+const installContext = { core: join(mobile, '../..'), cache, run, force: process.argv.includes('--rebuild'),
+  sdkVersion(platform) {
+    if (platform === 'android') return androidSdkVersion();
+    if (platform === 'harmony') return harmonySdkVersion();
+    return run('xcrun', ['xcodebuild', '-version']) + run('xcrun', ['--sdk',
+      platform === 'watchOS' ? 'watchos' : 'iphoneos', '--show-sdk-build-version']);
+  } };
 // The API already permits this loopback origin for installed-client development.
 const port = '1420';
 const url = `http://127.0.0.1:${port}`;
@@ -267,12 +274,12 @@ function installLiveApp(udid) {
 
 function pairedAppleDevices() {
   return listDeviceHub().filter(({ hardwareProperties, connectionProperties }) =>
-    hardwareProperties.reality === 'physical' && /^(iPhone|iPad)/.test(hardwareProperties.productType)
+    hardwareProperties.reality === 'physical' && /^(iPhone|iPad|Watch)/.test(hardwareProperties.productType)
     && connectionProperties.pairingState === 'paired')
     .map(({ hardwareProperties, deviceProperties, connectionProperties }) => ({
       id: hardwareProperties.udid,
       name: deviceProperties.name,
-      family: hardwareProperties.productType.startsWith('iPad') ? 'iPad' : 'iPhone',
+      family: hardwareProperties.productType.startsWith('Watch') ? 'Apple Watch' : hardwareProperties.productType.split(/\d/)[0],
       connected: connectionProperties.tunnelState === 'connected',
     }));
 }
@@ -330,21 +337,21 @@ async function startPairedProxy({ host, peer }, listenPort = port) {
   throw new Error(`设备的 ${listenPort} 端口转发未能启动。`);
 }
 
-function physicalInstallIdentity(udid) {
+function physicalInstallIdentity(udid, id = bundleId) {
   const { result } = JSON.parse(device('device', 'info', 'apps', '--device', udid, '--timeout', '15',
-    '--filter', `bundleIdentifier == '${bundleId}'`, '--quiet', '--json-output', '-'));
+    '--filter', `bundleIdentifier == '${id}'`, '--quiet', '--json-output', '-'));
   const installed = result.apps[0];
   // CoreDevice assigns a fresh bundle container to each installed build.
   if (installed?.builtByDeveloper && installed.url) return JSON.stringify([installed.url, installed.bundleVersion]);
 }
 
-function installOnPhone(udid) {
-  run('pnpm', ['cap:sync:ios'], { cwd: mobile, env: { ...process.env, CUBEROOT_LIVE_PREVIEW: '1' }, stdio: 'inherit' });
+function installOnAppleDevice(udid, watch) {
+  if (!watch) run('pnpm', ['cap:sync:ios'], { cwd: mobile, env: { ...process.env, CUBEROOT_LIVE_PREVIEW: '1' }, stdio: 'inherit' });
   const derivedData = devicePreviewDerivedData(mobile);
-  run('xcrun', ['xcodebuild', '-project', 'ios/App/App.xcodeproj', '-scheme', 'App', '-configuration', 'Debug',
-    '-destination', `platform=iOS,id=${udid}`, '-derivedDataPath', derivedData, 'build'],
+  run('xcrun', ['xcodebuild', '-project', 'ios/App/App.xcodeproj', '-scheme', watch ? 'CubeRootWatch' : 'App', '-configuration', 'Debug', '-allowProvisioningUpdates',
+    '-destination', `platform=${watch ? 'watchOS' : 'iOS'},id=${udid}`, '-derivedDataPath', derivedData, 'build'],
     { cwd: mobile, stdio: 'inherit' });
-  const app = join(derivedData, 'Build/Products/Debug-iphoneos/App.app');
+  const app = join(derivedData, 'Build/Products', watch ? 'Debug-watchos/CubeRootWatch.app' : 'Debug-iphoneos/App.app');
   console.log(device('device', 'install', 'app', '--device', udid, '--timeout', '90', app));
 }
 
@@ -353,25 +360,31 @@ async function launchPairedDevice(selected) {
   const connected = devices.filter(device => device.connected);
   const defaultDevice = devices.length === 1 ? devices[0] : connected.length === 1 ? connected[0] : undefined;
   const target = selected ? devices.find(({ id }) => id === selected) : defaultDevice;
-  if (!target) throw new Error('请选择一台已配对的 iPhone 或 iPad。首次连接请先在 Device Hub 中配对。');
+  if (!target) throw new Error('请选择一台已配对的 Apple 设备。首次连接请先在 Device Hub 中配对。');
   previewStage('boot');
   const udid = target.id;
-  await startServer();
-  ensurePreviewInstalled({ ...installContext, platform: 'iOS', target: udid,
-    installedIdentity: () => physicalInstallIdentity(udid), install: () => installOnPhone(udid) });
-  // Xcode may switch the pairing transport while building or installing.
-  // Read its current address immediately before starting the phone session.
-  const tunnel = pairedTunnel(udid);
-  await startPairedProxy(tunnel);
-  await startPairedProxy(tunnel, '3000');
-  const environment = JSON.stringify({ CUBEROOT_IOS_LIVE_URL: `http://[${tunnel.host}]:${port}` });
-  const { result } = JSON.parse(device('device', 'process', 'launch', '--device', udid, '--terminate-existing',
-    '--timeout', '20', '--quiet', '--json-output', '-', '--environment-variables', environment, bundleId));
+  const watch = target.family === 'Apple Watch';
+  const platform = watch ? 'watchOS' : 'iOS';
+  const id = watch ? watchBundleId : bundleId;
+  if (!watch) await startServer();
+  ensurePreviewInstalled({ ...installContext, platform, target: udid,
+    installedIdentity: () => physicalInstallIdentity(udid, id), install: () => installOnAppleDevice(udid, watch) });
+  const args = ['device', 'process', 'launch', '--device', udid, '--terminate-existing',
+    '--timeout', '20', '--quiet', '--json-output', '-'];
+  if (!watch) {
+    // Installation can change the pairing transport. Resolve it just before launch.
+    const tunnel = pairedTunnel(udid);
+    await startPairedProxy(tunnel);
+    await startPairedProxy(tunnel, '3000');
+    args.push('--environment-variables', JSON.stringify({ CUBEROOT_IOS_LIVE_URL: `http://[${tunnel.host}]:${port}` }));
+  }
+  const { result } = JSON.parse(device(...args, id));
   // Keep a CoreDevice session for this app's lifetime. Otherwise the idle
   // pairing tunnel can disappear while WebKit still uses its forwarded ports.
-  await startDetached('xcrun', ['devicectl', 'device', 'process', 'awaitTermination',
+  const lifetime = await startDetached('xcrun', ['devicectl', 'device', 'process', 'awaitTermination',
     '--device', udid, '--pid', String(result.process.processIdentifier), '--quiet'], join(cache, 'duo-device.log'));
   console.log('CubeRoot Dev 已在 ' + target.name + ' 上打开。');
+  return { mode: '--device', platform, target: udid, pid: lifetime.pid };
 }
 
 function openAppleSimulatorWindow(udid) {
@@ -406,8 +419,20 @@ async function launchSimulator(selected) {
     },
   });
   previewStage('launch');
-  console.log(sim('launch', '--terminate-running-process', udid, id));
+  const result = sim('launch', '--terminate-running-process', udid, id);
+  console.log(result);
   openAppleSimulatorWindow(udid);
+  return { mode: '--simulator', platform, target: udid, pid: Number(result.split(':').at(-1).trim()) };
+}
+
+function previewAlive(session) {
+  try {
+    if (!session.pid) return false;
+    if (session.mode === '--android') return androidPreviewPid(session.serial, run) === session.pid;
+    if (session.mode === '--harmony') return harmonyPreviewPid(session.serial, run) === session.pid;
+    process.kill(session.pid, 0);
+    return true;
+  } catch { return false; }
 }
 
 // Both the Mac launcher and the desk pet consume the same names and launch arguments.
@@ -424,7 +449,13 @@ const deviceSources = [
 try {
   const [mode, host, peer, listenPort = port] = process.argv.slice(2);
   const source = deviceSources.find(source => source.list === mode);
-  if (mode === '--focus-running') {
+  if (mode === '--watch-native') {
+    const { latestLaunch } = await import('./dev-workbench/launch-record.mjs');
+    await watchNativePreview(JSON.parse(host), { ...installContext, alive: previewAlive,
+      busy: () => latestLaunch(installContext.core)?.state === 'opening',
+      launch: session => spawnSync(process.execPath, [script, session.mode, session.target], { stdio: 'inherit' }).status,
+    });
+  } else if (mode === '--focus-running') {
     if (!focusRunningSimulator(host, peer)) process.exitCode = 3;
   } else if (mode === '--prepare-simulator' && process.platform === 'darwin') {
     console.log(provisionSimulator(host));
@@ -455,13 +486,17 @@ try {
   } else {
     delete process.env.CUBEROOT_PREVIEW_EXECUTION;
     mkdirSync(cache, { recursive: true });
-    if (mode === '--device') await launchPairedDevice(host);
-    else if (mode === '--harmony') await launchHarmony(host, { ...installContext, startServer, startDetached });
-    else if (mode === '--android') await launchAndroid(host, { ...installContext, mobile, startServer, startDetached, port, log: join(cache, 'android-emulator.log') });
-    else await launchSimulator(mode === '--simulator' ? host : undefined);
+    previewStage('prepare');
+    run('pnpm', ['install', '--prefer-offline'], { cwd: installContext.core, shell: process.platform === 'win32', stdio: 'inherit' });
+    let session;
+    if (mode === '--device') session = await launchPairedDevice(host);
+    else if (mode === '--harmony') session = await launchHarmony(host, { ...installContext, startServer, startDetached });
+    else if (mode === '--android') session = await launchAndroid(host, { ...installContext, mobile, startServer, startDetached, port, log: join(cache, 'android-emulator.log') });
+    else session = await launchSimulator(mode === '--simulator' ? host : undefined);
+    await startNativeWatch(session, { cache, script, startDetached });
   }
 } catch (error) {
   if (error.previewReason) process.send?.({ reason: error.previewReason });
   console.error(error.message);
-  process.exitCode = 1;
+  process.exitCode = error.code === 'PREVIEW_BUSY' ? 75 : 1;
 }

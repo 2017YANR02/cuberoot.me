@@ -1,9 +1,11 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { lockPreviewResource } from './mobile-preview-resource.mjs';
 import { previewStage } from './mobile-preview-setup.mjs';
-import { buildSync } from 'esbuild';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
 
 const mobile = 'apps/mobile/';
 const ios = mobile + 'ios/App/';
@@ -17,15 +19,18 @@ const reviewInputs = [
   mobile + 'scripts/build-review-*', client + 'scripts/build-native-review.mjs',
   client + 'lib/video-recon/pose-fitter', client + 'public/vendor/video-recon/pose/geometry*.json',
 ];
-const embeddedLayoutInputs = ['packages/app-ui/src/embedded-layout.*', 'packages/app-ui/src/embedded-top-row.js'];
+// Vite emits these files into Capacitor's native bundle during cap sync.
+const capacitorAssets = [mobile + 'vite.config.ts', 'assets/brand/CubeRoot-mark.svg',
+  'packages/app-ui/src/embedded-layout.*', 'packages/app-ui/src/embedded-top-row.js',
+  'packages/app-ui/src/embedded-search-overlay.js'];
 const platformInputs = {
   harmony: ['apps/harmony/AppScope', 'apps/harmony/build-profile.json5', 'apps/harmony/hvigor*',
-    'apps/harmony/oh-package*', 'apps/harmony/entry/src/main', 'apps/harmony/entry/build-profile.json5',
-    'apps/harmony/entry/hvigorfile.ts', 'apps/harmony/entry/oh-package*', 'scripts/mobile-harmony-live.mjs'],
+    'apps/harmony/oh-package*', 'apps/harmony/entry', 'scripts/mobile-harmony-live.mjs'],
   watchOS: watchInputs,
-  iOS: ['packages/app-ui/apple/*', ...embeddedLayoutInputs, ...watchInputs, ...reviewInputs, mobile + 'ios', mobile + 'scripts/build-ios-*',
-    mobile + 'vite.config.ts', 'packages/event-icon/svg', 'packages/timer-ui/src/timer-device-menu-icons.ts'],
-  android: [...embeddedLayoutInputs, ...reviewInputs, mobile + 'android', mobile + 'scripts/*android*',
+  iOS: ['packages/app-ui/apple/*', ...capacitorAssets, ...watchInputs, ...reviewInputs, mobile + 'ios', mobile + 'scripts/build-ios-*',
+    'packages/app-ui/src/guest-tour.js', 'packages/app-ui/src/artwork/home-toolbar-icons.json',
+    'packages/timer-ui/src/video/*-record.wav', 'packages/event-icon/svg', 'packages/timer-ui/src/timer-device-menu-icons.ts'],
+  android: [...capacitorAssets, ...reviewInputs, mobile + 'android', mobile + 'scripts/*android*',
     ios + 'WatchJS/Sources/WatchJS/vendor', ios + 'App/ReviewKernels.h', client + 'public/vendor/video-recon/models'],
 };
 
@@ -38,7 +43,7 @@ function runtimeInputs(core, platform) {
     for (const name of ['cube', 'scene', 'scramble', 'replay']) entries.push(mobile + 'src/watch-' + name + '-runtime.ts');
   }
   if (platform !== 'watchOS') entries.push(client + 'lib/video-recon/native-review-runtime.ts');
-  const { metafile } = buildSync({
+  const { metafile } = require('esbuild').buildSync({
     absWorkingDir: core, entryPoints: entries, bundle: true, metafile: true, write: false,
     outdir: 'out', platform: 'browser', format: 'esm', logLevel: 'silent', tsconfig: client + 'tsconfig.json',
     external: ['cubing/search', 'cubing/scramble', 'node:*'],
@@ -48,28 +53,49 @@ function runtimeInputs(core, platform) {
 
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 
-export function ensurePreviewInstalled({ core, cache, run, platform, target, installedIdentity, install, force }) {
-  const directory = join(cache, 'install-receipts');
-  mkdirSync(directory, { recursive: true });
-  const receiptPath = join(directory, digest(platform + ':' + target) + '.json');
+export function previewReceiptPath(cache, platform, target) {
+  return join(cache, 'install-receipts', digest(platform + ':' + target) + '.json');
+}
+
+// The running preview and the first install use exactly the same source manifest.
+export function previewRevisionReader({ core, platform, run, sdkVersion }) {
+  let refreshAt = 0;
+  let toolchain;
+  const files = new Map();
+  const sharedInputs = ['package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'patches', 'vendor',
+    'apps/*/package.json', 'packages/*/package.json', 'jobs/*/package.json'];
+  if (platform !== 'harmony') sharedInputs.push(mobile + 'capacitor.config.ts',
+    mobile + 'scripts/build-review-algorithms.ts', mobile + 'scripts/watch-lookup-build.ts');
+  return runtime => {
+    if (Date.now() >= refreshAt) {
+      toolchain = sdkVersion(platform);
+      refreshAt = Date.now() + 60_000;
+    }
+    const sources = run('git', ['ls-files', '--cached', '--others', '--exclude-standard', '-z', '--',
+      ...platformInputs[platform], ...sharedInputs, 'scripts/mobile-preview-install.mjs',
+    ], { cwd: core }).split('\0').filter(Boolean);
+    const hash = createHash('sha256').update(platform).update(toolchain);
+    for (const path of [...new Set([...sources, ...runtime])].sort()) {
+      const fullPath = join(core, path);
+      const stat = statSync(fullPath, { throwIfNoEntry: false });
+      if (!stat?.isFile()) continue;
+      const stamp = [stat.ino, stat.size, stat.mtimeMs, stat.ctimeMs].join(':');
+      if (files.get(path)?.stamp !== stamp) files.set(path, { stamp, hash: digest(readFileSync(fullPath)) });
+      hash.update(path).update('\0').update(files.get(path).hash);
+    }
+    return hash.digest('hex');
+  };
+}
+
+export function ensurePreviewInstalled({ core, cache, run, platform, target, installedIdentity, install, force, sdkVersion }) {
+  mkdirSync(join(cache, 'install-receipts'), { recursive: true });
+  const receiptPath = previewReceiptPath(cache, platform, target);
   let receipt;
   if (existsSync(receiptPath)) {
     try { receipt = JSON.parse(readFileSync(receiptPath, 'utf8')); }
     catch (error) { if (!(error instanceof SyntaxError)) throw error; }
   }
-  const sharedInputs = platform === 'harmony' ? [] : [mobile + 'package.json', mobile + 'capacitor.config.ts', 'pnpm-lock.yaml',
-    mobile + 'scripts/build-review-algorithms.ts', mobile + 'scripts/watch-lookup-build.ts', 'packages/*/package.json'];
-  const sources = run('git', ['ls-files', '--cached', '--others', '--exclude-standard', '-z', '--',
-    ...platformInputs[platform], ...sharedInputs, 'scripts/mobile-preview-install.mjs',
-  ], { cwd: core }).split('\0').filter(Boolean);
-  const toolchain = platform === 'android' || platform === 'harmony' ? '' : run('xcrun', ['xcodebuild', '-version']);
-  function revision(runtime) {
-    const hash = createHash('sha256').update(platform).update(toolchain);
-    for (const path of [...new Set([...sources, ...runtime])].sort()) {
-      if (existsSync(join(core, path))) hash.update(path).update('\0').update(digest(readFileSync(join(core, path))));
-    }
-    return hash.digest('hex');
-  }
+  const revision = previewRevisionReader({ core, platform, run, sdkVersion });
   if (!force && Array.isArray(receipt?.runtime) && receipt.revision === revision(receipt.runtime)
       && receipt.identity && installedIdentity() === receipt.identity) {
     console.log('设备上的开发版已是当前版本，直接打开。');
