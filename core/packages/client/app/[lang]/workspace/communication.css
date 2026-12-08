@@ -349,7 +349,7 @@
 }
 .communication-reply-summary strong { flex: none; max-inline-size: 45%; }
 .communication-reply-summary span { color: var(--muted-foreground); font-size: 13px; }
-.communication-reply-context > button { flex: none; }
+.communication-cancel-reply { flex: none; }
 
 .chat-compose-row.communication-input-row { column-gap: var(--communication-compose-gap); }
 .communication-input-row > :not(.communication-draft) { flex-shrink: 0; }

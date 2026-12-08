@@ -131,7 +131,7 @@ function Composer({ administrator, actor, directory, replyTo, onCancelReply, onS
     }}>
       {replyTo && <div className="communication-compose-context communication-reply-context">
         <div className="communication-reply-summary" id="communication-reply-context"><strong>{t(`回复 ${replyTo.name}`, `Reply to ${replyTo.name}`)}</strong><span>{replyTo.label}</span></div>
-        <Button className="communication-ghost" action="cancel" variant="secondary" onClick={onCancelReply}>{t('取消回复', 'Cancel reply')}</Button>
+        <Button className="communication-ghost communication-cancel-reply" action="cancel" variant="secondary" onClick={onCancelReply}>{t('取消回复', 'Cancel reply')}</Button>
       </div>}
       {template && <>
         <div className="communication-compose-context">
