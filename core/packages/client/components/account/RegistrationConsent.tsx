@@ -1,7 +1,6 @@
 'use client';
 
 import AppLink from '@/components/AppLink';
-import BoolToggle from '@/components/BoolToggle';
 import { useT } from '@/hooks/useT';
 import { RegistrationConsent as SharedRegistrationConsent } from '@cuberoot/app-ui/account-forms';
 
@@ -16,5 +15,5 @@ function PolicyLinks() {
 
 export default function RegistrationConsent({ busy, onCreate }: { busy: boolean; onCreate: (accepted: true) => void }) {
   const t = useT();
-  return <SharedRegistrationConsent busy={busy} onCreate={onCreate} links={<PolicyLinks />} t={t} Toggle={BoolToggle} />;
+  return <SharedRegistrationConsent busy={busy} onCreate={onCreate} links={<PolicyLinks />} t={t} />;
 }

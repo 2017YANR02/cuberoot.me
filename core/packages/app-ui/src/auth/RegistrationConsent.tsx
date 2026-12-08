@@ -1,11 +1,10 @@
-import { useId, useRef, useState, type ComponentType, type ReactNode } from 'react';
-import BoolToggle, { type BoolToggleProps } from '@cuberoot/timer-ui/BoolToggle';
+import { useId, useRef, useState, type ReactNode } from 'react';
 import { useModalBackdrop } from '@cuberoot/timer-ui/modal-dismiss';
 import type { AccountTranslate } from './credential-forms';
 
-export function RegistrationConsent({ busy, onCreate, links, t, Toggle = BoolToggle }: {
+export function RegistrationConsent({ busy, onCreate, links, t }: {
   busy: boolean; onCreate: (accepted: true) => void; links: ReactNode;
-  t: AccountTranslate; Toggle?: ComponentType<BoolToggleProps>;
+  t: AccountTranslate;
 }) {
   const [accepted, setAccepted] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -14,9 +13,12 @@ export function RegistrationConsent({ busy, onCreate, links, t, Toggle = BoolTog
   const backdrop = useModalBackdrop(close);
   return <>
     <div className="auth-agreement">
-      <Toggle value={accepted} onChange={setAccepted} disabled={busy}
-        label={t('我同意', 'I agree to the')}
-        ariaLabel={t('同意用户协议及隐私政策', 'Agree to the User Agreement and Privacy Policy')} />
+      <label>
+        {/* allow-checkbox: explicit consent submitted when creating an account */}
+        <input type="checkbox" checked={accepted} disabled={busy} onChange={(event) => setAccepted(event.target.checked)}
+          aria-label={t('同意用户协议及隐私政策', 'Agree to the User Agreement and Privacy Policy')} />
+        {' '}{t('我同意', 'I agree to the')}
+      </label>
       <span>{links}</span>
     </div>
     <button type="button" className="auth-textbtn" disabled={busy}
