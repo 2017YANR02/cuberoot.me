@@ -150,6 +150,12 @@ export class CornerPinch {
     const index = model.fingers.index;
     index.root.rotateY(.61 * lift + .16 * (1 - passage) * Math.abs(Math.sin(2 * yaw)));
     index.root.rotateZ(this.sign * .065 * lift);
+    if (this.step === 2) {
+      // Carry the pad down with the rotating edge until the index unloads.
+      const degrees = MathUtils.radToDeg(Math.abs(this.cube.table.groups.z[1].angle));
+      const load = MathUtils.smootherstep(degrees, 26, 40) * (1 - MathUtils.smootherstep(degrees, 45, 64));
+      index.root.rotateY(.054 * load);
+    }
     index.mid.rotateY(-1.25 * lift);
     index.tip.rotateY(-.067 * lift);
   }

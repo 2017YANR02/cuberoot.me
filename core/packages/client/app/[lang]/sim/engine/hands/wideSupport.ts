@@ -270,6 +270,9 @@ export class WideSupport {
       if (this.upperMiddle && (name === 'ring' || name === 'pinky') && this.seat === WIDE_SUPPORT_SEATS['z-low']) {
         const clearance = THREE.MathUtils.smoothstep(t, .65, .82) * (1 - THREE.MathUtils.smoothstep(t, .915, .99));
         pose[3] -= (name === 'ring' ? .185 : .045) * clearance;
+        // Tuck the little finger around the ring as the support finishes closing.
+        if (name === 'pinky') pose[0] += .065 * THREE.MathUtils.smoothstep(t, .83, .89)
+          * (1 - THREE.MathUtils.smoothstep(t, .93, .98));
       }
       return pose;
     }
