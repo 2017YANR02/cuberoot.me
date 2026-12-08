@@ -20,7 +20,6 @@ function parse(raw: string): URL | null {
   if (!path) return null;
   const url = new URL(path, BASE);
   if (EXCLUDED.test(bare(url.pathname)) || /\.[a-z0-9]{2,8}$/i.test(url.pathname)) return null;
-  url.pathname = url.pathname.replace(/^\/en(?=\/|$)/, '') || '/';
   return url;
 }
 function pathOf(url: URL) { return url.pathname + url.search + url.hash; }

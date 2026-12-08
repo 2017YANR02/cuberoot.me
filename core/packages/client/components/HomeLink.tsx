@@ -6,6 +6,7 @@
 // flashes the URL bar and adds a network hop. Use HomeLink for any
 // user-facing nav link that should land on the lang-prefixed landing.
 
+import { useExplicitEnglishPath } from '@/hooks/useExplicitEnglishPath';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { mayUseMiniProgramBridge, openMiniProgramHome } from '@/lib/miniprogram-bridge';
@@ -28,7 +29,8 @@ export default function HomeLink({ children, prefetch = false, onClick, miniProg
   const router = useRouter();
   const { i18n } = useTranslation();
   const installed = useSyncExternalStore(subscribe, installedWebsiteSurface, () => null);
-  const home = i18n.language.startsWith('zh') ? '/zh' : installed === 'tools' ? '/en' : '/';
+  const explicitEnglish = useExplicitEnglishPath();
+  const home = i18n.language.startsWith('zh') ? '/zh' : (explicitEnglish || installed === 'tools') ? '/en' : '/';
   return <Link href={home} data-entry-navigation="none" data-mini-program-target={miniProgramTarget} {...rest} prefetch={installed === 'tools' || prefetch} replace={installed === 'tools'}
     onNavigate={event => {
       if (restoreInstalledToolsHome(home) || navigateVideoToolDocument(home)) event.preventDefault();

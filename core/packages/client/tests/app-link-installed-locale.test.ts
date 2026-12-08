@@ -4,8 +4,8 @@ import { createRoot, hydrateRoot, type Root } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-const state = vi.hoisted(() => ({ lang: 'en' }));
-vi.mock('next/navigation', () => ({ useParams: () => ({ lang: state.lang }) }));
+const state = vi.hoisted(() => ({ lang: 'en', pathname: '/' }));
+vi.mock('next/navigation', () => ({ usePathname: () => state.pathname, useParams: () => ({ lang: state.lang }) }));
 vi.mock('next/link', () => ({ default: ({ prefetch: _prefetch, onNavigate: _onNavigate, ...props }: ComponentProps<'a'> & { prefetch?: boolean; onNavigate?: unknown }) => createElement('a', props) }));
 vi.mock('@/lib/training-host', () => ({ useTrainingHref: () => (href: string) => href }));
 vi.mock('@/lib/douyin-content', () => ({ useDouyinToolSurface: () => false }));
@@ -19,6 +19,7 @@ let container: HTMLDivElement;
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   state.lang = 'en';
+  state.pathname = '/';
   Object.defineProperty(window, 'parent', { configurable: true, value: {} });
   window.name = 'cuberoot-mobile-account';
   container = document.createElement('div'); document.body.append(container);
@@ -57,6 +58,19 @@ it('keeps ordinary top-level website English links bare and Chinese links prefix
   expect(await renderedHref('/en/wca/persons/2017TEST01')).toBe('/wca/persons/2017TEST01');
   state.lang = 'zh';
   expect(await renderedHref('/wca/persons/2017TEST01')).toBe('/zh/wca/persons/2017TEST01');
+});
+
+it('keeps an explicit English website visit when the saved language is Chinese', async () => {
+  document.cookie = 'lang=zh';
+  try {
+    Object.defineProperty(window, 'parent', { configurable: true, value: window });
+    state.pathname = '/en';
+    expect(await renderedHref('/timer')).toBe('/en/timer');
+    state.pathname = '/en/timer';
+    expect(await renderedHref('/')).toBe('/en');
+  } finally {
+    document.cookie = 'lang=; Max-Age=0';
+  }
 });
 
 it('uses local content loading for internal Platform links without suppressing external navigation feedback', async () => {

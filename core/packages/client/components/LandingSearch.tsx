@@ -1,4 +1,5 @@
 'use client';
+import { useExplicitEnglishPath } from '@/hooks/useExplicitEnglishPath';
 import { assistantAuthContinuation, assistantReturnPath, canUseAssistant } from '@/lib/assistant-auth-continuation';
 import { installedGenerativeAiDisabled, useInstalledGenerativeAiDisabled } from '@/lib/installed-content';
 import { THEMES } from '@/lib/deskpet-themes';
@@ -257,7 +258,8 @@ export default function LandingSearch({
   const params = useParams<{ lang?: string }>();
   // Pattern B: English is the bare path → empty prefix; only Chinese is /zh.
   const effLang = params?.lang === 'zh' || params?.lang === 'en' ? params.lang : lang;
-  const langPrefix = effLang === 'zh' ? '/zh' : '';
+  const explicitEnglish = useExplicitEnglishPath();
+  const langPrefix = effLang === 'zh' ? '/zh' : explicitEnglish ? '/en' : '';
   const [internalQuery, setInternalQuery] = useState('');
   const query = conversation ? conversation.initial.draft : workspaceEntry ? currentChat?.snapshot.draft ?? '' : controlledQuery ?? internalQuery;
   const setQuery = useCallback((value: string) => {

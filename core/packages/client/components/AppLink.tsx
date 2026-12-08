@@ -1,4 +1,5 @@
 'use client';
+import { useExplicitEnglishPath } from '@/hooks/useExplicitEnglishPath';
 import { useDouyinToolSurface } from '@/lib/douyin-content';
 import { douyinContentAvailable } from '@cuberoot/shared/douyin-content';
 import NextLink from 'next/link';
@@ -36,6 +37,7 @@ function isInstalledProductHref(href: string): boolean {
 // re-prefix with /zh. Any stray /en or /zh already in the href is normalized
 // away first.
 export default function AppLink({ href, navigation = 'push', prefetch = false, loadingOverlay, ...props }: Props) {
+  const explicitEnglish = useExplicitEnglishPath();
   const params = useParams();
   const platform = useContext(PlatformNavigationContext);
   const clickedHref = useRef('');
@@ -56,9 +58,9 @@ export default function AppLink({ href, navigation = 'push', prefetch = false, l
     h = prefix ? `${prefix}${bare === '/' ? '' : bare}` : bare;
   }
   if (typeof h === 'string') h = entryNavigationHref(trainingHref(platform && navigation === 'push' ? platformNavigationHref(h) : h), '');
-  // Embedded requests cannot rely on accepting a SameSite=Lax language cookie.
+  // Explicit website URLs and embedded pages must retain their language across requests.
   // Apply after navigation cleanup, which can canonicalize an old /en URL.
-  if (installed && (lang === 'en' || lang === 'zh') && typeof h === 'string' && isInstalledProductHref(h)) {
+  if ((installed || explicitEnglish) && (lang === 'en' || lang === 'zh') && typeof h === 'string' && isInstalledProductHref(h)) {
     const pathname = h.split(/[?#]/, 1)[0];
     const bare = pathname.replace(/^\/(en|zh)(?=\/|$)/, '') || '/';
     h = `/${lang}${bare === '/' ? '' : bare}${h.slice(pathname.length)}`;
