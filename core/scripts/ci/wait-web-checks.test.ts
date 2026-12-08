@@ -18,6 +18,10 @@ test('accepts only the latest Test push run for the exact main SHA', () => {
 
 test('web success does not wait for unrelated jobs', () => {
   assert.equal(assessWebCheck(run, [passed, { name: 'mobile', status: 'in_progress', conclusion: null }]).state, 'success');
+  assert.equal(
+    assessWebCheck(run, [{ name: 'Web checks', status: 'in_progress', conclusion: 'success', completed_at: '2026-12-08T11:29:47Z' }]).state,
+    'success',
+  );
 });
 
 test('failure, cancelled, skipped and missing results cannot allow deployment', () => {
