@@ -129,7 +129,7 @@ describe('shared WCA difficulty UI', () => {
     const colors = document.querySelector<HTMLButtonElement>('.subset-picker-mode')!;
     await act(async () => colors.click());
     await act(async () => document.querySelector<HTMLButtonElement>('.subset-picker-panel button[aria-label="White+Yellow"]')!.click());
-    await choose('Standard', 'XCross');
+    await choose('Standard', 'XC');
     expect(JSON.parse(host.querySelector('output')!.textContent!).wcaDiffStage).toBe('cross');
     await apply();
     expect(JSON.parse(host.querySelector('output')!.textContent!)).toMatchObject({ wcaDiffColors: 'WY', wcaDiffStage: 'xcross' });
