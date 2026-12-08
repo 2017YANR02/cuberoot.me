@@ -7,6 +7,7 @@ import { BADGE_FACE_ORDER, CUBE_COLOR_LETTER_FOR_FACE, type CubeColorLetter } fr
 // Block shards contain only their own goals, unlike the solver's cumulative menus.
 export const COMP_STEP_STAGES = {
   std: VARIANT_STAGES.std,
+  half_xcross: VARIANT_STAGES.half_xcross,
   daisy: VARIANT_STAGES.daisy,
   first_layer: VARIANT_STAGES.first_layer,
   eo: VARIANT_STAGES.eo,

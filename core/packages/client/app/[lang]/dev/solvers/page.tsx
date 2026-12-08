@@ -69,6 +69,7 @@ interface NativeSolver {
 // 原生分析器 (solver/target/release/*_analyzer.exe). rate 实测 (pair 2026-06-03 暖表稳态, 余 2026-05-30).
 const NATIVE: NativeSolver[] = [
   { key: 'std', stages: 5, fbRows: 1_289_663, rate: 115, tier: 'huge', zhWhy: '61.38 GiB DeepSeven 加强 XXXCross / XXXXCross，并投影替代旧对角表。18 线程、1,000 条三轮样本中位耗时 2.08→0.88 秒（约快 2.36 倍），93,000 个距离值一致。倍数不含首次载入与热身。', enWhy: 'The 61.38 GiB DeepSeven table strengthens XXXCross / XXXXCross and projects exact distances for the old diagonal table. With 18 threads, the median of three 1,000-input rounds fell from 2.08 to 0.88 seconds (about 2.36×); all 93,000 distances matched. The ratio excludes initial loading and warmup.' },
+  { key: 'half_xcross', stages: 4, fbRows: 0, rate: null, tier: 'small', zhWhy: '十字加若干完整槽，再加另一槽的角或棱。逐层搜索给出四个半档的最短步数。', enWhy: 'Cross plus full slots and a corner or edge in another slot. Iterative deepening finds the shortest solution for each half stage.' },
   { key: 'daisy', stages: 1, fbRows: 1_323_255, rate: 45_000, tier: 'small', zhWhy: 'edge4 仅 190,080 态,24 个合法花瓣排列做多源 BFS;上帝之数 7,精确距离直查零搜索', enWhy: 'only 190,080 edge4 states, multi-source BFS from all 24 petal permutations; God\'s number 7, exact lookup with zero search' },
   { key: 'first_layer', stages: 2, fbRows: 0, rate: 250, tier: 'small', zhWhy: '底面 44,906,400 态全图精确 BFS,上帝之数 10；底层 258.66 亿有标号态走 IDA* + 可采纳 max-PDB,逐态严格最优,直径目前只证明 11..20', enWhy: 'First Face uses an exact full BFS over 44,906,400 states (God\'s number 10); First Layer spans 25.866 billion labelled states and uses IDA* with an admissible max-PDB, proving every queried optimum while its diameter remains bounded only to 11..20' },
   { key: 'eo', stages: 5, fbRows: 1_240_119, rate: 0.9, tier: 'huge', zhWhy: 'xxxxcross 全枚举 ~13M 节点每条, 唯一长极', enWhy: 'xxxxcross full enumeration ~13M nodes/case — the long pole' },
@@ -141,6 +142,12 @@ const STD_MOVE_TABLES: Tbl[] = [{ n: 'mt_edge2', b: 38028 }, { n: 'mt_edge', b: 
 const STD_BASE_PRUNE: Tbl[] = [{ n: 'pt_cross', b: 139408 }, { n: 'pt_cross_C4E0', b: 54743056 }, { n: 'pt_cross_C4C5E0E1', b: 10729635856 }, { n: 'pt_cross_C4C6E0E2', b: 10729635856 }];
 
 const TABLES: Record<string, SolverTbls> = {
+  half_xcross: {
+    move: STD_MOVE_TABLES.filter(table => ['mt_edge4', 'mt_corn', 'mt_edge'].includes(table.n)),
+    prune: STD_BASE_PRUNE.filter(table => table.n === 'pt_cross_C4E0'),
+    builtZh: '首个半档请求从单槽表投影出十字加角、十字加棱两张距离表，共 9,123,840 字节。',
+    builtEn: 'The first request projects the single-slot table onto cross plus corner and cross plus edge, using 9,123,840 bytes.',
+  },
   daisy: {
     move: [{ n: 'mt_edge4', b: 18247692 }],
     prune: [],
