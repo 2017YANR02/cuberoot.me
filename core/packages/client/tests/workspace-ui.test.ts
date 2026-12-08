@@ -9,6 +9,7 @@ import { displayCuberName } from '@/lib/cuber-name-display';
 import type { Checklist, ProjectTask, Schedule } from '@cuberoot/shared/workspace-planning';
 import MacSetupChecklist from '@/components/workspace/MacSetupChecklist';
 import { replaceSortableItems } from '@/components/SortableList';
+import Communication from '@/app/[lang]/workspace/Communication';
 import Checklists from '@/app/[lang]/workspace/Checklists';
 import Schedules from '@/app/[lang]/workspace/Schedules';
 import { WorkspaceButton, WorkspaceDialog } from '@/app/[lang]/workspace/WorkspaceControls';
@@ -790,4 +791,99 @@ it('reorders visible items without moving hidden items or other groups', () => {
   const items = [{ id: 'a' }, { id: 'hidden' }, { id: 'b' }, { id: 'other' }, { id: 'c' }];
   expect(replaceSortableItems(items, [items[4], items[0], items[2]]).map(item => item.id)).toEqual(['c', 'hidden', 'a', 'other', 'b']);
   expect(items.map(item => item.id)).toEqual(['a', 'hidden', 'b', 'other', 'c']);
+});
+
+it('clears the composer immediately and retries the failed bubble with its original ID', async () => {
+  const writes: { id: string; body: string }[] = [];
+  let rejectSend!: (error: Error) => void;
+  const chatHost: WorkspaceHost = { ...host, api: async <T>(action: string, body?: unknown) => {
+    if (action === 'post') {
+      writes.push(body as typeof writes[number]);
+      if (writes.length === 1) await new Promise((_, reject) => { rejectSend = reject; });
+      return {} as T;
+    }
+    return { posts: [], pinned: [], hasMore: false } as T;
+  } };
+  const chat = h(Communication, { administrator: false, actor: { kind: 'staff', role: 'member', id: 1, name: 'Me' }, directory: [] });
+  await act(async () => root.render(h(NuqsTestingAdapter, { children: h(WorkspaceProvider, { host: chatHost, children: chat }) })));
+  const draft = container.querySelector('textarea')!;
+  async function type(text: string) {
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(draft, text);
+      draft.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  }
+  await type('First message');
+  await click('Send');
+  expect(draft.value).toBe('');
+  expect(container.querySelector('.communication-outgoing [role="status"]')).toBeTruthy();
+  expect(container.querySelector('.communication-composer [role="status"]')).toBeNull();
+  await type('Next draft');
+  await act(async () => rejectSend(new Error('Offline')));
+  await click('Send failed. Retry');
+  expect(writes).toHaveLength(2);
+  expect(writes[1]).toEqual(writes[0]);
+  expect(draft.value).toBe('Next draft');
+  expect(container.querySelector('.communication-outgoing')?.textContent).toBe('First message');
+});
+
+it('pastes several images into one message and shows only the cover until the album opens', async () => {
+  const uploads = await import('@/lib/image-upload');
+  const prepare = vi.spyOn(uploads, 'prepareImageUpload').mockImplementation(async file => ({
+    dataB64: file.name, mime: 'image/png', previewUrl: 'data:image/png;base64,' + file.name, width: 1, height: 1,
+  }));
+  const albumHost: WorkspaceHost = { ...host, api: async <T>(action: string, body?: unknown) => {
+    if (body) calls.push({ action, body });
+    return { posts: [], pinned: [], hasMore: false } as T;
+  } };
+  try {
+    const node = h(Communication, { administrator: false, actor: { kind: 'staff', role: 'member', id: 1, name: 'Me' }, directory: [] });
+    await act(async () => root.render(h(NuqsTestingAdapter, { children: h(WorkspaceProvider, {host: albumHost, children: node}) })));
+    const paste = new Event('paste', { bubbles: true, cancelable: true });
+    const files = ['AA==', 'AQ=='].map(name => new File(['image'], name, { type: 'image/png' }));
+    Object.defineProperty(paste, 'clipboardData', { value: { files } });
+    await act(async () => { container.querySelector('textarea')!.dispatchEvent(paste); });
+    expect(paste.defaultPrevented).toBe(true);
+    await click('Send');
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({action: 'post', body: { body: '', images: files.map(file => 'data:image/png;base64,' + file.name) }});
+    expect(container.querySelectorAll('.communication-feed img')).toHaveLength(1);
+    await click('Image 1 of 2');
+    await click('Next image');
+    expect(container.querySelector('dialog img')?.getAttribute('src')).toBe('data:image/png;base64,AQ==');
+  } finally { prepare.mockRestore(); }
+});
+
+it('opens each communication template in a dialog while keeping the chat composer in place', async () => {
+  const chatHost: WorkspaceHost = { ...host, api: async <T>(action: string, body?: unknown) => {
+    if (body) calls.push({ action, body });
+    return { posts: [], pinned: [], hasMore: false } as T;
+  } };
+  const chat = h(Communication, { administrator: true, actor: { kind: 'admin', role: 'admin', id: 1, name: 'Me' }, directory: [] });
+  await act(async () => root.render(h(NuqsTestingAdapter, { children: h(WorkspaceProvider, { host: chatHost, children: chat }) })));
+  const composer = container.querySelector('.communication-composer textarea');
+  for (const name of ['Issue report', 'Announcement', 'Today’s progress', 'Today’s goal']) {
+    await click('Add a template');
+    const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(item => item.textContent === name);
+    expect(option).toBeDefined();
+    await act(async () => option!.click());
+    const dialog = container.querySelector<HTMLDialogElement>('dialog[open]')!;
+    expect(dialog).toBeTruthy();
+    expect(container.querySelector('.communication-composer textarea')).toBe(composer);
+    if (name === 'Today’s goal') {
+      expect(dialog.querySelector('[name="title"], [name="link"]')).toBeNull();
+      const body = dialog.querySelector('textarea')!;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(body, 'Finish lesson');
+        body.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await act(async () => dialog.querySelector<HTMLButtonElement>('button[type="submit"]')!.click());
+      expect(calls).toHaveLength(1);
+      expect(calls[0]).toMatchObject({action: 'post', body: {kind: 'goal', title: '', body: 'Finish lesson'}});
+    } else {
+      if (name !== 'Today’s progress') expect(dialog.querySelector('input[name="title"][required]')).toBeTruthy();
+      await click('Close');
+    }
+    expect(container.querySelector('dialog[open]')).toBeNull();
+  }
 });

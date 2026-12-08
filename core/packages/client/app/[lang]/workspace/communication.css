@@ -7,8 +7,41 @@
   block-size: min(720px, calc(100dvh - 155px));
   min-block-size: 380px;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: minmax(0, 1fr) auto;
   min-inline-size: 0;
+}
+
+.workspace-communication:has(> .communication-toolbar) { grid-template-rows: auto minmax(0, 1fr) auto; }
+
+.cuberoot-workspace-navigation:has(.workspace-communication) {
+  --communication-shell-height: calc(100dvh - var(--page-notice-h, 0px));
+  --communication-panel-height: calc(var(--communication-shell-height) - var(--af-nav-header-height));
+  min-block-size: var(--communication-shell-height);
+}
+.cuberoot-workspace-navigation:has(.workspace-communication) .af-nav-sidebar {
+  block-size: var(--communication-panel-height);
+}
+@media (max-width: 767px) {
+  .cuberoot-workspace-navigation:has(.workspace-communication) .af-nav-sidebar {
+    top: calc(var(--af-nav-header-height) + var(--page-notice-h, 0px));
+  }
+}
+.cuberoot-workspace-navigation .staff-main:has(> main > .workspace-communication) {
+  max-inline-size: none;
+  block-size: var(--communication-panel-height);
+  padding: 12px clamp(12px, 2vw, 32px) max(4px, env(safe-area-inset-bottom));
+}
+.cuberoot-workspace-navigation .staff-main > main:has(> .workspace-communication) {
+  display: flex;
+  flex-direction: column;
+  block-size: 100%;
+}
+.cuberoot-workspace-navigation .workspace-communication {
+  flex: 1;
+  block-size: auto;
+  min-block-size: 0;
+  max-inline-size: none;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .communication-toolbar,
@@ -53,6 +86,38 @@
   gap: 4px;
   min-inline-size: 0;
   inline-size: min(76%, 540px);
+}
+
+.communication-outgoing {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  max-inline-size: 100%;
+}
+.communication-outgoing .communication-bubble { min-inline-size: 0; }
+
+.communication-retry {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: 32px;
+  block-size: 32px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.communication-retry > span {
+  inline-size: 18px;
+  block-size: 18px;
+  border-radius: 50%;
+  background: var(--destructive);
+  color: var(--destructive-foreground);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
 }
 
 .communication-avatar {
@@ -207,6 +272,13 @@
   max-block-size: min(48dvh, 380px);
   overflow: auto;
 }
+.communication-composer > form {
+  box-sizing: border-box;
+  padding: 8px;
+  border: 1px solid var(--border-default);
+  border-radius: 12px;
+  background: var(--card);
+}
 .staff-workspace .communication-composer .staff-form { gap: 6px; }
 
 .communication-pinned-bar {
@@ -354,11 +426,10 @@
 .chat-compose-row.communication-input-row { column-gap: var(--communication-compose-gap); }
 .communication-input-row > :not(.communication-draft) { flex-shrink: 0; }
 .chat-compose-input.communication-draft {
-  border: 1px solid var(--border-default);
+  background: transparent;
   field-sizing: content;
   resize: none;
 }
-.workspace-communication-native .chat-compose-input.communication-draft { background: var(--background); }
 .communication-template-trigger {
   display: grid;
   place-items: center;
@@ -372,3 +443,34 @@
 }
 .communication-template-trigger:is(:hover, :focus-visible) { color: var(--accent); }
 .communication-template-option { display: flex; align-items: center; gap: 8px; }
+
+.communication-image-stack {
+  position: relative;
+  isolation: isolate;
+  display: block;
+  inline-size: min(220px, 100%);
+  min-inline-size: min(100px, 100%);
+  aspect-ratio: 4 / 3;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: var(--muted);
+  cursor: zoom-in;
+}
+.communication-image-stack[data-stack="true"] {
+  margin-block-end: 8px;
+  max-inline-size: calc(100% - 8px);
+  box-shadow: 3px 3px var(--border-strong), 6px 6px var(--border-default);
+}
+.communication-image-stack img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
+.communication-image-stack > span {
+  position: absolute;
+  inset: auto 6px 6px auto;
+  border-radius: 6px;
+  padding: 0 6px;
+  color: var(--foreground);
+  background: var(--card);
+  font-size: 12px;
+}
+.communication-image-draft .communication-image-stack { inline-size: 72px; min-inline-size: 0; }
+.communication-image-view img { display: block; max-width: 100%; max-height: 64dvh; object-fit: contain; margin-inline: auto; }

@@ -228,7 +228,7 @@ body[data-site-scenery] .calendar-page .comp-card-modal .rc-card {
    Background-color preserves existing select arrows and date-input artwork.
    Important is limited to the neutral fill because legacy pages set it inline.
    The vault title, read-only values and inline playback speed need no field surface.
-   Onboarding controls and the native staff message input keep solid field backgrounds. */
+   Onboarding controls and the staff message composer own their field backgrounds. */
 body[data-site-scenery] :is(
   select:not(:where(.playback-speed-select)),
   textarea:not(.site-assistant-draft, :where(
@@ -257,7 +257,7 @@ body[data-site-scenery] :is(
   .vault-title-tag-input,
   .vault-grow-textarea[data-readonly] > .vault-grow-input,
   .onboarding-compact *,
-  .workspace-communication-native .communication-draft,
+  .communication-draft,
   .staff-handbook-main:has(.onboarding-compact) .workspace-toolbar-select
 )) {
   background-color: var(--glass-surface-bg) !important;

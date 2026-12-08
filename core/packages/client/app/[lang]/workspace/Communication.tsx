@@ -1,39 +1,50 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { parseAsString, useQueryState } from 'nuqs';
-import { ClipboardList, Megaphone, MessageCircle, MessageSquarePlus, Pin, Plus } from '@app-foundation/icons/lucide';
+import { Target, ClipboardList, Megaphone, MessageCircle, MessageSquarePlus, Pin, Plus } from '@app-foundation/icons/lucide';
 import { ErrorNotice, Field, Form, ReportEditor, useResource, useWorkspace, value, type MemberDirectory, type StaffActor } from '@app-foundation/workspace-ui';
 import { toLocalIsoDate } from '@cuberoot/shared/iso-date';
 import type { AvatarSource } from '@cuberoot/shared/account-avatar';
 import { useT } from '@/hooks/useT';
+import { LoadMoreSentinel } from '@/components/LoadMoreSentinel';
+import { Spinner } from '@/components/Spinner/Spinner';
 import { ClientLoadStatus } from '@/components/StartupStatus';
 import { MoreTogglePanel } from '@/components/MoreToggle';
 import { CompactSelect } from '@/components/CompactSelect';
 import { Tooltip } from '@/components/Tooltip';
 import { resolveAccountAvatar } from '@/lib/account-avatar';
 import { WorkspaceButton as Button, WorkspaceDialog } from './WorkspaceControls';
+import { CommunicationImages, usePastedImages } from './CommunicationImages';
 import { startsChatTimeGroup } from '@cuberoot/app-ui/chat-time';
 import '@cuberoot/app-ui/chat-surfaces.css';
 import './communication.css';
 
-type Template = 'update' | 'help' | 'feedback' | 'announcement';
+type Template = 'goal' | 'update' | 'help' | 'feedback' | 'announcement';
 type Kind = 'text' | Template;
 const templates = {
+  goal: { label: ['今日目标', 'Today’s goal'], Icon: Target },
   update: { label: ['今日进展', 'Today’s progress'], Icon: ClipboardList },
-  help: { label: ['协助请求', 'Help request'], Icon: MessageSquarePlus },
+  help: { label: ['问题反馈', 'Issue report'], Icon: MessageSquarePlus },
   feedback: { label: ['反馈', 'Feedback'], Icon: MessageCircle },
   announcement: { label: ['公告', 'Announcement'], Icon: Megaphone },
 } satisfies Record<Template, { label: [string, string]; Icon: typeof ClipboardList }>;
-const templateKinds = Object.keys(templates) as Template[];
+const templateKinds = ['goal', 'update', 'help', 'announcement'] as const;
 
-type Author = { memberId: number; name: string; avatar?: string; avatarSource?: AvatarSource; avatarPreset?: string; createdAt: string };
+type Author = { imageCount?: number; memberId: number; name: string; avatar?: string; avatarSource?: AvatarSource; avatarPreset?: string; createdAt: string };
 type Post = Author & { id: string; kind: Kind; title: string; body: string; link: string; workDate?: string; startHour?: number | null; endHour?: number | null; resolved: boolean; pinned: boolean };
 type Reply = Author & { id: string; body: string };
 type PinnedAnnouncement = Pick<Post, 'id' | 'title'>;
 type PostList = { posts: (Post & { replyCount: number })[]; hasMore: boolean; pinned: PinnedAnnouncement[] };
 type PostDetail = { post: Post; replies: Reply[]; canResolve: boolean };
 type ReplyTarget = { id: string; label: string; name: string };
+
+type OutgoingMessage = {
+  images: string[];
+  id: string; kind: Exclude<Kind, 'update' | 'feedback'>; body: string; title: string; link: string;
+  replyTo: ReplyTarget | null; createdAt: string;
+};
+type Delivery = { message: OutgoingMessage; state: 'sending' | 'sent' | 'failed' };
 
 function useChatResource<T>(path: string, active = true) {
   const resource = useResource<T>(path);
@@ -84,91 +95,115 @@ function Avatar({ name, avatar, avatarSource, avatarPreset }: Author) {
   </span>;
 }
 
-function Composer({ administrator, actor, directory, replyTo, onCancelReply, onSent }: {
+function DraftImages({ attachments }: { attachments: ReturnType<typeof usePastedImages> }) {
+  const t = useT();
+  return <>
+    {attachments.error && <p role="alert">{attachments.error}</p>}
+    {attachments.sources.length > 0 && <div className="staff-actions communication-image-draft">
+      {attachments.pending ? <Spinner size={16} /> : <CommunicationImages count={attachments.sources.length} sources={attachments.sources} />}
+      <Button variant="secondary" action="cancel" onClick={attachments.clear}>{t('移除图片', 'Remove images')}</Button>
+    </div>}
+  </>;
+}
+
+function TemplateEditor({ kind, onSend }: {
+  kind: 'goal' | 'help' | 'announcement'; onSend: (message: OutgoingMessage) => void;
+}) {
+  const t = useT();
+  const [body, setBody] = useState('');
+  const attachments = usePastedImages(kind);
+  const canSend = !attachments.pending && !attachments.oversized && (!!body.trim() || attachments.sources.length > 0);
+  return <form className="staff-form" onSubmit={event => {
+    event.preventDefault();
+    if (!canSend) return;
+    const data = new FormData(event.currentTarget);
+    onSend({ id: crypto.randomUUID(), kind, title: value(data, 'title'), body, link: value(data, 'link'),
+      images: attachments.sources, replyTo: null, createdAt: String(Date.now()) });
+  }}>
+    {kind !== 'goal' && <>
+      <Field label={t('标题', 'Title')}><input name="title" maxLength={120} required /></Field>
+      <Field label={t('相关链接（可选）', 'Related HTTPS link (optional)')}><input name="link" type="url" maxLength={2000} placeholder="https://" /></Field>
+    </>}
+    <Field label={t('正文', 'Message body')}><textarea name="body" rows={5} maxLength={5000}
+      value={body} onChange={event => setBody(event.target.value)} onPaste={kind === 'goal' ? undefined : attachments.paste}
+      required={!attachments.sources.length} /></Field>
+    <DraftImages attachments={attachments} />
+    <Button type="submit" action="send" iconOnly={false} disabled={!canSend}>{t('发送', 'Send')}</Button>
+  </form>;
+}
+
+function Composer({ administrator, actor, directory, replyTo, onCancelReply, onSend, onReportSaved }: {
   administrator: boolean;
   actor: StaffActor;
   directory: MemberDirectory;
   replyTo: ReplyTarget | null;
   onCancelReply: () => void;
-  onSent: (replyId: string | null) => void;
+  onSend: (message: OutgoingMessage) => void;
+  onReportSaved: () => void;
 }) {
   const t = useT();
-  const { api } = useWorkspace();
-  const [kind, setKind] = useState<Exclude<Kind, 'update'>>('text');
-  const [reportOpen, setReportOpen] = useState(false);
+  const [selectedTemplate, setSelectedTemplate] = useState<typeof templateKinds[number] | null>(null);
   const [text, setText] = useState('');
-  const [templateBody, setTemplateBody] = useState('');
   const [replyDraft, setReplyDraft] = useState<{ postId: string; body: string } | null>(null);
-  const requestId = useRef<string | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
-  const template = kind !== 'text' && !replyTo ? templates[kind] : null;
-  const message = replyTo ? (replyDraft?.postId === replyTo.id ? replyDraft.body : '') : template ? templateBody : text;
+  const message = replyTo ? (replyDraft?.postId === replyTo.id ? replyDraft.body : '') : text;
+  const attachments = usePastedImages(replyTo?.id ?? 'text');
+  const canSend = !attachments.pending && !attachments.oversized && (!!message.trim() || attachments.sources.length > 0);
   const setMessage = (body: string) => {
     if (replyTo) setReplyDraft({ postId: replyTo.id, body });
-    else if (template) setTemplateBody(body);
     else setText(body);
   };
 
   useEffect(() => {
-    requestId.current = null;
     if (replyTo) input.current?.focus({ preventScroll: true });
   }, [replyTo]);
 
-  return <><div className="chat-compose-bar communication-composer" data-reply={!!replyTo} onInputCapture={() => { requestId.current = null; }}>
-    <Form submit={async data => {
-      const id = requestId.current ??= crypto.randomUUID();
-      if (replyTo) {
-        await api('post-reply', { id, postId: replyTo.id, body: message });
-        setReplyDraft(null);
-        onCancelReply();
-      } else {
-        await api('post', { id, kind, title: value(data, 'title'), body: message, link: value(data, 'link') });
-        setMessage('');
-        setKind('text');
-      }
-      requestId.current = null;
-      onSent(replyTo?.id ?? null);
+  return <><div className="communication-composer" data-reply={!!replyTo}>
+    <form onSubmit={event => {
+      event.preventDefault();
+      if (!canSend) return;
+      onSend({ id: crypto.randomUUID(), kind: 'text', title: '', body: message, link: '',
+        images: attachments.sources, replyTo, createdAt: String(Date.now()) });
+      attachments.clear();
+      setMessage('');
+      if (replyTo) onCancelReply();
+      input.current?.focus({ preventScroll: true });
     }}>
-      {replyTo && <div className="communication-compose-context communication-reply-context">
-        <div className="communication-reply-summary" id="communication-reply-context"><strong>{t(`回复 ${replyTo.name}`, `Reply to ${replyTo.name}`)}</strong><span>{replyTo.label}</span></div>
-        <Button className="communication-ghost communication-cancel-reply" action="cancel" variant="secondary" onClick={onCancelReply}>{t('取消回复', 'Cancel reply')}</Button>
-      </div>}
-      {template && <>
-        <div className="communication-compose-context">
-          <strong>{t(...template.label)}</strong>
-          <Button action="cancel" variant="secondary" onClick={() => { setTemplateBody(''); setKind('text'); requestId.current = null; }}>
-            {t('关闭模板', 'Close template')}
-          </Button>
+      <fieldset className="staff-form">
+        {replyTo && <div className="communication-compose-context communication-reply-context">
+          <div className="communication-reply-summary" id="communication-reply-context"><strong>{t(`回复 ${replyTo.name}`, `Reply to ${replyTo.name}`)}</strong><span>{replyTo.label}</span></div>
+          <Button className="communication-ghost communication-cancel-reply" action="cancel" variant="secondary" onClick={onCancelReply}>{t('取消回复', 'Cancel reply')}</Button>
+        </div>}
+        <DraftImages attachments={attachments} />
+        <div className="chat-compose-row communication-input-row">
+          {!replyTo && <CompactSelect ariaLabel={t('添加模板', 'Add a template')} side="top" keyboardListNavigation
+            unstyledTrigger triggerClassName="communication-template-trigger" triggerTooltip={t('添加模板', 'Add a template')}
+            label={<Plus size={20} aria-hidden="true" />}
+            items={templateKinds.filter(key => key !== 'announcement' || administrator).map(key => {
+              const { Icon, label } = templates[key];
+              return { value: key, label: <span className="communication-template-option"><Icon size={16} aria-hidden="true" />{t(...label)}</span> };
+            })}
+            onChange={setSelectedTemplate} />}
+          <textarea ref={input} className="chat-compose-input communication-draft" name="body" aria-label={t('消息正文', 'Message body')}
+            aria-describedby={replyTo ? 'communication-reply-context' : undefined}
+            rows={1} maxLength={replyTo ? 2000 : 5000} onPaste={attachments.paste} required={!attachments.sources.length} value={message} onChange={event => setMessage(event.target.value)}
+            onKeyDown={event => {
+              if (event.nativeEvent.isComposing) return;
+              if (replyTo && event.key === 'Escape') { event.preventDefault(); onCancelReply(); return; }
+              if (event.key !== 'Enter' || event.shiftKey) return;
+              event.preventDefault();
+              if (canSend) event.currentTarget.form?.requestSubmit();
+            }} />
+          <Button type="submit" action="send" disabled={!canSend}>{t('发送', 'Send')}</Button>
         </div>
-        <Field label={t('标题', 'Title')}><input key={kind} name="title" maxLength={120} required /></Field>
-        <Field label={t('相关链接（可选）', 'Related HTTPS link (optional)')}><input name="link" type="url" maxLength={2000} placeholder="https://" /></Field>
-      </>}
-      <div className="chat-compose-row communication-input-row">
-        {!template && !replyTo && <CompactSelect ariaLabel={t('添加模板', 'Add a template')} side="top" keyboardListNavigation
-          unstyledTrigger triggerClassName="communication-template-trigger" triggerTooltip={t('添加模板', 'Add a template')}
-          label={<Plus size={20} aria-hidden="true" />}
-          items={templateKinds.filter(key => key !== 'announcement' || administrator).map(key => {
-            const { Icon, label } = templates[key];
-            return { value: key, label: <span className="communication-template-option"><Icon size={16} aria-hidden="true" />{t(...label)}</span> };
-          })}
-          onChange={key => { if (key === 'update') setReportOpen(true); else setKind(key); requestId.current = null; }} />}
-        <textarea ref={input} className="chat-compose-input communication-draft" name="body" aria-label={t('消息正文', 'Message body')}
-          aria-describedby={replyTo ? 'communication-reply-context' : undefined}
-          placeholder={replyTo ? t('输入回复…', 'Write a reply…') : t('输入消息…', 'Write a message…')}
-          rows={template ? 3 : 1} maxLength={replyTo ? 2000 : 5000} required value={message} onChange={event => setMessage(event.target.value)}
-          onKeyDown={event => {
-            if (event.nativeEvent.isComposing) return;
-            if (replyTo && event.key === 'Escape') { event.preventDefault(); onCancelReply(); return; }
-            if (template || event.key !== 'Enter' || event.shiftKey) return;
-            event.preventDefault();
-            if (message.trim()) event.currentTarget.form?.requestSubmit();
-          }} />
-        <Button type="submit" action="send" disabled={!message.trim()}>{t('发送', 'Send')}</Button>
-      </div>
-    </Form>
+      </fieldset>
+    </form>
   </div>
-  {reportOpen && <WorkspaceDialog wide title={t('记录今日进展', 'Record today’s progress')} onClose={() => setReportOpen(false)}>
-    <ReportEditor actor={actor} directory={directory} onSaved={() => { setReportOpen(false); onSent(null); }} />
+  {selectedTemplate && <WorkspaceDialog wide title={selectedTemplate === 'update' ? t('记录今日进展', 'Record today’s progress') : t(...templates[selectedTemplate].label)}
+    onClose={() => setSelectedTemplate(null)}>
+    {selectedTemplate === 'update'
+      ? <ReportEditor actor={actor} directory={directory} onSaved={() => { setSelectedTemplate(null); onReportSaved(); }} />
+      : <TemplateEditor kind={selectedTemplate} onSend={message => { onSend(message); setSelectedTemplate(null); }} />}
   </WorkspaceDialog>}
   </>;
 }
@@ -270,10 +305,10 @@ function PostActions({ post, canResolve, canPin, onChanged, onReply }: PostActio
   </>;
 }
 
-function Replies({ replies }: { replies: Reply[] }) {
+function Replies({ replies, postId }: { replies: Reply[]; postId: string }) {
   return replies.map(item => <div key={item.id} className="communication-reply">
     <Avatar {...item} />
-    <div><AuthorName name={item.name} /><p className="chat-message-text communication-body">{item.body}</p></div>
+    <div><AuthorName name={item.name} /><CommunicationImages count={item.imageCount ?? 0} id={item.id} source={postId.startsWith('report:') ? 'comment' : 'reply'} />{item.body && <p className="chat-message-text communication-body">{item.body}</p>}</div>
   </div>);
 }
 
@@ -288,7 +323,7 @@ function CardReplies({ id, count }: { id: string; count: number }) {
     if (count !== previous.current) reload();
     previous.current = count;
   }, [count, reload]);
-  return <><ErrorNotice error={error} retry={reload} />{data && !error && <Replies replies={data.replies} />}</>;
+  return <><ErrorNotice error={error} retry={reload} />{data && !error && <Replies postId={id} replies={data.replies} />}</>;
 }
 
 function PostCard({ post, children, ...actions }: PostActionsProps & { children?: ReactNode }) {
@@ -302,7 +337,8 @@ function PostCard({ post, children, ...actions }: PostActionsProps & { children?
         <h3 className="communication-card-title">{post.title || t(...label)}</h3>
         {post.kind === 'help' && <RequestStatus resolved={post.resolved} />}
       </header>
-      <p className="chat-message-text communication-body">{post.body}</p>
+      <CommunicationImages count={post.imageCount ?? 0} id={post.id} />
+      {post.body && <p className="chat-message-text communication-body">{post.body}</p>}
       {post.link && <a className="communication-link" href={post.link} target="_blank" rel="noopener noreferrer">{post.link}</a>}
       {post.workDate && <div className="communication-meta">{post.workDate}
         {post.startHour != null && post.endHour != null && ` · ${String(post.startHour).padStart(2, '0')}:00–${String(post.endHour).padStart(2, '0')}:00`}
@@ -315,7 +351,7 @@ function PostCard({ post, children, ...actions }: PostActionsProps & { children?
 
 function RequestStatus({ resolved }: { resolved: boolean }) {
   const t = useT();
-  const label = resolved ? t('已解决', 'Resolved') : t('待协助', 'Needs help');
+  const label = resolved ? t('已解决', 'Resolved') : t('待解决', 'Unresolved');
   return <Tooltip content={label}>{tip => (
     <span {...tip} role="img" aria-label={label} tabIndex={0} className="communication-status" data-resolved={resolved} />
   )}</Tooltip>;
@@ -337,12 +373,12 @@ function Discussion({ id, showOriginal, onChanged, revision, onReply, active = t
       {data.post.kind !== 'text'
         ? <PostCard post={data.post} canResolve={data.canResolve} canPin={administrator && data.post.kind === 'announcement'}
             onChanged={changed} onReply={onReply}>
-            {data.replies.length > 0 && <Replies replies={data.replies} />}
+            {data.replies.length > 0 && <Replies postId={id} replies={data.replies} />}
           </PostCard>
         : <>
-          {showOriginal && <div className="chat-message-surface communication-bubble"><p className="chat-message-text communication-body">{data.post.body}</p></div>}
+          {showOriginal && <div className="chat-message-surface communication-bubble"><CommunicationImages count={data.post.imageCount ?? 0} id={id} />{data.post.body && <p className="chat-message-text communication-body">{data.post.body}</p>}</div>}
           <div className="communication-card-actions"><PostActions post={data.post} canResolve={false} onChanged={changed} onReply={onReply} /></div>
-          {data.replies.length > 0 && <ReplyCard><Replies replies={data.replies} /></ReplyCard>}
+          {data.replies.length > 0 && <ReplyCard><Replies postId={id} replies={data.replies} /></ReplyCard>}
         </>}
     </>}
   </div>;
@@ -351,19 +387,67 @@ function Discussion({ id, showOriginal, onChanged, revision, onReply, active = t
 export default function Communication({ administrator, actor, directory }: { administrator: boolean; actor: StaffActor; directory: MemberDirectory }) {
   const t = useT();
   const [id, setId] = useQueryState('post', parseAsString.withOptions({ history: 'push' }));
-  const [page, setPage] = useState(1);
+  const { api } = useWorkspace();
+  const [outbox, setOutbox] = useState<Delivery[]>([]);
+  const [history, setHistory] = useState<PostList['posts']>([]);
+  const [hasOlder, setHasOlder] = useState<boolean>();
+  const [historyError, setHistoryError] = useState<Error>();
+  const nextPage = useRef(2);
+  const loadingHistory = useRef(false);
+  const scrollAnchor = useRef<{ element: HTMLElement; top: number } | null>(null);
   const [expanded, setExpanded] = useState(() => new Set(id ? [id] : []));
   const [replyTo, setReplyTo] = useState<ReplyTarget | null>(null);
   const [replyRevision, setReplyRevision] = useState(0);
   const list = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
   const initialLink = useRef(id);
-  const resource = useChatResource<PostList>(`posts?page=${page}`);
+  const resource = useChatResource<PostList>('posts?page=1');
   const data = resource.error && resource.error.status >= 400 && resource.error.status < 500 ? undefined : resource.data;
-  const newest = data?.posts[0]?.id;
-  const chronological = data?.posts.slice().reverse() ?? [];
+  const posts = new Map((data?.posts ?? []).map(post => [post.id, post]));
+  if (data) for (const post of history) {
+    if (!posts.has(post.id)) posts.set(post.id, post);
+  }
+  const chronological = Array.from(posts.values()).reverse();
+  const retryLabel = t('发送失败，点击重试', 'Send failed. Retry');
+  const deliveries = new Map(outbox.map(item => [item.message.id, item]));
+  for (const { message } of outbox) {
+    if (!posts.has(message.id)) chronological.push({ ...message, memberId: actor.id, name: actor.name,
+      kind: message.replyTo ? 'text' : message.kind, pinned: false, resolved: false, replyCount: 0 });
+  }
+  const newest = chronological.at(-1)?.id;
+
+  useEffect(() => {
+    if (!data?.posts.length) return;
+    const confirmed = new Set(data.posts.map(post => post.id));
+    setOutbox(current => current.some(item => confirmed.has(item.message.id))
+      ? current.filter(item => !confirmed.has(item.message.id)) : current);
+  }, [data]);
+
+  async function send(message: OutgoingMessage) {
+    follow.current = true;
+    setOutbox(current => {
+      const delivery: Delivery = { message, state: 'sending' };
+      return current.some(item => item.message.id === message.id)
+        ? current.map(item => item.message.id === message.id ? delivery : item) : [...current, delivery];
+    });
+    const { id, body, kind, title, link, replyTo, images } = message;
+    try {
+      if (replyTo) {
+        await api('post-reply', { id, body, images, postId: replyTo.id });
+        expand(replyTo.id);
+        setReplyRevision(value => value + 1);
+        setOutbox(current => current.filter(item => item.message.id !== id));
+      } else {
+        await api('post', { id, body, kind, title, link, images });
+        setOutbox(current => current.map(item => item.message.id === id ? { ...item, state: 'sent' } : item));
+      }
+      resource.reload();
+    } catch {
+      setOutbox(current => current.map(item => item.message.id === id ? { ...item, state: 'failed' } : item));
+    }
+  }
   const pinned = data?.pinned;
-  const showLinkedId = id && expanded.has(id) && data && !data.posts.some(post => post.id === id) ? id : null;
+  const showLinkedId = id && expanded.has(id) && data && !posts.has(id) ? id : null;
 
   useEffect(() => {
     if (id) setExpanded(current => current.has(id) ? current : new Set([...current, id]));
@@ -382,11 +466,41 @@ export default function Communication({ administrator, actor, directory }: { adm
         document.getElementById(`communication-post-${initialLink.current}`)?.scrollIntoView({ block: 'nearest' });
         initialLink.current = null;
       } else if (follow.current) {
-        list.current.scrollTop = page === 1 ? list.current.scrollHeight : 0;
+        list.current.scrollTop = list.current.scrollHeight;
       }
     });
     return () => cancelAnimationFrame(frame);
-  }, [newest, page]);
+  }, [newest]);
+
+  async function loadOlder() {
+    const node = list.current;
+    if (!node || !data || !(hasOlder ?? data.hasMore) || loadingHistory.current) return;
+    loadingHistory.current = true;
+    setHistoryError(undefined);
+    try {
+      const older = await api<PostList>(`posts?page=${nextPage.current}`);
+      const first = node.querySelector<HTMLElement>('.communication-entry');
+      if (first) scrollAnchor.current = { element: first, top: first.getBoundingClientRect().top };
+      nextPage.current++;
+      setHistory(previous => {
+        const merged = new Map([...data.posts, ...previous, ...older.posts].map(post => [post.id, post]));
+        return Array.from(merged.values());
+      });
+      setHasOlder(older.hasMore);
+    } catch (error) {
+      setHistoryError(error as Error);
+    } finally {
+      loadingHistory.current = false;
+    }
+  }
+
+  useLayoutEffect(() => {
+    const anchor = scrollAnchor.current;
+    if (anchor && list.current && anchor.element.isConnected) {
+      list.current.scrollTop += anchor.element.getBoundingClientRect().top - anchor.top;
+    }
+    scrollAnchor.current = null;
+  }, [history]);
 
   function expand(postId: string) {
     setExpanded(current => current.has(postId) ? current : new Set([...current, postId]));
@@ -416,24 +530,25 @@ export default function Communication({ administrator, actor, directory }: { adm
   };
 
   return <div className="workspace-communication">
-    <div className="communication-toolbar">
-      {!!pinned?.length && <PinnedAnnouncements items={pinned} administrator={administrator} onOpen={openPinned} onChanged={resource.reload} />}
-      {data?.hasMore && <Button variant="secondary" disabled={resource.loading} onClick={() => { follow.current = true; setPage(page + 1); }}>{t('更早的消息', 'Older messages')}</Button>}
-      {page > 1 && <Button variant="secondary" disabled={resource.loading} onClick={() => { follow.current = true; setPage(page - 1); }}>{t('较新的消息', 'Newer messages')}</Button>}
-    </div>
+    {!!pinned?.length && <div className="communication-toolbar">
+      <PinnedAnnouncements items={pinned} administrator={administrator} onOpen={openPinned} onChanged={resource.reload} />
+    </div>}
     <div className="communication-scroller" ref={list} onScroll={event => {
       const node = event.currentTarget;
       follow.current = node.scrollHeight - node.scrollTop - node.clientHeight < 80;
     }}>
       <ErrorNotice error={resource.error} retry={resource.reload} />
+      {data && (hasOlder ?? data.hasMore) && !historyError && <LoadMoreSentinel key={chronological[0]?.id} onLoadMore={loadOlder} />}
+      <ErrorNotice error={historyError} retry={loadOlder} />
       {resource.loading && !data && <ClientLoadStatus />}
-      {data?.posts.length === 0 && !id && <p className="staff-empty">{t('还没有消息。', 'There are no messages yet.')}</p>}
+      {data && chronological.length === 0 && !id && <p className="staff-empty">{t('还没有消息。', 'There are no messages yet.')}</p>}
       {showLinkedId && <div className="communication-linked" id={`communication-post-${showLinkedId}`}>
         <Button className="communication-ghost" variant="secondary" action="collapse" onClick={() => collapse(showLinkedId)}>{t('收起会话', 'Close thread')}</Button>
         <Discussion key={showLinkedId} id={showLinkedId} showOriginal administrator={administrator} onChanged={resource.reload} revision={replyRevision} onReply={openReply} />
       </div>}
       <ol className="communication-feed" aria-label={t('团队消息', 'Team messages')}>
         {chronological.map((post, index) => {
+          const delivery = posts.has(post.id) ? undefined : deliveries.get(post.id);
           const open = expanded.has(post.id);
           const template = post.kind === 'text' ? null : templates[post.kind];
           const timestamp = Number(post.createdAt);
@@ -445,15 +560,29 @@ export default function Communication({ administrator, actor, directory }: { adm
               <Avatar {...post} />
               <div className="communication-message-content">
                 <AuthorName name={post.name} />
-                {template
+                {delivery ? <div className="communication-outgoing">
+                  {delivery.state === 'sending' && <span role="status" aria-label={t('发送中', 'Sending')}><Spinner size={16} /></span>}
+                  {delivery.state === 'failed' && <Tooltip content={retryLabel}>{tip => (
+                    <button {...tip} type="button" className="communication-retry" aria-label={retryLabel} onClick={() => void send(delivery.message)}>
+                      <span aria-hidden="true">!</span>
+                    </button>
+                  )}</Tooltip>}
+                  <div className="chat-message-surface communication-bubble" data-own="true">
+                    {delivery.message.replyTo && <small>{t(`回复 ${delivery.message.replyTo.name}`, `Reply to ${delivery.message.replyTo.name}`)}</small>}
+                    {template && <strong>{post.title || t(...template.label)}</strong>}
+                    <CommunicationImages count={delivery.message.images.length} sources={delivery.message.images} />
+                    {post.body && <p className="chat-message-text communication-body">{post.body}</p>}
+                  </div>
+                </div> : template
                   ? <PostCard post={post} canResolve={post.kind === 'help' && (administrator || actor.id === post.memberId)}
                       canPin={administrator && post.kind === 'announcement'} onChanged={resource.reload} onReply={openReply}>
                       {post.replyCount > 0 && <CardReplies id={post.id} count={post.replyCount} />}
                     </PostCard>
                   : <div className="chat-message-surface communication-bubble" data-own={post.memberId === actor.id}>
-                      <p className="chat-message-text communication-body">{post.body}</p>
+                      <CommunicationImages count={post.imageCount ?? 0} id={post.id} />
+                      {post.body && <p className="chat-message-text communication-body">{post.body}</p>}
                     </div>}
-                {!template && <><div className="communication-message-actions">
+                {!delivery && !template && <><div className="communication-message-actions">
                   {!open && (post.replyCount > 0
                     ? <Button className="communication-ghost communication-reply-count" variant="secondary" action="reply"
                         iconOnly={false} aria-label={t(`${post.replyCount} 条回复`, `${post.replyCount} replies`)}
@@ -471,10 +600,9 @@ export default function Communication({ administrator, actor, directory }: { adm
         })}
       </ol>
     </div>
-    <Composer administrator={administrator} actor={actor} directory={directory} replyTo={replyTo} onCancelReply={() => setReplyTo(null)} onSent={replyId => {
+    <Composer administrator={administrator} actor={actor} directory={directory} replyTo={replyTo} onCancelReply={() => setReplyTo(null)} onSend={send} onReportSaved={() => {
+      follow.current = true;
       resource.reload();
-      if (replyId) { expand(replyId); setReplyRevision(value => value + 1); }
-      else { follow.current = true; setPage(1); }
     }} />
   </div>;
 }
