@@ -5,6 +5,8 @@ import { ANALYSIS_DATASETS,compileAnalysis } from '../src/utils/site_assistant_a
 import { executeAnalysis, runAnalysisQuery } from '../src/utils/site_assistant_analysis_db.js';
 import { canReadPublicResult, answerSiteQuestion } from '../src/utils/site_assistant.js';
 import { recentChampionWindow } from '../src/utils/site_assistant_champions.js';
+import { publicCountAnswer } from '../src/utils/site_assistant_competition_count.js';
+import { publicCountRequest } from '../src/utils/site_assistant_competition_scope.js';
 import { withAssistantProgress } from '../src/utils/site_assistant_progress.js';
 import type { AssistantStreamEvent } from '@cuberoot/shared/site-assistant';
 const enabled=process.env.ASSISTANT_ANALYSIS_PG_TEST==='1' && process.env.DB_HOST==='127.0.0.1' && process.env.DB_NAME==='assistant_analysis_test';
@@ -69,6 +71,19 @@ describe.skipIf(!enabled)('assistant analysis PostgreSQL isolation and calculati
       expect(byAthlete.artifacts[0]).toMatchObject({rows:[['1','Identical'],['1','Identical']],
         cellLinks:[[null,'/wca/persons/2001TEST01'],[null,'/wca/persons/2001TEST02']]});
     } finally { await db.unsafe("DELETE FROM wca_persons WHERE wca_id IN ('2001TEST01','2001TEST02')"); }
+  });
+  it('uses the competition catalog when the public projection is absent',async()=>{
+    const question='2026 年日本有多少场比赛';
+    const scope=publicCountRequest(question,[])!;
+    const read=vi.fn(async (url:string)=>url.endsWith('/all_past_comps.json')
+      ? [{id:'A',country:'JP',start_date:'2026-01-01'}] : []);
+    await db.unsafe('ALTER SCHEMA assistant_public RENAME TO assistant_public_offline');
+    try {
+      const answer=await publicCountAnswer(scope,'zh',signal(),{question,normalizedQuestion:question},read);
+      expect(answer.answer).toContain('共有 1 场');
+      expect(answer.sources[0]?.id).toBe('wca:competition-catalog');
+      expect(read).toHaveBeenCalledTimes(2);
+    } finally { await db.unsafe('ALTER SCHEMA assistant_public_offline RENAME TO assistant_public'); }
   });
   it('streams the same verified annual count for two viewers in auto and deep, without a model',async()=>{
     vi.useFakeTimers({toFake:['Date']});

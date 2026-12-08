@@ -143,6 +143,7 @@ export async function runAnalysisQuery(call:{title:string;description:string;que
       : code==='42803'?'Invalid aggregation: group all non-aggregate selected/ordered expressions, or move window results to an earlier step.'
       : ['42883','42804','22P02','22023','22012','42601'].includes(code ?? '')?'Expression types or function arguments are invalid. Check schema, units and function arity, then correct the plan.'
       : 'Analysis data is temporarily unavailable. Do not retry in this answer or substitute a fabricated result.';
-    return {sources:[],artifacts:[],evidence:{error:errorText,notEvidence:true}};
+    const projectionUnavailable = ['ECONNREFUSED','ENOTFOUND','ETIMEDOUT','CONNECTION_CLOSED','CONNECT_TIMEOUT','3D000','3F000','42P01'].includes(code ?? '');
+    return {sources:[],artifacts:[],evidence:{error:errorText,notEvidence:true,...(projectionUnavailable && {projectionUnavailable:true})}};
   }
 }

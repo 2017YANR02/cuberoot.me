@@ -56,18 +56,18 @@ export async function publicCountAnswer(scope:PublicCountRequest, lang:'zh'|'en'
   if (metric==='persons') joins.push({dataset:'results',as:'r',type:'inner',on:{op:'=',args:[{col:'r.comp_id'},{col:'c.id'}]}});
   const query={from:{dataset:'competitions',as:'c'},joins,where:{op:'and',args:filters},
     select:[{as:'count',label:heading,expr:{fn:'count',distinct:true,args:[{col:measure.column}]}}]};
-  const result = await assistantStage('tool',()=>runAnalysisQuery({goal, query, title, description:title},lang,signal,new Set(),undefined,context),0,'analysis_query').catch(error=>{signal.throwIfAborted();if(metric!=='competitions' || !read)throw error;return undefined;});
+  const result = await assistantStage('tool',()=>runAnalysisQuery({goal, query, title, description:title},lang,signal,new Set(),undefined,context),0,'analysis_query');
   const table = result?.artifacts.find(a=>a.kind==='table');
   const count = table?.rows[0]?.[0];
   const evidence = (result?.evidence ?? {}) as {
-    importedAt?:string; truncated?:boolean; columns?:Array<{countMeasure?:string}>;
+    importedAt?:string; truncated?:boolean; projectionUnavailable?:boolean; columns?:Array<{countMeasure?:string}>;
     validation?:{status:string;notes:string[]};
   };
   const source = result?.sources[0];
   const verified=evidence.validation?.status==='program_checks_passed' && !evidence.validation.notes.length
     && evidence.columns?.length===1 && evidence.columns[0].countMeasure===metric && evidence.truncated===false;
   if (!verified || !source || !evidence.importedAt || table?.rows.length!==1 || !/^\d+$/.test(count ?? '')) {
-    if (metric==='competitions' && read) {
+    if (metric==='competitions' && read && evidence.projectionUnavailable) {
       const count=await catalogCount(scope,lang,read).catch(()=>undefined);
       signal.throwIfAborted();
       if (count) return count;
