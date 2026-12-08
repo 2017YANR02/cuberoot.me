@@ -142,14 +142,9 @@
   font-size: var(--page-heading-font-size);
   font-weight: 300;
 }
-/* Use the active site palette even when the OS appearance differs. */
-:is(.alg-cat-header, .alg-case-detail-head) {
-  color-scheme: var(--site-color-scheme);
-  --alg-action-hover: light-dark(var(--foreground), white);
-}
 :is(.alg-cat-header, .alg-case-detail-head) :is(.alg-train-cta, .alg-recog-cta, .alg-index-progress-link, .alg-back, .alg-admin-add-btn, .alg-order-toggle, .settings-popover-trigger, .back-home, .pp-trigger, .pp-item) {
   color: var(--muted-foreground);
-  &:is(:hover, :focus-visible) { color: var(--alg-action-hover); }
+  &:is(:hover, :focus-visible) { color: var(--foreground); }
 }
 :is(.alg-cat-header, .alg-case-detail-head) .pp-popup :is(.pp-item, .pp-group-title, .pp-item-icon) {
   font-size: inherit;

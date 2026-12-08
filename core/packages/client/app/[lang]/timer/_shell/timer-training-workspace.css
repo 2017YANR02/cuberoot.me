@@ -379,9 +379,8 @@ body :is(.timer-room-dialog.timer-difficulty-dialog, .timer-scramble-source-popu
 .timer-practice-control :is(.pp-trigger, .compact-select-trigger, .timer-scramble-source-trigger, .timer-practice-settings__action),
 .shell-topbar.timer-solo-topbar .shell-topbar-left .shell-topbar-diff .timer-difficulty-trigger,
 :is(.solver-panel, .solver-sheet) :is(.solver-toolbar-start .solver-view-select, .stsv-method-controls .pp-trigger) {
-  color-scheme: var(--site-color-scheme);
   color: var(--muted-foreground);
-  &:is(:hover, :focus-visible):not(:disabled) { color: light-dark(var(--foreground), white); }
+  &:is(:hover, :focus-visible):not(:disabled) { color: var(--foreground); }
 }
 .timer-training-workspace__navigation .pp-trigger .pp-trigger-icon {
   color: inherit;
