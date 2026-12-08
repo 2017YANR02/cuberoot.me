@@ -73,6 +73,10 @@ import { ASSISTANT_ANSWER_POLICY, ASSISTANT_EVIDENCE_REVIEW, ASSISTANT_OUTPUT_BU
 import { assistantSearchProtectedTerms, assistantWebAvailable, assistantWebRequestScope, searchAssistantWeb } from './site_assistant_web.js';
 import { WCA_NEWS_URL, parseAssistantNews } from './site_assistant_news.js';
 import {scrambleMinimumComparison,timedSingleAndAverage,scenarioRuleIds,scenarioRulePage,procedureQuestion,procedureVerdict,cornerTwistContestQuestion,cornerTwistContestVerdict,interpretRulingEdit,conversationRuling,inspectionScenario,inspectionVerdicts,fewestMovesQuestion,fewestMovesVerdict,multiBlindTimeCount,multiBlindTimeVerdict,WCA_REGULATIONS_URL,WCA_REGULATIONS_MIRROR_URL,regulationExcerptArticles,regulationChapterHref,officialRegulationPassages,regulationFollowUpRead,savedRegulationChapter} from './site_assistant_regulations.js';
+import { notationReadingAnswer } from './site_assistant_notation_reading.js';
+import { numericSheetAnswer } from './site_assistant_numeric_sheet.js';
+import { stageReadingAnswer } from './site_assistant_stage_readings.js';
+import { workoutAnswer } from './site_assistant_workout.js';
 import {sheetNumber, chartComparison, compareChartReadings, requestedCardMove, findCardMove, requestedResultRow, findResultRow, correctedAo5, suppliedAverageAnswer, suppliedTrainingComparison, suppliedTargetMean} from './site_assistant_calculation.js';
 import { parseHTML } from 'linkedom';
 import { z } from 'zod';
@@ -733,6 +737,10 @@ export async function answerSiteQuestion(
     }
     return answer;
   };
+  if (lang === 'zh' && !usesExplicitContext && !hasImages && !replayDraft && !presentationInstruction && requestedEvidence === 'auto') {
+    const computed = notationReadingAnswer(question, history) ?? numericSheetAnswer(question, history) ?? stageReadingAnswer(question, history) ?? workoutAnswer(question, history);
+    if (computed) return withContext({answer:computed, sources:[]});
+  }
   if (lang === 'zh' && !hasImages && !replayDraft && !experiment.forceKnowledge && instructions.length === 1 &&
       !presentation.json && !presentation.localTail && references.length <= 1) {
     const transcription = !references.length && transcribeRanking(question);

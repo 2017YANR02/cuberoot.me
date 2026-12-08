@@ -13,7 +13,7 @@ export function displayedReply(history: AssistantMessage[], references: Assistan
 
 // Read the displayed cells only for requests about an existing reply. A quote
 // is not evidence for a new ranking, a different year, or an updated result.
-function displayedTable(text: string) {
+export function displayedTable(text: string) {
   const lines = text.trim().split(/\r?\n/);
   const grids: string[][][] = [];
   for (let i = 0; i < lines.length; i++) {
