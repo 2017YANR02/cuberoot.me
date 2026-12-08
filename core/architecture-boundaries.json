@@ -1102,6 +1102,13 @@
       "target": "<dynamic>"
     },
     {
+      "file": "apps/api/src/utils/site_assistant_score_image.ts",
+      "mechanism": "execFile",
+      "rule": "subprocess-call",
+      "sourceKind": "subprocess",
+      "target": "tesseract"
+    },
+    {
       "file": "apps/api/tests/calc_live_relay.test.ts",
       "importKind": "runtime",
       "mechanism": "static-import",
