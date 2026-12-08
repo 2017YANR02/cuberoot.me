@@ -200,15 +200,16 @@ const labels = {
   restart: { zh: '重来', en: 'Restart' },
 };
 
-export function LessonPane({ layout, cube, children, captionProps }: {
+export function LessonPane({ layout, cube, children, captionProps, cubeColumnRef }: {
   layout: 'B' | 'F';
   cube: ReactNode;
   children: ReactNode;
   captionProps?: ComponentProps<'div'>;
+  cubeColumnRef?: ComponentProps<'div'>['ref'];
 }) {
   return <section className="course-stage" data-course-stage data-tutorial-layout={layout}>
     <div className="course-grid" data-course-grid>
-      <div className="course-cube-column">{cube}</div>
+      <div className="course-cube-column" ref={cubeColumnRef}>{cube}</div>
       <div {...captionProps} className={captionProps?.className ? `course-caption ${captionProps.className}` : 'course-caption'}
         data-course-caption>{children}</div>
     </div>
@@ -1285,6 +1286,7 @@ export default function InteractiveTutorial({ title, centerContent, compactLands
   const currentPosition = useRef(location);
   const [practiceMode, setPractice] = useState(false);
   const practice = practiceEnabled && practiceMode;
+  const keyboardNavigation = puzzle === '2x2' || puzzle === '4x4';
   const availableSections = (index: number) => chapters[index].sections.filter(section => !practice || 'exercise' in section);
   const sections = availableSections(chapterIndex);
   const sectionIndex = Math.max(0, sections.findIndex(section => section.id === selection.id));
@@ -1340,11 +1342,11 @@ export default function InteractiveTutorial({ title, centerContent, compactLands
     }
   });
   useEffect(() => {
-    if (puzzle !== '2x2' || practice) return;
+    if (!keyboardNavigation || practice) return;
     const onKeyDown = (event: globalThis.KeyboardEvent) => navigateWithArrows(event);
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [puzzle, practice]);
+  }, [keyboardNavigation, practice]);
   const adjacentChapter = (direction: -1 | 1) => {
     for (let index = chapterIndex + direction; index >= 0 && index < chapters.length; index += direction) {
       if (availableSections(index).length) return index;
@@ -1373,7 +1375,7 @@ export default function InteractiveTutorial({ title, centerContent, compactLands
     select(chapterIndex, section.id);
     setPractice(value => !value);
   };
-  const onNavigationMouseDown = puzzle === '2x2' ? keepMouseNavigationUnfocused : undefined;
+  const onNavigationMouseDown = keyboardNavigation ? keepMouseNavigationUnfocused : undefined;
   const navigation = chapter.sections.map(item => ({
     id: item.id, label: tr(item.title), active: item.id === section.id,
     icon: 'icon' in item ? item.icon : undefined,

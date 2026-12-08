@@ -12,6 +12,22 @@ import {
 /** Puzzles the shared player can render, including /sim-only teaching previews. */
 export type AlgPlayerPuzzle = AlgPuzzle | 'clock' | 'ivy' | 'baby_fto';
 
+export type PreviewSetupCut = { beforeMove: number; setup?: string };
+
+/** Each cut occupies one scrubber position. With no setup, it only advances the timeline. */
+export function insertPreviewSetupCuts(moves: string[], cuts: readonly PreviewSetupCut[]) {
+  const steps: string[] = [];
+  const scenes: { start: number; setup: string }[] = [];
+  let from = 0;
+  for (const { beforeMove, setup } of cuts) {
+    steps.push(...moves.slice(from, beforeMove), '');
+    if (setup !== undefined) scenes.push({ start: steps.length, setup });
+    from = beforeMove;
+  }
+  steps.push(...moves.slice(from));
+  return { moves: steps, scenes };
+}
+
 /** 公式动画和记号教学共用 1 STM/s 的默认节奏。 */
 export const DEFAULT_ALG_MOVE_DURATION_MS = 1000;
 export const DEFAULT_PREVIEW_TIMING = { frames: 60, stepMs: DEFAULT_ALG_MOVE_DURATION_MS } as const;

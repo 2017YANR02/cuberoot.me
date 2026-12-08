@@ -1,16 +1,21 @@
 'use client';
 
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
-import ChatBubble, { type ChatBubbleProps } from '@/components/ChatBubble';
+import { createPortal } from 'react-dom';
+import ChatBubble, { type ChatBubbleProps, type ChatBubbleTail } from '@/components/ChatBubble';
 import type { AlgPlayerHandle } from '@/components/AlgPlayer/AlgPlayer';
 import './tutorial-cube-callout.css';
 
-type Placement = 'left' | 'right' | 'above' | 'hidden';
+type Placement = 'left' | 'right' | 'above' | 'below' | 'hidden';
+const tailByPlacement: Record<Placement, ChatBubbleTail> = {
+  left: 'right', right: 'left', above: 'bottom', below: 'top', hidden: 'none',
+};
 
 const gutter = 8; // Leave room for the bubble's tail at the pane boundary.
 
 export default function TutorialCubeCallout({
-  side = 'right', anchorY = .5, cubeRadiusRatio = .39, player, targetStickers, paneRef, requireAnchor, ...props
+  side = 'right', anchorY = .5, cubeRadiusRatio = .39, player, targetStickers, paneRef, requireAnchor,
+  followRotation = true, preferBelowForLowerTarget = false, fallbackContainer, ...props
 }: Omit<ChatBubbleProps, 'tail' | 'ref'> & {
   side?: 'left' | 'right';
   anchorY?: number;
@@ -19,6 +24,9 @@ export default function TutorialCubeCallout({
   targetStickers?: readonly string[];
   paneRef?: RefObject<HTMLElement | null>;
   requireAnchor?: boolean;
+  followRotation?: boolean;
+  preferBelowForLowerTarget?: boolean;
+  fallbackContainer?: HTMLElement | null;
 }) {
   const overlay = useRef<HTMLDivElement>(null);
   const bubble = useRef<HTMLDivElement>(null);
@@ -36,6 +44,8 @@ export default function TutorialCubeCallout({
     let frame = 0;
     const stickers = targetKey ? targetKey.split(',') : [];
     const getPlayer = () => typeof player === 'function' ? player() : player?.current;
+    // Keep the first projection in canvas coordinates so a resize can refit the bubble.
+    let anchor: { x: number; y: number } | null | undefined;
 
     const update = () => {
       frame = 0;
@@ -76,13 +86,29 @@ export default function TutorialCubeCallout({
         setPlacement(next);
       };
 
-      const anchor = stickers.length ? getPlayer()?.getStickerAnchor?.(stickers) : null;
+      if (stickers.length && (followRotation || anchor === undefined)) {
+        const projected = getPlayer()?.getStickerAnchor?.(stickers);
+        anchor = projected
+          ? { x: (projected.x - cube.left) / cube.width, y: (projected.y - cube.top) / cube.height }
+          : null;
+      }
       if (requireAnchor && !anchor) {
         place('hidden', origin.left, origin.top, 0);
         return;
       }
-      const targetX = anchor?.x ?? cx;
-      const targetY = anchor?.y ?? cube.top + cube.height * anchorY;
+      const targetX = anchor ? cube.left + cube.width * anchor.x : cx;
+      const targetY = cube.top + cube.height * (anchor?.y ?? anchorY);
+      const lowerTarget = preferBelowForLowerTarget && anchor && anchor.y > .65;
+      if (lowerTarget) {
+        const size = measure(right - left);
+        const stageBottom = Math.min(bottom, cube.bottom - gutter / 2);
+        const y = Math.min(stageBottom - size.height, Math.max(cy + radius + gutter, targetY + gutter));
+        if (y >= targetY && size.width <= right - left && fitsWidth()) {
+          const x = Math.min(right - size.width, Math.max(left, targetX - size.width / 2));
+          place('below', x, y, size.width);
+          return;
+        }
+      }
       let fallback: { placement: Placement; x: number; y: number; width: number } | undefined;
       const preferredSides = anchor ? [side, side === 'right' ? 'left' : 'right'] as const : [side];
       for (const direction of preferredSides) {
@@ -105,14 +131,16 @@ export default function TutorialCubeCallout({
         }
       }
 
-      const aboveBottom = Math.min(bottom, cy - radius - gutter);
-      const size = measure(right - left);
-      if (size.width <= right - left && size.height <= aboveBottom - top && fitsWidth()) {
-        const centered = targetX - size.width / 2;
-        const x = Math.min(right - size.width, Math.max(left, centered));
-        if (!fallback || Math.abs(centered - x) < 1) {
-          place('above', x, aboveBottom - size.height, size.width);
-          return;
+      if (!lowerTarget) {
+        const aboveBottom = Math.min(bottom, cy - radius - gutter);
+        const size = measure(right - left);
+        if (size.width <= right - left && size.height <= aboveBottom - top && fitsWidth()) {
+          const centered = targetX - size.width / 2;
+          const x = Math.min(right - size.width, Math.max(left, centered));
+          if (!fallback || Math.abs(centered - x) < 1) {
+            place('above', x, aboveBottom - size.height, size.width);
+            return;
+          }
         }
       }
       if (fallback) {
@@ -122,7 +150,7 @@ export default function TutorialCubeCallout({
       place('hidden', origin.left, origin.top, 0);
     };
     const schedule = () => { if (!frame) frame = requestAnimationFrame(update); };
-    const unsubscribe = stickers.length ? getPlayer()?.subscribeRenderedView?.(schedule) : undefined;
+    const unsubscribe = followRotation && stickers.length ? getPlayer()?.subscribeRenderedView?.(schedule) : undefined;
     const observer = new ResizeObserver(schedule);
     observer.observe(pane);
     observer.observe(canvas);
@@ -140,9 +168,12 @@ export default function TutorialCubeCallout({
       window.removeEventListener('resize', schedule);
       cancelAnimationFrame(frame);
     };
-  }, [side, anchorY, cubeRadiusRatio, player, targetKey, paneRef, requireAnchor]);
+  }, [side, anchorY, cubeRadiusRatio, player, targetKey, paneRef, requireAnchor, followRotation, preferBelowForLowerTarget]);
 
-  return <div className="tutorial-cube-callout" ref={overlay} data-placement={placement}>
-    <ChatBubble {...props} ref={bubble} tail={placement === 'left' ? 'right' : placement === 'right' ? 'left' : 'bottom'} />
-  </div>;
+  return <>
+    <div className="tutorial-cube-callout" ref={overlay} data-placement={placement}>
+      <ChatBubble {...props} ref={bubble} tail={tailByPlacement[placement]} />
+    </div>
+    {placement === 'hidden' && fallbackContainer && createPortal(<ChatBubble {...props} tail="none" />, fallbackContainer)}
+  </>;
 }

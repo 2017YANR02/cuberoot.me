@@ -14,6 +14,7 @@ import { normalizeAlgForTwisty } from '@/components/AlgPlayer/AlgPlayer';
 import {
   DEFAULT_ALG_MOVE_DURATION_MS,
   DEFAULT_PREVIEW_TIMING,
+  insertPreviewSetupCuts,
   resolvePlayerSetup,
   resolvePreviewSyncStep,
   resolvePreviewStepTransition,
@@ -29,6 +30,17 @@ const playable = (s: string) => {
   kpuzzle.defaultPattern().applyAlg(new Alg(s));   // 抛 = 播放器会空白
   return s;
 };
+
+it('gives setup cuts their own scrubber position and starts each move run after the cut', () => {
+  expect(insertPreviewSetupCuts(['F', "Lw'", 'Rw', 'U', "Rw'"], [
+    { beforeMove: 0 },
+    { beforeMove: 2, setup: "Rw U' Rw'" },
+    { beforeMove: 4, setup: '' },
+  ])).toEqual({
+    moves: ['', 'F', "Lw'", '', 'Rw', 'U', '', "Rw'"],
+    scenes: [{ start: 4, setup: "Rw U' Rw'" }, { start: 7, setup: '' }],
+  });
+});
 
 describe('normalizeAlgForTwisty', () => {
   it('拆开无空格连写(cubing.js 会把 MR 当成一个 family)', () => {
