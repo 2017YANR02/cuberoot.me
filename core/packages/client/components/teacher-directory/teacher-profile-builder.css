@@ -125,7 +125,7 @@
 .specialty-tag-list small { color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
 .specialty-tag { display: inline-flex; max-width: 100%; align-items: center; gap: 4px; padding-inline: 7px 2px;
   border-radius: 999px; background: var(--muted); overflow-wrap: anywhere; font-size: .82rem; }
-.specialty-tag-add input { flex: 1 1 120px; min-width: 0; }
+.specialty-tag-add > .directory-field-control { flex: 1 1 120px; min-width: 0; }
 .teacher-crop-canvas .cropper-bg { background: var(--muted); }
 .teacher-crop-zoom input[type="range"] { width: clamp(68px, 27vw, 142px); accent-color: var(--accent); }
 .teacher-crop-zoom output { min-width: 4ch; font-variant-numeric: tabular-nums; }
