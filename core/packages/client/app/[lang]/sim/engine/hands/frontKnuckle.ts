@@ -75,3 +75,58 @@ export function alignFrontIndex(finger: HandModel['fingers']['index'], home: Fin
   finger.mid.quaternion.premultiply(rotation.invert());
   return requested - correction;
 }
+
+/** Let the unloaded index curl at its finger joints without swinging the
+ * whole radial palm along with it. Allow room for the returning middle
+ * finger near the end of the second stroke. */
+export function limitFrontRelayPalm(finger: HandModel['fingers']['index'], degrees: number): void {
+  if (!finger.meta || degrees <= 90) return;
+  metaAxis.copy(finger.root.position).normalize();
+  shaft.copy(metaAxis).applyQuaternion(finger.meta.quaternion);
+  const swing = metaAxis.angleTo(shaft);
+  const onset = MathUtils.degToRad(17 + 9 * MathUtils.smootherstep(degrees, 137, 170));
+  const excess = swing - onset;
+  if (excess <= 0) return;
+  // Ease into the limit with continuous slope, including a partial handoff.
+  const takeUp = .05;
+  const removed = excess + takeUp * Math.expm1(-excess / takeUp);
+  const blend = MathUtils.smootherstep(MathUtils.degToRad(degrees - 90), 0, .10);
+  rotation.setFromUnitVectors(shaft, metaAxis);
+  local.identity().slerp(rotation, blend * removed / swing);
+  candidateRoot.copy(finger.meta.quaternion);
+  finger.meta.quaternion.premultiply(local);
+  // Transport the proximal frame so that the pad keeps its stroke direction.
+  local.copy(finger.meta.quaternion).invert().multiply(candidateRoot);
+  finger.root.quaternion.premultiply(local);
+}
+
+const lateralAxis = new Vector3();
+const shaft = new Vector3();
+const candidateRoot = new Quaternion();
+const residual = (v: number, limit: number) => v - MathUtils.clamp(v, -limit, limit);
+
+/** Roll the palm bone about its own centreline to unload a markedly
+ * splayed or twisted knuckle. The PIP, DIP and both contact surfaces
+ * retain their original frame. Thumb opposition has a different basis. */
+export function unloadStrokeKnuckle(finger: HandModel['fingers']['ring']): void {
+  if (!finger.meta) return;
+  metaAxis.copy(finger.root.position).normalize();
+  lateralAxis.set(-metaAxis.y, metaAxis.x, 0).normalize();
+  shaft.copy(finger.mid.position).normalize().applyQuaternion(finger.root.quaternion);
+  const splay = Math.asin(MathUtils.clamp(shaft.dot(lateralAxis), -1, 1));
+  local.copy(finger.rootBase).invert().multiply(finger.root.quaternion);
+  const roll = segmentAxialRotation(local, finger.mid.position) ?? 0;
+  const spread = residual(splay, MathUtils.degToRad(47)), twist = residual(roll, MathUtils.degToRad(52));
+  if (spread === 0 && twist === 0) return;
+
+  rotation.setFromAxisAngle(metaAxis, -.001);
+  candidateRoot.multiplyQuaternions(rotation, finger.root.quaternion);
+  const ds = (Math.asin(MathUtils.clamp(shaft.applyQuaternion(rotation).dot(lateralAxis), -1, 1)) - splay) * 1000;
+  local.copy(finger.rootBase).invert().multiply(candidateRoot);
+  const dt = ((segmentAxialRotation(local, finger.mid.position) ?? roll) - roll) * 1000;
+  const correction = MathUtils.clamp(-(spread * ds + twist * dt)
+    / ((spread ? ds * ds : 0) + (twist ? dt * dt : 0) + .1), -.23, .23);
+  rotation.setFromAxisAngle(metaAxis, correction);
+  finger.meta.quaternion.multiply(rotation);
+  finger.root.quaternion.premultiply(rotation.invert());
+}

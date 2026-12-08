@@ -12,6 +12,7 @@
  */
 
 import { Tooltip } from '@/components/Tooltip';
+import { AppFailure } from '@/components/StartupStatus';
 import { writeClipboardText } from '@/lib/clipboard';
 import MoreToggle from '@/components/MoreToggle';
 import { ResizeDivider } from '@app-foundation/navigation-ui/resize-divider';
@@ -274,6 +275,7 @@ const SIM_QUERY_PARSERS = {
   imageAlg: parseAsString,
   alg: parseAsString,
   algHtml: parseAsString,
+  algRef: parseAsString,
   setup: parseAsString,
   // The timer uses csTimer's face names. Share the convention with the text:
   // DR/DL already exist in cubing.js but denote different faces there.
@@ -630,6 +632,8 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
     persistItem('sim.fullscreen', fullscreen ? '1' : '0');
   }, [fullscreen]);
 
+  const [engineFailed, setEngineFailed] = useState(false);
+  const [engineAttempt, setEngineAttempt] = useState(0);
   const [worldTick, setWorldTick] = useState(0);
   // Publish only after setPuzzle + settings have completed. The URL changes before
   // that parent effect; children must not replay the new puzzle on the old cube.
@@ -839,8 +843,15 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
     const container = containerRef.current;
     if (!container) return;
 
-    let cancelled = false;
-    let cleanup: (() => void) | null = null;
+    const listeners = new AbortController();
+    const cleanups: Array<() => void> = [];
+    function dispose() {
+      listeners.abort();
+      for (const release of cleanups.splice(0).reverse()) {
+        try { release(); } catch (error) { console.warn('[sim] cleanup failed', error); }
+      }
+    }
+    setEngineFailed(false);
 
     void (async () => {
       // Dynamic import — keeps three (~1.2MB) out of the initial sim bundle.
@@ -849,12 +860,28 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
       const THREE = await import('three');
       const diagnosticsModule = process.env.NODE_ENV !== 'production'
         ? await import('./engine/hands/uContactRecorder') : null;
-      if (cancelled) return;
+      if (listeners.signal.aborted) return;
 
     const world = new World();
+    cleanups.push(
+      () => world.disposeNxnCubes(),
+      () => world.disposeSquareFamilyCubes(),
+      () => world.disposeGhostCube(),
+      () => world.disposeDuoCube(),
+      () => world.disposeMagicCubes(),
+      () => world.disposeSphereCube(),
+      () => world.hands?.dispose(),
+      () => world.controller?.stop(),
+    );
     const handRecorder = diagnosticsModule ? new diagnosticsModule.UContactRecorder(() =>
-      world.puzzleKind === 3 ? world.cube as import('./engine/nxn/cube').default : null) : null;
-    if (handRecorder) window.__simHandRecorder = handRecorder.api;
+      (world.puzzleKind === 2 || world.puzzleKind === 3 || world.puzzleKind === 4) ? world.cube as import('./engine/nxn/cube').default : null) : null;
+    if (handRecorder) {
+      window.__simHandRecorder = handRecorder.api;
+      cleanups.push(() => {
+        if (window.__simHandRecorder === handRecorder.api) delete window.__simHandRecorder;
+        handRecorder.dispose();
+      });
+    }
     attachInteraction(world); // 指针控制器 client 注入(engine 核心已 headless 化)
     world.handsFactory = () => {
       const rig = new HandsRig();
@@ -871,12 +898,14 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
     };
     world.smplxLoader = loadSmplxFullBody;
     worldRef.current = world;
+    cleanups.push(() => { worldRef.current = null; });
     // 手部标定/穿模 oracle 的句柄(scratchpad Playwright 脚本经它驱动 rig 内部)。
     // 仅 dev:生产 build 里 NODE_ENV 被替换成字面量,整个分支被摇掉。
     if (process.env.NODE_ENV !== 'production') {
-      (window as unknown as { __simWorld?: World }).__simWorld = world;
+      const diagnostics = window as unknown as { __simWorld?: World };
+      diagnostics.__simWorld = world;
+      cleanups.push(() => { if (diagnostics.__simWorld === world) delete diagnostics.__simWorld; });
     }
-    setWorldTick((n) => n + 1);
     // Any committed cube change (move / scramble / reset / replay fires callbacks)
     // re-poses the pivots, so a stale SQ1/Ivy freeze snap-back would corrupt them —
     // just drop the closure (don't snap). NxN's frozen layer is released by the
@@ -884,8 +913,9 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
     world.callbacks.push(() => { partialSnapBackRef.current = null; });
 
     const renderer = new THREE.WebGLRenderer({
-      antialias: true, alpha: true, preserveDrawingBuffer: true,
+      antialias: true, alpha: true, stencil: true, preserveDrawingBuffer: true,
     });
+    cleanups.push(() => renderer.forceContextLoss(), () => renderer.dispose());
     renderer.autoClear = false;
     // cuber bf18e8d: explicit display colour pipeline (room themes restore it on exit).
     renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -897,13 +927,16 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
     // where 4×MSAA alone isn't enough. Capped at 2.5× to bound fill cost on hi-DPI screens.
     renderer.setPixelRatio(Math.min(Math.max(window.devicePixelRatio, 2), 2.5));
     rendererRef.current = renderer;
+    cleanups.push(() => { rendererRef.current = null; });
 
     container.appendChild(renderer.domElement);
+    cleanups.push(() => renderer.domElement.remove());
     renderer.domElement.style.outline = 'none';
     renderer.domElement.style.touchAction = 'none';
     renderer.domElement.style.display = 'block';
 
     const toucher = new Toucher();
+    cleanups.push(() => { toucherRef.current = null; toucher.destroy(); });
     toucher.init(renderer.domElement, world.controller.touch);
     toucherRef.current = toucher;
 
@@ -918,6 +951,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
     const settingsFromYaw = (r: number) => (Math.atan2(Math.sin(r), Math.cos(r)) / Q + 1) * 50;
     const settingsFromPitch = (r: number) => (1 - Math.atan2(Math.sin(r), Math.cos(r)) / Q) * 50;
     let viewSyncTimer: number | null = null;
+    cleanups.push(() => { if (viewSyncTimer !== null) window.clearTimeout(viewSyncTimer); });
     const syncViewToSettings = () => {
       if (viewSyncTimer) window.clearTimeout(viewSyncTimer);
       viewSyncTimer = window.setTimeout(() => {
@@ -1039,7 +1073,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
     });
 
     const onContextMenu = (e: MouseEvent) => e.preventDefault();
-    renderer.domElement.addEventListener('contextmenu', onContextMenu);
+    renderer.domElement.addEventListener('contextmenu', onContextMenu, { signal: listeners.signal });
 
     ensureCubeCallback();
     applySettings(world, renderSettingsRef.current);
@@ -1064,9 +1098,11 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
       world.dirty = true;
     };
     resizeMainViewRef.current = resize;
+    cleanups.push(() => { resizeMainViewRef.current = null; });
     resize();
-    window.addEventListener('resize', resize);
+    window.addEventListener('resize', resize, { signal: listeners.signal });
     const ro = new ResizeObserver(resize);
+    cleanups.push(() => ro.disconnect());
     ro.observe(container);
 
     // 全身模式下 world.resize 已把缩放域整体重映射进后拉段(×0.07,任何档位
@@ -1076,6 +1112,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
     const SCALE_MAX = Infinity;
     const settingsFromScale = (s: number) => Math.round((s - 0.5) * 100);
     let scaleSyncTimer: number | null = null;
+    cleanups.push(() => { if (scaleSyncTimer !== null) window.clearTimeout(scaleSyncTimer); });
     const syncScaleToSettings = () => {
       if (scaleSyncTimer) window.clearTimeout(scaleSyncTimer);
       scaleSyncTimer = window.setTimeout(() => {
@@ -1127,7 +1164,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
       w.resize();
       syncScaleToSettings();
     };
-    renderer.domElement.addEventListener('wheel', onWheel, { passive: false });
+    renderer.domElement.addEventListener('wheel', onWheel, { passive: false, signal: listeners.signal });
 
     const screenDeltaToWorld = (dxPx: number, dyPx: number) => {
       const w = worldRef.current;
@@ -1439,10 +1476,10 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
       }
     };
 
-    renderer.domElement.addEventListener('pointerdown', onPointerDown);
-    renderer.domElement.addEventListener('pointermove', onPointerMove, { passive: false });
-    renderer.domElement.addEventListener('pointerup', onPointerUp);
-    renderer.domElement.addEventListener('pointercancel', onPointerUp);
+    renderer.domElement.addEventListener('pointerdown', onPointerDown, { signal: listeners.signal });
+    renderer.domElement.addEventListener('pointermove', onPointerMove, { passive: false, signal: listeners.signal });
+    renderer.domElement.addEventListener('pointerup', onPointerUp, { signal: listeners.signal });
+    renderer.domElement.addEventListener('pointercancel', onPointerUp, { signal: listeners.signal });
 
     // Back-view mini window. Lazily spins up a second WebGL renderer (shared
     // createBackView helper) the first time the user enables it. Rendered in
@@ -1463,7 +1500,12 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
       activeHints.prepareForCamera(w.camera);
     };
 
+    cleanups.push(() => {
+      backViewRef.current?.dispose();
+      backViewRef.current = null;
+    });
     let raf = 0;
+    cleanups.push(() => cancelAnimationFrame(raf));
     let lastFrameAt = performance.now();
     const loop = () => {
       const now = performance.now();
@@ -1522,57 +1564,17 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
       raf = requestAnimationFrame(loop);
     };
     loop();
-
-      cleanup = () => {
-        cancelAnimationFrame(raf);
-        handRecorder?.dispose();
-        if (handRecorder && window.__simHandRecorder === handRecorder.api) delete window.__simHandRecorder;
-        world.disposeSquareFamilyCubes();
-        world.disposeGhostCube();
-        world.disposeDuoCube();
-        world.disposeMagicCubes();
-        world.disposeSphereCube();
-        world.hands?.dispose();
-        window.removeEventListener('resize', resize);
-        ro.disconnect();
-        renderer.domElement.removeEventListener('wheel', onWheel);
-        renderer.domElement.removeEventListener('pointerdown', onPointerDown);
-        renderer.domElement.removeEventListener('pointermove', onPointerMove);
-        renderer.domElement.removeEventListener('pointerup', onPointerUp);
-        renderer.domElement.removeEventListener('pointercancel', onPointerUp);
-        renderer.domElement.removeEventListener('contextmenu', onContextMenu);
-        if (scaleSyncTimer) window.clearTimeout(scaleSyncTimer);
-        if (viewSyncTimer) window.clearTimeout(viewSyncTimer);
-        toucher.destroy();
-        if (renderer.domElement.parentNode) {
-          renderer.domElement.parentNode.removeChild(renderer.domElement);
-        }
-        renderer.dispose();
-        // Tear down the back-view renderer too (helper disposes only its own GL
-        // context — the shared scene geometries belong to the main renderer and
-        // stay intact). Frees the second WebGL context when leaving the cuber engine.
-        backViewRef.current?.dispose();
-        backViewRef.current = null;
-        worldRef.current = null;
-        rendererRef.current = null;
-        toucherRef.current = null;
-        resizeMainViewRef.current = null;
-        if (process.env.NODE_ENV !== 'production') {
-          delete (window as unknown as { __simWorld?: World }).__simWorld;
-        }
-      };
-      // If unmount happened during the await above, the cancelled-check at
-      // the top short-circuits; if it happens here (between resolve and
-      // cleanup assignment), the outer return below catches it.
-      if (cancelled) cleanup();
-    })();
-
-    return () => {
-      cancelled = true;
-      cleanup?.();
-    };
+    setWorldTick(n => n + 1);
+    })().catch(error => {
+      if (listeners.signal.aborted) return;
+      dispose();
+      setActiveCube(null);
+      setEngineFailed(true);
+      console.warn('[sim] engine initialization failed', error);
+    });
+    return dispose;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [twisty, drawMode]);
+  }, [twisty, drawMode, engineAttempt]);
 
   const applyPuzzle = useCallback((kind: SimPuzzle) => {
     if (typeof kind === 'number') setOrder(kind);
@@ -1907,15 +1909,17 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
     return setQuery({ alg: alg || null, algHtml: algHtml || null });
   }, [setQuery]);
 
+  const onVariantSelect = useCallback((algRef: string | null) => { void setQuery({ algRef }); }, [setQuery]);
+
   const onSetupChange = useCallback((setup: string) => {
     setQuery({ setup: setup || null });
   }, [setQuery]);
 
-  const copySimLink = useCallback(async (setup: string, alg: string, algHtml?: string) => {
+  const copySimLink = useCallback(async (setup: string, alg: string, algHtml?: string, algRef?: string) => {
     const url = new URL(window.location.href);
     // nuqs updates React before flushing browser history. Merge its current state
     // and the immediate drafts so a copy after a turn / notation switch is complete.
-    for (const [key, value] of Object.entries({ ...query, setup, alg, algHtml })) {
+    for (const [key, value] of Object.entries({ ...query, setup, alg, algHtml, algRef })) {
       if (value == null || value === '') url.searchParams.delete(key);
       else url.searchParams.set(key, value);
     }
@@ -1938,11 +1942,11 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
     }
   }, [algParam, puzzleParam, query.stickering, setQuery, setupParam]);
 
-  const onAlgPick = useCallback((setup: string, alg: string) => {
+  const onAlgPick = useCallback((setup: string, alg: string, _caseName: string, algHtml?: string, algRef?: string) => {
     const world = worldRef.current;
     if (!world) return;
     if (world.puzzleKind !== 2 || (!pocketInvalidSpans(setup) && !pocketInvalidSpans(alg))) world.cube.twister.setup(setup);
-    setQuery({ setup: setup || null, alg: alg || null, algHtml: null });
+    setQuery({ setup: setup || null, alg: alg || null, algHtml: algHtml || null, algRef: algRef || null });
   }, [setQuery]);
 
   const getCanvas = useCallback((): HTMLCanvasElement | null => {
@@ -2535,16 +2539,17 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
     onModeChange(tool);
   };
 
+  const resizeLabel = t('拖动调整面板宽度', 'Drag to resize panel');
+  const resizeLabelId = `${scope}sim-resize-label`;
   const reconLink = animationMode && reconHref && (
-    <AppLink
+    <Tooltip content={t('把当前打乱 / 解法带去发布复盘', 'Take this scramble / solution to a reconstruction')}>{tip => <AppLink {...tip}
       href={reconHref}
       prefetch={false}
       className="sim-open-recon"
-      title={t('把当前打乱 / 解法带去发布复盘', 'Take this scramble / solution to a reconstruction')}
     >
       {t('去复盘', 'Open in Recon')}
       <ArrowRight className="sim-open-recon-arrow" size={16} aria-hidden="true" />
-    </AppLink>
+    </AppLink>}</Tooltip>
   );
 
   return (
@@ -2590,7 +2595,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
           </MoreToggle>
         )}
         {animationMode && (puzzleKind === 2 || puzzleKind === 3 || puzzleKind === 4) && <AppLink href={puzzleKind === 3 ? '/sim/grips' : '/sim/grips?order=' + puzzleKind} prefetch={false} className="sim-open-recon">
-          {t('握姿与手法', 'Grip & turn atlas')}
+          {t('起手与手法', 'Grip & turn atlas')}
         </AppLink>}
         <div className="sim-spacer" />
         {reconLink}
@@ -2606,7 +2611,10 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
 
       <div className="sim-body" style={{ display: drawMode ? 'none' : undefined }} aria-hidden={drawMode}>
         <div className="sim-stage" data-player-fullscreen-surface={active && animationMode ? '' : undefined}>
-        <ResizeDivider className="sim-pane-divider" direction={-1} label={t('拖动调整面板宽度', 'Drag to resize panel')}
+        {/* ResizeDivider also uses label as its native title. Name it via aria-labelledby. */}
+        <span hidden id={resizeLabelId}>{resizeLabel}</span>
+        <Tooltip content={resizeLabel}>{tip => <ResizeDivider {...tip} className="sim-pane-divider" direction={-1}
+          label="" aria-labelledby={resizeLabelId}
           getSize={element => element.closest('.sim-body')?.querySelector('.sim-side')?.getBoundingClientRect().width ?? 0}
           onResize={(element, requested) => {
             const body = element.closest<HTMLElement>('.sim-body');
@@ -2614,7 +2622,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
             const width = Math.max(280, Math.min(requested, body.clientWidth - 240));
             body.style.setProperty('--sim-side-width', `${width / body.clientWidth * 100}%`);
             return width;
-          }} />
+          }} />}</Tooltip>
         {roomsActive && <div className="sim-room-toolbar">
           <SimMenuSelect
             ariaLabel={t('立体房间主题', '3D room theme')}
@@ -2637,6 +2645,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
           onDoubleClick={resetOnBlankDoubleClick}
         >
           <div className="sim-finger-lesson-slot" ref={setLessonSlot} />
+          {engineFailed && !twisty && !drawMode && <AppFailure onRetry={() => setEngineAttempt(attempt => attempt + 1)} />}
           {netMode && (
             <SimCubeNet
               getWorld={getWorld}
@@ -2775,6 +2784,8 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
             clearFrozen={clearPartialFreeze}
             alg={algParam}
             algHtml={query.algHtml ?? undefined}
+            algRef={query.algRef ?? undefined}
+            onVariantSelect={onVariantSelect}
             setup={setupParam}
             onAlgChange={onAlgChange}
             onSetupChange={onSetupChange}
@@ -2876,7 +2887,7 @@ function SimEditor({ scope = '', active, seed, snapshotRef, onModeChange, onNew,
             label={t('公式', 'Algs')}
           >
             <AlgsPanel
-              onSelect={(setup, alg) => { onAlgPick(setup, alg); }}
+              onSelect={onAlgPick}
               activePuzzle={puzzleParam}
             />
           </CollapsibleSection>}

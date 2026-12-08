@@ -1,5 +1,6 @@
 'use client';
 
+import { Tooltip } from './Tooltip';
 import type { JSX } from 'react';
 
 export interface ClearButtonProps {
@@ -27,14 +28,13 @@ export function ClearButton({
     className ?? '',
   ].filter(Boolean).join(' ');
   return (
-    <button
+    <Tooltip content={title ?? (variant === 'inline' ? ariaLabel : '')}>{tip => <button {...tip}
       type="button"
       disabled={disabled}
       className={classNames}
       onMouseDown={preserveFocus ? (event) => event.preventDefault() : undefined}
       onClick={onClick}
       aria-label={ariaLabel}
-      title={title ?? (variant === 'inline' ? ariaLabel : undefined)}
     >
       <svg className="clear-btn-icon" viewBox="0 0 10 10" aria-hidden="true">
         <path
@@ -45,6 +45,6 @@ export function ClearButton({
           fill="none"
         />
       </svg>
-    </button>
+    </button>}</Tooltip>
   );
 }

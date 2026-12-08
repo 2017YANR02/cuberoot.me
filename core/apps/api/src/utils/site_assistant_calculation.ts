@@ -2,7 +2,7 @@ import {assistantPhraseWords} from '@cuberoot/shared/site-assistant';
 import {averageOfN,meanOfN} from '@cuberoot/shared/timer/stats';
 import type {Solve} from '@cuberoot/shared/timer/types';
 
-function suppliedAverage(tokens:string[],n:3|5) {
+export function suppliedAverage(tokens:string[],n:3|5) {
   const solves:Solve[]=tokens.map((text,i)=>({id:String(i),ts:i,event:'333',scramble:'',
     penalty:/^DNF$/i.test(text)?'DNF':/^DNS$/i.test(text)?'DNS':'ok',
     timeMs:/^DN[FS]$/i.test(text)?0:Math.round(parseFloat(text)*1000)}));

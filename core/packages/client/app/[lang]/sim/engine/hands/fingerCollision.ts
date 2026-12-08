@@ -37,12 +37,13 @@ export class FingerSurfaceSampler {
       if (owner && vertices.every(v => owners[v] === owner)) this.faces.get(owner)!.push(vertices);
     }
   }
-  samplePoints(name: FingerName): { vertex: number; point: THREE.Vector3; pad: boolean }[] {
+  samplePoints(name: FingerName, segment?: 'distal'): { vertex: number; point: THREE.Vector3; pad: boolean }[] {
     this.model.group.updateWorldMatrix(true, false);
     this.model.group.updateMatrixWorld(true);
     const position = this.mesh.geometry.getAttribute('position');
     const toTip = this.model.fingers[name].tip.matrixWorld.clone().invert();
-    return this.vertices.get(name)!.map(({ index, distal }) => {
+    const vertices = this.vertices.get(name)!;
+    return (segment === 'distal' ? vertices.filter(v => v.distal) : vertices).map(({ index, distal }) => {
       const point = new THREE.Vector3().fromBufferAttribute(position, index);
       this.mesh.applyBoneTransform(index, point).applyMatrix4(this.mesh.matrixWorld);
       return { vertex: index, point, pad: distal && point.clone().applyMatrix4(toTip).z >= 0 };
@@ -64,6 +65,21 @@ export class FingerSurfaceSampler {
     if (matrix.determinant() < 0) normal.negate();
     return normal.lengthSq() > 0 ? normal.normalize() : null;
   }
+  sampleWithNail(name: FingerName): SkinTriangle[] {
+    const faces = this.sample(name);
+    const nail = this.model.nailMeshes?.find(mesh => mesh.userData.nail.finger === name);
+    if (!nail) return faces;
+    const position = nail.geometry.getAttribute('position'), index = nail.geometry.index;
+    const points = Array.from({ length: position.count }, (_, i) =>
+      new THREE.Vector3().fromBufferAttribute(position, i).applyMatrix4(nail.matrixWorld));
+    for (let i = 0; i < (index?.count ?? points.length); i += 3) {
+      const triangle = new THREE.Triangle(points[index?.getX(i) ?? i], points[index?.getX(i + 1) ?? i + 1],
+        points[index?.getX(i + 2) ?? i + 2]);
+      faces.push({ triangle, box: new THREE.Box3().setFromPoints([triangle.a, triangle.b, triangle.c]) });
+    }
+    return faces;
+  }
+
   sample(name: FingerName): SkinTriangle[] {
     this.model.group.updateWorldMatrix(true, false);
     this.model.group.updateMatrixWorld(true);

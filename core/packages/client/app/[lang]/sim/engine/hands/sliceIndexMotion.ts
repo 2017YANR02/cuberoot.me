@@ -1,6 +1,9 @@
+import { sampleFingerPose } from './markedFingerMotion';
+import { FOUR_LAYER_INDEX_CONTACT } from './fourLayerIndexContact';
 import { SLICE_INDEX_CONTACT } from './sliceIndexFollow';
 
-export const SLICE_PRESS_END_DEGREES = 45;
+export const SLICE_NAIL_DEGREES = 30;
+export const SLICE_PRESS_END_DEGREES = 70;
 const smooth = (value: number): number => {
   const t = Math.max(0, Math.min(1, value));
   return t * t * (3 - 2 * t);
@@ -8,16 +11,24 @@ const smooth = (value: number): number => {
 const blend = (a: readonly number[], b: readonly number[], t: number): number[] =>
   a.map((value, i) => value + (b[i] - value) * t);
 
-function contactPose(degrees: number): number[] {
-  const angle = Math.max(0, Math.min(SLICE_PRESS_END_DEGREES, degrees));
-  const rows = SLICE_INDEX_CONTACT;
-  let low = 0, high = rows.length - 1;
-  while (high - low > 1) {
-    const mid = (low + high) >> 1;
-    if (rows[mid][0] <= angle) low = mid; else high = mid;
-  }
-  return blend(rows[low].slice(1), rows[high].slice(1),
-    (angle - rows[low][0]) / (rows[high][0] - rows[low][0]));
+function interruptedRelease(current: readonly number[], degrees: number, t: number): number[] {
+  const waypoint = SLICE_INDEX_CONTACT[SLICE_INDEX_CONTACT.length - 1].slice(1);
+  const pose = blend(current, waypoint, smooth(t));
+  const remaining = 1 - smooth((degrees - SLICE_PRESS_END_DEGREES) / (90 - SLICE_PRESS_END_DEGREES));
+  const clearance = remaining * Math.sin(Math.PI * t) ** 2;
+  pose[0] -= .17 * clearance;
+  pose[3] = Math.min(.449, pose[3] + .135 * clearance);
+  return pose;
+}
+
+function fourLayerPose(degrees: number, returning: number) {
+  const turnRelease = Math.max(0, Math.min(1, (degrees - 45) / 45));
+  const release = turnRelease + (1 - turnRelease) * Math.max(0, Math.min(1, returning));
+  const loaded = sampleFingerPose(FOUR_LAYER_INDEX_CONTACT, degrees);
+  const pose = blend(loaded, FOUR_LAYER_INDEX_CONTACT[0].slice(1), smooth((release - .1) / .9));
+  pose[3] += .35 * smooth(release / .25);
+  pose[0] -= .06 * smooth(release / .1) * (1 - smooth((release - .2) / .2));
+  return pose;
 }
 
 interface Preparation {
@@ -28,19 +39,12 @@ interface Preparation {
 /** Absolute author-space poses, mirrored by the rig. Palm and other fingers stay fixed. */
 export function sliceIndexPose(
   degrees: number, returning: number, reach: number,
-  home: readonly number[], preparation: Preparation,
+  home: readonly number[], preparation: Preparation, order = 3,
 ): number[] {
-  const turnRelease = Math.max(0, Math.min(1, (degrees - SLICE_PRESS_END_DEGREES) / 45));
-  // Also release safely after a cancelled drag, whose final angle can be near zero.
-  const release = turnRelease + (1 - turnRelease) * Math.max(0, Math.min(1, returning));
-  const start = SLICE_INDEX_CONTACT[0].slice(1);
-  const pose = blend(contactPose(degrees), start, smooth((release - .1) / .9));
-  // Lift before unwinding the MCP. Unwinding while still touching cuts the corner.
-  pose[3] += .35 * smooth(release / .25);
-  // A small extension takes the nail clear of the stationary front layer while
-  // the pad lifts. It fades before the finger reaches its return waypoint.
-  pose[0] -= .06 * smooth(release / .1) * (1 - smooth((release - .2) / .2));
-
+  // A normal turn follows the fitted withdrawal past 70°. An interrupted
+  // drag retracts from its current pose to the same clear waypoint.
+  let pose = order === 4 ? fourLayerPose(degrees, returning) : sampleFingerPose(SLICE_INDEX_CONTACT, degrees, .8);
+  if (order !== 4 && returning > 0 && degrees < 90) pose = interruptedRelease(pose, degrees, Math.min(1, returning));
   const t = Math.max(0, Math.min(1, reach)), gate = smooth(t);
   const sweep = smooth((t - preparation.sweepStart) / (1 - preparation.sweepStart));
   const base = [preparation.c1, preparation.c2, preparation.c3, preparation.lift, 0, 0, 0, 0];

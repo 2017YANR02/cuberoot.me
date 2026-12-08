@@ -33,6 +33,17 @@ export function strokeTangent(axis: Axis, dir: number, point: THREE.Vector3) {
   return rotation.cross(point).normalize();
 }
 
+/** Down-grip single F strokes start on a front corner. The index presses
+ * from U6/U8; the thumb lifts from D0/D2 on the same side as the hand. */
+export function frontQuarterBearing(order: number, axis: Axis, layers: readonly number[], gesture: HandGesture) {
+  if (order !== 3 || axis !== 'z' || layers.length !== 1 || layers[0] !== 2 || gesture.kind !== 'flick'
+    || gesture.finger2 || (gesture.style !== 'thumbLift' && gesture.style !== 'downPush')) return;
+  const side = gesture.hand === 'R' ? 1 : -1;
+  const vertical = gesture.style === 'thumbLift' ? -1 : 1;
+  const center = new THREE.Vector3(side * SIZE, vertical * 1.5 * SIZE, SIZE);
+  return { center, normal: new THREE.Vector3(0, vertical, 0), tangent: strokeTangent('z', side * vertical, center) };
+}
+
 /** Relative approach effort in cubie widths. A hand can turn its distal surface
  * during preparation. Only the calibrated drive direction is a hard condition. */
 export function approachCost(bearing: FingerBearing, start: THREE.Vector3, normal: THREE.Vector3,
@@ -46,9 +57,26 @@ export type CalibratedStroke = {
   grip: 'home' | 'up' | 'down';
   gesture: Extract<HandGesture, { kind: 'flick' }>;
   slideUpper?: boolean;
+  upperEntry?: 'back-pad' | 'upper-pad' | 'side-push' | 'side-seated' | 'upper-seated' | 'back-ready' | 'seat-home';
   candidates?: { profile: string; hand: 'R' | 'L'; finger: FingerName; surface: 'pad' | 'nail'; cost: number }[];
   bearing?: { center: THREE.Vector3; normal: THREE.Vector3; tangent: THREE.Vector3 };
 };
+
+/** Ordinary three-layer upper quarter. Only rank paths with an authored
+ * bearing and a matching turn direction. A prepared top push keeps its wrist
+ * and leaves the home support free, including the index prepared during R. */
+export function upperEntryStroke(grips: HandGripNames, dir: 1 | -1): CalibratedStroke {
+  const hand = dir > 0 ? 'R' : 'L';
+  const other = hand === 'R' ? 'L' : 'R';
+  const hook = { kind: 'flick', hand, finger: 'index', style: 'indexHook' } as const;
+  if (grips[hand] === 'home') return { grip: 'home', gesture: hook, upperEntry: 'back-pad' };
+  if (hand === 'R' && grips.R === 'up') {
+    return { grip: 'up', gesture: { ...hook, style: 'topPush' }, upperEntry: 'upper-pad' };
+  }
+  if (grips[other] === 'home') return { grip: 'home', upperEntry: 'side-push',
+    gesture: { kind: 'flick', hand: other, finger: 'index', style: 'upPush' } };
+  return { grip: 'home', gesture: hook, upperEntry: 'seat-home' };
+}
 
 // Right-hand calibrated contact regions, expressed in cubie widths. Sweep
 // points toward the next face. Reflecting both vectors reverses chirality.
@@ -64,12 +92,49 @@ const front: StrokeRegion = { center: [1, 1.5, 1], normal: [0, 1, 0], grip: 'dow
   single: 'index', relay: ['index', 'middle'], style: 'downPush' };
 const bottom: StrokeRegion = { center: [1, -1.5, -1], normal: [0, -1, 0], grip: 'home',
   single: 'ring', relay: ['pinky', 'ring'], style: 'lowerHook' };
+function wideSeamGesture(hand: 'L' | 'R', quarters: 1 | 2): CalibratedStroke['gesture'] {
+  return { kind: 'flick', hand, finger: quarters === 2 ? 'pinky' : 'ring',
+    finger2: quarters === 2 ? 'ring' : undefined, style: 'backWideSeam' };
+}
+
+export function bottomBackCornerStroke(dir: 1 | -1, quarters: 1 | 2 = 2, wide = false): CalibratedStroke {
+  const center = new THREE.Vector3(dir * SIZE, -SIZE, -1.5 * SIZE);
+  const hand = dir > 0 ? 'R' : 'L';
+  return { grip: 'home', gesture: quarters === 1 ? { kind: 'flick', hand, finger: 'ring', style: 'bottomCornerPad' }
+    : wide ? wideSeamGesture(hand, quarters)
+    : { kind: 'flick', hand, finger: 'ring', finger2: 'pinky', style: 'lowerHook' },
+    bearing: { center, normal: new THREE.Vector3(0, 0, -1), tangent: strokeTangent('y', dir, center) } };
+}
 const back: StrokeRegion = { ...bottom, center: [1, 1, -1.5], normal: [0, 0, -1], grip: 'down' };
+/** Both strokes load the top rear corner slot; the physical sticker changes after 90°. */
+export function backOuterStroke(order: number, dir: 1 | -1, quarters: number): CalibratedStroke {
+  const corner = (order - 1) * SIZE / 2;
+  const center = new THREE.Vector3(dir * corner, order * SIZE / 2, -corner);
+  return { grip: 'down', gesture: { kind: 'flick', hand: dir > 0 ? 'R' : 'L',
+    finger: 'ring', finger2: quarters === 2 ? 'pinky' : undefined, style: 'lowerHook' },
+    bearing: { center, normal: new THREE.Vector3(0, 1, 0), tangent: strokeTangent('z', dir, center) } };
+}
 const upperWide: StrokeRegion = { center: [1, 0, -1.5], normal: [0, 0, -1], grip: 'home',
   single: 'index', style: 'indexHook' };
 
+export function backWideSeamGrip(grips: HandGripNames, dir: 1 | -1) {
+  const driver = dir < 0 ? grips.L : grips.R;
+  const opposite = dir < 0 ? grips.R : grips.L;
+  return opposite === 'home' && (driver === 'home' || driver === 'down');
+}
+
 export function calibratedStroke(grips: HandGripNames, axis: Axis, cls: LayerClass, layers: readonly number[],
-  dir: 1 | -1, quarters: number): CalibratedStroke | undefined {
+  dir: 1 | -1, quarters: number, leftHandedA = false): CalibratedStroke | undefined {
+  if (axis === 'z' && cls === 'low' && layers.length === 1 && (quarters === 1 || quarters === 2) && !leftHandedA)
+    return backOuterStroke(3, dir, quarters);
+  if (axis === 'y' && cls === 'low' && !leftHandedA && (quarters === 1 || quarters === 2))
+    return bottomBackCornerStroke(dir, quarters, layers.length === 2);
+  if (!leftHandedA && axis === 'z' && cls === 'low' && layers.length === 2 && (quarters === 1 || quarters === 2)
+    && backWideSeamGrip(grips, dir)) {
+    const center = new THREE.Vector3(dir * SIZE, 1.5 * SIZE, quarters === 2 ? -SIZE : -SIZE / 2);
+    return { grip: 'down', gesture: wideSeamGesture(dir < 0 ? 'L' : 'R', quarters),
+      bearing: { center, normal: new THREE.Vector3(0, 1, 0), tangent: strokeTangent(axis, dir, center) } };
+  }
   let region: StrokeRegion;
   if (axis === 'z' && cls === 'high' && quarters === 2) region = front;
   else if (axis === 'y' && cls === 'low') region = bottom;

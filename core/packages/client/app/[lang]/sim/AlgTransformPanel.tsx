@@ -133,7 +133,7 @@ export default function AlgTransformPanel({ text, setup, order, onApply, editing
       {rotations.map(value => <button type="button" key={value} onClick={() => edit(value)}
         aria-label={t('插入 ', 'Insert ') + value}>{value}</button>)}
     </span>
-    {replacement && <button type="button" onClick={() => edit('opposite')}>{move!.toString()} → {replacement.toString()} · {t('换到另一侧', 'Use opposite side')}</button>}
+    {replacement && <button type="button" onClick={() => edit('opposite')}>{move!.toString()} → {replacement.toString()} {t('换到另一侧', 'Use opposite side')}</button>}
     {move && /^[xyz]$/.test(move.family) && <button type="button" onClick={() => edit('remove')}>{t('移除转体并改写后续', 'Remove rotation and rewrite following moves')}</button>}
     {index !== null && index >= 0 && parsed && moveSourceGroup(text, parsed.tokens[index].start) && <span className="sim-move-note">
       {t('修改首次执行；仅展开所在分组。', 'Edit the first execution; expand only its enclosing group.')}

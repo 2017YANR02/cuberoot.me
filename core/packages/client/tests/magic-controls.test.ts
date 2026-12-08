@@ -166,7 +166,7 @@ describe.each<MagicPuzzle>(['magic', 'mmagic'])('%s player controls', (puzzle) =
     await act(async () => vi.advanceTimersByTimeAsync(16));
     expect(cube.complete).toBe(true);
     expect(cube.positionOnRoute).toBe(count);
-    expect(host.querySelector('.sim-player-status output')?.textContent).toBe(`${count} / ${count} · Complete`);
+    expect(host.querySelector('.sim-player-status output')?.textContent).toBe(`${count} / ${count} Complete`);
     expect(button('Fold one step').disabled).toBe(true);
     expect(button('Play').disabled).toBe(false);
 

@@ -36,6 +36,8 @@ function classifyPalm(model: HandModel): HandModel {
     }
   }
   palmLengths.set(model, { front: [...lengths.front.values()], back: [...lengths.back.values()] });
+  const fit = model.withLittleFingerFit;
+  if (fit) model.withLittleFingerFit = extended => classifyPalm(fit(extended));
   return model;
 }
 
@@ -236,13 +238,17 @@ withHands('holds both standard seats with rigid palms, fixed phalanges and mirro
         const slots = HALF_SUPPORT_SLOTS[side];
         // Distance from the F centreline to the index, middle and ring pad
         // contacts. Both hands use the same band, reflected about cube X=0.
-        const outwardX = grip === 'half' ? [89.55, 87.31, 91.55] : [73.8, 55, 58.9];
+        const outwardX = grip === 'half' ? [89.55, 87.31, 91.55] : [89.84, 85.28, 91.31];
         slots.forEach((slot, i) => {
           const pad = contacts[i].contacts.find(c => c.currentSlot === slot);
           expect(pad, side + ' ' + FINGER_NAMES[i]).toBeDefined();
           if (i === 0) return;
           const x = side === 'R' ? pad!.pointCube[0] : -pad!.pointCube[0];
           expect(Math.abs(x - outwardX[i - 1])).toBeLessThan(.13);
+          if (grip === 'halfDown') {
+            const padHeight = [-60.77, 10.97, 77.7][i - 1];
+            expect(Math.abs(pad!.pointCube[1] - padHeight)).toBeLessThan(.13);
+          }
           const name = FINGER_NAMES[i];
           if (grip === 'half' && (name === 'index' || name === 'middle')) {
             // Follow the inner outline as the contact rolls to a neighboring

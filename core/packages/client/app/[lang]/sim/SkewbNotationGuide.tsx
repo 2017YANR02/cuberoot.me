@@ -1,4 +1,5 @@
 'use client';
+import { Tooltip } from '@/components/Tooltip';
 import MoreToggle from '@/components/MoreToggle';
 import { useState, useCallback } from 'react';
 import { BookOpen, RotateCcw } from '@app-foundation/icons/lucide';
@@ -84,13 +85,11 @@ export default function SkewbNotationGuide({ notation, onDemo, onRestore }: Prop
   const hasMacro = extra.some((e) => e.kind === 'macro');
 
   const chip = (tok: Tok) => (
-    <button
-      key={tok.t}
+    <Tooltip key={tok.t} content={describe(tok)}>{tip => <button {...tip}
       type="button"
       className={`skewb-guide-chip${active?.t === tok.t ? ' is-active' : ''}`}
       onClick={() => demo(tok)}
-      title={describe(tok)}
-    >{tok.t}</button>
+    >{tok.t}</button>}</Tooltip>
   );
 
   return (

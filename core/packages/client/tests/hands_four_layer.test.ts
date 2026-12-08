@@ -4,13 +4,14 @@ import * as THREE from 'three';
 import Cube from '@cuberoot/puzzle-render-core/engine/nxn/cube';
 import tweener from '@cuberoot/puzzle-render-core/engine/tweener';
 import { TwistAction } from '@cuberoot/puzzle-render-core/engine/nxn/twister';
-import HandsRig, { gestureForLayers, gripQuat, type Axis, type HandDiagnosticFrame } from '@/app/[lang]/sim/engine/hands/handsRig';
+import HandsRig, { gestureForLayers, gripQuat, simulateGrips, type Axis, type HandDiagnosticFrame } from '@/app/[lang]/sim/engine/hands/handsRig';
 import { buildManoHand } from '@/app/[lang]/sim/engine/hands/handModelMano';
 import { FingerObstacle, FingerSurfaceSampler, type SkinTriangle } from '@/app/[lang]/sim/engine/hands/fingerCollision';
 import { layerInvalidSpans } from '@/app/[lang]/sim/pocketMoves';
 import { engineHomeSid } from '@cuberoot/puzzle-render-core/engine/nxn/netIndex';
 import { FACE } from '@cuberoot/puzzle-render-core/engine/define';
 import { nailPoints } from '@/app/[lang]/sim/engine/hands/gestureContactTrace';
+import { measureIndexContact, readDiagnosticPieces } from '@/app/[lang]/sim/engine/hands/uContactGeometry';
 
 const asset = (side: number) => new URL(`../public/sim/hands/mano/${side === -1 ? 'right' : 'left'}.mano.json`, import.meta.url);
 vi.mock('@/app/[lang]/sim/engine/hands/handModelMano', async original => ({
@@ -60,6 +61,20 @@ function cubeletDepth(p: THREE.Vector3) {
     (90 - x - y - z) / Math.sqrt(3));
 }
 
+function stickerGap(skin: FingerSurfaceSampler, finger: Parameters<FingerSurfaceSampler['samplePoints']>[0],
+  toPiece: THREE.Matrix4, face: Axis, sign: number, scale: number) {
+  const closest = new THREE.Vector3();
+  let gap = Infinity;
+  for (const { point, pad } of skin.samplePoints(finger)) {
+    if (!pad) continue;
+    point.applyMatrix4(toPiece);
+    closest.copy(point).clampScalar(-28, 28);
+    closest[face] = sign * 32;
+    gap = Math.min(gap, point.distanceTo(closest) * scale);
+  }
+  return gap;
+}
+
 it('preserves the actual depth selected by the engine, including signed halves and aliases', () => {
   const cube = new Cube(4);
   try {
@@ -94,7 +109,221 @@ it('preserves the actual depth selected by the engine, including signed halves a
 });
 
 describe.skipIf(!existsSync(asset(1)) || !existsSync(asset(-1)))('four-layer MANO contacts', () => {
-  it.each(['Fw2', "Fw2'", 'D2', "B2'"])('clears the baked corner during the return from %s', async move => {
+  it.each([
+    ['2U2', 'R', 'L4', 'home', 'home'], ["2U2'", 'L', 'R7', 'home', 'home'],
+    ['2U2', 'R', 'L4', 'down', 'up'], ["2U2'", 'L', 'R7', 'up', 'down'],
+  ] as const)(
+    'keeps the middle pad on its second sticker around 150° during %s playback (%s on %s, R %s / L %s)', async (move, side, sticker, right, left) => {
+      const cube = new Cube(4), rig = new HandsRig();
+      try {
+        const { x, y, z } = cube.table.groups;
+        rig.attachCube({ order: 4, table: { groups: { x, y, z } }, twister: cube.twister });
+        rig.setEnabled(true);
+        await vi.waitFor(() => expect(rig.getLoadState().hands).toBe('ready'));
+        let frame!: HandDiagnosticFrame;
+        rig.subscribeDiagnostics(f => { frame = f; });
+        rig.setGrips(gripQuat(right), gripQuat(left));
+        for (let i = 0; i < 32; i++) rig.tick(16);
+        const skin = new FingerSurfaceSampler(frame.models[side]);
+        const action = new TwistAction(move), [{ group, twist }] = cube.table.convert(action);
+        for (let i = 0; i < 600 && rig.prepareTwist('y', [group.layer], twist > 0 ? 1 : -1, 2); i++) rig.tick(4);
+        expect(cube.twister.twist(action, false, false, 60)).toBe(true);
+        let samples = 0, touching = 0, observed = 0;
+        const toCube = cube.matrixWorld.clone().invert();
+        while (cube.busy && samples < 600) {
+          tweener.update(.24);
+          rig.tick(4);
+          samples++;
+          const degrees = THREE.MathUtils.radToDeg(Math.abs(group.angle));
+          if (degrees < 145 || degrees > 160) continue;
+          observed++;
+          const points = skin.samplePoints('middle');
+          for (const p of points) p.point.applyMatrix4(toCube);
+          const contact = measureIndexContact(points, readDiagnosticPieces(cube), 32 * (1 - cube.instancedRenderer.stickerGap));
+          if (contact.contacts.some(c => c.stickerId === sticker)) touching++;
+        }
+        expect(cube.busy).toBe(false);
+        expect(observed).toBeGreaterThan(20);
+        expect(touching / observed).toBeGreaterThan(.83);
+      } finally { rig.dispose(); cube.dispose(); }
+    });
+  it.each(['Bw2', "Bw2'"])('clears the bracing thumb before the upper-grip %s relay', async move => {
+    const cube = new Cube(4), rig = new HandsRig();
+    try {
+      const { x, y, z } = cube.table.groups;
+      rig.attachCube({ order: 4, table: { groups: { x, y, z } }, twister: cube.twister });
+      rig.setEnabled(true);
+      await vi.waitFor(() => expect(rig.getLoadState().hands).toBe('ready'));
+      rig.setGrips(gripQuat('up'), gripQuat('up'));
+      let frame!: HandDiagnosticFrame;
+      rig.subscribeDiagnostics(value => { frame = value; });
+      rig.tick(0);
+      const support = move === 'Bw2' ? 'R' : 'L';
+      const skin = new FingerSurfaceSampler(frame.models[support]);
+      const turns = cube.table.convert(new TwistAction(move));
+      const prepare = () => rig.prepareTwist('z', turns.map(t => t.group.layer), turns[0].twist > 0 ? 1 : -1, 2);
+      const pieces = readDiagnosticPieces(cube);
+      const inverses = pieces.map(piece => cube.matrix.clone().multiply(piece.matrix).invert());
+      const probe = new THREE.Vector3();
+      let peak = 0;
+      for (let i = 0; i < 600 && prepare(); i++) {
+        rig.tick(4);
+        for (const { point } of skin.samplePoints('thumb')) {
+          for (const inverse of inverses) peak = Math.max(peak, cubeletDepth(probe.copy(point).applyMatrix4(inverse)));
+        }
+      }
+      expect(prepare()).toBe(false);
+      expect(peak).toBeLessThan(.1);
+      const pads = skin.samplePoints('thumb');
+      for (const p of pads) p.point.multiplyScalar(1 / cube.scale.x);
+      expect(measureIndexContact(pads, pieces).contacts.map(c => c.stickerId)).toContain(support === 'R' ? 'U15' : 'U12');
+    } finally { rig.dispose(); cube.dispose(); }
+  });
+
+  it.each([
+    { move: 'Bw2', hand: 'L', first: 'B3', second: 'B1', thumb: 'F15', index: 'U15' },
+    { move: "Bw2'", hand: 'R', first: 'B0', second: 'B2', thumb: 'F12', index: 'U12' },
+  ] as const)('bears on both physical stickers of $move while the other hand holds the stationary rows', async spec => {
+    const cube = new Cube(4), rig = new HandsRig();
+    try {
+      const { x, y, z } = cube.table.groups;
+      rig.attachCube({ order: 4, table: { groups: { x, y, z } }, twister: cube.twister });
+      rig.setEnabled(true);
+      await vi.waitFor(() => expect(rig.getLoadState().hands).toBe('ready'));
+      let frame!: HandDiagnosticFrame;
+      rig.subscribeDiagnostics(value => { frame = value; });
+      const action = new TwistAction(spec.move), turns = cube.table.convert(action);
+      const prepare = () => rig.prepareTwist('z', turns.map(t => t.group.layer), turns[0].twist > 0 ? 1 : -1, 2);
+      for (let i = 0; i < 600 && prepare(); i++) rig.tick(4);
+      expect(prepare()).toBe(false);
+      const driver = frame.models[spec.hand], support = frame.models[spec.hand === 'R' ? 'L' : 'R'];
+      const activeSkin = new FingerSurfaceSampler(driver), supportSkin = new FingerSurfaceSampler(support);
+      const counts = { first: 0, second: 0, transfer: 0 };
+      expect(cube.twister.twist(action, false, false, 90)).toBe(true);
+      for (let i = 0; cube.busy && i < 600; i++) {
+        tweener.update(.24);
+        rig.tick(4);
+        if (!frame.active || i % 3 !== 0) continue;
+        const degrees = Math.abs(THREE.MathUtils.radToDeg(frame.active.angle));
+        const pieces = readDiagnosticPieces(cube);
+        for (const [skin, finger, sticker] of [
+          [activeSkin, 'index', spec.first], [activeSkin, 'middle', spec.second],
+          [supportSkin, 'thumb', spec.thumb], [supportSkin, 'index', spec.index],
+        ] as const) {
+          const points = skin.samplePoints(finger);
+          for (const p of points) p.point.multiplyScalar(1 / cube.scale.x);
+          const measured = measureIndexContact(points, pieces);
+          expect(measured.penetration.depthU).toBeLessThan(.1);
+          const loaded = skin === supportSkin || (finger === 'index' ? degrees < 65 : degrees >= 88);
+          if (!loaded) continue;
+          expect(measured.contacts.map(c => c.stickerId), finger + ' at ' + degrees).toContain(sticker);
+          if (skin === activeSkin) {
+            counts[finger === 'index' ? 'first' : 'second']++;
+            if (finger === 'middle' && degrees < 96) counts.transfer++;
+          }
+        }
+        const index = new FingerObstacle(fingerFaces(activeSkin, driver, 'index'));
+        expect(index.intersections(fingerFaces(activeSkin, driver, 'middle'))).toBe(0);
+      }
+      expect(cube.busy).toBe(false);
+      expect(Math.min(counts.first, counts.second)).toBeGreaterThan(10);
+      expect(counts.transfer).toBeGreaterThan(0);
+    } finally { rig.dispose(); cube.dispose(); }
+  });
+
+  it.each([
+    { move: 'S', side: 'R', piece: 47, face: 'y', sign: 1, release: 45 },
+    { move: "S'", side: 'L', piece: 44, face: 'y', sign: 1, release: 45 },
+    { move: 'Bw', side: 'L', piece: 12, face: 'z', sign: -1, release: 70 },
+    { move: "Bw'", side: 'R', piece: 15, face: 'z', sign: -1, release: 70 },
+  ] as const)('keeps the index on its sticker without crossing or oscillating during $move', async spec => {
+    const cube = new Cube(4), rig = new HandsRig();
+    try {
+      const { x, y, z } = cube.table.groups;
+      rig.attachCube({ order: 4, table: { groups: { x, y, z } }, twister: cube.twister });
+      rig.setEnabled(true);
+      await vi.waitFor(() => expect(rig.getLoadState().hands).toBe('ready'));
+      const back = spec.face === 'z';
+      rig.setGrips(gripQuat(back && spec.side === 'L' ? 'up' : 'home'), gripQuat(back && spec.side === 'R' ? 'up' : 'home'));
+      let frame!: HandDiagnosticFrame;
+      rig.subscribeDiagnostics(next => { frame = next; });
+      for (let i = 0; i < 32; i++) rig.tick(16);
+      const model = frame.models[spec.side], skin = new FingerSurfaceSampler(model);
+      const action = new TwistAction(spec.move), turns = cube.table.convert(action), { group, twist } = turns[0];
+      const layers = turns.map(turn => turn.group.layer), prepare = () => rig.prepareTwist('z', layers, twist > 0 ? 1 : -1);
+      for (let i = 0; i < 500 && prepare(); i++) rig.tick(4);
+      expect(prepare()).toBe(false);
+      expect(cube.twister.twist(action, false, false, 60)).toBe(true);
+      const joint = model.fingers.index.mid, previous = joint.quaternion.clone();
+      const toPiece = new THREE.Matrix4(), inverseCube = cube.matrix.clone().invert();
+      let previousBend = 0, sampledContacts = 0, worstReversal = 0;
+      for (let i = 0; i < 500; i++) {
+        if (cube.busy) tweener.update(.24);
+        rig.tick(4);
+        const change = previous.clone().invert().multiply(joint.quaternion);
+        const bend = 2 * Math.atan2(change.y * Math.sign(change.w), Math.abs(change.w));
+        if (bend * previousBend < 0) worstReversal = Math.max(worstReversal, Math.min(Math.abs(bend), Math.abs(previousBend)));
+        previous.copy(joint.quaternion);
+        previousBend = bend;
+        const degrees = Math.abs(THREE.MathUtils.radToDeg(group.angle));
+        if (degrees > 0 && degrees <= spec.release && i % 3 === 0) {
+          cube.instancedRenderer.getCubeletRenderMatrix(spec.piece, toPiece);
+          toPiece.invert().multiply(inverseCube);
+          const gap = stickerGap(skin, 'index', toPiece, spec.face, spec.sign, cube.scale.x);
+          expect(gap, `driving sticker at ${degrees}°`).toBeLessThan(2.5);
+          sampledContacts++;
+        }
+        if (back && i % 3 === 0) {
+          const index = new FingerObstacle(fingerFaces(skin, model, 'index'));
+          for (const other of ['middle', 'ring'] as const)
+            expect(index.intersections(fingerFaces(skin, model, other)), `${other} at frame ${i}`).toBe(0);
+        }
+        if (!cube.busy && i > 0 && frame.hands[spec.side].phase === 'stable' && !rig.isReachRetreating) break;
+      }
+      expect(cube.busy).toBe(false);
+      expect(sampledContacts).toBeGreaterThan(10);
+      expect(THREE.MathUtils.radToDeg(worstReversal) * 4).toBeLessThan(12);
+    } finally { rig.dispose(); cube.dispose(); }
+  });
+
+  it.each([{ move: 'Rw2', side: 'R', piece: 10 }, { move: 'Lw2', side: 'L', piece: 9 }] as const)(
+    'keeps the half-up thumb on the same inner-column sticker throughout $move', async ({ move, side, piece }) => {
+      const cube = new Cube(4), rig = new HandsRig();
+      try {
+        const { x, y, z } = cube.table.groups;
+        rig.attachCube({ order: 4, table: { groups: { x, y, z } }, twister: cube.twister });
+        rig.setEnabled(true);
+        await vi.waitFor(() => expect(rig.getLoadState().hands).toBe('ready'));
+        const right = side === 'R';
+        rig.setGrips(gripQuat(right ? 'half' : 'home'), gripQuat(right ? 'home' : 'half'),
+          { R: right ? Math.PI : 0, L: right ? 0 : Math.PI });
+        let frame!: HandDiagnosticFrame;
+        rig.subscribeDiagnostics(value => { frame = value; });
+        for (let i = 0; i < 32; i++) rig.tick(16);
+        const action = new TwistAction(move), turns = cube.table.convert(action), { group, twist } = turns[0];
+        const layers = turns.map(turn => turn.group.layer), dir = twist > 0 ? 1 : -1;
+        for (let i = 0; i < 500 && rig.prepareTwist('x', layers, dir, 2); i++) rig.tick(4);
+        expect(rig.prepareTwist('x', layers, dir, 2)).toBe(false);
+        const skin = new FingerSurfaceSampler(frame.models[side]);
+        const toPiece = new THREE.Matrix4(), inverseCube = cube.matrix.clone().invert();
+        let lastAngle = 0;
+        expect(cube.twister.twist(action, false, false, 60)).toBe(true);
+        for (let i = 0; i < 500 && cube.busy; i++) {
+          tweener.update(.24);
+          rig.tick(4);
+          if (!cube.busy || i % 3 !== 0) continue;
+          lastAngle = Math.abs(THREE.MathUtils.radToDeg(group.angle));
+          cube.instancedRenderer.getCubeletRenderMatrix(piece, toPiece);
+          toPiece.invert().multiply(inverseCube);
+          const gap = stickerGap(skin, 'thumb', toPiece, 'z', -1, cube.scale.x);
+          expect(gap, `thumb at ${lastAngle}°`).toBeLessThan(2.5);
+        }
+        expect(lastAngle).toBeGreaterThan(175);
+        expect(cube.busy).toBe(false);
+      } finally { rig.dispose(); cube.dispose(); }
+    });
+
+  it.each(['Fw2', "Fw2'", 'D2', 'B2', "B2'"])('clears the baked corner during the return from %s', async move => {
     const cube = new Cube(4), rig = new HandsRig();
     try {
       const { x, y, z } = cube.table.groups;
@@ -110,11 +339,32 @@ describe.skipIf(!existsSync(asset(1)) || !existsSync(asset(-1)))('four-layer MAN
       expect(prepare()).toBe(false);
       expect(cube.twister.twist(action, false, false, 60)).toBe(true);
       const side = move === 'Fw2' || move === "B2'" ? 'R' : 'L';
-      const driver = move.startsWith('Fw') ? 'middle' : 'ring';
+      const driver = move.startsWith('Fw') ? 'middle' : move.startsWith('B') ? 'pinky' : 'ring';
       const model = frame.models[side], skin = new FingerSurfaceSampler(model);
-      for (let i = 0; cube.busy && i < 140; i++) { tweener.update(.48); rig.tick(8); }
-      expect(cube.busy).toBe(false);
       const toCube = cube.matrix.clone().invert(), toPiece = new THREE.Matrix4(), vertex = new THREE.Vector3();
+      for (let i = 0; cube.busy && i < 140; i++) {
+        tweener.update(.48);
+        rig.tick(8);
+        if (driver === 'pinky' && cube.busy && i % 4 === 0) {
+          const degrees = THREE.MathUtils.radToDeg(Math.abs(group.angle));
+          if (degrees <= 60 || degrees >= 90 && degrees <= 150) {
+            const finger = degrees < 90 ? 'ring' : 'pinky';
+            const sticker = degrees < 90 ? (side === 'L' ? 'U0' : 'U3') : (side === 'L' ? 'R3' : 'L0');
+            const points = skin.samplePoints(finger);
+            for (const p of points) p.point.applyMatrix4(toCube);
+            const surface = points.concat(nailPoints(model, finger, toCube, true));
+            const measured = measureIndexContact(surface, readDiagnosticPieces(cube), 32 * (1 - cube.instancedRenderer.stickerGap));
+            expect(measured.contacts.map(c => c.stickerId), move + ' at ' + degrees).toContain(sticker);
+          }
+        }
+        if (driver === 'middle' && Math.abs(group.angle) > Math.PI / 2) {
+          // The second pad drives the side sticker of the incoming top-front corner.
+          cube.instancedRenderer.getCubeletRenderMatrix(side === 'R' ? 60 : 63, toPiece);
+          toPiece.invert().multiply(toCube);
+          expect(stickerGap(skin, driver, toPiece, 'x', side === 'R' ? -1 : 1, cube.scale.x)).toBeLessThan(2.5);
+        }
+      }
+      expect(cube.busy).toBe(false);
       const inversePieces = Array.from(cube.initials.keys(), id => {
         cube.instancedRenderer.getCubeletRenderMatrix(id, toPiece);
         return toPiece.clone().invert().multiply(toCube);
@@ -341,6 +591,11 @@ describe.skipIf(!existsSync(asset(1)) || !existsSync(asset(-1)))('four-layer MAN
         cube.instancedRenderer.getCubeletRenderMatrix(spec.piece, toPiece);
         toPiece.invert().multiply(cubeInverse);
         let gap = Infinity;
+        if (axis !== 'x') {
+          const digit = model.fingers[finger];
+          const distalFlex = digit.restBend![1] - new THREE.Euler().setFromQuaternion(digit.tip.quaternion, 'YZX').y;
+          expect(THREE.MathUtils.radToDeg(distalFlex), `${degrees}° driving ${finger} DIP`).toBeGreaterThanOrEqual(-2);
+        }
         const samples = [...skin.samplePoints(finger), ...nailPoints(model, finger, identity)];
         if (ringJoints.length) {
           const ringFaces = fingerFaces(skin, model, 'ring');
@@ -384,6 +639,60 @@ describe.skipIf(!existsSync(asset(1)) || !existsSync(asset(-1)))('four-layer MAN
 
   // Piece numbers are fixed cubelet identities in the solved cube. Sampling
   // their render matrices also exercises the engine's signed layer motion.
+  it.each([
+    ['Dw2', 'L', 'D11', 'home', 'home'], ["Dw2'", 'R', 'D8', 'home', 'home'],
+    ['Dw2', 'L', 'D11', 'down', 'up'], ["Dw2'", 'R', 'D8', 'down', 'home'],
+  ] as const)(
+    '%s keeps the ring pad on %s-hand sticker %s throughout the second flick from %s/%s', async (token, side, sticker, left, right) => {
+      const cube = new Cube(4), rig = new HandsRig();
+      try {
+        const { x, y, z } = cube.table.groups;
+        rig.attachCube({ order: 4, table: { groups: { x, y, z } }, twister: cube.twister });
+        rig.setEnabled(true);
+        await vi.waitFor(() => expect(rig.getLoadState().hands).toBe('ready'));
+        let frame!: HandDiagnosticFrame;
+        rig.subscribeDiagnostics(value => { frame = value; });
+        const pose = simulateGrips([{ side: 'L', grip: left }, { side: 'R', grip: right }], 4);
+        rig.setGrips(pose.R, pose.L, pose.wristAngles);
+        for (let i = 0; i < 32; i++) rig.tick(16);
+        const skin = new FingerSurfaceSampler(frame.models[side]);
+        const action = new TwistAction(token), turns = cube.table.convert(action);
+        const layers = turns.map(t => t.group.layer), dir = turns[0].twist > 0 ? 1 : -1;
+        for (let i = 0; i < 600 && rig.prepareTwist('y', layers, dir, 2); i++) rig.tick(4);
+        expect(cube.twister.twist(action, false, false, 60)).toBe(true);
+        const ring = frame.models[side].fingers.ring;
+        const joints = [ring.meta!, ring.root, ring.mid, ring.tip];
+        const previous = joints.map(joint => joint.quaternion.clone());
+        const velocity = joints.map(() => new THREE.Vector3());
+        let turnFrames = 0, samples = 0;
+        for (let i = 0; cube.busy && i < 600; i++) {
+          tweener.update(.24);
+          rig.tick(4);
+          for (const [i, joint] of joints.entries()) {
+            const delta = previous[i].clone().invert().multiply(joint.quaternion);
+            const speed = THREE.MathUtils.radToDeg(previous[i].angleTo(joint.quaternion)) * 4;
+            const step = new THREE.Vector3(delta.x, delta.y, delta.z).normalize().multiplyScalar(Math.sign(delta.w) * speed);
+            if (turnFrames > 1 && step.dot(velocity[i]) < -.5 * step.length() * velocity[i].length()) {
+              expect(Math.min(speed, velocity[i].length()), ['metacarpal', 'MCP', 'PIP', 'DIP'][i] + ' at ' + THREE.MathUtils.radToDeg(turns[0].group.angle)).toBeLessThan(6);
+            }
+            velocity[i].copy(step);
+            previous[i].copy(joint.quaternion);
+          }
+          turnFrames++;
+          if (Math.abs(turns[0].group.angle) < Math.PI / 2) continue;
+          const points = skin.samplePoints('ring');
+          for (const vertex of points) vertex.point.multiplyScalar(4 / 3);
+          const contact = measureIndexContact(points, readDiagnosticPieces(cube));
+          expect(contact.contacts.some(c => c.stickerId === sticker)).toBe(true);
+          for (const step of velocity) expect(step.length() / 4).toBeLessThan(15);
+          expect(THREE.MathUtils.radToDeg(ring.tip.rotation.y - (ring.restBend?.[1] ?? 0))).toBeLessThan(10);
+          samples++;
+        }
+        expect(cube.busy).toBe(false);
+        expect(samples).toBeGreaterThan(100);
+      } finally { rig.dispose(); cube.dispose(); }
+    });
+
   it.each([
     { move: '3Bw', firstPiece: 12, anchors: [51, 63] },
     { move: "3Bw'", firstPiece: 15, anchors: [48, 60] },
@@ -432,12 +741,12 @@ describe.skipIf(!existsSync(asset(1)) || !existsSync(asset(-1)))('four-layer MAN
       const toPiece = new THREE.Matrix4(), toCube = cube.matrix.clone().invert();
       const tangents = { x: ['y', 'z'], y: ['x', 'z'], z: ['x', 'y'] } as const;
       const stickerGap = (sampler: FingerSurfaceSampler, finger: keyof typeof model.fingers, piece: number,
-        normal: 'x' | 'y' | 'z', sign: number) => {
+        normal: 'x' | 'y' | 'z', sign: number, nail = nailRelay && sampler === driver) => {
         cube.instancedRenderer.getCubeletRenderMatrix(piece, toPiece);
         toPiece.invert().multiply(toCube);
         const [u, v] = tangents[normal];
         let gap = Infinity;
-        const samples = nailRelay && sampler === driver ? nailPoints(model, finger, new THREE.Matrix4(), true) : sampler.samplePoints(finger);
+        const samples = nail ? nailPoints(model, finger, new THREE.Matrix4(), true) : sampler.samplePoints(finger);
         for (const { point, pad } of samples) {
           if (!pad) continue;
           point.applyMatrix4(toPiece);
@@ -445,6 +754,13 @@ describe.skipIf(!existsSync(asset(1)) || !existsSync(asset(-1)))('four-layer MAN
             Math.max(0, Math.abs(point[u]) - 28), Math.max(0, Math.abs(point[v]) - 28)) * cube.scale.x);
         }
         return gap;
+      };
+      const upperRelay = axis === 'y' && !lower && spec.secondPiece !== undefined;
+      const firstGap = (degrees: number) => {
+        const pad = stickerGap(driver, first, spec.firstPiece, firstNormal, -1);
+        if (!upperRelay || degrees <= 55) return pad;
+        const nail = stickerGap(driver, first, spec.firstPiece, firstNormal, -1, true);
+        return degrees >= 70 ? nail : Math.min(pad, nail);
       };
       const checkClearance = (phase: string, checkNeighbor = false) => {
         const firstFaces = fingerFaces(driver, model, first);
@@ -480,7 +796,7 @@ describe.skipIf(!existsSync(asset(1)) || !existsSync(asset(-1)))('four-layer MAN
           expect(frame.active?.gesture).toMatchObject({ hand: side, finger: 'index', finger2: 'middle' });
           if (deg >= 85) {
             const gap = deg > 90 ? stickerGap(driver, 'middle', spec.secondPiece, 'x', -dir)
-              : stickerGap(driver, 'index', spec.firstPiece, 'z', -1);
+              : firstGap(deg);
             expect(gap, `pointer drag at ${deg}°`).toBeLessThan(2.5);
           }
         }
@@ -516,6 +832,13 @@ describe.skipIf(!existsSync(asset(1)) || !existsSync(asset(-1)))('four-layer MAN
           checkFlexionLimits(model.fingers.ring);
           checkFlexionLimits(model.fingers.pinky);
         }
+        if (upperRelay) {
+          for (const digit of ['index', 'middle'] as const) {
+            const finger = model.fingers[digit];
+            const extension = THREE.MathUtils.radToDeg(finger.tip.rotation.y - (finger.restBend?.[1] ?? 0));
+            expect(extension, `${digit} distal extension at ${deg}°`).toBeLessThan(10);
+          }
+        }
         if (quarters === 2 && deg - last === .25 && (ringRelay || deg >= 80 && deg <= 110)) {
           const limit = axis === 'x' ? 6 : 10;
           for (const [i, joint] of joints.entries()) {
@@ -526,7 +849,7 @@ describe.skipIf(!existsSync(asset(1)) || !existsSync(asset(-1)))('four-layer MAN
         joints.forEach((joint, i) => previous[i].copy(joint.quaternion));
         last = deg;
         if (deg <= (axis === 'z' ? 70 : 90))
-          expect(stickerGap(driver, first, spec.firstPiece, firstNormal, -1), `${first} at ${deg}°`).toBeLessThan(2.5);
+          expect(firstGap(deg), `${first} at ${deg}°`).toBeLessThan(2.5);
         if (spec.secondPiece !== undefined && deg >= 90)
           expect(stickerGap(driver, second, spec.secondPiece, secondNormal, axis === 'x' ? 1 : -dir), `${second} at ${deg}°`).toBeLessThan(2.5);
         checkClearance(`${deg}°`, spec.secondPiece !== undefined);

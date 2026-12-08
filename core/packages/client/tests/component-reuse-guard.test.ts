@@ -127,7 +127,7 @@ describe('component reuse rule registry', () => {
     const clear = renderToStaticMarkup(createElement(ClearButton, { ariaLabel: 'Clear', onClick() {} }));
     expect(close).toContain('aria-label="Close"');
     expect(close).not.toContain('title=');
-    expect(clear).toContain('title="Clear"');
+    expect(clear).toContain('aria-label="Clear"');
   });
 
   it('recognizes page-local project dropdowns and native project selects', () => {

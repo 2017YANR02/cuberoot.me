@@ -1,5 +1,6 @@
 'use client';
 
+import { Tooltip } from '@/components/Tooltip';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Loader2, ImagePlus, Upload, Trash2, Crop } from '@app-foundation/icons/lucide';
@@ -688,16 +689,15 @@ export default function PictureCubeEditor({
                 }}
                 label={t('保留原色', 'Keep face colors')}
               />
-              <button
+              <Tooltip content={t('清空 6 张图片', 'Clear all 6 images')}>{tip => <button {...tip}
                 type="button"
                 className="sim-picture-clear-all"
                 disabled={busy || count === 0}
                 onClick={clearAllFaces}
                 aria-label={t('清空 6 张图片', 'Clear all 6 images')}
-                title={t('清空 6 张图片', 'Clear all 6 images')}
               >
                 <Trash2 size={16} aria-hidden="true" />
-              </button>
+              </button>}</Tooltip>
             </div>
 
             <div className="sim-picture-net" aria-label={t('六面图片', 'Six face images')}>
@@ -726,16 +726,15 @@ export default function PictureCubeEditor({
                       <span>{face}</span>
                     </button>
                     {hasImage && (
-                      <button
+                      <Tooltip content={t(`删除${zh}图片`, `Remove ${en} image`)}>{tip => <button {...tip}
                         type="button"
                         className="clear-btn clear-btn--standalone sim-picture-face-remove"
                         disabled={busy}
                         onClick={() => removeFace(face)}
                         aria-label={t(`删除${zh}图片`, `Remove ${en} image`)}
-                        title={t(`删除${zh}图片`, `Remove ${en} image`)}
                       >
                         <Trash2 size={13} aria-hidden="true" />
-                      </button>
+                      </button>}</Tooltip>
                     )}
                   </div>
                 );

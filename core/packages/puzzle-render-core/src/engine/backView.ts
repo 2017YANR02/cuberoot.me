@@ -28,7 +28,7 @@ export function createBackView(
   cubeletSize: number,
   sizePx: number,
 ): BackView {
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, stencil: true });
   renderer.setClearColor(0xffffff, 0);
   renderer.setPixelRatio(window.devicePixelRatio);
   renderer.setSize(sizePx, sizePx, false);

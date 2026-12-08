@@ -18,6 +18,7 @@
  * 里面要读最新的 props/state 一律走 ref,别指望闭包会更新。
  */
 
+import { Tooltip } from '@/components/Tooltip';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { RotateCcw } from '@app-foundation/icons/lucide';
 import { Spinner } from '@/components/Spinner/Spinner';
@@ -97,15 +98,14 @@ export default function SimStage({
         </span>
       )}
       {onResetView && (
-        <button
+        <Tooltip content={t('重置视角', 'Reset view')}>{tip => <button {...tip}
           type="button"
           className="sim-stage-reset"
           onClick={onResetView}
-          title={t('重置视角', 'Reset view')}
           aria-label={t('重置视角', 'Reset view')}
         >
           <RotateCcw size={14} />
-        </button>
+        </button>}</Tooltip>
       )}
     </div>
   );

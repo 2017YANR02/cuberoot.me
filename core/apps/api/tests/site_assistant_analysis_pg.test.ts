@@ -111,6 +111,7 @@ describe.skipIf(!enabled)('assistant analysis PostgreSQL isolation and calculati
     vi.setSystemTime(new Date('2026-04-15T12:00:00Z'));
     const questions=[
       ['今年亚洲有多少场比赛','共有 2 场'],
+      ['2025 年亚洲一共举办了多少场 WCA 比赛？请说明统计口径并给出来源。','共有 1 场'],
       ['今年全球有多少名选手参赛','为 1 人'],
       ['今年亚洲有多少个城市举办过比赛','为 2 个'],
       ['今年全球有多少个国家或地区举办过比赛','为 2 个'],
@@ -131,6 +132,7 @@ describe.skipIf(!enabled)('assistant analysis PostgreSQL isolation and calculati
           expect(result.answer,question).toContain(expected);
           expect(result.sources).toHaveLength(1);
           expect(result.answer).toContain('[['+result.sources[0].id+']]');
+          if (question.includes('统计口径')) expect(result.sources[0]).toMatchObject({href:'/wca/comp',statistics:{basis:expect.stringMatching(/2025-01-01.*举办地.*只计一次/),dataDate:'2026-10-01'}});
           replies.add(JSON.stringify([result.answer,result.sources]));
         }
         expect(replies.size,question).toBe(1);

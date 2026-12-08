@@ -46,6 +46,7 @@ export async function publicCountAnswer(scope:PublicCountRequest, lang:'zh'|'en'
   const zh=metric==='competitions' ? `${scope.zh}${region.zh}收录的 WCA 比赛共有 ${count} 场` : `${scope.zh}${region.zh} WCA 比赛的${measure.zh}为 ${count} ${measure.unit}`;
   const statusNote=metric==='persons' ? (lang==='zh'?'选手按有成绩记录的 WCA ID 去重。':' Competitors are counted by distinct WCA IDs in published round results.')
     : (lang==='zh'?'统计口径为已收录的赛程，当前数据未区分取消状态。':' This counts listed competitions. Cancellation status is unavailable in this projection.');
+  const countBasis=metric==='competitions' ? (lang==='zh'?'按举办地归属统计，每个比赛 ID 只计一次。':' Competitions are grouped by host location, counting each competition ID once.') : '';
   const countryNote=metric==='countries' ? (lang==='zh'?'多国联合举办且未列明国家的记录不计入。':' Multi-country entries without named hosts are excluded.') : '';
   const unit=count==='1' ? measure.en.replace(/competitions$/,'competition').replace(/competitors$/,'competitor').replace(/names$/,'name').replace('countries or regions','country or region') : measure.en;
   const answer = lang==='zh' ? `按比赛开始日期统计，${zh}（数据导入于 ${date}）。`
@@ -53,7 +54,7 @@ export async function publicCountAnswer(scope:PublicCountRequest, lang:'zh'|'en'
   const basis=lang==='zh' ? `${region.zh}，按比赛开始日期从 ${from} 至 ${before} 前统计${measure.zh}。`
     : `${measure.en} in ${region.en}, for competitions starting on or after ${from} and before ${before}.`;
   const sourceTitle=lang==='zh' ? 'WCA 比赛目录' : 'WCA competition catalog';
-  return {answer:answer+statusNote+countryNote+' [['+source.id+']]',sources:[{
-    ...source,title:sourceTitle,statistics:{basis:basis+statusNote+countryNote,dataDate:date},
+  return {answer:answer+countBasis+statusNote+countryNote+' [['+source.id+']]',sources:[{
+    ...source,title:sourceTitle,statistics:{basis:basis+countBasis+statusNote+countryNote,dataDate:date},
   }],artifacts:[]};
 }

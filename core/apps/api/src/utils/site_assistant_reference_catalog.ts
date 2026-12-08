@@ -53,7 +53,7 @@ const countries = Object.keys(canonicalCountryNamesByIso2()).map(iso => ({
 
 type Locator = {source:'rfc';id:string} | {source:'doi';id:string} | {source:'nobel';category:typeof categories[number];year:string;fullName:boolean}
   | {source:'bank';country:typeof countries[number];year:string;indicator:typeof indicators[number]};
-export type CatalogRequest = {kind:'catalog'; locator:Locator; fields:Field[]};
+export type CatalogRequest = {kind:'catalog'; locator:Locator; fields:Field[]; articleLink?:boolean};
 
 // Consume the subject, field names and ordinary lookup language. Unconsumed
 // constraints or a second identifier belong to the general-purpose planner.
@@ -83,8 +83,11 @@ function selected(text:string, fields:Field[]) {
 export function catalogRequest(question:string):CatalogRequest|undefined {
   const rfc=question.match(/\bRFC[ -]?(\d{1,5})\b/i);
   if(rfc){
-    const fields=selected(question.replace(rfc[0],'').replace(/\b(?:RFC|TCP)\b/gi,''),rfcFields);
-    if(fields)return {kind:'catalog',locator:{source:'rfc',id:rfc[1]},fields};
+    const subject=question.replace(rfc[0],'').replace(/(?:给我|给)(?=\s*(?:RFC\s*Editor\s*)?(?:原文)?(?:链接|网址|地址))/gi,'')
+      .replace(/(?:RFC\s*Editor\s*)?(?:原文)?(?:链接|网址|地址)/gi,'')
+      .replace(/哪个数据格式的标准|(?:规定|定义)了什么数据格式/g,'标题');
+    const fields=selected(subject.replace(/\b(?:RFC|TCP)\b/gi,''),rfcFields);
+    if(fields)return {kind:'catalog',locator:{source:'rfc',id:rfc[1]},fields, ...(/链接|网址|地址/.test(question) ? {articleLink:true} : {})};
     return;
   }
   const doi=question.match(/\b10\.\d{4,9}\/[a-z0-9._;():/-]*[a-z0-9]/i);

@@ -251,7 +251,7 @@ export default function GroupTheoryPanel({
               </div>
               <div className="gt-actions-note">
                 {t('打乱 = BSGS 均匀采样的随机态;还原 = 强生成集分解',
-                  'scramble = uniform random state via BSGS · solve = strong-generating-set factorisation')}
+                  'scramble = uniform random state via BSGS solve = strong-generating-set factorisation')}
               </div>
             </>
           ) : (
@@ -279,8 +279,8 @@ export default function GroupTheoryPanel({
                       <span className="gt-dim">
                         {o.pieces} {t('块', 'pieces')}
                         {o.oriMod > 1
-                          ? ` · ${t('取向', 'orient')} ℤ${sub(o.oriMod)}`
-                          : ` · ${t('无取向', 'no orient')}`}
+                          ? ` ${t('取向', 'orient')} ℤ${sub(o.oriMod)}`
+                          : ` ${t('无取向', 'no orient')}`}
                       </span>
                       <span className="gt-mono gt-dim">{wreath(o.pieces, o.oriMod)}</span>
                     </li>

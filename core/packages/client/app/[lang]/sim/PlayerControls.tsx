@@ -1,7 +1,10 @@
 'use client';
 import { Tooltip } from '@/components/Tooltip';
 import { useCopy } from '@/hooks/useCopy';
-import { RIGHT_PINCH_MOVES } from './engine/hands/rightCornerPinch';
+import { SimFormulaMatch, useSimFormulaMatch } from './SimFormulaMatch';
+import { simHandProfile } from './formulaLibrary';
+import { parseNxnItems, type NxnPlayItem } from './nxnPlayItems';
+import { cornerPinchMoves } from './engine/hands/cornerPinch';
 import { trackFeatureUse } from '@/lib/analytics-signal';
 
 /**
@@ -30,7 +33,7 @@ import { useTranslation } from 'react-i18next';
 import { useT } from '@/hooks/useT';
 import { SettingsPopover } from '@/components/TrainingSettings';
 import { CopySuccessIcon } from '@/components/CopySuccessIcon';
-import { FlipHorizontal2, FlipVertical2, Eraser, Link2, Keyboard, Grid3x3 } from '@app-foundation/icons/lucide';
+import { FlipHorizontal2, FlipVertical2, Eraser, Link2, Keyboard, Grid3x3, PencilLine } from '@app-foundation/icons/lucide';
 import { Alg, Commutator, Conjugate, Grouping, Move, Pause } from 'cubing/alg';
 import type { TwistyPlayer } from 'cubing/twisty';
 import World from './engine/world';
@@ -42,7 +45,7 @@ import { inComment } from '@/lib/alg-autospace';
 import { isPushOrder, pushRule } from '@/lib/push-notation';
 import { evenFingerExamples, evenMarkFitsGrip, evenMarkedStroke } from './evenFingerNotation';
 import { fingerMarkTargets, hasFingerMarks, playbackFingerAnnotations, pushSuffixAt, selectedFingerMark, sliceAlgHtml, toggleFingerMark, type FingerAnnotation, type FingerMark } from '@/lib/alg-finger-marks';
-import SimAppearancePanel from './SimAppearancePanel';
+import SimAppearancePanel, { HandModelStatus, NailColorSelect, useHandsLoadState } from './SimAppearancePanel';
 import type { SimPuzzle } from './puzzleOptions';
 import { TwistAction } from './engine/nxn/twister';
 import { timing } from './engine/tweenTiming';
@@ -53,6 +56,7 @@ import { parseIvyMoves } from './engine/ivy/IvyTwister';
 import type { IvyMove } from './engine/ivy/IvyCube';
 import { getIvyMode, ivyScrambleForMode } from '@/lib/scramble-ivy-mode';
 import { classifyIvyTokens } from '@/lib/ivy-solver';
+import { invertCornerMoves, reduceCornerMoves } from './engine/cornerNotation';
 import { parseDinoMoves, dinoMovesToString, randomDinoScramble, type DinoMove } from './engine/dino/dinoState';
 import { parseRediMoves, rediMovesToString, randomRediScramble, type RediMove } from './engine/redi/rediState';
 import { parseRexMoves, rexMovesToString, randomRexScramble, type RexMove } from './engine/rex/rexState';
@@ -90,7 +94,7 @@ import { classifyMagicTokens, isMagicPuzzle, parseMagicMoves, magicMovesToString
 import { formatTimerCompoundScramble } from '@cuberoot/shared/timer';
 import { classifyDuoTokens, duoMovesToString, generatePyraminxDuoScramble, invertDuoMoves, parseDuoMoves, reduceDuoAlg, type DuoMove } from '@cuberoot/puzzle-solvers/pyraminx-duo';
 import { get_shortened_rotation } from '@/lib/roux/RotationHelp';
-import { cleanForPlayer, extractAlgFromText, findTokenPositions, findWhitespaceTokenPositions, reconPlaybackTokenPositions, type TokenPosition } from '@/lib/recon-alg-utils';
+import { extractAlgFromText, findTokenPositions, findWhitespaceTokenPositions, reconPlaybackTokenPositions, type TokenPosition } from '@/lib/recon-alg-utils';
 import { deriveScrambleFromSolution } from '@/lib/scramble-from-solution';
 import { tnoodleRandomScramble } from '@/lib/cubing-scramble';
 import { pgRandomScramble } from '@/lib/pg-scramble';
@@ -117,10 +121,11 @@ import { resolveCaps } from './simCaps';
 import StickeringSelect from './StickeringSelect';
 
 import type { PickGrain, CustomTreatment, CustomBrush } from '@/components/sim-embed/customStickering';
-import { settledGripName, simulateGrips, type GripName, type GripSimStep, type HandSide, type MarkedMotionProblem, type PinSpec } from './engine/hands/handsRig';
-import { flattenAlg, hasBalancedGrouping, stm, stripGripMarks, GRIP_MARK_SPLIT, parseGripMark, findGripMarks } from '@cuberoot/shared/alg-notation';
+import type { FollowingTurn } from './engine/hands/nextFingerPreparation';
+import { settledGripName, simulateGrips, type GripSimStep, type HandSide, type MarkedMotionProblem } from './engine/hands/handsRig';
+import { flattenAlg, stm, stripGripMarks, GRIP_MARK_SPLIT, parseGripMark, findGripMarks } from '@cuberoot/shared/alg-notation';
 import { canonicalFtoEifAlgorithm, invertFtoEifAlgorithm, reduceFtoEifAlgorithm } from '@cuberoot/shared/fto-notation';
-import { stripFtnBlocks, FTN_TOKEN, parseFtnPin } from './engine/hands/ftn';
+import { stripFtnBlocks } from './engine/hands/ftn';
 export { SIM_FIXED_PUZZLE_OPTIONS } from './puzzleOptions';
 import { simSpeedToTps, simTpsToSpeed, uniformSimTimeline } from '@/lib/sim_timing';
 import SimAlgEditor, { type SimAlgHighlightSpan } from './SimAlgEditor';
@@ -173,7 +178,20 @@ const stripPushMarks = (s: string): string =>
  *  `U'p[…]` 先塌成 `U'p` 再剥 p)。 */
 export const stripHandMarks = (s: string): string => stripPushMarks(stripGripMarks(stripFtnBlocks(s)));
 
-type NxnPlayItem = { kind: 'move'; action: TwistAction; push?: boolean; pin?: PinSpec; ftn?: string; annotation?: FingerAnnotation } | { kind: 'grip'; grip: GripName; side: HandSide };
+// The space after ↑ selects the left hand. Keep explicitly annotated edits on
+// their own path. These are the two OH variants from the PLL catalogue.
+function isLeftHandedAPerm(items: readonly NxnPlayItem[]): boolean {
+  const grip = items[1];
+  if (grip?.kind !== 'grip' || grip.side !== 'L' || grip.grip !== 'up') return false;
+  const moves: string[] = [];
+  for (const item of items) {
+    if (item === grip) continue;
+    if (item.kind !== 'move' || item.push || item.ftn !== undefined || item.annotation?.finger || item.annotation?.contact) return false;
+    moves.push(item.action.value);
+  }
+  const sequence = moves.join(' ');
+  return sequence === "U l2 B2 l' U' l B2 l' U l' U'" || sequence === "U l U' l B2 l' U l B2 l2' U'";
+}
 
 function restoreHandGrips(world: World, cube: import('./engine/nxn/cube').default,
   items: readonly NxnPlayItem[], target: number): void {
@@ -193,7 +211,10 @@ function restoreHandGrips(world: World, cube: import('./engine/nxn/cube').defaul
   }
   const g = simulateGrips(sim, cube.order);
   const next = items[target] ?? items[target - 1];
-  hands.setGrips(g.R, g.L, g.wristAngles, next?.kind === 'move' && !!next.push);
+  const opening = items[target];
+  const unmarked = opening?.kind === 'move' && !opening.pin && !opening.annotation?.finger
+    && !opening.annotation?.contact && opening.ftn === undefined;
+  hands.setGrips(g.R, g.L, g.wristAngles, next?.kind === 'move' && !!next.push, unmarked ? opening.action.value : undefined);
 }
 
 /** Two written quarter turns can share one physical wide stroke. Keep their
@@ -211,124 +232,45 @@ function isRightWidePair(items: readonly NxnPlayItem[], start: number): boolean 
  *  false = 无需前置或已到位。 */
 function gateHandsReach(world: World | null, cube: import('./engine/nxn/cube').default, action: TwistAction,
   { push = false, pin, annotation, ftn }: Pick<Extract<NxnPlayItem, { kind: 'move' }>, 'push' | 'pin' | 'annotation' | 'ftn'>,
-  next?: NxnPlayItem, pinch?: { step: number; reverse?: boolean }): boolean {
+  next?: NxnPlayItem, pinch?: { hand: HandSide; step: number; reverse?: boolean }, nextIndex?: number): boolean {
   const hands = world?.hands;
   if (!hands?.isEnabled) return false;
-  // 上一步 reach 式手势(topPush/U'p/D2' 小指/@pin 钉指)收指未完先等:weld
-  // 会把伸在魔方上方的指链烘着整手转进方块(oracle 实证 −11U)。
-  if (hands.isReachRetreating) return true;
-  if (pinch && hands.prepareRightPinch(cube, pinch.step, pinch.reverse)) return true;
+  // The pinch has its own preparation path. Ordinary turns use prepareTwist's
+  // target-aware retreat gate after the move and its marks have been resolved.
+  if (pinch && (hands.isReachRetreating || hands.prepareCornerPinch(cube, pinch.step, pinch.hand, pinch.reverse))) return true;
   const rotates = cube.table.convert(action);
   if (!rotates.length) return false;
-  let nextSupport;
-  if (next?.kind === 'move' && (next.annotation?.finger === 'middle' || annotation?.finger === 'middle')) {
-    const following = cube.table.convert(next.action);
-    if (following.length) {
-      const axis = following[0].group.axis as 'x' | 'y' | 'z';
-      if (next.annotation?.finger === 'middle') {
-        nextSupport = { axis, layers: following.map(r => r.group.layer),
-          dir: following[0].twist > 0 ? 1 as const : -1 as const,
-          quarters: Math.abs(following[0].twist), annotation: next.annotation };
-      } else if (axis === 'x' && following.length === 1) {
-        if (following[0].group.layer === cube.order - 1) nextSupport = 'right-weld' as const;
-        if (following[0].group.layer === 0) nextSupport = 'left-weld' as const;
-      }
-    }
+  let following: FollowingTurn | undefined;
+  if (next?.kind === 'move') {
+    const turns = cube.table.convert(next.action);
+    if (turns.length) following = { step: nextIndex === undefined ? undefined : nextIndex + 1, axis: turns[0].group.axis as FollowingTurn['axis'], layers: turns.map(t => t.group.layer),
+      dir: turns[0].twist > 0 ? 1 : -1, quarters: Math.abs(turns[0].twist), annotation: next.annotation,
+      push: next.push, pin: next.pin, explicitPath: next.ftn !== undefined };
   }
-  return hands.prepareTwist(
+  let nextSupport;
+  if (following?.annotation?.finger === 'middle') nextSupport = { ...following, annotation: following.annotation };
+  else if (following?.axis === 'x' && following.layers.length === 1 && annotation?.finger === 'middle') {
+    if (following.layers[0] === cube.order - 1) nextSupport = 'right-weld' as const;
+    if (following.layers[0] === 0) nextSupport = 'left-weld' as const;
+  }
+  const waiting = hands.prepareTwist(
     rotates[0].group.axis as 'x' | 'y' | 'z',
     rotates.map((r) => r.group.layer),
     rotates[0].twist > 0 ? 1 : -1,
     Math.abs(rotates[0].twist),
     push,
     pin,
-    next?.kind === 'move' && next.action.value === 'U' && !next.push && !next.pin && !next.annotation,
+    next?.kind === 'move' && next.action.value === 'U' && !next.push && !next.pin
+      && !next.annotation?.finger && !next.annotation?.contact && next.ftn === undefined,
     annotation, nextSupport, ftn !== undefined,
   );
+  if (!waiting) hands.stageFollowing({ axis: rotates[0].group.axis as FollowingTurn['axis'],
+    layers: rotates.map(t => t.group.layer), dir: rotates[0].twist > 0 ? 1 : -1, quarters: Math.abs(rotates[0].twist),
+    annotation, push, pin, explicitPath: ftn !== undefined }, following, next?.kind === 'grip');
+  return waiting;
 }
 
-/** NxN 解法串 → 播放项(move + 换握记号)。坏 token 由 Alg 抛错,调用方 catch。
- *  注释先剥(cleanForPlayer 在记号切分之后才跑,注释里的 ↑/↓/· 不能算步)。 */
-function parseNxnItems(text: string): NxnPlayItem[] {
-  const noComments = text
-    .split(/\r?\n/)
-    .map((l) => { const i = l.indexOf('//'); return i >= 0 ? l.slice(0, i) : l; })
-    .join('\n');
-  const items: NxnPlayItem[] = [];
-  const segs = noComments.split(GRIP_MARK_SPLIT);
-  // A grip inside a plain group splits its parentheses across two move segments.
-  // Keep grip handedness on the original text and remove only grouping punctuation.
-  const plainGripGroups = segs.length > 1 && noComments.includes('(')
-    && !/\)[\d'′’]/.test(noComments) && hasBalancedGrouping(noComments);
-  for (let si = 0; si < segs.length; si++) {
-    const seg = segs[si];
-    const next = segs[si + 1] ?? '';
-    const glued = next ? !/^\s/.test(next) : si + 2 < segs.length;
-    const marks = parseGripMark(seg, glued, !next && si + 2 >= segs.length);
-    if (marks.length) {
-      // 手别空格规则(FINGERTRICKS §2):紧贴后续字符 = 右手;后随空白/串尾 = 左手。
-      // split-capture 交替 [文本,记号,文本,…]:后继文本段空 ⇒ 要么紧贴下一记号
-      // (还有后续段,右手),要么串尾(左手)。
-      for (const { grip, side } of marks) items.push({ kind: 'grip', grip, side });
-      continue;
-    }
-    if (!seg.trim()) continue;
-    // p 后缀(推法记号):只认空白分隔的单招 token;无 p 记号时整段一次性
-    // 走原路径(行为零变化)。缓冲分段解析保持步序。
-    let buf = '';
-    const flush = (): void => {
-      if (!buf.trim()) { buf = ''; return; }
-      const cleaned = cleanForPlayer(buf);
-      buf = '';
-      for (const node of new Alg(cleaned).expand().childAlgNodes()) {
-        if (node instanceof Move) items.push({ kind: 'move', action: new TwistAction(node.toString()) });
-      }
-    };
-    const moves = plainGripGroups ? seg.replace(/[()]/g, ' ') : seg;
-    for (const chunk of moves.split(/(\s+)/)) {
-      // FTN 注解 token(招式尾紧贴 [...],§7):剥块取招式,能解析出 @pin 则挂
-      // 到该步;无法识别的块按 §7.4 剥净后招式照播(落回缓冲)。
-      const fm = FTN_TOKEN.exec(chunk);
-      if (fm) {
-        let core = fm[1];
-        let push = false;
-        const pm = PUSH_TOKEN.exec(core);
-        if (pm) { core = pm[1]; push = true; }
-        let mv: Move | null = null;
-        try {
-          const nodes = [...new Alg(core.replace(/′/g, "'")).expand().childAlgNodes()];
-          if (nodes.length === 1 && nodes[0] instanceof Move) mv = nodes[0];
-        } catch { /* 非法招式:剥块后落回缓冲 */ }
-        if (mv) {
-          flush();
-          // The rig can execute one pin. A recognized clause alongside an
-          // unsupported clause still leaves part of the requested path unresolved.
-          const pin = fm[2].includes(';') ? undefined : parseFtnPin(fm[2], mv.toString());
-          items.push({ kind: 'move', action: new TwistAction(mv.toString()), ftn: fm[2], ...(push ? { push: true } : {}), ...(pin ? { pin } : {}) });
-        } else {
-          buf += fm[1];
-        }
-        continue;
-      }
-      const m = PUSH_TOKEN.exec(chunk);
-      if (m) {
-        let mv: Move | null = null;
-        try {
-          const nodes = [...new Alg(m[1].replace(/′/g, "'")).expand().childAlgNodes()];
-          if (nodes.length === 1 && nodes[0] instanceof Move) mv = nodes[0];
-        } catch { /* 非法招式:当普通文本落回缓冲 */ }
-        if (mv) {
-          flush();
-          items.push({ kind: 'move', action: new TwistAction(mv.toString()), push: true });
-          continue;
-        }
-      }
-      buf += chunk;
-    }
-    flush();
-  }
-  return items;
-}
+
 
 /** Convert Square-family text while preserving per-line `// comments` and newlines. */
 function convertSquareText(text: string, convert: (s: string) => string): string {
@@ -391,86 +333,6 @@ const SAME_AXIS_1X1: Record<string, 'x' | 'y' | 'z'> = {
 const OPP_AXIS_1X1: Record<string, 'x' | 'y' | 'z'> = {
   L: 'x', D: 'y', B: 'z', M: 'x', E: 'y',
 };
-
-function invertDinoMoves(moves: DinoMove[]): DinoMove[] {
-  const out: DinoMove[] = [];
-  for (let i = moves.length - 1; i >= 0; i--) {
-    out.push({ corner: moves[i].corner, dir: moves[i].dir === 1 ? -1 : 1 });
-  }
-  return out;
-}
-
-/** Fold consecutive same-corner Dino twists mod 3 (X X = X', X X' = id, …). */
-function reduceDinoAlg(s: string): string {
-  const moves = parseDinoMoves(s);
-  const out: DinoMove[] = [];
-  for (const m of moves) {
-    const last = out[out.length - 1];
-    if (last && last.corner === m.corner) {
-      // accumulate net turns mod 3 (dir +1 = +120, -1 = -120 ≡ +240)
-      const net = (((last.dir === 1 ? 1 : 2) + (m.dir === 1 ? 1 : 2)) % 3 + 3) % 3;
-      out.pop();
-      if (net === 1) out.push({ corner: m.corner, dir: 1 });
-      else if (net === 2) out.push({ corner: m.corner, dir: -1 });
-      // net === 0 → cancelled, push nothing
-    } else {
-      out.push(m);
-    }
-  }
-  return dinoMovesToString(out);
-}
-
-function invertRediMoves(moves: RediMove[]): RediMove[] {
-  const out: RediMove[] = [];
-  for (let i = moves.length - 1; i >= 0; i--) {
-    out.push({ corner: moves[i].corner, dir: moves[i].dir === 1 ? -1 : 1 });
-  }
-  return out;
-}
-
-/** Fold consecutive same-corner Redi twists mod 3 (X X = X', X X' = id, …). */
-function reduceRediAlg(s: string): string {
-  const moves = parseRediMoves(s);
-  const out: RediMove[] = [];
-  for (const m of moves) {
-    const last = out[out.length - 1];
-    if (last && last.corner === m.corner) {
-      const net = (((last.dir === 1 ? 1 : 2) + (m.dir === 1 ? 1 : 2)) % 3 + 3) % 3;
-      out.pop();
-      if (net === 1) out.push({ corner: m.corner, dir: 1 });
-      else if (net === 2) out.push({ corner: m.corner, dir: -1 });
-    } else {
-      out.push(m);
-    }
-  }
-  return rediMovesToString(out);
-}
-
-function invertRexMoves(moves: RexMove[]): RexMove[] {
-  const out: RexMove[] = [];
-  for (let i = moves.length - 1; i >= 0; i--) {
-    out.push({ corner: moves[i].corner, dir: moves[i].dir === 1 ? -1 : 1 });
-  }
-  return out;
-}
-
-/** Fold consecutive same-corner Rex twists mod 3 (X X = X', X X' = id, …). */
-function reduceRexAlg(s: string): string {
-  const moves = parseRexMoves(s);
-  const out: RexMove[] = [];
-  for (const m of moves) {
-    const last = out[out.length - 1];
-    if (last && last.corner === m.corner) {
-      const net = (((last.dir === 1 ? 1 : 2) + (m.dir === 1 ? 1 : 2)) % 3 + 3) % 3;
-      out.pop();
-      if (net === 1) out.push({ corner: m.corner, dir: 1 });
-      else if (net === 2) out.push({ corner: m.corner, dir: -1 });
-    } else {
-      out.push(m);
-    }
-  }
-  return rexMovesToString(out);
-}
 
 /** Invert a Helicopter sequence: every edge twist is a 180° involution, so the inverse
  *  is just the reversed sequence (each move unchanged). */
@@ -586,22 +448,22 @@ const CORNER_SPECS: Record<CornerKind, CornerSpec> = {
   dino: {
     parse: parseDinoMoves,
     toString: (m) => dinoMovesToString(m as DinoMove[]),
-    invert: (m) => invertDinoMoves(m as DinoMove[]),
-    reduce: reduceDinoAlg,
+    invert: (m) => invertCornerMoves(m as DinoMove[]),
+    reduce: text => dinoMovesToString(reduceCornerMoves(parseDinoMoves(text))),
     scramble: () => dinoMovesToString(randomDinoScramble(15)),
   },
   redi: {
     parse: parseRediMoves,
     toString: (m) => rediMovesToString(m as RediMove[]),
-    invert: (m) => invertRediMoves(m as RediMove[]),
-    reduce: reduceRediAlg,
+    invert: (m) => invertCornerMoves(m as RediMove[]),
+    reduce: text => rediMovesToString(reduceCornerMoves(parseRediMoves(text))),
     scramble: () => rediMovesToString(randomRediScramble(20)),
   },
   rex: {
     parse: parseRexMoves,
     toString: (m) => rexMovesToString(m as RexMove[]),
-    invert: (m) => invertRexMoves(m as RexMove[]),
-    reduce: reduceRexAlg,
+    invert: (m) => invertCornerMoves(m as RexMove[]),
+    reduce: text => rexMovesToString(reduceCornerMoves(parseRexMoves(text))),
     scramble: () => rexMovesToString(randomRexScramble(25)),
   },
   heli: {
@@ -911,6 +773,8 @@ interface Props {
   clearFrozen: () => void;
   alg: string;
   algHtml?: string;
+  algRef?: string;
+  onVariantSelect?: (ref: string | null) => void;
   setup?: string;
   onAlgChange: (alg: string, algHtml?: string) => void | Promise<unknown>;
   onSetupChange: (setup: string) => void;
@@ -943,7 +807,7 @@ interface Props {
   kilominxNotation?: KilominxNotation;
   onKilominxNotationChange?: (next: KilominxNotation, setup: string, alg: string) => void;
   /** Copy the latest drafts with the owner's current URL state, before nuqs flushes. */
-  onCopyLink?: (setup: string, alg: string, algHtml?: string) => Promise<void>;
+  onCopyLink?: (setup: string, alg: string, algHtml?: string, algRef?: string) => Promise<void>;
   /** Renderer for an ENGINE_TWISTY puzzle: 'cubing' = cubing.js TwistyPlayer (default),
    *  'group' = the in-house Three.js engine + group-theory panel. 'engine' (engine without
    *  panel) is retired — still typed so stale URLs parse, treated as 'group'. */
@@ -1007,7 +871,7 @@ export default function PlayerControls({
   active = true,
   idPrefix,
   world, activeCube = world?.cube ?? null,
-  clearFrozen, alg, algHtml, setup, onAlgChange: onAlgChangeProp, onSetupChange: onSetupChangeProp,
+  clearFrozen, alg, algHtml, algRef, onVariantSelect, setup, onAlgChange: onAlgChangeProp, onSetupChange: onSetupChangeProp,
   order, puzzleKind,
   settings, onSettingsChange, canUseCustomLogo, transCore = null,
   keymap, onKeymapChange, onResetKeymap,
@@ -1204,7 +1068,7 @@ export default function PlayerControls({
 
   // 虚拟键盘:'alg' = 记号输入键盘(写进解法框),'qwerty' = 按键映射键盘(点击 =
   // 转魔方)。按需打开，避免与手机系统键盘争抢空间。
-  const [kbVariant, setKbVariant] = useState<'alg' | 'qwerty' | null>(null);
+  const [kbVariant, setKbVariant] = useState<'alg' | 'qwerty' | 'marks' | null>(null);
 
   // 快捷键弹窗(查看 / 自定义按键映射)。按钮与虚拟键盘开关同排 —— 都是「键盘」主题,
   // 放一起比藏在下方设置区里好找(设置区原按钮已移除)。
@@ -1398,7 +1262,11 @@ export default function PlayerControls({
         const annotations = playbackFingerAnnotations(algDraft, htmlDraft, markSource);
         if (annotations.length !== items.filter(item => item.kind === 'move').length) throw new Error('unsupported-finger-sequence');
         let index = 0;
-        for (const item of items) if (item.kind === 'move') item.annotation = annotations[index++];
+        for (const item of items) {
+          if (item.kind !== 'move') continue;
+          const mark = annotations[index++];
+          if (mark.finger || mark.contact) item.annotation = mark;
+        }
       }
       return { items };
     } catch {
@@ -1406,24 +1274,68 @@ export default function PlayerControls({
     }
   }, [markSource, invalidLayers, algDraft, htmlDraft, marked, isSquarePuzzle, isIvy, corner, isTwistyMode]);
   const nxnItems = nxnParsed.items;
-  const rightPinch = useMemo(() => is3x3 && nxnItems.length === RIGHT_PINCH_MOVES.length
-    && nxnItems.every((item, i) => item.kind === 'move' && item.action.value === RIGHT_PINCH_MOVES[i]
-      && !item.push && !item.pin && item.ftn === undefined && !item.annotation?.finger && !item.annotation?.contact), [is3x3, nxnItems]);
+  const recognizeFormula = !!onVariantSelect && puzzleKind === 3 && !!algDraft.trim();
+  const library = useSimFormulaMatch(recognizeFormula, algDraft, nxnItems, algRef);
+  const selectedVariant = library.match?.selected;
+  useEffect(() => {
+    if (onVariantSelect && puzzleKind === 3 && library.ready && algRef && alg === algDraft
+      && selectedVariant?.ref !== algRef) onVariantSelect(null);
+  }, [onVariantSelect, puzzleKind, library.ready, algRef, alg, algDraft, selectedVariant]);
+  const profile = selectedVariant && simHandProfile(selectedVariant);
+  const leftHandedA = is3x3 && (!library.ready || profile === 'left-oh') && isLeftHandedAPerm(nxnItems);
+  useEffect(() => {
+    if (!leftHandedA || !settings.hands || !engineReady || !world) return;
+    // The parent may attach the rig after the controls mount.
+    const enable = () => {
+      if (world.cube === activeCube) world.hands?.setLeftHandedAPerm(true);
+    };
+    enable();
+    const frame = requestAnimationFrame(enable);
+    return () => {
+      cancelAnimationFrame(frame);
+      world.hands?.setLeftHandedAPerm(false);
+    };
+  }, [leftHandedA, settings.hands, engineReady, world, activeCube]);
+  useEffect(() => {
+    if (!settings.hands || !world || !engineReady
+      || !nxnItems.some((item, i) => item.kind === 'move' && nxnItems[i + 1]?.kind === 'move')) return;
+    // The parent attaches the rig after the controls' effects.
+    const frame = requestAnimationFrame(() => {
+      if (world.cube === activeCube) world.hands?.warmFollowingPreview();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [settings.hands, nxnItems, engineReady, world, activeCube]);
+
+  const pinchHand = useMemo(() => {
+    const length = cornerPinchMoves.R.length;
+    if (!is3x3 || nxnItems.length < length) return;
+    const body = nxnItems.slice(0, length);
+    const auf = nxnItems.slice(length);
+    if (!auf.every(item => item.kind === 'move' && /^U2?'?$/.test(item.action.value))) return;
+    return (['R', 'L'] as const).find(hand => (!library.ready || profile === hand) && body.every((item, i) =>
+      item.kind === 'move' && item.action.value === cornerPinchMoves[hand][i]
+      && !item.push && !item.pin && item.ftn === undefined && !item.annotation?.finger && !item.annotation?.contact));
+  }, [is3x3, nxnItems, library.ready, profile]);
   // The parent attaches the hand rig after the controls' effects. Seat a hand
   // enabled while paused at the existing timeline position.
   useEffect(() => {
-    if (!rightPinch || !settings.hands || !world || !engineReady) return;
+    if (!pinchHand || !settings.hands || !world || !engineReady) return;
     const frame = requestAnimationFrame(() => {
       if (world.cube !== activeCube || replayPendingRef.current) return;
       const cube = world.cube as import('./engine/nxn/cube').default;
-      if (!cube.busy) world.hands?.bindRightPinch(cube, stepRef.current);
+      if (!cube.busy) world.hands?.bindCornerPinch(cube, stepRef.current, pinchHand);
     });
     return () => cancelAnimationFrame(frame);
-  }, [rightPinch, settings.hands, world, engineReady, activeCube]);
+  }, [pinchHand, settings.hands, world, engineReady, activeCube]);
   const stoppedItem = handPlaybackError ? nxnItems[step] : undefined;
   const stoppedPush = stoppedItem?.kind === 'move' && stoppedItem.push ? pushRule(stoppedItem.action.value + 'p') : undefined;
   const hasWidePair = useCallback((start: number) => puzzleKind === 3 && settings.hands
     && isRightWidePair(nxnItems, start), [nxnItems, puzzleKind, settings.hands]);
+
+  const followingItem = useCallback((index: number) => {
+    const item = nxnItems[index];
+    return item?.kind === 'move' && hasWidePair(index) ? { ...item, action: new TwistAction('r') } : item;
+  }, [nxnItems, hasWidePair]);
 
   const nativeSetupError = useMemo(() => {
     if (!isPgInteractionPuzzleId(puzzleKind)) return '';
@@ -1806,9 +1718,15 @@ export default function PlayerControls({
     // 手部握姿:静态推演前 target 项(weld 提交烘入 + 换握记号),瞬时摆到位 ——
     // 与逐步 live 播放的落点一致(跳步是瞬切,rig 轮询不到层角,不会自己烘)。
     restoreHandGrips(world, cube, nxnItems, target);
-    if (rightPinch) world.hands?.bindRightPinch(cube, target);
+    if (pinchHand) world.hands?.bindCornerPinch(cube, target, pinchHand);
+    // A replay can request its first bearing before the next render. Refresh
+    // both hand models on the restored grip before preflight samples the pads.
+    if (world.hands?.isEnabled) {
+      world.hands.tick(0, false, false);
+      world.dirty = true;
+    }
     setStep(target);
-  }, [world, activeCube, engineReady, clearFrozen, setupDraft, algDraft, nxnItems, squareActions, squareFamilyAlgMoves, squareFamilySpec, squareFamilyCanPlay, ivyActions, cornerActions, corner, toEngineText, isSquarePuzzle, isSq1, isIvy, isTwistyMode, ivyCanPlay, cornerCanPlay, playbackMode, invalidLayers, invertCubeAlg, rightPinch]);
+  }, [world, activeCube, engineReady, clearFrozen, setupDraft, algDraft, nxnItems, squareActions, squareFamilyAlgMoves, squareFamilySpec, squareFamilyCanPlay, ivyActions, cornerActions, corner, toEngineText, isSquarePuzzle, isSq1, isIvy, isTwistyMode, ivyCanPlay, cornerCanPlay, playbackMode, invalidLayers, invertCubeAlg, pinchHand]);
 
   // Notation guide (engine skewb): play ONE token on the main cube from solved so the
   // user sees which corner a letter turns. It only borrows the cube — setup/alg text is
@@ -1991,14 +1909,15 @@ export default function PlayerControls({
       if (it.kind === 'grip') {
         if (cube.busy || world.hands?.waitForRegrip()) return;
         world.hands?.regrip(it.grip, it.side);
+        if (nextStep === nxnItems.length) world.hands?.finishAfterLastGrip();
       } else {
         if (cube.busy || world.hands?.isRegripping) return;
         const action = paired ? new TwistAction('r') : it.action;
-        // 带标记动作等待伸指到位后自动完成本次单步；其它动作保留原点击行为。
-        if (gateHandsReach(world, cube, action, it, nxnItems[nextStep], rightPinch ? { step } : undefined)) {
+        // Finish this click once the receiving finger or support is ready.
+        if (gateHandsReach(world, cube, action, it, followingItem(nextStep), pinchHand ? { hand: pinchHand, step } : undefined, nextStep)) {
           const problem = world.hands?.getMarkedMotionProblem() ?? null;
           setHandPlaybackError(problem);
-          if (world.hands?.isPreparingHomeStroke || cube.order === 4 || paired || rightPinch || it.annotation || it.ftn !== undefined || it.push || it.action.sign === 'M') setPendingHandStep(problem ? null : 'forward');
+          setPendingHandStep(problem ? null : 'forward');
           return;
         }
         // 单步与播放同速:tween 在 twist() 同步捕获帧数,随即恢复抽屉值。
@@ -2012,7 +1931,7 @@ export default function PlayerControls({
       return;
     }
     jumpToStep(nextStep);
-  }, [activeCube, engineReady, clearFrozen, jumpToStep, step, settings.animatePlayback, settings.speed, playbackFrames, isSquarePuzzle, isIvy, isTwistyMode, corner, world, nxnItems, hasWidePair, rightPinch]);
+  }, [activeCube, engineReady, clearFrozen, jumpToStep, step, settings.animatePlayback, settings.speed, playbackFrames, isSquarePuzzle, isIvy, isTwistyMode, corner, world, nxnItems, hasWidePair, followingItem, pinchHand]);
 
   const stepBack = useCallback(() => {
     if (pendingHandStep === 'forward') setPendingHandStep(null);
@@ -2041,10 +1960,10 @@ export default function PlayerControls({
         if (cube.busy || world.hands?.isRegripping) return;
         const inv = paired ? new TwistAction("r'") : new TwistAction(it.action.sign, !it.action.reverse, it.action.times);
         // 倒播的 F' 同样先伸指到位再转(push 提示随逆招失义,分类自会回落)。
-        if (gateHandsReach(world, cube, inv, { push: it.push }, undefined, rightPinch ? { step: previousStep, reverse: true } : undefined)) {
+        if (gateHandsReach(world, cube, inv, { push: it.push }, undefined, pinchHand ? { hand: pinchHand, step: previousStep, reverse: true } : undefined)) {
           const problem = world.hands?.getMarkedMotionProblem() ?? null;
           setHandPlaybackError(problem);
-          if (world.hands?.isPreparingHomeStroke || cube.order === 4 || paired || rightPinch || inv.sign === 'M')
+          if (world.hands?.isPreparingHomeStroke || cube.order === 4 || paired || pinchHand || inv.sign === 'M')
             setPendingHandStep(problem ? null : 'back');
           return;
         }
@@ -2058,7 +1977,7 @@ export default function PlayerControls({
       return;
     }
     jumpToStep(previousStep);
-  }, [activeCube, engineReady, clearFrozen, jumpToStep, step, settings.animatePlayback, settings.speed, playbackFrames, isSquarePuzzle, isIvy, isTwistyMode, corner, world, nxnItems, pendingHandStep, hasWidePair, rightPinch]);
+  }, [activeCube, engineReady, clearFrozen, jumpToStep, step, settings.animatePlayback, settings.speed, playbackFrames, isSquarePuzzle, isIvy, isTwistyMode, corner, world, nxnItems, pendingHandStep, hasWidePair, pinchHand]);
 
   // A single step may need several frames of finger preparation.
   useEffect(() => {
@@ -2113,7 +2032,13 @@ export default function PlayerControls({
     const stepDelayMs = Math.max(80, Math.round((playbackFrames / 60) * 1000));
     playTimerRef.current = window.setInterval(() => {
       const s = stepRef.current;
-      if (s >= total) { setPlaying(false); return; }
+      if (s >= total) {
+        if (animatePlayback && world && world.cube === activeCube && world.hands?.isEnabled
+          && !isSquarePuzzle && !isIvy && !corner
+          && ((world.cube as import('./engine/nxn/cube').default).busy || world.hands.finishingPlayback)) return;
+        setPlaying(false);
+        return;
+      }
       if (!world || world.cube !== activeCube || world.puzzleKind !== puzzleKind || replayPendingRef.current) return;
       clearFrozen();
       const paired = hasWidePair(s);
@@ -2132,7 +2057,10 @@ export default function PlayerControls({
           const it = nxnItems[s];
           const cube = world.cube as import('./engine/nxn/cube').default;
           if (it.kind === 'move') cube.twister.twist(paired ? new TwistAction('r') : it.action, true, true);
-          if (cube.order === 4) restoreHandGrips(world, cube, nxnItems, nextStep);
+          if (pinchHand) {
+            restoreHandGrips(world, cube, nxnItems, nextStep);
+            world.hands?.bindCornerPinch(cube, nextStep, pinchHand);
+          } else if (cube.order === 4) restoreHandGrips(world, cube, nxnItems, nextStep);
           else if (it.kind === 'grip') world.hands?.regrip(it.grip, it.side);
         }
         world.dirty = true;
@@ -2164,6 +2092,7 @@ export default function PlayerControls({
         if (it.kind === 'grip') {
           if (cube.busy || world.hands?.waitForRegrip()) return;
           world.hands?.regrip(it.grip, it.side);
+          if (nextStep === nxnItems.length) world.hands?.finishAfterLastGrip();
           started = true;
         } else {
           // NxN twist(force=false) returns true even for a same-axis/same-face turn
@@ -2172,7 +2101,7 @@ export default function PlayerControls({
           if (cube.busy) return;
           // 前置就位:转动开始前指尖先到位(16ms 轮询幂等重入)。
           const action = paired ? new TwistAction('r') : it.action;
-          if (gateHandsReach(world, cube, action, it, nxnItems[nextStep], rightPinch ? { step: s } : undefined)) {
+          if (gateHandsReach(world, cube, action, it, followingItem(nextStep), pinchHand ? { hand: pinchHand, step: s } : undefined, nextStep)) {
             const problem = world.hands?.getMarkedMotionProblem();
             if (problem) { setHandPlaybackError(problem); setPlaying(false); }
             return;
@@ -2189,7 +2118,7 @@ export default function PlayerControls({
       if (playTimerRef.current) { window.clearInterval(playTimerRef.current); playTimerRef.current = null; }
       timing.frames = mapFrames(settings.speed);
     };
-  }, [active, showLesson, activeCube, engineReady, puzzleKind, playing, nxnItems, squareActions, ivyActions, cornerActions, corner, world, clearFrozen, playbackFrames, isSquarePuzzle, isIvy, settings.animatePlayback, settings.speed, hasWidePair, rightPinch]);
+  }, [active, showLesson, activeCube, engineReady, puzzleKind, playing, nxnItems, squareActions, ivyActions, cornerActions, corner, world, clearFrozen, playbackFrames, isSquarePuzzle, isIvy, settings.animatePlayback, settings.speed, hasWidePair, followingItem, pinchHand]);
 
   const replaceDrafts = async (nextSetup: string, nextAlg: string, restoreStep = 0) => {
     await restoreScramblePreview();
@@ -2304,10 +2233,15 @@ export default function PlayerControls({
       void copy(window.location.href);
       return;
     }
+    if (puzzleKind === 3 && onVariantSelect) {
+      const ref = currentAlg === algDraft ? selectedVariant?.ref ?? (!library.ready ? algRef : undefined) : undefined;
+      void copyWith(() => onCopyLink(currentSetup, currentAlg, marked ? htmlDraft : undefined, ref));
+      return;
+    }
     void copyWith(() => marked
       ? onCopyLink(currentSetup, currentAlg, htmlDraft)
       : onCopyLink(currentSetup, currentAlg));
-  }, [copy, copyWith, flushAlgCommit, onCopyLink, setupDraft, algDraft, marked, htmlDraft]);
+  }, [copy, copyWith, flushAlgCommit, onCopyLink, setupDraft, algDraft, marked, htmlDraft, puzzleKind, onVariantSelect, selectedVariant, library.ready, algRef]);
 
   const appendUserMove = useCallback((action: TwistAction | string, anchoredSetup?: { setup: string }) => {
     if (restorePreviewRef.current) {
@@ -2819,20 +2753,54 @@ export default function PlayerControls({
     )
     : null;
 
+  const caps = resolveCaps(puzzleKind, renderer);
+  const handLoad = useHandsLoadState(world, caps.supports.hands && settings.hands === true);
+  const skeletonVisible = caps.supports.handsSkeleton && settings.handsSkeleton === true;
+  const nailsVisible = !skeletonVisible && settings.showNails !== false;
   const hasTransformPanel = typeof puzzleKind === 'number' || puzzleKind === 'mirror' || puzzleKind === 'mirror2' || puzzleKind === 'sphere';
   const basicTools = <>
-    <button disabled={corner?.endAnchor === false || (marked || hasHandNotation(algDraft))} onClick={tool(invertForPuzzle)} title={t('取逆', 'Invert')}>{t('取逆', 'Invert')}</button>
+    <Tooltip content={t('键盘 / 鼠标快捷键(可自定义)', 'Keyboard / mouse shortcuts (customizable)')}>{tip => <button {...tip}
+      type="button"
+      className="sim-keymap-open-btn"
+      onClick={() => setKeymapOpen(true)}
+    >
+      {t('快捷键', 'Shortcuts')}
+    </button>}</Tooltip>
+    <ResetDefaultsButton
+      onReset={() => {
+        onSettingsChange(DEFAULT_SETTINGS);
+        getNativePgSoftwareView(twistyPlayerRef?.current)?.resetView?.();
+        if (world) resetWorldView(world, DEFAULT_SETTINGS);
+      }}
+      title={t('全部设置与视角恢复默认(不含快捷键)', 'Reset all settings & view to defaults (shortcuts unaffected)')}
+    />
+    <Tooltip content={t('取逆', 'Invert')}>{tip => <button {...tip} disabled={corner?.endAnchor === false || (marked || hasHandNotation(algDraft))} onClick={tool(invertForPuzzle)}>{t('取逆', 'Invert')}</button>}</Tooltip>
     {!isSquarePuzzle && !isIvy && !corner && !isTwistyMode && (
-      <button
+      <Tooltip content={t('展开所有括号并保留等价动作', 'Expand all groups into equivalent moves')}>{tip => <button {...tip}
         disabled={(marked || hasHandNotation(algDraft))}
         onClick={tool(flattenAlg)}
-        title={t('展开所有括号并保留等价动作', 'Expand all groups into equivalent moves')}
       >
         {t('去括号', 'Expand')}
-      </button>
+      </button>}</Tooltip>
     )}
-    {/* 消步:实时消步开关(默认开)。开 = 手势 / 键盘转动追加时自动合并 / 抵消重复转动,
-        并对当前解法消一次步;关 = 原样保留。取代原一次性「消步」按钮。 */}
+  </>;
+  const undoTool = (
+    <Tooltip content={t('撤销公式操作', 'Undo algorithm edit')}>{tip => <button {...tip} disabled={!canUndoEdit} type="button" onClick={() => {
+      if (!lastEdit) return;
+      void replaceDrafts(lastEdit.setup, lastEdit.alg, lastEdit.step);
+      setLastEdit(null);
+    }}>{t('撤销', 'Undo')}</button>}</Tooltip>
+  );
+  const endTools = <>
+    <Tooltip content={t('清空公式', 'Clear algorithm')}>{tip => <button {...tip} onClick={() => editDrafts(setupDraft, '')}><Eraser size={13} />{t('清空公式', 'Clear algorithm')}</button>}</Tooltip>
+    <Tooltip content={t('重置为还原态', 'Reset to solved')}>{tip => <button {...tip} type="button" onClick={() => editDrafts('', '')}>{t('重置', 'Reset')}</button>}</Tooltip>
+    <Tooltip content={t('复制本页链接(含打乱 / 解法)', 'Copy this page link (with scramble / solution)')}>{tip => <button {...tip}
+      onClick={handleCopyLink}
+      className={linkCopied ? 'sim-link-copied' : undefined}
+    >
+      {linkCopied ? <CopySuccessIcon size={13} /> : <Link2 size={13} />}
+      {linkCopied ? t('已复制', 'Copied') : t('复制链接', 'Copy link')}
+    </button>}</Tooltip>
     {!isIvy && (
       <Toggle
         label={t('消步', 'Reduce')}
@@ -2840,25 +2808,6 @@ export default function PlayerControls({
         onChange={setLiveReduce}
       />
     )}
-  </>;
-  const undoTool = (
-    <button disabled={!canUndoEdit} type="button" title={t('撤销公式操作', 'Undo algorithm edit')} onClick={() => {
-      if (!lastEdit) return;
-      void replaceDrafts(lastEdit.setup, lastEdit.alg, lastEdit.step);
-      setLastEdit(null);
-    }}>{t('撤销', 'Undo')}</button>
-  );
-  const endTools = <>
-    <button onClick={() => editDrafts(setupDraft, '')} title={t('清空公式', 'Clear algorithm')}><Eraser size={13} />{t('清空公式', 'Clear algorithm')}</button>
-    <button type="button" onClick={() => editDrafts('', '')} title={t('重置为还原态', 'Reset to solved')}>{t('重置', 'Reset')}</button>
-    <button
-      onClick={handleCopyLink}
-      className={linkCopied ? 'sim-link-copied' : undefined}
-      title={t('复制本页链接(含打乱 / 解法)', 'Copy this page link (with scramble / solution)')}
-    >
-      {linkCopied ? <CopySuccessIcon size={13} /> : <Link2 size={13} />}
-      {linkCopied ? t('已复制', 'Copied') : t('复制链接', 'Copy link')}
-    </button>
   </>;
 
   function renderPlaybackBar(lessonTransport?: LessonTransport) {
@@ -2878,7 +2827,7 @@ export default function PlayerControls({
     const speedControl = <div className="sim-playback-speed">
       <Slider label="TPS" value={settings.speed} onChange={speed => onSettingsChange({ ...settings, speed })} unit={UNIT_TPS} title={t('每秒转动步数', 'Turns per second')} />
     </div>;
-    const waitForHandStep = (pocket || puzzleKind === 4 || rightPinch) && settings.hands && settings.animatePlayback !== false;
+    const waitForHandStep = (pocket || puzzleKind === 4 || pinchHand || leftHandedA) && settings.hands && settings.animatePlayback !== false;
     const playbackBar = (
       <div className="sim-stage-controls">
         <PlaybackBar layout={compactPlayback ? 'wide' : 'balanced'}
@@ -2890,7 +2839,8 @@ export default function PlayerControls({
           onSkipStart={() => { setCaretChar(null); jumpToStep(0); }}
           onStepBack={waitForHandStep ? () => setPendingHandStep('back') : stepBack}
           onTogglePlay={handleTogglePlay}
-          onStepForward={waitForHandStep ? () => setPendingHandStep('forward') : stepForward}
+          onStepForward={waitForHandStep || is3x3 && settings.hands && settings.animatePlayback !== false
+            ? () => setPendingHandStep('forward') : stepForward}
           onSkipEnd={() => { setCaretChar(null); jumpToStep(totalSteps); }}
           {...(lessonTransport ?? {})}
           leading={compactPlayback ? undefined : speedControl}
@@ -2966,8 +2916,8 @@ export default function PlayerControls({
           },
           text: algDraft, elementRef: algElRef, spans: algHlSpans, error: algError,
           showOverlay: showAlgOverlay, autoSpace: algAutoSpace, onFocus: flushPendingScramble,
-          // Virtual-key presses refocus this textarea; only a direct click closes the keyboard.
-          onClick: () => setKbVariant(null),
+          // Keep notation keys in reach while selecting a different move.
+          onClick: () => setKbVariant(value => value === 'marks' ? value : null),
           onChange: (text) => { setAlgDraft(text); onAlgChange(text); },
           onCaretChange: handleCaretSync,
         }}
@@ -3051,18 +3001,18 @@ export default function PlayerControls({
         </>}
         notationControls={<>
           {puzzleKind === 'skewb' && skewbNotation && onSkewbNotationChange && (
-            <select
+            <Tooltip content={t('斜转记号:WCA (R/U/L/B) 或 Sarah (R/L/B/F 含 S H 宏)', 'Skewb notation: WCA (R/U/L/B) or Sarah (R/L/B/F with S/H macros)')}>{tip => <select {...tip}
               className="sim-player-mode"
               value={skewbNotation}
               onChange={(e) => onSkewbNotationChange(e.target.value as SkewbNotation)}
-              title={t('斜转记号:WCA (R/U/L/B) 或 Sarah (R/L/B/F 含 S H 宏)', 'Skewb notation: WCA (R/U/L/B) or Sarah (R/L/B/F with S/H macros)')}
+              aria-label={t('斜转记号:WCA (R/U/L/B) 或 Sarah (R/L/B/F 含 S H 宏)', 'Skewb notation: WCA (R/U/L/B) or Sarah (R/L/B/F with S/H macros)')}
             >
               <option value="wca">WCA</option>
               <option value="sarah">Sarah</option>
-            </select>
+            </select>}</Tooltip>
           )}
           {puzzleKind === 'kilominx' && onKilominxNotationChange && (
-            <select
+            <Tooltip content={t('计时器使用 csTimer 记号；切换时自动转换打乱与解法', 'The timer uses csTimer notation; switching converts both scramble and solution')}>{tip => <select {...tip}
               className="sim-player-mode"
               aria-label={t('二阶五魔方记号', 'Kilominx notation')}
               value={kilominxNotation}
@@ -3086,14 +3036,13 @@ export default function PlayerControls({
                 setAlgDraft(newAlg);
                 onKilominxNotationChange(next, newSetup, newAlg);
               }}
-              title={t('计时器使用 csTimer 记号；切换时自动转换打乱与解法', 'The timer uses csTimer notation; switching converts both scramble and solution')}
             >
               <option value="cstimer">csTimer</option>
               <option value="cubing">Twizzle</option>
-            </select>
+            </select>}</Tooltip>
           )}
           {isSquarePuzzle && (
-            <select
+            <Tooltip content={t('记号格式', 'Notation format')}>{tip => <select {...tip}
               className="sim-player-mode"
               value={squareFormat}
               onChange={(e) => {
@@ -3113,17 +3062,18 @@ export default function PlayerControls({
                 setAlgDraft(newAlg);
                 onAlgChange(newAlg);
               }}
-              title={t('记号格式', 'Notation format')}
+              aria-label={t('记号格式', 'Notation format')}
             >
               <option value="compact">{t('简化', 'Compact')}</option>
               <option value="wca">{isSq1 ? 'WCA' : t('标准', 'Standard')}</option>
-            </select>
+            </select>}</Tooltip>
           )}
         </>}
         algHelp={<>
+          {recognizeFormula && onVariantSelect && !algError && <SimFormulaMatch state={library} onSelect={onVariantSelect} dedicated={!!pinchHand || leftHandedA} />}
           {handPlaybackError ? <p className="sim-player-status" role="status">
             {stoppedItem?.kind === 'move' && <strong>
-              {t(`第 ${step + 1} 步`, `Step ${step + 1}`)} · {stoppedItem.action.value}{stoppedItem.push ? 'p' : ''}{stoppedItem.ftn !== undefined ? `[${stoppedItem.ftn}]` : ''}{' '}
+              {t(`第 ${step + 1} 步`, `Step ${step + 1}`)} {stoppedItem.action.value}{stoppedItem.push ? 'p' : ''}{stoppedItem.ftn !== undefined ? `[${stoppedItem.ftn}]` : ''}{' '}
             </strong>}
             {stoppedPush && <>{t(stoppedPush.label[0], stoppedPush.label[1])}{' '}</>}
             {handPlaybackError === 'model-unavailable'
@@ -3131,8 +3081,8 @@ export default function PlayerControls({
               : handPlaybackError === 'invalid-start'
               ? tr('当前手指未能到达标记要求的接触位置，已停在这一步。', 'The finger could not reach the required contact position. Playback stopped at this move.')
               : stoppedPush
-                ? t('这个推法需要双手中握，且该步只带推法后缀。', 'This push requires both hands in home grip and a move marked only with p.')
-              : tr('当前握姿还没有适合这一步标记的手部动作。可调整握姿或标记后继续。', 'No hand gesture is available for this mark in the current grip. Adjust the grip or mark to continue.')}
+                ? t('这个推法需要双手中起手，且该步只带推法后缀。', 'This push requires both hands in home grip and a move marked only with p.')
+              : tr('当前起手还没有适合这一步标记的手部动作。可调整起手或标记后继续。', 'No hand gesture is available for this mark in the current grip. Adjust the grip or mark to continue.')}
             {' '}<button type="button" className="skewb-guide-restore" onClick={() => {
               world?.setHandsWanted(false);
               onSettingsChange({ ...settings, hands: false });
@@ -3145,73 +3095,70 @@ export default function PlayerControls({
               onRestore={restoreFromDemo}
             />
           )}
-          {active && engineReady && lessonSlot && mountLesson && onLessonActive && handMarkup && isPushOrder(puzzleKind) && (
-            <FingerNotationGuide key={puzzleKind} order={puzzleKind} selectedPush={stoppedPush?.token ?? selectedPush}
-              stage={lessonSlot} mountView={mountLesson} rate={simSpeedToTps(settings.speed)}
-              renderPlaybackBar={renderPlaybackBar} onActive={onLessonActive}
-              onOpen={() => { setPendingHandStep(null); setPlaying(false); }} />
-          )}
         </>}
       />
 
-      {active && !showLesson && renderPlaybackBar()}
-
-      {/* 键盘行:左 = 两个虚拟键盘开关(toggle,点亮 = 展开),右 = 「快捷键」「恢复默认设置」
-          动作按钮(带文字,免得和左侧键盘图标混淆)。竖线分隔两组。twisty 拼图无虚拟键盘,
-          只剩右侧两个动作按钮(与原设置区位置时行为一致)。 */}
       <div className="sim-keyboard-section">
-        <div className="sim-keyboard-switcher">
+        <div className="sim-input-toolbar">
           {!isTwistyMode && (
             <div className="sim-keyboard-toggles">
-              <button
+              <Tooltip content={t('解法虚拟键盘', 'Alg virtual keyboard')}>{tip => <button {...tip}
                 type="button"
                 className={'vkb-toggle' + (kbVariant === 'alg' ? ' active' : '')}
                 onClick={() => setKbVariant((v) => (v === 'alg' ? null : 'alg'))}
-                title={t('解法虚拟键盘', 'Alg virtual keyboard')}
                 aria-label={t('解法虚拟键盘', 'Alg virtual keyboard')}
                 aria-pressed={kbVariant === 'alg'}
               >
-                <Keyboard size={14} />
-              </button>
-              <button
+                <span>{t('公式', 'Alg')}</span>
+                <Keyboard size={20} />
+              </button>}</Tooltip>
+              <Tooltip content={t('按键映射键盘(点击 = 转魔方)', 'Keymap keyboard (click = twist cube)')}>{tip => <button {...tip}
                 type="button"
                 className={'vkb-toggle' + (kbVariant === 'qwerty' ? ' active' : '')}
                 onClick={() => setKbVariant((v) => (v === 'qwerty' ? null : 'qwerty'))}
-                title={t('按键映射键盘(点击 = 转魔方)', 'Keymap keyboard (click = twist cube)')}
                 aria-label={t('按键映射键盘', 'Keymap keyboard')}
                 aria-pressed={kbVariant === 'qwerty'}
               >
-                <Grid3x3 size={14} />
-              </button>
+                <span>{t('键位', 'Keys')}</span>
+                <Grid3x3 size={20} />
+              </button>}</Tooltip>
+              <Tooltip content={t('指法记号键盘', 'Finger notation keyboard')}>{tip => <button {...tip}
+                type="button" className={'vkb-toggle' + (kbVariant === 'marks' ? ' active' : '')}
+                aria-label={t('指法记号键盘', 'Finger notation keyboard')}
+                aria-pressed={kbVariant === 'marks'} onPointerDown={event => event.preventDefault()}
+                onClick={() => {
+                  if (kbVariant !== 'marks') {
+                    setPlaying(false);
+                    const el = algElRef.current;
+                    if (el && el.selectionStart === el.selectionEnd && highlightRange) setCaretChar(highlightRange[0]);
+                  }
+                  setKbVariant(value => value === 'marks' ? null : 'marks');
+                }}>
+                <span>{t('指法', 'Marks')}</span>
+                <PencilLine size={20} />
+              </button>}</Tooltip>
             </div>
           )}
-          {!isTwistyMode && <span className="sim-kb-sep" aria-hidden />}
-          <button
-            type="button"
-            className="sim-keymap-open-btn"
-            onClick={() => setKeymapOpen(true)}
-            title={t('键盘 / 鼠标快捷键(可自定义)', 'Keyboard / mouse shortcuts (customizable)')}
-          >
-            {t('快捷键', 'Shortcuts')}
-          </button>
-          <ResetDefaultsButton
-            onReset={() => {
-              onSettingsChange(DEFAULT_SETTINGS);
-              getNativePgSoftwareView(twistyPlayerRef?.current)?.resetView?.();
-              if (world) resetWorldView(world, DEFAULT_SETTINGS);
-            }}
-            title={t('全部设置与视角恢复默认(不含快捷键)', 'Reset all settings & view to defaults (shortcuts unaffected)')}
-          />
+          {caps.supports.hands && <>
+            <Toggle label={t('手指', 'Hands')} value={settings.hands === true} onChange={(v) => onSettingsChange({ ...settings, hands: v })} />
+            {settings.hands && <>
+              <Toggle label={t('指甲', 'Nails')} value={nailsVisible} disabled={skeletonVisible} onChange={(v) => onSettingsChange({ ...settings, showNails: v })} />
+              {nailsVisible && <NailColorSelect color={settings.nailColor} t={t}
+                onChange={nailColor => onSettingsChange({ ...settings, nailColor })} />}
+              {puzzleKind === 3 && <Toggle label={t('全身人物', 'Full body')} value={settings.fullBody === true} onChange={(v) => onSettingsChange({ ...settings, fullBody: v })} />}
+              {caps.supports.handsSkeleton && <Toggle label={t('骨架线条', 'Skeleton overlay')} value={settings.handsSkeleton} onChange={(v) => onSettingsChange({ ...settings, handsSkeleton: v })} />}
+            </>}
+          </>}
         </div>
-        {!isTwistyMode && kbVariant === 'alg' && (
+        {caps.supports.hands && settings.hands && (
+          <HandModelStatus handLoad={handLoad} fullBody={puzzleKind === 3 && settings.fullBody === true}
+            onRetry={() => world?.hands?.retryLoad()} t={t} />
+        )}
+        {!isTwistyMode && (kbVariant === 'alg' || kbVariant === 'marks') && (
           <CubeVirtualKeyboard
             pocket={pocket}
             target={algElRef}
-            onMarksOpen={() => {
-              setPlaying(false);
-              const el = algElRef.current;
-              if (el && el.selectionStart === el.selectionEnd && highlightRange) setCaretChar(highlightRange[0]);
-            }}
+            layout={kbVariant === 'marks' ? 'marks' : 'moves'}
             getPushSuffix={handMarkup && isPushOrder(puzzleKind) ? () => {
               const el = algElRef.current;
               if (!el) return null;
@@ -3245,6 +3192,15 @@ export default function PlayerControls({
         )}
       </div>
 
+      {active && engineReady && lessonSlot && mountLesson && onLessonActive && handMarkup && isPushOrder(puzzleKind) && (
+        <FingerNotationGuide key={puzzleKind} order={puzzleKind} selectedPush={stoppedPush?.token ?? selectedPush}
+          stage={lessonSlot} mountView={mountLesson} rate={simSpeedToTps(settings.speed)}
+          renderPlaybackBar={renderPlaybackBar} onActive={onLessonActive}
+          onOpen={() => { setPendingHandStep(null); setPlaying(false); }} />
+      )}
+
+      {active && !showLesson && renderPlaybackBar()}
+
       <section className="sim-alg-tools" aria-label={t('公式操作', 'Algorithm tools')}>
       <div className="sim-player-tools">
         {hasTransformPanel ? (
@@ -3273,8 +3229,8 @@ export default function PlayerControls({
           />
         ) : <>
           {basicTools}
-          {!isSquarePuzzle && !isTwistyMode && corner?.cubeMirrors !== false && <button onClick={tool((s) => mirrorAlg(s, 'M'))} title={t('Mirror M (L↔R)', 'Mirror M (L↔R)')} aria-label="Mirror M"><FlipHorizontal2 size={13} /></button>}
-          {!isSquarePuzzle && !isTwistyMode && corner?.cubeMirrors !== false && <button onClick={tool((s) => mirrorAlg(s, 'S'))} title={t('Mirror S (F↔B)', 'Mirror S (F↔B)')} aria-label="Mirror S"><FlipVertical2 size={13} /></button>}
+          {!isSquarePuzzle && !isTwistyMode && corner?.cubeMirrors !== false && <Tooltip content={t('Mirror M (L↔R)', 'Mirror M (L↔R)')}>{tip => <button {...tip} onClick={tool((s) => mirrorAlg(s, 'M'))} aria-label="Mirror M"><FlipHorizontal2 size={13} /></button>}</Tooltip>}
+          {!isSquarePuzzle && !isTwistyMode && corner?.cubeMirrors !== false && <Tooltip content={t('Mirror S (F↔B)', 'Mirror S (F↔B)')}>{tip => <button {...tip} onClick={tool((s) => mirrorAlg(s, 'S'))} aria-label="Mirror S"><FlipVertical2 size={13} /></button>}</Tooltip>}
           {undoTool}
           {endTools}
         </>}
@@ -3283,6 +3239,7 @@ export default function PlayerControls({
       </div>
 
       <SimAppearancePanel
+        handLoad={handLoad}
         open={appearanceOpen}
         onToggle={onAppearanceToggle}
         world={world}
@@ -3338,7 +3295,7 @@ function SimQwertyKeypad({
                 }}
               >
                 <span className="sim-key-label">{keyLabel(code)}</span>
-                <span className="sim-key-move">{m ? displayMove(m) : '·'}</span>
+                <span className="sim-key-move">{m ? displayMove(m) : ''}</span>
               </button>
             );
           })}

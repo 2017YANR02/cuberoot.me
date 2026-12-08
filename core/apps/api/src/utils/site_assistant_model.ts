@@ -386,7 +386,7 @@ export function createAssistantModel(config: AssistantConfig, fetcher: typeof fe
           ? { thinking: { type: thinking ? 'enabled' : 'disabled' }, ...(thinking ? { reasoningEffort: options.effort } : {}) }
           // Keep JSON mode on the wire, then validate the compatible response
           // below. SDK eager JSON parsing cannot handle the provider's fences.
-          : { enable_thinking: thinking, ...(!nativeQwenTools || structured ? { response_format: { type: 'json_object' } } : {}), ...(qwenThinking ? { preserve_thinking: false, ...(thinking ? { thinking_budget: options.effort==='low'?1024:4096, max_completion_tokens: 8192 } : {}) } : {}) } },
+          : { enable_thinking: thinking, ...((!options.scenarioProse || options.requireStructuredAnswer === true) && (!nativeQwenTools || structured) ? { response_format: { type: 'json_object' } } : {}), ...(qwenThinking ? { preserve_thinking: false, ...(thinking ? { thinking_budget: options.effort==='low'?1024:4096, max_completion_tokens: 8192 } : {}) } : {}) } },
       };
       const fingerprint=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
       const recordUsage = recordAssistantModel(config.model, thinking, openai ? 'https://api.openai.com' : origin, {

@@ -1,12 +1,124 @@
+import { Euler, MathUtils, Quaternion, Vector3 } from 'three';
+import { segmentAxialRotation, type HandModel } from './handModel';
 import { sampleFingerPose } from './markedFingerMotion';
 import {
-  markedRingNail, markedRingApproach, downRing, backRing, ringPad, relayRing, relayPinky, downApproach, backApproach, padApproach, relayRingApproach,
+  threePinkyHandoff, markedRingNail, markedRingApproach, downRing, backRing, ringPad, relayRing, relayPinky, downApproach, backApproach, padApproach, relayRingApproach,
   padReturn, relayPinkyApproach, relayPinkyReturn, relayGrip,
 } from './middleSlicePoses';
 
 export const M_RELAY_SHIFT = { x: 36, y: 34 };
-// Contact windows are measured in actual three-layer turn degrees.
+// Both single strokes unload at 70°. Only M′ transfers to the nail.
 export const M_SINGLE = { rollStart: 54, nail: 60, release: 70 } as const;
+// Parent-space axes for the left home grip. The index and thumb keep their
+// original support points while the two free fingers give the ring clearance.
+const middleClearanceAxis = new Vector3(-.227366, .953467, .198002).normalize();
+const pinkyClearanceAxis = new Vector3(-.860973, .312854, .401059).normalize();
+const backPinkyClearanceAxis = new Vector3(.077634, -.01691, -.036708).normalize();
+const clearanceRotation = new Quaternion();
+
+export function clearSingleMNeighbors(model: HandModel, degrees: number, reach: number) {
+  const { middle, pinky } = model.fingers;
+  const start = reach * (1 - MathUtils.smoothstep(degrees, 4, 12));
+  if (start) pinky.root.quaternion.premultiply(clearanceRotation.setFromAxisAngle(pinkyClearanceAxis, -MathUtils.degToRad(7) * start));
+  const passage = reach * MathUtils.smoothstep(degrees, 29, 43) * (1 - MathUtils.smoothstep(degrees, M_SINGLE.release + 1, 82));
+  if (passage && middle.meta) middle.meta.quaternion.premultiply(clearanceRotation.setFromAxisAngle(middleClearanceAxis, .06103 * passage));
+}
+
+/** The unloaded little finger clears the B7 sweep once and stays clear through withdrawal. */
+export function clearReverseMPinky(model: HandModel, reach: number, recovery: number) {
+  const weight = MathUtils.smoothstep(reach, 0, 1) * MathUtils.smoothstep(recovery, .1, .45);
+  model.fingers.pinky.root.quaternion.premultiply(clearanceRotation.setFromAxisAngle(
+    backPinkyClearanceAxis, MathUtils.degToRad(6) * weight));
+}
+
+// Local MCP flexion and spread keep the loaded pad inside the rotating U1
+// sticker. PIP and DIP keep the hinge-limited pose of the underlying sweep.
+const middleRelayPad = [
+  [81, 0.00000, 0.00000],
+  [88.5, -0.050, 0.052],
+  [90, -0.064, 0.064],
+  [90.15, -0.061, 0.061],
+  [90.3, -0.05616, 0.05656],
+  [90.55, -0.05524, 0.04765],
+  [90.8, -0.04779, 0.03561],
+  [90.95, -0.04903, 0.03073],
+  [91.8, -0.05117, 0.03297],
+  [92, -0.04937, 0.03112],
+  [93, -0.05574, 0.03481],
+  [99, -0.04627, 0.03086],
+  [101, -0.05020, 0.03207],
+  [101.7, -0.04670, 0.03581],
+  [102.1, -0.04302, 0.03006],
+  [102.5, -0.04015, 0.03065],
+  [103, -0.04109, 0.02817],
+  [103.65, -0.04397, 0.03244],
+  [104, -0.04467, 0.03041],
+  [105, -0.03244, 0.03070],
+  [107, -0.01934, 0.02828],
+  [109, -0.01383, 0.02613],
+  [110, -0.00827, 0.02383],
+  [114, -0.00118, 0.01881],
+  [129, 0.02188, -0.00162],
+  [130, 0.02534, -0.00432],
+  [135, 0.03191, -0.00902],
+  [138, 0.03782, -0.02017],
+  [141, 0.03353, -0.02201],
+  [145, 0.03447, -0.02768],
+  [146, 0.03697, -0.03371],
+  [160, 0.03573, -0.04806],
+  [167, 0.03355, -0.05050],
+  [168, 0.03171, -0.04531],
+  [169, 0.03069, -0.04355],
+  [180, 0.02202, -0.03124],
+] as const;
+
+// The inner slice brings a corner past the loaded ring twice. Preserve its
+// pad contact with B7 while the nail edge clears that corner.
+const ringCornerClearance = [
+  [24.05, 0, 0], [24.25, .003, -.0225], [24.52, .003, -.0225], [24.75, 0, 0],
+  [40.25, 0, 0], [40.5, -.003, -.012], [40.78, -.003, -.012], [41.1, 0, 0],
+] as const;
+
+export function seatMiddleRelay(model: HandModel, degrees: number, reach: number, recovery: number) {
+  if (degrees > 24.05 && degrees < 24.75 || degrees > 40.25 && degrees < 41.1) {
+    const [flex, spread] = sampleFingerPose(ringCornerClearance, degrees, .08);
+    model.fingers.ring.root.rotateY(flex);
+    model.fingers.ring.root.rotateZ(spread);
+  }
+  const root = model.fingers.pinky.root;
+  // Open a lane while the ring seats, then advance from that same pose.
+  const pass = MathUtils.smootherstep(reach, 0, 1) * (1 - MathUtils.smootherstep(degrees, 50, 68));
+  if (pass) root.rotateZ(-.18 * pass);
+  if (degrees <= middleRelayPad[0][0]) return;
+  const [flex, spread] = sampleFingerPose(middleRelayPad, degrees, .75);
+  const load = MathUtils.smootherstep(recovery, 0, 1);
+  root.rotateY(flex * load);
+  root.rotateZ(spread * load);
+}
+
+const ringAngles = new Euler(0, 0, 0, 'YZX');
+const relativeTip = new Quaternion();
+const ringBend = new Quaternion();
+const tipAxis = new Vector3();
+const maxTipCorrection = MathUtils.degToRad(10);
+
+/** Keep the nail facing with the resting grip as the shaft swings. The fitted
+ * chain supplies the stroke. Only residual axial roll is removed, about the
+ * actual distal bone so its length and fingertip endpoint stay fixed. */
+export function steadySingleMRing(model: HandModel) {
+  const finger = model.fingers.ring;
+  if (!finger.tipOffset || !finger.meta) return;
+  const [, mcpFlex, pipFlex, dipFlex, splay, twist] = downApproach[0];
+  relativeTip.copy(finger.rootBase)
+    .multiply(ringBend.setFromEuler(ringAngles.set(twist, -mcpFlex, splay, 'YZX')))
+    .multiply(ringBend.setFromEuler(ringAngles.set(0, -pipFlex - dipFlex, 0, 'YZX')))
+    .invert().multiply(finger.meta.quaternion).multiply(finger.root.quaternion)
+    .multiply(finger.mid.quaternion).multiply(finger.tip.quaternion);
+  tipAxis.copy(finger.tipOffset).normalize();
+  const roll = segmentAxialRotation(relativeTip, tipAxis) ?? 0;
+  finger.tip.rotateOnAxis(tipAxis, -MathUtils.clamp(roll, -maxTipCorrection, maxTipCorrection));
+}
+
 // The four-layer inner sweep has a different reach.
 export const FOUR_INNER_ROLL = { startDegrees: 19, endDegrees: 49 } as const;
 export const MARKED_M_RELEASE = 42;
@@ -23,8 +135,23 @@ function smooth(value: number) {
 // stroke. Allocate time to both layer travel and ring-joint travel so the
 // short pad-to-nail roll gets enough frames within the same formula beat.
 const singleTiming = {
-  threeDown: [[0, 0], [.088, 2.25], [.176, 6.25], [.213, 11.25], [.3, 26.5], [.392, 31.25], [.476, 37.75], [.554, 49], [.655, 56], [.749, 65.5], [.8, 69], [.85, 71], [.919, 79], [1, 90]],
-  threeBack: [[0, 0], [.059, 2.75], [.122, 7.5], [.203, 20.25], [.287, 29.75], [.4, 35.25], [.584, 39.5], [.72, 47], [.812, 63], [.925, 78], [1, 90]],
+  // Give the nail time to pass the stationary little finger at the start.
+  threeMarked: [
+    [0, 0], [0.001674, 0.5894], [0.006587, 1.1302], [0.025483, 1.5857], [0.039143, 1.7992], [0.055394, 1.8511],
+    [0.074074, 2.2224], [0.118076, 2.7732], [0.143073, 3.2624], [0.169852, 3.5454], [0.228107, 8.774], [0.259259, 12.4037],
+    [0.291545, 15.64], [0.324803, 18.6878], [0.358871, 23.138], [0.393586, 28.0475], [0.428787, 32.855], [0.464313, 37.5576],
+    [0.5, 42.5817], [0.535687, 43.6067], [0.571213, 45.1096], [0.606414, 46.8047], [0.641129, 48.7503], [0.675197, 50.8922],
+    [0.708455, 53.2899], [0.771893, 59.0098], [0.801749, 61.9859], [0.830148, 65.1817], [0.856927, 68.4695], [0.904978, 74.1494],
+    [0.925926, 76.8047], [0.944606, 79.7046], [0.960857, 82.4823], [0.998326, 89.4076], [1, 90],
+  ],
+  threeDown: [[0, 0], [.08, 2.1], [.12, 3.8], [.15, 5.3], [.18, 7.1], [.2, 8.7], [.23, 12.2], [.26, 17.7], [.3, 24.5], [.32, 26.8], [.392, 31.25], [.476, 37.75], [.554, 49], [.655, 56], [.749, 65.5], [.8, 69], [.85, 71], [.919, 79], [1, 90]],
+  threeBack: [
+    [0, 0], [0.001674, 0.1568], [0.039143, 1.8768], [0.055394, 2.7927], [0.095022, 5.1741], [0.118076, 6.9255],
+    [0.143073, 10.6003], [0.169852, 15.8585], [0.198251, 21.0764], [0.228107, 25.8549], [0.259259, 29.3573], [0.291545, 32.5448],
+    [0.324803, 35.374], [0.393586, 37.1961], [0.428787, 38.7284], [0.464313, 39.7198], [0.5, 41.3177], [0.535687, 43.389],
+    [0.571213, 45.3318], [0.606414, 48.6935], [0.675197, 57.2552], [0.740741, 64.086], [0.771893, 67.1048], [0.830148, 73.5178],
+    [0.904978, 82.0665], [0.925926, 84.2575], [0.944606, 86.1303], [0.993413, 89.3836], [0.998326, 89.7291], [1, 90],
+  ],
   fourDown: [[0, 0], [.208, 40.25], [.307, 52], [.355, 54.5], [.53, 59], [.571, 61], [.604, 63.75], [.675, 74.5], [.765, 84.25], [.959, 88], [1, 90]],
   fourBack: [[0, 0], [.192, 6.25], [.282, 15.5], [.356, 26.25], [.399, 29.5], [.644, 36], [.694, 39], [.788, 49.75], [1, 90]],
 } as const;
@@ -42,8 +169,9 @@ const relayTiming = [
   [0.96689, 168], [0.98123, 172], [0.99145, 176], [1.0, 180],
 ] as const;
 
-export function middleSliceTiming(order: number, direction: number, relay = false): (progress: number) => number {
-  const curve = relay ? relayTiming : order === 3 ? direction > 0 ? singleTiming.threeBack : singleTiming.threeDown
+export function middleSliceTiming(order: number, direction: number, stroke: 'single' | 'relay' | 'markedNail' = 'single'): (progress: number) => number {
+  const relay = stroke === 'relay';
+  const curve = stroke === 'markedNail' ? singleTiming.threeMarked : relay ? relayTiming : order === 3 ? direction > 0 ? singleTiming.threeBack : singleTiming.threeDown
     : direction > 0 ? singleTiming.fourBack : singleTiming.fourDown;
   return progress => {
     const t = relay ? progress : smooth(progress);
@@ -77,7 +205,8 @@ export function middleSlicePose(style: MiddleSliceStyle, second: boolean, relay:
     const start = Math.min(arc, 90);
     return sampleFingerPose(rows, start + (rows[rows.length - 1][0] - start) * (1 - recovery));
   }
-  let pose = second && degrees < 90 ? sampleFingerPose(relayPinkyApproach, degrees) : sampleFingerPose(rows, arc);
+  const contactWindow = order === 3 && second && arc <= 9 ? threePinkyHandoff : rows;
+  let pose = second && degrees < 90 ? sampleFingerPose(relayPinkyApproach, degrees) : sampleFingerPose(contactWindow, arc);
   if (reach < 1) {
     if (second) {
       pose = pose.map((value, i) => home[i] + smooth(reach) * (value - home[i]));

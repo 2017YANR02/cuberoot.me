@@ -108,7 +108,7 @@ describe('sim playback across active cube changes', () => {
   }
 
   function button(label: string) {
-    const button = host.querySelector<HTMLButtonElement>(`button[aria-label="${label}"], button[title="${label}"]`);
+    const button = Array.from(host.querySelectorAll('button')).find(el => (el.getAttribute('aria-label') ?? el.textContent?.trim()) === label) ?? null;
     expect(button, label).not.toBeNull();
     return button!;
   }
@@ -125,6 +125,23 @@ describe('sim playback across active cube changes', () => {
     expect(host.querySelector<HTMLTextAreaElement>('textarea[placeholder="Scramble"]')?.value).toBe('R');
     expect(host.querySelector<HTMLTextAreaElement>('textarea[placeholder="Solution"]')?.value).toBe('U F');
   }
+
+  it.each([
+    ['dino', 'UFR', 'DFL'], ['redi', 'F', 'l'], ['rex', 'UBL', 'DBR'],
+  ] as const)('uses %s notation in the editor, playback timeline and algorithm tools', async (kind, a, b) => {
+    await mount(kind);
+    const input = host.querySelector<HTMLTextAreaElement>('textarea[placeholder="Solution"]')!;
+    const timeline = host.querySelector<HTMLInputElement>('input[aria-label="Scrub playback"]')!;
+    await act(async () => publishAlg(`${a} ${b} ${b}' ${a}`));
+    expect(timeline.max).toBe('4');
+    await act(async () => button('Invert').click());
+    expect(input.value).toBe(`${a}' ${b} ${b}' ${a}'`);
+    const reduce = host.querySelector<HTMLButtonElement>('button[aria-label="Reduce"]')!;
+    if (reduce.getAttribute('aria-checked') === 'true') await act(async () => reduce.click());
+    await act(async () => reduce.click());
+    expect(input.value).toBe(a);
+    expect(timeline.max).toBe('1');
+  });
 
   it.each([
     [true, "R M'", 2, 'r'],
@@ -210,7 +227,7 @@ describe('sim playback across active cube changes', () => {
           .find(element => element.textContent === 'Undo')!;
         undo.click();
       } else {
-        button('Undo algorithm edit').click();
+        button('Undo').click();
       }
     });
     expectTextPreserved();
@@ -280,12 +297,12 @@ describe('sim playback across active cube changes', () => {
     expect(host.querySelector<HTMLTextAreaElement>('#sim-setup')?.value).toBe('R');
     expect(host.querySelector<HTMLTextAreaElement>('#sim-alg')?.value).toBe('');
     expectState('R');
-    await act(async () => button('Undo algorithm edit').click());
+    await act(async () => button('Undo').click());
     expectTextPreserved();
     expectState('R U');
-    await act(async () => button('Reset to solved').click());
+    await act(async () => button('Reset').click());
     expectState('');
-    await act(async () => button('Undo algorithm edit').click());
+    await act(async () => button('Undo').click());
     expectTextPreserved();
     expectState('R U');
   });

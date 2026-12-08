@@ -394,8 +394,8 @@ export function renderSkewbPyramidSvgParametric(
   ] as [number, number]);
 
   const out: string[] = [];
-  out.push(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${fmt(vw)} ${fmt(vh)}">`);
-  out.push('<style>polygon{stroke:#000;stroke-width:0.5;stroke-linejoin:round}</style>');
+  // Inline SVG shares the page stylesheet. Keep the stroke on this SVG subtree.
+  out.push(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${fmt(vw)} ${fmt(vh)}" stroke="#000" stroke-width="0.5" stroke-linejoin="round">`);
   for (const [stickerKey, vertexIdx] of POLYGONS) {
     const idx = STICKER_TO_MY_INDEX[stickerKey];
     if (!idx) continue;

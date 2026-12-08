@@ -8,6 +8,7 @@
  *    截图能力覆盖菜单里的所有拼图,不随图像面板的 spec 渲染器支持面收窄。
  */
 
+import { Tooltip } from '@/components/Tooltip';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Camera, Film } from '@app-foundation/icons/lucide';
 import { useTranslation } from 'react-i18next';
@@ -253,27 +254,25 @@ export default function SimCaptureGroup({ simBridge }: { simBridge: SimBridge })
         <button type="button" className="vc-btn" onClick={snapshot}>
           <Camera size={14} /> {t('截图', 'Snapshot')}
         </button>
-        <button
+        <Tooltip content={t('把当前画面(含动画停帧)导出为矢量 SVG', 'Export the current frame (incl. mid-animation) as vector SVG')}>{tip => <button {...tip}
           type="button"
           className="vc-btn"
           onClick={svgSnapshot}
-          title={t('把当前画面(含动画停帧)导出为矢量 SVG', 'Export the current frame (incl. mid-animation) as vector SVG')}
         >
           <Camera size={14} /> {t('截图 SVG', 'SVG')}
-        </button>
-        <button
+        </button>}</Tooltip>
+        <Tooltip content={!hasVideoSource
+            ? t('当前渲染方式暂不支持视频导出', 'Video export is not available for the current renderer')
+            : !canRecord
+            ? t('解法为空, 无可导出动画', 'Alg is empty — nothing to record')
+            : t('导出 mp4 1080p:离线渲染当前解法动画', 'Export mp4 1080p: offline render of the solution animation')}>{tip => <span {...tip} tabIndex={!canRecord ? 0 : undefined}><button
           type="button"
           className="vc-btn"
           onClick={startExport}
           disabled={!canRecord || exporting}
-          title={!hasVideoSource
-            ? t('当前渲染方式暂不支持视频导出', 'Video export is not available for the current renderer')
-            : !canRecord
-            ? t('解法为空, 无可导出动画', 'Alg is empty — nothing to record')
-            : t('导出 mp4 1080p:离线渲染当前解法动画', 'Export mp4 1080p: offline render of the solution animation')}
         >
           <Film size={14} /> {t('录制 MP4', 'Record MP4')}
-        </button>
+        </button></span>}</Tooltip>
       </div>
 
       {exporting && progress && (

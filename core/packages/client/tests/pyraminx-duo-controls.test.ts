@@ -73,8 +73,8 @@ describe('Pyraminx Duo player controls', () => {
   }
 
   function button(label: string) {
-    const element = host.querySelector<HTMLButtonElement>(`button[aria-label="${label}"], button[title="${label}"]`);
-    expect(element, label).not.toBeNull();
+    const element = Array.from(host.querySelectorAll('button')).find(el => (el.getAttribute('aria-label') ?? el.textContent?.trim()) === label);
+    expect(element, label).toBeDefined();
     return element!;
   }
 

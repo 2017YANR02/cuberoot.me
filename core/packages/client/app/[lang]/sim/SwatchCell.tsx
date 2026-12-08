@@ -1,3 +1,4 @@
+import { usePopoverPosition } from '@cuberoot/timer-ui/popover-position';
 import { Tooltip } from '@/components/Tooltip';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pipette } from '@app-foundation/icons/lucide';
@@ -5,17 +6,19 @@ import { usePanelClamp } from '@/hooks/usePanelClamp';
 
 /** 模拟器共用色块下拉:trigger 显当前色,面板列出色块选项。 */
 export function SwatchPopup({
-  trigger, title, children, className,
+  trigger, title, children, className, floating = false,
 }: {
   trigger: ReactNode;
   title: string;
   children: (close: () => void) => ReactNode;
   className?: string;
+  floating?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
-  usePanelClamp(open, panelRef);
+  usePanelClamp(open && !floating, panelRef);
+  const position = usePopoverPosition({ open: open && floating, triggerRef: ref, panelRef, contentKey: title });
   useEffect(() => {
     if (!open) return;
     const onDoc = (e: PointerEvent) => {
@@ -35,7 +38,10 @@ export function SwatchPopup({
       >
         {trigger}
       </button>}</Tooltip>
-      {open && <div ref={panelRef} className="sim-color-select-panel">{children(() => setOpen(false))}</div>}
+      {open && <div ref={panelRef} className="sim-color-select-panel" popover={floating ? 'manual' : undefined}
+        style={floating ? position : undefined} onKeyDown={event => {
+          if (event.key === 'Escape') { setOpen(false); ref.current?.querySelector('button')?.focus(); }
+        }}>{children(() => setOpen(false))}</div>}
     </div>
   );
 }
@@ -64,7 +70,7 @@ export default function SwatchCell({
   const cls = 'sim-swatch' + (active ? ' active' : '');
   if (onPick) {
     return (
-      <label className={cls} title={title}>
+      <Tooltip content={title ?? ''}>{tip => <label {...tip} className={cls}>
         {labelEl}
         <input
           type="color"
@@ -74,13 +80,13 @@ export default function SwatchCell({
           aria-label={title}
         />
         {boxEl}
-      </label>
+      </label>}</Tooltip>
     );
   }
   return (
-    <button type="button" className={cls} onClick={onClick} title={title} aria-label={title}>
+    <Tooltip content={title ?? ''}>{tip => <button {...tip} type="button" className={cls} onClick={onClick} aria-label={title}>
       {labelEl}
       {boxEl}
-    </button>
+    </button>}</Tooltip>
   );
 }

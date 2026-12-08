@@ -34,7 +34,10 @@
 .grip-atlas h2 { font-size: 1rem; margin: 0 0 .65rem; }
 .grip-atlas-selects { margin-bottom: 1.5rem; }
 .grip-atlas-selects label { font-size: .875rem; }
-.grip-atlas-button, .grip-atlas-select {
+.grip-atlas-order { display: flex; align-items: center; gap: .5rem; margin-bottom: .75rem; }
+.grip-atlas-selects .compact-select { width: 100%; min-width: 0; }
+.grip-atlas .grip-atlas-select { width: 100%; min-height: 2.45rem; padding: .35rem .65rem; border-radius: .45rem; }
+.grip-atlas-button {
   font: inherit;
   color: inherit;
   background: var(--background);
@@ -44,7 +47,7 @@
   padding: .35rem .65rem;
   cursor: pointer;
 }
-.grip-atlas-button:hover:not(:disabled), .grip-atlas-select:hover { border-color: var(--border-strong); }
+.grip-atlas-button:hover:not(:disabled) { border-color: var(--border-strong); }
 .grip-atlas-button[aria-pressed="true"] { background: var(--foreground); color: var(--background); }
 .grip-atlas-button:disabled { opacity: .5; cursor: default; }
 .grip-atlas-controls span { margin-inline-start: auto; font-variant-numeric: tabular-nums; }

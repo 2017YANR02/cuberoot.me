@@ -976,6 +976,18 @@ async function executeDataTool(call: Exclude<AssistantToolCall, {tool:'pages'|'n
         ? label(`${title}的${rankLabel}见表，按最近导入的 WCA 个人最佳成绩统计。空缺表示没有对应名次。`, `${title} · ${rankLabel}, based on the latest imported WCA personal bests. A dash means no rank is available.`)
         : label(`${title}没有该项目已导入的正式成绩。`, `No official result is available for ${title} in this event.`);
     }
+    if (region==='world' && rankings && call.rankRegion && !call.metric && !call.progress && call.event!=='all' && selected.length===1) {
+      const record = selected[0];
+      const results = metrics.map(metric => {
+        const labelMetric = metric==='single' ? label('单次','single') : label('平均','average');
+        if (!(profile.personal_records[record.event]?.[metric]?.best>0)) return label(labelMetric+'暂无有效成绩',labelMetric+': no published result');
+        const value = record[metric];
+        const rank = metric==='single' ? record.singleRank : record.averageRank;
+        const standing = rank>0 ? label('世界第 '+rank+' 名','world rank '+rank) : label('暂无世界排名','world rank unavailable');
+        return label(labelMetric+' '+value+'（'+standing+'）',labelMetric+' '+value+' ('+standing+')');
+      });
+      out.factualSummary = label(eventName+'个人最佳成绩：'+results.join('，')+'。',eventName+' personal bests: '+results.join(', ')+'.');
+    }
     if (call.progress && call.event!=='all') {
       const dates = new Map<string,string>(data.comps.map((c:any)=>[c.id,c.start_date]));
       const competitions = new Map<string,any>(data.comps.map((c:any)=>[c.id,c]));

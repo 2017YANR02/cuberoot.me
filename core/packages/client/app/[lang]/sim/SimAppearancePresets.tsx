@@ -5,6 +5,7 @@ import { useEffect, useId, useState } from 'react';
 import { ClearButton } from '@/components/ClearButton';
 import { persistItem } from '@/lib/safe-storage';
 import { useT } from '@/hooks/useT';
+import SimMenuSelect from './SimMenuSelect';
 import type { SimSettings } from './SettingDrawer';
 import {
   APPEARANCE_PRESETS_KEY, MAX_APPEARANCE_PRESETS, pickAppearance, readAppearancePresets,
@@ -51,11 +52,15 @@ export default function SimAppearancePresets({ settings, onChange }: {
   return <details className="sim-appearance-presets">
     <MoreToggle as="summary">{t('外观预设', 'Appearance presets')}</MoreToggle>
     <div className="sim-preset-row sim-player-tools">
-      <select aria-label={t('已保存预设', 'Saved presets')} id={`${id}-saved`} className="sim-puzzle-select sim-preset-select" value={current?.name ?? ''}
-        onChange={event => { setSelected(event.target.value); setMessage(''); }}>
-        <option value="">{t('选择预设', 'Choose a preset')}</option>
-        {presets.map(p => <option key={p.name} value={p.name}>{p.name}</option>)}
-      </select>
+      <SimMenuSelect
+        ariaLabel={t('已保存预设', 'Saved presets')}
+        value={current?.name ?? ''}
+        items={[
+          { value: '', label: t('选择预设', 'Choose a preset') },
+          ...presets.map(preset => ({ value: preset.name, label: preset.name })),
+        ]}
+        onChange={value => { setSelected(value); setMessage(''); }}
+      />
       <button type="button" disabled={!current} onClick={() => {
         if (!current) return;
         setBeforeApply({ ghostFaceColors: undefined, mirrorColor: undefined, mirrorColorMode: undefined, ...pickAppearance(settings) });

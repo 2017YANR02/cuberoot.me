@@ -47,9 +47,14 @@ async function click(text: string) {
   expect(button).toBeDefined();
   await act(async () => button.click());
 }
+async function openPresets() {
+  const trigger = host.querySelector<HTMLButtonElement>('button[aria-label="Saved presets"]')!;
+  await act(async () => trigger.click());
+  return Array.from(document.querySelectorAll<HTMLButtonElement>('[role="listbox"] [role="option"]'));
+}
 async function selectPreset() {
-  const select = host.querySelector('select')!;
-  await act(async () => { select.value = 'View'; select.dispatchEvent(new Event('change', { bubbles: true })); });
+  const option = (await openPresets()).find(button => button.textContent?.trim() === 'View')!;
+  await act(async () => option.click());
 }
 const saved = [{ name: 'View', appearance: { scale: 30, ghostFaceColors: palette } }];
 
@@ -78,6 +83,6 @@ it('keeps the existing preset when browser storage rejects a change', async () =
   vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('Full', 'QuotaExceededError'); });
   await click('Delete');
   expect(host.querySelector('[role="status"]')?.textContent).toContain('Could not save');
-  expect(host.querySelectorAll('option').length).toBe(2);
+  expect((await openPresets()).map(option => option.textContent?.trim())).toEqual(['Choose a preset', 'View']);
   expect(readAppearancePresets(localStorage.getItem(APPEARANCE_PRESETS_KEY))).toEqual(saved);
 });

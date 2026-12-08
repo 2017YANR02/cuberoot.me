@@ -89,6 +89,9 @@ const repeatIntent = /再.{0,12}(?:一遍|提醒|说)|来着|remind me/i;
 export function eventPracticeAnswer(question:string, lang:Lang, history:AssistantMessage[]):AssistantAnswer|undefined {
   const text = question.normalize('NFKC').trim().toLowerCase();
   if (text.length > 150 || /[;；\n]/.test(text)) return;
+  if(drills[0].name.test(text) && /复形|回方形|回正方形/.test(text) && singleIntent.test(text) && checkIntent.test(text) &&
+      !/步骤|公式|链接|入口|打乱|奇偶|比较|秒|分钟/.test(text))
+    return {answer:drills[0][lang].slice(1).join('\n\n'),sources:[]};
   const previous = history.at(-1);
   const prior = previous?.role === 'assistant' ? drills.find(d => [...d.zh, ...d.en, ...Object.values(d.motion ?? {}).flat()].some(s => previous.content.includes(s))
     || (d === drills[0] && previous.content.includes('/alg/sq1/train') && previous.content.includes('/alg/sq1/algorithm-trainer'))) : undefined;

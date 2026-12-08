@@ -3,6 +3,7 @@
 import { useRef, type ReactNode, type RefObject } from 'react';
 import AlgInput, { type AlgInputProps } from '@/components/AlgInput';
 import { useT } from '@/hooks/useT';
+import { gripMarkNamesZh } from '@/lib/grip-mark-labels';
 import { algHtmlText, sanitizeAlgHtml } from '@/lib/alg_html';
 import { hasFingerMarks, sliceAlgHtml, spliceAlgHtml } from '@/lib/alg-finger-marks';
 import './algorithm-input-row.css';
@@ -107,7 +108,7 @@ export function AlgorithmInputRow({ idPrefix = '', alg, is3x3, algStm, autofill,
             autoResize
             className={'sim-player-input' + (alg.showOverlay ? ' sim-player-input--hl' : '') + (formatted ? ' sim-player-input--formatted' : '')}
             placeholder={t('解法', 'Solution')}
-            title={is3x3 ? t('换握：↑ 上起手、↓ 下起手、↑↑ 向上半转换握（右手 R2／左手 L′2 方向）、↓↓ 向下半转换握（手指落点相同、腕臂扭转相反）、· 中起手。↑↑／↓↓ 后无空格为右手、有空格为左手（含串尾）；↑／↓／· 沿用紧贴为右手、空白或串尾为左手；↑｜↑ 为右、左依次上起手。', 'Grips: ↑ up, ↓ down, ↑↑ half-turn via up (right R2 / left L′2), ↓↓ half-turn via down (same finger contacts, opposite wrist and forearm twist), · home. ↑↑/↓↓: no following space means right, whitespace means left, including at the end. ↑/↓/·: glued means right; whitespace or end means left. ↑｜↑ sets right then left hand up.') : undefined}
+            title={is3x3 ? t(`起手记号：${Object.entries(gripMarkNamesZh).map(([mark, name]) => mark + ' ' + name).join('、')}。↑↑ 经上方转半圈（右手 R2／左手 L′2），↓↓ 经下方转半圈，落点相同。单手记号紧贴后续转动为右手，后随空格为左手。写在串尾且没有空格时，↑↑／↓↓ 为右手，↑／↓／· 为左手。竖线两边依次指定右手和左手。`, 'Grips: ↑ up, ↓ down, ↑↑ half-turn via up (right R2 / left L′2), ↓↓ half-turn via down (same finger contacts, opposite wrist and forearm twist), · home. ↑↑/↓↓: no following space means right, whitespace means left, including at the end. ↑/↓/·: glued means right; whitespace or end means left. ↑｜↑ sets right then left hand up.') : undefined}
             onFocus={alg.onFocus}
             onClick={alg.onClick}
             onChange={alg.onChange}

@@ -24,6 +24,7 @@ export interface MarkedFingerProfile {
   id: string;
   side: Side;
   finger: 'middle' | 'thumb';
+  /** Surface selected by the notation. A rolling stroke seats the pad first. */
   contact: 'pad' | 'nail';
   /** Rotation about world +x from home. */
   gripAngle: number;
@@ -39,9 +40,17 @@ export interface MarkedFingerProfile {
   mirroredRoll?: FingerPoseRows;
   /** Layer angles at which a pad roll begins, transfers to the nail and settles. */
   nailTransfer?: readonly [start: number, transfer: number, end: number];
+  /** Last layer angle at which the driving digit bears on the sticker. */
+  releaseDegrees?: number;
+  /** Round each joint velocity change over at most half of either neighboring segment. */
+  smoothCorners?: boolean;
   /** Only enable a mirror after its actual skin and nail contacts pass. */
   mirrorSafe?: boolean;
   singleUpper?: boolean;
+  /** Finger-only opposing grip for a marked upper-wide quarter from home. */
+  opposingPinch?: Record<FingerName, FingerChannels>;
+  /** Fixed-palm Fw quarter turn. Its joint tracks are already in the front grip. */
+  nativeFront?: boolean;
   approach: FingerPoseRows;
   turn: FingerPoseRows;
   support?: Partial<Record<FingerName, FingerChannels>>;
@@ -98,13 +107,19 @@ export function* eligibleMarkedFingerPlans(
   const keys = { L: clearanceKey(request.axis, request.layers, grips.L), R: clearanceKey(request.axis, request.layers, grips.R) };
   if (!keys.L || !keys.R) return;
   const contact = request.annotation.contact ?? (request.automatic ? undefined : 'pad');
+  const frontWide = request.axis === 'z' && request.layers.length === 2 && request.layers.includes(2);
+  const pinchAtHome = !request.automatic && !singleUpper && request.axis === 'y' && request.layers.includes(2)
+    && request.annotation.finger !== 'thumb'
+    && [grips.L, grips.R].every(grip => Math.abs(grip.w) > .99999);
   for (const profile of profiles) {
+    if (profile.opposingPinch && !pinchAtHome || pinchAtHome && (profile.id === 'middle-pad-wide' || profile.id === 'middle-nail-wide')) continue;
     // The pose program must cover the full visual turn, including any release.
+    if (profile.finger === 'middle' && frontWide !== !!profile.nativeFront) continue;
     if (!!profile.singleUpper !== singleUpper || profile.handTurn.at(-1)![0] < 90) continue;
     if ((contact && profile.contact !== contact) || (request.annotation.finger && request.annotation.finger !== profile.finger)) continue;
     for (const mirrored of [false, true]) for (let quarter = 0; quarter < 4; quarter++) {
       // Only the original face/direction family has a calibrated reflected stroke.
-      if (singleUpper && quarter !== 0) continue;
+      if ((singleUpper || profile.nativeFront || profile.opposingPinch) && quarter !== 0) continue;
       if (mirrored && (!profile.mirrorSafe || request.automatic || quarter !== 0)) continue;
       const rotation = new THREE.Quaternion().setFromAxisAngle(unit('x'), quarter * HALF_PI);
       const transform = (v: readonly number[]) => {
@@ -144,14 +159,15 @@ export function chooseMarkedFingerPlan(
   let best: { plan: MarkedFingerPlan; cost: number } | undefined;
   for (const plan of eligibleMarkedFingerPlans(request, profiles, grips)) {
     const { profile, hand, start, normal } = plan;
-    const cost = approachCost(bearings[hand][profile.finger], start, normal, profile.contact, strokeTangent(request.axis, request.dir, start));
-    candidates.push({ profile: profile.id, hand, finger: profile.finger, surface: profile.contact, cost });
+    const entrySurface = profile.nailTransfer ? 'pad' : profile.contact;
+    const cost = approachCost(bearings[hand][profile.finger], start, normal, entrySurface, strokeTangent(request.axis, request.dir, start));
+    candidates.push({ profile: profile.id, hand, finger: profile.finger, surface: entrySurface, cost });
     if (!best || cost < best.cost) best = { cost, plan: { ...plan, candidates } };
   }
   return best?.plan ?? null;
 }
 
-export function sampleFingerPose(rows: FingerPoseRows, progress: number): number[] {
+export function sampleFingerPose(rows: FingerPoseRows, progress: number, cornerRadius = 0): number[] {
   const t = Math.max(rows[0][0], Math.min(rows[rows.length - 1][0], progress));
   let low = 0, high = rows.length - 1;
   while (high - low > 1) {
@@ -159,7 +175,37 @@ export function sampleFingerPose(rows: FingerPoseRows, progress: number): number
     if (rows[mid][0] <= t) low = mid; else high = mid;
   }
   const a = rows[low], b = rows[high], blend = a === b ? 0 : (t - a[0]) / (b[0] - a[0]);
-  return a.slice(1).map((value, i) => value + (b[i + 1] - value) * blend);
+  const pose = a.slice(1).map((value, i) => value + (b[i + 1] - value) * blend);
+  if (cornerRadius <= 0) return pose;
+  // Round only the velocity corner. A common weight for every joint keeps
+  // the finger following the fitted contact arc, including on reverse drags.
+  const k = t - a[0] < b[0] - t ? low : high;
+  if (k === 0 || k === rows.length - 1) return pose;
+  const prev = rows[k - 1], key = rows[k], next = rows[k + 1];
+  const left = key[0] - prev[0], right = next[0] - key[0];
+  const radius = Math.min(cornerRadius, left / 2, right / 2);
+  const distance = Math.abs(t - key[0]);
+  if (distance >= radius) return pose;
+  const weight = (radius - distance) ** 2 / (4 * radius);
+  for (let i = 0; i < pose.length; i++) {
+    const j = i + 1;
+    pose[i] += weight * ((next[j] - key[j]) / right - (key[j] - prev[j]) / left);
+  }
+  return pose;
+}
+
+export function sampleNailStroke(approach: FingerPoseRows, stroke: FingerPoseRows, withdrawal: FingerPoseRows,
+  degrees: number, reach: number, decay: number) {
+  if (decay === 0) return reach < 1 ? sampleFingerPose(approach, reach) : sampleFingerPose(stroke, degrees);
+
+  // A drop snaps the layer to the nearest quarter. Finish the last visible
+  // fraction of the stroke before withdrawing around the seated corner.
+  const seated = degrees >= 45 ? 90 : 0;
+  const remaining = Math.abs(seated - degrees) / 90;
+  if (remaining > 0 && 1 - decay < remaining) {
+    return sampleFingerPose(stroke, degrees + (seated - degrees) * (1 - decay) / remaining);
+  }
+  return sampleFingerPose(seated ? withdrawal : approach, decay / (1 - remaining));
 }
 
 const smooth = (t: number) => { const x = Math.max(0, Math.min(1, t)); return x * x * (3 - 2 * x); };
@@ -225,6 +271,9 @@ export function timedPosePhase(timing: readonly (readonly [number, number])[], t
 export class MarkedFingerMotion {
   // A right-layer weld leaves the left hand free to establish or release its support.
   supportReady = false;
+  // During an automatic wide reach the other hand keeps its existing grip until the driver is seated.
+  deferSupportSlide = false;
+  seatRightThumbOnB6 = false;
   holdSupport = false;
   /** Right-hand F2/B0 pinch established before the preceding R2′. */
   topPinch: number | null = null;
@@ -253,7 +302,8 @@ export class MarkedFingerMotion {
   get done(): boolean { return this.finished && this.returning === 1; }
   get contact(): 'pad' | 'nail' {
     const { contact, nailTransfer } = this.plan.profile;
-    return nailTransfer && this.degrees >= nailTransfer[1] ? 'nail' : contact;
+    if (!nailTransfer) return contact;
+    return this.degrees + 1e-7 >= nailTransfer[1] ? 'nail' : 'pad';
   }
   advance(dt: number): void {
     if (this.endpointPending) return;
@@ -295,7 +345,7 @@ export class MarkedFingerMotion {
     if (rows !== this.sampledRows || progress !== this.sampledProgress) {
       this.sampledRows = rows;
       this.sampledProgress = progress;
-      this.sampledPose = sampleFingerPose(rows, progress);
+      this.sampledPose = sampleFingerPose(rows, progress, profile.smoothCorners ? Infinity : 0);
       if (this.plan.mirrored && profile.mirroredRoll) {
         const angle = approach ? 0 : releasing ? 90 : progress;
         const weight = approach ? smooth((progress - .42) / .58) : releasing ? 1 - smooth(progress / .42) : 1;
@@ -350,10 +400,15 @@ export class MarkedFingerMotion {
       return sampleFingerPose(profile.turn, this.degrees);
     }
     const target = side === this.plan.hand && profile.support?.[finger]
-      ? profile.support[finger]! : this.clearance[this.plan.clearance[side]][FINGERS.indexOf(finger)];
+      ? profile.support[finger]! : profile.opposingPinch?.[finger] ?? this.clearance[this.plan.clearance[side]][FINGERS.indexOf(finger)];
     // Re-establish the other hand's grip before releasing this hand's fixed
     // supports. Both hands must not reset their supporting fingers together.
     const returnProgress = side === this.plan.hand ? (this.returning - CONTACT_RELEASE_END) / (1 - CONTACT_RELEASE_END) : this.returning / .3;
+    if (profile.opposingPinch) {
+      const seat = (phase: number) => finger === 'thumb' ? smooth(phase / .24) : smooth((phase - .24) / .16);
+      const weight = seat(this.preparation) * (this.finished ? 1 - smooth(returnProgress) : 1);
+      return blend(home, target, weight);
+    }
     const amount = this.finished ? this.supportAtFinish * (1 - smooth(returnProgress)) : smooth(this.preparation / .4);
     return blend(home, target, amount);
   }
@@ -365,13 +420,14 @@ export class MarkedFingerMotion {
 export function markedStartContact(model: HandModel, reference: THREE.Object3D, plan: MarkedFingerPlan): { distance: number; facing: number; point: number[] } | null {
   model.group.updateWorldMatrix(true, true);
   const profile = plan.profile;
-  const mesh = profile.contact === 'nail' ? model.nailMeshes?.find(mesh => mesh.userData.nail.finger === profile.finger)
+  const startsOnNail = profile.contact === 'nail' && !profile.nailTransfer;
+  const mesh = startsOnNail ? model.nailMeshes?.find(mesh => mesh.userData.nail.finger === profile.finger)
     : model.meshes.find(mesh => (mesh as THREE.SkinnedMesh).isSkinnedMesh);
   if (!mesh) return null;
   const position = mesh.geometry.getAttribute('position'), normal = mesh.geometry.getAttribute('normal');
   const vertex = plan.mirrored ? profile.mirroredContactVertex ?? profile.contactVertex : profile.contactVertex;
   const toReference = reference.matrixWorld.clone().invert().multiply(mesh.matrixWorld);
-  if (profile.contact === 'nail') {
+  if (startsOnNail) {
     // Procedurally generated left/right nails have different vertex ordering.
     // Use the real dorsal surface rather than mirroring a vertex number.
     const index = mesh.geometry.index;

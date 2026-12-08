@@ -115,12 +115,13 @@ export async function resolveDefinitionSubject(q: string, readIntent: ReadAssist
 /** Both numbers must have an explicit role. Minutes, FMC and multi-blind
  * cannot inherit the meaning of a timed solve in seconds. */
 export function thresholdVerdict(q:string):AssistantAnswer|undefined {
-  if (!/标签|行不行|对不对|有问题吗|达标|算不算|算达成|算进|够没够|能叫|过线|合适吗|算错|能说|算进|够到|填.*对吗/.test(q) || /最少步|多盲|分钟|分\d|罚|DNF|平均|几把|举例|为什么.*以及/i.test(q))return;
+  const directComparison=/(\d+(?:\.\d+)?)\s*秒(?:本身|整|正好)?(?:算|算不算|能叫)\s*sub[ -]?(\d+(?:\.\d+)?)\s*(?:吗|么)?[?？。]?$/i.test(q);
+  if ((!directComparison && !/标签|行不行|对不对|有问题吗|达标|算不算|算达成|算进|够没够|能叫|过线|合适吗|算错|能说|算进|够到|填.*对吗/.test(q)) || /最少步|多盲|分钟|分\d|罚|DNF|平均|几把|举例|为什么.*以及/i.test(q))return;
   const terms=[...q.matchAll(/\bsub\s*[- ]?(\d+(?:\.\d+)?)\b/gi)];
   const times=[...q.matchAll(/(\d+(?:\.\d+)?)\s*秒/g)];
   if(terms.length!==1 || times.length!==1 || terms[0].index===times[0].index)return;
   if (/[-−－]\s*$/.test(q.slice(0,times[0].index))) return;
-  const fields=/准备记成|行不行|实际|这么写|刚刚|达标没|严格界限|说明白|说明|速拧术语|速拧|含等号|叫(?=\s*(?:达标|过线))|比(?=算)|交成绩时|刚做完|今天测了一把|记了一把|进|有问题|打|标签|边界|叫作|对不对|按术语|解释一下|说说|怎么|写了|刚拧|严格不等式|离|给个|算错|他的说法|按|发动态|会不会|判断依据|有把|自己|这一把|条件是什么|朋友|的说法|他的|请判断|速拧术语|有没有|够到|解释界线|核一下|术语用法|对吗|填|刷到|跑出|够没够|定的|判断|能叫|为什么|严格线|计时|是否|过线|门槛|算进|没有|标成|合适|三阶单手|二阶|三阶|四阶|五阶|六阶|七阶|金字塔|斜转|魔表|五魔方|单次|实测|达标|算不算|这把|这次|目标|成绩|要求|临界值|等号|大家|说清|等于|算|练|时|说|我|吗|的|是|了|[\p{P}\s]/gu;
+  const fields=/本身|正好|整|么|准备记成|行不行|实际|这么写|刚刚|达标没|严格界限|说明白|说明|速拧术语|速拧|含等号|叫(?=\s*(?:达标|过线))|比(?=算)|交成绩时|刚做完|今天测了一把|记了一把|进|有问题|打|标签|边界|叫作|对不对|按术语|解释一下|说说|怎么|写了|刚拧|严格不等式|离|给个|算错|他的说法|按|发动态|会不会|判断依据|有把|自己|这一把|条件是什么|朋友|的说法|他的|请判断|速拧术语|有没有|够到|解释界线|核一下|术语用法|对吗|填|刷到|跑出|够没够|定的|判断|能叫|为什么|严格线|计时|是否|过线|门槛|算进|没有|标成|合适|三阶单手|二阶|三阶|四阶|五阶|六阶|七阶|金字塔|斜转|魔表|五魔方|单次|实测|达标|算不算|这把|这次|目标|成绩|要求|临界值|等号|大家|说清|等于|算|练|时|说|我|吗|的|是|了|[\p{P}\s]/gu;
   if (!fieldsOnly(q.replace(terms[0][0],'').replace(times[0][0],''), fields)) return;
   const cutoff=Number(terms[0][1]), t=Number(times[0][1]);
   if(!Number.isFinite(cutoff)||!Number.isFinite(t)||cutoff<=0||t<=0)return;

@@ -2,14 +2,15 @@ import { AxesHelper, Vector3 } from 'three';
 import type { AtlasOrder } from './catalog';
 import { engineHomeSid } from '@cuberoot/puzzle-render-core/engine/nxn/netIndex';
 import type { ContactStroke } from './contactComparisons';
-import { SIZE } from '../engine/define';
+import { FACE, SIZE } from '../engine/define';
+import { frontQuarterBearing } from '../engine/hands/strokeGeometry';
 import { GestureContactTrace } from '../engine/hands/gestureContactTrace';
 import { mountSimWorld, type SimMountOpts } from '@/components/sim-embed/mountSimWorld';
 import { attachEmbeddedSimInteraction } from '@/components/sim-embed/attachEmbeddedSimInteraction';
 import { elapsedMsToSimTicks } from '@/lib/sim_timing';
 import { pushRule } from '@/lib/push-notation';
 import { HOME_SCENE_ROT } from '../engine/viewControls';
-import HandsRig, { planHomeStroke, simulateGrips, type Axis, type GripName, type HandGesture } from '../engine/hands/handsRig';
+import HandsRig, { gestureForLayers, planHomeStroke, simulateGrips, type Axis, type GripName, type HandGesture } from '../engine/hands/handsRig';
 import { findGripMarks, stripGripMarks } from '@cuberoot/shared/alg-notation';
 import { playbackFingerAnnotations, type FingerAnnotation } from '@/lib/alg-finger-marks';
 import type World from '../engine/world';
@@ -132,6 +133,9 @@ export function mountGripDemo(host: HTMLElement, onPhase: (phase: DemoPhase) => 
       } else {
         if (geometryEnabled) seated = rig.readHandGeometry();
         const easing = contactStroke || relay || twoSingles ? 'linear' : 'ease-out';
+        const turn = { axis: group.axis as Axis, layers: turns.map(t => t.group.layer),
+          dir: twist > 0 ? 1 as const : -1 as const, quarters: Math.abs(twist), push, annotation };
+        rig.stageFollowing(turn, twoSingles && !startedTurns ? turn : undefined);
         if (cube.twister.twist(action, false, false, 60, easing)) {
           startedTurns++;
           if (twoSingles && startedTurns === 2) options.onSecondStroke?.();
@@ -308,8 +312,11 @@ export function mountGripDemo(host: HTMLElement, onPhase: (phase: DemoPhase) => 
       waitingForGrip = false;
       const token = move ? stripGripMarks(move).trim() : '';
       push = !!pushRule(token);
-      rig.setGrips(pose.R, pose.L, pose.wristAngles, push);
-      if (contact || contactStroke) {
+      const turn = push ? token.slice(0, -1) : token;
+      annotation = turn && markedHtml ? playbackFingerAnnotations(turn, markedHtml)[0] : undefined;
+      const opening = !grips.length && !annotation?.finger && !annotation?.contact ? turn : undefined;
+      rig.setGrips(pose.R, pose.L, pose.wristAngles, push, opening);
+      if (contact || contactStroke || options.showStrokeView) {
         contactStroke = contact;
         showCue(0);
       }
@@ -324,16 +331,24 @@ export function mountGripDemo(host: HTMLElement, onPhase: (phase: DemoPhase) => 
         mount.invalidate();
         return;
       }
-      const turn = push ? token.slice(0, -1) : token;
-      annotation = markedHtml ? playbackFingerAnnotations(turn, markedHtml)[0] : undefined;
       action = new TwistAction(turn);
       turns = cube.table.convert(action);
-      // Show the working surface on lower hooks. A viewer's own orbit takes
-      // precedence and persists across replays and move selections.
+      const [{ group, twist }] = turns;
+      const layers = turns.map(t => t.group.layer), dir = twist > 0 ? 1 : -1;
+      const entryPose = { L: left, R: right }, axis = group.axis as Axis;
+      const stroke = !markedHtml && (planHomeStroke(cube.order, entryPose, axis, layers, dir, Math.abs(twist))?.gesture
+        ?? gestureForLayers(axis, layers, dir, entryPose, { quarters: Math.abs(twist) }, cube.order));
+      const bearing = stroke && Math.abs(twist) === 1 && frontQuarterBearing(cube.order, axis, layers, stroke);
+      if (options.showStrokeView && !contact && bearing) {
+        const above = bearing.normal.y > 0;
+        const piece = cube.cubelets.get(2 * 9 + (above ? 2 : 0) * 3 + (bearing.center.x > 0 ? 2 : 0));
+        if (piece) {
+          const face = piece.getFace(above ? FACE.U : FACE.D);
+          cube.instancedRenderer.setStickerPreview((id, localFace) => id === piece.initial && localFace === face);
+        }
+      }
+      // A viewer's own orbit takes precedence and persists across replays.
       if (!lesson?.keepView && (contact || options.showStrokeView || lesson?.comparePush || relay || twoSingles) && world.scene.quaternion.angleTo(automaticView) < .0001) {
-        const [{ group, twist }] = turns;
-        const stroke = !markedHtml && planHomeStroke(cube.order, { L: left, R: right }, group.axis as Axis,
-          turns.map(t => t.group.layer), twist > 0 ? 1 : -1, Math.abs(twist));
         const comparison = lesson?.comparePush && pushRule(turn + 'p');
         if (contact) {
           world.scene.rotation.set(...contact.view, 0);
@@ -343,8 +358,10 @@ export function mountGripDemo(host: HTMLElement, onPhase: (phase: DemoPhase) => 
           // Keep the originating side and B visible in both versions of the turn.
           world.scene.rotation.set(comparison.layer === 'low' ? -.64 : .32,
             (comparison.hand === 'R' ? -1 : 1) * 2.25, 0);
-        } else if (stroke && stroke.gesture.style === 'lowerHook') {
-          const yaw = (stroke.gesture.hand === 'R' ? -1 : 1) * (Math.PI - .42);
+        } else if (bearing) {
+          world.scene.rotation.set(.80 * bearing.normal.y, bearing.center.x > 0 ? -.55 : .55, 0);
+        } else if (stroke && stroke.kind === 'flick' && (stroke.style === 'lowerHook' || stroke.style === 'bottomCornerPad')) {
+          const yaw = (stroke.hand === 'R' ? -1 : 1) * (Math.PI - .42);
           world.scene.rotation.set(group.axis === 'y' ? -.88 : -.20, yaw, 0);
         } else world.scene.rotation.set(HOME_SCENE_ROT.x, HOME_SCENE_ROT.y, HOME_SCENE_ROT.z);
         world.scene.updateMatrix();

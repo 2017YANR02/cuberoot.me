@@ -279,7 +279,8 @@ export function verifySuppliedCubeMoves(question: string, lang: 'en' | 'zh', sig
 export async function singleOrientationAnswer(question: string, lang: 'en'|'zh', signal: AbortSignal): Promise<AssistantAnswer|undefined> {
   const english = /^(?:why (?:is|isn't)|(?:is|can)) (?:just |exactly )?(?:one|a single) (twisted corner|flipped edge) (?:not (?:a )?|an? |be )?(?:possible|impossible|valid|solvable|solved|fixed)(?: (?:position|state))? (?:on|of) (?:an? |the )?(?:(?:standard )?3\s*[x×]\s*3(?:\s*[x×]\s*3)?(?: (?:rubik['’]s )?cube)?|rubik['’]s cube)(?: (?:with (?:all|the) (?:other pieces|rest) solved|by legal turns))?[?.!]*$/i;
   const chinese = /^(?:为什么)?(?:标准)?三阶(?:魔方)?(?:其余(?:都|全部)?(?:已)?(?:还原|复原)[，,])?(?:只|单独)(翻一(?:个|条)?棱|扭一(?:个)?角)(?:块)?(?:可(?:以|能)吗|能(?:否|不能)复原|为什么无解|不能复原|是否合法)[？?。]*$/u;
-  const match = english.exec(question.trim()) ?? chinese.exec(question.trim());
+  const match = english.exec(question.trim()) ?? chinese.exec(question.trim()) ??
+    /^三阶(?:魔方)?用合法转动(?:能否|能不能)(?:只|单独)(翻一(?:个|条)?棱|扭一(?:个)?角)(?:块)?[，,](?:别的|其余)(?:块)?(?:都|全)(?:复原|还原)[？?。]*$/.exec(question.trim());
   if (!match) return;
   const corner = /corner|角/i.test(match[1]);
   const orbit = corner ? 'CORNERS' : 'EDGES';

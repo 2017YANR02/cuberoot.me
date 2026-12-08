@@ -72,8 +72,40 @@ function b64ToArrayBuffer(s: string): ArrayBuffer {
   return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer;
 }
 
+/** Lengthen the three little-finger phalanges in the bind pose. Transport
+ * each skin cross-section along its segment, retaining its width and blending
+ * continuously into the web according to the original MANO skin weights. */
+function fitLittleFinger(data: ManoHandData, positions: Float32Array, indices: Uint8Array, weights: Float32Array) {
+  const chain = data.bones.map((bone, index) => ({ bone, index }))
+    .filter(({ bone }) => bone.name.startsWith('pinky-finger-') && !bone.name.endsWith('metacarpal'));
+  const joints = chain.map(({ bone }) => new THREE.Vector3(...bone.pos));
+  const segments = joints.slice(1).map((end, i) => new THREE.Line3(joints[i], end));
+  const owners = new Set(chain.map(({ index }) => index));
+  const vertex = new THREE.Vector3(), nearest = new THREE.Vector3(), sample = new THREE.Vector3();
+  const extension = .12;
+  for (let i = 0; i < positions.length / 3; i++) {
+    let weight = 0;
+    for (let k = 4 * i; k < 4 * i + 4; k++) if (owners.has(indices[k])) weight += weights[k];
+    if (!weight) continue;
+    vertex.fromArray(positions, 3 * i);
+    let distance = Infinity;
+    for (const segment of segments) {
+      segment.closestPointToPoint(vertex, true, sample);
+      const squared = sample.distanceToSquared(vertex);
+      if (squared < distance) { distance = squared; nearest.copy(sample); }
+    }
+    vertex.addScaledVector(nearest.sub(joints[0]), extension * weight).toArray(positions, 3 * i);
+  }
+  const bones = data.bones.slice();
+  for (const [i, { bone, index }] of chain.entries()) {
+    const pos = joints[i].clone().sub(joints[0]).multiplyScalar(1 + extension).add(joints[0]);
+    bones[index] = { ...bone, pos: [pos.x, pos.y, pos.z] };
+  }
+  return bones;
+}
+
 /** 纯构建步(无 fetch):转换 JSON → HandModel。探针/测试用 fs 读文件直喂。 */
-export function buildManoHand(data: ManoHandData, side: 1 | -1, skinMat: THREE.Material, label = "mano"): HandModel {
+export function buildManoHand(data: ManoHandData, side: 1 | -1, skinMat: THREE.Material, label = "mano", extendedLittle = side === 1): HandModel {
   if (data.format !== "cuberoot-mano-hand@4") {
     throw new Error(`mano hand ${label}: unknown format ${data.format} — re-run scripts/convert-mano.py`);
   }
@@ -96,7 +128,7 @@ export function buildManoHand(data: ManoHandData, side: 1 | -1, skinMat: THREE.M
   const src = new THREE.Group();
   src.name = `mano-${data.hand}`;
   const bones: THREE.Bone[] = [];
-  for (const b of data.bones) {
+  for (const b of extendedLittle ? fitLittleFinger(data, pos, skinIndex, skinWeight) : data.bones) {
     const bone = new THREE.Bone();
     bone.name = b.name;
     bone.position.set(b.pos[0], b.pos[1], b.pos[2]);
@@ -130,9 +162,11 @@ export function buildManoHand(data: ManoHandData, side: 1 | -1, skinMat: THREE.M
     forearmDirAsset: data.forearmDir,
     handFrame: data.handFrame,
   });
+  model.extendedLittleFinger = extendedLittle;
+  model.withLittleFingerFit = extended => buildManoHand(data, side, skinMat, label, extended);
   const updatePalm = attachPalm(model);
   const correct = makePoseCorrective(model, geo, data, n);
-  model.poseCorrective = positionsOnly => { updatePalm(); correct(positionsOnly); };
+  model.poseCorrective = (positionsOnly, pinkyDetail) => { updatePalm(); correct(positionsOnly, pinkyDetail); };
   return model;
 }
 
@@ -269,7 +303,7 @@ export function manoPoseCoeffs(bones: THREE.Object3D[], c: Float32Array): void {
  * 位移在模板(资产)空间施加于 geometry.position(蒙皮之前的绑定几何),
  * 修正后同步重算法线，保持关节/鱼际高光随实际曲面变化。
  */
-function makePoseCorrective(model: HandModel, geo: THREE.BufferGeometry, data: ManoHandData, n: number): (positionsOnly?: boolean) => void {
+function makePoseCorrective(model: HandModel, geo: THREE.BufferGeometry, data: ManoHandData, n: number): NonNullable<HandModel["poseCorrective"]> {
   const q8 = new Int8Array(b64ToArrayBuffer(data.posedirs));         // (n,3,135)
   const scale = new Float32Array(b64ToArrayBuffer(data.posedirsScale)); // (135,)
   if (q8.length !== n * 3 * 135 || scale.length !== 135) {
@@ -309,11 +343,18 @@ function makePoseCorrective(model: HandModel, geo: THREE.BufferGeometry, data: M
   let captured: ReturnType<typeof makeCache> | undefined;
   const updateNormals = createPoseNormalUpdater(geo, movingVertices);
   let normalsPending = false;
-  return (positionsOnly = false) => {
+  let previousPinkyDetail = 0;
+  const pinkyStart = (MANO_JOINT_BONES.indexOf("pinky-finger-phalanx-proximal") - 1) * 9;
+  const pinkyEnd = pinkyStart + 3 * 9;
+  return (positionsOnly = false, pinkyDetail = 0) => {
     manoPoseCoeffs(bones, c);
-    let dirty = false;
+    // Keep the little finger's small corrective shapes continuous through
+    // nail roll and release. Its three joints each contribute nine coefficients.
+    let dirty = pinkyDetail !== previousPinkyDetail;
+    previousPinkyDetail = pinkyDetail;
     for (let k = 0; k < 135; k++) {
-      if (!(Math.abs(c[k] - cLast[k]) < 1e-3)) { dirty = true; break; }
+      const tolerance = pinkyDetail > 0 && k >= pinkyStart && k < pinkyEnd ? 1e-6 : 1e-3;
+      if (!(Math.abs(c[k] - cLast[k]) < tolerance)) { dirty = true; break; }
     }
     if (!dirty) {
       if (normalsPending && !positionsOnly) { updateNormals(); normalsPending = false; }
@@ -331,7 +372,8 @@ function makePoseCorrective(model: HandModel, geo: THREE.BufferGeometry, data: M
       cache.updates = 0;
     }
     for (let k = 0; k < 135; k++) {
-      const next = Math.abs(c[k]) < 0.01 ? 0 : c[k];
+      const smallWeight = k >= pinkyStart && k < pinkyEnd ? pinkyDetail : 0;
+      const next = Math.abs(c[k]) < 0.01 ? smallWeight * c[k] : c[k];
       const change = next - cache.coefficients[k];
       if (!change) continue;
       cache.coefficients[k] = next;

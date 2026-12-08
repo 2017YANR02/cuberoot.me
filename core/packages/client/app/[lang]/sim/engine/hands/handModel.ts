@@ -55,8 +55,11 @@ export interface FingerJoints {
 }
 
 export interface HandModel {
+  /** Static little-finger calibration for the current puzzle's grip geometry. */
+  extendedLittleFinger?: boolean;
+  withLittleFingerFit?: (extended: boolean) => HandModel;
   /** Bit masks of locally corrected skin regions shared with the one-piece body. */
-  surfacePatch?: { vertices: Uint8Array; active: number };
+  surfacePatch?: { vertices: Uint16Array; active: number };
   /** Weighted palm struts and their distal endpoints in bone-local bind coordinates. */
   palmSupports?: { bone: THREE.Bone; end: THREE.Vector3 }[];
   group: THREE.Group;
@@ -67,7 +70,10 @@ export interface HandModel {
    *  前臂,与 MANO 同为米制)必须共用此值 —— 各自按截面拟合定比例会导致
    *  手/臂粗细失配(2026-07-11 用户抓「手臂比手细」的根因)。 */
   unitScale: number;
-  updatePalmLinks?: () => void;
+  preserveMiddleHinge?: boolean;
+  /** Keep an enclosed F2 index shaft on its driving joints as the sticker changes hands. */
+  preserveIndexShaft?: boolean;
+  updatePalmLinks?: (prepare?: boolean) => void;
   fingers: Record<FingerName, FingerJoints>;
   /** 全部蒙皮网格,供 rig 统一开层/透明度/禁 raycast。 */
   meshes: THREE.Mesh[];
@@ -81,7 +87,7 @@ export interface HandModel {
    *  鱼际隆起等全靠它)。rig / 探针改完指关节姿态后调用;内部按关节局部旋转
    *  算系数并重写 geometry.position(系数不变时零开销早退 —— 待机呼吸只动
    *  手根,不触发)。 */
-  poseCorrective?: (positionsOnly?: boolean) => void;
+  poseCorrective?: (positionsOnly?: boolean, pinkyDetail?: number) => void;
   /** 皮肤烘焙时缓存的皱纹环带(bind 手系;computeHandMaps 写入)。onepiece
    *  全身烘焙复用 —— 体烘焙晚于摆姿,bind 关节位届时已不可重建。 */
   bakeWrinkles?: WrinkleJoint[];

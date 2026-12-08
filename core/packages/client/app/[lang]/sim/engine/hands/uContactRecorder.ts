@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { HOME_U_NAIL_DEGREES, HOME_U_RELEASE_DEGREES } from './homeIndexHook';
+import { UPPER_U_NAIL_DEGREES } from './upIndexFollow';
 import type Cube from '@cuberoot/puzzle-render-core/engine/nxn/cube';
 import type HandsRig from './handsRig';
 import type { HandDiagnosticFrame } from './handsRig';
@@ -27,7 +29,7 @@ interface CheckpointRecord {
   pose: Pose;
   measurement: ReturnType<typeof measureIndexContact>;
   slip: ReturnType<typeof measureMaterialSlip>;
-  surface: 'pad' | 'nail';
+  surface: 'pad' | 'nail' | 'released';
   measurementMs: number;
 }
 interface URecord {
@@ -66,7 +68,7 @@ export class UContactRecorder {
   private droppedGripEvents = 0;
   private lastGripState: string | null = null;
   private nextId = 1;
-  private active: { record: URecord; cube: Cube; skin: IndexSkinSampler; anchor: MaterialAnchor | null;
+  private active: { record: URecord; cube: Cube; hand: 'L' | 'R'; skin: IndexSkinSampler; anchor: MaterialAnchor | null;
     probeInitial: number; startInverse: THREE.Matrix4; lastAngle: number; lastAt: number } | null = null;
   private error: string | null = null;
 
@@ -122,7 +124,7 @@ export class UContactRecorder {
     return structuredClone({
       version: 4, enabled: this.enabled, ready: this.rig?.getLoadState().hands === 'ready', error: this.error,
       scope: 'all observed hand grip states; 3x3 prepared single right-index U contact checkpoints in every grip, including home/up/down/half combinations; no drag, U2, U-prime, push or pin',
-      gestureMeaning: 'preparedGesture is the selected motion, not a calibration verdict; home right-index U uses indexHook, including a lower right hand temporarily seated opposite an upper left hand; right-up single U uses the rotated topPush index path',
+      gestureMeaning: 'preparedGesture is the selected motion, not a calibration verdict; home right-index U uses indexHook, including a lower right hand temporarily seated opposite an upper left hand; right-up single U rolls from the index pad to the nail on the same sticker at 40 degrees',
       gripStateMeaning: 'home/up/down/half or null for unclassified orientation; grips are logical bases/targets, not proof of arrival; inspect hands.phase and actual root transforms. grip-request/grip-set transforms still describe the last applied pose until the next frame',
       units: 'cube-local units (cubie pitch 64)',
       geometry: 'ideal 64-unit cubie boxes and nominal sticker rectangles; excludes sticker thickness, rounded corners and visible-material details',
@@ -132,7 +134,7 @@ export class UContactRecorder {
       coverage: 'checkpoint geometry only, not continuous collision verification; slip is net fixed-skin-point displacement, not accumulated frictional slip',
       limits: { records: 20, framesPerRecord: 600, stateFrames: 1200, gripEvents: 200 },
       gestureContactSamples: this.contactTrace.read(),
-      gestureSampling: 'observed flick frames in 15-degree intervals; first observed touching material point per finger, including marked nails and designated supports',
+      gestureSampling: 'observed flick frames, with one-degree bins near 60 degrees of each stroke; first observed touching material point per finger, including marked nails and designated supports',
       stateFrames: this.stateFrames, gripEvents: this.gripEvents,
       droppedStateFrames: this.droppedStateFrames, droppedGripEvents: this.droppedGripEvents,
       records: this.records,
@@ -168,17 +170,18 @@ export class UContactRecorder {
     if (!points.some(p => p.pad)) throw new Error('No distal palmar index vertices available');
     const gesture = a.record.preparedGesture;
     const style = gesture?.kind === 'flick' ? gesture.style : null;
-    const handoff = style === 'indexHook' ? 65 : style === 'topPush' ? 60 : Infinity;
-    const nail = nailPoints(frame.models.R, 'index', a.cube.matrixWorld.clone().invert());
-    const handAngle = THREE.MathUtils.radToDeg(frame.hands.R.flickAngle);
-    const onNail = nail.length > 0 && checkpoint !== 'after-return' && Math.abs(handAngle) >= handoff;
+    const handoff = style === 'indexHook' ? HOME_U_NAIL_DEGREES : style === 'topPush' ? UPPER_U_NAIL_DEGREES : Infinity;
+    const nail = nailPoints(frame.models[a.hand], 'index', a.cube.matrixWorld.clone().invert());
+    const handAngle = THREE.MathUtils.radToDeg(frame.hands[a.hand].flickAngle);
+    const released = style === 'indexHook' && checkpoint !== 'after-return' && Math.abs(handAngle) > HOME_U_RELEASE_DEGREES + 1e-7;
+    const onNail = nail.length > 0 && checkpoint !== 'after-return' && Math.abs(handAngle) + 1e-7 >= handoff;
     const surfacePoints = onNail ? [...points.map(p => ({ ...p, pad: false })), ...nail]
       : [...points, ...nail.map(p => ({ ...p, pad: false }))];
     const measurement = measureIndexContact(surfacePoints, pieces, 32 * (1 - a.cube.instancedRenderer.stickerGap));
     if (checkpoint === 'start') a.anchor = contactAnchor(measurement);
     const target = checkpoint === 'start' ? 0 : checkpoint === '45deg' ? 45 : 90;
     a.record.checkpoints[checkpoint] = {
-      checkpoint, surface: onNail ? 'nail' : 'pad', targetAngleDeg: target, cubeAngleDeg: angle,
+      checkpoint, surface: released ? 'released' : onNail ? 'nail' : 'pad', targetAngleDeg: target, cubeAngleDeg: angle,
       handDriverAngleDeg: handAngle,
       cubeAngleErrorDeg: angle - target, sampling: 'observed-frame', pose: pose(frame), measurement,
       slip: measureMaterialSlip(a.anchor, points, pieces, measurement, 32 * (1 - a.cube.instancedRenderer.stickerGap)),
@@ -205,9 +208,11 @@ export class UContactRecorder {
     }
     if (['reset', 'disabled', 'dispose'].includes(frame.event)) { this.contactTrace.reset(); this.interrupt(frame.event); return; }
     const cube = this.getCube();
-    if (!cube || cube.order !== 3) { this.interrupt('puzzle-changed'); return; }
+    if (!cube || cube.order < 2 || cube.order > 4) { this.contactTrace.reset(); this.interrupt('puzzle-changed'); return; }
     this.contactTrace.observe(frame, cube);
-    if (frame.event === 'prepare-u') {
+    if (cube.order !== 3) { this.interrupt('puzzle-changed'); return; }
+    if (frame.event === 'prepare-u' && frame.preparedGesture?.kind === 'flick') {
+      const hand = frame.preparedGesture.hand;
       this.interrupt('new-action-before-return');
       const probe = cube.cubelets.get(8); // Current UBR slot, regardless of scramble / original identity.
       if (!probe) throw new Error('No cubie in UBR slot');
@@ -219,7 +224,7 @@ export class UContactRecorder {
         maxFrameGapMs: 0, missingCheckpoints: [] };
       this.records.push(record);
       if (this.records.length > 20) this.records.shift();
-      this.active = { record, cube, skin: new IndexSkinSampler(frame.models.R), anchor: null,
+      this.active = { record, cube, hand, skin: new IndexSkinSampler(frame.models[hand]), anchor: null,
         probeInitial: probe.initial, startInverse: matrix.invert(), lastAngle: 0, lastAt: frame.atMs };
       this.capture('start', 0, frame);
       return;
@@ -249,7 +254,7 @@ export class UContactRecorder {
       if (record.status === 'turning' && angle >= 45 && angle < 90 && !record.checkpoints['45deg']) {
         this.capture('45deg', angle, frame);
       }
-      if (record.status === 'returning' && frame.hands.R.phase === 'stable') {
+      if (record.status === 'returning' && frame.hands[a.hand].phase === 'stable') {
         this.capture('after-return', angle, frame);
         record.status = 'complete';
         this.finish();

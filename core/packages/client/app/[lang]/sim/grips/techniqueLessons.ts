@@ -87,7 +87,8 @@ function strokesAt(order: AtlasOrder, move: string, turns: ReturnType<typeof con
           const cell = (n: number) => Math.max(0, Math.min(2, Math.round(n / SIZE) + 1));
           const startSticker = face + netIndexOf(cell(start.x), cell(start.y), cell(start.z), FACE[face], 2, 3);
           result.push({ hand, finger: profile.finger, nail: contact === 'nail' || !!profile.nailTransfer,
-            rollsToNail: !!profile.nailTransfer, startSticker, style: profile.id, marks });
+            // Different support grips realize the same marked middle-finger stroke.
+            rollsToNail: !!profile.nailTransfer, startSticker, style: profile.opposingPinch ? `middle-${profile.contact}-wide` : profile.id, marks });
         }
       }
     }
@@ -96,7 +97,7 @@ function strokesAt(order: AtlasOrder, move: string, turns: ReturnType<typeof con
   // At a seated wrist ordinary turns use the same stroke planner as playback.
   // The unmarked upper half turn can choose the opposite arc in a mixed grip.
   const upperHalf = axis === 'y' && layers.length === 1 && cls === 'high' && quarters === 2;
-  if (upperHalf && prefersLeftUpperRelay(pose) && (dir > 0 || pose.L !== 'home' && !(order === 2 && pose.L === 'up'))) return result;
+  if (order !== 3 && upperHalf && prefersLeftUpperRelay(pose) && (dir > 0 || pose.L !== 'home' && !(order === 2 && pose.L === 'up'))) return result;
   const planned = planHomeStroke(order, pose, axis, layers, dir, quarters);
   const g = planned?.gesture ?? gestureForLayers(axis, layers, dir, pose, { quarters }, order);
   if (g.kind !== 'flick' || !g.style || planned && pose[g.hand] !== planned.grip) return result;
@@ -104,8 +105,10 @@ function strokesAt(order: AtlasOrder, move: string, turns: ReturnType<typeof con
     || order === 3 && (move === 'U' && g.style === 'topPush' && pose.R === 'up'
       || upperHalf && g.style === 'downPush'
       || axis === 'z' && cls === 'high' && layers.length === 1 && (g.style === 'topPush' || g.style === 'downPush')
-      || cls === 'mid' && axis === 'x' && quarters === 1 && (g.style === 'middleSlicePad' || g.style === 'middleSliceNail'));
-  const nail = isNativeNailStroke(g.style) || g.style === 'middleSliceNail' || rollsToNail;
+      || cls === 'mid' && axis === 'x' && quarters === 1 && g.style === 'middleSlicePad');
+  if (order === 3 && axis === 'y' && cls === 'high' && layers.length === 2 && quarters === 2 && g.finger2 === 'middle')
+    return [...result, { hand: g.hand, finger: g.finger, second: g.finger2, style: g.style, marks: ['s'] }];
+  const nail = isNativeNailStroke(g.style) || (order !== 3 && g.style === 'middleSliceNail') || rollsToNail;
   if (g.finger2 === 'middle' || g.finger === 'thumb' || nail) {
     if (!result.some(s => s.style === g.style && s.hand === g.hand))
       result.push({ hand: g.hand, finger: g.finger, second: g.finger2, style: g.style, nail, rollsToNail });

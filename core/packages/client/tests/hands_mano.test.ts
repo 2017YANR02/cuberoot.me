@@ -13,7 +13,10 @@ import { buildManoHand, createPoseNormalUpdater, MANO_JOINT_BONES, manoPoseCoeff
 import { JOINT_CHAINS } from '@/app/[lang]/sim/engine/hands/handModelGltf';
 import { computeHandMaps } from '@/app/[lang]/sim/engine/hands/bakeHandTexture';
 import { createPalmKernels, type PalmBuffers } from '@/wasm/half-palm/accelerator';
-import type { FingerName } from '@/app/[lang]/sim/engine/hands/handModel';
+import { WRIST_LOCAL, type FingerName } from '@/app/[lang]/sim/engine/hands/handModel';
+import { bindSkeletonEnvelope } from '@/app/[lang]/sim/engine/hands/handSkeletonEnvelope';
+import { limitFingerHinges } from '@/app/[lang]/sim/engine/hands/distalContact';
+import { addHandSkeleton, makeHandSkeletonMats, skeletonTipOffset } from '@/app/[lang]/sim/engine/hands/handSkeleton';
 
 const FILES = {
   right: fileURLToPath(new URL('../public/sim/hands/mano/right.mano.json', import.meta.url)),
@@ -79,7 +82,170 @@ it('WebAssembly and JavaScript agree on half-palm mesh corrections', async () =>
   expect(wasm.buffers.normals).toEqual(js.buffers.normals);
 });
 
+function boxSkin() {
+  const shell = new THREE.BoxGeometry(2, 2, 2), count = shell.getAttribute('position').count;
+  shell.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(new Uint16Array(4 * count), 4));
+  const weights = new Float32Array(4 * count);
+  for (let i = 0; i < count; i++) weights[i * 4] = 1;
+  shell.setAttribute('skinWeight', new THREE.Float32BufferAttribute(weights, 4));
+  const skin = new THREE.SkinnedMesh(shell), bone = new THREE.Bone();
+  skin.add(bone);
+  skin.bind(new THREE.Skeleton([bone]));
+  return skin;
+}
+
+it('clips the exposed part of a straight shaft without erasing its internal half', () => {
+  const skin = boxSkin();
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 10, 8).rotateZ(-Math.PI / 2));
+  const hand = new THREE.Group();
+  hand.add(skin, shaft);
+  shaft.position.set(.75, .13, -.24);
+  shaft.scale.set(2, .07, .07);
+  hand.updateMatrixWorld(true);
+  const envelope = bindSkeletonEnvelope(skin, [{ mesh: shaft, radius: .07 }]);
+  envelope.updateSkin(new THREE.Matrix4());
+  envelope.fitRadii(new THREE.Matrix4());
+  const positions = shaft.geometry.getAttribute('position');
+  const width = (at: number) => Math.max(...Array.from({ length: positions.count }, (_, i) =>
+    Math.abs(positions.getX(i) - at) < 1e-6 ? shaft.scale.y * Math.hypot(positions.getY(i), positions.getZ(i)) : 0));
+  expect(shaft.scale.x).toBe(2);
+  expect(width(-.25)).toBeCloseTo(.07);
+  expect(width(.375)).toBe(0);
+});
+
+it('retains the width across a joint beside a crease and restores its round shape on return', () => {
+  const skin = boxSkin();
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8));
+  const dot = new THREE.Mesh(mesh.geometry);
+  const radius = .25;
+  mesh.position.set(.94, .05, -.1);
+  mesh.rotation.z = Math.PI / 2;
+  const hand = new THREE.Group();
+  hand.add(skin, mesh, dot);
+  const frame = new THREE.Matrix4();
+  const fit = bindSkeletonEnvelope(skin, [{ mesh, dot, radius, dotRatio: .8, fitSurface: true }]);
+  const bounds = () => {
+    hand.updateMatrixWorld(true);
+    fit.updateSkin(frame);
+    fit.fitRadii(frame);
+    mesh.updateMatrixWorld();
+    return new THREE.Box3().setFromObject(mesh, true);
+  };
+  const clipped = bounds();
+  expect(clipped.max.x).toBeLessThan(1);
+  expect(clipped.min.x).toBeCloseTo(.94 - radius);
+  expect(clipped.max.y - clipped.min.y).toBeCloseTo(2 * radius);
+  mesh.position.x = 0;
+  const inside = bounds();
+  expect(inside.max.x - inside.min.x).toBeCloseTo(2 * radius);
+  expect(dot.scale.x).toBeCloseTo(.8 * radius);
+});
+
 describe.skipIf(!HAVE)('mano hand adapter', () => {
+  it.each([['right', -1], ['left', 1]] as const)('%s: the final limit keeps the bound bones rigid', async (name, side) => {
+    const data = JSON.parse(await readFile(FILES[name], 'utf8')) as ManoHandData;
+    const model = buildManoHand(data, side, new THREE.MeshStandardMaterial(), name, true);
+    // Compare against an unchanged digit to cancel the asset-to-rig unit scale.
+    const originalLength = (name: string, end: string) => {
+      const point = (bone: string) => new THREE.Vector3(...data.bones.find(b => b.name === bone)!.pos);
+      return point(name).distanceTo(point(end));
+    };
+    const scale = model.fingers.ring.segLens[0] / originalLength(JOINT_CHAINS.ring.drive[0], JOINT_CHAINS.ring.drive[1]);
+    const chain = [...JOINT_CHAINS.pinky.drive, JOINT_CHAINS.pinky.end];
+    for (const [i, span] of model.fingers.pinky.segLens.entries()) {
+      expect(span / (scale * originalLength(chain[i], chain[i + 1]))).toBeCloseTo(1.12, 6);
+    }
+    const rotation = new THREE.Euler();
+    for (const name of ['thumb', 'index', 'ring', 'pinky'] as const) {
+      const digit = model.fingers[name];
+      const bones = [digit.root, digit.mid, digit.tip];
+      const offsets = bones.map(bone => bone.position.clone());
+      for (const extreme of [-48, 148]) {
+        const radians = THREE.MathUtils.degToRad(extreme);
+        digit.mid.rotation.set(0, (digit.restBend?.[0] ?? 0) - radians, 0, 'YZX');
+        digit.tip.rotation.set(0, (digit.restBend?.[1] ?? 0) - radians, 0, 'YZX');
+        limitFingerHinges(digit, name === 'thumb');
+        for (const [i, joint] of [digit.mid, digit.tip].entries()) {
+          const flex = THREE.MathUtils.radToDeg((digit.restBend?.[i] ?? 0) - rotation.setFromQuaternion(joint.quaternion, 'YZX').y);
+          expect(flex).toBeGreaterThanOrEqual((i === 0 && name === 'thumb' ? -30 : -10) - 1e-6);
+          expect(flex).toBeLessThanOrEqual((i === 1 ? 100 : name === 'thumb' ? 95 : 130) + 1e-6);
+        }
+        bones.forEach((bone, i) => expect(bone.position).toEqual(offsets[i]));
+      }
+    }
+  });
+
+  it.each([['right', -1], ['left', 1]] as const)('%s: palm lines meet the moving finger joints', async (name, side) => {
+    const data = JSON.parse(await readFile(FILES[name], 'utf8')) as ManoHandData;
+    const model = buildManoHand(data, side, new THREE.MeshStandardMaterial());
+    const mats = makeHandSkeletonMats(side);
+    addHandSkeleton(model, mats);
+    model.group.position.set(35, -70, 18);
+    model.group.rotation.set(.6, -.3, .9);
+    const fingers = [model.fingers.index, model.fingers.middle, model.fingers.ring, model.fingers.pinky];
+    const lines = model.meshes.filter(mesh => mesh.material === mats.line);
+    for (const amount of [0, .5, 1, .25, 0]) {
+      fingers.forEach(({ meta }, i) => meta!.rotation.set(.2 * amount, (.4 + .1 * i) * amount, -.1 * amount));
+      model.poseCorrective!();
+      const joints = fingers.flatMap(f => [f.meta!, f.root, f.mid, f.tip]);
+      const authored = joints.map(j => {
+        j.updateWorldMatrix(true, false);
+        return j.matrixWorld.clone();
+      });
+      model.updatePalmLinks!();
+      joints.forEach((j, i) => expect(j.matrixWorld.elements).toEqual(authored[i].elements));
+      const skin = model.meshes[0] as THREE.SkinnedMesh;
+      const vertices = Array.from({ length: skin.geometry.attributes.position.count }, (_, i) =>
+        skin.getVertexPosition(i, new THREE.Vector3()).applyMatrix4(skin.matrixWorld));
+      const indices = skin.geometry.index!;
+      const face = new THREE.Triangle(), closest = new THREE.Vector3();
+      const wrist = model.group.localToWorld(WRIST_LOCAL.clone());
+      const ends = lines.map(line => [-.5, .5].map(x => line.localToWorld(new THREE.Vector3(x, 0, 0))));
+      const expectSegment = (a: THREE.Vector3, b: THREE.Vector3) => {
+        expect(ends.some(([start, end]) => start.distanceTo(a) < 1e-6 && end.distanceTo(b) < 1e-6)).toBe(true);
+      };
+      let previous: THREE.Vector3 | undefined;
+      for (const f of fingers) {
+        const base = f.meta!.getWorldPosition(new THREE.Vector3());
+        expectSegment(wrist, base);
+        const palm = f.meta!.children.filter(c => c instanceof THREE.Mesh && c.material === mats.line);
+        expect(palm).toHaveLength(1);
+        const endpoint = (node: THREE.Object3D, x: number) => node.localToWorld(new THREE.Vector3(x, 0, 0));
+        expect(endpoint(palm[0], -.5).distanceTo(base)).toBeLessThan(1e-6);
+        const knuckle = endpoint(palm[0], .5);
+        expect(knuckle.distanceTo(base)).toBeCloseTo(f.root.position.length(), 8);
+        const palmCenter = base.clone().lerp(knuckle, .65);
+        if (previous) expectSegment(previous, palmCenter);
+        previous = palmCenter;
+        let joint = knuckle;
+        [f.root, f.mid, f.tip].forEach((node, i) => {
+          const line = node.children.find(c => c.renderOrder === 8)!;
+          expect(line.scale.y, `palm swing ${amount}, finger ${fingers.indexOf(f)}, segment ${i}`).toBeGreaterThan(0);
+          expect(line.scale.z).toBe(line.scale.y);
+          const dot = node.children.find(c => c.renderOrder === 10)!;
+          expect(joint.distanceTo(dot.getWorldPosition(new THREE.Vector3()))).toBeLessThan(1e-6);
+          expect(joint.distanceTo(endpoint(line, -.5))).toBeLessThan(1e-6);
+          const end = endpoint(line, .5);
+          expect(end.distanceTo(joint)).toBeCloseTo(i === 2 ? skeletonTipOffset(f).length() : f.segLens[i], 8);
+          joint = end;
+        });
+        const padMarker = f.tip.children.filter(c => c.renderOrder === 10)[1];
+        expect(joint.distanceTo(padMarker.getWorldPosition(new THREE.Vector3()))).toBeLessThan(1e-6);
+        // Include the white border in clearance. The old marker was centered
+        // on an outer skin vertex, so half its sphere extended beyond the pad.
+        const border = f.tip.children.filter(c => c.renderOrder === 9)[1];
+        let clearance = Infinity;
+        for (let i = 0; i < indices.count; i += 3) {
+          face.set(vertices[indices.getX(i)], vertices[indices.getX(i + 1)], vertices[indices.getX(i + 2)]);
+          clearance = Math.min(clearance, face.closestPointToPoint(joint, closest).distanceTo(joint));
+        }
+        expect(border.scale.x).toBeGreaterThan(0);
+        expect(border.scale.x).toBeLessThanOrEqual(clearance + 1e-6);
+      }
+      expectSegment(wrist, model.fingers.thumb.root.getWorldPosition(new THREE.Vector3()));
+    }
+  });
+
   it.each([
     ['right', -1],
     ['left', 1],
@@ -186,19 +352,25 @@ describe.skipIf(!HAVE)('mano hand adapter', () => {
     const scale = new Float32Array(Uint8Array.from(Buffer.from(data.posedirsScale, 'base64')).buffer);
     const bones = MANO_JOINT_BONES.map(name => model.group.getObjectByName(name)!);
     const coefficients = new Float32Array(135);
+    const pinkyStart = (MANO_JOINT_BONES.indexOf('pinky-finger-phalanx-proximal') - 1) * 9;
     let maxError = 0;
     for (let frame = 0; frame < 264; frame++) {
       const capture = frame % 2 === 0;
-      model.fingers.index.root.rotation.z = (capture ? 0.3 : -0.5) + 0.2 * Math.sin(frame * 0.3);
-      model.fingers.thumb.mid.rotation.x = frame % 4 === 0 ? 0 : 0.55;
-      model.poseCorrective!(capture);
+      model.fingers.index.root.rotation.z = frame >= 252 ? -.4 : (capture ? 0.3 : -0.5) + 0.2 * Math.sin(frame * 0.3);
+      model.fingers.thumb.mid.rotation.x = frame < 252 && frame % 4 === 0 ? 0 : 0.55;
+      // Cross the small-coefficient cutoff, then change only the requested
+      // detail on a fixed pose to cover switching back to the ordinary grip.
+      const pinkyDetail = frame < 128 || capture ? 0 : frame % 4 === 1 ? .5 : 1;
+      model.fingers.pinky.mid.rotation.z = .012 * Math.sin(Math.min(frame, 252) * .15);
+      model.poseCorrective!(capture, pinkyDetail);
       if (frame % 17 > 1 && frame < 252) continue;
       manoPoseCoeffs(bones, coefficients);
       for (let i = 0; i < positions.length; i += 37) {
         let expected = base[i];
         for (let k = 0; k < coefficients.length; k++) {
-          if (Math.abs(coefficients[k]) >= 0.01)
-            expected += coefficients[k] * Math.fround(q8[i * 135 + k] * scale[k]);
+          const detail = k >= pinkyStart && k < pinkyStart + 27 ? pinkyDetail : 0;
+          const coefficient = Math.abs(coefficients[k]) < .01 ? coefficients[k] * detail : coefficients[k];
+          expected += coefficient * Math.fround(q8[i * 135 + k] * scale[k]);
         }
         maxError = Math.max(maxError, Math.abs(positions[i] - expected));
       }

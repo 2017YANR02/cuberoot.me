@@ -5,19 +5,21 @@
  */
 'use client';
 
+import { CaseThumb } from '@/components/CaseThumb';
 import SimMenuSelect from './SimMenuSelect';
 import { useEffect, useMemo, useState } from 'react';
 import { ALG_CATALOG, type AlgPuzzle, type AlgFile } from '@cuberoot/shared/alg';
-import { loadTrainingAlg as loadAlg } from '@/lib/alg_case_alignment';
+import { loadTrainingAlg as loadAlg, sourceAlgCase, sourceCaseEntry } from '@/lib/alg_case_alignment';
 import './algs-panel.css';
-import { displayAlg } from '@/lib/alg_display';
+import { simVariantRef } from './formulaLibrary';
+import { displayAlg, shortOriName } from '@/lib/alg_display';
 import { useT } from "@/hooks/useT";
 import { tr } from '@/i18n/tr';
 import { Search } from 'lucide-react';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
 
 interface Props {
-  onSelect: (setup: string, alg: string, caseName: string) => void;
+  onSelect: (setup: string, alg: string, caseName: string, html?: string, ref?: string) => void;
   /** Active puzzle from the main 类型/阶数 (SimPuzzle: an NxN order number, or a puzzle id
    *  string like 'skewb'). Resolved to an AlgPuzzle; puzzles without sets show a placeholder. */
   activePuzzle: number | string;
@@ -56,6 +58,7 @@ export default function AlgsPanel({ onSelect, activePuzzle }: Props) {
     }
   }, [puzzle, sets, setSlug]);
 
+  const sourceSet = puzzle === '3x3';
   useEffect(() => {
     if (!puzzle || !setSlug) return;
     let cancelled = false;
@@ -77,18 +80,21 @@ export default function AlgsPanel({ onSelect, activePuzzle }: Props) {
   }, [puzzle, setSlug]);
 
   const rows = useMemo(() => {
+    if (!data || data.puzzle !== puzzle || data.set !== setSlug) return [];
     const needle = query.trim().toLowerCase();
-    return (data?.cases ?? []).flatMap((c, caseIndex) => {
-      const entries = c.algs.flat().map((entry, index) => ({
-        key: `${caseIndex}-${index}`, c, entry,
-      }));
+    return data.cases.flatMap((c, caseIndex) => {
+      const entries = c.algs.flatMap((group, ori) => group.map((entry, index) => ({
+        key: `${caseIndex}-${ori}-${index}`, c, entry, ori,
+        number: sourceSet ? sourceAlgCase(c).algs[ori].indexOf(sourceCaseEntry(entry)) + 1 : index + 1,
+      })));
       if (needle) {
+        if (sourceSet && c.name.toLowerCase().includes(needle)) return entries;
         const matches = entries.filter(({ entry }) => entry.alg.toLowerCase().includes(needle));
         if (matches.length) return matches;
       }
       return c.name.toLowerCase().includes(needle) ? entries.slice(0, 1) : [];
     });
-  }, [data, query]);
+  }, [data, puzzle, setSlug, query, sourceSet]);
 
   if (!puzzle) {
     return (
@@ -119,18 +125,25 @@ export default function AlgsPanel({ onSelect, activePuzzle }: Props) {
         {!loading && !error && rows.length === 0 ? (
           <div className="sim-algs-msg">{query.trim() ? t('没有匹配的公式', 'No matching algorithms') : t('暂无数据', 'No data')}</div>
         ) : null}
-        {rows.map(({ key, c, entry }) => (
+        {rows.map(({ key, c, entry, ori, number }) => (
           <button
             key={key}
             className={'sim-algs-item' + (key === activeKey ? ' active' : '')}
             onClick={() => {
               setActiveKey(key);
-              onSelect(entry.setup ?? c.setup, entry.alg, c.name);
+              onSelect(entry.setup ?? c.setup, entry.alg, c.name, entry.algHtml,
+                sourceSet ? simVariantRef(setSlug, c, ori, entry) : undefined);
             }}
             disabled={!entry.alg}
           >
-            <span className="sim-algs-name">{c.name}</span>
-            <span className="sim-algs-alg">{query.trim() ? entry.alg : displayAlg(entry.alg)}</span>
+            <span className="sim-algs-thumb" aria-hidden="true">
+              <CaseThumb local loading="lazy" puzzle={puzzle} set={setSlug} sticker={c.sticker}
+                alg={entry.alg} setup={entry.setup ?? c.setup} size={48} />
+            </span>
+            <span className="sim-algs-copy">
+              <span className="sim-algs-name">{c.name}{sourceSet && query.trim() && ' ' + [c.oriNames?.[ori] && shortOriName(c.oriNames[ori]), t(`变体 ${number}`, `Variant ${number}`)].filter(Boolean).join(' ')}</span>
+              <span className="sim-algs-alg">{query.trim() ? entry.alg : displayAlg(entry.alg)}</span>
+            </span>
           </button>
         ))}
       </div>

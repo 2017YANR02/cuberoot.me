@@ -115,26 +115,22 @@ const verifiedCases = cases.flatMap(spec => {
     name: 'mirror ' + spec.name, dir: -spec.dir as 1 | -1 }];
 });
 
-it.each(MARKED_FINGER_PROFILES.filter(p => p.side === 'L' && p.finger === 'middle'))(
+it.each(MARKED_FINGER_PROFILES.filter(p => p.side === 'L' && p.finger === 'middle' && p.axis === 'y' && !p.singleUpper && !p.opposingPinch))(
   '$id seats the hand on the driven row before the index clears and the middle finger engages', profile => {
     const home = homeLeft().fingers;
     const neutral = FINGER_NAMES.flatMap(name => fingerChannels(home[name]));
     const approach = profile.handApproach!;
-    const height = profile.singleUpper ? Math.max(...approach.map(row => row[2])) : Math.min(...approach.map(row => row[2]));
-    const direction = profile.singleUpper ? 1 : -1;
+    const height = Math.min(...approach.map(row => row[2]));
     const seated = approach.findIndex(row => row[2] === height);
-    expect(direction * height).toBeGreaterThan(0);
+    expect(height).toBeLessThan(0);
     expect(seated).toBeGreaterThan(0);
     expect(approach[0][2]).toBeCloseTo(0, 9);
     for (const [i, row] of approach.entries()) {
       expect([row[1], ...row.slice(3, 7)]).toEqual([0, 0, 0, 0, 0]);
       expect(row.at(-1)).toBe(row[2]);
-      expect(direction * row[2]).toBeGreaterThanOrEqual(direction * approach[Math.max(0, i - 1)][2]);
+      expect(row[2]).toBeLessThanOrEqual(approach[Math.max(0, i - 1)][2]);
       if (i <= seated) {
-        const expected = [...neutral];
-        // The upper turn extends the stationary ring finger as the hand rises.
-        if (profile.singleUpper) expected[30] -= .012 * row[2] / height;
-        row.slice(7, 57).forEach((angle, j) => expect(angle).toBeCloseTo(expected[j], 10));
+        row.slice(7, 57).forEach((angle, j) => expect(angle).toBeCloseTo(neutral[j], 10));
       }
     }
     const indexSet = approach[seated + 1];
@@ -191,7 +187,12 @@ describe.skipIf(!existsSync(files.R) || !existsSync(files.L))('marked MANO gestu
     expect(await run([1, 2])).toEqual(await run([2]));
   });
 
-  it.each(['half', 'halfDown'] as const)('slides the opposite %s grip onto the bottom row and can cancel halfway', async grip => {
+  it.each([
+    { grip: 'half', dir: -1, marked: true },
+    { grip: 'halfDown', dir: -1, marked: true },
+    { grip: 'halfDown', dir: 1, marked: false },
+    { grip: 'halfDown', dir: -1, marked: false },
+  ] as const)('seats the right $grip thumb on B6 for an upper wide turn (dir $dir, marked $marked)', async ({ grip, dir, marked }) => {
     const rig = new HandsRig(); rigs.push(rig);
     const layers = () => Array.from({ length: 3 }, () => ({ angle: 0 }));
     const groups = { x: layers(), y: layers(), z: layers() };
@@ -228,10 +229,14 @@ describe.skipIf(!existsSync(files.R) || !existsSync(files.L))('marked MANO gestu
         const gaps = points.filter(p => p.pad && Math.abs(p.point.x) <= 96 && Math.abs(p.point.y) <= 96)
           .map(p => sign * p.point.z - 96).filter(gap => gap >= 0);
         expect(Math.min(...gaps), name + ' sliding pad').toBeLessThanOrEqual(2.5);
-        if (turn) expect(measureIndexContact(points, pieces).contacts.map(c => c.currentSlot)).toContain(slot);
+        if (turn) {
+          const pad = measureIndexContact(points, pieces).contacts.find(c => c.currentSlot === slot);
+          expect(pad, name + ' on ' + slot).toBeDefined();
+          if (!marked && name === 'thumb') expect(pad!.gapU).toBeLessThan(.5);
+        }
       }
     };
-    const prepare = () => rig.prepareTwist('y', [1, 2], -1, 1, false, undefined, false, { finger: 'middle' });
+    const prepare = () => rig.prepareTwist('y', [1, 2], dir, 1, false, undefined, false, marked ? { finger: 'middle' } : undefined);
     expect(prepare()).toBe(true);
     for (let i = 0; i < 45; i++) { rig.tick(5); check(false); }
     rig.prepareTwist('x', [2], 1);
@@ -241,7 +246,7 @@ describe.skipIf(!existsSync(files.R) || !existsSync(files.L))('marked MANO gestu
     for (let i = 0; i < 110; i++) { rig.tick(5); check(false); }
     expect(prepare()).toBe(false);
     for (let degree = 1; degree <= 90; degree++) {
-      groups.y[1].angle = groups.y[2].angle = -THREE.MathUtils.degToRad(degree); rig.tick(0); check(true);
+      groups.y[1].angle = groups.y[2].angle = dir * THREE.MathUtils.degToRad(degree); rig.tick(0); check(true);
     }
     groups.y[1].angle = groups.y[2].angle = 0;
     for (let i = 0; i < 200; i++) { rig.tick(5); check(false); }

@@ -1,3 +1,4 @@
+import { Tooltip } from '@/components/Tooltip';
 import MoreToggle, { MoreTogglePanel } from '@/components/MoreToggle';
 import { useId, type ReactNode } from 'react';
 import { type LucideIcon } from '@app-foundation/icons/lucide';
@@ -15,10 +16,10 @@ export default function CollapsibleSection({ open, onToggle, icon: Icon, label, 
   const bodyId = useId();
   return (
     <section className={`sim-puzzle ${className}`}>
-      <MoreToggle type="button" className="sim-puzzle-head" onClick={onToggle} expanded={open} aria-controls={bodyId} title={label}>
+      <Tooltip content={label}>{tip => <MoreToggle {...tip} type="button" className="sim-puzzle-head" onToggle={onToggle} expanded={open} aria-controls={bodyId}>
 
         <Icon size={14} /><span className="sim-puzzle-title">{label}</span>
-      </MoreToggle>
+      </MoreToggle>}</Tooltip>
       <MoreTogglePanel id={bodyId} expanded={open} keepMounted={keepMounted}
         className="sim-section-body" contentClassName="sim-section-content">{children}</MoreTogglePanel>
     </section>

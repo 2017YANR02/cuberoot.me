@@ -1,7 +1,7 @@
 /**
- * Shared corner-twist notation helpers for the corner-turning puzzles (Dino, Redi).
+ * Shared corner-twist notation helpers for the corner-turning puzzles (Dino, Redi, Rex).
  *
- * Both puzzles share the exact same move shape — a corner index + a ±120° direction
+ * These puzzles share the exact same move shape — a corner index + a ±120° direction
  * — and the exact same notation grammar: whitespace-separated tokens, each a corner
  * name optionally suffixed with `'`. They differ only in their corner NAMES (Dino:
  * 3-letter UFR-style; Redi: F L B R / f l b r) and the regex that matches them, so
@@ -10,7 +10,7 @@
  * comment. Pure TS, no three.js, so the state models stay render-free.
  */
 
-/** Move shape both corner-turners use (DinoMove / RediMove are structurally this). */
+/** Move shape used by Dino, Redi and Rex. */
 export interface CornerMove {
   corner: number;
   dir: 1 | -1;
@@ -48,6 +48,30 @@ export function cornerMoveToString(move: CornerMove, names: ReadonlyArray<string
 
 export function cornerMovesToString(moves: CornerMove[], names: ReadonlyArray<string>): string {
   return moves.map((m) => cornerMoveToString(m, names)).join(' ');
+}
+
+export function invertCornerMoves(moves: readonly CornerMove[]): CornerMove[] {
+  const result: CornerMove[] = [];
+  for (let i = moves.length - 1; i >= 0; i--) {
+    const { corner, dir } = moves[i];
+    result.push({ corner, dir: dir === 1 ? -1 : 1 });
+  }
+  return result;
+}
+
+/** Consecutive twists about one corner compose modulo three. */
+export function reduceCornerMoves(moves: readonly CornerMove[]): CornerMove[] {
+  const result: CornerMove[] = [];
+  for (const move of moves) {
+    const last = result.at(-1);
+    if (last?.corner !== move.corner) {
+      result.push(move);
+    } else {
+      result.pop();
+      if (last.dir === move.dir) result.push({ corner: move.corner, dir: move.dir === 1 ? -1 : 1 });
+    }
+  }
+  return result;
 }
 
 /**

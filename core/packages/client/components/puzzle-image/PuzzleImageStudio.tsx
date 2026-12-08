@@ -1,4 +1,5 @@
 'use client';
+import { Tooltip } from '@/components/Tooltip';
 import { writeClipboardText } from '@/lib/clipboard';
 import { useCopy } from '@/hooks/useCopy';
 import MoreToggle from '@/components/MoreToggle';
@@ -83,9 +84,9 @@ function ColorRow({
           onChange={(e) => onChange(e.target.value)}
         />
         {onReset && (
-          <button type="button" className="vc-btn-icon" onClick={onReset} title="Reset" aria-label="Reset">
+          <Tooltip content="Reset">{tip => <button {...tip} type="button" className="vc-btn-icon" onClick={onReset} aria-label="Reset">
             <RotateCcw size={14} />
-          </button>
+          </button>}</Tooltip>
         )}
       </div>
     </div>
@@ -174,16 +175,14 @@ export function ImageExportMenu({ kind, formats, disabled }: {
           {formats.map(format => {
             const unsupported = kind === 'copy' && format.label === 'PNG' && !pngSupported;
             return (
-              <button
-                key={format.label}
+              <Tooltip key={format.label} content={unsupported ? t('此浏览器不支持复制图片,请用下载', 'This browser cannot copy images — use download instead') : ''}>{tip => <button {...tip}
                 type="button"
                 className="vc-btn"
                 disabled={disabled || unsupported}
-                title={unsupported ? t('此浏览器不支持复制图片,请用下载', 'This browser cannot copy images — use download instead') : undefined}
                 onClick={() => void run(format.run)}
               >
                 {format.label}
-              </button>
+              </button>}</Tooltip>
             );
           })}
         </div>
@@ -666,11 +665,10 @@ export default function PuzzleImageStudio({
             <div className="vc-row-controls">
               {s.cubeSize === 3 && (
                 <>
-                  <select
+                  <Tooltip content={t('保留到哪一类图案为止 —— 越往下留得越多',
+                      'Keep patterns up to this class — further down keeps more')}>{tip => <select {...tip}
                     className="vc-select" value={s.planSideRule}
                     aria-label={t('侧面简化规则', 'Side rule')}
-                    title={t('保留到哪一类图案为止 —— 越往下留得越多',
-                      'Keep patterns up to this class — further down keeps more')}
                     onChange={(e) => set('planSideRule', e.target.value as PlanSideRule)}
                   >
                     <option value="all">{t('侧面:全留', 'Side: all')}</option>
@@ -680,7 +678,7 @@ export default function PuzzleImageStudio({
                     <option value="light">{t('侧面:+车灯', 'Side: Light')}</option>
                     <option value="oppbar">{t('侧面:+对色对', 'Side: OppBar')}</option>
                     <option value="ecec">{t('侧面:+棱角交替', 'Side: ECEC')}</option>
-                  </select>
+                  </select>}</Tooltip>
                   <select
                     className="vc-select" value={s.planUpRule}
                     aria-label={t('顶面简化规则', 'Up rule')}
@@ -784,9 +782,9 @@ export default function PuzzleImageStudio({
                   type="text" className="vc-text" value={s.arrows} placeholder="U0U2-red,U6U8"
                   onChange={(e) => set('arrows', e.target.value)}
                 />
-                <button type="button" className="vc-btn-icon" onClick={() => set('arrows', '')} title="Clear" aria-label="Clear">
+                <Tooltip content="Clear">{tip => <button {...tip} type="button" className="vc-btn-icon" onClick={() => set('arrows', '')} aria-label="Clear">
                   <Trash2 size={14} />
-                </button>
+                </button>}</Tooltip>
                 <button
                   type="button"
                   className={`vc-btn vc-btn-sm${arrowEditing ? ' vc-btn-active' : ''}`}
@@ -807,12 +805,12 @@ export default function PuzzleImageStudio({
                       <option value="true">{t('曲线', 'Curved')}</option>
                       <option value="false">{t('直线', 'Straight')}</option>
                     </select>
-                    <label className="vc-arrow-pick-color" title={t('箭头色', 'Arrow color')}>
+                    <Tooltip content={t('箭头色', 'Arrow color')}>{tip => <label {...tip} className="vc-arrow-pick-color">
                       <input
                         type="color" className="vc-color-sm" value={s.arrowColor}
                         onChange={(e) => set('arrowColor', e.target.value)}
                       />
-                    </label>
+                    </label>}</Tooltip>
                     <span className="vc-mask-hint">{arrowPickHint}</span>
                   </div>
                   <PuzzleImage
@@ -851,12 +849,12 @@ export default function PuzzleImageStudio({
                     }
                   }}
                 />
-                <button
-                  type="button" className="vc-btn-icon" title="Clear" aria-label="Clear"
+                <Tooltip content="Clear">{tip => <button {...tip}
+                  type="button" className="vc-btn-icon" aria-label="Clear"
                   onClick={() => set('stickerMask', '')}
                 >
                   <Trash2 size={14} />
-                </button>
+                </button>}</Tooltip>
                 <button
                   type="button"
                   className={`vc-btn vc-btn-sm${maskEditing ? ' vc-btn-active' : ''}`}

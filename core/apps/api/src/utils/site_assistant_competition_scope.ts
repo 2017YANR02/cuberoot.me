@@ -27,7 +27,7 @@ export function competitionHostRegion(name:string) {
 // The shared time resolver expands relative ranges in the visitor's timezone.
 // Accept its compact ISO ranges as well as explicitly written years and months.
 function countPeriod(text:string) {
-  const match = /((?:19|20)\d{2})-(\d{2})-(\d{2})(?:\s*(?:~|至|到|to)\s*((?:\d{4}-\d{2}-|\d{2}-)?\d{2}))?|((?:19|20)\d{2})(?:年(?:(\d{1,2})月)?|-(\d{2}))?/i.exec(text);
+  const match = /((?:19|20)\d{2})-(\d{2})-(\d{2})(?:\s*(?:~|至|到|to)\s*((?:\d{4}-\d{2}-|\d{2}-)?\d{2}))?|((?:19|20)\d{2})(?:\s*年(?:(\d{1,2})月)?|-(\d{2}))?/i.exec(text);
   if (!match) return;
   const [token,year,month,day,until,calendarYear,zhMonth,isoMonth] = match;
   if (year) {
@@ -54,7 +54,7 @@ export function requestedAnalysisPeriod(question:string, normalized:string) {
   if (!period) return;
   const remainder=normalized.replace(period.token,' ');
   if (/(?:19|20)\d{2}|[上下]半年|锦标赛|公开赛|邀请赛|资格赛|季度|赛季|年初|年底|年末|\d+\s*[月日号]|至|到\s*\d|以来|以前|以后|之前|之后|截至|截止|早于|晚于|最近|近\s*\d|过去|从.+(?:开始|起)|\b(?:from|between|since|until|before|after|through|as of|jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|championships?|quarter|season|past|rolling)\b/i.test(remainder)) return;
-  if (/^\d{4}年/.test(period.token) || normalized!==question || /\b(?:in|during|for)\s+$/i.test(normalized.slice(0,normalized.indexOf(period.token)))) return period;
+  if (/^\d{4}\s*年/.test(period.token) || normalized!==question || /\b(?:in|during|for)\s+$/i.test(normalized.slice(0,normalized.indexOf(period.token)))) return period;
 }
 
 // Parse each axis separately. Only a complete, single-measure question can
@@ -73,7 +73,12 @@ export function hasStandingCompetitionConstraint(history:readonly {role:string;c
 
 export function publicCountRequest(normalizedQuestion:string,history:readonly {role:string;content:string}[]=[]) {
   if (hasStandingCompetitionConstraint(history)) return;
-  const text=normalizedQuestion.trim().replace(/[?？。.!！]+$/, '').trim();
+  // Presentation requests for the count's own basis and source add no filters.
+  // Keep any other clause so a subtotal cannot answer a different question.
+  const text=normalizedQuestion.trim().replace(/[?？。.!！]+$/, '').trim()
+    .replace(/[？?。，,；;]\s*(?:请)?(?:说明|注明|给出|列出|提供)\s*(?:统计口径(?:[及和与]|并(?:注明|给出|列出|提供))?)?(?:数据)?来源$/u, '')
+    .replace(/[？?。，,；;]\s*(?:请)?(?:说明|注明|给出)统计口径$/u, '')
+    .trim();
   const period=countPeriod(text);
   if (!period || text.includes('@')) return;
   const q=text.replace(period.token,'@').replace(/(?:的)?(?:WCA\s*)?(?:魔方)?(?:比赛|赛事)(?:一共|总共|共)?有(多少|几)场$/i,'有$1场比赛');

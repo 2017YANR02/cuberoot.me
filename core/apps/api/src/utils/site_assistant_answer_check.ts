@@ -1,6 +1,9 @@
 import { contradictsMechanicsProof } from './site_assistant_mechanics.js';
 import { scenarioRequestedParts } from './site_assistant_policy.js';
 
+// A scalar format clause constrains the preceding question; it has no answer of its own.
+export const scalarReplyFormat = /(?:不要单位[，,]\s*)?(?:请)?(?:只|仅)(?:回|写|给|发|输出)(数字|数值|一个数|姓名|名字|人名|选手名)[。！!]?\s*$/;
+
 // A checklist is request-local. Quoted examples and previous questions are not tasks.
 export function assistantAnswerRequirements(question: string): string[] {
   // Numbered reproduction steps and observed behaviour describe the incident.
@@ -21,6 +24,7 @@ export function assistantAnswerRequirements(question: string): string[] {
     if (items.every(Boolean) && items.length <= 12) return items;
   }
   const parts = text.split(/(?<=[?？!！。；;])\s*|(?<=\.)\s+(?=[A-Z])|\n+/u).flatMap(sentence => {
+    if (scalarReplyFormat.exec(sentence.trim())?.index === 0) return [];
     if (/^(?:请)?(?:用|以|按照|按).{0,20}(?:格式|输出|回答|列出)|^(?:please )?(?:cite|format|respond|answer in|use (?:a table|json))\b/i.test(sentence.trim())) return [];
     // Background prose can contain "I can" or "when I look" without
     // assigning another task. Keep direct questions and explicit requests.

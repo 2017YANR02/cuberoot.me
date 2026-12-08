@@ -180,7 +180,7 @@ function manoHomeRight(): HandPose {
   // fGap 3.6 轻触);四指 TIPX 收 [40,52](尖 53.9/53.4,中指倾角 6.1→4.8)。
   return {
     pos: new THREE.Vector3(372.21, -75.81, -29.55),
-    quat: new THREE.Quaternion(-0.536805, -0.106353, 0.827205, 0.127516),
+    quat: new THREE.Quaternion(-0.536805, -0.106353, 0.827205, 0.127516).normalize(),
     fingers: fingerPose(
       { curl: [1.668, 0.161, 0.0194], splay: 0.6163, twist: 2.3403, mid: [-0.2678, -0.3677] }, // 拇指:MCP −55 沉,尖→MCP +13.9°,贴 F @Je
       { curl: [0.7377, 0.5779, 0.0266], splay: -0.123, twist: -0.1413 },   // 食指:接触心 y 61.6 @Q,tip x 53.9
