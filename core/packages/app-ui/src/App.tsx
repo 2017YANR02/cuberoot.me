@@ -1,3 +1,4 @@
+import { StageSolverNativeMenuContext } from '@cuberoot/timer-ui/puzzle-picker';
 import { StartupUpdateNotice } from './StartupUpdateNotice';
 import { timerEventNxnSize } from '@cuberoot/shared/timer';
 import { AppearanceBackground, AppAppearanceSettings, runViewTransition, applyAppearancePreferences, persistAppearancePreferences, readAppearancePreferences } from './appearance';
@@ -5173,6 +5174,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         open: foldSolverOpen,
         select: selectFoldSolver,
         showStatistics: () => {
+    <StageSolverNativeMenuContext.Provider value={host.nativeTimerEventMenu}>
           setHistoryTab('stats');
           selectFoldSolver(false, 'history');
         },
@@ -5187,6 +5189,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   return (
     <main
       ref={shellRef}
+    </StageSolverNativeMenuContext.Provider>
       className={`app-shell app-shell--${dockHistory || view === 'settings' ? 'timer' : view}${shellViewport.classNameSuffix}${fullscreen ? ' app-shell--timer-fullscreen' : ''}${timer.machine.phase === 'running' ? ' is-solving' : ''}`}
       data-timer-hide-ui={hideRunningChrome ? '' : undefined}
       data-wide={wideLayout ? 'true' : undefined}

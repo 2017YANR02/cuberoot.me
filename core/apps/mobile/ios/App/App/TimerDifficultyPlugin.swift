@@ -159,7 +159,7 @@ private final class DifficultyEditor: UIViewController {
             if let colors = field["colors"] as? [String], !colors.isEmpty {
                 button.accessibilityLabel = button.currentTitle
                 button.setTitle(nil, for: .normal)
-                button.setImage(Self.swatch(colors), for: .normal)
+                button.setImage(timerColorSwatch(colors), for: .normal)
                 button.widthAnchor.constraint(equalToConstant: 36).isActive = true
                 button.contentHorizontalAlignment = .center
                 let layout = swatchLayout
@@ -262,7 +262,7 @@ private final class DifficultyEditor: UIViewController {
             }
             let tile = UIButton(type: .custom)
             tile.accessibilityLabel = option["label"] as? String
-            tile.setImage(Self.swatch(colors, side: side), for: .normal)
+            tile.setImage(timerColorSwatch(colors, side: side), for: .normal)
             tile.widthAnchor.constraint(equalToConstant: side + 4).isActive = true
             tile.heightAnchor.constraint(equalToConstant: side + 4).isActive = true
             if key == selected {
@@ -289,23 +289,24 @@ private final class DifficultyEditor: UIViewController {
         UIAccessibility.post(notification: .layoutChanged, argument: panel)
     }
 
-    private static func swatch(_ colors: [String], side: CGFloat = 17) -> UIImage {
-        let size = CGSize(width: side, height: side)
-        return UIGraphicsImageRenderer(size: size).image { context in
-            UIBezierPath(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: 3).addClip()
-            let ctx = context.cgContext
-            for (index, hex) in colors.enumerated() {
-                let rgb = Int(hex.dropFirst(), radix: 16) ?? 0
-                ctx.setFillColor(UIColor(red: CGFloat(rgb >> 16)/255, green: CGFloat((rgb >> 8) & 255)/255,
-                                         blue: CGFloat(rgb & 255)/255, alpha: 1).cgColor)
-                let angle = CGFloat(index) * 2 * .pi / CGFloat(colors.count) - .pi
-                ctx.move(to: CGPoint(x: side/2, y: side/2))
-                ctx.addArc(center: CGPoint(x: side/2, y: side/2), radius: side, startAngle: angle,
-                           endAngle: angle + 2 * .pi / CGFloat(colors.count), clockwise: false)
-                ctx.fillPath()
-            }
-        }.withRenderingMode(.alwaysOriginal)
-    }
+}
+
+func timerColorSwatch(_ colors: [String], side: CGFloat = 17) -> UIImage {
+    let size = CGSize(width: side, height: side)
+    return UIGraphicsImageRenderer(size: size).image { context in
+        UIBezierPath(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: 3).addClip()
+        let ctx = context.cgContext
+        for (index, hex) in colors.enumerated() {
+            let rgb = Int(hex.dropFirst(), radix: 16) ?? 0
+            ctx.setFillColor(UIColor(red: CGFloat(rgb >> 16)/255, green: CGFloat((rgb >> 8) & 255)/255,
+                                     blue: CGFloat(rgb & 255)/255, alpha: 1).cgColor)
+            let angle = CGFloat(index) * 2 * .pi / CGFloat(colors.count) - .pi
+            ctx.move(to: CGPoint(x: side/2, y: side/2))
+            ctx.addArc(center: CGPoint(x: side/2, y: side/2), radius: side, startAngle: angle,
+                       endAngle: angle + 2 * .pi / CGFloat(colors.count), clockwise: false)
+            ctx.fillPath()
+        }
+    }.withRenderingMode(.alwaysOriginal)
 }
 
 // The system popover composites its glass and controls separately. Clip the covered

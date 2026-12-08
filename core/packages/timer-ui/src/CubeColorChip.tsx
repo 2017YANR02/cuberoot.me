@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * CubeColorChip —— 一两片贴纸的颜色,画成一个小色块。
+ * CubeColorChip —— 一至三片贴纸的颜色,画成一个小色块。
  *
  *     ▮▮  GR        ▮  W cross
  *
@@ -28,7 +28,7 @@ import { isCubeColorLetters } from './cube-color-model';
 
 export interface CubeColorChipProps {
   localize?: (text: { en: string; zh: string }) => string;
-  /** 色字母,1~2 片(`'GR'` 这样的整串也收)。认不出的字母整个不渲染。 */
+  /** 色字母,1~3 片(`'GR'` 这样的整串也收)。认不出的字母整个不渲染。 */
   colors: string | readonly ColorLetter[];
   /** 默认提示颜色名。空字符串关闭悬停提示，读屏仍可读取颜色名。 */
   title?: string;
@@ -39,7 +39,7 @@ export interface CubeColorChipProps {
 export default function CubeColorChip({ colors, title, className, faceColors = CUBE_FILL, localize = (text) => text.en }: CubeColorChipProps) {
   const letters = (typeof colors === 'string' ? [...colors] : colors) as ColorLetter[];
   // 认不出的字母整块不画:一个颜色错了的色块比没有色块更糟,它会被当成真的。
-  if (!isCubeColorLetters(letters.join(''))) return null;
+  if (!letters.length || letters.length > 3 || !letters.every(c => c.length === 1 && isCubeColorLetters(c))) return null;
   const label = title || letters.map(c => localize(COLOR_NAME[c])).join(' ');
   return (
     <span className={`ccc-chip${className ? ` ${className}` : ''}`} title={title ?? label} aria-label={label} role="img">

@@ -28,7 +28,8 @@ import { solverStageMask } from '@cuberoot/puzzle-render-core/engine/nxn/solverS
 import { STAGE_SOLVER_FULL_CUBE_PREFERENCE, STAGE_SOLVER_MASK_LABEL, STAGE_SOLVER_FACES, STAGE_SOLVER_METHODS, STAGE_SOLVER_DEFAULT_CELLS, STAGE_SOLVER_DEFAULT_FACES, STAGE_SOLVER_DEFAULT_LIMIT,
   STAGE_SOLVER_DEFAULT_SLACK, STAGE_SOLVER_LIMIT_OPTIONS, STAGE_SOLVER_SLACK_OPTIONS, STAGE_SOLVER_MOVE_CELLS, STAGE_SOLVER_SLOT_LABELS, STAGE_SOLVER_INFO_TITLE,
   stageSolverHasBase, stageSolverMoveRestriction, stageSolverRestrictionKind, stageSolverSlotCombinations, stageSolverSlotCount, stageSolverToggleMoveCell,
-  VARIANT_STAGES, stageLabel, stageSolverInfoModel, summarizeStageSolverTables, variantLabel,
+  halfSlotMenus, halfSlotView, halfSlotChipColors, changeHalfSlot, HALF_SLOT_AUTO, type HalfSlotSelection, type HalfSlotMenu,
+  VARIANT_STAGES, stageMenuLabel, stageSolverInfoModel, summarizeStageSolverTables, variantLabel,
   type StageSolverMethod, type StageSolverTableSize } from '@cuberoot/shared/timer/scramble-variants';
 import { timerSmallPuzzleHintCopy, timerSupportsSmallPuzzleHints } from '@cuberoot/shared/timer/solution-hints';
 import { METHOD_REGISTRY, scheduleTimer333StepSolve, TIMER_333_COMPARISON_COPY, TIMER_333_STEP_COPY, timer333StepNotation, type MethodId, type SolveResult } from '@cuberoot/puzzle-solvers/timer-333-step';
@@ -504,6 +505,7 @@ interface NativePage {
   stageLimit?: number;
   stageSlack?: number;
   stageCombo?: string;
+  stageHalf?: HalfSlotSelection;
   stageBase?: number;
   solverScramble?: string;
   hintsToken?: number;
@@ -538,10 +540,10 @@ function difficultyColorGroups() {
 }
 function difficultyStageOptions(stages: readonly string[]) {
   const isZh = getMiniProgramLocale() === 'zh';
-  return stages.map(key => ({ key, label: stageLabel(key, isZh) }));
+  return stages.map(key => ({ key, label: stageMenuLabel(key, isZh) }));
 }
 function difficultySelection(method: string, stage: string, options: readonly string[], colors: unknown, isZh: boolean) {
-  const methodName = variantLabel(method, isZh), stageName = stage ? stageLabel(stage, isZh) : '';
+  const methodName = variantLabel(method, isZh), stageName = stage ? stageMenuLabel(stage, isZh) : '';
   const option = timerColorSubsetOption(colors);
   return {
     difficultySelectedMethod: method, difficultySelectedStage: stage,
@@ -748,7 +750,7 @@ function copySolverNotation(text: string, success?: () => void) {
 function nativeCandidateMask(p: NativePage, selected: number) {
   const result = p.stageResult?.sols[selected];
   return p.stageMaskEnabled && result && p.stageMaskKey && p.stageFace !== undefined && p.solverScramble
-    ? solverStageMask(p.stageMaskKey, result, p.solverScramble, STAGE_SOLVER_FACES[p.stageFace]) : null;
+    ? solverStageMask(p.stageMaskKey, result, p.solverScramble, STAGE_SOLVER_FACES[p.stageFace], p.stageHalf) : null;
 }
 
 function displayNativeStageCandidates(p: NativePage, selected = 0) {
@@ -890,9 +892,23 @@ function nativeStageOptions(p: NativePage, method: StageSolverMethod, stage: num
   const restriction = stageSolverMoveRestriction(method, cells);
   const restrictionCells = kind === 'none' ? [] : cells.map((enabled, index) => ({ enabled, index, label: STAGE_SOLVER_MOVE_CELLS[index] }));
   const isZh = getMiniProgramLocale() === 'zh', stageKey = VARIANT_STAGES[method][stage];
-  const methodName = variantLabel(method, isZh), stageName = stageLabel(stageKey, isZh);
+  const methodName = variantLabel(method, isZh), stageName = stageMenuLabel(stageKey, isZh);
   const colorOption = timerColorSubsetOption(p.stageColors);
+  const visible = nativeStageSolverFaceCells(p.stageCounts, p.stageFace, colorOption.key);
+  const halfView = method === 'half_xcross'
+    ? halfSlotView(p.stageHalf ?? HALF_SLOT_AUTO, colorOption.key, p.stageFace, visible.bestFace) : null;
+  if (halfView) p.stageHalf = halfView.selection;
+  const halfMenus = halfView ? halfSlotMenus(stage, halfView.face, halfView.selection, getMiniProgramLocale()) : [];
   p.setData({
+    stageHalfMenus: halfMenus.map(menu => {
+      const index = menu.options.findIndex(o => o.value === menu.value);
+      // The native picker wheel only accepts text, so use sticker symbols for exact pieces.
+      const stickers: Record<string, string> = { W: '⬜', Y: '🟨', G: '🟩', B: '🟦', R: '🟥', O: '🟧' };
+      const pickerLabels = menu.options.map(option => option.ariaLabel && option.chips
+        ? [...option.chips[0]].map(letter => stickers[letter]).join('') + ' ' + option.label
+        : option.label);
+      return { ...menu, index, pickerLabels, selectedChips: halfSlotChipColors(menu.options[index]) };
+    }),
     stageRestricted: restriction.restricted,
     stageRestriction: [restrictionCells.slice(0, 6), restrictionCells.slice(6, 12), restrictionCells.slice(12)].filter(row => row.length),
     stageShowSlot: slotCount > 0 && combinations.length > 1, stageSlots: slotOptions,
@@ -1934,7 +1950,7 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
         this.cancelSolverScrambleEdit();
         const stageAvailable = nativeStageSolverAvailability().available;
         p.solverScramble = p.nativeTimer?.scramble;
-        p.stageFace = undefined; p.stageCells = undefined; p.stageCombo = undefined; p.stageBase = undefined;
+        p.stageFace = undefined; p.stageCells = undefined; p.stageCombo = undefined; p.stageBase = undefined; p.stageHalf = undefined;
         p.stageRevealed = undefined;
         p.stageMaskEnabled = true;
         try { p.stageMaskEnabled = miniProgramApi().getStorageSync(STAGE_SOLVER_FULL_CUBE_PREFERENCE) !== '1'; } catch { /* optional preference */ }
@@ -2526,7 +2542,7 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
       const method = e.currentTarget.dataset.method;
       if (!method || !STAGE_SOLVER_METHODS.includes(method)) return;
       this.setData({ solverPreviewMethod: method,
-        solverPreviewStages: VARIANT_STAGES[method].map(key => ({ key, label: stageLabel(key, getMiniProgramLocale() === 'zh') })),
+        solverPreviewStages: VARIANT_STAGES[method].map(key => ({ key, label: stageMenuLabel(key, getMiniProgramLocale() === 'zh') })),
       });
     },
     chooseSolverStage(e: WechatMiniprogram.TouchEvent) {
@@ -2536,7 +2552,7 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
       const index = VARIANT_STAGES[method]?.indexOf(e.currentTarget.dataset.stage) ?? -1;
       if (methodIndex < 0 || index < 0) return;
       if (methodIndex !== Number(this.data.stageMethodIndex)) p.stageCells = undefined;
-      p.stageCombo = undefined; p.stageBase = undefined;
+      p.stageCombo = undefined; p.stageBase = undefined; p.stageHalf = undefined;
       this.setData({ solverOptionsMenu: '', stageMethodIndex: methodIndex, stageIndex: index });
       void this.loadStageCounts(methodIndex, index);
     },
@@ -2564,6 +2580,7 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
       p.stageRevealed = undefined;
       p.stopSolver = () => controller.abort();
       const current = () => p.active && p.sheet === 'solver' && !controller.signal.aborted;
+      if (p.solverScramble !== t.scramble) p.stageHalf = undefined;
       const scramble = p.solverScramble = t.scramble;
       const { mask, restriction } = nativeStageOptions(p, method, stage);
       let automaticFace: number | null = null;
@@ -2571,7 +2588,7 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
         stageInfo: nativeStageSolverInfo(p), stageFaces: nativeStageSolverFaceCells([], null, p.stageColors).faces });
       setSolverPlayback(p, nativeStageSolverPlayback(scramble, ''));
       try {
-        const { counts, elapsedMs, tables } = await solver.counts({ scramble, method, stage, mask, restriction }, controller.signal);
+        const { counts, elapsedMs, tables } = await solver.counts({ scramble, method, stage, mask, restriction, half: p.stageHalf }, controller.signal);
         if (!current() || t.scramble !== scramble) return;
         p.stageCounts = counts;
         p.stageGridInfo = { elapsedMs, tables };
@@ -2608,7 +2625,7 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
       setSolverPlayback(p, nativeStageSolverPlayback(scramble, ''));
       try {
         const result = await p.stageSolver.moves({ scramble, method, stage, mask, restriction,
-          limit: p.stageLimit, slack: p.stageSlack, combo: p.stageCombo, base: p.stageBase }, face, controller.signal);
+          limit: p.stageLimit, slack: p.stageSlack, combo: p.stageCombo, base: p.stageBase, half: p.stageHalf }, face, controller.signal);
         if (!current() || t.scramble !== scramble) return;
         p.stageResult = result;
         p.stageDisplayRows = nativeStageSolverCandidateRows(result.sols, mask !== undefined || Boolean(restriction));
@@ -2668,6 +2685,13 @@ export function createNativeTimerPageOptions({ solutionHints = true } = {}): Wec
       const method = STAGE_SOLVER_METHODS[Number(this.data.stageMethodIndex)], stage = Number(this.data.stageIndex);
       if (p.sheet !== 'solver' || !method) return;
       const field = e.currentTarget.dataset.field, index = Number(e.detail.value);
+      if (field === 'half') {
+        const menu = (this.data.stageHalfMenus as HalfSlotMenu[]).find(m => m.key === e.currentTarget.dataset.key);
+        const option = menu?.options[index];
+        if (!menu || !option) return;
+        p.stageHalf = changeHalfSlot(p.stageHalf ?? HALF_SLOT_AUTO, menu.key, option.value);
+        return this.loadStageCounts();
+      }
       if (field === 'limit') p.stageLimit = STAGE_SOLVER_LIMIT_OPTIONS[index];
       if (field === 'slack') p.stageSlack = STAGE_SOLVER_SLACK_OPTIONS[index];
       if (field === 'slot') {

@@ -169,6 +169,7 @@ select {
   transition: background 0.15s, color 0.15s;
 }
 
+.stsv-half-slot-menu .compact-select-option.active,
 .compact-select-option:hover,
 .compact-select-option:focus-visible {
   background: color-mix(in srgb, var(--foreground) 8%, transparent);
@@ -178,6 +179,11 @@ select {
   background: var(--accent-soft);
   color: var(--accent);
   font-weight: 600;
+}
+
+.stsv-half-slot-menu .compact-select-option.active {
+  color: var(--foreground);
+  font-weight: inherit;
 }
 
 .compact-select-option:disabled {

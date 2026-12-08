@@ -19,6 +19,7 @@ import { Tooltip } from './Tooltip';
 export interface CompactSelectItem<T extends string | number> {
   value: T;
   label: ReactNode;
+  ariaLabel?: string;
   /** Hover/focus name for icon-only options. */
   tooltip?: string;
   /** Browser-native hover text for options. */
@@ -310,7 +311,7 @@ export function CompactSelect<T extends string | number>({
                   {...tip}
                   type="button"
                   role="option"
-                  aria-label={item.tooltip ?? item.title}
+                  aria-label={item.ariaLabel ?? item.tooltip ?? item.title}
                   aria-selected={active}
                   title={item.title}
                   key={item.value}

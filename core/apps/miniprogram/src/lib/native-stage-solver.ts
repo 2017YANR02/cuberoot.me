@@ -3,7 +3,7 @@ import { CUBE_COLOR_LETTER_FOR_FACE, CUBE_FILL, CUBE_ON_FILL } from '@cuberoot/p
 import { TIMER_COLOR_NAMES } from '@cuberoot/shared/timer/color-subsets';
 import { orientedFaceColors } from '@cuberoot/shared/timer/cube-orientation';
 import {
-  STAGE_SOLVER_FACES, bestStageSolverFace, stageSolverCountStatus, stageSolverSplitLeadingRotations,
+  hasHalfSlotFilter, halfSlotGoal, type HalfSlotSelection, STAGE_SOLVER_FACES, bestStageSolverFace, stageSolverCountStatus, stageSolverSplitLeadingRotations,
   STAGE_SOLVER_TABLES_BASE, STAGE_SOLVER_TABLE_QUERY, STAGE_SOLVER_VARIANT_IDS, STAGE_SOLVER_VARIANT_TABLES,
   STAGE_SOLVER_DEFAULT_SLACK, STAGE_SOLVER_DEFAULT_LIMIT, STAGE_SOLVER_NO_LIMIT_CAP, sortStageSolverCandidates,
   bestStageSolverY, rotateSolutionY, stageSolverMoveLength,
@@ -28,6 +28,7 @@ export interface NativeStageSolverOptions {
   limit?: number;
   slack?: number;
   combo?: string;
+  half?: HalfSlotSelection;
   base?: number;
 }
 
@@ -191,13 +192,20 @@ function commandFor(options: NativeStageSolverOptions, face?: number): { need: E
     return { need: 'xcross_restrict', command: face === undefined
       ? { type: 'xcr_grid', ...command } : { type: 'xcr_moves', ...command, face, extra, cap, combo: options.combo } };
   }
+  if (method === 'half_xcross' && hasHalfSlotFilter(options.half)) {
+    const variant = stageSolverStageIndex(method, stage);
+    const combos = STAGE_SOLVER_FACES.map((_, i) => halfSlotGoal(options.half!, i)?.combo ?? null);
+    if (face === undefined) return { need, command: { type: 'half_grid', scramble, variant, combos } };
+    if (combos[face] === null) throw new Error('Target piece is unavailable on this bottom');
+    return { need, command: { type: 'moves', scramble, variant, face, extra, cap, combo: combos[face] } };
+  }
   const fields = {
     scramble, stage: stageSolverStageIndex(method, stage),
     ...(mask === undefined ? {} : { mask }),
     ...(face === undefined ? {} : { face, extra, cap, combo: options.combo, base: options.base }),
   };
   if (kind === 'std') return { need, command: {
-    type: face === undefined ? mask === undefined ? 'solve' : 'stage_masked_grid' : 'moves', variant: stage, ...fields,
+    type: face === undefined ? mask === undefined ? 'solve' : 'stage_masked_grid' : 'moves', variant: fields.stage, ...fields,
   } };
   return {
     need,

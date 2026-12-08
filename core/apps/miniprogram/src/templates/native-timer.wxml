@@ -482,11 +482,12 @@
               <template wx:if="{{solverOptionsMenu === 'stage'}}" is="nt-method-stage-options" data="{{methods: solverStageMethods, stages: solverPreviewStages, selectedMethod: solverSelectedMethod, selectedStage: solverSelectedStage, activeMethod: solverPreviewMethod}}" />
             </view>
           </view>
+          <picker wx:for="{{stageHalfMenus}}" wx:key="key" range="{{item.pickerLabels}}" value="{{item.index}}" data-field="half" data-key="{{item.key}}" bindchange="changeStageOptions" aria-label="{{item.label}} {{item.options[item.index].ariaLabel || item.options[item.index].label}}"><view class="nt-solver-stage-label">{{item.label}} · <view wx:for="{{item.selectedChips}}" wx:for-item="chip" wx:key="*this" class="nt-solver-colors"><view wx:for="{{chip}}" wx:for-item="color" wx:key="*this" style="background-color: {{color}}"></view></view>{{item.options[item.index].label}}</view></picker>
           <picker wx:if="{{stageShowSlot}}" range="{{stageSlots}}" range-key="label" value="{{stageSlotIndex}}" data-field="slot" bindchange="changeStageOptions" aria-label="{{copy.solverSlot}}"><view class="nt-solver-stage-label">{{stageSlots[stageSlotIndex].label}}</view></picker>
           <picker wx:if="{{stageShowBase}}" range="{{stageBases}}" range-key="label" value="{{stageBaseIndex}}" data-field="base" bindchange="changeStageOptions" aria-label="{{copy.solverBase}}"><view class="nt-solver-stage-label">{{stageBases[stageBaseIndex].label}}</view></picker>
           <view class="nt-solver-angles">
-            <button wx:for="{{stageFaces}}" wx:key="face" class="nt-solver-angle {{item.selected ? 'is-selected' : ''}}" style="background-color: {{item.background}}; color: {{item.foreground}}" hover-class="press-feedback" bindtap="chooseStageFace" data-index="{{item.index}}" disabled="{{item.status !== 'ready'}}" aria-label="{{item.label}} · {{item.text}}" aria-pressed="{{item.selected}}">
-              <text>{{item.text}}</text><text wx:if="{{item.best}}" class="nt-solver-best">{{copy.solverBest}}</text>
+            <button wx:for="{{stageFaces}}" wx:key="face" class="nt-solver-angle {{item.selected ? 'is-selected' : ''}}" style="background-color: {{item.background}}; color: {{item.foreground}}" hover-class="press-feedback" bindtap="chooseStageFace" data-index="{{item.index}}" disabled="{{item.status !== 'ready'}}" aria-label="{{item.label}} · {{item.text}}{{item.best ? ' · ' + copy.solverBest : ''}}" aria-pressed="{{item.selected}}">
+              <text>{{item.text}}</text><view wx:if="{{item.best}}" class="nt-solver-best" aria-hidden="true"></view>
             </button>
           </view>
           <button wx:if="{{solverLoading}}" class="nt-control nt-solver-status" hover-class="press-feedback" bindtap="stopCurrentSolver">{{copy.solverStop}}</button>

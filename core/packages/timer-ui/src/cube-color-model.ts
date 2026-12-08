@@ -1,4 +1,4 @@
-import { TIMER_COLOR_NAMES, type TimerColorLetter as ColorLetter } from '@cuberoot/shared/timer/color-subsets';
+import { F2L_SIDE_RING_BY_CROSS, TIMER_COLOR_NAMES, type TimerColorLetter as ColorLetter } from '@cuberoot/shared/timer/color-subsets';
 
 export const CUBE_COLOR_LETTERS = 'WYGBOR';
 const COLOR_LETTER_BY_NAME = new Map(Object.entries(TIMER_COLOR_NAMES)
@@ -51,23 +51,6 @@ export function cubeColorGroups(label: string): CubeColorGroup[] {
   }
   return groups;
 }
-
-/**
- * 各色十字转到底面以后,F→R→B→L 四个侧面的标准配色。
- *
- * 朝向和 timer/reconstruct/orient.ts 的 ROTATION_TO_D 完全相同:白 U 用 z2、
- * 绿 F 用 x'、蓝 B 用 x、红 R 用 z、橙 L 用 z',黄 D 不动。F2L 的双色块按
- * 这条侧面环里靠前的颜色在左显示,所以白底的 RB 会稳定显示成 BR；另外五种底色
- * 也走同一条几何规则,不是各自碰运气沿用识别器给出的字母顺序。
- */
-const F2L_SIDE_RING_BY_CROSS: Readonly<Record<ColorLetter, string>> = Object.freeze({
-  W: 'GOBR',
-  Y: 'GRBO',
-  G: 'WRYO',
-  B: 'YRWO',
-  R: 'GWBY',
-  O: 'GYBW',
-});
 
 /** 从一条复盘标签里读十字颜色；普通 F2L / OLL / PLL 标签返回 null。 */
 export function crossColorFromLabel(label: string | null | undefined): ColorLetter | null {

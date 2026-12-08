@@ -708,4 +708,10 @@ body:not([data-site-scenery]) .stsv-modal[data-site-surface='panel'] {
   width: 0.75em;
 }
 .stsv-sol-orientation:hover { background: var(--accent-soft); }
+
+.stsv-half-piece-menu .compact-select-options {
+  display: grid;
+  grid-template-columns: repeat(3, max-content);
+}
+.stsv-half-piece-menu .compact-select-option { white-space: nowrap; }
 .stsv-solution-list .stsv-sol-orientation-icon:hover { background: transparent; }
