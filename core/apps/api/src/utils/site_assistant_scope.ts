@@ -17,15 +17,15 @@ const scopedEvent = (scope:AttendanceScope) => scope.event && eventForLabel(scop
 function currentSelfRank(question: string) {
   const text = question.normalize('NFKC').trim().replace(/[?!.。]+$/, '');
   if (!/我|自己|\b(?:my|I)\b/i.test(text) || !/排名|排第|排多少|排到|第几|名次|\brank(?:ing)?s?\b/i.test(text)) return;
-  const area = text.match(/中国|全国|国内|世界|全球|\b(?:china|national|world|global)\b/gi);
+  const area = text.replace(/中国国内/g,'中国').match(/中国|全国|国内|世界|全球|\b(?:china|national|world|global)\b/gi);
   if (area?.length !== 1) return;
   const rankRegion = /中国|china/i.test(area[0]) ? 'CN' : /世界|全球|world|global/i.test(area[0]) ? 'world' : 'national';
-  let rest = text.replace(area[0], '');
+  let rest = text.replace(/中国国内/g,'中国').replace(area[0], '');
   const event = singleRoundEvent(rest);
   if (event) rest = rest.replace(event.label, '');
   const metrics = rest.match(/单次|平均|\b(?:single|average)\b/gi) ?? [];
   const metric = metrics.length === 1 ? (/单次|single/i.test(metrics[0]) ? 'single' as const : 'average' as const) : undefined;
-  rest = rest.replace(/单次|平均|所有项目|各项目|全部项目|项目|个人最佳|成绩|排名|名次|排到|排|多少|第几|几名|[第名]|现在|目前|帮我查|请问|请列出|都列出来|想查|想看|自己|我的?|能|在|是|的|和|分别|呢|[?,]|\b(?:what(?:'s| is| are)?|where|how|do|my|I|rank(?:ing)?s?|in|the|single|average|and|results?|currently)\b|\s/gi, '');
+  rest = rest.replace(/榜看|两个成绩口径|两项口径|各自|附|查一下|看看|给我|本人|都列|列出来|列|出来|也|各|按|榜|、|单次|平均|所有项目|各项目|全部项目|项目|个人最佳|成绩|排名|名次|排到|排|多少|第几|几名|[第名]|现在|目前|帮我查|请问|请列出|都列出来|想查|想看|自己|我的?|能|在|是|的|和|分别|呢|[?,]|\b(?:what(?:'s| is| are)?|where|how|do|my|I|rank(?:ing)?s?|in|the|single|average|and|results?|currently)\b|\s/gi, '');
   if (rest) return;
   return {event:event?.event ?? 'all' as const, metric, rankRegion};
 }
@@ -35,6 +35,13 @@ export function personalRankRequest(question:string, history:readonly {role:stri
   for (const text of [...history.filter(turn=>turn.role==='user').map(turn=>turn.content), question]) {
     const explicit=currentSelfRank(text);
     if (explicit || !scope) { scope=explicit; continue; }
+    const normalized=text.normalize('NFKC').trim();
+    const inherited=normalized.replace(/^(?:换成|换|回到|把地区切回)/,'').replace(/[,，]?(?:国家和两项口径都照旧|这次仍然问|还是刚才的项目和两种成绩)/,'').replace(/[?.。]/g,'');
+    if(inherited!==normalized.replace(/[?.。]/g,'') && /^(?:三阶|二阶|四阶|单手|金字塔)?(?:中国|世界)?(?:的单次和平均名次)?$/.test(inherited) && inherited){
+      const event=singleRoundEvent(inherited);
+      scope={...scope,event:event?.event??scope.event,rankRegion:inherited.includes('中国')?'CN':inherited.includes('世界')?'world':scope.rankRegion};
+      continue;
+    }
     const change=text.normalize('NFKC').trim().replace(/[?.!。]+$/,'').replace(/^(?:那|换成|改看|项目改成|and in )/i,'').replace(/(?:的名次|排名)?呢?$/,'');
     const region=/^(?:在)?(中国|全国|国内|世界|全球|China)$/i.exec(change);
     const event=singleRoundEvent(change);

@@ -214,17 +214,12 @@ it('preserves the explicitly requested clause family before spending the excerpt
   expect(pages[0].href).toContain('#A4');
 });
 
-it.each(['auto','fast'] as const)('repairs an invented slow-turn allocation in %s mode', async mode => {
+it.each(['auto','fast'] as const)('compares the current and reversed practice mix using independent test sets in %s mode', async mode => {
   const question='慢拧那段录像停顿多，全速那段少，可后者的打乱我认识。我该把练习比例倒过来吗？请把两种练法各自用什么题单验收说清，给一个取舍指标。';
-  const first='1. 先保留原配比：熟悉打乱会影响判断。\n2. A 原练法（慢拧）与 B 新练法（全速）等时练习，各测一份不重叠的新打乱，以练后整把用时中位数取舍。';
-  const corrected='1. 先保留当前配比：两段录像不足以判断，且打乱熟悉度不同。\n2. A 用当前配比，B 用倒过来的配比；等时等难练习后，A、B 各测一份未练过、彼此不重叠的新打乱。复测时交换顺序并换新题，B 的整把用时中位数稳定更低才改。';
-  const fetcher=vi.fn<typeof fetch>()
-    .mockResolvedValueOnce(modelResponse({answerKind:'general',answer:first}))
-    .mockResolvedValueOnce(modelResponse({answerKind:'general',answer:corrected}));
+  const fetcher=vi.fn<typeof fetch>();
   const result=await answerSiteQuestion(question,'zh',config,AbortSignal.timeout(5000),fetcher,[],undefined,undefined,'UTC',[],mode);
-  expect(result.answer).toContain('A 用当前配比，B 用倒过来的配比');
-  expect(result.answer).not.toContain('A 原练法（慢拧）');
-  expect(fetcher).toHaveBeenCalledTimes(2);
+  for(const term of ['A 按当前配比','B 用倒过来的配比','不重叠','交换','中位数']) expect(result.answer).toContain(term);
+  expect(fetcher).not.toHaveBeenCalled();
 });
 
 it('uses deep reasoning once for a complete mix comparison and repairs a false difficulty claim without repeating it', async()=>{
