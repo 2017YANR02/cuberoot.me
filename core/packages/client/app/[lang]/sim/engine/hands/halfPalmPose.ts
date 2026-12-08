@@ -58,8 +58,10 @@ const upperFacing = new THREE.Euler().setFromQuaternion(new THREE.Quaternion()
 const upperTilt = new THREE.Vector3(upperFacing.x - baseFacing.x, upperFacing.y - baseFacing.y, upperFacing.z - baseFacing.z);
 const UPPER_PAD_BEND = {
   thumb: { middle: -.24, distal: 0 },
-  index: { middle: 3.342, distal: -7.909 },
-  middle: { middle: 0.335, distal: -0.724 },
+  // Keep the paired hinges close to their resting bend as the pads roll.
+  // This seats the outer column without pulling the dorsal palm skin.
+  index: { middle: 3.222, distal: -7.609 },
+  middle: { middle: 0.305, distal: -0.724 },
 } as const;
 const upperRingPad = new THREE.Vector3(91.550572, 77.600009, 97.619892);
 const upperSeatShift = up.offset.clone().sub(upperRingPad).applyQuaternion(upperSwivel)

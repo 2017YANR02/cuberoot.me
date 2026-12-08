@@ -2687,7 +2687,7 @@ export default class HandsRig extends THREE.Group {
     return { L: read('L'), R: read('R') };
   }
 
-  private createMarkedMotion(request: MarkedTurnRequest): MarkedFingerMotion | null {
+  private createMarkedMotion(request: MarkedTurnRequest, carriedHalfGrip?: HandSide): MarkedFingerMotion | null {
     const hands = this.hands;
     if (!hands || request.layers.length === 1 && this.cube?.order !== 3) return null;
     this.updateWorldMatrix(true, true);
@@ -2700,8 +2700,9 @@ export default class HandsRig extends THREE.Group {
         home[side][finger] = fingerChannels(hands[side].home.fingers[finger]);
       }
     }
-    const plan = chooseMarkedFingerPlan(request, MARKED_FINGER_PROFILES,
-      { L: hands.L.grip, R: hands.R.grip }, bearings);
+    const grips = { L: hands.L.grip, R: hands.R.grip };
+    if (carriedHalfGrip) grips[carriedHalfGrip] = gripQuat('halfDown');
+    const plan = chooseMarkedFingerPlan(request, MARKED_FINGER_PROFILES, grips, bearings);
     return plan ? new MarkedFingerMotion(plan, home, plan.profile.nativeFront ? FRONT_MIDDLE_CLEARANCE : MARKED_CLEARANCE) : null;
   }
 
@@ -2945,7 +2946,8 @@ export default class HandsRig extends THREE.Group {
       return true;
     }
     if (cube.order === 3 && weldHand && !marked && nextSupport && typeof nextSupport !== 'string' && !transition) {
-      const preview = this.createMarkedMotion(nextSupport);
+      // The support hand carries the R2′/L2′ turn before the following marked flick.
+      const preview = this.createMarkedMotion(nextSupport, pinchEntry ? weldHand : undefined);
       if (preview && !preview.plan.profile.singleUpper && !preview.plan.profile.opposingPinch && preview.plan.hand !== weldHand && preview.plan.profile.finger === 'middle') {
         if (pinchEntry && preview.plan.profile.id === 'middle-pad-wide') preview.topPinch = 0;
         this.supportTransition = { motion: preview, weldRadians: quarters * HALF_PI, releasing: false };
