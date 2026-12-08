@@ -254,6 +254,51 @@ private final class ReviewCaptureSurface: UIView {
     }
 }
 
+private final class ReviewZoomButton: UIButton {
+    private let circle = UIView()
+    let caption = UILabel()
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        circle.bounds.size = CGSize(width: 38, height: 38)
+        circle.layer.cornerRadius = circle.bounds.width / 2
+        circle.backgroundColor = UIColor.black.withAlphaComponent(0.5)
+        circle.isUserInteractionEnabled = false
+        circle.alpha = 0
+        insertSubview(circle, at: 0)
+        caption.frame = bounds
+        caption.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        caption.textAlignment = .center
+        caption.font = .systemFont(ofSize: 14, weight: .regular)
+        caption.isAccessibilityElement = false
+        caption.layer.shadowOpacity = 0.6
+        caption.layer.shadowRadius = 2
+        caption.layer.shadowOffset = .zero
+        addSubview(caption)
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        circle.center = CGPoint(x: bounds.midX, y: bounds.midY)
+    }
+
+    func showCircle(_ selected: Bool, animated: Bool) {
+        let alpha: CGFloat = selected ? 1 : 0
+        guard animated else {
+            circle.layer.removeAllAnimations()
+            circle.alpha = alpha
+            return
+        }
+        guard circle.alpha != alpha else { return }
+        UIView.animate(withDuration: selected ? 0.26 : 0.16, delay: selected ? 0.025 : 0,
+                       options: [.beginFromCurrentState, .allowUserInteraction, .curveEaseInOut]) {
+            self.circle.alpha = alpha
+        }
+    }
+}
+
 final class ReviewCaptureController: UIViewController, AVCaptureFileOutputRecordingDelegate, AVCaptureVideoDataOutputSampleBufferDelegate {
     var previewWindow: CGRect? {
         didSet { if isViewLoaded { updatePreviewHole() } }
@@ -356,6 +401,7 @@ final class ReviewCaptureController: UIViewController, AVCaptureFileOutputRecord
     private let movie = AVCaptureMovieFileOutput()
     private let queue = DispatchQueue(label: "me.cuberoot.camera.record")
     private let formatButton = UIButton(type: .system)
+    private let formatBackdrop = UIControl()
     private var formatPanel: ReviewCameraFormatPanel?
     private var formatOpen = false
 
@@ -391,6 +437,7 @@ final class ReviewCaptureController: UIViewController, AVCaptureFileOutputRecord
         guard let panel = formatPanel else { return }
         view.layoutIfNeeded()
         formatOpen = open
+        formatBackdrop.isHidden = !open
         zoomStack.isHidden = open || zoomRange.lowerBound == zoomRange.upperBound || zoomButtons.isEmpty
         sourceBar.isHidden = open || startingRecording
         album.isHidden = open || startingRecording
@@ -416,124 +463,90 @@ final class ReviewCaptureController: UIViewController, AVCaptureFileOutputRecord
 
     private var displayZoom: CGFloat = 1  // Accessed only on the capture queue.
     private let zoomStack = UIStackView()
-    private var zoomButtons: [UIButton] = []
+    private var zoomButtons: [ReviewZoomButton] = []
     private var zoomStops: [CGFloat] = []
     private var selectedZoom: CGFloat = 1
     private var zoomRange: ClosedRange<CGFloat> = 1...1
-    private var pinchZoom: CGFloat = 1
-    private var queuedPinchZoom: CGFloat?
-    private var applyingPinchZoom = false
-    private let zoomIndicator = UIView()
-    private let lensCover = UIImageView()
-    private let lensBlur = UIVisualEffectView()
+    private var pendingZoomScale: CGFloat?
+    private var applyingGestureZoom = false
     private var zoomTransition = 0
-    // The sample queue owns this one-shot callback. No per-frame image copies during ordinary capture.
-    private var nextZoomFrame: ((CVPixelBuffer) -> Void)?
+    private static let zoomPitch: CGFloat = 39
+    private static let zoomDuration: TimeInterval = 0.26
 
     @objc private func pinchToZoom(_ gesture: UIPinchGestureRecognizer) {
-        guard !formatOpen, zoomRange.lowerBound < zoomRange.upperBound else { return }
-        switch gesture.state {
-        case .began:
-            zoomTransition += 1
-            lensCover.layer.removeAllAnimations()
-            lensCover.alpha = 0
-            lensCover.image = nil
-            sampleQueue.async { self.nextZoomFrame = nil }
-            pinchZoom = queuedPinchZoom ?? (applyingPinchZoom ? pinchZoom : selectedZoom)
-        case .changed, .ended:
-            guard gesture.scale.isFinite, gesture.scale > 0 else { break }
-            pinchZoom = min(zoomRange.upperBound, max(zoomRange.lowerBound, pinchZoom * gesture.scale))
-            queuedPinchZoom = pinchZoom
-            applyPinchZoom()
-        default:
-            break
-        }
+        updateGestureZoom(gesture, scale: gesture.scale)
         gesture.scale = 1
     }
 
-    private func applyPinchZoom() {
-        guard !applyingPinchZoom, let value = queuedPinchZoom else { return }
-        queuedPinchZoom = nil
-        guard abs(value - selectedZoom) > 0.0001 else { return }
-        applyingPinchZoom = true
+    @objc private func dragToZoom(_ gesture: UIPanGestureRecognizer) {
+        let translation = gesture.translation(in: surface.cameraPane)
+        let distance = zoomStack.axis == .vertical ? translation.y : -translation.x
+        updateGestureZoom(gesture, scale: exp2(distance / (2 * Self.zoomPitch)))
+        gesture.setTranslation(.zero, in: surface.cameraPane)
+    }
+
+    private func updateGestureZoom(_ gesture: UIGestureRecognizer, scale: CGFloat) {
+        guard !formatOpen, zoomRange.lowerBound < zoomRange.upperBound, scale.isFinite, scale > 0 else { return }
+        switch gesture.state {
+        case .began:
+            zoomTransition += 1
+            pendingZoomScale = scale
+        case .changed, .ended:
+            pendingZoomScale = (pendingZoomScale ?? 1) * scale
+        default:
+            return
+        }
+        applyGestureZoom()
+    }
+
+    private func applyGestureZoom() {
+        guard !applyingGestureZoom, let scale = pendingZoomScale else { return }
+        pendingZoomScale = nil
+        applyingGestureZoom = true
         let generation = zoomTransition
         queue.async {
-            if self.session.isRunning { try? self.setDisplayZoom(value) }
+            if self.session.isRunning { try? self.setZoom { $0 * scale } }
             let actual = self.displayZoom
             DispatchQueue.main.async {
-                self.applyingPinchZoom = false
-                if generation == self.zoomTransition {
-                    self.selectedZoom = actual
-                    self.updateZoomButtons()
-                    self.positionZoomIndicator()
-                }
-                self.applyPinchZoom()
+                self.applyingGestureZoom = false
+                if generation == self.zoomTransition { self.selectZoom(actual, animated: !UIAccessibility.isReduceMotionEnabled) }
+                self.applyGestureZoom()
             }
         }
     }
 
-    // The capture queue owns the device and uses the same zoom for all outputs.
-    private func setDisplayZoom(_ value: CGFloat) throws {
-        let scale = zoomMultiplier
+    // The capture queue owns the zoom for the preview, recording and analysis outputs.
+    private func setZoom(animated: Bool = false, target: (CGFloat) -> CGFloat) throws {
         try device.lockForConfiguration()
         defer { device.unlockForConfiguration() }
-        device.videoZoomFactor = min(device.maxAvailableVideoZoomFactor, max(device.minAvailableVideoZoomFactor, value / scale))
-        displayZoom = device.videoZoomFactor * scale
+        let multiplier = zoomMultiplier
+        let current = device.videoZoomFactor
+        let factor = min(device.maxAvailableVideoZoomFactor,
+                         max(device.minAvailableVideoZoomFactor, target(current * multiplier) / multiplier))
+        if animated && factor != current {
+            let rate = abs(log2(factor / current)) / Self.zoomDuration
+            device.ramp(toVideoZoomFactor: factor, withRate: Float(rate))
+        } else {
+            device.videoZoomFactor = factor
+        }
+        displayZoom = factor * multiplier
     }
 
     private func changeZoom(to value: CGFloat) {
-        if !applyingPinchZoom, value == selectedZoom, lensCover.alpha == 0 { return }
-        queuedPinchZoom = nil
+        guard applyingGestureZoom || value != selectedZoom else { return }
+        pendingZoomScale = nil
         zoomTransition += 1
         let generation = zoomTransition
-        let reduced = UIAccessibility.isReduceMotionEnabled
-        let reveal = { [weak self] in
-            guard let self, generation == self.zoomTransition else { return }
-            UIView.animate(withDuration: reduced ? 0 : 0.18, delay: 0, options: [.beginFromCurrentState]) {
-                self.lensCover.alpha = 0
-            } completion: { _ in
-                if generation == self.zoomTransition { self.lensCover.image = nil }
-            }
-        }
-        sampleQueue.async {
-            self.nextZoomFrame = { buffer in
-                let frame = CIImage(cvPixelBuffer: buffer)
-                let still = self.context.createCGImage(frame, from: frame.extent)
-                DispatchQueue.main.async {
-                    guard generation == self.zoomTransition else { return }
-                    if let still { self.lensCover.image = UIImage(cgImage: still) }
-                    self.lensCover.alpha = 1
-                    self.lensBlur.effect = nil
-                    UIView.animate(withDuration: reduced ? 0 : 0.12, animations: {
-                        self.lensBlur.effect = UIBlurEffect(style: .systemThinMaterialDark)
-                    }) { _ in
-                        guard generation == self.zoomTransition else { return }
-                        self.queue.async {
-                            guard self.session.isRunning else { DispatchQueue.main.async(execute: reveal); return }
-                            do {
-                                try self.setDisplayZoom(value)
-                                let actual = self.displayZoom
-                                DispatchQueue.main.async {
-                                    guard generation == self.zoomTransition else { return }
-                                    self.showZoomControls(self.zoomStops, selected: actual, range: self.zoomRange)
-                                }
-                                // Discard frames queued before reconfiguration. Keep the cover until post-switch frames arrive.
-                                let readyAfter = CACurrentMediaTime() + 0.12
-                                self.sampleQueue.async {
-                                    self.waitForZoomFrame(after: readyAfter, reveal: reveal)
-                                }
-                            } catch { DispatchQueue.main.async(execute: reveal) }
-                        }
-                    }
+        let animated = !UIAccessibility.isReduceMotionEnabled
+        selectZoom(value, animated: animated)
+        queue.async {
+            if self.session.isRunning { try? self.setZoom(animated: animated) { _ in value } }
+            let actual = self.displayZoom
+            DispatchQueue.main.async {
+                if generation == self.zoomTransition && self.selectedZoom != actual {
+                    self.selectZoom(actual, animated: false)
                 }
             }
-        }
-    }
-
-    private func waitForZoomFrame(after deadline: CFTimeInterval, reveal: @escaping () -> Void) {
-        nextZoomFrame = { _ in
-            if CACurrentMediaTime() >= deadline { DispatchQueue.main.async(execute: reveal) }
-            else { self.waitForZoomFrame(after: deadline, reveal: reveal) }
         }
     }
 
@@ -574,31 +587,52 @@ final class ReviewCaptureController: UIViewController, AVCaptureFileOutputRecord
     }
 
     private func showZoomControls(_ stops: [CGFloat], selected: CGFloat, range: ClosedRange<CGFloat>) {
-        let moved = stops == zoomStops && selectedZoom != selected
         zoomRange = range
         selectedZoom = selected
         if stops != zoomStops {
             zoomStops = stops
             zoomButtons.forEach { $0.removeFromSuperview() }
             zoomButtons = stops.map { value in
-                let button = UIButton(type: .custom)
-                button.titleLabel?.font = .monospacedDigitSystemFont(ofSize: 15, weight: .semibold)
-                button.layer.shadowOpacity = 0.6
-                button.layer.shadowRadius = 2
-                button.layer.shadowOffset = .zero
+                let button = ReviewZoomButton(frame: .zero)
                 button.addAction(UIAction { [weak self] _ in self?.changeZoom(to: value) }, for: .touchUpInside)
                 zoomStack.addArrangedSubview(button)
                 return button
             }
         }
+        zoomStack.layer.removeAnimation(forKey: "position")
         updateZoomButtons()
+        updateZoomCircles(animated: false)
         zoomStack.isHidden = stops.isEmpty || range.lowerBound == range.upperBound || formatOpen
-        if moved && !UIAccessibility.isReduceMotionEnabled {
-            UIView.animate(withDuration: 0.22, delay: 0, options: [.beginFromCurrentState, .curveEaseInOut]) {
-                self.positionZoomIndicator()
-            }
-        }
         view.setNeedsLayout()
+    }
+
+    private func selectZoom(_ value: CGFloat, animated: Bool) {
+        let previous = activeZoomButton
+        selectedZoom = value
+        updateZoomButtons()
+        guard previous != activeZoomButton else { return }
+        updateZoomCircles(animated: animated)
+        let from = zoomStack.layer.presentation()?.position ?? zoomStack.center
+        view.setNeedsLayout()
+        view.layoutIfNeeded()
+        // Only the strip travels. Rendering a new title must never interpolate its bounds.
+        if animated {
+            let slide = CABasicAnimation(keyPath: "position")
+            slide.fromValue = from
+            slide.toValue = zoomStack.center
+            slide.beginTime = zoomStack.layer.convertTime(CACurrentMediaTime(), from: nil) + 0.035
+            slide.duration = 0.29
+            slide.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            slide.fillMode = .backwards
+            zoomStack.layer.add(slide, forKey: "position")
+        } else { zoomStack.layer.removeAnimation(forKey: "position") }
+    }
+
+    private func updateZoomCircles(animated: Bool) {
+        let active = activeZoomButton
+        for (index, button) in zoomButtons.enumerated() {
+            button.showCircle(index == active, animated: animated)
+        }
     }
 
     private func updateZoomButtons() {
@@ -610,19 +644,9 @@ final class ReviewCaptureController: UIViewController, AVCaptureFileOutputRecord
             button.accessibilityValue = active ? number + "×" : nil
             button.accessibilityLabel = Double(value).formatted(.number.precision(.fractionLength(0...2))) + "×"
             button.accessibilityTraits = active ? [.button, .selected] : .button
-            button.setTitle((value == 0.5 && !active ? ".5" : number) + (active ? "×" : ""), for: .normal)
-            button.setTitleColor(active ? .systemYellow : .white, for: .normal)
+            button.caption.text = (value == 0.5 && !active ? ".5" : number) + (active ? "×" : "")
+            button.caption.textColor = active ? .systemYellow : .white
         }
-    }
-
-    private func positionZoomIndicator() {
-        zoomIndicator.isHidden = zoomStack.isHidden
-        guard let index = activeZoomButton else {
-            zoomIndicator.isHidden = true
-            return
-        }
-        let button = zoomButtons[index]
-        zoomIndicator.frame = button.convert(button.bounds, to: surface.cameraPane)
     }
 
     private func selectFormat(_ choice: ReviewCameraChoice) {
@@ -700,18 +724,11 @@ final class ReviewCaptureController: UIViewController, AVCaptureFileOutputRecord
         view.addSubview(surface.cameraPane)
         preview.videoGravity = .resizeAspect
         surface.cameraPane.layer.addSublayer(preview)
-        lensCover.contentMode = .scaleAspectFit
-        lensCover.backgroundColor = .black
-        lensCover.isUserInteractionEnabled = false
-        lensCover.alpha = 0
-        lensCover.addSubview(lensBlur)
-        surface.cameraPane.addSubview(lensCover)
         configureRotation(for: device)
+        let zoomDrag = UIPanGestureRecognizer(target: self, action: #selector(dragToZoom))
+        zoomDrag.maximumNumberOfTouches = 1
+        zoomStack.addGestureRecognizer(zoomDrag)
         zoomStack.distribution = .fillEqually
-        zoomIndicator.backgroundColor = UIColor.black.withAlphaComponent(0.45)
-        zoomIndicator.layer.cornerRadius = 22
-        zoomIndicator.isUserInteractionEnabled = false
-        surface.cameraPane.addSubview(zoomIndicator)
         surface.cameraPane.addSubview(zoomStack)
         NotificationCenter.default.addObserver(self, selector: #selector(didEnterBackground), name: UIApplication.didEnterBackgroundNotification, object: nil)
         shutter.bounds.size = CGSize(width: 80, height: 80)
@@ -758,6 +775,12 @@ final class ReviewCaptureController: UIViewController, AVCaptureFileOutputRecord
             surface.cameraPane.addSubview(cancelButton)
         }
         if let formatPanel {
+            formatBackdrop.frame = surface.cameraPane.bounds
+            formatBackdrop.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            formatBackdrop.isHidden = true
+            formatBackdrop.isAccessibilityElement = false
+            formatBackdrop.addAction(UIAction { [weak self] _ in self?.setFormatOpen(false) }, for: .touchUpInside)
+            surface.cameraPane.insertSubview(formatBackdrop, belowSubview: zoomStack)
             formatButton.isEnabled = false
             surface.cameraPane.addSubview(formatButton)
             surface.cameraPane.addSubview(formatPanel)
@@ -812,8 +835,6 @@ final class ReviewCaptureController: UIViewController, AVCaptureFileOutputRecord
         surface.cameraPane.frame = pane
         updatePreviewHole()
         preview.frame = surface.cameraPane.bounds
-        lensCover.frame = preview.frame
-        lensBlur.frame = lensCover.bounds
         updatePreviewRotation()
         let safe = pane.intersection(view.safeAreaLayoutGuide.layoutFrame)
         let radius = shutter.bounds.width / 2
@@ -859,12 +880,22 @@ final class ReviewCaptureController: UIViewController, AVCaptureFileOutputRecord
         if zoomStack.arrangedSubviews.first !== ordered.first {
             ordered.forEach { zoomStack.removeArrangedSubview($0); zoomStack.addArrangedSubview($0) }
         }
-        let length = CGFloat(ordered.count) * 44
-        zoomStack.bounds.size = CGSize(width: side ? 44 : length, height: side ? length : 44)
-        zoomStack.center = CGPoint(x: side ? shutter.center.x - (UIDevice.current.userInterfaceIdiom == .pad ? 110 : 85) : shutter.center.x,
-                                   y: side ? shutter.center.y : shutter.center.y - 92)
-        zoomStack.layoutIfNeeded()
-        positionZoomIndicator()
+        let anchor = CGPoint(x: side ? shutter.center.x - (UIDevice.current.userInterfaceIdiom == .pad ? 110 : 85) : shutter.center.x,
+                             y: side ? shutter.center.y : shutter.center.y - 92)
+        if let active = activeZoomButton {
+            // Each lens carries its circle as the selected button returns to the shutter axis.
+            let count = CGFloat(ordered.count)
+            let pitch = min(Self.zoomPitch, (side ? safe.height : safe.width) / count)
+            let length = count * pitch
+            let index = side ? ordered.count - 1 - active : active
+            let offset = (CGFloat(index) + 0.5) * pitch - length / 2
+            let axis = side ? anchor.y : anchor.x
+            let low = side ? safe.minY : safe.minX
+            let high = side ? safe.maxY : safe.maxX
+            let center = min(high - length / 2, max(low + length / 2, axis - offset))
+            zoomStack.bounds.size = CGSize(width: side ? 44 : length, height: side ? length : 44)
+            zoomStack.center = side ? CGPoint(x: anchor.x, y: center) : CGPoint(x: center, y: anchor.y)
+        }
         clock.frame = CGRect(x: safe.midX - 46, y: safe.minY + 10, width: 92, height: 28)
     }
 
@@ -954,10 +985,6 @@ final class ReviewCaptureController: UIViewController, AVCaptureFileOutputRecord
 
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         guard let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
-        if let consume = nextZoomFrame {
-            nextZoomFrame = nil
-            consume(buffer)
-        }
         guard movie.isRecording, !framePending else { return }
         let pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer).seconds
         guard pts.isFinite, pts > lastSample else { return }
@@ -1103,7 +1130,6 @@ final class ReviewCaptureController: UIViewController, AVCaptureFileOutputRecord
             }
             self.session.stopRunning()
             if playStopSound, let sound = Self.stopSound { AudioServicesPlaySystemSound(sound) }
-            self.sampleQueue.sync { self.nextZoomFrame = nil }
             self.shutterTransition.notify(queue: .main) {
                 self.timer?.invalidate()
                 let callback = self.finished
