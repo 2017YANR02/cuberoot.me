@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>魔方根 CubeRoot · T</title>
+<style>
+  @font-face { font-family: 'Inter'; font-weight: 500; src: url('/core/packages/client/public/fonts/inter-latin-500-normal.woff2') format('woff2'); }
+  html, body { margin: 0; background: #000; overflow: hidden; }
+  #stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; overflow: hidden; background: #000; }
+  #gl, #card, #grain { position: absolute; inset: 0; width: 1920px; height: 1080px; display: block; }
+  #card, #grain { pointer-events: none; }
+  #grain { mix-blend-mode: overlay; }
+  #hud { position: fixed; right: 12px; bottom: 10px; color: #888; font: 12px ui-monospace, monospace; }
+</style>
+<div id="stage">
+  <canvas id="gl" width="1920" height="1080"></canvas>
+  <svg id="card" viewBox="0 0 1920 1080" xmlns="http://www.w3.org/2000/svg"></svg>
+  <canvas id="grain" width="960" height="540"></canvas>
+</div>
+<div id="hud"></div>
+<audio id="score" src="score.wav" preload="auto"></audio>
+<script type="importmap">
+  { "imports": {
+    "three": "/core/packages/client/node_modules/three/build/three.module.js",
+    "three/addons/": "/core/packages/client/node_modules/three/examples/jsm/"
+  } }
+</script>
+<script type="module" src="film.js"></script>
+</html>
