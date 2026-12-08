@@ -8,6 +8,7 @@ import { Copy, Download, KeyRound, Loader2, Pencil, Plus, RotateCcw, Save, Trash
 import { FilledStatusMark } from '@cuberoot/app-ui/filled-status-mark';
 import { arrayMove } from '@dnd-kit/sortable';
 import { ClientLoadStatus } from '@/components/StartupStatus';
+import BoolToggle from '@/components/BoolToggle';
 import BackHome from '@/components/BackHome';
 import AppLink from '@/components/AppLink';
 import { CredentialUsername, PasswordInput, rememberBrowserPassword } from '@/components/PasswordInput';
@@ -829,7 +830,7 @@ function VaultContents({ user }: { user: ReturnType<typeof useAuthUser> }) {
           {recoveryMode && <><label htmlFor="vault-recovery">{tr({ zh: '恢复密钥', en: 'Recovery key' })}</label><input id="vault-recovery" className="vault-unlock-input" value={recoveryCode} autoComplete="off" onChange={(event) => setRecoveryCode(event.target.value)} /></>}
           <PasswordInput wrapperClassName="vault-password-field" name="password" id="vault-passphrase" className="vault-unlock-input" aria-label={passphraseLabel} placeholder={passphraseLabel} autoFocus={!recoveryMode} value={passphrase} inputMode="numeric" pattern="[0-9]{6}" minLength={6} maxLength={6} autoComplete={isSetup || recoveryMode ? 'new-password' : 'current-password'} onChange={setPassphrase} show={showPassphrases} onShowChange={setShowPassphrases} />
           {(isSetup || recoveryMode) && <><label htmlFor="vault-confirm">{recoveryMode ? tr({ zh: '再次输入新口令', en: 'Confirm new passphrase' }) : tr({ zh: '再次输入', en: 'Confirm passphrase' })}</label><PasswordInput wrapperClassName="vault-password-field" name="confirmPassword" id="vault-confirm" className="vault-unlock-input" value={confirmation} inputMode="numeric" pattern="[0-9]{6}" minLength={6} maxLength={6} autoComplete="new-password" onChange={setConfirmation} show={showPassphrases} onShowChange={setShowPassphrases} /></>}
-          <label><input type="checkbox" checked={rememberDevice} disabled={busy} onChange={(event) => setRememberDevice(event.target.checked)} /> {tr({ zh: '记住这台电脑，下次自动解锁', en: 'Remember this computer and unlock automatically' })}</label>
+          <BoolToggle value={rememberDevice} disabled={busy} onChange={setRememberDevice} label={tr({ zh: '记住这台电脑，下次自动解锁', en: 'Remember this computer and unlock automatically' })} />
           <div className="vault-actions">
             <button type="submit" className="vault-button is-primary" disabled={busy}>{busy && <Loader2 className="vault-spin" />}{tr(recoveryMode ? { zh: '重设口令并解锁', en: 'Reset and unlock' } : isSetup ? payload.canManage ? { zh: '创建并解锁', en: 'Create and unlock' } : { zh: '启用接收并解锁', en: 'Enable receiving and unlock' } : { zh: '解锁', en: 'Unlock' })}</button>
             {!isSetup && <button type="button" className="vault-button" onClick={() => { setRecoveryMode((current) => !current); setRecoveryCode(''); setPassphrase(''); setConfirmation(''); setShowPassphrases(false); setError(null); }}>{recoveryMode ? tr({ zh: '返回口令解锁', en: 'Back to passphrase' }) : tr({ zh: '忘记口令', en: 'Forgot passphrase' })}</button>}
