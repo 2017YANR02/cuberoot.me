@@ -6,6 +6,7 @@ import { Suspense, useState } from 'react';
 import { parseAsString, useQueryState, useQueryStates } from 'nuqs';
 import { WorkspaceLoginFrame, ReportDetailPanel, ErrorNotice, useResource, useWorkspace, type StaffActor, type MemberDirectory } from '@app-foundation/workspace-ui';
 import AppLink from '@/components/AppLink';
+import LiquidGlassChips from '@/components/LiquidGlassChips';
 import { useT } from '@/hooks/useT';
 import { useAuthUser, authActions } from '@/lib/auth-store';
 import '@app-foundation/workspace-ui/workspace.css';
@@ -75,15 +76,19 @@ function SignedInWorkspace() {
       </div>}
     </div>}
     {lifecycle && <div className="staff-actions workspace-toolbar">
-      <select className="staff-input workspace-toolbar-select" aria-label={t('入/离职','Onboarding / Offboarding')} value={showContracts ? 'contracts' : section}
-        onChange={event => {
-          const target = event.target.value;
+      <LiquidGlassChips
+        role="tablist"
+        ariaLabel={t('入/离职', 'Onboarding / Offboarding')}
+        value={showContracts ? 'contracts' : section}
+        items={[
+          { value: 'onboarding', label: t('入职', 'Onboarding') },
+          { value: 'offboarding', label: t('离职', 'Offboarding') },
+          { value: 'contracts', label: t('合同', 'Contracts') },
+        ]}
+        onChange={target => {
           void setPage({ section: target === 'contracts' ? 'onboarding' : target, view: target === 'contracts' ? 'contracts' : null });
-        }}>
-        <option value="onboarding">{t('入职','Onboarding')}</option>
-        <option value="offboarding">{t('离职','Offboarding')}</option>
-        <option value="contracts">{t('合同','Contracts')}</option>
-      </select>
+        }}
+      />
     </div>}
     {(!handbook || showContracts) && <ErrorNotice error={session.error} retry={session.reload} />}
     {!handbook&&session.error?.status===403&&<AppLink href="/admin/team?section=onboarding" prefetch={false}>{t('前往入职页','Go to onboarding')}</AppLink>}

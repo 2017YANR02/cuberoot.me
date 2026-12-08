@@ -194,6 +194,16 @@
   padding: 40px clamp(24px, 3.3vw, 48px) 80px;
 }
 
+.cuberoot-workspace-navigation .staff-main:has(> .staff-handbook-main > .workspace-toolbar) {
+  padding-block: 24px;
+}
+
+@media (max-width: 600px) {
+  .cuberoot-workspace-navigation .staff-main:has(> .staff-handbook-main > .workspace-toolbar) {
+    padding-block: 16px;
+  }
+}
+
 .cuberoot-workspace-navigation .af-nav-row:has(.af-nav-link[href*="section=onboarding"]) {
   margin-top: 22px;
 }
