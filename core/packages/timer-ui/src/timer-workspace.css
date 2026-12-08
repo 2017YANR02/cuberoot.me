@@ -16,6 +16,10 @@
   min-width: 0;
   min-height: 0;
 }
+.timer-workspace[data-fit-viewport]:not([data-fold-axis], [data-panel-open], [data-recap-open]):not(:has(.solver-panel[data-open='true'])) {
+  max-width: 960px;
+  margin-inline: auto;
+}
 .timer-workspace-main { flex: 1; min-width: 0; min-height: 0; }
 .timer-workspace-panel { min-width: 0; min-height: 0; }
 
@@ -125,10 +129,10 @@
   right: calc(var(--timer-right-dock-width, 50%) - 12px);
 }
 
-/* Keep the entire reserved strip empty. Folded layouts ignore saved dock widths. */
+/* Keep interactive content outside the reserved hinge strip. Folded layouts ignore saved dock widths. */
 .timer-workspace[data-fold-axis='horizontal'] {
   --timer-fold-columns: minmax(0, 1fr);
-  --timer-fold-rows: var(--timer-first-pane) var(--timer-hinge-gap) auto minmax(0, 1fr);
+  --timer-fold-rows: calc(var(--timer-first-pane) + var(--solver-bar-extension, 0px)) var(--timer-hinge-gap) auto minmax(0, 1fr);
   --timer-fold-areas: 'panel' '.' 'topbar' 'main';
 }
 .timer-workspace[data-fold-axis='horizontal'][data-fold-solver],
@@ -155,7 +159,7 @@
 .timer-workspace[data-fold-axis] > .timer-solver-rail { display: none; }
 .timer-workspace.timer-workspace[data-portrait-solver] {
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-rows: var(--timer-flat-fold-center, 50%) auto minmax(0, 1fr);
   grid-template-areas: 'solver' 'topbar' 'main';
 }
 .timer-workspace.timer-workspace[data-portrait-solver] > .timer-solver-rail,
@@ -168,6 +172,23 @@
   min-height: 0;
   border: 0;
   overflow: auto;
+}
+
+.timer-workspace.timer-workspace[data-portrait-solver]:not([data-fold-axis]) > .timer-solver-rail {
+  border-block-end: 1px solid var(--border-strong);
+}
+.timer-workspace[data-fold-axis='horizontal'][data-fold-solver]::after,
+.timer-workspace[data-fold-axis='horizontal']:has(> .timer-solver-rail [data-open='true'])::after {
+  content: '';
+  grid-row: 2;
+  grid-column: 1 / -1;
+  align-self: center;
+  border-block-start: 1px solid var(--border-strong);
+  pointer-events: none;
+}
+
+.timer-workspace[data-solver-top-bar] {
+  --solver-bar-extension: var(--host-top-bar-content-offset);
 }
 
 /* The solver gets the folded pane below the toolbar. Statistics follow it

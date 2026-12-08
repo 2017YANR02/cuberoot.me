@@ -474,14 +474,13 @@ body:not([data-site-scenery]) .stsv-modal[data-site-surface='panel'] {
 .stsv-angle-dot { color: var(--face-fg, var(--sv-text-mute)); font-size: 12px; line-height: 1; }
 .stsv-angle-best {
   position: absolute;
-  top: -0.35em;
-  right: -0.35em;
-  color: var(--background);
+  top: 3px;
+  right: 3px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--signal-success);
   pointer-events: none;
-}
-.stsv-angle-best circle {
-  fill: var(--signal-success);
-  stroke: var(--signal-success);
 }
 
 /* ── result: 解法与共享播放器 ── */
@@ -708,10 +707,10 @@ body:not([data-site-scenery]) .stsv-modal[data-site-surface='panel'] {
   width: 0.75em;
 }
 .stsv-sol-orientation:hover { background: var(--accent-soft); }
+.stsv-solution-list .stsv-sol-orientation-icon:hover { background: transparent; }
 
 .stsv-half-piece-menu .compact-select-options {
   display: grid;
   grid-template-columns: repeat(3, max-content);
 }
 .stsv-half-piece-menu .compact-select-option { white-space: nowrap; }
-.stsv-solution-list .stsv-sol-orientation-icon:hover { background: transparent; }

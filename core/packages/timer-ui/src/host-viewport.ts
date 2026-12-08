@@ -36,6 +36,10 @@ export function setHostViewportLayout(value: HostViewportLayout | null) {
   root.toggleAttribute('data-host-top-bar', Boolean(bar));
   for (const [edge, pixels] of Object.entries({
     left: bar?.x,
+    width: bar?.width,
+    'content-left': bar && value ? value.content.x : undefined,
+    'content-right': bar && value ? value.bounds.width - value.content.x - value.content.width : undefined,
+    'content-offset': bar && value ? value.content.y - bar.y : undefined,
     top: bar?.y,
     right: value && bar ? value.bounds.width - bar.x - bar.width : undefined,
     height: bar?.height,

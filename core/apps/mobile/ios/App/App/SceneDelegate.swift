@@ -290,9 +290,9 @@ final class ViewportLayoutPlugin: CAPPlugin, CAPBridgedPlugin {
             var result: [String: Any] = ["bounds": rect(bounds), "content": rect(content)]
             if let hinge, content.intersects(hinge) { result["hinge"] = rect(hinge.intersection(content)) }
             if let bar { result["bar"] = rect(bar) }
-            // A flat inner display still reports its inactive hinge region.
-            if edge == .unspecified, bounds.height > bounds.width, !folds.isEmpty, !folds.contains(where: \.isActive) {
-                result["flatFoldPortrait"] = true
+            // Both inner-screen postures can offer top-bar space. Only the flat posture has no active hinge.
+            if edge == .unspecified, bounds.height > bounds.width, !folds.isEmpty {
+                if !folds.contains(where: \.isActive) { result["flatFoldPortrait"] = true }
                 let topBar = view.layoutGuide(for: .bar(onEdge: NSDirectionalRectEdge.top, extent: 44)).layoutFrame
                 if bounds.contains(topBar), topBar.width > 0, topBar.height >= 44, topBar.maxY <= content.minY,
                    !regions.contains(where: { $0.frame.intersects(topBar) }) {

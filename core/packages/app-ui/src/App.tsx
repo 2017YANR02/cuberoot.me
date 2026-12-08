@@ -624,7 +624,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const showNavigationLabels = labeledCapsule || (wideLayout && !floatingNavigation && !sideNavigation);
   const [webChrome, setWebChrome] = useState({ tools: false, account: false });
   const [nativeTopBars, setNativeTopBars] = useState({ tools: false, account: false });
-  const nativeTopBar = hostViewport?.topBar;
+  const nativeTopBar = hostViewport?.hinge ? undefined : hostViewport?.topBar;
   const embeddedTopBar = floatingNavigation && nativeTopBar && hostViewport && nativeTopBar.width >= 400
     && hostViewport.content.width <= 767
     ? {
@@ -5146,8 +5146,13 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const contentRect = hostViewport?.content;
   const frameUsesTopBar = view === 'account' || (view === 'tools' && (webChrome.tools || nativeTopBars.tools));
   const webTop = embeddedTopBar && frameUsesTopBar ? nativeTopBar?.y : undefined;
+  const hinge = hostViewport?.hinge;
+  const solverAtTop = hasStageSolver && timerVisible && timerMode === 1 && (hinge
+    ? hinge.width > hinge.height && foldSolverOpen
+    : hostViewport?.flatFoldPortrait && portraitSolverOpen);
+  const solverBar = solverAtTop ? hostViewport?.topBar : undefined;
   // The system draws its status capsule over the scrolling surface. Only the first row is inset.
-  const shellTop = webTop !== undefined ? 0 : contentRect?.y ?? 0;
+  const shellTop = webTop !== undefined ? 0 : solverBar?.y ?? contentRect?.y ?? 0;
   const searchButton = navigationInLayout && (
     <button type="button" className="tools-search-toggle" ref={toolsSearchRef}
       data-site-surface="popover" data-native-navigation={nativeNavigation ? '' : undefined}
@@ -5169,12 +5174,12 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
   const shellHeight = contentRect ? Math.max(1, Math.min(contentRect.y + contentRect.height, shellBottom) - shellTop) : Math.max(1, shellBottom);
   const shellViewport = mobileShellViewportLayout(shellHeight);
   const solverHintPanel = hasStageSolver ? <Suspense fallback={<Spinner label={{ en: 'Loading', zh: '加载中' }[language]} />}>
+    <StageSolverNativeMenuContext.Provider value={host.nativeTimerEventMenu}>
     <StageSolverDialog renderLink={(path, label, content) => renderToolsLink(path, content, { 'aria-label': label })}
       official={scrambleSource === 'wca' ? currentReal : null} suppressRail={timer.machine.phase === 'running' && !idleSolverWide.current && !foldPaneVisible} dockSelection={foldPaneVisible ? {
         open: foldSolverOpen,
         select: selectFoldSolver,
         showStatistics: () => {
-    <StageSolverNativeMenuContext.Provider value={host.nativeTimerEventMenu}>
           setHistoryTab('stats');
           selectFoldSolver(false, 'history');
         },
@@ -5184,12 +5189,12 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       onScrambleChange={sourceControlsEnabled && timerCanSwitchScramble(timer.machine.phase) ? value => updateManualScrambles(value, true) : undefined}
       autoCollapseOnReady={timer.machine.phase === 'ready' && smartCube.phase === 'connected'}
       onPrevScramble={previousDisplayedScramble} onNextScramble={nextDisplayedScramble} />
+    </StageSolverNativeMenuContext.Provider>
   </Suspense> : null;
 
   return (
     <main
       ref={shellRef}
-    </StageSolverNativeMenuContext.Provider>
       className={`app-shell app-shell--${dockHistory || view === 'settings' ? 'timer' : view}${shellViewport.classNameSuffix}${fullscreen ? ' app-shell--timer-fullscreen' : ''}${timer.machine.phase === 'running' ? ' is-solving' : ''}`}
       data-timer-hide-ui={hideRunningChrome ? '' : undefined}
       data-wide={wideLayout ? 'true' : undefined}
@@ -5202,6 +5207,9 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
       data-layout-editing={layoutEditing ? '' : undefined}
       style={{ ...shellViewport.style,
         ...(contentRect ? { position: 'fixed', left: contentRect.x, top: shellTop, width: contentRect.width, paddingTop: 0 } : {}),
+        ...(hostViewport?.flatFoldPortrait && solverAtTop ? {
+          '--timer-flat-fold-center': `${hostViewport.bounds.y + hostViewport.bounds.height / 2 - shellTop}px`,
+        } : {}),
         ...(webTop !== undefined && embeddedTopBar && contentRect ? {
           '--surface-bar-left': `${embeddedTopBar.left}px`,
           '--surface-bar-right': `${embeddedTopBar.right}px`,
@@ -5303,6 +5311,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
         onClose={() => setOpenOverlay(null)} onDismissChange={registerToolDismiss} />}
       <TimerWorkspace className="view-container" soloLayout={store?.settings.soloLayout} active={timerMode === 1 && timerVisible}
         portraitSolver={Boolean(hostViewport?.flatFoldPortrait && portraitSolverOpen && hasStageSolver && timerVisible && timerMode === 1)}
+        data-solver-top-bar={solverBar ? '' : undefined}
         data-fold-solver={foldPaneVisible && foldSolverOpen ? '' : undefined}
         data-live-reconstruction={liveSolutionPanel ? '' : undefined}
         panelOpen={foldPaneVisible ? showFoldResults : dockHistory && !liveSolutionPanel} recap={visibleRecap}>
@@ -5321,7 +5330,7 @@ export function App({ host, loadingMark }: { host: InstalledAppHost; loadingMark
           onDismissChange: registerToolDismiss
         }} title={copy.timer}
         topbar={{
-          availableTopBar: hostViewport?.flatFoldPortrait && portraitSolverOpen && hasStageSolver ? undefined : hostViewport?.topBar,
+          availableTopBar: solverAtTop ? undefined : nativeTopBar,
           controls: (
                 <>
                   {communityAvailable && <TimerLiveShareStatus controller={liveShare} language={language} />}

@@ -171,10 +171,10 @@
 /* The native host supplies a clear rectangle beside the system status items. */
 .shell-topbar.timer-solo-topbar[data-use-top-bar] {
   position: fixed;
-  inset: var(--timer-topbar-top) auto auto var(--timer-topbar-left);
+  inset: var(--host-top-bar-top) auto auto var(--host-top-bar-left);
   z-index: 5;
-  width: var(--timer-topbar-width);
-  height: var(--timer-topbar-height);
+  width: var(--host-top-bar-width);
+  height: var(--host-top-bar-height);
   min-height: 0;
   grid-template-columns: minmax(0, 1fr) max-content;
   gap: 8px;
