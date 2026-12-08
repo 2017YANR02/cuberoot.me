@@ -260,7 +260,10 @@ describe('TwistySection without WebGL', () => {
     const record = [...host.querySelectorAll<HTMLButtonElement>('button')]
       .find((candidate) => candidate.textContent?.trim() === 'Record MP4')!;
     expect(record.disabled).toBe(true);
-    expect(record.title).toBe('Video export is not available for the current renderer');
+    const trigger = record.parentElement!;
+    await act(async () => trigger.focus());
+    const description = document.getElementById(trigger.getAttribute('aria-describedby')!);
+    expect(description?.textContent).toBe('Video export is not available for the current renderer');
   });
 
   const addedNativeCases = [

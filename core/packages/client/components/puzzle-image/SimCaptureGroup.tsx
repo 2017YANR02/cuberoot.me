@@ -265,14 +265,14 @@ export default function SimCaptureGroup({ simBridge }: { simBridge: SimBridge })
             ? t('当前渲染方式暂不支持视频导出', 'Video export is not available for the current renderer')
             : !canRecord
             ? t('解法为空, 无可导出动画', 'Alg is empty — nothing to record')
-            : t('导出 mp4 1080p:离线渲染当前解法动画', 'Export mp4 1080p: offline render of the solution animation')}>{tip => <button {...tip}
+            : t('导出 mp4 1080p:离线渲染当前解法动画', 'Export mp4 1080p: offline render of the solution animation')}>{tip => <span {...tip} tabIndex={!canRecord ? 0 : undefined}><button
           type="button"
           className="vc-btn"
           onClick={startExport}
           disabled={!canRecord || exporting}
         >
           <Film size={14} /> {t('录制 MP4', 'Record MP4')}
-        </button>}</Tooltip>
+        </button></span>}</Tooltip>
       </div>
 
       {exporting && progress && (
