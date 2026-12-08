@@ -57,6 +57,7 @@ interface Variant { key: string; file: string; stages: string[]; metrics?: strin
 // 十字递进, 直接用 stage 名当 metric 键, 客户端 METRIC_LABEL 同名注册。
 const VARIANTS: Variant[] = [
   { key: 'std', file: 'std.csv', stages: ['cross', 'xcross', 'xxcross', 'xxxcross', 'xxxxcross'] },
+  { key: 'half_xcross', file: 'half_xcross.csv', stages: ['xc0_5', 'xc1_5', 'xc2_5', 'xc3_5'], metrics: ['xc0_5', 'xc1_5', 'xc2_5', 'xc3_5'] },
   { key: 'daisy', file: 'daisy.csv', stages: ['daisy'], metrics: ['daisy'] },
   { key: 'first_layer', file: 'first_layer.csv', stages: ['first_face', 'first_layer'], metrics: ['first_face', 'first_layer'] },
   { key: 'eo', file: 'eo.csv', stages: ['eo_cross', 'eo_xcross', 'eo_xxcross', 'eo_xxxcross', 'eo_xxxxcross'] },

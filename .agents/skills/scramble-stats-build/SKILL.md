@@ -5,7 +5,7 @@ description: "Use when regenerating `stats/scramble/*.json` or touching `core/jo
 
 # Scramble Stats Build
 
-把 `D:\cube\solver` 产的各阶段 CSV 聚合成 `stats/scramble/distribution.json`,给 `/scramble-stats` 用。**支持多个 set**(WCA 历史 + state-based 数据集),UI 上 dropdown 切换。分布聚合允许可选数据集缺少变体 CSV 时跳过并报警；这不代表 WCA 发布完整。2026-11-13 起，WCA 比赛分片生成要求全部变体 CSV 存在且覆盖所有比赛打乱 ID、各阶段六底色均为有效非负整数，缺失即失败并保留旧分片。日常 stages 发布前还会逐场核对 15 类分片的比赛与打乱覆盖；不得将局部结果标为完整发布。
+把 `D:\cube\solver` 产的各阶段 CSV 聚合成 `stats/scramble/distribution.json`,给 `/scramble-stats` 用。**支持多个 set**(WCA 历史 + state-based 数据集),UI 上 dropdown 切换。分布聚合允许可选数据集缺少变体 CSV 时跳过并报警；这不代表 WCA 发布完整。2026-11-13 起，WCA 比赛分片生成要求全部变体 CSV 存在且覆盖所有比赛打乱 ID、各阶段六底色均为有效非负整数，缺失即失败并保留旧分片。日常 stages 发布前还会按 `COMP_STEP_TARGETS` 逐场核对所有分片的比赛与打乱覆盖；不得将局部结果标为完整发布。
 
 ## 跑
 

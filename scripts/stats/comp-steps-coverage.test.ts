@@ -13,7 +13,15 @@ test('publication requires every variant, scramble and valid bottom result', asy
     await mkdir(join(root, target.outDir));
     await writeFile(join(root, target.outDir, 'WC2025.json'), JSON.stringify({ R: Array(target.stages * 6).fill(3) }));
   }
-  assert.deepEqual(await validateCompSteps(root), { competitions: 1, scrambles: 1, variants: 15 });
+  assert.deepEqual(await validateCompSteps(root), { competitions: 1, scrambles: 1, variants: 16 });
+  const half = join(root, 'comp_steps_half_xcross', 'WC2025.json');
+  for (const invalid of [2, 4]) {
+    const values = Array(24).fill(3);
+    values[17] = invalid;
+    await writeFile(half, JSON.stringify({ R: values }));
+    await assert.rejects(validateCompSteps(root), /outside adjacent standard stages/);
+  }
+  await writeFile(half, JSON.stringify({ R: Array(24).fill(3) }));
   const file = join(root, 'comp_steps_daisy', 'WC2025.json');
   await writeFile(file, JSON.stringify({ R: [3, 3, 3, 3, null, 3] }));
   await assert.rejects(validateCompSteps(root), /Missing\/invalid/);

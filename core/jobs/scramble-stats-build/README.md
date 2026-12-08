@@ -1,8 +1,10 @@
 # @cuberoot/scramble-stats-build
 
-把分析器产出的 7 份变体 CSV(std/eo/pair/pseudo/pseudo_pair/f2leo/pseudo_f2leo)聚合成 `stats/scramble/distribution.json`,供前端 `/scramble/stats` 页面使用(缺失的变体 CSV 会被跳过并打 `[skip]` 警告,不抛错)。
+将阶段分析器的 CSV 聚合为打乱难度分布和比赛分片。各阶段及列名登记在 [variants.ts](src/variants.ts)，比赛分片布局见 [comp_step_targets.ts](src/comp_step_targets.ts)。分布构建可跳过缺失的变体，正式比赛分片要求覆盖全部比赛打乱。
 
-> 日常一键入口 `pnpm stats:scramble` 使用 TypeScript 编排；统计成功后自动灌线上 PG、上传 static，并提交推送统计文件。`pnpm stats:scramble:local` 只生成本地产物。
+标准半槽十字由 `half_xcross_analyzer` 求解。每条打乱按 0.5XC、1.5XC、2.5XC、3.5XC 各算六个底色，写入独立的 `half_xcross.csv`。日常阶段更新按打乱 ID 补缺，再生成复盘页读取的 `comp_steps_half_xcross/<比赛 ID>.json`。发布校验逐底色检查半档步数是否落在相邻两个标准阶段之间。
+
+> 在 `core/` 运行 `pnpm stats:scramble` 会计算并发布统计到 PG、静态站和数据 Release。只生成本地产物用 `pnpm stats:scramble:local`。
 
 ## 用法
 

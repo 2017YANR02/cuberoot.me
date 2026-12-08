@@ -16,10 +16,12 @@ export async function validateCompSteps(root: string) {
   let scrambles = 0;
   for (const name of reference) {
     let keys: string[] | undefined;
+    let standard: Record<string, number[]> | undefined;
     for (const target of COMP_STEP_TARGETS) {
       const file = join(root, target.outDir, name);
       const rows = JSON.parse(await readFile(file, 'utf8'));
       if (!rows || typeof rows !== 'object' || Array.isArray(rows)) throw new Error(`Invalid statistics: ${file}`);
+      if (target.csv === 'std.csv') standard = rows;
       keys ??= Object.keys(rows);
       if (!keys.length || Object.keys(rows).length !== keys.length) throw new Error(`Incomplete scramble coverage: ${file}`);
       for (const key of keys) {
@@ -27,6 +29,12 @@ export async function validateCompSteps(root: string) {
         if (!Array.isArray(values) || values.length !== target.stages * 6
           || values.some(value => !Number.isInteger(value) || value < 0)) {
           throw new Error(`Missing/invalid stage values: ${file}: ${key}`);
+        }
+        if (target.csv === 'half_xcross.csv') {
+          const integers = standard?.[key];
+          if (!integers || values.some((v, i) => v < integers[i] || v > integers[i + 6])) {
+            throw new Error(`Half-XCross outside adjacent standard stages: ${file}: ${key}`);
+          }
         }
       }
     }

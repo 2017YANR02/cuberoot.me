@@ -21,6 +21,7 @@ type Options = {
   skipSolve333: boolean; skipSq1Grind: boolean; plan: boolean; noPublish: true;
 };
 const variantBins: Record<string, string> = {
+  half_xcross: 'half_xcross_analyzer',
   daisy: 'daisy_analyzer', first_layer: 'first_layer_analyzer', eo: 'eo_cross_analyzer',
   pseudo: 'pseudo_analyzer', pseudo_pair: 'pseudo_pair_analyzer', pair: 'pair_analyzer',
   f2leo: 'f2leo_analyzer', pseudo_f2leo: 'pseudo_f2leo_analyzer',
@@ -28,7 +29,7 @@ const variantBins: Record<string, string> = {
   eoline: 'eoline_analyzer', dr: 'dr_analyzer', f2b: 'f2b_analyzer',
 };
 const defaultChunks: Record<string, number> = {
-  daisy: 200_000, first_layer: 10_000, eo: 2_000, pair: 2_000,
+  half_xcross: 2_000, daisy: 200_000, first_layer: 10_000, eo: 2_000, pair: 2_000,
   pseudo: 20_000, pseudo_pair: 20_000, f2leo: 20_000, pseudo_f2leo: 20_000,
   '222': 200_000, roux: 200_000, '223': 50_000, eoline: 200_000,
   dr: 50_000, f2b: 10_000,

@@ -84,6 +84,7 @@ export function analyzerTableNames(binary: string, env: NodeJS.ProcessEnv, physi
       if (env.CUBE_EO_NO_DIAG !== '1') names.push('pt_cross_C4C6E0E2');
       if (high) names.push('mt_ep5_high_memory', ...[0, 1, 2, 3].map(i => `pt_eo_xcross_slot${i}_high_memory`));
       break;
+    case 'half_xcross_analyzer': names = ['mt_edge4', 'mt_corn', 'mt_edge', 'pt_cross_C4E0']; break;
     case 'std_analyzer': case 'f2leo_analyzer': names = standard; break;
     case 'pair_analyzer': names = ['mt_edge4', 'mt_corn', 'mt_edge', 'mt_edge6', 'mt_corn2', 'pt_cross_ins_C4', 'pt_pair_C4E0', 'pt_cross_C4E0', 'pt_cross_C4C5E0E1', ...(env.CUBE_PAIR_NO_DIAG === '1' ? [] : ['pt_cross_C4C6E0E2'])]; break;
     case 'pseudo_analyzer': names = [...pseudo, 'pt_pscross']; break;
@@ -135,6 +136,7 @@ export function tableBudget(binary: string, env: NodeJS.ProcessEnv, physicalByte
   const tableBytes = files.reduce((n, file) => n + file.bytes, 0);
   let workingBytes = 0;
   const name = basename(binary).replace(/\.exe$/, '');
+  if (name === 'half_xcross_analyzer') workingBytes = 2 * 190_080 * 24;
   if (name === 'sq1_analyzer') {
     // sq1_solver::tt_budget is global across threads (default 240M entries).
     // A (u128,u8) bucket uses 32B + one control byte. At 7/8 load,

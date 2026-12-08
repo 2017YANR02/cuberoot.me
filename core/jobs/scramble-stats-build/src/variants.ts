@@ -164,6 +164,14 @@ export const VARIANTS: VariantSpec[] = [
     angleToColor: ANGLE_COLOR_STD,
     colFor: (stage, angle) => `${stage}_${angle}`,
   },
+  {
+    key: 'half_xcross',
+    file: 'half_xcross.csv',
+    id_col: 'id',
+    stages: ['xc0_5', 'xc1_5', 'xc2_5', 'xc3_5'],
+    angleToColor: ANGLE_COLOR_STD,
+    colFor: (stage, angle) => `${stage}_${angle}`,
+  },
 ];
 
 // NOTE: 实际 UI 用到的 subset —— single (6), dual (3 对相反色), quad (3 种排除相反色对), cn (1)
