@@ -312,8 +312,8 @@ function TutorialContent() {
         <AlgCard href="/tutorial/4x4-beginner" prefetch={false}
           thumb={<VisualCube setup="2R U R U' F2" view="iso" puzzleSize={4} size={112} local
             alt={tr({ zh: '四阶魔方', en: '4×4 cube' })} />}
-          title={<T zh="入门降阶法" en="Beginner Reduction" />}
-          sub={<T zh="拼中心、配棱，再用三阶解法收尾" en="Build centers, pair edges, then finish with your 3×3 method" />} />
+          title={<T zh="Yau Method 入门" en="Beginner Yau Method" />}
+          sub={<T zh="先拼白黄中心和三条白十字棱" en="Start with opposite centers and three white cross edges" />} />
       </div>}
     </>
   );

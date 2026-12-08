@@ -967,8 +967,8 @@ export const PAGE_META: Record<string, PageMetaEntry> = {
   },
   'tutorial/4x4-beginner': {
     title: { zh: '四阶魔方入门教程', en: '4×4 Cube Beginner Tutorial' },
-    description: { zh: '用降阶法学习四阶复原。跟随动画拼中心、配棱，练习辨识翻棱和换棱特殊情况，再跟完一次完整还原。',
-      en: 'Learn 4×4 reduction with step-by-step animations for centers and edge pairing, parity recognition practice, and a full walkthrough.' },
+    description: { zh: '跟随动画学习四阶 Yau Method。先拼白黄中心和三条白十字棱，再补齐中心和配棱，最后按三阶复原并处理特殊情况。',
+      en: 'Learn the 4×4 Yau method with step-by-step animations for opposite centers, the partial cross, edge pairing, and last-layer parity.' },
   },
   'tutorial/4x4-beginner/template': {
     title: { zh: '四阶教程排版模板', en: '4×4 Tutorial Layout Template' },
