@@ -700,10 +700,10 @@ function nailFacesFromPoints(nail: THREE.Mesh, points = nailVertices(nail)) {
 }
 
 describe.runIf(haveBothHands)('R U anticipation with real MANO skin', () => {
-  it('binds the mirrored D-prime double only on the three-layer cube when switching orders', async () => {
+  it('keeps the calibrated little-finger lengths and D-prime double contact when switching orders', async () => {
     const rig = new HandsRig();
-    const cubes = [new Cube(4), new Cube(3), new Cube(2), new Cube(3)];
-    const originalLengths: number[] = [];
+    const cubes = [new Cube(4), new Cube(3), new Cube(2), new Cube(3), new Cube(4)];
+    const originalLengths: Record<'R' | 'L', number[]> = { R: [], L: [] };
     try {
       rig.setEnabled(true);
       let frame!: HandDiagnosticFrame;
@@ -713,10 +713,13 @@ describe.runIf(haveBothHands)('R U anticipation with real MANO skin', () => {
         rig.attachCube({ order: cube.order, table: { groups: { x, y, z } }, twister: cube.twister });
         await vi.waitFor(() => expect(rig.getLoadState().hands).toBe('ready'));
         rig.tick(0);
-        const lengths = frame.models.R.fingers.pinky.segLens;
-        if (!originalLengths.length) originalLengths.push(...lengths);
-        for (const [i, length] of lengths.entries()) {
-          expect(length / originalLengths[i]).toBeCloseTo(cube.order === 3 ? 1.12 : 1, 8);
+        for (const side of ['L', 'R'] as const) {
+          const lengths = frame.models[side].fingers.pinky.segLens, native = originalLengths[side];
+          if (!native.length) native.push(...lengths);
+          const extended = cube.order === 3 || cube.order === 2 && side === 'L';
+          for (const [i, length] of lengths.entries()) {
+            expect(length / native[i], side + ' on order ' + cube.order).toBeCloseTo(extended ? 1.12 : 1, 8);
+          }
         }
         if (cube.order === 3) {
           const action = new TwistAction("D'2");

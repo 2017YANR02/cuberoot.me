@@ -1271,6 +1271,14 @@ function disposeHandModel(model: HandModel): void {
   model.group.removeFromParent();
 }
 
+// Four-layer inner relays mirror the native right-hand calibration. The
+// three-layer bottom relay uses longer little fingers on both hands.
+function bindHandForOrder(model: HandModel, order?: number): HandModel {
+  if (!order || !model.withLittleFingerFit) return model;
+  const extended = model.side === 1 ? order !== 4 : order === 3;
+  return model.extendedLittleFinger === extended ? model : model.withLittleFingerFit(extended);
+}
+
 // Keep the support-hand kinematics for one-handed previews without a second mesh or asset.
 function rightHandPoseFrom(left: HandModel): HandModel {
   const reflect = ({ x, y, z, w }: THREE.Quaternion) => new THREE.Quaternion(-x, y, -z, w);
@@ -2002,10 +2010,11 @@ export default class HandsRig extends THREE.Group {
       }
       return;
     }
-    if (r.value?.withLittleFingerFit && this.cube?.order === 3) {
-      const native = r.value;
-      r.value = r.value.withLittleFingerFit(true);
-      disposeHandModel(native);
+    for (const loaded of [l, r]) {
+      if (!loaded.value) continue;
+      const original = loaded.value;
+      loaded.value = bindHandForOrder(original, this.cube?.order);
+      if (loaded.value !== original) disposeHandModel(original);
     }
     const left = l.value;
     const models = r.value ? [r.value, left] : [left];
@@ -2072,13 +2081,13 @@ export default class HandsRig extends THREE.Group {
       R: this.initHandState(right, homeR, rArm ? rArm.group : null, elbowAnchor(homeR)),
       L: this.initHandState(left, homeL, lArm ? lArm.group : null, elbowAnchor(homeL)),
     };
-    this.selectRightBindForOrder(this.cube?.order);
+    this.selectHandBindsForOrder(this.cube?.order);
     for (const side of ['R', 'L'] as const) {
       this.applyHand(side, false);
       this.hands[side].halfPalm.contactSkin.captureGripKnuckles(side === 'L', this.cube?.order === 3 && (side === 'L' || this.loadedHands === 'both'));
     }
     this.syncLiveSkin();
-    this.restorePinchFingers = { R: capturePinchFingers(this.hands.R.model), L: capturePinchFingers(left) };
+    this.restorePinchFingers = { R: capturePinchFingers(this.hands.R.model), L: capturePinchFingers(this.hands.L.model) };
     this.captureLayerContacts();
     const pendingPinch = this.cornerPinch;
     this.setGrips(this.pendingGrips.R, this.pendingGrips.L, this.pendingWristAngles, !!this.pocketPushTarget, this.pendingOpeningMove);
@@ -2287,23 +2296,32 @@ export default class HandsRig extends THREE.Group {
   }
 
   /** Rebind only across puzzle sizes. A whole turn and its recovery use one skeleton. */
-  private selectRightBindForOrder(order?: number): boolean {
-    if (!this.hands || !order) return false;
-    const old = this.hands.R;
-    const extended = order === 3;
-    if (!old.model.withLittleFingerFit || old.model.extendedLittleFinger === extended) return false;
-    const model = old.model.withLittleFingerFit(extended);
-    model.meshes[0].material = old.model.meshes[0].material;
-    this.add(model.group);
-    if (!this.posePreview) addHandSkeleton(model, this.skelMatMap.R);
-    for (const mesh of model.meshes) mesh.layers.enable(1);
-    old.forearm?.removeFromParent();
-    const arm = model.forearm ? null : buildForearm(this.skinMat);
-    if (arm) {
-      this.add(arm.group);
-      model.meshes.push(...arm.meshes);
+  private selectHandBindsForOrder(order?: number): HandSide[] {
+    if (!this.hands || !order) return [];
+    const rebound: HandSide[] = [];
+    for (const side of ['L', 'R'] as const) {
+      const old = this.hands[side];
+      const supportProxy = side === 'R' && this.loadedHands !== 'both' && rebound.includes('L');
+      const model = supportProxy ? rightHandPoseFrom(this.hands.L.model) : bindHandForOrder(old.model, order);
+      if (model === old.model) continue;
+      this.add(model.group);
+      if (model.meshes.length) {
+        model.meshes[0].material = old.model.meshes[0].material;
+        if (!this.posePreview) addHandSkeleton(model, this.skelMatMap[side]);
+        for (const mesh of model.meshes) mesh.layers.enable(1);
+      }
+      old.forearm?.removeFromParent();
+      const arm = model.forearm || supportProxy ? null : buildForearm(this.skinMat);
+      if (arm) {
+        this.add(arm.group);
+        model.meshes.push(...arm.meshes);
+      }
+      const home = side === 'R' ? homeRight(order) : homeLeft(order);
+      this.hands[side] = this.initHandState(model, home, arm?.group ?? null, old.elbow.clone());
+      disposeHandModel(old.model);
+      rebound.push(side);
     }
-    this.hands.R = this.initHandState(model, homeRight(order), arm?.group ?? null, old.elbow.clone());
+    if (!rebound.length) return rebound;
     if (this.body) {
       this.body.removeFromParent();
       this.body.dispose();
@@ -2311,11 +2329,10 @@ export default class HandsRig extends THREE.Group {
       if (this.bodyWanted) this.ensureBody();
       else this.updateLoadState('body', 'idle');
     }
-    disposeHandModel(old.model);
     this.setNailsVisible(this.nailsVisible);
     this.setNailPolish(this.nailPolish);
     this.syncLiveSkin();
-    return true;
+    return rebound;
   }
 
   /** rig 在标准二至四阶上活动;其它拼图/关开关时传 null。 */
@@ -2338,11 +2355,11 @@ export default class HandsRig extends THREE.Group {
       cube.twister.strokeEasing = this.strokeEasing;
     }
     this.active = null;
-    const rebound = this.selectRightBindForOrder(cube?.order);
+    const rebound = this.selectHandBindsForOrder(cube?.order);
     this.resetGrips();
-    if (rebound && this.hands) {
-      this.applyHand('R', false);
-      this.hands.R.halfPalm.contactSkin.captureGripKnuckles(false, cube?.order === 3);
+    for (const side of rebound) {
+      this.applyHand(side, false);
+      this.hands![side].halfPalm.contactSkin.captureGripKnuckles(side === 'L', cube?.order === 3 && (side === 'L' || this.loadedHands === 'both'));
     }
     if (this.hands && cube?.order === 3) {
       this.applyHand('R', false);

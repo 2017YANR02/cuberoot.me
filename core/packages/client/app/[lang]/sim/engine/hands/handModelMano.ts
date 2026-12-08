@@ -163,7 +163,7 @@ export function buildManoHand(data: ManoHandData, side: 1 | -1, skinMat: THREE.M
     handFrame: data.handFrame,
   });
   model.extendedLittleFinger = extendedLittle;
-  if (side === -1) model.withLittleFingerFit = extended => buildManoHand(data, side, skinMat, label, extended);
+  model.withLittleFingerFit = extended => buildManoHand(data, side, skinMat, label, extended);
   const updatePalm = attachPalm(model);
   const correct = makePoseCorrective(model, geo, data, n);
   model.poseCorrective = (positionsOnly, pinkyDetail) => { updatePalm(); correct(positionsOnly, pinkyDetail); };
