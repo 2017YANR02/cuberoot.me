@@ -28,10 +28,8 @@ const LABELS: DateRangeInputLabels = {
   clearDateRange: 'Clear date range',
 };
 
-function setDateValue(input: HTMLInputElement, value: string): void {
-  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, value);
-  input.dispatchEvent(new Event('input', { bubbles: true }));
-  input.dispatchEvent(new Event('change', { bubbles: true }));
+function calendarDay(label: string): HTMLButtonElement {
+  return document.querySelector<HTMLButtonElement>(`[role="gridcell"][aria-label="${label}"]`)!;
 }
 
 describe('shared DateRangeInput', () => {
@@ -58,7 +56,7 @@ describe('shared DateRangeInput', () => {
         labels: LABELS,
         from: range[0],
         to: range[1],
-        min: '1982-06-05',
+        min: '2026-08-05',
         max: '2026-08-30',
         onChange: (from, to) => {
           changes(from, to);
@@ -69,32 +67,34 @@ describe('shared DateRangeInput', () => {
 
     await act(async () => root.render(createElement(Harness)));
     const group = host.querySelector<HTMLElement>('[role="group"]');
-    const inputs = Array.from(host.querySelectorAll<HTMLInputElement>('input[type="date"]'));
+    const start = host.querySelector<HTMLButtonElement>('button[aria-label="Start date"]')!;
+    const end = host.querySelector<HTMLButtonElement>('button[aria-label="End date"]')!;
     expect(group?.getAttribute('aria-label')).toBe('Date range');
     expect(group?.textContent).toContain('~');
-    expect(inputs).toHaveLength(2);
-    expect(inputs[0]?.min).toBe('1982-06-05');
-    expect(inputs[0]?.max).toBe('2026-08-20');
-    expect(inputs[1]?.min).toBe('2026-08-10');
-    expect(inputs[1]?.max).toBe('2026-08-30');
-    expect(inputs[0]?.getAttribute('aria-label')).toBe('Start date');
-    expect(inputs[1]?.getAttribute('aria-label')).toBe('End date');
-
-    await act(async () => setDateValue(inputs[0]!, '2026-08-25'));
+    await act(async () => start.click());
+    expect(calendarDay('2026-8-4').disabled).toBe(true);
+    expect(calendarDay('2026-8-20').disabled).toBe(false);
+    expect(calendarDay('2026-8-21').disabled).toBe(true);
+    await act(async () => calendarDay('2026-8-21').click());
     expect(changes).not.toHaveBeenCalled();
-
-    await act(async () => setDateValue(inputs[0]!, '2026-08-12'));
+    await act(async () => calendarDay('2026-8-12').click());
     expect(changes).toHaveBeenLastCalledWith('2026-08-12', '2026-08-20');
-    expect(inputs[1]?.min).toBe('2026-08-12');
 
     changes.mockClear();
-    await act(async () => setDateValue(inputs[1]!, '2026-08-11'));
+    await act(async () => end.click());
+    expect(calendarDay('2026-8-11').disabled).toBe(true);
+    expect(calendarDay('2026-8-12').disabled).toBe(false);
+    expect(calendarDay('2026-8-31').disabled).toBe(true);
+    await act(async () => calendarDay('2026-8-11').click());
     expect(changes).not.toHaveBeenCalled();
+    await act(async () => calendarDay('2026-8-30').click());
+    expect(changes).toHaveBeenLastCalledWith('2026-08-12', '2026-08-30');
 
     const clear = host.querySelector<HTMLButtonElement>('button[aria-label="Clear date range"]');
     await act(async () => clear?.click());
     expect(changes).toHaveBeenLastCalledWith('', '');
-    expect(inputs.map(input => input.value)).toEqual(['', '']);
+    expect(start.textContent).toBe('Choose date');
+    expect(end.textContent).toBe('Choose date');
   });
 
   it('disables both date controls and withholds the clear action', async () => {
@@ -105,7 +105,7 @@ describe('shared DateRangeInput', () => {
       disabled: true,
       onChange: vi.fn(),
     })));
-    const inputs = Array.from(host.querySelectorAll<HTMLInputElement>('input[type="date"]'));
+    const inputs = Array.from(host.querySelectorAll<HTMLButtonElement>('button[aria-haspopup="dialog"]'));
     expect(inputs.map(input => input.disabled)).toEqual([true, true]);
     expect(host.querySelector('button[aria-label="Clear date range"]')).toBeNull();
   });
