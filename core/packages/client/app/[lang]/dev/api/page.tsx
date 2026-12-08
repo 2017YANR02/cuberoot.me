@@ -87,7 +87,7 @@ const ENDPOINTS: Ep[] = [
   { d: 'recon', m: 'GET', p: '/v1/recon-captures/:id/video', g: 'admin', c: 'no-store', zh: '鉴权读取已校验的私有原片，支持 Range', en: 'Authenticated byte-range access to verified private original video' },
   { d: 'recon', m: 'HEAD', p: '/v1/recon-captures/:id/video', g: 'admin', c: 'no-store', zh: '鉴权读取私有原片元数据', en: 'Authenticated private original video metadata' },
   { d: 'content', m: 'GET', p: '/v1/career-applications/status', g: 'public', c: 'no-store', zh: '招聘投递服务可用状态', en: 'Career application availability' },
-  { d: 'content', m: 'POST', p: '/v1/career-applications', g: 'public', c: 'no-store', zh: '提交招聘申请及附件', en: 'Submit a career application and attachments' },
+  { d: 'content', m: 'POST', p: '/v1/career-applications', g: 'public', c: 'no-store', zh: '提交招聘申请及附件，填写 WCA ID 或三阶平均还原时间', en: 'Submit a career application and attachments with a WCA ID or average 3×3 solve time' },
   { d: 'content', m: 'GET', p: '/v1/career-applications', g: 'admin', c: 'no-store', zh: '管理员读取招聘申请', en: 'Administrator reads career applications' },
   { d: 'content', m: 'DELETE', p: '/v1/career-applications/:id', g: 'admin', c: 'no-store', zh: '管理员删除招聘申请及附件', en: 'Administrator deletes an application and its attachments' },
   { d: 'content', m: 'GET', p: '/v1/career-applications/:id/:file', g: 'admin', c: 'no-store', zh: '管理员下载申请附件', en: 'Administrator downloads application attachments' },

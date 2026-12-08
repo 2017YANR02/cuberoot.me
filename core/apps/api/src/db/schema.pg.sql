@@ -9808,6 +9808,8 @@ CREATE TABLE site_assistant_shares (
   CONSTRAINT site_assistant_shares_version_key UNIQUE (user_id, request_id, snapshot_hash)
 );
 CREATE TABLE career_applications (
+  wca_id TEXT,
+  cube_average TEXT,
   github TEXT NOT NULL DEFAULT '',
   website TEXT NOT NULL DEFAULT '',
   ai_tools TEXT NOT NULL DEFAULT '',

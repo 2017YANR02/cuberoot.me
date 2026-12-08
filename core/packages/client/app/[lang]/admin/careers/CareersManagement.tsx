@@ -14,7 +14,7 @@ import { useIsAdmin } from '@/lib/auth-store';
 import '../admin.css';
 import './careers-admin.css';
 
-type Application = { id: string; position_id: string; city: string; applicant_name: string; phone: string; email: string; education: string; experience: string; channel: string; computer: string; mobile: string; ai_tools: string; ai_subscription_cost: string; github: string; website: string; resume_name: string; photo_name: string | null; created_at: string };
+type Application = { id: string; position_id: string; city: string; applicant_name: string; phone: string; email: string; wca_id: string | null; cube_average: string | null; education: string; experience: string; channel: string; computer: string; mobile: string; ai_tools: string; ai_subscription_cost: string; github: string; website: string; resume_name: string; photo_name: string | null; created_at: string };
 
 function ApplicationExternalLink({ value }: { value: string }) {
   try {
@@ -127,6 +127,8 @@ export default function CareersManagement() {
           <dl>
             <dt>{t('手机号码', 'Phone')}</dt><dd>{item.phone}</dd>
             <dt>{t('邮箱', 'Email')}</dt><dd>{item.email}</dd>
+            {item.wca_id && <><dt>WCA ID</dt><dd>{item.wca_id}</dd></>}
+            {item.cube_average && <><dt>{t('三阶魔方平均还原时间', 'Average 3×3 solve time')}</dt><dd>{item.cube_average}</dd></>}
             {item.education && <><dt>{t('最高学历', 'Education')}</dt><dd>{item.education}</dd></>}
             {item.experience && <><dt>{t('工作经历', 'Experience')}</dt><dd>{item.experience}</dd></>}
             {item.computer && <><dt>{t('电脑系统与型号', 'Computer OS and model')}</dt><dd>{item.computer}</dd></>}

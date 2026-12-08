@@ -45,7 +45,7 @@ export type NotificationKind =
   | 'comp_reg'
   | 'comp_announcement' | 'comp_registration_open' | 'comp_registration_close'
   | 'wca_record' | 'wca_result_change'
-  | 'membership_payment'
+  | 'membership_payment' | 'career_application'
   | 'document_change'
   | 'quiz_report' | 'quiz_hidden'
   | 'cal_reminder' | 'cal_invite' | 'cal_rsvp'
@@ -99,6 +99,7 @@ const KIND_TEXT: Record<NotificationKind, Record<MailLang, string>> = {
   comp_registration_close: { zh: '报名截止提醒', en: 'Registration closing reminder' },
   wca_result_change: { zh: '往期成绩变更', en: 'Past result change' },
   wca_record: { zh: '纪录快讯', en: 'Record news' },
+  career_application: { zh: '新招聘申请', en: 'New job application' },
   membership_payment: { zh: '会员收款成功', en: 'Membership payment received' },
   document_change: { zh: '修改了你关注的协作文件', en: 'updated a collaborative file you follow' },
   quiz_report: { zh: '举报了一道社区题', en: 'reported a community quiz question' },
@@ -255,7 +256,14 @@ export async function insertNotifications(input: NotifyInput, run: QueryRunner) 
  * 邮件不 await(fire-and-forget):常驻 pm2 进程,不存在 serverless 提前 kill。
  */
 export async function notify(input: NotifyInput): Promise<void> {
-  const { insertedTargets, excerpt, title } = await insertNotifications(input, query);
+  emailInsertedNotifications(input, await insertNotifications(input, query));
+}
+
+/** Start email delivery only after the inbox rows have committed. */
+export function emailInsertedNotifications(
+  input: NotifyInput,
+  { insertedTargets, excerpt, title }: Awaited<ReturnType<typeof insertNotifications>>,
+): void {
   if (insertedTargets.length === 0 || input.email === false || !emailConfigured()) return;
   const kindText = KIND_TEXT[input.kind];
   void (async () => {
