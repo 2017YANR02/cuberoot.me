@@ -119,6 +119,11 @@
   max-inline-size: 100%;
 }
 .communication-outgoing .communication-bubble { min-inline-size: 0; }
+.communication-delivery-status {
+  display: grid;
+  place-items: center;
+  flex: 0 0 var(--communication-action-size);
+}
 
 .communication-retry {
   display: grid;
@@ -188,7 +193,7 @@
 .communication-card[data-kind="feedback"] {
   --communication-kind-color: color-mix(in srgb, var(--article-blue) 60%, var(--article-red));
 }
-.communication-reply-card { gap: 6px; }
+.communication-reply-card { position: relative; gap: 6px; }
 .communication-card-header {
   display: flex;
   gap: 8px;
@@ -207,7 +212,6 @@
   min-inline-size: 0;
   padding-inline-end: var(--communication-card-inset);
 }
-.communication-card-actions > .staff-field { justify-self: stretch; }
 .communication-card-actions .communication-thread-actions { justify-content: flex-end; }
 .communication-card-actions:has(+ .communication-reply-card) {
   position: relative;
@@ -271,18 +275,41 @@
   box-shadow: none;
 }
 .communication-ghost svg { inline-size: 16px; block-size: 16px; }
+.staff-workspace .communication-ghost.communication-message-action.workspace-action.btn[data-failed="true"] { color: var(--destructive); }
+.communication-message-action[aria-busy="true"] { cursor: progress; }
+.communication-message-action[aria-busy="true"] svg { animation: communication-action-spin .8s linear infinite; }
+@keyframes communication-action-spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) {
+  .communication-message-action[aria-busy="true"] svg { animation: none; }
+}
+.communication-progress-editor form > [role="status"] {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 .staff-workspace .communication-reply-count.workspace-action.btn {
   inline-size: auto;
   padding-inline: 4px;
 }
 
 .communication-thread {
+  position: relative;
   display: grid;
   gap: var(--communication-card-gap);
   inline-size: 100%;
   min-inline-size: min(280px, 100%);
   padding-block-start: 4px;
 }
+.communication-load-retry {
+  position: absolute;
+  inset-block-start: 4px;
+  inset-inline-end: 4px;
+  z-index: 1;
+}
+.workspace-communication > .communication-load-retry { grid-area: -3 / 1 / -2 / 2; }
 .communication-post-detail h2 { margin: 0; }
 .communication-link { overflow-wrap: anywhere; }
 .communication-reply > div { min-inline-size: 0; }

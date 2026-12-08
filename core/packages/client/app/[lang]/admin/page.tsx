@@ -6,7 +6,9 @@ import { parseAsInteger, parseAsStringEnum, useQueryState } from 'nuqs';
 import { BadgeCheck, BellRing, BookOpen, Clapperboard, Compass, Gift, GraduationCap, Grid3X3, HardDrive, HeartHandshake, History, Images, Inbox, Layers, Library, ListChecks, MessageSquare, Music, Pin, Presentation, ScanSearch, ShieldCheck, ShoppingBag, Users, Wrench } from '@app-foundation/icons/lucide';
 import AppLink from '@/components/AppLink';
 import { useT } from '@/hooks/useT';
-import { loginHref, useIsAdmin, useAuthUser } from '@/lib/auth-store';
+import { getRolePreview, loginHref, useIsAdmin, useAuthUser } from '@/lib/auth-store';
+import { getWebAccessTokenBeforeAbort } from '@/lib/session-fetch';
+import { getWebSessionMarker } from '@/lib/web-session';
 import BootDiagnostics from './BootDiagnostics';
 import { reportDevDashboardHeight, useDevDashboardFrame } from '@/lib/dev-dashboard-frame';
 import Dashboard from './Dashboard';
@@ -76,7 +78,9 @@ const DESTINATIONS: AdminDestination[] = [
 ];
 
 type WorkbenchHoursBridge = {
-  postMessage: (result: { request: string; state: string; rows?: Awaited<ReturnType<typeof loadTeamWorkHours>> }) => void;
+  postMessage: (result: {
+    request: string; state: string; rows?: Awaited<ReturnType<typeof loadTeamWorkHours>>; cacheSession?: string;
+  }) => void;
 };
 
 function workbenchHoursBridge() {
@@ -92,14 +96,24 @@ function WorkbenchHours({ days, request, access, account }: {
   useEffect(() => {
     const bridge = workbenchHoursBridge();
     if (!bridge) return;
+    const marker = getWebSessionMarker();
+    const controller = new AbortController();
+    const { signal } = controller;
+    if (access === 'guest' && marker && !getRolePreview()) {
+      void getWebAccessTokenBeforeAbort(marker, AbortSignal.any([signal, AbortSignal.timeout(12000)])).catch(() => {
+        if (!signal.aborted) bridge.postMessage({ request, state: getWebSessionMarker() ? 'unavailable' : 'guest' });
+      });
+      return () => controller.abort();
+    }
     if (access !== 'admin') {
       bridge.postMessage({ request, state: access });
       return;
     }
-    const controller = new AbortController();
-    const { signal } = controller;
     void loadTeamWorkHours(days, signal).then(rows => {
-      if (!signal.aborted) bridge.postMessage({ request, state: 'ready', rows });
+      if (!signal.aborted) bridge.postMessage({
+        request, state: 'ready', rows,
+        ...(marker && marker === getWebSessionMarker() && !getRolePreview() ? { cacheSession: marker } : {}),
+      });
     }).catch(() => {
       if (!signal.aborted) bridge.postMessage({ request, state: 'unavailable' });
     });

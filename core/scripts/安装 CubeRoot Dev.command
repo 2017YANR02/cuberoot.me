@@ -34,7 +34,8 @@ zsystem flock -t 120 -f lock_fd "$lock"
 cd "$repo"
 icon=core/assets/brand/CubeRoot-Dev.icns
 inputs=( "core/scripts/${0:t}" "$source_file" core/scripts/start-local-server.swift "$icon" )
-if [[ "$automatic" != --deskpet-server ]]; then inputs+=( core/scripts/workbench-staff-login.swift core/scripts/dev-workbench/build-theme-motion.mjs core/packages/app-ui/src/appearance.css ); fi
+marks=( core/packages/client/public/icons/CubeRoot-mark{,-dark}.svg )
+if [[ "$automatic" != --deskpet-server ]]; then inputs+=( core/scripts/workbench-staff-login.swift core/scripts/dev-workbench/build-theme-motion.mjs core/packages/app-ui/src/appearance.css "${marks[@]}" ); fi
 function revision() { /usr/bin/shasum -a 256 "${inputs[@]}" | /usr/bin/shasum -a 256 | /usr/bin/cut -d ' ' -f 1; }
 expected=$(revision)
 if [[ -e "$app" || -L "$app" ]]; then
@@ -66,6 +67,7 @@ else
   cp "$source_file" "$stage/main.swift"
   node core/scripts/dev-workbench/build-theme-motion.mjs core/packages/app-ui/src/appearance.css "$stage/WebsiteThemeMotion.swift"
   xcrun swiftc -O "$stage/WebsiteThemeMotion.swift" "$stage/main.swift" core/scripts/start-local-server.swift core/scripts/workbench-staff-login.swift -o "$contents/MacOS/Launch"
+  cp "${marks[@]}" "$contents/Resources/"
 fi
 cp "$icon" "$contents/Resources/${icon:t}"
 

@@ -76,6 +76,38 @@ private final class ThemeSnapshotView: NSImageView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
 
+private struct WorkbenchCommunicationLoading: View {
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private static let lightMark = Bundle.main.url(forResource: "CubeRoot-mark", withExtension: "svg").flatMap(NSImage.init(contentsOf:))
+    private static let darkMark = Bundle.main.url(forResource: "CubeRoot-mark-dark", withExtension: "svg").flatMap(NSImage.init(contentsOf:))
+
+    var body: some View {
+        ZStack {
+            Color(nsColor: .windowBackgroundColor)
+            if let image = colorScheme == .dark ? Self.darkMark : Self.lightMark {
+                let mark = Image(nsImage: image).resizable().scaledToFit().frame(width: 144, height: 83)
+                mark.overlay {
+                    if !reduceMotion {
+                        TimelineView(.animation(minimumInterval: 1.0 / 30)) { frame in
+                            let phase = frame.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.8) / 1.8
+                            let x = -0.4 + 1.8 * phase
+                            LinearGradient(colors: [.clear, .white.opacity(0.56), .clear],
+                                startPoint: UnitPoint(x: x - 0.35, y: 0), endPoint: UnitPoint(x: x + 0.35, y: 1))
+                                .frame(width: 65, height: 65)
+                                .position(x: 102, y: 48)
+                                .mask(mark)
+                        }
+                    }
+                }
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(localized("正在加载…", "Loading…"))
+    }
+}
+
 private enum WorkbenchAppearance: String {
     case light, dark
 
@@ -182,8 +214,11 @@ final class Workbench: NSObject, NSApplicationDelegate, NSToolbarDelegate, WKNav
     private var workbenchView: WKWebView?
     private var communicationView: WKWebView?
     private var communicationLocation: NSKeyValueObservation?
+    private var communicationNavigation: WKNavigation?
+    private var communicationLoading: NSView?
     private var communicationStatus: NSStackView?
     private var communicationReady = false
+    private var communicationRevealID = 0
     private var communicationAccount: (name: String, role: String)?
     private var cachedCommunication: CachedCommunication?
     private let accountToolbarItem = NSToolbarItem.Identifier("CubeRootDevAccount")
@@ -209,6 +244,10 @@ final class Workbench: NSObject, NSApplicationDelegate, NSToolbarDelegate, WKNav
     private var hoursWindow: NSWindow?
     private var hoursURL: URL?
     private var hoursRequest: String?
+    private var hoursDays = 30
+    private static let hoursCacheKey = "CubeRootDevWorkHours"
+    private static let dashboardCacheKey = "CubeRootDevDashboard"
+    private var workbenchCheckout: String?
     private let selection = SidebarSelection()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -220,6 +259,7 @@ final class Workbench: NSObject, NSApplicationDelegate, NSToolbarDelegate, WKNav
             guard let checkout = environment["CUBEROOT_REPO"] else {
                 throw CommandError(message: "请重新安装 CubeRoot Dev，以关联项目目录。")
             }
+            workbenchCheckout = checkout
             let script = URL(fileURLWithPath: checkout).appendingPathComponent("core/scripts/dev-workbench/serve.mjs")
             let endpoint = Pipe()
             host.executableURL = URL(fileURLWithPath: "/usr/bin/env")
@@ -248,6 +288,7 @@ final class Workbench: NSObject, NSApplicationDelegate, NSToolbarDelegate, WKNav
             let bridge = configuration.userContentController
             bridge.add(self, name: "workbenchPage")
             bridge.add(self, name: "workbenchHoursRequest")
+            bridge.add(self, name: "workbenchDashboardCache")
             bridge.addUserScript(WKUserScript(source: """
               document.documentElement.dataset.nativeSidebar = '';
               """, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
@@ -284,17 +325,76 @@ final class Workbench: NSObject, NSApplicationDelegate, NSToolbarDelegate, WKNav
             panel.setFrameAutosaveName("CubeRootDevSplitWorkspace")
             panel.isReleasedWhenClosed = false
             window = panel
-            panel.makeKeyAndOrderFront(nil)
-            NSApp.activate(ignoringOtherApps: true)
-            view.load(URLRequest(url: url))
-            if communicationPreviewURL != nil {
-                selection.page = .communication
-                open(.communication)
-            }
+            loadWorkbench(view, at: url, in: panel)
         } catch {
             NSAlert(error: error).runModal()
             NSApp.terminate(nil)
         }
+    }
+
+    private func loadWorkbench(_ view: WKWebView, at url: URL, in panel: NSWindow) {
+        let dashboard = cachedDashboardEntries().compactMapValues { try? JSONSerialization.jsonObject(with: $0) }
+        let show = { [self] (hours: [String: Any]) in
+            if let port = url.port, !dashboard.isEmpty || !hours.isEmpty,
+               let data = try? JSONSerialization.data(withJSONObject: ["dashboard": dashboard, "hours": hours]),
+               let json = String(data: data, encoding: .utf8) {
+                view.configuration.userContentController.addUserScript(WKUserScript(source: """
+                  if (location.origin === 'http://localhost:\(port)' && !sessionStorage.getItem('workbench-dashboard-seeded')) {
+                    sessionStorage.setItem('workbench-dashboard-seeded', '1');
+                    const snapshot = \(json);
+                    window.cubeRootCachedDashboard = snapshot.dashboard;
+                    window.cubeRootCachedHours = snapshot.hours;
+                  }
+                  """, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+            }
+            view.load(URLRequest(url: url))
+            panel.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            if communicationPreviewURL != nil {
+                selection.page = .communication
+                open(.communication)
+            } else if let container = view.superview {
+                prepareCommunication(in: container)
+            }
+        }
+        guard let snapshot = UserDefaults.standard.dictionary(forKey: Self.hoursCacheKey),
+              let generation = snapshot["generation"] as? String,
+              let ranges = snapshot["ranges"] as? [String: Data] else { show([:]); return }
+        view.configuration.websiteDataStore.httpCookieStore.getAllCookies { cookies in
+            // The random workbench port has no durable storage scope. Only seed
+            // this private WebView if its existing localhost login still matches.
+            let session = cookies.first {
+                $0.name == "cuberoot-web-session" && $0.domain == "localhost" && $0.path == "/" &&
+                    $0.isHTTPOnly && ($0.expiresDate.map { $0 > Date() } ?? true)
+            }
+            if let value = session?.value.removingPercentEncoding,
+               let cookie = try? JSONSerialization.jsonObject(with: Data(value.utf8)) as? [String: Any],
+               cookie["generation"] as? String == generation {
+                show(ranges.compactMapValues { try? JSONSerialization.jsonObject(with: $0) })
+            } else {
+                UserDefaults.standard.removeObject(forKey: Self.hoursCacheKey)
+                show([:])
+            }
+        }
+    }
+
+    private func cachedDashboardEntries() -> [String: Data] {
+        let snapshot = UserDefaults.standard.dictionary(forKey: Self.dashboardCacheKey)
+        guard let workbenchCheckout, snapshot?["checkout"] as? String == workbenchCheckout else { return [:] }
+        return (snapshot?["entries"] as? [String: Data]) ?? [:]
+    }
+
+    private func storeDashboardEntry(_ message: Any) {
+        guard let workbenchCheckout, let body = message as? [String: Any],
+              let key = body["key"] as? String,
+              ["repository", "identity", "devices", "status"].contains(key),
+              let value = body["value"] as? [String: Any],
+              let data = try? JSONSerialization.data(withJSONObject: value, options: .sortedKeys)
+        else { return }
+        var entries = cachedDashboardEntries()
+        guard entries[key] != data else { return }
+        entries[key] = data
+        UserDefaults.standard.set(["checkout": workbenchCheckout, "entries": entries], forKey: Self.dashboardCacheKey)
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
@@ -357,7 +457,7 @@ final class Workbench: NSObject, NSApplicationDelegate, NSToolbarDelegate, WKNav
         if let index = toolbar.items.firstIndex(where: { $0.itemIdentifier == accountToolbarItem }) {
             toolbar.removeItem(at: index)
         }
-        if selection.page == .communication, communicationAccount != nil,
+        if selection.page == .communication, communicationReady, communicationAccount != nil,
            let appearanceIndex = toolbar.items.firstIndex(where: { $0.itemIdentifier == WorkbenchAppearance.toolbarItem }) {
             toolbar.insertItem(withItemIdentifier: accountToolbarItem, at: appearanceIndex)
         }
@@ -370,6 +470,7 @@ final class Workbench: NSObject, NSApplicationDelegate, NSToolbarDelegate, WKNav
         cachedCommunication = nil
         if let view = communicationView {
             if communicationReady {
+                setCommunicationVisible(view, false)
                 view.isHidden = true
                 cachedCommunication = CachedCommunication(view: view, location: communicationLocation,
                     account: communicationAccount, guest: staffGuest)
@@ -380,10 +481,10 @@ final class Workbench: NSObject, NSApplicationDelegate, NSToolbarDelegate, WKNav
                 view.removeFromSuperview()
             }
         }
-        communicationStatus?.removeFromSuperview()
-        communicationStatus = nil
+        clearCommunicationStatus()
         communicationView = returning?.view
         communicationLocation = returning?.location
+        communicationNavigation = nil
         communicationReady = returning != nil
         communicationAccount = returning?.account
         staffGuest = returning?.guest ?? false
@@ -403,7 +504,7 @@ final class Workbench: NSObject, NSApplicationDelegate, NSToolbarDelegate, WKNav
         appearanceOverlay = nil
         pendingAppearance = next
         let visibleView = selection.page == .communication ? communicationView : workbenchView
-        guard let view = visibleView, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
+        guard let view = visibleView, communicationLoading == nil, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
             pendingAppearance = nil
             next.apply()
             return
@@ -457,54 +558,77 @@ final class Workbench: NSObject, NSApplicationDelegate, NSToolbarDelegate, WKNav
 
     private func open(_ page: WorkbenchPage) {
         guard let workbenchView, let container = workbenchView.superview else { return }
+        communicationRevealID += 1
         appearanceOverlay?.removeFromSuperview()
         appearanceOverlay = nil
         updateCommunicationToolbar()
         guard page == .communication else {
-            communicationView?.isHidden = true
-            communicationStatus?.isHidden = true
+            if let communicationView {
+                setCommunicationVisible(communicationView, false)
+                if communicationReady { communicationView.isHidden = true }
+            }
+            clearCommunicationStatus()
             workbenchView.isHidden = false
             workbenchView.callAsyncJavaScript("window.cubeRootOpenPage(page)",
                 arguments: ["page": page.rawValue], in: nil, in: .page, completionHandler: nil)
             return
         }
-        workbenchView.isHidden = true
-        if let communicationView {
-            communicationView.isHidden = false
-            communicationStatus?.isHidden = false
-            guard communicationReady else { return }
-            revealCommunication(communicationView)
-            communicationView.evaluateJavaScript("window.dispatchEvent(new Event('workbench-communication-open'))")
+        if let communicationView, communicationReady {
+            revealCommunication(communicationView, animated: false)
             if staffGuest { showStaffLogin() }
             return
         }
+        showCommunicationLoading(in: container)
+        prepareCommunication(in: container)
+    }
+
+    private func prepareCommunication(in container: NSView) {
+        guard communicationView == nil else { return }
         // The authenticated website surface receives no local developer-tool bridge.
         let configuration = WKWebViewConfiguration()
         configuration.userContentController.add(self, name: "workbenchStaffSession")
         configuration.userContentController.addUserScript(disableSiteChrome)
-        configuration.userContentController.addUserScript(WKUserScript(source: "window.workbenchAccountToolbar = true;",
-            injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        configuration.userContentController.addUserScript(WKUserScript(source: """
+          window.workbenchAccountToolbar = true;
+          window.workbenchCommunicationVisible = false;
+          document.addEventListener('DOMContentLoaded', () => {
+            document.documentElement.toggleAttribute('inert', !window.workbenchCommunicationVisible);
+          }, { once: true });
+          """, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         if communicationPreviewURL != nil { configuration.websiteDataStore = .nonPersistent() }
         let view = WKWebView(frame: container.bounds, configuration: configuration)
         view.autoresizingMask = [.width, .height]
         view.navigationDelegate = self
         view.uiDelegate = self
-        view.alphaValue = 0
-        container.addSubview(view)
+        // Keep WebKit active underneath the dashboard or the native loading view.
+        container.addSubview(view, positioned: .below, relativeTo: workbenchView)
         communicationView = view
-        let loading = NSTextField(labelWithString: localized("正在加载交流协作…", "Loading team collaboration…"))
-        loading.textColor = .secondaryLabelColor
-        showCommunicationStatus(in: container, views: [loading])
         // Older website builds may push the account route without navigating the WebView.
         communicationLocation = view.observe(\.url, options: [.new]) { [weak self] view, _ in
             DispatchQueue.main.async {
                 guard let self, view === self.communicationView, let url = view.url,
                       self.isCommunicationLoginLink(url) else { return }
                 view.load(URLRequest(url: self.communicationURL))
-                self.requestStaffLogin()
+                if self.communicationReady { self.requestStaffLogin() }
             }
         }
         view.load(URLRequest(url: communicationPreviewURL ?? communicationURL, timeoutInterval: 20))
+    }
+
+    private func showCommunicationLoading(in container: NSView) {
+        communicationStatus?.removeFromSuperview()
+        communicationStatus = nil
+        if let communicationLoading {
+            communicationLoading.alphaValue = 1
+        } else {
+            let loading = NSHostingView(rootView: WorkbenchCommunicationLoading())
+            loading.frame = container.bounds
+            loading.autoresizingMask = [.width, .height]
+            container.addSubview(loading, positioned: .above, relativeTo: nil)
+            communicationLoading = loading
+            window?.makeFirstResponder(nil)
+        }
+        workbenchView?.isHidden = true
     }
 
     private func showCommunicationStatus(in container: NSView, views: [NSView]) {
@@ -522,40 +646,67 @@ final class Workbench: NSObject, NSApplicationDelegate, NSToolbarDelegate, WKNav
         communicationStatus = status
     }
 
-    private func revealCommunication(_ view: WKWebView) {
-        communicationStatus?.removeFromSuperview()
-        communicationStatus = nil
-        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
-            view.alphaValue = 1
+    private func setCommunicationVisible(_ view: WKWebView, _ visible: Bool) {
+        view.evaluateJavaScript("""
+          window.workbenchCommunicationVisible = \(visible);
+          document.documentElement?.toggleAttribute('inert', !window.workbenchCommunicationVisible);
+          if (window.workbenchCommunicationVisible) window.dispatchEvent(new Event('workbench-communication-open'));
+          """)
+    }
+
+    private func revealCommunication(_ view: WKWebView, animated: Bool = true) {
+        workbenchView?.isHidden = true
+        view.isHidden = false
+        setCommunicationVisible(view, true)
+        guard animated, let loading = communicationLoading, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
+            clearCommunicationStatus()
             return
         }
-        view.alphaValue = 0
+        let revealID = communicationRevealID
         NSAnimationContext.runAnimationGroup { context in
             context.duration = 0.18
             context.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            view.animator().alphaValue = 1
+            loading.animator().alphaValue = 0
+        } completionHandler: { [weak self] in
+            guard let self, self.communicationRevealID == revealID else { return }
+            self.clearCommunicationStatus()
         }
+    }
+
+    private func clearCommunicationStatus() {
+        communicationLoading?.removeFromSuperview()
+        communicationLoading = nil
+        communicationStatus?.removeFromSuperview()
+        communicationStatus = nil
     }
 
     private func communicationFinished(_ view: WKWebView) {
         guard view === communicationView, !communicationReady else { return }
         communicationReady = true
-        if selection.page == .communication { revealCommunication(view) }
+        if selection.page == .communication {
+            let revealID = communicationRevealID
+            DispatchQueue.main.async { [weak self, weak view] in
+                guard let self, let view, self.communicationView === view, self.communicationRevealID == revealID,
+                      self.selection.page == .communication else { return }
+                self.updateCommunicationToolbar()
+                self.revealCommunication(view)
+            }
+        }
     }
 
-    private func communicationFailed(_ view: WKWebView, error: Error) {
+    private func communicationFailed(_ view: WKWebView, error: Error, message: String? = nil) {
         guard view === communicationView, !communicationReady,
               (error as NSError).code != NSURLErrorCancelled else { return }
         communicationLocation = nil
         view.configuration.userContentController.removeScriptMessageHandler(forName: "workbenchStaffSession")
         view.removeFromSuperview()
         communicationView = nil
-        communicationStatus?.removeFromSuperview()
-        communicationStatus = nil
+        communicationNavigation = nil
         guard selection.page == .communication, let container = workbenchView?.superview else { return }
-        let label = NSTextField(labelWithString: useLocalCommunication
+        clearCommunicationStatus()
+        let label = NSTextField(labelWithString: message ?? (useLocalCommunication
             ? localized("无法连接本机网站。", "Could not connect to the local site.")
-            : localized("暂时无法加载交流协作。", "Could not load team collaboration."))
+            : localized("暂时无法加载协作。", "Could not load collaboration.")))
         label.textColor = .secondaryLabelColor
         let retry = NSButton(title: localized("重试", "Retry"), target: self, action: #selector(retryCommunication))
         showCommunicationStatus(in: container, views: [label, retry])
@@ -563,16 +714,31 @@ final class Workbench: NSObject, NSApplicationDelegate, NSToolbarDelegate, WKNav
 
     @objc private func retryCommunication() { open(.communication) }
 
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        guard let url = webView.url, isCommunicationPage(url) else { return }
-        communicationFinished(webView)
+    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        guard webView === communicationView else { return }
+        communicationRevealID += 1
+        communicationNavigation = navigation
+        if communicationReady { clearCommunicationStatus() }
+        communicationReady = false
+        if selection.page == .communication, let container = webView.superview {
+            updateCommunicationToolbar()
+            showCommunicationLoading(in: container)
+        }
+        webView.isHidden = false
+        // A document can load without hydrating or responding to the native bridge.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 45) { [weak self, weak webView] in
+            guard let self, let webView, self.communicationNavigation === navigation else { return }
+            self.communicationFailed(webView, error: URLError(.timedOut))
+        }
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        guard navigation === communicationNavigation else { return }
         communicationFailed(webView, error: error)
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        guard navigation === communicationNavigation else { return }
         communicationFailed(webView, error: error)
     }
 
@@ -630,13 +796,25 @@ final class Workbench: NSObject, NSApplicationDelegate, NSToolbarDelegate, WKNav
         if let communicationView, message.webView === communicationView, message.name == "workbenchStaffSession",
            isCommunicationPage(url) {
             if let state = message.body as? String {
-                if state == "ready" || state == "guest" { communicationFinished(communicationView) }
-                if state == "ready" { staffGuest = false }
-                if state == "guest" {
+                switch state {
+                case "ready":
+                    staffGuest = false
+                    communicationFinished(communicationView)
+                case "guest":
+                    staffGuest = true
+                    if useLocalCommunication { UserDefaults.standard.removeObject(forKey: Self.hoursCacheKey) }
                     communicationAccount = nil
+                    communicationFinished(communicationView)
                     updateCommunicationToolbar()
+                    showStaffLogin()
+                case "login":
+                    requestStaffLogin()
+                case "unavailable":
+                    communicationFailed(communicationView, error: URLError(.cannotLoadFromNetwork),
+                        message: localized("暂时无法加载协作。", "Could not load collaboration."))
+                default:
+                    break
                 }
-                if state == "guest" || state == "login" { requestStaffLogin() }
             } else if let account = message.body as? [String: String], account["type"] == "account",
                       let name = account["name"], !name.isEmpty, let role = account["role"], !role.isEmpty {
                 communicationAccount = (name, role)
@@ -652,18 +830,48 @@ final class Workbench: NSObject, NSApplicationDelegate, NSToolbarDelegate, WKNav
                       [7, 30, 90].contains(days), let request = body["request"] as? String,
                       UUID(uuidString: request) != nil {
                 loadHours(days: days, request: request, signIn: body["signIn"] as? Bool == true)
+            } else if message.name == "workbenchDashboardCache" {
+                storeDashboardEntry(message.body)
             }
         } else if message.webView === hoursView, message.name == "workbenchHours",
                   let hoursURL, sameOrigin(url, hoursURL), url.path == hoursURL.path,
-                  let body = message.body as? [String: Any], body["request"] as? String == hoursRequest {
-            if body["state"] as? String == "guest", hoursWindow?.isVisible == true {
+                  var body = message.body as? [String: Any], body["request"] as? String == hoursRequest {
+            let state = body["state"] as? String
+            if state == "guest" || state == "denied" {
+                UserDefaults.standard.removeObject(forKey: Self.hoursCacheKey)
+            }
+            if state == "guest", hoursWindow?.isVisible == true {
                 openHoursAccount()
                 return
             }
+            if state == "ready" {
+                body["resetCache"] = storeHoursSnapshot(body, days: hoursDays)
+            }
+            body.removeValue(forKey: "cacheSession")
             workbenchView?.callAsyncJavaScript("window.cubeRootWorkHours(data)", arguments: ["data": body],
                 in: nil, in: .page, completionHandler: nil)
             closeHoursLogin()
         }
+    }
+
+    private func storeHoursSnapshot(_ body: [String: Any], days: Int) -> Bool {
+        let prefix = "web-session:"
+        guard let marker = body["cacheSession"] as? String, marker.hasPrefix(prefix),
+              let rows = body["rows"] as? [[String: Any]] else {
+            UserDefaults.standard.removeObject(forKey: Self.hoursCacheKey)
+            return true
+        }
+        let generation = String(marker.dropFirst(prefix.count))
+        let visibleRows = rows.filter { (($0["hours"] as? NSNumber)?.doubleValue ?? 0) > 0 }
+        guard UUID(uuidString: generation) != nil,
+              let data = try? JSONSerialization.data(withJSONObject: visibleRows)
+        else { return false }
+        let snapshot = UserDefaults.standard.dictionary(forKey: Self.hoursCacheKey)
+        let matches = snapshot?["generation"] as? String == generation
+        var ranges = (matches ? snapshot?["ranges"] as? [String: Data] : nil) ?? [:]
+        ranges[String(days)] = data
+        UserDefaults.standard.set(["generation": generation, "ranges": ranges], forKey: Self.hoursCacheKey)
+        return !matches
     }
 
     private func loadHours(days: Int, request: String, signIn: Bool) {
@@ -676,17 +884,23 @@ final class Workbench: NSObject, NSApplicationDelegate, NSToolbarDelegate, WKNav
         closeHoursLogin()
         hoursURL = url
         hoursRequest = request
+        hoursDays = days
         let configuration = WKWebViewConfiguration()
         configuration.userContentController.add(self, name: "workbenchHours")
         configuration.userContentController.addUserScript(disableSiteChrome)
+        if !signIn {
+            configuration.userContentController.addUserScript(WKUserScript(source: """
+              document.documentElement.setAttribute('inert', '');
+              """, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+        }
         let view = WKWebView(frame: container.bounds, configuration: configuration)
         view.setAccessibilityHidden(true)
         view.navigationDelegate = self
         hoursView = view
         if !signIn {
-            // WebKit needs an on-window viewport for the site to hydrate and restore its session.
+            // Keep the viewport attached for session restore, behind every visible page.
             view.autoresizingMask = [.width, .height]
-            container.addSubview(view, positioned: .below, relativeTo: workbenchView)
+            container.addSubview(view, positioned: .below, relativeTo: nil)
             view.load(URLRequest(url: url))
             return
         }
@@ -743,7 +957,7 @@ final class Workbench: NSObject, NSApplicationDelegate, NSToolbarDelegate, WKNav
         if webView === communicationView {
             if isCommunicationLoginLink(url) {
                 decisionHandler(.cancel)
-                requestStaffLogin()
+                if action.navigationType == .linkActivated || communicationReady { requestStaffLogin() }
                 return
             }
             let externalLink = communicationExternalLink(action)
@@ -803,6 +1017,7 @@ final class Workbench: NSObject, NSApplicationDelegate, NSToolbarDelegate, WKNav
         cachedCommunication?.view.configuration.userContentController.removeScriptMessageHandler(forName: "workbenchStaffSession")
         workbenchView?.configuration.userContentController.removeScriptMessageHandler(forName: "workbenchPage")
         workbenchView?.configuration.userContentController.removeScriptMessageHandler(forName: "workbenchHoursRequest")
+        workbenchView?.configuration.userContentController.removeScriptMessageHandler(forName: "workbenchDashboardCache")
         hoursView?.configuration.userContentController.removeScriptMessageHandler(forName: "workbenchHours")
         try? control.fileHandleForWriting.close()
     }

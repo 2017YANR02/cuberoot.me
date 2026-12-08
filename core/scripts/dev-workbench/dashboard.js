@@ -21,8 +21,10 @@ function renderRanking(list, rows, valueOf, isCurrent) {
   }));
 }
 
-export function initDashboard({ byId, t, request, onOpen, setLoading }) {
+export function initDashboard({ byId, t, request, onOpen, setLoading, snapshot = {}, remember = () => {} }) {
   let days = 30, generation = 0, selected = 0, repository, ci, loadingCI = false;
+  let repositoryKey = '', teamKey = '', teamAnimation;
+  const repositories = snapshot.repository ?? {};
   byId('commit-chart').setAttribute('aria-label',t('每日提交','Daily commits'));
   document.querySelector('.range').setAttribute('aria-label',t('日期范围','Date range'));
   const identityName = byId('git-identity-name');
@@ -31,16 +33,27 @@ export function initDashboard({ byId, t, request, onOpen, setLoading }) {
   const switchLabel = t('切换 Git 署名', 'Switch Git author');
   identitySwitch.setAttribute('aria-label', switchLabel);
   const identityLabels = { yuan: 'cuber_yuan', huizhi: 'huizhiLLL' };
-  let identityRequest = 0, currentIdentity = '', rankingAuthor = '';
+  let identityRequest = 0, currentIdentity = '', rankingAuthor = '', identityKey = '';
 
-  function renderTeamRanking() {
+  function renderTeamRanking(animate = false) {
     if (!repository) return;
+    const rows = repository.authorCounts;
+    const nextKey = JSON.stringify([rankingAuthor, rows.map(({ name, count }) => [name, count])]);
+    if (nextKey === teamKey) return;
+    teamKey = nextKey;
     const team = byId('team-commits');
-    renderRanking(team, repository.authorCounts, row => row.count, row => row.name === rankingAuthor);
-    if (!repository.authorCounts.length) team.append(element('li', t('此时段没有提交。','No commits in this period.')));
+    teamAnimation?.cancel();
+    renderRanking(team, rows, row => row.count, row => row.name === rankingAuthor);
+    if (!rows.length) team.append(element('li', t('此时段没有提交。','No commits in this period.')));
+    else if (animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      teamAnimation = team.animate([{ opacity: 0.55 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' });
+    }
   }
 
   function showIdentity({ author, profiles, globalAuthor, canonicalAuthor = author }) {
+    const nextKey = JSON.stringify([author, profiles, globalAuthor, canonicalAuthor]);
+    if (nextKey === identityKey) return;
+    identityKey = nextKey;
     if (rankingAuthor !== canonicalAuthor) {
       rankingAuthor = canonicalAuthor;
       renderTeamRanking();
@@ -65,14 +78,19 @@ export function initDashboard({ byId, t, request, onOpen, setLoading }) {
     identitySwitch.value = currentIdentity;
   }
 
+  if (snapshot.identity) showIdentity(snapshot.identity);
+
   async function loadIdentity() {
     if (identitySwitch.disabled) return;
     const sequence = ++identityRequest;
     try {
       const identity = await request('/git-identity');
-      if (sequence === identityRequest) showIdentity(identity);
-    } catch {
       if (sequence === identityRequest) {
+        showIdentity(identity);
+        remember('identity', identity);
+      }
+    } catch {
+      if (sequence === identityRequest && !snapshot.identity) {
         identityStatus.textContent = t('无法读取 Git 署名。', 'Could not read the Git author.');
       }
     }
@@ -84,7 +102,9 @@ export function initDashboard({ byId, t, request, onOpen, setLoading }) {
     ++identityRequest;
     identitySwitch.disabled = true;
     try {
-      showIdentity(await request('/git-identity/' + encodeURIComponent(profile), 'POST'));
+      const identity = await request('/git-identity/' + encodeURIComponent(profile), 'POST');
+      showIdentity(identity);
+      remember('identity', identity);
       identityStatus.textContent = t('已更新本仓库的 Git 署名。', 'Updated the Git author for this repository.');
     } catch {
       identityStatus.textContent = t('切换失败，请刷新后重试。', 'Could not switch the Git author. Refresh and try again.');
@@ -98,6 +118,8 @@ export function initDashboard({ byId, t, request, onOpen, setLoading }) {
   let hoursRequest = '', hoursTimeout;
   let hoursState = '';
   let renderedHours = '', hoursAnimation;
+  let previousHours = window.cubeRootCachedHours ?? {};
+  delete window.cubeRootCachedHours;
   const hoursStatus = byId('work-hours-status'), hoursLogin = byId('work-hours-login');
   const hours = byId('work-hours');
   byId('work-hours-link').href = 'https://cuberoot.me' + t('/zh','') + '/admin/team?section=communication';
@@ -109,6 +131,9 @@ export function initDashboard({ byId, t, request, onOpen, setLoading }) {
     if (!signIn) {
       hoursState = 'loading';
       hoursLogin.hidden = true;
+      const lastRows = previousHours[days];
+      hoursStatus.textContent = lastRows && !lastRows.length ? t('此时段没有工时记录。','No work hours in this period.') : '';
+      displayHours(lastRows ?? [], false);
     }
     clearTimeout(hoursTimeout);
     const unavailable = () => window.cubeRootWorkHours({ request: requestId, state: 'unavailable' });
@@ -126,11 +151,14 @@ export function initDashboard({ byId, t, request, onOpen, setLoading }) {
     }
   }
 
-  window.cubeRootWorkHours = ({ request, state, rows }) => {
+  window.cubeRootWorkHours = ({ request, state, rows, resetCache }) => {
     if (request !== hoursRequest) return;
     clearTimeout(hoursTimeout);
     hoursState = state;
     const visibleRows = (rows ?? []).filter(row => row.hours > 0);
+    if (state === 'guest' || state === 'denied' || resetCache) previousHours = {};
+    if (state === 'ready') previousHours[days] = visibleRows;
+    const showingPrevious = (state === 'offline' || state === 'unavailable') && Object.hasOwn(previousHours, days);
     hoursLogin.hidden = state !== 'guest' && state !== 'unavailable';
     hoursLogin.textContent = state === 'guest' ? t('登录查看工时','Sign in to view work hours') : t('重试','Retry');
     const messages = {
@@ -139,42 +167,43 @@ export function initDashboard({ byId, t, request, onOpen, setLoading }) {
       unavailable: t('暂时无法读取工时。','Could not load work hours.'),
       ready: visibleRows.length ? '' : t('此时段没有工时记录。','No work hours in this period.'),
     };
-    hoursStatus.textContent = messages[state] || '';
+    hoursStatus.textContent = showingPrevious ? '' : messages[state] || '';
+    if (showingPrevious) hoursLogin.hidden = true;
     if (state !== 'ready') {
-      if (state === 'guest' || state === 'denied') {
-        hoursAnimation?.cancel();
-        hours.replaceChildren();
-        renderedHours = '';
-      }
+      if (state === 'guest' || state === 'denied') displayHours([], false);
       return;
     }
-    const nextHours = JSON.stringify(visibleRows);
+    displayHours(visibleRows, true);
+  };
+
+  function displayHours(visibleRows, animate) {
+    const nextHours = JSON.stringify(visibleRows.map(({ name, hours, isCurrent }) => [name, hours, Boolean(isCurrent)]));
     if (nextHours === renderedHours) return;
     renderedHours = nextHours;
     hoursAnimation?.cancel();
     renderRanking(hours, visibleRows, row => row.hours, row => row.isCurrent);
-    if (visibleRows.length && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (animate && visibleRows.length && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
       hoursAnimation = hours.animate([{ opacity: 0.55 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' });
     }
-  };
+  }
   hoursLogin.onclick = () => void loadHours({ signIn: hoursState === 'guest' });
   const names = { feature: t('功能','Features'), fix: t('修复','Fixes'), docs: t('文档','Docs'), other: t('其他','Other') };
-  const title = { dashboard:t('仪表盘','Dashboard'), overview:t('设备预览','Device preview'), ci:t('持续集成','Continuous integration') };
+  const pages = ['dashboard', 'overview', 'ci'];
   const date = (at, options) => new Date(at).toLocaleDateString(document.documentElement.lang, options || { month:'short', day:'numeric' });
   const time = at => new Date(at).toLocaleTimeString(document.documentElement.lang, { hour:'2-digit', minute:'2-digit' });
   function open(page) {
-    if (!Object.hasOwn(title, page)) return;
-    for (const key of Object.keys(title)) {
+    if (!pages.includes(page)) return;
+    for (const key of pages) {
       byId(key).hidden = key !== page;
       byId(key+'-tab').setAttribute('aria-pressed', String(key === page));
     }
-    byId('page-title').textContent = title[page];
+    byId('page-title').textContent = byId(page + '-tab').textContent;
     document.querySelector('main').scrollTop = 0;
     if (page === 'dashboard') { loadRepository(); loadCI(); void loadHours(); void loadIdentity(); }
     if (page === 'ci') loadCI();
     onOpen(page);
   }
-  for (const key of Object.keys(title)) byId(key+'-tab').onclick = () => open(key);
+  for (const key of pages) byId(key+'-tab').onclick = () => open(key);
   byId('dash-devices').onclick = () => open('overview');
   byId('dash-result').onclick = () => {
     open('overview');
@@ -226,20 +255,30 @@ export function initDashboard({ byId, t, request, onOpen, setLoading }) {
     ].filter(Boolean);
     return notes.length ? notes : [t('工作区干净，未发现待处理的分支差异。','Clean working copy with no observed branch divergence.')];
   }
-  function renderRepository(data) {
+  function renderRepository(data, animate = false) {
+    const previous = repository;
     repository = data;
+    const key = JSON.stringify([
+      data.status.branch, data.status.head, data.total, data.authors,
+      Object.keys(names).map(type => data.types[type] || 0),
+      data.authorCounts.map(({ name, count }) => [name, count]),
+      data.daily.map(({ start, count }) => [start, count, data.highlights[start]?.map(commit => [commit.hash, commit.author])]),
+    ]);
+    if (key === repositoryKey) return;
+    repositoryKey = key;
     byId('branch-label').textContent = '⑂  '+(data.status.branch || 'HEAD')+'  ·  '+(data.status.head || '').slice(0,8);
-    byId('commit-total').textContent = number(data.total);
-    byId('authors').textContent = number(data.authors)+t(' 个提交作者',' commit authors');
-    renderTeamRanking();
+    byId('commit-total').textContent = data.total.toLocaleString(document.documentElement.lang, { useGrouping: false });
+    byId('authors').textContent = number(data.authors) + t(' 个作者', data.authors === 1 ? ' author' : ' authors');
+    renderTeamRanking(animate);
     byId('brief').disabled = false;
     byId('brief').textContent = t('复制开发简报','Copy dev brief');
-    byId('updated-at').textContent = t('更新于 ','Updated ')+time(data.asOf);
     const peak = Math.max(...data.daily.map(d => d.count));
     byId('max-tick').textContent = number(peak);
     byId('first-day').textContent = date(data.daily[0].start);
     byId('last-day').textContent = date(data.daily.at(-1).start);
-    byId('commit-chart').replaceChildren(...data.daily.map((day,i) => {
+    const chart = byId('commit-chart');
+    const hadFocus = chart.contains(document.activeElement);
+    chart.replaceChildren(...data.daily.map((day,i) => {
       const point = element('button'), bar = element('i');
       point.title = date(day.start)+' · '+number(day.count);
       point.setAttribute('aria-label', point.title);
@@ -255,7 +294,11 @@ export function initDashboard({ byId, t, request, onOpen, setLoading }) {
       return point;
     }));
     byId('selected-day').disabled = false;
-    selectDay(data.daily.length-1);
+    const lastDay = data.daily.length - 1;
+    const previousDay = previous?.daily.length === data.daily.length && selected < lastDay
+      ? data.daily.findIndex(day => day.start === previous.daily[selected].start)
+      : -1;
+    selectDay(previousDay === -1 ? lastDay : previousDay, hadFocus);
     let pct = 0;
     const segments = [], rows = [];
     for (const [key,name] of Object.entries(names)) {
@@ -268,19 +311,26 @@ export function initDashboard({ byId, t, request, onOpen, setLoading }) {
     byId('mix-chart').style.backgroundImage = data.total ? 'conic-gradient('+segments.join(',')+')' : 'none';
     byId('mix-number').textContent = number(data.total);
     byId('mix-legend').replaceChildren(...rows);
-    showCommits(byId('commit-feed'), data.recent);
   }
   async function loadRepository() {
     const sequence = ++generation;
-    setLoading('repository-loading', t('正在读取仓库', 'Reading repository'));
-    byId('dashboard').setAttribute('aria-busy','true');
+    const range = days;
+    const cached = repositories[range];
+    if (cached && cached !== repository) renderRepository(cached);
+    setLoading('repository-loading', cached ? '' : t('正在读取仓库', 'Reading repository'));
+    byId('dashboard').setAttribute('aria-busy', String(!cached));
     byId('dash-error').textContent = '';
-    byId('dash-refresh').disabled = true; byId('brief').disabled = true;
+    byId('dash-refresh').disabled = !cached;
+    byId('brief').disabled = !cached;
     try {
-      const data = await request('/repository?days='+days);
-      if (sequence === generation) renderRepository(data);
+      const data = await request('/repository?days='+range);
+      if (sequence === generation) {
+        repositories[range] = data;
+        remember('repository', repositories);
+        renderRepository(data, Boolean(cached));
+      }
     } catch (error) {
-      if (sequence === generation) byId('dash-error').textContent = t('仓库数据未更新。','Repository data was not updated. ')+error.message;
+      if (sequence === generation && !cached) byId('dash-error').textContent = t('仓库数据未更新。','Repository data was not updated. ')+error.message;
     } finally {
       if (sequence === generation) {
         byId('dash-refresh').disabled = false;

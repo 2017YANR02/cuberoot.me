@@ -866,6 +866,54 @@ it('reorders visible items without moving hidden items or other groups', () => {
   expect(items.map(item => item.id)).toEqual(['a', 'hidden', 'b', 'other', 'c']);
 });
 
+it('signals that the first collaboration view is ready after messages arrive', async () => {
+  let releaseFeed!: () => void;
+  const firstFeed = new Promise<void>(resolve => { releaseFeed = resolve; });
+  const onReady = vi.fn();
+  const chatHost: WorkspaceHost = { ...host, api: async <T>(action: string) => {
+    if (action === 'posts?page=1') await firstFeed;
+    return { posts: [], pinned: [], hasMore: false } as T;
+  } };
+  await mount(h(Communication, {
+    administrator: false, actor: { kind: 'staff', role: 'member', id: 1, name: 'Me' }, directory: [], onReady,
+  }), chatHost);
+  expect(onReady).not.toHaveBeenCalled();
+  await act(async () => releaseFeed());
+  expect(onReady).toHaveBeenCalledOnce();
+  expect(container.textContent).toContain('There are no messages yet.');
+});
+
+it('keeps announcement actions in place while unpinning and retrying', async () => {
+  const originalPins = [{ id: 'first', title: 'First announcement' }, { id: 'second', title: 'Second announcement' }];
+  let pinned = originalPins;
+  let rejectUnpin!: (error: Error) => void;
+  const chatHost: WorkspaceHost = { ...host, api: async <T>(action: string, body?: unknown) => {
+    if (action === 'post-pin') {
+      calls.push({ action, body });
+      if (calls.length === 1) await new Promise((_, reject) => { rejectUnpin = reject; });
+      pinned = [originalPins[1]];
+      return {} as T;
+    }
+    return { posts: [], pinned, hasMore: false } as T;
+  } };
+  await mount(h(Communication, { administrator: true, actor: { kind: 'admin', role: 'admin', id: 1, name: 'Me' }, directory: [] }), chatHost);
+  const bar = container.querySelector('.communication-pinned-bar')!;
+  const action = bar.querySelector<HTMLButtonElement>('[aria-label="Unpin announcement"]')!;
+  await act(async () => { action.click(); action.click(); });
+  expect(calls).toEqual([{ action: 'post-pin', body: { id: 'first', pinned: false } }]);
+  expect(bar.querySelector('[aria-busy="true"]')).toBe(action);
+  expect(bar.querySelector('form, [role="status"], .staff-error')).toBeNull();
+  expect(bar.textContent).toContain('First announcement');
+
+  await act(async () => rejectUnpin(new Error('Offline')));
+  expect(bar.querySelector('[data-failed="true"]')).toBe(action);
+  expect(bar.querySelector('[role="alert"]')?.classList.contains('sr-only')).toBe(true);
+  await act(async () => action.click());
+  expect(calls).toHaveLength(2);
+  expect(bar.textContent).toContain('Second announcement');
+  expect(bar.querySelector('[aria-busy="true"], [data-failed="true"]')).toBeNull();
+});
+
 it('clears the composer immediately and retries the failed bubble with its original ID', async () => {
   const writes: { id: string; body: string }[] = [];
   let rejectSend!: (error: Error) => void;

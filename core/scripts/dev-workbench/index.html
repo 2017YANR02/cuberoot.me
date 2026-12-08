@@ -2,17 +2,27 @@
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CubeRoot Dev</title><link rel="stylesheet" href="/palette.css"><link rel="stylesheet" href="/workbench.css"><link rel="stylesheet" href="/dashboard.css">
 <script type="module" src="/workbench.js"></script></head><body>
+<svg class="workbench-icon-definitions" width="0" height="0" aria-hidden="true">
+<symbol id="workbench-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+</svg>
 <aside><div class="brand"><img src="/icon.png" alt=""><span>CubeRoot <b>Dev</b></span></div><nav aria-label="Workspace"><button id="dashboard-tab" aria-pressed="true" data-en="Dashboard">仪表盘</button><button id="overview-tab" aria-pressed="false" data-en="Devices">设备</button><button id="ci-tab" aria-pressed="false">CI/CD</button></nav><section><h2 data-en="Team resources">团队入口</h2><div class="links">
 <a href="https://cuberoot.me/zh/admin/team?section=schedule" data-en="Schedule ↗">排期 ↗</a>
 <a href="https://cuberoot.me/zh/admin" data-en="Admin dashboard ↗">管理后台 ↗</a></div></section></aside>
 <main>
 <h1><span class="heading-loading-anchor"><span id="page-title" data-en="Dashboard">仪表盘</span><span id="repository-loading" class="heading-loading" role="status" hidden><span></span></span></span></h1>
-<div id="dashboard">
-<div class="dash-tools"><div class="checkout-info"><span id="branch-label"></span><span id="git-identity-name" hidden></span><select id="git-identity-switch" hidden></select></div><div class="range" role="group" aria-label="日期范围"><button data-days="7" aria-pressed="false" data-en="7 days">7 天</button><button data-days="30" aria-pressed="true" data-en="30 days">30 天</button><button data-days="90" aria-pressed="false" data-en="90 days">90 天</button></div><button id="brief" disabled data-en="Copy dev brief">复制开发简报</button><button id="dash-refresh" data-en="Refresh">刷新</button></div>
+<div id="dashboard" hidden>
+<div class="dash-tools">
+<div class="checkout-info"><span id="branch-label"></span><span id="git-identity-name" hidden></span>
+<span class="workbench-select"><select id="git-identity-switch" hidden></select><svg width="14" height="14" aria-hidden="true"><use href="#workbench-chevron-down"/></svg></span>
+</div>
+<div class="range" role="group" aria-label="日期范围"><button data-days="7" aria-pressed="false" data-en="7 days">7 天</button><button data-days="30" aria-pressed="true" data-en="30 days">30 天</button><button data-days="90" aria-pressed="false" data-en="90 days">90 天</button></div>
+<button class="workbench-action" id="brief" disabled data-en="Copy dev brief">复制开发简报</button>
+<button class="workbench-action" id="dash-refresh" data-en="Refresh">刷新</button>
+</div>
 <p id="dash-error" role="status"></p><p id="git-identity-status" role="status"></p>
 <dl class="scoreboard">
-<div><dt data-en="Commits">代码提交</dt><dd id="commit-total">—</dd><small id="authors"></small></div>
-<div><dt data-en="Device targets">设备目标</dt><dd><button id="dash-devices">—</button></dd><small id="device-summary"></small></div>
+<div><dt data-en="Commits">提交</dt><dd id="commit-total">—</dd><small id="authors"></small></div>
+<div><dt data-en="Devices">设备</dt><dd><button id="dash-devices">—</button></dd><small id="device-summary"></small></div>
 <div><dt data-en="Local server">本地服务器</dt><dd><button id="dash-server" disabled>—</button></dd><small>localhost:3000</small></div>
 <div><dt data-en="Last device launch">最近设备启动</dt><dd><button id="dash-result">—</button></dd><small id="dash-last"></small></div></dl>
 <div class="team-development team-columns">
@@ -20,31 +30,39 @@
 <h2 id="team-heading" data-en="Team development">团队开发</h2>
 <ol id="team-commits" class="team-ranking" aria-labelledby="team-heading"></ol></section>
 <section aria-labelledby="work-hours-heading"><h2 id="work-hours-heading" data-en="Work hours">工时</h2><p id="work-hours-status" role="status"></p>
-<ol id="work-hours" class="team-ranking" aria-labelledby="work-hours-heading"></ol><button id="work-hours-login" hidden data-en="View hours">查看工时</button>
+<ol id="work-hours" class="team-ranking" aria-labelledby="work-hours-heading"></ol><button class="workbench-action" id="work-hours-login" hidden data-en="View hours">查看工时</button>
 <a id="work-hours-link" href="https://cuberoot.me/zh/admin/team?section=communication" data-en="Open team work records">查看团队工作记录</a></section>
 </div>
 <div class="plot-grid"><section class="plot-panel"><h2 data-en="Development activity">开发活跃度</h2><div class="plot-axis"><small id="max-tick"></small><div id="commit-chart" role="group" aria-label="每日提交"></div></div><div class="plot-dates"><span id="first-day"></span><span id="last-day"></span></div><button id="selected-day" aria-expanded="false"></button><div id="day-commits" hidden></div></section>
 <section class="plot-panel"><h2 data-en="Commit mix">提交构成</h2><div class="mix-layout"><div class="donut" id="mix-chart" aria-hidden="true"><b id="mix-number"></b></div><div id="mix-legend"></div></div></section></div>
-<section><div class="section-head"><h2 data-en="Recent changes">最近改动</h2><span id="updated-at"></span></div><div id="commit-feed"></div></section>
 </div>
-<div id="ci" hidden><div class="section-head"><h2><span class="heading-loading-anchor"><span>GitHub Actions</span><span id="ci-loading" class="heading-loading" role="status" hidden><span></span></span></span></h2><div class="ci-controls"><select id="ci-filter" aria-label="CI"><option value="all" data-en="All runs">全部运行</option><option value="failed" data-en="Problems">异常</option><option value="active" data-en="In progress">进行中</option><option value="success" data-en="Successful">成功</option></select><button id="ci-refresh" data-en="Refresh">刷新</button><a href="https://github.com/2017YANR02/cuberoot.me/actions" target="_blank" rel="noopener" data-en="View on GitHub">在 GitHub 查看</a></div></div>
+<div id="ci" hidden><div class="section-head">
+<h2><span class="heading-loading-anchor"><span>GitHub Actions</span><span id="ci-loading" class="heading-loading" role="status" hidden><span></span></span></span></h2>
+<div class="ci-controls">
+<span class="workbench-select">
+<select id="ci-filter" aria-label="CI"><option value="all" data-en="All runs">全部运行</option><option value="failed" data-en="Problems">异常</option><option value="active" data-en="In progress">进行中</option><option value="success" data-en="Successful">成功</option></select>
+<svg width="14" height="14" aria-hidden="true"><use href="#workbench-chevron-down"/></svg>
+</span>
+<button class="workbench-action" id="ci-refresh" data-en="Refresh">刷新</button>
+<a class="workbench-action" href="https://github.com/2017YANR02/cuberoot.me/actions" target="_blank" rel="noopener" data-en="View on GitHub">在 GitHub 查看</a>
+</div></div>
 <p id="ci-info" role="status"></p>
-<button id="ci-install" hidden data-en="Install GitHub CLI">安装 GitHub CLI</button>
-<button id="ci-install-guide" hidden data-en="Open official installation guide ↗">打开官方安装页 ↗</button>
+<button class="workbench-action" id="ci-install" hidden data-en="Install GitHub CLI">安装 GitHub CLI</button>
+<button class="workbench-action" id="ci-install-guide" hidden data-en="Open official installation guide ↗">打开官方安装页 ↗</button>
 <div id="ci-rows"></div></div>
 
 <div id="overview" hidden>
 <section class="devices">
 <div class="device-tools"><input id="search" type="search" aria-label="搜索设备" placeholder="搜索设备">
-<span class="device-kind">
+<span class="workbench-select">
 <select id="kind" aria-label="设备类型"><option value="" data-en="All devices">全部设备</option><option value="simulator" data-en="Simulators">模拟器</option><option value="physical" data-en="Physical devices">真机</option><option value="setup" data-en="Needs setup">待配置</option></select>
-<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+<svg width="14" height="14" aria-hidden="true"><use href="#workbench-chevron-down"/></svg>
 </span>
-<span class="heading-loading-anchor"><button id="refresh" data-en="Refresh devices">刷新设备</button><span id="devices-loading" class="heading-loading" role="status" hidden><span></span></span></span></div>
+<span class="heading-loading-anchor"><button class="workbench-action" id="refresh" data-en="Refresh" aria-label="刷新设备">刷新</button><span id="devices-loading" class="heading-loading" role="status" hidden><span></span></span></span></div>
 <p id="notice" role="status"></p><p id="no-match" hidden data-en="No matching devices">没有匹配的设备</p><ul id="devices"></ul>
 </section>
 <section id="launch-history" aria-labelledby="launch-history-heading">
-<div class="section-head"><h2 id="launch-history-heading" tabindex="-1"><span class="heading-loading-anchor"><span data-en="Device launches on this Mac">本机设备启动记录</span><span id="insights-loading" class="heading-loading" role="status" hidden><span></span></span></span></h2><button id="sync" data-en="Refresh">刷新</button></div>
+<div class="section-head"><h2 id="launch-history-heading" tabindex="-1"><span class="heading-loading-anchor"><span data-en="Device launches on this Mac">本机设备启动记录</span><span id="insights-loading" class="heading-loading" role="status" hidden><span></span></span></span></h2><button class="workbench-action" id="sync" data-en="Refresh">刷新</button></div>
 <p id="insights-note" role="status"></p>
 <div class="launch-history-tools"><span id="week-summary" data-en="Last 7 days">最近 7 天</span><label><input type="checkbox" id="failures"> <span data-en="Problems only">只看异常</span></label></div>
 <ul id="history"></ul>
@@ -52,4 +70,4 @@
 </section>
 </div></main>
 <dialog id="export"><h2 id="export-title"></h2><p id="export-info"></p><textarea readonly id="payload" spellcheck="false"></textarea>
-<div class="actions"><button id="copy" data-en="Copy">复制</button><button id="close-export" data-en="Close">关闭</button></div></dialog></body></html>
+<div class="actions"><button class="workbench-action" id="copy" data-en="Copy">复制</button><button class="workbench-action" id="close-export" data-en="Close">关闭</button></div></dialog></body></html>

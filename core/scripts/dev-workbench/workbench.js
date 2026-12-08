@@ -3,6 +3,14 @@ const t = (zh, en) => english ? en : zh;
 document.documentElement.lang = t('zh-CN', 'en');
 if (english) for (const label of document.querySelectorAll('[data-en]')) label.textContent = label.dataset.en;
 const byId = id => document.getElementById(id);
+const dashboardSnapshot = window.cubeRootCachedDashboard ?? {};
+delete window.cubeRootCachedDashboard;
+function rememberDashboard(key, value) {
+  if (key !== 'repository' && JSON.stringify(dashboardSnapshot[key]) === JSON.stringify(value)) return;
+  dashboardSnapshot[key] = value;
+  window.webkit?.messageHandlers.workbenchDashboardCache?.postMessage({ key, value });
+}
+
 function setLoading(id, label = '') {
   const indicator = byId(id);
   indicator.hidden = !label;
@@ -21,6 +29,7 @@ const labels = {
   androidLicense: t('请在 Android Studio 确认许可', 'Review the licenses in Android Studio'),
   deveco: t('请完成 DevEco Studio 安装', 'Complete the DevEco Studio installation'),
 };
+const launchResultLabels = { ...labels, opening: t('启动中', 'Opening'), opened: t('成功', 'Success') };
 let inventory = [], deviceLaunches = {}, legacyLaunch;
 // A key is pending from the click until its own job finishes.
 const pending = new Map();
@@ -89,6 +98,17 @@ function updateButtons() {
 }
 
 let lastHistoryRevision;
+function renderDashboardStatus(server, launchState, launchName) {
+  const action = server === 'online' ? t('打开网站', 'Open website') : t('启动服务', 'Start server');
+  site.textContent = labels[server];
+  site.dataset.state = server;
+  site.setAttribute('aria-label', labels[server] + ' · ' + action);
+  site.disabled = startingSite || server === 'starting';
+  byId('dash-result').textContent = launchState ? launchResultLabels[launchState] : t('暂无记录', 'No launches');
+  byId('dash-result').dataset.state = launchState;
+  byId('dash-last').textContent = launchName;
+}
+
 async function readStatus() {
   if (reading) return;
   reading = true;
@@ -101,21 +121,19 @@ async function readStatus() {
     lastHistoryRevision = revision;
     statusUnavailable = false;
     hasStatus = true;
-    const action = server === 'online' ? t('打开网站', 'Open website') : t('启动服务', 'Start server');
-    site.textContent = labels[server];
-    site.dataset.state = server;
-    site.setAttribute('aria-label', labels[server] + ' · ' + action);
-    site.disabled = startingSite || server === 'starting';
-    byId('dash-result').textContent = !launch ? t('暂无记录','No launches') : launch.state === 'opening' ? t('启动中','Opening') : labels[launch.state];
-    byId('dash-result').dataset.state = launch?.state || '';
-    byId('dash-last').textContent = launch?.name || '';
+    const launchState = launch?.state || '';
+    const launchName = launch?.name || '';
+    renderDashboardStatus(server, launchState, launchName);
+    rememberDashboard('status', { server, launchState, launchName });
     dashboard.updateServerState(server);
   } catch {
     statusUnavailable = true;
-    const unavailable = t('无法读取状态', 'Status unavailable');
-    for (const status of [site, byId('dash-result')]) {
-      status.textContent = unavailable;
-      status.dataset.state = '';
+    if (!dashboardSnapshot.status) {
+      const unavailable = t('无法读取状态', 'Status unavailable');
+      for (const status of [site, byId('dash-result')]) {
+        status.textContent = unavailable;
+        status.dataset.state = '';
+      }
     }
     site.setAttribute('aria-label', t('重试读取本地服务器状态', 'Retry local server status'));
     site.disabled = false;
@@ -185,6 +203,7 @@ const search = byId('search'), kind = byId('kind');
 search.placeholder = t('搜索设备', 'Find a device');
 search.setAttribute('aria-label', search.placeholder);
 kind.setAttribute('aria-label', t('设备类型', 'Device type'));
+byId('refresh').setAttribute('aria-label', t('刷新设备', 'Refresh devices'));
 function renderInventory() {
   const query = search.value.trim().toLocaleLowerCase();
   const matches = inventory.filter(d => (!kind.value || (kind.value === 'setup' ? d.needsSetup : d.kind === kind.value))
@@ -219,6 +238,11 @@ document.addEventListener('keydown', event => {
 });
 
 let refreshing = false, inventoryUnavailable = false;
+function renderDeviceSummary({ total, physical, simulators }) {
+  byId('dash-devices').textContent = String(total);
+  byId('device-summary').textContent = [t('真机','Physical') + ' ' + physical, t('模拟器','Simulators') + ' ' + simulators].join(' · ');
+}
+
 async function refresh({ quiet = false } = {}) {
   if (refreshing) return;
   refreshing = true;
@@ -230,8 +254,13 @@ async function refresh({ quiet = false } = {}) {
     const rowsChanged = JSON.stringify(devices.map(({runtime, ...row}) => row))
       !== JSON.stringify(inventory.map(({runtime, ...row}) => row));
     inventory = devices;
-    byId('dash-devices').textContent = String(devices.length);
-    byId('device-summary').textContent = [t('真机','Physical') + ' ' + devices.filter(d => d.kind === 'physical').length, t('模拟器','Simulators') + ' ' + devices.filter(d => d.kind === 'simulator').length].join(' · ');
+    const summary = {
+      total: devices.length,
+      physical: devices.filter(device => device.kind === 'physical').length,
+      simulators: devices.filter(device => device.kind === 'simulator').length,
+    };
+    renderDeviceSummary(summary);
+    rememberDashboard('devices', summary);
     if (rowsChanged) renderInventory();
     else { updateButtons(); renderDeviceStates(); }
     if (!quiet || !devices.length || inventoryUnavailable) notice.textContent = devices.length ? '' : t('未找到设备。连接设备后可刷新。', 'No devices found. Connect a device and refresh.');
@@ -241,7 +270,7 @@ async function refresh({ quiet = false } = {}) {
     renderDeviceStates();
     inventoryUnavailable = true;
     notice.textContent = t('无法刷新设备状态。','Could not refresh device status.') + (quiet ? '' : ' ' + error.message);
-    if (!inventory.length) {
+    if (!dashboardSnapshot.devices) {
       byId('dash-devices').textContent = '—';
       byId('device-summary').textContent = t('读取设备失败','Device list unavailable');
     }
@@ -268,7 +297,6 @@ site.onclick = async () => {
   catch (error) { byId('dash-error').textContent = error.message; }
   finally { startingSite = false; await readStatus(); }
 };
-refresh();
 async function poll() {
   try { await readStatus(); }
   finally { setTimeout(poll, pending.size ? 650 : 2500); }
@@ -279,6 +307,7 @@ import { initDashboard } from './dashboard.js';
 const refreshLaunchHistory = initInsights({ byId, t, request, labels, setLoading });
 const dashboard = initDashboard({
   byId, t, request, labels, setLoading,
+  snapshot: dashboardSnapshot, remember: rememberDashboard,
   onOpen(page) {
     window.webkit?.messageHandlers.workbenchPage?.postMessage(page);
     if (page === 'overview') {
@@ -289,5 +318,11 @@ const dashboard = initDashboard({
   },
 });
 window.cubeRootOpenPage = dashboard.open;
-void poll();
+if (dashboardSnapshot.devices) renderDeviceSummary(dashboardSnapshot.devices);
+if (dashboardSnapshot.status) {
+  const { server, launchState, launchName } = dashboardSnapshot.status;
+  renderDashboardStatus(server, launchState, launchName);
+}
 dashboard.open('dashboard');
+void poll();
+void refresh();

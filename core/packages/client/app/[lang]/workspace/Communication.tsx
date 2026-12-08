@@ -14,8 +14,10 @@ import { MoreTogglePanel } from '@/components/MoreToggle';
 import { CompactSelect } from '@/components/CompactSelect';
 import { Tooltip } from '@/components/Tooltip';
 import { resolveAccountAvatar } from '@/lib/account-avatar';
+import { copyClipboardText } from '@/lib/clipboard';
 import { WorkspaceButton as Button, WorkspaceDialog } from './WorkspaceControls';
 import { CommunicationImages, usePastedImages } from './CommunicationImages';
+import { devCommunicationCanRefresh } from './DevCommunicationSession';
 import { startsChatTimeGroup } from '@cuberoot/app-ui/chat-time';
 import '@cuberoot/app-ui/chat-surfaces.css';
 import './communication.css';
@@ -52,7 +54,7 @@ function useChatResource<T>(path: string, active = true) {
   useEffect(() => {
     if (!active || loading) return;
     const sync = () => {
-      if (!document.hidden && navigator.onLine) reload();
+      if (!document.hidden && navigator.onLine && devCommunicationCanRefresh()) reload();
     };
     const timer = window.setInterval(sync, 4000);
     document.addEventListener('visibilitychange', sync);
@@ -223,7 +225,7 @@ function Composer({ administrator, actor, directory, replyTo, onCancelReply, onS
   {selectedTemplate && <WorkspaceDialog wide title={selectedTemplate === 'update' ? t('记录今日进展', 'Record today’s progress') : t(...templates[selectedTemplate].label)}
     onClose={() => setSelectedTemplate(null)}>
     {selectedTemplate === 'update'
-      ? <ReportEditor actor={actor} directory={directory} onSaved={() => { setSelectedTemplate(null); onReportSaved(); }} />
+      ? <div className="communication-progress-editor"><ReportEditor actor={actor} directory={directory} onSaved={() => { setSelectedTemplate(null); onReportSaved(); }} /></div>
       : <TemplateEditor kind={selectedTemplate} submit={async fields => {
           onSend({ ...fields, id: crypto.randomUUID(), kind: selectedTemplate, replyTo: null, createdAt: String(Date.now()) });
           setSelectedTemplate(null);
@@ -232,17 +234,44 @@ function Composer({ administrator, actor, directory, replyTo, onCancelReply, onS
   </>;
 }
 
+function MessageAction({ action, label, run }: {
+  action: 'pin' | 'unpin' | 'resolve' | 'reopen'; label: string; run: () => Promise<void>;
+}) {
+  const t = useT();
+  const [status, setStatus] = useState<'idle' | 'pending' | 'failed'>('idle');
+  const running = useRef(false);
+  const replay = t(`${label}失败，点击重试`, `${label} failed. Retry`);
+  const busy = status === 'pending';
+  const failed = status === 'failed';
+  async function execute() {
+    if (running.current) return;
+    running.current = true;
+    setStatus('pending');
+    try {
+      await run();
+      setStatus('idle');
+    } catch {
+      setStatus('failed');
+    } finally {
+      running.current = false;
+    }
+  }
+  return <>
+    <Button className="communication-ghost communication-message-action" variant="secondary"
+      action={busy || failed ? 'reload' : action} aria-disabled={busy || undefined} aria-busy={busy || undefined}
+      data-failed={failed || undefined} onClick={() => void execute()}>
+      {failed ? replay : label}
+    </Button>
+    <span className="sr-only" role="alert">{failed ? replay : ''}</span>
+  </>;
+}
+
 function PinAction({ id, pinned, onChanged }: { id: string; pinned: boolean; onChanged: () => void }) {
   const t = useT();
   const { api } = useWorkspace();
-  return <Form submit={async () => {
-    await api('post-pin', { id, pinned: !pinned });
-    onChanged();
-  }}>
-    <Button className="communication-ghost" type="submit" variant="secondary" action={pinned ? 'unpin' : 'pin'}>
-      {pinned ? t('取消置顶', 'Unpin announcement') : t('置顶公告', 'Pin announcement')}
-    </Button>
-  </Form>;
+  return <MessageAction action={pinned ? 'unpin' : 'pin'}
+    label={pinned ? t('取消置顶', 'Unpin announcement') : t('置顶公告', 'Pin announcement')}
+    run={async () => { await api('post-pin', { id, pinned: !pinned }); onChanged(); }} />;
 }
 
 function PinnedAnnouncements({ items, administrator, onOpen, onChanged }: {
@@ -301,11 +330,9 @@ function PostActions({ post, onEdit, canResolve, canPin, onChanged, onReply }: P
   async function copyLink() {
     const url = new URL(window.location.pathname, window.location.origin);
     url.search = new URLSearchParams({ section: 'communication', post: post.id }).toString();
-    try {
-      await navigator.clipboard.writeText(url.href);
-      setShareLink('');
+    if (await copyClipboardText(url.href)) {
       setCopied(true);
-    } catch {
+    } else {
       setShareLink(url.href);
     }
   }
@@ -318,14 +345,13 @@ function PostActions({ post, onEdit, canResolve, canPin, onChanged, onReply }: P
         {copied ? t('已复制链接', 'Link copied') : t('复制链接', 'Copy link')}
       </Button>
       {canPin && typeof post.pinned === 'boolean' && <PinAction id={post.id} pinned={post.pinned} onChanged={onChanged} />}
-      {canResolve && <Form submit={async () => {
-        await api('post-resolution', { id: post.id, resolved: !post.resolved });
-        onChanged();
-      }}><Button className="communication-ghost" type="submit" action={post.resolved ? 'reopen' : 'resolve'} variant="secondary">
-        {post.resolved ? t('重新打开', 'Reopen request') : t('标记已解决', 'Mark resolved')}
-      </Button></Form>}
+      {canResolve && <MessageAction action={post.resolved ? 'reopen' : 'resolve'}
+        label={post.resolved ? t('重新打开', 'Reopen request') : t('标记已解决', 'Mark resolved')}
+        run={async () => { await api('post-resolution', { id: post.id, resolved: !post.resolved }); onChanged(); }} />}
     </div>
-    {shareLink && <Field label={t('分享链接', 'Share link')}><input readOnly value={shareLink} onFocus={event => event.currentTarget.select()} /></Field>}
+    {shareLink && <WorkspaceDialog title={t('复制链接', 'Copy link')} onClose={() => setShareLink('')}>
+      <Field label={t('分享链接', 'Share link')}><input readOnly value={shareLink} onFocus={event => event.currentTarget.select()} /></Field>
+    </WorkspaceDialog>}
     <span className="sr-only" role="status">{copied ? t('已复制链接', 'Link copied') : ''}</span>
   </>;
 }
@@ -341,6 +367,16 @@ function ReplyCard({ children }: { children: ReactNode }) {
   return <div className="chat-message-surface communication-reply-card">{children}</div>;
 }
 
+function ChatLoadRetry({ error, retry }: { error?: Error; retry: () => void }) {
+  const t = useT();
+  if (!error) return null;
+  return <div className="communication-load-retry">
+    <Button className="communication-ghost communication-message-action" variant="secondary" action="reload"
+      data-failed="true" onClick={retry}>{t('加载失败，点击重试', 'Could not load. Retry')}</Button>
+    <span className="sr-only" role="alert">{error.message}</span>
+  </div>;
+}
+
 function CardReplies({ id, count }: { id: string; count: number }) {
   const { data, error, reload } = useResource<PostDetail>(`post?id=${encodeURIComponent(id)}`);
   const previous = useRef(count);
@@ -348,7 +384,8 @@ function CardReplies({ id, count }: { id: string; count: number }) {
     if (count !== previous.current) reload();
     previous.current = count;
   }, [count, reload]);
-  return <><ErrorNotice error={error} retry={reload} />{data && !error && <Replies postId={id} replies={data.replies} />}</>;
+  const replies = error && error.status >= 400 && error.status < 500 ? undefined : data?.replies;
+  return <><ChatLoadRetry error={error} retry={reload} />{replies && <Replies postId={id} replies={replies} />}</>;
 }
 
 type PinnedJump = { id: string };
@@ -428,7 +465,7 @@ function Discussion({ id, showOriginal, actorId, onEdit, pinnedJump, onChanged, 
   const data = resource.error && resource.error.status >= 400 && resource.error.status < 500 ? undefined : resource.data;
   const changed = () => { reload(); onChanged(); };
   return <div className="communication-thread">
-    <ErrorNotice error={resource.error} retry={reload} />
+    {data ? <ChatLoadRetry error={resource.error} retry={reload} /> : <ErrorNotice error={resource.error} retry={reload} />}
     {resource.loading && !data && <ClientLoadStatus />}
     {data && <>
       {showOriginal && <AuthorName name={data.post.name} />}
@@ -462,7 +499,9 @@ function scrollToChatPost(list: HTMLElement | null, id: string, align: 'start' |
   }
 }
 
-export default function Communication({ administrator, actor, directory }: { administrator: boolean; actor: StaffActor; directory: MemberDirectory }) {
+export default function Communication({ administrator, actor, directory, onReady }: {
+  administrator: boolean; actor: StaffActor; directory: MemberDirectory; onReady?: () => void;
+}) {
   const t = useT();
   const [id, setId] = useQueryState('post', parseAsString.withOptions({ history: 'push' }));
   const { api } = useWorkspace();
@@ -501,6 +540,10 @@ export default function Communication({ administrator, actor, directory }: { adm
   const follow = useRef(true);
   const initialLink = useRef(id);
   const resource = useChatResource<PostList>('posts?page=1');
+  const loaded = Boolean(resource.data || resource.error);
+  useEffect(() => {
+    if (loaded) onReady?.();
+  }, [loaded, onReady]);
   const data = resource.error && resource.error.status >= 400 && resource.error.status < 500 ? undefined : resource.data;
   const posts = new Map((data?.posts ?? []).map(post => [post.id, post]));
   if (data) for (const post of history) {
@@ -635,9 +678,8 @@ export default function Communication({ administrator, actor, directory }: { adm
       const node = event.currentTarget;
       follow.current = node.scrollHeight - node.scrollTop - node.clientHeight < 80;
     }}>
-      <ErrorNotice error={resource.error} retry={resource.reload} />
+      {!data && <ErrorNotice error={resource.error} retry={resource.reload} />}
       {data && (hasOlder ?? data.hasMore) && !historyError && <LoadMoreSentinel key={chronological[0]?.id} onLoadMore={loadOlder} />}
-      <ErrorNotice error={historyError} retry={loadOlder} />
       {resource.loading && !data && <ClientLoadStatus />}
       {data && chronological.length === 0 && !id && <p className="staff-empty">{t('还没有消息。', 'There are no messages yet.')}</p>}
       {showLinkedId && <div className="communication-linked" id={`communication-post-${showLinkedId}`}>
@@ -659,12 +701,14 @@ export default function Communication({ administrator, actor, directory }: { adm
               <div className="communication-message-content">
                 <AuthorName name={post.name} />
                 {delivery ? <div className="communication-outgoing">
-                  {delivery.state === 'sending' && <span role="status" aria-label={t('发送中', 'Sending')}><Spinner size={16} /></span>}
-                  {delivery.state === 'failed' && <Tooltip content={retryLabel}>{tip => (
-                    <button {...tip} type="button" className="communication-retry" aria-label={retryLabel} onClick={() => void send(delivery.message)}>
-                      <span aria-hidden="true">!</span>
-                    </button>
-                  )}</Tooltip>}
+                  <div className="communication-delivery-status">
+                    {delivery.state === 'sending' && <span role="status" aria-label={t('发送中', 'Sending')}><Spinner size={16} /></span>}
+                    {delivery.state === 'failed' && <Tooltip content={retryLabel}>{tip => (
+                      <button {...tip} type="button" className="communication-retry" aria-label={retryLabel} onClick={() => void send(delivery.message)}>
+                        <span aria-hidden="true">!</span>
+                      </button>
+                    )}</Tooltip>}
+                  </div>
                   <div className="chat-message-surface communication-bubble" data-own="true">
                     {delivery.message.replyTo && <small>{t(`回复 ${delivery.message.replyTo.name}`, `Reply to ${delivery.message.replyTo.name}`)}</small>}
                     {template && <strong>{post.title || t(...template.label)}</strong>}
@@ -699,6 +743,7 @@ export default function Communication({ administrator, actor, directory }: { adm
       </ol>
       <div ref={feedEnd} aria-hidden="true" />
     </div>
+    {data && <ChatLoadRetry error={historyError ?? resource.error} retry={historyError ? loadOlder : resource.reload} />}
     {showLatest && <Tooltip content={latestLabel}>{tip => (
       <button {...tip} type="button" className="communication-jump-latest" aria-label={latestLabel} onClick={jumpToLatest}>
         <ArrowDown size={19} aria-hidden="true" />

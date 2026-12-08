@@ -1,13 +1,15 @@
 'use client';
 
-import { useEffect, useSyncExternalStore } from 'react';
-import { applySession, authActions, getAuthUser } from '@/lib/auth-store';
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { applySession, authActions, getAuthUser, getSessionToken } from '@/lib/auth-store';
+import { getWebAccessTokenBeforeAbort } from '@/lib/session-fetch';
 import { exchangeWebSessionTicket } from '@/lib/web-session-handoff';
 
 type NativeWindow = Window & {
   webkit?: { messageHandlers?: { workbenchStaffSession?: { postMessage: (state: string | { type: 'account'; name: string; role: string }) => void } } };
   workbenchExchangeLogin?: (ticket: string) => Promise<boolean>;
   workbenchAccountToolbar?: true;
+  workbenchCommunicationVisible?: boolean;
   workbenchSignOut?: () => void;
 };
 
@@ -31,12 +33,29 @@ export function requestDevCommunicationLogin(): boolean {
   return true;
 }
 
-export function useDevCommunicationSession(enabled: boolean, uid?: number) {
+export function reportDevCommunicationReady() {
+  // The offscreen WebView may suspend animation frames until the host reveals it.
+  (window as NativeWindow).webkit?.messageHandlers?.workbenchStaffSession?.postMessage('ready');
+}
+
+export function devCommunicationCanRefresh() {
+  return (window as NativeWindow).workbenchCommunicationVisible !== false;
+}
+
+export function useDevCommunicationSession(enabled: boolean, signedIn: boolean) {
+  const [restored, setRestored] = useState(false);
+
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled) {
+      setRestored(false);
+      return;
+    }
     const nativeWindow = window as NativeWindow;
     const bridge = nativeWindow.webkit?.messageHandlers?.workbenchStaffSession;
-    if (!bridge) return;
+    if (!bridge) {
+      setRestored(true);
+      return;
+    }
 
     let active = true;
     nativeWindow.workbenchExchangeLogin = async ticket => {
@@ -49,11 +68,35 @@ export function useDevCommunicationSession(enabled: boolean, uid?: number) {
       }
     };
     nativeWindow.workbenchSignOut = () => authActions.logout();
-    bridge.postMessage(getAuthUser() ? 'ready' : 'guest');
+    async function restore() {
+      const marker = getSessionToken();
+      if (marker) {
+        try {
+          await getWebAccessTokenBeforeAbort(marker, AbortSignal.timeout(12000));
+        } catch {
+          if (!active) return;
+          // An expired session clears its marker. A network failure leaves it in place.
+          if (getSessionToken()) {
+            bridge?.postMessage('unavailable');
+            return;
+          }
+        }
+      }
+      if (active) setRestored(true);
+    }
+    void restore();
     return () => {
       active = false;
       delete nativeWindow.workbenchExchangeLogin;
       delete nativeWindow.workbenchSignOut;
     };
-  }, [enabled, uid]);
+  }, [enabled]);
+
+  useEffect(() => {
+    if (enabled && restored && !signedIn && !getAuthUser()) {
+      (window as NativeWindow).webkit?.messageHandlers?.workbenchStaffSession?.postMessage('guest');
+    }
+  }, [enabled, restored, signedIn]);
+
+  return enabled && !restored;
 }
