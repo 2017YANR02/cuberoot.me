@@ -199,9 +199,7 @@
   place-items: center;
   flex: 0 0 26px;
   block-size: 26px;
-  border-radius: 7px;
   color: color-mix(in srgb, var(--communication-kind-color) 68%, var(--foreground));
-  background-color: color-mix(in srgb, var(--communication-kind-color) 24%, var(--muted));
 }
 .communication-card-actions {
   display: grid;
@@ -361,6 +359,14 @@
   border-block-end: 1px solid var(--border-default);
 }
 .workspace-communication-native .staff-page-heading h1 { margin: 0; font-size: 18px; }
+.workspace-communication-native .communication-account { min-inline-size: 0; }
+.workspace-communication-native .communication-account-name {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.workspace-communication-native .communication-account .workspace-action { flex: none; }
 .workspace-communication-native .staff-page-heading .workspace-action {
   min-block-size: 32px;
   padding-block: 4px;
@@ -371,6 +377,7 @@
   min-block-size: 0;
   max-inline-size: none;
 }
+.workspace-communication-native [data-native-account-toolbar] > .workspace-communication { grid-row: 2; }
 .workspace-communication-native .communication-toolbar,
 .workspace-communication-native .communication-scroller,
 .workspace-communication-native .communication-composer {

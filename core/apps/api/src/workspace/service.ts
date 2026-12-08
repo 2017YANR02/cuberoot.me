@@ -20,10 +20,10 @@ const uuid = z.string().uuid();
 const positive = z.number().int().positive().safe();
 const version = z.number().int().nonnegative();
 const name = z.string().trim().min(1).max(60);
-const role = z.enum(['member', 'manager']);
 const url = z.string().max(2000).refine(isResultUrl, 'HTTPS URL required');
 const memberDecision = z.object({ id: uuid, decision: z.enum(['approved', 'rejected']) });
-const memberInput = z.object({ userId: positive, name, role, active: z.boolean() });
+const memberInput = z.object({ userId: positive, name, active: z.boolean() });
+const memberRoleInput = z.object({ userId: positive, role: z.literal('member') });
 const reportInput = z.object({ id: uuid, memberId: positive.optional(), version, workDate: z.string().refine(isWorkDate), status: z.enum(['draft', 'submitted']), visibility: z.enum(['company', 'managers']), progress: z.string().trim().max(5000), resultUrl: url, help: z.string().trim().max(2000), next: z.string().trim().max(2000) });
 const reportDeleteInput = z.object({ id: uuid, version });
 const commentInput = z.object({ id: uuid, reportId: uuid, images: messageImages, body: z.string().trim().max(2000) }).refine(d => d.body || d.images.length);
@@ -48,19 +48,19 @@ export function createWorkspaceService(query: QueryRunner, transact: Transaction
   }
   async function syncAdminMembers(q: QueryRunner) {
     const admins = await q<{id:number}>(`INSERT INTO workspace_members(user_id,name,role,active,admin_access)
-      SELECT id,LEFT(COALESCE(NULLIF(display_name,''),id::text),60),'member',FALSE,TRUE
-      FROM app_users WHERE (is_admin OR wca_id=ANY(?::text[])) AND merged_into_user_id IS NULL AND NOT forum_banned
+      SELECT u.id,LEFT(COALESCE(NULLIF(u.display_name,''),u.id::text),60),'member',FALSE,TRUE
+      FROM app_users u WHERE (u.is_admin OR u.wca_id=ANY(?::text[])) AND ${eligibleRecipient}
       ON CONFLICT(user_id) DO UPDATE SET admin_access=TRUE WHERE NOT workspace_members.admin_access RETURNING id`,[[...ADMIN_WCA_IDS]]);
     const revoked = await q<{id:number}>(`UPDATE workspace_members m SET admin_access=FALSE WHERE admin_access AND NOT EXISTS (
       SELECT 1 FROM app_users u WHERE u.id=m.user_id AND (u.is_admin OR u.wca_id=ANY(?::text[]))
-      AND u.merged_into_user_id IS NULL AND NOT u.forum_banned) RETURNING m.id`,[[...ADMIN_WCA_IDS]]);
+      AND ${eligibleRecipient}) RETURNING m.id`,[[...ADMIN_WCA_IDS]]);
     for (const [action,rows] of [['member.admin-grant',admins],['member.admin-revoke',revoked]] as const)
       for (const row of rows) await q('INSERT INTO workspace_audit(actor,action,target,created_at) VALUES (?,?,?,?)',['system',action,String(row.id),now()]);
   }
   function employee(a: Actor): Actor & {kind:'staff'} {
     if (a.kind==='staff') return a;
     if (!a.memberId) throw new WorkspaceError('员工权限暂不可用 / Employee access unavailable',403);
-    return {kind:'staff',id:a.memberId,role:'manager',name:a.name,canManageReports:a.canManageReports};
+    return {kind:'staff',id:a.memberId,role:'member',name:a.name,canManageReports:a.canManageReports};
   }
   async function activeAccount(q: QueryRunner, uid: number) {
     const [user] = await q<{ is_admin: boolean; wca_id: string | null }>('SELECT is_admin, wca_id FROM app_users WHERE id=? AND merged_into_user_id IS NULL AND NOT forum_banned', [uid]);
@@ -70,12 +70,17 @@ export function createWorkspaceService(query: QueryRunner, transact: Transaction
   async function actor(q: QueryRunner, identity: Identity): Promise<Actor> {
     const user = await activeAccount(q, identity.uid);
     await syncAdminMembers(q);
-    const [member] = await q<{id: number; name: string; role: 'member'|'manager'}>(`SELECT id,name,role FROM ${memberSource} m WHERE user_id=? AND (active OR admin_access)`, [identity.uid]);
+    const [member] = await q<{id: number; name: string}>(`SELECT id,name FROM ${memberSource} m WHERE user_id=? AND (active OR admin_access)`, [identity.uid]);
     if (!member) throw new WorkspaceError('请在入职页申请员工权限 / Request employee access on the onboarding page', 403);
     if (identity.isAdmin && (user.is_admin || isAdminWcaId(user.wca_id))) return { kind: 'admin', role: 'admin', id: identity.uid, name: member.name, memberId:member.id, canManageReports:isAdminWcaId(user.wca_id) };
-    return { ...member, kind: 'staff' };
+    return { ...member, kind: 'staff', role: 'member' };
   }
   function admin(a: Actor) { if (a.kind !== 'admin') throw new WorkspaceError('需要管理员权限 / Administrator required', 403); }
+  function superAdmin(a: Actor) {
+    if (a.kind !== 'admin' || !a.canManageReports) {
+      throw new WorkspaceError('需要超级管理员权限 / Super administrator required', 403);
+    }
+  }
   async function audit(q: QueryRunner, a: Actor, action: string, target: string) { await q('INSERT INTO workspace_audit(actor,action,target,created_at) VALUES (?,?,?,?)', [key(a),action,target,now()]); }
   async function memberRequestStatus(q: QueryRunner, uid: number) {
     const user = await activeAccount(q, uid);
@@ -143,9 +148,12 @@ export function createWorkspaceService(query: QueryRunner, transact: Transaction
     const revisions = a.canManageReports || report.memberId===employee(a).id ? await q('SELECT version,created_at AS "createdAt",snapshot FROM workspace_revisions WHERE report_id=? ORDER BY version DESC',[id]) : [];
     return {report:reportPermissions(a,report),comments,revisions};
   }
-  async function directory(q: QueryRunner) { return q(`SELECT id,name,(active OR admin_access) AS active FROM ${memberSource} m WHERE user_id IS NOT NULL ORDER BY id`); }
+  async function directory(q: QueryRunner) {
+    return q(`SELECT m.id,m.name,(m.active OR m.admin_access) AS active
+      FROM ${memberSource} m JOIN app_users u ON u.id=m.user_id WHERE ${eligibleRecipient} ORDER BY m.id`);
+  }
   function planning(q: QueryRunner, a: Actor) {
-    return planningService(q, { manager: a.role === 'manager' || a.kind === 'admin',
+    return planningService(q, { administrator: a.kind === 'admin',
       audit: (action, id) => audit(q, a, action, id),
       fail: (message, status) => { throw new WorkspaceError(message, status); } });
   }
@@ -221,8 +229,16 @@ export function createWorkspaceService(query: QueryRunner, transact: Transaction
           return { ...notice, canEdit: true };
         }
         case 'session': return {actor:a,employee:employee(a),directory:await directory(query)};
-        case 'member-requests': admin(a); return {requests: await pendingMemberRequests(query)};
-        case 'members': admin(a); return {members:await query(`SELECT id,user_id::int AS "userId",name,role,(active OR admin_access) AS active,admin_access AS "adminAccess" FROM ${memberSource} m WHERE user_id IS NOT NULL ORDER BY id`)};
+        case 'member-requests': superAdmin(a); return {requests: await pendingMemberRequests(query)};
+        case 'members': {
+          superAdmin(a);
+          const members = await query(`SELECT m.id,m.user_id::int AS "userId",m.name,m.role,
+            (m.active OR m.admin_access) AS active,m.active AS "employeeAccess",m.admin_access AS "adminAccess",
+            COALESCE(u.wca_id=ANY(?::text[]),FALSE) AS "isRootAdmin"
+            FROM ${memberSource} m JOIN app_users u ON u.id=m.user_id WHERE ${eligibleRecipient}
+            ORDER BY active DESC,m.id`, [[...ADMIN_WCA_IDS]]);
+          return { members, canManageAdmins: true };
+        }
         case 'detail': return detail(query,a,search.get('id')??'');
         case 'checklists': return planning(query, a).checklists(search);
         case 'schedules': return planning(query, a).schedules(search);
@@ -284,13 +300,34 @@ export function createWorkspaceService(query: QueryRunner, transact: Transaction
             await audit(q, a, 'announcement.save', '1');
             return { ...saved, canEdit: true };
           }
-          case 'member-request-decision': admin(a); return reviewMemberRequest(q, a, input);
+          case 'member-request-decision': superAdmin(a); return reviewMemberRequest(q, a, input);
           case 'member': {
-            admin(a);const data=memberInput.parse(input);
-            const [user]=await q('SELECT id FROM app_users WHERE id=? AND merged_into_user_id IS NULL AND NOT forum_banned',[data.userId]);if(!user)throw new WorkspaceError('CubeRoot 用户不存在 / User unavailable',404);
-            const [saved]=await q<{id:number}>('INSERT INTO workspace_members(user_id,name,role,active) VALUES (?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET name=EXCLUDED.name,role=EXCLUDED.role,active=EXCLUDED.active RETURNING id',[data.userId,data.name,data.role,data.active]);
+            superAdmin(a);const data=memberInput.parse(input);
+            const [user] = await q(`SELECT u.id FROM app_users u WHERE u.id=? AND ${eligibleRecipient}`, [data.userId]);
+            if (!user) throw new WorkspaceError('CubeRoot 用户不存在 / User unavailable',404);
+            const [saved]=await q<{id:number}>(`INSERT INTO workspace_members(user_id,name,role,active) VALUES (?,?,'member',?) ON CONFLICT(user_id) DO UPDATE SET name=EXCLUDED.name,role=EXCLUDED.role,active=EXCLUDED.active RETURNING id`,[data.userId,data.name,data.active]);
             if(data.active) await q("UPDATE workspace_member_requests SET status='approved' WHERE user_id=? AND status='pending'", [data.userId]);
             await audit(q,a,'member.save',String(saved.id));return {id:saved.id};
+          }
+          case 'member-role': {
+            superAdmin(a);
+            const { userId } = memberRoleInput.parse(input);
+            const [target] = await q<{ id: number; active: boolean; is_admin: boolean; wca_id: string | null }>(
+              `SELECT m.id, m.active, u.is_admin, u.wca_id FROM app_users u
+                JOIN workspace_members m ON m.user_id=u.id WHERE u.id=? AND ${eligibleRecipient}
+                FOR UPDATE OF u`, [userId],
+            );
+            if (!target) throw new WorkspaceError('成员不存在 / Member unavailable', 404);
+            if (isAdminWcaId(target.wca_id)) throw new WorkspaceError('超级管理员身份不可更改 / Super administrator role cannot be changed', 409);
+            if (!target.is_admin) {
+              if (target.active) return { id: target.id };
+              throw new WorkspaceError('成员身份已变更，请刷新 / Member role has changed. Refresh and try again.', 409);
+            }
+            await q('UPDATE app_users SET is_admin=FALSE WHERE id=?', [userId]);
+            await q('UPDATE workspace_members SET active=TRUE,admin_access=FALSE WHERE id=?', [target.id]);
+            await q("UPDATE workspace_member_requests SET status='approved' WHERE user_id=? AND status='pending'", [userId]);
+            await audit(q, a, 'member.admin-to-employee', String(target.id));
+            return { id: target.id };
           }
           case 'report': {
             const author=employee(a);

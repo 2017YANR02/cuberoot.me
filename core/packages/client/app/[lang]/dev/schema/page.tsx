@@ -643,6 +643,7 @@ const MIGRATIONS: { n: number; slug: string; desc: Bi }[] = [
   { n: 391, slug: 'drive_membership_sharing', desc: { zh: '文件夹明确选择后才向全体会员共享，既有共享目录保留原范围。', en: 'Require explicit folder sharing with all members and preserve existing share audiences.' } },
   { n: 394, slug: 'workspace_daily_goals', desc: { zh: '团队协作新增纯文本今日目标。', en: 'Add plain-text daily goals to team collaboration.' } },
   { n: 392, slug: 'workspace_message_images', desc: { zh: '团队消息和回复保存有序图片附件。', en: 'Store ordered image attachments on team messages and replies.' } },
+  { n: 393, slug: 'workspace_employee_role', desc: { zh: '将原工作台负责人迁移为员工，保留员工启用状态和历史记录。', en: 'Convert the former workspace manager role to employee while retaining access status and history.' } },
   { n: 388, slug: 'teacher_profile_mcp_tokens', desc: { zh: '保存讲师主页的作用域密钥摘要与吊销状态。', en: 'Store scoped instructor homepage key digests and revocation state.' } },
   { n: 387, slug: 'teacher_profile_layout', desc: { zh: '保存讲师主页模板和模块布局。', en: 'Store the template and block layout for instructor profiles.' } },
   { n: 383, slug: 'competition_supervisor_pool', desc: { zh: '支持机构裁判池、独立 Ao5 席位与按桌分配双败裁判。', en: 'Support organization referee pools, independent Ao5 seats, and table assignments.' } },

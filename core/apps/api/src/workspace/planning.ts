@@ -27,7 +27,7 @@ export const scheduleInput = boardInput.extend({
   .refine(value => (scheduleRange(value.tasks)?.days ?? 0) <= 732, 'Schedule exceeds two years');
 
 type PlanningAccess = {
-  manager: boolean;
+  administrator: boolean;
   audit: (action: string, id: string) => Promise<void>;
   fail: (message: string, status: number) => never;
 };
@@ -48,11 +48,11 @@ export function planningService(q: QueryRunner, access: PlanningAccess) {
       const rows = await q<Schedule>(`SELECT ${columns},b.tasks FROM workspace_schedules b WHERE TRUE${active} ORDER BY b.created_at,b.id LIMIT 21 OFFSET ?`, [offset]);
       const id = search.get('id');
       const [selected] = id ? await q<Schedule>(`SELECT ${columns},b.tasks FROM workspace_schedules b WHERE b.id=?${active}`, [uuid.parse(id)]) : [];
-      const withAccess = (row: Schedule) => ({ ...row, canEdit: access.manager });
+      const withAccess = (row: Schedule) => ({ ...row, canEdit: access.administrator });
       return { schedules: rows.slice(0,20).map(withAccess), selected: selected ? withAccess(selected) : null, hasMore: rows.length > 20, page };
     },
     async saveSchedule(input: unknown) {
-      if (!access.manager) access.fail('需要负责人权限 / Manager access required', 403);
+      if (!access.administrator) access.fail('需要管理员权限 / Administrator access required', 403);
       const data = scheduleInput.parse(input);
       const old = await existing(data.id, 'workspace_schedules');
       if (!old && data.version !== 0) access.fail('排期不存在或无权访问 / Schedule unavailable', 404);
@@ -67,7 +67,7 @@ export function planningService(q: QueryRunner, access: PlanningAccess) {
       return { id: data.id, version: data.version + 1 };
     },
     async deleteSchedule(input: unknown) {
-      if (!access.manager) access.fail('需要负责人权限 / Manager access required', 403);
+      if (!access.administrator) access.fail('需要管理员权限 / Administrator access required', 403);
       const data = z.object({ id: uuid, version }).parse(input);
       const old = await existing(data.id, 'workspace_schedules');
       if (!old) access.fail('排期不存在或无权访问 / Schedule unavailable', 404);

@@ -4,7 +4,7 @@ import { notFound } from 'next/navigation';
 import PageBackLink from '@/components/PageBackLink';
 import { Suspense, useState } from 'react';
 import { parseAsString, useQueryState, useQueryStates } from 'nuqs';
-import { WorkspaceLoginFrame, ReportDetailPanel, ErrorNotice, Form, Field, useResource, useWorkspace, value, type StaffActor, type MemberDirectory } from '@app-foundation/workspace-ui';
+import { WorkspaceLoginFrame, ReportDetailPanel, ErrorNotice, useResource, useWorkspace, type StaffActor, type MemberDirectory } from '@app-foundation/workspace-ui';
 import AppLink from '@/components/AppLink';
 import { useT } from '@/hooks/useT';
 import { useAuthUser, authActions } from '@/lib/auth-store';
@@ -17,10 +17,11 @@ import Sop from '../dev/team/Sop';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
 import Checklists from './Checklists';
 import Schedules from './Schedules';
-import { WorkspaceButton as Button, WorkspaceDialog } from './WorkspaceControls';
+import { WorkspaceButton as Button } from './WorkspaceControls';
 import WorkspaceHost from './WorkspaceHost';
-import { MemberAccessApprovals } from './MemberAccess';
-import { requestDevCommunicationLogin, useDevCommunicationSession } from './DevCommunicationSession';
+import WorkspaceMembers from './WorkspaceMembers';
+import { WorkspaceRoleBadge, useWorkspaceRole, useWorkspaceRoleLabel } from './WorkspaceIdentity';
+import { requestDevCommunicationLogin, useDevCommunicationAccountToolbar, useDevCommunicationSession } from './DevCommunicationSession';
 
 export { workspaceHref } from './WorkspaceHost';
 
@@ -50,20 +51,29 @@ function SignedInWorkspace() {
   const [devApp] = useQueryState('devApp', parseAsString);
   const [projectRevision, setProjectRevision] = useState(0);
   const session=useResource<{actor:StaffActor;employee:StaffActor;directory:MemberDirectory}>('session');const actor=session.data?.actor;const employee=session.data?.employee;
+  const workspaceRole = useWorkspaceRole(actor);
+  const nativeCommunication = section === 'communication' && devApp === '1';
+  const accountName = user?.name?.trim() || actor?.name;
+  const roleLabel = useWorkspaceRoleLabel(workspaceRole);
+  const nativeAccountToolbar = useDevCommunicationAccountToolbar(nativeCommunication, accountName, roleLabel);
+  const isSuperAdmin = actor?.kind === 'admin' && actor.canManageReports === true;
   const userId = actor?.kind === 'admin' ? actor.id : user?.uid;
   if (!(sections as readonly string[]).includes(section)) notFound();
-  const items=[{key:'mine',label:t('我的','Mine')},{key:'communication',label:devApp === '1' ? t('交流协作','Team Collaboration') : t('协作','Collaboration')},{key:'checklists',label:t('清单','Checklists')},{key:'schedule',label:t('总排期','Schedule')},...(actor?.kind==='admin'?[{key:'work-calendar',label:t('日历','Calendar')},{key:'members',label:t('成员','Members')}]:[])];
+  if (section === 'members' && actor && !isSuperAdmin) notFound();
+  const items=[{key:'mine',label:t('我的','Mine')},{key:'communication',label:devApp === '1' ? t('交流协作','Team Collaboration') : t('协作','Collaboration')},{key:'checklists',label:t('清单','Checklists')},{key:'schedule',label:t('总排期','Schedule')},...(actor?.kind==='admin'?[{key:'work-calendar',label:t('日历','Calendar')}]:[]),...(isSuperAdmin?[{key:'members',label:t('成员','Members')}]:[])];
   const lifecycle = section === 'onboarding' || section === 'offboarding';
   const showContracts = section === 'onboarding' && view === 'contracts';
   const handbookItems = [{ key: 'onboarding', label: t('入/离职','Onboarding / Offboarding') }, { key: 'sop', label: t('开发规范','Development standards') }, { key: 'offboarding', label: t('入/离职','Onboarding / Offboarding') }];
   const handbook = handbookItems.some(item => item.key === section);
-  return <main className={handbook ? 'staff-handbook-main' : section === 'communication' && devApp === '1' ? 'communication-native-main' : undefined}>
-    <div className="staff-page-heading page-back-heading">
-      {(section !== 'communication' || devApp !== '1') && <PageBackLink contextOnly />}<h1>{[...items,...handbookItems].find(i=>i.key===section)?.label??t('工作记录','Work report')}</h1>
-      {section === 'communication' && devApp === '1' && actor && <Button variant="secondary" onClick={() => authActions.logout()}>
-        {user?.name} · {t('退出登录', 'Sign out')}
-      </Button>}
-    </div>
+  return <main className={handbook ? 'staff-handbook-main' : nativeCommunication ? 'communication-native-main' : undefined} data-native-account-toolbar={nativeAccountToolbar ? '' : undefined}>
+    {!nativeAccountToolbar && <div className="staff-page-heading page-back-heading">
+      {!nativeCommunication && <PageBackLink contextOnly />}<h1>{[...items,...handbookItems].find(i=>i.key===section)?.label??t('工作记录','Work report')}</h1>
+      {nativeCommunication && workspaceRole && <div className="staff-header-actions communication-account">
+        <WorkspaceRoleBadge role={workspaceRole} />
+        <span className="communication-account-name">{accountName}</span>
+        <Button variant="secondary" className="workspace-text-action" onClick={() => authActions.logout()}>{t('退出登录', 'Sign out')}</Button>
+      </div>}
+    </div>}
     {lifecycle && <div className="staff-actions workspace-toolbar">
       <select className="staff-input workspace-toolbar-select" aria-label={t('入/离职','Onboarding / Offboarding')} value={showContracts ? 'contracts' : section}
         onChange={event => {
@@ -85,7 +95,7 @@ function SignedInWorkspace() {
         <section className="staff-panel workspace-profile" aria-labelledby="staff-profile-name">
           <h2 id="staff-profile-name">{formatName(employee.name)}</h2>
           <dl className="workspace-profile-fields">
-            <div><dt>{t('团队角色', 'Team role')}</dt><dd>{actor.kind === 'admin' ? t('管理员', 'Administrator') : employee.role === 'manager' ? t('负责人', 'Manager') : t('成员', 'Member')}</dd></div>
+            <div><dt>{t('团队角色', 'Team role')}</dt><dd>{workspaceRole && <WorkspaceRoleBadge role={workspaceRole} />}</dd></div>
             {userId != null && <div><dt>CubeRoot ID</dt><dd>{userId}</dd></div>}
             {user?.wcaId && <div><dt>WCA ID</dt><dd>{user.wcaId}</dd></div>}
           </dl>
@@ -100,31 +110,8 @@ function SignedInWorkspace() {
       {section==='schedule'&&<Schedules actor={actor} />}
       {section==='work-calendar'&&(actor.kind==='admin'?<WorkCalendar />:<p>{t('需要管理员权限','Administrator access required')}</p>)}
       {section==='detail'&&id&&employee&&<ReportDetailPanel actor={employee} id={id} />}
-      {section==='members'&&actor.kind==='admin'&&<><Members onSaved={session.reload} />{actor.canManageReports && <Payroll />}</>}
+      {section==='members'&&isSuperAdmin&&<><WorkspaceMembers isSuperAdmin={isSuperAdmin} onSaved={session.reload} /><Payroll /></>}
     </>}
   </main>;
-}
-type Member={id:number;userId:number;name:string;role:'member'|'manager';active:boolean;adminAccess:boolean};
-function Members({onSaved}:{onSaved:()=>void}) {
-  const t=useT();const resource=useResource<{members:Member[]}>('members');
-  const {api, formatName = name => name}=useWorkspace();
-  const [editing, setEditing] = useState<Member | 'new' | null>(null);
-  const [search, setSearch] = useState('');
-  const reload=()=>{resource.reload();onSaved();};
-  const form=(member?:Member)=><Form key={member?.id??'new'} submit={async data=>{await api('member',{userId:Number(value(data,'userId')),name:value(data,'name'),role:value(data,'role'),active:value(data,'active')==='true'});setEditing(null);reload();}}>
-    <Field width="medium" label={t('CubeRoot ID','CubeRoot ID')}><input name="userId" type="number" min={1} required readOnly={!!member} defaultValue={member?.userId} /></Field>
-    <Field label={t('姓名','Name')}><input name="name" maxLength={60} required defaultValue={member?.name} /></Field>
-    <Field label={t('角色','Role')}><select name="role" defaultValue={member?.role??'member'}><option value="member">{t('成员','Member')}</option><option value="manager">{t('负责人','Manager')}</option></select></Field>
-    <Field label={t('状态','Status')}><select name="active" defaultValue={String(member?.active??true)}><option value="true">{t('启用','Enabled')}</option><option value="false">{t('停用','Disabled')}</option></select></Field>
-    <div className="staff-actions staff-form-actions"><Button action="save" type="submit">{member?t('保存','Save'):t('开通','Enable')}</Button></div>
-  </Form>;
-  const members = resource.data?.members.filter(member => `${member.name} ${member.userId}`.toLowerCase().includes(search.trim().toLowerCase()));
-  return <><MemberAccessApprovals onReviewed={reload} /><div className="workspace-toolbar staff-actions workspace-member-search"><div className="staff-field staff-field-medium"><input autoComplete="off" className="staff-input" aria-label={t('搜索成员','Find a member')} value={search} onChange={event => setSearch(event.target.value)} placeholder={t('姓名或 CubeRoot ID','Name or CubeRoot ID')} /></div><div className="staff-toolbar-actions"><Button action="add" onClick={() => setEditing('new')}>{t('开通员工权限','Enable employee access')}</Button></div></div>
-    <ErrorNotice error={resource.error} retry={resource.reload} />
-    {resource.loading && <p role="status">{t('正在加载…','Loading…')}</p>}
-    {members?.length === 0 && <p className="staff-empty">{t('暂无匹配成员','No matching members')}</p>}
-    <div className="staff-feed">{members?.map(member => <article key={member.id} className="workspace-member-row"><div><h2>{formatName(member.name)}</h2><p className="staff-muted">{t('CubeRoot ID','CubeRoot ID')} · {member.userId}</p></div><span>{member.adminAccess ? t('管理员','Administrator') : member.role === 'manager' ? t('负责人','Manager') : t('成员','Member')}</span><span className="staff-muted">{member.active ? t('已启用','Active') : t('已停用','Inactive')}</span>{member.adminAccess ? <span className="staff-muted">{t('自动开通','Automatic access')}</span> : <Button action="edit" variant="secondary" className="workspace-member-edit" showTooltip={false} onClick={() => setEditing(member)}>{t('编辑成员','Edit member')}</Button>}</article>)}</div>
-    {editing && <WorkspaceDialog title={editing === 'new' ? t('开通员工权限','Enable employee access') : t('编辑成员','Edit member')} onClose={() => setEditing(null)}>{form(editing === 'new' ? undefined : editing)}</WorkspaceDialog>}
-  </>;
 }
 export default function WorkspacePage(){return <Suspense><WorkspaceHost><WorkspaceContent /></WorkspaceHost></Suspense>;}

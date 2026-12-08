@@ -30,12 +30,13 @@ export default function Schedules({ actor }: { actor: StaffActor }) {
   useEffect(() => { live.current = true; return () => { live.current = false; operation.current++; }; }, []);
   useEffect(() => { operation.current++; setRenameGroup(null); setTask(null); setEditing(null); setRemoving(false); }, [selected]);
   const newId = useRef('');
-  const manager = actor.kind === 'admin' || actor.role === 'manager';
+  const administrator = actor.kind === 'admin';
   const schedules = (resource.data?.schedules ?? []).filter(row => !deletedIds.has(row.id));
   const selectedSchedule = resource.data?.selected;
   const schedule = (selectedSchedule && !deletedIds.has(selectedSchedule.id) ? selectedSchedule : undefined) ?? schedules.find(row => row.id === selected) ?? schedules[0];
   const choices = schedule && !schedules.some(row => row.id === schedule.id) ? [schedule, ...schedules] : schedules;
-  const editable = Boolean(schedule?.canEdit && schedule.active);
+  const canEdit = Boolean(administrator && schedule?.canEdit);
+  const editable = canEdit && schedule?.active === true;
   const groups = [...new Set(schedule?.tasks.map(row => row.group) ?? [])];
   const range = scheduleRange(schedule?.tasks ?? []);
   async function mutate(body: unknown, done: (saved: { id: string }) => void, action: 'schedule' | 'schedule-delete' = 'schedule') {
@@ -60,10 +61,10 @@ export default function Schedules({ actor }: { actor: StaffActor }) {
       <Field label={t('排期', 'Schedule')}><select className="workspace-toolbar-select" value={schedule?.id ?? ''} onChange={event => { void setSelected(event.target.value); setEditing(null); setTask(null); }}><option value="" disabled>{t('选择排期', 'Select schedule')}</option>{choices.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}</select></Field>
       <Field label={t('视图', 'View')}><select className="workspace-toolbar-select" value={scale} onChange={event => void setScale(event.target.value as typeof scale)}><option value="fit">{t('总览', 'Overview')}</option><option value="day">{t('日', 'Day')}</option><option value="week">{t('周', 'Week')}</option><option value="month">{t('月', 'Month')}</option></select></Field>
       <Field label={t('状态', 'Status')}><select className="workspace-toolbar-select" value={status} onChange={event => { setStatus(event.target.value); setRenameGroup(null); setEditing(null); setTask(null); }}><option value="active">{t('进行中', 'Active')}</option><option value="all">{t('含已归档', 'Include archived')}</option></select></Field>
-      {manager && <Button className="workspace-text-action" action="add" iconOnly={false} variant="secondary" onClick={() => begin('new')}>{t('新建排期', 'New schedule')}</Button>}
+      {administrator && <Button className="workspace-text-action" action="add" iconOnly={false} variant="secondary" onClick={() => begin('new')}>{t('新建排期', 'New schedule')}</Button>}
       <div className="staff-toolbar-actions"><Button action="reload" variant="secondary" onClick={() => { setEditing(null); setTask(null); setRenameGroup(null); resource.reload(); }}>{t('重新加载', 'Reload')}</Button>
-        {schedule?.canEdit && <Button action="settings" variant="secondary" onClick={() => begin('settings')}>{t('设置', 'Settings')}</Button>}
-        {schedule && manager && <Button action="copy" variant="secondary" onClick={() => begin('copy')}>{t('复制排期', 'Copy schedule')}</Button>}
+        {canEdit && <Button action="settings" variant="secondary" onClick={() => begin('settings')}>{t('设置', 'Settings')}</Button>}
+        {schedule && administrator && <Button action="copy" variant="secondary" onClick={() => begin('copy')}>{t('复制排期', 'Copy schedule')}</Button>}
       </div>
     </div>
     <ErrorNotice error={resource.error} retry={resource.reload} />
@@ -71,7 +72,7 @@ export default function Schedules({ actor }: { actor: StaffActor }) {
     {editing && editorScope === (schedule?.id ?? null) && <EditorDialog title={editing === 'new' ? t('新建排期', 'New schedule') : editing === 'copy' ? t('复制排期', 'Copy schedule') : t('排期设置', 'Schedule settings')} onClose={() => setEditing(null)}>
       <Form key={`${editing}:${schedule?.id ?? ''}`} submit={async (data, action) => {
         if (action === 'remove') {
-          if (!removing || editing !== 'settings' || !schedule?.canEdit) return;
+          if (!removing || editing !== 'settings' || !canEdit || !schedule) return;
           await mutate({ id: schedule.id, version: schedule.version }, () => {
             setEditing(null); setRemoving(false); void setSelected('');
             if (schedules.length === 1 && page > 1) void setPage(page - 1);
@@ -89,7 +90,7 @@ export default function Schedules({ actor }: { actor: StaffActor }) {
         </div>
         {editing === 'copy' && !!schedule?.tasks.length && <Field width="date" label={t('新的开始日期', 'New start date')}><DateInput name="start" required defaultValue={planningDate(scheduleRange(schedule.tasks)!.start)} /></Field>}
         {removing && schedule && <p role="alert"><strong>{schedule.name}</strong> · {t('任务数', 'Tasks')}: {schedule.tasks.length}<br />{t('排期及其中全部任务、里程碑将被删除，无法恢复。', 'This schedule and all its tasks and milestones will be permanently deleted.')}</p>}
-        <div className="staff-actions staff-form-actions">{editing === 'settings' && schedule?.canEdit && (removing ? <><Button variant="secondary" disabled={busy} onClick={() => setRemoving(false)}>{t('取消删除', 'Cancel deletion')}</Button><Button action="delete" iconOnly={false} className="workspace-danger-action" type="submit" value="remove" formNoValidate disabled={busy}>{t('确认删除', 'Confirm deletion')}</Button></> : <Button action="delete" iconOnly={false} className="workspace-danger-action" disabled={busy} onClick={() => setRemoving(true)}>{t('删除当前排期', 'Delete current schedule')}</Button>)}{!removing && <Button action="save" type="submit">{t('保存', 'Save')}</Button>}</div>
+        <div className="staff-actions staff-form-actions">{editing === 'settings' && canEdit && (removing ? <><Button variant="secondary" disabled={busy} onClick={() => setRemoving(false)}>{t('取消删除', 'Cancel deletion')}</Button><Button action="delete" iconOnly={false} className="workspace-danger-action" type="submit" value="remove" formNoValidate disabled={busy}>{t('确认删除', 'Confirm deletion')}</Button></> : <Button action="delete" iconOnly={false} className="workspace-danger-action" disabled={busy} onClick={() => setRemoving(true)}>{t('删除当前排期', 'Delete current schedule')}</Button>)}{!removing && <Button action="save" type="submit">{t('保存', 'Save')}</Button>}</div>
       </Form>
     </EditorDialog>}
     {schedule && <>

@@ -168,6 +168,15 @@
 .cuberoot-workspace-navigation.af-navigation { --af-nav-expanded: 208px; --af-nav-sidebar-bg: var(--muted); --af-nav-content-bg: var(--background); --af-nav-text: var(--muted-foreground); --af-nav-active: var(--foreground); --af-nav-hover: var(--card); --af-nav-selected: var(--card); }
 .cuberoot-workspace-navigation .staff-header { position: sticky; top: 0; z-index: 45; box-sizing: border-box; height: var(--af-nav-header-height); background: var(--af-nav-sidebar-bg); padding: 0 20px; justify-content: flex-start; }
 .cuberoot-workspace-navigation .staff-header-actions { margin-left: auto; }
+.workspace-identity-badge {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--foreground);
+  font-size: 12px;
+  white-space: nowrap;
+}
 .cuberoot-workspace-navigation .staff-main { box-sizing: border-box; margin: 0; max-width: 1440px; padding: 32px clamp(20px, 3vw, 48px) 64px; }
 .cuberoot-workspace-navigation .staff-main:has(.workspace-gantt) { max-width: none; }
 

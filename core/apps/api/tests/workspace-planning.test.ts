@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
+import { ADMIN_WCA_IDS } from '@cuberoot/shared/admin';
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createWorkspaceService, type Identity, type Transaction } from '../src/workspace/service';
@@ -22,7 +23,7 @@ describe('workspace planning JSON parameter encoding', () => {
       return [];
     };
     const service = planningService(q, {
-      manager: true,
+      administrator: true,
       audit: async () => {},
       fail: message => { throw new Error(message); },
     });
@@ -86,7 +87,8 @@ suite('workspace shared planning persistence', () => {
     await exec(`CREATE SCHEMA ${schema}; SET search_path TO ${schema}`);
     await exec('CREATE TABLE app_users(id BIGINT PRIMARY KEY,display_name TEXT,is_admin BOOLEAN,forum_banned BOOLEAN DEFAULT FALSE,merged_into_user_id BIGINT,wca_id TEXT)');
     await exec("INSERT INTO app_users(id,display_name,is_admin) VALUES (1,'Admin',TRUE),(2,'Alice',FALSE),(3,'Bob',FALSE),(4,'Outside',FALSE)");
-    for (const file of ['0281_workspace', '0282_workspace_account_deletion', '0284_workspace_admin_access', '0291_workspace_checklists', '0292_workspace_schedules', '0340_workspace_member_requests']) {
+    await q('UPDATE app_users SET wca_id=? WHERE id=1', [ADMIN_WCA_IDS[0]]);
+    for (const file of ['0217_role_preview', '0281_workspace', '0282_workspace_account_deletion', '0284_workspace_admin_access', '0291_workspace_checklists', '0292_workspace_schedules', '0340_workspace_member_requests']) {
       await exec(readFileSync(new URL(`../migrations/${file}.sql`, import.meta.url), 'utf8'));
     }
     await q("INSERT INTO workspace_checklists(id,project_id,name,category,items,active,version,created_at,updated_at) VALUES (?,NULL,'Legacy','Old group',?,FALSE,7,1,2)", [legacyChecklist, legacyItems]);
@@ -101,6 +103,8 @@ suite('workspace shared planning persistence', () => {
     }
     await exec(readFileSync(new URL('../migrations/0332_workspace_remove_projects.sql', import.meta.url), 'utf8'));
     await exec(readFileSync(new URL('../migrations/0337_workspace_checklist_sections.sql', import.meta.url), 'utf8'));
+    await exec(readFileSync(new URL('../migrations/0393_workspace_employee_role.sql', import.meta.url), 'utf8'));
+    if ((await q<{role:string}>('SELECT role FROM workspace_members WHERE user_id=4'))[0]?.role !== 'member') throw new Error('Legacy role migration failed');
     service = createWorkspaceService(q, transaction);
     aliceId = (await service.post(admin, 'member', { userId: 2, name: 'Alice', role: 'manager', active: true })).id as number;
     bobId = (await service.post(admin, 'member', { userId: 3, name: 'Bob', role: 'member', active: true })).id as number;
@@ -219,33 +223,35 @@ suite('workspace shared planning persistence', () => {
     expect(await service.get(alice, 'detail', new URLSearchParams({ id: input.id }))).toHaveProperty('report.version', 2);
   });
 
-  it('restricts schedule edits to managers, persists edits and rejects invalid timelines', async () => {
+  it('restricts schedule edits to administrators, persists edits and rejects invalid timelines', async () => {
     const task = { id: randomUUID(), group: 'Product', name: 'Build', owner: '', start: '2026-12-30', end: '2027-01-02', kind: 'task', progress: 50 };
     const input = { id: randomUUID(), name: 'Plan', version: 0, active: true, tasks: [task] };
     await expect(service.post(bob, 'schedule', input)).rejects.toMatchObject({ status: 403 });
-    await service.post(alice, 'schedule', input);
+    await expect(service.post(alice, 'schedule', input)).rejects.toMatchObject({ status: 403 });
+    await service.post(admin, 'schedule', input);
     expect(await service.get(bob, 'schedules', new URLSearchParams())).toMatchObject({ schedules: [{ canEdit: false, tasks: [task] }] });
     expect(await service.get(outsider, 'schedules', new URLSearchParams({ id: input.id }))).toMatchObject({ schedules: [{ id: input.id }], selected: { id: input.id } });
     await service.post(admin, 'schedule', { ...input, version: 1, tasks: [{ ...task, progress: 100 }] });
-    await expect(service.post(alice, 'schedule', { ...input, version: 1 })).rejects.toMatchObject({ status: 409 });
+    await expect(service.post(admin, 'schedule', { ...input, version: 1 })).rejects.toMatchObject({ status: 409 });
     for (const tasks of [[{ ...task, end: '2026-02-31' }], [{ ...task, kind: 'milestone' }], [{ ...task, progress: 101 }], [task, task], [{ ...task, end: '2030-01-01' }]]) {
-      await expect(service.post(alice, 'schedule', { ...input, version: 2, tasks })).rejects.toThrow();
+      await expect(service.post(admin, 'schedule', { ...input, version: 2, tasks })).rejects.toThrow();
     }
     expect(await service.get(alice, 'schedules', new URLSearchParams())).toMatchObject({ schedules: [{ version: 2, tasks: [{ progress: 100 }] }] });
   });
 
-  it('restricts schedule deletion to authorized managers with version and audit checks', async () => {
+  it('restricts schedule deletion to administrators with version and audit checks', async () => {
     const input = { id: randomUUID(), name: 'Disposable plan', version: 0, active: true, tasks: [{ id: randomUUID(), group: 'Release', name: 'Ship', owner: '', start: '2026-10-25', end: '2026-10-25', kind: 'milestone', progress: 0 }] };
-    await service.post(alice, 'schedule', input);
+    await expect(service.post(alice, 'schedule', input)).rejects.toMatchObject({ status: 403 });
+    await service.post(admin, 'schedule', input);
     await expect(service.post(bob, 'schedule-delete', { id: input.id, version: 1 })).rejects.toMatchObject({ status: 403 });
-    await expect(service.post(alice, 'schedule-delete', { id: input.id, version: 0 })).rejects.toMatchObject({ status: 409 });
+    await expect(service.post(admin, 'schedule-delete', { id: input.id, version: 0 })).rejects.toMatchObject({ status: 409 });
     expect(await q('SELECT id FROM workspace_schedules WHERE id=?', [input.id])).toHaveLength(1);
-    expect(await service.post(alice, 'schedule-delete', { id: input.id, version: 1 })).toEqual({ id: input.id });
+    expect(await service.post(admin, 'schedule-delete', { id: input.id, version: 1 })).toEqual({ id: input.id });
     expect(await q('SELECT id FROM workspace_schedules WHERE id=?', [input.id])).toHaveLength(0);
     expect(await q("SELECT target FROM workspace_audit WHERE action='schedule.delete' AND target=?", [input.id])).toEqual([{ target: input.id }]);
-    await expect(service.post(alice, 'schedule-delete', { id: input.id, version: 1 })).rejects.toMatchObject({ status: 404 });
+    await expect(service.post(admin, 'schedule-delete', { id: input.id, version: 1 })).rejects.toMatchObject({ status: 404 });
     const company = { ...input, id: randomUUID(), active: false };
-    await service.post(alice, 'schedule', company);
+    await service.post(admin, 'schedule', company);
     await service.post(admin, 'schedule-delete', { id: company.id, version: 1 });
     expect(await q('SELECT id FROM workspace_schedules WHERE id=?', [company.id])).toHaveLength(0);
   });

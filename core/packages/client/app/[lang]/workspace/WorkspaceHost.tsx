@@ -1,9 +1,10 @@
 'use client';
 import { useMemo, type AnchorHTMLAttributes, type ReactNode } from 'react';
-import { RequestError, WorkspaceProvider, workspaceText } from '@app-foundation/workspace-ui';
+import { RequestError, WorkspaceProvider, workspaceText, type WorkspaceHost as Host } from '@app-foundation/workspace-ui';
 import AppLink from '@/components/AppLink';
 import { DateInput } from '@/components/DateInput';
 import { useEntryRouter } from '@/hooks/useEntryRouter';
+import { useT } from '@/hooks/useT';
 import { useLang } from '@/i18n/tr';
 import { CONTRACT_LIST_HREF } from '@/lib/contract-reader-route';
 import { authHeaders } from '@/lib/admin-api';
@@ -31,15 +32,21 @@ function Link({href,...props}:AnchorHTMLAttributes<HTMLAnchorElement>&{href:stri
 export default function WorkspaceHost({ children }: { children: ReactNode }) {
   const lang = useLang();
   const router = useEntryRouter();
-  const host = useMemo(() => ({
+  const translate = useT();
+  const host = useMemo<Host>(() => ({
     api,
     Link,
     Button,
     Dialog: WorkspaceDialog,
     DateInput,
+    fixedNewReportVisibility: 'company',
     formatName: (name: string) => displayCuberName(name, lang === 'zh'),
-    t: (text: string) => workspaceText(lang, text),
+    t: (text: string) => {
+      if (text === '本人、负责人及管理员') return translate('本人及管理员', 'Author and administrators');
+      if (text === '仅本人、负责人及管理员' || text === '仅负责人') return translate('仅本人及管理员', 'Author and administrators only');
+      return workspaceText(lang, text);
+    },
     navigate: (href: string) => router.push(`${lang === 'zh' ? '/zh' : ''}${workspaceHref(href)}`),
-  }), [lang, router]);
+  }), [lang, router, translate]);
   return <WorkspaceProvider host={host}>{children}</WorkspaceProvider>;
 }

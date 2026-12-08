@@ -16,7 +16,8 @@ suite('independent CubeRoot workspace',()=>{
   };
   const q=runner(sql);
   const service=createWorkspaceService(q, async run=>await sql.begin(tx=>run(runner(tx as unknown as typeof sql))) as never);
-  const admin:Identity={uid:1,isAdmin:true,name:'Owner'};
+  const admin:Identity={uid:1,isAdmin:true,name:'Admin'};
+  const root:Identity={uid:9,isAdmin:true,name:'Root'};
   const alice:Identity={uid:2,isAdmin:false,name:'Alice'};
   const bob:Identity={uid:3,isAdmin:false,name:'Bob'};
   const unassigned:Identity={uid:4,isAdmin:false,name:'Unassigned'};
@@ -26,24 +27,38 @@ suite('independent CubeRoot workspace',()=>{
     await q('CREATE SCHEMA workspace_fixture');await q('SET search_path TO workspace_fixture');
     await q('CREATE TABLE app_users(id BIGINT PRIMARY KEY,display_name TEXT,is_admin BOOLEAN,forum_banned BOOLEAN DEFAULT FALSE,merged_into_user_id BIGINT,wca_id TEXT,avatar_url TEXT,avatar_source TEXT,avatar_preset TEXT)');
     await q("INSERT INTO app_users(id,display_name,is_admin) VALUES (1,'Owner',TRUE),(2,'Alice',FALSE),(3,'Bob',FALSE),(4,'Unassigned',FALSE)");
+    await q('INSERT INTO app_users(id,display_name,is_admin,wca_id) VALUES (9,?,FALSE,?)',[root.name,ADMIN_WCA_IDS[0]]);
     await sql.unsafe(readFileSync(new URL('../migrations/0217_role_preview.sql',import.meta.url),'utf8'));
     await sql.unsafe(readFileSync(new URL('../migrations/0273_dev_preview_requests.sql',import.meta.url),'utf8'));
     await sql.unsafe(readFileSync(new URL('../migrations/0281_workspace.sql',import.meta.url),'utf8'));
     await sql.unsafe(readFileSync(new URL('../migrations/0282_workspace_account_deletion.sql',import.meta.url),'utf8'));
     await sql.unsafe(readFileSync(new URL('../migrations/0284_workspace_admin_access.sql',import.meta.url),'utf8'));
-    for (const file of ['0291_workspace_checklists','0292_workspace_schedules','0293_workspace_remove_checklist_categories','0332_workspace_remove_projects','0337_workspace_checklist_sections','0338_workspace_announcement', '0340_workspace_member_requests', '0389_workspace_communication', '0390_workspace_announcement_pins', '0392_workspace_message_images', '0394_workspace_daily_goals']) await sql.unsafe(readFileSync(new URL('../migrations/'+file+'.sql',import.meta.url),'utf8'));
+    for (const file of ['0291_workspace_checklists','0292_workspace_schedules','0293_workspace_remove_checklist_categories','0332_workspace_remove_projects','0337_workspace_checklist_sections','0338_workspace_announcement', '0340_workspace_member_requests', '0389_workspace_communication', '0390_workspace_announcement_pins', '0392_workspace_message_images', '0393_workspace_employee_role', '0394_workspace_daily_goals']) await sql.unsafe(readFileSync(new URL('../migrations/'+file+'.sql',import.meta.url),'utf8'));
     // A separate application's account record is not in CubeRoot app_users.
     await q('CREATE SCHEMA other_application');await q('CREATE TABLE other_application.employees(id INT PRIMARY KEY,name TEXT)');await q("INSERT INTO other_application.employees VALUES (99,'External employee')");
-    aliceId=(await service.post(admin,'member',{userId:2,name:'Alice',role:'member',active:true})).id as number;
-    bobId=(await service.post(admin,'member',{userId:3,name:'Bob',role:'member',active:true})).id as number;
+    aliceId=(await service.post(root,'member',{userId:2,name:'Alice',role:'member',active:true})).id as number;
+    bobId=(await service.post(root,'member',{userId:3,name:'Bob',role:'member',active:true})).id as number;
+  });
+  it('keeps role-test administrators out of the employee roster and orders enabled members first', async () => {
+    await q("INSERT INTO app_users(id,display_name,is_admin) VALUES (88004,'Role test: admin',TRUE),(88005,'Disabled employee',FALSE)");
+    await q("INSERT INTO role_preview_profiles(actor_user_id,role,user_id) VALUES (1,'admin',88004)");
+    await q("INSERT INTO workspace_members(user_id,name,role,active,admin_access) VALUES (88004,'Role test: admin','member',FALSE,TRUE),(88005,'Disabled employee','member',FALSE,FALSE)");
+    const result = await service.get(root, 'members', new URLSearchParams()) as {members: {userId: number; active: boolean}[]};
+    expect(result.members.map(member => member.userId)).not.toContain(88004);
+    expect(result.members.at(-1)).toMatchObject({userId:88005, active:false});
+    expect(await q('SELECT admin_access FROM workspace_members WHERE user_id=88004')).toEqual([{admin_access:false}]);
+    const session = await service.get(admin, 'session', new URLSearchParams()) as {directory: {name: string}[]};
+    expect(session.directory.map(member => member.name)).not.toContain('Role test: admin');
+    await expect(service.post(root, 'member', {userId:88004,name:'Test',role:'member',active:true})).rejects.toMatchObject({status:404});
+    await q('DELETE FROM workspace_members WHERE user_id IN (88004,88005)');
+    await q('DELETE FROM app_users WHERE id IN (88004,88005)');
   });
   afterAll(async()=>{await q('DROP SCHEMA workspace_fixture CASCADE');await q('DROP SCHEMA other_application CASCADE');await sql.end();});
-  it('lets signed-in applicants request access and only administrators review it', async () => {
+  it('lets signed-in applicants request access and only super administrators review it', async () => {
     const applicant: Identity = {uid: 88002, isAdmin: false, name: 'Untrusted token name'};
-    const reviewer: Identity = {uid: 88003, isAdmin: true, name: 'Reviewer'};
-    await q("INSERT INTO app_users(id,display_name,is_admin) VALUES (88002,'New colleague',FALSE),(88003,'Reviewer',TRUE)");
+    await q("INSERT INTO app_users(id,display_name,is_admin) VALUES (88002,'New colleague',FALSE)");
     const get = (identity: Identity, action: string) => service.get(identity, action, new URLSearchParams());
-    const pending = async () => (await get(reviewer, 'member-requests') as {requests: {id: string; userId: string; name: string}[]}).requests;
+    const pending = async () => (await get(root, 'member-requests') as {requests: {id: string; userId: string; name: string}[]}).requests;
     expect(await get(applicant, 'member-request')).toEqual({status:'none'});
     await expect(get({...applicant, uid:99}, 'member-request')).rejects.toMatchObject({status:401});
     await expect(get(applicant, 'session')).rejects.toMatchObject({status:403});
@@ -55,21 +70,22 @@ suite('independent CubeRoot workspace',()=>{
     expect(await pending()).toEqual([request]);
     await expect(get(applicant, 'session')).rejects.toMatchObject({status:403});
     await expect(get(alice, 'member-requests')).rejects.toMatchObject({status:403});
+    await expect(get(admin, 'member-requests')).rejects.toMatchObject({status:403});
+    await expect(service.post(admin, 'member-request-decision', {id:request.id, decision:'approved'})).rejects.toMatchObject({status:403});
     await expect(service.post(alice, 'member-request-decision', {id:request.id, decision:'approved'})).rejects.toMatchObject({status:403});
-    await service.post(reviewer, 'member-request-decision', {id:request.id, decision:'rejected'});
+    await service.post(root, 'member-request-decision', {id:request.id, decision:'rejected'});
     expect(await get(applicant, 'member-request')).toEqual({status:'rejected'});
     await service.post(applicant, 'member-request', {});
     const [retry] = await pending();
     expect(retry.id).not.toBe(request.id);
-    await expect(service.post(reviewer, 'member-request-decision', {id:request.id, decision:'approved'})).rejects.toMatchObject({status:409});
-    await service.post(reviewer, 'member-request-decision', {id:retry.id, decision:'approved', role:'manager'});
+    await expect(service.post(root, 'member-request-decision', {id:request.id, decision:'approved'})).rejects.toMatchObject({status:409});
+    await service.post(root, 'member-request-decision', {id:retry.id, decision:'approved', role:'manager'});
     expect(await get(applicant, 'session')).toMatchObject({actor:{kind:'staff', role:'member', name:'New colleague'}});
     expect(await get(applicant, 'member-request')).toEqual({status:'enabled'});
     expect(await pending()).toEqual([]);
     expect(await q('SELECT action FROM workspace_audit WHERE target=?', [retry.id])).toEqual([{action:'member-request.approved'}]);
     await q('DELETE FROM app_users WHERE id=?', [applicant.uid]);
     expect(await q('SELECT id FROM workspace_member_requests WHERE user_id=?', [applicant.uid])).toEqual([]);
-    await q('DELETE FROM app_users WHERE id=?', [reviewer.uid]);
   });
   it('shares announcements between administrators and rejects other readers, stale writes and invalid input', async () => {
     await q("INSERT INTO app_users(id,display_name,is_admin) VALUES (88001,'Second admin',TRUE)");
@@ -215,24 +231,32 @@ suite('independent CubeRoot workspace',()=>{
     await expect(get(unassigned)).rejects.toMatchObject({status:403});
   });
   it('keeps existing WCA administrator access without a duplicate employee grant',async()=>{
-    await q('UPDATE app_users SET wca_id=?,is_admin=FALSE WHERE id=1',[[...ADMIN_WCA_IDS][0]]);
-    expect(await service.get(admin,'session',new URLSearchParams())).toHaveProperty('actor.kind','admin');
-    await q('UPDATE app_users SET wca_id=NULL,is_admin=TRUE WHERE id=1');
+    expect(await service.get(root,'session',new URLSearchParams())).toHaveProperty('actor.kind','admin');
+    expect(await q('SELECT active,admin_access FROM workspace_members WHERE user_id=9')).toEqual([{active:false,admin_access:true}]);
   });
   it('automatically grants all admins a stable employee identity while retaining management',async()=>{
-    await q("INSERT INTO app_users(id,display_name,is_admin,wca_id) VALUES (5,'WCA admin',FALSE,?),(6,'DB admin',TRUE,NULL)",[[...ADMIN_WCA_IDS][0]]);
+    await q("INSERT INTO app_users(id,display_name,is_admin,wca_id) VALUES (5,'Temporary admin',TRUE,NULL),(6,'DB admin',TRUE,NULL)");
     const session=await service.get(admin,'session',new URLSearchParams()) as {actor:{kind:string};employee:{id:number}};
     const again=await service.get(admin,'session',new URLSearchParams()) as typeof session;
     expect(again.employee.id).toBe(session.employee.id);
-    expect(await q('SELECT user_id::int AS uid FROM workspace_members WHERE admin_access ORDER BY user_id')).toEqual([{uid:1},{uid:5},{uid:6}]);
+    expect(await q('SELECT user_id::int AS uid FROM workspace_members WHERE admin_access ORDER BY user_id')).toEqual([{uid:1},{uid:5},{uid:6},{uid:9}]);
     const id=randomUUID();await service.post(admin,'report',{...input(id),progress:'Admin work'});
     expect(await service.get(admin,'detail',new URLSearchParams({id}))).toMatchObject({report:{memberId:session.employee.id},revisions:[{version:1}]});
     await expect(service.get({uid:6,isAdmin:true,name:'DB admin'},'detail',new URLSearchParams({id}))).rejects.toMatchObject({status:404});
     await service.post(admin,'report',{...input(id,'submitted'),version:1,progress:'Admin work'});
     expect(await service.get(admin,'reports',new URLSearchParams({mine:'true'}))).toMatchObject({reports:[{id}]});
     await expect(service.post({uid:6,isAdmin:true,name:'DB admin'},'report',{...input(id,'submitted'),version:2})).rejects.toMatchObject({status:403});
+    const employeeGrant = {userId:5,name:'Explicit',role:'member',active:true};
+    await expect(service.get(admin, 'members', new URLSearchParams())).rejects.toMatchObject({status:403});
+    await expect(service.post(admin,'member',{...employeeGrant,userId:alice.uid})).rejects.toMatchObject({status:403});
+    expect(await service.get(root, 'members', new URLSearchParams())).toMatchObject({canManageAdmins:true, members:expect.arrayContaining([
+      expect.objectContaining({userId:9,isRootAdmin:true,adminAccess:true,employeeAccess:false}),
+      expect.objectContaining({userId:6,isRootAdmin:false,adminAccess:true,employeeAccess:false}),
+    ])});
+    await expect(service.post(admin,'member',employeeGrant)).rejects.toMatchObject({status:403});
+    await expect(service.post(admin,'member',{...employeeGrant,userId:6})).rejects.toMatchObject({status:403});
     // Derived access disappears with administrator status; explicit grants survive.
-    await service.post(admin,'member',{userId:5,name:'Explicit',role:'member',active:true});
+    await service.post(root,'member',employeeGrant);
     await q('UPDATE app_users SET is_admin=FALSE,wca_id=NULL WHERE id IN (5,6)');
     await expect(service.get({uid:6,isAdmin:true,name:'Former'},'session',new URLSearchParams())).rejects.toMatchObject({status:403});
     expect(await service.get({uid:5,isAdmin:true,name:'Former'},'session',new URLSearchParams())).toHaveProperty('actor.kind','staff');
@@ -243,6 +267,24 @@ suite('independent CubeRoot workspace',()=>{
     await expect(service.get({uid:99,isAdmin:true,name:'External'},'session',new URLSearchParams())).rejects.toMatchObject({status:401});
     await expect(service.post(alice,'member',{userId:4,name:'Other',role:'manager',active:true})).rejects.toMatchObject({status:403});
     expect(await q('SELECT * FROM other_application.employees')).toEqual([{id:99,name:'External employee'}]);
+  });
+  it('switches a site administrator to active employee without losing workspace history', async () => {
+    const formerAdmin: Identity = { uid: 88006, isAdmin: true, name: 'Site administrator' };
+    await q('INSERT INTO app_users(id,display_name,is_admin) VALUES (?,?,TRUE)', [formerAdmin.uid, formerAdmin.name]);
+    const session = await service.get(formerAdmin, 'session', new URLSearchParams()) as { employee: { id: number } };
+    const memberId = session.employee.id;
+    const reportId = randomUUID();
+    await service.post(formerAdmin, 'report', input(reportId));
+    const change = { userId: formerAdmin.uid, role: 'member' };
+    await expect(service.post(admin, 'member-role', change)).rejects.toMatchObject({ status: 403 });
+    await expect(service.post(root, 'member-role', { ...change, userId: root.uid })).rejects.toMatchObject({ status: 409 });
+    expect(await service.post(root, 'member-role', change)).toEqual({ id: memberId });
+    expect(await service.post(root, 'member-role', change)).toEqual({ id: memberId });
+    expect(await q('SELECT is_admin FROM app_users WHERE id=?', [formerAdmin.uid])).toEqual([{ is_admin: false }]);
+    expect(await service.get(formerAdmin, 'session', new URLSearchParams())).toMatchObject({ actor: { id: memberId, kind: 'staff', role: 'member' } });
+    expect(await service.get(formerAdmin, 'detail', new URLSearchParams({ id: reportId }))).toMatchObject({ report: { id: reportId, memberId } });
+    await expect(service.get(formerAdmin, 'members', new URLSearchParams())).rejects.toMatchObject({ status: 403 });
+    expect(await q("SELECT actor FROM workspace_audit WHERE action='member.admin-to-employee' AND target=?", [String(memberId)])).toEqual([{actor: 'admin:9'}]);
   });
   it('resolves existing admin reports, directories and both comment identities from the current account',async()=>{
     const user:Identity={uid:7,isAdmin:true,name:'尾号5007'};
@@ -262,7 +304,7 @@ suite('independent CubeRoot workspace',()=>{
         expect(await service.get(reader,'detail',new URLSearchParams({id}))).toMatchObject({report:{name:currentName},comments:expect.arrayContaining([{id:adminComment,name:currentName,body:'Admin comment',createdAt:expect.any(Number)},{id:staffComment,name:currentName,body:'Staff comment',createdAt:expect.any(Number)}])});
       }
       expect(await service.get(user,'session',new URLSearchParams())).toMatchObject({actor:{name:currentName},employee:{id:session.employee.id,name:currentName}});
-      expect(await service.get(admin,'members',new URLSearchParams())).toMatchObject({members:expect.arrayContaining([expect.objectContaining({userId:7,name:currentName})])});
+      expect(await service.get(root,'members',new URLSearchParams())).toMatchObject({members:expect.arrayContaining([expect.objectContaining({userId:7,name:currentName})])});
     }
     // No profile copying or history rewriting is required to repair old records.
     expect(await q('SELECT name FROM workspace_members WHERE user_id=7')).toEqual([{name:'尾号5007'}]);
@@ -275,7 +317,7 @@ suite('independent CubeRoot workspace',()=>{
   it('retains explicit employee names through account renames and temporary admin access',async()=>{
     const user:Identity={uid:8,isAdmin:false,name:'Account nickname'};
     await q("INSERT INTO app_users(id,display_name,is_admin) VALUES (8,'Account nickname',FALSE)");
-    const member=await service.post(admin,'member',{userId:8,name:'Work name',role:'member',active:true});
+    const member=await service.post(root,'member',{userId:8,name:'Work name',role:'member',active:true});
     const id=randomUUID();await service.post(user,'report',{...input(id,'submitted'),progress:'Employee identity regression'});
     await service.post(user,'comment',{id:randomUUID(),reportId:id,body:'Employee comment'});
     await q("UPDATE app_users SET display_name='New account name' WHERE id=8");
@@ -299,8 +341,6 @@ suite('independent CubeRoot workspace',()=>{
     await expect(service.post(alice,'report',{...input(report,'submitted'),version:1})).rejects.toMatchObject({status:409});
   });
   it('allows only the database-verified super administrator to manage other authors, drafts and submitted records',async()=>{
-    const root:Identity={uid:9,isAdmin:true,name:'Root'};
-    await q('INSERT INTO app_users(id,display_name,is_admin,wca_id) VALUES (9,?,FALSE,?)',['Root',ADMIN_WCA_IDS[0]]);
     expect(await service.get(root,'session',new URLSearchParams())).toMatchObject({actor:{canManageReports:true},employee:{canManageReports:true}});
     expect(await service.get(admin,'session',new URLSearchParams())).toMatchObject({actor:{canManageReports:false}});
     const id=randomUUID();const draft={...input(id),memberId:bobId,workDate:'2026-10-18',progress:'Delegated draft'};
@@ -333,7 +373,6 @@ suite('independent CubeRoot workspace',()=>{
     expect(await q("SELECT actor,action FROM workspace_audit WHERE target=? AND action='report.delete'",[id])).toEqual([{actor:'admin:9',action:'report.delete'}]);
     await expect(service.post(root,'report',revised)).rejects.toMatchObject({status:409});
     await expect(service.get(root,'detail',new URLSearchParams({id}))).rejects.toMatchObject({status:404});
-    await q('DELETE FROM app_users WHERE id=9');
   });
   it('allows authors to edit and delete their own submitted records with version checks',async()=>{
     const id=randomUUID();const draft={...input(id,'submitted'),workDate:'2026-10-16',progress:'Author work'};
@@ -354,11 +393,11 @@ suite('independent CubeRoot workspace',()=>{
     await expect(service.get(admin,'projects',new URLSearchParams())).rejects.toMatchObject({status:404});
     await expect(service.post(admin,'project',{})).rejects.toMatchObject({status:404});
     expect(await service.get(bob,'reports',new URLSearchParams({search:'Delivered'}))).toMatchObject({reports:expect.arrayContaining([expect.objectContaining({id:report})])});
-    await service.post(admin,'member',{userId:2,name:'Alice',role:'member',active:false});
+    await service.post(root,'member',{userId:2,name:'Alice',role:'member',active:false});
     await expect(service.get(alice,'session',new URLSearchParams())).rejects.toMatchObject({status:403});
   });
   it('deletes private drafts and credentials while retaining anonymous submitted team history',async()=>{
-    await service.post(admin,'member',{userId:2,name:'Alice',role:'member',active:true});
+    await service.post(root,'member',{userId:2,name:'Alice',role:'member',active:true});
     const draft=randomUUID();await service.post(alice,'report',{...input(draft),});
     await q('DELETE FROM app_users WHERE id=2');
     expect(await q('SELECT id FROM workspace_reports WHERE id=?',[draft])).toEqual([]);

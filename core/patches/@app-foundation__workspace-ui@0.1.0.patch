@@ -147,11 +147,12 @@ index b4d4c035327e800b7348f73ed14e4ab225eeb80e..4d7d60a4d0a48ef00ad8534334027f48
 -    projects: StaffProject[];
 -};
 diff --git a/dist/host.d.ts b/dist/host.d.ts
-index ec499c713c06d24646870d6e16c81252a593323d..50dd20217bd0e4518c959c03b824cc5ed249695a 100644
+index ec499c713c06d24646870d6e16c81252a593323d..26d85b4e9b28f8958b7e440690ea9f74eac23ea9 100644
 --- a/dist/host.d.ts
 +++ b/dist/host.d.ts
-@@ -1,16 +1,40 @@
+@@ -1,16 +1,42 @@
  import { type ComponentType, type ReactNode, type AnchorHTMLAttributes, type ButtonHTMLAttributes } from "react";
++import type { WorkReport } from "./contract";
  export type WorkspaceApi = <T>(action: string, body?: unknown) => Promise<T>;
 +export type WorkspaceAction = "add" | "save" | "edit" | "delete" | "cancel" | "reload" | "filter" | "copy" | "settings" | "previous" | "next" | "send";
 +export type WorkspaceButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
@@ -191,6 +192,7 @@ index ec499c713c06d24646870d6e16c81252a593323d..50dd20217bd0e4518c959c03b824cc5e
 +    Button: ComponentType<WorkspaceButtonProps>;
 +    Dialog?: ComponentType<WorkspaceDialogProps>;
 +    DateInput?: ComponentType<WorkspaceDateProps>;
++    fixedNewReportVisibility?: WorkReport["visibility"];
 +    /** Presentation only: persisted names and editor values remain unchanged. */
 +    formatName?: (name: string) => string;
      t: (text: string) => string;
@@ -303,7 +305,7 @@ index 26a3c352bb56da7799ab3a17921352aa8e81a618..bc461523b5ba386cd17b07d339ba845e
 -    directory: MemberDirectory;
 -}): import("react/jsx-runtime").JSX.Element;
 diff --git a/dist/panels.js b/dist/panels.js
-index 2a118e5869ae24647192c6c3c63f065c1147c7f8..5786f2d90f8516f2af030ca17b9519b7ed172c8c 100644
+index 2a118e5869ae24647192c6c3c63f065c1147c7f8..48975e0a9e4b780ce8f072279da7faaa74e65ac4 100644
 --- a/dist/panels.js
 +++ b/dist/panels.js
 @@ -4,63 +4,56 @@ Object.defineProperty(exports, "__esModule", { value: true });
@@ -316,12 +318,13 @@ index 2a118e5869ae24647192c6c3c63f065c1147c7f8..5786f2d90f8516f2af030ca17b9519b7
  const host_1 = require("./host");
  const client_1 = require("./client");
 -function ReportEditor({ report, onSaved }) {
-+function ReportEditor({ report, actor, directory = [], onSaved }) {
-     const { api, Link, Button, t } = (0, host_1.useWorkspace)();
+-    const { api, Link, Button, t } = (0, host_1.useWorkspace)();
 -    const { navigate } = (0, host_1.useWorkspace)();
 -    const projects = (0, client_1.useResource)("projects");
 -    const [projectId, setProjectId] = (0, react_1.useState)(report?.projectId ?? "");
-+    const { navigate, formatName = name => name } = (0, host_1.useWorkspace)();
++function ReportEditor({ report, actor, directory = [], onSaved }) {
++    const { api, Button, t, navigate, formatName = name => name, fixedNewReportVisibility } = (0, host_1.useWorkspace)();
++    const fixedVisibility = report?.status === "submitted" ? undefined : fixedNewReportVisibility;
 +    const manage = actor?.canManageReports === true;
      const newId = (0, react_1.useRef)(undefined);
      (0, react_1.useEffect)(() => { if (!report)
@@ -350,12 +353,12 @@ index 2a118e5869ae24647192c6c3c63f065c1147c7f8..5786f2d90f8516f2af030ca17b9519b7
 +                const saved = await api("report", { id: report?.id ?? newId.current, version: report?.version ?? 0,
 +                    ...(!report && manage ? { memberId: Number((0, client_1.value)(data, "memberId")) } : {}),
 +                    workDate, startHour: startHour === "" ? null : Number(startHour), endHour: endHour === "" ? null : Number(endHour), progress: (0, client_1.value)(data, "progress"), resultUrl: report?.resultUrl ?? "", help: report?.help ?? "", next: report?.next ?? "",
-+                    visibility: report?.status === "submitted" && !manage ? report.visibility : (0, client_1.value)(data, "visibility"), status: report?.status === "submitted" && !manage ? "submitted" : button });
++                    visibility: report?.status === "submitted" && !manage ? report.visibility : fixedVisibility ?? (0, client_1.value)(data, "visibility"), status: report?.status === "submitted" && !manage ? "submitted" : button });
 +                if (onSaved)
 +                    onSaved();
 +                else
 +                    navigate(`/workspace/updates/${saved.id}`);
-+            }, children: [!report && manage && (0, jsx_runtime_1.jsx)(client_1.Field, { label: t("成员"), children: (0, jsx_runtime_1.jsx)("select", { name: "memberId", required: true, defaultValue: actor?.id, children: directory.map(member => (0, jsx_runtime_1.jsx)("option", { value: member.id, children: formatName(member.name) }, member.id)) }) }), (0, jsx_runtime_1.jsx)("div", { className: "staff-form-row", children: (0, jsx_runtime_1.jsx)(client_1.Field, { label: t("提交后谁可以看"), children: (0, jsx_runtime_1.jsxs)("select", { name: "visibility", defaultValue: report?.visibility ?? "company", disabled: report?.status === "submitted" && !manage, children: [(0, jsx_runtime_1.jsx)("option", { value: "company", children: t("公司全员") }), (0, jsx_runtime_1.jsx)("option", { value: "managers", children: t("本人、负责人及管理员") })] }) }) }), (0, jsx_runtime_1.jsxs)("div", { className: "staff-form-row staff-work-hours", children: [(0, jsx_runtime_1.jsx)(client_1.Field, { width: "date", label: t("工作日期"), children: (0, jsx_runtime_1.jsx)(client_1.DateControl, { name: "workDate", value: workDate, onChange: setWorkDate, readOnly: Boolean(report) && !manage, required: true }) }), (0, jsx_runtime_1.jsx)(client_1.Field, { width: "short", label: t("开始时间"), children: (0, jsx_runtime_1.jsxs)("select", { name: "startHour", value: startHour, onChange: e => setStartHour(e.target.value), children: [(0, jsx_runtime_1.jsx)("option", { value: "", children: t("选择小时") }), Array.from({ length: 24 }, (_, hour) => (0, jsx_runtime_1.jsxs)("option", { value: hour, children: [hour, ":00"] }, hour))] }) }), (0, jsx_runtime_1.jsx)(client_1.Field, { width: "short", label: t("结束时间"), children: (0, jsx_runtime_1.jsxs)("select", { name: "endHour", value: endHour, onChange: e => setEndHour(e.target.value), children: [(0, jsx_runtime_1.jsx)("option", { value: "", children: t("选择小时") }), Array.from({ length: 24 }, (_, i) => i + 1).map(hour => (0, jsx_runtime_1.jsxs)("option", { value: hour, children: [hour, ":00"] }, hour))] }) })] }), (0, jsx_runtime_1.jsx)(client_1.Field, { label: t("今日进展"), children: (0, jsx_runtime_1.jsx)("textarea", { name: "progress", rows: 5, maxLength: 5000, defaultValue: report?.progress, placeholder: t("完成了什么，取得了什么结果？") }) }), (0, jsx_runtime_1.jsxs)("div", { className: "staff-actions staff-form-actions", children: [(report?.status !== "submitted" || manage) && (0, jsx_runtime_1.jsx)(Button, { action: "save", iconOnly: false, variant: "secondary", type: "submit", value: "draft", children: t("保存草稿") }), (0, jsx_runtime_1.jsx)(Button, { action: report?.status === "submitted" ? "save" : "send", iconOnly: false, type: "submit", value: "submitted", children: report?.status === "submitted" ? t("保存修改") : t("提交工作") })] }), report?.status === "submitted" && !manage && (0, jsx_runtime_1.jsx)("p", { className: "staff-muted", children: t("已提交记录保留原可见范围，修改会留下历史版本。") })] }) });
++            }, children: [!report && manage && (0, jsx_runtime_1.jsx)(client_1.Field, { label: t("成员"), children: (0, jsx_runtime_1.jsx)("select", { name: "memberId", required: true, defaultValue: actor?.id, children: directory.map(member => (0, jsx_runtime_1.jsx)("option", { value: member.id, children: formatName(member.name) }, member.id)) }) }), !fixedVisibility && (0, jsx_runtime_1.jsx)("div", { className: "staff-form-row", children: (0, jsx_runtime_1.jsx)(client_1.Field, { label: t("提交后谁可以看"), children: (0, jsx_runtime_1.jsxs)("select", { name: "visibility", defaultValue: report?.visibility ?? "company", disabled: report?.status === "submitted" && !manage, children: [(0, jsx_runtime_1.jsx)("option", { value: "company", children: t("公司全员") }), (0, jsx_runtime_1.jsx)("option", { value: "managers", children: t("本人、负责人及管理员") })] }) }) }), (0, jsx_runtime_1.jsxs)("div", { className: "staff-form-row staff-work-hours", children: [(0, jsx_runtime_1.jsx)(client_1.Field, { width: "date", label: t("工作日期"), children: (0, jsx_runtime_1.jsx)(client_1.DateControl, { name: "workDate", value: workDate, onChange: setWorkDate, readOnly: Boolean(report) && !manage, required: true }) }), (0, jsx_runtime_1.jsx)(client_1.Field, { width: "short", label: t("开始时间"), children: (0, jsx_runtime_1.jsxs)("select", { name: "startHour", value: startHour, onChange: e => setStartHour(e.target.value), children: [(0, jsx_runtime_1.jsx)("option", { value: "", children: t("选择小时") }), Array.from({ length: 24 }, (_, hour) => (0, jsx_runtime_1.jsxs)("option", { value: hour, children: [hour, ":00"] }, hour))] }) }), (0, jsx_runtime_1.jsx)(client_1.Field, { width: "short", label: t("结束时间"), children: (0, jsx_runtime_1.jsxs)("select", { name: "endHour", value: endHour, onChange: e => setEndHour(e.target.value), children: [(0, jsx_runtime_1.jsx)("option", { value: "", children: t("选择小时") }), Array.from({ length: 24 }, (_, i) => i + 1).map(hour => (0, jsx_runtime_1.jsxs)("option", { value: hour, children: [hour, ":00"] }, hour))] }) })] }), (0, jsx_runtime_1.jsx)(client_1.Field, { label: t("今日进展"), children: (0, jsx_runtime_1.jsx)("textarea", { name: "progress", rows: 5, maxLength: 5000, defaultValue: report?.progress, placeholder: t("完成了什么，取得了什么结果？") }) }), (0, jsx_runtime_1.jsxs)("div", { className: "staff-actions staff-form-actions", children: [(report?.status !== "submitted" || manage) && (0, jsx_runtime_1.jsx)(Button, { action: "save", iconOnly: false, variant: "secondary", type: "submit", value: "draft", children: t("保存草稿") }), (0, jsx_runtime_1.jsx)(Button, { action: report?.status === "submitted" ? "save" : "send", iconOnly: false, type: "submit", value: "submitted", children: report?.status === "submitted" ? t("保存修改") : t("提交工作") })] }), report?.status === "submitted" && !manage && (0, jsx_runtime_1.jsx)("p", { className: "staff-muted", children: t("已提交记录保留原可见范围，修改会留下历史版本。") })] }) });
  }
 -function Reports({ directory, mine = false }) {
 -    const { api, Link, Button, t } = (0, host_1.useWorkspace)();
@@ -500,12 +503,13 @@ index 17582ae10f2315e79ac75465eaaebf713e1da10a..14bcdcb9dcb75530cf6ef8efa2c0dfb3
 -export type StaffProject = { id: string; name: string; url: string; active: boolean; version: number; createdAt: number; memberIds: number[] };
 -export type ProjectList = { projects: StaffProject[] };
 diff --git a/src/host.tsx b/src/host.tsx
-index 72de41233ebddb139f9b27849b4eba2225b51b87..96a18908f650ce97105167166313cb83572d915e 100644
+index 72de41233ebddb139f9b27849b4eba2225b51b87..1e451c2ef1cfd842435385531938e575714d8f20 100644
 --- a/src/host.tsx
 +++ b/src/host.tsx
-@@ -1,11 +1,19 @@
+@@ -1,11 +1,21 @@
  "use client";
  import { createContext, useContext, type ComponentType, type ReactNode, type AnchorHTMLAttributes, type ButtonHTMLAttributes } from "react";
++import type { WorkReport } from "./contract";
  export type WorkspaceApi = <T>(action: string, body?: unknown) => Promise<T>;
 +export type WorkspaceAction = "add" | "save" | "edit" | "delete" | "cancel" | "reload" | "filter" | "copy" | "settings" | "previous" | "next" | "send";
 +export type WorkspaceButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { children: ReactNode; variant?: "secondary"; size?: "sm"; action?: WorkspaceAction; iconOnly?: boolean };
@@ -519,6 +523,7 @@ index 72de41233ebddb139f9b27849b4eba2225b51b87..96a18908f650ce97105167166313cb83
 +  Button: ComponentType<WorkspaceButtonProps>;
 +  Dialog?: ComponentType<WorkspaceDialogProps>;
 +  DateInput?: ComponentType<WorkspaceDateProps>;
++  fixedNewReportVisibility?: WorkReport["visibility"];
 +  /** Presentation only: persisted names and editor values remain unchanged. */
 +  formatName?: (name: string) => string;
    t: (text: string) => string;
@@ -600,7 +605,7 @@ index 5fc4e9791e41cca4db0fcbd3f4c9dc41135d229a..0d281ac83bca0f5896ada8ea4485a93a
    "重新加载": "Reload",
    "操作失败": "Operation failed",
 diff --git a/src/panels.tsx b/src/panels.tsx
-index 377c241ead98ceccf1d09a8b5a5979887a7060dc..9135b6b1af88d2478cf7dc556dc9671683049276 100644
+index 377c241ead98ceccf1d09a8b5a5979887a7060dc..08f40287f0c424629c3148ba093cd45807064d46 100644
 --- a/src/panels.tsx
 +++ b/src/panels.tsx
 @@ -1,121 +1,100 @@
@@ -611,14 +616,15 @@ index 377c241ead98ceccf1d09a8b5a5979887a7060dc..9135b6b1af88d2478cf7dc556dc96716
 -import { useResource, Form, Field, ErrorNotice, value, dateTime, today } from "./client";
 -import type { ReportDetail, StaffActor, WorkReport, MemberDirectory, ProjectList, StaffProject } from "./contract";
 -export function ReportEditor({ report, onSaved }: { report?: WorkReport; onSaved?: () => void }) {
-+import { useResource, Form, Field, ErrorNotice, EditorDialog, DateControl, value, dateTime, today } from "./client";
-+import type { ReportDetail, StaffActor, WorkReport, MemberDirectory } from "./contract";
-+export function ReportEditor({ report, actor, directory = [], onSaved }: { report?: WorkReport; actor?: StaffActor; directory?: MemberDirectory; onSaved?: () => void }) {
-   const { api, Link, Button, t } = useWorkspace();
+-  const { api, Link, Button, t } = useWorkspace();
 -  const { navigate } = useWorkspace();
 -  const projects = useResource<ProjectList>("projects");
 -  const [projectId, setProjectId] = useState(report?.projectId ?? "");
-+  const { navigate, formatName = name => name } = useWorkspace();
++import { useResource, Form, Field, ErrorNotice, EditorDialog, DateControl, value, dateTime, today } from "./client";
++import type { ReportDetail, StaffActor, WorkReport, MemberDirectory } from "./contract";
++export function ReportEditor({ report, actor, directory = [], onSaved }: { report?: WorkReport; actor?: StaffActor; directory?: MemberDirectory; onSaved?: () => void }) {
++  const { api, Button, t, navigate, formatName = name => name, fixedNewReportVisibility } = useWorkspace();
++  const fixedVisibility = report?.status === "submitted" ? undefined : fixedNewReportVisibility;
 +  const manage = actor?.canManageReports === true;
    const newId = useRef<string | undefined>(undefined);
    useEffect(() => { if (!report) setWorkDate(today()); }, [report]);
@@ -637,7 +643,7 @@ index 377c241ead98ceccf1d09a8b5a5979887a7060dc..9135b6b1af88d2478cf7dc556dc96716
 -        visibility: report?.status === "submitted" ? report.visibility : value(data, "visibility"), status: report?.status === "submitted" ? "submitted" : button });
 +        ...(!report && manage ? { memberId: Number(value(data, "memberId")) } : {}),
 +        workDate, startHour: startHour === "" ? null : Number(startHour), endHour: endHour === "" ? null : Number(endHour), progress: value(data, "progress"), resultUrl: report?.resultUrl ?? "", help: report?.help ?? "", next: report?.next ?? "",
-+        visibility: report?.status === "submitted" && !manage ? report.visibility : value(data, "visibility"), status: report?.status === "submitted" && !manage ? "submitted" : button });
++        visibility: report?.status === "submitted" && !manage ? report.visibility : fixedVisibility ?? value(data, "visibility"), status: report?.status === "submitted" && !manage ? "submitted" : button });
        if (onSaved) onSaved(); else navigate(`/workspace/updates/${saved.id}`);
      }}>
 -      <ErrorNotice error={projects.error} retry={projects.reload} />
@@ -645,8 +651,8 @@ index 377c241ead98ceccf1d09a8b5a5979887a7060dc..9135b6b1af88d2478cf7dc556dc96716
 -      <div className="staff-form-row"><Field label={t("工作日期")}><input type="date" name="workDate" value={workDate} onChange={e => setWorkDate(e.target.value)} readOnly={Boolean(report)} required /></Field>
 -        <Field label={t("提交后谁可以看")}><select name="visibility" defaultValue={report?.visibility ?? "company"} disabled={report?.status === "submitted"}><option value="company">{projectId ? t("项目成员") : t("公司全员")}</option><option value="managers">{projectId ? t("本人、项目内负责人及管理员") : t("本人、负责人及管理员")}</option></select></Field></div>
 +      {!report && manage && <Field label={t("成员")}><select name="memberId" required defaultValue={actor?.id}>{directory.map(member => <option key={member.id} value={member.id}>{formatName(member.name)}</option>)}</select></Field>}
-+      <div className="staff-form-row">
-+        <Field label={t("提交后谁可以看")}><select name="visibility" defaultValue={report?.visibility ?? "company"} disabled={report?.status === "submitted" && !manage}><option value="company">{t("公司全员")}</option><option value="managers">{t("本人、负责人及管理员")}</option></select></Field></div>
++      {!fixedVisibility && <div className="staff-form-row">
++        <Field label={t("提交后谁可以看")}><select name="visibility" defaultValue={report?.visibility ?? "company"} disabled={report?.status === "submitted" && !manage}><option value="company">{t("公司全员")}</option><option value="managers">{t("本人、负责人及管理员")}</option></select></Field></div>}
 +      <div className="staff-form-row staff-work-hours">
 +        <Field width="date" label={t("工作日期")}><DateControl name="workDate" value={workDate} onChange={setWorkDate} readOnly={Boolean(report) && !manage} required /></Field>
 +        <Field width="short" label={t("开始时间")}><select name="startHour" value={startHour} onChange={e => setStartHour(e.target.value)}><option value="">{t("选择小时")}</option>{Array.from({ length: 24 }, (_, hour) => <option key={hour} value={hour}>{hour}:00</option>)}</select></Field>

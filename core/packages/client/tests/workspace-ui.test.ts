@@ -16,10 +16,13 @@ import { WorkspaceButton, WorkspaceDialog } from '@/app/[lang]/workspace/Workspa
 import { DateInput } from '@/components/DateInput';
 import ScheduleTimeline from '@/app/[lang]/workspace/ScheduleTimeline';
 import ProjectTasks from '@/app/[lang]/workspace/ProjectTasks';
+import WorkspaceMembers from '@/app/[lang]/workspace/WorkspaceMembers';
+import { fetchAdminUsers, type AdminUsersResponse } from '@/lib/account-api';
 import InternshipFieldForm from '@/app/[lang]/workspace/InternshipFieldForm';
 import { completeInternshipFields, defaultInternshipSettlement, fillInternshipTemplate, internshipDailyRateCents, MONTHLY_PAYMENT_TIME, readInternshipTemplate } from '@/app/[lang]/workspace/contract-template-fields';
 
 vi.mock('@/hooks/useT', () => { const t = (_zh: string, en: string) => en; return { useT: () => t }; });
+vi.mock('@/lib/account-api', async importOriginal => ({ ...await importOriginal<object>(), fetchAdminUsers: vi.fn() }));
 let container: HTMLDivElement;
 let root: Root;
 let calls: { action: string; body: unknown }[];
@@ -70,7 +73,7 @@ beforeEach(() => {
   schedules = [{ id: 'schedule', name: 'Launch', version: 1, active: true, canEdit: true, tasks: [{ id: 'task', name: 'Build', group: 'Product', owner: '', start: '2026-12-30', end: '2027-01-02', progress: 50, kind: 'task' }] }];
 });
 afterEach(async () => { await act(async () => root.unmount()); container.remove(); });
-async function mount(node: ReactNode) { await act(async () => root.render(h(NuqsTestingAdapter, { hasMemory: true, children: h(WorkspaceProvider, { host, children: node }) }))); }
+async function mount(node: ReactNode, workspaceHost = host) { await act(async () => root.render(h(NuqsTestingAdapter, { hasMemory: true, children: h(WorkspaceProvider, { host: workspaceHost, children: node }) }))); }
 async function click(label: string) {
   const button = [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === label || button.getAttribute('aria-label') === label);
   expect(button, `Missing button: ${label}`).toBeDefined();
@@ -83,6 +86,56 @@ async function setInput(input: HTMLInputElement | HTMLSelectElement, value: stri
     input.dispatchEvent(new Event(input instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
   });
 }
+
+it.each([false, true])('orders enabled members first and edits administrators only for a super administrator (%s)', async canManageAdmins => {
+  const onSaved = vi.fn();
+  const common = { role: 'member', active: true, adminAccess: true, employeeAccess: false, isRootAdmin: false };
+  const records = [
+    { ...common, id: 1, userId: 101, name: 'Disabled', active: false, adminAccess: false },
+    { ...common, id: 2, userId: 102, name: 'Root', isRootAdmin: true },
+    { ...common, id: 3, userId: 103, name: 'Site admin' },
+  ];
+  const api: WorkspaceHost['api'] = async <T>(action: string, body?: unknown) => {
+    if (action === 'member-role') {
+      calls.push({action, body});
+      records[2] = { ...records[2], adminAccess: false, employeeAccess: true };
+      return { id: records[2].id } as T;
+    }
+    return (action === 'members' ? { members: records, canManageAdmins } : { requests: [] }) as T;
+  };
+  await act(async () => root.render(h(WorkspaceProvider, { host: { ...host, api }, children: h(WorkspaceMembers, { isSuperAdmin: canManageAdmins, onSaved }) })));
+  const names = () => [...container.querySelectorAll('.workspace-member-row h2')].map(node => node.textContent);
+  expect(names()).toEqual(['Root', 'Site admin', 'Disabled']);
+  expect(container.querySelectorAll('[aria-label="Edit administrator"]')).toHaveLength(canManageAdmins ? 1 : 0);
+  if (canManageAdmins) {
+    await click('Edit administrator');
+    const selector = container.querySelector<HTMLSelectElement>('dialog select[name="role"]')!;
+    expect(selector.value).toBe('admin');
+    expect(container.querySelector<HTMLButtonElement>('dialog button[type="submit"]')?.disabled).toBe(true);
+    await setInput(selector, 'member');
+    await click('Save');
+    expect(calls).toEqual([{action: 'member-role', body: {userId: 103, role: 'member'}}]);
+    expect(onSaved).toHaveBeenCalledOnce();
+    expect(container.querySelector('[aria-label="Edit administrator"]')).toBeNull();
+    expect([...container.querySelectorAll('.workspace-member-row')][1].textContent).toContain('EmployeeActive');
+  }
+});
+
+it('uses the site administrator list when workspace member permissions are from an older API', async () => {
+  const oldMember = { role: 'member', active: true, adminAccess: true };
+  const api: WorkspaceHost['api'] = async <T>(action: string) => (action === 'members' ? { members: [
+    { ...oldMember, id: 1, userId: 101, name: 'Root' },
+    { ...oldMember, id: 2, userId: 102, name: 'Administrator' },
+    { ...oldMember, id: 3, userId: 103, name: 'Unconfirmed' },
+  ] } : { requests: [] }) as T;
+  vi.mocked(fetchAdminUsers).mockResolvedValueOnce({ canManageAdmins: true, administrators: [
+    { id: 101, isRootAdmin: true }, { id: 102, isRootAdmin: false },
+  ] } as AdminUsersResponse);
+  await act(async () => root.render(h(WorkspaceProvider, { host: { ...host, api }, children: h(WorkspaceMembers, { isSuperAdmin: true, onSaved: vi.fn() }) })));
+  const rows = [...container.querySelectorAll('.workspace-member-row')];
+  expect(rows[0].textContent).toContain('Super administrator');
+  expect(rows.map(row => !!row.querySelector('[aria-label="Edit administrator"]'))).toEqual([false, true, false]);
+});
 
 it('shows separate project fee and bonus and confirms the bonus through acceptance', async () => {
   let task: ProjectTask = { id: crypto.randomUUID(), userId: 2, assignee: 'Employee', title: 'Release',
@@ -341,22 +394,42 @@ it('uses the installed patched report editor to submit integer hours and reject 
   expect(calls.at(-1)).toMatchObject({ action: 'report', body: { startHour: 9, endHour: 24, status: 'submitted', resultUrl: '', help: '', next: '' } });
 });
 
+it('submits new chat progress to the whole company without a visibility selector', async () => {
+  await mount(h(ReportEditor), { ...host, fixedNewReportVisibility: 'company' });
+  expect(container.querySelector('[name="visibility"]')).toBeNull();
+  await setInput(container.querySelector<HTMLSelectElement>('[name="startHour"]')!, '9');
+  await setInput(container.querySelector<HTMLSelectElement>('[name="endHour"]')!, '10');
+  await click('Submit report');
+  expect(calls.at(-1)).toMatchObject({ action: 'report', body: { visibility: 'company', status: 'submitted' } });
+});
+
+it('publishes a saved draft to the whole company without a visibility selector', async () => {
+  const report: WorkReport = {
+    id: 'draft', memberId: 1, name: 'Alex', workDate: '2026-10-27', startHour: 9, endHour: 18, progress: 'Shipped',
+    resultUrl: '', help: '', next: '', visibility: 'managers', status: 'draft', version: 2, createdAt: 1, updatedAt: 1,
+  };
+  await mount(h(ReportEditor, { report }), { ...host, fixedNewReportVisibility: 'company' });
+  expect(container.querySelector('[name="visibility"]')).toBeNull();
+  await click('Submit report');
+  expect(calls.at(-1)).toMatchObject({ action: 'report', body: { id: 'draft', visibility: 'company', status: 'submitted' } });
+});
+
 it('preserves historical optional report data when editing progress in the simplified form', async () => {
   const report: WorkReport = {
     id: 'report', memberId: 1, name: 'Alex', workDate: '2026-10-27', startHour: 9, endHour: 18, progress: 'Shipped',
     resultUrl: 'https://example.com/result', help: 'Review', next: 'Follow up',
-    visibility: 'company', status: 'submitted', version: 2, createdAt: 1, updatedAt: 1,
+    visibility: 'managers', status: 'submitted', version: 2, createdAt: 1, updatedAt: 1,
   };
-  await mount(h(ReportEditor, { report }));
+  await mount(h(ReportEditor, { report }), { ...host, fixedNewReportVisibility: 'company' });
   expect(container.querySelector('[name="resultUrl"], [name="help"], [name="next"]')).toBeNull();
   await click('Save changes');
   expect(calls.at(-1)).toMatchObject({ action: 'report', body: {
-    id: report.id, version: 2, resultUrl: report.resultUrl, help: report.help, next: report.next,
+    id: report.id, version: 2, visibility: 'managers', resultUrl: report.resultUrl, help: report.help, next: report.next,
   } });
 });
 
 it('keeps the timeline mounted while editing and restores focus on a clean close', async () => {
-  await mount(h(Schedules, { actor: { kind: 'staff', id: 1, role: 'manager', name: 'Manager' } }));
+  await mount(h(Schedules, { actor: { kind: 'admin', id: 1, role: 'admin', name: 'Administrator' } }));
   const bar = container.querySelector<HTMLButtonElement>('.workspace-gantt-bar')!;
   bar.focus();
   await act(async () => bar.click());
@@ -371,7 +444,7 @@ it('keeps the timeline mounted while editing and restores focus on a clean close
 
 it('keeps failed edits and asks before discarding unsaved input', async () => {
   rejectSave = true;
-  await mount(h(Schedules, { actor: { kind: 'staff', id: 1, role: 'manager', name: 'Manager' } }));
+  await mount(h(Schedules, { actor: { kind: 'admin', id: 1, role: 'admin', name: 'Administrator' } }));
   await act(async () => container.querySelector<HTMLButtonElement>('.workspace-gantt-bar')!.click());
   await setInput(container.querySelector<HTMLInputElement>('[name="name"]')!, 'Unsaved task');
   await click('Save');
@@ -385,7 +458,7 @@ it('keeps failed edits and asks before discarding unsaved input', async () => {
 });
 
 it('does not dismiss a saving dialog through Escape, close or a pending discard confirmation', async () => {
-  await mount(h(Schedules, { actor: { kind: 'staff', id: 1, role: 'manager', name: 'Manager' } }));
+  await mount(h(Schedules, { actor: { kind: 'admin', id: 1, role: 'admin', name: 'Administrator' } }));
   await act(async () => container.querySelector<HTMLButtonElement>('.workspace-gantt-bar')!.click());
   await setInput(container.querySelector<HTMLInputElement>('[name="name"]')!, 'Updated task');
   await click('Close');
@@ -403,7 +476,7 @@ it('does not dismiss a saving dialog through Escape, close or a pending discard 
 });
 
 it('keeps the calendar and tooltip inside the native modal layer', async () => {
-  await mount(h(Schedules, { actor: { kind: 'staff', id: 1, role: 'manager', name: 'Manager' } }));
+  await mount(h(Schedules, { actor: { kind: 'admin', id: 1, role: 'admin', name: 'Administrator' } }));
   await act(async () => container.querySelector<HTMLButtonElement>('.workspace-gantt-bar')!.click());
   const dialog = container.querySelector('dialog')!;
   const date = dialog.querySelector<HTMLButtonElement>('button.date-input__display')!;
@@ -425,7 +498,7 @@ it('keeps the calendar and tooltip inside the native modal layer', async () => {
 });
 
 it('requires confirmation before removing a schedule task', async () => {
-  await mount(h(Schedules, { actor: { kind: 'staff', id: 1, role: 'manager', name: 'Manager' } }));
+  await mount(h(Schedules, { actor: { kind: 'admin', id: 1, role: 'admin', name: 'Administrator' } }));
   await act(async () => container.querySelector<HTMLButtonElement>('.workspace-gantt-bar')!.click());
   await click('Remove task');
   expect(calls).toHaveLength(0);
@@ -650,7 +723,7 @@ it('hides checklist deletion when editing is unavailable', async () => {
 });
 
 it('confirms deletion in schedule settings and retains edits on cancellation or failure', async () => {
-  await mount(h(Schedules, { actor: { kind: 'staff', id: 1, role: 'manager', name: 'Manager' } }));
+  await mount(h(Schedules, { actor: { kind: 'admin', id: 1, role: 'admin', name: 'Administrator' } }));
   await click('Settings');
   await setInput(container.querySelector<HTMLInputElement>('[name="name"]')!, 'Unsaved name');
   await click('Delete current schedule');
@@ -673,7 +746,7 @@ it('confirms deletion in schedule settings and retains edits on cancellation or 
 });
 
 it('keeps deleted schedules out of delayed reads and locks dismissal while deleting', async () => {
-  await mount(h(Schedules, { actor: { kind: 'staff', id: 1, role: 'manager', name: 'Manager' } }));
+  await mount(h(Schedules, { actor: { kind: 'admin', id: 1, role: 'admin', name: 'Administrator' } }));
   let resolveRead!: () => void;
   pendingRead = new Promise<void>(resolve => { resolveRead = resolve; });
   await click('Reload');
@@ -700,7 +773,7 @@ it('does not expose schedule settings or deletion to read-only members', async (
 });
 
 it('opens the same editor from a timeline task and copies a schedule with shifted dates', async () => {
-  await mount(h(Schedules, { actor: { kind: 'staff', id: 1, role: 'manager', name: 'Manager' } }));
+  await mount(h(Schedules, { actor: { kind: 'admin', id: 1, role: 'admin', name: 'Administrator' } }));
   await act(async () => container.querySelector<HTMLButtonElement>('.workspace-gantt-bar')!.click());
   await act(async () => container.querySelector<HTMLButtonElement>('[role="switch"][aria-label="Complete"]')!.click());
   await click('Save');
@@ -722,7 +795,7 @@ it('opens the same editor from a timeline task and copies a schedule with shifte
 
 it('binds the editor to its schedule when external navigation clears the selected ID', async () => {
   schedules.push({ ...schedules[0], id: 'second', name: 'Second plan', tasks: [{ ...schedules[0].tasks[0], id: 'second-task', name: 'Second task' }] });
-  await mount(h(Fragment, null, h(ExternalNavigation), h(Schedules, { actor: { kind: 'staff', id: 1, role: 'manager', name: 'Manager' } })));
+  await mount(h(Fragment, null, h(ExternalNavigation), h(Schedules, { actor: { kind: 'admin', id: 1, role: 'admin', name: 'Administrator' } })));
   const chooser = container.querySelector<HTMLSelectElement>('select')!;
   await setInput(chooser, 'second');
   await act(async () => container.querySelector<HTMLButtonElement>('.workspace-gantt-bar')!.click());
@@ -734,7 +807,7 @@ it('binds the editor to its schedule when external navigation clears the selecte
 
 it('locks local editor switches while saving and ignores late navigation callbacks', async () => {
   schedules.push({ ...schedules[0], id: 'second', name: 'Second plan', tasks: [{ ...schedules[0].tasks[0], id: 'second-task', name: 'Second task' }] });
-  await mount(h(Fragment, null, h(ExternalNavigation), h(Schedules, { actor: { kind: 'staff', id: 1, role: 'manager', name: 'Manager' } })));
+  await mount(h(Fragment, null, h(ExternalNavigation), h(Schedules, { actor: { kind: 'admin', id: 1, role: 'admin', name: 'Administrator' } })));
   await setInput(container.querySelector<HTMLSelectElement>('select')!, 'second');
   await act(async () => container.querySelector<HTMLButtonElement>('.workspace-gantt-bar')!.click());
   let resolveSave!: () => void;

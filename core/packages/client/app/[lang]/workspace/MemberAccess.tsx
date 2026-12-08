@@ -34,6 +34,7 @@ export function MemberAccessApprovals({onReviewed}: {onReviewed: () => void}) {
   const t = useT();
   const {api, formatName = (name: string) => name} = useWorkspace();
   const resource = useResource<{requests: MemberRequest[]}>('member-requests');
+  if (resource.data?.requests.length === 0 && !resource.error && !resource.loading) return null;
   return <section className="staff-feed">
     <h2>{t('员工权限申请', 'Employee access requests')}</h2>
     <ErrorNotice error={resource.error} retry={resource.reload} />

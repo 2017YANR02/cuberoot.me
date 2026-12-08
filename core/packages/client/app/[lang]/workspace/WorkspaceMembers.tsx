@@ -1,0 +1,120 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { ErrorNotice, Field, Form, useResource, useWorkspace, value } from '@app-foundation/workspace-ui';
+import { useT } from '@/hooks/useT';
+import { fetchAdminUsers, type AdminUsersResponse } from '@/lib/account-api';
+import { MemberAccessApprovals } from './MemberAccess';
+import { WorkspaceButton as Button, WorkspaceDialog } from './WorkspaceControls';
+
+type Member = {
+  id: number;
+  userId: number;
+  name: string;
+  active: boolean;
+  employeeAccess?: boolean;
+  adminAccess: boolean;
+  isRootAdmin?: boolean;
+};
+
+function AdministratorRoleDialog({ member, onClose, onSaved }: { member: Member; onClose: () => void; onSaved: () => void }) {
+  const t = useT();
+  const { api, formatName = (name: string) => name } = useWorkspace();
+  const [role, setRole] = useState('admin');
+  return <WorkspaceDialog title={t('编辑管理员', 'Edit administrator')} onClose={onClose}>
+    <Form submit={async () => {
+      if (role !== 'member') return;
+      await api('member-role', { userId: member.userId, role });
+      onSaved();
+    }}>
+      <p><strong>{formatName(member.name)}</strong> · CubeRoot ID {member.userId}</p>
+      <Field label={t('身份', 'Role')}>
+        <select name="role" value={role} onChange={event => setRole(event.target.value)}>
+          <option value="admin">{t('管理员', 'Administrator')}</option>
+          <option value="member">{t('员工', 'Employee')}</option>
+        </select>
+      </Field>
+      <p className="staff-muted">{t('切换为员工后，账号可以继续使用工作台，网站和工作台的管理员权限将被撤销。', 'Switching to employee keeps workspace access and removes administrator permissions on the website and in the workspace.')}</p>
+      <div className="staff-actions staff-form-actions"><Button action="save" type="submit" disabled={role !== 'member'}>{t('保存', 'Save')}</Button></div>
+    </Form>
+  </WorkspaceDialog>;
+}
+
+export default function WorkspaceMembers({ isSuperAdmin, onSaved }: { isSuperAdmin: boolean; onSaved: () => void }) {
+  const t = useT();
+  const resource = useResource<{ members: Member[]; canManageAdmins?: boolean }>('members');
+  const { api, formatName = (name: string) => name } = useWorkspace();
+  const [editing, setEditing] = useState<Member | 'new' | null>(null);
+  const [search, setSearch] = useState('');
+  const [administratorLookup, setAdministratorLookup] = useState<{
+    data?: Pick<AdminUsersResponse, 'canManageAdmins' | 'administrators'>;
+    error?: Error;
+  }>({});
+  const needsAdministratorLookup = isSuperAdmin && resource.data !== undefined && resource.data.canManageAdmins === undefined;
+  useEffect(() => {
+    if (!needsAdministratorLookup) return;
+    let cancelled = false;
+    void fetchAdminUsers({ pageSize: 1 }).then(({ canManageAdmins, administrators }) => {
+      if (!cancelled) setAdministratorLookup({ data: { canManageAdmins, administrators } });
+    }, (error: Error) => {
+      if (!cancelled) setAdministratorLookup({ error });
+    });
+    return () => { cancelled = true; };
+  }, [needsAdministratorLookup, resource.data]);
+  const administratorDirectory = needsAdministratorLookup ? administratorLookup.data : undefined;
+  const canManageAdmins = resource.data?.canManageAdmins ?? administratorDirectory?.canManageAdmins;
+  const query = search.trim().toLowerCase();
+  const members = resource.data?.members.filter(member => `${member.name} ${member.userId}`.toLowerCase().includes(query))
+    .sort((a, b) => Number(b.active) - Number(a.active));
+
+  const reload = () => { resource.reload(); onSaved(); };
+  const saved = () => { setEditing(null); reload(); };
+  const employeeForm = (member?: Member) => <Form submit={async data => {
+    await api('member', {
+      userId: Number(value(data, 'userId')),
+      name: value(data, 'name'),
+      active: value(data, 'active') === 'true',
+    });
+    saved();
+  }}>
+    <Field width="medium" label="CubeRoot ID"><input name="userId" type="number" min={1} required readOnly={!!member} defaultValue={member?.userId} /></Field>
+    <Field label={t('姓名', 'Name')}><input name="name" maxLength={60} required defaultValue={member?.name} /></Field>
+    <Field label={t('状态', 'Status')}><select name="active" defaultValue={String(member?.employeeAccess ?? member?.active ?? true)}>
+      <option value="true">{t('启用', 'Enabled')}</option><option value="false">{t('停用', 'Disabled')}</option>
+    </select></Field>
+    <div className="staff-actions staff-form-actions"><Button action="save" type="submit">{member ? t('保存', 'Save') : t('开通', 'Enable')}</Button></div>
+  </Form>;
+
+  return <>
+    <MemberAccessApprovals onReviewed={reload} />
+    <div className="workspace-toolbar staff-actions workspace-member-search">
+      <div className="staff-field staff-field-medium"><input autoComplete="off" className="staff-input" aria-label={t('搜索成员', 'Find a member')}
+        value={search} onChange={event => setSearch(event.target.value)} placeholder={t('姓名或 CubeRoot ID', 'Name or CubeRoot ID')} /></div>
+      <div className="staff-toolbar-actions"><Button action="add" onClick={() => setEditing('new')}>{t('开通员工权限', 'Enable employee access')}</Button></div>
+    </div>
+    <ErrorNotice error={resource.error} retry={resource.reload} />
+    {needsAdministratorLookup && <ErrorNotice error={administratorLookup.error} retry={resource.reload} />}
+    {resource.loading && <p role="status">{t('正在加载…', 'Loading…')}</p>}
+    {members?.length === 0 && <p className="staff-empty">{t('暂无匹配成员', 'No matching members')}</p>}
+    <div className="staff-feed">
+      {members?.map(member => {
+        const isRootAdmin = member.isRootAdmin ?? administratorDirectory?.administrators?.find(item => item.id === member.userId)?.isRootAdmin;
+        const canEditAdmin = canManageAdmins && isRootAdmin === false;
+        const role = isRootAdmin ? t('超级管理员', 'Super administrator')
+          : member.adminAccess ? t('管理员', 'Administrator')
+          : t('员工', 'Employee');
+        return <article key={member.id} className="workspace-member-row">
+          <div><h2>{formatName(member.name)}</h2><p className="staff-muted">CubeRoot ID · {member.userId}</p></div>
+          <span>{role}</span>
+          <span className="staff-muted">{member.active ? t('已启用', 'Active') : t('已停用', 'Inactive')}</span>
+          {!isRootAdmin && (!member.adminAccess || canEditAdmin) && <Button action="edit" variant="secondary" className="workspace-member-edit" showTooltip={false}
+            onClick={() => setEditing(member)}>{member.adminAccess ? t('编辑管理员', 'Edit administrator') : t('编辑成员', 'Edit member')}</Button>}
+        </article>;
+      })}
+    </div>
+    {editing && editing !== 'new' && editing.adminAccess && <AdministratorRoleDialog member={editing} onClose={() => setEditing(null)} onSaved={saved} />}
+    {editing && (editing === 'new' || !editing.adminAccess) && <WorkspaceDialog title={editing === 'new' ? t('开通员工权限', 'Enable employee access') : t('编辑成员', 'Edit member')} onClose={() => setEditing(null)}>
+      {employeeForm(editing === 'new' ? undefined : editing)}
+    </WorkspaceDialog>}
+  </>;
+}
