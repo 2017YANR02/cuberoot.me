@@ -28,7 +28,7 @@ export function registerAchievementRoutes(platformLearningRoutes: Hono): void {
   platformLearningRoutes.post('/me/badges/refresh', async (c) => {
     const actor = await requirePlatformActor(c);
     const result = await withIdempotency(c, actor, 'learning.badges.refresh', await readJsonObject(c), async db => {
-      await platformQuery(db, 'SELECT id FROM app_users WHERE id=$1 FOR UPDATE', [actor.userId]);
+      await platformQuery(db, 'SELECT id FROM app_users WHERE id=$1 FOR NO KEY UPDATE', [actor.userId]);
       // Snapshot before any award: a badge cannot fund its own threshold.
       const metrics = await learningAchievementMetrics(db, actor.userId!, actor.ownerKey);
       const achievements = await platformQuery(db, `SELECT id::text,rule_snapshot AS rule,point_reward AS points FROM platform_achievements WHERE status='active'`);
@@ -52,7 +52,7 @@ export function registerAchievementRoutes(platformLearningRoutes: Hono): void {
     const localDate = stringField(body, 'localDate', { max: 10, pattern: /^\d{4}-\d{2}-\d{2}$/ }) ?? today;
     if (localDate !== today) badRequest('Check-in is only available for today');
     const result = await withIdempotency(c, actor, `learning.checkin:${localDate}`, body, async (db) => {
-      await platformQuery(db, 'SELECT id FROM app_users WHERE id = $1 FOR UPDATE', [actor.userId]);
+      await platformQuery(db, 'SELECT id FROM app_users WHERE id = $1 FOR NO KEY UPDATE', [actor.userId]);
       const rows = await platformQuery(db, `
         INSERT INTO platform_checkins (user_id, local_date, timezone, points_awarded)
         VALUES ($1, $2::date, $3, 5)

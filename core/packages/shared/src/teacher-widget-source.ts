@@ -1,5 +1,9 @@
 // Only generated provider URLs are used as iframe sources. Direct media uses native elements.
+export type TeacherContactChannel = 'wechat' | 'qq' | 'mailto' | 'tel';
+
 export type TeacherWidgetSource =
+  | { type: 'contact'; channel: TeacherContactChannel; value: string; src: string; href: string }
+  | { type: 'cuberoot'; resource: 'courses' | 'course' | 'scripts'; courseId?: string; src: string; href: string }
   | { type: 'audio' | 'video' | 'image' | 'embed' | 'github' | 'link'; src: string; href: string; media?: 'audio' | 'video'; provider?: 'bilibili' | 'douyin' }
   | { type: 'map'; src: string; href: string; coordinates: [number, number] };
 
@@ -8,6 +12,28 @@ function mapSource(lat: number, lon: number): TeacherWidgetSource | null {
   const bbox = [Math.max(-180, lon - .015), lat - .009, Math.min(180, lon + .015), lat + .009].join(',');
   return { type: 'map', coordinates: [lat, lon], src: `https://www.openstreetmap.org/export/embed.html?bbox=${bbox}&layer=mapnik&marker=${lat},${lon}`,
     href: `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=15/${lat}/${lon}` };
+}
+
+function contactSource(channel: TeacherContactChannel, input: string): TeacherWidgetSource | null {
+  const text = input.trim();
+  const value = channel === 'tel' ? text.replace(/[ ().-]/g, '') : text;
+  const valid = {
+    wechat: /^[a-z][a-z0-9_-]{5,19}$/i,
+    qq: /^[1-9]\d{4,11}$/,
+    mailto: /^[a-z0-9!#$&'*+_=`{|}~-]+(?:\.[a-z0-9!#$&'*+_=`{|}~-]+)*@(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/i,
+    tel: /^(?:\+[1-9]\d{6,14}|\d{7,15})$/,
+  };
+  if (!valid[channel].test(value) || (channel === 'tel' && !/^[+\d ().-]+$/.test(text))) return null;
+  const src = `${channel}:${value}`;
+  const href = channel === 'mailto' ? `mailto:${encodeURIComponent(value).replace('%40', '@')}` : src;
+  return { type: 'contact', channel, value, src, href };
+}
+
+function cubeRootSource(resource: 'courses' | 'course' | 'scripts', courseId?: string): TeacherWidgetSource {
+  const src = `cuberoot:${resource}${courseId ? `/${courseId}` : ''}`;
+  const href = resource === 'scripts' ? 'https://cuberoot.me/teachers/scripts'
+    : `https://cuberoot.me/platform/courses${courseId ? `/${courseId}` : ''}`;
+  return { type: 'cuberoot', resource, courseId, src, href };
 }
 
 const githubUser = /^[a-z0-9](?:[a-z0-9]|-(?=[a-z0-9])){0,38}$/i;
@@ -25,6 +51,15 @@ export function teacherWidgetSource(kind: string, input: string): TeacherWidgetS
 export function teacherWidgetSource(kindOrInput: string, input?: string): TeacherWidgetSource | null {
   const raw = (input ?? kindOrInput).trim();
   if (!raw || raw.length > 2000) return null;
+  const contact = /^(wechat|qq|mailto|tel):(.*)$/i.exec(raw);
+  if (contact) return contactSource(contact[1].toLowerCase() as TeacherContactChannel, contact[2]);
+  if (!/[:/]/.test(raw) && raw.includes('@') && !raw.startsWith('@')) return contactSource('mailto', raw);
+  if (/^(?:\+\d|\d{10,15}$|[\d(].*[ ().-])/.test(raw) && /^[+\d ().-]+$/.test(raw)) {
+    if (!coordinates.test(raw)) return contactSource('tel', raw);
+  }
+  if (/^cuberoot:(courses|scripts)$/i.test(raw)) return cubeRootSource(raw.slice(9).toLowerCase() as 'courses' | 'scripts');
+  const course = /^(?:cuberoot:course\/|(?:https:\/\/(?:www\.)?cuberoot\.me)?\/(?:zh\/)?platform\/courses\/)([a-z0-9_-]{1,128})(?:\/(?:learn|sections)\/[a-z0-9_-]+)?\/?(?:[?#][^\s]*)?$/i.exec(raw);
+  if (course) return cubeRootSource('course', course[1]);
   if (coordinates.test(raw)) return readMapPair(raw);
 
   const username = raw.replace(/^(?:https:\/\/(?:www\.)?github\.com\/|@)/i, '').replace(/\/$/, '');

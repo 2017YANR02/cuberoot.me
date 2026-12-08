@@ -66,7 +66,7 @@ describe.skipIf(!url)('learning HTTP routes with isolated PostgreSQL',()=>{
    await tx.unsafe("INSERT INTO platform_course_revisions(course_id,revision,title_en,status,content_hash,published_at) VALUES($1,1,'Learning test','published',decode(repeat('ab',32),'hex'),NOW())",[course]);
    for(const [index,id] of [lesson,otherLesson].entries()){
     await tx.unsafe("INSERT INTO platform_lessons(id,course_id,slug,ordinal,status,current_revision) VALUES($1,$2,$3,$4,'published',1)",[id,course,`lesson-${index}`,index]);
-    await tx.unsafe("INSERT INTO platform_lesson_revisions(lesson_id,revision,title_en,status,content_hash,published_at) VALUES($1,1,'Lesson','published',decode(repeat('ab',32),'hex'),NOW())",[id]);
+    await tx.unsafe("INSERT INTO platform_lesson_revisions(lesson_id,revision,title_en,status,content_hash,published_at) VALUES($1,1,'Lesson','published',decode(repeat('ab',32),'hex'),$2)",[id,index === 0 ? '2026-01-02T00:00:00Z' : '2026-01-01T00:00:00Z']);
    }
    for(const user of [first,second])await tx.unsafe("INSERT INTO platform_course_entitlements(user_id,course_id,valid_from) VALUES($1,$2,NOW())",[user,course]);
    await tx.unsafe("INSERT INTO platform_quizzes(id,lesson_id,slug,status,current_revision) VALUES($1,$2,'quiz','published',1)",[quiz,lesson]);
@@ -81,10 +81,26 @@ describe.skipIf(!url)('learning HTTP routes with isolated PostgreSQL',()=>{
   if(originalEncryptionKey===undefined)delete process.env.PLATFORM_DATA_ENCRYPTION_KEY_V1;
   else process.env.PLATFORM_DATA_ENCRYPTION_KEY_V1=originalEncryptionKey;
  });
+ it('resolves course slugs and UUIDs to a single concurrent enrollment', async () => {
+  const id = randomUUID();
+  const slug = `free-${id}`;
+  await db.begin(async tx => {
+   await tx.unsafe("INSERT INTO platform_courses(id,slug,status,current_revision,enrollment_mode,published_at) VALUES($1,$2,'published',1,'free',NOW())", [id, slug]);
+   await tx.unsafe("INSERT INTO platform_course_revisions(course_id,revision,title_en,status,content_hash,published_at) VALUES($1,1,'Free course','published',decode(repeat('ab',32),'hex'),NOW())", [id]);
+  });
+  const responses = await Promise.all([slug, id, slug].map(key => write(`/courses/${key}/enrollment`, {})));
+  const bodies = await Promise.all(responses.map(response => response.json()));
+  expect(responses.map(response => response.status).sort()).toEqual([200, 200, 201]);
+  expect(new Set(bodies.map(body => body.id)).size).toBe(1);
+  expect(bodies.every(body => body.courseId === id && body.status === 'active')).toBe(true);
+  const [ledger] = await db.unsafe('SELECT COUNT(*)::int AS count FROM platform_entitlement_ledger WHERE entitlement_id=$1', [bodies[0].id]);
+  expect(ledger.count).toBe(1);
+  await json(await write('/courses/nonexistent-course/enrollment', {}), 404);
+ });
  it('enforces completion, averages untouched lessons, and awards completion and certificate once',async()=>{
   await json(await write('/me/certificates',{courseId:course}),409);
-  await json(await write(`/me/progress/${lesson}`,{progressBps:10000,positionSeconds:90,status:'completed'},'PUT'));
-  await json(await write(`/me/progress/${lesson}`,{progressBps:10000,positionSeconds:90,status:'completed'},'PUT'));
+  await Promise.all([1, 2].map(async () =>
+    json(await write(`/me/progress/${lesson}`, { progressBps: 10000, positionSeconds: 90, status: 'completed' }, 'PUT'))));
   const courses=await json(await app.request(`/me/courses?courseId=${course}`));expect(Number(courses.items[0].progressBps)).toBe(5000);expect(courses.items[0].courseStatus).toBe('published');
   await json(await write('/me/certificates',{courseId:course}),409);
   await json(await write(`/me/progress/${otherLesson}`,{progressBps:10000,status:'completed'},'PUT'));
@@ -257,4 +273,18 @@ describe.skipIf(!url)('learning HTTP routes with isolated PostgreSQL',()=>{
   expect(visibleIds).not.toContain(suspendedProfile);
   expect((await db.unsafe("SELECT is_visible FROM teacher_directory_entries WHERE id=$1",[legacy]))[0].is_visible).toBe(true);
  });
+ it('orders the learning directory by first publication even after a revision', async () => {
+  state.userId = first;
+  await db.begin(async tx => {
+   await tx.unsafe(`
+    INSERT INTO platform_lesson_revisions (lesson_id, revision, title_en, status, content_hash, published_at)
+    VALUES ($1, 2, 'Revised lesson', 'published', decode(repeat('ab',32),'hex'), '2026-01-03T00:00:00Z')
+   `, [otherLesson]);
+   await tx.unsafe("UPDATE platform_lessons SET current_revision=2 WHERE id=$1", [otherLesson]);
+  });
+  const result = await json(await app.request(`/learning/lessons/${lesson}/state`));
+  expect(result.lessons.map((item: { id: string }) => item.id)).toEqual([otherLesson, lesson]);
+  expect(result.lessons[0].titleEn).toBe('Revised lesson');
+ });
+
 });

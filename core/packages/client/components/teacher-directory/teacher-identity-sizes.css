@@ -18,7 +18,7 @@
   grid-template: "picture copy" minmax(0, 1fr) / var(--identity-photo-part) minmax(0, 1fr);
 }
 .identity-card-frame[data-photo-edge="top"] {
-  grid-template: "picture" var(--identity-photo-part) "copy" minmax(0, 1fr) / minmax(0, 1fr);
+  grid-template: "picture" var(--identity-picture-row, var(--identity-photo-part)) "copy" minmax(0, 1fr) / minmax(0, 1fr);
 }
 .teacher-profile[data-template] .identity-card-frame > .identity-card-photo {
   grid-area: picture;
@@ -38,6 +38,36 @@
   color: var(--accent);
   background: var(--accent-soft);
 }
+.teacher-profile[data-template] .identity-card-frame > .identity-card-photo[data-empty="true"] {
+  background: linear-gradient(145deg, var(--muted), color-mix(in srgb, var(--accent) 7%, var(--muted)));
+  color: var(--muted-foreground);
+}
+.teacher-profile[data-template] .identity-card-frame[data-photo-edge="full"] > .identity-card-photo[data-empty="true"] {
+  background: linear-gradient(145deg, color-mix(in srgb, var(--accent) 24%, var(--profile-cover-shade)), var(--profile-cover-shade));
+  color: var(--profile-cover-ink);
+}
+.teacher-profile[data-template] [data-editing-fields] button.identity-card-photo[data-empty="true"]::after {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border: 1px dashed color-mix(in srgb, currentColor 44%, transparent);
+  border-radius: inherit;
+  pointer-events: none;
+}
+.identity-card-photo > .identity-photo-upload-label {
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 8px;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+  text-align: center;
+  font: inherit;
+  font-size: .78rem;
+  line-height: 1.3;
+}
+[data-photo-edge="avatar"] .identity-photo-upload-label > span { display: none; }
 .identity-card-photo:is(button) { cursor: pointer; }
 .teacher-profile[data-template] .identity-card-photo > img {
   position: static;
@@ -108,7 +138,7 @@
   justify-content: flex-start;
   gap: var(--identity-content-gap);
 }
-.identity-card-frame[data-story] .identity-fill { margin-block-start: var(--identity-section-gap); }
+.identity-card-frame[data-story] .identity-fill:not(:empty) { margin-block-start: var(--identity-section-gap); }
 .identity-fill > * { flex: none; }
 .identity-intro {
   display: -webkit-box;
@@ -213,6 +243,14 @@
   --identity-name-fluid: 27cqh;
   grid-template: "picture copy" minmax(0, 1fr) / 100cqh minmax(0, 1fr);
 }
+.teacher-profile[data-template] [data-arrangement="strip"].identity-card-frame > .identity-card-photo {
+  justify-self: center;
+  align-self: center;
+  width: min(60px, 74cqh);
+  height: auto;
+  aspect-ratio: 1;
+  border-radius: 50%;
+}
 [data-arrangement="strip"] > .identity-card-copy {
   flex-direction: row;
   align-items: center;
@@ -275,31 +313,6 @@
 }
 [data-arrangement="essay"]:not([data-story]) { align-content: center; grid-template-rows: 0 auto; }
 
-.identity-card-frame[data-photo-edge="none"]:not([data-arrangement="strip"], [data-arrangement="compact"], [data-arrangement="essay"]) {
-  grid-template: "picture" auto "copy" minmax(0, 1fr) / minmax(0, 1fr);
-}
-.teacher-profile[data-template] .identity-card-frame[data-photo-edge="none"]:not([data-arrangement="essay"]) > .identity-card-photo {
-  width: clamp(44px, 27cqmin, 64px);
-  height: auto;
-  aspect-ratio: 1;
-  margin: var(--identity-padding) 0 0 var(--identity-padding);
-  border-radius: 50%;
-}
-.teacher-profile[data-template] [data-photo-edge="none"]:is([data-arrangement="square"], [data-arrangement="portrait"]).identity-card-frame > .identity-card-photo {
-  width: clamp(52px, 27cqmin, 68px);
-}
-[data-photo-edge="none"]:not([data-arrangement="strip"], [data-arrangement="essay"]) > .identity-card-copy {
-  padding-block-start: 8px;
-}
-.identity-card-frame[data-photo-edge="none"][data-arrangement="strip"] {
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-}
-.teacher-profile[data-template] [data-photo-edge="none"][data-arrangement="strip"].identity-card-frame > .identity-card-photo {
-  width: min(44px, 72cqh);
-  margin-block: 0;
-}
-
 .identity-inline-input,
 .identity-inline-button {
   min-width: 0;
@@ -360,13 +373,9 @@
   color: var(--muted-foreground);
   cursor: pointer;
 }
-[data-identity-field="specialties"].identity-edit-story > .identity-hide-field {
-  inset: 50% 0 auto auto;
-  transform: translateY(-50%);
-}
 .identity-edit-story:is(:hover, :focus-within) .identity-hide-field { opacity: 1; }
 [data-editing-fields] {
-  --identity-bio-padding-block: 6px;
+  --identity-bio-padding-block: 3px;
   --identity-bio-padding-inline: 8px;
 }
 .identity-fill-probe > .identity-intro[data-editable] {
@@ -393,7 +402,8 @@
   [data-arrangement="stack"] .identity-footer { padding-block-start: 6px; }
 }
 @container (width < 355px) {
-  [data-arrangement="square"] > .identity-card-copy { padding-block: 12px; }
+  [data-arrangement="square"] > .identity-card-copy { padding-block: 10px; }
+  [data-arrangement="square"][data-editing-fields] > .identity-card-copy { padding-block: 12px; }
 }
 
 /* Inline controls use their display metrics, including on narrow screens. */
@@ -408,36 +418,150 @@
 }
 .identity-card-frame textarea.identity-bio-input:focus { overflow: auto; }
 .identity-specialties-trigger { display: block; color: var(--muted-foreground); font-size: var(--identity-body-font); line-height: 1.5; }
-.identity-field-popover {
-  position: fixed;
-  inset: 12px auto auto 12px;
-  box-sizing: border-box;
-  margin: 0;
-  max-block-size: calc(100dvh - 24px);
-  overflow: auto;
-  padding: 12px;
-  border: 0;
-  border-radius: 12px;
-  color: var(--foreground);
-}
-.identity-field-popover:popover-open,
-.identity-field-popover label { display: grid; gap: 8px; }
-.identity-field-popover :is(textarea, input) {
-  box-sizing: border-box;
-  width: 100%;
-  padding: 8px;
-  border: 1px solid var(--input);
-  border-radius: 8px;
-  background: var(--card);
-  color: var(--foreground);
-  font: inherit;
-}
-.identity-field-popover .platform-text-button { justify-self: end; }
 
 .identity-restore-field.identity-inline-button {
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  align-self: flex-start;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--muted);
   color: var(--muted-foreground);
   font-size: .82rem;
+}
+
+@container tile (height < 215px) {
+  .identity-card-frame[data-arrangement="stack"] {
+    --identity-padding: clamp(8px, 4cqmin, 14px);
+    --identity-section-gap: 4px;
+    --identity-content-gap: 4px;
+    --identity-footer-gap: 4px;
+  }
+  .identity-card-frame[data-arrangement="stack"] .identity-heading { gap: 2px; }
+}
+.identity-card-frame[data-photo-edge="full"][data-has-photo][data-editing-fields] .identity-inline-input {
+  color: var(--profile-cover-ink);
+  background: color-mix(in srgb, var(--profile-cover-shade) 72%, transparent);
+}
+.identity-card-frame[data-photo-edge="full"][data-has-photo][data-editing-fields] .identity-inline-input::placeholder {
+  color: color-mix(in srgb, var(--profile-cover-ink) 90%, var(--profile-cover-shade));
+}
+
+.identity-card-frame[data-inline-expanded] {
+  --identity-name-fluid: 5cqw;
+  display: grid;
+  grid-template: "picture copy" auto / minmax(72px, 24%) minmax(0, 1fr);
+  min-block-size: 180px;
+}
+.teacher-profile[data-template] .identity-card-frame[data-inline-expanded] > .identity-card-photo {
+  position: relative; grid-area: picture; inset: auto; align-self: start; width: 100%; height: auto;
+  margin: 0; max-height: none; aspect-ratio: var(--identity-edit-ratio, 1); border-radius: var(--media-radius);
+}
+.identity-card-frame[data-inline-expanded] > .identity-card-copy {
+  display: flex; flex-direction: column; grid-area: copy; gap: 8px; min-width: 0;
+  color: var(--foreground); padding: 12px;
+}
+.identity-card-frame[data-inline-expanded]::after { display: none; }
+.identity-card-frame[data-inline-expanded] .identity-fill { display: flex; min-height: 0; }
+.identity-card-frame[data-inline-expanded] .identity-facts { flex-wrap: wrap; justify-content: flex-start; }
+.identity-card-frame[data-inline-expanded] .identity-edit-specialties { max-block-size: none; }
+.identity-card-frame[data-editing-fields]:not([data-inline-expanded]) .identity-fill { overflow: clip; }
+.identity-edit-specialties { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.identity-edit-specialties .identity-specialties {
+  flex: 0 1 auto; width: auto; flex-wrap: wrap; white-space: normal;
+}
+.identity-edit-specialties .identity-hide-field {
+  position: static; transform: none; width: 22px; height: 22px; flex: none;
+}
+.identity-add-specialty {
+  display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; flex: none;
+  min-height: 22px;
+}
+@container (width < 440px) {
+  .identity-add-specialty > span { display: none; }
+}
+.identity-card-frame[data-inline-expanded] .identity-specialties { flex-wrap: wrap; overflow-x: visible; }
+
+.identity-card-frame[data-inline-expanded]:not([data-editing-fields]) .identity-intro {
+  display: block;
+  overflow: visible;
+}
+[data-inline-expanded] .identity-photo-upload-label { padding-inline: 3px; font-size: clamp(.68rem, 2.4cqw, .78rem); }
+[data-inline-expanded] .identity-photo-upload-label > span { display: inline; text-wrap: balance; }
+
+.teacher-focus-card .identity-card-frame[data-inline-expanded] { box-sizing: border-box; padding: clamp(14px, 4cqw, 24px); }
+.teacher-focus-card .identity-card-copy { padding-block-start: 20px; }
+.teacher-focus-card .identity-edit-specialties { justify-content: flex-start; }
+
+.identity-card-frame[data-photo-edge="top"][data-photo-position="end"]:not([data-inline-expanded]) {
+  grid-template: "copy" minmax(0, 1fr) "picture" var(--identity-picture-row, var(--identity-photo-part)) / minmax(0, 1fr);
+}
+.identity-card-frame[data-photo-edge="left"][data-photo-position="end"]:not([data-inline-expanded]) {
+  grid-template: "copy picture" minmax(0, 1fr) / minmax(0, 1fr) var(--identity-photo-part);
+}
+.identity-card-frame[data-text-align="center"] :is(.identity-heading, .identity-footer, .identity-intro) { text-align: center; }
+.identity-card-frame[data-text-align="end"] :is(.identity-heading, .identity-footer, .identity-intro) { text-align: end; }
+.identity-card-frame[data-text-align="center"] :is(.identity-name-line, .identity-facts) { justify-content: center; }
+.identity-card-frame[data-text-align="end"] :is(.identity-name-line, .identity-facts) { justify-content: end; }
+.identity-card-frame[data-text-align] .identity-inline-input { text-align: inherit; }
+.identity-card-frame[data-photo-edge="full"][data-vertical-align="start"]:not([data-inline-expanded]) > .identity-card-copy { align-self: start; }
+.identity-card-frame[data-photo-edge="full"][data-vertical-align="center"]:not([data-inline-expanded]) > .identity-card-copy { align-self: center; }
+.identity-card-frame[data-photo-edge="full"][data-vertical-align="start"] > .identity-card-copy::before {
+  inset: 0 0 -44px;
+  background: linear-gradient(to bottom, var(--profile-cover-shade), color-mix(in srgb, var(--profile-cover-shade) 68%, transparent) 46%, transparent);
+}
+.identity-card-frame[data-photo-edge="full"][data-vertical-align="center"] > .identity-card-copy::before {
+  inset: -38px 0;
+  background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--profile-cover-shade) 82%, transparent) 30% 70%, transparent);
+}
+.teacher-profile[data-template] .identity-card-frame[data-photo-edge="full"]:not([data-has-photo]) > .identity-card-photo[data-empty] {
+  background: var(--muted); color: var(--muted-foreground);
+}
+.identity-card-frame[data-photo-edge="full"]:not([data-has-photo]) > .identity-card-copy {
+  --foreground: inherit; --muted-foreground: inherit; --accent: inherit;
+}
+.identity-card-frame[data-photo-edge="full"]:not([data-has-photo]) > .identity-card-copy::before { display: none; }
+.identity-card-frame[data-photo-edge="full"][data-editing-fields]:not([data-has-photo], [data-inline-expanded]) {
+  grid-template: "picture" auto "copy" minmax(0, 1fr) / minmax(0, 1fr);
+  background: var(--muted);
+}
+.identity-card-frame[data-photo-edge="full"][data-editing-fields][data-vertical-align="start"]:not([data-has-photo], [data-inline-expanded]) {
+  grid-template-areas: "copy" "picture";
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+.teacher-profile[data-template] .identity-card-frame[data-photo-edge="full"][data-editing-fields]:not([data-has-photo], [data-inline-expanded])
+  > .identity-card-photo[data-empty] {
+  grid-area: picture;
+  background: transparent;
+}
+.identity-card-frame[data-photo-edge="full"][data-editing-fields]:not([data-has-photo], [data-inline-expanded])
+  .identity-photo-upload-label {
+  display: flex;
+  align-items: center;
+  padding-block: 6px;
+}
+.identity-card-frame[data-photo-edge="full"][data-editing-fields]:not([data-has-photo], [data-inline-expanded])
+  .identity-photo-upload-label > svg { width: 16px; height: 16px; flex: none; }
+.identity-card-frame[data-arrangement="essay"][data-vertical-align="start"] .identity-fill { justify-content: flex-start; }
+.identity-card-frame[data-arrangement="essay"][data-vertical-align="end"] .identity-fill { justify-content: flex-end; }
+.identity-card-frame[data-arrangement="square"]:not([data-editing-fields]) {
+  --identity-padding: clamp(10px, 3.8cqmin, 18px);
+  --identity-section-gap: clamp(5px, 1.7cqmin, 9px);
+  --identity-content-gap: clamp(4px, 1.4cqmin, 7px);
+  --identity-footer-gap: clamp(5px, 1.6cqmin, 8px);
+}
+.identity-card-frame[data-arrangement="square"]:not([data-editing-fields]) .identity-intro { line-height: 1.4; }
+
+@container tile (width < 420px) {
+  .identity-card-frame[data-arrangement="square"] {
+    --identity-picture-row: clamp(32%, calc(100% - 220px), 44%);
+  }
+}
+
+.teacher-profile .identity-card-frame[data-arrangement="stack"][data-photo-edge="left"]:not([data-has-photo], [data-editing-fields]) {
+  grid-template: "copy" minmax(0, 1fr) / minmax(0, 1fr);
+}
+.teacher-profile .identity-card-frame[data-arrangement="stack"][data-photo-edge="left"]:not([data-has-photo], [data-editing-fields]) > .identity-card-photo {
+  display: none;
 }

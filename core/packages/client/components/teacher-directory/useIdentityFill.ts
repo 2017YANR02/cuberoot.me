@@ -14,11 +14,12 @@ export function useIdentityFill(spec: IdentityLayoutSpec, contentKey: string, ta
     if (!resources || !main) return;
     const measure = () => {
       const { width, height } = main.getBoundingClientRect();
+      if (!width) return;
       const gap = parseFloat(getComputedStyle(main).rowGap) || 0;
       const next = { lead: 0, specialties: 0 };
       let available = height;
       const chips = resources.querySelector<HTMLElement>('[data-probe="specialties"]');
-      if (chips && spec.fill.includes('specialties') && width > 0) {
+      if (chips && spec.fill.includes('specialties')) {
         chips.style.inlineSize = `${width}px`;
         const rowHeight = chips.getBoundingClientRect().height;
         if (rowHeight <= available + .25) {
@@ -41,7 +42,7 @@ export function useIdentityFill(spec: IdentityLayoutSpec, contentKey: string, ta
         }
       }
       const lead = resources.querySelector<HTMLElement>('[data-probe="lead"]');
-      if (lead && spec.leadLines && width > 0) {
+      if (lead && spec.leadLines) {
         lead.style.inlineSize = `${width}px`;
         const style = getComputedStyle(lead);
         const line = parseFloat(style.lineHeight);

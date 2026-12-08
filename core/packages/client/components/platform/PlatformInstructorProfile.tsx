@@ -115,7 +115,7 @@ function ActiveInstructorProfile({ entity, busy, runAction }: { entity: Platform
       : t('已关联讲师名录，但当前无法读取该资料。', 'A teaching profile is linked, but its details could not be loaded.');
   return <div className="platform-domain-stack platform-application-flow">
     {editableProfile ? (
-      <TeacherDirectoryEditor key={editableProfile.id} initial={editableProfile} isAdmin={false}
+      <TeacherDirectoryEditor key={editableProfile.id} initial={editableProfile} isAdmin={false} useInstructorStarter
         onSaved={entry => setDirectory(previous => previous && previous.owner === owner && previous.retry === retry && previous.entries
           ? { ...previous, entries: previous.entries.map(old => old.id === entry.id ? entry : old) } : previous)} />
     ) : <>

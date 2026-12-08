@@ -15,8 +15,8 @@ import { competitionDateTime } from '@/lib/competition-date';
 import { useT } from '@/hooks/useT';
 import { useLang } from '@/i18n/tr';
 import { eventDisplayName } from '@/lib/wca-events';
-import type { OnlineCompetition } from '@/lib/online-competition-api';
-import { competitionDeviceName, competitionFormatName } from './CompetitionDraftForm';
+import type { CompetitionProject, OnlineCompetition } from '@/lib/online-competition-api';
+import { competitionDeviceName, competitionFormatName, competitionModeName } from './CompetitionDraftForm';
 import { CompetitionDeadline } from './CompetitionPriority';
 import { useCompetitionCountdown } from './competition-registration';
 import './competition-public-detail.css';
@@ -36,8 +36,7 @@ export function CompetitionPublicHeader() {
   </header>;
 }
 
-function feeRange(competition: OnlineCompetition, free: string) {
-  const available = competition.projects.filter(project => project.available !== 0);
+function feeRange(available: CompetitionProject[], free: string) {
   if (!available.length) return null;
   const amounts = available.map(project => project.amountMinor);
   const min = Math.min(...amounts), max = Math.max(...amounts);
@@ -48,7 +47,7 @@ function feeRange(competition: OnlineCompetition, free: string) {
 
 export function CompetitionPublicDetail({
   competition, title, status, hrefToResults, hrefToWatch, badge, share, notice, errors, personal, rules, venue, history, scores, reviews, registration,
-  onRegister, onCloseRegistration, hasLivePass, isDraftPreview,
+  onRegister, onCloseRegistration, hasLivePass, isDraftPreview, registrationFull, availableProjects,
 }: {
   competition: OnlineCompetition;
   title: string;
@@ -67,6 +66,8 @@ export function CompetitionPublicDetail({
   reviews: ReactNode;
   registration?: ReactNode;
   onRegister?: () => void;
+  registrationFull: boolean;
+  availableProjects: CompetitionProject[];
   onCloseRegistration: () => void;
   hasLivePass: boolean;
   isDraftPreview: boolean;
@@ -87,8 +88,7 @@ export function CompetitionPublicDetail({
     : open ? t('报名中', 'Registration open') : status === 'cancelled' ? t('已取消', 'Cancelled')
     : isDraftPreview ? t('赛事预览', 'Competition preview') : t('待开赛', 'Upcoming');
   const mode = competition.supervisionMode ?? 'supervised';
-  const modeLabel = mode === 'offline' ? t('线下合作', 'In-person partner')
-    : mode === 'supervised' ? t('有裁判', 'With a judge') : t('无裁判', 'Without a judge');
+  const modeLabel = competitionModeName(mode, t);
   const competitionTime = competitionDateTime(competition.startsAt);
   const deadline = open ? competition.registrationClosesAt : competition.registrationOpensAt;
   const countdown = useCompetitionCountdown(open || status === 'registration_upcoming' ? Date.parse(deadline) : NaN);
@@ -99,7 +99,7 @@ export function CompetitionPublicDetail({
       <time dateTime={competition.registrationClosesAt}>{competitionDateTime(competition.registrationClosesAt)}</time>
     </span>
   </div>;
-  const price = feeRange(competition, t('免费', 'Free'));
+  const price = feeRange(availableProjects, t('免费', 'Free'));
   const devices = Array.from(new Set(competition.projects.map(project => competitionDeviceName(project.device, t)))).join(' / ');
   const actionLabel = isDraftPreview ? t('查看报名表', 'View registration form') : hasLivePass
     ? t('增报其他项目', 'Register for another event') : t('选择项目报名', 'Choose events and register');
@@ -187,10 +187,11 @@ export function CompetitionPublicDetail({
     </div> : <div className="competition-public-columns">
       <aside className="competition-public-aside" aria-label={t('报名与参赛安排', 'Registration and entry')}>
         {personal}
-        {(onRegister || hrefToWatch || hrefToResults || !personal) && <section className="competition-public-action" data-site-surface="panel">
-          <h2>{onRegister ? t('报名', 'Registration') : hrefToWatch ? t('赛况', 'Live matches')
+        {(onRegister || registrationFull || hrefToWatch || hrefToResults || !personal) && <section className="competition-public-action" data-site-surface="panel">
+          <h2>{onRegister || registrationFull ? t('报名', 'Registration') : hrefToWatch ? t('赛况', 'Live matches')
             : hrefToResults ? t('成绩', 'Results') : t('报名', 'Registration')}</h2>
-          {onRegister && <><p className="competition-public-amount">{price ?? t('暂无可报名名额', 'No places available')}</p>
+          {registrationFull && <p className="competition-public-amount" role="status">{t('报名名额已满', 'All places are filled')}</p>}
+          {onRegister && <><p className="competition-public-amount">{price}</p>
             <dl>
               <div><dt>{t('比赛方式', 'Competition mode')}</dt><dd>{modeLabel}</dd></div>
               {devices && <div><dt>{t('参赛设备', 'Equipment')}</dt><dd>{devices}</dd></div>}
@@ -205,7 +206,7 @@ export function CompetitionPublicDetail({
             {!onRegister && hrefToResults && <AppLink href={hrefToResults} prefetch={false} className={hrefToWatch ? 'competition-secondary' : 'competition-primary'}>
               {competition.format === 'advancement' ? t('查看对阵', 'View bracket') : t('查看成绩', 'View results')}<ArrowRight size={15} aria-hidden="true" />
             </AppLink>}
-          </div> : <p className="competition-muted">{displayedStatus}</p>}
+          </div> : !registrationFull && <p className="competition-muted">{displayedStatus}</p>}
         </section>}
       </aside>
       <div className="competition-public-content">

@@ -59,6 +59,15 @@ export function PlatformContentReview({ entity, courseId, lesson = false, quiz =
     return String(fields.markdown ?? fields.text ?? fields.content ?? '');
   };
   const statusLabel = (value: unknown) => value === 'unlisted' ? t('不公开列出', 'Unlisted') : value === 'published' ? t('已发布', 'Published') : value === 'draft' ? t('草稿', 'Draft') : '';
+  const enrollmentLabel = (value: unknown) => {
+    switch (value) {
+      case 'free': return t('免费', 'Free');
+      case 'purchase': return t('购买', 'Purchase');
+      case 'invite': return t('兑换码', 'Redemption code');
+      case 'admin_grant': return t('管理员授予', 'Administrator grant');
+      default: return '';
+    }
+  };
   const accessLabel = (value: unknown) => {
     const label = LESSON_ACCESS_OPTIONS.find(option => option.value === value)?.label;
     return label ? t(label.zh, label.en) : '';
@@ -108,7 +117,8 @@ ${choices.join('\n')}`,
   const contents = <>
     {field(t('中文标题', 'Chinese title'), candidate.titleZh, before.titleZh)}
     {field(t('英文标题', 'English title'), candidate.titleEn, before.titleEn)}
-    {field(t('发布状态', 'Publication status'), statusLabel(candidate.status), statusLabel(before.status))}
+    {field(t('当前状态', 'Current status'), statusLabel(entity.status ?? data.status), '')}
+    {field(t('审核通过后', 'After approval'), candidate.status === 'published' ? t('公开发布', 'Publish publicly') : statusLabel(candidate.status), '')}
     {quiz ? <>
       {field(t('及格分', 'Passing score'), score(candidate.passingScoreBps), score(before.passingScoreBps))}
       {field(t('作答次数上限', 'Attempt limit'), candidate.maxAttempts ?? t('不限', 'Unlimited'), compare ? before.maxAttempts ?? t('不限', 'Unlimited') : '')}
@@ -129,7 +139,7 @@ ${choices.join('\n')}`,
       {field(t('英文说明', 'English description'), candidate.descriptionEn, before.descriptionEn, 'markdown')}
       {field(t('课程价格', 'Course price'), price(candidate, 'baseAmountMinor'), price(before, 'baseAmountMinor'))}
       {field(t('会员价格', 'Member price'), price(candidate, 'memberAmountMinor'), price(before, 'memberAmountMinor'))}
-      {field(t('报名方式', 'Enrollment method'), candidate.enrollmentMode, before.enrollmentMode)}
+      {field(t('报名方式', 'Enrollment method'), enrollmentLabel(candidate.enrollmentMode), enrollmentLabel(before.enrollmentMode))}
       {field(t('课程封面', 'Course cover'), presentation.coverUrl, commerceRecord(before.presentation).coverUrl, 'cover')}
       {field(t('移动端封面', 'Mobile cover'), presentation.mobileCoverUrl, commerceRecord(before.presentation).mobileCoverUrl, 'cover')}
       {Array.isArray(presentation.outline) && <ol>{presentation.outline.map((item, index) => <li key={index}>{String(item?.label ?? '')} {String(item?.topic ?? '')}</li>)}</ol>}

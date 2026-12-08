@@ -32,7 +32,7 @@ export function payloadValue(spec: FieldSpec, value: string | boolean): unknown 
 
 export function validatePayload(routeId: string, payload: Record<string, unknown>, t: ReturnType<typeof useT>): string | null {
   if (isPlatformInstructorApplication(routeId)) {
-    if (!payload.publicName || (!payload.publicBio && !payload.profileDeferred && (!payload.homepage || payload.profileVisible))) return t('请填写公开姓名及教学简介。', 'Enter a public name and teaching biography.');
+    if (!payload.publicName) return t('请填写姓名。', 'Enter your name.');
     if (payload.teachingMode !== 'online' && !payload.city) return t('线下授课需要填写所在城市。', 'Enter your city for in-person teaching.');
     if (['experience', 'contact'].some(key => typeof payload[key] !== 'string' || !payload[key])) return t('请填写教学经历及联系方式。', 'Enter your teaching experience and contact details.');
     if (!Array.isArray(payload.specialties) || !payload.specialties.length || payload.specialties.length > 8 || payload.specialties.some(value => typeof value !== 'string' || value.length > 50)) return t('请填写擅长方向，最多 8 项，每项不超过 50 个字符。', 'Enter between 1 and 8 specialties, up to 50 characters each.');

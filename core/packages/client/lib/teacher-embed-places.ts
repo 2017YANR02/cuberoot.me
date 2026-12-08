@@ -1,4 +1,5 @@
-import { teacherWidgetSource } from '@cuberoot/shared/platform';
+import { teacherWidgetSource, type TeacherProfileCustomBlock } from '@cuberoot/shared/platform';
+import type { EmbedAutomaticTitles } from './teacher-embed-input';
 
 export type EmbedPlace = { name: string; coordinates: readonly [number, number]; detail?: string };
 
@@ -68,4 +69,25 @@ export async function searchEmbedPlaces(query: string, language: 'zh' | 'en', si
   if (placeCache.size >= 50) placeCache.delete(placeCache.keys().next().value!);
   placeCache.set(key, results);
   return results;
+}
+
+function sameCityCoordinates(first: readonly [number, number], second: readonly [number, number]) {
+  return Math.abs(first[0] - second[0]) < .001 && Math.abs(first[1] - second[1]) < .001;
+}
+
+export function localEmbedCityName(coordinates: readonly [number, number], language: 'zh' | 'en') {
+  const city = cities.find(([, , lat, lon]) => sameCityCoordinates([lat, lon], coordinates));
+  return city?.[language === 'zh' ? 0 : 1];
+}
+
+export function savedMapTitles(block: TeacherProfileCustomBlock): EmbedAutomaticTitles {
+  const source = teacherWidgetSource(block.source ?? '');
+  if (source?.type !== 'map') return {};
+  const titles: EmbedAutomaticTitles = {};
+  for (const [language, key] of [['zh', 'titleZh'], ['en', 'titleEn']] as const) {
+    const title = block[key];
+    if (localEmbedPlaces(title, language, true).some(place =>
+      sameCityCoordinates(place.coordinates, source.coordinates))) titles[key] = title;
+  }
+  return titles;
 }

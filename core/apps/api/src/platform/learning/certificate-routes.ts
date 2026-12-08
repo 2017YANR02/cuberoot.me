@@ -75,7 +75,7 @@ export function registerCertificateRoutes(platformLearningRoutes: Hono): void {
     const result = await withIdempotency(c, actor, `learning.certificate:${courseId}:${userId}`, body, async (db) => {
       const instructorId = await requireCourseOwner(db, actor, courseId);
       // Serialize issuance with the learner's own certificate claim.
-      await platformQuery(db, 'SELECT id FROM app_users WHERE id=$1 FOR UPDATE', [userId]);
+      await platformQuery(db, 'SELECT id FROM app_users WHERE id=$1 FOR NO KEY UPDATE', [userId]);
       const entitlements = await platformQuery<{ id: string; title: string }>(db, `
         SELECT e.id::text, COALESCE(NULLIF(cr.title_zh, ''), cr.title_en) AS title
         FROM platform_course_entitlements e
@@ -130,7 +130,7 @@ export function registerCertificateRoutes(platformLearningRoutes: Hono): void {
     const actor = await requirePlatformActor(c); const body=await readJsonObject(c);
     const courseId=resourceId(stringField(body,'courseId',{required:true,max:128})!);
     const result=await withIdempotency(c,actor,`learning.certificate.claim:${courseId}`,body,async db=>{
-      await platformQuery(db,'SELECT id FROM app_users WHERE id=$1 FOR UPDATE',[actor.userId]);
+      await platformQuery(db,'SELECT id FROM app_users WHERE id=$1 FOR NO KEY UPDATE',[actor.userId]);
       await requireCourseEntitlement(db,actor,courseId);
       const counts=await platformQuery<{total:number;complete:number}>(db,`SELECT COUNT(*)::int AS total,COUNT(*) FILTER(WHERE p.status='completed')::int AS complete FROM platform_lessons l LEFT JOIN platform_lesson_progress p ON p.lesson_id=l.id AND p.user_id=$1 WHERE l.course_id=$2::uuid AND l.status='published'`,[actor.userId,courseId]);
       if(!counts[0]?.total||counts[0].complete!==counts[0].total) conflict('Complete every published lesson before claiming the certificate');

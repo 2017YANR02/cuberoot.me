@@ -17,7 +17,7 @@ export function InstructorAdmissionIntro({ signedIn }: { signedIn: boolean }) {
     {icon:Wallet,title:t('获得课程收益','Earn from your courses'),body:t('查看真实交易与课程分成，按平台结算规则配置收款和申请提现。','Review transactions and revenue share, then set up payouts under the platform’s settlement rules.')},
   ];
   const steps=[
-    [t('填写申请','Apply'),t('介绍你的教学方向、经验和公开资料。','Tell us about your expertise, experience and public profile.')],
+    [t('填写申请','Apply'),t('填写基本资料、教学经历和审核联系方式。','Enter your basic details, teaching experience and contact information for review.')],
     [t('等待审核','Get reviewed'),t('管理员审核后，通过站内消息通知结果。','Our team reviews your application and sends the result in-site.')],
     [t('开始教学','Start teaching'),t('通过后进入讲师工作台，完善主页并创建课程。','Once approved, access your instructor workspace to complete your profile and create courses.')],
   ];

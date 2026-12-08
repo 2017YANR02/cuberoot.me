@@ -1,6 +1,8 @@
 'use client';
 
 import { useRef } from 'react';
+import AppLink from '@/components/AppLink';
+import { useT } from '@/hooks/useT';
 import { useAuthUser } from '@/lib/auth-store';
 import { useEntryRouter } from '@/hooks/useEntryRouter';
 import { useLang } from '@/i18n/tr';
@@ -38,13 +40,31 @@ function InstructorCourseCreateForm({ definition, busy, runAction }: CommonProps
 
 export function PlatformInstructorActions(props: CommonProps) {
   const { definition, params, entity, busy, runAction } = props;
+  const t = useT();
   if (isPlatformInstructorApplication(definition.id)) {
     return <PlatformInstructorApplication {...props} />;
   }
   if (definition.id === 'instructor-course') {
+    const courseId = entity?.id ?? params.id;
+    const canEdit = entity?.status !== 'archived';
+    const pending = entity?.data?.reviewStatus === 'pending';
+    const profileHidden = entity?.data?.instructorProfileVisible === false;
+    const hasLessons = Array.isArray(entity?.data?.lessons) && entity.data.lessons.some(lesson =>
+      typeof lesson === 'object' && lesson !== null && 'status' in lesson && lesson.status !== 'archived');
     return (
       <div className="platform-domain-stack platform-instructor-course-management">
-        <PlatformContentReview entity={entity} courseId={entity?.id ?? params.id} admin={false} busy={busy} runAction={runAction} preview />
+        {entity && <header className="platform-instructor-course-toolbar">
+          <div><h2>{entity.title}</h2>
+            {entity.status === 'draft' && !hasLessons && <p>{t('添加第一节课，让学员有内容可以学习。', 'Add your first lesson so learners have something to study.')}</p>}
+            {profileHidden && <p>{t('课程送审前，请先公开讲师主页。', 'Publish your instructor profile before submitting the course for review.')}</p>}
+          </div>
+          {canEdit && <div className="platform-write-actions">
+            <AppLink href={`/platform/instructor/courses/${encodeURIComponent(courseId)}/lessons/new`} className={`platform-button${!hasLessons ? ' platform-button-primary' : ''}`} prefetch={false}>{t('新增课时', 'Add lesson')}</AppLink>
+            {profileHidden ? <AppLink href="/platform/instructor/profile" className="platform-button" prefetch={false}>{t('设置公开主页', 'Set up public profile')}</AppLink>
+              : !pending && <a href="#course-publication-settings" className={`platform-button${hasLessons ? ' platform-button-primary' : ''}`}>{t('发布设置', 'Publication settings')}</a>}
+          </div>}
+        </header>}
+        <PlatformContentReview entity={entity} courseId={courseId} admin={false} busy={busy} runAction={runAction} preview />
         <PlatformCourseContentManager {...props} />
         <section className="platform-instructor-course-info">
           {entity?.data?.reviewStatus !== 'pending' && <DomainForm definition={definition} entity={reviewEditableEntity(entity)} resourceId={params.id} busy={busy} runAction={runAction}

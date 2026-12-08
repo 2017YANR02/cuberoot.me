@@ -1,4 +1,6 @@
+import { teacherWidgetSource, withTeacherIdentity, withoutDuplicateTeacherAbout } from '@cuberoot/shared/platform';
 import type { Metadata } from 'next';
+import { applyTeacherPageDefaults } from './teacher-bento-layout';
 import { apiUrl } from './api-base';
 import { metadataFromEntry } from './page-meta';
 import { fillPlatformParams, matchPlatformRoute } from './platform-routes';
@@ -17,15 +19,34 @@ function teacherProfileAlternates(id: number, lang: string) {
   return { canonical: lang === 'zh' ? zh : en, languages: { en, zh, 'x-default': en } };
 }
 
+function teacherProfileStory(entry: TeacherDirectoryEntry) {
+  const saved = entry.profileLayout;
+  if (!saved || saved.displayMode === 'classic') return { intro: true, specialties: true };
+  const layout = entry.kind === 'teacher' ? withoutDuplicateTeacherAbout(withTeacherIdentity(applyTeacherPageDefaults(saved))) : saved;
+  if (layout.blocks.some(block => block.kind === 'about')) return { intro: true, specialties: true };
+  const identity = !layout.identityHidden && layout.blocks.find(block => block.kind === 'identity');
+  return {
+    intro: Boolean(identity && identity.showIntro !== false),
+    specialties: Boolean(identity && identity.showSpecialties !== false),
+  };
+}
+
 export function teacherProfileJsonLd(entry: TeacherDirectoryEntry, lang: string) {
   const names = directoryProfileNames(entry);
   const name = lang === 'zh' ? names.zh : names.en;
   const location = lang === 'zh' ? entry.locationZh || entry.locationEn : entry.locationEn || entry.locationZh;
   const specialties = lang === 'zh' ? entry.specialtiesZh : entry.specialtiesEn;
   const showContacts = (entry.profileLayout?.displayMode === 'classic' || entry.profileLayout?.blocks.some(block => block.kind === 'contact') !== false);
-  const showAbout = (entry.profileLayout?.displayMode === 'classic' || entry.profileLayout?.blocks.some(block => block.kind === 'about') !== false);
-  const sameAs = showContacts
+  const story = teacherProfileStory(entry);
+  const description = lang === 'zh' ? entry.descriptionZh || entry.descriptionEn : entry.descriptionEn || entry.descriptionZh;
+  const links = entry.profileLayout?.blocks.flatMap(block => {
+    if (block.kind !== 'embed') return [];
+    const source = teacherWidgetSource(block.source ?? '');
+    return source?.type === 'link' || source?.type === 'github' ? [source.href] : [];
+  }) ?? [];
+  const traditional = showContacts
     ? [entry.website, ...directoryContactGroups(entry.contacts).social.flatMap(item => item.href ?? [])].filter(isDirectoryHttpUrl) : [];
+  const sameAs = [...new Set([...traditional, ...links].map(href => new URL(href).href))];
   return {
     '@context': 'https://schema.org',
     '@type': 'Person',
@@ -33,7 +54,8 @@ export function teacherProfileJsonLd(entry: TeacherDirectoryEntry, lang: string)
     url: teacherProfileAlternates(entry.id, lang).canonical,
     ...(teacherProfilePortrait(entry) ? { image: teacherProfilePortrait(entry) } : {}),
     ...(location ? { address: { '@type': 'PostalAddress', addressLocality: location } } : {}),
-    ...(showAbout && { knowsAbout: specialties.length ? specialties : lang === 'zh' ? entry.specialtiesEn : entry.specialtiesZh }),
+    ...(story.intro && description.trim() && { description: description.trim() }),
+    ...(story.specialties && { knowsAbout: specialties.length ? specialties : lang === 'zh' ? entry.specialtiesEn : entry.specialtiesZh }),
     ...(sameAs.length ? { sameAs } : {}),
   };
 }
@@ -43,7 +65,7 @@ function teacherProfileMetadata(entry: TeacherDirectoryEntry, lang: string): Met
   const excerpt = (description: string) => Array.from(description.trim().replace(/\s+/g, ' ')).slice(0, 120).join('');
   const metadata = metadataFromEntry({
     title: { zh: `${name.zh} · 魔方讲师`, en: `${name.en} · Cube Instructor` },
-    ...((entry.profileLayout?.displayMode === 'classic' || entry.profileLayout?.blocks.some(block => block.kind === 'about') !== false) && {
+    ...(teacherProfileStory(entry).intro && {
       description: { zh: excerpt(entry.descriptionZh || entry.descriptionEn), en: excerpt(entry.descriptionEn || entry.descriptionZh) },
     }),
   }, lang);

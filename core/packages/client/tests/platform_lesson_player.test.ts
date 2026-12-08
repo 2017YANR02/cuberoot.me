@@ -475,8 +475,8 @@ it('shows one ordered directory with public and locked rows and keeps legacy cla
     }
     locale.english = true;
     await render(lessons);
-    expect(host.querySelector('.platform-course-directory h2')).toBeNull();
-    expect(host.querySelector('.platform-course-detail-body')?.getAttribute('aria-label')).toBe('Video lessons');
+    expect(host.querySelector('.platform-course-directory h2')?.textContent).toBe('Course lessons');
+    expect(host.querySelector('.platform-course-detail-body')?.getAttribute('aria-label')).toBe('Course lessons');
     expect(host.querySelector('ol#platform-course-directory-title')?.matches('.platform-course-lesson-rows')).toBe(true);
     await render([...lessons, { id: 'extra', titleZh: '附加内容', accessScope: 'public' }]);
     expect(host.querySelector('.platform-course-directory a[href$="/learn/extra"]')).not.toBeNull();
@@ -485,7 +485,7 @@ it('shows one ordered directory with public and locked rows and keeps legacy cla
   } finally { locale.english = false; await act(async () => root.unmount()); }
 });
 
-it('lists only video lessons on the right and keeps course information and other lessons in the sidebar', async () => {
+it('lists video, article, and quiz lessons together beside the course information', async () => {
   const host = document.createElement('div');
   const root = createRoot(host);
   try {
@@ -505,17 +505,19 @@ it('lists only video lessons on the right and keeps course information and other
     })));
     const sidebar = host.querySelector('.platform-course-overview');
     const directory = host.querySelector('.platform-course-detail-body');
-    expect(directory?.querySelectorAll('.platform-course-lesson-row')).toHaveLength(1);
-    expect(directory?.querySelector('.platform-course-lesson-copy strong')?.textContent).toBe('复原演示');
-    expect(directory?.textContent).not.toMatch(/文字讲义|课后测验|完整课程介绍内容|学员评价/);
+    expect([...directory!.querySelectorAll('.platform-course-lesson-copy strong')].map(title => title.textContent)).toEqual([
+      '复原演示', '文字讲义', '课后测验',
+    ]);
+    expect(directory?.textContent).not.toMatch(/完整课程介绍内容|学员评价/);
+    expect(sidebar?.textContent).not.toMatch(/其他课时|文字讲义|课后测验/);
     expect(sidebar?.querySelector('h1 + .platform-course-overview-labels .platform-course-card-label-puzzle')).not.toBeNull();
     expect(sidebar?.querySelector('.platform-learning-course-intro h2')?.textContent).toBe('练习路线');
     expect(sidebar?.querySelector('.platform-learning-course-intro p')?.textContent).toBe('完整课程介绍内容');
     expect(sidebar?.textContent).not.toMatch(/课程摘要提示|目标水平提示|授课方式提示|自动大纲提示/);
     expect(sidebar?.querySelector('.platform-course-overview-actions button')?.textContent).toBe('学员评价');
     expect(sidebar?.querySelector('#platform-course-reviews')).toBeNull();
-    expect([...sidebar!.querySelectorAll('.platform-course-extra-row')].map(row => row.getAttribute('href'))).toEqual([
-      '/platform/courses/course/learn/reading', '/platform/courses/course/learn/quiz',
+    expect([...directory!.querySelectorAll('.platform-course-lesson-row')].map(row => row.getAttribute('href'))).toEqual([
+      '/platform/courses/course/learn/video', '/platform/courses/course/learn/reading', '/platform/courses/course/learn/quiz',
     ]);
   } finally { await act(async () => root.unmount()); }
 });

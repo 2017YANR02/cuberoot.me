@@ -130,7 +130,6 @@ export function CompetitionDraftForm({ organizers = [], competition, onSaved }: 
   const heading = useRef<HTMLHeadingElement>(null);
   const form = useRef<HTMLFormElement>(null);
   const feedback = useRef<HTMLParagraphElement>(null);
-  const projectHeadingId = useId();
   const summaryId = useId();
   const [summaryOpen, setSummaryOpen] = useState(false);
   const initialStep = useRef(true);
@@ -331,38 +330,34 @@ export function CompetitionDraftForm({ organizers = [], competition, onSaved }: 
             <MoreToggle as="summary">{t('另一语言的比赛名称', 'Competition name in the other language')}</MoreToggle>
             <input aria-label={t('英文比赛名称', 'Chinese competition name')} className="platform-field-control" maxLength={160} value={alternateTitle} onChange={event => setAlternateTitle(event.target.value)} />
           </details>
-          <h3 id={projectHeadingId}>{t('比赛项目', 'Events')}</h3>
-          <div className="competition-project-scroll" role="region" aria-labelledby={projectHeadingId} tabIndex={0}>
-            <table className="competition-project-table">
-              <thead>
-                <tr>
-                  <th scope="col">{t('项目', 'Event')}</th>
-                  <th scope="col" id={`${projectHeadingId}-device`}>{t('设备组别', 'Equipment division')}</th>
-                  <th scope="col" id={`${projectHeadingId}-fee`}>{t('报名费（元）', 'Entry fee (CNY)')}</th>
-                  <th scope="col" id={`${projectHeadingId}-capacity`}>{t('名额', 'Capacity')}</th>
-                  {projects.length > 1 && <th scope="col" aria-label={t('操作', 'Actions')} />}
-                </tr>
-              </thead>
-              <tbody>
-                {projects.map(row => <tr className="competition-project-editor" key={row.key}
-                  data-invalid-project={showDetailError && !timedProjects.has(row.project) || undefined}>
-                  <td><PuzzlePicker selectedEvent={row.project || undefined} wcaEvents={row.device === 'smart' ? smartProjects : timedProjects} availableEvents={noUnofficialProjects}
-                    isZh={lang === 'zh'} placeholderLabel={t('选择比赛项目', 'Choose an event')} triggerVariant="pill" showTriggerLabel showArrow
-                    onSelect={value => changeProject(row.key, { project: value })} /></td>
-                  <td><select aria-labelledby={`${projectHeadingId}-device`} className="platform-field-control" value={row.device} onChange={event => {
-                    const device = event.target.value as ProjectInput['device'];
-                    changeProject(row.key, { device, project: device === 'smart' ? '333' : row.project });
-                  }}>{devices.map(value => <option key={value} value={value}>{competitionDeviceName(value, t)}</option>)}</select></td>
-                  <td><input aria-labelledby={`${projectHeadingId}-fee`} className="platform-field-control" type="number" inputMode="decimal" min={0} step="0.01" value={row.fee}
-                    aria-invalid={showDetailError && (!validMoney(row.fee) || Number(row.fee) > 100000) || undefined} onChange={event => changeProject(row.key, { fee: event.target.value })} /></td>
-                  <td><input aria-labelledby={`${projectHeadingId}-capacity`} className="platform-field-control" type="number" min={minimum} value={row.capacity}
-                    aria-invalid={showDetailError && !validInteger(row.capacity, minimum, 1000000) || undefined} onChange={event => changeProject(row.key, { capacity: event.target.value })} /></td>
-                  {projects.length > 1 && <td className="competition-project-actions">
-                    <button className="competition-secondary" type="button" onClick={() => setProjects(current => current.filter(p => p.key !== row.key))}>{t('移除项目', 'Remove event')}</button>
-                  </td>}
-                </tr>)}
-              </tbody>
-            </table>
+          <h3>{t('比赛项目', 'Events')}</h3>
+          <div className="competition-project-editors">
+            {projects.map((row, index) => <fieldset className="competition-project-editor" key={row.key}
+              aria-label={t(`第 ${index + 1} 个比赛项目`, `Competition event ${index + 1}`)}
+              data-invalid-project={showDetailError && !timedProjects.has(row.project) || undefined}>
+              <div className="competition-field">
+                <span>{t('项目', 'Event')}</span>
+                <PuzzlePicker selectedEvent={row.project || undefined} wcaEvents={row.device === 'smart' ? smartProjects : timedProjects} availableEvents={noUnofficialProjects}
+                  isZh={lang === 'zh'} placeholderLabel={t('选择比赛项目', 'Choose an event')} triggerVariant="pill" showTriggerLabel showArrow
+                  onSelect={value => changeProject(row.key, { project: value })} />
+              </div>
+              <label className="competition-field">{t('设备组别', 'Equipment division')}
+                <select className="platform-field-control" value={row.device} onChange={event => {
+                  const device = event.target.value as ProjectInput['device'];
+                  changeProject(row.key, { device, project: device === 'smart' ? '333' : row.project });
+                }}>{devices.map(value => <option key={value} value={value}>{competitionDeviceName(value, t)}</option>)}</select>
+              </label>
+              <label className="competition-field">{t('报名费（元）', 'Entry fee (CNY)')}
+                <input className="platform-field-control" type="number" inputMode="decimal" min={0} step="0.01" value={row.fee}
+                  aria-invalid={showDetailError && (!validMoney(row.fee) || Number(row.fee) > 100000) || undefined} onChange={event => changeProject(row.key, { fee: event.target.value })} />
+              </label>
+              <label className="competition-field">{t('名额', 'Capacity')}
+                <input className="platform-field-control" type="number" min={minimum} value={row.capacity}
+                  aria-invalid={showDetailError && !validInteger(row.capacity, minimum, 1000000) || undefined} onChange={event => changeProject(row.key, { capacity: event.target.value })} />
+              </label>
+              {projects.length > 1 && <button className="competition-secondary competition-project-remove" type="button"
+                onClick={() => setProjects(current => current.filter(project => project.key !== row.key))}>{t('移除项目', 'Remove event')}</button>}
+            </fieldset>)}
           </div>
           {projects.length < 8 && <button className="competition-secondary" type="button" onClick={() => {
             const key = nextRow.current++;

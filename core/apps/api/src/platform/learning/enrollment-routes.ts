@@ -65,7 +65,13 @@ export function registerEnrollmentRoutes(platformLearningRoutes: Hono): void {
 
   platformLearningRoutes.post('/courses/:courseId/enrollment', async (c) => {
     const actor = await requirePlatformActor(c);
-    const courseId = resourceId(c.req.param('courseId'), 'courseId');
+    const courseKey = resourceId(c.req.param('courseId'), 'courseId');
+    const [resolved] = await platformQuery<{ id: string }>(platformDb(), `
+      SELECT id::text FROM platform_courses WHERE id::text = $1 OR slug = $1
+      ORDER BY (id::text = $1) DESC LIMIT 1
+    `, [courseKey]);
+    if (!resolved) notFound('Course');
+    const courseId = resolved.id;
     const body = await readJsonObject(c);
     const result = await withIdempotency(c, actor, `learning.enrollment:${courseId}`, body, async (db) => {
       const courses = await platformQuery<{ enrollment_mode: string }>(db, `
@@ -83,6 +89,8 @@ export function registerEnrollmentRoutes(platformLearningRoutes: Hono): void {
       if (course.enrollment_mode !== 'free') {
         throw new PlatformApiError('FORBIDDEN', 403, 'This course requires an administrator grant');
       }
+      // Serialize first enrollment as well as renewals, before any entitlement row exists.
+      await platformQuery(db, 'SELECT id FROM app_users WHERE id = $1 FOR NO KEY UPDATE', [actor.userId]);
       const existing = await platformQuery<{ id: string; status: string }>(db, `
         SELECT id::text, status FROM platform_course_entitlements
         WHERE user_id = $1 AND course_id = $2::uuid FOR UPDATE

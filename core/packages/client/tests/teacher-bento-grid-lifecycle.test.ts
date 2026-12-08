@@ -48,11 +48,49 @@ it('uses the current breakpoint shape, reserves public canvas height and hides t
     expect(host.querySelector('#about')?.getAttribute('data-shape')).toBe('landscape');
 
     await act(async () => root.render(createElement(TeacherBentoGrid, { blocks: [block], sections,
-      controls: { selectedId: 'about', editor: 'Editing', edit: vi.fn(), change: vi.fn() } })));
-    expect(host.querySelector('#about')?.textContent).toBe('Editing');
+      controls: { selectedId: 'about', edit: vi.fn(), change: vi.fn() } })));
+    expect(host.querySelector('#about')?.textContent).toBe('Bio');
     expect(host.querySelector('.teacher-bento-grip')).toBeNull();
   } finally {
     await act(async () => root.unmount());
+    host.remove();
+    vi.unstubAllGlobals();
+  }
+});
+
+it('remeasures a selected course feed when it shrinks at the same grid width', async () => {
+  const host = document.createElement('div');
+  host.innerHTML = '<style>.teacher-bento-grid { --bento-columns: 4; --tile-gap: 0px; }</style>';
+  document.body.append(host);
+  const output = document.createElement('div');
+  host.append(output);
+  const root = createRoot(output);
+  const block = { kind: 'courses' as const, grid: { x: 0, y: 0, w: 2, h: 1.5 } };
+  const controls = { selectedId: 'courses', edit: vi.fn(), change: vi.fn() };
+  const rect = (width: number, height: number) => ({ width, height } as DOMRect);
+  const original = HTMLElement.prototype.getBoundingClientRect;
+  const measure = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    if (this.matches('.teacher-bento-grid')) return rect(1000, 0);
+    if (this.matches('.teacher-bento-face')) return rect(0, Number(this.textContent));
+    return original.call(this);
+  });
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+  const render = (height: number) => act(async () => root.render(createElement(TeacherBentoGrid, {
+    blocks: [block], sections: [{ block, title: 'Courses', content: String(height), empty: false }], controls,
+  })));
+  const rows = () => output.querySelector<HTMLElement>('#courses')?.style.getPropertyValue('--tile-h');
+  try {
+    await render(600);
+    expect(rows()).toBe('2.5');
+    await render(370);
+    // This exercises the in-cycle mutation observer, without changing the
+    // content key, dimensions or selection to reset the sizing effect.
+    await act(async () => { await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))); });
+    expect(rows()).toBe('1.5');
+  } finally {
+    await act(async () => root.unmount());
+    measure.mockRestore();
     host.remove();
     vi.unstubAllGlobals();
   }

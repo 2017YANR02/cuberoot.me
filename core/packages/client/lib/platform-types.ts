@@ -105,6 +105,7 @@ export interface PlatformResourceResult {
   categories?: string[];
   catalogTopicPuzzles?: Record<string, string[]>;
   instructorHomepageDraft?: boolean;
+  trialHistory?: boolean;
 }
 
 export type PlatformActionId =

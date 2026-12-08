@@ -65,6 +65,7 @@ describe.skipIf(!databaseUrl)('real competition order HTTP and PostgreSQL transa
     vi.stubEnv('LIVEKIT_API_SECRET','competition-fixture-secret-do-not-use-in-production');
     const {platformCommerceRoutes}=await import('../src/routes/platform_commerce.js');
     const {platformCompetitionRoutes}=await import('../src/routes/platform_competitions.js');
+    const {platformOrganizerApplicationRoutes}=await import('../src/routes/platform_organizer_applications.js');
     const {platformCompetitionAttemptRoutes}=await import('../src/routes/platform_competition_attempts.js');
     const {platformCompetitionBracketRoutes}=await import('../src/routes/platform_competition_brackets.js');
     const {platformCompetitionDeviceReportRoutes}=await import('../src/routes/platform_competition_device_reports.js');
@@ -72,6 +73,7 @@ describe.skipIf(!databaseUrl)('real competition order HTTP and PostgreSQL transa
     const {platformContentRoutes}=await import('../src/routes/platform_content.js');
     const {videoRoomsRoutes}=await import('../src/routes/video_rooms.js');
     app.route('/v1/platform',platformCommerceRoutes).route('/v1',platformCompetitionRoutes).route('/v1',platformCompetitionAttemptRoutes).route('/v1',platformCompetitionBracketRoutes).route('/v1',platformCompetitionDeviceReportRoutes).route('/v1',platformCompetitionEvidenceRoutes).route('/v1',videoRoomsRoutes).route('/v1',platformContentRoutes);
+    app.route('/v1', platformOrganizerApplicationRoutes);
     await db.unsafe(`CREATE FUNCTION trg_set_updated_at() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN NEW.updated_at=NOW(); RETURN NEW; END $$;
       CREATE TABLE app_users(id BIGINT PRIMARY KEY, display_name TEXT NOT NULL DEFAULT '', is_admin BOOLEAN NOT NULL DEFAULT false, wca_id TEXT, country_iso2 TEXT, merged_into_user_id BIGINT);
       CREATE TABLE notifications(user_key TEXT,kind TEXT,actor_name TEXT,title TEXT,excerpt TEXT,link TEXT);
@@ -224,6 +226,31 @@ describe.skipIf(!databaseUrl)('real competition order HTTP and PostgreSQL transa
   });
 
 
+  it('sends organizer review notifications once per submission and decision', async () => {
+    const path = '/v1/platform/organizer-applications';
+    const send = (suffix: string, body: object, user: number, key = randomUUID()) => app.request(path + suffix, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key, 'Test-User': String(user),
+        ...(user === 1 ? { 'Test-Admin': '1' } : {}) }, body: JSON.stringify(body),
+    });
+    const fields = { name: 'Notification fixture', slug: 'notification-organizer', contact: 'fixture@example.invalid', description: 'Organizer review fixture' };
+    const key = randomUUID();
+    const pending = await send('', fields, 4, key);
+    expect(pending.status).toBe(201);
+    const { application } = await pending.json();
+    expect((await send('', fields, 4, key)).status).toBe(201);
+    expect((await send('', fields, 4)).status).toBe(409);
+    expect((await send('/' + application.id + '/review', { decision: 'reject', note: 'Add a plan' }, 3)).status).toBe(403);
+    const decision = { decision: 'reject', note: 'Add a plan' };
+    const decisionKey = randomUUID();
+    expect((await send('/' + application.id + '/review', decision, 1, decisionKey)).status).toBe(200);
+    expect((await send('/' + application.id + '/review', decision, 1, decisionKey)).status).toBe(200);
+    expect((await send('/' + application.id + '/review', decision, 1)).status).toBe(409);
+    expect(await db.unsafe('SELECT user_key,kind,excerpt,link FROM notifications WHERE title=$1 ORDER BY kind', [fields.name])).toEqual([
+      { user_key: 'u1', kind: 'competition_organizer_pending', excerpt: null, link: '/competitions/workspace/review?tab=organizers' },
+      { user_key: 'u4', kind: 'competition_organizer_rejected', excerpt: 'Add a plan', link: '/competitions/apply' },
+    ]);
+  });
+
   it('fulfills a free entry with object snapshots and replays exactly once',async()=>{
     const key=randomUUID(),clientKey=randomUUID();
     const response=await request(3,key,clientKey);
@@ -357,6 +384,11 @@ describe.skipIf(!databaseUrl)('real competition order HTTP and PostgreSQL transa
         expect(result.status, await result.text()).toBe(200);
         expect((await watchSeat()).status).toBe(404);
       } else {
+        const pendingArena = await app.request(registration + '/arena');
+        expect(pendingArena.status).toBe(200);
+        expect(await pendingArena.json()).toMatchObject({ checkedIn: false, seated: false, startsAt: null, scramble: null, roomId: null });
+        expect(await db.unsafe(`SELECT ar.id FROM platform_competition_arena_rounds ar
+          JOIN platform_competition_sessions s ON s.id=ar.session_id WHERE s.event_id=$1 AND ar.device='ordinary'`, [draft.id])).toEqual([]);
         expect((await post(registration + '/self-attempts/next', {})).status).toBe(409);
         expect((await post(registration + '/check-in', {})).status).toBe(409);
         expect((await post(registration + '/check-in', cameraCheckIn)).status).toBe(200);
@@ -368,7 +400,7 @@ describe.skipIf(!databaseUrl)('real competition order HTTP and PostgreSQL transa
           const body = await next.json();
           expect(next.status, JSON.stringify(body)).toBe(200);
           expect(body.roundNumber).toBe(index + 1);
-          if (index > 0) expect(body.scramble).toBeNull();
+          expect(body.scramble).toBeNull();
           await db.unsafe("UPDATE platform_competition_arena_rounds SET starts_at=clock_timestamp()-INTERVAL '1 minute' WHERE id=$1", [body.roomId]);
           await db.unsafe("UPDATE platform_competition_attempts SET issued_at=clock_timestamp()-INTERVAL '1 minute' WHERE registration_id=$1 AND attempt_number=$2", [entry.id, index + 1]);
           expect(await (await arena(registration)).json()).toMatchObject({ roundNumber: index + 1, scramble: expect.any(String) });
@@ -1143,7 +1175,7 @@ describe.skipIf(!databaseUrl)('real competition order HTTP and PostgreSQL transa
     { entrants: [3], checked: [] },
     { entrants: [3, 4], checked: [3] },
     { entrants: [3, 4], checked: [3, 4] },
-  ])('releases Ao5 at the scheduled time with $checked checked in out of $entrants', async ({ entrants, checked }) => {
+  ])('gates ordinary self-service Ao5 with $checked checked in out of $entrants', async ({ entrants, checked }) => {
     const created = await postTest(competitionBase + '/test', { device: 'ordinary', project: '222' });
     expect(created.status).toBe(201);
     const { id, slug } = await created.json();
@@ -1181,10 +1213,27 @@ describe.skipIf(!databaseUrl)('real competition order HTTP and PostgreSQL transa
     const { sweepCompetitionArenas } = await import('../src/platform/competition_arena.js');
     const { platformTransaction } = await import('../src/platform/db.js');
     await platformTransaction(sweepCompetitionArenas);
+    if (checked.length < entrants.length) {
+      expect(await rounds()).toHaveLength(0);
+      expect(await snapshot(3)).toMatchObject({ startsAt: null, scramble: null, seated: false });
+      if (!checked.length) {
+        expect((await checkIn(3)).status).toBe(200);
+      } else {
+        await setStart('-45 seconds');
+        await db.unsafe(`UPDATE platform_event_registrations SET checked_in_at=NOW()-INTERVAL '40 seconds'
+          WHERE event_id=$1 AND checked_in_at IS NOT NULL`, [id]);
+      }
+      await platformTransaction(sweepCompetitionArenas);
+    }
     const [round] = await rounds();
     expect(round?.id).toBeDefined();
     expect(await snapshot(3)).toMatchObject({ roundNumber: 1, waitingForStart: false, startsAt: expect.any(String),
-      checkedIn: checked.includes(3), scramble: expect.any(String) });
+      checkedIn: true, scramble: null });
+    if (checked.length && checked.length < entrants.length) {
+      await db.unsafe(`UPDATE platform_competition_arena_rounds SET starts_at=NOW()-INTERVAL '1 second' WHERE id=$1`, [round.id]);
+      expect(await snapshot(3)).toMatchObject({ scramble: expect.any(String) });
+      expect(await snapshot(4)).toMatchObject({ checkedIn: false, startsAt: null, scramble: null, seated: false });
+    }
     const attempts = await db.unsafe(`SELECT r.user_id FROM platform_competition_attempts a
       JOIN platform_event_registrations r ON r.id=a.registration_id WHERE a.arena_round_id=$1 ORDER BY r.user_id`, [round.id]);
     expect(attempts.map(row => Number(row.user_id))).toEqual(entrants);
@@ -1333,7 +1382,7 @@ describe.skipIf(!databaseUrl)('real competition order HTTP and PostgreSQL transa
 
     const ordinary = await (await postTest(competitionBase + '/test', { autoEnter: true, device: 'ordinary', project: '222' })).json();
     const ordinaryArena = await app.request(`${competitionBase}/registrations/${ordinary.registrationId}/arena`, { headers: testAdminHeaders });
-    expect(await ordinaryArena.json()).toMatchObject({ checkedIn: false, scramble: expect.any(String) });
+    expect(await ordinaryArena.json()).toMatchObject({ checkedIn: false, scramble: null, startsAt: null });
   });
 
   it('starts a supervised test bracket when ready and retires its rooms on cleanup', async () => {

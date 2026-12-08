@@ -186,3 +186,15 @@
 .ntf-record-options { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
 
 .ntf-search { width: 100%; margin-bottom: 16px; }
+
+.ntf-review-headline {
+  color: var(--foreground);
+  font-size: 1rem;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.ntf-review-headline + .ntf-excerpt {
+  font-size: .9375rem;
+  line-height: 1.5;
+  white-space: pre-line;
+}

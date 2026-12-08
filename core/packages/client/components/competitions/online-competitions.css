@@ -36,17 +36,29 @@
 .competitions label small { color: var(--muted-foreground); font-size: .72rem; }
 .competition-policy-fields { display: grid; gap: 22px; max-width: 760px; margin-block: 24px; }
 .competition-policy-fields .platform-field-control { resize: vertical; }
-.competition-project-scroll { overflow-x: auto; margin-block-end: 16px; }
-.competition-project-table { width: 100%; min-width: 30rem; border-collapse: collapse; }
-.competition-project-table :is(th, td) { padding: 0 12px 10px 0; text-align: start; }
-.competition-project-table :is(th, td):last-child { padding-inline-end: 0; }
-.competition-project-table th { font-size: var(--workspace-secondary-size, .9375rem); font-weight: 550; white-space: nowrap; }
-.competition-project-table th:first-child { width: 28%; }
-.competition-project-table th:nth-child(2) { width: 27%; }
-.competition-project-table th:nth-child(3) { width: 18%; }
-.competition-project-table th:nth-child(4) { width: 16%; }
-.competition-project-table :is(.competition-project-actions, .competition-project-actions button) { white-space: nowrap; }
-.competition-project-table .compact-select-trigger { min-block-size: 44px; }
+.competition-project-editors { container-type: inline-size; display: grid; gap: 16px; margin-block-end: 16px; }
+.competition-project-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, .7fr);
+  align-items: end;
+  gap: 12px;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.competition-project-editor + .competition-project-editor {
+  padding-block-start: 16px;
+  border-block-start: 1px solid var(--border-default);
+}
+.competition-project-editor .competition-field { font-size: var(--workspace-secondary-size, .9375rem); }
+.competition-project-editor .competition-field > :is(input, select) { inline-size: 100%; }
+.competition-project-editor .compact-select-trigger { max-inline-size: 100%; min-block-size: 44px; }
+.competition-project-remove { grid-column: 1 / -1; justify-self: end; }
+@container (width < 35rem) {
+  .competition-project-editor { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; }
+  .competition-project-editor > .competition-field:nth-child(-n+2) { grid-column: 1 / -1; }
+}
 .competition-error { color: var(--destructive); font-size: .84rem; overflow-wrap: anywhere; }
 .competition-registration { display: flex; flex-wrap: wrap; align-items: center; gap: 18px 26px; padding-block: 18px; font-size: .84rem; }
 .competition-registration p { margin: 4px 0; font-size: .78rem; color: var(--muted-foreground); }
@@ -363,6 +375,13 @@ button.competition-match-player { cursor: pointer; }
 .competition-queue-entry[aria-current] { background: var(--accent-soft); }
 .competition-queue-entry small { display: block; color: var(--muted-foreground); }
 .competition-queue-entry strong { display: block; overflow-wrap: anywhere; }
+.competition-queue-entry.competition-review-entry { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; font-size: .9375rem; }
+.competition-review-entry[aria-pressed='true'] { background: var(--accent-soft); }
+.competition-review-entry small { text-align: end; }
+@media (width < 380px) {
+  .competition-queue-entry.competition-review-entry { grid-template-columns: minmax(0, 1fr); }
+  .competition-review-entry small { text-align: start; }
+}
 .competition-queue-progress { font-size: .74rem; color: var(--signal-success); font-weight: 620; }
 .competition-supervision-stage { min-width: 0; scroll-margin-block-start: 20px; }
 .competition-supervision-stage .competition-participation { margin-top: 0; }
@@ -751,16 +770,22 @@ body:has(.competitions[data-offstage]) .reconstruct-modal .reconstruct-playback.
 .competition-offstage-permission { display: grid; justify-items: center; gap: 8px; padding: 40px 16px; text-align: center; }
 .competition-offstage-permission p { margin: 0; color: var(--muted-foreground); font-size: var(--competition-type-body); }
 .competition-onboarding[data-offstage-application] .competition-form-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; max-width: none; }
-.competition-onboarding[data-offstage-application] .competition-registration {
-  padding: var(--competition-space-2) 0;
-  border: 0;
+.competition-application-status {
+  display: grid;
+  justify-items: start;
+  gap: 16px;
+  padding-block: 12px 20px;
   border-block-end: 1px solid var(--border-default);
-  border-radius: 0;
-  font-size: var(--competition-type-body);
+  overflow-wrap: anywhere;
 }
-.competition-onboarding[data-offstage-application] .competition-registration > div { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
-.competition-onboarding[data-offstage-application] .competition-registration p { margin: 0; }
-.competition-onboarding[data-offstage-application] .competition-application-form > .competition-primary { display: flex; margin-inline-start: auto; }
+.competition-application-status p { margin: 0; }
+.competition-application-outcome { font-size: 1.125rem; font-weight: 650; }
+.competition-application-name { color: var(--muted-foreground); }
+.competition-application-status p + p { margin-block-start: 4px; }
+.competition-application-note { margin: 16px 0 0; }
+.competition-application-note dt { margin-block-end: 4px; color: var(--muted-foreground); font-size: .875rem; }
+.competition-application-note dd { margin: 0; white-space: pre-wrap; }
+.competition-application-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 body:has(.competitions[data-offstage]) :is(.clawd-deskpet, .deskpet-compact) { display: none; }
 
 @media (width < 640px) {
@@ -1149,7 +1174,7 @@ body:has(.competitions[data-offstage]) .reconstruct-modal .reconstruct-playback-
   font-size: var(--competition-type-body);
   line-height: var(--competition-leading-body);
 }
-.competition-onboarding[data-offstage-application] > .competition-registration {
+.competition-onboarding[data-offstage-application] > .competition-application-status {
   margin-block-end: var(--competition-space-6);
 }
 .competition-onboarding[data-offstage-application] .competition-application-form { margin-block: 0 var(--competition-space-6); }
@@ -1160,14 +1185,21 @@ body:has(.competitions[data-offstage]) .reconstruct-modal .reconstruct-playback-
   line-height: var(--competition-leading-heading);
 }
 .competition-onboarding[data-offstage-application] :is(.competition-form-grid > label, .competition-field, .competition-muted) {
-  font-size: var(--competition-type-secondary);
+  font-size: .9375rem;
 }
 .competition-onboarding[data-offstage-application] .competition-application-form :is(.platform-field-control, .compact-select-trigger) {
   min-height: var(--competition-control);
   border-radius: var(--competition-radius-control);
   font-size: var(--competition-type-body);
 }
-.competition-onboarding[data-offstage-application] :is(.competition-registration p, small) { font-size: var(--competition-type-label); }
+.competition-onboarding[data-offstage-application] small { font-size: .875rem; }
+.competition-onboarding[data-offstage-application] :is(.competition-primary, .competition-secondary) {
+  min-height: 44px;
+  font-size: .9375rem;
+}
+@media (width < 640px) {
+  .competition-onboarding[data-offstage-application] .competition-application-form > .competition-primary { width: 100%; }
+}
 .competition-offstage-permission { padding: var(--competition-space-8) var(--competition-panel-padding); }
 .competitions[data-offstage] .competition-state {
   padding: var(--competition-space-1) var(--competition-space-2);

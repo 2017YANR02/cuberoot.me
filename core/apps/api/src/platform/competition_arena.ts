@@ -1,5 +1,5 @@
 import {
-  COMPETITION_OBSERVATION_WINDOW_MS, COMPETITION_INTERMISSION_MS, COMPETITION_STAGE_LIMIT_MS,
+  COMPETITION_OBSERVATION_WINDOW_MS, COMPETITION_INTERMISSION_MS, COMPETITION_STAGE_LIMIT_MS, COMPETITION_START_BUFFER_MS,
   competitionDeadline, competitionSolveStart, type CompetitionDnfReason,
 } from '@cuberoot/shared/timer';
 import { platformQuery, type PlatformDb } from './db.js';
@@ -9,6 +9,7 @@ import { competitionScramble } from './competition_workflow.js';
 import { finishCompetitionSelfAttempt } from './competitions.js';
 
 export const COMPETITION_DNF = { centiseconds: null, penalty: 'DNF' } as const;
+const CAMERA_CHECK_IN_GRACE_MS = 30_000;
 
 type Project = Parameters<typeof competitionScramble>[0];
 type Entry = {
@@ -134,15 +135,24 @@ export async function ensureCompetitionArena(db: PlatformDb, entry: Entry) {
 
 /** Caller holds the competition/session lock. */
 async function startCompetitionArena(db: PlatformDb, entry: ArenaGroup) {
-  const [session] = await platformQuery<{ starts_at: Date }>(db, `SELECT CASE WHEN s.pool_entry
-      THEN clock_timestamp()+$4*INTERVAL '1 millisecond' ELSE s.starts_at END AS starts_at
+  const [session] = await platformQuery<{ starts_at: Date }>(db, `SELECT CASE
+      WHEN camera_lobby.required THEN clock_timestamp()+$6*INTERVAL '1 millisecond'
+      WHEN s.pool_entry THEN clock_timestamp()+$4*INTERVAL '1 millisecond'
+      ELSE s.starts_at END AS starts_at
     FROM platform_competition_sessions s JOIN platform_events e ON e.id=s.event_id
+    CROSS JOIN LATERAL (SELECT s.session_kind='self_service' AND $3='ordinary' AS required) camera_lobby
+    CROSS JOIN LATERAL (
+      SELECT COUNT(*) AS entrants, COUNT(r.checked_in_at) AS checked_in, MIN(r.checked_in_at) AS first_check_in
+      FROM platform_event_registrations r JOIN platform_event_ticket_types t ON t.id=r.ticket_type_id
+      WHERE r.competition_session_id=s.id AND r.competition_project=$2 AND t.competition_device=$3 AND r.status='confirmed'
+        AND NOT EXISTS(SELECT 1 FROM platform_competition_attempts a WHERE a.registration_id=r.id)
+    ) roster
     WHERE s.id=$1::uuid AND e.status='published' AND s.starts_at<=clock_timestamp() AND clock_timestamp()<s.ends_at
-      AND EXISTS (
-        SELECT 1 FROM platform_event_registrations r JOIN platform_event_ticket_types t ON t.id=r.ticket_type_id
-        WHERE r.competition_session_id=s.id AND r.competition_project=$2 AND t.competition_device=$3 AND r.status='confirmed'
-          AND NOT EXISTS(SELECT 1 FROM platform_competition_attempts a WHERE a.registration_id=r.id)
-      )`, [entry.session_id, entry.project, entry.device, COMPETITION_INTERMISSION_MS]);
+      AND roster.entrants>0
+      AND (NOT camera_lobby.required OR (roster.checked_in>0 AND (
+        roster.checked_in=roster.entrants OR
+        clock_timestamp()>=GREATEST(s.starts_at,roster.first_check_in)+$5*INTERVAL '1 millisecond'
+      )))`, [entry.session_id, entry.project, entry.device, COMPETITION_INTERMISSION_MS, CAMERA_CHECK_IN_GRACE_MS, COMPETITION_START_BUFFER_MS]);
   if (!session) return undefined;
   const scramble = await competitionScramble(entry.project);
   const [round] = await platformQuery<Round>(db, `INSERT INTO platform_competition_arena_rounds(session_id,project,device,number,scramble,starts_at)
@@ -220,6 +230,7 @@ export async function sweepCompetitionArenas(db: PlatformDb) {
       SELECT DISTINCT r.competition_project AS project,t.competition_device AS device
       FROM platform_event_registrations r JOIN platform_event_ticket_types t ON t.id=r.ticket_type_id
       WHERE r.competition_session_id=s.id AND r.status='confirmed'
+        AND (s.session_kind<>'self_service' OR t.competition_device<>'ordinary' OR r.checked_in_at IS NOT NULL)
         AND NOT EXISTS(SELECT 1 FROM platform_competition_attempts a WHERE a.registration_id=r.id)
         AND NOT EXISTS(SELECT 1 FROM platform_competition_arena_rounds ar
           WHERE ar.session_id=s.id AND ar.project=r.competition_project AND ar.device=t.competition_device)

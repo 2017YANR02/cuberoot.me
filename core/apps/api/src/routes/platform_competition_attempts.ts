@@ -154,7 +154,8 @@ platformCompetitionAttemptRoutes.get('/platform/competitions/registrations/:id/a
     const round = entry.checked || entry.has_started ? await ensureCompetitionArena(db, entry) : undefined;
     if (round) await advanceCompetitionArena(db, round);
     const snapshot = await competitionArenaSnapshot(db, entry);
-    const pendingSeat = entry.has_started && round && snapshot?.seated && !snapshot.completed;
+    const cameraCheckInRequired = entry.kind === 'self_service' && entry.device === 'ordinary';
+    const pendingSeat = !cameraCheckInRequired && entry.has_started && round && snapshot?.seated && !snapshot.completed;
     if (!entry.checked && !pendingSeat) return {
       ...lobbyState, waitingForStart: !!lobby && !lobby.hasStarted && snapshot?.roundNumber == null,
       serverNow: snapshot?.serverNow ?? new Date(), roundNumber: snapshot?.roundNumber ?? null,

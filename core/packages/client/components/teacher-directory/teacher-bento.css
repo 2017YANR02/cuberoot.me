@@ -52,8 +52,8 @@
   --profile-chart-filter: var(--profile-inverse-chart-filter);
 }
 .teacher-profile [data-tone="ghost"] { --tile-fill: transparent; --tile-border: transparent; --tile-shadow: none; }
-.teacher-bento-tile[data-profile-kind="section"] { --tile-fill: transparent; --tile-border: transparent; --tile-shadow: none; }
-.teacher-bento-tile:not([data-profile-kind="section"], [data-expanded]) { container: tile / size; }
+.teacher-bento-tile[data-heading] { --tile-fill: transparent; --tile-border: transparent; --tile-shadow: none; }
+.teacher-bento-tile:not([data-heading], [data-expanded]) { container: tile / size; }
 .teacher-bento-tile {
   position: relative;
   min-width: 0;
@@ -83,7 +83,7 @@
   overflow: clip;
   border-radius: inherit;
 }
-.teacher-bento-grid[data-editing] .teacher-bento-tile:is(:hover, :focus-within, [data-selected], [data-resizing]) {
+.teacher-bento-grid[data-editing] .teacher-bento-tile:is(:hover, :has(:focus-visible), [data-selected], [data-resizing]):not([data-moving]) {
   outline: 2px solid color-mix(in srgb, var(--ring) 72%, transparent);
   outline-offset: 2px;
 }
@@ -96,22 +96,28 @@
   display: grid; place-items: center; border-radius: 50%; width: 30px; height: 30px;
   inset: 6px 7px auto auto; opacity: 0; background: var(--tile-fill, var(--card));
 }
-.teacher-bento-tile:is(:hover, :focus-within, [data-selected], [data-moving]) .teacher-bento-grip { opacity: 1; }
+.teacher-bento-tile:is(:hover, :has(:focus-visible), [data-selected], [data-moving]) .teacher-bento-grip { opacity: 1; }
 .teacher-bento-add {
   display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 7px;
   border: 1px dashed var(--border-strong); border-radius: var(--card-radius); background: transparent; color: var(--muted-foreground); cursor: pointer;
 }
 .teacher-bento-add:hover { color: var(--accent); background: var(--accent-soft); }
-.teacher-bento-tile[data-moving] { z-index: 4; outline-style: dashed; }
+.teacher-bento-tile[data-moving] {
+  z-index: 4;
+  outline: 1px dashed var(--border-strong);
+  outline-offset: 0;
+  background: color-mix(in srgb, var(--accent) 9%, var(--muted));
+}
 .teacher-bento-tile[data-moving] .teacher-bento-face {
-  transform: translate(var(--lift-x), var(--lift-y)); background: var(--tile-fill); pointer-events: none;
+  transform: translate(var(--lift-x), var(--lift-y)); background: var(--tile-fill, var(--card)); pointer-events: none;
+  box-shadow: 0 0 0 1px var(--border-strong), 0 10px 28px color-mix(in srgb, var(--foreground) 22%, transparent);
 }
 .teacher-bento-tile[data-resizing] { z-index: 2; }
 .bento-resize-corner {
   position: absolute; inset: auto 6px 6px auto; width: 12px; height: 12px; pointer-events: none; opacity: 0;
   border: solid var(--ring); border-width: 0 2px 2px 0; border-end-end-radius: 8px;
 }
-.teacher-bento-tile:is(:hover, :focus-within, [data-selected]) .bento-resize-corner { opacity: .75; }
+.teacher-bento-tile:is(:hover, :has(:focus-visible), [data-selected]) .bento-resize-corner { opacity: .75; }
 .bento-resize-label {
   position: absolute; z-index: 5; padding: 3px 8px; border-radius: 6px; pointer-events: none;
   background: var(--accent); color: var(--accent-foreground); font-size: .75rem; font-variant-numeric: tabular-nums;
@@ -187,15 +193,15 @@
   --media-inset: 0px;
   --media-radius: var(--card-radius);
 }
-.teacher-profile[data-surface="seamless"] .teacher-bento-grid[data-editing] > .teacher-bento-tile[data-empty] {
+.teacher-profile[data-surface="seamless"] .teacher-bento-grid[data-editing] > .teacher-bento-tile[data-empty]:not([data-moving]) {
   outline: 1px dashed color-mix(in srgb, var(--border-strong) 70%, transparent);
   outline-offset: 6px;
 }
-.teacher-profile[data-surface="seamless"] .teacher-bento-grid[data-editing] > .teacher-bento-tile:is(:hover, :focus-within) {
+.teacher-profile[data-surface="seamless"] .teacher-bento-grid[data-editing] > .teacher-bento-tile:is(:hover, :has(:focus-visible)):not([data-moving]) {
   outline: 1.5px dashed color-mix(in srgb, var(--ring) 60%, transparent);
   outline-offset: 6px;
 }
-.teacher-profile[data-surface="seamless"] .teacher-bento-grid[data-editing] > .teacher-bento-tile:is([data-selected], [data-resizing], [data-moving]) {
+.teacher-profile[data-surface="seamless"] .teacher-bento-grid[data-editing] > .teacher-bento-tile:is([data-selected], [data-resizing]):not([data-moving]) {
   outline: 2px solid color-mix(in srgb, var(--ring) 78%, transparent);
   outline-offset: 6px;
 }
@@ -208,8 +214,59 @@
   background: var(--card);
 }
 @media (pointer: coarse) {
-  .teacher-profile[data-surface="seamless"] .teacher-bento-tile:not(:is([data-selected], [data-moving], :focus-within)) .teacher-bento-grip {
+  .teacher-profile[data-surface="seamless"] .teacher-bento-tile:not(:is([data-selected], [data-moving], :has(:focus-visible))) .teacher-bento-grip {
     opacity: 0;
     pointer-events: none;
   }
+}
+
+.teacher-bento-tile .teacher-bento-face[data-excerpt]:has(.teacher-embed-editor) { overflow: hidden; }
+.teacher-bento-tile[data-selected] .teacher-bento-face[data-excerpt] { padding-block-end: 26px; }
+.teacher-bento-tile[data-selected] .bento-read-more-label { display: inline; }
+
+.teacher-profile[data-template="bento"].teacher-profile-focus {
+  position: fixed; inset: 0; z-index: 45; max-width: none; width: auto; margin: 0;
+  box-sizing: border-box; padding: 16px 16px var(--teacher-focus-bottom, 75px);
+  display: grid; place-items: center; overflow: auto; overscroll-behavior: contain;
+}
+.teacher-focus-scrim {
+  position: absolute; inset: 0; border: 0; padding: 0; cursor: default;
+  background: color-mix(in srgb, var(--background) 68%, transparent);
+  backdrop-filter: blur(4px);
+}
+.teacher-bento-tile.teacher-focus-card {
+  position: relative; z-index: 1; container: tile / inline-size;
+  box-sizing: border-box; width: min(560px, 100%); max-height: min(74dvh, 700px, calc(100dvh - var(--teacher-focus-bottom, 75px) - 20px));
+  overflow: auto; overscroll-behavior: contain; scroll-behavior: smooth;
+}
+.teacher-focus-card[data-wide] { width: min(640px, 100%); }
+.teacher-profile-focus .teacher-focus-card[data-tone="ghost"],
+.teacher-profile[data-surface="seamless"].teacher-profile-focus .teacher-focus-card[data-tone="surface"] {
+  background: var(--profile-fill);
+}
+.teacher-focus-card > .teacher-bento-face { height: auto; overflow: visible; }
+.teacher-focus-card .teacher-embed-editor { padding-block-start: 43px; }
+.teacher-focus-collapse.platform-button {
+  position: sticky; inset-block-start: 8px; z-index: 5; display: flex;
+  float: inline-end; margin: 8px 8px -38px 0; padding: 6px; min-height: 29px;
+  color: var(--popover-foreground); background: var(--popover);
+}
+.studio-workspace:has(.teacher-profile-focus) > .studio-tools { z-index: 46; }
+.studio-workspace:has(.studio-shelf) { --teacher-focus-bottom: min(220px, 29dvh); }
+@media (prefers-reduced-transparency: reduce) {
+  .teacher-focus-scrim { backdrop-filter: none; background: color-mix(in srgb, var(--background) 91%, transparent); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .teacher-focus-scrim { animation: teacher-focus-reveal 150ms ease-out both; }
+  .teacher-focus-card { animation: teacher-focus-rise 190ms ease-out both; }
+  @keyframes teacher-focus-reveal { from { opacity: 0; } }
+  @keyframes teacher-focus-rise { from { opacity: 0; transform: translateY(6px) scale(.99); } }
+}
+@media (prefers-reduced-motion: reduce) {
+  .teacher-bento-tile.teacher-focus-card { scroll-behavior: auto; }
+}
+
+.teacher-profile-focus .teacher-focus-card[data-tone="inverted"] {
+  background: var(--profile-inverse-fill);
+  isolation: isolate;
 }

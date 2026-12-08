@@ -4,8 +4,8 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowUpRight } from '@app-foundation/icons/lucide';
 import { useT } from '@/hooks/useT';
 
-export function TeacherTileFace({ children, title, editing, selecting, expanded, hasMore, open }: {
-  children: ReactNode; title: string; editing: boolean; selecting: boolean; expanded: boolean; hasMore?: boolean; open: () => void;
+export function TeacherTileFace({ children, title, editing, selecting, expanded, hasMore, compact, open }: {
+  children: ReactNode; title: string; editing: boolean; selecting: boolean; expanded: boolean; hasMore?: boolean; compact?: boolean; open: () => void;
 }) {
   const t = useT();
   const face = useRef<HTMLDivElement>(null);
@@ -27,11 +27,11 @@ export function TeacherTileFace({ children, title, editing, selecting, expanded,
   useLayoutEffect(() => {
     const el = face.current;
     const embedCaption = !selecting && el?.querySelector('.teacher-card[data-embed-type] .teacher-card-copy');
-    if (!el || expanded || (!editing && !embedCaption)) {
+    if (!el || expanded || (!editing && !embedCaption && !compact)) {
       setOverflow(false);
       return;
     }
-    const measure = () => setOverflow(el.clientHeight > 0 && (el.scrollHeight > el.clientHeight + 1
+    const measure = () => setOverflow(el.clientHeight > 0 && (Boolean(el.querySelector('[data-inline-constrained]')) || el.scrollHeight > el.clientHeight + 1
       || Array.from(el.querySelectorAll<HTMLElement>('[data-card-excerpt]')).some(node => node.scrollHeight > node.clientHeight + 1 || node.scrollWidth > node.clientWidth + 1)));
     measure();
     if (typeof ResizeObserver === 'undefined') return;
@@ -41,7 +41,7 @@ export function TeacherTileFace({ children, title, editing, selecting, expanded,
     for (const excerpt of el.querySelectorAll('[data-card-excerpt]')) observer.observe(excerpt);
     el.addEventListener('load', measure, true);
     return () => { observer.disconnect(); el.removeEventListener('load', measure, true); };
-  }, [children, editing, expanded, selecting]);
+  }, [children, editing, expanded, selecting, compact]);
   const more = !expanded && (hasMore || overflow && !selecting);
   return <>
     <div ref={face} className="teacher-bento-face" data-excerpt={more && editing || undefined}

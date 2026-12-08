@@ -213,9 +213,11 @@ export interface PlatformOrderWrite {
 
 import { teacherWidgetSource } from './teacher-widget-source';
 export { teacherWidgetSource };
+export type { TeacherContactChannel } from './teacher-widget-source';
 
 export const TEACHER_PROFILE_TEMPLATES = ['bento', 'editorial', 'magazine', 'portfolio'] as const;
-export const TEACHER_PROFILE_BUILTINS = ['identity', 'about', 'courses', 'teaching', 'scripts', 'contact'] as const;
+export const TEACHER_PROFILE_CANVAS_BUILTINS = ['identity', 'courses', 'teaching', 'scripts', 'contact'] as const;
+export const TEACHER_PROFILE_BUILTINS = [...TEACHER_PROFILE_CANVAS_BUILTINS, 'about'] as const;
 export const TEACHER_PROFILE_BLOCK_LIMIT = 15;
 export const TEACHER_CARD_ICON_KEYS = ['image', 'link', 'quote', 'metric', 'map', 'music', 'video', 'globe', 'book'] as const;
 export const TEACHER_PROFILE_CONTACT_KEYS = ['wechat', 'qq', 'email', 'phone', 'youtube', 'bilibili', 'douyin', 'kuaishou', 'xiaohongshu', 'wechatChannels', 'facebook', 'other'] as const;
@@ -225,7 +227,20 @@ export type TeacherProfileTemplate = typeof TEACHER_PROFILE_TEMPLATES[number];
 export type TeacherProfileBuiltin = typeof TEACHER_PROFILE_BUILTINS[number];
 export const TEACHER_CARD_TONES = ['surface', 'tinted', 'inverted', 'ghost'] as const;
 export const TEACHER_SURFACE_TONES = ['surface', 'tinted', 'inverted'] as const;
-export const TEACHER_CARD_VARIANTS = ['auto', 'cover', 'editorial', 'metric'] as const;
+export const TEACHER_CARD_VARIANTS = ['auto', 'cover', 'editorial', 'metric', 'heading'] as const;
+export const TEACHER_MEDIA_POSITIONS = ['top', 'bottom', 'left', 'right'] as const;
+export const TEACHER_VERTICAL_ALIGNS = ['start', 'center', 'end'] as const;
+export const TEACHER_CARD_ILLUSTRATIONS = ['studio', 'small-group', 'review'] as const;
+export type TeacherCardIllustration = typeof TEACHER_CARD_ILLUSTRATIONS[number];
+export const TEACHER_IDENTITY_PHOTO_POSITIONS = ['start', 'end'] as const;
+export type TeacherMediaPosition = typeof TEACHER_MEDIA_POSITIONS[number];
+export type TeacherVerticalAlign = typeof TEACHER_VERTICAL_ALIGNS[number];
+export type TeacherIdentityPhotoPosition = typeof TEACHER_IDENTITY_PHOTO_POSITIONS[number];
+
+export function isTeacherMediaRatio(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= .25 && value <= .75;
+}
+
 export const TEACHER_IDENTITY_VARIANTS = ['auto', 'editorial', 'cover'] as const;
 export const TEACHER_IDENTITY_PHOTO_LIMIT = 6;
 export const TEACHER_EMBED_PHOTO_LIMIT = 4;
@@ -256,6 +271,8 @@ export type TeacherProfileCustomBlock = ProfileCardPlacement & {
   bodyEn: string;
   imageId?: number;
   imageIds?: number[];
+  coverImageId?: number | null;
+  illustration?: TeacherCardIllustration;
   source?: string;
   eyebrowZh?: string;
   eyebrowEn?: string;
@@ -264,6 +281,9 @@ export type TeacherProfileCustomBlock = ProfileCardPlacement & {
   variant?: TeacherCardVariant;
   tone?: TeacherCardTone;
   align?: 'start' | 'center' | 'end';
+  mediaPosition?: TeacherMediaPosition;
+  mediaRatio?: number;
+  verticalAlign?: TeacherVerticalAlign;
   hideCaption?: boolean;
   divider?: boolean;
   href?: string;
@@ -279,19 +299,29 @@ export const TEACHER_IDENTITY_PRESETS = {
 } as const;
 export type IdentityPreset = keyof typeof TEACHER_IDENTITY_PRESETS;
 export type TeacherIdentityVariant = typeof TEACHER_IDENTITY_VARIANTS[number];
-export const TEACHER_IDENTITY_PHOTO_SLOTS = ['strip', 'compact', 'byline', 'portrait', 'square', 'feature', 'showcase', 'cover'] as const;
+export const TEACHER_IDENTITY_ACTIVE_PHOTO_SLOTS = [
+  'strip', 'compact', 'byline', 'portraitShort', 'portraitTall', 'square', 'feature', 'coverWide', 'coverFeature', 'coverSquare',
+  'coverStrip', 'coverCompact', 'coverPortraitShort', 'coverPortraitTall',
+  'essayStrip', 'essayCompact', 'essayByline', 'essayPortraitShort', 'essayPortraitTall', 'essayFeature', 'essaySquare',
+] as const;
+export const TEACHER_IDENTITY_PHOTO_SLOTS = [...TEACHER_IDENTITY_ACTIVE_PHOTO_SLOTS, 'portrait', 'showcase', 'cover'] as const;
+export type ActiveIdentityPhotoSlot = typeof TEACHER_IDENTITY_ACTIVE_PHOTO_SLOTS[number];
 export type IdentityPhotoSlot = typeof TEACHER_IDENTITY_PHOTO_SLOTS[number];
 export type IdentityStyleKey = IdentityPhotoSlot | 'essay';
 export const TEACHER_IDENTITY_EXTRA_LIMIT = 2;
 export type TeacherIdentityCard = ProfileCardPlacement & {
   kind: 'identity';
   avatarId?: number | null;
+  illustration?: 'identity';
   photoIds?: number[];
   stylePhotos?: Partial<Record<IdentityPhotoSlot, number | null>>;
   showcaseExtras?: number[];
   variant?: TeacherIdentityVariant;
   preset?: IdentityPreset;
   tone?: TeacherSurfaceTone;
+  photoPosition?: TeacherIdentityPhotoPosition;
+  align?: TeacherVerticalAlign;
+  verticalAlign?: TeacherVerticalAlign;
   showIntro?: boolean;
   showSpecialties?: boolean;
 };
@@ -314,15 +344,23 @@ export type TeacherProfileLayout = {
 };
 
 export function defaultTeacherProfileLayout(): TeacherProfileLayout {
-  return { template: 'editorial', blocks: TEACHER_PROFILE_BUILTINS.map(kind => ({ kind })) };
+  return { template: 'bento', blocks: [
+    { kind: 'identity', grid: { x: 0, y: 0, w: 1, h: 1 }, mobileGrid: { x: 0, y: 0, w: 1, h: 1 } },
+    { kind: 'card', id: 'welcome', titleZh: '', titleEn: '', bodyZh: '', bodyEn: '' },
+  ] };
 }
 
 // Older profiles kept the identity outside the layout. Give it a slot unless
 // the teacher explicitly removed it, including at the content limit.
 export function withTeacherIdentity(layout: TeacherProfileLayout): TeacherProfileLayout {
   if (layout.identityHidden || layout.blocks.some(block => block.kind === 'identity')) return layout;
-  return { ...layout, blocks: [{ kind: 'identity', grid: { x: 0, y: 0, w: 2, h: 1 },
-    mobileGrid: { x: 0, y: 0, w: 2, h: 1 } }, ...layout.blocks] };
+  return { ...layout, blocks: [{ kind: 'identity' }, ...layout.blocks] };
+}
+
+export function withoutDuplicateTeacherAbout(layout: TeacherProfileLayout): TeacherProfileLayout {
+  if (layout.template !== 'bento' || layout.identityHidden ||
+    !layout.blocks.some(block => block.kind === 'identity') || !layout.blocks.some(block => block.kind === 'about')) return layout;
+  return { ...layout, blocks: layout.blocks.filter(block => block.kind !== 'about') };
 }
 
 export function teacherIdentityCard(layout?: TeacherProfileLayout | null) {
@@ -409,6 +447,11 @@ export function normalizeTeacherProfileLayout(value: unknown): TeacherProfileLay
       if (variant !== undefined && !profileOption(TEACHER_IDENTITY_VARIANTS, variant)) return null;
       if (preset !== undefined && (typeof preset !== 'string' || !Object.hasOwn(TEACHER_IDENTITY_PRESETS, preset))) return null;
       if (tone !== undefined && !profileOption(TEACHER_SURFACE_TONES, tone)) return null;
+      const { photoPosition, align, verticalAlign, illustration } = value;
+      if (illustration !== undefined && illustration !== 'identity') return null;
+      if (photoPosition !== undefined && !profileOption(TEACHER_IDENTITY_PHOTO_POSITIONS, photoPosition)) return null;
+      if (align !== undefined && !profileOption(TEACHER_VERTICAL_ALIGNS, align)) return null;
+      if (verticalAlign !== undefined && !profileOption(TEACHER_VERTICAL_ALIGNS, verticalAlign)) return null;
       if (showIntro !== undefined && typeof showIntro !== 'boolean') return null;
       if (showSpecialties !== undefined && typeof showSpecialties !== 'boolean') return null;
       parsed.push({ kind, ...placement, ...(avatarId !== undefined && { avatarId }),
@@ -416,6 +459,9 @@ export function normalizeTeacherProfileLayout(value: unknown): TeacherProfileLay
         ...(Array.isArray(showcaseExtras) && { showcaseExtras: [...new Set(showcaseExtras)] }),
         ...(Array.isArray(photoIds) && { photoIds: [...new Set(photoIds)] }), ...(variant !== undefined && { variant: variant as TeacherIdentityVariant }),
         ...(preset !== undefined && { preset: preset as IdentityPreset }), ...(tone !== undefined && { tone }),
+        ...(illustration !== undefined && { illustration }),
+        ...(photoPosition !== undefined && { photoPosition }),
+        ...(align !== undefined && { align }), ...(verticalAlign !== undefined && { verticalAlign }),
         ...(showIntro !== undefined && { showIntro }), ...(showSpecialties !== undefined && { showSpecialties }) });
       continue;
     }
@@ -441,7 +487,11 @@ export function normalizeTeacherProfileLayout(value: unknown): TeacherProfileLay
       kind: primitive, id, ...placement, titleZh: (titleZh as string).trim(), titleEn: (titleEn as string).trim(),
       bodyZh: (bodyZh as string).trim(), bodyEn: (bodyEn as string).trim(),
     };
-    if (hasSource) block.source = (source as string).trim();
+    if (hasSource) {
+      const rawSource = (source as string).trim();
+      const parsedSource = teacherWidgetSource(rawSource);
+      block.source = parsedSource?.type === 'contact' || parsedSource?.type === 'cuberoot' ? parsedSource.src : rawSource;
+    }
     if (imageId !== undefined) {
       if (!isProfileImageId(imageId)) return null;
       block.imageId = imageId;
@@ -451,10 +501,23 @@ export function normalizeTeacherProfileLayout(value: unknown): TeacherProfileLay
       if (!Array.isArray(imageIds) || imageIds.length > 8 || !imageIds.every(isProfileImageId)) return null;
       block.imageIds = [...new Set(imageIds)];
     }
-    const { variant, align, divider, hideCaption, href } = value;
+    const { variant, align, divider, hideCaption, href, coverImageId } = value;
+    if (coverImageId !== undefined) {
+      if (primitive !== 'card' || coverImageId !== null && !isProfileImageId(coverImageId)) return null;
+      block.coverImageId = coverImageId as number | null;
+    }
     if (variant !== undefined && !profileOption(TEACHER_CARD_VARIANTS, variant)) return null;
     if (tone !== undefined && !profileOption(primitive === 'card' ? TEACHER_CARD_TONES : TEACHER_SURFACE_TONES, tone)) return null;
     if (align !== undefined && align !== 'start' && align !== 'center' && (align !== 'end' || primitive === 'section')) return null;
+    const { mediaPosition, mediaRatio, verticalAlign, illustration } = value;
+    if (illustration !== undefined && (primitive !== 'card' || !profileOption(TEACHER_CARD_ILLUSTRATIONS, illustration))) return null;
+    if (illustration !== undefined) block.illustration = illustration;
+    if (mediaPosition !== undefined && !profileOption(TEACHER_MEDIA_POSITIONS, mediaPosition)) return null;
+    if (mediaRatio !== undefined && !isTeacherMediaRatio(mediaRatio)) return null;
+    if (verticalAlign !== undefined && !profileOption(TEACHER_VERTICAL_ALIGNS, verticalAlign)) return null;
+    if (mediaPosition !== undefined) block.mediaPosition = mediaPosition;
+    if (mediaRatio !== undefined) block.mediaRatio = Math.round(mediaRatio * 100) / 100;
+    if (verticalAlign !== undefined) block.verticalAlign = verticalAlign;
     if (divider !== undefined && typeof divider !== 'boolean') return null;
     if (hideCaption !== undefined && typeof hideCaption !== 'boolean') return null;
     if (href !== undefined && (typeof href !== 'string' || href.length > 2000 || (href.trim() && !isTeacherProfileLink(href.trim())))) return null;

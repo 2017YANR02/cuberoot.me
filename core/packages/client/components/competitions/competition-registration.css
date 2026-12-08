@@ -144,6 +144,7 @@
 }
 
 .competition-entry-matchup { margin: 4px 0; font-size: var(--competition-type-secondary); color: var(--muted-foreground); }
+.competition-entry-requirement { margin: 8px 0; color: var(--foreground); font-size: .9375rem; }
 
 .competitions[data-offstage] .competition-registration-region { margin-block-start: 0; }
 .competitions[data-offstage] .competition-preflight { padding: var(--competition-space-3); margin-block: 0; }

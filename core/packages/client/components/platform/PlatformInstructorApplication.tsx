@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ArrowRight, CircleAlert, CircleCheck, CircleX, Clock3, Undo2 } from '@app-foundation/icons/lucide';
+import { ArrowRight, CircleAlert, CircleCheck, CircleX, Clock3 } from '@app-foundation/icons/lucide';
 import AppLink from '@/components/AppLink';
 import MoreToggle from '@/components/MoreToggle';
 import { CompactSelect } from '@/components/CompactSelect';
@@ -25,8 +25,8 @@ function valueText(value: unknown): string {
   return typeof value === 'string' ? value : '';
 }
 
-function ApplicationOverview({ state, title, description, children }: { state: 'pending' | 'approved' | 'rejected' | 'withdrawn' | 'unavailable'; title: string; description?: string; children?: ReactNode }) {
-  const Icon = state === 'approved' ? CircleCheck : state === 'pending' ? Clock3 : state === 'rejected' ? CircleX : state === 'withdrawn' ? Undo2 : CircleAlert;
+function ApplicationOverview({ state, title, description, children }: { state: 'pending' | 'approved' | 'rejected' | 'unavailable'; title: string; description?: string; children?: ReactNode }) {
+  const Icon = state === 'approved' ? CircleCheck : state === 'pending' ? Clock3 : state === 'rejected' ? CircleX : CircleAlert;
   return <section className="platform-application-overview" data-application-state={state}>
     <div className="platform-application-overview-copy">
       <Icon className="platform-application-state-icon" size={24} aria-hidden />
@@ -45,7 +45,7 @@ export function InstructorApplicationDetails({ entity, admin = false, embedded =
   const list = (value: unknown) => Array.isArray(value) ? value.filter(item => typeof item === 'string').join(t('、', ', ')) : valueText(value);
   const teachingMode = application.teachingMode === 'online' ? t('线上', 'Online') : application.teachingMode === 'in_person' ? t('线下', 'In person') : application.teachingMode === 'both' ? t('线上及线下', 'Both') : list(application.formats);
   const groups = [
-    { title: t('讲师公开资料', 'Public teaching profile'), fields: [[t('公开姓名', 'Public name'), valueText(application.publicName)], [t('英文姓名', 'English name'), valueText(application.publicNameEn)], [t('公开简介', 'Public biography'), valueText(application.publicBio)], [t('英文简介','English biography'),valueText(homepage.descriptionEn)],[t('英文地点','Location in English'),valueText(homepage.locationEn)],[t('英文擅长方向','English specialties'),list(homepage.specialtiesEn)],[t('个人网站','Website'),valueText(homepage.website)],...CONTACT_FIELDS.map(field=>[t(field.label.zh,field.label.en),valueText(publicContacts[field.key])]), [t('名录展示', 'Directory visibility'), application.profileDeferred===true?t('以后再设置，暂不公开','Set up later; hidden for now'):typeof application.profileVisible === 'boolean' ? application.profileVisible ? t('公开', 'Public') : t('隐藏', 'Hidden') : '']] },
+    { title: t('讲师公开资料', 'Public teaching profile'), fields: [[t('公开姓名', 'Public name'), valueText(application.publicName)], [t('英文姓名', 'English name'), valueText(application.publicNameEn)], [t('公开简介', 'Public biography'), valueText(application.publicBio)], [t('英文简介','English biography'),valueText(homepage.descriptionEn)],[t('英文地点','Location in English'),valueText(homepage.locationEn)],[t('英文擅长方向','English specialties'),list(homepage.specialtiesEn)],[t('个人网站','Website'),valueText(homepage.website)],...CONTACT_FIELDS.map(field=>[t(field.label.zh,field.label.en),valueText(publicContacts[field.key])]), [t('名录展示', 'Directory visibility'), application.profileDeferred === true ? t('暂不公开', 'Hidden for now'):typeof application.profileVisible === 'boolean' ? application.profileVisible ? t('公开', 'Public') : t('隐藏', 'Hidden') : '']] },
     { title: t('授课信息', 'Teaching details'), fields: [[t('所在城市', 'City'), valueText(application.city)], [t('授课方式', 'Teaching mode'), teachingMode]] },
     { title: t('教学能力', 'Teaching experience'), fields: [[t('擅长方向', 'Specialties'), list(application.specialties)], [t('教学经历', 'Teaching experience'), valueText(application.experience) || valueText(application.introduction)], [t('教学成果及作品', 'Achievements and portfolio'), valueText(application.achievements)]] },
     { title: t('审核联系方式', 'Contact for review'), fields: [[t('联系方式', 'Contact details'), valueText(application.contact)]] },
@@ -62,13 +62,15 @@ export function InstructorApplicationDetails({ entity, admin = false, embedded =
       {submitted && <span>{t('申请时间', 'Submitted')} <time dateTime={String(data.createdAt)}>{submitted}</time></span>}
       {reviewed && <span>{t('处理时间', 'Reviewed')} <time dateTime={String(data.decidedAt)}>{reviewed}</time></span>}
     </div>
-    {groups.map(group => {
-      const fields = group.fields.filter(([, value]) => value);
-      return fields.length ? <section className="platform-application-detail-group" key={group.title}>
-        <h3>{group.title}</h3>
-        <dl className="platform-application-fields" data-layout={group === groups[0] ? 'paired' : 'stacked'}>{fields.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
-      </section> : null;
-    })}
+    <div className="platform-application-detail-groups">
+      {groups.map(group => {
+        const fields = group.fields.filter(([, value]) => value);
+        return fields.length ? <section className="platform-application-detail-group" key={group.title}>
+          <h3>{group.title}</h3>
+          <dl className="platform-application-fields" data-layout={group === groups[0] ? 'paired' : 'stacked'}>{fields.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+        </section> : null;
+      })}
+    </div>
     {photos.length>0&&<section className="platform-application-detail-group"><h3>{t('公开主页照片','Public profile photos')}</h3><div className="directory-gallery">{photos.map(photo=><figure key={photo.id}><img src={photo.url} alt={t(photo.captionZh||photo.captionEn,photo.captionEn||photo.captionZh)} loading="lazy"/>{(photo.captionZh||photo.captionEn)&&<figcaption>{t(photo.captionZh||photo.captionEn,photo.captionEn||photo.captionZh)}</figcaption>}</figure>)}</div></section>}
     {showFeedback && valueText(data.decisionNote) && <section className="platform-application-detail-group"><h3>{t('审核意见', 'Review feedback')}</h3><p className="platform-application-feedback">{valueText(data.decisionNote)}</p></section>}
     {admin && <>
@@ -87,6 +89,7 @@ export function PlatformInstructorApplication(props: CommonProps) {
   const router=useEntryRouter();
   const editing=definition.id==='teacher-apply-start';
   const data = entity?.data ?? {};
+  const withdrawn = entity?.status === 'withdrawn';
   const status = entity?.status;
   const role = data.instructorStatus;
   const linked = data.teacherEntryId;
@@ -95,19 +98,14 @@ export function PlatformInstructorApplication(props: CommonProps) {
     const defaultName=/^\d+$/.test(accountName)?'':accountName;
     const entries = Array.isArray(entity?.data?.directoryProfiles) ? entity.data.directoryProfiles.map(record) : [];
     const existing = entries.length === 1 ? entries[0] : {};
-    const previous=record(entity?.data?.application);
-    const existingHomepage=entries.length===1?existing:undefined;
+    const previous = record(entity?.data?.application);
     return { ...entity, id:entity?.id??'application', title:entity?.title??'', data: {
       publicName: valueText(existing.nameZh) || valueText(existing.nameEn) || defaultName,
       publicNameEn: valueText(existing.nameEn),
-      publicBio: valueText(existing.descriptionZh) || valueText(existing.descriptionEn),
-      profileVisible: existing.isVisible === true,
       city: valueText(existing.locationZh), specialties: existing.specialtiesZh, teachingMode: existing.teachingMode,
       ...previous,
-      homepage:role==='archived'&&existingHomepage?existingHomepage:previous.homepage??existingHomepage,
-      wcaId:user?.wcaId??'',
     } };
-  }, [entity,user?.name,user?.wcaId,role]);
+  }, [entity, user?.name]);
 
   if (role === 'suspended') return <div className="platform-application-flow"><ApplicationOverview state="unavailable" title={t('讲师权限已暂停', 'Instructor access is suspended')} description={t('请联系管理员恢复权限。', 'Contact an administrator to restore access.')} /></div>;
   if (role === 'active') return <div className="platform-domain-stack platform-application-flow">
@@ -138,14 +136,16 @@ export function PlatformInstructorApplication(props: CommonProps) {
     <InstructorApplicationDetails entity={entity} />
   </div>;
 
-  if (entity && (status === 'rejected' || status === 'withdrawn') && !editing) return <div className="platform-domain-stack platform-application-flow">
-    <ApplicationOverview state={status} title={status === 'rejected' ? t('申请未通过', 'Application not approved') : t('申请已撤回', 'Application withdrawn')} description={valueText(data.decisionNote) || (status === 'withdrawn' ? t('你可以修改资料后重新申请。', 'You can update the details and apply again.') : undefined)}>
+  if (entity && (withdrawn || status === 'rejected') && !editing) return <div className="platform-domain-stack platform-application-flow">
+    <ApplicationOverview state={withdrawn ? 'unavailable' : 'rejected'}
+      title={withdrawn ? t('申请已撤回', 'Application withdrawn') : t('申请未通过', 'Application not approved')}
+      description={withdrawn ? t('申请资料已保留，可以继续编辑后提交。', 'Your application is saved. You can edit and submit it again.') : valueText(data.decisionNote) || undefined}>
       <AppLink className="platform-button platform-button-primary" href={INSTRUCTOR_APPLICATION_START} prefetch={false}>{t('修改并重新申请', 'Edit and apply again')}<ArrowRight aria-hidden /></AppLink>
     </ApplicationOverview>
     <InstructorApplicationDetails entity={entity} showFeedback={false} />
   </div>;
 
-  if (entity && !editing && (role === 'archived' || (status === 'approved' && role === null))) return <div className="platform-domain-stack platform-application-flow">
+  if (entity && !editing && !withdrawn && (role === 'archived' || (status === 'approved' && role === null))) return <div className="platform-domain-stack platform-application-flow">
     <ApplicationOverview state="unavailable" title={t('讲师身份已结束', 'Instructor access has ended')} description={t('你可以重新提交申请，审核通过后恢复讲师权限。', 'Apply again to restore instructor access after approval.')}>
       <AppLink className="platform-button platform-button-primary" href={INSTRUCTOR_APPLICATION_START} prefetch={false}>{t('修改并重新申请', 'Edit and apply again')}<ArrowRight aria-hidden /></AppLink>
     </ApplicationOverview>
@@ -157,7 +157,7 @@ export function PlatformInstructorApplication(props: CommonProps) {
   if(!editing)return <InstructorAdmissionIntro signedIn/>;
   return <div className="platform-application-flow platform-application-edit">
     <header className="platform-application-edit-header"><h2>{status?t('重新申请','Apply again'):t('申请成为讲师','Apply as an instructor')}</h2><div className="platform-application-applicant"><span>{t('已登录账号','Signed-in account')}</span>{user?.name&&!/^\d+$/.test(user.name.trim())&&<strong>{user.name}</strong>}{user?.wcaId && <span>WCA ID: {user.wcaId}</span>}</div></header>
-    <DomainForm definition={definition} entity={formEntity} busy={busy} runAction={runAction} spec={{ title: text('申请资料', 'Application'), titleHidden: true, action: 'apply-instructor', fields: INSTRUCTOR_APPLICATION_FIELDS }} onResult={()=>router.replace('/platform/teachers/apply')} />
+    <DomainForm definition={definition} entity={formEntity} busy={busy} runAction={runAction} spec={{ title: text('申请资料', 'Application'), titleHidden: true, action: 'apply-instructor', fields: INSTRUCTOR_APPLICATION_FIELDS, payloadBase: { profileDeferred: true } }} onResult={()=>router.replace('/platform/teachers/apply')} />
   </div>;
 }
 

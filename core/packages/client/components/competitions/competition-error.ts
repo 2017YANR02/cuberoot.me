@@ -12,6 +12,14 @@ const messages: Record<string, Msg> = {
   'Finish or release your current supervision assignment first': { zh: '请先完成或释放当前监督任务。', en: 'Finish or release your current assignment first.' },
   'Only an unstarted assignment may be released': { zh: '这项任务已开赛，无法退回队列。', en: 'This assignment has started and cannot be returned to the queue.' },
   'Competition not found': { zh: '找不到这场比赛。', en: 'Competition not found.' },
+  'An organizer application is already awaiting review': {
+    zh: '已有一份主办申请待审核。申请已保留，请等待审核结果。',
+    en: 'You already have an organizer application awaiting review. It has been saved.',
+  },
+  'This application was already reviewed': {
+    zh: '这份申请已审核。请刷新审核队列。',
+    en: 'This application has already been reviewed. Refresh the review queue.',
+  },
   'Organizer application must be approved before competition publication': {
     zh: '主办资格审核通过后才能发布比赛。', en: 'Your organizer application must be approved before publication.',
   },

@@ -1,16 +1,19 @@
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import type { Context } from 'hono';
-import { driveStoredPath } from '../utils/drive_storage.js';
+import { DRIVE_STORAGE_ROOT, driveStoredPath } from '../utils/drive_storage.js';
 import { storedVideoResponse } from '../utils/video_upload.js';
 import { PlatformApiError, notFound } from './errors.js';
 
 const TOKEN_TTL_SECONDS = 5 * 60;
+const localDevelopment = process.env.NODE_ENV === 'development' && process.env.CUBEROOT_LOCAL_DB === '1'
+  && process.env.DB_HOST === '127.0.0.1' && process.env.DB_PORT === '5433';
+const localSigningSecret = localDevelopment ? randomBytes(32).toString('hex') : undefined;
 
 function configuredSigningSecret(): string | undefined {
   const value = process.env.PLATFORM_MEDIA_SIGNING_SECRET?.trim();
-  return value && Buffer.byteLength(value, 'utf8') >= 32 ? value : undefined;
+  return value && Buffer.byteLength(value, 'utf8') >= 32 ? value : localSigningSecret;
 }
 
 function signingSecret(): Buffer {
@@ -70,7 +73,9 @@ export function platformMediaPath(storageKey: string): string {
       notFound('Media');
     }
   }
-  const root = path.resolve(process.env.PLATFORM_MEDIA_DIR || path.join(process.cwd(), '.platform-media'));
+  const root = path.resolve(process.env.PLATFORM_MEDIA_DIR || (localDevelopment
+    ? path.join(DRIVE_STORAGE_ROOT, '..', 'platform-media')
+    : path.join(process.cwd(), '.platform-media')));
   const resolved = path.resolve(root, storageKey);
   if (resolved !== root && !resolved.startsWith(`${root}${path.sep}`)) notFound('Media');
   return resolved;

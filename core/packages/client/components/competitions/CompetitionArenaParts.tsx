@@ -410,8 +410,8 @@ export function ArenaReadinessDeadline({ at }: { at: number }) {
   </p>;
 }
 
-export function ArenaLobby({ at, total = 0, ready = 0, duel }: {
-  at: number; total?: number; ready?: number; duel?: boolean;
+export function ArenaLobby({ at, total = 0, ready = 0, duel, cameraCheckIn }: {
+  at: number; total?: number; ready?: number; duel?: boolean; cameraCheckIn?: boolean;
 }) {
   const t = useT();
   const [seconds, setSeconds] = useState(() => Math.max(0, Math.ceil((at - performance.now()) / 1000)));
@@ -422,7 +422,8 @@ export function ArenaLobby({ at, total = 0, ready = 0, duel }: {
     return () => clearInterval(timer);
   }, [at]);
   const remaining = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
-  const status = duel ? t('双方已检录，等待开赛。', 'Both players are checked in. Waiting for the match to start.')
+  const status = cameraCheckIn ? t(`已检录 ${ready} / ${total} 人`, `${ready} of ${total} checked in`)
+    : duel ? t('双方已检录，等待开赛。', 'Both players are checked in. Waiting for the match to start.')
     : total === 1 ? ready === 1 ? t('已就绪', 'Ready') : t('等待就绪', 'Waiting for readiness')
       : t(`已就绪 ${ready} / ${total} 人。全员就绪或到开赛时间后发放打乱。`, `${ready} / ${total} ready. Scrambles appear when everyone is ready or when the competition starts.`);
   return <section className="competition-arena-lobby" aria-label={t('赛前候场', 'Pre-start lobby')}>

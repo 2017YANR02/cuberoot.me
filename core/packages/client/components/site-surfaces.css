@@ -253,6 +253,9 @@ body[data-site-scenery] :is(
   input[type='week'],
   input[type='time']
 ):where(:not(
+  .identity-inline-input,
+  .identity-bio-input,
+  .teacher-inline-body,
   .vault-title-input,
   .vault-title-tag-input,
   .vault-grow-textarea[data-readonly] > .vault-grow-input,

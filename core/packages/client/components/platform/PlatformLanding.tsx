@@ -78,7 +78,7 @@ export function PlatformLanding() {
   const user = useAuthUser();
   const [teachers, setTeachers] = useState<TeacherDirectoryEntry[]>([]);
   const [trial, setTrial] = useState<{ id: string; lessonId: string } | null>(null);
-  const [personal, setPersonal] = useState<{ owner: typeof user; courses: PlatformEntity[]; accountCourseIds: Set<string>; progress: PlatformEntity[]; failed: boolean } | null>(null);
+  const [personal, setPersonal] = useState<{ owner: typeof user; courses: PlatformEntity[]; accountCourseIds: Set<string>; progress: PlatformEntity[]; failed: boolean; trialHistory?: boolean } | null>(null);
   const [learningContexts, setLearningContexts] = useState<TeachingLearningContext[]>([]);
   const [currentDetail, setCurrentDetail] = useState<PlatformEntity>();
 
@@ -116,7 +116,7 @@ export function PlatformLanding() {
           accountCourseIds: new Set(result.items.map(item => item.id)),
         };
       }),
-      loadPlatformResource('account-progress', options),
+      loadPlatformResource('account-progress', { ...options, includeTrialHistory: true }),
     ]).then(async ([courses, progress]) => {
       const owned = courses.status === 'fulfilled' ? courses.value.courses : [];
       const accountCourseIds = courses.status === 'fulfilled' ? courses.value.accountCourseIds : new Set<string>();
@@ -141,7 +141,9 @@ export function PlatformLanding() {
           }
         } catch { /* A missing or private course is never recommended. */ }
       }
-      if (!controller.signal.aborted) setPersonal({ owner: user, courses: owned, accountCourseIds, progress: records, failed: courses.status === 'rejected' || progress.status === 'rejected' });
+      if (!controller.signal.aborted) setPersonal({ owner: user, courses: owned, accountCourseIds, progress: records,
+        failed: courses.status === 'rejected' || progress.status === 'rejected',
+        trialHistory: progress.status === 'fulfilled' ? progress.value.trialHistory : undefined });
     });
     if (getSessionToken()) {
       void listTeachingLearningContexts().then(items => { if (!controller.signal.aborted) setLearningContexts(items); }).catch(() => {});
@@ -152,7 +154,11 @@ export function PlatformLanding() {
   const current = personal?.owner === user ? personal : null;
   const excludedCourseIds = useMemo(() => new Set([...(current?.courses.map(item => item.id) ?? []), ...(current?.progress.filter(item => item.data?.status === 'in_progress' || item.data?.status === 'completed').flatMap(item => typeof item.data?.courseId === 'string' ? [item.data.courseId] : []) ?? [])]), [current]);
   const accessible = current?.courses ?? [];
-  const progress = current?.progress.filter(item => typeof item.data?.courseId === 'string' && accessible.some(course => course.id === item.data?.courseId)) ?? [];
+  const progress = useMemo(() => {
+    if (!current) return [];
+    const accessibleIds = new Set(current.courses.map(course => course.id));
+    return current.progress.filter(item => typeof item.data?.courseId === 'string' && accessibleIds.has(item.data.courseId));
+  }, [current]);
   const next = progress.find(item => item.data?.status === 'in_progress');
   const course = accessible.find(item => item.id === next?.data?.courseId) ?? accessible.find(item => item.data?.progressBps !== 10000);
   const courseId = course?.id;
@@ -163,6 +169,10 @@ export function PlatformLanding() {
     if (!current || current.failed || !courseId || !resumeProgress || current.accountCourseIds.has(courseId)) return;
     const studied = current.progress.filter(item => item.data?.status === 'in_progress' || item.data?.status === 'completed' || Number(item.data?.progressBps) > 0 || Number(item.data?.positionSeconds) > 0);
     if (!studied.length || studied.some(item => typeof item.data?.courseId !== 'string' || current.accountCourseIds.has(item.data.courseId))) return;
+    if (current.trialHistory !== undefined) {
+      if (current.trialHistory) setTrialHint({ personal: current, courseId });
+      return;
+    }
     const controller = new AbortController();
     // Confirm every studied course, including courses not visible on the home
     // page. Public lessons alone do not prove the user lacks full access.

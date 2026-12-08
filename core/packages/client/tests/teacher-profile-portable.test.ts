@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { createStandardTeacherProfileLayout, withoutInstructorProfileExamples } from '@/lib/teacher-profile-standard';
 import {
   applyPortableProfile, buildTeacherProfileAiPrompt, buildTeacherProfileMcpPrompt, collectMissingPhotoSlots, exportPortableProfile,
   formatTeacherProfileMcpConfig, parsePortableProfileInput, teacherProfileDesignSpec,
-  TEACHER_PROFILE_PORTABLE_SCHEMA, type TeacherProfileLayout, type TeacherProfilePortableDocument,
+  normalizeTeacherProfileLayout, overlap, profileGrid, TEACHER_PROFILE_PORTABLE_SCHEMA, type TeacherProfileLayout, type TeacherProfilePortableDocument,
 } from '@cuberoot/shared/platform';
 
 const card = { kind: 'card' as const, id: 'work', titleZh: '课堂', titleEn: 'Class', bodyZh: '', bodyEn: '', variant: 'cover' as const };
@@ -107,11 +108,48 @@ describe('portable instructor homepage', () => {
     expect(JSON.stringify(result.draft.profileLayout)).not.toContain('photoHintZh');
   });
 
-  it('builds a valid example with identity and the full content limit', () => {
-    const spec = teacherProfileDesignSpec('zh');
-    expect(spec.example.layout.blocks).toHaveLength(spec.maxBlocks + 1);
-    expect(spec.example.layout.pageStyle?.surface).toBe('seamless');
+  it.each(['zh', 'en'] as const)('documents the new canvas and builds a non-overlapping %s example', lang => {
+    const spec = teacherProfileDesignSpec(lang);
+    expect(spec.primitives).toEqual(['identity', 'card', 'embed']);
+    expect(spec.legacyBlocks).toEqual(['courses', 'teaching', 'scripts', 'contact', 'about', 'section']);
+    expect(spec.format).toContain('1 × 1');
+    expect(spec.grid.defaultSize).toEqual({ w: 1, h: 1 });
+    expect(spec.sources).toMatchObject({
+      'cuberoot:courses': 'cuberoot', 'cuberoot:course/first-solve': 'cuberoot', 'cuberoot:scripts': 'cuberoot',
+      'wechat:example_teacher': 'contact', 'mailto:teacher@example.com': 'contact',
+    });
+    expect(Object.values(spec.sources)).not.toContain(undefined);
+    expect(spec.identityPhotos).toContainEqual({ slot: 'coverFeature', aspect: '4:3' });
+    expect(spec.example.layout.pageStyle).toEqual({ surface: 'seamless' });
     expect(parsePortableProfileInput(spec.example).ok).toBe(true);
+    for (const grid of ['grid', 'mobileGrid'] as const) {
+      const sizes = spec.example.layout.blocks.map(block => {
+        expect(spec.primitives).toContain(block.kind);
+        expect(block).not.toHaveProperty('illustration');
+        expect(block[grid]).toBeDefined();
+        return block[grid]!;
+      });
+      expect(sizes.some(size => size.w > 1)).toBe(true);
+      expect(sizes.some((size, index) => sizes.slice(index + 1).some(other => overlap(size, other)))).toBe(false);
+    }
+  });
+
+  it('recommends crops for standard cards with a media position or an imported photo hint', () => {
+    const standard = { ...card, variant: 'auto' as const,
+      grid: { x: 0, y: 0, w: 2, h: 1 }, mobileGrid: { x: 0, y: 0, w: 2, h: 1 } };
+    const document: TeacherProfilePortableDocument = { schema: TEACHER_PROFILE_PORTABLE_SCHEMA, layout: { template: 'bento', identityHidden: true, blocks: [
+      { ...standard, id: 'side', mediaPosition: 'right' as const, mediaRatio: .25 },
+      { ...standard, id: 'hint', variant: undefined, mediaRatio: .5, photoHintEn: 'Hands-on practice' },
+      { ...standard, id: 'stock', mediaPosition: 'top' as const, illustration: 'studio' as const },
+      { ...standard, id: 'remote', mediaPosition: 'top' as const, source: 'https://example.com/photo.webp' },
+      { ...standard, id: 'plain' },
+    ] } };
+    const result = applyPortableProfile(draft, document);
+    expect(result.missingPhotos).toMatchObject([
+      { blockId: 'profile-block-side', ratioLabel: '1:2', recommendedPx: [600, 1200] },
+      { blockId: 'profile-block-hint', ratioLabel: '1:1', hintEn: 'Hands-on practice' },
+    ]);
+    expect(collectMissingPhotoSlots(result.draft).map(slot => slot.blockId)).toEqual(['profile-block-side']);
   });
 
   it('round-trips a profile with the identity card removed and skips its photo slots', () => {
@@ -126,4 +164,89 @@ describe('portable instructor homepage', () => {
     expect(result.draft.profileLayout.blocks.map(block => block.kind)).toEqual(['about']);
     expect(result.missingPhotos).toEqual([]);
   });
+});
+
+it('normalizes slot proportions and preserves placement through portable export and import', () => {
+  const layout = {
+    template: 'bento',
+    blocks: [
+      { kind: 'identity', photoPosition: 'end', align: 'center', verticalAlign: 'start' },
+      { ...card, variant: 'auto', mediaPosition: 'right', mediaRatio: .6667, align: 'end', verticalAlign: 'center' },
+    ],
+  };
+  const normalized = normalizeTeacherProfileLayout(layout)!;
+  expect(normalized.blocks[0]).toMatchObject(layout.blocks[0]);
+  expect(normalized.blocks[1]).toMatchObject({ ...layout.blocks[1], mediaRatio: .67 });
+  const exported = exportPortableProfile({ ...draft, profileLayout: normalized });
+  const parsed = parsePortableProfileInput(JSON.stringify(exported));
+  expect(parsed).toMatchObject({ ok: true, document: { layout: { blocks: normalized.blocks } } });
+  if (parsed.ok) {
+    const applied = applyPortableProfile(draft, parsed.document);
+    expect(applied.draft.profileLayout.blocks).toMatchObject(normalized.blocks);
+  }
+});
+
+it.each([.24, .751, '0.5', NaN, Infinity, null])('rejects invalid image proportion %s in both protocols', mediaRatio => {
+  const layout = { template: 'bento', blocks: [{ ...card, mediaRatio }] };
+  expect(normalizeTeacherProfileLayout(layout)).toBeNull();
+  expect(parsePortableProfileInput({ schema: TEACHER_PROFILE_PORTABLE_SCHEMA, profile: {}, layout }))
+    .toMatchObject({ ok: false, errors: [expect.stringContaining('mediaRatio')] });
+});
+
+it.each([
+  { ...card, mediaPosition: 'center' },
+  { ...card, verticalAlign: 'bottom' },
+  { kind: 'identity', photoPosition: 'right' },
+  { kind: 'identity', verticalAlign: 'bottom' },
+  { kind: 'identity', align: 'left' },
+])('rejects unrecognized slot positions for %o', block => {
+  const layout = { template: 'bento', blocks: [block] };
+  expect(normalizeTeacherProfileLayout(layout)).toBeNull();
+  expect(parsePortableProfileInput({ schema: TEACHER_PROFILE_PORTABLE_SCHEMA, profile: {}, layout }).ok).toBe(false);
+});
+
+it('gives imported cards without footprints compact defaults and keeps explicitly saved footprints', () => {
+  const grid = { x: 0, y: 0, w: 2, h: 1.5 };
+  const mobileGrid = { x: 0, y: 0, w: 2, h: 2 };
+  const { draft: imported } = applyPortableProfile(draft, {
+    schema: TEACHER_PROFILE_PORTABLE_SCHEMA, profile: {},
+    layout: { template: 'bento', blocks: [{ kind: 'identity' }, { ...card, grid, mobileGrid }, { kind: 'courses' }] },
+  });
+  for (const columns of [2, 4] as const) {
+    const items = profileGrid(imported.profileLayout.blocks, columns);
+    expect(items.find(item => item.id === 'identity')).toMatchObject({ w: 1, h: 1 });
+    expect(items.find(item => item.id === 'courses')).toMatchObject({ w: 1, h: 1 });
+    expect(items.find(item => item.id === 'profile-block-work')).toMatchObject(columns === 4 ? grid : mobileGrid);
+  }
+});
+
+it('round-trips standard-template illustrations without treating them as uploaded photos', () => {
+  const layout = createStandardTeacherProfileLayout({});
+  const portable = exportPortableProfile({ ...draft, profileLayout: layout });
+  const parsed = parsePortableProfileInput(JSON.stringify(portable));
+  expect(parsed.ok).toBe(true);
+  if (parsed.ok) {
+    expect(parsed.document.layout.blocks).toHaveLength(14);
+    expect(parsed.document.layout.blocks.flatMap(block => 'illustration' in block ? [block.illustration] : []))
+      .toEqual(['identity', 'studio', 'small-group', 'review']);
+    expect(collectMissingPhotoSlots({ ...draft, images: [], profileLayout: layout })).toEqual([]);
+  }
+  expect(normalizeTeacherProfileLayout({ template: 'bento', blocks: [{ ...card, illustration: '/untrusted.jpg' }] })).toBeNull();
+});
+
+
+it('cleans legacy instructor examples while preserving an instructor-edited block', () => {
+  const original = createStandardTeacherProfileLayout({});
+  const layout = withoutInstructorProfileExamples({
+    ...original,
+    blocks: original.blocks.map(block => 'id' in block && block.id === 'turn-studio'
+      ? { ...block, href: 'https://example.test/real-studio' } : block),
+  });
+  expect(layout.blocks).toHaveLength(3);
+  expect(layout.blocks).toEqual(expect.arrayContaining([
+    expect.objectContaining({ kind: 'identity' }),
+    expect.objectContaining({ id: 'online-courses', titleZh: '在线课程' }),
+    expect.objectContaining({ id: 'turn-studio', href: 'https://example.test/real-studio' }),
+  ]));
+  expect(layout.blocks[0]).not.toHaveProperty('illustration');
 });

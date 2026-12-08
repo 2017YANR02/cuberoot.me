@@ -37,6 +37,7 @@ const validationMessagesZh: Record<string, string> = {
   'expected an HTTP(S) or site-relative link': '应填写 HTTP(S) 地址或站内路径',
   'expected a portable public media source': '应填写受支持的公开媒体来源',
   'expected { x, y, w, h }': '应填写完整的网格坐标和尺寸 { x, y, w, h }',
+  'expected a number between 0.25 and 0.75': '图片占比应在 0.25 到 0.75 之间',
   'expected a half-row from 0 to 256': '行坐标应在 0 到 256 之间，步长为 0.5',
   'expected a height from 0.5 to 4 in half-rows': '高度应在 0.5 到 4 之间，步长为 0.5',
   'expected up to 8 strings of 50 characters or fewer': '最多 8 项，每项不超过 50 个字符',
@@ -126,8 +127,15 @@ function TeacherProfileTemplates({ draft, busy, onApply, onClose }: {
   const { copy, copiedKey, feedback, reset } = useCopy({ scope: 'teacher-profile-template' });
   const slotLabels = {
     strip: t('横条', 'Strip'), compact: t('小方卡', 'Compact'), byline: t('头像横卡', 'Byline'),
-    portrait: t('肖像竖卡', 'Portrait'), square: t('封面方卡', 'Square'), feature: t('人物横幅', 'Feature'),
-    showcase: t('全景名片', 'Showcase'), cover: t('满图封面', 'Full cover'), showcaseExtras: t('全景副图', 'Showcase photos'),
+    portrait: t('肖像竖卡', 'Portrait'), portraitShort: t('短竖卡', 'Short portrait'), portraitTall: t('长竖卡', 'Tall portrait'), square: t('封面方卡', 'Square'), feature: t('人物横幅', 'Feature'),
+    showcase: t('全景名片', 'Showcase'), cover: t('满图封面', 'Full cover'), coverWide: t('宽幅封面', 'Wide cover'),
+    coverStrip: t('横条封面', 'Strip cover'), coverCompact: t('小方卡封面', 'Compact cover'),
+    coverPortraitShort: t('短竖卡封面', 'Short portrait cover'), coverPortraitTall: t('长竖卡封面', 'Tall portrait cover'),
+    essayStrip: t('编辑风格横条', 'Editorial strip'), essayCompact: t('编辑风格小方卡', 'Editorial compact'),
+    essayByline: t('编辑风格横卡', 'Editorial byline'), essayPortraitShort: t('编辑风格短竖卡', 'Editorial short portrait'),
+    essayPortraitTall: t('编辑风格长竖卡', 'Editorial tall portrait'), essayFeature: t('编辑风格横幅', 'Editorial feature'),
+    essaySquare: t('编辑风格方卡', 'Editorial square'),
+    coverFeature: t('横幅封面', 'Landscape cover'), coverSquare: t('方形封面', 'Square cover'), showcaseExtras: t('全景副图', 'Showcase photos'),
   };
   const exported = useMemo(() => JSON.stringify(exportPortableProfile(draft), null, 2), [draft]);
   const preview = useMemo(() => {
@@ -502,8 +510,8 @@ function TeacherProfileMcpKeys({ teacherId, active, onBusyChange }: {
 
   return <>
     <p className="teacher-ai-intro">{t(
-      '连接后，Claude、Cursor、Codex、Antigravity 等支持 MCP 的 AI 可直接帮你排版、改文案、调配色。',
-      'Once connected, MCP-compatible AI tools such as Claude, Cursor, Codex, and Antigravity can build and refine your homepage directly.',
+      '连接后，Claude、Cursor、Codex、Antigravity 等支持 MCP 的 AI 可帮你排版、修改文案、配置智能卡片和无边框样式。',
+      'Once connected, MCP-compatible AI tools such as Claude, Cursor, Codex, and Antigravity can arrange your layout, revise copy, configure smart cards, and set a borderless style.',
     )}<br />{t(
       '原有照片会被自动保留，未公开主页也不会被擅自公开。',
       'Your uploaded photos stay intact, and visibility is never changed automatically.',

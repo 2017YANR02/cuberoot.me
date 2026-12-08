@@ -343,7 +343,7 @@ export function PlatformResourceRouteView({
     if (action === 'submit-review') setReviewMessage(null);
     try {
       const response = await executePlatformAction(definition, { action, resourceId: id, payload });
-      if (action === 'archive-instructor') refreshInstructorAccess();
+      if (action === 'archive-instructor' || action === 'withdraw-instructor-application') refreshInstructorAccess();
       if (!isCurrent()) return undefined;
       if (activityManagementHref && definition.id === 'admin-event-new' && action === 'admin-save' && response.event?.id) {
         const path = (lang === 'zh' ? '/zh' : '') + activityManagementHref;
@@ -373,7 +373,7 @@ export function PlatformResourceRouteView({
         return response;
       }
       if (action === 'submit-review') setReviewMessage({ text: t('评价已保存。', 'Review saved.') });
-      else setActionMessage(action === 'start-payment' || instructorApplicationFlow ? null
+      else setActionMessage(['start-payment', 'enroll'].includes(action) || instructorApplicationFlow ? null
         : response.course?.reviewStatus === 'pending' || response.lesson?.reviewStatus === 'pending' ? t('已提交发布审核。', 'Submitted for publication review.')
         : response.message ?? t('操作已完成。', 'Action completed.'));
       if (definition.id === 'admin-qr-detail' && action === 'admin-save' && params.code
@@ -409,6 +409,8 @@ export function PlatformResourceRouteView({
             : /pending instructor application|already been decided|Only pending applications|already has an instructor record|Only active instructors/.test(message)
               ? t('申请状态已变化，请刷新页面查看最新结果。', 'The application status changed. Refresh to see the latest result.')
               : t('操作未完成，已保留输入内容，请稍后重试。', 'The action did not complete. Your input is preserved; try again shortly.'));
+        } else if (action === 'enroll') {
+          setActionMessage(t('报名未完成，请重试。', 'Enrollment could not be completed. Try again.'));
         } else if (reason instanceof Error && reason.message === 'Public instructor profile required for course publication') {
           setActionMessage(t('发布课程前，请在讲师工作台的「个人主页」公开相关讲师资料。', 'Publish the instructors’ profiles in Instructor Studio before publishing this course.'));
         } else setActionMessage(reason instanceof Error ? reason.message : t('操作失败。', 'Action failed.'));
@@ -551,7 +553,9 @@ export function PlatformResourceRouteView({
       ) : !allowed ? (
         <PlatformState
           kind="permission"
-          permissionHref={courseSection ? courseSectionLoginHref : `/account${nextQuery(returnPath)}`}
+          message={user ? t('当前账号没有访问这个工作区的权限。', 'Your account does not have access to this workspace.') : undefined}
+          permissionHref={user ? '/platform' : courseSection ? courseSectionLoginHref : `/account${nextQuery(returnPath)}`}
+          permissionLabel={user ? t('返回学习空间', 'Back to learning') : undefined}
         />
       ) : isQrCardStudio ? (
         <PlatformQrCardStudio entities={EMPTY_PLATFORM_ENTITIES} query={query} onQueryChange={value => { void setQuery(value || null); }} />
@@ -636,6 +640,8 @@ export function PlatformResourceRouteView({
               message={error.status === 403 ? t('当前账号没有访问这个工作区的角色。', 'Your account does not have the role required for this workspace.') : undefined}
               permissionHref={courseClassroom && error.status !== 403 ? courseSectionLoginHref : undefined}
             />
+          ) : courseDetail && error?.message === 'Course not found' ? (
+            <PlatformState kind="empty" title={t('课程暂不可访问', 'Course unavailable')} message={t('课程可能尚未发布或已下架。', 'The course may be unpublished or no longer available.')} />
           ) : error ? (
             <PlatformState kind="error" message={error.message} onRetry={() => setRetry((value) => value + 1)} />
           ) : courseCatalog && (!result || courseCatalogLoading) ? (
@@ -708,7 +714,8 @@ export function PlatformResourceRouteView({
           {eventCatalog && eventPages > 1 && <Paginator page={eventPage} totalPages={eventPages}
             size={pageSize} pageSizeOptions={pageSizeOptions} isZh={lang === 'zh'} className="platform-pagination"
             onPageChange={value => { void setPage(value); }} onSizeChange={value => { void setPage(null); void setPageSize(value); }} />}
-          {result?.page && !catalogLayout && definition.kind === 'collection' && !isQrCardStudio && !inviteManager ? (
+          {result?.page && !catalogLayout && definition.kind === 'collection' && !isQrCardStudio && !inviteManager &&
+            (definition.id !== 'admin-applications' || pageTotal === undefined || pageTotal > effectivePageSize || page > 1) ? (
             pageTotal !== undefined ? <Paginator page={page} totalPages={Math.max(1, Math.ceil(pageTotal / effectivePageSize))}
               size={effectivePageSize} pageSizeOptions={pageSizeOptions} isZh={lang === 'zh'} className="platform-pagination"
               onPageChange={value => { void setPage(value); }} onSizeChange={value => { void setPage(null); void setPageSize(value); }} />

@@ -1,26 +1,29 @@
 'use client';
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
-import { GripVertical, Plus } from '@app-foundation/icons/lucide';
-import { teacherProfileBlockId, type ProfileGridRect, type TeacherProfileBlock } from '@cuberoot/shared/platform';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject } from 'react';
+import { createPortal } from 'react-dom';
+import { GripVertical, Plus, Minimize2 } from '@app-foundation/icons/lucide';
+import { teacherCardImageIds, teacherProfileBlockId, teacherWidgetSource, type ProfileGridRect, type TeacherProfileBlock, type TeacherPageStyle } from '@cuberoot/shared/platform';
 import { useT } from '@/hooks/useT';
-import { addSlot, identityLayout, blockSize, blockSizeLimits, contentHeight, gridOrder, moveGridItem, profileGrid, fitGridContent, sameTileComposition, tileContentSpec, tileSize, type BentoContentHeights, type BentoItem, type GridColumns, type TileSize } from '@/lib/teacher-bento-layout';
+import { compactGrid, addSlot, identityLayout, blockSize, blockSizeLimits, contentHeight, gridOrder, moveGridItem, fitTeacherGrid, isCourseFeed, sameTileComposition, tileContentSpec, tileSize, type BentoContentHeights, type BentoItem, type GridColumns, type TileSize } from '@/lib/teacher-bento-layout';
 import { TeacherTileFace } from './TeacherTileFace';
 import './teacher-bento.css';
 
 export type BentoControls = {
   selectedId: string;
-  editor: ReactNode;
-  previewSelected?: boolean;
+  focused?: boolean;
+  focusHost?: RefObject<HTMLDivElement | null>;
+  onFocusEditor?: (focused: boolean) => void;
   edit: (id: string, columns: GridColumns) => void;
   add?: (cols: GridColumns, slot: ProfileGridRect) => void;
   change: (items: BentoItem[], columns: GridColumns) => void;
   onSizing?: (sizing: BentoSizing) => void;
 };
-export type BentoSizing = { cols: GridColumns; heights: BentoContentHeights };
+export type BentoSizing = { cols: GridColumns; heights: BentoContentHeights; pitch?: number; gap?: number };
 export type BentoSection = {
-  block: TeacherProfileBlock; title: string; content: ReactNode | ((size: TileSize, expanded: boolean, columns: GridColumns) => ReactNode);
+  block: TeacherProfileBlock; title: string; content: ReactNode | ((size: TileSize, expanded: boolean, columns: GridColumns, editing?: boolean) => ReactNode);
   empty: boolean; hasMore?: (size: TileSize) => boolean;
+  expandEditor?: (size: TileSize) => boolean;
 };
 const edges = ['n', 'e', 's', 'w', 'nw', 'ne', 'se', 'sw'] as const;
 type ResizeEdge = typeof edges[number];
@@ -44,7 +47,7 @@ function itemStyle(wide: ProfileGridRect, small: ProfileGridRect): CSSProperties
 
 const emptyHeights: BentoContentHeights = new Map();
 
-function measureContent(grid: HTMLDivElement, width: number, cols: GridColumns) {
+function measureContent(grid: HTMLDivElement, width: number, cols: GridColumns, saved: BentoContentHeights) {
   const gap = parseFloat(getComputedStyle(grid).getPropertyValue('--tile-gap'));
   const pitch = (width + gap) / cols;
   const tiles = [...grid.querySelectorAll<HTMLElement>(':scope > .teacher-bento-tile')];
@@ -53,7 +56,16 @@ function measureContent(grid: HTMLDivElement, width: number, cols: GridColumns) 
   for (let w = 1; w <= cols; w++) {
     grid.style.setProperty('--measure-width', `${w * pitch - gap}px`);
     for (const tile of tiles) {
-      if (tile.dataset.profileKind === 'identity') continue;
+      // Compact previews and headings keep their chosen footprints.
+      // Overflow is handled by the tile's expanded view.
+      if (tile.dataset.shape === 'compact' || tile.dataset.profileKind === 'identity' ||
+        tile.dataset.profileKind === 'card' && tile.dataset.heading) continue;
+      if (tile.dataset.selected && !tile.querySelector('[data-slot-position]') &&
+        (!tile.dataset.widthFlow || tile.querySelector('.teacher-embed-editor'))) {
+        const fixedStrip = tile.dataset.profileKind === 'embed' && tile.dataset.shape === 'strip';
+        minimums.get(tile.id)!.push(fixedStrip ? .5 : saved.get(tile.id)?.[w - 1] ?? .5);
+        continue;
+      }
       const face = tile.querySelector('.teacher-bento-face');
       if (!face) continue;
       const borders = tile.offsetHeight - tile.clientHeight;
@@ -68,30 +80,30 @@ function measureContent(grid: HTMLDivElement, width: number, cols: GridColumns) 
   return minimums;
 }
 
-export function TeacherBentoGrid({ blocks, sections, controls, contentKey }: {
-  blocks: TeacherProfileBlock[]; sections: BentoSection[]; controls?: BentoControls;
-  contentKey?: string;
+export function TeacherBentoGrid({ blocks, sections, controls, contentKey, compact, surface }: {
+  blocks: TeacherProfileBlock[]; compact?: boolean; sections: BentoSection[]; controls?: BentoControls;
+  contentKey?: string; surface?: TeacherPageStyle['surface'];
 }) {
   const t = useT();
   const grid = useRef<HTMLDivElement>(null);
-  const [reading, setReading] = useState<{ id: string; editing: boolean } | null>(null);
+  const [reading, setReading] = useState<string | null>(null);
   const returnTo = useRef<{ id: string; scroll: number; focus: HTMLElement | null; anchor?: HTMLElement } | null>(null);
-  const readingId = reading && reading.editing === Boolean(controls) && (!reading.editing || controls?.selectedId === reading.id)
-    && sections.some(section => teacherProfileBlockId(section.block) === reading.id) ? reading.id : null;
+  const readingId = !controls && sections.some(section => teacherProfileBlockId(section.block) === reading) ? reading : null;
   const openTile = (id: string, editing: boolean) => {
+    if (editing) { controls?.onFocusEditor?.(true); return; }
     returnTo.current = { id, scroll: window.scrollY, focus: document.activeElement instanceof HTMLElement ? document.activeElement : null };
-    setReading({ id, editing });
+    setReading(id);
   };
   useLayoutEffect(() => {
     if (readingId) {
       const tile = document.getElementById(readingId);
       tile?.querySelector<HTMLButtonElement>('.bento-return')?.focus({ preventScroll: true });
-      tile?.scrollIntoView({ block: 'start', behavior: 'instant' });
+      tile?.scrollIntoView?.({ block: 'start', behavior: 'instant' });
     } else if (returnTo.current) {
       const { id, scroll, focus, anchor } = returnTo.current;
       returnTo.current = null;
       setReading(null);
-      if (anchor) anchor.scrollIntoView({ block: 'start', behavior: 'instant' });
+      if (anchor) anchor.scrollIntoView?.({ block: 'start', behavior: 'instant' });
       else {
         const trigger = focus?.isConnected ? focus : document.getElementById(id)?.querySelector<HTMLElement>('.bento-read-more, .bento-frame-hit, .teacher-bento-hit');
         trigger?.focus({ preventScroll: true });
@@ -108,19 +120,32 @@ export function TeacherBentoGrid({ blocks, sections, controls, contentKey }: {
     return () => window.removeEventListener('keydown', close);
   }, [readingId]);
   const gesture = useRef<Gesture | null>(null);
+  const lastCanvasMeasurement = useRef<{ width: number; cols: GridColumns; contentKey?: string; placementKey: string; heights: BentoContentHeights }>(undefined);
   const suppressClick = useRef(false);
   const [drag, setDrag] = useState<{ items: BentoItem[]; id: string; cols: GridColumns; resize: boolean; offsetX: number; offsetY: number } | null>(null);
   const [displayCols, setDisplayCols] = useState<GridColumns>(4);
   const [measuredSizing, setSizing] = useState<BentoSizing & { placementKey: string }>();
   const placementKey = JSON.stringify(blocks.map(block => [
-    teacherProfileBlockId(block), block.grid, block.mobileGrid, 'variant' in block && block.variant,
+    teacherProfileBlockId(block), block.grid, block.mobileGrid, 'variant' in block && block.variant, 'mediaPosition' in block && block.mediaPosition,
   ]));
   // A saved drag needs the minimum for the new composition. Applying the
   // previous card's minimum first could turn a new landscape into a portrait.
   const sizing = measuredSizing?.placementKey === placementKey ? measuredSizing : undefined;
   const heights = sizing?.cols === displayCols ? sizing.heights : emptyHeights;
-  const wide = useMemo(() => fitGridContent(profileGrid(blocks, 4), 4, sizing?.cols === 4 ? sizing.heights : emptyHeights), [blocks, sizing]);
-  const small = useMemo(() => fitGridContent(profileGrid(blocks, 2), 2, sizing?.cols === 2 ? sizing.heights : emptyHeights), [blocks, sizing]);
+  const visibleIds = sections.map(section => teacherProfileBlockId(section.block)).join(' ');
+  const visibleBlocks = useMemo(() => {
+    if (!compact) return blocks;
+    const ids = new Set(visibleIds.split(' '));
+    return blocks.filter(block => ids.has(teacherProfileBlockId(block)));
+  }, [blocks, compact, visibleIds]);
+  const wide = useMemo(() => {
+    const items = fitTeacherGrid(visibleBlocks, 4, sizing?.cols === 4 ? sizing.heights : emptyHeights);
+    return compact ? compactGrid(items, 4) : items;
+  }, [visibleBlocks, sizing, compact]);
+  const small = useMemo(() => {
+    const items = fitTeacherGrid(visibleBlocks, 2, sizing?.cols === 2 ? sizing.heights : emptyHeights);
+    return compact ? compactGrid(items, 2) : items;
+  }, [visibleBlocks, sizing, compact]);
   const onSizing = controls?.onSizing;
   const editing = Boolean(controls);
   useLayoutEffect(() => {
@@ -170,20 +195,27 @@ export function TeacherBentoGrid({ blocks, sections, controls, contentKey }: {
       if (!width) return;
       const cols = gridColumns(el);
       if (cols !== displayCols) return;
-      const next = measureContent(el, width, cols);
-      // An automatic expansion can cross into a composition with different
-      // content. Keep its measured floor until the author or viewport changes.
+      const saved = lastCanvasMeasurement.current;
+      const cached = saved?.width === width && saved.cols === cols && saved.contentKey === contentKey
+        && saved.placementKey === placementKey ? saved.heights : emptyHeights;
+      const next = measureContent(el, width, cols, cached);
+      // Some compositions still depend on height. Keep their floor within this
+      // measurement cycle, while width-driven content can shrink immediately.
       if (width === lastWidth) {
-        for (const [id, values] of next) {
-          const previous = measuredTiles.get(id);
-          if (previous) next.set(id, values.map((value, index) => Math.max(value, previous[index] ?? value)));
+        for (const tile of el.querySelectorAll<HTMLElement>(':scope > .teacher-bento-tile:not([data-width-flow])')) {
+          const values = next.get(tile.id);
+          const previous = measuredTiles.get(tile.id);
+          if (values && previous) next.set(tile.id, values.map((value, index) => Math.max(value, previous[index] ?? value)));
         }
       }
+      lastCanvasMeasurement.current = { width, cols, contentKey, placementKey, heights: next };
       lastWidth = width;
       measuredTiles = next;
-      setSizing(current => current?.placementKey === placementKey && current.cols === cols && current.heights.size === next.size
+      const gap = parseFloat(getComputedStyle(el).getPropertyValue('--tile-gap')) || 0;
+      const pitch = (width + gap) / cols;
+      setSizing(current => current?.pitch === pitch && current.gap === gap && current.placementKey === placementKey && current.cols === cols && current.heights.size === next.size
         && [...next].every(([id, values]) => values.every((value, index) => current.heights.get(id)?.[index] === value))
-        ? current : { cols, heights: next, placementKey });
+        ? current : { cols, heights: next, placementKey, pitch, gap });
     };
     const schedule = () => { if (!frame) frame = requestAnimationFrame(measure); };
     const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => {
@@ -196,7 +228,7 @@ export function TeacherBentoGrid({ blocks, sections, controls, contentKey }: {
           node instanceof Element && node.matches('.teacher-bento-tile') && measuredTiles.has(node.id) !== (node.parentNode === el)))) schedule();
     });
     resize?.observe(el);
-    mutation.observe(el, { subtree: true, childList: true, characterData: true, attributeFilter: ['data-shape', 'data-tier', 'data-identity-preset', 'data-resizing'] });
+    mutation.observe(el, { subtree: true, childList: true, characterData: true, attributeFilter: ['data-shape', 'data-tier', 'data-identity-preset', 'data-resizing', 'data-selected'] });
     el.addEventListener('load', schedule, true);
     document.fonts?.addEventListener('loadingdone', schedule);
     measure();
@@ -232,7 +264,9 @@ export function TeacherBentoGrid({ blocks, sections, controls, contentKey }: {
     gesture.current = { tile, initialWidth: item.w * step - gap, initialHeight: item.h * step - gap,
       gap, base, item, cols, pointer: e.pointerId,
       sx: e.clientX, sy: e.clientY, step, left: bounds.left, top: bounds.top, edge, moved: false };
-    e.currentTarget.setPointerCapture(e.pointerId);
+    // A resize handle has no native click or drag-and-drop action.
+    if (edge) e.preventDefault();
+    (edge ? grid.current : e.currentTarget).setPointerCapture(e.pointerId);
   };
   const move = (e: PointerEvent<HTMLDivElement>) => {
     const g = gesture.current;
@@ -253,9 +287,10 @@ export function TeacherBentoGrid({ blocks, sections, controls, contentKey }: {
       const ceiling = Math.max(maxH, g.item.h);
       let h = north || south ? Math.max(minH, Math.min(north ? Math.min(ceiling, bottom) : ceiling,
         (g.initialHeight + (north ? -dy : dy) + g.gap) / g.step)) : g.item.h;
+      const widthOnlyCourseResize = isCourseFeed(block) && !north && !south;
       const heightAtSize = (size: TileSize) => {
         const minimum = blockSize(block, { w: size.w, h: minH }, g.cols).h;
-        return sameTileComposition(g.item, size)
+        return !widthOnlyCourseResize && sameTileComposition(g.item, size)
           ? Math.max(minimum, contentHeight(heights, g.item.id, size.w)) : minimum;
       };
       const snap = () => tileSize({ w: Math.round(w), h: Math.round(h * 2) / 2 });
@@ -302,10 +337,11 @@ export function TeacherBentoGrid({ blocks, sections, controls, contentKey }: {
     e.preventDefault();
     const cols = gridColumns(grid.current), base = positions(cols), item = base.find(v => v.id === id)!;
     const [dx, dy] = change;
-    const size = blockSize(blocksById.get(id)!, { w: item.w + dx, h: item.h + dy }, cols);
+    const block = blocksById.get(id)!;
+    const size = blockSize(block, { w: item.w + dx, h: item.h + dy }, cols);
     if (item.h > 4) size.h = Math.min(item.h, item.h + dy);
     if (e.shiftKey && (size.w === item.w && size.h === item.h
-      || sameTileComposition(item, size) && size.h < contentHeight(heights, id, size.w))) return;
+      || !(dx && isCourseFeed(block)) && sameTileComposition(item, size) && size.h < contentHeight(heights, id, size.w))) return;
     controls.change(moveGridItem(base, id, e.shiftKey ? size : { x: item.x + dx, y: item.y + dy }, cols), cols);
   };
   const previewPositions = (cols: GridColumns) => drag?.cols === cols ? drag.items : positions(cols);
@@ -315,8 +351,27 @@ export function TeacherBentoGrid({ blocks, sections, controls, contentKey }: {
     items.filter(item => controls || visible.has(item.id)).reduce((max, item) => Math.max(max, item.y + item.h), controls?.add ? slot.y + slot.h : 0);
   const readingOrder = new Map(positions(displayCols).map(item => [item.id, item]));
   const ordered = [...sections].sort((a, b) => gridOrder(readingOrder.get(teacherProfileBlockId(a.block))!, readingOrder.get(teacherProfileBlockId(b.block))!));
+  const focusHost = controls?.focusHost?.current;
+  const focusedSection = focusHost && controls?.focused
+    ? sections.find(({ block }) => teacherProfileBlockId(block) === controls.selectedId) : undefined;
+  const focusedSize = focusedSection && readingOrder.get(controls!.selectedId);
+  const focusLayer = focusHost && focusedSection && focusedSize && createPortal(
+    <div className="teacher-profile teacher-profile-focus" data-template="bento" data-surface={surface}>
+      <button type="button" tabIndex={-1} className="teacher-focus-scrim" aria-label={t('收起编辑', 'Collapse editor')}
+        onClick={() => controls?.onFocusEditor?.(false)} />
+      <section className="teacher-bento-tile teacher-focus-card" data-focused data-expanded
+        data-profile-kind={focusedSection.block.kind} data-tone={focusedSection.block.tone ?? 'surface'}
+        data-wide={focusedSection.block.kind === 'identity' || focusedSection.block.kind === 'card' && teacherCardImageIds(focusedSection.block).length > 1 || undefined}
+        aria-label={focusedSection.title}>
+        <button type="button" className="platform-button teacher-focus-collapse" aria-label={t('收起', 'Collapse')}
+          onClick={() => controls?.onFocusEditor?.(false)}><Minimize2 size={17} aria-hidden /></button>
+        <TeacherTileFace title={focusedSection.title} editing selecting={false} expanded open={() => {}}>
+          {typeof focusedSection.content === 'function' ? focusedSection.content(tileSize(focusedSize), true, displayCols, true) : focusedSection.content}
+        </TeacherTileFace>
+      </section>
+    </div>, focusHost);
   return <div className="teacher-bento-host">
-    <div className="teacher-bento-grid" ref={grid} data-reading={readingId || undefined} data-editing={controls ? true : undefined}
+    <div className="teacher-bento-grid" ref={grid} inert={Boolean(focusLayer) || undefined} data-reading={readingId || undefined} data-editing={controls ? true : undefined}
       style={{ '--canvas-rows': bottom(previewPositions(4), wideSlot), '--mobile-rows': bottom(previewPositions(2), smallSlot) } as CSSProperties}
       onClickCapture={e => {
         if (!readingId || !returnTo.current || !(e.target instanceof Element)) return;
@@ -327,8 +382,9 @@ export function TeacherBentoGrid({ blocks, sections, controls, contentKey }: {
         returnTo.current.anchor = anchor;
         setReading(null);
       }}
+      onDragStart={event => { if (gesture.current?.edge) event.preventDefault(); }}
       onPointerMove={move} onPointerUp={finish} onPointerCancel={cancel} onLostPointerCapture={() => { if (gesture.current) cancel(); }}>
-      {ordered.map(({ block, title, content, empty, hasMore }) => {
+      {ordered.map(({ block, title, content, empty, hasMore, expandEditor }) => {
         const id = teacherProfileBlockId(block);
         const rect = (cols: GridColumns) => previewPositions(cols).find(item => item.id === id)!;
         const expanded = readingId === id;
@@ -340,13 +396,16 @@ export function TeacherBentoGrid({ blocks, sections, controls, contentKey }: {
           : shape === 'compact' ? t('小方卡', 'Compact') : shape === 'square' ? t('方卡', 'Square')
           : shape === 'portrait' ? t('竖卡', 'Portrait') : t('横幅', 'Landscape');
         const editingContent = controls?.selectedId === id;
-        const showEditor = editingContent && !controls?.previewSelected;
+        const showEditor = Boolean(editingContent && !focusLayer);
+        const widthFlow = block.kind === 'courses' || block.kind === 'about' || block.kind === 'teaching' ||
+          block.kind === 'scripts' || block.kind === 'embed' && teacherWidgetSource(block.source ?? '')?.type === 'cuberoot';
+        const heading = block.kind === 'section' || block.kind === 'card' && block.variant === 'heading';
         const open = () => {
           if (!suppressClick.current && grid.current) controls?.edit(id, gridColumns(grid.current));
           suppressClick.current = false;
         };
         return <section key={id} id={id} tabIndex={block.kind === 'identity' && editingContent ? -1 : undefined} data-profile-section data-expanded={expanded || undefined} data-profile-kind={block.kind} data-empty={empty || undefined} data-identity-preset={block.kind === 'identity' ? identityLayout(size, block) : undefined}
-          data-large-heading={block.kind === 'section' && size.h >= 1 || undefined}
+          data-width-flow={widthFlow || undefined} data-heading={heading || undefined} data-large-heading={heading && size.h >= 1 || undefined}
           data-shape={shape} data-tier={tier} data-tone={block.tone ?? 'surface'}
           data-selected={controls?.selectedId === id || undefined} data-moving={(drag?.id === id && !drag.resize) || undefined} className="teacher-bento-tile"
           style={{ ...itemStyle(rect(4), rect(2)), '--tile-photo-ratio': spec.photo.join(' / '),
@@ -354,11 +413,11 @@ export function TeacherBentoGrid({ blocks, sections, controls, contentKey }: {
             '--lift-x': `${drag.offsetX}px`, '--lift-y': `${drag.offsetY}px`,
           }) } as CSSProperties} aria-label={title}>
           {expanded && <button type="button" className="bento-return platform-button" onClick={() => setReading(null)}>
-            {controls ? t('返回画布', 'Back to canvas') : t('返回主页', 'Back to profile')}
+            {t('返回主页', 'Back to profile')}
           </button>}
-          <TeacherTileFace title={title} editing={showEditor} selecting={Boolean(controls && !showEditor && block.kind !== 'identity')}
-            expanded={expanded} hasMore={!controls && hasMore?.(size)} open={() => openTile(id, showEditor)}>
-            {showEditor ? controls.editor : typeof content === 'function' ? content(size, expanded, displayCols) : content}
+          <TeacherTileFace title={title} compact={shape === 'compact' && block.kind !== 'identity'} editing={showEditor} selecting={Boolean(controls && !showEditor)}
+            expanded={expanded} hasMore={showEditor ? expandEditor?.(size) : !controls && hasMore?.(size)} open={() => openTile(id, showEditor)}>
+            {typeof content === 'function' ? content(size, expanded, displayCols, showEditor) : content}
           </TeacherTileFace>
           {controls && !expanded && <>
             {!editingContent && <button type="button" className="teacher-bento-hit" aria-label={t(`编辑${title}`, `Edit ${title}`)}
@@ -366,7 +425,7 @@ export function TeacherBentoGrid({ blocks, sections, controls, contentKey }: {
             {!showEditor && <button type="button" className="teacher-bento-grip"
               aria-description={t('方向键移动，Shift 加方向键调整尺寸。', 'Use arrow keys to move, or Shift and an arrow key to resize.')} aria-label={t(`移动${title}`, `Move ${title}`)}
               onPointerDown={e => start(e, id, null, true)} onKeyDown={e => keyboard(e, id)} onClick={editingContent ? undefined : open}><GripVertical size={17} /></button>}
-            {!showEditor && block.kind !== 'section' && <span className="bento-resize-corner" aria-hidden />}
+            {!showEditor && !heading && <span className="bento-resize-corner" aria-hidden />}
             {live && <output className="bento-resize-label">{size.w} × {size.h} · {sizeLabel}</output>}
             {edges.map(edge => <span key={edge} aria-hidden="true" className="teacher-bento-edge" data-edge={edge}
               onPointerDown={e => start(e, id, edge)} />)}
@@ -382,5 +441,6 @@ export function TeacherBentoGrid({ blocks, sections, controls, contentKey }: {
         <Plus size={22} />{t('添加组件', 'Add a block')}
       </button>}
     </div>
+    {focusLayer}
   </div>;
 }

@@ -172,6 +172,34 @@ it.each(['trial', 'two-trials', 'finished', 'enrolled', 'unlocked', 'mixed', 'un
   } finally { await act(async () => root.unmount()); }
 });
 
+it.each([true, false, undefined])('checks a 100-course trial history with and without a server summary (%s)', async trialHistory => {
+  const items = Array.from({ length: 100 }, (_, index) => ({
+    id: `trial-${index}`, title: 'Trial',
+    data: { courseId: `course-${index}`, status: 'in_progress', progressBps: 100 },
+  }));
+  mocks.load.mockImplementation(async (resource: PlatformResource, options: { params: { id?: string } }) => {
+    if (resource === 'account-progress') return { items, trialHistory };
+    const id = options.params.id;
+    if (resource === 'courses' && id) return { items: [{
+      id, title: 'Course', status: 'published', data: {
+        lessons: [{ id: id.replace('course-', 'trial-'), accessScope: 'public' }, { id: 'core', accessScope: 'entitled' }],
+        lessonAccess: [],
+      },
+    }] };
+    return { items: [] };
+  });
+  const host = document.createElement('div'), root = createRoot(host);
+  try {
+    await act(async () => root.render(landingWithQueryState()));
+    expect(host.querySelector('.platform-home-resume')).not.toBeNull();
+    expect(Boolean(host.querySelector('.platform-home-trial-note'))).toBe(trialHistory !== false);
+    expect(mocks.load.mock.calls.filter(([resource]) => resource === 'account-progress')).toEqual([
+      ['account-progress', expect.objectContaining({ includeTrialHistory: true })],
+    ]);
+    expect(mocks.load.mock.calls.filter(([, options]) => options.includeCourseAccess)).toHaveLength(trialHistory === undefined ? 100 : 0);
+  } finally { await act(async () => root.unmount()); }
+});
+
 it.each([false, true])('replaces the current course in recommendations only if another published course exists (%s)', async hasOtherCourse => {
   const current = { id: 'current', title: '当前课程', status: 'published', data: { courseStatus: 'published', progressBps: 300, presentation: { trialLessonIds: [] } } };
   const alternative = { id: 'other', title: '其他课程', status: 'published', data: { presentation: { level: '基础学员', trialLessonIds: ['trial'] }, lessons: [{ id: 'intro', titleZh: '先导课', durationSeconds: 60 }, { id: 'trial', titleZh: '试听课', accessScope: 'public', durationSeconds: 120 }, { id: 'core', titleZh: '正式课', durationSeconds: 180 }] } };

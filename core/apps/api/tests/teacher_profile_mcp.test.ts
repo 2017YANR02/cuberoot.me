@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { Hono } from 'hono';
 import { teacherProfileMcpRoutes } from '../src/routes/teacher_profile_mcp.js';
-import { TEACHER_PROFILE_PORTABLE_SCHEMA, type TeacherProfileLayout } from '@cuberoot/shared/platform';
+import { parsePortableProfileInput, TEACHER_EMBED_PHOTO_LIMIT, TEACHER_PROFILE_PORTABLE_SCHEMA, type TeacherProfileLayout } from '@cuberoot/shared/platform';
 
 const state = vi.hoisted(() => ({
   query: vi.fn(), active: true, writes: 0, visible: false, name: '原讲师',
@@ -25,6 +25,9 @@ vi.mock('../src/utils/analytics_helpers.js', () => ({ getIp: () => 'test' }));
 const app = new Hono().route('/v1', teacherProfileMcpRoutes);
 app.onError((error, c) => c.json({ error: error.message }, 401));
 const tokenPath = '/v1/teachers/42/mcp-tokens';
+const course = { id: '99f8dc82-5bfa-4f87-94e5-a16c7475338e', slug: 'first-solve', titleZh: '入门课', titleEn: 'First solve', enrollmentMode: 'free' };
+const script = { id: 17, titleZh: '开场介绍', titleEn: 'Introduction' };
+const library = [72, 75, 76, 77, 78];
 const req = (url: string, method: string, bearer = 'instructor-session', body?: unknown) => app.request(url, {
   method, headers: { Authorization: 'Bearer '+bearer, 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
   ...(body !== undefined && { body: JSON.stringify(body) }),
@@ -46,7 +49,7 @@ function entry() {
   return {
     id: 42, kind: 'teacher', owner_key: 'u7', owner_name: 'Instructor', instructor_status: 'active',
     name_zh: state.name, name_en: '', location_zh: '', location_en: '', description_zh: '教学履历', description_en: '',
-    specialties_zh: [], specialties_en: [], teaching_mode: 'both', contacts: {}, images: [{ id: 72, kind: 'teaching' }], contact: '',
+    specialties_zh: [], specialties_en: [], teaching_mode: 'both', contacts: {}, images: library.map(id => ({ id, kind: 'teaching' })), contact: '',
     website: '', wca_id: null, is_curated: false, is_visible: state.visible, profile_layout: state.profileLayout,
   };
 }
@@ -60,10 +63,23 @@ beforeEach(() => {
     const live = (record: Record<string, unknown>) => !record.revoked_at && new Date(String(record.expires_at)).getTime() > Date.now();
     if (sql.includes('SELECT t.owner_key, t.owner_name')) return state.active && args[0] === 7 && args[1] === 42 ? [entry()] : [];
     if (sql.includes('FROM teacher_directory_entries t WHERE id')) return [entry()];
-    if (sql.includes('COUNT(DISTINCT c.id)')) return [{ courses: 3, scripts: 2 }];
+    if (sql.includes('FROM platform_courses c')) {
+      expect(sql).toContain("c.status='published'");
+      expect(sql).toContain("o.status='active'");
+      expect(sql).toContain("o.role IN ('owner', 'co_instructor')");
+      expect(sql).toContain("i.status='active'");
+      expect(sql).toContain('r.revision=c.current_revision');
+      expect(args).toEqual([42]);
+      return [course];
+    }
+    if (sql.includes('FROM teacher_live_scripts')) {
+      expect(sql).toContain('teacher_entry_id=? AND is_visible=TRUE ORDER BY updated_at DESC, id DESC LIMIT 20');
+      expect(args).toEqual([42]);
+      return [{ ...script, id: String(script.id) }];
+    }
     if (sql.includes('FROM article_image')) {
       const values = Array.isArray(args[1]) ? args[1] : args;
-      return values.filter(id => id === 71 || id === 72).map(id => ({ id, owner_wca_id: 'u7' }));
+      return values.filter(id => [71, 73, 74, ...library].includes(id)).map(id => ({ id, owner_wca_id: id === 74 ? 'u8' : 'u7' }));
     }
     if (sql.includes('SELECT count(*) AS active')) return [{ active: [...state.records.values()].filter(live).length }];
     if (sql.includes('INSERT INTO teacher_profile_mcp_tokens')) {
@@ -122,7 +138,7 @@ it('scopes key management to the canonical active instructor and stores only a d
 
 it('lists tools, enforces read-only scope and applies documents without changing visibility or losing photos', async () => {
   const read = await key('read');
-  expect((await tool(read.token, 'get_profile')).body.images.map((image: { id: number }) => image.id).sort((a: number,b: number) => a - b)).toEqual([71, 72]);
+  expect((await tool(read.token, 'get_profile')).body.images).toHaveLength(library.length + 1);
   expect((await tool(read.token, 'list_missing_photos')).error).toBeUndefined();
   expect((await tool(read.token, 'update_profile_info', { profile: { nameZh: 'blocked' } })).body.error).toContain('profile:write');
   expect((await req(tokenPath, 'GET', read.token)).status).toBe(401);
@@ -132,7 +148,9 @@ it('lists tools, enforces read-only scope and applies documents without changing
   const write = await key('write');
   const list = (await (await rpc(write.token, 'tools/list')).json()).result.tools;
   expect(list.map((item: { name: string }) => item.name)).toEqual(expect.arrayContaining(['apply_profile_document', 'upsert_block', 'remove_block']));
-  expect((await tool(write.token, 'get_design_spec', { lang: 'zh' })).body.example.layout.blocks).toHaveLength(16);
+  const spec = (await tool(write.token, 'get_design_spec', { lang: 'zh' })).body;
+  expect(spec.format).toContain('1 × 1');
+  expect(parsePortableProfileInput(spec.example).ok).toBe(true);
   const document = { schema: TEACHER_PROFILE_PORTABLE_SCHEMA, profile: { nameZh: '模板姓名' }, layout: { template: 'bento', blocks: [{ kind: 'identity' }] } };
   expect((await tool(write.token, 'apply_profile_document', { document, dryRun: true })).body.dryRun).toBe(true);
   expect(state.writes).toBe(0);
@@ -148,4 +166,113 @@ it('lists tools, enforces read-only scope and applies documents without changing
   expect((await tool(write.token, 'get_profile')).body.nameZh).toBe('模板姓名');
   state.active = false;
   expect((await rpc(write.token, 'tools/list')).status).toBe(401);
+});
+
+it('returns published resources, photo bindings, and a portable snapshot', async () => {
+  state.profileLayout!.blocks.push({
+    kind: 'card', id: 'lesson', titleZh: '', titleEn: '', bodyZh: '', bodyEn: '', imageIds: [72], coverImageId: 75,
+  });
+  const { token } = await key('read');
+  const result = await tool(token, 'get_profile');
+  expect(result.error).toBeUndefined();
+  expect(result.body).toMatchObject({
+    courses: [course], courseCount: 1, scripts: [script], scriptCount: 1,
+    images: expect.arrayContaining([
+      expect.objectContaining({ id: 71, inLibrary: false, usedBy: expect.arrayContaining(['identity:byline']) }),
+      expect.objectContaining({ id: 72, inLibrary: true, usedBy: ['profile-block-lesson'] }),
+      expect.objectContaining({ id: 75, inLibrary: true, usedBy: ['profile-block-lesson'] }),
+      expect.objectContaining({ id: 76, inLibrary: true, usedBy: [] }),
+    ]),
+  });
+  expect(parsePortableProfileInput(result.body.portableDocument).ok).toBe(true);
+  expect(result.body.portableDocument.layout.blocks[1]).not.toHaveProperty('imageIds');
+});
+
+it('previews, binds and clears card photos and optional fields', async () => {
+  const { token } = await key('write');
+  const block = { kind: 'card', id: 'lesson', variant: 'cover', illustration: 'studio',
+    href: 'https://example.com/classes', mediaPosition: 'right', mediaRatio: .5, verticalAlign: 'center' };
+  const upsert = (args: unknown) => tool(token, 'upsert_block', args);
+  expect((await upsert({ block: { kind: 'card' } })).body.error).toContain('require an id');
+  expect((await upsert({ block, imageIds: [71] })).error).toBe(true);
+  expect((await upsert({ block, coverImageId: 71 })).error).toBe(true);
+  expect((await upsert({ block, coverImageId: 72, imageIds: [75, 72], dryRun: true })).body.dryRun).toBe(true);
+  expect(state.writes).toBe(0);
+  expect((await upsert({ block, coverImageId: 72, imageIds: [75, 72] })).error).toBeUndefined();
+  expect(state.profileLayout?.blocks[1]).toMatchObject({ ...block, coverImageId: 72, imageIds: [75, 72] });
+  expect((await upsert({ block: { id: 'lesson' }, imageIds: [72, 75] })).error).toBeUndefined();
+  expect(state.profileLayout?.blocks[1]).toMatchObject({ imageIds: [72, 75] });
+  const cleared = await upsert({ block: { id: 'lesson', illustration: null, href: null, verticalAlign: null, mediaRatio: null },
+    coverImageId: null, imageIds: [] });
+  expect(cleared.error).toBeUndefined();
+  expect(cleared.body.missingPhotos).toEqual(expect.arrayContaining([expect.objectContaining({ blockId: 'profile-block-lesson' })]));
+  expect(state.profileLayout?.blocks[1]).toMatchObject({ coverImageId: null, imageIds: [] });
+  for (const field of ['illustration', 'href', 'mediaRatio', 'verticalAlign']) {
+    expect(state.profileLayout?.blocks[1]).not.toHaveProperty(field);
+  }
+  expect((await upsert({ block: { id: 'lesson', titleZh: null } })).error).toBe(true);
+});
+
+it('retains legacy embed binding calls while replacing the cover within the limit', async () => {
+  const { token } = await key('write');
+  const block = { kind: 'embed', id: 'course-list', source: 'cuberoot:courses' };
+  const upsert = (args: unknown) => tool(token, 'upsert_block', args);
+  expect((await upsert({ block, imageIds: library })).error).toBe(true);
+  expect((await upsert({ block, imageIds: library.slice(0, TEACHER_EMBED_PHOTO_LIMIT) })).error).toBeUndefined();
+  expect((await upsert({ block: { id: block.id, source: null }, bindImageId: library.at(-1) })).error).toBeUndefined();
+  expect(state.profileLayout?.blocks[1]).toMatchObject({ id: block.id, imageIds: [78] });
+  expect(state.profileLayout?.blocks[1]).not.toHaveProperty('source');
+});
+
+it('clears legacy local image URLs that the portable document omits', async () => {
+  const { token } = await key('write');
+  state.profileLayout!.blocks.push({
+    kind: 'embed', id: 'legacy', titleZh: '', titleEn: '', bodyZh: '', bodyEn: '',
+    source: 'https://api.cuberoot.me/v1/article/img/72/crop',
+  });
+  const result = await tool(token, 'upsert_block', { block: { id: 'legacy', source: null } });
+  expect(result.error).toBeUndefined();
+  expect(state.profileLayout?.blocks[1]).not.toHaveProperty('source');
+});
+
+it('previews hiding and restores identity with owned slot photos', async () => {
+  const { token } = await key('write');
+  const remove = (dryRun: boolean) => tool(token, 'remove_block', { kind: 'identity', dryRun });
+  const upsert = (imageId: number | null, dryRun = false) => tool(token, 'upsert_block', {
+    block: { kind: 'identity', photoPosition: 'end' }, identityPhoto: { slot: 'byline', imageId }, dryRun,
+  });
+  const preview = await remove(true);
+  expect(preview.body).toMatchObject({ dryRun: true, blocks: [], missingPhotos: [] });
+  expect(state.writes).toBe(0);
+  expect((await remove(false)).error).toBeUndefined();
+  expect(state.profileLayout).toMatchObject({ identityHidden: true, blocks: [] });
+  expect((await upsert(74)).body.error).toBe('image_not_owned');
+  expect((await upsert(73, true)).body.dryRun).toBe(true);
+  expect(state.writes).toBe(1);
+  expect((await upsert(73)).error).toBeUndefined();
+  expect(state.profileLayout).not.toHaveProperty('identityHidden');
+  expect(state.profileLayout?.blocks[0]).toMatchObject({ kind: 'identity', photoPosition: 'end', stylePhotos: { byline: 73 } });
+  expect((await upsert(null)).error).toBeUndefined();
+  expect(state.profileLayout?.blocks[0]).toMatchObject({ stylePhotos: { byline: null } });
+});
+
+it('previews page style with compatibility warnings and serves both design resources', async () => {
+  const { token } = await key('write');
+  const preview = await tool(token, 'set_page_style', { template: 'editorial', pageStyle: { density: 'airy', surface: 'seamless' }, dryRun: true });
+  expect(preview.body).toMatchObject({ dryRun: true, warnings: [expect.stringMatching(/template.*pageStyle.density/)] });
+  expect(state.writes).toBe(0);
+  expect((await tool(token, 'set_page_style', { displayMode: 'canvas', pageStyle: { surface: 'seamless' } })).body.warnings).toEqual([]);
+  expect(state.profileLayout).toMatchObject({ template: 'bento', displayMode: 'canvas', pageStyle: { surface: 'seamless' } });
+  const base = 'cuberoot://teacher-profile/design-spec';
+  const initialize = await rpc(token, 'initialize', { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'test', version: '1' } });
+  expect((await initialize.json()).result.serverInfo.version).toBe('1.1.0');
+  const list = (await (await rpc(token, 'resources/list')).json()).result.resources;
+  expect(list.map((resource: { uri: string }) => resource.uri)).toEqual(expect.arrayContaining([base, base + '/zh']));
+  for (const [uri, startsWith] of [[base, 'Return JSON'], [base + '/zh', '返回符合']]) {
+    const response = await rpc(token, 'resources/read', { uri });
+    const { contents } = (await response.json()).result;
+    const spec = JSON.parse(contents[0].text);
+    expect(spec.format.startsWith(startsWith)).toBe(true);
+    expect(parsePortableProfileInput(spec.example).ok).toBe(true);
+  }
 });

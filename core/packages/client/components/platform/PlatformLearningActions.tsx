@@ -212,8 +212,10 @@ export function PlatformCourseReviewButton(props: CommonProps & { entity: Platfo
 }
 
 export function PlatformLearningActions(props: CommonProps) {
-  const { definition, params, entity, busy, runAction } = props;
+  const { definition, entity, busy, runAction } = props;
   const t = useT();
+  const user = useAuthUser();
+  const lang = useLang();
   const courseId = definition.id === 'course-detail' ? entity?.id : undefined;
   useEffect(() => {
     // The access section may mount after the initial fragment navigation.
@@ -226,9 +228,12 @@ export function PlatformLearningActions(props: CommonProps) {
     const mode = entity.data?.enrollmentMode;
     return (
       <div className="platform-domain-stack" id="platform-course-access">
-        {mode === 'free' && <section className="platform-domain-actions">
-          <ActionButton action="enroll" resourceId={params.id} busy={busy} runAction={runAction} />
-        </section>}
+        {mode === 'free' && (user
+          ? <ActionButton action="enroll" resourceId={entity.id} label={text('免费报名', 'Enroll for free')} busy={busy} runAction={runAction} />
+          : <AppLink className="platform-button platform-button-primary"
+            href={`/account${nextQuery(`${lang === 'zh' ? '/zh' : ''}/platform/courses/${encodeURIComponent(entity.id)}#platform-course-access`)}`} prefetch={false}>
+            {t('登录后免费报名', 'Sign in to enroll')}
+          </AppLink>)}
         {mode === 'admin_grant' && <p>{t('这门课程由管理员或机构授予，请联系课程运营方。', 'This course is granted by an administrator or organization; contact the course operator.')}</p>}
         {mode === 'purchase' && <PlatformPurchaseForm entity={entity} kind="course" busy={busy} runAction={runAction} />}
       </div>
