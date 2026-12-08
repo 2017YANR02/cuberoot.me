@@ -241,6 +241,11 @@ function receiptSlot(clause: string, size: number): number | undefined {
   if (size % 2 === 1 && /中间(?:发的)?那笔/.test(clause)) return Math.floor(size / 2);
 }
 
+export function receiptClarificationIds(prompt: string): string[] {
+  const list=/^请说明哪个编号成功或失败[：:]\s*([\w-]+(?:、[\w-]+)+)。?(?:$|\s)/m.exec(prompt.trim());
+  return list ? [...new Set(list[1].split('、'))] : [];
+}
+
 // An answer to “which ID?” can be a bare label or a short identification.
 // Do not consume the saved receipt for a time, a proposed ID, or an unrelated action.
 export function clarifiedReceiptId(part: string, awaiting: readonly string[]): string | undefined {
@@ -383,7 +388,7 @@ function namedWatchScenario(q: string, prior: string[], checkpoint?: WatchCheckp
         if (outstandingAtStart.length === 1 || wholeBatch) ids = outstandingAtStart;
         else if (turn === q) {
           if (checkpoint && saved) checkpoint.next = {...saved, receiptCandidates:outstandingAtStart, unassignedReceipt: writeFailed.test(currentAttempt(part)) ? 'failure' : 'success'};
-          return '请说明哪个编号成功或失败：' + outstandingAtStart.join('、') + '。';
+          return '请说明哪个编号成功或失败：' + outstandingAtStart.join('、') + '。 未标编号的回执不能确定对应哪一笔。';
         }
       }
       if (!ids.length && previousIds.length && statesOutcome && !asksAboutOutcome.test(part) &&

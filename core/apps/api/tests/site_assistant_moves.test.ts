@@ -72,7 +72,7 @@ describe('assistant verification of supplied 3×3 moves', () => {
 
   it('does not expose verification for ordinary queries or let a model claim verification without running it', async () => {
     const fetcher = vi.fn<typeof fetch>().mockImplementation(async () => modelResponse({ answerKind: 'general', answer: 'Hello.' }));
-    expect((await answerSiteQuestion('Hello!', 'en', config, signal(), fetcher)).answer).toBe('Hello.');
+    expect((await answerSiteQuestion('Give me a friendly greeting for a new teammate.', 'en', config, signal(), fetcher)).answer).toBe('Hello.');
     const wire = JSON.parse(String(fetcher.mock.calls[0][1]?.body));
     expect(wire.tools).not.toContainEqual(expect.objectContaining({ function: expect.objectContaining({ name: tool }) }));
     expect((await answerSiteQuestion('Can you verify whether `(U′ R)2` and `L` are equivalent?', 'en', config, signal(), fetcher)).answer)
@@ -374,4 +374,9 @@ describe('original input and most recent mirror are separate references', () => 
     expect(formulaHistoryScope(hist,old)?.originalAlg).toBe('R U');
     expect(formulaConversationRequest('用我原稿做前后镜像。',formulaHistoryScope([],old))).toBeUndefined();
   });
+});
+
+it('keeps the verified inverse when the user asks for executable order', async()=>{
+ const res=await answerSiteQuestion("把 F R2 D' 整条求逆，按可执行的顺序写。",'zh',null,AbortSignal.timeout(3000));
+ expect(res?.answer).toContain("D R2 F'");
 });

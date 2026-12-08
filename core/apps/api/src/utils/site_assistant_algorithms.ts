@@ -1,6 +1,6 @@
 import { AllFaces, CubeData, Face, parseAlgorithm, parseCase } from '@cuberoot/visualcube';
 import { ALG_CATALOG, getAlgSetMeta, type AlgFile, type AlgPuzzle } from '@cuberoot/shared/alg';
-import { assistantLibraryCard } from '@cuberoot/shared/site-assistant-algorithms';
+import { algorithmIntroductionSubject, assistantLibraryCard } from '@cuberoot/shared/site-assistant-algorithms';
 export { algorithmIntroductionSubject, algorithmTopicRequest, algorithmTopicDefinition, algorithmOverviewSets, algorithmOverviewCards } from '@cuberoot/shared/site-assistant-algorithms';
 import { PLL_RENAME } from '@cuberoot/shared/recon/alg-case-display';
 import type { AssistantAlgorithms } from '@cuberoot/shared/site-assistant';
@@ -25,6 +25,7 @@ export function algorithmCaseAliases(data: CaseLibrary, name: string): string[] 
  * navigation, named cases and mixed requests still use the ordinary tools. */
 export function explicitAlgorithmDisplay(question: string): AlgorithmSelection | undefined {
   let target=question.trim().replace(/[。.!！?？]+$/,'');
+  if (/^(?:所有|全部|全套).+公式(?:卡片)?$/i.test(target)) target='展示'+target;
   if(!/^(?:(?:请|帮我|麻烦|please)\s*)?(?:展示|显示|列出|show\b|display\b|list\b)/i.test(target))return;
   target=target.replace(/^(?:(?:请|帮我|麻烦|please)\s*)?(?:展示|显示|列出|show\b|display\b|list\b)\s*(?:所有|全部|全套|all\b\s*(?:the\b)?)?\s*/i,'');
   target=target.replace(/\s*(?:的)?(?:公式(?:卡片)?|algorithms?|cases?)\s*$/i,'').trim();
@@ -34,6 +35,14 @@ export function explicitAlgorithmDisplay(question: string): AlgorithmSelection |
   const matches=(ALG_CATALOG[puzzle] ?? []).filter(meta=>[meta.slug,meta.short,meta.zh,meta.en].some(name=>name && normalized(name)===normalized(target)));
   if(matches.length!==1)return;
   return {puzzle,set:matches[0].slug,display:'both',limit:24};
+}
+
+export function egMethodDefinition(question: string, lang: 'zh'|'en') {
+  const subject = algorithmIntroductionSubject(question) ?? question.trim().replace(/[?？!！。]+$/, '').trim();
+  if (!subject || !/^(?:(?:二阶|2[x×]2)\s*(?:的\s*)?)?(?:the\s+)?EG(?:\s*(?:法|方法|method))?$/i.test(subject)) return;
+  return lang === 'zh'
+    ? 'EG（Erik-Gunnar）是二阶速拧方法。先拼出同色底面，再用一条公式还原整颗。观察底层角块的排列：底层已归位用 CLL，相邻两角需交换用 EG-1，对角需交换用 EG-2。'
+    : 'EG (Erik-Gunnar) is a 2×2 method. Make a solid-colour face, then finish the cube with one algorithm. Use CLL for a solved first layer, EG-1 for an adjacent bottom-corner swap, or EG-2 for a diagonal swap.';
 }
 
 export function algorithmDisplaySummary(result: AssistantAlgorithms, lang: 'zh'|'en'): string {

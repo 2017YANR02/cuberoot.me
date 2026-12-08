@@ -176,6 +176,19 @@ const menuEnumeration=assistantPhraseWords(`
   重新 编号 编上 序号 号码 挨个 逐个 可选 都列 都 给我 我想 我要 想 让我 把 挑 选 换成 训练 也给
 `);
 export function learningLinksAnswer(question:string, lang:Lang):AssistantAnswer|undefined {
+  const topic=question.normalize('NFKC').trim().replace(/[.?!。！？]+$/u,'');
+  if (/^(?:(?:i(?:'d like| want) to |please )?(?:learn|teach me|explain|practi[cs]e|show me)(?: how to do)? |how (?:can|do) i (?:learn|practi[cs]e) )?(?:two|2)[ -]sided? pll recognition$/i.test(topic)
+    || /^(?:我想|如何|怎么|教我)?(?:学会|学习|练习|练)?(?:PLL\s*(?:两面|双面)|(?:双面|两面)\s*PLL)\s*(?:识别|观察)$/iu.test(topic)) {
+    const zh=lang==='zh';
+    const actions=[
+      {id:'pll-two-face-guide',href:'/recognize/pll/guide',title:zh?'PLL 两面识别指南':'Two-sided PLL recognition guide'},
+      {id:'pll-recognition-practice',href:'/recognize/pll',title:zh?'PLL 识别训练':'PLL recognition trainer'},
+    ];
+    const answer=zh
+      ? '固定观察前面和右面，先看顶层一排有没有相邻同色块或同色的两个角贴（灯眼），再用另一面的颜色顺序排除相似案例。先在指南里对照两个易混案例，再进训练，报出案例名后揭晓答案，每次换一个顶层朝向。'
+      : 'Keep the front and right faces in view. On the top row, look for a bar of matching stickers or headlights (matching corner stickers). Use the colour order on the other face to distinguish similar cases. Compare two lookalikes in the guide, then practise naming the case before revealing it. Vary the U-layer angle so you learn the pattern from different views.';
+    return {answer:answer+' [[pll-two-face-guide]] [[pll-recognition-practice]]',actions,sources:actions.map(a=>({...a,read:false}))};
+  }
   if (/打开|入口|链接|页面/.test(question) && !/只练|训练|识别|区别|介绍|为什么|不要打开|别打开|另外|分别|以及/.test(question)) {
     const sim=/^(?:我想|请|帮我)?(?:打开|进入)(?:本站|站里|网站)?的?(?:虚拟)?魔方模拟器(?:[,，]?(?:直接)?给(?:我)?入口)?[。！？?]?$/.test(question.trim());
     const set=/^(?:我想看|请打开|进入|打开)(?:Roux的?|桥式的?)?([A-Za-z0-9-]+)公式(?:合集|库|大全)(?:[,，]打开对应页面)?[。！？?]?$/i.exec(question.trim())?.[1];
@@ -193,6 +206,11 @@ export function learningLinksAnswer(question:string, lang:Lang):AssistantAnswer|
 }
 
 export function assistantNavigationRequest(question:string,history:AssistantMessage[],lang:Lang):AssistantAnswer|undefined {
+  if (/^(?:where (?:can|do) i (?:check|find|see)|show me|open) (?:the )?newcomer (?:world records?|wr)(?: (?:on|in) (?:this|the) (?:website|site))?[.?!]*$/i.test(question.trim()) ||
+    /^(?:本站)?(?:哪里(?:能|可以)?(?:查|看)|打开|找一下)(?:新人|新手)(?:世界纪录|纪录榜)[。！？?]*$/.test(question.trim())) {
+    const action={id:'nav:newcomer-records',href:'/wca/wr_newcomer',title:lang==='zh'?'新人世界纪录':'Newcomer world records'};
+    return {answer:'[['+action.id+']]',actions:[action],sources:[{...action,read:false}]};
+  }
   const links=learningLinksAnswer(question,lang);
   if(links)return links;
   if (assistantLinkedPageCommand(question)) {

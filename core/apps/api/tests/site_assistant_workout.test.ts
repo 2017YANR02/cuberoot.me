@@ -30,3 +30,11 @@ describe('user-supplied training calculations', () => {
     expect(workoutAnswer('第2把改成20秒，Ao5是多少？',[...history,{role:'user',content:'上周哪里办比赛？'}])).toBeUndefined();
   });
 });
+
+it('distinguishes place by time and row in entry order with unspaced names', () => {
+  const q='训练表按录入顺序为小林11秒、阿青8秒、阿明9秒。若按耗时从短到长排，第二名是谁？';
+  expect(workoutAnswer(q,[])).toBe('阿明');
+  expect(workoutAnswer('原来的第二行是谁？',[{role:'user',content:q}])).toBe('阿青');
+  expect(workoutAnswer(q.replace('从短到长','从慢到快'),[])).toBeUndefined();
+  expect(workoutAnswer(q.replace('9秒','8秒'),[])).toBeUndefined();
+});

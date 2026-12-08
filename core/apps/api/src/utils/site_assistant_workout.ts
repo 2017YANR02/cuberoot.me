@@ -31,15 +31,23 @@ function parseProblem(text: string): Problem | undefined {
   const speed = /(\d+)步[，,]\s*(?:计时|用时|耗时)\s*(\d+(?:\.\d+)?)秒/.exec(text);
   if (speed && +speed[2] > 0 && /TPS/i.test(text)) return {kind:'speed', moves:+speed[1], seconds:+speed[2]};
   const phases = /(?:从开表到记完|记忆用时)(?:是|为)?\s*(\d+(?:\.\d{1,2})?)秒[，,]\s*(?:从记完到停表|执行用时)(?:是|为)?\s*(\d+(?:\.\d{1,2})?)秒/.exec(text);
+  const continuous=/^(?:同一把)?先记忆\s*(\d+(?:\.\d{1,2})?)秒[，,]\s*(?:再)?执行\s*(\d+(?:\.\d{1,2})?)秒[，,]\s*中间无停顿[，,]/.exec(text);
+  if (continuous) return {kind:'blind', memo:+continuous[1], execution:+continuous[2]};
   if (phases) return {kind:'blind', memo:+phases[1], execution:+phases[2]};
   const table = /[“「]?单次\s*[／/]\s*平均[”」]?(?:列)?[：:]([^。？?]+)/.exec(text);
   if (table) {
     const rows = table[1].split(/[;；]/).map(s => /^\s*([\p{L}\d×]+)\s+(\d+(?:\.\d{1,2})?)\s*[／/]\s*(\d+(?:\.\d{1,2})?)秒?\s*$/u.exec(s));
     if (rows.length > 0 && rows.every(r=>r !== null)) return {kind:'columns', rows:rows.map(r=>({event:r![1], single:+r![2], average:+r![3]}))};
   }
-  const rawRows = /(?:录入顺序|原始顺序)[：:]([^。？?]+)/.exec(text)?.[1];
+  if (/表|两列|单次.{0,12}平均/.test(text)) {
+    const rows = [...text.matchAll(/([二三四五六七]阶)\s*单次\s*(\d+(?:\.\d+)?)\s*秒?\s*[、，,]\s*平均\s*(\d+(?:\.\d+)?)\s*秒?/g)];
+    if (rows.length >= 2 && new Set(rows.map(m => m[1])).size === rows.length) {
+      return {kind:'columns', rows:rows.map(m=>({event:m[1],single:Number(m[2]),average:Number(m[3])}))};
+    }
+  }
+  const rawRows = /(?:录入顺序|原始顺序)(?:是|为|[：:])([^。？?]+)/.exec(text)?.[1];
   if (rawRows) {
-    const rows = rawRows.split(/[；;]/).map(s => /^\s*([\p{L}·]+)\s+(\d+(?:\.\d+)?)秒\s*$/u.exec(s));
+    const rows = rawRows.split(/[；;、]/).map(s => /^\s*([\p{L}·]+)\s*(\d+(?:\.\d+)?)秒\s*$/u.exec(s));
     if (rows.length > 1 && rows.every(r => r !== null)) return {kind:'order',rows:rows.map(r => ({name:r![1],time:+r![2]}))};
   }
   const quoted = [...text.matchAll(/`([^`]+)`/g)];
@@ -114,10 +122,11 @@ function calculate(problem: Problem, q: string, follow: boolean): string | undef
       return problem.rows.filter(row=>row[column] === minimum).map(row=>row.event).join('、')+'，'+minimum.toFixed(2)+' 秒。';
     }
     case 'order': {
-      const position = /(?:排|数[，,]?\s*)第([一二三四五六七八九\d]+)(行)?/.exec(q);
+      const position = /第([一二三四五六七八九\d]+)(行|名)|(?:排|数[，,]?\s*)第([一二三四五六七八九\d]+)/.exec(q);
       if (!position || !/谁|姓名/.test(q)) return;
-      const index = ordinal(position[1])-1;
-      if (position[2]) return problem.rows[index]?.name;
+      const index = ordinal(position[1] ?? position[3])-1;
+      if (position[2]==='行') return problem.rows[index]?.name;
+      if (/从长到短|降序|按姓名|从慢到快|倒着/.test(q)) return;
       const sorted = [...problem.rows].sort((a,b)=>a.time-b.time);
       if (new Set(sorted.map(r=>r.time)).size === sorted.length) return sorted[index]?.name;
       return;
@@ -150,4 +159,22 @@ export function workoutAnswer(question: string, history: Turn[]): string | undef
   if (!previous || extraTask.test(previous) || /如果|假设|改成|追加/.test(previous)) return;
   const prior = parseProblem(previous);
   return prior && calculate(prior,q,true);
+}
+
+export function suppliedColumnAnswer(question: string, history: Turn[]): string | undefined {
+  const turns = history.filter(m=>m.role==='user').map(m=>m.content).concat(question);
+  const source = turns.map(t=>parseProblem(t)?.kind === 'columns').lastIndexOf(true);
+  if (source < 0 || turns.slice(source+1).some(t=>/改成|改为|更正|删掉|加上/.test(t))) return;
+  const table = parseProblem(turns[source]);
+  if (table?.kind !== 'columns' || /为什么|同时|并且|分别|另外|排名前|最低排名/.test(question)) return;
+  const current = source === turns.length-1 ? question.split(/[。；;]/).filter(Boolean).at(-1) ?? '' : question;
+  const column = /平均/.test(current) ? 'average' : /单次/.test(current) ? 'single' : undefined;
+  if (!column) return;
+  const event = /只看([二三四五六七]阶)/.exec(current)?.[1];
+  const value = table.rows.find(row=>row.event===event);
+  if (value && !/减|差|其他|谁|如何/.test(current)) return value.event+'的'+(column==='average'?'平均':'单次')+'是 '+value[column]+' 秒。';
+  if (!event && /最快|更快|比较表中已有/.test(current)) {
+    const fastest = Math.min(...table.rows.map(row=>row[column]));
+    return table.rows.filter(row=>row[column]===fastest).map(row=>row.event).join('、')+'，'+fastest+' 秒。';
+  }
 }
