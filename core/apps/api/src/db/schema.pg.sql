@@ -9633,7 +9633,8 @@ CREATE TABLE workspace_members (
   user_id BIGINT NOT NULL UNIQUE REFERENCES app_users(id),
   name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 60),
   role TEXT NOT NULL CHECK (role = 'member'),
-  active BOOLEAN NOT NULL DEFAULT TRUE
+  active BOOLEAN NOT NULL DEFAULT TRUE,
+  git_author TEXT NOT NULL DEFAULT '' CHECK (char_length(git_author) <= 80)
 );
 CREATE TABLE workspace_reports (
   id UUID PRIMARY KEY, member_id INTEGER NOT NULL REFERENCES workspace_members(id),
@@ -9679,7 +9680,7 @@ BEGIN
     DELETE FROM workspace_comments WHERE report_id IN
       (SELECT id FROM workspace_reports WHERE member_id = member_key AND status = 'draft');
     DELETE FROM workspace_reports WHERE member_id = member_key AND status = 'draft';
-    UPDATE workspace_members SET active = FALSE, name = '—' WHERE id = member_key;
+    UPDATE workspace_members SET active = FALSE, name = '—', git_author = '' WHERE id = member_key;
     UPDATE workspace_comments SET name = '—' WHERE actor = 'staff:' || member_key::text;
   END IF;
   UPDATE workspace_comments SET actor = 'deleted-admin:' || OLD.id::text, name = '—'
@@ -10496,3 +10497,15 @@ CREATE TABLE workspace_post_replies (
   created_at BIGINT NOT NULL
 );
 CREATE INDEX workspace_post_replies_thread ON workspace_post_replies(post_id, created_at, id);
+
+CREATE TABLE workspace_git_activity (
+  author TEXT PRIMARY KEY CHECK (char_length(author) BETWEEN 1 AND 80),
+  daily_counts JSONB NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(daily_counts) = 'object'),
+  type_counts JSONB NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(type_counts) = 'object'),
+  today_date DATE,
+  today_commits JSONB NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(today_commits) = 'array'),
+  total_90d INTEGER NOT NULL DEFAULT 0 CHECK (total_90d >= 0),
+  last_commit_at BIGINT,
+  synced_by_user_id BIGINT REFERENCES app_users(id) ON DELETE SET NULL,
+  synced_at BIGINT NOT NULL DEFAULT 0
+);

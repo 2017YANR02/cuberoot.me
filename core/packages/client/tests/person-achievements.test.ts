@@ -17,7 +17,7 @@ vi.mock('@/components/persons/sections/AchievementBadge', async () => {
 });
 
 vi.mock('@/hooks/useT', () => ({ useT: () => (_zh: string, en: string) => en }));
-vi.mock('next/navigation', () => ({ useParams: () => ({ lang: 'en' }) }));
+vi.mock('next/navigation', () => ({ useParams: () => ({ lang: 'en' }), usePathname: () => '/wca/persons' }));
 
 it('combines historical events by record level and rejects invalid or unofficial records', () => {
   const result = (event: string, single: string | null, average: string | null = null, extra: Partial<WcaResultRow> = {}): WcaResultRow => ({

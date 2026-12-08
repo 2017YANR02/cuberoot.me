@@ -30,6 +30,7 @@ export const UCATS: { id: UtilCat; zh: string; en: string }[] = [
 
 export const CATALOG: UtilEntry[] = [
   { name: 'useCalendarSwipe', sig: 'useCalendarSwipe(container, previous, next)', imp: "import { useCalendarSwipe } from '@/hooks/useCalendarSwipe';", category: 'hook', zh: '个人日历与工作日历共用触屏翻页、拖动互斥和点击保护。', en: 'Shared calendar swipe paging, drag coordination and tap suppression.' },
+  { name: 'useExplicitEnglishPath', sig: 'useExplicitEnglishPath(): boolean', imp: "import { useExplicitEnglishPath } from '@/hooks/useExplicitEnglishPath';", category: 'hook', zh: '水合后判断当前路径是否显式带 /en 前缀，用于站内链接保留显式英文路径。', en: 'After hydration, report whether the current path carries an explicit /en prefix so internal links preserve it.' },
   {
     name: 'canonicalizeInitialU2',
     sig: 'canonicalizeInitialU2<T extends { alg: string; algHtml?: string }>(entry: T): T',

@@ -5,7 +5,7 @@ import { UserContactLink, UserIdLabel } from '@/components/UserIdLabel';
 import { useAuthUser } from '@/lib/auth-store';
 import { AuthorName, UserAvatarFallback } from '@/components/Discussion';
 
-vi.mock('next/navigation', () => ({ useParams: () => ({ lang: 'zh' }) }));
+vi.mock('next/navigation', () => ({ useParams: () => ({ lang: 'zh' }), usePathname: () => '/zh/forum' }));
 vi.mock('@/lib/auth-store', () => ({
   useAuthUser: vi.fn(() => null),
 }));

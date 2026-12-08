@@ -8,7 +8,7 @@ import { devicePreviewHandler } from '../device-preview-server.mjs';
 import { latestLaunch, launchActivity, deviceLaunchStates } from './launch-record.mjs';
 
 import { core, failureReport, gitStatus, localSite, probeSite, workspaceSnapshot } from './context.mjs';
-import { repositoryActivity, ciRuns, installGitHubCLI, gitIdentity, switchGitIdentity } from './repository.mjs';
+import { repositoryActivity, repositorySyncSnapshot, ciRuns, installGitHubCLI, gitIdentity, switchGitIdentity } from './repository.mjs';
 import { ensureDeskPetServer } from '../ensure-deskpet-server.mjs';
 import { handleLinks } from './links-store.mjs';
 const devices = devicePreviewHandler(core, { reuseRunning: true });
@@ -80,6 +80,10 @@ const server = createServer(async (req, res) => {
     if (req.method === 'POST' && req.url === '/ci/install-guide') {
       await openURL('https://cli.github.com/');
       res.writeHead(204).end(); return;
+    }
+    if (req.method === 'GET' && req.url === '/git-snapshot') {
+      const data = await repositorySyncSnapshot();
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(data)); return;
     }
     if (req.method === 'GET' && (range || req.url === '/ci')) {
       const data = range ? await repositoryActivity(Number(range[1])) : await ciRuns();

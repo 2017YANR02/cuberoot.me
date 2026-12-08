@@ -5,9 +5,12 @@ import { applySession, authActions, getAuthUser, getSessionToken } from '@/lib/a
 import { getWebAccessTokenBeforeAbort } from '@/lib/session-fetch';
 import { exchangeWebSessionTicket } from '@/lib/web-session-handoff';
 
+import type { WorkspaceGitSyncPayload } from '@cuberoot/shared/workspace-planning';
+
 type NativeWindow = Window & {
   webkit?: { messageHandlers?: { workbenchStaffSession?: { postMessage: (state: string | { type: 'account'; name: string; role: string }) => void } } };
   workbenchExchangeLogin?: (ticket: string) => Promise<boolean>;
+  workbenchSyncGitSnapshot?: (snapshot: WorkspaceGitSyncPayload) => Promise<boolean>;
   workbenchAccountToolbar?: true;
   workbenchCommunicationVisible?: boolean;
   workbenchSignOut?: () => void;
@@ -40,6 +43,28 @@ export function reportDevCommunicationReady() {
 
 export function devCommunicationCanRefresh() {
   return (window as NativeWindow).workbenchCommunicationVisible !== false;
+}
+
+export function useDevGitSyncBridge(
+  enabled: boolean,
+  sync: (payload: WorkspaceGitSyncPayload) => Promise<unknown>,
+) {
+  useEffect(() => {
+    if (!enabled) return;
+    const nativeWindow = window as NativeWindow;
+    nativeWindow.workbenchSyncGitSnapshot = async snapshot => {
+      try {
+        if (!snapshot || !Array.isArray(snapshot.authors)) return false;
+        await sync(snapshot);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    return () => {
+      delete nativeWindow.workbenchSyncGitSnapshot;
+    };
+  }, [enabled, sync]);
 }
 
 export function useDevCommunicationSession(enabled: boolean, signedIn: boolean) {

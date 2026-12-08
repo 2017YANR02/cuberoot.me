@@ -11,6 +11,7 @@ import { projectTasksService } from './project-tasks.js';
 import { payrollService } from './payroll.js';
 import { eligibleRecipient } from './project-recipient.js';
 import { communicationService, messageImages, reportPostId } from './communication.js';
+import { myOverviewService } from './my-overview.js';
 
 export type Actor = WorkspaceActor & { name: string; memberId?: number; canManageReports?: boolean };
 export type Identity = { uid: number; isAdmin: boolean; name: string };
@@ -22,7 +23,7 @@ const version = z.number().int().nonnegative();
 const name = z.string().trim().min(1).max(60);
 const url = z.string().max(2000).refine(isResultUrl, 'HTTPS URL required');
 const memberDecision = z.object({ id: uuid, decision: z.enum(['approved', 'rejected']) });
-const memberInput = z.object({ userId: positive, name, active: z.boolean() });
+const memberInput = z.object({ userId: positive, name, active: z.boolean(), gitAuthor: z.string().trim().max(80).optional() });
 const memberRoleInput = z.object({ userId: positive, role: z.literal('member') });
 const reportInput = z.object({ id: uuid, memberId: positive.optional(), version, workDate: z.string().refine(isWorkDate), status: z.enum(['draft', 'submitted']), visibility: z.enum(['company', 'managers']), progress: z.string().trim().max(5000), resultUrl: url, help: z.string().trim().max(2000), next: z.string().trim().max(2000) });
 const reportDeleteInput = z.object({ id: uuid, version });
@@ -32,7 +33,7 @@ const key = (actor: Actor) => `${actor.kind}:${actor.id}`;
 // Automatic administrator identities belong to app_users; only explicitly managed
 // employees own a workspace name. Resolve on read so existing records and later
 // account renames agree without maintaining another copy of the account profile.
-const memberSource = `(SELECT m.id,m.user_id,m.role,m.active,m.admin_access,
+const memberSource = `(SELECT m.id,m.user_id,m.role,m.active,m.admin_access,m.git_author,
   CASE WHEN m.admin_access AND u.id IS NOT NULL
     THEN COALESCE(NULLIF(u.display_name,''),u.id::text) ELSE m.name END AS name
   FROM workspace_members m LEFT JOIN app_users u ON u.id=m.user_id)`;
@@ -175,6 +176,18 @@ export function createWorkspaceService(query: QueryRunner, transact: Transaction
       audit: (action, id) => audit(q, a, action, id),
       fail: (message, status) => { throw new WorkspaceError(message, status); } });
   }
+  function myOverview(q: QueryRunner, a: Actor, identity: Identity) {
+    const emp = employee(a);
+    return myOverviewService(q, {
+      memberId: emp.id,
+      userId: identity.uid,
+      name: emp.name,
+      canManageAll: a.canManageReports === true,
+      now,
+      audit: (action, id) => audit(q, a, action, id),
+      fail: (message, status) => { throw new WorkspaceError(message, status); },
+    });
+  }
   async function saveReportComment(q: QueryRunner, a: Actor, input: unknown, companyOnly = false) {
     const d=commentInput.parse(input);const report=(await detail(q,a,d.reportId)).report;
     if(companyOnly && report.visibility!=='company')throw new WorkspaceError('记录不存在或无权访问 / Report unavailable',404);
@@ -205,6 +218,7 @@ export function createWorkspaceService(query: QueryRunner, transact: Transaction
       if (action === 'member-request') return memberRequestStatus(query, identity.uid);
       const a = await actor(query,identity);
       switch(action) {
+        case 'my-overview': return myOverview(query, a, identity).overview(search);
         case 'contracts': return contracts(query, identity).list();
         case 'contract-drafts': return contracts(query, identity).drafts();
         case 'contract-draft': return contracts(query, identity).draft(search);
@@ -233,7 +247,7 @@ export function createWorkspaceService(query: QueryRunner, transact: Transaction
         case 'member-requests': superAdmin(a); return {requests: await pendingMemberRequests(query)};
         case 'members': {
           superAdmin(a);
-          const members = await query(`SELECT m.id,m.user_id::int AS "userId",m.name,m.role,
+          const members = await query(`SELECT m.id,m.user_id::int AS "userId",m.name,m.role,m.git_author AS "gitAuthor",
             (m.active OR m.admin_access) AS active,m.active AS "employeeAccess",m.admin_access AS "adminAccess",
             COALESCE(u.wca_id=ANY(?::text[]),FALSE) AS "isRootAdmin"
             FROM ${memberSource} m JOIN app_users u ON u.id=m.user_id WHERE ${eligibleRecipient}
@@ -266,6 +280,8 @@ export function createWorkspaceService(query: QueryRunner, transact: Transaction
       }
       return write(identity,async(q,a)=>{
         switch(action){
+          case 'git-author': return myOverview(q, a, identity).setGitAuthor(input);
+          case 'git-activity-sync': return myOverview(q, a, identity).syncGitActivity(input);
           case 'contract-draft-create': return contracts(q, identity).createDraft(input);
           case 'contract-draft-save': return contracts(q, identity).saveDraft(input);
           case 'contract-draft-delete': return contracts(q, identity).deleteDraft(input);
@@ -307,7 +323,7 @@ export function createWorkspaceService(query: QueryRunner, transact: Transaction
             superAdmin(a);const data=memberInput.parse(input);
             const [user] = await q(`SELECT u.id FROM app_users u WHERE u.id=? AND ${eligibleRecipient}`, [data.userId]);
             if (!user) throw new WorkspaceError('CubeRoot 用户不存在 / User unavailable',404);
-            const [saved]=await q<{id:number}>(`INSERT INTO workspace_members(user_id,name,role,active) VALUES (?,?,'member',?) ON CONFLICT(user_id) DO UPDATE SET name=EXCLUDED.name,role=EXCLUDED.role,active=EXCLUDED.active RETURNING id`,[data.userId,data.name,data.active]);
+            const [saved]=await q<{id:number}>(`INSERT INTO workspace_members(user_id,name,role,active,git_author) VALUES (?,?,'member',?,?) ON CONFLICT(user_id) DO UPDATE SET name=EXCLUDED.name,role=EXCLUDED.role,active=EXCLUDED.active,git_author=CASE WHEN ? IS NULL THEN workspace_members.git_author ELSE EXCLUDED.git_author END RETURNING id`,[data.userId,data.name,data.active,data.gitAuthor ?? '',data.gitAuthor ?? null]);
             if(data.active) await q("UPDATE workspace_member_requests SET status='approved' WHERE user_id=? AND status='pending'", [data.userId]);
             await audit(q,a,'member.save',String(saved.id));return {id:saved.id};
           }

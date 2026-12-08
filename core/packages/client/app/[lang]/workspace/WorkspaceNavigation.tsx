@@ -4,7 +4,7 @@ import { Suspense, cloneElement, isValidElement, useState, type ReactNode, type 
 import { usePathname } from 'next/navigation';
 import { parseAsString, useQueryState } from 'nuqs';
 import { NavigationShell } from '@app-foundation/navigation-ui';
-import { Activity, BookOpen, CalendarDays, ClipboardList, FolderKanban, LayoutDashboard, MessagesSquare, ShieldCheck, UserRoundPlus, Users, Workflow, Wrench } from '@app-foundation/icons/lucide';
+import { Activity, BookOpen, CalendarDays, ClipboardList, FolderKanban, LayoutDashboard, MessagesSquare, ShieldCheck, UserRound, UserRoundPlus, Users, Workflow, Wrench } from '@app-foundation/icons/lucide';
 import { isAdminWcaId } from '@cuberoot/shared/admin';
 import '@app-foundation/navigation-ui/navigation.css';
 import '@app-foundation/workspace-ui/workspace.css';
@@ -40,7 +40,7 @@ function Navigation({ children }: { children: ReactNode }) {
   const accountRole = superAdmin ? 'superadmin' : admin ? 'admin' : 'user';
   const teamSection = section === 'offboarding' ? 'onboarding' : section ?? 'mine';
   const teamItems = [
-    { id: 'mine', label: t('我的', 'Mine'), Icon: ClipboardList },
+    { id: 'mine', label: t('我的', 'Mine'), Icon: UserRound },
     { id: 'communication', label: t('协作', 'Collaboration'), Icon: MessagesSquare },
     { id: 'checklists', label: t('清单', 'Checklists'), Icon: ClipboardList },
     { id: 'schedule', label: t('排期', 'Schedule'), Icon: FolderKanban },

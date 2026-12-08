@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SITE_ASSISTANT_QUESTION_MAX_LENGTH, type AssistantAnswer } from '@cuberoot/shared/site-assistant';
 
 vi.mock('next/link',()=>({useLinkStatus:()=>({pending:false}),default:({children,prefetch:_prefetch,...props}:AnchorHTMLAttributes<HTMLAnchorElement> & {children?:ReactNode;prefetch?:boolean})=>createElement('a',props,children)}));
-vi.mock('next/navigation',()=>({useParams:()=>({lang:'zh'})}));
+vi.mock('next/navigation',()=>({useParams:()=>({lang:'zh'}),usePathname:()=>'/zh/chat'}));
 vi.mock('@/hooks/useSpeechToText',()=>({useSpeechToText:()=>({listening:false,start:vi.fn(),stop:vi.fn()})}));
 vi.mock('@/lib/site-assistant-request',()=>({sendAssistantEvent:vi.fn().mockResolvedValue({ok:true})}));
 vi.mock('@/lib/comp-city',()=>({getCanonicalCompCityLabels:async()=>new Map([['HF2026','Hefei']])}));

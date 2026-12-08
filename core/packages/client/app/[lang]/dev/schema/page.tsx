@@ -44,6 +44,7 @@ const DOMAINS: { key: DomainKey; name: Bi; sub: Bi }[] = [
 ];
 
 const TABLES: Table[] = [
+  { name: 'workspace_git_activity', domain: 'account', origin: '0396', naturalKey: true, purpose: { zh: 'Dev App 同步的按 Git 作者汇总的近 90 天提交统计与今日提交摘要', en: 'Per-author 90-day Git commit summaries and today commit digests synced from the Dev App' } },
   { name: 'workspace_posts', domain: 'account', origin: '0389', purpose: { zh: '员工消息、今日目标、问题反馈和公告', en: 'Employee messages, daily goals, issue reports and announcements' } },
   { name: 'workspace_post_replies', domain: 'account', origin: '0389', purpose: { zh: '员工交流信息下的回复', en: 'Replies to employee posts' } },
   { name: 'workspace_payroll_rates', domain: 'account', origin: '0345', purpose: { zh: '个人日薪的生效日期及历史标准', en: 'Employee day rates and effective history' } },
@@ -639,9 +640,10 @@ const MIGRATIONS: { n: number; slug: string; desc: Bi }[] = [
   { n: 386, slug: 'notification_push_wakeup', desc: { zh: '站内消息入箱后立即唤醒系统推送。', en: 'Wake the push worker when an inbox notification is committed.' } },
   { n: 384, slug: 'historical_rank_pb_details', desc: { zh: '压缩历年排名快照中的重复个人最佳成绩详情。', en: 'Deduplicate personal-best details across annual ranking snapshots.' } },
   { n: 389, slug: 'workspace_communication', desc: { zh: '增加员工交流信息与回复，复用工作台成员权限。', en: 'Add employee posts and replies under the existing workspace member policy.' } },
-  { n: 391, slug: 'career_application_cubing', desc: { zh: '招聘申请记录 WCA ID 或三阶魔方平均还原时间。', en: 'Store a WCA ID or average 3×3 solve time with career applications.' } },
   { n: 390, slug: 'workspace_announcement_pins', desc: { zh: '记录每条公告的手动置顶时间，支持同时置顶多条公告。', en: 'Record when announcements are manually pinned, allowing multiple pins.' } },
   { n: 391, slug: 'drive_membership_sharing', desc: { zh: '文件夹明确选择后才向全体会员共享，既有共享目录保留原范围。', en: 'Require explicit folder sharing with all members and preserve existing share audiences.' } },
+  { n: 396, slug: 'workspace_git_activity', desc: { zh: '工作台成员增加 Git 作者绑定，并保存 Dev App 同步的个人提交汇总。', en: 'Add Git author binding to workspace members and store Dev App commit summaries.' } },
+  { n: 395, slug: 'career_application_cubing', desc: { zh: '招聘申请记录 WCA ID 或三阶魔方平均还原时间。', en: 'Store a WCA ID or average 3×3 solve time with career applications.' } },
   { n: 394, slug: 'workspace_daily_goals', desc: { zh: '团队协作新增纯文本今日目标。', en: 'Add plain-text daily goals to team collaboration.' } },
   { n: 392, slug: 'workspace_message_images', desc: { zh: '团队消息和回复保存有序图片附件。', en: 'Store ordered image attachments on team messages and replies.' } },
   { n: 393, slug: 'workspace_employee_role', desc: { zh: '将原工作台负责人迁移为员工，保留员工启用状态和历史记录。', en: 'Convert the former workspace manager role to employee while retaining access status and history.' } },

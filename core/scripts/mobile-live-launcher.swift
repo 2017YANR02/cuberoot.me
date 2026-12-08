@@ -223,6 +223,8 @@ final class Workbench: NSObject, NSApplicationDelegate, NSToolbarDelegate, WKNav
     private var communicationRevealID = 0
     private var communicationAccount: (name: String, role: String)?
     private var cachedCommunication: CachedCommunication?
+    private var lastGitSyncAt: Date?
+    private var gitSyncInFlight = false
     private let accountToolbarItem = NSToolbarItem.Identifier("CubeRootDevAccount")
     private let sourceToolbarItem = NSToolbarItem.Identifier("CubeRootDevCommunicationSource")
     private var staffLogin: NSWindow?
@@ -660,6 +662,7 @@ final class Workbench: NSObject, NSApplicationDelegate, NSToolbarDelegate, WKNav
         workbenchView?.isHidden = true
         view.isHidden = false
         setCommunicationVisible(view, true)
+        syncGitActivityIfReady()
         guard animated, let loading = communicationLoading, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
             clearCommunicationStatus()
             return
@@ -802,6 +805,7 @@ final class Workbench: NSObject, NSApplicationDelegate, NSToolbarDelegate, WKNav
                 case "ready":
                     staffGuest = false
                     communicationFinished(communicationView)
+                    syncGitActivityIfReady(force: true)
                 case "guest":
                     staffGuest = true
                     if useLocalCommunication { UserDefaults.standard.removeObject(forKey: Self.hoursCacheKey) }
@@ -854,6 +858,37 @@ final class Workbench: NSObject, NSApplicationDelegate, NSToolbarDelegate, WKNav
                 in: nil, in: .page, completionHandler: nil)
             closeHoursLogin()
         }
+    }
+
+    private func syncGitActivityIfReady(force: Bool = false) {
+        guard !staffGuest, !gitSyncInFlight, communicationReady,
+              let communicationView, let origin,
+              let url = URL(string: "/git-snapshot", relativeTo: origin) else { return }
+        if !force, let lastGitSyncAt, Date().timeIntervalSince(lastGitSyncAt) < 180 { return }
+        gitSyncInFlight = true
+        var request = URLRequest(url: url, timeoutInterval: 15)
+        request.setValue("1", forHTTPHeaderField: "x-cuberoot-device-preview")
+        URLSession.shared.dataTask(with: request) { [weak self, weak communicationView] data, response, _ in
+            guard let self else { return }
+            guard let http = response as? HTTPURLResponse, http.statusCode == 200, let data,
+                  let payload = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+                DispatchQueue.main.async { self.gitSyncInFlight = false }
+                return
+            }
+            DispatchQueue.main.async {
+                guard let view = communicationView, self.communicationView === view, !self.staffGuest else {
+                    self.gitSyncInFlight = false
+                    return
+                }
+                view.callAsyncJavaScript("return await window.workbenchSyncGitSnapshot?.(snapshot) ?? false;",
+                    arguments: ["snapshot": payload], in: nil, in: .page) { result in
+                    self.gitSyncInFlight = false
+                    if case .success(let value) = result, value as? Bool == true {
+                        self.lastGitSyncAt = Date()
+                    }
+                }
+            }
+        }.resume()
     }
 
     private func storeHoursSnapshot(_ body: [String: Any], days: Int) -> Bool {

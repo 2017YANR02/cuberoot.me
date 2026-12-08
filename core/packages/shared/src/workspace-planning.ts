@@ -97,4 +97,107 @@ export function copyScheduleTasks(tasks: readonly ScheduleTask[], start: string,
   return tasks.map(task => ({ ...task, id: id(), start: planningDate(planningDay(task.start) + offset), end: planningDate(planningDay(task.end) + offset), progress: 0 }));
 }
 
+export type MyOverviewRange = '7' | '30' | '90' | 'all';
+
+export type WorkspaceGitCommitDigest = {
+  hash: string;
+  title: string;
+  at: number;
+};
+
+export type WorkspaceGitTypeCounts = {
+  feature: number;
+  fix: number;
+  docs: number;
+  other: number;
+};
+
+export type WorkspaceGitAuthorSummary = {
+  author: string;
+  dailyCounts: Record<string, number>;
+  typeCounts: WorkspaceGitTypeCounts;
+  todayDate: string | null;
+  todayCommits: WorkspaceGitCommitDigest[];
+  total90d: number;
+  lastCommitAt: number | null;
+};
+
+export type WorkspaceGitSyncPayload = {
+  authors: WorkspaceGitAuthorSummary[];
+  activeAuthor?: string;
+};
+
+export type WorkspaceMyReportDay = {
+  reportId: string;
+  hours: number | null;
+  status: 'draft' | 'submitted';
+  snippet: string;
+  hasResult: boolean;
+};
+
+export type WorkspaceMyReportItem = {
+  id: string;
+  workDate: string;
+  status: 'draft' | 'submitted';
+  hours: number | null;
+  progress: string;
+  resultUrl: string;
+  help: string;
+  next: string;
+};
+
+export type WorkspaceMyScheduleItem = {
+  scheduleId: string;
+  scheduleName: string;
+  id: string;
+  group: string;
+  name: string;
+  kind: 'task' | 'milestone';
+  start: string;
+  end: string;
+  progress: number;
+};
+
+export type WorkspaceMyOverview = {
+  range: MyOverviewRange;
+  today: string;
+  profile: {
+    memberId: number;
+    userId: number;
+    name: string;
+    gitAuthor: string;
+    developmentHosts: string[];
+  };
+  reports: {
+    daysInRange: number;
+    allTimeDays: number;
+    streakDays: number;
+    totalHours: number;
+    hoursDays: number;
+    avgHours: number | null;
+    deliveryCount: number;
+    daily: Record<string, WorkspaceMyReportDay>;
+    todayReport: (WorkspaceMyReportItem & { version: number; visibility: 'company' | 'managers'; startHour: number | null; endHour: number | null }) | null;
+    recent: WorkspaceMyReportItem[];
+  };
+  collaboration: {
+    todayGoal: { id: string; body: string; createdAt: string } | null;
+    openHelp: { id: string; title: string; createdAt: string; replyCount: number }[];
+    resolvedHelpCount: number;
+  };
+  schedules: WorkspaceMyScheduleItem[];
+  git: {
+    boundAuthor: string;
+    suggestedAuthor: string | null;
+    knownAuthors: { author: string; total90d: number; lastCommitAt: number | null }[];
+    syncedAt: number | null;
+    totalInRange: number;
+    teamTotalInRange: number;
+    dailyCounts: Record<string, number>;
+    typeCounts: WorkspaceGitTypeCounts;
+    todayDate: string | null;
+    todayCommits: WorkspaceGitCommitDigest[];
+  };
+};
+
 export * from './work-calendar';

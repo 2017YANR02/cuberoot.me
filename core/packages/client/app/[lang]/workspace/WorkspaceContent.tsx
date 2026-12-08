@@ -2,7 +2,7 @@
 import dynamic from 'next/dynamic';
 import { notFound } from 'next/navigation';
 import PageBackLink from '@/components/PageBackLink';
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect } from 'react';
 import { parseAsString, useQueryState, useQueryStates } from 'nuqs';
 import { WorkspaceLoginFrame, ReportDetailPanel, ErrorNotice, useResource, useWorkspace, type StaffActor, type MemberDirectory } from '@app-foundation/workspace-ui';
 import AppLink from '@/components/AppLink';
@@ -22,14 +22,13 @@ import { WorkspaceButton as Button } from './WorkspaceControls';
 import WorkspaceHost from './WorkspaceHost';
 import WorkspaceMembers from './WorkspaceMembers';
 import { WorkspaceRoleBadge, useWorkspaceRole, useWorkspaceRoleLabel } from './WorkspaceIdentity';
-import { reportDevCommunicationReady, requestDevCommunicationLogin, useDevCommunicationAccountToolbar, useDevCommunicationSession } from './DevCommunicationSession';
+import { reportDevCommunicationReady, requestDevCommunicationLogin, useDevCommunicationAccountToolbar, useDevCommunicationSession, useDevGitSyncBridge } from './DevCommunicationSession';
+import WorkspaceMine from './WorkspaceMine';
 
 export { workspaceHref } from './WorkspaceHost';
 
 const Contracts = dynamic(() => import('./Contracts'));
 const WorkCalendar = dynamic(() => import('./WorkCalendar'));
-const ProjectTasks = dynamic(() => import('./ProjectTasks'));
-const Payroll = dynamic(() => import('./Payroll'));
 const Communication = dynamic(() => import('./Communication'));
 
 const sections=['mine','communication','checklists','schedule','work-calendar','members','detail','onboarding','offboarding','sop'] as const;
@@ -47,14 +46,14 @@ function WorkspaceContent() {
 }
 function SignedInWorkspace() {
   const user = useAuthUser();
-  const { formatName = name => name } = useWorkspace();
+  const { api } = useWorkspace();
   const t=useT();const [{section, view}, setPage] = useQueryStates({ section: parseAsString.withDefault('mine'), view: parseAsString });
   const [id]=useQueryState('id',parseAsString.withDefault(''));
   const [devApp] = useQueryState('devApp', parseAsString);
-  const [projectRevision, setProjectRevision] = useState(0);
   const session=useResource<{actor:StaffActor;employee:StaffActor;directory:MemberDirectory}>('session');const actor=session.data?.actor;const employee=session.data?.employee;
   const workspaceRole = useWorkspaceRole(actor);
   const nativeCommunication = section === 'communication' && devApp === '1';
+  useDevGitSyncBridge(nativeCommunication && !!actor, payload => api('git-activity-sync', payload));
   const accountName = user?.name?.trim() || actor?.name;
   const roleLabel = useWorkspaceRoleLabel(workspaceRole);
   const nativeAccountToolbar = useDevCommunicationAccountToolbar(nativeCommunication, accountName, roleLabel);
@@ -100,26 +99,20 @@ function SignedInWorkspace() {
     {(!handbook || showContracts)&&session.loading&&<p role="status"><LoadingIndicator>{t('正在加载…','Loading…')}</LoadingIndicator></p>}
     {handbook&&!showContracts&&<div className="staff-start staff-workspace-handbook">{section==='offboarding'?<Offboarding />:section==='sop'?<Sop canViewTeam={!!actor} />:<Onboarding />}</div>}
     {actor&&<>
-      {section==='mine'&&employee&&<div className="workspace-mine">
-        <section className="staff-panel workspace-profile" aria-labelledby="staff-profile-name">
-          <h2 id="staff-profile-name">{formatName(employee.name)}</h2>
-          <dl className="workspace-profile-fields">
-            <div><dt>{t('团队角色', 'Team role')}</dt><dd>{workspaceRole && <WorkspaceRoleBadge role={workspaceRole} />}</dd></div>
-            {userId != null && <div><dt>CubeRoot ID</dt><dd>{userId}</dd></div>}
-            {user?.wcaId && <div><dt>WCA ID</dt><dd>{user.wcaId}</dd></div>}
-          </dl>
-          <AppLink href="/account" prefetch={false}>{t('账号设置', 'Account settings')}</AppLink>
-        </section>
-        <Payroll userId={userId} projectRevision={projectRevision} />
-        <ProjectTasks onAccepted={() => setProjectRevision(revision => revision + 1)} />
-      </div>}
+      {section==='mine'&&employee&&<WorkspaceMine
+        actor={actor}
+        employee={employee}
+        workspaceRole={workspaceRole}
+        userId={userId}
+        wcaId={user?.wcaId}
+      />}
       {section==='communication'&&employee&&<Communication administrator={actor.kind==='admin'} actor={employee} directory={session.data!.directory} onReady={nativeCommunication ? reportDevCommunicationReady : undefined} />}
       {showContracts && <Contracts />}
       {section==='checklists'&&<Checklists />}
       {section==='schedule'&&<Schedules actor={actor} />}
       {section==='work-calendar'&&(actor.kind==='admin'?<WorkCalendar />:<p>{t('需要管理员权限','Administrator access required')}</p>)}
       {section==='detail'&&id&&employee&&<ReportDetailPanel actor={employee} id={id} />}
-      {section==='members'&&isSuperAdmin&&<><WorkspaceMembers isSuperAdmin={isSuperAdmin} onSaved={session.reload} /><Payroll /></>}
+      {section==='members'&&isSuperAdmin&&<WorkspaceMembers isSuperAdmin={isSuperAdmin} onSaved={session.reload} />}
     </>}
   </main>;
 }

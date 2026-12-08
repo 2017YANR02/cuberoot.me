@@ -34,6 +34,7 @@ vi.mock('next/link', () => ({
 }));
 vi.mock('next/navigation', () => ({
   useParams: () => ({ lang: routeState.lang }),
+  usePathname: () => (routeState.lang === 'zh' ? '/zh' : '/'),
   useRouter: () => ({ push: vi.fn() }),
 }));
 vi.mock('@/hooks/useSpeechToText', () => ({

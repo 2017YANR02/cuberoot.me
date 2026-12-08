@@ -1,0 +1,698 @@
+/* Personal employee overview — restrained typography, whitespace grouping, zero card-in-card clutter. */
+.cuberoot-workspace-navigation .staff-main:has(.mine-page) {
+  max-width: 1080px;
+  margin-inline: auto;
+}
+
+.mine-page {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+}
+
+/* Compact identity strip */
+.mine-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--border-default);
+}
+
+.mine-identity {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.mine-identity-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.mine-identity-title h2 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+}
+
+.mine-identity-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  font-size: 13px;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+
+.mine-meta-action,
+.mine-meta-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted-foreground);
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+  transition: color 150ms ease;
+}
+
+.mine-meta-action:hover,
+.mine-meta-link:hover {
+  color: var(--accent);
+}
+
+.mine-header-links {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  font-size: 14px;
+}
+
+.mine-header-links a {
+  color: var(--muted-foreground);
+  text-decoration: none;
+  transition: color 150ms ease;
+}
+
+.mine-header-links a:hover {
+  color: var(--foreground);
+}
+
+/* Today strip */
+.mine-today {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  padding: 14px 18px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--foreground) 4%, transparent);
+}
+
+.mine-today-main {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  min-width: 0;
+  flex: 1 1 20rem;
+}
+
+.mine-today-date {
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+  flex-shrink: 0;
+}
+
+.mine-today-summary {
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+  font-size: 14px;
+  color: var(--foreground);
+}
+
+.mine-today-summary.is-muted {
+  color: var(--muted-foreground);
+}
+
+.mine-today-badge {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.mine-today-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mine-action-btn,
+.mine-subtle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.mine-action-btn {
+  border: 0;
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.mine-action-btn:hover {
+  background: color-mix(in srgb, var(--primary) 86%, var(--background));
+}
+
+.mine-subtle-btn {
+  border: 1px solid var(--border-default);
+  background: transparent;
+  color: var(--foreground);
+}
+
+.mine-subtle-btn:hover {
+  background: color-mix(in srgb, var(--foreground) 6%, transparent);
+}
+
+/* Sections */
+.mine-section {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+
+.mine-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.mine-section-head h3 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.mine-section-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 13px;
+  color: var(--muted-foreground);
+  text-decoration: none;
+  transition: color 150ms ease;
+}
+
+.mine-section-link:hover {
+  color: var(--accent);
+}
+
+/* Horizontal borderless metric strip */
+.mine-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px 28px;
+  margin: 0;
+  padding: 16px 0;
+  border-block: 1px solid var(--border-default);
+}
+
+.mine-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.mine-metric dt {
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+
+.mine-metric dd {
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 3px;
+  font-variant-numeric: tabular-nums;
+}
+
+.mine-metric strong {
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+  color: var(--foreground);
+}
+
+.mine-metric-unit {
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+
+.mine-metric-sub {
+  font-size: 12.5px;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+
+.mine-metric-bind {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 32px;
+  cursor: pointer;
+}
+
+.mine-metric-bind:hover {
+  text-decoration: underline;
+}
+
+/* 13-week activity heatmap */
+.mine-heatmap-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-x: auto;
+}
+
+.mine-heatmap-months {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.mine-heatmap-axis-spacer {
+  flex: 0 0 22px;
+}
+
+.mine-heatmap-month-track {
+  display: grid;
+  grid-template-columns: repeat(13, minmax(14px, 1fr));
+  gap: 5px;
+  flex: 1;
+  min-width: 260px;
+  font-size: 11.5px;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+
+.mine-heatmap-month-track span {
+  white-space: nowrap;
+}
+
+.mine-heatmap-body {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.mine-heatmap-weekdays {
+  display: grid;
+  grid-template-rows: repeat(7, 1fr);
+  gap: 5px;
+  flex: 0 0 22px;
+  font-size: 11px;
+  color: var(--muted-foreground);
+  align-items: center;
+}
+
+.mine-heatmap-grid {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-columns: repeat(13, minmax(14px, 1fr));
+  grid-template-rows: repeat(7, 15px);
+  gap: 5px;
+  flex: 1;
+  min-width: 260px;
+}
+
+.mine-heat-cell {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 3.5px;
+  background: color-mix(in srgb, var(--foreground) 7%, transparent);
+  transition: transform 120ms ease;
+}
+
+.mine-heat-cell.is-future {
+  background: transparent;
+}
+
+.mine-heat-cell.level-1 {
+  background: color-mix(in srgb, var(--accent) 26%, transparent);
+}
+
+.mine-heat-cell.level-2 {
+  background: color-mix(in srgb, var(--accent) 48%, transparent);
+}
+
+.mine-heat-cell.level-3 {
+  background: color-mix(in srgb, var(--accent) 72%, transparent);
+}
+
+.mine-heat-cell.level-4 {
+  background: var(--accent);
+}
+
+a.mine-heat-cell:hover {
+  transform: scale(1.12);
+}
+
+.mine-heatmap-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+
+.mine-heatmap-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.mine-heatmap-legend .mine-heat-cell {
+  width: 11px;
+  height: 11px;
+  border-radius: 2.5px;
+}
+
+/* Commit type mix bar */
+.mine-commit-mix {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mine-commit-bar {
+  display: flex;
+  height: 6px;
+  border-radius: 999px;
+  overflow: hidden;
+  gap: 2px;
+}
+
+.mine-commit-seg.is-feature { background: var(--accent); }
+.mine-commit-seg.is-fix { background: var(--signal-info); }
+.mine-commit-seg.is-docs { background: var(--signal-success); }
+.mine-commit-seg.is-other { background: color-mix(in srgb, var(--foreground) 24%, transparent); }
+
+.mine-commit-legend {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  font-size: 12.5px;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+
+.mine-commit-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mine-commit-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.mine-commit-dot.is-feature { background: var(--accent); }
+.mine-commit-dot.is-fix { background: var(--signal-info); }
+.mine-commit-dot.is-docs { background: var(--signal-success); }
+.mine-commit-dot.is-other { background: color-mix(in srgb, var(--foreground) 24%, transparent); }
+
+/* Lower split */
+.mine-lower {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.9fr);
+  gap: 32px 44px;
+  align-items: start;
+}
+
+.mine-lower.is-single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.mine-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.mine-report-row,
+.mine-focus-row {
+  border-bottom: 1px solid var(--border-default);
+}
+
+.mine-report-row:last-child,
+.mine-focus-row:last-child {
+  border-bottom: 0;
+}
+
+.mine-report-link {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 0;
+  color: inherit;
+  text-decoration: none;
+  transition: color 150ms ease;
+}
+
+.mine-report-link:hover .mine-report-excerpt {
+  color: var(--accent);
+}
+
+.mine-report-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+
+.mine-report-hours {
+  color: var(--foreground);
+  font-weight: 500;
+}
+
+.mine-report-draft {
+  color: var(--accent);
+}
+
+.mine-report-link-icon {
+  color: var(--muted-foreground);
+}
+
+.mine-report-excerpt {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--foreground);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  transition: color 150ms ease;
+}
+
+.mine-focus-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mine-focus-group + .mine-focus-group {
+  margin-top: 12px;
+}
+
+.mine-focus-subhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+
+.mine-focus-subhead > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mine-focus-row {
+  padding: 11px 0;
+}
+
+.mine-focus-top,
+.mine-help-link {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.mine-help-link:hover .mine-focus-title {
+  color: var(--accent);
+}
+
+.mine-focus-title {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--foreground);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  transition: color 150ms ease;
+}
+
+.mine-focus-date {
+  flex-shrink: 0;
+  font-size: 12.5px;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+
+.mine-focus-bottom {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
+  font-size: 12.5px;
+  color: var(--muted-foreground);
+}
+
+.mine-focus-group-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mine-progress-track {
+  flex: 1;
+  min-width: 48px;
+  max-width: 120px;
+  height: 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--foreground) 10%, transparent);
+  overflow: hidden;
+  margin-inline-start: auto;
+}
+
+.mine-progress-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+}
+
+.mine-focus-pct {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.mine-empty {
+  margin: 0;
+  padding: 12px 0;
+  font-size: 14px;
+  color: var(--muted-foreground);
+}
+
+/* Git binding picker inside dialog */
+.mine-git-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mine-git-choices-label {
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+
+.mine-git-choice-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mine-git-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 1px solid var(--border-default);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  transition: border-color 150ms ease, background-color 150ms ease, color 150ms ease;
+}
+
+.mine-git-choice:hover {
+  border-color: var(--border-strong);
+  background: color-mix(in srgb, var(--foreground) 5%, transparent);
+}
+
+.mine-git-choice.is-selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--foreground);
+}
+
+.mine-git-choice-meta {
+  font-size: 12px;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 760px) {
+  .mine-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px 20px;
+  }
+
+  .mine-lower {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mine-heat-cell {
+    transition: none;
+  }
+}

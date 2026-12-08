@@ -13,6 +13,7 @@ vi.mock('next/link', () => ({
 
 vi.mock('next/navigation', () => ({
   useParams: () => ({ lang: 'zh' }),
+  usePathname: () => '/zh/forum',
 }));
 
 vi.mock('@/i18n/tr', () => ({

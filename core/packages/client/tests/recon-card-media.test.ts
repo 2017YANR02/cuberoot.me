@@ -12,6 +12,7 @@ vi.mock('next/link', () => ({
 
 vi.mock('next/navigation', () => ({
   useParams: () => ({ lang: 'zh' }),
+  usePathname: () => '/zh/recon',
 }));
 
 type ReconSolve = ComponentProps<typeof ReconCard>['solve'];

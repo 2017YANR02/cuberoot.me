@@ -11,31 +11,47 @@ type Member = {
   id: number;
   userId: number;
   name: string;
+  gitAuthor?: string;
   active: boolean;
   employeeAccess?: boolean;
   adminAccess: boolean;
   isRootAdmin?: boolean;
 };
 
-function AdministratorRoleDialog({ member, onClose, onSaved }: { member: Member; onClose: () => void; onSaved: () => void }) {
+function AdministratorRoleDialog({ member, canChangeRole, onClose, onSaved }: {
+  member: Member;
+  canChangeRole: boolean;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
   const t = useT();
   const { api, formatName = (name: string) => name } = useWorkspace();
   const [role, setRole] = useState('admin');
+  const [gitAuthor, setGitAuthor] = useState(member.gitAuthor ?? '');
+  const gitChanged = gitAuthor.trim() !== (member.gitAuthor ?? '').trim();
+  const roleChanged = canChangeRole && role === 'member';
   return <WorkspaceDialog title={t('编辑管理员', 'Edit administrator')} onClose={onClose}>
     <Form submit={async () => {
-      if (role !== 'member') return;
-      await api('member-role', { userId: member.userId, role });
+      if (gitChanged) await api('git-author', { userId: member.userId, gitAuthor: gitAuthor.trim() });
+      if (roleChanged) await api('member-role', { userId: member.userId, role });
       onSaved();
     }}>
       <p><strong>{formatName(member.name)}</strong> · CubeRoot ID {member.userId}</p>
-      <Field label={t('身份', 'Role')}>
-        <select name="role" value={role} onChange={event => setRole(event.target.value)}>
-          <option value="admin">{t('管理员', 'Administrator')}</option>
-          <option value="member">{t('员工', 'Employee')}</option>
-        </select>
+      <Field label={t('Git 作者署名', 'Git author')} width="wide">
+        <input name="gitAuthor" autoComplete="off" maxLength={80} value={gitAuthor}
+          onChange={event => setGitAuthor(event.target.value)}
+          placeholder={t('例如 Ruimin Yan 或 huizhiLLL', 'e.g. Ruimin Yan or huizhiLLL')} />
       </Field>
-      <p className="staff-muted">{t('切换为员工后，账号可以继续使用工作台，网站和工作台的管理员权限将被撤销。', 'Switching to employee keeps workspace access and removes administrator permissions on the website and in the workspace.')}</p>
-      <div className="staff-actions staff-form-actions"><Button action="save" type="submit" disabled={role !== 'member'}>{t('保存', 'Save')}</Button></div>
+      {canChangeRole && <>
+        <Field label={t('身份', 'Role')}>
+          <select name="role" value={role} onChange={event => setRole(event.target.value)}>
+            <option value="admin">{t('管理员', 'Administrator')}</option>
+            <option value="member">{t('员工', 'Employee')}</option>
+          </select>
+        </Field>
+        <p className="staff-muted">{t('切换为员工后，账号可以继续使用工作台，网站和工作台的管理员权限将被撤销。', 'Switching to employee keeps workspace access and removes administrator permissions on the website and in the workspace.')}</p>
+      </>}
+      <div className="staff-actions staff-form-actions"><Button action="save" type="submit" disabled={!gitChanged && !roleChanged}>{t('保存', 'Save')}</Button></div>
     </Form>
   </WorkspaceDialog>;
 }
@@ -64,7 +80,7 @@ export default function WorkspaceMembers({ isSuperAdmin, onSaved }: { isSuperAdm
   const administratorDirectory = needsAdministratorLookup ? administratorLookup.data : undefined;
   const canManageAdmins = resource.data?.canManageAdmins ?? administratorDirectory?.canManageAdmins;
   const query = search.trim().toLowerCase();
-  const members = resource.data?.members.filter(member => `${member.name} ${member.userId}`.toLowerCase().includes(query))
+  const members = resource.data?.members.filter(member => `${member.name} ${member.userId} ${member.gitAuthor ?? ''}`.toLowerCase().includes(query))
     .sort((a, b) => Number(b.active) - Number(a.active));
 
   const reload = () => { resource.reload(); onSaved(); };
@@ -74,11 +90,16 @@ export default function WorkspaceMembers({ isSuperAdmin, onSaved }: { isSuperAdm
       userId: Number(value(data, 'userId')),
       name: value(data, 'name'),
       active: value(data, 'active') === 'true',
+      gitAuthor: value(data, 'gitAuthor').trim(),
     });
     saved();
   }}>
     <Field width="medium" label="CubeRoot ID"><input name="userId" type="number" min={1} required readOnly={!!member} defaultValue={member?.userId} /></Field>
     <Field label={t('姓名', 'Name')}><input name="name" maxLength={60} required defaultValue={member?.name} /></Field>
+    <Field label={t('Git 作者署名', 'Git author')} width="wide">
+      <input name="gitAuthor" autoComplete="off" maxLength={80} defaultValue={member?.gitAuthor ?? ''}
+        placeholder={t('例如 Ruimin Yan 或 huizhiLLL', 'e.g. Ruimin Yan or huizhiLLL')} />
+    </Field>
     <Field label={t('状态', 'Status')}><select name="active" defaultValue={String(member?.employeeAccess ?? member?.active ?? true)}>
       <option value="true">{t('启用', 'Enabled')}</option><option value="false">{t('停用', 'Disabled')}</option>
     </select></Field>
@@ -104,15 +125,26 @@ export default function WorkspaceMembers({ isSuperAdmin, onSaved }: { isSuperAdm
           : member.adminAccess ? t('管理员', 'Administrator')
           : t('员工', 'Employee');
         return <article key={member.id} className="workspace-member-row">
-          <div><h2>{formatName(member.name)}</h2><p className="staff-muted">CubeRoot ID · {member.userId}</p></div>
+          <div>
+            <h2>{formatName(member.name)}</h2>
+            <p className="staff-muted">
+              CubeRoot ID · {member.userId}
+              {member.gitAuthor ? <> · Git · {member.gitAuthor}</> : null}
+            </p>
+          </div>
           <span>{role}</span>
           <span className="staff-muted">{member.active ? t('已启用', 'Active') : t('已停用', 'Inactive')}</span>
-          {!isRootAdmin && (!member.adminAccess || canEditAdmin) && <Button action="edit" variant="secondary" className="workspace-member-edit" showTooltip={false}
+          {!isRootAdmin && (!member.adminAccess || canEditAdmin) && <Button action="edit" variant="secondary"
             onClick={() => setEditing(member)}>{member.adminAccess ? t('编辑管理员', 'Edit administrator') : t('编辑成员', 'Edit member')}</Button>}
         </article>;
       })}
     </div>
-    {editing && editing !== 'new' && editing.adminAccess && <AdministratorRoleDialog member={editing} onClose={() => setEditing(null)} onSaved={saved} />}
+    {editing && editing !== 'new' && editing.adminAccess && <AdministratorRoleDialog
+      member={editing}
+      canChangeRole={Boolean(canManageAdmins && !(editing.isRootAdmin ?? administratorDirectory?.administrators?.find(item => item.id === editing.userId)?.isRootAdmin))}
+      onClose={() => setEditing(null)}
+      onSaved={saved}
+    />}
     {editing && (editing === 'new' || !editing.adminAccess) && <WorkspaceDialog title={editing === 'new' ? t('开通员工权限', 'Enable employee access') : t('编辑成员', 'Edit member')} onClose={() => setEditing(null)}>
       {employeeForm(editing === 'new' ? undefined : editing)}
     </WorkspaceDialog>}

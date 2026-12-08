@@ -106,6 +106,66 @@ export async function repositoryActivity(days) {
     asOf: now.getTime() };
 }
 
+function localIsoDate(date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+export async function repositorySyncSnapshot() {
+  const now = new Date();
+  const todayDate = localIsoDate(now);
+  const first = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 89);
+  const [identity, result] = await Promise.all([
+    gitIdentity().catch(() => ({ canonicalAuthor: '' })),
+    run('git', ['log', '--no-show-signature', '--no-decorate', '--since-as-filter=' + first.toISOString(),
+      '--until=' + now.toISOString(), '-z', '--format=%H%x00%ct%x00%aN%x00%s', 'HEAD'], options)
+      .catch(error => {
+        if (/bad revision 'HEAD'|does not have any commits yet|unknown revision/i.test(error.stderr || '')) return { stdout: '' };
+        throw error;
+      }),
+  ]);
+  const fields = result.stdout.split('\0');
+  const byAuthor = new Map();
+  for (let index = 0; index + 3 < fields.length; index += 4) {
+    const [hash, seconds, author, title] = fields.slice(index, index + 4);
+    const trimmedAuthor = (author || '').trim();
+    if (!trimmedAuthor || /\[bot\]$|^dependabot\b|^github-actions\b/i.test(trimmedAuthor)) continue;
+    const timestamp = Number(seconds) * 1000;
+    if (!Number.isFinite(timestamp) || timestamp > now.getTime()) continue;
+    const day = localIsoDate(new Date(timestamp));
+    const prefix = /^(\w+)(?:\([^)]*\))?!?:/.exec(title)?.[1]?.toLowerCase();
+    const type = prefix === 'feat' ? 'feature' : prefix === 'fix' ? 'fix' : prefix === 'docs' ? 'docs' : 'other';
+    let entry = byAuthor.get(trimmedAuthor);
+    if (!entry) {
+      entry = {
+        author: trimmedAuthor.slice(0, 80),
+        dailyCounts: {},
+        typeCounts: { feature: 0, fix: 0, docs: 0, other: 0 },
+        todayDate,
+        todayCommits: [],
+        total90d: 0,
+        lastCommitAt: null,
+      };
+      byAuthor.set(trimmedAuthor, entry);
+    }
+    entry.dailyCounts[day] = (entry.dailyCounts[day] || 0) + 1;
+    entry.typeCounts[type]++;
+    entry.total90d++;
+    if (entry.lastCommitAt == null || timestamp > entry.lastCommitAt) entry.lastCommitAt = timestamp;
+    if (day === todayDate && entry.todayCommits.length < 30) {
+      entry.todayCommits.push({
+        hash: hash.slice(0, 10),
+        title: (title || '').trim().slice(0, 200) || hash.slice(0, 10),
+        at: timestamp,
+      });
+    }
+  }
+  const authors = Array.from(byAuthor.values()).sort((a, b) => b.total90d - a.total90d || a.author.localeCompare(b.author));
+  return { authors, activeAuthor: identity.canonicalAuthor || '' };
+}
+
 // Finder and already-running Windows apps may have a shorter or older PATH than a terminal.
 function cliEnvironment() {
   const env = { ...process.env, GH_PROMPT_DISABLED: '1', GH_NO_UPDATE_NOTIFIER: '1' };
