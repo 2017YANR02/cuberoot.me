@@ -1,7 +1,7 @@
-import { StickerDefinition } from '../models/sticker.js'
-import { Arrow } from '../models/arrow.js'
-import { Face } from '../constants.js'
-import { parseColor } from './color.js'
+import { StickerDefinition } from '../models/sticker.ts'
+import { Arrow } from '../models/arrow.ts'
+import { Face } from '../constants.ts'
+import { parseColor } from './color.ts'
 
 const stickerPattern = '([URFDLB])([0-9]+)'
 const colorPattern =

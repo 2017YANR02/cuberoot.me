@@ -1,6 +1,6 @@
-import { cubeRotations } from './../constants.js'
-import { TurnType } from '../simulation.js'
-import { TurnAbbreviation, AlgorithmUnit, possibleMoves } from '../constants.js'
+import { cubeRotations } from './../constants.ts'
+import { TurnType } from '../simulation.ts'
+import { TurnAbbreviation, AlgorithmUnit, possibleMoves } from '../constants.ts'
 import { expandGroups, expandAllInnerSlices } from '@cuberoot/shared/alg-notation'
 
 export interface Turn {

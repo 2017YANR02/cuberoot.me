@@ -1,4 +1,4 @@
-import { ColorCode } from './../../colors.js'
+import { ColorCode } from './../../colors.ts'
 
 export interface ICubeColorScheme {
   [face: number]: ColorCode

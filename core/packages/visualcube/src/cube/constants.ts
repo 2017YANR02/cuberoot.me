@@ -1,6 +1,6 @@
-import { ColorCode } from './../colors.js'
-import { Axis } from './../math.js'
-import { ICubeColorScheme } from './models/color-scheme.js'
+import { ColorCode } from './../colors.ts'
+import { Axis } from './../math.ts'
+import { ICubeColorScheme } from './models/color-scheme.ts'
 
 export enum Face {
   U = 0,

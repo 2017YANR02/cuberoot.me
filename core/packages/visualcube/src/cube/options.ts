@@ -1,8 +1,8 @@
-import { Axis } from './../math.js'
-import { Arrow } from './models/arrow.js'
-import { Face, Masking } from './constants.js'
-import { FaceletDefinition } from '../constants.js'
-import type { PlanSimplifyOptions } from './plan-simplify.js'
+import { Axis } from './../math.ts'
+import { Arrow } from './models/arrow.ts'
+import { Face, Masking } from './constants.ts'
+import { FaceletDefinition } from '../constants.ts'
+import type { PlanSimplifyOptions } from './plan-simplify.ts'
 
 export interface ICubeOptions {
   dist?: number

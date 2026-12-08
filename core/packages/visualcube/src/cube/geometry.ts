@@ -1,10 +1,10 @@
-import { ICubeOptions, ResolvedCubeOptions } from './options.js'
+import { ICubeOptions, ResolvedCubeOptions } from './options.ts'
 /**
  * Utlity Methods for creating 2D coodinates for svg polygons
  */
 
-import { Face, AllFaces } from './constants.js'
-import { Vec3, makeMatrix, translate, scale, rotate, project, Axis } from '../math.js'
+import { Face, AllFaces } from './constants.ts'
+import { Vec3, makeMatrix, translate, scale, rotate, project, Axis } from '../math.ts'
 
 export type FaceStickers = Vec3[][]
 export type CubeGeometry = { [face: number]: Vec3[][] }

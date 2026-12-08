@@ -1,5 +1,5 @@
-import { ColorCode } from './../../colors.js'
-import { ColorAbbreviationToCode, ColorNameToCode } from '../../constants.js'
+import { ColorCode } from './../../colors.ts'
+import { ColorAbbreviationToCode, ColorNameToCode } from '../../constants.ts'
 
 export function parseColor(raw: string): string | ColorCode {
   let colorcodeRegex = /^[0-9a-fA-F]{6}|[0-9a-fA-F]{3}/

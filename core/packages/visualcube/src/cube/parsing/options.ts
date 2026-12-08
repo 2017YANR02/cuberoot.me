@@ -1,11 +1,11 @@
-import { ICubeOptions } from '../options.js'
-import { Masking } from '../constants.js'
-import type { PlanSideRule, PlanUpRule } from '../plan-simplify.js'
-import { parseRotationSequence } from './rotation.js'
-import { parseFaceletColors } from './faceletColors.js'
-import { parseColorScheme } from './colorScheme.js'
-import { parseFaceletDefinitions } from './faceletDefinitions.js'
-import { parseColor } from './color.js'
+import { ICubeOptions } from '../options.ts'
+import { Masking } from '../constants.ts'
+import type { PlanSideRule, PlanUpRule } from '../plan-simplify.ts'
+import { parseRotationSequence } from './rotation.ts'
+import { parseFaceletColors } from './faceletColors.ts'
+import { parseColorScheme } from './colorScheme.ts'
+import { parseFaceletDefinitions } from './faceletDefinitions.ts'
+import { parseColor } from './color.ts'
 
 /**
  * Utility methods for parsing the old query param style options

@@ -18,6 +18,7 @@
       "types": "./dist/index.d.ts",
       "cuberoot-miniprogram": "./src/index.ts",
       "node": "./dist/index.js",
+      "browser": { "development": "./src/index.ts" },
       "default": "./dist/index.js"
     },
     "./svg": {
@@ -27,6 +28,7 @@
     "./render": {
       "types": "./dist/render.d.ts",
       "cuberoot-miniprogram": "./src/render.ts",
+      "browser": { "development": "./src/render.ts" },
       "default": "./dist/render.js"
     }
   },

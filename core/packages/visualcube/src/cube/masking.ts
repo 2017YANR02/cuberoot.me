@@ -1,4 +1,4 @@
-import { Masking, Face, AllFaces } from './constants.js'
+import { Masking, Face, AllFaces } from './constants.ts'
 
 export type FaceValues = { [face: number]: any[] }
 type MaskingFunctions = {

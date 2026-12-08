@@ -1,5 +1,5 @@
-import { FaceletDefinition, FaceletAbbreviateToDefinition } from '../../constants.js'
-import { expandRepeats } from './repeatExpand.js'
+import { FaceletDefinition, FaceletAbbreviateToDefinition } from '../../constants.ts'
+import { expandRepeats } from './repeatExpand.ts'
 
 export function parseFaceletDefinitions(rawValue: string): FaceletDefinition[] {
   // PHP V0.6.5 repeat-count pre-pass: u9r9f9d9l9b9 -> full solved cube fd
