@@ -323,7 +323,7 @@ export function createWorkspaceService(query: QueryRunner, transact: Transaction
             superAdmin(a);const data=memberInput.parse(input);
             const [user] = await q(`SELECT u.id FROM app_users u WHERE u.id=? AND ${eligibleRecipient}`, [data.userId]);
             if (!user) throw new WorkspaceError('CubeRoot 用户不存在 / User unavailable',404);
-            const [saved]=await q<{id:number}>(`INSERT INTO workspace_members(user_id,name,role,active,git_author) VALUES (?,?,'member',?,?) ON CONFLICT(user_id) DO UPDATE SET name=EXCLUDED.name,role=EXCLUDED.role,active=EXCLUDED.active,git_author=CASE WHEN ? IS NULL THEN workspace_members.git_author ELSE EXCLUDED.git_author END RETURNING id`,[data.userId,data.name,data.active,data.gitAuthor ?? '',data.gitAuthor ?? null]);
+            const [saved]=await q<{id:number}>(`INSERT INTO workspace_members(user_id,name,role,active,git_author) VALUES (?,?,'member',?,?) ON CONFLICT(user_id) DO UPDATE SET name=EXCLUDED.name,role=EXCLUDED.role,active=EXCLUDED.active,git_author=COALESCE(?::text,workspace_members.git_author) RETURNING id`,[data.userId,data.name,data.active,data.gitAuthor ?? '',data.gitAuthor ?? null]);
             if(data.active) await q("UPDATE workspace_member_requests SET status='approved' WHERE user_id=? AND status='pending'", [data.userId]);
             await audit(q,a,'member.save',String(saved.id));return {id:saved.id};
           }
