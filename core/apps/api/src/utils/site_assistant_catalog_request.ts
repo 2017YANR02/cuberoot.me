@@ -115,6 +115,11 @@ export async function resolveDefinitionSubject(q: string, readIntent: ReadAssist
 /** Both numbers must have an explicit role. Minutes, FMC and multi-blind
  * cannot inherit the meaning of a timed solve in seconds. */
 export function thresholdVerdict(q:string):AssistantAnswer|undefined {
+  const comparison=q.match(/(\d+(?:\.\d+)?)\s*秒(?:本身|整|正好)?(?:算|算不算|能叫)\s*sub[ -]?(\d+(?:\.\d+)?)\s*(?:吗|么)?[?？。]?$/i);
+  if(comparison && !q.slice(0,comparison.index).replace(/sub[ -]?\d+(?:\.\d+)?/gi,'').match(/\d|平均|罚|个人|今年/)) {
+    const value=Number(comparison[1]), threshold=Number(comparison[2]);
+    if(value>0 && threshold>0)return {answer:(value<threshold?'算。':'不算。')+'sub-'+comparison[2]+' 要求成绩严格低于 '+comparison[2]+' 秒；'+comparison[1]+' 秒'+(value===threshold?'正好等于':value<threshold?'低于':'高于')+'这个界限。',sources:[]};
+  }
   if (!/标签|行不行|对不对|有问题吗|达标|算不算|算达成|算进|够没够|能叫|过线|合适吗|算错|能说|算进|够到|填.*对吗/.test(q) || /最少步|多盲|分钟|分\d|罚|DNF|平均|几把|举例|为什么.*以及/i.test(q))return;
   const terms=[...q.matchAll(/\bsub\s*[- ]?(\d+(?:\.\d+)?)\b/gi)];
   const times=[...q.matchAll(/(\d+(?:\.\d+)?)\s*秒/g)];

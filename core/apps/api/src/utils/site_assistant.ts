@@ -187,7 +187,7 @@ export function requestedAssistantLimit(question: string): number | undefined {
     ...question.matchAll(/前\s*(\d{1,3}|[一二两三四五六七八九十]{1,3})(?=$|[\s，。！？?、,.]|位|名|人|是谁|分别|的成绩)/g),
     ...question.matchAll(/\btop\s+(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\b/gi),
     ...question.matchAll(/(?:前|最近(?:的)?|最多(?:的)?|只(?:要|看|保留|列出)|(?:数量)?改(?:为|成))\s*(?:最近(?:的)?|前)?\s*(\d{1,2}|[一二两三四五六七八九十]{1,3})\s*(?:名|位|条|项|个|场)(?!月|年|周|星期|小时|天)/g),
-    ...question.matchAll(/(\d{1,2}|[一二两三四五六七八九十]{1,3})\s*(?:条|场)\s*(?:WCA\s*)?(?:公开复盘|比赛|复盘)/gi),
+    ...question.matchAll(/(\d{1,2}|[一二两三四五六七八九十]{1,3})\s*(?:条|场)\s*(?:WCA\s*)?(?:(?:二阶|三阶|四阶|五阶|单手|盲拧)的?)?(?:公开复盘|比赛|复盘)/gi),
     ...question.matchAll(/\b(?:only|first|last|top|latest)\s+(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten)\s+(?:public\s+)?(?:reconstructions?|competitions?|records?|results?|entries)\b/gi),
   ];
   const match=matches.sort((a,b)=>(b.index ?? 0)-(a.index ?? 0))[0];
@@ -738,6 +738,18 @@ export async function answerSiteQuestion(
     }
     return answer;
   };
+  if(lang==='zh' && !usesExplicitContext && !hasImages && !replayDraft && !presentation.json && !presentation.localTail) {
+    const quoted=question.match(/^[^“「”」]{0,24}[“「]([^”」]+)[”」][。。，, ]*(?:只|仅)(?:摘出|提取|输出|给出)([^。！？?，,]{1,12})[。！？?]?$/);
+    if(quoted) {
+      const wanted=quoted[2].replace(/时间$/,'');
+      const values=[...quoted[1].matchAll(/(?:^|[，,；;、])\s*(\d{1,2}[:：]\d{2})\s*([^，,；;、。]+)/g)].filter(m=>m[2].trim()===wanted);
+      if(values.length===1)return withContext({answer:values[0][1],sources:[]});
+    }
+    if(/^(?:别人|对方)?发(?:给)?我.{0,6}(?:成绩表|共享表格?)(?:不等于|是不是就|等于).{0,8}(?:编辑权|编辑权限)/.test(question) && !/另外|如果|但|并且/.test(question)) {
+      const help=featureHelp(question.replace(/[？?。]\s*(?:请)?(?:用)?一句话?(?:解释|说明)|[？?。]\s*解释一句[。.]?$/u,''),history);
+      if(help)return withContext(help);
+    }
+  }
   if (lang === 'zh' && !usesExplicitContext && !hasImages && !replayDraft && !presentationInstruction && requestedEvidence === 'auto') {
     const computed = notationReadingAnswer(question, history) ?? numericSheetAnswer(question, history) ?? stageReadingAnswer(question, history) ?? workoutAnswer(question, history);
     if (computed) return withContext({answer:computed, sources:[]});
