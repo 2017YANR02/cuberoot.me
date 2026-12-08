@@ -78,11 +78,11 @@
 }
 .vault-input { width: 100%; padding: 9px 34px 9px 10px; }
 .vault-sidebar { position: sticky; top: 20px; align-self: start; }
-.vault-list { margin-top: 12px; max-height: min(60vh, 600px); overflow-y: auto; }
+.vault-list { display: flex; flex-direction: column; gap: 2px; margin-top: 12px; max-height: min(60vh, 600px); overflow-y: auto; }
 .vault-list-row {
   display: flex;
   align-items: center;
-  border-bottom: 1px solid var(--border-default);
+  border-radius: 10px;
 }
 .vault-list-item {
   display: flex;
@@ -94,8 +94,10 @@
   text-align: left;
 }
 .vault-list-row > .vault-icon-button { flex: none; }
-.vault-list-row:hover,
-.vault-list-row.is-active { background: color-mix(in srgb, var(--foreground) 5%, transparent); }
+@media (hover: hover) {
+  .vault-list-row:hover { background: color-mix(in srgb, var(--foreground) 18%, transparent); }
+}
+.vault-list-row.is-active { background: color-mix(in srgb, var(--foreground) 20%, transparent); }
 .vault-list-item strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vault-list-title { display: flex; align-items: center; gap: 8px; }
 .vault-title-tag,
@@ -350,8 +352,8 @@
 @media (max-width: 700px) {
   .vault-workspace { grid-template-columns: 1fr; gap: 28px; }
   .vault-sidebar { position: static; }
-  .vault-list { display: flex; max-height: none; overflow-x: auto; }
-  .vault-list-row { flex: 0 0 auto; min-width: 160px; max-width: 100%; border-right: 1px solid var(--border-default); }
+  .vault-list { flex-direction: row; max-height: none; overflow-x: auto; }
+  .vault-list-row { flex: 0 0 auto; min-width: 160px; max-width: 100%; }
 }
 
 @media (max-width: 480px) {

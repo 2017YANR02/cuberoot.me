@@ -1,5 +1,6 @@
 'use client';
 
+import { forgetVaultKey, readRememberedVaultKey, rememberVaultKey } from '@/lib/vault-device-store';
 import { sessionFetch } from '@/lib/session-fetch';
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ComponentPropsWithoutRef, type FormEvent, type ReactNode } from 'react';
 import { CopySuccessIcon } from '@/components/CopySuccessIcon';
@@ -187,6 +188,12 @@ function VaultTextArea({ className, value, ...props }: VaultTextAreaProps) {
 
 export default function VaultPage() {
   const user = useAuthUser();
+  return <VaultContents key={user?.uid ?? user?.wcaId ?? (user ? 'signed-in' : 'guest')} user={user} />;
+}
+
+function VaultContents({ user }: { user: ReturnType<typeof useAuthUser> }) {
+  const [rememberDevice, setRememberDevice] = useState(false);
+  const [deviceRemembered, setDeviceRemembered] = useState(false);
   const signedIn = user !== null;
   const authUserId = user?.uid;
   const authWcaId = user?.wcaId;
@@ -266,6 +273,27 @@ export default function VaultPage() {
       .map(({ serverId, version, updatedAt, trashedAt }) => [serverId, version, updatedAt, trashedAt]),
   ]), [failedOwnedActiveCount, failedTrashCount, items, vaultOwnerId]);
 
+  const openVault = useCallback(async (key: CryptoKey, data: VaultPayload, signal?: AbortSignal) => {
+    const trash = data.trash ?? [];
+    const results = await Promise.allSettled([...data.items, ...trash].map((item) => decryptOpenItem(item, key)));
+    if (signal?.aborted) return;
+    const opened = results.flatMap((result) => result.status === 'fulfilled' ? [result.value] : []);
+    const active = opened.filter((item) => !item.trashedAt);
+    setUnlockedVault({ userId: data.userId, key });
+    setItems(opened);
+    setPendingOrder(null);
+    const first = active.find((item) => !item.entry.mergedInto) ?? active[0];
+    setDraft(first ? cloneItem(first) : null);
+    setFailedCount(data.items.length - active.length);
+    setFailedTrashCount(trash.length - (opened.length - active.length));
+    setFailedOwnedActiveCount(data.items.filter((item) => item.ownerUserId === data.userId).length
+      - active.filter((item) => item.ownerUserId === data.userId).length);
+    setShowTrash(false);
+    setEditMode(false);
+    setDirty(false);
+    setPassphrase('');
+  }, []);
+
   useEffect(() => { setMounted(true); }, []);
   useEffect(() => {
     if (!signedIn) return;
@@ -290,9 +318,19 @@ export default function VaultPage() {
         }));
         return handleApi<VaultPayload>(new Response(body, response));
       })
-      .then((data) => {
+      .then(async (data) => {
         if (cancelled) return;
         if (authUserId !== undefined && authUserId !== data.userId) throw new Error('Vault owner has changed');
+        window.clearTimeout(timeout);
+        if (data.keyProfile) {
+          const key = await readRememberedVaultKey(data.userId, data.keyProfile.encryptedPrivateKey.salt).catch(() => null);
+          if (cancelled) return;
+          if (key) {
+            await openVault(key, data, controller.signal);
+            if (cancelled) return;
+            setDeviceRemembered(true);
+          }
+        }
         setPayload(data);
       })
       .catch(() => {
@@ -305,7 +343,7 @@ export default function VaultPage() {
       window.clearTimeout(timeout);
       controller.abort();
     };
-  }, [signedIn, authUserId, authWcaId, loadAttempt]);
+  }, [signedIn, authUserId, authWcaId, loadAttempt, openVault]);
   useEffect(() => {
     const warn = (event: BeforeUnloadEvent) => { if (dirty || busy) event.preventDefault(); };
     window.addEventListener('beforeunload', warn);
@@ -327,25 +365,17 @@ export default function VaultPage() {
           matches(name) || fieldsMatch(fields) || matches(notes ?? '') || matches(privateNotes ?? '')))).map(({ item }) => item);
   }, [filter, categoryFilter, categorizedItems]);
 
-  const openVault = async (key: CryptoKey, data: VaultPayload, verifiedPassphrase: string) => {
-    const trash = data.trash ?? [];
-    const results = await Promise.allSettled([...data.items, ...trash].map((item) => decryptOpenItem(item, key)));
-    const opened = results.flatMap((result) => result.status === 'fulfilled' ? [result.value] : []);
-    const active = opened.filter((item) => !item.trashedAt);
-    setUnlockedVault({ userId: data.userId, key });
-    setItems(opened);
-    setPendingOrder(null);
-    const first = active.find((item) => !item.entry.mergedInto) ?? active[0];
-    setDraft(first ? cloneItem(first) : null);
-    setFailedCount(data.items.length - active.length);
-    setFailedTrashCount(trash.length - (opened.length - active.length));
-    setFailedOwnedActiveCount(data.items.filter((item) => item.ownerUserId === data.userId).length
-      - active.filter((item) => item.ownerUserId === data.userId).length);
-    setShowTrash(false);
-    setEditMode(false);
-    setDirty(false);
-    setPassphrase('');
+  const openWithPassphrase = async (key: CryptoKey, data: VaultPayload, verifiedPassphrase: string) => {
+    await openVault(key, data);
     void rememberBrowserPassword(vaultCredentialId(data.userId), verifiedPassphrase);
+    if (rememberDevice && data.keyProfile) {
+      try {
+        await rememberVaultKey(data.userId, data.keyProfile.encryptedPrivateKey.salt, key);
+        setDeviceRemembered(true);
+      } catch {
+        setError(tr({ zh: '已解锁，但浏览器无法记住这台电脑。', en: 'Unlocked, but the browser could not remember this computer.' }));
+      }
+    }
   };
 
   const setup = async (event: FormEvent<HTMLFormElement>) => {
@@ -369,7 +399,7 @@ export default function VaultPage() {
       await handleApi(await sessionFetch(apiUrl('/v1/vault/key'), { method: 'PUT', headers: authHeaders(), body: JSON.stringify(keyProfile) }));
       const next = { ...payload, keyProfile };
       setPayload(next);
-      await openVault(await unlockVaultPrivateKey(passphrase, keyProfile.encryptedPrivateKey), next, passphrase);
+      await openWithPassphrase(await unlockVaultPrivateKey(passphrase, keyProfile.encryptedPrivateKey), next, passphrase);
       setRecoveryCode(created.recoveryCode);
       setMustSaveRecoveryCode(true);
       setConfirmation('');
@@ -390,7 +420,7 @@ export default function VaultPage() {
     setBusy(true);
     setError(null);
     try {
-      await openVault(await unlockVaultPrivateKey(passphrase, payload.keyProfile.encryptedPrivateKey), payload, passphrase);
+      await openWithPassphrase(await unlockVaultPrivateKey(passphrase, payload.keyProfile.encryptedPrivateKey), payload, passphrase);
     } catch {
       setError(tr({ zh: '口令不正确，或加密资料已损坏。', en: 'The passphrase is wrong or the encrypted data is damaged.' }));
     } finally { setBusy(false); }
@@ -420,7 +450,7 @@ export default function VaultPage() {
       setRecoveryMode(false);
       setRecoveryCode('');
       setConfirmation('');
-      await openVault(recovered.privateKey, next, passphrase);
+      await openWithPassphrase(recovered.privateKey, next, passphrase);
     } catch {
       setError(tr({ zh: '恢复密钥不正确，或恢复资料已损坏。', en: 'The recovery key is wrong or the recovery data is damaged.' }));
     } finally { setBusy(false); }
@@ -799,6 +829,7 @@ export default function VaultPage() {
           {recoveryMode && <><label htmlFor="vault-recovery">{tr({ zh: '恢复密钥', en: 'Recovery key' })}</label><input id="vault-recovery" className="vault-unlock-input" value={recoveryCode} autoComplete="off" onChange={(event) => setRecoveryCode(event.target.value)} /></>}
           <PasswordInput wrapperClassName="vault-password-field" name="password" id="vault-passphrase" className="vault-unlock-input" aria-label={passphraseLabel} placeholder={passphraseLabel} autoFocus={!recoveryMode} value={passphrase} inputMode="numeric" pattern="[0-9]{6}" minLength={6} maxLength={6} autoComplete={isSetup || recoveryMode ? 'new-password' : 'current-password'} onChange={setPassphrase} show={showPassphrases} onShowChange={setShowPassphrases} />
           {(isSetup || recoveryMode) && <><label htmlFor="vault-confirm">{recoveryMode ? tr({ zh: '再次输入新口令', en: 'Confirm new passphrase' }) : tr({ zh: '再次输入', en: 'Confirm passphrase' })}</label><PasswordInput wrapperClassName="vault-password-field" name="confirmPassword" id="vault-confirm" className="vault-unlock-input" value={confirmation} inputMode="numeric" pattern="[0-9]{6}" minLength={6} maxLength={6} autoComplete="new-password" onChange={setConfirmation} show={showPassphrases} onShowChange={setShowPassphrases} /></>}
+          <label><input type="checkbox" checked={rememberDevice} disabled={busy} onChange={(event) => setRememberDevice(event.target.checked)} /> {tr({ zh: '记住这台电脑，下次自动解锁', en: 'Remember this computer and unlock automatically' })}</label>
           <div className="vault-actions">
             <button type="submit" className="vault-button is-primary" disabled={busy}>{busy && <Loader2 className="vault-spin" />}{tr(recoveryMode ? { zh: '重设口令并解锁', en: 'Reset and unlock' } : isSetup ? payload.canManage ? { zh: '创建并解锁', en: 'Create and unlock' } : { zh: '启用接收并解锁', en: 'Enable receiving and unlock' } : { zh: '解锁', en: 'Unlock' })}</button>
             {!isSetup && <button type="button" className="vault-button" onClick={() => { setRecoveryMode((current) => !current); setRecoveryCode(''); setPassphrase(''); setConfirmation(''); setShowPassphrases(false); setError(null); }}>{recoveryMode ? tr({ zh: '返回口令解锁', en: 'Back to passphrase' }) : tr({ zh: '忘记口令', en: 'Forgot passphrase' })}</button>}
@@ -1066,6 +1097,14 @@ export default function VaultPage() {
         <div className="vault-header-title">
           <h1>{tr(showTrash ? { zh: '回收站', en: 'Trash' } : { zh: '私密资料库', en: 'Private vault' })}</h1>
           <div className="vault-actions">
+            {deviceRemembered && <button type="button" className="vault-button" disabled={busy} onClick={async () => {
+              try {
+                await forgetVaultKey(payload.userId);
+                setDeviceRemembered(false);
+              } catch {
+                setError(tr({ zh: '未能取消自动解锁，请重试。', en: 'Could not turn off automatic unlock. Try again.' }));
+              }
+            }}>{tr({ zh: '取消本机自动解锁', en: 'Turn off automatic unlock' })}</button>}
             <VaultBackup key={payload.userId} userId={payload.userId} load={loadBackupSource}
               revision={backupRevision} checkRevision={checkBackupRevision} />
             {(payload.canManage || hasTrash || showTrash) && <button type="button" className="vault-button" disabled={busy} onClick={toggleTrash}>
