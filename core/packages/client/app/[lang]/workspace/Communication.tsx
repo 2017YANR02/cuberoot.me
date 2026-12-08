@@ -326,12 +326,49 @@ function CardReplies({ id, count }: { id: string; count: number }) {
   return <><ErrorNotice error={error} retry={reload} />{data && !error && <Replies postId={id} replies={data.replies} />}</>;
 }
 
-function PostCard({ post, children, ...actions }: PostActionsProps & { children?: ReactNode }) {
+type PinnedJump = { id: string };
+
+function revealPinnedCard(card: HTMLElement) {
+  const list = card.closest<HTMLElement>('.communication-scroller');
+  const message = card.closest<HTMLElement>('.communication-message, .communication-linked');
+  if (!list || !message) return;
+
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const offset = message.getBoundingClientRect().top - list.getBoundingClientRect().top - list.clientTop;
+  const top = Math.max(0, Math.min(list.scrollTop + offset, list.scrollHeight - list.clientHeight));
+  let animation: Animation | undefined;
+  function highlight() {
+    const tint = 'color-mix(in srgb, var(--article-red) 32%, var(--muted))';
+    animation = card.animate([
+      { backgroundColor: tint, offset: 0 },
+      { backgroundColor: tint, offset: reducedMotion ? 1 : 0.4 },
+      { backgroundColor: getComputedStyle(card).backgroundColor },
+    ], { duration: 1100, easing: 'ease-out' });
+  }
+
+  if (Math.abs(list.scrollTop - top) <= 1 || reducedMotion) {
+    list.scrollTo({ top, behavior: 'instant' });
+    highlight();
+  } else {
+    list.addEventListener('scrollend', highlight, { once: true });
+    list.scrollTo({ top, behavior: 'smooth' });
+  }
+  return () => {
+    list.removeEventListener('scrollend', highlight);
+    animation?.cancel();
+  };
+}
+
+function PostCard({ post, children, pinnedJump, ...actions }: PostActionsProps & { children?: ReactNode; pinnedJump?: PinnedJump }) {
   const t = useT();
+  const card = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (pinnedJump && card.current) return revealPinnedCard(card.current);
+  }, [pinnedJump]);
   if (post.kind === 'text') return null;
   const { Icon, label } = templates[post.kind];
   return <div className="communication-card-stack">
-    <article className="chat-message-surface communication-card" data-kind={post.kind}>
+    <article ref={card} className="chat-message-surface communication-card" data-kind={post.kind}>
       <header className="communication-card-header">
         <span className="communication-card-type" role="img" aria-label={t(...label)} title={t(...label)}><Icon size={16} aria-hidden="true" /></span>
         <h3 className="communication-card-title">{post.title || t(...label)}</h3>
@@ -357,8 +394,8 @@ function RequestStatus({ resolved }: { resolved: boolean }) {
   )}</Tooltip>;
 }
 
-function Discussion({ id, showOriginal, onChanged, revision, onReply, active = true, administrator = false }: {
-  id: string; showOriginal: boolean; onChanged: () => void; revision: number; active?: boolean; administrator?: boolean; onReply: (post: Post) => void;
+function Discussion({ id, showOriginal, pinnedJump, onChanged, revision, onReply, active = true, administrator = false }: {
+  id: string; showOriginal: boolean; pinnedJump?: PinnedJump; onChanged: () => void; revision: number; active?: boolean; administrator?: boolean; onReply: (post: Post) => void;
 }) {
   const resource = useChatResource<PostDetail>(`post?id=${encodeURIComponent(id)}`, active);
   const { reload } = resource;
@@ -371,7 +408,7 @@ function Discussion({ id, showOriginal, onChanged, revision, onReply, active = t
     {data && <>
       {showOriginal && <AuthorName name={data.post.name} />}
       {data.post.kind !== 'text'
-        ? <PostCard post={data.post} canResolve={data.canResolve} canPin={administrator && data.post.kind === 'announcement'}
+        ? <PostCard post={data.post} pinnedJump={pinnedJump} canResolve={data.canResolve} canPin={administrator && data.post.kind === 'announcement'}
             onChanged={changed} onReply={onReply}>
             {data.replies.length > 0 && <Replies postId={id} replies={data.replies} />}
           </PostCard>
@@ -382,6 +419,22 @@ function Discussion({ id, showOriginal, onChanged, revision, onReply, active = t
         </>}
     </>}
   </div>;
+}
+
+function scrollToChatPost(list: HTMLElement | null, id: string, align: 'start' | 'nearest') {
+  const target = document.getElementById(`communication-post-${id}`);
+  if (!list || !target || !list.contains(target)) return;
+
+  const top = list.getBoundingClientRect().top + list.clientTop;
+  const bottom = top + list.clientHeight;
+  const rect = target.getBoundingClientRect();
+  if (align === 'start') {
+    list.scrollTop += rect.top - top;
+  } else if (rect.top < top && rect.bottom < bottom) {
+    list.scrollTop += Math.max(rect.top - top, rect.bottom - bottom);
+  } else if (rect.bottom > bottom && rect.top > top) {
+    list.scrollTop += Math.min(rect.top - top, rect.bottom - bottom);
+  }
 }
 
 export default function Communication({ administrator, actor, directory }: { administrator: boolean; actor: StaffActor; directory: MemberDirectory }) {
@@ -395,6 +448,7 @@ export default function Communication({ administrator, actor, directory }: { adm
   const nextPage = useRef(2);
   const loadingHistory = useRef(false);
   const scrollAnchor = useRef<{ element: HTMLElement; top: number } | null>(null);
+  const [pinnedJump, setPinnedJump] = useState<PinnedJump>();
   const [expanded, setExpanded] = useState(() => new Set(id ? [id] : []));
   const [replyTo, setReplyTo] = useState<ReplyTarget | null>(null);
   const [replyRevision, setReplyRevision] = useState(0);
@@ -454,8 +508,8 @@ export default function Communication({ administrator, actor, directory }: { adm
   }, [id]);
 
   useEffect(() => {
-    if (showLinkedId) document.getElementById(`communication-post-${showLinkedId}`)?.scrollIntoView({ block: 'start' });
-  }, [showLinkedId]);
+    if (showLinkedId && pinnedJump?.id !== showLinkedId) scrollToChatPost(list.current, showLinkedId, 'start');
+  }, [showLinkedId, pinnedJump]);
 
   // Follow new messages only while the reader is near the end of the feed.
   useEffect(() => {
@@ -463,7 +517,7 @@ export default function Communication({ administrator, actor, directory }: { adm
     const frame = requestAnimationFrame(() => {
       if (!list.current) return;
       if (initialLink.current) {
-        document.getElementById(`communication-post-${initialLink.current}`)?.scrollIntoView({ block: 'nearest' });
+        scrollToChatPost(list.current, initialLink.current, 'nearest');
         initialLink.current = null;
       } else if (follow.current) {
         list.current.scrollTop = list.current.scrollHeight;
@@ -517,10 +571,9 @@ export default function Communication({ administrator, actor, directory }: { adm
   }
 
   function openPinned(postId: string) {
+    follow.current = false;
+    setPinnedJump({ id: postId });
     expand(postId);
-    requestAnimationFrame(() => {
-      document.getElementById(`communication-post-${postId}`)?.scrollIntoView({ block: 'start' });
-    });
   }
 
   const openReply = (post: Post) => {
@@ -544,7 +597,7 @@ export default function Communication({ administrator, actor, directory }: { adm
       {data && chronological.length === 0 && !id && <p className="staff-empty">{t('还没有消息。', 'There are no messages yet.')}</p>}
       {showLinkedId && <div className="communication-linked" id={`communication-post-${showLinkedId}`}>
         <Button className="communication-ghost" variant="secondary" action="collapse" onClick={() => collapse(showLinkedId)}>{t('收起会话', 'Close thread')}</Button>
-        <Discussion key={showLinkedId} id={showLinkedId} showOriginal administrator={administrator} onChanged={resource.reload} revision={replyRevision} onReply={openReply} />
+        <Discussion key={showLinkedId} id={showLinkedId} showOriginal pinnedJump={pinnedJump?.id === showLinkedId ? pinnedJump : undefined} administrator={administrator} onChanged={resource.reload} revision={replyRevision} onReply={openReply} />
       </div>}
       <ol className="communication-feed" aria-label={t('团队消息', 'Team messages')}>
         {chronological.map((post, index) => {
@@ -574,7 +627,7 @@ export default function Communication({ administrator, actor, directory }: { adm
                     {post.body && <p className="chat-message-text communication-body">{post.body}</p>}
                   </div>
                 </div> : template
-                  ? <PostCard post={post} canResolve={post.kind === 'help' && (administrator || actor.id === post.memberId)}
+                  ? <PostCard post={post} pinnedJump={pinnedJump?.id === post.id ? pinnedJump : undefined} canResolve={post.kind === 'help' && (administrator || actor.id === post.memberId)}
                       canPin={administrator && post.kind === 'announcement'} onChanged={resource.reload} onReply={openReply}>
                       {post.replyCount > 0 && <CardReplies id={post.id} count={post.replyCount} />}
                     </PostCard>
