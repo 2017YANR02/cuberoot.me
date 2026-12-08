@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { parseAsString, useQueryState } from 'nuqs';
-import { Target, ClipboardList, Megaphone, MessageCircle, MessageSquarePlus, Pin, Plus } from '@app-foundation/icons/lucide';
+import { ArrowDown, Target, ClipboardList, Megaphone, MessageCircle, MessageSquarePlus, Pin, Plus } from '@app-foundation/icons/lucide';
 import { ErrorNotice, Field, Form, ReportEditor, useResource, useWorkspace, value, type MemberDirectory, type StaffActor } from '@app-foundation/workspace-ui';
 import { toLocalIsoDate } from '@cuberoot/shared/iso-date';
 import type { AvatarSource } from '@cuberoot/shared/account-avatar';
@@ -453,6 +453,25 @@ export default function Communication({ administrator, actor, directory }: { adm
   const [replyTo, setReplyTo] = useState<ReplyTarget | null>(null);
   const [replyRevision, setReplyRevision] = useState(0);
   const list = useRef<HTMLDivElement>(null);
+  const feedEnd = useRef<HTMLDivElement>(null);
+  const [showLatest, setShowLatest] = useState(false);
+  const latestLabel = t('回到最新消息', 'Jump to latest message');
+  useEffect(() => {
+    if (!list.current || !feedEnd.current || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(([entry]) => setShowLatest(!entry.isIntersecting), {
+      root: list.current,
+      rootMargin: '0px 0px 320px',
+    });
+    observer.observe(feedEnd.current);
+    return () => observer.disconnect();
+  }, []);
+
+  function jumpToLatest() {
+    const node = list.current;
+    if (!node) return;
+    node.scrollTo({ top: node.scrollHeight, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+  }
+
   const follow = useRef(true);
   const initialLink = useRef(id);
   const resource = useChatResource<PostList>('posts?page=1');
@@ -652,7 +671,13 @@ export default function Communication({ administrator, actor, directory }: { adm
           </li>;
         })}
       </ol>
+      <div ref={feedEnd} aria-hidden="true" />
     </div>
+    {showLatest && <Tooltip content={latestLabel}>{tip => (
+      <button {...tip} type="button" className="communication-jump-latest" aria-label={latestLabel} onClick={jumpToLatest}>
+        <ArrowDown size={19} aria-hidden="true" />
+      </button>
+    )}</Tooltip>}
     <Composer administrator={administrator} actor={actor} directory={directory} replyTo={replyTo} onCancelReply={() => setReplyTo(null)} onSend={send} onReportSaved={() => {
       follow.current = true;
       resource.reload();
