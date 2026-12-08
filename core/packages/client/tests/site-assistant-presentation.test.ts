@@ -74,6 +74,19 @@ it('lets the user clarify by typing or by choosing the intended competitor', asy
   expect(onAsk).toHaveBeenCalledExactlyOnceWith(reply);
 });
 
+it('lets a user finish an identity option before sending it and preserves an edited draft',async()=>{
+  const result={answer:'请提供选手姓名或 WCA ID。',sources:[],clarificationOptions:[{label:'填写姓名',reply:'选手是',compose:true}]};
+  const {onAsk,onDraftChange}=await render(result);
+  const choice=document.querySelector<HTMLButtonElement>('.site-assistant-choice')!;
+  await act(async()=>choice.click());
+  expect(onAsk).not.toHaveBeenCalled();
+  expect(onDraftChange).toHaveBeenCalledWith('选手是');
+  const second=await render(result,{draft:'已输入的选手姓名'});
+  const buttons=document.querySelectorAll<HTMLButtonElement>('.site-assistant-choice:not(.site-assistant-choice-custom)');
+  await act(async()=>buttons[buttons.length-1].click());
+  expect(second.onDraftChange).not.toHaveBeenCalled();
+});
+
 it('indexes rendered sections per completed mobile answer, including repeated headings', async () => {
   vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() })));
   const answer = { sources: [], answer: '## 第一步\n\n### 练习\n\n### 练习\n\n```md\n## 示例代码\n```' };

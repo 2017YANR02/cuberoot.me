@@ -618,7 +618,11 @@ export default function SiteAssistantDialog({searchTarget,practiceChatId,onAuthS
               }}>
                 {choices.map((option,index) => (
                   <button key={option.reply} className="site-assistant-choice" type="button"
-                    aria-label={candidateRows ? option.label : undefined} onClick={()=>onAsk(option.reply)}>
+                    aria-label={candidateRows ? option.label : undefined} onClick={()=>{
+                      if (!option.compose) { onAsk(option.reply); return; }
+                      if (!draft.trim() || choices.some(choice=>choice.compose && choice.reply===draft)) setDraft(option.reply);
+                      input.current?.focus();
+                    }}>
                     <span className="site-assistant-choice-number" aria-hidden="true">{index+1}</span>
                     <span>{candidateRows ? tr({zh:'选第 '+(index+1)+' 位',en:'Select #'+(index+1)}) : option.label}</span>
                     <ArrowRight size={16} aria-hidden="true" className="site-assistant-choice-arrow"/>
