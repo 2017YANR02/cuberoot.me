@@ -104,6 +104,7 @@ suite('workspace shared planning persistence', () => {
     await exec(readFileSync(new URL('../migrations/0332_workspace_remove_projects.sql', import.meta.url), 'utf8'));
     await exec(readFileSync(new URL('../migrations/0337_workspace_checklist_sections.sql', import.meta.url), 'utf8'));
     await exec(readFileSync(new URL('../migrations/0393_workspace_employee_role.sql', import.meta.url), 'utf8'));
+    await exec(readFileSync(new URL('../migrations/0396_workspace_git_activity.sql', import.meta.url), 'utf8'));
     if ((await q<{role:string}>('SELECT role FROM workspace_members WHERE user_id=4'))[0]?.role !== 'member') throw new Error('Legacy role migration failed');
     service = createWorkspaceService(q, transaction);
     aliceId = (await service.post(admin, 'member', { userId: 2, name: 'Alice', role: 'manager', active: true })).id as number;
