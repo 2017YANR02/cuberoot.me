@@ -49,7 +49,11 @@ const server = createServer(async (req, res) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   lastSeen = Date.now();
   try {
-    const asset = files.get(req.url);
+    const logo = /^\/link-logos\/([a-z-]+)\.(svg|png)$/.exec(req.url);
+    const asset = files.get(req.url) ?? (logo && [
+      'link-logos/' + logo[1] + '.' + logo[2],
+      logo[2] === 'svg' ? 'image/svg+xml' : 'image/png',
+    ]);
     if (asset && req.method === 'GET') {
       const data = await readFile(resolve(import.meta.dirname, asset[0]));
       res.writeHead(200, { 'Content-Type': asset[1].startsWith('text/') ? asset[1] + '; charset=utf-8' : asset[1] }).end(data); return;
