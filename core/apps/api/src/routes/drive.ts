@@ -32,8 +32,9 @@ import {
   driveStoredPath,
   safeRemoveDriveFile,
 } from '../utils/drive_storage.js';
-import { checkRateLimit, requireAdmin, requireAuth } from '../utils/recon_helpers.js';
-import { JWT_SECRET, isRolePreviewActive } from '../utils/session.js';
+import { activeMembershipSql } from '../utils/membership.js';
+import { checkRateLimit, requireAuth } from '../utils/recon_helpers.js';
+import { getActiveRolePreview, JWT_SECRET } from '../utils/session.js';
 import { requirePlatformActor } from '../platform/auth.js';
 import { platformDb } from '../platform/db.js';
 import { authorizeCourseWrite, courseKey } from '../platform/catalog/course-access.js';
@@ -50,6 +51,7 @@ export interface DriveIdentity {
   isAdmin: boolean;
   isSuperAdmin: boolean;
   allowed: boolean;
+  membershipPreview?: boolean;
 }
 
 // Request-scoped injection for the isolated capture helper; production uses normal account auth.
@@ -65,6 +67,7 @@ interface NodeRow {
   kind: 'file' | 'folder';
   shared?: boolean;
   member_shared?: boolean;
+  membership_shared?: boolean;
   owner_name?: string;
   mime_type: string | null;
   size_bytes: number | string;
@@ -143,6 +146,7 @@ function nodeJson(row: NodeRow): DriveNode {
     kind: row.kind,
     shared: row.shared === true,
     memberShared: row.member_shared === true,
+    membershipShared: row.membership_shared === true,
     ownerName: row.owner_name,
     mimeType: row.mime_type,
     sizeBytes: Number(row.size_bytes),
@@ -166,6 +170,22 @@ function uploadJson(row: UploadRow): DriveUpload {
   };
 }
 
+function administratorSql(account: 'owner' | 'viewer') {
+  const user = sql(account);
+  return sql`(${user}.is_admin OR ${user}.wca_id = ANY(${[...ADMIN_WCA_IDS]}::text[]))`;
+}
+
+function driveAccessSql(account: 'owner' | 'viewer') {
+  const user = sql(account);
+  const key = sql`COALESCE(${user}.wca_id, 'u' || ${user}.id::text)`;
+  return sql`(${administratorSql(account)} OR ${activeMembershipSql(key)})`;
+}
+
+function legacyShareAccessSql(account: 'owner' | 'viewer') {
+  return sql`(${administratorSql(account)} OR EXISTS (SELECT 1 FROM drive_members grant_row
+    WHERE grant_row.user_id = ${sql(account)}.id AND grant_row.enabled))`;
+}
+
 async function identity(c: Context): Promise<DriveIdentity> {
   const scoped = scopedIdentities.get(c);
   if (scoped) return scoped;
@@ -173,10 +193,10 @@ async function identity(c: Context): Promise<DriveIdentity> {
   const user = await requireAuth(c);
   const isAdmin = user.isAdmin;
   const isSuperAdmin = isAdminWcaId(user.realWcaId);
-  if (isAdmin) return { userId, isAdmin, isSuperAdmin, allowed: true };
-  const member = await sql<{ enabled: boolean }[]>`
-    SELECT enabled FROM drive_members WHERE user_id = ${userId}`;
-  return { userId, isAdmin, isSuperAdmin, allowed: member[0]?.enabled === true };
+  const membershipPreview = user.membershipPreview === true;
+  if (isAdmin || membershipPreview) return { userId, isAdmin, isSuperAdmin, allowed: true, membershipPreview };
+  const [eligible] = await sql`SELECT 1 FROM app_users viewer WHERE viewer.id = ${userId} AND ${driveAccessSql('viewer')}`;
+  return { userId, isAdmin, isSuperAdmin, allowed: !!eligible };
 }
 
 async function requireDrive(c: Context): Promise<DriveIdentity> {
@@ -252,14 +272,17 @@ async function validFolder(userId: number, parentId: string | null, db: postgres
 
 // Read-only member access is inherited from a shared folder. Writes stay owner-only.
 // UNION also prevents duplicates when shared folders are nested.
-function memberNodes() {
+function memberNodes(viewerId: number, membershipPreview = false) {
   return sql`
     WITH RECURSIVE visible AS (
       SELECT n.id, n.owner_user_id FROM drive_nodes n
       JOIN app_users owner ON owner.id = n.owner_user_id
-      LEFT JOIN drive_members member ON member.user_id = owner.id
       WHERE n.member_shared AND n.trashed_at IS NULL AND n.status = 'ready'
-        AND (owner.is_admin OR owner.wca_id = ANY(${[...ADMIN_WCA_IDS]}::text[]) OR member.enabled)
+        AND CASE WHEN n.membership_shared
+          THEN (${driveAccessSql('owner')} OR (${membershipPreview} AND owner.id = ${viewerId}))
+          ELSE ${legacyShareAccessSql('owner')} AND EXISTS (SELECT 1 FROM app_users viewer
+            WHERE viewer.id = ${viewerId} AND ${legacyShareAccessSql('viewer')})
+        END
       UNION
       SELECT child.id, child.owner_user_id FROM drive_nodes child
       JOIN visible ON child.parent_id = visible.id AND child.owner_user_id = visible.owner_user_id
@@ -267,14 +290,11 @@ function memberNodes() {
     ) SELECT id FROM visible`;
 }
 
-async function readableFile(nodeId: string, userId: number): Promise<StoredFileRow | null> {
-  const rows = await sql<StoredFileRow[]>`
-    SELECT n.*, owner.wca_id AS owner_wca_id, owner.is_admin AS owner_is_admin,
-           member.enabled AS drive_enabled
-    FROM drive_nodes n JOIN app_users owner ON owner.id = n.owner_user_id
-    LEFT JOIN drive_members member ON member.user_id = owner.id
+async function readableFile(nodeId: string, userId: number, membershipPreview = false): Promise<NodeRow | null> {
+  const rows = await sql<NodeRow[]>`
+    SELECT n.* FROM drive_nodes n
     WHERE n.id = ${nodeId} AND n.kind = 'file' AND n.status = 'ready' AND n.trashed_at IS NULL
-      AND (n.owner_user_id = ${userId} OR n.id IN (${memberNodes()})
+      AND (n.owner_user_id = ${userId} OR n.id IN (${memberNodes(userId, membershipPreview)})
         OR EXISTS (SELECT 1 FROM app_users viewer WHERE viewer.id = ${userId}
           AND viewer.wca_id = ANY(${[...ADMIN_WCA_IDS]}::text[])))
     LIMIT 1`;
@@ -297,21 +317,22 @@ async function uploadById(uploadId: string, userId: number, courseFolder?: strin
   return rows[0] ?? null;
 }
 
-async function breadcrumbs(userId: number, parentId: string | null, members = false, all = false): Promise<Array<{ id: string; name: string }>> {
+async function breadcrumbs(current: DriveIdentity, parentId: string | null, members = false, all = false): Promise<Array<{ id: string; name: string }>> {
   if (!parentId) return [];
+  const { userId, membershipPreview } = current;
   const rows = await sql<{ id: string; name: string; depth: number }[]>`
     WITH RECURSIVE chain AS (
       SELECT id, parent_id, name, 0 AS depth
         FROM drive_nodes
        WHERE id = ${parentId} AND (${all} OR ${members} OR owner_user_id = ${userId})
-         AND (NOT ${members} OR id IN (${memberNodes()}))
+         AND (NOT ${members} OR id IN (${memberNodes(userId, membershipPreview)}))
          AND kind = 'folder' AND trashed_at IS NULL
       UNION ALL
       SELECT parent.id, parent.parent_id, parent.name, chain.depth + 1
         FROM drive_nodes parent
         JOIN chain ON chain.parent_id = parent.id
        WHERE (${all} OR ${members} OR parent.owner_user_id = ${userId}) AND parent.trashed_at IS NULL
-         AND (NOT ${members} OR parent.id IN (${memberNodes()}))
+         AND (NOT ${members} OR parent.id IN (${memberNodes(userId, membershipPreview)}))
     )
     SELECT id, name, depth FROM chain ORDER BY depth DESC`;
   return rows.map((row) => ({ id: row.id, name: row.name }));
@@ -346,7 +367,7 @@ driveRoutes.get('/drive', async (c) => {
     const folder = await sql`SELECT id FROM drive_nodes WHERE id = ${parentId} AND kind = 'folder' AND status = 'ready' AND trashed_at IS NULL`;
     if (!folder.length) return c.json({ error: 'folder not found' }, 404);
   } else if (!trash && members && parentId) {
-    const folder = await sql`SELECT id FROM drive_nodes WHERE id = ${parentId} AND kind = 'folder' AND id IN (${memberNodes()})`;
+    const folder = await sql`SELECT id FROM drive_nodes WHERE id = ${parentId} AND kind = 'folder' AND id IN (${memberNodes(current.userId, current.membershipPreview)})`;
     if (!folder.length) return c.json({ error: 'folder not found' }, 404);
   } else if (!all && !trash && !members && !(await validFolder(current.userId, parentId))) {
     return c.json({ error: 'folder not found' }, 404);
@@ -363,7 +384,7 @@ driveRoutes.get('/drive', async (c) => {
       ? sql<NodeRow[]>`
           SELECT n.*, owner.display_name AS owner_name
           FROM drive_nodes n JOIN app_users owner ON owner.id = n.owner_user_id
-          WHERE n.id IN (${memberNodes()})
+          WHERE n.id IN (${memberNodes(current.userId, current.membershipPreview)})
             AND ((${parentId}::uuid IS NULL AND n.member_shared)
               OR (${parentId}::uuid IS NOT NULL AND n.parent_id = ${parentId}))
           ORDER BY CASE WHEN n.kind = 'folder' THEN 0 ELSE 1 END, LOWER(n.name), n.id`
@@ -391,7 +412,7 @@ driveRoutes.get('/drive', async (c) => {
        WHERE u.owner_user_id = ${current.userId} AND u.expires_at > NOW()
        ORDER BY u.updated_at DESC`,
     quota(),
-    trash ? Promise.resolve([]) : breadcrumbs(current.userId, parentId, members, all),
+    trash ? Promise.resolve([]) : breadcrumbs(current, parentId, members, all),
   ]);
 
   const ids = nodes.map((node) => node.id);
@@ -814,10 +835,14 @@ driveRoutes.patch('/drive/nodes/:id', async (c) => {
   const hasName = Object.hasOwn(body, 'name');
   const hasParent = Object.hasOwn(body, 'parentId');
   const hasMemberShared = Object.hasOwn(body, 'memberShared');
+  const hasMembershipShared = Object.hasOwn(body, 'membershipShared');
   const name = hasName ? normalizeDriveName(body.name) : null;
   const parentId = hasParent ? (body.parentId == null ? null : uuid(body.parentId)) : null;
-  if (!hasName && !hasParent && !hasMemberShared) return c.json({ error: 'name, parentId or memberShared is required' }, 400);
+  if (!hasName && !hasParent && !hasMemberShared && !hasMembershipShared) return c.json({ error: 'name, parentId or a sharing choice is required' }, 400);
   if (hasMemberShared && typeof body.memberShared !== 'boolean') return c.json({ error: 'memberShared must be boolean' }, 400);
+  if (hasMembershipShared && (typeof body.membershipShared !== 'boolean' || hasMemberShared)) {
+    return c.json({ error: 'membershipShared must be the only sharing choice' }, 400);
+  }
   if (hasName && !name) return c.json({ error: 'valid name is required' }, 400);
   if (hasParent && body.parentId != null && !parentId) return c.json({ error: 'valid parentId is required' }, 400);
   try {
@@ -825,13 +850,13 @@ driveRoutes.patch('/drive/nodes/:id', async (c) => {
       // ponytail: serialize tree changes with trash; per-owner locks if Drive outgrows ten members.
       await tx`SELECT pg_advisory_xact_lock(${QUOTA_LOCK_ID})`;
       const nodes = await tx<NodeRow[]>`
-        SELECT id, parent_id, name, kind, mime_type, size_bytes, storage_key, status, created_at, updated_at, member_shared
+        SELECT id, parent_id, name, kind, mime_type, size_bytes, storage_key, status, created_at, updated_at, member_shared, membership_shared
           FROM drive_nodes
          WHERE id = ${nodeId} AND owner_user_id = ${current.userId}
            AND status = 'ready' AND trashed_at IS NULL
          LIMIT 1`;
       if (!nodes[0]) return c.json({ error: 'item not found' }, 404);
-      if (hasMemberShared && nodes[0].kind !== 'folder') return c.json({ error: 'only folders can be shared with members' }, 400);
+      if ((hasMemberShared || hasMembershipShared) && nodes[0].kind !== 'folder') return c.json({ error: 'only folders can be shared with members' }, 400);
       if (hasParent) {
         if (!(await validFolder(current.userId, parentId, tx))) return c.json({ error: 'parent folder not found' }, 404);
         if (parentId === nodeId) return c.json({ error: 'folder cannot contain itself' }, 409);
@@ -846,13 +871,15 @@ driveRoutes.patch('/drive/nodes/:id', async (c) => {
           if (cycle.length) return c.json({ error: 'folder cannot be moved into its descendant' }, 409);
         }
       }
+      const memberShared = (hasMembershipShared ? body.membershipShared : hasMemberShared ? body.memberShared : nodes[0].member_shared) === true;
+      const membershipShared = memberShared && (hasMembershipShared || nodes[0].membership_shared === true);
       const rows = await tx<NodeRow[]>`
         UPDATE drive_nodes
            SET name = ${hasName ? name : nodes[0].name},
                parent_id = ${hasParent ? parentId : nodes[0].parent_id},
-               member_shared = ${hasMemberShared ? body.memberShared as boolean : nodes[0].member_shared === true}
+               member_shared = ${memberShared}, membership_shared = ${membershipShared}
          WHERE id = ${nodeId} AND owner_user_id = ${current.userId}
-         RETURNING id, parent_id, name, kind, mime_type, size_bytes, storage_key, status, created_at, updated_at, member_shared`;
+         RETURNING id, parent_id, name, kind, mime_type, size_bytes, storage_key, status, created_at, updated_at, member_shared, membership_shared`;
       return c.json({ node: nodeJson(rows[0]) });
     });
   } catch (error) {
@@ -911,7 +938,7 @@ driveRoutes.post('/drive/nodes/:id/trash', async (c) => {
         SELECT child.id FROM drive_nodes child JOIN subtree ON child.parent_id = subtree.id
          WHERE child.owner_user_id = ${current.userId} AND child.trashed_at IS NULL
       )
-      UPDATE drive_nodes SET trashed_at = NOW(), trash_root_id = ${nodeId}, member_shared = FALSE
+      UPDATE drive_nodes SET trashed_at = NOW(), trash_root_id = ${nodeId}, member_shared = FALSE, membership_shared = FALSE
        WHERE id IN (SELECT id FROM subtree)
        RETURNING id`;
     return rows.length ? 'trashed' as const : 'missing' as const;
@@ -991,7 +1018,7 @@ driveRoutes.post('/drive/files/:id/access', async (c) => {
   if (!nodeId) return c.json({ error: 'valid file id is required' }, 400);
   const body: Record<string, unknown> = await c.req.json<Record<string, unknown>>().catch(() => ({}));
   const requestedInline = body.inline === true;
-  const file = await readableFile(nodeId, current.userId);
+  const file = await readableFile(nodeId, current.userId, current.membershipPreview);
   if (!file) return c.json({ error: 'file not found' }, 404);
   const inline = requestedInline && isDrivePreviewableMime(file.mime_type);
   const session = jwt.decode(c.req.header('Authorization')?.replace(/^Bearer /, '') ?? '');
@@ -1012,11 +1039,9 @@ driveRoutes.post('/drive/files/:id/share', async (c) => {
   const nodeId = uuid(c.req.param('id'));
   if (!nodeId) return c.json({ error: 'valid file id is required' }, 400);
   const shareId = await sql.begin(async (tx) => {
-    if (!current.isAdmin) {
-      const members = await tx<{ enabled: boolean }[]>`
-        SELECT enabled FROM drive_members WHERE user_id = ${current.userId} FOR UPDATE`;
-      if (members[0]?.enabled !== true) return null;
-    }
+    const [eligible] = await tx`SELECT 1 FROM app_users viewer WHERE viewer.id = ${current.userId}
+      AND ${driveAccessSql('viewer')}`;
+    if (!eligible) return null;
     const files = await tx<{ id: string }[]>`
       SELECT id FROM drive_nodes
        WHERE id = ${nodeId} AND owner_user_id = ${current.userId}
@@ -1058,16 +1083,13 @@ function contentDisposition(name: string, inline: boolean): string {
   return `${inline ? 'inline' : 'attachment'}; filename="${fallback}"; filename*=UTF-8''${encodeURIComponent(name)}`;
 }
 
-type StoredFileRow = NodeRow & { owner_wca_id: string | null; owner_is_admin: boolean; drive_enabled: boolean | null };
-
 async function streamDriveFile(
   c: Context,
-  file: StoredFileRow,
+  file: NodeRow,
   inline: boolean,
   cacheControl = 'private, no-store',
-  superAdmin = false,
 ): Promise<Response> {
-  if (!file.storage_key || (!superAdmin && !file.drive_enabled && !file.owner_is_admin && !isAdminWcaId(file.owner_wca_id ?? ''))) {
+  if (!file.storage_key) {
     return c.json({ error: 'file not found' }, 404);
   }
   const filePath = driveStoredPath(file.storage_key);
@@ -1122,32 +1144,31 @@ async function driveContent(c: Context): Promise<Response> {
     return c.json({ error: 'file access token invalid' }, 401);
   }
   // Recheck the ticket holder and folder access on every GET/HEAD, including Range resumes.
-  if (payload.previewId && !await isRolePreviewActive(payload.previewId, ticketUserId)) {
+  const preview = payload.previewId ? await getActiveRolePreview(payload.previewId, ticketUserId) : null;
+  if (payload.previewId && !preview) {
     return c.json({ error: 'test session ended' }, 401);
   }
-  const viewers = await sql`
-    SELECT viewer.wca_id FROM app_users viewer LEFT JOIN drive_members member ON member.user_id = viewer.id
-    WHERE viewer.id = ${ticketUserId}
-      AND (viewer.is_admin OR viewer.wca_id = ANY(${[...ADMIN_WCA_IDS]}::text[]) OR member.enabled)`;
-  if (!viewers.length) return c.json({ error: 'file not found' }, 404);
-  const file = await readableFile(nodeId, ticketUserId);
+  const membershipPreview = preview?.role === 'member';
+  const [viewer] = await sql`SELECT 1 FROM app_users viewer WHERE viewer.id = ${ticketUserId}
+    AND (${membershipPreview} OR ${driveAccessSql('viewer')})`;
+  if (!viewer) return c.json({ error: 'file not found' }, 404);
+  const file = await readableFile(nodeId, ticketUserId, membershipPreview);
   if (!file) return c.json({ error: 'file not found' }, 404);
-  return streamDriveFile(c, file, payload.inline === true && isDrivePreviewableMime(file.mime_type), 'private, no-store', isAdminWcaId(viewers[0].wca_id));
+  return streamDriveFile(c, file, payload.inline === true && isDrivePreviewableMime(file.mime_type));
 }
 
 async function driveSharedContent(c: Context): Promise<Response> {
   const shareId = uuid(c.req.param('id'));
   if (!shareId) return c.json({ error: 'file not found' }, 404);
-  const rows = await sql<StoredFileRow[]>`
+  const rows = await sql<NodeRow[]>`
     SELECT n.id, n.parent_id, n.name, n.kind, n.mime_type, n.size_bytes, n.storage_key,
-           n.status, n.created_at, n.updated_at, owner.wca_id AS owner_wca_id, owner.is_admin AS owner_is_admin,
-           member.enabled AS drive_enabled
+           n.status, n.created_at, n.updated_at
       FROM drive_shares share
       JOIN drive_nodes n ON n.id = share.node_id
       JOIN app_users owner ON owner.id = n.owner_user_id
-      LEFT JOIN drive_members member ON member.user_id = n.owner_user_id
      WHERE share.id = ${shareId}
        AND n.kind = 'file' AND n.status = 'ready' AND n.trashed_at IS NULL
+       AND ${driveAccessSql('owner')}
      LIMIT 1`;
   const file = rows[0];
   if (!file) return c.json({ error: 'file not found' }, 404);
@@ -1158,64 +1179,6 @@ driveRoutes.get('/drive/content/:id', driveContent);
 driveRoutes.on('HEAD', '/drive/content/:id', driveContent);
 driveRoutes.get('/drive/shared/:id', driveSharedContent);
 driveRoutes.on('HEAD', '/drive/shared/:id', driveSharedContent);
-
-driveRoutes.get('/drive/members', async (c) => {
-  noStore(c);
-  await requireAdmin(c);
-  const rows = await sql<{
-    user_id: number | string;
-    display_name: string;
-    wca_id: string | null;
-    created_at: Date | string;
-  }[]>`
-    SELECT m.user_id, u.display_name, u.wca_id, m.created_at
-      FROM drive_members m
-      JOIN app_users u ON u.id = m.user_id
-     WHERE m.enabled
-     ORDER BY LOWER(u.display_name), m.user_id`;
-  return c.json({ members: rows.map((row) => ({
-    userId: Number(row.user_id),
-    name: row.display_name,
-    wcaId: row.wca_id,
-    createdAt: asIso(row.created_at),
-  })) });
-});
-
-driveRoutes.post('/drive/members', async (c) => {
-  noStore(c);
-  await requireAdmin(c);
-  const grantedBy = await requireAppUserId(c);
-  const body: Record<string, unknown> = await c.req.json<Record<string, unknown>>().catch(() => ({}));
-  const userId = safeInteger(body.userId);
-  if (userId == null || userId <= 0) return c.json({ error: 'valid userId is required' }, 400);
-  const users = await sql`SELECT 1 FROM app_users WHERE id = ${userId}`;
-  if (!users.length) return c.json({ error: 'user not found' }, 404);
-  await sql`
-    INSERT INTO drive_members (user_id, enabled, granted_by_user_id)
-    VALUES (${userId}, TRUE, ${grantedBy})
-    ON CONFLICT (user_id) DO UPDATE
-      SET enabled = TRUE, granted_by_user_id = EXCLUDED.granted_by_user_id`;
-  return c.json({ ok: true });
-});
-
-driveRoutes.delete('/drive/members/:userId', async (c) => {
-  noStore(c);
-  await requireAdmin(c);
-  const userId = safeInteger(c.req.param('userId'));
-  if (userId == null || userId <= 0) return c.json({ error: 'valid userId is required' }, 400);
-  const removed = await sql.begin(async (tx) => {
-    const rows = await tx`
-      UPDATE drive_members SET enabled = FALSE WHERE user_id = ${userId} AND enabled RETURNING user_id`;
-    if (!rows.length) return false;
-    await tx`
-      DELETE FROM drive_shares share
-       USING drive_nodes node
-       WHERE share.node_id = node.id AND node.owner_user_id = ${userId}`;
-    return true;
-  });
-  if (!removed) return c.json({ error: 'Drive member not found' }, 404);
-  return c.json({ ok: true });
-});
 
 /** Reuse the same upload handlers without exposing sharing, compression or account administration. */
 export function createCaptureDriveRoutes(resolveIdentity: (c: Context) => Promise<DriveIdentity>) {

@@ -265,11 +265,11 @@ const TABLES: Table[] = [
   { name: 'auth_web_session_tickets', domain: 'account', origin: '0139', evolved: [179, 209, 232], purpose: { zh: '小程序、浏览器与原生 App 跨运行时换取会话的短时单次票据；只存密钥 SHA-256，移动端另绑 PKCE challenge，微信已有账号验证由 existing_only 限制新建账号回传', en: 'Short-lived single-use cross-runtime session tickets; hashes only, mobile PKCE binding, and existing_only to prevent a newly created WeChat account from completing existing-account authentication' } },
 
   // ── file storage ───────────────────────────────────────
-  { name: 'drive_members', domain: 'storage', origin: '0184', purpose: { zh: '管理员维护的小规模网盘访问白名单；管理员账号无需重复登记', en: 'Admin-managed access list for the small private Drive; admin accounts need no duplicate row' }, cols: [
+  { name: 'drive_members', domain: 'storage', origin: '0184', purpose: { zh: '保留旧共享目录的既有受邀范围；网盘入口使用会员资格', en: 'Preserve the original invite list for legacy folder shares. Drive entry uses membership.' }, cols: [
     { name: 'user_id (PK/FK), enabled' }, { name: 'created_by_user_id, created_at, updated_at' },
   ] },
   { name: 'drive_nodes', domain: 'storage', origin: '0184', evolved: [189, 216], purpose: { zh: '默认私有的文件夹树；可给网盘成员共享只读目录，回收站仍计入共享 20 GB 配额', en: 'Private-by-default folder trees with opt-in read-only member sharing; Trash still counts toward the shared 20 GB quota' }, cols: [
-    { name: 'id UUID (PK), owner_user_id, parent_id' }, { name: 'name, kind, member_shared, mime_type, size_bytes' }, { name: 'storage_key, status, trashed_at, trash_root_id' },
+    { name: 'id UUID (PK), owner_user_id, parent_id' }, { name: 'name, kind, member_shared, membership_shared, mime_type, size_bytes' }, { name: 'storage_key, status, trashed_at, trash_root_id' },
   ] },
   { name: 'drive_uploads', domain: 'storage', origin: '0184', purpose: { zh: '7 天有效的顺序分块上传会话；保存已收偏移并为完整文件预留共享配额', en: 'Seven-day sequential chunk-upload sessions with persisted offsets and full-file shared-quota reservations' }, cols: [
     { name: 'id UUID (PK), node_id (UNIQUE/FK), owner_user_id' }, { name: 'expected_bytes, received_bytes, chunk_bytes' }, { name: 'client_last_modified, expires_at, created_at, updated_at' },
@@ -640,6 +640,7 @@ const MIGRATIONS: { n: number; slug: string; desc: Bi }[] = [
   { n: 384, slug: 'historical_rank_pb_details', desc: { zh: '压缩历年排名快照中的重复个人最佳成绩详情。', en: 'Deduplicate personal-best details across annual ranking snapshots.' } },
   { n: 389, slug: 'workspace_communication', desc: { zh: '增加员工交流信息与回复，复用工作台成员权限。', en: 'Add employee posts and replies under the existing workspace member policy.' } },
   { n: 390, slug: 'workspace_announcement_pins', desc: { zh: '记录每条公告的手动置顶时间，支持同时置顶多条公告。', en: 'Record when announcements are manually pinned, allowing multiple pins.' } },
+  { n: 391, slug: 'drive_membership_sharing', desc: { zh: '文件夹明确选择后才向全体会员共享，既有共享目录保留原范围。', en: 'Require explicit folder sharing with all members and preserve existing share audiences.' } },
   { n: 394, slug: 'workspace_daily_goals', desc: { zh: '团队协作新增纯文本今日目标。', en: 'Add plain-text daily goals to team collaboration.' } },
   { n: 392, slug: 'workspace_message_images', desc: { zh: '团队消息和回复保存有序图片附件。', en: 'Store ordered image attachments on team messages and replies.' } },
   { n: 388, slug: 'teacher_profile_mcp_tokens', desc: { zh: '保存讲师主页的作用域密钥摘要与吊销状态。', en: 'Store scoped instructor homepage key digests and revocation state.' } },

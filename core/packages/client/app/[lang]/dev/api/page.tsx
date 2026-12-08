@@ -1040,7 +1040,7 @@ const ENDPOINTS: Ep[] = [
   { d: 'drive', m: 'HEAD', p: '/v1/drive/uploads/:id', g: 'login', c: 'no-store', zh: '查询上传偏移与过期时间', en: 'Read upload offset and expiration' },
   { d: 'drive', m: 'PATCH', p: '/v1/drive/uploads/:id', g: 'login', c: 'no-store', zh: '按偏移追加 SHA-256 校验的 8 MB 分块并在完成后原子落盘', en: 'Append an offset-bound, SHA-256-verified 8 MB chunk and finalize atomically' },
   { d: 'drive', m: 'DELETE', p: '/v1/drive/uploads/:id', g: 'login', c: 'no-store', zh: '取消未完成上传并释放配额', en: 'Cancel an incomplete upload and release its quota reservation' },
-  { d: 'drive', m: 'PATCH', p: '/v1/drive/nodes/:id', g: 'login', c: 'no-store', zh: '重命名、移动本人项目或设置文件夹成员共享（memberShared）', en: 'Rename or move owned items, or set folder member sharing (memberShared)' },
+  { d: 'drive', m: 'PATCH', p: '/v1/drive/nodes/:id', g: 'login', c: 'no-store', zh: '重命名、移动本人项目或明确设置文件夹的会员共享范围', en: 'Rename or move owned items or explicitly set a folder’s membership sharing scope' },
   { d: 'drive', m: 'POST', p: '/v1/drive/nodes/:id/trash', g: 'login', c: 'no-store', zh: '把本人文件或文件夹树移入回收站', en: 'Move an owned file or folder tree to Trash' },
   { d: 'drive', m: 'POST', p: '/v1/drive/nodes/:id/restore', g: 'login', c: 'no-store', zh: '恢复一棵回收站文件树', en: 'Restore a trashed file tree' },
   { d: 'drive', m: 'DELETE', p: '/v1/drive/nodes/:id', g: 'login', c: 'no-store', zh: '永久删除一棵回收站文件树及磁盘文件', en: 'Permanently delete a trashed file tree and its stored files' },
@@ -1051,9 +1051,6 @@ const ENDPOINTS: Ep[] = [
   { d: 'drive', m: 'HEAD', p: '/v1/drive/content/:id', g: 'public', c: 'no-store', zh: '凭签名票据读取文件响应头', en: 'Read file headers with a signed ticket' },
   { d: 'drive', m: 'GET', p: '/v1/drive/shared/:id', g: 'public', c: 'no-store', zh: '凭不可枚举分享链接下载或 Range 读取文件', en: 'Download or range-stream a file through an unlisted share link' },
   { d: 'drive', m: 'HEAD', p: '/v1/drive/shared/:id', g: 'public', c: 'no-store', zh: '凭分享链接读取文件响应头', en: 'Read file headers through a share link' },
-  { d: 'drive', m: 'GET', p: '/v1/drive/members', g: 'admin', c: 'no-store', zh: '读取已授权网盘成员', en: 'List enabled Drive members' },
-  { d: 'drive', m: 'POST', p: '/v1/drive/members', g: 'admin', c: 'no-store', zh: '授权站内账号使用网盘', en: 'Grant Drive access to a site account' },
-  { d: 'drive', m: 'DELETE', p: '/v1/drive/members/:userId', g: 'admin', c: 'no-store', zh: '撤销站内账号的网盘访问权', en: 'Revoke Drive access from a site account' },
 
   // ---- forum ----
   { d: 'forum', m: 'PUT', p: '/v1/forum/users/:id/ban', g: 'admin', zh: '拉黑或解除拉黑论坛账号(历史内容保留)', en: 'Ban or unban a forum account (existing content retained)' },

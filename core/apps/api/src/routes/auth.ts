@@ -114,9 +114,6 @@ authRoutes.post('/auth/role-preview', async (c) => {
           gender = 'undisclosed', country_iso2 = 'CN', region_code = 'GD', city_name = 'Shenzhen'
           WHERE id = ${userId}`;
       }
-      if (role === 'member') await tx`INSERT INTO drive_members (user_id) VALUES (${userId})
-        ON CONFLICT (user_id) DO UPDATE SET enabled = TRUE`;
-      else await tx`UPDATE drive_members SET enabled = FALSE WHERE user_id = ${userId}`;
     }
     await tx`INSERT INTO role_preview_sessions (id, actor_user_id, user_id, role, expires_at)
       VALUES (${id}, ${actor.uid!}, ${userId}, ${role}, NOW() + ${ROLE_PREVIEW_TTL_SECONDS} * INTERVAL '1 second')`;

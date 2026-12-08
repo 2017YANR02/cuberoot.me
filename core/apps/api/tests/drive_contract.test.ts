@@ -57,12 +57,18 @@ describe('Drive contract', () => {
     expect(migration).toContain('expected_bytes <= 21474836480');
     expect(shareMigration).toContain('CREATE TABLE drive_shares');
     expect(shareMigration).toContain('node_id    UUID NOT NULL UNIQUE REFERENCES drive_nodes(id) ON DELETE CASCADE');
-    expect(normalizeSql(schema.replace(/^  member_shared .*\n/m, ''))).toContain(normalizeSql(migration));
+    expect(normalizeSql(schema.replace(/^  (?:member_shared|membership_shared) .*\n/gm, ''))).toContain(normalizeSql(migration));
     const foldersMigration = await read('../migrations/0216_drive_member_folders.sql');
     expect(foldersMigration).toContain('ADD COLUMN member_shared BOOLEAN NOT NULL DEFAULT FALSE');
     expect(schema).toContain("CONSTRAINT drive_member_shared_folder CHECK (NOT member_shared OR kind = 'folder')");
     expect(normalizeSql(schema)).toContain(normalizeSql(shareMigration));
     expect(normalizeSql(schema)).toContain(normalizeSql(await read('../migrations/0218_drive_compressions.sql')));
+    const membershipMigration = await read('../migrations/0391_drive_membership_sharing.sql');
+    expect(membershipMigration).toContain('ADD COLUMN membership_shared BOOLEAN NOT NULL DEFAULT FALSE');
+    expect(schema).toContain('membership_shared BOOLEAN NOT NULL DEFAULT FALSE');
+    for (const source of [membershipMigration, schema]) {
+      expect(source).toContain('CONSTRAINT drive_membership_shared_folder CHECK (NOT membership_shared OR member_shared)');
+    }
   });
 
   it('locks the 20 GB shared quota and resumable-upload boundaries', () => {

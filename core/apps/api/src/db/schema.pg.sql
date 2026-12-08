@@ -754,6 +754,7 @@ CREATE TABLE drive_nodes (
   parent_id      UUID REFERENCES drive_nodes(id) ON DELETE CASCADE,
   kind           VARCHAR(8) NOT NULL CHECK (kind IN ('file', 'folder')),
   member_shared  BOOLEAN NOT NULL DEFAULT FALSE CONSTRAINT drive_member_shared_folder CHECK (NOT member_shared OR kind = 'folder'),
+  membership_shared BOOLEAN NOT NULL DEFAULT FALSE CONSTRAINT drive_membership_shared_folder CHECK (NOT membership_shared OR member_shared),
   name           VARCHAR(255) NOT NULL,
   mime_type      VARCHAR(255),
   size_bytes     BIGINT NOT NULL DEFAULT 0 CHECK (size_bytes >= 0),

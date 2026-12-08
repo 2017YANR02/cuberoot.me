@@ -23,6 +23,7 @@ export interface DriveNode {
   kind: DriveNodeKind;
   shared: boolean;
   memberShared?: boolean;
+  membershipShared?: boolean;
   ownerName?: string;
   canCompress?: boolean;
   compressionSourceId?: string;

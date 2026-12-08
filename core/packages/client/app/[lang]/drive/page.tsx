@@ -38,8 +38,6 @@ import {
   Shrink,
   Trash2,
   Upload,
-  UserMinus,
-  UserPlus,
   Users,
 } from '@app-foundation/icons/lucide';
 import { parseAsString, parseAsStringEnum, useQueryState } from 'nuqs';
@@ -54,15 +52,12 @@ import {
 import AppLink from '@/components/AppLink';
 import BackHome from '@/components/BackHome';
 import { ClearButton } from '@/components/ClearButton';
-import { SearchInput } from '@/components/SearchInput';
 import { useCopy } from '@/hooks/useCopy';
 import { useModalBackdrop, useModalDismiss } from '@/hooks/useModalDismiss';
 import { useLang } from '@/i18n/tr';
 import { useT } from '@/hooks/useT';
 import { useAuthUser, authActions } from '@/lib/auth-store';
-import { searchFriendUsers, type FriendSearchUser } from '@/lib/friends-api';
 import {
-  addDriveMember,
   cancelDriveCompression,
   cancelDriveUpload,
   compressDriveVideo,
@@ -73,14 +68,11 @@ import {
   deleteDriveNode,
   downloadDriveFile,
   fetchDrive,
-  fetchDriveMembers,
-  removeDriveMember,
   revokeDriveShare,
   restoreDriveNode,
   trashDriveNode,
   updateDriveNode,
   uploadDriveChunk,
-  type DriveMember,
 } from '@/lib/drive-api';
 import './drive.css';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
@@ -137,6 +129,7 @@ function DriveShareDialog({ node, url, busy, onVisibilityChange, onClose }: Driv
   const { copied, copy } = useCopy();
   useModalDismiss(onClose, busy);
   const folder = node.kind === 'folder';
+  const legacy = folder && node.memberShared && !node.membershipShared;
 
   return (
     <div
@@ -153,18 +146,21 @@ function DriveShareDialog({ node, url, busy, onVisibilityChange, onClose }: Driv
             <span>{t('访问权限', 'Access')}</span>
             <select
               disabled={busy}
-              value={String(folder ? node.memberShared === true : node.shared)}
+              value={legacy ? 'legacy' : String(folder ? node.membershipShared === true : node.shared)}
               onChange={event => onVisibilityChange(event.currentTarget.value === 'true')}
               aria-label={folder ? t('文件夹共享权限', 'Folder sharing access') : t('文件分享权限', 'File sharing access')}
               className="native-select"
             >
-              <option value="true">{folder ? t('网盘成员', 'Drive members') : t('任何获得链接的人', 'Anyone with the link')}</option>
+              {legacy && <option value="legacy" disabled>{t('原受邀范围', 'Original invite list')}</option>}
+              <option value="true">{folder ? t('全体会员', 'All members') : t('任何获得链接的人', 'Anyone with the link')}</option>
               <option value="false">{folder ? t('不单独共享', 'No direct sharing') : t('关闭公开链接', 'Public link off')}</option>
             </select>
           </div>
           <p>
             {folder
-              ? t('共享后，所有网盘成员和管理员都能查看、预览及下载其中的文件和子目录；只有你能上传和管理。不会对未登录的人公开。', 'Sharing lets all Drive members and administrators browse, preview, and download this folder and its contents. Only you can upload and manage items. Anonymous access is not enabled.')
+              ? legacy
+                ? t('这个文件夹仍按原受邀范围共享。选择「全体会员」并确认后，才会扩大到所有有效会员。', 'This folder keeps its original invite list. Choose and confirm All members to extend access to every active member.')
+                : t('选择「全体会员」后，有效会员和管理员可查看、预览和下载此文件夹的内容。上传和管理仍由你操作。', 'Sharing with All members lets active members and administrators browse, preview, and download this folder. Uploading and managing its contents remain yours.')
               : node.shared
               ? t('无需登录即可下载，也支持断点续传。链接不会出现在公开目录或搜索页。', 'No sign-in is required, and resumable downloads are supported. The link is not listed in a public directory or search page.')
               : t('不提供公开下载链接；所在文件夹的成员共享权限仍然有效。', 'No public download link is enabled. Member access inherited from the folder still applies.')}
@@ -324,11 +320,6 @@ function DrivePageContent() {
   const [newFolderName, setNewFolderName] = useState('');
   const [movingNode, setMovingNode] = useState<DriveNode | null>(null);
   const [moveBusy, setMoveBusy] = useState(false);
-  const [membersOpen, setMembersOpen] = useState(false);
-  const [members, setMembers] = useState<DriveMember[]>([]);
-  const [memberQuery, setMemberQuery] = useState('');
-  const [memberResults, setMemberResults] = useState<FriendSearchUser[]>([]);
-  const [memberBusy, setMemberBusy] = useState<number | null>(null);
   const [tasks, setTasks] = useState<UploadTask[]>([]);
   const [downloadTasks, setDownloadTasks] = useState<DownloadTask[]>([]);
   const [dragging, setDragging] = useState(false);
@@ -390,42 +381,6 @@ function DrivePageContent() {
     }, 5000);
     return () => { cancelled = true; window.clearTimeout(timer); };
   }, [folderId, snapshot, t, user, view]);
-
-  const loadMembers = useCallback(async () => {
-    try {
-      setMembers(await fetchDriveMembers());
-    } catch {
-      setError(t('成员列表加载失败。', 'Could not load the member list.'));
-    }
-  }, [t]);
-
-  useEffect(() => {
-    if (!membersOpen || !snapshot?.isAdmin) return;
-    void loadMembers();
-  }, [loadMembers, membersOpen, snapshot?.isAdmin]);
-
-  useEffect(() => {
-    if (!membersOpen || !snapshot?.isAdmin) return;
-    const query = memberQuery.trim();
-    if (query.length < 2 && !/^\d+$/.test(query)) {
-      setMemberResults([]);
-      return;
-    }
-    let cancelled = false;
-    const timer = window.setTimeout(() => {
-      searchFriendUsers(query)
-        .then((results) => {
-          if (!cancelled) setMemberResults(results.filter((result) => !members.some((member) => member.userId === result.userId)));
-        })
-        .catch(() => {
-          if (!cancelled) setError(t('成员搜索失败。', 'Member search failed.'));
-        });
-    }, 250);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
-  }, [memberQuery, members, membersOpen, snapshot?.isAdmin, t]);
 
   const runUpload = useCallback(async (taskId: string) => {
     let current = tasksRef.current.find((task) => task.id === taskId);
@@ -591,8 +546,8 @@ function DrivePageContent() {
   const moveHere = async () => {
     if (!movingNode || moveBusy || view !== 'files') return;
     if (!window.confirm(t(
-      `将“${movingNode.name}”移动到当前目录？移入共享文件夹后，网盘成员可以访问它。`,
-      `Move “${movingNode.name}” here? Drive members can access it if the destination is shared.`,
+      `将“${movingNode.name}”移动到当前目录？如果目标文件夹已共享，这一项会继承它的共享范围。`,
+      `Move “${movingNode.name}” here? If the destination is shared, this item will inherit its sharing scope.`,
     ))) return;
     setMoveBusy(true);
     try {
@@ -635,9 +590,9 @@ function DrivePageContent() {
     setShareBusy(true);
     try {
       if (shareNode.kind === 'folder') {
-        if (shared && !window.confirm(t('共享整个文件夹及其内容给所有网盘成员？', 'Share this folder and all its contents with every Drive member?'))) return;
-        await updateDriveNode(shareNode.id, { memberShared: shared });
-        replaceNode({ ...shareNode, memberShared: shared });
+        if (shared && !window.confirm(t('把此文件夹及其内容共享给全体有效会员？', 'Share this folder and all its contents with every active member?'))) return;
+        const { node } = await updateDriveNode(shareNode.id, { membershipShared: shared });
+        replaceNode({ ...shareNode, memberShared: node.memberShared, membershipShared: node.membershipShared });
       } else if (shared) {
         const share = await createDriveShare(shareNode.id);
         replaceNode({ ...shareNode, shared: true });
@@ -831,32 +786,6 @@ function DrivePageContent() {
     return () => { cancelled = true; };
   }, [previewId, preview?.node.id, setPreviewId, snapshot, t]);
 
-  const addMember = async (candidate: FriendSearchUser) => {
-    setMemberBusy(candidate.userId);
-    try {
-      await addDriveMember(candidate.userId);
-      setMemberQuery('');
-      setMemberResults([]);
-      await loadMembers();
-    } catch {
-      setError(t('添加成员失败。', 'Could not add this member.'));
-    } finally {
-      setMemberBusy(null);
-    }
-  };
-
-  const revokeMember = async (member: DriveMember) => {
-    setMemberBusy(member.userId);
-    try {
-      await removeDriveMember(member.userId);
-      await loadMembers();
-    } catch {
-      setError(t('移除成员失败。', 'Could not remove this member.'));
-    } finally {
-      setMemberBusy(null);
-    }
-  };
-
   const quota = snapshot?.quota;
   const occupied = quota ? quota.usedBytes + quota.reservedBytes : 0;
   const quotaPercent = quota ? Math.min(100, occupied / quota.limitBytes * 100) : 0;
@@ -872,7 +801,7 @@ function DrivePageContent() {
         <section className="drive-gate">
           <HardDrive aria-hidden="true" />
           <h1>{t('CubeRoot 网盘', 'CubeRoot Drive')}</h1>
-          <p>{t('这是供公司和受邀朋友使用的私有网盘。登录后才能访问。', 'This private Drive is for the company and invited friends. Sign in to access it.')}</p>
+          <p>{t('登录后可使用会员网盘。', 'Sign in to access Drive with a membership.')}</p>
           <button type="button" className="drive-primary" onClick={login}>{t('登录', 'Sign in')}</button>
         </section>
       </main>
@@ -886,7 +815,8 @@ function DrivePageContent() {
         <section className="drive-gate">
           <HardDrive aria-hidden="true" />
           <h1>{t('CubeRoot 网盘', 'CubeRoot Drive')}</h1>
-          <p>{t('当前账号还没有访问权限，请联系管理员加入白名单。', 'This account does not have access yet. Ask an administrator to add it.')}</p>
+          <p>{t('使用网盘需要有效的 CubeRoot 会员资格。', 'CubeRoot Drive requires an active membership.')}</p>
+          <AppLink href="/membership" className="drive-primary" prefetch={false}>{t('查看会员方案', 'View membership plans')}</AppLink>
         </section>
       </main>
     );
@@ -933,7 +863,6 @@ function DrivePageContent() {
           <input ref={inputRef} className="drive-file-input" type="file" multiple onChange={onFilesSelected} />
           <button type="button" className="drive-control drive-primary" onClick={() => inputRef.current?.click()}><Upload aria-hidden="true" />{t('上传文件', 'Upload files')}</button>
           <button type="button" className="drive-control" onClick={() => setNewFolderOpen(true)}><FolderPlus aria-hidden="true" />{t('新建文件夹', 'New folder')}</button>
-          {snapshot?.isAdmin && <button type="button" className="drive-control" onClick={() => setMembersOpen((open) => !open)}><Users aria-hidden="true" />{t('成员', 'Members')}</button>}
         </div>
       )}
 
@@ -951,25 +880,6 @@ function DrivePageContent() {
           <button type="button" className="drive-control" disabled={moveBusy || folderId === movingNode.id || folderId === movingNode.parentId} onClick={() => void moveHere()}>{t('移动到这里', 'Move here')}</button>
           <ClearButton variant="standalone" ariaLabel={t('取消移动', 'Cancel move')} onClick={() => setMovingNode(null)} />
         </div>
-      )}
-
-      {membersOpen && snapshot?.isAdmin && (
-        <section className="drive-members" aria-labelledby="drive-members-title">
-          <div className="drive-section-title"><h2 id="drive-members-title">{t('访问成员', 'Access members')}</h2><span>{members.length}</span></div>
-          <SearchInput value={memberQuery} onChange={setMemberQuery} placeholder={t('搜索账号、姓名或 WCA ID', 'Search account, name, or WCA ID')} className="drive-member-search" inputClassName="drive-text-control" />
-          {memberResults.length > 0 && (
-            <div className="drive-member-results">
-              {memberResults.map((candidate) => (
-                <div key={candidate.userId}><span><strong>{candidate.name}</strong>{candidate.wcaId && <small>{candidate.wcaId}</small>}</span><button type="button" className="drive-control" onClick={() => void addMember(candidate)} disabled={memberBusy === candidate.userId}><UserPlus aria-hidden="true" />{t('加入', 'Add')}</button></div>
-              ))}
-            </div>
-          )}
-          <div className="drive-member-list">
-            {members.map((member) => (
-              <div key={member.userId}><span><strong>{member.name}</strong>{member.wcaId && <small>{member.wcaId}</small>}</span><button type="button" className="drive-icon-action drive-danger" onClick={() => void revokeMember(member)} disabled={memberBusy === member.userId} aria-label={t(`移除 ${member.name}`, `Remove ${member.name}`)}><UserMinus aria-hidden="true" /></button></div>
-            ))}
-          </div>
-        </section>
       )}
 
       {error && <div className="drive-error" role="alert"><span>{error}</span><ClearButton variant="standalone" ariaLabel={t('关闭错误提示', 'Dismiss error')} onClick={() => setError(null)} /></div>}

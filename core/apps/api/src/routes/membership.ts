@@ -360,7 +360,7 @@ membershipRoutes.get('/membership/me', async (c) => {
   }
   return c.json({
     membership,
-    isMember: user.isAdmin || !!membership?.active,
+    isMember: user.isAdmin || user.membershipPreview === true || !!membership?.active,
     canPurchaseEnterprise: await canPurchaseEnterpriseMembership(user.wcaId),
     profile,
   });

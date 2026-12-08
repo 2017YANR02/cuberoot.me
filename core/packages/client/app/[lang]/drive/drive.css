@@ -83,9 +83,7 @@
 }
 
 .drive-quota small,
-.drive-upload-main small,
-.drive-member-list small,
-.drive-member-results small {
+.drive-upload-main small {
   display: block;
   margin-top: 6px;
   color: var(--muted-foreground);
@@ -128,8 +126,7 @@
 
 .drive-view-tabs svg,
 .drive-toolbar svg,
-.drive-inline-form svg,
-.drive-member-results svg {
+.drive-inline-form svg {
   width: 16px;
   height: 16px;
 }
@@ -200,7 +197,6 @@
   width: min(320px, 60vw);
 }
 
-.drive-members,
 .drive-uploads,
 .drive-downloads {
   margin: 24px 0 30px;
@@ -223,40 +219,6 @@
 .drive-section-title > span {
   color: var(--muted-foreground);
   font-size: .78rem;
-}
-
-.drive-member-search {
-  width: min(420px, 100%);
-  margin-bottom: 10px;
-}
-
-.drive-member-search .drive-text-control {
-  width: 100%;
-}
-
-.drive-member-results,
-.drive-member-list {
-  width: min(520px, 100%);
-}
-
-.drive-member-results > div,
-.drive-member-list > div {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  min-height: 46px;
-  border-bottom: 1px solid color-mix(in srgb, var(--border-default) 70%, transparent);
-}
-
-.drive-member-results span,
-.drive-member-list span {
-  min-width: 0;
-}
-
-.drive-member-results strong,
-.drive-member-list strong {
-  overflow-wrap: anywhere;
 }
 
 .drive-error {

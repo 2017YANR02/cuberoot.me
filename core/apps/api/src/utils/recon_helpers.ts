@@ -12,7 +12,7 @@ import { countryToIso2 } from '@cuberoot/shared/country-flag';
 import { validateReconTiming } from '@cuberoot/shared/recon-completion';
 import { ADMIN_WCA_IDS, BANNED_WCA_IDS, isAdminWcaId } from '@cuberoot/shared/admin';
 export { ADMIN_WCA_IDS } from '@cuberoot/shared/admin';
-import { JWT_SECRET, isRolePreviewActive } from './session.js';
+import { getActiveRolePreview, JWT_SECRET } from './session.js';
 import { findUserByWcaId, findUserForLegacyWcaSession, getUserById, ownerKey } from './account.js';
 
 // 装饰性标注字符:`·`(间隔)、`↑↓`(regrip 方向记号)、分数 `⅓⅔`、ASCII `.`、各类零宽字符。
@@ -357,6 +357,7 @@ export interface WcaUser {
   realWcaId?: string;
   /** 本次请求从账号表实时解析的有效管理员权限。 */
   isAdmin: boolean;
+  membershipPreview?: true;
 }
 
 // NOTE: 内存缓存——token → user（永不过期，与 PHP 行为一致）
@@ -375,7 +376,8 @@ export async function authenticateUser(authHeader: string | undefined): Promise<
   // 载荷三种:{ wcaId }(老 token)/ { uid }(纯邮箱手机账号)/ { uid, wcaId }(绑了 WCA)。
   try {
     const payload = jwt.verify(token, JWT_SECRET) as { uid?: number; wcaId?: string; name?: string; previewId?: string };
-    if (payload.previewId && !await isRolePreviewActive(payload.previewId, payload.uid!)) return null;
+    const preview = payload.previewId ? await getActiveRolePreview(payload.previewId, payload.uid!) : null;
+    if (payload.previewId && !preview) return null;
     if (payload.uid != null || payload.wcaId) {
       const account = payload.uid != null
         ? await getUserById(payload.uid)
@@ -390,6 +392,7 @@ export async function authenticateUser(authHeader: string | undefined): Promise<
         uid: account?.id ?? payload.uid,
         realWcaId: account?.wca_id ?? payload.wcaId,
         isAdmin: account?.is_admin === true || isAdminWcaId(account?.wca_id ?? payload.wcaId),
+        ...(preview?.role === 'member' ? { membershipPreview: true as const } : {}),
       };
     }
   } catch {

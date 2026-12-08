@@ -38,14 +38,18 @@ describe.skipIf(process.env.DRIVE_TEST_PG !== '1')('Drive member folders (Postgr
     await sql.unsafe(`CREATE SCHEMA "${schema}"`);
     await sql.unsafe(`
       CREATE TABLE app_users (id BIGINT PRIMARY KEY, display_name TEXT, wca_id TEXT, is_admin BOOLEAN DEFAULT FALSE);
+      CREATE TABLE effective_memberships (wca_id TEXT PRIMARY KEY, expires_at TIMESTAMPTZ);
       CREATE TABLE platform_media_assets (storage_key TEXT PRIMARY KEY, size_bytes BIGINT NOT NULL, metadata JSONB NOT NULL);
       CREATE FUNCTION trg_set_updated_at() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN NEW.updated_at = NOW(); RETURN NEW; END $$;
     `);
-    for (const migration of ['0184_drive', '0189_drive_shares', '0216_drive_member_folders', '0218_drive_compressions']) {
+    for (const migration of ['0184_drive', '0189_drive_shares', '0216_drive_member_folders', '0218_drive_compressions', '0391_drive_membership_sharing']) {
       await sql.unsafe(await readFile(new URL(`../migrations/${migration}.sql`, import.meta.url), 'utf8'));
     }
     await sql`INSERT INTO app_users (id, display_name, is_admin) VALUES (1, 'Owner', true), (2, 'Admin viewer', true), (3, 'Member', false), (4, 'Outsider', false)`;
-    await sql`INSERT INTO drive_members (user_id) VALUES (3)`;
+    await sql`INSERT INTO drive_members (user_id) VALUES (3), (4)`;
+    await sql`INSERT INTO app_users (id, display_name, wca_id) VALUES (6, 'New member', '2000TEST01')`;
+    await sql`INSERT INTO effective_memberships (wca_id, expires_at) VALUES
+      ('u3', NULL), ('u4', NOW() - INTERVAL '1 day'), ('2000TEST01', NOW() + INTERVAL '1 day')`;
     await sql`INSERT INTO app_users (id, display_name, wca_id) VALUES (5, 'Superadmin', '2017YANR02')`;
     app = (await import('../src/routes/drive.js')).driveRoutes;
     app.onError((error, c) => c.json({ error: error.message }, 403));
@@ -115,6 +119,10 @@ describe.skipIf(process.env.DRIVE_TEST_PG !== '1')('Drive member folders (Postgr
     expect((await patch(shared, { memberShared: true })).status).toBe(200);
     expect(await ids('/drive?members=1')).toEqual([shared]);
     expect(await ids('/drive?members=1', 2)).toEqual([shared]);
+    const newMember = await (await request(6, '/drive?members=1')).json();
+    expect(newMember.allowed).toBe(true);
+    expect(newMember.nodes).toEqual([]);
+    expect((await request(6, `/drive?members=1&parent=${shared}`)).status).toBe(404);
     const outsider = await (await request(4, '/drive?members=1')).json();
     expect(outsider.allowed).toBe(false);
     expect(outsider.nodes).toEqual([]);
@@ -123,6 +131,20 @@ describe.skipIf(process.env.DRIVE_TEST_PG !== '1')('Drive member folders (Postgr
     expect(listing.breadcrumbs.map((node: { id: string }) => node.id)).toEqual([shared, nested]);
     expect((await patch(file, { parentId: nested })).status).toBe(200);
     expect(await ids(`/drive?members=1&parent=${nested}`)).toEqual([file]);
+    expect((await request(6, `/drive/files/${file}/access`, 'POST')).status).toBe(404);
+    expect((await patch(shared, { membershipShared: 'true' })).status).toBe(400);
+    expect((await patch(shared, { membershipShared: true })).status).toBe(200);
+    expect(await ids('/drive?members=1', 6)).toEqual([shared]);
+    expect(await ids(`/drive?members=1&parent=${nested}`, 6)).toEqual([file]);
+    const newTicket = new URL((await (await request(6, `/drive/files/${file}/access`, 'POST')).json()).url);
+    const newUrl = newTicket.pathname.replace(/^\/v1/, '') + newTicket.search;
+    await sql`UPDATE effective_memberships SET expires_at = NOW() - INTERVAL '1 second' WHERE wca_id = '2000TEST01'`;
+    expect((await request(6, newUrl, 'HEAD')).status).toBe(404);
+    expect((await request(6, '/drive/folders', 'POST', { name: 'Expired membership' })).status).toBe(403);
+    await sql`UPDATE effective_memberships SET expires_at = NOW() + INTERVAL '1 day' WHERE wca_id = '2000TEST01'`;
+    await patch(shared, { membershipShared: false });
+    await patch(shared, { memberShared: true });
+    expect(await ids('/drive?members=1', 6)).toEqual([]);
     for (const [suffix, method, body] of [
       ['', 'PATCH', { name: 'changed' }], ['/trash', 'POST', {}],
     ] as const) expect((await request(3, `/drive/nodes/${file}${suffix}`, method, body)).status).toBe(404);

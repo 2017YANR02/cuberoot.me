@@ -35,9 +35,10 @@ describe.skipIf(process.env.DRIVE_TEST_PG !== '1')('role preview (PostgreSQL)', 
       forum_banned BOOLEAN DEFAULT FALSE
     ); CREATE TABLE forum_posts (author_id TEXT, created_at TIMESTAMPTZ);
     CREATE TABLE platform_media_assets (storage_key TEXT PRIMARY KEY, size_bytes BIGINT NOT NULL, metadata JSONB NOT NULL);
+    CREATE TABLE effective_memberships (wca_id TEXT PRIMARY KEY, expires_at TIMESTAMPTZ);
     CREATE TABLE wca_persons (wca_id TEXT PRIMARY KEY, gender TEXT);
     CREATE FUNCTION trg_set_updated_at() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN NEW.updated_at = NOW(); RETURN NEW; END $$;`);
-    for (const migration of ['0184_drive', '0189_drive_shares', '0216_drive_member_folders', '0217_role_preview', '0218_drive_compressions', '0233_role_preview_complete_profile', '0245_role_preview_expiry', '0246_user_impersonation']) {
+    for (const migration of ['0184_drive', '0189_drive_shares', '0216_drive_member_folders', '0217_role_preview', '0218_drive_compressions', '0233_role_preview_complete_profile', '0245_role_preview_expiry', '0246_user_impersonation', '0391_drive_membership_sharing']) {
       await sql.unsafe(await readFile(new URL(`../migrations/${migration}.sql`, import.meta.url), 'utf8'));
     }
     await sql`INSERT INTO app_users (display_name, wca_id, is_admin)
@@ -112,6 +113,10 @@ describe.skipIf(process.env.DRIVE_TEST_PG !== '1')('role preview (PostgreSQL)', 
         expect((await request(preview.token, '/test-cache')).headers.get('Cache-Control')).toBe('no-store');
         const drive = await (await request(preview.token, '/drive')).json();
         expect(drive.allowed).toBe(role === 'admin' || role === 'member');
+        if (role === 'member') {
+          expect(await sql`SELECT 1 FROM drive_members WHERE user_id = ${preview.user.uid}`).toEqual([]);
+          expect(await sql`SELECT 1 FROM effective_memberships WHERE wca_id = ${`u${preview.user.uid}`}`).toEqual([]);
+        }
         if (role === 'user' || role === 'user-complete') {
           ordinaryIds.push(preview.user.uid);
           const { getAccountBasicProfile } = await import('../src/utils/account.js');

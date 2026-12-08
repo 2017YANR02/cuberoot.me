@@ -3,13 +3,6 @@ import type { DriveCompression, DriveCompressionResolution, DriveNode, DriveSnap
 import { apiUrl, directApiUrl, publicApiUrl } from './api-base';
 import { authHeaders, handleApi } from './admin-api';
 
-export interface DriveMember {
-  userId: number;
-  name: string;
-  wcaId: string | null;
-  createdAt: string;
-}
-
 export interface DriveAccess {
   url: string;
   inline: boolean;
@@ -159,7 +152,7 @@ export const cancelDriveUpload = (uploadId: string, transport?: DriveApiTranspor
   write<{ ok: boolean }>(`/v1/drive/uploads/${encodeURIComponent(uploadId)}`, 'DELETE', undefined, undefined, transport)
 );
 
-export const updateDriveNode = (nodeId: string, changes: { name?: string; parentId?: string | null; memberShared?: boolean }) => (
+export const updateDriveNode = (nodeId: string, changes: { name?: string; parentId?: string | null; memberShared?: boolean; membershipShared?: boolean }) => (
   write<{ node: DriveNode }>(`/v1/drive/nodes/${encodeURIComponent(nodeId)}`, 'PATCH', changes)
 );
 
@@ -247,20 +240,3 @@ export async function downloadDriveFile(
     throw cause;
   }
 }
-
-export async function fetchDriveMembers(): Promise<DriveMember[]> {
-  const response = await sessionFetch(apiUrl('/v1/drive/members'), {
-    headers: authHeaders(false),
-    cache: 'no-store',
-  });
-  const result = await handleApi<{ members: DriveMember[] }>(response);
-  return result.members;
-}
-
-export const addDriveMember = (userId: number) => (
-  write<{ ok: boolean }>('/v1/drive/members', 'POST', { userId })
-);
-
-export const removeDriveMember = (userId: number) => (
-  write<{ ok: boolean }>(`/v1/drive/members/${userId}`, 'DELETE')
-);

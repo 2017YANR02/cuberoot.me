@@ -101,7 +101,8 @@ export function AdminTools({ centerX = 0.5 }: { centerX?: number }) {
   const impersonatedName = preview?.role === 'impersonation'
     ? preview.user?.name || t('未命名用户', 'Unnamed user')
     : '';
-  const testRole = preview?.role === 'impersonation' ? undefined : preview?.role;
+  const testRole = preview?.role === 'impersonation' ? undefined
+    : preview?.role === 'user-complete' ? 'user' : preview?.role;
   const environment = adminEnvironment(window.location.hostname, navigator);
   const desktop = admin && environment.localOrigin === 'http://localhost:3000';
   const canPreviewDevices = desktop && /Mac|Win/i.test(navigator.platform);
@@ -113,9 +114,8 @@ export function AdminTools({ centerX = 0.5 }: { centerX?: number }) {
   const items = [
     { value: 'superadmin' as const, label: t('超级管理员', 'Super administrator') },
     { value: 'admin' as const, label: t('管理员', 'Administrator') },
-    { value: 'member' as const, label: t('网盘成员', 'Drive member') },
-    { value: 'user' as const, label: t('普通用户（无网盘权限）', 'User without Drive access') },
-    { value: 'user-complete' as const, label: t('普通用户（资料完整）', 'User with complete profile') },
+    { value: 'user' as const, label: t('普通用户', 'Regular user') },
+    { value: 'member' as const, label: t('会员', 'Member') },
     { value: 'guest' as const, label: t('访客', 'Guest') },
   ];
   const run = async (role?: TestRole) => {
@@ -226,7 +226,7 @@ export function AdminTools({ centerX = 0.5 }: { centerX?: number }) {
         openOnHover
         dismissOnMouseLeave
         popupClassName="admin-tools-role-popup"
-        label={testRole ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Drama size={17} aria-hidden />{testRole === 'user' ? t('普通用户', 'User') : items.find(item => item.value === testRole)?.label}</span> : <Drama size={17} aria-hidden />}
+        label={testRole ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Drama size={17} aria-hidden />{items.find(item => item.value === testRole)?.label}</span> : <Drama size={17} aria-hidden />}
         ariaLabel={busy ? t('正在切换…', 'Switching…') : t('选择测试角色', 'Choose test role')}
         title={busy ? t('正在切换…', 'Switching…') : t('角色测试', 'Test role')}
         value={testRole ?? 'superadmin'}
