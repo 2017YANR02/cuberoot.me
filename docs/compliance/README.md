@@ -19,6 +19,8 @@
 
 送审记录写明渠道、版本、构建号和实际核验的发布模式。审核通过后分别核对商店后台状态和目标地区公开版本。平台选项见 [Apple 发布说明](https://developer.apple.com/help/app-store-connect/manage-your-apps-availability/select-an-app-store-version-release-option/)、[Google Play 发布说明](https://support.google.com/googleplay/android-developer/answer/9859654?hl=zh-Hans)、[华为发布指引](https://developer.huawei.com/consumer/cn/doc/App/agc-help-release-app-guide-0000002287176372/)。
 
+CubeRoot 的 iOS、Apple Watch 伴侣 App 与 Mac App Store 构建可在 Mac mini 或 MacBook Pro 上，用各自 Xcode 中已授权的 Apple Developer 账号云签。Pro 导出期间暂时调整钥匙串搜索列表，结束后恢复。Mac 的应用和安装包分别验证签名。日常上传、关联构建和提审复用 `CubeRoot` App Store Connect API 配置。若签名机仍可看到本地分发身份，脚本停止导出。Apple 要求账户重新登录、双重验证、更新权限或接受新协议时，由对应账户持有人在 Apple 界面完成。[iOS 发布流程](../../core/apps/mobile/README.md#ios-release-with-asc) · [Mac App Store 发布流程](../../core/apps/desktop/README.md#mac-app-store)
+
 ## 审批、备案和上架的交接
 
 每次完成提交、收到补件要求、核实审核通过或拒绝、发布、变更或撤回后，当次更新[工作台总排期](https://cuberoot.me/zh/admin/team?section=schedule&schedule=bb5a92ca-79f6-4b19-a548-9af52de60225)中的「新公司备案与上架（目标排期）」并回读确认，同时更新[备案跟踪](filing-and-identity.md#当前进度与下一步2026-11-26)或对应平台跟踪文档。本地入口为[工作台排期](http://localhost:3000/zh/admin/team?section=schedule)。

@@ -12,9 +12,9 @@ Windows 商店采用 MSIX，入口为 `pnpm --filter @cuberoot/desktop store:che
 
 Mac App Store 与 iOS 使用同一 App Store Connect 记录。商店构建走 `pnpm --filter @cuberoot/desktop build:mac-app-store`，使用 `me.cuberoot.app` 和 App Sandbox。本机需安装两个 macOS Rust 目标，`aarch64-apple-darwin` 和 `x86_64-apple-darwin`。官网桌面构建继续使用 `me.cuberoot.desktop`。商店首版沿用 iOS 已有的 AI 与在线内容限制，会员页使用 Apple 渠道视图。
 
-1. 本地验证可给构建命令加 `--no-sign`。发行时通过额外的 `--config` 指向本机生成的 Tauri JSON，将 `bundle.macOS.files.embedded.provisionprofile` 设置为 Mac App Store 描述文件的绝对路径。签名私钥和描述文件保存在本机，不能进入 Git。
-2. 签名前确保普通用户可以读取 App 包内文件和进入目录。用 Apple Distribution 身份签署 `.app`，用 Mac Installer Distribution 身份经 `productbuild --component` 生成 `.pkg`。核对签名、沙盒、版本和构建号。[Tauri 打包说明](https://v2.tauri.app/distribute/app-store/)
-3. 用 `asc --profile CubeRoot builds upload --app 6816632957 --pkg <文件> --version <版本> --build-number <构建号> --wait` 上传。关联 `MAC_OS` 版本草稿，按实际加密算法和发售地区填写加密出口信息，核对 Mac 截图及资料，再从 `core/` 用 `node scripts/apple-review.mjs --platform MAC_OS --version <版本> --build-number <构建号> --profile CubeRoot` 预检，获授权时加 `--confirm` 正式送审。[Apple 加密出口说明](https://developer.apple.com/help/app-store-connect/reference/app-information/export-compliance-documentation-for-encryption/)
+1. 用 `pnpm --filter @cuberoot/desktop build:mac-app-store` 生成通用 `.app`，打包这一步跳过本地正式签名。
+2. 用 `pnpm --filter @cuberoot/desktop build:mac-app-store-package --app "$MAC_APP" --dir "$RELEASE_DIR"` 打包。传入 `.app` 和尚未创建的发行目录，均使用绝对路径。构建如使用 APNs 生成的签名权限，打包时加 `--entitlements` 并传入构建用的同一份 plist。脚本在原包副本上准备 Xcode 归档，由 Apple 云签应用和安装包。导出后核对两层签名、沙盒权限、版本和构建号，将 `.pkg` 和校验记录保存在发行目录。[Apple 云端签名](https://developer.apple.com/videos/play/wwdc2021/10204/)
+3. 用 `node scripts/apple-asc.mjs --profile CubeRoot builds upload --app 6816632957 --pkg "$RELEASE_DIR/CubeRoot.pkg" --version <版本> --build-number <构建号> --wait` 上传。版本和构建号取自发行目录的 `release.json`。关联 `MAC_OS` 版本草稿，按实际加密算法和发售地区填写加密出口信息，核对 Mac 截图及资料，再从 `core/` 用 `node scripts/apple-review.mjs --platform MAC_OS --version <版本> --build-number <构建号> --profile CubeRoot` 预检，获授权时加 `--confirm` 正式送审。[Apple 加密出口说明](https://developer.apple.com/help/app-store-connect/reference/app-information/export-compliance-documentation-for-encryption/)
 
 ### macOS 订阅与沙盒构建
 

@@ -1,6 +1,7 @@
 // Run from core/ for both Apple platforms. Store writes require --confirm.
 import { execFileSync } from 'node:child_process';
 import { parseArgs } from 'node:util';
+import { appleAscCommand } from './apple-asc.mjs';
 
 const { values } = parseArgs({ options: {
   platform: { type: 'string' }, version: { type: 'string' }, 'build-number': { type: 'string' },
@@ -13,9 +14,10 @@ if (!['IOS', 'MAC_OS'].includes(platform) || !version || !build) {
 }
 
 function asc(args) {
-  return JSON.parse(execFileSync('asc', [
+  const command = appleAscCommand([
     ...(profile ? ['--profile', profile] : []), ...args, '--output', 'json',
-  ], { encoding: 'utf8' }));
+  ]);
+  return JSON.parse(execFileSync('asc', command.args, { encoding: 'utf8', env: command.env }));
 }
 
 const app = '6816632957';
