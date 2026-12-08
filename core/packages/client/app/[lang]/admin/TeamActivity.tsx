@@ -75,7 +75,7 @@ export default function TeamActivity({ days, refresh }: { days:number; refresh:n
           <tbody>{members.map(p=><tr key={p.id}><th><button type="button" onClick={()=>setWorker(p.id)} aria-pressed={p.id===logged?.id}>{p.name}</button></th><td>{p.days?p.total:'—'}</td><td>{p.days?p.daytime:'—'}</td><td>{p.days?p.night:'—'}</td><td>{p.missing}</td></tr>)}</tbody></table></div>
           {logged?.days ? <><h4>{logged.name} · {logged.days} {t('个填报日','reported days')}</h4><DashboardChart label={t('填报工时分布','Reported hours by time of day')} labels={hourLabels} series={[{name:t('已填报小时','Reported hours'),type:'bar',data:logged.hours}]} /></> : <p>{t('所选成员在此时段没有可计时的记录。','No timed reports for this member in the selected period.')}</p>}
         </>}
-        <AppLink href="/admin/team?section=updates" prefetch={false}>{t('查看团队工作记录','View team reports')}</AppLink>
+        <AppLink href="/admin/team?section=communication" prefetch={false}>{t('查看团队工作记录','View team reports')}</AppLink>
       </section>
     </div>
   </section>;

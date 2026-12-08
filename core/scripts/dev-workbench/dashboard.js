@@ -73,7 +73,7 @@ export function initDashboard({ byId, t, request, onOpen, setLoading }) {
   let hoursState = '';
   const hoursStatus = byId('work-hours-status'), hoursLogin = byId('work-hours-login');
   const hours = byId('work-hours');
-  byId('work-hours-link').href = 'https://cuberoot.me' + t('/zh','') + '/admin/team?section=updates';
+  byId('work-hours-link').href = 'https://cuberoot.me' + t('/zh','') + '/admin/team?section=communication';
 
   async function loadHours({ signIn = false } = {}) {
     if (!hoursBridge) return;

@@ -3,7 +3,7 @@
 <title>CubeRoot Dev</title><link rel="stylesheet" href="/palette.css"><link rel="stylesheet" href="/workbench.css"><link rel="stylesheet" href="/dashboard.css">
 <script type="module" src="/workbench.js"></script></head><body>
 <aside><div class="brand"><img src="/icon.png" alt=""><span>CubeRoot <b>Dev</b></span></div><nav aria-label="Workspace"><button id="dashboard-tab" aria-pressed="true" data-en="Dashboard">仪表盘</button><button id="overview-tab" aria-pressed="false" data-en="Device preview">设备预览</button><button id="ci-tab" aria-pressed="false" data-en="Continuous integration">持续集成</button></nav><section><h2 data-en="Team resources">团队入口</h2><div class="links">
-<a id="communication-link" href="https://cuberoot.me/zh/admin/team?section=communication" data-en="Team Exchange ↗">交流协助 ↗</a>
+<a id="communication-link" href="https://cuberoot.me/zh/admin/team?section=communication" data-en="Team Collaboration ↗">交流协作 ↗</a>
 <a href="https://cuberoot.me/zh/admin/product-analytics" data-en="Product analytics ↗">产品使用分析 ↗</a>
 <a href="https://cuberoot.me/zh/admin/releases" data-en="Releases ↗">版本发布 ↗</a>
 <a href="https://cuberoot.me/zh/dev/infrastructure" data-en="Infrastructure ↗">基础设施 ↗</a>
@@ -24,7 +24,7 @@
 <ol id="team-commits"></ol></section>
 <section aria-labelledby="work-hours-heading"><h2 id="work-hours-heading"><span class="heading-loading-anchor"><span data-en="Work hours">工时</span><span id="hours-loading" class="heading-loading" role="status" hidden><span></span></span></span></h2><p id="work-hours-status" role="status"></p>
 <div id="work-hours"></div><button id="work-hours-login" hidden data-en="View hours">查看工时</button>
-<a id="work-hours-link" href="https://cuberoot.me/zh/admin/team?section=updates" data-en="Open team work records">查看团队工作记录</a></section>
+<a id="work-hours-link" href="https://cuberoot.me/zh/admin/team?section=communication" data-en="Open team work records">查看团队工作记录</a></section>
 </div>
 <div class="plot-grid"><section class="plot-panel"><h2 data-en="Development activity">开发活跃度</h2><div class="plot-axis"><small id="max-tick"></small><div id="commit-chart" role="group" aria-label="每日提交"></div></div><div class="plot-dates"><span id="first-day"></span><span id="last-day"></span></div><button id="selected-day" aria-expanded="false"></button><div id="day-commits" hidden></div></section>
 <section class="plot-panel"><h2 data-en="Commit mix">提交构成</h2><div class="mix-layout"><div class="donut" id="mix-chart" aria-hidden="true"><b id="mix-number"></b></div><div id="mix-legend"></div></div></section></div>

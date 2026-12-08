@@ -36,12 +36,10 @@ function Navigation({ children }: { children: ReactNode }) {
   const teamSection = section === 'offboarding' ? 'onboarding' : section ?? 'mine';
   const teamItems = [
     { id: 'mine', label: t('我的', 'Mine'), Icon: ClipboardList },
-    { id: 'communication', label: t('交流协助', 'Team Exchange'), Icon: MessagesSquare },
-    { id: 'updates', label: t('动态', 'Updates'), Icon: Users },
+    { id: 'communication', label: t('协作', 'Collaboration'), Icon: MessagesSquare },
     { id: 'checklists', label: t('清单', 'Checklists'), Icon: ClipboardList },
     { id: 'schedule', label: t('排期', 'Schedule'), Icon: FolderKanban },
     ...(admin ? [{ id: 'work-calendar', label: t('日历', 'Calendar'), Icon: CalendarDays }, { id: 'members', label: t('成员', 'Members'), Icon: ShieldCheck }] : []),
-    { id: 'contracts', label: t('合同', 'Contracts'), Icon: BookOpen },
     { id: 'onboarding', label: t('入/离职', 'Onboarding / Offboarding'), Icon: UserRoundPlus },
     { id: 'sop', label: t('开发规范', 'Development standards'), Icon: Workflow },
   ].map(({ id, label, Icon }) => ({ id, label, href: `/admin/team?section=${id}`, icon: <Icon size={18} aria-hidden />, active: !inAdmin && teamSection === id }));

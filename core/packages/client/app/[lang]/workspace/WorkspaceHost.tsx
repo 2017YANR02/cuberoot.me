@@ -5,6 +5,7 @@ import AppLink from '@/components/AppLink';
 import { DateInput } from '@/components/DateInput';
 import { useEntryRouter } from '@/hooks/useEntryRouter';
 import { useLang } from '@/i18n/tr';
+import { CONTRACT_LIST_HREF } from '@/lib/contract-reader-route';
 import { authHeaders } from '@/lib/admin-api';
 import { apiUrl } from '@/lib/api-base';
 import { displayCuberName } from '@/lib/cuber-name-display';
@@ -21,7 +22,9 @@ async function api<T>(action: string, body?: unknown): Promise<T> {
 export function workspaceHref(href: string) {
   if(!href.startsWith('/workspace'))return href;
   const parts=href.split('/').filter(Boolean);
+  if(href === '/workspace/contracts')return CONTRACT_LIST_HREF;
   if(parts[1]==='updates' && parts[2])return `/admin/team?section=detail&id=${encodeURIComponent(parts[2])}`;
+  if(parts[1]==='updates')return '/admin/team?section=communication';
   return parts[1] ? `/admin/team?section=${encodeURIComponent(parts[1])}` : '/admin/team';
 }
 function Link({href,...props}:AnchorHTMLAttributes<HTMLAnchorElement>&{href:string}) { return <AppLink {...props} href={workspaceHref(href)} prefetch={false} />; }
