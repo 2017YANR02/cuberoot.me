@@ -127,6 +127,10 @@ export async function answerPublicFact(req:Request,lang:'zh'|'en',fetcher:typeof
     const fact=req.kind==='catalog'?await readCatalog(req,read,lang):req.kind==='weather'?await readForecast(req,read,now,lang):req.kind==='holidays'?await holidayFact(req,read,lang):await registryFact(req,read,lang);
     if(fact){
       const id='public-fact:'+createHash('sha256').update(fact.href).digest('hex').slice(0,20);
+      if(req.kind==='catalog' && req.locator.source==='rfc' && req.articleLink) {
+        const article={id:'rfc:'+req.locator.id,title:'RFC '+req.locator.id,href:'https://www.rfc-editor.org/rfc/rfc'+req.locator.id,read:false};
+        return {answer:fact.answer+' [['+article.id+']]',sources:[article,{id,title:fact.title,href:fact.href,read:true}]};
+      }
       return {answer:fact.answer+' [['+id+']]',sources:[{id,title:fact.title,href:fact.href,read:true}]};
     }
   }catch{signal.throwIfAborted();}

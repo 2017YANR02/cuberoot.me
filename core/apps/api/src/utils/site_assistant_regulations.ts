@@ -264,7 +264,8 @@ export function conversationRuling(question:string,history:{role:string;content:
   let prior:InspectionScenario|undefined;
   for(const msg of history)if(msg.role==='user')prior=numericRuling(msg.content,prior)??inspectionScenario(msg.content);
   if(saved)prior=saved.unit==='degrees'?{kind:'alignment',angle:saved.value}:{kind:'standard',times:[saved.value]};
-  const current=numericRuling(question,prior)??(!history.length ? inspectionScenario(question):undefined);
+  const edit = prior?.kind==='standard' && /^(?:如果|那)?(?:上题|刚才|上次)?(?:改为|换成|改成)(?:观察|起表)?\s*(\d+(?:\.\d+)?)\s*秒(?:才(?:开始|起表|启动))?(?:呢|怎么判)?[？?。]?$/.exec(question.trim());
+  const current=(edit ? {kind:'standard' as const,times:[Number(edit[1])]} : undefined) ?? numericRuling(question,prior)??(!history.length ? inspectionScenario(question):undefined);
   return {current,prior};
 }
 
@@ -294,6 +295,8 @@ export function inspectionScenario(question:string):InspectionScenario|undefined
     const times=inspectionStartTimes(parts[0]+' WCA');
     return times?.length===1 ? {kind:'independent-stop',times} : undefined;
   }
+  const start = /^(?:WCA\s*)?(?:常规|普通)?(?:三阶)?观察(?:用时|到)?\s*(\d+(?:\.\d+)?)\s*秒才(?:启动计时器?|起表|开始还原)[，,](?:只有这一项违规[，,])?(?:通常)?(?:怎么判|如何判罚)[？?。]?$/i.exec(ordinary);
+  if(start)return {kind:'standard',times:[Number(start[1])]};
   const overview=/^(?:WCA\s*)?(?:比赛)?观察(?:时间|用时)?超过\s*15\s*秒(?:会怎样|怎么办|怎么判)$|^what happens if inspection exceeds 15 seconds in a WCA competition$|^(?:WCA\s*)?\+2\s*和\s*DNF\s*分别在什么情况下判罚$|^when does a solve receive a \+2 penalty or a DNF$/i.test(ordinary);
   const examples=/^(?:请分别举一个比赛加两秒和\s*DNF\s*的例子|can you give one WCA example of a \+2 and one example of a DNF)$/i.test(ordinary);
   if(examples)return {kind:'standard',times:[16,18]};
@@ -523,6 +526,7 @@ export function procedureQuestion(q:string) {
   // Scope direct rulings by subject and vocabulary so that a second incident
   // (or a different event such as 4BLD) still gets a complete investigation.
   const only=(terms:RegExp)=>!q.replace(terms,'').replace(/能不能|可不可以|能否|可以|允许|如果|是否|什么|哪种|为什么|但是|可是|规则|规定|请问|一下|什么|多少|吗|呢|我|就|但|的|能|用|有|在|了|到|几|是|会|又|还|也|说|给|后|都|对|不|[\s\p{P}]/gu,'');
+  if(/(?:未满|不到)\s*18\s*岁|未成年/.test(q) && /(?:报名|注册|参赛)/.test(q) && /(?:谁|家长|父母|监护人).{0,6}(?:同意|许可)/.test(q) && !/陪同|代办|证明|签字/.test(q))return 'minorConsent';
   if(/最少步|FMC/i.test(q) && /55/.test(q) && /60/.test(q) && /提示|报时|喊/.test(q) &&
     only(/按|WCA|三阶|最少步|FMC|开赛|时限|一小时|裁判|第|55|60|分钟|和|分别|怎么|提示|报时|喊/gi))return 'fmcCallouts';
   if(/最少步|FMC/i.test(q) && /提前/.test(q) && /交|提交/.test(q) &&
@@ -575,6 +579,8 @@ export function procedureVerdict(html:string,url:string,kind:NonNullable<ReturnT
   const rules=readVerdictClauses(html,url,'zh');
   if(!rules)return;
   const {clause,cite,result}=rules;
+  if(kind==='minorConsent' && /parent|guardian/i.test(clause('2b')) && /consent/i.test(clause('2b')))
+    return result('未满 18 岁的选手在注册和参赛前需要取得父母或法定监护人的同意。 '+cite('2b'),['2b']);
   if(kind==='fmcCallouts' && /should call .5 MINUTES REMAINING. at 55 minutes.*must call .STOP. at 60 minutes/i.test(clause('E2b1')))
     return result('第 55 分钟，裁判应提示“还剩 5 分钟”；第 60 分钟必须喊“停”。 '+cite('E2b1'),['E2b1']);
   if(kind==='fmcEarly' && /may choose to stop an attempt early by handing in a solution before the time limit/i.test(clause('E2b+')))

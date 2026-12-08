@@ -1,6 +1,7 @@
 import { competitionPlace } from '@cuberoot/shared/site-assistant-competition-table';
 import { readVenueIndex, competitionLocationAnswer, requestedCandidateName, selectedDirectoryId, resolveDefinitionSubject, thresholdVerdict } from './site_assistant_catalog_request.js';
 import { linkAssistantTable } from '@cuberoot/shared/site-assistant-competition-table';
+import {officialReference} from './site_assistant_official_reference.js';
 import {publicFactRequest,answerPublicFact} from './site_assistant_public_facts.js';
 import { intentJson, type ReadAssistantIntent } from './site_assistant_intent_read.js';
 import { introductoryAdvice } from './site_assistant_intro_advice.js';
@@ -897,6 +898,10 @@ export async function answerSiteQuestion(
     }
   }
   if (plainDirectAnswer && !presentationInstruction) {
+    if(lang==='zh' && !usesExplicitContext) {
+      const reference=await officialReference(question,history,url=>read(url,AbortSignal.any([signal,AbortSignal.timeout(4500)]))).catch(()=>{signal.throwIfAborted();return undefined;});
+      if(reference)return withContext(reference);
+    }
     const request=publicFactRequest(question);
     if(request) {
       const answer=await answerPublicFact(request,lang,fetcher,signal);
