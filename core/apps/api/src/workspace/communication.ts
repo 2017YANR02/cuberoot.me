@@ -65,12 +65,12 @@ type Options = {
 
 export function communicationService(query: QueryRunner, { memberId, administrator, memberSource, now, audit, fail }: Options) {
   const avatar = 'u.avatar_url AS avatar,u.avatar_source AS "avatarSource",u.avatar_preset AS "avatarPreset"';
-  const posts = `SELECT p.id::text,p.member_id AS "memberId",m.name,${avatar},p.kind,p.title,p.body,p.link,p.image_count AS "imageCount",
+  const posts = `SELECT p.id::text,p.member_id AS "memberId",m.name,${avatar},p.kind,p.title,p.body,p.link,p.xmin::text AS revision,p.image_count AS "imageCount",
     NULL::text AS "workDate",NULL::integer AS "startHour",NULL::integer AS "endHour",p.resolved,
     p.pinned_at IS NOT NULL AS pinned,p.created_at AS "createdAt"
     FROM workspace_posts p JOIN ${memberSource} m ON m.id=p.member_id LEFT JOIN app_users u ON u.id=m.user_id`;
   const reports = `SELECT 'report:' || r.id::text AS id,r.member_id AS "memberId",m.name,${avatar},
-    'update'::text AS kind,''::text AS title,r.payload->>'progress' AS body,r.payload->>'resultUrl' AS link,0 AS "imageCount",
+    'update'::text AS kind,''::text AS title,r.payload->>'progress' AS body,r.payload->>'resultUrl' AS link,r.version::text AS revision,0 AS "imageCount",
     r.work_date::text AS "workDate",(r.payload->>'startHour')::integer AS "startHour",
     (r.payload->>'endHour')::integer AS "endHour",FALSE AS resolved,FALSE AS pinned,r.updated_at::bigint * 1000 AS "createdAt"
     FROM workspace_reports r JOIN ${memberSource} m ON m.id=r.member_id LEFT JOIN app_users u ON u.id=m.user_id
@@ -153,6 +153,26 @@ export function communicationService(query: QueryRunner, { memberId, administrat
         if (!matching) conflict();
       }
       return { id: data.id };
+    },
+    async editDraft(search: URLSearchParams) {
+      const [draft] = await query(`SELECT id,kind,title,body,link,images,xmin::text AS revision FROM workspace_posts
+        WHERE id=? AND member_id=? AND kind IN ('goal','help','announcement')`, [idSchema.parse(search.get('id')), memberId]);
+      return draft ?? missingPost();
+    },
+    async edit(input: unknown) {
+      const data = postInput.parse(input);
+      const { revision } = z.object({ revision: z.string().regex(/^\d+$/) }).parse(input);
+      if (data.kind === 'text') return missingPost();
+      const [original] = await query<{ revision: string }>(
+        'SELECT xmin::text AS revision FROM workspace_posts WHERE id=? AND member_id=? AND kind=? FOR UPDATE',
+        [data.id, memberId, data.kind]);
+      if (!original) return missingPost();
+      if (original.revision !== revision) return conflict();
+      await query('UPDATE workspace_posts SET title=?,body=?,link=?,images=?::jsonb WHERE id=?',
+        [data.title, data.body, data.link, data.images, data.id]);
+      await audit('post.edit', data.id);
+      const [post] = await query<Post>(`${posts} WHERE p.id=?`, [data.id]);
+      return post;
     },
     async reply(input: unknown) {
       const data = replyInput.parse(input);

@@ -130,6 +130,8 @@ const ENDPOINTS: Ep[] = [
   { d: 'account', m: 'GET', p: '/v1/workspace/posts', g: 'login', c: 'no-store', zh: '员工按类别分页查看交流信息', en: 'Employees list team posts by category' },
   { d: 'account', m: 'GET', p: '/v1/workspace/post', g: 'login', c: 'no-store', zh: '员工查看单条信息和回复', en: 'Employees read a post and its replies' },
   { d: 'account', m: 'POST', p: '/v1/workspace/post', g: 'login', c: 'no-store', zh: '员工发布信息，公告仅管理员可发布', en: 'Employees publish posts. Announcements require an administrator.' },
+  { d: 'account', m: 'GET', p: '/v1/workspace/post-edit', g: 'login', c: 'no-store', zh: '读取本人协作消息的编辑内容', en: 'Load an editable collaboration message owned by the author' },
+  { d: 'account', m: 'POST', p: '/v1/workspace/post-edit', g: 'login', c: 'no-store', zh: '按版本更新本人协作消息', en: 'Update an authored collaboration message by revision' },
   { d: 'account', m: 'GET', p: '/v1/workspace/post-image', g: 'login', c: 'no-store', zh: '按顺序读取团队消息或回复中的图片', en: 'Read an image from a team message or reply by index' },
   { d: 'account', m: 'POST', p: '/v1/workspace/post-reply', g: 'login', c: 'no-store', zh: '员工对单条信息发表回复', en: 'Employees reply to a post' },
   { d: 'account', m: 'POST', p: '/v1/workspace/post-resolution', g: 'login', c: 'no-store', zh: '发起人或管理员解决或重开问题反馈', en: 'Authors or administrators resolve or reopen reported issues' },

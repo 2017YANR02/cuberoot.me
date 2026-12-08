@@ -210,6 +210,7 @@ export function createWorkspaceService(query: QueryRunner, transact: Transaction
         case 'contract-draft': return contracts(query, identity).draft(search);
         case 'contract-versions': return contracts(query, identity).versions(search);
         case 'project-tasks': return projectTasks(query, a, identity).list(search);
+        case 'post-edit': return communication(query, a).editDraft(search);
         case 'post-image': return communication(query, a).image(search);
         case 'posts': return communication(query, a).list(search);
         case 'post': return communication(query, a).detail(search);
@@ -279,6 +280,7 @@ export function createWorkspaceService(query: QueryRunner, transact: Transaction
             return reportId === null ? communication(q, a).reply(input)
               : saveReportComment(q, a, { id:reply?.id, reportId, body:reply?.body, images:reply?.images }, true);
           }
+          case 'post-edit': return communication(q, a).edit(input);
           case 'post-resolution': return communication(q, a).setResolution(input);
           case 'post-pin': return communication(q, a).setPin(input);
           case 'payroll-rate': return payroll(q, a, identity).saveRate(input);

@@ -960,3 +960,36 @@ it('opens each communication template in a dialog while keeping the chat compose
     expect(container.querySelector('dialog[open]')).toBeNull();
   }
 });
+
+it.each(['goal', 'help', 'announcement', 'update'])('reopens only the author’s %s editor and saves the original message', async kind => {
+  const id = kind === 'update' ? 'report:one' : 'one';
+  const post = { id, kind, memberId: 1, name: 'Me', createdAt: '1700000000000', title: kind === 'goal' || kind === 'update' ? '' : 'Title',
+    body: 'Before', link: '', images: [], revision: '42', replyCount: 0 };
+  const api: WorkspaceHost['api'] = async <T>(action: string, body?: unknown) => {
+    if (body) {
+      calls.push({ action, body });
+      post.body = 'After';
+      return post as T;
+    }
+    if (action === 'detail?id=one') return { report: { id: 'one', memberId: 1, progress: post.body, startHour: 9, endHour: 10,
+      workDate: '2026-10-19', visibility: 'company', status: 'submitted', version: 3 } } as T;
+    if (action === 'post-edit?id=one') return post as T;
+    return { posts: [post, { ...post, id: 'another', memberId: 2 }], pinned: [], hasMore: false } as T;
+  };
+  await mount(h(Communication, { administrator: true, actor: { kind: 'staff', role: 'member', id: 1, name: 'Me' }, directory: [] }), { ...host, api });
+  expect(container.querySelectorAll('[aria-label="Edit"]')).toHaveLength(1);
+  await click('Edit');
+  const input = container.querySelector<HTMLTextAreaElement>('dialog textarea')!;
+  expect(input.value).toBe('Before');
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(input, 'After');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await act(async () => container.querySelector<HTMLButtonElement>('dialog button[type="submit"]')!.click());
+  expect(calls).toHaveLength(1);
+  expect(calls[0]).toMatchObject(kind === 'update'
+    ? { action: 'report', body: { id: 'one', version: 3, progress: 'After' } }
+    : { action: 'post-edit', body: { id, kind, revision: '42', body: 'After' } });
+  expect(container.querySelector('dialog[open]')).toBeNull();
+  expect(container.querySelector('.communication-message[data-own="true"]')?.textContent).toContain('After');
+});

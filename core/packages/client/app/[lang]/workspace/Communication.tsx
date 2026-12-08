@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { parseAsString, useQueryState } from 'nuqs';
 import { ArrowDown, Target, ClipboardList, Megaphone, MessageCircle, MessageSquarePlus, Pin, Plus } from '@app-foundation/icons/lucide';
-import { ErrorNotice, Field, Form, ReportEditor, useResource, useWorkspace, value, type MemberDirectory, type StaffActor } from '@app-foundation/workspace-ui';
+import { ErrorNotice, Field, Form, ReportEditor, useResource, useWorkspace, value, type ReportDetail, type MemberDirectory, type StaffActor } from '@app-foundation/workspace-ui';
 import { toLocalIsoDate } from '@cuberoot/shared/iso-date';
 import type { AvatarSource } from '@cuberoot/shared/account-avatar';
 import { useT } from '@/hooks/useT';
@@ -32,7 +32,7 @@ const templates = {
 const templateKinds = ['goal', 'update', 'help', 'announcement'] as const;
 
 type Author = { imageCount?: number; memberId: number; name: string; avatar?: string; avatarSource?: AvatarSource; avatarPreset?: string; createdAt: string };
-type Post = Author & { id: string; kind: Kind; title: string; body: string; link: string; workDate?: string; startHour?: number | null; endHour?: number | null; resolved: boolean; pinned: boolean };
+type Post = Author & { id: string; revision?: string; kind: Kind; title: string; body: string; link: string; workDate?: string; startHour?: number | null; endHour?: number | null; resolved: boolean; pinned: boolean };
 type Reply = Author & { id: string; body: string };
 type PinnedAnnouncement = Pick<Post, 'id' | 'title'>;
 type PostList = { posts: (Post & { replyCount: number })[]; hasMore: boolean; pinned: PinnedAnnouncement[] };
@@ -106,30 +106,51 @@ function DraftImages({ attachments }: { attachments: ReturnType<typeof usePasted
   </>;
 }
 
-function TemplateEditor({ kind, onSend }: {
-  kind: 'goal' | 'help' | 'announcement'; onSend: (message: OutgoingMessage) => void;
+type EditableTemplate = 'goal' | 'help' | 'announcement';
+type TemplateDraft = Pick<Post, 'id' | 'title' | 'body' | 'link'> & { kind: EditableTemplate; revision: string; images: string[] };
+
+function TemplateEditor({ kind, draft, submit }: {
+  kind: EditableTemplate; draft?: TemplateDraft;
+  submit: (fields: Pick<OutgoingMessage, 'body' | 'title' | 'link' | 'images'>) => Promise<void>;
 }) {
   const t = useT();
-  const [body, setBody] = useState('');
-  const attachments = usePastedImages(kind);
+  const [body, setBody] = useState(draft?.body ?? '');
+  const attachments = usePastedImages(kind, draft?.images);
   const canSend = !attachments.pending && !attachments.oversized && (!!body.trim() || attachments.sources.length > 0);
-  return <form className="staff-form" onSubmit={event => {
-    event.preventDefault();
-    if (!canSend) return;
-    const data = new FormData(event.currentTarget);
-    onSend({ id: crypto.randomUUID(), kind, title: value(data, 'title'), body, link: value(data, 'link'),
-      images: attachments.sources, replyTo: null, createdAt: String(Date.now()) });
+  return <Form submit={async data => {
+    if (canSend) await submit({ title: value(data, 'title'), body, link: value(data, 'link'), images: attachments.sources });
   }}>
     {kind !== 'goal' && <>
-      <Field label={t('标题', 'Title')}><input name="title" maxLength={120} required /></Field>
-      <Field label={t('相关链接（可选）', 'Related HTTPS link (optional)')}><input name="link" type="url" maxLength={2000} placeholder="https://" /></Field>
+      <Field label={t('标题', 'Title')}><input name="title" defaultValue={draft?.title} maxLength={120} required /></Field>
+      <Field label={t('相关链接（可选）', 'Related HTTPS link (optional)')}><input name="link" defaultValue={draft?.link} type="url" maxLength={2000} placeholder="https://" /></Field>
     </>}
     <Field label={t('正文', 'Message body')}><textarea name="body" rows={5} maxLength={5000}
       value={body} onChange={event => setBody(event.target.value)} onPaste={kind === 'goal' ? undefined : attachments.paste}
       required={!attachments.sources.length} /></Field>
     <DraftImages attachments={attachments} />
-    <Button type="submit" action="send" iconOnly={false} disabled={!canSend}>{t('发送', 'Send')}</Button>
-  </form>;
+    <Button type="submit" action={draft ? 'save' : 'send'} iconOnly={false} disabled={!canSend}>{draft ? t('保存修改', 'Save changes') : t('发送', 'Send')}</Button>
+  </Form>;
+}
+
+function EditTemplateMessage({ post, actor, onClose, onSaved }: {
+  post: Post; actor: StaffActor; onClose: () => void; onSaved: (updated?: Post) => void;
+}) {
+  const t = useT();
+  const { api } = useWorkspace();
+  const path = post.kind === 'update' ? `detail?id=${encodeURIComponent(post.id.slice('report:'.length))}` : `post-edit?id=${encodeURIComponent(post.id)}`;
+  const { data, error, reload } = useResource<TemplateDraft | ReportDetail>(path);
+  if (post.kind === 'text') return null;
+  const label = t(...templates[post.kind].label);
+  return <WorkspaceDialog key={data ? 'editor' : 'loading'} wide title={t(`编辑${label}`, `Edit ${label}`)} onClose={onClose}>
+    <ErrorNotice error={error} retry={reload} />
+    {!data && !error && <ClientLoadStatus />}
+    {data && ('report' in data
+      ? <div className="communication-progress-editor"><ReportEditor actor={actor} report={data.report} onSaved={() => onSaved()} /></div>
+      : <TemplateEditor draft={data} kind={data.kind} submit={async fields => {
+          const updated = await api<Post>('post-edit', { ...fields, id: data.id, kind: data.kind, revision: data.revision });
+          onSaved(updated);
+        }} />)}
+  </WorkspaceDialog>;
 }
 
 function Composer({ administrator, actor, directory, replyTo, onCancelReply, onSend, onReportSaved }: {
@@ -203,7 +224,10 @@ function Composer({ administrator, actor, directory, replyTo, onCancelReply, onS
     onClose={() => setSelectedTemplate(null)}>
     {selectedTemplate === 'update'
       ? <ReportEditor actor={actor} directory={directory} onSaved={() => { setSelectedTemplate(null); onReportSaved(); }} />
-      : <TemplateEditor kind={selectedTemplate} onSend={message => { onSend(message); setSelectedTemplate(null); }} />}
+      : <TemplateEditor kind={selectedTemplate} submit={async fields => {
+          onSend({ ...fields, id: crypto.randomUUID(), kind: selectedTemplate, replyTo: null, createdAt: String(Date.now()) });
+          setSelectedTemplate(null);
+        }} />}
   </WorkspaceDialog>}
   </>;
 }
@@ -260,9 +284,9 @@ function PinnedAnnouncements({ items, administrator, onOpen, onChanged }: {
   </div>;
 }
 
-type PostActionsProps = { post: Post; canResolve: boolean; canPin?: boolean; onChanged: () => void; onReply: (post: Post) => void };
+type PostActionsProps = { onEdit?: (post: Post) => void; post: Post; canResolve: boolean; canPin?: boolean; onChanged: () => void; onReply: (post: Post) => void };
 
-function PostActions({ post, canResolve, canPin, onChanged, onReply }: PostActionsProps) {
+function PostActions({ post, onEdit, canResolve, canPin, onChanged, onReply }: PostActionsProps) {
   const t = useT();
   const { api } = useWorkspace();
   const [shareLink, setShareLink] = useState('');
@@ -288,6 +312,7 @@ function PostActions({ post, canResolve, canPin, onChanged, onReply }: PostActio
 
   return <>
     <div className="communication-thread-actions">
+      {onEdit && post.kind !== 'text' && post.kind !== 'feedback' && <Button className="communication-ghost" variant="secondary" action="edit" onClick={() => onEdit(post)}>{t('编辑', 'Edit')}</Button>}
       <Button className="communication-ghost" variant="secondary" action="reply" onClick={() => onReply(post)}>{t('回复', 'Reply')}</Button>
       <Button className="communication-ghost" variant="secondary" action={copied ? 'save' : 'copy'} onClick={() => void copyLink()}>
         {copied ? t('已复制链接', 'Link copied') : t('复制链接', 'Copy link')}
@@ -374,7 +399,7 @@ function PostCard({ post, children, pinnedJump, ...actions }: PostActionsProps &
         <h3 className="communication-card-title">{post.title || t(...label)}</h3>
         {post.kind === 'help' && <RequestStatus resolved={post.resolved} />}
       </header>
-      <CommunicationImages count={post.imageCount ?? 0} id={post.id} />
+      <CommunicationImages key={post.revision} count={post.imageCount ?? 0} id={post.id} />
       {post.body && <p className="chat-message-text communication-body">{post.body}</p>}
       {post.link && <a className="communication-link" href={post.link} target="_blank" rel="noopener noreferrer">{post.link}</a>}
       {post.workDate && <div className="communication-meta">{post.workDate}
@@ -394,8 +419,8 @@ function RequestStatus({ resolved }: { resolved: boolean }) {
   )}</Tooltip>;
 }
 
-function Discussion({ id, showOriginal, pinnedJump, onChanged, revision, onReply, active = true, administrator = false }: {
-  id: string; showOriginal: boolean; pinnedJump?: PinnedJump; onChanged: () => void; revision: number; active?: boolean; administrator?: boolean; onReply: (post: Post) => void;
+function Discussion({ id, showOriginal, actorId, onEdit, pinnedJump, onChanged, revision, onReply, active = true, administrator = false }: {
+  id: string; showOriginal: boolean; actorId?: number; onEdit?: (post: Post) => void; pinnedJump?: PinnedJump; onChanged: () => void; revision: number; active?: boolean; administrator?: boolean; onReply: (post: Post) => void;
 }) {
   const resource = useChatResource<PostDetail>(`post?id=${encodeURIComponent(id)}`, active);
   const { reload } = resource;
@@ -408,7 +433,7 @@ function Discussion({ id, showOriginal, pinnedJump, onChanged, revision, onReply
     {data && <>
       {showOriginal && <AuthorName name={data.post.name} />}
       {data.post.kind !== 'text'
-        ? <PostCard post={data.post} pinnedJump={pinnedJump} canResolve={data.canResolve} canPin={administrator && data.post.kind === 'announcement'}
+        ? <PostCard post={data.post} onEdit={actorId === data.post.memberId ? onEdit : undefined} pinnedJump={pinnedJump} canResolve={data.canResolve} canPin={administrator && data.post.kind === 'announcement'}
             onChanged={changed} onReply={onReply}>
             {data.replies.length > 0 && <Replies postId={id} replies={data.replies} />}
           </PostCard>
@@ -441,6 +466,7 @@ export default function Communication({ administrator, actor, directory }: { adm
   const t = useT();
   const [id, setId] = useQueryState('post', parseAsString.withOptions({ history: 'push' }));
   const { api } = useWorkspace();
+  const [editing, setEditing] = useState<Post | null>(null);
   const [outbox, setOutbox] = useState<Delivery[]>([]);
   const [history, setHistory] = useState<PostList['posts']>([]);
   const [hasOlder, setHasOlder] = useState<boolean>();
@@ -616,7 +642,7 @@ export default function Communication({ administrator, actor, directory }: { adm
       {data && chronological.length === 0 && !id && <p className="staff-empty">{t('还没有消息。', 'There are no messages yet.')}</p>}
       {showLinkedId && <div className="communication-linked" id={`communication-post-${showLinkedId}`}>
         <Button className="communication-ghost" variant="secondary" action="collapse" onClick={() => collapse(showLinkedId)}>{t('收起会话', 'Close thread')}</Button>
-        <Discussion key={showLinkedId} id={showLinkedId} showOriginal pinnedJump={pinnedJump?.id === showLinkedId ? pinnedJump : undefined} administrator={administrator} onChanged={resource.reload} revision={replyRevision} onReply={openReply} />
+        <Discussion key={showLinkedId} id={showLinkedId} showOriginal actorId={actor.id} onEdit={setEditing} pinnedJump={pinnedJump?.id === showLinkedId ? pinnedJump : undefined} administrator={administrator} onChanged={resource.reload} revision={replyRevision} onReply={openReply} />
       </div>}
       <ol className="communication-feed" aria-label={t('团队消息', 'Team messages')}>
         {chronological.map((post, index) => {
@@ -646,12 +672,12 @@ export default function Communication({ administrator, actor, directory }: { adm
                     {post.body && <p className="chat-message-text communication-body">{post.body}</p>}
                   </div>
                 </div> : template
-                  ? <PostCard post={post} pinnedJump={pinnedJump?.id === post.id ? pinnedJump : undefined} canResolve={post.kind === 'help' && (administrator || actor.id === post.memberId)}
+                  ? <PostCard post={post} onEdit={actor.id === post.memberId ? setEditing : undefined} pinnedJump={pinnedJump?.id === post.id ? pinnedJump : undefined} canResolve={post.kind === 'help' && (administrator || actor.id === post.memberId)}
                       canPin={administrator && post.kind === 'announcement'} onChanged={resource.reload} onReply={openReply}>
                       {post.replyCount > 0 && <CardReplies id={post.id} count={post.replyCount} />}
                     </PostCard>
                   : <div className="chat-message-surface communication-bubble" data-own={post.memberId === actor.id}>
-                      <CommunicationImages count={post.imageCount ?? 0} id={post.id} />
+                      <CommunicationImages key={post.revision} count={post.imageCount ?? 0} id={post.id} />
                       {post.body && <p className="chat-message-text communication-body">{post.body}</p>}
                     </div>}
                 {!delivery && !template && <><div className="communication-message-actions">
@@ -678,6 +704,14 @@ export default function Communication({ administrator, actor, directory }: { adm
         <ArrowDown size={19} aria-hidden="true" />
       </button>
     )}</Tooltip>}
+    {editing && <EditTemplateMessage key={editing.id} post={editing} actor={actor} onClose={() => setEditing(null)} onSaved={updated => {
+      setHistory(current => updated
+        ? current.map(item => item.id === updated.id ? { ...item, ...updated } : item)
+        : current.filter(item => item.id !== editing.id));
+      setEditing(null);
+      setReplyRevision(current => current + 1);
+      resource.reload();
+    }} />}
     <Composer administrator={administrator} actor={actor} directory={directory} replyTo={replyTo} onCancelReply={() => setReplyTo(null)} onSend={send} onReportSaved={() => {
       follow.current = true;
       resource.reload();

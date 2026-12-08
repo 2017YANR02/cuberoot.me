@@ -7,9 +7,9 @@ import { prepareImageUpload } from '@/lib/image-upload';
 import { WorkspaceButton, WorkspaceDialog } from './WorkspaceControls';
 
 type DraftImage = { key: string; scope: string; src: string };
-export function usePastedImages(scope: string) {
+export function usePastedImages(scope: string, initial: string[] = []) {
   const t = useT();
-  const [drafts, setDrafts] = useState<DraftImage[]>([]);
+  const [drafts, setDrafts] = useState<DraftImage[]>(() => initial.map((src, index) => ({ key: String(index), scope, src })));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const images = drafts.filter(image => image.scope === scope);
   const sources = images.map(image => image.src);

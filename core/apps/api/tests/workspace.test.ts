@@ -191,6 +191,21 @@ suite('independent CubeRoot workspace',()=>{
     await expect(service.get(bob, 'post-image', read('comment', comment.id, 1))).rejects.toMatchObject({status: 404});
     await expect(service.post(alice, 'post', { ...post, id: randomUUID(), images: ['https://example.com/image'] })).rejects.toThrow();
   });
+  it('edits an authored template in place, preserving its pin and replies and rejecting stale or foreign edits', async () => {
+    const id = randomUUID();
+    await service.post(admin, 'post', { id, kind: 'announcement', title: 'Original', body: 'First' });
+    await service.post(admin, 'post-pin', { id, pinned: true });
+    await service.post(bob, 'post-reply', { id: randomUUID(), postId: id, body: 'Reply' });
+    const search = new URLSearchParams({ id });
+    const draft = await service.get(admin, 'post-edit', search);
+    const changes = { ...draft, title: 'Revised', body: 'Second' };
+    await expect(service.get(bob, 'post-edit', search)).rejects.toMatchObject({ status: 404 });
+    await expect(service.post(root, 'post-edit', changes)).rejects.toMatchObject({ status: 404 });
+    await expect(service.post(admin, 'post-edit', changes)).resolves.toMatchObject({ id, title: 'Revised', pinned: true });
+    await expect(service.post(admin, 'post-edit', { ...changes, body: 'Stale' })).rejects.toMatchObject({ status: 409 });
+    expect(await service.get(bob, 'post', search)).toMatchObject({ post: { id, body: 'Second' }, replies: [{ body: 'Reply' }] });
+    await service.post(admin, 'post-pin', { id, pinned: false });
+  });
   it('pins announcements explicitly and unpins them independently', async () => {
     const first = { id: randomUUID(), kind: 'announcement', title: 'First note', body: 'First' };
     const second = { ...first, id: randomUUID(), title: 'Second note' };
