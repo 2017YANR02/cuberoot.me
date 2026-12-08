@@ -30,13 +30,17 @@ describe.skipIf(!databaseUrl)('organizer approval transaction and authorization 
     if(!['localhost','127.0.0.1'].includes(new URL(databaseUrl!).hostname))throw new Error('Loopback PostgreSQL required');
     admin=postgres(databaseUrl!,{max:1});await admin.unsafe(`CREATE SCHEMA "${schema}"`);
     db=postgres(databaseUrl!,{max:4,connection:{search_path:schema}});state.db=db;
-    await db.unsafe(`CREATE TABLE app_users(id BIGINT PRIMARY KEY);
+    await db.unsafe(`CREATE TABLE app_users(id BIGINT PRIMARY KEY, wca_id VARCHAR(20),
+        is_admin BOOLEAN NOT NULL DEFAULT FALSE, merged_into_user_id BIGINT REFERENCES app_users);
       CREATE TABLE organizations(id UUID PRIMARY KEY DEFAULT gen_random_uuid(),slug TEXT UNIQUE NOT NULL,name TEXT NOT NULL,status TEXT DEFAULT 'active',created_by_user_id BIGINT REFERENCES app_users);
       CREATE TABLE organization_members(organization_id UUID REFERENCES organizations,user_id BIGINT REFERENCES app_users,role TEXT,status TEXT,joined_at TIMESTAMPTZ,PRIMARY KEY(organization_id,user_id));
-      INSERT INTO app_users VALUES(1),(2),(3),(99);
+      INSERT INTO app_users(id) VALUES(1),(2),(3),(99);
+      UPDATE app_users SET is_admin=TRUE WHERE id=99;
       INSERT INTO organizations(id,slug,name) VALUES('${existing}','existing-school','Existing school');
       INSERT INTO organization_members VALUES('${existing}',2,'owner','active',NOW());`);
-    await db.unsafe(readFileSync(new URL('../migrations/0229_organizer_applications.sql',import.meta.url),'utf8'));
+    for (const migration of ['0070_notifications.sql', '0229_organizer_applications.sql']) {
+      await db.unsafe(readFileSync(new URL(`../migrations/${migration}`, import.meta.url), 'utf8'));
+    }
   },45_000);
   afterAll(async()=>{await db?.end();if(admin){await admin.unsafe(`DROP SCHEMA "${schema}" CASCADE`);await admin.end();}});
   let firstId:string;
@@ -51,6 +55,9 @@ describe.skipIf(!databaseUrl)('organizer approval transaction and authorization 
     expect(replies.map(r=>r.status).sort()).toEqual([201,409]);
     firstId=(await replies.find(r=>r.status===201)!.json()).application.id;
     expect((await db.unsafe(`SELECT COUNT(*)::integer n FROM organizations`))[0].n).toBe(1);
+    expect(await db.unsafe(`SELECT user_key, kind FROM notifications`)).toEqual([
+      { user_key: 'u99', kind: 'competition_organizer_pending' },
+    ]);
     expect((await app.request(base+'/review-queue')).status).toBe(403);
     expect((await post(`/${firstId}/review`,{decision:'approve'})).status).toBe(403);
     state.actor={userId:3,ownerKey:'3',isAdmin:false};expect((await (await app.request(base+'/me')).json()).applications).toEqual([]);
@@ -61,6 +68,9 @@ describe.skipIf(!databaseUrl)('organizer approval transaction and authorization 
     expect(replies.map(r=>r.status).sort()).toEqual([200,409]);
     expect((await db.unsafe(`SELECT COUNT(*)::integer n FROM organizations WHERE slug='new-organizer' AND competition_organizer_approved_at IS NOT NULL`))[0].n).toBe(1);
     expect((await db.unsafe(`SELECT COUNT(*)::integer n FROM organization_members WHERE user_id=1 AND role='owner' AND status='active'`))[0].n).toBe(1);
+    expect(await db.unsafe(`SELECT user_key, kind FROM notifications WHERE user_key='u1'`)).toEqual([
+      { user_key: 'u1', kind: 'competition_organizer_approved' },
+    ]);
     state.actor={userId:1,ownerKey:'1',isAdmin:false};expect((await (await app.request(base+'/me')).json()).eligibleOrganizationIds).toHaveLength(1);
   });
   it('reuses an existing organization and checks membership again on approval',async()=>{
