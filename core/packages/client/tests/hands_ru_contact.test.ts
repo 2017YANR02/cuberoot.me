@@ -2951,6 +2951,11 @@ describe.runIf(haveBothHands)('R U anticipation with real MANO skin', () => {
     ['home', 'home', 'y', -1, 1, 'L', 'ring', 0],
     ['half', 'home', 'z', -1, 2, 'L', 'index', 0],
     ['half', 'home', 'z', -1, 2, 'L', 'middle', 0],
+    ['half', 'home', 'z', -1, 2, 'L', 'ring', 0],
+    ['half', 'home', 'z', -1, 2, 'L', 'pinky', 0],
+    ['home', 'half', 'z', 1, 2, 'R', 'middle', 0],
+    ['home', 'half', 'z', 1, 2, 'R', 'ring', 0],
+    ['home', 'half', 'z', 1, 2, 'R', 'pinky', 0],
     ['home', 'up', 'y', -1, 2, 'L', 'middle', 1],
     ['up', 'home', 'y', 1, 2, 'R', 'middle', 1],
     ['home', 'down', 'y', 1, 2, 'R', 'middle', 1],
@@ -3020,7 +3025,13 @@ describe.runIf(haveBothHands)('R U anticipation with real MANO skin', () => {
           if (upperRelay && degrees >= 90) {
             expect(stickerGap, 'driven sticker at ' + degrees).toBeLessThan(2.5);
           }
-          if (side === 'L' && (right === 'half' || right === 'halfDown') && degrees > 0
+          if (axis === 'z' && layer === 0 && quarters === 2 && degrees > 0) {
+            expect(frame.active?.gesture).toMatchObject({ hand: side, finger: 'ring', finger2: 'pinky' });
+            expect(frame.grips[side === 'L' ? 'R' : 'L']).toBe('half');
+            if ((digit === 'ring' && degrees <= 70) || (digit === 'pinky' && degrees >= 90 && degrees <= 155)) {
+              expect(drivenDepth, 'rear relay contact at ' + degrees).toBeGreaterThan(-2.8);
+            }
+          } else if (side === 'L' && (right === 'half' || right === 'halfDown') && degrees > 0
             && (axis === 'y' || (digit === 'middle' ? degrees >= 90 : degrees <= 90))) {
             expect(frame.grips.R).toBe(right);
             expect(drivenDepth, 'opposite hand on moving layer at ' + degrees).toBeGreaterThan(-2.8);

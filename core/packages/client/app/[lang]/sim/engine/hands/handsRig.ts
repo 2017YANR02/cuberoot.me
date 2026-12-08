@@ -5458,6 +5458,13 @@ export default class HandsRig extends THREE.Group {
       // Capture the down grip before applying either finger’s stroke offsets.
       if (h.recoverT >= 1) h.halfPalm.contactSkin.captureBackRingGrip();
       const degrees = THREE.MathUtils.radToDeg(rawAbs);
+      if (order === 2 && atHalfTurn(partner.gripAngle)) {
+        // The mirrored MANO rigs share the local finger bend axes. Ease the
+        // supporting middle finger out as each rear corner passes.
+        const phase = degrees % 90;
+        const clearance = THREE.MathUtils.smootherstep(phase, 36, 65) * (1 - THREE.MathUtils.smootherstep(phase, 84, 90));
+        h.model.fingers.middle.root.rotateY(.15 * clearance * sm(h.reachT) * decayK);
+      }
       for (const digit of ['ring', 'pinky'] as const) {
         const pose = backRelayPose(digit, order, degrees, !!h.model.extendedLittleFinger);
         applyPocketFingerPose(h.model.fingers[digit], pose, sm(h.reachT) * decayK, -sideSign);
